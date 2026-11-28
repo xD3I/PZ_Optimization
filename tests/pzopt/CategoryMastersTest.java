@@ -64,7 +64,10 @@ public class CategoryMastersTest {
          "zombieLadderTargetFps", "zombieLadderNear", "zombieLadderMaxDrop", "zombieRateFloorHz", "animalLosSnapshotExact",
          "simLockFps", "simStepNominal",
          // 2026-12-11: zombieCameraCull's tuning (the switch itself is gated)
-         "zombieCameraCullBudget", "zombieCameraCullMarginPx");
+         "zombieCameraCullBudget", "zombieCameraCullMarginPx",
+         // 2026-12-14: the governor's target (the switch itself is gated); a thread-safety guard for burning zombies; the
+         // fix of pzopt's own leak at quit to menu (stock has no such data to free)
+         "governorFps", "fireIgniteGuard", "worldExitClean");
 
    public static void main(String[] args) throws Exception {
       for (String m : Config.PERFORMANCE_CATEGORY_MASTERS) {

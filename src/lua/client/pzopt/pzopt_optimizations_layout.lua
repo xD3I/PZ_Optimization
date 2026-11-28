@@ -15,12 +15,12 @@ PzoptSettingsLayout = {
           cats = {
             { id = "smooth", master = "catSmoothEnabled", title = "Smoothness and pacing", blurb = "Even frame delivery, variable refresh and input latency.",
               subs = {
-                { title = "Frame pacing", keys = { "presentPacing", "frameQueue", "frameQueueGpu", "frameQueueMinPct", "frameQueueMaxPct", "frameQueueFixedMinFps", "frameQueueLowCapMinPct", "frameQueueLowCapCalmMs", "frameQueueLowCapDecayPct", "frameQueueLowCapMarginPct", "limiterSleep", "frameClockSmooth", "borderlessFullscreen" } },
+                { title = "Frame pacing", keys = { "presentPacing", "frameQueue", "frameQueueGpu", "frameQueueMinPct", "frameQueueMaxPct", "frameQueueFixedMinFps", "frameQueueLowCapMinPct", "frameQueueLowCapCalmMs", "frameQueueLowCapDecayPct", "frameQueueLowCapMarginPct", "limiterSleep", "focusEvents", "frameClockSmooth", "borderlessFullscreen" } },
                 { title = "Variable refresh", keys = { "vrr", "vrrCap", "macGlCore", "macGlTimerQueries", "macPresent" } },
                 { title = "Input latency", keys = { "inputLatch", "keyboardFresh", "reflexSleep", "reflexBoost", "reflexCapFps",
                     "vblankLock", "gpuMaxFrames", "frameStartGate", "vsyncAdaptive", "cursorLatch", "aimHoldMs" } },
                 -- pzopt: gtw-simcap (2026-12-04)
-                { title = "Simulation rate", keys = { "simRateHz", "simInterp", "simLockFps", "simStepNominal" } },
+                { title = "Simulation rate", keys = { "simRateHz", "simInterp", "simLockFps", "simStepNominal", "governor", "governorFps" } },
               } },
             { id = "drive", master = "catDriveEnabled", title = "Driving", blurb = "The car's stutter and rubber banding, and the world arriving at speed.",
               subs = {
@@ -41,7 +41,7 @@ PzoptSettingsLayout = {
             { id = "world", master = "catWorldEnabled", title = "World drawing", blurb = "What the chunk pictures hold and how many are drawn in a frame.",
               subs = {
                 { title = "What bakes", keys = { "treesInChunkTexture", "treeBakeDirect", "treeBakePass", "treeAppend",
-                    "windowsInChunkTexture", "translucentTilesInChunkTexture", "glassTilesPerFrame", "floorDecalsPerFrame", "translucentGridsPerFrame", "translucentLightsPerFrame",
+                    "windowsInChunkTexture", "translucentTilesInChunkTexture", "glassTilesPerFrame", "floorDecalsPerFrame", "floorDecalsDry", "translucentGridsPerFrame", "translucentLightsPerFrame",
                     "curtainDepthNudgePct", "windSpriteSway" } },
                 { title = "Bake budgets", keys = { "bakeScheduler", "bakeFrameBudget", "bakeBudgetAdaptive", "bakeBudgetGpu", "occlusionGrantedOnly",
                     "bakeNoSync", "bakeMipLevels", "renderChunkTopUp", "bakeBudget", "rebakeBudget", "rebakeMaxFrames", "bakeAheadMs" } },
@@ -58,13 +58,15 @@ PzoptSettingsLayout = {
                     "lodLoadsInFlight", "lodDisk", "lodDiskMb", "lodWriteDelayMs", "lodWritesPerFrame", "lodRelight", "lodBeyond" } },
                 { title = "Less to draw", keys = { "visSquareCull", "visItemMinPx", "visTreeCull" } },
                 { title = "Graphics driver", keys = { "glNoError", "programCache", "shaderParallelCompile" } },
+                -- pzopt: vid-gpu (2026-12-11)
+                { title = "Video memory", keys = { "exactFramebuffers", "emptyLevelSkip" } },
               } },
             { id = "weather", master = "catWeatherEnabled", title = "Lighting, cutaways and weather", blurb = "Light refreshes, see-through walls and roofs, fog, rain and puddles.",
               subs = {
                 { title = "Lighting", keys = { "lightInfoChunkGate", "lightInfoOncePerFrame", "lightSwitchCheckFrames", "visBlurReduce",
                     "lightingBudget", "lightingFlush", "lightingRebakeBudget", "lightingRebakeMaxFrames", "lightingRebakeMs",
                     "lightingStrongDelta", "lightingStrongBudget", "lightingStrongFrameMs", "lightingGlobalDeltaPct", "losLightPrefetch",
-                    "lightingRelitFarBudget", "lightingRelitNearChunks", "checkLightsSet" } },
+                    "lightingRelitFarBudget", "lightingRelitNearChunks", "checkLightsSet", "fireLampShare" } },
                 { title = "Cutaways", keys = { "cutawayFast", "roofHideDebounceFrames", "cutawayRadius", "cutawayVisitPrefilter",
                     "cutawayInvalidateChanged", "gridStackInterval", "occlusionSkipLightingOnly", "visPolyAsync", "translucentOrderCache" } },
                 { title = "Fog", keys = { "fogPass", "fogScalePct", "fogMaskFrames", "weatherMaskIdleSkip", "weatherFxScalePct" } },
@@ -77,7 +79,7 @@ PzoptSettingsLayout = {
                     "batchJoinWake", "waitTimerSlackNs", "waitWake", "batchInline", "batchInlineUs", "batchInlineTasks", "batchInlineAsync", "batchWakeDirect",
                     "animatorParallel", "headOnWorker", "animatorPipeline", "animBatchAsync", "guardedCallbacks", "lightingReadParallel",
                     "charDrawThreads", "separateParallel", "skinTransformsPrecompute", "skinPalettePrecompute", "shadowPrep", "aoContextParallel",
-                    "entityUpdateParallel", "entityUpdatePipeline", "entityUpdatePlayerFirst", "entityUpdateMoreStates", "postupdateParallel",
+                    "entityUpdateParallel", "fireIgniteGuard", "entityUpdatePipeline", "entityUpdatePlayerFirst", "entityUpdateMoreStates", "postupdateParallel",
                     "postupdateFuse", "postupdateClean", "postupdateEligibleOnWorker", "postupdateVehicleOnWorker", "randPerWorker", "playerLosParallel", "schedulerFillParallel" } },
                 { title = "Cheaper checks", keys = { "playerLosFast", "ecsLookupFast", "lookupMemo", "actionConditionFast", "zombieCullSortFast", "vehicleCull", "nearVehicleGrid",
                     "zombieSpotFast", "zombieAtlasFast", "renderLastFast", "separateFast", "edgeTestFast", "separateEdgeCache", "postupdateNoopSkip", "luaSilentSkip", "luaSilentCombined", "animalLosSnapshot", "animalLosSnapshotExact", "profilerOffSkip", "unseenNoDraw", "zombieCameraCull", "zombieCameraCullBudget", "zombieCameraCullMarginPx", "unseenNoBones", "ragdollGate", "bodyModelCache", "sleepCheckMemo", "stateParamMemo",
@@ -101,7 +103,7 @@ PzoptSettingsLayout = {
                 { title = "Loading screen", keys = { "noLoadingScreen", "resumeShot", "centerFirstLoad", "resumeShotDetail", "noLoadFade",
                     "noIntroWait", "noClickToStart" } },
                 { title = "Boot", keys = { "aotCache", "aotNoIndy", "fmodAsync", "preloadAnimSets", "bootPump", "bootFileThreads", "earlyModels",
-                    "luaPrecompile", "animClipCache", "packIndex", "scriptParserFast", "itemParamSwitch", "earlyTilePacks" } },
+                    "luaPrecompile", "animClipCache", "packIndex", "scriptParserFast", "itemParamSwitch", "earlyTilePacks", "bootSpecsAsync", "bootParseAsync" } },
                 { title = "Files and textures", keys = { "texCompress", "fileThreads", "fileInflight", "textureBufferMb", "parallelDepthMaps",
                     "loaderCpuFixes", "shaderCache", "shaderWarmup", "mipmapArrays", "tileDefPreload", "skipIdChecks", "voronoiFast" } },
               } },
@@ -116,7 +118,7 @@ PzoptSettingsLayout = {
                 -- prototype menu-impeccable (2026-10-19): the heap had no subcategory (it fell into "More", Advanced view only;
                 -- players found it only by searching "memory")
                 { title = "Memory (Java heap)", keys = { "gcHeap", "luaGcNoop", "gcMode", "gcHeapFixed", "gcPreTouch", "gcPauseMs",
-                    "gcG1Tuned", "gcSlack", "gcSlackQueue" } },
+                    "gcG1Tuned", "gcSlack", "gcSlackQueue", "worldExitClean" } },
                 -- pzopt: mc-ferrite, mc-alloc (2026-12-05)
                 { title = "Shared data, fewer allocations", keys = { "ferriteKeyframeShare", "ferriteSlotKeys", "allocStreams", "allocBoxing",
                     "allocStrings", "allocScratch", "allocItemWeight", "allocOwn" } },
@@ -258,6 +260,9 @@ PzoptSettingsLayout = {
         zombieRateFloorHz = "zombieRateFloor", zombieSeparateScale = "", luaJitContain = "luaJit",
         ferriteKeyframeShare = "", ferriteSlotKeys = "", allocStreams = "", allocBoxing = "", allocStrings = "", allocScratch = "",
         allocItemWeight = "", allocOwn = "",
+        focusEvents = "", governor = "", governorFps = "governor", floorDecalsDry = "floorDecalsPerFrame",
+        exactFramebuffers = "", emptyLevelSkip = "", fireLampShare = "", fireIgniteGuard = "entityUpdateParallel",
+        bootSpecsAsync = "", bootParseAsync = "", worldExitClean = "",
     },
     -- (2026-12-06, maintainer: never a switch in a value; a value that also switches the setting on is split into the switch
     -- and its value) every number whose 0 (or "") means off is listed here: tests/lua/setting-leaves.lua fails on a choice
@@ -267,10 +272,10 @@ PzoptSettingsLayout = {
         entityShadowAoPct = "0", godRaysGlintPct = "0", godRaysHazePct = "0", godRaysDoorDustPct = "0", godRaysBouncePct = "0",
         groundMacroPct = "0", glintHdrPct = "0", groundTracksShadowSteps = "0",
         compositeCull = "", bakeAheadMs = "0", visItemMinPx = "0", visTreeCull = "0", handoffBudgetPct = "0",
-        lightingRelitFarBudget = "0", actionEvalChange = "0", zombieLadderTargetFps = "0" },
+        lightingRelitFarBudget = "0", actionEvalChange = "0", zombieLadderTargetFps = "0", fireLampShare = "0" },
     onValues = { upscaler = "fsr1", simRateHz = "60", luaZombieCheapUs = "2", godRaysBouncePct = "100", groundMacroPct = "100",
         compositeCull = "mdisc", bakeAheadMs = "750", visItemMinPx = "4", visTreeCull = "6", handoffBudgetPct = "10",
-        lightingRelitFarBudget = "2", actionEvalChange = "2", zombieLadderTargetFps = "120" },
+        lightingRelitFarBudget = "2", actionEvalChange = "2", zombieLadderTargetFps = "120", fireLampShare = "1" },
 
     -- (2026-10-24, maintainer: no switch and dropdown on one line) A choice setting with an off value and two or more other
     -- values (PzoptSettings.leaf) draws its switch on its own row and its value on a leaf row under it: the leaf's own
@@ -286,6 +291,7 @@ PzoptSettingsLayout = {
         hordeBatch = { label = "Order", tip = "Batches that keep the stock drawing order to the pixel, or the fastest order with the zombies after the other moving objects." },
         modCompat = { label = "Mode", tip = "What happens to a setting a Java mod also patches: switched off (max compatibility) or kept on and reported (max performance)." },
         luaTickAdaptive = { label = "Method", tip = "How the mods' per-frame time is set: a budget from the frame's headroom, or one that halves when a frame is late and grows when it is on time." },
+        fireLampShare = { label = "Sharing", tip = "How far a burning character's light may stand from it: one light per square looks the same as stock." },
         corePlacement = { label = "Placement", tip = "Which cores take which threads while the switch is on." },
         gpuPstate = { label = "Clock level", tip = "The fixed clock to hold, or the lowest one whose frame time still fits the cap." },
         gcSlackQueue = { label = "When", tip = "When the spare-time collection runs under the frame queue." },

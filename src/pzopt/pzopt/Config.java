@@ -2442,7 +2442,10 @@ public final class Config {
    public static final int DEV_GOD_RAYS_VIS_ALTERNATE = integer("devGodRaysVisAlternate", 0); // dev: godRaysVis cycles dda / mesh / mesh-dda every N ms (within-run A/B)
    public static final boolean DEV_OCC_MESH_NAIVE = bool("devOccMeshNaive", false); // dev: the occupancy mesh with one quad per face (greedy merging off): what the merge saves the passes that draw it
    public static final boolean DEV_OCC_MESH_STATS = bool("devOccMeshStats", false); // dev: mesh the occupancy and log the mesher's cost and quad counts even when no pass draws it
-   public static final boolean OCC_MESH = !"dda".equals(GOD_RAYS_VIS) || DEV_GOD_RAYS_VIS_ALTERNATE > 0 || DEV_OCC_MESH_STATS; // (derived) a pass would use the occupancy mesh (OccMesh.wanted() adds the live godRays switch)
+   public static final String PPL_SHADOW_CASTERS = string("pplShadowCasters", "texels").trim().toLowerCase(java.util.Locale.ROOT); // pplShadowMode=map: what casts into the torch's map: texels (the chunk textures' cells), mesh (the occupancy's greedy mesh: walls, floors, roofs incl. off-screen), both
+   public static final int PPL_SHADOW_MESH_PIECE_PCT = Math.max(25, integer("pplShadowMeshPiecePct", 100)); // pplShadowCasters=mesh | both with an octahedral / paraboloid map: the mesh's quads cut into pieces of at most this many hundredths of a square (those maps bend straight lines; a cube face is drawn whole)
+   public static final int DEV_PPL_SHADOW_CASTERS_ALTERNATE = integer("devPplShadowCastersAlternate", 0); // dev: pplShadowCasters cycles texels / mesh / both every N ms (within-run A/B; devPplTiming's "torch shadow map build gpu alt:" key m = costMask | mode << 28)
+   public static final boolean OCC_MESH = !"dda".equals(GOD_RAYS_VIS) || DEV_GOD_RAYS_VIS_ALTERNATE > 0 || DEV_OCC_MESH_STATS || !"texels".equals(PPL_SHADOW_CASTERS) || DEV_PPL_SHADOW_CASTERS_ALTERNATE > 0; // (derived) a pass would use the occupancy mesh (OccMesh.wanted() adds the live godRays switch)
    public static final int GOD_RAYS_CHUNK_BUDGET_US = integer("godRaysChunkBudgetUs", 400); // god rays: game-thread time a frame for building chunk occupancy (walls, windows, doors, roofs, crowns)
    public static final boolean GOD_RAYS_GL_CACHE = bool("godRaysGlCache", true); // god rays: the world FBO and viewport read back only when the game binds another FBO (no glGet a frame)
    public static final int GOD_RAYS_COARSE = integer("godRaysCoarse", 1); // god rays: the light volumes and local lights shaded once per NxN pixels (NV_shading_rate_image; 1 = every pixel, the default: 2x2 measured the same, the passes are not shading-bound)
@@ -3425,7 +3428,7 @@ public final class Config {
             "vrr", "off", "vrrCap", "false", "macGlCore", "false", "macPresent", "off", "inputLatch", "false", "keyboardFresh", "false",
             "reflexSleep", "false", "reflexBoost", "false", "reflexCapFps", "0", "vblankLock", "false", "gpuMaxFrames", "0",
             "frameStartGate", "false", "vsyncAdaptive", "false", "cursorLatch", "false", "aimHoldMs", "150",
-            "frameQueue", "false", "simRateHz", "0"},
+            "frameQueue", "false", "simRateHz", "0", "focusEvents", "false", "governor", "false"},
          {"catDriveEnabled", "vehicleSmooth", "off", "driveCameraLate", "false", "driveLookSmooth", "false", "cameraScreenPixels", "false",
             "physicsStepHz", "100", "physicsStepMode", "fixed", "wake", "false", "chunkHandoffDivisor", "0", "hotsaveStaged", "false",
             "hotsaveIntervalSec", "0", "chunkGridWidth", "0", "driveTreeCutaway", "true", "treeRebakeLazy", "false", "treeCutawayReach", "false",
@@ -3444,14 +3447,15 @@ public final class Config {
             // the Minecraft-mod pass's switches (2026-12-06, in the menu since): their tuning numbers are left alone
             "compositeCull", "", "ringSharedIndex", "false", "glNoError", "false", "programCache", "false",
             "shaderParallelCompile", "false", "farLod", "false", "farLodConvert", "false", "lodImpostors", "false",
-            "lodBeyond", "false", "visSquareCull", "false", "visItemMinPx", "0", "visTreeCull", "0", "bakeAheadMs", "0"},
+            "lodBeyond", "false", "visSquareCull", "false", "visItemMinPx", "0", "visTreeCull", "0", "bakeAheadMs", "0",
+            "exactFramebuffers", "false", "emptyLevelSkip", "false", "floorDecalsDry", "false"},
          {"catWeatherEnabled", "lightInfoChunkGate", "false", "lightInfoOncePerFrame", "false", "lightSwitchCheckFrames", "0",
             "visBlurReduce", "false", "lightingBudget", "0", "lightingRebakeMs", "0", "losLightPrefetch", "false", "cutawayFast", "false",
             "roofHideDebounceFrames", "0", "cutawayRadius", "0", "cutawayVisitPrefilter", "false", "cutawayInvalidateChanged", "false",
             "gridStackInterval", "0", "occlusionSkipLightingOnly", "false", "visPolyAsync", "false", "translucentOrderCache", "false",
             "fogPass", "false", "weatherMaskIdleSkip", "false", "weatherFxScalePct", "100", "rainTiles", "false", "puddleCache", "false",
             "rainSplashesFast", "false", "puddleEarlyZ", "false", "puddleVbo", "false",
-            "lightingRelitFarBudget", "0", "checkLightsSet", "false", "visSplashCull", "false", "visSplashBatch", "false", "visSplashIdle", "false"},
+            "lightingRelitFarBudget", "0", "checkLightsSet", "false", "visSplashCull", "false", "visSplashBatch", "false", "visSplashIdle", "false", "fireLampShare", "0"},
          {"catZombiesEnabled", "animBonesParallel", "false", "actionEvalParallel", "false", "charDrawPrep", "false", "animatorParallel", "false",
             "headOnWorker", "false", "animatorPipeline", "false", "animBatchAsync", "false", "lightingReadParallel", "false",
             "separateParallel", "false", "skinTransformsPrecompute", "false", "skinPalettePrecompute", "false", "shadowPrep", "false",
@@ -3478,7 +3482,8 @@ public final class Config {
             "bootPump", "false", "earlyModels", "false", "luaPrecompile", "false", "animClipCache", "false", "packIndex", "false",
             "scriptParserFast", "false", "itemParamSwitch", "false", "earlyTilePacks", "false", "parallelDepthMaps", "false",
             "loaderCpuFixes", "false", "shaderCache", "false", "shaderWarmup", "false", "mipmapArrays", "false", "tileDefPreload", "false",
-            "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "64"},
+            "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "64",
+            "bootSpecsAsync", "false", "bootParseAsync", "false"},
          {"catUiEnabled", "uiRetained", "false", "uiRetainedChildren", "false", "uiTickStagger", "false", "uiLuaFast", "false",
             "hotsaveWarmup", "false", "mapStreetCache", "false", "mapStreetMemo", "false", "mapVisitedFast", "false", "mapCellFast", "false", "luaIndexCache", "false",
             "luaInternConstants", "false", "luaSkipEmpty", "false", "luaJit", "false", "luaJavaFast", "false", "luaFastTable", "false",

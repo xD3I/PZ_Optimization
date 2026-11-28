@@ -1532,7 +1532,7 @@ public final class GodRays {
       f.occZ0 = occZ0;
       f.maxTop = Math.min(occZ0 + OCC_L, maxTopLevel + 1);
       if (OccMesh.wanted() && ++occOnlyFramesGt % 1200 == 1) {
-         Log.info(OccMesh.stats());
+         Log.info(OccMesh.stats() + ", " + TorchMeshCasters.stats());
       }
       SpriteRenderer.instance.drawGeneric(f);
    }
@@ -1809,7 +1809,7 @@ public final class GodRays {
       if (frames % 1200 == 1) {
          Log.info("god rays: " + stats());
          if (OccMesh.wanted()) {
-            Log.info(OccMesh.stats() + ", " + OccMeshMap.stats());
+            Log.info(OccMesh.stats() + ", " + OccMeshMap.stats() + ", " + TorchMeshCasters.stats());
          }
       }
       SpriteRenderer.instance.drawGeneric(f);

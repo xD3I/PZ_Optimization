@@ -298,7 +298,7 @@ final class OccMeshMap {
    }
 
    /**
-    * The mesh's quads in the texture buffer the map pass pulls from,
+    * The mesh's quads in the texture buffer both passes pull from (this one and pzopt.TorchShadowMap's mesh casters),
     * uploaded when serial changed (render thread). Returns the buffer texture (0: none).
     */
    static int quadTex(int[] q, long serial) {

@@ -5,7 +5,8 @@ import java.nio.file.Path;
 
 /**
  * Binary greedy meshing's GL side (2026-11-28) links on the real driver, headless (/tmp/glslcheck, tools/hdr/glslcheck.c):
- * the occupancy mesh's shadow map (solids, crowns), the god rays' visibility compute with the mesh lookup (mesh, mesh-dda). Skipped without the checker.
+ * the occupancy mesh's shadow map (solids, crowns), the god rays' visibility compute with the mesh lookup (mesh, mesh-dda)
+ * and the torch map's mesh casters for every map parametrization. Skipped without the checker.
  */
 public class GreedyMeshShaderTest {
    public static void main(String[] args) throws Exception {
@@ -20,6 +21,10 @@ public class GreedyMeshShaderTest {
       comp(check, "visibility dda", GodRays.VIS_CS);
       comp(check, "visibility mesh", GodRays.VIS_CS.replaceFirst("#version 430\n", "#version 430\n#define PZ_MESH\n"));
       comp(check, "visibility mesh-dda", GodRays.VIS_CS.replaceFirst("#version 430\n", "#version 430\n#define PZ_MESH\n#define PZ_MESH_DDA\n"));
+      for (int param = 0; param < 4; param++) {
+         link(check, "torch mesh casters param " + param, TorchMeshCasters.vert(param), TorchShadowMap.CELL_FRAG);
+         link(check, "torch mesh casters moments param " + param, TorchMeshCasters.vert(param), TorchShadowMap.MOMENT_FRAG);
+      }
       System.out.println("GreedyMeshShaderTest ok (linked)");
    }
 
