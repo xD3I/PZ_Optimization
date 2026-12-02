@@ -385,14 +385,9 @@ public class RenderThread {
             long start = System.nanoTime();
 
             while (!invokeOnRenderQueue_Invoking.isEmpty()) {
-               RenderContextQueueItem item = invokeOnRenderQueue_Invoking.remove(0);
-               long startJob = System.nanoTime();
+               RenderContextQueueItem item = invokeOnRenderQueue_Invoking.removeFirst();
                item.invoke();
                long endJob = System.nanoTime();
-               if (endJob - startJob > 1.0E7) {
-                  boolean var7 = true;
-               }
-
                if (endJob - start > 1.0E7) {
                   break;
                }
@@ -402,7 +397,7 @@ public class RenderThread {
                RenderContextQueueItem item = invokeOnRenderQueue_Invoking.get(i);
                if (item.isWaiting()) {
                   while (i >= 0) {
-                     RenderContextQueueItem item1 = invokeOnRenderQueue_Invoking.remove(0);
+                     RenderContextQueueItem item1 = invokeOnRenderQueue_Invoking.removeFirst();
                      item1.invoke();
                      i--;
                   }

@@ -9,7 +9,8 @@ import zombie.iso.IsoWorld;
 import zombie.iso.zones.Zone;
 
 public final class ParameterZone extends FMODGlobalParameter {
-   private final String zoneName;
+   private static final int MAX_DISTANCE = 40;
+   private final String zoneType;
    private final ArrayList<Zone> zones = new ArrayList<>();
 
    // pzopt: marker so the game log shows the loose class was loaded, not the jar's copy
@@ -25,9 +26,9 @@ public final class ParameterZone extends FMODGlobalParameter {
    private int pzoptFrame = Integer.MIN_VALUE;
    private float pzoptValue;
 
-   public ParameterZone(String name, String zoneName) {
+   public ParameterZone(String name, String zoneType) {
       super(name);
-      this.zoneName = zoneName;
+      this.zoneType = zoneType;
    }
 
    public float calculateCurrentValue() {
@@ -57,14 +58,13 @@ public final class ParameterZone extends FMODGlobalParameter {
 
       int z = 0;
       this.zones.clear();
-      IsoWorld.instance.metaGrid.getZonesIntersecting(PZMath.fastfloor(player.getX()) - 40, PZMath.fastfloor(player.getY()) - 40, 0, 80, 80, this.zones);
+      IsoWorld.instance.metaGrid.getZonesIntersecting(player.getXi() - 40, player.getYi() - 40, 0, 80, 80, this.zones);
       float closestDistSq = Float.MAX_VALUE;
 
       for (int i = 0; i < this.zones.size(); i++) {
          Zone zone = this.zones.get(i);
-         boolean bForestZone = "Forest".equalsIgnoreCase(this.zoneName) && !"DeepForest".equalsIgnoreCase(zone.getType()) && zone.getType().endsWith("Forest");
-         if (bForestZone || this.zoneName.equalsIgnoreCase(zone.getType())) {
-            if (zone.contains(PZMath.fastfloor(player.getX()), PZMath.fastfloor(player.getY()), 0)) {
+         if (this.zoneMatches(zone)) {
+            if (zone.contains(player.getXi(), player.getYi(), 0)) {
                return 0.0F;
             }
 
@@ -77,5 +77,14 @@ public final class ParameterZone extends FMODGlobalParameter {
       }
 
       return (int)PZMath.clamp(PZMath.sqrt(closestDistSq), 0.0F, 40.0F);
+   }
+
+   private boolean zoneMatches(Zone zone) {
+      String zoneType1 = zone.getType();
+      if ("Forest".equalsIgnoreCase(this.zoneType) && !"DeepForest".equalsIgnoreCase(zoneType1) && zoneType1.endsWith("Forest")) {
+         return true;
+      } else {
+         return "Farm".equalsIgnoreCase(this.zoneType) && "FarmLand".equalsIgnoreCase(zoneType1) ? true : this.zoneType.equalsIgnoreCase(zoneType1);
+      }
    }
 }

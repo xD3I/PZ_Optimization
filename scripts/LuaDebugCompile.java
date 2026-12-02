@@ -65,7 +65,7 @@ public class LuaDebugCompile {
 
     static Prototype compile(Path p) throws Exception {
         try (Reader r = Files.newBufferedReader(p)) {
-            return LexState.compile(r.read(), r, p.getFileName().toString(), p.toString());
+            return LexState.compile(r.read(), r, p.getFileName().toString(), p.toString(), se.krka.kahlua.vm.ChunkOrigin.NONE); // 42.23: the chunk origin argument
         }
     }
 

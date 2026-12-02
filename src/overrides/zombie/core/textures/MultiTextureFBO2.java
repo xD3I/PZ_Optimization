@@ -129,7 +129,6 @@ public final class MultiTextureFBO2 {
             this.zoomLevels = new float[percents.size()];
 
             for (int i = 0; i < percents.size(); i++) {
-               int playerIndex = IsoPlayer.getPlayerIndex();
                this.zoomLevels[i] = percents.get(i).intValue() / 100.0F;
             }
          }

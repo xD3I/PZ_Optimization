@@ -18,7 +18,6 @@ import zombie.characters.AttachedItems.AttachedModelName;
 import zombie.characters.AttachedItems.AttachedModelNames;
 import zombie.core.Core;
 import zombie.core.ImmutableColor;
-import zombie.core.PerformanceSettings;
 import zombie.core.ShaderHelper;
 import zombie.core.SpriteRenderer;
 import zombie.core.logger.ExceptionLogger;
@@ -264,12 +263,6 @@ public final class DeadBodyAtlas {
                this.checksummer.update(amn.attachmentNameParent);
                this.checksummer.update(amn.modelName);
                this.checksummer.update((int)(amn.bloodLevel * 100.0F));
-            }
-
-            ItemVisuals itemVisuals = body.itemVisuals;
-
-            for (int i = 0; i < itemVisuals.size(); i++) {
-               ItemVisual var23 = (ItemVisual)itemVisuals.get(i);
             }
 
             this.checksummer.update(body.fallOnFront);
@@ -974,24 +967,14 @@ public final class DeadBodyAtlas {
       }
 
       public void render(float originX, float originY, float originZ, float x, float y, float r, float g, float b, float a) {
-         if (PerformanceSettings.fboRenderChunk) {
-            DeadBodyAtlas.BodyTextureDepthDrawer rbt = (DeadBodyAtlas.BodyTextureDepthDrawer)DeadBodyAtlas.s_BodyTextureDepthDrawerPool.alloc();
-            rbt.init(this, originX, originY, originZ, x, y, r, g, b, a);
-            SpriteRenderer.instance.drawGeneric(rbt);
-         } else if (this.entry.ready && this.entry.tex.isReady()) {
-            this.entry
-               .tex
-               .render(x - this.entry.w / 2.0F - this.entry.offsetX, y - this.entry.h / 2.0F - this.entry.offsetY, this.entry.w, this.entry.h, r, g, b, a, null);
-         } else {
-            DeadBodyAtlas.BodyTextureDrawer btd = ((DeadBodyAtlas.BodyTextureDrawer)DeadBodyAtlas.instance.bodyTextureDrawerPool.alloc())
-               .init(this, x, y, r, g, b, a);
-            SpriteRenderer.instance.drawGeneric(btd);
-         }
+         DeadBodyAtlas.BodyTextureDepthDrawer rbt = (DeadBodyAtlas.BodyTextureDepthDrawer)DeadBodyAtlas.s_BodyTextureDepthDrawerPool.alloc();
+         rbt.init(this, originX, originY, originZ, x, y, r, g, b, a);
+         SpriteRenderer.instance.drawGeneric(rbt);
       }
 
       /** pzopt: occluded outlines, render() with the zombie's eligibility (OccludedOutline.eligible) carried by its queued draw. */
       public void pzoptRenderWithOutline(int outline, float originX, float originY, float originZ, float x, float y, float r, float g, float b, float a) { // pzopt
-         if (outline == 0 || !PerformanceSettings.fboRenderChunk) { // pzopt
+         if (outline == 0) { // pzopt
             this.render(originX, originY, originZ, x, y, r, g, b, a); // pzopt
             return; // pzopt
          } // pzopt

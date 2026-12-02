@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import zombie.GameWindow;
 import zombie.UsedFromLua;
+import zombie.ZomboidFileSystem;
 import zombie.core.logger.ExceptionLogger;
 import zombie.core.math.PZMath;
 import zombie.core.textures.Texture;
@@ -31,6 +32,10 @@ public final class TileDepthTextures {
    }
 
    public TileDepthTextures(String modID, String mediaAbsPath) {
+      if (mediaAbsPath != null) {
+         ZomboidFileSystem.instance.validatePrefix(mediaAbsPath);
+      }
+
       this.modId = modID;
       this.mediaAbsPath = mediaAbsPath;
    }

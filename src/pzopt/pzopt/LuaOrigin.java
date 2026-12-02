@@ -40,7 +40,7 @@ public final class LuaOrigin {
    /** The origin of a Lua function value: of(its file), "java" for a Java function, "other" for anything else. */
    public static String ofFunction(Object fn) {
       if (fn instanceof se.krka.kahlua.vm.LuaClosure c) {
-         return c.prototype != null ? of(c.prototype.filename) : "other";
+         return c.prototype != null ? of(c.prototype.origin.filename()) : "other";
       }
       return fn instanceof se.krka.kahlua.vm.JavaFunction ? "java" : "other";
    }

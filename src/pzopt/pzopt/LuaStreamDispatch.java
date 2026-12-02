@@ -171,7 +171,7 @@ public final class LuaStreamDispatch {
       H(LuaClosure c) {
          closure = c;
          se.krka.kahlua.vm.Prototype p = c.prototype;
-         String n = p == null ? "?" : p.filename + ":" + (p.lines != null && p.lines.length > 0 ? p.lines[0] : 0) + (p.name != null ? " " + p.name : "");
+         String n = p == null ? "?" : p.origin.filename() + ":" + (p.lines != null && p.lines.length > 0 ? p.lines[0] : 0) + (p.name != null ? " " + p.name : "");
          name = n;
       }
 
@@ -382,7 +382,7 @@ public final class LuaStreamDispatch {
 
    private static String protoName(LuaClosure c) {
       se.krka.kahlua.vm.Prototype p = c.prototype;
-      return p == null ? "?" : p.filename + ":" + (p.lines != null && p.lines.length > 0 ? p.lines[0] : 0) + (p.name != null ? " " + p.name : "");
+      return p == null ? "?" : p.origin.filename() + ":" + (p.lines != null && p.lines.length > 0 ? p.lines[0] : 0) + (p.name != null ? " " + p.name : "");
    }
 
    private static void count(H h, String why) {

@@ -6,28 +6,22 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
 import zombie.GameProfiler;
-import zombie.GameTime;
 import zombie.UsedFromLua;
 import zombie.GameProfiler.ProfileArea;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
-import zombie.core.Color;
 import zombie.core.Core;
-import zombie.core.PerformanceSettings;
 import zombie.core.logger.ExceptionLogger;
 import zombie.core.math.PZMath;
 import zombie.core.physics.WorldSimulation;
 import zombie.core.profiling.AbstractPerformanceProfileProbe;
 import zombie.core.profiling.PerformanceProfileProbe;
-import zombie.core.textures.ColorInfo;
 import zombie.core.utils.UpdateLimit;
 import zombie.debug.DebugLog;
 import zombie.debug.DebugOptions;
 import zombie.debug.DebugType;
 import zombie.debug.LogSeverity;
 import zombie.iso.areas.IsoRoom;
-import zombie.iso.sprite.IsoSprite;
-import zombie.iso.sprite.IsoSpriteManager;
 import zombie.network.GameClient;
 import zombie.network.GameServer;
 import zombie.network.ServerMap;
@@ -65,8 +59,6 @@ public final class IsoChunkMap {
    private static final int START_CHUNK_GRID_WIDTH = 13;
    public static int chunkGridWidth = 13;
    public static int chunkWidthInTiles = 8 * chunkGridWidth;
-   private static final ColorInfo inf = new ColorInfo();
-   private static final ArrayList<ArrayList<IsoFloorBloodSplat>> splatByType = new ArrayList<>();
    public int playerId;
    public boolean ignore;
    public int worldX = chunkMapSquareToChunkMapChunkXY(worldXa);
@@ -84,7 +76,7 @@ public final class IsoChunkMap {
    private final UpdateLimit hotSaveFrequency = new UpdateLimit(1000L);
    public int maxHeight;
    public int minHeight;
-   public static final PerformanceProfileProbe ppp_update;
+   public static final PerformanceProfileProbe ppp_update = new PerformanceProfileProbe("IsoChunkMap.update");
 
    public IsoChunkMap(IsoCell cell) {
       this.cell = cell;
@@ -168,29 +160,34 @@ public final class IsoChunkMap {
       // boundary recalc on the main thread before the first world frame otherwise
       java.util.ArrayList<IsoChunk> pzoptLater = pzopt.CenterFirstLoad.enteredEarly() ? new java.util.ArrayList<>() : null;
       for (IsoChunk chunk = (IsoChunk)IsoChunk.loadGridSquare.poll(); chunk != null; chunk = (IsoChunk)IsoChunk.loadGridSquare.poll()) {
-         if (pzoptLater != null && !pzopt.CenterFirstLoad.nearCenter(chunk.wx, chunk.wy)) {
-            pzoptLater.add(chunk);
-            continue;
-         }
-         bSettingChunk.lock();
+         if (pzoptLater != null && !pzopt.CenterFirstLoad.nearCenter(chunk.wx, chunk.wy)) { // pzopt: centerFirstLoad
+            pzoptLater.add(chunk); // pzopt
+            continue; // pzopt
+         } // pzopt
+         if (chunk.isBlam()) {
+            removeChunk(chunk);
+            WorldReuserThread.instance.addReuseChunk(chunk);
+         } else {
+            bSettingChunk.lock();
 
-         try {
-            boolean loaded = false;
+            try {
+               boolean loaded = false;
 
-            for (int n = 0; n < IsoPlayer.numPlayers; n++) {
-               IsoChunkMap cm = IsoWorld.instance.currentCell.chunkMap[n];
-               if (!cm.ignore && cm.setChunkDirect(chunk, false)) {
-                  loaded = true;
+               for (int n = 0; n < IsoPlayer.numPlayers; n++) {
+                  IsoChunkMap cm = IsoWorld.instance.currentCell.chunkMap[n];
+                  if (!cm.ignore && cm.setChunkDirect(chunk, false)) {
+                     loaded = true;
+                  }
                }
-            }
 
-            if (!loaded) {
-               WorldReuserThread.instance.addReuseChunk(chunk);
-            } else {
-               chunk.doLoadGridsquare();
+               if (!loaded) {
+                  WorldReuserThread.instance.addReuseChunk(chunk);
+               } else {
+                  chunk.doLoadGridsquare();
+               }
+            } finally {
+               bSettingChunk.unlock();
             }
-         } finally {
-            bSettingChunk.unlock();
          }
       }
       if (pzoptLater != null) {
@@ -287,6 +284,18 @@ public final class IsoChunkMap {
          }
 
          count--;
+      }
+
+      if (GameClient.client && GameClient.loadedCells[this.playerId] != null && !GameClient.loadedCells[this.playerId].corruptChunks.isEmpty()) {
+         for (int y = 0; y < chunkGridWidth; y++) {
+            for (int x = 0; x < chunkGridWidth; x++) {
+               IsoChunk chunk = this.getChunk(x, y);
+               if (chunk != null && GameClient.loadedCells[this.playerId].corruptChunks.contains((chunk.wx << 16) + chunk.wy)) {
+                  removeChunk(chunk);
+                  WorldReuserThread.instance.addReuseChunk(chunk);
+               }
+            }
+         }
       }
 
       if (bChanged) {
@@ -417,11 +426,14 @@ public final class IsoChunkMap {
             + " new " + (chunk.isNewChunk() ? 1 : 0) + " at " + chunk.wx + "," + chunk.wy; // pzopt
       } // pzopt
             boolean loaded = false;
-
-            for (int n = 0; n < IsoPlayer.numPlayers; n++) {
-               IsoChunkMap cm = IsoWorld.instance.currentCell.chunkMap[n];
-               if (!cm.ignore && cm.setChunkDirect(chunk, false)) {
-                  loaded = true;
+            if (chunk.isBlam()) {
+               removeChunk(chunk);
+            } else {
+               for (int n = 0; n < IsoPlayer.numPlayers; n++) {
+                  IsoChunkMap cm = IsoWorld.instance.currentCell.chunkMap[n];
+                  if (!cm.ignore && cm.setChunkDirect(chunk, false)) {
+                     loaded = true;
+                  }
                }
             }
 
@@ -469,8 +481,8 @@ public final class IsoChunkMap {
                bSettingChunk.unlock();
             }
 
-            for (int var19 = 0; var19 < IsoPlayer.numPlayers; var19++) {
-               IsoPlayer player = IsoPlayer.players[var19];
+            for (int var21 = 0; var21 < IsoPlayer.numPlayers; var21++) {
+               IsoPlayer player = IsoPlayer.players[var21];
                if (player != null) {
                   player.dirtyRecalcGridStackTime = 20.0F;
                }
@@ -517,7 +529,7 @@ public final class IsoChunkMap {
                ch.refs.add(IsoWorld.instance.currentCell.chunkMap[0]);
                WorldStreamer.instance.addJob(ch, x / 8, y / 8, false);
 
-               while (!ch.loaded) {
+               while (!ch.loaded && !ch.isBlam()) {
                   try {
                      Thread.sleep(13L);
                   } catch (InterruptedException e) {
@@ -783,7 +795,6 @@ public final class IsoChunkMap {
             c.loaded = true;
             if (c.jobType == IsoChunk.JobType.None) {
                c.setCache();
-               c.updateBuildings();
             }
 
             double duration1 = (System.nanoTime() - start2) / 1000000.0;
@@ -1175,7 +1186,6 @@ public final class IsoChunkMap {
    private void pzoptProcessChunkPosBody(IsoGameCharacter chr) {
       float x1 = chr.getX();
       float y1 = chr.getY();
-      int z = PZMath.fastfloor(chr.getZ());
       if (IsoPlayer.getInstance() != null && IsoPlayer.getInstance().getVehicle() != null) {
          IsoPlayer p = IsoPlayer.getInstance();
          BaseVehicle v = p.getVehicle();
@@ -1355,144 +1365,6 @@ public final class IsoChunkMap {
       }
    }
 
-   public void renderBloodForChunks(int zza) {
-      if (DebugOptions.instance.terrain.renderTiles.bloodDecals.getValue()) {
-         if (!(zza > IsoCamera.getCameraCharacterZ())) {
-            int optionBloodDecals = Core.getInstance().getOptionBloodDecals();
-            if (optionBloodDecals != 0) {
-               float worldAge = (float)GameTime.getInstance().getWorldAgeHours();
-               int playerIndex = IsoCamera.frameState.playerIndex;
-
-               for (int n = 0; n < IsoFloorBloodSplat.FLOOR_BLOOD_TYPES.length; n++) {
-                  splatByType.get(n).clear();
-               }
-
-               for (int x = 0; x < chunkGridWidth; x++) {
-                  for (int y = 0; y < chunkGridWidth; y++) {
-                     IsoChunk ch = this.getChunk(x, y);
-                     if (ch != null) {
-                        for (int n = 0; n < ch.floorBloodSplatsFade.size(); n++) {
-                           IsoFloorBloodSplat b = ch.floorBloodSplatsFade.get(n);
-                           if ((b.index < 1 || b.index > 10 || IsoChunk.renderByIndex[optionBloodDecals - 1][b.index - 1] != 0)
-                              && PZMath.fastfloor(b.z) == zza
-                              && b.type >= 0
-                              && b.type < IsoFloorBloodSplat.FLOOR_BLOOD_TYPES.length) {
-                              b.chunk = ch;
-                              splatByType.get(b.type).add(b);
-                           }
-                        }
-
-                        if (!ch.floorBloodSplats.isEmpty()) {
-                           for (int n = 0; n < ch.floorBloodSplats.size(); n++) {
-                              IsoFloorBloodSplat b = (IsoFloorBloodSplat)ch.floorBloodSplats.get(n);
-                              if ((b.index < 1 || b.index > 10 || IsoChunk.renderByIndex[optionBloodDecals - 1][b.index - 1] != 0)
-                                 && PZMath.fastfloor(b.z) == zza
-                                 && b.type >= 0
-                                 && b.type < IsoFloorBloodSplat.FLOOR_BLOOD_TYPES.length) {
-                                 b.chunk = ch;
-                                 splatByType.get(b.type).add(b);
-                              }
-                           }
-                        }
-                     }
-                  }
-               }
-
-               for (int n = 0; n < splatByType.size(); n++) {
-                  ArrayList<IsoFloorBloodSplat> splats = splatByType.get(n);
-                  if (!splats.isEmpty()) {
-                     String type = IsoFloorBloodSplat.FLOOR_BLOOD_TYPES[n];
-                     IsoSprite use;
-                     if (!IsoFloorBloodSplat.spriteMap.containsKey(type)) {
-                        IsoSprite sp = IsoSprite.CreateSprite(IsoSpriteManager.instance);
-                        sp.LoadFramesPageSimple(type, type, type, type);
-                        IsoFloorBloodSplat.spriteMap.put(type, sp);
-                        use = sp;
-                     } else {
-                        use = (IsoSprite)IsoFloorBloodSplat.spriteMap.get(type);
-                     }
-
-                     for (int i = 0; i < splats.size(); i++) {
-                        IsoFloorBloodSplat b = splats.get(i);
-                        inf.r = 1.0F;
-                        inf.g = 1.0F;
-                        inf.b = 1.0F;
-                        inf.a = 0.27F;
-                        float aa = (b.x + b.y / b.x) * (b.type + 1);
-                        float bb = aa * b.x / b.y * (b.type + 1) / (aa + b.y);
-                        float cc = bb * aa * bb * b.x / (b.y + 2.0F);
-                        aa *= 42367.543F;
-                        bb *= 6367.123F;
-                        cc *= 23367.133F;
-                        aa %= 1000.0F;
-                        bb %= 1000.0F;
-                        cc %= 1000.0F;
-                        aa /= 1000.0F;
-                        bb /= 1000.0F;
-                        cc /= 1000.0F;
-                        if (aa > 0.25F) {
-                           aa = 0.25F;
-                        }
-
-                        inf.r -= aa * 2.0F;
-                        inf.g -= aa * 2.0F;
-                        inf.b -= aa * 2.0F;
-                        inf.r += bb / 3.0F;
-                        inf.g -= cc / 3.0F;
-                        inf.b -= cc / 3.0F;
-                        float deltaAge = worldAge - b.worldAge;
-                        if (deltaAge >= 0.0F && deltaAge < 72.0F) {
-                           float f = 1.0F - deltaAge / 72.0F;
-                           inf.r *= 0.2F + f * 0.8F;
-                           inf.g *= 0.2F + f * 0.8F;
-                           inf.b *= 0.2F + f * 0.8F;
-                           inf.a *= 0.25F + f * 0.75F;
-                        } else {
-                           inf.r *= 0.2F;
-                           inf.g *= 0.2F;
-                           inf.b *= 0.2F;
-                           inf.a *= 0.25F;
-                        }
-
-                        if (b.fade > 0) {
-                           inf.a = inf.a * (b.fade / (PerformanceSettings.getLockFPS() * 5.0F));
-                           if (--b.fade == 0) {
-                              b.chunk.floorBloodSplatsFade.remove(b);
-                           }
-                        }
-
-                        IsoGridSquare square = b.chunk.getGridSquare(PZMath.fastfloor(b.x), PZMath.fastfloor(b.y), PZMath.fastfloor(b.z));
-                        if (square != null) {
-                           int l0 = square.getVertLight(0, playerIndex);
-                           int l1 = square.getVertLight(1, playerIndex);
-                           int l2 = square.getVertLight(2, playerIndex);
-                           int l3 = square.getVertLight(3, playerIndex);
-                           float r0 = Color.getRedChannelFromABGR(l0);
-                           float g0 = Color.getGreenChannelFromABGR(l0);
-                           float b0 = Color.getBlueChannelFromABGR(l0);
-                           float r1 = Color.getRedChannelFromABGR(l1);
-                           float g1 = Color.getGreenChannelFromABGR(l1);
-                           float b1 = Color.getBlueChannelFromABGR(l1);
-                           float r2 = Color.getRedChannelFromABGR(l2);
-                           float g2 = Color.getGreenChannelFromABGR(l2);
-                           float b2 = Color.getBlueChannelFromABGR(l2);
-                           float r3 = Color.getRedChannelFromABGR(l3);
-                           float g3 = Color.getGreenChannelFromABGR(l3);
-                           float b3 = Color.getBlueChannelFromABGR(l3);
-                           inf.r *= (r0 + r1 + r2 + r3) / 4.0F;
-                           inf.g *= (g0 + g1 + g2 + g3) / 4.0F;
-                           inf.b *= (b0 + b1 + b2 + b3) / 4.0F;
-                        }
-
-                        use.renderBloodSplat(b.chunk.wx * 8 + b.x, b.chunk.wy * 8 + b.y, b.z, inf);
-                     }
-                  }
-               }
-            }
-         }
-      }
-   }
-
    public void copy(IsoChunkMap from) {
       IsoChunkMap to = this;
       to.worldX = from.worldX;
@@ -1566,11 +1438,44 @@ public final class IsoChunkMap {
       return tileZ < -32 || tileZ > 31;
    }
 
-   static {
-      for (int i = 0; i < IsoFloorBloodSplat.FLOOR_BLOOD_TYPES.length; i++) {
-         splatByType.add(new ArrayList<>());
+   public static void removeChunk(IsoChunk chunk) {
+      for (IsoChunkMap cm : chunk.refs) {
+         for (int y = 0; y < chunkGridWidth; y++) {
+            for (int x = 0; x < chunkGridWidth; x++) {
+               if (cm.chunksSwapA[chunkGridWidth * y + x] == chunk) {
+                  cm.chunksSwapA[chunkGridWidth * y + x] = null;
+               }
+
+               if (cm.chunksSwapB[chunkGridWidth * y + x] == chunk) {
+                  cm.chunksSwapB[chunkGridWidth * y + x] = null;
+               }
+            }
+         }
       }
 
-      ppp_update = new PerformanceProfileProbe("IsoChunkMap.update");
+      if (!chunk.refs.isEmpty()) {
+         for (IsoPlayer player : IsoPlayer.players) {
+            if (player != null) {
+               BaseVehicle vehicle = player.getVehicle();
+               if (vehicle != null && vehicle.getChunk() == chunk) {
+                  vehicle.exit(player);
+               }
+
+               if (player.getChunk() == chunk) {
+                  if (vehicle != null) {
+                     vehicle.exit(player);
+                  }
+
+                  player.setSquare(null);
+                  player.setCurrent(null);
+                  player.setMovingSquareNow();
+               }
+            }
+         }
+
+         SharedChunks.remove((chunk.wx << 16) + chunk.wy, chunk);
+         chunk.refs.clear();
+         chunk.removeFromWorld();
+      }
    }
 }

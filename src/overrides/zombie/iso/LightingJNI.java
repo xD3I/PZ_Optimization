@@ -290,7 +290,7 @@ public final class LightingJNI {
                         GameTime.instance.lightSourceUpdate = 100.0F;
                      }
                   } else {
-                     IsoLightSwitch lightSwitch = (IsoLightSwitch)lightSource.switches.get(0);
+                     IsoLightSwitch lightSwitch = (IsoLightSwitch)lightSource.switches.getFirst();
                      boolean hasPower = lightSwitch.canSwitchLight();
                      if (lightSwitch.streetLight && (GameTime.getInstance().getNight() < 0.5F || !lightSwitch.hasGridPower())) {
                         hasPower = false;
@@ -411,18 +411,12 @@ public final class LightingJNI {
                      roomLight.active = false;
                      if (roomLight.activeJni) {
                         IsoGridSquare.recalcLightTime = -1.0F;
-                        if (PerformanceSettings.fboRenderChunk) {
-                           Core.dirtyGlobalLightsCount++;
-                        }
-
+                        Core.dirtyGlobalLightsCount++;
                         GameTime.instance.lightSourceUpdate = 100.0F;
                      }
                   } else if (switchHasPower && roomLight.active && !roomLight.activeJni) {
                      IsoGridSquare.recalcLightTime = -1.0F;
-                     if (PerformanceSettings.fboRenderChunk) {
-                        Core.dirtyGlobalLightsCount++;
-                     }
-
+                     Core.dirtyGlobalLightsCount++;
                      GameTime.instance.lightSourceUpdate = 100.0F;
                   }
                }
@@ -455,7 +449,7 @@ public final class LightingJNI {
             boolean playerCanSeeInvisiblePlayers = IsoCamera.getCameraCharacter() instanceof IsoPlayer player
                && player.getRole() != null
                && player.getRole().hasCapability(Capability.SeesInvisiblePlayers);
-            ArrayList<IsoPlayer> players = GameClient.instance.getPlayers();
+            List<IsoPlayer> players = GameClient.instance.getPlayers();
 
             for (int i = 0; i < players.size(); i++) {
                IsoPlayer p = players.get(i);
@@ -977,10 +971,7 @@ public final class LightingJNI {
             wasElecShut = bElecShut;
             wasNight = bNight;
             IsoGridSquare.recalcLightTime = -1.0F;
-            if (PerformanceSettings.fboRenderChunk) {
-               Core.dirtyGlobalLightsCount++;
-            }
-
+            Core.dirtyGlobalLightsCount++;
             gameTime.lightSourceUpdate = 100.0F;
          }
 
@@ -1657,7 +1648,7 @@ public final class LightingJNI {
       }
 
       private void update() {
-         if (this.playerIndex != -1 && PerformanceSettings.fboRenderChunk) {
+         if (this.playerIndex != -1) {
             java.util.ArrayList<Runnable> pzoptDefer = pzopt.LightingDefer.current(); // pzopt: entityUpdateParallel, a batched entity reading light
             if (pzopt.LightTrace.CHECK && pzopt.LightTrace.on) { // pzopt: devDrawListCheck, a checked tileRecordParallel frame: the recording's refreshes are undone for the stock re-run (devDrawListTrace: every refresh logged)
                synchronized (this) { // pzopt
@@ -1678,12 +1669,11 @@ public final class LightingJNI {
                return; // pzopt
             } // pzopt
             this.updateFBORenderChunk();
-         } else if (this.playerIndex == -1 || LightingJNI.updateCounter[this.playerIndex] != -1) {
+         } else {
             int[] lightInts = pzoptLightInts.get(); // pzopt: lightingReadParallel, thread-local scratch
-            if (this.playerIndex == -1
-               || this.updateTick != LightingJNI.updateCounter[this.playerIndex]
-                  && LightingJNI.getSquareDirty(this.playerIndex, this.square.x, this.square.y, this.square.z + 32)
-                  && LightingJNI.getSquareLighting(this.playerIndex, this.square.x, this.square.y, this.square.z + 32, lightInts)) {
+            if (this.updateTick != LightingJNI.updateCounter[this.playerIndex]
+               && LightingJNI.getSquareDirty(this.playerIndex, this.square.x, this.square.y, this.square.z + 32)
+               && LightingJNI.getSquareLighting(this.playerIndex, this.square.x, this.square.y, this.square.z + 32, lightInts)) {
                IsoPlayer player = null;
                if (this.playerIndex != -1) {
                   player = IsoPlayer.players[this.playerIndex];
@@ -1775,10 +1765,6 @@ public final class LightingJNI {
 
                this.updateTick = LightingJNI.updateCounter[this.playerIndex];
                if ((this.vis & 1) != 0) {
-                  if (wasSeen && this.square.getRoom() != null && this.square.getRoom().def != null && !this.square.getRoom().def.explored) {
-                     boolean var27 = true;
-                  }
-
                   this.square.checkRoomSeen(this.playerIndex);
                   if (!wasSeen) {
                      assert !GameServer.server;
@@ -1867,7 +1853,6 @@ public final class LightingJNI {
                         this.pzoptUnwhiten(); // pzopt
                         byte pzoptWasVis = this.vis; // pzopt: pixelLight, only a visibility change re-bakes
                         IsoPlayer player = IsoPlayer.players[this.playerIndex];
-                        boolean wasCanSee = (this.vis & 2) != 0;
                         boolean wasCouldSee = (this.vis & 4) != 0;
                         boolean wasSeen = (this.vis & 1) != 0;
                         int kk = 0;
@@ -2086,7 +2071,7 @@ public final class LightingJNI {
        * reads it at its place in the loop). Reads only; the native's getSquareDirty is a pure read (lightingReadParallel).
        */
       public int pzoptPeekVis() { // pzopt
-         if (this.playerIndex == -1 || !PerformanceSettings.fboRenderChunk || pzopt.LightTrace.CHECK && pzopt.LightTrace.on || pzopt.DrawRecorder.recording) { // pzopt
+         if (this.playerIndex == -1 || pzopt.LightTrace.CHECK && pzopt.LightTrace.on || pzopt.DrawRecorder.recording) { // pzopt
             return -1; // pzopt
          } // pzopt
          if (this.square.chunk == null) { // pzopt: updateFBORenderChunk does nothing
@@ -2177,7 +2162,7 @@ public final class LightingJNI {
 
       /** pzopt: losLightPrefetch, the lazy refresh would read the native now (the fboRenderChunk path, not read this pass). */
       public boolean pzoptStale() { // pzopt
-         return this.playerIndex != -1 && PerformanceSettings.fboRenderChunk && this.square != null && this.square.chunk != null // pzopt
+         return this.playerIndex != -1 && this.square != null && this.square.chunk != null // pzopt
             && LightingJNI.updateCounter[this.playerIndex] != -1 && this.updateTick != LightingJNI.updateCounter[this.playerIndex]; // pzopt
       } // pzopt
 

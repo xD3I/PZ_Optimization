@@ -393,7 +393,7 @@ public final class Showcase {
       if (!on) return;
       p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true); // setGodMod(true, true) left the player mortal (cine-2)
       if (noAttack) zombie.SystemDisabler.zombiesDontAttack = true;
-      p.setInvisible(true, true);
+      p.getCheats().set(zombie.characters.CheatType.INVISIBLE, true); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
       if (powerOff) IsoWorld.instance.setHydroPowerOn(false);
       if (pitchBlack) {
          zombie.SandboxOptions.instance.nightDarkness.setValue(1); // Pitch Black
@@ -413,7 +413,7 @@ public final class Showcase {
       startWatchdog();
       try {
          p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true);
-         p.setInvisible(false, true); // the horde sees and chases the player
+         p.getCheats().set(zombie.characters.CheatType.INVISIBLE, false); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did // the horde sees and chases the player
          p.setPerkLevelDebug(zombie.characters.skills.PerkFactory.Perks.Aiming, 10);
          p.setPerkLevelDebug(zombie.characters.skills.PerkFactory.Perks.Reloading, 10);
          Log.info("harness: showcase: Aiming " + p.getPerkLevel(zombie.characters.skills.PerkFactory.Perks.Aiming) + ", Reloading "

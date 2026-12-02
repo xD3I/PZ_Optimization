@@ -1363,6 +1363,11 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
                return false;
             }
 
+            if (isoGameCharacter.isInvisible()) {
+               this.setTarget(null);
+               return false;
+            }
+
             BaseVehicle vehicle = isoGameCharacter.getVehicle();
             if (vehicle != null) {
                return false;
@@ -1797,33 +1802,27 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       int frame = (int)(this.characterTextureAnimTime / this.characterTextureAnimDuration * 4.0F);
       float trackTime = (bMoving ? 0.67F : 1.0F) * (frame / 4.0F);
       BodyTexture tex = DeadBodyAtlas.instance.getBodyTexture(this.isFemale(), "zombie", stateName, this.getDir(), frame, trackTime);
-      if (tex != null) {
-         float sx = IsoUtils.XToScreen(x, y, this.getZ(), 0);
-         float sy = IsoUtils.YToScreen(x, y, this.getZ(), 0);
-         sx -= IsoCamera.getOffX();
-         sy -= IsoCamera.getOffY();
-         int playerIndex = IsoCamera.frameState.playerIndex;
-         if (PerformanceSettings.fboRenderChunk) {
-            IndieGL.enableDepthTest();
-            IndieGL.glBlendFunc(770, 771);
-            IndieGL.glDepthFunc(515);
-            IndieGL.StartShader(0);
-            TextureDraw.nextZ = IsoDepthHelper.getSquareDepthData(
-                        PZMath.fastfloor(IsoCamera.frameState.camCharacterX),
-                        PZMath.fastfloor(IsoCamera.frameState.camCharacterY),
-                        x + 0.3F,
-                        y + 0.3F,
-                        this.getZ() + 0.3F
-                     )
-                     .depthStart
-                  * 2.0F
-               - 1.0F;
-         }
-
-         float pzoptLit = pzopt.ZombieLod.spriteLight(this); // pzopt: zombieLodSpriteLight, the flat sprite in the square's light instead of black (0 = stock; without zombieLodDynamic only a new zombie's, zombieFirstSightSprite)
-         tex.render(x, y, this.getZ(), sx, sy, pzoptLit > 0.0F ? inf.r * pzoptLit : 0.0F, pzoptLit > 0.0F ? inf.g * pzoptLit : 0.0F, pzoptLit > 0.0F ? inf.b * pzoptLit : 0.0F, this.getAlpha(playerIndex) * this.pzoptLodSpriteScale); // pzopt: zombieLodFadeMs, the sprite's share during a crossfade (1 otherwise)
-      }
-
+      float sx = IsoUtils.XToScreen(x, y, this.getZ(), 0);
+      float sy = IsoUtils.YToScreen(x, y, this.getZ(), 0);
+      sx -= IsoCamera.getOffX();
+      sy -= IsoCamera.getOffY();
+      int playerIndex = IsoCamera.frameState.playerIndex;
+      IndieGL.enableDepthTest();
+      IndieGL.glBlendFunc(770, 771);
+      IndieGL.glDepthFunc(515);
+      IndieGL.StartShader(0);
+      TextureDraw.nextZ = IsoDepthHelper.getSquareDepthData(
+                  PZMath.fastfloor(IsoCamera.frameState.camCharacterX),
+                  PZMath.fastfloor(IsoCamera.frameState.camCharacterY),
+                  x + 0.3F,
+                  y + 0.3F,
+                  this.getZ() + 0.3F
+               )
+               .depthStart
+            * 2.0F
+         - 1.0F;
+      float pzoptLit = pzopt.ZombieLod.spriteLight(this); // pzopt: zombieLodSpriteLight, the flat sprite in the square's light instead of black (0 = stock; without zombieLodDynamic only a new zombie's, zombieFirstSightSprite)
+      tex.render(x, y, this.getZ(), sx, sy, pzoptLit > 0.0F ? inf.r * pzoptLit : 0.0F, pzoptLit > 0.0F ? inf.g * pzoptLit : 0.0F, pzoptLit > 0.0F ? inf.b * pzoptLit : 0.0F, this.getAlpha(playerIndex) * this.pzoptLodSpriteScale); // pzopt: zombieLodFadeMs, the sprite's share during a crossfade (1 otherwise)
       if (DebugOptions.instance.character.debug.render.angle.getValue()) {
          tempo.set(this.getForwardIsoDirection().ToVector());
          this.drawDirectionLine(tempo, 1.2F, 0.0F, 1.0F, 0.0F);
@@ -1845,7 +1844,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
     * render. ~1,100 + ~480 of the 1,600 on-screen objects of the Louisville horde take this path.
     */
    public boolean pzoptRenderFlat(float x, float y, float z, ColorInfo col) {
-      if (!pzopt.Overrides.enabled() || !pzopt.Config.ZOMBIE_ATLAS_FAST || Core.debug || !PerformanceSettings.fboRenderChunk) {
+      if (!pzopt.Overrides.enabled() || !pzopt.Config.ZOMBIE_ATLAS_FAST || Core.debug) {
          return false;
       }
       if (this.attachedAnimSprite != null || !this.useParts || this.sprite == null || this.legsSprite == null) {

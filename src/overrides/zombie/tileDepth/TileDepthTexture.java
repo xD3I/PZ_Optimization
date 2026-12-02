@@ -300,10 +300,6 @@ public final class TileDepthTexture {
             }
          }
 
-         if (this.empty) {
-            boolean var9 = true;
-         }
-
          pixels.flip();
          GL11.glTexImage2D(3553, 0, 6403, this.getWidth(), this.getHeight(), 0, 6403, 5121, pixels);
          MemoryUtil.memFree(pixels);
@@ -393,7 +389,7 @@ public final class TileDepthTexture {
             }
          }
 
-         Geometry floorPolygon = this.getOrCreateFloorPolygon();
+         this.getOrCreateFloorPolygon();
 
          for (int i = 0; i < geometries.size(); i++) {
             Geometry geometry = geometries.get(i);
@@ -426,7 +422,7 @@ public final class TileDepthTexture {
             }
          }
 
-         TileDepthTexture.floorPolygon.rasterize((tileX, tileY) -> {
+         floorPolygon.rasterize((tileX, tileY) -> {
             if (tileX >= 0 && tileX < 128 && tileY >= 0 && tileY < 256) {
                float pixelx = pixels[this.index(tileX, tileY)];
                if (pixelx == 2222.0F) {

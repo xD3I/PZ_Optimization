@@ -56,7 +56,7 @@ public class PositionSnapshotTest {
    }
 
    public static void main(String[] args) throws Exception {
-      zombie.core.random.RandStandard.INSTANCE.init();
+      zombie.core.random.RandStandard.INSTANCE.Next(1); // 42.23: seeded in its constructor (init() is gone)
       UpdateSchedulerSimulationLevel level = UpdateSchedulerSimulationLevel.FULL;
 
       // ── a cross-entity read mid-batch is the frozen pre-batch position; a self-read is live ──

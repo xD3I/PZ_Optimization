@@ -46,7 +46,7 @@ public class MovingSquareDeferralTest {
    }
 
    public static void main(String[] args) throws Exception {
-      zombie.core.random.RandStandard.INSTANCE.init();
+      zombie.core.random.RandStandard.INSTANCE.Next(1); // 42.23: seeded in its constructor (init() is gone)
       UpdateSchedulerSimulationLevel level = UpdateSchedulerSimulationLevel.FULL;
       IsoGridSquare sq1 = new IsoGridSquare(null, null, 100, 100, 0);
       IsoGridSquare sq2 = new IsoGridSquare(null, null, 101, 100, 0);

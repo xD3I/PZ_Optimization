@@ -222,7 +222,7 @@ import java.util.Properties;
  *   fileThreadsWait int          file pool width while the loader thread only waits for the file tasks (assetLock2, the
  *                            main thread idle too); back to fileThreads afterwards (default: cores)
  *   textureBufferMb int          decoded-texture bytes that may wait for the render thread before the decoders pause
- *                            (stock 50; default 50: 256 MB let ~200 MB of uploads pile up on the render thread and
+ *                            (stock 64 since 42.23, 50 before; default = stock: 256 MB let ~200 MB of uploads pile up on the render thread and
  *                            gave a 5 s frame a few seconds into the world, run load-s1-155507)
  *   parallelDepthMaps true/false  the 218 depth-map tilesets decode concurrently instead of one at a time under
  *                            one lock (default true)
@@ -1477,7 +1477,7 @@ public final class Config {
    public static final boolean DEV_ELECTRICITY_CHECK = bool("devElectricityCheck", false); // dev: count the stock 64-level walk in the same call (instrumented runs)
    public static final int FILE_INFLIGHT_LOAD = Math.max(FILE_INFLIGHT, integer("fileInflightLoad", 128));
    public static final int FILE_THREADS_WAIT = Math.max(1, integer("fileThreadsWait", Runtime.getRuntime().availableProcessors()));
-   public static final int TEXTURE_BUFFER_MB = Math.max(1, integer("textureBufferMb", 50));
+   public static final int TEXTURE_BUFFER_MB = Math.max(1, integer("textureBufferMb", 64));
    public static final boolean PARALLEL_DEPTH_MAPS = bool("parallelDepthMaps", true);
    public static final boolean LOADER_CPU_FIXES = bool("loaderCpuFixes", true);
    public static final boolean SCRIPT_PARSER_FAST = bool("scriptParserFast", true);
@@ -3164,7 +3164,7 @@ public final class Config {
             "bootPump", "false", "earlyModels", "false", "luaPrecompile", "false", "animClipCache", "false", "packIndex", "false",
             "scriptParserFast", "false", "itemParamSwitch", "false", "earlyTilePacks", "false", "parallelDepthMaps", "false",
             "loaderCpuFixes", "false", "shaderCache", "false", "shaderWarmup", "false", "mipmapArrays", "false", "tileDefPreload", "false",
-            "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "50"},
+            "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "64"},
          {"catUiEnabled", "uiRetained", "false", "uiRetainedChildren", "false", "uiTickStagger", "false", "uiLuaFast", "false",
             "hotsaveWarmup", "false", "mapStreetCache", "false", "mapStreetMemo", "false", "mapVisitedFast", "false", "mapCellFast", "false", "luaIndexCache", "false",
             "luaInternConstants", "false", "luaSkipEmpty", "false", "luaJit", "false", "luaJavaFast", "false", "luaFastTable", "false",

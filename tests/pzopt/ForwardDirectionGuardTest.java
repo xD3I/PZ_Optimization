@@ -74,7 +74,7 @@ public class ForwardDirectionGuardTest {
 
    public static void main(String[] args) throws Exception {
       // IsoGameCharacter's constructor draws its patience from Rand; seeded long before this runs in the game.
-      zombie.core.random.RandStandard.INSTANCE.init();
+      zombie.core.random.RandStandard.INSTANCE.Next(1); // 42.23: seeded in its constructor (init() is gone)
       zombie.core.Core.soundDisabled = true;
 
       // ── the game thread outside a batch still throws: vanilla behaviour pinned byte for byte ──

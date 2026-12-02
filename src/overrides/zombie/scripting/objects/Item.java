@@ -392,12 +392,15 @@ public final class Item extends GameEntityScript {
    private String ejectAmmoStopSound;
    private String rackSound;
    private String clickSound = "Stormy9mmClick";
+   private String attachSound;
+   private String detachSound;
    private String equipSound;
    private String unequipSound;
    private String bringToBearSound;
    private String aimReleaseSound;
    private String magazineType;
    private String weaponReloadType;
+   private String chamberRoundtype;
    private boolean rackAfterShoot;
    public float jamGunChance = 1.0F;
    private ArrayList<ModelWeaponPart> modelWeaponPart;
@@ -1067,6 +1070,14 @@ public final class Item extends GameEntityScript {
       return this.insertAmmoStopSound;
    }
 
+   public String getAttachSound() {
+      return this.attachSound;
+   }
+
+   public String getDetachSound() {
+      return this.detachSound;
+   }
+
    public String getEquipSound() {
       return this.equipSound;
    }
@@ -1414,7 +1425,7 @@ public final class Item extends GameEntityScript {
       this.name = name;
       this.moduleDotType = this.getModule().name + "." + name;
       ScriptParser.Block block = ScriptParser.parse(totalFile);
-      block = block.children.get(0);
+      block = block.children.getFirst();
       this.LoadCommonBlock(block);
 
       for (ScriptParser.BlockElement element : block.elements) {
@@ -1474,7 +1485,7 @@ public final class Item extends GameEntityScript {
       }
 
       if (this.normalTexture == null && this.iconsForTexture != null && !this.iconsForTexture.isEmpty()) {
-         this.normalTexture = Texture.trygetTexture("Item_" + this.iconsForTexture.get(0));
+         this.normalTexture = Texture.trygetTexture("Item_" + this.iconsForTexture.getFirst());
       }
    }
 
@@ -2195,6 +2206,10 @@ public final class Item extends GameEntityScript {
             this.bringToBearSound = StringUtils.discardNullOrWhitespace(val);
          } else if (param.equalsIgnoreCase("AimReleaseSound")) {
             this.aimReleaseSound = StringUtils.discardNullOrWhitespace(val);
+         } else if (param.equalsIgnoreCase("AttachSound")) {
+            this.attachSound = StringUtils.discardNullOrWhitespace(val);
+         } else if (param.equalsIgnoreCase("DetachSound")) {
+            this.detachSound = StringUtils.discardNullOrWhitespace(val);
          } else if (param.equalsIgnoreCase("EquipSound")) {
             this.equipSound = StringUtils.discardNullOrWhitespace(val);
          } else if (param.equalsIgnoreCase("UnequipSound")) {
@@ -2279,6 +2294,8 @@ public final class Item extends GameEntityScript {
             this.corpseSicknessDefense = Float.parseFloat(val);
          } else if (param.trim().equalsIgnoreCase("weaponReloadType")) {
             this.weaponReloadType = val;
+         } else if (param.trim().equalsIgnoreCase("chamberRoundType")) {
+            this.chamberRoundtype = val;
          } else if (param.trim().equalsIgnoreCase("insertAllBulletsReload")) {
             this.insertAllBulletsReload = Boolean.parseBoolean(val);
          } else if (param.trim().equalsIgnoreCase("clothingItemExtraOption")) {
@@ -5595,5 +5612,9 @@ public final class Item extends GameEntityScript {
 
    public String getIconFluidMask() {
       return this.iconFluidMask;
+   }
+
+   public String getChamberRoundType() {
+      return this.chamberRoundtype;
    }
 }

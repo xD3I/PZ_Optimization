@@ -23,7 +23,7 @@ public final class WorldPass {
 
    /** MultiTextureFBO2.render, once per frame: whether the world pass ran since the last call (always true off the FBO chunk renderer). */
    public static boolean take() {
-      boolean d = drawn || !PerformanceSettings.fboRenderChunk || !Overrides.enabled();
+      boolean d = drawn || !Overrides.enabled();
       drawn = false;
       return d;
    }

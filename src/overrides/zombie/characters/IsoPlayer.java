@@ -3,25 +3,25 @@ package zombie.characters;
 import fmod.fmod.BaseSoundListener;
 import fmod.fmod.DummySoundListener;
 import fmod.fmod.SoundListener;
-import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.Stack;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
-import org.joml.Vector2f;
+import java.util.function.Predicate;
 import org.joml.Vector3f;
 import org.lwjgl.util.vector.Quaternion;
 import zombie.AttackType;
@@ -30,6 +30,7 @@ import zombie.DebugFileWatcher;
 import zombie.GameSounds;
 import zombie.GameTime;
 import zombie.GameWindow;
+import zombie.HiddenFromLua;
 import zombie.PredicatedFileWatcher;
 import zombie.SandboxOptions;
 import zombie.SoundManager;
@@ -140,7 +141,6 @@ import zombie.characters.component.CharacterInputComponent;
 import zombie.characters.component.NetworkComponent;
 import zombie.characters.component.NetworkPlayerComponent;
 import zombie.characters.ecs.ECSComponent;
-import zombie.characters.professions.CharacterProfessionDefinition;
 import zombie.characters.skills.PerkFactory.Perk;
 import zombie.characters.skills.PerkFactory.Perks;
 import zombie.core.BoxedStaticValues;
@@ -149,10 +149,8 @@ import zombie.core.Core;
 import zombie.core.TradingManager;
 import zombie.core.Translator;
 import zombie.core.logger.ExceptionLogger;
-import zombie.core.logger.LoggerManager;
 import zombie.core.math.PZMath;
 import zombie.core.network.ByteBufferReader;
-import zombie.core.network.ByteBufferWriter;
 import zombie.core.opengl.Shader;
 import zombie.core.physics.BallisticsController;
 import zombie.core.physics.PhysicsDebugRenderer;
@@ -163,6 +161,7 @@ import zombie.core.properties.IsoObjectChange;
 import zombie.core.raknet.UdpConnection;
 import zombie.core.random.Rand;
 import zombie.core.skinnedmodel.HelperFunctions;
+import zombie.core.skinnedmodel.IGrappleable;
 import zombie.core.skinnedmodel.ModelManager;
 import zombie.core.skinnedmodel.advancedanimation.AnimEvent;
 import zombie.core.skinnedmodel.advancedanimation.AnimLayer;
@@ -177,6 +176,7 @@ import zombie.core.skinnedmodel.visual.IAnimalVisual;
 import zombie.core.skinnedmodel.visual.IHumanVisual;
 import zombie.core.skinnedmodel.visual.ItemVisuals;
 import zombie.core.textures.ColorInfo;
+import zombie.core.utils.UpdateLimit;
 import zombie.debug.DebugLog;
 import zombie.debug.DebugOptions;
 import zombie.debug.DebugType;
@@ -199,6 +199,7 @@ import zombie.iso.IsoButcherHook;
 import zombie.iso.IsoCamera;
 import zombie.iso.IsoCell;
 import zombie.iso.IsoChunk;
+import zombie.iso.IsoChunkMap;
 import zombie.iso.IsoDirections;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoMovingObject;
@@ -207,6 +208,7 @@ import zombie.iso.IsoPhysicsObject;
 import zombie.iso.IsoUtils;
 import zombie.iso.IsoWorld;
 import zombie.iso.SliceY;
+import zombie.iso.SpawnPoints;
 import zombie.iso.Vector2;
 import zombie.iso.Vector3;
 import zombie.iso.IsoGridSquare.ILighting;
@@ -236,8 +238,8 @@ import zombie.network.PassengerMap;
 import zombie.network.ServerLOS;
 import zombie.network.ServerMap;
 import zombie.network.ServerOptions;
-import zombie.network.ServerWorldDatabase;
 import zombie.network.PacketTypes.PacketType;
+import zombie.network.chat.ChatServer;
 import zombie.network.fields.IPositional;
 import zombie.network.fields.hit.HitInfo;
 import zombie.network.packets.INetworkPacket;
@@ -305,6 +307,9 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
    private static final float IN_TREES_SPEED_PARK_RANGER_MULTIPLIER = 1.3F;
    private static final float IN_TREES_SPEED_LUMBERJACK_MULTIPLIER = 1.15F;
    private static final float IN_TREES_SPEED_RUNNING_MULTIPLIER = 1.1F;
+   public static final String PLAYER_CORRUPT_CHUNK_TELEPORT_SUCCESS = "Player %s is on corrupt chunk, teleporting";
+   public static final String PLAYER_CORRUPT_CHUNK_TELEPORT_FAIL = "Player %s is on corrupt chunk, teleport failed";
+   private static final long TELEPORT_FROM_CORRUPT_CHUNK_INTERVAL_MS = 5000L;
    public PhysicsDebugRenderer physicsDebugRenderer;
    private AttackType attackType = AttackType.NONE;
    public static final String DEATH_MUSIC_NAME = "PlayerDied";
@@ -516,13 +521,15 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
    private final ParameterPlayerHealth parameterPlayerHealth = new ParameterPlayerHealth(this);
    private final ParameterVehicleHitLocation parameterVehicleHitLocation = new ParameterVehicleHitLocation();
    private final ParameterShoeType parameterShoeType = new ParameterShoeType(this);
+   private final PlayerCheats extraInfoFlags = new PlayerCheats();
    private ParameterMoodles parameterMoodles;
    private final IsoPlayer.GrapplerGruntChance grapplerGruntChance = new IsoPlayer.GrapplerGruntChance();
    private final AimingVectorParameters updateAimingVectorParams = new AimingVectorParameters();
    private final PlayerCraftHistory craftHistory = new PlayerCraftHistory(this);
    public boolean autoDrink = true;
-   private long lastCheatToggleMillis;
    private final Map<String, Long> nextRandXpCheckTimes = new HashMap<>();
+   private final UpdateLimit teleportFromCorruptChunkLimit = new UpdateLimit(5000L);
+   private boolean isTeleportFromCorruptChunkMessageSent;
    protected static final float NETWORK_SPEED_MUL_MIN = 0.9F;
    protected static final float NETWORK_SPEED_MUL_MAX = 1.1F;
    protected static final float NETWORK_SPEED_SMOOTH_START = 0.9F;
@@ -1005,8 +1012,22 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       return IsoWorld.instance == null || IsoWorld.instance.addCoopPlayers.isEmpty();
    }
 
-   public static ArrayList<IsoPlayer> getPlayers() {
-      return new ArrayList<>(Arrays.asList(players));
+   @UsedFromLua
+   public static List<IsoPlayer> getPlayers() {
+      return getPlayers(var0 -> true);
+   }
+
+   @HiddenFromLua
+   public static List<IsoPlayer> getPlayers(Predicate<IsoPlayer> filter) {
+      List<IsoPlayer> filteredList = new ArrayList<>();
+
+      for (IsoPlayer player : players) {
+         if (player != null && filter.test(player)) {
+            filteredList.add(player);
+         }
+      }
+
+      return filteredList;
    }
 
    // pzopt: sleepCheckMemo. GameTime.getMultiplier() asks this on the way into every character update (and the zombies
@@ -1105,10 +1126,6 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
 
    public boolean isGhostMode() {
       return this.isInvisible();
-   }
-
-   public void setGhostMode(boolean aGhostMode, boolean isForced) {
-      this.setInvisible(aGhostMode, isForced);
    }
 
    public void setGhostMode(boolean aGhostMode) {
@@ -1262,8 +1279,8 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
    }
 
    public void load(ByteBuffer input, int worldVersion, boolean isDebugSave) throws IOException {
-      int serialise = input.get();
-      byte objectID = input.get();
+      input.get();
+      input.get();
       super.load(input, worldVersion, isDebugSave);
       this.setHoursSurvived(input.getDouble());
       SurvivorDesc desc = this.descriptor;
@@ -1317,14 +1334,14 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       this.tagPrefix = GameWindow.ReadString(input);
       this.setTagColor(new ColorInfo(input.getFloat(), input.getFloat(), input.getFloat(), 1.0F));
       this.setDisplayName(GameWindow.ReadString(input));
-      this.showTag = input.get() != 0;
-      this.factionPvp = input.get() != 0;
+      this.setShowTag(input.get() != 0);
+      this.setFactionPvp(input.get() != 0);
       if (worldVersion >= 239) {
          this.setAutoDrink(input.get() != 0);
       }
 
-      if (worldVersion >= 198) {
-         input.get();
+      if (worldVersion >= 253) {
+         this.getExtraInfoFlags().load(input, IsoWorld.getWorldVersion(), false);
       } else {
          input.get();
       }
@@ -1364,31 +1381,32 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       }
    }
 
-   public void setExtraInfoFlags(byte flags, boolean isForced) {
-      this.setGodMod((flags & 1) != 0, isForced);
-      this.setGhostMode((flags & 2) != 0, isForced);
-      this.setInvisible((flags & 4) != 0, isForced);
-      this.setNoClip((flags & 8) != 0, isForced);
-      this.setShowAdminTag((flags & 16) != 0);
-      this.setCanHearAll((flags & 32) != 0);
+   public void setExtraInfoFlag(CheatType cheatType, boolean value) {
+      this.getExtraInfoFlags().set(cheatType, value);
+      if (CheatType.GOD_MODE == cheatType) {
+         this.setCheatCheckDelay();
+      }
    }
 
-   public byte getExtraInfoFlags() {
-      boolean showAdminTag = this.calculateShowAdminTag();
-      return (byte)(
-         (this.isGodMod() ? 1 : 0)
-            | (this.isGhostMode() ? 2 : 0)
-            | (this.isInvisible() ? 4 : 0)
-            | (this.isNoClip() ? 8 : 0)
-            | (showAdminTag ? 16 : 0)
-            | (this.canHearAll() ? 32 : 0)
-      );
+   public PlayerCheats getExtraInfoFlags() {
+      return this.extraInfoFlags;
    }
 
-   public boolean calculateShowAdminTag() {
+   public boolean isExtraInfoFlagSet(CheatType cheatType) {
+      return this.getExtraInfoFlags().isSet(cheatType);
+   }
+
+   public boolean isGodMod() {
+      return super.isGodMod() || this.isExtraInfoFlagSet(CheatType.GOD_MODE);
+   }
+
+   public boolean isInvisible() {
+      return super.isInvisible() || this.isExtraInfoFlagSet(CheatType.INVISIBLE);
+   }
+
+   public boolean isShowAdminTag() {
       return this.isInvisible()
          || this.isGodMod()
-         || this.isGhostMode()
          || this.isNoClip()
          || this.isTimedActionInstantCheat()
          || this.isUnlimitedCarry()
@@ -1498,10 +1516,10 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       output.putFloat(this.getTagColor().g);
       output.putFloat(this.getTagColor().b);
       GameWindow.WriteString(output, this.displayName);
-      output.put((byte)(this.showTag ? 1 : 0));
-      output.put((byte)(this.factionPvp ? 1 : 0));
+      output.put((byte)(this.isShowTag() ? 1 : 0));
+      output.put((byte)(this.isFactionPvp() ? 1 : 0));
       output.put((byte)(this.getAutoDrink() ? 1 : 0));
-      output.put(this.getExtraInfoFlags());
+      this.getExtraInfoFlags().save(output, false);
       if (this.vehicle != null) {
          output.put((byte)1);
          output.putFloat(this.vehicle.getX());
@@ -1539,7 +1557,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
          output.put((byte)76);
          output.put((byte)89);
          output.put((byte)82);
-         output.putInt(251);
+         output.putInt(253);
          GameWindow.WriteString(output, this.multiplayer ? ServerOptions.instance.serverPlayerId.getValue() : "");
          output.putInt(PZMath.fastfloor(this.getX() / 8.0F));
          output.putInt(PZMath.fastfloor(this.getY() / 8.0F));
@@ -1563,43 +1581,25 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       }
    }
 
-   public void save(String fileName) throws IOException {
-      ZomboidFileSystem.instance.validatePrefix(fileName);
-      this.saveFileName = fileName;
+   public void save(OutputStream output) throws IOException {
       synchronized (SliceY.SliceBufferLock) {
          SliceY.SliceBuffer.clear();
-         SliceY.SliceBuffer.putInt(251);
+         SliceY.SliceBuffer.putInt(253);
          GameWindow.WriteString(SliceY.SliceBuffer, this.multiplayer ? ServerOptions.instance.serverPlayerId.getValue() : "");
          this.save(SliceY.SliceBuffer);
-         File outFile = new File(fileName).getAbsoluteFile();
-
-         try (
-            FileOutputStream fos = new FileOutputStream(outFile);
-            BufferedOutputStream bos = new BufferedOutputStream(fos);
-         ) {
-            bos.write(SliceY.SliceBuffer.array(), 0, SliceY.SliceBuffer.position());
-         }
+         output.write(SliceY.SliceBuffer.array(), 0, SliceY.SliceBuffer.position());
+         output.flush();
       }
    }
 
-   public void load(String fileName) throws IOException {
-      File inFile = new File(fileName).getAbsoluteFile();
-      if (inFile.exists()) {
-         this.saveFileName = fileName;
-
-         try (
-            FileInputStream inStream = new FileInputStream(inFile);
-            BufferedInputStream input = new BufferedInputStream(inStream);
-         ) {
-            synchronized (SliceY.SliceBufferLock) {
-               SliceY.SliceBuffer.clear();
-               int numBytes = input.read(SliceY.SliceBuffer.array());
-               SliceY.SliceBuffer.limit(numBytes);
-               int worldVersion = SliceY.SliceBuffer.getInt();
-               this.saveFileIp = GameWindow.ReadString(SliceY.SliceBuffer);
-               this.load(SliceY.SliceBuffer, worldVersion);
-            }
-         }
+   public void load(InputStream input) throws IOException {
+      synchronized (SliceY.SliceBufferLock) {
+         SliceY.SliceBuffer.clear();
+         int numBytes = input.readNBytes(SliceY.SliceBuffer.array(), 0, SliceY.SliceBuffer.capacity());
+         SliceY.SliceBuffer.limit(numBytes);
+         int worldVersion = SliceY.SliceBuffer.getInt();
+         this.saveFileIp = GameWindow.ReadString(SliceY.SliceBuffer);
+         this.load(SliceY.SliceBuffer, worldVersion);
       }
    }
 
@@ -1684,13 +1684,6 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       try {
          if (PlayerDB.isAvailable()) {
             PlayerDB.getInstance().saveLocalPlayersForce();
-         }
-
-         if (this.isNpc() && this.saveFileName != null) {
-            File file = new File(this.saveFileName).getAbsoluteFile();
-            if (file.exists()) {
-               file.delete();
-            }
          }
       } catch (Exception ex) {
          ExceptionLogger.logException(ex);
@@ -2191,7 +2184,6 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
 
       if (!this.isAnimal()) {
          this.updateMechanicsItems();
-         this.updateHeavyBreathing();
          this.updateTemperatureCheck();
          if (this.isWeaponReady()) {
             this.updateAimingStance();
@@ -2692,7 +2684,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
 
                boolean overrideAnimation = this.IsInMeleeAttack();
                if (!this.characterActions.isEmpty()) {
-                  BaseAction action = (BaseAction)this.characterActions.get(0);
+                  BaseAction action = (BaseAction)this.characterActions.getFirst();
                   if (action.overrideAnimation) {
                      overrideAnimation = true;
                   }
@@ -2776,6 +2768,10 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
                this.windspeed = ClimateManager.getInstance().getWindSpeedMovement();
                float angle = this.getForwardDirection().getDirectionNeg();
                this.windForce = ClimateManager.getInstance().getWindForceMovement(this, angle);
+               if (!GameClient.client && !GameServer.server) {
+                  this.tryTeleportFromCorruptChunk();
+               }
+
                return true;
             } else {
                return true;
@@ -3047,8 +3043,8 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
          }
 
          CombatManager.getInstance().calcValidTargets(this, weapon, s_targetsProne, s_targetsStanding);
-         HitInfo bestStanding = s_targetsStanding.isEmpty() ? null : s_targetsStanding.get(0);
-         HitInfo bestProne = s_targetsProne.isEmpty() ? null : s_targetsProne.get(0);
+         HitInfo bestStanding = s_targetsStanding.isEmpty() ? null : s_targetsStanding.getFirst();
+         HitInfo bestProne = s_targetsProne.isEmpty() ? null : s_targetsProne.getFirst();
          if (CombatManager.getInstance().isProneTargetBetter(this, bestStanding, bestProne)) {
             bestStanding = null;
          }
@@ -3385,7 +3381,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
          return false;
       }
 
-      BaseAction action = (BaseAction)this.characterActions.get(0);
+      BaseAction action = (BaseAction)this.characterActions.getFirst();
       return action.blockMovementEtc;
    }
 
@@ -3512,7 +3508,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
                }
 
                if (GameClient.client) {
-                  GameClient.sendPlayerExtraInfo(player);
+                  INetworkPacket.send(PacketType.Cheats, new Object[]{this});
                }
             }
          }
@@ -4129,16 +4125,14 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
          if (bIgnoreDamage) {
             if (GameServer.server) {
                GameServer.addXp((IsoPlayer)wielder, Perks.Strength, 2.0F);
-            } else {
-               if (!GameClient.client) {
-                  wielder.xp.AddXP(Perks.Strength, 2.0F);
-               }
-
-               this.setHitForce(Math.min(0.5F, this.getHitForce()));
-               this.setHitReaction("HitReaction");
-               String dotSide = this.testDotSide(wielder);
-               this.setHitFromBehind("BEHIND".equals(dotSide));
+            } else if (!GameClient.client) {
+               wielder.xp.AddXP(Perks.Strength, 2.0F);
             }
+
+            this.setHitForce(Math.min(0.5F, this.getHitForce()));
+            this.setHitReaction("HitReaction");
+            String dotSide = this.testDotSide(wielder);
+            this.setHitFromBehind("BEHIND".equals(dotSide));
          } else {
             if (GameClient.client && wielder instanceof IsoPlayer) {
                this.getBodyDamage().splatBloodFloorBig();
@@ -4271,41 +4265,12 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
                   if (vehicle.getUseablePart(this) != null) {
                      return vehicle;
                   }
-
-                  if (vehicle.getBestSeat(this) != -1
-                     && !PolygonalMap2.instance
-                        .lineClearCollide(this.getX(), this.getY(), vehicle.getX(), vehicle.getY(), PZMath.fastfloor(this.getZ()), vehicle, false, true)
-                     && (bestSeat == null || this.isBetterBestSeat(vehicle, bestSeat))) {
-                     bestSeat = vehicle;
-                  }
                }
             }
          }
       }
 
       return bestSeat;
-   }
-
-   private boolean isBetterBestSeat(BaseVehicle vehicle1, BaseVehicle vehicle2) {
-      Vector2f intersection = BaseVehicle.allocVector2f();
-      if (vehicle1.intersectLineWithPoly(
-         this.getX(), this.getY(), this.getX() + this.getLookDirectionX() * 4.0F, this.getY() + this.getLookDirectionY() * 4.0F, intersection
-      )) {
-         BaseVehicle.releaseVector2f(intersection);
-         return true;
-      } else if (vehicle2.intersectLineWithPoly(
-         this.getX(), this.getY(), this.getX() + this.getLookDirectionX() * 4.0F, this.getY() + this.getLookDirectionY() * 4.0F, intersection
-      )) {
-         BaseVehicle.releaseVector2f(intersection);
-         return false;
-      } else {
-         BaseVehicle.releaseVector2f(intersection);
-         int seat1 = vehicle1.getBestSeat(this);
-         float dist1 = vehicle1.getEnterSeatDistance(seat1, this.getX(), this.getY());
-         int seat2 = vehicle2.getBestSeat(this);
-         float dist2 = vehicle2.getEnterSeatDistance(seat2, this.getX(), this.getY());
-         return dist1 < dist2;
-      }
    }
 
    public boolean isNearVehicle() {
@@ -4777,7 +4742,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
 
       if (!this.getWrappedGrappleable().isPickingUpBody() && !this.getWrappedGrappleable().isPuttingDownBody()) {
          if (!this.getCharacterActions().isEmpty()) {
-            this.setTimedActionToRetrigger((LuaTimedActionNew)this.getCharacterActions().get(0));
+            this.setTimedActionToRetrigger((LuaTimedActionNew)this.getCharacterActions().getFirst());
          }
 
          if (this.isSitting()) {
@@ -4978,7 +4943,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       }
 
       if (!animals.isEmpty()) {
-         this.addContextualAction(Action.AnimalInteraction, assumedDir, animals.get(0).getCurrentSquare(), (IsoObject)animals.get(0));
+         this.addContextualAction(Action.AnimalInteraction, assumedDir, animals.getFirst().getCurrentSquare(), (IsoObject)animals.getFirst());
          return true;
       } else {
          return false;
@@ -5395,22 +5360,23 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       if (!this.isGrappling()) {
          DebugType.Grapple.trace("Not currently grappling anything. Nothing to throw out the window, windowObject:%s", new Object[]{windowObject});
          return false;
-      }
-
-      if (this.getGrapplingTarget() instanceof IsoGameCharacter thrownCharacter) {
-         ClimbThroughWindowPositioningParams params = ClimbThroughWindowPositioningParams.alloc();
-         ClimbThroughWindowState.getClimbThroughWindowPositioningParams(this, windowObject, params);
-         boolean canClimb = params.canClimb;
-         params.release();
-         if (!canClimb) {
-            DebugType.Grapple.trace("Cannot climb through, cannot throw out through.");
+      } else {
+         IGrappleable thrownTarget = this.getGrapplingTarget();
+         if (!(thrownTarget instanceof IsoGameCharacter)) {
             return false;
          } else {
-            this.addContextualAction(Action.ThrowGrappledTargetOutWindow, dir, windowObject.getSquare(), windowObject);
-            return true;
+            ClimbThroughWindowPositioningParams params = ClimbThroughWindowPositioningParams.alloc();
+            ClimbThroughWindowState.getClimbThroughWindowPositioningParams(this, windowObject, params);
+            boolean canClimb = params.canClimb;
+            params.release();
+            if (!canClimb) {
+               DebugType.Grapple.trace("Cannot climb through, cannot throw out through.");
+               return false;
+            } else {
+               this.addContextualAction(Action.ThrowGrappledTargetOutWindow, dir, windowObject.getSquare(), windowObject);
+               return true;
+            }
          }
-      } else {
-         return false;
       }
    }
 
@@ -5419,12 +5385,15 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       if (!this.isGrappling()) {
          DebugType.Grapple.trace("Not currently grappling anything. Nothing to throw over fence: %s", new Object[]{hoppable});
          return false;
-      } else if (this.getGrapplingTarget() instanceof IsoGameCharacter thrownCharacter) {
-         this.addContextualAction(Action.ThrowGrappledOverFence, dir.Rot180(), square, hoppable);
-         return true;
-      } else {
+      }
+
+      IGrappleable thrownTarget = this.getGrapplingTarget();
+      if (!(thrownTarget instanceof IsoGameCharacter)) {
          return false;
       }
+
+      this.addContextualAction(Action.ThrowGrappledOverFence, dir.Rot180(), square, hoppable);
+      return true;
    }
 
    private boolean doContextThrowGrappledTargetIntoInventory(IsoDirections dir) {
@@ -5437,18 +5406,23 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       if (targetContainer == null) {
          DebugType.Grapple.trace("No inventory.");
          return false;
-      } else if (!this.isGrappling()) {
+      }
+
+      if (!this.isGrappling()) {
          DebugType.Grapple.trace("Not currently grappling anything. Nothing to throw into inventory: %s", new Object[]{targetContainer});
          return false;
-      } else if (this.getGrapplingTarget() instanceof IsoGameCharacter thrownCharacter) {
-         this.addContextualAction(Action.ThrowGrappledIntoContainer, newAction -> {
-            newAction.square = this.square;
-            newAction.targetContainer = targetContainer;
-         });
-         return true;
-      } else {
+      }
+
+      IGrappleable thrownTarget = this.getGrapplingTarget();
+      if (!(thrownTarget instanceof IsoGameCharacter)) {
          return false;
       }
+
+      this.addContextualAction(Action.ThrowGrappledIntoContainer, newAction -> {
+         newAction.square = this.square;
+         newAction.targetContainer = targetContainer;
+      });
+      return true;
    }
 
    private boolean doContextThumpableDoor(IsoDirections assumedDir, IsoThumpable d) {
@@ -6900,8 +6874,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
          return networkAi != null && networkAi.isPressedMovement();
       }
 
-      boolean bPressedRun = false;
-      bPressedRun = this.isRunButtonDown();
+      boolean bPressedRun = this.isRunButtonDown();
       this.setVariable("pressedRunButton", bPressedRun);
       if (ignoreBlock || !this.isBlockMovement() && !this.isIgnoreInputsForDirection()) {
          if (this.isInputMoveAxisApplied()) {
@@ -7158,23 +7131,15 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
    }
 
    public boolean isNoClip() {
-      return this.getCheats().isSet(CheatType.NO_CLIP);
-   }
-
-   public void setNoClip(boolean noClip, boolean isForced) {
-      if (!isForced) {
-         this.setNoClip(noClip);
-      } else {
-         this.getCheats().set(CheatType.NO_CLIP, noClip);
-      }
+      return this.getCheats().isSet(CheatType.NO_CLIP) || this.isExtraInfoFlagSet(CheatType.NO_CLIP);
    }
 
    public void setNoClip(boolean noClip) {
-      if (!Role.hasCapability(this, Capability.ToggleNoclipHimself)) {
-         this.getCheats().set(CheatType.NO_CLIP, false);
-      } else {
-         this.getCheats().set(CheatType.NO_CLIP, noClip);
-      }
+      this.setCheat(CheatType.NO_CLIP, noClip);
+   }
+
+   public void setInvulnerable(boolean invulnerable) {
+      this.setCheat(CheatType.GOD_MODE, invulnerable);
    }
 
    @Deprecated
@@ -7364,6 +7329,8 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
          } else if (LadderDirection.DOWN == ladderDirection) {
             this.addBothArmMuscleStrain(ClimbSystem.getClimbingMuscleStrain(this, 0.007F));
          }
+
+         this.tryTeleportFromCorruptChunk();
       }
 
       if (GameClient.client) {
@@ -7474,6 +7441,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
             this.isPlayerMoving = moveToEvent || inaccurateX || inaccurateY || inaccurateZ || distance > 0.2F || networkAi.moving;
             if (this.isCurrentState(PlayerSitOnGroundState.instance())
                || this.isCurrentState(PlayerSitOnFurnitureState.instance())
+               || this.isCurrentState(PlayerKnockedDown.instance())
                || this.isCurrentState(AnimalAlertedState.instance())
                || this.isCurrentState(AnimalEatState.instance())) {
                this.isPlayerMoving = false;
@@ -7530,15 +7498,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
                         );
                   }
                }
-            } else if (result == BehaviorResult.Succeeded) {
-               int tx = PZMath.fastfloor(pfb2.getTargetX());
-               int ty = PZMath.fastfloor(pfb2.getTargetY());
-               if (GameServer.server) {
-                  ServerMap.instance.getChunk(tx / 8, ty / 8);
-               } else {
-                  IsoWorld.instance.currentCell.getChunkForGridSquare(tx, ty, 0);
-               }
-
+            } else if (result == PathFindBehavior2.BehaviorResult.Succeeded) {
                this.isPlayerMoving = true;
                this.setJustMoved(true);
             }
@@ -7762,9 +7722,6 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
 
       this.parameterCharacterMovementSpeed.setMovementType(movementType);
       this.DoFootstepSound(speed);
-   }
-
-   private void updateHeavyBreathing() {
    }
 
    public long playGainExperienceLevelSound() {
@@ -8025,110 +7982,6 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       }
    }
 
-   public ByteBufferWriter createPlayerStats(ByteBufferWriter b, String adminUsername) {
-      b.putShort(this.getOnlineID());
-      b.putUTF(adminUsername);
-      b.putUTF(this.getDisplayName());
-      b.putUTF(this.getDescriptor().getForename());
-      b.putUTF(this.getDescriptor().getSurname());
-      b.putUTF(this.getDescriptor().getCharacterProfession().toString());
-      if (b.putBoolean(!StringUtils.isNullOrEmpty(this.getTagPrefix()))) {
-         b.putUTF(this.getTagPrefix());
-      }
-
-      b.putBoolean(this.isAllChatMuted());
-      b.putFloat(this.getTagColor().r);
-      b.putFloat(this.getTagColor().g);
-      b.putFloat(this.getTagColor().b);
-      b.putBoolean(this.showTag);
-      b.putBoolean(this.factionPvp);
-      return b;
-   }
-
-   public String setPlayerStats(ByteBufferReader bb, String adminUsername) {
-      String displayName = bb.getUTF();
-      String forname = bb.getUTF();
-      String surname = bb.getUTF();
-      CharacterProfession characterProfession = CharacterProfession.get(ResourceLocation.of(bb.getUTF()));
-      CharacterProfessionDefinition characterProfessionDefinition = CharacterProfessionDefinition.getCharacterProfessionDefinition(characterProfession);
-      String tag = "";
-      if (bb.getBoolean()) {
-         tag = bb.getUTF();
-      }
-
-      boolean chatMuted = bb.getBoolean();
-      float r = bb.getFloat();
-      float g = bb.getFloat();
-      float b = bb.getFloat();
-      String txt = "";
-      this.setTagColor(new ColorInfo(r, g, b, 1.0F));
-      this.setTagPrefix(tag);
-      this.showTag = bb.getBoolean();
-      this.factionPvp = bb.getBoolean();
-      if (!forname.equals(this.getDescriptor().getForename())) {
-         if (GameServer.server) {
-            txt = adminUsername + " Changed " + displayName + " forname in " + forname;
-         } else {
-            txt = "Changed your forname in " + forname;
-         }
-      }
-
-      this.getDescriptor().setForename(forname);
-      if (!surname.equals(this.getDescriptor().getSurname())) {
-         if (GameServer.server) {
-            txt = adminUsername + " Changed " + displayName + " surname in " + surname;
-         } else {
-            txt = "Changed your surname in " + surname;
-         }
-      }
-
-      this.getDescriptor().setSurname(surname);
-      if (!characterProfession.equals(this.getDescriptor().getCharacterProfession())) {
-         if (GameServer.server) {
-            txt = adminUsername + " Changed " + displayName + " profession to " + characterProfessionDefinition.getUIName();
-         } else {
-            txt = "Changed your profession in " + characterProfessionDefinition.getUIName();
-         }
-      }
-
-      this.getDescriptor().setCharacterProfession(characterProfession);
-      if (!this.getDisplayName().equals(displayName)) {
-         if (GameServer.server) {
-            txt = adminUsername + " Changed display name \"" + this.getDisplayName() + "\" to \"" + displayName + "\"";
-            ServerWorldDatabase.instance.updateDisplayName(this.username, displayName);
-         } else {
-            txt = "Changed your display name to " + displayName;
-         }
-
-         this.setDisplayName(displayName);
-      }
-
-      if (chatMuted != this.isAllChatMuted()) {
-         if (chatMuted) {
-            if (GameServer.server) {
-               txt = adminUsername + " Banned " + displayName + " from using /all chat";
-            } else {
-               txt = "Banned you from using /all chat";
-            }
-         } else if (GameServer.server) {
-            txt = adminUsername + " Allowed " + displayName + " to use /all chat";
-         } else {
-            txt = "Now allowed you to use /all chat";
-         }
-      }
-
-      this.setAllChatMuted(chatMuted);
-      if (GameServer.server && !txt.isEmpty()) {
-         LoggerManager.getLogger("admin").write(txt);
-      }
-
-      if (GameClient.client) {
-         LuaEventManager.triggerEvent("OnMiniScoreboardUpdate");
-      }
-
-      return txt;
-   }
-
    public boolean isAllChatMuted() {
       return this.allChatMuted;
    }
@@ -8280,6 +8133,10 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
 
    public float getAnimalSize() {
       return 1.0F;
+   }
+
+   public boolean isSkinRemoved() {
+      return false;
    }
 
    public ItemVisuals getItemVisuals() {
@@ -8632,7 +8489,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
    public void OnAnimEvent(AnimLayer sender, AnimationTrack track, AnimEvent event) {
       super.OnAnimEvent(sender, track, event);
       if (!this.characterActions.isEmpty()) {
-         BaseAction action = (BaseAction)this.characterActions.get(0);
+         BaseAction action = (BaseAction)this.characterActions.getFirst();
          action.OnAnimEvent(event);
       }
    }
@@ -8889,11 +8746,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
    }
 
    public void setCanSeeAll(boolean b) {
-      if (!Role.hasCapability(this, Capability.CanSeeAll)) {
-         this.getCheats().set(CheatType.CAN_SEE_EVERYONE, false);
-      } else {
-         this.getCheats().set(CheatType.CAN_SEE_EVERYONE, b);
-      }
+      this.setCheat(CheatType.CAN_SEE_EVERYONE, b);
    }
 
    public boolean isCheatPlayerSeeEveryone() {
@@ -8911,11 +8764,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
    }
 
    public void setCanHearAll(boolean b) {
-      if (!Role.hasCapability(this, Capability.CanHearAll)) {
-         this.getCheats().set(CheatType.CAN_HEAR_EVERYONE, false);
-      } else {
-         this.getCheats().set(CheatType.CAN_HEAR_EVERYONE, b);
-      }
+      this.setCheat(CheatType.CAN_HEAR_EVERYONE, b);
    }
 
    public ArrayList<String> getAlreadyReadBook() {
@@ -9249,99 +9098,46 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
    }
 
    public void setRole(Role newRole) {
-      if (!newRole.hasCapability(Capability.ToggleWriteRoleNameAbove)) {
-         this.setShowAdminTag(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseZombieDontAttackCheat)) {
-         this.setZombiesDontAttack(false);
-      }
-
-      if (!newRole.hasCapability(Capability.ToggleGodModHimself)) {
-         this.setGodMod(false);
-      }
-
-      if (!newRole.hasCapability(Capability.ToggleInvisibleHimself)) {
-         this.setInvisible(false);
-      }
-
-      if (!newRole.hasCapability(Capability.ToggleUnlimitedEndurance)) {
-         this.setUnlimitedEndurance(false);
-      }
-
-      if (!newRole.hasCapability(Capability.ToggleUnlimitedAmmo)) {
-         this.setUnlimitedAmmo(false);
-      }
-
-      if (!newRole.hasCapability(Capability.ToggleKnowAllRecipes)) {
-         this.setKnowAllRecipes(false);
-      }
-
-      if (!newRole.hasCapability(Capability.ToggleUnlimitedCarry)) {
-         this.setUnlimitedCarry(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseMovablesCheat)) {
-         this.setMovablesCheat(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseFastMoveCheat)) {
-         this.setFastMoveCheat(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseBuildCheat)) {
-         this.setBuildCheat(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseFarmingCheat)) {
-         this.setFarmingCheat(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseFishingCheat)) {
-         this.setFishingCheat(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseHealthCheat)) {
-         this.setHealthCheat(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseMechanicsCheat)) {
-         this.setMechanicsCheat(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseTimedActionInstantCheat)) {
-         this.setTimedActionInstantCheat(false);
-      }
-
-      if (!newRole.hasCapability(Capability.ToggleNoclipHimself)) {
-         this.setNoClip(false);
-      }
-
-      if (!newRole.hasCapability(Capability.CanSeeAll)) {
-         this.setCanSeeAll(false);
-      }
-
-      if (!newRole.hasCapability(Capability.CanHearAll)) {
-         this.setCanHearAll(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseBrushToolManager)) {
-         this.setCanUseBrushTool(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseLootZed)) {
-         this.setCanUseLootZed(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseLootLog)) {
-         this.setCanUseLootLog(false);
-      }
-
-      if (!newRole.hasCapability(Capability.UseDebugContextMenu)) {
-         this.setCanUseDebugContextMenu(false);
-      }
-
+      Set<Capability> oldCapabilities = this.role.getCapabilities();
       this.role = newRole;
+      this.revokeCheats(oldCapabilities, newRole.getCapabilities());
+   }
+
+   public void updateCheats(Set<Capability> oldCapabilities, Set<Capability> newCapabilities) {
+      this.revokeCheats(oldCapabilities, newCapabilities);
+      this.grantCheats(oldCapabilities, newCapabilities);
+   }
+
+   private void revokeCheats(Set<Capability> oldCapabilities, Set<Capability> newCapabilities) {
+      if (!Role.isUsingDebugMode()) {
+         for (CheatType cheatType : CheatType.getList()) {
+            Capability capability = cheatType.getRequiredSelfCapability();
+            if (oldCapabilities.contains(capability) && !newCapabilities.contains(capability)) {
+               this.setCheat(cheatType, false);
+            }
+         }
+      }
+   }
+
+   public void revokeUnauthorizedCheats() {
+      for (CheatType cheatType : CheatType.getList()) {
+         if (!this.getRole().hasCapability(cheatType.getRequiredSelfCapability())) {
+            this.setCheat(cheatType, false);
+         }
+      }
+   }
+
+   public void grantCheats(Set<Capability> oldCapabilities, Set<Capability> newCapabilities) {
+      if (!Role.isUsingDebugMode()) {
+         for (CheatType cheatType : CheatType.getList()) {
+            if (cheatType.isSetOnGrant()) {
+               Capability capability = cheatType.getRequiredSelfCapability();
+               if (newCapabilities.contains(capability) && !oldCapabilities.contains(capability)) {
+                  this.setCheat(cheatType, true);
+               }
+            }
+         }
+      }
    }
 
    public boolean wasLastAttackHandToHand() {
@@ -9476,15 +9272,10 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
    }
 
    public short getAnticheatMask(UdpConnection connection) {
-      boolean cheatEnable = this.cheats.isSet(CheatType.GOD_MODE);
       ShortFlags mask = ShortFlags.alloc();
       mask.set(Flags.isDebugMode, !connection.getRole().hasCapability(Capability.ConnectWithDebug));
-      mask.set(Flags.isCheatMode, !cheatEnable && System.currentTimeMillis() - this.lastCheatToggleMillis > 500L);
+      mask.set(Flags.isCheatMode, !this.isGodMod());
       return mask.asShort();
-   }
-
-   public void setLastCheatToggleMillis(long lastCheatToggleMillis) {
-      this.lastCheatToggleMillis = lastCheatToggleMillis;
    }
 
    public static void forEachPlayer(ICallback<IsoPlayer> visitor) {
@@ -9508,8 +9299,8 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
 
    public void syncClothing() {
       if (GameServer.server) {
-         INetworkPacket.sendToAll(PacketType.SyncClothing, new Object[]{this});
-         INetworkPacket.sendToAll(PacketType.SyncVisuals, new Object[]{this});
+         INetworkPacket.sendToRelative(PacketType.SyncClothing, this.getX(), this.getY(), new Object[]{this});
+         INetworkPacket.sendToRelative(PacketType.SyncVisuals, this.getX(), this.getY(), new Object[]{this});
       } else if (GameClient.client && GameClient.connection.isReady() && this.isLocalPlayer() && this.onlineId != -1) {
          INetworkPacket.send(PacketType.SyncClothing, new Object[]{this});
       }
@@ -9582,6 +9373,191 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       this.setMoving(false);
       this.reportEvent(event);
       this.getNetworkCharacterAI().predictionType = 0;
+   }
+
+   private void teleportToCoord(float x, float y, float z) {
+      if (GameServer.server) {
+         GameServer.sendTeleport(this, x, y, z);
+      } else {
+         this.teleportTo(x, y, z);
+      }
+   }
+
+   public boolean teleportToNonCorruptChunk() {
+      int x = this.getXi();
+      int y = this.getYi();
+      int z = this.getZi();
+      int owx = PZMath.coorddivision(x, 8);
+      int owy = PZMath.coorddivision(y, 8);
+      IsoGridSquare bestSquareOnSameZ = null;
+      IsoGridSquare bestSquare = null;
+      int minDistOnSameZ = Integer.MAX_VALUE;
+      int minDist = Integer.MAX_VALUE;
+
+      for (IsoDirections dir : IsoDirections.values()) {
+         int wx = owx + dir.dx();
+         int wy = owy + dir.dy();
+         IsoChunk chunk = GameServer.server ? ServerMap.instance.getChunk(wx, wy) : IsoCell.getInstance().getChunk(wx, wy);
+         if (chunk != null && (GameServer.server ? !ServerMap.instance.getChunkIsCorrupt(wx, wy) : !IsoCell.getInstance().getChunkIsCorrupt(wx, wy))) {
+            for (int sx = 0; sx < 8; sx++) {
+               for (int sy = 0; sy < 8; sy++) {
+                  IsoGridSquare squareSameZ = chunk.getGridSquare(sx, sy, z);
+                  if (squareSameZ != null && this.canPlaceCorpseOnSquare(squareSameZ)) {
+                     int dist = PZMath.abs(squareSameZ.getX() - x) + PZMath.abs(squareSameZ.getY() - y);
+                     if (dist < minDistOnSameZ) {
+                        bestSquareOnSameZ = squareSameZ;
+                        minDistOnSameZ = dist;
+                     }
+                  }
+
+                  if (z != 0) {
+                     IsoGridSquare square = chunk.getGridSquare(sx, sy, 0);
+                     if (square != null && this.canPlaceCorpseOnSquare(square)) {
+                        int dist = PZMath.abs(square.getX() - x) + PZMath.abs(square.getY() - y);
+                        if (dist < minDist) {
+                           bestSquare = square;
+                           minDist = dist;
+                        }
+                     }
+                  }
+               }
+            }
+         }
+      }
+
+      if (bestSquareOnSameZ != null) {
+         this.teleportToCoord(bestSquareOnSameZ.getX(), bestSquareOnSameZ.getY(), bestSquareOnSameZ.getZ());
+         return true;
+      } else if (bestSquare != null) {
+         this.teleportToCoord(bestSquare.getX(), bestSquare.getY(), bestSquare.getZ());
+         return true;
+      } else {
+         return false;
+      }
+   }
+
+   public boolean teleportToNonCorruptChunkWithinRange(int radius) {
+      int x = this.getXi();
+      int y = this.getYi();
+      int owx = PZMath.coorddivision(x, 8);
+      int owy = PZMath.coorddivision(y, 8);
+      List<IsoChunk> chunks = new ArrayList<>();
+
+      for (int dx = -radius; dx <= radius; dx++) {
+         for (int dy = -radius; dy <= radius; dy++) {
+            int wx = owx + dx;
+            int wy = owy + dy;
+            IsoChunk chunk = GameServer.server ? ServerMap.instance.getChunk(wx, wy) : IsoCell.getInstance().getChunk(wx, wy);
+            if (chunk != null && (GameServer.server ? !ServerMap.instance.getChunkIsCorrupt(wx, wy) : !IsoCell.getInstance().getChunkIsCorrupt(wx, wy))) {
+               chunks.add(chunk);
+            }
+         }
+      }
+
+      if (chunks.isEmpty()) {
+         return false;
+      }
+
+      chunks.sort((o1, o2) -> {
+         int dist1 = PZMath.max(PZMath.abs(o1.wx - owx), PZMath.abs(o1.wy - owy));
+         int dist2 = PZMath.max(PZMath.abs(o2.wx - owx), PZMath.abs(o2.wy - owy));
+         return Integer.compare(dist1, dist2);
+      });
+
+      for (IsoChunk chunk : chunks) {
+         IsoGridSquare bestSquare = null;
+         int minDist = Integer.MAX_VALUE;
+
+         for (int sx = 0; sx < 8; sx++) {
+            for (int sy = 0; sy < 8; sy++) {
+               IsoGridSquare square = chunk.getGridSquare(sx, sy, 0);
+               if (square != null && this.canPlaceCorpseOnSquare(square)) {
+                  int dist = PZMath.abs(square.getX() - x) + PZMath.abs(square.getY() - y);
+                  if (dist < minDist) {
+                     bestSquare = square;
+                     minDist = dist;
+                  }
+               }
+            }
+         }
+
+         if (bestSquare != null) {
+            this.teleportToCoord(bestSquare.getX(), bestSquare.getY(), bestSquare.getZ());
+            return true;
+         }
+      }
+
+      return false;
+   }
+
+   public boolean teleportToClosestSpawnPoint() {
+      List<IsoGameCharacter.Location> spawnPoints = SpawnPoints.instance.getSpawnPoints();
+      IsoGameCharacter.Location bestPoint = null;
+      float minDist = Float.MAX_VALUE;
+
+      for (IsoGameCharacter.Location location : spawnPoints) {
+         float dist = PZMath.abs(location.x - this.getX()) + PZMath.abs(location.y - this.getY());
+         if (dist < minDist) {
+            bestPoint = location;
+            minDist = dist;
+         }
+      }
+
+      if (bestPoint == null) {
+         return false;
+      }
+
+      this.teleportToCoord(bestPoint.x, bestPoint.y, bestPoint.z);
+      return true;
+   }
+
+   private void tryTeleportFromCorruptChunk() {
+      int wx = PZMath.fastfloor(this.getX() / 8.0F);
+      int wy = PZMath.fastfloor(this.getY() / 8.0F);
+      if (GameServer.server ? ServerMap.instance.getChunkIsCorrupt(wx, wy) : IsoCell.getInstance().getChunkIsCorrupt(wx, wy)) {
+         if (this.teleportFromCorruptChunkLimit.Check()) {
+            boolean isTeleported = this.teleportToNonCorruptChunk();
+            if (!isTeleported) {
+               boolean isAdjacentLoaded = true;
+
+               for (IsoDirections dir : IsoDirections.values()) {
+                  int awx = wx + dir.dx();
+                  int awy = wy + dir.dy();
+                  if (IsoWorld.instance.getMetaGrid().isValidChunk(awx, awy)) {
+                     IsoChunk chunk = GameServer.server ? ServerMap.instance.getChunk(awx, awy) : IsoCell.getInstance().getChunk(awx, awy);
+                     if (chunk == null
+                        && (GameServer.server ? !ServerMap.instance.getChunkIsCorrupt(awx, awy) : !IsoCell.getInstance().getChunkIsCorrupt(awx, awy))) {
+                        isAdjacentLoaded = false;
+                        break;
+                     }
+                  }
+               }
+
+               if (isAdjacentLoaded) {
+                  isTeleported = this.teleportToNonCorruptChunkWithinRange((GameServer.server ? 20 : IsoChunkMap.chunkGridWidth) / 2)
+                     || this.teleportToClosestSpawnPoint();
+               }
+            }
+
+            if (isTeleported || !this.isTeleportFromCorruptChunkMessageSent) {
+               String message = isTeleported
+                  ? String.format("Player %s is on corrupt chunk, teleporting", this.getDisplayName())
+                  : String.format("Player %s is on corrupt chunk, teleport failed", this.getDisplayName());
+               if (GameServer.server) {
+                  UdpConnection connection = GameServer.getConnectionFromPlayer(this);
+                  if (connection != null) {
+                     ChatServer.getInstance().sendMessageToServerChat(connection, message);
+                  }
+               }
+
+               DebugType.General.warn(message);
+            }
+
+            this.isTeleportFromCorruptChunkMessageSent = true;
+         }
+      } else {
+         this.isTeleportFromCorruptChunkMessageSent = false;
+      }
    }
 
    private final class GrapplerGruntChance {

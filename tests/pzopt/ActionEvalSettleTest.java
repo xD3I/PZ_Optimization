@@ -38,7 +38,7 @@ public final class ActionEvalSettleTest {
       long t0 = System.nanoTime();
       // ActionContext's transfer and ActionEval read GameClient.client / GameServer.server, whose initializers draw from Rand:
       // seeded long before in the game, not in a bare JVM (as UpdateBucketTest)
-      zombie.core.random.RandStandard.INSTANCE.init();
+      zombie.core.random.RandStandard.INSTANCE.Next(1); // 42.23: seeded in its constructor (init() is gone)
       ActionEval.begin();
       Check.check(ActionEval.generation() > 0, "actionEvalParallel is on in the test JVM (ActionEval.begin moved the generation)");
 

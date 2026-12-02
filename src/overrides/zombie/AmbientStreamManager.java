@@ -468,12 +468,16 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
    }
 
    public void doAlarm(RoomDef room) {
-      if (room != null && room.building != null && room.building.alarmed) {
+      this.doAlarm(room, false);
+   }
+
+   public void doAlarm(RoomDef room, boolean forced) {
+      if (room != null && room.building != null && (room.building.alarmed || forced)) {
          DebugType.Sound.debugln("Elec shutoff = " + SandboxOptions.getInstance().getElecShutModifier());
          DebugType.Sound.debugln("alarm decay = " + room.building.alarmDecay);
          DebugType.Sound.debugln("nights survived = %.2f", new Object[]{GameTime.getInstance().getWorldAgeDaysSinceBegin()});
          IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(room.x, room.y, 0);
-         if (sq != null && sq.hasGridPower(room.building.alarmDecay)) {
+         if (sq != null && (forced || sq.hasGridPower(room.building.alarmDecay))) {
             this.alarmList.add(new Alarm(room.x + room.getW() / 2, room.y + room.getH() / 2));
          }
 

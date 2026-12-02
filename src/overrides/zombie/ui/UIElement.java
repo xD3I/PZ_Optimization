@@ -464,10 +464,6 @@ public class UIElement implements UIElementInterface {
    }
 
    public void DrawTextureScaledCol(Texture tex, double x, double y, double width, double height, double r, double g, double b, double a) {
-      if (tex != null) {
-         boolean dx = false;
-      }
-
       if (this.isVisible()) {
          double dx = x + this.getAbsoluteX();
          double dy = y + this.getAbsoluteY();
@@ -480,10 +476,6 @@ public class UIElement implements UIElementInterface {
    }
 
    public void DrawTextureScaledCol(Texture tex, double x, double y, double width, double height, Color col) {
-      if (tex != null) {
-         boolean dx = false;
-      }
-
       if (this.isVisible()) {
          double dx = x + this.getAbsoluteX();
          double dy = y + this.getAbsoluteY();
@@ -868,10 +860,6 @@ public class UIElement implements UIElementInterface {
          double yE = tex.getYEnd();
          double xTot = xE - xS;
          double yTot = yE - yS;
-         double texXTot = xEnd - xStart;
-         double texYTot = yEnd - yStart;
-         double xDel = texXTot / 1.0;
-         double yDel = texYTot / 1.0;
          xS += xStart * xTot;
          yS += yStart * yTot;
          xE -= (1.0 - xEnd) * xTot;
@@ -1646,11 +1634,7 @@ public class UIElement implements UIElementInterface {
                   Object prerender = UIManager.tableget(this.table, "prerender");
                   if (prerender != null && !pzopt.LuaFast.skipEmpty(prerender)) { // pzopt: luaSkipEmpty, an empty Lua function is not called
                      long pzoptT0 = pzopt.UiProfile.callBegin(); // pzopt: uiProfile, Lua calls by element type
-                     try {
-                        LuaManager.caller.pcallvoid(UIManager.getDefaultThread(), prerender, this.table);
-                     } catch (Exception e) {
-                        boolean r = false;
-                     }
+                     LuaManager.caller.pcallvoid(UIManager.getDefaultThread(), prerender, this.table);
                      pzopt.UiProfile.callEnd(this, 0, pzoptT0); // pzopt: uiProfile
                   }
                }

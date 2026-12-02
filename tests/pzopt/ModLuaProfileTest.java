@@ -55,10 +55,8 @@ public class ModLuaProfileTest {
    /** Compiles a file as LuaManager.RunLua does (its full path on the prototypes) and runs it; false when it fails. */
    static boolean run(KahluaThread t, KahluaTable env, String path, String src) {
       String name = path.substring(path.replace('\\', '/').lastIndexOf('/') + 1);
-      FuncState.currentFile = name;
-      FuncState.currentfullFile = path;
       try {
-         LuaClosure c = LuaCompiler.loadstring(src, name, env);
+         LuaClosure c = LuaCompiler.loadstring(src, name, env, new se.krka.kahlua.vm.ChunkOrigin(name, path, null)); // 42.23: the chunk's origin, as LuaManager.RunLua passes it
          Object[] r = t.pcall(c, new Object[0]);
          return r.length > 0 && Boolean.TRUE.equals(r[0]);
       } catch (Throwable e) {
@@ -214,10 +212,7 @@ public class ModLuaProfileTest {
       Check.check(r.hookNs > 0 && r.hookNs < 500, "a hook costs well under a microsecond: " + r.hookNs);
 
       // ---- Kahlua's own Lua-coded library (stdlib's math.max, table.sort's comparator: prototypes with no file) is its caller's
-      String noFile = null;
-      FuncState.currentFile = "stdlib";
-      FuncState.currentfullFile = noFile;
-      LuaClosure libChunk = LuaCompiler.loadstring("function LibWork(n) local s = 0 for i = 1, n do s = s + i % 5 end return s end\n", "stdlib", env);
+      LuaClosure libChunk = LuaCompiler.loadstring("function LibWork(n) local s = 0 for i = 1, n do s = s + i % 5 end return s end\n", "stdlib", env); // ChunkOrigin.NONE: no file
       thread.pcall(libChunk, new Object[0]);
       Check.check(run(thread, env, busyPath.replace("Busy.lua", "Lib.lua"), "function BusyLibTick() local r = LibWork(20000) return r end\n"), "the library caller loads");
       Object libTick = env.rawget("BusyLibTick");
@@ -470,11 +465,11 @@ public class ModLuaProfileTest {
       int wrong = 0, checked = 0;
       for (int i = 1; i <= n; i++) {
          Object fn = ((KahluaTable)handlers.rawget((double)i)).rawget(2.0);
-         if (fn instanceof LuaClosure c && fileMod.containsKey(c.prototype.filename)) {
+         if (fn instanceof LuaClosure c && fileMod.containsKey(c.prototype.origin.filename())) {
             checked++;
-            if (!("mod:" + fileMod.get(c.prototype.filename)).equals(LuaOrigin.of(c.prototype.filename))) {
+            if (!("mod:" + fileMod.get(c.prototype.origin.filename())).equals(LuaOrigin.of(c.prototype.origin.filename()))) {
                wrong++;
-               System.out.println("mod lua profile: " + c.prototype.filename + " -> " + LuaOrigin.of(c.prototype.filename) + ", mod.info says " + fileMod.get(c.prototype.filename));
+               System.out.println("mod lua profile: " + c.prototype.origin.filename() + " -> " + LuaOrigin.of(c.prototype.origin.filename()) + ", mod.info says " + fileMod.get(c.prototype.origin.filename()));
             }
          }
       }

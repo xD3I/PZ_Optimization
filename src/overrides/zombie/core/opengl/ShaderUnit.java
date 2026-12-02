@@ -203,7 +203,7 @@ public final class ShaderUnit {
       StringBuilder processedCode = new StringBuilder();
 
       try (
-         InputStreamReader isr = IndieFileLoader.getStreamReader(fileName, false);
+         InputStreamReader isr = IndieFileLoader.getStreamReader(fileName);
          BufferedReader reader = new BufferedReader(isr);
       ) {
          String newLine = System.getProperty("line.separator");
@@ -257,7 +257,7 @@ public final class ShaderUnit {
                      return false;
                   }
 
-                  pathElements.remove(pathElements.size() - 1);
+                  pathElements.removeLast();
                } else {
                   pathElements.add(pathElement);
                }

@@ -17,7 +17,6 @@ import zombie.characters.IsoGameCharacter;
 import zombie.characters.animals.IsoAnimal;
 import zombie.core.Color;
 import zombie.core.Core;
-import zombie.core.PerformanceSettings;
 import zombie.core.opengl.GLStateRenderThread;
 import zombie.core.opengl.PZGLUtil;
 import zombie.core.opengl.RenderThread;
@@ -251,9 +250,7 @@ public final class Model extends Asset {
             effect2.setMatrixPalette(instData.matrixPalette, true);
          }
 
-         float targetDepth = PerformanceSettings.fboRenderChunk
-            ? (instData.modelInstance.parent == null ? instData.modelInstance.targetDepth : instData.modelInstance.parent.targetDepth)
-            : 0.5F;
+         float targetDepth = instData.modelInstance.parent == null ? instData.modelInstance.targetDepth : instData.modelInstance.parent.targetDepth;
          effect2.setTargetDepth(targetDepth);
          this.mesh.Draw(effect2);
          effect2.End();
@@ -695,8 +692,7 @@ public final class Model extends Asset {
                   effect.setMatrixPalette(instData.matrixPalette, true);
                }
 
-               float targetDepth = PerformanceSettings.fboRenderChunk ? instData.modelInstance.targetDepth : 0.5F;
-               effect.setTargetDepth(targetDepth);
+               effect.setTargetDepth(instData.modelInstance.targetDepth);
                this.mesh.Draw(effect);
                effect.End();
             }
@@ -781,7 +777,7 @@ public final class Model extends Asset {
 
                effect.setAmbient(ambientR, ambientG, ambientB);
                effect.setTint(tintR, tintG, tintB);
-               float targetDepth = PerformanceSettings.fboRenderChunk ? instData.modelInstance.targetDepth : 0.5F;
+               float targetDepth = instData.modelInstance.targetDepth; // pzopt: a local, pzoptDrawGlass takes it (42.23: no fboRenderChunk switch)
                effect.setTargetDepth(targetDepth);
                pzopt.EntityShadow.bind(effect, slotData, instData); // pzopt: entity shadows, the draw's shade uniforms
                boolean pzoptGlint = pzopt.HdrGlint.vehicleOn(effect.isVehicleShader()); // pzopt: HDR output, the car's speculars / lamps into the glint target
@@ -797,7 +793,7 @@ public final class Model extends Asset {
                } // pzopt
             }
 
-            if (Core.debug && DebugOptions.instance.model.render.lights.getValue() && instData == slotData.modelData.get(0)) {
+            if (Core.debug && DebugOptions.instance.model.render.lights.getValue() && instData == slotData.modelData.getFirst()) {
                this.drawVehicleLights(slotData);
             }
 

@@ -216,7 +216,7 @@ public final class Scene {
          Log.info("harness: zombies=off: " + zombiesRemoved + " zombies removed at world-ready; any that stream in later are removed too");
       }
       if (visible) {
-         p.setInvisible(false, true); // ghost mode off for the native lighting (opt-in; zombies then react to the player)
+         p.getCheats().set(zombie.characters.CheatType.INVISIBLE, false); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did // ghost mode off for the native lighting (opt-in; zombies then react to the player)
          Log.info("harness: player visible (ghost mode off; god mode " + p.isGodMod() + ")");
       }
       if (timeOfDay >= 0f) {
@@ -368,7 +368,7 @@ public final class Scene {
       // the crowd must not end the run: cs-shade1 / cs-shade2 (2026-09-25) died to it on foot (setGodMod and the cheat flag
       // leave the player mortal outside debug mode); the zombies are made useless below
       p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true);
-      p.setInvisible(true, true);
+      p.getCheats().set(zombie.characters.CheatType.INVISIBLE, true); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
       zombie.iso.IsoCell cell = zombie.iso.IsoWorld.instance.currentCell;
       java.util.ArrayList<zombie.iso.IsoGridSquare> ground = new java.util.ArrayList<>();
       int px = (int)Math.floor(p.getX()), py = (int)Math.floor(p.getY());
@@ -1075,21 +1075,41 @@ public final class Scene {
          IsoPlayer p = IsoPlayer.getInstance();
          zombie.iso.Helicopter h = zombie.iso.IsoWorld.instance.helicopter;
          h.setTarget(p); // stock: 1000 tiles out, State.Arriving, "chopper: activated" in the log
-         h.x = p.getX() + 40f; // pzopt rig: within the loaded grid at once; Arriving reaches the target in a few ticks
-         h.y = p.getY() - 40f;
-         Log.info("harness: helicopter started at " + (int) h.x + "," + (int) h.y + " (player " + (int) p.getX() + "," + (int) p.getY()
+         heliPos(h, p.getX() + 40f, p.getY() - 40f); // pzopt rig: within the loaded grid at once; Arriving reaches the target in a few ticks
+         Log.info("harness: helicopter started at " + (int) heliX(h) + "," + (int) heliY(h) + " (player " + (int) p.getX() + "," + (int) p.getY()
                + "); stock 500-radius world sound about every 10 s from its position");
       } catch (Exception e) {
          Log.warn("harness: helicopter start failed: " + e);
       }
    }
 
+   // 42.23 made Helicopter.x / y private (clientSync sets them on MP clients only): the rig reads and places it by reflection
+   private static java.lang.reflect.Field heliField(String name) throws ReflectiveOperationException {
+      java.lang.reflect.Field f = zombie.iso.Helicopter.class.getDeclaredField(name);
+      f.setAccessible(true);
+      return f;
+   }
+
+   private static float heliX(zombie.iso.Helicopter h) {
+      try { return heliField("x").getFloat(h); } catch (ReflectiveOperationException e) { return Float.NaN; }
+   }
+
+   private static float heliY(zombie.iso.Helicopter h) {
+      try { return heliField("y").getFloat(h); } catch (ReflectiveOperationException e) { return Float.NaN; }
+   }
+
+   private static void heliPos(zombie.iso.Helicopter h, float x, float y) throws ReflectiveOperationException {
+      heliField("x").setFloat(h, x);
+      heliField("y").setFloat(h, y);
+   }
+
    private static String helicopterState() {
       zombie.iso.Helicopter h = zombie.iso.IsoWorld.instance.helicopter;
       IsoPlayer p = IsoPlayer.getInstance();
-      String out = "active=" + h.isActive() + " at " + (int) h.x + "," + (int) h.y;
+      float hx = heliX(h), hy = heliY(h);
+      String out = "active=" + h.isActive() + " at " + (int) hx + "," + (int) hy;
       if (p != null) {
-         out += " dist=" + (int) Math.sqrt((h.x - p.getX()) * (h.x - p.getX()) + (h.y - p.getY()) * (h.y - p.getY()));
+         out += " dist=" + (int) Math.sqrt((hx - p.getX()) * (hx - p.getX()) + (hy - p.getY()) * (hy - p.getY()));
       }
       if (Config.DEV_WORLD_SOUND_TIMING) {
          out += "; " + zombie.WorldSoundManager.pzoptTiming();

@@ -139,7 +139,7 @@ public final class Explore {
       cmdFile = new java.io.File(z, "pzopt-explore-cmd.txt");
       cmdFile.delete();
       p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true);
-      p.setInvisible(true, true);
+      p.getCheats().set(zombie.characters.CheatType.INVISIBLE, true); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
       String m = HarnessFlags.get("explore_match", "").trim();
       String[] match = m.isEmpty() ? DEFAULT_MATCH : m.toLowerCase(Locale.ROOT).split(",");
       float radius = Float.parseFloat(HarnessFlags.get("explore_radius", "600").trim());

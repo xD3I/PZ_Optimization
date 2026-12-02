@@ -8,10 +8,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicBoolean;
-import zombie.GameWindow;
 import zombie.core.logger.ExceptionLogger;
 import zombie.fileSystem.FileSystem.TexturePackTextures;
-import zombie.gameStates.GameLoadingState;
 
 public final class FileSystemImpl extends FileSystem {
    private final ArrayList<DeviceList> devices = new ArrayList<>();
@@ -144,11 +142,6 @@ public final class FileSystemImpl extends FileSystem {
    }
 
    private int runAsync(FileSystemImpl.AsyncItem item) {
-      Thread thread = Thread.currentThread();
-      if (thread != GameWindow.gameThread && thread != GameLoadingState.loader) {
-         boolean var3 = true;
-      }
-
       while (!this.lock.compareAndSet(false, true)) {
          Thread.onSpinWait();
       }
@@ -212,9 +205,7 @@ public final class FileSystemImpl extends FileSystem {
          if (item.future.isDone()) {
             this.inProgress.remove(i--);
             n--;
-            if (item.future.isCancelled()) {
-               boolean itemx = true;
-            } else {
+            if (!item.future.isCancelled()) {
                Object result = null;
 
                try {
@@ -257,7 +248,7 @@ public final class FileSystemImpl extends FileSystem {
       int canAdd = this.maxInFlight - this.inProgress.size(); // pzopt: was 16 - size
 
       while (canAdd > 0 && !this.pending.isEmpty()) {
-         FileSystemImpl.AsyncItem item = this.pending.remove(0);
+         FileSystemImpl.AsyncItem item = this.pending.removeFirst();
          if (item.future.isCancelled()) {
             item.task.done();
          } else {

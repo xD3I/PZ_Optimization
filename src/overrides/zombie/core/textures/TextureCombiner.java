@@ -417,8 +417,6 @@ public final class TextureCombiner {
             }
 
             PZGLUtil.checkGLErrorThrow("TextureCombinerCommand[%d}: %s", new Object[]{x, com});
-         } else {
-            int dbg = 1;
          }
       }
 

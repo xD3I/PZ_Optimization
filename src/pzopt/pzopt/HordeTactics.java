@@ -1421,7 +1421,7 @@ final class HordeTactics {
       if (scanPts == null || scanIdx >= 0) return;
       scanIdx = 0;
       p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true);
-      p.setInvisible(true, true);
+      p.getCheats().set(zombie.characters.CheatType.INVISIBLE, true); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
       p.teleportTo((int)scanPts[0][0], (int)scanPts[0][1], 0);
       scanNs = System.nanoTime();
    }

@@ -45,7 +45,7 @@ public class MultiLuaJavaInvoker implements JavaFunction {
             methodArguments = invoker.prepareCall(callFrame, nArguments);
             boolean bValid = methodArguments.isValid();
             if (bValid) {
-               int val = invoker.call(methodArguments);
+               int val = invoker.call(callFrame, methodArguments);
                ReturnValues.put(methodArguments.getReturnValues());
                MethodArguments.put(methodArguments);
                return val;
@@ -63,7 +63,7 @@ public class MultiLuaJavaInvoker implements JavaFunction {
                methodArguments = invoker.prepareCall(callFrame, nArguments);
                boolean bValid = methodArguments.isValid();
                if (bValid) {
-                  int val = invoker.call(methodArguments);
+                  int val = invoker.call(callFrame, methodArguments);
                   ReturnValues.put(methodArguments.getReturnValues());
                   MethodArguments.put(methodArguments);
                   return val;
@@ -81,7 +81,7 @@ public class MultiLuaJavaInvoker implements JavaFunction {
             methodArguments = invoker.prepareCall(callFrame, nArguments);
             boolean bValid = methodArguments.isValid();
             if (bValid) {
-               int val = invoker.call(methodArguments);
+               int val = invoker.call(callFrame, methodArguments);
                ReturnValues.put(methodArguments.getReturnValues());
                MethodArguments.put(methodArguments);
                return val;
@@ -147,7 +147,7 @@ public class MultiLuaJavaInvoker implements JavaFunction {
    }
 
    public String getMethodName() {
-      return !this.invokers.isEmpty() ? this.invokers.get(0).toString() : "!noname!";
+      return !this.invokers.isEmpty() ? this.invokers.getFirst().toString() : "!noname!";
    }
 
    public String getParametersString(LuaCallFrame callFrame, int nArguments) {

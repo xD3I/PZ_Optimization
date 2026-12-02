@@ -137,7 +137,7 @@ public final class LuaGate {
       if (logged.size() > 32) {
          return;
       }
-      String file = function instanceof se.krka.kahlua.vm.LuaClosure c && c.prototype != null ? c.prototype.filename : String.valueOf(function);
+      String file = function instanceof se.krka.kahlua.vm.LuaClosure c && c.prototype != null ? c.prototype.origin.filename() : String.valueOf(function);
       if (file != null && logged.add(file)) {
          Log.info("lua gate: " + Thread.currentThread().getName() + " reached Lua " + file
                + " (" + LuaOrigin.describe(file) + "); it runs on the game thread (luaWorkerGate)");

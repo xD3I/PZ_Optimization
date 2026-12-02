@@ -46,6 +46,7 @@ public final class ImageData implements Serializable {
    public transient int pzoptStageLen; // pzopt: their byte length
    public transient int pzoptStageFlags; // pzopt: pzopt.TexCompress.STAGE_* (GPU builds the mips / premultiplies / preserveTransparentColor)
    final ArrayList<ImageDataFrame> frames = new ArrayList<>();
+   private static final int MAX_AVATAR_DIMENSIONS = 128;
    public static final int MIP_LEVEL_IDX_OFFSET = 0;
    private static final ThreadLocal<ImageData.L_generateMipMaps> TL_generateMipMaps = ThreadLocal.withInitial(ImageData.L_generateMipMaps::new);
    private static final ThreadLocal<ImageData.L_performAlphaPadding> TL_performAlphaPadding = ThreadLocal.withInitial(ImageData.L_performAlphaPadding::new);
@@ -204,15 +205,17 @@ public final class ImageData implements Serializable {
    }
 
    public static ImageData createSteamAvatar(long steamID) {
+      int bpp = 4;
       WrappedBuffer data = DirectBufferAllocator.allocate(65536);
       int avatarWidth = SteamFriends.CreateSteamAvatar(steamID, data.getBuffer());
       if (avatarWidth <= 0) {
+         data.dispose();
          return null;
+      } else {
+         int avatarHeight = data.getBuffer().position() / (avatarWidth * 4);
+         data.getBuffer().flip();
+         return new ImageData(avatarWidth, avatarHeight, data);
       }
-
-      int avatarHeight = data.getBuffer().position() / (avatarWidth * 4);
-      data.getBuffer().flip();
-      return new ImageData(avatarWidth, avatarHeight, data);
    }
 
    public MipMapLevel getData() {
@@ -347,7 +350,7 @@ public final class ImageData implements Serializable {
       int mipLevelEnd = mipMapCount;
 
       for (int mipLevel = mipLevelStart; mipLevel < mipLevelEnd; mipLevel++) {
-         MipMapLevel var5 = this.getMipMapData(mipLevel);
+         this.getMipMapData(mipLevel);
       }
    }
 
@@ -525,7 +528,6 @@ public final class ImageData implements Serializable {
 
       for (int y = 0; y < height; y++) {
          for (int x = 0; x < width; x++) {
-            int pixelIdx = (y * width + x) * 4;
             int[] pixelRGBA = getPixelClamped(dataBuff, width, height, x, y, performAlphaPadding.pixelRgba);
             pixelRGBA[0] = (int)(pixelRGBA[0] * pixelRGBA[3] / 255.0F);
             pixelRGBA[1] = (int)(pixelRGBA[1] * pixelRGBA[3] / 255.0F);

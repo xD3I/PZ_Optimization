@@ -65,7 +65,7 @@ final class CarSiege {
    private static void start(IsoPlayer p, long nowNs) {
       try {
          p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true);
-         p.setInvisible(false, true);
+         p.getCheats().set(zombie.characters.CheatType.INVISIBLE, false); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
          zombie.SystemDisabler.zombiesDontAttack = false;
          IsoGridSquare sq = p.getCurrentSquare();
          String script = HarnessFlags.get("siege_car", "Base.CarNormal");

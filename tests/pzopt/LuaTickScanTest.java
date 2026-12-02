@@ -34,9 +34,7 @@ public class LuaTickScanTest {
    /** Runs src (which stores its handler in the global H) and scans H. */
    static String scan(String src) throws Exception {
       KahluaTable env = newEnv();
-      FuncState.currentFile = "t.lua";
-      FuncState.currentfullFile = "/mods/t/media/lua/client/t.lua";
-      LuaClosure chunk = LuaCompiler.loadstring(src, "t.lua", env);
+      LuaClosure chunk = LuaCompiler.loadstring(src, "t.lua", env, new se.krka.kahlua.vm.ChunkOrigin("t.lua", "/mods/t/media/lua/client/t.lua", null)); // 42.23: the chunk's origin
       KahluaThread t = new KahluaThread(platform, env);
       t.debugOwnerThread = Thread.currentThread();
       Object[] r = t.pcall(chunk, new Object[0]);

@@ -360,7 +360,7 @@ public final class WorldMapStreet {
             }
 
             street2.init(this.owner, this.getUntranslatedText(), points2);
-            split.add(0, street2);
+            split.addFirst(street2);
             points1.remove((intersection.segment + 1) * 2, points1.size() - (intersection.segment + 1) * 2);
             points1.add(intersection.worldX);
             points1.add(intersection.worldY);
@@ -373,7 +373,7 @@ public final class WorldMapStreet {
          points2.clear();
          points2.addAll(points1);
          street2.init(this.owner, this.getUntranslatedText(), points2);
-         split.add(0, street2);
+         split.addFirst(street2);
       }
    }
 
@@ -455,48 +455,28 @@ public final class WorldMapStreet {
       float maxY = s_pointOn.y + textWidth / 2.0F;
       boolean bRendered = false;
       boolean bOnScreen = minX < ui.getWidth() && maxX > 0.0F && minY < ui.getHeight() && maxY > 0.0F;
-      if (!bOnScreen) {
-         boolean middleLeft = true;
-      } else if (originalStreet != null) {
-         float start = this.getDistanceAlongOriginalStreet(ui, (float)xAlongStreet / streetLength, originalStreet);
-         float end = this.getDistanceAlongOriginalStreet(ui, (float)(xAlongStreet + textWidth) / streetLength, originalStreet);
-         if (originalStreet.overlapsAnotherLabel(ui, start, end)) {
-            this.renderSection(ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 1.0F, 0.0F, 0.0F, 0.5F, 3, renderData);
-         } else if (this.shouldRenderForward(ui, textWidth, (float)xAlongStreet, streetLength)) {
-            if (originalStreet.setIntersectionRenderFlag(ui, start, end)) {
-               this.renderSection(
-                  ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 0.0F, 1.0F, 0.0F, 0.75F, 3, renderData
-               );
+      if (bOnScreen) {
+         if (originalStreet != null) {
+            float start = this.getDistanceAlongOriginalStreet(ui, (float)xAlongStreet / streetLength, originalStreet);
+            float end = this.getDistanceAlongOriginalStreet(ui, (float)(xAlongStreet + textWidth) / streetLength, originalStreet);
+            if (!originalStreet.overlapsAnotherLabel(ui, start, end)) {
+               if (this.shouldRenderForward(ui, textWidth, (float)xAlongStreet, streetLength)) {
+                  this.renderForward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
+               } else {
+                  this.renderBackward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
+               }
+
+               bRendered = true;
+            }
+         } else if (!this.overlapsAnotherLabel(ui, (float)xAlongStreet, (float)(xAlongStreet + textWidth))) {
+            if (this.shouldRenderForward(ui, textWidth, (float)xAlongStreet, streetLength)) {
+               this.renderForward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
+            } else {
+               this.renderBackward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
             }
 
-            this.renderForward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
-            bRendered = true;
-         } else {
-            if (originalStreet.setIntersectionRenderFlag(ui, start, end)) {
-               this.renderSection(
-                  ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 0.0F, 1.0F, 0.0F, 0.75F, 3, renderData
-               );
-            }
-
-            this.renderBackward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
             bRendered = true;
          }
-      } else if (this.overlapsAnotherLabel(ui, (float)xAlongStreet, (float)(xAlongStreet + textWidth))) {
-         this.renderSection(ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 1.0F, 0.0F, 0.0F, 0.5F, 3, renderData);
-      } else if (this.shouldRenderForward(ui, textWidth, (float)xAlongStreet, streetLength)) {
-         if (this.setIntersectionRenderFlag(ui, (float)xAlongStreet, (float)(xAlongStreet + textWidth))) {
-            this.renderSection(ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 0.0F, 1.0F, 0.0F, 0.75F, 3, renderData);
-         }
-
-         this.renderForward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
-         bRendered = true;
-      } else {
-         if (this.setIntersectionRenderFlag(ui, (float)xAlongStreet, (float)(xAlongStreet + textWidth))) {
-            this.renderSection(ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 0.0F, 1.0F, 0.0F, 0.75F, 3, renderData);
-         }
-
-         this.renderBackward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
-         bRendered = true;
       }
 
       float middleLeft = startFractionWS + (middleFraction - startFractionWS) / 2.0F;
@@ -509,9 +489,6 @@ public final class WorldMapStreet {
          this.render2b(ui, originalStreet, renderData, textWidth, streetLength, startFractionWS, middleFraction);
          this.render2b(ui, originalStreet, renderData, textWidth, streetLength, middleFraction, endFractionWS);
       }
-   }
-
-   void renderSection(UIWorldMap ui, float start, float end, float r, float g, float b, float a, int thickness, StreetRenderData renderData) {
    }
 
    public void renderLines(UIWorldMap ui, float r, float g, float b, float a, int thickness, StreetRenderData renderData) {
@@ -726,7 +703,7 @@ public final class WorldMapStreet {
       this.points = s_reverse;
 
       try {
-         double xAlongStreet1 = this.layoutForward(ui, (float)(streetLength - (xAlongStreet + textWidth)), streetLength);
+         this.layoutForward(ui, (float)(streetLength - (xAlongStreet + textWidth)), streetLength);
          return xAlongStreet + textWidth;
       } finally {
          this.points = oldPoints;

@@ -82,9 +82,9 @@ final class BrawlRig {
    private static void start(IsoPlayer p, long nowNs) {
       started = true;
       try {
-         p.setInvisible(false, true);
-         p.setGhostMode(false, true);
-         p.setGodMod(false, true); // the bench sets it; the hits must land (counted and healed in keepAlive)
+         p.getCheats().set(zombie.characters.CheatType.INVISIBLE, false); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
+         p.getCheats().set(zombie.characters.CheatType.INVISIBLE, false); // 42.23: setGhostMode(b, forced) is gone
+         p.getCheats().set(zombie.characters.CheatType.GOD_MODE, false); // 42.23: setGodMod(b, forced) is gone, the cheat set directly as the forced call did // the bench sets it; the hits must land (counted and healed in keepAlive)
          zombie.SystemDisabler.zombiesDontAttack = false;
          SandboxOptions.instance.lore.zombiesDragDown.setValue(false);
          IsoCell cell = IsoWorld.instance.currentCell;

@@ -86,7 +86,7 @@ public final class LightWalk {
          Log.warn("harness: explore=lights: " + e);
       }
       p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true);
-      p.setInvisible(true, true);
+      p.getCheats().set(zombie.characters.CheatType.INVISIBLE, true); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
    }
 
    private static void findLights(IsoPlayer p) {

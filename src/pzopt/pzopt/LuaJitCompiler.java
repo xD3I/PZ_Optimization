@@ -191,7 +191,7 @@ final class LuaJitCompiler {
       if (!Config.DEV_LUA_JIT_CLASS_NAMES) {
          return CD_SELF;
       }
-      String f = p.filename != null ? p.filename : String.valueOf(p.file);
+      String f = p.origin.filename() != null ? p.origin.filename() : String.valueOf(p.origin.file());
       int slash = Math.max(f.lastIndexOf('/'), f.lastIndexOf('\\'));
       String mod = "";
       int mi = f.indexOf("/mods/");
@@ -206,7 +206,7 @@ final class LuaJitCompiler {
 
    static String describe(Prototype p) {
       int line = p.lines != null && p.lines.length > 0 ? p.lines[0] : 0;
-      return (p.name != null ? p.name : "?") + " (" + (p.filename != null ? p.filename : p.file) + ":" + line + ")";
+      return (p.name != null ? p.name : "?") + " (" + (p.origin.filename() != null ? p.origin.filename() : p.origin.file()) + ":" + line + ")";
    }
 
    /** The code of one function, or null when it cannot be compiled (unsupported shape, too big). */

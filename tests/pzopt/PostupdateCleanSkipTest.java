@@ -68,7 +68,7 @@ public final class PostupdateCleanSkipTest {
    static Field fQueue, fCount, fClean, fCleanFrame, fCursor, fReached, fCanSee;
 
    public static void main(String[] args) throws Throwable {
-      zombie.core.random.RandStandard.INSTANCE.init();
+      zombie.core.random.RandStandard.INSTANCE.Next(1); // 42.23: seeded in its constructor (init() is gone)
       Field uf = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
       uf.setAccessible(true);
       unsafe = (sun.misc.Unsafe) uf.get(null);

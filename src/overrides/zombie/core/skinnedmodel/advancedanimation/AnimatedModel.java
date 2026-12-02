@@ -30,7 +30,6 @@ import zombie.core.Color;
 import zombie.core.Core;
 import zombie.core.DefaultShader;
 import zombie.core.ImmutableColor;
-import zombie.core.PerformanceSettings;
 import zombie.core.ShaderHelper;
 import zombie.core.SpriteRenderer;
 import zombie.core.math.PZMath;
@@ -115,6 +114,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
    private ModelInstance modelInstance;
    private boolean female;
    private boolean zombie;
+   private boolean skinRemoved;
    private boolean skeleton;
    private String animalType;
    private float finalScale = 1.0F;
@@ -187,6 +187,10 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
 
    public float getAnimalSize() {
       return this.finalScale;
+   }
+
+   public boolean isSkinRemoved() {
+      return this.skinRemoved;
    }
 
    public HumanVisual getHumanVisual() {
@@ -306,12 +310,14 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       if (this.baseVisual != baseVisual) {
          this.female = false;
          this.zombie = false;
+         this.skinRemoved = false;
          this.skeleton = false;
          this.animalType = null;
          this.finalScale = 1.0F;
          if (baseVisual instanceof AnimalVisual animalVisual) {
             this.animalType = animalVisual.getAnimalType();
             this.finalScale = animalVisual.getAnimalSize();
+            this.skinRemoved = animalVisual.isSkinRemoved();
             this.skeleton = animalVisual.isSkeleton();
          }
 
@@ -747,7 +753,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          int stateIndex = SpriteRenderer.instance.getMainStateIndex();
          AnimatedModel.StateInfo stateInfo = this.stateInfos[stateIndex];
          if (!stateInfo.readyData.isEmpty()) {
-            ModelInstance modelInstance1 = stateInfo.readyData.get(0).modelInstance;
+            ModelInstance modelInstance1 = stateInfo.readyData.getFirst().modelInstance;
             if (modelInstance1 != this.modelInstance && modelInstance1.animPlayer != this.modelInstance.animPlayer) {
                modelInstance1.Update(this.getAnimationTimeDelta());
             }
@@ -765,7 +771,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          }
 
          if (this.trackTime > 0.0F && this.animPlayer.getMultiTrack().getTrackCount() > 0) {
-            ((AnimationTrack)this.animPlayer.getMultiTrack().getTracks().get(0)).setCurrentTimeValue(this.trackTime);
+            ((AnimationTrack)this.animPlayer.getMultiTrack().getTracks().getFirst()).setCurrentTimeValue(this.trackTime);
          }
 
          this.animPlayer.Update(0.0F);
@@ -1032,9 +1038,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       int stateIndex = SpriteRenderer.instance.getRenderStateIndex();
       AnimatedModel.StateInfo stateInfo = this.stateInfos[stateIndex];
       ModelInstance modelInstance = stateInfo.modelInstance;
-      if (modelInstance == null) {
-         boolean instData = true;
-      } else {
+      if (modelInstance != null) {
          ArrayList<AnimatedModel.AnimatedModelInstanceRenderData> instData = this.ready ? stateInfo.instData : stateInfo.readyData;
 
          for (int i = 0; i < instData.size(); i++) {
@@ -1049,7 +1053,6 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
    private void DrawChar(AnimatedModel.AnimatedModelInstanceRenderData instData) {
       AnimatedModel.StateInfo stateInfo = this.stateInfoRender();
       ModelInstance inst = instData.modelInstance;
-      FloatBuffer matrixPalette = instData.matrixPalette;
       if (inst != null) {
          if (inst.animPlayer != null) {
             if (inst.animPlayer.hasSkinningData()) {
@@ -1595,17 +1598,13 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       public void Begin() {
          Core.getInstance().DoPushIsoStuff(this.posX, this.posY, this.posZ, this.angle, false);
          GL11.glDepthMask(true);
-         if (PerformanceSettings.fboRenderChunk) {
-            float targetDepth = IsoDepthHelper.getSquareDepthData(
-                  PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), this.posX, this.posY, this.posZ
-               )
-               .depthStart;
-            float depthBufferValue = VertexBufferObject.getDepthValueAt(0.0F, 0.0F, 0.0F);
-            targetDepth = targetDepth - (depthBufferValue + 1.0F) / 2.0F + 0.5F;
-            this.animatedModel.setTargetDepth(targetDepth);
-         } else {
-            this.animatedModel.setTargetDepth(0.5F);
-         }
+         float targetDepth = IsoDepthHelper.getSquareDepthData(
+               PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), this.posX, this.posY, this.posZ
+            )
+            .depthStart;
+         float depthBufferValue = VertexBufferObject.getDepthValueAt(0.0F, 0.0F, 0.0F);
+         targetDepth = targetDepth - (depthBufferValue + 1.0F) / 2.0F + 0.5F;
+         this.animatedModel.setTargetDepth(targetDepth);
       }
 
       public void End() {

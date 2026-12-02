@@ -454,17 +454,10 @@ implements IPathfinder {
                     }
                     LosUtil.TestResults testResults2 = LosUtil.lineClear((IsoCell)IsoWorld.instance.currentCell, (int)PZMath.fastfloor((float)worldPos.x), (int)PZMath.fastfloor((float)worldPos.y), (int)PZMath.fastfloor((float)worldPos.z), (int)PZMath.fastfloor((float)ox), (int)PZMath.fastfloor((float)oy), (int)PZMath.fastfloor((float)worldPos.z), (boolean)false);
                     if (testResults2 == LosUtil.TestResults.Blocked || testResults2 == LosUtil.TestResults.ClearThroughClosedDoor || testResults2 == LosUtil.TestResults.ClearThroughWindow) {
-                        boolean dbg = true;
                         continue;
                     }
-                } else if (!(this.isPointInSquare(worldPos.x, worldPos.y, square.getX(), square.getY()) || (testResults = LosUtil.lineClear((IsoCell)IsoWorld.instance.currentCell, (int)PZMath.fastfloor((float)worldPos.x), (int)PZMath.fastfloor((float)worldPos.y), (int)PZMath.fastfloor((float)worldPos.z), (int)square.getX(), (int)square.getY(), (int)square.getZ(), (boolean)false)) != LosUtil.TestResults.Blocked && testResults != LosUtil.TestResults.ClearThroughClosedDoor && testResults != LosUtil.TestResults.ClearThroughWindow)) {
-                    boolean dbg = true;
-                    continue;
-                }
-                if (!(square.isSolid() || square.isSolidTrans() || this.chr.canStandAt(worldPos.x, worldPos.y, worldPos.z))) {
-                    boolean dbg = true;
-                    continue;
-                }
+                } else if (!this.isPointInSquare(worldPos.x, worldPos.y, square.getX(), square.getY()) && ((testResults = LosUtil.lineClear((IsoCell)IsoWorld.instance.currentCell, (int)PZMath.fastfloor((float)worldPos.x), (int)PZMath.fastfloor((float)worldPos.y), (int)PZMath.fastfloor((float)worldPos.z), (int)square.getX(), (int)square.getY(), (int)square.getZ(), (boolean)false)) == LosUtil.TestResults.Blocked || testResults == LosUtil.TestResults.ClearThroughClosedDoor || testResults == LosUtil.TestResults.ClearThroughWindow)) continue;
+                if (!square.isSolid() && !square.isSolidTrans() && !this.chr.canStandAt(worldPos.x, worldPos.y, worldPos.z)) continue;
                 locations.add(worldPos.x);
                 locations.add(worldPos.y);
                 locations.add(worldPos.z);
@@ -824,7 +817,7 @@ implements IPathfinder {
         State state = this.chr.getCurrentState();
         if (Core.debug && DebugOptions.instance.pathfindRenderPath.getValue() && this.chr instanceof IsoPlayer && !this.chr.isAnimal()) {
             while (this.actualPos.size() > 100) {
-                actualPool.release(this.actualPos.remove(0)); // pzopt: decompiler fix, CFR cast broke ObjectPool<DebugPt>.release(T)
+                actualPool.release(this.actualPos.removeFirst()); // pzopt: decompiler fix, CFR cast broke ObjectPool<DebugPt>.release(T)
             }
             this.actualPos.add(((DebugPt)actualPool.alloc()).init(this.chr.getX(), this.chr.getY(), this.chr.getZ(), state == ClimbOverFenceState.instance() || state == ClimbThroughWindowState.instance()));
         }
@@ -875,7 +868,7 @@ implements IPathfinder {
         PathFindBehavior2.closestPointOnPath(this.chr.getX(), this.chr.getY(), this.chr.getZ(), (IsoMovingObject)this.chr, this.path, pointOnPath);
         this.pathIndex = pointOnPath.pathIndex; // pzopt: entityUpdateParallel, the shadowing local — an index this thread just derived from its OWN path
         if (this.pathIndex == this.path.nodes.size() - 2) {
-            PathNode node = this.path.nodes.get(this.path.nodes.size() - 1);
+            PathNode node = this.path.nodes.getLast();
             float distToEnd = IsoUtils.DistanceTo((float)this.chr.getX(), (float)this.chr.getY(), (float)node.x, (float)node.y);
             if (distToEnd <= 0.05f) {
                 this.chr.getDeferredMovement(tempVector2);
@@ -958,10 +951,8 @@ implements IPathfinder {
             if ((this.goal == Goal.VehicleAdjacent || this.goal == Goal.VehicleArea || this.goal == Goal.VehicleSeat) && this.goalVehicle != null) {
                 this.chr.faceThisObject((IsoObject)this.goalVehicle);
             }
-        } else if (!this.chr.isAiming()) {
-            if (this.isTurningToObstacle() && this.chr.shouldBeTurning()) {
-                boolean bl = true;
-            } else if (this.chr.isAnimatingBackwards()) {
+        } else if (!(this.chr.isAiming() || this.isTurningToObstacle() && this.chr.shouldBeTurning())) {
+            if (this.chr.isAnimatingBackwards()) {
                 tempVector2.set(this.chr.getX() - this.pathNextX, this.chr.getY() - this.pathNextY);
                 if (tempVector2.getLengthSquared() > 0.0f) {
                     this.chr.DirectionFromVector(tempVector2);
@@ -1444,7 +1435,7 @@ implements IPathfinder {
             this.chr.setPath2(this.path);
         }
         if (!path.isEmpty()) {
-            PathNode node = path.nodes.get(path.nodes.size() - 1);
+            PathNode node = path.nodes.getLast();
             this.targetX = node.x;
             this.targetY = node.y;
             this.targetZ = node.z;

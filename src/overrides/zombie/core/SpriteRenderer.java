@@ -314,7 +314,7 @@ public final class SpriteRenderer {
    }
 
    public void render(Texture tex, float x, float y, float width, float height, float r, float g, float b, float a, Consumer<TextureDraw> texdModifier) {
-      if (PerformanceSettings.fboRenderChunk && !WeatherFxMask.isRenderingMask()) {
+      if (!WeatherFxMask.isRenderingMask()) {
          this.states.getPopulatingActiveState().render(tex, x, y, width, height, r, g, b, a, texdModifier);
       } else {
          float x1 = PZMath.floor(x);
@@ -328,7 +328,7 @@ public final class SpriteRenderer {
    public void render(
       Texture tex, Texture tex2, float x, float y, float width, float height, float r, float g, float b, float a, Consumer<TextureDraw> texdModifier
    ) {
-      if (PerformanceSettings.fboRenderChunk && !WeatherFxMask.isRenderingMask()) {
+      if (!WeatherFxMask.isRenderingMask()) {
          this.states.getPopulatingActiveState().render(tex, tex2, x, y, width, height, r, g, b, a, texdModifier);
       } else {
          float x1 = PZMath.floor(x);

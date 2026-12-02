@@ -91,7 +91,7 @@ public class ItemVisualsScratchTest {
    public static void main(String[] args) throws Exception {
       // IsoGameCharacter's constructor draws its patience from Rand, and enabled() reads GameClient/GameServer,
       // whose initializers draw from Rand too; seeded long before the scheduler runs in the game, not in a bare JVM.
-      zombie.core.random.RandStandard.INSTANCE.init();
+      zombie.core.random.RandStandard.INSTANCE.Next(1); // 42.23: seeded in its constructor (init() is gone)
       zombie.core.Core.soundDisabled = true; // a DummyCharacterSoundEmitter instead of FMOD
 
       pinVanillaStaticField("zombie/characters/IsoGameCharacter.class", "tempItemVisuals");

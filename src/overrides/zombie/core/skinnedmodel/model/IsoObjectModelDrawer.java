@@ -9,7 +9,6 @@ import org.lwjglx.BufferUtils;
 import zombie.IndieGL;
 import zombie.core.Core;
 import zombie.core.ImmutableColor;
-import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
 import zombie.core.math.PZMath;
 import zombie.core.opengl.GLStateRenderThread;
@@ -230,12 +229,12 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
          }
 
          PlayerCamera camera = IsoCamera.cameras[IsoCamera.frameState.playerIndex];
-         if (PerformanceSettings.fboRenderChunk && !zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching()) { // pzopt: tileRecordModels, the calling thread's render mode
+         if (!zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching()) { // pzopt: tileRecordModels, the calling thread's render mode
             x1 += camera.fixJigglyModelsSquareX;
             y1 += camera.fixJigglyModelsSquareY;
          }
 
-         modelDrawer.renderToChunkTexture = !bOutline && PerformanceSettings.fboRenderChunk && zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching(); // pzopt: tileRecordModels
+         modelDrawer.renderToChunkTexture = !bOutline && zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching(); // pzopt: tileRecordModels
          Results results = IsoDepthHelper.getSquareDepthData(
             PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), x1, y1, z1
          );
@@ -352,7 +351,7 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
             modelDrawer.alpha = 1.0F;
          }
 
-         modelDrawer.renderToChunkTexture = PerformanceSettings.fboRenderChunk && zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching(); // pzopt: tileRecordModels
+         modelDrawer.renderToChunkTexture = zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching(); // pzopt: tileRecordModels
          float x1 = x;
          float y1 = y;
          float z1 = z;
@@ -472,7 +471,7 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
 
    public void render() {
       FBORenderChunk renderChunk = FBORenderChunkManager.instance.renderThreadCurrent;
-      if (PerformanceSettings.fboRenderChunk && renderChunk != null) {
+      if (renderChunk != null) {
          this.angle.y += 180.0F;
          FBORenderItems.getInstance().setCamera(renderChunk, this.x, this.y, this.z, this.angle);
          this.angle.y -= 180.0F;
@@ -606,12 +605,7 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
 
          effect.setDepthBias(0.0F);
          float depthBufferValue = VertexBufferObject.getDepthValueAt(0.0F, 0.0F, 0.0F);
-         float targetDepth = this.squareDepth - (depthBufferValue + 1.0F) / 2.0F + 0.5F;
-         if (!PerformanceSettings.fboRenderChunk) {
-            targetDepth = 0.5F;
-         }
-
-         effect.setTargetDepth(targetDepth);
+         effect.setTargetDepth(this.squareDepth - (depthBufferValue + 1.0F) / 2.0F + 0.5F);
          if (DebugOptions.instance.fboRenderChunk.nolighting.getValue()) {
             effect.setAmbient(1.0F, 1.0F, 1.0F);
          } else {
@@ -633,7 +627,7 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
             pos.y = 5.0F;
             pos.z = -2.0F;
             pos.rotateY(this.angle.y * (float) (Math.PI / 180.0));
-            targetDepth = 1.5F;
+            float lightMul = 1.5F;
             effect.setLight(
                4,
                pos.x,

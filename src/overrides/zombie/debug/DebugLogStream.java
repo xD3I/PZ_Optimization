@@ -76,7 +76,10 @@ public class DebugLogStream extends PrintStream {
 
    protected void write(PrintStream out, LogSeverity logSeverity, Object text) {
       if (this.isLogEnabled(logSeverity)) {
-         out.print(this.getFormatter().format(this.debugType, logSeverity, "", text));
+         if (this.isLogToOutEnabled(logSeverity)) {
+            out.print(this.getFormatter().format(this.debugType, logSeverity, "", text));
+         }
+
          DebugLog.getInstance().echoToLogFiles(this.debugType, logSeverity, "", String.valueOf(text));
       }
    }
@@ -84,7 +87,10 @@ public class DebugLogStream extends PrintStream {
    protected void writeln(PrintStream out, LogSeverity logSeverity, Object format, Object... params) {
       if (this.isLogEnabled(logSeverity)) {
          String formattedOutputStr = getFormattedOutputStr(format, params);
-         out.println(this.getFormatter().format(this.debugType, logSeverity, "", formattedOutputStr));
+         if (this.isLogToOutEnabled(logSeverity)) {
+            out.println(this.getFormatter().format(this.debugType, logSeverity, "", formattedOutputStr));
+         }
+
          DebugLog.getInstance().echoToLogFiles(this.debugType, logSeverity, "", formattedOutputStr);
       }
    }
@@ -103,7 +109,10 @@ public class DebugLogStream extends PrintStream {
          }
 
          String formattedOutputStr = getFormattedOutputStr(format, params);
-         out.println(this.getFormatter().format(this.debugType, logSeverity, callerAffix, formattedOutputStr));
+         if (this.isLogToOutEnabled(logSeverity)) {
+            out.println(this.getFormatter().format(this.debugType, logSeverity, callerAffix, formattedOutputStr));
+         }
+
          DebugLog.getInstance().echoToLogFiles(this.debugType, logSeverity, callerAffix, formattedOutputStr);
       }
    }
@@ -196,11 +205,15 @@ public class DebugLogStream extends PrintStream {
    }
 
    public boolean isEnabled() {
-      return this.getLogSeverity() != LogSeverity.Off;
+      return this.debugType != null ? this.debugType.isEnabled() : this.getLogSeverity() != LogSeverity.Off;
    }
 
    public boolean isLogEnabled(LogSeverity logSeverity) {
-      return this.getLogSeverity().isLogEnabled(logSeverity);
+      return this.debugType != null ? this.debugType.isEnabled(logSeverity) : this.getLogSeverity().isLogEnabled(logSeverity);
+   }
+
+   public boolean isLogToOutEnabled(LogSeverity logSeverity) {
+      return this.debugType != null ? this.debugType.isLogToOutEnabled(logSeverity) : this.isLogEnabled(logSeverity);
    }
 
    public void trace(Object format, Object... params) {

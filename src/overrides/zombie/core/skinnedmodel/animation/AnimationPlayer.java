@@ -1790,9 +1790,7 @@ public final class AnimationPlayer extends PooledObject {
             track.initialAdjustment.set(0.0F, 0.0F, 0.0F);
             if (this.isRagdolling() && DebugOptions.instance.character.debug.animate.keepAtOrigin.getValue()) {
                int adjustingBone = SkeletonBone.Bip01.index();
-               Matrix4f existingBone = this.getBoneModelTransform(adjustingBone, new Matrix4f());
                Matrix4f trackBone = this.getUnweightedModelTransform(track, adjustingBone, new Matrix4f());
-               org.lwjgl.util.vector.Vector3f existingBonePos = HelperFunctions.getPosition(existingBone, new org.lwjgl.util.vector.Vector3f());
                org.lwjgl.util.vector.Vector3f trackBonePos = HelperFunctions.getPosition(trackBone, new org.lwjgl.util.vector.Vector3f());
                org.lwjgl.util.vector.Vector3f.sub(track.initialAdjustment, trackBonePos, track.initialAdjustment);
             }

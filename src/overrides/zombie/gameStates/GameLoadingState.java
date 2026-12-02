@@ -23,7 +23,6 @@ import zombie.chat.ChatManager;
 import zombie.chat.ChatUtility;
 import zombie.core.Core;
 import zombie.core.GameMode;
-import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
 import zombie.core.ThreadGroups;
 import zombie.core.Translator;
@@ -210,7 +209,7 @@ public final class GameLoadingState extends GameState {
       GameWindow.okToSaveOnExit = false;
       showedUI = false;
       ChunkMapFilenames.instance.clear();
-      DebugType.DetailedInfo.println("Savefile name is \"" + Core.gameSaveWorld + "\"");
+      DebugType.DetailedInfo.println("Savefile name is \"" + Core.gameSaveWorld() + "\"");
       gameLoadingString = "";
 
       try {
@@ -241,12 +240,12 @@ public final class GameLoadingState extends GameState {
          }
 
          int id = GameClient.instance.id & 255;
-         Core.gameSaveWorld = "clienttest" + id;
+         Core.gameSaveWorld("clienttest" + id);
          GlobalObject.deleteSave("clienttest" + id);
          GlobalObject.createWorld("clienttest" + id);
       }
 
-      if (Core.gameSaveWorld.isEmpty()) {
+      if (Core.gameSaveWorld().isEmpty()) {
          DebugLog.log("No savefile directory was specified.  It's a bug.");
          GameWindow.DoLoadingText("No savefile directory was specified.  The game will now close.  Sorry!");
 
@@ -350,12 +349,12 @@ public final class GameLoadingState extends GameState {
                while (GameLoadingState.this.waitForAssetLoadingToFinish1) {
                   try {
                      GameLoadingState.this.assetLock1.wait();
-                  } catch (InterruptedException var10) {
+                  } catch (InterruptedException var9) {
                   }
                }
             }
 
-            boolean success = new File(ZomboidFileSystem.instance.getGameModeCacheDir() + File.separator).mkdir();
+            new File(ZomboidFileSystem.instance.getGameModeCacheDir() + File.separator).mkdir();
             BaseVehicle.LoadAllVehicleTextures();
             if (GameClient.client) {
                GameClient.instance.GameLoadingRequestData();
@@ -391,7 +390,7 @@ public final class GameLoadingState extends GameState {
                      if (!GameServer.server) {
                         inFilex = ZomboidFileSystem.instance.getFileInCurrentSave("map_ver.bin");
                         boolean newGame = !inFilex.exists();
-                        if (newGame || IsoWorld.savedWorldVersion != 251) {
+                        if (newGame || IsoWorld.savedWorldVersion != 253) {
                            if (!newGame) {
                               GameLoadingState.gameLoadingString = "Saving converted world.";
                            }
@@ -430,7 +429,7 @@ public final class GameLoadingState extends GameState {
                         while (GameLoadingState.this.waitForAssetLoadingToFinish2) {
                            try {
                               GameLoadingState.this.assetLock2.wait();
-                           } catch (InterruptedException var8) {
+                           } catch (InterruptedException var7) {
                            }
                         }
                      }
@@ -438,12 +437,9 @@ public final class GameLoadingState extends GameState {
                      pzopt.Log.info(pzopt.FileTaskStats.summary()); // pzopt: the whole boot + load, per task class
 
                      DebugType.General.println("bWaitForAssetLoadingToFinish2 end");
-                     if (PerformanceSettings.fboRenderChunk) {
-                        DebugType.General.println("FBORenderChunkManager.gameLoaded() start");
-                        FBORenderChunkManager.instance.gameLoaded();
-                        DebugType.General.println("FBORenderChunkManager.gameLoaded() end");
-                     }
-
+                     DebugType.General.println("FBORenderChunkManager.gameLoaded() start");
+                     FBORenderChunkManager.instance.gameLoaded();
+                     DebugType.General.println("FBORenderChunkManager.gameLoaded() end");
                      DebugType.General.println("Bullet.initPhysicsMeshes() start");
                      Bullet.initPhysicsMeshes();
                      DebugType.General.println("Bullet.initPhysicsMeshes() end");
@@ -575,7 +571,6 @@ public final class GameLoadingState extends GameState {
          return;
       }
       float fontHeightSmall = TextManager.instance.getFontHeight(UIFont.NewSmall);
-      float fontHeightMedium = TextManager.instance.getFontHeight(UIFont.NewMedium);
       this.loadingDotTick = this.loadingDotTick + GameTime.getInstance().getMultiplierInMenu();
       if (this.loadingDotTick > 20.0F) {
          this.loadingDot = ".";

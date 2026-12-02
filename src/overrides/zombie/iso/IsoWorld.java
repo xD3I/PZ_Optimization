@@ -32,7 +32,6 @@ import zombie.FliesSound;
 import zombie.GameProfiler;
 import zombie.GameTime;
 import zombie.GameWindow;
-import zombie.IndieGL;
 import zombie.MapCollisionData;
 import zombie.MovingObjectUpdateScheduler;
 import zombie.PersistentOutfits;
@@ -78,7 +77,6 @@ import zombie.core.GameMode;
 import zombie.core.ImportantAreaManager;
 import zombie.core.PZForkJoinPool;
 import zombie.core.PerformanceSettings;
-import zombie.core.SceneShaderStore;
 import zombie.core.SpriteRenderer;
 import zombie.core.TilePropertyAliasMap;
 import zombie.core.Translator;
@@ -274,11 +272,9 @@ import zombie.ui.TutorialManager;
 import zombie.util.AddCoopPlayer;
 import zombie.util.SharedStrings;
 import zombie.util.StringUtils;
-import zombie.vehicles.BaseVehicle;
 import zombie.vehicles.VehicleIDMap;
 import zombie.vehicles.VehicleManager;
 import zombie.vehicles.VehiclesDB2;
-import zombie.viewCone.ViewConeTextureFBO;
 import zombie.world.WorldDictionary;
 import zombie.world.WorldDictionaryException;
 import zombie.world.moddata.GlobalModData;
@@ -353,7 +349,6 @@ public final class IsoWorld {
    public ArrayList<AddCoopPlayer> addCoopPlayers = new ArrayList<>();
    private static final IsoWorld.CompScoreToPlayer compScoreToPlayer = new IsoWorld.CompScoreToPlayer();
    public static String mapPath = "media/";
-   public static boolean mapUseJar = true;
    private final boolean loaded = false;
    public static final HashMap<String, ArrayList<String>> PropertyValueMap = new HashMap<>();
    private static final int JUMBO_TRUNK_VARIANT_COUNT = 114;
@@ -366,7 +361,7 @@ public final class IsoWorld {
    private int luaPosY = -1;
    private int luaPosZ = -1;
    private String spawnRegionName = "";
-   public static final int WorldVersion = 251;
+   public static final int WorldVersion = 253;
    public static final int WorldVersion_PreviouslyMoved = 196;
    public static final int WorldVersion_DesignationZone = 197;
    public static final int WorldVersion_PlayerExtraInfoFlags = 198;
@@ -423,15 +418,14 @@ public final class IsoWorld {
    public static final int WorldVersion_ThermalDuration = 249;
    public static final int WorldVersion_VehicleTowedByID = 250;
    public static final int WorldVersion_AttemptedKeyDrop = 251;
+   public static final int WorldVersion_ItemCustomColor = 252;
+   public static final int WorldVersion_AdminExtraInfoFlags = 253;
    public static int savedWorldVersion = -1;
    private boolean drawWorld = true;
    private final List<IsoZombie> zombieWithModel = new ArrayList<>(128);
    private final List<IsoZombie> zombieWithoutModel = new ArrayList<>(128);
    private final ArrayList<IsoAnimal> animalWithModel = new ArrayList<>();
    private final ArrayList<IsoAnimal> animalWithoutModel = new ArrayList<>();
-   private final Vector2 coneTempo1 = new Vector2();
-   private final Vector2 coneTempo2 = new Vector2();
-   private final Vector2 coneTempo3 = new Vector2();
    public static boolean noZombies;
    public static int totalWorldVersion = -1;
    public static int saveoffsetx;
@@ -577,15 +571,15 @@ public final class IsoWorld {
    }
 
    public void setWorld(String world) {
-      Core.gameSaveWorld = world.trim();
+      Core.gameSaveWorld(world);
    }
 
    public void setMap(String world) {
-      Core.gameMap = world;
+      Core.gameMap(world);
    }
 
    public String getMap() {
-      return Core.gameMap;
+      return Core.gameMap();
    }
 
    public void renderTerrain() {
@@ -593,6 +587,10 @@ public final class IsoWorld {
 
    public int getFrameNo() {
       return this.frameNo;
+   }
+
+   public boolean isHelicopterActive() {
+      return this.helicopter.isActive();
    }
 
    public IsoSurvivor CreateRandomSurvivor(SurvivorDesc desc, IsoGridSquare sq, IsoPlayer player) {
@@ -664,6 +662,7 @@ public final class IsoWorld {
       boolean bPatch = filename.endsWith(".patch.tiles");
       int maxTilesetsPerFile = fileNumber == 1 ? 1024 : 512;
       int maxTilesPerTileset = fileNumber == 1 ? 1024 : 512;
+      ZomboidFileSystem.instance.validatePrefix(filename);
 
       try (
          FileInputStream fis = new FileInputStream(filename);
@@ -710,9 +709,9 @@ public final class IsoWorld {
          for (int n = 0; n < numTilesheets; n++) {
             String str = readString(in, stringBuilder);
             String name = str.trim();
-            String imageName = readString(in, stringBuilder);
-            int wTiles = readInt(in);
-            int hTiles = readInt(in);
+            readString(in, stringBuilder);
+            readInt(in);
+            readInt(in);
             int tilesetNumber = readInt(in);
             if (tilesetNumber < 1 || tilesetNumber > maxTilesetsPerFile) {
                throw new IOException("%s: invalid tileset number %d, must be from 1 to %d in %s".formatted(filename, tilesetNumber, maxTilesetsPerFile, name));
@@ -1151,8 +1150,8 @@ public final class IsoWorld {
                   faceMap.get(faceName).clear();
                }
 
-               boolean isSpriteGrid = members.get(0).getProperties().has("SpriteGridPos")
-                  && !members.get(0).getProperties().get("SpriteGridPos").equals("None");
+               boolean isSpriteGrid = members.getFirst().getProperties().has("SpriteGridPos")
+                  && !members.getFirst().getProperties().get("SpriteGridPos").equals("None");
                boolean isValid = true;
 
                for (IsoSprite current : members) {
@@ -1342,8 +1341,9 @@ public final class IsoWorld {
                         for (IsoSprite current : members) {
                            for (String faceName : faceNames) {
                               ArrayList<IsoSprite> direction = faceMap.get(faceName);
-                              if (!direction.isEmpty() && direction.get(0) != current) {
-                                 current.getProperties().set(faceName + "offset", Integer.toString(buffer.indexOf(direction.get(0)) - buffer.indexOf(current)));
+                              if (!direction.isEmpty() && direction.getFirst() != current) {
+                                 current.getProperties()
+                                    .set(faceName + "offset", Integer.toString(buffer.indexOf(direction.getFirst()) - buffer.indexOf(current)));
                               }
                            }
                         }
@@ -1391,6 +1391,7 @@ public final class IsoWorld {
 
       int maxTilesetsPerFile = fileNumber == 1 ? 1024 : 512;
       int maxTilesPerTileset = fileNumber == 1 ? 1024 : 512;
+      ZomboidFileSystem.instance.validatePrefix(filename);
 
       try (
          FileInputStream fis = new FileInputStream(filename);
@@ -1420,8 +1421,8 @@ public final class IsoWorld {
             String name = str.trim();
             String imageName = readString(in, stringBuilder);
             this.tileImages.add(imageName);
-            int wTiles = readInt(in);
-            int hTiles = readInt(in);
+            readInt(in);
+            readInt(in);
             int tilesetNumber = readInt(in);
             if (tilesetNumber < 1 || tilesetNumber > maxTilesetsPerFile) {
                throw new IOException("%s: invalid tileset number %d, must be from 1 to %d in %s".formatted(filename, tilesetNumber, maxTilesetsPerFile, name));
@@ -1661,6 +1662,7 @@ public final class IsoWorld {
 
    private void loadedTileDefinitions() {
       CellLoader.glassRemovedWindowSpriteMap.clear();
+      CellLoader.openWindowSpriteMap.clear();
       CellLoader.smashedWindowSpriteMap.clear();
 
       for (IsoSprite sprite : IsoSpriteManager.instance.namedMap.values()) {
@@ -1673,6 +1675,17 @@ public final class IsoWorld {
                   IsoSprite sprite2 = IsoSprite.getSprite(IsoSpriteManager.instance, sprite, offset);
                   if (sprite2 != null) {
                      CellLoader.glassRemovedWindowSpriteMap.put(sprite2, sprite);
+                  }
+               }
+            }
+
+            val = props.get(IsoPropertyType.OPEN_TILE_OFFSET);
+            if (val != null) {
+               int offset = PZMath.tryParseInt(val, 0);
+               if (offset != 0) {
+                  IsoSprite sprite2 = IsoSprite.getSprite(IsoSpriteManager.instance, sprite, offset);
+                  if (sprite2 != null) {
+                     CellLoader.openWindowSpriteMap.put(sprite2, sprite);
                   }
                }
             }
@@ -1731,7 +1744,7 @@ public final class IsoWorld {
          byte b3 = SliceY.SliceBuffer.get();
          byte b4 = SliceY.SliceBuffer.get();
          if (b1 == 80 && b2 == 76 && b3 == 89 && b4 == 82) {
-            int serverPlayerID = SliceY.SliceBuffer.getInt();
+            SliceY.SliceBuffer.getInt();
          } else {
             SliceY.SliceBuffer.rewind();
          }
@@ -1866,7 +1879,7 @@ public final class IsoWorld {
       }
 
       if (GameServer.server) {
-         Core.gameSaveWorld = GameServer.serverName;
+         Core.gameSaveWorld(GameServer.serverName);
          String saveFolder = ZomboidFileSystem.instance.getCurrentSaveDir();
          File file = new File(saveFolder);
          if (!file.exists()) {
@@ -1874,7 +1887,7 @@ public final class IsoWorld {
             ServerOptions.instance.putSaveOption("ResetID", String.valueOf(GameServer.resetId));
          }
 
-         GlobalObject.createWorld(Core.gameSaveWorld);
+         GlobalObject.createWorld(Core.gameSaveWorld());
       }
 
       savedWorldVersion = this.readWorldVersion();
@@ -1885,10 +1898,10 @@ public final class IsoWorld {
             FileInputStream fis = new FileInputStream(inFile);
             DataInputStream input = new DataInputStream(fis);
          ) {
-            int worldVersion = input.readInt();
+            input.readInt();
             String mapDir = GameWindow.ReadString(input);
             if (!GameClient.client) {
-               Core.gameMap = mapDir;
+               Core.gameMap(mapDir);
             }
          } catch (FileNotFoundException var39) {
          }
@@ -2042,6 +2055,7 @@ public final class IsoWorld {
       spriteManager.AddSprite("media/ui/missing-tile.png");
       pzopt.SpriteWindow.close(); // pzopt: the refill is complete; depth-map loads that finished meanwhile finish now
       ScriptManager.instance.PostTileDefinitions();
+      BrokenFences.getInstance().onTileDefinitionsLoaded();
       DebugType.General.println("triggerEvent OnLoadedTileDefinitions");
       LuaEventManager.triggerEvent("OnLoadedTileDefinitions", spriteManager);
       this.loadedTileDefinitions();
@@ -2062,7 +2076,7 @@ public final class IsoWorld {
       IsoRegions.init();
       BentFences.init();
       ObjectRenderEffects.init();
-      WorldConverter.instance.convert(Core.gameSaveWorld, spriteManager);
+      WorldConverter.instance.convert(Core.gameSaveWorld(), spriteManager);
       if (!GameLoadingState.worldVersionError) {
          SandboxOptions.instance.handleOldZombiesFile2();
          DebugType.General.println("GameTime.init() and load() start");
@@ -2297,7 +2311,9 @@ public final class IsoWorld {
             IsoChunk.loadGridSquare.copyTo(loaded);
 
             for (IsoChunk chunk : loaded) {
-               this.currentCell.chunkMap[0].setChunkDirect(chunk, false);
+               if (!chunk.isBlam()) {
+                  this.currentCell.chunkMap[0].setChunkDirect(chunk, false);
+               }
             }
 
             this.currentCell.chunkMap[0].calculateZExtentsForChunkMap();
@@ -2984,11 +3000,8 @@ public final class IsoWorld {
                   var18.close();
                }
 
-               if (PerformanceSettings.fboRenderChunk) {
-                  FBORenderAreaHighlights.getInstance().render();
-                  BuildingRoomsEditor.getInstance().renderMain();
-               }
-
+               FBORenderAreaHighlights.getInstance().render();
+               BuildingRoomsEditor.getInstance().renderMain();
                ParameterInside.renderDebug();
                LineDrawer.render();
                if (GameClient.client) {
@@ -3044,95 +3057,6 @@ public final class IsoWorld {
       this.getCell().getWeatherFX().getDrawer(IsoWeatherFX.snowId).startFrame();
       this.getCell().getWeatherFX().getDrawer(IsoWeatherFX.rainId).startFrame();
       WeatherFxMask.renderFxMask(IsoCamera.frameState.playerIndex);
-   }
-
-   public void DrawPlayerCone() {
-      int playerIndex = IsoCamera.frameState.playerIndex;
-      SpriteRenderer.instance
-         .pushIsoView(IsoPlayer.getInstance().getX(), IsoPlayer.getInstance().getY(), IsoPlayer.getInstance().getZ(), (float)Math.toRadians(180.0), false);
-      IsoPlayer player = IsoPlayer.getInstance();
-      float cone = 1.0F + LightingJNI.calculateVisionCone(player);
-      Vector2 lookVector = player.getLookVector(this.coneTempo1);
-      BaseVehicle vehicle = player.getVehicle();
-      if (vehicle != null && !player.isAiming() && !player.isLookingWhileInVehicle() && vehicle.isDriver(player) && vehicle.getCurrentSpeedKmHour() < -1.0F) {
-         lookVector.rotate((float) Math.PI);
-      }
-
-      if (cone < 0.0F) {
-         cone = Math.abs(cone) + 1.0F;
-      }
-
-      cone = (float)(cone * (Math.PI / 2));
-      this.coneTempo2.x = lookVector.x;
-      this.coneTempo2.y = lookVector.y;
-      this.coneTempo3.x = lookVector.x;
-      this.coneTempo3.y = lookVector.y;
-      this.coneTempo2.rotate(-cone);
-      this.coneTempo3.rotate(cone);
-      float offscreen1x = this.coneTempo2.x * 1000.0F;
-      float offscreen1y = this.coneTempo2.y * 1000.0F;
-      float offscreen2x = offscreen1x + -lookVector.x * 1000.0F;
-      float offscreen2y = offscreen1y + -lookVector.y * 1000.0F;
-      float offscreen3x = -lookVector.x * 1000.0F;
-      float offscreen3y = -lookVector.y * 1000.0F;
-      IndieGL.disableDepthTest();
-      IndieGL.disableScissorTest();
-      SpriteRenderer.instance.glBuffer(8, 0);
-      if (ViewConeTextureFBO.instance.getTexture() != null) {
-         SpriteRenderer.instance.glViewport(0, 0, ViewConeTextureFBO.instance.getTexture().getWidth(), ViewConeTextureFBO.instance.getTexture().getHeight());
-      }
-
-      IndieGL.StartShader(0);
-      SpriteRenderer.instance.renderPoly(0.0F, 0.0F, offscreen1x, offscreen1y, offscreen2x, offscreen2y, offscreen3x, offscreen3y, 0.0F, 0.0F, 0.0F, 0.5F);
-      IndieGL.EndShader();
-      offscreen1x = this.coneTempo3.x * 1000.0F;
-      offscreen1y = this.coneTempo3.y * 1000.0F;
-      offscreen2x = offscreen1x + -lookVector.x * 1000.0F;
-      offscreen2y = offscreen1y + -lookVector.y * 1000.0F;
-      offscreen3x = -lookVector.x * 1000.0F;
-      offscreen3y = -lookVector.y * 1000.0F;
-      SpriteRenderer.instance.renderPoly(offscreen3x, offscreen3y, offscreen2x, offscreen2y, offscreen1x, offscreen1y, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.5F);
-      SpriteRenderer.instance.glBuffer(9, 0);
-      SpriteRenderer.instance
-         .glViewport(
-            IsoCamera.getScreenLeft(playerIndex),
-            IsoCamera.getScreenTop(playerIndex),
-            IsoCamera.getScreenWidth(playerIndex),
-            IsoCamera.getScreenHeight(playerIndex)
-         );
-      SpriteRenderer.instance.popIsoView();
-      IndieGL.enableScissorTest();
-   }
-
-   public void DrawPlayerCone2() {
-      IndieGL.glDepthMask(false);
-      IndieGL.glBlendFunc(770, 771);
-      if (SceneShaderStore.blurShader != null) {
-         SceneShaderStore.blurShader.setTexture(ViewConeTextureFBO.instance.getTexture());
-      }
-
-      if (SceneShaderStore.blurShader != null) {
-         IndieGL.StartShader(SceneShaderStore.blurShader, IsoPlayer.getPlayerIndex());
-      }
-
-      SpriteRenderer.instance
-         .render(
-            ViewConeTextureFBO.instance.getTexture(),
-            0.0F,
-            Core.getInstance().getOffscreenHeight(IsoPlayer.getPlayerIndex()),
-            Core.getInstance().getOffscreenWidth(IsoPlayer.getPlayerIndex()),
-            -Core.getInstance().getOffscreenHeight(IsoPlayer.getPlayerIndex()),
-            1.0F,
-            1.0F,
-            1.0F,
-            1.0F,
-            null
-         );
-      if (SceneShaderStore.blurShader != null) {
-         IndieGL.EndShader();
-      }
-
-      IndieGL.glDepthMask(true);
    }
 
    private void DrawIsoCursorHelper() {
@@ -3627,7 +3551,7 @@ public final class IsoWorld {
    }
 
    public String getWorld() {
-      return Core.gameSaveWorld;
+      return Core.gameSaveWorld();
    }
 
    public void transmitWeather() {
@@ -3699,7 +3623,7 @@ public final class IsoWorld {
    }
 
    public static int getWorldVersion() {
-      return 251;
+      return 253;
    }
 
    public HashMap<String, ArrayList<UUID>> getSpawnedZombieZone() {

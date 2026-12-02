@@ -57,7 +57,7 @@ public final class LuaProfile {
             if (found > 0) {
                key.append(" < ");
             }
-            key.append(p.name == null ? "?" : p.name).append('@').append(shortFile(p.filename));
+            key.append(p.name == null ? "?" : p.name).append('@').append(shortFile(p.origin.filename()));
             if (found == 0 && p.lines != null && f.pc > 0 && f.pc <= p.lines.length) {
                key.append(':').append(p.lines[f.pc - 1]);
             }

@@ -65,9 +65,6 @@ public final class RoomDef {
    }
 
    public boolean isInside(int x, int y, int z) {
-      int wx = this.building.x;
-      int wy = this.building.y;
-
       for (int n = 0; n < this.rects.size(); n++) {
          int rx = this.rects.get(n).x;
          int ry = this.rects.get(n).y;

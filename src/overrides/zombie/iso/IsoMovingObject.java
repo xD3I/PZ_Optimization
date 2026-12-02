@@ -49,7 +49,6 @@ import zombie.characters.component.StateMachineComponent;
 import zombie.characters.skills.PerkFactory;
 import zombie.characters.traits.CharacterTraits;
 import zombie.core.Core;
-import zombie.core.PerformanceSettings;
 import zombie.core.math.PZMath;
 import zombie.core.random.Rand;
 import zombie.core.skinnedmodel.animation.debug.AnimationPlayerRecorder;
@@ -760,8 +759,8 @@ implements Mover {
 
     @Override
     public void load(ByteBuffer input, int worldVersion, boolean isDebugSave) throws IOException {
-        float offsetX = input.getFloat();
-        float offsetY = input.getFloat();
+        input.getFloat();
+        input.getFloat();
         this.setX(this.setLastX(this.setNextX(input.getFloat() + (float)(IsoWorld.saveoffsetx * 256))));
         this.setY(this.setLastY(this.setNextY(input.getFloat() + (float)(IsoWorld.saveoffsety * 256))));
         this.setZ(this.setLastZ(input.getFloat()));
@@ -1135,15 +1134,13 @@ implements Mover {
     public void renderlast() {
         int playerIndex = IsoCamera.frameState.playerIndex;
         if (this.isOutlineHighlight(playerIndex)) {
-            if (PerformanceSettings.fboRenderChunk) {
-                long timeRender = FBORenderObjectOutline.getInstance().getDuringUIRenderTime(playerIndex, this);
-                long timeUpdate = FBORenderObjectOutline.getInstance().getDuringUIUpdateTime(playerIndex, this);
-                if (timeRender != 0L && timeRender == UIManager.uiRenderTimeMS) {
-                    return;
-                }
-                if (timeUpdate != 0L && timeUpdate == UIManager.uiUpdateTimeMS) {
-                    return;
-                }
+            long timeRender = FBORenderObjectOutline.getInstance().getDuringUIRenderTime(playerIndex, (IsoObject)this);
+            long timeUpdate = FBORenderObjectOutline.getInstance().getDuringUIUpdateTime(playerIndex, (IsoObject)this);
+            if (timeRender != 0L && timeRender == UIManager.uiRenderTimeMS) {
+                return;
+            }
+            if (timeUpdate != 0L && timeUpdate == UIManager.uiUpdateTimeMS) {
+                return;
             }
             this.setOutlineHighlight(playerIndex, false);
         }
@@ -1493,9 +1490,6 @@ implements Mover {
         if (this.current != this.last && this.last != null && this.current != null) {
             if (chr != null && chr.getCurrentState() != null && chr.getCurrentState().isIgnoreCollide(chr, this.last.x, this.last.y, this.last.z, this.current.x, this.current.y, this.current.z)) {
                 return false;
-            }
-            if (this == IsoCamera.getCameraCharacter()) {
-                IsoWorld.instance.currentCell.lightUpdateCount = 10;
             }
             int dx = this.current.getX() - this.last.getX();
             int dy = this.current.getY() - this.last.getY();

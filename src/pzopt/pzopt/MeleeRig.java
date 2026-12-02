@@ -104,8 +104,8 @@ final class MeleeRig {
       started = true;
       startNs = lastLogNs = lastSpawnNs = nowNs;
       try {
-         p.setInvisible(false, true);
-         p.setGhostMode(false, true);
+         p.getCheats().set(zombie.characters.CheatType.INVISIBLE, false); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
+         p.getCheats().set(zombie.characters.CheatType.INVISIBLE, false); // 42.23: setGhostMode(b, forced) is gone
          zombie.SystemDisabler.zombiesDontAttack = true;
          p.setPrimaryHandItem(null);
          p.setSecondaryHandItem(null);

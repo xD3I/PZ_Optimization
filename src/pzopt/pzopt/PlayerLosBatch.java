@@ -85,7 +85,7 @@ public final class PlayerLosBatch {
    /** Game thread, updateLOS: this frame's pass may take the parallel path. */
    public static boolean enabled() {
       return Config.PLAYER_LOS_PARALLEL && !failed && Overrides.enabled() && ZombAb.on(ZombAb.LOS_PARALLEL) && !GameServer.server
-            && !GameClient.client && PerformanceSettings.fboRenderChunk && Config.effectiveWorkers() > 1 && !FrameBatch.hasPending()
+            && !GameClient.client && Config.effectiveWorkers() > 1 && !FrameBatch.hasPending()
             && !UpdateBatch.hasPendingBatch() && !FrameBatch.gameThreadInTask() && !(Thread.currentThread() instanceof FrameBatch.Worker);
    }
 

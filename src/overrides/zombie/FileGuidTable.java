@@ -6,6 +6,7 @@ import java.util.TreeMap;
 import javax.xml.bind.annotation.XmlElement;
 import javax.xml.bind.annotation.XmlRootElement;
 import javax.xml.bind.annotation.XmlTransient;
+import zombie.debug.DebugType;
 
 @XmlRootElement(name = "fileGuidTable")
 public final class FileGuidTable {
@@ -24,6 +25,21 @@ public final class FileGuidTable {
       for (FileGuidPair pair : this.files) {
          pair.guid = modID + "-" + pair.guid;
       }
+   }
+
+   public void dropEntriesWithUnsafePaths(String modId) {
+      this.files
+         .removeIf(
+            pair -> {
+               if (ZomboidFileSystem.isPlainRelativePath(pair.path)) {
+                  return false;
+               }
+
+               DebugType.Mod
+                  .error("mod %s fileGuidTable.xml: dropping guid %s, its path is not a plain relative path: %s", new Object[]{modId, pair.guid, pair.path});
+               return true;
+            }
+         );
    }
 
    public void mergeFrom(FileGuidTable other) {

@@ -502,7 +502,7 @@ public final class FBORenderCutaways {
       // (2048) every chunk that held or gets a cutaway square on every visit, which while moving re-bakes all of them
       // every frame. Here the old target flags are remembered, the stock flag updates run unchanged, and only chunks
       // where some square's flag differs are invalidated (plus the stock off-screen seen-rooms mask reset for them).
-      boolean pzoptChanged = pzopt.Config.CUTAWAY_INVALIDATE_CHANGED && pzopt.Overrides.enabled() && PerformanceSettings.fboRenderChunk;
+      boolean pzoptChanged = pzopt.Config.CUTAWAY_INVALIDATE_CHANGED && pzopt.Overrides.enabled(); // pzopt: (42.23: the FBO path is the only one)
       if (pzoptChanged) {
          this.pzoptOldFlags.clear();
          this.pzoptTouched.clear();

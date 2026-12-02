@@ -2,7 +2,6 @@ package zombie.iso.worldgen;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -59,6 +58,7 @@ public class WorldGenUtils {
    public void getFiles(String basePath) {
       this.files = new ArrayList<>();
       File mainFile = ZomboidFileSystem.instance.getMediaFile(basePath);
+      ZomboidFileSystem.instance.validatePrefix(mainFile.getPath());
       File base = ZomboidFileSystem.instance.base.canonicalFile;
 
       try (Stream<Path> stream = Files.walk(Paths.get(mainFile.getPath()))) {
@@ -201,111 +201,6 @@ public class WorldGenUtils {
       }
 
       return buffer.toString();
-   }
-
-   public void showTimers(String clazzStr) {
-      try {
-         Class<?> clazz = Class.forName(clazzStr);
-         Field[] fields = clazz.getDeclaredFields();
-
-         for (Field field : fields) {
-            field.setAccessible(true);
-            if (field.getType().equals(WorldGenTiming.class)) {
-               WorldGenTiming timing = (WorldGenTiming)field.get(null);
-               System.out
-                  .println(
-                     field.getName()
-                        + " = "
-                        + (float)timing.meanDuration() / 1000.0F / 1000.0F
-                        + " ms ["
-                        + timing.times()
-                        + "] ["
-                        + timing.minTime()
-                        + " "
-                        + timing.maxTime()
-                        + "]"
-                  );
-            }
-         }
-      } catch (ClassNotFoundException e) {
-         System.out.println("Class not found: " + clazzStr);
-      } catch (IllegalAccessException e) {
-         throw new RuntimeException(e);
-      }
-   }
-
-   public void showTimersTotal(String clazzStr) {
-      try {
-         Class<?> clazz = Class.forName(clazzStr);
-         Field[] fields = clazz.getDeclaredFields();
-
-         for (Field field : fields) {
-            field.setAccessible(true);
-            if (field.getType().equals(WorldGenTiming.class)) {
-               WorldGenTiming timing = (WorldGenTiming)field.get(null);
-               System.out
-                  .println(
-                     field.getName()
-                        + " = "
-                        + (float)timing.totalDuration() / 1000.0F / 1000.0F
-                        + " ms ["
-                        + timing.times()
-                        + "] ["
-                        + timing.minTime()
-                        + " "
-                        + timing.maxTime()
-                        + "]"
-                  );
-            }
-         }
-      } catch (ClassNotFoundException e) {
-         System.out.println("Class not found: " + clazzStr);
-      } catch (IllegalAccessException e) {
-         throw new RuntimeException(e);
-      }
-   }
-
-   public void resetTimers(String clazzStr) {
-      try {
-         Class<?> clazz = Class.forName(clazzStr);
-         Field[] fields = clazz.getDeclaredFields();
-
-         for (Field field : fields) {
-            field.setAccessible(true);
-            if (field.getType().equals(WorldGenTiming.class)) {
-               ((WorldGenTiming)field.get(null)).reset();
-            }
-         }
-      } catch (ClassNotFoundException e) {
-         System.out.println("Class not found: " + clazzStr);
-      } catch (IllegalAccessException e) {
-         throw new RuntimeException(e);
-      }
-   }
-
-   public void getTimerKept(String clazzStr, String fieldName) {
-      try {
-         Class<?> clazz = Class.forName(clazzStr);
-         Field[] fields = clazz.getDeclaredFields();
-
-         for (Field field : fields) {
-            field.setAccessible(true);
-            if (field.getType().equals(WorldGenTiming.class) && field.getName().equals(fieldName)) {
-               List<Long> kept = ((WorldGenTiming)field.get(null)).getKept();
-               StringBuilder s = new StringBuilder();
-
-               for (Long time : kept) {
-                  s.append(String.format("%d%n", time));
-               }
-
-               System.out.println(s);
-            }
-         }
-      } catch (ClassNotFoundException e) {
-         System.out.println("Class not found: " + clazzStr);
-      } catch (IllegalAccessException e) {
-         throw new RuntimeException(e);
-      }
    }
 
    public int getCornerOfGeneration(int b) {

@@ -40,7 +40,7 @@ public final class LuaEventProfile {
          }
       } finally {
          long ns = System.nanoTime() - t0;
-         String where = closure.prototype == null ? "?" : closure.prototype.filename + ":"
+         String where = closure.prototype == null ? "?" : closure.prototype.origin.filename() + ":"
                + (closure.prototype.lines != null && closure.prototype.lines.length > 0 ? closure.prototype.lines[0] : 0)
                + (closure.prototype.name != null ? " " + closure.prototype.name : "");
          synchronized (rows) {

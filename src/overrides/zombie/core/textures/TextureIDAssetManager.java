@@ -11,14 +11,18 @@ import zombie.asset.AssetManager.AssetParams;
 import zombie.core.opengl.RenderThread;
 import zombie.core.textures.TextureID.TextureIDAssetParams;
 import zombie.core.utils.DirectBufferAllocator;
+import zombie.debug.DebugType;
 import zombie.fileSystem.FileSystem;
 import zombie.fileSystem.FileTask;
 import zombie.fileSystem.FileSystem.SubTexture;
 
 public final class TextureIDAssetManager extends AssetManager {
    public static final TextureIDAssetManager instance = new TextureIDAssetManager();
-   // pzopt: decoded bytes allowed to wait for the render thread before the decoders pause (stock 50 MB)
-   private static final long WAIT_BYTES = pzopt.Overrides.enabled() ? pzopt.Config.TEXTURE_BUFFER_MB * 1048576L : 52428800L;
+   private static final int DIRECT_BUFFER_ALLOCATOR_CAPACITY = 67108864;
+   private static final long WAIT_FILE_TASK_SLEEP_MS = 20L;
+   private static final long WAIT_FILE_TASK_WARN_INTERVAL = 3000L;
+   // pzopt: decoded bytes allowed to wait for the render thread before the decoders pause (stock 64 MB since 42.23, 50 before)
+   private static final long WAIT_BYTES = pzopt.Overrides.enabled() ? pzopt.Config.TEXTURE_BUFFER_MB * 1048576L : 67108864L;
 
    static {
       pzopt.Overrides.onClassLoaded("zombie.core.textures.TextureIDAssetManager");
@@ -74,14 +78,20 @@ public final class TextureIDAssetManager extends AssetManager {
    }
 
    public void waitFileTask() {
+      long start = System.currentTimeMillis();
       long pzoptT0 = 0L; // pzopt: time the decoders sleep here, in the file-task summary as "waitFileTask(sleep)"
-      while (DirectBufferAllocator.getBytesAllocated() > WAIT_BYTES) { // pzopt: was 52428800L
+      while (DirectBufferAllocator.getBytesAllocated() > WAIT_BYTES) { // pzopt: was 67108864L
          if (pzoptT0 == 0L) {
             pzoptT0 = System.nanoTime();
          }
          try {
             Thread.sleep(20L);
-         } catch (InterruptedException var2) {
+         } catch (InterruptedException var4) {
+         }
+
+         if (System.currentTimeMillis() - start > 3000L) {
+            DebugType.General.warn("waiting for spare DirectBufferAllocator capacity");
+            start = System.currentTimeMillis();
          }
       }
       if (pzoptT0 != 0L) {

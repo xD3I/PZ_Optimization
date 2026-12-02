@@ -35,6 +35,7 @@ import zombie.network.GameServer;
 import zombie.network.PacketTypes.PacketType;
 import zombie.network.packets.NotRequiredInZipPacket;
 import zombie.network.packets.RequestZipListPacket;
+import zombie.network.packets.NotRequiredInZipPacket.Result;
 import zombie.savefile.PlayerDB;
 import zombie.vehicles.VehiclesDB2;
 
@@ -52,9 +53,12 @@ public final class WorldStreamer {
    private static final int CRF_DELETE = 4;
    private static final int CRF_NOT_READY = 8;
    private static final int CRF_RECEIVED = 16;
+   private static final int CRF_CORRUPT = 32;
+   private static final int CRF_RETRY = 64;
    private static final int BLOCK_SIZE = 1024;
    private static final int PENDING_CHUNKS_MAX = 40;
    private static final int PENDING_CHUNKS_FILL_THRESHOLD = 20;
+   private static final int CHUNK_BLAM_MAX_RETRY_COUNT = 2;
    public static WorldStreamer instance = new WorldStreamer();
    private final ConcurrentLinkedQueue<IsoChunk> jobQueue = new ConcurrentLinkedQueue<>();
    private final Stack<IsoChunk> jobList = new Stack<>();
@@ -276,14 +280,41 @@ public final class WorldStreamer {
                }
 
                if ((request.flagsWs & 1) == 0 && !request.chunk.refs.isEmpty()) {
-                  if (requestBB != null) {
-                     requestBB.position(0);
-                  }
+                  if ((request.flagsUdp & 32) != 0) {
+                     request.chunk.Blam();
+                     IsoChunk.loadGridSquare.add(request.chunk);
+                  } else if ((request.flagsUdp & 64) != 0) {
+                     if (request.chunk.clientLoadRetry < 2) {
+                        request.chunk.clientLoadRetry++;
+                        this.chunkRequests1.add(request.chunk);
+                     } else {
+                        request.chunk.Blam();
+                        IsoChunk.loadGridSquare.add(request.chunk);
+                     }
+                  } else {
+                     if (requestBB != null) {
+                        requestBB.position(0);
+                     }
 
-                  this.DoChunk(request.chunk, requestBB);
+                     this.DoChunk(request.chunk, requestBB);
+                     if (request.chunk.isBlam()) {
+                        if (request.chunk.clientLoadRetry < 2) {
+                           DebugType.General
+                              .error(
+                                 "WorldStreamer.loadReceivedChunks: Error while the chunk (%d, %d) was loading",
+                                 new Object[]{request.chunk.wx, request.chunk.wy}
+                              );
+                           request.chunk.clientLoadRetry++;
+                           this.chunkRequests1.add(request.chunk);
+                        } else {
+                           IsoChunk.loadGridSquare.add(request.chunk);
+                        }
+                     }
+                  }
                } else {
                   if (this.networkFileDebug) {
-                     DebugType.NetworkFileDebug.debugln(request.chunk.wx + "_" + request.chunk.wy + " refs.isEmpty() SafeWrite=" + (requestBB != null));
+                     DebugType.NetworkFileDebug
+                        .debugln("%d_%d refs.isEmpty() SafeWrite=%b", new Object[]{request.chunk.wx, request.chunk.wy, requestBB != null});
                   }
 
                   request.chunk.resetForStore();
@@ -385,7 +416,7 @@ public final class WorldStreamer {
          if (busy) {
             comp.init();
             Collections.sort(this.jobList, comp);
-            chunk = this.jobList.remove(this.jobList.size() - 1);
+            chunk = this.jobList.removeLast();
          }
 
          ChunkSaveWorker.instance.Update(chunk);
@@ -396,6 +427,9 @@ public final class WorldStreamer {
                IsoChunkMap.chunkStore.add(chunk);
             } else {
                this.pzoptDoChunk(chunk); // pzopt: through a helper, see pzoptDoChunk
+               if (chunk.isBlam()) {
+                  IsoChunk.loadGridSquare.add(chunk);
+               }
             }
          }
 
@@ -680,17 +714,30 @@ public final class WorldStreamer {
 
       for (int n = 0; n < count; n++) {
          int requestNumber = bb.getInt();
-         boolean sameOnServer = bb.getBoolean();
+         Result result = (Result)bb.getEnum(Result.class);
 
          for (int i = 0; i < this.pendingRequests.size(); i++) {
             WorldStreamer.ChunkRequest request = this.pendingRequests.get(i);
             if (request.requestNumber == requestNumber) {
                if (this.networkFileDebug) {
-                  DebugType.NetworkFileDebug.debugln("NotRequiredInZip " + request.chunk.wx + "," + request.chunk.wy + " delete=" + !sameOnServer);
+                  DebugType.NetworkFileDebug
+                     .debugln(
+                        "NotRequiredInZip %d,%d delete=%b corrupt=%b sendError=%b",
+                        new Object[]{request.chunk.wx, request.chunk.wy, result == Result.None, result == Result.Corrupt, result == Result.SendError}
+                     );
                }
 
-               if (!sameOnServer) {
-                  request.flagsUdp |= 4;
+               switch (result) { // pzopt: decompiler fix, Vineflower left the jar's $SwitchMap lookup (WorldStreamer$1) unrendered
+                  case None: // pzopt: decompiler fix
+                     request.flagsUdp |= 4;
+                  case SameOnServer: // pzopt: decompiler fix
+                  default:
+                     break;
+                  case Corrupt: // pzopt: decompiler fix
+                     request.flagsUdp |= 32;
+                     break;
+                  case SendError: // pzopt: decompiler fix
+                     request.flagsUdp |= 64;
                }
 
                this.pendingRequests.remove(i);

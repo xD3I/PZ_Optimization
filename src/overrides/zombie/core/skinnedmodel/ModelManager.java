@@ -679,7 +679,7 @@ public final class ModelManager {
       }
 
       boolean overrideHandModels = false;
-      BaseAction action = chr.getCharacterActions().isEmpty() ? null : (BaseAction)chr.getCharacterActions().get(0);
+      BaseAction action = chr.getCharacterActions().isEmpty() ? null : (BaseAction)chr.getCharacterActions().getFirst();
       if (action != null && action.overrideHandModels) {
          overrideHandModels = true;
          primaryItem = null;
@@ -905,7 +905,6 @@ public final class ModelManager {
 
    private void DoCharacterModelParts(IsoGameCharacter chr, ModelManager.ModelSlot slot) {
       if (slot.isRendering()) {
-         boolean var3 = false;
       }
 
       if (chr instanceof IsoAnimal) {

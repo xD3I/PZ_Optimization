@@ -9103,3 +9103,70 @@ capture frame (`pzoptCaptureFloor`: a second `renderWorld(.., clear=true)`) befo
 The stock tail (restore the screen image, draw the UI, `EndFrameUI`) is now a helper, `pzoptEndFrame`, and runs before the
 capture frame on exit saves and again at the end for the capture frame, so both frames reach the render thread in order. Found
 by reading code and bytecode; not run in game (the check is `stat thumb.png` before and after one exit with `resumeShot` on).
+
+## Port to Build 42.23.0-RC1 (2026-12-02, pre-release, revision `1abdfefce2`, branch `port-pre`)
+
+Made on master `0e2671a6` (the `52286a9f` release) in worktree `~/pzopt-wt/port-pre`. Same method as for 42.22: Vineflower and CFR
+of the shadowed classes from the 42.22.2 jar (base) and from 42.23, `git merge-file` of our sources onto the new output (base tool
+chosen per class by distance to our source). 78 of the overridden classes changed code; the conflicts were resolved by hand
+(`build/portpre/` in the worktree keeps the scripts: `merge.py`, `hunks.py`, `resolve.py`, `newsub.py`, `delta-check.py`).
+Checks: build.sh's audit (9,628 unedited methods, 0 mismatches); the fingerprint delta for the 111 methods 42.23 changed that we
+edit (100 carry exactly 42.23's change; the 11 others have their stock body in a `pzopt*` helper, checked one by one with
+`delta-one.py`: `pzoptRenderInternal`, `pzoptCalculate`, `pzoptUpdateAsyncTransactions`, the `pzoptLoad*` steps,
+`pzoptProcessChunkPosBody`, `pzoptHandOffChunk`, `pzoptUpdateBody`, `pzoptRenderOnScreenObject`, and `IsoObject`'s per-thread
+`stCol`); `scripts/test.sh` passes.
+
+What 42.23 changed under our edits:
+- **The legacy renderer is gone.** `PerformanceSettings.fboRenderChunk` and `newRoofHiding` no longer exist; every former
+  `if (fboRenderChunk)` is unconditional. In our code the test was dropped where it stood (`FBORenderCutaways`
+  cutawayInvalidateChanged, `pzopt.WorldPass`, `HordeBatch`'s `targetDepth = 0.5` fallback, `PlayerLosBatch`, `TextureID`,
+  `DeadBodyAtlas`, `LightingJNI`, `IsoZombie` zombieAtlasFast, `IsoSprite`, `IsoObjectModelDrawer`, `Model`). `IsoCell.PerPlayerRender`
+  and `IsoCell.minX..maxZ / hideFloors / lightUpdateCount` are removed: `FBORenderCell.performRenderTiles / renderOneChunk /
+  renderOneLevel` lost the parameter, `pzoptRenderInternal` fills `occludedGrid*` from the screen corners as 42.23 does, the
+  `renderDebugLighting` call and the ragdoll-on-stairs shadow skip in `renderMovingObject` are gone.
+- **`IsoGridSquare` / `IsoObject` / `IsoSprite`**: 42.23's window-frame cutaway (`lowestCutawayObjectN/W`,
+  `renderWindowFrameOutline`) goes through tileRecordParallel's per-thread accessors (`FBORenderCell.pzoptLowestCutawayN/W()`,
+  `pzoptWindowFrameOutline()`, `RenderScratch.cam()`, the `pzw` wall scratch); `renderWallTileDepth` and the old
+  `renderFloor` / `renderMinusFloor` / deferred-character paths are deleted.
+- **Corrupt chunks are no longer regenerated** (`IsoChunk.Blam` / `isBlam`, `IsoChunkMap.removeChunk`): the check is carried into
+  our hand-off paths (`pzoptHandOffChunk`, `processAllLoadGridSquare` with centerFirstLoad, `WorldStreamer.pzoptDoChunk`'s
+  `loadGridSquare` add); the client `corruptChunks` loop is in `updateInternal`. Vineflower left `receiveNotRequired`'s switch as
+  a `$SwitchMap` reference: written out as a decompiler fix.
+- **Kahlua `ChunkOrigin`** replaces `Prototype.file / filename` (`prototype.origin.file() / filename() / modId()`): every Lua
+  helper reads the origin (`LuaOrigin`, `LuaTick`, `LuaGate`, `LuaProfile`, `ModLuaProfile`, `LuaStreamDispatch`,
+  `LuaEventProfile`, `LuaJitCompiler`, `LuaZombie`). `LuaCompiler`'s precompile intercept moved into the 4-argument
+  `loadis(..., ChunkOrigin)`; `pzopt.LuaPrecompiler` compiles with `ChunkOrigin.NONE` and stamps each prototype tree with the
+  origin of the load that uses it, and serves a cached prototype only to a load of the same origin (a mod's file is never
+  served as vanilla, which 42.23's `disallowModCallers` relies on).
+- **`@AllowModCallers`**: `LuaJavaInvoker.call(LuaCallFrame, MethodArguments)` opens the allowance window; luaJavaFast never
+  takes over a method that carries the annotation (`pzoptTryFast` returns NONE for it), so the window is always the stock one.
+- **`IsoGameCharacter.updateEmitter`**: a sound listener (now every local player) gets `updatePositionsOnly()` on frames without
+  an emitter update; our prelude (emitterIdleSkip unless a listener, emitterDefer, emitterParamSkip) is unchanged before it.
+- **`TextureIDAssetManager.waitFileTask`**: the stock threshold is 64 MB (was 50) and it warns every 3 s; `textureBufferMb`'s
+  default and the menu's stock value follow (64).
+- **`MainScreenState`**: `Bootstrap.bootstrap()` replaces the start-up locale lines; BootRepair still runs first.
+- Java 21 list calls (`getFirst`, `getLast`, `removeFirst`, `addFirst`), `getPlayers()` as `List`, `ParameterZone`'s
+  `zoneType`, `Core.gameMap() / gameSaveWorld()` accessors, WorldVersion 253: 42.23's code.
+- Decompiler fixes: `VisibilityPolygon2$L_addLineShadow` (a new nested class neither decompiler wrote out) added from `javap`;
+  `WorldStreamer.receiveNotRequired` (above).
+- Helpers that 42.23 no longer compiles: the cheat setters with a `forced` flag are gone (`setGodMod(b, true)`,
+  `setInvisible(b, true)`, `setGhostMode(b, true)`): the rigs set the cheat directly (`getCheats().set(CheatType.X, b)`), as the
+  forced call did, without 42.23's role check; `Helicopter.x / y` are private (Scene's helicopter rig uses reflection);
+  `GroundState` reads `Core.gameSaveWorld()`; `scripts/LuaDebugCompile.java` and the Lua tests pass a `ChunkOrigin`;
+  `RandStandard.init()` is gone (seeded in its constructor).
+
+**Mistake found by the first verify run**: removing `!PerformanceSettings.fboRenderChunk || ` from `IsoSprite.renderActiveModel`'s
+`if (!PerformanceSettings.fboRenderChunk || !FBORenderCell.instance.renderDebugChunkState)` left `if (!!...)`, which skipped
+`modelSlot.model.updateLights()` for every active model; `ModelSlotRenderData.init` then threw an NPE on `playerData` thousands
+of times (run `p4223-spin-opt`). The bytecode audit passed with it: its fingerprint does not see a branch whose sense flipped.
+After the fix, `build/portpre/unmarked-dev.py` compared every unmarked line of the 78 merged classes against the 42.23
+decompile (minus the differences the 42.22.2 sources already had): nothing else differs but list-call idioms.
+
+Verify runs on the desktop (2026-12-03, `spin-uncapped` bench, 5120x2160, `vrr=off`, vsync off, no MangoHud, all `route_complete=1`, no
+console errors beyond the stock ones, `[pzopt]` lines present):
+
+| run | fps | p50 | p99 | p99.9 | max | >33 ms | GPU | game thread |
+|---|---|---|---|---|---|---|---|---|
+| `p4223-spin-stock2` (`enabled=false`) | 116 | 6.8 ms | 27.8 ms | 37.8 ms | 51.1 ms | 11 | 37-51 % | 98 % |
+| `p4223-spin-opt-noenh` (`enhancementsEnabled=false`) | 378 | 2.3 ms | 7.0 ms | 13.8 ms | 27.3 ms | 0 | 90 % | 91 % |
+| `p4223-spin-opt2` (the desktop's menu file: sun shadows + god rays on) | 161 | 5.8 ms | 14.4 ms | 25.3 ms | 27.9 ms | 0 | 96-97 % | 81 % |

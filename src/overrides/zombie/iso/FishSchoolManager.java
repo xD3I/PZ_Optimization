@@ -24,7 +24,6 @@ import zombie.GameProfiler.ProfileArea;
 import zombie.Lua.LuaManager;
 import zombie.characters.IsoPlayer;
 import zombie.core.Core;
-import zombie.core.PerformanceSettings;
 import zombie.core.logger.ExceptionLogger;
 import zombie.core.math.PZMath;
 import zombie.core.network.ByteBufferReader;
@@ -200,11 +199,7 @@ public final class FishSchoolManager {
                   IsoChunk chunk = chunkMap.getChunk(cx, cy);
                   if (chunk != null && !this.doneChunks.containsKey(chunk)) {
                      this.doneChunks.put(chunk, (byte)1);
-                     if (0 >= chunk.minLevel
-                        && 0 <= chunk.maxLevel
-                        && chunk.getNumberOfWaterTiles() != 0
-                        && (!PerformanceSettings.fboRenderChunk || chunk.getRenderLevels(playerIndex).isOnScreen(0))
-                        && (PerformanceSettings.fboRenderChunk || chunk.IsOnScreen(true))) {
+                     if (0 >= chunk.minLevel && 0 <= chunk.maxLevel && chunk.getNumberOfWaterTiles() != 0 && chunk.getRenderLevels(playerIndex).isOnScreen(0)) {
                         IsoGridSquare[] squares = chunk.getSquaresForLevel(0);
 
                         for (IsoGridSquare square : squares) {

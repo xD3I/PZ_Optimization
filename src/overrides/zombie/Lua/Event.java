@@ -49,7 +49,7 @@ public final class Event {
                   pzopt.LuaEventProfile.call(caller, closure, params, this.name); // pzopt: luaEventProfile
                   double delayMS = (System.nanoTime() - start) / 1000000.0;
                   if (delayMS > 250.0) {
-                     DebugType.Lua.warn("SLOW Lua event callback %s %s %dms", new Object[]{closure.prototype.file, closure, (int)delayMS});
+                     DebugType.Lua.warn("SLOW Lua event callback %s %s %dms", new Object[]{closure.prototype.origin.file(), closure, (int)delayMS});
                   }
                } catch (Throwable var14) {
                   if (var20 != null) {

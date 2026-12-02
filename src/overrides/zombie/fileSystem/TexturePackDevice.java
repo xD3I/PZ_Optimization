@@ -45,6 +45,7 @@ public final class TexturePackDevice implements IFileDevice {
    public TexturePackDevice(String name, int flags) {
       this.name = name;
       this.filename = ZomboidFileSystem.instance.getString("media/texturepacks/" + name + ".pack");
+      ZomboidFileSystem.instance.validatePrefix(this.filename);
       this.textureFlags = flags;
    }
 
@@ -266,7 +267,7 @@ public final class TexturePackDevice implements IFileDevice {
 
          TexturePackDevice.skipInput(this, page.pngStart);
          if (device.version >= 1) {
-            int var4 = TexturePackPage.readInt(this);
+            TexturePackPage.readInt(this);
          }
       }
    }

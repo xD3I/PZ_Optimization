@@ -18,8 +18,7 @@ public final class Prototype {
    public int[] lines;
    public int numUpvalues;
    public int maxStacksize;
-   public String file;
-   public String filename;
+   public ChunkOrigin origin = ChunkOrigin.NONE;
    public String[] locvars;
    public int[] locvarlines;
    /** pzopt: luaJit, entries counted by the interpreter until the function is queued for the compiler. */

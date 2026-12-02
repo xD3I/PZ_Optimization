@@ -428,16 +428,16 @@ public final class Harness {
                    }
                    if ("1".equals(HarnessFlags.get("inputlag"))) {
                       // the input-lag rig stands the player on the bench save for ~2 min of scripted input
-                      p.setGodMod(true, true);
-                      p.setInvisible(true, true);
+                      p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true); // 42.23: setGodMod(b, forced) is gone, the cheat set directly as the forced call did
+                      p.getCheats().set(zombie.characters.CheatType.INVISIBLE, true); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
                    }
                    Log.info("harness: play mode, world ready at " + p.getXi() + "," + p.getYi() + "," + (int)p.getZ() + "; scene applied, no route, quit when you like");
                    state = PLAY;
                    stateSinceNs = nowNs;
                    return;
                 }
-                p.setGodMod(true, true);
-                p.setInvisible(true, true);
+                p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true); // 42.23: setGodMod(b, forced) is gone, the cheat set directly as the forced call did
+                p.getCheats().set(zombie.characters.CheatType.INVISIBLE, true); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
                 // god mode keeps the health, not the hat: a horde bump can still knock the glasses off and blur the
                 // screen for the rest of the run (Louisville, 2026-09-22); worn items get a zero chance to fall
                 Log.info("harness: " + Scene.pinWornItems(p) + " worn items pinned; " + Scene.visionState(p));

@@ -1156,9 +1156,9 @@ public final class StringLib implements JavaFunction {
       StringLib.StringPointer s = ss.getClone();
       StringLib.StringPointer p = pp.getClone();
       boolean isContinue = true;
-      boolean isDefault = false;
 
       while (isContinue) {
+         boolean isDefault;
          isContinue = false;
          isDefault = false;
          label87:
@@ -1467,7 +1467,7 @@ public final class StringLib implements JavaFunction {
             match = src.getStringSubString(e.getIndex() - src.getIndex());
          }
 
-         Object res = null;
+         Object res;
          if (repl instanceof KahluaTable kahluaTable) {
             res = kahluaTable.rawget(match);
          } else {

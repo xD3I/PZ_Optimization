@@ -8,6 +8,8 @@ import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import org.joml.Matrix2f;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
@@ -303,6 +305,7 @@ public final class VisibilityPolygon2 {
       static Shader polygonShader;
       static Shader blitShader;
       static int downscale = 2;
+      static int radius = 70;
       static float shadowBlurRamp = 0.015F;
       float zoom = 1.0F;
       private final VisibilityPolygon2.Drawer.PolygonData polygonData = new VisibilityPolygon2.Drawer.PolygonData();
@@ -419,6 +422,15 @@ public final class VisibilityPolygon2 {
                   this.clipperPolygonsDirty = true;
                } else {
                   this.addViewShadow();
+                  float acos = (float)Math.acos(-this.visionCone);
+                  float direction1 = this.lookAngleRadians + acos;
+                  float direction2 = this.lookAngleRadians - acos;
+                  this.dirX1 = (float)Math.cos(direction2);
+                  this.dirY1 = (float)Math.sin(direction2);
+                  this.dirX2 = (float)Math.cos(direction1);
+                  this.dirY2 = (float)Math.sin(direction1);
+                  float chunkMapWidthDiv2 = IsoChunkMap.chunkGridWidth * 8 / 2.0F;
+                  radius = (int)PZMath.ceil(PZMath.sqrt(chunkMapWidthDiv2 * chunkMapWidthDiv2 + chunkMapWidthDiv2 * chunkMapWidthDiv2));
                   IsoChunk[] chunks = chunkMap.getChunks();
 
                   for (int c = 0; c < chunks.length; c++) {
@@ -699,13 +711,19 @@ public final class VisibilityPolygon2 {
          if (!VisibilityPolygon2.instance.useCircle
             || !(IsoUtils.DistanceToSquared(x1, y1, this.px, this.py) >= this.circleRadius * this.circleRadius)
                && !(IsoUtils.DistanceToSquared(x2, y2, this.px, this.py) >= this.circleRadius * this.circleRadius)) {
-            float dot1 = this.getDotWithLookVector(x1, y1);
-            float dot2 = this.getDotWithLookVector(x2, y2);
-            float dot3 = this.getDotWithLookVector(x1 + (x2 - x1) * 0.5F, y1 + (y2 - y1) * 0.5F);
-            return Float.compare(dot1, -this.visionCone) < 0 && Float.compare(dot2, -this.visionCone) < 0 && Float.compare(dot3, -this.visionCone) < 0
-               ? this.lineSegmentsIntersects(this.px, this.py, this.dirX1, this.dirY1, x1, y1, x2, y2)
-                  || this.lineSegmentsIntersects(this.px, this.py, this.dirX2, this.dirY2, x1, y1, x2, y2)
-               : true;
+            float closeToEndPointDistSq = PZMath.pow(1.0F, 2.0F);
+            if (!(IsoUtils.DistanceToSquared(x1, y1, this.px, this.py) < closeToEndPointDistSq)
+               && !(IsoUtils.DistanceToSquared(x2, y2, this.px, this.py) < closeToEndPointDistSq)) {
+               float dot1 = this.getDotWithLookVector(x1, y1);
+               float dot2 = this.getDotWithLookVector(x2, y2);
+               float dot3 = this.getDotWithLookVector(x1 + (x2 - x1) * 0.5F, y1 + (y2 - y1) * 0.5F);
+               return Float.compare(dot1, -this.visionCone) < 0 && Float.compare(dot2, -this.visionCone) < 0 && Float.compare(dot3, -this.visionCone) < 0
+                  ? this.lineSegmentsIntersects(this.px, this.py, this.dirX1, this.dirY1, x1, y1, x2, y2)
+                     || this.lineSegmentsIntersects(this.px, this.py, this.dirX2, this.dirY2, x1, y1, x2, y2)
+                  : true;
+            } else {
+               return true;
+            }
          } else {
             return false;
          }
@@ -889,6 +907,22 @@ public final class VisibilityPolygon2 {
          } else {
             return false;
          }
+      }
+
+      static boolean intersectLineSegmentsClamp(float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4, Vector2 intersection) {
+         float d = (y4 - y3) * (x2 - x1) - (x4 - x3) * (y2 - y1);
+         if (d == 0.0F) {
+            return false;
+         }
+
+         float yd = y1 - y3;
+         float xd = x1 - x3;
+         float ua = PZMath.clamp_01(((x4 - x3) * yd - (y4 - y3) * xd) / d);
+         if (intersection != null) {
+            intersection.set(x1 + (x2 - x1) * ua, y1 + (y2 - y1) * ua);
+         }
+
+         return true;
       }
 
       static boolean intersectLineSegmentWithAABB(float x1, float y1, float x2, float y2, float rx1, float ry1, float rx2, float ry2, Vector2 intersection) {
@@ -1094,50 +1128,104 @@ public final class VisibilityPolygon2 {
          float x2d = x2 - this.px;
          float y2d = y2 - this.py;
          float sqr1 = x1d * x1d + y1d * y1d;
-         float mag1 = PZMath.sqrt(PZMath.max(0.01F, sqr1));
+         float mag1 = PZMath.sqrt(sqr1);
          float sqr2 = x2d * x2d + y2d * y2d;
-         float mag2 = PZMath.sqrt(PZMath.max(0.01F, sqr2));
-         float x1n = x1d / mag1;
-         float y1n = y1d / mag1;
-         float x2n = x2d / mag2;
-         float y2n = y2d / mag2;
-         float offsetDist = 70.0F;
-         float len = 70.0F * shadowBlurRamp;
-         this.shadowVerts.add(x1);
-         this.shadowVerts.add(y1);
-         this.shadowVerts.add(0.0F);
+         float mag2 = PZMath.sqrt(sqr2);
+         Vector2f v1 = L_addLineShadow.v2f1.set(x1d / mag1, y1d / mag1);
+         Vector2f v2 = L_addLineShadow.v2f2.set(x2d / mag2, y2d / mag2);
+         float radians = v1.angle(v2);
+         Matrix2f rotMtx = L_addLineShadow.mtx2f;
+         if (v1.dot(v2) < -0.999F) {
+            rotMtx.rotation(radians / 2.0F);
+            Vector2f v3 = L_addLineShadow.v2f3.set(v1).mul(rotMtx);
+            Vector2f v4 = L_addLineShadow.v2f4.set(this.px - (PZMath.fastfloor(this.px) + 0.5F), this.py - (PZMath.fastfloor(this.py) + 0.5F));
+            if (v3.dot(v4) < 0.0F) {
+               radians *= -1.0F;
+            }
+         }
+
+         float radianStep = PZMath.degToRad(20.0F);
+         int steps = (int)PZMath.ceil(Math.abs(radians) / radianStep);
+
+         for (int i = 0; i < steps; i++) {
+            float f = (float)i / steps;
+            float currentAngle = radians * f;
+            rotMtx.rotation(currentAngle);
+            Vector2f v3 = L_addLineShadow.v2f3.set(v1).mul(rotMtx);
+            f = (float)(i + 1) / steps;
+            currentAngle = radians * f;
+            rotMtx.rotation(currentAngle);
+            Vector2f v4 = L_addLineShadow.v2f4.set(v1).mul(rotMtx);
+            if ((x1 != this.px || x2 != this.px) && (y1 != this.py || y2 != this.py)) {
+               Vector2 intersect1 = L_addLineShadow.v21;
+               Vector2 intersect2 = L_addLineShadow.v22;
+               if (intersectLineSegmentsClamp(this.px, this.py, this.px + v3.x * radius, this.py + v3.y * radius, x1, y1, x2, y2, intersect1)
+                  && intersectLineSegmentsClamp(this.px, this.py, this.px + v4.x * radius, this.py + v4.y * radius, x1, y1, x2, y2, intersect2)) {
+                  this.addLineShadowAux(
+                     intersect1.x,
+                     intersect1.y,
+                     intersect2.x,
+                     intersect2.y,
+                     this.px + v3.x * radius,
+                     this.py + v3.y * radius,
+                     this.px + v4.x * radius,
+                     this.py + v4.y * radius
+                  );
+               }
+            } else {
+               this.addLineShadowAux(
+                  this.px, this.py, this.px, this.py, this.px + v3.x * radius, this.py + v3.y * radius, this.px + v4.x * radius, this.py + v4.y * radius
+               );
+            }
+         }
+      }
+
+      private void addLineShadowAux(float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4) {
+         float len = radius * shadowBlurRamp;
+         if (x1 != x2 || y1 != y2) {
+            this.shadowVerts.add(x1);
+            this.shadowVerts.add(y1);
+            this.shadowVerts.add(0.0F);
+            this.shadowVerts.add(x2);
+            this.shadowVerts.add(y2);
+            this.shadowVerts.add(0.0F);
+            this.shadowVerts.add(x3);
+            this.shadowVerts.add(y3);
+            this.shadowVerts.add(len);
+         }
+
          this.shadowVerts.add(x2);
          this.shadowVerts.add(y2);
          this.shadowVerts.add(0.0F);
-         this.shadowVerts.add(x1 + x1n * 70.0F);
-         this.shadowVerts.add(y1 + y1n * 70.0F);
+         this.shadowVerts.add(x3);
+         this.shadowVerts.add(y3);
          this.shadowVerts.add(len);
-         this.shadowVerts.add(x2);
-         this.shadowVerts.add(y2);
-         this.shadowVerts.add(0.0F);
-         this.shadowVerts.add(x1 + x1n * 70.0F);
-         this.shadowVerts.add(y1 + y1n * 70.0F);
-         this.shadowVerts.add(len);
-         this.shadowVerts.add(x2 + x2n * 70.0F);
-         this.shadowVerts.add(y2 + y2n * 70.0F);
+         this.shadowVerts.add(x4);
+         this.shadowVerts.add(y4);
          this.shadowVerts.add(len);
       }
 
       private void addWallShadow(VisibilityPolygon2.VisibilityWall wall) {
-         this.addLineShadow(wall.x1, wall.y1, wall.x2, wall.y2);
+         float extend = 0.1F;
+         if (wall.isHorizontal()) {
+            this.addLineShadow(wall.x1 - 0.1F, wall.y1, wall.x2 + 0.1F, wall.y2);
+         } else {
+            this.addLineShadow(wall.x1, wall.y1 - 0.1F, wall.x2, wall.y2 + 0.1F);
+         }
       }
 
       private void addSquareShadow(IsoGridSquare square) {
+         float extend = 0.1F;
          if (square.x < this.px) {
-            this.addLineShadow(square.x + 1, square.y, square.x + 1, square.y + 1);
+            this.addLineShadow(square.x + 1, square.y - 0.1F, square.x + 1, square.y + 1 + 0.1F);
          } else {
-            this.addLineShadow(square.x, square.y, square.x, square.y + 1);
+            this.addLineShadow(square.x, square.y - 0.1F, square.x, square.y + 1 + 0.1F);
          }
 
          if (square.y < this.py) {
-            this.addLineShadow(square.x, square.y + 1, square.x + 1, square.y + 1);
+            this.addLineShadow(square.x - 0.1F, square.y + 1, square.x + 1 + 0.1F, square.y + 1);
          } else {
-            this.addLineShadow(square.x, square.y, square.x + 1, square.y);
+            this.addLineShadow(square.x - 0.1F, square.y, square.x + 1 + 0.1F, square.y);
          }
       }
 
@@ -2082,6 +2170,17 @@ public final class VisibilityPolygon2 {
          return this;
       }
    }
+
+   // pzopt: decompiler fix, neither Vineflower nor CFR wrote out this 42.23 nested class (javap of the jar)
+   static final class L_addLineShadow { // pzopt: decompiler fix
+      static final org.joml.Vector2f v2f1 = new org.joml.Vector2f(); // pzopt: decompiler fix
+      static final org.joml.Vector2f v2f2 = new org.joml.Vector2f(); // pzopt: decompiler fix
+      static final org.joml.Vector2f v2f3 = new org.joml.Vector2f(); // pzopt: decompiler fix
+      static final org.joml.Vector2f v2f4 = new org.joml.Vector2f(); // pzopt: decompiler fix
+      static final zombie.iso.Vector2 v21 = new zombie.iso.Vector2(); // pzopt: decompiler fix
+      static final zombie.iso.Vector2 v22 = new zombie.iso.Vector2(); // pzopt: decompiler fix
+      static final org.joml.Matrix2f mtx2f = new org.joml.Matrix2f(); // pzopt: decompiler fix
+   } // pzopt: decompiler fix
 
    static final class L_addShadowToClipper {
       static float angle1cm;

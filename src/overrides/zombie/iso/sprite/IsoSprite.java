@@ -19,7 +19,6 @@ import zombie.GameProfiler.ProfileArea;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
 import zombie.core.Core;
-import zombie.core.PerformanceSettings;
 import zombie.core.SceneShaderStore;
 import zombie.core.SpriteRenderer;
 import zombie.core.logger.ExceptionLogger;
@@ -215,7 +214,7 @@ public final class IsoSprite {
          obj.setAlphaAndTarget(1.0F); // pzopt
       } // pzopt
       int pzoptPi = IsoCamera.frameState.playerIndex; // pzopt
-      if (PerformanceSettings.fboRenderChunk && DebugOptions.instance.fboRenderChunk.forceAlphaToTarget.getValue()) { // pzopt
+      if (DebugOptions.instance.fboRenderChunk.forceAlphaToTarget.getValue()) { // pzopt
          return obj != null && inst.copyTargetAlpha ? obj.getTargetAlpha(pzoptPi) : inst.targetAlpha; // pzopt
       } // pzopt
       if (obj != null && inst.copyTargetAlpha) { // pzopt
@@ -402,24 +401,7 @@ public final class IsoSprite {
    }
 
    public boolean isMaskClicked(IsoDirections dir, int x, int y) {
-      try {
-         Texture image = this.getTextureForCurrentFrame(dir);
-         if (image == null) {
-            return false;
-         }
-
-         Mask mask = image.getMask();
-         if (mask == null) {
-            return false;
-         }
-
-         x = (int)(x - image.offsetX);
-         y = (int)(y - image.offsetY);
-         return mask.get(x, y);
-      } catch (Exception ex) {
-         ExceptionLogger.logException(ex);
-         return true;
-      }
+      return this.isMaskClicked(dir, x, y, false);
    }
 
    public boolean isMaskClicked(IsoDirections dir, int x, int y, boolean flip) {
@@ -437,18 +419,18 @@ public final class IsoSprite {
          }
 
          if (flip) {
-            x = (int)(x - (image.getWidthOrig() - image.getWidth() - image.offsetX));
-            y = (int)(y - image.offsetY);
+            x -= image.getWidthOrig() - image.getWidth() - (int)image.offsetX;
+            y -= (int)image.offsetY;
             x = image.getWidth() - x;
          } else {
-            x = (int)(x - image.offsetX);
-            y = (int)(y - image.offsetY);
+            x -= (int)image.offsetX;
+            y -= (int)image.offsetY;
          }
 
          return x >= 0 && y >= 0 && x <= image.getWidth() && y <= image.getHeight() ? mask.get(x, y) : false;
       } catch (Exception ex) {
          ExceptionLogger.logException(ex);
-         return true;
+         return false;
       }
    }
 
@@ -464,10 +446,10 @@ public final class IsoSprite {
             return 10000.0F;
          }
 
-         y = (int)(y - image.offsetY);
+         y -= (int)image.offsetY;
          return y;
       } catch (Exception ex) {
-         Logger.getLogger(GameWindow.class.getName()).log(Level.SEVERE, null, ex);
+         ExceptionLogger.logException(ex);
          return 10000.0F;
       }
    }
@@ -622,11 +604,8 @@ public final class IsoSprite {
       spriteInstance.alpha = spriteInstance.targetAlpha = a;
       IsoGridSquare.getDefColorInfo().set(1.0F, 1.0F, 1.0F, 1.0F);
       int scale = 2;
-      if (PerformanceSettings.fboRenderChunk) {
-         FBORenderObjectHighlight.getInstance().setRenderingGhostTile(true);
-         IndieGL.StartShader(0);
-      }
-
+      FBORenderObjectHighlight.getInstance().setRenderingGhostTile(true);
+      IndieGL.StartShader(0);
       IndieGL.glDefaultBlendFunc();
       Texture texture = this.getTextureForCurrentFrame(IsoDirections.N);
       if (texture != null && texture.getName() != null && texture.getName().contains("JUMBO")) {
@@ -635,10 +614,7 @@ public final class IsoSprite {
          this.render(spriteInstance, null, x, y, z, IsoDirections.N, 64.0F + offsetX, 192.0F + offsetY, IsoGridSquare.getDefColorInfo(), true);
       }
 
-      if (PerformanceSettings.fboRenderChunk) {
-         FBORenderObjectHighlight.getInstance().setRenderingGhostTile(false);
-      }
-
+      FBORenderObjectHighlight.getInstance().setRenderingGhostTile(false);
       IsoSpriteInstance.add(spriteInstance);
    }
 
@@ -944,23 +920,19 @@ public final class IsoSprite {
             float frame = this.getCurrentSpriteFrame(inst);
             info.set(col);
             if (!WeatherFxMask.isRenderingMask()
-               && !FBORenderCell.pzoptGhostTileRendering() // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
-               && !FBORenderCell.pzoptOutlineRendering()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
-               if (PerformanceSettings.fboRenderChunk) {
-                  this.renderCurrentAnim_FBORender(inst, obj, x, y, z, dir, offsetX, offsetY, col, bDoRenderPrep, texdModifier);
-                  return;
-               }
+               && !FBORenderCell.pzoptGhostTileRendering() // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+               && !FBORenderCell.pzoptOutlineRendering()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+               this.renderCurrentAnim_FBORender(inst, obj, x, y, z, dir, offsetX, offsetY, col, bDoRenderPrep, texdModifier);
             } else {
                IndieGL.disableDepthTest();
+               Vector3 colorInfoBackup = pzoptBackup().set(info.r, info.g, info.b); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+               Vector3 spritePos = pzoptSpritePos().set(0.0F, 0.0F, 0.0F); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+               this.prepareToRenderSprite(inst, obj, x, y, z, dir, offsetX, offsetY, bDoRenderPrep, (int)frame, spritePos);
+               this.performRenderFrame(inst, obj, dir, (int)frame, spritePos.x, spritePos.y, 0.0F, texdModifier);
+               info.r = colorInfoBackup.x;
+               info.g = colorInfoBackup.y;
+               info.b = colorInfoBackup.z;
             }
-
-            Vector3 colorInfoBackup = pzoptBackup().set(info.r, info.g, info.b); // pzopt: tileRecordParallel, a recording thread uses its own scratch
-            Vector3 spritePos = pzoptSpritePos().set(0.0F, 0.0F, 0.0F); // pzopt: tileRecordParallel, a recording thread uses its own scratch
-            this.prepareToRenderSprite(inst, obj, x, y, z, dir, offsetX, offsetY, bDoRenderPrep, (int)frame, spritePos);
-            this.performRenderFrame(inst, obj, dir, (int)frame, spritePos.x, spritePos.y, 0.0F, texdModifier);
-            info.r = colorInfoBackup.x;
-            info.g = colorInfoBackup.y;
-            info.b = colorInfoBackup.z;
          }
       }
    }
@@ -1000,7 +972,7 @@ public final class IsoSprite {
 
       if (texdModifier == pzopt.RenderScratch.cam()) { // pzopt: tileRecordParallel, the thread's own modifier (pzopt.RenderScratch)
          IndieGL.enableDepthTest();
-         if (!PerformanceSettings.fboRenderChunk || !FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+         if (!FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
             IndieGL.glDepthFunc(519);
          }
 
@@ -1623,7 +1595,7 @@ public final class IsoSprite {
          sy += this.soffY;
       }
 
-      if (PerformanceSettings.fboRenderChunk && !FBORenderCell.pzoptCaching()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+      if (!FBORenderCell.pzoptCaching()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
          int playerIndex = IsoCamera.frameState.playerIndex;
          float zoom = IsoCamera.frameState.zoom;
          sx += IsoCamera.cameras[playerIndex].fixJigglyModelsX * zoom;
@@ -1655,11 +1627,7 @@ public final class IsoSprite {
          info.b = info.b * this.tintMod.b;
       }
 
-      if (PerformanceSettings.fboRenderChunk && !WeatherFxMask.isRenderingMask() && !FBORenderCell.pzoptGhostTileRendering()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
-         if (obj != null && obj.square == IsoPlayer.getInstance().getCurrentSquare()) {
-            boolean var33 = false;
-         }
-
+      if (!WeatherFxMask.isRenderingMask() && !FBORenderCell.pzoptGhostTileRendering()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
          float sz = calculateDepth(x, y, z);
          if (obj instanceof IsoTree) {
             sz = calculateDepth(x + 0.99F, y + 0.99F, z);
@@ -1763,68 +1731,40 @@ public final class IsoSprite {
                this.renderSpriteOutline(tx1, ty1, tex, scaleX, scaleY);
             }
 
-            if (PerformanceSettings.fboRenderChunk) {
-               if (obj != null) {
-                  if (!obj.isAttachedOrOverlaySprite(this)) {
-                     if (!FBORenderCell.pzoptAnimatedAttachments()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
-                        if (!WeatherFxMask.isRenderingMask()) {
-                           if (info.a != 0.0F) {
-                              int playerIndex = IsoCamera.frameState.playerIndex;
-                              ObjectRenderInfo renderInfo = obj.getRenderInfo(playerIndex);
-                              if (FBORenderCell.pzoptHighlightRendering() || FBORenderCell.pzoptOutlineRendering()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
-                                 boolean var18 = true;
-                              } else if (FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
-                                 renderInfo.renderX = obj.sx - IsoCamera.frameState.offX;
-                                 renderInfo.renderY = obj.sy - IsoCamera.frameState.offY;
-                              } else if (pzopt.BakeRecord.renderChunk() != null && pzopt.BakeRecord.renderChunk().highRes) { // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
-                                 renderInfo.renderX = obj.sx
-                                    + pzopt.BakeRecord.xOffset() // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
-                                    - pzopt.BakeRecord.renderChunk().w / 4.0F; // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
-                                 renderInfo.renderY = obj.sy + pzopt.BakeRecord.yOffset(); // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
-                              } else {
-                                 renderInfo.renderX = obj.sx + pzopt.BakeRecord.xOffset(); // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
-                                 renderInfo.renderY = obj.sy + pzopt.BakeRecord.yOffset(); // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
-                              }
-
-                              renderInfo.renderWidth = tex.getWidthOrig() * scaleX;
-                              renderInfo.renderHeight = tex.getHeightOrig() * scaleY;
-                              renderInfo.renderScaleX = scaleX;
-                              renderInfo.renderScaleY = scaleY;
-                              renderInfo.renderAlpha = info.a;
-                           }
-                        }
-                     }
+            if (obj != null
+               && !obj.isAttachedOrOverlaySprite(this)
+               && !FBORenderCell.pzoptAnimatedAttachments() // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+               && !WeatherFxMask.isRenderingMask()
+               && info.a != 0.0F) {
+               int playerIndex = IsoCamera.frameState.playerIndex;
+               ObjectRenderInfo renderInfo = obj.getRenderInfo(playerIndex);
+               if (!FBORenderCell.pzoptHighlightRendering() && !FBORenderCell.pzoptOutlineRendering()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                  if (FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                     renderInfo.renderX = obj.sx - IsoCamera.frameState.offX;
+                     renderInfo.renderY = obj.sy - IsoCamera.frameState.offY;
+                  } else if (pzopt.BakeRecord.renderChunk() != null && pzopt.BakeRecord.renderChunk().highRes) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                     renderInfo.renderX = obj.sx + pzopt.BakeRecord.xOffset() - pzopt.BakeRecord.renderChunk().w / 4.0F; // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                     renderInfo.renderY = obj.sy + pzopt.BakeRecord.yOffset(); // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                  } else {
+                     renderInfo.renderX = obj.sx + pzopt.BakeRecord.xOffset(); // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                     renderInfo.renderY = obj.sy + pzopt.BakeRecord.yOffset(); // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
                   }
                }
-            } else {
-               if (IsoObjectPicker.Instance.wasDirty && IsoCamera.frameState.playerIndex == 0 && obj != null) {
-                  boolean flip = dir == IsoDirections.W || dir == IsoDirections.SW || dir == IsoDirections.S;
-                  if (inst.flip) {
-                     flip = !flip;
-                  }
 
-                  tx = obj.sx + globalOffsetX;
-                  ty = obj.sy + globalOffsetY;
-                  if (obj instanceof IsoMovingObject) {
-                     tx -= tex.getWidthOrig() / 2.0F * scaleX;
-                     ty -= tex.getHeightOrig() * scaleY;
-                  }
-
-                  IsoObjectPicker.Instance
-                     .Add((int)tx, (int)ty, (int)(tex.getWidthOrig() * scaleX), (int)(tex.getHeightOrig() * scaleY), obj.square, obj, flip, scaleX, scaleY);
-               }
+               renderInfo.renderWidth = tex.getWidthOrig() * scaleX;
+               renderInfo.renderHeight = tex.getHeightOrig() * scaleY;
+               renderInfo.renderScaleX = scaleX;
+               renderInfo.renderScaleY = scaleY;
+               renderInfo.renderAlpha = info.a;
             }
          }
       }
    }
 
    private void renderSpriteOutline(float tx, float ty, Texture tex, float scaleX, float scaleY) {
-      if (PerformanceSettings.fboRenderChunk) {
-         IndieGL.glBlendFunc(770, 771);
-         IndieGL.StartShader(0);
-         IndieGL.disableDepthTest();
-      }
-
+      IndieGL.glBlendFunc(770, 771);
+      IndieGL.StartShader(0);
+      IndieGL.disableDepthTest();
       LineDrawer.drawRect(tx, ty, tex.getWidthOrig() * scaleX, tex.getHeightOrig() * scaleY, 1.0F, 1.0F, 1.0F, 1.0F, 1);
       LineDrawer.drawRect(
          tx + tex.getOffsetX() * scaleX, ty + tex.getOffsetY() * scaleY, tex.getWidth() * scaleX, tex.getHeight() * scaleY, 1.0F, 1.0F, 1.0F, 1.0F, 1
@@ -1836,7 +1776,7 @@ public final class IsoSprite {
          ProfileArea ignored = GameProfiler.getInstance().profile("Render Active Model");
 
          try {
-            if (!PerformanceSettings.fboRenderChunk || !FBORenderCell.instance.renderDebugChunkState) {
+            if (!FBORenderCell.instance.renderDebugChunkState) {
                this.modelSlot.model.updateLights();
             }
 
@@ -1881,29 +1821,14 @@ public final class IsoSprite {
                y -= pzopt.BakeRecord.renderChunk().chunk.wy * 8; // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
             }
 
-            float sx;
-            float sy;
-            sx = IsoUtils.XToScreen(x, y, z, 0);
-            sy = IsoUtils.YToScreen(x, y, z, 0);
+            float sx = IsoUtils.XToScreen(x, y, z, 0);
+            float sy = IsoUtils.YToScreen(x, y, z, 0);
             sx = (int)sx;
             sy = (int)sy;
             sx -= texture.getWidth() / 2.0F * 2.0F;
             sy -= texture.getHeight() / 2.0F * 2.0F;
             sx += goX;
             sy += goY;
-            label39:
-            if (!PerformanceSettings.fboRenderChunk) {
-               if (!(sx >= IsoCamera.frameState.offscreenWidth) && !(sx + 64.0F <= 0.0F)) {
-                  if (!(sy >= IsoCamera.frameState.offscreenHeight) && !(sy + 64.0F <= 0.0F)) {
-                     break label39;
-                  }
-
-                  return;
-               }
-
-               return;
-            }
-
             info.r = info2.r;
             info.g = info2.g;
             info.b = info2.b;

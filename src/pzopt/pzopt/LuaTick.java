@@ -116,7 +116,7 @@ public final class LuaTick {
 
       H(LuaClosure c) {
          this.c = c;
-         this.origin = c.prototype == null ? "other" : LuaOrigin.of(c.prototype.filename);
+         this.origin = c.prototype == null ? "other" : LuaOrigin.of(c.prototype.origin.filename());
          this.cls = origin.equals("game") ? CLS_GAME : origin.equals("pzopt") ? CLS_PZOPT : CLS_MOD;
       }
 
@@ -132,7 +132,7 @@ public final class LuaTick {
          if (c.prototype == null) {
             return "?";
          }
-         return c.prototype.filename + ":" + (c.prototype.lines != null && c.prototype.lines.length > 0 ? c.prototype.lines[0] : 0)
+         return c.prototype.origin.filename() + ":" + (c.prototype.lines != null && c.prototype.lines.length > 0 ? c.prototype.lines[0] : 0)
                + (c.prototype.name != null ? " " + c.prototype.name : "");
       }
    }
@@ -526,7 +526,7 @@ public final class LuaTick {
                if (slow) {
                   double delayMS = (System.nanoTime() - start) / 1000000.0;
                   if (delayMS > 250.0) {
-                     DebugType.Lua.warn("SLOW Lua event callback %s %s %dms", new Object[]{closure.prototype.file, closure, (int)delayMS});
+                     DebugType.Lua.warn("SLOW Lua event callback %s %s %dms", new Object[]{closure.prototype.origin.file(), closure, (int)delayMS});
                   }
                }
             } catch (Throwable t) {
@@ -645,7 +645,7 @@ public final class LuaTick {
                if (slow) {
                   double delayMS = ns / 1000000.0;
                   if (delayMS > 250.0) {
-                     DebugType.Lua.warn("SLOW Lua event callback %s %s %dms", new Object[]{closure.prototype.file, closure, (int)delayMS});
+                     DebugType.Lua.warn("SLOW Lua event callback %s %s %dms", new Object[]{closure.prototype.origin.file(), closure, (int)delayMS});
                   }
                }
             }
@@ -1065,7 +1065,7 @@ public final class LuaTick {
             if (c == null || once.put(c, Boolean.TRUE) != null) {
                continue;
             }
-            String origin = c.prototype == null ? "other" : LuaOrigin.of(c.prototype.filename);
+            String origin = c.prototype == null ? "other" : LuaOrigin.of(c.prototype.origin.filename());
             if (!origin.startsWith("mod:")) {
                continue;
             }

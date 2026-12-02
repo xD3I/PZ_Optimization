@@ -123,6 +123,7 @@ public class KahluaThread {
    }
 
    public int call(int nArguments) {
+      this.assertOwnerThread();
       int top = this.currentCoroutine.getTop();
       int base = top - nArguments - 1;
       Object o = this.currentCoroutine.objectStack[base];
@@ -186,44 +187,39 @@ public class KahluaThread {
       int returnBase = callFrame.returnBase;
       String file = "";
       long start = 0L;
-      boolean bStepWorthy = true;
       boolean pzoptEnter = pzopt.LuaJit.ON; // pzopt: luaJit, the frame just entered may run its compiled code
 
       while (!this.reset) {
-         if (Core.debug && this == LuaManager.thread) {
+         if (Core.debug && UIManager.defaultthread != LuaManager.debugthread) {
             Coroutine c = this.getCurrentCoroutine();
             if (c != null) {
                this.lastLine = this.currentLine;
                LuaCallFrame f = c.currentCallFrame();
                if (f.closure != null) {
-                  this.currentfile = f.closure.prototype.filename;
+                  this.currentfile = f.closure.prototype.origin.filename();
                   this.currentLine = f.closure.prototype.lines[f.pc];
                   if (this.step && this.currentLine != this.lastLine) {
                      if (this.stepInto) {
                         this.step = false;
-                        UIManager.debugBreakpoint(f.closure.prototype.filename, this.currentLine - 1L);
+                        UIManager.debugBreakpoint(f.closure.prototype.origin.filename(), this.currentLine - 1L);
                         this.lastCallFrameIdx = c.getCallframeTop();
-                        bStepWorthy = true;
                      } else if (c.getCallframeTop() <= this.lastCallFrameIdx) {
                         this.step = false;
                         this.lastCallFrameIdx = c.getCallframeTop();
-                        UIManager.debugBreakpoint(f.closure.prototype.filename, this.currentLine - 1L);
-                        bStepWorthy = true;
+                        UIManager.debugBreakpoint(f.closure.prototype.origin.filename(), this.currentLine - 1L);
                      }
                   }
 
-                  if (this.breakpointMap.containsKey(f.closure.prototype.filename)) {
-                     ArrayList<Long> i = this.breakpointMap.get(f.closure.prototype.filename);
+                  if (this.breakpointMap.containsKey(f.closure.prototype.origin.filename())) {
+                     ArrayList<Long> i = this.breakpointMap.get(f.closure.prototype.origin.filename());
                      if (i.contains((long)f.closure.prototype.lines[f.pc])
                         && (f.pc == 0 || f.closure.prototype.lines[f.pc - 1] != f.closure.prototype.lines[f.pc])) {
-                        UIManager.debugBreakpoint(f.closure.prototype.filename, f.closure.prototype.lines[f.pc]);
+                        UIManager.debugBreakpoint(f.closure.prototype.origin.filename(), f.closure.prototype.lines[f.pc]);
                      }
                   }
                }
             }
          }
-
-         bStepWorthy = true;
 
          try {
             pzoptOp: { // pzopt: luaJit, a compiled run takes the place of this iteration's instruction
@@ -255,9 +251,6 @@ public class KahluaThread {
                   break pzoptOp; // pzopt: luaJit
                } // pzopt: luaJit
             } // pzopt: luaJit
-            if (this.step) {
-               boolean var106 = false;
-            }
 
             int op = opcodes[callFrame.pc++];
             int opcode = op & 63;
@@ -266,7 +259,6 @@ public class KahluaThread {
                   int a = getA8(op);
                   int b = getB9(op);
                   callFrame.set(a, callFrame.get(b));
-                  bStepWorthy = false;
                   break;
                }
                case 1: {
@@ -406,7 +398,6 @@ public class KahluaThread {
                   Object fun = this.tableget(bObj, key);
                   callFrame.set(a, fun);
                   callFrame.set(a + 1, bObj);
-                  bStepWorthy = false;
                   break;
                }
                case 12:
@@ -420,9 +411,9 @@ public class KahluaThread {
                   int c = getC9(op);
                   Object bo = this.getRegisterOrConstant(callFrame, b, prototype);
                   Object co = this.getRegisterOrConstant(callFrame, c, prototype);
-                  Double bd = null;
-                  Double cd = null;
-                  Object res = null;
+                  Double bd;
+                  Double cd;
+                  Object res;
                   if ((bd = KahluaUtil.rawTonumber(bo)) != null && (cd = KahluaUtil.rawTonumber(co)) != null) {
                      res = this.primitiveMath(bd, cd, opcode);
                   } else {
@@ -471,7 +462,6 @@ public class KahluaThread {
                   int b = getB9(op);
                   Object aObj = callFrame.get(b);
                   callFrame.set(a, KahluaUtil.toBoolean(!KahluaUtil.boolEval(aObj)));
-                  bStepWorthy = false;
                   break;
                }
                case 20: {
@@ -494,7 +484,6 @@ public class KahluaThread {
                   }
 
                   callFrame.set(a, res);
-                  bStepWorthy = false;
                   break;
                }
                case 21: {
@@ -546,7 +535,6 @@ public class KahluaThread {
                   }
 
                   callFrame.set(a, res);
-                  bStepWorthy = false;
                   break;
                }
                case 22:
@@ -629,8 +617,6 @@ public class KahluaThread {
                         callFrame.pc++;
                      }
                   }
-
-                  bStepWorthy = false;
                   break;
                }
                case 26: {
@@ -671,7 +657,6 @@ public class KahluaThread {
                   int returnBase2 = base + a;
                   Object funObject = callFrame.get(a);
                   if (funObject == null) {
-                     int fdsfds = 0;
                      funObject = callFrame.get(a);
                   }
 
@@ -1032,7 +1017,7 @@ public class KahluaThread {
       DebugType.General.error(str);
 
       while (m_errors_list.size() >= 40) {
-         m_errors_list.remove(0);
+         m_errors_list.removeFirst();
       }
 
       m_errors_list.add(str);
@@ -1373,7 +1358,7 @@ public class KahluaThread {
 
       int nRet = this.pcall(nArgs);
       KahluaUtil.luaAssert(coroutine == this.currentCoroutine, "Internal Kahlua error - coroutine changed in pcall");
-      Object[] ret = null;
+      Object[] ret;
       if (args.length == nRet) {
          ret = args;
       } else {
@@ -1395,7 +1380,7 @@ public class KahluaThread {
          System.arraycopy(args, 0, coroutine.objectStack, oldTop + 1, nArgs);
       }
 
-      int nRet = this.pcall(nArgs);
+      this.pcall(nArgs);
       KahluaUtil.luaAssert(coroutine == this.currentCoroutine, "Internal Kahlua error - coroutine changed in pcall");
       coroutine.setTop(oldTop);
    }
@@ -1406,7 +1391,7 @@ public class KahluaThread {
       coroutine.setTop(oldTop + 1 + 1);
       coroutine.objectStack[oldTop] = fun;
       coroutine.objectStack[oldTop + 1] = arg;
-      int nRet = this.pcall(1);
+      this.pcall(1);
       KahluaUtil.luaAssert(coroutine == this.currentCoroutine, "Internal Kahlua error - coroutine changed in pcall");
       coroutine.setTop(oldTop);
    }
@@ -1418,7 +1403,7 @@ public class KahluaThread {
       coroutine.objectStack[oldTop] = fun;
       coroutine.objectStack[oldTop + 1] = arg;
       coroutine.objectStack[oldTop + 2] = arg2;
-      int nRet = this.pcall(2);
+      this.pcall(2);
       KahluaUtil.luaAssert(coroutine == this.currentCoroutine, "Internal Kahlua error - coroutine changed in pcall");
       coroutine.setTop(oldTop);
    }
@@ -1431,7 +1416,7 @@ public class KahluaThread {
       coroutine.objectStack[oldTop + 1] = arg;
       coroutine.objectStack[oldTop + 2] = arg2;
       coroutine.objectStack[oldTop + 3] = arg3;
-      int nRet = this.pcall(3);
+      this.pcall(3);
       KahluaUtil.luaAssert(coroutine == this.currentCoroutine, "Internal Kahlua error - coroutine changed in pcall");
       coroutine.setTop(oldTop);
    }
@@ -1527,15 +1512,21 @@ public class KahluaThread {
       return this.pcall(fun, null);
    }
 
-   public int pcall(int nArguments) {
-      if (this.debugOwnerThread != Thread.currentThread()) {
+   private void assertOwnerThread() {
+      if (this.debugOwnerThread != null && this.debugOwnerThread != Thread.currentThread()) {
          DebugType.Lua
             .error(
                "Lua code called from the wrong thread, owner=%s current=%s", new Object[]{this.debugOwnerThread.getName(), Thread.currentThread().getName()}
             );
          DebugType.Lua.printStackTrace();
+         if (Core.IS_DEV) {
+            throw new IllegalStateException("Lua code called from the wrong thread: " + Thread.currentThread().getName());
+         }
       }
+   }
 
+   public int pcall(int nArguments) {
+      this.assertOwnerThread();
       Coroutine coroutine = this.currentCoroutine;
       LuaCallFrame currentCallFrame = coroutine.currentCallFrame();
       coroutine.stackTrace = "";
@@ -1547,15 +1538,7 @@ public class KahluaThread {
          int oldCallframetop = coroutine.getCallframeTop();
          int nValues = this.call(nArguments);
          int newCallframeTop = coroutine.getCallframeTop();
-         if (oldCallframetop != newCallframeTop) {
-            boolean newTop = false;
-         }
-
          KahluaUtil.luaAssert(oldCallframetop == newCallframeTop, "error - call stack depth changed.");
-         if (oldCallframetop != newCallframeTop) {
-            boolean var13 = false;
-         }
-
          int newTop = oldBase + nValues + 1;
          coroutine.setTop(newTop);
          coroutine.stackCopyNoDebugStuff(oldBase, oldBase + 1, nValues);

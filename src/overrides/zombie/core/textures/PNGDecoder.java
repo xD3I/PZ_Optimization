@@ -364,9 +364,6 @@ public final class PNGDecoder {
                return;
             case 1951551059:
                this.readtRNS();
-               break;
-            default:
-               boolean var1 = true;
          }
 
          this.closeChunk();
@@ -748,7 +745,6 @@ public final class PNGDecoder {
    }
 
    private void unfilterUp(byte[] curLine, byte[] prevLine) {
-      int bpp = this.bytesPerPixel;
       int i = 1;
 
       for (int n = curLine.length; i < n; i++) {

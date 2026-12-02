@@ -14,7 +14,6 @@ public final class PerformanceSettings {
    private static boolean uncappedFps;
    public static int waterQuality;
    public static int puddlesQuality;
-   public static boolean newRoofHiding = true;
    public static boolean lightingThread = true;
    public static int lightingFps = 15;
    public static boolean auto3DZombies;
@@ -27,7 +26,6 @@ public final class PerformanceSettings {
    public static int baseStaticAnimFramerate = 60;
    public static boolean useFbos;
    public static int numberZombiesBlended = 20;
-   public static boolean fboRenderChunk = true;
    public static int fogQuality;
    public static int viewConeOpacity = 3;
 
@@ -388,14 +386,6 @@ public final class PerformanceSettings {
 
    public int getPuddlesQuality() {
       return puddlesQuality;
-   }
-
-   public void setNewRoofHiding(boolean enabled) {
-      newRoofHiding = enabled;
-   }
-
-   public boolean getNewRoofHiding() {
-      return newRoofHiding;
    }
 
    public void setLightingFPS(int fps) {

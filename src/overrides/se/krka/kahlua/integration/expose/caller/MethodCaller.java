@@ -4,6 +4,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import se.krka.kahlua.integration.expose.ReturnValues;
 import se.krka.kahlua.integration.processor.DescriptorUtil;
+import zombie.AllowModCallers;
 import zombie.core.logger.ExceptionLogger;
 import zombie.ui.UIManager;
 
@@ -13,6 +14,10 @@ public class MethodCaller extends AbstractCaller {
    private final boolean hasSelf;
    private final boolean hasReturnValue;
    private final boolean pzoptZombieWriter; // pzopt: luaZombieWriters=watch, a state-changing method (pzopt.LuaZombieWatch)
+
+   public boolean allowsModCallers() {
+      return this.method.isAnnotationPresent(AllowModCallers.class);
+   }
 
    public MethodCaller(Method method, Object owner, boolean hasSelf) {
       super(method.getParameterTypes(), method.isVarArgs());

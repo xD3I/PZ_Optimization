@@ -154,7 +154,7 @@ public final class HordeScene {
                   return;
                }
             }
-            p.setInvisible(false, true);
+            p.getCheats().set(zombie.characters.CheatType.INVISIBLE, false); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
             p.getCheats().set(zombie.characters.CheatType.GOD_MODE, god);
             if (!kitApplied) {
                zombie.GameTime gt = zombie.GameTime.getInstance();

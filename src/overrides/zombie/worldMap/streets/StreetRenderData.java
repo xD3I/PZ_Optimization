@@ -347,7 +347,6 @@ public final class StreetRenderData {
             float g = this.lines.get(n++);
             float b = this.lines.get(n++);
             float a = this.lines.get(n++);
-            float thickness = this.lines.get(n++);
             vbor.addLine(x1, y1, 0.0F, x2, y2, 0.0F, r, g, b, a);
          }
 

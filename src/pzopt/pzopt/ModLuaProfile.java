@@ -404,7 +404,7 @@ public final class ModLuaProfile {
             continue; // a Java function's frame (its time is its Lua caller's) or one being set up
          }
          if (self == null) {
-            if (p.filename == null || p.filename.isEmpty()) {
+            if (p.origin.filename() == null || p.origin.filename().isEmpty()) {
                // Kahlua's own Lua-coded library (stdlib's math.max, table.sort's partition_comp, gmatch): no file of anyone,
                // so its self time is its caller's, as a Java function's is (it stays in the total column)
                if (lib == null) {
@@ -480,7 +480,7 @@ public final class ModLuaProfile {
    private static Fn fn(Prototype p) {
       Fn f = fns.get(p);
       if (f == null) {
-         f = new Fn(origin(LuaOrigin.of(p.filename)), displayFile(p.filename), p.name, p.lines != null && p.lines.length > 0 ? p.lines[0] : 0);
+         f = new Fn(origin(LuaOrigin.of(p.origin.filename())), displayFile(p.origin.filename()), p.name, p.lines != null && p.lines.length > 0 ? p.lines[0] : 0);
          fns.put(p, f);
       }
       return f;
@@ -633,7 +633,7 @@ public final class ModLuaProfile {
       for (Map.Entry<Prototype, Calls> e : calls.entrySet()) {
          Map<String, Long> m = e.getValue().byLabel();
          protoCalls.put(e.getKey(), m);
-         String o = origins.get(origin(LuaOrigin.of(e.getKey().filename)));
+         String o = origins.get(origin(LuaOrigin.of(e.getKey().origin.filename())));
          for (Map.Entry<String, Long> c : m.entrySet()) {
             originCalls.merge(o, c.getValue(), Long::sum);
             labelCalls.merge(c.getKey(), c.getValue(), Long::sum);
@@ -670,7 +670,7 @@ public final class ModLuaProfile {
          files.computeIfAbsent(origins.get(f.origin), k -> new java.util.HashSet<>()).add(f.file);
       }
       for (Prototype p : protoCalls.keySet()) {
-         files.computeIfAbsent(LuaOrigin.of(p.filename), k -> new java.util.HashSet<>()).add(displayFile(p.filename));
+         files.computeIfAbsent(LuaOrigin.of(p.origin.filename()), k -> new java.util.HashSet<>()).add(displayFile(p.origin.filename()));
       }
       long modsNs = 0, gameNs = 0;
       for (int o = 0; o < no; o++) {
@@ -740,7 +740,7 @@ public final class ModLuaProfile {
                continue;
             }
             int line = p.lines != null && p.lines.length > 0 ? p.lines[0] : 0;
-            fr.add(new Object[] {LuaOrigin.of(p.filename), displayFile(p.filename), fnName(p.name, line), line, c.getKey(), 0L, 0L, c.getValue()});
+            fr.add(new Object[] {LuaOrigin.of(p.origin.filename()), displayFile(p.origin.filename()), fnName(p.name, line), line, c.getKey(), 0L, 0L, c.getValue()});
          }
       }
       fr.sort((a, b) -> {

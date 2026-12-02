@@ -75,7 +75,7 @@ public class UpdateBucketTest {
       // UpdateBatch.enabled() reads GameClient.client / GameServer.server, as ActionEval does. Touching those
       // classes runs ServerOptions' initializer, which draws from Rand — already seeded long before the scheduler
       // runs in the game, but not in a bare JVM. Seed it here rather than weaken the production guard.
-      zombie.core.random.RandStandard.INSTANCE.init();
+      zombie.core.random.RandStandard.INSTANCE.Next(1); // 42.23: seeded in its constructor (init() is gone)
 
       boolean batching = UpdateBatch.enabled();
       System.out.println("UpdateBucketTest: entityUpdateParallel=" + Config.ENTITY_UPDATE_PARALLEL

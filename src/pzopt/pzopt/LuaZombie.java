@@ -198,7 +198,7 @@ public final class LuaZombie {
          this.fn = fn;
          this.slot = slot;
          this.origin = LuaOrigin.ofFunction(fn);
-         String file = fn.prototype != null ? fn.prototype.filename : "?";
+         String file = fn.prototype != null ? fn.prototype.origin.filename() : "?";
          int line = fn.prototype != null && fn.prototype.lines != null && fn.prototype.lines.length > 0 ? fn.prototype.lines[0] : 0;
          String name = fn.prototype != null && fn.prototype.name != null ? fn.prototype.name : "?";
          this.where = shortFile(file) + ":" + line + " " + name;

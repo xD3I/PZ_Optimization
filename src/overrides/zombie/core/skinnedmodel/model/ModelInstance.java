@@ -29,7 +29,6 @@ import zombie.iso.IsoGridSquare.ILighting;
 import zombie.iso.IsoGridSquare.ResultLight;
 import zombie.iso.areas.IsoRoom;
 import zombie.iso.weather.ClimateManager;
-import zombie.network.GameClient;
 import zombie.popman.ObjectPool;
 import zombie.scripting.ScriptManager;
 import zombie.scripting.objects.ModelAttachment;
@@ -759,12 +758,6 @@ public class ModelInstance extends ReferencedObject {
                      } else if ((light.flags & 2) != 0) {
                         if (character instanceof IsoPlayer isoPlayer) {
                            int maxLightsPerPlayer = 4;
-                           if (GameClient.client) {
-                              int id = isoPlayer.onlineId + 1;
-                           } else {
-                              int id = isoPlayer.playerIndex + 1;
-                           }
-
                            int playerIndex = isoPlayer.playerIndex;
                            int minID = playerIndex * 4 + 1;
                            int maxID = playerIndex * 4 + 4 - 1 + 1;
