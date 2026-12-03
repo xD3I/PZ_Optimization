@@ -69,7 +69,7 @@ local function tick()
         if not i then
             log("mod " .. rig.id .. " NOT in the list (" .. #panel.modList.items .. " rows)")
             rig = false
-            getCore():quit()
+            PzoptHarnessQuit()
             return
         end
         panel.modList.selected = i
@@ -97,7 +97,7 @@ local function tick()
         sel.model:forceActivateMods(rig.item.modInfo, false)
         log("unticked, quitting without Accept")
         rig = false
-        getCore():quit()
+        PzoptHarnessQuit()
     end
 end
 
@@ -110,5 +110,5 @@ Events.OnFETick.Add(function()
                 search = (flags.mods_search and flags.mods_search ~= "") and flags.mods_search or nil }
     end
     local ok, err = pcall(tick)
-    if not ok then log("rig error " .. tostring(err)); rig = false; getCore():quit() end
+    if not ok then log("rig error " .. tostring(err)); rig = false; PzoptHarnessQuit() end
 end)

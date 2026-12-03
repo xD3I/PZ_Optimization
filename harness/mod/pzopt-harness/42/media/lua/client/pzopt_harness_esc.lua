@@ -104,7 +104,7 @@ local function tick()
         if MainScreen.instance and MainScreen.instance.inGame and MainScreen.instance:isVisible() then
             ToggleEscapeMenu(getCore():getKey("Main Menu") ~= 0 and getCore():getKey("Main Menu") or Keyboard.KEY_ESCAPE)
         end
-        getCore():quit()
+        PzoptHarnessQuit()
         return
     end
     if rig.phase == "act" then

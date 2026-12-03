@@ -270,12 +270,12 @@ local function tick()
         if fileExists("pzostock-logdone.txt") or now - s.endMs >= 10000 then
             log("quitting (" .. (fileExists("pzostock-logdone.txt") and "MangoHud log closed" or "10 s after the route end, no log-done marker") .. ")")
             rig = false
-            getCore():quit()
+            PzoptHarnessQuit()
         end
     end
 end
 
 Events.OnTick.Add(function()
     local ok, err = pcall(tick)
-    if not ok then print("[pzostock] rig error " .. tostring(err)); rig = false; getCore():quit() end
+    if not ok then print("[pzostock] rig error " .. tostring(err)); rig = false; PzoptHarnessQuit() end
 end)

@@ -460,7 +460,7 @@ local function tick()
         if rig.rep > rig.reps then
             print("[pzopt-ui] script done")
             rig = false
-            if (readFlags() or {}).ui_quit == "true" then getCore():quit() end
+            if (readFlags() or {}).ui_quit == "true" then PzoptHarnessQuit() end
             return
         end
     end

@@ -240,7 +240,7 @@ local function tick()
         if not rig.quit then rig = false end
     else
         rig = false
-        getCore():quit()
+        PzoptHarnessQuit()
     end
 end
 

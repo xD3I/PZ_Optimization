@@ -51,6 +51,21 @@ do
     end
 end
 
+-- Every quit of the harness mod's files (2026-12-03, 42.23). Core.quit() with no player saves the options first, and
+-- 42.23 refuses that write to mod Lua (Core.saveOptions -> ConfigFile.write -> LuaManager.disallowModCallers:
+-- "ConfigFile.write is not available to mods"): the SecurityException skipped System.exit and the game stayed at the
+-- menu. quitToDesktop() is the game's own exit request (GameWindow.closeRequested, what the window's close button and
+-- the main menu's Quit to Desktop do): the main loop ends and GameWindow.exit runs from Java, outside the mod check.
+-- With a player Core.quit() only sets Core.exiting (no write), so that path stays as it was.
+function PzoptHarnessQuit()
+    local core = getCore()
+    if IsoPlayer.getInstance() == nil and core.quitToDesktop then
+        core:quitToDesktop()
+    else
+        core:quit()
+    end
+end
+
 local function appendFlag(line)
     -- true append: pzopt.Harness may already have added started=1 (the game auto-loads the
     -- save before the menu delay elapses), and rewriting from a stale copy would drop it
@@ -511,7 +526,7 @@ local function menuHoldTick()
     elseif now - c.at >= c.secs * 1000 then
         menuHold = false
         print("[pzopt-harness] menu hold: done, quitting")
-        getCore():quit()
+        PzoptHarnessQuit()
     end
 end
 
@@ -566,7 +581,7 @@ local function spawnTick()
         for _, p in ipairs(ss.panels or {}) do
             if p.data and p.data.mode == (c.sandbox and GameMode.SANDBOX or GameMode.APOCALYPSE):toString() then pick = p end
         end
-        if not pick then spawnLog("no game mode panel; done"); spawnCheck = false; getCore():quit(); return end
+        if not pick then spawnLog("no game mode panel; done"); spawnCheck = false; PzoptHarnessQuit(); return end
         ss.selectedItem = pick
         local t0 = getTimestampMs()
         ss:clickPlay()
@@ -593,7 +608,7 @@ local function spawnTick()
         end
         c.step, c.at = 3, now + 3000
     elseif c.step == 3 then
-        if not (mss and mss:isVisible()) then spawnLog("MapSpawnSelect not visible; done"); spawnCheck = false; getCore():quit(); return end
+        if not (mss and mss:isVisible()) then spawnLog("MapSpawnSelect not visible; done"); spawnCheck = false; PzoptHarnessQuit(); return end
         local sel = nil
         for i, it in ipairs(mss.listbox.items) do
             spawnLog("region " .. i .. " '" .. tostring(it.item.name) .. "' dir=" .. tostring(it.item.dir))
@@ -642,7 +657,7 @@ local function spawnTick()
         getCore():TakeFullScreenshot("pzopt-spawn-3.png")
         spawnLog("done")
         spawnCheck = false
-        getCore():quit()
+        PzoptHarnessQuit()
     end
 end
 
@@ -667,7 +682,7 @@ local function compatTick()
         if not PzoptCompatDialog then
             print("[pzopt-harness] compat check: item NOT FOUND, quitting")
             compatCheck = false
-            getCore():quit()
+            PzoptHarnessQuit()
             return
         end
         PzoptCompatDialog.show()
@@ -698,7 +713,7 @@ local function compatTick()
         if PzoptCompatDialog and PzoptCompatDialog.instance then PzoptCompatDialog.instance:close() end
         compatCheck = false
         print("[pzopt-harness] compat check: done, quitting")
-        getCore():quit()
+        PzoptHarnessQuit()
     end
 end
 
@@ -885,7 +900,7 @@ local function optionsTick()
         if not m then
             print("[pzopt-harness] options: the PZ OPTIMIZATION screen NOT FOUND")
             optionsCheck = false
-            getCore():quit()
+            PzoptHarnessQuit()
             return
         end
         if c.clips and PzoptSettings then PzoptSettings.setClipsOn(c.clips == "1" or c.clips == "true") end
@@ -974,7 +989,7 @@ local function optionsTick()
     elseif c.shotMs and now - c.shotMs >= 2000 then
         optionsCheck = false
         print("[pzopt-harness] options: done, quitting")
-        getCore():quit()
+        PzoptHarnessQuit()
     end
 end
 
@@ -983,7 +998,7 @@ local function optionsFromWorld(seq) optionsCheck = { tab = "Optimizations", seq
 local function optionsWorldTick()
     if not optionsCheck then return end
     local ok, err = pcall(optionsTick)
-    if not ok then print("[pzopt-harness] ingame options: rig error " .. tostring(err)); optionsCheck = false; getCore():quit() end
+    if not ok then print("[pzopt-harness] ingame options: rig error " .. tostring(err)); optionsCheck = false; PzoptHarnessQuit() end
 end
 
 local function onMainMenuEnter()
@@ -991,7 +1006,7 @@ local function onMainMenuEnter()
     if not flags or not flags.mode then return end
     if flags.started then
         print("[pzopt-harness] run finished, quitting to desktop")
-        getCore():quit()
+        PzoptHarnessQuit()
         return
     end
     if flags.consumed and not flags.pad and not (flags.spawn_reset_done and not flags.spawn_resumed) then return end -- Continue already triggered by this process (Lua was reset)
@@ -1137,7 +1152,7 @@ local function padTick()
         if flags and flags.pad_done then
             print("[pzopt-pad] script done, " .. pad.n .. " menu frames; quitting to desktop")
             pad = false
-            getCore():quit()
+            PzoptHarnessQuit()
         end
     end
 end
@@ -1147,22 +1162,22 @@ end
 local function onFETick()
     if spawnCheck then
         local ok, err = pcall(spawnTick)
-        if not ok then print("[pzopt-harness] spawn: rig error " .. tostring(err)); spawnCheck = false; getCore():quit() end
+        if not ok then print("[pzopt-harness] spawn: rig error " .. tostring(err)); spawnCheck = false; PzoptHarnessQuit() end
         return
     end
     if menuHold then
         local ok, err = pcall(menuHoldTick)
-        if not ok then print("[pzopt-harness] menu hold: rig error " .. tostring(err)); menuHold = false; getCore():quit() end
+        if not ok then print("[pzopt-harness] menu hold: rig error " .. tostring(err)); menuHold = false; PzoptHarnessQuit() end
         return
     end
     if compatCheck then
         local ok, err = pcall(compatTick)
-        if not ok then print("[pzopt-harness] compat check: rig error " .. tostring(err)); compatCheck = false; getCore():quit() end
+        if not ok then print("[pzopt-harness] compat check: rig error " .. tostring(err)); compatCheck = false; PzoptHarnessQuit() end
         return
     end
     if optionsCheck then
         local ok, err = pcall(optionsTick)
-        if not ok then print("[pzopt-harness] options: rig error " .. tostring(err)); optionsCheck = false; getCore():quit() end
+        if not ok then print("[pzopt-harness] options: rig error " .. tostring(err)); optionsCheck = false; PzoptHarnessQuit() end
         return
     end
     if pad then padTick() end
@@ -1671,7 +1686,7 @@ local function inputLagTick()
     if flags.inputlag_done then
         print("[pzopt-inputlag] script done, quitting")
         inputLag = false
-        getCore():quit()
+        PzoptHarnessQuit()
     end
 end
 
@@ -1756,7 +1771,7 @@ local function stockDriveTick()
         if now - s.driveMs >= s.secs * 1000 then
             print("[pzopt-stockdrive] done, quitting")
             stockDrive = false
-            getCore():quit()
+            PzoptHarnessQuit()
         end
     end
 end
@@ -2096,7 +2111,7 @@ local function optionsScreenTick()
     if getTimestampMs() > optionsScreen.deadline then -- never got to act (no main menu): the run must not hold the machine
         print("[pzopt-harness] options screen: gave up after 90 s (no main menu); quitting")
         optionsScreen = false
-        getCore():quit()
+        PzoptHarnessQuit()
         return
     end
     if not ms or ms.inGame or (ms.delay and ms.delay > 0) or getTimestampMs() < optionsScreen.at then return end
@@ -2119,7 +2134,7 @@ local function optionsScreenTick()
         if ms.bottomPanel then ms.bottomPanel:setVisible(true) end
         print("[pzopt-harness] options screen: closed; quitting")
         optionsScreen = false
-        getCore():quit()
+        PzoptHarnessQuit()
     end
 end
 Events.OnFETick.Add(function()
@@ -2318,7 +2333,7 @@ local function onTickEvenPaused()
     local ok4, err4 = pcall(inputLagTick)
     if not ok4 then print("[pzopt-inputlag] rig error " .. tostring(err4)); inputLag = false end
     local ok6, err6 = pcall(stockDriveTick)
-    if not ok6 then print("[pzopt-stockdrive] rig error " .. tostring(err6)); stockDrive = false; getCore():quit() end
+    if not ok6 then print("[pzopt-stockdrive] rig error " .. tostring(err6)); stockDrive = false; PzoptHarnessQuit() end
     local ok3, err3 = pcall(pauseMenuTick)
     if not ok3 then print("[pzopt-harness] pause menu: rig error " .. tostring(err3)); pauseMenu = false end
     local okg, errg = pcall(glassTick)
@@ -2340,7 +2355,7 @@ local function onTickEvenPaused()
             local ms = MainScreen.instance
             if ms and ms.inGame and ms:isVisible() then ToggleEscapeMenu(escapeKey()) end
         end)
-        getCore():quit()
+        PzoptHarnessQuit()
     end
 end
 
