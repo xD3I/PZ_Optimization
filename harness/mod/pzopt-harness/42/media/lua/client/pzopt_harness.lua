@@ -37,6 +37,20 @@ local function readFlags()
     return flags
 end
 
+-- 42.23 (2026-12-03): continueLatestSaveAux asks "This save needs to be converted" (a modal waiting for YES) when the
+-- save's worldVersion is below the game's, and asks again after the Lua reset for the save's mod set. The bench save
+-- template is older than 42.23 (251 < 253) and the game converts it on load anyway (WorldConverter), so a harness run
+-- answers YES for it: the version check is skipped while the flag file exists. Older builds take one argument; the
+-- extra false is ignored there.
+do
+    local f = readFlags()
+    if f and MainScreen and MainScreen.continueLatestSaveAux and not MainScreen.pzoptSkipConvertPrompt then
+        local aux = MainScreen.continueLatestSaveAux
+        MainScreen.continueLatestSaveAux = function(fromResetLua) return aux(fromResetLua, false) end
+        MainScreen.pzoptSkipConvertPrompt = true
+    end
+end
+
 local function appendFlag(line)
     -- true append: pzopt.Harness may already have added started=1 (the game auto-loads the
     -- save before the menu delay elapses), and rewriting from a stale copy would drop it

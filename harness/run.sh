@@ -306,6 +306,16 @@ fi
 # 1. harness mod
 rm -rf "$ZOMBOID/mods/$MOD_ID"
 cp -r "$MOD_SRC" "$ZOMBOID/mods/$MOD_ID"
+# 42.23 (2026-12-03): a mod's getFileReader / getFileWriter go to Zomboid/mod_storage/<mod id>/ (zombie.Lua.ModStorage),
+# reads fall back to Zomboid/Lua/ only while the mod_storage file is missing. The harness mod's consumed=1 then stayed in
+# mod_storage and every later run read it instead of this run's pzopt-harness.txt (no Continue). The harness's files
+# live in Zomboid/Lua/ (this script, pzopt.Harness, the wrappers), so its storage dir is a link to it. ModStorage does not
+# resolve links; older builds never look at mod_storage.
+if [[ -d "$ZOMBOID/mod_storage/$MOD_ID" && ! -L "$ZOMBOID/mod_storage/$MOD_ID" ]]; then
+  rm -rf "$ZOMBOID/mod_storage/$MOD_ID"
+fi
+mkdir -p "$ZOMBOID/mod_storage" "$ZOMBOID/Lua"
+[[ -L "$ZOMBOID/mod_storage/$MOD_ID" ]] || ln -s ../Lua "$ZOMBOID/mod_storage/$MOD_ID"
 enable_mod() { # $1 = mods.txt path, $2 = mod id (default: the harness mod); inserted at the top of the list
   local id="${2:-$MOD_ID}"
   # files written by the Windows build under Proton are CRLF; the native build writes LF
