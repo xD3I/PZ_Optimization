@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Which Java classes read each pzopt.Config key, for the PZ OPTIMIZATION screen's search and each setting's "Java:" line.
 
-Config declares every key as `static final <type> NAME = bool|integer|string("key", ...)`; a class that reads the key
+Config declares every key as `static final <type> NAME = bool|integer|string("key", ...)` (a live key: `NAME = ...` in
+loadLive); a class that reads the key
 names `Config.NAME` (or `pzopt.Config.NAME`). This walks src/overrides and src/pzopt, collects the classes per key
 and writes src/lua/client/pzopt/pzopt_optimizations_classes.lua (a global table key -> { "Class", ... }, the game's
 overridden classes by simple name, ours as pzopt.Name). build.sh runs it before copying the Lua.
@@ -16,14 +17,16 @@ OUT = ROOT / "src/lua/client/pzopt/pzopt_optimizations_classes.lua"
 
 # aoStrength("key"): the per-surface AO strengths, an integer key that falls back on the old aoStrengthPct
 DECL = re.compile(r'static\s+final\s+[\w<>\[\]]+\s+([A-Z][A-Z0-9_]*)\s*=.*?\b(?:bool|integer|string|aoStrength)\(\s*"(\w+)"')
+# the live keys (Config.loadLive): `NAME = bool|integer|string("key", ...)`, possibly inside a clamp (Math.max(0, integer(...)))
+LIVE = re.compile(r'^\s*([A-Z][A-Z0-9_]*)\s*=\s*.*?\b(?:bool|integer|string|aoStrength)\(\s*"(\w+)"')
 
 
 def main():
     fields = {}  # FIELD -> key
     for line in CONFIG.read_text().splitlines():
-        m = DECL.search(line)
+        m = DECL.search(line) or LIVE.search(line)
         if m:
-            fields[m.group(1)] = m.group(2)
+            fields.setdefault(m.group(1), m.group(2))
     # Config's own static methods that read a key (effectiveWorkers() -> parallel, workers) count as reading it
     via = {}  # method -> {key}
     src = CONFIG.read_text()

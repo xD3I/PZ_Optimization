@@ -25,21 +25,21 @@ public final class ShortWait {
    };
 
    static final boolean STATS = WaitStats.ON; // devWaitStats (gtw-fanout): every slice timed and booked to its call site
-   static final boolean SLACK = TimerSlack.SLACK_NS > 0; // waitTimerSlackNs (gtw-fanout): the waiting thread's timer slack
 
    // ---- waitWake (gtw-fanout follow-up, 2026-12-04) ----
    // The batchJoinWake pattern for the per-item waits of the zombie pipeline (AnimParallel.waitEval / waitDone,
    // ActionEval.settle): after its spin the waiting thread registers itself once (arm, then re-checks its condition), and
    // the thread that completes an item (an evaluation stamped done, an animator capture done) unparks it, so the wait ends
    // when the item is done instead of when the slice's timer fires. One registered waiter at a time; a second waiter just
-   // takes plain slices. A completion while nobody waits costs one volatile read.
-   static final boolean WAKE = Config.WAIT_WAKE;
+   // takes plain slices. A completion while nobody waits costs one volatile read. Live since 2026-12-06 (GtwLive): arm reads the
+   // key; a waiter armed while it was on keeps being woken (signal reads only the waiter) and always disarms, so turning it off
+   // mid-wait leaves no registered thread behind (its own slices are timed: it never waits longer than a slice anyway).
    private static volatile Thread waiter;
    public static long wakeArmed;
 
    /** A wait loop after its spin: register this thread as the waiter (true = just armed: re-check the condition first). */
    public static boolean arm() {
-      if (!WAKE || !FanoutAb.on(FanoutAb.WAIT_WAKE)) {
+      if (!Config.WAIT_WAKE || !FanoutAb.on(FanoutAb.WAIT_WAKE)) {
          return false;
       }
       if (waiter != null) {
@@ -52,26 +52,22 @@ public final class ShortWait {
 
    /** After the wait loop, on every exit: no longer the waiter. */
    public static void disarm() {
-      if (WAKE && waiter == Thread.currentThread()) {
+      if (waiter == Thread.currentThread()) {
          waiter = null;
       }
    }
 
    /** The completing thread, after its volatile completion write: wake the registered waiter (it re-checks its condition). */
    public static void signal() {
-      if (WAKE) {
-         Thread w = waiter;
-         if (w != null) {
-            LockSupport.unpark(w);
-         }
+      Thread w = waiter;
+      if (w != null) {
+         LockSupport.unpark(w);
       }
    }
 
    /** One slice of a short join wait. */
    public static void pause(long nanos) {
-      if (SLACK) {
-         TimerSlack.apply();
-      }
+      TimerSlack.apply(); // waitTimerSlackNs (gtw-fanout, live): one volatile read while the key is 0 and no thread holds a slack
       long t0 = STATS ? System.nanoTime() : 0L;
       if (YIELD && FanoutAb.on(FanoutAb.YIELD)) { // in-run A/B name shortWaitYield: with shortWait=yield, its off half parks
          Thread.yield();

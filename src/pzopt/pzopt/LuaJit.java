@@ -196,14 +196,13 @@ public final class LuaJit {
                return ST_DEOPT;
             }
             int st;
-            if (CONTAIN) {
-               try {
-                  st = c.run(t, f);
-               } catch (LinkageError e) {
+            try {
+               st = c.run(t, f);
+            } catch (LinkageError e) {
+               if (Config.LUA_JIT_CONTAIN) { // luaJitContain (live since 2026-12-06: read when a run fails, never on the normal path)
                   throw contained(f.closure.prototype, c, e);
                }
-            } else {
-               st = c.run(t, f);
+               throw e; // the key off: the Error leaves the stack as before
             }
             if (st != ST_TAILCALL) {
                return st;
@@ -715,9 +714,7 @@ public final class LuaJit {
          return;
       }
       if (excluded(p)) {
-         p.pzoptJitState = 3; // luaJitExclude: this file interprets, never queued again
-         p.pzoptJitWhy = "excluded by luaJitExclude";
-         excludedN.incrementAndGet();
+         markExcluded(p); // luaJitExclude: this file interprets, never queued again (until the key changes)
          return;
       }
       p.pzoptJitState = 1;
@@ -725,29 +722,92 @@ public final class LuaJit {
       queue.add(p);
    }
 
-   /** luaJitExclude, parsed: "mod:<id>" entries and path suffixes ('/' separators). */
-   static final String[] EXCLUDE_MODS, EXCLUDE_PATHS;
-   static {
-      java.util.List<String> mods = new java.util.ArrayList<>(), paths = new java.util.ArrayList<>();
-      for (String s : Config.LUA_JIT_EXCLUDE.split(",")) {
-         s = s.trim().replace('\\', '/');
-         if (s.startsWith("mod:") && s.length() > 4) {
-            mods.add(s.substring(4));
-         } else if (!s.isEmpty()) {
-            paths.add(s);
+   /** luaJitExclude, parsed: "mod:<id>" entries and path suffixes ('/' separators); replaced when the key changes (live). */
+   record Exclude(String source, String[] mods, String[] paths) {
+      static Exclude parse(String csv) {
+         java.util.List<String> mods = new java.util.ArrayList<>(), paths = new java.util.ArrayList<>();
+         for (String s : (csv == null ? "" : csv).split(",")) {
+            s = s.trim().replace('\\', '/');
+            if (s.startsWith("mod:") && s.length() > 4) {
+               mods.add(s.substring(4));
+            } else if (!s.isEmpty()) {
+               paths.add(s);
+            }
          }
+         return new Exclude(csv, mods.toArray(new String[0]), paths.toArray(new String[0]));
       }
-      EXCLUDE_MODS = mods.toArray(new String[0]);
-      EXCLUDE_PATHS = paths.toArray(new String[0]);
    }
+
+   private static volatile Exclude exclude = Exclude.parse(Config.LUA_JIT_EXCLUDE);
    static final AtomicLong excludedN = new AtomicLong();
    /** luaJitContain: compiled runs that failed inside the JVM; their functions went back to the interpreter. */
    static final AtomicLong containedN = new AtomicLong();
-   static final boolean CONTAIN = Config.LUA_JIT_CONTAIN;
+   static final String EXCLUDED_WHY = "excluded by luaJitExclude";
+   // luaJitExclude live (2026-12-06): the functions that have code and the ones the list refused, weakly (a Lua reload drops
+   // its prototypes), so a change of the list can take the code of a newly listed file away and let an unlisted one compile.
+   private static final java.util.concurrent.ConcurrentLinkedQueue<java.lang.ref.WeakReference<Prototype>> COMPILED = new java.util.concurrent.ConcurrentLinkedQueue<>();
+   private static final java.util.concurrent.ConcurrentLinkedQueue<java.lang.ref.WeakReference<Prototype>> EXCLUDED = new java.util.concurrent.ConcurrentLinkedQueue<>();
+   private static final java.util.concurrent.atomic.AtomicInteger registered = new java.util.concurrent.atomic.AtomicInteger();
+
+   private static void register(java.util.concurrent.ConcurrentLinkedQueue<java.lang.ref.WeakReference<Prototype>> q, Prototype p) {
+      q.add(new java.lang.ref.WeakReference<>(p));
+      if ((registered.incrementAndGet() & 4095) == 0) {
+         COMPILED.removeIf(r -> r.get() == null); // prototypes of a reloaded Lua state
+         EXCLUDED.removeIf(r -> r.get() == null);
+      }
+   }
+
+   /** A function of a listed file or mod: no code from now on, refused with the reason, counted. */
+   static void markExcluded(Prototype p) {
+      p.pzoptJitState = 3;
+      p.pzoptJitWhy = EXCLUDED_WHY;
+      excludedN.incrementAndGet();
+      register(EXCLUDED, p);
+   }
+
+   /**
+    * luaJitExclude changed while the game runs (GtwLive, game thread, after the key's write). Functions of a newly listed file
+    * or mod lose their code at once (as luaJitContain does: a compiled frame of one that is running finishes, the next entry
+    * interprets; a call site that calls it directly finds no code and hands the frame to the interpreter); functions the old
+    * list refused that the new one does not list start counting again from zero, so they are compiled once they are hot.
+    * A function queued or compiling meanwhile is checked again by the compiler thread (compileNow) after its code is in.
+    */
+   static void excludeChanged() {
+      exclude = Exclude.parse(Config.LUA_JIT_EXCLUDE);
+      int dropped = 0, freed = 0;
+      for (java.util.Iterator<java.lang.ref.WeakReference<Prototype>> it = COMPILED.iterator(); it.hasNext(); ) {
+         Prototype p = it.next().get();
+         if (p == null) {
+            it.remove();
+         } else if (p.pzoptJit != null && excluded(p)) {
+            p.pzoptJit = null;
+            markExcluded(p);
+            it.remove();
+            dropped++;
+         }
+      }
+      for (java.util.Iterator<java.lang.ref.WeakReference<Prototype>> it = EXCLUDED.iterator(); it.hasNext(); ) {
+         Prototype p = it.next().get();
+         if (p == null) {
+            it.remove();
+         } else if (p.pzoptJitState == 3 && EXCLUDED_WHY.equals(p.pzoptJitWhy) && !excluded(p)) {
+            p.pzoptJitWhy = null;
+            p.pzoptJitCount = 0;
+            p.pzoptJitLoops = 0;
+            p.pzoptJitWindow = 0L;
+            p.pzoptJitState = 0; // counted again by the interpreter, queued at the threshold
+            it.remove();
+            freed++;
+         }
+      }
+      Log.info("luaJit: luaJitExclude '" + Config.LUA_JIT_EXCLUDE + "' now: " + dropped + " compiled functions back to the interpreter, "
+            + freed + " excluded ones may compile again");
+   }
 
    /** luaJitExclude: true when the function's file (or its mod) is listed: it never gets compiled code. */
    public static boolean excluded(Prototype p) {
-      if (EXCLUDE_MODS.length == 0 && EXCLUDE_PATHS.length == 0) {
+      Exclude ex = exclude;
+      if (ex.mods.length == 0 && ex.paths.length == 0) {
          return false;
       }
       se.krka.kahlua.vm.ChunkOrigin o = p.origin;
@@ -756,7 +816,7 @@ public final class LuaJit {
       }
       String mod = o.modId();
       if (mod != null) {
-         for (String m : EXCLUDE_MODS) {
+         for (String m : ex.mods) {
             if (m.equals(mod)) {
                return true;
             }
@@ -767,7 +827,7 @@ public final class LuaJit {
          return false;
       }
       f = f.replace('\\', '/');
-      for (String s : EXCLUDE_PATHS) {
+      for (String s : ex.paths) {
          if (f.equals(s) || f.endsWith(s.startsWith("/") ? s : "/" + s)) {
             return true;
          }
@@ -803,6 +863,10 @@ public final class LuaJit {
             continue;
          }
          if (o instanceof Prototype p) {
+            if (excluded(p)) {
+               markExcluded(p); // luaJitExclude (live): listed while it waited in the queue
+               continue;
+            }
             compileNow(p);
          } else {
             try {
@@ -876,6 +940,14 @@ public final class LuaJit {
             old.next = code; // luaJitSpecArith: compiled again without speculation
          }
          p.pzoptJitState = 2;
+         if (old == null) {
+            register(COMPILED, p); // luaJitExclude (live): what a change of the list may take back
+         }
+         if (excluded(p)) { // luaJitExclude (live): listed while it compiled (the game thread's walk may have missed it)
+            p.pzoptJit = null;
+            markExcluded(p);
+            return false;
+         }
          long n = compiled.incrementAndGet();
          if (Config.DEV_LUA_JIT_LOG) {
             Log.info("luaJit: compiled " + code.name + " in " + dt / 1000 + " us");
