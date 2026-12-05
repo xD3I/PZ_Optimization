@@ -89,6 +89,17 @@ public class ModCompatTest {
       policy.put("modA", "off:luaSkipEmpty");
       ModCompat.applyForTest(all, edited, policy, rule, "auto");
       Check.check(rule.size() == 1 && "false".equals(rule.getProperty("luaSkipEmpty")), "an off: rule replaces the method's keys: " + rule);
+
+      // the Workshop folder above the game dir on both layouts (#124 / #130: a fixed three parents up missed it on Windows)
+      java.nio.file.Path lib = java.nio.file.Files.createTempDirectory("pzopt-mc-lib");
+      java.io.File content = lib.resolve("steamapps/workshop/content/108600").toFile();
+      Check.check(content.mkdirs(), "temp Workshop folder");
+      java.io.File linuxGame = lib.resolve("steamapps/common/ProjectZomboid/projectzomboid").toFile();
+      java.io.File windowsGame = lib.resolve("steamapps/common/ProjectZomboid").toFile();
+      Check.check(linuxGame.mkdirs(), "temp game folder");
+      Check.check(ModCompat.workshopContentDirs(linuxGame).equals(java.util.List.of(content)), "Linux layout: the Workshop folder is found");
+      Check.check(ModCompat.workshopContentDirs(windowsGame).equals(java.util.List.of(content)), "Windows layout (game dir = common/ProjectZomboid): the Workshop folder is found");
+      Check.check(ModCompat.workshopContentDirs(lib.toFile()).isEmpty(), "no steamapps above: nothing");
       System.out.println("ModCompatTest ok");
    }
 }

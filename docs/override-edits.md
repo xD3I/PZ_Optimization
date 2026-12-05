@@ -9600,3 +9600,22 @@ kept its last plan. `frameStepEnter` starts a step when none is open, as an unca
 queued), and logs `pacing: GameWindow.frameStep runs without the game's limiter step` once; a step the limiter opened is
 left alone, so the game's own loop is unchanged. Test: `tests/pzopt/PacingForeignStepTest` (fails without the call: 0 of 20
 steps started). Not run in game: Viewpoint 0.1.7 pins the Build 42.22.2 jar by SHA-256 and keeps first person off on 42.23.
+
+## animatorParallel keeps a hooked ModelSlot.Update on the game thread (2026-12-06, issue #130, Project Viewpoint 0.1.7): `IsoGameCharacter.pzoptRestWorker`
+
+Viewpoint 0.1.7 wraps `ModelManager$ModelSlot.Update` with ZombieBuddy enter / exit advice (`viewpoint.Patch_ModelSlotUpdate` ->
+`SkeletonPort.updating` / `updated`): enter reserves a row of its skeleton batch and keeps it in one static `pending` /
+`pendingAt` pair, exit publishes it into `taken[]`. It assumes one thread (it even stores the caller as its `mainThread`).
+animatorParallel ran the model update of each zombie with a model on the frame workers, so two workers interleaved: one
+reservation was overwritten, its row stayed `null` and `SkeletonPort.animated` threw `NullPointerException: Cannot read field
+"player"` from `MovingObjectUpdateScheduler.postupdate`. `pzoptRestWorker` now stops after the animator step when
+`pzopt.AnimParallel.MODEL_SLOT_HOOKED` (ModCompat's scan found any Java mod patching `ModelSlot.Update`) and the zombie has
+an active model: `c.serial` + `c.slotHooked`, so `pzoptRestFinish` runs the deltas and the model update on the game thread as
+for a ragdoll start (census `serialSlotHooked=` in the AnimParallel line). Without such a mod nothing changes.
+The players' workaround (unticking actionSnapshotFilter, or the Zombies category) only changed the timing or switched
+actionEvalParallel, which animatorParallel needs.
+
+Also `pzopt.ModCompat.modDirectories` found the Workshop folder three parents above the game dir, right on Linux
+(`.../common/ProjectZomboid/projectzomboid`) and wrong on Windows (`...\common\ProjectZomboid`): no Workshop Java mod was ever
+scanned on Windows, so neither the report, "Mods: max compatibility", nor the check above saw Viewpoint there. It now
+walks up to every `steamapps` folder (`workshopContentDirs`, as pzopt.Updater does); `ModCompatTest` covers both layouts.

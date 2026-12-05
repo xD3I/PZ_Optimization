@@ -524,12 +524,12 @@ public final class ModCompat {
       roots.add(new File(UserOptions.zomboidDir(), "mods"));
       File game = new File("").getAbsoluteFile(); // the game dir: the launcher's working directory
       roots.add(new File(game, "mods"));
-      File steamapps = game.getParentFile() != null && game.getParentFile().getParentFile() != null
-            ? game.getParentFile().getParentFile().getParentFile() : null; // .../steamapps/common/ProjectZomboid/projectzomboid
-      File[] items = steamapps != null ? new File(steamapps, "workshop/content/108600").listFiles() : null;
-      if (items != null) {
-         for (File item : items) {
-            roots.add(new File(item, "mods"));
+      for (File items : workshopContentDirs(game)) {
+         File[] list = items.listFiles();
+         if (list != null) {
+            for (File item : list) {
+               roots.add(new File(item, "mods"));
+            }
          }
       }
       for (File root : roots) {
@@ -547,6 +547,25 @@ public final class ModCompat {
          }
       }
       return m;
+   }
+
+   /**
+    * {@code <steamapps>/workshop/content/108600} of every folder named steamapps above the game dir (as pzopt.Updater finds
+    * the Workshop copy). The game dir is {@code .../steamapps/common/ProjectZomboid/projectzomboid} on Linux but
+    * {@code ...\steamapps\common\ProjectZomboid} on Windows: a fixed three parents up found the Workshop only on Linux, so
+    * on Windows no Workshop Java mod (Viewpoint, issues #124 / #130) was ever scanned.
+    */
+   static List<File> workshopContentDirs(File game) {
+      List<File> out = new ArrayList<>();
+      for (File d = game; d != null; d = d.getParentFile()) {
+         if (d.getName().equalsIgnoreCase("steamapps")) {
+            File items = new File(d, "workshop" + File.separator + "content" + File.separator + "108600");
+            if (items.isDirectory()) {
+               out.add(items);
+            }
+         }
+      }
+      return out;
    }
 
    /** The id= of every mod.info in a mod folder (its root, common/ and the version folders). */
