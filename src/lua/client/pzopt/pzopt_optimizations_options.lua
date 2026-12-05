@@ -1145,7 +1145,7 @@ local SECTIONS = {
                   cpu = "The game thread stops oversleeping at each batch join: 0.03 to 0.10 ms a frame in the horde sections.",
               } },
             { key = "waitTimerSlackNs", label = "Worker batches: timer slack of a short wait (ns)",
-              choices = { "0", "1000", "10000" }, note = { ["0"] = "stock: untouched (Linux default 50 us)", ["1000"] = "measured" },
+              choices = { "0", "1000", "10000" }, note = { ["0"] = "stock: untouched (Linux default 50 us)", ["1000"] = "default" },
               tip = "On Linux a thread's short sleeps run up to its timer slack late (50 us by default). A thread that waits in short slices for a worker batch sets its slack to this many nanoseconds, so a 20 us wait lasts about 20 us. No effect off Linux. Applies on the next launch.",
               why = {
                   cpu = "The late part of the batch waits fell from 63 to 7 us a frame; little is left once the batch wake above is on.",

@@ -94,7 +94,7 @@ case "${1:-}" in
       cp "$f" "$PZ_DIR/$rel"
       echo "$rel $(shasum -a 256 "$PZ_DIR/$rel" | cut -d' ' -f1)" >> "$tmp"
       n=$((n+1))
-    done < <(find "$src" -type f \( -name '*.class' -o -name '*.properties' -o -name '*.lua' -o -name '*.txt' -o -name '*.frag' -o -name '*.vert' -o -name '*.glsl' -o -name '*.h' -o -name '*.gif' -o -name '*.png' \) | sort) # media/shaders: pzopt's own shader files (pixel light, sway, sprite filter, puddle early-Z, visBlurReduce); media/ui: the Options preview clips and the mirror glass masks (png)
+    done < <(find "$src" -type f \( -name '*.class' -o -name '*.properties' -o -name '*.lua' -o -name '*.txt' -o -name '*.frag' -o -name '*.vert' -o -name '*.glsl' -o -name '*.h' -o -name '*.gif' -o -name '*.png' -o -name 'pzopt-agent.jar' \) | sort) # media/shaders: pzopt's own shader files (pixel light, sway, sprite filter, puddle early-Z, visBlurReduce); media/ui: the Options preview clips and the mirror glass masks (png)
     mv "$tmp" "$MANIFEST"
     echo "installed $n files into $PZ_DIR (revision $want)"; exit 0 ;;
   uninstall)
@@ -164,6 +164,14 @@ EOF
 # 1. harness mod
 mkdir -p "$ZOMBOID/mods" "$ZOMBOID/Lua"
 rm -rf "$ZOMBOID/mods/$MOD_ID"; cp -R "$MOD_SRC" "$ZOMBOID/mods/$MOD_ID"
+# 42.23: a mod's getFileReader / getFileWriter go to Zomboid/mod_storage/<mod id>/ (zombie.Lua.ModStorage); reads fall back
+# to Zomboid/Lua/ only while the mod_storage file is missing, so the harness never saw this run's pzopt-harness.txt and the
+# game sat at "click to start" (2026-12-05, first Mac run on 42.23). As run.sh: the storage dir is a link to Zomboid/Lua/.
+if [[ -d "$ZOMBOID/mod_storage/$MOD_ID" && ! -L "$ZOMBOID/mod_storage/$MOD_ID" ]]; then
+  rm -rf "$ZOMBOID/mod_storage/$MOD_ID"
+fi
+mkdir -p "$ZOMBOID/mod_storage" "$ZOMBOID/Lua"
+[[ -L "$ZOMBOID/mod_storage/$MOD_ID" ]] || ln -s ../Lua "$ZOMBOID/mod_storage/$MOD_ID"
 [[ -f "$ZOMBOID/mods/default.txt" ]] || printf 'VERSION = 1,\n\nmods\n{\n}\n\nmaps\n{\n}\n' > "$ZOMBOID/mods/default.txt"
 cp "$ZOMBOID/mods/default.txt" "$ZOMBOID/mods/default.txt.pzopt-orig"
 mods_edit "$ZOMBOID/mods/default.txt" enable "$MOD_ID"
@@ -225,6 +233,10 @@ while IFS= read -r a; do
   [[ "$a" == "-Dzomboid.steam=1" ]] && a="-Dzomboid.steam=0"
   jvm_opts+=("$a")
 done < <(plutil -extract JVMOptions json -o - "$PZ_APP/Contents/Info.plist" | python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)))')
+# A signed game jar (42.22.1 on): the overrides sit in pzopt/overrides/ (not a class path root) and only the Java agent
+# (src/agent) supplies them; without it the game ran stock and the harness sat at "click to start" (2026-12-05, 42.23 RC2).
+# Players add it through a Steam launch option (install.sh); the harness passes it here.
+[[ -f "$PZ_DIR/pzopt/agent/pzopt-agent.jar" ]] && jvm_opts=("-javaagent:pzopt/agent/pzopt-agent.jar" "${jvm_opts[@]}")
 launch_epoch=$(date +%s)
 # the power state the run starts under (2026-10-24, as run.sh and the in-game benchmark's BenchPower): Low Power Mode /
 # High Power Mode from pmset, the providing power source (thermal pressure only the game itself can read: "-")
