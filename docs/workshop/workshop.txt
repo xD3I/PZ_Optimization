@@ -18,7 +18,7 @@ description=[*][b]Multiplayer: untested, unsupported.[/b] It installs on your cl
 description=[*]Something wrong? main menu > PZ OPTIMIZATION > "Stock game" preset, restart, then tell us on Discord.
 description=[/list][/quote]
 description=[img]https://da.gd/0g0Qrs[/img]
-description=[url=https://github.com/xD3I/PZ_Optimization][img]https://da.gd/evzPKc[/img][/url] [url=https://discord.gg/W32aAnKpK][img]https://da.gd/1vw0V[/img][/url]
+description=[url=https://github.com/xD3I/PZ_Optimization][img]https://da.gd/evzPKc[/img][/url] [url=https://discord.gg/wD7T4a53e7][img]https://da.gd/1vw0V[/img][/url]
 description=[olist]
 description=[*]Subscribe, let Steam download it.
 description=[*]Mods (main menu): enable [b]PZ_Optimization[/b]; a window shows your install command.

@@ -2,7 +2,7 @@
 [url=https://github.com/xD3I/PZ_Optimization#readme][img]https://raw.githubusercontent.com/xD3I/PZ_Optimization/master/docs/workshop/images/00-showcase-thumbnail.gif[/img][/url]
 Driving, hordes, storms: the game's own work spread over frames and CPU cores, so the frame time stays even. 120 km/h drive p99 19 -> 8 ms, thunderstorm 83 -> 188 fps, loading twice as fast. Optional graphics on top: lighting, shadows, reflections, glass. Steam version, Windows / Linux / macOS, Build @VERSION@.
 
-[url=https://github.com/xD3I/PZ_Optimization][img]https://raw.githubusercontent.com/xD3I/PZ_Optimization/master/docs/workshop/images/link-github-small.png[/img][/url] [url=https://discord.gg/W32aAnKpK][img]https://raw.githubusercontent.com/xD3I/PZ_Optimization/master/docs/workshop/images/link-discord-small.png[/img][/url]
+[url=https://github.com/xD3I/PZ_Optimization][img]https://raw.githubusercontent.com/xD3I/PZ_Optimization/master/docs/workshop/images/link-github-small.png[/img][/url] [url=https://discord.gg/wD7T4a53e7][img]https://raw.githubusercontent.com/xD3I/PZ_Optimization/master/docs/workshop/images/link-discord-small.png[/img][/url]
 
 [quote][b]Read before subscribing[/b]
 [list]

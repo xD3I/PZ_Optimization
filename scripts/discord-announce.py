@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Announce a published release in the project's Discord server (https://discord.gg/WNeQqYZ4T).
+"""Announce a published release in the project's Discord server (https://discord.gg/wD7T4a53e7).
 
     scripts/discord-announce.py --tag b42.21-20261003-2207-8d97af98            # post it
     scripts/discord-announce.py --tag <tag> --dry-run                           # print the payload only

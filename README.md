@@ -8,7 +8,7 @@ a faster boot, and optional modern graphics. <code>projectzomboid.jar</code> is 
 <p align="center">
 <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3805285544"><b>Steam Workshop</b></a> ·
 <a href="https://github.com/xD3I/PZ_Optimization/releases/latest"><b>Latest release</b></a> ·
-<a href="https://discord.gg/W32aAnKpK"><b>Discord</b></a> ·
+<a href="https://discord.gg/wD7T4a53e7"><b>Discord</b></a> ·
 <a href="https://pzo.diegov.dev"><b>Live benchmark dashboard</b></a> ·
 <a href="docs/guide/install.md"><b>Install guide</b></a>
 </p>
@@ -83,7 +83,7 @@ Runs: <a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=daily-sto
 > - **Subscribing is not enough.** This replaces game classes; it needs the one-time install below.
 > - **Mods: untested, unsupported.** Other mods may work alongside it; nobody checks them and problems with them are not fixed.
 > - **Multiplayer: untested, unsupported.** It installs on your client only; joining a server may work, may not.
-> - Something wrong? main menu > PZ OPTIMIZATION > "Stock game" preset, restart, then tell us on [Discord](https://discord.gg/W32aAnKpK).
+> - Something wrong? main menu > PZ OPTIMIZATION > "Stock game" preset, restart, then tell us on [Discord](https://discord.gg/wD7T4a53e7).
 
 <p align="center">
 <img src="docs/workshop/images/72-install-script.avif" width="49%" alt="2 minute install: subscribe, enable the mod, copy the command, paste it, quit, play">

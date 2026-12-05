@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the project's Discord server (https://discord.gg/WNeQqYZ4T) through the bot: player reports, release feedback.
+"""Read the project's Discord server (https://discord.gg/wD7T4a53e7) through the bot: player reports, release feedback.
 
     scripts/discord-read.py channels                       # the text channels the bot sees (id, name)
     scripts/discord-read.py read general [-n 100]          # the last N messages of a channel (name or id), oldest first

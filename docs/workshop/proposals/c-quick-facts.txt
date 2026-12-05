@@ -8,7 +8,7 @@
 [tr][td][b]Remove[/b][/td][td]Options > PZ Optimization > Uninstall.[/td][/tr]
 [/table]
 
-[url=https://github.com/xD3I/PZ_Optimization][img]https://raw.githubusercontent.com/xD3I/PZ_Optimization/master/docs/workshop/images/link-github-small.png[/img][/url] [url=https://discord.gg/W32aAnKpK][img]https://raw.githubusercontent.com/xD3I/PZ_Optimization/master/docs/workshop/images/link-discord-small.png[/img][/url]
+[url=https://github.com/xD3I/PZ_Optimization][img]https://raw.githubusercontent.com/xD3I/PZ_Optimization/master/docs/workshop/images/link-github-small.png[/img][/url] [url=https://discord.gg/wD7T4a53e7][img]https://raw.githubusercontent.com/xD3I/PZ_Optimization/master/docs/workshop/images/link-discord-small.png[/img][/url]
 
 [h1]Install[/h1]
 PZ Optimization puts class files into the game folder; the game loads them instead of its own. Steam cannot do that by itself, so the item carries an install window:
