@@ -75,6 +75,7 @@ public final class LuaStream {
    private static long frameWorkNs; // this frame's hand-off work (in-frame and slack)
 
    // statistics
+   public static long wholeMeta; // chunks handed off whole because an object's components wait in a MetaEntity (hasMetaTag)
    public static long chunks, chunksDeferred, steps, slackSteps, forced, frames, framesWorked, workNs, budgetNs, latencyNs, latencyMaxNs;
    private static long lastLogNs;
 
@@ -85,6 +86,10 @@ public final class LuaStream {
    /** IsoChunk.doLoadGridsquare after its first part: true when the rest is left to this class (the hand-off stops there). */
    public static boolean defer(IsoChunk c) {
       if (!driving || cur != null || !on()) {
+         return false;
+      }
+      if (hasMetaTag(c)) {
+         wholeMeta++;
          return false;
       }
       cur = c;
@@ -99,6 +104,40 @@ public final class LuaStream {
       c.renderFrame = Long.MAX_VALUE;
       chunksDeferred++;
       return true;
+   }
+
+   /**
+    * A chunk holding an object whose components wait in a MetaEntity (it was unloaded while a workstation ran: a drying
+    * rack drying, a furnace, ...) is handed off whole, as stock does. Between the frames of a streamed hand-off the chunk's
+    * squares are already in the chunk map but its objects are not in the world yet, and stock's
+    * {@code CraftLogicSystem.updateSimulation} removes a drying MetaEntity whose square is loaded ({@code isDetachedFromWorld}):
+    * the object's {@code GameEntityManager.RegisterEntity} then drops its MetaTag, finds no MetaEntity and keeps no
+    * component at all (the drying rack that can only be disassembled; Reddit / Discord 2026-11-09..12-05).
+    */
+   static boolean hasMetaTag(IsoChunk c) {
+      for (int z = c.minLevel; z <= c.maxLevel; z++) {
+         for (int x = 0; x < 8; x++) {
+            for (int y = 0; y < 8; y++) {
+               IsoGridSquare sq = c.getGridSquare(x, y, z);
+               if (sq == null) {
+                  continue;
+               }
+               java.util.List<zombie.iso.IsoObject> objs = sq.getObjects();
+               for (int i = 0; i < objs.size(); i++) {
+                  if (objs.get(i).hasComponent(zombie.entity.ComponentType.MetaTag)) {
+                     return true;
+                  }
+               }
+               java.util.ArrayList<zombie.iso.IsoMovingObject> stat = sq.getStaticMovingObjects();
+               for (int i = 0; i < stat.size(); i++) {
+                  if (stat.get(i).hasComponent(zombie.entity.ComponentType.MetaTag)) {
+                     return true;
+                  }
+               }
+            }
+         }
+      }
+      return false;
    }
 
    private static int countSquares(IsoChunk c) {
@@ -727,7 +766,7 @@ public final class LuaStream {
       frameMaxPhase = -2;
       if (Config.DEV_LUA_STREAM_LOG && now - lastLogNs > 10_000_000_000L) {
          lastLogNs = now;
-         Log.info("lua stream: chunks " + chunks + " deferred " + chunksDeferred + " steps " + steps + " (slack " + slackSteps + ") forced " + forced
+         Log.info("lua stream: chunks " + chunks + " deferred " + chunksDeferred + " whole (meta) " + wholeMeta + " steps " + steps + " (slack " + slackSteps + ") forced " + forced
                + " work " + workNs / 1_000_000L + " ms over " + framesWorked + " frames, budget mean " + (framesWorked > 0 ? budgetNs / framesWorked / 1000 : 0)
                + " us, chunk latency mean " + (chunksDeferred > 0 ? latencyNs / chunksDeferred / 1_000_000L : 0) + " ms max " + latencyMaxNs / 1_000_000L + " reordered picks " + picksReordered + " aged picks " + picksAged
                + " ms; costs us: pre " + PRE.estimate() / 1000 + " square " + SQUARE.estimate() / 1000 + " mid " + MID.estimate() / 1000 + " loot " + LOOT.estimate() / 1000

@@ -8838,6 +8838,19 @@ registered sprite name, in which case the stock walk calls nothing). `pzoptLoadP
 public `pzoptHandOff(chunk)` calls the private `pzoptHandOffChunk`. `processAllLoadGridSquare` (the loading screen) first
 finishes the loading chunk (`LuaStream.finishAll`), `Dispose` resets it.
 
+Drying racks lost every component (2026-12-06, Discord / Reddit "drying racks not interactable", reports from
+2026-11-09): a chunk unloaded while a workstation runs moves the object's components into a `MetaEntity` and leaves a
+`MetaTag` on the object; when the chunk comes back, `GameEntityManager.RegisterEntity` (from `addToWorld` in the square
+loop) removes the tag and takes the components back from the `MetaEntity` stored under its id, or keeps none when there is
+no `MetaEntity` there. Stock's `CraftLogicSystem.updateSimulation` removes a drying `MetaEntity` whose square is loaded
+(`isDetachedFromWorld`: for a `MetaEntity`, `square != null`). Stock sets the chunk into the chunk map and adds its objects
+to the world in one call, so no entity tick sees that state; a streamed hand-off leaves the chunk's squares in the map with
+its objects not yet added for a few frames, the entity tick removed the drying rack's `MetaEntity`, and the rack came back
+with no component at all (only Disassemble in its menu, no window, saved that way). `LuaStream.defer` now hands a chunk off
+whole, the stock way, when an object or static moving object of it carries a `MetaTag` (`LuaStream.hasMetaTag`; counted
+as `whole (meta)` on the `devLuaStreamLog` line). A rack that already lost its components stays broken: disassemble and
+rebuild it.
+
 `MethodCaller.call` times every Lua -> Java call inside the two events when `devLuaStreamJava` is on (`pzopt.LuaStreamJava`,
 off by default: one boolean test otherwise).
 
