@@ -916,6 +916,7 @@ public final class GameWindow {
 
    private static void frameStep() {
       long startTime = System.nanoTime();
+      pzopt.Pacing.frameStepEnter(startTime); // pzopt: a mod's own game loop (Viewpoint's fixed tick) skips mainThreadStep's step start (#124)
       IsoCamera.frameState.frameCount++;
       IsoCamera.frameState.updateUnPausedAccumulator();
 

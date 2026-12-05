@@ -9585,3 +9585,18 @@ the game revision javac inlined from `GitVersion.REVISION` (three `ldc` sites in
 three literals `"1abdfefce2"` became `"a394c913e1"`; nothing else changed. Rebuilt against the RC2 jar (build b9): bytecode
 audit 9,623 unedited methods compared, 1,004 edited skipped, 0 mismatches; `scripts/test.sh` passes. `decompiled/` and the
 Vineflower base are still the RC1 trees (not re-run), so a change RC2 made outside the overridden classes has not been read.
+
+## A frame step another mod's game loop runs (2026-12-05, issue #124, Project Viewpoint 0.1.7): `GameWindow.frameStep`
+
+`frameStep` now calls `pzopt.Pacing.frameStepEnter(startTime)` first. The game's limiter (`GameWindow.mainThreadStep`) calls
+`Pacing.stepStart` before every `frameStep`; Project Viewpoint 0.1.7 skips `mainThreadStep` (a ZombieBuddy `@Patch.OnEnter(skipOn
+= true)` advice, `viewpoint.Patch_MainStep` -> `TickHooks.mainStep` -> `FixedTick`) and calls `frameStep` through a method handle
+from its own fixed tick. No step start then ran, so every per-step state froze at the last limiter step: when that step was heavy
+(burstGovernor), `Pacing.heavyAddHold` held every zombie's 3D model add for good (`zombieModelAddHeavyEvery`); the isometric
+renderer still drew the atlas sprite, Viewpoint's 3D renderer skips a character without an active model, so the zombies were
+invisible in first / third person and came back in iso (reporter's counters: heavy steps flat at 26381 while "heavy-step add
+holds" rose with "model adds deferred"). `stepStartNs` aged too (LuaTick saw every step as a spike) and `LuaZombie.frameStart`
+kept its last plan. `frameStepEnter` starts a step when none is open, as an uncapped one (no cap slot: never heavy, never
+queued), and logs `pacing: GameWindow.frameStep runs without the game's limiter step` once; a step the limiter opened is
+left alone, so the game's own loop is unchanged. Test: `tests/pzopt/PacingForeignStepTest` (fails without the call: 0 of 20
+steps started). Not run in game: Viewpoint 0.1.7 pins the Build 42.22.2 jar by SHA-256 and keeps first person off on 42.23.
