@@ -42,7 +42,29 @@ public final class SimInterp {
    private SimInterp() {
    }
 
-   public static final boolean ENABLED = Config.SIM_INTERP && Config.SIM_RATE_HZ > 0;
+   /** simInterp with the cap configured; both keys are live since 2026-12-06 (GtwLive): read per step and per frame. */
+   public static boolean enabled() {
+      return Config.SIM_INTERP && Config.SIM_RATE_HZ > 0;
+   }
+
+   /**
+    * simInterp / simRateHz switched off while the game runs (game thread, from {@link #afterStep} or {@link #beforeRender}
+    * once the keys read off): the tracks of every character and vehicle and the camera's last two steps are dropped, so
+    * nothing is held for objects that leave the cell meanwhile and a later switch-on starts clean (every object new: drawn
+    * where the simulation has it until its second step). Never while a blend is shown (afterRender has run first).
+    */
+   private static void dropTracks() {
+      if (!recorded) {
+         return;
+      }
+      recorded = false;
+      TRACKS.clear();
+      lastStepNs = prevStepNs = 0L; // alpha() shows the latest state until two steps are known
+      camStamp = camPrevStamp = Long.MIN_VALUE / 2; // the camera blends again once two steps after the switch are recorded
+      camPX = camPY = camCX = camCY = 0f;
+   }
+
+   private static boolean recorded; // afterStep has recorded since the last dropTracks
    static final float JUMP = 1.5f;
    static final float CAM_JUMP = 400f;
 
@@ -122,9 +144,14 @@ public final class SimInterp {
 
    /** SimCap.exitStep (game thread, the step done, the frame's values back): record the step's states. */
    public static void afterStep(long stepNs) {
-      if (!ENABLED || broken || IsoWorld.instance == null || IsoWorld.instance.currentCell == null) {
+      if (!enabled()) {
+         dropTracks();
          return;
       }
+      if (broken || IsoWorld.instance == null || IsoWorld.instance.currentCell == null) {
+         return;
+      }
+      recorded = true;
       stamp++;
       prevStepNs = lastStepNs;
       lastStepNs = stepNs;
@@ -211,7 +238,11 @@ public final class SimInterp {
    }
 
    private static void blend(long frameStartNs) {
-      if (!ENABLED || broken || !SimCap.activeNow() || !SimCapAb.interpOn() || IsoWorld.instance == null || IsoWorld.instance.currentCell == null) {
+      if (!enabled()) {
+         dropTracks(); // afterRender ran at the top of beforeRender: nothing blended is on show
+         return;
+      }
+      if (broken || !SimCap.activeNow() || !SimCapAb.interpOn() || IsoWorld.instance == null || IsoWorld.instance.currentCell == null) {
          return;
       }
       float a = alpha(frameStartNs, prevStepNs, lastStepNs, SimCap.intervalNs());

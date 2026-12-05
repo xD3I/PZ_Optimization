@@ -25,10 +25,15 @@ public final class SimCap {
    }
 
    static final int[] CYCLE = parseCycle(Config.DEV_SIM_RATE_CYCLE);
-   /** The key is configured at all (a fixed rate or a cycle). */
-   public static final boolean CONFIGURED = Config.SIM_RATE_HZ > 0 || CYCLE.length > 0;
-   /** The per-frame log is written (pzopt-simcap.out). */
-   public static final boolean LOG = CONFIGURED || Config.DEV_SIM_CAP_LOG || Config.DEV_SIM_MOTION_LOG;
+   /** The key is configured at all (a fixed rate or a cycle). simRateHz is live since 2026-12-06 (GtwLive): read per frame. */
+   public static boolean configured() {
+      return Config.SIM_RATE_HZ > 0 || CYCLE.length > 0;
+   }
+
+   /** The per-frame log is written (pzopt-simcap.out): while the cap is configured, or with its dev keys. */
+   public static boolean log() {
+      return configured() || Config.DEV_SIM_CAP_LOG || Config.DEV_SIM_MOTION_LOG;
+   }
 
    /**
     * The step decision, pure (unit-tested): a debt accumulator in nanoseconds. Each frame adds its length; a frame steps
@@ -71,6 +76,7 @@ public final class SimCap {
    }
 
    private static final Pacer PACER = new Pacer();
+   private static boolean idle; // the key was off (frameStart returned at once) since the last frame that passed through it
    private static boolean active; // this frame is under the cap
    private static boolean step = true; // this frame runs the simulation step
    private static boolean inStep;
@@ -134,19 +140,26 @@ public final class SimCap {
 
    /** GameWindow.frameStep, game thread, right after FPSTracking: does this frame step the simulation. */
    public static void frameStart() {
-      if (!CONFIGURED && !LOG) {
+      // simRateHz live (2026-12-06): this is the switch-over point. A rate set while the game runs is taken here, a new rate
+      // starts from a step (PACER.reset below); a rate set to 0 makes this frame (and every one after it) step as stock, the
+      // values of a step in progress given back first (exitStep), the frozen generator / vision cone dropped (frameEnd).
+      boolean log = log();
+      if (!configured() && !log && !active && !inStep) {
+         idle = true; // every frame steps as stock without passing here: lastStepNs / STEP_FPS go stale
          return;
       }
+      boolean resume = idle; // the first frame after such a stretch: its step is the stock step of this frame (below)
+      idle = false;
       long now = System.nanoTime();
       exitStep(); // a step whose exit was skipped (pause toggled between frameStart and logic) gives its values back
       frameStartNs = now;
-      frameCpuStart = LOG ? THREADS.getCurrentThreadCpuTime() : 0L;
+      frameCpuStart = log ? THREADS.getCurrentThreadCpuTime() : 0L;
       logicNs = renderNs = 0L;
       long ms = System.currentTimeMillis();
       if (cycleT0 == 0L) {
          cycleT0 = ms;
       }
-      int hz = CONFIGURED ? rateAt(ms, cycleT0, CYCLE, Config.SIM_RATE_HZ, Config.DEV_SIM_RATE_CYCLE_MS) : 0;
+      int hz = configured() ? rateAt(ms, cycleT0, CYCLE, Config.SIM_RATE_HZ, Config.DEV_SIM_RATE_CYCLE_MS) : 0;
       boolean on = hz > 0 && Overrides.enabled() && !zombie.network.GameClient.client && !zombie.network.GameServer.server
          && zombie.GameWindow.isIngameState() && !zombie.GameTime.isGamePaused() && SimCapAb.on()
          && (FrameCap.uncappedNow() || FrameCap.lockNow() > hz); // a limiter at or below the cap: every frame steps (exactly inert)
@@ -165,10 +178,10 @@ public final class SimCap {
          step = PACER.decide(now, 1_000_000_000L / hz);
       }
       if (step) {
-         stepDtNs = lastStepNs == 0L ? 0L : now - lastStepNs;
+         stepDtNs = lastStepNs == 0L || resume ? 0L : now - lastStepNs;
          lastStepNs = now;
          double fps = stepDtNs > 0L ? 1.0E9 / (double)stepDtNs : (double)zombie.GameWindow.averageFPS;
-         if (!stepFpsSeeded) {
+         if (!stepFpsSeeded || resume) {
             java.util.Arrays.fill(STEP_FPS, fps);
             stepFpsSeeded = true;
          }
@@ -180,6 +193,9 @@ public final class SimCap {
          }
          stepAvgFps = (float)(sum / STEP_FPS.length);
          stepMult = multiplierFor(stepDtNs);
+         if (resume) {
+            stepMult = frameMult; // the frames before stepped every frame (cap off): this step covers this frame alone, as stock
+         }
          if (active && Config.SIM_STEP_NOMINAL && nominalStep(stepDtNs, 1_000_000_000L / hz)) {
             // the pacer steps on frame boundaries, so a step's measured gap is off by up to a frame (sd 0.73 ms against a
             // locked game's 0.28 at 60 Hz); its debt keeps the steps at hz a second, so each takes its nominal 1/hz s
@@ -189,7 +205,7 @@ public final class SimCap {
          steps++;
       }
       frames++;
-      if (CONFIGURED && ms - lastInfoMs > 10_000L) {
+      if (configured() && ms - lastInfoMs > 10_000L) {
          lastInfoMs = ms;
          Log.info("sim cap: rate " + hzNow + " Hz (configured " + Config.SIM_RATE_HZ + (CYCLE.length > 0 ? ", cycle " + Config.DEV_SIM_RATE_CYCLE : "") + "), " + steps + " steps in "
             + frames + " frames so far, lockFps " + zombie.core.PerformanceSettings.getLockFPS() + ", generator restored before " + freezeRestores + " steps");
@@ -402,7 +418,7 @@ public final class SimCap {
 
    /** GameWindow.frameStep: a section starts (0 without the log). */
    public static long t() {
-      return LOG ? System.nanoTime() : 0L;
+      return log() ? System.nanoTime() : 0L;
    }
 
    /** GameWindow.frameStep's finally: one row for this frame. */
@@ -414,7 +430,7 @@ public final class SimCap {
          frozen = false;
       }
       SimLeak.frameEnd(active, step);
-      if (!LOG || frameStartNs == 0L) {
+      if (!log() || frameStartNs == 0L) {
          return;
       }
       if (zombie.iso.IsoWorld.instance == null || zombie.iso.IsoWorld.instance.currentCell == null) {

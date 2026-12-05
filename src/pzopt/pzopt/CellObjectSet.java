@@ -33,9 +33,14 @@ public final class CellObjectSet extends HashSet<IsoMovingObject> {
    private static Field field;
    private static boolean failed;
 
-   /** IsoCell's constructor (via IsoChunkMap's): the cell's objectList becomes a CellObjectSet while it is empty. */
+   /**
+    * IsoCell's constructor (via IsoChunkMap's): the cell's objectList becomes a CellObjectSet while it is empty. Whatever the
+    * keys (2026-12-06): animalLosSnapshot / animalLosSnapshotExact apply while the game runs (GtwLive) and the exact snapshot
+    * reads the add counter, but the cell is made once per load; the subclass grows and iterates exactly as the stock set, so a
+    * cell whose readers are all off behaves as stock.
+    */
    public static void install(IsoCell cell) {
-      if (failed || cell == null || !Config.ANIMAL_LOS_WALK && !(Config.ANIMAL_LOS_SNAPSHOT && Config.ANIMAL_LOS_SNAPSHOT_EXACT) || !Overrides.enabled()) { // gtw-islands: animalLosSnapshotExact reads its add counter too
+      if (failed || cell == null || !Overrides.enabled()) { // gtw-islands: animalLosSnapshotExact reads its add counter too
          return;
       }
       try {

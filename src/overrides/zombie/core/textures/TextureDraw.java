@@ -414,7 +414,7 @@ public final class TextureDraw {
       texd.type = TextureDraw.Type.StartShader;
       texd.a = iD;
       texd.pzoptVDStart = false; // pzopt: tileVertexDepth (TileBatch sets it on its own starts)
-      if (texd.drawer != null && (pzopt.Config.TILE_RECORD_PARALLEL || pzopt.Config.BAKE_RECORD_PARALLEL)) { // pzopt: (gtw-record) with a recorder on, a start without uniforms has no chain
+      if (texd.drawer != null && (pzopt.Config.TILE_RECORD_PARALLEL || pzopt.TileRecord.everOn || pzopt.Config.BAKE_RECORD_PARALLEL)) { // pzopt: (gtw-record) with a recorder on (tileRecordParallel: on now or at any point of the session, live since 2026-12-06), a start without uniforms has no chain
          pzopt.TileBatch.staleDrawer(texd, iD); // pzopt: dev count / log of where a slot object still held one
          texd.drawer = null; // pzopt: (a recorder's entry, a slot a check rolled back, a fold's dropped entry: the render thread would apply it, postRender release it again)
       } // pzopt

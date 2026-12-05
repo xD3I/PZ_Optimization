@@ -61,6 +61,15 @@ public final class ZombieLadder {
    private static volatile int groupTicks; // ZombieGroupManager's tick-0 frames so far
    private static volatile int groupTickFrame = Integer.MIN_VALUE / 2; // FrameTick.frame() of the latest one
    private static volatile int offPermille;
+   // the tuning keys as this frame took them (live since 2026-12-06, GtwLive): every worker's adjust() and the cull of one
+   // frame read one value even when the player changes the key meanwhile
+   private static volatile int nearFrame = Config.ZOMBIE_LADDER_NEAR;
+   private static volatile int offTierFrame = Config.ZOMBIE_OFFSCREEN_TIER;
+   private static volatile int maxDropFrame = Config.ZOMBIE_LADDER_MAX_DROP;
+   // the previous frame's modes (live switch-over, see liveEdges)
+   private static boolean wasActive;
+   private static boolean wasLadder;
+   private static boolean wasLod;
    /** fill() records: a mode or the census is on this frame */
    private static boolean track;
    private static volatile int floorDrop;
@@ -201,7 +210,8 @@ public final class ZombieLadder {
          int prevF = z.pzoptLadderFrame == frame - 1L ? z.pzoptLadderPrev : -1;
          return LEVELS[latch(prevF, target, minSim.ordinal(), true, frame, z.getID())];
       }
-      if (drawn && target == FULL && distance > Config.ZOMBIE_LADDER_NEAR && (ladderFrame || floorFrame || offFrame)) {
+      int offTier = offTierFrame;
+      if (drawn && target == FULL && distance > nearFrame && (ladderFrame || floorFrame || offFrame)) {
          if (z.pzoptLadderSeen == cullStamp) { // on screen in the last cull pass: a drawn 3D zombie
             int drop = 0;
             if (ladderFrame && z.pzoptLadderStamp == cullStamp) {
@@ -212,12 +222,12 @@ public final class ZombieLadder {
             }
             target = Math.max(minSim.ordinal(), FULL - drop);
          } else if (offFrame || ladderFrame && offPicked(z.getID(), offPermille)) { // off screen
-            target = Math.max(minSim.ordinal(), Config.ZOMBIE_OFFSCREEN_TIER);
+            target = Math.max(minSim.ordinal(), offTier);
          }
-      } else if (!drawn && ladderFrame && z.pzoptLadderSeen == cullStamp && target < Config.ZOMBIE_OFFSCREEN_TIER) {
+      } else if (!drawn && ladderFrame && z.pzoptLadderSeen == cullStamp && target < offTier) {
          // on screen but drawn as a flat sprite (past the 3D cap, which the ladder's last segment lowers): stock gives it its
          // minimum tier, where on 42.23 it covers about half the ground; the ladder gives it zombieOffscreenTier
-         target = Config.ZOMBIE_OFFSCREEN_TIER;
+         target = offTier;
       } else if (!latchFrame) {
          return sim;
       }
@@ -236,7 +246,9 @@ public final class ZombieLadder {
          row(dt);
       }
       tiersFrame = LadderAb.on(LadderAb.TIERS);
-      if (!active()) {
+      boolean on = active();
+      boolean warmup = liveEdges(now, on);
+      if (!on) {
          ladderFrame = false;
          floorFrame = false;
          offFrame = false;
@@ -284,15 +296,85 @@ public final class ZombieLadder {
       floorFrame = Config.ZOMBIE_RATE_FLOOR && LadderAb.on(LadderAb.FLOOR);
       offFrame = Config.ZOMBIE_OFFSCREEN_MIN && LadderAb.on(LadderAb.OFFSCREEN);
       latchFrame = Config.ZOMBIE_TIER_LATCH && LadderAb.on(LadderAb.LATCH);
-      offPermille = Math.round(offShare(level, Config.ZOMBIE_LADDER_MAX_DROP) * 1000.0F);
+      nearFrame = Config.ZOMBIE_LADDER_NEAR;
+      offTierFrame = Config.ZOMBIE_OFFSCREEN_TIER;
+      maxDropFrame = Config.ZOMBIE_LADDER_MAX_DROP;
+      offPermille = Math.round(offShare(level, maxDropFrame) * 1000.0F);
       forceFrame = Config.DEV_LADDER_FORCE_TIER >= 0 && LadderAb.on(LadderAb.FORCE);
       sepFrame = Config.ZOMBIE_SEPARATE_SCALE && LadderAb.on(LadderAb.SEPARATE);
       groupFrame = Config.ZOMBIE_GROUP_TICK && LadderAb.on(LadderAb.GROUP);
+      if (warmup) { // the first frame after the modes were all off: no tier change until a cull pass and a fill have run
+         ladderFrame = floorFrame = offFrame = latchFrame = forceFrame = false;
+      }
       anyFrame = ladderFrame || floorFrame || offFrame || latchFrame || forceFrame;
       if (now - lastLogNs >= LOG_NS) {
          lastLogNs = now;
          Log.info(describe());
       }
+   }
+
+   /**
+    * The keys are live since 2026-12-06 (GtwLive): this frame's modes against the last frame's, on the game thread at
+    * MovingObjectUpdateScheduler.startFrame, before any zombie is filed for the frame (the switch-over point). Returns true
+    * for a warm-up frame.
+    * <ul>
+    * <li>every mode off -> one on: the controllers start as at boot (level 1, empty windows, no floor drop, a full decision
+    * window before the first decision) and the frame is a warm-up: the cull stamps and the latch's per-zombie record were not
+    * kept while everything was off, so this frame files every zombie at stock's tier while the cull and the fill record;</li>
+    * <li>zombieLadder off (or on): its level goes back to 1, so its drops and its model cap end (or start) at stock;</li>
+    * <li>pzopt.ZombieLod stops being active (the ladder drove it and zombieLodDynamic is off): every zombie's crossfade is
+    * dropped (model alpha 1, no sprite under it), since nothing advances or ends a fade once the cull loop is stock.</li>
+    * </ul>
+    * One that only turns off goes back to stock at once: the frame's flags are false and adjust() returns stock's tier.
+    */
+   static boolean liveEdges(long now, boolean on) {
+      boolean ladder = on && Config.ZOMBIE_LADDER;
+      boolean warmup = false;
+      if (on && !wasActive) {
+         level = 1.0F;
+         climbAfterNs = 0L;
+         stepCount = 0;
+         intervalCount = 0;
+         recentN = 0;
+         floorDrop = 0;
+         lastDecideNs = now;
+         warmup = !track; // the cull kept running while everything was off only with devLadderCensus
+      } else if (ladder != wasLadder) {
+         level = 1.0F;
+         climbAfterNs = 0L;
+         stepCount = 0;
+      }
+      if (on != wasActive || ladder != wasLadder) {
+         announced = false; // the next active frame logs the settings
+      }
+      wasActive = on;
+      wasLadder = ladder;
+      boolean lod = ZombieLod.active();
+      if (wasLod && !lod) {
+         ZombieLod.dropFades();
+      }
+      wasLod = lod;
+      return warmup;
+   }
+
+   /** tests/pzopt/GtwLiveTest: the controller state liveEdges resets ("level floorDrop steps intervals recent"). */
+   static String stateForTest() {
+      return level + " " + floorDrop + " " + stepCount + " " + intervalCount + " " + recentN;
+   }
+
+   /** tests/pzopt/GtwLiveTest: a controller mid-run (a lowered level, a floor drop, samples in the windows). */
+   static void setStateForTest(float lv, int fd, boolean track) {
+      level = lv;
+      floorDrop = fd;
+      stepCount = 3;
+      intervalCount = 3;
+      recentN = 3;
+      ZombieLadder.track = track;
+   }
+
+   /** A ladder key changed while the game runs (GtwLive): the next frame logs the settings line again. */
+   static void keyChanged() {
+      announced = false;
    }
 
    private static void decide(long now) {
@@ -318,14 +400,14 @@ public final class ZombieLadder {
          java.util.Arrays.sort(intervals, 0, intervalCount);
          double slow = intervals[Math.min(intervalCount - 1, (int)(intervalCount * 0.75))]; // the window's slower frames
          lastFps = 1.0e9 / slow;
-         floorDrop = floorDropFor(lastFps, Config.ZOMBIE_RATE_FLOOR_HZ, floorDrop, Config.ZOMBIE_LADDER_MAX_DROP);
+         floorDrop = floorDropFor(lastFps, Config.ZOMBIE_RATE_FLOOR_HZ, floorDrop, maxDropFrame);
       }
       intervalCount = 0;
    }
 
    /** pzopt.ZombieLod.update while zombieLadder drives the models: its level. */
    public static float modelLevel() {
-      return modelLevel(level, Config.ZOMBIE_LADDER_MAX_DROP);
+      return modelLevel(level, maxDropFrame);
    }
 
    private static IsoZombie[] occ = new IsoZombie[1024];
@@ -345,7 +427,7 @@ public final class ZombieLadder {
          occ = new IsoZombie[n + 256];
          vis = new IsoZombie[n + 256];
       }
-      float near = Config.ZOMBIE_LADDER_NEAR;
+      float near = nearFrame;
       for (int i = 0; i < n; i++) {
          IsoZombie z = withModel.get(i);
          z.pzoptLadderSeen = stamp;
@@ -379,7 +461,7 @@ public final class ZombieLadder {
          cullStamp = stamp;
          return;
       }
-      int[] counts = dropCounts(level, eligible, Config.ZOMBIE_LADDER_MAX_DROP);
+      int[] counts = dropCounts(level, eligible, maxDropFrame);
       int r = 0;
       for (int i = nOcc - 1; i >= 0; i--, r++) {
          occ[i].pzoptLadderDrop = dropAt(r, counts);

@@ -22,8 +22,23 @@ public final class BatchStats {
    }
 
    public static final boolean ON = Config.DEV_BATCH_STATS;
-   /** FrameBatch looks the call site up (the instrument or the inline threshold needs it). */
-   public static final boolean TRACK = ON || Config.BATCH_INLINE;
+   /** FrameBatch looks the call site up (the instrument or the inline threshold needs it); batchInline is live (GtwLive). */
+   public static boolean track() {
+      return ON || Config.BATCH_INLINE;
+   }
+
+   /**
+    * batchInline changed while the game runs (GtwLive, game thread: every site field is the game thread's). Every site forgets
+    * its estimates, so a batchInline switched on starts as on a fresh launch (each site fans out until it has measured both its
+    * serial and its fanned-out cost) and nothing measured in an earlier on-period decides; off, FrameBatch no longer asks.
+    */
+   static void inlineChanged() {
+      for (Site s : SITES) {
+         s.estNs = -1.0;
+         s.parNs = -1.0;
+         s.sinceProbe = 0;
+      }
+   }
    /** The per-frame fb_* columns are kept (pzopt-gtab.out rows are written). */
    public static final boolean COLS = ON || GtAb.TIMING;
 
@@ -168,7 +183,7 @@ public final class BatchStats {
 
    /** Pacing.stepStart: a frame begins. */
    public static void frame() {
-      if (!TRACK && !COLS) {
+      if (!track() && !COLS) {
          return;
       }
       frame++;
