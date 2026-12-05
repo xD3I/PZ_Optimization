@@ -530,6 +530,7 @@ public final class Config {
    public static final boolean BAKE_RECORD_LEAD = bool("bakeRecordLead", true); // bakeRecordParallel: the game thread records the first level itself right after the dispatch (the first level the chunk loop splices; a worker took about as long to wake and record it, and the game thread waited)
    public static final int DEV_BAKE_RECORD_CHECK = Math.max(0, integer("devBakeRecordCheck", 0)); // dev: bakeRecordParallel, every Nth frame each recorded level's stock draw runs first on the game thread, is rolled back, and is compared entry by entry with the spliced list (console "bake record check")
    public static final boolean DEV_BAKE_RECORD_SERIAL = bool("devBakeRecordSerial", false); // dev: bakeRecordParallel, every unit recorded on the game thread at its splice (the machinery and its overhead without workers)
+   public static final boolean DEV_BAKE_RECORD_TRACE = bool("devBakeRecordTrace", false); // dev: devBakeRecordCheck, on a checked frame every lazy light refresh and every bake floor / object draw from the prediction to the chunk loop's end is logged with its thread / phase / time; each difference the check finds prints what the recording and the stock re-run read and every refresh of the square, and is classified (pzopt.BakeTrace, gtw-record 2026-12-04)
    public static final int BAKE_CAP_US =Math.max(0, integer("bakeCapUs", 0)); // bakeScheduler: the game-thread time a frame's bakes may take beyond the must class, in us (0 = off): arrivals, overdue and budgeted grants together stop at the number that fits, from the measured cost of a grant (EWMA of the chunk loop's time per grant); at least one a frame. It replaces the overdue tier's own count cap (bakeFrameBudgetHard) as the burst limit
    public static final int DEV_BAKE_HOLD_FRAMES = Math.max(0, integer("devBakeHoldFrames", 0)); // dev: bakeScheduler, frames in blocks of N; every other block grants only the must class (no arrivals, overdue or budget): a within-run A/B of the bakes' cost on the frame (pzopt-bakes.out t rows carry the block, harness/bake-times.py splits by it)
    /** bakeScheduler: longest wait (frames) per class before a level jumps the queue. */
@@ -742,6 +743,18 @@ public final class Config {
    public static final boolean ANIMATOR_PARALLEL = bool("animatorParallel", true); // the zombies' animator, move deltas and model update (track tick) run on the frame workers after the transition evaluation, anim events captured and dispatched on the game thread in order; a zombie whose animator fires an event, or whose anim states read a side-effecting variable callback, finishes on the game thread (pzopt.AnimParallel; IsoGameCharacter, IsoZombie, AnimationTrack, AnimationMultiTrack overrides)
    public static final boolean ANIMATOR_PIPELINE = bool("animatorPipeline", true); // animatorParallel: the workers alone run the animator batch while the game thread dispatches each zombie's events in order as soon as its task is done (instead of taking tasks itself)
    public static final int FRAME_SPIN_US = Math.max(0, integer("frameSpinUs", 0)); // how long a frame worker spins for the next batch before parking (pzopt.FrameBatch); 0 = park at once
+   public static final boolean DEV_BATCH_STATS = bool("devBatchStats", false); // dev (gtw-fanout 2026-12-04): per call site of pzopt.FrameBatch over the route window: tasks per batch, wall, the game thread's own share, its join wait, the wake cost, the first / last worker's arrival; sampled per-frame batch sequences (pzopt.BatchStats, pzopt-batches.out)
+   public static final int DEV_BATCH_STATS_FRAMES = Math.max(0, integer("devBatchStatsFrames", 30)); // devBatchStats: how many route frames (one every devBatchStatsEvery) have their batch sequence written out
+   public static final boolean DEV_WAIT_STATS = bool("devWaitStats", false); // gtw-fanout follow-up: every ShortWait slice timed (asked / slept) per call site and the frame hand-off's wait and wake latency; pzopt-waits.out + GtAb w_* columns (pzopt.WaitStats, dev only)
+   public static final boolean WAIT_WAKE = bool("waitWake", false); // gtw-fanout follow-up: the zombie pipeline's per-item waits (AnimParallel.waitEval / waitDone, ActionEval.settle) register their thread after the spin and the completing worker unparks it (pzopt.ShortWait.arm / signal)
+   public static final int WAIT_TIMER_SLACK_NS = Math.max(0, integer("waitTimerSlackNs", 0)); // gtw-fanout follow-up: a thread taking ShortWait slices sets its Linux timer slack to this many ns (prctl PR_SET_TIMERSLACK; the default slack is 50 us, so a 20 us park sleeps ~60-80 us); 0 = untouched; no effect off Linux (pzopt.TimerSlack)
+   public static final int DEV_BATCH_STATS_EVERY = Math.max(1, integer("devBatchStatsEvery", 100)); // devBatchStats: route frames between two sampled batch sequences
+   public static final boolean BATCH_INLINE = bool("batchInline", false); // gtw-fanout (2026-12-04): a frame batch whose estimated serial cost (the game thread's ns per task of that call site in earlier batches, times its task count) is under both batchInlineUs and what fanning out that site cost the game thread lately (wake + help + own tasks + join wait; every 32nd batch of an inlined site fans out to keep that current), or that has at most batchInlineTasks tasks, runs on the game thread alone in index order without waking the workers (a schedule the pool already allows: the game thread claiming every task); asynchronous batches of plain fork-join users are left for their join (pzopt.FrameBatch, pzopt.BatchStats)
+   public static final int BATCH_INLINE_US = Math.max(0, integer("batchInlineUs", 50)); // batchInline: a batch never runs inline when its estimated serial cost exceeds this, in microseconds (below it, it runs inline when that cost is under what fanning out the same site cost the game thread lately)
+   public static final int BATCH_INLINE_TASKS = Math.max(0, integer("batchInlineTasks", 0)); // batchInline: a batch of at most this many tasks runs inline whatever its estimate (0 = by the estimate only)
+   public static final boolean BATCH_WAKE_DIRECT = bool("batchWakeDirect", false); // gtw-fanout (2026-12-04): the frame workers park alone (LockSupport) instead of on one monitor, and a batch of n tasks wakes min(workers, n - 1) of them as a binary tree (the dispatcher wakes two, each woken worker two more) instead of notifyAll handing the monitor from waiter to waiter (pzopt.FrameBatch)
+   public static final boolean BATCH_JOIN_WAKE = bool("batchJoinWake", false); // gtw-fanout (2026-12-04): a frame-batch join that outlives its spin is woken by the thread that finishes the batch's last task, instead of sleeping out a 20 us park (60-80 us on Linux with the timer slack) (pzopt.FrameBatch)
+   public static final boolean BATCH_INLINE_ASYNC = bool("batchInlineAsync", true); // batchInline: asynchronous batches too (only the plain fork-join users: ActionEval, AnimBatch, AnimParallel, SeparateBatch, RenderPrep, PlayerLosBatch, UpdateBatch); their tasks then run at the join or in helpOne
    public static final String SHORT_WAIT = string("shortWait", "auto"); // the per-frame joins' short waits (pzopt.ShortWait): auto = yield on Windows (a 20 us park sleeps >= 1 ms there), park elsewhere; yield / park force one
    public static final boolean GUARDED_CALLBACKS = bool("guardedCallbacks", true); // bHasTarget / shouldSprint / bPassengerExposed are read on the workers like pure callbacks; their rare side effect throws there and falls back to the game thread (pzopt.ActionEval.GUARDED_CALLBACKS)
    public static final boolean POOL_STATS_BATCHED = bool("poolStatsBatched", true); // the frame workers tally the game's pool statistics counters (shared AtomicDouble CAS loops) per thread and publish them once per batch (pzopt.PoolStats; PerformanceStatistic override)
@@ -802,6 +815,18 @@ public final class Config {
    public static final boolean POSTUPDATE_NOOP_SKIP = bool("postupdateNoopSkip", true); // zombie redesign, with postupdateParallel: a computed zombie whose square move is the stock call with its own square (already in its list) commits nothing in the loop
    public static final boolean POSTUPDATE_FUSE = bool("postupdateFuse", true); // zombie redesign: a zombie with no target queued for the transition evaluation starts it on the frame workers at once, during the postupdate loop, and when the evaluation changes no state the same task runs its context update and its animator and model update (pzopt.ActionEval stream); the game thread then only finishes it in order
    public static final boolean LUA_SILENT_SKIP = bool("luaSilentSkip", true); // zombie redesign: a batched zombie's OnZombieUpdate is not captured for the replay while no Lua function listens to that event (checked when the entity flight opens; pzopt.UpdateBatch)
+   /**
+    * gtw-lua (2026-12-04): luaSilentSkip armed on the combined entity flight (UpdateBatch.dispatchCombined) as well. Only
+    * dispatchAsync and the stream flight called checkSilent; the combined flight, the 42.23 default path, never did
+    * (pzopt-bench.out: luaSilent frames=0 with combinedFrames=6176), so every batched zombie's OnZombieUpdate was captured
+    * and replayed into an event without listeners (1,700 a frame on Louisville). Off by default.
+    */
+   public static final boolean LUA_SILENT_COMBINED = bool("luaSilentCombined", false);
+   /**
+    * gtw-lua (2026-12-04), dev rig: the silent skip's records are captured anyway and the replay counts each one that would
+    * have reached a listener (pzopt-bench.out "luaSilent ... check ok=N diff=M"; diff must be 0 for the skip to be exact).
+    */
+   public static final boolean DEV_LUA_SILENT_CHECK = bool("devLuaSilentCheck", false);
    public static final boolean POSTUPDATE_ELIGIBLE_ON_WORKER = bool("postupdateEligibleOnWorker", true); // zombie redesign, with postupdateParallel: the movement batch's eligibility test runs in each zombie's task on the workers instead of in the game thread's scan (pzopt.PostupdateBatch)
    public static final boolean POSTUPDATE_VEHICLE_ON_WORKER = bool("postupdateVehicleOnWorker", true); // zombie redesign, with postupdateParallel: a zombie whose move comes within reach of a vehicle resolves it in its task on the worker (PolygonalMap2's lock, polygons brought up to date first) instead of leaving its whole movement to the game thread (pzopt.PostupdateBatch)
    // ---- mod Lua on the per-zombie update event (2026-10-25, worktree lua-zombie; pzopt.LuaZombie) ----
@@ -861,10 +886,27 @@ public final class Config {
    public static final int ZOMBIE_LOD_HYSTERESIS = Math.max(0, integer("zombieLodHysteresis", 16)); // zombieLodDynamic: a zombie drawn in 3D keeps its model while it ranks within this many places past the 3D cap (new ones need a place inside it), so the group's edge does not flip while zombies walk or turn into view
    public static final int ZOMBIE_LOD_FADE_MS = Math.max(0, integer("zombieLodFadeMs", 300)); // zombieLodDynamic: a zombie switching between 3D model and flat sprite crossfades over this long (both drawn, the model fading); 0 = the stock instant switch
    public static final int ZOMBIE_LOD_UNCAPPED_FPS = Math.max(0, integer("zombieLodUncappedFps", 0)); // zombieLodDynamic's target while uncapped; 0 = stock detail when uncapped
+   // gtw-ladder (2026-12-04): zombie fidelity under a time budget (pzopt.ZombieLadder). Behaviour changes, off by default, single player only.
+   public static final boolean ZOMBIE_LADDER = bool("zombieLadder", false); // the update tier of each drawn 3D zombie outside zombieLadderNear and the 3D-model cap follow the game thread's frame step against a budget (the cap, or zombieLadderTargetFps uncapped): occluded then farthest zombies drop a tier first (at most zombieLadderMaxDrop), then the model cap falls towards zombieLodMin3d; never below the zombie's own minimum level (getMinimumSimulationLevel)
+   public static final int ZOMBIE_LADDER_TARGET_FPS = Math.max(0, integer("zombieLadderTargetFps", 0)); // zombieLadder's target while uncapped; 0 = no target (stock fidelity uncapped)
+   public static final int ZOMBIE_LADDER_NEAR = Math.max(0, integer("zombieLadderNear", 8)); // zombieLadder / zombieRateFloor: zombies within this many tiles of any player keep stock's update tier
+   public static final int ZOMBIE_LADDER_MAX_DROP = Math.max(0, Math.min(3, integer("zombieLadderMaxDrop", 2))); // zombieLadder / zombieRateFloor: at most this many tiers below full for a drawn 3D zombie (2 = every fourth frame)
+   public static final boolean ZOMBIE_OFFSCREEN_MIN = bool("zombieOffscreenMin", false); // zombies off every player's screen and outside zombieLadderNear update at their minimum tier (usually every 16th frame), as stock does for an off-screen zombie that once had a 3D model; on 42.23 the others (never drawn: doRender stays true, not scene-culled) stay at the full tier above 55 fps
+   public static final int ZOMBIE_OFFSCREEN_TIER = Math.max(0, Math.min(3, integer("zombieOffscreenTier", 2))); // the tier zombieOffscreenMin and the ladder's off-screen segment give (0 = every 16th frame, 1 = 8th, 2 = 4th, 3 = 2nd; never below the zombie's minimum tier; 2 by default: it saves about what 0 saves, ~0.9 ms of game thread in Louisville, without the slowdown): on 42.23 a zombie at the 1/16 tier covers about half the ground it covers at full (stock's own culled zombies too), one at 1/2 the same
+   public static final boolean ZOMBIE_TIER_LATCH = bool("zombieTierLatch", false); // every tier change of a zombie (stock's and the ladder's) made time-exact: a coarser tier only on a frame where its next update is credited exactly the frames elapsed, a finer one (unless its minimum tier, a fight or a ragdoll, asks for it at once) on the frame after its next coarse update, so no frame is lost either (stock switches at once: up to m - 1 frames of a 1/m zombie's movement are dropped each time it goes finer)
+   public static final boolean ZOMBIE_RATE_FLOOR = bool("zombieRateFloor", false); // a drawn 3D zombie outside zombieLadderNear updates every 2nd / 4th frame as long as its own update rate stays at or above zombieRateFloorHz (at 170 fps every 2nd frame, at 240 every 4th); with zombieLadder the floor bounds the ladder's drops instead
+   public static final int ZOMBIE_RATE_FLOOR_HZ = Math.max(1, integer("zombieRateFloorHz", 60)); // zombieRateFloor: the lowest update rate of a drawn zombie
+   public static final boolean DEV_LADDER_CENSUS = bool("devLadderCensus", false); // dev (gtw-ladder): pzopt-ladder.out, per frame the zombies per update tier split into drawn 3D / drawn sprite / not drawn, the updates per tier, the game-thread ns of each tier's bucket loops, the time credited per update against the frames elapsed (the 42.11 speed bug check) and the distance moved per class (harness/ladder.py)
+   public static final int DEV_LADDER_FORCE_TIER = Math.max(-1, Math.min(4, integer("devLadderForceTier", -1))); // gtw-ladder mechanism rig: every zombie at this tier (0 = 1/16 .. 4 = full; never below its minimum tier; -1 = off), alternated in-run with devGtAlternateKeys=zombieForceTier
+   public static final int DEV_LADDER_TRACE_MOD = integer("devLadderTraceMod", 0); // gtw-ladder mechanism rig: with devLadderCensus, every zombie whose id is a multiple of N logs each of its updates to pzopt-ladder-trace.out (0 = off)
+   public static final boolean ZOMBIE_SEPARATE_SCALE = bool("zombieSeparateScale", false); // gtw-ladder (single player): a zombie updated at a coarser tier (every m frames) steps out of an overlap with another character by 1-(7/8)^m of it per update, the share m full-rate updates would have taken, instead of stock's 1/8 per update whatever the tier (off: stock)
+   public static final boolean ZOMBIE_GROUP_TICK = bool("zombieGroupTick", false); // gtw-ladder (single player): ZombieGroupManager acts on an idle zombie only on the one frame a second its tick is 0, so a zombie updated every m frames got its group step (rally to the leader, spread out) once per m seconds on average; with this key it takes the latest tick if it fell in the m frames its update covers (off: stock)
    public static final int ZOMBIE_CHECK_SPREAD = integer("zombieCheckSpread", 0); // experiment: a zombie's thump probe (the "is something thumpable in front of me" grid test) runs on one frame in N, spread by zombie id; 0 or 1 = stock, every frame. It must not cover the visible-to-player test: that one also decides whether the zombie is drawn
    public static final boolean ZOMBIE_CULL_SORT_FAST = bool("zombieCullSortFast", true); // IsoWorld.sceneCullZombies: one relevance score per zombie and a primitive key sort instead of a comparator sort that recomputes both scores per comparison; same order
    public static final boolean LIGHTING_READ_PARALLEL = bool("lightingReadParallel", true); // the pre-pass drain of the lighting queue reads its chunk levels on the frame workers, one task per level (pzopt.LightingBatch; FBORenderCell.pzoptFlushPendingLighting, LightingJNI override); the room-seen / meta hooks are applied by the game thread after the join
    public static final boolean DEV_LIGHTING_READ_CHECK = bool("devLightingReadCheck", false); // dev: after a parallel lighting batch re-read one square in sixteen on the game thread and count squares whose stored fields differ from the native's answer
+   public static final boolean DEV_STREAM_RACE = bool("devStreamRace", false); // dev (gtw-lateapply, 2026-12-04): the rig of the postupdate stream's task failures. A game-thread write into a zombie whose evaluation task is still out after ActionEval.settle (the unsynchronised access) is counted, and the task is held inside its evaluation while the write goes through (ActionContext.setCurrentState releases it in the gap between its clear and its new state, the 2026-10 NPE); every evaluation also reads the context's write count before and after (overlaps). Counts on the action eval log line
+   public static final boolean DEV_SETTLE_OFF = bool("devSettleOff", false); // dev (gtw-lateapply): the control arm of devStreamRace, the shape before the 2026-10-13 fix: ActionEval.settle neither waits for nor runs an out evaluation, and neither it nor resetForReuse finishes a held zombieLateApply apply first. Never in a measurement run
    public static final boolean DEV_ACTION_EVAL_CHECK = bool("devActionEvalCheck", false); // dev: evaluate every batched transition set again on the game thread at apply time and count / log disagreements with the worker's result
    public static final boolean DEV_ACTION_EVAL_UNIT_MULTIPLIER = bool("devActionEvalUnitMultiplier", false); // dev: reproduce the bug fixed on 2026-09-22 (deferred postupdate ran at perObjectMultiplier 1, a reduced-simulation zombie counted each thump up to 16 times)
    public static final boolean SKIN_TRANSFORMS_PRECOMPUTE = bool("skinTransformsPrecompute", true); // the worker that updated a zombie's bones also multiplies them into the skin-transform sets its models used last frame, so the render phase finds them computed (AnimationPlayer.pzoptPrecomputeSkinTransforms; only with animBonesParallel)
@@ -875,6 +917,8 @@ public final class Config {
    public static final boolean ACTION_CONDITION_FAST = bool("actionConditionFast", true); // CharacterVariableCondition: a boolean or int animation variable is compared from its typed getter instead of being printed to a string and parsed back per transition per frame (same result; floats and strings keep the stock path)
    public static final boolean CHAR_DRAW_PREP = bool("charDrawPrep", true); // the characters draw of the render phase: the on-screen zombies' draw data (ModelInstance.updateLights, ModelSlotRenderData.initModel + init, the camera record) built on the pass's own threads before the sequential enqueue pass (pzopt.CharDraw; FBORenderCell.renderMovingObjects, TextureDraw + ModelInstance overrides; the loop also skips the shadow call that returns without drawing for culled atlas zombies); players, animals, vehicles, fake-dead and hand-model zombies keep the stock path
    public static final boolean ZOMBIE_ATLAS_FAST = bool("zombieAtlasFast", true); // a culled zombie drawn as an atlas sprite (no active model, ~1,100 of the 1,600 on-screen objects of the Louisville horde) is drawn through a flat copy of its render chain (IsoZombie.pzoptRenderAtlas: the same tests, writes and sprite call as IsoZombie.render -> IsoGameCharacter.render, without the virtual chain); anything else falls back to the stock chain
+   public static final boolean DEV_CHAR_DRAW_SKIP = bool("devCharDrawSkip", false); // dev oracle (gtw-chars 2026-12-04): the zombies of the moving-objects loop are not drawn (with devGtAlternateKeys=devCharDrawSkip in one half only): the most a recorder of that loop could take off the game thread
+   public static final int DEV_CHAR_DRAW_TIMING = integer("devCharDrawTiming", 0); // dev (gtw-chars 2026-12-04): the moving-objects pass timed per object and kind (atlas / model / stock-chain zombie, animal, vehicle, other), entries written and shadow calls, as a "char timing:" line of the periodic log (pzopt.CharRecord); 2 adds sub-timers inside the flat zombie path
    // game-thread offload pass (2026-09-27, docs/findings-gt-offload-2026-09-27.md)
    public static final boolean RENDER_PREP_PARALLEL = bool("renderPrepParallel", true); // each on-screen character's sun visibility (capsule shadows) and water proximity (reflections) computed on the frame workers while the game thread composites, read where the character is drawn (pzopt.RenderPrep)
    public static final boolean PPL_PACK_PARALLEL = bool("pplPackParallel", true); // pixelLight: the lattice levels of a frame packed on the frame workers, each into its own block (pzopt.PixelLight)
@@ -887,6 +931,8 @@ public final class Config {
    public static final boolean ANIMAL_LOS_WALK = bool("animalLosWalk", false); // tail pass 2026-10-13: IsoAnimal.updateLOS (with animalLosFast) walks an array of the cell set's entries in its iteration order, rebuilt when the set changed (pzopt.CellObjectSet), reading live values; an idle animal (spottedChr null, lastAlerted 0) reads only x / y of zombies farther than 10 squares (their fold tick changes nothing). Exact (devAnimalLosCheck)
    public static final boolean DEV_ANIMAL_LOS_CHECK = bool("devAnimalLosCheck", false); // dev (tail pass): every animalLosWalk walk checked against the stock fold walk's events listed from the live set (pzopt.AnimalLosWalk)
    public static final boolean ANIMAL_LOS_SNAPSHOT = bool("animalLosSnapshot", false); // IsoAnimal.updateLOS (with animalLosFast) scans one per-frame snapshot of the zombies and players (pzopt.AnimalLosSnapshot) instead of walking the cell's whole object set per animal: 10 % of the game thread on the Louisville horde. Zombie positions are the frame's first animal update's (an intended edit)
+   public static final boolean ANIMAL_LOS_SNAPSHOT_EXACT = bool("animalLosSnapshotExact", false); // gtw-islands 2026-12-04, with animalLosSnapshot: the snapshot is built again at the next animal after any in-place update of an entity that is not an animal (a player, a vehicle, a zombie updating in the loop: what could move a zombie between two animals) and whenever the cell's object set changed (pzopt.CellObjectSet's add counter with its size), so every animal reads what the stock walk would read at its own moment; devAnimalLosSnapshotCheck counts any difference (pzopt.AnimalLosSnapshot)
+   public static final boolean DEV_ANIMAL_LOS_SNAPSHOT_CHECK = bool("devAnimalLosSnapshotCheck", false); // dev (gtw-islands): every animalLosSnapshot walk first walks the live object set as the snapshot does and compares entries, zombie positions and filters (and, per animal, the level / near / distance decisions); census line "animal los snapshot check"
    public static final boolean WEATHER_PARTICLES_PARALLEL = bool("weatherParticlesParallel", false); // the weather particle cells built on the frame workers
    public static final boolean BAKE_PREP_PARALLEL = bool("bakePrepParallel", false); // chunk-level bake preparation (render lists, occlusion) on the frame workers (pzopt.BakePrep)
    public static final boolean ZOMBIE_STATS_FOLD = bool("zombieStatsFold", true); // the zombies' distance statistics (walked / ran / crawled) summed in the zombies' order through the update loop and written back once after it, the achievement check once per statistic instead of once per zombie (pzopt.ZombieStats; bitwise the same totals)
@@ -909,6 +955,7 @@ public final class Config {
    public static final int DEV_DRAW_LIST_CHECK = integer("devDrawListCheck", 0); // dev: tileRecordParallel, every Nth frame the stock translucent pass runs first and is rolled back, then the recorded one, compared entry by entry (tile record line of the periodic log)
    public static final boolean TILE_RECORD_LIGHT_ORDER = bool("tileRecordLightOrder", true); // tileRecordParallel (f8-twofix, 2026-10-14): a recorded unit keeps stock's order of the squares' lazy light refreshes (JNILighting.update rewrites the light later draws of the square read): a light switch on a square this lighting pass has not read is asked only the power part of shouldShowOnOverlay by the defer rule (its isSeen refreshed the square before the switch's draw; stock asks after it) and deferred when it could show its overlay, and after a deferred object on such a square the unit's later objects on it are deferred too (the deferred one's stock code refreshes at the splice) (pzopt.TileRecord.lightUnread / lightTainted)
    public static final boolean DEV_DRAW_LIST_TRACE = bool("devDrawListTrace", false); // dev: devDrawListCheck, on a checked frame every lazy light refresh (JNILighting.update) and every translucent object draw is logged with its thread / phase / time; each difference prints what the recording and the stock re-run read and every refresh of the square in the frame, with its caller (pzopt.LightTrace)
+   public static final int DEV_EXTRACT_CHECK = integer("devExtractCheck", 0); // dev (gtw-extract, 2026-12-04): every Nth frame the per-frame translucent tile pass (stock path) is recorded at its place, re-run at once (control, must match) and re-run again at the start of the next frame's world render, after that frame's update, with this frame's camera, clock and GL state; the three draw lists are compared entry by entry and every difference is classified by cause (pzopt.ExtractCheck, pzopt-extract.out): the size of the frame-packet (extract) problem
    public static final boolean VIS_POLY_ASYNC = bool("visPolyAsync", true); // the vision cone's shadow polygon computed on its own thread from the top of the tile render, taken in VisibilityPolygon2.renderMain (pzopt.VisPolyAsync)
    public static final boolean LOS_LIGHT_PREFETCH = bool("losLightPrefetch", false); // the lazy per-square lighting refresh of the squares the player's line-of-sight pass reads, done ahead on the frame workers (one task per chunk level, room / meta hooks deferred; pzopt.LosPrefetch)
    public static final boolean DEV_SCHED_CHECK = bool("devSchedCheck", false); // dev: schedulerClassifyParallel, every worker classification compared with the game thread's own (mismatches in gt_offload=)
@@ -970,6 +1017,10 @@ public final class Config {
    public static final boolean LUA_JIT = bool("luaJit", false);
    /** luaJit: background compiler threads (functions and luaJavaFast classes are made in parallel; the game thread never waits for them). */
    public static final int LUA_JIT_WORKERS = integer("luaJitWorkers", 1);
+   /** luaJit per-file opt-out (gtw-lua 2026-12-04): comma-separated; "mod:<id>" = every file of that mod, else a path suffix ("ISUI/ISPanel.lua", "Places.lua"); such functions always run in the interpreter (pzopt.LuaJit.excluded). */
+   public static final String LUA_JIT_EXCLUDE = string("luaJitExclude", "");
+   /** luaJit containment (gtw-lua 2026-12-04, default off): compiled code that fails inside the JVM (a LinkageError: never a Lua error) loses its code, the function interprets from then on, counted; the call reports a Lua error instead of an Error leaving the Lua stack. */
+   public static final boolean LUA_JIT_CONTAIN = bool("luaJitContain", false);
    /** luaJit: calls of a Lua function before it is queued for the compiler. */
    public static final int LUA_JIT_THRESHOLD = integer("luaJitThreshold", 40);
    /**
@@ -1414,6 +1465,8 @@ public final class Config {
    public static final boolean ELECTRICITY_LEVEL_RANGE = bool("electricityLevelRange", true);
    public static final boolean LAZY_OPTIONS_SCREEN = bool("lazyOptionsScreen", true); // the options screen built when first opened, key bindings at once (Lua)
    public static final boolean PREVIEW_CLIPS = bool("previewClips", false); // the options tabs' before / after GIFs in the preview panel; the tick box in each tab's header saves it at once (Lua)
+   /** measurement (gtw-lua 2026-12-04): listener coverage per Lua event over the harness route, pzopt-luacoverage.out (pzopt.LuaCoverage). */
+   public static final boolean DEV_LUA_COVERAGE = bool("devLuaCoverage", false);
    public static final boolean LUA_EVENT_PROFILE = bool("luaEventProfile", false); // measurement: time every Lua event handler (pzopt.LuaEventProfile)
    // --- Lua event dispatch and the mod tick rate (pzopt.LuaTick, 2026-10-25, from a Discord suggestion: OnTick fires every
    // frame, a big mod list's handlers barrage the game thread). Read docs/override-edits.md "Lua tick" before changing them.
@@ -1531,6 +1584,49 @@ public final class Config {
    public static final String UNCAPPED_FPS = string("uncappedFps", "auto");
    /** Run key: > 0 locks game and menus at exactly this fps for this launch, nothing persisted (A/B runs; the uncappedFps restore dance can leave another cap). */
    public static final int FRAME_CAP_FPS = integer("frameCapFps", 0);
+   /**
+    * Dev key (game-thread wall pass, gtw-simcap 2026-12-04, a behaviour change, off): > 0 runs the simulation step of
+    * GameWindow.logic (loopback packets, input, the in-game state update with physics, the world and every object, the Lua
+    * tick events) at most this many times a second and at most once per frame, while every frame still updates the UI and
+    * the sound, builds the draw list and presents (pzopt.SimCap). The step's multiplier is the time since the last step,
+    * with stock's clamp. No interpolation: the picture moves at the step rate. Single player only; inert while paused and
+    * while the frame rate is at or below the cap.
+    */
+   public static final int SIM_RATE_HZ = Math.max(0, integer("simRateHz", 0));
+   /**
+    * Part of simRateHz (only acts under the cap): the capped step sees PerformanceSettings' frame lock as the step rate,
+    * put back after the step. Stock scales its per-frame chances (Rand.AdjustForFramerate, ~47 sites) and frame counters
+    * (thump interval, rain splash timers, sleep speech) by the lock on the assumption that it is the step rate; with it on
+    * a capped step is exactly a stock player's step at a frame lock of simRateHz. Off: the lock stays the player's (240 at a
+    * 240 lock), so those chances run at simRateHz / lock of their stock rate a second.
+    */
+   public static final boolean SIM_LOCK_FPS = bool("simLockFps", true);
+   /**
+    * simRateHz (acts only under the cap): a capped step whose measured gap is within 25 % of 1/simRateHz takes the
+    * nominal step (multiplier 60 / simRateHz, average fps = simRateHz), as a game locked at simRateHz does; the pacer's
+    * debt keeps the steps at simRateHz a second, so game time does not drift.
+    */
+   public static final boolean SIM_STEP_NOMINAL = bool("simStepNominal", true);
+   /**
+    * With simRateHz (off by default, a behaviour change of what is drawn): every frame draws the moving objects (characters,
+    * vehicles with their seated characters) and player 0's camera at the blend of the last two completed steps, at the
+    * frame's time minus one step interval (pzopt.SimInterp): motion even in time, one step behind. The simulation never
+    * reads a blended value (put back right after renderInternal). Poses and facing stay at the step rate.
+    */
+   public static final boolean SIM_INTERP = bool("simInterp", false);
+   /** Dev (gtw-simcap): one row per frame in Zomboid/pzopt-simmotion.out (time, step, blend, camera, four zombies on screen) for harness/simmotion.py. */
+   public static final boolean DEV_SIM_MOTION_LOG = bool("devSimMotionLog", false);
+   /** Dev (gtw-simcap): a comma list of step rates (0 = every frame) that simRateHz cycles through, each for devSimRateCycleMs (cost of one update against its step size, within one run; harness/simcap.py). */
+   public static final String DEV_SIM_RATE_CYCLE = string("devSimRateCycle", "");
+   public static final int DEV_SIM_RATE_CYCLE_MS = Math.max(50, integer("devSimRateCycleMs", 700));
+   /** Dev (gtw-simcap): one line per frame in Zomboid/pzopt-simcap.out (step or not, rate, wall, logic / render ns, game-thread CPU, step multiplier) even with simRateHz=0 (the reference run). */
+   public static final boolean DEV_SIM_CAP_LOG = bool("devSimCapLog", false);
+   /** Dev (gtw-simcap): the cap's leak detector (pzopt.SimLeak): simulation state that changes on frames without a step, by field, in pzopt-simleak.out. Needs simRateHz; costs milliseconds a frame. */
+   public static final boolean DEV_SIM_LEAK_CHECK = bool("devSimLeakCheck", false);
+   /** Dev (gtw-simcap): the showcase=horde rig writes one line per round in Zomboid/pzopt-shotlog.out (pzopt.ShotLog: trigger-down facts, aim error, who lost health, kills, time to the next press); harness/shotlog.py. */
+   public static final boolean DEV_SHOT_LOG = bool("devShotLog", false);
+   /** Dev (gtw-simcap): the square radius round the player that devSimLeakCheck snapshots (squares and their lighting). */
+   public static final int DEV_SIM_LEAK_RADIUS = Math.max(0, integer("devSimLeakRadius", 15));
    /** Variable refresh (pzopt.Pacing, Display): per-frame step / swap timestamps to Zomboid/pzopt-pacing.out (harness/pacing.py). */
    public static final boolean PACING_LOG = bool("pacingLog", INSTRUMENT);
    /** Variable refresh (pzopt.Vrr): auto = act while the kernel reports VRR on (Linux), on = always, off = never. */
@@ -3123,7 +3219,7 @@ public final class Config {
             "vrr", "off", "vrrCap", "false", "macGlCore", "false", "macPresent", "off", "inputLatch", "false", "keyboardFresh", "false",
             "reflexSleep", "false", "reflexBoost", "false", "reflexCapFps", "0", "vblankLock", "false", "gpuMaxFrames", "0",
             "frameStartGate", "false", "vsyncAdaptive", "false", "cursorLatch", "false", "aimHoldMs", "150",
-            "frameQueue", "false"},
+            "frameQueue", "false", "simRateHz", "0"},
          {"catDriveEnabled", "vehicleSmooth", "off", "driveCameraLate", "false", "driveLookSmooth", "false", "cameraScreenPixels", "false",
             "physicsStepHz", "100", "physicsStepMode", "fixed", "wake", "false", "chunkHandoffDivisor", "0", "hotsaveStaged", "false",
             "hotsaveIntervalSec", "0", "chunkGridWidth", "0", "driveTreeCutaway", "true", "treeRebakeLazy", "false", "treeCutawayReach", "false",
@@ -3135,7 +3231,7 @@ public final class Config {
             "rebakeBudget", "0", "zoomRetain", "false", "zoomEaseMs", "0", "bloodBake", "off", "bloodAppend", "false", "bloodFadeFix", "false",
             "bloodRebakeCoalesceMs", "0", "fliesToggleFix", "false", "persistentVbo", "false", "persistentVboSlots", "1", "vboBatchKb", "4",
             "vboFastQuads", "false",
-            "bakeNoSync", "false"},
+            "bakeNoSync", "false", "tileRecordParallel", "false"},
          {"catWeatherEnabled", "lightInfoChunkGate", "false", "lightInfoOncePerFrame", "false", "lightSwitchCheckFrames", "0",
             "visBlurReduce", "false", "lightingBudget", "0", "lightingRebakeMs", "0", "losLightPrefetch", "false", "cutawayFast", "false",
             "roofHideDebounceFrames", "0", "cutawayRadius", "0", "cutawayVisitPrefilter", "false", "cutawayInvalidateChanged", "false",
@@ -3158,7 +3254,8 @@ public final class Config {
             "luaZombieLod", "false", "luaZombieHz", "0", "luaZombieBudgetUs", "0", "luaZombieDirtySkip", "false", "luaZombieBatchApi", "false", "luaZombieCostShare", "false",
             "luaCollideDedupe", "false", "ragdollGate", "false", "bodyModelCache", "false", "hordeBatch", "off", "atlasBatch", "false", "renderPrewarm", "false",
             "bodyAtlasPrewarm", "false", "zombieLodSpriteLight", "0", "zombieFirstSightSprite", "false", "zombieSpawnSpread", "false",
-            "burstGovernor", "false"},
+            "burstGovernor", "false", "luaSilentCombined", "false", "animalLosSnapshot", "false", "zombieOffscreenMin", "false",
+            "zombieGroupTick", "false"},
          {"catLoadEnabled", "noLoadingScreen", "false", "resumeShot", "false", "centerFirstLoad", "false", "noLoadFade", "false",
             "noIntroWait", "false", "noClickToStart", "false", "aotCache", "false", "fmodAsync", "false", "preloadAnimSets", "false",
             "bootPump", "false", "earlyModels", "false", "luaPrecompile", "false", "animClipCache", "false", "packIndex", "false",

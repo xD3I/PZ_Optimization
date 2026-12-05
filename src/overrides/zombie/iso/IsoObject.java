@@ -1889,6 +1889,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
             alpha = 1.0F;
          }
 
+         if (pzopt.Config.DEV_DRAW_LIST_CHECK > 0 && pzopt.DrawRecorder.recording) pzopt.TileRecord.alphaWrite(this, this.alpha[playerIndex], alpha); // pzopt: (gtw-record) devDrawListCheck, who writes a lamp's alpha while units record
          this.alpha[playerIndex] = PZMath.clamp(alpha, 0.0F, 1.0F);
       }
    }

@@ -922,6 +922,9 @@ implements IPathfinder {
         float mult = 1.0f;
         float dist = speed * 1.0f;
         float distTo = IsoUtils.DistanceTo((float)this.pathNextX, (float)this.pathNextY, (float)this.chr.getX(), (float)this.chr.getY());
+        if (zombie != null) { // pzopt: devLadderCensus, the path step and what a path node cuts off
+            pzopt.ZombieLadder.pathStep(zombie, pzopt.UpdateBatch.pom(GameTime.getInstance()), dist, dist >= distTo ? dist - distTo : 0.0F); // pzopt
+        } // pzopt
         if (dist >= distTo) {
             speed *= distTo / dist;
             ++this.pathIndex;

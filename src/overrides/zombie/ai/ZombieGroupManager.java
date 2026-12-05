@@ -53,6 +53,7 @@ public final class ZombieGroupManager {
         this.tickCount += GameTime.getInstance().getThirtyFPSMultiplier();
         if (this.tickCount >= 30.0f) {
             this.tickCount = 0.0f;
+            pzopt.ZombieLadder.groupTick(); // pzopt: zombieGroupTick, the frame of this once-a-second tick
         }
         if (pzopt.Config.INSTRUMENT || pzopt.Config.DEV_ZOMBIE_GROUP_CENSUS) { // pzopt: f9-burst census (one run in 17 spent ~16 % of its game thread in ZombieGroup.update)
             pzopt.ZombieGroupCensus.sample(this.groups, this.freeGroups.size()); // pzopt
@@ -127,9 +128,10 @@ public final class ZombieGroupManager {
             }
             return;
         }
-        if (this.tickCount != 0.0f) {
+        if (this.tickCount != 0.0f && !pzopt.ZombieLadder.groupCatchUp(zombie)) { // pzopt: zombieGroupTick, a zombie updated every m frames also takes a tick that fell in the frames this update covers
             return;
         }
+        pzopt.ZombieLadder.groupPassed(zombie); // pzopt: zombieGroupTick / devLadderCensus
         synchronized (this.groups) { // pzopt: entityUpdateParallel — join, leader spread and member follow read and write the list, other groups' leaders and the shared tempVec scratch
         if (zombie.group == null) {
             ZombieGroup group = this.findNearestGroup(zombie.getX(), zombie.getY(), zombie.getZ());

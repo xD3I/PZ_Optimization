@@ -307,12 +307,15 @@ public final class GameWindow {
          }
       }
 
+      boolean pzoptStep = !pzopt.SimCap.skipStep(); // pzopt: simRateHz, does this frame run the simulation step
+      if (pzoptStep) { // pzopt: simRateHz, the loopback packets go with the step
       try {
          SinglePlayerServer.update();
          SinglePlayerClient.update();
       } catch (Throwable t) {
          ExceptionLogger.logException(t);
       }
+      } // pzopt: simRateHz
 
       GameProfiler profiler = GameProfiler.getInstance();
       ProfileArea uiVoice = profiler.profile("Steam Loop");
@@ -335,6 +338,7 @@ public final class GameWindow {
          uiVoice.close();
       }
 
+      if (pzoptStep) { // pzopt: simRateHz, input is polled with the step (the player's update reads one-frame key edges)
       pzopt.InputLatch.beforeInputSwap(); // pzopt: frameStartGate / inputLatch, a fresh input poll right before the swaps
       uiVoice = profiler.profile("Mouse");
 
@@ -381,6 +385,11 @@ public final class GameWindow {
       } // pzopt: textEntryEarly
       GameInput.updateGameThread();
       pzopt.InputLag.afterGameInput(); // pzopt: harness input-lag probe, the input this game frame sees
+      } else { // pzopt: simRateHz, a frame without a step: the step frame's UI took the last poll's edges, this one sees none
+         Mouse.pzoptNoPollFrame(); // pzopt: simRateHz
+         GameKeyboard.pzoptNoPollFrame(); // pzopt: simRateHz
+         GameInput.pzoptNoPollFrame(); // pzopt: simRateHz
+      } // pzopt: simRateHz
       if (CoopMaster.instance != null) {
          CoopMaster.instance.update();
       }
@@ -422,7 +431,7 @@ public final class GameWindow {
       }
 
       LineDrawer.clear();
-      if (JoypadManager.instance.isAPressed(-1)) {
+      if (pzoptStep && JoypadManager.instance.isAPressed(-1)) { // pzopt: simRateHz, a controller's A edge with the step's input poll
          for (int n = 0; n < JoypadManager.instance.joypadList.size(); n++) {
             Joypad joypad = (Joypad)JoypadManager.instance.joypadList.get(n);
             if (joypad.isAPressed()) {
@@ -441,7 +450,10 @@ public final class GameWindow {
       }
 
       boolean doUpdate = !GameTime.isGamePaused();
-      ProfileArea var31 = profiler.profile("Collision Data");
+      pzopt.SimCap.enterStep(); // pzopt: simRateHz, the step's own multiplier and fps (time since the last step)
+      ProfileArea var31 = null; // pzopt: simRateHz (stock: declared at the profile call below)
+      if (pzoptStep) { // pzopt: simRateHz, the collision data, the combat reticle and the in-game state update go with the step
+      var31 = profiler.profile("Collision Data"); // pzopt: simRateHz (stock: the declaration)
 
       try {
          MapCollisionData.instance.updateGameState();
@@ -462,10 +474,14 @@ public final class GameWindow {
       }
 
       CombatManager.getInstance().update(doUpdate);
+      } // pzopt: simRateHz
       Mouse.setCursorVisible(Core.getInstance().displayCursor);
       if (doUpdate) {
+         if (pzoptStep) { // pzopt: simRateHz
          states.update();
          pzopt.NoLoadingScreen.afterStateUpdate(states.current); // pzopt: noLoadingScreen, no fade from black into the world
+         } // pzopt: simRateHz
+         pzopt.SimCap.exitStep(); // pzopt: simRateHz, the frame's own multiplier and fps back for the sound, the UI and the render
       } else {
          IsoCamera.updateAll();
          if (isIngameState()) {
@@ -910,14 +926,17 @@ public final class GameWindow {
             pzopt.ZombieLate.frameStart(); // pzopt: zombieDrawLate (f8-zomb3), last frame's late-drawn bone batch lands before the simulation
             s_fpsTracking.frameStep();
             pzopt.FrameClock.afterFpsTracking(); // pzopt: frameClockSmooth, the frame's simulation step on the display's grid
+            pzopt.SimCap.frameStart(); // pzopt: simRateHz, does this frame step the simulation (and its multiplier)
             AbstractPerformanceProfileProbe profiler = GameWindow.s_performance.logic.profile();
 
             try {
                long pzoptLogicT = pzopt.GtAb.begin(); // pzopt: devGtAlternate section timer
+               long pzoptSimT = pzopt.SimCap.t(); // pzopt: simRateHz per-frame log
                try { // pzopt
                   logic();
                } finally { // pzopt
                   pzopt.GtAb.end(pzopt.GtAb.S_LOGIC, pzoptLogicT); // pzopt
+                  pzopt.SimCap.logicDone(pzoptSimT); // pzopt: simRateHz per-frame log
                } // pzopt
             } catch (Throwable var29) {
                if (profiler != null) {
@@ -967,13 +986,18 @@ public final class GameWindow {
 
             pzopt.InputLag.beforeRender(); // pzopt: harness input-lag probe, player 0 after this frame's update
             pzopt.UiRetained.decideFrame(); // pzopt: uiRetained, after the whole update (input, Lua ticks): render the UI this frame or keep it
+            pzopt.SimCap.beforeRender(); // pzopt: simInterp, moving objects and the camera drawn between the last two simulation steps
             pzopt.VehicleSmooth.beforeRender(); // pzopt: vehicleSmooth, vehicles drawn between the physics steps
             pzopt.DriveJitter.beforeRender(startTime); // pzopt: devDriveJitter, the frame's vehicle / camera state
             long pzoptRenderT = pzopt.GtAb.begin(); // pzopt: devGtAlternate section timer
+            long pzoptSimR = pzopt.SimCap.t(); // pzopt: simRateHz per-frame log
             renderInternal();
             pzopt.GtAb.end(pzopt.GtAb.S_RENDER, pzoptRenderT); // pzopt
+            pzopt.SimCap.renderDone(pzoptSimR); // pzopt: simRateHz per-frame log
+            long pzoptPostT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_postframe (gtw-extract render map: the frame step after the render)
             pzopt.InputLag.afterRender(); // pzopt: harness input-lag probe, what this frame drew of the on-screen keyboard
             pzopt.VehicleSmooth.afterRender(); // pzopt: vehicleSmooth, the simulation's values back
+            pzopt.SimCap.afterRender(); // pzopt: simInterp, the simulation's values back
             if (doRenderEvent) {
                ProfileArea var35 = profilerx.profile("On Render");
 
@@ -1000,7 +1024,9 @@ public final class GameWindow {
             ProfileArea var36 = profilerx.profile("Lighting");
 
             try {
+               if (!pzopt.SimCap.skipStep()) { // pzopt: simRateHz, the lighting update (the player's vision the simulation reads) once per step, as at 60 fps
                LightingThread.instance.update();
+               } // pzopt: simRateHz
             } catch (Throwable var26) {
                if (var36 != null) {
                   try {
@@ -1024,6 +1050,7 @@ public final class GameWindow {
             } else {
                LuaEventManager.RunQueuedEvents();
             }
+            pzopt.GtAb.end(pzopt.GtAb.S_X_POSTFRAME, pzoptPostT); // pzopt
 
             if (Core.debug) {
                if (GameKeyboard.isKeyDown(KeybindId.TOGGLE_LUA_DEBUGGER)) {
@@ -1071,6 +1098,7 @@ public final class GameWindow {
          }
       } finally {
          updateTime = System.nanoTime() - startTime;
+         pzopt.SimCap.frameEnd(); // pzopt: simRateHz per-frame log
       }
    }
 

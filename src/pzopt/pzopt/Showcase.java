@@ -367,6 +367,7 @@ public final class Showcase {
       if (!on) return "";
       StringBuilder b = new StringBuilder();
       for (java.util.Map.Entry<String, String> e : benchFields().entrySet()) b.append('\n').append(e.getKey()).append('=').append(e.getValue());
+      if (ShotLog.ON) ShotLog.write(); // devShotLog: pzopt-shotlog.out
       if (HordeTactics.on) {
          shotLogTick(System.nanoTime(), true);
          try {
@@ -771,6 +772,7 @@ public final class Showcase {
       hordeSet.addAll(zombies);
       hordeTotal = zombies.size();
       spawnNs = System.nanoTime();
+      if (ShotLog.ON) ShotLog.start(spawnNs); // devShotLog: time zero
       int burning = 0;
       for (IsoZombie z : zombies) {
          try {
@@ -1311,6 +1313,8 @@ public final class Showcase {
          lastAmmo = ammo;
          lastAmmoGun = gun;
       }
+      if (ShotLog.ON) ShotLog.step(nowNs, zombies, others); // devShotLog: who lost health this step, credited to the last round
+      if (ShotLog.ON) ShotLog.straggle(nowNs, p, zombies); // devShotLog: the last five zombies per step (tier, moved, state)
       if (HordeTactics.on) shotLogTick(nowNs, false);
       if (nowNs - lastLogNs >= 2_000_000_000L) {
          lastLogNs = nowNs;
@@ -1968,6 +1972,7 @@ public final class Showcase {
       pressNs = nowNs;
       shotTarget = at;
       shotPart = atPart;
+      if (ShotLog.ON) ShotLog.press(p, nowNs, at, atPart, shotAt.get(at), zombies, others); // devShotLog: the trigger-down facts
    }
 
    private static final int HEAD_PART = zombie.core.physics.RagdollBodyPart.BODYPART_HEAD.ordinal();
@@ -1975,6 +1980,7 @@ public final class Showcase {
 
    /** A round left the gun (tick's ammo counter): booked to the target it was pressed for. */
    private static void roundFired(long nowNs) {
+      if (ShotLog.ON) ShotLog.round(nowNs, aimXA, aimYA); // devShotLog: the round left; aim error at this step
       if (!aimedFire) return;
       if (shotTarget != null) {
          shotAt.put(shotTarget, nowNs);

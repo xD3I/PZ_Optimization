@@ -191,6 +191,9 @@ public final class CharacterVariableCondition implements IActionCondition {
    private static Object resolveValue(Object value, IAnimationVariableSource owner) {
       if (value instanceof CharacterVariableCondition.CharacterVariableLookup lookUp) {
          if (pzopt.Overrides.enabled() && pzopt.Config.ACTION_CONDITION_FAST) {
+            if (pzopt.ActionEval.RACE) { // pzopt: devStreamRace (gtw-lateapply), an evaluation task holds here, inside its transitions loop, while a writer goes through
+               pzopt.ActionEval.raceCondition(owner); // pzopt
+            } // pzopt
             return lookUp.pzoptGetValue(owner); // pzopt: actionConditionFast, typed read for boolean / int variables
          }
 

@@ -50,6 +50,7 @@ public final class MovingObjectUpdateScheduler {
 
    private void pzoptStartFrame() { // pzopt: the stock body of startFrame
       this.frameCounter++;
+      pzopt.ZombieLadder.frame(this.frameCounter); // pzopt: zombieLadder / zombieRateFloor controllers, devLadderCensus row (gtw-ladder)
       if (pzopt.Config.INSTRUMENT && this.frameCounter % 600L == 0L) { // pzopt: instrument, zombies classified per level over the last 600 frames
          pzopt.Log.info("sim levels (zombies a frame, 1/16 1/8 1/4 1/2 full): " + this.pzoptLevelCount[0] / 600 + " " + this.pzoptLevelCount[1] / 600 + " " + this.pzoptLevelCount[2] / 600 + " " + this.pzoptLevelCount[3] / 600 + " " + this.pzoptLevelCount[4] / 600); // pzopt
          java.util.Arrays.fill(this.pzoptLevelCount, 0); // pzopt
@@ -87,6 +88,7 @@ public final class MovingObjectUpdateScheduler {
 
             UpdateSchedulerSimulationLevel sim = this.getUpdateSchedulerSimulationLevelForObject(isoMovingObject, averageFps);
             this.simulationLevels[sim.getUpdateOrderIndex()].add(isoMovingObject);
+            pzopt.ZombieLadder.fill(isoMovingObject, sim, this.frameCounter); // pzopt: gtw-ladder, the tier this zombie is filed under (latch, census)
             // pzopt: separateParallel. The bucket a level holds this frame is the one whose index matches the object's
             // id, so this is exactly the set update() will walk; their separation is computed on the workers first.
             if (pzoptSeparateBatch && isoMovingObject instanceof IsoZombie zombieForSeparate) {
@@ -119,6 +121,7 @@ public final class MovingObjectUpdateScheduler {
    /** pzopt: schedulerClassifyParallel, game thread, in the loop's order: the rest of the stock loop body for one object. */
    public void pzoptAdd(IsoMovingObject isoMovingObject, UpdateSchedulerSimulationLevel sim) { // pzopt
       this.simulationLevels[sim.getUpdateOrderIndex()].add(isoMovingObject); // pzopt
+      pzopt.ZombieLadder.fill(isoMovingObject, sim, this.frameCounter); // pzopt: gtw-ladder (latch, census)
       if (pzopt.Config.INSTRUMENT && isoMovingObject instanceof IsoZombie) { // pzopt: instrument, zombies per simulation level
          this.pzoptLevelCount[sim.ordinal()]++; // pzopt
       } // pzopt
@@ -133,6 +136,9 @@ public final class MovingObjectUpdateScheduler {
    /** pzopt: schedulerFillParallel (f9-los), game thread, in the set's order: pzoptAdd with the object reads the classification task made. */
    public void pzoptAddTail(IsoMovingObject isoMovingObject, UpdateSchedulerSimulationLevel sim, int index, boolean inPlace, boolean zombie, boolean due) { // pzopt
       this.simulationLevels[sim.getUpdateOrderIndex()].pzoptAddAt(isoMovingObject, index, inPlace); // pzopt: the bucket add with the worker's reads
+      if (zombie) { // pzopt: gtw-ladder (latch, census)
+         pzopt.ZombieLadder.fill(isoMovingObject, sim, this.frameCounter); // pzopt
+      } // pzopt
       if (pzopt.Config.INSTRUMENT && zombie) { // pzopt: instrument, zombies per simulation level
          this.pzoptLevelCount[sim.ordinal()]++; // pzopt
       } // pzopt
@@ -147,7 +153,7 @@ public final class MovingObjectUpdateScheduler {
    } // pzopt
 
    private UpdateSchedulerSimulationLevel getUpdateSchedulerSimulationLevelForObject(IsoMovingObject isoMovingObject, float averageFps) {
-      if (this.isEnabled && !GameServer.server) {
+      if (this.isEnabled && !GameServer.server && pzopt.ZombieLadder.tiersOn()) { // pzopt: gtw-ladder, the "zombieTiers" alternation's off half takes stock's tiers-off answer
          UpdateSchedulerSimulationLevel minSim = isoMovingObject.getMinimumSimulationLevel();
          if (minSim == UpdateSchedulerSimulationLevel.FULL) {
             return minSim;
@@ -237,10 +243,12 @@ public final class MovingObjectUpdateScheduler {
                }
             }
 
-            return sim.max(minSim);
+            return pzopt.ZombieLadder.adjust(isoMovingObject, sim.max(minSim), minSim, true, distance, this.frameCounter); // pzopt: zombieLadder / zombieRateFloor / zombieOffscreenMin (stock's answer when all are off)
          } else {
-            return minSim;
+            return pzopt.ZombieLadder.adjust(isoMovingObject, minSim, minSim, false, 0.0F, this.frameCounter); // pzopt: zombieTierLatch (minSim when off)
          }
+      } else if (this.isEnabled && !GameServer.server) { // pzopt: only in the "zombieTiers" alternation's off half (dev A/B): full, through zombieTierLatch's exact switch
+         return pzopt.ZombieLadder.adjust(isoMovingObject, UpdateSchedulerSimulationLevel.FULL, isoMovingObject.getMinimumSimulationLevel(), false, 0.0F, this.frameCounter); // pzopt
       } else {
          return UpdateSchedulerSimulationLevel.FULL;
       }
@@ -288,8 +296,11 @@ public final class MovingObjectUpdateScheduler {
       try { // pzopt
       try { // pzopt: entityUpdatePipeline -- see the finally: nothing may leave this method with a flight airborne or with queued entities unrun
          long pzoptCt = pzopt.ZombTiming.begin(); // pzopt: zombie redesign timers, the buckets' collection loop
+         int pzoptLv = 0; // pzopt: devLadderCensus, the bucket's update order index
          for (MovingObjectUpdateSchedulerUpdateBucket simulation : this.simulationLevels) {
+            long pzoptLt = pzopt.ZombieLadder.t0(); // pzopt
             simulation.update((int)this.frameCounter);
+            pzopt.ZombieLadder.bucketDone(false, pzoptLv++, pzoptLt); // pzopt
          }
          pzopt.ZombTiming.end(pzopt.ZombTiming.COLLECT, pzoptCt); // pzopt
       } finally { // pzopt: entityUpdatePipeline
@@ -329,8 +340,11 @@ public final class MovingObjectUpdateScheduler {
          pzoptPu = pzopt.GtAb.begin(); // pzopt: Louisville 120 plan B census
       } // pzopt: postupdateParallel
       try {
+         int pzoptLv = 0; // pzopt: devLadderCensus, the bucket's update order index
          for (MovingObjectUpdateSchedulerUpdateBucket simulation : this.simulationLevels) {
+            long pzoptLt = pzopt.ZombieLadder.t0(); // pzopt
             simulation.postupdate((int)this.frameCounter);
+            pzopt.ZombieLadder.bucketDone(true, pzoptLv++, pzoptLt); // pzopt
          }
       } finally {
          if (pzoptBatch) { // pzopt: postupdateParallel

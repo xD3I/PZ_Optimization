@@ -55,6 +55,7 @@ public final class TileRecord {
    // dev counters, logged with the periodic FBORenderCell line
    static long passes, units, drawn, defers, conds, condsKept, checks, checkEntries, checkMismatches, recordNanos, spliceNanos, stockNanos;
    static long lightOrderDefers, checkLate; // tileRecordLightOrder: objects deferred to keep stock's light refresh order; devDrawListCheck: differences of draws on a native-late square
+   private static int countLogged; // (gtw-record)
    private static int checkLogged, lateLogged;
 
    /** Whether this frame's translucent pass goes through the recorders. */
@@ -111,7 +112,7 @@ public final class TileRecord {
 
    static final long[] modelWhy = new long[5]; // dev: why a model stayed on the game thread (texture name, highlight / effects, script, not loaded, animating); racy counts
 
-   static final String[] REASONS = {"deferAll", "class", "noSprite", "lightOn", "roof", "model", "clock", "floorPath", "wallPath", "fascia", "attached", "cold", "mirror", "seam", "lightOrder"};
+   static final String[] REASONS = {"deferAll", "class", "noSprite", "lightOn", "roof", "model", "clock", "floorPath", "wallPath", "fascia", "attached", "cold", "mirror", "seam", "lightOrder", "water"};
 
    static final java.util.concurrent.atomic.AtomicLongArray reasons = new java.util.concurrent.atomic.AtomicLongArray(REASONS.length);
    /**
@@ -175,6 +176,42 @@ public final class TileRecord {
     * 3D sprite models, clocks (they swap their shared sprite's texture while drawing), fascia (cutaway building
     * queries) and children / wall blood splats.
     */
+   // devDrawListCheck (gtw-record): recorded draws of a sprite instance that was still fading when read (the recorder only
+   // takes converged ones; the street-lamp alpha difference of the drive)
+   static long unconverged;
+   private static int unconvergedLogged;
+
+   private static int alphaWritesLogged;
+   static long lampAlphaWrites;
+
+   /** IsoObject.setAlpha while recorders run (devDrawListCheck): a light-on-sprite object's alpha changing, and by whom. */
+   public static void alphaWrite(IsoObject o, float before, float after) {
+      if (o.sprite == null || Math.abs(before - after) < 0.001F || !o.sprite.getProperties().has(IsoFlagType.HasLightOnSprite)) {
+         return;
+      }
+      lampAlphaWrites++;
+      if (alphaWritesLogged++ < 30) {
+         DrawRecorder r = DrawRecorder.current();
+         String who = r == null ? Thread.currentThread().getName() : (r.bakeUnit ? "bake recorder" : "tile recorder") + " unit " + r.unitWx + "," + r.unitWy;
+         Log.info("tile record: lamp alpha " + before + " -> " + after + " " + o.sprite.name + " at " + o.square + " (chunk "
+            + (o.square == null || o.square.chunk == null ? "?" : o.square.chunk.wx + "," + o.square.chunk.wy) + ") by " + who + " via "
+            + StackWalker.getInstance().walk(f -> f.skip(2).limit(7).map(x -> x.getClassName().substring(x.getClassName().lastIndexOf('.') + 1) + "." + x.getMethodName())
+               .collect(java.util.stream.Collectors.joining(" < "))));
+      }
+   }
+
+   public static void unconvergedAlpha(zombie.iso.sprite.IsoSpriteInstance inst, IsoObject obj) {
+      unconverged++;
+      if (unconvergedLogged++ < 12) {
+         zombie.iso.sprite.IsoSprite sp = inst.getParentSprite();
+         Log.info("tile record: a recorded draw read a fading sprite instance: " + (sp == null ? "?" : sp.name) + " alpha=" + inst.alpha + " target="
+            + inst.targetAlpha + " shared def=" + (sp != null && sp.def == inst) + " obj=" + (obj == null ? "null" : obj.getClass().getSimpleName() + " "
+            + (obj.sprite == null ? "-" : obj.sprite.name) + " at " + obj.square) + " via " + StackWalker.getInstance().walk(f -> f.skip(2).limit(7)
+               .map(x -> x.getClassName().substring(x.getClassName().lastIndexOf('.') + 1) + "." + x.getMethodName())
+               .collect(java.util.stream.Collectors.joining(" < "))));
+      }
+   }
+
    static int deferReason(IsoObject o) {
       return deferReason(o, false);
    }
@@ -191,8 +228,14 @@ public final class TileRecord {
       if (Config.MIRRORS && Mirrors.capturable(o)) {
          return 12; // mirrors capture a window / mirror / reflective prop's quad as it draws (game-thread state)
       }
-      if (!bake && lightTainted(o)) {
-         return 14; // tileRecordLightOrder: an object deferred before it in its unit may refresh its square's light at the splice
+      if (o.square != null && !o.square.pzoptWaterReady()) {
+         return 15; // (gtw-record) the square's water geometry is not made yet (IsoGridSquare.getWater's lazy init, single-threaded): the game thread draws it
+      }
+      if (!bake && o.sprite != null && FloorDecals.onFloor(o.sprite) && decalLightUnread(o)) {
+         return 14; // (gtw-record) a floor decal reads its square's light unrefreshed (getLightInfo): a square not read in this pass may be refreshed before it in stock order by a draw this recording does not see (another unit's, a deferred one's at the splice)
+      }
+      if (lightTainted(o)) {
+         return 14; // tileRecordLightOrder: an object deferred before it in its unit may refresh its square's light at the splice (gtw-record: a bake unit's too)
       }
       if (!bake && floorsOn && o.sprite != null && o.sprite.getProperties().has(IsoFlagType.transparentFloor)) {
          // tileRecordFloors (f8-render1): a transparent floor goes FBORenderCell.renderFloor's way; bakeRecordParallel made
@@ -319,26 +362,56 @@ public final class TileRecord {
       return r != null && !r.bakeUnit && stale(o.square, zombie.iso.IsoCamera.frameState.playerIndex);
    }
 
-   static boolean lightTainted(IsoObject o) {
+   /**
+    * (gtw-record, 2026-12-04) A floor decal (floorDecalsPerFrame: drawn per frame on a square with puddles) takes its colour from
+    * its square's cached light (FBORenderCell.sanitizeLightInfo: getLightInfo, no refresh; the level below's on a force-render
+    * square), the ColorInfo the square's lazy refresh rewrites in place. Read before that square's refresh in this lighting
+    * pass, the value is the last pass's; stock may have refreshed it earlier in its order through a draw the recording does
+    * not see in time (a deferred object of an earlier unit run at the splice, another unit's neighbour read). The spin check
+    * showed one such decal drawn black where stock drew it grey (3 runs in 3 without the light trace). Deferred, it draws at
+    * the splice at its stock place.
+    */
+   static boolean decalLightUnread(IsoObject o) {
       if (!Config.TILE_RECORD_LIGHT_ORDER) {
          return false;
       }
       DrawRecorder r = DrawRecorder.current();
-      if (r == null || r.bakeUnit || r.taintN == 0) {
+      if (r == null || r.bakeUnit) {
+         return false;
+      }
+      int p = zombie.iso.IsoCamera.frameState.playerIndex;
+      IsoGridSquare sq = o.square;
+      if (stale(sq, p)) {
+         return true;
+      }
+      IsoGridSquare below = sq.z > 0 ? zombie.iso.IsoWorld.instance.currentCell.getGridSquare(sq.x, sq.y, sq.z - 1) : null;
+      return below != null && stale(below, p);
+   }
+
+   static boolean lightTainted(IsoObject o) {
+      DrawRecorder r = DrawRecorder.current();
+      if (r == null || r.taintN == 0 || !r.bakeUnit && !Config.TILE_RECORD_LIGHT_ORDER) {
          return false;
       }
       for (int i = 0; i < r.taintN; i++) {
          if (r.taint[i] == o.square) {
             r.lightOrder++;
+            if (r.bakeUnit) {
+               BakeRecord.taintDefers++; // (racy count, dev only)
+            }
             return true;
          }
       }
       return false;
    }
 
-   /** A deferred object (or a square's deferred items) whose square the pass has not read: the unit's later objects on it follow it. */
-   private static void taint(DrawRecorder r, IsoGridSquare sq) {
-      if (!Config.TILE_RECORD_LIGHT_ORDER || r.bakeUnit || sq == null || !stale(sq, zombie.iso.IsoCamera.frameState.playerIndex)) {
+   /**
+    * A deferred object (or a square's deferred items) whose square the pass has not read: the unit's later objects on it follow it.
+    * gtw-record (2026-12-04): a bake unit's too (bakeRecordParallel; devBakeRecordCheck's re-run read the light a deferred
+    * object's stock code refreshed where the recording had drawn the square's later objects with the old one).
+    */
+   static void taint(DrawRecorder r, IsoGridSquare sq) {
+      if (!r.bakeUnit && !Config.TILE_RECORD_LIGHT_ORDER || sq == null || !stale(sq, zombie.iso.IsoCamera.frameState.playerIndex)) {
          return;
       }
       for (int i = 0; i < r.taintN; i++) {
@@ -366,6 +439,9 @@ public final class TileRecord {
       int why = deferReason(o);
       if (why < 0) {
          r.drawn++;
+         if (Config.DEV_DRAW_LIST_CHECK > 0 && LightTrace.on && !r.bakeUnit && o.sprite != null && FloorDecals.onFloor(o.sprite)) {
+            watchDraw(o, r); // (gtw-record) devDrawListCheck: who refreshes the light of a square a recorded draw read unrefreshed
+         }
          return false;
       }
       if (Config.INSTRUMENT) { // dev census
@@ -373,7 +449,46 @@ public final class TileRecord {
          tileCensus.add(o.getClass(), why);
       }
       taint(r, o.square); // tileRecordLightOrder
+      if (TileBatch.noteOn) {
+         deferWhy.put(o, REASONS[why]); // (gtw-record) devDrawListCheck: the around-print names it
+      }
       r.defer(DEFER_OBJECT, o, r.windowFrameOutline ? Boolean.TRUE : Boolean.FALSE); // drawn with the flag stock had set around it
+      return true;
+   }
+
+   /** A roof tile deferred with its layer test: drawn at the splice only if its render info is still in {@code layer} then. */
+   record LayerIf(zombie.iso.fboRenderChunk.ObjectRenderLayer layer, boolean outline) {
+   }
+
+   static long roofLayerDefers; // (racy count, dev only)
+   static final java.util.Map<IsoObject, String> deferWhy = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>()); // devDrawListCheck
+
+   /**
+    * (gtw-record, 2026-12-04) FBORenderCell.renderTranslucent(square, layer) on a recording thread: a roof tile on a square a W
+    * / N neighbour chunk's roof may draw joined (FBORenderCell.pzoptRoofJoinTarget: its E / S edge, same level or the level
+    * above). That joined draw (renderJoinedRoofTile, at the neighbour's splice: roof tiles are deferred) recomputes this
+    * tile's render info, its layer included, and in stock order it may come before this chunk's pass reads the layer. The
+    * spin check showed it both ways on an overhang roof fading between 0.05 and 1: a roof tile drawn by the recording that
+    * stock skipped, and one stock drew that the recording skipped (2,048-2,148 shifted entries, one pass in most spin
+    * runs). Such a tile is deferred whatever its layer now and its layer is tested at the splice, in stock order.
+    */
+   public static boolean deferRoofIf(IsoObject o, IsoGridSquare sq, zombie.iso.fboRenderChunk.ObjectRenderLayer layer) {
+      DrawRecorder r = DrawRecorder.current();
+      if (r == null || r.bakeUnit || o.sprite == null || o instanceof zombie.iso.objects.IsoTree) {
+         return false;
+      }
+      if (o.sprite.pzoptRoofKnown() && o.sprite.getRoofProperties() == null || !zombie.iso.fboRenderChunk.FBORenderCell.pzoptRoofJoinTarget(sq)) {
+         return false;
+      }
+      roofLayerDefers++;
+      if (Config.INSTRUMENT) {
+         reasons.incrementAndGet(4);
+      }
+      taint(r, sq); // tileRecordLightOrder (if drawn at the splice, its stock code may refresh the square)
+      if (TileBatch.noteOn) {
+         deferWhy.put(o, "roofLayer");
+      }
+      r.defer(DEFER_OBJECT, o, new LayerIf(layer, r.windowFrameOutline));
       return true;
    }
 
@@ -448,6 +563,7 @@ public final class TileRecord {
          }
       }
       final int nw = w;
+      FAIL.begin(nw); // (gtw-record)
       final int[] wk = work;
       prepareDispatch(nw);
       DrawRecorder.recording = true;
@@ -483,9 +599,16 @@ public final class TileRecord {
          if (k < nw && wk[k] == i) {
             DrawRecorder r = unitRec[k];
             LightingDefer.applyOne(k); // the unit's lazy-lighting side effects (level invalidations, puddle / cutaway / room hooks), as stock ran them during its draws
-            if (r != null) {
+            if (r != null && FAIL.usable(k)) {
                r.seekPost(unitPostFrom[k]); // (f8-render1: the unit's own postRender entries)
                r.splice(real, deferred, unitEntryFrom[k], unitEntryTo[k], unitEvFrom[k], unitEvTo[k]);
+            } else if (r != null) {
+               FAIL.redone++; // (gtw-record) the unit threw: its chunk level the stock way, at its place
+               TextureDraw.nextZ = DrawRecorder.carryZ;
+               TextureDraw.nextChunkDepth = DrawRecorder.carryCd;
+               cell.pzoptRecordChunkTranslucent(chunks.get(i), playerIndex, z, floorShader, wallShader, ms);
+               DrawRecorder.carryZ = TextureDraw.nextZ;
+               DrawRecorder.carryCd = TextureDraw.nextChunkDepth;
             }
             unitRec[k] = null;
             k++;
@@ -507,8 +630,12 @@ public final class TileRecord {
          GtAb.add(GtAb.S_TL_RECORD, t1 - t0);
          GtAb.add(GtAb.S_TL_SPLICE, t2 - t1);
       }
+      if (failure == null) {
+         failure = FAIL.failure(); // (gtw-record) a unit's exception, caught in record(): this pass was drawn the stock way
+      }
       if (failure != null) {
          failed = true;
+         FAIL.failedFrames++;
          Log.warn("tileRecordParallel: a unit failed, the stock pass from now on: " + failure);
          failure.printStackTrace();
       }
@@ -535,6 +662,171 @@ public final class TileRecord {
       }
       LightingDefer.prepare(n);
    }
+
+   /**
+    * (gtw-record, 2026-12-04) What the splice does with units that threw. A unit that reached lazily created state another
+    * pass makes later in the frame ({@link DrawRecorder.NotReady}: IsoGridSquare.getWater's init) is drawn the stock way at
+    * its place in the splice. Any other exception (a bug) makes every unit of the frame go the stock way, and the recorder
+    * off from the next frame (logged once). Before, a unit that threw was spliced as far as it had recorded (its later draws
+    * missing for that frame) and the rest of the batch's tasks still ran. Unit test: tests/pzopt/TileRecordFailuresTest.
+    */
+   // ---- devDrawListCheck light watch (gtw-record, 2026-12-04) ----
+   // On a checked frame: every square (and its S / E / SE corners) a recorded object drew on while the square was not yet
+   // refreshed in this lighting pass, and the first refresh of it after the draw: which thread, which unit, from where. A
+   // colour difference prints the watched squares of its sprite. Light on purpose (one map put per such draw): the full
+   // trace (devDrawListTrace) moved the timing enough that the difference never showed with it.
+   static final class Watch {
+      final String sprite;
+      final int x, y, z, unitWx, unitWy;
+      final String drawThread;
+      volatile String refresher;
+
+      Watch(String sprite, IsoGridSquare sq, DrawRecorder r) {
+         this.sprite = sprite;
+         this.x = sq.x;
+         this.y = sq.y;
+         this.z = sq.z;
+         this.unitWx = r.unitWx;
+         this.unitWy = r.unitWy;
+         this.drawThread = Thread.currentThread().getName();
+      }
+   }
+
+   static final java.util.concurrent.ConcurrentHashMap<IsoGridSquare, java.util.List<Watch>> watch = new java.util.concurrent.ConcurrentHashMap<>();
+   static volatile boolean watchOn;
+   private static int watchLogged;
+   static int startLogged;
+   static long watchRefreshed;
+
+   private static void watchDraw(IsoObject o, DrawRecorder r) {
+      IsoGridSquare sq = o.square;
+      if (sq == null || o.sprite == null) {
+         return;
+      }
+      int p = zombie.iso.IsoCamera.frameState.playerIndex;
+      watchOn = true;
+      watchOne(o.sprite.name, sq, sq, r, p);
+      watchOne(o.sprite.name, sq, sq.getAdjacentSquare(zombie.iso.IsoDirections.S), r, p);
+      watchOne(o.sprite.name, sq, sq.getAdjacentSquare(zombie.iso.IsoDirections.E), r, p);
+      watchOne(o.sprite.name, sq, sq.getAdjacentSquare(zombie.iso.IsoDirections.SE), r, p);
+   }
+
+   private static void watchOne(String name, IsoGridSquare own, IsoGridSquare sq, DrawRecorder r, int p) {
+      if (sq != null && stale(sq, p)) {
+         watch.computeIfAbsent(sq, k -> java.util.Collections.synchronizedList(new ArrayList<>())).add(new Watch(name + (sq == own ? "" : " (corner)"), sq, r));
+      }
+   }
+
+   /** LightingJNI.JNILighting.update on a checked frame: the square's light was just refreshed (tick before -> after). */
+   public static void watchRefresh(IsoGridSquare sq, int before, int after) {
+      if (!watchOn || before == after || sq == null) {
+         return;
+      }
+      java.util.List<Watch> l = watch.get(sq);
+      if (l == null) {
+         return;
+      }
+      DrawRecorder r = DrawRecorder.current();
+      String who = Thread.currentThread().getName() + (r == null ? "" : (r.bakeUnit ? " bake unit " : " tile unit ") + r.unitWx + "," + r.unitWy + " z" + r.unitZ
+         + (r.unitFloor ? " floor" : "")) + " tick " + before + "->" + after + " via " + StackWalker.getInstance().walk(f -> f.skip(3).limit(9)
+            .map(x -> x.getClassName().substring(x.getClassName().lastIndexOf('.') + 1) + "." + x.getMethodName() + ":" + x.getLineNumber())
+            .collect(java.util.stream.Collectors.joining(" < ")));
+      synchronized (l) {
+         for (Watch w : l) {
+            if (w.refresher == null) {
+               w.refresher = who;
+               watchRefreshed++;
+            }
+         }
+      }
+   }
+
+   /** A colour difference of {@code tex}: the watched squares of that sprite (first 12 lines a run). */
+   static void watchReport(String tex) {
+      if (watchLogged >= 12) {
+         return;
+      }
+      for (java.util.Map.Entry<IsoGridSquare, java.util.List<Watch>> e : watch.entrySet()) {
+         synchronized (e.getValue()) {
+            for (Watch w : e.getValue()) {
+               if (tex != null && w.sprite.startsWith(tex) && watchLogged++ < 12) {
+                  Log.info("tile record light watch: " + w.sprite + " drawn by " + w.drawThread + " unit " + w.unitWx + "," + w.unitWy + " read square " + w.x + "," + w.y + ","
+                     + w.z + " unrefreshed; first refresh after: " + (w.refresher == null ? "none before the check" : w.refresher));
+               }
+            }
+         }
+      }
+   }
+
+   // ---- devDrawListCheck roof probe (gtw-record, 2026-12-04) ----
+   // The one class left on the spin: a joined roof tile (roofs_03_38) drawn by one side only. On checked frames, every roof
+   // tile's own draw and joined draw on the game thread (the deferred draws at the splice, and the check's stock re-run)
+   // with its alpha state; printed for a pass that differs.
+   public static volatile boolean roofProbeOn;
+   private static final ArrayList<String> roofLog = new ArrayList<>();
+   private static int roofLogged;
+
+   public static void roofProbe(String what, IsoObject o, IsoObject o2, IsoGridSquare sq2, zombie.iso.fboRenderChunk.ObjectRenderInfo ri) {
+      if (DrawRecorder.current() != null || roofLog.size() > 400 || sq2 == null) {
+         return; // the game thread only (roofs are deferred)
+      }
+      int p = zombie.iso.IsoCamera.frameState.playerIndex;
+      boolean inFrame = frameChunks != null && frameChunks.contains(sq2.chunk);
+      roofLog.add((LightTrace.stockRun ? "re-run " : "splice ") + what + " " + (o2.sprite == null ? "-" : o2.sprite.name) + "@" + sq2.x + "," + sq2.y + "," + sq2.z
+         + (o2 == o ? "" : " by " + o.square.x + "," + o.square.y + "," + o.square.z) + " alpha=" + o2.getAlpha(p) + " target=" + o2.getTargetAlpha(p) + " ri=" + ri.targetAlpha + "/" + ri.layer
+         + " never=" + o2.neverDoneAlpha + (inFrame ? "" : " chunk not in the frame list"));
+   }
+
+   static void roofReport() {
+      for (int i = 0; i < roofLog.size() && roofLogged < 60; i++) {
+         if (roofLog.get(i).contains("roofs_03_38") || roofLog.get(i).contains(" by ")) {
+            roofLogged++;
+            Log.info("tile record roof probe: " + roofLog.get(i));
+         }
+      }
+   }
+
+   static final class Failures {
+      private volatile Throwable failure;
+      private boolean[] skipped = new boolean[64];
+      private int units;
+      long redone, failedFrames; // counters (game thread)
+
+      /** A frame's (or a synchronous pass's) units [0, n) are about to record. */
+      void begin(int n) {
+         this.failure = null;
+         if (this.skipped.length < n) {
+            this.skipped = new boolean[Math.max(n, this.skipped.length * 2)];
+         } else {
+            java.util.Arrays.fill(this.skipped, 0, Math.min(Math.max(this.units, n), this.skipped.length), false);
+         }
+         this.units = n;
+      }
+
+      /** Recording thread: unit k threw {@code t} (the batch's join publishes the write to the game thread). */
+      void thrown(int k, Throwable t) {
+         if (t instanceof DrawRecorder.NotReady && k >= 0 && k < this.skipped.length) {
+            this.skipped[k] = true;
+            return;
+         }
+         synchronized (this) {
+            if (this.failure == null) {
+               this.failure = t;
+            }
+         }
+      }
+
+      /** Game thread, at unit k's splice: its recording may be spliced (else the stock pass draws its chunk level). */
+      boolean usable(int k) {
+         return this.failure == null && !(k >= 0 && k < this.skipped.length && this.skipped[k]);
+      }
+
+      Throwable failure() {
+         return this.failure;
+      }
+   }
+
+   static final Failures FAIL = new Failures();
 
    private static void grow(int n) {
       if (work.length < n) {
@@ -583,7 +875,7 @@ public final class TileRecord {
    private static volatile Throwable frameFailure;
    private static AlphaSnap asyncSnap; // devDrawListCheck, async: the objects' alpha at dispatch
 
-   /** The alpha / target alpha of every object on the given levels of the chunks (devDrawListCheck). */
+   /** The alpha / target alpha / first-fade flag of every object on the given levels of the chunks (devDrawListCheck). */
    static final class AlphaSnap {
       final ArrayList<IsoObject> objects = new ArrayList<>();
       final ArrayList<float[]> alphas = new ArrayList<>();
@@ -604,7 +896,9 @@ public final class TileRecord {
                      for (int k = 0; k < sq.getObjects().size(); k++) {
                         IsoObject o = sq.getObjects().get(k);
                         a.objects.add(o);
-                        a.alphas.add(new float[]{o.getAlpha(playerIndex), o.getTargetAlpha(playerIndex)});
+                        zombie.iso.fboRenderChunk.ObjectRenderInfo ri = o.getRenderInfo(playerIndex);
+                        a.alphas.add(new float[]{o.getAlpha(playerIndex), o.getTargetAlpha(playerIndex), o.neverDoneAlpha ? 1.0F : 0.0F, z, ri.targetAlpha, ri.layer.ordinal(),
+                           ri.cutaway ? 1.0F : 0.0F, ri.cutawayOutline ? 1.0F : 0.0F}); // (gtw-record) + the render info a joined roof draw recomputes (renderJoinedRoofTile) // (gtw-record) + the first-fade flag: updateAlpha's first call zeroes the alpha (a lamp's on overlay drawn after it read 1/255 in the recording, 255 in a re-run the recording had already cleared the flag for)
                      }
                   }
                }
@@ -614,11 +908,25 @@ public final class TileRecord {
       }
 
       void restore(int playerIndex) {
+         this.restore(playerIndex, Integer.MIN_VALUE);
+      }
+
+      /** Level {@code onlyZ}'s objects only (MIN_VALUE: every level). */
+      void restore(int playerIndex, int onlyZ) {
          for (int i = 0; i < this.objects.size(); i++) {
             IsoObject o = this.objects.get(i);
             float[] v = this.alphas.get(i);
+            if (onlyZ != Integer.MIN_VALUE && v[3] != onlyZ) {
+               continue;
+            }
             o.setAlpha(playerIndex, v[0]);
             o.setTargetAlpha(playerIndex, v[1]);
+            o.neverDoneAlpha = v[2] != 0.0F;
+            zombie.iso.fboRenderChunk.ObjectRenderInfo ri = o.getRenderInfo(playerIndex);
+            ri.targetAlpha = v[4];
+            ri.layer = zombie.iso.fboRenderChunk.ObjectRenderLayer.values()[(int)v[5]];
+            ri.cutaway = v[6] != 0.0F;
+            ri.cutawayOutline = v[7] != 0.0F;
          }
       }
    }
@@ -652,6 +960,16 @@ public final class TileRecord {
       int n = chunks.size();
       int nf = floors ? floorChunks.size() : 0;
       grow((n + nf) * levels + WEATHER_MAX_PARTS); // (+ the weather mask parts)
+      FAIL.begin((n + nf) * levels + WEATHER_MAX_PARTS); // (gtw-record)
+      if (watchOn) {
+         watch.clear(); // (gtw-record) devDrawListCheck's light watch is per frame
+         watchOn = false;
+      }
+      if (TileBatch.noteOn || !TileBatch.notes.isEmpty()) {
+         TileBatch.noteOn = false; // (gtw-record) the start notes are per checked frame
+         TileBatch.notes.clear();
+         deferWhy.clear();
+      }
       int u = 0;
       for (int z = minZ; z <= maxZ; z++) {
          levelFrom[z - minZ] = u;
@@ -713,6 +1031,7 @@ public final class TileRecord {
             asyncSnapFloor = AlphaSnap.capture(floorChunks, minZ, maxZ, playerIndex);
          }
          LightTrace.begin(); // the recording's light refreshes are undone for the check's stock re-runs (devDrawListTrace: logged)
+         TileBatch.noteOn = true; // (gtw-record) the start notes for the around-print
       }
       final GenericSpriteRenderState real = DrawRecorder.real();
       final int[] wk = work;
@@ -766,8 +1085,14 @@ public final class TileRecord {
       if (asyncSnap != null) {
          // devDrawListCheck in async mode: the stock pass of this level from the objects' state before the units
          // recorded, rolled back, then the splice; the objects get their after-recording state back in between
-         AlphaSnap post = AlphaSnap.capture(chunks, z, z, playerIndex);
-         asyncSnap.restore(playerIndex);
+         // (gtw-record) only this level goes back to its dispatch state (the levels spliced before it are drawn already, as
+         // stock has them at this pass: the re-run draws their roof tiles joined to this level's), and every level gets its
+         // after-recording state back after the re-run (the re-run's joined draws stepped the alpha of the level below,
+         // which the splice's own joined draw then read: a roof's joined tile drawn by one side only, once a spin run)
+         AlphaSnap post = AlphaSnap.capture(chunks, frameMinZ, frameMaxZ, playerIndex);
+         roofLog.clear(); // (gtw-record) the roof probe of this level's re-run and splice
+         roofProbeOn = true;
+         asyncSnap.restore(playerIndex, z);
          snap = Check.stock(cell, chunks, playerIndex, z, floorShader, wallShader, ms, real);
          post.restore(playerIndex);
          t1 = System.nanoTime();
@@ -783,9 +1108,17 @@ public final class TileRecord {
          if (k < to && work[k] == i) {
             DrawRecorder r = unitRec[k];
             LightingDefer.applyOne(k);
-            if (r != null) {
+            if (r != null && FAIL.usable(k)) {
                r.seekPost(unitPostFrom[k]); // (f8-render1: the unit's own postRender entries)
                r.splice(real, deferred, unitEntryFrom[k], unitEntryTo[k], unitEvFrom[k], unitEvTo[k]);
+            } else if (r != null) {
+               // (gtw-record) the unit threw: its chunk level the stock way, at its place (its refreshes' side effects applied above)
+               FAIL.redone++;
+               TextureDraw.nextZ = DrawRecorder.carryZ;
+               TextureDraw.nextChunkDepth = DrawRecorder.carryCd;
+               cell.pzoptRecordChunkTranslucent(chunks.get(i), playerIndex, z, floorShader, wallShader, ms);
+               DrawRecorder.carryZ = TextureDraw.nextZ;
+               DrawRecorder.carryCd = TextureDraw.nextChunkDepth;
             }
             unitRec[k] = null;
             k++;
@@ -807,7 +1140,12 @@ public final class TileRecord {
          GtAb.add(GtAb.S_TL_SPLICE, t2 - t1);
       }
       if (snap != null) {
+         roofProbeOn = false;
+         long before = checkMismatches;
          snap.compare(real);
+         if (checkMismatches != before) {
+            roofReport(); // (gtw-record) the roof probe of a differing pass
+         }
       }
       if (++frameLevelsSpliced == frameMaxZ - frameMinZ + 1) {
          endFrame();
@@ -841,8 +1179,12 @@ public final class TileRecord {
       DrawRecorder.moveRef = Config.TILE_RECORD_MOVE_REF && GtAb.on(GtAb.TILE_MOVE_REF);
       Check snap = null;
       if (asyncSnapFloor != null) {
-         AlphaSnap post = AlphaSnap.capture(chunks, z, z, playerIndex);
-         asyncSnapFloor.restore(playerIndex);
+         // (gtw-record) only this level goes back to its dispatch state (the levels spliced before it are drawn already, as
+         // stock has them at this pass: the re-run draws their roof tiles joined to this level's), and every level gets its
+         // after-recording state back after the re-run (the re-run's joined draws stepped the alpha of the level below,
+         // which the splice's own joined draw then read: a roof's joined tile drawn by one side only, once a spin run)
+         AlphaSnap post = AlphaSnap.capture(chunks, frameMinZ, frameMaxZ, playerIndex);
+         asyncSnapFloor.restore(playerIndex, z);
          snap = Check.stock(cell, chunks, playerIndex, z, floorShader, wallShader, ms, real, true);
          post.restore(playerIndex);
          t1 = System.nanoTime();
@@ -858,9 +1200,17 @@ public final class TileRecord {
          if (k < to && work[k] == i) {
             DrawRecorder r = unitRec[k];
             LightingDefer.applyOne(k);
-            if (r != null) {
+            if (r != null && FAIL.usable(k)) {
                r.seekPost(unitPostFrom[k]); // (f8-render1: the unit's own postRender entries)
                r.splice(real, deferred, unitEntryFrom[k], unitEntryTo[k], unitEvFrom[k], unitEvTo[k]);
+            } else if (r != null) {
+               // (gtw-record) the unit threw: its chunk level the stock way, at its place (its refreshes' side effects applied above)
+               FAIL.redone++;
+               TextureDraw.nextZ = DrawRecorder.carryZ;
+               TextureDraw.nextChunkDepth = DrawRecorder.carryCd;
+               cell.pzoptRecordChunkTranslucentFloor(chunks.get(i), playerIndex, z, floorShader, wallShader, ms);
+               DrawRecorder.carryZ = TextureDraw.nextZ;
+               DrawRecorder.carryCd = TextureDraw.nextChunkDepth;
             }
             unitRec[k] = null;
             k++;
@@ -1058,15 +1408,16 @@ public final class TileRecord {
             unitRec[k] = null;
          }
       }
-      if (weatherIdx >= 0 && frameFailure == null && weatherRecorded()) {
+      if (weatherIdx >= 0 && frameFailure == null && FAIL.failure() == null && weatherRecorded()) { // (gtw-record: a failed frame's weather unit too)
          weatherWaiting = true; // the recorders keep their entries until the mask pass splices (or drops) the weather unit
       } else {
          weatherIdx = -1;
          collectCounters();
       }
-      Throwable f = frameFailure;
+      Throwable f = frameFailure != null ? frameFailure : FAIL.failure(); // (gtw-record) a unit's exception, caught in record()
       if (f != null) {
          failed = true;
+         FAIL.failedFrames++;
          Log.warn("tileRecordParallel: a unit failed, the stock pass from now on: " + f);
          f.printStackTrace();
       }
@@ -1101,6 +1452,11 @@ public final class TileRecord {
          } else {
             cell.pzoptRecordChunkTranslucent(chunk, playerIndex, z, floorShader, wallShader, ms);
          }
+         if (r.unitNotReady) {
+            throw DrawRecorder.NOT_READY; // (gtw-record) a square's water geometry was made on this thread: the stock way at the splice
+         }
+      } catch (Throwable t) {
+         FAIL.thrown(k, t); // (gtw-record) the splice draws it (or the frame) the stock way
       } finally {
          r.endUnit();
          LightingDefer.end();
@@ -1125,6 +1481,13 @@ public final class TileRecord {
                o.sprite.getRoofProperties(); // the sprite's lazy roof init, here on the game thread (a window or wall never reaches it on its own path), so the next frame can record it
             }
             boolean outline = b == Boolean.TRUE;
+            if (b instanceof LayerIf li) { // (gtw-record) deferRoofIf: stock's layer test, now
+               if (o.getRenderInfo(zombie.iso.IsoCamera.frameState.playerIndex).layer != li.layer()) {
+                  return;
+               }
+               this.cell.pzoptFlushTrees(); // what stock's loop does before a non-tree object of the layer
+               outline = li.outline();
+            }
             if (outline) {
                this.cell.renderWindowFrameOutline = true;
             }
@@ -1158,7 +1521,7 @@ public final class TileRecord {
       String s = "tile record: async frames=" + asyncFrames + " dispatch ms=" + asyncDispatchNanos / 1_000_000L + " join ms=" + asyncJoinNanos / 1_000_000L + " stock passes=" + stockPasses + " stock us/pass=" + (stockPasses == 0 ? 0 : stockPassNanos / 1000L / stockPasses)
          + " recorded us/pass=" + (passes == 0 ? 0 : (recordNanos + spliceNanos) / 1000L / passes) + " passes=" + passes + " units=" + units + " drawn=" + drawn + " defers=" + defers + " conds=" + conds + " kept=" + condsKept
          + " record ms=" + recordNanos / 1_000_000L + " splice ms=" + spliceNanos / 1_000_000L + " floor passes=" + floorPasses + " floor splice ms=" + floorSpliceNanos / 1_000_000L + " weather spliced=" + weatherSpliced + " dropped=" + weatherDropped + " weather ms=" + weatherNanos / 1_000_000L + " model kept: tex=" + modelWhy[0] + " hl=" + modelWhy[1] + " script=" + modelWhy[2] + " load=" + modelWhy[3] + " anim=" + modelWhy[4]
-         + (checks > 0 ? " check passes=" + checks + " entries=" + checkEntries + " mismatches=" + checkMismatches + " stock ms=" + stockNanos / 1_000_000L : "")
+         + (checks > 0 ? " check passes=" + checks + " entries=" + checkEntries + " mismatches=" + checkMismatches + " stock ms=" + stockNanos / 1_000_000L + " tree flushes=" + DrawRecorder.flushes + " that moved the GL cache=" + DrawRecorder.flushStateChanges + " unconverged instance reads=" + unconverged + " lamp alpha writes while recording=" + lampAlphaWrites : "") + " units redone stock=" + FAIL.redone + " failed frames=" + FAIL.failedFrames + " water not ready=" + DrawRecorder.waterNotReady + " light watch refreshes=" + watchRefreshed + " roof layer defers=" + roofLayerDefers + " stale start drawers=" + TileBatch.staleDrawers + " (recorder entries " + TileBatch.staleRecorder + ")"
          + " lightOrder defers=" + lightOrderDefers + (checks > 0 ? " check late-light differences=" + checkLate : "") + LightTrace.describeTotals();
       if (Config.INSTRUMENT) {
          s += " defer reasons:";
@@ -1209,6 +1572,7 @@ public final class TileRecord {
             boolean floor) {
          Check c = new Check();
          c.n0 = real.numSprites;
+         DrawRecorder.clearDeferred(c.n0); // (gtw-record) the provenance marks of the recorded list
          c.postRender0 = real.postRender.size();
          c.glStates = GlStates.all();
          c.glValues = new IOpenGLState.Value[c.glStates.length];
@@ -1290,6 +1654,7 @@ public final class TileRecord {
       static Check stockRun(Runnable body, GenericSpriteRenderState real) {
          Check c = new Check();
          c.n0 = real.numSprites;
+         DrawRecorder.clearDeferred(c.n0); // (gtw-record) the provenance marks of the recorded list
          c.postRender0 = real.postRender.size();
          c.glStates = GlStates.all();
          c.glValues = new IOpenGLState.Value[c.glStates.length];
@@ -1324,6 +1689,44 @@ public final class TileRecord {
          return c;
       }
 
+      /** (gtw-record) entries i-6..i+6 on both sides: type, program, merged start, uniform chain, vertex depth, the start's note, deferral. */
+      private String startContext(GenericSpriteRenderState real, int i, int m) {
+         StringBuilder ctx = new StringBuilder();
+         for (int j = Math.max(0, i - 6); j < Math.min(m, i + 7); j++) {
+            Entry se = this.stock.get(j);
+            TextureDraw re = real.sprite[this.n0 + j];
+            Object dby = this.n0 + j < DrawRecorder.deferredBy.length ? DrawRecorder.deferredBy[this.n0 + j] : null;
+            ctx.append(" [").append(j).append(j == i ? "*" : "").append(" stock ").append(se.describe()).append(" | rec ").append(describe(re));
+            if (dby != null) {
+               ctx.append(" deferred:").append(dby instanceof IsoObject o && o.sprite != null ? o.sprite.name + "@" + o.square.x + "," + o.square.y + "," + o.square.z + " why=" + deferWhy.get(o)
+                  : dby.getClass().getSimpleName());
+            }
+            ctx.append(']');
+         }
+         return ctx.toString();
+      }
+
+      static String describe(TextureDraw t) {
+         StringBuilder b = new StringBuilder().append(t.type);
+         if (t.type == TextureDraw.Type.glDraw) {
+            b.append(' ').append(t.tex instanceof zombie.core.textures.Texture x ? x.getName() : "-").append(" z=").append(t.z).append(" vd=").append(t.pzoptVD);
+            if (t.pzoptVD) {
+               b.append(" pair=").append(t.pzoptVDFront).append('/').append(t.pzoptVDFar);
+            }
+         } else {
+            b.append('(').append(t.a).append(',').append(t.b).append(')');
+            if (t.type == TextureDraw.Type.StartShader) {
+               b.append(" vdStart=").append(t.pzoptVDStart).append(" chain=")
+                  .append(t.drawer instanceof ShaderUniformSetter u ? "[" + u.pzoptDescribe() + "]" : t.drawer == null ? "none" : t.drawer.getClass().getSimpleName());
+               String note = TileBatch.note(t);
+               if (note != null) {
+                  b.append(" note=").append(note);
+               }
+            }
+         }
+         return b.toString();
+      }
+
       void compare(GenericSpriteRenderState real) {
          checks++;
          int n = real.numSprites - this.n0;
@@ -1334,6 +1737,7 @@ public final class TileRecord {
             bad++;
             first = "entry count stock=" + this.stock.size() + " recorded=" + n;
          }
+         String firstEntry = null;
          int m = Math.min(n, this.stock.size());
          for (int i = 0; i < m; i++) {
             String d = this.stock.get(i).diff(real.sprite[this.n0 + i], real.style[this.n0 + i]);
@@ -1349,15 +1753,36 @@ public final class TileRecord {
             }
             if (d != null) {
                bad++;
+               if (d.startsWith("draw colours") && watchOn) {
+                  TextureDraw rt = real.sprite[this.n0 + i];
+                  watchReport(rt.tex == null ? null : rt.tex.getName()); // (gtw-record) the light watch of this sprite's squares
+               }
+               if (firstEntry == null && d.startsWith("StartShader drawer") && startLogged++ < 12) {
+                  firstEntry = "start class around:" + startContext(real, i, m); // (gtw-record) the start class's around-print
+               }
                if (first == null) {
                   first = "entry " + i + "/" + m + ": " + d;
+               } else if (firstEntry == null && n != this.stock.size()) { // (gtw-record) a count difference: where the lists part
+                  StringBuilder ctx = new StringBuilder();
+                  for (int j = Math.max(0, i - 4); j < Math.min(m, i + 14); j++) {
+                     Entry se = this.stock.get(j);
+                     TextureDraw re = real.sprite[this.n0 + j];
+                     boolean sd = se.type == TextureDraw.Type.glDraw, rd = re.type == TextureDraw.Type.glDraw;
+                     Object dby = this.n0 + j < DrawRecorder.deferredBy.length ? DrawRecorder.deferredBy[this.n0 + j] : null;
+                     ctx.append(" [").append(j).append(" stock ").append(se.type).append(sd ? "" : "(" + se.a + "," + se.b + ")").append(sd && se.tex instanceof zombie.core.textures.Texture t ? " " + t.getName() + " z=" + se.z : "")
+                        .append(" rec ").append(re.type).append(rd ? "" : "(" + re.a + "," + re.b + ")").append(rd && re.tex != null ? " " + re.tex.getName() + " z=" + re.z : "")
+                        .append(dby == null ? "" : " deferred:" + (dby instanceof IsoObject o && o.sprite != null ? o.sprite.name + "@" + o.square : dby.getClass().getSimpleName())).append(']');
+                  }
+                  ctx.append(" | trees pending at the splice: ").append(DrawRecorder.flushes).append(" folded=").append(TileBatch.folded).append(" cache func now=").append(TileBatch.funcNowDebug());
+                  firstEntry = "entry " + i + "/" + m + ": " + d + " around:" + ctx;
                }
             }
          }
          if (bad > 0) {
             checkMismatches += bad;
-            if (checkLogged++ < 20) {
-               Log.info("tile record check: " + bad + " differences in a pass of " + this.stock.size() + " entries, first: " + first);
+            boolean count = n != this.stock.size();
+            if (count ? countLogged++ < 10 : checkLogged++ < 20) { // (gtw-record: each class its own cap)
+               Log.info("tile record check: " + bad + " differences in a pass of " + this.stock.size() + " entries, first: " + first + (firstEntry != null ? "; " + firstEntry : ""));
             }
          }
          if (late > 0 && lateLogged++ < 20) {
@@ -1379,6 +1804,9 @@ public final class TileRecord {
       final Class<?> drawerClass;
       final ShaderUniformSetter uniforms;
       final String uniformsText;
+      final boolean vd, vdStart; // (gtw-record) the around-print of the start class
+      final float vdFront, vdFar;
+      final String note;
 
       Entry(TextureDraw t, Object style) {
          this.type = t.type;
@@ -1413,6 +1841,30 @@ public final class TileRecord {
          // a uniform chain is pooled: copy it so the stock entry's chain can be released and reused
          this.uniforms = t.drawer instanceof ShaderUniformSetter u ? u : null;
          this.uniformsText = this.uniforms == null ? null : this.uniforms.pzoptDescribe();
+         this.vd = t.pzoptVD;
+         this.vdStart = t.pzoptVDStart;
+         this.vdFront = t.pzoptVDFront;
+         this.vdFar = t.pzoptVDFar;
+         this.note = t.type == TextureDraw.Type.StartShader ? TileBatch.note(t) : null;
+      }
+
+      String describe() {
+         StringBuilder b = new StringBuilder().append(this.type);
+         if (this.type == TextureDraw.Type.glDraw) {
+            b.append(' ').append(this.tex instanceof zombie.core.textures.Texture x ? x.getName() : "-").append(" z=").append(this.z).append(" vd=").append(this.vd);
+            if (this.vd) {
+               b.append(" pair=").append(this.vdFront).append('/').append(this.vdFar);
+            }
+         } else {
+            b.append('(').append(this.a).append(',').append(this.b).append(')');
+            if (this.type == TextureDraw.Type.StartShader) {
+               b.append(" vdStart=").append(this.vdStart).append(" chain=").append(this.uniformsText != null ? "[" + this.uniformsText + "]" : this.drawerClass == null ? "none" : this.drawerClass.getSimpleName());
+               if (this.note != null) {
+                  b.append(" note=").append(this.note);
+               }
+            }
+         }
+         return b.toString();
       }
 
       String diff(TextureDraw t, Object style) {

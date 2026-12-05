@@ -132,6 +132,10 @@ public final class HandoffRecalc {
    private static final long[][] STAT = new long[4][7];
 
    private static void stat(int mode, long ns) {
+      if (GtAb.TIMING) { // gtw-islands: the frame's recalc phases (pzopt-gtab.out columns islRecalc / islHandoffs)
+         GtAb.add(GtAb.S_ISL_RECALC, ns);
+         GtAb.add(GtAb.C_ISL_HANDOFFS, 1L);
+      }
       long[] t = STAT[mode];
       t[0]++;
       t[1] += ns;

@@ -301,7 +301,7 @@ public final class ActionEval {
    // evaluation of a half-written container), reportEvent / changeState / removeFromWorld / resetForReuse change what it
    // reads (stock evaluates a zombie in its own loop slot, before any later write). Every such write first waits here for the
    // task to finish, which is stock's order.
-   static boolean settleOff; // tests only: the unguarded behaviour, to show the race (ActionEvalSettleTest)
+   static boolean settleOff = Config.DEV_SETTLE_OFF; // the unguarded behaviour, to show the race: ActionEvalSettleTest, and the devSettleOff control arm of devStreamRace (also skips the late-apply touches of settle and resetForReuse: the pre-fix shape)
    public static long settleWaits, settleRuns, settleWaitNanos, settleTimeouts;
 
    // Each evaluation task claims its context for the generation first (one atomic swap): the task and settle() never both run
@@ -326,7 +326,16 @@ public final class ActionEval {
    /** The evaluation task of an asynchronous evaluation batch (not the stream's): run unless settle() took it. */
    static void evalTask(zombie.characters.action.ActionContext ctx) {
       if (claim(ctx)) {
-         evalBody(ctx);
+         if (RACE) {
+            EVALUATING.set(ctx);
+         }
+         try {
+            evalBody(ctx);
+         } finally {
+            if (RACE) {
+               EVALUATING.set(null);
+            }
+         }
       }
    }
 
@@ -351,7 +360,14 @@ public final class ActionEval {
     * (a task writing its own zombie) and the game thread inside a batch task of its own never wait here.
     */
    public static void settle(zombie.characters.action.ActionContext ctx, int reason) {
-      if (ZombieLate.held() && ctx != null && ctx.getOwner() instanceof IsoZombie lz) {
+      settleWrite(ctx, reason);
+      if (RACE && ctx != null) {
+         raceAfterSettle(ctx, reason); // devStreamRace: the invariant (nothing of this context out any more) and the forced overlap
+      }
+   }
+
+   private static void settleWrite(zombie.characters.action.ActionContext ctx, int reason) {
+      if (ZombieLate.held() && ctx != null && !settleOff && ctx.getOwner() instanceof IsoZombie lz) {
          ZombieLate.touch(lz, ZombieLate.R_OTHER); // zombieLateApply: a held zombie's apply runs before any write into it (its events, state, context)
       }
       int gen = generation;
@@ -397,6 +413,8 @@ public final class ActionEval {
          }
          if (++spins < 500) {
             Thread.onSpinWait();
+         } else if (ShortWait.arm()) {
+            continue; // waitWake (gtw-fanout): registered; the condition is read once more before the first slice
          } else {
             ShortWait.pause(5_000L);
             if (System.nanoTime() - t0 > 200_000_000L) {
@@ -406,6 +424,7 @@ public final class ActionEval {
             }
          }
       }
+      ShortWait.disarm(); // waitWake
       settleWaitNanos += System.nanoTime() - t0;
    }
 
@@ -414,6 +433,122 @@ public final class ActionEval {
       if (c instanceof IsoZombie) {
          settle(c.getActionContext(), reason);
       }
+   }
+
+   // ---- devStreamRace (gtw-lateapply, 2026-12-04): the in-game rig of the postupdate stream's task failures ----
+   //
+   // The 2026-10 failures ("this.currentState is null" in a stream task, 4 of 24 runs with zombieLateApply) needed a worker to
+   // read the next container in the few nanoseconds between ActionContext.setCurrentState's clear and its new state. The rig
+   // makes that interleaving certain whenever it is possible at all: every guarded writer passes through settle(); when, after
+   // settle, the context's evaluation task is still out and not done (the unsynchronised access: impossible with the fix, the
+   // normal case under devSettleOff), the write is counted and the game thread waits (at most 2 ms) until the task is inside its
+   // evaluation, right after the container copy, where it holds; setCurrentState then releases it in the gap after the clear and
+   // waits for it to finish (raceGap), so the task evaluates the cleared container: the runs' NPE. Any other write goes through
+   // while the task holds (it gives up after 2 ms; a later write of the same sequence keeps the hold). Independently of that, every evaluation reads the context's write count
+   // (bumped by settle, i.e. by every guarded writer) before and after itself: a difference is a write that overlapped it.
+   public static final boolean RACE = Config.DEV_STREAM_RACE;
+   private static final Tl<zombie.characters.action.ActionContext> EVALUATING = new Tl<>(null); // the context whose task this thread runs (its own writes are not races)
+   private static final long[] raceBy = new long[S_NAMES.length];
+   private static final java.util.concurrent.atomic.AtomicLong raceWrites = new java.util.concurrent.atomic.AtomicLong();
+   private static final java.util.concurrent.atomic.AtomicLong raceOverlaps = new java.util.concurrent.atomic.AtomicLong();
+   private static final java.util.concurrent.atomic.AtomicLong raceHolds = new java.util.concurrent.atomic.AtomicLong();
+   public static long raceGaps, raceWorkerWrites, raceInTaskWrites;
+   private static int raceLogged;
+
+   private static void raceAfterSettle(zombie.characters.action.ActionContext ctx, int reason) {
+      int gen = generation;
+      if (ctx.pzoptTaskGen == gen && ctx.pzoptEvalDone != gen && EVALUATING.get() != ctx) {
+         raceWrites.incrementAndGet();
+         Thread t = Thread.currentThread();
+         if (t instanceof FrameBatch.Worker) {
+            raceWorkerWrites++; // stats only (racy count)
+         } else {
+            if (FrameBatch.gameThreadInTask()) {
+               raceInTaskWrites++;
+            }
+            raceBy[reason]++;
+            if (raceLogged < 5) {
+               raceLogged++;
+               StringBuilder b = new StringBuilder("devStreamRace: a write (" + S_NAMES[reason] + ") to " + ctx.getOwner() + " met its unfinished evaluation task"
+                     + (settleOff ? " (devSettleOff)" : "") + "; caller:");
+               StackTraceElement[] st = new Throwable().getStackTrace();
+               for (int i = 2; i < Math.min(st.length, 14); i++) {
+                  b.append("\n    at ").append(st[i]);
+               }
+               Log.info(b.toString());
+            }
+         }
+         if (ctx.pzoptRaceHold == 2) {
+            ctx.pzoptRaceWrites++;
+            return; // already held by an earlier write of this sequence (resetForReuse's settle, then setGroup's setCurrentState): keep it held for the clear
+         }
+         ctx.pzoptRaceHold = 1; // ask the task to hold inside its evaluation
+         long t0 = System.nanoTime();
+         while (ctx.pzoptRaceHold == 1 && ctx.pzoptEvalDone != gen && System.nanoTime() - t0 < 2_000_000L) {
+            Thread.onSpinWait();
+         }
+         if (ctx.pzoptRaceHold == 1) {
+            ctx.pzoptRaceHold = 0; // it finished first, or no worker reached it: the write goes through unheld
+         }
+      }
+      ctx.pzoptRaceWrites++; // the write follows (volatile; a lost increment between two writing threads only hides an overlap of the same frame)
+   }
+
+   /** ActionContext.pzoptEvaluateInner, after the container copy: the write count now. */
+   public static int raceEnter(zombie.characters.action.ActionContext ctx) {
+      return ctx.pzoptRaceWrites;
+   }
+
+   /**
+    * CharacterVariableCondition.resolveValue, an operand read inside the transitions loop: the evaluation task of this owner holds
+    * here when a writer asked for it. ActionStateContainer.evaluateCurrentState returns at once on a cleared container; the runs'
+    * NPE needed the clear to land inside the loop, which re-reads currentState after every condition.
+    */
+   public static void raceCondition(Object owner) {
+      if (!(owner instanceof IsoGameCharacter c)) {
+         return;
+      }
+      zombie.characters.action.ActionContext ctx = c.getActionContext();
+      if (ctx == null || ctx.pzoptRaceHold != 1 || EVALUATING.get() != ctx) {
+         return;
+      }
+      ctx.pzoptRaceHold = 2;
+      raceHolds.incrementAndGet();
+      long t0 = System.nanoTime();
+      while (ctx.pzoptRaceHold == 2 && System.nanoTime() - t0 < 2_000_000L) { // long enough to span resetForReuse up to its setGroup
+         Thread.onSpinWait();
+      }
+   }
+
+   /** ActionContext.pzoptEvaluateInner, end (before the evaluation is marked done): did a write overlap it. */
+   public static void raceExit(zombie.characters.action.ActionContext ctx, int seq) {
+      if (ctx.pzoptRaceWrites != seq) {
+         raceOverlaps.incrementAndGet();
+      }
+      ctx.pzoptRaceHold = 0;
+   }
+
+   /** Game thread, ActionContext.setCurrentState between its clear and its new state: release a held task into the gap. */
+   public static void raceGap(zombie.characters.action.ActionContext ctx) {
+      if (ctx.pzoptRaceHold != 2) {
+         return;
+      }
+      raceGaps++;
+      int gen = generation;
+      ctx.pzoptRaceHold = 3; // the task evaluates the cleared container now
+      long t0 = System.nanoTime();
+      while (ctx.pzoptEvalDone != gen && System.nanoTime() - t0 < 2_000_000L) {
+         Thread.onSpinWait();
+      }
+   }
+
+   private static String raceCounts() {
+      StringBuilder b = new StringBuilder(" race writes=").append(raceWrites.get()).append(" (");
+      for (int i = 0; i < S_NAMES.length; i++) {
+         b.append(i == 0 ? "" : " ").append(S_NAMES[i]).append(' ').append(raceBy[i]);
+      }
+      return b.append(" worker ").append(raceWorkerWrites).append(" inTask ").append(raceInTaskWrites).append(") holds=").append(raceHolds.get())
+            .append(" gaps=").append(raceGaps).append(" overlaps=").append(raceOverlaps.get()).append(settleOff ? " SETTLE OFF" : "").toString();
    }
 
    private static String settleCounts() {
@@ -461,6 +596,19 @@ public final class ActionEval {
       if (!claim(z.getActionContext())) {
          return; // f8-streamfix: settle() ran this evaluation on the game thread before a write into the zombie
       }
+      if (RACE) {
+         EVALUATING.set(z.getActionContext()); // devStreamRace: this task's own writes (its fused tail) are not races
+         try {
+            streamTaskClaimed(z, j);
+         } finally {
+            EVALUATING.set(null);
+         }
+         return;
+      }
+      streamTaskClaimed(z, j);
+   }
+
+   private static void streamTaskClaimed(IsoZombie z, int j) {
       if (!stream.flag(j)) {
          z.pzoptEvalTask();
          return;
@@ -698,6 +846,7 @@ public final class ActionEval {
             + " work ms=" + (workNanos / 1_000_000L) + " wait ms=" + (waitNanos / 1_000_000L)
             + " guardedFallbacks=" + guardedFallbacks + " cleanAppended=" + cleanAppended + " cleanEarly=" + cleanEarly + (FUSE ? " fuseStreams=" + fuseStreams + " fuseEarly=" + fuseEarly + " fuseLate=" + fuseLate + " fuseDied=" + fuseDied : "")
             + " settle runs=" + settleRuns + " waits=" + settleWaits + " (" + settleCounts() + ") settle ms=" + (settleWaitNanos / 1_000_000L) + " settle timeouts=" + settleTimeouts
+            + (RACE ? raceCounts() : settleOff ? " SETTLE OFF" : "")
             + (Config.DEV_ACTION_EVAL_CHECK ? " checked=" + checks + " mismatches=" + mismatches + " filterMisses=" + filterMisses : "") + (failed ? " FAILED" : "");
    }
 }

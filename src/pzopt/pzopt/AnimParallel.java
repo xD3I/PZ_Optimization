@@ -352,6 +352,8 @@ public final class AnimParallel {
          }
          if (++spins < 500) {
             Thread.onSpinWait();
+         } else if (ShortWait.arm()) {
+            continue; // waitWake (gtw-fanout): registered; the condition is read once more before the first slice
          } else {
             ShortWait.pause(5_000L);
             if (System.nanoTime() - t0 > WAIT_LIMIT_NANOS) {
@@ -363,6 +365,7 @@ public final class AnimParallel {
             }
          }
       }
+      ShortWait.disarm(); // waitWake
       evalWaitNanos += System.nanoTime() - t0;
    }
 
@@ -376,6 +379,8 @@ public final class AnimParallel {
          }
          if (++spins < 500) {
             Thread.onSpinWait();
+         } else if (ShortWait.arm()) {
+            continue; // waitWake (gtw-fanout): registered; the condition is read once more before the first slice
          } else {
             ShortWait.pause(5_000L);
             if (System.nanoTime() - t0 > WAIT_LIMIT_NANOS) {
@@ -390,6 +395,7 @@ public final class AnimParallel {
             }
          }
       }
+      ShortWait.disarm(); // waitWake
       pipelineWaitNanos += System.nanoTime() - t0;
    }
 

@@ -2,7 +2,9 @@ package zombie;
 
 import java.util.ArrayList;
 import java.util.List;
+import zombie.characters.IsoPlayer;
 import zombie.characters.IsoZombie;
+import zombie.characters.animals.IsoAnimal;
 import zombie.debug.DebugLog;
 import zombie.debug.DebugType;
 import zombie.iso.IsoMovingObject;
@@ -10,6 +12,7 @@ import zombie.iso.IsoWorld;
 import zombie.iso.objects.IsoDeadBody;
 import zombie.util.Type;
 import zombie.util.list.PZArrayUtil;
+import zombie.vehicles.BaseVehicle;
 
 public final class MovingObjectUpdateSchedulerUpdateBucket {
    // pzopt: marker so the game log shows the loose class was loaded, not the jar's copy
@@ -142,10 +145,16 @@ public final class MovingObjectUpdateSchedulerUpdateBucket {
             continue; // pzopt
          } // pzopt
          pzopt.UpdateBatch.inPlaceStarting(); // pzopt: entityUpdateStream, counts an in-place update under an open stream (a miscount)
+         long pzoptIp = pzopt.GtAb.begin(); // pzopt: gtw-islands timers, the in-place update by kind
          isoMovingObject.setCurrentSimulationLevel(this.simulationLevel);
          isoMovingObject.preupdate();
          isoMovingObject.frameStep();
          isoMovingObject.update();
+         pzopt.GtAb.end(isoMovingObject instanceof IsoAnimal ? pzopt.GtAb.S_ISL_ANIMALS : isoMovingObject instanceof IsoPlayer ? pzopt.GtAb.S_ISL_PLAYERS // pzopt
+            : isoMovingObject instanceof BaseVehicle ? pzopt.GtAb.S_ISL_VEHICLES : pzopt.GtAb.S_ISL_OTHER, pzoptIp); // pzopt
+         if (!(isoMovingObject instanceof IsoAnimal)) { // pzopt: animalLosSnapshotExact (gtw-islands), what this update moved is read by the next animal
+            pzopt.AnimalLosSnapshot.invalidate(); // pzopt
+         } // pzopt
          pzopt.UpdateBatch.stampInline(isoMovingObject); // pzopt: entityUpdatePipeline -- while the previous bucket's batch is airborne, freeze this inline entity's post-update position so its workers read a stable value (what they saw when inline entities all ran before the dispatch)
          pzopt.UpdateBatch.inPlaceDone(); // pzopt: entityUpdateStream, the last in-place entity of the frame opens the stream
       }

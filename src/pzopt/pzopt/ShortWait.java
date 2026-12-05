@@ -24,12 +24,62 @@ public final class ShortWait {
       default -> System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
    };
 
+   static final boolean STATS = WaitStats.ON; // devWaitStats (gtw-fanout): every slice timed and booked to its call site
+   static final boolean SLACK = TimerSlack.SLACK_NS > 0; // waitTimerSlackNs (gtw-fanout): the waiting thread's timer slack
+
+   // ---- waitWake (gtw-fanout follow-up, 2026-12-04) ----
+   // The batchJoinWake pattern for the per-item waits of the zombie pipeline (AnimParallel.waitEval / waitDone,
+   // ActionEval.settle): after its spin the waiting thread registers itself once (arm, then re-checks its condition), and
+   // the thread that completes an item (an evaluation stamped done, an animator capture done) unparks it, so the wait ends
+   // when the item is done instead of when the slice's timer fires. One registered waiter at a time; a second waiter just
+   // takes plain slices. A completion while nobody waits costs one volatile read.
+   static final boolean WAKE = Config.WAIT_WAKE;
+   private static volatile Thread waiter;
+   public static long wakeArmed;
+
+   /** A wait loop after its spin: register this thread as the waiter (true = just armed: re-check the condition first). */
+   public static boolean arm() {
+      if (!WAKE || !FanoutAb.on(FanoutAb.WAIT_WAKE)) {
+         return false;
+      }
+      if (waiter != null) {
+         return false; // already this thread, or another waiter: plain slices
+      }
+      waiter = Thread.currentThread();
+      wakeArmed++;
+      return true;
+   }
+
+   /** After the wait loop, on every exit: no longer the waiter. */
+   public static void disarm() {
+      if (WAKE && waiter == Thread.currentThread()) {
+         waiter = null;
+      }
+   }
+
+   /** The completing thread, after its volatile completion write: wake the registered waiter (it re-checks its condition). */
+   public static void signal() {
+      if (WAKE) {
+         Thread w = waiter;
+         if (w != null) {
+            LockSupport.unpark(w);
+         }
+      }
+   }
+
    /** One slice of a short join wait. */
    public static void pause(long nanos) {
-      if (YIELD) {
+      if (SLACK) {
+         TimerSlack.apply();
+      }
+      long t0 = STATS ? System.nanoTime() : 0L;
+      if (YIELD && FanoutAb.on(FanoutAb.YIELD)) { // in-run A/B name shortWaitYield: with shortWait=yield, its off half parks
          Thread.yield();
       } else {
          LockSupport.parkNanos(nanos);
+      }
+      if (STATS) {
+         WaitStats.paused(nanos, t0, System.nanoTime());
       }
    }
 }

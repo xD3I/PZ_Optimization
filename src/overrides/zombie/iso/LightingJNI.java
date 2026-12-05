@@ -1659,6 +1659,16 @@ public final class LightingJNI {
                      this.updateFBORenderChunk(); // pzopt
                   } // pzopt
                   pzopt.LightTrace.light(this, this.square, this.playerIndex, pzoptBefore, this.updateTick, pzoptLight, this.lightInfo, this.cacheVertLight[0], this.pzoptTraceStale); // pzopt
+                  if (pzopt.BakeTrace.on) pzopt.BakeTrace.light(this, this.square, this.playerIndex, pzoptBefore, this.updateTick); // pzopt: devBakeRecordTrace (gtw-record)
+                  pzopt.TileRecord.watchRefresh(this.square, pzoptBefore, this.updateTick); // pzopt: (gtw-record) devDrawListCheck's light watch
+               } // pzopt
+               return; // pzopt
+            } // pzopt
+            if (pzopt.BakeTrace.on) { // pzopt: devBakeRecordTrace, a checked bakeRecordParallel frame: every refresh logged
+               synchronized (this) { // pzopt
+                  int pzoptBefore = this.updateTick; // pzopt
+                  this.updateFBORenderChunk(); // pzopt
+                  pzopt.BakeTrace.light(this, this.square, this.playerIndex, pzoptBefore, this.updateTick); // pzopt
                } // pzopt
                return; // pzopt
             } // pzopt
@@ -2158,6 +2168,27 @@ public final class LightingJNI {
          synchronized (this) { // pzopt
             return this.pzoptStale(); // pzopt
          } // pzopt
+      } // pzopt
+
+      /** pzopt: devExtractCheck, the light a frame packet would carry for this square (cached values, no refresh): 4 floats, 8 ints + vis. */
+      public void pzoptCopyLight(float[] f, int fo, int[] v, int vo) { // pzopt
+         f[fo] = this.lightInfo.r; // pzopt
+         f[fo + 1] = this.lightInfo.g; // pzopt
+         f[fo + 2] = this.lightInfo.b; // pzopt
+         f[fo + 3] = this.lightInfo.a; // pzopt
+         System.arraycopy(this.cacheVertLight, 0, v, vo, 8); // pzopt
+         v[vo + 8] = this.vis; // pzopt
+      } // pzopt
+
+      /** pzopt: devExtractCheck, a hash of the light this square's draws read (the cached values, no refresh). */
+      public long pzoptLightHash() { // pzopt
+         long h = Float.floatToIntBits(this.lightInfo.r) * 31L + Float.floatToIntBits(this.lightInfo.g); // pzopt
+         h = h * 31L + Float.floatToIntBits(this.lightInfo.b); // pzopt
+         h = h * 31L + Float.floatToIntBits(this.lightInfo.a); // pzopt
+         for (int i = 0; i < 8; i++) { // pzopt
+            h = h * 31L + this.cacheVertLight[i]; // pzopt
+         } // pzopt
+         return h * 31L + this.vis; // pzopt
       } // pzopt
 
       /** pzopt: losLightPrefetch, the lazy refresh would read the native now (the fboRenderChunk path, not read this pass). */

@@ -35,7 +35,7 @@ public final class CellObjectSet extends HashSet<IsoMovingObject> {
 
    /** IsoCell's constructor (via IsoChunkMap's): the cell's objectList becomes a CellObjectSet while it is empty. */
    public static void install(IsoCell cell) {
-      if (failed || cell == null || !Config.ANIMAL_LOS_WALK || !Overrides.enabled()) {
+      if (failed || cell == null || !Config.ANIMAL_LOS_WALK && !(Config.ANIMAL_LOS_SNAPSHOT && Config.ANIMAL_LOS_SNAPSHOT_EXACT) || !Overrides.enabled()) { // gtw-islands: animalLosSnapshotExact reads its add counter too
          return;
       }
       try {

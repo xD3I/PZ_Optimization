@@ -55,7 +55,7 @@ public final class ZombieLod {
    }
 
    public static boolean active() {
-      return Config.ZOMBIE_LOD_DYNAMIC && Overrides.enabled() && !GameServer.server && !GameClient.client;
+      return (Config.ZOMBIE_LOD_DYNAMIC || Config.ZOMBIE_LADDER) && Overrides.enabled() && !GameServer.server && !GameClient.client; // gtw-ladder: zombieLadder drives the model cap through this class
    }
 
    // ---- the boundary (2026-10-13): hysteresis and a crossfade between the 3D model and the flat sprite ----
@@ -192,6 +192,10 @@ public final class ZombieLod {
       frameNs = System.nanoTime();
       if (LOD_SEEN.size() > 8192) {
          LOD_SEEN.clear();
+      }
+      if (ZombieLadder.drivesModels()) { // gtw-ladder: zombieLadder's last segment is the model cap; its controller replaces this one
+         level = ZombieLadder.modelLevel();
+         return;
       }
       long step = FrameCap.lastStepNs;
       if (step > 0L && windowCount < window.length) {

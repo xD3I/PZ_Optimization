@@ -157,6 +157,12 @@ public final class Input {
       }
    }
 
+   public void pzoptNoPollFrame() { // pzopt: simRateHz, a frame without a step polls no input: no controller button edge either (see Mouse)
+      for (int i = 0; i < this.controllerPressed.length; i++) { // pzopt
+         System.arraycopy(this.controllerPressed[i], 0, this.controllerWasPressed[i], 0, this.controllerPressed[i].length); // pzopt
+      } // pzopt
+   } // pzopt
+
    public boolean wasButtonPressed(int index, int button) {
       Controller controller = this.checkControllerButton(index, button);
       return controller == null ? false : this.controllerWasPressed[index][button];

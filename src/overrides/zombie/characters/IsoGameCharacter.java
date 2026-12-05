@@ -11119,6 +11119,7 @@ public abstract class IsoGameCharacter
       } finally {
          pzopt.AnimParallel.end();
          c.done = true;
+         pzopt.ShortWait.signal(); // pzopt: waitWake (gtw-fanout), a game thread waiting for this capture wakes now
       }
    }
 

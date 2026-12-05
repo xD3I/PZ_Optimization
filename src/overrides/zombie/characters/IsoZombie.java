@@ -248,6 +248,30 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    public IsoGridSquare pzoptOutlineSquare; // pzopt: occluded outlines, the square the occluder test ran for (OccludedOutline.classify)
    public long pzoptOutlineNs; // pzopt: occluded outlines, when it ran
    public byte pzoptOutlineClass; // pzopt: occluded outlines, its result
+   public byte pzoptLadderPrev; // pzopt: zombieLadder / zombieRateFloor (pzopt.ZombieLadder), the update tier (ordinal) the scheduler filed this zombie under at pzoptLadderFrame
+   public long pzoptLadderFrame; // pzopt: the scheduler frame of pzoptLadderPrev (0: never)
+   public byte pzoptLadderDrop; // pzopt: zombieLadder, the tiers below full the controller gives this zombie (set in the cull pass)
+   public long pzoptLadderStamp; // pzopt: zombieLadder, the cull pass (ZombieLadder.cullStamp) that set pzoptLadderDrop
+   public long pzoptLadderSeen; // pzopt: gtw-ladder, the last cull pass that had this zombie on a player's screen
+   public long pzoptLadderLastUpd; // pzopt: devLadderCensus, the scheduler frame of this zombie's last update
+   public float pzoptLadderX; // pzopt: devLadderCensus, its position at its last speed sample
+   public float pzoptLadderY; // pzopt
+   public long pzoptLadderLastNs; // pzopt: devLadderCensus, the frame start of that update
+   public long pzoptLadderSampleNs; // pzopt: devLadderCensus, the frame start of its last speed sample (pzoptLadderX / Y)
+   public byte pzoptLadderState; // pzopt: devLadderCensus, the state index at its last speed sample
+   public long pzoptLadderTierFrame; // pzopt: devLadderCensus, the frame its tier last changed
+   public long pzoptLadderSampleFrame; // pzopt: devLadderCensus, the frame of its last speed sample
+   public boolean pzoptLadderSteady; // pzopt: devLadderCensus, its tier held 32 frames before that sample
+   public long pzoptLadderTraceFrame; // pzopt: devLadderTraceMod, its last traced update
+   public byte pzoptLadderTraceM; // pzopt: devLadderTraceMod
+   public float pzoptLadderTx; // pzopt: devLadderTraceMod
+   public float pzoptLadderTy; // pzopt: devLadderTraceMod
+   public float pzoptLadderDefPrev; // pzopt: devLadderTraceMod
+   public float pzoptLadderAsk; // pzopt: devLadderCensus, PathFindBehavior2 step asked since its last update
+   public float pzoptLadderCut; // pzopt: devLadderCensus, path step cut off at a node since its last update
+   public float pzoptLadderSep; // pzopt: devLadderCensus, separation push since its last update
+   public int pzoptGroupTick; // pzopt: zombieGroupTick, the ZombieGroupManager tick this zombie last passed the gate on
+   public byte pzoptLadderLastKey; // pzopt: devLadderCensus, (phase1 + 2 * phase2) * 20 + class * 5 + tier at its last speed sample (its movement is credited to them)
 
    private static final int PZOPT_SEP_MAX_COLLIDE = 32; // 12 spilled ~20 times in a 25 s Louisville run; the array is only allocated for a zombie that actually collides
 
@@ -311,7 +335,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
 
             this.pzoptSepWasSeparated = true;
             if (this.isPushedByForSeparate(obj)) {
-               float pushLength = (len - twidth) / 8.0F;
+               float pushLength = pzopt.ZombieLadder.separatePush(this, len - twidth); // pzopt: zombieSeparateScale (stock (len - twidth) / 8.0F, exact: x * 0.125F), devLadderCensus
                float lengthSq = dx * dx + dy * dy;
                if (!PZMath.equal(lengthSq, 1.0F, 1.0E-5F)) { // Vector2.normalize() leaves an already-unit vector alone
                   if (lengthSq == 0.0F) {
@@ -1801,7 +1825,12 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       int frames = 4;
       int frame = (int)(this.characterTextureAnimTime / this.characterTextureAnimDuration * 4.0F);
       float trackTime = (bMoving ? 0.67F : 1.0F) * (frame / 4.0F);
+      long pzoptTb = pzopt.CharRecord.TIMING2 ? System.nanoTime() : 0L; // pzopt: devCharDrawTiming=2
       BodyTexture tex = DeadBodyAtlas.instance.getBodyTexture(this.isFemale(), "zombie", stateName, this.getDir(), frame, trackTime);
+      if (pzopt.CharRecord.TIMING2) { // pzopt: devCharDrawTiming=2
+         pzopt.CharRecord.subBodyTexNs += System.nanoTime() - pzoptTb; // pzopt
+         pzopt.CharRecord.subBodyTexN++; // pzopt
+      } // pzopt
       float sx = IsoUtils.XToScreen(x, y, this.getZ(), 0);
       float sy = IsoUtils.YToScreen(x, y, this.getZ(), 0);
       sx -= IsoCamera.getOffX();
@@ -1920,14 +1949,25 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
                   this.renderTextureInsteadOfModel(x, y); // pzopt
                   this.pzoptLodSpriteScale = 1.0F; // pzopt
                } // pzopt
+               long pzoptTm = pzopt.CharRecord.TIMING2 ? System.nanoTime() : 0L; // pzopt: devCharDrawTiming=2
                zombie.core.SpriteRenderer.instance.drawGeneric(cameraRenderData);
                zombie.core.SpriteRenderer.instance.drawModel(modelSlot);
+               if (pzopt.CharRecord.TIMING2) { // pzopt: devCharDrawTiming=2
+                  pzopt.CharRecord.subModelNs += System.nanoTime() - pzoptTm; // pzopt
+                  pzopt.CharRecord.subModelN++; // pzopt
+               } // pzopt
             }
          }
       } else {
+         long pzoptTa = pzopt.CharRecord.TIMING2 ? System.nanoTime() : 0L; // pzopt: devCharDrawTiming=2
          this.renderTextureInsteadOfModel(x, y);
+         if (pzopt.CharRecord.TIMING2) { // pzopt: devCharDrawTiming=2
+            pzopt.CharRecord.subSpriteNs += System.nanoTime() - pzoptTa; // pzopt
+            pzopt.CharRecord.subSpriteN++; // pzopt
+         } // pzopt
       }
 
+      long pzoptTi = pzopt.CharRecord.TIMING2 ? System.nanoTime() : 0L; // pzopt: devCharDrawTiming=2
       java.util.ArrayList<InventoryItem> items = this.inventory.items;
       for (int n = 0; n < items.size(); n++) {
          InventoryItem item = items.get(n);
@@ -1935,6 +1975,10 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
             iUpdater.render();
          }
       }
+      if (pzopt.CharRecord.TIMING2) { // pzopt: devCharDrawTiming=2
+         pzopt.CharRecord.subItemsNs += System.nanoTime() - pzoptTi; // pzopt
+         pzopt.CharRecord.subItemsN++; // pzopt
+      } // pzopt
 
       if (this.getRagdollController() != null && this.canRagdoll()) {
          this.getRagdollController().debugRender();

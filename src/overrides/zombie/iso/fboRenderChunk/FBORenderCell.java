@@ -558,7 +558,9 @@ public final class FBORenderCell {
 
          this.checkBlackedOutBuildings(playerIndex);
          this.checkBlackedOutRooms(playerIndex);
+         long pzoptPrepT = pzopt.GtAb.begin(); // pzopt: devGtAlternate section bakePrep (gtw-record)
          this.pzoptBakePrePass(playerIndex); // pzopt: bakeRecordParallel, this frame's bakes predicted and handed to the workers (everything their draws read is final here; the characters' pre-pass and the tile render prelude overlap them)
+         pzopt.GtAb.end(pzopt.GtAb.S_BAKE_PREP, pzoptPrepT); // pzopt
          if (pzopt.CharDraw.enabled()) {
             // pzopt: charDrawPrep. Everything the zombies' draw data reads is final now (cutaways, this frame's lighting,
             // the blacked-out passes): the visibility test and the texture-creator check run here and the draw data
@@ -1729,6 +1731,8 @@ public final class FBORenderCell {
 
       pzopt.GpuSections.begin(pzopt.Sway.section("chunks")); // pzopt: GPU section (every on-screen chunk: bakes and per-chunk passes); foliage sway's alternation splits it
       if (pzopt.BakeLog.ON) pzopt.BakeLog.loopBegin(); // pzopt: bake timing
+      long pzoptMapT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_chunks (gtw-extract render map: the chunk loop with its bakes)
+      long pzoptLoopT = pzopt.GtAb.begin(); // pzopt: devGtAlternate section bakeLoop (gtw-record)
       for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
          IsoChunk c = perPlayerData1.onScreenChunks.get(i);
          AbstractPerformanceProfileProbe var9 = renderOneChunk.profile();
@@ -1758,6 +1762,8 @@ public final class FBORenderCell {
 
       pzopt.GpuSections.end(pzopt.Sway.section("chunks")); // pzopt: GPU section; foliage sway's alternation splits it
       pzopt.BakeRecord.endFrame(); // pzopt: bakeRecordParallel, the batch joined, units not taken dropped
+      pzopt.GtAb.end(pzopt.GtAb.S_BAKE_LOOP, pzoptLoopT); // pzopt
+      pzopt.GtAb.end(pzopt.GtAb.S_X_CHUNKS, pzoptMapT); // pzopt
       if (pzopt.BakeLog.ON) pzopt.BakeLog.loopEnd(); // pzopt: bake timing
       if (pzoptZoomRetain) {
          this.pzoptZoomSettle(playerIndex); // pzopt: zoomRetain, a credit nothing consumed is not carried to the next plan
@@ -1789,6 +1795,7 @@ public final class FBORenderCell {
       pzopt.GodRays.beforeComposite(playerIndex); // pzopt: god rays, the camera of this frame for the haze in the chunk composite
       pzopt.Sway.beforeComposite(playerIndex); // pzopt: foliage sway, this frame's wind for the chunk composite
       pzopt.RenderPrep.start(); // pzopt: renderPrepParallel, the characters' sun share and water search on the frame workers while the composite and the players go
+      pzoptMapT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_composite
       pzopt.GlModern.frameMarker(); // pzopt: glDsa, this frame's choice for the render thread (stream order)
       boolean pzoptMdi = pzopt.GlModern.mdiNow() && !DebugOptions.instance.fboRenderChunk.combinedFbo.getValue() && DebugOptions.instance.fboRenderChunk.renderChunkTextures.getValue(); // pzopt: compositeMdi
       pzopt.GpuSections.begin(pzopt.GlModern.section(pzopt.Relief.section(pzopt.Sway.section(pzopt.SpriteFilter.section("composite"))), false)); /* pzopt: GPU section: chunk textures into the combined FBO and onto the screen; foliage sway's and relief's alternations split it, devGlAlternate by compositeMdi */
@@ -1805,6 +1812,7 @@ public final class FBORenderCell {
          IsoChunkMap pzoptCm = IsoWorld.instance.currentCell.getChunkMap(playerIndex); // pzopt
          pzopt.TileRecord.startFrame(this, perPlayerData1.chunksWithTranslucentNonFloor, perPlayerData1.chunksWithTranslucentFloor, playerIndex, pzoptCm.minHeight, pzoptCm.maxHeight, floorRenderShader, wallRenderShader, currentTimeMillis); // pzopt
       } // pzopt
+      pzopt.GtAb.end(pzopt.GtAb.S_X_COMPOSITE, pzoptMapT); // pzopt
       pzopt.Ssr.afterComposite(); // pzopt: reflections, dev timing of the composite with its scatter
       pzopt.Sway.afterComposite(); // pzopt: foliage sway, the motion-vector attachment off the world framebuffer
       pzopt.CloudShadow.afterComposite(); // pzopt: cloudShadows, dev timing of the composite
@@ -1816,6 +1824,7 @@ public final class FBORenderCell {
       pzopt.CapsuleShadow.queue(playerIndex); // pzopt: sunShadows, the characters' sun shadows onto the static world (they add themselves below)
       pzopt.Mirrors.afterComposite(); // pzopt: mirrors, the reflected rays marched through the static world (before anything stands in front)
       FBORenderShadows.getInstance().clear();
+      pzoptMapT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_players (players, corpses, items, puddles, opaque-object event)
       boolean pzoptFloorOnly = pzopt.ResumeShot.noMoving; // pzopt: resumeShot's exit capture (below "full"): no players, shadows, corpses
       if (!pzoptFloorOnly) {
       pzopt.EntityShadow.beforeMoving(playerIndex); // pzopt: entity shadows, the gather joined and the probe compute queued before the players draw (they read their brick here; a new square's brick was sampled before its compute: a dark frame per square crossed); the call before the moving objects is then a no-op
@@ -1862,6 +1871,7 @@ public final class FBORenderCell {
 
       pzopt.GpuSections.begin("bloodWet"); pzopt.BloodWet.queueMain(); pzopt.GpuSections.end("bloodWet"); // pzopt: wet blood, the film's reflection and sheen over the floor, before what stands on it
       this.renderOpaqueObjectsEvent(playerIndex);
+      pzopt.GtAb.end(pzopt.GtAb.S_X_PLAYERS, pzoptMapT); // pzopt
       SpriteRenderer.instance.beginProfile(movingObjectsProbe);
       if (!pzopt.ResumeShot.noMoving) { // pzopt: resumeShot's exit capture (below "full"): no vehicles or characters
       pzopt.CarGlass.beforeMoving(playerIndex); /* pzopt: car glass, this frame's sky and the cars' snapshots before they draw */ pzopt.EntityShadow.beforeMoving(playerIndex); /* pzopt: entity shadows, the worker's gather joined */ long pzoptMoving = pzopt.GtAb.begin(); pzopt.HordeDraw.beginMoving(); /* pzopt: horde model draws, dev mode of this frame */ pzopt.HordeBatch.beginPass(); /* pzopt: hordeBatch, the pass starts */ pzopt.GpuSections.begin(pzopt.HordeDraw.section(pzopt.EntityShadow.section(pzopt.CarGlass.section("moving")))); /* pzopt: GPU section */ pzopt.EntityShadow.devStats(true); this.renderMovingObjects(); pzopt.HordeBatch.endPass(); /* pzopt: hordeBatch, the pass's last batch inside its GPU section */ pzopt.EntityShadow.devStats(false); pzopt.GpuSections.end(pzopt.HordeDraw.section(pzopt.EntityShadow.section(pzopt.CarGlass.section("moving")))); pzopt.HordeDraw.endMoving(); pzopt.GtAb.end(pzopt.GtAb.S_MOVING, pzoptMoving); // pzopt: devGtAlternate section timer
@@ -1869,6 +1879,7 @@ public final class FBORenderCell {
       pzopt.CapsuleShadow.afterMoving(playerIndex); // pzopt: sunShadowSilhouette, the casters' shadows from their drawn shapes (after they are drawn)
       pzopt.Mirrors.afterMoving(); // pzopt: mirrors, the characters / vehicles through the reflectors' planes into the model layer
       SpriteRenderer.instance.endProfile(movingObjectsProbe);
+      pzoptMapT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_water (water, attachments, flies, highlights)
       AbstractPerformanceProfileProbe var29 = water.profile();
 
       try {
@@ -1907,6 +1918,8 @@ public final class FBORenderCell {
       this.renderFlies(playerIndex);
       FBORenderObjectHighlight.getInstance().render(playerIndex);
       pzopt.GpuSections.end("attach"); // pzopt: GPU section
+      pzopt.GtAb.end(pzopt.GtAb.S_X_WATER, pzoptMapT); // pzopt
+      pzoptMapT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_zloop (the per-level loop)
       IsoChunkMap chunkMap = IsoWorld.instance.currentCell.getChunkMap(playerIndex);
 
       if (pzopt.Config.DEV_STENCIL_PROBE) this.pzoptStencilProbe("b-zloop"); // pzopt: devStencilProbe
@@ -2031,6 +2044,8 @@ public final class FBORenderCell {
       FBORenderShadows.getInstance().endRender();
       pzopt.Mirrors.afterLevels(); // pzopt: mirrors, mirrorsCompositeOnce: every level's panes in one composite
       pzopt.GpuSections.end("zloop"); // pzopt: GPU section
+      pzopt.GtAb.end(pzopt.GtAb.S_X_ZLOOP, pzoptMapT); // pzopt
+      pzoptMapT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_tail (fog, outlines, the rest of the tile render)
       if (DebugOptions.instance.weather.showUsablePuddles.getValue()) {
          this.renderPuddleDebug(playerIndex);
       }
@@ -2059,6 +2074,7 @@ public final class FBORenderCell {
       }
 
       FBORenderObjectOutline.getInstance().render(playerIndex);
+      pzopt.GtAb.end(pzopt.GtAb.S_X_TAIL, pzoptMapT); // pzopt
    }
 
    // pzopt: bakeRecordParallel (pzopt.BakeRecord): the frame's bakes recorded on the frame workers
@@ -2165,9 +2181,12 @@ public final class FBORenderCell {
       this.renderTranslucentOnly = false; // pzopt
       this.renderWindowFrameOutline = false; // pzopt
       pzopt.BakeRecord.begin(this.pzoptBakeCell); // pzopt
+      pzopt.BakeTrace.begin(); // pzopt: devBakeRecordTrace, a checked frame's refreshes and draws from here to the chunk loop's end
+      pzopt.BakeTrace.gamePhase = 'P'; // pzopt
       pzopt.BakeRecord.prewake(); // pzopt: bakeRecordPrewake, the recording lanes wake while the levels are predicted
       for (int i = 0; i < pd.onScreenChunks.size(); i++) { // pzopt
          IsoChunk c = pd.onScreenChunks.get(i); // pzopt
+         pzopt.BakeRecord.loopChunk(c, i); // pzopt: (gtw-record) the chunk loop's order, for the N / W neighbour light
          if (c == null || !c.IsOnScreen(true) || c.lightingNeverDone[playerIndex]) { // pzopt
             continue; // pzopt
          } // pzopt
@@ -2197,19 +2216,11 @@ public final class FBORenderCell {
             float yoff = (rc.getTopLevel() - rc.getMinLevel() + 1) * FBORenderChunk.PIXELS_PER_LEVEL; // pzopt
             yoff += rc.getMinLevel() * FBORenderChunk.PIXELS_PER_LEVEL; // pzopt
             yoff += FBORenderLevels.extraHeightForJumboTrees(rc.getMinLevel(), rc.getTopLevel()); // pzopt
-            pzopt.BakeRecord.add(c, z, rc, xoff, yoff, playerIndex); // pzopt: its render-info pass runs on the unit's thread
-            IsoGridSquare squareNW = c.getGridSquare(0, 0, z); // pzopt: the neighbour squares' light the object pass caches first
-            IsoGridSquare squareN = squareNW == null ? null : squareNW.getAdjacentSquare(IsoDirections.N); // pzopt
-            IsoGridSquare squareW = squareNW == null ? null : squareNW.getAdjacentSquare(IsoDirections.W); // pzopt
-            if (squareN != null) { // pzopt
-               squareN.cacheLightInfo(); // pzopt
-            } // pzopt
-            if (squareW != null) { // pzopt
-               squareW.cacheLightInfo(); // pzopt
-            } // pzopt
+            pzopt.BakeRecord.add(c, z, rc, xoff, yoff, playerIndex); // pzopt: its render-info pass runs on the unit's thread (gtw-record: its N / W neighbour squares' light is refreshed by its own draws, at the stock place: BakeRecord.awaitNeighbourLight)
          } // pzopt
       } // pzopt
       pzopt.BakeRecord.prepNanos += System.nanoTime() - t0; // pzopt
+      pzopt.BakeTrace.gamePhase = 'G'; // pzopt
       pzopt.BakeRecord.dispatch(); // pzopt
    } // pzopt
 
@@ -2217,11 +2228,16 @@ public final class FBORenderCell {
    private void pzoptBakeSplice(pzopt.BakeRecord.Unit u) { // pzopt
       pzopt.BakeRecord.Check check = null; // pzopt
       if (pzopt.BakeRecord.checkFrame()) { // pzopt
+         pzopt.BakeRecord.checkGateClose(); // pzopt: (gtw-record) no worker records while the re-runs below change and put back what they read
+         pzopt.BakeTrace.gamePhase = 'I'; // pzopt: devBakeRecordTrace
          this.pzoptBakeInfoCheck(u); // pzopt: the worker's render info against the info pass run here, at the stock time
+         pzopt.BakeTrace.gamePhase = 'S'; // pzopt
          check = pzopt.BakeRecord.Check.begin(u); // pzopt
          this.pzoptBakeFloors(u.chunk, u.level, u.solid); // pzopt: the stock draw on the game thread
          this.pzoptBakeObjects(u.chunk, u.level, u.playerIndex, u.veg, u.minus); // pzopt
          check.rollBack(u); // pzopt
+         pzopt.BakeRecord.checkGateOpen(); // pzopt
+         pzopt.BakeTrace.gamePhase = 'G'; // pzopt
       } // pzopt
       pzopt.BakeRecord.splice(u, this.pzoptBakeDeferred); // pzopt
       if (check != null) { // pzopt
@@ -2258,6 +2274,7 @@ public final class FBORenderCell {
             ObjectRenderLayer wantLayer = ObjectRenderLayer.None; // pzopt
             float wantTarget = 0.0F; // pzopt
             if (rendered) { // pzopt
+               object.setAlpha(playerIndex, pzopt.BakeRecord.infoAlphaBefore(object, alpha)); // pzopt: (gtw-record) the alpha before the worker's info pass set it (stock's info pass reads it first)
                this.calculateObjectRenderInfo(playerIndex, square, object); // pzopt
                wantLayer = ri.layer; // pzopt
                wantTarget = ri.targetAlpha; // pzopt
@@ -2692,13 +2709,13 @@ public final class FBORenderCell {
                IsoGridSquare squareNW = c.getGridSquare(0, 0, level);
                IsoGridSquare squareN = squareNW == null ? null : squareNW.getAdjacentSquare(IsoDirections.N);
                if (squareNW != null && squareN != null) {
-                  if (!pzopt.BakeRecord.onBakeRecorder()) squareN.cacheLightInfo(); // pzopt: a recording thread finds it cached by the unit's preparation
+                  squareN.cacheLightInfo(); // pzopt: (gtw-record) a recording thread refreshes it here too, as stock: BakeRecord.awaitNeighbourLight ordered its draws after the loop drew that chunk
                   if (!pzopt.BakeRecord.deferHere(pzopt.BakeRecord.DEFER_CORPSES, squareN, squareNW)) this.renderCorpses(squareN, squareNW, true); // pzopt: corpses on the game thread
                }
 
                IsoGridSquare squareW = squareNW == null ? null : squareNW.getAdjacentSquare(IsoDirections.W);
                if (squareNW != null && squareW != null) {
-                  if (!pzopt.BakeRecord.onBakeRecorder()) squareW.cacheLightInfo(); // pzopt
+                  squareW.cacheLightInfo(); // pzopt: (gtw-record) on a recording thread too
                   if (!pzopt.BakeRecord.deferHere(pzopt.BakeRecord.DEFER_CORPSES, squareW, squareNW)) this.renderCorpses(squareW, squareNW, true); // pzopt
                }
             }
@@ -2735,13 +2752,13 @@ public final class FBORenderCell {
                IsoGridSquare squareNW = c.getGridSquare(0, 0, level);
                IsoGridSquare squareN = squareNW == null ? null : squareNW.getAdjacentSquare(IsoDirections.N);
                if (squareNW != null && squareN != null) {
-                  if (!pzopt.BakeRecord.onBakeRecorder()) squareN.cacheLightInfo(); // pzopt
+                  squareN.cacheLightInfo(); // pzopt: (gtw-record) on a recording thread too
                   if (!pzopt.BakeRecord.deferHere(pzopt.BakeRecord.DEFER_ITEMS, squareN, squareNW)) this.renderWorldInventoryObjects(squareN, squareNW, true); // pzopt: items on the game thread
                }
 
                IsoGridSquare squareW = squareNW == null ? null : squareNW.getAdjacentSquare(IsoDirections.W);
                if (squareNW != null && squareW != null) {
-                  if (!pzopt.BakeRecord.onBakeRecorder()) squareW.cacheLightInfo(); // pzopt
+                  squareW.cacheLightInfo(); // pzopt: (gtw-record) on a recording thread too
                   if (!pzopt.BakeRecord.deferHere(pzopt.BakeRecord.DEFER_ITEMS, squareW, squareNW)) this.renderWorldInventoryObjects(squareW, squareNW, true); // pzopt
                }
             }
@@ -2753,13 +2770,13 @@ public final class FBORenderCell {
             IsoGridSquare squareNW = c.getGridSquare(0, 0, level);
             IsoGridSquare squareN = squareNW == null ? null : squareNW.getAdjacentSquare(IsoDirections.N);
             if (squareNW != null && squareN != null) {
-               if (!pzopt.BakeRecord.onBakeRecorder()) squareN.cacheLightInfo(); // pzopt
+               squareN.cacheLightInfo(); // pzopt: (gtw-record) on a recording thread too
                this.renderMinusFloor(c, squareN);
             }
 
             IsoGridSquare squareW = squareNW == null ? null : squareNW.getAdjacentSquare(IsoDirections.W);
             if (squareNW != null && squareW != null) {
-               if (!pzopt.BakeRecord.onBakeRecorder()) squareW.cacheLightInfo(); // pzopt
+               squareW.cacheLightInfo(); // pzopt: (gtw-record) on a recording thread too
                this.renderMinusFloor(c, squareW);
             }
 
@@ -3320,6 +3337,7 @@ public final class FBORenderCell {
 
       if ((renderInfo.layer == ObjectRenderLayer.Translucent || renderInfo.layer == ObjectRenderLayer.TranslucentSE)
          && square.getLightLevel(playerIndex) == 0.0F) {
+         if (pzopt.Config.DEV_BAKE_RECORD_CHECK > 0) pzopt.BakeRecord.infoAlphaWrite(object, playerIndex); // pzopt: devBakeRecordCheck (gtw-record), a recording's alpha write kept for the check's info re-run
          object.setAlpha(playerIndex, renderInfo.targetAlpha);
       }
 
@@ -4576,6 +4594,8 @@ public final class FBORenderCell {
                   col3 = -16776961;
                }
 
+               if (pzopt.BakeTrace.on) pzopt.BakeTrace.draw('F', square, col0, col1, col2, col3); // pzopt: devBakeRecordTrace, the corner colours this floor read
+               if (pzopt.LightTrace.CHECK && pzopt.LightTrace.on && pzopt.LightTrace.bakeMode) pzopt.LightTrace.object(object); // pzopt: devBakeRecordCheck, the square of each stock re-run draw (native-late class)
                attachedFloorShaper.setShore(isShore);
                attachedFloorShaper.setWaterDepth(depth0, depth1, depth2, depth3);
                attachedFloorShaper.setVertColors(col0, col1, col2, col3);
@@ -4746,6 +4766,8 @@ public final class FBORenderCell {
 
    private void renderMinusFloor(IsoObject object) {
       if (pzopt.BakeRecord.deferObject(object)) return; // pzopt: bakeRecordParallel, an object a recording thread may not draw goes to the game thread
+      if (pzopt.LightTrace.CHECK && pzopt.LightTrace.on && pzopt.LightTrace.bakeMode) pzopt.LightTrace.object(object); // pzopt: devBakeRecordCheck, the square of each stock re-run draw (native-late class)
+      if (pzopt.BakeTrace.on && object.square != null) pzopt.BakeTrace.draw('O', object.square, object.square.getVertLight(0, IsoCamera.frameState.playerIndex), object.square.getVertLight(1, IsoCamera.frameState.playerIndex), object.square.getVertLight(2, IsoCamera.frameState.playerIndex), object.square.getVertLight(3, IsoCamera.frameState.playerIndex)); // pzopt: devBakeRecordTrace
       if (pzopt.ResumeShot.floorOnly) {
          return; // pzopt: resumeShot's exit capture: floors only (no walls, doors, objects, trees)
       }
@@ -4896,6 +4918,7 @@ public final class FBORenderCell {
       int playerIndex = IsoCamera.frameState.playerIndex;
       ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex);
       IsoGridSquare square = object.square;
+      if (pzopt.TileRecord.roofProbeOn && object.sprite != null && object.sprite.getRoofProperties() != null) pzopt.TileRecord.roofProbe("own", object, object, square, renderInfo); // pzopt: (gtw-record) devDrawListCheck's roof probe
       IndieGL.glAlphaFunc(516, 0.0F);
       if (pzoptTranslucentOnly()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
          object.setTargetAlpha(playerIndex, renderInfo.targetAlpha);
@@ -5135,6 +5158,7 @@ public final class FBORenderCell {
                   }
                }
 
+               if (pzopt.TileRecord.roofProbeOn) pzopt.TileRecord.roofProbe("joined", object, object2, square2, object2.getRenderInfo(playerIndex)); // pzopt: (gtw-record) devDrawListCheck's roof probe
                if (!(object2.getRenderInfo(playerIndex).targetAlpha < 1.0F)) {
                   object2.renderSquareOverride = square;
                   object2.renderDepthAdjust = -1.0E-5F;
@@ -5292,6 +5316,7 @@ public final class FBORenderCell {
       for (int i = 0; i < size; i++) {
          IsoObject object = objects.get(i);
          ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex);
+         if (pzopt.DrawRecorder.recording && pzopt.TileRecord.deferRoofIf(object, square, renderLayer)) continue; // pzopt: (gtw-record) tileRecordParallel, a roof tile a W / N neighbour chunk's joined draw may move to or from this layer: decided at the splice
          if (renderInfo.layer == renderLayer) {
             if (!(object instanceof IsoTree) && pzopt.DrawRecorder.recording && pzopt.TileRecord.treeFlushPoint()) { // pzopt: tileRecordParallel, the flush happens at splice time
             } else // pzopt
@@ -5889,6 +5914,7 @@ public final class FBORenderCell {
       sb.append(" | ").append(pzopt.TileRecord.describe()); // pzopt: tileRecordParallel
       sb.append(pzopt.BakeRecord.describe()); // pzopt: bakeRecordParallel
       sb.append(" | ").append(pzopt.CharDraw.describe()); // pzopt: charDrawPrep, the characters draw pre-pass
+      sb.append(pzopt.CharRecord.describe()); // pzopt: devCharDrawTiming / charRecordParallel
       sb.append(" | ").append(pzopt.LightingBatch.describe()); // pzopt: the lighting reads on the workers
       sb.append(" | ").append(pzopt.SeparateMask.describe()); // pzopt: separateFast, the cached grid answers
       sb.append(" | top tilesets:");
@@ -5909,9 +5935,11 @@ public final class FBORenderCell {
       boolean pzoptMirror = !pzopt.DrawRecorder.onRecordingThread() && pzopt.Mirrors.beginCapture(object); // pzopt: mirrors, a window / mirror tile: its quad is captured as it draws (on the game thread: a recorder defers those objects)
       boolean pzoptDepth = pzopt.Props.writesDepth(object.getSprite()); // pzopt: an opaque reflective prop drawn per frame writes its depth as its baked self did
       if (pzoptDepth) IndieGL.glDepthMask(true); // pzopt
+      boolean pzoptX = pzopt.ExtractCheck.ON && pzopt.ExtractCheck.objBegin(object); // pzopt: devExtractCheck, this object's entries
       try { // pzopt
          this.pzoptRenderTranslucent(object); // pzopt
       } finally { // pzopt
+         if (pzoptX) pzopt.ExtractCheck.objEnd(); // pzopt
          if (pzoptMirror) pzopt.Mirrors.endCapture(); // pzopt
          if (pzoptDepth) IndieGL.glDepthMask(false); // pzopt
       } // pzopt
@@ -7175,10 +7203,16 @@ public final class FBORenderCell {
             pzopt.TileRecord.translucentPass(this, perPlayerData1.chunksWithTranslucentNonFloor, playerIndex, z, floorRenderShader, wallRenderShader, currentTimeMillis); // pzopt
          } else { // pzopt
          long pzoptT0 = System.nanoTime(); // pzopt: tileRecordParallel's stock-pass timer (tile record line)
-         for (int i = 0; i < perPlayerData1.chunksWithTranslucentNonFloor.size(); i++) {
+         boolean pzoptX = pzopt.ExtractCheck.armed(); // pzopt: devExtractCheck, this frame's pass is recorded for the frame-packet rig
+         if (pzoptX) pzopt.ExtractCheck.levelBegin(this, perPlayerData1.chunksWithTranslucentNonFloor, playerIndex, z, floorRenderShader, wallRenderShader, currentTimeMillis); // pzopt
+         int pzoptXn = pzopt.ExtractAb.skipTranslucent() && !pzoptX ? 0 : perPlayerData1.chunksWithTranslucentNonFloor.size(); // pzopt: devGtAlternate extractSkipTranslucent, the oracle's "on" half draws no translucent tiles
+         for (int i = 0; i < pzoptXn; i++) { // pzopt
             IsoChunk chunk = perPlayerData1.chunksWithTranslucentNonFloor.get(i);
+            if (pzoptX) pzopt.ExtractCheck.unitBegin(chunk); // pzopt
             this.renderOneChunk_Translucent(chunk, playerIndex, z, floorRenderShader, wallRenderShader, currentTimeMillis);
+            if (pzoptX) pzopt.ExtractCheck.unitEnd(); // pzopt
          }
+         if (pzoptX) pzopt.ExtractCheck.levelEnd(this); // pzopt
          pzopt.TileRecord.stockPass(System.nanoTime() - pzoptT0); // pzopt
          } // pzopt
          pzopt.GtAb.end(pzopt.GtAb.S_TL_PASS, pzoptTl); // pzopt
@@ -7558,6 +7592,7 @@ public final class FBORenderCell {
    private void renderMovingObjects() {
       this.renderTranslucentOnly = true;
 
+      long pzoptT0 = pzopt.CharRecord.now(); // pzopt: devCharDrawTiming
       java.util.ArrayList<IsoMovingObject> pzoptOnScreen = pzopt.CharDraw.enabled() ? pzopt.CharDraw.join(IsoWorld.instance.getCell().getObjectList(), this) : null;
       if (pzoptOnScreen != null) {
          // pzopt: charDrawPrep. The walk of the cell's objects (CharDraw.walk / start) kept the on-screen ones in the stock
@@ -7565,14 +7600,33 @@ public final class FBORenderCell {
          // below is the stock per-object chain over the on-screen list, finding the data ready in TextureDraw.drawModel.
          int pzoptPlayerIndex = IsoCamera.frameState.playerIndex;
          pzopt.RenderPrep.join(); // pzopt: renderPrepParallel, the tail of the workers' per-character reads
+         boolean pzoptTiming = pzopt.CharRecord.TIMING > 0; // pzopt: devCharDrawTiming
+         if (pzoptTiming) { // pzopt: devCharDrawTiming
+            pzopt.CharRecord.devJoin(System.nanoTime() - pzoptT0); // pzopt
+         } // pzopt
 
+         boolean pzoptSkipZombies = pzopt.CharRecord.skipZombies(); // pzopt: devCharDrawSkip (dev oracle)
          for (int i = 0; i < pzoptOnScreen.size(); i++) {
             pzopt.RenderPrep.at(i); // pzopt: renderPrepParallel, the slot the passes read for this object
+            if (pzoptSkipZombies && pzoptOnScreen.get(i).getClass() == IsoZombie.class) { // pzopt: devCharDrawSkip
+               continue; // pzopt
+            } // pzopt
+            if (pzoptTiming) { // pzopt: devCharDrawTiming, the object timed and classified
+               long pzoptTo = System.nanoTime(); // pzopt
+               int pzoptEo = pzopt.CharRecord.entries(); // pzopt
+               this.pzoptRenderOnScreenObject(pzoptOnScreen.get(i), pzoptPlayerIndex); // pzopt
+               pzopt.CharRecord.devObject(pzoptOnScreen.get(i), pzoptTo, pzoptEo); // pzopt
+               continue; // pzopt
+            } // pzopt
             this.pzoptRenderOnScreenObject(pzoptOnScreen.get(i), pzoptPlayerIndex); // the list already passed the three leading tests
          }
 
+         long pzoptTf = pzopt.CharRecord.now(); // pzopt: devCharDrawTiming
          pzopt.RenderPrep.finish(); // pzopt: renderPrepParallel
          pzopt.CharDraw.finish();
+         if (pzoptTiming) { // pzopt: devCharDrawTiming
+            pzopt.CharRecord.devFinish(System.nanoTime() - pzoptTf); // pzopt
+         } // pzopt
       } else {
          pzopt.RenderPrep.join(); // pzopt: renderPrepParallel, a batch started for a list this frame does not use: nothing is served
          pzopt.RenderPrep.finish(); // pzopt: renderPrepParallel
@@ -7620,6 +7674,7 @@ public final class FBORenderCell {
     */
    private void pzoptRenderOnScreenObject(IsoMovingObject isoMovingObject, int playerIndex) {
       IsoGridSquare square = isoMovingObject.getCurrentSquare();
+      if (pzopt.ExtractCheck.armed()) pzopt.ExtractCheck.mover(isoMovingObject, playerIndex); // pzopt: devExtractCheck, the moving objects frame N drew
       pzopt.Ssr.addMoving(isoMovingObject); // pzopt: reflections, a moving object near water joins the frame's moving scatter
       // pzopt: charDrawPrep. A zombie whose draw data the pre-pass built passed these two square tests on the game
       // thread this frame already (CharDraw.start, nothing changed them since), so they are not asked again.
@@ -7631,7 +7686,12 @@ public final class FBORenderCell {
                IsoGameCharacter chr = (IsoGameCharacter)Type.tryCastTo(isoMovingObject, IsoGameCharacter.class);
                if (chr != null && !pzoptShadowIsNoOp(chr)) { // pzopt: charDrawPrep, the culled atlas zombies' call returns before drawing
                   pzopt.CapsuleShadow.add(chr); // pzopt: sunShadows, this character's body in the frame's capsule shadow pass
+                  long pzoptTs = pzopt.CharRecord.now(); // pzopt: devCharDrawTiming
+                  int pzoptEs = pzopt.CharRecord.TIMING > 0 ? pzopt.CharRecord.entries() : 0; // pzopt: devCharDrawTiming
                   chr.renderShadow(isoMovingObject.getX(), isoMovingObject.getY(), isoMovingObject.getZ());
+                  if (pzopt.CharRecord.TIMING > 0) { // pzopt: devCharDrawTiming
+                     pzopt.CharRecord.devShadow(pzoptTs, pzoptEs); // pzopt
+                  } // pzopt
                   pzopt.CapsuleShadow.stockShadowDone(); // pzopt: sunShadows, the stock blob's fade was for this caster only
                } else if (chr != null) { // pzopt: sunShadows, an atlas zombie (no model, no stock shadow): one upright capsule
                   pzopt.CapsuleShadow.addAtlas(chr); // pzopt
@@ -7649,9 +7709,11 @@ public final class FBORenderCell {
             // case, the stock virtual chain below runs.
             if (isoMovingObject.getClass() == IsoZombie.class
                && ((IsoZombie)isoMovingObject).pzoptRenderFlat(isoMovingObject.getX(), isoMovingObject.getY(), isoMovingObject.getZ(), square.getLightInfo(playerIndex))) {
+               if (pzopt.CharRecord.TIMING > 0) pzopt.CharRecord.devPath = 1; // pzopt: devCharDrawTiming, the flat path drew it (a static final: folded away when off)
                return;
             }
 
+            if (pzopt.CharRecord.TIMING > 0) pzopt.CharRecord.devPath = 2; // pzopt: devCharDrawTiming, the stock chain
             isoMovingObject.render(
                isoMovingObject.getX(), isoMovingObject.getY(), isoMovingObject.getZ(), square.getLightInfo(playerIndex), true, false, null
             );

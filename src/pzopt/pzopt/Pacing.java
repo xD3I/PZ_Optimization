@@ -147,6 +147,8 @@ public final class Pacing {
    public static void stepStart(long nowNs, long intervalNs, long slotNs) {
       stepSlotNs = slotNs;
       GtAb.frame(); // devGtAlternate: this frame's A/B phase
+      WaitStats.frame(); // devWaitStats (gtw-fanout follow-up): the game thread and the frame counter
+      BatchStats.frame(); // devBatchStats / batchInline (gtw-fanout): the frame counter and the sampled batch sequence
       TorchSource.frameStart(); // devTorchSourceCycle: this frame's variant
       VisBlink.frame(); // devVisBlinkTrace: the last frame's visibility blinks
       LuaZombie.frameStart(); // luaZombieHz: this frame's OnZombieUpdate plan and rates (pzopt-luazombie.out row of the last)

@@ -798,6 +798,8 @@ public final class Harness {
                sampleThreadCpu();
                Stats.mark("route-start");
                Benchmark.onRouteStart(); // built-in benchmark: the timed window opens
+               WaitStats.routeStart(); // devWaitStats (gtw-fanout follow-up)
+               BatchStats.routeStart(); // devBatchStats (gtw-fanout): the per-site counters restart with the route
                HarnessModLua.routeStart(); // each mod's Lua per frame over the route (pzopt-luaprof.out)
                LuaStream.harnessRouteStart(); // lua-stream: per-step LoadGridsquare / LoadChunk / hand-off, chunk waits, handler census
                state = RUN;
@@ -1128,6 +1130,8 @@ public final class Harness {
    private static void writeSummary(float secs, int chunks) {
       File f = new File(ZomboidFileSystem.instance.getCacheDir(), "pzopt-bench.out");
       LuaStream.harnessRouteEnd(f.getParentFile()); // lua-stream: pzopt-luastream.out / -chunkready.out / -luahandlers.out
+      WaitStats.write(f.getParentFile()); // devWaitStats (gtw-fanout follow-up): pzopt-waits.out
+      BatchStats.write(f.getParentFile()); // devBatchStats (gtw-fanout): pzopt-batches.out
       try (FileWriter w = new FileWriter(f)) {
           Core core = Core.getInstance();
           int playerIndex = IsoPlayer.getInstance() == null ? 0 : IsoPlayer.getInstance().getIndex();

@@ -3676,6 +3676,9 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
     */
    private void pzoptUpdateLosSnapshot(zombie.characters.animals.behavior.BaseAnimalBehavior behavior, boolean noFlee, float locX, float locY) { // pzopt
       pzopt.AnimalLosSnapshot.ensure(this.getCell().getObjectList()); // pzopt
+      if (pzopt.Config.DEV_ANIMAL_LOS_SNAPSHOT_CHECK) { // pzopt: gtw-islands, the snapshot against the live set at this animal's moment
+         pzopt.AnimalLosSnapshot.check(this, this.getCell().getObjectList(), this.getZ(), locX, locY, noFlee); // pzopt
+      } // pzopt
       final int n = pzopt.AnimalLosSnapshot.n; // pzopt
       final byte[] kind = pzopt.AnimalLosSnapshot.kind; // pzopt
       final float[] xs = pzopt.AnimalLosSnapshot.x; // pzopt

@@ -452,6 +452,9 @@ public final class LuaZombie {
 
    /** IsoZombie.update's OnZombieUpdate (any thread: a frame worker inside UpdateBatch's flight, or the game thread). */
    public static void update(IsoZombie z) {
+      if (LuaCoverage.ON) {
+         LuaCoverage.fireOwn(EVENT); // devLuaCoverage: every zombie update asks for the event once
+      }
       if (!ACTIVE || !abOn()) {
          if (!ACTIVE) {
             LuaEventManager.triggerEvent(EVENT, z);

@@ -580,6 +580,7 @@ public final class SpriteRenderer {
 
    public void notifyRenderStateQueue() {
       synchronized (this.states) {
+         pzopt.WaitStats.notified(); // pzopt: devWaitStats (gtw-fanout follow-up), the render thread's notify time
          this.states.notifyAll();
       }
    }
@@ -745,7 +746,9 @@ public final class SpriteRenderer {
 
          try {
             long pzoptT = pzopt.GtAb.begin(); // pzopt: devGtAlternate section timer
+            long pzoptW = pzopt.WaitStats.ON ? System.nanoTime() : 0L; // pzopt: devWaitStats (gtw-fanout follow-up)
             this.waitForReadySlotToOpen();
+            pzopt.WaitStats.handoff(pzoptW); // pzopt: devWaitStats, the hand-off's wait and wake latency
             pzopt.GtAb.end(pzopt.GtAb.S_HANDOFF, pzoptT); // pzopt
          } catch (Throwable var9) {
             if (var4 != null) {

@@ -519,9 +519,9 @@ public final class UpdateBatch {
 
    /** The task's next capture record (event in slot 0), or null when the event is not captured. */
    private static Object[] luaRecord(String event, int len) {
-      if (zombieUpdateSilent && "OnZombieUpdate".equals(event)) {
+      if (zombieUpdateSilent && "OnZombieUpdate".equals(event) && !SILENT_CHECK) {
          return null; // luaSilentSkip: no Lua function listens to it this frame (the replay would find no callback and return)
-      }
+      } // devLuaSilentCheck: captured anyway; the replay checks that no listener exists when it would have run
       java.util.ArrayList<Object[]> list = LUA_CAPTURE.get();
       if (list == null || !Config.ENTITY_UPDATE_LUA_REPLAY) {
          onLuaSuppressed();
@@ -613,6 +613,16 @@ public final class UpdateBatch {
                continue;
             }
             String e = (String) r[0];
+            if (SILENT_CHECK && lastFlightSilent && "OnZombieUpdate".equals(e)) {
+               // devLuaSilentCheck (gtw-lua): the record the silent skip would have dropped; a listener now = a difference
+               if (zombie.Lua.LuaEventManager.pzoptHasListeners("OnZombieUpdate")) {
+                  silentCheckBad++; // replayed below as without the skip
+               } else {
+                  silentCheckOk++;
+                  luaReplayed++;
+                  continue; // the stock dispatch would find no callback and return
+               }
+            }
             if (LuaZombie.ACTIVE && r.length == 2 && LuaZombie.EVENT.equals(e)) { // luaZombieHz: the zombie's handlers by its plan
                LuaZombie.replay(r[1]);
                luaReplayed++;
@@ -1365,7 +1375,7 @@ public final class UpdateBatch {
    }
 
    public static String describeStream() {
-      return "luaSilent frames=" + luaSilentFrames + " late=" + luaSilentLate + " | stream frames=" + streamFrames + " hoisted=" + hoistFrames + " openedEarly=" + streamOpenedEarly + " tasksAtOpen=" + streamTasksAtOpen + " overflow=" + streamOverflow
+      return "luaSilent frames=" + luaSilentFrames + " late=" + luaSilentLate + " check ok=" + silentCheckOk + " diff=" + silentCheckBad + " | stream frames=" + streamFrames + " hoisted=" + hoistFrames + " openedEarly=" + streamOpenedEarly + " tasksAtOpen=" + streamTasksAtOpen + " overflow=" + streamOverflow
          + " late=" + streamLate + " unopened=" + streamUnopened + " sealedByJoin=" + FrameBatch.streamSealedByJoin;
    }
 
@@ -1444,6 +1454,9 @@ public final class UpdateBatch {
       final boolean flightReplay = luaReplay;
 
       flightFailure = null;
+      if (Config.LUA_SILENT_COMBINED) {
+         checkSilent(); // luaSilentCombined (gtw-lua 2026-12-04): luaSilentSkip on the combined flight too (it never armed here: luaSilent frames=0)
+      }
       inFlight = true; // onWorkerNow() and frozen(): the workers are running this batch's entities from here to joinPending
       LightingDefer.prepare(n); // gt-offload: the tasks' lazy light-read side effects, applied at the join (merge fix: the combined flight needs it like dispatchAsync)
       ZombTiming.flightDispatched(n);
@@ -1544,6 +1557,9 @@ public final class UpdateBatch {
    // while the flight is up is seen from the next frame (counted: luaSilentLate).
    private static volatile boolean zombieUpdateSilent;
    private static long luaSilentFrames, luaSilentLate;
+   private static final boolean SILENT_CHECK = Config.DEV_LUA_SILENT_CHECK;
+   private static boolean lastFlightSilent;
+   private static long silentCheckOk, silentCheckBad;
 
    /** Game thread, when a flight opens. */
    private static void checkSilent() {
@@ -1555,6 +1571,7 @@ public final class UpdateBatch {
 
    /** Game thread, at the join. */
    private static void endSilent() {
+      lastFlightSilent = zombieUpdateSilent; // devLuaSilentCheck reads it in the replay that follows
       if (zombieUpdateSilent && zombie.Lua.LuaEventManager.pzoptHasListeners("OnZombieUpdate")) {
          luaSilentLate++;
       }

@@ -161,7 +161,10 @@ public final class UiProfile {
       return SpriteRenderer.instance.states.getPopulating().stateUi;
    }
 
+   private static long gtUiT; // gtw-extract render map: GtAb section x_ui
+
    public static void renderBegin() {
+      gtUiT = GtAb.begin();
       if (!enabled()) {
          return;
       }
@@ -170,6 +173,8 @@ public final class UiProfile {
    }
 
    public static void renderEnd() {
+      GtAb.end(GtAb.S_X_UI, gtUiT);
+      gtUiT = 0L;
       if (!enabled() || renderStart == 0L) {
          return;
       }

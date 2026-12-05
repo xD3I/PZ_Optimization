@@ -50,7 +50,10 @@ public class CategoryMastersTest {
          "luaLoadBudgetUs", "luaLoadNearestFirst", "luaLoadChunkSplit", "luaLoadSlack", "luaLoadSigProject", "zombieCompositeMaxPerFrame", "zombieModelAddBudgetUs", "burstLateUs",
          "burstWorkPct", "zombieSpawnBurstUs", "zombieModelAddBurstUs", "zombieModelAddHeavyEvery", "zombieSpawnSlackBudgetUs",
          "zombieSpawnHeavyMin", "zombieSpawnMaxAgeMs", "zombieSpawnAgedCapUs", "aotNoIndy", "uiVerify", "uiAnimate", "uiSlack",
-         "uiMoveReplay");
+         "uiMoveReplay",
+         // gtw (2026-12-04): the frame-batch join's wake and wait slack every FrameBatch user shares (as the worker pools
+         // above); the off-screen tier's rate and the simulation cap's smoothing (tuning of a gated switch)
+         "batchJoinWake", "waitTimerSlackNs", "zombieOffscreenTier", "simInterp");
 
    public static void main(String[] args) throws Exception {
       for (String m : Config.PERFORMANCE_CATEGORY_MASTERS) {

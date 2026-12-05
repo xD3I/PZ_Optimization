@@ -61,6 +61,7 @@ public final class Benchmark {
    static void onTick(long nowNs) {
       BenchRecorder.onTick();
       ModLuaProfile.onFrame(nowNs);
+      LuaCoverage.onFrame(); // devLuaCoverage (gtw-lua)
    }
 
    /** Route end (or a rejected run): results, the plan's next step, the restart. Then Harness quits to the menu. */

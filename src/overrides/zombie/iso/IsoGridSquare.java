@@ -559,6 +559,20 @@ public final class IsoGridSquare {
    }
 
    public IsoWaterGeometry getWater() {
+      if (pzopt.DrawRecorder.recording) { // pzopt: (gtw-record) while recorders run, the lazy part is shared by threads (IsoWaterGeometry.pool is single-threaded)
+         IsoWaterGeometry pzoptW = this.water; // pzopt: read once
+         if (pzoptW != null && (pzoptW.adjacentChunkLoadedCounter == this.chunk.adjacentChunkLoadedCounter || !pzoptW.hasWater && !pzoptW.shore)) { // pzopt
+            return pzoptW; // pzopt: made and current: what stock returns (a stale dry one stock only re-stamps), nothing written
+         } // pzopt
+         pzopt.DrawRecorder.waterNotReady(); // pzopt: a recording thread's unit goes the stock way afterwards (no throw: stock callers catch, e.g. IsoPuddlesGeometry.recalcIfNeeded)
+         synchronized (IsoWaterGeometry.pool) { // pzopt: the stock body below, one thread at a time
+            return this.pzoptGetWater(); // pzopt
+         } // pzopt
+      } // pzopt
+      return this.pzoptGetWater(); // pzopt
+   } // pzopt
+
+   private IsoWaterGeometry pzoptGetWater() { // pzopt: the stock getWater body
       if (this.water != null && this.water.adjacentChunkLoadedCounter != this.chunk.adjacentChunkLoadedCounter) {
          this.water.adjacentChunkLoadedCounter = this.chunk.adjacentChunkLoadedCounter;
          if (this.water.hasWater || this.water.shore) {
@@ -580,6 +594,15 @@ public final class IsoGridSquare {
 
       return this.water;
    }
+
+   /**
+    * pzopt: (gtw-record) getWater() would return the field as it is, with no allocation, re-init or pool use: set and current
+    * for the adjacent chunks, or set, stale and dry (stock only stamps the counter then). A recording thread reads it only then.
+    */
+   public boolean pzoptWaterReady() { // pzopt
+      IsoWaterGeometry w = this.water; // pzopt
+      return w != null && (w.adjacentChunkLoadedCounter == this.chunk.adjacentChunkLoadedCounter || !w.hasWater && !w.shore); // pzopt
+   } // pzopt
 
    public void clearWater() {
       if (this.water != null) {
@@ -1763,7 +1786,7 @@ public final class IsoGridSquare {
                   PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), this.x + 1, this.y + 1, zPlusOne
                )
                .depthStart;
-            if (!FBORenderCell.instance.renderTranslucentOnly) {
+            if (!FBORenderCell.pzoptTranslucentOnly()) { // pzopt: (gtw-record) tileRecordParallel, the render mode as the recording thread sees it (the field is the game thread's: a translucent unit recorded during the game thread's own passes took the chunk-relative depth)
                int chunksPerWidth = 8;
                Results result = IsoDepthHelper.getChunkDepthData(
                   PZMath.fastfloor(IsoCamera.frameState.camCharacterX / 8.0F),

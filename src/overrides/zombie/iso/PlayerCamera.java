@@ -62,6 +62,27 @@ public final class PlayerCamera {
       this.playerIndex = playerIndex;
    }
 
+   /** pzopt: devExtractCheck, the camera state the draw passes read (the rig replays frame N's): 22 floats, then the two matrices. */
+   public void pzoptSave(float[] f, Matrix4f proj, Matrix4f mv) { // pzopt
+      f[0] = this.offX; f[1] = this.offY; f[2] = this.tOffX; f[3] = this.tOffY; f[4] = this.lastOffX; f[5] = this.lastOffY; // pzopt
+      f[6] = this.rightClickTargetX; f[7] = this.rightClickTargetY; f[8] = this.rightClickX; f[9] = this.rightClickY; // pzopt
+      f[10] = this.rightClickXf; f[11] = this.rightClickYf; f[12] = this.deferedX; f[13] = this.deferedY; f[14] = this.zoom; // pzopt
+      f[15] = this.offscreenWidth; f[16] = this.offscreenHeight; f[17] = this.width; f[18] = this.height; // pzopt
+      f[19] = this.fixJigglyModelsX; f[20] = this.fixJigglyModelsY; f[21] = this.fixJigglyModelsSquareX; f[22] = this.fixJigglyModelsSquareY; // pzopt
+      proj.set(this.projection); // pzopt
+      mv.set(this.modelview); // pzopt
+   } // pzopt
+
+   public void pzoptLoad(float[] f, Matrix4f proj, Matrix4f mv) { // pzopt
+      this.offX = f[0]; this.offY = f[1]; this.tOffX = f[2]; this.tOffY = f[3]; this.lastOffX = f[4]; this.lastOffY = f[5]; // pzopt
+      this.rightClickTargetX = f[6]; this.rightClickTargetY = f[7]; this.rightClickX = f[8]; this.rightClickY = f[9]; // pzopt
+      this.rightClickXf = f[10]; this.rightClickYf = f[11]; this.deferedX = f[12]; this.deferedY = f[13]; this.zoom = f[14]; // pzopt
+      this.offscreenWidth = (int)f[15]; this.offscreenHeight = (int)f[16]; this.width = (int)f[17]; this.height = (int)f[18]; // pzopt
+      this.fixJigglyModelsX = f[19]; this.fixJigglyModelsY = f[20]; this.fixJigglyModelsSquareX = f[21]; this.fixJigglyModelsSquareY = f[22]; // pzopt
+      this.projection.set(proj); // pzopt
+      this.modelview.set(mv); // pzopt
+   } // pzopt
+
    public void center() {
       float offX = this.offX;
       float offY = this.offY;

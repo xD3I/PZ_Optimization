@@ -7502,6 +7502,36 @@ guarded (~3,000 settles); (2b) a published evaluation behind tasks that hold eve
 thread at once, the task that reaches it skips it (evaluated once); (3) a stream joined and replaced by another stream: the first owner's late publish / seal no longer
 reaches the second (the untokened publish ran its tasks past their list).
 
+### The in-game rig on 42.23 (2026-12-04, gtw-lateapply): devStreamRace, devSettleOff (dev keys, off)
+
+The failure showed in about one run in six, so the fix above was only ever shown by its absence. The rig makes the race certain
+whenever it is possible at all, in the game, on the Louisville horde:
+
+- `devStreamRace`: `ActionEval.settle` became a wrapper; after the stock-order settle (`settleWrite`), `raceAfterSettle` checks the
+  invariant the fix promises: the written context's evaluation task of this generation is no longer out and unfinished (the
+  thread that runs that task itself is exempt: a stream task's fused tail writes its own context). A write that breaks it is
+  counted by reason (and by worker / game thread in a batch task), its first five stacks logged, and the game thread waits (at most
+  2 ms) until the task holds inside its transitions loop: `CharacterVariableCondition.resolveValue` (an already pzopt-edited method,
+  so no stock method loses its bytecode audit) calls `ActionEval.raceCondition`, which holds the evaluating task (at most 2 ms) when
+  a writer asked for it. A later write of the same sequence keeps the hold (resetForReuse's settle, then setGroup's
+  setCurrentState). `ActionContext.setCurrentState` calls `ActionEval.raceGap` between its clear and its new state: it releases
+  the held task into the gap and waits for it to finish, so the task reads the cleared container: the runs' NPE. (A hold before
+  `ActionStateContainer.evaluateCurrentState` does not reproduce it: that method returns at once on a null current state; the
+  October NPE needed the clear inside the loop, which re-reads `currentState.transitions` after each condition.) Independently,
+  `ActionContext.pzoptEvaluateInner` reads the context's write count (`pzoptRaceWrites`, bumped by every guarded writer through
+  settle) before and after the evaluation: a difference is a write that overlapped it (`overlaps=`). Counts on the action eval
+  log line: `race writes= (...) holds= gaps= overlaps=`.
+- `devSettleOff`: the control arm, the shape before the fix: settle neither runs nor waits for an out evaluation
+  (`ActionEval.settleOff`, which the unit test already used), and neither settle nor `IsoZombie.resetForReuse` finishes a held
+  `zombieLateApply` apply first (`ZombieLate.touch` ignores R_REUSE and settle skips its R_OTHER touch).
+
+Results at 5120x2160 (headless gamescope), Louisville, `zombieLateApply` on: control arm (gtw-lateapply-ctl-5k) 169 task failures
+`NullPointerException: Cannot read field "transitions" because "this.currentState" is null` at
+ActionStateContainer.evaluateCurrentStateTransitions <- ActionContext.pzoptEvaluateInner <- ActionEval.streamTask (October's stack),
+race writes 457 (context 149, remove 159, reuse 149), gaps 149, overlaps 158; fix arm (gtw-lateapply-fix-5k-1..3, late apply and
+draw late on, the third alternating both with the default path every 470 ms): 0 task failures, 0 race writes, 0 overlaps, settle
+running 124-176 and waiting for 5-12 evaluations a run (all removals), 69-171 reuse touches finishing the held apply first.
+
 ## postupdateClean and stock's skipped bucket slot (2026-10-13, worktree f8-cleanfix): MovingObjectUpdateScheduler, IsoZombie, IsoGameCharacter
 
 What stock does. `MovingObjectUpdateSchedulerUpdateBucket.postupdate` walks its list with `for (i = 0; i < size(); ++i)
@@ -9170,3 +9200,388 @@ console errors beyond the stock ones, `[pzopt]` lines present):
 | `p4223-spin-stock2` (`enabled=false`) | 116 | 6.8 ms | 27.8 ms | 37.8 ms | 51.1 ms | 11 | 37-51 % | 98 % |
 | `p4223-spin-opt-noenh` (`enhancementsEnabled=false`) | 378 | 2.3 ms | 7.0 ms | 13.8 ms | 27.3 ms | 0 | 90 % | 91 % |
 | `p4223-spin-opt2` (the desktop's menu file: sun shadows + god rays on) | 161 | 5.8 ms | 14.4 ms | 25.3 ms | 27.9 ms | 0 | 96-97 % | 81 % |
+
+## Serial islands pass (2026-12-04, `gtw-islands`, Build 42.23)
+
+Dev timers and one exactness rig; one new behaviour key, off. Findings: `docs/findings-gtw-islands-2026-12-04.md`.
+
+- **`zombie.iso.IsoWorld.updateWorld`** (dev timers, `GtAb.TIMING` only): the cell update (`islCellUpdate`) and the three calls
+  after it, regions / halo text / collision contacts (`islWorldRest`), as pzopt-gtab.out columns.
+- **`zombie.MovingObjectUpdateSchedulerUpdateBucket`** (in-place loop):
+  - dev timers by kind of the in-place update (`islAnimals`, `islPlayers`, `islVehicles`, `islOtherInPlace`);
+  - `animalLosSnapshotExact` (off; with `animalLosSnapshot`): after the in-place update of anything that is not an animal
+    (a player, a vehicle, a zombie updating in the loop when the frame is not a combined one) the animal sight snapshot
+    is marked dirty, and the next animal rebuilds it. With the cell object set's add counter (`pzopt.CellObjectSet`,
+    now installed for this key too) beside its size, every animal then reads the set as stock's walk at its own moment
+    would. Cost: +0.11 ms a frame on Louisville (the vehicles between the animals rebuild it at ~60 % of the walks).
+    A narrower trigger is not provably exact: `BaseVehicle.update` moves its seated characters and runs its parts' Lua.
+- **`zombie.characters.animals.IsoAnimal`**: `devAnimalLosSnapshotCheck` (dev) walks the live set at each animal's moment
+  and compares it with the snapshot entry by entry (membership and kind; a zombie's position and filters; the decisions
+  the animal takes from a stale entry: the level filter, the 10-square flee test, the distance). Console
+  `animal los snapshot check:` lines, split by plain / exact.
+- **`zombie.iso.IsoChunk.removeFromWorld`** (dev timer): the frame's chunk removals as `islUnload` / `islUnloads`;
+  `pzopt.HandoffRecalc.stat` adds the hand-off's recalc phases as `islRecalc` / `islHandoffs`.
+- `pzopt.IslandsAb` (GtAb bit 41): `islandsNoop` (A/A placebo, no code reads it) and `animalLosSnapshotExact` alternate
+  within a run (`devGtAlternateKeys` / `devGtAlternateKeys2`).
+
+## Lua listener coverage, luaJit opt-out and containment, silent OnZombieUpdate on the combined flight (2026-12-04, gtw-lua)
+
+- `LuaEventManager.triggerEvent` (all nine overloads): `devLuaCoverage` (dev, default off) counts each dispatch, after the
+  worker-capture branch and before the listener lookup, in `pzopt.LuaCoverage`; once a frame the counter classifies the
+  event's listeners by origin (game / ours / mod) and at route end writes `pzopt-luacoverage.out` (dispatches per frame,
+  share with any / game / mod listener, listener counts, events with listeners that never fired). OnZombieUpdate,
+  LoadGridsquare and LoadChunk are counted at our own dispatch points (`LuaZombie.update`, `LuaStreamDispatch`), not in
+  the override. Nothing changes what a handler sees: the counter reads the listener list under the EventMap lock.
+- No override edit for the rest: `luaJitExclude` (comma list of `mod:<id>` or Lua path suffixes; a matched function is
+  never compiled, `pzoptJitState` 3 with the reason) and `luaJitContain` (a `LinkageError` thrown by compiled code turns
+  into a Lua error for that call, the code is dropped and the function interprets from then on) live in `pzopt.LuaJit`;
+  `luaSilentCombined` arms the existing `luaSilentSkip` check on `UpdateBatch.dispatchCombined`, the flight 42.23 uses
+  by default, where it was never armed (`luaSilent frames=0` beside `combinedFrames=6176`).
+  `devLuaSilentCheck` (dev) keeps the records the skip would drop and counts, at the replay, each one that would have
+  reached a listener (`luaSilent ... check ok=N diff=M` in `pzopt-bench.out`): 5.26 M records, diff 0, on Louisville,
+  the spin and the town drive at 5120x2160 (2026-12-04).
+
+## Characters draw profile hooks (2026-12-04, gtw-chars, branch `gtw-chars` from `port-42.23`)
+
+Dev-only instrumentation of the moving-objects pass for the game-thread wall pass (package `chars`, the characters' draw
+submission through recorders). Every hook is behind a dev key that defaults off; with the keys off the pass runs as before
+(the timing guards are `static final` and fold away, the oracle reads a `static final` boolean).
+
+- `zombie.iso.fboRenderChunk.FBORenderCell` (`renderMovingObjects`, `pzoptRenderOnScreenObject`, the periodic log):
+  `devCharDrawTiming=1|2` times the joins before the charDrawPrep loop, every object of the loop (classified by the path
+  it took: the flat atlas / model zombie path, the stock chain, animal, vehicle, other, or nothing) with the sprite-list
+  entries it wrote, the shadow calls, and the release after the loop (`pzopt.CharRecord`, a "char timing:" part of the
+  periodic log line). `devCharDrawSkip` (dev oracle, alternated by `devGtAlternateKeys=devCharDrawSkip` through
+  `pzopt.CharAb`) leaves the zombies out of the loop in the "on" half: the zombies are not drawn there, so it is a
+  measurement of the most a recorder of the loop could take off the game thread, never a setting.
+- `zombie.characters.IsoZombie` (`pzoptRenderFlat`, `renderTextureInsteadOfModel`): `devCharDrawTiming=2` sub-timers
+  around the atlas texture lookup, the atlas sprite draw, the model enqueue (camera record + `drawModel`) and the item
+  updaters loop.
+
+`charRecordParallel` itself was not built: at 5120x2160 the oracle bounds it at 0.15-0.17 ms a frame over the Louisville
+route and 0.34 ms in a hold inside the horde, under the pass's thresholds (docs/findings-gtw-chars-2026-12-04.md).
+
+## Frame-packet rig and render map (gtw-extract, 2026-12-04, dev only, everything off by default)
+
+`devExtractCheck=N` (`pzopt.ExtractCheck`) measures how much of what the translucent tile pass reads the next frame's update
+changes: every Nth frame the stock pass of each level is recorded (A), re-run at once from the same inputs (C0, the control) and
+re-run at the start of the next frame's world render with this frame's camera, clock, sprite offsets, GL state cache, depth carry
+and chunk list (C); C0 and C are rolled back from the draw list as devDrawListCheck does and compared with A entry by entry
+(`pzopt-extract.out`). `devFrameSections` gains ten render-map sections (`x_world` ... `x_rig`). Edits, all `// pzopt:`:
+
+- **`FBORenderCell.renderTranslucentObjects`** (stock branch): level / unit hooks around the chunk loop, only on an armed frame.
+- **`FBORenderCell.renderTranslucent(IsoObject)`** (our wrapper): the object's entry range while the rig records.
+- **`FBORenderCell.pzoptRenderOnScreenObject`**: on an armed frame, the drawn moving object's fingerprint.
+- **`FBORenderCell.performRenderTiles`**: GtAb timers around its blocks (`x_chunks`, `x_composite`, `x_players`, `x_water`,
+  `x_zloop`, `x_tail`); `GtAb.begin/end` are no-ops unless devFrameSections / devGtAlternate.
+- **`IsoWorld.render` / `renderInternal`**: the `x_world` timer; the rig's replay and arming at the start of `renderInternal`.
+- **`GameWindow.frameStep`**: the `x_postframe` timer (from the end of the render through `RunQueuedEvents`).
+- **`LightingJNI.JNILighting.pzoptLightHash`**: a hash of the cached light a square's draws read (no refresh).
+- **`GameTime.pzoptMultiplierRaw` / `pzoptSetMultiplierRaw`**: the private frame multiplier the render's alpha steps read, so
+  the replay uses frame N's.
+- **`PlayerCamera.pzoptSave` / `pzoptLoad`**: the camera's render state (offsets, pan, fixJigglyModels, matrices), so the
+  replay uses frame N's camera (the first run's position differences were `fixJigglyModelsX/Y`, read live by
+  `IsoSprite.prepareToRenderSprite`).
+- **`FBORenderCell.renderTranslucentObjects`**, the oracle: with `devGtAlternateKeys=extractSkipTranslucent` (`pzopt.ExtractAb`,
+  GtAb bit 43 in the merged tree, 40 in gtw-extract) the "on" half of the alternation runs the stock chunk loop over no chunks (draws no translucent tiles): the upper
+  bound of what moving that pass off the game thread could free. The loop's bound is read once before the loop (the body does
+  not change the list).
+
+## Wait instrument and waitWake (gtw-fanout follow-up, 2026-12-04, keys `devWaitStats` / `waitWake`, both off)
+
+- `SpriteRenderer.pushFrameDown`: two lines around `waitForReadySlotToOpen()` time the frame hand-off for `devWaitStats`
+  (`pzopt.WaitStats.handoff`, the wait and its wake latency). `SpriteRenderer.notifyRenderStateQueue`: one line stamps
+  the render thread's notify time (`WaitStats.notified`, a no-op unless the key is on and the caller is not the game
+  thread). Neither changes what the methods do.
+- `ActionContext.pzoptMarkEvalDone` and `ActionContext.pzoptEvaluate` (its evaluation-done stamp), and the `finally` of
+  `IsoGameCharacter`'s animator capture task (`c.done = true`): one line each after the volatile completion write,
+  `pzopt.ShortWait.signal()`. With `waitWake` on, a game thread registered in `AnimParallel.waitEval` / `waitDone` or
+  `ActionEval.settle` is unparked so its wait ends when the item is done instead of at the next 5 us slice's timer
+  (on Linux ~60 us with the default 50 us timer slack). With the key off, `signal()` returns at once. The wait loops
+  themselves are pzopt classes; what runs and in which order is unchanged.
+
+## bakeRecordParallel: stock light order and an exact check (2026-12-04, gtw-record, game-thread wall pass, 42.23.0-RC1)
+
+`bakeRecordParallel` (off by default) records the frame's chunk-level bakes on the frame workers ahead of the chunk loop.
+Its dual-evaluation check `devBakeRecordCheck` had read 31 differences in 86,519 entries (integ-r8), all "draw flags
+flipped ... singleCol" on floors. A new dev trace (`devBakeRecordTrace`, `pzopt.BakeTrace`: on a checked frame every lazy
+light refresh and every bake floor / object draw with the corner colours it read) classified them. A baked floor reads
+its square's cached corner light (`getVertLight`) without refreshing it, and the lazy refresh (`JNILighting.update`, the
+first light read of a square in a lighting pass) rewrites that cache, so a floor's colour depends on which code read the
+square first in the pass. Four causes:
+
+- Check artifact. The unit's own object pass (or a later unit) refreshed a square after the recording's floor read it,
+  and the check's stock re-run, which comes later, read the new light. Stock reads the old one. The check now undoes and
+  replays the recorders' refreshes as `tileRecordParallel`'s check does (`LightTrace` in bake mode: saved per unit and
+  pass, undone for the re-run of unit k for every refresh of unit k's draws and of later units, replayed when the re-run
+  refreshes them, put back after). The undo races the workers still recording later units (a unit then read its own
+  refreshed square stale), so on a checked frame the workers record only while a gate is open: they leave it at every
+  wait, and the game thread closes it from the info re-run to the roll-back (`BakeRecord.checkGateClose / Open`). Only
+  `devBakeRecordCheck` frames pay for it.
+- Deferred objects refreshing their square at the splice. An object the recorder defers (seam, roof, model, class, ...)
+  runs its stock code at the splice, which may refresh its square's light; the recorder had drawn the square's later
+  objects with the old light. `tileRecordLightOrder`'s rule (`TileRecord.taint` / `lightTainted`: after a deferral on a
+  square not read this pass, the unit's later objects on that square are deferred too) now covers bake units, for
+  deferred objects, corpses and items. Real behaviour change, inside the off-by-default key.
+- The prediction refreshing neighbour squares early. `pzoptBakePrePass` used to refresh each unit's `squareN` / `squareW`
+  (the north / west neighbour chunk's corner square; stock refreshes them in the unit's object pass, at its bake). When
+  that neighbour chunk comes earlier in the chunk loop, stock drew its levels with the old light; the prediction gave
+  them the new one (53 refreshes with changed corners in one Louisville run, invisible to the check because the
+  neighbour's recording already had the new light too). The prediction no longer refreshes them; the unit's own object
+  pass does, at the stock place, and `BakeRecord.awaitNeighbourLight` first waits until the chunk loop has drawn that
+  neighbour chunk when the square is unread in this pass, native-dirty and in an earlier chunk (a worker spins at most
+  20 ms; the game thread, or a timeout, sends the unit the stock way). `BakeRecord.loopChunk` records the loop order.
+- The info re-run reading the worker's alpha write. `calculateObjectRenderInfo` sets a dark square's translucent
+  object's alpha to its target; when the worker's info pass did that, the check's info re-run read the new alpha (no
+  longer fading in) and said MinusFloor where the worker and stock's single info pass said Translucent. The worker's
+  write keeps the alpha before it for the re-run (`BakeRecord.infoAlphaWrite / infoAlphaBefore`, checked frames only).
+
+Also: `GtAb` sections `bakeLoop` (the chunk loop: bakes, splices, composites) and `bakePrep` (the prediction + dispatch)
+for within-run A/B. Edited lines (all `// pzopt:`): `LightingJNI.JNILighting.update` (trace hooks), `FBORenderCell`
+(prediction, splice, object pass neighbour refresh, floor and object draw trace hooks, the info re-run's alpha,
+`calculateObjectRenderInfo`'s alpha write, the two GtAb sections).
+- A stale uniform chain on a recorded tile start. `TextureDraw.StartShader(texd, id)` (no uniforms) leaves the entry's
+  `drawer` as it was; stock relies on `postRender` having cleared it after the last frame. A recorder's own entries and
+  the slots a check rolled back never go through `postRender`, so a recorded TileBatch start could carry an old
+  `ShaderUniformSetter` (applied at render: stale `zDepth` uniforms, from a chain the pool may have handed out again), and a
+  check's re-run could too (5 "StartShader drawer null vs ShaderUniformSetter" differences on seam-row floors in 231k
+  entries, both directions). While any recorder is on (`DrawRecorder.recording`) the call now clears `drawer`; with the
+  recorders off it is the stock method.
+- `tileRecordParallel`: a wall's attached sprites under the cutaway (`IsoGridSquare`, the `cutawayAttachedShader` path)
+  read the render mode from the field `FBORenderCell.instance.renderTranslucentOnly`, which is the game thread's: a
+  translucent unit recorded on a worker while the game thread ran one of its own passes subtracted the chunk depth (the
+  bake's chunk-relative depth) from the sprite's depth (spin at 5120x2160: 10,752 "StartShader uniforms" differences in
+  5.9 M checked entries, zDepth 0.014 recorded against 0.245 stock: drawn at the wrong depth). It now asks
+  `FBORenderCell.pzoptTranslucentOnly()` like the rest of the recorded code (unchanged with the recorders off).
+- `tileRecordParallel` / `bakeRecordParallel` splice (pzopt code only, no override line): `TileBatch`'s state fold during a
+  recorded unit's splice compacts the entries after the last merged tile draw, but the splice's scan point for the depth
+  mask / function (`spliceScan`) stayed past the compacted end. Entries the game thread wrote there next (a segment's
+  first state sets issued at the splice, a deferred draw's own entries) were never read, so the depth function the
+  splice took for the next tile draw was stale, and that draw's fold kept a trailing `glDepthFunc` stock's fold drops:
+  one extra, redundant entry after a boulder (same value as the GL state already had; nothing on screen changed) in
+  1.3 % of the spin's checked passes, 11,261 differences in 5.9 M entries. With the values the other way round the fold
+  would have dropped a set the following draws needed. A fold during a splice now reads the unread entries first and
+  the scan goes on from the compacted end (`TileBatch.splicing`, `spliceEnd`). At a tree flush point the recorder also
+  hands its segment's state to the game thread's cache first (`DrawRecorder.flushPoint` -> `knownToEvents`, as a deferral
+  does), so the pending trees drawn there see the cache the stream has.
+- `devDrawListCheck`: the check's alpha snapshot now also restores `IsoObject.neverDoneAlpha`. The recording runs an
+  object's first `updateAlpha` (alpha set to 0, then one step) and clears the flag; the re-run started from the snapshot
+  alpha with the flag already cleared, so a street lamp's "on" overlay (drawn after its object's update) read 255 in the
+  re-run and 1/255 in the recording, as stock (2 differences in 7 M drive entries). Check artifact; the recorded side was
+  right. One override line, `IsoObject.setAlpha`, carries a check-only probe (`TileRecord.alphaWrite`, behind
+  `devDrawListCheck`), and `IsoSprite.pzoptPrepAlpha` one (`TileRecord.unconvergedAlpha`: a recorded draw that read a
+  still-fading shared sprite instance; 0 in every run).
+- `devDrawListCheck` (async mode): before the re-run of level z the check put every level's objects back to their alpha at
+  dispatch and afterwards gave back only level z's. The levels below were already spliced: the re-run's roof tiles joined
+  to the level below (`renderJoinedRoofTile`, drawn by stock code at the splice, never by a recorder: roof tiles are
+  deferred) stepped those objects' alpha, and the splice's own joined draw then read another alpha and decided the other
+  way (a joined roof tile drawn by one side only, one pass per spin run). The re-run now starts from level z's dispatch
+  state only, and every level gets its after-recording state back after it. Check artifact; the recorded path was right.
+- `bakeRecordParallel` / `tileRecordParallel`, water geometry (gtw-record, 2026-12-04): `IsoGridSquare.getWater()` creates its
+  `IsoWaterGeometry` lazily from a shared, unsynchronized pool (`IsoWaterGeometry.pool`), and re-creates it when the
+  adjacent-chunk counter moved and the square has water or shore (`clearWater()` puts it back in the pool; `init` also
+  hides the square's water objects). Stock calls it on the game thread only. A bake worker drawing a neighbour square's
+  seam floor (`renderSeamFix2_Floor` -> `IsoSprite.prepareToRenderSprite`, which calls `getWater()` twice) raced another
+  thread doing the same on the same square: non-null at the first call, null at the second, `NullPointerException`
+  (town drive check runs, once each, f:6661 and f:12077), the unit drawn the stock way and `bakeRecordParallel` off for the
+  rest of the run; a pool object could also have ended up on two squares. While a recorder runs (`DrawRecorder.recording`)
+  the override now returns a made, current geometry (or a stale dry one, which stock only re-stamps) without writing
+  anything, and runs the stock body (moved to `pzoptGetWater`) under a lock on the pool otherwise, on every thread; a
+  recording thread that needed the lazy part marks its unit (`DrawRecorder.waterNotReady`), which then goes the stock way
+  (bake: BakeRecord's skip after the info pass or the draws; tile: `TileRecord.Failures`). It never throws from inside stock
+  code: a first version did, and `IsoPuddlesGeometry.recalcIfNeeded` caught and logged it (about 360 a spin run) and went
+  on with half-made puddle geometry. `IsoGridSquare.pzoptWaterReady()` lets `TileRecord.deferReason` defer such an object
+  first (reason "water"), so tile units rarely need the redo. Unchanged with both keys off (the branch needs
+  `DrawRecorder.recording`).
+- `tileRecordParallel`, a unit that throws (pzopt code only): before, a tile unit's exception ended the batch's task, the
+  splice spliced what the unit had recorded so far (its later draws missing for that frame) and the recorder went off from
+  the next frame. Now `TileRecord.record` catches it into `TileRecord.Failures`: a `NotReady` unit is drawn the stock way at
+  its own place in the splice (`pzoptRecordChunkTranslucent[Floor]`, after its lazy-lighting side effects), any other
+  exception sends every unit of that frame the stock way and turns the recorder off after the frame (logged). Known residue
+  of a redo: the objects the unit had drawn before it threw step their alpha fade twice that frame. Test
+  `tests/pzopt/TileRecordFailuresTest`.
+- `tileRecordParallel`, floor decals and light order (pzopt code only): a floor decal kept per frame on a puddle square
+  (`floorDecalsPerFrame`) takes its colour from its square's cached light without a refresh; read on a square not yet
+  refreshed in this lighting pass it is last pass's colour, while stock may refresh that square earlier in its order
+  through a draw the recording does not see in time. Such a decal (own square or, on a force-render square, the level
+  below unread this pass) is now deferred like the objects of the light-order rule (`TileRecord.decalLightUnread`, reason
+  "lightOrder"). Check-only probes: `TileRecord.watchDraw` / `watchRefresh` (one line in `LightingJNI`'s check branch) and
+  `TileRecord.roofProbe` (two lines in `FBORenderCell.renderMinusFloor_NotDoorOrWall` / `renderJoinedRoofTile`), all
+  behind `devDrawListCheck`. The check's alpha snapshot also keeps each object's render info (layer, target alpha,
+  cutaway flags), which a joined roof draw recomputes.
+- `tileRecordParallel`, joined roof tiles and the layer test (one line in `FBORenderCell.renderTranslucent(square, layer)`):
+  a roof tile's joined draw (`renderJoinedRoofTile`, run at the splice: roof tiles are deferred) recomputes the render info
+  of the roof tile it joins in the E / S neighbour chunk, its layer included, and in stock order that can come before the
+  neighbour chunk's pass tests the layer. The recording tested it earlier. On an overhang roof fading between 0.05 and 1 the
+  spin check showed both outcomes (a roof tile drawn that stock skipped, one skipped that stock drew; about 2,100 shifted
+  entries in one pass of most spin runs; on screen one roof tile at a chunk edge drawn or left out for one frame while it
+  fades). A roof tile on a square such a draw can reach (`FBORenderCell.pzoptRoofJoinTarget`, the rule the bake recorder
+  uses) is now deferred whatever its layer and the layer is tested at the splice (`TileRecord.deferRoofIf`, `LayerIf`).
+- `tileRecordParallel` / `bakeRecordParallel`, a stale uniform chain on a start without uniforms (`TextureDraw.StartShader(texd,
+  id)`, gtw-record round 4): stock relies on a list slot's `drawer` being null when a start without uniforms is written into
+  it (postRender clears it). With the recorders, slot objects of the frame's list can still hold a tile start's uniform chain
+  (zDepth, drawPixels, the depth blend pair): a recorder's entry object moved into the frame, a slot a check rolled back, a
+  fold's dropped entry. Since round 1 the start cleared it only while `DrawRecorder.recording`; the async splice and the
+  check's stock re-run run after the join, with the flag off, so such a start kept the chain. The check saw it as one
+  StartShader entry with a chain on the stock side and none on the recorded side (6 entries in about 30 M, b14-b15). Now,
+  with either recorder key on, the start always clears it (`TileBatch.staleDrawer` counts and logs where: 468 in one drive
+  run, all game-thread starts and shader ends in the bake floors and the chunk composite). The chain is not the draw's own:
+  under a merged start the patched program takes depth and blend pair from the vertices (`pzoptVD`), so the values were not
+  read; but the chain is pooled, owned and released by another entry, and applied a second time from the stale slot.
+  Unchanged with both keys off.
+
+## Simulation-rate cap (2026-12-04, game-thread wall pass, branch `gtw-simcap`): `GameWindow.logic`, `GameWindow.frameStep`
+
+Dev key `simRateHz` (default 0 = off; a behaviour change for the maintainer's decision, `docs/findings-gtw-simcap-2026-12-04.md`).
+Stock steps the whole simulation once per rendered frame. With `simRateHz=N` (`pzopt.SimCap`) a frame runs the simulation
+step only when the pacer says one is due (at most N a second, at most one per frame; a limiter at or below N, multiplayer,
+pause and the menus leave every frame stepping):
+
+- `GameWindow.frameStep`: `SimCap.frameStart()` right after `FPSTracking.frameStep` decides the frame (and records the
+  frame's own multiplier and average fps); `SimCap.t()` / `logicDone` / `renderDone` / `frameEnd` time `logic()` and
+  `renderInternal()` for the per-frame log `pzopt-simcap.out` (written only with the key or `devSimCapLog`).
+- `GameWindow.logic`, on a frame without a step: the single-player loopback packets (`SinglePlayerServer` /
+  `SinglePlayerClient.update`), the input poll (`InputLatch.beforeInputSwap`, `Mouse.update`, `GameKeyboard.update`, the early
+  text entry, `GameInput.updateGameThread`, the input-lag probe), the controller A-press activation check,
+  `MapCollisionData.updateGameState`, `CombatManager.update` and `states.update()` (the in-game state: physics, the world and
+  object updates, the managers, `OnTick` / `OnTickEvenPaused`) are skipped. The `Collision Data` profile area's local is
+  declared before the gate (stock declares it at the profile call). On a frame with a step, `SimCap.enterStep()` before the
+  collision data puts the step's multiplier (60 x the time since the last step, clamped to 5, as `FPSTracking`) into
+  `GameTime.fpsMultiplier` and the step rate's five-sample mean into `GameWindow.averageFPS` (the update tiers' fps terms);
+  `SimCap.exitStep()` after the state update puts the frame's own values back for the sound, the UI and the render.
+  With `simLockFps` (default on, acts only under the cap) the step also sees `PerformanceSettings.getLockFPS()` = N:
+  stock scales its per-frame chances (`Rand.AdjustForFramerate`) and frame counters (thump interval, rain splash timers,
+  sleep speech) by the lock on the assumption that it is the step rate, so the capped step is exactly a stock player's step
+  at a frame lock of N. `SimCap.frameStart()` gives back a step's values whose `exitStep` a pause toggle skipped.
+- `GameWindow.frameStep`, `LightingThread.instance.update()`: skipped on a frame without a step (the native lighting
+  results the simulation reads, the player's vision and the vision cone, then move once per step as at N fps; the
+  leak detector `devSimLeakCheck` saw `LightingJNI.updateCounter` / `visionConeLerp` move between steps without it).
+- Leaks of per-frame code into the simulation (`pzopt.SimCap`, no override): the leak detector (`devSimLeakCheck`,
+  `pzopt.SimLeak`: hashes the cell's objects, the squares round the player, GameTime, the scheduler, the world sounds
+  and the shared generator after a step and at the end of every frame without one; traces who draws from `Rand` between
+  steps) found per-frame draws from the shared generator (`FMODManager.tick`, `Food.getActualWeight` creating temporary
+  items, a UI model's `AnimLayer.startLiveNodeTracks`) and the vision cone's per-call lerp. Under the cap the
+  `CellularAutomatonRNG` state + `RandAbstract.id` + `LightingJNI.visionConeLerp` are saved at the end of each step frame
+  and put back before the next step, so the simulation's rolls and its cone advance per step only. `IsoSprite.alphaStep`
+  (set by the cell update from the step's multiplier, read by the per-frame object fades) is set from the frame's own
+  multiplier before each render.
+- `IsoWorld.renderInternal`, the zombie / animal scene cull (`sceneCullZombies`, `sceneCullAnimals`): skipped on a frame
+  without a step (2026-12-04 follow-up). The cull writes what the next step reads: `isSceneCulled` (the update tier,
+  `MovingObjectUpdateScheduler`; the player's visible-zombie stats; `canUseCurrentPoseForCorpse`), the `ModelManager`
+  add / remove queues (`ModelManager.update` in the step), the animation player's `doBlending` and instance skip, under a
+  per-frame model-add time budget (`zombieModelAddBudgetUs`), so a stock 60 fps player runs it once per step. With
+  `simInterp` it runs on the simulation's positions and camera (`SimInterp.simValuesForCull`).
+- `simStepNominal` (default on, acts only under the cap; `pzopt.SimCap`, no override): a step whose measured gap is within
+  25 % of 1/N takes the nominal 1/N (multiplier 60 / N, average fps N), as a game locked at N does; the pacer's debt keeps
+  the steps at N a second, so game time does not drift.
+- Input poll timers under the cap (`Mouse.update`, simRateHz only): the poll runs on step frames but before
+  `SimCap.enterStep`, so `getRealworldSecondsSinceLastUpdate()` was the frame's own 1/60 x multiplier; at 600 fps the aim
+  hold (`timeRightPressed`, 0.15 s) took ~1.5 s of holding and the horde-shoot player never aimed (runs gtw-simcap-hs-B1 /
+  C1: 0 shots in 90 s). `timeRightPressed` now adds `SimCap.inputSeconds(...)`: the step's seconds under the cap, the
+  game's value otherwise.
+- Input edges on frames without a step (2026-12-05, found by the maintainer in their own game: light switches toggled twice
+  per click, right clicks on objects opened no menu). The poll runs on step frames only, but `UIManager.update` runs every
+  frame, and press / release / wheel are differences between the last two polls (`Mouse.isButtonPressed` = down and not
+  prev; `GameKeyboard.isKeyPressed`; `Input.isButtonStartPress`), so every frame until the next poll (about 2.4 per step
+  in that session) saw the same click again. In `GameWindow.logic` a frame without a step now calls
+  `Mouse.pzoptNoPollFrame()` (previous button states = current, wheel 0), `GameKeyboard.pzoptNoPollFrame()` (lastDown =
+  down) and `GameInput.pzoptNoPollFrame()` (controllerWasPressed = controllerPressed): the step frame's UI update sees each
+  edge once and the step's own readers are untouched. The next poll copies the current states into the previous ones
+  itself, so no press between two steps is lost.
+- `simInterp` (default off, needs the cap; `pzopt.SimInterp`): `GameWindow.frameStep` calls `SimCap.beforeRender()` before
+  `VehicleSmooth.beforeRender()` and `SimCap.afterRender()` after `VehicleSmooth.afterRender()`: characters (x/nx, y/ny,
+  z/lz), vehicles (Bullet transform origin + rotation, then `updateTransform`, seated passengers at their seat) and the
+  camera offsets are drawn at the blend of the last two completed steps at the frame's time (one step interval behind),
+  and the simulation's own values are restored after the render (the VehicleSmooth pattern). An object that moved since the
+  step, jumped > 1.5 tiles, changed floor, is new or is seated is drawn where the simulation has it. A character blends
+  between its last two position changes over its own gap (a zombie in the 1/2 or 1/4 update tier moves every 2nd / 4th
+  step; up to 4 steps, else it starts moving one interval back), so tiered zombies glide instead of move-hold-move.
+  `SimCap.frameEnd()` restores as well (a render that threw).
+- Unchanged per frame: Steam loop, `UIManager.update`, voice / sound, UI resize, world-map images, the file system,
+  `IsoWorld.FinishAnimation`, `IsoObjectAnimations.update`, the render and `OnRenderTick`, `DoFrameReady`,
+  `LuaEventManager.RunQueuedEvents`.
+- Within-run A/B: `devGtAlternateKeys=simRateHz` (`pzopt.SimCapAb`, GtAb bit 45 in the merged tree, 40 in gtw-simcap), `devGtAlternateKeys=simInterp` (same bit,
+  the cap alone in the off half); `devSimRateCycle=60,30,20,10` +
+  `devSimRateCycleMs` cycle the rate within one run. Unit test `tests/pzopt/SimCapTest`.
+
+## Zombie fidelity under a time budget (2026-12-04, gtw-ladder, behaviour change, every key off by default)
+
+`pzopt.ZombieLadder` (+ `pzopt.LadderAb`, the within-run A/B names `zombieLadder`, `zombieRateFloor`, `zombieTiers`,
+`zombieOffscreenMin`, `zombieTierLatch` on GtAb bit 46 in the merged tree, 40 in gtw-ladder). Single player only (off on a server and on a client: a client that
+throttles the zombies it owns would change what the other clients see; stock's own rule applies there).
+
+Why it can work at all on 42.23: stock's classifier gives the full tier to every zombie whose `doRender` is set and that
+is not scene-culled, and a zombie's `doRender` is never cleared (only dead bodies use it). So the ~1,250 Louisville zombies
+off screen that never had a 3D model are updated in full every frame, while the ~1,100 that walked off screen with a model
+(scene-culled) get their minimum tier. The keys:
+
+- `zombieOffscreenMin`: a zombie in the drawn branch that was not on a player's screen in the last cull pass (no stamp
+  from `sceneCullZombies`) and is farther than `zombieLadderNear` gets its minimum tier, as stock's culled ones do.
+- `zombieLadder` (+ `zombieLadderTargetFps`, `zombieLadderNear`, `zombieLadderMaxDrop`): a level 1 .. 0 driven by
+  `ZombieLod.next` on the game-thread step against the cap (or the target when uncapped); its segments in order: the
+  off-screen zombies (a stable hashed share of them) to their minimum tier, then the on-screen 3D zombies outside the
+  radius one tier down (occluded first, then the farthest), then two tiers, then the 3D model cap (ZombieLod's level).
+- `zombieRateFloor` (+ `zombieRateFloorHz`): on-screen 3D zombies outside the radius down by the most tiers that still
+  update them at least `zombieRateFloorHz` times a second at the p75 frame rate.
+- `zombieTierLatch`: every tier change goes through the latch (below) in both directions, stock's own too.
+
+The latch (always on for the ladder's, the floor's and the rung's own drops): a coarser tier only on the frame after an
+update aligned with the coarser tier's slot, so its next update is credited exactly the frames elapsed. With
+`zombieTierLatch` a finer tier also waits for the frame after the zombie's next coarse update unless its minimum tier asks
+for it (a fight, a ragdoll, a climb): stock's immediate switch drops up to m - 1 frames of a 1/m zombie's movement.
+
+- `zombie.MovingObjectUpdateScheduler`: `startFrame` calls `ZombieLadder.frame` after the frame counter moves (the
+  controllers, the `devLadderCensus` row). `getUpdateSchedulerSimulationLevelForObject`: both returns of the 42.23 rule
+  (drawn: `sim.max(minSim)`; culled: `minSim`) go through `ZombieLadder.adjust(object, answer, minSim, drawn, distance,
+  frame)`, which returns stock's answer unless one of the keys is on for that frame and the object is a zombie. The stock
+  condition `isEnabled && !server` gains `ZombieLadder.tiersOn()`, true except in the off half of the `zombieTiers`
+  alternation (a dev A/B of stock's own tiers). The three fills (stock loop, `pzoptAdd`, `pzoptAddTail`) call
+  `ZombieLadder.fill` (the tier each zombie was filed under, which the latch reads next frame; the census). The update and
+  postupdate bucket loops are timed per tier when `devLadderCensus` is on.
+- `zombie.iso.IsoWorld.sceneCullZombies`: after its loops, `ZombieLadder.cull` stamps the pass's on-screen zombies and,
+  with `zombieLadder`, gives its drawn 3D zombies outside the radius their drop.
+- `zombie.characters.IsoZombie`: fields `pzoptLadderPrev`, `pzoptLadderFrame`, `pzoptLadderDrop`, `pzoptLadderStamp`,
+  `pzoptLadderSeen` and the census fields `pzoptLadderLastUpd`, `pzoptLadderX`, `pzoptLadderY`, `pzoptLadderLastNs`,
+  `pzoptLadderSampleNs`, `pzoptLadderLastKey`.
+- `pzopt.ZombieLod`: with `zombieLadder` on it is active and takes its model level from the ladder's last segment instead
+  of its own controller (fades, hysteresis and the blend count as with zombieLodDynamic).
+- `devLadderCensus` writes `pzopt-ladder.out` (zombies and updates per class and tier a frame, the bucket loops' time, the
+  time credit, speed over ground sampled every 16 frames per zombie, the update intervals of on-screen 3D zombies);
+  `harness/ladder.py <run> [--group 1|2]` reads it. Since the follow-up it also holds speed per action state and tier (all
+  sample windows, and steady windows whose tier held from 32 frames before to the end), PathFindBehavior2's path steps and
+  what a path node cut off, separation pushes and the group-tick gate passes per tier. `devLadderTraceMod=N` logs every
+  update of the zombies whose id is a multiple of N to `pzopt-ladder-trace.out` (credit, previous credit, state, distance
+  moved over the previous update, the animation movement it consumed, path step and cut, separation push).
+  `devLadderForceTier=T` (mechanism rig, -1 = off) puts every zombie at tier T (never below its minimum tier) through the
+  exact latch; its in-run alternation name is `zombieForceTier`. Census fields on `IsoZombie`: `pzoptLadderState`,
+  `pzoptLadderTierFrame`, `pzoptLadderSampleFrame`, `pzoptLadderSteady`, `pzoptLadderTraceFrame`, `pzoptLadderTraceM`,
+  `pzoptLadderTx`, `pzoptLadderTy`, `pzoptLadderDefPrev`, `pzoptLadderAsk`, `pzoptLadderCut`, `pzoptLadderSep`.
+- `zombie.pathfind.PathFindBehavior2.update`: before the step is cut at the next path node, `ZombieLadder.pathStep(zombie,
+  multiplier, step, cut)` (census only; no change to the step).
+
+Two per-update decisions that do not scale with the per-object multiplier (follow-up, both keys off by default, single
+player only, in-run alternation names `zombieGroupTick` / `zombieSeparateScale`):
+
+- `zombieGroupTick`: `zombie.ai.ZombieGroupManager.update` acts on a zombie (join a group, the leader's spread-out, a
+  member's walk back to its leader) only on the one frame a second its `tickCount` is 0. A zombie updated every m frames is
+  updated on that frame 1/m of the time, so an idle zombie at 1/16 got its group step every 16 s instead of every second.
+  `preupdate` calls `ZombieLadder.groupTick()` when the tick resets (its frame, a tick count); in `update` the stock gate
+  `tickCount != 0` returns only when `ZombieLadder.groupCatchUp(zombie)` is false, which with the key on is true for a zombie
+  at a coarser tier that has not had the latest tick and whose update covers its frame (fewer than m frames ago); every
+  pass calls `ZombieLadder.groupPassed(zombie)` (field `IsoZombie.pzoptGroupTick`, the census). A full-rate zombie takes the
+  stock path unchanged.
+- `zombieSeparateScale`: a character steps out of an overlap with another one by 1/8 of it per update
+  (`IsoMovingObject.separate`, and pzopt's zombie path `IsoZombie.pzoptSeparateCompute`), whatever its tier, so a 1/m zombie
+  yields m times more slowly in a crowd. Both push lengths now come from `ZombieLadder.separatePush(object, overlap)`:
+  `overlap * 0.125F` (bit-identical to stock's `/ 8.0F`) unless the key is on and the object is a zombie at a coarser tier,
+  which gets `1 - (7/8)^m`, the share m full-rate steps take of an overlap with a character that holds still.
+
+Measured in `docs/findings-gtw-ladder-2026-12-04.md`.
+
+## Build 42.23.0-RC2 (2026-12-04, pre-release update of 16:55, revision `a394c913e1`)
+
+Of the 487 stock class files behind the overrides, 486 are byte-identical in the RC2 jar. `MainScreenState` differs only in
+the game revision javac inlined from `GitVersion.REVISION` (three `ldc` sites in `writeOutCurrentVersion`), so the override's
+three literals `"1abdfefce2"` became `"a394c913e1"`; nothing else changed. Rebuilt against the RC2 jar (build b9): bytecode
+audit 9,623 unedited methods compared, 1,004 edited skipped, 0 mismatches; `scripts/test.sh` passes. `decompiled/` and the
+Vineflower base are still the RC1 trees (not re-run), so a change RC2 made outside the overridden classes has not been read.

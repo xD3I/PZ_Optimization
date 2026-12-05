@@ -3542,6 +3542,8 @@ public final class IsoChunk {
       this.preventHotSave = false;
       if (pzoptT0 != 0L) { // pzopt: Louisville 120 item 3 dev timers
          pzoptT5 = System.nanoTime(); // pzopt
+         pzopt.GtAb.add(pzopt.GtAb.S_ISL_UNLOAD, pzoptT5 - pzoptT0); // pzopt: gtw-islands, the frame's chunk removals (pzopt-gtab.out islUnload / islUnloads)
+         pzopt.GtAb.add(pzopt.GtAb.C_ISL_UNLOADS, 1L); // pzopt
          if (pzoptT5 - pzoptT0 > 200_000L) { // pzopt
             pzopt.Log.info(String.format("chunk removal %d,%d levels %d..%d squares %d objects %d movers %d: %.2f ms (collision+animals %.2f, zombies %.2f, save/pathfind %.2f, squares %.2f, vehicles/render %.2f)", // pzopt
                this.wx, this.wy, this.minLevel, this.maxLevel, pzoptSquares, pzoptObjects, pzoptZombies, (pzoptT5 - pzoptT0) / 1e6, (pzoptT1 - pzoptT0) / 1e6, (pzoptT2 - pzoptT1) / 1e6, // pzopt

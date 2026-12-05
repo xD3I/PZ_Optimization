@@ -150,6 +150,9 @@ public final class DrawRecorder {
    public float bakeXoff, bakeYoff; // FBORenderChunkManager.xoff / yoff as beginRenderChunkLevel sets them for the unit
    public Object seamFix2; // IsoSprite.seamFix2 on this recording thread (the floor seam fix's tile)
    public boolean bakeUnsure; // the unit's render-info pass met an answer that may change by the bake's time (BakeRecord.unsure)
+   public int bakeUnitIndex = -1; // devBakeRecordTrace / devBakeRecordCheck (gtw-record): the bake unit this recorder records now
+   public boolean gateIn; // devBakeRecordCheck (gtw-record): this worker is inside BakeRecord's check gate
+   public boolean bakeDrawPhase; // devBakeRecordCheck (gtw-record): the unit's draws (false: its render-info pass), LightTrace's stock order
    private IOpenGLState<?>[] glState = new IOpenGLState<?>[32]; // by slot, the state objects this recorder has seen
    private IOpenGLState.Value[] glCur = new IOpenGLState.Value[32]; // by slot, this recorder's current value
    private boolean[] glKnown = new boolean[32]; // by slot, set since the unit started / since the last deferred object
@@ -190,6 +193,7 @@ public final class DrawRecorder {
 
    /** Starts a unit on the calling thread (its first entry / event are {@link #unitEntry} / {@link #unitEvent}). */
    void beginUnit(GenericSpriteRenderState real) {
+      this.unitNotReady = false; // (gtw-record)
       if (this.state.numSprites == 0 && this.events == 0) {
          this.state.defaultStyle = real.defaultStyle;
       }
@@ -512,9 +516,19 @@ public final class DrawRecorder {
    void flushPoint() {
       if (!this.nonTreeSinceDefer) {
          this.nonTreeSinceDefer = true;
+         // gtw-record (2026-12-04): the tree flush at the splice draws the pending trees (boulders among them) with their own
+         // state sets on the game thread's cache, so, as at a deferral, the segment's values go into that cache first and the
+         // next sets are conditional again (before, a known set was emitted against a cache the flush had already moved to
+         // that value: one extra glDepthFunc after a boulder in 1.3 % of the spin's checked passes)
+         this.knownToEvents();
          this.event(EV_FLUSH);
       }
    }
+
+   // devDrawListCheck (gtw-record): tree flushes at the splice, and those that changed the game thread's depth function /
+   // depth mask / blend cache (what the recorder cannot see)
+   public static long flushes, flushStateChanges;
+   private static final IOpenGLState.Value[] flushPre = new IOpenGLState.Value[3];
 
    /** Runs a deferred draw on the game thread during the splice. */
    public interface Deferred {
@@ -555,7 +569,11 @@ public final class DrawRecorder {
             case EV_DEFER:
                TextureDraw.nextZ = carryZ; // the deferred draw takes the carried depth through the statics, as stock
                TextureDraw.nextChunkDepth = carryCd;
+               int pzoptD0 = real.numSprites;
                deferred.run(this.evEnd[ev], this.evA[ev], this.evB[ev]);
+               if (Config.DEV_DRAW_LIST_CHECK > 0) {
+                  markDeferred(pzoptD0, real.numSprites, this.evA[ev]); // devDrawListCheck (gtw-record): which entries a deferred draw wrote
+               }
                carryZ = TextureDraw.nextZ;
                carryCd = TextureDraw.nextChunkDepth;
                break;
@@ -578,13 +596,83 @@ public final class DrawRecorder {
                break;
             }
             case EV_FLUSH:
+               if (Config.DEV_DRAW_LIST_CHECK > 0) {
+                  flushProbe(true);
+               }
                deferred.flushTrees();
+               if (Config.DEV_DRAW_LIST_CHECK > 0) {
+                  flushProbe(false);
+               }
                break;
             default:
                break;
          }
       }
       this.move(real, i, entryTo);
+      if ((this.bakeUnit || this.batchSim) && TileBatch.ON) {
+         TileBatch.spliceEnd(); // (gtw-record) the fold's scan bookkeeping is the splice's only
+      }
+   }
+
+   /**
+    * (gtw-record) A recorded unit reached state another pass creates lazily (IsoGridSquare.getWater's init): the unit goes the
+    * stock way. Thrown by TileRecord.record after the unit (never from inside stock code: IsoPuddlesGeometry.recalcIfNeeded
+    * catches and logs every Throwable and would have gone on with half-made geometry).
+    */
+   public static final class NotReady extends RuntimeException {
+      NotReady() {
+         super("a lazily created field is not made yet", null, false, false);
+      }
+   }
+
+   static final NotReady NOT_READY = new NotReady();
+   public static long waterNotReady; // (racy count, dev only)
+   /** The unit met lazily created state (made under a lock meanwhile): it goes the stock way at its splice. */
+   public boolean unitNotReady;
+
+   /** IsoGridSquare.getWater while recorders run and the geometry is not made / current: marks the calling thread's unit. */
+   public static void waterNotReady() {
+      DrawRecorder r = current();
+      if (r != null) {
+         waterNotReady++;
+         r.unitNotReady = true;
+      }
+   }
+
+   // devDrawListCheck (gtw-record): the entries of the frame's list a deferred draw wrote at the splice, and its object
+   static Object[] deferredBy = new Object[4096];
+
+   private static void markDeferred(int from, int to, Object a) {
+      if (to > deferredBy.length) {
+         deferredBy = java.util.Arrays.copyOf(deferredBy, Math.max(to, deferredBy.length * 2));
+      }
+      for (int i = from; i < to; i++) {
+         deferredBy[i] = a == null ? "?" : a;
+      }
+   }
+
+   static void clearDeferred(int from) {
+      java.util.Arrays.fill(deferredBy, Math.min(from, deferredBy.length), deferredBy.length, null);
+   }
+
+   private static void flushProbe(boolean before) {
+      IOpenGLState<?>[] st = {zombie.core.opengl.GLState.DepthFunc, zombie.core.opengl.GLState.DepthMask, zombie.core.opengl.GLState.BlendFuncSeparate};
+      if (before) {
+         flushes++;
+         for (int k = 0; k < st.length; k++) {
+            if (flushPre[k] == null) {
+               flushPre[k] = st[k].pzoptNewValue();
+            }
+            flushPre[k].set(st[k].pzoptCurrent());
+         }
+         return;
+      }
+      for (int k = 0; k < st.length; k++) {
+         if (!flushPre[k].equals(st[k].pzoptCurrent())) {
+            flushStateChanges++;
+            return;
+         }
+      }
    }
 
    /** Copies entries [from, to) of the recorder to the end of {@code real} (each recorder keeps its own TextureDraw objects). */

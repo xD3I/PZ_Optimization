@@ -131,6 +131,8 @@ public final class GameTime {
     private boolean thunderDay = true;
     private boolean randomAmbientToday = true;
     private float multiplier = 1.0f;
+    public float pzoptMultiplierRaw() { return this.multiplier; } // pzopt: devExtractCheck, the frame clock the draw passes read (the rig replays frame N's)
+    public void pzoptSetMultiplierRaw(float v) { this.multiplier = v; } // pzopt
     private int dusk = 3;
     private int dawn = 12;
     private float nightMin;

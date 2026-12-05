@@ -210,7 +210,7 @@ public final class Mouse {
          } // pzopt: harness UI rig
 
          if (buttonDownStates[1]) {
-            timeRightPressed = timeRightPressed + GameTime.getInstance().getRealworldSecondsSinceLastUpdate();
+            timeRightPressed = timeRightPressed + pzopt.SimCap.inputSeconds(GameTime.getInstance().getRealworldSecondsSinceLastUpdate()); // pzopt: simRateHz, the poll runs with the step: the step's seconds, not the frame's
          } else {
             timeRightPressed = 0.0F;
          }
@@ -223,6 +223,16 @@ public final class Mouse {
          AimingReticle.update();
       }
    }
+
+   public static void pzoptNoPollFrame() { // pzopt: simRateHz, a frame without a step polls no input
+      // pzopt: the step frame's UI update already took the last poll's presses, releases and wheel; without this every
+      // pzopt: frame until the next poll saw the same click again (a light switch toggled 2-3 times, the right-click menu
+      // pzopt: opened and closed). The next poll sets the previous states from the current ones itself, so no edge is lost.
+      if (buttonDownStates != null && buttonPrevStates != null) { // pzopt
+         System.arraycopy(buttonDownStates, 0, buttonPrevStates, 0, Math.min(buttonDownStates.length, buttonPrevStates.length)); // pzopt
+      } // pzopt
+      wheelDelta = 0; // pzopt
+   } // pzopt
 
    public static void poll() {
       s_mouseStateCache.poll();

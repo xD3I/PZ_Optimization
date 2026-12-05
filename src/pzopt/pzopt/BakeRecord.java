@@ -90,7 +90,8 @@ public final class BakeRecord {
    // counters for the periodic line
    public static long frames, unitsRecorded, unitsSpliced, unitsDropped, unitsFailed, drawn, defers, waitNanos, spliceNanos, prepNanos, checks, checkEntries,
       checkMismatches, unitsMissed, infoChecks, infoMismatches, unitsSkipped, spliceTimeouts, spliceWaits, unitsUnsure, helpedTasks, leadTasks, waitFirstNanos;
-   private static int checkLogged;
+   private static int checkLogged, lateLogged;
+   public static long checkLate; // devBakeRecordCheck (gtw-record): differences of squares the native lighting thread wrote between the recording and the re-run
 
    /** Whether this frame's bakes go through units (the game thread's chunk loop asks before the pre-pass). */
    public static boolean active() {
@@ -102,6 +103,8 @@ public final class BakeRecord {
    public static void begin(Cell c) {
       n = 0;
       nTasks = 0;
+      loopIndex.clear();
+      loopDone = 0;
       cell = c;
       dispatched = false;
    }
@@ -187,6 +190,16 @@ public final class BakeRecord {
       real = DrawRecorder.real();
       dispatched = true;
       frames++;
+      gateClosed = false;
+      if (Config.DEV_BAKE_RECORD_CHECK > 0) {
+         synchronized (infoAlphaPre) {
+            infoAlphaPre.clear();
+         }
+      }
+      gateFrame = checkFrame() && !serial; // devBakeRecordCheck: the workers pause while a check re-runs (gtw-record)
+      if (checkFrame()) {
+         LightTrace.beginBake(); // devBakeRecordCheck: the recorders' light refreshes are undone for each unit's stock re-run (gtw-record)
+      }
       DrawRecorder.recording = true;
       serial = Config.DEV_BAKE_RECORD_SERIAL;
       if (serial) {
@@ -319,6 +332,7 @@ public final class BakeRecord {
 
    private static final Skip SKIP = new Skip();
 
+
    /** f8-render1: a bounded wait ran out: logged once, bakeRecordParallel off from the next frame (failed). */
    private static void waitTimedOut(String what) {
       if (!failed) {
@@ -336,6 +350,62 @@ public final class BakeRecord {
       }
    }
 
+   // gtw-record (2026-12-04): devBakeRecordCheck's gate. A check's stock re-run (and its info re-run) runs on the game thread
+   // while the workers record later units; LightTrace.undo puts the squares the recorders refreshed back to their earlier
+   // state for the re-run, so a worker reading them meanwhile recorded light no frame has (Louisville gtw-record-lou-check2:
+   // a unit read its own refreshed square stale). On a checked frame a worker records only while the gate is open and leaves
+   // it at every wait; the game thread closes it around each check.
+   private static volatile boolean gateFrame, gateClosed;
+   private static final java.util.concurrent.atomic.AtomicInteger gateActive = new java.util.concurrent.atomic.AtomicInteger();
+   public static long gateTimeouts;
+
+   private static void gateEnter(DrawRecorder r) {
+      if (!gateFrame || r == null || r.gateIn || !(Thread.currentThread() instanceof FrameBatch.Worker)) {
+         return;
+      }
+      while (true) {
+         int spins = 0;
+         while (gateClosed && gateFrame) {
+            pause(++spins);
+         }
+         gateActive.incrementAndGet();
+         if (!gateClosed || !gateFrame) {
+            r.gateIn = true;
+            return;
+         }
+         gateActive.decrementAndGet();
+      }
+   }
+
+   private static void gateLeave(DrawRecorder r) {
+      if (r != null && r.gateIn) {
+         r.gateIn = false;
+         gateActive.decrementAndGet();
+      }
+   }
+
+   /** pzoptBakeSplice, game thread, before a check's re-runs: no worker records until {@link #checkGateOpen}. */
+   public static void checkGateClose() {
+      if (!gateFrame) {
+         return;
+      }
+      gateClosed = true;
+      int spins = 0;
+      long deadline = System.nanoTime() + 200_000_000L;
+      while (gateActive.get() > 0) {
+         pause(++spins);
+         if ((spins & 63) == 0 && System.nanoTime() > deadline) {
+            gateTimeouts++;
+            return;
+         }
+      }
+   }
+
+   /** pzoptBakeSplice, game thread, after the check's roll-back. */
+   public static void checkGateOpen() {
+      gateClosed = false;
+   }
+
    /**
     * Waits until unit k's level has been made by the game thread (spliced, drawn by the stock path, or passed by the chunk
     * loop). The game thread itself never waits here (it would wait for itself): the unit it records takes the stock path.
@@ -348,6 +418,8 @@ public final class BakeRecord {
          throw SKIP;
       }
       spliceWaits++; // (racy count, dev only)
+      DrawRecorder gr = DrawRecorder.current();
+      gateLeave(gr);
       int spins = 0;
       long deadline = System.nanoTime() + 20_000_000L; // (a batch joined inside the chunk loop would wait for this worker: the level goes the stock way)
       while (!v.spliced) {
@@ -357,6 +429,7 @@ public final class BakeRecord {
             throw SKIP;
          }
       }
+      gateEnter(gr);
    }
 
    /** Unit k's render info is final for the draws that read it (its worker's info pass, or the stock pass at its level). */
@@ -367,12 +440,17 @@ public final class BakeRecord {
       Unit v = units[k];
       int spins = 0;
       long deadline = System.nanoTime() + TileRecord.timeoutNs(); // (f8-render1: bounded)
-      while (!v.infoDone) {
-         pause(++spins);
-         if ((spins & 63) == 0 && System.nanoTime() > deadline) {
-            waitTimedOut("a neighbour's info pass (unit " + k + ")");
-            throw SKIP;
+      if (!v.infoDone) {
+         DrawRecorder gr = DrawRecorder.current();
+         gateLeave(gr);
+         while (!v.infoDone) {
+            pause(++spins);
+            if ((spins & 63) == 0 && System.nanoTime() > deadline) {
+               waitTimedOut("a neighbour's info pass (unit " + k + ")");
+               throw SKIP;
+            }
          }
+         gateEnter(gr);
       }
       if (v.stockPath) {
          awaitSpliced(v);
@@ -389,6 +467,9 @@ public final class BakeRecord {
       r.bakeYoff = u.yoff;
       r.seamFix2 = null;
       r.bakeUnsure = false;
+      r.bakeUnitIndex = k;
+      r.bakeDrawPhase = false;
+      r.taintN = 0; // (gtw-record: tileRecordLightOrder's rule for the unit's deferred objects)
       LightingDefer.begin(k);
       r.beginUnit(real);
       u.rec = r;
@@ -396,11 +477,15 @@ public final class BakeRecord {
       u.evFrom = r.unitEvent;
       u.postFrom = r.postSize();
       try {
+         gateEnter(r); // devBakeRecordCheck: not while a check re-runs a unit (gtw-record)
          try {
             cell.bakeInfo(u);
             if (r.bakeUnsure) {
                unitsUnsure++; // (racy count, dev only)
                throw SKIP; // the level's info pass and draw at the stock time
+            }
+            if (r.unitNotReady) {
+               throw SKIP; // (gtw-record) a square's water geometry was made on this thread (DrawRecorder.waterNotReady): the stock way
             }
          } catch (Throwable t) {
             u.stockPath = true; // before infoDone: a neighbour waiting for our info then waits for our stock pass
@@ -410,7 +495,12 @@ public final class BakeRecord {
          }
          awaitInfo(u.waitN); // the N / W squares' objects this unit draws took their render info in their own unit (stock order)
          awaitInfo(u.waitW);
+         awaitNeighbourLight(u); // the N / W squares' light this unit's draws refresh, after the chunk loop drew their own chunk (stock order)
+         r.bakeDrawPhase = true;
          cell.bakeDraw(u);
+         if (r.unitNotReady) {
+            throw SKIP; // (gtw-record) as above, met in the draws
+         }
       } catch (Skip skip) {
          u.stockPath = true;
          unitsSkipped++;
@@ -418,6 +508,7 @@ public final class BakeRecord {
          u.failure = t;
          u.stockPath = true;
       } finally {
+         gateLeave(r);
          r.endUnit();
          LightingDefer.end();
          u.entryTo = r.state.numSprites;
@@ -432,6 +523,7 @@ public final class BakeRecord {
       if (!dispatched) {
          return;
       }
+      loopDone++; // (gtw-record: a unit waiting for this chunk's light goes on)
       for (int i = 0; i < n; i++) {
          if (units[i].chunk == c) {
             units[i].spliced = true;
@@ -532,6 +624,7 @@ public final class BakeRecord {
 
    /** Game thread, after the chunk loop: the batch joined, untaken units' light effects run, the recorders emptied. */
    public static void endFrame() {
+      BakeTrace.end();
       if (!dispatched) {
          return;
       }
@@ -544,6 +637,11 @@ public final class BakeRecord {
          }
          pending = false;
       }
+      if (LightTrace.CHECK && LightTrace.on && LightTrace.bakeMode) {
+         LightTrace.end(); // devBakeRecordCheck (gtw-record): the batch is joined, every unit's re-run is done
+      }
+      gateFrame = false;
+      gateClosed = false;
       for (int i = 0; i < n; i++) {
          Unit u = units[i];
          if (!u.taken) {
@@ -623,6 +721,77 @@ public final class BakeRecord {
       }
    }
 
+   // gtw-record (2026-12-04): the N / W neighbour squares' light. Stock refreshes a level's squareN / squareW (the chunk
+   // north's / west's corner square) in the level's object pass, at its bake; the prediction used to refresh them ahead of
+   // every unit, so a neighbour chunk drawn earlier in the chunk loop read their new light where stock read the old one
+   // (Louisville gtw-record-lou-check1: 53 such refreshes with changed corners, invisible to devBakeRecordCheck). Now the unit's
+   // own draws refresh them at their stock place, after the chunk loop drew the neighbour chunk when it comes earlier.
+   private static final java.util.IdentityHashMap<IsoChunk, Integer> loopIndex = new java.util.IdentityHashMap<>();
+   private static volatile int loopDone; // chunks the chunk loop has finished this frame (in onScreenChunks order)
+   public static long nbWaits, nbSkips, taintDefers;
+
+   /** FBORenderCell.pzoptBakePrePass, game thread: chunk {@code c} is the {@code i}-th of the chunk loop. */
+   public static void loopChunk(IsoChunk c, int i) {
+      if (c != null) {
+         loopIndex.put(c, i);
+      }
+   }
+
+   private static int loopIndexOf(IsoChunk c) {
+      Integer i = loopIndex.get(c);
+      return i == null ? -1 : i;
+   }
+
+   /**
+    * Before a unit's draws: when its squareN / squareW is a square of a chunk the loop draws earlier, not read in this
+    * lighting pass yet, and dirty in the native (its refresh would write new light), the draws wait until the loop has drawn
+    * that chunk (its levels' bakes and splices read the old light, as in stock). The game thread never waits: its unit goes
+    * the stock way.
+    */
+   static void awaitNeighbourLight(Unit u) {
+      IsoGridSquare nw = u.chunk.getGridSquare(0, 0, u.level);
+      if (nw == null) {
+         return;
+      }
+      awaitNeighbour(u, nw.getAdjacentSquare(zombie.iso.IsoDirections.N));
+      awaitNeighbour(u, nw.getAdjacentSquare(zombie.iso.IsoDirections.W));
+   }
+
+   private static void awaitNeighbour(Unit u, IsoGridSquare sq) {
+      if (sq == null || sq.chunk == null || sq.chunk == u.chunk) {
+         return;
+      }
+      int p = u.playerIndex;
+      int c = zombie.iso.LightingJNI.getUpdateCounter(p);
+      if (c == -1 || !(sq.lighting[p] instanceof zombie.iso.LightingJNI.JNILighting jl) || jl.pzoptTick() == c) {
+         return; // read in this pass already: no refresh will write it
+      }
+      int ia = loopIndexOf(sq.chunk);
+      if (ia < 0 || ia >= loopIndexOf(u.chunk) || loopDone > ia) {
+         return; // not drawn by the loop, drawn after this unit, or drawn already
+      }
+      if (!zombie.iso.LightingJNI.getSquareDirty(p, sq.x, sq.y, sq.z + 32)) {
+         return; // its refresh would read nothing (a pure native read)
+      }
+      nbWaits++; // (racy count, dev only)
+      if (!(Thread.currentThread() instanceof FrameBatch.Worker)) {
+         nbSkips++;
+         throw SKIP;
+      }
+      DrawRecorder gr = DrawRecorder.current();
+      gateLeave(gr);
+      int spins = 0;
+      long deadline = System.nanoTime() + 20_000_000L;
+      while (loopDone <= ia) {
+         pause(++spins);
+         if ((spins & 63) == 0 && System.nanoTime() > deadline) {
+            nbSkips++;
+            throw SKIP;
+         }
+      }
+      gateEnter(gr);
+   }
+
    /** Whether the calling thread records a bake unit. */
    public static boolean onBakeRecorder() {
       return bakeRecorder() != null;
@@ -662,6 +831,7 @@ public final class BakeRecord {
          objectReasons.incrementAndGet(why);
          objectCensus.add(o.getClass(), why); // (f8-render1: no key string per defer)
       }
+      TileRecord.taint(r, o.square); // gtw-record: its stock code may refresh the square's light at the splice: the unit's later objects there follow it
       r.defer(DEFER_OBJECT, o, null);
       return true;
    }
@@ -671,6 +841,9 @@ public final class BakeRecord {
       DrawRecorder r = bakeRecorder();
       if (r == null) {
          return false;
+      }
+      if ((kind == DEFER_CORPSES || kind == DEFER_ITEMS) && a instanceof IsoGridSquare sq) {
+         TileRecord.taint(r, sq); // gtw-record: corpses / items drawn at the splice may refresh their square's light first
       }
       r.defer(kind, a, b);
       return true;
@@ -790,6 +963,30 @@ public final class BakeRecord {
    // ---- devBakeRecordCheck ----
 
    /** Whether this frame's units are checked against the stock draw. */
+   // gtw-record (2026-12-04): devBakeRecordCheck's info re-run. calculateObjectRenderInfo sets a dark square's translucent
+   // object's alpha to its target; when the worker's info pass did that, the check's re-run read the new alpha (no longer
+   // fading in: MinusFloor where the worker, like stock's one info pass, said Translucent). The worker's write keeps the
+   // alpha before it for the re-run.
+   private static final java.util.IdentityHashMap<IsoObject, Float> infoAlphaPre = new java.util.IdentityHashMap<>();
+
+   /** calculateObjectRenderInfo, before its alpha write (checked frames, a bake recorder). */
+   public static void infoAlphaWrite(IsoObject o, int playerIndex) {
+      if (!checkFrame() || !onBakeRecorder()) {
+         return;
+      }
+      synchronized (infoAlphaPre) {
+         infoAlphaPre.putIfAbsent(o, o.getAlpha(playerIndex));
+      }
+   }
+
+   /** The info check: the object's alpha as the worker's info pass found it ({@code now} when it wrote none). */
+   public static float infoAlphaBefore(IsoObject o, float now) {
+      synchronized (infoAlphaPre) {
+         Float f = infoAlphaPre.get(o);
+         return f == null ? now : f;
+      }
+   }
+
    public static boolean checkFrame() {
       return Config.DEV_BAKE_RECORD_CHECK > 0 && zombie.iso.IsoCamera.frameState.frameCount % Config.DEV_BAKE_RECORD_CHECK == 0;
    }
@@ -805,6 +1002,9 @@ public final class BakeRecord {
       final ArrayList<float[]> alphas = new ArrayList<>();
       float nz, ncd;
       Object tileBatch;
+      int traceFrom, traceTo; // devBakeRecordTrace: the stock re-run's events
+      int sFrom, sTo; // LightTrace's records of the re-run's draws (their squares, for the native-late class)
+      ArrayList<Object> lightPost; // LightTrace.undo's squares (redo after the re-run)
 
       /** Before the stock draw: the stream, GL caches, objects' alphas, carried depth. */
       public static Check begin(Unit u) {
@@ -836,11 +1036,23 @@ public final class BakeRecord {
          c.nz = TextureDraw.nextZ;
          c.ncd = TextureDraw.nextChunkDepth;
          c.tileBatch = TileBatch.snapshot();
+         c.traceFrom = BakeTrace.mark();
+         c.sFrom = LightTrace.sMark();
+         // gtw-record: the squares the recorders refreshed at or after this unit's draws (its own draw pass, every later unit)
+         // as they were before (stock's floor pass reads a square before the object pass after it refreshes it)
+         c.lightPost = LightTrace.undo(LightTrace.bakeKey(u.index, true));
+         LightTrace.stockRun = c.lightPost != null;
          return c;
       }
 
       /** After the stock draw: its entries kept, everything rolled back. */
       public void rollBack(Unit u) {
+         this.traceTo = BakeTrace.mark();
+         if (this.lightPost != null) {
+            LightTrace.stockRun = false;
+            LightTrace.redo(this.lightPost); // the frame goes on with the recording's light
+         }
+         this.sTo = LightTrace.sMark();
          GenericSpriteRenderState real = DrawRecorder.real();
          for (int i = this.n0; i < real.numSprites; i++) {
             this.stock.add(new TileRecord.Entry(real.sprite[i], real.style[i]));
@@ -879,8 +1091,19 @@ public final class BakeRecord {
          String firstDiff = null;
          for (int i = 0; i < k; i++) {
             String d = this.stock.get(i).diff(real.sprite[this.n0 + i], real.style[this.n0 + i]);
+            if (d != null && m == this.stock.size() && LightTrace.lateSquare(this.sFrom, this.sTo, this.n0 + i) != null) {
+               checkLate++; // gtw-record: the native lighting thread wrote the square between the recording and the re-run (TileRecord's class)
+               if (lateLogged++ < 10) {
+                  Log.info("bake record check: late-light difference (native wrote the square between the recording and the re-run): " + d);
+               }
+               BakeTrace.explain(this.traceFrom, this.traceTo, this.n0 + i, "late: " + d);
+               continue;
+            }
             if (d != null) {
                bad++;
+               if (bad <= 8) {
+                  BakeTrace.explain(this.traceFrom, this.traceTo, this.n0 + i, d);
+               }
                if (firstDiff == null) {
                   StringBuilder ctx = new StringBuilder();
                   for (int j = Math.max(0, i - 3); j < Math.min(k, i + 3); j++) {
@@ -931,7 +1154,8 @@ public final class BakeRecord {
       for (int i = 0; i < v.length; i++) {
          sb.append(' ').append(k[i]).append('=').append(total[i] + v[i]);
       }
-      return sb.append(reasonsText()).toString();
+      return sb.append(" checkLate=").append(checkLate).append(" nbWaits=").append(nbWaits).append(" nbSkips=").append(nbSkips).append(" taintDefers=").append(taintDefers).append(" gateTimeouts=").append(gateTimeouts)
+         .append(BakeTrace.totals()).append(reasonsText()).toString();
    }
 
    public static String describe() {

@@ -44,10 +44,13 @@ public final class ActionContext {
    public volatile int pzoptEvalDone;
    public int pzoptTaskGen; // pzopt: f8-streamfix, the generation whose evaluation went to an asynchronous task (game thread; ActionEval.settle)
    public volatile int pzoptTaskClaim; // pzopt: f8-streamfix, the generation whose evaluation a thread has taken (ActionEval.claim: the task or settle, never both)
+   public volatile int pzoptRaceWrites; // pzopt: devStreamRace (gtw-lateapply), guarded writes so far (ActionEval.settle bumps it; an evaluation compares it before and after)
+   public volatile int pzoptRaceHold; // pzopt: devStreamRace, 1 a writer asks the task to hold, 2 the task holds inside its evaluation, 3 released into setCurrentState's gap
 
    /** pzopt: headOnWorker, an evaluation task that left the zombie to the game thread: done, unstamped. */
    public void pzoptMarkEvalDone() {
       this.pzoptEvalDone = pzopt.ActionEval.generation();
+      pzopt.ShortWait.signal(); // pzopt: waitWake (gtw-fanout), a game thread waiting for this evaluation wakes now
    }
 
    /** Worker (or the game thread at the join): the evaluate half of updateInternal, result in nextActionStateContainer. */
@@ -57,6 +60,7 @@ public final class ActionContext {
       } finally {
          if (!pzopt.ActionEval.deferEvalDone()) { // pzopt: postupdateFuse, a stream task marks it after its fused tail decided
             this.pzoptEvalDone = pzopt.ActionEval.generation();
+            pzopt.ShortWait.signal(); // pzopt: waitWake (gtw-fanout), a game thread waiting for this evaluation wakes now
          } // pzopt
       }
    }
@@ -79,6 +83,7 @@ public final class ActionContext {
 
    private void pzoptEvaluateInner() {
       this.nextActionStateContainer.set(this.actionStateContainer);
+      int pzoptRaceSeq = pzopt.ActionEval.RACE ? pzopt.ActionEval.raceEnter(this) : 0; // pzopt: devStreamRace (gtw-lateapply), the write count now, and a writer's hold
       pzopt.ActionEval.enterSnapshot(this.pzoptSnapshot);
       try {
          this.nextActionStateContainer.evaluateCurrentState(this);
@@ -87,6 +92,9 @@ public final class ActionContext {
          return;
       } finally {
          pzopt.ActionEval.exitSnapshot();
+         if (pzopt.ActionEval.RACE) { // pzopt: devStreamRace, a write that overlapped this evaluation
+            pzopt.ActionEval.raceExit(this, pzoptRaceSeq); // pzopt
+         } // pzopt
       }
       this.pzoptEvaluatedGeneration = pzopt.ActionEval.generation();
    }
@@ -516,6 +524,9 @@ public final class ActionContext {
    public void setCurrentState(ActionState nextState) {
       pzopt.ActionEval.settle(this, pzopt.ActionEval.S_CONTEXT); // pzopt: f8-streamfix, the clear below raced with an evaluation task of this context (setGroup: resetForReuse)
       this.nextActionStateContainer.clear();
+      if (pzopt.ActionEval.RACE) { // pzopt: devStreamRace (gtw-lateapply), a task held over this write evaluates the cleared container now (the 2026-10 NPE)
+         pzopt.ActionEval.raceGap(this); // pzopt
+      } // pzopt
       this.nextActionStateContainer.setCurrentState(nextState, null);
       this.transferActionState(this.nextActionStateContainer);
    }

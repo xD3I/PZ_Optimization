@@ -103,6 +103,12 @@ public final class GameKeyboard {
       s_keyboardStateCache.pzoptRepoll(); // pzopt
    } // pzopt
 
+   public static void pzoptNoPollFrame() { // pzopt: simRateHz, a frame without a step polls no input: no key edge either (see Mouse)
+      if (down != null && lastDown != null) { // pzopt
+         System.arraycopy(down, 0, lastDown, 0, Math.min(down.length, lastDown.length)); // pzopt
+      } // pzopt
+   } // pzopt
+
    public static void poll() {
       s_keyboardStateCache.poll();
    }

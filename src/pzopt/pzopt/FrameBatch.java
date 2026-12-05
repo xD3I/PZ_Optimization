@@ -38,6 +38,7 @@ public final class FrameBatch {
       public java.util.Random rng; // randPerWorker (f8-zomb3): this worker's own generator (pzopt.WorkerRand)
       public boolean bgTask; // zombieDrawLate (f8-zomb3): this worker is running a background-lane task
       public int coreGen; // coreFrameCpus alternation (f8-flip): the placement generation this worker last applied
+      volatile boolean parked; // batchWakeDirect (gtw-fanout): parked in LockSupport.park, to be unparked by a dispatch or a parent worker
       public Object zCurrent; // entityUpdateParallel (zombie redesign, f8-zomb2): the entity this worker's flight task updates (UpdateBatch.CURRENT without the ThreadLocal lookup)
 
       Worker(Runnable r, String name) {
@@ -69,6 +70,15 @@ public final class FrameBatch {
       final AtomicInteger cursor = new AtomicInteger();
       final AtomicInteger finished = new AtomicInteger();
       volatile Throwable failure;
+      BatchStats.Site site; // devBatchStats / batchInline (gtw-fanout): the dispatching call site, null when neither is on
+      long t0, tN; // devBatchStats / batchInline: dispatch start, wake done (game thread)
+      boolean deferred; // batchInline: an asynchronous batch nobody was woken for (its join or helpOne runs every task)
+      int gtTasks; // devBatchStats / batchInline: tasks the game thread ran in work()
+      long helpNs; // devBatchStats / batchInline: the game thread's time in helpOne on this batch
+      volatile Thread joiner; // batchJoinWake: the thread parked in this batch's join, unparked by whoever finishes the last task
+      int wake = Integer.MAX_VALUE; // batchWakeDirect: workers 0..wake-1 are woken for this batch (a tree: the game thread wakes 0 and 1, worker k wakes 2k+2 and 2k+3)
+      long[] arrive, lastEnd; // devBatchStats: per worker, when it entered work() and when its last task ended (each worker writes its own slot)
+      int[] wtasks; // devBatchStats: per worker, tasks it ran
 
       Batch(Runner runner, int count) {
          this.runner = runner;
@@ -122,6 +132,11 @@ public final class FrameBatch {
 
       void work() {
          boolean serve = !(Thread.currentThread() instanceof Worker); // the game thread runs the workers' Lua calls (LuaGate)
+         int wi = -1; // devBatchStats: this worker's slot
+         if (this.arrive != null && !serve) {
+            wi = ((Worker) Thread.currentThread()).index;
+            this.arrive[wi] = System.nanoTime();
+         }
          int i;
          while (true) {
             i = this.cursor.getAndIncrement();
@@ -141,9 +156,29 @@ public final class FrameBatch {
             } finally {
                if (serve) {
                   gtTaskDepth--;
+                  this.gtTasks++;
+               } else if (wi >= 0) { // devBatchStats: published by the finished increment below
+                  this.lastEnd[wi] = System.nanoTime();
+                  this.wtasks[wi]++;
                }
-               this.finished.incrementAndGet();
+               int f = this.finished.incrementAndGet();
+               if (JOIN_WAKE && f >= this.count) {
+                  Thread j = this.joiner; // batchJoinWake: read after the increment; the joiner sets itself before its last check
+                  if (j != null) {
+                     java.util.concurrent.locks.LockSupport.unpark(j);
+                  }
+               }
             }
+         }
+      }
+
+      /** devBatchStats / batchInline: the call site of this batch (and the per-worker slots when the instrument is on). */
+      void track(Runner r, int kind) {
+         this.site = BatchStats.site(r, kind);
+         if (BatchStats.ON) {
+            this.arrive = new long[SPAWN];
+            this.lastEnd = new long[SPAWN];
+            this.wtasks = new int[SPAWN];
          }
       }
    }
@@ -194,12 +229,25 @@ public final class FrameBatch {
       Batch batch = new Batch(r, n);
       pending = batch;
       pendingDone = done;
+      if (BatchStats.TRACK) { // devBatchStats / batchInline (gtw-fanout)
+         batch.track(r, BatchStats.ASYNC);
+         batch.t0 = System.nanoTime();
+         if (Config.BATCH_INLINE && FanoutAb.on(FanoutAb.INLINE) && batch.site.inlineNow(n, true)) {
+            batch.deferred = true; // batchInline: nobody is woken; the join (or a helpOne) runs every task on this thread, in index order
+            asyncDeferred++;
+            BatchStats.deferred(batch.site, n, batch.t0);
+            return;
+         }
+      }
       current = batch;
-      synchronized (gate) {
-         generation++;
-         gate.notifyAll();
+      wake(batch, batch.count, true); // batchWakeDirect (gtw-fanout): the old notifyAll unless the key is on
+      if (batch.site != null) {
+         batch.tN = System.nanoTime();
+         BatchStats.started(batch.site, n, batch.t0, batch.tN);
       }
    }
+
+   public static long inlined, asyncDeferred; // batchInline (gtw-fanout): synchronous batches run inline, asynchronous ones left for their join
 
    // ---- the background lane (zombieDrawLate, zombie redesign round 3, 2026-10-13, f8-zomb3) ----
    // One batch beside the foreground one: the workers take its tasks one at a time whenever no foreground batch has work for
@@ -228,6 +276,9 @@ public final class FrameBatch {
       background = new Batch(r, n);
       synchronized (gate) {
          gate.notifyAll(); // parked workers re-check: the background has work
+      }
+      if (WAKE_DIRECT) { // batchWakeDirect (gtw-fanout): the workers parked without the monitor too
+         unparkAll();
       }
    }
 
@@ -342,10 +393,15 @@ public final class FrameBatch {
       Batch batch = new Batch(r);
       pending = batch;
       pendingDone = done;
+      if (BatchStats.TRACK) { // devBatchStats (gtw-fanout); a stream never runs inline
+         batch.track(r, BatchStats.STREAM);
+         batch.t0 = System.nanoTime();
+      }
       current = batch;
-      synchronized (gate) {
-         generation++;
-         gate.notifyAll();
+      wake(batch, batch.count, true); // batchWakeDirect (gtw-fanout): the old notifyAll unless the key is on
+      if (batch.site != null) {
+         batch.tN = System.nanoTime();
+         BatchStats.started(batch.site, 0, batch.t0, batch.tN);
       }
       return batch;
    }
@@ -458,6 +514,7 @@ public final class FrameBatch {
       }
       helped++;
       gtTaskDepth++;
+      long th = batch.site != null ? System.nanoTime() : 0L; // devBatchStats / batchInline (gtw-fanout)
       try {
          batch.runner.run(i);
       } catch (Throwable t) {
@@ -467,6 +524,11 @@ public final class FrameBatch {
       } finally {
          gtTaskDepth--;
          batch.finished.incrementAndGet();
+      }
+      if (th != 0L) {
+         long dt = System.nanoTime() - th;
+         batch.helpNs += dt;
+         BatchStats.helped(batch.site, dt);
       }
       return true;
    }
@@ -491,6 +553,7 @@ public final class FrameBatch {
       int before = batch.cursor.get();
       lastPreClaimed = Math.max(before, 0); // pzopt spec 3.5: the fix's acceptance number — tasks the workers claimed before this join
       batch.work();
+      long t1 = batch.site != null ? System.nanoTime() : 0L; // devBatchStats / batchInline (gtw-fanout)
       if (before < batch.count) {
          asyncHelped += batch.count - Math.max(before, 0);
       }
@@ -499,11 +562,17 @@ public final class FrameBatch {
          LuaGate.service(); // a worker may be waiting for its Lua call
          if (++spins < 200) {
             Thread.onSpinWait();
+         } else if (joinWakeArm(batch)) {
+            continue; // batchJoinWake: armed; the finished count is read once more before the first park
          } else {
             ShortWait.pause(20_000L);
          }
       }
-      asyncJoinNanos += System.nanoTime() - t0;
+      long t2 = System.nanoTime();
+      asyncJoinNanos += t2 - t0;
+      if (batch.site != null) {
+         BatchStats.done(batch.site, batch.count, false, batch.deferred, batch.t0, batch.tN, t0, t1, t2, batch.gtTasks, batch.helpNs, batch.arrive, batch.lastEnd, batch.wtasks);
+      }
       done.done(batch.failure);
    }
 
@@ -574,10 +643,7 @@ public final class FrameBatch {
       tasks += n;
       Batch batch = new Batch(r, n);
       current = batch;
-      synchronized (gate) {
-         generation++;
-         gate.notifyAll();
-      }
+      wake(batch, batch.count, false); // batchWakeDirect (gtw-fanout): the old notifyAll unless the key is on
       batch.work();
       int spins = 0;
       while (batch.finished.get() < n) {
@@ -617,11 +683,22 @@ public final class FrameBatch {
       batches++;
       tasks += n;
       Batch batch = new Batch(r, n);
-      current = batch;
-      synchronized (gate) {
-         generation++;
-         gate.notifyAll();
+      if (BatchStats.TRACK) { // devBatchStats / batchInline (gtw-fanout)
+         batch.track(r, BatchStats.RUN);
+         if (Config.BATCH_INLINE && FanoutAb.on(FanoutAb.INLINE) && batch.site.inlineNow(n, false)) {
+            // batchInline: the game thread alone, in index order, nobody woken: the schedule in which it claims every task
+            batch.work();
+            long t1 = System.nanoTime();
+            workNanos += t1 - t0;
+            inlined++;
+            running = false;
+            BatchStats.inlineDone(batch.site, n, t0, t1 - t0);
+            return batch.failure;
+         }
       }
+      current = batch;
+      wake(batch, batch.count, false); // batchWakeDirect (gtw-fanout): the old notifyAll unless the key is on
+      long tN = batch.site != null ? System.nanoTime() : 0L; // devBatchStats / batchInline (gtw-fanout)
       batch.work();
       long t1 = System.nanoTime();
       int spins = 0;
@@ -629,6 +706,8 @@ public final class FrameBatch {
          LuaGate.service(); // a worker may be waiting for its Lua call
          if (++spins < 200) {
             Thread.onSpinWait();
+         } else if (joinWakeArm(batch)) {
+            continue; // batchJoinWake: armed; the finished count is read once more before the first park
          } else {
             ShortWait.pause(20_000L);
          }
@@ -637,6 +716,9 @@ public final class FrameBatch {
       workNanos += t1 - t0;
       waitNanos += t2 - t1;
       running = false;
+      if (batch.site != null) {
+         BatchStats.done(batch.site, n, true, false, t0, tN, t0, t1, t2, batch.gtTasks, 0L, batch.arrive, batch.lastEnd, batch.wtasks);
+      }
       return batch.failure;
    }
 
@@ -662,6 +744,82 @@ public final class FrameBatch {
 
    private static final long SPIN_NANOS = Config.FRAME_SPIN_US * 1000L;
 
+   // ---- batchJoinWake (gtw-fanout, 2026-12-04) ----
+   // A join that outlives its spin parks in 20 us slices (ShortWait); on Linux a 20 us parkNanos sleeps ~60-80 us (timer
+   // slack), so a batch whose last task ends just after the spin is joined that much late (devBatchStats: 77 us waits after
+   // batches whose last task ended 50 us earlier). With the key the joining thread registers itself before its first park and
+   // the thread that finishes the last task unparks it: the join returns when the batch is done, not at the next timer.
+   static final boolean JOIN_WAKE = Config.BATCH_JOIN_WAKE;
+   public static long joinWakeArmed;
+
+   /** Game thread, in a join's wait loop after the spin: register as the batch's joiner once (true = just armed: re-check first). */
+   private static boolean joinWakeArm(Batch batch) {
+      if (!JOIN_WAKE || batch.joiner != null || !FanoutAb.on(FanoutAb.JOIN_WAKE)) {
+         return false;
+      }
+      batch.joiner = Thread.currentThread();
+      joinWakeArmed++;
+      return true;
+   }
+
+   // ---- batchWakeDirect (gtw-fanout, 2026-12-04) ----
+   // The old wake is notifyAll on one monitor: every parked worker is woken for every batch, and HotSpot hands the monitor
+   // from one waiter to the next on exit, so the workers arrive one after another (the last ~8 hand-offs after the dispatch).
+   // With the key the workers park alone (LockSupport) and a batch of n tasks wakes min(limit, n - 1) of them as a binary
+   // tree: the dispatching thread unparks workers 0 and 1, worker k unparks 2k + 2 and 2k + 3 before it starts on its tasks.
+   // Which tasks run where is unchanged (the same cursor): only who is woken, and when.
+   static final boolean WAKE_DIRECT = Config.BATCH_WAKE_DIRECT;
+   private static int monitorWaiters; // under gate: workers waiting on the monitor (the old way, or the key's off half)
+   public static long wakeDirectBatches;
+
+   /** Game thread: publish {@link #current} (already set) to the workers and wake them. */
+   private static void wake(Batch batch, int n, boolean async) {
+      if (!WAKE_DIRECT) {
+         synchronized (gate) {
+            generation++;
+            gate.notifyAll();
+         }
+         return;
+      }
+      boolean direct = FanoutAb.on(FanoutAb.WAKE);
+      // a synchronous batch: n - 1 workers (the game thread takes a task at once); an asynchronous one: n (the game thread goes on
+      // with other work and only joins later); a stream (n 0 at its start) wakes its whole limit
+      int want = !direct ? SPAWN : n <= 0 ? batch.limit : Math.min(batch.limit, async ? n : n - 1);
+      batch.wake = want;
+      synchronized (gate) {
+         generation++;
+         if (monitorWaiters > 0) {
+            gate.notifyAll(); // workers that parked on the monitor in the key's off half
+         }
+      }
+      if (direct) {
+         wakeDirectBatches++;
+      }
+      for (int k = 0; k < 2 && k < want; k++) {
+         unpark((Worker) workers[k]);
+      }
+   }
+
+   /** A worker that was woken for {@code batch}: wake its two children in the tree. */
+   private static void wakeChildren(Batch batch, int index) {
+      int c = 2 * index + 2;
+      for (int k = c; k < c + 2 && k < batch.wake && k < SPAWN; k++) {
+         unpark((Worker) workers[k]);
+      }
+   }
+
+   private static void unpark(Worker w) {
+      if (w.parked) {
+         java.util.concurrent.locks.LockSupport.unpark(w);
+      }
+   }
+
+   private static void unparkAll() {
+      for (Thread t : workers) {
+         unpark((Worker) t);
+      }
+   }
+
    private static void workerLoop() {
       CorePlacement.frameCritical(); // macOS: workerQosMac (utility by default, E cores first)
       Worker self = (Worker) Thread.currentThread();
@@ -682,6 +840,9 @@ public final class FrameBatch {
             CorePlacement.frameCritical(); // f11-mac: workerQosMac alternation (one thread-local read otherwise)
             Batch batch = current;
             if (batch != null && self.index < batch.limit) {
+               if (WAKE_DIRECT) {
+                  wakeChildren(batch, self.index); // batchWakeDirect: this worker's two children in the wake tree
+               }
                batch.work();
                PoolStats.flush(); // poolStatsBatched: this worker's pool counts of the batch
             }
@@ -701,17 +862,34 @@ public final class FrameBatch {
             }
             continue;
          }
+         if (WAKE_DIRECT && FanoutAb.on(FanoutAb.WAKE)) { // batchWakeDirect (gtw-fanout): park alone, a dispatch or a parent unparks this worker
+            self.parked = true; // volatile write before the generation read; the dispatcher writes the generation before reading this
+            Batch b2 = background;
+            if (generation == seen && (b2 == null || !b2.hasUnclaimed())) {
+               java.util.concurrent.locks.LockSupport.park(gate);
+            }
+            self.parked = false;
+            if (Thread.interrupted()) {
+               return;
+            }
+            continue;
+         }
          synchronized (gate) {
-            while (generation == seen) {
-               Batch b2 = background;
-               if (b2 != null && b2.hasUnclaimed()) {
-                  break; // zombieDrawLate: background work arrived
+            monitorWaiters++; // batchWakeDirect: a dispatch in the direct half still notifies these
+            try {
+               while (generation == seen) {
+                  Batch b2 = background;
+                  if (b2 != null && b2.hasUnclaimed()) {
+                     break; // zombieDrawLate: background work arrived
+                  }
+                  try {
+                     gate.wait();
+                  } catch (InterruptedException e) {
+                     return;
+                  }
                }
-               try {
-                  gate.wait();
-               } catch (InterruptedException e) {
-                  return;
-               }
+            } finally {
+               monitorWaiters--;
             }
          }
       }
@@ -720,6 +898,7 @@ public final class FrameBatch {
    /** One line for the periodic FBORenderCell log. */
    public static String describe() {
       return "frame batches=" + batches + " tasks=" + tasks + " work ms=" + (workNanos / 1_000_000L) + " wait ms=" + (waitNanos / 1_000_000L)
-            + " async=" + asyncBatches + " helped=" + helped + " async join ms=" + (asyncJoinNanos / 1_000_000L) + " async helped=" + asyncHelped;
+            + " async=" + asyncBatches + " helped=" + helped + " async join ms=" + (asyncJoinNanos / 1_000_000L) + " async helped=" + asyncHelped
+            + (Config.BATCH_INLINE ? " inlined=" + inlined + " deferred=" + asyncDeferred : ""); // batchInline (gtw-fanout)
    }
 }

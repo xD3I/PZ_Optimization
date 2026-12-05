@@ -36,6 +36,7 @@ final class HarnessModLua {
 
    /** Harness, route start (game thread). */
    static void routeStart() {
+      LuaCoverage.routeStart(); // devLuaCoverage (gtw-lua): listener coverage per event over the route
       if (!BenchPlan.active()) {
          LuaTick.recordStart(); // luaTickStats: the mod tick rows over the route (pzopt-luatick.out / pzopt-luatick-handlers.out)
       }
@@ -54,6 +55,7 @@ final class HarnessModLua {
 
    /** Harness, route end (game thread): the profile stopped and written into Zomboid/. Never throws. */
    static void routeEnd() {
+      LuaCoverage.routeEnd(); // devLuaCoverage: pzopt-luacoverage.out
       if (!BenchPlan.active()) {
          try {
             File dir = new File(ZomboidFileSystem.instance.getCacheDir());

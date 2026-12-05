@@ -269,6 +269,10 @@ public final class LuaEventManager implements JavaFunction {
          return; // pzopt: entityUpdateParallel
       } // pzopt: entityUpdateParallel
 
+      if (pzopt.LuaCoverage.ON) { // pzopt: devLuaCoverage, measurement: this dispatch counted (pzopt.LuaCoverage)
+         pzopt.LuaCoverage.fire(event); // pzopt: devLuaCoverage
+      } // pzopt: devLuaCoverage
+
       synchronized (EventMap) {
          if (LuaManager.env == null) {
             return;
@@ -293,6 +297,10 @@ public final class LuaEventManager implements JavaFunction {
          pzopt.UpdateBatch.captureLuaEvent(event, param1); // pzopt: entityUpdateLuaReplay -- captured on the worker, replayed in queue order on the game thread after the join (counted and dropped when the key is off)
          return; // pzopt: entityUpdateParallel
       } // pzopt: entityUpdateParallel
+
+      if (pzopt.LuaCoverage.ON) { // pzopt: devLuaCoverage, measurement: this dispatch counted (pzopt.LuaCoverage)
+         pzopt.LuaCoverage.fire(event); // pzopt: devLuaCoverage
+      } // pzopt: devLuaCoverage
 
       synchronized (EventMap) {
          if (LuaManager.env == null) {
@@ -344,6 +352,10 @@ public final class LuaEventManager implements JavaFunction {
          return; // pzopt: entityUpdateParallel
       } // pzopt: entityUpdateParallel
 
+      if (pzopt.LuaCoverage.ON) { // pzopt: devLuaCoverage, measurement: this dispatch counted (pzopt.LuaCoverage)
+         pzopt.LuaCoverage.fire(event); // pzopt: devLuaCoverage
+      } // pzopt: devLuaCoverage
+
       synchronized (EventMap) {
          Event e = LuaEventManager.checkEvent(event);
          if (e == null) {
@@ -387,6 +399,10 @@ public final class LuaEventManager implements JavaFunction {
          pzopt.UpdateBatch.captureLuaEvent(event, param1, param2, param3); // pzopt: entityUpdateLuaReplay -- captured on the worker, replayed in queue order on the game thread after the join (counted and dropped when the key is off)
          return; // pzopt: entityUpdateParallel
       } // pzopt: entityUpdateParallel
+
+      if (pzopt.LuaCoverage.ON) { // pzopt: devLuaCoverage, measurement: this dispatch counted (pzopt.LuaCoverage)
+         pzopt.LuaCoverage.fire(event); // pzopt: devLuaCoverage
+      } // pzopt: devLuaCoverage
 
       synchronized (EventMap) {
          Event e = LuaEventManager.checkEvent(event);
@@ -433,6 +449,10 @@ public final class LuaEventManager implements JavaFunction {
          pzopt.UpdateBatch.captureLuaEvent(event, param1, param2, param3, param4); // pzopt: entityUpdateLuaReplay -- captured on the worker, replayed in queue order on the game thread after the join (counted and dropped when the key is off)
          return; // pzopt: entityUpdateParallel
       } // pzopt: entityUpdateParallel
+
+      if (pzopt.LuaCoverage.ON) { // pzopt: devLuaCoverage, measurement: this dispatch counted (pzopt.LuaCoverage)
+         pzopt.LuaCoverage.fire(event); // pzopt: devLuaCoverage
+      } // pzopt: devLuaCoverage
 
       synchronized (EventMap) {
          Event e = LuaEventManager.checkEvent(event);
@@ -482,6 +502,10 @@ public final class LuaEventManager implements JavaFunction {
          return; // pzopt: entityUpdateParallel
       } // pzopt: entityUpdateParallel
 
+      if (pzopt.LuaCoverage.ON) { // pzopt: devLuaCoverage, measurement: this dispatch counted (pzopt.LuaCoverage)
+         pzopt.LuaCoverage.fire(event); // pzopt: devLuaCoverage
+      } // pzopt: devLuaCoverage
+
       synchronized (EventMap) {
          Event e = LuaEventManager.checkEvent(event);
          if (e == null) {
@@ -527,6 +551,10 @@ public final class LuaEventManager implements JavaFunction {
          pzopt.UpdateBatch.captureLuaEvent(event, param1, param2, param3, param4, param5, param6); // pzopt: entityUpdateLuaReplay -- captured on the worker, replayed in queue order on the game thread after the join (counted and dropped when the key is off)
          return; // pzopt: entityUpdateParallel
       } // pzopt: entityUpdateParallel
+
+      if (pzopt.LuaCoverage.ON) { // pzopt: devLuaCoverage, measurement: this dispatch counted (pzopt.LuaCoverage)
+         pzopt.LuaCoverage.fire(event); // pzopt: devLuaCoverage
+      } // pzopt: devLuaCoverage
 
       synchronized (EventMap) {
          Event e = LuaEventManager.checkEvent(event);
@@ -575,6 +603,10 @@ public final class LuaEventManager implements JavaFunction {
          pzopt.UpdateBatch.captureLuaEvent(event, param1, param2, param3, param4, param5, param6, param7); // pzopt: entityUpdateLuaReplay -- captured on the worker, replayed in queue order on the game thread after the join (counted and dropped when the key is off)
          return; // pzopt: entityUpdateParallel
       } // pzopt: entityUpdateParallel
+
+      if (pzopt.LuaCoverage.ON) { // pzopt: devLuaCoverage, measurement: this dispatch counted (pzopt.LuaCoverage)
+         pzopt.LuaCoverage.fire(event); // pzopt: devLuaCoverage
+      } // pzopt: devLuaCoverage
 
       synchronized (EventMap) {
          Event e = LuaEventManager.checkEvent(event);
@@ -625,6 +657,10 @@ public final class LuaEventManager implements JavaFunction {
          pzopt.UpdateBatch.captureLuaEvent(event, param1, param2, param3, param4, param5, param6, param7, param8); // pzopt: entityUpdateLuaReplay -- captured on the worker, replayed in queue order on the game thread after the join (counted and dropped when the key is off)
          return; // pzopt: entityUpdateParallel
       } // pzopt: entityUpdateParallel
+
+      if (pzopt.LuaCoverage.ON) { // pzopt: devLuaCoverage, measurement: this dispatch counted (pzopt.LuaCoverage)
+         pzopt.LuaCoverage.fire(event); // pzopt: devLuaCoverage
+      } // pzopt: devLuaCoverage
 
       synchronized (EventMap) {
          Event e = LuaEventManager.checkEvent(event);

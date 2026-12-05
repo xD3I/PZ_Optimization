@@ -62,6 +62,9 @@ public final class LuaStreamDispatch {
 
    /** IsoChunk's square step: the LoadGridsquare event of one square. */
    public static void loadGridsquare(IsoGridSquare sq) {
+      if (LuaCoverage.ON) {
+         LuaCoverage.fireOwn(EVENT); // devLuaCoverage
+      }
       if (!ON || !Overrides.enabled()) {
          LuaEventManager.triggerEvent(EVENT, sq);
          return;
@@ -853,6 +856,9 @@ public final class LuaStreamDispatch {
 
    /** IsoChunk.pzoptLoadEnd: the LoadChunk event. */
    public static void loadChunk(IsoChunk c) {
+      if (LuaCoverage.ON) {
+         LuaCoverage.fireOwn(CHUNK_EVENT); // devLuaCoverage
+      }
       if (c != null && c == holdChunk) {
          pendingChunk = c;
          chunkCursor = 0;

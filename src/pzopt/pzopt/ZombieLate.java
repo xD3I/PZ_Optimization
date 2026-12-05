@@ -120,6 +120,9 @@ public final class ZombieLate {
 
    /** Game thread, a zombie-specific hook: finish the held apply only when this zombie is in it. */
    public static void touch(IsoZombie z, int reason) {
+      if (reason == R_REUSE && ActionEval.settleOff) {
+         return; // devSettleOff (gtw-lateapply): the control arm of devStreamRace, the reset reaches the held zombie before its apply (pre-fix shape)
+      }
       if (held && z.pzoptLateGen == heldGen) {
          touch(reason);
       }

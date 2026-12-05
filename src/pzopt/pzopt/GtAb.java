@@ -98,6 +98,12 @@ public final class GtAb {
          m |= ZombAb.bit(k); // zombie redesign (f8-zomb2): its keys on bits 40-47
          m |= LuaZombieAb.bit(k); // mod Lua per-zombie pass (lua-zombie): its keys on bit 40 too
          m |= LuaStreamAb.bit(k); // lua-stream (2026-10-26): its keys on bit 40 too
+         m |= IslandsAb.bit(k); // serial-islands pass (gtw-islands, 2026-12-04): its keys on bit 41
+         m |= CharAb.bit(k); // gtw-chars (2026-12-04): its keys on bit 42 (gtw-integ gave each new helper its own bit)
+         m |= ExtractAb.bit(k); // gtw-extract (2026-12-04): its keys on bit 43 (gtw-integ gave each new helper its own bit)
+         m |= FanoutAb.bit(k); // gtw-fanout (2026-12-04): its keys on bit 44 (bit 40 in gtw-fanout; gtw-integ gave each new helper its own bit)
+         m |= SimCapAb.bit(k); // gtw-simcap (2026-12-04): its keys on bit 45 (bit 40 in gtw-simcap; gtw-integ gave each new helper its own bit)
+         m |= LadderAb.bit(k); // gtw-ladder (2026-12-04): its keys on bit 46 (bit 40 in gtw-ladder; gtw-integ gave each new helper its own bit)
          if (k.equals("animalLosWalk")) { // tail pass: bits 56-63 by name
             m |= ANIMAL_WALK;
          }
@@ -190,6 +196,9 @@ public final class GtAb {
       if (Config.DEV_FRAME_SECTIONS) { // tail pass: the OS columns of the frame that just ended (deltas since its start)
          osSample();
       }
+      if (ExtractCheck.ON) {
+         SECTION_NS[S_X_RIG] += ExtractCheck.takeRigNs(); // gtw-extract: the rig's time in the frame that just ended
+      }
       long cpu = THREADS.getCurrentThreadCpuTime();
       long proc = OS instanceof com.sun.management.OperatingSystemMXBean sun ? sun.getProcessCpuTime() : 0L;
       long wall = System.nanoTime();
@@ -199,6 +208,8 @@ public final class GtAb {
             LOG.append(' ').append(SECTION_NS[i]);
          }
          ZombTiming.append(LOG); // zombie redesign (f8-zomb2): its own columns after the sections
+         BatchStats.append(LOG); // gtw-fanout: the frame batches' fb_* columns
+         WaitStats.append(LOG); // gtw-fanout follow-up: the game thread's ShortWait slices and hand-off, w_* columns
          LOG.append('\n');
          if (++rows % 250 == 0 || now - lastFlushMs > 2000L) { // every 2 s too (lua-zombie, 2026-10-25): a benchmark pass's process ends without a last flush
             lastFlushMs = now;
@@ -310,7 +321,7 @@ public final class GtAb {
          if (out == null) {
             java.io.File f = new java.io.File(zombie.ZomboidFileSystem.instance.getCacheDir(), "pzopt-gtab.out");
             out = new java.io.BufferedWriter(new java.io.FileWriter(f, Config.DEV_GT_APPEND)); // devGtAppend: the passes of a benchmark chain in one file
-            out.write("# epoch_ms on(1)/off(0) game_thread_cpu_ns process_cpu_ns wall_ns zombie_updates, then ns per section: startFrame schedUpdate animalLos playerLos pplBeforeComposite renderMovingObjects performRenderTiles postupdate visPolyRenderMain aoFlush chunkMapUpdate popmanUpdate lightingUpdate logic finishAnimation renderInternal sceneCull atlases cellRender pu_loop pu_move pu_flush pu_zombies pu_moved pu_collided vzmUpdate chunkPos nativeUnload bake_t0 bake_t1 bake_t2 bake_t3 bake_offered tl_pass tl_record tl_splice rt_handoff rt_prepop rt_tilesInternal rt_renderlast rt_weather tl_floor runq_ns minflt majflt handoff batchWait rtGenTex newTex" + ZombTiming.HEADER + "  (per frame, devGtAlternate " + Config.DEV_GT_ALTERNATE + " ms, keys "
+            out.write("# epoch_ms on(1)/off(0) game_thread_cpu_ns process_cpu_ns wall_ns zombie_updates, then ns per section: startFrame schedUpdate animalLos playerLos pplBeforeComposite renderMovingObjects performRenderTiles postupdate visPolyRenderMain aoFlush chunkMapUpdate popmanUpdate lightingUpdate logic finishAnimation renderInternal sceneCull atlases cellRender pu_loop pu_move pu_flush pu_zombies pu_moved pu_collided vzmUpdate chunkPos nativeUnload bake_t0 bake_t1 bake_t2 bake_t3 bake_offered tl_pass tl_record tl_splice rt_handoff rt_prepop rt_tilesInternal rt_renderlast rt_weather tl_floor runq_ns minflt majflt handoff batchWait rtGenTex newTex islRecalc islHandoffs islUnload islUnloads islCellUpdate islWorldRest islAnimals islPlayers islVehicles islOtherInPlace x_world x_ui x_chunks x_composite x_players x_water x_zloop x_tail x_postframe x_rig bakeLoop bakePrep" + ZombTiming.HEADER + BatchStats.HEADER + WaitStats.HEADER + "  (per frame, devGtAlternate " + Config.DEV_GT_ALTERNATE + " ms, keys "
                + Config.DEV_GT_ALTERNATE_KEYS + ")\n");
          }
          out.write(LOG.toString());
@@ -346,7 +357,18 @@ public final class GtAb {
    // (FrameBatch.waitNanos + asyncJoinNanos), the render thread's glGenTextures round trips since the last frame
    public static final int S_HANDOFF_WAIT = 45, S_BATCH_WAIT = 46, S_RT_GENTEX = 47; // integ-r2: render1 took 36-41 (its S_HANDOFF is the timed pushFrameDown, column rt_handoff)
    public static final int C_NEW_TEX = 48; // tail pass: textures created since the last frame (Texture.totalTextureID, render thread)
-   private static final int SECTIONS = 49;
+   // gtw-islands (2026-12-04): the chunk hand-off's recalc phase (ns, phases this frame), chunk removals (ns, count)
+   public static final int S_ISL_RECALC = 49, C_ISL_HANDOFFS = 50, S_ISL_UNLOAD = 51, C_ISL_UNLOADS = 52;
+   // gtw-islands: IsoWorld.updateWorld's cell update and the three calls after it (regions, halo text, collision contacts),
+   // and the scheduler's in-place updates by kind (animals, players, vehicles, anything else updated in the bucket loop)
+   public static final int S_ISL_CELL = 53, S_ISL_WORLD_REST = 54, S_ISL_ANIMALS = 55, S_ISL_PLAYERS = 56, S_ISL_VEHICLES = 57, S_ISL_OTHER = 58;
+   // gtw-extract render map (2026-12-04; sections 49-58 in gtw-extract, 59-68 in the merged tree after islands'): IsoWorld.render, UIManager.render, and performRenderTiles' blocks in order (the chunk loop
+   // with its bakes, the composite, players / corpses / items / puddles, water / attachments, the per-level loop, its tail), the
+   // frame step after the render (onRender, keyboard, LightingThread.update, queued Lua events), the frame-packet rig's own time
+   public static final int S_X_WORLD = 59, S_X_UI = 60, S_X_CHUNKS = 61, S_X_COMPOSITE = 62, S_X_PLAYERS = 63, S_X_WATER = 64, S_X_ZLOOP = 65, S_X_TAIL = 66, S_X_POSTFRAME = 67, S_X_RIG = 68;
+   // gtw-record (2026-12-04; sections 49-50 in gtw-record, 69-70 in the merged tree after islands' and extract's): the chunk loop (bakes, splices, composites) and bakeRecordParallel's prediction + dispatch
+   public static final int S_BAKE_LOOP = 69, S_BAKE_PREP = 70;
+   private static final int SECTIONS = 71; // gtw-integ: islands 49-58 + extract 59-68 + record 69-70
    private static long lastBatchWait = -1, lastGenTex = -1, lastNewTex = -1;
    private static final long[] SECTION_NS = new long[SECTIONS];
    public static final boolean TIMING = Config.DEV_GT_ALTERNATE > 0 && MASK != 0 || Config.DEV_FRAME_SECTIONS; // tail pass: or devFrameSections

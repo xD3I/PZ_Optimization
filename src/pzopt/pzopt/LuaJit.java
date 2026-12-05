@@ -195,7 +195,16 @@ public final class LuaJit {
             if (c == null) {
                return ST_DEOPT;
             }
-            int st = c.run(t, f);
+            int st;
+            if (CONTAIN) {
+               try {
+                  st = c.run(t, f);
+               } catch (LinkageError e) {
+                  throw contained(f.closure.prototype, c, e);
+               }
+            } else {
+               st = c.run(t, f);
+            }
             if (st != ST_TAILCALL) {
                return st;
             }
@@ -705,9 +714,65 @@ public final class LuaJit {
       if (p.pzoptJitState != 0) {
          return;
       }
+      if (excluded(p)) {
+         p.pzoptJitState = 3; // luaJitExclude: this file interprets, never queued again
+         p.pzoptJitWhy = "excluded by luaJitExclude";
+         excludedN.incrementAndGet();
+         return;
+      }
       p.pzoptJitState = 1;
       startWorkers();
       queue.add(p);
+   }
+
+   /** luaJitExclude, parsed: "mod:<id>" entries and path suffixes ('/' separators). */
+   static final String[] EXCLUDE_MODS, EXCLUDE_PATHS;
+   static {
+      java.util.List<String> mods = new java.util.ArrayList<>(), paths = new java.util.ArrayList<>();
+      for (String s : Config.LUA_JIT_EXCLUDE.split(",")) {
+         s = s.trim().replace('\\', '/');
+         if (s.startsWith("mod:") && s.length() > 4) {
+            mods.add(s.substring(4));
+         } else if (!s.isEmpty()) {
+            paths.add(s);
+         }
+      }
+      EXCLUDE_MODS = mods.toArray(new String[0]);
+      EXCLUDE_PATHS = paths.toArray(new String[0]);
+   }
+   static final AtomicLong excludedN = new AtomicLong();
+   /** luaJitContain: compiled runs that failed inside the JVM; their functions went back to the interpreter. */
+   static final AtomicLong containedN = new AtomicLong();
+   static final boolean CONTAIN = Config.LUA_JIT_CONTAIN;
+
+   /** luaJitExclude: true when the function's file (or its mod) is listed: it never gets compiled code. */
+   public static boolean excluded(Prototype p) {
+      if (EXCLUDE_MODS.length == 0 && EXCLUDE_PATHS.length == 0) {
+         return false;
+      }
+      se.krka.kahlua.vm.ChunkOrigin o = p.origin;
+      if (o == null) {
+         return false;
+      }
+      String mod = o.modId();
+      if (mod != null) {
+         for (String m : EXCLUDE_MODS) {
+            if (m.equals(mod)) {
+               return true;
+            }
+         }
+      }
+      String f = o.filename() != null ? o.filename() : o.file();
+      if (f == null) {
+         return false;
+      }
+      f = f.replace('\\', '/');
+      for (String s : EXCLUDE_PATHS) {
+         if (f.equals(s) || f.endsWith(s.startsWith("/") ? s : "/" + s)) {
+            return true;
+         }
+      }
+      return false;
    }
 
    /** Other background work of the Lua VM pass (luaJavaFast's classes), on the same worker. */
@@ -770,6 +835,27 @@ public final class LuaJit {
       return sb.toString();
    }
 
+   /**
+    * luaJitContain: compiled code failed inside the JVM (a LinkageError: a bootstrap method, a verifier or a link error of
+    * the generated class, never a Lua error). The function loses its code and interprets from now on (its call sites keep
+    * calling it through the interpreter, LuaJit.invoke finds no code), the failure is counted and logged once per function,
+    * and the call reports a Lua error (a RuntimeException the Lua error path handles) instead of an Error leaving the stack.
+    * The call itself cannot be replayed: the compiled frame may have run part of the function.
+    */
+   static RuntimeException contained(Prototype p, LuaJitCode c, LinkageError e) {
+      if (p != null && p.pzoptJit == c) {
+         p.pzoptJit = null;
+         p.pzoptJitState = 3;
+         p.pzoptJitWhy = "contained: " + e;
+         refusedProtos.add(p);
+         long n = containedN.incrementAndGet();
+         if (n <= 20) {
+            Log.warn("luaJit: compiled " + LuaJitCompiler.describe(p) + " failed in the JVM (" + e + "); it interprets from now on");
+         }
+      }
+      return new RuntimeException("luaJit: compiled code failed (" + e + ")", e);
+   }
+
    /** Compiles one function now (the worker, tests); its code is installed on success. */
    public static boolean compileNow(Prototype p) {
       long t0 = System.nanoTime();
@@ -810,7 +896,7 @@ public final class LuaJit {
    }
 
    public static String summary() {
-      return "compiled=" + compiled.get() + " failed=" + failed.get() + " compile_ms=" + compileNanos.get() / 1_000_000
+      return "compiled=" + compiled.get() + " failed=" + failed.get() + " excluded=" + excludedN.get() + " contained=" + containedN.get() + " compile_ms=" + compileNanos.get() / 1_000_000
             + " code_kb=" + codeBytes.get() / 1024 + " exits=" + exits[0] + "/" + exits[1] + "/" + exits[2] + "/" + exits[3]
             + "/" + exits[5] + " split=" + LuaJitCompiler.splitFunctions.get() + "/" + LuaJitCompiler.splitRegions.get() + " whole_huge=" + LuaJitCompiler.wholeHuge.get() + "/" + LuaJitCompiler.WHOLE
             + (LuaJitCompiler.SPEC ? " spec_fails=" + specFails.get() + "/" + NO_SPEC.size() : "") + LuaJitDual.summary()

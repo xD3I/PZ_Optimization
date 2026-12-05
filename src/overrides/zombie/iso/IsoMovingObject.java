@@ -1348,7 +1348,7 @@ implements Mover {
                     networkAi.wasSeparated = true;
                 }
                 if (this.isPushedByForSeparate(obj)) {
-                    diff.setLength((len - twidth) / 8.0f);
+                    diff.setLength(pzopt.ZombieLadder.separatePush(this, len - twidth)); // pzopt: zombieSeparateScale (stock (len - twidth) / 8.0f, exact: x * 0.125f), devLadderCensus
                     this.setNextX(this.getNextX() - diff.x);
                     this.setNextY(this.getNextY() - diff.y);
                 }

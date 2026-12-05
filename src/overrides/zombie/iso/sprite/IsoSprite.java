@@ -220,6 +220,7 @@ public final class IsoSprite {
       if (obj != null && inst.copyTargetAlpha) { // pzopt
          return obj.getAlpha(pzoptPi); // pzopt
       } // pzopt
+      if (pzopt.Config.DEV_DRAW_LIST_CHECK > 0 && !inst.multiplyObjectAlpha && inst.alpha != inst.targetAlpha) pzopt.TileRecord.unconvergedAlpha(inst, obj); // pzopt: (gtw-record) devDrawListCheck, a recorded draw of a fading instance: who
       return inst.alpha; // pzopt: multiplyObjectAlpha, or a converged instance
    } // pzopt
 

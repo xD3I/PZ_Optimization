@@ -2797,6 +2797,10 @@ public final class IsoWorld {
             z.getAnimationPlayer().doBlending = false;
          }
       }
+
+      if (pzopt.ZombieLadder.cullNeeded()) { // pzopt: gtw-ladder, the on-screen stamps and zombieLadder's tier drops of this pass's 3D zombies, nearest first
+         pzopt.ZombieLadder.cull(this.zombieWithModel); // pzopt
+      } // pzopt
    }
 
    public void sceneCullAnimals() {
@@ -2860,7 +2864,9 @@ public final class IsoWorld {
          pzopt.Darkness.frame(); // pzopt: darkness floor / remembered places / colour grading: live settings, grade weights, this frame's render switches
          pzopt.Darkness.drawThread = Thread.currentThread(); // pzopt: darkness floor, the world render reads the floored light
          pzopt.GpuSections.begin("world"); // pzopt: GPU section (the whole world pass, the part the render scale shrinks)
+         long pzoptWorldT = pzopt.GtAb.begin(); // pzopt: devFrameSections, section x_world (gtw-extract render map)
          this.renderInternal();
+         pzopt.GtAb.end(pzopt.GtAb.S_X_WORLD, pzoptWorldT); // pzopt
          pzopt.GpuSections.end("world"); // pzopt: GPU section
          pzopt.Darkness.drawThread = null; // pzopt
       } catch (Throwable var5) {
@@ -2882,6 +2888,7 @@ public final class IsoWorld {
    }
 
    private void renderInternal() {
+      if (pzopt.ExtractCheck.ON) pzopt.ExtractCheck.worldStart(); // pzopt: devExtractCheck, last checked frame's pass re-run after this frame's update; this frame's arming
       if (this.drawWorld) {
          IsoGameCharacter isoGameCharacter = IsoCamera.getCameraCharacter();
          if (isoGameCharacter != null) {
@@ -2895,8 +2902,12 @@ public final class IsoWorld {
 
                try {
                   long pzoptCullT = pzopt.GtAb.begin(); // pzopt: devGtAlternate section timer
+                  if (!pzopt.SimCap.skipCull()) { // pzopt: simRateHz, the scene cull (culled flags, model slots, blending: the step reads them) once per step, as at simRateHz fps
+                  pzopt.SimInterp.simValuesForCull(true); // pzopt: simInterp, the cull sees the simulation's positions and camera
                   this.sceneCullZombies();
                   this.sceneCullAnimals();
+                  pzopt.SimInterp.simValuesForCull(false); // pzopt: simInterp, the drawn values back
+                  } // pzopt: simRateHz
                   pzopt.GtAb.end(pzopt.GtAb.S_CULL, pzoptCullT); // pzopt
                } catch (Throwable var16) {
                   if (t != null) {
@@ -3115,10 +3126,14 @@ public final class IsoWorld {
    }
 
    private void updateWorld() {
+      long pzoptCu = pzopt.GtAb.begin(); // pzopt: gtw-islands timers (islCellUpdate, islWorldRest)
       this.currentCell.update();
+      pzopt.GtAb.end(pzopt.GtAb.S_ISL_CELL, pzoptCu); // pzopt
+      pzoptCu = pzopt.GtAb.begin(); // pzopt
       IsoRegions.update();
       HaloTextHelper.update();
       CollisionManager.instance.ResolveContacts();
+      pzopt.GtAb.end(pzopt.GtAb.S_ISL_WORLD_REST, pzoptCu); // pzopt
       if (DebugOptions.instance.threadAnimation.getValue()) {
          animationThread = CompletableFuture.runAsync(MovingObjectUpdateScheduler.instance::postupdate);
       } else {

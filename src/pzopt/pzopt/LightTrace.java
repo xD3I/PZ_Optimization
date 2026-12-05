@@ -37,10 +37,16 @@ public final class LightTrace {
    private LightTrace() {
    }
 
-   public static final boolean CHECK = Config.DEV_DRAW_LIST_CHECK > 0;
+   public static final boolean CHECK = Config.DEV_DRAW_LIST_CHECK > 0 || Config.DEV_BAKE_RECORD_CHECK > 0; // (gtw-record: the bake check too)
    public static final boolean TRACE = CHECK && Config.DEV_DRAW_LIST_TRACE;
    /** This frame is checked (set by TileRecord at a checked frame's dispatch, cleared after its last splice). */
    public static volatile boolean on;
+   /**
+    * gtw-record (2026-12-04): the window is a devBakeRecordCheck frame's bake units (BakeRecord's dispatch to the chunk loop's
+    * end) instead of tileRecordParallel's: the saved refreshes are the bake recorders', keyed by unit and pass
+    * ({@link #bakeKey}), and the check's re-run of unit k undoes those of its own draw pass and every later unit.
+    */
+   public static volatile boolean bakeMode;
    static volatile boolean stockRun; // the check's stock re-run (game thread)
 
    // ---- undo of the recording's refreshes for the stock re-run ----
@@ -79,9 +85,19 @@ public final class LightTrace {
 
    /** TileRecord, at a checked frame's dispatch (game thread, before the units start). */
    static void begin() {
+      begin(false);
+   }
+
+   /** BakeRecord, at a devBakeRecordCheck frame's dispatch (game thread, before the units start). */
+   static void beginBake() {
+      begin(true);
+   }
+
+   private static void begin(boolean bake) {
       if (!CHECK) {
          return;
       }
+      bakeMode = bake;
       synchronized (saved) {
          replayState.clear();
          stockPre.clear();
@@ -134,6 +150,11 @@ public final class LightTrace {
       return z * 2 + (floor ? 0 : 1);
    }
 
+   /** Stock order of a bake unit: its index (the chunk loop's order), its render-info pass before its draws. */
+   static int bakeKey(int unit, boolean draw) {
+      return unit * 2 + (draw ? 1 : 0);
+   }
+
    /** JNILighting.update, under the square's monitor, before the refresh: a recording thread's first refresh saves the state. */
    public static void beforeRefresh(LightingJNI.JNILighting jl, int tick) {
       if (stockRun) {
@@ -147,7 +168,7 @@ public final class LightTrace {
          return;
       }
       DrawRecorder r = DrawRecorder.current();
-      if (r == null || r.bakeUnit || tick == LightingJNI.getUpdateCounter(zombie.iso.IsoCamera.frameState.playerIndex)) {
+      if (r == null || r.bakeUnit != bakeMode || tick == LightingJNI.getUpdateCounter(zombie.iso.IsoCamera.frameState.playerIndex)) {
          return;
       }
       synchronized (saved) {
@@ -157,7 +178,7 @@ public final class LightTrace {
          saved.put(jl, undoSquares.size());
          undoSquares.add(jl);
          undoPre.add(jl.pzoptSaveLight());
-         undoKey.add(key(r.unitZ, r.unitFloor));
+         undoKey.add(bakeMode ? bakeKey(r.bakeUnitIndex, r.bakeDrawPhase) : key(r.unitZ, r.unitFloor));
       }
    }
 

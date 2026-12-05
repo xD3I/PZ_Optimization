@@ -112,6 +112,34 @@ public final class TileBatch {
     * IsoSprite.startTileDepthShader / startTileDepthShader2: true = taken (the start, if one is needed, is recorded and
     * the next draws carry the pair); false = the caller records the stock start with its uniforms.
     */
+   // ---- devDrawListCheck notes (gtw-record, 2026-12-04): which start each tile start entry took, and why ----
+   public static volatile boolean noteOn;
+   static final java.util.Map<TextureDraw, String> notes = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+   public static long staleDrawers, staleRecorder; // (racy count, dev only)
+   private static int staleLogged;
+
+   static String note(TextureDraw t) {
+      return noteOn || !notes.isEmpty() ? notes.get(t) : null;
+   }
+
+   /** TextureDraw.StartShader(texd, id): the slot object still held a drawer (cleared there). */
+   public static void staleDrawer(TextureDraw texd, int program) {
+      boolean recorder = DrawRecorder.current() != null;
+      if (recorder) {
+         staleRecorder++; // a recorder's own reused entry (cleared since round 1)
+         return;
+      }
+      staleDrawers++; // a slot of the frame's list, game thread
+      if (Config.DEV_DRAW_LIST_CHECK > 0 && staleLogged < 12) {
+         staleLogged++;
+         Object d = texd.drawer;
+         Log.info("tile batch: a uniform-less start of program " + program + " found a stale drawer " + (d instanceof zombie.core.opengl.ShaderUniformSetter u ? "[" + u.pzoptDescribe() + "]" : d.getClass().getSimpleName())
+            + " on " + Thread.currentThread().getName() + " recording=" + DrawRecorder.recording + " recorder=" + (DrawRecorder.current() != null) + " via "
+            + StackWalker.getInstance().walk(f -> f.skip(1).limit(8).map(x -> x.getClassName().substring(x.getClassName().lastIndexOf('.') + 1) + "." + x.getMethodName() + ":" + x.getLineNumber())
+               .collect(java.util.stream.Collectors.joining(" < "))));
+      }
+   }
+
    public static boolean start(int program, float front, float far) {
       if (!ON || !vertPatched || !fragPatched) {
          return false;
@@ -119,6 +147,12 @@ public final class TileBatch {
       int key = Sway.startKey();
       if (key == 2 || !usable(program)) {
          stockStarts++;
+         if (noteOn) {
+            GenericSpriteRenderState st0 = SpriteRenderer.instance.states.getPopulatingActiveState();
+            if (st0.numSprites < st0.sprite.length) {
+               notes.put(st0.sprite[st0.numSprites], "stock start key=" + key + " usable=" + usable(program) + " on " + Thread.currentThread().getName());
+            }
+         }
          return false;
       }
       GenericSpriteRenderState st = SpriteRenderer.instance.states.getPopulatingActiveState();
@@ -146,6 +180,10 @@ public final class TileBatch {
          IndieGL.StartShader(program);
          TextureDraw op = st.sprite[st.numSprites - 1];
          op.pzoptVDStart = true;
+         if (noteOn) {
+            notes.put(op, "merged start key=" + key + " raw=" + raw + " open=" + (p.state == st) + " bound=" + p.bound + " sameProgram=" + (p.program == program) + " lastDraw=" + p.lastDraw + "/" + n
+               + " on " + Thread.currentThread().getName());
+         }
          p.state = st;
          p.program = program;
          p.swayKey = key;
@@ -251,6 +289,10 @@ public final class TileBatch {
       return MASK_TMP.equals(zombie.core.opengl.GLState.CBooleanValue.TRUE) ? 1 : 0;
    }
 
+   static int funcNowDebug() { // devDrawListCheck (gtw-record)
+      return funcNow();
+   }
+
    private static int funcNow() {
       if (zombie.core.opengl.GLState.DepthFunc.pzoptSnapshot(FUNC_TMP)) {
          return -1;
@@ -281,6 +323,16 @@ public final class TileBatch {
       }
       if (n - from > FOLD_MAX) {
          return false;
+      }
+      if (splicing) {
+         // (gtw-record, 2026-12-04) a fold during a recorded unit's splice (the unit's own tile start, or a deferred draw's
+         // stock start): the entries not read yet (a segment's first sets issued at the splice, a deferred draw's) are read
+         // before the fold moves them, and the scan goes on from the compacted end. Before, the scan point stayed past that
+         // end, the entries written there next were never read and spliceFunc / spliceMask kept a stale value for the next
+         // draw: its fold then kept a redundant glDepthFunc stock drops (one extra entry after a boulder in 1.3 % of the
+         // spin's checked passes); with the values the other way round it would have dropped one the draws needed
+         spliceScanTo(st, n);
+         spliceScan = n;
       }
       int maskIdx = -1, funcIdx = -1;
       for (int i = from; i < n; i++) {
@@ -333,15 +385,25 @@ public final class TileBatch {
       }
       st.numSprites = end;
       p.next = end;
+      if (splicing) {
+         spliceScan = end; // the kept entries were read above: their values are the latest
+      }
       return true;
    }
 
    // ------------------------------------------------------------------------------------------------ bake unit splice (game thread)
 
    private static int spliceScan, spliceMask, spliceFunc; // the depth mask / function in effect at entry spliceScan of the splice
+   private static boolean splicing; // between spliceBegin and spliceEnd (game thread)
+
+   /** The unit's splice is over (DrawRecorder.splice). */
+   static void spliceEnd() {
+      splicing = false;
+   }
 
    /** bakeRecordParallel, game thread: a bake unit's entries start being copied into {@code real} here. */
    static void spliceBegin(GenericSpriteRenderState real) {
+      splicing = true;
       spliceScan = real.numSprites;
       spliceMask = maskNow();
       spliceFunc = funcNow();
@@ -451,6 +513,20 @@ public final class TileBatch {
    static Object snapshot() {
       Pending p = PENDING.get();
       return new Object[]{p.state, new int[]{p.program, p.next, p.swayKey, p.lastDraw, p.bound ? 1 : 0, p.maskAtDraw, p.funcAtDraw}, new float[]{p.front, p.far}};
+   }
+
+   /** devExtractCheck: no merged start open (a replayed pass starts its own, as one after any state change does). */
+   static void closeForReplay() {
+      Pending p = PENDING.get();
+      p.state = null;
+      p.lastDraw = -1;
+      p.bound = false;
+   }
+
+   /** devExtractCheck: whether the next tile draw into {@code s} could still join a start recorded before slot {@code n}. */
+   static boolean openAt(GenericSpriteRenderState s, int n) {
+      Pending p = PENDING.get();
+      return p.state == s && p.next == n && p.bound;
    }
 
    static void restore(Object o) {
