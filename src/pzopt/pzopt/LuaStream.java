@@ -41,7 +41,7 @@ public final class LuaStream {
    public static final int EV_CHUNK = 1;
 
    private static final boolean KEY = Config.LUA_LOAD_STREAM && Config.LUA_LOAD_BUDGET_US > 0;
-   private static final int P_SQUARES = 0, P_MID = 1, P_LOOT = 2, P_END = 3, P_BATCH = 4, P_CHUNKEV = 5;
+   private static final int P_SQUARES = 0, P_MID = 1, P_LOOT = 2, P_END = 3, P_BATCH = 4, P_CHUNKEV = 5, P_PRE = 6; // P_PRE: handoffPreSplit (mc-c2me)
 
    // the chunk loading step by step (game thread only)
    private static IsoChunk cur;
@@ -65,6 +65,11 @@ public final class LuaStream {
    private static final SlackWork.Cost CHUNK = new SlackWork.Cost(5_000_000.0, 0.0);
    private static final SlackWork.Cost BATCH = new SlackWork.Cost(300_000.0, 0.5);
    private static final SlackWork.Cost CHUNKEV = new SlackWork.Cost(100_000.0, 0.5);
+   private static final SlackWork.Cost MIDPART = new SlackWork.Cost(70_000.0, 0.5); // handoffMidSplit (mc-c2me): one call of the middle
+   private static final SlackWork.Cost PREB = new SlackWork.Cost(150_000.0, 0.5); // handoffPreSplit (mc-c2me): the first part after the border recalc
+   public static long preSplitChunks;
+   private static int midPart; // handoffMidSplit: the next call of the loading chunk's middle (0 = not inside it)
+   public static long midSplitChunks;
    private static long chunkRenderDelay;
    private static final long BATCH_SLICE_NS = 250_000L;
 
@@ -88,16 +93,41 @@ public final class LuaStream {
          return false;
       }
       cur = c;
+      curStartNs = System.nanoTime();
+      curStartFrame = SlackWork.frame();
+      startSquares(c);
+      c.loadedFrame = -1L; // not drawn until pzoptLoadEnd sets them as stock does
+      c.renderFrame = Long.MAX_VALUE;
+      chunksDeferred++;
+      return true;
+   }
+
+   private static void startSquares(IsoChunk c) {
       phase = P_SQUARES;
+      midPart = 0;
       cz = c.minLevel;
       cx = 0;
       cy = 0;
       curSquaresLeft = countSquares(c);
+   }
+
+   /**
+    * handoffPreSplit (mc-c2me, 2026-12-05): IsoChunk.doLoadGridsquare after the border recalc (pzoptLoadPreA): true when the rest
+    * of the first part (pzoptLoadPreB: vehicles, stories, the chunk's update, vehicles added) is left to this class's first step,
+    * so the recalc and the rest land in different frames. Same conditions as {@link #defer}.
+    */
+   public static boolean deferPre(IsoChunk c) {
+      if (!Config.HANDOFF_PRE_SPLIT || !driving || cur != null || !on() || !C2meAb.on(C2meAb.PRE_SPLIT)) {
+         return false;
+      }
+      cur = c;
+      phase = P_PRE;
       curStartNs = System.nanoTime();
       curStartFrame = SlackWork.frame();
       c.loadedFrame = -1L; // not drawn until pzoptLoadEnd sets them as stock does
       c.renderFrame = Long.MAX_VALUE;
       chunksDeferred++;
+      preSplitChunks++;
       return true;
    }
 
@@ -119,9 +149,11 @@ public final class LuaStream {
    /** One step of the loading chunk; clears {@link #cur} after the last one. */
    private static void step() {
       inStep = true;
+      ChunkRand.begin(cur, false); // handoffChunkRand (mc-c2me): this step's draws come from the loading chunk's own generator
       try {
          step0();
       } finally {
+         ChunkRand.end();
          inStep = false;
       }
    }
@@ -130,6 +162,11 @@ public final class LuaStream {
       IsoChunk c = cur;
       long t0 = System.nanoTime();
       switch (phase) {
+         case P_PRE: // handoffPreSplit (mc-c2me)
+            c.pzoptLoadPreB();
+            startSquares(c);
+            learnStep(PREB, t0);
+            break;
          case P_SQUARES: {
             IsoGridSquare sq = c.getGridSquare(cx, cy, cz);
             boolean work = sq != null && (!sq.getObjects().isEmpty() || !sq.getStaticMovingObjects().isEmpty());
@@ -163,12 +200,25 @@ public final class LuaStream {
             learnStep(BATCH, t0);
             break;
          case P_MID:
-            c.pzoptLoadMid();
+            boolean split = midPart > 0 || Config.HANDOFF_MID_SPLIT && C2meAb.on(C2meAb.MID_SPLIT); // handoffMidSplit (mc-c2me): one call of the middle a step
+            if (split) {
+               midPart = c.pzoptLoadMidPart(midPart);
+               learnStep(MIDPART, t0);
+               if (midPart >= 0) {
+                  break;
+               }
+               midPart = 0;
+               midSplitChunks++;
+            } else {
+               c.pzoptLoadMid();
+            }
             phase = P_LOOT;
             cz = c.minLevel;
             cx = 0;
             cy = 0;
-            learnStep(MID, t0);
+            if (!split) {
+               learnStep(MID, t0);
+            }
             if (Config.INSTRUMENT && recOn() && System.nanoTime() - t0 > 4_000_000L) { // which part of the indivisible middle (HandoffParts 5-7 are timed within this step)
                Log.info("lua stream: long middle step " + (System.nanoTime() - t0) / 1000 + " us at chunk " + c.wx + "," + c.wy + ": erosion / global objects "
                      + HandoffParts.CUR[5] / 1000 + " us, collision / populations / pathfinding " + HandoffParts.CUR[6] / 1000 + " us, room lights / buildings / visibility "
@@ -260,6 +310,8 @@ public final class LuaStream {
          return PRE.estimate();
       }
       switch (phase) {
+         case P_PRE:
+            return PREB.estimate();
          case P_SQUARES:
             return SQUARE.estimate();
          case P_BATCH:
@@ -267,7 +319,7 @@ public final class LuaStream {
          case P_CHUNKEV:
             return CHUNKEV.estimate();
          case P_MID:
-            return MID.estimate();
+            return midPart > 0 || Config.HANDOFF_MID_SPLIT && C2meAb.on(C2meAb.MID_SPLIT) ? MIDPART.estimate() : MID.estimate();
          case P_LOOT:
             return LOOT.estimate();
          default:
@@ -282,6 +334,8 @@ public final class LuaStream {
       }
       double loot = LOOT.estimate() * 64.0 * Math.max(1, cur.maxLevel - cur.minLevel + 1) * 0.25;
       switch (phase) {
+         case P_PRE: // handoffPreSplit: the squares are not counted yet; a chunk's mean square count stands in
+            return PREB.estimate() + 80.0 * SQUARE.estimate() + MID.estimate() + loot + END.estimate();
          case P_SQUARES:
             return curSquaresLeft * (double)SQUARE.estimate() + MID.estimate() + loot + END.estimate();
          case P_BATCH:
@@ -351,6 +405,9 @@ public final class LuaStream {
     */
    private static long frameBudgetNs(int queued) {
       double min = Config.LUA_LOAD_BUDGET_US * 1000.0;
+      if (Config.HANDOFF_BUDGET_PCT > 0 && C2meAb.on(C2meAb.BUDGET_PCT)) { // handoffBudgetPct (mc-c2me): the floor follows the frame, never above the flat one
+         min = Math.min(min, Math.max(Config.HANDOFF_BUDGET_MIN_US * 1000.0, restEmaNs * Config.HANDOFF_BUDGET_PCT / 100.0));
+      }
       double demand = arrivalNsEma > 0.0 ? arrivalsEma / arrivalNsEma * CHUNK.estimate() * stepEmaNs : 0.0;
       lastDemandNs = demand;
       if (queued >= Config.LUA_LOAD_BACKLOG) {
@@ -462,7 +519,7 @@ public final class LuaStream {
 
    /** The next chunk to hand off: the streamer's order, or (luaLoadNearestFirst) the one nearest the player's look-ahead point. */
    private static IsoChunk next() {
-      if (!Config.LUA_LOAD_NEAREST_FIRST || focusNs == 0L) {
+      if (!Config.LUA_LOAD_NEAREST_FIRST || focusNs == 0L || !C2meAb.on(C2meAb.NEAREST_FIRST)) { // mc-c2me: handoffNearestFirst alternates the key within a run
          return IsoChunk.loadGridSquare.poll();
       }
       scan.clear();
@@ -680,6 +737,7 @@ public final class LuaStream {
          return;
       }
       lastTickFrame = f;
+      C2meCensus.frame(IsoChunk.loadGridSquare.size() + (cur != null ? 1 : 0)); // devC2meCensus (mc-c2me): the queue's length for this frame's row
       long now = System.nanoTime();
       if (lastTickNs != 0L) {
          long dt = now - lastTickNs;
@@ -783,6 +841,7 @@ public final class LuaStream {
          case P_LOOT -> "loot";
          case P_END -> "end";
          case P_CHUNKEV -> "loadchunk";
+         case P_PRE -> "pre2";
          default -> "p" + p;
       };
    }
@@ -804,6 +863,7 @@ public final class LuaStream {
          LuaOrderCheck.reset();
       }
       routeBase = new long[]{chunks, chunksDeferred, steps, slackSteps, forced, picksReordered, picksAged};
+      C2meCensus.routeStart(); // devC2meCensus (mc-c2me)
    }
 
    private static long[] routeBase = new long[7];
@@ -815,9 +875,11 @@ public final class LuaStream {
          return;
       }
       harnessRecording = false;
+      C2meCensus.write(dir); // devC2meCensus (mc-c2me): pzopt-c2me.out
       long[] b = routeBase;
       Log.info("lua stream: route chunks " + (chunks - b[0]) + " deferred " + (chunksDeferred - b[1]) + " steps " + (steps - b[2]) + " slack steps " + (slackSteps - b[3])
-            + " forced finishes " + (forced - b[4]) + " reordered picks " + (picksReordered - b[5]) + " aged picks " + (picksAged - b[6]));
+            + " forced finishes " + (forced - b[4]) + " reordered picks " + (picksReordered - b[5]) + " aged picks " + (picksAged - b[6])
+            + " mid split chunks " + midSplitChunks + " pre split chunks " + preSplitChunks + " chunk rand " + ChunkRand.chunks + " chunks " + ChunkRand.draws + " draws");
       if (LuaOrderCheck.ON) {
          LuaOrderCheck.report();
       }

@@ -26,6 +26,8 @@ public final class PoolStats {
 
    /** Per worker thread: pool stack -> its pending counts. */
    private static final Tl<IdentityHashMap<Pool.PoolStacks, Tally>> TALLIES = new Tl<>(IdentityHashMap::new);
+   /** allocOwn (mc-alloc 2026-12-05): the same tallies as a list, so flush walks them without a map iterator per batch. */
+   private static final Tl<java.util.ArrayList<Tally>> LIST = new Tl<>(java.util.ArrayList::new);
 
    /** True when the event was tallied (a frame worker); false = the caller counts it the stock way. */
    public static boolean alloc(PoolCounter counter, Pool.PoolStacks stacks, boolean reused) {
@@ -38,6 +40,7 @@ public final class PoolStats {
          t = new Tally();
          t.counter = counter;
          map.put(stacks, t);
+         LIST.get().add(t); // allocOwn: flush's list
          return false; // first sight: the stock call registers the stack with its monitor
       }
       if (reused) {
@@ -58,6 +61,7 @@ public final class PoolStats {
          t = new Tally();
          t.counter = counter;
          map.put(stacks, t);
+         LIST.get().add(t); // allocOwn: flush's list
          return false;
       }
       t.release++;
@@ -69,7 +73,20 @@ public final class PoolStats {
       if (!ENABLED) {
          return;
       }
+      if (AllocAb.own()) {
+         java.util.ArrayList<Tally> list = LIST.get();
+         for (int i = 0, n = list.size(); i < n; i++) {
+            publish(list.get(i));
+         }
+         return;
+      }
       for (Tally t : TALLIES.get().values()) {
+         publish(t);
+      }
+   }
+
+   private static void publish(Tally t) {
+      {
          if (t.alloc != 0) {
             t.counter.alloc.increase(t.alloc);
             t.alloc = 0;

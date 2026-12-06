@@ -25,7 +25,7 @@ import zombie.core.textures.TextureDraw;
  */
 public final class BakeMips {
    public static final boolean ON = Config.BAKE_MIP_LEVELS > 0 && Overrides.enabled();
-   private static final IdentityHashMap<Object, Integer> capped = new IdentityHashMap<>(); // game thread: render chunk -> levels
+   private static final IdentityHashMap<Object, Integer> capped = new IdentityHashMap<>(); // game thread: chunk texture -> levels
    private static Boolean dsa; // render thread
 
    private BakeMips() {
@@ -37,7 +37,7 @@ public final class BakeMips {
          return;
       }
       int levels = Math.min(Config.BAKE_MIP_LEVELS, SpriteFilter.mipLevelsNeeded(Config.BAKE_MIP_LEVELS));
-      Integer had = capped.put(renderChunk, levels);
+      Integer had = capped.put(tex, levels); // by texture: a render chunk changes its textures with farLod
       if (had != null && had == levels) {
          return;
       }

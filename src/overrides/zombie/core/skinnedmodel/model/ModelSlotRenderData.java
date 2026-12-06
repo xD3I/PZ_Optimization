@@ -545,7 +545,11 @@ public final class ModelSlotRenderData extends GenericDrawer {
          properties.SetVector3Array("LightColour", new org.lwjgl.util.vector.Vector3f[5]);
       }
 
-      properties.CopyParameters(this.properties);
+      if (pzopt.AllocAb.streams()) { // pzopt: allocStreams (mc-alloc) -- the same copy without an entry-set iterator per model per frame
+         pzopt.AllocFix.copyParameters(properties, this.properties); // pzopt
+      } else { // pzopt
+         properties.CopyParameters(this.properties);
+      } // pzopt
    }
 
    private ModelInstanceRenderData getParentData(ModelInstance inst) {

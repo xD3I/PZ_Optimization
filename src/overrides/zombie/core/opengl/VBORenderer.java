@@ -776,6 +776,7 @@ public final class VBORenderer {
       if (this.elements != null && this.elements.position() != 0) {
          this.elements.flip();
          this.indices.flip();
+         pzopt.RingStats.vbo(this.elements.remaining(), this.indices.remaining()); // pzopt: instrumented runs, the bytes VBORenderer uploads a flush
          GL13.glActiveTexture(33984);
          this.vbo.bind();
          this.vbo.bufferData(this.elements);

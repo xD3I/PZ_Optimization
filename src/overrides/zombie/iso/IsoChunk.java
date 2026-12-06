@@ -2376,6 +2376,13 @@ public final class IsoChunk {
    private boolean LoadBrandNew(int wx, int wy) {
       this.wx = wx;
       this.wy = wy;
+      boolean pzoptCensus = pzopt.GenCensus.ON; // pzopt: devGenCensus / devGenCheck (mc-gen)
+      long pzoptT0 = pzoptCensus ? System.nanoTime() : 0L; // pzopt
+      long pzoptA0 = pzoptCensus ? pzopt.GenCensus.allocNow() : 0L; // pzopt: T5 census, bytes this thread allocates
+      if (pzoptCensus) { // pzopt
+         pzopt.GenCensus.beginChunk(); // pzopt
+         pzopt.Gen.variant = pzopt.Gen.nextVariant(); // pzopt: devGenVariants, this chunk's key set (-1 = the configured keys)
+      } // pzopt
       int wx_t = WorldGenUtils.INSTANCE.getCornerOfGeneration(wx);
       int wy_t = WorldGenUtils.INSTANCE.getCornerOfGeneration(wy);
       ChunksCache chunks = new ChunksCache();
@@ -2390,11 +2397,47 @@ public final class IsoChunk {
          }
       }
 
+      long pzoptT1 = pzoptCensus ? System.nanoTime() : 0L; // pzopt
+      long pzoptA1 = pzoptCensus ? pzopt.GenCensus.allocNow() : 0L; // pzopt
+      boolean pzoptCheck = pzopt.Config.DEV_GEN_CHECK && doWorldgen && pzopt.Overrides.enabled(); // pzopt
+      int pzoptOrder = pzoptCheck ? (int)(pzoptGenCheckCount++ & 1L) : -1; // pzopt: devGenCheck, the stock reference before (0) or after (1) the real generation, alternating
+      IsoChunk[] pzoptRef = pzoptOrder == 0 ? pzoptGenStockBlock(wx_t, wy_t, wx, wy) : null; // pzopt
+      long pzoptStockNs = pzoptRef != null ? pzoptGenStockNs : -1L; // pzopt
+      long pzoptG0 = pzoptCensus ? System.nanoTime() : 0L; // pzopt
+      long pzoptAG0 = pzoptCensus ? pzopt.GenCensus.allocNow() : 0L; // pzopt
       if (doWorldgen) {
-         IsoWorld.instance.getWgChunk().generateChunks(chunks);
+         if (pzoptCensus || pzopt.Gen.skipLater()) { // pzopt: genSkipLater / census, WorldGenChunk.pzoptGenerateChunks
+            IsoWorld.instance.getWgChunk().pzoptGenerateChunks(chunks, pzopt.Gen.skipLater() ? this : null, false); // pzopt
+         } else { // pzopt
+            IsoWorld.instance.getWgChunk().generateChunks(chunks);
+         } // pzopt
       }
 
+      long pzoptGenNs = pzoptCensus ? System.nanoTime() - pzoptG0 : 0L; // pzopt
+      long pzoptAllocGen = pzoptCensus ? pzopt.GenCensus.allocNow() - pzoptAG0 : 0L; // pzopt
+      if (pzoptOrder == 1) { // pzopt
+         pzoptRef = pzoptGenStockBlock(wx_t, wy_t, wx, wy); // pzopt
+         pzoptStockNs = pzoptGenStockNs; // pzopt
+      } // pzopt
+      int pzoptDiffSquares = -1; // pzopt
+      int pzoptDiffChunk = -1; // pzopt
+      if (pzoptRef != null) { // pzopt: compare the target chunk with the stock reference, then the reference block back to the pool
+         IsoChunk pzoptRefTarget = pzoptRef[(wx - wx_t) * 2 + (wy - wy_t)]; // pzopt
+         pzoptDiffChunk = pzoptGenChunkDiff(this, pzoptRefTarget); // pzopt
+         pzoptDiffSquares = pzoptGenSquareDiff(this, pzoptRefTarget); // pzopt
+         for (IsoChunk pzoptC : pzoptRef) { // pzopt
+            pzoptC.resetForStore(); // pzopt
+            IsoChunkMap.chunkStore.add(pzoptC); // pzopt
+         } // pzopt
+      } // pzopt
+      long pzoptT2 = pzoptCensus ? System.nanoTime() : 0L; // pzopt
       Basements.getInstance().onNewChunkLoaded(this);
+      if (pzoptCensus) { // pzopt
+         long pzoptT3 = System.nanoTime(); // pzopt
+         pzopt.GenCensus.brandNew(wx, wy, (wx - wx_t) * 2 + (wy - wy_t), pzoptT1 - pzoptT0, pzoptGenNs, pzoptT3 - pzoptT2, // pzopt
+               (pzoptT1 - pzoptT0) + pzoptGenNs + (pzoptT3 - pzoptT2), pzoptStockNs, pzoptOrder, pzoptDiffSquares, pzoptDiffChunk, pzoptA1 - pzoptA0, pzoptAllocGen); // pzopt
+         pzopt.Gen.variant = -1; // pzopt
+      } // pzopt
       if (!GameClient.client && Core.addZombieOnCellLoad) {
          this.addZombies = true;
       }
@@ -2411,6 +2454,89 @@ public final class IsoChunk {
 
       return true;
    }
+
+   // pzopt: devGenCheck (mc-gen, 2026-12-05). The dual evaluation of first-visit generation: the same 2x2 block loaded
+   // into four pool chunks and generated the stock way (WorldGenChunk.pzoptGenerateChunks with stock=true: every gen
+   // key off), its generation time kept for the paired comparison, the target chunk compared with the real one.
+   private static long pzoptGenCheckCount; // pzopt
+   private static long pzoptGenStockNs; // pzopt
+
+   private static IsoChunk[] pzoptGenStockBlock(int wx_t, int wy_t, int wx, int wy) { // pzopt
+      IsoChunk[] ref = new IsoChunk[4]; // pzopt
+      ChunksCache chunks = new ChunksCache(); // pzopt
+      for (int i = wx_t; i < wx_t + 2; i++) { // pzopt
+         for (int j = wy_t; j < wy_t + 2; j++) { // pzopt
+            IsoChunk c = getFromPool(); // pzopt
+            CellLoader.LoadCellBinaryChunk(IsoWorld.instance.currentCell, i, j, c); // pzopt
+            c.wx = i; // pzopt
+            c.wy = j; // pzopt
+            chunks.put(new ChunkCoord(i, j), c); // pzopt
+            ref[(i - wx_t) * 2 + (j - wy_t)] = c; // pzopt
+         } // pzopt
+      } // pzopt
+      pzopt.GenCensus.suspended = true; // pzopt: the reference's work stays out of the real chunk's census row
+      long t0 = System.nanoTime(); // pzopt
+      try { // pzopt
+         IsoWorld.instance.getWgChunk().pzoptGenerateChunks(chunks, null, true); // pzopt
+      } finally { // pzopt
+         pzoptGenStockNs = System.nanoTime() - t0; // pzopt
+         pzopt.GenCensus.suspended = false; // pzopt
+      } // pzopt
+      return ref; // pzopt
+   } // pzopt
+
+   private static int pzoptGenChunkDiff(IsoChunk a, IsoChunk b) { // pzopt: chunk-level generation state, one count per differing field
+      int d = 0; // pzopt
+      d += a.minLevel != b.minLevel || a.maxLevel != b.maxLevel ? 1 : 0; // pzopt
+      d += a.blendingDoneFull != b.blendingDoneFull || a.blendingDonePartial != b.blendingDonePartial ? 1 : 0; // pzopt
+      d += Arrays.equals(a.blendingModified, b.blendingModified) ? 0 : 1; // pzopt
+      d += a.attachmentsDoneFull != b.attachmentsDoneFull || !Arrays.equals(a.attachmentsState, b.attachmentsState) ? 1 : 0; // pzopt
+      d += java.util.Objects.equals(a.attachmentsPartial, b.attachmentsPartial) ? 0 : 1; // pzopt
+      d += java.util.Objects.equals(a.chunkGenerationStatus, b.chunkGenerationStatus) ? 0 : 1; // pzopt
+      for (BlendDirection dir : BlendDirection.values()) { // pzopt
+         d += a.getModifDepth(dir) != b.getModifDepth(dir) ? 1 : 0; // pzopt
+      } // pzopt
+      int n = a.proceduralZombieSquares.size(); // pzopt
+      boolean same = n == b.proceduralZombieSquares.size(); // pzopt
+      for (int i = 0; same && i < n; i++) { // pzopt
+         IsoGridSquare sa = a.proceduralZombieSquares.get(i); // pzopt
+         IsoGridSquare sb = b.proceduralZombieSquares.get(i); // pzopt
+         same = sa.x == sb.x && sa.y == sb.y && sa.z == sb.z; // pzopt
+      } // pzopt
+      return d + (same ? 0 : 1); // pzopt
+   } // pzopt
+
+   private static int pzoptGenSquareDiff(IsoChunk a, IsoChunk b) { // pzopt: squares whose existence, room or object list (class + sprite, in order) differ
+      int diff = 0; // pzopt
+      int lo = Math.min(a.minLevel, b.minLevel); // pzopt
+      int hi = Math.max(a.maxLevel, b.maxLevel); // pzopt
+      for (int z = lo; z <= hi; z++) { // pzopt
+         for (int y = 0; y < 8; y++) { // pzopt
+            for (int x = 0; x < 8; x++) { // pzopt
+               String sa = pzoptGenSquareSig(a.getGridSquare(x, y, z)); // pzopt
+               String sb = pzoptGenSquareSig(b.getGridSquare(x, y, z)); // pzopt
+               if (!sa.equals(sb)) { // pzopt
+                  if (diff++ < 3) { // pzopt
+                     pzopt.Log.info("gen check: chunk " + a.wx + "," + a.wy + " square " + x + "," + y + "," + z + " real [" + sa + "] stock [" + sb + "]"); // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+      return diff; // pzopt
+   } // pzopt
+
+   private static String pzoptGenSquareSig(IsoGridSquare s) { // pzopt
+      if (s == null) { // pzopt
+         return "-"; // pzopt
+      } // pzopt
+      StringBuilder sb = new StringBuilder().append(s.getRoomID()).append('|'); // pzopt
+      for (int i = 0; i < s.getObjects().size(); i++) { // pzopt
+         IsoObject o = s.getObjects().get(i); // pzopt
+         sb.append(o.getClass().getSimpleName()).append(':').append(o.sprite == null ? "null" : o.sprite.name).append(';'); // pzopt
+      } // pzopt
+      return sb.toString(); // pzopt
+   } // pzopt
 
    public boolean hasEmptySquaresOnLevelZero() {
       for (int y = 0; y < 8; y++) {
@@ -2461,7 +2587,11 @@ public final class IsoChunk {
          File inFile = ChunkMapFilenames.instance.getFilename(wx, wy);
          if (inFile.exists()) {
             try {
+               long pzoptT = pzopt.GenCensus.ON ? System.nanoTime() : 0L; // pzopt: devGenCensus, disk loads for comparison
                this.LoadFromDisk();
+               if (pzoptT != 0L) { // pzopt
+                  pzopt.GenCensus.diskLoad(System.nanoTime() - pzoptT); // pzopt
+               } // pzopt
                loaded = true;
             } catch (Exception e) {
                ExceptionLogger.logException(e, "Error loading chunk " + wx + "," + wy);
@@ -2479,7 +2609,11 @@ public final class IsoChunk {
       }
 
       if (doForaging && loaded) {
+         long pzoptT = pzopt.GenCensus.ON ? System.nanoTime() : 0L; // pzopt: devGenCensus
          IsoWorld.instance.getZoneGenerator().genForaging(wx, wy);
+         if (pzoptT != 0L) { // pzopt
+            pzopt.GenCensus.forage(System.nanoTime() - pzoptT); // pzopt
+         } // pzopt
       }
 
       return loaded;
@@ -3242,11 +3376,19 @@ public final class IsoChunk {
    public void update() {
       pzopt.Stats.frameTick(IsoCamera.frameState.frameCount); // pzopt: frame-time sampling, one compare per call
       if (doAttachments && !this.blendingDoneFull && !Arrays.equals(this.blendingModified, comparatorBool4)) {
+         long pzoptT = pzopt.GenCensus.ON ? System.nanoTime() : 0L; // pzopt: devGenCensus, game-thread blending
          IsoWorld.instance.getBlending().applyBlending(this);
+         if (pzoptT != 0L) { // pzopt
+            pzopt.GenCensus.blend(System.nanoTime() - pzoptT); // pzopt
+         } // pzopt
       }
 
       if (doAttachments && !this.attachmentsDoneFull) {
+         long pzoptT = pzopt.GenCensus.ON ? System.nanoTime() : 0L; // pzopt: devGenCensus, game-thread attachments (done = the chunk's attachments were applied this call)
          IsoWorld.instance.getAttachmentsHandler().applyAttachments(this);
+         if (pzoptT != 0L) { // pzopt
+            pzopt.GenCensus.attach(System.nanoTime() - pzoptT, this.attachmentsDoneFull); // pzopt
+         } // pzopt
       }
 
       if (!GameServer.server && (this.minLevelPhysics != this.minLevel || this.maxLevelPhysics != this.maxLevel)) {
@@ -3956,8 +4098,23 @@ public final class IsoChunk {
       }
    }
 
+   public java.util.Random pzoptRand; // pzopt: handoffChunkRand (mc-c2me), this hand-off's own generator (pzopt.ChunkRand); null = the game's
+
    public void doLoadGridsquare() {
-      this.pzoptLoadPre(); // pzopt: luaLoadBudgetUs (pzopt.LuaStream), doLoadGridsquare in parts: a streamed chunk's hand-off may stop here and LuaStream runs the rest over the next frames
+      pzopt.ChunkRand.begin(this, true); // pzopt: handoffChunkRand (mc-c2me), the hand-off's draws from the chunk's own generator
+      try { // pzopt
+         this.pzoptDoLoadGridsquare(); // pzopt
+      } finally { // pzopt
+         pzopt.ChunkRand.end(); // pzopt
+      } // pzopt
+   }
+
+   private void pzoptDoLoadGridsquare() { // pzopt: the body of doLoadGridsquare
+      this.pzoptLoadPreA(); // pzopt: luaLoadBudgetUs (pzopt.LuaStream), doLoadGridsquare in parts: a streamed chunk's hand-off may stop here and LuaStream runs the rest over the next frames
+      if (pzopt.LuaStream.deferPre(this)) { // pzopt: handoffPreSplit (mc-c2me), the rest of the first part is LuaStream's first step
+         return; // pzopt
+      } // pzopt
+      this.pzoptLoadPreB(); // pzopt
       if (pzopt.LuaStream.defer(this)) { // pzopt
          return; // pzopt
       } // pzopt
@@ -3981,8 +4138,16 @@ public final class IsoChunk {
 
    /** pzopt: luaLoadBudgetUs, doLoadGridsquare up to its square loop (the stock lines). */
    public void pzoptLoadPre() { // pzopt
+      this.pzoptLoadPreA(); // pzopt
+      this.pzoptLoadPreB(); // pzopt
+   } // pzopt
+
+   /** pzopt: handoffPreSplit (mc-c2me), the first part up to the border recalc (loadInMainThread), the stock lines. */
+   public void pzoptLoadPreA() { // pzopt
       this.preventHotSave = true;
       pzopt.HandoffParts.start(); // pzopt: hand-off census (instrumented runs)
+      pzopt.C2meCensus.begin(this.wx, this.wy, -1); // pzopt: devC2meCensus (mc-c2me), the hand-off's stages by call
+      pzopt.C2meCensus.started(); // pzopt
       if (this.jobType == IsoChunk.JobType.SoftReset) {
          this.spawnedRooms.clear();
       }
@@ -3992,13 +4157,19 @@ public final class IsoChunk {
       }
 
       pzopt.HandoffParts.mark(0); // pzopt: hand-off census, loadInMainThread
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.RECALC); // pzopt: devC2meCensus
+   } // pzopt
 
+   /** pzopt: handoffPreSplit (mc-c2me), the first part after the border recalc: vehicles, stories, chunk update, vehicles added (the stock lines). */
+   public void pzoptLoadPreB() { // pzopt
+      pzopt.C2meCensus.begin(this.wx, this.wy, -1); // pzopt: devC2meCensus
       int cellX = PZMath.fastfloor(this.wx / 32.0F);
       int cellY = PZMath.fastfloor(this.wy / 32.0F);
       IsoMetaCell metaCell = IsoWorld.instance.getMetaGrid().getCellData(cellX, cellY);
       if (metaCell != null && !GameClient.client) {
          metaCell.checkAnimalZonesGenerated(this.wx, this.wy);
       }
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.ANIMAL_ZONES); // pzopt: devC2meCensus
 
       if (this.addZombies && !VehiclesDB2.instance.isChunkSeen(this.wx, this.wy)) {
          try {
@@ -4008,13 +4179,17 @@ public final class IsoChunk {
          }
       }
 
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.ADD_VEHICLES); // pzopt: devC2meCensus
       if (!GameClient.client) {
          this.AddZombieZoneStory();
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.ZONE_STORY); // pzopt: devC2meCensus
          this.AddRanchAnimals();
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.RANCH_ANIMALS); // pzopt: devC2meCensus
       }
 
       this.CheckGrassRegrowth();
       VehiclesDB2.instance.setChunkSeen(this.wx, this.wy);
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.GRASS); // pzopt: devC2meCensus
       if (this.addZombies) {
          if (IsoWorld.instance.getTimeSinceLastSurvivorInHorde() > 0) {
             IsoWorld.instance.setTimeSinceLastSurvivorInHorde(IsoWorld.instance.getTimeSinceLastSurvivorInHorde() - 1);
@@ -4022,22 +4197,29 @@ public final class IsoChunk {
 
          this.addSurvivorInHorde(false);
          WorldGenChunk wgChunk = IsoWorld.instance.getWgChunk();
+         long pzoptT = pzopt.GenCensus.ON && !this.proceduralZombieSquares.isEmpty() ? System.nanoTime() : 0L; // pzopt: devGenCensus, generation's zombies on the game thread
 
          for (int i = 0; i < this.proceduralZombieSquares.size(); i++) {
             IsoGridSquare square = this.proceduralZombieSquares.get(i);
             wgChunk.addZombieToSquare(square);
          }
+         if (pzoptT != 0L) { // pzopt
+            pzopt.GenCensus.zeds(this.proceduralZombieSquares.size(), System.nanoTime() - pzoptT); // pzopt
+         } // pzopt
       }
 
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.SURVIVOR); // pzopt: devC2meCensus
       pzopt.HandoffParts.mark(1); // pzopt: hand-off census, vehicles, zone stories, ranch animals, grass, horde survivor
       this.proceduralZombieSquares.clear();
       this.update();
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.CHUNK_UPDATE); // pzopt: devC2meCensus
       this.addRagdollControllers();
       CorpseCount.instance.chunkLoaded(this);
       if (!GameServer.server) {
          FliesSound.instance.chunkLoaded(this);
          NearestWalls.chunkLoaded(this);
       }
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.RAGDOLL_ETC); // pzopt: devC2meCensus
 
       if (this.addZombies) {
          int rand = 5 + SandboxOptions.instance.timeSinceApo.getValue();
@@ -4051,6 +4233,7 @@ public final class IsoChunk {
          }
       }
 
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.CORPSES_BLOOD); // pzopt: devC2meCensus
       pzopt.HandoffParts.mark(2); // pzopt: hand-off census, update (vehicle stories), ragdolls, corpse count, flies, walls, corpses / blood
       LoadGridsquarePerformanceWorkaround.init(this.wx, this.wy);
       int chunksPerWidth = 8;
@@ -4085,6 +4268,7 @@ public final class IsoChunk {
          }
       }
 
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.VEHICLES_WORLD); // pzopt: devC2meCensus
       pzopt.HandoffParts.mark(3); // pzopt: hand-off census, vehicles added to the world
       this.treeCount = 0;
       this.scavengeZone = null;
@@ -4096,9 +4280,14 @@ public final class IsoChunk {
    public void pzoptLoadSquare(int x, int y, int zz) { // pzopt
       IsoGridSquare square = this.getGridSquare(x, y, zz);
       if (square != null && !square.getObjects().isEmpty()) {
+         pzopt.C2meCensus.begin(this.wx, this.wy, pzopt.C2meCensus.square(x, y, zz)); // pzopt: devC2meCensus
          for (int i = 0; i < square.getObjects().size(); i++) {
             IsoObject obj = square.getObjects().get(i);
+            long pzoptA = pzopt.C2meCensus.ON ? System.nanoTime() : 0L; // pzopt: devC2meCensus, addToWorld by object class
             obj.addToWorld();
+            if (pzoptA != 0L) { // pzopt
+               pzopt.C2meCensus.object(obj, System.nanoTime() - pzoptA); // pzopt
+            } // pzopt
             if (obj.getSprite() != null && obj.getSprite().getProperties().has(IsoPropertyType.FUEL_AMOUNT)) {
                obj.getPipedFuelAmount();
             }
@@ -4108,6 +4297,7 @@ public final class IsoChunk {
             }
          }
 
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.SQ_ADD_TO_WORLD); // pzopt: devC2meCensus
          if (square.HasTree()) {
             this.treeCount++;
          }
@@ -4115,6 +4305,7 @@ public final class IsoChunk {
          if (this.jobType != IsoChunk.JobType.SoftReset) {
             ErosionMain.LoadGridsquare(square);
          }
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.SQ_EROSION); // pzopt: devC2meCensus
 
          if (this.addZombies && pzopt.LuaStreamMapObjects.mayCall(square, true)) { // pzopt: mapObjectsFast, the walk only where a callback can run
             MapObjects.newGridSquare(square);
@@ -4123,9 +4314,11 @@ public final class IsoChunk {
          if (pzopt.LuaStreamMapObjects.mayCall(square, false)) { // pzopt: mapObjectsFast
             MapObjects.loadGridSquare(square);
          } // pzopt
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.SQ_MAP_OBJECTS); // pzopt: devC2meCensus
          if (this.isNewChunk()) {
             this.addRatsAfterLoading(square);
          }
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.SQ_RATS); // pzopt: devC2meCensus
 
          long pzoptEv = pzopt.LuaStream.evBegin(); // pzopt: luaLoadBudgetUs, the LoadGridsquare time per frame (benchmark csv)
          try {
@@ -4134,19 +4327,31 @@ public final class IsoChunk {
             ExceptionLogger.logException(t);
          }
          pzopt.LuaStream.evEnd(pzopt.LuaStream.EV_SQUARE, pzoptEv); // pzopt
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.SQ_LOAD_GRIDSQUARE); // pzopt: devC2meCensus
       }
 
       if (square != null && !square.getStaticMovingObjects().isEmpty()) {
+         pzopt.C2meCensus.begin(this.wx, this.wy, pzopt.C2meCensus.square(x, y, zz)); // pzopt: devC2meCensus
          for (int i = 0; i < square.getStaticMovingObjects().size(); i++) {
             IsoMovingObject obj = (IsoMovingObject)square.getStaticMovingObjects().get(i);
             obj.addToWorld();
          }
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.SQ_STATIC); // pzopt: devC2meCensus
       }
 
    } // pzopt
 
-   /** pzopt: luaLoadBudgetUs, doLoadGridsquare from its square loop to its loot loop (the stock lines). */
+   /** pzopt: luaLoadBudgetUs, doLoadGridsquare from its square loop to its loot loop (the stock lines, in pzoptLoadMidPart since mc-c2me). */
    public void pzoptLoadMid() { // pzopt
+      for (int pzoptPart = 0; pzoptPart >= 0; ) { // pzopt
+         pzoptPart = this.pzoptLoadMidPart(pzoptPart); // pzopt
+      } // pzopt
+   } // pzopt
+
+   /** pzopt: handoffMidSplit (mc-c2me 2026-12-05), one call of doLoadGridsquare's middle, the stock lines in the stock order; returns the next part, -1 after the last. */
+   public int pzoptLoadMidPart(int pzoptPart) { // pzopt
+      pzopt.C2meCensus.begin(this.wx, this.wy, -1); // pzopt: devC2meCensus
+      if (pzoptPart == 0) { // pzopt
       pzopt.LuaStreamDispatch.batchFlushAll(); // pzopt: luaLoadBatch, the held events handler by handler
       pzopt.HandoffParts.mark(4); // pzopt: hand-off census, square loop: objects addToWorld, erosion, map objects, rats, LoadGridsquare events
       if (this.jobType != IsoChunk.JobType.SoftReset) {
@@ -4159,22 +4364,55 @@ public final class IsoChunk {
 
       ReanimatedPlayers.instance.addReanimatedPlayersToChunk(this);
       pzopt.HandoffParts.mark(5); // pzopt: hand-off census, erosion chunk, global objects, reanimated players
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.MID_EROSION_GLOBAL); // pzopt
+         return 1; // pzopt
+      } // pzopt
+      if (pzoptPart == 1) { // pzopt
       Guard.assertGameThread("pathfinding registration (chunk load)"); // pzopt: dev-build check, see design Decision 6
       if (this.jobType != IsoChunk.JobType.SoftReset) {
          MapCollisionData.instance.addChunkToWorld(this);
+      } // pzopt: the stock block goes on in the next parts
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.MID_COLLISION); // pzopt
+         return 2; // pzopt
+      } // pzopt
+      if (pzoptPart == 2) { // pzopt
+      if (this.jobType != IsoChunk.JobType.SoftReset) { // pzopt
+         pzopt.C2meCensus.animalZones(this.wx, this.wy); // pzopt: devC2meCensus, the animal cell's zone generation timed apart (census only)
          AnimalPopulationManager.getInstance().addChunkToWorld(this);
+      } // pzopt
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.MID_ANIMAL_POP); // pzopt
+         return 3; // pzopt
+      } // pzopt
+      if (pzoptPart == 3) { // pzopt
+      if (this.jobType != IsoChunk.JobType.SoftReset) { // pzopt
          ZombiePopulationManager.instance.addChunkToWorld(this);
+      } // pzopt
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.MID_ZOMBIE_POP); // pzopt
+         return 4; // pzopt
+      } // pzopt
+      if (pzoptPart == 4) { // pzopt
+      if (this.jobType != IsoChunk.JobType.SoftReset) { // pzopt
          if (PathfindNative.useNativeCode) {
             PathfindNative.instance.addChunkToWorld(this);
          } else {
             PolygonalMap2.instance.addChunkToWorld(this);
          }
+      } // pzopt
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.MID_PATHFIND); // pzopt
+         return 5; // pzopt
+      } // pzopt
+      if (pzoptPart == 5) { // pzopt
+      if (this.jobType != IsoChunk.JobType.SoftReset) { // pzopt
 
          IsoGenerator.chunkLoaded(this);
          LootRespawn.chunkLoaded(this);
       }
 
       pzopt.HandoffParts.mark(6); // pzopt: hand-off census, collision, populations, pathfinding, generators, loot respawn
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.MID_GENERATOR_LOOT); // pzopt
+         return 6; // pzopt
+      } // pzopt
+      if (pzoptPart == 6) { // pzopt
       if (!GameServer.server) {
          ArrayList<IsoRoomLight> roomLightsWorld = IsoWorld.instance.currentCell.roomLights;
 
@@ -4187,6 +4425,10 @@ public final class IsoChunk {
       }
 
       this.roomLights.clear();
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.MID_ROOM_LIGHTS); // pzopt
+         return 7; // pzopt
+      } // pzopt
+      if (pzoptPart == 7) { // pzopt
       if (this.jobType != IsoChunk.JobType.SoftReset) {
          tempBuildingDefs.clear();
          IsoWorld.instance.metaGrid.getBuildingsIntersecting(this.wx * 8 - 1, this.wy * 8 - 1, 10, 10, true, tempBuildingDefs);
@@ -4209,17 +4451,25 @@ public final class IsoChunk {
          }
 
          this.randomizeBuildingsEtc(tempBuildings);
+      } // pzopt: the stock block goes on in the last part
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.MID_BUILDINGS); // pzopt
+         return 8; // pzopt
+      } // pzopt
+      if (this.jobType != IsoChunk.JobType.SoftReset) { // pzopt
          if (!GameServer.server) {
             VisibilityPolygon2.getInstance().addChunkToWorld(this);
          }
       }
 
       pzopt.HandoffParts.mark(7); // pzopt: hand-off census, room lights, randomized buildings, visibility polygon
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.MID_VISPOLY); // pzopt
+      return -1; // pzopt
    } // pzopt
 
    /** pzopt: luaLoadBudgetUs, doLoadGridsquare after its loot loop (the stock lines). */
    public void pzoptLoadEnd() { // pzopt
       pzopt.HandoffParts.mark(8); // pzopt: hand-off census, loot fill (LoadGridsquarePerformanceWorkaround)
+      pzopt.C2meCensus.begin(this.wx, this.wy, -1); // pzopt: devC2meCensus
       this.checkAdjacentChunks();
 
       try {
@@ -4266,15 +4516,25 @@ public final class IsoChunk {
       this.renderFrame = this.loadedFrame + frameDelay;
       frameDelay = (frameDelay + 1) % 5;
       this.preventHotSave = false;
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.END_ADJACENT); // pzopt: devC2meCensus
       long pzoptEv = pzopt.LuaStream.evBegin(); // pzopt: luaLoadBudgetUs, the LoadChunk time per frame (benchmark csv)
       pzopt.LuaStreamDispatch.loadChunk(this); // pzopt: luaLoadChunkSplit, held for LuaStream's steps (the stock triggerEvent otherwise)
       pzopt.LuaStream.evEnd(pzopt.LuaStream.EV_CHUNK, pzoptEv); // pzopt
       pzopt.HandoffParts.mark(9); // pzopt: hand-off census, adjacent chunks, MP state, LoadChunk event
+      pzopt.C2meCensus.mark(pzopt.C2meCensus.END_LOAD_CHUNK); // pzopt: devC2meCensus
    }
 
    /** pzopt: luaLoadBudgetUs, one step of doLoadGridsquare's loot loop. */
    public void pzoptLoadLoot(int x, int y, int zz) { // pzopt
-      this.loadGridSquareIfNeeded(this.getGridSquare(x, y, zz)); // pzopt
+      IsoGridSquare pzoptSq = this.getGridSquare(x, y, zz); // pzopt
+      boolean pzoptCensus = pzopt.C2meCensus.ON && pzoptSq != null && !pzoptSq.getObjects().isEmpty(); // pzopt: devC2meCensus (mc-c2me)
+      if (pzoptCensus) { // pzopt
+         pzopt.C2meCensus.begin(this.wx, this.wy, pzopt.C2meCensus.square(x, y, zz)); // pzopt
+      } // pzopt
+      this.loadGridSquareIfNeeded(pzoptSq); // pzopt
+      if (pzoptCensus) { // pzopt
+         pzopt.C2meCensus.mark(pzopt.C2meCensus.LOOT); // pzopt
+      } // pzopt
    } // pzopt
 
    private void loadGridSquareIfNeeded(IsoGridSquare square) {

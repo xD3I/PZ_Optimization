@@ -31,6 +31,7 @@ import zombie.input.Mouse;
 public final class InputRecorder {
    private static final String[] PAD_BUTTONS = {"a", "b", "x", "y", "lb", "rb", "back", "start", "guide", "l3", "r3", "up", "right", "down", "left"};
    private static final String[] PAD_AXES = {"lx", "ly", "rx", "ry", "lt", "rt"};
+   private static final String[] PAD_NAMES = {"pad0", "pad1", "pad2", "pad3", "pad4", "pad5", "pad6", "pad7", "pad8", "pad9", "pad10", "pad11", "pad12", "pad13", "pad14", "pad15"}; // allocOwn (mc-alloc)
    private static final float AXIS_STEP = 0.02f;
 
    private static volatile int state; // 0 = undecided, 1 = on, -1 = off
@@ -193,16 +194,18 @@ public final class InputRecorder {
                continue;
             }
             GLFWGamepadState gs = g.axesButtons;
-            String dev = "pad" + p;
+            boolean raw = AllocAb.own(); // allocOwn (mc-alloc): the pad state read through AllocOwn (no MemorySegment per read)
+            String dev = raw && p < PAD_NAMES.length ? PAD_NAMES[p] : "pad" + p; // allocOwn: constant names instead of a concat per pad per frame
+            long base = raw ? gs.address() : 0L;
             for (int b = 0; b < PAD_BUTTONS.length; b++) {
-               byte v = gs.buttons(b);
+               byte v = raw ? AllocOwn.getByte(base + GLFWGamepadState.BUTTONS + b) : gs.buttons(b);
                if (v != padButtons[p][b]) {
                   padButtons[p][b] = v;
                   sb = line(sb, us, dev, PAD_BUTTONS[b], v != 0 ? "1" : "0");
                }
             }
             for (int a = 0; a < PAD_AXES.length; a++) {
-               float v = gs.axes(a);
+               float v = raw ? AllocOwn.getFloat(base + GLFWGamepadState.AXES + 4L * a) : gs.axes(a);
                float last = padAxes[p][a];
                if (last != last ? Math.abs(v) >= AXIS_STEP && !(a >= 4 && v <= -1f + AXIS_STEP) : Math.abs(v - last) >= AXIS_STEP) {
                   padAxes[p][a] = v;

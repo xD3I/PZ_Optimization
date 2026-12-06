@@ -156,6 +156,7 @@ public final class AnimationPlayer extends PooledObject {
 
    public AnimatorsBoneTransform getBoneTransformAt(int i) {
       if (this.pzoptInFlight) { pzopt.AnimBatch.guard(); } // pzopt: animBatchAsync, join the bone batch before a game-thread touch
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       if (i >= 0 && this.getNumBones() > i) {
          return this.boneTransforms[i];
       } else {
@@ -165,6 +166,7 @@ public final class AnimationPlayer extends PooledObject {
 
    public <T extends BoneTransform> T getBoneTransformAt(int i, T result) {
       if (this.pzoptInFlight) { pzopt.AnimBatch.guard(); } // pzopt: animBatchAsync, join the bone batch before a game-thread touch
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       if (i >= 0 && this.getNumBones() > i) {
          result.set(this.boneTransforms[i]);
          return result;
@@ -246,6 +248,7 @@ public final class AnimationPlayer extends PooledObject {
 
    public AnimatorsBoneTransform getTwistBoneAt(int twistBoneIdx) {
       if (this.pzoptInFlight) { pzopt.AnimBatch.guard(); } // pzopt: animBatchAsync, join the bone batch before a game-thread touch
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       AnimationBoneBinding twistBoneBinding = this.twistBones.get(twistBoneIdx);
       SkinningBone twistBone = twistBoneBinding.getBone();
       int boneIdx = twistBone.index;
@@ -297,6 +300,7 @@ public final class AnimationPlayer extends PooledObject {
       this.angleTwistDelta = 1.0F;
       this.doBlending = true;
       this.updateBones = true;
+      this.pzoptEcStale = false; // pzopt: unseenNoBones (mc-entcull), a pooled player starts fresh
       this.targetDir.set(0.0F, 0.0F);
       this.reparentedBoneBindings.clear();
       this.twistBones.clear();
@@ -453,6 +457,7 @@ public final class AnimationPlayer extends PooledObject {
 
    public Matrix4f GetPropBoneMatrix(int bone) {
       if (this.pzoptInFlight) { pzopt.AnimBatch.guard(); } // pzopt: animBatchAsync, join the bone batch before a game-thread touch
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       this.propTransforms.load(this.modelTransforms[bone]);
       return this.propTransforms;
    }
@@ -638,6 +643,7 @@ public final class AnimationPlayer extends PooledObject {
 
    /** pzopt: the part of updateInternal that pzopt.AnimBatch deferred, run on a worker thread (or on the game thread at the join). */
    public void pzoptRunDeferred(float deltaT) {
+      long pzoptEcT = pzopt.EntCull.TIMING ? System.nanoTime() : 0L; // pzopt: devEntCullTiming (mc-entcull), the deferred bone math's cost
       this.updateAnimation_StandardAnimation(deltaT);
       this.postUpdateRagdoll(deltaT);
       if (pzopt.Config.SKIN_TRANSFORMS_PRECOMPUTE) {
@@ -647,6 +653,7 @@ public final class AnimationPlayer extends PooledObject {
       if (pzopt.Config.SHADOW_PREP && this.hasSkinningData()) {
          this.pzoptPrecomputeShadow();
       }
+      if (pzopt.EntCull.TIMING) pzopt.EntCull.boneNs(System.nanoTime() - pzoptEcT); // pzopt
    }
 
    // pzopt: shadowPrep. The shadow ellipse of a drawn character (IsoGameCharacter.calculateShadowParams: head and feet
@@ -681,12 +688,14 @@ public final class AnimationPlayer extends PooledObject {
 
    /** pzopt: sunShadows, the capsule end points of the last deferred update, or null when the game thread must compute them. */
    public float[] pzoptCapsules() { // pzopt
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       if (this.pzoptInFlight) { pzopt.AnimBatch.guard(); } // pzopt: animBatchAsync, join the bone batch before a game-thread touch
       return this.pzoptCapsulesValid ? this.pzoptCapsules : null; // pzopt
    } // pzopt
 
    /** pzopt: shadowPrep, the pair computed by the last deferred update, or 0 when the game thread must compute it. */
    public long pzoptShadowParams() {
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       if (this.pzoptInFlight) { if (pzopt.ZombieLate.serving(this)) { return this.pzoptDrawShadowValid ? this.pzoptDrawShadowPacked : 0L; } pzopt.AnimBatch.guard(); } // pzopt: zombieDrawLate (f8-zomb3), the draw copy; else animBatchAsync's join
       return this.pzoptShadowValid ? this.pzoptShadowPacked : 0L;
    }
@@ -738,14 +747,20 @@ public final class AnimationPlayer extends PooledObject {
          data.pzoptPalette = palette;
       }
 
+      long pzoptEntT = pzopt.EntTiming.begin(); // pzopt: devEntCensus (mc-entity), the palette store's ns
       palette.clear();
 
-      for (int i = 0; i < transforms.length; i++) {
-         transforms[i].store(palette);
-      }
+      if (pzopt.BoneMath.FAST && pzopt.EntityAb.on(pzopt.EntityAb.BONE_FAST)) { // pzopt: boneMathFast (mc-entity), the same floats in one bulk put
+         pzopt.BoneMath.storeAll(transforms, palette); // pzopt
+      } else { // pzopt
+         for (int i = 0; i < transforms.length; i++) {
+            transforms[i].store(palette);
+         }
+      } // pzopt
 
       palette.flip();
       data.pzoptPaletteValid = true;
+      pzopt.EntTiming.end(pzopt.EntTiming.X1, pzoptEntT, pzopt.EntTiming.X2, 1L); // pzopt
    }
 
    /**
@@ -780,6 +795,51 @@ public final class AnimationPlayer extends PooledObject {
 
    /** pzopt: animBatchAsync, set by the game thread when this player's bone math is queued, cleared when its batch is joined. */
    public boolean pzoptInFlight;
+   /** pzopt: unseenNoBones (mc-entcull), this player's last model update took the non-visual path: its bones are those of an earlier frame. */
+   public volatile boolean pzoptEcStale; // pzopt
+   public float pzoptEcDt; // pzopt: unseenNoBones, the time step of the last skipped update (the refresh's nextFrame step)
+   private Thread pzoptEcRefresher; // pzopt: unseenNoBones, the thread inside pzoptEcRefresh (its own reads do not recurse)
+
+   /**
+    * pzopt: unseenNoBones (mc-entcull). The bone part of the standard animation update (bone transforms, twist, reparenting,
+    * model transforms, the skin sets reset, the precomputes), without the angles and the deferred movement the non-visual
+    * update already ran: the pose of the tracks as they stand now, which is the pose the skipped update would have written.
+    * Called by the first bone reader after a skipped update (any thread; one at a time per player) and by the model update
+    * before a full update (then it writes the previous frame's pose, which the full update's nextFrame keeps as the bones'
+    * previous transforms: a ragdoll start reads them).
+    */
+   /** pzopt: unseenNoBones, the calling thread is inside this player's refresh. */
+   public boolean pzoptEcRefreshing() { // pzopt
+      return this.pzoptEcRefresher == Thread.currentThread(); // pzopt
+   } // pzopt
+
+   public void pzoptEcRefresh() { // pzopt
+      if (this.pzoptEcRefresher == Thread.currentThread()) { // pzopt
+         return; // pzopt: a read from inside the refresh
+      } // pzopt
+      synchronized (this) { // pzopt
+         if (!this.pzoptEcStale) { // pzopt
+            return; // pzopt: another thread refreshed it
+         } // pzopt
+         this.pzoptEcRefresher = Thread.currentThread(); // pzopt
+         try { // pzopt
+            this.updateMultiTrackBoneTransforms(this.pzoptEcDt); // pzopt
+            this.updateTwistBone(); // pzopt
+            this.applyBoneReParenting(); // pzopt
+            this.updateModelTransforms(); // pzopt
+            this.UpdateSkinTransforms(); // pzopt
+            if (pzopt.Config.SKIN_TRANSFORMS_PRECOMPUTE) { // pzopt
+               this.pzoptPrecomputeSkinTransforms(); // pzopt
+            } // pzopt
+            if (pzopt.Config.SHADOW_PREP && this.hasSkinningData()) { // pzopt
+               this.pzoptPrecomputeShadow(); // pzopt
+            } // pzopt
+         } finally { // pzopt
+            this.pzoptEcRefresher = null; // pzopt
+            this.pzoptEcStale = false; // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
 
    // pzopt: zombieDrawLate (zombie redesign round 3, f8-zomb3). The render outputs of the previous bone update, copied when
    // this player's bone math is queued (pzopt.AnimBatch.submit, before any worker writes the live arrays); the accessors the
@@ -1915,6 +1975,7 @@ public final class AnimationPlayer extends PooledObject {
    }
 
    public Matrix4f getModelTransformAt(int idx) {
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       if (this.pzoptInFlight) { if (pzopt.ZombieLate.serving(this)) { return this.pzoptDrawModel[idx]; } pzopt.AnimBatch.guard(); } // pzopt: zombieDrawLate (f8-zomb3), the draw copy while the bones are in flight; else animBatchAsync's join
       return this.modelTransforms[idx];
    }
@@ -2023,6 +2084,7 @@ public final class AnimationPlayer extends PooledObject {
 
    public Matrix4f getBoneModelTransform(int boneIdx, Matrix4f modelTransform) {
       if (this.pzoptInFlight) { pzopt.AnimBatch.guard(); } // pzopt: animBatchAsync, join the bone batch before a game-thread touch
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       Matrix4f boneTransform = AnimationPlayer.L_getBoneModelTransform.TL.get().boneTransform; // pzopt: per-thread scratch (animBonesParallel)
       modelTransform.setIdentity();
       SkinningBone bone = this.skinningData.getBoneAt(boneIdx);
@@ -2041,6 +2103,7 @@ public final class AnimationPlayer extends PooledObject {
 
    public org.lwjgl.util.vector.Vector3f getBoneWorldPosition(SkeletonBone bone, org.lwjgl.util.vector.Vector3f pos) {
       if (this.pzoptInFlight) { pzopt.AnimBatch.guard(); } // pzopt: animBatchAsync, join the bone batch before a game-thread touch
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       this.getBoneModelPosition(bone, pos);
       Vector3 pos3 = new Vector3(pos.x, pos.y, pos.z);
       Model.vectorToWorldCoords(this.character, pos3);
@@ -2063,12 +2126,14 @@ public final class AnimationPlayer extends PooledObject {
 
    public Matrix4f getBoneTransform(int boneIdx, Matrix4f boneTransform) {
       if (this.pzoptInFlight) { pzopt.AnimBatch.guard(); } // pzopt: animBatchAsync, join the bone batch before a game-thread touch
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       this.boneTransforms[boneIdx].getMatrix(boneTransform);
       return boneTransform;
    }
 
    public TwistableBoneTransform getBone(int boneIdx) {
       if (this.pzoptInFlight) { pzopt.AnimBatch.guard(); } // pzopt: animBatchAsync, join the bone batch before a game-thread touch
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       return this.boneTransforms[boneIdx];
    }
 
@@ -2102,6 +2167,7 @@ public final class AnimationPlayer extends PooledObject {
    }
 
    public Matrix4f[] getSkinTransforms(SkinningData skinnedTo) {
+      if (this.pzoptEcStale) { pzopt.EntCull.staleRead(this); } // pzopt: unseenNoBones (mc-entcull), a reader of bones left stale refreshes them (pzopt.EntCull.staleRead)
       if (this.pzoptInFlight) { if (pzopt.ZombieLate.serving(this)) { return this.pzoptDrawSkinTransforms(skinnedTo); } pzopt.AnimBatch.guard(); } // pzopt: zombieDrawLate (f8-zomb3), the draw copy; else animBatchAsync's join
       if (skinnedTo == null) {
          return this.modelTransforms;

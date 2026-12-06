@@ -45,6 +45,11 @@ public final class FBORenderShadows {
    private FBORenderShadows() {
    }
 
+   /** pzopt: devUnseenNoDrawCheck (mc-entcull), the shadows added so far this pass. */
+   public int pzoptCount() { // pzopt
+      return this.shadows.size(); // pzopt
+   } // pzopt
+
    public void clear() {
       this.shadowPool.releaseAll(this.shadows);
       this.shadows.clear();

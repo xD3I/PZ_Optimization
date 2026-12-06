@@ -300,6 +300,7 @@ public class RenderThread {
             pzopt.FirstSight.afterSwap(); // pzopt: zombieFirstSightSprite / renderPrewarm, the per-frame composite census and the prewarm (f8-sight)
             pzopt.SpriteFilter.afterSwap(); // pzopt: sprite filter, the configured variants compiled when the settings change, outside the world
             pzopt.TexCompress.pollStaging(); // pzopt: texCompress, staging ranges the GPU has finished reading go back to the workers
+            pzopt.GenGpu.afterSwap(); // pzopt: genNoiseGpu (mc-gen), finished noise batches collected, the next one dispatched
             checkControllers();
          } catch (Throwable var7) {
             if (var10 != null) {

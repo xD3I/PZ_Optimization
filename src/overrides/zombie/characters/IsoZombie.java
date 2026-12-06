@@ -253,6 +253,13 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    public byte pzoptLadderDrop; // pzopt: zombieLadder, the tiers below full the controller gives this zombie (set in the cull pass)
    public long pzoptLadderStamp; // pzopt: zombieLadder, the cull pass (ZombieLadder.cullStamp) that set pzoptLadderDrop
    public long pzoptLadderSeen; // pzopt: gtw-ladder, the last cull pass that had this zombie on a player's screen
+   public long pzoptEcUnseen; // pzopt: mc-entcull (pzopt.EntCull), the cull pass that found this zombie inside the screen rectangle and out of sight
+   public byte pzoptEcTier; // pzopt: devEntCullCensus, the update tier the scheduler filed it under at pzoptEcTierFrame
+   public long pzoptEcTierFrame; // pzopt: devEntCullCensus
+   public long pzoptEcLastUpd; // pzopt: devEntCullCensus, the scheduler frame of its last update
+   public long pzoptEcSinceNs; // pzopt: devEntCullCensus, when its seen / unseen state last changed
+   public boolean pzoptEcA0; // pzopt: devEntCullCensus, that state (alpha and target alpha 0 for every player)
+   public byte pzoptEcCls; // pzopt: devEntCullCensus, its class in the last cull pass
    public long pzoptLadderLastUpd; // pzopt: devLadderCensus, the scheduler frame of this zombie's last update
    public float pzoptLadderX; // pzopt: devLadderCensus, its position at its last speed sample
    public float pzoptLadderY; // pzopt
@@ -1859,6 +1866,16 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
 
       return true;
    }
+
+   /**
+    * pzopt: unseenNoDraw (mc-entcull). True when the per-object draw of this zombie (the flat chain below or the stock
+    * IsoZombie.render -> IsoGameCharacter.render) does nothing: its alpha and target alpha are 0, it is not the fake-dead
+    * corpse draw, and there is no corpse texture reference the render would drop. The caller covers the camera-not-on-
+    * the-player case (the render forces the alpha to 1 there). Reads only: pzopt.CharDraw's walk calls it on a worker.
+    */
+   public boolean pzoptDrawsNothing() { // pzopt
+      return this.atlasTex == null && this.isAlphaAndTargetZero() && this.getCurrentState() != FakeDeadZombieState.instance(); // pzopt
+   } // pzopt
 
    /**
     * pzopt: zombieAtlasFast. The draw of a zombie without the virtual chain IsoZombie.render -> IsoGameCharacter.render

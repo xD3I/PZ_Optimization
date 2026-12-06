@@ -174,7 +174,7 @@ extends State {
         if ((tickCount = owner.get(TICK_COUNT).longValue()) == 2L) {
             zomb.parameterZombieState.setState(ParameterZombieState.State.Idle);
         }
-        owner.set(TICK_COUNT, tickCount + 1L);
+        owner.set(TICK_COUNT, pzopt.AllocAb.boxing() ? pzopt.Boxes.ofLong(tickCount + 1L) : Long.valueOf(tickCount + 1L)); // pzopt: allocBoxing (mc-alloc) -- the same tick count from a shared box table instead of a new Long per update
     }
 
     @Override

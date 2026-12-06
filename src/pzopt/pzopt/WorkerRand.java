@@ -26,7 +26,7 @@ public final class WorkerRand extends Random {
       this.mainCa = main instanceof CellularAutomatonRNG ca ? ca : null;
    }
 
-   private static final boolean ENABLED = Config.RAND_PER_WORKER;
+   private static final boolean ENABLED = Config.RAND_PER_WORKER || Config.HANDOFF_CHUNK_RAND || Config.DEV_C2ME_CENSUS; // mc-c2me: the wrapper also serves handoffChunkRand and the census's draw counter
    private static java.lang.reflect.Field field;
    private static Object wrappedOf;
    public static long installs, workerDraws;
@@ -68,7 +68,7 @@ public final class WorkerRand extends Random {
 
    @Override
    protected int next(int bits) {
-      if (Thread.currentThread() instanceof FrameBatch.Worker w && ZombAb.on(ZombAb.RAND_WORKER)) {
+      if (Config.RAND_PER_WORKER && Thread.currentThread() instanceof FrameBatch.Worker w && ZombAb.on(ZombAb.RAND_WORKER)) {
          Random r = w.rng;
          if (r == null) {
             r = seeded();
@@ -78,6 +78,14 @@ public final class WorkerRand extends Random {
       }
       if (countThread == Thread.currentThread()) {
          counted++; // devAnimalLosSkipCheck: the draws of one thread, the game thread's alone
+      }
+      if (C2meCensus.ON && Thread.currentThread() == C2meCensus.thread) {
+         C2meCensus.gtDraws++; // devC2meCensus (mc-c2me): the game thread's draws, split by hand-off stage
+      }
+      Random cr = ChunkRand.active;
+      if (cr != null && Thread.currentThread() == ChunkRand.thread) { // handoffChunkRand (mc-c2me): inside a chunk's hand-off the game thread draws from the chunk's generator
+         ChunkRand.draws++;
+         return cr.nextInt() >>> (32 - bits);
       }
       if (this.mainCa != null) {
          return this.mainCa.next(bits); // the game's generator, its own value for this width

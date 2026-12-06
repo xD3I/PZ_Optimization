@@ -607,6 +607,7 @@ public final class IsoPuddles {
                rtct.renderChunkBottom = rtct.renderChunkBottom + FBORenderLevels.extraHeightForJumboTrees(renderChunk.getMinLevel(), renderChunk.getTopLevel());
                rtct.renderChunkMinZ = renderChunk.getMinLevel();
                rtct.highRes = renderChunk.highRes;
+               rtct.pzoptLodShift = pzopt.FarLod.ON ? pzopt.FarLod.shiftOf(renderChunk) : 0; // pzopt: farLod
                rtct.playerIndex = playerIndex;
                rtct.z = z;
                rtct.firstSquare = firstSquare;
@@ -813,6 +814,7 @@ public final class IsoPuddles {
       int renderChunkBottom;
       int renderChunkMinZ;
       boolean highRes;
+      int pzoptLodShift; // pzopt: farLod, the texture's size shift (its viewport, in texels, is that much smaller)
       int playerIndex;
       int z;
       int firstSquare;
@@ -836,7 +838,7 @@ public final class IsoPuddles {
          if (this.highRes) {
             GL11.glViewport(0, (this.renderChunkBottom - 512 - (this.z - this.renderChunkMinZ) * 192) * 2, this.renderChunkWidth, 1024);
          } else {
-            GL11.glViewport(0, this.renderChunkBottom - 512 - (this.z - this.renderChunkMinZ) * 192, this.renderChunkWidth, 512);
+            GL11.glViewport(0, this.renderChunkBottom - 512 - (this.z - this.renderChunkMinZ) * 192 >> this.pzoptLodShift, this.renderChunkWidth >> this.pzoptLodShift, 512 >> this.pzoptLodShift); // pzopt: farLod, in the reduced texture's texels
          }
 
          int shaderID = IsoPuddles.getInstance().effect.getID();
@@ -854,7 +856,7 @@ public final class IsoPuddles {
             } else {
                GL20.glUniform4f(waterOffset, offsetX - 90000.0F, offsetY - 640000.0F, this.renderChunkWidth, 512.0F);
                int waterViewport = GL20.glGetUniformLocation(shaderID, "WViewport");
-               GL20.glUniform4f(waterViewport, 0.0F, this.renderChunkBottom - 512 - (this.z - this.renderChunkMinZ) * 192, this.renderChunkWidth, 512.0F);
+               GL20.glUniform4f(waterViewport, 0.0F, this.renderChunkBottom - 512 - (this.z - this.renderChunkMinZ) * 192 >> this.pzoptLodShift, this.renderChunkWidth >> this.pzoptLodShift, 512 >> this.pzoptLodShift); // pzopt: farLod, the viewport as set above
             }
          }
 

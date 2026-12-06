@@ -487,6 +487,7 @@ public final class WorldStreamer {
             assert !this.jobQueue.contains(chunk);
             assert !this.jobList.contains(chunk);
             pzopt.Stats.onEnqueued(chunk);
+            pzopt.GenGpu.request(wx, wy); // pzopt: genNoiseGpu (mc-gen), the chunk's generation block asked of the GPU ahead of the load
             this.jobQueue.add(chunk);
             pzopt.StreamerWake.signal();
          }

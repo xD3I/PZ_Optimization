@@ -627,7 +627,7 @@ public final class TextureDraw {
             }
 
             if (this.drawer instanceof ShaderUniformSetter uniforms) {
-               if (pzopt.UniformCache.ON) { // pzopt: uniformCache
+               if (pzopt.UniformCache.ON && !pzopt.UniformCache.off) { // pzopt: uniformCache (off: the off half of a devGlAlternate run)
                   uniforms.pzoptInvokeAllCached(); // pzopt
                } else { // pzopt
                   uniforms.invokeAll();
@@ -810,11 +810,16 @@ public final class TextureDraw {
          case FBORenderChunkEnd:
             if (pzopt.DrawStats.ON) pzopt.DrawStats.bakeEnd(); // pzopt: instrumented runs, draw-call census
             pzopt.Sway.chunkEnd(this); // pzopt: foliage sway, the bake's tile marks, back to one draw buffer while the chunk's FBO is still bound
+            zombie.iso.fboRenderChunk.FBORenderChunk pzoptCullRc = FBORenderChunkManager.instance.renderThreadCurrent; // pzopt: compositeCull, the texture this bake wrote
             FBORenderChunkManager.instance.renderThreadChunkEnd();
+            pzopt.Cull.chunkEnd(pzoptCullRc); // pzopt: compositeCull, its mask is stale (recomputed before the composite)
+            if (pzopt.FarLod.ON) pzopt.FarLod.chunkEndRender(); // pzopt: farLod, the texture units' LOD bias back to 0
             break;
          case FBORenderChunkStart:
             if (pzopt.DrawStats.ON) pzopt.DrawStats.bakeStart(); // pzopt: instrumented runs, draw-call census
             FBORenderChunkManager.instance.renderThreadChunkStart(this.a, this.b == 1);
+            pzopt.Cull.chunkStart(this.b == 1); // pzopt: compositeCull census, the fragments this bake writes
+            if (pzopt.FarLod.ON) pzopt.FarLod.chunkStartRender(); // pzopt: farLod, a reduced texture's viewport (the projection stays in the nominal units)
             pzopt.Sway.chunkStart(this.b == 1); // pzopt: foliage sway, this texture's sway attributes (cleared with the bake)
             pzopt.GroundBake.chunkStart(); // pzopt: ground and grass, the floor variant's world mapping for this texture
             break;

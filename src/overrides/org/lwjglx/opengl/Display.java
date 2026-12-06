@@ -155,6 +155,7 @@ public class Display {
       GLFW.glfwWindowHint(139271, bDebug ? 1 : 0);
       pzopt.Hdr.windowHints(); // pzopt: HDR output, an FP16 default framebuffer
       pzopt.CoreGl.windowHints(); // pzopt: macGlCore, an OpenGL 4.1 core context on macOS
+      pzopt.GlContext.windowHints(); // pzopt: glNoError, a no-error context (KHR_no_error) when the key asks for one
       // pzopt: create the window at the size and mode the game asks for a moment later (Core.width x Core.height,
       // fullscreen per the option) instead of the shim's 640x480 placeholder that Core.setDisplayModeInternal
       // resizes. Under NVIDIA PRIME render offload on XWayland (Dell GTX 960M, 2026-09-22) the GL drawable kept the
@@ -202,6 +203,9 @@ public class Display {
       if (Display.Window.handle == 0L && pzopt.CoreGl.retryWithoutCore()) { // pzopt: macGlCore, no core context: the stock legacy one
          Display.Window.handle = GLFW.glfwCreateWindow(gameWindowMode.getWidth(), gameWindowMode.getHeight(), windowTitle, pzoptMonitor, 0L); // pzopt
       } // pzopt
+      if (Display.Window.handle == 0L && pzopt.GlContext.retryWithoutNoError()) { // pzopt: glNoError, no window with it: the stock context
+         Display.Window.handle = GLFW.glfwCreateWindow(gameWindowMode.getWidth(), gameWindowMode.getHeight(), windowTitle, pzoptMonitor, 0L); // pzopt
+      } // pzopt
       if (Display.Window.handle != 0L && pzopt.Hdr.devFailWindow()) { // pzopt: devHdrWindowFail, the failure below on any machine
          GLFW.glfwDestroyWindow(Display.Window.handle); // pzopt
          Display.Window.handle = 0L; // pzopt
@@ -244,7 +248,8 @@ public class Display {
       GLFW.glfwSetWindowPos(Display.Window.handle, displayX, displayY);
       GLFW.glfwShowWindow(Display.Window.handle);
       GLFW.glfwMakeContextCurrent(Display.Window.handle);
-      capabilities = pzopt.CoreGl.capabilities(GL.createCapabilities()); // pzopt: macGlCore, the shim's function table on a core context
+      capabilities = pzopt.GlCensus.capabilities(pzopt.CoreGl.capabilities(GL.createCapabilities())); // pzopt: macGlCore, the shim's function table on a core context; devGlCensus, counting entry points (dev)
+      pzopt.GlContext.created(); // pzopt: glNoError / shaderParallelCompile, what the context really is
       pzopt.Hdr.windowCreated(Display.Window.handle); // pzopt: HDR output, tag the surface with an HDR image description
       GLFW.glfwSwapInterval(0);
       GL11.glClearColor(0.0F, 0.0F, 0.0F, 1.0F);
@@ -453,6 +458,7 @@ public class Display {
    public static void swapBuffers() throws LWJGLException {
       pzopt.CoreGl.frame(); // pzopt: macGlCore counters / dev GL error trace
       pzopt.FrameCapture.beforeSwap(); // pzopt: devCapture, the frame sequence rig
+      pzopt.Cull.beforeSwap(); // pzopt: compositeCull dev rigs, the presented frame's cycle entry and the picture check
       pzopt.Hdr.beforeSwap(); // pzopt: HDR output, encode the frame for the HDR surface
       if (pzopt.HdrMac.present(Display.Window.handle)) { // pzopt: HDR output on macOS, presented through an EDR Metal layer
          return;

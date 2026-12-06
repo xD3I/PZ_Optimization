@@ -51,12 +51,20 @@ import zombie.core.textures.TextureDraw;
  * <p>{@code devGlAlternate=<ms>}: the keys listed in {@code devGlAlternateKeys} switch off and on (ABBA) within one run, and
  * the GPU sections {@code composite} / {@code vispoly} carry {@code .on} / {@code .off} ({@code gpuSections=true}: GPU
  * time and the render thread's time between the markers, {@code harness/glab.py}).
+ *
+ * <p>{@code devMdiCycle=off,k16,k1,...} (2026-11-28, the vertex-pull pass): with devGlAlternate, one composite variant per
+ * period in the listed order ({@link #VARIANT_NAMES}: grouping 16 or 1, switch with textureGrad or implicit derivatives, sampler
+ * objects or the textures' own state, the stock GLSL 1.20 fragment shader, no reads, colour only, no fragment depth, direct
+ * multi-draw); the composite section gets {@code .<variant>}. On the desktop (RTX 4090) the 16-texture form was 0.2-0.3 ms
+ * of GPU a frame cheaper than stock and one draw per texture was not: stock-like composite tails (p99 ~3 ms vs ~1 ms).
  */
 public final class GlModern {
    private GlModern() {
    }
 
    private static final int K = Math.max(1, Math.min(16, Config.DEV_MDI_K)); // textures a multi-draw call (units 0..K-1 colour, K..2K-1 depth)
+   /** devMdiCycle's variant names (index = VARIANTS index); "off" is the stock composite. */
+   static final String[] VARIANT_NAMES = {"k16", "k16i", "k1", "k1ns", "fs120", "flat", "color", "nofd", "k16d", "k2", "k4", "k8", "kall"};
    private static final int REC_FLOATS = 12; // vec4 rect (x0, y0, x2, y2), vec4 uv (u start, v start, u end, v end), vec4 (chunkDepth, 0, 0, 0)
    private static final int MAX_RECS = 4096;
    // record buffer slots, one a frame round robin, written through a persistent coherent mapping: 8 slots against the
@@ -110,6 +118,11 @@ public final class GlModern {
    private static long t0;
    private static int phaseFrame = Integer.MIN_VALUE;
    private static boolean phaseOff;
+   // devMdiCycle (2026-11-28, the vertex-pull pass): compositeMdi variants one per devGlAlternate period, in the listed
+   // order (-1 = off, the stock composite); the GPU section "composite" gets .<variant name>
+   private static final int[] CYCLE = parseCycle(Config.DEV_MDI_CYCLE);
+   private static final boolean CYCLE_ON = ALT && CYCLE.length > 0;
+   private static int cycleIdx;
 
    /** Game thread: false in the off half of this frame (ABBA every devGlAlternate ms from the first call). */
    private static boolean phaseOn() {
@@ -126,13 +139,84 @@ public final class GlModern {
          }
          long period = (now - t0) / Config.DEV_GL_ALTERNATE;
          phaseOff = ((period + 1L) >> 1 & 1L) == 1L;
+         if (CYCLE_ON) {
+            cycleIdx = CYCLE[(int)(period % CYCLE.length)];
+         }
       }
       return !phaseOff;
    }
 
+   /** Whether devGlAlternateKeys lists {@code key}. */
+   public static boolean altKey(String key) {
+      return ALT && ("," + Config.DEV_GL_ALTERNATE_KEYS.replace(" ", "") + ",").contains("," + key + ",");
+   }
+
+   private static volatile long clockT0;
+
+   /**
+    * Any thread: the ABBA half by the wall clock (true = on), for keys the render thread switches itself per frame
+    * (ringSharedIndex, devRingPad, uniformCache; 2026-12-05). Its own epoch, logged once in the form harness scripts read.
+    */
+   public static boolean clockPhaseOn() {
+      return !ALT || (clockPeriod() + 1L >> 1 & 1L) == 0L;
+   }
+
+   /** The wall-clock period index of {@link #clockPhaseOn} (-1 without devGlAlternate). */
+   public static long clockPeriod() {
+      if (!ALT) {
+         return -1L;
+      }
+      long now = System.currentTimeMillis();
+      long t = clockT0;
+      if (t == 0L) {
+         synchronized (GlModern.class) {
+            if (clockT0 == 0L) {
+               clockT0 = now;
+               Log.info("gl modern: render-thread keys of " + Config.DEV_GL_ALTERNATE_KEYS + " alternate every " + Config.DEV_GL_ALTERNATE + " ms from epoch_ms " + now + " (on first)");
+            }
+            t = clockT0;
+         }
+      }
+      return (now - t) / Config.DEV_GL_ALTERNATE;
+   }
+
+   /** Game thread, devMdiCycle: this frame's variant (-1 = the stock composite). */
+   private static int cycleVariant() {
+      phaseOn();
+      return cycleIdx;
+   }
+
+   private static int[] parseCycle(String spec) {
+      if (spec == null || spec.isBlank()) {
+         return new int[0];
+      }
+      String[] parts = spec.replace(" ", "").split(",");
+      int[] out = new int[parts.length];
+      int n = 0;
+      for (String p : parts) {
+         if (p.equals("off")) {
+            out[n++] = -1;
+            continue;
+         }
+         int v = -2;
+         for (int i = 0; i < VARIANT_NAMES.length; i++) {
+            if (VARIANT_NAMES[i].equals(p)) {
+               v = i;
+            }
+         }
+         if (v == -2) {
+            Log.warn("gl modern: devMdiCycle: unknown variant " + p + " (known: off, " + String.join(", ", VARIANT_NAMES) + ")");
+            continue;
+         }
+         out[n++] = v;
+      }
+      return java.util.Arrays.copyOf(out, n);
+   }
+
    /** Game thread: the composite goes through the multi-draw path this frame. */
    public static boolean mdiNow() {
-      return (Config.COMPOSITE_MDI || ALT_MDI) && Overrides.enabled() && available() && stockComposite() && (!ALT_MDI || phaseOn());
+      return (Config.COMPOSITE_MDI || ALT_MDI || CYCLE_ON) && Overrides.enabled() && available() && stockComposite()
+         && (CYCLE_ON ? cycleVariant() >= 0 : !ALT_MDI || phaseOn());
    }
 
    /** Game thread: DSA for the vision cone this frame (the render thread follows the marker {@link #frameMarker} queues). */
@@ -142,6 +226,10 @@ public final class GlModern {
 
    /** A GPU section's name with this frame's half when its key alternates (unchanged otherwise). */
    public static String section(String base, boolean dsaSection) {
+      if (!dsaSection && CYCLE_ON) {
+         int v = cycleVariant();
+         return base + "." + (v < 0 ? "off" : VARIANT_NAMES[v]);
+      }
       if (dsaSection ? !ALT_DSA : !ALT_MDI) {
          return base;
       }
@@ -235,16 +323,20 @@ public final class GlModern {
       Texture[] color = new Texture[64];
       Texture[] depth = new Texture[64];
       byte[] filter = new byte[64]; // bit 0 mipmapped min filter, bit 1 linear mag filter
+      int[] index = new int[64]; // devMdiMask: the FBORenderChunk's pool index (pzopt.Cull's mask slot), -1 unknown
       int n;
+      int variant; // index into VARIANTS (devMdiCycle) or DEFAULT_VARIANT
 
-      void add(float x0, float y0, float x2, float y2, Texture tex, Texture depthTex, float chunkDepth, boolean mip, boolean magLinear) {
+      void add(float x0, float y0, float x2, float y2, Texture tex, Texture depthTex, float chunkDepth, boolean mip, boolean magLinear, int poolIndex) {
          if (this.n == this.color.length) {
             int cap = this.n * 2;
             this.recs = java.util.Arrays.copyOf(this.recs, cap * REC_FLOATS);
             this.color = java.util.Arrays.copyOf(this.color, cap);
             this.depth = java.util.Arrays.copyOf(this.depth, cap);
             this.filter = java.util.Arrays.copyOf(this.filter, cap);
+            this.index = java.util.Arrays.copyOf(this.index, cap);
          }
+         this.index[this.n] = poolIndex;
          float us = tex.getXStart();
          float ue = tex.getXEnd();
          if (tex.flip) { // the ring buffer swaps u0 / u1 and u2 / u3 of a flipped texture
@@ -300,7 +392,12 @@ public final class GlModern {
 
    /** Game thread: one chunk-level texture (the quad SpriteRenderer.render would have drawn). */
    public static void add(float x, float y, float w, float h, Texture tex, Texture depthTex, float chunkDepth, boolean mip, boolean magLinear) {
-      building.add(x, y, x + w, y + h, tex, depthTex, chunkDepth, mip, magLinear);
+      building.add(x, y, x + w, y + h, tex, depthTex, chunkDepth, mip, magLinear, -1);
+   }
+
+   /** Game thread: as above, with the FBORenderChunk's pool index (devMdiMask reads pzopt.Cull's mask of that slot). */
+   public static void add(float x, float y, float w, float h, Texture tex, Texture depthTex, float chunkDepth, boolean mip, boolean magLinear, int poolIndex) {
+      building.add(x, y, x + w, y + h, tex, depthTex, chunkDepth, mip, magLinear, poolIndex);
    }
 
    /** Game thread: queue the batch (nothing when empty). */
@@ -313,6 +410,7 @@ public final class GlModern {
          }
          return;
       }
+      b.variant = CYCLE_ON ? Math.max(0, cycleVariant()) : DEFAULT_VARIANT;
       SpriteRenderer.instance.drawGeneric(b);
       mdiFrames++;
       mdiRecs += b.n;
@@ -325,8 +423,7 @@ public final class GlModern {
    private static final boolean DIRECT = Config.DEV_MDI_DIRECT;
    private static final boolean NO_SAMPLER = Config.DEV_MDI_NO_SAMPLER;
    private static int paramLogs;
-   private static int uRecBase;
-   private static int program = -1, uMvp, vao, recBuf, cmdBuf, frameSlot;
+   private static int vao = -1, recBuf, cmdBuf, frameSlot;
    private static final int[] samplers = new int[4];
    private static FloatBuffer recMap;
    private static IntBuffer texIds, samplerIds;
@@ -335,77 +432,162 @@ public final class GlModern {
    private static final FloatBuffer MAT = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer();
    private static boolean failed;
 
-   private static String vertexSource() {
+   // fragment programs of the variants
+   private static final int FS_GRAD = 0; // switch on the slot, textureGrad with the derivatives taken once (the shipped form)
+   private static final int FS_IMPL = 1; // switch on the slot, implicit-derivative texture() (K = 1: no switch, the stock fetches)
+   private static final int FS_FLAT = 2; // no texture read (wrong picture)
+   private static final int FS_COLOR = 3; // colour only, depth = chunkDepth (wrong depth)
+   private static final int FS_NOFD = 4; // both reads, no gl_FragDepth (early depth; wrong depth)
+   private static final int FS_BINDLESS = 6; // texture handles from a second record buffer (ARB_bindless_texture): one multi-draw for every texture
+   private static final int FS_120 = 5; // the stock chunkShader.frag text itself (GLSL 1.20, uniform chunkDepth set per draw)
+
+   private static final class Variant {
+      final String name;
+      final int k; // textures a multi-draw call
+      final int fs;
+      final boolean samplers; // the colour's filters from sampler objects (false: the textures' own state)
+      final boolean direct; // glMultiDrawArrays instead of the indirect form
+      final boolean mask; // devMdiMask (mc-integ): fragments of an empty pzopt.Cull mask cell discarded first (FS_GRAD only)
+      int program = -1, uMvp = -1, uRecBase = -1, uChunkDepth = -1;
+      boolean failed;
+
+      Variant(String name, int k, int fs, boolean samplers, boolean direct) {
+         this(name, k, fs, samplers, direct, false);
+      }
+
+      Variant(String name, int k, int fs, boolean samplers, boolean direct, boolean mask) {
+         this.name = name;
+         this.k = k;
+         this.fs = fs;
+         this.samplers = samplers;
+         this.direct = direct;
+         this.mask = mask && fs == FS_GRAD && k > 1;
+      }
+   }
+
+   private static final Variant[] VARIANTS = {
+      new Variant("k16", 16, FS_GRAD, true, false),
+      new Variant("k16i", 16, FS_IMPL, true, false),
+      new Variant("k1", 1, FS_IMPL, true, false),
+      new Variant("k1ns", 1, FS_IMPL, false, false),
+      new Variant("fs120", 1, FS_120, true, false),
+      new Variant("flat", 16, FS_FLAT, true, false),
+      new Variant("color", 1, FS_COLOR, true, false),
+      new Variant("nofd", 1, FS_NOFD, true, false),
+      new Variant("k16d", 16, FS_GRAD, true, true),
+      // 2026-12-05 (package draws): the draw-count slope (2, 4, 8 textures a multi-draw) and the whole composite as ONE
+      // multi-draw through bindless texture handles (Sodium's region arena: no 16-texture limit, no binds)
+      new Variant("k2", 2, FS_GRAD, true, false),
+      new Variant("k4", 4, FS_GRAD, true, false),
+      new Variant("k8", 8, FS_GRAD, true, false),
+      new Variant("kall", MAX_RECS, FS_BINDLESS, true, false),
+      // DEFAULT_VARIANT: compositeMdi / devGlAlternate without a cycle, as the dev keys say
+      new Variant(Config.DEV_MDI_MASK ? "mdimask" : "mdi", K, Config.DEV_MDI_FS_FLAT ? FS_FLAT : K == 1 ? FS_IMPL : FS_GRAD, !NO_SAMPLER, DIRECT, Config.DEV_MDI_MASK)};
+   private static final int DEFAULT_VARIANT = VARIANTS.length - 1;
+
+   private static String vertexSource(boolean bindless) {
+      return vertexSource(bindless, false);
+   }
+
+   private static String vertexSource(boolean bindless, boolean mask) {
       return "#version 460\n"
+         + (mask ? "flat out ivec2 maskOrg;\n" : "") // devMdiMask: the record's mask origin in pzopt.Cull's atlas (misc.y, misc.z; x < 0: no mask)
          + "struct Rec { vec4 rect; vec4 uv; vec4 misc; };\n"
          + "layout(std430, binding = 7) readonly buffer PzoptChunkRecs { Rec recs[]; };\n"
+         + (bindless ? "layout(std430, binding = 6) readonly buffer PzoptChunkHandles { uvec4 handles[]; };\nflat out uvec4 hnd;\n" : "")
          + "uniform mat4 ModelViewProjection;\n"
          + "uniform int recBase;\n"
          + "out vec2 texCoord;\n"
+         + "out vec4 col;\n" // the stock program's vertex colour (white), read by the fs120 variant only
          + "flat out int slot;\n"
-         + "flat out float chunkDepth;\n"
+         + "flat out float recDepth;\n"
          + "void main() {\n"
          + "   Rec r = recs[recBase + gl_DrawID];\n"
          + "   int c = gl_VertexID == 3 ? 0 : (gl_VertexID == 4 ? 2 : (gl_VertexID == 5 ? 3 : gl_VertexID));\n" // 0,1,2, 0,2,3: the ring buffer's two triangles
          + "   bool left = c == 0 || c == 3;\n"
          + "   bool top = c < 2;\n"
          + "   texCoord = vec2(left ? r.uv.x : r.uv.z, top ? r.uv.y : r.uv.w);\n"
+         + "   col = vec4(1.0);\n"
          + "   slot = gl_DrawID;\n"
-         + "   chunkDepth = r.misc.x;\n"
+         + "   recDepth = r.misc.x;\n"
+         + (mask ? "   maskOrg = ivec2(r.misc.yz);\n" : "")
+         + (bindless ? "   hnd = handles[recBase + gl_DrawID];\n" : "")
          + "   gl_Position = ModelViewProjection * vec4(left ? r.rect.x : r.rect.z, top ? r.rect.y : r.rect.w, 0.0, 1.0);\n"
          + "}\n";
    }
 
-   private static String fragmentSource() {
+   private static String fragmentSource(Variant v) {
+      if (v.fs == FS_120) { // chunkShader.frag as the game ships it
+         return "#version 120\n\nuniform sampler2D DIFFUSE;\nuniform sampler2D DEPTH;\n\nuniform int useTexture = 1;\nuniform float chunkDepth = 0.0;\nvarying vec4 col;\n\n"
+            + "varying vec2 texCoord;\n\nvoid main()\n{\n    vec4 c = vec4(1,1,1,1);\n\n    if(useTexture==1)\n        c = texture2D(DIFFUSE, texCoord.st, 0.0);\n\n"
+            + "    float depthTexel = texture2D(DEPTH, texCoord.st, 0.0).r;\n    gl_FragDepth = chunkDepth + depthTexel;\n    gl_FragColor = c * col;\n}\n";
+      }
+      if (v.fs == FS_BINDLESS) { // the stock composite's two fetches through per-record texture handles
+         return "#version 460\n#extension GL_ARB_bindless_texture : require\nin vec2 texCoord;\nflat in int slot;\nflat in float recDepth;\nflat in uvec4 hnd;\n"
+            + "layout(location = 0) out vec4 fragColor;\nvoid main() {\n   vec4 c = texture(sampler2D(hnd.xy), texCoord, 0.0);\n"
+            + "   float d = texture(sampler2D(hnd.zw), texCoord, 0.0).r;\n   gl_FragDepth = recDepth + d;\n   fragColor = c;\n}\n";
+      }
+      int k = v.k;
       StringBuilder s = new StringBuilder("#version 460\n");
-      s.append("uniform sampler2D DIFFUSE[").append(K).append("];\n");
-      s.append("uniform sampler2D DEPTH[").append(K).append("];\n");
-      s.append("in vec2 texCoord;\nflat in int slot;\nflat in float chunkDepth;\nlayout(location = 0) out vec4 fragColor;\n");
-      if (Config.DEV_MDI_FS_FLAT) { // dev: no texture reads (wrong picture; splits per-pixel from per-draw cost)
+      s.append("uniform sampler2D DIFFUSE[").append(k).append("];\n");
+      s.append("uniform sampler2D DEPTH[").append(k).append("];\n");
+      s.append("in vec2 texCoord;\nflat in int slot;\nflat in float recDepth;\nlayout(location = 0) out vec4 fragColor;\n");
+      if (v.fs == FS_FLAT) { // no texture reads (wrong picture; splits per-pixel from per-draw cost)
          s.append("void main() {\n   vec4 c = vec4(0.5, 0.5, 0.5, 1.0) * float(slot + 1) / 16.0;\n   float d = 0.001;\n   {\n");
-      } else if (K == 1) { // devMdiK=1: the stock composite's fetches, no switch
+      } else if (v.fs == FS_COLOR) {
+         s.append("void main() {\n   vec4 c = texture(DIFFUSE[0], texCoord, 0.0);\n   float d = 0.0;\n   {\n");
+      } else if (v.fs == FS_NOFD) {
          s.append("void main() {\n   vec4 c = texture(DIFFUSE[0], texCoord, 0.0);\n   float d = texture(DEPTH[0], texCoord, 0.0).r;\n   {\n");
+      } else if (k == 1) { // the stock composite's fetches, no switch
+         s.append("void main() {\n   vec4 c = texture(DIFFUSE[0], texCoord, 0.0);\n   float d = texture(DEPTH[0], texCoord, 0.0).r;\n   {\n");
+      } else if (v.fs == FS_IMPL) {
+         s.append("void main() {\n   vec4 c = vec4(0.0);\n   float d = 0.0;\n   switch (slot) {\n");
+         for (int i = 0; i < k; i++) {
+            s.append("   case ").append(i).append(": c = texture(DIFFUSE[").append(i).append("], texCoord, 0.0); d = texture(DEPTH[").append(i).append("], texCoord, 0.0).r; break;\n");
+         }
       } else {
          // derivatives once, outside the switch (textureGrad inside): run glm-ab1 had implicit-derivative fetches inside it,
          // glm-ab2 this form, same GPU cost
+         if (v.mask) { // devMdiMask (mc-integ): pzopt.Cull's mask atlas on unit 2k, its cells a side
+            s.append("uniform sampler2D MASK;\nuniform int grid;\nflat in ivec2 maskOrg;\n");
+         }
          s.append("void main() {\n   vec4 c = vec4(0.0);\n   float d = 0.0;\n   vec2 gx = dFdx(texCoord);\n   vec2 gy = dFdy(texCoord);\n");
+         if (v.mask) { // the derivatives first (a discarded neighbour leaves them undefined), then compositeCull=mdisc's test
+            s.append("   if (maskOrg.x >= 0) {\n      ivec2 cell = clamp(ivec2(floor(texCoord * float(grid))), ivec2(0), ivec2(grid - 1));\n")
+               .append("      if (texelFetch(MASK, maskOrg + cell, 0).r == 0.0) {\n         discard;\n      }\n   }\n");
+         }
          // a constant index per case: correct whatever invocations of different draws share a wave
          s.append("   switch (slot) {\n");
-         for (int i = 0; i < K; i++) {
+         for (int i = 0; i < k; i++) {
             s.append("   case ").append(i).append(": c = textureGrad(DIFFUSE[").append(i).append("], texCoord, gx, gy); d = textureGrad(DEPTH[").append(i)
                .append("], texCoord, gx, gy).r; break;\n");
          }
       }
-      s.append("   }\n   gl_FragDepth = chunkDepth + d;\n   fragColor = c;\n}\n");
+      if (v.fs == FS_NOFD) { // keep the depth fetch alive without writing the fragment depth
+         s.append("   }\n   fragColor = d < -1.0 ? vec4(0.0) : c;\n}\n");
+      } else {
+         s.append("   }\n   gl_FragDepth = recDepth + d;\n   fragColor = c;\n}\n");
+      }
       return s.toString();
    }
 
-   private static boolean init(Texture firstColor) {
+   /** The shared buffers and samplers (once). */
+   private static boolean initShared(Texture firstColor) {
       if (failed) {
          return false;
       }
-      if (program >= 0) {
+      if (vao >= 0) {
          return true;
       }
       try {
-         program = Shaders.program("pzopt_chunkMdi", vertexSource(), fragmentSource());
-         if (program <= 0) {
-            throw new IllegalStateException("program did not link");
-         }
-         uMvp = GL20.glGetUniformLocation(program, "ModelViewProjection");
-         uRecBase = GL20.glGetUniformLocation(program, "recBase");
-         IntBuffer fb = ByteBuffer.allocateDirect(K * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
-         IntBuffer c6 = ByteBuffer.allocateDirect(K * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
-         for (int i = 0; i < K; i++) {
+         IntBuffer fb = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
+         IntBuffer c6 = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
+         for (int i = 0; i < 16; i++) {
             fb.put(0);
             c6.put(6);
          }
          directFirst = fb.flip();
          directCount = c6.flip();
-         for (int i = 0; i < K; i++) {
-            GL41Compat.programUniform1i(program, GL20.glGetUniformLocation(program, "DIFFUSE[" + i + "]"), i);
-            GL41Compat.programUniform1i(program, GL20.glGetUniformLocation(program, "DEPTH[" + i + "]"), K + i);
-         }
          vao = GL45.glCreateVertexArrays();
          recBuf = GL45.glCreateBuffers();
          long recSize = (long)SLOTS * MAX_RECS * REC_FLOATS * 4L;
@@ -423,8 +605,8 @@ public final class GlModern {
          }
          cmds.flip();
          GL45.glNamedBufferStorage(cmdBuf, cmds, 0);
-         texIds = ByteBuffer.allocateDirect(2 * K * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
-         samplerIds = ByteBuffer.allocateDirect(K * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
+         texIds = ByteBuffer.allocateDirect(2 * 16 * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
+         samplerIds = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
          // the colour's wrap / anisotropy as the chunk textures have them (asked once; all are made alike)
          int id = firstColor.getID();
          int wrapS = GL45.glGetTextureParameteri(id, GL11.GL_TEXTURE_WRAP_S);
@@ -441,12 +623,55 @@ public final class GlModern {
             }
             samplers[f] = s;
          }
-         Log.info("gl modern: compositeMdi program " + program + ", " + K + " textures a multi-draw, colour wrap 0x" + Integer.toHexString(wrapS) + "/0x"
-            + Integer.toHexString(wrapT) + " anisotropy " + aniso);
+         Log.info("gl modern: compositeMdi buffers, colour wrap 0x" + Integer.toHexString(wrapS) + "/0x" + Integer.toHexString(wrapT) + " anisotropy " + aniso
+            + (CYCLE_ON ? "; cycling " + Config.DEV_MDI_CYCLE + " every " + Config.DEV_GL_ALTERNATE + " ms" : ""));
          return true;
       } catch (Throwable t) {
          failed = true;
          Log.warn("gl modern: compositeMdi off for the session: " + t);
+         return false;
+      }
+   }
+
+   private static boolean initVariant(Variant v) {
+      if (v.failed) {
+         return false;
+      }
+      if (v.program > 0) {
+         return true;
+      }
+      try {
+         if (v.fs == FS_BINDLESS && !GL.getCapabilities().GL_ARB_bindless_texture) {
+            throw new IllegalStateException("no ARB_bindless_texture");
+         }
+         v.program = Shaders.program("pzopt_chunkMdi_" + v.name, vertexSource(v.fs == FS_BINDLESS, v.mask), fragmentSource(v));
+         if (v.program <= 0) {
+            throw new IllegalStateException("program did not link");
+         }
+         v.uMvp = GL20.glGetUniformLocation(v.program, "ModelViewProjection");
+         v.uRecBase = GL20.glGetUniformLocation(v.program, "recBase");
+         v.uChunkDepth = GL20.glGetUniformLocation(v.program, "chunkDepth");
+         for (int i = 0; i < v.k && v.fs != FS_BINDLESS; i++) {
+            int lc = GL20.glGetUniformLocation(v.program, "DIFFUSE[" + i + "]");
+            int ld = GL20.glGetUniformLocation(v.program, "DEPTH[" + i + "]");
+            if (i == 0 && lc < 0) {
+               lc = GL20.glGetUniformLocation(v.program, "DIFFUSE");
+            }
+            if (i == 0 && ld < 0) {
+               ld = GL20.glGetUniformLocation(v.program, "DEPTH");
+            }
+            GL41Compat.programUniform1i(v.program, lc, i);
+            GL41Compat.programUniform1i(v.program, ld, v.k + i);
+         }
+         if (v.mask) { // devMdiMask: the mask atlas on unit 2k
+            GL41Compat.programUniform1i(v.program, GL20.glGetUniformLocation(v.program, "MASK"), 2 * v.k);
+            GL41Compat.programUniform1i(v.program, GL20.glGetUniformLocation(v.program, "grid"), Cull.MDI_GRID);
+         }
+         Log.info("gl modern: compositeMdi variant " + v.name + " program " + v.program + ", " + v.k + " textures a multi-draw");
+         return true;
+      } catch (Throwable t) {
+         v.failed = true;
+         Log.warn("gl modern: compositeMdi variant " + v.name + " off for the session: " + t);
          return false;
       }
    }
@@ -471,9 +696,11 @@ public final class GlModern {
             b.depth[i].bind();
          }
       }
-      if (!init(b.color[0])) {
+      Variant v = VARIANTS[b.variant];
+      if (!initShared(b.color[0]) || !initVariant(v)) {
          return;
       }
+      int k = v.k;
       if (Config.INSTRUMENT && paramLogs < 3) { // what the textures carry (the stock draw samples them with it)
          paramLogs++;
          int c = b.color[0].getID(), d = b.depth[0] == null ? 0 : b.depth[0].getID();
@@ -483,7 +710,12 @@ public final class GlModern {
             + " size " + GL45.glGetTextureLevelParameteri(c, 0, GL11.GL_TEXTURE_WIDTH) + "x" + GL45.glGetTextureLevelParameteri(c, 0, GL11.GL_TEXTURE_HEIGHT)
             + " format 0x" + Integer.toHexString(GL45.glGetTextureLevelParameteri(c, 0, GL11.GL_TEXTURE_INTERNAL_FORMAT))
             + "; record filter bits " + b.filter[0] + "; depth min 0x" + (d == 0 ? "-" : Integer.toHexString(GL45.glGetTextureParameteri(d, GL11.GL_TEXTURE_MIN_FILTER)))
-            + " format 0x" + (d == 0 ? "-" : Integer.toHexString(GL45.glGetTextureLevelParameteri(d, 0, GL11.GL_TEXTURE_INTERNAL_FORMAT))));
+            + " mag 0x" + (d == 0 ? "-" : Integer.toHexString(GL45.glGetTextureParameteri(d, GL11.GL_TEXTURE_MAG_FILTER)))
+            + " max level " + (d == 0 ? "-" : GL45.glGetTextureParameteri(d, GL12.GL_TEXTURE_MAX_LEVEL))
+            + " compare 0x" + (d == 0 ? "-" : Integer.toHexString(GL45.glGetTextureParameteri(d, 0x884C)))
+            + " format 0x" + (d == 0 ? "-" : Integer.toHexString(GL45.glGetTextureLevelParameteri(d, 0, GL11.GL_TEXTURE_INTERNAL_FORMAT)))
+            + " size " + (d == 0 ? "-" : GL45.glGetTextureLevelParameteri(d, 0, GL11.GL_TEXTURE_WIDTH) + "x" + GL45.glGetTextureLevelParameteri(d, 0, GL11.GL_TEXTURE_HEIGHT))
+            + "; records " + n);
       }
       long t = System.nanoTime();
       // the stock draw's ModelViewProjection (VertexBufferObject.setModelViewProjection)
@@ -495,35 +727,54 @@ public final class GlModern {
          MVP.set(core.projectionMatrixStack.peek()).mul(MV);
       }
       MVP.get(MAT);
+      int maskAtlas = v.mask ? Cull.mdiMaskAtlas() : 0;
+      if (v.mask) { // devMdiMask: this frame's mask origins (read here: pzopt.Cull marks a texture's mask on the render thread)
+         for (int i = 0; i < n; i++) {
+            int mx = maskAtlas > 0 ? Cull.mdiMaskX(b.index[i]) : -1;
+            b.recs[i * REC_FLOATS + 9] = mx;
+            b.recs[i * REC_FLOATS + 10] = mx >= 0 ? Cull.mdiMaskY(b.index[i]) : -1;
+         }
+      }
       // records into this frame's slot
       long slotOff = (long)frameSlot * MAX_RECS * REC_FLOATS * 4L;
       recMap.clear().position(frameSlot * MAX_RECS * REC_FLOATS);
       recMap.put(b.recs, 0, n * REC_FLOATS);
       frameSlot = (frameSlot + 1) % SLOTS;
-      GL20.glUseProgram(program);
-      GL20.glUniformMatrix4fv(uMvp, false, MAT);
+      GL20.glUseProgram(v.program);
+      GL20.glUniformMatrix4fv(v.uMvp, false, MAT);
       GL30.glBindBufferRange(GL43.GL_SHADER_STORAGE_BUFFER, 7, recBuf, slotOff, (long)n * REC_FLOATS * 4L);
       GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, cmdBuf);
       GL30.glBindVertexArray(vao);
-      for (int g = 0; g < n; g += K) {
-         int m = Math.min(K, n - g);
+      if (v.fs == FS_BINDLESS) {
+         drawBindless(b, n, v);
+         k = 0;
+      }
+      if (v.mask) { // devMdiMask: the atlas on unit 2k for the whole batch (no sampler there: texelFetch only)
+         GL33.glBindSampler(2 * k, 0);
+         GL45.glBindTextureUnit(2 * k, maskAtlas);
+      }
+      for (int g = 0; g < n && k > 0; g += k) {
+         int m = Math.min(k, n - g);
          texIds.clear();
          samplerIds.clear();
-         for (int i = 0; i < K; i++) { // units of a short last group: 0 (unused by its draws)
+         for (int i = 0; i < k; i++) { // units of a short last group: 0 (unused by its draws)
             texIds.put(i < m ? b.color[g + i].getID() : 0);
             samplerIds.put(i < m ? samplers[b.filter[g + i]] : 0);
          }
-         for (int i = 0; i < K; i++) {
+         for (int i = 0; i < k; i++) {
             texIds.put(i < m && b.depth[g + i] != null ? b.depth[g + i].getID() : 0);
          }
          texIds.flip();
          samplerIds.flip();
-         GL44.glBindTextures(0, texIds); // colour 0..K-1, depth K..2K-1: one call
-         if (!NO_SAMPLER) {
+         GL44.glBindTextures(0, texIds); // colour 0..k-1, depth k..2k-1: one call
+         if (v.samplers) {
             GL44.glBindSamplers(0, samplerIds);
          }
-         GL20.glUniform1i(uRecBase, g);
-         if (DIRECT) { // devMdiDirect: the same batch as a direct multi-draw (no indirect argument fetch)
+         GL20.glUniform1i(v.uRecBase, g);
+         if (v.uChunkDepth >= 0) { // fs120: the stock program's chunkDepth uniform (k = 1)
+            GL20.glUniform1f(v.uChunkDepth, b.recs[g * REC_FLOATS + 8]);
+         }
+         if (v.direct) { // the same batch as a direct multi-draw (no indirect argument fetch)
             directFirst.limit(m);
             directCount.limit(m);
             GL14.glMultiDrawArrays(GL11.GL_TRIANGLES, directFirst, directCount);
@@ -537,8 +788,13 @@ public final class GlModern {
       GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, 0);
       GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 7, 0);
       // the textures stay bound (the next draws bind what they read; a deleted texture unbinds itself); the samplers go,
-      // they would override the textures' own filters for every later draw on units 0..K-1
-      GL44.nglBindSamplers(0, K, 0L);
+      // they would override the textures' own filters for every later draw on units 0..k-1
+      if (v.samplers && k > 0) {
+         GL44.nglBindSamplers(0, k, 0L);
+      }
+      if (v.fs == FS_BINDLESS) {
+         GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 6, 0);
+      }
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
       ShaderHelper.forgetCurrentlyBound();
       ShaderHelper.glUseProgramObjectARB(0);
@@ -560,4 +816,60 @@ public final class GlModern {
    }
 
    private static long rtNs;
+
+   // ---- kall: texture handles (ARB_bindless_texture), render thread ----
+   // A handle makes its texture's parameters immutable (the stock composite's glTexParameteri on it then fails with
+   // GL_INVALID_OPERATION and changes nothing), so this is a measuring variant: at a fixed zoom the filters never change.
+   private static final java.util.HashMap<Integer, long[]> handles = new java.util.HashMap<>(); // texture id -> {plain, sampler 0..3}
+   private static int hndBuf;
+   private static IntBuffer hndMap;
+   private static long handlesMade;
+
+   private static long handle(int tex, int filter) {
+      long[] h = handles.get(tex);
+      if (h == null) {
+         handles.put(tex, h = new long[5]);
+      }
+      int slot = filter < 0 ? 0 : 1 + filter;
+      if (h[slot] == 0L) {
+         long v = filter < 0 ? org.lwjgl.opengl.ARBBindlessTexture.glGetTextureHandleARB(tex)
+            : org.lwjgl.opengl.ARBBindlessTexture.glGetTextureSamplerHandleARB(tex, samplers[filter]);
+         org.lwjgl.opengl.ARBBindlessTexture.glMakeTextureHandleResidentARB(v);
+         h[slot] = v;
+         handlesMade++;
+      }
+      return h[slot];
+   }
+
+   /** Render thread (TextureID.destroy): this texture's handles die with it. */
+   public static void textureDestroyed(int id) {
+      if (!handles.isEmpty()) {
+         handles.remove(id);
+      }
+   }
+
+   private static void drawBindless(Batch b, int n, Variant v) {
+      if (hndBuf == 0) {
+         hndBuf = GL45.glCreateBuffers();
+         long size = (long)SLOTS * MAX_RECS * 16L;
+         int flags = GL30.GL_MAP_WRITE_BIT | GL44.GL_MAP_PERSISTENT_BIT | GL44.GL_MAP_COHERENT_BIT;
+         GL45.glNamedBufferStorage(hndBuf, size, flags);
+         hndMap = GL45.glMapNamedBufferRange(hndBuf, 0L, size, flags).order(ByteOrder.nativeOrder()).asIntBuffer();
+         Log.info("gl modern: compositeMdi kall, texture handles on");
+      }
+      int slot = (frameSlot + SLOTS - 1) % SLOTS; // the slot drawBatch just filled
+      int o = slot * MAX_RECS * 4;
+      for (int i = 0; i < n; i++) {
+         long c = handle(b.color[i].getID(), b.filter[i]);
+         long d = b.depth[i] == null ? c : handle(b.depth[i].getID(), -1);
+         hndMap.put(o++, (int)c);
+         hndMap.put(o++, (int)(c >>> 32));
+         hndMap.put(o++, (int)d);
+         hndMap.put(o++, (int)(d >>> 32));
+      }
+      GL30.glBindBufferRange(GL43.GL_SHADER_STORAGE_BUFFER, 6, hndBuf, (long)slot * MAX_RECS * 16L, (long)n * 16L);
+      GL20.glUniform1i(v.uRecBase, 0);
+      GL43.glMultiDrawArraysIndirect(GL11.GL_TRIANGLES, 0L, n, 16);
+      mdiCalls++;
+   }
 }

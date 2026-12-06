@@ -52,6 +52,7 @@ public final class ZombieLadder {
    private static volatile boolean floorFrame;
    private static volatile boolean tiersFrame = true;
    private static volatile boolean offFrame;
+   private static volatile boolean unseenFrame; // zombieUnseenMin (mc-entcull): the on-screen unseen zombies take zombieUnseenTier this frame
    private static volatile boolean latchFrame;
    /** adjust() has work this frame: a mode or the latch */
    private static volatile boolean anyFrame;
@@ -87,7 +88,7 @@ public final class ZombieLadder {
    private static boolean announced;
 
    public static boolean active() {
-      return (Config.ZOMBIE_LADDER || Config.ZOMBIE_RATE_FLOOR || Config.ZOMBIE_OFFSCREEN_MIN || Config.ZOMBIE_TIER_LATCH || Config.DEV_LADDER_FORCE_TIER >= 0 || Config.ZOMBIE_SEPARATE_SCALE || Config.ZOMBIE_GROUP_TICK) && Overrides.enabled() && !GameServer.server && !GameClient.client;
+      return (Config.ZOMBIE_LADDER || Config.ZOMBIE_RATE_FLOOR || Config.ZOMBIE_OFFSCREEN_MIN || Config.ZOMBIE_UNSEEN_MIN || Config.ZOMBIE_TIER_LATCH || Config.DEV_LADDER_FORCE_TIER >= 0 || Config.ZOMBIE_SEPARATE_SCALE || Config.ZOMBIE_GROUP_TICK) && Overrides.enabled() && !GameServer.server && !GameClient.client;
    }
 
    /** pzopt.ZombieLod: zombieLadder drives the 3D-model cap (its last segment) instead of zombieLodDynamic's controller. */
@@ -201,7 +202,7 @@ public final class ZombieLadder {
          int prevF = z.pzoptLadderFrame == frame - 1L ? z.pzoptLadderPrev : -1;
          return LEVELS[latch(prevF, target, minSim.ordinal(), true, frame, z.getID())];
       }
-      if (drawn && target == FULL && distance > Config.ZOMBIE_LADDER_NEAR && (ladderFrame || floorFrame || offFrame)) {
+      if (drawn && target == FULL && distance > Config.ZOMBIE_LADDER_NEAR && (ladderFrame || floorFrame || offFrame || unseenFrame)) {
          if (z.pzoptLadderSeen == cullStamp) { // on screen in the last cull pass: a drawn 3D zombie
             int drop = 0;
             if (ladderFrame && z.pzoptLadderStamp == cullStamp) {
@@ -211,6 +212,9 @@ public final class ZombieLadder {
                drop = ladderFrame ? Math.min(drop, floorDrop) : floorDrop;
             }
             target = Math.max(minSim.ordinal(), FULL - drop);
+         } else if (unseenFrame && z.pzoptEcUnseen == EntCull.stamp()) { // zombieUnseenMin (mc-entcull): inside the screen rectangle, left without a model by the last cull pass (out of sight)
+            target = Math.max(minSim.ordinal(), Config.ZOMBIE_UNSEEN_TIER);
+         } else if (Config.DEV_OFFSCREEN_NOT_UNSEEN && z.pzoptEcUnseen == EntCull.stamp()) { // dev (mc-entcull): the off-screen rung without its on-screen unseen part
          } else if (offFrame || ladderFrame && offPicked(z.getID(), offPermille)) { // off screen
             target = Math.max(minSim.ordinal(), Config.ZOMBIE_OFFSCREEN_TIER);
          }
@@ -240,6 +244,7 @@ public final class ZombieLadder {
          ladderFrame = false;
          floorFrame = false;
          offFrame = false;
+         unseenFrame = false;
          latchFrame = false;
          forceFrame = false;
          sepFrame = false;
@@ -288,7 +293,8 @@ public final class ZombieLadder {
       forceFrame = Config.DEV_LADDER_FORCE_TIER >= 0 && LadderAb.on(LadderAb.FORCE);
       sepFrame = Config.ZOMBIE_SEPARATE_SCALE && LadderAb.on(LadderAb.SEPARATE);
       groupFrame = Config.ZOMBIE_GROUP_TICK && LadderAb.on(LadderAb.GROUP);
-      anyFrame = ladderFrame || floorFrame || offFrame || latchFrame || forceFrame;
+      unseenFrame = EntCull.unseenTierFrame();
+      anyFrame = ladderFrame || floorFrame || offFrame || unseenFrame || latchFrame || forceFrame;
       if (now - lastLogNs >= LOG_NS) {
          lastLogNs = now;
          Log.info(describe());
@@ -450,6 +456,9 @@ public final class ZombieLadder {
 
    /** The scheduler's fill (game thread, every object, in the set's order): what the latch reads next frame, the census. */
    public static void fill(IsoMovingObject o, UpdateSchedulerSimulationLevel sim, long frame) {
+      if (EntCull.CENSUS && o instanceof IsoZombie ecZombie) { // devEntCullCensus (mc-entcull): the tier and the update frame
+         EntCull.filed(ecZombie, sim.ordinal(), frame);
+      }
       if (!track || !(o instanceof IsoZombie z)) {
          return;
       }

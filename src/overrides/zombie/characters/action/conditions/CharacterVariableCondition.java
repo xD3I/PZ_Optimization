@@ -385,6 +385,11 @@ public final class CharacterVariableCondition implements IActionCondition {
       return pzoptSnapshotValue(lookup, owner, false);
    }
 
+   /** pzopt: actionEvalChange mode 2 (mc-entity), the evaluating thread: this operand's value through the thread's table. */
+   public static Object pzoptMemoRead(Object lookup, IAnimationVariableSource owner, pzopt.EvalMemo.M m) { // pzopt
+      return ((CharacterVariableCondition.CharacterVariableLookup)lookup).pzoptMemoValue(owner, m); // pzopt
+   } // pzopt
+
    /**
     * pzopt: {@code directGameVariables} = the owner's action-state container holds no state variables at all, so no
     * state can shadow a game variable and the operand resolves straight to the character's own slot array. Stock's
@@ -431,6 +436,7 @@ public final class CharacterVariableCondition implements IActionCondition {
       byte pzoptPure; // pzopt: actionEvalParallel, 0 unknown, 1 = pure callback (allowlist), -1 = snapshot before the batch
       private AnimationVariableHandle pzoptHandle; // pzopt: the reference's handle, allocated from the same pool, once
       private byte pzoptDirect; // pzopt: 0 unknown, 1 = no sub-variable source (handle path), -1 = use the reference
+      private int pzoptVarId; // pzopt: actionEvalChange (mc-entity), this operand's variable number in pzopt.EvalMemo (0 = not asked yet, -1 = never kept)
 
       /**
        * pzopt: the owner's slot for this operand. Stock re-derives it per call: a blank test that scans the name, the
@@ -480,6 +486,11 @@ public final class CharacterVariableCondition implements IActionCondition {
       // getter with the same result. Float and string slots keep the print-and-parse path: the parser's own digit
       // arithmetic is not Float.parseFloat, and a string may parse to a number or a boolean.
       public Object pzoptGetValue(IAnimationVariableSource owner) {
+         pzopt.EvalMemo.M pzoptMemo = pzopt.EvalMemo.current(); // pzopt: actionEvalChange (mc-entity), the table of the worker-side evaluation this thread runs
+         if (pzoptMemo != null) { // pzopt
+            return this.pzoptMemoValue(owner, pzoptMemo); // pzopt
+         } // pzopt
+
          java.util.IdentityHashMap<Object, Object> pzoptSnapshot = pzopt.ActionEval.currentSnapshot();
          if (pzoptSnapshot != null) {
             Object snap = pzoptSnapshot.get(this); // pzopt: actionEvalParallel, the value the game thread read before the batch
@@ -491,6 +502,37 @@ public final class CharacterVariableCondition implements IActionCondition {
          IAnimationVariableSlot variableSlot = this.pzoptResolve(owner);
          return variableSlot == null ? null : pzoptReadSlot(variableSlot);
       }
+
+      // pzopt: actionEvalChange (mc-entity). One read per variable per evaluation: the first operand that names a variable
+      // reads it the way pzoptGetValue does (the game thread's snapshot value, else the typed slot read) and leaves the
+      // value in the thread's table under the variable's number; every later operand of the evaluation naming the same
+      // variable of the same source (pzoptSameVariable's notion, case-insensitive) takes it from there. Nothing writes a
+      // character's variables while its transitions evaluate on a worker, so the repeated read would have returned an
+      // equal value.
+      Object pzoptMemoValue(IAnimationVariableSource owner, pzopt.EvalMemo.M m) { // pzopt
+         int id = this.pzoptVarId; // pzopt
+         if (id == 0) { // pzopt
+            id = this.pzoptVarId = pzopt.EvalMemo.id(this.variableReference.getSubVariableSourceName(), this.variableReference.getName()); // pzopt
+         } // pzopt
+         m.asked++; // pzopt
+         if (id > 0 && m.stamp[id] == m.epoch) { // pzopt
+            return m.vals[id]; // pzopt
+         } // pzopt
+         Object value; // pzopt
+         Object snap = m.snapshot != null ? m.snapshot.get(this) : null; // pzopt
+         if (snap != null) { // pzopt
+            value = snap == pzopt.ActionEval.NULL ? null : snap; // pzopt
+         } else { // pzopt
+            IAnimationVariableSlot variableSlot = this.pzoptResolve(owner); // pzopt
+            value = variableSlot == null ? null : pzoptReadSlot(variableSlot); // pzopt
+         } // pzopt
+         m.read++; // pzopt
+         if (id > 0) { // pzopt
+            m.stamp[id] = m.epoch; // pzopt
+            m.vals[id] = value; // pzopt
+         } // pzopt
+         return value; // pzopt
+      } // pzopt
 
       @Override
       public String toString() {

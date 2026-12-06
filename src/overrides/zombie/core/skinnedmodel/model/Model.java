@@ -667,7 +667,7 @@ public final class Model extends Asset {
          float tintR = instData.tintR;
          float tintG = instData.tintG;
          float tintB = instData.tintB;
-         PZGLUtil.checkGLErrorThrow("Model.drawVehicle Enter inst: %s, instTex: %s, slotData: %s", new Object[]{inst, instTex, slotData});
+         if (!pzopt.AllocAb.strings()) PZGLUtil.checkGLErrorThrow("Model.drawVehicle Enter inst: %s, instTex: %s, slotData: %s", new Object[]{inst, instTex, slotData}); // pzopt: allocStrings (mc-alloc) -- the check is compiled off in the game (checkGLErrorThrowInternal(false, ...) returns at once), only its varargs array was left
          GL11.glEnable(2884);
          GL11.glCullFace(inst.modelScript != null && inst.modelScript.invertX ? 1029 : 1028);
          GL11.glEnable(2929);
@@ -799,7 +799,7 @@ public final class Model extends Asset {
 
             PZGLUtil.popMatrix(5888);
             ModelCamera.instance.End();
-            PZGLUtil.checkGLErrorThrow("Model.drawVehicle Exit inst: %s, instTex: %s, slotData: %s", new Object[]{inst, instTex, slotData});
+            if (!pzopt.AllocAb.strings()) PZGLUtil.checkGLErrorThrow("Model.drawVehicle Exit inst: %s, instTex: %s, slotData: %s", new Object[]{inst, instTex, slotData}); // pzopt: allocStrings (mc-alloc) -- the check is compiled off in the game (checkGLErrorThrowInternal(false, ...) returns at once), only its varargs array was left
          }
       }
    }

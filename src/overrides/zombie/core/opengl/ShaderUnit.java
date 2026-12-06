@@ -102,14 +102,29 @@ public final class ShaderUnit {
             DebugType.Shader.error(this.getFileName() + "> Failed to generate shaderID. Shader code:\n" + processedCode);
             return false;
          } else {
-            GL20.glShaderSource(shaderID, pzopt.EntityShadow.devFinal(this.fileName, pzopt.GroundBake.patchShader(this.fileName, pzopt.Sway.recordSource(this.parentProgram, this.fileName, pzopt.Sway.patchShader(this.fileName, pzopt.SpriteFilter.patchShader(this.fileName, pzopt.Ssr.patchShader(this.fileName, pzopt.GodRays.patchChunk(this.fileName, pzopt.Relief.patchComposite(this.fileName, pzopt.CloudShadow.patchShader(this.fileName, pzopt.PixelLight.patchShader(this.fileName, pzopt.Hdr.patchShader(this.fileName, pzopt.Grade.patchShader(this.fileName, pzopt.GodRays.patchShader(this.fileName, pzopt.CarGlass.patchShader(this.fileName, pzopt.EntityShadow.patchShader(this.fileName, pzopt.TileBatch.patchShader(this.fileName, pzopt.Ripples.patchShader(this.fileName, processedCode)))))))))))))))))); // pzopt: ground and grass (outermost but the dev dump: the tile programs' final sources recorded, the natural-ground floor variants given out); foliage sway ( the chunk composites' final sources recorded for their sway twins), the bake tile programs write the sway attributes and the chunk composite looks its texels up through the wind; HDR output, the world composite shader gets its expansion appended (after the colour grade, pzopt.Grade, which follows the god rays, pzopt.GodRays); pixelLight, the chunk composite shader lights each pixel; cloudShadows, the chunk composite shades each pixel under a cloud; relief, the sun / moon relight the direct-sun share by the art's relief (pzopt.Relief); god rays, the chunk composite adds the outdoor haze; reflections, the water shaders look up the scene; sprite filter, the chunk composite's variants per zoom; car glass, the vehicle shaders shade their windows (pzopt.CarGlass); entity shadows, the model shaders shade each pixel by the sun's visibility (pzopt.EntityShadow); puddle ripples (innermost), the puddles' wave normal (pzopt.Ripples)
+            String pzoptSource = pzopt.EntityShadow.devFinal(this.fileName, pzopt.GroundBake.patchShader(this.fileName, pzopt.Sway.recordSource(this.parentProgram, this.fileName, pzopt.Sway.patchShader(this.fileName, pzopt.SpriteFilter.patchShader(this.fileName, pzopt.Ssr.patchShader(this.fileName, pzopt.GodRays.patchChunk(this.fileName, pzopt.Relief.patchComposite(this.fileName, pzopt.CloudShadow.patchShader(this.fileName, pzopt.PixelLight.patchShader(this.fileName, pzopt.Hdr.patchShader(this.fileName, pzopt.Grade.patchShader(this.fileName, pzopt.GodRays.patchShader(this.fileName, pzopt.CarGlass.patchShader(this.fileName, pzopt.EntityShadow.patchShader(this.fileName, pzopt.TileBatch.patchShader(this.fileName, pzopt.Ripples.patchShader(this.fileName, processedCode))))))))))))))))); // pzopt: ground and grass (outermost but the dev dump: the tile programs' final sources recorded, the natural-ground floor variants given out); foliage sway ( the chunk composites' final sources recorded for their sway twins), the bake tile programs write the sway attributes and the chunk composite looks its texels up through the wind; HDR output, the world composite shader gets its expansion appended (after the colour grade, pzopt.Grade, which follows the god rays, pzopt.GodRays); pixelLight, the chunk composite shader lights each pixel; cloudShadows, the chunk composite shades each pixel under a cloud; relief, the sun / moon relight the direct-sun share by the art's relief (pzopt.Relief); god rays, the chunk composite adds the outdoor haze; reflections, the water shaders look up the scene; sprite filter, the chunk composite's variants per zoom; car glass, the vehicle shaders shade their windows (pzopt.CarGlass); entity shadows, the model shaders shade each pixel by the sun's visibility (pzopt.EntityShadow); puddle ripples (innermost), the puddles' wave normal (pzopt.Ripples)
+            GL20.glShaderSource(shaderID, pzoptSource); // pzopt: the patched source, kept for the program cache's key
+            long pzoptT = pzopt.ShaderCensus.now(); // pzopt: instrumented runs, the compile's render-thread time
+            if (!pzopt.ProgramCache.defer(this.parentProgram, shaderID, glType, pzoptSource, this.pzoptAttribKey())) { // pzopt: programCache / shaderParallelCompile, the compile waits for the cache's answer (ShaderProgram.compile)
             GL20.glCompileShader(shaderID);
             ShaderProgram.printLogInfo(shaderID);
+            } // pzopt
+            pzopt.ShaderCensus.unit(this.fileName, pzoptT); // pzopt
             this.glId = shaderID;
             return true;
          }
       }
    }
+
+   /** pzopt: programCache, the attribute bindings attach() makes before the link (part of the cache key). */
+   private String pzoptAttribKey() { // pzopt
+      StringBuilder b = new StringBuilder(); // pzopt
+      for (int i = 0; i < this.attributeLocations.size(); i++) { // pzopt
+         ShaderAttribLocation loc = this.attributeLocations.get(i); // pzopt
+         b.append(loc.index).append('=').append(loc.name).append(';'); // pzopt
+      } // pzopt
+      return b.toString(); // pzopt
+   } // pzopt
 
    public boolean isAttached() {
       return this.isAttached;

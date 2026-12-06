@@ -1772,6 +1772,7 @@ public final class IsoWorld {
    }
 
    public void init() throws FileNotFoundException, IOException, WorldDictionaryException {
+      pzopt.HeapCensus.at("preworld"); // pzopt: devHeapCensus (mc-ferrite), the heap before a world is loaded (menu state); a no-op unless the dev key is set
       boolean isClient = GameClient.client;
       if (!Core.tutorial) {
          this.randomizedBuildingList.add(new RBSafehouse());
@@ -2654,6 +2655,7 @@ public final class IsoWorld {
    public void sceneCullZombies() {
       this.zombieWithModel.clear();
       this.zombieWithoutModel.clear();
+      if (pzopt.EntCull.TRACK) pzopt.EntCull.cullBegin(); // pzopt: mc-entcull (zombieUnseenMin's marks, devEntCullCensus)
 
       for (int n = 0; n < this.currentCell.getZombieList().size(); n++) {
          IsoZombie z = (IsoZombie)this.currentCell.getZombieList().get(n);
@@ -2684,7 +2686,9 @@ public final class IsoWorld {
          } else {
             this.zombieWithoutModel.add(z);
          }
+         if (pzopt.EntCull.TRACK) pzopt.EntCull.culled(z, withModel); // pzopt: mc-entcull, a zombie inside the screen rectangle and out of sight is marked
       }
+      if (pzopt.EntCull.TRACK) pzopt.EntCull.loopEnd(); // pzopt: devEntCullTiming (mc-entcull), the per-zombie loop ends
 
       if (pzopt.Overrides.enabled() && pzopt.Config.ZOMBIE_CULL_SORT_FAST) {
          this.pzoptSortZombiesByScore(); // pzopt: one score per zombie and a primitive sort, the same order as the stable sort below
@@ -2801,6 +2805,7 @@ public final class IsoWorld {
       if (pzopt.ZombieLadder.cullNeeded()) { // pzopt: gtw-ladder, the on-screen stamps and zombieLadder's tier drops of this pass's 3D zombies, nearest first
          pzopt.ZombieLadder.cull(this.zombieWithModel); // pzopt
       } // pzopt
+      if (pzopt.EntCull.TRACK) pzopt.EntCull.cullEnd(); // pzopt: devEntCullCensus (mc-entcull)
    }
 
    public void sceneCullAnimals() {
@@ -3063,6 +3068,15 @@ public final class IsoWorld {
    }
 
    private void renderWeatherFX() {
+      pzopt.VisCensus.begin(pzopt.VisCensus.P_WEATHER); // pzopt: devVisCensus (mc-visible)
+      try { // pzopt
+         this.pzoptRenderWeatherFX(); // pzopt
+      } finally { // pzopt
+         pzopt.VisCensus.end(pzopt.VisCensus.P_WEATHER); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptRenderWeatherFX() { // pzopt: stock renderWeatherFX's body
       this.getCell().getWeatherFX().getDrawer(IsoWeatherFX.cloudId).startFrame();
       this.getCell().getWeatherFX().getDrawer(IsoWeatherFX.fogId).startFrame();
       this.getCell().getWeatherFX().getDrawer(IsoWeatherFX.snowId).startFrame();
@@ -3127,12 +3141,20 @@ public final class IsoWorld {
 
    private void updateWorld() {
       long pzoptCu = pzopt.GtAb.begin(); // pzopt: gtw-islands timers (islCellUpdate, islWorldRest)
+      pzopt.WorldCensus.begin("IsoCell.update"); // pzopt: devWorldCensus
       this.currentCell.update();
+      pzopt.WorldCensus.end(); // pzopt
       pzopt.GtAb.end(pzopt.GtAb.S_ISL_CELL, pzoptCu); // pzopt
       pzoptCu = pzopt.GtAb.begin(); // pzopt
+      pzopt.WorldCensus.begin("IsoRegions.update"); // pzopt: devWorldCensus
       IsoRegions.update();
+      pzopt.WorldCensus.end(); // pzopt
+      pzopt.WorldCensus.begin("HaloTextHelper.update"); // pzopt: devWorldCensus
       HaloTextHelper.update();
+      pzopt.WorldCensus.end(); // pzopt
+      pzopt.WorldCensus.begin("CollisionManager.ResolveContacts"); // pzopt: devWorldCensus
       CollisionManager.instance.ResolveContacts();
+      pzopt.WorldCensus.end(); // pzopt
       pzopt.GtAb.end(pzopt.GtAb.S_ISL_WORLD_REST, pzoptCu); // pzopt
       if (DebugOptions.instance.threadAnimation.getValue()) {
          animationThread = CompletableFuture.runAsync(MovingObjectUpdateScheduler.instance::postupdate);
@@ -3141,7 +3163,9 @@ public final class IsoWorld {
 
          try {
             long pzoptPost = pzopt.GtAb.begin(); // pzopt: devGtAlternate section timer
+            pzopt.WorldCensus.begin("Scheduler.postupdate"); // pzopt: devWorldCensus
             MovingObjectUpdateScheduler.instance.postupdate();
+            pzopt.WorldCensus.end(); // pzopt
             pzopt.GtAb.end(pzopt.GtAb.S_POSTUPDATE, pzoptPost); // pzopt
          } catch (Throwable var5) {
             if (var1 != null) {
@@ -3192,7 +3216,9 @@ public final class IsoWorld {
       AbstractPerformanceProfileProbe var1 = IsoWorld.s_performance.isoWorldUpdate.profile();
 
       try {
+         pzopt.WorldCensus.begin("IsoWorld.update"); // pzopt: devWorldCensus
          this.updateInternal();
+         pzopt.WorldCensus.end(); // pzopt
       } catch (Throwable var7) {
          if (var1 != null) {
             try {
@@ -3240,10 +3266,20 @@ public final class IsoWorld {
          }
       }
 
+      pzopt.WorldCensus.begin("WorldSimulation.update"); // pzopt: devWorldCensus
       WorldSimulation.instance.update();
+      pzopt.WorldCensus.end(); // pzopt
+      pzopt.WorldCensus.begin("HutchManager.updateAll"); // pzopt: devWorldCensus
       HutchManager.getInstance().updateAll();
+      pzopt.WorldCensus.end(); // pzopt
+      pzopt.WorldCensus.begin("ImprovedFog.update"); // pzopt: devWorldCensus
       ImprovedFog.update();
+      pzopt.WorldCensus.end(); // pzopt
+      pzopt.WorldCensus.begin("Helicopter.update"); // pzopt: devWorldCensus
       this.helicopter.update();
+      pzopt.WorldCensus.end(); // pzopt
+      pzopt.WorldCensus.begin("world emitters"); // pzopt: devWorldCensus
+      pzopt.WorldCensus.count(this.currentEmitters.size()); // pzopt
       long currentMS = System.currentTimeMillis();
       if (currentMS - this.emitterUpdateMs >= 30L) {
          this.emitterUpdateMs = currentMS;
@@ -3273,18 +3309,27 @@ public final class IsoWorld {
             n--;
          }
       }
+      pzopt.WorldCensus.end(); // pzopt
 
+      pzopt.WorldCensus.begin("MetaCell.checkTriggers"); // pzopt: devWorldCensus
       if (!GameClient.client && !GameServer.server) {
          IsoMetaCell currentChunk = this.metaGrid.getCurrentCellData();
          if (currentChunk != null) {
             currentChunk.checkTriggers();
          }
       }
+      pzopt.WorldCensus.end(); // pzopt
 
+      pzopt.WorldCensus.begin("WorldSoundManager.initFrame"); // pzopt: devWorldCensus
       WorldSoundManager.instance.initFrame();
+      pzopt.WorldCensus.end(); // pzopt
+      pzopt.WorldCensus.begin("ZombieGroupManager.preupdate"); // pzopt: devWorldCensus
       ZombieGroupManager.instance.preupdate();
+      pzopt.WorldCensus.end(); // pzopt
+      pzopt.WorldCensus.begin("OnceEvery+CollisionManager.init"); // pzopt: devWorldCensus
       OnceEvery.update();
       CollisionManager.instance.initUpdate();
+      pzopt.WorldCensus.end(); // pzopt
       CompletableFuture<Void> thread = null;
       if (DebugOptions.instance.threadWorld.getValue()) {
          thread = CompletableFuture.runAsync(this::updateThread, PZForkJoinPool.commonPool());
@@ -3333,7 +3378,9 @@ public final class IsoWorld {
             var17.close();
          }
       } else {
+         pzopt.WorldCensus.begin("IsoWorld.updateThread"); // pzopt: devWorldCensus
          this.updateThread();
+         pzopt.WorldCensus.end(); // pzopt
       }
 
       AnimationPlayerRecorder.onPostUpdateWorld();

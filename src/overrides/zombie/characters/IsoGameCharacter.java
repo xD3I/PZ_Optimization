@@ -11107,7 +11107,10 @@ public abstract class IsoGameCharacter
                animPlayer.updateBones = true;
                pzopt.AnimParallel.setNoInterpolate(false);
             }
+         } else if (pzopt.EntCull.NO_BONES && pzopt.EntCull.noBones(this, animPlayer)) { // pzopt: unseenNoBones (mc-entcull), a zombie no player sees keeps its model and skips the bone math
+            this.pzoptEcModelUpdate(animPlayer, c.deltaT); // pzopt
          } else {
+            if (animPlayer.pzoptEcStale) { animPlayer.pzoptEcRefresh(); } // pzopt: unseenNoBones, the skipped frames' pose first: the full update keeps it as the bones' previous transforms
             this.legsSprite.modelSlot.Update(c.deltaT);
          }
       } catch (pzopt.AnimParallel.ImpureTouch e) {
@@ -11304,10 +11307,35 @@ public abstract class IsoGameCharacter
       }
    }
 
+   /**
+    * pzopt: unseenNoBones (mc-entcull). The model update of a zombie no player sees: the animation player's non-visual
+    * update (track tick with its events, angles, deferred movement: what stock runs for a zombie without a model, here
+    * with the model's own time step and keyframe interpolation), no bone, model or skin matrices.
+    */
+   private void pzoptEcModelUpdate(AnimationPlayer animPlayer, float deltaT) { // pzopt
+      if (animPlayer.pzoptEcStale) { pzopt.EntCull.skipRun.increment(); } else { pzopt.EntCull.skipStarts.increment(); } // pzopt: devEntCullCensus-free counters (stretch starts)
+      animPlayer.updateBones = false; // pzopt
+      animPlayer.pzoptEcDt = deltaT; // pzopt
+      animPlayer.pzoptEcStale = true; // pzopt
+      try { // pzopt
+         this.legsSprite.modelSlot.Update(deltaT); // pzopt
+      } finally { // pzopt
+         animPlayer.updateBones = true; // pzopt
+      } // pzopt
+   } // pzopt
+
    private void updateModelSlot() {
       try {
          ModelSlot modelSlot = this.legsSprite.modelSlot;
          float animDeltaT = this.getAnimationTimeDelta();
+         if (pzopt.EntCull.NO_BONES) { // pzopt: unseenNoBones (mc-entcull)
+            AnimationPlayer pzoptEcPlayer = this.getAnimationPlayer(); // pzopt
+            if (pzopt.EntCull.noBones(this, pzoptEcPlayer)) { // pzopt
+               this.pzoptEcModelUpdate(pzoptEcPlayer, animDeltaT); // pzopt
+               return; // pzopt
+            } // pzopt
+            if (pzoptEcPlayer.pzoptEcStale) { pzoptEcPlayer.pzoptEcRefresh(); } // pzopt: unseenNoBones, the skipped frames' pose first (previous transforms)
+         } // pzopt
          modelSlot.Update(animDeltaT);
       } catch (Throwable t) {
          ExceptionLogger.logException(t);

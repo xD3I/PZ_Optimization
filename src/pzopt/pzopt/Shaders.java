@@ -8,18 +8,41 @@ final class Shaders {
    }
 
    static int program(String name, String vertexSource, String fragmentSource) {
-      int vs = compile(name, GL20.GL_VERTEX_SHADER, vertexSource);
-      if (vs == 0) {
+      long t0 = ShaderCensus.now();
+      int cached = ProgramCache.loadPair(vertexSource, fragmentSource); // programCache: the linked binary of these sources
+      if (cached > 0) {
+         ShaderCensus.own(name, true, t0);
+         return cached;
+      }
+      // shaderParallelCompile: both compiles are issued before the first status query
+      int vs = GL20.glCreateShader(GL20.GL_VERTEX_SHADER);
+      GL20.glShaderSource(vs, vertexSource);
+      GL20.glCompileShader(vs);
+      int fs = 0;
+      if (GlContext.parallelCompile) {
+         fs = GL20.glCreateShader(GL20.GL_FRAGMENT_SHADER);
+         GL20.glShaderSource(fs, fragmentSource);
+         GL20.glCompileShader(fs);
+      }
+      if (!compiled(name, vs)) {
+         if (fs != 0) {
+            GL20.glDeleteShader(fs);
+         }
          return 0;
       }
-      int fs = compile(name, GL20.GL_FRAGMENT_SHADER, fragmentSource);
       if (fs == 0) {
+         fs = GL20.glCreateShader(GL20.GL_FRAGMENT_SHADER);
+         GL20.glShaderSource(fs, fragmentSource);
+         GL20.glCompileShader(fs);
+      }
+      if (!compiled(name, fs)) {
          GL20.glDeleteShader(vs);
          return 0;
       }
       int program = GL20.glCreateProgram();
       GL20.glAttachShader(program, vs);
       GL20.glAttachShader(program, fs);
+      ProgramCache.beforeLinkPair(program);
       GL20.glLinkProgram(program);
       GL20.glDeleteShader(vs);
       GL20.glDeleteShader(fs);
@@ -28,19 +51,19 @@ final class Shaders {
          GL20.glDeleteProgram(program);
          return 0;
       }
+      ProgramCache.storePair(program);
+      ShaderCensus.own(name, false, t0);
       return program;
    }
 
-   private static int compile(String name, int type, String source) {
-      int shader = GL20.glCreateShader(type);
-      GL20.glShaderSource(shader, source);
-      GL20.glCompileShader(shader);
+   /** The compile status of {@code shader}; a failed one is logged and deleted. */
+   private static boolean compiled(String name, int shader) {
       if (GL20.glGetShaderi(shader, GL20.GL_COMPILE_STATUS) == 0) {
          Log.warn(name + ": shader compile failed: " + GL20.glGetShaderInfoLog(shader, 4096));
          GL20.glDeleteShader(shader);
-         return 0;
+         return false;
       }
-      return shader;
+      return true;
    }
 
    /**

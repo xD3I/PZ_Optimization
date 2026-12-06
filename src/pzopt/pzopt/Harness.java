@@ -799,9 +799,11 @@ public final class Harness {
                Stats.mark("route-start");
                Benchmark.onRouteStart(); // built-in benchmark: the timed window opens
                WaitStats.routeStart(); // devWaitStats (gtw-fanout follow-up)
+               WorldCensus.routeStart(); // devWorldCensus (mc-world): the census restarts with the route
                BatchStats.routeStart(); // devBatchStats (gtw-fanout): the per-site counters restart with the route
                HarnessModLua.routeStart(); // each mod's Lua per frame over the route (pzopt-luaprof.out)
                LuaStream.harnessRouteStart(); // lua-stream: per-step LoadGridsquare / LoadChunk / hand-off, chunk waits, handler census
+               HeapCensus.at("routestart"); // devHeapCensus (mc-ferrite)
                state = RUN;
             }
          }
@@ -1128,9 +1130,12 @@ public final class Harness {
    }
 
    private static void writeSummary(float secs, int chunks) {
+      HeapCensus.at("routeend"); // devHeapCensus (mc-ferrite): before the summary, run.sh takes pzopt-bench.out as the end of the route
       File f = new File(ZomboidFileSystem.instance.getCacheDir(), "pzopt-bench.out");
       LuaStream.harnessRouteEnd(f.getParentFile()); // lua-stream: pzopt-luastream.out / -chunkready.out / -luahandlers.out
       WaitStats.write(f.getParentFile()); // devWaitStats (gtw-fanout follow-up): pzopt-waits.out
+      WorldCheck.write(f.getParentFile()); // mc-world: the dual checks' totals (pzopt-worldcheck.out)
+      WorldCensus.write(f.getParentFile()); // devWorldCensus / devProfilerBench (mc-world): pzopt-worldcensus.out / pzopt-profbench.out
       BatchStats.write(f.getParentFile()); // devBatchStats (gtw-fanout): pzopt-batches.out
       try (FileWriter w = new FileWriter(f)) {
           Core core = Core.getInstance();
@@ -1158,6 +1163,7 @@ public final class Harness {
                 + "\nsettings=" + Config.describe()
                 + "\nzombie_batches=" + AnimBatch.describe() + " | " + ZombieLate.describe() + " | " + ActionEval.describe() + " | " + AnimParallel.describe() + " | " + LightingBatch.describe() + " | " + FrameBatch.describe() + " | " + UpdateBatch.describe() + " | " + LuaGate.describe() + " | " + PostupdateBatch.describe() + " | " + ReuseSpread.describe() + " | " + VehicleNear.describe() + " | " + SeparateMask.describe() + " | " + RagdollGate.describe() + " | " + BodyModelCache.describe() + " | " + UpdateBatch.describeStream() // pzopt: entityUpdateParallel, its batch, Lua-suppression and deferral counters; luaWorkerGate
                 + "\ngt_offload=" + GtOffload.describe()
+                + "\nent_cull=" + EntCull.describe()
                 + "\ngc_slack=" + GcSlack.describe()
                 + "\nripples=" + Ripples.stats()
                 + "\nbake_counters=" + zombie.iso.fboRenderChunk.FBORenderCell.pzoptBakeCounters()
@@ -1250,6 +1256,7 @@ public final class Harness {
          reject("could not force zoom " + zoomFlag);
          return false;
       }
+      HeapCensus.at("worldready"); // devHeapCensus (mc-ferrite): the world as loaded, before the settle time
       state = SETTLE;
       stateSinceNs = nowNs;
       return true;

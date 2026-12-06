@@ -52,11 +52,19 @@ public final class GameProfiler {
    private static volatile Thread pzoptValidB; // pzopt
    private static volatile boolean pzoptAnyRunning; // pzopt: some thread's isRunning has been true
 
+   /** pzopt: profilerOffSkip (mc-world). No thread's isRunning has ever been true: every probe's isProfilerRunning is false. */
+   public static boolean pzoptNeverRan() { // pzopt
+      return !pzoptAnyRunning; // pzopt
+   } // pzopt
+
    private static boolean pzoptIdleFast() { // pzopt
       return pzopt.Config.PROFILER_IDLE_FAST && pzopt.Overrides.enabled() && pzopt.GtAb.on(pzopt.GtAb.PROFILER_IDLE); // pzopt
    } // pzopt
 
    public static boolean isValidThread() {
+      if (pzopt.WorldCensus.ON) { // pzopt: devWorldCensus counts the disabled profiler's callers
+         pzopt.WorldCensus.asked(2); // pzopt
+      } // pzopt
       if (pzoptIdleFast()) { // pzopt: profilerIdleFast
          Thread t = Thread.currentThread(); // pzopt
          if (t == pzoptValidA || t == pzoptValidB) { // pzopt
@@ -95,6 +103,9 @@ public final class GameProfiler {
    }
 
    public static GameProfiler getInstance() {
+      if (pzopt.WorldCensus.ON) { // pzopt: devWorldCensus
+         pzopt.WorldCensus.asked(0); // pzopt
+      } // pzopt
       return s_instance.get(); // pzopt: pzopt.Tl, the per-thread instance without the ThreadLocal lookup on the game thread and the frame workers
    }
 
@@ -167,13 +178,36 @@ public final class GameProfiler {
    }
 
    public static boolean isRunning() {
+      if (pzopt.WorldCensus.ON) { // pzopt: devWorldCensus
+         pzopt.WorldCensus.asked(1); // pzopt
+      } // pzopt
       if (!pzoptAnyRunning && pzoptIdleFast()) { // pzopt: profilerIdleFast, no thread has run the profiler yet
          return false; // pzopt
       } // pzopt
       return getInstance().isRunning;
    }
 
+   // pzopt: devWorldCensus. While the stock profiler is off, the dev census times every named area on the game thread
+   // (pzopt.WorldCensus.begin / end) through one shared area object whose close() ends it; other threads get the stock null.
+   private static final GameProfiler.ProfileArea PZOPT_CENSUS_AREA = pzoptCensusArea(); // pzopt
+
+   private static GameProfiler.ProfileArea pzoptCensusArea() { // pzopt
+      GameProfiler.ProfileArea a = new GameProfiler.ProfileArea(); // pzopt
+      a.pzoptCensus = true; // pzopt
+      return a; // pzopt
+   } // pzopt
+
    public GameProfiler.@Nullable ProfileArea profile(String key) {
+      if (pzopt.WorldCensus.ON && !pzopt.WorldCensus.benching) { // pzopt: devWorldCensus
+         pzopt.WorldCensus.asked(3); // pzopt
+         if (!pzoptAnyRunning) { // pzopt: only while the stock profiler is off
+            if (Thread.currentThread() != GameWindow.gameThread) { // pzopt
+               return null; // pzopt: the stock answer of a profiler that is off
+            } // pzopt
+            pzopt.WorldCensus.begin(key); // pzopt
+            return PZOPT_CENSUS_AREA; // pzopt
+         } // pzopt
+      } // pzopt
       return this.checkShouldMeasure() ? this.start(key) : null;
    }
 
@@ -268,6 +302,7 @@ public final class GameProfiler {
       public float g = 1.0F;
       public float b = 1.0F;
       public final List<GameProfiler.ProfileArea> children = new ArrayList<>();
+      boolean pzoptCensus; // pzopt: devWorldCensus's shared area (never pooled)
       private static final Pool<GameProfiler.ProfileArea> s_pool = new Pool(GameProfiler.ProfileArea::new);
 
       public void onReleased() {
@@ -289,6 +324,10 @@ public final class GameProfiler {
 
       @Override
       public void close() {
+         if (this.pzoptCensus) { // pzopt: devWorldCensus
+            pzopt.WorldCensus.end(); // pzopt
+            return; // pzopt
+         } // pzopt
          GameProfiler.getInstance().end(this);
       }
    }

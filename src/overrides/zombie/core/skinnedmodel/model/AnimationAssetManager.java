@@ -50,6 +50,9 @@ public final class AnimationAssetManager extends AssetManager {
          ModelManager.instance.animationAssetLoaded(anim);
       } else if (result instanceof ProcessedAiScene processedAiScene) {
          anim.onLoadedX(processedAiScene);
+         if (pzopt.KeyframeShare.ON) { // pzopt: ferriteKeyframeShare (mc-ferrite): an imported (not cached) file's clips share their keyframe vectors before anyone sees them
+            pzopt.KeyframeShare.shareClips(anim.animationClips); // pzopt: ferriteKeyframeShare
+         } // pzopt: ferriteKeyframeShare
          this.onLoadingSucceeded(anim);
          ModelManager.instance.animationAssetLoaded(anim);
          this.pzoptWriteCache(anim);

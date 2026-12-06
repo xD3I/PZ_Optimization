@@ -8124,7 +8124,7 @@ public final class IsoGridSquare {
                   rainsplashCache[frame] = "RainSplash_00_" + frame;
                }
 
-               Texture tex = Texture.getSharedTexture(rainsplashCache[frame]);
+               Texture tex = pzopt.VisCull.splashBatch() ? pzopt.VisCull.splashTexture(frame, rainsplashCache[frame]) : Texture.getSharedTexture(rainsplashCache[frame]); // pzopt: visSplashBatch, the texture by frame index
                if (tex != null) {
                   if (bRandomXY) {
                      this.splashX = Rand.Next(0.1F, 0.9F);
@@ -8135,6 +8135,8 @@ public final class IsoGridSquare {
                   float sy = IsoUtils.YToScreen(this.x + this.splashX, this.y + this.splashY, this.z, 0) - IsoCamera.frameState.offY;
                   sx -= tex.getWidth() / 2 * 2;
                   sy -= tex.getHeight() / 2 * 2;
+                  int pzoptVis = pzopt.VisCull.splash(sx, sy, tex.getWidth() * 2, tex.getHeight() * 2); // pzopt: visSplashCull, a splash whose quad lies wholly outside the view (the random offsets above are taken as stock)
+                  if (pzoptVis == 1) return; // pzopt
                   TextureDraw.nextZ = IsoDepthHelper.getSquareDepthData(
                               PZMath.fastfloor(IsoCamera.frameState.camCharacterX),
                               PZMath.fastfloor(IsoCamera.frameState.camCharacterY),
@@ -8145,17 +8147,22 @@ public final class IsoGridSquare {
                            .depthStart
                         * 2.0F
                      - 1.0F;
+                  if (!pzopt.VisCull.splashStateKept(playerIndex)) { // pzopt: visSplashBatch, the previous splash's shader and state still hold when nothing drew since its quad
                   SpriteRenderer.instance.StartShader(0, playerIndex);
                   IndieGL.enableDepthTest();
                   IndieGL.glDepthFunc(515);
                   IndieGL.glDepthMask(false);
                   IndieGL.glBlendFunc(770, 771);
+                  pzopt.VisCull.splashStateEnd(); // pzopt: devVisCheck
+                  } // pzopt
                   float alpha = 0.6F * (this.getCell().rainIntensity > 0 ? 1.0F : RainManager.rainIntensity);
                   float shaderMod = 1.0F;
                   SpriteRenderer.instance
                      .render(
                         tex, sx, sy, tex.getWidth() * 2, tex.getHeight() * 2, 0.8F * lightInfo.r, 0.9F * lightInfo.g, 1.0F * lightInfo.b, alpha * 1.0F, null
                      );
+                  pzopt.VisCull.splashDrawn(playerIndex); // pzopt: visSplashBatch, the draw list's length after this quad
+                  if (pzoptVis == 2) pzopt.VisCull.checkEnd("splash", this); // pzopt: devVisCheck
                }
             }
          }

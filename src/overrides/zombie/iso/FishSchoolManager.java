@@ -118,7 +118,9 @@ public final class FishSchoolManager {
          ProfileArea var8 = GameProfiler.getInstance().profile("Splashes");
 
          try {
+            pzopt.VisCensus.begin(pzopt.VisCensus.P_FISH); // pzopt: devVisCensus (mc-visible)
             this.generateSplashes();
+            pzopt.VisCensus.end(pzopt.VisCensus.P_FISH); // pzopt: devVisCensus
          } catch (Throwable var6) {
             if (var8 != null) {
                try {

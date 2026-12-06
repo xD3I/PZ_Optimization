@@ -487,6 +487,9 @@ public final class FogPass {
          GL20.glVertexAttribPointer(0, 2, GL11.GL_FLOAT, false, 8, 0L);
          CoreGl.drawArraysQuads(0, 4); // GL_QUADS (triangles under macGlCore)
          GpuSections.markNow("fog.composite", true);
+         if (Cull.ON) {
+            Cull.afterFog(this.fogColorTex, scaled ? this.fogFarTex : 0, fw, fh, vx, vy, vw, vh); // dev: compositeCull census frames only (fog occlusion count)
+         }
 
          // 4. leave the state the way VBORenderer / the sprite ring buffer expect it
          GL13.glActiveTexture(GL13.GL_TEXTURE5);

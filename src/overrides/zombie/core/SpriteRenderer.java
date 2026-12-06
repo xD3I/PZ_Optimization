@@ -486,6 +486,9 @@ public final class SpriteRenderer {
       for (int i = 0; i < numSprites; i++) {
          TextureDraw sprite = sprites[i];
          Style style = styles[i];
+         if (pzopt.Cull.BAKE_CENSUS) { // pzopt: devCullBakeCensus, the bake's sprites in submission order
+            pzopt.Cull.bakeSprite(sprite); // pzopt
+         } // pzopt
          ringBuffer.add(sprite, lastSprite, style);
          lastSprite = sprite;
       }
@@ -560,18 +563,22 @@ public final class SpriteRenderer {
    }
 
    private void buildStateDrawBuffer(SpriteRenderState renderState) {
+      long pzoptT = pzopt.RingStats.begin(false); // pzopt: instrumented runs, the vertex path's cost (pzopt.RingStats)
       ringBuffer.begin();
       this.buildDrawBuffer(renderState.sprite, renderState.style, renderState.numSprites);
       ringBuffer.render();
+      pzopt.RingStats.end(false, pzoptT); // pzopt
    }
 
    private void buildStateUIDrawBuffer(SpriteRenderState renderState) {
       if (renderState.stateUi.numSprites > 0) {
          WorldMapImages.startFrame();
+         long pzoptT = pzopt.RingStats.begin(true); // pzopt: instrumented runs, the vertex path's cost (pzopt.RingStats)
          ringBuffer.begin();
          renderState.stateUi.active = true;
          this.buildDrawBuffer(renderState.stateUi.sprite, renderState.stateUi.style, renderState.stateUi.numSprites);
          ringBuffer.render();
+         pzopt.RingStats.end(true, pzoptT); // pzopt
          WorldMapImages.endFrame();
       }
 
@@ -957,6 +964,9 @@ public final class SpriteRenderer {
       SpriteRenderer.RingBuffer.StateRun currentRun;
       public static boolean ignoreStyles;
       final PerformanceProfileProbe drawRangleElements = new PerformanceProfileProbe("Render Style");
+      boolean pzoptShared; // pzopt: ringSharedIndex, this frame draws through the static index buffer (pzopt.RingIndex)
+      int pzoptPad; // pzopt: devRingPad, extra floats a vertex this frame
+      boolean pzoptSplit; // pzopt: devRingSplit, every sprite quad its own draw this frame
 
       RingBuffer() {
       }
@@ -996,6 +1006,10 @@ public final class SpriteRenderer {
 
       void add(TextureDraw draw, TextureDraw prevDraw, Style newStyle) {
          if (newStyle != null) {
+            if (this.pzoptShared || this.pzoptPad != 0) { // pzopt: ringSharedIndex / devRingPad, this frame's form of the vertex writes
+               this.pzoptAdd(draw, prevDraw, newStyle); // pzopt
+               return; // pzopt
+            } // pzopt
             if (this.vertexCursor + 4 > this.bufferSizeInVertices || this.indexCursor + 6 > this.indexBufferSize) {
                SpriteRenderer.ringBuffer.render();
                SpriteRenderer.ringBuffer.next();
@@ -1160,12 +1174,76 @@ public final class SpriteRenderer {
          }
       }
 
+      /**
+       * pzopt: ringSharedIndex / devRingPad. add() with the quad's vertices in the order one static index pattern draws
+       * (0,1,2, 0,2,3): a quad stock indexes 1,2,3, 1,3,0 (first and third colour differ) is written rotated by one vertex,
+       * which gives the same two triangles in the same vertex order. With a pad, unused floats follow every vertex.
+       */
+      private void pzoptAdd(TextureDraw draw, TextureDraw prevDraw, Style newStyle) { // pzopt
+         int pad = this.pzoptPad; // pzopt
+         if (this.vertexCursor + 4 > this.bufferSize / (36L + 4L * pad) || this.indexCursor + 6 > this.indexBufferSize) { // pzopt
+            SpriteRenderer.ringBuffer.render(); // pzopt
+            SpriteRenderer.ringBuffer.next(); // pzopt
+         } // pzopt
+         if (!this.prepareCurrentRun(draw, prevDraw, newStyle)) { // pzopt
+            return; // pzopt
+         } // pzopt
+         FloatBuffer floats = this.currentVertices; // pzopt
+         AlphaOp alphaOp = newStyle.getAlphaOp(); // pzopt
+         boolean normal = draw.getColor(0) == draw.getColor(2); // pzopt
+         boolean rotate = this.pzoptShared && !normal; // pzopt
+         boolean hasTex = draw.tex != null, t1 = draw.tex1 != null, t2 = draw.tex2 != null, flipped = draw.flipped; // pzopt
+         float vdA = draw.pzoptVD ? draw.pzoptVDFront : 0.0F, vdB = draw.pzoptVD ? draw.pzoptVDFar : 0.0F; // pzopt
+         if (!rotate) { // pzopt
+            pzoptVertex(floats, alphaOp, pad, draw.x0, draw.y0, hasTex ? (flipped ? draw.u1 : draw.u0) : 0.0F, hasTex ? draw.v0 : 0.0F, draw.getColor(0), // pzopt
+               t1 ? draw.tex1U0 : 0.0F, t1 ? draw.tex1V0 : 0.0F, t2 ? draw.tex2U0 : vdA, t2 ? draw.tex2V0 : vdB); // pzopt
+         } // pzopt
+         pzoptVertex(floats, alphaOp, pad, draw.x1, draw.y1, hasTex ? (flipped ? draw.u0 : draw.u1) : 0.0F, hasTex ? draw.v1 : 0.0F, draw.getColor(1), // pzopt
+            t1 ? draw.tex1U1 : 0.0F, t1 ? draw.tex1V1 : 0.0F, t2 ? draw.tex2U1 : vdA, t2 ? draw.tex2V1 : vdB); // pzopt
+         pzoptVertex(floats, alphaOp, pad, draw.x2, draw.y2, hasTex ? (flipped ? draw.u3 : draw.u2) : 0.0F, hasTex ? draw.v2 : 0.0F, draw.getColor(2), // pzopt
+            t1 ? draw.tex1U2 : 0.0F, t1 ? draw.tex1V2 : 0.0F, t2 ? draw.tex2U2 : vdA, t2 ? draw.tex2V2 : vdB); // pzopt
+         pzoptVertex(floats, alphaOp, pad, draw.x3, draw.y3, hasTex ? (flipped ? draw.u2 : draw.u3) : 0.0F, hasTex ? draw.v3 : 0.0F, draw.getColor(3), // pzopt
+            t1 ? draw.tex1U3 : 0.0F, t1 ? draw.tex1V3 : 0.0F, t2 ? draw.tex2U3 : vdA, t2 ? draw.tex2V3 : vdB); // pzopt
+         if (rotate) { // pzopt: the first vertex last = stock's 1,2,3, 1,3,0
+            pzoptVertex(floats, alphaOp, pad, draw.x0, draw.y0, hasTex ? (flipped ? draw.u1 : draw.u0) : 0.0F, hasTex ? draw.v0 : 0.0F, draw.getColor(0), // pzopt
+               t1 ? draw.tex1U0 : 0.0F, t1 ? draw.tex1V0 : 0.0F, t2 ? draw.tex2U0 : vdA, t2 ? draw.tex2V0 : vdB); // pzopt
+         } // pzopt
+         if (!this.pzoptShared) { // pzopt: the stock index writes
+            int v = this.vertexCursor; // pzopt
+            if (normal) { // pzopt
+               this.currentIndices.put((short)v).put((short)(v + 1)).put((short)(v + 2)).put((short)v).put((short)(v + 2)).put((short)(v + 3)); // pzopt
+            } else { // pzopt
+               this.currentIndices.put((short)(v + 1)).put((short)(v + 2)).put((short)(v + 3)).put((short)(v + 1)).put((short)(v + 3)).put((short)v); // pzopt
+            } // pzopt
+         } // pzopt
+         this.indexCursor += 6; // pzopt
+         this.vertexCursor += 4; // pzopt
+         this.currentRun.endIndex += 6; // pzopt
+         this.currentRun.length += 4; // pzopt
+      } // pzopt
+
+      private static void pzoptVertex(FloatBuffer floats, AlphaOp alphaOp, int pad, float x, float y, float u, float v, int color, float u1, float v1, float u2, float v2) { // pzopt
+         floats.put(x); // pzopt
+         floats.put(y); // pzopt
+         floats.put(u); // pzopt
+         floats.put(v); // pzopt
+         alphaOp.op(color, 255, floats); // pzopt
+         floats.put(u1); // pzopt
+         floats.put(v1); // pzopt
+         floats.put(u2); // pzopt
+         floats.put(v2); // pzopt
+         for (int i = 0; i < pad; i++) { // pzopt
+            floats.put(0.0F); // pzopt
+         } // pzopt
+      } // pzopt
+
       private boolean prepareCurrentRun(TextureDraw draw, TextureDraw prevDraw, Style newStyle) {
          Texture newTexture0 = draw.tex;
          Texture newTexture1 = draw.tex1;
          Texture newTexture2 = draw.tex2;
          byte newUseAttribArray = draw.useAttribArray;
-         if (this.isStateChanged(draw, prevDraw, newStyle, newTexture0, newTexture1, newTexture2, newUseAttribArray)) {
+         if (this.isStateChanged(draw, prevDraw, newStyle, newTexture0, newTexture1, newTexture2, newUseAttribArray) || this.pzoptSplit && draw.type == Type.glDraw) { // pzopt: devRingSplit, every sprite quad its own draw (the price of a draw)
+            if (pzopt.RingStats.ON) pzopt.RingStats.runStart(draw, this.currentRun == null, newUseAttribArray != this.currentUseAttribArray, newTexture0 != this.currentTexture0, newTexture1 != this.currentTexture1, newTexture2 != this.currentTexture2); // pzopt: instrumented runs, why the batcher starts a new draw (census)
             this.currentRun = this.stateRun[this.numRuns];
             this.currentRun.start = this.vertexCursor;
             this.currentRun.length = 0;
@@ -1192,9 +1270,11 @@ public final class SpriteRenderer {
          }
 
          if (draw.type != Type.glDraw) {
+            if (pzopt.RingStats.ON) pzopt.RingStats.op(draw); // pzopt: instrumented runs, the commands between sprites (census)
             this.currentRun.ops.add(draw);
             return false;
          } else {
+            if (pzopt.RingStats.ON) pzopt.RingStats.quad(draw); // pzopt: instrumented runs, the sprite quads by what they carry (census)
             return true;
          }
       }
@@ -1270,17 +1350,19 @@ public final class SpriteRenderer {
             this.vertices[this.sequence] = buf.asFloatBuffer();
          }
 
+         if (!this.pzoptShared) { // pzopt: ringSharedIndex, no index buffer to map this frame
          this.ibo[this.sequence].bind();
          ByteBuffer ibuf = this.ibo[this.sequence].map();
          if (this.indices[this.sequence] == null || this.indicesBytes[this.sequence] != ibuf) {
             this.indicesBytes[this.sequence] = ibuf;
             this.indices[this.sequence] = ibuf.asShortBuffer();
          }
+         } // pzopt
 
          this.currentVertices = this.vertices[this.sequence];
          this.currentVertices.clear();
          this.currentIndices = this.indices[this.sequence];
-         this.currentIndices.clear();
+         if (this.currentIndices != null) this.currentIndices.clear(); // pzopt: ringSharedIndex, the buffer may never have been mapped
          this.vertexCursor = 0;
          this.indexCursor = 0;
          this.numRuns = 0;
@@ -1292,13 +1374,20 @@ public final class SpriteRenderer {
          this.currentTexture0 = null;
          this.currentTexture1 = null;
          this.currentUseAttribArray = -1;
+         if (pzopt.RingIndex.ON || pzopt.RingIndex.ALT) { // pzopt: ringSharedIndex / devRingPad / devGlAlternate, this frame's form
+            pzopt.RingIndex.frameStart(); // pzopt
+            this.pzoptShared = pzopt.RingIndex.shared; // pzopt
+            this.pzoptPad = pzopt.RingIndex.pad; // pzopt
+            this.pzoptSplit = pzopt.RingIndex.split; // pzopt
+         } // pzopt
          this.next();
          this.mark = this.sequence;
       }
 
       void render() {
+         long pzoptT = pzopt.RingStats.renderBegin(this.vertexCursor, this.indexCursor); // pzopt: instrumented runs, the quads this buffer carries and the time its runs take
          this.vbo[this.sequence].unmap();
-         this.ibo[this.sequence].unmap();
+         if (!this.pzoptShared) this.ibo[this.sequence].unmap(); // pzopt: ringSharedIndex, nothing was mapped
          this.restoreVbos = true;
 
          for (int i = 0; i < this.numRuns; i++) {
@@ -1306,6 +1395,7 @@ public final class SpriteRenderer {
          }
 
          Model.modelDrawCounts.clear();
+         pzopt.RingStats.renderEnd(pzoptT); // pzopt
       }
 
       void growStateRuns() {
@@ -1541,13 +1631,15 @@ public final class SpriteRenderer {
                         if (RingBuffer.this.restoreVbos) {
                            RingBuffer.this.restoreVbos = false;
                            RingBuffer.this.vbo[RingBuffer.this.sequence].bind();
+                           if (RingBuffer.this.pzoptShared) pzopt.RingIndex.bindIndices(); else // pzopt: ringSharedIndex, the static index buffer
                            RingBuffer.this.ibo[RingBuffer.this.sequence].bind();
                            GL13.glActiveTexture(33984);
-                           GL20.glVertexAttribPointer(0, 2, 5126, false, 36, 0L);
-                           GL20.glVertexAttribPointer(1, 2, 5126, false, 36, 8L);
-                           GL20.glVertexAttribPointer(2, 4, 5121, true, 36, 16L);
-                           GL20.glVertexAttribPointer(3, 2, 5126, false, 36, 20L);
-                           GL20.glVertexAttribPointer(4, 2, 5126, false, 36, 28L);
+                           int pzoptStride = 36 + 4 * RingBuffer.this.pzoptPad; // pzopt: devRingPad, the vertex stride of this frame
+                           GL20.glVertexAttribPointer(0, 2, 5126, false, pzoptStride, 0L); // pzopt
+                           GL20.glVertexAttribPointer(1, 2, 5126, false, pzoptStride, 8L); // pzopt
+                           GL20.glVertexAttribPointer(2, 4, 5121, true, pzoptStride, 16L); // pzopt
+                           GL20.glVertexAttribPointer(3, 2, 5126, false, pzoptStride, 20L); // pzopt
+                           GL20.glVertexAttribPointer(4, 2, 5126, false, pzoptStride, 28L); // pzopt
                         }
 
                         assert GL11.glGetInteger(34964) == RingBuffer.this.vbo[RingBuffer.this.sequence].getID();

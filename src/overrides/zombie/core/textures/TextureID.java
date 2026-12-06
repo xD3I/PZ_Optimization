@@ -294,6 +294,7 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
             deleteTextureIDS.clear();
          }
 
+         pzopt.GlModern.textureDestroyed(this.id); // pzopt: compositeMdi's bindless measuring variant (devMdiCycle kall), the texture's handles die with it
          deleteTextureIDS.put(this.id);
          this.id = -1;
       }

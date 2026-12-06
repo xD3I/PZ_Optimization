@@ -8,6 +8,9 @@ Reads pzopt-gpusections.out (`begin_cpu_ns name gpu_ns cpu_ns`) of a run with
 `.on` / `.off` by the frame's half. Per section and half: count, GPU us and render-thread us (time between the markers'
 execution on the render thread) as mean / median, and on - off with a bootstrap 95 % interval of the mean difference.
 Also the whole-frame cost per half from pzopt-overlay.out (frametime, gpu) when the console names the alternation start.
+
+With `--prop devMdiCycle=off,k16,k1,...` (2026-11-28, the vertex-pull pass) the composite section carries `.<variant>`, one
+variant per period in the listed order: every variant against `off` (section GPU / render thread, whole frame ms / GPU ms).
 """
 import argparse
 import random
@@ -53,13 +56,58 @@ def main():
             if len(f) < 4 or not f[0].lstrip("-").isdigit():
                 continue
             name = f[1]
-            if not (name.endswith(".on") or name.endswith(".off")):
+            if "." not in name or name.rsplit(".", 1)[0] not in ("composite", "vispoly"):
                 continue
             g, c = vals[name]
             g.append(int(f[2]) / 1000.0)
             c.append(int(f[3]) / 1000.0)
         print(f"{run}: period {period} ms")
         bases = sorted({n.rsplit(".", 1)[0] for n in vals})
+        cyc = re.search(r"cycling (\S+) every (\d+) ms", (Path(run) / "console.txt").read_text(errors="replace"))
+        cycle = cyc.group(1).split(",") if cyc else None
+        if cycle:
+            for b in bases:
+                off = vals.get(b + ".off")
+                for v in cycle:
+                    on = vals.get(b + "." + v)
+                    if v == "off" or not on or not off or not on[0]:
+                        continue
+                    for i, what in ((0, "GPU"), (1, "render thread")):
+                        x, y = on[i], off[i]
+                        lo, hi = boot(x, y)
+                        print(f"  {b:10s} {v:6s} {what:13s} n={len(x):5d} mean {st.fmean(x):7.1f} med {st.median(x):7.1f} us | off n={len(y):5d} "
+                              f"mean {st.fmean(y):7.1f} med {st.median(y):7.1f} | -off {st.fmean(x) - st.fmean(y):+7.1f} us [{lo:+.1f}, {hi:+.1f}]")
+            ov = Path(run) / "pzopt-overlay.out"
+            if t0 and period and ov.exists() and win:
+                rows = ov.read_text(errors="replace").splitlines()
+                hdr = rows[0].split(",") if rows else []
+                ift = hdr.index("frametime") if "frametime" in hdr else None
+                igpu = next((i for i, h in enumerate(hdr) if h.strip() in ("gpu_ms", "gpu_time")), None)
+                by = defaultdict(lambda: ([], []))
+                for r in rows[1:]:
+                    f = r.split(",")
+                    if not f[-1].strip().isdigit():
+                        continue
+                    t = int(f[-1])
+                    if t < win[0] + a.skip * 1000 or t > win[1] or (t - t0) % period < 60:
+                        continue
+                    v = cycle[((t - t0) // period) % len(cycle)]
+                    try:
+                        by[v][0].append(float(f[ift]))
+                        if igpu is not None:
+                            by[v][1].append(float(f[igpu]))
+                    except (TypeError, ValueError, IndexError):
+                        pass
+                for v in cycle:
+                    if v == "off" or not by[v][0] or not by["off"][0]:
+                        continue
+                    for k, nm in ((0, "frame ms"), (1, "gpu ms")):
+                        x, y = by[v][k], by["off"][k]
+                        if x and y:
+                            lo, hi = boot(x, y)
+                            print(f"  whole frame {v:6s} {nm:9s} n={len(x):5d} mean {st.fmean(x):7.3f} | off n={len(y):5d} mean {st.fmean(y):7.3f} | "
+                                  f"-off {st.fmean(x) - st.fmean(y):+.3f} [{lo:+.3f}, {hi:+.3f}]")
+            continue
         for b in bases:
             on, off = vals.get(b + ".on"), vals.get(b + ".off")
             if not on or not off or not on[0] or not off[0]:

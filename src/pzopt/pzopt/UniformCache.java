@@ -10,7 +10,9 @@ package pzopt;
  * Render thread only.
  */
 public final class UniformCache {
-   public static final boolean ON = Config.UNIFORM_CACHE && Overrides.enabled();
+   public static final boolean ON = (Config.UNIFORM_CACHE || GlModern.altKey("uniformCache") || RingIndex.cycleHas(5)) && Overrides.enabled();
+   /** devGlAlternate with uniformCache among its keys: the off half of the run (pzopt.RingIndex.frameStart, render thread). */
+   public static boolean off;
    private static final int SLOTS = 256;
    private static final int[] bits = new int[SLOTS];
    private static final int[] gen = new int[SLOTS];
@@ -31,6 +33,10 @@ public final class UniformCache {
 
    /** A shader start of program {@code p}: true when the previous command was a start of the same program. */
    public static boolean startProgram(int p) {
+      if (off) {
+         reset();
+         return false;
+      }
       if (p == program) {
          return true;
       }

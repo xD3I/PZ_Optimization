@@ -267,6 +267,8 @@ public final class LightingJNI {
 
          boolean bHydroPower = IsoWorld.instance.isHydroPowerOn();
          Stack<IsoLightSource> lights = IsoWorld.instance.currentCell.getLamppostPositions();
+         pzopt.WorldCensus.tally("checkLights lamps (count)", lights.size()); // pzopt: devWorldCensus
+         pzopt.WorldCensus.begin("checkLights.lamps"); // pzopt: devWorldCensus
 
          for (int i = 0; i < lights.size(); i++) {
             IsoLightSource lightSource = lights.get(i);
@@ -373,9 +375,17 @@ public final class LightingJNI {
             }
          }
 
+         pzopt.WorldCensus.end(); // pzopt: devWorldCensus
+         pzopt.WorldCensus.tally("checkLights JNILights (count)", JNILights.size()); // pzopt: devWorldCensus
+         pzopt.WorldCensus.begin("checkLights.stale"); // pzopt: devWorldCensus
+         boolean pzoptLightSet = pzopt.WorldPoll.lightSetOn() && !JNILights.isEmpty(); // pzopt: checkLightsSet
+         if (pzoptLightSet) { // pzopt
+            pzopt.WorldPoll.fillLights(lights); // pzopt: checkLightsSet, the lamp list as an identity set (no equals on IsoLightSource)
+         } // pzopt
+
          for (int i = 0; i < JNILights.size(); i++) {
             IsoLightSource lightSource = JNILights.get(i);
-            if (!lights.contains(lightSource)) {
+            if (pzoptLightSet ? !pzopt.WorldPoll.inLights(lightSource, lights) : !lights.contains(lightSource)) { // pzopt: checkLightsSet
                int id = lightSource.id;
                lightSource.id = 0;
                JNILights.remove(i--);
@@ -383,7 +393,10 @@ public final class LightingJNI {
             }
          }
 
+         pzopt.WorldCensus.end(); // pzopt: devWorldCensus
          ArrayList<IsoRoomLight> roomLights = IsoWorld.instance.currentCell.roomLights;
+         pzopt.WorldCensus.tally("checkLights roomLights (count)", roomLights.size()); // pzopt: devWorldCensus
+         pzopt.WorldCensus.begin("checkLights.rooms"); // pzopt: devWorldCensus
 
          for (int i = 0; i < roomLights.size(); i++) {
             IsoRoomLight roomLight = roomLights.get(i);
@@ -444,6 +457,8 @@ public final class LightingJNI {
             }
          }
 
+         pzopt.WorldCensus.end(); // pzopt: devWorldCensus
+         pzopt.WorldCensus.begin("checkLights.torches"); // pzopt: devWorldCensus
          activeTorches.clear();
          if (GameClient.client) {
             boolean playerCanSeeInvisiblePlayers = IsoCamera.getCameraCharacter() instanceof IsoPlayer player
@@ -487,6 +502,7 @@ public final class LightingJNI {
                torches.remove(i--);
             }
          }
+         pzopt.WorldCensus.end(); // pzopt: devWorldCensus
       }
    }
 
@@ -905,6 +921,8 @@ public final class LightingJNI {
 
    private static final int PZOPT_NEW_CHUNK_BUDGET = pzopt.Overrides.enabled() ? pzopt.Config.LIGHTING_NEW_CHUNK_BUDGET : 0; // pzopt: lightingNewChunkBudget
    public static long pzoptNewDeferred; // pzopt: never-lit chunks held to a later pass (counters line)
+   private static final int PZOPT_RELIT_FAR_BUDGET = pzopt.Overrides.enabled() ? pzopt.Config.LIGHTING_RELIT_FAR_BUDGET : 0; // pzopt: lightingRelitFarBudget (mc-c2me)
+   public static long pzoptRelitDeferred; // pzopt: lightingRelitFarBudget, lit chunks' uploads held to a later pass
    private static final boolean[] pzoptNewSteady = new boolean[4]; // pzopt: lightingNewChunkBudget applies once the grid has been fully lit
    private static final int PZOPT_NEW_CHUNK_BACKLOG = pzopt.Config.LIGHTING_NEW_CHUNK_BACKLOG; // pzopt: lightingNewChunkBudget applies up to this many never-lit chunks pending
 
@@ -1029,6 +1047,9 @@ public final class LightingJNI {
                   // instead of in the grid's row bands
                   int[] pzoptOrder = pzopt.CenterFirstLoad.gridOrder(IsoChunkMap.chunkGridWidth);
                   int pzoptNewLit = 0; // pzopt: lightingNewChunkBudget, never-lit chunks lit this pass
+                  int pzoptRelitFar = 0; // pzopt: lightingRelitFarBudget (mc-c2me), far lit chunks uploaded this pass
+                  boolean pzoptRelitOn = PZOPT_RELIT_FAR_BUDGET > 0 && pzoptNewSteady[playerIndex] && pzopt.C2meAb.on(pzopt.C2meAb.LIGHT_COALESCE); // pzopt
+                  int pzoptHalf = IsoChunkMap.chunkGridWidth / 2; // pzopt: the player's chunk is the grid's centre
                   int pzoptNewBudget = PZOPT_NEW_CHUNK_BUDGET; // pzopt
                   if (pzoptNewBudget > 0) { // pzopt: a world load or a teleport (many never-lit chunks at once) lights them all, as stock
                      int pending = 0; // pzopt
@@ -1055,9 +1076,17 @@ public final class LightingJNI {
                               // neighbours' arrivals; chunks already lit (light changes near the player) always update
                               if (pzoptNewBudget > 0 && mchunk.lightingNeverDone[playerIndex] && pzoptNewLit >= pzoptNewBudget) { // pzopt
                                  pzoptNewDeferred++; // pzopt
+                              } else if (pzoptRelitOn && !mchunk.lightingNeverDone[playerIndex] // pzopt: lightingRelitFarBudget (mc-c2me): a lit chunk outside the near square
+                                    && Math.max(Math.abs(cx - pzoptHalf), Math.abs(cy - pzoptHalf)) > pzopt.Config.LIGHTING_RELIT_NEAR_CHUNKS // pzopt: past this pass's far uploads keeps its flags for the next pass
+                                    && pzoptRelitFar++ >= PZOPT_RELIT_FAR_BUDGET) { // pzopt: (an arrival marks its eight neighbours on every level: their re-uploads spread, nearest first)
+                                 pzoptRelitDeferred++; // pzopt
                               } else { // pzopt
                                  if (mchunk.lightingNeverDone[playerIndex]) pzoptNewLit++; // pzopt
+                                 long pzoptLt = pzopt.C2meCensus.ON ? System.nanoTime() : 0L; // pzopt: devC2meCensus (mc-c2me), the upload of a never-lit / a lit chunk
                                  updateChunk(playerIndex, mchunk);
+                                 if (pzoptLt != 0L) { // pzopt
+                                    pzopt.C2meCensus.light(mchunk.lightingNeverDone[playerIndex], System.nanoTime() - pzoptLt); // pzopt
+                                 } // pzopt
                                  mchunk.lightCheck[playerIndex] = false;
                               } // pzopt
                            }

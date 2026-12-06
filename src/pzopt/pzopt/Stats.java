@@ -171,6 +171,7 @@ public final class Stats {
 
    /** Write everything pending; called from the streamer thread on stop and on quit. */
    public static void flush() {
+      GenCensus.flush(); // mc-gen: devGenCensus / devGenCheck rows and summary (no-op unless one is on)
       if (!ENABLED) {
          return;
       }

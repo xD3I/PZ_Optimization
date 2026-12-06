@@ -103,6 +103,7 @@ public final class AnimClipCache {
          }
          int nClips = in.readInt();
          HashMap<String, AnimationClip> clips = new HashMap<>(nClips * 2);
+         KeyframeShare share = KeyframeShare.ON ? new KeyframeShare() : null; // mc-ferrite ferriteKeyframeShare: one table per file
          for (int c = 0; c < nClips; c++) {
             String mapKey = in.readUTF();
             String name = in.readUTF();
@@ -120,12 +121,24 @@ public final class AnimClipCache {
                   kf.boneName = bone;
                }
                kf.time = in.readFloat();
-               kf.position = new Vector3f(in.readFloat(), in.readFloat(), in.readFloat());
-               kf.rotation = new Quaternion(in.readFloat(), in.readFloat(), in.readFloat(), in.readFloat());
-               kf.scale = new Vector3f(in.readFloat(), in.readFloat(), in.readFloat());
+               if (share != null && !ragdoll) {
+                  float px = in.readFloat(), py = in.readFloat(), pz = in.readFloat();
+                  float qx = in.readFloat(), qy = in.readFloat(), qz = in.readFloat(), qw = in.readFloat();
+                  float sx = in.readFloat(), sy = in.readFloat(), sz = in.readFloat();
+                  kf.position = share.vec(px, py, pz);
+                  kf.rotation = share.quat(qx, qy, qz, qw);
+                  kf.scale = share.vec(sx, sy, sz);
+               } else {
+                  kf.position = new Vector3f(in.readFloat(), in.readFloat(), in.readFloat());
+                  kf.rotation = new Quaternion(in.readFloat(), in.readFloat(), in.readFloat(), in.readFloat());
+                  kf.scale = new Vector3f(in.readFloat(), in.readFloat(), in.readFloat());
+               }
                frames.add(kf);
             }
             clips.put(mapKey, new AnimationClip(duration, frames, name, keepLast, ragdoll));
+         }
+         if (share != null) {
+            share.done();
          }
          hits.incrementAndGet();
          return clips;

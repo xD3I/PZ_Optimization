@@ -9585,3 +9585,456 @@ the game revision javac inlined from `GitVersion.REVISION` (three `ldc` sites in
 three literals `"1abdfefce2"` became `"a394c913e1"`; nothing else changed. Rebuilt against the RC2 jar (build b9): bytecode
 audit 9,623 unedited methods compared, 1,004 edited skipped, 0 mismatches; `scripts/test.sh` passes. `decompiled/` and the
 Vineflower base are still the RC1 trees (not re-run), so a change RC2 made outside the overridden classes has not been read.
+
+## compositeCull: the chunk-level composite through pzopt.Cull (2026-12-05, Minecraft-mod techniques pass, package cull, off)
+
+Keys `compositeCull` (entry tokens; empty = stock), dev `devCullAlternate` / `devCullCycle` / `devCullDiff`. Measured in
+`docs/findings-mc-cull-2026-12-05.md`.
+
+- `FBORenderCell.renderTilesInternal`: `pzopt.Cull.frameStart(frameNo)` after the GPU-section tick (the frame's cycle entry,
+  queued ahead of any bake of the frame).
+- `FBORenderCell.performRenderTiles`, the composite site: with `Cull.ON` and textures to draw, `Cull.queueMasks()` ahead of the
+  composite (a generic drawer that recomputes the 32 x 32 coverage masks of the textures baked since the last frame, before the
+  composite's frame start resets the viewport); the composite's GPU section name goes through `Cull.section` (cycle entry
+  suffix); when `Cull.now()` (and compositeMdi is not on) the new `pzoptCompositeCull()` runs instead of
+  `FBORenderChunkManager.endFrame()`: `pzoptCompositeMdi`'s loop (the same rectangle, chunk depth, filter records, render
+  rectangle bookkeeping as `FBORenderChunk.renderInWorldMainThread`, the same blend / depth state set once) handing each
+  texture with its pool index to `pzopt.Cull`, whose drawer draws them with its own program (stock arithmetic:
+  `gl_FragDepth = chunkDepth + depth texel`, premultiplied colour). `Cull.gtBegin` / `gtEnd` time the game-thread side.
+- `TextureDraw.run`, `FBORenderChunkStart`: `Cull.chunkStart(clear)` (census frames count the bake's fragments with queries);
+  `FBORenderChunkEnd`: the manager's `renderThreadCurrent` is read before `renderThreadChunkEnd()` and handed to
+  `Cull.chunkEnd(rc)` after it (the texture's mask is stale).
+- `Display.swapBuffers`: `Cull.beforeSwap()` after `FrameCapture.beforeSwap()` (dev: the presented frame's entry, the picture
+  check of `devCullDiff`).
+
+With `compositeCull` empty and no cycle, `Cull.ON` is false and every hook returns at once.
+
+Added after the first report (2026-12-05 evening, dev rigs only):
+- `SpriteRenderer.buildDrawBuffer`: with `devCullBakeCensus` (off), every TextureDraw goes to `Cull.bakeSprite` before
+  `ringBuffer.add` (render thread, submission order); for at most four bakes a second it records the bake's sprites between
+  `FBORenderChunkStart` and `FBORenderChunkEnd` and counts, in painter's order against the pages' alpha read back from the GPU,
+  the sprites later opaque sprites of the same bake cover completely (`O` lines of `pzopt-cull.out`). It changes nothing drawn.
+- `pzopt.FogPass.render` (not an override): after the fog composite, `Cull.afterFog` counts, for the last census frame's chunk
+  textures, the fragments and textures under fog opaque to 1/255 and 3/255 (`F` lines).
+
+## Visibility culls of the per-frame passes (2026-12-05, mc-visible, every key off by default)
+
+Package "only what can be seen is animated, walked and drawn" of the Minecraft-mod techniques pass (Sodium's particle and
+animation culling, MoreCulling's rain / leaves / item-frame culling). New helpers `pzopt.VisCull` (the culls), `pzopt.VisAb`
+(in-run alternation names `visNoop`, `visSquareCull`, `visSplashCull`, `visSplashIdle`, `visItemMinPx`, `visTreeCull`,
+`visAll` on GtAb bit 47) and `pzopt.VisCensus` (dev key `devVisCensus`, file `pzopt-vis.out`, read by
+`harness/viscensus.py`). No new overridden class. Measured in `docs/findings-mc-visible-2026-12-05.md`.
+
+- `zombie.iso.fboRenderChunk.FBORenderCell`:
+  - `performRenderTiles`: `VisCensus.frame()` at the top, and `VisCensus.begin(pass)` / `end(pass)` around the per-frame
+    passes (players, corpse and mannequin shadows, corpses, world items, puddles, moving objects, water, animated
+    attachments, flies, and per level the translucent floors, rain splashes, shadows and translucent objects). With the
+    census off each is one static-final test. The rain-splash GPU section's name goes through `VisCull.section` (split by
+    the alternation phase only while a `vis*` name alternates with `gpuSections` on).
+  - `renderCorpsesInWorld`, `renderItemsInWorld`, `renderCorpseShadows` (`visSquareCull`): stock walks every listed square
+    of every chunk level that touches the view; these three walks have no per-square view test (the translucent pass has
+    one). `VisCull.squareBegin(square, walk)` answers 1 for a square whose screen point is more than 256 px left / right,
+    256 px above or 384 px below the view (offscreen pixels; wider than the stock square test's 64 / 64 / 192 because a
+    corpse lies up to a tile beyond its square and an item can stand a level above the floor), and the walk goes to the
+    next square. With `devVisCheck` it answers 2: the square is drawn and `VisCull.checkEnd` counts the quads it added that
+    touch the view (`checkOnScreen`, must stay 0; `checkGeneric` counts model draws, which carry no rectangle). World
+    items and corpses draw models, so the check also places every item / corpse of a skipped square at its own world
+    position and counts those within a model's reach of the view (`checkObjNear`, must stay 0).
+  - `renderWorldInventoryObject` (`visItemMinPx`, changes the picture): in the per-frame path, `VisCull.itemTiny(item)`
+    returns before the item's draw when its quads' longer side, divided by the zoom, is under N screen pixels. The size is
+    the bounding box of the quads the item added the first time it was drawn with the key on (`VisCull.itemDrawn`, a weak
+    map); an item drawn as a model, or one that drew nothing, is never skipped. Bakes are untouched.
+  - `renderRainSplashes` (`visSplashIdle`): `VisCull.splashIdle()` returns the method at once when the key is on and it has
+    not rained for 600 frames. Stock walks every on-screen chunk for every level of the map each frame and finds nothing.
+    Difference from stock: a chunk level that was loaded during the last rain and never came on screen in the first 600
+    dry frames keeps its splash timers, so when the rain returns its squares may show the tail of an old splash for under
+    half a second.
+  - `pzoptBakeTrees` (`visTreeCull`, changes the picture): `VisCull.treeHidden(square, tree)` leaves a tree out of a
+    chunk-texture bake (its own texture and the neighbours' copies alike, the test depends on the tree only) when at least
+    N of the six squares in front of it (one and two rows towards the camera) hold a tree of at least its size. The export
+    fingerprints and the render flag are computed as before. A tree that becomes visible because a tree in front of it in
+    another chunk is cut down is drawn again only at its texture's next bake. The census timer of the pass begins and ends
+    in this method. The bake's `bake.trees` GPU sub-section name goes through `VisCull.section` as the splashes' does.
+  - `renderOneLevel_Translucent`, `pzoptRenderTranslucent`, `renderMovingObjects`, `renderOneLevel_AnimatedAttachments`,
+    `renderOneLevel_Flies`: census counters only (`VisCensus.SCAN`).
+- `zombie.iso.IsoGridSquare.renderRainSplash` (`visSplashCull`): after the stock random offsets of a new splash are taken
+  and the quad's position is known, `VisCull.splash(x, y, w, h)` answers 1 when the quad, grown by 64 px on every side,
+  touches no pixel of the view; the method returns before the depth lookup, the shader start, the four GL state calls and
+  the draw. Every splash sets the same state, so the state after the walk is the stock one whenever at least one splash is
+  drawn, and the no-rain state otherwise. The game's random stream and the square's splash fields are the stock ones.
+  `visSplashBatch` (same method): the texture comes from `VisCull.splashTexture(frame, name)` (the stock by-name lookup
+  once per frame index, then an array) and the shader start plus the four GL state calls are wrapped in
+  `if (!VisCull.splashStateKept(playerIndex))`: they are skipped when the draw list's length is still the one recorded
+  right after the previous splash's quad in the same frame (`VisCull.splashDrawn`), i.e. nothing at all was drawn or set
+  in between, so the previous splash's shader start and state still hold. Stock emits one shader-start entry per splash
+  (about 570 a frame in a storm), which also splits the render thread's batch at every splash. With `devVisCheck` the
+  calls are made anyway and `VisCull.splashStateEnd` counts any entry beyond the shader start (`checkBatchDiff`, must be 0).
+- `zombie.iso.IsoWorld.renderWeatherFX`: the stock body moved to `pzoptRenderWeatherFX`, called between
+  `VisCensus.begin` / `end` (census timer only).
+- `zombie.iso.FishSchoolManager.update`: `VisCensus.begin` / `end` around `generateSplashes` (census timer only).
+
+## Characters on screen but out of sight (2026-12-05, mc-entcull, the EntityCulling techniques; every key off by default)
+
+Stock already keeps a zombie the player cannot see without a 3D model (`IsoWorld.sceneCullZombies`: inside the screen
+rectangle and alpha not 0, or its square or head square could be seen), and a zombie without a model runs the non-visual
+animation update. The keys below take what is left. `pzopt.EntCull` holds the logic and the census, `pzopt.EntCullAb` the
+in-run alternation names (`entCullNoop`, `unseenNoDraw`, `unseenNoBones`, `zombieUnseenMin`, GtAb bit 47).
+
+- `zombie.iso.IsoWorld.sceneCullZombies`: four guarded calls (`EntCull.TRACK`, a static final that is false with every key
+  off): `EntCull.cullBegin()` before the first loop, `EntCull.culled(zombie, withModel)` after the zombie is put on one of the
+  two lists, `EntCull.loopEnd()` after the loop (before the sort), `EntCull.cullEnd()` at the end. `devEntCullTiming` (dev)
+  times the per-zombie loop and the whole pass with nothing else added (`culled` returns at once unless a key marks).
+  The same key times `AnimationPlayer.pzoptRunDeferred` (the frame workers' deferred bone math, one `nanoTime` pair a call). `culled` repeats the pass's screen-rectangle test for a zombie left without a
+  model and marks it (`IsoZombie.pzoptEcUnseen` = the pass's stamp) when it is inside: on screen and out of sight. Nothing
+  else in the pass changes.
+- `zombie.characters.IsoZombie`: the mark and the census fields (`pzoptEcUnseen`, `pzoptEcTier`, `pzoptEcTierFrame`,
+  `pzoptEcLastUpd`, `pzoptEcSinceNs`, `pzoptEcA0`, `pzoptEcCls`), and `pzoptDrawsNothing()`: true when the zombie's alpha and
+  target alpha are 0, it is not in the fake-dead state and holds no corpse-texture reference; then both draw chains (the flat
+  `pzoptRenderFlat` and stock's `IsoZombie.render` -> `IsoGameCharacter.render`) return before writing anything.
+- `unseenNoDraw` (`pzopt.CharDraw.runWalk`, not an override): a zombie whose `pzoptDrawsNothing()` is true is not put on the
+  pass's on-screen list, so `FBORenderCell.renderMovingObjects`' per-object loop never visits it. Off for a pass while the
+  camera is not on the player (the render forces the alpha to 1 there), a debug draw mode is on, reflections or sun shadows
+  are on (both take every on-screen character into their own passes), or `devExtractCheck` is armed.
+- `zombie.iso.fboRenderChunk.FBORenderCell.renderMovingObjects`: with `devUnseenNoDrawCheck`, after the loop the stock
+  per-object path (`pzoptRenderOnScreenObject`) runs for every zombie the walk left out, between `EntCull.checkBefore` and
+  `checkAfter`, which count a zombie that wrote a sprite-list entry, added a shadow or changed its alpha.
+  `FBORenderShadows.pzoptCount()` (new accessor) is the number of shadows added so far.
+- `unseenNoBones` (`zombie.characters.IsoGameCharacter`): the two places that update a character's model
+  (`pzoptRestWorker` on a frame worker, `updateModelSlot` on the game thread) ask `EntCull.noBones(character, player)`. For a
+  zombie with a model that no player sees (alpha and target alpha 0 for every player, the camera on the player, no ragdoll,
+  recorder or parent player, not grappling or grappled, not fake dead) the new `pzoptEcModelUpdate` runs the same
+  `ModelSlot.Update` with the animation player's `updateBones` off: the track tick (with its animation events), the angles
+  and the deferred movement run, the bone, model and skin matrices do not. The player is flagged
+  (`AnimationPlayer.pzoptEcStale`, volatile; `AnimationPlayer.reset` clears it), and twelve bone readers of `AnimationPlayer`
+  (`getBoneTransformAt` x2, `getTwistBoneAt`, `GetPropBoneMatrix`, `getModelTransformAt`, `getBoneModelTransform`,
+  `getBoneWorldPosition`, `getBoneTransform`, `getBone`, `getSkinTransforms`, `pzoptShadowParams`, `pzoptCapsules`) hand a
+  read of a flagged player with a model to `EntCull.staleRead`, which counts it (draw threads / others, the first twelve
+  stacks of each) and calls the new `AnimationPlayer.pzoptEcRefresh()`: under the player's lock, the bone part of the
+  standard update (bone transforms with the last skipped step, twist, reparenting, model transforms, the skin sets reset,
+  the skin and shadow precomputes; no angles, no deferred movement) for the tracks as they stand, then the flag is cleared.
+  The model update calls the same refresh before a full update of a flagged player, so the full update's `nextFrame` keeps
+  the previous frame's pose as the bones' previous transforms (what a ragdoll start reads).
+- `zombieUnseenMin` (`pzopt.ZombieLadder.adjust`, not an override): in the branch of a zombie stock files at the full tier
+  (drawn, not scene-culled) that the last cull pass did not put on the model list, a zombie carrying the current mark takes
+  `zombieUnseenTier` (1/4 by default, never below its minimum tier) through the ladder's exact latch, as the off-screen
+  rung does; `devOffscreenNotUnseen` makes `zombieOffscreenMin` leave marked zombies alone (the split measurement).
+  `ZombieLadder.fill` also hands the tier and the update frame to the census.
+- `devEntCullCensus`: `FBORenderCell.renderCorpseShadows` (one guarded call per corpse before its shadow; the pass is timed at its
+  call site in the players block) and the per-frame
+  translucent pass (one guarded call per drawn square, one per square with world items) count for `EntCull`; no draw changes.
+
+Measured in `docs/findings-mc-entcull-2026-12-05.md`.
+
+## Level of detail (2026-12-05, mc-lod, the Voxy pass): farLod on 42.23, the census
+
+Every key is off by default; with the keys off the edited methods do what they did.
+
+**Far chunk level of detail (`pzopt.FarLod`, key `farLod`), ported from the November worktree to this base.** Stock bakes
+every chunk level into a colour + depth texture of one texel per screen pixel at zoom 1 (1024 x 1024 on a 4K+ screen) and
+the composite draws it at its size divided by the zoom, so at the widest zoom the texture holds 2.5 texels per screen pixel
+along each axis. With `farLod` a level that bakes while the zoom is at least `farLodZoomPct` / 100 (2.0) bakes into textures
+of half the side (`farLodMaxShift` 2 and a lower `farLodZoomPct` give a second halving). The render chunk keeps its stock
+(nominal) width and height, so every caller that computes positions from them is unchanged; only the textures are smaller,
+and the bake's viewport with them.
+
+- `FBORenderCell.renderTilesInternal`: `FarLod.frame(playerIndex)` before the bake plan (this frame's size, a zoom-in marks
+  the coarse textures with pzopt dirty bit 22 for a re-bake in the scheduler's redraw class).
+- `FBORenderCell.renderOneLevel`: before `beginRenderChunkLevel`, for the bottom level of a texture, `FarLod.beforeBake`
+  gives a texture that is about to be made or re-baked the size the zoom wants (the texture set is swapped inside the
+  render chunk: the Texture objects on the game thread, the framebuffer on the render thread by a command queued ahead of
+  the bake). The bake's GPU sections are named by `FarLod.section` / `endSection` (`bake.lod`, `bake.lod.end` for a reduced
+  texture); `FarLod.baked` counts.
+- `TextureDraw` `FBORenderChunkStart`: after the chunk's framebuffer is bound, `FarLod.chunkStartRender` sets the viewport
+  to the framebuffer's real size, moves the projection by half a nominal unit (`farLodTexelCentre`: texel centres on tile
+  texel centres, so floor overlays keep their depth test) and sets a texture-unit LOD bias of minus the shift
+  (`farLodLodBias`). `FBORenderChunkEnd`: `FarLod.chunkEndRender` puts the bias back to 0.
+- `IsoPuddles` (the low-quality puddle path of a bake): the render command carries the texture's shift
+  (`pzoptLodShift`); its viewport and the `WViewport` uniform are shifted right by it (0 = stock values).
+- `pzopt.BakeMips` (not an override): the mip cap is remembered per texture instead of per render chunk.
+- The periodic log line gets `FarLod.stats()`.
+
+Differences from the November build: none in the logic; the hooks sit at the same places of this base's `FBORenderCell`
+(the bake section moved under `bakeRecordParallel`'s `take`, which is after the hook).
+
+**Census (`pzopt.LodCensus`, dev key `devLodCensus`).** `FBORenderCell.performRenderTiles`, after the chunk composite was
+recorded: `LodCensus.frame(playerIndex, occlusion enabled, bakes so far)` reads the frame's `toRenderThisFrame`, the chunk
+grid and each level's on-screen flag and counts textures, texels, covered pixels and holes (nothing is written to game
+state). New static helper `FBORenderCell.pzoptStoreTextures(mips)`: count and bytes of the idle render chunks in stock's
+size store and recycle stack (package-private fields).
+
+**Persistent impostors (`pzopt.Lod`, keys `lodImpostors`, `lodBeyond`; store `pzopt.LodStore`).** Off by default.
+- `FBORenderCell.renderOneLevel`, the dirty path of a texture's top level: right before `endRenderChunkLevel`,
+  `Lod.beforeEnd` returns the render chunk (and keeps whether the bake's dirty flags held a content bit) when the pair gets an
+  impostor; right after it, `Lod.baked` queues a render-thread copy of the finished texture's mip level that is
+  `lodImpostorPx` wide into the pair's impostor texture (after the bake's mip chain in the stream), and, when the save's store
+  lacks the pair or its content or light changed, a read-back through a pixel-pack buffer for the disk writer.
+- `FBORenderCell.performRenderTiles`, right before the chunk composite (not with `combinedFbo`): `Lod.composite` walks the
+  chunks in view and draws the impostors of pairs with no real texture this frame (screen-space quads at the composite's
+  rectangles, premultiplied blend, no depth test or write), so the composite's textures cover them.
+- The periodic log line gets `Lod.stats()`.
+
+## Minecraft-mod techniques pass, package draws (2026-12-05, Sodium / Iris renderer plumbing; every key off by default)
+
+Measured in `docs/findings-mc-draws-2026-12-05.md`. Game 42.23.0-RC2 (`a394c913e1`).
+
+- **org.lwjglx.opengl.Display** (`create`): `pzopt.GlContext.windowHints()` after the other pzopt hints asks GLFW for a
+  no-error context (`glNoError`: `GLFW_CONTEXT_NO_ERROR`, never with `Core.debug`); when `glfwCreateWindow` returns no
+  window and the hint was set, `GlContext.retryWithoutNoError()` withdraws it and the window is created again with the
+  stock context. After `GL.createCapabilities` the capabilities pass through `pzopt.GlCensus.capabilities` (dev
+  `devGlCensus` / `devGlRepeat` only: LWJGL's function table rebuilt with counting / doubling trampolines on Linux
+  x86-64; stock capabilities otherwise) and `GlContext.created()` logs the context flags and switches on
+  `KHR_parallel_shader_compile` (`shaderParallelCompile`).
+- **zombie.core.SpriteRenderer** (`RingBuffer`): `buildStateDrawBuffer` / `buildStateUIDrawBuffer` / `render` report to
+  `pzopt.RingStats` (instrumented runs: quads, bytes, build time, run-execution time; why the batcher starts each new draw
+  in `prepareCurrentRun`; every non-sprite command by type). `begin` takes the frame's form from `pzopt.RingIndex`
+  (`ringSharedIndex`, dev `devRingPad`, `devRingSplit`, the in-run alternation). `add` with `ringSharedIndex` or a pad
+  goes to the new `pzoptAdd`: the same four vertices as stock (uv flip, tex1 / tex2 or the tile depth pair, `AlphaOp`),
+  a quad stock indexes 1,2,3, 1,3,0 (first and third colour differ) written rotated by one vertex so the static index
+  pattern 0,1,2, 0,2,3 draws the same two triangles in the same vertex order; no index writes and no index buffer
+  map / unmap with the shared index buffer (`next`, `render`), the static buffer bound in its place in
+  `StateRun.render`; with a pad the stride is `36 + 4 n` bytes and the vertex buffer holds fewer quads.
+  `prepareCurrentRun` starts a new run for every sprite quad while `devRingSplit` is on (the price of a draw).
+- **zombie.core.opengl.ShaderUnit** (`compile`): the patched source is kept in a local; between `glShaderSource` and
+  `glCompileShader`, `pzopt.ProgramCache.defer` may take the compile over (programCache / shaderParallelCompile: the
+  program's compile decides); `pzopt.ShaderCensus.unit` times it (instrumented runs). New `pzoptAttribKey` (the
+  attribute bindings `attach` will make, part of the cache key).
+- **zombie.core.opengl.ShaderProgram** (new override; `compile`): `ProgramCache.begin` before the units compile;
+  `ProgramCache.load` after: a hit restores the linked program with `glProgramBinary` and skips attach, link and
+  validation (the uniform walk and the compile listeners run as stock); a miss issues the held compiles (all units before
+  the first status query) and the stock attach / link / validation run, then `ProgramCache.store` writes the binary
+  under `<cache>/pzopt/programs` (key: SHA-256 of the driver strings, each unit's type, attribute bindings and final
+  source). `pzopt.ShaderCensus.program` times the phases. Every other method is the jar's.
+- **zombie.core.opengl.VBORenderer** (`flush`): `RingStats.vbo` counts the bytes a flush uploads (instrumented runs).
+- **zombie.core.textures.TextureDraw** (`run`, StartShader): the `uniformCache` branch also checks
+  `UniformCache.off` (the off half of an in-run alternation).
+- **zombie.core.textures.TextureID** (`destroy`): `pzopt.GlModern.textureDestroyed` drops the bindless handles of the
+  measuring composite variant `kall` (devMdiCycle).
+
+## mc-world (2026-12-05): Lithium's world side (census, profiler off, lamp sweep)
+
+All keys default off; exact (same answers, same order, no random numbers drawn).
+
+- **New override `zombie.core.profiling.AbstractPerformanceProfileProbe`** (`profilerOffSkip`, `pzopt.ProfilerOff`). The
+  game's performance probes (66 sites, among them every zombie's update and postupdate: about 2,200 start / end pairs a frame
+  on the Louisville game thread and as many again on the frame workers) ask the valid-thread test, `isEnabled` and
+  `GameProfiler.isRunning` and write `isProfilerRunning` on the way in, and the valid-thread test on the way out. Until some
+  thread's profiler has ever run (`GameProfiler.pzoptNeverRan()`, the flag `profilerIdleFast` already keeps), the stock
+  `start()` can only store `false` into a field that is `false` and `end()` can only return, so both return at once.
+  `devProfilerOffCheck` evaluates the stock decision in the same call and counts any start / end that would have done
+  something. The override carries no class-load marker (probes are built in static initialisers, possibly before the
+  logger exists; a loud marker there would kill the launch).
+- **`GameProfiler`**: `pzoptNeverRan()`; `devWorldCensus` hooks (counts of the disabled profiler's entry points per thread
+  kind; `profile(String)` on the game thread hands back one shared area whose `close()` ends a census timer while the
+  stock profiler is off; other threads keep the stock `null`).
+- **`IsoWorld`**: `devWorldCensus` begin / end pairs around the managers of `update` / `updateInternal` / `updateWorld`
+  (dev only, no behaviour).
+- **`LightingJNI.checkLights`**: `devWorldCensus` timers of its four parts (lamps, stale sweep, room lights, torches) and
+  tallies of the list sizes; `checkLightsSet` (`pzopt.WorldPoll`): the sweep that drops native lamps no longer in the cell's
+  lamp list asked `lights.contains(light)` per native lamp (linear: quadratic in lamps); with the key the lamp list becomes an
+  identity set once a pass (`IsoLightSource` has no `equals`, so `contains` is an identity test) and the sweep asks the set.
+  Same answers, same removal order; `devCheckLightsCheck` compares every answer with `contains`.
+
+## Action-state change tracking (mc-entity, 2026-12-05, Lithium's AI memory-change tracking; key `actionEvalChange`, off)
+
+`zombie.characters.action.ActionContext` and `...action.conditions.CharacterVariableCondition`, both already overridden for
+`actionEvalParallel` / `actionConditionFast`. Only the worker-side evaluation of `actionEvalParallel`
+(`ActionContext.pzoptEvaluateInner`) is touched; an inline evaluation on the game thread is stock.
+
+- Mode 1 (`actionEvalChange=1`): `pzoptEvaluateInner` opens a per-thread table (`pzopt.EvalMemo.begin`, closed in its
+  `finally`). While it is open, `CharacterVariableLookup.pzoptGetValue` goes to the new `pzoptMemoValue`: the first operand
+  that names a variable (source and name, case-insensitive, numbered once in `EvalMemo.id`) reads it exactly as
+  `pzoptGetValue` does (the game thread's snapshot value, else the typed slot read) and leaves the value in the table; every
+  later operand of the same evaluation naming that variable takes the kept value. Nothing writes the zombie's variables
+  while its transitions evaluate on a worker, so a repeated read returns an equal value.
+- Mode 2 (`actionEvalChange=2`): additionally, after an evaluation that changed nothing (the "next" container equal to
+  the current one, no sub-states), `pzoptChgRemember` finds for every transition of the root state the first condition
+  that fails (`CharacterVariableCondition.passes` again, served from the thread's table, so nothing is read twice) and keeps
+  that condition's operands with their values (the witness set). The next evaluation in the same root state reads the
+  witness operands first (`pzoptChgUnchanged`) and skips `evaluateCurrentState` when every value is equal: `passes` is a
+  function of its two operand values, so each transition still fails at its witness whatever its other conditions read,
+  nothing passes, and the "next" container stays the copy of the current one, which is what the evaluation would produce.
+  A transition that passes (a self-transition, a missing target) keeps nothing. A state qualifies only when every condition
+  of every transition is a `CharacterVariableCondition` (event conditions read the context's events) and no transition is
+  `transitionOut` (its target is the previous state, which is not kept). A context whose set changed four evaluations
+  running stops trying for 32 evaluations. An `ImpureTouch` abandons the kept set.
+- Mode 3: the first draft of mode 2, keeping every variable the state's conditions name instead of the witnesses.
+- Census hooks (`devEntCensus`): `pzopt.EntTiming` times each worker-side evaluation and counts skips, operand reads asked
+  and operand reads done.
+
+Dual check: `devActionEvalCheck` (the game thread evaluates every batched context again without the table and compares the
+containers). Measured in `docs/findings-mc-entity-2026-12-05.md`.
+
+## Skin palette store in one put (mc-entity, 2026-12-05, C2ME's native math, scalar half; key `boneMathFast`, off)
+
+`zombie.core.skinnedmodel.animation.AnimationPlayer.pzoptStorePalette` (a pzopt-only method of the override, the
+worker-side store of `skinPalettePrecompute`): with the key on, `pzopt.BoneMath.storeAll` copies the bone matrices into a
+per-thread `float[]` in `Matrix4f.store`'s column order and the palette buffer takes them in one bulk `put` instead of sixteen
+relative puts a matrix. The same floats land at the same positions and the buffer's position ends where the loop left it
+(`tests/pzopt/BoneMathTest`, raw-bit comparison including -0.0, NaN payloads and infinities). `devEntCensus` times the store
+(`e_x1` ns, `e_x2` calls). No stock method changed.
+
+## Allocation pass (2026-12-05, worktree `mc-alloc`, Lithium's allocation patches)
+
+All keys off by default; each is read per frame through `pzopt.AllocAb` (in-run alternation names = the key names, GtAb
+bit 47; `allocNoop` is the placebo). Measured in `docs/findings-mc-alloc-2026-12-05.md`.
+
+- `allocStreams`:
+  - `zombie.iso.fboRenderChunk.FBORenderCell`: the tree pass's `FBORenderLevels.calculateInStencilRect(0, cell)` call
+    becomes `pzoptInStencilRect`, the same render-bounds update and the same float tests over the cell's stencil areas
+    with an indexed loop instead of a for-each (one ArrayList iterator per chunk per frame); pzopt's own tree rule calls
+    `pzoptIsInStencil` instead of `IsoCell.isInStencil` for the same reason. Same early return, same order.
+  - `zombie.core.skinnedmodel.model.ModelSlotRenderData.UpdateCharacter`: `ShaderPropertyBlock.CopyParameters` becomes
+    `pzopt.AllocFix.copyParameters`, the stock loop body run by `HashMap.forEach` over the source block's map (read through
+    a VarHandle) with a per-thread visitor: the same table order, no entry-set iterator per model per frame.
+- `allocStrings`: `zombie.core.skinnedmodel.model.Model.DrawVehicle` skips its two `PZGLUtil.checkGLErrorThrow` calls, which
+  return at once in this game (the error check is compiled off), so only their varargs arrays were made.
+- `allocBoxing`: `zombie.ai.states.WalkTowardState.execute`, `ZombieIdleState.execute`, `PathFindState.execute`: the
+  `tick_count` parameter's increment is boxed through `pzopt.Boxes.ofLong` (a table of the Longs 0-16383 made once)
+  instead of `Long.valueOf`; same values, shared objects. ZombieIdleState and PathFindState are new overrides for this. Decompiler fix in ZombieIdleState.execute: Vineflower wrote
+  `ParameterZombieState` fully qualified, which the method's local named `zombie` shadows; it is imported instead.
+- `allocItemWeight`: `zombie.inventory.types.Food.getActualWeight` (new override) takes the extra ingredients' weight from
+  `pzopt.ItemWeight.extraItemsWeight` instead of `InventoryItem.getExtraItemsWeight`: the weight of a fresh item of each
+  ingredient type is computed the stock way once and kept, the sum runs in the same order with the same float operations.
+  Stock created an item per ingredient per call (and drew one `Rand.Next` for its id); with the key on those draws do not
+  happen, which is the one difference (`devItemWeightCheck` compares the two sums in the same call).
+- `allocScratch`: `zombie.inventory.types.Clothing.getAlternateModelName` (new override) passes a constant
+  three-tag array to `hasTag` instead of building the varargs array per call (`Item.hasTag` only reads it); the wetness and
+  thermoregulation updates ask every frame for every worn item.
+- `allocOwn` (pzopt code only, no override): HordeBatch's palette compare, InputRecorder's pad reads (harness only) and
+  PoolStats' batch flush no longer allocate (`pzopt.AllocOwn`).
+
+## Shared immutable data (2026-12-05, mc-ferrite, FerriteCore's ideas, every key off by default)
+
+- `AnimationAssetManager.loadCallback` (`ferriteKeyframeShare`): after a stock import (the `.x` / FBX / glTF path, i.e. a
+  miss of pzopt's animation clip cache, the first boot of a build) and before the asset is reported loaded, the clips'
+  keyframes are passed to `pzopt.KeyframeShare.shareClips`, which replaces each keyframe's position, rotation and scale
+  object by one shared object per bit-identical value within that file. The cache-hit path does the same while reading
+  (`pzopt.AnimClipCache.read`, pzopt code). Ragdoll clips are skipped. Clip keyframes are read-only after load (the
+  game samples them into scratch keyframes); the per-character ragdoll clip and the static scratch keys, which are
+  written, are built elsewhere and never pass through either path.
+- `AnimationVariableSlot` (new override, `ferriteSlotKeys`): the constructor's lower-cased, trimmed key comes from
+  `pzopt.StringShare.lowerTrim`, the same text as stock's expression but one String instance per text instead of one per
+  slot per character (bounded at 16,384 distinct inputs, after which the stock expression runs).
+
+## C2ME pass on the chunk hand-off (mc-c2me, 2026-12-05; every key off by default)
+
+Measured in `docs/findings-mc-c2me-2026-12-05.md`. The hand-off is `IsoChunk.doLoadGridsquare`, run by `pzopt.LuaStream` in
+steps since 2026-10-26. This pass adds a census and four option keys; with all of them off the game thread runs the same
+statements in the same order as before.
+
+- `zombie.iso.IsoChunk`:
+  - `doLoadGridsquare` is now a wrapper: `ChunkRand.begin(this, true)`, the old body (moved unchanged into the private
+    `pzoptDoLoadGridsquare`), `ChunkRand.end()` in a finally. New public field `pzoptRand` (the hand-off's generator, null
+    unless `handoffChunkRand` is on).
+  - `pzoptLoadMid` (the hand-off's middle) became a loop over `pzoptLoadMidPart(part)`, which holds the same stock lines in
+    the stock order cut into nine parts, each returning the number of the next (-1 after the last): 0 the held Lua events,
+    erosion chunk, global objects, reanimated players; 1 `MapCollisionData.addChunkToWorld`; 2
+    `AnimalPopulationManager.addChunkToWorld`; 3 `ZombiePopulationManager.addChunkToWorld`; 4 the pathfinder's
+    `addChunkToWorld`; 5 `IsoGenerator.chunkLoaded` + `LootRespawn.chunkLoaded`; 6 the room lights; 7 the buildings lookup
+    and `randomizeBuildingsEtc` together (they share the static `tempBuildingDefs` / `tempBuildings` lists); 8
+    `VisibilityPolygon2.addChunkToWorld`. Stock's one `if (jobType != SoftReset) { ... }` block around parts 1-5 and the one
+    around parts 7-8 are repeated per part (the job type of a chunk does not change during its hand-off). A caller that
+    wants the whole middle (`doLoadGridsquare` without LuaStream) gets it from `pzoptLoadMid` as before.
+  - Census calls (`pzopt.C2meCensus.begin` / `mark` / `started` / `object`, `devC2meCensus`): after each stage of
+    `pzoptLoadPre`, `pzoptLoadSquare` (also a `System.nanoTime()` pair around each object's `addToWorld` when the census is
+    on), `pzoptLoadMidPart`, `pzoptLoadLoot` (which now reads the square into a local first) and `pzoptLoadEnd`. Off: one
+    static final test per call.
+  - `handoffPreSplit` (17:30 resume): `pzoptLoadPre` became `pzoptLoadPreA` (hot-save guard, `loadInMainThread`: the
+    border recalc) + `pzoptLoadPreB` (the rest of the old first part, unchanged); `pzoptLoadPre` calls both. In
+    `pzoptDoLoadGridsquare` the two are called separately with `LuaStream.deferPre(this)` between them: with the key on and the
+    hand-off driven by LuaStream it returns true and LuaStream runs `pzoptLoadPreB` as the chunk's first step (phase `pre2`),
+    so the recalc and the rest of the first part land in different frames; off, the same statements in the same order.
+- `zombie.iso.LightingJNI.pzoptUpdateBody`: with `devC2meCensus` a `System.nanoTime()` pair around `updateChunk` (the per-chunk
+  upload to the lighting engine), summed as "never lit" (an arrival's lighting registration) or "lit" (`C2meCensus.light`,
+  GtAb columns c2LightNew / c2LightOld, rows `light.newChunk` / `light.relit` in pzopt-c2me.out). Off: one static final test.
+  `lightingRelitFarBudget` (same method, beside `lightingNewChunkBudget`'s hold): once the grid is lit (`pzoptNewSteady`), at
+  most that many already-lit chunks outside the square of half-width `lightingRelitNearChunks` around the grid centre are
+  uploaded a pass; the next ones keep `lightCheck` (chunk and levels) for the next pass, as a held never-lit chunk does
+  (counter `pzoptRelitDeferred`). Off (0): the same calls. For the player: the light of a far chunk next to an arrival
+  reaches the engine a few frames later; nothing near the player is held. Lua and multiplayer: no change (client-side
+  lighting upload only).
+- `zombie.iso.IsoChunk.pzoptLoadMidPart` part 2: with `devC2meCensus` only, `C2meCensus.animalZones` calls the animal cell's
+  `IsoMetaCell.checkAnimalZonesGenerated` (worldgen `genAnimalsPath`, its own seeded generator) just before
+  `AnimalPopulationManager.addChunkToWorld`, which would call it inside `AnimalCell.load`, so the zone generation is timed
+  apart from the spawn (stage `mid.animalZoneGen`). Census runs only.
+- `zombie.iso.fboRenderChunk.FBORenderCell.pzoptSchedulePlan` (shared with the bake / visibility packages): with
+  `bakeAheadMs` > 0 the chunk the bake scheduler measures "nearest first" from is the one `pzopt.TravelAhead` says the
+  camera character reaches in that many milliseconds (velocity tracked once a frame per player) instead of the one it
+  stands in. 0 (default): the stock-of-ours two lines.
+- `pzopt.LuaStream` (not an override): `handoffBudgetPct` (the per-frame floor of the hand-off budget becomes that share
+  of the rest of the game step, between `handoffBudgetMinUs` and `luaLoadBudgetUs`), `handoffMidSplit` (the middle one part
+  a step, cursor `midPart`), the `ChunkRand` scope around each step, the census's route start / end and queue column, and
+  the existing `luaLoadNearestFirst` readable under the alternation name `handoffNearestFirst`.
+- `pzopt.WorkerRand` (not an override): the wrapper is also installed for `handoffChunkRand` / `devC2meCensus`; the worker
+  path now tests `randPerWorker` itself; the game thread's draws inside a chunk's hand-off come from `ChunkRand.active` when
+  set, and are counted for the census.
+- New classes: `pzopt.C2meAb` (in-run alternation names on GtAb bit 47: `c2meNoop`, `handoffBudgetPct`, `handoffMidSplit`,
+  `bakeAhead`, `handoffChunkRand`, `handoffNearestFirst`), `pzopt.C2meCensus` (`pzopt-c2me.out`, GtAb columns c2Pre c2Squares
+  c2Mid c2Loot c2End c2Started c2Queue c2Draws), `pzopt.ChunkRand`, `pzopt.TravelAhead`; `harness/c2me.py`;
+  `tests/pzopt/C2meTest`.
+
+What each option changes for the player, Lua mods and multiplayer:
+
+- `handoffBudgetPct`: a chunk's Lua events (`LoadGridsquare`, `LoadChunk`) and its objects arrive in the same order, spread
+  over more frames when the frame is short; the chunk is drawn later by those frames. Nothing else.
+- `handoffMidSplit`: frames now run between the middle's calls (they already run between its squares): a mod's
+  `LoadGridsquare` handler of ANOTHER chunk cannot interleave (one chunk is in hand-off at a time), but a frame's zombie /
+  vehicle update can see a chunk whose collision data is registered and whose pathfinding data is not yet (for at most a
+  few frames; the chunk is not drawn and `loadedFrame` is unset until the end, as during the square loop today).
+- `bakeAheadMs`: the order chunk textures are (re)baked in; no state.
+- `handoffChunkRand`: which random numbers a chunk's stories, corpses, vehicles, rats, loot and randomized buildings get:
+  same distribution, different values than stock for the same generator state (as `randPerWorker` for the zombies). Single
+  player only. A mod that seeds the game's generator to get a known world (none known) would see another one.
+
+## First-visit chunk generation (2026-12-05, mc-gen, Fast Noise / C2ME OpenCL pass, every key off by default)
+
+New override `zombie.iso.worldgen.WorldGenChunk` (Vineflower base, quiet class-load marker) and edits in `IsoChunk`.
+
+- `IsoChunk.LoadBrandNew` (a chunk without a save file: the World Streamer loads the authored map data of its 2x2
+  generation block into four chunks, generates all four and keeps one): with `genSkipLater` or a census key the
+  generation goes through the new `WorldGenChunk.pzoptGenerateChunks`, which is stock `generateChunks` (same order,
+  same pending-feature arrays) with three additions: per-chunk census timing, `stock=true` (every gen key off, for the
+  dual check) and a target chunk after which it stops. Stopping is exact: a chunk's generation reads the other chunks
+  of the block only in their loaded state when they come later in the order, and writes pending multi-square features
+  only at positive offsets, i.e. into squares generated later; the chunks after the target are thrown away by
+  `LoadBrandNew` anyway.
+- `WorldGenChunk.getBiome` / `getMapBiome` (`genNoiseMemo`, census): the six BiomeNoise values and the selector of a
+  square come from `pzopt.GenNoise` (per-thread LRU of 16x16 generation blocks; a miss calls the generator's own
+  `noise` / `selector` with the same arguments), then the same `BiomeRegistry.get`. With the census on, one call in
+  16 is timed.
+- `WorldGenChunk.isProtected` and `cleanChunk` (`genRegexCache`): the glob is rewritten to the same regex and matched
+  with a Pattern compiled once (`pzopt.Gen`), instead of `String.matches` compiling it per call / per square.
+- `IsoChunk.LoadBrandNew` with `devGenCheck`: before or after the real generation (alternating), the same block is
+  loaded into four pool chunks and generated with `stock=true`; the target chunk is compared with the real one (chunk
+  levels, blending / attachments flags and partial list, generation status, blend depths, procedural-zombie squares;
+  per square existence, room id and the object list as class and sprite name in order); the reference chunks go back
+  to the pool like stock's discarded neighbours. Census timers in `LoadBrandNew`, `LoadOrCreate` (disk load,
+  `genForaging`), `update()` (game-thread `applyBlending` / `applyAttachments`) and `pzoptLoadPre` (procedural
+  zombies); rows in `pzopt-gen.out` (`pzopt.GenCensus`).
+- `genNoiseGpu` (with `genNoiseMemo`, dev check `devGenGpuCheck`): `WorldStreamer.addJob` asks `pzopt.GenGpu` for the
+  generation block of every chunk it queues; `RenderThread`, after the swap, collects finished compute batches and
+  dispatches the next (a GL 4.3 fp64 compute shader of the stock 3D simplex noise, every double `precise`, the stock
+  constants passed as doubles); `pzopt.GenNoise` takes a ready block when it starts one. `WorldGenChunk.pzoptSimplex()`
+  hands the generator to it (parameters read by reflection; the scale must be a power of two, else the GPU path stays off).
+  `genNoiseAheadCpu` is the same plumbing with one background thread computing the blocks on the CPU instead.
+- `genFastSimplex`: `WorldGenChunk.pzoptNoise` (and `pzopt.GenNoise` misses) evaluate the generator's seven layers through
+  `pzopt.GenParams` / `pzopt.FastSimplex` (the stock 3D simplex arithmetic over flat int tables read from `SimplexNoise`,
+  same expression order; bit-identical, `FastSimplexTest` / `GenNoiseTest`). `devGenVariants`: `LoadBrandNew` sets the
+  key set of each first-visit chunk from a cycle (each of the four keys alone, then all four) so that the dual check's
+  stock reference pairs each one; the census row records the set in effect.
+- Measured (town drive 120, 437 first-visit chunks a run, 0 differing squares in every run): the four CPU keys together
+  cut the generation of a first-visit chunk from ~551 to ~193 us (streamer thread), see
+  `docs/findings-mc-gen-2026-12-05.md`.
+
+## Integration of the Minecraft-mod techniques pass (2026-12-05, mc-integ)
+
+The eleven package sections above were merged into one tree. Where two packages edited the same lines both edits are kept:
+`FBORenderCell.renderInternal`'s players / corpse-shadow lines carry mc-visible's `VisCensus` wrap and mc-entcull's
+corpse-pass timer, the translucent square loop both census lines, the chunk composite mc-cull's mask queue and section
+wrap beside mc-lod's impostor call and `LodCensus` frame; `TextureDraw`'s `FBORenderChunkStart` / `FBORenderChunkEnd`
+run `pzopt.Cull`'s census / stale-mask hooks and then `pzopt.FarLod`'s viewport and LOD bias.
+
+`FBORenderCell.pzoptCompositeMdi` now passes the chunk texture's pool index (`rc.index`) to `GlModern.add`. Only the dev
+key `devMdiMask` reads it: compositeMdi's k16 program then drops the fragments of an empty `pzopt.Cull` mask cell (the
+masks `compositeCull` computes) before its fetches, after the derivatives. Off, the MDI program and its records are
+unchanged.

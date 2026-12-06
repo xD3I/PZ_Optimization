@@ -103,7 +103,14 @@ public final class GtAb {
          m |= ExtractAb.bit(k); // gtw-extract (2026-12-04): its keys on bit 43 (gtw-integ gave each new helper its own bit)
          m |= FanoutAb.bit(k); // gtw-fanout (2026-12-04): its keys on bit 44 (bit 40 in gtw-fanout; gtw-integ gave each new helper its own bit)
          m |= SimCapAb.bit(k); // gtw-simcap (2026-12-04): its keys on bit 45 (bit 40 in gtw-simcap; gtw-integ gave each new helper its own bit)
+         m |= WorldAb.bit(k); // mc-world (2026-12-05): its keys on bit 47
          m |= LadderAb.bit(k); // gtw-ladder (2026-12-04): its keys on bit 46 (bit 40 in gtw-ladder; gtw-integ gave each new helper its own bit)
+         m |= VisAb.bit(k); // mc-visible (2026-12-05): its keys on bit 47
+         m |= EntCullAb.bit(k); // mc-entcull (2026-12-05): its keys on bit 47
+         m |= LodAb.bit(k); // mc-lod (2026-12-05): its keys on bit 47
+         m |= EntityAb.bit(k); // mc-entity (2026-12-05): its keys on bit 47
+         m |= AllocAb.bit(k); // mc-alloc (2026-12-05): its keys on bit 47
+         m |= C2meAb.bit(k); // mc-c2me (2026-12-05): its keys on bit 47
          if (k.equals("animalLosWalk")) { // tail pass: bits 56-63 by name
             m |= ANIMAL_WALK;
          }
@@ -210,6 +217,8 @@ public final class GtAb {
          ZombTiming.append(LOG); // zombie redesign (f8-zomb2): its own columns after the sections
          BatchStats.append(LOG); // gtw-fanout: the frame batches' fb_* columns
          WaitStats.append(LOG); // gtw-fanout follow-up: the game thread's ShortWait slices and hand-off, w_* columns
+         EntTiming.append(LOG); // mc-entity: the entity census, e_* columns
+         AllocStats.append(LOG); // mc-alloc: the bytes the game thread and the whole process allocated in the frame, al_* columns
          LOG.append('\n');
          if (++rows % 250 == 0 || now - lastFlushMs > 2000L) { // every 2 s too (lua-zombie, 2026-10-25): a benchmark pass's process ends without a last flush
             lastFlushMs = now;
@@ -321,7 +330,7 @@ public final class GtAb {
          if (out == null) {
             java.io.File f = new java.io.File(zombie.ZomboidFileSystem.instance.getCacheDir(), "pzopt-gtab.out");
             out = new java.io.BufferedWriter(new java.io.FileWriter(f, Config.DEV_GT_APPEND)); // devGtAppend: the passes of a benchmark chain in one file
-            out.write("# epoch_ms on(1)/off(0) game_thread_cpu_ns process_cpu_ns wall_ns zombie_updates, then ns per section: startFrame schedUpdate animalLos playerLos pplBeforeComposite renderMovingObjects performRenderTiles postupdate visPolyRenderMain aoFlush chunkMapUpdate popmanUpdate lightingUpdate logic finishAnimation renderInternal sceneCull atlases cellRender pu_loop pu_move pu_flush pu_zombies pu_moved pu_collided vzmUpdate chunkPos nativeUnload bake_t0 bake_t1 bake_t2 bake_t3 bake_offered tl_pass tl_record tl_splice rt_handoff rt_prepop rt_tilesInternal rt_renderlast rt_weather tl_floor runq_ns minflt majflt handoff batchWait rtGenTex newTex islRecalc islHandoffs islUnload islUnloads islCellUpdate islWorldRest islAnimals islPlayers islVehicles islOtherInPlace x_world x_ui x_chunks x_composite x_players x_water x_zloop x_tail x_postframe x_rig bakeLoop bakePrep" + ZombTiming.HEADER + BatchStats.HEADER + WaitStats.HEADER + "  (per frame, devGtAlternate " + Config.DEV_GT_ALTERNATE + " ms, keys "
+            out.write("# epoch_ms on(1)/off(0) game_thread_cpu_ns process_cpu_ns wall_ns zombie_updates, then ns per section: startFrame schedUpdate animalLos playerLos pplBeforeComposite renderMovingObjects performRenderTiles postupdate visPolyRenderMain aoFlush chunkMapUpdate popmanUpdate lightingUpdate logic finishAnimation renderInternal sceneCull atlases cellRender pu_loop pu_move pu_flush pu_zombies pu_moved pu_collided vzmUpdate chunkPos nativeUnload bake_t0 bake_t1 bake_t2 bake_t3 bake_offered tl_pass tl_record tl_splice rt_handoff rt_prepop rt_tilesInternal rt_renderlast rt_weather tl_floor runq_ns minflt majflt handoff batchWait rtGenTex newTex islRecalc islHandoffs islUnload islUnloads islCellUpdate islWorldRest islAnimals islPlayers islVehicles islOtherInPlace x_world x_ui x_chunks x_composite x_players x_water x_zloop x_tail x_postframe x_rig bakeLoop bakePrep c2Pre c2Squares c2Mid c2Loot c2End c2Started c2Queue c2Draws c2LightNew c2LightOld" + ZombTiming.HEADER + BatchStats.HEADER + WaitStats.HEADER + EntTiming.HEADER + AllocStats.HEADER + "  (per frame, devGtAlternate " + Config.DEV_GT_ALTERNATE + " ms, keys "
                + Config.DEV_GT_ALTERNATE_KEYS + ")\n");
          }
          out.write(LOG.toString());
@@ -368,7 +377,12 @@ public final class GtAb {
    public static final int S_X_WORLD = 59, S_X_UI = 60, S_X_CHUNKS = 61, S_X_COMPOSITE = 62, S_X_PLAYERS = 63, S_X_WATER = 64, S_X_ZLOOP = 65, S_X_TAIL = 66, S_X_POSTFRAME = 67, S_X_RIG = 68;
    // gtw-record (2026-12-04; sections 49-50 in gtw-record, 69-70 in the merged tree after islands' and extract's): the chunk loop (bakes, splices, composites) and bakeRecordParallel's prediction + dispatch
    public static final int S_BAKE_LOOP = 69, S_BAKE_PREP = 70;
-   private static final int SECTIONS = 71; // gtw-integ: islands 49-58 + extract 59-68 + record 69-70
+   // mc-c2me (2026-12-05, devC2meCensus): the frame's chunk hand-off by part (ns: the first part with the border recalc, the square
+   // loop, the middle, the loot loop, the end), hand-offs started, the hand-off queue's length, the game RNG's draws inside hand-offs
+   public static final int S_C2_PRE = 71, S_C2_SQUARES = 72, S_C2_MID = 73, S_C2_LOOT = 74, S_C2_END = 75, C_C2_STARTED = 76, C_C2_QUEUE = 77, C_C2_DRAWS = 78;
+   // mc-c2me: LightingJNI.updateChunk's upload of a never-lit chunk (the lighting registration of an arrival) and of a lit one
+   public static final int S_C2_LIGHT_NEW = 79, S_C2_LIGHT_OLD = 80;
+   private static final int SECTIONS = 81; // gtw-integ: islands 49-58 + extract 59-68 + record 69-70; mc-c2me 71-80
    private static long lastBatchWait = -1, lastGenTex = -1, lastNewTex = -1;
    private static final long[] SECTION_NS = new long[SECTIONS];
    public static final boolean TIMING = Config.DEV_GT_ALTERNATE > 0 && MASK != 0 || Config.DEV_FRAME_SECTIONS; // tail pass: or devFrameSections
@@ -397,6 +411,12 @@ public final class GtAb {
 
    static boolean offPhase2() {
       return off2;
+   }
+
+   /** devProfilerBench (mc-world): the micro-benchmark forces both groups' phase for its loops, then puts them back. */
+   static void benchPhase(boolean o1, boolean o2) {
+      off = o1;
+      off2 = o2;
    }
 
    /** f8-resid: the key's bit is in an alternation group (only then does its off phase ever come). */

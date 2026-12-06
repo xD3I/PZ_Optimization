@@ -86,6 +86,7 @@ public final class CharDraw {
    private static final ArrayList<IsoMovingObject> onScreen = new ArrayList<>(2048);
    private static final ArrayList<IsoZombie> candidates = new ArrayList<>(1024); // the walk's model zombies, before the visibility test
    private static final ArrayList<IsoZombie> batch = new ArrayList<>(1024);
+   private static final ArrayList<IsoZombie> leftOut = new ArrayList<>(2048); // unseenNoDraw (mc-entcull): the zombies the walk kept out of onScreen, for the check and the census
    private static ModelSlotRenderData[] prepared = new ModelSlotRenderData[1024];
    private static ModelCameraRenderData[] preparedCamera = new ModelCameraRenderData[1024]; // the camera record renderActiveModel enqueues before the model, built with the draw data
    private static final AtomicInteger pending = new AtomicInteger();
@@ -119,9 +120,10 @@ public final class CharDraw {
       stamp = (frameNo << 2) | (playerIndex & 3);
       final boolean stockOnly = Core.debug || cell.renderDebugChunkState || !DebugOptions.instance.isoSprite.renderModels.getValue();
       final boolean alphaForced = IsoCamera.getCameraCharacter() != IsoPlayer.getInstance(); // IsoZombie.render sets the alpha to 1 then
+      final boolean noDraw = EntCull.noDrawFrame(stockOnly, alphaForced); // unseenNoDraw (mc-entcull), latched for this pass
       walking = true;
       walkPending.set(1);
-      pool().execute(() -> runWalk(objects, stockOnly, alphaForced));
+      pool().execute(() -> runWalk(objects, stockOnly, alphaForced, noDraw));
    }
 
    /** The pass's own daemon threads ({@code pzopt-chardraw-N}): the game's slot-init executor has eight, and the batch must finish inside the bakes. */
@@ -144,21 +146,39 @@ public final class CharDraw {
    }
 
    /** Executor thread: the on-screen objects in the set's order, and the zombies whose model tests pass so far. */
-   private static void runWalk(Set<IsoMovingObject> objects, boolean stockOnly, boolean alphaForced) {
+   private static void runWalk(Set<IsoMovingObject> objects, boolean stockOnly, boolean alphaForced, boolean noDraw) {
       CorePlacement.frameCritical(); // f11-mac: workerQosMac alternation
       long t0 = System.nanoTime();
       try {
          onScreen.clear();
          candidates.clear();
+         leftOut.clear();
+         final boolean keepLeftOut = EntCull.NO_DRAW_CHECK || EntCull.CENSUS;
+         int zombies = 0;
+         int left = 0;
          for (IsoMovingObject object : objects) {
             walked++;
             if (object.getClass() == IsoPlayer.class || object.getCurrentSquare() == null || !object.isOnScreen()) {
                continue;
             }
+            if (noDraw && object.getClass() == IsoZombie.class) { // unseenNoDraw (mc-entcull): a zombie whose draw is a no-op never enters the list
+               zombies++;
+               if (((IsoZombie)object).pzoptDrawsNothing()) {
+                  left++;
+                  if (keepLeftOut) {
+                     leftOut.add((IsoZombie)object);
+                  }
+                  continue;
+               }
+            }
             onScreen.add(object);
             if (!stockOnly && object.getClass() == IsoZombie.class && wantsModelDraw((IsoZombie)object, alphaForced)) {
                candidates.add((IsoZombie)object);
             }
+         }
+         if (noDraw) {
+            EntCull.walkZombies.add(zombies);
+            EntCull.walkLeftOut.add(left);
          }
       } catch (Throwable t) {
          failed = true;
@@ -200,7 +220,11 @@ public final class CharDraw {
       if (failed) {
          onScreen.clear();
          candidates.clear();
+         leftOut.clear();
          return;
+      }
+      if (EntCull.CENSUS) {
+         EntCull.listCensus(onScreen, leftOut); // devEntCullCensus (mc-entcull): the draw list by kind and alpha
       }
       int playerIndex = IsoCamera.frameState.playerIndex;
       // The table is grown for every candidate first (the tasks below index it), then the candidates are tested and
@@ -387,6 +411,14 @@ public final class CharDraw {
     */
    static ArrayList<IsoMovingObject> onScreenForPrep() {
       return started && !failed && walkPending.get() == 0 ? onScreen : null;
+   }
+
+   /**
+    * devUnseenNoDrawCheck (mc-entcull), game thread between join() and finish(): the zombies this pass's walk kept out of
+    * the on-screen list, or null (the check is off, or nothing was left out).
+    */
+   public static ArrayList<IsoZombie> leftOutForCheck() {
+      return EntCull.NO_DRAW_CHECK && active && !leftOut.isEmpty() ? leftOut : null;
    }
 
    /** The stock loop: true when the pre-pass built this slot's draw data this frame (and it has not been taken yet). */

@@ -84,13 +84,23 @@ public final class ActionContext {
    private void pzoptEvaluateInner() {
       this.nextActionStateContainer.set(this.actionStateContainer);
       int pzoptRaceSeq = pzopt.ActionEval.RACE ? pzopt.ActionEval.raceEnter(this) : 0; // pzopt: devStreamRace (gtw-lateapply), the write count now, and a writer's hold
+      long pzoptEntT = pzopt.EntTiming.begin(); // pzopt: devEntCensus (mc-entity)
+      pzopt.EvalMemo.M pzoptMemo = pzopt.EvalMemo.begin(this.pzoptSnapshot); // pzopt: actionEvalChange (mc-entity), null while off
       pzopt.ActionEval.enterSnapshot(this.pzoptSnapshot);
       try {
-         this.nextActionStateContainer.evaluateCurrentState(this);
+         if (pzoptMemo == null || pzopt.EvalMemo.MODE < 2 || !this.pzoptChgUnchanged(pzoptMemo)) { // pzopt: actionEvalChange mode 2, an unchanged read set skips the transitions
+            this.nextActionStateContainer.evaluateCurrentState(this);
+            if (pzoptMemo != null && pzopt.EvalMemo.MODE >= 2) { // pzopt
+               this.pzoptChgRemember(pzoptMemo); // pzopt
+            } // pzopt
+         } // pzopt
       } catch (pzopt.AnimParallel.ImpureTouch e) {
          pzopt.ActionEval.guardedFallbacks++; // guardedCallbacks: a side effect ahead; unstamped, update() evaluates it on the game thread
+         this.pzoptChgState = null; // pzopt: actionEvalChange, nothing kept from an abandoned evaluation
          return;
       } finally {
+         pzopt.EvalMemo.end(pzoptMemo); // pzopt
+         pzopt.EntTiming.end(pzopt.EntTiming.EVAL_NS, pzoptEntT, pzopt.EntTiming.EVAL_N, 1L); // pzopt
          pzopt.ActionEval.exitSnapshot();
          if (pzopt.ActionEval.RACE) { // pzopt: devStreamRace, a write that overlapped this evaluation
             pzopt.ActionEval.raceExit(this, pzoptRaceSeq); // pzopt
@@ -98,6 +108,148 @@ public final class ActionContext {
       }
       this.pzoptEvaluatedGeneration = pzopt.ActionEval.generation();
    }
+
+   // pzopt: actionEvalChange mode 2 (mc-entity, 2026-12-05). The values of the variables the root state's transitions
+   // read, as the last evaluation that changed nothing found them. A state qualifies when every condition of every
+   // transition is a variable comparison (an event condition reads the context's events, which are not in the set) and
+   // the context has no sub-states. The next evaluation in the same state reads the set (through the thread's table, so
+   // a following full evaluation reads nothing twice) and is skipped when every value is equal: CharacterVariableCondition
+   // .passes is a function of its two operand values, so no transition passes this time either, and the "next" container
+   // stays the copy of the current one, which is what the evaluation produced last time. A context whose set keeps
+   // changing (a distance in a condition) stops trying for a while.
+   // Mode 2 keeps less (2026-12-05 17:45, after the first draft, now mode 3, measured -1.5 % a context): a transition fails at
+   // its first failing condition whatever the others read, so the kept set is, per transition, the operands of that
+   // condition only (the witness). Equal witness values: every transition still fails, nothing passes.
+   private ActionState pzoptChgState; // pzopt
+   private Object[] pzoptChgOps; // pzopt: the kept operands (lookups)
+   private int pzoptChgN; // pzopt: how many
+   private Object[] pzoptChgVals; // pzopt
+   private byte pzoptChgMiss; // pzopt: consecutive evaluations that found the set changed
+   private byte pzoptChgWait; // pzopt: evaluations to leave alone after four such
+   private static final java.util.concurrent.ConcurrentHashMap<ActionState, Object[]> pzoptChgOperands = new java.util.concurrent.ConcurrentHashMap<>(); // pzopt: per state, one operand per distinct variable; empty = does not qualify
+   private static final Object[] PZOPT_CHG_NONE = new Object[0]; // pzopt
+
+   private static Object[] pzoptChgOperands(ActionState state) { // pzopt
+      Object[] ops = pzoptChgOperands.get(state); // pzopt
+      if (ops == null) { // pzopt
+         java.util.ArrayList<Object> list = new java.util.ArrayList<>(); // pzopt
+         boolean ok = true; // pzopt
+         for (int i = 0; ok && i < state.transitions.size(); i++) { // pzopt
+            ActionTransition transition = state.transitions.get(i); // pzopt
+            if (transition.transitionOut) { // pzopt: its target is the context's previous state, which is not in the set: a passing transition whose target was missing could find one next time
+               ok = false; // pzopt
+               break; // pzopt
+            } // pzopt
+            for (int c = 0; c < transition.conditions.size(); c++) { // pzopt
+               if (!(transition.conditions.get(c) instanceof CharacterVariableCondition variableCondition)) { // pzopt
+                  ok = false; // pzopt
+                  break; // pzopt
+               } // pzopt
+               for (int side = 0; side < 2; side++) { // pzopt
+                  Object lookup = side == 0 ? variableCondition.pzoptLhsLookup() : variableCondition.pzoptRhsLookup(); // pzopt
+                  boolean known = lookup == null; // pzopt
+                  for (int j = 0; !known && j < list.size(); j++) { // pzopt
+                     known = CharacterVariableCondition.pzoptSameVariable(list.get(j), lookup); // pzopt
+                  } // pzopt
+                  if (!known) { // pzopt
+                     list.add(lookup); // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+         ops = ok && !list.isEmpty() && list.size() <= 48 ? list.toArray() : PZOPT_CHG_NONE; // pzopt
+         pzoptChgOperands.put(state, ops); // pzopt
+      } // pzopt
+      return ops; // pzopt
+   } // pzopt
+
+   /** pzopt: actionEvalChange mode 2, the evaluating thread: the root state's read set equals the kept one (the evaluation is skipped). */
+   private boolean pzoptChgUnchanged(pzopt.EvalMemo.M m) { // pzopt
+      ActionState root = this.actionStateContainer.getRootState(); // pzopt
+      if (root == null || root != this.pzoptChgState || this.actionStateContainer.childStateCount() != 0) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      Object[] ops = this.pzoptChgOps; // pzopt: the witnesses' operands (mode 2), every operand of the state (mode 3)
+      Object[] vals = this.pzoptChgVals; // pzopt
+      for (int i = 0; i < this.pzoptChgN; i++) { // pzopt
+         if (!java.util.Objects.equals(CharacterVariableCondition.pzoptMemoRead(ops[i], this.owner, m), vals[i])) { // pzopt
+            return false; // pzopt
+         } // pzopt
+      } // pzopt
+      this.pzoptChgMiss = 0; // pzopt
+      if (pzopt.EntTiming.ON) { // pzopt
+         pzopt.EntTiming.add(pzopt.EntTiming.EVAL_SKIP, 1L); // pzopt
+      } // pzopt
+      return true; // pzopt
+   } // pzopt
+
+   /** pzopt: actionEvalChange mode 2, the evaluating thread after a full evaluation: keep the read set of one that changed nothing. */
+   private void pzoptChgRemember(pzopt.EvalMemo.M m) { // pzopt
+      ActionState root = this.actionStateContainer.getRootState(); // pzopt
+      boolean was = root != null && root == this.pzoptChgState; // pzopt
+      this.pzoptChgState = null; // pzopt
+      if (this.pzoptChgWait > 0) { // pzopt
+         this.pzoptChgWait--; // pzopt
+         return; // pzopt
+      } // pzopt
+      if (was && ++this.pzoptChgMiss >= 4) { // pzopt: the set changed four evaluations running
+         this.pzoptChgMiss = 0; // pzopt
+         this.pzoptChgWait = 32; // pzopt
+         return; // pzopt
+      } // pzopt
+      if (!was) { // pzopt
+         this.pzoptChgMiss = 0; // pzopt
+      } // pzopt
+      if (root == null || this.actionStateContainer.childStateCount() != 0 || !this.actionStateContainer.equalTo(this.nextActionStateContainer)) { // pzopt
+         return; // pzopt
+      } // pzopt
+      Object[] all = pzoptChgOperands(root); // pzopt
+      if (all.length == 0) { // pzopt
+         return; // pzopt
+      } // pzopt
+      Object[] ops = this.pzoptChgOps; // pzopt
+      Object[] vals = this.pzoptChgVals; // pzopt
+      int cap = pzopt.EvalMemo.MODE >= 3 ? all.length : 2 * root.transitions.size(); // pzopt
+      if (ops == null || ops.length < cap) { // pzopt
+         ops = this.pzoptChgOps = new Object[cap]; // pzopt
+         vals = this.pzoptChgVals = new Object[cap]; // pzopt
+      } // pzopt
+      int n = 0; // pzopt
+      if (pzopt.EvalMemo.MODE >= 3) { // pzopt: mode 3 (the first draft): every variable the state's conditions name
+         for (int i = 0; i < all.length; i++) { // pzopt
+            ops[n] = all[i]; // pzopt
+            vals[n++] = CharacterVariableCondition.pzoptMemoRead(all[i], this.owner, m); // pzopt
+         } // pzopt
+      } else { // pzopt: mode 2: per transition, the operands of its first failing condition (the evaluation stopped there)
+         for (int i = 0; i < root.transitions.size(); i++) { // pzopt
+            ActionTransition transition = root.transitions.get(i); // pzopt
+            CharacterVariableCondition witness = null; // pzopt
+            for (int c = 0; c < transition.conditions.size(); c++) { // pzopt
+               CharacterVariableCondition condition = (CharacterVariableCondition)transition.conditions.get(c); // pzopt: pzoptChgOperands checked the type
+               if (!condition.passes(this, root)) { // pzopt: the values are in the thread's table already (the evaluation read them)
+                  witness = condition; // pzopt
+                  break; // pzopt
+               } // pzopt
+            } // pzopt
+            if (witness == null) { // pzopt: this transition passes (its target missing, or the state itself): keep nothing
+               return; // pzopt
+            } // pzopt
+            for (int side = 0; side < 2; side++) { // pzopt
+               Object lookup = side == 0 ? witness.pzoptLhsLookup() : witness.pzoptRhsLookup(); // pzopt
+               if (lookup != null) { // pzopt
+                  ops[n] = lookup; // pzopt
+                  vals[n++] = CharacterVariableCondition.pzoptMemoRead(lookup, this.owner, m); // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+      this.pzoptChgN = n; // pzopt
+      if (pzopt.EntTiming.ON) { // pzopt
+         pzopt.EntTiming.add(pzopt.EntTiming.X3, 1L); // pzopt: sets kept
+         pzopt.EntTiming.add(pzopt.EntTiming.X4, n); // pzopt: operands in them
+      } // pzopt
+      this.pzoptChgState = root; // pzopt
+   } // pzopt
 
    /**
     * Game thread, right where stock would have evaluated: reads every variable of the current state's (and sub-states')

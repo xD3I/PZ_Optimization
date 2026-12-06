@@ -824,12 +824,28 @@ public final class HordeBatch {
 
    /** hordePaletteMismatch: the two direct ranges' raw bytes compared in one MemorySegment.mismatch (HordePaletteCompareTest). */
    static boolean sameBitsSegment(FloatBuffer a, int ia, FloatBuffer b, int ib, int len) {
+      if (AllocAb.own()) {
+         return sameBitsAll(a, ia, b, ib, len);
+      }
       java.lang.foreign.MemorySegment sa = java.lang.foreign.MemorySegment.ofBuffer(a.duplicate().clear());
       java.lang.foreign.MemorySegment sb = java.lang.foreign.MemorySegment.ofBuffer(b.duplicate().clear());
       long oa = (long)ia * 4L;
       long ob = (long)ib * 4L;
       long n = (long)len * 4L;
       return java.lang.foreign.MemorySegment.mismatch(sa, oa, oa + n, sb, ob, ob + n) < 0L;
+   }
+
+   /**
+    * allocOwn (mc-alloc 2026-12-05): the same raw-byte mismatch over one segment that spans the address space, made once, at
+    * the buffers' absolute addresses: no duplicate() / ofBuffer() pair per compare (8.8 MB/s of the render thread in the
+    * Louisville horde). Direct buffers only (sameBits checks).
+    */
+   static boolean sameBitsAll(FloatBuffer a, int ia, FloatBuffer b, int ib, int len) {
+      long pa = org.lwjgl.system.MemoryUtil.memAddress0(a) + (long)ia * 4L;
+      long pb = org.lwjgl.system.MemoryUtil.memAddress0(b) + (long)ib * 4L;
+      long n = (long)len * 4L;
+      java.lang.foreign.MemorySegment all = AllocOwn.everything();
+      return java.lang.foreign.MemorySegment.mismatch(all, pa, pa + n, all, pb, pb + n) < 0L;
    }
 
    /** hordePaletteMismatch's dev check: the in-run comparisons of the two compares, and how many disagreed. */

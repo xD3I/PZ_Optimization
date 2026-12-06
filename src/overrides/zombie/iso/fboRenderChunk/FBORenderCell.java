@@ -342,6 +342,7 @@ public final class FBORenderCell {
 
    private void renderTilesInternal(int maxHeight) {
       pzopt.GpuSections.frame(IsoWorld.instance.getFrameNo()); // pzopt: GPU sections per-frame tick
+      pzopt.Cull.frameStart(IsoWorld.instance.getFrameNo()); // pzopt: compositeCull, this frame's entry (ahead of any bake of the frame)
       this.pzoptUpdateTreeMode(); // pzopt: treeBakeMaxChunksPerSec, once per frame
       FBORenderChunkManager.instance.recycle();
       if (DebugOptions.instance.terrain.renderTiles.enable.getValue()) {
@@ -483,6 +484,7 @@ public final class FBORenderCell {
             // granted levels: it walked every dirty level every frame (64 squares x 2 levels of cutaway tests and light-info
             // calls each), a held one included (17 % of the game thread in late frames, run td-prof3). Occlusion counts are
             // last frame's here.
+            if (pzopt.FarLod.ON) pzopt.FarLod.frame(playerIndex); // pzopt: farLod, this frame's texture size; a zoom-in marks the coarse textures before the plan
             this.pzoptSchedPlanned = pzopt.BakeScheduler.ON && !this.pzoptZoomFlood && !pzopt.ResumeShot.capturing; // pzopt
             long pzoptBt = System.nanoTime(); // pzopt: bake timing (instrumented runs)
             if (this.pzoptSchedPlanned) { // pzopt
@@ -1099,7 +1101,7 @@ public final class FBORenderCell {
                      renderLevels.invalidateLevel(0, 4096L); // pzopt
                   } // pzopt
                } // pzopt
-               boolean bInStencilRect = renderLevels.calculateInStencilRect(0, this.cell);
+               boolean bInStencilRect = pzopt.AllocAb.streams() ? pzoptInStencilRect(renderLevels, 0, this.cell) : renderLevels.calculateInStencilRect(0, this.cell); // pzopt: allocStreams (mc-alloc) -- the same test without an ArrayList iterator per chunk per frame
                if (!bInStencilRect && renderLevels.inStencilRect) {
                   pzoptStencilRectLeaves++; // pzopt: bake counters
                   renderLevels.inStencilRect = false;
@@ -1602,6 +1604,23 @@ public final class FBORenderCell {
 
    static long pzoptTopUpMade; // pzopt
 
+   /** pzopt: devLodCensus, the idle render chunks of the size store and the recycle stack that hold textures: {count, bytes}. */
+   public static long[] pzoptStoreTextures(int mips) { // pzopt
+      long n = 0L, b = 0L; // pzopt
+      FBORenderChunkManager m = FBORenderChunkManager.instance; // pzopt
+      for (ArrayList<FBORenderChunk> l : m.sizeChunkStore.values()) { // pzopt
+         for (int i = 0; i < l.size(); i++) { // pzopt
+            FBORenderChunk rc = l.get(i); // pzopt
+            if (rc.isInit && rc.tex != null) { n++; b += pzopt.FarLodPolicy.bytes(rc.tex.getWidth(), rc.tex.getHeight(), mips); } // pzopt
+         } // pzopt
+      } // pzopt
+      for (int i = 0; i < m.toRecycle.size(); i++) { // pzopt
+         FBORenderChunk rc = m.toRecycle.get(i); // pzopt
+         if (rc.isInit && rc.tex != null) { n++; b += pzopt.FarLodPolicy.bytes(rc.tex.getWidth(), rc.tex.getHeight(), mips); } // pzopt
+      } // pzopt
+      return new long[] {n, b}; // pzopt
+   } // pzopt
+
    private boolean checkNewlyOnScreenChunks(int playerIndex) {
       pzoptLogRenderChunkPool(); // pzopt
       pzoptTopUpRenderChunks(Core.getInstance().getZoom(playerIndex)); // pzopt: renderChunkTopUp
@@ -1683,6 +1702,7 @@ public final class FBORenderCell {
    private void performRenderTiles(int playerIndex, long currentTimeMillis) {
       pzopt.ChunkAo.tilesBegin(); // pzopt: aoContextParallel, this frame's bakes defer their AO masks to ChunkAo.flush's batch
       pzopt.Mirrors.beginFrame(playerIndex); // pzopt: mirrors, last frame's reflectors under this frame's camera
+      pzopt.VisCensus.frame(); // pzopt: devVisCensus (mc-visible), the frame's phase and the census rows
       Shader floorRenderShader = null;
       Shader wallRenderShader = null;
       this.renderAnimatedAttachments = false;
@@ -1798,16 +1818,26 @@ public final class FBORenderCell {
       pzoptMapT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_composite
       pzopt.GlModern.frameMarker(); // pzopt: glDsa, this frame's choice for the render thread (stream order)
       boolean pzoptMdi = pzopt.GlModern.mdiNow() && !DebugOptions.instance.fboRenderChunk.combinedFbo.getValue() && DebugOptions.instance.fboRenderChunk.renderChunkTextures.getValue(); // pzopt: compositeMdi
-      pzopt.GpuSections.begin(pzopt.GlModern.section(pzopt.Relief.section(pzopt.Sway.section(pzopt.SpriteFilter.section("composite"))), false)); /* pzopt: GPU section: chunk textures into the combined FBO and onto the screen; foliage sway's and relief's alternations split it, devGlAlternate by compositeMdi */
+      if (pzopt.Lod.ON && !DebugOptions.instance.fboRenderChunk.combinedFbo.getValue()) pzopt.Lod.composite(playerIndex); // pzopt: lodImpostors, the impostors of the missing chunk textures, under the composite
+      boolean pzoptCull = !pzoptMdi && pzopt.Cull.now() && !DebugOptions.instance.fboRenderChunk.combinedFbo.getValue() && DebugOptions.instance.fboRenderChunk.renderChunkTextures.getValue(); // pzopt: compositeCull
+      if (pzopt.Cull.ON && !FBORenderChunkManager.instance.toRenderThisFrame.isEmpty()) { // pzopt: compositeCull, the masks of this frame's bakes (ahead of the composite's frame start, which sets the viewport again)
+         pzopt.Cull.queueMasks(); // pzopt
+      } // pzopt
+      long pzoptCullT = pzopt.Cull.gtBegin(); // pzopt: compositeCull, the composite's game-thread time per entry
+      pzopt.GpuSections.begin(pzopt.Cull.section(pzopt.GlModern.section(pzopt.Relief.section(pzopt.Sway.section(pzopt.SpriteFilter.section("composite"))), false))); /* pzopt: GPU section: chunk textures into the combined FBO and onto the screen; foliage sway's and relief's alternations split it, devGlAlternate by compositeMdi, devCullAlternate by compositeCull */
       if (pzoptMdi) { // pzopt: compositeMdi, the chunk-level textures in multi-draw batches
          this.pzoptCompositeMdi(); // pzopt
+      } else if (pzoptCull) { // pzopt: compositeCull, the chunk-level textures through pzopt.Cull
+         this.pzoptCompositeCull(); // pzopt
       } else if (pzopt.Config.COMPOSITE_SHADER_RUN && pzopt.Overrides.enabled() && !DebugOptions.instance.fboRenderChunk.combinedFbo.getValue()
             && DebugOptions.instance.fboRenderChunk.renderChunkTextures.getValue()) { // pzopt: compositeShaderRun
          this.pzoptCompositeChunks(); // pzopt
       } else { // pzopt
          FBORenderChunkManager.instance.endFrame();
       } // pzopt
-      pzopt.GpuSections.end(pzopt.GlModern.section(pzopt.Relief.section(pzopt.Sway.section(pzopt.SpriteFilter.section("composite"))), false)); // pzopt: sprite filter, devSpriteFilterAlternate splits the section; foliage sway, devSwayAlternate too
+      pzopt.GpuSections.end(pzopt.Cull.section(pzopt.GlModern.section(pzopt.Relief.section(pzopt.Sway.section(pzopt.SpriteFilter.section("composite"))), false))); // pzopt: sprite filter, devSpriteFilterAlternate splits the section; foliage sway, devSwayAlternate too; compositeCull's cycle
+      pzopt.Cull.gtEnd(pzoptCullT); // pzopt: compositeCull
+      if (pzopt.LodCensus.ON) pzopt.LodCensus.frame(playerIndex, FBORenderOcclusion.getInstance().enabled, pzoptBakesCumulative); // pzopt: devLodCensus, this frame's textures and holes
       if (!pzopt.ResumeShot.noTranslucent && DebugOptions.instance.fboRenderChunk.renderTranslucentNonFloor.getValue()) { // pzopt: tileRecordAsync, every level's translucent units to the workers while the frame goes on
          IsoChunkMap pzoptCm = IsoWorld.instance.currentCell.getChunkMap(playerIndex); // pzopt
          pzopt.TileRecord.startFrame(this, perPlayerData1.chunksWithTranslucentNonFloor, perPlayerData1.chunksWithTranslucentFloor, playerIndex, pzoptCm.minHeight, pzoptCm.maxHeight, floorRenderShader, wallRenderShader, currentTimeMillis); // pzopt
@@ -1829,18 +1859,21 @@ public final class FBORenderCell {
       if (!pzoptFloorOnly) {
       pzopt.EntityShadow.beforeMoving(playerIndex); // pzopt: entity shadows, the gather joined and the probe compute queued before the players draw (they read their brick here; a new square's brick was sampled before its compute: a dark frame per square crossed); the call before the moving objects is then a no-op
       pzopt.GpuSections.begin("players"); // pzopt: GPU section (players, corpse / mannequin shadows)
-      this.renderPlayers(playerIndex);
-      this.renderCorpseShadows(playerIndex);
+      pzopt.VisCensus.begin(pzopt.VisCensus.P_PLAYERS); /* pzopt: devVisCensus */ this.renderPlayers(playerIndex); pzopt.VisCensus.end(pzopt.VisCensus.P_PLAYERS); // pzopt
+      long pzoptEcT = pzopt.EntCull.CENSUS ? System.nanoTime() : 0L; // pzopt: devEntCullCensus (mc-entcull), the corpse shadow pass's time
+      pzopt.VisCensus.begin(pzopt.VisCensus.P_CORPSE_SHADOWS); /* pzopt: devVisCensus */ this.renderCorpseShadows(playerIndex); // pzopt
+      if (pzopt.EntCull.CENSUS) pzopt.EntCull.corpsePassNs(System.nanoTime() - pzoptEcT); // pzopt
       this.renderMannequinShadows(playerIndex);
+      pzopt.VisCensus.end(pzopt.VisCensus.P_CORPSE_SHADOWS); // pzopt: devVisCensus
       pzopt.GpuSections.end("players"); // pzopt: GPU section
       }
       if (!DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue() && !pzoptFloorOnly) {
-         this.renderCorpsesInWorld(playerIndex);
+         pzopt.VisCensus.begin(pzopt.VisCensus.P_CORPSES); /* pzopt: devVisCensus */ this.renderCorpsesInWorld(playerIndex); pzopt.VisCensus.end(pzopt.VisCensus.P_CORPSES); // pzopt
       }
 
       if (!DebugOptions.instance.fboRenderChunk.itemsInChunkTexture.getValue() && !pzoptFloorOnly) {
          SpriteRenderer.instance.beginProfile(itemsProbe);
-         pzopt.GpuSections.begin("items"); /* pzopt: GPU section */ this.renderItemsInWorld(playerIndex); pzopt.GpuSections.end("items");
+         pzopt.GpuSections.begin("items"); /* pzopt: GPU section */ pzopt.VisCensus.begin(pzopt.VisCensus.P_ITEMS); /* pzopt: devVisCensus */ this.renderItemsInWorld(playerIndex); pzopt.VisCensus.end(pzopt.VisCensus.P_ITEMS); pzopt.GpuSections.end("items");
          SpriteRenderer.instance.endProfile(itemsProbe);
       }
 
@@ -1850,7 +1883,7 @@ public final class FBORenderCell {
 
          try {
             pzopt.Ssr.devDump(playerIndex, "puddles", false); // pzopt: reflections, dev frame dump
-            String pzoptSection = pzopt.Ripples.puddleSection(); /* pzopt: puddle ripples, the dev A/B names the section */ pzopt.GpuSections.begin(pzoptSection); /* pzopt: GPU section */ this.renderPuddles(playerIndex); pzopt.GpuSections.end(pzoptSection);
+            String pzoptSection = pzopt.Ripples.puddleSection(); /* pzopt: puddle ripples, the dev A/B names the section */ pzopt.GpuSections.begin(pzoptSection); /* pzopt: GPU section */ pzopt.VisCensus.begin(pzopt.VisCensus.P_PUDDLES); /* pzopt: devVisCensus */ this.renderPuddles(playerIndex); pzopt.VisCensus.end(pzopt.VisCensus.P_PUDDLES); pzopt.GpuSections.end(pzoptSection);
             pzopt.Ssr.devDump(playerIndex, "puddles", true); // pzopt: reflections, dev frame dump
          } catch (Throwable var27) {
             if (var28 != null) {
@@ -1874,7 +1907,7 @@ public final class FBORenderCell {
       pzopt.GtAb.end(pzopt.GtAb.S_X_PLAYERS, pzoptMapT); // pzopt
       SpriteRenderer.instance.beginProfile(movingObjectsProbe);
       if (!pzopt.ResumeShot.noMoving) { // pzopt: resumeShot's exit capture (below "full"): no vehicles or characters
-      pzopt.CarGlass.beforeMoving(playerIndex); /* pzopt: car glass, this frame's sky and the cars' snapshots before they draw */ pzopt.EntityShadow.beforeMoving(playerIndex); /* pzopt: entity shadows, the worker's gather joined */ long pzoptMoving = pzopt.GtAb.begin(); pzopt.HordeDraw.beginMoving(); /* pzopt: horde model draws, dev mode of this frame */ pzopt.HordeBatch.beginPass(); /* pzopt: hordeBatch, the pass starts */ pzopt.GpuSections.begin(pzopt.HordeDraw.section(pzopt.EntityShadow.section(pzopt.CarGlass.section("moving")))); /* pzopt: GPU section */ pzopt.EntityShadow.devStats(true); this.renderMovingObjects(); pzopt.HordeBatch.endPass(); /* pzopt: hordeBatch, the pass's last batch inside its GPU section */ pzopt.EntityShadow.devStats(false); pzopt.GpuSections.end(pzopt.HordeDraw.section(pzopt.EntityShadow.section(pzopt.CarGlass.section("moving")))); pzopt.HordeDraw.endMoving(); pzopt.GtAb.end(pzopt.GtAb.S_MOVING, pzoptMoving); // pzopt: devGtAlternate section timer
+      pzopt.CarGlass.beforeMoving(playerIndex); /* pzopt: car glass, this frame's sky and the cars' snapshots before they draw */ pzopt.EntityShadow.beforeMoving(playerIndex); /* pzopt: entity shadows, the worker's gather joined */ long pzoptMoving = pzopt.GtAb.begin(); pzopt.HordeDraw.beginMoving(); /* pzopt: horde model draws, dev mode of this frame */ pzopt.HordeBatch.beginPass(); /* pzopt: hordeBatch, the pass starts */ pzopt.GpuSections.begin(pzopt.HordeDraw.section(pzopt.EntityShadow.section(pzopt.CarGlass.section("moving")))); /* pzopt: GPU section */ pzopt.EntityShadow.devStats(true); pzopt.VisCensus.begin(pzopt.VisCensus.P_MOVING); /* pzopt: devVisCensus */ this.renderMovingObjects(); pzopt.VisCensus.end(pzopt.VisCensus.P_MOVING); pzopt.HordeBatch.endPass(); /* pzopt: hordeBatch, the pass's last batch inside its GPU section */ pzopt.EntityShadow.devStats(false); pzopt.GpuSections.end(pzopt.HordeDraw.section(pzopt.EntityShadow.section(pzopt.CarGlass.section("moving")))); pzopt.HordeDraw.endMoving(); pzopt.GtAb.end(pzopt.GtAb.S_MOVING, pzoptMoving); // pzopt: devGtAlternate section timer
       }
       pzopt.CapsuleShadow.afterMoving(playerIndex); // pzopt: sunShadowSilhouette, the casters' shadows from their drawn shapes (after they are drawn)
       pzopt.Mirrors.afterMoving(); // pzopt: mirrors, the characters / vehicles through the reflectors' planes into the model layer
@@ -1885,7 +1918,7 @@ public final class FBORenderCell {
       try {
          pzopt.Ssr.devDump(playerIndex, "water", false); // pzopt: reflections, dev frame dump
          pzopt.Ssr.beforeWater(playerIndex); // pzopt: reflections, this frame's camera for the water shader
-         pzopt.GpuSections.begin("water"); /* pzopt: GPU section */ this.renderWater(playerIndex); pzopt.GpuSections.end("water");
+         pzopt.GpuSections.begin("water"); /* pzopt: GPU section */ pzopt.VisCensus.begin(pzopt.VisCensus.P_WATER); /* pzopt: devVisCensus */ this.renderWater(playerIndex); pzopt.VisCensus.end(pzopt.VisCensus.P_WATER); pzopt.GpuSections.end("water");
          pzopt.Ssr.afterWater(); // pzopt: reflections
          pzopt.Ssr.devDump(playerIndex, "water", true); // pzopt: reflections, dev frame dump
          if (pzopt.HdrGlint.queueGlintOnly()) { // pzopt: HDR output, water + puddle glints after everything that can stand on them
@@ -1914,8 +1947,8 @@ public final class FBORenderCell {
       }
 
       pzopt.GpuSections.begin("attach"); // pzopt: GPU section
-      this.renderAnimatedAttachments(playerIndex);
-      this.renderFlies(playerIndex);
+      pzopt.VisCensus.begin(pzopt.VisCensus.P_ATTACH); /* pzopt: devVisCensus */ this.renderAnimatedAttachments(playerIndex); pzopt.VisCensus.end(pzopt.VisCensus.P_ATTACH); // pzopt
+      pzopt.VisCensus.begin(pzopt.VisCensus.P_FLIES); /* pzopt: devVisCensus */ this.renderFlies(playerIndex); pzopt.VisCensus.end(pzopt.VisCensus.P_FLIES); // pzopt
       FBORenderObjectHighlight.getInstance().render(playerIndex);
       pzopt.GpuSections.end("attach"); // pzopt: GPU section
       pzopt.GtAb.end(pzopt.GtAb.S_X_WATER, pzoptMapT); // pzopt
@@ -1930,7 +1963,7 @@ public final class FBORenderCell {
 
          try {
             if (!pzopt.ResumeShot.noTranslucent) { // pzopt: resumeShot capture (floors, buildings): no translucent objects (per-frame trees)
-            pzopt.GpuSections.begin("translucentFloor"); /* pzopt: GPU section */ this.renderTranslucentFloorObjects(playerIndex, z, floorRenderShader, wallRenderShader, currentTimeMillis); pzopt.GpuSections.end("translucentFloor");
+            pzopt.GpuSections.begin("translucentFloor"); /* pzopt: GPU section */ pzopt.VisCensus.begin(pzopt.VisCensus.P_TL_FLOOR); /* pzopt: devVisCensus */ this.renderTranslucentFloorObjects(playerIndex, z, floorRenderShader, wallRenderShader, currentTimeMillis); pzopt.VisCensus.end(pzopt.VisCensus.P_TL_FLOOR); pzopt.GpuSections.end("translucentFloor");
             }
          } catch (Throwable var25) {
             if (var33 != null) {
@@ -1973,10 +2006,10 @@ public final class FBORenderCell {
             this.renderWaterShore(playerIndex);
          }
 
-         pzopt.GpuSections.begin("splashes"); /* pzopt: GPU section */ this.renderRainSplashes(playerIndex, z); pzopt.GpuSections.end("splashes");
+         String pzoptVs = pzopt.VisCull.section("splashes"); /* pzopt: mc-visible, the section split by the alternation phase */ pzopt.GpuSections.begin(pzoptVs); /* pzopt: GPU section */ pzopt.VisCensus.begin(pzopt.VisCensus.P_SPLASHES); /* pzopt: devVisCensus */ this.renderRainSplashes(playerIndex, z); pzopt.VisCensus.end(pzopt.VisCensus.P_SPLASHES); pzopt.GpuSections.end(pzoptVs);
          SpriteRenderer.instance.beginProfile(shadowsProbe);
          pzopt.GpuSections.begin("shadows"); // pzopt: GPU section
-         FBORenderShadows.getInstance().renderMain(z);
+         pzopt.VisCensus.begin(pzopt.VisCensus.P_SHADOWS); /* pzopt: devVisCensus */ FBORenderShadows.getInstance().renderMain(z); pzopt.VisCensus.end(pzopt.VisCensus.P_SHADOWS); // pzopt
          pzopt.GpuSections.end("shadows"); // pzopt: GPU section
          SpriteRenderer.instance.endProfile(shadowsProbe);
          if (z == PZMath.fastfloor(IsoCamera.frameState.camCharacterZ)) {
@@ -2017,7 +2050,7 @@ public final class FBORenderCell {
 
          try {
             if (!pzopt.ResumeShot.noTranslucent) { // pzopt: resumeShot capture (floors, buildings): no translucent objects (per-frame trees)
-            String pzoptTs = pzopt.Config.DEV_TREE_PASS_CYCLE.length == 0 ? "translucent" : "translucent.m" + FBORenderTrees.pzoptPassMaskNow(); pzopt.GpuSections.begin(pzoptTs); /* pzopt: GPU section (devTreePassCycle tags it with the pass mask) */ this.renderTranslucentObjects(playerIndex, z, floorRenderShader, wallRenderShader, currentTimeMillis); pzopt.GpuSections.end(pzoptTs);
+            String pzoptTs = pzopt.Config.DEV_TREE_PASS_CYCLE.length == 0 ? "translucent" : "translucent.m" + FBORenderTrees.pzoptPassMaskNow(); pzopt.GpuSections.begin(pzoptTs); /* pzopt: GPU section (devTreePassCycle tags it with the pass mask) */ pzopt.VisCensus.begin(pzopt.VisCensus.P_TL); /* pzopt: devVisCensus */ this.renderTranslucentObjects(playerIndex, z, floorRenderShader, wallRenderShader, currentTimeMillis); pzopt.VisCensus.end(pzopt.VisCensus.P_TL); pzopt.GpuSections.end(pzoptTs);
             }
          } catch (Throwable var22) {
             if (var33 != null) {
@@ -3075,6 +3108,7 @@ public final class FBORenderCell {
 
          int frameNo = IsoWorld.instance.getFrameNo();
          boolean canRender = true;
+         if (pzopt.FarLod.ON && level == renderLevels.getMinLevel(level)) pzopt.FarLod.beforeBake(renderLevels, level, zoom); // pzopt: farLod, a texture about to be made or re-baked gets the size this zoom needs
          boolean pzoptWasDirty = renderLevels.isDirty(level, zoom); // pzopt: per-frame bake census
          if (pzopt.BakeLog.ON && pzoptWasDirty) pzopt.BakeLog.bake(c, renderLevels, level, zoom); // pzopt: per-frame bake census
          if (pzopt.BloodProbe.ON && pzoptWasDirty) pzopt.BloodProbe.bake(renderLevels, level, zoom); // pzopt: blood probe
@@ -3082,7 +3116,9 @@ public final class FBORenderCell {
          if (pzopt.BakeLog.ON && isDirty && !pzoptWasDirty) pzopt.BakeLog.hidden(c, level); // pzopt: a texture made here without prior dirt (bypasses every budget)
          if (isDirty && pzopt.PixelLight.ACTIVE) pzopt.PixelLight.bakeBegin(c, playerIndex); // pzopt: pixelLight, the chunk's squares hand out white light while its texture bakes
          if (isDirty) pzopt.SquareTrace.noteBake(c); // pzopt: devSquareTrace
-         if (isDirty && canRender) pzopt.GpuSections.begin("bake"); // pzopt: GPU section
+         String pzoptBakeSection = pzopt.FarLod.section("bake"); // pzopt: farLod, a reduced texture's bake is its own GPU section
+         if (isDirty && canRender && pzopt.FarLod.ON && level == renderLevels.getMinLevel(level)) pzopt.FarLod.baked(FBORenderChunkManager.instance.renderChunk); // pzopt: farLod counters
+         if (isDirty && canRender) pzopt.GpuSections.begin(pzoptBakeSection); // pzopt: GPU section
          if (isDirty && canRender && pzopt.BakeLog.ON) pzopt.BakeLog.rtMark(false, c, level); // pzopt: bake timing, the render thread's submission of this level
          if (isDirty && canRender) pzopt.AmbientOcclusion.changed(); // pzopt: ambient occlusion, a chunk texture changes: recompute
          if (isDirty && canRender && pzopt.BakeMips.ON && FBORenderChunkManager.instance.renderChunk != null) { // pzopt: bakeMipLevels
@@ -3246,19 +3282,21 @@ public final class FBORenderCell {
                // against walls and roofs of all its levels; neighbours' trees that reach into this texture come too.
                if (pzoptTreePassActive() && FBORenderChunkManager.instance.renderChunk != null
                      && FBORenderChunkManager.instance.renderChunk.isTopLevel(level)) {
-                  pzopt.GpuSections.begin("bake.trees"); // pzopt: GPU sub-section
+                  String pzoptBt = pzopt.VisCull.section("bake.trees"); pzopt.GpuSections.begin(pzoptBt); // pzopt: GPU sub-section (mc-visible: split by the alternation phase while a vis* name alternates)
                   this.pzoptBakeTrees(c, playerIndex, zoom);
-                  pzopt.GpuSections.end("bake.trees"); // pzopt: GPU sub-section
+                  pzopt.GpuSections.end(pzoptBt); // pzopt: GPU sub-section
                }
                if ((pzopt.Config.GOD_RAYS || pzopt.EntityShadow.wantsOccupancy() || pzopt.VoxelLight.wantsOccupancy()) && renderLevels.isDirty(level, FBORenderChunk.DIRTY_OBJECT_ADD | FBORenderChunk.DIRTY_OBJECT_REMOVE | FBORenderChunk.DIRTY_OBJECT_MODIFY, zoom)) pzopt.GodRays.chunkChanged(c); // pzopt: god rays, a door / window / wall changed: the chunk's occupancy again
                if (pzopt.ChunkAo.enabled() && FBORenderChunkManager.instance.renderChunk != null && FBORenderChunkManager.instance.renderChunk.isTopLevel(level)) { // pzopt: ambient occlusion baked into the texture
                   pzopt.ChunkAo.bakeEnd(FBORenderChunkManager.instance.renderChunk, c, playerIndex, zoom, pzopt.ChunkAo.geometryDirty(renderLevels, level, zoom)); // pzopt
                } // pzopt
                if (FBORenderChunkManager.instance.renderChunk != null && FBORenderChunkManager.instance.renderChunk.isTopLevel(level)) pzopt.ReliefAux.baked(FBORenderChunkManager.instance.renderChunk); // pzopt: relief, the texture's relief code is encoded again before the composite
-               pzopt.GpuSections.begin("bake.end"); // pzopt: GPU sub-section (unbind, mipmaps of the top level)
+               FBORenderChunk pzoptLodRc = pzopt.Lod.ON ? pzopt.Lod.beforeEnd(FBORenderChunkManager.instance.renderChunk, renderLevels, level, zoom) : null; // pzopt: lodImpostors, the texture whose bake ends here (its content flags kept)
+               pzopt.GpuSections.begin(pzopt.FarLod.endSection(pzoptBakeSection)); // pzopt: GPU sub-section (unbind, mipmaps of the top level); farLod tags a reduced texture's
                FBORenderChunkManager.instance.endRenderChunkLevel(c, level, zoom, true); pzopt.PixelLight.bakeEnd(); pzopt.SpriteFilter.bakeEnd(); // pzopt: pixelLight; sprite filter, the finished texture gets its sharp level 1
-               pzopt.GpuSections.end("bake.end"); // pzopt: GPU sub-section
-               pzopt.GpuSections.end("bake"); // pzopt: GPU section
+               if (pzoptLodRc != null) pzopt.Lod.baked(pzoptLodRc, c); // pzopt: lodImpostors, the finished texture's impostor copy
+               pzopt.GpuSections.end(pzopt.FarLod.endSection(pzoptBakeSection)); // pzopt: GPU sub-section
+               pzopt.GpuSections.end(pzoptBakeSection); // pzopt: GPU section
                if (pzopt.BakeLog.ON) pzopt.BakeLog.rtMark(true, c, level); // pzopt: bake timing
                return;
             }
@@ -3898,6 +3936,7 @@ public final class FBORenderCell {
          return;
       }
       pzopt.TreeBake.passes++;
+      pzopt.VisCensus.begin(pzopt.VisCensus.P_TREE_BAKE); // pzopt: devVisCensus (mc-visible), ended at the drawer below
       float scale = rc.highRes ? 2.0F : 1.0F;
       float goX = FBORenderChunkManager.instance.getXOffset();
       float yoff = FBORenderChunkManager.instance.getYOffset();
@@ -3974,6 +4013,7 @@ public final class FBORenderCell {
                if (square.getLightInfo(playerIndex) == null) {
                   continue;
                }
+               if (pzopt.VisCull.treeHidden(square, tree)) continue; // pzopt: visTreeCull, a tree behind a wall of trees is left out of the bake
                // depth relative to this texture's chunk: the square's south corner, as the sprite path writes it
                float base = IsoDepthHelper.getSquareDepthData(camX, camY, square.x + 0.99F, square.y + 0.99F, z).depthStart;
                base -= IsoDepthHelper.getChunkDepthData(PZMath.fastfloor(camX / 8.0F), PZMath.fastfloor(camY / 8.0F), c.wx, c.wy, z).depthStart;
@@ -4025,6 +4065,7 @@ public final class FBORenderCell {
       if (drawer != null) {
          SpriteRenderer.instance.drawGeneric(drawer);
       }
+      pzopt.VisCensus.end(pzopt.VisCensus.P_TREE_BAKE); // pzopt: devVisCensus
    }
 
    // pzopt: treeAppend. The neighbour textures that get this frame's newly exported trees drawn on top, flushed
@@ -4225,6 +4266,47 @@ public final class FBORenderCell {
       return false;
    }
 
+   /**
+    * pzopt: allocStreams (mc-alloc 2026-12-05). FBORenderLevels.calculateInStencilRect written with an indexed loop over the
+    * cell's stencil areas (stock's for-each made an ArrayList iterator per chunk per frame: 1.5 MB/s Louisville, 6.1 MB/s on
+    * the town drive); the same float operations in the same order, the same early return.
+    */
+   private static boolean pzoptInStencilRect(FBORenderLevels renderLevels, int level, IsoCell cell) {
+      renderLevels.calculateRenderBounds(level, level);
+      float zoom = Core.getInstance().getZoom(renderLevels.getPlayerIndex());
+      List<IsoCell.StencilArea> areas = cell.getStencilAreas();
+      for (int i = 0, n = areas.size(); i < n; i++) {
+         IsoCell.StencilArea stencilArea = areas.get(i);
+         int texW = stencilArea.texWidth() * 2;
+         int texH = stencilArea.texHeight() * 2;
+         float px = (float)stencilArea.x() * zoom - (float)stencilArea.offX();
+         float py = (float)stencilArea.y() * zoom - (float)stencilArea.offY();
+         float stencilX1 = (px - (float)texW / 2.0F) / zoom;
+         float stencilY1 = (py - (float)texH / 2.0F) / zoom;
+         float stencilX2 = stencilX1 + (float)texW / zoom;
+         float stencilY2 = stencilY1 + (float)texH / zoom;
+         if (renderLevels.renderX + renderLevels.renderW > stencilX1
+            && renderLevels.renderX < stencilX2
+            && renderLevels.renderY + renderLevels.renderH > stencilY1
+            && renderLevels.renderY < stencilY2) {
+            return true;
+         }
+      }
+      return false;
+   }
+
+   /** pzopt: allocStreams (mc-alloc). IsoCell.isInStencil with an indexed loop (no iterator per tree test). */
+   private static boolean pzoptIsInStencil(IsoCell cell, float sx, float sy) {
+      List<IsoCell.StencilArea> areas = cell.getStencilAreas();
+      for (int i = 0, n = areas.size(); i < n; i++) {
+         IsoCell.StencilArea a = areas.get(i);
+         if (sx + 64.0F > (float)a.stencilX1() && sx - 64.0F < (float)a.stencilX2() && sy + 64.0F > (float)a.stencilY1() && sy - 192.0F < (float)a.stencilY2()) {
+            return true;
+         }
+      }
+      return false;
+   }
+
    /** pzopt: the stock isTranslucentTree test (aim / south-east of the player, base square inside the stencil rectangle). */
    private boolean pzoptTreeRule(IsoObject object, boolean isAiming) {
       {
@@ -4237,7 +4319,7 @@ public final class FBORenderCell {
             float sx = square.cachedScreenX - IsoCamera.frameState.offX;
             float sy = square.cachedScreenY - IsoCamera.frameState.offY;
             IsoCell cell = IsoWorld.instance.currentCell;
-            return cell.isInStencil(sx, sy);
+            return pzopt.AllocAb.streams() ? pzoptIsInStencil(cell, sx, sy) : cell.isInStencil(sx, sy); // pzopt: allocStreams (mc-alloc) -- no iterator per tree
          } else {
             return false;
          }
@@ -4659,7 +4741,10 @@ public final class FBORenderCell {
 
                for (int j = 0; j < squares.size(); j++) {
                   IsoGridSquare square = squares.get(j);
+                  int pzoptVis = pzopt.VisCull.squareBegin(square, pzopt.VisCull.WALK_CORPSES); // pzopt: visSquareCull, a square wholly outside the view (this walk tests the chunk level only)
+                  if (pzoptVis == 1) continue; // pzopt
                   this.renderCorpses(square, square, false);
+                  if (pzoptVis == 2) pzopt.VisCull.checkEnd("corpse", square); // pzopt: devVisCheck
                }
             }
          }
@@ -4720,12 +4805,15 @@ public final class FBORenderCell {
 
                for (int j = 0; j < squares.size(); j++) {
                   IsoGridSquare square = squares.get(j);
+                  int pzoptVis = pzopt.VisCull.squareBegin(square, pzopt.VisCull.WALK_ITEMS); // pzopt: visSquareCull, a square wholly outside the view (this walk tests the chunk level only)
+                  if (pzoptVis == 1) continue; // pzopt
                   if (square.chunk == chunk) {
                      this.renderWorldInventoryObjects(square, square, false);
                   } else {
                      IsoGridSquare renderSquare = chunk.getGridSquare(0, 0, square.z);
                      this.renderWorldInventoryObjects(square, renderSquare, false);
                   }
+                  if (pzoptVis == 2) pzopt.VisCull.checkEnd("item", square); // pzopt: devVisCheck
                }
             }
          }
@@ -5235,8 +5323,10 @@ public final class FBORenderCell {
          }
       }
 
+      if (!bChunkTexture && pzopt.VisCull.itemTiny(worldObj)) return; // pzopt: visItemMinPx, an item under N screen pixels at this zoom is not drawn
       ColorInfo lightInfo = square.getLightInfo(playerIndex);
       worldObj.render(square.x, square.y, square.z, lightInfo, true, false, null);
+      if (!bChunkTexture) pzopt.VisCull.itemDrawn(worldObj); // pzopt: visItemMinPx, the item's size from the quads it drew (when asked for)
    }
 
    private boolean isTableTopObjectSquareCutaway(int playerIndex, IsoGridSquare square, float zoff) {
@@ -5527,7 +5617,7 @@ public final class FBORenderCell {
             } // pzopt
             Texture tex = rc.getTexture(); // pzopt
             if (tex != null && tex.isReady()) { // pzopt: SpriteRenderer.render's own skip
-               pzopt.GlModern.add(x, y, w, h, tex, rc.depth, chunkDepth, mip, magLinear); // pzopt
+               pzopt.GlModern.add(x, y, w, h, tex, rc.depth, chunkDepth, mip, magLinear, rc.index); // pzopt: devMdiMask (mc-integ) reads pzopt.Cull's mask of this pool slot
             } // pzopt
             rc.renderX = x; // pzopt
             rc.renderY = y; // pzopt
@@ -5535,6 +5625,78 @@ public final class FBORenderCell {
             rc.renderH = h; // pzopt
          } // pzopt
          pzopt.GlModern.end(); // pzopt
+         SpriteRenderer.instance.glDoEndFrame(); // pzopt
+         SpriteRenderer.instance.glDoStartFrame(offscreenWidth, offscreenHeight, Core.getInstance().getCurrentPlayerZoom(), playerIndex); // pzopt
+      } // pzopt
+      m.submitCachesForFrame(); // pzopt
+      SpriteRenderer.instance.releaseFBORenderChunkLock(); // pzopt
+   } // pzopt
+
+   // pzopt: compositeCull (2026-12-05, pzopt.Cull, the Minecraft-mod techniques pass): pzoptCompositeMdi's records (the same
+   // rectangle, chunk depth and filters FBORenderChunk.renderInWorldMainThread computes) plus the texture's pool index, drawn by
+   // pzopt.Cull's generic drawer (trimmed to the texture's mask cells, front to back, conservative depth, per the entry).
+   private void pzoptCompositeCull() { // pzopt
+      FBORenderChunkManager m = FBORenderChunkManager.instance; // pzopt
+      if (!m.toRenderThisFrame.isEmpty() && zombie.core.SceneShaderStore.chunkRenderShader != null) { // pzopt
+         int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+         int offscreenWidth = Core.getInstance().getOffscreenWidth(playerIndex); // pzopt
+         int offscreenHeight = Core.getInstance().getOffscreenHeight(playerIndex); // pzopt
+         SpriteRenderer.instance.glDoEndFrame(); // pzopt
+         SpriteRenderer.instance.glDoStartFrameNoZoom(offscreenWidth, offscreenHeight, Core.getInstance().getCurrentPlayerZoom(), playerIndex); // pzopt
+         IndieGL.glBlendFuncSeparate(1, 771, 773, 1); // pzopt
+         IndieGL.glDepthFunc(515); // pzopt
+         IndieGL.glDepthMask(true); // pzopt
+         IndieGL.enableDepthTest(); // pzopt
+         pzopt.Cull.begin(); // pzopt
+         int pcx = PZMath.fastfloor(IsoCamera.frameState.camCharacterX / 8.0F); // pzopt
+         int pcy = PZMath.fastfloor(IsoCamera.frameState.camCharacterY / 8.0F); // pzopt
+         zombie.iso.PlayerCamera camera = IsoCamera.cameras[playerIndex]; // pzopt
+         float zoom = IsoCamera.frameState.zoom; // pzopt
+         boolean mipOption = DebugOptions.instance.fboRenderChunk.mipMaps.getValue(); // pzopt
+         for (int i = 0; i < m.toRenderThisFrame.size(); i++) { // pzopt
+            FBORenderChunk rc = m.toRenderThisFrame.get(i); // pzopt
+            if (rc.getRenderLevels().getPlayerIndex() != playerIndex) { // pzopt
+               continue; // pzopt
+            } // pzopt
+            IsoDepthHelper.Results result = IsoDepthHelper.getChunkDepthData(pcx, pcy, rc.chunk.wx, rc.chunk.wy, rc.getMinLevel()); // pzopt
+            float depthStart = (result.indexX + result.indexY - camera.fixJigglyModelsSquareX - camera.fixJigglyModelsSquareY) / 8.0F / 40.0F; // pzopt
+            depthStart *= 0.46187335F; // pzopt
+            float chunkDepth = depthStart - FBORenderLevels.calculateMinLevel(rc.getMinLevel()) * 0.0028867084F; // pzopt
+            float x = IsoUtils.XToScreen(rc.chunk.wx * 8, rc.chunk.wy * 8, rc.getMinLevel(), 0); // pzopt
+            float y = IsoUtils.YToScreen(rc.chunk.wx * 8, rc.chunk.wy * 8, rc.getMinLevel(), 0); // pzopt
+            float w = rc.w; // pzopt
+            float h = rc.h; // pzopt
+            if (rc.highRes) { // pzopt
+               w /= 2.0F; // pzopt
+               h /= 2.0F; // pzopt
+            } // pzopt
+            y -= FBORenderChunk.PIXELS_PER_LEVEL * (rc.getTopLevel() - rc.getMinLevel() + 1); // pzopt
+            y -= FBORenderLevels.extraHeightForJumboTrees(rc.getMinLevel(), rc.getTopLevel()); // pzopt
+            x -= IsoCamera.getOffX(); // pzopt
+            y -= IsoCamera.getOffY(); // pzopt
+            x /= zoom; // pzopt
+            y /= zoom; // pzopt
+            w /= zoom; // pzopt
+            h /= zoom; // pzopt
+            x -= w / 2.0F; // pzopt
+            x += camera.fixJigglyModelsX; // pzopt
+            y += camera.fixJigglyModelsY; // pzopt
+            boolean mip = mipOption && !rc.highRes; // pzopt
+            boolean magLinear = zoom == 0.75F; // pzopt
+            if (rc.tex.getTextureId() != null) { // pzopt: the stock path's filter records (a later stock bind sends them as before)
+               rc.tex.getTextureId().setMinFilter(mip ? 9987 : 9728); // pzopt
+               rc.tex.getTextureId().setMagFilter(magLinear ? 9729 : 9728); // pzopt
+            } // pzopt
+            Texture tex = rc.getTexture(); // pzopt
+            if (tex != null && tex.isReady()) { // pzopt: SpriteRenderer.render's own skip
+               pzopt.Cull.add(x, y, w, h, tex, rc.depth, chunkDepth, mip, magLinear, rc.index); // pzopt
+            } // pzopt
+            rc.renderX = x; // pzopt
+            rc.renderY = y; // pzopt
+            rc.renderW = w; // pzopt
+            rc.renderH = h; // pzopt
+         } // pzopt
+         pzopt.Cull.end(); // pzopt
          SpriteRenderer.instance.glDoEndFrame(); // pzopt
          SpriteRenderer.instance.glDoStartFrame(offscreenWidth, offscreenHeight, Core.getInstance().getCurrentPlayerZoom(), playerIndex); // pzopt
       } // pzopt
@@ -5610,6 +5772,14 @@ public final class FBORenderCell {
       float zoom = Core.getInstance().getZoom(playerIndex);
       int pcx = PZMath.fastfloor(IsoCamera.frameState.camCharacterX / 8.0F);
       int pcy = PZMath.fastfloor(IsoCamera.frameState.camCharacterY / 8.0F);
+      if (pzopt.Config.BAKE_AHEAD_MS > 0) { // pzopt: bakeAheadMs (mc-c2me), nearest first from the chunk the character reaches in bakeAheadMs
+         pzopt.TravelAhead pzoptAhead = pzopt.TravelAhead.get(playerIndex); // pzopt
+         pzoptAhead.update(IsoCamera.frameState.camCharacterX, IsoCamera.frameState.camCharacterY, System.nanoTime()); // pzopt
+         if (pzopt.C2meAb.on(pzopt.C2meAb.BAKE_AHEAD)) { // pzopt
+            pcx = pzoptAhead.chunkX(pzopt.Config.BAKE_AHEAD_MS); // pzopt
+            pcy = pzoptAhead.chunkY(pzopt.Config.BAKE_AHEAD_MS); // pzopt
+         } // pzopt
+      } // pzopt
       FBORenderCell.PerPlayerData perPlayerData1s = this.perPlayerData[playerIndex];
       ArrayList<IsoChunk> chunks = perPlayerData1s.onScreenChunks;
       for (int i = 0; i < chunks.size(); i++) {
@@ -5896,6 +6066,8 @@ public final class FBORenderCell {
       sb.append(pzopt.GpuSections.summary()); // pzopt: GPU sections (Config.GPU_SECTIONS)
       if (pzopt.SeamSpread.ON) sb.append(pzopt.SeamSpread.summary()); // pzopt: seamSpread counters
       if (pzopt.BakeScheduler.ON) sb.append(pzopt.BakeScheduler.get(0).summary()); // pzopt: bakeScheduler counters
+      if (pzopt.FarLod.ON) sb.append(" | ").append(pzopt.FarLod.stats()); // pzopt: farLod counters
+      if (pzopt.Lod.ON) sb.append(" | ").append(pzopt.Lod.stats()); // pzopt: lodImpostors counters
       if (pzopt.GlNames.ON) sb.append(pzopt.GlNames.summary()); // pzopt: glNoSync counters
       if (zombie.iso.LightingJNI.pzoptNewDeferred > 0) { sb.append(" | new-chunk lighting passes deferred: ").append(zombie.iso.LightingJNI.pzoptNewDeferred); zombie.iso.LightingJNI.pzoptNewDeferred = 0; } // pzopt: lightingNewChunkBudget
       if (pzoptParallelCountFrames > 0) { sb.append(" | occlusion counts on workers: ").append(pzoptParallelCounts).append(" levels in ").append(pzoptParallelCountFrames).append(" frames, dev checks ").append(pzoptCountChecks).append(" mismatches ").append(pzoptCountMismatches); pzoptParallelCounts = pzoptParallelCountFrames = 0; } // pzopt: occlusionCountParallel
@@ -5946,6 +6118,7 @@ public final class FBORenderCell {
    } // pzopt
 
    private void pzoptRenderTranslucent(IsoObject object) { // pzopt: stock renderTranslucent's body
+      if (pzopt.VisCensus.SCAN) { pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ, 1L); if (object.getAlpha(IsoCamera.frameState.playerIndex) <= 0.0F && object.getTargetAlpha(IsoCamera.frameState.playerIndex) <= 0.0F) pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ_ALPHA0, 1L); if (object instanceof IsoTree) pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ_TREE, 1L); } // pzopt: devVisCensus
       IndieGL.glDefaultBlendFunc();
       IsoSprite sprite = object.getSprite();
       if (sprite != null && sprite.getProperties().has(IsoFlagType.transparentFloor)) {
@@ -6030,9 +6203,11 @@ public final class FBORenderCell {
          ChunkLevelData levelData = chunk.getCutawayDataForLevel(level);
          List<IsoGridSquare> squares = renderLevels.getCachedSquares_AnimatedAttachments(level);
 
+         if (pzopt.VisCensus.SCAN) pzopt.VisCensus.count(pzopt.VisCensus.C_ATTACH_LISTED, squares.size()); // pzopt: devVisCensus
          for (int i = 0; i < squares.size(); i++) {
             IsoGridSquare square = squares.get(i);
             if (square.z == level && levelData.shouldRenderSquare(playerIndex, square) && square.IsOnScreen()) {
+               if (pzopt.VisCensus.SCAN) pzopt.VisCensus.count(pzopt.VisCensus.C_ATTACH_PASSED, 1L); // pzopt: devVisCensus
                this.renderAnimatedAttachments(square);
             } else if (pzopt.Config.DEV_MIRRORS_LOG && square.z == level) { // pzopt: mirrors, dev: why a wall mirror was not captured
                for (int k = 0; k < square.getObjects().size(); k++) pzopt.Mirrors.devAttached(square.getObjects().get(k), "square skipped (level " + (square.z == level) + ", shouldRender " + levelData.shouldRenderSquare(playerIndex, square) + ", onScreen " + square.IsOnScreen() + ")"); // pzopt
@@ -6152,9 +6327,11 @@ public final class FBORenderCell {
          ChunkLevelData levelData = chunk.getCutawayDataForLevel(level);
          List<IsoGridSquare> squares = renderLevels.getCachedSquares_Flies(level);
 
+         if (pzopt.VisCensus.SCAN) pzopt.VisCensus.count(pzopt.VisCensus.C_FLIES_LISTED, squares.size()); // pzopt: devVisCensus
          for (int i = 0; i < squares.size(); i++) {
             IsoGridSquare square = squares.get(i);
             if (square.z == level && levelData.shouldRenderSquare(playerIndex, square) && square.IsOnScreen() && square.hasFlies()) {
+               if (pzopt.VisCensus.SCAN) pzopt.VisCensus.count(pzopt.VisCensus.C_FLIES_PASSED, 1L); // pzopt: devVisCensus
                CorpseFlies.render(square.x, square.y, square.z);
             }
          }
@@ -7446,11 +7623,15 @@ public final class FBORenderCell {
             } // pzopt
             } // pzopt: translucentOrderCache
 
+            if (pzopt.VisCensus.SCAN) pzopt.VisCensus.count(pzopt.VisCensus.C_TL_LISTED, sorted.size()); // pzopt: devVisCensus
             for (int ix = 0; ix < sorted.size(); ix++) {
                IsoGridSquare square = (IsoGridSquare)sorted.get(ix);
                if (square.z == level && levelData.shouldRenderSquare(playerIndex, square) && square.IsOnScreen()) {
+                  if (pzopt.VisCensus.SCAN) pzopt.VisCensus.count(pzopt.VisCensus.C_TL_PASSED, 1L); // pzopt: devVisCensus
+                  if (pzopt.EntCull.CENSUS) pzopt.EntCull.square(square, playerIndex, 0); // pzopt: devEntCullCensus (mc-entcull), the per-frame squares by sight
                   this.renderTranslucent(square);
                   if (DebugOptions.instance.fboRenderChunk.itemsInChunkTexture.getValue() && !square.getWorldObjects().isEmpty()) {
+                     if (pzopt.EntCull.CENSUS) pzopt.EntCull.square(square, playerIndex, 1); // pzopt: devEntCullCensus, its world items
                      if (square.chunk == c) {
                         if (!pzopt.DrawRecorder.recording || !pzopt.TileRecord.deferItems(square, square)) // pzopt: tileRecordParallel, items are drawn by the game thread
                         this.renderWorldInventoryObjects(square, square, false);
@@ -7486,12 +7667,16 @@ public final class FBORenderCell {
 
                      for (int j = 0; j < squares.size(); j++) {
                         IsoGridSquare square = squares.get(j);
+                        int pzoptVis = pzopt.VisCull.squareBegin(square, pzopt.VisCull.WALK_SHADOWS); // pzopt: visSquareCull, a square wholly outside the view (this walk tests the chunk level only)
+                        if (pzoptVis == 1) continue; // pzopt
 
                         for (int k = 0; k < square.getStaticMovingObjects().size(); k++) {
                            if (square.getStaticMovingObjects().get(k) instanceof IsoDeadBody deadBody && !square.HasStairs()) {
+                              if (pzopt.EntCull.CENSUS) pzopt.EntCull.corpseShadow(deadBody, square); // pzopt: devEntCullCensus (mc-entcull)
                               deadBody.renderShadow();
                            }
                         }
+                        if (pzoptVis == 2) pzopt.VisCull.checkEnd("corpse shadow", square); // pzopt: devVisCheck
                      }
                   }
                }
@@ -7599,6 +7784,7 @@ public final class FBORenderCell {
          // order and handed the zombies about to be drawn to the executor; join waited for the tail of that, and the loop
          // below is the stock per-object chain over the on-screen list, finding the data ready in TextureDraw.drawModel.
          int pzoptPlayerIndex = IsoCamera.frameState.playerIndex;
+         if (pzopt.VisCensus.SCAN) { pzopt.VisCensus.count(pzopt.VisCensus.C_MOVING_LIST, IsoWorld.instance.getCell().getObjectList().size()); pzopt.VisCensus.count(pzopt.VisCensus.C_MOVING_ON, pzoptOnScreen.size()); } // pzopt: devVisCensus
          pzopt.RenderPrep.join(); // pzopt: renderPrepParallel, the tail of the workers' per-character reads
          boolean pzoptTiming = pzopt.CharRecord.TIMING > 0; // pzopt: devCharDrawTiming
          if (pzoptTiming) { // pzopt: devCharDrawTiming
@@ -7621,6 +7807,15 @@ public final class FBORenderCell {
             this.pzoptRenderOnScreenObject(pzoptOnScreen.get(i), pzoptPlayerIndex); // the list already passed the three leading tests
          }
 
+         java.util.ArrayList<IsoZombie> pzoptEcLeft = pzopt.CharDraw.leftOutForCheck(); // pzopt: devUnseenNoDrawCheck (mc-entcull), the zombies unseenNoDraw kept out of the list
+         if (pzoptEcLeft != null) { // pzopt: the stock per-object path for each; anything it writes is counted as a difference
+            pzopt.EntCull.checkFrame(); // pzopt
+            for (int i = 0; i < pzoptEcLeft.size(); i++) { // pzopt
+               pzopt.EntCull.checkBefore(pzoptEcLeft.get(i)); // pzopt
+               this.pzoptRenderOnScreenObject(pzoptEcLeft.get(i), pzoptPlayerIndex); // pzopt
+               pzopt.EntCull.checkAfter(pzoptEcLeft.get(i)); // pzopt
+            } // pzopt
+         } // pzopt
          long pzoptTf = pzopt.CharRecord.now(); // pzopt: devCharDrawTiming
          pzopt.RenderPrep.finish(); // pzopt: renderPrepParallel
          pzopt.CharDraw.finish();
@@ -8051,6 +8246,7 @@ public final class FBORenderCell {
    private void renderRainSplashes(int playerIndex, int z) {
       FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
       this.waterSquares.clear();
+      if (pzopt.VisCull.splashIdle()) return; // pzopt: visSplashIdle, no rain for 600 frames: no level has a splash to advance or draw
 
       for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
          IsoChunk chunk = perPlayerData1.onScreenChunks.get(i);
