@@ -218,8 +218,8 @@ PzoptSettingsLayout = {
         batchJoinWake = "", waitTimerSlackNs = "", luaSilentCombined = "luaSilentSkip", animalLosSnapshot = "",
         zombieOffscreenMin = "", zombieOffscreenTier = "zombieOffscreenMin", zombieGroupTick = "", simInterp = "simRateHz",
     },
-    offValues = { spriteFilter = "stock", darknessFloorPct = "0" },
-    onValues = { upscaler = "fsr1" },
+    offValues = { spriteFilter = "stock", darknessFloorPct = "0", simRateHz = "0" },
+    onValues = { upscaler = "fsr1", simRateHz = "60" },
 
     -- (2026-10-24, maintainer: no switch and dropdown on one line) A choice setting with an off value and two or more other
     -- values (PzoptSettings.leaf) draws its switch on its own row and its value on a leaf row under it: the leaf's own
@@ -248,6 +248,7 @@ PzoptSettingsLayout = {
         overlayGraph = { label = "Frames shown", tip = "How many frames the graph spans (and so its width)." },
         overlayFlame = { label = "Placement", tip = "Where the flame graph sits and how wide it is." },
         consoleLog = { label = "Lines", tip = "Which PZ Optimization lines reach the console." },
+        simRateHz = { label = "Interval", tip = "How often the world is simulated while the fixed interval is on: one step every 33, 17 or 8 ms (30, 60 or 120 steps a second). Every frame still draws." },
         groundTracksWater = { label = "Drawn by", tip = "Who draws the water standing in the ruts: the game's puddles (with their ripples) when Puddle ripples is on, the tracks' own bake (still water), or always the puddles." },
     },
 

@@ -790,6 +790,8 @@ end
 
 local function titleOf(id)
     if id == "home" then return "PZ Optimization" end
+    local relDate = string.match(id, "^update/rel/(.+)$")
+    if relDate then return relDate == "new" and "Not released yet" or ("Release of " .. relDate) end
     local t = settingsTree()
     local a, b = split3(id)
     if GROUPS[a] then
@@ -1893,6 +1895,70 @@ local function problemPage(self, i)
     return p
 end
 
+-- (2026-12-06, maintainer) The releases on the UPDATE tab's sidebar: every date a setting of this screen first shipped on
+-- (PzoptOptionDates, written by scripts/option-dates.py from the release tags), newest first, with the settings it added;
+-- "new" = the settings of this build that no release has yet. Only settings the screen shows (an entry) count.
+function PzoptReleases()
+    local t = settingsTree()
+    if t.releases then return t.releases end
+    local byDate, out = {}, {}
+    local dates = PzoptOptionDates or {}
+    for k, _ in pairs(t.entry or {}) do
+        local d = dates[k] or "new"
+        if not byDate[d] then
+            byDate[d] = { date = d, keys = {} }
+            table.insert(out, byDate[d])
+        end
+        table.insert(byDate[d].keys, k)
+    end
+    table.sort(out, function(x, y)
+        if x.date == "new" or y.date == "new" then return x.date == "new" and y.date ~= "new" end
+        return x.date > y.date
+    end)
+    t.releases = out
+    return out
+end
+
+-- A release's page: its settings under their tab / category, each changed in place as on its own page
+function PzoptReleasePage(self, date)
+    local p = { items = {}, settingsPage = true }
+    local rel
+    for _, r in ipairs(PzoptReleases()) do if r.date == date then rel = r end end
+    if not rel then return p end
+    local n = #rel.keys
+    local keys, hidden = shownKeys(rel.keys) -- (the view's tiers: Simple / Advanced / Everything, as every settings page)
+    p.head = function()
+        return " <RGB:0.86,0.86,0.90> " .. (date == "new" and "In this build, not in a release yet: " or ("Released " .. date .. ": "))
+            .. n .. (n == 1 and " setting" or " settings") .. " added."
+            .. (hidden > 0 and (" " .. hidden .. " of them show in a more detailed view (the View box).") or "") .. " <LINE> "
+    end
+    local placed = {}
+    for _, k in ipairs(keys) do
+        local where = homeOf(k)
+        table.insert(placed, { key = k, where = where or "Mods, multiplayer and updates", label = (settingsTree().entry[k].e or {}).label or k })
+    end
+    table.sort(placed, function(x, y)
+        if x.where ~= y.where then return x.where < y.where end
+        return x.label < y.label
+    end)
+    local lastHead
+    for _, pl in ipairs(placed) do
+        local head = string.match(pl.where, "^(.-) / [^/]*$") or pl.where -- (tab / category; the subcategory dropped)
+        if head ~= lastHead then
+            table.insert(p.items, { kind = "section", label = head })
+            lastHead = head
+        end
+        local it = settingItem(self, pl.key, pl.where)
+        it.depth = 0
+        table.insert(p.items, it)
+        if it.leaf then -- (a switched choice's value row under it)
+            it.leafShown, it.leaf.depth, it.leaf.treeParent, it.leaf.lastFlags = true, 1, it, { true }
+            table.insert(p.items, it.leaf)
+        end
+    end
+    return p
+end
+
 -- Search: the best matches of every setting, best first (PzoptSettings.search); A opens the setting on its own page
 local function searchRows()
     local t = settingsTree()
@@ -2671,6 +2737,8 @@ end
 
 local function pageOf(self, id)
     local a, b, c = split3(id)
+    local relDate = string.match(id, "^update/rel/(.+)$")
+    if relDate then return PzoptReleasePage(self, relDate) end
     if PAGES[id] then return inlinePage(self, PAGES[id](self), id) end
     if TAB_LAYOUT and b and (a == "compat" or a == "update") then return inlinePage(self, PAGES[a](self), a) end
     if a == "problems" and b then return problemPage(self, tonumber(b)) end
@@ -4348,9 +4416,16 @@ function PzoptMainMenu:reminder()
         return nil
     end
     local text = "Restart to apply " .. n .. " setting" .. (n == 1 and "" or "s")
+    local cont = PzoptContinueWorld() ~= nil -- in a game: RESTART & CONTINUE (the game loads the save again by itself)
+    if self.restartBtn and self.restartBtnCont ~= cont then
+        self:removeChild(self.restartBtn)
+        self.restartBtn = nil
+    end
     if not self.restartBtn then
-        local bw = math.max(120, textW(UIFont.Small, "RESTART NOW") + 24)
-        self.restartBtn = ISButton:new(0, 0, bw, self.btnH, "RESTART NOW", self, function() self:askRestart() end)
+        local label = cont and "RESTART & CONTINUE" or "RESTART NOW"
+        local bw = math.max(120, textW(UIFont.Small, label) + 24)
+        self.restartBtnCont = cont
+        self.restartBtn = ISButton:new(0, 0, bw, self.btnH, label, self, function() self:askRestart(cont) end)
         self.restartBtn:initialise()
         self.restartBtn:instantiate()
         self.restartBtn:enableAcceptColor()
@@ -4482,6 +4557,16 @@ function PzoptMainMenu:tabSideRows()
     elseif tab == "bench" then
         add("bench", "Overview", 0)
         for _, pg in ipairs(BENCH_PAGES) do add(pg.id, pg.title, 0) end
+    elseif tab == "update" and TAB_LAYOUT then
+        -- (2026-12-06, maintainer) the update page, then every release as its date alone (newest first); a release's page
+        -- lists the settings it added (pzopt_optimizations_dates.lua, PzoptReleases)
+        add("update", titleOf("update"), 0)
+        local rels = PzoptReleases()
+        if #rels > 0 then
+            local h = add("update/releases", "Releases", 0)
+            h.head = true
+            for _, r in ipairs(rels) do add("update/rel/" .. r.date, r.date == "new" and "Not released yet" or r.date, 0) end
+        end
     elseif tab == "home" then
         add("home", "Start here", 0)
     elseif tab == "problems" then
@@ -6066,9 +6151,18 @@ function PzoptMainMenu:showRestartPrompt()
     panel.pzoptReadRoot = true
     self:addChild(panel)
     self.promptPanel = panel
-    local bw = math.max(150, textW(UIFont.Small, "RESTART NOW") + 30)
+    local bw = math.max(150, textW(UIFont.Small, "RESTART & CONTINUE") + 30)
     local bx, by = 16, h - 16 - self.btnH
     self.promptButtons = {}
+    if not blocked and PzoptContinueWorld() then
+        local cont = ISButton:new(bx, by, bw, self.btnH, "RESTART & CONTINUE", self, function() self:askRestart(true) end)
+        cont:initialise()
+        cont:instantiate()
+        cont:enableAcceptColor()
+        panel:addChild(cont)
+        table.insert(self.promptButtons, cont)
+        bx = bx + bw + 10
+    end
     if not blocked then
         local restart = ISButton:new(bx, by, bw, self.btnH, "RESTART NOW", self, function() self:askRestart() end)
         restart:initialise()
@@ -6130,14 +6224,38 @@ function PzoptMainMenu:devStep(key, dir)
     self:refreshPage()
 end
 
-function PzoptMainMenu:askRestart()
+function PzoptMainMenu:askRestart(continue)
     if self:restartBlocked() then return end
     local n = #pendingRestart()
-    self:confirm("Restart the game now? " .. n .. " setting" .. (n == 1 and " takes" or "s take") .. " effect when it starts again.",
-        function() self:restartNow() end)
+    local what = n .. " setting" .. (n == 1 and " takes" or "s take") .. " effect when it starts again."
+    local w = continue and PzoptContinueWorld()
+    if w then
+        self:confirm("Save, restart the game and load this game again? " .. what, function() self:restartNow(w) end)
+    else
+        self:confirm("Restart the game now? " .. what, function() self:restartNow() end)
+    end
 end
 
-function PzoptMainMenu:restartNow()
+-- Restart & continue (maintainer, 2026-12-06): in a loaded single-player game the restart can load the same save again by
+-- itself. The save's game mode and folder go to Zomboid/Lua/pzopt-continue.txt before the stock quit (which saves the world);
+-- the next process's main menu reads it once (pzopt_restart_continue.lua) and opens the save the way Continue does.
+function PzoptContinueWorld()
+    local ms = MainScreen.instance
+    if not ms or not ms.inGame or isClient() then return nil end
+    local ok, mode, world = pcall(function() return getWorld():getGameMode(), getWorld():getWorld() end)
+    if not ok or not mode or not world or mode == "" or world == "" or mode == "Multiplayer" then return nil end
+    return { mode = tostring(mode), world = tostring(world) }
+end
+
+function PzoptMainMenu:restartNow(cont)
+    if cont then
+        local okW = pcall(function()
+            local w = getFileWriter("pzopt-continue.txt", true, false)
+            w:write(tostring(getTimestamp()) .. "\n" .. cont.mode .. "\n" .. cont.world .. "\n")
+            w:close()
+        end)
+        PzoptLogInfo("[pzopt] menu: restart & continue " .. cont.mode .. "/" .. cont.world .. " (marker " .. tostring(okW) .. ")")
+    end
     local pend = pendingRestart()
     if PzoptMenuRestartRig then pcall(PzoptMenuRestartRig, pend) end -- the harness's restart check (ui:restart)
     local ok, started = pcall(function() return perf():pzoptRestartGame() end)
@@ -6536,7 +6654,7 @@ function PzoptMainMenu:onJoypadDirDown(joypadData)
 end
 
 function PzoptMainMenu:onJoypadDirLeft(joypadData)
-    if self.prompt then self.promptIndex = 1 self:traceFocus() return end
+    if self.prompt then self.promptIndex = math.max(1, (self.promptIndex or 1) - 1) self:traceFocus() return end
     if self.list.drop or self:presetOpen() then return end
     if TAB_LAYOUT and self.pane == "side" then -- the bar's previous element; on a category, fold / open it
         if self:barFocus() then
@@ -6597,7 +6715,7 @@ function PzoptMainMenu:stepRow(dir)
 end
 
 function PzoptMainMenu:onJoypadDirRight(joypadData)
-    if self.prompt then self.promptIndex = #(self.promptButtons or {}) self:traceFocus() return end
+    if self.prompt then self.promptIndex = math.min(#(self.promptButtons or {}), (self.promptIndex or 1) + 1) self:traceFocus() return end
     if self.list.drop or self:presetOpen() then return end
     if self.pane == "side" then
         if self:barFocus() then -- the bar's next element

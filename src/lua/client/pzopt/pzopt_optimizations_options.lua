@@ -1167,16 +1167,16 @@ local SECTIONS = {
               tip = "How often an off-screen zombie updates. On 42.23 a zombie at every 16th frame covers about half the ground it covers at full rate (stock's own culled zombies too); every 4th saves about as much and keeps their pace. Never below the zombie's own minimum rate. Applies at once; no restart needed." },
             { key = "zombieGroupTick", label = "Idle zombies keep their group moves when updated less often", live = true,
               tip = "The game moves idle zombies as groups (gather round a leader, spread out) on one frame a second. A zombie updated every Nth frame mostly missed that frame, so it took its group step once every N seconds instead of every second; this is a stock 42.23 bug that the zombies the game itself slows down have too. With this on such a zombie takes the group step if it fell in the frames its update covers. Pair it with the setting above. Applies at once; no restart needed." },
-            { key = "simRateHz", label = "Simulation rate cap (steps a second)", live = true,
-              choices = { "0", "30", "60", "120" }, note = { ["0"] = "stock: one step every frame", ["60"] = "measured" },
-              tip = "The game simulates the world (zombies, vehicles, physics, Lua ticks) at most this many times a second, once a frame at most, while every frame still draws, updates the UI and sound and presents. Each step is the one a stock game locked at that frame rate takes, so the game plays as it does there; Lua tick events fire per step. Single player only; inert while paused and when the frame rate is at or below the cap. Without the next setting the picture moves at the step rate. Applies at once; no restart needed.",
+            { key = "simRateHz", label = "Fixed simulation interval", live = true,
+              choices = { "0", "30", "60", "120" }, note = { ["0"] = "off: stock, one step every frame", ["30"] = "33 ms (30 steps a second)", ["60"] = "17 ms (60 steps a second, measured)", ["120"] = "8 ms (120 steps a second)" },
+              tip = "On, the game simulates the world (zombies, vehicles, physics, Lua ticks) at a fixed interval (the Interval under it) instead of every frame, once a frame at most, while every frame still draws, updates the UI and sound and presents. Each step is the one a stock game locked at that frame rate takes, so the game plays as it does there; Lua tick events fire per step. Single player only; inert while paused and when the frame rate is at or below the cap. Without the smooth-motion setting the picture moves at the step rate. Applies at once; no restart needed.",
               why = {
                   cpu = "The world update runs at most this often a second instead of every frame: Louisville horde 212 to 368 fps with the other gtw settings, and then the GPU is the limit.",
                   cores = "The zombie batches on the frame workers run once a step, not once a frame.",
                   gpu = "With the game thread freed the frame rate climbs until the graphics card is the limit (93 % busy in Louisville at 319 fps).",
               } },
-            { key = "simInterp", label = "Simulation rate cap: smooth motion between steps", live = true,
-              tip = "Every frame draws the characters, the vehicles with the people in them and the camera between the last two simulation steps, so motion is even at any frame rate. The world is shown one step behind (about 11 ms more delay at 60 steps); input still acts at the step. Poses and facing stay at the step rate. The simulation never reads a blended value. Only acts with the cap on. Applies at once; no restart needed." },
+            { key = "simInterp", label = "Fixed simulation interval: smooth motion between steps", live = true,
+              tip = "Every frame draws the characters, the vehicles with the people in them and the camera between the last two simulation steps, so motion is even at any frame rate. The world is shown one step behind (about 11 ms more delay at 60 steps); input still acts at the step. Poses and facing stay at the step rate. The simulation never reads a blended value. Only acts with the fixed interval on. Applies at once; no restart needed." },
         },
     },
     {
@@ -4870,6 +4870,8 @@ local ALL_SKIP = {
     -- Windows by design; mod-drawn UI follows the mod compatibility choice
     driveTreeCutaway = true, macGlTimerQueries = true, windowsInChunkTexture = true, hotsaveStaged = true,
     losLightPrefetch = true, vsyncAdaptive = true, macPresent = true, limiterSleep = true, uiRetainedMods = true,
+    -- the fixed simulation interval changes how the game plays (steps at 60 a second): the player's own choice (2026-12-06)
+    simRateHz = true,
 }
 
 local function isExperimental(e)
