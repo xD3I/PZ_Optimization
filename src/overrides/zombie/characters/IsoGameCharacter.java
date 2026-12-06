@@ -11095,6 +11095,11 @@ public abstract class IsoGameCharacter
             c.ragdoll = true; // pzopt: animatorParallel ragdoll start
             return; // pzopt: animatorParallel ragdoll start
          } // pzopt: animatorParallel ragdoll start
+         if (pzopt.AnimParallel.MODEL_SLOT_HOOKED && this.hasActiveModel()) { // pzopt: a mod hooks ModelSlot.Update (Viewpoint, #130): the model update on the game thread
+            c.serial = true; // pzopt: #130
+            c.slotHooked = true; // pzopt: #130
+            return; // pzopt: #130
+         } // pzopt: #130
 
          this.applyDeltas(animPlayer);
          if (!this.hasActiveModel()) {

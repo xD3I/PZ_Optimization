@@ -5,12 +5,21 @@ import java.util.concurrent.atomic.AtomicIntegerArray;
 /**
  * batchWakeDirect (gtw-fanout): with the tree wake every index of every batch still runs exactly once, large batches still
  * reach the workers, small ones wake only what they can use, asynchronous batches, streams and the background lane complete.
+ * Both keys are live since 2026-12-06 (GtwLive): switched between batches either way (and with the workers parked between
+ * the switches) every index still runs once and nothing stalls.
  */
 public class FrameBatchWakeTest {
+   static Throwable asyncRun(int n, AtomicIntegerArray h) {
+      Throwable[] f = new Throwable[1];
+      FrameBatch.runAsync(n, i -> h.incrementAndGet(i), x -> f[0] = x);
+      FrameBatch.join();
+      return f[0];
+   }
+
    public static void main(String[] args) throws Exception {
       System.setProperty("pzopt.batchWakeDirect", "true");
       System.setProperty("pzopt.batchJoinWake", "true");
-      Check.check(FrameBatch.WAKE_DIRECT && FrameBatch.JOIN_WAKE, "the keys are on");
+      Check.check(Config.BATCH_WAKE_DIRECT && Config.BATCH_JOIN_WAKE, "the keys are on");
       java.util.Random rnd = new java.util.Random(7);
       for (int round = 0; round < 400; round++) {
          int n = 1 + rnd.nextInt(round % 10 == 0 ? 2000 : 24);
@@ -104,6 +113,40 @@ public class FrameBatchWakeTest {
          Check.check(armedInTime[0], "round " + round + ": the join armed the wake while a worker held its task (2 s bound)");
       }
       Check.check(FrameBatch.joinWakeArmed >= 50, "every join armed the wake: " + FrameBatch.joinWakeArmed);
+      // live switching (GtwLive): the wake mode and the join wake flip between batches, as UserOptions.set does on the game
+      // thread (the key's write, then FrameBatch.wakeModeChanged); workers parked alone must come back under the monitor wake
+      java.util.Random sw = new java.util.Random(11);
+      for (int round = 0; round < 600; round++) {
+         if (round % 7 == 0) {
+            Config.BATCH_WAKE_DIRECT = !Config.BATCH_WAKE_DIRECT;
+            FrameBatch.wakeModeChanged();
+         }
+         if (round % 5 == 0) {
+            Config.BATCH_JOIN_WAKE = !Config.BATCH_JOIN_WAKE;
+         }
+         if (round % 9 == 0) {
+            Thread.sleep(2); // every worker parks under the current mode
+         }
+         int n = 1 + sw.nextInt(round % 13 == 0 ? 500 : 32);
+         AtomicIntegerArray lh = new AtomicIntegerArray(n);
+         long t0 = System.nanoTime();
+         Throwable t = (round & 1) == 0 ? FrameBatch.run(n, i -> lh.incrementAndGet(i)) : asyncRun(n, lh);
+         Check.check(t == null, "no failure (live switch)");
+         Check.check(System.nanoTime() - t0 < 2_000_000_000L, "round " + round + ": no stall after a switch");
+         for (int i = 0; i < n; i++) {
+            Check.check(lh.get(i) == 1, "live round " + round + " index " + i + " ran " + lh.get(i));
+         }
+      }
+      // off at the end: a large batch still fans out through the monitor wake
+      Config.BATCH_WAKE_DIRECT = false;
+      FrameBatch.wakeModeChanged();
+      Thread.sleep(5);
+      java.util.Set<String> mon = java.util.concurrent.ConcurrentHashMap.newKeySet();
+      FrameBatch.run(200, i -> {
+         mon.add(Thread.currentThread().getName());
+         Thread.sleep(1);
+      });
+      Check.check(mon.size() >= Math.min(4, FrameBatch.THREADS + 1), "the monitor wake after the switch reached the workers: " + mon);
       System.out.println("FrameBatchWakeTest ok");
    }
 }

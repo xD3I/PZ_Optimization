@@ -8838,6 +8838,19 @@ registered sprite name, in which case the stock walk calls nothing). `pzoptLoadP
 public `pzoptHandOff(chunk)` calls the private `pzoptHandOffChunk`. `processAllLoadGridSquare` (the loading screen) first
 finishes the loading chunk (`LuaStream.finishAll`), `Dispose` resets it.
 
+Drying racks lost every component (2026-12-06, Discord / Reddit "drying racks not interactable", reports from
+2026-11-09): a chunk unloaded while a workstation runs moves the object's components into a `MetaEntity` and leaves a
+`MetaTag` on the object; when the chunk comes back, `GameEntityManager.RegisterEntity` (from `addToWorld` in the square
+loop) removes the tag and takes the components back from the `MetaEntity` stored under its id, or keeps none when there is
+no `MetaEntity` there. Stock's `CraftLogicSystem.updateSimulation` removes a drying `MetaEntity` whose square is loaded
+(`isDetachedFromWorld`: for a `MetaEntity`, `square != null`). Stock sets the chunk into the chunk map and adds its objects
+to the world in one call, so no entity tick sees that state; a streamed hand-off leaves the chunk's squares in the map with
+its objects not yet added for a few frames, the entity tick removed the drying rack's `MetaEntity`, and the rack came back
+with no component at all (only Disassemble in its menu, no window, saved that way). `LuaStream.defer` now hands a chunk off
+whole, the stock way, when an object or static moving object of it carries a `MetaTag` (`LuaStream.hasMetaTag`; counted
+as `whole (meta)` on the `devLuaStreamLog` line). A rack that already lost its components stays broken: disassemble and
+rebuild it.
+
 `MethodCaller.call` times every Lua -> Java call inside the two events when `devLuaStreamJava` is on (`pzopt.LuaStreamJava`,
 off by default: one boolean test otherwise).
 
@@ -10038,3 +10051,122 @@ run `pzopt.Cull`'s census / stale-mask hooks and then `pzopt.FarLod`'s viewport 
 key `devMdiMask` reads it: compositeMdi's k16 program then drops the fragments of an empty `pzopt.Cull` mask cell (the
 masks `compositeCull` computes) before its fetches, after the derivatives. Off, the MDI program and its records are
 unchanged.
+
+## A frame step another mod's game loop runs (2026-12-05, issue #124, Project Viewpoint 0.1.7): `GameWindow.frameStep`
+
+`frameStep` now calls `pzopt.Pacing.frameStepEnter(startTime)` first. The game's limiter (`GameWindow.mainThreadStep`) calls
+`Pacing.stepStart` before every `frameStep`; Project Viewpoint 0.1.7 skips `mainThreadStep` (a ZombieBuddy `@Patch.OnEnter(skipOn
+= true)` advice, `viewpoint.Patch_MainStep` -> `TickHooks.mainStep` -> `FixedTick`) and calls `frameStep` through a method handle
+from its own fixed tick. No step start then ran, so every per-step state froze at the last limiter step: when that step was heavy
+(burstGovernor), `Pacing.heavyAddHold` held every zombie's 3D model add for good (`zombieModelAddHeavyEvery`); the isometric
+renderer still drew the atlas sprite, Viewpoint's 3D renderer skips a character without an active model, so the zombies were
+invisible in first / third person and came back in iso (reporter's counters: heavy steps flat at 26381 while "heavy-step add
+holds" rose with "model adds deferred"). `stepStartNs` aged too (LuaTick saw every step as a spike) and `LuaZombie.frameStart`
+kept its last plan. `frameStepEnter` starts a step when none is open, as an uncapped one (no cap slot: never heavy, never
+queued), and logs `pacing: GameWindow.frameStep runs without the game's limiter step` once; a step the limiter opened is
+left alone, so the game's own loop is unchanged. Test: `tests/pzopt/PacingForeignStepTest` (fails without the call: 0 of 20
+steps started). Not run in game: Viewpoint 0.1.7 pins the Build 42.22.2 jar by SHA-256 and keeps first person off on 42.23.
+
+## animatorParallel keeps a hooked ModelSlot.Update on the game thread (2026-12-06, issue #130, Project Viewpoint 0.1.7): `IsoGameCharacter.pzoptRestWorker`
+
+Viewpoint 0.1.7 wraps `ModelManager$ModelSlot.Update` with ZombieBuddy enter / exit advice (`viewpoint.Patch_ModelSlotUpdate` ->
+`SkeletonPort.updating` / `updated`): enter reserves a row of its skeleton batch and keeps it in one static `pending` /
+`pendingAt` pair, exit publishes it into `taken[]`. It assumes one thread (it even stores the caller as its `mainThread`).
+animatorParallel ran the model update of each zombie with a model on the frame workers, so two workers interleaved: one
+reservation was overwritten, its row stayed `null` and `SkeletonPort.animated` threw `NullPointerException: Cannot read field
+"player"` from `MovingObjectUpdateScheduler.postupdate`. `pzoptRestWorker` now stops after the animator step when
+`pzopt.AnimParallel.MODEL_SLOT_HOOKED` (ModCompat's scan found any Java mod patching `ModelSlot.Update`) and the zombie has
+an active model: `c.serial` + `c.slotHooked`, so `pzoptRestFinish` runs the deltas and the model update on the game thread as
+for a ragdoll start (census `serialSlotHooked=` in the AnimParallel line). Without such a mod nothing changes.
+The players' workaround (unticking actionSnapshotFilter, or the Zombies category) only changed the timing or switched
+actionEvalParallel, which animatorParallel needs.
+
+Also `pzopt.ModCompat.modDirectories` found the Workshop folder three parents above the game dir, right on Linux
+(`.../common/ProjectZomboid/projectzomboid`) and wrong on Windows (`...\common\ProjectZomboid`): no Workshop Java mod was ever
+scanned on Windows, so neither the report, "Mods: max compatibility", nor the check above saw Viewpoint there. It now
+walks up to every `steamapps` folder (`workshopContentDirs`, as pzopt.Updater does); `ModCompatTest` covers both layouts.
+
+## Game-thread wall keys live (2026-12-06)
+
+The maintainer's request "make the new optimizations work without a restart": the 29 player-facing keys of the
+game-thread wall pass (gtw, 2026-12-04) now apply while the game runs, as the Enhancements and the Profiler's do. Config
+holds them as `public static volatile` fields assigned in `loadLive()`, so they are in `Config.LIVE`, `UserOptions.set`
+re-reads them through `Config.reloadLive` and hands the changed key to the new `pzopt.GtwLive` (as `Enhancements.apply` /
+`Overlay.reconfigure`), and the `live_set` rig switches them mid-run. A -D / pzopt.properties pin still wins (raw()).
+The keys: waitWake, waitTimerSlackNs, batchInline, batchInlineUs, batchInlineTasks, batchInlineAsync, batchJoinWake,
+batchWakeDirect, luaSilentCombined, luaJitContain, luaJitExclude, zombieLadder, zombieLadderTargetFps, zombieLadderNear,
+zombieLadderMaxDrop, zombieOffscreenMin, zombieOffscreenTier, zombieTierLatch, zombieRateFloor, zombieRateFloorHz,
+zombieSeparateScale, zombieGroupTick, animalLosSnapshot, animalLosSnapshotExact, tileRecordParallel, simRateHz, simLockFps,
+simStepNominal, simInterp. None was left out.
+
+Each class takes the new value at a point where nothing of the old one is in flight; a key turned off is back on the stock
+path from there, one turned on starts from nothing kept:
+
+- **ZombieLadder** (every zombie* key): `frame()` (MovingObjectUpdateScheduler.startFrame, game thread, before any zombie is
+  filed) latches near / offscreen tier / max drop for the frame (`nearFrame`, `offTierFrame`, `maxDropFrame`: the workers'
+  `adjust()` and the cull read one value per frame) and `liveEdges` compares the modes with the last frame's: every mode off
+  -> one on resets the controllers (level 1, empty step / interval / recent windows, floor drop 0, a whole decision window
+  before the first decision) and, unless devLadderCensus kept the cull running, makes the frame a warm-up (every zombie at
+  stock's tier while the cull stamps and the latch's fill record; stale stamps from before the switch would have read
+  off-screen zombies as on screen); zombieLadder on or off alone puts its level back to 1 (its drops and model cap start /
+  end at stock); when `ZombieLod` stops being active (the ladder drove the model cap, zombieLodDynamic off) every zombie's
+  crossfade is dropped (`ZombieLod.dropFades`: model alpha 1, no sprite under it, `LOD_SEEN` cleared), since the stock cull
+  loop never advances or ends one and ModelSlotRenderData multiplies the model alpha by it. groupTicks were always counted,
+  so zombieGroupTick needs nothing; zombieSeparateScale is a per-frame flag.
+- **FrameBatch**: batchJoinWake read at each join's arm (the static final `JOIN_WAKE` copy is gone); the last task unparks an
+  armed joiner whatever the key says now (one volatile read per batch). batchWakeDirect read per dispatch and per park
+  (`WAKE_DIRECT` gone); `wakeModeChanged()` unparks every worker after the write, so none stays parked alone under the monitor
+  wake (a worker about to park on the old value returns at once on the permit); turned on, a dispatch still notifies the
+  monitor's waiters (`monitorWaiters`).
+- **BatchStats**: `TRACK` is `track()`; batchInline switched forgets every site's measured costs (`inlineChanged`: estNs,
+  parNs -1, sinceProbe 0), so it learns again as at boot. batchInlineUs / Tasks / Async were read per decision already.
+- **ShortWait / TimerSlack**: `WAKE` and `SLACK` copies gone; `arm()` reads waitWake, `disarm()` / `signal()` act on a
+  registered waiter whatever the key (so turning it off mid-wait leaves no thread registered). TimerSlack makes its prctl
+  handle on first need and keeps per thread the slack of ours it holds and its own: a new value is set at the thread's next
+  slice, and with the key back at 0 each thread that holds one of ours sets its own back at its next slice (`touched`);
+  while the key is 0 and no thread was changed, `apply()` is two reads.
+- **LuaJit**: luaJitContain read only when a compiled run throws a LinkageError (the catch is always there; off, the Error is
+  rethrown as before the key). luaJitExclude: the parsed list is a volatile `Exclude` record; compiled and refused
+  prototypes are kept in weak registries; `excludeChanged()` takes the code of newly listed functions away (state 3, the
+  reason, counted: as containment does, a running compiled frame finishes and the next entry interprets) and resets the ones
+  the new list no longer names (state 0, counters 0: compiled once hot again); the compiler thread re-checks the list before
+  compiling a queued function and after installing code.
+- **UpdateBatch** (luaSilentCombined), **AnimalLosSnapshot** (both keys): read per flight / per frame already. The cell's
+  counting object set (`CellObjectSet.install`) is now installed whenever pzopt is enabled, not only with
+  animalLosWalk / animalLosSnapshotExact at the cell's creation: the exact snapshot reads its add counter and the cell is
+  made once a load; the subclass grows and iterates as the stock set.
+- **TileRecord**: read per frame / per level already; `everOn` (on at boot or switched on, `keyChanged`) keeps the
+  TextureDraw clean-up below on for the session.
+- **SimCap / SimInterp**: `CONFIGURED` / `LOG` / `ENABLED` are methods. SimCap.frameStart is the switch-over: a frame whose
+  key reads 0 while the cap was active falls through once (the step in progress gives its values back, active false,
+  stock step, the pacer reset; frameEnd drops the frozen generator), later frames return at once (`idle`); the first frame
+  after such a stretch takes this frame's own multiplier for its step and re-seeds the step-fps window (the frames in
+  between stepped as stock). SimInterp drops its tracks and camera history (`dropTracks`) on the first step / render after
+  its keys read off, so a later switch-on starts with no object blended until it has two steps. SimLeak (dev only) keeps its
+  boot copy.
+- **Config**: a Performance category switch stays next-launch, also for these keys: `masterOn()` reads the eight switches at
+  their boot value (`PERFORMANCE_MASTERS_AT_BOOT`), so flipping catZombiesEnabled / catSmoothEnabled / catWorldEnabled
+  moves nothing until the restart its prompt offers, and the gated keys' own changes still apply live under it.
+- **Menu**: the ten entries that have one (tileRecordParallel, animalLosSnapshot, batchJoinWake, waitTimerSlackNs,
+  luaSilentCombined, zombieOffscreenMin, zombieOffscreenTier, zombieGroupTick, simRateHz, simInterp) carry `live = true`
+  and their tips say "Applies at once; no restart needed." (the screen's `settingLive` then saves without the restart prompt).
+
+Override edit, `TextureDraw.StartShader`: the drop of a stale ShaderUniformSetter drawer was gated on
+`Config.TILE_RECORD_PARALLEL || BAKE_RECORD_PARALLEL`; it is now `TILE_RECORD_PARALLEL || TileRecord.everOn ||
+BAKE_RECORD_PARALLEL`, since a recorder that ran before the key went off leaves drawers on TextureDraw slots (same
+behaviour when the key never changes; `tileRecordParallel` stays in the method's ModCompat key list).
+
+Tests: `GtwLiveTest` (every key live and routed, clamps, a pin wins, a category switch waits, ZombieLadder's edges, BatchStats,
+ShortWait, TimerSlack through the kernel's PR_GET_TIMERSLACK, SimInterp, TileRecord), `FrameBatchWakeTest` (600 batches with
+both keys flipping, sync and async, workers parked between switches), `LuaJitExcludeTest` (the list changed both ways,
+containment off).
+
+`scripts/option-classes.py` (a setting's "Java:" classes in the menu and its search) read only `static final` declarations,
+so every live key (the Enhancements' and the Profiler's before, these 29 now) had no classes; it also reads the `NAME =
+bool|integer|string("key")` assignments of `loadLive` now.
+
+In-game check: queue job 16797 (`gtw-live-lou1`, Louisville preset, uncapped, 23 `live_set` switches of zombieLadder,
+zombieRateFloor, zombieOffscreenMin, zombieTierLatch, zombieLadderMaxDrop, simRateHz, simInterp, batchWakeDirect,
+batchInline, waitWake and tileRecordParallel over the 25 s route): every switch logged (`live: key=value`), the ladder's
+settings line re-logged at each edge, the cap active only in its two windows (1,499 capped frames, 386 steps), route
+complete, no exception in console.txt.

@@ -184,6 +184,26 @@ public final class ZombieLod {
       LOD_SEEN.add(z);
    }
 
+   /**
+    * This class stopped being active while the game runs (zombieLadder switched off, GtwLive; game thread, from
+    * ZombieLadder.frame before the frame's cull): the stock cull loop neither advances nor ends a crossfade, and
+    * ModelSlotRenderData multiplies every model's alpha by its share, so every zombie of the cell gets its whole model and no
+    * sprite under it, and the "was a sprite" set is forgotten (a later switch-on starts from no fades).
+    */
+   public static void dropFades() {
+      LOD_SEEN.clear();
+      if (zombie.iso.IsoWorld.instance == null || zombie.iso.IsoWorld.instance.currentCell == null) {
+         return;
+      }
+      java.util.List<IsoZombie> list = zombie.iso.IsoWorld.instance.currentCell.getZombieList();
+      for (int i = 0, n = list.size(); i < n; i++) {
+         IsoZombie z = list.get(i);
+         if (z.pzoptLodFade != 0 || z.pzoptLodModelAlpha != 1.0F || z.pzoptLodSpriteAlpha != 0.0F) {
+            clear(z);
+         }
+      }
+   }
+
    /** Zombies drawn as sprites in the previous cull pass (a model appearing for one of them fades in; a new one just appears). */
    private static final java.util.Set<IsoZombie> LOD_SEEN = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 

@@ -45,7 +45,7 @@ PAGE = f"https://steamcommunity.com/sharedfiles/filedetails/?id={ITEM}"
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) pzopt-dashboard"}
 CREATOR = "76561198030422376"
 REPO = "xD3I/PZ_Optimization"
-DISCORD = "WNeQqYZ4T"
+DISCORD = "wD7T4a53e7"
 
 
 def fetch_api():

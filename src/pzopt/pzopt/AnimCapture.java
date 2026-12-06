@@ -29,6 +29,8 @@ public final class AnimCapture {
    public boolean impure;
    /** Set by the worker: the animator left a ragdoll track, whose start and step must run on the game thread. */
    public boolean ragdoll;
+   /** Set by the worker: another mod hooks ModelSlot.Update (Viewpoint), the model update runs on the game thread (#130). */
+   public boolean slotHooked;
    public Throwable failure;
    /** Game thread: the AnimParallel frame until which this character is not armed after its animator hit a guard. */
    public long impureHoldUntil;
@@ -41,6 +43,7 @@ public final class AnimCapture {
       this.serial = false;
       this.impure = false;
       this.ragdoll = false;
+      this.slotHooked = false;
       this.failure = null;
       this.count = 0;
       this.releaseCount = 0;

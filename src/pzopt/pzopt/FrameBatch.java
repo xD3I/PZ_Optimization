@@ -162,8 +162,8 @@ public final class FrameBatch {
                   this.wtasks[wi]++;
                }
                int f = this.finished.incrementAndGet();
-               if (JOIN_WAKE && f >= this.count) {
-                  Thread j = this.joiner; // batchJoinWake: read after the increment; the joiner sets itself before its last check
+               if (f >= this.count) {
+                  Thread j = this.joiner; // batchJoinWake: read after the increment; the joiner sets itself before its last check (null unless the key armed it: live since 2026-12-06, a join armed before the key went off is still woken)
                   if (j != null) {
                      java.util.concurrent.locks.LockSupport.unpark(j);
                   }
@@ -229,7 +229,7 @@ public final class FrameBatch {
       Batch batch = new Batch(r, n);
       pending = batch;
       pendingDone = done;
-      if (BatchStats.TRACK) { // devBatchStats / batchInline (gtw-fanout)
+      if (BatchStats.track()) { // devBatchStats / batchInline (gtw-fanout)
          batch.track(r, BatchStats.ASYNC);
          batch.t0 = System.nanoTime();
          if (Config.BATCH_INLINE && FanoutAb.on(FanoutAb.INLINE) && batch.site.inlineNow(n, true)) {
@@ -277,7 +277,7 @@ public final class FrameBatch {
       synchronized (gate) {
          gate.notifyAll(); // parked workers re-check: the background has work
       }
-      if (WAKE_DIRECT) { // batchWakeDirect (gtw-fanout): the workers parked without the monitor too
+      if (Config.BATCH_WAKE_DIRECT) { // batchWakeDirect (gtw-fanout): the workers parked without the monitor too
          unparkAll();
       }
    }
@@ -393,7 +393,7 @@ public final class FrameBatch {
       Batch batch = new Batch(r);
       pending = batch;
       pendingDone = done;
-      if (BatchStats.TRACK) { // devBatchStats (gtw-fanout); a stream never runs inline
+      if (BatchStats.track()) { // devBatchStats (gtw-fanout); a stream never runs inline
          batch.track(r, BatchStats.STREAM);
          batch.t0 = System.nanoTime();
       }
@@ -683,7 +683,7 @@ public final class FrameBatch {
       batches++;
       tasks += n;
       Batch batch = new Batch(r, n);
-      if (BatchStats.TRACK) { // devBatchStats / batchInline (gtw-fanout)
+      if (BatchStats.track()) { // devBatchStats / batchInline (gtw-fanout)
          batch.track(r, BatchStats.RUN);
          if (Config.BATCH_INLINE && FanoutAb.on(FanoutAb.INLINE) && batch.site.inlineNow(n, false)) {
             // batchInline: the game thread alone, in index order, nobody woken: the schedule in which it claims every task
@@ -749,12 +749,12 @@ public final class FrameBatch {
    // slack), so a batch whose last task ends just after the spin is joined that much late (devBatchStats: 77 us waits after
    // batches whose last task ended 50 us earlier). With the key the joining thread registers itself before its first park and
    // the thread that finishes the last task unparks it: the join returns when the batch is done, not at the next timer.
-   static final boolean JOIN_WAKE = Config.BATCH_JOIN_WAKE;
+   // Live since 2026-12-06 (GtwLive): the key is read at each arm; a join armed while it was on is woken by the last task either way.
    public static long joinWakeArmed;
 
    /** Game thread, in a join's wait loop after the spin: register as the batch's joiner once (true = just armed: re-check first). */
    private static boolean joinWakeArm(Batch batch) {
-      if (!JOIN_WAKE || batch.joiner != null || !FanoutAb.on(FanoutAb.JOIN_WAKE)) {
+      if (!Config.BATCH_JOIN_WAKE || batch.joiner != null || !FanoutAb.on(FanoutAb.JOIN_WAKE)) {
          return false;
       }
       batch.joiner = Thread.currentThread();
@@ -768,13 +768,15 @@ public final class FrameBatch {
    // With the key the workers park alone (LockSupport) and a batch of n tasks wakes min(limit, n - 1) of them as a binary
    // tree: the dispatching thread unparks workers 0 and 1, worker k unparks 2k + 2 and 2k + 3 before it starts on its tasks.
    // Which tasks run where is unchanged (the same cursor): only who is woken, and when.
-   static final boolean WAKE_DIRECT = Config.BATCH_WAKE_DIRECT;
+   // Live since 2026-12-06 (GtwLive): the key is read per dispatch and per park. Turned on, a dispatch still notifies the
+   // workers waiting on the monitor (monitorWaiters); turned off, wakeModeChanged unparks every worker once, after the key's
+   // write, so one parked alone (or about to park on a read of the old value: the permit) goes back to the monitor.
    private static int monitorWaiters; // under gate: workers waiting on the monitor (the old way, or the key's off half)
    public static long wakeDirectBatches;
 
    /** Game thread: publish {@link #current} (already set) to the workers and wake them. */
    private static void wake(Batch batch, int n, boolean async) {
-      if (!WAKE_DIRECT) {
+      if (!Config.BATCH_WAKE_DIRECT) {
          synchronized (gate) {
             generation++;
             gate.notifyAll();
@@ -814,6 +816,21 @@ public final class FrameBatch {
       }
    }
 
+   /**
+    * batchWakeDirect changed while the game runs (GtwLive, game thread, after the key's write): every worker gets a permit, so
+    * none stays parked alone under the monitor wake (a worker that read the old value and parks after this returns at once and
+    * reads the new one). Spurious permits only make a worker look at the generation once more.
+    */
+   static void wakeModeChanged() {
+      Thread[] w = workers;
+      if (w == null) {
+         return;
+      }
+      for (Thread t : w) {
+         java.util.concurrent.locks.LockSupport.unpark(t);
+      }
+   }
+
    private static void unparkAll() {
       for (Thread t : workers) {
          unpark((Worker) t);
@@ -840,7 +857,7 @@ public final class FrameBatch {
             CorePlacement.frameCritical(); // f11-mac: workerQosMac alternation (one thread-local read otherwise)
             Batch batch = current;
             if (batch != null && self.index < batch.limit) {
-               if (WAKE_DIRECT) {
+               if (Config.BATCH_WAKE_DIRECT) {
                   wakeChildren(batch, self.index); // batchWakeDirect: this worker's two children in the wake tree
                }
                batch.work();
@@ -862,7 +879,7 @@ public final class FrameBatch {
             }
             continue;
          }
-         if (WAKE_DIRECT && FanoutAb.on(FanoutAb.WAKE)) { // batchWakeDirect (gtw-fanout): park alone, a dispatch or a parent unparks this worker
+         if (Config.BATCH_WAKE_DIRECT && FanoutAb.on(FanoutAb.WAKE)) { // batchWakeDirect (gtw-fanout): park alone, a dispatch or a parent unparks this worker
             self.parked = true; // volatile write before the generation read; the dispatcher writes the generation before reading this
             Batch b2 = background;
             if (generation == seen && (b2 == null || !b2.hasUnclaimed())) {

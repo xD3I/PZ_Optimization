@@ -27,8 +27,9 @@ import java.util.TreeMap;
  * file per run, and a run's flags must not depend on what was clicked in the menu.
  *
  * Every key takes effect on the next launch, except the Profiler tab's (the overlay and its
- * game-thread profiler, {@link Config#isLive}): {@link #set} re-reads those at once and the
- * overlay picks them up from the next frame. The tab shows the values in force
+ * game-thread profiler), the Enhancements' ({@link Enhancements}) and the game-thread wall pass's
+ * ({@link GtwLive}), {@link Config#isLive}: {@link #set} re-reads those at once and the classes
+ * that use them pick them up from the next frame. The tab shows the values in force
  * ({@link Config#value}) and the stock "restart required" dialog when a change to a next-launch
  * key differs from them. A key that is absent from the file uses the default, so "Default" in the tab
  * removes the key rather than writing the default's value: defaults may change per build and
@@ -257,6 +258,8 @@ public final class UserOptions {
             if (Config.isLive(k) && !java.util.Objects.equals(before[i], Config.value(k))) {
                if (Enhancements.owns(k)) {
                   Enhancements.apply(k);
+               } else if (GtwLive.owns(k)) {
+                  GtwLive.apply(k);
                } else {
                   overlay = true;
                }
@@ -267,6 +270,8 @@ public final class UserOptions {
          }
       } else if (now && Enhancements.owns(key)) {
          Enhancements.apply(key);
+      } else if (now && GtwLive.owns(key)) {
+         GtwLive.apply(key);
       } else if (now) {
          Overlay.reconfigure();
       }

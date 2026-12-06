@@ -145,6 +145,7 @@ public final class Pacing {
     * deadline: nowNs when on time, earlier when the step starts late or catches up).
     */
    public static void stepStart(long nowNs, long intervalNs, long slotNs) {
+      stepOpen = true;
       stepSlotNs = slotNs;
       GtAb.frame(); // devGtAlternate: this frame's A/B phase
       WaitStats.frame(); // devWaitStats (gtw-fanout follow-up): the game thread and the frame counter
@@ -170,6 +171,30 @@ public final class Pacing {
       if (Config.GC_SLACK_FIT && Config.GC_SLACK && intervalNs > 0L) {
          GcSlack.stepStart(); // gcSlackFit: a due collection at the step's start when the render thread's and this frame's room allow it
       }
+   }
+
+   private static boolean stepOpen; // a stepStart no GameWindow.frameStep has consumed yet (game thread)
+   private static boolean foreignLogged;
+   public static long foreignSteps; // census: frame steps another mod's loop ran without the game's limiter step
+
+   /**
+    * Game thread, first thing in GameWindow.frameStep. The game's limiter (GameWindow.mainThreadStep) calls stepStart
+    * before every frameStep; a mod that runs its own game loop skips it and calls frameStep itself (Project Viewpoint
+    * 0.1.7's fixed tick: a ZombieBuddy skip-advice on mainThreadStep). Without a step start every per-step state froze:
+    * a heavy step stayed heavy, so zombieModelAddHeavyEvery held every 3D model add for good (zombies invisible in
+    * Viewpoint's renderer, issue #124), stepStartNs aged (LuaTick spikes), LuaZombie kept its last plan. Such a step
+    * starts here, as an uncapped one (no cap slot: never heavy, never queued).
+    */
+   public static void frameStepEnter(long nowNs) {
+      if (!stepOpen) {
+         foreignSteps++;
+         if (!foreignLogged) {
+            foreignLogged = true;
+            Log.info("pacing: GameWindow.frameStep runs without the game's limiter step (another mod's game loop): each step starts in frameStep, uncapped for our pacing");
+         }
+         stepStart(nowNs, 0L);
+      }
+      stepOpen = false;
    }
 
    private static boolean heavy; // game thread only

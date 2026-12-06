@@ -58,6 +58,26 @@ public final class TileRecord {
    private static int countLogged; // (gtw-record)
    private static int checkLogged, lateLogged;
 
+   /**
+    * tileRecordParallel was on at some point of this session (at boot, or switched on while the game runs: GtwLive). A
+    * recorder's entries leave ShaderUniformSetter drawers on TextureDraw slot objects that a later start without uniforms must
+    * drop (TextureDraw.StartShader); that clearing stays on for the session once a recorder may have run, also after the key
+    * goes off again (it only drops a drawer a recorder left). Written by the game thread before any recording of the session;
+    * the workers that record read it after FrameBatch's publication of their batch.
+    */
+   public static boolean everOn = Config.TILE_RECORD_PARALLEL;
+
+   /**
+    * tileRecordParallel changed while the game runs (GtwLive, game thread, between two frames: the pass reads the key per frame
+    * in {@link #startFrame} and per level in {@link #active}, as the in-run A/B's halves do). Nothing recorded is kept across
+    * frames: off, the next frame's translucent pass is the stock one; on, the next frame records from scratch.
+    */
+   static void keyChanged() {
+      if (Config.TILE_RECORD_PARALLEL) {
+         everOn = true;
+      }
+   }
+
    /** Whether this frame's translucent pass goes through the recorders. */
    public static boolean active() {
       return (Config.TILE_RECORD_PARALLEL || Config.DEV_TILE_RECORD_SERIAL) && !failed && Overrides.enabled() && GtAb.on(GtAb.TILE_RECORD)

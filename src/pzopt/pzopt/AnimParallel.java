@@ -64,6 +64,15 @@ public final class AnimParallel {
    private static boolean gameNoInterpolate; // the game thread running a worker task (it joins the batch)
    private static AnimCapture gameCapture;
 
+   /**
+    * A Java mod patches ModelSlot.Update (Project Viewpoint 0.1.7's skeleton batch keeps one static pending slot between its
+    * enter and exit advice and assumes one thread: two workers interleaving left an empty slot and SkeletonPort.animated threw
+    * a NullPointerException, issue #130). A zombie with a model then hands its deltas and model update to the game thread,
+    * like a ragdoll start; the animator step itself stays on the worker.
+    */
+   public static final boolean MODEL_SLOT_HOOKED = ModCompat.patchedByAny("zombie/core/skinnedmodel/ModelManager$ModelSlot.Update");
+
+   public static long serialSlotHooked;
    public static long frames, armed, serialEvents, serialOther, serialRagdoll, notArmed, statesUnsafe, impureTouches, failures, fused;
 
    /** postupdateFuse: the interpolation switch the stream's animator tasks read (set when the stream opens). */
@@ -303,6 +312,8 @@ public final class AnimParallel {
                   c.impureHoldUntil = frames + IMPURE_HOLD_FRAMES; // its animator step was cut short: the game thread runs it for a while
                } else if (c.ragdoll) {
                   serialRagdoll++;
+               } else if (c.slotHooked) {
+                  serialSlotHooked++;
                } else if (c.failure != null) {
                   failures++;
                   serialOther++;
@@ -620,7 +631,7 @@ public final class AnimParallel {
    /** One line for the periodic FBORenderCell log. */
    public static String describe() {
       return "animator parallel: frames=" + frames + " armed=" + armed + " notArmed=" + notArmed + " statesUnsafe=" + statesUnsafe + " vehicleTarget=" + vehicleTarget + " impureHeld=" + impureHeld
-            + " evalWaits=" + evalWaits + " evalWait ms=" + (evalWaitNanos / 1_000_000L) + " pipelineWaits=" + pipelineWaits + " pipelineWait ms=" + (pipelineWaitNanos / 1_000_000L) + " firstWorkerStart ms=" + (firstStartNanos / 1_000_000L) + " span ms=" + (spanNanos / 1_000_000L) + " workerTasks=" + workerTasks.get() + " task ms=" + (taskNanos.get() / 1_000_000L) + " fused=" + fused + " waitTimeouts=" + waitTimeouts + " serialEvents=" + serialEvents + " serialOther=" + serialOther + " serialRagdoll=" + serialRagdoll + " impure=" + impureTouches + " failures=" + failures
+            + " evalWaits=" + evalWaits + " evalWait ms=" + (evalWaitNanos / 1_000_000L) + " pipelineWaits=" + pipelineWaits + " pipelineWait ms=" + (pipelineWaitNanos / 1_000_000L) + " firstWorkerStart ms=" + (firstStartNanos / 1_000_000L) + " span ms=" + (spanNanos / 1_000_000L) + " workerTasks=" + workerTasks.get() + " task ms=" + (taskNanos.get() / 1_000_000L) + " fused=" + fused + " waitTimeouts=" + waitTimeouts + " serialEvents=" + serialEvents + " serialOther=" + serialOther + " serialRagdoll=" + serialRagdoll + (MODEL_SLOT_HOOKED ? " serialSlotHooked=" + serialSlotHooked : "") + " impure=" + impureTouches + " failures=" + failures
             + (failed ? " FAILED" : "");
    }
 }

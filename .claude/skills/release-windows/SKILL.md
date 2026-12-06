@@ -149,7 +149,7 @@ on server (No Connection)` in `workshop_log.txt` = the Steam session is dead (re
 
 ## Discord announcement (every release, 2026-10-04)
 
-Every release is announced in the project's Discord server (https://discord.gg/WNeQqYZ4T) once it is on the Workshop.
+Every release is announced in the project's Discord server (https://discord.gg/wD7T4a53e7) once it is on the Workshop.
 `scripts/workshop.sh --tag <tag> --upload ...` and the queued `workshop` job run `scripts/discord-announce.py --tag <tag>`
 after a successful upload: an embed with the release title and link, the release body's `--notes` part, and the Workshop
 + GitHub install links. A tag is posted once (`~/.config/pzopt/discord-announced.txt`; `--force` re-posts). For a better
