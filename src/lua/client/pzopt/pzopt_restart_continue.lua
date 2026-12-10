@@ -53,15 +53,16 @@ end
 local function install()
     if not MainScreen or MainScreen.pzoptRestartContinue then return end
     MainScreen.pzoptRestartContinue = true
-    local stockPrerender = MainScreen.prerender
-    function MainScreen:prerender(...)
-        stockPrerender(self, ...)
-        local ok, err = pcall(tick, self)
+    -- the menu's own frame event, not MainScreen.prerender: 42.23.0-RC3 refuses the Continue (getSaveInfo) when a mod
+    -- function is anywhere on the Lua stack, and a mod that wraps MainScreen.prerender would be
+    Events.OnFETick.Add(function()
+        if not MainScreen.instance then return end
+        local ok, err = pcall(tick, MainScreen.instance)
         if not ok then
             state.checked = true
             print("[pzopt] restart & continue: " .. tostring(err))
         end
-    end
+    end)
 end
 
 install()

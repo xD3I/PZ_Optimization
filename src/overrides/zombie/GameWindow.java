@@ -28,6 +28,7 @@ import org.lwjglx.opengl.Display;
 import org.lwjglx.opengl.DisplayMode;
 import org.lwjglx.opengl.OpenGLException;
 import zombie.GameProfiler.ProfileArea;
+import zombie.HiddenFromLua;
 import zombie.Lua.LuaEventManager;
 import zombie.Lua.LuaManager;
 import zombie.asset.AssetManagers;
@@ -1503,6 +1504,7 @@ public final class GameWindow {
       return sb.toString();
    }
 
+   @HiddenFromLua
    public static ByteBuffer getEncodedBytesUTF(String str) {
       return stringUTF.get().getEncodedBytes(str);
    }

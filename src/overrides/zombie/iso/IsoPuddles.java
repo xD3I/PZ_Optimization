@@ -17,6 +17,7 @@ import org.lwjgl.opengl.GL21;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjglx.BufferUtils;
 import zombie.GameTime;
+import zombie.HiddenFromLua;
 import zombie.UsedFromLua;
 import zombie.core.Core;
 import zombie.core.PerformanceSettings;
@@ -467,6 +468,7 @@ public final class IsoPuddles {
       return this.texHm;
    }
 
+   @HiddenFromLua
    public ByteBuffer getHMTextureBuffer() {
       return this.bufferHm;
    }
@@ -496,6 +498,7 @@ public final class IsoPuddles {
       }
    }
 
+   @HiddenFromLua
    public FloatBuffer getPuddlesParams(int z) {
       this.floatBuffer.clear();
       this.floatBuffer.put(this.puddlesParamWindInt.x);

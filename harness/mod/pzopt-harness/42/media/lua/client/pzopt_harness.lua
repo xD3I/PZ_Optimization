@@ -37,20 +37,6 @@ local function readFlags()
     return flags
 end
 
--- 42.23 (2026-12-03): continueLatestSaveAux asks "This save needs to be converted" (a modal waiting for YES) when the
--- save's worldVersion is below the game's, and asks again after the Lua reset for the save's mod set. The bench save
--- template is older than 42.23 (251 < 253) and the game converts it on load anyway (WorldConverter), so a harness run
--- answers YES for it: the version check is skipped while the flag file exists. Older builds take one argument; the
--- extra false is ignored there.
-do
-    local f = readFlags()
-    if f and MainScreen and MainScreen.continueLatestSaveAux and not MainScreen.pzoptSkipConvertPrompt then
-        local aux = MainScreen.continueLatestSaveAux
-        MainScreen.continueLatestSaveAux = function(fromResetLua) return aux(fromResetLua, false) end
-        MainScreen.pzoptSkipConvertPrompt = true
-    end
-end
-
 -- Every quit of the harness mod's files (2026-12-03, 42.23). Core.quit() with no player saves the options first, and
 -- 42.23 refuses that write to mod Lua (Core.saveOptions -> ConfigFile.write -> LuaManager.disallowModCallers:
 -- "ConfigFile.write is not available to mods"): the SecurityException skipped System.exit and the game stayed at the
@@ -1206,7 +1192,13 @@ local function onFETick()
             return
         end
         print("[pzopt-harness] continuing latest save " .. tostring(MainScreen.latestSaveWorld) .. " (" .. tostring(MainScreen.latestSaveGameMode) .. ")")
-        MainScreen.continueLatestSave(MainScreen.latestSaveGameMode, MainScreen.latestSaveWorld)
+        -- 42.23.0-RC3 refuses the Continue when a mod function is on the Lua stack: harness/game-lua/pzopt_harness_continue.lua,
+        -- which the run scripts put among the game's own Lua files, picks this up on its next menu tick
+        if PzoptHarnessTrusted then
+            PzoptHarnessContinue = { mode = MainScreen.latestSaveGameMode, world = MainScreen.latestSaveWorld }
+        else
+            MainScreen.continueLatestSave(MainScreen.latestSaveGameMode, MainScreen.latestSaveWorld)
+        end
         if flags.stock_drive and flags.inputlag == "1" then
             -- no pzopt.Harness presses click-to-start in an uninstalled game: the input driver's script (run.sh
             -- --inputlag) clicks it, so it starts now instead of after the player exists

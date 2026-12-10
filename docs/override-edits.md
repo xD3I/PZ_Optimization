@@ -9599,6 +9599,22 @@ three literals `"1abdfefce2"` became `"a394c913e1"`; nothing else changed. Rebui
 audit 9,623 unedited methods compared, 1,004 edited skipped, 0 mismatches; `scripts/test.sh` passes. `decompiled/` and the
 Vineflower base are still the RC1 trees (not re-run), so a change RC2 made outside the overridden classes has not been read.
 
+## Build 42.23.0-RC3 (2026-12-10, pre-release update of 13:51, revision `b8cff4ac49`)
+
+Of the 500 stock class files behind the overrides, 490 are byte-identical in the RC3 jar. Three classes changed: `MainScreenState`
+(the inlined revision: three literals `"a394c913e1"` -> `"b8cff4ac49"`), `IsoPuddles` (`@HiddenFromLua` on `getHMTextureBuffer`
+and `getPuddlesParams`) and `GameWindow` (`@HiddenFromLua` on `getEncodedBytesUTF`); the overrides carry the annotations. The
+bytecode audit does not see annotations, so every override's were compared with the jar's by script: 500 classes, 0 missing.
+Audit 10,010 unedited methods compared, 1,048 edited skipped, 0 mismatches; `scripts/test.sh` passes. `decompiled/` and the code
+index are the RC3 tree.
+
+What RC3 changed outside the overrides and what it broke here: `LuaManager.disallowModCallers` walks the whole Lua stack (RC2: the
+nearest Lua frame only), so game Lua called from a mod function may no longer reach `getSaveInfo`, `deleteSave`, ...
+- The harness mod's Continue failed (`getSaveInfo is not available to mods`) and runs stayed at the main menu. The Continue moved
+  to `harness/game-lua/pzopt_harness_continue.lua`, which `run.sh` / `run-mac.sh` put among the game's own Lua for the run.
+- `pzopt_restart_continue.lua` (Continue) and `pzopt_benchmark.lua` (`deleteSave` for the pass's world) ran inside
+  `MainScreen.prerender`: refused as soon as a player's mod wraps that function. Both tick from `OnFETick` now.
+
 ## compositeCull: the chunk-level composite through pzopt.Cull (2026-12-05, Minecraft-mod techniques pass, package cull, off)
 
 Keys `compositeCull` (entry tokens; empty = stock), dev `devCullAlternate` / `devCullCycle` / `devCullDiff`. Measured in

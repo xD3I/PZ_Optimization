@@ -1420,12 +1420,13 @@ local function install()
     end
     MainScreen.pzoptBenchmarkItem = true
     -- the item that opens the setup dialog is the BENCHMARK card of the PZ Optimization screen (pzopt_mainscreen_menu.lua)
-    local stockPrerender = MainScreen.prerender
-    function MainScreen:prerender(...)
-        stockPrerender(self, ...)
-        local okTick, err = pcall(menuTick, self)
+    -- the menu's own frame event, not MainScreen.prerender: 42.23.0-RC3 refuses deleteSave (startWorld) when a mod
+    -- function is anywhere on the Lua stack, and a mod that wraps MainScreen.prerender would be
+    Events.OnFETick.Add(function()
+        if not MainScreen.instance then return end
+        local okTick, err = pcall(menuTick, MainScreen.instance)
         if not okTick then print("[pzopt] benchmark: menu tick: " .. tostring(err)) end
-    end
+    end)
     local stockRender = MainScreen.render
     function MainScreen:render(...)
         stockRender(self, ...)

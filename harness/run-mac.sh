@@ -164,6 +164,8 @@ EOF
 # 1. harness mod
 mkdir -p "$ZOMBOID/mods" "$ZOMBOID/Lua"
 rm -rf "$ZOMBOID/mods/$MOD_ID"; cp -R "$MOD_SRC" "$ZOMBOID/mods/$MOD_ID"
+# 42.23.0-RC3 (2026-12-10): mod Lua may not press Continue any more; this file does, as one of the game's own (removed by restore)
+cp "$REPO/harness/game-lua/pzopt_harness_continue.lua" "$PZ_DIR/media/lua/client/pzopt_harness_continue.lua"
 # 42.23: a mod's getFileReader / getFileWriter go to Zomboid/mod_storage/<mod id>/ (zombie.Lua.ModStorage); reads fall back
 # to Zomboid/Lua/ only while the mod_storage file is missing, so the harness never saw this run's pzopt-harness.txt and the
 # game sat at "click to start" (2026-12-05, first Mac run on 42.23). As run.sh: the storage dir is a link to Zomboid/Lua/.
@@ -197,7 +199,7 @@ restore() {
   if [[ -f "$ZOMBOID/latestSave.ini.pzopt-orig" ]]; then mv -f "$ZOMBOID/latestSave.ini.pzopt-orig" "$ZOMBOID/latestSave.ini"; fi
   if [[ -f "$PZ_DIR/pzopt.properties.pzopt-orig" ]]; then mv -f "$PZ_DIR/pzopt.properties.pzopt-orig" "$PZ_DIR/pzopt.properties"; else rm -f "$PZ_DIR/pzopt.properties"; fi
   [[ -f "$ZOMBOID/options.ini.pzopt-orig" ]] && mv -f "$ZOMBOID/options.ini.pzopt-orig" "$ZOMBOID/options.ini"
-  rm -f "$FLAG_FILE"
+  rm -f "$FLAG_FILE" "$PZ_DIR/media/lua/client/pzopt_harness_continue.lua"
   return 0
 }
 trap restore EXIT
