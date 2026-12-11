@@ -9501,6 +9501,14 @@ pause and the menus leave every frame stepping):
   down) and `GameInput.pzoptNoPollFrame()` (controllerWasPressed = controllerPressed): the step frame's UI update sees each
   edge once and the step's own readers are untouched. The next poll copies the current states into the previous ones
   itself, so no press between two steps is lost.
+- Outlines set by the step (2026-12-06, found by the maintainer in their own game: the melee target outline flickered at
+  `simRateHz=60`). `CombatManager.update` (highlightTargets: the melee targets in the bad-highlight colour while aiming)
+  runs in the step, and `IsoMovingObject.renderlast` clears every character's outline after each drawn frame, so under the
+  cap the outline showed on step frames only. Under the cap `renderlast` now hands the clear to
+  `SimCap.holdOutline` (the object and player index kept in a small list) and the next step frame clears them in
+  `SimCap.frameStart`, right before the step sets the targets again (also when the cap goes off): a step's outline stays
+  on screen until the next step, as on a stock game at the step rate. The UI's own outlines (the uiRender / uiUpdate time
+  checks) keep their stock early return; one set from the UI between steps lasts at most one step interval longer.
 - `simInterp` (default off, needs the cap; `pzopt.SimInterp`): `GameWindow.frameStep` calls `SimCap.beforeRender()` before
   `VehicleSmooth.beforeRender()` and `SimCap.afterRender()` after `VehicleSmooth.afterRender()`: characters (x/nx, y/ny,
   z/lz), vehicles (Bullet transform origin + rotation, then `updateTransform`, seated passengers at their seat) and the

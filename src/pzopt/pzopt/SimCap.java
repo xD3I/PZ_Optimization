@@ -146,6 +146,7 @@ public final class SimCap {
       boolean log = log();
       if (!configured() && !log && !active && !inStep) {
          idle = true; // every frame steps as stock without passing here: lastStepNs / STEP_FPS go stale
+         flushHeldOutlines();
          return;
       }
       boolean resume = idle; // the first frame after such a stretch: its step is the stock step of this frame (below)
@@ -176,6 +177,9 @@ public final class SimCap {
       } else {
          active = true;
          step = PACER.decide(now, 1_000_000_000L / hz);
+      }
+      if (!active || step) {
+         flushHeldOutlines(); // before the step's CombatManager.update sets this step's melee targets again
       }
       if (step) {
          stepDtNs = lastStepNs == 0L || resume ? 0L : now - lastStepNs;
@@ -257,6 +261,44 @@ public final class SimCap {
     */
    public static float inputSeconds(float frameSeconds) {
       return active && step ? 0.016666668F * stepMult : frameSeconds;
+   }
+
+   // ---- outlines set by the step, held across the frames without one ----
+   // The melee target outline (CombatManager.highlightTargets) is set in the step and cleared by the object's renderlast
+   // after every drawn frame, so under the cap it showed on step frames only and flickered at the frame rate / step rate
+   // beat (2026-12-06). Under the cap renderlast leaves it set and the next step frame clears it right before the step sets
+   // the targets again: a step's outline stays on screen until the next step, as on a stock game at the step rate.
+   private static zombie.iso.IsoMovingObject[] heldObj = new zombie.iso.IsoMovingObject[16];
+   private static int[] heldIdx = new int[16];
+   private static int heldN;
+
+   /** IsoMovingObject.renderlast, game thread, instead of clearing its outline: true = held until the next step. */
+   public static boolean holdOutline(zombie.iso.IsoMovingObject obj, int playerIndex) {
+      if (!active) {
+         return false;
+      }
+      for (int i = 0; i < heldN; i++) {
+         if (heldObj[i] == obj && heldIdx[i] == playerIndex) {
+            return true;
+         }
+      }
+      if (heldN == heldObj.length) {
+         heldObj = java.util.Arrays.copyOf(heldObj, heldN * 2);
+         heldIdx = java.util.Arrays.copyOf(heldIdx, heldN * 2);
+      }
+      heldObj[heldN] = obj;
+      heldIdx[heldN] = playerIndex;
+      heldN++;
+      return true;
+   }
+
+   /** The held outlines cleared as renderlast would have (a step frame, or the cap off). */
+   static void flushHeldOutlines() {
+      for (int i = 0; i < heldN; i++) {
+         heldObj[i].setOutlineHighlight(heldIdx[i], false);
+         heldObj[i] = null;
+      }
+      heldN = 0;
    }
 
    /** GameWindow.logic: this frame skips the simulation step (the cap is on and the step is not due). */

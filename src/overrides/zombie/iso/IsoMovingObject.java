@@ -1142,6 +1142,9 @@ implements Mover {
             if (timeUpdate != 0L && timeUpdate == UIManager.uiUpdateTimeMS) {
                 return;
             }
+            if (pzopt.SimCap.holdOutline(this, playerIndex)) { // pzopt: simRateHz, a step's outline (melee target) held until the next step
+                return; // pzopt: simRateHz
+            } // pzopt: simRateHz
             this.setOutlineHighlight(playerIndex, false);
         }
     }
