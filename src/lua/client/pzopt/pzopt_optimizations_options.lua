@@ -5074,11 +5074,10 @@ local PRESETS_FILE = "pzopt-presets.ini"
 
 function API.userPresets()
     local list = {}
-    local r = getFileReader(PRESETS_FILE, false)
-    if not r then return list end
+    local text = perf():getPzoptLuaFile(PRESETS_FILE)
+    if not text then return list end
     local cur
-    local line = r:readLine()
-    while line do
+    for line in string.gmatch(text, "[^\r\n]+") do
         local name = string.match(line, "^%[(.*)%]%s*$")
         if name then
             cur = { name = name, lines = {} }
@@ -5086,9 +5085,7 @@ function API.userPresets()
         elseif cur and string.match(line, "^[%w_%.%-]+=") then
             table.insert(cur.lines, (string.gsub(line, "%s+$", "")))
         end
-        line = r:readLine()
     end
-    r:close()
     for _, pr in ipairs(list) do
         table.sort(pr.lines)
         pr.text = table.concat(pr.lines, "\n")
@@ -5097,14 +5094,12 @@ function API.userPresets()
 end
 
 local function writeUserPresets(list)
-    local w = getFileWriter(PRESETS_FILE, true, false)
-    if not w then return false end
+    local rows = {}
     for _, pr in ipairs(list) do
-        w:write("[" .. pr.name .. "]\n")
-        if pr.text ~= "" then w:write(pr.text .. "\n") end
+        table.insert(rows, "[" .. pr.name .. "]\n")
+        if pr.text ~= "" then table.insert(rows, pr.text .. "\n") end
     end
-    w:close()
-    return true
+    return perf():setPzoptLuaFile(PRESETS_FILE, table.concat(rows))
 end
 
 -- the current settings under `name` (a preset of that name is replaced); returns ok
@@ -5287,7 +5282,7 @@ local function install()
                 -- MainOptions.keys row, plus mod binds it skips here). Unbuilt, keyText is empty at boot and stale in
                 -- game, and writing it wiped every binding from keysB42.ini (2026-10-06). The same entries, made
                 -- from the rows loadKeys just read, through stock's writeKey:
-                local fileOutput = getFileWriter("keysB42.ini", true, false)
+                local fileOutput = GameFile.KEYS_B42:writer() -- 42.23.0-RC4: as stock's create writes it
                 fileOutput:write("VERSION=" .. tostring(MainOptions.KEYS_VERSION) .. "\r\n")
                 for _, v in ipairs(MainOptions.keys) do
                     if luautils.stringStarts(v.value, "[") then

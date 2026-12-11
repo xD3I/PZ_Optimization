@@ -37,6 +37,9 @@ local function readFlags()
     return flags
 end
 
+-- for harness/game-lua/pzopt_harness_continue.lua, which 42.23.0-RC4 no longer lets read the flag file itself
+PzoptHarnessInRun = readFlags() ~= nil
+
 -- Every quit of the harness mod's files (2026-12-03, 42.23). Core.quit() with no player saves the options first, and
 -- 42.23 refuses that write to mod Lua (Core.saveOptions -> ConfigFile.write -> LuaManager.disallowModCallers:
 -- "ConfigFile.write is not available to mods"): the SecurityException skipped System.exit and the game stayed at the

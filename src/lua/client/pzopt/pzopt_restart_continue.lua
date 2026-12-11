@@ -11,19 +11,15 @@ local MAX_AGE_S = 600
 local state = { checked = false }
 
 local function readMark()
-    local r = getFileReader(MARK, false)
-    if not r then return nil end
-    local t, mode, world = r:readLine(), r:readLine(), r:readLine()
-    r:close()
+    local text = getPerformance():getPzoptLuaFile(MARK)
+    if not text or text == "" then return nil end
+    local t, mode, world = string.match(text, "^([^\r\n]*)\r?\n([^\r\n]*)\r?\n([^\r\n]*)")
     if not t or t == "" then return nil end
     return { t = tonumber(t), mode = mode, world = world }
 end
 
 local function clearMark()
-    pcall(function()
-        local w = getFileWriter(MARK, true, false)
-        w:close()
-    end)
+    pcall(function() getPerformance():setPzoptLuaFile(MARK, "") end)
 end
 
 local function tick(self)
@@ -31,12 +27,8 @@ local function tick(self)
     if self.bottomPanel and not self.bottomPanel:isVisible() then return end -- another screen (click to start, a dialog) is up
     state.checked = true
     -- a harness run (harness/run.sh's flag file) starts its own bench save and never loads a player's: leave the marker
-    local hr = getFileReader("pzopt-harness.txt", false)
-    if hr then
-        local line = hr:readLine()
-        hr:close()
-        if line and line ~= "" then return end
-    end
+    local hr = getPerformance():getPzoptLuaFile("pzopt-harness.txt")
+    if hr and string.match(hr, "^[^\r\n]") then return end
     local m = readMark()
     if not m then return end
     clearMark()

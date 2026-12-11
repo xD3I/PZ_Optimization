@@ -6,7 +6,6 @@ import se.krka.kahlua.converter.KahluaConverterManager;
 import se.krka.kahlua.integration.expose.caller.Caller;
 import se.krka.kahlua.vm.JavaFunction;
 import se.krka.kahlua.vm.LuaCallFrame;
-import zombie.Lua.LuaManager;
 
 public class LuaJavaInvoker implements JavaFunction {
    private final LuaJavaClassExposer exposer;
@@ -20,7 +19,6 @@ public class LuaJavaInvoker implements JavaFunction {
    private final boolean hasSelf;
    private final boolean needsReturnValues;
    private final boolean hasVarargs;
-   private final boolean allowsModCallers;
    private pzopt.LuaJavaFast pzoptFast; // pzopt: luaJavaFast, the generated call (or LuaJavaFast.NONE)
    private int pzoptCalls; // pzopt: luaJavaFast
 
@@ -35,7 +33,6 @@ public class LuaJavaInvoker implements JavaFunction {
       this.hasSelf = caller.hasSelf();
       this.needsReturnValues = caller.needsMultipleReturnValues();
       this.hasVarargs = caller.hasVararg();
-      this.allowsModCallers = caller.allowsModCallers();
       this.numMethodParams = this.parameterTypes.length + this.toInt(this.needsReturnValues) + this.toInt(this.hasVarargs);
    }
 
@@ -143,7 +140,7 @@ public class LuaJavaInvoker implements JavaFunction {
       } // pzopt: luaJavaFast
       MethodArguments methodArguments = this.prepareCall(callFrame, nArguments);
       methodArguments.assertValid();
-      int val = this.call(callFrame, methodArguments);
+      int val = this.call(methodArguments);
       ReturnValues.put(methodArguments.getReturnValues());
       MethodArguments.put(methodArguments);
       return val;
@@ -153,7 +150,7 @@ public class LuaJavaInvoker implements JavaFunction {
    public int pzoptStockCall(LuaCallFrame callFrame, int nArguments) { // pzopt: luaJavaFast
       MethodArguments methodArguments = this.prepareCall(callFrame, nArguments); // pzopt: luaJavaFast
       methodArguments.assertValid(); // pzopt: luaJavaFast
-      int val = this.call(callFrame, methodArguments); // pzopt: luaJavaFast (42.23: through the mod-caller allowance)
+      int val = this.call(methodArguments); // pzopt: luaJavaFast
       ReturnValues.put(methodArguments.getReturnValues()); // pzopt: luaJavaFast
       MethodArguments.put(methodArguments); // pzopt: luaJavaFast
       return val; // pzopt: luaJavaFast
@@ -170,21 +167,7 @@ public class LuaJavaInvoker implements JavaFunction {
       return f != null && f != pzopt.LuaJavaFast.NONE && pzopt.LuaJavaFast.active() ? f : null; // pzopt: luaJavaFast
    } // pzopt: luaJavaFast
 
-   public int call(LuaCallFrame callFrame, MethodArguments methodArguments) {
-      if (!this.allowsModCallers) {
-         return this.call(methodArguments);
-      }
-
-      LuaCallFrame previousAllowance = LuaManager.allowModCallers(callFrame);
-
-      try {
-         return this.call(methodArguments);
-      } finally {
-         LuaManager.restoreModCallers(previousAllowance);
-      }
-   }
-
-   private int call(MethodArguments methodArguments) {
+   public int call(MethodArguments methodArguments) {
       try {
          ReturnValues returnValues = methodArguments.getReturnValues();
          this.caller.call(methodArguments.getSelf(), returnValues, methodArguments.getParams());
@@ -388,10 +371,6 @@ public class LuaJavaInvoker implements JavaFunction {
          return f.call(callFrame, nArguments); // pzopt: luaJavaFast
       } // pzopt: luaJavaFast
       if (++this.pzoptCalls == pzopt.LuaJavaFast.THRESHOLD) { // pzopt: luaJavaFast
-         if (this.allowsModCallers) { // pzopt: luaJavaFast, 42.23 @AllowModCallers: the stock call opens the mod-caller allowance around it
-            this.pzoptFast = pzopt.LuaJavaFast.NONE; // pzopt: luaJavaFast, never generated (every call and compiled site takes the stock path)
-            return -1; // pzopt: luaJavaFast
-         } // pzopt: luaJavaFast
          pzopt.LuaJavaFast.queue(this, this.manager, this.clazz, this.caller, this.hasSelf, this.parameterTypes, this.hasVarargs, this.needsReturnValues); // pzopt: luaJavaFast
       } // pzopt: luaJavaFast
       return -1; // pzopt: luaJavaFast

@@ -10,11 +10,17 @@
 
 require "OptionScreens/MainScreen"
 
-local reader = getFileReader("pzopt-harness.txt", false)
-if not reader then return end
-local line = reader:readLine()
-reader:close()
-if not line or line == "" then return end
+-- 42.23.0-RC4: getFileReader is for mods only (it throws here), and a stock run has none of our Java to read with. The
+-- harness mod reads the flag file when it loads, after this file, and says so in PzoptHarnessInRun; everything below asks
+-- for it when it runs, so a copy of this file left behind by a killed run changes nothing in a player's game.
+local flag = GameFile and "PzoptHarnessInRun"
+if not flag then
+    local reader = getFileReader("pzopt-harness.txt", false)
+    if not reader then return end
+    flag = reader:readLine()
+    reader:close()
+end
+if not flag or flag == "" then return end
 
 PzoptHarnessTrusted = true
 
@@ -23,7 +29,10 @@ PzoptHarnessTrusted = true
 -- the bench save on load anyway (WorldConverter), so a run answers YES. Older builds ignore the extra argument.
 if MainScreen and MainScreen.continueLatestSaveAux and not MainScreen.pzoptSkipConvertPrompt then
     local aux = MainScreen.continueLatestSaveAux
-    MainScreen.continueLatestSaveAux = function(fromResetLua) return aux(fromResetLua, false) end
+    MainScreen.continueLatestSaveAux = function(fromResetLua, ...)
+        if GameFile and not PzoptHarnessInRun then return aux(fromResetLua, ...) end
+        return aux(fromResetLua, false)
+    end
     MainScreen.pzoptSkipConvertPrompt = true
 end
 

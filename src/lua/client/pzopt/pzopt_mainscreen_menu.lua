@@ -6250,9 +6250,9 @@ end
 function PzoptMainMenu:restartNow(cont)
     if cont then
         local okW = pcall(function()
-            local w = getFileWriter("pzopt-continue.txt", true, false)
-            w:write(tostring(getTimestamp()) .. "\n" .. cont.mode .. "\n" .. cont.world .. "\n")
-            w:close()
+            if not perf():setPzoptLuaFile("pzopt-continue.txt", tostring(getTimestamp()) .. "\n" .. cont.mode .. "\n" .. cont.world .. "\n") then
+                error("pzopt-continue.txt could not be written")
+            end
         end)
         PzoptLogInfo("[pzopt] menu: restart & continue " .. cont.mode .. "/" .. cont.world .. " (marker " .. tostring(okW) .. ")")
     end

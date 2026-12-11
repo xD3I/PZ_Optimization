@@ -9599,6 +9599,24 @@ three literals `"1abdfefce2"` became `"a394c913e1"`; nothing else changed. Rebui
 audit 9,623 unedited methods compared, 1,004 edited skipped, 0 mismatches; `scripts/test.sh` passes. `decompiled/` and the
 Vineflower base are still the RC1 trees (not re-run), so a change RC2 made outside the overridden classes has not been read.
 
+## Build 42.23.0-RC4 (2026-12-11, pre-release update, revision `07fd1381b1`)
+
+Of the 500 stock class files behind the overrides, 496 are byte-identical in the RC4 jar. The four that changed:
+- `MainScreenState`: the inlined revision (three literals `"b8cff4ac49"` -> `"07fd1381b1"`).
+- `LuaJavaInvoker`, `MultiLuaJavaInvoker`, `MethodCaller`: RC3's mod-caller allowance is gone (`@AllowModCallers`,
+  `Caller.allowsModCallers`, `LuaManager.allowModCallers` / `disallowModCallers`; mods are kept out of other files by the new
+  `zombie.FileRoot` path checks instead). `call(MethodArguments)` is public again and the overload passes call it;
+  `luaJavaFast` no longer leaves the annotated methods to the stock path.
+
+What broke in our Lua: `getFileReader` / `getFileWriter` (and `cacheFileExists`, `getFileInput` / `getFileOutput`) are for
+mods only and throw `IllegalStateException` for the game's own Lua, which ours counts as; the game's Lua has `GameFile`, a
+fixed list of its own files.
+- `pzopt.LuaFiles` + `PerformanceSettings.getPzoptLuaFile` / `setPzoptLuaFile`: the menu's files in Zomboid/Lua, by a fixed
+  list of names (a mod's Lua reaches `getPerformance()` too). Used by the saved presets, Restart & Continue, the benchmark's
+  restart and pad rigs. The files stay where they were.
+- The lazy Options screen's keysB42.ini rewrite uses `GameFile.KEYS_B42:writer()`, as stock's `MainOptions.create` does.
+- `harness/game-lua/pzopt_harness_continue.lua` no longer reads the flag file: the harness mod sets `PzoptHarnessInRun`.
+
 ## Build 42.23.0-RC3 (2026-12-10, pre-release update of 13:51, revision `b8cff4ac49`)
 
 Of the 500 stock class files behind the overrides, 490 are byte-identical in the RC3 jar. Three classes changed: `MainScreenState`

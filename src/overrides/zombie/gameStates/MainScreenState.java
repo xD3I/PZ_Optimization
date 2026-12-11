@@ -316,9 +316,9 @@ public final class MainScreenState extends GameState {
 
    private static synchronized void writeOutCurrentVersion() {
       versionWrittenWhilePending = IntegrityReport.current() == null;
-      String versionStr = "revision=%s pzbullet=%s".formatted("b8cff4ac49", Bullet.getPZBulletVersion());
+      String versionStr = "revision=%s pzbullet=%s".formatted("07fd1381b1", Bullet.getPZBulletVersion());
       DebugType.General.println("version=" + Core.getInstance().getVersion() + " demo=false");
-      if (!"b8cff4ac49".isEmpty()) {
+      if (!"07fd1381b1".isEmpty()) {
          DebugType.General.println(versionStr);
       }
 
@@ -326,7 +326,7 @@ public final class MainScreenState extends GameState {
          String versionFileName = ZomboidFileSystem.instance.getCacheDirSub("version.txt");
          FileWriter versionFileWriter = new FileWriter(versionFileName, false);
          versionFileWriter.write(Core.getInstance().getVersion() + "");
-         if (!"b8cff4ac49".isEmpty()) {
+         if (!"07fd1381b1".isEmpty()) {
             versionFileWriter.write(10);
             versionFileWriter.write(versionStr);
          }

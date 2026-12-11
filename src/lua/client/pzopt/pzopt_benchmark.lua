@@ -227,20 +227,17 @@ local RESTART_MARK = "pzopt-menu-restart.txt"
 local RESTART_KEY = "vehicleSmooth"
 
 local function restartMark()
-    local r = getFileReader(RESTART_MARK, false)
-    if not r then return nil end
-    local line = r:readLine()
-    r:close()
+    local line = string.match(perf():getPzoptLuaFile(RESTART_MARK) or "", "^[^\r\n]*")
     if not line or line == "" then return nil end
     return line
 end
 
 function PzoptMenuRestartRigWrite(pend)
-    local w = getFileWriter(RESTART_MARK, true, false)
+    local text = ""
     for _, p in ipairs(pend) do
-        if p.key == RESTART_KEY then w:write(p.key .. "=" .. tostring(p.want)) end
+        if p.key == RESTART_KEY then text = text .. p.key .. "=" .. tostring(p.want) end
     end
-    w:close()
+    perf():setPzoptLuaFile(RESTART_MARK, text)
 end
 
 local function restartTick(self, now)
@@ -252,9 +249,7 @@ local function restartTick(self, now)
             local got = perf():getPzoptOption(key)
             print(string.format("[pzopt] menu: restart check: %s now=%s want=%s ok=%s", key, got, want, tostring(got == want)))
             perf():setPzoptOption(key, "") -- back to the default
-            local w = getFileWriter(RESTART_MARK, true, false)
-            w:write("")
-            w:close()
+            perf():setPzoptLuaFile(RESTART_MARK, "")
             print("[pzopt] menu: restart check: " .. key .. " saved back to its default (the next launch's value; in force until then: " .. perf():getPzoptOption(key) .. ")")
             print("[pzopt] benchmark: restart tour done")
             R.step = 9
@@ -794,9 +789,7 @@ local function padTrace()
     local now = getTimestampMs()
     if now >= pad.nextPoll then
         pad.nextPoll = now + 500
-        local r = getFileReader("pzopt-bench-pad-done.txt", false)
-        if r then
-            r:close()
+        if perf():getPzoptLuaFile("pzopt-bench-pad-done.txt") then
             print("[pzopt] benchmark: pad tour done")
             pad.finished = true
         end

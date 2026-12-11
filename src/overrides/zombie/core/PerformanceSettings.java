@@ -131,6 +131,16 @@ public final class PerformanceSettings {
       pzopt.Showcase.uiButtonOverride = true;
    }
 
+   // pzopt: 42.23.0-RC4's getFileReader / getFileWriter refuse every Lua that is not a mod's, ours included: the menu's own
+   // files in Zomboid/Lua (pzopt.LuaFiles, a fixed list of names)
+   public String getPzoptLuaFile(String name) {
+      return pzopt.LuaFiles.read(name);
+   }
+
+   public boolean setPzoptLuaFile(String name, String text) {
+      return pzopt.LuaFiles.write(name, text);
+   }
+
    /** The value in force since boot ("" for an unknown key). */
    public String getPzoptOption(String key) {
       String v = pzopt.Config.value(key);
