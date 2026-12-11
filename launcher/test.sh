@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# The launcher's tests without a window (launcher/test/*.kt), against the jar build.sh made.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/.." && pwd)
+source "$root/scripts/pz-env.sh"
+KOTLINC=${KOTLINC:-$(command -v kotlinc || echo "$HOME/.local/share/kotlinc/bin/kotlinc")}
+out="$root/build/launcher"
+rm -rf "$out/test"; mkdir -p "$out/test"
+"$KOTLINC" -jvm-target 17 -no-reflect -nowarn -cp "$out/pzopt-launcher.jar:$out/lwjgl-api" -d "$out/test" "$here"/test/*.kt
+java="$PZ_DIR/jre64/bin/java"
+[[ -x $java ]] || java="$PZ_DIR/projectzomboid/jre64/bin/java"   # pz-env.sh does not know Build 41's folder
+"$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.WorktreesTestKt

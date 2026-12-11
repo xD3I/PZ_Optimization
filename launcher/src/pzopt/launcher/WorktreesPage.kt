@@ -1,0 +1,442 @@
+package pzopt.launcher
+
+import java.io.File
+import kotlin.math.abs
+
+/**
+ * The WORKTREES tab: the main game and every worktree with its game build, mods and saves; USE turns the whole launcher
+ * (PLAY, SAVES, the report) to one; NEW WORKTREE makes one out of a game version, a set of mods and a set of saves.
+ */
+class WorktreesPage(private val ui: Ui, private val model: Model, private val s: Screen) {
+    private val g = ui.g
+    private val t = ui.t
+    private val wts get() = model.worktrees
+
+    /** A dialog is open: it takes the pointer. */
+    val open: Boolean get() = creating || doomed != null
+
+    private var sel: String? = null     // the selected row: a worktree's folder, null = the main game
+    private var scroll = 0
+
+    // --- the tab -----------------------------------------------------------------------------------------------
+
+    fun page(x0: Float, x1: Float, top: Float, h: Float) {
+        val w = x1 - x0
+        wts.lastMade?.let { sel = it; wts.lastMade = null }
+        val envs = model.envInfos()
+        if (envs.none { it.worktree?.dir?.path == sel }) sel = null
+
+        var y = s.head(x0, top, w, "GAME WORKTREES")
+        val bw = 190f
+        val job = wts.job
+        if (s.button("wtNew", x1 - bw, y + 16f, bw, 40f, "NEW WORKTREE", primary = job == null, enabled = job == null)) openNew(null)
+        var ty = y + 28f
+        for (line in s.wrap(s.fDesc, "Each worktree is a game of its own: its version, its mods, its saves and settings. " +
+            "Steam updates only the main game.", w - bw - 40f).take(3)) {
+            t.draw(s.fDesc, line, x0, ty, Theme.grey); ty += 18f
+        }
+        y += 78f
+        if (job != null) {
+            y = progress(job, x0, y, w)
+        } else {
+            val root = wts.root(model.mainGame)
+            t.draw(s.fDesc, t.fit(s.fDesc, "New ones go to ${Model.home(root)} · ${Model.mb(wts.freeSpace(root))} free", w - 180f), x0, y + 12f, Theme.dim)
+            if (s.secondary("wtRoot", x1, y + 8f, "CHOOSE FOLDER…")) model.chooseWorktreeRoot()
+            y += 44f
+        }
+
+        val cGame = x0 + 330f; val cMods = x0 + 420f; val cSaves = x0 + 500f; val cPlayed = x0 + 580f
+        val actW = 96f
+        y = s.head(x0, y, w, "NAME")
+        t.draw(s.fCap, "GAME", cGame, y - 11f, Theme.caption)
+        t.draw(s.fCap, "MODS ON", cMods, y - 11f, Theme.caption)
+        t.draw(s.fCap, "SAVES", cSaves, y - 11f, Theme.caption)
+        t.draw(s.fCap, "PLAYED", cPlayed, y - 11f, Theme.caption)
+        val detailH = 210f
+        val rowH = 52f
+        val fit = ((h - 36f - detailH - 40f - y) / rowH).toInt().coerceAtLeast(1)
+        val maxScroll = maxOf(0, envs.size - fit)
+        if (ui.wheel != 0f && !ui.modal && ui.hit(x0, y, w, fit * rowH)) scroll -= wheelSteps()
+        scroll = scroll.coerceIn(0, maxScroll)
+        for ((k, e) in envs.drop(scroll).take(fit).withIndex()) {
+            val ry = y + k * rowH
+            val cy = ry + rowH / 2f
+            val path = e.worktree?.dir?.path
+            val inUse = path == model.worktree?.dir?.path
+            val isSel = path == sel
+            val (hov, click) = ui.interact("wt$path", x0, ry, w - actW - 8f, rowH)
+            if (isSel) g.rect(x0, ry, w, rowH, Theme.raised)
+            else if (hov > 0.01f) g.rect(x0, ry, w, rowH, Theme.raised.a(hov * 0.6f))
+            if (isSel) g.rect(x0, ry, 3f, rowH, Theme.white)
+            if (click) sel = path
+            t.draw(s.fName, t.fit(s.fName, e.name, cGame - x0 - 28f), x0 + 14f, cy - 2f, if (inUse) Theme.white else Theme.grey.mix(Theme.white, hov))
+            val under = if (e.worktree == null) "Steam keeps it up to date" else "from ${e.worktree.from}" +
+                (e.worktree.created?.let { ", ${s.day(it)}" } ?: "")
+            t.draw(s.fDesc, t.fit(s.fDesc, under, cGame - x0 - 28f), x0 + 14f, cy + 15f, Theme.dim)
+            val base = cy + s.fLog.cap / 2f
+            t.draw(s.fLog, e.build ?: "?", cGame, base, if (inUse) Theme.white else Theme.grey)
+            t.draw(s.fLog, if (e.modsOn == 0) "—" else "${e.modsOn}", cMods, base, Theme.grey)
+            t.draw(s.fLog, if (e.saves == 0) "—" else "${e.saves}", cSaves, base, Theme.grey)
+            val running = e.worktree != null && wts.running(e.worktree)
+            t.draw(s.fLog, if (running) "running" else if (e.lastPlayed == 0L) "never" else s.ago(e.lastPlayed), cPlayed, base,
+                if (running) Theme.white else Theme.grey)
+            if (inUse) t.center(s.fCap, "IN USE", x1 - actW / 2f, cy + s.fCap.cap / 2f, Theme.white)
+            else if (s.button("wtUse$path", x1 - actW, cy - 14f, actW, 28f, "USE", font = s.fCap)) { sel = path; model.use(e.worktree) }
+            g.rect(x0, ry + rowH - 1f, w, 1f, Theme.rowLine)
+        }
+        val shown = minOf(fit, envs.size)
+        if (scroll > 0) t.right(s.fDesc, "↑ $scroll more", x1, y - 24f, Theme.dim)
+        val below = envs.size - scroll - fit
+        if (below > 0) t.right(s.fDesc, "↓ $below more", x1, y + shown * rowH + 16f, Theme.dim)
+
+        detail(envs.first { it.worktree?.dir?.path == sel }, x0, h - 36f - detailH, w)
+    }
+
+    private fun wheelSteps() = (if (ui.wheel > 0) 1 else -1) * maxOf(1, abs(ui.wheel).toInt())
+
+    private fun progress(j: Job, x: Float, y: Float, w: Float): Float {
+        ui.animating = true
+        val deleting = j.verb == "DELETING"
+        val adv = t.draw(s.fCap, "${j.verb}  ", x, y + 4f, Theme.caption)
+        t.draw(s.fCap, t.fit(s.fCap, j.name + "  " + if (deleting) "${j.done.get()} files" else
+            "${(j.fraction * 100).toInt()} %  ${j.stage}" + if (j.cancelled) ", cancelling" else "", w - adv - 110f), x + adv, y + 4f, Theme.white)
+        if (!deleting && s.secondary("wtCancel", x + w, y - 2f, "CANCEL")) j.cancelled = true
+        g.rect(x, y + 18f, w, 4f, Theme.rowLine)
+        if (!deleting) g.rect(x, y + 18f, w * j.fraction, 4f, Theme.white)
+        return y + 44f
+    }
+
+    /** The selected row: what is in it and what can be done with it. */
+    private fun detail(e: Model.EnvInfo, x: Float, top: Float, w: Float) {
+        val wt = e.worktree
+        var y = s.head(x, top, w, t.fit(s.fCap, e.name, w - 20f)) + 28f
+        val lx = x + 130f
+        fun line(k: String, v: String, c: Col = Theme.grey) {
+            t.draw(s.fDesc, k, x, y, Theme.dim)
+            t.draw(s.fDesc, t.fit(s.fDesc, v, w - 130f), lx, y, c)
+            y += 22f
+        }
+        line("Game", "${e.build ?: "?"} · revision ${e.revision ?: "?"} · " +
+            (e.pzopt?.let { "PZ Optimization $it" } ?: if (e.build?.startsWith("41.") == true) "stock: PZ Optimization is for Build 42" else "stock, no PZ Optimization"), Theme.white)
+        line("Game folder", (e.game?.let { Model.home(it) } ?: "missing") + when {
+            wt == null -> ""
+            wt.linked -> " · media shared by hard links"
+            else -> ""
+        })
+        line("Saves, mods", Model.home(e.zomboid))
+        line("Workshop", if (wt == null || wt.workshopShared) "the subscribed mods show up in its mod list" else "only the mods copied into it")
+        y = top + 210f - 42f
+        val bw = 180f; val gap = 10f
+        if (s.button("wtShow", x, y, bw, 38f, "SHOW FOLDER")) (wt?.dir ?: e.game)?.let { model.reveal(it) }
+        if (s.button("wtFrom", x + bw + gap, y, bw, 38f, "NEW FROM THIS", enabled = wts.job == null && e.game != null)) openNew(e)
+        if (wt != null && s.button("wtDelete", x + 2 * (bw + gap), y, bw, 38f, "DELETE…", enabled = wts.job == null)) {
+            doomed = wt
+            ui.set("wtdel.open", 0f)
+        }
+    }
+
+    // --- the dialogs -------------------------------------------------------------------------------------------
+
+    fun dialogs(w: Float, h: Float) {
+        if (creating) newDialog(w, h)
+        doomed?.let { deleteDialog(it, w, h) }
+    }
+
+    private fun sheet(w: Float, h: Float, pw: Float, ph: Float, open: Float): Pair<Float, Float> {
+        g.rect(0f, 0f, w, h, Col(0f, 0f, 0f, 0.66f * open))
+        val px = (w - pw) / 2f
+        val py = (h - ph) / 2f + (1f - open) * 14f
+        g.glow(px, py + 12f, pw, ph, Col(0f, 0f, 0f, 0.6f * open), 0f, 40f)
+        g.rect(px, py, pw, ph, Theme.bg)
+        g.ring(px, py, pw, ph, Theme.rule, 0f, 1f)
+        return px to py
+    }
+
+    // --- delete ------------------------------------------------------------------------------------------------
+
+    private var doomed: Worktree? = null
+
+    private fun deleteDialog(wt: Worktree, w: Float, h: Float) {
+        ui.inPopup = true
+        val open = ui.ease("wtdel.open", 1f, 16f)
+        val pw = 680f; val ph = 250f; val pad = 36f
+        val (px, py) = sheet(w, h, pw, ph, open)
+        val x = px + pad
+        val cw = pw - 2 * pad
+        t.draw(s.fBig, "DELETE ${t.fit(s.fBig, wt.name, cw - t.width(s.fBig, "DELETE "))}", x, py + pad + 30f, Theme.white)
+        val saves = model.saves(wt.zomboid)
+        val running = wts.running(wt)
+        val text = if (running) "Its game is running: quit it first." else
+            "Its game, mods and settings are deleted" + (when (saves.size) {
+                0 -> "; it holds no save."
+                1 -> ", with its save ${saves[0].name}."
+                else -> ", with its ${saves.size} saves: ${saves.take(3).joinToString(", ") { it.name }}${if (saves.size > 3) "…" else ""}."
+            }) + " This cannot be undone. The main game and the other worktrees are not touched."
+        var y = py + pad + 70f
+        for (l in s.wrap(s.fDesc, text, cw).take(4)) { t.draw(s.fDesc, l, x, y, Theme.grey); y += 19f }
+        val by = py + ph - pad - 42f
+        val bw = 170f
+        if (s.button("wtDelNo", x + cw - 2 * bw - 10f, by, bw, 42f, "KEEP IT", primary = true)) doomed = null
+        if (s.button("wtDelYes", x + cw - bw, by, bw, 42f, "DELETE", enabled = !running)) { doomed = null; model.deleteWorktree(wt) }
+        val inside = ui.hit(px, py, pw, ph)
+        if (ui.escape || (ui.pressed && !inside)) { doomed = null; ui.pressed = false }
+        ui.inPopup = false
+    }
+
+    // --- new worktree ------------------------------------------------------------------------------------------
+
+    private var creating = false
+    private var name = ""
+    private var nameTouched = false      // until then the name follows the version, and typing replaces it
+    private var sources: List<Source> = emptyList()
+    private var src = 0
+    private var srcScroll = 0
+    private var mods = ModChoice.ACTIVE
+    private var saves: List<File> = emptyList()
+    private val picked = LinkedHashSet<String>()
+    private var saveScroll = 0
+    private var settings = true
+    private var link = false
+
+    /** Opens the dialog, the source preset to [from] (else the game in use). */
+    private fun openNew(from: Model.EnvInfo?) {
+        wts.forgetMods()
+        sources = model.worktreeSources()
+        if (sources.isEmpty()) return model.log("no game folder to make a worktree from: choose one in VERSIONS", Tone.BAD)
+        val want = if (from != null) from.game else model.gameDir
+        srcScroll = 0
+        nameTouched = false
+        mods = ModChoice.ACTIVE
+        settings = true
+        link = false
+        pickSource(sources.indexOfFirst { it.game == want }.coerceAtLeast(0))
+        creating = true
+        ui.set("wtnew.open", 0f)
+    }
+
+    private fun pickSource(i: Int) {
+        val before = sources.getOrNull(src)?.zomboid
+        src = i
+        val s0 = sources[i]
+        if (!nameTouched) name = wts.suggestName(model.gameVersion(s0.game).second, model.mainGame)
+        picked.removeAll { wts.saveProblem(File(it), s0.game) != null }
+        if (before != s0.zomboid || picked.isEmpty() || !creating) {
+            saves = model.saves(s0.zomboid)
+            picked.clear()
+            saves.firstOrNull { wts.saveWorld(it) > 0 && wts.saveProblem(it, s0.game) == null }?.let { picked += it.path }   // the last one played it can load
+            saveScroll = 0
+        }
+    }
+
+    private fun newDialog(w: Float, h: Float) {
+        ui.inPopup = true
+        val open = ui.ease("wtnew.open", 1f, 16f)
+        val pad = 36f
+        val pw = minOf(940f, w - 2 * 72f)
+        val srcRows = minOf(3, sources.size)
+        val rowS = 36f; val rowV = 32f
+        val fixed = pad + 44f + 24f + 60f + (11f + srcRows * rowS + 24f + 30f) + (11f + 12f + 34f + 24f + 30f) + (11f + 32f) + (11f + 46f + 20f) + 42f + pad
+        val vRows = ((h - 40f - fixed) / rowV).toInt().coerceIn(2, 6)
+        val ph = fixed + vRows * rowV
+        val (px, py) = sheet(w, h, pw, ph, open)
+        val x = px + pad
+        val cw = pw - 2 * pad
+        val source = sources[src]
+
+        var y = py + pad + 30f
+        t.draw(s.fBig, "NEW WORKTREE", x, y, Theme.white)
+        var close = s.secondary("wtnewClose", x + cw, y - 15f, "CLOSE  ESC")
+        y += 14f + 24f
+
+        nameField(x, y, cw, 38f)
+        y += 60f
+
+        // the game version: the folders known, one row each
+        val hy = y + s.fCap.cap
+        y = s.head(x, hy, cw, "GAME VERSION")
+        if (s.secondary("wtSrcAdd", x + cw, hy - s.fCap.cap / 2f, "CHOOSE FOLDER…")) model.addGameFolder()?.let { dir ->
+            sources = model.worktreeSources()
+            pickSource(sources.indexOfFirst { it.game == dir }.coerceAtLeast(0))
+            srcScroll = maxOf(0, src - srcRows + 1)
+        }
+        if (ui.wheel != 0f && ui.hit(x, y, cw, srcRows * rowS)) srcScroll -= wheelSteps()
+        srcScroll = srcScroll.coerceIn(0, sources.size - srcRows)
+        for (k in 0 until srcRows) {
+            val i = srcScroll + k
+            val so = sources[i]
+            val cy = y + rowS / 2f
+            val (hov, click) = ui.interact("wtSrc$i", x, y, cw, rowS)
+            if (hov > 0.01f) g.rect(x, y, cw, rowS, Theme.raised.a(hov))
+            dot(x + 2f, cy, i == src, hov)
+            val on = if (i == src) Theme.white else Theme.grey.mix(Theme.white, hov)
+            val (rev, build) = model.gameVersion(so.game)
+            t.draw(s.fName, build ?: "?", x + 30f, cy + s.fName.cap / 2f, on)
+            t.draw(s.fLog, t.fit(s.fLog, so.label, 200f), x + 120f, cy + s.fLog.cap / 2f, on)
+            t.draw(s.fDesc, t.fit(s.fDesc, Model.home(so.game), cw - 340f - 120f), x + 340f, cy + s.fDesc.cap / 2f, Theme.dim)
+            t.right(s.fDesc, rev ?: "", x + cw, cy + s.fDesc.cap / 2f, Theme.dim)
+            if (click) pickSource(i)
+            g.rect(x, y + rowS - 1f, cw, 1f, Theme.rowLine)
+            y += rowS
+        }
+        val more = sources.size - srcScroll - srcRows
+        t.draw(s.fDesc, t.fit(s.fDesc, (if (more > 0) "↓ $more more. " else "") +
+            "Another version: Steam > Properties > Betas, let it download, then make a worktree of it.", cw - 130f), x, y + 18f, Theme.dim)
+        if (s.secondary("wtSteam", x + cw, y + 14f, "OPEN STEAM")) model.openUrl("steam://gameproperties/108600")
+        y += 24f + 30f
+
+        // mods
+        val all = wts.mods(source)
+        val pickedSaves = saves.filter { it.path in picked }
+        val (folders, missing) = if (all == null) emptyList<ModFolder>() to emptyList() else wts.pickMods(mods, all, source.zomboid, pickedSaves)
+        y = s.head(x, y + s.fCap.cap - 11f, cw, "MODS") + 12f
+        val sharedOk = source.worktree == null || source.worktree.workshopShared
+        val choices = listOf(ModChoice.NONE to "None", ModChoice.ACTIVE to "Active", ModChoice.ALL to "All") +
+            if (sharedOk) listOf(ModChoice.WORKSHOP to "Steam Workshop") else emptyList()
+        mods = segments("wtMods", x, y, cw, 34f, choices, mods)
+        y += 34f
+        val modNote = when {
+            all == null && mods != ModChoice.NONE -> "reading the mods…"
+            mods == ModChoice.NONE -> "A vanilla game. A save that needs mods will say so."
+            mods == ModChoice.ACTIVE -> "Copies ${folders.size} mod${plural(folders.size)}: the ones switched on, the ticked saves' and what they need." +
+                if (missing.isNotEmpty()) " Not found: ${missing.take(3).joinToString(", ")}${if (missing.size > 3) ", +${missing.size - 3}" else ""}." else ""
+            mods == ModChoice.ALL -> "Copies all ${folders.size} mods; they stay at today's versions, whatever the Workshop updates."
+            else -> "Not isolated: every subscribed mod, updated by Steam. For servers that bring Workshop mods."
+        }
+        t.draw(s.fDesc, t.fit(s.fDesc, modNote, cw), x, y + 22f, Theme.dim)
+        y += 24f + 30f
+
+        // saves: a tick each
+        y = s.head(x, y + s.fCap.cap - 11f, cw, "SAVES" + if (saves.isEmpty()) "" else "  ${picked.size} of ${saves.size}")
+        val loadable = saves.filter { wts.saveProblem(it, source.game) == null }
+        if (loadable.isNotEmpty() && s.secondary("wtAll", x + cw, y - 11f - s.fCap.cap / 2f, if (picked.size == loadable.size) "NONE" else "ALL")) {
+            if (picked.size == loadable.size) picked.clear() else loadable.forEach { picked += it.path }
+        }
+        val rest = saves.size - saveScroll - vRows
+        if (rest > 0) t.right(s.fDesc, "↓ $rest more", x + cw - 70f, y - 12f, Theme.dim)
+        if (saves.isEmpty()) t.draw(s.fDesc, "No save in ${Model.home(File(source.zomboid, "Saves"))}.", x, y + 22f, Theme.dim)
+        if (ui.wheel != 0f && ui.hit(x, y, cw, vRows * rowV)) saveScroll -= wheelSteps()
+        saveScroll = saveScroll.coerceIn(0, maxOf(0, saves.size - vRows))
+        for ((k, sv) in saves.drop(saveScroll).take(vRows).withIndex()) {
+            val ry = y + k * rowV
+            val cy = ry + rowV / 2f
+            val on = sv.path in picked
+            val no = wts.saveProblem(sv, source.game)   // this version cannot load it
+            val (hov, click) = ui.interact("wtSave${sv.path}", x, ry, cw, rowV, no == null)
+            if (hov > 0.01f) g.rect(x, ry, cw, rowV, Theme.raised.a(hov))
+            if (no == null) tick(x + 2f, cy, on, hov)
+            t.draw(s.fLog, t.fit(s.fLog, sv.name, 400f), x + 30f, cy + s.fLog.cap / 2f,
+                if (no != null) Theme.dim.mix(Theme.rule, 0.5f) else if (on) Theme.white else Theme.grey.mix(Theme.white, hov))
+            t.draw(s.fDesc, sv.parentFile.name, x + 450f, cy + s.fDesc.cap / 2f, Theme.dim)
+            t.draw(s.fDesc, s.ago(sv.lastModified()), x + 600f, cy + s.fDesc.cap / 2f, Theme.dim)
+            t.right(s.fDesc, no ?: wts.size(listOf(sv))?.let { Model.mb(it) } ?: "…", x + cw, cy + s.fDesc.cap / 2f, Theme.dim)
+            if (click) { if (on) picked -= sv.path else picked += sv.path }
+            g.rect(x, ry + rowV - 1f, cw, 1f, Theme.rowLine)
+        }
+        y += vRows * rowV
+        y += 32f
+
+        // the rest: settings; hard links where the disk cannot clone
+        val root = wts.root(model.mainGame)
+        val clones = wts.canClone(source.game, root)
+        y = s.head(x, y + s.fCap.cap - 11f, cw, "ALSO")
+        settings = s.switch("wtSettings", x, y + 12f, settings)
+        t.draw(s.fLog, "Game options and key bindings", x + 58f, y + 23f + s.fLog.cap / 2f, Theme.white)
+        if (clones == false) {
+            val x2 = x + cw / 2f
+            link = s.switch("wtLink", x2, y + 12f, link)
+            t.draw(s.fLog, t.fit(s.fLog, "Share media files, saves disk space", cw / 2f - 58f), x2 + 58f, y + 23f + s.fLog.cap / 2f, Theme.white)
+            if (ui.hit(x2, y + 4f, cw / 2f, 38f)) tip("Hard links to the same media files: one changed by hand changes in both.", x + cw, y + 2f)
+        } else link = false
+
+        // foot: what it takes, CREATE
+        val fy = py + ph - pad - 42f
+        val bw = 200f
+        val gameSize = wts.size(listOf(source.game))
+        val mediaSize = if (link) wts.size(listOf(File(source.game, "media"))) else 0L
+        // what cannot be cloned is copied: everything, or only what comes from another disk
+        fun costs(d: File) = clones != true || !wts.sameDisk(d, root)
+        val modSize = if (all == null) null else wts.size(folders.map { it.dir }.filter(::costs))
+        val saveSize = wts.size(pickedSaves.filter(::costs))
+        val free = wts.freeSpace(root)
+        val need = if (gameSize == null || mediaSize == null || modSize == null || saveSize == null) null
+            else (if (clones == true) 0L else maxOf(0L, gameSize - mediaSize)) + modSize + saveSize
+        val sourceRuns = pickedSaves.isNotEmpty() && (source.worktree?.let { wts.running(it) } ?: model.gameRunning())
+        val problem = wts.nameProblem(name, model.mainGame) ?: when {
+            sourceRuns -> "The game is running: quit it, or leave the saves out."
+            need != null && need > free -> "Not enough room: ${Model.mb(need)} needed, ${Model.mb(free)} free in ${Model.home(root)}."
+            else -> null
+        }
+        val foot = problem ?: (when {
+            need == null -> "Measuring…"
+            clones == true -> "The game takes no room until files change" + if (need > 0) ", mods and saves ${Model.mb(need)}" else ""
+            else -> "Takes ${Model.mb(need)}"
+        } + " · ${Model.mb(free)} free in ${Model.home(root)}")
+        for ((k, l) in s.wrap(s.fDesc, foot, cw - bw - 30f).take(2).withIndex())
+            t.draw(s.fDesc, l, x, fy + 18f + k * 17f, if (problem != null) Theme.white else Theme.dim)
+        val ok = problem == null
+        val create = s.button("wtCreate", x + cw - bw, fy, bw, 42f, "CREATE", primary = ok, enabled = ok) || (ok && ui.enter)
+        if (create) {
+            if (model.linksDry) model.log("dry run: would make ${File(root, wts.slug(name)).path} from ${source.label}: ${folders.size} mods, ${picked.size} saves")
+            else wts.create(NewWorktree(name, source, mods, pickedSaves, settings, link))
+            close = true
+        }
+
+        val inside = ui.hit(px, py, pw, ph)
+        if (ui.escape || (ui.pressed && !inside)) { close = true; ui.pressed = false }
+        if (close) creating = false
+        ui.inPopup = false
+    }
+
+    private fun plural(n: Int) = if (n == 1) "" else "s"
+
+    /** The name: the dialog's one text field, so it always takes the keys. */
+    private fun nameField(x: Float, y: Float, w: Float, h: Float) {
+        if (ui.typed.isNotEmpty()) { name = ((if (nameTouched) name else "") + ui.typed).take(40); nameTouched = true }
+        if (ui.backspace > 0) { name = if (nameTouched) name.dropLast(ui.backspace) else ""; nameTouched = true }
+        val lw = 80f
+        val cy = y + h / 2f
+        t.draw(s.fCap, "NAME", x, cy + s.fCap.cap / 2f, Theme.caption)
+        g.rect(x + lw, y, w - lw, h, Theme.side)
+        g.ring(x + lw, y, w - lw, h, Theme.rule, 0f, 1f)
+        val tx = x + lw + 14f
+        val base = cy + s.fName.cap / 2f
+        val tw = t.width(s.fName, name)
+        if (!nameTouched && name.isNotEmpty()) g.rect(tx - 3f, cy - 11f, tw + 6f, 22f, Theme.rule)   // selected: typing replaces it
+        t.draw(s.fName, name, tx, base, Theme.white)
+        if (nameTouched || name.isEmpty()) g.rect(tx + tw + 2f, cy - 10f, 1.5f, 20f, Theme.white)
+        val slug = wts.slug(name)
+        if (slug.isNotEmpty() && slug != name.trim()) t.right(s.fDesc, "folder $slug", x + w - 14f, cy + s.fDesc.cap / 2f, Theme.dim)
+    }
+
+    private fun dot(x: Float, cy: Float, on: Boolean, hov: Float) {
+        g.ring(x, cy - 8f, 16f, 16f, Theme.rule.mix(Theme.caption, maxOf(hov, if (on) 1f else 0f)), 0f, 1f)
+        if (on) g.rect(x + 4f, cy - 4f, 8f, 8f, Theme.white)
+    }
+
+    private fun tick(x: Float, cy: Float, on: Boolean, hov: Float) {
+        if (on) g.rect(x, cy - 8f, 16f, 16f, Theme.white)
+        else g.ring(x, cy - 8f, 16f, 16f, Theme.rule.mix(Theme.caption, hov), 0f, 1f)
+        if (on) t.icon(s.icCheck, x + 8f - s.icCheck.size / 2f, cy - s.icCheck.size / 2f, Theme.ink)
+    }
+
+    private fun tip(text: String, xr: Float, yb: Float) {
+        val tw = t.width(s.fDesc, text) + 24f
+        g.rect(xr - tw, yb - 28f, tw, 26f, Theme.raisedHi)
+        g.ring(xr - tw, yb - 28f, tw, 26f, Theme.rule, 0f, 1f)
+        t.draw(s.fDesc, text, xr - tw + 12f, yb - 15f + s.fDesc.cap / 2f, Theme.white)
+    }
+
+    private fun <T> segments(id: String, x: Float, y: Float, w: Float, h: Float, items: List<Pair<T, String>>, value: T): T {
+        g.ring(x, y, w, h, Theme.rule, 0f, 1f)
+        var out = value
+        val bw = w / items.size
+        val at = ui.ease("$id.sel", items.indexOfFirst { it.first == value }.coerceAtLeast(0).toFloat(), 18f)
+        g.rect(x + 2f + at * bw, y + 2f, bw - 4f, h - 4f, Theme.raisedHi)
+        for ((i, it) in items.withIndex()) {
+            val (hov, click) = ui.interact("$id$i", x + i * bw, y, bw, h)
+            if (click) out = it.first
+            t.center(s.fButton, it.second, x + (i + 0.5f) * bw, y + h / 2f + s.fButton.cap / 2f, if (it.first == value) Theme.white else Theme.grey.mix(Theme.caption, hov))
+        }
+        return out
+    }
+}

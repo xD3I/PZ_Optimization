@@ -1,0 +1,214 @@
+package pzopt.launcher
+
+import org.lwjgl.glfw.GLFW.*
+import org.lwjgl.opengl.GL
+import org.lwjgl.opengl.GL11C.*
+import org.lwjgl.opengl.GL30C.*
+import org.lwjgl.system.MemoryStack
+import org.lwjgl.system.MemoryUtil
+import org.lwjgl.system.MemoryUtil.NULL
+import java.awt.image.BufferedImage
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.system.exitProcess
+
+/**
+ * PZ Optimization launcher, prototype. Runs on the game's own JRE with the game's own LWJGL
+ * (GLFW + OpenGL 3.2 core + stb_truetype from Build 42's projectzomboid.jar; on Build 41 from the copy Lwjgl.kt keeps): no native file of its own, so it can
+ * ship inside the Workshop item as a jar plus a .cmd / .bash starter.
+ *
+ * Arguments: --game <dir> (the Project Zomboid folder), --offline (no GitHub check),
+ * --screenshot <png> (render offscreen to a PNG and quit), --size WxH, --scale S, --mouse x,y (screenshot hover),
+ * --click x,y (screenshot: click there at frame 100; repeat it for more clicks, 12 frames apart),
+ * --type text (screenshot: typed after the clicks), --state <file> (the launcher's own settings, e.g. the worktree in use),
+ * --smoke N (hidden window, the real event loop for N seconds).
+ */
+fun main(argv: Array<String>) {
+    System.setProperty("java.awt.headless", "true")   // Java2D only rasterises the marks; GLFW owns the window
+    var game: File? = null
+    var shot: File? = null
+    var w = 1360
+    var h = 880
+    var forcedScale = 0f
+    var mouse: Pair<Float, Float>? = null
+    val clicks = ArrayList<Pair<Float, Float>>()
+    var offline = false
+    var backups: File? = null
+    var state: File? = null
+    var type = ""
+    var smoke = 0.0
+    var i = 0
+    while (i < argv.size) {
+        when (argv[i]) {
+            "--game" -> game = File(argv[++i])
+            "--screenshot" -> shot = File(argv[++i])
+            "--size" -> argv[++i].split('x').let { w = it[0].toInt(); h = it[1].toInt() }
+            "--scale" -> forcedScale = argv[++i].toFloat()
+            "--mouse" -> argv[++i].split(',').let { mouse = it[0].toFloat() to it[1].toFloat() }
+            "--click" -> argv[++i].split(',').let { clicks += it[0].toFloat() to it[1].toFloat() }
+            "--offline" -> offline = true
+            "--backups" -> backups = File(argv[++i])   // where save backups go (tests: a scratch folder)
+            "--state" -> state = File(argv[++i])
+            "--type" -> type = argv[++i]
+            "--smoke" -> smoke = argv[++i].toDouble()   // hidden window, real loop, quit after N s
+            else -> { System.err.println("unknown arg: ${argv[i]}"); exitProcess(2) }
+        }
+        i++
+    }
+
+    check(glfwInit()) { "glfwInit failed" }
+    val model = Model(game ?: Model.findGameDir(), offline, state) { glfwPostEmptyEvent() }
+    model.worktrees.readOnly = shot != null
+    backups?.let { model.backupRoot = it }
+    model.start()
+    if (shot == null && smoke == 0.0) Thread({ runCatching {
+        val jar = File(org.lwjgl.Version::class.java.protectionDomain.codeSource.location.toURI())
+        if (jar.name == "projectzomboid.jar") Lwjgl.keep(jar, File(model.mainZomboid, "pzopt/launcher-lwjgl.jar"), model.os)
+    } }, "keep-lwjgl").apply { isDaemon = true }.start()
+
+    glfwDefaultWindowHints()
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3)
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2)
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE)
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE)
+    glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE)
+    glfwWindowHint(GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW_TRUE)
+    glfwWindowHint(GLFW_VISIBLE, if (shot != null || smoke > 0) GLFW_FALSE else GLFW_TRUE)
+    val win = glfwCreateWindow(w, h, "PZ Optimization", NULL, NULL)
+    check(win != NULL) { "glfwCreateWindow failed (OpenGL 3.2 core needed)" }
+    glfwSetWindowSizeLimits(win, 1240, 860, GLFW_DONT_CARE, GLFW_DONT_CARE)
+    glfwMakeContextCurrent(win)
+    glfwSwapInterval(1)
+    GL.createCapabilities()
+    model.gpu = "${glGetString(GL_RENDERER)} / OpenGL ${glGetString(GL_VERSION)}"
+    glfwGetVideoMode(glfwGetPrimaryMonitor())?.let { model.display = "${it.width()}x${it.height()} @ ${it.refreshRate()} Hz" }
+    if (shot != null) model.linksDry = true
+    model.clipboard = if (shot != null) { s -> println("clipboard:\n$s") } else { s -> glfwSetClipboardString(win, s) }
+
+    val gfx = Gfx()
+    gfx.init()
+    val ui = Ui(gfx, Text(gfx))
+    val screen = Screen(ui, model)
+    val atlas = Atlas(gfx, screen.fonts, screen.icons)
+
+    // Physical pixels per logical pixel: the monitor's content scale (Retina 2, Windows 150 % = 1.5).
+    fun metrics(): Triple<Int, Int, Float> = MemoryStack.stackPush().use { st ->
+        val fw = st.mallocInt(1); val fh = st.mallocInt(1)
+        glfwGetFramebufferSize(win, fw, fh)
+        val sx = st.mallocFloat(1); val sy = st.mallocFloat(1)
+        glfwGetWindowContentScale(win, sx, sy)
+        Triple(fw[0], fh[0], if (forcedScale > 0f) forcedScale else maxOf(1f, sx[0]))
+    }
+
+    fun render(fbW: Int, fbH: Int, scale: Float, time: Float, dt: Float) {
+        atlas.ensure(scale)
+        glViewport(0, 0, fbW, fbH)
+        glDisable(GL_DEPTH_TEST)
+        glEnable(GL_BLEND)
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
+        glClearColor(0f, 0f, 0f, 1f)
+        glClear(GL_COLOR_BUFFER_BIT)
+        ui.beginFrame(dt)
+        gfx.begin(fbW / scale, fbH / scale, scale)
+        screen.draw(fbW / scale, fbH / scale, time)
+        gfx.flush()
+        ui.endFrame()
+    }
+
+    if (shot != null) {
+        // Offscreen: a hidden window's default framebuffer is undefined, so draw into our own.
+        val scale = if (forcedScale > 0f) forcedScale else 1f
+        val fbW = (w * scale).toInt(); val fbH = (h * scale).toInt()
+        val tex = glGenTextures()
+        glBindTexture(GL_TEXTURE_2D, tex)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, fbW, fbH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL)
+        val fbo = glGenFramebuffers()
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo)
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0)
+        if (clicks.isEmpty()) mouse?.let { ui.mx = it.first; ui.my = it.second }
+        val deadline = System.nanoTime() + 8_000_000_000L
+        while (!offline && model.latestState == "checking" && System.nanoTime() < deadline) Thread.sleep(50)
+        var time = 0f
+        val lastClick = 100 + 12 * maxOf(0, clicks.size - 1)
+        repeat(lastClick + 50) { f ->
+            for ((k, c) in clicks.withIndex()) {
+                val at = 100 + 12 * k
+                if (f == at) { ui.mx = c.first; ui.my = c.second; ui.pressed = true; ui.down = true }
+                if (f == at + 2) { ui.released = true; ui.down = false }
+            }
+            if (clicks.isNotEmpty() && f == lastClick + 4) mouse?.let { ui.mx = it.first; ui.my = it.second }   // --mouse = where the pointer goes after the clicks
+            if (f == lastClick + 6) ui.typed.append(type)
+            if (f == lastClick + 10) while (model.verifying) Thread.sleep(20)   // let a clicked Verify finish
+            render(fbW, fbH, scale, time, 1f / 60f); time += 1f / 60f
+        }
+        val px = MemoryUtil.memAlloc(fbW * fbH * 4)
+        glReadPixels(0, 0, fbW, fbH, GL_RGBA, GL_UNSIGNED_BYTE, px)
+        val img = BufferedImage(fbW, fbH, BufferedImage.TYPE_INT_RGB)
+        for (y in 0 until fbH) for (x in 0 until fbW) {
+            val o = ((fbH - 1 - y) * fbW + x) * 4
+            img.setRGB(x, y, ((px[o].toInt() and 255) shl 16) or ((px[o + 1].toInt() and 255) shl 8) or (px[o + 2].toInt() and 255))
+        }
+        ImageIO.write(img, "png", shot)
+        println("wrote $shot (${fbW}x$fbH)")
+        glfwTerminate()
+        return
+    }
+
+    glfwSetCursorPosCallback(win) { wnd, x, y ->
+        MemoryStack.stackPush().use { st ->
+            val ww = st.mallocInt(1); val wh = st.mallocInt(1)
+            glfwGetWindowSize(wnd, ww, wh)
+            val (fbW, _, scale) = metrics()
+            val k = fbW.toFloat() / maxOf(1, ww[0]) / scale
+            ui.mx = x.toFloat() * k; ui.my = y.toFloat() * k
+        }
+    }
+    glfwSetCursorEnterCallback(win) { _, entered -> if (!entered) { ui.mx = -1f; ui.my = -1f } }
+    glfwSetMouseButtonCallback(win) { _, button, action, _ ->
+        if (button == GLFW_MOUSE_BUTTON_LEFT) {
+            if (action == GLFW_PRESS) { ui.pressed = true; ui.down = true }
+            if (action == GLFW_RELEASE) { ui.released = true; ui.down = false }
+        }
+    }
+    glfwSetScrollCallback(win) { _, _, dy -> ui.wheel += dy.toFloat() }
+    glfwSetKeyCallback(win) { _, key, _, action, mods ->
+        if (action == GLFW_PRESS && key == GLFW_KEY_ESCAPE) ui.escape = true
+        if (action == GLFW_PRESS && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)) ui.enter = true
+        if (action != GLFW_RELEASE && key == GLFW_KEY_BACKSPACE) ui.backspace++
+        if (action != GLFW_RELEASE && key == GLFW_KEY_V && mods and (GLFW_MOD_CONTROL or GLFW_MOD_SUPER) != 0)
+            glfwGetClipboardString(win)?.lineSequence()?.firstOrNull()?.filter { it.code in 32..126 }?.let { ui.typed.append(it) }
+        if (action != GLFW_RELEASE && key == GLFW_KEY_TAB && mods and GLFW_MOD_CONTROL != 0)
+            ui.tabStep = if (mods and GLFW_MOD_SHIFT != 0) -1 else 1
+    }
+    glfwSetCharCallback(win) { _, cp -> if (cp in 32..126) ui.typed.append(cp.toChar()) }
+    model.onStarted = { if (screen.closeOnStart) glfwSetWindowShouldClose(win, true); glfwPostEmptyEvent() }
+    val hand = glfwCreateStandardCursor(GLFW_HAND_CURSOR)
+    var handOn = false
+    val start = glfwGetTime()
+    var last = start
+    var frames = 0
+    var busy = 0
+    // Frame cap at the monitor's refresh: vsync is off for hidden windows and on some compositors.
+    val refresh = glfwGetVideoMode(glfwGetPrimaryMonitor())?.refreshRate()?.takeIf { it > 0 } ?: 60
+    val minFrame = 1.0 / refresh
+    while (!glfwWindowShouldClose(win)) {
+        if (smoke > 0 && glfwGetTime() - start > smoke) break
+        val now = glfwGetTime()
+        val dt = (now - last).toFloat().coerceIn(0f, 0.1f)
+        last = now
+        val (fbW, fbH, scale) = metrics()
+        if (fbW > 0 && fbH > 0) {
+            render(fbW, fbH, scale, (now - start).toFloat(), dt)
+            glfwSwapBuffers(win)
+            frames++
+        }
+        if (ui.wantHand != handOn) { handOn = ui.wantHand; glfwSetCursor(win, if (handOn) hand else NULL) }
+        // Idle at zero frames: draw only while something animates or an event arrives.
+        if (ui.animating) busy++
+        val spare = minFrame - (glfwGetTime() - now)
+        if (spare > 0.001 && ui.animating) Thread.sleep((spare * 1000).toLong())
+        if (ui.animating || ui.pressed || ui.released) glfwPollEvents() else glfwWaitEventsTimeout(1.0)
+    }
+    if (smoke > 0) println("smoke: $frames frames ($busy animating) in ${"%.1f".format(glfwGetTime() - start)} s, state ${model.state}")
+    glfwTerminate()
+}

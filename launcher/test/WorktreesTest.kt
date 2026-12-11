@@ -1,0 +1,146 @@
+package pzopt.launcher
+
+import java.io.File
+import java.nio.file.Files
+import kotlin.system.exitProcess
+
+/** The worktree engine on a fake game in a temporary folder: no window, no real game, no real save (launcher/test.sh). */
+fun main() {
+    val tmp = Files.createTempDirectory("wt-test").toFile()
+    System.setProperty("user.home", File(tmp, "home").path)
+    var failed = 0
+    fun check(what: String, ok: Boolean) { println((if (ok) "ok    " else "FAIL  ") + what); if (!ok) failed++ }
+    fun put(path: String, text: String = path) = File(tmp, path).apply { parentFile.mkdirs(); writeText(text) }
+    fun link(path: String, to: String) { File(tmp, path).parentFile.mkdirs(); Files.createSymbolicLink(File(tmp, path).toPath(), File(to).toPath()) }
+
+    // a Steam library with the game, PZ Optimization in it, and Workshop mods
+    val g = "lib/steamapps/common/ProjectZomboid/projectzomboid"
+    put("$g/projectzomboid.jar"); put("$g/ProjectZomboid64", "exe").setExecutable(true); put("$g/jre64/bin/java")
+    put("$g/media/big.pack"); put("$g/media/lua/client/pzopt/ours.lua"); put("$g/zombie/A.class")
+    put("$g/gc.log"); put("$g/hs_err_pid1.log"); put("$g/media/gc.log")
+    put("$g/pzopt-installed.txt", "# revision=x\nmedia/lua/client/pzopt/ours.lua abc\nzombie/A.class def\n")
+    put("outside/secret.txt"); put("outside/dir/deep.txt")
+    link("$g/natives/in.so", "../media/big.pack")
+    link("$g/natives/out.txt", File(tmp, "outside/secret.txt").path)
+    fun mod(path: String, id: String, req: String = "") = put("$path/mod.info", "name=x\nid=$id\nrequire=$req\n")
+    val ws = "lib/steamapps/workshop/content/108600"
+    mod("$ws/1/mods/Cars/42", "cars", "\\Lib"); put("$ws/1/mods/Cars/common/media/a.txt")
+    mod("$ws/2/mods/Lib/42.13", "lib"); mod("$ws/3/mods/Cars/common", "othercars"); mod("$ws/4/mods/Off", "off")
+    // the player's folder
+    put("home/Zomboid/mods/default.txt", "mods\n{\n    mod = cars,\n    mod = \\gone,\n}\n"); put("home/Zomboid/mods/reset-mods-42_00.txt")
+    mod("outside/dir/Local/42", "local"); File(tmp, "home/Zomboid/mods").mkdirs(); link("home/Zomboid/mods/Local", File(tmp, "outside/dir/Local").path)
+    put("home/Zomboid/Saves/Sandbox/one/map_t.bin"); put("home/Zomboid/Saves/Sandbox/one/mods.txt", "mod = othercars,\nmod = local,\n")
+    put("home/Zomboid/Saves/Apocalypse/two/map_t.bin")
+    put("home/Zomboid/options.ini"); put("home/Zomboid/Lua/keysB42.ini"); put("home/Zomboid/console.txt"); put("home/Zomboid/pzopt/options.ini"); put("home/Zomboid/pzopt/anims/cache.bin")
+
+    val log = ArrayList<String>()
+    val state = File(tmp, "launcher.properties")
+    fun engine() = Worktrees("linux", File(tmp, "home/Zomboid"), state, { listOf(File(tmp, "lib")) }, { s, _ -> synchronized(log) { log += s } }, {})
+    val w = engine()
+    val game = File(tmp, g)
+    val z = File(tmp, "home/Zomboid")
+    w.setRoot(File(tmp, "trees"))
+    val src = Source("Main game", game, z, null)
+    val one = File(z, "Saves/Sandbox/one")
+
+    check("slug keeps ASCII only", w.slug(" My 42.20 tëst / x ") == "My-42.20-t-st-x")
+    check("a name of nothing usable is refused", w.nameProblem("///", game) != null && w.nameProblem("..", game) != null)
+    check("a Windows device name is refused", w.nameProblem("con", game) != null && w.nameProblem("42.20", game) == null)
+
+    val mods = w.scanMods(src)
+    check("mods of Build 42: Workshop and local, 42.x or common", mods.map { it.id }.toSet() == setOf("cars", "lib", "othercars", "local"))
+    check("mods of Build 41: mod.info in the folder itself", w.scanMods(Source("41", game, z, null, "41.78")).map { it.id } == listOf("off"))
+    val (picked, missing) = w.pickMods(ModChoice.ACTIVE, mods, z, listOf(one))
+    check("active = switched on + the save's + what they require", picked.map { it.id }.toSet() == setOf("cars", "lib", "othercars", "local"))
+    check("a mod that is nowhere is reported", missing == listOf("gone"))
+
+    val d = w.make(NewWorktree("My 42.20", src, ModChoice.ACTIVE, listOf(one), true, true), Job("CREATING", "x"))
+    fun at(p: String) = File(d, p)
+    val t = w.all(game).single()
+    check("listed under its name", t.name == "My 42.20" && t.dir == d && t.game == at("game") && t.linked && !t.workshopShared)
+    check("the game is there, executable", at("game/projectzomboid.jar").isFile && at("game/ProjectZomboid64").canExecute())
+    check("logs and crash dumps stay", !at("game/gc.log").exists() && !at("game/hs_err_pid1.log").exists() && at("game/media/gc.log").exists())
+    check("steam_appid.txt written", at("game/steam_appid.txt").readText() == "108600" && !File(game, "steam_appid.txt").exists())
+    fun same(p: String) = Files.isSameFile(at("game/$p").toPath(), File(game, p).toPath())
+    check("media is hard linked", same("media/big.pack"))
+    check("PZ Optimization's files and the classes are copies", !same("media/lua/client/pzopt/ours.lua") && !same("zombie/A.class") && !same("projectzomboid.jar"))
+    check("a link inside stays a link", Files.isSymbolicLink(at("game/natives/in.so").toPath()) && at("game/natives/in.so").readText().endsWith("big.pack"))
+    check("a link out becomes a copy", !Files.isSymbolicLink(at("game/natives/out.txt").toPath()) && at("game/natives/out.txt").isFile)
+    check("mods copied, two folders of one name apart", at("Zomboid/mods/Cars/42/mod.info").isFile && at("Zomboid/mods/Cars-3/common/mod.info").isFile && at("Zomboid/mods/Lib").isDirectory && !at("Zomboid/mods/Off").exists())
+    check("a linked mod folder is copied", at("Zomboid/mods/Local/42/mod.info").isFile && !Files.isSymbolicLink(at("Zomboid/mods/Local").toPath()))
+    check("mod list and the game's reset marker", at("Zomboid/mods/default.txt").isFile && at("Zomboid/mods/reset-mods-42_00.txt").isFile)
+    check("only the ticked save", at("Zomboid/Saves/Sandbox/one/map_t.bin").isFile && !at("Zomboid/Saves/Apocalypse").exists())
+    check("CONTINUE loads it", at("Zomboid/latestSave.ini").readText() == "one\r\nSandbox\r\n")
+    check("settings, no caches, no console", at("Zomboid/options.ini").isFile && at("Zomboid/Lua/keysB42.ini").isFile && at("Zomboid/pzopt/options.ini").isFile && !at("Zomboid/pzopt/anims").exists() && !at("Zomboid/console.txt").exists())
+    check("arguments isolate it", w.arguments(t, true) == listOf("-cachedir=${at("Zomboid")}", "-modfolders", "mods") && w.arguments(t, false).last() == "-nosteam")
+    val pb = w.command(t, false)
+    check("starts in its own game folder", pb.directory() == at("game") && pb.environment()["LD_LIBRARY_PATH"]!!.startsWith("${at("game")}/natives"))
+    check("the same name twice is refused", w.nameProblem("my 42.20", game) != null && w.suggestName("My 42.20", game) == "My 42.20-2")
+
+    // a worktree of a worktree: no mods, no save, vanilla settings, plain copies
+    val d2 = w.make(NewWorktree("bare", Source(t.name, t.game!!, t.zomboid, t), ModChoice.NONE, emptyList(), false, false), Job("CREATING", "y"))
+    w.refresh()
+    check("a bare worktree", File(d2, "game/projectzomboid.jar").isFile && File(d2, "Zomboid/mods").list()!!.none { it == "default.txt" || it == "Cars" } && !File(d2, "Zomboid/Saves").exists() && !File(d2, "Zomboid/options.ini").exists())
+    check("its media is its own", !Files.isSameFile(File(d2, "game/media/big.pack").toPath(), File(game, "media/big.pack").toPath()))
+    val d3 = w.make(NewWorktree("shared", src, ModChoice.WORKSHOP, emptyList(), false, false), Job("CREATING", "z"))
+    w.refresh()
+    val t3 = w.all(game).single { it.dir == d3 }
+    check("Steam Workshop: local mods copied, subscriptions left to the game", t3.workshopShared && File(d3, "Zomboid/mods/Local").isDirectory && !File(d3, "Zomboid/mods/Cars").exists() && "-modfolders" !in w.arguments(t3, true))
+    val w2 = engine()
+    check("another launcher finds them", w2.all(game).size == 3)
+
+    // cancelled, failed: nothing left behind
+    val j = Job("CREATING", "c").apply { cancelled = true }
+    check("a cancelled one leaves nothing", runCatching { w.make(NewWorktree("gone", src, ModChoice.NONE, emptyList(), false, false), j) }.isFailure && File(tmp, "trees").list()!!.none { "gone" in it })
+    check("one that fails leaves nothing", runCatching { w.make(NewWorktree("nojar", Source("x", File(tmp, "outside"), z, null), ModChoice.NONE, emptyList(), false, false), Job("CREATING", "n")) }.isFailure && File(tmp, "trees").list()!!.none { "nojar" in it })
+
+    // Build 41: loose classes, no jar, its own native folder, what PZ Optimization left behind, saves it cannot load
+    val g41 = "lib41/ProjectZomboid/projectzomboid"
+    /** A class file with `static final int WorldVersion = [v]`. */
+    fun world(v: Int) = java.io.ByteArrayOutputStream().also { o -> java.io.DataOutputStream(o).run {
+        writeInt(0xCAFEBABE.toInt()); writeInt(61); writeShort(5)
+        for (u in listOf("WorldVersion", "I", "ConstantValue")) { writeByte(1); writeUTF(u) }
+        writeByte(3); writeInt(v)
+        writeShort(0); writeShort(0); writeShort(0); writeShort(0); writeShort(1)
+        writeShort(0); writeShort(1); writeShort(2); writeShort(1); writeShort(3); writeInt(2); writeShort(4)
+    } }.toByteArray()
+    put("$g41/zombie/core/Core.class"); put("$g41/zombie/iso/IsoWorld.class").writeBytes(world(195))
+    put("$g41/ProjectZomboid64").setExecutable(true); put("$g41/media/stock.lua"); put("$g41/media/kept.lua", "Steam's")
+    put("$g41/media/lua/client/pzopt/ours.lua", "ours"); put("$g41/pzopt/A.class")
+    fun sha(t: String) = java.security.MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).joinToString("") { "%02x".format(it) }
+    put("$g41/pzopt-installed.txt", "# revision=x\nmedia/lua/client/pzopt/ours.lua ${sha("ours")}\nmedia/kept.lua ${sha("not this")}\n")
+    val game41 = Model.gameIn(File(tmp, "lib41/ProjectZomboid"))!!
+    check("Build 41's folder is a game", game41 == File(tmp, g41) && !Model.isGame(File(tmp, "outside")))
+    fun saved(name: String, v: Int) = File(put("home/Zomboid/Saves/Sandbox/$name/x").parentFile, "map_ver.bin").apply { java.io.DataOutputStream(outputStream()).use { it.writeInt(v) } }.parentFile
+    val s41 = saved("s41", 195); val s42 = saved("s42", 253)
+    check("the world versions are read", w.gameWorld(game41) == 195 && w.saveWorld(s42) == 253)
+    check("Build 41 loads its saves, not Build 42's", w.saveProblem(s41, game41) == null && w.saveProblem(s42, game41) == "a Build 42 save")
+    put("lib42/projectzomboid.jar").delete()
+    java.util.zip.ZipOutputStream(File(tmp, "lib42/projectzomboid.jar").outputStream()).use { it.putNextEntry(java.util.zip.ZipEntry("zombie/iso/IsoWorld.class")); it.write(world(253)) }
+    val game42 = File(tmp, "lib42")
+    check("Build 42 loads its saves, not Build 41's or a newer one's", w.saveProblem(s42, game42) == null && w.saveProblem(s41, game42) == "a Build 41 save" && w.saveProblem(saved("s43", 260), game42) != null && w.saveProblem(one, game42) == null)
+    File(z, "options.ini").appendText("\nautozoom=false,true,false,false\nheight=720\n")
+    val d41 = w.make(NewWorktree("b41", Source("Main game", game41, z, null, "41.78"), ModChoice.ACTIVE, listOf(s41), true, false), Job("CREATING", "41"))
+    w.refresh()
+    val t41 = w.all(game).single { it.dir == d41 }
+    check("a Build 41 worktree", t41.game == File(d41, "game") && File(d41, "Zomboid/Saves/Sandbox/s41/map_ver.bin").isFile)
+    check("what PZ Optimization left is not in it, Steam's files are", !File(d41, "game/pzopt").exists() && !File(d41, "game/pzopt-installed.txt").exists() && !File(d41, "game/media/lua/client/pzopt/ours.lua").exists() && File(d41, "game/media/kept.lua").isFile && File(d41, "game/media/stock.lua").isFile)
+    check("Build 41 gets the options without the one it stops at", File(d41, "Zomboid/options.ini").readLines().let { it.none { l -> l.startsWith("autozoom") } && "height=720" in it })
+    check("it starts with Build 41's native folder", w.command(t41, true).environment()["LD_LIBRARY_PATH"]!!.startsWith("${File(d41, "game")}/linux64"))
+    check("the mod list survives Build 41's first start", File(d41, "Zomboid/mods/reset-mods-41_51.txt").isFile)
+
+    // delete: the links in it go, what they point at stays
+    Files.createSymbolicLink(File(d, "Zomboid/mods/linked").toPath(), File(tmp, "outside/dir").toPath())
+    fun wait(w: Worktrees) { while (w.job != null) Thread.sleep(10) }
+    w.refresh(); w.all(game)
+    w.delete(t); wait(w)
+    check("deleted", !d.exists() && File(tmp, "trees").list()!!.none { it.startsWith(".") } && w.all(game).none { it.dir == d })
+    check("what it linked to is still there", File(tmp, "outside/dir/deep.txt").isFile && File(game, "media/big.pack").readText().endsWith("big.pack") && one.isDirectory && File(tmp, "outside/dir/Local").isDirectory)
+    val stray = put("stray/${Worktrees.PROPS}", "name=stray").parentFile
+    w.delete(w.read(stray)!!); wait(w)
+    check("a folder outside the worktree folders is not deleted", stray.isDirectory)
+
+    tmp.walkBottomUp().forEach { it.delete() }
+    println(if (failed == 0) "all passed" else "$failed FAILED; log: $log")
+    exitProcess(if (failed == 0) 0 else 1)
+}
