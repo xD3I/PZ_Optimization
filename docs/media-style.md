@@ -1,92 +1,137 @@
 # Media style
 
-The look of everything published under `docs/media/` (videos, posters, GIFs, README images) and of
-the in-game results overlays. It is the showcase video's results card (`harness/stitch-showcase.py`
-`seg_results`, 2026-09-20) written down, so new media match without re-deriving it. Rules in the
-present tense are the rules; numbers are the ones in use.
+The look of every image, animation and window PZ Optimization publishes: the README and Workshop cards since
+2026-10-06 (`harness/efficiency-anim.py` is the reference implementation) and the desktop launcher (`launcher/`).
+One face, one strip, no hues: the game's own picture is the only colour on a card.
 
-## Surface
+## The card
 
-- Dark only. The background is near-black, never a mid grey and never white: `0x060608` in the HDR
-  compositions (a PQ code value), `#0b0b0e` in SDR images. Panels that carry text sit on a slightly
-  lighter, blue-tinted black (`#111114`) with a hairline ring (`#505058`, ~1 px, 35 % over video).
-  In the videos the panel is frosted glass: a crop of the scene behind it, `gblur=sigma=40`, darkened
-  62 %, then the ring. Corners are rounded ~10 px in still images (the ASS panels are square).
-- Dividers between panes are 4 px of `0x202026` (HDR) / `#26262c` (SDR); table rules are 1 px of the
-  same, the header rule one step lighter (`#505058`). No boxes around marks, no dashed lines.
+A square canvas, 630 x 630 (the Workshop description column is 655 px wide, so cards are drawn at the size they show).
+Two zones:
+
+- **The strip**, flush left, the full height: 80 px wide at 630 (`round(80 * size / 630)`, made even). It holds one
+  label, the card's subject in mixed case (`PZ_Optimization`, `Optimizations`, `Enhancements`, `Fast Boot & Load`,
+  `Handheld Efficiency`, `2 Minute Install`, `6x Vs Other Mods`), 42 px at 630, rotated so it **reads top to bottom**
+  (the text turned -90 degrees: the first letter at the top, the letters' feet towards the scene). The label's ink is
+  centred across the strip and starts at the scene's padding from the top (26 px at 1.0, 20 px at 630). Nothing else
+  goes in the strip on a card; an application may put its links at the strip's foot (below).
+- **The scene**, the rest of the width: a game capture (comparison and install animations) or the surface colour
+  (tables, lists). Everything else on the card is drawn in the scene.
+
+The theme is `light` (black strip, white label) everywhere; `dark` (a white strip with surface-coloured text) exists
+in `THEMES` and is unused.
 
 ## Colour
 
-Four roles, and every colour is one of them. Text is white or grey; a hue means one thing.
+Monochrome. White means ours / enhanced, grey means stock; there is no green, amber or red. Values are 8-bit sRGB.
 
-| Role | HDR (PQ code, `0xRRGGBB`; ASS `&H00BBGGRR`) | SDR / README (`#rrggbb`) | Used for |
-|---|---|---|---|
-| white | `B4B4B8` | `#f0f0f4` | titles, names, primary numbers |
-| grey | `8A8A90` | `#b4b4b8` secondary, `#8a8a90` muted | explanations, units, footers, column heads |
-| stock (amber) | `B88A40` | `#c9592b` | the shipped game's numbers, and anything *worse* (a regression, a warning) |
-| optimized (green) | `5CB878` | `#44de7c` | this build's numbers, and anything *better* |
-| de-emphasis | `3A3A40` | `#3a3a40` | marks of rows that are neither (other mods, context series) |
+| Role | RGB | Use |
+|---|---|---|
+| strip | 0, 0, 0 | the strip |
+| strip text | 255, 255, 255 | the strip label |
+| surface | 11, 11, 14 | the scene of a table or list card; the launcher's background |
+| raised | 24, 24, 28 | a highlighted row (ours in the mods table), a hovered control |
+| raised high | 34, 34, 39 | a selected segment, a progress fill, a tooltip |
+| AFTER | 240, 240, 244 | ours / enhanced numbers, names, the big status words |
+| BEFORE | 150, 150, 156 | stock numbers and their units |
+| CAPTION | 190, 190, 196 | column heads, side captions (STOCK / ENHANCED), the caption line over a heading |
+| dim | 120, 120, 126 | descriptions under a name, footers, timestamps |
+| rule | 60, 60, 66 | the line under a column head |
+| row line | 32, 32, 37 | the line between rows |
+| foot rule | 40, 40, 46 | the line above a footer |
+| divider | 255, 255, 255 | the stock / enhanced divider over a capture |
 
-- The HDR values are what `drawtext` / ASS take in the PQ compositions: ~60 % code value is a
-  comfortable white on an HDR display; brighter reads as glare. The SDR column is what those values
-  become after the poster tone-map (`zscale ... npl=200, tonemap=hable`), sampled from the published
-  poster, so a README image and a poster frame of the same card match side by side.
-- Stock left, optimized right, always; the same two colours label the panes, the big fps numbers,
-  the results columns and the change column (green when the change is an improvement, amber when
-  not, whichever direction "better" is for that metric).
-- A third series (a second optimized variant, the game-thread pass) takes the blue `5C9AC8` /
-  `#3b8ee0`; nothing else gets a new hue. Other mods, other machines and anything that is "stock
-  within noise" are drawn in the de-emphasis grey with their numbers in white, so the one row that
-  matters is the only coloured one.
-- Never a rainbow, never a hue per row, never colour as the only carrier of meaning: the label
-  says stock / optimized, the colour repeats it.
+Over a capture, text sits on a black bottom gradient: alpha rising with `t^1.6` to 200 over the bottom 42 % of the scene
+behind number blocks, to 170 over the bottom 25 % behind plain side labels.
 
 ## Type
 
-- `Noto Sans` for everything, `Noto Sans Mono` for numbers that count or align (fps ticking up, the
-  boot / load counters, table columns), never for prose. No serif, no display face.
-- Weights: semibold for titles, series names and the row that matters; regular elsewhere. Column
-  heads are small caps-style uppercase in muted grey.
-- Sizes in the 3840x1800 videos: title 64, big numbers 260 (the per-pane fps), results rows 42-46,
-  labels 42, explanations 34, footer 30. In a 2000-2100 px README image: title 22, rows 15, notes
-  13.5, muted 11.5-12.5. Keep the same ratios at other widths.
-- Numbers carry their unit in the label, not in the number: `156 fps`, `16.5 ms`, `7.3 s`; percent
-  changes signed (`+228 %`, `-65 %`); fps as an integer, ms and s with one decimal.
+**Martian Mono, semi-wide regular** (`MartianMono-sWdRg.ttf`, Evil Martians, OFL; installed at
+`~/.local/share/fonts/specimens/`, shipped with the launcher in `launcher/resources/fonts/`) is the only face, at the
+one weight. Hierarchy comes from size and the colour roles, never from bold or italics.
+
+- Captions and column heads are upper case (`STOCK`, `ENHANCED`, `OPTIMIZATION`, `OURS`); names and labels are
+  mixed case; descriptions are lower case sentences without a closing full stop.
+- A number carries its unit in a smaller size on the same baseline, one space or 8 px apart (`512` + ` fps`).
+- The comparison captions are always **STOCK** and **ENHANCED**, never "before / after" or "vanilla".
+- Units as the docs write them: fps, ms, s, W, mJ/frame, px; `p99 5.8 ms` as a secondary line.
+
+Sizes at 630 (the k = 0.75 scale of the animation code, `round(px * k)`):
+
+| Element | px |
+|---|---|
+| strip label | 42 |
+| big number (fps) / its unit | 48 / 24 |
+| secondary line (p99, watts) / its unit | 25.5 / 13.5 |
+| side caption over a number block | 11.25 |
+| side label of a visual comparison | 30 |
+| table / list: caption, name, value, description, footer | 10.5, 12.5, 13, 9.2, 9.2 |
 
 ## Layout
 
-- Videos are 3840x1800 (2.13:1) or 3840x1620 (quad, 2:1), 60 fps. Two panes side by side, the
-  divider in the middle, a header band above the panes for the title and the pane labels, numbers
-  in the lower part of each pane where the overlay is not.
-- Results are a table, centred: metric name left, stock, optimized, change. Metric and route on one
-  line (`120 km/h highway drive · fps`), middle dots as separators, one footer line explaining what
-  the numbers are (`fps: presented frames per second over the whole route · p99: the frame time 99 %
-  of frames stay under`).
-- Still images: one panel, title and one-line subtitle top left (what, where, when, one run per cell),
-  the table, a two-line footer (how to read the bars, where the numbers come from). Inline bars share
-  one scale across every column so bars are comparable across routes; thin (18 px), rounded 4 px,
-  the value beside them in ink, never inside them.
-- Every number in a video also exists in `docs/archive/2026-09-24/results.md` with its run label; the footer of a still
-  image points there.
+- Padding 26 px at 1.0 (20 at 630) from every scene edge; the strip label starts at the same distance from the top.
+- **Comparison** (`efficiency-anim.py VIDEOS`): one view of the scene, stock left of the divider, enhanced right of it.
+  The stock block sits bottom left (grey), the enhanced block bottom right (white): caption, big number, secondary line,
+  baselines stacked from the bottom up. Each block is wiped with its own picture as the divider passes.
+- **Three panes** (`TRIPLES`, vs other mods): stock | the other mod | ours, a number block centred in each third.
+- **Race** (`RACES`): stock | ours in two fixed halves with a white separator, a live clock or fps counter per side,
+  optionally a black end card with each side's result and the ratio.
+- **Table / list** (`feature-list-card.py`, `mods-table-card.py`): a caption line (wrapped), a head row (name column left,
+  STOCK and OURS right-aligned, the OURS column on the right edge, STOCK 92 px left of it at 630) with the rule under it,
+  rows of equal height (name in AFTER, one description line in dim, stock in BEFORE, ours in AFTER), row lines between
+  rows, the foot rule and the footer (the machine and the runs behind the numbers) at the bottom.
+- **Install walkthrough** (`install-anim.py`): where the numbers go, `n.` in grey, the step's big word, two or three
+  detail lines; every step full size; no step counter, no divider.
+- Square corners everywhere. No shadows, no outlines round panes, no icons on cards.
+
+## Motion
+
+- The divider: hold on enhanced 1.2 s, cosine-eased sweep to stock 2.0 s, hold 1.2 s, sweep back 2.0 s, hold on
+  enhanced 1.5 s (`END_HOLD`): one 7.9 s loop. The line is 2 px white with a soft 6 px shadow and fades out over the last
+  12 % of the width at each edge (`LINE_FADE`).
+- Three panes: both dividers sweep out to thirds together, hold 2.6 s (`THIRDS_HOLD`), sweep back.
+- Counters count up over ~1 s with an ease-out; clocks run in real time and freeze when their side finishes.
+- An application animates the same way: eased (exponential approach or cubic ease-out), 60-250 ms for hovers and
+  toggles, nothing that loops while idle.
+
+## Applications (the launcher)
+
+The launcher (`launcher/src/pzopt/launcher/Screen.kt`, `Ui.kt`) is a card that grew controls; the sizes are the card's
+x 4/3 in logical pixels.
+
+- The strip: 108 px, label 56 px (44 when it would reach the links), reading top to bottom. Its foot holds the link
+  icons (GitHub, Discord, Steam Workshop; Simple Icons marks, 24 px in 52 px squares with a row-line ring), with a
+  tooltip to the right of the strip on hover.
+- The main section on the surface colour: caption line, a two-tone big line (the build in BEFORE, the state word in
+  AFTER), the README headline numbers, a table in the list-card layout, button rows under caption heads, an activity log.
+- A sidebar on the right (16, 16, 18) behind a row line: settings under caption heads, the primary action at its foot.
+- Controls: square buttons with a rule-coloured hairline ring (CAPTION on hover); the primary button is an AFTER block
+  with surface-coloured text (and, when launching through Steam, the Steam mark beside it); switches are square tracks
+  (row line off, AFTER on) with a square knob; segmented choices fill the chosen half in raised high.
 
 ## Encoding
 
-- Every video is AV1 10-bit HDR (PQ / BT.2020; NVENC `av1_nvenc`, `setparams` + `write_colr` tags),
-  like the gpu-screen-recorder captures; HDR sources stay 10-bit end to end, SDR sources are mapped
-  to PQ (reference white 203 nits). Never tone-map a published video to SDR H.264.
-- Posters (`.jpg`), README GIFs and PNG images are the only SDR derivatives: tone-mapped from the HDR
-  file with `zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:t=linear:npl=200, tonemap=hable,
-  zscale=p=bt709:t=bt709:m=bt709` (`harness/showcase-thumbnail.py`, `encode-av1-hdr.sh`), or drawn
-  directly with the SDR column above. GIFs stay under GitHub's 10 MB.
-- Audio: the game's own sounds only (menu theme, the rain loop), two-pass linear loudnorm to -16 LUFS.
+- **Cards** (animations): animated AVIF, 60 fps, libsvtav1 CRF 35 preset 4, 10-bit 4:2:0 BT.709 tags
+  (`harness/anim-encode.py`), ~0.5-1 MB at 630. Captures are HDR, so their frames are tone-mapped first:
+  `zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:t=linear:npl=200,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709`.
+  Review copies and the Steam preview are GIFs (gifski); still cards are PNG.
+- **Videos** under `docs/media/` stay AV1 10-bit HDR (PQ / BT.2020, `av1_nvenc`, `setparams` + `write_colr` tags), like
+  the gpu-screen-recorder captures; SDR sources are mapped to PQ (reference white 203 nits); never tone-map a published
+  video to SDR H.264. Text drawn into an HDR video uses the colour roles above mapped to PQ.
+- Render through the queue: `harness/queue.sh submit media --out <file> -- python3 harness/efficiency-anim.py ...`.
+  A `--still png` layout check needs no queue.
 
 ## Scripts that implement it
 
 | Script | Output |
 |---|---|
-| `harness/stitch-showcase.py` | the showcase video and its results card (the reference for this file) |
-| `harness/stitch-triple-hdr.sh`, `stitch-louisville-sbs.sh`, `stitch-storm-sbs.sh`, `stitch-sbs.sh` | the side-by-side videos |
-| `harness/showcase-thumbnail.py`, `stitch-sbs-gif.sh`, `encode-av1-hdr.sh` | posters, GIFs, the `-1080` copies |
-| `harness/newcard.py` (+ `audio-card-gif.py`, `ao-card-gif.py`) | the Workshop's animated "New!" cards: the still card layout with the change playing on the left, the text on the right |
-| `harness/mods-table.py` | `docs/media/workshop-mods-comparison.png` (a still image in this style) |
-| `harness/readme-chart.py` | `docs/media/drive-results.svg` (light, predates this file; redo in this style when it is next regenerated) |
+| `harness/efficiency-anim.py` | the comparison, three-pane and race animations; `chrome()`, `THEMES`, the colour constants and the divider timing every other card imports |
+| `harness/feature-list-card.py` | the Optimizations and Enhancements list cards (`77-optimizations-list.png`, `79-enhancements-list.png`) |
+| `harness/mods-table-card.py` | the vs-other-mods table (`70-vs-other-mods-table.png`) |
+| `harness/install-anim.py` | the install walkthroughs (`72-install-script.avif`, `73-install-manual.avif`), the helper window's frames, the Mods list posters |
+| `harness/anim-encode.py` | AVIF / GIF / WebP encodes of composited frames, scored against the source |
+| `launcher/` | the desktop launcher in the same template |
+
+Older media (`harness/newcard.py` and the "New!" GIF cards built on it, `stitch-showcase.py`'s results card,
+`mods-table.py`, `updater-card.py`, `readme-chart.py`) use the previous look: Noto Sans / Noto Sans Mono, green for ours,
+amber for stock. Do not copy them; redraw a card in this template when it is next regenerated.

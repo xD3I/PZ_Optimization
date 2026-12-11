@@ -68,8 +68,8 @@ that got faster), the description gets a section at the top, right after the sho
 
 **Nothing else in the section: the GIF carries all the text.** Since 2026-09-24 the card is animated
 (`harness/newcard.py`, first used by `harness/audio-card-gif.py`): the same card as the still ones
-(`docs/media-style.md`: dark panel, title "New! ..." in green top left, the measurement date top right,
-stock amber / new green) at 1280 px wide, with **the change itself playing in the left half** (stock vs
+(the previous look: dark panel, title "New! ..." in green top left, the measurement date top right,
+stock amber / new green; new cards follow `docs/media-style.md`, the strip template) at 1280 px wide, with **the change itself playing in the left half** (stock vs
 this release from the runs behind the numbers, e.g. two recordings cut at the same route second,
 anything that makes the difference visible drawn over them) and **the card's text in the right half**:
 the intro lines (what the feature is, the machine), the stock-vs-new table with a bar per row and the
@@ -78,7 +78,7 @@ is 655 px wide, so the card shows at about half size; `newcard.Card.SIZES` (body
 Check a frame scaled to 655 px wide before using it (the first GIF, 1920 px with 15-18 px text, was unreadable). A card script fills `Card(title, date, intro, rows, footer)`,
 draws each frame's left slot (`card.media`) over `card.base()` and calls `write_gif()` (one palette,
 gifsicle -O3, no lossy: it speckles the static text; real-time delays). Render it as a queue `media` job (it decodes the recordings); keep it
-under ~8 MB (GitHub raw serves it; `docs/media-style.md` caps GIFs at 10 MB). Number it after the last image in
+under ~8 MB (GitHub raw serves it; GitHub caps GIFs at 10 MB). Number it after the last image in
 `docs/workshop/images/` and list it in `docs/workshop.md` (Images). The still cards before 26 stay JPGs.
 Steps, in order:
 

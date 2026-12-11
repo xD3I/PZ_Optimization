@@ -682,7 +682,7 @@ same window with `harness/mp/window.py <run>:27 ...`; results in `docs/archive/2
 sources 10-bit end to end (no tone-map) and map SDR sources to PQ. Text colours in the HDR
 compositions are PQ code values (~60 % = comfortable white). Posters (`.jpg`) and the README GIFs
 are tone-mapped (hable, 200 nits) from the HDR file (2026-09-20 night). Colours, type and layout for
-all of it: `docs/media-style.md`.**
+all of it: `docs/media-style.md` (the card template of `efficiency-anim.py`: Martian Mono, black strip, monochrome).**
 
 Use `--record` on drive runs and read frames from `recording.mp4` with ffmpeg (tile contact
 sheet) before concluding anything about visuals; it is a monitor capture, so the game window
