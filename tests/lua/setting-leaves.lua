@@ -1,6 +1,7 @@
 -- The PZ OPTIMIZATION screen never draws a switch and a dropdown on one row (maintainer, 2026-10-24): a choice setting with
 -- an off value and two or more other values gets a leaf row for its value (PzoptSettings.leaf). Every such setting has its
--- leaf named in the layout's `leaves` (or `leaves[key] = false`), and every `leaves` entry is such a setting.
+-- leaf named in the layout's `leaves` (or `leaves[key] = false`), and every `leaves` entry is such a setting. Since
+-- 2026-12-06 a value whose note says "off" must be the setting's off value (its switch), never one value among others.
 -- Run from the repository root: luajit tests/lua/setting-leaves.lua (or lua5.1)
 local stub
 stub = setmetatable({}, { __index = function() return stub end, __call = function() return stub end,
@@ -22,6 +23,15 @@ for _, list in ipairs(t.groups) do
             local spec = (L.leaves or {})[e.key]
             local leaf = t.api.leaf(e.key, e)
             if e.key then seen[e.key] = true end
+            -- (2026-12-06, maintainer) never a switch hidden in a value: a value the notes call "off" is the setting's off
+            -- value (layout offValues), so the setting draws as its switch with the value on a row of its own
+            local off = e.choices and t.api.offValue(e.key, e) or nil
+            for _, c in ipairs(e.choices or {}) do
+                local note = e.note and e.note[tostring(c)]
+                if type(note) == "string" and string.find(string.lower(note), "^off") and tostring(c) ~= off then
+                    fail(e.key, "the value " .. tostring(c) .. " is called off but is not the setting's off value (layout offValues)")
+                end
+            end
             if leaf then
                 n = n + 1
                 if spec == nil then fail(e.key, "switch + choice without a `leaves` entry (its leaf would be called \"Mode\")") end
