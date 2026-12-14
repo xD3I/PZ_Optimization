@@ -121,9 +121,11 @@ public final class CharDraw {
       final boolean stockOnly = Core.debug || cell.renderDebugChunkState || !DebugOptions.instance.isoSprite.renderModels.getValue();
       final boolean alphaForced = IsoCamera.getCameraCharacter() != IsoPlayer.getInstance(); // IsoZombie.render sets the alpha to 1 then
       final boolean noDraw = EntCull.noDrawFrame(stockOnly, alphaForced); // unseenNoDraw (mc-entcull), latched for this pass
+      final CamCull.Snapshot cam = CamCull.ON ? CamCull.walk(stockOnly, alphaForced) : null; // zombieCameraCull: the last composite's occluders, or null
+      final int camWalk = CamCull.ON ? CamCull.walkId() : 0;
       walking = true;
       walkPending.set(1);
-      pool().execute(() -> runWalk(objects, stockOnly, alphaForced, noDraw));
+      pool().execute(() -> runWalk(objects, stockOnly, alphaForced, noDraw, cam, camWalk, playerIndex));
    }
 
    /** The pass's own daemon threads ({@code pzopt-chardraw-N}): the game's slot-init executor has eight, and the batch must finish inside the bakes. */
@@ -146,7 +148,8 @@ public final class CharDraw {
    }
 
    /** Executor thread: the on-screen objects in the set's order, and the zombies whose model tests pass so far. */
-   private static void runWalk(Set<IsoMovingObject> objects, boolean stockOnly, boolean alphaForced, boolean noDraw) {
+   private static void runWalk(Set<IsoMovingObject> objects, boolean stockOnly, boolean alphaForced, boolean noDraw, CamCull.Snapshot cam, int camWalk,
+      int playerIndex) {
       CorePlacement.frameCritical(); // f11-mac: workerQosMac alternation
       long t0 = System.nanoTime();
       try {
@@ -156,6 +159,7 @@ public final class CharDraw {
          final boolean keepLeftOut = EntCull.NO_DRAW_CHECK || EntCull.CENSUS;
          int zombies = 0;
          int left = 0;
+         boolean anyModel = false;
          for (IsoMovingObject object : objects) {
             walked++;
             if (object.getClass() == IsoPlayer.class || object.getCurrentSquare() == null || !object.isOnScreen()) {
@@ -173,8 +177,15 @@ public final class CharDraw {
             }
             onScreen.add(object);
             if (!stockOnly && object.getClass() == IsoZombie.class && wantsModelDraw((IsoZombie)object, alphaForced)) {
+               anyModel = true;
+               if (cam != null && CamCull.test((IsoZombie)object, cam, camWalk, playerIndex)) {
+                  continue; // zombieCameraCull: a building hides it from the camera; IsoZombie.pzoptRenderFlat skips its model (or draws it if the cover changed)
+               }
                candidates.add((IsoZombie)object);
             }
+         }
+         if (CamCull.ON && anyModel) {
+            CamCull.wanted(); // zombieCameraCull: depth grids are worth making
          }
          if (noDraw) {
             EntCull.walkZombies.add(zombies);

@@ -780,6 +780,7 @@ public final class ModelSlotRenderData extends GenericDrawer {
          } else { // pzopt
          long pzoptT0 = pzopt.FirstSight.TIMING ? System.nanoTime() : 0L; // pzopt: the composite's render-thread cost (pzopt.FirstSight)
          pzopt.FirstSight.composing(); // pzopt
+         pzopt.CamCull.rtComposes++; // pzopt: devZombieCameraCullCheck, a composite inside a check query passes offscreen samples
          this.textureCreator.render();
          if (pzopt.FirstSight.TIMING) { // pzopt
             pzopt.FirstSight.composed(System.nanoTime() - pzoptT0, this.textureCreator.isRendered()); // pzopt

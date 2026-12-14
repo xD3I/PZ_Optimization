@@ -181,6 +181,8 @@ public final class GameWindow {
          file.mkdirs();
       }
 
+      pzopt.BootParse.start(); // pzopt: bootParseAsync, joined below where stock parses these files
+      pzopt.LeakCensus.start(); // pzopt: devLeakCensus
       TexturePackPage.ignoreWorldItemTextures = true;
       int flags = 2;
       LoadTexturePack("UI", 2);
@@ -224,8 +226,10 @@ public final class GameWindow {
       TexturePackPage.ignoreWorldItemTextures = false;
       TextureID.useCompression = TextureID.useCompressionOption;
       Mouse.initCustomCursor();
-      TileGeometryManager.getInstance().init();
-      TileDepthTextureAssignmentManager.getInstance().init();
+      if (!pzopt.BootParse.join()) { // pzopt: bootParseAsync
+         TileGeometryManager.getInstance().init();
+         TileDepthTextureAssignmentManager.getInstance().init();
+      } // pzopt
       if (pzopt.Config.EARLY_TILE_PACKS && pzopt.Overrides.enabled()) {
          // pzopt: earlyTilePacks, the tile packs register here (same flags, same order after the UI packs) and the 218
          // depth-map loads are queued here, instead of in enter() after the Lua load: their ~12 + 4 thread-s of decode
@@ -235,8 +239,10 @@ public final class GameWindow {
          TileDepthTextureManager.getInstance().init();
          pzopt.TileDefPreload.start(); // needs the mods and the translations only; starts as early as it can
       }
-      SeamManager.getInstance().init();
-      SeatingManager.getInstance().init();
+      if (!pzopt.BootParse.join()) { // pzopt: bootParseAsync
+         SeamManager.getInstance().init();
+         SeatingManager.getInstance().init();
+      } // pzopt
       if (!Core.debug || !DebugOptions.instance.uiDisableLogoState.getValue()) {
          states.states.add(new TISLogoState());
       }

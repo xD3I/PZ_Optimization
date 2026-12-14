@@ -304,6 +304,7 @@ public final class SavefileThumbnail {
          MultiTextureFBO2 offscreenBuffer = Core.getInstance().offscreenBuffer;
          Texture offscreenTexture = (Texture)offscreenBuffer.current.getTexture();
          if (texd.a == 0) {
+            pzopt.ExactFbo.next(); // pzopt: exactFramebuffers
             this.copyTexture = new Texture(offscreenTexture.getWidth(), offscreenTexture.getHeight(), 16);
             this.copyFbo = new TextureFBO(this.copyTexture, true);
             if (Display.capabilities.OpenGL30) {

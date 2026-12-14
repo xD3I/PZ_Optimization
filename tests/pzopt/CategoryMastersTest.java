@@ -62,7 +62,9 @@ public class CategoryMastersTest {
          "lodImpostorPx", "lodMemMax", "lodCapturePerFrame", "lodLoadsInFlight", "lodDisk", "lodDiskMb", "lodWriteDelayMs",
          "lodWritesPerFrame", "lodRelight", "handoffBudgetMinUs", "lightingRelitNearChunks", "zombieUnseenTier",
          "zombieLadderTargetFps", "zombieLadderNear", "zombieLadderMaxDrop", "zombieRateFloorHz", "animalLosSnapshotExact",
-         "simLockFps", "simStepNominal");
+         "simLockFps", "simStepNominal",
+         // 2026-12-11: zombieCameraCull's tuning (the switch itself is gated)
+         "zombieCameraCullBudget", "zombieCameraCullMarginPx");
 
    public static void main(String[] args) throws Exception {
       for (String m : Config.PERFORMANCE_CATEGORY_MASTERS) {

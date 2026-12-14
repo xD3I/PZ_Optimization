@@ -2643,6 +2643,7 @@ public final class IsoWorld {
       this.metaGrid.Dispose();
       this.biomeMap.Dispose();
       IsoBuilding.idCount = 0;
+      pzopt.WorldExit.run(); // pzopt: worldExitClean, what pzopt kept for this world
       instance = new IsoWorld();
    }
 

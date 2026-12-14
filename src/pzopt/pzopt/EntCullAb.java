@@ -8,15 +8,16 @@ package pzopt;
  * <li>{@code entCullNoop}: read by nobody (an A/A placebo that turns the timers on);
  * <li>{@code unseenNoDraw}: the "off" half keeps every on-screen zombie in the draw loop's list;
  * <li>{@code unseenNoBones}: the "off" half runs the full bone math of the unseen zombies that keep a model;
- * <li>{@code zombieUnseenMin}: the "off" half leaves the on-screen unseen zombies at stock's tier.
+ * <li>{@code zombieUnseenMin}: the "off" half leaves the on-screen unseen zombies at stock's tier;
+ * <li>{@code zombieCameraCull}: the "off" half draws the zombies a building hides from the camera (pzopt.CamCull).
  * </ul>
  */
 public final class EntCullAb {
    private EntCullAb() {
    }
 
-   private static final String[] NAMES = {"entCullNoop", "unseenNoDraw", "unseenNoBones", "zombieUnseenMin"};
-   public static final long NOOP = 1L, NO_DRAW = 1L << 1, NO_BONES = 1L << 2, UNSEEN_MIN = 1L << 3;
+   private static final String[] NAMES = {"entCullNoop", "unseenNoDraw", "unseenNoBones", "zombieUnseenMin", "zombieCameraCull"};
+   public static final long NOOP = 1L, NO_DRAW = 1L << 1, NO_BONES = 1L << 2, UNSEEN_MIN = 1L << 3, CAM_CULL = 1L << 4;
 
    /** GtAb.parse: a name of this pass shares GtAb bit 47 (timers on); 0 for any other name. */
    static long bit(String name) {

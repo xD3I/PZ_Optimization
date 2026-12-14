@@ -61,7 +61,7 @@ public final class ScriptParser {
          }
       }
 
-      stringBuilder.setLength(0);
+      StringBuilder stringBuilder = new StringBuilder(totalFile.length()); // pzopt: bootParseAsync parses on two threads (stock: one static builder)
       stringBuilder.append(totalFile);
       int end = stringBuilder.lastIndexOf("*/");
 

@@ -1976,8 +1976,17 @@ public final class LightingJNI {
                         if (pzopt.VisBlink.ON && pzoptWasVis != this.vis) { // pzopt: devVisBlinkTrace, a square's visibility bits changing and changing back
                            pzopt.VisBlink.change(this.square, pzoptWasVis, this.vis); // pzopt
                         } // pzopt
+                        if (pzopt.BakeSig.ON && !pzopt.PixelLight.ACTIVE) { // pzopt: devBakeSig, which of the square's values changed
+                           pzopt.BakeSig.square(this.square, // pzopt
+                              (isVertLight1 != wasVertLight1 || isVertLight2 != wasVertLight2 || isVertLight3 != wasVertLight3 || isVertLight4 != wasVertLight4 // pzopt
+                                 || isVertLight5 != wasVertLight5 || isVertLight6 != wasVertLight6 || isVertLight7 != wasVertLight7 || isVertLight8 != wasVertLight8 ? pzopt.BakeSig.VERT : 0) // pzopt
+                              | (isLightInfoR != wasLightInfoR || isLightInfoG != wasLightInfoG || isLightInfoB != wasLightInfoB ? pzopt.BakeSig.INFO : 0) // pzopt
+                              | (isDarkMulti != wasDarkMulti ? pzopt.BakeSig.DARK : 0) | (isDarkMultiTarget != wasDarkMultiTarget ? pzopt.BakeSig.DARK_TARGET : 0) // pzopt
+                              | (isLightLevel != wasLightLevel ? pzopt.BakeSig.LEVEL : 0), 0, 0); // pzopt
+                        } // pzopt
                         if (pzopt.PixelLight.ACTIVE) { // pzopt: pixelLight, the chunk texture is unlit: a light change updates the lattice, a visibility change re-bakes
                            pzopt.PixelLight.lightChanged(this.square); // pzopt
+                           if (pzopt.BakeSig.ON && pzoptWasVis != this.vis) pzopt.BakeSig.square(this.square, pzopt.BakeSig.VIS, pzoptWasVis, this.vis); // pzopt: devBakeSig
                            if (pzoptWasVis != this.vis && !DebugOptions.instance.fboRenderChunk.nolighting.getValue() // pzopt
                               && pzopt.PixelLight.visRebake(this.square, pzoptWasVis, this.vis)) { // pzopt: pplVisRebakeFilter, only a square whose bake reads the bits
                               boolean pzoptFirstSight = pzopt.Config.PPL_UNSEEN_AMBIENT && (pzoptWasVis & 7) == 0 && (this.vis & 7) != 0; // pzopt: pplUnseenAmbient, it baked black until now

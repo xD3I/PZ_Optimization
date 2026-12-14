@@ -116,14 +116,24 @@ public final class OccludedOutline {
    /** eligible(): outline, outline with the plant slack, seen but nothing in front can hide it (no hidden-part draw). */
    static final int OUTLINE = 1, OUTLINE_PLANTS = 2, CLEAR = 3;
    private static final long CLASS_TTL_NS = 1_000_000_000L;
-   private static final int NEAR_ROWS = 4, NEAR_COLUMNS = 2, TREE_ROWS = 9, COLUMNS = 3, LEVELS = 6;
+   /**
+    * Diagonal rows (units of a + b, 32 screen px each) one level spans: 192 px a level (IsoUtils.YToScreen). Was taken as 3
+    * until 2026-12-11, so the band below missed walls 5-6 rows in front, trees 10-18 rows in front, and from two levels up
+    * scanned the wrong rows of the levels above altogether.
+    */
+   static final int ROWS_PER_LEVEL = 6;
+   /**
+    * Something h levels tall r rows in front of the zombie reaches its screen rows (its feet to one level above them) while
+    * r < 1 + 6 h: one level (walls, furniture, roofs) up to r = 6, three levels (trees) up to r = 18.
+    */
+   static final int NEAR_ROWS = ROWS_PER_LEVEL, NEAR_COLUMNS = 2, TREE_ROWS = 3 * ROWS_PER_LEVEL, COLUMNS = 3, LEVELS = 6;
    private static int vehicleFrame = -1, vehicleCount;
    private static float[] vehicleXy = new float[32];
 
    /**
     * Game thread: what could hide the zombie from the camera. The camera looks from +x+y; a square (a, b, level) is drawn
-    * a + b - 3 * level diagonal rows down the screen (a level is three rows) and a - b columns across, and its objects reach
-    * up to three levels above their base (trees). So nothing outside the band in front of the zombie (a + b from x + y on,
+    * a + b - 6 * level diagonal rows down the screen (a level is six rows of 32 px) and a - b columns across, and its objects
+    * reach up to three levels above their base (trees). So nothing outside the band in front of the zombie (a + b from x + y on,
     * |(a - b) - (x - y)| <= 3, its level and the next ones up to their own reach) can cover it: when every square there
     * holds floors only (and no car is near) the zombie is CLEAR and skips its hidden-part draw. Grass and bushes in the
     * first two rows on its own level fall inside the plant slack; something solid there (a wall, a fence, furniture, a
@@ -157,7 +167,7 @@ public final class OccludedOutline {
       IsoCell cell = IsoWorld.instance.getCell();
       int x = sq.x, y = sq.y, z = sq.z;
       boolean solidNear = false, plantNear = false, beyond = false;
-      // the zombie's level: anything standing up to NEAR_ROWS rows in front (one level covers three rows), trees (up to
+      // the zombie's level: anything standing up to NEAR_ROWS rows in front (one level covers six rows), trees (up to
       // three levels tall, crowns about three columns wide) up to TREE_ROWS
       for (int r = 0; r <= TREE_ROWS && !solidNear; r++) {
          for (int c = -COLUMNS; c <= COLUMNS; c++) {
@@ -182,10 +192,14 @@ public final class OccludedOutline {
             }
          }
       }
-      // the levels above: any square there (a floor, a roof, a wall) drawn over the zombie's rows
+      // the levels above: any square there (a floor, a roof, a wall, a tree) drawn over the zombie's rows. Level z + dz is
+      // drawn 6 dz rows higher: a square r rows in front reaches the zombie's rows from r > 6 dz - 7 (its diamond's bottom
+      // under the zombie's head) to r < 6 dz + 2 (its floor's top over the feet), r < 6 dz + 8 for one level standing on
+      // it, r < 6 dz + 20 for a tree
       for (int dz = 1; dz < LEVELS && !beyond && !solidNear; dz++) {
          boolean any = false;
-         for (int r = 3 * dz - 4; r <= 3 * dz + NEAR_ROWS && !beyond; r++) {
+         int base = ROWS_PER_LEVEL * dz;
+         for (int r = base - ROWS_PER_LEVEL - 1; r <= base + TREE_ROWS + 1 && !beyond; r++) {
             for (int c = -COLUMNS; c <= COLUMNS; c++) {
                if (((r + c) & 1) != 0) {
                   continue;
@@ -193,7 +207,8 @@ public final class OccludedOutline {
                IsoGridSquare s = cell.getGridSquare(x + (r + c) / 2, y + (r - c) / 2, z + dz);
                if (s != null) {
                   any = true;
-                  if (objects(s, true) != 0 || s.getFloor() != null) {
+                  boolean near = r <= base + NEAR_ROWS + 1 && c >= -NEAR_COLUMNS && c <= NEAR_COLUMNS; // farther rows: only trees reach
+                  if (objects(s, near) != 0 || (r <= base + 1 && s.getFloor() != null)) {
                      beyond = true;
                      break;
                   }

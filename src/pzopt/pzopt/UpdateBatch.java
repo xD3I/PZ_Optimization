@@ -713,6 +713,22 @@ public final class UpdateBatch {
       return inFlight && current() != null;
    }
 
+   /** fireIgniteGuard: the fire code's shared lists and sounds stay on the game thread (a zombie on a burning square is updated inline). */
+   public static boolean igniteGuard() {
+      return Config.FIRE_IGNITE_GUARD && Overrides.enabled();
+   }
+
+   /** fireIgniteGuard, IsoGameCharacter.FireCheck: this update runs on a frame worker, so the character catches fire in its next one. */
+   public static boolean deferIgnite() {
+      if (Config.FIRE_IGNITE_GUARD && onBatchTaskNow() && Overrides.enabled()) {
+         igniteDeferred.incrementAndGet();
+         return true;
+      }
+      return false;
+   }
+
+   private static final java.util.concurrent.atomic.AtomicLong igniteDeferred = new java.util.concurrent.atomic.AtomicLong(); // fireIgniteGuard: catches deferred off a worker
+
    public static long frames, batched, maxBatch, workNanos, waitNanos;
 
    /** True while a bucket should hand its scheduled entities over instead of walking them itself. */
@@ -1790,7 +1806,7 @@ public final class UpdateBatch {
             + " ballisticsDeferred=" + ballisticsDeferred + " ballisticsDrained=" + ballisticsDrained
             + " inline(" + INLINE_REASONS.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()[0]).collect(java.util.stream.Collectors.joining(" ")) + ")"
             + " ragdollDeferred=" + ragdollDeferred + " ragdollDrained=" + ragdollDrained + " vehicleHitDeferred=" + vehicleHitDeferred + " vehicleHitDrained=" + vehicleHitDrained
-            + " luaSuppressed=" + luaSuppressed.get() + " lightEffectsDeferred=" + LightingDefer.deferred + " pathfindRaceEscaped=" + pathfindRaceEscaped.get()
+            + " luaSuppressed=" + luaSuppressed.get() + " lightEffectsDeferred=" + LightingDefer.deferred + " igniteDeferred=" + igniteDeferred.get() + " pathfindRaceEscaped=" + pathfindRaceEscaped.get()
             + " surfacePropertyRaceSkipped=" + surfacePropertyRaceSkipped.get()
             + " movingSquareDeferred=" + movingSquareDeferred
             + " combinedFrames=" + combinedFrames + " inlineQueued=" + inlineQueued

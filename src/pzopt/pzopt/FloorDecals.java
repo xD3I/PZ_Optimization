@@ -2,9 +2,11 @@ package pzopt;
 
 import java.util.concurrent.ConcurrentHashMap;
 import zombie.core.textures.Texture;
+import zombie.iso.IsoCamera;
 import zombie.iso.IsoDirections;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoObject;
+import zombie.iso.IsoPuddles;
 import zombie.iso.IsoPuddlesGeometry;
 import zombie.iso.sprite.IsoSprite;
 
@@ -18,6 +20,9 @@ import zombie.iso.sprite.IsoSprite;
  * width high), with a sixteenth of the width above it for a rim; those stay per frame as in stock on squares that draw
  * puddles (the rest stay baked: +200 tile draws a frame on the spin route when every floor-lying tile went per frame). The
  * sprite answer is cached once its texture's size is known.
+ *
+ * <p>The square's puddle geometry says where puddles may stand, not whether it is wet, so the decals stay per frame in dry weather
+ * too, when no puddle is drawn. floorDecalsDry bakes them while the puddle pass draws nothing.
  */
 public final class FloorDecals {
    private FloorDecals() {
@@ -27,13 +32,52 @@ public final class FloorDecals {
    private static final int LOG_MAX = 24;
    private static int logged;
 
+   /** floorDecalsDry: no puddle is drawn anywhere now, so floor decals bake. Written on the game thread at a frame's start, read by the bakes (and their workers) after it. */
+   private static volatile boolean dryNow;
+   private static int stateFrame = Integer.MIN_VALUE;
+   private static final boolean[] seen = new boolean[4]; // per player: the state its textures were last told of
+   /** devGtAlternate with floorDecalsDry in its keys: the off half keeps them per frame (use a period of seconds: a switch re-bakes the textures). */
+   private static final boolean ALTERNATED = Config.DEV_GT_ALTERNATE > 0 && ("," + Config.DEV_GT_ALTERNATE_KEYS + ",").contains(",floorDecalsDry,");
+   static long flips; // times the weather changed it
+
+   /**
+    * floorDecalsDry (2026-12-11), once a frame and player before the world's bakes: true when the puddles came or dried up
+    * since this player's last frame, i.e. the textures must re-bake. {@code IsoPuddles.shouldRenderPuddles} is stock's own
+    * gate of the puddle pass (wet ground or standing water not zero, shaders on, the puddle option not "none"), and the
+    * low puddle quality, which bakes the puddles into the textures, counts as wet too.
+    */
+   public static boolean weather(int playerIndex) {
+      if (!Config.FLOOR_DECALS_DRY) {
+         return false;
+      }
+      int frame = IsoCamera.frameState.frameCount;
+      if (frame != stateFrame) {
+         stateFrame = frame;
+         boolean dry = !IsoPuddles.getInstance().shouldRenderPuddles() && !(ALTERNATED && GtAb.offPhase1());
+         if (dry != dryNow) {
+            dryNow = dry;
+            flips++;
+            if (!ALTERNATED) Log.info("floor decals: " + (dry ? "no puddles drawn, they bake into the chunk textures" : "puddles drawn, they stay per frame") + " (change " + flips + ")");
+         }
+      }
+      return changed(playerIndex, dryNow);
+   }
+
+   static boolean changed(int playerIndex, boolean dry) {
+      if (seen[playerIndex] == dry) {
+         return false;
+      }
+      seen[playerIndex] = dry;
+      return true;
+   }
+
    /**
     * A Translucent tile lying on the floor of a square that draws puddles: the stock bake walk's puddle test (floor, puddle
     * geometry that renders; FBORenderCell caches the square's puddles with it). Indoor litter and pieces on floorless roof
     * squares stay baked: no puddle is drawn over them.
     */
    public static boolean underPuddles(IsoObject object, IsoSprite sprite) {
-      if (!onFloor(sprite)) {
+      if (dryNow || !onFloor(sprite)) {
          return false;
       }
       IsoGridSquare square = object.square;

@@ -494,6 +494,14 @@ public final class AnimParallel {
    private static final IdentityHashMap<AnimNode, Boolean> nodeSafe = new IdentityHashMap<>();
    private static final IdentityHashMap<AnimationSet, Boolean> setSafe = new IdentityHashMap<>();
 
+   /** pzopt.WorldExit (game thread): the animation sets are re-read for the next world (AnimationSet.Reset). */
+   static void worldExit() {
+      stateSafe.clear();
+      nodeSafe.clear();
+      setSafe.clear();
+      SET_SAFE_SHARED.clear();
+   }
+
    private static boolean statesSafe(AdvancedAnimator a) {
       AnimationSet set = a.animSet;
       if (set == null) {

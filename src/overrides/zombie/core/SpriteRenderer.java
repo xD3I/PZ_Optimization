@@ -601,6 +601,7 @@ public final class SpriteRenderer {
    }
 
    public void FBORenderChunkStart(int index, boolean bClear) {
+      if (bClear && pzopt.CamCull.ON) pzopt.CamCull.bakeStart(index); // pzopt: zombieCameraCull, a clearing bake makes the texture's depth grid stale
       this.states.getPopulatingActiveState().FBORenderChunkStart(index, bClear);
    }
 

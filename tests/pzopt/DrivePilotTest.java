@@ -99,6 +99,9 @@ public class DrivePilotTest {
 
    public static void main(String[] args) {
       boolean log = args.length > 0 && args[0].equals("-v");
+      // a path that doubles back (U-turn waypoints) builds a bounded path: tan(pi / 2) in float once made it 10^7 squares long
+      DrivePath u = DrivePath.build(DrivePath.parseWaypoints("8010,11204.5/9210,11204.5/8010,11204.5/9210,11204.5"), 10f);
+      Check.check(u.length > 3000f && u.length < 3700f, "U-turn path length " + u.length + " (3 legs of 1200)");
       // geometry: corners are tangent arcs, arc length and curvature consistent
       DrivePath p = DrivePath.build(DrivePath.parseWaypoints(ROSEWOOD), 10f);
       Check.check(Math.abs(p.length - (104f + 761.5f - 20f + 10f * (float)Math.PI / 2f)) < 1f, "Rosewood path length " + p.length);

@@ -192,7 +192,11 @@ public final class MainScreenState extends GameState {
       DebugType.DetailedInfo.trace("cachedir is \"" + ZomboidFileSystem.instance.getCacheDir() + "\"");
       pzopt.UserOptions.checkCacheDir(ZomboidFileSystem.instance.getCacheDir()); // pzopt: Config read options.ini before -cachedir= was parsed; say which folder it used
       DebugType.DetailedInfo.trace("LogFileDir is \"" + LoggerManager.getLogsDir() + "\"");
-      printSpecs();
+      if (pzopt.Config.BOOT_SPECS_ASYNC && pzopt.Overrides.enabled()) { // pzopt: bootSpecsAsync
+         pzopt.BootParse.specs(MainScreenState::printSpecs); // pzopt: on its own thread (lspci on Linux, 0.44 s)
+      } else { // pzopt
+         printSpecs();
+      } // pzopt
       DebugType.General.debugln("-- listing properties --");
 
       for (Entry<Object, Object> e : System.getProperties().entrySet()) {

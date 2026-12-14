@@ -373,7 +373,8 @@ public final class Lod {
                if (rc != null && drawn.containsKey(rc)) {
                   break;
                }
-               if (!rl.isOnScreen(z) || rl.getRenderedSquaresCount(z) == 0) {
+               if (!rl.isOnScreen(z) || rl.getRenderedSquaresCount(z) == 0
+                     || EmptyLevels.ON && (c.pzoptEmptyLevels[playerIndex] & EmptyLevels.bit(z)) != 0L) { // emptyLevelSkip: nothing there to stand in for
                   continue;
                }
                if (col == null) {
