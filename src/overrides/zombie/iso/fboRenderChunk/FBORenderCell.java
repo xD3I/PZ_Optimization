@@ -2086,10 +2086,12 @@ public final class FBORenderCell {
       AbstractPerformanceProfileProbe var32 = fog.profile();
 
       try {
+         pzopt.AmdSafe.shareBegin(); // pzopt: amdDepthCopy, one scene depth copy for the late group below
          pzopt.OccludedOutline.finish(playerIndex); // pzopt: occluded outlines, the atlas zombies' hidden parts and the contour, after every occluder, before the fog
          pzopt.CapsuleShadow.beforeFog(playerIndex); // pzopt: sunShadowPassLate, the casters' shadows, their depth read beside the god rays' and the fog's
          pzopt.GodRays.queue(playerIndex); // pzopt: god rays, this frame's light, volume updates and screen mapping (the scene depth is complete here)
          this.renderFog(playerIndex);
+         pzopt.AmdSafe.shareEnd(); // pzopt: amdDepthCopy, the group's copy is done
       } catch (Throwable var20) {
          if (var32 != null) {
             try {

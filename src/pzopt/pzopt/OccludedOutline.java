@@ -494,6 +494,8 @@ public final class OccludedOutline {
          if (atlasCount > 0) {
             drawAtlasHidden();
          }
+         // amdDepthCopy: the stencil read from a copy taken after the hidden atlas marked it (the scene's own is tested below)
+         stencilTex = AmdSafe.fresh(fbo, stencilTex);
          // the contour: hidden pixels (S without V) with a pixel outside every silhouette within the width
          GL13.glActiveTexture(GL13.GL_TEXTURE1);
          GL33.glBindSampler(1, 0);

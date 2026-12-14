@@ -10221,3 +10221,13 @@ loses its `-RC4` suffix, the revision), `GameServer` and `MainScreenState` (the 
 behind the overrides, 499 are byte-identical; `MainScreenState` differs only in the revision (its `javap -c` with the revision
 masked is identical), so the port is the three literals `"07fd1381b1"` -> `"bda9fe80f6"` in
 `src/overrides/zombie/gameStates/MainScreenState.java`. The RC4 port notes above (Lua files, `GameFile`) hold unchanged.
+
+## AMD on Windows: one scene depth copy for the late group (2026-12-14, issues #101 / #143, `amdDepthCopy`)
+
+`FBORenderCell.performRenderTiles` (the fog block after the tile loop): `pzopt.AmdSafe.shareBegin()` before
+`OccludedOutline.finish` and `pzopt.AmdSafe.shareEnd()` after `renderFog`. With `amdDepthCopy` on (auto: AMD's driver on
+Windows only) the occluded outline, the capsule shadows, the god rays and the fog pass read a blitted copy of the scene
+depth / stencil instead of the world framebuffer's own attachment, which three of them read while drawing into that
+framebuffer (a feedback loop; the suspected cause of the `atio6axx.dll+0xc0ead5` crashes). None of the four writes depth and
+the outline writes its stencil codes before it copies, so inside the window the first copy serves the rest: one blit of the
+viewport a frame. Off (every other GPU), both calls only set a flag. `docs/findings-amd-windows-crash-2026-12-14.md`.

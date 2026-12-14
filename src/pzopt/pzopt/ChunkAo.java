@@ -3682,7 +3682,7 @@ public final class ChunkAo {
          if (!Config.CLOUD_SHADOWS || !Config.CLOUD_TERM_MIPS) {
             return 1;
          }
-         boolean explicit = Config.CLOUD_BINDLESS && org.lwjgl.opengl.GL.getCapabilities().GL_ARB_bindless_texture;
+         boolean explicit = Config.CLOUD_BINDLESS && org.lwjgl.opengl.GL.getCapabilities().GL_ARB_bindless_texture && !AmdSafe.cloudNoBindless();
          int lod = explicit ? Math.max(0, Math.min(2, Config.CLOUD_TERM_LOD)) : 2;
          return Math.max(1, (2 << lod) - 1);
       }

@@ -2913,6 +2913,7 @@ public final class GodRays {
             screenOn = false;
             return;
          }
+         dt = AmdSafe.fresh(fbo, dt); // amdDepthCopy: this frame's depth as a copy, read by every later pass of the frame
          depthTex = dt;
          depthW = FogPass.sceneDepthWidth(fbo);
          depthH = FogPass.sceneDepthHeight(fbo);
