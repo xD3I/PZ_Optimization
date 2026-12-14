@@ -5,6 +5,22 @@ draw, `fogPass=false` stable), #114 (closed), Discord d4eh 2026-12-07 / 12-14 (R
 25212dd7 on 42.23): "disable god rays, fog and cloud shadows" and it runs. #101, #143 and #114 all fault at
 `atio6axx.dll+0xc0ead5`.
 
+## Status (2026-12-14, 20:00)
+
+| Crash | Cause found | Fix | Confirmed on AMD Windows |
+|---|---|---|---|
+| Cloud shadows on: dies while the world loads | AMD's shader compiler on the bindless cloud-patched chunk composite (crash dump) | `amdCloudNoBindless` | **yes** (d4eh, build 1: every load reached the world) |
+| God rays on: dies in the first world frame | the god rays' mesh map (`OccMeshMap.render`, `godRaysVis=mesh`, default since 52286a9f), its first draw (GL trace, build 2) | none yet; `godRaysVis=dda` is the candidate | waiting: d4eh tries `godRaysVis=dda` |
+| Fog pass (#143) | reading the scene depth while drawing into it (suspected) | `amdDepthCopy` | not yet: build 1 turned its copy off on a stale GL error (fixed in build 2) |
+| Sun shadows (#101) | unclear: capsule shadows + the depth copy ran fine in d4eh's build-2 trace | — | d4eh had played with sun shadows on and god rays / fog / clouds off |
+| God rays + fog off, ~4 s in (build 1, 13-55) | unknown; maybe one of the new switches (DEPTH32F / copy) | — | waiting: d4eh's god-rays-off run with the trace |
+
+Builds: pre-release 1 `amd-test-e5280432-20261214` (replaced), pre-release 2 `amd-test-513d7487-20261214` (switches + GL trace).
+GitHub: test-build comments on #101 / #143 (17:34, still point at build 1), no replies; build 2 zip downloaded 3 times.
+Next: d4eh's `godRaysVis=dda` and god-rays-off results, then build 3 = god rays on `dda` automatically on AMD + Windows, finer
+trace marks inside `OccMeshMap.render` (buffer upload, solid draw, crown draw) to fix the mesh path itself, and whatever the
+god-rays-off trace shows; then keep only the switches that matter, merge, release.
+
 ## What the logs and the dump show
 
 Two different crashes, both inside AMD's OpenGL driver:
@@ -89,6 +105,25 @@ and every depth copy, it calls `glFinish` and writes the name to `Zomboid/pzopt/
 (rolls over to `gl-trace.old.txt` at 8 MB). The last line names the pass whose CPU calls or GPU work killed the driver.
 Flip, `flip-amd-v2-trace`: 738 frames in 20 s, ~210 lines a frame (4 MB), the late group shows one `depth copy` and the god
 rays' `shared` reuse each frame.
+
+## Second test build on the RX 9060 XT (d4eh, 14:38, recommended optimizations + every enhancement)
+
+`gl-trace.txt` (124 lines, world frame 0) ends:
+
+```
+695 f0 CapsuleShadow$Frame
+746 f0 depth copy (fbo 259)
+749 f0 GodRays$Frame
+775 f0 godrays update
+777 f0 godrays meshmap
+```
+
+The console has `occ mesh map: 4096^2 DEPTH16 + crowns 1024^2 x 3 R32F ready` (shaders linked), so the first
+`OccMeshMap.render` kills the driver. Capsule shadows and the depth copy ran and finished on the GPU before it. The mesh
+map draws attributeless (`gl_VertexID` into an `RGBA32I` texture buffer of quads; the capsule shadows also draw attributeless
+and survive) into a 4096² DEPTH16 target, then the "crowns" into three R32F targets with per-target blend equations ADD /
+MAX / MIN (`glBlendEquationi`). `godRaysVis=mesh` became the default in 52286a9f, which is when d4eh's god rays crash began
+(12-07); `dda` never draws this map.
 
 ## For a tester
 
