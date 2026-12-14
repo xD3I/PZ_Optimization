@@ -3179,7 +3179,7 @@ local ENHANCEMENT_SECTIONS = {
               } },
             { key = "pplShadowCasters", label = "Per-pixel lighting: what casts torch shadows",
               choices = { "texels", "mesh", "both" }, note = { ["texels"] = "the chunk pictures (default)", ["mesh"] = "the world's walls, floors and roofs", ["both"] = "both together" },
-              tip = "Texels: the cells of the baked chunk pictures cast the shadows, furniture included. Mesh: a greedy mesh of the world's walls, floors and roofs, also what is off screen; no furniture shadows, and light through windows the god-ray roof rule closes is lost. Both: the two together. Applies at the next launch." },
+              tip = "Texels: the cells of the baked chunk pictures cast the shadows, furniture included. Mesh: a greedy mesh of the world's walls, floors and roofs, also what is off screen; no furniture shadows, and light through windows the god-ray roof rule closes is lost, with thin seams at some wall corners. Both: the two together. Applies at the next launch." },
             { key = "pplShadowMeshPiecePct", label = "Per-pixel lighting: torch shadow mesh piece size",
               choices = { "25", "50", "100" }, note = { ["100"] = "default" },
               tip = "With mesh casters: the mesh's quads are cut into pieces of at most this many hundredths of a square, because the shadow map's projection bends straight lines. Smaller pieces follow the walls more closely and cost more to draw. Applies at the next launch." },
