@@ -80,12 +80,12 @@ def previous_tag():
 def menu():
     lua = shutil.which("luajit") or shutil.which("lua5.1") or shutil.which("lua")
     if not lua:
-        return {}, {}
+        return {}, {}, {}
     out = subprocess.run([lua, "-"], input=DUMP, cwd=ROOT, capture_output=True, text=True)
     if out.returncode != 0:
         print("release-settings: menu dump failed: %s" % out.stderr.strip()[:300], file=sys.stderr)
-        return {}, {}
-    entries, place, section_of, by_section = {}, {}, {}, []
+        return {}, {}, {}
+    entries, place, section_of, by_section, rank = {}, {}, {}, [], {}
     for line in out.stdout.splitlines():
         f = line.split("\t")
         if f[0] == "E" and len(f) >= 4:
@@ -93,9 +93,13 @@ def menu():
             if len(f) >= 5:
                 section_of.setdefault(f[1], f[4])
         elif f[0] == "L" and len(f) >= 5:
-            place.setdefault(f[1], " › ".join(x for x in f[2:5] if x))
+            where = " › ".join(x for x in f[2:5] if x)
+            place.setdefault(f[1], where)
+            rank.setdefault(where, len(rank))
         elif f[0] == "S" and len(f) >= 5:
-            by_section.append((f[1], " › ".join(x for x in f[2:5] if x)))
+            where = " › ".join(x for x in f[2:5] if x)
+            by_section.append((f[1], where))
+            rank.setdefault(where, len(rank))
     # Visuals subsections list section titles (a layout name may be the start of the section's full title)
     for k, title in section_of.items():
         if k not in place:
@@ -103,14 +107,14 @@ def menu():
                 if name and title.startswith(name):
                     place[k] = where
                     break
-    return entries, place
+    return entries, place, rank
 
 
 def first_sentence(tip):
     tip = re.sub(r"\s+", " ", tip).strip()
     m = re.match(r"(.+?[.!?])(\s|$)", tip)
     text = m.group(1) if m else tip
-    return text if len(text) <= 220 else text[:217].rsplit(" ", 1)[0] + " …"
+    return text if len(text) <= 320 else text[:317].rsplit(" ", 1)[0] + " …"
 
 
 def cell(text):
@@ -127,8 +131,11 @@ def main():
     before = set(DECL.findall(git("show", "%s:%s" % (since, CONFIG)))) if since else set()
     added = [k for i, k in enumerate(now) if k not in before and k not in now[:i]]
     removed = sorted(before - set(now))
-    entries, place = menu()
-    rows = [(k, *entries[k]) for k in added if k in entries]
+    entries, place, rank = menu()
+    # in the screen's order: the layout's sections as it lists them, then Config order inside a section
+    order = {k: i for i, k in enumerate(added)}
+    rows = sorted(((k, *entries[k]) for k in added if k in entries),
+                  key=lambda r: (rank.get(place.get(r[0]), len(rank)), order[r[0]]))
     hidden = [k for k in added if k not in entries]
     if a.tsv:
         for k, label, tip in rows:
