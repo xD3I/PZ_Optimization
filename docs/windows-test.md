@@ -6,9 +6,11 @@ the zip built on Linux carries the finished class files, and the runtime guard
 class it shadows against the Windows jar. If anything differs it logs one line and
 the game runs as stock, so the worst case of a mismatch is "no effect".
 
-Current target since 2026-11-11: game revision `3d39148846` (Build 42.22.2, stable; the jar is signed, the overrides load
+Current target since 2026-12-14: game revision `bda9fe80f6` (Build 42.23.0, stable; the 42.23.0-RC1..RC4 pre-release ports were
+never released). Before it: `3d39148846` (Build 42.22.2, stable from 2026-11-11, releases `b42.22.2-*`, the last one
+`b42.22.2-20261128-1554-52286a9f`; the jar is signed since then, the overrides load
 through the Java agent `pzopt/agent/pzopt-agent.jar`, one `-javaagent` argument in `ProjectZomboid64.json`, untested on Windows:
-`install.ps1`'s agent edit, `-agentlib:zbNative` order). Before it: `e013dbb529` (Build 42.22 Pre-Release, `c14e4bbe`, never
+`install.ps1`'s agent edit, `-agentlib:zbNative` order), and `e013dbb529` (Build 42.22 Pre-Release, `c14e4bbe`, never
 released); the releases tagged `b42.21-*` were for revision `4a0e9546ec` (Build 42.21, stable until 42.22 replaces it; the
 last one is `b42.21-20261102-2253-154126d0`), the releases tagged `b42.20.4-*` for revision `b0bbce05d5`. Release tags are `b<game version>-<yyyymmdd>-<hhmm>-<commit>`
 (UTC creation time) since 2026-09-29, when every `win-<revision>-<commit>` release was renamed to that form so that
