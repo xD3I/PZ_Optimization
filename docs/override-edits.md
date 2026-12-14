@@ -10212,3 +10212,12 @@ zombieRateFloor, zombieOffscreenMin, zombieTierLatch, zombieLadderMaxDrop, simRa
 batchInline, waitWake and tileRecordParallel over the 25 s route): every switch logged (`live: key=value`), the ladder's
 settings line re-logged at each edge, the cap active only in its two windows (1,499 capped frames, 386 steps), route
 complete, no exception in console.txt.
+
+## Build 42.23.0 (2026-12-14, stable, revision `bda9fe80f6`)
+
+42.23.0 went to the public branch on 2026-12-14 (Steam build 27379912). Against the RC4 jar only seven entries differ: the jar
+signature (`META-INF/MANIFEST.MF`, `PROJECTZ.SF`, `PROJECTZ.EC`), `zombie.GitVersion` (the revision), `Core` (the game version
+loses its `-RC4` suffix, the revision), `GameServer` and `MainScreenState` (the inlined revision). Of the 500 stock class files
+behind the overrides, 499 are byte-identical; `MainScreenState` differs only in the revision (its `javap -c` with the revision
+masked is identical), so the port is the three literals `"07fd1381b1"` -> `"bda9fe80f6"` in
+`src/overrides/zombie/gameStates/MainScreenState.java`. The RC4 port notes above (Lua files, `GameFile`) hold unchanged.
