@@ -486,7 +486,7 @@ public final class Cull {
             censusBakes.add(r);
          }
       }
-      if (rc == null) {
+      if (rc == null || !Boolean.TRUE.equals(avail)) {
          return;
       }
       int idx = rc.index;
@@ -995,6 +995,13 @@ public final class Cull {
 
    /** Render thread (queued ahead of the composite's frame start, which sets the viewport again). */
    private static void runMasks() {
+      if (!Boolean.TRUE.equals(avail)) {
+         // not available (macOS GL 4.1, no ARB_conservative_depth): frameStart draws stock, and init()'s GL 4.5 calls would
+         // abort the JVM (a missing entry point is a JNI FatalError, not an exception): 2026-12-14 Mac crash, compositeCull=mdisc
+         pending.clear();
+         censusBakes.clear();
+         return;
+      }
       if (pending.isEmpty() && censusBakes.isEmpty()) {
          return;
       }
