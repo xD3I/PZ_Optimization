@@ -5,7 +5,12 @@
 #   scripts/release.sh            # build + test + zip into build/pzopt-<rev>-classes.zip
 #   scripts/release.sh --publish  # ...and gh release create b<version>-<yyyymmdd>-<hhmm>-<commit> (UTC) with the zip +
 #                                 # install.sh/.ps1 + uninstall.sh/.ps1; GitHub lists releases by creation day, then by tag name
-#   scripts/release.sh --publish --notes "extra sentence for the release body"
+#   scripts/release.sh --publish --notes "<summary>"      # the release's summary with some numbers (markdown, may be
+#                                                         # several lines: --notes "$(cat notes.md)")
+#
+# Release notes (maintainer, 2026-12-14): the Prebuilt line, then the --notes summary, then the settings this release adds
+# (scripts/release-settings.py: key - name in the menu - menu category - short description, against the previous release
+# tag), then the install / sha256 line. scripts/discord-announce.py posts the part between the Prebuilt and Install lines.
 #
 # The zip is the flat content of build/classes/ (class files, media/lua, pzopt/build-info)
 # plus a manifest pzopt-files.txt listing every entry, which the Windows uninstall step in
@@ -83,8 +88,10 @@ if gh release list --limit 1000 --json tagName -q '.[].tagName' | grep -q -- "-$
   exit 1
 fi
 notes="Prebuilt class overrides for Windows, Linux and macOS, built $(date -u +%Y-%m-%d) from $short for game revision $rev${version:+ (Build $version)}."
-[[ -n "$extra_notes" ]] && notes="$notes $extra_notes"
-notes="$notes Install with install.ps1 (Windows) or install.sh (Linux, macOS) from this release, or unpack the zip into the game folder by hand (README; $nfiles manifest entries). sha256 $sha"
+[[ -n "$extra_notes" ]] && notes="$notes"$'\n\n'"$extra_notes"
+settings=$(python3 scripts/release-settings.py) || { echo "scripts/release-settings.py failed" >&2; exit 1; }
+[[ -n "$settings" ]] && notes="$notes"$'\n\n'"$settings"
+notes="$notes"$'\n\n'"Install with install.ps1 (Windows) or install.sh (Linux, macOS) from this release, or unpack the zip into the game folder by hand (README; $nfiles manifest entries). sha256 $sha"
 # uninstall.ps1 / uninstall.sh: the uninstall one-liners without arguments (irm .../uninstall.ps1 | iex): Steam turns a
 # URL followed by ")))" into a broken link, and players typed -Uninstall in the wrong place (2026-10-07)
 gh release create "$tag" "$zipname" install.sh install.ps1 uninstall.sh uninstall.ps1 --target "$full" \

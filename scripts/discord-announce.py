@@ -160,6 +160,25 @@ def multipart(payload, files):
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
+def discord_notes(notes):
+    """The release notes for a Discord embed: since 2026-12-14 they carry release-settings.py's markdown table, which
+    Discord shows as raw pipes. Each row becomes a bullet (name, key, menu category); the full table stays on GitHub."""
+    out = []
+    for line in notes.splitlines():
+        s = line.strip()
+        if s.startswith("### "):
+            out.append("**%s**" % s[4:])
+        elif re.match(r"^\|\s*(Key|-+)\s*\|", s) or s.startswith("_Compared with"):
+            continue
+        elif s.startswith("|"):
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", s.strip("|"))]
+            if len(cells) >= 3:
+                out.append("• %s (%s) · %s" % (cells[1].replace("\\|", "|"), cells[0], cells[2]))
+        else:
+            out.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tag")
@@ -191,7 +210,7 @@ def main():
     body = rel["body"]
     # release.sh writes "Prebuilt ... (Build 42.x). <extra notes> Install with ... sha256 <hex>"
     m = re.search(r"^Prebuilt .*?\)\.\s*(.*?)\s*Install with ", body, re.S)
-    notes = m.group(1).strip() if m else ""
+    notes = discord_notes(m.group(1).strip()) if m else ""
     if len(notes) > 3800:
         notes = notes[:3800].rsplit(" ", 1)[0] + " …"
 
