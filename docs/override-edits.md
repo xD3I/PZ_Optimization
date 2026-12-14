@@ -10231,3 +10231,9 @@ depth / stencil instead of the world framebuffer's own attachment, which three o
 framebuffer (a feedback loop; the suspected cause of the `atio6axx.dll+0xc0ead5` crashes). None of the four writes depth and
 the outline writes its stencil codes before it copies, so inside the window the first copy serves the rest: one blit of the
 viewport a frame. Off (every other GPU), both calls only set a flag. `docs/findings-amd-windows-crash-2026-12-14.md`.
+
+`TextureDraw.render` (the `DrawModel` case, every generic drawer): `if (pzopt.AmdSafe.tracing) pzopt.AmdSafe.traceDrawer(this.drawer)`
+before the drawer runs: with `amdTrace` on (auto: AMD on Windows, the first 60 s of the world) every pzopt drawer is named in
+`Zomboid/pzopt/gl-trace.txt` after a `glFinish`, so the file's last line names the pass a driver crash killed. Off, one static
+boolean read per drawer. The `FBORenderCell` window above is two queued drawers now (it ran on the game thread while the frame
+was recorded; the copies happen on the render thread).

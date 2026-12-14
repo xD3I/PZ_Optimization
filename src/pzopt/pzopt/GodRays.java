@@ -6258,6 +6258,9 @@ public final class GodRays {
       static String suffix = ""; // devGodRaysDoorAlternate: ".d1" / ".d0", this frame's half
 
       static void begin(String n, boolean nested) {
+         if (AmdSafe.tracing) {
+            AmdSafe.trace("godrays " + n); // amdTrace: god rays' stages in the GL trace
+         }
          if (!Config.DEV_GOD_RAYS_TIMING) {
             return;
          }

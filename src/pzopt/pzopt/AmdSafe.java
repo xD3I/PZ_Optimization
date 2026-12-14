@@ -1,11 +1,14 @@
 package pzopt;
 
+import java.io.File;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL43;
+import zombie.core.SpriteRenderer;
+import zombie.core.textures.TextureDraw;
 
 /**
  * Work-arounds for AMD's OpenGL driver on Windows (2026-12-14, issues #101 / #143, Discord reports of RX 9060 XT / 7900 XTX /
@@ -50,11 +53,14 @@ public final class AmdSafe {
             return false; // no GL context on this thread: ask again from the render thread
          }
          amdWindows = v;
+         boolean t = Overrides.enabled() && traceMode() > 0;
+         traceLive = t ? 1 : 0;
+         tracing = t;
          if (!logged) {
             logged = true;
             Log.info("amd safe: vendor \"" + vendor + "\", renderer \"" + renderer + "\", AMD on Windows " + (v == 1)
                + "; amdDepth32f " + mode(Config.AMD_DEPTH_32F) + " (" + on(Config.AMD_DEPTH_32F) + "), amdDepthCopy " + mode(Config.AMD_DEPTH_COPY)
-               + " (" + on(Config.AMD_DEPTH_COPY) + "), amdCloudNoBindless " + mode(Config.AMD_CLOUD_NO_BINDLESS) + " (" + on(Config.AMD_CLOUD_NO_BINDLESS) + ")");
+               + " (" + on(Config.AMD_DEPTH_COPY) + "), amdCloudNoBindless " + mode(Config.AMD_CLOUD_NO_BINDLESS) + " (" + on(Config.AMD_CLOUD_NO_BINDLESS) + "), amdTrace " + mode(Config.AMD_TRACE) + " (" + (traceMode() > 0) + ")");
          }
       }
       return v == 1;
@@ -115,6 +121,9 @@ public final class AmdSafe {
       if (sceneTex == 0 || sceneFbo <= 0 || copyFailed || !depthCopy()) {
          return sceneTex;
       }
+      if (tracing) {
+         trace("depth copy (fbo " + sceneFbo + (sharing && sharedTex != 0 ? ", shared" : "") + ")");
+      }
       if (sharing && sharedFbo == sceneFbo && sharedTex != 0) {
          return sharedTex; // the late group: nothing wrote depth or stencil since this frame's copy
       }
@@ -146,6 +155,11 @@ public final class AmdSafe {
             return sceneTex;
          }
          COPIES.add(c);
+      }
+      if (copies < 2) {
+         while (GL11.glGetError() != 0) {
+            // an earlier draw's error is not the blit's (d4eh 12-14: a stale 0x506 turned the copy off)
+         }
       }
       boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
       boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
@@ -197,16 +211,39 @@ public final class AmdSafe {
     * (one blit a frame instead of four).
     */
    public static void shareBegin() {
-      sharing = true;
-      sharedFbo = 0;
-      sharedTex = 0;
+      if (copyLive != 0) {
+         SpriteRenderer.instance.drawGeneric(SHARE_BEGIN); // game thread: the window opens where the render thread reaches it
+      }
    }
 
    public static void shareEnd() {
-      sharing = false;
-      sharedFbo = 0;
-      sharedTex = 0;
+      if (copyLive != 0) {
+         SpriteRenderer.instance.drawGeneric(SHARE_END);
+      }
    }
+
+   /** -1 not known yet (the render thread decides), 0 amdDepthCopy off: the game thread queues no window. */
+   private static volatile int copyLive = -1;
+
+   private static final TextureDraw.GenericDrawer SHARE_BEGIN = new TextureDraw.GenericDrawer() {
+      @Override
+      public void render() {
+         boolean on = depthCopy();
+         copyLive = on ? 1 : 0;
+         sharing = on;
+         sharedFbo = 0;
+         sharedTex = 0;
+      }
+   };
+
+   private static final TextureDraw.GenericDrawer SHARE_END = new TextureDraw.GenericDrawer() {
+      @Override
+      public void render() {
+         sharing = false;
+         sharedFbo = 0;
+         sharedTex = 0;
+      }
+   };
 
    private static int[] create(int sceneFbo, int sceneTex, int w, int h) {
       while (GL11.glGetError() != 0) {
@@ -246,5 +283,151 @@ public final class AmdSafe {
       }
       Log.info("amd safe: depth copy " + w + "x" + h + " format 0x" + Integer.toHexString(format) + " for scene framebuffer " + sceneFbo);
       return new int[] {sceneFbo, fbo, tex, w, h, format};
+   }
+
+   // ------------------------------------------------------------------------------------------------ the GL trace
+
+   /**
+    * amdTrace (auto = AMD on Windows): for the first amdTraceSeconds of the world, every pzopt GPU pass (each pzopt drawer the
+    * render thread runs, each GPU section of the frame, each god rays stage, each depth copy) first waits for the GPU to finish
+    * what came before (glFinish) and then writes its name to {@code Zomboid/pzopt/gl-trace.txt}, unbuffered. The driver kills
+    * the game without a Java trace; the file's last line is the pass that was running (its CPU calls or, with the next
+    * glFinish, its GPU work). The file rolls over to gl-trace.old.txt at 8 MB.
+    */
+   public static volatile boolean tracing;
+   /** -1 not known yet, 0 off (the game thread queues no marks), 1 on */
+   private static volatile int traceLive = -1;
+   private static long traceT0, worldT0;
+   private static int traceFrame = -1;
+   private static java.io.FileOutputStream traceOut;
+   private static long traceBytes;
+   private static File traceFile;
+   private static boolean traceDone;
+
+   /** 0 off, 1 log only, 2 glFinish + log */
+   private static int traceMode() {
+      String m = mode(Config.AMD_TRACE);
+      if (m.equals("off") || m.equals("false") || m.equals("0")) {
+         return 0;
+      }
+      boolean on = m.equals("on") || m.equals("true") || m.equals("1") || m.equals("finish") || m.equals("log") || amdWindows == 1;
+      return !on ? 0 : m.equals("log") ? 1 : 2;
+   }
+
+   private static final class Mark extends TextureDraw.GenericDrawer {
+      final String name;
+      final int frame;
+
+      Mark(String name, int frame) {
+         this.name = name;
+         this.frame = frame;
+      }
+
+      @Override
+      public void render() {
+         if (traceLive < 0) {
+            amdWindows(); // decides the trace (render thread, context current): the game thread stops queueing marks when off
+         }
+         if (frame >= 0) {
+            traceFrame = frame;
+            if (worldT0 == 0L) {
+               worldT0 = System.nanoTime();
+            }
+         }
+         trace(name);
+      }
+   }
+
+   /** Game thread, GpuSections.begin / end: the section's mark in the render stream (GPU sections themselves may be off). */
+   public static void section(String name, boolean end) {
+      if (traceLive != 0 && name != null) {
+         SpriteRenderer.instance.drawGeneric(new Mark(end ? name + " end" : name, -1));
+      }
+   }
+
+   /** Game thread, once a world frame (GpuSections.frame). */
+   public static void frame(int frameNo) {
+      if (traceLive != 0) {
+         SpriteRenderer.instance.drawGeneric(new Mark("frame " + frameNo, frameNo));
+      }
+   }
+
+   /** Render thread, TextureDraw: a drawer about to run (only pzopt's own are named). */
+   public static void traceDrawer(Object d) {
+      if (d instanceof Mark) {
+         return; // writes its own line
+      }
+      String n = d.getClass().getName();
+      if (n.startsWith("pzopt.")) {
+         trace(n.substring(6));
+      }
+   }
+
+   /** Render thread. */
+   public static void trace(String what) {
+      if (!tracing || traceDone) {
+         return;
+      }
+      int m = traceMode();
+      if (m == 0) {
+         tracing = false;
+         traceLive = 0;
+         return;
+      }
+      long now = System.nanoTime();
+      if (traceOut == null) {
+         try {
+            File dir = new File(UserOptions.zomboidDir(), "pzopt");
+            dir.mkdirs();
+            traceFile = new File(dir, "gl-trace.txt");
+            traceOut = new java.io.FileOutputStream(traceFile, false);
+            traceT0 = now;
+            Log.info("amd safe: GL trace to " + traceFile.getAbsolutePath() + " for the first " + Config.AMD_TRACE_SECONDS
+               + " s of the world (" + (m == 2 ? "glFinish before each pass" : "log only") + ")");
+         } catch (Throwable t) {
+            Log.warn("amd safe: no GL trace file: " + t);
+            traceDone = true;
+            tracing = false;
+            traceLive = 0;
+            return;
+         }
+      }
+      if (worldT0 != 0L && now - worldT0 > Config.AMD_TRACE_SECONDS * 1_000_000_000L) {
+         write("trace ended after " + Config.AMD_TRACE_SECONDS + " s of the world: no crash in that time\n");
+         try {
+            traceOut.close();
+         } catch (Throwable t) {
+            // (nothing to keep)
+         }
+         Log.info("amd safe: GL trace ended (" + Config.AMD_TRACE_SECONDS + " s of the world without a crash)");
+         traceDone = true;
+         tracing = false;
+         traceLive = 0;
+         return;
+      }
+      if (m == 2) {
+         GL11.glFinish();
+      }
+      write((now - traceT0) / 1_000_000L + " f" + traceFrame + " " + what + "\n");
+   }
+
+   private static void write(String line) {
+      try {
+         byte[] b = line.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+         if (traceBytes + b.length > 8L << 20) {
+            traceOut.close();
+            File old = new File(traceFile.getParentFile(), "gl-trace.old.txt");
+            old.delete();
+            traceFile.renameTo(old);
+            traceOut = new java.io.FileOutputStream(traceFile, false);
+            traceBytes = 0L;
+         }
+         traceOut.write(b); // unbuffered: the bytes are the OS's once this returns, whatever kills the process next
+         traceBytes += b.length;
+      } catch (Throwable t) {
+         traceDone = true;
+         tracing = false;
+         traceLive = 0;
+      }
    }
 }

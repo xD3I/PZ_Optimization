@@ -48,7 +48,8 @@ timer query (median, last two thirds of the run):
 | `flip-amd-nocopy-day` | depth32f + cloudNoBindless | 9.00 | 93 |
 | `flip-amd-on-day2` | all on, a blit per pass (four a frame) | 11.35 | 58 |
 | `flip-amd-on-day3` | all on, one copy shared by the late group | 10.01 | 83 |
-| `flip-amd-on-day4` | all on, shared copy of the viewport only | see below | |
+| `flip-amd-on-day4` | all on, shared copy of the viewport only (window racy, see below) | 9.28 | 91 |
+| `flip-amd-v2-cost` | all on, the window queued in the render stream | 8.95 | 98 |
 
 DEPTH32F and the bind path of the cloud composite are close to free; the copy is the cost, so `FBORenderCell` opens a
 sharing window round its late group (`AmdSafe.shareBegin` / `shareEnd`: outline finish, capsule shadows, god rays queue,
@@ -60,9 +61,38 @@ crash needs an AMD player on Windows.
 Known side effect of `amdDepth32f`: stock `SavefileThumbnail` blits depth + stencil between its D24S8 renderbuffer and the
 world framebuffer, which fails (GL_INVALID_OPERATION) with mismatched formats: at worst a one-frame glitch at a save.
 
+## First test build on the RX 9060 XT (d4eh, 2026-12-14 evening, pre-release amd-test-e5280432-20261214)
+
+Three logs, all three switches on by `auto`:
+
+- **Cloud shadows: fixed.** Every load passed the patched `chunkShader.frag` (no bindless now) into the world; before, every
+  load died right there.
+- God rays on: the copy was made, then the game died right after `god rays: buffer 480x270`, as before. Reading a DEPTH32F
+  copy (no feedback loop) still crashes there, so neither the feedback loop nor the 24-bit format explains the god rays.
+- God rays off: `depth copy blit failed (GL error 0x506)`, the passes fell back to the scene's own depth and the game died at
+  the first fog draw (#143). The check read `glGetError` without draining it first: the 0x506 was most likely an earlier
+  draw's, and it turned the copy off for the session. Fixed (drained before the blit).
+- God rays and fog off: died ~4 s into the world. With the same features off and the stock D24S8 / in-place reads the game
+  had run (d4eh's earlier bisect), so DEPTH32F or the copy may add a crash of its own, unless this one was random.
+
+Two bugs of the first build: the sharing window (`shareBegin` / `shareEnd`) ran on the game thread while it recorded the
+frame, but the copies happen later on the render thread, so the window was racy (now two queued drawers); and the stale-error
+check above.
+
+## The GL trace (`amdTrace`, second test build)
+
+The driver kills the game without a Java trace, and d4eh has SSR, pixel and voxel light, entity shadows and the occlusion mesh
+on too, so the logs cannot say which pass dies. `amdTrace` (auto = AMD on Windows, the first `amdTraceSeconds` = 60 s of the
+world): before every pzopt drawer the render thread runs (hook in `TextureDraw`'s generic drawer case), every GPU section of
+the frame (`GpuSections` begin / end / markNow, queued even with GPU sections off), every god rays stage (`GodRays.Timing`)
+and every depth copy, it calls `glFinish` and writes the name to `Zomboid/pzopt/gl-trace.txt` with an unbuffered write
+(rolls over to `gl-trace.old.txt` at 8 MB). The last line names the pass whose CPU calls or GPU work killed the driver.
+Flip, `flip-amd-v2-trace`: 738 frames in 20 s, ~210 lines a frame (4 MB), the late group shows one `depth copy` and the god
+rays' `shared` reuse each frame.
+
 ## For a tester
 
-Install the test build, turn sun shadows, cloud shadows, fog and god rays back on, play. Send `Zomboid/console.txt` either
-way (it has the `amd safe:` line). If it runs, add one key at a time to `Zomboid/pzopt/options.ini` (`amdCloudNoBindless=off`,
+Install the test build, turn sun shadows, cloud shadows, fog and god rays back on, play. Send `Zomboid/console.txt` and
+`Zomboid/pzopt/gl-trace.txt` (plus `gl-trace.old.txt` if there is one) either way. If it runs, add one key at a time to `Zomboid/pzopt/options.ini` (`amdCloudNoBindless=off`,
 then `amdDepthCopy=off`, then `amdDepth32f=off`, each alone) to tell which one stops the crash, so only that one stays on in
 the release.
