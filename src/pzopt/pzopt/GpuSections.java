@@ -119,16 +119,21 @@ public final class GpuSections {
       if (enabled()) {
          queue(name, false);
       }
+      AmdSafe.section(name, false); // amdTrace: the section's name in the GL trace
    }
 
    public static void end(String name) {
       if (enabled()) {
          queue(name, true);
       }
+      AmdSafe.section(name, true);
    }
 
    /** Render thread, inside a drawer's render(): a section begin/end issued right now in the GL stream. */
    public static void markNow(String name, boolean isEnd) {
+      if (AmdSafe.tracing) {
+         AmdSafe.trace(isEnd ? name + " end" : name);
+      }
       if (!enabled()) {
          return;
       }
@@ -145,6 +150,7 @@ public final class GpuSections {
 
    /** Call once per frame on the game thread (any section site does it) so per-frame averages are right. */
    public static void frame(int frameNo) {
+      AmdSafe.frame(frameNo); // amdTrace: frame boundaries in the GL trace
       if (frameNo != lastFrame) {
          lastFrame = frameNo;
          frames++;

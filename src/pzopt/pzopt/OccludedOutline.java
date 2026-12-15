@@ -509,6 +509,8 @@ public final class OccludedOutline {
          if (atlasCount > 0) {
             drawAtlasHidden();
          }
+         // amdDepthCopy: the stencil read from a copy taken after the hidden atlas marked it (the scene's own is tested below)
+         stencilTex = AmdSafe.fresh(fbo, stencilTex);
          // the contour: hidden pixels (S without V) with a pixel outside every silhouette within the width
          GL13.glActiveTexture(GL13.GL_TEXTURE1);
          GL33.glBindSampler(1, 0);
@@ -691,7 +693,9 @@ public final class OccludedOutline {
       uniform sampler2D depth;
       uniform vec3 depthRange; // near, far, slack
       in vec2 uv;
+      out vec4 alphaOut; // colour writes are masked off; the game leaves GL_ALPHA_TEST on and AMD's Windows driver crashes without a colour output 0
       void main() {
+          alphaOut = vec4(1.0);
           float d = texture(depth, uv).r;
           if (texture(diffuse, uv).a < 0.01 || d <= 0.0) discard;
           gl_FragDepth = mix(depthRange.x, depthRange.y, d) - depthRange.z;

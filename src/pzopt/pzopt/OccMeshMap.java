@@ -101,7 +101,8 @@ final class OccMeshMap {
 
    static final String DEPTH_FRAG = String.join("\n",
       "#version 430",
-      "void main() {}",
+      "layout(location = 0) out vec4 alphaOut;", // the game leaves GL_ALPHA_TEST on: with no colour output 0 to test, AMD's Windows driver crashes (atio6axx+0xc0ead5)
+      "void main() { alphaOut = vec4(1.0); }",
       "");
 
    static final String CROWN_FRAG = String.join("\n",
@@ -109,11 +110,11 @@ final class OccMeshMap {
       "flat in float vS;",
       "flat in float vDen;",
       "in float vC;",
-      "layout(location = 0) out float oTau;",
+      "layout(location = 0) out vec4 oTau;", // R32F; alpha 1 for the alpha test the game leaves on (a float output's alpha is undefined)
       "layout(location = 1) out float oTop;",
       "layout(location = 2) out float oBot;",
       "void main() {",
-      "   oTau = vS * vDen * vC;",
+      "   oTau = vec4(vS * vDen * vC, 0.0, 0.0, 1.0);",
       "   oTop = vS > 0.0 ? vC : -1e9;",
       "   oBot = vS < 0.0 ? vC : 1e9;",
       "}",
@@ -218,10 +219,12 @@ final class OccMeshMap {
       }
       long t0 = System.nanoTime();
       try {
+         if (AmdSafe.tracing && prog == 0) AmdSafe.trace("meshmap init"); // amdTrace: the mesh map's steps
          if (prog == 0 && !init()) {
             failed = true;
             return false;
          }
+         if (AmdSafe.tracing) AmdSafe.trace("meshmap quad upload (" + (f.meshQuads.length / 4) + " quads)");
          if (quadTex(f.meshQuads, f.meshSerial) == 0) {
             return false;
          }
@@ -248,11 +251,14 @@ final class OccMeshMap {
             zombie.core.opengl.GLStateRenderThread.DepthMask.set(true);
             zombie.core.opengl.GLStateRenderThread.DepthFunc.set(GL11.GL_LESS);
             zombie.core.opengl.GLStateRenderThread.ColorMask.set(false, false, false, false);
+            if (AmdSafe.tracing) AmdSafe.trace("meshmap clear depth " + res + "^2");
             GL11.glClearDepth(1.0);
             GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            if (AmdSafe.tracing) AmdSafe.trace("meshmap solids draw (" + quads * 12 + " vertices)");
             draw(prog, uP, f, false);
             // the crowns: additive / max / min, no depth
             if (crowns) {
+               if (AmdSafe.tracing) AmdSafe.trace("meshmap crowns clear");
                GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, crownFbo);
                GL11.glViewport(0, 0, cres, cres);
                zombie.core.opengl.GLStateRenderThread.DepthTest.set(false);
@@ -268,6 +274,7 @@ final class OccMeshMap {
                GL40.glBlendEquationi(0, GL14.GL_FUNC_ADD);
                GL40.glBlendEquationi(1, GL14.GL_MAX);
                GL40.glBlendEquationi(2, GL14.GL_MIN);
+               if (AmdSafe.tracing) AmdSafe.trace("meshmap crowns draw (blend add / max / min)");
                draw(crownProg, uC, f, true);
                GL14.glBlendEquation(GL14.GL_FUNC_ADD);
                GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
@@ -284,6 +291,7 @@ final class OccMeshMap {
             zombie.core.SpriteRenderer.ringBuffer.restoreVbos = true;
             zombie.core.SpriteRenderer.ringBuffer.restoreBoundTextures = true;
          }
+         if (AmdSafe.tracing) AmdSafe.trace("meshmap done");
          builtKey = key;
          valid = true;
          renders++;

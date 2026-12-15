@@ -2047,10 +2047,10 @@ public final class CapsuleShadow {
             GL11.glGetFloatv(GL11.GL_VIEWPORT, this.viewportF);
             this.vpAge = 0;
          }
-         int depthTex = this.lastDepth;
-         if (depthTex == 0 || this.viewport[2] <= 0 || this.viewport[3] <= 0) {
+         if (this.lastDepth == 0 || this.viewport[2] <= 0 || this.viewport[3] <= 0) {
             return;
          }
+         int depthTex = AmdSafe.fresh(sceneFbo, this.lastDepth); // amdDepthCopy: not the depth of the framebuffer we draw into
          if (Config.DEV_AO_TIMING) {
             if (this.queries == null) {
                this.queries = new int[16];

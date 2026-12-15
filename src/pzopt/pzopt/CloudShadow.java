@@ -1043,7 +1043,8 @@ public final class CloudShadow {
          return code;
       }
       String tex = stock ? "texture2D" : "texture";
-      boolean bl = Config.CLOUD_BINDLESS && org.lwjgl.opengl.GL.getCapabilities().GL_ARB_bindless_texture;
+      // amdCloudNoBindless: AMD's Windows shader compiler died on the bindless composite (crash dump 2026-12-07): texture binds there
+      boolean bl = Config.CLOUD_BINDLESS && org.lwjgl.opengl.GL.getCapabilities().GL_ARB_bindless_texture && !AmdSafe.cloudNoBindless();
       // bindless: GLSL 4.00+ (the stock 1.20 composite as 4.20 compatibility: varying, texture2D and gl_FragColor stay)
       String head = bl ? (stock ? "#version 420 compatibility" : first) + "\n#extension GL_ARB_bindless_texture : require\n#define PZC_BINDLESS"
          + (Config.CLOUD_HANDLE_INTS ? "\n#define PZC_HANDLE_INTS" : "") : first;
