@@ -5,7 +5,7 @@ draw, `fogPass=false` stable), #114 (closed), Discord d4eh 2026-12-07 / 12-14 (R
 25212dd7 on 42.23): "disable god rays, fog and cloud shadows" and it runs. #101, #143 and #114 all fault at
 `atio6axx.dll+0xc0ead5`.
 
-## Status (2026-12-15): cause found by the tester, fixed
+## Status (2026-12-15): cause found by the tester, fixed, released (`b42.23.0-20261215-1158-a2c716a1`)
 
 d4eh (RX 9060 XT, driver 32.0.32029.2010) isolated the crash in a standalone LWJGL program and sent a patch:
 **AMD's Windows OpenGL driver crashes when a draw runs with `GL_ALPHA_TEST` enabled and a fragment shader that has no colour
