@@ -260,7 +260,7 @@ and a Jev-directed walk on the Riverside pier (6436,5186). Judged by `voxel-judg
   stays steady (0.2-0.3 luma a frame). Same in both voxel phases (snaps 8.2 / 8.6 per 100 frames, 30 dark drops per 3 s phase
   each) and the same in stock (56 dark drops / 800 frames, median 15 apart; car luma p10/p90 4/85 vs 4/76-79). Jev: flickers
   yes 0.88 / 0.90; cause vanilla 0.86 (voxel 0.07, other pzopt 0.05). `car-flicker.py` now also counts snaps (one-frame jumps
-  > 40 %) per second. Likely mechanism (not yet proven): the vehicle model takes its point lights from its square's result
+  > 40 %) per second. Mechanism (proven and fixed 2026-12-15, `vehicleLightHold`, docs/override-edits.md): the vehicle model takes its point lights from its square's result
   lights (`ModelManager.getSquareLighting`), its own headlight torches among them, positioned as of the native's last pass.
   **Uninstalled control** (maintainer: "do a control run with the mod uninstalled"; run `car-flick-uninstalled`, `--install
   stock`, 0 `[pzopt]` console lines): the drive redone in the harness Lua with the game's own calls (`--flag stock_drive=1`:
