@@ -2896,6 +2896,7 @@ public final class Config {
    public static final boolean HDR_WIN_FLIP = bool("hdrWinFlip", true); // Windows HDR: write the interop texture upside down (D3D rows run top-down); false if a driver maps it the other way
    public static final String HDR_DUMP_AT = string("hdrDumpAt", ""); // dev: seconds after the world is up at which frames are dumped (with the tune file's [sweep] sets), e.g. "20,35" // dev: tuning file re-read once a second (key=value lines, [sweep] sets for pzopt-hdr.req dumps)
    public static final String VEHICLE_SMOOTH = string("vehicleSmooth", "interp"); // off | interp | extrap: vehicles, their passengers and the driving camera drawn between / past the 100 Hz physics steps (pzopt.VehicleSmooth)
+   public static final boolean VEHICLE_LIGHT_HOLD = bool("vehicleLightHold", true); // a moving vehicle takes its light from where it was at the last lighting pass, eased over a pass (stock: the square it is on now, which at speed lies in the headlight beam of the last pass: the car flashes ~10 times a second) (pzopt.VehicleLight)
    public static final boolean DRIVE_CAMERA_LATE = bool("driveCameraLate", false); // the driving camera centred on the driver after the frame's vehicle update (stock: inside the player's update, before the car moved: the car jumps a physics step back and forth on screen)
    public static final boolean DRIVE_LOOK_SMOOTH = bool("driveLookSmooth", true); // the driving look-ahead kept fractional and paced by nanoTime (stock: whole pixels, currentTimeMillis steps) (pzopt.DriveCamera)
    public static final boolean FRAME_CLOCK_SMOOTH = bool("frameClockSmooth", false); // each frame simulates a whole number of display periods (median frame time) instead of the measured previous frame; the wall-clock difference fed back slowly (pzopt.FrameClock)
@@ -2903,6 +2904,7 @@ public final class Config {
    public static final boolean VSYNC_LOCK = bool("vsyncLock", false); // vsync on + a cap that divides the refresh: swap interval refresh/cap and a limiter 3 % faster, so vsync paces every frame (stock: the CPU limiter drifts against the vblank: 3+1 refresh pairs) (pzopt.VsyncLock)
    public static final int PHYSICS_STEP_HZ = integer("physicsStepHz", 100); // vehicle physics fixed step rate (stock 100 Hz); with physicsStepMode=frame the smallest rate a frame is split at
    public static final String PHYSICS_STEP_MODE = string("physicsStepMode", "fixed"); // fixed (stock: whole steps, remainder carried) | frame (each frame's time in equal steps, nothing carried)
+   public static final boolean DEV_VEHICLE_LIGHT = bool("devVehicleLight", false); // measurement: the light the player's vehicle is drawn with, per frame, and the floor light along its way per lighting pass -> pzopt-vehiclelight.out (pzopt.VehicleLightLog)
    public static final boolean DEV_DRIVE_JITTER = bool("devDriveJitter", false); // measurement: per-frame vehicle / camera / physics-step log pzopt-drivejitter.out (pzopt.DriveJitter, harness/drivejitter.py)
    public static final boolean DEV_SWAP_PROBE = bool("devSwapProbe", false); // measurement (f9-present): per-frame segments of Display.update (swap, poll events, focus query...) + /proc samples of the render thread / Xwayland / kwin in long segments -> pzopt-swapprobe.out (pzopt.SwapProbe)
    public static final int DEV_SWAP_PROBE_SAMPLE_US = integer("devSwapProbeSampleUs", 300); // devSwapProbe: a segment is sampled once it has lasted this long
@@ -3435,7 +3437,7 @@ public final class Config {
             "reflexSleep", "false", "reflexBoost", "false", "reflexCapFps", "0", "vblankLock", "false", "gpuMaxFrames", "0",
             "frameStartGate", "false", "vsyncAdaptive", "false", "cursorLatch", "false", "aimHoldMs", "150",
             "frameQueue", "false", "simRateHz", "0", "focusEvents", "false", "governor", "false"},
-         {"catDriveEnabled", "vehicleSmooth", "off", "driveCameraLate", "false", "driveLookSmooth", "false", "cameraScreenPixels", "false",
+         {"catDriveEnabled", "vehicleSmooth", "off", "driveCameraLate", "false", "driveLookSmooth", "false", "vehicleLightHold", "false", "cameraScreenPixels", "false",
             "physicsStepHz", "100", "physicsStepMode", "fixed", "wake", "false", "chunkHandoffDivisor", "0", "hotsaveStaged", "false",
             "hotsaveIntervalSec", "0", "chunkGridWidth", "0", "driveTreeCutaway", "true", "treeRebakeLazy", "false", "treeCutawayReach", "false",
             "handoffRecalcFast", "false", "propIdCache", "false", "slackWork", "false",

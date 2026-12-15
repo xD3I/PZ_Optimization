@@ -24,7 +24,7 @@ PzoptSettingsLayout = {
               } },
             { id = "drive", master = "catDriveEnabled", title = "Driving", blurb = "The car's stutter and rubber banding, and the world arriving at speed.",
               subs = {
-                { title = "Car smoothness", keys = { "vehicleSmooth", "driveCameraLate", "driveLookSmooth", "cameraScreenPixels",
+                { title = "Car smoothness", keys = { "vehicleSmooth", "driveCameraLate", "driveLookSmooth", "vehicleLightHold", "cameraScreenPixels",
                     "physicsStepHz", "physicsStepMode" } },
                 { title = "Chunk streaming", keys = { "parallel", "workers", "loadWorkers", "wake", "chunkHandoffDivisor", "handoffRecalcFast", "propIdCache", "slackWork",
                     "chunkHandoffCost", "chunkHandoffSlackMaxWait", "chunkHandoffForceAnyFrame", "chunkHandoffFrameBudgetUs",
@@ -339,7 +339,7 @@ PzoptSettingsLayout = {
         { "Boot", "load" }, { "World load", "load" },
     },
 
-    simple = { "presentPacing", "frameQueue", "vrr", "vrrCap", "inputLatch", "reflexSleep", "cursorLatch", "vehicleSmooth", "driveLookSmooth",
+    simple = { "presentPacing", "frameQueue", "vrr", "vrrCap", "inputLatch", "reflexSleep", "cursorLatch", "vehicleSmooth", "driveLookSmooth", "vehicleLightHold",
         "chunkGridWidth", "parallel", "driveTreeCutaway", "treesInChunkTexture", "windowsInChunkTexture", "bakeScheduler", "zoomRetain",
         "zoomEase", "persistentVbo", "bloodBake", "lightInfoChunkGate", "cutawayFast", "roofHideDebounceFrames", "fogPass", "rainTiles",
         "puddleCache", "animBonesParallel", "actionEvalParallel", "charDrawPrep", "zombieLodDynamic", "playerLosFast", "noLoadingScreen",

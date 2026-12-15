@@ -10383,3 +10383,14 @@ before the drawer runs: with `amdTrace` on (off by default since 2026-12-15; the
 `Zomboid/pzopt/gl-trace.txt` after a `glFinish`, so the file's last line names the pass a driver crash killed. Off, one static
 boolean read per drawer. The `FBORenderCell` window above is two queued drawers now (it ran on the game thread while the frame
 was recorded; the copies happen on the render thread).
+
+## The car flashing at night at speed (2026-12-15, `vehicleLightHold`)
+
+`ModelSlotRenderData.initModel` (vehicle branch): after `square.interpolateLight`, `pzopt.VehicleLight.frame` may replace
+the ambient and hands out the vehicle's lights (`pzoptLights`), which `init` then reads instead of
+`VehicleModelInstance.getLights()`. Stock lights the model with the square the car is on this frame, but the lighting engine
+recomputes the squares only ~10 times a second, headlights included: from ~60 km/h the car drives into the beam of the last
+pass, climbs to full brightness and drops back in one frame at the next pass (stock does it too: 182 drops in 19 s at
+90-120 km/h). With the key on, a vehicle that moved more than 0.3 squares over the last pass takes its light from where it
+stood when the pass landed and eases to it over a pass; slower ones keep the stock light. `devVehicleLight` writes
+`pzopt-vehiclelight.out` (drawn and stock ambient per frame, the floor light along the car's way per pass).
