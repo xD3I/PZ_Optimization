@@ -52,11 +52,19 @@ LINE = re.compile(r"^\s+line (\d+): (\d+)$")
 
 
 def javap(classpath, classes):
-    out = subprocess.run(["javap", "-c", "-p", "-l", "-cp", classpath] + classes,
-                         capture_output=True, text=True)
-    if out.returncode != 0 and not out.stdout:
-        sys.exit(f"javap failed: {out.stderr.strip()}")
-    return out.stdout
+    # in batches: Windows refuses a command line over 32,767 characters
+    text, batch, size = [], [], 0
+    for i, c in enumerate(classes):
+        batch.append(c)
+        size += len(c) + 3
+        if size > 20000 or i == len(classes) - 1:
+            out = subprocess.run(["javap", "-c", "-p", "-l", "-cp", classpath] + batch,
+                                 capture_output=True, text=True)
+            if out.returncode != 0 and not out.stdout:
+                sys.exit(f"javap failed: {out.stderr.strip()}")
+            text.append(out.stdout)
+            batch, size = [], 0
+    return "".join(text)
 
 
 def norm_decl(decl):
@@ -241,7 +249,7 @@ def main():
     for root, _, names in os.walk(a.stock):
         for n in names:
             if n.endswith(".class"):
-                files.append(os.path.relpath(os.path.join(root, n), a.stock)[:-6].replace("/", "."))
+                files.append(os.path.relpath(os.path.join(root, n), a.stock)[:-6].replace(os.sep, "."))
     files.sort()
     if a.only:
         files = [f for f in files if f.split("$")[0] in a.only]
@@ -290,6 +298,9 @@ def main():
         for t, n in sorted(gained.items()):
             print(f"    override only: {n} x {t}")
     print(f"bytecode audit: {checked} unedited methods compared, {skipped} edited skipped, {len(bad)} mismatches")
+    if checked + skipped == 0:
+        print("bytecode audit: nothing was compared, the audit proves nothing")
+        return 1
     return 1 if bad else 0
 
 

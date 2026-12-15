@@ -101,7 +101,8 @@ final class OccMeshMap {
 
    static final String DEPTH_FRAG = String.join("\n",
       "#version 430",
-      "void main() {}",
+      "layout(location = 0) out vec4 alphaOut;", // the game leaves GL_ALPHA_TEST on: with no colour output 0 to test, AMD's Windows driver crashes (atio6axx+0xc0ead5)
+      "void main() { alphaOut = vec4(1.0); }",
       "");
 
    static final String CROWN_FRAG = String.join("\n",
@@ -109,11 +110,11 @@ final class OccMeshMap {
       "flat in float vS;",
       "flat in float vDen;",
       "in float vC;",
-      "layout(location = 0) out float oTau;",
+      "layout(location = 0) out vec4 oTau;", // R32F; alpha 1 for the alpha test the game leaves on (a float output's alpha is undefined)
       "layout(location = 1) out float oTop;",
       "layout(location = 2) out float oBot;",
       "void main() {",
-      "   oTau = vS * vDen * vC;",
+      "   oTau = vec4(vS * vDen * vC, 0.0, 0.0, 1.0);",
       "   oTop = vS > 0.0 ? vC : -1e9;",
       "   oBot = vS < 0.0 ? vC : 1e9;",
       "}",

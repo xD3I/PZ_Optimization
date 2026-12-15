@@ -678,7 +678,9 @@ public final class OccludedOutline {
       uniform sampler2D depth;
       uniform vec3 depthRange; // near, far, slack
       in vec2 uv;
+      out vec4 alphaOut; // colour writes are masked off; the game leaves GL_ALPHA_TEST on and AMD's Windows driver crashes without a colour output 0
       void main() {
+          alphaOut = vec4(1.0);
           float d = texture(depth, uv).r;
           if (texture(diffuse, uv).a < 0.01 || d <= 0.0) discard;
           gl_FragDepth = mix(depthRange.x, depthRange.y, d) - depthRange.z;

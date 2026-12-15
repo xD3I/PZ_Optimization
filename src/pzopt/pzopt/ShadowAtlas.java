@@ -499,7 +499,9 @@ public final class ShadowAtlas {
 
    private static final String CLEAR_FRAG = String.join("\n",
       "#version 140",
+      "out vec4 alphaOut;", // the game leaves GL_ALPHA_TEST on: with no colour output 0 to test, AMD's Windows driver crashes (atio6axx+0xc0ead5)
       "void main() {",
+      "   alphaOut = vec4(1.0);",
       "}");
 
    /**

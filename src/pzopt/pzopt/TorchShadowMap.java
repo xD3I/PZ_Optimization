@@ -1643,7 +1643,9 @@ public final class TorchShadowMap {
 
    static final String CELL_FRAG = String.join("\n",
       "#version 330",
+      "layout(location = 0) out vec4 alphaOut;", // the game leaves GL_ALPHA_TEST on: with no colour output 0 to test, AMD's Windows driver crashes (atio6axx+0xc0ead5)
       "void main() {",
+      "   alphaOut = vec4(1.0);",
       "}");
 
    /** pplShadowFilter=evsm | msm: the cell's moments (3: EVSM, warps 40 / 5; 4: raw 4 moments for Hamburger MSM). */

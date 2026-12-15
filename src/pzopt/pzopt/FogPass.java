@@ -777,7 +777,7 @@ public final class FogPass {
 
       private boolean initPrograms() {
          this.fogProgram = link(FOG_VERT, Config.DEV_FOG_FLAT ? FOG_FRAG_FLAT : FOG_FRAG, new String[] {"aPosition", "aRect", "aExtra"}, null);
-         this.downProgram = link(QUAD_VERT, DOWN_FRAG, new String[] {"aPosition"}, new String[] {null, "maxDepth"});
+         this.downProgram = link(QUAD_VERT, DOWN_FRAG, new String[] {"aPosition"}, new String[] {"alphaOut", "maxDepth"});
          this.compositeProgram = link(QUAD_VERT, COMPOSITE_FRAG, new String[] {"aPosition"}, null);
          if (this.fogProgram == 0 || this.downProgram == 0 || this.compositeProgram == 0) {
             return false;
@@ -1036,8 +1036,10 @@ public final class FogPass {
       "uniform sampler2D SceneDepth;",
       "uniform vec4 blockInfo;", // pixels per fog texel in x and y, the scene depth's last viewport texel x and y
       "uniform vec2 blockOrigin;", // the viewport origin in the scene depth texture
+      "out vec4 alphaOut;", // the game leaves GL_ALPHA_TEST on: with no colour output 0 to test, AMD's Windows driver crashes (atio6axx+0xc0ead5)
       "out float maxDepth;",
       "void main() {",
+      "   alphaOut = vec4(1.0);",
       "   ivec2 t = ivec2(gl_FragCoord.xy);",
       "   int x0 = int(blockOrigin.x) + int(floor(float(t.x) * blockInfo.x));",
       "   int y0 = int(blockOrigin.y) + int(floor(float(t.y) * blockInfo.y));",

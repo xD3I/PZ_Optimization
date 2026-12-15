@@ -5,21 +5,53 @@ draw, `fogPass=false` stable), #114 (closed), Discord d4eh 2026-12-07 / 12-14 (R
 25212dd7 on 42.23): "disable god rays, fog and cloud shadows" and it runs. #101, #143 and #114 all fault at
 `atio6axx.dll+0xc0ead5`.
 
-## Status (2026-12-14, 20:00)
+## Status (2026-12-15): cause found by the tester, fixed
 
-| Crash | Cause found | Fix | Confirmed on AMD Windows |
-|---|---|---|---|
-| Cloud shadows on: dies while the world loads | AMD's shader compiler on the bindless cloud-patched chunk composite (crash dump) | `amdCloudNoBindless` | **yes** (d4eh, build 1: every load reached the world) |
-| God rays on: dies in the first world frame | the god rays' mesh map (`OccMeshMap.render`, `godRaysVis=mesh`, default since 52286a9f), its first draw (GL trace, build 2) | none yet; `godRaysVis=dda` is the candidate | waiting: d4eh tries `godRaysVis=dda` |
-| Fog pass (#143) | reading the scene depth while drawing into it (suspected) | `amdDepthCopy` | not yet: build 1 turned its copy off on a stale GL error (fixed in build 2) |
-| Sun shadows (#101) | unclear: capsule shadows + the depth copy ran fine in d4eh's build-2 trace | — | d4eh had played with sun shadows on and god rays / fog / clouds off |
-| God rays + fog off, ~4 s in (build 1, 13-55) | unknown; maybe one of the new switches (DEPTH32F / copy) | — | waiting: d4eh's god-rays-off run with the trace |
+d4eh (RX 9060 XT, driver 32.0.32029.2010) isolated the crash in a standalone LWJGL program and sent a patch:
+**AMD's Windows OpenGL driver crashes when a draw runs with `GL_ALPHA_TEST` enabled and a fragment shader that has no colour
+output at location 0** (an empty shader, `gl_FragDepth` only, or outputs from location 1 on). The sprite renderer leaves the alpha
+test on (`glAlphaFunc(GL_GREATER, 0)`), and these passes drew that way:
 
-Builds: pre-release 1 `amd-test-e5280432-20261214` (replaced), pre-release 2 `amd-test-513d7487-20261214` (switches + GL trace).
-GitHub: test-build comments on #101 / #143 (17:34, still point at build 1), no replies; build 2 zip downloaded 3 times.
-Next: d4eh's `godRaysVis=dda` and god-rays-off results, then build 3 = god rays on `dda` automatically on AMD + Windows, finer
-trace marks inside `OccMeshMap.render` (buffer upload, solid draw, crown draw) to fix the mesh path itself, and whatever the
-god-rays-off trace shows; then keep only the switches that matter, merge, release.
+| Pass | Shader | Colour output before | Found by | Seen as |
+|---|---|---|---|---|
+| Sun shadow atlas, tile clear | `ShadowAtlas.CLEAR_FRAG` | none | tester | trace ends at `ShadowAtlas$Flush` (#101) |
+| God rays mesh map, solids | `OccMeshMap.DEPTH_FRAG` | none | tester | trace ends at `godrays meshmap` |
+| Fog, depth downsample | `FogPass.DOWN_FRAG` | location 1 only | tester | very likely #143 (first fog draw) |
+| Torch shadow map | `TorchShadowMap.CELL_FRAG` | none | tester | not seen in a trace |
+| Target outline, far crowd's hidden parts | `OccludedOutline.ATLAS_FRAG` | none (`gl_FragDepth`) | our scan afterwards | not reported |
+
+Fix: each shader writes `vec4(1.0)` to output 0, which passes the alpha test; the target has no colour buffer there, or colour
+writes are masked, so nothing more is drawn. The mesh map's crowns (`CROWN_FRAG`) wrote a lone float, whose alpha is undefined; it
+writes alpha 1 now. `Ssr.MOVING_FRAG` has no output either, but its pass switches the alpha test off. `tests/pzopt/FragmentOutputTest`
+fails the test run when a fragment shader constant has no colour output 0 (it names all five on the code before the fix).
+
+Evidence from the tester: standalone, the four original shaders crash and the fixed ones run, two rounds each; 15 of the 16 latest game
+crashes in their event log are at `+0xc0ead5`, the 16th at `+0x1f4ac1b` (the cloud shadow compiler crash, separate). In the game,
+the fixed build with `godRaysVis` and `sunShadowMeshes` back at their defaults: 30,259 frames in about 6 minutes, normal exit, all four passes ran
+(fog for at most the last minute and a half).
+
+| Switch | Now | Why |
+|---|---|---|
+| `amdCloudNoBindless` | auto, keep | the separate crash in the driver's shader compiler; confirmed on build 1 |
+| `amdDepth32f`, `amdDepthCopy` | auto, probably not needed | guesses at the crash explained above; every tester run so far had them on. Turn the default off once an AMD Windows player ran with both `off` |
+| `amdTrace` | off by default (was auto) | it called `glFinish` before every pass for the first 60 s; `amdTrace=on` brings it back |
+
+Before / after on the desktop (RTX 4090, 5120x2160, uncapped, spinning S:450 route, runs `amdalpha2-{base,fix}-{day,night}`, one run each):
+
+| Scene | fps before | fps after | p99 before | p99 after |
+|---|---|---|---|---|
+| Day 15:00, heavy fog, max zoom | 156.8 | 166.9 | 17.1 ms | 17.5 ms |
+| Night 01:00, torch, lamps, crowd=60 | 336.2 | 336.4 | 7.9 ms | 8.0 ms |
+
+GPU per draw is unchanged (torch map 207.0 / 207.6 us by day, 214.9 / 215.3 at night; fog 297.2 / 295.5; outline 14.0 / 14.3 and 13.6 / 12.9), fog, torch
+shadow and lamps look the same in recording frames, and the mesh map, sun atlas, torch map and outline passes all ran without a
+failure line. The first launch compiles the changed shaders once.
+
+Not confirmed yet: the outline fix on AMD Windows, a second AMD card (#101, #114, #143), and the two depth switches off.
+Also fixed from the report: `scripts/bytecode-audit.py` compared 0 methods on Windows and passed (path separator, command line
+length); it now works in batches and fails when it compared nothing.
+
+The sections below are the investigation as it went; their guesses at the cause (feedback loop, 24-bit depth) are superseded.
 
 ## What the logs and the dump show
 

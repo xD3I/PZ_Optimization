@@ -11,7 +11,12 @@ import zombie.core.SpriteRenderer;
 import zombie.core.textures.TextureDraw;
 
 /**
- * Work-arounds for AMD's OpenGL driver on Windows (2026-12-14, issues #101 / #143, Discord reports of RX 9060 XT / 7900 XTX /
+ * The crash at {@code atio6axx.dll+0xc0ead5} was none of the causes guessed below (d4eh, 2026-12-15): the driver dies on a draw with
+ * GL_ALPHA_TEST on (the sprite renderer leaves it on) and a fragment shader without a colour output 0. The depth-only shaders
+ * write alpha 1 now; {@code FragmentOutputTest} keeps every fragment shader that way. amdDepth32f / amdDepthCopy were aimed at that
+ * same crash; amdCloudNoBindless works around another one, in the driver's shader compiler.
+ *
+ * <p>Work-arounds for AMD's OpenGL driver on Windows (2026-12-14, issues #101 / #143, Discord reports of RX 9060 XT / 7900 XTX /
  * 9070 XT): the game dies inside atio6axx.dll (0xc0000005, offset 0xc0ead5 on driver 32.0.32029.2010) at the first frame
  * of sun shadows, of the fog pass or of the god rays, and during the world load with cloud shadows. No AMD card on Windows
  * here: each switch below is a guess at one cause, on by default only on AMD + Windows (auto), so a player can bisect them
@@ -288,7 +293,7 @@ public final class AmdSafe {
    // ------------------------------------------------------------------------------------------------ the GL trace
 
    /**
-    * amdTrace (auto = AMD on Windows): for the first amdTraceSeconds of the world, every pzopt GPU pass (each pzopt drawer the
+    * amdTrace (off by default; auto = AMD on Windows): for the first amdTraceSeconds of the world, every pzopt GPU pass (each pzopt drawer the
     * render thread runs, each GPU section of the frame, each god rays stage, each depth copy) first waits for the GPU to finish
     * what came before (glFinish) and then writes its name to {@code Zomboid/pzopt/gl-trace.txt}, unbuffered. The driver kills
     * the game without a Java trace; the file's last line is the pass that was running (its CPU calls or, with the next
