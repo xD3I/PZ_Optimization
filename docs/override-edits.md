@@ -10438,3 +10438,13 @@ which are all those no camera has come near, must stay on the workers. A lock or
 first dresses in thread order and has to cover every dressing caller, the second needs four more overridden classes and
 leaves the spawn counts racing. `tests/pzopt/ZombieDressRaceTest` runs real undressed zombies through the combined
 dispatch (fails in its first frame without the check) and pins IsoZombie's dressing callers.
+
+## The ripples' zombie hook ran with the ripples off (2026-12-17, pzopt.Ripples, no change in an override)
+
+`Ripples.zombieUpdated` (called at the end of `IsoZombie.update`) asked `fc - armedFrame > 2` with `armedFrame = Integer.MIN_VALUE` for
+"not armed": the subtraction overflows to a negative number, so the stride check ran for every zombie, with `ripples` off (the default) and
+with `entityUpdateParallel` on the frame workers. Each stride asked `IsoGridSquare.getPuddlesInGround`, and the game's
+`IsoPuddlesCompute.computePuddle` keeps its vectors in static lists: several workers at once threw `IndexOutOfBoundsException`,
+`UpdateBatch` switched `entityUpdateParallel` off for the rest of the session (3 of about 50 recorded storm runs of a minute), and the
+puddle level kept on the square could be wrong. Now `armed(fc, armedFrame)` asks for MIN_VALUE by itself (`RipplesTest`). With the ripples
+on and `entityUpdateParallel` on, the zombies were checked twice (hook and scan); the scan on the game thread is what stays, as intended.
