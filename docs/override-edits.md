@@ -836,6 +836,11 @@ case-insensitive comparisons per item parameter. Both callers trim the key
 before calling, so the comparison semantics are the same. Verified with the
 `dumpItems` field dump (`pzopt.ScriptDump`) of every item script: identical
 with the switch on and off.
+2026-12-17: the 42.23 port (14525347) had taken over four new parameters only in
+`DoParam`, not in the switch: `AttachSound`, `DetachSound`, `StaticModelOn` and
+`ChamberRoundType` went to the items' mod data in every release since
+2026-12-14. Added; `ItemParamSwitchTest` compares the switch with the names in the
+jar's `DoParam`, so the next port fails the tests instead.
 
 ## zombie.core.PerformanceSettings (added 2026-09-19, frame limiter)
 

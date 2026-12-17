@@ -3453,6 +3453,14 @@ public final class Item extends GameEntityScript {
                   this.aimReleaseSound = StringUtils.discardNullOrWhitespace(val);
                   break;
                }
+               case "attachsound": { // pzopt: name added by the game in 42.23, was missing here
+                  this.attachSound = StringUtils.discardNullOrWhitespace(val); // pzopt
+                  break;
+               }
+               case "detachsound": { // pzopt: name added by the game in 42.23, was missing here
+                  this.detachSound = StringUtils.discardNullOrWhitespace(val); // pzopt
+                  break;
+               }
                case "equipsound": {
                   this.equipSound = StringUtils.discardNullOrWhitespace(val);
                   break;
@@ -3575,6 +3583,10 @@ public final class Item extends GameEntityScript {
                }
                case "weaponreloadtype": {
                   this.weaponReloadType = val;
+                  break;
+               }
+               case "chamberroundtype": { // pzopt: name added by the game in 42.23, was missing here
+                  this.chamberRoundtype = val; // pzopt
                   break;
                }
                case "insertallbulletsreload": {
@@ -4633,6 +4645,10 @@ public final class Item extends GameEntityScript {
                }
                case "staticmodel": {
                   this.staticModel = val.trim();
+                  break;
+               }
+               case "staticmodelon": { // pzopt: name added by the game in 42.23, was missing here
+                  this.staticModelOn = val.trim(); // pzopt
                   break;
                }
                case "worldstaticmodel": {
