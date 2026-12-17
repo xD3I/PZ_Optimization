@@ -1373,6 +1373,7 @@ PzoptOptionClasses = {
     pplPointLights = { "pzopt.PixelLight" },
     pplRemap = { "pzopt.PixelLight" },
     pplSeenEdge = { "pzopt.PixelLight" },
+    pplShadowBeamCull = { "pzopt.TorchShadowMap" },
     pplShadowBiasPct = { "pzopt.PixelLight" },
     pplShadowBoxGapPct = { "pzopt.TorchShadowMap" },
     pplShadowCasters = { "pzopt.OccMesh", "pzopt.TorchMeshCasters" },

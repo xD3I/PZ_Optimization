@@ -138,6 +138,14 @@ final class TorchMeshCasters {
       float du = eu / nu, dv = ev / nv;
       for (int j = 0; j < nv; j++) {
          for (int i = 0; i < nu; i++) {
+            if (c.coneSin != 0.0F) { // pplShadowBeamCull: a piece beside the beam shades nothing in it
+               float cx = x - c.lx + (kind == OccMesh.K_W ? 0.0F : (i + 0.5F) * du);
+               float cy = y - c.ly + (kind == OccMesh.K_FLOOR ? (j + 0.5F) * dv : kind == OccMesh.K_W ? (i + 0.5F) * du : 0.0F);
+               float size = kind == OccMesh.K_FLOOR ? (du + dv) * 0.5F : du * 0.5F; // at least its half diagonal
+               if (Math.abs(cx * c.coneY - cy * c.coneX) * c.coneCos - (cx * c.coneX + cy * c.coneY) * c.coneSin > size + 0.5F) {
+                  continue;
+               }
+            }
             if (c.meshN * 8 + 8 > c.mesh.length) {
                c.mesh = java.util.Arrays.copyOf(c.mesh, c.mesh.length * 2);
             }

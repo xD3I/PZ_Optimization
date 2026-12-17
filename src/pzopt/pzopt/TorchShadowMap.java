@@ -73,6 +73,9 @@ public final class TorchShadowMap {
       float z0; // the torch's floor (squares of height): pplShadowMapParam=planar projects onto it
       String dump; // devPplShadowDumpAt: a tag to dump this frame's map under
       float lx, ly, lz, range; // the torch: x, y relative to the origin square, z in squares of height; the map's range
+      boolean capped; // the torch reaches past pplShadowMapSquares: its shadows fade out over the range's last part
+      float aLo, aHi, sLo, sHi; // where casters can be: x - y and x + y from the torch (the texel rectangles scanned)
+      float coneX, coneY, coneCos, coneSin; // pplShadowBeamCull: the beam's sector (direction, its half angle); all 0: every direction
 
       void clear() {
          java.util.Arrays.fill(this.tex, 0, this.n, null);
@@ -92,7 +95,7 @@ public final class TorchShadowMap {
     * composite whose squares and levels come within the map's range of the torch, with their texel rectangle over that
     * range and their texel -> world mapping (the composite's placement of the texture, FBORenderChunk.renderInWorldMainThread).
     */
-   static void collect(Casters c, ArrayList<FBORenderChunk> list, int playerIndex, int ox, int oy, float d0, float lx, float ly, float lzLevel, float lh, float reach) {
+   static void collect(Casters c, ArrayList<FBORenderChunk> list, int playerIndex, int ox, int oy, float d0, float lx, float ly, float lzLevel, float lh, float reach, float dirX, float dirY, float dot) {
       c.clear();
       if (!ENABLED) {
          return;
@@ -106,12 +109,21 @@ public final class TorchShadowMap {
             dumpNext++;
          }
       }
-      float range = Math.min(reach + 1.0F, Config.PPL_SHADOW_MAP_SQUARES);
+      // the map reaches as far as the torch lights (measured along the floor; the map's distances run from the lens to a spot
+      // up to a level, 2.45 squares, higher or lower). It ended at 12 squares whatever the torch (2026-10-26 .. 2026-12-17)
+      // and a hand torch lights 15: every longer shadow was cut off on a circle 12 squares round the player. Dev cost bit
+      // SM_RANGE_12: that old limit
+      float full = (float)Math.sqrt(reach * reach + 6.0F) + 0.1F;
+      boolean old = (PixelLight.costMask & PixelLight.SM_RANGE_12) != 0;
+      float range = old ? Math.min(reach + 1.0F, 10.0F) : Math.min(full, Config.PPL_SHADOW_MAP_SQUARES);
+      c.capped = !old && full > Config.PPL_SHADOW_MAP_SQUARES;
+      beam(c, dirX, dirY, old || (PixelLight.costMask & PixelLight.SM_NO_BEAM) != 0 ? -2.0F : dot);
       c.want = true;
       c.lx = lx;
       c.ly = ly;
       c.lz = (lzLevel + lh) * 2.4494897F;
-      c.range = range + 2.0F;
+      c.range = old ? range + 2.0F : range;
+      extent(c, old ? range * 1.41421356F : range);
       c.z0 = (float)Math.floor(lzLevel + 0.05F) * 2.4494897F;
       if (ISM) {
          return; // the casters are the scene depth's points, after the composite
@@ -158,7 +170,67 @@ public final class TorchShadowMap {
       cacheCheck(c);
    }
 
-   public static long offscreenCasters;
+   public static long offscreenCasters, beamSkipped;
+   private static final int SECTORS = 16;
+   private static final float BEAM_MARGIN = 0.75F; // squares beside the beam a cell still casts: a cell's box reaches 0.43 behind its front, the filter's taps 0.4; also covers the spill round the holder's feet (0.67)
+
+   /**
+    * The sector casters are taken from (pplShadowBeamCull): what is outside the beam never stands between the torch and a
+    * spot inside it, and outside the beam nothing is lit (PixelLight's pplTorch). The direction snaps to 1/16 turns and the
+    * half angle grows by half a step, so pplShadowMapCache keeps the map while the player turns inside one.
+    */
+   static void beam(Casters c, float dirX, float dirY, float dot) {
+      c.coneX = c.coneY = c.coneCos = c.coneSin = 0.0F;
+      if (!Config.PPL_SHADOW_BEAM_CULL || dot < -1.0F) { // (a lantern's dot is -2: all round)
+         return;
+      }
+      double step = 2.0 * Math.PI / SECTORS, a = Math.rint(Math.atan2(dirY, dirX) / step) * step;
+      double half = Math.acos(Math.min(1.0F, dot)) + step * 0.5;
+      if (half > Math.PI - 0.1) {
+         return;
+      }
+      c.coneX = (float)Math.cos(a);
+      c.coneY = (float)Math.sin(a);
+      c.coneCos = (float)Math.cos(half);
+      c.coneSin = (float)Math.sin(half);
+   }
+
+   /** The box in (x - y, x + y) round the torch that holds every caster: the range's circle, or the beam's sector of it with its margin. */
+   static void extent(Casters c, float range) {
+      float all = 1.41421356F * range;
+      c.aLo = -reachAlong(c, -1.0F, 1.0F, all);
+      c.aHi = reachAlong(c, 1.0F, -1.0F, all);
+      c.sLo = -reachAlong(c, -1.0F, -1.0F, all);
+      c.sHi = reachAlong(c, 1.0F, 1.0F, all);
+   }
+
+   /** How far casters go along (ex, ey) (both +-1), at most all. */
+   private static float reachAlong(Casters c, float ex, float ey, float all) {
+      if (c.coneSin == 0.0F) {
+         return all;
+      }
+      float along = (ex * c.coneX + ey * c.coneY) * 0.70710678F, across = (ey * c.coneX - ex * c.coneY) * 0.70710678F; // cos, sin of the angle to the beam
+      if (along >= c.coneCos) {
+         return all; // inside the sector
+      }
+      float edge = along * c.coneCos + Math.abs(across) * c.coneSin; // the nearer edge's share
+      return Math.min(all, Math.max(0.0F, edge * all) + 1.41421356F * BEAM_MARGIN / c.coneSin); // (the margin's corner behind the torch is margin / sin away)
+   }
+
+   /** Whether the chunk square (its corner x0, y0 from the torch) lies wholly beside the beam, 2 squares of overhang allowed. */
+   static boolean besideBeam(Casters c, float x0, float y0) {
+      if (c.coneSin == 0.0F || c.coneCos <= 0.0F) {
+         return false; // all round, or wider than a half turn: the cells' own test
+      }
+      float left = Float.MAX_VALUE, right = Float.MAX_VALUE;
+      for (int i = 0; i < 4; i++) {
+         float x = x0 + (i & 1) * 8.0F, y = y0 + (i >> 1) * 8.0F;
+         float along = (x * c.coneX + y * c.coneY) * c.coneSin, across = (x * c.coneY - y * c.coneX) * c.coneCos;
+         left = Math.min(left, across - along);
+         right = Math.min(right, -across - along);
+      }
+      return Math.max(left, right) > 2.0F + BEAM_MARGIN;
+   }
 
    /** One chunk texture as a caster when it comes within the map's range (false: it does not). */
    private static boolean addCaster(Casters c, FBORenderChunk rc, int ox, int oy, float d0, float lx, float ly, int level, float range, int camWX, int camWY) {
@@ -174,6 +246,10 @@ public final class TorchShadowMap {
       float x0 = rc.chunk.wx * 8 - ox, y0 = rc.chunk.wy * 8 - oy;
       float dx = Math.max(0.0F, Math.max(x0 - lx, lx - (x0 + 8.0F))), dy = Math.max(0.0F, Math.max(y0 - ly, ly - (y0 + 8.0F)));
       if (dx * dx + dy * dy > range * range) {
+         return false;
+      }
+      if (besideBeam(c, x0 - lx, y0 - ly)) {
+         beamSkipped++;
          return false;
       }
       Texture t = rc.getTexture();
@@ -199,8 +275,8 @@ public final class TorchShadowMap {
       double cC = (d0 - D0) / DPXY;
       // the range box round the torch in (x - y, x + y - 6z) over the texture's levels (a tall sprite up to a level and a
       // half above its top), then in texels
-      double aLo = lx - ly - 2.0 * range, aHi = lx - ly + 2.0 * range;
-      double bLo = lx + ly - 2.0 * range - 6.0 * (top + 1.5), bHi = lx + ly + 2.0 * range - 6.0 * min;
+      double aLo = lx - ly + c.aLo, aHi = lx - ly + c.aHi;
+      double bLo = lx + ly + c.sLo - 6.0 * (top + 1.5), bHi = lx + ly + c.sHi - 6.0 * min;
       double u0 = (aLo - cA) / kA, u1 = (aHi - cA) / kA, v0 = (bLo - cB) / kB, v1 = (bHi - cB) / kB;
       double uMin = Math.max(Math.min(u0, u1), Math.min(xs, xe)), uMax = Math.min(Math.max(u0, u1), Math.max(xs, xe));
       double vMin = Math.max(Math.min(v0, v1), Math.min(ys, ye)), vMax = Math.min(Math.max(v0, v1), Math.max(ys, ye));
@@ -212,6 +288,9 @@ public final class TorchShadowMap {
       double sqPerTexel = Math.abs(kA) / whw * 0.70710678;
       int cps = Config.PPL_SHADOW_MAP_CELLS_PER_SQUARE * ((PixelLight.costMask & PixelLight.SM_FINE) != 0 ? 2 : 1); // dev: twice as fine
       int cellT = Math.max(cell, Math.min(16, (int)Math.round(1.0 / (cps * sqPerTexel))));
+      if (dx * dx + dy * dy > 100.0F && (PixelLight.costMask & PixelLight.SM_NO_FAR) == 0) {
+         cellT = Math.min(16, cellT * 2); // a chunk 10 squares away and more: a cell still covers about as many map texels as a near one (its shadows fall in the torch's dim end)
+      }
       int ti0 = Math.max(0, (int)Math.floor(uMin * whw) - 1), ti1 = Math.min(whw - 1, (int)Math.ceil(uMax * whw) + 1);
       int tj0 = Math.max(0, (int)Math.floor(vMin * hhw) - 1), tj1 = Math.min(hhw - 1, (int)Math.ceil(vMax * hhw) + 1);
       int nx = (ti1 - ti0 + cellT - 1) / cellT, ny = (tj1 - tj0 + cellT - 1) / cellT;
@@ -258,7 +337,8 @@ public final class TorchShadowMap {
    private static void cacheCheck(Casters c) {
       boolean same = Config.PPL_SHADOW_MAP_CACHE && lastValid && c.dump == null && lastCm == PixelLight.costMask && last.n == c.n && last.lx == c.lx
          && last.meshSerial == c.meshSerial && last.meshN == c.meshN && last.casters == c.casters
-         && last.ly == c.ly && last.lz == c.lz && last.range == c.range && last.z0 == c.z0;
+         && last.ly == c.ly && last.lz == c.lz && last.range == c.range && last.z0 == c.z0
+         && last.coneX == c.coneX && last.coneY == c.coneY && last.coneCos == c.coneCos;
       for (int i = 0; same && i < c.n; i++) {
          same = last.tex[i] == c.tex[i] && last.chunk[i] == c.chunk[i] && last.cell[i] == c.cell[i];
          for (int j = 0; same && j < 4; j++) {
@@ -280,6 +360,9 @@ public final class TorchShadowMap {
       last.ly = c.ly;
       last.lz = c.lz;
       last.range = c.range;
+      last.coneX = c.coneX;
+      last.coneY = c.coneY;
+      last.coneCos = c.coneCos;
       last.z0 = c.z0;
       last.meshSerial = c.meshSerial;
       last.meshN = c.meshN;
@@ -529,7 +612,7 @@ public final class TorchShadowMap {
    // ------------------------------------------------------------------------------------------------ compute cells (GL 4.3)
 
    static int csProgram, csProgramM, compProgram, recBuf, cmdBuf, csVao;
-   private static final int[] cu = new int[9], du = new int[4], duM = new int[5];
+   private static final int[] cu = new int[10], du = new int[4], duM = new int[5];
    static final int CAP = 131072; // records (64 bytes each: 8 MB)
    private static final java.nio.IntBuffer CMD = org.lwjgl.BufferUtils.createIntBuffer(5);
 
@@ -545,7 +628,7 @@ public final class TorchShadowMap {
          compProgram = csProgram = csProgramM = 0;
          return false;
       }
-      String[] cn = {"Depth", "uRect", "uCell", "uCap", "uMapAB", "uMapC", "uLight", "uView", "uSmooth"};
+      String[] cn = {"Depth", "uRect", "uCell", "uCap", "uMapAB", "uMapC", "uLight", "uView", "uSmooth", "uBeam"};
       for (int i = 0; i < cn.length; i++) {
          cu[i] = GL20.glGetUniformLocation(compProgram, cn[i]);
       }
@@ -604,6 +687,7 @@ public final class TorchShadowMap {
       GL20.glUniform4f(cu[6], c.lx, c.ly, c.lz, 1.0F / c.range);
       GL20.glUniform4f(cu[7], cubeWiden, c.lz - c.z0, 1.0F, Config.PPL_SHADOW_BOX_GAP_PCT / 100.0F);
       GL20.glUniform1i(cu[8], Config.PPL_SHADOW_SMOOTH != ((PixelLight.costMask & PixelLight.SM_SMOOTH_FLIP) != 0) ? 1 : 0); // dev bit: the other way
+      GL20.glUniform4f(cu[9], c.coneX, c.coneY, c.coneCos, c.coneSin);
       GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, cmdBuf);
       GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, recBuf);
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
@@ -839,8 +923,16 @@ public final class TorchShadowMap {
          for (int i = 0; i < c.n; i++) {
             cells += (long)c.rect[i * 4 + 2] * c.rect[i * 4 + 3];
          }
-         Log.info(String.format(java.util.Locale.ROOT, "torch shadow map: dev dump %s: torch %.3f,%.3f,%.3f range %.2f, %d casters, %d cells, %d texels written, nearest %.4f",
-            f.getName(), c.lx, c.ly, c.lz, c.range, c.n, cells, written, mn));
+         int recs = -1; // the casting cells the compute pass listed (past CAP they are dropped)
+         if (cmdBuf != 0) {
+            int[] cmd = new int[5];
+            GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, cmdBuf);
+            GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, cmd);
+            GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
+            recs = cmd[1];
+         }
+         Log.info(String.format(java.util.Locale.ROOT, "torch shadow map: dev dump %s: torch %.3f,%.3f,%.3f range %.2f, %d casters, %d cells, %d casting (room for %d), %d texels written, nearest %.4f",
+            f.getName(), c.lx, c.ly, c.lz, c.range, c.n, cells, recs, CAP, written, mn));
       } catch (Throwable t) {
          Log.warn("torch shadow map: dev dump failed: " + t);
       }
@@ -908,7 +1000,7 @@ public final class TorchShadowMap {
       GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, 0);
       GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
       initCompute();
-      Log.info("torch shadow map: " + texW + "x" + texH + " " + (PARAM == 3 ? "planar (onto the torch's floor)" : PARAM == 2 ? "cube atlas" : PARAM == 1 ? "dual paraboloid" : "octahedral") + " map, cells of " + Config.PPL_SHADOW_MAP_CELL + " texels, range " + Config.PPL_SHADOW_MAP_SQUARES
+      Log.info("torch shadow map: " + texW + "x" + texH + " " + (PARAM == 3 ? "planar (onto the torch's floor)" : PARAM == 2 ? "cube atlas" : PARAM == 1 ? "dual paraboloid" : "octahedral") + " map, cells of " + Config.PPL_SHADOW_MAP_CELL + " texels, range at most " + Config.PPL_SHADOW_MAP_SQUARES
          + " squares, " + (compProgram != 0 ? "compute cells" : programG != 0 ? "geometry-shader cells" : "vertex-shader cells") + (Config.PPL_SHADOW_THICK_CORNER ? ", thickness per corner" : "") + ", filter " + Config.PPL_SHADOW_FILTER + ", cells " + Config.PPL_SHADOW_THICK_PCT / 100.0F + " squares thick at most" + (Config.PPL_SHADOW_THICK_AUTO ? " (from the surface's runs)" : "")
          + (ISM ? ", splatted from the scene depth" : ""));
       return true;
@@ -1510,6 +1602,7 @@ public final class TorchShadowMap {
       "uniform vec4 uMapAB;",
       "uniform vec4 uMapC;",
       "uniform vec4 uLight;",
+      "uniform vec4 uBeam;", // pplShadowBeamCull: the beam's direction, its half angle's cosine and sine (0: all round)
       "uniform int uSmooth;", // pplShadowSilhouette=smooth: the empty corners of an edge cell cut it as marching squares does
       "layout(std430, binding = 0) buffer Cmd { uint cmd[5]; };", // DrawElementsIndirectCommand: count, instanceCount, ...
       "layout(std430, binding = 1) writeonly buffer Rec { vec4 rec[]; };",
@@ -1542,13 +1635,17 @@ public final class TorchShadowMap {
       "   float wv = (vr + vl + 1.0) * float(s) * abs(uMapAB.z) * inv.y * 0.40824829 * sqrt(max(1.0 - pv * pv, 0.2));",
       "   return min(min(wu, wv), -uMapC.w);",
       "}",
+      "float beside(vec2 v) { return abs(v.x * uBeam.y - v.y * uBeam.x) * uBeam.z - dot(v, uBeam.xy) * uBeam.w; }", // squares beside the beam's edge (< 0: in it)
       // one corner of the tile into shared memory: its depth (2: empty) and, when the thickness comes from the runs, its thickness
       "void corner(ivec2 g, ivec2 base, int s, ivec2 sz, vec2 inv) {",
       "   ivec2 t = clamp(uRect.xy + (base + g) * s, ivec2(0), sz - 1);",
       "   float d = texelFetch(Depth, t, 0).r;",
       "   int k = g.y * 9 + g.x;",
       "   sD[k] = d < 0.99999 ? d : 2.0;",
-      "   sT[k] = uMapC.w < 0.0 && d < 0.99999 ? thickAt(t, d, s, sz, inv) : max(uMapC.w, 0.0);",
+      // no thickness (up to 32 fetches) for a corner whose cell is dropped anyway: a square and more past the range or the beam
+      "   vec3 w = world(t, uMapC.x - d * uMapC.y, inv) - uLight.xyz;",
+      "   bool gone = (length(w) - 1.0) * uLight.w > 1.0 || beside(w.xy) > " + (BEAM_MARGIN + 1.0F) + ";",
+      "   sT[k] = gone ? 0.0 : uMapC.w < 0.0 && d < 0.99999 ? thickAt(t, d, s, sz, inv) : max(uMapC.w, 0.0);",
       "}",
       "void main() {",
       "   int s = uCell;",
@@ -1576,7 +1673,7 @@ public final class TorchShadowMap {
       "   float Cf[4];",
       "   bool own[4];",
       "   bool onFloor = true;",
-      "   float dnear = 1e9;",
+      "   float dnear = 1e9, side = 1e9;",
       "   for (int i = 0; i < 4; i++) {",
       "      own[i] = d[i] < 1.5 && d[i] - front < uMapC.z;",
       "      Cf[i] = uMapC.x - (own[i] ? d[i] : front) * uMapC.y;",
@@ -1586,8 +1683,9 @@ public final class TorchShadowMap {
       "      wf[i] = world(c0 + off[i], Cf[i], inv) - uLight.xyz;",
       "      onFloor = onFloor && (!own[i] || wf[i].z + uView.y < " + FLOOR_EPS + ");",
       "      dnear = min(dnear, length(wf[i]));",
+      "      side = min(side, beside(wf[i].xy));",
       "   }",
-      "   if (onFloor || dnear * uLight.w >= 1.0) return;",
+      "   if (onFloor || dnear * uLight.w >= 1.0 || side > " + BEAM_MARGIN + ") return;",
       SMOOTH,
       "   float th[4];",
       "   float tsum = 0.0, tn = 0.0;",
@@ -1827,7 +1925,7 @@ public final class TorchShadowMap {
       param == 3 ? String.join("\n",
       // planar: the receiver projected from the torch onto the floor like the casters, its share of the drop the reference
       // (pplSmV.x: map texels per square on the floor; pcss reads as pcf)
-      "float pplMaskN(vec3 P, vec3 n) {",
+      "float pplMaskR(vec3 P, vec3 n) {",
       "   vec3 v0 = P * vec3(1.0, 1.0, PPL_LEVEL) - pplSmP.xyz;",
       "   if (v0.z > -0.02) return 1.0;",
       "   float ndl = clamp(dot(n, -normalize(v0)), 0.05, 1.0);",
@@ -1840,7 +1938,7 @@ public final class TorchShadowMap {
       "   float ref = r - (pplSmV.y + 0.5 * tx * tnt) / pplSmO.w;",
       FILTER_PICK.replace("pplSmPcss(uv, ref, d)", "pplSmPcf(uv, ref)").replace("pplSmSoft(uv, ref, d)", "pplSmPcf(uv, ref)"),
       "}") : String.join("\n",
-      "float pplMaskN(vec3 P, vec3 n) {",
+      "float pplMaskR(vec3 P, vec3 n) {",
       "   vec3 Pm = P * vec3(1.0, 1.0, PPL_LEVEL);",
       "   float d0 = length(Pm - pplSmP.xyz);",
       // slope-scaled: a surface the torch grazes moves further along its normal and takes more depth bias (a map texel
@@ -1854,6 +1952,12 @@ public final class TorchShadowMap {
       "   vec2 uv = pplSmUv(v);",
       "   float ref = (d - pplSmV.y - 0.5 * tx * tnt) * pplSmP.w;",
       FILTER_PICK,
-      "}"));
+      "}"),
+      // a torch reaching past pplShadowMapSquares: its shadows fade out before the map's end (pplSmC.x: 1 / the share of the
+      // range they fade over; huge: the map holds the whole reach)
+      "float pplMaskN(vec3 P, vec3 n) {",
+      "   float keep = clamp((1.0 - length(P.xy - pplSmP.xy) * pplSmP.w) * pplSmC.x, 0.0, 1.0);",
+      "   return keep > 0.0 ? mix(1.0, pplMaskR(P, n), keep) : 1.0;",
+      "}");
    }
 }
