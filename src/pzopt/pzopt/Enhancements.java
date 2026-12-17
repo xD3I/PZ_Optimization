@@ -30,7 +30,7 @@ final class Enhancements {
 
    /** Is this key one of the Enhancements tab's (as opposed to the Profiler tab's overlay keys)? */
    static boolean owns(String key) {
-      return key.startsWith("occluded") || key.startsWith("upscaler") || key.startsWith("dlss") || key.startsWith("fsr") || key.startsWith("dynRes") || key.startsWith("taau") || key.startsWith("hdr")
+      return key.startsWith("occluded") || key.equals("carOccupantRealtime") || key.startsWith("upscaler") || key.startsWith("dlss") || key.startsWith("fsr") || key.startsWith("dynRes") || key.startsWith("taau") || key.startsWith("hdr")
          || key.equals("ambientOcclusion") || key.startsWith("ao") || key.startsWith("sunShadow") || key.startsWith("reflection")
          || key.startsWith("darknessFloor") || key.startsWith("memory") || key.startsWith("colorGrading")
          || key.startsWith("moonShadow") || key.startsWith("cloud") || key.equals("pplTorchFeetGlow")
@@ -41,7 +41,7 @@ final class Enhancements {
    static void apply(String key) {
       switch (key) {
          case "fsrSharpnessPct", "upscalerObjectMv", "dlssWaterCurrent", "dlssWaterHistoryPct", "reflections", "reflectionStrengthPct", "reflectionPuddles", "reflectionsFlow", "reflectionsFlowPct",
-               "ripples", "ripplesMode", "ripplesStrengthPct", "ripplesVehicles", "ripplesPerSec", "ripplesRain", "ripplesWake", "ripplesRainPct", "bloodWet", "bloodWetMinutes", "bloodReflectPct", "bloodSheenPct", "bloodGlintPct", "occludedZombieOutlines", "occludedOutlineIgnorePlants",
+               "ripples", "ripplesMode", "ripplesStrengthPct", "ripplesVehicles", "ripplesPerSec", "ripplesRain", "ripplesWake", "ripplesRainPct", "bloodWet", "bloodWetMinutes", "bloodReflectPct", "bloodSheenPct", "bloodGlintPct", "occludedZombieOutlines", "occludedOutlineIgnorePlants", "carOccupantRealtime",
                "occludedOutlineWidth", "occludedOutlineColour", "occludedOutlineOpacityPct" -> {
             // read every frame
          }

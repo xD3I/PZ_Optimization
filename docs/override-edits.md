@@ -5970,6 +5970,9 @@ The glass program and the chassis-frame capture run only for the car's world dra
 VehicleModelCamera.instance`): the sun shadow pass draws the same car from the sun into its atlas, and with sun shadows on the
 glass was drawn there too (wasted) and the occupant was placed from the sun camera's frame.
 
+2026-12-17, no override edit: `carOccupantRealtime` (live, off by default) draws the tile every frame, and the pose check of the
+reused tile reads the bone matrices' translation (`m03 / m13 / m23`) instead of three zeros (findings, "In real time").
+
 ## Window tiles as a dark column (`pplWallEdge`, 2026-10-03; `pzopt.PixelLight`, no override; docs/findings-window-column-2026-10-03.md)
 
 - pixelLight blended a wall pixel with the square behind its wall wherever the native shares the corner colours across it:

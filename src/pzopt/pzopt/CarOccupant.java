@@ -34,6 +34,10 @@ import zombie.vehicles.BaseVehicle;
  * cabin ray-cast hit (seats, headrests, the dashboard in front of it hide it). One character draw a car (what the same
  * player costs on foot), no read of the world framebuffer, nothing per pixel outside the occupied cars' glass.
  *
+ * <p>A tile is reused between refreshes (drawn again when the pose moves, the car turns, the zoom changes, at least
+ * {@code carOccupantMinHz} times a second). {@code carOccupantRealtime}: drawn again every frame
+ * instead (under {@code simRateHz} every frame that ran a simulation step: nothing about them changes on the others).
+ *
  * <p>{@code stock}: the stock showPassenger path forced on (the model drawn into the world among the moving objects,
  * where the car's opaque glass covers it: an A/B baseline). {@code box}: the cabin ray-cast's dark torso box and head
  * ball (the first car glass release). {@code off}: no occupant at all.
@@ -46,7 +50,9 @@ public final class CarOccupant {
    static final int COLOR_UNIT = 10, DEPTH_UNIT = 13;
    static final String MODE = Config.CAR_OCCUPANT;
    private static volatile boolean failed;
-   private static long captured, tiles, frames, skippedNoModel, beginNs, passNs, renderNs, setupNs, waitNs, endNs;
+   private static long captured, tiles, frames, skippedNoModel, beginNs, renderNs, setupNs, waitNs, endNs;
+   // per mode (0 the reused tile, 1 drawn every frame): the passes and their render-thread time, the game thread's time in queue()
+   private static final long[] modeTiles = new long[2], modePassNs = new long[2], modeFrames = new long[2], modeQueueNs = new long[2];
 
    /** Is the impostor pass on (car glass on, mode impostor)? */
    public static boolean impostor() {
@@ -248,7 +254,12 @@ public final class CarOccupant {
       }
       Begin[] row = BEGINS[ring = (ring + 1) & 7];
       boolean sec = false;
-      long period = (f.skip & 8192) != 0 ? 0L : 1_000_000_000L / Math.max(1, Config.CAR_OCCUPANT_HZ);
+      boolean everyFrame = (f.skip & 8192) != 0; // dev: whatever changed or not
+      boolean realtime = everyFrame || Config.CAR_OCCUPANT_REALTIME || (f.skip & 32768) != 0; // a tile a frame, no pose compared
+      // under simRateHz the poses, the light and the people only change on a frame that ran a simulation step: the frames between
+      // show the same picture, moved with the car by the glass; so do a paused game's
+      boolean fresh = everyFrame || (!SimCap.activeNow() || SimCap.stepNow()) && !zombie.GameTime.isGamePaused();
+      long period = 1_000_000_000L / Math.max(1, Config.CAR_OCCUPANT_HZ);
       long now = System.nanoTime();
       float zoom = Core.getInstance().getZoom(playerIndex);
       for (Object o : f.probeIndex.keySet()) {
@@ -267,23 +278,27 @@ public final class CarOccupant {
          if (k == null) {
             continue; // every tile taken
          }
-         // a tile is drawn again carOccupantHz times a second (the pose moves on; at most 30 frames apart), at once when what it shows can no longer
+         // a tile is drawn again every frame (carOccupantRealtime), else up to carOccupantHz times a second (the pose moves on), at once when what it shows can no longer
          // be moved into place (the car turned or tilted, the zoom or the people changed); between, the glass shifts the
          // last tile by how far the car moved on screen
          v.jniTransform.getRotation(Q).normalize(); // (Transform.getRotation hands out an unnormalised quaternion)
          boolean turned = Math.abs(Q.x * k.q[0] + Q.y * k.q[1] + Q.z * k.q[2] + Q.w * k.q[3]) < TURN_COS; // (the reprojection is exact up to the parallax of a turn)
          // the pose: the occupants' bones against the drawn tile's (a still driver is drawn carOccupantMinHz times a second,
          // one turning the wheel up to carOccupantHz)
-         boolean moved = poseMoved(v, seats, k);
+         boolean moved = realtime || poseMoved(v, seats, k);
          long since = now - k.drawnNs;
-         boolean due = k.drawnAt < 0L || turned || zoom != k.zoom || drawn != k.people || since >= MIN_PERIOD || f.serial - k.drawnAt > 120
-               || since >= period - 500_000L && (moved || period == 0L);
+         boolean due = realtime && fresh || k.drawnAt < 0L || turned || zoom != k.zoom || drawn != k.people || since >= MIN_PERIOD || f.serial - k.drawnAt > 120
+               || !realtime && since >= period - 500_000L && moved;
          if (!due) {
             reused++;
             continue;
          }
-         why[k.drawnAt < 0L ? 0 : turned ? 1 : zoom != k.zoom ? 2 : drawn != k.people ? 3 : since >= MIN_PERIOD ? 4 : 5]++;
-         savePose(v, seats, k);
+         why[realtime ? 6 : k.drawnAt < 0L ? 0 : turned ? 1 : zoom != k.zoom ? 2 : drawn != k.people ? 3 : since >= MIN_PERIOD ? 4 : 5]++;
+         if (!realtime) {
+            savePose(v, seats, k);
+         } else if (k.pose.length != 0) {
+            k.pose = new float[0]; // (switched off again: the first reused frame compares against no pose and draws)
+         }
          if (turned && Config.INSTRUMENT && why[1] % 3000 == 1) {
             Log.info(String.format(java.util.Locale.ROOT, "car occupant: dev turned: q now %.5f %.5f %.5f %.5f, then %.5f %.5f %.5f %.5f, frames %d, angle y %.2f", Q.x, Q.y, Q.z, Q.w, k.q[0], k.q[1], k.q[2], k.q[3], f.serial - k.drawnAt, v.getAngleY()));
          }
@@ -300,6 +315,7 @@ public final class CarOccupant {
             GpuSections.begin(CarGlass.section("carOccupant"));
          }
          Begin b = row[k.slot];
+         b.mode = realtime ? 1 : 0;
          b.set(v, k.slot, f.serial, playerIndex, (f.skip & 4096) != 0 ? 50 : Config.CAR_OCCUPANT_SCALE_PCT);
          for (int i = 0; i < seats; i++) {
             IsoGameCharacter c = v.getCharacter(i);
@@ -320,8 +336,64 @@ public final class CarOccupant {
       if (sec) {
          GpuSections.end(CarGlass.section("carOccupant"));
       }
+      modeFrames[realtime ? 1 : 0]++;
+      modeQueueNs[realtime ? 1 : 0] += System.nanoTime() - now;
       if (++frames % 1200L == 130L) {
          Log.info(stats());
+      }
+      if (Config.DEV_CAR_OCCUPANT_POSE_LOG) {
+         poseLog(f);
+      }
+   }
+
+   private static float[] logPose = new float[0];
+   private static long logPoseNs;
+
+   /** dev (devCarOccupantPoseLog): each 0.5 s the first occupant's action state, playing tracks and the bones that moved most. */
+   private static void poseLog(CarGlass.Frame f) {
+      long now = System.nanoTime();
+      if (now - logPoseNs < 500_000_000L) {
+         return;
+      }
+      for (Object o : f.probeIndex.keySet()) {
+         BaseVehicle v = (BaseVehicle)o;
+         for (int i = 0; i < v.getMaxPassengers(); i++) {
+            IsoGameCharacter c = v.getCharacter(i);
+            if (!drawable(c, v) || c.getAnimationPlayer() == null) {
+               continue;
+            }
+            logPoseNs = now;
+            zombie.core.skinnedmodel.animation.AnimationPlayer ap = c.getAnimationPlayer();
+            int n = ap.getModelTransformsCount();
+            float[] p = new float[n * 3];
+            int moved = 0, worst = -1;
+            float max = 0F;
+            for (int b = 0; b < n; b++) {
+               org.lwjgl.util.vector.Matrix4f m = ap.getModelTransformAt(b);
+               if (m == null) {
+                  continue;
+               }
+               p[b * 3] = m.m03;
+               p[b * 3 + 1] = m.m13;
+               p[b * 3 + 2] = m.m23;
+               if (logPose.length == p.length) {
+                  float d = Math.abs(p[b * 3] - logPose[b * 3]) + Math.abs(p[b * 3 + 1] - logPose[b * 3 + 1]) + Math.abs(p[b * 3 + 2] - logPose[b * 3 + 2]);
+                  moved += d > 0.002F ? 1 : 0;
+                  if (d > max) {
+                     max = d;
+                     worst = b;
+                  }
+               }
+            }
+            logPose = p;
+            StringBuilder sb = new StringBuilder();
+            for (zombie.core.skinnedmodel.animation.AnimationTrack t : ap.getMultiTrack().getTracks()) {
+               sb.append(' ').append(t.getName()).append(String.format(java.util.Locale.ROOT, "@%.2f*%.2f", t.getCurrentTrackTime(), t.getBlendWeight()));
+            }
+            Log.info(String.format(java.util.Locale.ROOT, "car occupant: dev pose: state %s, action %s, %d of %d bones moved, most bone %d by %.3f, tracks%s", c.getActionContext().getCurrentStateName(),
+                  c.getVariableString("PerformingAction"), moved, n, worst, max, sb));
+            return;
+         }
       }
    }
 
@@ -337,7 +409,9 @@ public final class CarOccupant {
    private static final long MIN_PERIOD = 1_000_000_000L / Math.max(1, Config.CAR_OCCUPANT_MIN_HZ);
    private static final float POSE_EPS = Config.CAR_OCCUPANT_POSE_EPS_PCT / 100F;
 
-   /** Has any occupant bone moved more than carOccupantPoseEpsPct (model units) since the tile was drawn? */
+   /** Has any occupant bone moved more than carOccupantPoseEpsPct (model units) since the tile was drawn? (The game's
+    *  bone matrices carry their translation in m03 / m13 / m23: up to 2026-12-17 this read m30.., always 0, so a moving
+    *  occupant was only redrawn by carOccupantMinHz.) */
    private static boolean poseMoved(BaseVehicle v, int seats, Keep k) {
       int o = 0;
       for (int i = 0; i < seats; i++) {
@@ -352,7 +426,7 @@ public final class CarOccupant {
             if (m == null) {
                continue;
             }
-            if (o + 3 > k.pose.length || Math.abs(m.m30 - k.pose[o]) > POSE_EPS || Math.abs(m.m31 - k.pose[o + 1]) > POSE_EPS || Math.abs(m.m32 - k.pose[o + 2]) > POSE_EPS) {
+            if (o + 3 > k.pose.length || Math.abs(m.m03 - k.pose[o]) > POSE_EPS || Math.abs(m.m13 - k.pose[o + 1]) > POSE_EPS || Math.abs(m.m23 - k.pose[o + 2]) > POSE_EPS) {
                return true;
             }
          }
@@ -381,9 +455,9 @@ public final class CarOccupant {
          for (int b = 0, m = ap.getModelTransformsCount(); b < m; b++, o += 3) {
             org.lwjgl.util.vector.Matrix4f t = ap.getModelTransformAt(b);
             if (t != null) {
-               k.pose[o] = t.m30;
-               k.pose[o + 1] = t.m31;
-               k.pose[o + 2] = t.m32;
+               k.pose[o] = t.m03;
+               k.pose[o + 1] = t.m13;
+               k.pose[o + 2] = t.m23;
             }
          }
       }
@@ -395,7 +469,7 @@ public final class CarOccupant {
    private static final boolean[] SLOT_USED = new boolean[SLOTS];
    private static final org.joml.Quaternionf Q = new org.joml.Quaternionf();
    private static long reused;
-   private static final long[] why = new long[6]; // new, turned, zoom, people, 30 frames, the refresh period
+   private static final long[] why = new long[7]; // new, turned, zoom, people, the slowest refresh, the pose, every frame (real time)
    private static final float TURN_COS = (float)Math.cos(Math.toRadians(Config.CAR_OCCUPANT_TURN_DEG) / 2.0);
 
    private static Keep keep(BaseVehicle v, long serial, int player) {
@@ -556,7 +630,7 @@ public final class CarOccupant {
    /** Starts a car's tile: the cabin's screen rect from the world camera, the atlas bound, the tile cleared. */
    static final class Begin extends TextureDraw.GenericDrawer {
       BaseVehicle v;
-      int slot, player, scalePct;
+      int slot, player, scalePct, mode;
       long serial;
       float x, y, z, r;
 
@@ -613,14 +687,15 @@ public final class CarOccupant {
          capturing = null;
          long e0 = System.nanoTime();
          try {
-            if (Config.DEV_CAR_OCCUPANT_DUMP > 0 && tiles == Config.DEV_CAR_OCCUPANT_DUMP) {
+            if (Config.DEV_CAR_OCCUPANT_DUMP > 0 && tiles % Config.DEV_CAR_OCCUPANT_DUMP == 0 && dumps < 6) {
                dump(b);
             }
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, prevFbo);
             GL11.glPopAttrib();
             GL11.glDepthRange(0.0, 1.0);
             zombie.core.textures.Texture.lastTextureID = -1;
-            passNs += System.nanoTime() - beginNs;
+            modePassNs[b.mode] += System.nanoTime() - beginNs;
+            modeTiles[b.mode]++;
             endNs += System.nanoTime() - e0;
          } catch (Throwable t) {
             failed = true;
@@ -858,7 +933,9 @@ public final class CarOccupant {
       }
    }
 
-   /** dev (devCarOccupantDump=N): the N-th tile read back (a sync) to ~/Zomboid/pzopt-occupant-tile.png, its depth range logged. */
+   private static int dumps;
+
+   /** dev (devCarOccupantDump=N): every N-th tile (six at most) read back (a sync) to ~/Zomboid/pzopt-occupant-tile[-k].png, its depth range logged. */
    private static void dump(Begin b) {
       int w = CAMERA.vw, h = CAMERA.vh;
       java.nio.ByteBuffer px = org.lwjgl.BufferUtils.createByteBuffer(w * h * 4);
@@ -893,7 +970,7 @@ public final class CarOccupant {
          }
       }
       try {
-         java.io.File f = new java.io.File(zombie.ZomboidFileSystem.instance.getCacheDir(), "pzopt-occupant-tile.png");
+         java.io.File f = new java.io.File(zombie.ZomboidFileSystem.instance.getCacheDir(), "pzopt-occupant-tile" + (dumps++ == 0 ? "" : "-" + dumps) + ".png");
          javax.imageio.ImageIO.write(im, "png", f);
          Tile t = TILE_OF_SLOT[b.slot];
          if (covered > 0) {
@@ -909,8 +986,13 @@ public final class CarOccupant {
       }
    }
 
+   private static String modeStats(int m, String name) {
+      return modeFrames[m] == 0L ? "" : String.format(java.util.Locale.ROOT, "; %s: %d frames, game thread %.2f us a frame, %d tiles, render thread %.1f us a tile", name, modeFrames[m],
+            modeQueueNs[m] / 1000.0 / modeFrames[m], modeTiles[m], modeTiles[m] > 0L ? modePassNs[m] / 1000.0 / modeTiles[m] : 0.0);
+   }
+
    public static String stats() {
-      return "car occupant: mode " + MODE + ", " + tiles + " tiles (" + reused + " frames shifted the last one; drawn for: new " + why[0] + ", turned " + why[1] + ", zoom " + why[2] + ", people " + why[3] + ", the slowest refresh " + why[4] + ", the pose " + why[5] + "), " + captured + " occupant draws, " + skippedNoModel + " seated without a model, render thread "
-            + (tiles > 0 ? String.format(java.util.Locale.ROOT, "%.1f (setup %.1f, init wait %.1f, the models %.1f, end %.1f)", passNs / 1000.0 / tiles, setupNs / 1000.0 / tiles, waitNs / 1000.0 / tiles, renderNs / 1000.0 / tiles, endNs / 1000.0 / tiles) : "-") + " us a tile" + (Config.DEV_CAR_OCCUPANT_FBO_CHECK ? ", framebuffer checks " + fboChecks + " (" + fboMismatch + " wrong)" : "") + (failed ? ", FAILED" : "");
+      return "car occupant: mode " + MODE + ", " + tiles + " tiles (" + reused + " frames shifted the last one; drawn for: new " + why[0] + ", turned " + why[1] + ", zoom " + why[2] + ", people " + why[3] + ", the slowest refresh " + why[4] + ", the pose " + why[5] + ", real time " + why[6] + "), " + captured + " occupant draws, " + skippedNoModel + " seated without a model, render thread "
+            + (tiles > 0 ? String.format(java.util.Locale.ROOT, "%.1f (setup %.1f, init wait %.1f, the models %.1f, end %.1f)", (modePassNs[0] + modePassNs[1]) / 1000.0 / tiles, setupNs / 1000.0 / tiles, waitNs / 1000.0 / tiles, renderNs / 1000.0 / tiles, endNs / 1000.0 / tiles) : "-") + " us a tile" + modeStats(0, "reused") + modeStats(1, "real time") + (Config.DEV_CAR_OCCUPANT_FBO_CHECK ? ", framebuffer checks " + fboChecks + " (" + fboMismatch + " wrong)" : "") + (failed ? ", FAILED" : "");
    }
 }

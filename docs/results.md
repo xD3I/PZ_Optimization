@@ -301,3 +301,9 @@ from launch, 102-104 fps (stock 80): profile use only. Quiet GPU:
 | `tex-cache1-20261029-184815` | + `texCompressCache` (filling) | 5.45 s | 5.65 s | 3.18 s | 145.3 / 14.6 / 19.9 ms |
 | `tex-cache2-20261029-185209` | + `texCompressCache` (warm, 225 MB) | 5.34 s | 2.22 s | 0.04 s | 144.5 / 14.8 / 19.2 ms |
 
+## The people behind the car glass in real time (2026-12-17, desktop, runs `occrt-*`)
+
+`carOccupantRealtime` (off by default): the occupants' tile drawn every frame. +21 us GPU at 5K with one occupied car (+25 driving,
++63 with four, 6 with `simRateHz=60`), +28 us a frame (1.530 -> 1.558 ms) parked and uncapped. A drinking driver shows ~200 new
+pictures a second instead of 15; the released build showed 5 because its pose check read zeros (fixed). Tables:
+`findings-car-occupant-2026-10-03.md`, "In real time".
