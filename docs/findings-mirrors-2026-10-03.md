@@ -353,6 +353,17 @@ gym's wall mirrors). The rigs (`find=mirror`, `MirrorWalk`) find the mirrors thr
 its stock glass with `false`, the windows still reflect (152 tiles, 9,662 pane marches, 0 room-geometry marches vs 33).
 The black room itself was not reproduced here (no save or screenshot yet).
 
+## Open and broken windows show no reflection (2026-12-17)
+
+A window kept its reflection after it was opened or smashed: its glass is taken from the sprite's translucent texels, and the
+open sprite (raised sash) and the smashed one (shards) still have some. `Mirrors.paneIntact`: `beginCapture` takes a window
+only while it is closed and not destroyed (a window with its glass removed is still destroyed), so the reflection stops in
+the frame the window changes and returns when it is closed again. `Mirrors.capturable` uses the same test, so with
+`tileRecordParallel` an open or broken window is no longer left to the game thread. Glass doors are reflective props with a
+mask per sprite and are unchanged. Rig: `window_states=` (harness/CLAUDE.md).
+Run `winrefl-states` (window 8146,11505, `states.png`): reflecting while closed, none from opening on, back when closed,
+none smashed or with the glass removed; the neighbour window reflected throughout.
+
 ## Rigs
 
 - `harness/mirrors/tiles.py` (tile definitions by property), `packsprite.py` (sprites out of the .pack files),
