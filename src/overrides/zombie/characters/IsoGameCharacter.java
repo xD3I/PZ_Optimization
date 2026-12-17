@@ -3166,9 +3166,10 @@ public abstract class IsoGameCharacter
    }
 
    public float getDotWithForwardDirection(float targetX, float targetY) {
-      Vector2 vectorToTarget = IsoGameCharacter.L_getDotWithForwardDirection.v1.set(targetX - this.getX(), targetY - this.getY());
+      Vector2[] scratch = IsoGameCharacter.L_getDotWithForwardDirection.PZOPT_V.get(); // pzopt: entityUpdateParallel -- the static v1 / v2 were shared by every character on every thread (TestIfSeen on the workers)
+      Vector2 vectorToTarget = scratch[0].set(targetX - this.getX(), targetY - this.getY()); // pzopt: entityUpdateParallel
       vectorToTarget.normalize();
-      Vector2 forward = this.getLookVector(IsoGameCharacter.L_getDotWithForwardDirection.v2);
+      Vector2 forward = this.getLookVector(scratch[1]); // pzopt: entityUpdateParallel
       forward.normalize();
       return vectorToTarget.dot(forward);
    }
@@ -17519,8 +17520,7 @@ public abstract class IsoGameCharacter
    }
 
    private static final class L_getDotWithForwardDirection {
-      private static final Vector2 v1 = new Vector2();
-      private static final Vector2 v2 = new Vector2();
+      private static final pzopt.Tl<Vector2[]> PZOPT_V = new pzopt.Tl<>(() -> new Vector2[]{new Vector2(), new Vector2()}); // pzopt: entityUpdateParallel -- v1 and v2, one pair a thread
    }
 
    private static final pzopt.Tl<MoveDeltaModifiers> PZOPT_MOVE_DELTAS = new pzopt.Tl<>(MoveDeltaModifiers::new); // pzopt: animatorParallel

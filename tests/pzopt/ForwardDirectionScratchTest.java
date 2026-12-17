@@ -82,6 +82,15 @@ public class ForwardDirectionScratchTest {
                tm[0] + " takes its scratch from UpdateBatch.tempoScratch()/tempo2Scratch()");
       }
 
+      // ── getDotWithForwardDirection's two static vectors (found 2026-12-17 by the branching pass's dual check): the batch
+      // workers reach it through updateSeenVisibility -> TestIfSeen, one zombie could take the angle of another.
+      MethodModel jarDot = namedMethod(jarC, "getDotWithForwardDirection", "(FF)F");
+      Check.check(readsField(jarDot, "v1") && readsField(jarDot, "v2"),
+            "the jar's getDotWithForwardDirection still uses the static v1 / v2 (else re-read the override)");
+      MethodModel ourDot = namedMethod(ourC, "getDotWithForwardDirection", "(FF)F");
+      Check.check(!readsAnyField(ourDot, "v1", "v2"), "getDotWithForwardDirection no longer touches the static v1 / v2");
+      Check.check(invokes(ourDot, "pzopt/Tl", "get"), "getDotWithForwardDirection takes its vectors from a per-thread pair");
+
       // ── WalkTowardState's own singleton scratch: the family's last member (run lou-pipe-final, one
       // WalkTowardState zero-length throw with both statics already converted — the state INSTANCE is a
       // singleton, so its temp/worldPos fields are shared by every walking zombie on every thread).

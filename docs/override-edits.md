@@ -4707,6 +4707,15 @@ untouched; the debug/render/death-path users (`renderDebugData`, `Throw`, `doDea
 ForwardDirectionScratchTest pins the five methods (jar reads the statics, override routes through the
 scratch getters) beside its tempVector2_2 pins.
 
+### zombie.characters.IsoGameCharacter: getDotWithForwardDirection's static pair off the worker path (2026-12-17)
+
+`getDotWithForwardDirection(float, float)` kept its two vectors in the static `v1` / `v2` of a nested class. The batch workers
+reach it through `updateSeenVisibility` -> `TestIfSeen` (is this zombie visible to the player), so one zombie could take the
+angle of another. Found by the branching pass: in one Louisville run the vector was overwritten by another thread 9,843 times
+while the dual check ran, which widens the window; the normal rate and a visible effect were not measured (the angle is limited
+to 0.5 or more there, so a wrong one changes the answer only close to the limit). Now one pair a thread (`PZOPT_V`, `pzopt.Tl`);
+the same result on a single thread. `ForwardDirectionScratchTest` pins it.
+
 ## zombie.ai.states.WalkTowardState: the singleton's scratch per thread (`entityUpdateParallel`, new override)
 
 The scratch family's last member, caught by run lou-pipe-final with both static scratches already
