@@ -147,6 +147,45 @@ runs only when `TextureFBO.lastID` changes or every 120 calls, ~30 s at 4 a seco
 (`shadow-fbo-night`) ran neither pass (no sun / moon caster through the clouds). No change needed there; a pass at its own point
 of the frame must not share that cache.
 
+## In real time (`carOccupantRealtime`, 2026-12-17, off by default, live)
+
+PZ OPTIMIZATION > Visuals, "Car glass: people inside in real time": the tile is drawn again every frame instead of on movement.
+Under `simRateHz` it follows the simulation steps (a frame without a step shows the same pose; the glass moves the tile with the
+car), and a paused game draws nothing new.
+
+**Bug found on the way (released since 2026-10-03, fixed here):** the reused tile's pose check compared `m30 / m31 / m32` of the
+game's bone matrices, always 0 (their translation is in `m03 / m13 / m23`), so it never saw a moving bone: an occupant who moved
+was redrawn only by the `carOccupantMinHz` refresh, 4 times a second. It now redraws on movement, up to `carOccupantHz` as meant.
+
+What shows, a drinking driver (`car_rig_act=drink`, zoom 0.25, 1:1 `devCapture` of the side window, `occmotion.py`):
+
+| Tile | New pictures a second | Median step (pixels changed) | Run |
+|---|---|---|---|
+| released check (emulated: `carOccupantPoseEpsPct=100000`) | 5 | 482 | `occrt-drinkold-20261217-054152` |
+| fixed check (default) | 15 | 105 | `occrt-drink-20261217-054044` |
+| real time | 198-212 | 10 | both, after `live_set` |
+
+A driver who only sits (or drives) hardly moves a bone: no visible difference (`occrt-look-*`).
+
+Cost, desktop (RTX 4090, 5120x2160, zoom 0.5, uncapped, GPU-bound, no MangoHud), one run per row, entries alternating every second
+(`devCarGlassAlternate=1000 devCarGlassCycle=1024,0,32768,8192`: no occupant, reused, the option, every frame whatever happens):
+
+| Scene | Occupant pass GPU us: reused / option / every frame | Frame mean ms: none / reused / option / every frame | Run |
+|---|---|---|---|
+| parked, drinking, defaults | 1.0 / 21.4 / 21.2 | 1.530 / 1.530 / 1.558 / 1.557 | `occrt-fin-drink-20261217-054640` |
+| parked, drinking, all Visuals + `simRateHz=60` | 3.4 / 6.1 / 32.3 | 1.867 / 1.866 / 1.877 / 1.905 | `occrt-fin-all2-20261217-055218` |
+| 120 km/h drive, defaults | 0.6 / 25.2 / 27.6 | 1.501 / 1.522 / 1.562 / 1.509 (route noise) | `occrt-fin-drive-20261217-054818` |
+| six occupied cars, four tiles (before the pose fix) | 0.6 / 62.5 / 62.7 | 1.536 / 1.535 / 1.606 / 1.606 | `occrt-npc-clean-*` |
+
+Render thread ~20 us a tile (5 us on average with the plainer people of the six-car scene), game thread 2 -> 13 us a frame
+(2.5 -> 6 under `simRateHz=60`). The parked p99 does not move (1.71 -> 1.70 ms). Not measured: the flip, the Mac, split screen.
+
+Discarded: `occrt-parked-20261217-045026` (no `speed=`: the route ended at once). `car_rig_act=Destroy` is a standing animation:
+its feet fill the window and stand still, which looked like a frozen tile (`occrt-band-*`, `occrt-dump-*`).
+
+Rig: `car_rig_act=<PerformingAction>` (eat, drink), `car_rig_heading=D`, `devCarOccupantPoseLog`, `devCarOccupantDump=N` (every N-th
+tile, six at most), `harness/carglass/occmotion.py`; the `car occupant: mode` line reports both modes' times.
+
 ## Pitfalls found on the way
 
 - `Transform.getRotation` hands out an unnormalised quaternion (`getUnnormalizedRotation`): the turn test fired every frame until
@@ -161,5 +200,5 @@ of the frame must not share that cache.
 `devCarGlassView` / `devCarGlassViewList` (with `devCarGlassViewCycle`): 12 the occupant tile (magenta outside it, dark blue in
 it, red behind the cabin's hit, the occupant where it shows), 13 the texel's tile uv, 14 / 15 its world NDC, 16 the occupant's
 distance behind the glass vs the cabin hit's, 17 the tile's occupant wherever it covers the glass (no depth test), 18 the proxy
-body's hit. `devCarOccupantDump=N` reads the N-th tile back to `~/Zomboid/pzopt-occupant-tile.png` and logs the drawn occupant's
+body's hit. `devCarOccupantDump=N` reads every N-th tile (six at most) back to `~/Zomboid/pzopt-occupant-tile[-k].png` and logs the drawn occupant's
 centroid and extent in G.

@@ -2657,6 +2657,7 @@ public final class Config {
    public static volatile boolean SSR; // screen-space reflections of the scene in the water and the puddles (pzopt.Ssr)
    public static volatile int SSR_STRENGTH_PCT; // how strongly the water mirrors the scene, % (a deep river at the camera's angle reflects ~6 % physically)
    public static volatile boolean OCCLUDED_OUTLINES; // occluded zombie outlines (pzopt.OccludedOutline, PR #48): the parts of a seen zombie that scenery hides get a contour (live)
+   public static volatile boolean CAR_OCCUPANT_REALTIME; // car glass, carOccupant=impostor: the people inside are drawn again every frame (their pose, light and the car's turn as they are now; under simRateHz every simulation step) instead of when the pose moves, carOccupantMinHz..carOccupantHz times a second (live)
    public static volatile boolean OCCLUDED_OUTLINE_IGNORE_PLANTS; // occluded outlines: grass and bushes in front of a zombie (nothing solid) do not outline its legs (live)
    public static volatile int OCCLUDED_OUTLINE_WIDTH; // occluded outlines: contour width in render pixels, 1..4 (live)
    public static volatile int OCCLUDED_OUTLINE_OPACITY; // occluded outlines: opacity in daylight, % (live)
@@ -2815,7 +2816,8 @@ public final class Config {
    public static final boolean DEV_CAR_OCCUPANT_MIRROR = bool("devCarOccupantMirror", false); // dev: the seated model mirrored across the chassis frame's x
    public static final boolean DEV_CAR_OCCUPANT_FBO_CACHE = bool("devCarOccupantFboCache", false); // dev: the occupant pass puts back the framebuffer from ShadowAtlas's cache instead of TextureFBO.lastID (the version whose cars blinked out)
    public static final boolean DEV_CAR_OCCUPANT_FBO_CHECK = bool("devCarOccupantFboCheck", false); // dev: the occupant pass also asks the bound framebuffer (a glGet) and logs where it differs from the one it puts back
-   public static final int DEV_CAR_OCCUPANT_DUMP = integer("devCarOccupantDump", 0); // dev: the N-th occupant tile read back to ~/Zomboid/pzopt-occupant-tile.png (pzopt.CarOccupant)
+   public static final boolean DEV_CAR_OCCUPANT_POSE_LOG = bool("devCarOccupantPoseLog", false); // dev: each 0.5 s the first occupant's action state, playing tracks and the bones that moved most
+   public static final int DEV_CAR_OCCUPANT_DUMP = integer("devCarOccupantDump", 0); // dev: every N-th occupant tile (six at most) read back to ~/Zomboid/pzopt-occupant-tile[-k].png (pzopt.CarOccupant)
    public static final boolean CAR_OCCUPANT_OCCLUSION = bool("carOccupantOcclusion", false); // car glass, carOccupant=impostor: the cabin's seats, headrests and floor hide the occupant where they stand between it and the glass (physical: from the iso camera most of a driver then sits behind the seats and the roof); false = the occupant over the cabin wherever the glass shows it (a cutaway)
    public static final int CAR_OCCUPANT_HZ = integer("carOccupantHz", 60); // car glass, carOccupant=impostor: an occupant's tile is drawn again at most this many times a second while the pose moves (at once when the car turns, the zoom or the people change); between, the glass maps its chassis points into the last one
    public static final int CAR_OCCUPANT_MIN_HZ = integer("carOccupantMinHz", 4); // car glass, carOccupant=impostor: a still occupant's tile is drawn again at least this many times a second (the light on them)
@@ -2844,7 +2846,7 @@ public final class Config {
    public static final int DEV_CAR_GLASS_VIEW = integer("devCarGlassView", 0); // dev: car glass shows 1 normal, 2 reflection, 3 cabin, 4 chassis position, 5 seats, 6 Fresnel x4, 7 snapshot, 8 glints, 9 see-through / drop / probe, 10 every car texel by its glass class (window red, extra glass green, mirror cyan, unmarked blue, other zones grey), 11 the diffuse with the glass tinted
    public static final int DEV_CAR_GLASS_VIEW_CYCLE = integer("devCarGlassViewCycle", 0); // dev: the car glass dev view steps 0..9 every N ms (logged with its epoch)
    public static final String DEV_CAR_GLASS_VIEW_LIST = string("devCarGlassViewList", ""); // dev: with devCarGlassViewCycle, the dev views it steps through (comma-separated) instead of 0..9
-   public static final int DEV_CAR_GLASS_SKIP = integer("devCarGlassSkip", 0); // dev: car glass cost probes, bits: 1 no probe pass, 2 the probe framebuffer switch without the draw, 4 the probe draw without world reads, 8 the glass without live world reads, 16 no cabin ray-cast, 32 no probe lookups, 64 no sky texture, 128 no lamp glints, 256 the glass draw alone (constant colour), 512 the environment per pixel (not per vertex), 1024 no occupant impostor pass, 2048 the occupant pass drawn but not read by the glass, 4096 the occupant tile at 50 % density, 8192 the occupant tile drawn every frame (no reuse), 16384 the occupant pass without its model draws (bind + clear)
+   public static final int DEV_CAR_GLASS_SKIP = integer("devCarGlassSkip", 0); // dev: car glass cost probes, bits: 1 no probe pass, 2 the probe framebuffer switch without the draw, 4 the probe draw without world reads, 8 the glass without live world reads, 16 no cabin ray-cast, 32 no probe lookups, 64 no sky texture, 128 no lamp glints, 256 the glass draw alone (constant colour), 512 the environment per pixel (not per vertex), 1024 no occupant impostor pass, 2048 the occupant pass drawn but not read by the glass, 4096 the occupant tile at 50 % density, 8192 the occupant tile drawn every frame (no reuse), 16384 the occupant pass without its model draws (bind + clear), 32768 carOccupantRealtime as it ships (under simRateHz one tile a simulation step)
    public static final String DEV_CAR_GLASS_CYCLE = string("devCarGlassCycle", ""); // dev: with devCarGlassAlternate, one entry per period: off (glass off) or devCarGlassSkip bits; GPU sections tagged .cg<entry>
    public static final int DEV_CAR_GLASS_ALTERNATE = integer("devCarGlassAlternate", 0); // dev: car glass on / off every N ms in one run (GPU sections "moving" / "carGlassSnap" split .cgon / .cgoff with gpuSections=true)
    public static volatile int HDR_UI_NITS; // UI / SDR white on the panel in cd/m², 0 = the desktop's reference white
@@ -3039,6 +3041,7 @@ public final class Config {
       SSR_FLOW = bool("reflectionsFlow", true);
       SSR_FLOW_PCT = Math.max(0, Math.min(300, integer("reflectionsFlowPct", 100)));
       OCCLUDED_OUTLINES = bool("occludedZombieOutlines", false);
+      CAR_OCCUPANT_REALTIME = bool("carOccupantRealtime", false);
       OCCLUDED_OUTLINE_IGNORE_PLANTS = bool("occludedOutlineIgnorePlants", true);
       OCCLUDED_OUTLINE_WIDTH = Math.max(1, Math.min(4, integer("occludedOutlineWidth", 1)));
       OCCLUDED_OUTLINE_OPACITY = Math.max(0, Math.min(100, integer("occludedOutlineOpacityPct", 70)));

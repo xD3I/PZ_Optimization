@@ -45,6 +45,7 @@ final class CarGlassRig {
       }
       if (done) {
          spin(nowNs);
+         act(p);
          try {
             secondPerson(p);
          } catch (Throwable t) {
@@ -140,9 +141,37 @@ final class CarGlassRig {
       }
    }
 
-   /** car_rig_spin=D: the player's car turns D degrees a second about the vertical (every heading in one run). */
+   private static boolean acting;
+
+   /**
+    * car_rig_act=<PerformingAction> (with car_rig_seat): the seated player kept in one of the game's in-car action animations
+    * (media/AnimSets/player-vehicle/actions: eat, DrinkPopCan, ...) the way a timed action does it, without the action: the
+    * idle driving pose is all but still.
+    */
+   private static void act(IsoPlayer p) {
+      String a = HarnessFlags.get("car_rig_act", "");
+      if (a.isEmpty() || seated == null || p.getVehicle() != seated || System.nanoTime() - seatedNs < 2_000_000_000L) {
+         return;
+      }
+      p.setVariable("PerformingAction", a);
+      p.setVariable("IsPerformingAnAction", true);
+      if (!acting) {
+         acting = true;
+         Log.info("harness: car rig: the driver in the action animation " + a);
+      }
+   }
+
+   /**
+    * car_rig_spin=D: the player's car turns D degrees a second about the vertical (every heading in one run);
+    * car_rig_heading=D: it is held at that heading (180: the windscreen towards the camera).
+    */
    private static void spin(long nowNs) {
       float d = Float.parseFloat(HarnessFlags.get("car_rig_spin", "0"));
+      String heading = HarnessFlags.get("car_rig_heading", "");
+      if (seated != null && !heading.isEmpty()) {
+         seated.setAngles(0F, Float.parseFloat(heading), 0F);
+         return;
+      }
       if (seated == null || d == 0F) {
          return;
       }
