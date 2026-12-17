@@ -4,6 +4,7 @@ import zombie.UpdateSchedulerSimulationLevel;
 import zombie.characters.IsoPlayer;
 import zombie.characters.IsoZombie;
 import zombie.characters.animals.IsoAnimal;
+import zombie.core.Core;
 import zombie.iso.IsoMovingObject;
 import zombie.network.GameClient;
 import zombie.network.GameServer;
@@ -765,6 +766,16 @@ public final class UpdateBatch {
 
       // Grapple and a reanimated player read the other character while updating; ActionEval excludes the same three.
       if (entity instanceof IsoZombie zombie) {
+         // A game launched with -debug asks every zombie's outfit name at the top of its update, and getOutfitName() dresses a
+         // zombie that has no outfit yet (its first update). Dressing works in the game's statics (HumanVisual's location list,
+         // ZombiesZoneDefinition's pick and spawn counts, PersistentOutfits and AttachedWeaponDefinitions scratch): two at once
+         // threw IndexOutOfBounds on a worker and on the game thread, which left the world (Discord, 2026-12-15). Such a zombie
+         // updates inline this once, in bucket order as stock dresses them. Without -debug no update dresses anyone, and the
+         // undressed zombies (every one no camera has come near) stay on the workers. ZombieDressRaceTest.
+         if (Core.debug && zombie.shouldDressInRandomOutfit()) {
+            inlineBecause("undressed", null);
+            return false;
+         }
          if (Config.ENTITY_UPDATE_SAFE_STATES) {
             return zombie.pzoptBatchSafe(); // the calm-state whitelist (gt-offload pass, 2026-09-27): no Bullet, no falling, no player near
          }
