@@ -129,4 +129,7 @@ The 208 shows how much the fight alone moves the number, so the size of the loss
 (p 0.035, every spread run below every whole-step run), frames over 10 ms 11.6 -> 8.5 per 1,000 (p 0.13), fps 308 -> 306 (p 0.88), hits 141 v 145 (p 0.47), no exception. Not measured
 there: how even the motion looks.
 
+**Spread of the frame rate, all brawls of one player together** (13 v 13: `flip-sf-br-*` with `simInterp`, `flip-sf-noterp-*` without): standard deviation of the frames' rates 80.2 -> 67.9 fps
+(-15 %, p 0.0004), 1 % lowest 95 -> 110 fps, average 298 -> 302 fps. Chart: `docs/media/spread-steps-candles.png` (`harness/step-spread-card.py`).
+
 **Not covered:** mods; multiplayer has no cap. **Decision (maintainer, 2026-12-17):** on by default; acts only under the fixed interval, which stays off by default.

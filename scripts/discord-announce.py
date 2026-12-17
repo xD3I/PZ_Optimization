@@ -224,7 +224,10 @@ def main():
     body = rel["body"]
     # release.sh writes "Prebuilt ... (Build 42.x). <extra notes> Install with ... sha256 <hex>"
     m = re.search(r"^Prebuilt .*?\)\.\s*(.*?)\s*Install with ", body, re.S)
-    notes = discord_notes(m.group(1).strip()) if m else ""
+    notes = m.group(1).strip() if m else ""
+    # a picture in the notes (![alt](url)) becomes the announcement's picture: Discord shows the markdown as text
+    picture = re.search(r"!\[[^\]]*\]\((https?://[^)\s]+\.(?:png|jpe?g|gif))\)", notes)
+    notes = discord_notes(re.sub(r"!\[[^\]]*\]\([^)\s]+\)", "", notes))
     if len(notes) > 3800:
         notes = notes[:3800].rsplit(" ", 1)[0] + " …"
 
@@ -247,6 +250,9 @@ def main():
     seen = sent_cards()
     new = [] if a.no_cards else [c for c in cards if a.force_cards or not all(u in seen for u in c[1])]
     files = []
+    if picture:
+        files.append((picture[1].rsplit("/", 1)[-1], image_bytes(picture[1])))
+        embeds[0]["image"] = {"url": f"attachment://{files[0][0]}"}
     if new:
         for title, done in card_files(new[:9], LIMIT):
             files.extend(done)
