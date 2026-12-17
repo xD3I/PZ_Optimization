@@ -1392,6 +1392,7 @@ PzoptOptionDates = {
     pplPointLights = "2026-09-25",
     pplRemap = "2026-10-09",
     pplSeenEdge = "2026-09-29",
+    pplShadowBeamCull = "2026-12-17",
     pplShadowBiasPct = "2026-11-01",
     pplShadowBoxGapPct = "2026-11-01",
     pplShadowCasters = "2026-12-14",
