@@ -125,4 +125,8 @@ The 208 shows how much the fight alone moves the number, so the size of the loss
 
 **Long play, flip** (`flip-sf-long-step-20261217-174707`, 500 s, 60 hostile zombies): 303-348 fps and p99 8.0-8.7 ms in every minute, no frame over 33 ms, no exception, no full GC, 29,651 steps spread.
 
-**Not covered:** mods; multiplayer has no cap. **Verdict:** keep off by default; worth offering together with the 60 Hz cap.
+**The interval alone, without `simInterp` (its default), flip brawls 3 v 3** (`flip-sf-noterp-*`, release candidate, all clean): p99 10.36 -> 9.44 ms (p 0.10), jitter 0.99 -> 0.79
+(p 0.035, every spread run below every whole-step run), frames over 10 ms 11.6 -> 8.5 per 1,000 (p 0.13), fps 308 -> 306 (p 0.88), hits 141 v 145 (p 0.47), no exception. Not measured
+there: how even the motion looks.
+
+**Not covered:** mods; multiplayer has no cap. **Decision (maintainer, 2026-12-17):** on by default; acts only under the fixed interval, which stays off by default.
