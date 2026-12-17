@@ -125,6 +125,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         })
         line("Saves, mods", Model.home(e.zomboid))
         line("Workshop", if (wt == null || wt.workshopShared) "the subscribed mods show up in its mod list" else "only the mods copied into it")
+        if (wt != null) sandboxRow(wt, x, lx, y, w)
         y = top + 210f - 42f
         val bw = 180f; val gap = 10f
         if (s.button("wtShow", x, y, bw, 38f, "SHOW FOLDER")) (wt?.dir ?: e.game)?.let { model.reveal(it) }
@@ -133,6 +134,25 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
             doomed = wt
             ui.set("wtdel.open", 0f)
         }
+    }
+
+    /** SANDBOX, and what it lets through; only games started with Direct run in it. */
+    private fun sandboxRow(wt: Worktree, x: Float, lx: Float, y: Float, w: Float) {
+        t.draw(s.fDesc, "Sandbox", x, y, Theme.dim)
+        if (!model.os.startsWith("linux")) { t.draw(s.fDesc, "Linux only so far: its game can reach your files", lx, y, Theme.grey); return }
+        var sx = lx
+        fun item(key: String, label: String, on: Boolean) {
+            val v = s.switch("wtBox$key", sx, y - 15f, on)
+            sx += 54f
+            sx += t.draw(s.fDesc, label, sx, y, if (on) Theme.white else Theme.grey) + 26f
+            if (v != on) model.setWorktree(wt, key, v)
+        }
+        item("sandbox", if (wt.sandbox) "on with Direct" else "off", wt.sandbox)
+        if (!wt.sandbox) { t.draw(s.fDesc, t.fit(s.fDesc, "its mods and servers can reach your files", x + w - sx), sx, y, Theme.white); return }
+        val bad = model.sandboxProblem
+        if (bad != null) { t.draw(s.fDesc, t.fit(s.fDesc, bad, x + w - sx), sx, y, Theme.white); return }
+        item("network", "network", wt.network)
+        item("x11", "X11 (can read other X11 apps)", wt.x11)
     }
 
     // --- the dialogs -------------------------------------------------------------------------------------------
@@ -167,7 +187,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         val saves = model.saves(wt.zomboid)
         val running = wts.running(wt)
         val text = if (running) "Its game is running: quit it first." else
-            "Its game, mods and settings are deleted" + (when (saves.size) {
+            "Its game, mods, settings and save backups are deleted" + (when (saves.size) {
                 0 -> "; it holds no save."
                 1 -> ", with its save ${saves[0].name}."
                 else -> ", with its ${saves.size} saves: ${saves.take(3).joinToString(", ") { it.name }}${if (saves.size > 3) "…" else ""}."

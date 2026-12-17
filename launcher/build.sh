@@ -17,7 +17,7 @@ mkdir -p "$out/classes" "$out/lwjgl-api"
 
 # 1. The LWJGL API to compile against, from the game jar (re-extracted when the jar changes).
 # While the installed game is a Build 41 (no such jar): the copy the launcher kept, else what an earlier build extracted.
-for j in "$PZ_DIR/projectzomboid.jar" "$HOME/Zomboid/pzopt/launcher-lwjgl.jar"; do
+for j in "$PZ_DIR/projectzomboid.jar" "${XDG_DATA_HOME:-$HOME/.local/share}/pzopt-launcher/lwjgl.jar"; do
   if [[ -f $j ]]; then rm -rf "$out/lwjgl-api"; unzip -q -o "$j" 'org/lwjgl/*' -d "$out/lwjgl-api"; break; fi
 done
 

@@ -83,6 +83,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             else { log("the worktree in use is gone: ${home(path)}; back to the main game", Tone.BAD); worktrees.currentPath = null }
         }
         readGame()
+        if (os == "linux") Thread({ sandboxProblem = Sandbox.problem(); wake() }, "sandbox-check").apply { isDaemon = true }.start()
         if (!offline) Thread({ checkRelease() }, "release-check").apply { isDaemon = true }.start()
     }
 
@@ -123,7 +124,19 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     /** The worktree in use; null = the main game. */
     var worktree: Worktree? = null
         private set
-    val worktrees = Worktrees(os, mainZomboid, stateFile ?: File(mainZomboid, "pzopt/launcher.properties"), ::steamLibraries, ::log, wake)
+    val worktrees = Worktrees(os, mainZomboid, stateFile ?: File(ownFolder(os), "launcher.properties"), ::steamLibraries, ::log, wake)
+
+    /** Why the sandbox cannot run on this PC; null = it can, or it is not known yet. */
+    @Volatile var sandboxProblem: String? = null
+        private set
+
+    /** Changes a worktree's sandbox setting (sandbox, network, x11) for its next start. */
+    fun setWorktree(w: Worktree, key: String, on: Boolean) {
+        if (linksDry) return log("dry run: would set $key ${if (on) "on" else "off"} for ${w.name}")
+        worktrees.set(w, key, on)
+        if (worktree?.dir == w.dir) worktrees.read(w.dir)?.let { worktree = it }
+        if (key == "sandbox" && !on) log("${w.name} starts without a sandbox: its mods and servers can reach your files", Tone.BAD)
+    }
 
     fun worktreeList(): List<Worktree> = worktrees.all(mainGame)
 
@@ -493,9 +506,12 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     fun modList(): List<String> = modIds(modsFile)
 
     /** Every save folder (Saves/<mode>/<name>), newest first. */
-    fun saves(zomboid: File = zomboidDir): List<File> = (File(zomboid, "Saves").listFiles() ?: emptyArray()).filter { it.isDirectory }
-        .flatMap { mode -> (mode.listFiles() ?: emptyArray()).filter { it.isDirectory }.toList() }
-        .sortedByDescending { it.lastModified() }
+    fun saves(zomboid: File = zomboidDir): List<File> {
+        val strict = Worktrees.untrusted(zomboid)
+        return (File(zomboid, "Saves").listFiles() ?: emptyArray()).filter { it.isDirectory }
+            .flatMap { mode -> (mode.listFiles() ?: emptyArray()).filter { it.isDirectory && (!strict || Sandbox.inside(it, zomboid)) }.toList() }
+            .sortedByDescending { it.lastModified() }
+    }
 
     private val sizes = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -504,7 +520,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         sizes[dir.path]?.let { return if (it < 0) null else it }
         sizes[dir.path] = -1
         Thread({
-            sizes[dir.path] = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            sizes[dir.path] = runCatching { Worktrees.bytes(dir) }.getOrDefault(0L)
             wake()
         }, "size").apply { isDaemon = true }.start()
         return null
@@ -516,11 +532,11 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     @Volatile var lastZip: File? = null
 
     /**
-     * A copy of [save] as Zomboid/pzopt/reports/<mode>-<name>-<time>.zip, written on a worker; the save is only read.
+     * A copy of [save] as [reportRoot]/<mode>-<name>-<time>.zip, written on a worker; the save is only read.
      * Then the folder holding the zip opens, ready to drag into the issue or Discord.
      */
     fun zipSave(save: File) {
-        val out = File(zomboidDir, "pzopt/reports/${save.parentFile.name}-${save.name}-" +
+        val out = File(reportRoot, "${save.parentFile.name}-${save.name}-" +
             java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")) + ".zip")
         zipFolder(save, out, "report") {
             lastZip = it
@@ -532,10 +548,18 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     /** What the running zip is for: "report" or "backup". */
     @Volatile var zipPurpose = ""
 
-    /** Zips [save] (as <mode>/<name>/...) into [out] on a worker, one at a time; the save is only read. */
+    /** Where the zips for reports go: Zomboid/pzopt/reports; for a worktree beside its Zomboid, out of its game's reach. */
+    val reportRoot: File get() = worktree?.let { File(it.dir, "reports") } ?: File(zomboidDir, "pzopt/reports")
+
+    /**
+     * Zips [save] (as <mode>/<name>/...) into [out] on a worker, one at a time; the save is only read. A link inside it is left
+     * out: hostile code in the game could have pointed one at the player's private files, and these zips are posted in public.
+     */
     private fun zipFolder(save: File, out: File, purpose: String, done: (File) -> Unit) {
         if (zipping != null) return log("another copy is running: wait for it", Tone.BAD)
         if (linksDry) return log("dry run: would zip ${home(save)} to ${home(out)}")
+        val w = worktree
+        if (w != null && worktrees.running(w)) return log("quit the game of ${w.name} first", Tone.BAD)
         zipping = save
         zipPurpose = purpose
         zipDone = 0
@@ -543,18 +567,10 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         Thread({
             val part = File(out.path + ".part")
             try {
+                check(w == null || Sandbox.inside(save, w.zomboid)) { "it is a link out of the worktree" }
                 out.parentFile.mkdirs()
-                java.util.zip.ZipOutputStream(part.outputStream().buffered()).use { z ->
-                    val base = save.parentFile.parentFile.toPath()
-                    for (f in save.walkTopDown().filter { it.isFile }) {
-                        z.putNextEntry(java.util.zip.ZipEntry(base.relativize(f.toPath()).toString().replace('\\', '/'))
-                            .apply { time = f.lastModified() })   // a restore gives the files back their own times
-                        f.inputStream().use { it.copyTo(z) }
-                        z.closeEntry()
-                        zipDone += f.length()
-                        wake()
-                    }
-                }
+                val links = zipTree(save, part) { zipDone += it; wake() }
+                if (links > 0) log("left $links link${if (links == 1) "" else "s"} out of the zip of ${save.name}")
                 check(part.renameTo(out)) { "cannot rename ${part.name}" }
                 done(out)
             } catch (t: Throwable) {
@@ -572,9 +588,9 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     class SaveInfo(val dir: File, val mode: String, val name: String, val lastPlayed: Long, val thumb: File?, val mods: Int)
     class Backup(val file: File, val time: java.time.LocalDateTime, val size: Long)
 
-    /** Where backups go: Zomboid/pzopt/backups unless the player chose a folder. */
+    /** Where backups go unless the player chose a folder: Zomboid/pzopt/backups; a worktree's beside its Zomboid, out of its game's reach. */
     var backupRoot: File
-        get() = chosenBackupRoot ?: File(zomboidDir, "pzopt/backups")
+        get() = chosenBackupRoot ?: worktree?.let { File(it.dir, "backups") } ?: File(zomboidDir, "pzopt/backups")
         set(v) { chosenBackupRoot = v }
     private var chosenBackupRoot: File? = null
     var keepBackups = 5
@@ -592,10 +608,10 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             val name = if (mode == "Multiplayer") Regex("^(.+)_(\\d+)_[0-9a-f]{32}(_crash)?$").find(d.name)
                 ?.let { "${it.groupValues[1]}:${it.groupValues[2]}${if (it.groupValues[3].isNotEmpty()) " (crash copy)" else ""}" } ?: d.name
                 else d.name
-            val mods = runCatching { File(d, "mods.txt").readLines().count { Regex("^\\s*mod\\s*=").containsMatchIn(it) } }.getOrDefault(0)
+            val mods = runCatching { File(d, "mods.txt").takeIf(Sandbox::plainFile)!!.readLines().count { Regex("^\\s*mod\\s*=").containsMatchIn(it) } }.getOrDefault(0)
             // the newest file inside: the folder's own time changes only when entries come and go
             val last = maxOf(d.lastModified(), File(d, "map_t.bin").lastModified(), File(d, "players.db").lastModified())
-            SaveInfo(d, mode, name, last, File(d, "thumb.png").takeIf { it.isFile }, mods)
+            SaveInfo(d, mode, name, last, File(d, "thumb.png").takeIf(Sandbox::plainFile), mods)
         }.sortedByDescending { it.lastPlayed }.also { saveCache = it }
     }
 
@@ -660,9 +676,18 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         return running
     }
 
+    /** Is [f], in a worktree's user folder, a link out of it? Then it is not the game's file it says it is: logs so. */
+    private fun leadsOut(f: File): Boolean {
+        val z = worktree?.zomboid ?: return false
+        if (!f.path.startsWith(z.path + File.separator) || Sandbox.inside(f, z)) return false
+        log("${home(f)} is a link out of the worktree: not opened", Tone.BAD)
+        return true
+    }
+
     /** Opens [f] with its default app (a text editor for the .ini / .txt files). */
     fun openFile(f: File) {
         if (!f.exists()) return log("not there yet: ${home(f)}", Tone.BAD)
+        if (leadsOut(f)) return
         if (linksDry) return log("would open ${home(f)}")
         run(when (os) {
             "windows" -> listOf("cmd", "/c", "start", "", f.path)
@@ -674,6 +699,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     /** Shows [f] in the file manager (selected where the OS can). */
     fun reveal(f: File) {
         val target = if (f.exists()) f else f.parentFile
+        if (leadsOut(target)) return
         if (linksDry) return log("would show ${home(target)}")
         run(when (os) {
             "windows" -> listOf("explorer", "/select,", target.path)
@@ -781,6 +807,44 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         const val DISCORD = "https://discord.gg/wD7T4a53e7"
         const val WORKSHOP = "https://steamcommunity.com/sharedfiles/filedetails/?id=3805285544"
 
+        /**
+         * The launcher's own folder: its settings and the LWJGL it keeps (the starters look in the same place). Not in any
+         * Zomboid folder: a game writes there, and the launcher runs outside the sandbox.
+         */
+        fun ownFolder(os: String): File {
+            val h = System.getProperty("user.home")
+            return when (os) {
+                "windows" -> File(System.getenv("LOCALAPPDATA") ?: "$h/AppData/Local", "pzopt-launcher")
+                "macos" -> File(h, "Library/Application Support/pzopt-launcher")
+                else -> File(System.getenv("XDG_DATA_HOME")?.takeIf { it.startsWith("/") } ?: "$h/.local/share", "pzopt-launcher")
+            }
+        }
+
+        /** Zips the folder [save] as <its parent's name>/<its name>/... into the new file [part]; how many links it left out. */
+        fun zipTree(save: File, part: File, copied: (Long) -> Unit = {}): Int {
+            var links = 0
+            val root = save.toPath().toRealPath()
+            val prefix = "${save.parentFile.name}/${save.name}/"
+            java.nio.file.Files.deleteIfExists(part.toPath())
+            val new = java.nio.file.Files.newOutputStream(part.toPath(), java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE)
+            java.util.zip.ZipOutputStream(new.buffered()).use { z ->
+                java.nio.file.Files.walkFileTree(root, object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+                    override fun visitFile(f: java.nio.file.Path, a: java.nio.file.attribute.BasicFileAttributes): java.nio.file.FileVisitResult {
+                        if (a.isSymbolicLink) links++
+                        if (a.isRegularFile) {
+                            z.putNextEntry(java.util.zip.ZipEntry(prefix + root.relativize(f).toString().replace('\\', '/'))
+                                .apply { time = a.lastModifiedTime().toMillis() })   // a restore gives the files back their own times
+                            java.nio.file.Files.newInputStream(f, java.nio.file.LinkOption.NOFOLLOW_LINKS).use { it.copyTo(z) }
+                            z.closeEntry()
+                            copied(a.size())
+                        }
+                        return java.nio.file.FileVisitResult.CONTINUE
+                    }
+                })
+            }
+            return links
+        }
+
         /** The game folder inside a Steam ProjectZomboid folder, per OS layout. */
         fun gameIn(root: File): File? = listOf(File(root, "projectzomboid"), root,
             File(root, "Project Zomboid.app/Contents/Java")).firstOrNull(::isGame)
@@ -834,7 +898,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
         /** The ids of a mod list as the game writes it (mods/default.txt, a save's mods.txt): `mod = <id>,` lines. */
         fun modIds(f: File): List<String> = runCatching {
-            f.readLines().mapNotNull { l ->
+            f.takeIf { it.isFile }!!.readLines().mapNotNull { l ->
                 Regex("^\\s*mod\\s*=\\s*\\\\?([^,]+?)\\s*,?\\s*$").find(l)?.groupValues?.get(1)
             }
         }.getOrDefault(emptyList())

@@ -73,7 +73,7 @@ fun main() {
     check("CONTINUE loads it", at("Zomboid/latestSave.ini").readText() == "one\r\nSandbox\r\n")
     check("settings, no caches, no console", at("Zomboid/options.ini").isFile && at("Zomboid/Lua/keysB42.ini").isFile && at("Zomboid/pzopt/options.ini").isFile && !at("Zomboid/pzopt/anims").exists() && !at("Zomboid/console.txt").exists())
     check("arguments isolate it", w.arguments(t, true) == listOf("-cachedir=${at("Zomboid")}", "-modfolders", "mods") && w.arguments(t, false).last() == "-nosteam")
-    val pb = w.command(t, false)
+    val pb = w.command(t, true)
     check("starts in its own game folder", pb.directory() == at("game") && pb.environment()["LD_LIBRARY_PATH"]!!.startsWith("${at("game")}/natives"))
     check("the same name twice is refused", w.nameProblem("my 42.20", game) != null && w.suggestName("My 42.20", game) == "My 42.20-2")
 
@@ -128,6 +128,78 @@ fun main() {
     check("Build 41 gets the options without the one it stops at", File(d41, "Zomboid/options.ini").readLines().let { it.none { l -> l.startsWith("autozoom") } && "height=720" in it })
     check("it starts with Build 41's native folder", w.command(t41, true).environment()["LD_LIBRARY_PATH"]!!.startsWith("${File(d41, "game")}/linux64"))
     check("the mod list survives Build 41's first start", File(d41, "Zomboid/mods/reset-mods-41_51.txt").isFile)
+
+    // the sandbox, with a hostile program in the game's place: what it can read, write and leave behind
+    val box = w.make(NewWorktree("box", src, ModChoice.ACTIVE, listOf(one), true, false), Job("CREATING", "box"))
+    w.refresh()
+    fun boxed() = w.read(box)!!
+    check("sandboxed without Steam by default, and only on Linux", w.sandboxed(boxed(), false) && !w.sandboxed(boxed(), true) &&
+        !Worktrees("windows", z, state, { emptyList() }, { _, _ -> }, {}).sandboxed(boxed(), false))
+    val secret = put("home/.ssh/id", "PRIVATE")
+    val bz = File(box, "Zomboid")
+    Files.createSymbolicLink(File(bz, "Saves/Sandbox/one/leak.txt").toPath(), secret.toPath())
+    Files.createSymbolicLink(File(bz, "Saves/Sandbox/one/leakdir").toPath(), secret.parentFile.toPath())
+    Files.createSymbolicLink(File(bz, "Saves/Sandbox/whole").toPath(), secret.parentFile.toPath())
+    Files.createSymbolicLink(File(bz, "mods/Evil").toPath(), File(tmp, "outside/dir/Local").toPath())
+    File(bz, "Lua").deleteRecursively(); Files.createSymbolicLink(File(bz, "Lua").toPath(), secret.parentFile.toPath())
+    val why = Sandbox.problem()
+    if (why != null) println("skip  the sandbox itself: $why") else {
+        File(box, "game/ProjectZomboid64").writeText("""#!/bin/sh
+            t() { n=${'$'}1; shift; if "${'$'}@" >/dev/null 2>&1; then echo "${'$'}n"; fi; }
+            {
+              t secret cat '${secret.path}'
+              t secretlink cat '${bz.path}/Saves/Sandbox/one/leak.txt'
+              t realhome ls '${System.getenv("HOME")}/.config'
+              t game touch new.class
+              t gamefile sh -c 'echo x >> projectzomboid.jar'
+              t mod mkdir '${bz.path}/mods/New'
+              t modfile sh -c "echo x >> '${bz.path}/mods/Cars/42/mod.info'"
+              t swap mv '${bz.path}/mods/default.txt' '${bz.path}/mods/d'
+              t list sh -c "echo x >> '${bz.path}/mods/default.txt'"
+              t zomboid touch '${bz.path}/Lua2'
+              echo sandbox=off >> '${box.path}/worktree.properties'; mkdir -p '${box.path}/backups' '${tmp.path}/home/made'
+              t cache sh -c 'mkdir -p ~/.cache/gl && touch ~/.cache/gl/x'
+              t bus ls "${'$'}XDG_RUNTIME_DIR/bus"
+              t userns unshare -U true
+              for e in /dev/input/event*; do [ -r ${'$'}e ] && [ ! -e /sys/class/input/${'$'}{e##*/}/device/js* ] && echo keyboard; done
+              [ -n "${'$'}SECRET_TOKEN" ] && echo token
+              [ ${'$'}(ls -d /proc/[0-9]* | wc -l) -gt 8 ] && echo processes
+              [ ${'$'}(grep -c : /proc/net/dev) -gt 1 ] && echo network
+              echo "args ${'$'}*"
+            } > '${bz.path}/probe.txt' 2>/dev/null
+            (sleep 1; echo restarted > '${bz.path}/late.txt') &
+            exit 3""".trimIndent())
+        fun start(): Pair<Int, List<String>> {
+            val b = w.command(boxed(), false).apply { if ("SECRET_TOKEN" in environment()) error("the environment is passed on") }
+            val p = b.start()
+            check("the launcher sees it running", generateSequence { Thread.sleep(50); w.running(boxed()) }.take(30).any { it } || p.waitFor() == 3)
+            return p.waitFor() to File(bz, "probe.txt").readLines()
+        }
+        val (exit, got) = start()
+        val may = setOf("list", "zomboid", "cache", "network")
+        check("it can write its saves, its cache and the list of active mods, nothing else: ${got.filter { it !in may && !it.startsWith("args") }}", got.filter { !it.startsWith("args") }.toSet() == may)
+        check("it gets the game's arguments and its exit code comes back", got.last() == "args -cachedir=$bz -modfolders mods -nosteam" && exit == 3)
+        check("what it starts may outlive it (Restart game)", File(bz, "late.txt").isFile)
+        check("beside its folders it only writes into the sandbox's own memory", "sandbox=off" !in File(box, Worktrees.PROPS).readText() && !File(box, "backups").exists() && !File(tmp, "home/made").exists())
+        check("game and mods are as they were", !File(box, "game/new.class").exists() && !File(bz, "mods/New").exists() && File(bz, "mods/default.txt").readText().endsWith("x\n"))
+        w.set(boxed(), "network", false)
+        check("the network goes with the switch", !boxed().network && "network" !in start().second && boxed().name == "box")
+    }
+    w.set(boxed(), "sandbox", false)
+    check("switched off, it starts as it is", !w.sandboxed(boxed(), false) && w.command(boxed(), false).command()[0] == "${File(box, "game/ProjectZomboid64")}")
+
+    // links it left behind lead nowhere: not into a zip, not into a worktree made from this one
+    val zip = File(tmp, "out.zip")
+    val out = Model.zipTree(File(bz, "Saves/Sandbox/one"), zip)
+    val entries = java.util.zip.ZipFile(zip).use { f -> f.entries().toList().map { it.name }.sorted() }
+    check("a zip leaves links out", out == 2 && entries == listOf("Sandbox/one/map_t.bin", "Sandbox/one/mods.txt"))
+    val bait = put("bait.txt", "mine"); zip.delete(); Files.createSymbolicLink(zip.toPath(), bait.toPath())
+    Model.zipTree(File(bz, "Saves/Sandbox/one"), zip)
+    check("a link waiting where the zip goes is replaced, not written through", bait.readText() == "mine" && !Files.isSymbolicLink(zip.toPath()))
+    check("a save that is a link out is not inside", !Sandbox.inside(File(bz, "Saves/Sandbox/whole"), bz) && Sandbox.inside(one, z) && Worktrees.untrusted(bz) && !Worktrees.untrusted(z))
+    val heir = w.make(NewWorktree("heir", Source("box", File(box, "game"), bz, boxed()), ModChoice.ALL, listOf(File(bz, "Saves/Sandbox/one"), File(bz, "Saves/Sandbox/whole")), true, false), Job("CREATING", "h"))
+    check("a worktree made from it gets none of them", heir.walkTopDown().none { it.isFile && it.readText() == "PRIVATE" } && File(heir, "Zomboid/Saves/Sandbox/one/map_t.bin").isFile &&
+        !File(heir, "Zomboid/Lua").exists() && !File(heir, "Zomboid/mods/Local-local").exists())
 
     // delete: the links in it go, what they point at stays
     Files.createSymbolicLink(File(d, "Zomboid/mods/linked").toPath(), File(tmp, "outside/dir").toPath())

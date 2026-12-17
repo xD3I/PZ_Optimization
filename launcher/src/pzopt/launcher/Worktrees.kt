@@ -22,12 +22,18 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * A game worktree: one folder holding its own copy of the game (any version), its own mods and its own saves.
  *
- *     <root>/<name>/worktree.properties    name, created, from, files=copied|linked, workshop=isolated|shared
+ *     <root>/<name>/worktree.properties    name, created, from, files=copied|linked, workshop=isolated|shared,
+ *                                          sandbox=on|off, network=on|off, x11=on|off (see Sandbox)
  *     <root>/<name>/game/                  the game folder (macOS: game/Project Zomboid.app)
  *     <root>/<name>/Zomboid/               the user folder (Saves, mods, Lua, options.ini, console.txt, pzopt/)
+ *     <root>/<name>/backups/, reports/     the launcher's zips of its saves, where its game cannot reach them
+ *     <root>/<name>/cache/                 the sandboxed game's ~/.cache
  *
  * The game runs from game/ with `-cachedir=<...>/Zomboid`, which moves everything it reads and writes under ~/Zomboid, and
  * (workshop=isolated) `-modfolders mods`, which leaves the Workshop subscriptions out of its mod list.
+ *
+ * Its game may run hostile code (a mod, a server's Lua), so nothing in Zomboid/ is taken at its word: a link there that leads
+ * out of it is never followed, or a zip or a new worktree would carry the player's private files to where that code reads them.
  */
 class Worktree(val dir: File, p: Properties) {
     val name: String = p.getProperty("name") ?: dir.name
@@ -35,6 +41,9 @@ class Worktree(val dir: File, p: Properties) {
     val from: String = p.getProperty("from") ?: "?"
     val linked = p.getProperty("files") == "linked"
     val workshopShared = p.getProperty("workshop") == "shared"
+    val sandbox = p.getProperty("sandbox") != "off"
+    val network = p.getProperty("network") != "off"
+    val x11 = p.getProperty("x11") == "on"
     val copyRoot = File(dir, "game")
     val game: File? = Model.gameIn(copyRoot)
     val zomboid = File(dir, "Zomboid")
@@ -133,6 +142,20 @@ class Worktrees(private val os: String, private val mainZomboid: File, private v
         val p = Properties()
         runCatching { f.inputStream().use { p.load(it) } }.onFailure { return null }
         return Worktree(dir, p)
+    }
+
+    /** Changes one setting of [w] (sandbox, network, x11), kept in its worktree.properties. */
+    fun set(w: Worktree, key: String, on: Boolean) {
+        val f = File(w.dir, PROPS)
+        val p = Properties()
+        runCatching {
+            f.inputStream().use { p.load(it) }
+            p.setProperty(key, if (on) "on" else "off")
+            val part = File(w.dir, "$PROPS.part")
+            part.outputStream().use { p.store(it, "PZ Optimization launcher: a game worktree") }
+            Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }.onFailure { log("cannot change ${w.name}: ${it.message}", Tone.BAD) }
+        refresh()
     }
 
     // --- names -------------------------------------------------------------------------------------------------
@@ -259,7 +282,7 @@ class Worktrees(private val os: String, private val mainZomboid: File, private v
             if (v != null) { sum += v; continue }
             known = false
             if (sizing.add(d.path)) sizer.execute {
-                sizeCache[d.path] = runCatching { d.walkTopDown().sumOf { if (it.isFile) it.length() else 0L } }.getOrDefault(0L)
+                sizeCache[d.path] = runCatching { bytes(d) }.getOrDefault(0L)
                 wake()
             }
         }
@@ -337,6 +360,7 @@ class Worktrees(private val os: String, private val mainZomboid: File, private v
     fun make(n: NewWorktree, j: Job): File {
         val exe = when (os) { "linux" -> "ProjectZomboid64"; "windows" -> "ProjectZomboid64.exe"; else -> null }
         if (exe != null && !File(n.source.game, exe).isFile) throw IOException("${Model.home(n.source.game)} is not a whole game: no $exe in it")
+        if (n.source.worktree != null && running(n.source.worktree)) throw IOException("quit the game of ${n.source.worktree.name} first")
         val root = root(n.source.game)
         val out = File(root, slug(n.name))
         val part = File(root, ".creating-${out.name}")
@@ -388,18 +412,21 @@ class Worktrees(private val os: String, private val mainZomboid: File, private v
         // 2. the user folder: mods, saves, settings
         val z = n.source.zomboid
         val dz = File(part, "Zomboid")
+        val own = n.source.worktree == null   // the player's own links are followed, a worktree's only inside it
+        fun ok(f: File) = own || Sandbox.inside(f, z)
         p.dirs.add(dz.toPath())
         val used = HashSet<String>()
         val (mods, _) = pickMods(n.mods, if (n.mods == ModChoice.NONE) emptyList() else scanMods(n.source), z, n.saves)
         for (m in mods) {
             val name = if (used.add(m.dir.name.lowercase())) m.dir.name else "${m.dir.name}-${m.item ?: m.id}".also { used += it.lowercase() }
-            tree(p, m.dir.toPath(), File(dz, "mods/$name").toPath(), "mods")
+            if (ok(m.dir)) tree(p, m.dir.toPath(), File(dz, "mods/$name").toPath(), "mods", own = own)
         }
-        for (s in n.saves) tree(p, s.toPath(), File(dz, "Saves/${s.parentFile.name}/${s.name}").toPath(), "saves")
+        for (s in n.saves) if (ok(s)) tree(p, s.toPath(), File(dz, "Saves/${s.parentFile.name}/${s.name}").toPath(), "saves", own = own)
         if (n.settings) {
-            for (name in SETTINGS) File(z, name).let { if (it.isDirectory) tree(p, it.toPath(), File(dz, name).toPath(), "settings")
+            for (name in SETTINGS) File(z, name).let { if (!ok(it)) return@let
+                if (it.isDirectory) tree(p, it.toPath(), File(dz, name).toPath(), "settings", own = own)
                 else if (it.isFile) one(p, it, File(dz, name), "settings") }
-            for (f in File(z, "pzopt").listFiles() ?: emptyArray()) if (f.isFile && f.name.endsWith(".ini")) one(p, f, File(dz, "pzopt/${f.name}"), "settings")
+            for (f in File(z, "pzopt").listFiles() ?: emptyArray()) if (f.isFile && ok(f) && f.name.endsWith(".ini")) one(p, f, File(dz, "pzopt/${f.name}"), "settings")
         }
         return p
     }
@@ -427,8 +454,11 @@ class Worktrees(private val os: String, private val mainZomboid: File, private v
         p.files += CopyFile(src.toPath(), dst.toPath(), src.length(), false, stage)
     }
 
-    /** Plans the copy of a tree. A symlink inside it is kept when it points inside; one that leaves it is copied as what it names. */
-    private fun tree(p: Plan, src: Path, dst: Path, stage: String, skip: (Path) -> Boolean = { false }, link: (Path) -> Boolean = { false }, depth: Int = 0) {
+    /**
+     * Plans the copy of a tree. A symlink inside it is kept when it points inside; one that leaves it is copied as what it
+     * names, or left out where the game could have made it ([own] false).
+     */
+    private fun tree(p: Plan, src: Path, dst: Path, stage: String, skip: (Path) -> Boolean = { false }, link: (Path) -> Boolean = { false }, depth: Int = 0, own: Boolean = true) {
         val real = if (Files.isSymbolicLink(src)) src.toRealPath() else src
         Files.walkFileTree(real, object : FileVisitor<Path> {
             private fun at(f: Path) = dst.resolve(real.relativize(f).toString())
@@ -446,6 +476,7 @@ class Worktrees(private val os: String, private val mainZomboid: File, private v
                 val says = Files.readSymbolicLink(f)
                 val target = f.parent.resolve(says).normalize()
                 if (!says.isAbsolute && target.startsWith(real)) p.links += at(f) to says
+                else if (!own) return FileVisitResult.CONTINUE
                 else if (Files.isDirectory(f) && depth < 8) tree(p, f, at(f), stage, depth = depth + 1)
                 else if (Files.isRegularFile(f)) p.files += CopyFile(f.toRealPath(), at(f), Files.size(f), false, stage)
                 return FileVisitResult.CONTINUE
@@ -518,12 +549,13 @@ class Worktrees(private val os: String, private val mainZomboid: File, private v
         val dz = File(part, "Zomboid")
         val z = n.source.zomboid
         val mods = File(dz, "mods").apply { mkdirs() }
+        fun ok(f: File) = f.isFile && (n.source.worktree == null || Sandbox.inside(f, z))
         // The mods switched on, as in the source. The game empties default.txt at the first start of a release unless its
         // reset-mods-<version>.txt is there.
-        if (n.mods != ModChoice.NONE) File(z, "mods/default.txt").let { if (it.isFile) it.copyTo(File(mods, "default.txt"), true) }
+        if (n.mods != ModChoice.NONE) File(z, "mods/default.txt").let { if (ok(it)) it.copyTo(File(mods, "default.txt"), true) }
         if (n.mods != ModChoice.NONE) for (v in listOf("41_51", "42_00"))   // Build 41.78's and 42's, whichever this game is
             File(mods, "reset-mods-$v.txt").writeText("If this file does not exist, default.txt will be reset to empty (no mods active).")
-        for (f in File(z, "mods").listFiles() ?: emptyArray()) if (f.isFile && f.name.startsWith("reset-mods-")) f.copyTo(File(mods, f.name), true)
+        for (f in File(z, "mods").listFiles() ?: emptyArray()) if (ok(f) && f.name.startsWith("reset-mods-")) f.copyTo(File(mods, f.name), true)
         // CONTINUE loads the newest save that came along
         n.saves.maxByOrNull { it.lastModified() }?.let { File(dz, "latestSave.ini").writeText("${it.name}\r\n${it.parentFile.name}\r\n") }
         val game = Model.gameIn(File(part, "game")) ?: throw IOException("the copy is not a game")
@@ -614,6 +646,17 @@ class Worktrees(private val os: String, private val mainZomboid: File, private v
         if (!steam) add("-nosteam")
     }
 
+    /** Does [w]'s game run in the sandbox when started this way? Steam's own connection does not work from inside one yet. */
+    fun sandboxed(w: Worktree, steam: Boolean) = os == "linux" && w.sandbox && !steam
+
+    /** What stands between [w]'s game and the player's files, for the line above PLAY. */
+    fun protection(w: Worktree, steam: Boolean): String = when {
+        sandboxed(w, steam) -> "sandboxed" + if (w.network) "" else ", no network"
+        os != "linux" -> "not sandboxed: Linux only so far"
+        !w.sandbox -> "not sandboxed: switched off"
+        else -> "not sandboxed: Steam"
+    }
+
     /** The starter of a worktree's game, ready to run. */
     fun command(w: Worktree, steam: Boolean): ProcessBuilder {
         val game = w.game ?: throw IOException("no game in ${Model.home(w.copyRoot)}")
@@ -622,13 +665,18 @@ class Worktrees(private val os: String, private val mainZomboid: File, private v
             "windows" -> ProcessBuilder(listOf(File(game, "ProjectZomboid64.exe").path) + args)
             "macos" -> ProcessBuilder(listOf("open", "-n", "-a", (macApp(game) ?: game).path, "--args") + args)
             else -> ProcessBuilder(listOf(File(game, "ProjectZomboid64").path) + args).apply {
-                // what the game's own projectzomboid.sh sets
+                // what the game's own projectzomboid.sh sets; its native libraries: natives/ in Build 42, linux64/ in 41
                 val env = environment()
+                val libraries = "$game/${if (File(game, "projectzomboid.jar").isFile) "natives" else "linux64"}:$game:$game/jre64/lib"
+                val preload = "libjsig.so:libPZXInitThreads64.so"
+                if (sandboxed(w, steam)) {
+                    command(Sandbox.command(w, game, File(game, "ProjectZomboid64"), args, libraries, preload, env))
+                    return@apply
+                }
                 fun prepend(k: String, v: String) { env[k] = env[k].let { if (it.isNullOrEmpty()) v else "$v:$it" } }
                 prepend("PATH", "$game/jre64/bin")
-                // its native libraries: natives/ in Build 42, linux64/ in 41
-                prepend("LD_LIBRARY_PATH", "$game/${if (File(game, "projectzomboid.jar").isFile) "natives" else "linux64"}:$game:$game/jre64/lib")
-                prepend("LD_PRELOAD", "libjsig.so:libPZXInitThreads64.so")
+                prepend("LD_LIBRARY_PATH", libraries)
+                prepend("LD_PRELOAD", preload)
                 env.remove("XMODIFIERS")
             }
         }
@@ -638,14 +686,20 @@ class Worktrees(private val os: String, private val mainZomboid: File, private v
         return pb.directory(game).redirectErrorStream(true).redirectOutput(w.launchLog)
     }
 
-    /** Starts the worktree's game; [started] runs (on a worker) once it has stayed up for three seconds. */
+    /**
+     * Starts the worktree's game; [started] runs (on a worker) once it has stayed up for three seconds. A game that should be
+     * sandboxed and cannot be does not start: the player switches the sandbox off, the launcher never does.
+     */
     fun play(w: Worktree, steam: Boolean, started: () -> Unit) {
         if (running(w)) return log("${w.name} is running already", Tone.BAD)
         worker("play") {
             try {
                 w.zomboid.mkdirs()
+                if (sandboxed(w, steam)) Sandbox.problem()?.let {
+                    return@worker log("${w.name} not started, no sandbox: $it. Fix that, or switch SANDBOX off in WORKTREES", Tone.BAD)
+                }
                 val p = command(w, steam).start()
-                log("started ${w.name} (${if (steam) "Steam" else "no Steam"})", Tone.GOOD)
+                log("started ${w.name} (${if (steam) "Steam" else "no Steam"}, ${protection(w, steam)})", if (sandboxed(w, steam)) Tone.GOOD else Tone.PLAIN)
                 val ended = p.waitFor(3, TimeUnit.SECONDS)
                 if (ended && (os != "macos" || p.exitValue() != 0)) log("${w.name} ended at once (exit ${p.exitValue()}): see ${Model.home(w.launchLog)}", Tone.BAD)
                 else started()
@@ -681,6 +735,20 @@ class Worktrees(private val os: String, private val mainZomboid: File, private v
     companion object {
         const val PROPS = "worktree.properties"
         const val APPID = "108600"
+
+        /** Is [zomboid] a worktree's user folder, which its game may have filled with links that lead elsewhere? */
+        fun untrusted(zomboid: File): Boolean = File(zomboid.absoluteFile.parentFile ?: zomboid, PROPS).isFile
+
+        /** The bytes of the files under [dir]; links inside are not followed. */
+        fun bytes(dir: File): Long {
+            var sum = 0L
+            if (!dir.exists()) return 0L
+            Files.walkFileTree(dir.toPath().toRealPath(), object : java.nio.file.SimpleFileVisitor<Path>() {
+                override fun visitFile(f: Path, a: BasicFileAttributes): FileVisitResult { if (a.isRegularFile) sum += a.size(); return FileVisitResult.CONTINUE }
+                override fun visitFileFailed(f: Path, e: IOException) = FileVisitResult.CONTINUE
+            })
+            return sum
+        }
         private const val WORLD_41 = 195   // IsoWorld.WorldVersion of 41.78, the last Build 41
         private val JUNK = Regex("gc\\.log.*|hs_err_pid.*|replay_pid.*|.*\\.jfr")
         /** Of the user folder: what the player set up in the game (saves and mods have their own choice, caches and logs stay). */

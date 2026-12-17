@@ -21,7 +21,8 @@ if not defined IS (
   exit /b 1
 )
 rem LWJGL: the copy the launcher kept the first time it ran on a 42.21 or newer, else the game's (an older game's cannot draw it)
-set "LWJGL=%USERPROFILE%\Zomboid\pzopt\launcher-lwjgl.jar"
+rem (in the launcher's own folder, never in a Zomboid folder, where a game could replace it)
+set "LWJGL=%LOCALAPPDATA%\pzopt-launcher\lwjgl.jar"
 if not exist "%LWJGL%" set "LWJGL=%GAME%\projectzomboid.jar"
 if not exist "%LWJGL%" (
   echo Build 41 alone cannot run the launcher: start the launcher once while the game is on Build 42.21 or newer.

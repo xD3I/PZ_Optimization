@@ -63,7 +63,7 @@ fun main(argv: Array<String>) {
     model.start()
     if (shot == null && smoke == 0.0) Thread({ runCatching {
         val jar = File(org.lwjgl.Version::class.java.protectionDomain.codeSource.location.toURI())
-        if (jar.name == "projectzomboid.jar") Lwjgl.keep(jar, File(model.mainZomboid, "pzopt/launcher-lwjgl.jar"), model.os)
+        if (jar.name == "projectzomboid.jar") Lwjgl.keep(jar, File(Model.ownFolder(model.os), "lwjgl.jar"), model.os)
     } }, "keep-lwjgl").apply { isDaemon = true }.start()
 
     glfwDefaultWindowHints()
