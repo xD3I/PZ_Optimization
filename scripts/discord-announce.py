@@ -177,6 +177,8 @@ def discord_notes(notes):
             out.append(line)
         elif header is None:
             header, last0 = cells, ""  # the table's header row
+            if len(cells[0]) > 20:  # a numbers table whose corner cell says what was measured
+                out.append("%s:" % cells[0])
         elif all(re.fullmatch(r":?-+:?", c) for c in cells if c):
             continue
         elif header and header[0] == "Key" and len(cells) >= 3:
@@ -188,7 +190,7 @@ def discord_notes(notes):
             if cells[0]:
                 last0 = cells[0]
                 out.append("**%s**" % cells[0])
-            rest = ["%s %s" % (h, c) if i > 0 else c for i, (h, c) in enumerate(zip(header[1:], cells[1:])) if c and c != "–"]
+            rest = ["%s %s" % (h, c) if i > 0 or c[0].isdigit() else c for i, (h, c) in enumerate(zip(header[1:], cells[1:])) if c and c != "–"]
             out.append("• " + " · ".join(rest))
     return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
 
