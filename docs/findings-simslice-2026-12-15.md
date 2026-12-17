@@ -125,11 +125,13 @@ The 208 shows how much the fight alone moves the number, so the size of the loss
 
 **Long play, flip** (`flip-sf-long-step-20261217-174707`, 500 s, 60 hostile zombies): 303-348 fps and p99 8.0-8.7 ms in every minute, no frame over 33 ms, no exception, no full GC, 29,651 steps spread.
 
-**The interval alone, without `simInterp` (its default), flip brawls 3 v 3** (`flip-sf-noterp-*`, release candidate, all clean): p99 10.36 -> 9.44 ms (p 0.10), jitter 0.99 -> 0.79
-(p 0.035, every spread run below every whole-step run), frames over 10 ms 11.6 -> 8.5 per 1,000 (p 0.13), fps 308 -> 306 (p 0.88), hits 141 v 145 (p 0.47), no exception. Not measured
+**The interval alone, without `simInterp` (its default), flip brawls 4 v 4** (`flip-sf-noterp-*`, release candidate, all clean): p99 10.53 -> 9.59 ms (p 0.048), jitter 0.98 -> 0.81
+(p 0.007), frames over 10 ms 12.5 -> 8.9 per 1,000 (p 0.065), fps 305 -> 302 (p 0.78), hits 140 v 146 (p 0.19), no exception. Not measured
 there: how even the motion looks.
 
-**Spread of the frame rate, all brawls of one player together** (13 v 13: `flip-sf-br-*` with `simInterp`, `flip-sf-noterp-*` without): standard deviation of the frames' rates 80.2 -> 67.9 fps
-(-15 %, p 0.0004), 1 % lowest 95 -> 110 fps, average 298 -> 302 fps. Chart: `docs/media/spread-steps-candles.png` (`harness/step-spread-card.py`).
+**Spread of the frame rate, all brawls of one player together** (14 v 14: `flip-sf-br-*` with `simInterp`, `flip-sf-noterp-*` without; stock game 4 runs, `flip-sf-stock-*`, `enabled=false`, limiter at 244,
+our launcher JSON, so G1 and 4 GB): standard deviation of the frames' rates as a share of the average 28.7 % stock, 26.9 % whole steps, 22.7 % spread (whole v spread p 0.0001); in fps 37 / 80 / 69 at averages of
+130 / 297 / 301 fps; 1 % lowest 64 / 95 / 110 fps; p99 15.7 / 10.6 / 9.2 ms; frames over 10 ms per 1,000 131 / 13.5 / 7.9. The deviation in fps alone flatters the slower game. Chart:
+`docs/media/spread-steps-stock-candles.png` (`harness/step-spread-card.py`).
 
 **Not covered:** mods; multiplayer has no cap. **Decision (maintainer, 2026-12-17):** on by default; acts only under the fixed interval, which stays off by default.
