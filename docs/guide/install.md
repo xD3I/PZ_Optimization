@@ -60,11 +60,23 @@ carries the files and the installer, and one command finishes the install.
 powershell -ExecutionPolicy Bypass -File "C:\Program Files (x86)\Steam\steamapps\workshop\content\108600\3805285544\mods\PZ_Optimization\42\install.ps1"
 ```
 
-**Linux:**
+**Linux** (the Linux version of the game; the installer stops if Steam runs the Windows version through Proton and says how
+to switch):
 
 ```sh
 bash ~/.local/share/Steam/steamapps/workshop/content/108600/3805285544/mods/PZ_Optimization/42/install.bash
 ```
+
+> [!IMPORTANT]
+> **Switching from Proton to the Linux version: copy your saves yourself.** The two versions keep them in different
+> folders, and Steam does not move them, so your worlds do not show up in the Linux version until you copy them:
+>
+> - from (Windows version under Proton): `<Steam library>/steamapps/compatdata/108600/pfx/drive_c/users/steamuser/Zomboid/Saves`
+> - to (Linux version): `~/Zomboid/Saves`
+>
+> Copy, do not move, and keep the old folder until your worlds load. To switch: Steam > right-click Project Zomboid >
+> Properties > Compatibility, untick "Force the use of a specific Steam Play compatibility tool", let Steam download the
+> Linux version, start it once and quit, copy the saves, then run the installer.
 
 **macOS** (Terminal):
 

@@ -168,5 +168,31 @@ MOCK_ZIP="$ZIP" PATH="$BIN:$PATH" run; rc=$?
 check '[[ $rc -eq 0 ]]' "download and install with >128KB releases JSON succeeds: $(cat "$T/out")"
 check '[[ -f "$G/zombie/iso/IsoChunkMap.class" ]]' "mock release classes installed"
 
+# 7. the Windows version of the game under Proton (2026-12-17, a Linux player's game that no longer started): refused with
+# nothing changed, also with an earlier install in it; --status and --uninstall still work; --proton installs anyway; the
+# Linux version (its own launcher there) is not mistaken for it
+run --uninstall; rm -rf "$G/zombie" "$G/pzopt"
+mkdir -p "$R/pzopt/agent"; printf 'agent jar' > "$R/pzopt/agent/pzopt-agent.jar"
+(cd "$R" && rm -f pzopt-files.txt; find . -type f | sed 's#^\./##' | LC_ALL=C sort; echo pzopt-files.txt) > "$T/list" && mv "$T/list" "$R/pzopt-files.txt"
+tree() { (cd "$G" && find . -type f -exec cksum {} + | LC_ALL=C sort -k3); }
+: > "$G/ProjectZomboid64.exe"; before=$(tree)
+run --from "$R"; rc=$?
+check '[[ $rc -eq 1 ]] && grep -q "Windows version of Project Zomboid" "$T/out" && grep -q "Nothing was installed or changed" "$T/out"' "a Windows copy is refused: $(cat "$T/out")"
+check '[[ "$(tree)" == "$before" ]]' "a refused install changes nothing in the Windows copy"
+check 'grep -qF "$T/steamapps/compatdata/108600/pfx/drive_c/users/steamuser/Zomboid" "$T/out"' "the refusal names the Proton saves folder: $(cat "$T/out")"
+check 'grep -q "YOUR SAVES" "$T/out" && grep -qF "steamuser/Zomboid/Saves" "$T/out" && grep -qF "$HOME/Zomboid/Saves" "$T/out"' "the refusal says the saves must be copied, from where and to where: $(cat "$T/out")"
+check '! grep -q "already in this Windows version" "$T/out"' "no removal hint without an earlier install"
+run --from "$R" --proton; rc=$?
+check '[[ $rc -eq 0 && "$(agents)" == 1 ]]' "--proton installs into the Windows copy: $(cat "$T/out")"
+before=$(tree); run --from "$R"; rc=$?
+check '[[ $rc -eq 1 && "$(tree)" == "$before" ]] && grep -q "run this installer with --uninstall" "$T/out"' "an earlier install in a Windows copy is left alone and the way out named: $(cat "$T/out")"
+run --status; rc=$?
+check '[[ $rc -eq 0 ]] && grep -q "^installed: *yes" "$T/out"' "--status works on a Windows copy: $(cat "$T/out")"
+run --uninstall; rc=$?
+check '[[ $rc -eq 0 && "$(agents)" == 0 && ! -e "$G/pzopt" ]]' "--uninstall works on a Windows copy: $(cat "$T/out")"
+: > "$G/ProjectZomboid64"; run --from "$R"; rc=$?
+check '[[ $rc -eq 0 && "$(agents)" == 1 ]]' "the Linux version installs even with a stray .exe beside it: $(cat "$T/out")"
+run --uninstall; rm -f "$G/ProjectZomboid64" "$G/ProjectZomboid64.exe"
+
 [[ $fail -eq 0 ]] && echo "install-sh-test ok"
 exit $fail
