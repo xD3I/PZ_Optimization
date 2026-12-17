@@ -10418,3 +10418,23 @@ the game thread that pauses when the frame's time budget is used), a frame witho
 end first; `IsoWorld.updateInternal` drains the held zombies and marks the point from which the step may pause; `GameProfiler`'s areas tell the fiber where a
 pause is allowed.
 In the menu since 2026-12-17 (Performance > Simulation rate, under simRateHz; on by default, live through `GtwLive`). A Java without continuations, the game's profiler or a failed step: the step runs whole. Split screen: `SimSlice.allowed()` is false, the step runs whole.
+
+## Undressed zombies update on the game thread in a -debug game (2026-12-17, Discord report of 2026-12-15): `UpdateBatch.batchable`
+
+No override changed; noted here because it is about which `IsoZombie.updateInternal` runs on a frame worker
+(`entityUpdateParallel`). With `-debug`, stock's `updateInternal` starts by asking the zombie's outfit name (outfits named
+"Debug..."), and `getOutfitName()` dresses a zombie that has none yet, so every zombie of a new chunk is dressed in its first
+update. Dressing uses shared state all along its path: `HumanVisual.itemVisualLocations` (the list that threw), the picked
+definition and the zones' spawn counts of `ZombiesZoneDefinition`, `PersistentOutfits.tempItemVisuals`, the two scratch lists
+of `AttachedWeaponDefinitions`, the lazy Lua table reads of those classes (`dirty`), `ModelManager.toResetNextFrame`. Two
+zombies dressed at once, one on a worker and one in the inline phase, threw IndexOutOfBoundsException on both threads; the
+game thread's one ends `IngameState` (main menu).
+
+`UpdateBatch.batchable` now answers no for a zombie with `dressInRandomOutfit` set while `Core.debug` is on: it updates once in
+the inline phase, in bucket order on the game thread (stock's order and stock's game-thread `OutfitRNG`), and is batched from
+its next update on. Without `-debug` no update dresses a zombie (the other callers are the model manager's add / reset, the
+fake-dead render and the key lookups, all on the game thread), and the test is one static boolean: the undressed zombies,
+which are all those no camera has come near, must stay on the workers. A lock or per-thread scratch was not taken: the
+first dresses in thread order and has to cover every dressing caller, the second needs four more overridden classes and
+leaves the spawn counts racing. `tests/pzopt/ZombieDressRaceTest` runs real undressed zombies through the combined
+dispatch (fails in its first frame without the check) and pins IsoZombie's dressing callers.
