@@ -3184,6 +3184,7 @@ public final class IsoWorld {
             var1.close();
          }
       }
+      pzopt.SimSlice.drain(); // pzopt: simSlice, the step's held zombies; from here on the step may pause
    }
 
    public void FinishAnimation() {

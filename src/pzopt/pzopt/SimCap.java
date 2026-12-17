@@ -127,7 +127,7 @@ public final class SimCap {
 
    /** GameWindow.frameStep, around the zombie / animal scene cull: under the cap it runs on step frames only. */
    public static boolean skipCull() {
-      return active && !step;
+      return active && !cullNow;
    }
 
    static float multiplierFor(long dtNs) {
@@ -146,9 +146,11 @@ public final class SimCap {
       boolean log = log();
       if (!configured() && !log && !active && !inStep) {
          idle = true; // every frame steps as stock without passing here: lastStepNs / STEP_FPS go stale
+         finishPaused();
          flushHeldOutlines();
          return;
       }
+      cullNow = false;
       boolean resume = idle; // the first frame after such a stretch: its step is the stock step of this frame (below)
       idle = false;
       long now = System.nanoTime();
@@ -178,12 +180,15 @@ public final class SimCap {
          active = true;
          step = PACER.decide(now, 1_000_000_000L / hz);
       }
+      StepFiber.frameStart(lastFrameStartNs == 0L ? 0L : now - lastFrameStartNs);
       if (!active || step) {
+         finishPaused(); // simSlice: before this frame's input and UI, as a step ends before the next frame's in stock
          flushHeldOutlines(); // before the step's CombatManager.update sets this step's melee targets again
       }
       if (step) {
          stepDtNs = lastStepNs == 0L || resume ? 0L : now - lastStepNs;
          lastStepNs = now;
+         gridNs = gridNext(gridNs, now, hz > 0 ? 1_000_000_000L / hz : 0L);
          double fps = stepDtNs > 0L ? 1.0E9 / (double)stepDtNs : (double)zombie.GameWindow.averageFPS;
          if (!stepFpsSeeded || resume) {
             java.util.Arrays.fill(STEP_FPS, fps);
@@ -212,7 +217,8 @@ public final class SimCap {
       if (configured() && ms - lastInfoMs > 10_000L) {
          lastInfoMs = ms;
          Log.info("sim cap: rate " + hzNow + " Hz (configured " + Config.SIM_RATE_HZ + (CYCLE.length > 0 ? ", cycle " + Config.DEV_SIM_RATE_CYCLE : "") + "), " + steps + " steps in "
-            + frames + " frames so far, lockFps " + zombie.core.PerformanceSettings.getLockFPS() + ", generator restored before " + freezeRestores + " steps");
+            + frames + " frames so far, lockFps " + zombie.core.PerformanceSettings.getLockFPS() + ", generator restored before " + freezeRestores + " steps"
+            + (Config.SIM_SLICE ? "; " + SimSlice.describe() : ""));
       }
    }
 
@@ -229,6 +235,46 @@ public final class SimCap {
    /** The cap's step interval now (ns; 0 when off). */
    public static long intervalNs() {
       return hzNow > 0 ? 1_000_000_000L / hzNow : 0L;
+   }
+
+   private static long gridNs; // the step's place in time when it is drawn: the steps' even spacing without the frames' raster
+
+   /**
+    * Steps start on frames, so their gaps are off by up to a frame although each moves the world by 1/hz s; drawn between
+    * their real times, motion speeds up and slows down with it. The grid advances by the interval and follows the real
+    * times slowly; a gap of more than half an interval sets it anew. Pure.
+    */
+   static long gridNext(long gridNs, long nowNs, long intervalNs) {
+      long next = gridNs + intervalNs;
+      long off = nowNs - next;
+      if (gridNs == 0L || intervalNs <= 0L || Math.abs(off) > intervalNs / 2L) {
+         return nowNs;
+      }
+      return next + off / 16L;
+   }
+
+   /** The last step's time on the even grid (see gridNext). */
+   static long gridNs() {
+      return gridNs;
+   }
+
+   private static boolean cullNow; // the step ended in this frame: the scene cull that belongs to it runs in this frame's draw
+
+   /** The step is complete (in its own frame, or in a later one with simSlice). */
+   static void stepComplete() {
+      cullNow = true;
+   }
+
+   /** simSlice: a step still in progress ends here, with its own values. */
+   static void finishPaused() {
+      if (StepFiber.pending()) {
+         if (!active) {
+            frameMult = zombie.GameTime.instance.fpsMultiplier;
+            frameAvgFps = zombie.GameWindow.averageFPS;
+         }
+         StepFiber.finish();
+         SimInterp.slicesMoved();
+      }
    }
 
    /** The start of this frame (System.nanoTime, taken by frameStart; 0 before the first). */
@@ -308,8 +354,15 @@ public final class SimCap {
 
    /** GameWindow.logic, right before the step's in-game part: the step's multiplier and fps in place. */
    public static void enterStep() {
+      if (!active && SimSlice.pending() && !zombie.GameTime.isGamePaused()) {
+         SimSlice.flush(); // the cap went off with zombies held
+      }
       if (active && step) {
          freezeRestore(); // what frames without a step wrote into the simulation's generator / vision cone, undone
+         if (!zombie.GameTime.isGamePaused()) {
+            SimSlice.flush(); // simSlice: the last step's zombies the frames between did not reach, with that step's values
+            SimSlice.beginStep(stepMult, stepAvgFps, hzNow, true);
+         }
          SimLeak.beforeStep(); // the state the step starts from, before its own multiplier / fps / lock go in
          zombie.GameTime.instance.fpsMultiplier = stepMult;
          zombie.GameWindow.averageFPS = stepAvgFps;
@@ -331,8 +384,41 @@ public final class SimCap {
             frameLock = 0;
          }
          inStep = false;
+         SimSlice.endStep();
+         if (StepFiber.pending()) {
+            freezeCapture(); // the step goes on from here in the next frame, whatever this frame's drawing rolls
+         } else {
+            stepComplete();
+         }
          SimInterp.afterStep(frameStartNs);
          SimLeak.afterStep();
+      }
+   }
+
+   private static int sliceLock;
+
+   /** simSlice: a share of a step runs now, with that step's multiplier, average fps and frame lock; {@code frame}: on a frame without a step. */
+   static void enterSlice(float mult, float avg, int hz, boolean frame) {
+      if (frame) {
+         freezeRestore(); // the simulation's generator as the step (or the last slice) left it
+      }
+      zombie.GameTime.instance.fpsMultiplier = mult;
+      zombie.GameWindow.averageFPS = avg;
+      if (Config.SIM_LOCK_FPS && hz > 0) {
+         sliceLock = zombie.core.PerformanceSettings.getLockFPS();
+         zombie.core.PerformanceSettings.setLockFPS(hz);
+      }
+   }
+
+   static void exitSlice(boolean frame) {
+      zombie.GameTime.instance.fpsMultiplier = frameMult;
+      zombie.GameWindow.averageFPS = frameAvgFps;
+      if (sliceLock > 0) {
+         zombie.core.PerformanceSettings.setLockFPS(sliceLock);
+         sliceLock = 0;
+      }
+      if (frame) {
+         freezeCapture(); // the next slice or step goes on from here, whatever this frame's drawing rolls
       }
    }
 
@@ -466,7 +552,7 @@ public final class SimCap {
    /** GameWindow.frameStep's finally: one row for this frame. */
    public static void frameEnd() {
       SimInterp.afterRender(); // a render that threw: the simulation's values back before the next step
-      if (active && step) {
+      if (active && step && !StepFiber.pending()) {
          freezeCapture(); // the state after a whole step frame, as a 60 fps player's next step finds it
       } else if (!active) {
          frozen = false;
@@ -484,11 +570,12 @@ public final class SimCap {
       long wall = lastFrameStartNs == 0L ? 0L : frameStartNs - lastFrameStartNs;
       lastFrameStartNs = frameStartNs;
       long ms = System.currentTimeMillis();
-      OUT.append(ms).append(' ').append(SimCapAb.listed() ? (SimCapAb.on() ? 1 : 0) : SimCapAb.interpListed() ? (SimCapAb.interpOn() ? 1 : 0) : 1).append(' ').append(active ? 1 : 0).append(' ')
+      OUT.append(ms).append(' ').append(SimCapAb.listed() ? (SimCapAb.on() ? 1 : 0) : SimCapAb.interpListed() ? (SimCapAb.interpOn() ? 1 : 0) : SimCapAb.sliceListed() ? (SimCapAb.sliceOn() ? 1 : 0) : 1).append(' ').append(active ? 1 : 0).append(' ')
          .append(step ? 1 : 0).append(' ').append(hzNow).append(' ').append(wall).append(' ').append(now - frameStartNs).append(' ')
          .append(logicNs).append(' ').append(renderNs).append(' ').append(cpu).append(' ').append(step ? stepDtNs : 0L).append(' ')
          .append(step ? (active ? stepMult : frameMult) : frameMult).append(' ').append(zombie.core.PerformanceSettings.getLockFPS())
-         .append(' ').append(SimInterp.costNs).append(' ').append(SimInterp.lastAlpha >= 0f ? 1 : 0).append('\n');
+         .append(' ').append(SimInterp.costNs).append(' ').append(SimInterp.lastAlpha >= 0f ? 1 : 0)
+         .append(' ').append(SimSlice.lastCount).append(' ').append(SimSlice.lastNs).append(' ').append(StepFiber.lastParts).append(' ').append(StepFiber.lastNs).append('\n');
       SimInterp.costNs = 0L;
       if (++rows % 500 == 0 || ms - lastFlushMs > 2000L) {
          lastFlushMs = ms;
@@ -501,7 +588,7 @@ public final class SimCap {
          if (writer == null) {
             java.io.File f = new java.io.File(zombie.ZomboidFileSystem.instance.getCacheDir(), "pzopt-simcap.out");
             writer = new java.io.BufferedWriter(new java.io.FileWriter(f, false));
-            writer.write("# epoch_ms ab_on capped step rate_hz frame_wall_ns framestep_ns logic_ns render_ns gt_cpu_ns step_dt_ns fps_mult lock_fps interp_ns interp_shown"
+            writer.write("# epoch_ms ab_on capped step rate_hz frame_wall_ns framestep_ns logic_ns render_ns gt_cpu_ns step_dt_ns fps_mult lock_fps interp_ns interp_shown slice_n slice_ns part part_ns"
                + "  (simRateHz " + Config.SIM_RATE_HZ + ", cycle '" + Config.DEV_SIM_RATE_CYCLE + "' every " + Config.DEV_SIM_RATE_CYCLE_MS + " ms)\n");
          }
          writer.write(OUT.toString());

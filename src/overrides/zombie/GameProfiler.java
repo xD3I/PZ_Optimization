@@ -198,6 +198,9 @@ public final class GameProfiler {
    } // pzopt
 
    public GameProfiler.@Nullable ProfileArea profile(String key) {
+      if (pzopt.StepFiber.running()) { // pzopt: simSlice, the marks between two pieces of a step
+         pzopt.StepFiber.area(key); // pzopt
+      } // pzopt
       if (pzopt.WorldCensus.ON && !pzopt.WorldCensus.benching) { // pzopt: devWorldCensus
          pzopt.WorldCensus.asked(3); // pzopt
          if (!pzoptAnyRunning) { // pzopt: only while the stock profiler is off

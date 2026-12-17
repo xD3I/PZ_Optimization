@@ -20,7 +20,7 @@ public class GtwLiveTest {
          Check.check(Config.isLive(k), k + " live");
          Check.check(GtwLive.owns(k) && !Enhancements.owns(k), k + " routed to GtwLive");
       }
-      Check.check(GtwLive.KEYS.size() == 29, "29 keys: " + GtwLive.KEYS.size());
+      Check.check(GtwLive.KEYS.size() == 30, "30 keys: " + GtwLive.KEYS.size());
       Check.check(!GtwLive.owns("catZombiesEnabled") && !Config.isLive("catZombiesEnabled") && !Config.isLive("catSmoothEnabled"),
             "the Performance category switches stay next-launch");
 
@@ -129,6 +129,13 @@ public class GtwLiveTest {
       UserOptions.set("simRateHz", "");
       UserOptions.set("simInterp", "");
       Check.check(!SimInterp.enabled() && !SimCap.configured(), "off again");
+
+      // simSlice: applies at once, on by default (acts only under the fixed interval)
+      Check.check(Config.SIM_SLICE && SimSlice.on() && Config.SIM_SLICE_STEP && GtwLive.owns("simSlice"), "simSlice on by default, live");
+      UserOptions.set("simSlice", "false");
+      Check.check(!Config.SIM_SLICE && !SimSlice.on(), "simSlice off");
+      UserOptions.set("simSlice", "");
+      Check.check(Config.SIM_SLICE && SimSlice.on(), "simSlice on again");
 
       // tileRecordParallel: the TextureDraw clean-up stays on once a recorder may have run
       boolean ever = TileRecord.everOn;

@@ -87,6 +87,9 @@ public final class MovingObjectUpdateScheduler {
             }
 
             UpdateSchedulerSimulationLevel sim = this.getUpdateSchedulerSimulationLevelForObject(isoMovingObject, averageFps);
+            if (pzopt.SimSlice.hold(isoMovingObject, sim, pzoptDue(isoMovingObject, sim))) { // pzopt: simSlice, updated on one of the next frames
+               continue; // pzopt
+            } // pzopt
             this.simulationLevels[sim.getUpdateOrderIndex()].add(isoMovingObject);
             pzopt.ZombieLadder.fill(isoMovingObject, sim, this.frameCounter); // pzopt: gtw-ladder, the tier this zombie is filed under (latch, census)
             // pzopt: separateParallel. The bucket a level holds this frame is the one whose index matches the object's
@@ -120,6 +123,9 @@ public final class MovingObjectUpdateScheduler {
 
    /** pzopt: schedulerClassifyParallel, game thread, in the loop's order: the rest of the stock loop body for one object. */
    public void pzoptAdd(IsoMovingObject isoMovingObject, UpdateSchedulerSimulationLevel sim) { // pzopt
+      if (pzopt.SimSlice.hold(isoMovingObject, sim, pzoptDue(isoMovingObject, sim))) { // pzopt: simSlice, updated on one of the next frames
+         return; // pzopt
+      } // pzopt
       this.simulationLevels[sim.getUpdateOrderIndex()].add(isoMovingObject); // pzopt
       pzopt.ZombieLadder.fill(isoMovingObject, sim, this.frameCounter); // pzopt: gtw-ladder (latch, census)
       if (pzopt.Config.INSTRUMENT && isoMovingObject instanceof IsoZombie) { // pzopt: instrument, zombies per simulation level
@@ -135,6 +141,9 @@ public final class MovingObjectUpdateScheduler {
 
    /** pzopt: schedulerFillParallel (f9-los), game thread, in the set's order: pzoptAdd with the object reads the classification task made. */
    public void pzoptAddTail(IsoMovingObject isoMovingObject, UpdateSchedulerSimulationLevel sim, int index, boolean inPlace, boolean zombie, boolean due) { // pzopt
+      if (zombie && pzopt.SimSlice.hold(isoMovingObject, sim, due)) { // pzopt: simSlice, updated on one of the next frames
+         return; // pzopt
+      } // pzopt
       this.simulationLevels[sim.getUpdateOrderIndex()].pzoptAddAt(isoMovingObject, index, inPlace); // pzopt: the bucket add with the worker's reads
       if (zombie) { // pzopt: gtw-ladder (latch, census)
          pzopt.ZombieLadder.fill(isoMovingObject, sim, this.frameCounter); // pzopt
@@ -145,6 +154,18 @@ public final class MovingObjectUpdateScheduler {
       if (pzoptSeparateBatch && zombie && due) { // pzopt: separateParallel, as in startFrame
          pzopt.SeparateBatch.add((IsoZombie)isoMovingObject); // pzopt
       } // pzopt
+   } // pzopt
+
+   private boolean pzoptDue(IsoMovingObject isoMovingObject, UpdateSchedulerSimulationLevel sim) { // pzopt: simSlice, this frame updates the object
+      int frameMod = sim.getFrameMod(); // pzopt
+      return isoMovingObject.getID() % frameMod == (int)(this.frameCounter % (long)frameMod); // pzopt
+   } // pzopt
+
+   /** pzopt: simSlice, game thread: empty buckets for a share of the step's zombies (pzoptAdd files them, update and postupdate run them). */
+   public void pzoptBeginSlice() { // pzopt
+      pzopt.SeparateBatch.clear(); // pzopt
+      this.pzoptSeparateBatch = pzopt.SeparateBatch.enabled(); // pzopt
+      PZArrayUtil.forEach(this.simulationLevels, MovingObjectUpdateSchedulerUpdateBucket::clear); // pzopt
    } // pzopt
 
    /** pzopt: devSchedFillCheck (f9-los), the bucket of one simulation level. */
@@ -381,6 +402,7 @@ public final class MovingObjectUpdateScheduler {
    }
 
    public void removeObject(IsoMovingObject object) {
+      pzopt.SimSlice.removed(object); // pzopt: simSlice
       PZArrayUtil.forEach(this.simulationLevels, object, MovingObjectUpdateSchedulerUpdateBucket::removeObject);
    }
 }

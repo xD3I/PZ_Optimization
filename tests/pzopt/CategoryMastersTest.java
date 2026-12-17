@@ -53,7 +53,7 @@ public class CategoryMastersTest {
          "uiMoveReplay",
          // gtw (2026-12-04): the frame-batch join's wake and wait slack every FrameBatch user shares (as the worker pools
          // above); the off-screen tier's rate and the simulation cap's smoothing (tuning of a gated switch)
-         "batchJoinWake", "waitTimerSlackNs", "zombieOffscreenTier", "simInterp",
+         "batchJoinWake", "waitTimerSlackNs", "zombieOffscreenTier", "simInterp", "simSlice",
          // in the menu since 2026-12-06: the frame-batch keys every FrameBatch user shares (as batchJoinWake), luaJit's crash
          // guard, and the tuning of a gated switch (farLod's, lodImpostors', the hand-off share's, the far relight budget's,
          // the unseen tier's, the ladder's, the rate floor's, animalLosSnapshot's, the fixed simulation interval's)

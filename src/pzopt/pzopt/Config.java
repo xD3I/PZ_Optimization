@@ -1759,6 +1759,16 @@ public final class Config {
     * reads a blended value (put back right after renderInternal). Poses and facing stay at the step rate.
     */
    public static volatile boolean SIM_INTERP; // live (loadLive, GtwLive)
+   /**
+    * With simRateHz (on by default since 2026-12-17, nothing without the interval; whole steps in split screen): the capped step updates the zombies within
+    * simSliceNear tiles of a player and spreads the others that are due evenly over the frames before the next step
+    * (pzopt.SimSlice), at least simSliceMin a frame. Every zombie still gets one update per step, with the step's own values.
+    */
+   public static volatile boolean SIM_SLICE;
+   /** With simSlice: the whole step is spread, not its zombies alone (pzopt.StepFiber, 2026-12-17); off = the 2026-12-15 prototype. */
+   public static volatile boolean SIM_SLICE_STEP;
+   public static volatile int SIM_SLICE_NEAR;
+   public static volatile int SIM_SLICE_MIN;
    /** Dev (gtw-simcap): one row per frame in Zomboid/pzopt-simmotion.out (time, step, blend, camera, four zombies on screen) for harness/simmotion.py. */
    public static final boolean DEV_SIM_MOTION_LOG = bool("devSimMotionLog", false);
    /** Dev (gtw-simcap): a comma list of step rates (0 = every frame) that simRateHz cycles through, each for devSimRateCycleMs (cost of one update against its step size, within one run; harness/simcap.py). */
@@ -3321,6 +3331,10 @@ public final class Config {
       SIM_LOCK_FPS = bool("simLockFps", true);
       SIM_STEP_NOMINAL = bool("simStepNominal", true);
       SIM_INTERP = bool("simInterp", false);
+      SIM_SLICE = bool("simSlice", true);
+      SIM_SLICE_STEP = bool("simSliceStep", true);
+      SIM_SLICE_NEAR = Math.max(0, integer("simSliceNear", 5));
+      SIM_SLICE_MIN = Math.max(1, integer("simSliceMin", 32));
       loadingLive = false;
    }
 

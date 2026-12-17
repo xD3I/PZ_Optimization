@@ -87,6 +87,7 @@ public final class SimInterp {
       // characters: the last two positions the simulation CHANGED (a zombie in a lower update tier moves every 2nd-16th
       // step, by that many steps' worth): blended over its own update gap, not the step's
       long pNs, cNs, changeStamp;
+      float off; // simSlice: how long after its step's grid time this character is updated (ns, smoothed): it is drawn that much later
    }
 
    /** Steps a character may skip and still count as moving (the update tiers' 1/2 and 1/4). */
@@ -115,6 +116,34 @@ public final class SimInterp {
       float x, nx, y, ny, z, lz;
       final zombie.core.physics.Transform jni = new zombie.core.physics.Transform();
       boolean vehicle;
+   }
+
+   private static float late; // simSlice: the step's own frame starts this long after the grid time (ns, smoothed)
+
+   /** simSlice: a delay that follows later arrivals quickly and earlier ones slowly, so that the drawn time never stalls. Pure. */
+   static float follow(float off, long seenNs) {
+      float d = seenNs - off;
+      return Math.max(0f, off + d * (d > 0f ? 0.2f : 0.03f));
+   }
+
+   /** The frame's own step part moved zombies (or a flush did, before the next step's values are taken): their new positions. */
+   static void slicesMoved() {
+      if (!recorded || broken || !enabled()) {
+         return;
+      }
+      long now = SimCap.frameStartNs();
+      for (Map.Entry<IsoMovingObject, Track> e : TRACKS.entrySet()) {
+         Track t = e.getValue();
+         IsoMovingObject o = e.getKey();
+         if (t.stamp == stamp && o instanceof IsoGameCharacter && (o.getX() != t.cx || o.getY() != t.cy || o.getZ() != t.cz)) {
+            sliceMoved(t, o, now);
+         }
+      }
+   }
+
+   private static void sliceMoved(Track t, IsoMovingObject o, long nowNs) {
+      t.off = follow(t.off, Math.max(0L, nowNs - lastStepNs));
+      changed(t, o.getX(), o.getY(), o.getZ(), lastStepNs);
    }
 
    private static final IdentityHashMap<IsoMovingObject, Track> TRACKS = new IdentityHashMap<>();
@@ -152,6 +181,13 @@ public final class SimInterp {
          return;
       }
       recorded = true;
+      boolean grid = SimSlice.allowed() && SimCap.gridNs() > 0L;
+      if (grid) {
+         late = follow(late, Math.max(0L, stepNs - SimCap.gridNs()));
+         stepNs = SimCap.gridNs();
+      } else {
+         late = 0f;
+      }
       stamp++;
       prevStepNs = lastStepNs;
       lastStepNs = stepNs;
@@ -171,16 +207,10 @@ public final class SimInterp {
                t.pNs = 0L;
                t.cNs = stepNs;
                t.changeStamp = stamp;
+               t.off = late;
             } else if (x != t.cx || y != t.cy || z != t.cz) {
-               t.pNs = prevChangeNs(stamp - t.changeStamp, t.cNs, stepNs, SimCap.intervalNs());
-               t.px = t.cx;
-               t.py = t.cy;
-               t.pz = t.cz;
-               t.cx = x;
-               t.cy = y;
-               t.cz = z;
-               t.cNs = stepNs;
-               t.changeStamp = stamp;
+               t.off = o instanceof IsoZombie && grid ? follow(t.off, (long)late) : late; // the player moves with the camera
+               changed(t, x, y, z, stepNs);
             }
             t.stamp = stamp;
             continue;
@@ -222,6 +252,19 @@ public final class SimInterp {
       }
    }
 
+   /** A character the simulation moved at {@code ns}: its last two positions and their times. */
+   private static void changed(Track t, float x, float y, float z, long ns) {
+      t.pNs = prevChangeNs(stamp - t.changeStamp, t.cNs, ns, SimCap.intervalNs());
+      t.px = t.cx;
+      t.py = t.cy;
+      t.pz = t.cz;
+      t.cx = x;
+      t.cy = y;
+      t.cz = z;
+      t.cNs = ns;
+      t.changeStamp = stamp;
+   }
+
    /** GameWindow.frameStep, before renderInternal: the shown states in. */
    /** Game-thread ns this frame spent in beforeRender + afterRender (the per-frame log's interp_ns). */
    static long costNs;
@@ -245,13 +288,16 @@ public final class SimInterp {
       if (broken || !SimCap.activeNow() || !SimCapAb.interpOn() || IsoWorld.instance == null || IsoWorld.instance.currentCell == null) {
          return;
       }
-      float a = alpha(frameStartNs, prevStepNs, lastStepNs, SimCap.intervalNs());
+      float a = alpha(frameStartNs - (long)late, prevStepNs, lastStepNs, SimCap.intervalNs());
       lastAlpha = a;
       try {
          for (Map.Entry<IsoMovingObject, Track> e : TRACKS.entrySet()) {
             Track t = e.getValue();
             IsoMovingObject o = e.getKey();
             boolean ch = o instanceof IsoGameCharacter;
+            if (Config.SIM_SLICE && ch && t.stamp == stamp && (o.getX() != t.cx || o.getY() != t.cy || o.getZ() != t.cz)) {
+               sliceMoved(t, o, frameStartNs); // moved by this frame's slice of the step (simSlice)
+            }
             if (t.stamp != stamp || (ch ? t.pNs == 0L : t.prevStamp != stamp - 1L)) {
                continue; // new in the last step
             }
@@ -302,7 +348,7 @@ public final class SimInterp {
                Saved s = POOL.isEmpty() ? new Saved() : POOL.remove(POOL.size() - 1);
                save(s, o);
                SHOWN.add(s);
-               float ca = charAlpha(frameStartNs, t.pNs, t.cNs);
+               float ca = charAlpha(frameStartNs - (long)t.off, t.pNs, t.cNs);
                if (ca >= 1f) {
                   SHOWN.remove(SHOWN.size() - 1);
                   POOL.add(s);

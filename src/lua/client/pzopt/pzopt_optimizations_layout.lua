@@ -20,7 +20,7 @@ PzoptSettingsLayout = {
                 { title = "Input latency", keys = { "inputLatch", "keyboardFresh", "reflexSleep", "reflexBoost", "reflexCapFps",
                     "vblankLock", "gpuMaxFrames", "frameStartGate", "vsyncAdaptive", "cursorLatch", "aimHoldMs" } },
                 -- pzopt: gtw-simcap (2026-12-04)
-                { title = "Simulation rate", keys = { "simRateHz", "simInterp", "simLockFps", "simStepNominal", "governor", "governorFps" } },
+                { title = "Simulation rate", keys = { "simRateHz", "simInterp", "simSlice", "simLockFps", "simStepNominal", "governor", "governorFps" } },
               } },
             { id = "drive", master = "catDriveEnabled", title = "Driving", blurb = "The car's stutter and rubber banding, and the world arriving at speed.",
               subs = {
@@ -237,7 +237,7 @@ PzoptSettingsLayout = {
         overlayFpsCapYellowPct = "overlayFpsFollowCap", overlayFpsBlueAbove = "overlayFpsColor", overlayFpsGreenAbove = "overlayFpsColor",
         overlayFpsYellowAbove = "overlayFpsColor",
         batchJoinWake = "", waitTimerSlackNs = "", luaSilentCombined = "luaSilentSkip", animalLosSnapshot = "",
-        zombieOffscreenMin = "", zombieOffscreenTier = "zombieOffscreenMin", zombieGroupTick = "", simInterp = "simRateHz",
+        zombieOffscreenMin = "", zombieOffscreenTier = "zombieOffscreenMin", zombieGroupTick = "", simInterp = "simRateHz", simSlice = "simRateHz",
         -- the keys the menu gained on 2026-12-06 (the Minecraft-mod pass and the rest of gtw)
         simLockFps = "simRateHz", simStepNominal = "simRateHz",
         handoffBudgetPct = "luaLoadStream", handoffBudgetMinUs = "handoffBudgetPct", handoffPreSplit = "luaLoadStream",

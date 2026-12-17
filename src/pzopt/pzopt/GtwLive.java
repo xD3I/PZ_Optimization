@@ -26,7 +26,9 @@ package pzopt;
  *       is installed whatever the keys (CellObjectSet.install).</li>
  *   <li>tileRecordParallel: read per frame by TileRecord; {@link TileRecord#keyChanged} keeps the TextureDraw clean-up on.</li>
  *   <li>simRateHz, simLockFps, simStepNominal, simInterp: read per frame at SimCap.frameStart / per step; a rate of 0 ends
- *       the cap at the next frame start (the frame steps as stock), SimInterp drops its tracks.</li>
+ *       the cap at the next frame start (the frame steps as stock), SimInterp drops its tracks.
+ *       simSlice: read when a step begins; a step already spread goes on to its end with its own values
+ *       ({@link StepFiber#frame}, {@link StepFiber#finish}).</li>
  * </ul>
  *
  * A Performance category switch that gates one of these (GATED) keeps acting on the next launch: Config reads the switches
@@ -44,7 +46,7 @@ final class GtwLive {
          "zombieLadder", "zombieLadderTargetFps", "zombieLadderNear", "zombieLadderMaxDrop", "zombieOffscreenMin",
          "zombieOffscreenTier", "zombieTierLatch", "zombieRateFloor", "zombieRateFloorHz", "zombieSeparateScale", "zombieGroupTick",
          "animalLosSnapshot", "animalLosSnapshotExact", "tileRecordParallel",
-         "simRateHz", "simLockFps", "simStepNominal", "simInterp");
+         "simRateHz", "simLockFps", "simStepNominal", "simInterp", "simSlice");
 
    static boolean owns(String key) {
       return KEYS.contains(key);

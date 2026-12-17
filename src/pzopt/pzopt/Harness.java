@@ -798,6 +798,7 @@ public final class Harness {
                sampleThreadCpu();
                Stats.mark("route-start");
                Benchmark.onRouteStart(); // built-in benchmark: the timed window opens
+               StepFiber.resetLog(); // simSlice: the pieces' log counts from here
                WaitStats.routeStart(); // devWaitStats (gtw-fanout follow-up)
                WorldCensus.routeStart(); // devWorldCensus (mc-world): the census restarts with the route
                BatchStats.routeStart(); // devBatchStats (gtw-fanout): the per-site counters restart with the route

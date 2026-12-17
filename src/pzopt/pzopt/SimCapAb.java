@@ -13,10 +13,22 @@ public final class SimCapAb {
 
    /** GtAb.parse: this pass's key maps to GtAb bit 45; 0 for any other name. */
    static long bit(String name) {
-      return NAME.equals(name) || INTERP.equals(name) ? 1L << 45 : 0L; // both on bit 45 (gtw-integ: own bit; 40 in gtw-simcap)
+      return NAME.equals(name) || INTERP.equals(name) || SLICE.equals(name) ? 1L << 45 : 0L; // both on bit 45 (gtw-integ: own bit; 40 in gtw-simcap)
    }
 
    static final String INTERP = "simInterp";
+   static final String SLICE = "simSlice";
+   private static final boolean S1 = Config.DEV_GT_ALTERNATE > 0 && listedIn(Config.DEV_GT_ALTERNATE_KEYS, SLICE);
+   private static final boolean S2 = Config.DEV_GT_ALTERNATE2 > 0 && listedIn(Config.DEV_GT_ALTERNATE_KEYS2, SLICE);
+
+   /** simSlice in its on half (devGtAlternateKeys=simSlice: the cap's whole step in one frame in the off half). */
+   static boolean sliceOn() {
+      return (!S1 || !GtAb.offPhase1()) && (!S2 || !GtAb.offPhase2());
+   }
+
+   static boolean sliceListed() {
+      return S1 || S2;
+   }
 
    private static boolean listedIn(String keys) {
       return listedIn(keys, NAME);

@@ -485,8 +485,11 @@ public final class GameWindow {
       Mouse.setCursorVisible(Core.getInstance().displayCursor);
       if (doUpdate) {
          if (pzoptStep) { // pzopt: simRateHz
+         if (!pzopt.StepFiber.begin(states::update)) // pzopt: simSlice, the step may pause past its head and go on in the next frames
          states.update();
          pzopt.NoLoadingScreen.afterStateUpdate(states.current); // pzopt: noLoadingScreen, no fade from black into the world
+         } else { // pzopt: simSlice
+            pzopt.SimSlice.frame(); // pzopt: simSlice, this frame's share of the last step's zombies
          } // pzopt: simRateHz
          pzopt.SimCap.exitStep(); // pzopt: simRateHz, the frame's own multiplier and fps back for the sound, the UI and the render
       } else {
@@ -1144,6 +1147,7 @@ public final class GameWindow {
                GameClient.connection.setUserName(null);
             }
 
+            pzopt.StepFiber.finish(); // pzopt: simSlice, a step in progress ends before the world is saved
             save(true);
          } catch (Throwable t) {
             DebugType.General.printException(t, LogSeverity.Error);

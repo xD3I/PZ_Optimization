@@ -10394,3 +10394,15 @@ pass, climbs to full brightness and drops back in one frame at the next pass (st
 90-120 km/h). With the key on, a vehicle that moved more than 0.3 squares over the last pass takes its light from where it
 stood when the pass landed and eases to it over a pass; slower ones keep the stock light. `devVehicleLight` writes
 `pzopt-vehiclelight.out` (drawn and stock ambient per frame, the floor light along the car's way per pass).
+
+### simSlice (2026-12-15; on by default since 2026-12-17, acts only under simRateHz)
+
+`MovingObjectUpdateScheduler`: while `pzopt.SimSlice` collects, a zombie due this step and far from every player is held instead of filed (`startFrame` loop,
+`pzoptAdd`, `pzoptAddTail`); `pzoptDue` = the bucket test of the frame, `pzoptBeginSlice` empties the buckets for a share; `removeObject` drops a held zombie.
+`GameWindow.logic`: a frame without a step calls `SimSlice.frame()`. `docs/findings-simslice-2026-12-15.md`.
+
+2026-12-17, the whole step spread (`simSliceStep`, on with `simSlice`): `GameWindow.logic` starts the capped step in `pzopt.StepFiber` (a continuation on
+the game thread that pauses when the frame's time budget is used), a frame without a step goes on with it, and the save path runs a step in progress to its
+end first; `IsoWorld.updateInternal` drains the held zombies and marks the point from which the step may pause; `GameProfiler`'s areas tell the fiber where a
+pause is allowed.
+In the menu since 2026-12-17 (Performance > Simulation rate, under simRateHz; on by default, live through `GtwLive`). A Java without continuations, the game's profiler or a failed step: the step runs whole. Split screen: `SimSlice.allowed()` is false, the step runs whole.

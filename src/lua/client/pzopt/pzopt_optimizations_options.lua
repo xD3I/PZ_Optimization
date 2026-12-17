@@ -1177,6 +1177,8 @@ local SECTIONS = {
               } },
             { key = "simInterp", label = "Fixed simulation interval: smooth motion between steps", live = true,
               tip = "Every frame draws the characters, the vehicles with the people in them and the camera between the last two simulation steps, so motion is even at any frame rate. The world is shown one step behind (about 11 ms more delay at 60 steps); input still acts at the step. Poses and facing stay at the step rate. The simulation never reads a blended value. Only acts with the fixed interval on. Applies at once; no restart needed." },
+            { key = "simSlice", label = "Fixed simulation interval: spread each step over the frames", live = true,
+              tip = "A simulation step normally runs inside one frame, so that frame takes longer than the ones after it. On, the step starts in its frame and goes on in the next ones, so frame times are more even. The order of the simulation's work and each zombie's one update per step stay the same; zombies farther away move up to a step later. Helps when the frame rate is well above the step rate: at about 300 fps in a brawl the slowest 1 % of frames fell from 10.9 to 9.2 ms, at 360 fps in the Louisville horde from 12.0 to 10.6. No change at 70 fps or on a fast drive. Split screen runs its steps whole: spreading made it slower there. Only acts with the fixed interval on. Applies at once; no restart needed." },
             { key = "simLockFps", label = "Fixed simulation interval: the game's frame lock follows the step rate", live = true,
               tip = "A step under the fixed interval sees the frame lock as the step rate, put back after the step: the game's per-frame chances and frame counters (about 47 places) then run as in a stock game locked at that rate. Off: they keep your frame lock, so they happen at the step rate over your lock times their stock rate. Applies at once; no restart needed." },
             { key = "simStepNominal", label = "Fixed simulation interval: exact step times", live = true,
@@ -3760,6 +3762,7 @@ local EFFECTS = {
     luaSilentCombined = { cpu = -1 },
     zombieOffscreenMin = { cpu = -2, cores = -1 },
     simRateHz = { cpu = -3, cores = -1, gpu = 1 },
+    simSlice = {}, -- evens the frames out; no resource is used less
     -- the Minecraft-mod techniques pass (2026-12-05): only the measured ones move a row
     compositeCull = { gpu = -1, vram = 1 },
     farLod = { gpu = -1, vram = -2 },

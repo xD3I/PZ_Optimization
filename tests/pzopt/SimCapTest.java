@@ -112,6 +112,19 @@ public final class SimCapTest {
       Check.check(Math.abs(SimInterp.charAlpha(g0 + 3 * iv, g0, g0 + 2 * iv) - 0.5f) < 1e-4f, "gap 2, one step on: halfway");
       Check.check(SimInterp.charAlpha(g0 + 9 * iv, g0, g0 + 2 * iv) == 1f, "stopped: held at its last position");
       Check.check(SimInterp.charAlpha(g0, 0L, g0) == 1f, "new: where it is");
+      // the horde scenes' burn=false must not fail the scene setup (Scene.apply reads burn=N, 2026-12-15)
+      Check.check(Scene.parseBurn("false") == 0 && Scene.parseBurn(" true ") == 0 && Scene.parseBurn("") == 0 && Scene.parseBurn("12") == 12, "burn=false is no burning crowd");
+      // 9. simSlice's shares: every held zombie on one of the expected frames, evenly; a late step leaves none behind but the flush's
+      int left = 1800, most = 0, least = 9999;
+      for (int j = 1; j <= 4; j++) {
+         int k = SimSlice.share(left, j, 4.4F, 32);
+         left -= k;
+         most = Math.max(most, k);
+         least = Math.min(least, k);
+      }
+      Check.check(left == 0 && most - least <= 1, "simSlice: 1,800 held zombies in four even shares, left " + left);
+      Check.check(SimSlice.share(40, 1, 4.4F, 32) == 32 && SimSlice.share(8, 2, 4.4F, 32) == 8, "simSlice: at least the minimum a frame");
+      Check.check(SimSlice.share(10, 7, 4.4F, 1) == 10, "simSlice: past the expected frames the rest at once");
       // 8. simStepNominal: within 25 % of 1/hz the nominal step
       Check.check(SimCap.nominalStep(15_400_000L, iv60) && SimCap.nominalStep(17_900_000L, iv60), "a frame early or late: nominal");
       Check.check(!SimCap.nominalStep(25_000_000L, iv60) && !SimCap.nominalStep(0L, iv60), "a long gap: measured");
