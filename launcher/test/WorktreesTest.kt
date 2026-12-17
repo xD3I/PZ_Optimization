@@ -15,7 +15,7 @@ fun main() {
 
     // a Steam library with the game, PZ Optimization in it, and Workshop mods
     val g = "lib/steamapps/common/ProjectZomboid/projectzomboid"
-    put("$g/projectzomboid.jar"); put("$g/ProjectZomboid64", "exe").setExecutable(true); put("$g/jre64/bin/java")
+    put("$g/projectzomboid.jar"); put("$g/ProjectZomboid64", "exe").setExecutable(true); put("$g/jre64/bin/java").setExecutable(true)
     put("$g/media/big.pack"); put("$g/media/lua/client/pzopt/ours.lua"); put("$g/zombie/A.class")
     put("$g/gc.log"); put("$g/hs_err_pid1.log"); put("$g/media/gc.log")
     put("$g/pzopt-installed.txt", "# revision=x\nmedia/lua/client/pzopt/ours.lua abc\nzombie/A.class def\n")
@@ -24,18 +24,20 @@ fun main() {
     link("$g/natives/out.txt", File(tmp, "outside/secret.txt").path)
     fun mod(path: String, id: String, req: String = "") = put("$path/mod.info", "name=x\nid=$id\nrequire=$req\n")
     val ws = "lib/steamapps/workshop/content/108600"
-    mod("$ws/1/mods/Cars/42", "cars", "\\Lib"); put("$ws/1/mods/Cars/common/media/a.txt")
+    mod("$ws/1/mods/Cars/42", "cars", "\\Lib"); put("$ws/1/mods/Cars/common/media/a.txt"); put("$ws/1/mods/Cars/common/media/a.png")
     mod("$ws/2/mods/Lib/42.13", "lib"); mod("$ws/3/mods/Cars/common", "othercars"); mod("$ws/4/mods/Off", "off")
     // the player's folder
     put("home/Zomboid/mods/default.txt", "mods\n{\n    mod = cars,\n    mod = \\gone,\n}\n"); put("home/Zomboid/mods/reset-mods-42_00.txt")
-    mod("outside/dir/Local/42", "local"); File(tmp, "home/Zomboid/mods").mkdirs(); link("home/Zomboid/mods/Local", File(tmp, "outside/dir/Local").path)
+    mod("outside/dir/Local/42", "local"); put("outside/dir/Local/42/mine.png"); File(tmp, "home/Zomboid/mods").mkdirs(); link("home/Zomboid/mods/Local", File(tmp, "outside/dir/Local").path)
     put("home/Zomboid/Saves/Sandbox/one/map_t.bin"); put("home/Zomboid/Saves/Sandbox/one/mods.txt", "mod = othercars,\nmod = local,\n")
     put("home/Zomboid/Saves/Apocalypse/two/map_t.bin")
     put("home/Zomboid/options.ini"); put("home/Zomboid/Lua/keysB42.ini"); put("home/Zomboid/console.txt"); put("home/Zomboid/pzopt/options.ini"); put("home/Zomboid/pzopt/anims/cache.bin")
 
     val log = ArrayList<String>()
     val state = File(tmp, "launcher.properties")
-    fun engine() = Worktrees("linux", File(tmp, "home/Zomboid"), state, { listOf(File(tmp, "lib")) }, { s, _ -> synchronized(log) { log += s } }, {})
+    fun engine() = object : Worktrees("linux", File(tmp, "home/Zomboid"), state, { listOf(File(tmp, "lib")) }, { s, _ -> synchronized(log) { log += s } }, {}) {
+        override fun probeClone(game: File, root: File) = false   // whatever disk /tmp is on
+    }
     val w = engine()
     val game = File(tmp, g)
     val z = File(tmp, "home/Zomboid")
@@ -57,13 +59,18 @@ fun main() {
     val d = w.make(NewWorktree("My 42.20", src, ModChoice.ACTIVE, listOf(one), true, true), Job("CREATING", "x"))
     fun at(p: String) = File(d, p)
     val t = w.all(game).single()
-    check("listed under its name", t.name == "My 42.20" && t.dir == d && t.game == at("game") && t.linked && !t.workshopShared)
+    check("listed under its name", t.name == "My 42.20" && t.dir == d && t.game == at("game") && t.shared > 0 && !t.workshopShared)
     check("the game is there, executable", at("game/projectzomboid.jar").isFile && at("game/ProjectZomboid64").canExecute())
     check("logs and crash dumps stay", !at("game/gc.log").exists() && !at("game/hs_err_pid1.log").exists() && at("game/media/gc.log").exists())
     check("steam_appid.txt written", at("game/steam_appid.txt").readText() == "108600" && !File(game, "steam_appid.txt").exists())
     fun same(p: String) = Files.isSameFile(at("game/$p").toPath(), File(game, p).toPath())
-    check("media is hard linked", same("media/big.pack"))
-    check("PZ Optimization's files and the classes are copies", !same("media/lua/client/pzopt/ours.lua") && !same("zombie/A.class") && !same("projectzomboid.jar"))
+    fun one(a: File, b: File) = Files.isSameFile(a.toPath(), b.toPath())
+    check("media, Java and the jar are shared", same("media/big.pack") && same("jre64/bin/java") && same("projectzomboid.jar"))
+    check("so are the Workshop's pictures, not what a mod may write", one(at("Zomboid/mods/Cars/common/media/a.png"), File(tmp, "$ws/1/mods/Cars/common/media/a.png")) &&
+        !one(at("Zomboid/mods/Cars/common/media/a.txt"), File(tmp, "$ws/1/mods/Cars/common/media/a.txt")) && !one(at("Zomboid/mods/Cars/42/mod.info"), File(tmp, "$ws/1/mods/Cars/42/mod.info")))
+    check("the player's own mods are not tied to a worktree", !one(at("Zomboid/mods/Local/42/mine.png"), File(tmp, "outside/dir/Local/42/mine.png")))
+    check("nothing writable in the sandbox is shared", !one(at("Zomboid/mods/default.txt"), File(z, "mods/default.txt")) && !one(at("Zomboid/options.ini"), File(z, "options.ini")) && !one(at("Zomboid/Saves/Sandbox/one/map_t.bin"), File(one, "map_t.bin")))
+    check("PZ Optimization's files and the classes are copies", !same("media/lua/client/pzopt/ours.lua") && !same("zombie/A.class") && !same("ProjectZomboid64"))
     check("a link inside stays a link", Files.isSymbolicLink(at("game/natives/in.so").toPath()) && at("game/natives/in.so").readText().endsWith("big.pack"))
     check("a link out becomes a copy", !Files.isSymbolicLink(at("game/natives/out.txt").toPath()) && at("game/natives/out.txt").isFile)
     check("mods copied, two folders of one name apart", at("Zomboid/mods/Cars/42/mod.info").isFile && at("Zomboid/mods/Cars-3/common/mod.info").isFile && at("Zomboid/mods/Lib").isDirectory && !at("Zomboid/mods/Off").exists())
@@ -73,7 +80,7 @@ fun main() {
     check("CONTINUE loads it", at("Zomboid/latestSave.ini").readText() == "one\r\nSandbox\r\n")
     check("settings, no caches, no console", at("Zomboid/options.ini").isFile && at("Zomboid/Lua/keysB42.ini").isFile && at("Zomboid/pzopt/options.ini").isFile && !at("Zomboid/pzopt/anims").exists() && !at("Zomboid/console.txt").exists())
     check("arguments isolate it", w.arguments(t, true) == listOf("-cachedir=${at("Zomboid")}", "-modfolders", "mods") && w.arguments(t, false).last() == "-nosteam")
-    val pb = w.command(t, false)
+    val pb = w.command(t, true)
     check("starts in its own game folder", pb.directory() == at("game") && pb.environment()["LD_LIBRARY_PATH"]!!.startsWith("${at("game")}/natives"))
     check("the same name twice is refused", w.nameProblem("my 42.20", game) != null && w.suggestName("My 42.20", game) == "My 42.20-2")
 
@@ -88,6 +95,41 @@ fun main() {
     check("Steam Workshop: local mods copied, subscriptions left to the game", t3.workshopShared && File(d3, "Zomboid/mods/Local").isDirectory && !File(d3, "Zomboid/mods/Cars").exists() && "-modfolders" !in w.arguments(t3, true))
     val w2 = engine()
     check("another launcher finds them", w2.all(game).size == 3)
+
+    // the store: one file per content, across versions and worktrees
+    val trees = File(tmp, "trees")
+    fun blobs() = File(trees, ".store/files").walkTopDown().filter { it.isFile }.toList()
+    fun tree(name: String, game: File = File(tmp, g), mods: ModChoice = ModChoice.ALL) = w.make(NewWorktree(name, Source("x", game, z, null), mods, emptyList(), false, true), Job("CREATING", name)).also { w.refresh() }
+    val before = blobs().size
+    val e1 = tree("e1")
+    check("a second one adds nothing to the store", blobs().size == before && one(File(e1, "Zomboid/mods/Local/42/mine.png"), at("Zomboid/mods/Local/42/mine.png")) && blobs().none { it.name.startsWith(".") })
+    val g2 = "lib2/ProjectZomboid"
+    put("$g2/projectzomboid.jar", "newer"); put("$g2/ProjectZomboid64", "exe").setExecutable(true); put("$g2/media/renamed.pack", "$g/media/big.pack"); put("$g2/media/new.pack")
+    put("$g2/natives/run", "same"); put("$g2/natives/run2", "same").setExecutable(true)
+    val e2 = tree("e2", File(tmp, g2))
+    check("another version shares what is equal, under any name", one(File(e2, "game/media/renamed.pack"), at("game/media/big.pack")) && !one(File(e2, "game/media/new.pack"), at("game/media/big.pack")))
+    check("executable and not are two files", !File(e2, "game/natives/run").canExecute() && File(e2, "game/natives/run2").canExecute())
+    // Steam's update puts a new file in place: the worktrees keep theirs
+    File(game, "media/big.pack").delete(); put("$g/media/big.pack", "42.24")
+    check("an update of the main game does not reach them", at("game/media/big.pack").readText().endsWith("big.pack") && one(at("game/media/big.pack"), File(e1, "game/media/big.pack")))
+    val e3 = tree("e3")
+    check("the next one has the update", File(e3, "game/media/big.pack").readText() == "42.24")
+    // an installer replaces a file in one worktree
+    File(e3, "game/media/big.pack").delete(); File(e3, "game/media/big.pack").writeText("patched")
+    check("replaced in one, it stays in the others and the store", File(game, "media/big.pack").readText() == "42.24" && tree("e4").let { File(it, "game/media/big.pack").readText() == "42.24" })
+    // somebody writes into a shared file after all: it is never handed out under the old content's name
+    File(e2, "game/media/new.pack").appendText(" SPOILT"); File(tmp, "$g2/media/new.pack").let { it.delete(); it.writeText("$g2/media/new.pack") }
+    check("a spoilt one is replaced, not given out", tree("e5", File(tmp, g2)).let { File(it, "game/media/new.pack").readText() == "$g2/media/new.pack" })
+    val e5 = w.read(File(trees, "e5"))!!
+    val e6 = w.make(NewWorktree("e6", Source("e5", e5.game!!, e5.zomboid, e5), ModChoice.ALL, emptyList(), false, true), Job("CREATING", "e6"))
+    check("one made from a worktree shares with it", one(File(e6, "game/media/new.pack"), File(e5.dir, "game/media/new.pack")) && one(File(e6, "Zomboid/mods/Local/42/mine.png"), at("Zomboid/mods/Local/42/mine.png")))
+    val gone = File(trees, ".store/index").apply { delete() }
+    check("without its index it starts anew and still shares", one(File(tree("e7"), "game/media/big.pack"), File(e5.dir, "../e4/game/media/big.pack")) && one(File(tree("e8"), "Zomboid/mods/Local/42/mine.png"), File(trees, "e7/Zomboid/mods/Local/42/mine.png")) && gone.isFile)
+    check("free space: what is in the store counts nothing", Store(trees, "linux").has(File(game, "media/big.pack").toPath()))
+    w.refresh(); w.all(game)
+    for (n in listOf("e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8")) { w.all(game); w.delete(w.read(File(trees, n))!!); while (w.job != null) Thread.sleep(5) }
+    w.refresh()
+    check("deleted, only what others still have stays", trees.list()!!.none { it.startsWith("e") } && blobs().none { it.readText() == "42.24" || it.readText() == "newer" })
 
     // cancelled, failed: nothing left behind
     val j = Job("CREATING", "c").apply { cancelled = true }
@@ -129,13 +171,88 @@ fun main() {
     check("it starts with Build 41's native folder", w.command(t41, true).environment()["LD_LIBRARY_PATH"]!!.startsWith("${File(d41, "game")}/linux64"))
     check("the mod list survives Build 41's first start", File(d41, "Zomboid/mods/reset-mods-41_51.txt").isFile)
 
+    // the sandbox, with a hostile program in the game's place: what it can read, write and leave behind
+    val box = w.make(NewWorktree("box", src, ModChoice.ACTIVE, listOf(one), true, false), Job("CREATING", "box"))
+    w.refresh()
+    fun boxed() = w.read(box)!!
+    check("sandboxed without Steam by default, and only on Linux", w.sandboxed(boxed(), false) && !w.sandboxed(boxed(), true) &&
+        !Worktrees("windows", z, state, { emptyList() }, { _, _ -> }, {}).sandboxed(boxed(), false))
+    val secret = put("home/.ssh/id", "PRIVATE")
+    val bz = File(box, "Zomboid")
+    Files.createSymbolicLink(File(bz, "Saves/Sandbox/one/leak.txt").toPath(), secret.toPath())
+    Files.createSymbolicLink(File(bz, "Saves/Sandbox/one/leakdir").toPath(), secret.parentFile.toPath())
+    Files.createSymbolicLink(File(bz, "Saves/Sandbox/whole").toPath(), secret.parentFile.toPath())
+    Files.createSymbolicLink(File(bz, "mods/Evil").toPath(), File(tmp, "outside/dir/Local").toPath())
+    File(bz, "Lua").deleteRecursively(); Files.createSymbolicLink(File(bz, "Lua").toPath(), secret.parentFile.toPath())
+    val why = Sandbox.problem()
+    if (why != null) println("skip  the sandbox itself: $why") else {
+        File(box, "game/ProjectZomboid64").writeText("""#!/bin/sh
+            t() { n=${'$'}1; shift; if "${'$'}@" >/dev/null 2>&1; then echo "${'$'}n"; fi; }
+            {
+              t secret cat '${secret.path}'
+              t secretlink cat '${bz.path}/Saves/Sandbox/one/leak.txt'
+              t realhome ls '${System.getenv("HOME")}/.config'
+              t game touch new.class
+              t gamefile sh -c 'echo x >> projectzomboid.jar'
+              t mod mkdir '${bz.path}/mods/New'
+              t modfile sh -c "echo x >> '${bz.path}/mods/Cars/42/mod.info'"
+              t swap mv '${bz.path}/mods/default.txt' '${bz.path}/mods/d'
+              t list sh -c "echo x >> '${bz.path}/mods/default.txt'"
+              t zomboid touch '${bz.path}/Lua2'
+              echo sandbox=off >> '${box.path}/worktree.properties'; mkdir -p '${box.path}/backups' '${tmp.path}/home/made'
+              t cache sh -c 'mkdir -p ~/.cache/gl && touch ~/.cache/gl/x'
+              t bus ls "${'$'}XDG_RUNTIME_DIR/bus"
+              t userns unshare -U true
+              for e in /dev/input/event*; do [ -r ${'$'}e ] && [ ! -e /sys/class/input/${'$'}{e##*/}/device/js* ] && echo keyboard; done
+              [ -n "${'$'}SECRET_TOKEN" ] && echo token
+              [ ${'$'}(ls -d /proc/[0-9]* | wc -l) -gt 8 ] && echo processes
+              [ ${'$'}(grep -c : /proc/net/dev) -gt 1 ] && echo network
+              echo "args ${'$'}*"
+            } > '${bz.path}/probe.txt' 2>/dev/null
+            (sleep 1; echo restarted > '${bz.path}/late.txt') &
+            exit 3""".trimIndent())
+        fun start(): Pair<Int, List<String>> {
+            val b = w.command(boxed(), false).apply { if ("SECRET_TOKEN" in environment()) error("the environment is passed on") }
+            val p = b.start()
+            check("the launcher sees it running", generateSequence { Thread.sleep(50); w.running(boxed()) }.take(30).any { it } || p.waitFor() == 3)
+            return p.waitFor() to File(bz, "probe.txt").readLines()
+        }
+        val (exit, got) = start()
+        val may = setOf("list", "zomboid", "cache", "network")
+        check("it can write its saves, its cache and the list of active mods, nothing else: ${got.filter { it !in may && !it.startsWith("args") }}", got.filter { !it.startsWith("args") }.toSet() == may)
+        check("it gets the game's arguments and its exit code comes back", got.last() == "args -cachedir=$bz -modfolders mods -nosteam" && exit == 3)
+        check("what it starts may outlive it (Restart game)", File(bz, "late.txt").isFile)
+        check("beside its folders it only writes into the sandbox's own memory", "sandbox=off" !in File(box, Worktrees.PROPS).readText() && !File(box, "backups").exists() && !File(tmp, "home/made").exists())
+        check("game and mods are as they were", !File(box, "game/new.class").exists() && !File(bz, "mods/New").exists() && File(bz, "mods/default.txt").readText().endsWith("x\n"))
+        w.set(boxed(), "network", false)
+        check("the network goes with the switch", !boxed().network && "network" !in start().second && boxed().name == "box")
+    }
+    w.set(boxed(), "sandbox", false)
+    check("switched off, it starts as it is", !w.sandboxed(boxed(), false) && w.command(boxed(), false).command()[0] == "${File(box, "game/ProjectZomboid64")}")
+
+    // links it left behind lead nowhere: not into a zip, not into a worktree made from this one
+    val zip = File(tmp, "out.zip")
+    val out = Model.zipTree(File(bz, "Saves/Sandbox/one"), zip)
+    val entries = java.util.zip.ZipFile(zip).use { f -> f.entries().toList().map { it.name }.sorted() }
+    check("a zip leaves links out", out == 2 && entries == listOf("Sandbox/one/map_t.bin", "Sandbox/one/mods.txt"))
+    val bait = put("bait.txt", "mine"); zip.delete(); Files.createSymbolicLink(zip.toPath(), bait.toPath())
+    Model.zipTree(File(bz, "Saves/Sandbox/one"), zip)
+    check("a link waiting where the zip goes is replaced, not written through", bait.readText() == "mine" && !Files.isSymbolicLink(zip.toPath()))
+    check("a save that is a link out is not inside", !Sandbox.inside(File(bz, "Saves/Sandbox/whole"), bz) && Sandbox.inside(one, z) && Worktrees.untrusted(bz) && !Worktrees.untrusted(z))
+    val heir = w.make(NewWorktree("heir", Source("box", File(box, "game"), bz, boxed()), ModChoice.ALL, listOf(File(bz, "Saves/Sandbox/one"), File(bz, "Saves/Sandbox/whole")), true, false), Job("CREATING", "h"))
+    check("a worktree made from it gets none of them", heir.walkTopDown().none { it.isFile && it.readText() == "PRIVATE" } && File(heir, "Zomboid/Saves/Sandbox/one/map_t.bin").isFile &&
+        !File(heir, "Zomboid/Lua").exists() && !File(heir, "Zomboid/mods/Local-local").exists())
+
     // delete: the links in it go, what they point at stays
     Files.createSymbolicLink(File(d, "Zomboid/mods/linked").toPath(), File(tmp, "outside/dir").toPath())
     fun wait(w: Worktrees) { while (w.job != null) Thread.sleep(10) }
     w.refresh(); w.all(game)
     w.delete(t); wait(w)
-    check("deleted", !d.exists() && File(tmp, "trees").list()!!.none { it.startsWith(".") } && w.all(game).none { it.dir == d })
-    check("what it linked to is still there", File(tmp, "outside/dir/deep.txt").isFile && File(game, "media/big.pack").readText().endsWith("big.pack") && one.isDirectory && File(tmp, "outside/dir/Local").isDirectory)
+    check("deleted", !d.exists() && File(tmp, "trees").list()!!.none { it.startsWith(".") && it != ".store" } && w.all(game).none { it.dir == d })
+    check("what it linked to is still there", File(tmp, "outside/dir/deep.txt").isFile && File(game, "media/big.pack").readText() == "42.24" && one.isDirectory && File(tmp, "outside/dir/Local").isDirectory)
+    w.refresh()
+    for (l in w.all(game).filter { it.shared > 0 }) { w.delete(l); wait(w) }
+    check("the store goes with the last worktree that shares", !File(trees, ".store").exists() && File(game, "projectzomboid.jar").isFile)
     val stray = put("stray/${Worktrees.PROPS}", "name=stray").parentFile
     w.delete(w.read(stray)!!); wait(w)
     check("a folder outside the worktree folders is not deleted", stray.isDirectory)

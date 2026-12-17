@@ -378,14 +378,23 @@ public final class Mirrors {
       return true;
    }
 
+   /**
+    * A window reflects only while its pane stands in the frame: an open one (the sash out of the plane), a smashed one and
+    * one with its glass removed show none. Their sprites keep translucent texels (shards, the raised sash), which the
+    * composite took for glass.
+    */
+   static boolean paneIntact(IsoWindow w) {
+      return !w.IsOpen() && !w.isDestroyed(); // (the glass can only be removed from a smashed window: still destroyed)
+   }
+
    /** Game thread, FBORenderCell.renderTranslucent: a window / mirror tile about to draw; its quads go to {@link #captured}. */
    /** tileRecordVisuals: whether beginCapture could take this object (no side effects; the recorder leaves it to the game thread). */
    public static boolean capturable(IsoObject o) {
       if (!frameOn || o == null || o.square == null) {
          return false;
       }
-      if (o instanceof IsoWindow) {
-         return Config.MIRRORS_WINDOWS;
+      if (o instanceof IsoWindow w) {
+         return Config.MIRRORS_WINDOWS && paneIntact(w);
       }
       return mirrorInfo(o.getSprite()) != null || Props.on() && (Config.DEV_MIRRORS_PROP_SKIP & 1) == 0 && Props.info(o.getSprite()) != null;
    }
@@ -396,7 +405,7 @@ public final class Mirrors {
       }
       IsoGridSquare sq = o.square;
       if (o instanceof IsoWindow w) {
-         if (!Config.MIRRORS_WINDOWS) {
+         if (!Config.MIRRORS_WINDOWS || !paneIntact(w)) {
             return false;
          }
          IsoCurtain curtain = w.HasCurtains();

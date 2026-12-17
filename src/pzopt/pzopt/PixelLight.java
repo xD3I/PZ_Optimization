@@ -362,7 +362,8 @@ public final class PixelLight {
       if (TorchShadowMap.ENABLED) {
          int k = f.shadowLight;
          if (k >= 0 && f.composite && (costMask & SM_OFF) == 0) {
-            TorchShadowMap.collect(f.sm, list, playerIndex, f.ox, f.oy, f.d0, f.la[k * 4], f.la[k * 4 + 1], f.la[k * 4 + 2], f.lh[k], f.la[k * 4 + 3]);
+            TorchShadowMap.collect(f.sm, list, playerIndex, f.ox, f.oy, f.d0, f.la[k * 4], f.la[k * 4 + 1], f.la[k * 4 + 2], f.lh[k], f.la[k * 4 + 3],
+               f.lb[k * 4], f.lb[k * 4 + 1], f.lb[k * 4 + 2]);
          } else {
             f.sm.clear();
          }
@@ -741,6 +742,7 @@ public final class PixelLight {
    }
 
    /** dev cost bits (devPplCostAt / devPplAlternate) of the torch shadow map: off (no map, no read), hard, pcf, pcss */
+   static final int SM_NO_FAR = 1024, SM_NO_BEAM = 2048, SM_RANGE_12 = 4096; // dev: far casters as fine as near ones; pplShadowBeamCull off; the map's old 12-square range
    static final int SM_OFF = 65536, SM_HARD = 131072, SM_PCF = 262144, SM_PCSS = 524288, SM_SHEET = 1048576, SM_THICK_CONST = 2097152, SM_NO_TEMPORAL = 4194304, SM_VS_CELLS = 8388608, SM_CELL_THICK = 16777216, SM_GS_CELLS = 33554432, SM_HIZ = 67108864, SM_MARCH = 134217728, SM_SOFT = 268435456, SM_FINE = 536870912, SM_SMOOTH_FLIP = 1073741824;
    static final int V_NO_POINT = 1, V_NO_TORCH = 2, V_NO_WET = 4, V_NO_MASK = 8, V_BASE = 16, V_COPY = 32, V_NO_RELIEF = 64, V_SM_FILTER = 128;
    private static final java.util.HashMap<Integer, Integer> programKeys = new java.util.HashMap<>(); // variant programs (dev tint)
@@ -2480,6 +2482,7 @@ public final class PixelLight {
                this.smDump = f.sm;
                this.smZ0Cur = f.sm.z0;
                this.smZ0 = TorchShadowMap.ISM ? TorchShadowMap.ismZ0 : f.sm.z0;
+               this.smCapped = f.sm.capped;
                if (TorchShadowMap.ISM) {
                   this.maskValid = this.shadowLight >= 0 && f.sm.want && TorchShadowMap.ismValid;
                   System.arraycopy(TorchShadowMap.ismL, 0, this.smL, 0, 4);
@@ -2611,6 +2614,7 @@ public final class PixelLight {
             GL20.glUniform4f(loc[12], planar ? TorchShadowMap.texW * this.smL[3] * 0.5F : TorchShadowMap.texelsPerRadian, 0.004F, Config.PPL_SHADOW_BIAS_PCT / 100.0F,
                Config.PPL_SHADOW_LENS_PCT / 100.0F);
             GL20.glUniform4f(loc[13], TorchShadowMap.filter(costMask), TorchShadowMap.texW, TorchShadowMap.texH, planar ? this.smL[2] - this.smZ0 : TorchShadowMap.cubeWiden);
+            GL20.glUniform4f(loc[16], this.smCapped ? 8.0F : 1e6F, 0.0F, 0.0F, 0.0F); // a reach past pplShadowMapSquares: faded over the last eighth
             GL13.glActiveTexture(GL13.GL_TEXTURE0 + MASK_UNIT);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, TorchShadowMap.readTexture(costMask));
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
@@ -2684,6 +2688,7 @@ public final class PixelLight {
       private final float[] prevMap = new float[6], prevVp = new float[4];
       private final float[] smL = new float[4]; // pplShadowMode=map: the torch and 1 / the map's range of the map the composite reads
       private final float[] smCur = new float[4]; // and of this frame (map-ism splats with it)
+      private boolean smCapped; // the torch reaches past the map (pplShadowMapSquares)
       private float smZ0, smZ0Cur; // the torch's floor (pplShadowMapParam=planar) of the map read / of this frame
       private TorchShadowMap.Casters smDump;
 

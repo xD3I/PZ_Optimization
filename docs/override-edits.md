@@ -836,6 +836,11 @@ case-insensitive comparisons per item parameter. Both callers trim the key
 before calling, so the comparison semantics are the same. Verified with the
 `dumpItems` field dump (`pzopt.ScriptDump`) of every item script: identical
 with the switch on and off.
+2026-12-17: the 42.23 port (14525347) had taken over four new parameters only in
+`DoParam`, not in the switch: `AttachSound`, `DetachSound`, `StaticModelOn` and
+`ChamberRoundType` went to the items' mod data in every release since
+2026-12-14. Added; `ItemParamSwitchTest` compares the switch with the names in the
+jar's `DoParam`, so the next port fails the tests instead.
 
 ## zombie.core.PerformanceSettings (added 2026-09-19, frame limiter)
 
@@ -5970,6 +5975,9 @@ The glass program and the chassis-frame capture run only for the car's world dra
 VehicleModelCamera.instance`): the sun shadow pass draws the same car from the sun into its atlas, and with sun shadows on the
 glass was drawn there too (wasted) and the occupant was placed from the sun camera's frame.
 
+2026-12-17, no override edit: `carOccupantRealtime` (live, off by default) draws the tile every frame, and the pose check of the
+reused tile reads the bone matrices' translation (`m03 / m13 / m23`) instead of three zeros (findings, "In real time").
+
 ## Window tiles as a dark column (`pplWallEdge`, 2026-10-03; `pzopt.PixelLight`, no override; docs/findings-window-column-2026-10-03.md)
 
 - pixelLight blended a wall pixel with the square behind its wall wherever the native shares the corner colours across it:
@@ -6288,6 +6296,10 @@ the maintainer's decision). With every key off the edited methods run the stock 
 - `ZombiePopulationManager`, `zombieSpawnSpread`: a queued zombie waits at most `zombieSpawnMaxAgeMs` (1000) of wall time,
   whatever the per-frame budget: on the flip and the Mac (25-35 ms frames) the budget alone let a third to a half of the
   horde still wait at the route start.
+- `ZombiePopulationManager.stop` / `MapCollisionData.save`, `zombieSpawnSpread` (2026-12-17): the queue belongs to one world. A save first
+  creates what still waits (`pzoptFlushSpawnsForSave`, before the real zombies are packed), and `stop()` empties the queue and its start
+  time, as it does for the game's own lists. Before, the zombies still queued (up to `zombieSpawnMaxAgeMs`) were left out of the save and
+  could be created in the next world of the session, and that world's load spawn went through the per-frame budget. Found by reading.
 - `pzopt.LootDefer`: a deferred roll re-checks the hand-off's own preconditions (the object still has a sprite with a
   name); a container whose object changed meanwhile threw in `ItemPickerJava` (caught by SlackWork's job isolation).
 

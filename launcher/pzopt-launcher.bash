@@ -25,7 +25,10 @@ if [[ -z $game ]]; then
 fi
 is_game "$game" || { echo "Project Zomboid not found; set PZ_GAME_DIR to its folder" >&2; exit 1; }
 # LWJGL: the copy the launcher kept the first time it ran on a 42.21 or newer, else the game's (an older game's cannot draw it)
-lwjgl="$HOME/Zomboid/pzopt/launcher-lwjgl.jar"
+# in the launcher's own folder (Model.ownFolder), never in a Zomboid folder, where a game could replace it
+own="${XDG_DATA_HOME:-$HOME/.local/share}/pzopt-launcher"
+[[ $(uname) == Darwin ]] && own="$HOME/Library/Application Support/pzopt-launcher"
+lwjgl="$own/lwjgl.jar"
 [[ -f $lwjgl ]] || lwjgl="$game/projectzomboid.jar"
 [[ -f $lwjgl ]] || { echo "Build 41 alone cannot run the launcher: start the launcher once while the game is on Build 42.21 or newer" >&2; exit 1; }
 java="$game/jre64/bin/java"

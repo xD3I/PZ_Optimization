@@ -146,16 +146,13 @@ public final class Scene {
    private Scene() {
    }
 
-   /** Read the flags once (called at world-ready) and apply them to the player and the climate. */
-   /**
-    * burn=N (N zombies set on fire). The horde showcase reads the same flag as burn=false|true (its own ignition), and its scenes
-    * (the horde bench, the built-in benchmark's horde) pass false: no burning crowd, never a failed scene setup.
-    */
+   /** burn=N sets N zombies on fire. The horde showcase reads the same flag as true | false (its own ignition): those mean 0 here. */
    static int parseBurn(String v) {
       String s = v.trim();
       return s.isEmpty() || "false".equalsIgnoreCase(s) || "true".equalsIgnoreCase(s) ? 0 : Integer.parseInt(s);
    }
 
+   /** Read the flags once (called at world-ready) and apply them to the player and the climate. */
    static void apply(IsoPlayer p) {
       timeOfDay = Float.parseFloat(HarnessFlags.get("time_of_day", "-1"));
       weather = HarnessFlags.get("weather", "").trim().toLowerCase(java.util.Locale.ROOT);

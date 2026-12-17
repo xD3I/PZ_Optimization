@@ -2758,6 +2758,13 @@ local ENHANCEMENT_SECTIONS = {
               why = {
                   render = "Each redraw of an occupant's picture is a model draw on the render thread (~30 us warm, 150-200 us cold); drawn only when they move, that is about 3 us a frame parked.",
               } },
+            { key = "carOccupantRealtime", label = "Car glass: people inside in real time",
+              tip = "On: the people behind the glass are drawn again every frame, so eating, drinking, aiming or changing seats moves as smoothly as your frame rate. Off (default): their picture is drawn again when they move, up to 60 times a second, and moves with the car in between; a small, slow movement can look stepped. Someone just sitting there looks the same either way. With a fixed simulation rate the picture follows that rate, as the movement itself does. Needs \"Car glass: the people inside\" on impostor. Applies at once.",
+              why = {
+                  cpu = "Handing those characters over for drawing again: about 11 microseconds a frame on a Ryzen desktop with one occupied car.",
+                  render = "Every occupied car on screen (4 at most) is drawn once more each frame: about 5 to 20 microseconds a car on a Ryzen desktop; off, only when someone moves.",
+                  gpu = "The same extra drawing: about 21 to 25 microseconds a frame on an RTX 4090 at 5120x2160 with one occupied car, 63 with four; about 6 with the simulation at 60 Hz.",
+              } },
             { key = "carOccupantOcclusion", label = "Car glass: seats hide the people inside",
               tip = "Off (default): the people inside show wherever the glass shows the cabin, over the seats in front of them (a cutaway: from the game's high camera angle the roof and the seats would otherwise hide most of a driver). On: the seats, headrests and floor hide them where they stand between them and the glass. Applies on the next launch." },
             { key = "carOccupantLightPct", label = "Car glass: light on the people inside (%)",
@@ -3628,7 +3635,7 @@ local KEY_CLIP = {
     -- and relief show their sections' clips "ppl" / "torchsource" / "relief")
     voxelLight = "voxel", voxelLightTorchShadows = "voxel", voxelLightSkyMethod = "voxel", voxelLightBounce = "voxel", voxelLightSkyFloorPct = "voxel", voxelLightSkyDecayPct = "voxel",
     cloudShadows = "clouds", cloudOpacityPct = "clouds", cloudSpeedPct = "clouds", cloudScalePct = "clouds", moonShadows = "moon", moonShadowPct = "moon",
-    ripplesWake = "wakes", ripplesVehicles = "wakes", carOccupant = "occupant", carOccupantOcclusion = "occupant", carOccupantLightPct = "occupant",
+    ripplesWake = "wakes", ripplesVehicles = "wakes", carOccupant = "occupant", carOccupantRealtime = "occupant", carOccupantOcclusion = "occupant", carOccupantLightPct = "occupant",
     mirrorsProps = "props", mirrorsPropGlassPct = "props", darknessFloorPct = "darkfloor", darknessFloorBasements = "darkfloor", colorGradingNightPct = "grade",
     driveTreeCutaway = "treecut",
     windSpriteSway = "sway",
@@ -3917,6 +3924,7 @@ local EFFECTS = {
     carGlassSunPct = {},
     carGlassRainPct = {},
     carOccupant = { render = 1 },
+    carOccupantRealtime = { cpu = 1, render = 1, gpu = 1 },
     carOccupantOcclusion = {},
     carOccupantLightPct = {},
     occludedZombieOutlines = { render = 1, gpu = 1 },

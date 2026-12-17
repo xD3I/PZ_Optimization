@@ -9,6 +9,7 @@
 #   ./install.sh --status
 #   ./install.sh --uninstall
 #   ./install.sh --force      # replace class files another Java mod put into the game folder (moved aside first)
+#   ./install.sh --proton     # Linux: install into the Windows version of the game anyway (it needs your own launch option)
 #
 # Without downloading anything first (any folder; the Steam Workshop copy is used when present):
 #   curl -fsSL https://github.com/xD3I/PZ_Optimization/releases/latest/download/install.sh | bash
@@ -35,7 +36,7 @@ set -euo pipefail
 
 REPO_SLUG="xD3I/PZ_Optimization"
 WORKSHOP_ID="3805285544"
-mode=install; zip=""; from=""; dir="${PZ_DIR:-}"; tag=""; force=0
+mode=install; zip=""; from=""; dir="${PZ_DIR:-}"; tag=""; force=0; proton=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --zip) zip="$2"; shift ;;
@@ -45,7 +46,8 @@ while [[ $# -gt 0 ]]; do
     --uninstall) mode=uninstall ;;
     --status) mode=status ;;
     --force) force=1 ;;
-    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+    --proton) proton=1 ;;
+    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
@@ -398,6 +400,44 @@ if [[ $mode == uninstall ]]; then
 fi
 
 # --- install ------------------------------------------------------------------------------
+
+# Linux with Steam set to Proton: the game folder holds the Windows version (ProjectZomboid64.exe, no Linux launcher). The
+# agent in its launcher JSON closes that version at once, before it writes a console.txt, unless jre64\bin is on PATH
+# (pzopt-launch.cmd does that on Windows). So nothing is changed here; --status and --uninstall work as usual.
+windows_copy() { [[ -f "$dir/ProjectZomboid64.exe" && ! -f "$dir/ProjectZomboid64" ]]; }
+refuse_proton() {
+  local lib saves
+  lib="${dir%/steamapps/*}"; [[ "$lib" == "$dir" ]] && lib="<Steam library>"
+  saves="$lib/steamapps/compatdata/108600/pfx/drive_c/users/steamuser/Zomboid"
+  cat >&2 <<EOF
+error: this is the Windows version of Project Zomboid, which Steam runs through Proton:
+  $dir
+PZ Optimization's Linux installer needs the Linux version: the Windows version would close as soon as it starts.
+Nothing was installed or changed.
+
+IMPORTANT, YOUR SAVES: the Linux version looks for them in another folder, so your worlds will not show up there until
+you copy them yourself. Steam does not move them.
+  from (Windows version): $saves/Saves
+  to   (Linux version):   $HOME/Zomboid/Saves
+Copy, do not move, and keep the old folder until your worlds load. Server settings (the Server folder) and options.ini
+are beside Saves.
+
+To switch to the Linux version:
+  1. Make a backup copy of the Windows version's Saves folder above.
+  2. Steam > right-click Project Zomboid > Properties > Compatibility: untick "Force the use of a specific Steam Play
+     compatibility tool" and let Steam download the Linux version.
+  3. Start the game once and quit it, then copy your saves to the Linux folder above.
+  4. Run this installer again.
+EOF
+  if [[ -f "$MANIFEST" ]] || grep -q 'pzopt-agent\.jar' "$JSON" 2>/dev/null; then
+    cat >&2 <<EOF
+
+PZ Optimization is already in this Windows version, so it may not start. To remove it, run this installer with --uninstall.
+EOF
+  fi
+  exit 1
+}
+if windows_copy && [[ $proton -eq 0 ]]; then refuse_proton; fi
 
 wait_game_closed
 [[ -n "$REV" ]] || die "could not read the game revision from $JAR"

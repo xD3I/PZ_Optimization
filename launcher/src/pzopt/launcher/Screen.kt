@@ -42,6 +42,7 @@ class Screen(private val ui: Ui, private val model: Model) {
 
     // Local UI state (a prototype: not saved anywhere yet).
     private var steam = true
+    private var steamFor: String? = null   // the worktree it was last chosen for
     private var overlay = false
     private var checkUpdates = true
     var closeOnStart = true
@@ -699,12 +700,17 @@ class Screen(private val ui: Ui, private val model: Model) {
         val x = sx + pad
         val w = SIDE - 2 * pad
 
+        // a worktree that has a sandbox starts in it unless the player picks Steam
+        if (steamFor != model.worktree?.dir?.path) {
+            steamFor = model.worktree?.dir?.path
+            steam = model.worktree?.let { !model.worktrees.sandboxed(it, false) } ?: true
+        }
         var y = head(x, 48f, w, "LAUNCH") + 16f
         segmented(x, y, w, 36f)
         y += 36f + 24f
         t.draw(fDesc, when {
             model.worktree != null && steam -> "playtime, friends and servers"
-            model.worktree != null -> "no Steam: single player"
+            model.worktree != null -> "single player, non-Steam servers"
             steam -> "overlay, playtime and cloud saves"
             else -> "the game's own launcher, no Steam"
         }, x, y, Theme.dim)
@@ -735,7 +741,12 @@ class Screen(private val ui: Ui, private val model: Model) {
             else -> "game not found"
         }
         t.draw(fCap, status, x, py - 18f, Theme.caption)
-        model.worktree?.let { worktreeLine(it, x, py - 42f, w) }
+        model.worktree?.let { wt ->
+            val safe = model.worktrees.sandboxed(wt, steam)
+            t.draw(fDesc, t.fit(fDesc, if (safe && model.sandboxProblem != null) "the sandbox does not work here: see WORKTREES"
+                else model.worktrees.protection(wt, steam), w), x, py - 42f, if (safe && model.sandboxProblem == null) Theme.dim else Theme.white)
+            worktreeLine(wt, x, py - 64f, w)
+        }
         play(x, py, w, ph)
     }
 
@@ -1000,7 +1011,7 @@ class Screen(private val ui: Ui, private val model: Model) {
                 val prog = if (zip != null) model.zipDone.toFloat() / maxOf(1L, model.zipTotal) else 0f
                 if (zip != null) ui.animating = true
                 if (button("rf2.zip", x + cw - 2 * bw - bg, cy - 15f, bw, 30f, if (zip != null) "…" else "ZIP", prog, fCap)) model.zipSave(save)
-                val zipFile = model.lastZip ?: File(model.zomboidDir, "pzopt/reports")
+                val zipFile = model.lastZip ?: model.reportRoot
                 if (button("rf2.show", x + cw - bw, cy - 15f, bw, 30f, "SHOW", font = fCap)) model.reveal(zipFile)
             }
             g.rect(x, y + fileH, cw, 1f, Theme.rowLine)

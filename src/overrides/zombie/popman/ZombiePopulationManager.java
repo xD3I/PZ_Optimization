@@ -799,6 +799,23 @@ public final class ZombiePopulationManager {
       } // pzopt
    } // pzopt
 
+   /**
+    * pzopt: called on the game thread right before a save packs the real zombies (MapCollisionData.save): what still waits in
+    * the queue becomes real first, as in stock, where no zombie the native population handed over is ever waiting at a save.
+    */
+   public void pzoptFlushSpawnsForSave() { // pzopt
+      if (!GameClient.client && this.pzoptSpHead < this.pzoptSpTail && IsoWorld.instance.currentCell != null) { // pzopt
+         this.pzoptDrainSpawnsAll(); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptResetSpawns() { // pzopt: the world is left: nothing of it may appear in the next one, whose first seconds create at once again
+      java.util.Arrays.fill(this.pzoptSpDir, null); // pzopt
+      java.util.Arrays.fill(this.pzoptSpState, null); // pzopt
+      this.pzoptSpHead = this.pzoptSpTail = 0; // pzopt
+      this.pzoptSpawnFirstNs = 0L; // pzopt
+   } // pzopt
+
    private void pzoptDrainSpawnsAll() { // pzopt
       while (this.pzoptSpHead < this.pzoptSpTail) { // pzopt
          this.pzoptSpawnOne(); // pzopt
@@ -1068,6 +1085,7 @@ public final class ZombiePopulationManager {
          this.radarRequestFlag = false;
          this.zombiesMinPerChunk = 0.0F;
          this.zombiesMaxPerChunk = 255.0F;
+         this.pzoptResetSpawns(); // pzopt: zombieSpawnSpread's queue belongs to the world that is left
       }
    }
 }

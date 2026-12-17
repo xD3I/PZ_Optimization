@@ -41,7 +41,7 @@ class Thumbs(private val g: Gfx) {
     }
 
     private fun upload(png: File, slot: Int): Boolean {
-        val src = runCatching { ImageIO.read(png) }.getOrNull() ?: return false
+        val src = runCatching { read(png) }.getOrNull() ?: return false
         val img = BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_RGB)
         img.createGraphics().apply {
             setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
@@ -59,6 +59,13 @@ class Thumbs(private val g: Gfx) {
         glTexSubImage2D(GL_TEXTURE_2D, 0, slot * SIZE, TOP, SIZE, SIZE, GL_RED, GL_UNSIGNED_BYTE, buf)
         MemoryUtil.memFree(buf)
         return true
+    }
+
+    /** The picture, unless it is far bigger than the game's: a small file can unpack to gigabytes. */
+    private fun read(png: File): BufferedImage? = ImageIO.createImageInputStream(png)?.use { s ->
+        val r = ImageIO.getImageReaders(s).asSequence().firstOrNull() ?: return null
+        r.input = s
+        try { if (r.getWidth(0) > 2048 || r.getHeight(0) > 2048) null else r.read(0) } finally { r.dispose() }
     }
 
     companion object {

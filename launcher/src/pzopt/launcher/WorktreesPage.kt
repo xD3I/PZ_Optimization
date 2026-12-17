@@ -120,11 +120,12 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
             (e.pzopt?.let { "PZ Optimization $it" } ?: if (e.build?.startsWith("41.") == true) "stock: PZ Optimization is for Build 42" else "stock, no PZ Optimization"), Theme.white)
         line("Game folder", (e.game?.let { Model.home(it) } ?: "missing") + when {
             wt == null -> ""
-            wt.linked -> " · media shared by hard links"
+            wt.shared > 0 -> " · ${Model.mb(wt.shared)} shared with other worktrees"
             else -> ""
         })
         line("Saves, mods", Model.home(e.zomboid))
         line("Workshop", if (wt == null || wt.workshopShared) "the subscribed mods show up in its mod list" else "only the mods copied into it")
+        if (wt != null) sandboxRow(wt, x, lx, y, w)
         y = top + 210f - 42f
         val bw = 180f; val gap = 10f
         if (s.button("wtShow", x, y, bw, 38f, "SHOW FOLDER")) (wt?.dir ?: e.game)?.let { model.reveal(it) }
@@ -133,6 +134,25 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
             doomed = wt
             ui.set("wtdel.open", 0f)
         }
+    }
+
+    /** SANDBOX, and what it lets through; only games started with Direct run in it. */
+    private fun sandboxRow(wt: Worktree, x: Float, lx: Float, y: Float, w: Float) {
+        t.draw(s.fDesc, "Sandbox", x, y, Theme.dim)
+        if (!model.os.startsWith("linux")) { t.draw(s.fDesc, "Linux only so far: its game can reach your files", lx, y, Theme.grey); return }
+        var sx = lx
+        fun item(key: String, label: String, on: Boolean) {
+            val v = s.switch("wtBox$key", sx, y - 15f, on)
+            sx += 54f
+            sx += t.draw(s.fDesc, label, sx, y, if (on) Theme.white else Theme.grey) + 26f
+            if (v != on) model.setWorktree(wt, key, v)
+        }
+        item("sandbox", if (wt.sandbox) "on with Direct" else "off", wt.sandbox)
+        if (!wt.sandbox) { t.draw(s.fDesc, t.fit(s.fDesc, "its mods and servers can reach your files", x + w - sx), sx, y, Theme.white); return }
+        val bad = model.sandboxProblem
+        if (bad != null) { t.draw(s.fDesc, t.fit(s.fDesc, bad, x + w - sx), sx, y, Theme.white); return }
+        item("network", "network", wt.network)
+        item("x11", "X11 (can read other X11 apps)", wt.x11)
     }
 
     // --- the dialogs -------------------------------------------------------------------------------------------
@@ -167,7 +187,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         val saves = model.saves(wt.zomboid)
         val running = wts.running(wt)
         val text = if (running) "Its game is running: quit it first." else
-            "Its game, mods and settings are deleted" + (when (saves.size) {
+            "Its game, mods, settings and save backups are deleted" + (when (saves.size) {
                 0 -> "; it holds no save."
                 1 -> ", with its save ${saves[0].name}."
                 else -> ", with its ${saves.size} saves: ${saves.take(3).joinToString(", ") { it.name }}${if (saves.size > 3) "…" else ""}."
@@ -196,7 +216,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
     private val picked = LinkedHashSet<String>()
     private var saveScroll = 0
     private var settings = true
-    private var link = false
+    private var share = true
 
     /** Opens the dialog, the source preset to [from] (else the game in use). */
     private fun openNew(from: Model.EnvInfo?) {
@@ -208,7 +228,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         nameTouched = false
         mods = ModChoice.ACTIVE
         settings = true
-        link = false
+        share = true
         pickSource(sources.indexOfFirst { it.game == want }.coerceAtLeast(0))
         creating = true
         ui.set("wtnew.open", 0f)
@@ -335,40 +355,45 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         y += vRows * rowV
         y += 32f
 
-        // the rest: settings; hard links where the disk cannot clone
+        // the rest: settings; the store for what the disk cannot clone
         val root = wts.root(model.mainGame)
         val clones = wts.canClone(source.game, root)
         y = s.head(x, y + s.fCap.cap - 11f, cw, "ALSO")
         settings = s.switch("wtSettings", x, y + 12f, settings)
         t.draw(s.fLog, "Game options and key bindings", x + 58f, y + 23f + s.fLog.cap / 2f, Theme.white)
-        if (clones == false) {
+        val far = folders.any { !wts.sameDisk(it.dir, root) }
+        val canShare = (clones == false || far) && wts.canShare(root)
+        if (canShare) {
             val x2 = x + cw / 2f
-            link = s.switch("wtLink", x2, y + 12f, link)
-            t.draw(s.fLog, t.fit(s.fLog, "Share media files, saves disk space", cw / 2f - 58f), x2 + 58f, y + 23f + s.fLog.cap / 2f, Theme.white)
-            if (ui.hit(x2, y + 4f, cw / 2f, 38f)) tip("Hard links to the same media files: one changed by hand changes in both.", x + cw, y + 2f)
-        } else link = false
+            share = s.switch("wtLink", x2, y + 12f, share)
+            t.draw(s.fLog, t.fit(s.fLog, "Share files, saves disk space", cw / 2f - 58f), x2 + 58f, y + 23f + s.fLog.cap / 2f, Theme.white)
+            if (ui.hit(x2, y + 4f, cw / 2f, 38f)) tip("Equal files are kept once for all worktrees: one edited by hand changes in all.", x + cw, y + 2f)
+        }
+        val shares = canShare && share
 
         // foot: what it takes, CREATE
         val fy = py + ph - pad - 42f
         val bw = 200f
         val gameSize = wts.size(listOf(source.game))
-        val mediaSize = if (link) wts.size(listOf(File(source.game, "media"))) else 0L
+        val sharedSize = if (shares && wts.sameDisk(source.game, root)) wts.size(wts.sharedDirs(source.game)) else 0L
         // what cannot be cloned is copied: everything, or only what comes from another disk
         fun costs(d: File) = clones != true || !wts.sameDisk(d, root)
-        val modSize = if (all == null) null else wts.size(folders.map { it.dir }.filter(::costs))
+        fun free(m: ModFolder) = shares && wts.sameDisk(m.dir, root) && (m.item != null || source.worktree != null)   // all but its scripts
+        val modSize = if (all == null) null else wts.size(folders.filter { costs(it.dir) && !free(it) }.map { it.dir })
         val saveSize = wts.size(pickedSaves.filter(::costs))
         val free = wts.freeSpace(root)
-        val need = if (gameSize == null || mediaSize == null || modSize == null || saveSize == null) null
-            else (if (clones == true) 0L else maxOf(0L, gameSize - mediaSize)) + modSize + saveSize
+        val need = if (gameSize == null || sharedSize == null || modSize == null || saveSize == null) null
+            else (if (clones == true) 0L else maxOf(0L, gameSize - sharedSize)) + modSize + saveSize
         val sourceRuns = pickedSaves.isNotEmpty() && (source.worktree?.let { wts.running(it) } ?: model.gameRunning())
         val problem = wts.nameProblem(name, model.mainGame) ?: when {
             sourceRuns -> "The game is running: quit it, or leave the saves out."
-            need != null && need > free -> "Not enough room: ${Model.mb(need)} needed, ${Model.mb(free)} free in ${Model.home(root)}."
+            need != null && need > free && !shares -> "Not enough room: ${Model.mb(need)} needed, ${Model.mb(free)} free in ${Model.home(root)}."
             else -> null
         }
         val foot = problem ?: (when {
             need == null -> "Measuring…"
             clones == true -> "The game takes no room until files change" + if (need > 0) ", mods and saves ${Model.mb(need)}" else ""
+            shares -> "Takes up to ${Model.mb(need)}, less what other worktrees have already"
             else -> "Takes ${Model.mb(need)}"
         } + " · ${Model.mb(free)} free in ${Model.home(root)}")
         for ((k, l) in s.wrap(s.fDesc, foot, cw - bw - 30f).take(2).withIndex())
@@ -377,7 +402,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         val create = s.button("wtCreate", x + cw - bw, fy, bw, 42f, "CREATE", primary = ok, enabled = ok) || (ok && ui.enter)
         if (create) {
             if (model.linksDry) model.log("dry run: would make ${File(root, wts.slug(name)).path} from ${source.label}: ${folders.size} mods, ${picked.size} saves")
-            else wts.create(NewWorktree(name, source, mods, pickedSaves, settings, link))
+            else wts.create(NewWorktree(name, source, mods, pickedSaves, settings, share))
             close = true
         }
 

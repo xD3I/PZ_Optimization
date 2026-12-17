@@ -112,7 +112,7 @@ public final class SimCapTest {
       Check.check(Math.abs(SimInterp.charAlpha(g0 + 3 * iv, g0, g0 + 2 * iv) - 0.5f) < 1e-4f, "gap 2, one step on: halfway");
       Check.check(SimInterp.charAlpha(g0 + 9 * iv, g0, g0 + 2 * iv) == 1f, "stopped: held at its last position");
       Check.check(SimInterp.charAlpha(g0, 0L, g0) == 1f, "new: where it is");
-      // the horde scenes' burn=false must not fail the scene setup (Scene.apply reads burn=N, 2026-12-15)
+      // the horde scenes' burn=false must not fail the scene setup (Scene.apply reads burn=N)
       Check.check(Scene.parseBurn("false") == 0 && Scene.parseBurn(" true ") == 0 && Scene.parseBurn("") == 0 && Scene.parseBurn("12") == 12, "burn=false is no burning crowd");
       // 9. simSlice's shares: every held zombie on one of the expected frames, evenly; a late step leaves none behind but the flush's
       int left = 1800, most = 0, least = 9999;
