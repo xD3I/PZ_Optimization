@@ -190,6 +190,34 @@ public final class ChunkAo {
       Log.info("chunk ao: settings applied (" + (enabled() ? "on" : "off") + "), " + chunks + " chunks bake again");
    }
 
+   /**
+    * The world is gone (pzopt.WorldExit, game thread, after its last frame): the game destroys every chunk texture and the
+    * next world's get new indices (FBORenderChunkManager.rcIndex only counts up), so nothing here is ever looked up again.
+    * Kept, they were ~550 textures (RG8 512 x 512 with two mip levels, 0.66 MB each, resident while the cloud shadows read
+    * them) per quit to the menu, and stale Infos queued computes for pooled chunks. As in reconfigure, the render thread
+    * deletes its textures at the first job of the new generation.
+    */
+   static void worldExit() {
+      INFOS.clear();
+      PENDING.clear();
+      STAGED.clear();
+      stagedSince = -1L;
+      VISIBLE.clear();
+      synchronized (COLUMNS) {
+         COLUMNS.clear(); // the next world's chunks at these coordinates are another save's
+         COLUMN_MS.clear();
+      }
+      synchronized (CHUNK_TREES) {
+         CHUNK_TREES.clear();
+      }
+      generation++;
+   }
+
+   /** devLeakCensus: {textures known to the game thread, kept terms on the render thread (a racy read), resident handles}. */
+   static long[] census() {
+      return new long[] {INFOS.size(), GL.entries.size(), residentHandles};
+   }
+
    private static volatile int generation; // bumped by reconfigure (game thread); jobs carry the one they were queued in
    private static int appliedGeneration; // render thread
 
@@ -3682,7 +3710,7 @@ public final class ChunkAo {
          if (!Config.CLOUD_SHADOWS || !Config.CLOUD_TERM_MIPS) {
             return 1;
          }
-         boolean explicit = Config.CLOUD_BINDLESS && org.lwjgl.opengl.GL.getCapabilities().GL_ARB_bindless_texture;
+         boolean explicit = Config.CLOUD_BINDLESS && org.lwjgl.opengl.GL.getCapabilities().GL_ARB_bindless_texture && !AmdSafe.cloudNoBindless();
          int lod = explicit ? Math.max(0, Math.min(2, Config.CLOUD_TERM_LOD)) : 2;
          return Math.max(1, (2 << lod) - 1);
       }

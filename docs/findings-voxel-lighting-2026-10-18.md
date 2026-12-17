@@ -7,7 +7,7 @@ a3729ea3. Class `pzopt.VoxelLight`, on top of `pzopt.PixelLight` (needs `pixelLi
 the desktop (RTX 4090, 5120x2160) through the queue, labels `vxl-*`. Rig: the Rosewood church lot at 01:00 with every light on
 (`start=8168,11502 time_of_day=1 lights=on zombies=off zoom=1`), the same spot as the offline mock-up of the morning.
 
-Keys: `voxelLight` (off by default, next launch), `voxelLightApply` (cache | pixel), `voxelLightSquares` (256),
+Keys: `voxelLight` (off by default, next launch), `voxelLightApply` (pixel | cache), `voxelLightSquares` (256),
 `voxelLightRes` (2 texels a square), `voxelLightLevelRes` (2 a level), `voxelLightBricksPerFrame` (256), `voxelLightCombine`
 (max), `voxelLightAmbientAdd`, `voxelLightSky`, `voxelLightSkyDecayPct`, `voxelLightSkyFloorPct`, `voxelLightBounce`,
 `voxelLightBouncePct`, `voxelLightBounceDecayPct`, `voxelLightPropIters`, `voxelLightGlassPct`, `voxelLightFencePct`,
@@ -31,7 +31,8 @@ Game thread: 1-4 us a frame (lights read every 10 frames, the bricks' bookkeepin
 (+32 MB with `voxelLightDirect=maps`). Open: the drive's GPU-busy column shows +39..60 us with only ~4 us of voxel compute and a
 cheaper composite; not attributed yet. Not run on the flip (Radeon 890M) or the Mac (no OpenGL 4.3: voxel lighting stays off there).
 
-Defaults: `voxelLight` off (Enhancements tab, per-pixel lighting section, next launch), `voxelLightApply=cache`,
+Defaults: `voxelLight` off (Enhancements tab, per-pixel lighting section, next launch), `voxelLightApply=pixel` (since
+2026-12-15, last section; `cache` before),
 `voxelLightDirect=dda`, `voxelLightSkyMethod=flood`, `voxelLightBounceMethod=flood`, `voxelLightTorchShadows=true`,
 `voxelLightSkip=true`, `voxelLightPending=native`.
 
@@ -259,7 +260,7 @@ and a Jev-directed walk on the Riverside pier (6436,5186). Judged by `voxel-judg
   stays steady (0.2-0.3 luma a frame). Same in both voxel phases (snaps 8.2 / 8.6 per 100 frames, 30 dark drops per 3 s phase
   each) and the same in stock (56 dark drops / 800 frames, median 15 apart; car luma p10/p90 4/85 vs 4/76-79). Jev: flickers
   yes 0.88 / 0.90; cause vanilla 0.86 (voxel 0.07, other pzopt 0.05). `car-flicker.py` now also counts snaps (one-frame jumps
-  > 40 %) per second. Likely mechanism (not yet proven): the vehicle model takes its point lights from its square's result
+  > 40 %) per second. Mechanism (proven and fixed 2026-12-15, `vehicleLightHold`, docs/override-edits.md): the vehicle model takes its point lights from its square's result
   lights (`ModelManager.getSquareLighting`), its own headlight torches among them, positioned as of the native's last pass.
   **Uninstalled control** (maintainer: "do a control run with the mod uninstalled"; run `car-flick-uninstalled`, `--install
   stock`, 0 `[pzopt]` console lines): the drive redone in the harness Lua with the game's own calls (`--flag stock_drive=1`:
@@ -329,3 +330,26 @@ than the report:
 grid), `ctimen.py` (the composite's GPU time per cost mask), `tools/voxel/vxlcheck.c` (compute and fragment programs through
 the real driver headless; `--draw` makes radeonsi compile and print its registers), `tests/pzopt/VoxelLightShaderTest.java`
 (every program on NVIDIA and Mesa), `devVoxelLightDumpAt` (the volumes read back as float32 with the mapping).
+
+## The volume per pixel is the default (2026-12-15, issues #110 / #121)
+
+Issue #110: with voxel lighting on, stair-stepped dark blotches on walls (a bathroom), dark dashes on flat roofs. Reproduced on
+master d523b913 (the maintainer's house save, zoom 0.5; a brick building with flat roofs, zoom 1): the surface cache's blocks. By
+night the roof dashes are bright. Issue #121 (ditie2033) proposed `voxelLightApply=texel`; any value but `cache` is the per-pixel
+path (`pixel`), and it removes both.
+
+It broke the trees: the cache leaves a crown's leaves and trunk to the native's light (RELIGHT_CS), the per-pixel read had no such
+rule, so crowns were muddy by day and black or far too bright by night. The edge mask (`vxlE`) now carries a crown bit (16), and
+`vxlPixel` returns the native's light for a point above the floor or not flat in such a square. Mean difference to the cache on two
+tree crops: 23.9 -> 4.6 and 3.8 -> 1.1 by day, 5.0 -> 0.2 and 2.5 -> 0.8 by night.
+
+| desktop, 5120x2160, uncapped | cache | pixel |
+|---|---|---|
+| chunk composite, indoors, zoom 0.25 (two runs) | 462.9 us | 517.3 us |
+| same, voxel term off in the same run | 422.5 us | 406.2 us |
+| chunk composite, Rosewood, max zoom, in-run alternation (before the crown rule) | 1477.9 us | 1459.2 us |
+| 120 km/h night drive through Rosewood, two runs each | 378 / 382 fps, p99 10.7 / 10.6 ms | 421 / 395 fps, p99 10.5 / 10.7 ms |
+| night walk, transient px a frame (before the crown rule) | 10,079 | 10,181 (voxel off 9,921) |
+
+The 144 MB cache is not allocated. Not tested: AMD, gas pump canopies. Left in both modes: a dotted vertical line on the bathroom
+wall at a chunk edge.

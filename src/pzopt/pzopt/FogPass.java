@@ -136,7 +136,12 @@ public final class FogPass {
          }
          int depthTex = GL11.glGenTextures();
          GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTex);
-         GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_DEPTH24_STENCIL8, w, h, 0, GL30.GL_DEPTH_STENCIL, GL30.GL_UNSIGNED_INT_24_8, (ByteBuffer)null);
+         boolean f32 = AmdSafe.depth32f(); // AMD on Windows: no emulated 24-bit depth behind every sampled read
+         if (f32) {
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_DEPTH32F_STENCIL8, w, h, 0, GL30.GL_DEPTH_STENCIL, GL30.GL_FLOAT_32_UNSIGNED_INT_24_8_REV, (ByteBuffer)null);
+         } else {
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_DEPTH24_STENCIL8, w, h, 0, GL30.GL_DEPTH_STENCIL, GL30.GL_UNSIGNED_INT_24_8, (ByteBuffer)null);
+         }
          GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
          GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
          GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12_CLAMP_TO_EDGE);
@@ -156,7 +161,7 @@ public final class FogPass {
          } else {
             GL30.glDeleteRenderbuffers(rb); // TextureFBO.destroy deletes the name again later, which GL ignores
             sceneDepthTextures.add(new int[] {id, depthTex, w, h});
-            Log.info("fog pass: offscreen buffer " + w + "x" + h + " (fbo " + id + ") depth+stencil is texture " + depthTex);
+            Log.info("fog pass: offscreen buffer " + w + "x" + h + " (fbo " + id + ") depth+stencil is texture " + depthTex + (f32 ? " (DEPTH32F_STENCIL8)" : ""));
          }
          GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previous);
       });
@@ -323,7 +328,9 @@ public final class FogPass {
          boolean scaled = pct < 100;
          int fw = Math.max(1, vw * pct / 100);
          int fh = Math.max(1, vh * pct / 100);
-         int sceneTex = sceneDepthTextureOf(currentFbo); // the scene depth in place (sceneDepthAsTexture), else 0 = copy it
+         // the scene depth in place (sceneDepthAsTexture), else 0 = copy it; amdDepthCopy: the late group's shared copy (the
+         // composite below 100 % read the scene's own depth while drawing into the scene)
+         int sceneTex = AmdSafe.fresh(currentFbo, sceneDepthTextureOf(currentFbo));
          boolean inPlace = sceneTex != 0;
          if (!this.ensureBuffers(fw, fh, scaled && !inPlace ? vw : 0, scaled && !inPlace ? vh : 0, currentFbo, inPlace && !scaled ? sceneTex : 0)) {
             fail("fog buffers incomplete");
@@ -770,7 +777,7 @@ public final class FogPass {
 
       private boolean initPrograms() {
          this.fogProgram = link(FOG_VERT, Config.DEV_FOG_FLAT ? FOG_FRAG_FLAT : FOG_FRAG, new String[] {"aPosition", "aRect", "aExtra"}, null);
-         this.downProgram = link(QUAD_VERT, DOWN_FRAG, new String[] {"aPosition"}, new String[] {null, "maxDepth"});
+         this.downProgram = link(QUAD_VERT, DOWN_FRAG, new String[] {"aPosition"}, new String[] {"alphaOut", "maxDepth"});
          this.compositeProgram = link(QUAD_VERT, COMPOSITE_FRAG, new String[] {"aPosition"}, null);
          if (this.fogProgram == 0 || this.downProgram == 0 || this.compositeProgram == 0) {
             return false;
@@ -1029,8 +1036,10 @@ public final class FogPass {
       "uniform sampler2D SceneDepth;",
       "uniform vec4 blockInfo;", // pixels per fog texel in x and y, the scene depth's last viewport texel x and y
       "uniform vec2 blockOrigin;", // the viewport origin in the scene depth texture
+      "out vec4 alphaOut;", // the game leaves GL_ALPHA_TEST on: with no colour output 0 to test, AMD's Windows driver crashes (atio6axx+0xc0ead5)
       "out float maxDepth;",
       "void main() {",
+      "   alphaOut = vec4(1.0);",
       "   ivec2 t = ivec2(gl_FragCoord.xy);",
       "   int x0 = int(blockOrigin.x) + int(floor(float(t.x) * blockInfo.x));",
       "   int y0 = int(blockOrigin.y) + int(floor(float(t.y) * blockInfo.y));",

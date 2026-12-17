@@ -85,6 +85,7 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
          }
 
          this.data = new ImageData(width, height, null);
+         if (pzopt.ExactFbo.matches(flags, width, height)) this.data.pzoptExactSize(); // pzopt: exactFramebuffers, a full-screen buffer without the power-of-two rounding
       }
 
       this.width = this.data.getWidth();

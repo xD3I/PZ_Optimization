@@ -154,8 +154,9 @@ public final class MultiTextureFBO2 {
 
       this.zoomedInLevel = this.zoomLevels[this.zoomLevels.length - 1];
       this.zoomedOutLevel = this.zoomLevels[0];
-      int x = PZMath.smallestEncompassingPowerOfTwo(xres);
-      int y = PZMath.smallestEncompassingPowerOfTwo(yres);
+      boolean pzoptExact = pzopt.ExactFbo.scene(xres, yres); // pzopt: exactFramebuffers, the world buffer at the screen's size instead of the next power of two
+      int x = pzoptExact ? xres : PZMath.smallestEncompassingPowerOfTwo(xres); // pzopt: exactFramebuffers
+      int y = pzoptExact ? yres : PZMath.smallestEncompassingPowerOfTwo(yres); // pzopt: exactFramebuffers
       this.current = this.createTexture(x, y, false);
    }
 
@@ -279,6 +280,7 @@ public final class MultiTextureFBO2 {
          newOne.destroy();
          return null;
       } else {
+         pzopt.ExactFbo.next(); // pzopt: exactFramebuffers
          Texture tex = new Texture(x, y, 19);
          TextureFBO fbo = new TextureFBO(tex);
          pzopt.FogPass.sceneDepthAsTexture(fbo, tex); // pzopt: the scene depth as a sampleable D24S8 texture (fog pass reads it in place)

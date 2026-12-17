@@ -418,6 +418,8 @@ public final class Config {
    private static final Properties props = load();
    /** The player's Options > Optimizations choices (Zomboid/pzopt/options.ini), below props and -D. */
    private static final Properties userProps = UserOptions.load();
+   /** pzopt.Governor's values for live keys (in memory only), below everything the player, -D, pzopt.properties and a mod's patches say. */
+   private static final java.util.concurrent.ConcurrentHashMap<String, String> governed = new java.util.concurrent.ConcurrentHashMap<>();
    /**
     * Mods: max performance or max compatibility (2026-10-02, the main menu's mod compatibility check). It is the default
     * of modCompat (report / auto) and uiRetainedMods (on / off); a value the player set for either key still wins.
@@ -588,6 +590,8 @@ public final class Config {
    public static final boolean TREES_IN_CHUNK_TEXTURE = bool("treesInChunkTexture", true);
    public static final int[] DEV_TREE_PASS_CYCLE = intList(string("devTreePassCycle", "")); // dev: stencil-tree pass masks cycled every devTreePassAlternate ms (bit 0 outside the cutaway, 1 inside faded, 2 inside outline); GPU section translucent.m<mask>
    public static final int DEV_TREE_PASS_ALTERNATE = integer("devTreePassAlternate", 500);
+   public static final boolean FIRE_IGNITE_GUARD = bool("fireIgniteGuard", false); // a zombie on a burning square (or losing its fire lamp) is updated on the game thread, not in entityUpdateParallel's batch: SetOnFire touches the game's unsynchronised burning list, its sounds and the lamp list
+   public static final int FIRE_LAMP_SHARE = Math.max(0, Math.min(4, integer("fireLampShare", 0))); // single player: burning characters share their lamps (pzopt.FireLamps): 0 = stock (one each), 1 = one per square (same picture), 2-4 = one within 1-3 squares (the light stands up to that far from the character; behaviour change)
    public static final boolean DRIVE_TREE_CUTAWAY = bool("driveTreeCutaway", false); // 42.21: in a vehicle counts as aiming in FBORenderCell.isTranslucentTree (every tree in the cutaway square turns see-through); false (default, maintainer 2026-10-03) = 42.20's rule
    public static final boolean DEV_XXL_VEHICLE_FADE = bool("devXxlVehicleFade", true); // dev A/B: false = no XXL tree fade while driving (pzopt.XxlTreeFade)
    public static final boolean DEV_XXL_TREE_LOG = bool("devXxlTreeLog", false); // dev: every 10 s, how many XXL trees 42.21's cutaway rules made see-through (pzopt.XxlTreeFade)
@@ -598,6 +602,8 @@ public final class Config {
    public static final boolean TRANSLUCENT_TILES_IN_CHUNK_TEXTURE = bool("translucentTilesInChunkTexture", true);
    public static final boolean GLASS_TILES_PER_FRAME = bool("glassTilesPerFrame", true); // Translucent glass tiles stay per frame: baked, their pane hid the characters behind it (2026-10-01)
    public static final boolean FLOOR_DECALS_PER_FRAME = bool("floorDecalsPerFrame", true); // Translucent tiles lying on the floor stay per frame: baked, a manhole cover z-fought with the puddle drawn over it (2026-10-05)
+   public static final boolean FLOOR_DECALS_DRY = bool("floorDecalsDry", false); // floorDecalsPerFrame only while the game draws puddles: in dry weather the floor decals bake (pzopt.FloorDecals.weather, 2026-12-11, off until a run measured it)
+   public static final boolean DEV_BAKE_SIG = bool("devBakeSig", false); // dev: per chunk bake, dirty squares by kind of light change and how much of the draw list differs from the texture's previous bake (pzopt.BakeSig)
    public static final boolean TRANSLUCENT_GRIDS_PER_FRAME = bool("translucentGridsPerFrame", true); // Translucent pieces of a multi-square sprite grid stay per frame: baked, the ground showed through picnic tables / shelves / rugs along their seams (2026-10-25)
    public static final boolean TRANSLUCENT_LIGHTS_PER_FRAME = bool("translucentLightsPerFrame", true); // translucent light fixtures with a lit sprite stay per frame (gas canopy lights through the roof, 2026-09-28)
    public static final float CURTAIN_DEPTH_NUDGE = Math.max(0, integer("curtainDepthNudgePct", 5)) / 100.0F; // tiles; issue #4
@@ -662,6 +668,12 @@ public final class Config {
    public static final int DEV_REDRAW_FRAME = integer("devRedrawFrame", 0);
    public static final boolean DEV_WORLD_SOUND_TIMING = bool("devWorldSoundTiming", false); // dev: per-section nanoTime totals of WorldSoundManager.addSound (pzoptTiming())
    public static final String DEV_HEAP_CENSUS = string("devHeapCensus", ""); // dev (mc-ferrite): route points (preworld,worldready,routestart,routeend or all) at which pzopt.HeapCensus writes pzopt-heap-<point>.out (memory pools after a full GC, world counts, class histogram) and pzopt-heapfields-<point>.out; forces a full GC, never in a timed run
+   // longrun (2026-12-11): long sessions, boot
+   public static final boolean WORLD_EXIT_CLEAN = bool("worldExitClean", true); // pzopt.WorldExit: quitting a game to the menu drops what pzopt kept for that world (the AO / sun-shadow terms of its destroyed chunk textures, ~0.66 MB of video memory each, were kept until 8,192 of them); false = keep them, for an A/B
+   public static final int DEV_LEAK_CENSUS = Math.max(0, integer("devLeakCensus", 0)); // dev: seconds between lines of pzopt-leak.out (pzopt.LeakCensus: heap after the last GC, resident memory, direct buffers, the sizes of every suspect collection); 0 = off
+   public static final String DEV_LEAK_WATCH = string("devLeakWatch", ""); // dev: more fields for it, comma-separated (zombie.X.staticField.field or pzopt.X.staticField)
+   public static final boolean BOOT_SPECS_ASYNC = bool("bootSpecsAsync", false); // the console's "System specs" block on its own thread: on Linux it runs lspci twice (0.44 s of the main thread at every boot)
+   public static final boolean BOOT_PARSE_ASYNC = bool("bootParseAsync", false); // pzopt.BootParse: tileGeometry / tileDepthTextureAssignments / seams / seating .txt parsed on a thread while the item scripts load
    public static final String DEV_HEAP_DUMP = string("devHeapDump", ""); // dev (mc-ferrite): <point>=<absolute path>: a live-object heap dump at that route point (several GB)
    // mc-ferrite (2026-12-05, FerriteCore's ideas: share identical immutable data), all off by default
    public static final boolean FERRITE_KEYFRAME_SHARE = bool("ferriteKeyframeShare", false); // mc-ferrite: animation clips read from pzopt.AnimClipCache share bit-identical keyframe position / rotation / scale vectors within a file (pzopt.KeyframeShare); the clips are read-only after load
@@ -724,6 +736,8 @@ public final class Config {
     * of zombieSpawnMin), zombieModelAddBudgetUs's promotions zombieModelAddBurstUs. Louisville's horde first sight is ~45
     * such steps in a row, ~0.7 ms of spawns and ~0.6 ms of model adds each; the work moves to the lighter steps after.
     */
+   public static final boolean GOVERNOR = bool("governor", false); // single player, behaviour change while a rung is on: pzopt.Governor turns on the frame-time trades one by one while the game misses its rate (off-screen zombies less often, the zombie ladder, simulation at 60 Hz, dynamic resolution) and back off when there is room; nothing is saved, the player's own choices win
+   public static final int GOVERNOR_FPS = Math.max(0, integer("governorFps", 0)); // governor's target while uncapped (0 = it rests then); capped it is the cap
    public static final boolean BURST_GOVERNOR = bool("burstGovernor", true); // on by default since 2026-10-15 (maintainer, timing only)
    public static final boolean DEV_GT_PHASE_RANDOM = bool("devGtPhaseRandom", false); // dev (f8-resid): devGtAlternate's cycle starts at a random offset, so fixed-time route events split between the phases across runs
    public static final boolean BAKE_BUDGET_GPU = bool("bakeBudgetGpu", true); // on by default since 2026-10-15 (maintainer); f8-resid (timing only): bakeBudgetAdaptive's render-side cost is the submit plus the GPU's time past it (frameQueueGpu's timestamps), so a frame whose GPU ran long (the horde in view) halves the next frames' bake budget
@@ -1027,6 +1041,11 @@ public final class Config {
    public static final boolean UNSEEN_NO_BONES = bool("unseenNoBones", false); // a zombie that keeps its 3D model while no player sees it (alpha and target alpha 0) takes the non-visual animation update (track tick, angles, deferred movement) instead of the bone math; the first bone reader after a skipped update (the draw on the frame it comes into sight) computes the pose of the tracks as they stand (AnimationPlayer.pzoptEcRefresh); single player
    public static final boolean ZOMBIE_UNSEEN_MIN = bool("zombieUnseenMin", false); // behaviour change, single player: a zombie inside the screen rectangle that the cull pass left without a model (out of sight) and farther than zombieLadderNear updates at zombieUnseenTier; the on-screen part of zombieOffscreenMin as its own key
    public static final int ZOMBIE_UNSEEN_TIER = Math.max(0, Math.min(3, integer("zombieUnseenTier", 2))); // the tier zombieUnseenMin gives (0 = every 16th frame, 1 = 8th, 2 = 4th, 3 = 2nd; never below the zombie's minimum tier)
+   // camera cull (2026-12-11, the EntityCulling idea of the Minecraft-mods video for the iso camera): pzopt.CamCull, off by default
+   public static final boolean ZOMBIE_CAMERA_CULL = bool("zombieCameraCull", false); // a zombie the player sees but a building hides from the camera (a roof, an upper floor, a tall wall nearer the camera over every pixel its body could cover, read from the chunk textures' own baked depth reduced to 32 px cells on the GPU) is not prepared or drawn as a 3D model: the GPU would have rejected every fragment by the depth test; everything else of its draw stays stock. Off under reflections, sun / entity shadows, mirrors, occluded outlines, foliage sway, the sprite filter, farLod, split screen; GL 4.3 + buffer storage only
+   public static final int ZOMBIE_CAMERA_CULL_BUDGET = Math.max(0, Math.min(32, integer("zombieCameraCullBudget", 4))); // zombieCameraCull: chunk textures whose depth is reduced to a cell grid per frame at most (only while zombies are tested; a texture re-baked waits for its new grid, the zombie is drawn meanwhile)
+   public static final int ZOMBIE_CAMERA_CULL_MARGIN_PX = Math.max(0, Math.min(64, integer("zombieCameraCullMarginPx", 12))); // zombieCameraCull: world pixels added round a zombie's body box (camera jiggle fix, the upscaler's jitter, sampling)
+   public static final boolean DEV_ZOMBIE_CAMERA_CULL_CHECK = bool("devZombieCameraCullCheck", false); // dev: zombieCameraCull draws every zombie it hid anyway inside a GL_SAMPLES_PASSED query (the picture stays stock); hidden zombies with a sample passed are wrong culls, counted on the cam_cull line (needs hordeBatch=off)
    public static final boolean DEV_OFFSCREEN_NOT_UNSEEN = bool("devOffscreenNotUnseen", false); // dev: zombieOffscreenMin leaves the on-screen unseen zombies alone (the split measurement of its two parts)
    public static final boolean DEV_ENT_CULL_CENSUS = bool("devEntCullCensus", false); // dev: pzopt-entcull.out and ent_cull= in pzopt-bench.out, per cull pass the zombies by sight class with model / tier / distance, unseen stretch lengths, the age of the last update at first sight, the draw list by alpha, corpse shadows, per-frame squares by sight
    public static final boolean DEV_ENT_CULL_TIMING = bool("devEntCullTiming", false); // dev: times IsoWorld.sceneCullZombies' per-zombie loop (the screen-rectangle and sight test of every zombie) and the whole pass, nothing else added to the loop (ent_cull= in pzopt-bench.out): the most an off-thread visibility pass could take off the game thread
@@ -1564,6 +1583,8 @@ public final class Config {
    public static final boolean OSK_FAST = bool("oskFast", true); // 2026-10-24 (osk-lag): the on-screen keyboard (pzopt_osk_fast.lua): a key highlight follows a pad move at once (stock fades it in over 100 ms, out over 200) and the cursor sits on the default key when it opens (stock: no key lit, row 1 column 1)
    public static final boolean INPUT_LATCH = bool("inputLatch", true); // the game thread gets a fresh event pump + input poll from the render thread right before its input swap (pzopt.InputLatch)
    public static final int INPUT_LATCH_WAIT_US = integer("inputLatchWaitUs", 1500); // longest the game thread waits for that poll
+   public static final boolean FOCUS_EVENTS = bool("focusEvents", false); // vid-client 2026-12-11 (pzopt.FocusEvents), X11 / XWayland only: the window's focus from GLFW's focus event plus a question every 500 ms, instead of XGetInputFocus, a round trip to the X server on the render thread every frame (10-44 us a frame, 5-66 frames over 0.5 ms a run)
+   public static final int DEV_FOCUS_EVENTS_MS = Math.max(0, integer("devFocusEventsMs", 0)); // dev: focusEvents alternated every this many ms of System.nanoTime (odd periods on), for an in-run A/B with devSwapProbe's focus column (harness/focusprobe.py)
    public static final boolean FRAME_START_GATE = bool("frameStartGate", false); // the game thread waits for pipeline room before it reads input, not after building the frame
    public static final int GPU_MAX_FRAMES = integer("gpuMaxFrames", 0); // frames the render thread lets queue behind the GPU (GL fence after the swap), 0 = the driver's own limit
    public static final boolean CURSOR_LATCH = bool("cursorLatch", false); // the game-drawn cursor (lock cursor to window) moved to the newest pointer position right before the frame is drawn
@@ -1977,6 +1998,10 @@ public final class Config {
    public static final int CORE_HOLD_MS = Math.max(250, integer("coreHoldMs", 3000));
    public static final boolean PACK_INDEX = bool("packIndex", true);
    public static final boolean ITEM_PARAM_SWITCH = bool("itemParamSwitch", true);
+   // the Minecraft-mods video pass, package gpu (2026-12-11): memory the frame holds for nothing
+   public static final boolean EXACT_FRAMEBUFFERS = bool("exactFramebuffers", false); // pzopt.ExactFbo: full-screen framebuffers at the screen's size instead of the next power of two (5120x2160 was 8192x4096)
+   public static final boolean EMPTY_LEVEL_SKIP = bool("emptyLevelSkip", false); // pzopt.EmptyLevels: a chunk level pair without a single object gets no chunk texture
+   public static final boolean DEV_EMPTY_LEVEL_CHECK = bool("devEmptyLevelCheck", false); // emptyLevelSkip rig: bake them all the same and count what they drew (must be nothing)
    public static final boolean DUMP_ITEMS = bool("dumpItems", false);
    public static final int BOOT_FILE_THREADS = Math.max(1, integer("bootFileThreads", Math.max(4, Runtime.getRuntime().availableProcessors() - 6)));
    public static final int LOAD_WORKERS = clampWorkers(integer("loadWorkers", Math.max(WORKERS, Runtime.getRuntime().availableProcessors() / 2)));
@@ -2247,6 +2272,12 @@ public final class Config {
    public static final boolean DEV_CLOUD_TIMING = bool("devCloudTiming", false); // dev: GL timer queries around the chunk composite, logged every 5 s (composite us / frame with and without clouds)
    public static final boolean CLOUD_BINDLESS = bool("cloudBindless", true); // cloudShadows: the composite reads each chunk texture's kept term through a bindless handle (GL_ARB_bindless_texture; a uniform per draw) instead of a texture bind per draw (+30-50 us at 5K on NVIDIA: every bind between draws is a GPU state change); off or unsupported: binds
    public static final boolean CLOUD_HANDLE_INTS = bool("cloudHandleInts", true); // cloudBindless: the composite gets the kept terms' handles as two int uniforms each and builds its samplers from them, no bindless sampler uniform in the game's program (with those, AMD's Windows driver drew the screen black for ~0.4 s at every sun step's fade, 2026-10-08); false = the bindless sampler uniforms (launch)
+   // AMD's OpenGL driver on Windows (pzopt.AmdSafe, 2026-12-14, issues #101 / #143): auto = on for AMD + Windows only, on / off force
+   public static final String AMD_DEPTH_32F = string("amdDepth32f", "auto"); // the scene depth texture as DEPTH32F_STENCIL8 instead of DEPTH24_STENCIL8 (AMD emulates 24-bit depth and converts on every sampled read)
+   public static final String AMD_DEPTH_COPY = string("amdDepthCopy", "auto"); // passes that sample the scene depth (sun / lamp capsule shadows, fog, god rays, outlines) read a blitted copy, never the world framebuffer's own attachment (no feedback loop)
+   public static final String AMD_CLOUD_NO_BINDLESS = string("amdCloudNoBindless", "auto"); // cloud shadows: the chunk composite binds the kept terms instead of bindless handles (the driver's shader compiler crashed on the patched composite)
+   public static final String AMD_TRACE = string("amdTrace", "off"); // the first amdTraceSeconds of the world: glFinish + the name of every pzopt GPU pass to Zomboid/pzopt/gl-trace.txt (finish | log | off; auto = AMD on Windows; off by default since the alpha-test crash was found, 2026-12-15), the last line names the pass a driver crash killed
+   public static final int AMD_TRACE_SECONDS = integer("amdTraceSeconds", 60);
    public static final int DEV_STEP_OLD_UNIT = integer("devStepOldUnit", -1); // dev, cloudHandleInts=false: the sun-step fade's old term sampler set to this texture unit instead of its handle (what the AMD / Windows black frames look like; -1 off)
    public static final boolean CLOUD_TERM_MIPS = bool("cloudTermMips", true); // cloudShadows: the composite reads the direct-sun share from levels 1-2 of the kept term (built once per compute) instead of its full size (texture traffic); off: level 0
    public static final int CLOUD_TERM_LOD = integer("cloudTermLod", 1); // cloudTermMips: the level of the kept term the composite reads (explicit, no derivatives)
@@ -2417,7 +2448,10 @@ public final class Config {
    public static final int DEV_GOD_RAYS_VIS_ALTERNATE = integer("devGodRaysVisAlternate", 0); // dev: godRaysVis cycles dda / mesh / mesh-dda every N ms (within-run A/B)
    public static final boolean DEV_OCC_MESH_NAIVE = bool("devOccMeshNaive", false); // dev: the occupancy mesh with one quad per face (greedy merging off): what the merge saves the passes that draw it
    public static final boolean DEV_OCC_MESH_STATS = bool("devOccMeshStats", false); // dev: mesh the occupancy and log the mesher's cost and quad counts even when no pass draws it
-   public static final boolean OCC_MESH = !"dda".equals(GOD_RAYS_VIS) || DEV_GOD_RAYS_VIS_ALTERNATE > 0 || DEV_OCC_MESH_STATS; // (derived) a pass would use the occupancy mesh (OccMesh.wanted() adds the live godRays switch)
+   public static final String PPL_SHADOW_CASTERS = string("pplShadowCasters", "texels").trim().toLowerCase(java.util.Locale.ROOT); // pplShadowMode=map: what casts into the torch's map: texels (the chunk textures' cells), mesh (the occupancy's greedy mesh: walls, floors, roofs incl. off-screen), both
+   public static final int PPL_SHADOW_MESH_PIECE_PCT = Math.max(25, integer("pplShadowMeshPiecePct", 100)); // pplShadowCasters=mesh | both with an octahedral / paraboloid map: the mesh's quads cut into pieces of at most this many hundredths of a square (those maps bend straight lines; a cube face is drawn whole)
+   public static final int DEV_PPL_SHADOW_CASTERS_ALTERNATE = integer("devPplShadowCastersAlternate", 0); // dev: pplShadowCasters cycles texels / mesh / both every N ms (within-run A/B; devPplTiming's "torch shadow map build gpu alt:" key m = costMask | mode << 28)
+   public static final boolean OCC_MESH = !"dda".equals(GOD_RAYS_VIS) || DEV_GOD_RAYS_VIS_ALTERNATE > 0 || DEV_OCC_MESH_STATS || !"texels".equals(PPL_SHADOW_CASTERS) || DEV_PPL_SHADOW_CASTERS_ALTERNATE > 0; // (derived) a pass would use the occupancy mesh (OccMesh.wanted() adds the live godRays switch)
    public static final int GOD_RAYS_CHUNK_BUDGET_US = integer("godRaysChunkBudgetUs", 400); // god rays: game-thread time a frame for building chunk occupancy (walls, windows, doors, roofs, crowns)
    public static final boolean GOD_RAYS_GL_CACHE = bool("godRaysGlCache", true); // god rays: the world FBO and viewport read back only when the game binds another FBO (no glGet a frame)
    public static final int GOD_RAYS_COARSE = integer("godRaysCoarse", 1); // god rays: the light volumes and local lights shaded once per NxN pixels (NV_shading_rate_image; 1 = every pixel, the default: 2x2 measured the same, the passes are not shading-bound)
@@ -2597,7 +2631,7 @@ public final class Config {
    public static final int DEV_VOXEL_MIXED_ALTERNATE = integer("devVoxelMixedAlternate", 0); // dev: every N ms voxelLightMixed and off in turn (every layer relit at each switch, logged with its epoch), for same-run captures
    public static final boolean VOXEL_LIGHT_WALL_TOP = bool("voxelLightWallTop", true); // cache (2026-10-31, art-voxel): a light block at the very bottom of a level on a wall line of the level below is that wall's top, lit from the level below (the upper storey's light spread dark blue-grey scallops under every wall top)
    public static final boolean VOXEL_LIGHT_CACHE_MATCH = bool("voxelLightCacheMatch", true); // cache (2026-10-31, art-vx2): a light block whose read reaches a surface another light reaches (another level, a quarter level up or down, behind a wall: a cut wall's cap over the room behind or the storey above, a counter's top over the floor; RELIGHT_CS "clean") is marked, and a footprint holding one is lit by the volume per pixel (the reference) instead of the blocks' bilinear read (blobs under the cut wall tops, smudges on the counters); composite at 5K +11 to +47 us over no marks by run (per pixel everywhere +62 to +156)
-   public static final String VOXEL_LIGHT_APPLY = string("voxelLightApply", "cache"); // how the composite reads it: cache (a light layer per chunk texture, relit by compute when it or the volume changes: one fetch a pixel), pixel (the volume per pixel)
+   public static final String VOXEL_LIGHT_APPLY = string("voxelLightApply", "pixel"); // how the composite reads it: pixel (the volume per pixel; default since 2026-12-15, issues #110 / #121: the cache's blocks showed as stair-stepped blotches on walls and dark dashes on flat roofs), cache (a light layer per chunk texture, 144 MB, relit by compute when it or the volume changes: one fetch a pixel)
    public static final int VOXEL_LIGHT_CACHE_LAYERS = Math.max(64, integer("voxelLightCacheLayers", 1536)); // cache: light layers (one a chunk texture on screen)
    public static final int VOXEL_LIGHT_CACHE_W = Math.max(32, integer("voxelLightCacheW", 128)); // cache: a layer's texels across (a chunk texture is ~1024-1500 px wide)
    public static final int VOXEL_LIGHT_CACHE_H = Math.max(32, integer("voxelLightCacheH", 96)); // cache: a layer's texels down (a chunk texture is 1024 px tall)
@@ -2864,6 +2898,7 @@ public final class Config {
    public static final boolean HDR_WIN_FLIP = bool("hdrWinFlip", true); // Windows HDR: write the interop texture upside down (D3D rows run top-down); false if a driver maps it the other way
    public static final String HDR_DUMP_AT = string("hdrDumpAt", ""); // dev: seconds after the world is up at which frames are dumped (with the tune file's [sweep] sets), e.g. "20,35" // dev: tuning file re-read once a second (key=value lines, [sweep] sets for pzopt-hdr.req dumps)
    public static final String VEHICLE_SMOOTH = string("vehicleSmooth", "interp"); // off | interp | extrap: vehicles, their passengers and the driving camera drawn between / past the 100 Hz physics steps (pzopt.VehicleSmooth)
+   public static final boolean VEHICLE_LIGHT_HOLD = bool("vehicleLightHold", true); // a moving vehicle takes its light from where it was at the last lighting pass, eased over a pass (stock: the square it is on now, which at speed lies in the headlight beam of the last pass: the car flashes ~10 times a second) (pzopt.VehicleLight)
    public static final boolean DRIVE_CAMERA_LATE = bool("driveCameraLate", false); // the driving camera centred on the driver after the frame's vehicle update (stock: inside the player's update, before the car moved: the car jumps a physics step back and forth on screen)
    public static final boolean DRIVE_LOOK_SMOOTH = bool("driveLookSmooth", true); // the driving look-ahead kept fractional and paced by nanoTime (stock: whole pixels, currentTimeMillis steps) (pzopt.DriveCamera)
    public static final boolean FRAME_CLOCK_SMOOTH = bool("frameClockSmooth", false); // each frame simulates a whole number of display periods (median frame time) instead of the measured previous frame; the wall-clock difference fed back slowly (pzopt.FrameClock)
@@ -2871,6 +2906,7 @@ public final class Config {
    public static final boolean VSYNC_LOCK = bool("vsyncLock", false); // vsync on + a cap that divides the refresh: swap interval refresh/cap and a limiter 3 % faster, so vsync paces every frame (stock: the CPU limiter drifts against the vblank: 3+1 refresh pairs) (pzopt.VsyncLock)
    public static final int PHYSICS_STEP_HZ = integer("physicsStepHz", 100); // vehicle physics fixed step rate (stock 100 Hz); with physicsStepMode=frame the smallest rate a frame is split at
    public static final String PHYSICS_STEP_MODE = string("physicsStepMode", "fixed"); // fixed (stock: whole steps, remainder carried) | frame (each frame's time in equal steps, nothing carried)
+   public static final boolean DEV_VEHICLE_LIGHT = bool("devVehicleLight", false); // measurement: the light the player's vehicle is drawn with, per frame, and the floor light along its way per lighting pass -> pzopt-vehiclelight.out (pzopt.VehicleLightLog)
    public static final boolean DEV_DRIVE_JITTER = bool("devDriveJitter", false); // measurement: per-frame vehicle / camera / physics-step log pzopt-drivejitter.out (pzopt.DriveJitter, harness/drivejitter.py)
    public static final boolean DEV_SWAP_PROBE = bool("devSwapProbe", false); // measurement (f9-present): per-frame segments of Display.update (swap, poll events, focus query...) + /proc samples of the render thread / Xwayland / kwin in long segments -> pzopt-swapprobe.out (pzopt.SwapProbe)
    public static final int DEV_SWAP_PROBE_SAMPLE_US = integer("devSwapProbeSampleUs", 300); // devSwapProbe: a segment is sampled once it has lasted this long
@@ -3333,7 +3369,27 @@ public final class Config {
          }
       }
       v = userProps.getProperty(key);
-      return v != null ? v : compatProps.getProperty(key);
+      if (v == null && compatProps != null) {
+         v = compatProps.getProperty(key);
+      }
+      return v != null ? v : governed.get(key);
+   }
+
+   /**
+    * pzopt.Governor: the value of a live key while nothing above it sets one (null = take it back). Returns whether the
+    * value in force moves with it (the caller reloads): false for a key the player, a pin, a category switch or a mod's patches hold.
+    */
+   static boolean govern(String key, String value) {
+      if (!isLive(key)) {
+         return false;
+      }
+      String before = raw(key);
+      if (value == null) {
+         governed.remove(key);
+      } else {
+         governed.put(key, value);
+      }
+      return !java.util.Objects.equals(before, raw(key));
    }
 
    /** -D, pzopt.properties, then options.ini: a key read before the mod-compat layer exists (modCompat itself). */
@@ -3383,8 +3439,8 @@ public final class Config {
             "vrr", "off", "vrrCap", "false", "macGlCore", "false", "macPresent", "off", "inputLatch", "false", "keyboardFresh", "false",
             "reflexSleep", "false", "reflexBoost", "false", "reflexCapFps", "0", "vblankLock", "false", "gpuMaxFrames", "0",
             "frameStartGate", "false", "vsyncAdaptive", "false", "cursorLatch", "false", "aimHoldMs", "150",
-            "frameQueue", "false", "simRateHz", "0"},
-         {"catDriveEnabled", "vehicleSmooth", "off", "driveCameraLate", "false", "driveLookSmooth", "false", "cameraScreenPixels", "false",
+            "frameQueue", "false", "simRateHz", "0", "focusEvents", "false", "governor", "false"},
+         {"catDriveEnabled", "vehicleSmooth", "off", "driveCameraLate", "false", "driveLookSmooth", "false", "vehicleLightHold", "false", "cameraScreenPixels", "false",
             "physicsStepHz", "100", "physicsStepMode", "fixed", "wake", "false", "chunkHandoffDivisor", "0", "hotsaveStaged", "false",
             "hotsaveIntervalSec", "0", "chunkGridWidth", "0", "driveTreeCutaway", "true", "treeRebakeLazy", "false", "treeCutawayReach", "false",
             "handoffRecalcFast", "false", "propIdCache", "false", "slackWork", "false",
@@ -3402,14 +3458,15 @@ public final class Config {
             // the Minecraft-mod pass's switches (2026-12-06, in the menu since): their tuning numbers are left alone
             "compositeCull", "", "ringSharedIndex", "false", "glNoError", "false", "programCache", "false",
             "shaderParallelCompile", "false", "farLod", "false", "farLodConvert", "false", "lodImpostors", "false",
-            "lodBeyond", "false", "visSquareCull", "false", "visItemMinPx", "0", "visTreeCull", "0", "bakeAheadMs", "0"},
+            "lodBeyond", "false", "visSquareCull", "false", "visItemMinPx", "0", "visTreeCull", "0", "bakeAheadMs", "0",
+            "exactFramebuffers", "false", "emptyLevelSkip", "false", "floorDecalsDry", "false"},
          {"catWeatherEnabled", "lightInfoChunkGate", "false", "lightInfoOncePerFrame", "false", "lightSwitchCheckFrames", "0",
             "visBlurReduce", "false", "lightingBudget", "0", "lightingRebakeMs", "0", "losLightPrefetch", "false", "cutawayFast", "false",
             "roofHideDebounceFrames", "0", "cutawayRadius", "0", "cutawayVisitPrefilter", "false", "cutawayInvalidateChanged", "false",
             "gridStackInterval", "0", "occlusionSkipLightingOnly", "false", "visPolyAsync", "false", "translucentOrderCache", "false",
             "fogPass", "false", "weatherMaskIdleSkip", "false", "weatherFxScalePct", "100", "rainTiles", "false", "puddleCache", "false",
             "rainSplashesFast", "false", "puddleEarlyZ", "false", "puddleVbo", "false",
-            "lightingRelitFarBudget", "0", "checkLightsSet", "false", "visSplashCull", "false", "visSplashBatch", "false", "visSplashIdle", "false"},
+            "lightingRelitFarBudget", "0", "checkLightsSet", "false", "visSplashCull", "false", "visSplashBatch", "false", "visSplashIdle", "false", "fireLampShare", "0"},
          {"catZombiesEnabled", "animBonesParallel", "false", "actionEvalParallel", "false", "charDrawPrep", "false", "animatorParallel", "false",
             "headOnWorker", "false", "animatorPipeline", "false", "animBatchAsync", "false", "lightingReadParallel", "false",
             "separateParallel", "false", "skinTransformsPrecompute", "false", "skinPalettePrecompute", "false", "shadowPrep", "false",
@@ -3429,14 +3486,15 @@ public final class Config {
             "burstGovernor", "false", "luaSilentCombined", "false", "animalLosSnapshot", "false", "zombieOffscreenMin", "false",
             "zombieGroupTick", "false",
             "actionEvalChange", "0", "boneMathFast", "false", "profilerOffSkip", "false", "unseenNoDraw", "false", "unseenNoBones", "false",
-            "zombieUnseenMin", "false", "zombieLadder", "false", "zombieTierLatch", "false", "zombieRateFloor", "false",
+            "zombieUnseenMin", "false", "zombieCameraCull", "false", "zombieLadder", "false", "zombieTierLatch", "false", "zombieRateFloor", "false",
             "zombieSeparateScale", "false"},
          {"catLoadEnabled", "noLoadingScreen", "false", "resumeShot", "false", "centerFirstLoad", "false", "noLoadFade", "false",
             "noIntroWait", "false", "noClickToStart", "false", "aotCache", "false", "fmodAsync", "false", "preloadAnimSets", "false",
             "bootPump", "false", "earlyModels", "false", "luaPrecompile", "false", "animClipCache", "false", "packIndex", "false",
             "scriptParserFast", "false", "itemParamSwitch", "false", "earlyTilePacks", "false", "parallelDepthMaps", "false",
             "loaderCpuFixes", "false", "shaderCache", "false", "shaderWarmup", "false", "mipmapArrays", "false", "tileDefPreload", "false",
-            "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "64"},
+            "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "64",
+            "bootSpecsAsync", "false", "bootParseAsync", "false"},
          {"catUiEnabled", "uiRetained", "false", "uiRetainedChildren", "false", "uiTickStagger", "false", "uiLuaFast", "false",
             "hotsaveWarmup", "false", "mapStreetCache", "false", "mapStreetMemo", "false", "mapVisitedFast", "false", "mapCellFast", "false", "luaIndexCache", "false",
             "luaInternConstants", "false", "luaSkipEmpty", "false", "luaJit", "false", "luaJavaFast", "false", "luaFastTable", "false",

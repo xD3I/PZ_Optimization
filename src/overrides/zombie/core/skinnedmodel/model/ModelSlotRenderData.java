@@ -169,6 +169,16 @@ public final class ModelSlotRenderData extends GenericDrawer {
       return this.renderingToCard;
    }
 
+   private EffectLight[] pzoptLights; // pzopt: vehicleLightHold, the vehicle's lights this frame (world positions, like VehicleModelInstance's)
+   private boolean pzoptHeldLights; // pzopt: vehicleLightHold, pzoptLights replaces them
+   private EffectLight[] pzoptLights() { // pzopt: vehicleLightHold
+      if (this.pzoptLights == null) { // pzopt
+         this.pzoptLights = new EffectLight[5]; // pzopt
+         for (int i = 0; i < 5; i++) this.pzoptLights[i] = new EffectLight(); // pzopt
+      } // pzopt
+      return this.pzoptLights; // pzopt
+   } // pzopt
+
    public ModelSlotRenderData() {
       for (int i = 0; i < this.effectLights.length; i++) {
          this.effectLights[i] = new EffectLight();
@@ -250,15 +260,18 @@ public final class ModelSlotRenderData extends GenericDrawer {
 
       if (this.object instanceof BaseVehicle vehicle) {
          float amb = RenderSettings.getInstance().getAmbientForPlayer(playerIndex);
+         this.pzoptHeldLights = false; // pzopt: vehicleLightHold
          this.ambientR = this.ambientG = this.ambientB = amb;
          IsoGridSquare square = vehicle.getCurrentSquare();
          if (square != null) {
             ColorInfo lightInfo = this.tempColorInfo;
             square.interpolateLight(lightInfo, vehicle.getX() - square.getX(), vehicle.getY() - square.getY());
+            this.pzoptHeldLights = pzopt.VehicleLight.frame(vehicle, square, playerIndex, lightInfo, this.pzoptLights()); // pzopt: vehicleLightHold, a moving vehicle's light from where the last lighting pass saw it
             this.ambientR = lightInfo.r;
             this.ambientG = lightInfo.g;
             this.ambientB = lightInfo.b;
          }
+         if (pzopt.VehicleLightLog.ON) pzopt.VehicleLightLog.frame(vehicle, playerIndex, this.ambientR, this.ambientG, this.ambientB); // pzopt: devVehicleLight
 
          if (DebugOptions.instance.fboRenderChunk.nolighting.getValue()) {
             this.ambientR = this.ambientG = this.ambientB = 1.0F;
@@ -309,7 +322,7 @@ public final class ModelSlotRenderData extends GenericDrawer {
             .depthStart;
          this.alpha = this.object.getAlpha(playerIndex);
          VehicleModelInstance vehicleModelInstance = (VehicleModelInstance)modelSlot.model;
-         EffectLight[] isoLights = vehicleModelInstance.getLights();
+         EffectLight[] isoLights = this.pzoptHeldLights ? this.pzoptLights : vehicleModelInstance.getLights(); // pzopt: vehicleLightHold
 
          for (int i = 0; i < this.effectLights.length; i++) {
             this.effectLights[i].clear();
@@ -780,6 +793,7 @@ public final class ModelSlotRenderData extends GenericDrawer {
          } else { // pzopt
          long pzoptT0 = pzopt.FirstSight.TIMING ? System.nanoTime() : 0L; // pzopt: the composite's render-thread cost (pzopt.FirstSight)
          pzopt.FirstSight.composing(); // pzopt
+         pzopt.CamCull.rtComposes++; // pzopt: devZombieCameraCullCheck, a composite inside a check query passes offscreen samples
          this.textureCreator.render();
          if (pzopt.FirstSight.TIMING) { // pzopt
             pzopt.FirstSight.composed(System.nanoTime() - pzoptT0, this.textureCreator.isRendered()); // pzopt

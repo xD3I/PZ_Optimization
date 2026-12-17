@@ -451,7 +451,7 @@ public class Display {
       }
 
       pzopt.SwapProbe.mark(pzopt.SwapProbe.FOCUS_BEGIN); // pzopt: devSwapProbe
-      setDisplayFocused(GLFW.glfwGetWindowAttrib(Display.Window.handle, 131073) == 1);
+      setDisplayFocused(pzopt.FocusEvents.focused(Display.Window.handle)); // pzopt: focusEvents, the focus event's value instead of an X server round trip per frame (off: the stock glfwGetWindowAttrib)
       pzopt.SwapProbe.mark(pzopt.SwapProbe.FOCUS_END); // pzopt: devSwapProbe
    }
 

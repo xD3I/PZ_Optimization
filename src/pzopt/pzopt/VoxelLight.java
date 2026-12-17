@@ -2292,7 +2292,8 @@ public final class VoxelLight {
       // the traced light at the square's floor (its bottom texels, the four across)
       "   vec4 A = textureLod(uA, vec3((vec2(x, y) + 0.5) / float(N), (float(s.z * RZ) + 0.5) / float(TZ)), 0.0);",
       "   imageStore(outS, s, vec4(A.rgb * A.a * uOpt2.z, sky));",
-      "   uint e = (blocks(o, false) ? 1u : 0u) | (blocks(o, true) ? 2u : 0u) | (blocks(occAt(x + 1, y, L), false) ? 4u : 0u) | (blocks(occAt(x, y + 1, L), true) ? 8u : 0u);",
+      "   uint e = (blocks(o, false) ? 1u : 0u) | (blocks(o, true) ? 2u : 0u) | (blocks(occAt(x + 1, y, L), false) ? 4u : 0u) | (blocks(occAt(x, y + 1, L), true) ? 8u : 0u)",
+      "      | (((o >> 8) & 15u) != 0u ? 16u : 0u);", // a tree's crown in the square (the per-pixel read's leaf test)
       "   imageStore(outE, s, uvec4(e));",
       "}");
 
@@ -2712,7 +2713,7 @@ public final class VoxelLight {
       // the resolved volume (sampler2DArray / usampler2DArray: the game's renumbering of sampler2Ds leaves them alone)
       "layout(binding = 44) uniform sampler2DArray vxlT1;", // rgb: lamps + bounce, a: the sky
       "layout(binding = 45) uniform sampler2DArray vxlT2;", // xy: the lamps' direction (octahedral), z: how directional, w: validity
-      "layout(binding = 46) uniform usampler2DArray vxlE;", // per square and level: its blocked edges (1 W, 2 N, 4 E, 8 S)
+      "layout(binding = 46) uniform usampler2DArray vxlE;", // per square and level: its blocked edges (1 W, 2 N, 4 E, 8 S), 16 a tree's crown in it
       "layout(binding = 47) uniform sampler2DArray vxlLM;", // the surface cache: a light layer per chunk texture
       // pixelLight's base path (no dynamic light reaches the texture): the one fetch only when all four texels are clean ones (vxlLight)
       "#ifdef VXL_MATCH",
@@ -2759,6 +2760,12 @@ public final class VoxelLight {
       "   vec2 rel = P.xy - vxlWin.xy;",
       "   float edge = min(min(rel.x, rel.y), min(vxlWin.z - rel.x, vxlWin.z - rel.y));",
       "   if (edge < 1.0) return Ln;",
+      // a leaf or a trunk (above the floor or not flat, in a square with a tree's crown): the native's light, as the cache gives
+      // it (RELIGHT_CS): the volume's was black or far too bright on crowns (2026-12-15, voxelLightApply=pixel as the default)
+      "   if (n.z < 0.95 || P.z - lz > 0.12) {",
+      "      ivec2 cs = ivec2(floor(P.xy)) + ivec2(vxlMap.xy);",
+      "      if ((texelFetch(vxlE, ivec3(cs & (int(vxlWin.z) - 1), int(lz - vxlWin.w)), 0).r & 16u) != 0u) return Ln;",
+      "   }",
       // a quarter square along the normal into the air, inside the pixel's level
       "   vec3 Q = P + n * vec3(0.25, 0.25, 0.25 / PPL_LEVEL);",
       "   float fz = clamp(Q.z - lz, vxlMapZ.y, 1.0 - vxlMapZ.y);",

@@ -192,7 +192,11 @@ public final class MainScreenState extends GameState {
       DebugType.DetailedInfo.trace("cachedir is \"" + ZomboidFileSystem.instance.getCacheDir() + "\"");
       pzopt.UserOptions.checkCacheDir(ZomboidFileSystem.instance.getCacheDir()); // pzopt: Config read options.ini before -cachedir= was parsed; say which folder it used
       DebugType.DetailedInfo.trace("LogFileDir is \"" + LoggerManager.getLogsDir() + "\"");
-      printSpecs();
+      if (pzopt.Config.BOOT_SPECS_ASYNC && pzopt.Overrides.enabled()) { // pzopt: bootSpecsAsync
+         pzopt.BootParse.specs(MainScreenState::printSpecs); // pzopt: on its own thread (lspci on Linux, 0.44 s)
+      } else { // pzopt
+         printSpecs();
+      } // pzopt
       DebugType.General.debugln("-- listing properties --");
 
       for (Entry<Object, Object> e : System.getProperties().entrySet()) {
@@ -316,9 +320,9 @@ public final class MainScreenState extends GameState {
 
    private static synchronized void writeOutCurrentVersion() {
       versionWrittenWhilePending = IntegrityReport.current() == null;
-      String versionStr = "revision=%s pzbullet=%s".formatted("07fd1381b1", Bullet.getPZBulletVersion());
+      String versionStr = "revision=%s pzbullet=%s".formatted("bda9fe80f6", Bullet.getPZBulletVersion());
       DebugType.General.println("version=" + Core.getInstance().getVersion() + " demo=false");
-      if (!"07fd1381b1".isEmpty()) {
+      if (!"bda9fe80f6".isEmpty()) {
          DebugType.General.println(versionStr);
       }
 
@@ -326,7 +330,7 @@ public final class MainScreenState extends GameState {
          String versionFileName = ZomboidFileSystem.instance.getCacheDirSub("version.txt");
          FileWriter versionFileWriter = new FileWriter(versionFileName, false);
          versionFileWriter.write(Core.getInstance().getVersion() + "");
-         if (!"07fd1381b1".isEmpty()) {
+         if (!"bda9fe80f6".isEmpty()) {
             versionFileWriter.write(10);
             versionFileWriter.write(versionStr);
          }

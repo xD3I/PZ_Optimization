@@ -1532,7 +1532,7 @@ public final class GodRays {
       f.occZ0 = occZ0;
       f.maxTop = Math.min(occZ0 + OCC_L, maxTopLevel + 1);
       if (OccMesh.wanted() && ++occOnlyFramesGt % 1200 == 1) {
-         Log.info(OccMesh.stats());
+         Log.info(OccMesh.stats() + ", " + TorchMeshCasters.stats());
       }
       SpriteRenderer.instance.drawGeneric(f);
    }
@@ -1809,7 +1809,7 @@ public final class GodRays {
       if (frames % 1200 == 1) {
          Log.info("god rays: " + stats());
          if (OccMesh.wanted()) {
-            Log.info(OccMesh.stats() + ", " + OccMeshMap.stats());
+            Log.info(OccMesh.stats() + ", " + OccMeshMap.stats() + ", " + TorchMeshCasters.stats());
          }
       }
       SpriteRenderer.instance.drawGeneric(f);
@@ -2913,6 +2913,7 @@ public final class GodRays {
             screenOn = false;
             return;
          }
+         dt = AmdSafe.fresh(fbo, dt); // amdDepthCopy: this frame's depth as a copy, read by every later pass of the frame
          depthTex = dt;
          depthW = FogPass.sceneDepthWidth(fbo);
          depthH = FogPass.sceneDepthHeight(fbo);
@@ -6257,6 +6258,9 @@ public final class GodRays {
       static String suffix = ""; // devGodRaysDoorAlternate: ".d1" / ".d0", this frame's half
 
       static void begin(String n, boolean nested) {
+         if (AmdSafe.tracing) {
+            AmdSafe.trace("godrays " + n); // amdTrace: god rays' stages in the GL trace
+         }
          if (!Config.DEV_GOD_RAYS_TIMING) {
             return;
          }

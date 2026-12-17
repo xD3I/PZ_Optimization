@@ -1,0 +1,33 @@
+package pzopt;
+
+/**
+ * worldExitClean (2026-12-11): IsoWorld.KillCell, the game thread's teardown when a game is quit to the menu, after its last
+ * rendered frame. Drops what pzopt holds for that world's objects; before it nothing in pzopt ran at that point.
+ */
+public final class WorldExit {
+   private static int exits;
+
+   private WorldExit() {
+   }
+
+   public static void run() {
+      exits++;
+      if (!Config.WORLD_EXIT_CLEAN || !Overrides.enabled()) {
+         return;
+      }
+      long[] ao = ChunkAo.census();
+      step("chunk ao", ChunkAo::worldExit);
+      step("bake mips", BakeMips::worldExit);
+      step("animator", AnimParallel::worldExit);
+      Log.info("world exit " + exits + ": dropped chunk ao terms " + ao[0] + " (kept textures " + ao[1] + ", resident " + ao[2] + ")");
+   }
+
+   /** The quit must go on whatever happens here. */
+   private static void step(String what, Runnable r) {
+      try {
+         r.run();
+      } catch (Throwable t) {
+         Log.warn("world exit: " + what + ": " + t);
+      }
+   }
+}

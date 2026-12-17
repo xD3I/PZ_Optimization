@@ -205,6 +205,7 @@ public final class IsoChunk {
    public final long[] pzoptZoomReturned = new long[4];
    public final long[] pzoptZoomAllowed = new long[4]; // pzopt: zoomRetain, the bits of pzoptZoomReturned this frame's plan bakes
    public final long[] pzoptZoomUnprepared = new long[4]; // pzopt: zoomRetain, the bits whose bake preparation waited with them (prepared when they bake)
+   public final long[] pzoptEmptyLevels = new long[4]; // pzopt: emptyLevelSkip, per player the level pairs that hold nothing (EmptyLevels.bit)
    private boolean blendingDoneFull;
    private boolean blendingDonePartial;
    private boolean[] blendingModified = new boolean[4];
@@ -3674,6 +3675,7 @@ public final class IsoChunk {
          java.util.Arrays.fill(this.pzoptZoomReturned, 0L); // pzopt: zoomRetain, nothing pending for a reused chunk
          java.util.Arrays.fill(this.pzoptZoomAllowed, 0L);
          java.util.Arrays.fill(this.pzoptZoomUnprepared, 0L); // pzopt: zoomRetain
+         java.util.Arrays.fill(this.pzoptEmptyLevels, 0L); // pzopt: emptyLevelSkip
          this.cutawayData.removeFromWorld();
          this.getVispolyData().removeFromWorld();
          if (this.corpseData != null) {

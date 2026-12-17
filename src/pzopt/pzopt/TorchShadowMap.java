@@ -63,6 +63,10 @@ public final class TorchShadowMap {
       final int[] cell = new int[MAX]; // texels per cell
       final float[] map = new float[MAX * 5]; // kA, cA, kB, cB, cC (relative to the origin square)
       final zombie.iso.IsoChunk[] chunk = new zombie.iso.IsoChunk[MAX];
+      float[] mesh = new float[8 * 1024]; // pplShadowCasters=mesh | both: pzopt.TorchMeshCasters' pieces
+      int meshN;
+      long meshSerial;
+      int casters; // pplShadowCasters this frame: 0 texels, 1 mesh, 2 both
       boolean want; // the torch has a shadow this frame
       boolean reuse; // pplShadowMapCache: nothing the map shows changed since the last one: the render thread keeps it
       long serial; // the collect's number (a kept map must be the one built from the collect just before)
@@ -119,6 +123,7 @@ public final class TorchShadowMap {
       }
       // pplShadowMapOffscreen: the chunks round the torch that are not on the screen this frame (zoomed in, the torch near
       // the screen's edge) still cast, from the textures they kept (zoomRetain), as long as they hold one at this zoom
+      TorchMeshCasters.collect(c, ox, oy, lx, ly, level, range); // pplShadowCasters=mesh | both: the occupancy mesh's walls and ceilings
       int onScreen = c.n;
       if (Config.PPL_SHADOW_MAP_OFFSCREEN && zombie.iso.IsoWorld.instance != null && zombie.iso.IsoWorld.instance.currentCell != null) {
          zombie.iso.IsoCell cell = zombie.iso.IsoWorld.instance.currentCell;
@@ -252,6 +257,7 @@ public final class TorchShadowMap {
     */
    private static void cacheCheck(Casters c) {
       boolean same = Config.PPL_SHADOW_MAP_CACHE && lastValid && c.dump == null && lastCm == PixelLight.costMask && last.n == c.n && last.lx == c.lx
+         && last.meshSerial == c.meshSerial && last.meshN == c.meshN && last.casters == c.casters
          && last.ly == c.ly && last.lz == c.lz && last.range == c.range && last.z0 == c.z0;
       for (int i = 0; same && i < c.n; i++) {
          same = last.tex[i] == c.tex[i] && last.chunk[i] == c.chunk[i] && last.cell[i] == c.cell[i];
@@ -275,6 +281,9 @@ public final class TorchShadowMap {
       last.lz = c.lz;
       last.range = c.range;
       last.z0 = c.z0;
+      last.meshSerial = c.meshSerial;
+      last.meshN = c.meshN;
+      last.casters = c.casters;
       System.arraycopy(c.tex, 0, last.tex, 0, c.n);
       System.arraycopy(c.chunk, 0, last.chunk, 0, c.n);
       System.arraycopy(c.cell, 0, last.cell, 0, c.n);
@@ -402,12 +411,13 @@ public final class TorchShadowMap {
             int indices = thick == 0.0F ? 6 : 36;
             // the compute cells unless a dev bit asks for the geometry-shader (SM_GS_CELLS) or vertex-shader (SM_VS_CELLS) ones
             boolean cs = (MOMENTS ? csProgramM : csProgram) != 0 && (cm & (PixelLight.SM_GS_CELLS | PixelLight.SM_VS_CELLS)) == 0;
-            if (cs) {
+            boolean texels = TorchMeshCasters.texels(c); // pplShadowCasters=mesh: the occupancy mesh alone
+            if (cs && texels) {
                buildCompute(c, thr, thick, indices);
             }
             // the geometry-shader cells unless the dev bit SM_VS_CELLS asks for the vertex-shader ones (b4)
             boolean gs = !cs && (MOMENTS ? programGM : programG) != 0 && (cm & PixelLight.SM_VS_CELLS) == 0;
-            if (!cs) {
+            if (!cs && texels) {
                int[] u = gs ? (MOMENTS ? uGM : uG) : MOMENTS ? um : TorchShadowMap.u;
                int viewLoc = gs || MOMENTS ? u[6] : u[5];
                GL20.glUseProgram(gs ? (MOMENTS ? programGM : programG) : MOMENTS ? programM : program);
@@ -454,6 +464,7 @@ public final class TorchShadowMap {
                   GL11.glDisable(GL30.GL_CLIP_DISTANCE0 + i);
                }
             }
+            TorchMeshCasters.draw(c, cubeWiden); // pplShadowCasters=mesh | both
             if (MOMENTS) {
                // a separable 5-tap Gaussian over the moments (what makes them filterable: one bilinear tap reads a soft edge)
                zombie.core.opengl.GLStateRenderThread.DepthTest.set(false);
@@ -486,6 +497,7 @@ public final class TorchShadowMap {
          }
          GpuSections.markNow("torchmap", true);
          Timer.stamp(1);
+         Timer.casters = c.casters;
          Timer.collect("torch shadow map build");
          builds++;
          builtLast = true;
@@ -653,12 +665,14 @@ public final class TorchShadowMap {
          GL33.glQueryCounter(q[slot * 2 + i], GL33.GL_TIMESTAMP);
       }
 
+      static int casters; // pzopt.TorchMeshCasters: the build's casters (the alt key's bits 28-29)
+
       static void collect(String what) {
          if (!Config.DEV_PPL_TIMING) {
             return;
          }
          pending[slot] = true;
-         masks[slot] = PixelLight.costMask;
+         masks[slot] = PixelLight.costMask | casters << 28;
          slot = (slot + 1) % 8;
          if (pending[slot] && GL15.glGetQueryObjecti(q[slot * 2 + 1], GL15.GL_QUERY_RESULT_AVAILABLE) != 0) {
             long ns = GL33.glGetQueryObjecti64(q[slot * 2 + 1], GL15.GL_QUERY_RESULT) - GL33.glGetQueryObjecti64(q[slot * 2], GL15.GL_QUERY_RESULT);
@@ -1643,7 +1657,9 @@ public final class TorchShadowMap {
 
    static final String CELL_FRAG = String.join("\n",
       "#version 330",
+      "layout(location = 0) out vec4 alphaOut;", // the game leaves GL_ALPHA_TEST on: with no colour output 0 to test, AMD's Windows driver crashes (atio6axx+0xc0ead5)
       "void main() {",
+      "   alphaOut = vec4(1.0);",
       "}");
 
    /** pplShadowFilter=evsm | msm: the cell's moments (3: EVSM, warps 40 / 5; 4: raw 4 moments for Hamburger MSM). */

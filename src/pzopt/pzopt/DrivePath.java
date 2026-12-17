@@ -72,6 +72,9 @@ final class DrivePath {
             ay[i] = by[i] = wp[i][1];
             continue;
          }
+         // a U-turn (theta = pi) made tan(theta / 2) overflow to about -2.3e7 in float: the corner's cut-back went negative and
+         // the next straight was sampled over 10^7 squares (OutOfMemoryError, 2026-12-12); turns past ~169 degrees are a hairpin
+         theta = Math.min(theta, (float)Math.PI - 0.2f);
          float tanHalf = (float)Math.tan(theta / 2);
          float t = Math.min(cornerRadius * tanHalf, 0.45f * Math.min(lin, lout));
          float r = t / tanHalf;

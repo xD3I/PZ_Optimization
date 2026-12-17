@@ -1219,6 +1219,9 @@ public final class BloodDecals {
             }
             zombie.iso.fboRenderChunk.FBORenderLevels levels = t.getRenderLevels(playerIndex);
             zombie.iso.fboRenderChunk.FBORenderChunk rc = levels.getFBOForLevel(a.level, zoom);
+            if (rc == null && EmptyLevels.ON && (t.pzoptEmptyLevels[playerIndex] & EmptyLevels.bit(a.level)) != 0L) {
+               levels.invalidateLevel(a.level, 1L); // emptyLevelSkip: its first splat, no other dirt would ever bake it
+            }
             if (rc == null || levels.isDirty(a.level, zoom)) {
                continue; // its next bake draws the splat from the queue
             }

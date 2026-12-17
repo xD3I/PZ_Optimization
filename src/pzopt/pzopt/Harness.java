@@ -181,6 +181,9 @@ public final class Harness {
     * key with --prop (a pinned key wins over the file).
     */
    private static final java.util.ArrayList<String[]> liveSets = new java.util.ArrayList<>();
+   /** window_states rig (2026-12-17): {state, seconds into the route} for the window find=window stands in front of. */
+   private static final java.util.ArrayList<String[]> windowStates = new java.util.ArrayList<>();
+   private static zombie.iso.objects.IsoWindow foundWindow;
    /** bench: seconds into the route at which the camera is held for a screenshot (flag shot_at, 0 = off). */
    private static float shotAt = 0f;
    /** bench: seconds to stay on the route's end square, still spinning, before the run ends (flag hold, 0 = off). */
@@ -361,6 +364,12 @@ public final class Harness {
          zoomJump = "true".equals(HarnessFlags.get("zoom_jump", "false"));
          zoomSpan = Math.max(1, Integer.parseInt(HarnessFlags.get("zoom_span", "1")));
          shotAt = Float.parseFloat(HarnessFlags.get("shot_at", "0"));
+         for (String item : HarnessFlags.get("window_states", "").split(",")) { // window_states=open@<s>,closed@<s>,smashed@<s>,removed@<s>
+            int at = item.indexOf('@');
+            if (at > 0) {
+               windowStates.add(new String[] {item.substring(0, at).trim(), item.substring(at + 1).trim()});
+            }
+         }
          for (String item : HarnessFlags.get("live_set", "").split(",")) { // live_set=<key>=<value>@<s>,...
             int eq = item.indexOf('=');
             int at = item.lastIndexOf('@');
@@ -924,6 +933,13 @@ public final class Harness {
                Stats.mark("upstairs");
                goUpstairs(p, Integer.parseInt(HarnessFlags.get("upstairs", "1").trim()));
             }
+            for (int i = 0; i < windowStates.size(); i++) {
+               String[] ws = windowStates.get(i);
+               if (ws != null && (nowNs - runStartNs) / 1e9 >= Double.parseDouble(ws[1])) {
+                  windowStates.set(i, null);
+                  windowState(ws[0], (nowNs - runStartNs) / 1e9);
+               }
+            }
             for (int i = 0; i < liveSets.size(); i++) {
                String[] ls = liveSets.get(i);
                if (ls != null && (nowNs - runStartNs) / 1e9 >= Float.parseFloat(ls[2])) {
@@ -1164,6 +1180,8 @@ public final class Harness {
                 + "\nzombie_batches=" + AnimBatch.describe() + " | " + ZombieLate.describe() + " | " + ActionEval.describe() + " | " + AnimParallel.describe() + " | " + LightingBatch.describe() + " | " + FrameBatch.describe() + " | " + UpdateBatch.describe() + " | " + LuaGate.describe() + " | " + PostupdateBatch.describe() + " | " + ReuseSpread.describe() + " | " + VehicleNear.describe() + " | " + SeparateMask.describe() + " | " + RagdollGate.describe() + " | " + BodyModelCache.describe() + " | " + UpdateBatch.describeStream() // pzopt: entityUpdateParallel, its batch, Lua-suppression and deferral counters; luaWorkerGate
                 + "\ngt_offload=" + GtOffload.describe()
                 + "\nent_cull=" + EntCull.describe()
+                + "\ngovernor=" + Governor.describe() + "\nfire_lamps=added " + FireLamps.added + " (burning characters' lamps, share " + Config.FIRE_LAMP_SHARE + ")"
+                + "\ncam_cull=" + CamCull.describe()
                 + "\ngc_slack=" + GcSlack.describe()
                 + "\nripples=" + Ripples.stats()
                 + "\nbake_counters=" + zombie.iso.fboRenderChunk.FBORenderCell.pzoptBakeCounters()
@@ -2292,6 +2310,35 @@ public final class Harness {
       return null;
    }
 
+   /** window_states: the game's own state changes on the window find=window picked (no alarm, no sound radius). */
+   private static void windowState(String state, double t) {
+      zombie.iso.objects.IsoWindow w = foundWindow;
+      if (w == null) {
+         Log.info("harness: window_states: no window (needs find=window)");
+         return;
+      }
+      switch (state) {
+         case "open", "closed" -> {
+            if (w.isDestroyed()) {
+               w.setSmashed(false);
+            }
+            if (w.IsOpen() != state.equals("open")) {
+               w.setPermaLocked(Boolean.FALSE);
+               w.ToggleWindow(null);
+            }
+         }
+         case "smashed" -> w.smashWindow(false, false);
+         case "removed" -> {
+            w.smashWindow(false, false);
+            w.setGlassRemoved(true);
+         }
+         default -> Log.info("harness: window_states: unknown state " + state);
+      }
+      w.invalidateRenderChunkLevel(zombie.iso.fboRenderChunk.FBORenderChunk.DIRTY_OBJECT_MODIFY);
+      Log.info(String.format(java.util.Locale.ROOT, "harness: window_states %s at t=%.1fs: open=%b destroyed=%b sprite=%s epoch_ms=%d", state, t, w.IsOpen(), w.isDestroyed(),
+         w.getSprite() == null ? "none" : w.getSprite().getName(), System.currentTimeMillis()));
+   }
+
    private static float[] findMirror(IsoPlayer p, boolean windows) {
       boolean outSide = !"in".equals(HarnessFlags.get("find_side", "out"));
       zombie.iso.IsoCell cell = zombie.iso.IsoWorld.instance.currentCell;
@@ -2336,6 +2383,7 @@ public final class Harness {
                   if (dd < bestD) {
                      bestD = dd;
                      best = new float[]{sx, sy, z, north ? 270F : 180F};
+                     foundWindow = windows ? (zombie.iso.objects.IsoWindow)o : null;
                   }
                }
             }

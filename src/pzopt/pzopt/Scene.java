@@ -84,6 +84,7 @@ public final class Scene {
    private static float windAngle = 0.7f; // wind_angle=-1..1: the climate's wind angle intensity (its sign is the downwind screen side)
    private static String torch = "";
    private static int fires; // fire=N: N fires lit near the player at the route start (HDR scenes)
+   private static int burn; // burn=N: the N zombies nearest the player set on fire at the route start (they take no fire damage and spread none, so they burn the whole run)
    private static boolean headlights;
    /** snow=N parsed (Ground.frameStart calls {@link #pinSnow} at every render start: after the climate update of the frame). */
    public static volatile boolean snowPin;
@@ -173,6 +174,7 @@ public final class Scene {
       soundFixed = Boolean.parseBoolean(HarnessFlags.get("sound_fixed", "false"));
       helicopter = Boolean.parseBoolean(HarnessFlags.get("helicopter", "false"));
       fires = Integer.parseInt(HarnessFlags.get("fire", "0").trim());
+      burn = Integer.parseInt(HarnessFlags.get("burn", "0").trim());
       lights = HarnessFlags.get("lights", "").trim().toLowerCase(java.util.Locale.ROOT);
       headlights = "on".equalsIgnoreCase(HarnessFlags.get("headlights", "").trim());
       puddles = Float.parseFloat(HarnessFlags.get("puddles", "-1").trim());
@@ -793,6 +795,9 @@ public final class Scene {
       if (helicopter) {
          startHelicopter();
       }
+      if (burn > 0) {
+         startBurning();
+      }
       if (fires > 0) {
          startFires();
       }
@@ -831,6 +836,26 @@ public final class Scene {
          logGroundMap(IsoPlayer.getInstance(), groundMap);
       }
       SoundProbe.routeStart(IsoPlayer.getInstance(), nowNs);
+   }
+
+   /** burn=N: the N zombies nearest the player burn from the route start on (the fire lamps, the flames, the spreading light). */
+   private static void startBurning() {
+      try {
+         IsoPlayer p = IsoPlayer.getInstance();
+         java.util.ArrayList<zombie.characters.IsoZombie> list = new java.util.ArrayList<>(zombie.iso.IsoWorld.instance.currentCell.getZombieList());
+         list.removeIf(z -> z == null || z.isDead() || z.isOnFire() || z.getCurrentSquare() == null);
+         list.sort(java.util.Comparator.comparingDouble(z -> z.DistToSquared(p)));
+         int lit = Math.min(burn, list.size());
+         for (int i = 0; i < lit; i++) {
+            zombie.characters.IsoZombie z = list.get(i);
+            z.setFireKillRate(0F);
+            z.setFireSpreadProbability(0);
+            z.SetOnFire();
+         }
+         Log.info("harness: burn=" + burn + ": " + lit + " zombies set on fire" + (lit > 0 ? ", the farthest " + Math.round(Math.sqrt(list.get(lit - 1).DistToSquared(p))) + " squares away" : ""));
+      } catch (Exception e) {
+         Log.warn("harness: burn failed: " + e);
+      }
    }
 
    /** fire=N: N fires in a row 4 tiles south-east of the player, 2 tiles apart (IsoFireManager, may spread). */
@@ -1198,7 +1223,7 @@ public final class Scene {
    }
 
    static boolean requested() {
-      return timeOfDay >= 0f || !weather.isEmpty() || fog >= 0f || wind >= 0f || !torch.isEmpty() || visible || population >= 0f || carSpawn > 0 || seeAll || zombiesOff || soundRadius > 0 || helicopter || fires > 0 || !lights.isEmpty() || headlights || puddles >= 0F || puddleMud >= 0F || snow >= 0 || SoundProbe.requested() || CarGlassRig.active();
+      return timeOfDay >= 0f || !weather.isEmpty() || fog >= 0f || wind >= 0f || !torch.isEmpty() || visible || population >= 0f || carSpawn > 0 || seeAll || zombiesOff || soundRadius > 0 || helicopter || fires > 0 || burn > 0 || !lights.isEmpty() || headlights || puddles >= 0F || puddleMud >= 0F || snow >= 0 || SoundProbe.requested() || CarGlassRig.active();
    }
 
    /** Flag see_all=true: read by the LightingJNI override on every player update (false until apply() ran). */

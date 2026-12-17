@@ -5923,6 +5923,9 @@ public abstract class IsoGameCharacter
                   DebugLog.log(DebugType.Zombie, "FireCheck running on REUSABLE ZOMBIE - IGNORED " + this);
                } else if (this.getVehicle() == null) {
                   if (this.square != null && this.square.getProperties().has(IsoFlagType.burning) && (!GameClient.client || this.isZombie() && this.isLocal())) {
+                     if (pzopt.UpdateBatch.deferIgnite()) { // pzopt: fireIgniteGuard, on a frame worker: catch fire in the next update, which runs on the game thread (IsoZombie.pzoptBatchSafe)
+                        return; // pzopt
+                     } // pzopt
                      if ((!(this instanceof IsoPlayer) || Rand.Next(Rand.AdjustForFramerate(70)) != 0) && !this.isZombie() && !(this instanceof IsoAnimal)) {
                         if (!(this instanceof IsoPlayer)) {
                            float damage = this.fireKillRate * GameTime.instance.getMultiplier() / 2.0F;
@@ -17247,7 +17250,7 @@ public abstract class IsoGameCharacter
 
    public void onFireLightSourceCheck() {
       if (!this.onFire) {
-         if (this.onFireLightSource != null) {
+         if (this.onFireLightSource != null && !pzopt.FireLamps.release(this)) { // pzopt: fireLampShare
             IsoWorld.instance.currentCell.removeLamppost(this.onFireLightSource);
             this.onFireLightSource = null;
          }
@@ -17255,6 +17258,10 @@ public abstract class IsoGameCharacter
          int currentX = PZMath.fastfloor(this.getX());
          int currentY = PZMath.fastfloor(this.getY());
          int currentZ = PZMath.fastfloor(this.getZ());
+         if (pzopt.FireLamps.active()) { // pzopt: fireLampShare, burning characters on one square (or within N - 1) share a lamp
+            pzopt.FireLamps.hold(this, currentX, currentY, currentZ); // pzopt
+            return; // pzopt
+         } // pzopt
          if (this.onFireLightSource != null
             && (this.onFireLightSource.x != currentX || this.onFireLightSource.y != currentY || this.onFireLightSource.z != currentZ)) {
             this.removeOnFireLightSource();
@@ -17263,12 +17270,13 @@ public abstract class IsoGameCharacter
          if (this.onFireLightSource == null) {
             this.onFireLightSource = new IsoLightSource(currentX, currentY, currentZ, 0.61F, 0.175F, 0.0F, 8);
             this.getCell().getLamppostPositions().add(this.onFireLightSource);
+            pzopt.FireLamps.added++; // pzopt: census (fire_lamps= in pzopt-bench.out)
          }
       }
    }
 
    public void removeOnFireLightSource() {
-      if (this.onFireLightSource != null) {
+      if (this.onFireLightSource != null && !pzopt.FireLamps.release(this)) { // pzopt: fireLampShare
          IsoWorld.instance.currentCell.removeLamppost(this.onFireLightSource);
          this.onFireLightSource = null;
       }

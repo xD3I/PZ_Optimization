@@ -190,6 +190,7 @@ public final class UIManager {
          newOne.destroy();
          return null;
       } else {
+         pzopt.ExactFbo.next(); // pzopt: exactFramebuffers
          Texture tex = new Texture((int)x, (int)y, 16);
          return new TextureFBO(tex);
       }

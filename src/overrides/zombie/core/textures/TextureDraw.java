@@ -694,6 +694,7 @@ public final class TextureDraw {
                boolean pzoptOutline = pzopt.OccludedOutline.beginModel(this); // pzopt: occluded outlines, the stencil codes this model's meshes write
                if (pzopt.HordeDraw.modelBegin(this.drawer)) { // pzopt: horde model draws, dev rig (counters, cost modes)
                if (pzopt.MovingProf.active) pzopt.MovingProf.enterStock(this.drawer); // pzopt: devMovingProf, a model drawn by the stock path (dev rig)
+               if (pzopt.AmdSafe.tracing) pzopt.AmdSafe.traceDrawer(this.drawer); // pzopt: amdTrace, every pzopt drawer named in the GL trace before it runs
                synchronized (this.drawer) {
                   this.drawer.render(this);
                }

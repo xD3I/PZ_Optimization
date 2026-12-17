@@ -392,6 +392,7 @@ public final class FBORenderCell {
             this.checkSeenRooms(player, currentZ);
          }
 
+         if (pzopt.FloorDecals.weather(playerIndex)) this.pzoptRedrawAll(playerIndex); // pzopt: floorDecalsDry, the puddles came or dried up
          int puddlesValue1 = (int)Math.ceil(IsoPuddles.getInstance().getPuddlesSizeFinalValue() * 500.0F);
          int wetGround1 = (int)Math.ceil(IsoPuddles.getInstance().getWetGroundFinalValue() * 500.0F);
          if (PerformanceSettings.puddlesQuality == 2
@@ -733,6 +734,19 @@ public final class FBORenderCell {
       this.checkPuddlesQualityOption(playerIndex);
       return result;
    }
+
+   /** pzopt: floorDecalsDry. Every texture re-bakes as DIRTY_REDRAW: the bake scheduler spreads it over frames (stock's invalidateAll marks cutaways, baked at once). */
+   private void pzoptRedrawAll(int playerIndex) { // pzopt
+      IsoChunkMap chunkMap = this.cell.chunkMap[playerIndex]; // pzopt
+      for (int xx = 0; xx < IsoChunkMap.chunkGridWidth; xx++) { // pzopt
+         for (int yy = 0; yy < IsoChunkMap.chunkGridWidth; yy++) { // pzopt
+            IsoChunk c = chunkMap.getChunk(xx, yy); // pzopt
+            if (c != null && !c.lightingNeverDone[playerIndex]) { // pzopt
+               c.getRenderLevels(playerIndex).invalidateAll(FBORenderChunk.DIRTY_REDRAW); // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
 
    private void invalidateAll(int playerIndex) {
       IsoChunkMap chunkMap = this.cell.chunkMap[playerIndex];
@@ -1823,6 +1837,7 @@ public final class FBORenderCell {
       if (pzopt.Cull.ON && !FBORenderChunkManager.instance.toRenderThisFrame.isEmpty()) { // pzopt: compositeCull, the masks of this frame's bakes (ahead of the composite's frame start, which sets the viewport again)
          pzopt.Cull.queueMasks(); // pzopt
       } // pzopt
+      if (pzopt.CamCull.ON) pzopt.CamCull.composite(playerIndex); // pzopt: zombieCameraCull, this frame's textures stamped, grids read back, the next walk's occluders, new depth reductions queued
       long pzoptCullT = pzopt.Cull.gtBegin(); // pzopt: compositeCull, the composite's game-thread time per entry
       pzopt.GpuSections.begin(pzopt.Cull.section(pzopt.GlModern.section(pzopt.Relief.section(pzopt.Sway.section(pzopt.SpriteFilter.section("composite"))), false))); /* pzopt: GPU section: chunk textures into the combined FBO and onto the screen; foliage sway's and relief's alternations split it, devGlAlternate by compositeMdi, devCullAlternate by compositeCull */
       if (pzoptMdi) { // pzopt: compositeMdi, the chunk-level textures in multi-draw batches
@@ -2086,10 +2101,12 @@ public final class FBORenderCell {
       AbstractPerformanceProfileProbe var32 = fog.profile();
 
       try {
+         pzopt.AmdSafe.shareBegin(); // pzopt: amdDepthCopy, one scene depth copy for the late group below
          pzopt.OccludedOutline.finish(playerIndex); // pzopt: occluded outlines, the atlas zombies' hidden parts and the contour, after every occluder, before the fog
          pzopt.CapsuleShadow.beforeFog(playerIndex); // pzopt: sunShadowPassLate, the casters' shadows, their depth read beside the god rays' and the fog's
          pzopt.GodRays.queue(playerIndex); // pzopt: god rays, this frame's light, volume updates and screen mapping (the scene depth is complete here)
          this.renderFog(playerIndex);
+         pzopt.AmdSafe.shareEnd(); // pzopt: amdDepthCopy, the group's copy is done
       } catch (Throwable var20) {
          if (var32 != null) {
             try {
@@ -2238,6 +2255,9 @@ public final class FBORenderCell {
             } // pzopt
             if (z == min) { // pzopt
                if (!rl.isDirty(z, zoom) || !sched.peek(c, z)) { // pzopt
+                  continue; // pzopt
+               } // pzopt
+               if (pzopt.EmptyLevels.ON && this.pzoptEmptyLevel(c, rl, z, playerIndex, zoom)) { // pzopt: emptyLevelSkip
                   continue; // pzopt
                } // pzopt
                groupBakes = true; // pzopt
@@ -2861,6 +2881,53 @@ public final class FBORenderCell {
       FBORenderTrees.current.init();
    } // pzopt
 
+   /**
+    * pzopt: emptyLevelSkip (pzopt.EmptyLevels). Does this level's pair hold nothing a bake would draw? Asked again only when
+    * the pair is dirty or never had a texture; the answer is kept in a bit of the chunk.
+    */
+   private boolean pzoptEmptyLevel(IsoChunk c, FBORenderLevels renderLevels, int level, int playerIndex, float zoom) { // pzopt
+      if (pzopt.EmptyLevels.CHECK || !pzopt.EmptyLevels.candidate(level)) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      long bit = pzopt.EmptyLevels.bit(level); // pzopt
+      boolean was = (c.pzoptEmptyLevels[playerIndex] & bit) != 0L; // pzopt
+      if (!renderLevels.isDirty(level, zoom) && (was || renderLevels.getFBOForLevel(level, zoom) != null)) { // pzopt
+         return was; // pzopt
+      } // pzopt
+      if (pzopt.EmptyLevels.empty(c, level & ~1, level | 1)) { // pzopt
+         return true; // pzopt
+      } // pzopt
+      c.pzoptEmptyLevels[playerIndex] &= ~bit; // pzopt: it holds something now and bakes
+      return false; // pzopt
+   } // pzopt
+
+   /** pzopt: emptyLevelSkip, what renderOneLevel does with such a level: the state of a clean one, without a texture. */
+   private void pzoptSkipEmptyLevel(IsoChunk c, FBORenderLevels renderLevels, int level, int playerIndex, float zoom) { // pzopt
+      long bit = pzopt.EmptyLevels.bit(level); // pzopt
+      if ((c.pzoptEmptyLevels[playerIndex] & bit) != 0L && !renderLevels.isDirty(level, zoom)) { // pzopt
+         return; // pzopt: the usual frame
+      } // pzopt
+      pzopt.EmptyLevels.skipped++; // pzopt
+      c.pzoptEmptyLevels[playerIndex] |= bit; // pzopt
+      if (pzoptZoomRetain) { // pzopt: nothing pending for a level that is not baked
+         long pending = ~(1L << (renderLevels.getMinLevel(level) + 32)); // pzopt
+         c.pzoptZoomReturned[playerIndex] &= pending; // pzopt
+         c.pzoptZoomAllowed[playerIndex] &= pending; // pzopt
+         c.pzoptZoomUnprepared[playerIndex] &= pending; // pzopt
+      } // pzopt
+      renderLevels.clearCachedSquares(level); // pzopt: the bake's first step
+      pzopt.PuddleCache.invalidate(c, level); // pzopt
+      pzopt.LightDirt.baked(c, renderLevels.getMinLevel(level), IsoWorld.instance.getFrameNo()); // pzopt
+      if (this.pzoptSchedNow) pzopt.BakeScheduler.get(playerIndex).baked(c, renderLevels.getMinLevel(level)); // pzopt
+      if (renderLevels.getFBOForLevel(level, 0.25F) != null || renderLevels.getFBOForLevel(level, 2.5F) != null) { // pzopt: it held something before
+         renderLevels.freeFBOsForLevel(level); // pzopt: marks the pair off screen and dirty (FBORenderLevels.freeFBO)
+         renderLevels.setOnScreen(level, true); // pzopt: it is on screen, or the next frame would dirty it again as newly seen
+         FBORenderChunkManager.instance.recycle(); // pzopt
+         pzopt.EmptyLevels.freed++; // pzopt
+      } // pzopt
+      renderLevels.clearDirty(level, zoom); // pzopt
+   } // pzopt
+
    private void renderOneLevel(
       IsoChunk c, int level, int playerIndex, long currentTimeMillis, Shader floorRenderShader, Shader wallRenderShader
    ) {
@@ -2887,6 +2954,7 @@ public final class FBORenderCell {
             }
 
             if (renderLevels.getRenderedSquaresCount(level) == 0) {
+               if (pzopt.EmptyLevels.ON) c.pzoptEmptyLevels[playerIndex] &= ~pzopt.EmptyLevels.bit(level); // pzopt: emptyLevelSkip, the dirt dropped below may have been its first object: asked again when it shows
                if (pzoptZoomRetain) {
                   c.pzoptZoomReturned[playerIndex] &= ~(1L << (renderLevels.getMinLevel(level) + 32)); // pzopt: zoomRetain, nothing pending for a culled level
                   c.pzoptZoomAllowed[playerIndex] &= ~(1L << (renderLevels.getMinLevel(level) + 32));
@@ -2902,6 +2970,11 @@ public final class FBORenderCell {
                return;
             }
          }
+
+         if (pzopt.EmptyLevels.ON && this.pzoptEmptyLevel(c, renderLevels, level, playerIndex, zoom)) { // pzopt: emptyLevelSkip, nothing in this pair of levels: as a fully occluded one
+            this.pzoptSkipEmptyLevel(c, renderLevels, level, playerIndex, zoom); // pzopt
+            return; // pzopt
+         } // pzopt
 
          // pzopt: bake budget. A new chunk row at max zoom means dozens of chunk-level textures baked in one frame
          // (26 % of slow-frame samples, attr-jfr-all). Past the budget a dirty level is deferred: if it was baked
@@ -3112,8 +3185,13 @@ public final class FBORenderCell {
          boolean pzoptWasDirty = renderLevels.isDirty(level, zoom); // pzopt: per-frame bake census
          if (pzopt.BakeLog.ON && pzoptWasDirty) pzopt.BakeLog.bake(c, renderLevels, level, zoom); // pzopt: per-frame bake census
          if (pzopt.BloodProbe.ON && pzoptWasDirty) pzopt.BloodProbe.bake(renderLevels, level, zoom); // pzopt: blood probe
+         if (pzopt.BakeSig.ON) pzopt.BakeSig.why(renderLevels, level, zoom); // pzopt: devBakeSig
+         if (pzopt.CamCull.ON && pzoptWasDirty) pzopt.CamCull.lightingOnly(!renderLevels.isDirty(level, ~32L, zoom)); // pzopt: zombieCameraCull, a lighting-only re-bake keeps its depth grid
          boolean isDirty = FBORenderChunkManager.instance.beginRenderChunkLevel(c, level, zoom, canRender, true);
+         if (pzopt.CamCull.ON) pzopt.CamCull.lightingOnly(false); // pzopt: zombieCameraCull
          if (pzopt.BakeLog.ON && isDirty && !pzoptWasDirty) pzopt.BakeLog.hidden(c, level); // pzopt: a texture made here without prior dirt (bypasses every budget)
+         int pzoptEmptyFrom = pzopt.EmptyLevels.CHECK && isDirty && pzopt.EmptyLevels.candidate(level) // pzopt: devEmptyLevelCheck
+            && pzopt.EmptyLevels.empty(c, level & ~1, level | 1) ? pzopt.EmptyLevels.entries() : -1; // pzopt
          if (isDirty && pzopt.PixelLight.ACTIVE) pzopt.PixelLight.bakeBegin(c, playerIndex); // pzopt: pixelLight, the chunk's squares hand out white light while its texture bakes
          if (isDirty) pzopt.SquareTrace.noteBake(c); // pzopt: devSquareTrace
          String pzoptBakeSection = pzopt.FarLod.section("bake"); // pzopt: farLod, a reduced texture's bake is its own GPU section
@@ -3162,6 +3240,7 @@ public final class FBORenderCell {
                }
             }
             if (pzopt.BakeLog.ON) pzopt.BakeLog.mark(1); // pzopt: bake timing
+            if (pzopt.BakeSig.ON) pzopt.BakeSig.begin(); // pzopt: devBakeSig
             pzopt.BakeRecord.Unit pzoptUnit = pzopt.BakeRecord.take(c, level); // pzopt: bakeRecordParallel, this level was prepared and recorded ahead of the chunk loop
             GameProfiler profiler = GameProfiler.getInstance();
             AbstractPerformanceProfileProbe var17 = null; // pzopt: the render-info pass is pzoptBakeInfo (stock body)
@@ -3291,6 +3370,8 @@ public final class FBORenderCell {
                   pzopt.ChunkAo.bakeEnd(FBORenderChunkManager.instance.renderChunk, c, playerIndex, zoom, pzopt.ChunkAo.geometryDirty(renderLevels, level, zoom)); // pzopt
                } // pzopt
                if (FBORenderChunkManager.instance.renderChunk != null && FBORenderChunkManager.instance.renderChunk.isTopLevel(level)) pzopt.ReliefAux.baked(FBORenderChunkManager.instance.renderChunk); // pzopt: relief, the texture's relief code is encoded again before the composite
+               if (pzoptEmptyFrom >= 0) pzopt.EmptyLevels.check(c, level, pzoptEmptyFrom); // pzopt: devEmptyLevelCheck
+               if (pzopt.BakeSig.ON) pzopt.BakeSig.end(FBORenderChunkManager.instance.renderChunk, c, level); // pzopt: devBakeSig
                FBORenderChunk pzoptLodRc = pzopt.Lod.ON ? pzopt.Lod.beforeEnd(FBORenderChunkManager.instance.renderChunk, renderLevels, level, zoom) : null; // pzopt: lodImpostors, the texture whose bake ends here (its content flags kept)
                pzopt.GpuSections.begin(pzopt.FarLod.endSection(pzoptBakeSection)); // pzopt: GPU sub-section (unbind, mipmaps of the top level); farLod tags a reduced texture's
                FBORenderChunkManager.instance.endRenderChunkLevel(c, level, zoom, true); pzopt.PixelLight.bakeEnd(); pzopt.SpriteFilter.bakeEnd(); // pzopt: pixelLight; sprite filter, the finished texture gets its sharp level 1
@@ -5790,6 +5871,10 @@ public final class FBORenderCell {
                continue;
             }
             FBORenderChunk rc = rl.getFBOForLevel(z, zoom);
+            boolean pzoptWasEmpty = pzopt.EmptyLevels.ON && (c.pzoptEmptyLevels[playerIndex] & pzopt.EmptyLevels.bit(z)) != 0L; // pzopt: emptyLevelSkip
+            if (pzopt.EmptyLevels.ON && this.pzoptEmptyLevel(c, rl, z, playerIndex, zoom)) { // pzopt: emptyLevelSkip, renderOneLevel skips it: no grant
+               continue; // pzopt
+            } // pzopt
             // A level last found fully occluded (renderOneLevel returns before the bake decision) is not offered while the
             // occlusion stays as it was. The plan runs before this frame's occlusion pass, so it only reads the stored count
             // (writing one from last frame's grid left levels at 0 for good: nothing baked, run td-combo5); a level without
@@ -5799,7 +5884,7 @@ public final class FBORenderCell {
             }
             boolean noTexture = rc == null || rl.isDirty(z, 512L, zoom);
             int klass;
-            if (!noTexture && rl.isDirty(z, 1L | 2L | 4L | 8L | 16L | 64L | 128L | 256L | 4096L | 8192L, zoom)) {
+            if ((!noTexture || pzoptWasEmpty) && rl.isDirty(z, 1L | 2L | 4L | 8L | 16L | 64L | 128L | 256L | 4096L | 8192L, zoom)) { // pzopt: pzoptWasEmpty = emptyLevelSkip, the first object in an empty level shows at once
                klass = pzopt.BakeScheduler.MUST;
             } else if (noTexture) {
                klass = pzopt.BakeScheduler.ARRIVAL;
@@ -5993,7 +6078,7 @@ public final class FBORenderCell {
 
    /** pzopt: the bake / re-bake counters since boot, one string for the harness summary at route end (the periodic log line may never print in a short run). */
    public static String pzoptBakeCounters() {
-      return "bakes=" + pzoptBakesCumulative + " deferred=" + pzoptDeferredTotal + " lightingRebakesHeld=" + pzoptLightingRebakesHeld + " strongNow=" + pzoptStrongRebakes
+      return (pzopt.EmptyLevels.ON ? pzopt.EmptyLevels.counters() + " " : "") + "bakes=" + pzoptBakesCumulative + " deferred=" + pzoptDeferredTotal + " lightingRebakesHeld=" + pzoptLightingRebakesHeld + " strongNow=" + pzoptStrongRebakes
             + " strongPastBudget=" + pzoptStrongHeld + " strongMarks=" + pzopt.LightDirt.strongMarks + " globalLightEvents=" + pzopt.LightDirt.globalEvents
             + " flushed=" + pzoptLightingFlushed + " budgetedRebakes=" + pzoptRebakesTotal + " rebakesHeld=" + pzoptRebakesHeld + " creationsDeferred=" + pzoptCreatesStarved
             + " strongBudgetCuts=" + pzoptStrongBudgetCuts + " dupSquaresDropped=" + pzoptDupSquaresDropped
@@ -6086,6 +6171,7 @@ public final class FBORenderCell {
       sb.append(" | ").append(pzopt.TileRecord.describe()); // pzopt: tileRecordParallel
       sb.append(pzopt.BakeRecord.describe()); // pzopt: bakeRecordParallel
       sb.append(" | ").append(pzopt.CharDraw.describe()); // pzopt: charDrawPrep, the characters draw pre-pass
+      if (pzopt.CamCull.ON) sb.append(" | ").append(pzopt.CamCull.describe()); // pzopt: zombieCameraCull counters
       sb.append(pzopt.CharRecord.describe()); // pzopt: devCharDrawTiming / charRecordParallel
       sb.append(" | ").append(pzopt.LightingBatch.describe()); // pzopt: the lighting reads on the workers
       sb.append(" | ").append(pzopt.SeparateMask.describe()); // pzopt: separateFast, the cached grid answers

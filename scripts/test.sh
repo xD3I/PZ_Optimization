@@ -20,6 +20,6 @@ fail=0
 NO_USER_OPTIONS="$OUT/no-user-options.ini"
 for t in $(cd "$OUT" && find . -name '*Test.class' | sed 's|^\./||;s|\.class$||;s|/|.|g' | sort); do
   # the game runs with -XX:-OmitStackTraceInFastThrow (launcher JSON): exception messages stay in hot code (LuaJitDiffTest)
-  if ! java ${JVM_AGENT[@]+"${JVM_AGENT[@]}"} -XX:-OmitStackTraceInFastThrow -Dpzopt.dev=true -Dpzopt.userOptionsFile="$NO_USER_OPTIONS" -cp "$OUT:$REPO/build/classes:$JAR:$REPO/build/classes/pzopt/overrides" "$t"; then echo "FAILED: $t" >&2; fail=1; fi
+  if ! java ${JVM_AGENT[@]+"${JVM_AGENT[@]}"} -XX:-OmitStackTraceInFastThrow -Dpzopt.dev=true -Dpzopt.repo="$REPO" -Dpzopt.userOptionsFile="$NO_USER_OPTIONS" -cp "$OUT:$REPO/build/classes:$JAR:$REPO/build/classes/pzopt/overrides" "$t"; then echo "FAILED: $t" >&2; fail=1; fi
 done
 exit $fail

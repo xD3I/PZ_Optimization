@@ -1,0 +1,52 @@
+# Minecraft-mods video pass, package client (2026-12-11, worktree ~/pzopt-wt/vid-client, offline only: no game run)
+
+**Findings: package `client` (Ixeris, StutterFix, OptiFine, GPUBooster maths / RNG), 2026-12-11**
+
+## 1. Result
+Almost everything in this package is already in the mod or too small to build: the input-event flood, the RNG lock and the GLFW queries each stay under 0.05 ms a frame on our data. I built one key, `focusEvents` (off), which removes a per-frame round trip to the X server on the render thread. It is Linux X11 / XWayland only, averages below the bar, and qualifies only by its tail; its frame-time effect is unmeasured. A second finding is Windows only and needs no build: the JVM runs its compiler and GC threads at a higher priority than the game's threads, which one launcher flag would undo.
+
+## 2. Techniques
+Sources:
+- **asprof Louisville**: `mc-entity-census-lou-20261205-164902` (ours, 1 ms CPU samples, 25 s, 4,003 frames).
+- **asprof spin**: `gpucull-prof-spin2-20261128-030303` (ours, 4,114 frames).
+- **Micro-benchmarks**: the game's Zulu 25.0.1, four pinned CPUs, `tools/ClientPassProbe.java`.
+
+| Technique (mod) | Status | Offline number | Open |
+|---|---|---|---|
+| Mouse-event flood: threaded polling, buffered raw input (Ixeris) | Bounded, not built | Our Java cost is 95 ns per motion event (native call, upcall, `Mouse.addMoveEvent`). At 8 kHz that is about 3 us a frame at 240 fps and 13 us at 60. The game never turns on raw motion, so the case behind Ixeris's 12 fps figure (one raw-input read per event) should not arise. | The cost inside GLFW, Xlib or Windows per event: no Xvfb here, and no existing run has a moving mouse. Dropping our callback would not remove it. |
+| GLFW query cache: window focus (Ixeris) | **Built: `focusEvents`, off** | Stock calls `glfwGetWindowAttrib(FOCUSED)` every frame; on X11 that is a synchronous `XGetInputFocus`. 12 Louisville `devSwapProbe` runs (10-15, 5,115-5,809 frames each): mean 10-44 us, p99 26-584 us, 5-66 frames a run over 0.5 ms, worst 0.8-5 ms. asprof: 12 us Louisville, 2.4 us spin. | Effect on frame times |
+| Other GLFW queries: keys, buttons, pads, monitors (Ixeris) | Bounded, not built | Render thread, Louisville / spin: event poll 4.7 / 2.4 us, keyboard 2.2 / 3.4, pads 6.7 / 2.9. Only connected pads are polled. | Pad drivers on Windows |
+| Event pump on the render thread while it idles (our `inputLatch`) | Have it | Console lines of 320 ten-second blocks: 0.2-3.5 % of frames use it, 0.001-0.038 ms a frame | - |
+| Fewer / lower-priority workers (StutterFix) | Have it on Linux and macOS: `corePlacement` (hybrid CPUs), `threadNice` (off), `workerQosMac`; `jitMode` drops C2 on 4 cores or fewer, any OS | Dell result on record: C2 at idle priority measured the same as normal | **Windows**, section 5 |
+| No `Thread.yield` in the loop (StutterFix) | Bounded, not built | Game 2.7 us + render 1.5 us a frame (asprof Louisville) | - |
+| Dynamic Updates (OptiFine) | Bounded for the start of movement, not built | 50 `scx-lou` runs, 20 s standing then moving: the first 0.25 s has 4.2 frames/s over 16.7 ms, later 0.0-3.7. All 12 runs listed have an 18-27 ms frame about 60 ms after the start. In 10 profiled Louisville runs, the first slow frame is spread over chunk unload, zombie reuse, world update, Lua and draw lists, with no single item to do early. 14 + 24 drive runs: nothing over 17 ms in that window. | A GC in the pause menu was not examined |
+| Smooth FPS / Smooth World / Lazy Chunk Loading (OptiFine) | Have it | `presentPacing`, `frameQueue`, `chunkHandoffDivisor`, `luaLoadStream`, `bakeScheduler` | - |
+| Fast Math (OptiFine, GPUBooster) | Bounded 12-05 | Trig at most 0.015 ms (findings-mc-entity) | - |
+| Fast Render, Render Regions, Smart Animations (OptiFine) | Not examined here | Drawing; belongs to packages `gpu` / `bake` | - |
+| Faster RNG (GPUBooster) | Bounded, not built | `Rand.Next` is 10.0 ns; a fair lock alone costs 8.0. All `Rand` on the game thread: 29 us a frame Louisville, 5.6 us spin. Workers already have their own streams (`randPerWorker`). | - |
+
+**How `focusEvents` works.** GLFW's focus callback keeps the value, any callback already set is still called, and the X server is asked again every 500 ms. A missed event is therefore corrected within half a second and logged. `FocusEventsTest` compares it with the stock query after 20,000 event pumps with random focus moves between two windows, on GLFW's null platform: equal every time. That tests the logic, not a real X server.
+
+## 3. Files and build
+In `/home/diegov/pzopt-wt/vid-client`, nothing committed:
+- New: `src/pzopt/pzopt/FocusEvents.java`, `tests/pzopt/FocusEventsTest.java`, `harness/focusprobe.py` (reads the probe, splits by alternation phase), `tools/ClientPassProbe.java`.
+- Edited: `src/overrides/org/lwjglx/opengl/Display.java` (one marked line), `src/pzopt/pzopt/Config.java` (`focusEvents`, dev key `devFocusEventsMs`), `docs/override-edits.md`.
+- Regenerated by the build: `src/lua/client/pzopt/pzopt_optimizations_classes.lua` (two class-list lines, no menu entry).
+
+Last build: exit 0, audit 10,011 compared, 0 mismatches. The test run exits 1 on the two baseline failures only (`GcChoiceTest`, `ActionEvalSettleTest`). No game run was made.
+
+Notes: `/home/diegov/pzopt-wt/vid-shared/notes/client.md`. Shared trap added to `pitfalls.md`: `vid-java.sh` runs through `systemd-run`, which expands `$VAR` inside inline commands.
+
+## 4. Runs to make
+`/home/diegov/pzopt-wt/vid-shared/runs/client.md`:
+1. One Rosewood spin, uncapped, with `focusEvents` alternating every 500 ms and `devSwapProbe` on. Question: does the round trip go, and do the frames over 0.5 ms go with it? Plus one alt-tab check by hand.
+2. Windows only, no build: the flag test below.
+
+## 5. Decisions for the maintainer
+1. **`focusEvents`**: keep it for the one run, or drop it as too small. If the run confirms it, it could be on by default; the half-second resync bounds a wrong focus state.
+2. **Windows thread priority**: try `-XX:-UseThreadPriorities` in `ProjectZomboid64.json` on a Windows PC with 4-8 threads?
+   - From the JDK 25 source: on Windows the JIT compiler and GC worker threads get `THREAD_PRIORITY_HIGHEST`, while ordinary Java threads, which the game's main threads are, get NORMAL.
+   - Over the route they use 31 % + 22 % of the game thread's CPU time on stock Louisville, and 46 % + 20 % on our spin (Linux profiles).
+   - They can therefore push the game off a core when the cores are full. The flag puts every thread at the same priority, which is what Linux already does. Zulu 25.0.1 accepts it.
+   - Whether it costs frames is **not known**; Linux cannot answer it. I made no key because it would edit players' launcher JSON and both installers' undo lists.
+3. **Side observation, from reading the code, not tested**: mouse buttons and keys are read as a state once a poll, so a click pressed and released between two polls, for example inside a long hitch, is lost, as in stock. GLFW's sticky-input modes look like a small fix. Not built, since it is not a performance technique.

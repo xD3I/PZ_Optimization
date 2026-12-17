@@ -31,6 +31,11 @@ public final class BakeMips {
    private BakeMips() {
    }
 
+   /** pzopt.WorldExit (game thread): the chunk textures this knows are destroyed. */
+   static void worldExit() {
+      capped.clear();
+   }
+
    /** Game thread, right after a bake's beginRenderChunkLevel: queue the cap for this render chunk's texture once. */
    public static void onBake(Object renderChunk, Texture tex) {
       if (tex == null) {

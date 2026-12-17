@@ -182,9 +182,9 @@ public final class OccMesh {
 
    // ------------------------------------------------------------------------------------------------ the store (game thread)
 
-   /** Whether a pass wants the mesh: god rays on (a live key) with godRaysVis=mesh* (the default), or devOccMeshStats. */
+   /** Whether a pass wants the mesh: god rays on (a live key) with godRaysVis=mesh* (the default), pplShadowCasters=mesh*, or devOccMeshStats. */
    public static boolean wanted() {
-      return Config.OCC_MESH && (Config.GOD_RAYS || Config.DEV_OCC_MESH_STATS);
+      return Config.OCC_MESH && (Config.GOD_RAYS || Config.DEV_OCC_MESH_STATS || !"texels".equals(Config.PPL_SHADOW_CASTERS) || Config.DEV_PPL_SHADOW_CASTERS_ALTERNATE > 0);
    }
 
    private static long key(int rx, int ry) {

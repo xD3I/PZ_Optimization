@@ -28,7 +28,12 @@ Rules and gotchas:
   in the zip. Commit and push first (only when asked for the commit).
 - **Never overwrite an earlier asset.** Each build gets its own release; the previous test
   build (`win-test-b0bbce05d5`) stays as the reference the Windows results were taken on.
-- Put what changed since the last Windows build in `--notes` (read `git log <last tag>..HEAD`).
+- **Release notes format (maintainer, 2026-12-14):** `--notes` is a brief summary of the release with some numbers for
+  reference (markdown, several lines allowed: `--notes "$(cat notes.md)"`; read `git log <last tag>..HEAD`). release.sh
+  appends the settings the release adds, one table row each: key - name in the menu - menu category - short description
+  (`scripts/release-settings.py`: Config keys at HEAD missing from the previous release tag; name, category and the tip's
+  first sentence from the menu Lua under luajit; `dev*` keys counted, removed keys listed). Preview it with
+  `scripts/release-settings.py` before publishing; `discord-announce.py` turns the table into one bullet per setting.
 - The Windows install/uninstall steps live in `docs/windows-test.md`; it quotes the manifest
   line count (`Measure-Object -Line`). Update that number if it changed, and add a results
   section there when Windows numbers come back.

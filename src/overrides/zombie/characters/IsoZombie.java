@@ -236,6 +236,9 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    public long pzoptLodFadeStartNs; // pzopt: when that fade started
    public float pzoptLodModelAlpha = 1.0F; // pzopt: this frame's share of the model (ModelSlotRenderData.init multiplies its alpha)
    public float pzoptLodSpriteAlpha; // pzopt: this frame's share of the flat sprite drawn under it (0: none)
+   public int pzoptCamWalk; // pzopt: zombieCameraCull, the characters-draw walk that found it hidden from the camera (pzopt.CamCull.walkId)
+   public byte pzoptCamOccN; // pzopt: zombieCameraCull, how many of pzoptCamOcc that walk's cover used
+   public pzopt.CamCull.Grid[] pzoptCamOcc; // pzopt: zombieCameraCull, the chunk-texture grids of that cover (checked again at the draw)
    public int pzoptSightRank; // pzopt: zombieFirstSightSprite, this zombie's place in the cull loop's nearest-first order
    public int pzoptSightPend = -1; // pzopt: zombieFirstSightSprite, the cull pass in which this zombie waited for its first composite (drawn as its sprite)
    public int pzoptSightDefer = -1; // pzopt: zombieFirstSightSprite, the cull pass (pzopt.FirstSight.frame) in which this zombie's first clothing composite waits (drawn as its sprite)
@@ -1897,7 +1900,8 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
          return false;
       }
       boolean model = this.legsSprite.hasActiveModel();
-      if (model && !pzopt.CharDraw.isPrepared(this.legsSprite.modelSlot)) {
+      boolean pzoptCamHidden = model && pzopt.CamCull.ON && !pzopt.CharDraw.isPrepared(this.legsSprite.modelSlot) && pzopt.CamCull.hiddenNow(this, IsoCamera.frameState.playerIndex); // pzopt: zombieCameraCull, a building hides it from the camera: no model draw
+      if (model && !pzoptCamHidden && !pzopt.CharDraw.isPrepared(this.legsSprite.modelSlot)) { // pzopt: zombieCameraCull
          return false; // the stock chain builds its draw data
       }
       if (this.getCurrentState() == FakeDeadZombieState.instance()) {
@@ -1951,10 +1955,14 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
          zombie.core.skinnedmodel.ModelManager.ModelSlot modelSlot = this.legsSprite.modelSlot;
          if (modelSlot.model.object != null && DebugOptions.instance.isoSprite.renderModels.getValue()) {
             try (zombie.GameProfiler.ProfileArea ignored = zombie.GameProfiler.getInstance().profile("Render Active Model")) {
-               if (!zombie.iso.fboRenderChunk.FBORenderCell.instance.renderDebugChunkState) {
+               boolean pzoptCamSkip = pzoptCamHidden && !pzopt.CamCull.CHECK; // pzopt: zombieCameraCull, every fragment would fail the depth test: no lights, no camera record, no model
+               if (!pzoptCamSkip && !zombie.iso.fboRenderChunk.FBORenderCell.instance.renderDebugChunkState) { // pzopt: zombieCameraCull
                   modelSlot.model.updateLights(); // returns at the frame stamp: the pre-pass ran it
                }
 
+               if (!pzoptCamSkip) { // pzopt: zombieCameraCull
+               boolean pzoptCamQuery = pzoptCamHidden || pzopt.CamCull.CHECK && pzopt.CamCull.controlBegin(); // pzopt: devZombieCameraCullCheck, the control: a drawn zombie in the same query
+               if (pzoptCamHidden) pzopt.CamCull.checkBegin(this); // pzopt: devZombieCameraCullCheck, drawn anyway inside a samples-passed query
                zombie.core.skinnedmodel.ModelCameraRenderData cameraRenderData = pzopt.CharDraw.takeCamera(modelSlot); // built with the draw data
                if (cameraRenderData == null) {
                   cameraRenderData = zombie.core.skinnedmodel.ModelCameraRenderData.s_pool.alloc();
@@ -1969,10 +1977,12 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
                long pzoptTm = pzopt.CharRecord.TIMING2 ? System.nanoTime() : 0L; // pzopt: devCharDrawTiming=2
                zombie.core.SpriteRenderer.instance.drawGeneric(cameraRenderData);
                zombie.core.SpriteRenderer.instance.drawModel(modelSlot);
+               if (pzoptCamQuery) pzopt.CamCull.checkEnd(); // pzopt: devZombieCameraCullCheck
                if (pzopt.CharRecord.TIMING2) { // pzopt: devCharDrawTiming=2
                   pzopt.CharRecord.subModelNs += System.nanoTime() - pzoptTm; // pzopt
                   pzopt.CharRecord.subModelN++; // pzopt
                } // pzopt
+               } // pzopt: zombieCameraCull
             }
          }
       } else {
@@ -6312,6 +6322,10 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       if (this.getBallisticsTarget() != null || this.pzoptRenewStalePlayer() || this.isRagdoll() || this.isFalling() || this.isOnFire() || this.isBeingGrappled() || this.isGrappling() // pzopt
          || this.getReanimatedPlayer() != null || this.pzoptAnimPlayerStale() || !this.pzoptRagdollFree()) { // pzopt
          pzopt.UpdateBatch.inlineBecause("physical", null); // pzopt: instrument, why a zombie stays inline
+         return false; // pzopt
+      } // pzopt
+      if (pzopt.UpdateBatch.igniteGuard() && (this.onFireLightSource != null || this.square != null && this.square.getProperties().has(IsoFlagType.burning))) { // pzopt: fireIgniteGuard, about to catch fire or to lose its lamp: the fire lists, the sound and the lamps are game-thread state
+         pzopt.UpdateBatch.inlineBecause("fire", null); // pzopt: instrument
          return false; // pzopt
       } // pzopt
       zombie.ai.State state = this.getCurrentState(); // pzopt

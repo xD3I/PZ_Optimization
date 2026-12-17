@@ -151,6 +151,7 @@ public final class Pacing {
       WaitStats.frame(); // devWaitStats (gtw-fanout follow-up): the game thread and the frame counter
       WorldCensus.frame(); // devWorldCensus (mc-world): the census's frame counter
       BatchStats.frame(); // devBatchStats / batchInline (gtw-fanout): the frame counter and the sampled batch sequence
+      Governor.frame(nowNs); // governor: which of the frame-time trades are on, from the step before
       TorchSource.frameStart(); // devTorchSourceCycle: this frame's variant
       VisBlink.frame(); // devVisBlinkTrace: the last frame's visibility blinks
       LuaZombie.frameStart(); // luaZombieHz: this frame's OnZombieUpdate plan and rates (pzopt-luazombie.out row of the last)

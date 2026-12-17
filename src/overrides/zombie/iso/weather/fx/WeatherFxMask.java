@@ -197,6 +197,7 @@ public class WeatherFxMask {
       fboParticles = null;
 
       try {
+         pzopt.ExactFbo.next(); // pzopt: exactFramebuffers
          Texture tex = new Texture(width, height, 16);
          fboMask = new TextureFBO(tex);
       } catch (Exception e) {
@@ -204,6 +205,7 @@ public class WeatherFxMask {
       }
 
       try {
+         pzopt.ExactFbo.next(); // pzopt: exactFramebuffers
          Texture tex = new Texture(width, height, 16);
          fboParticles = new TextureFBO(tex);
       } catch (Exception e) {

@@ -160,6 +160,39 @@ def multipart(payload, files):
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
+def discord_notes(notes):
+    """The release notes for a Discord embed: since 2026-12-14 they carry release-settings.py's markdown table, which
+    Discord shows as raw pipes, and the numbers table. A settings row becomes a bullet (name, key); any other table
+    one bullet per row under its first cell; the full tables stay on GitHub."""
+    out, header, last0 = [], None, ""
+    for line in notes.splitlines():
+        s = line.strip()
+        cells = [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", s.strip("|"))] if s.startswith("|") else None
+        if s.startswith("### "):
+            out.append("**%s**" % s[4:])
+        elif s.startswith("_Compared with"):
+            continue
+        elif cells is None:
+            header = None
+            out.append(line)
+        elif header is None:
+            header, last0 = cells, ""  # the table's header row
+        elif all(re.fullmatch(r":?-+:?", c) for c in cells if c):
+            continue
+        elif header and header[0] == "Key" and len(cells) >= 3:
+            # the settings table: name and key (the category and description stay in the GitHub table; the embed's
+            # description holds 4096 characters)
+            out.append("• %s (%s)" % (cells[1], cells[0]))
+        else:
+            # any other table (the numbers): an empty first cell repeats the row above's
+            if cells[0]:
+                last0 = cells[0]
+                out.append("**%s**" % cells[0])
+            rest = ["%s %s" % (h, c) if i > 0 else c for i, (h, c) in enumerate(zip(header[1:], cells[1:])) if c and c != "–"]
+            out.append("• " + " · ".join(rest))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tag")
@@ -191,7 +224,7 @@ def main():
     body = rel["body"]
     # release.sh writes "Prebuilt ... (Build 42.x). <extra notes> Install with ... sha256 <hex>"
     m = re.search(r"^Prebuilt .*?\)\.\s*(.*?)\s*Install with ", body, re.S)
-    notes = m.group(1).strip() if m else ""
+    notes = discord_notes(m.group(1).strip()) if m else ""
     if len(notes) > 3800:
         notes = notes[:3800].rsplit(" ", 1)[0] + " …"
 

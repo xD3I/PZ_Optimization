@@ -155,6 +155,13 @@ public final class ImageData implements Serializable {
       this.data = new MipMapLevel(this.widthHw, this.heightHw, data);
    }
 
+   /** pzopt: exactFramebuffers. Takes the power-of-two rounding back off a framebuffer's description (it holds no pixels). */
+   void pzoptExactSize() { // pzopt
+      this.widthHw = this.width; // pzopt
+      this.heightHw = this.height; // pzopt
+      this.data = new MipMapLevel(this.widthHw, this.heightHw, null); // pzopt
+   } // pzopt
+
    public ImageData(ImageDataFrame frame) {
       boolean bFullCompositedFrame = true;
       this.width = frame.owner.width;

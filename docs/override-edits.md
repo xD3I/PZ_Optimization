@@ -10215,3 +10215,185 @@ zombieRateFloor, zombieOffscreenMin, zombieTierLatch, zombieLadderMaxDrop, simRa
 batchInline, waitWake and tileRecordParallel over the 25 s route): every switch logged (`live: key=value`), the ladder's
 settings line re-logged at each edge, the cap active only in its two windows (1,499 capped frames, 386 steps), route
 complete, no exception in console.txt.
+
+## Build 42.23.0 (2026-12-14, stable, revision `bda9fe80f6`)
+
+42.23.0 went to the public branch on 2026-12-14 (Steam build 27379912). Against the RC4 jar only seven entries differ: the jar
+signature (`META-INF/MANIFEST.MF`, `PROJECTZ.SF`, `PROJECTZ.EC`), `zombie.GitVersion` (the revision), `Core` (the game version
+loses its `-RC4` suffix, the revision), `GameServer` and `MainScreenState` (the inlined revision). Of the 500 stock class files
+behind the overrides, 499 are byte-identical; `MainScreenState` differs only in the revision (its `javap -c` with the revision
+masked is identical), so the port is the three literals `"07fd1381b1"` -> `"bda9fe80f6"` in
+`src/overrides/zombie/gameStates/MainScreenState.java`. The RC4 port notes above (Lua files, `GameFile`) hold unchanged.
+
+## Screen-size framebuffers and empty chunk levels (2026-12-11, package gpu of the Minecraft-mods video pass; both keys off)
+
+Not run in a game yet: built, audited and unit-tested only.
+
+`exactFramebuffers` (`pzopt.ExactFbo`). The game rounds a framebuffer's sides up to a power of two, so at 5120x2160 the world
+buffer, the offscreen UI, the rain mask pair and the outline buffers are 8192x4096 each. Not the outline buffers here: their
+shader's radius would change (ExactFbo's comment).
+
+- **MultiTextureFBO2.create**: the two power-of-two roundings are skipped when `ExactFbo.scene(xres, yres)` says so (key on, no
+  supersampling: `dynResMaxPct` above 100 draws into the spare part). Off, the same two calls as before.
+- **TextureID(int, int, int)** (the constructor of `new Texture(w, h, flags)`): after a framebuffer texture's `ImageData` is made,
+  `ExactFbo.matches(flags, width, height)` (the one announced by `ExactFbo.next()`, of the world buffer's size) takes the
+  rounding back off. **MultiTextureFBO2.createTexture**, **UIManager.createTexture**, **WeatherFxMask.checkFbos** and
+  **SavefileThumbnail.CopyTextureDrawer** call `next()` right before their `new Texture`.
+- **ImageData.pzoptExactSize()** (new, package-private): HW size = size, with a pixel-less `MipMapLevel` of that size.
+
+Every reader computes from the HW size (`Texture.xEnd`, `rendershader2`, the screen shader's `TextureSize`), so no shader changes.
+Other textures keep the rounding.
+
+`emptyLevelSkip` (`pzopt.EmptyLevels`). `IsoChunk.EnsureSurroundNotNull` fills in squares without objects above a chunk whose
+neighbour is taller; the level exists from then on and gets a chunk texture although the bake draws nothing.
+
+- **IsoChunk**: field `pzoptEmptyLevels` (one bit per level pair and player), cleared beside `pzoptZoomReturned` for a reused chunk.
+- **FBORenderCell.renderOneLevel**: after the occlusion block, a pair other than the ground pair with no object on any square and
+  no blood splat of the nine chunks on its levels is left as a fully occluded one (`pzoptSkipEmptyLevel`): per-frame lists cleared,
+  pending zoom bits cleared, textures freed (then `setOnScreen(true)`: `freeFBO` marks the pair off screen, and the next frame
+  would dirty it again), dirt cleared, no bake and no composite. Asked again only when the pair is dirty.
+- **pzoptSchedulePlan** offers no such pair; one that held nothing until now is class MUST when an object change dirtied it (it has
+  no texture, so it would have waited as an arrival). **pzoptBakePrePass** passes it by. **pzopt.Lod** draws no impostor for it;
+  **pzopt.BloodDecals** (`bloodAppend`) dirties such a pair at its first splat instead of waiting for a bake that would never come.
+- **pzoptBakeCounters** prints `emptyLevels:` counters while the key is on.
+- `devEmptyLevelCheck`: bakes them all the same and counts their draws (glDraw / DrawModel entries between the level's begin and
+  end): `mismatches` must be 0.
+
+Tests: `ExactFboTest` (which textures match; the 1:1 composite's texel error over the usual screen sizes), `EmptyLevelsTest` (bits, the
+ground pair, real squares, the cost).
+
+## Long sessions and boot (2026-12-11, package longrun of the Minecraft-mods video pass)
+
+- **`IsoWorld.KillCell`**: one call, `pzopt.WorldExit.run()`, before the world's instance is replaced (`worldExitClean`,
+  default on; `false` keeps the old behaviour for an A/B). The chunk AO / sun-shadow pass keys its kept textures by
+  `FBORenderChunk.index`, which the game only counts up; at a quit to the menu the game destroys every chunk texture, so
+  those kept terms were never looked up again and stayed in video memory until 8,192 of them. The call drops them (and the
+  caches of `BakeMips` and `AnimParallel` that held the old world's textures / animation sets).
+- **`MainScreenState.main`**: `bootSpecsAsync` (default off) prints the console's system specs from a thread of their own.
+- **`GameWindow.initShared`**: `bootParseAsync` (default off): `pzopt.BootParse.start()` at its top, `join()` where stock calls
+  TileGeometryManager / TileDepthTextureAssignmentManager / SeamManager / SeatingManager `.init()`; those calls are stock's
+  own, made on the thread. `pzopt.LeakCensus.start()` there too (`devLeakCensus`, a no-op at 0).
+- **`ScriptParser.stripComments`**: the stock comment pass uses a builder of its own instead of the class's static one
+  (two threads can parse with `bootParseAsync`).
+
+## The window's focus from GLFW's events (2026-12-11, vid-client, after Ixeris): `focusEvents`, off
+
+`org.lwjglx.opengl.Display.processMessages` (one line): `setDisplayFocused` takes `pzopt.FocusEvents.focused(handle)` instead
+of `glfwGetWindowAttrib(FOCUSED)`. Off (default), on another platform than X11, or in the off half of the dev alternation it
+is the stock query. On, under X11 / XWayland: a `glfwSetWindowFocusCallback` (the callback that was there before is kept and
+called) holds the value, and the X server is asked when the window changes and every 500 ms. Stock's query is XGetInputFocus,
+a synchronous round trip on the render thread after every swap: 12 devSwapProbe runs of 2026-10-15 (Louisville, 5,115-5,809
+frames each) read 10-44 us a frame, p99 26-584 us, 5-66 frames over 0.5 ms, worst 0.8-5 ms. The effect on frame times is not
+measured yet. `devFocusEventsMs=N` alternates it every N ms of nanoTime; `harness/focusprobe.py <run> --alt N` reads the
+probe. `FocusEventsTest`: equal to the query after each of 20,000 event pumps with random focus moves (GLFW's null platform).
+
+## Fire lamps and the worker ignite guard (2026-12-11, Minecraft-mods pass, package `budget`; all keys off by default)
+
+- `zombie.characters.IsoGameCharacter`
+  - `FireCheck`: inside the "my square burns" branch, `fireIgniteGuard` returns when the update runs on a frame worker of
+    `entityUpdateParallel` (`UpdateBatch.deferIgnite`), so the character catches fire in its next update.
+  - `onFireLightSourceCheck`: with `fireLampShare` (`FireLamps.active`: single player, game thread) the burning half hands the
+    lamp choice to `pzopt.FireLamps.hold`; the not-burning half and `removeOnFireLightSource` let `FireLamps.release` take a
+    shared lamp first and run stock's removal only for stock's own lamp. `FireLamps.added++` counts the lamps added.
+- `zombie.characters.IsoZombie.pzoptBatchSafe`: `fireIgniteGuard`, a zombie on a burning square, or one that stopped burning
+  and still holds its lamp, is updated inline on the game thread.
+- `pzopt.Governor` edits no game class: `Pacing.stepStart` calls it, `Config.raw` reads its in-memory layer last.
+
+## Floor decals in dry weather and the unchanged-bake counter (vid-bake, 2026-12-11; keys `floorDecalsDry` and `devBakeSig`, off)
+
+- **`floorDecalsDry`** (`pzopt.FloorDecals.weather`). `floorDecalsPerFrame` keeps every Translucent tile that lies on an
+  outdoor floor (manhole covers, road markings, litter, broken glass) per frame, because a baked one z-fights with the puddle
+  over it. Its puddle test is the square's puddle geometry, which says where a puddle may stand and not whether it is wet, so
+  in dry weather, when the puddle pass draws nothing, the same 100-240 tiles still drew one by one. With the key they bake
+  while `IsoPuddles.shouldRenderPuddles()` (the game's gate of the puddle pass) is false. Override edit, `FBORenderCell.
+  renderInternal`, beside stock's own puddle check: one call a frame and player; when the answer changed, every texture is
+  marked DIRTY_REDRAW (`pzoptRedrawAll`, stock's `invalidateAll` with the class the bake scheduler spreads over frames).
+  Until a texture re-baked its tiles stay where its last bake put them (layer and per-frame list are both made by the bake).
+  `devGtAlternate=4000 devGtAlternateKeys=floorDecalsDry` alternates it inside a run.
+- **`devBakeSig`** (`pzopt.BakeSig`, dev). Copies each level bake's draw-list entries and compares them with the previous bake
+  of the same texture and level (depths with a tolerance: they round differently when the camera changes chunk). Override
+  edits: `FBORenderCell.renderOneLevel` (why, begin, end) and `LightingJNI.JNILighting.updateFBORenderChunk` (which kind of
+  light change dirtied which square; visibility-bit transitions under pixelLight). Logs, every 5 s, per bake kind and per
+  light-change cause: bakes, bakes that drew the same, bakes whose changes fit a quarter of the level, entries, dirty squares.
+
+## Zombies a building hides from the camera (2026-12-11, `zombieCameraCull`, off by default, worktree `vid-camcull`)
+
+The EntityCulling idea of the Minecraft-mods video (a background thread casts rays from the camera to each entity's box and
+skips the entities nothing reaches) adapted to the fixed iso camera. Here "the player sees it" and "the camera sees it" are
+two tests: the lighting engine already fades the zombies no player sees (unseenNoDraw takes those out of the loop); this
+pass takes the seen ones a roof, an upper floor or a tall wall covers over every screen pixel their body can reach. The
+"rays" are the chunk textures' own baked depth, which is what the composite writes into the scene depth: a model fragment
+behind a nearer texel there fails the GPU's depth test anyway. The logic is `pzopt.CamCull`; the hooks:
+
+- **`SpriteRenderer.FBORenderChunkStart`**: a clearing bake start (`bClear`) calls `CamCull.bakeStart(index)`, which bumps
+  that texture's generation (its depth grid is stale). Appends (`bClear` false: tree appends, blood decals) only add nearer
+  depth, so the grid stays a valid bound. Every bake of a chunk-level texture comes through here (`FBORenderChunk
+  .beginMainThread`).
+- **`FBORenderCell` bake decision**: around `beginRenderChunkLevel`, `CamCull.lightingOnly(true)` while the level's only
+  dirty flag is 32 (lighting: the same geometry, the same depth), so that re-bake keeps the grid; any other flag bumps.
+- **`FBORenderCell` composite** (after compositeCull's `queueMasks`): `CamCull.composite(playerIndex)` stamps this frame's
+  `toRenderThisFrame` textures, reads back finished grids, publishes the textures with a current grid for the next walk,
+  and queues the depth reductions of at most `zombieCameraCullBudget` (4) textures a frame that have none, only while a
+  recent walk had model zombies. The reduction is a GL 4.3 compute pass on the render thread, in stream order after the
+  bakes: one workgroup per 32 x 32 world-pixel cell, the cell's farthest texel (a cleared texel or one of alpha 0 counts as
+  no cover: an alpha test or a compositeCull discard could drop it), into a device buffer, copied into a persistently mapped
+  coherent buffer (no glGet, fence or map per frame); the game thread reads a slot from 3 frames on, checked by a ticket
+  at both ends and a sum of the cells, and gives a request up after 120 frames. The cell depth becomes a key x + y + 2z
+  (`IsoDepthHelper.calculateDepth`: depth = k (20 + 8 wx + 8 wy + 2 minLevel - key), k = 0.023093667 / 16; the composite's
+  chunkDepth and the model's targetDepth share that slope, the camera jiggle cancels). Every texture's corner sits on the
+  world's 32 px lattice (x = 64 (x - y) - w / 2, y = 32 (x + y) - 192 levels - jumbo-tree height), so grids need no camera.
+- **`CharDraw` walk** (worker): a model zombie (CharDraw's own model tests passed) is tested against the last composite's
+  grids. Body: a horizontal radius of 1.1 squares and a height of 1 level (on the floor 2.0 / 0.8), 0.1 level below the feet,
+  plus `zombieCameraCullMarginPx` (12) world px all round. Per lattice row the nearest body point that can show in it has key
+  zombie + min(S + 2H, 4S/3 - rowTop / 96) (S = radius x sqrt 2); a cell counts as covered when a grid's key there exceeds
+  that by the model's own depth bias (1e-4, 0.069 keys) + 0.35. Hidden = every cell covered, by at most 8 textures. A hidden
+  zombie stays in the on-screen list but not in the batch, with the walk id and its cover grids on three new IsoZombie fields.
+- **`IsoZombie.pzoptRenderFlat`**: a model zombie the pre-pass did not prepare takes the flat path when
+  `CamCull.hiddenNow` confirms it (this frame's walk, this frame's composite, every cover grid composited this frame with the
+  generation the test read, not outline-highlighted, no fire sprite); every stock side effect of the draw stays (alpha rules,
+  interpolated light, the last-rendered statics, the texture-creator check, the sprite scale, the item updaters, the debug
+  renders; its blob shadow was drawn by the loop before), and `updateLights`, the camera record and the model enqueue are
+  skipped. A cover that changed since the walk restores the stock draw that frame (counter `restored`).
+
+Off for the frame (all zombies drawn as stock) under reflections, sun / entity shadows, mirrors, occluded outlines (they draw
+characters through other depth), foliage sway (plant flag in the depth's low bit), the sprite filter, farLod, the debug
+composite modes, extract checks, split screen, a server, stock-only / debug frames and a camera off the player; per zombie
+for fire, the outline highlight, a vehicle, climbing, grappling, ragdolls and the LOD sprite fade. Not on the Mac's core shim
+or below GL 4.3 + buffer storage. Known approximation: a hidden zombie's model light blend is not advanced, as for a zombie
+off screen.
+
+Dev: `devZombieCameraCullCheck` draws every hidden zombie anyway inside a GL_SAMPLES_PASSED query (the picture stays
+stock) and counts those with a sample passed (wrong culls, must be 0; needs `hordeBatch=off`). Counters on the FBORenderCell
+log line and `cam_cull=` in pzopt-bench.out; in-run A/B through the `devGtAlternateKeys` name `zombieCameraCull`
+(`EntCullAb.CAM_CULL`, GtAb bit 47). Menu: Performance > zombies, next to unseenNoDraw, with its two tuning numbers.
+Tests: `CamCullTest` (defaults, texel key = x + y + 2z, the lattice, covered / not covered: nearer / farther cover, holes
+at the feet and head, a hole outside the box, a partial grid, the per-row bound to 0.05 keys, one level up, two textures,
+more than 8, a farther texture first, a wider body); the compute shader compiles with glslangValidator. Not yet run in game.
+
+## AMD on Windows: one scene depth copy for the late group (2026-12-14, issues #101 / #143, `amdDepthCopy`)
+
+`FBORenderCell.performRenderTiles` (the fog block after the tile loop): `pzopt.AmdSafe.shareBegin()` before
+`OccludedOutline.finish` and `pzopt.AmdSafe.shareEnd()` after `renderFog`. With `amdDepthCopy` on (auto: AMD's driver on
+Windows only) the occluded outline, the capsule shadows, the god rays and the fog pass read a blitted copy of the scene
+depth / stencil instead of the world framebuffer's own attachment, which three of them read while drawing into that
+framebuffer (a feedback loop; once the suspected cause of the `atio6axx.dll+0xc0ead5` crashes, which were the alpha test on
+shaders without a colour output: findings doc, 2026-12-15). None of the four writes depth and
+the outline writes its stencil codes before it copies, so inside the window the first copy serves the rest: one blit of the
+viewport a frame. Off (every other GPU), both calls only set a flag. `docs/findings-amd-windows-crash-2026-12-14.md`.
+
+`TextureDraw.render` (the `DrawModel` case, every generic drawer): `if (pzopt.AmdSafe.tracing) pzopt.AmdSafe.traceDrawer(this.drawer)`
+before the drawer runs: with `amdTrace` on (off by default since 2026-12-15; the first 60 s of the world) every pzopt drawer is named in
+`Zomboid/pzopt/gl-trace.txt` after a `glFinish`, so the file's last line names the pass a driver crash killed. Off, one static
+boolean read per drawer. The `FBORenderCell` window above is two queued drawers now (it ran on the game thread while the frame
+was recorded; the copies happen on the render thread).
+
+## The car flashing at night at speed (2026-12-15, `vehicleLightHold`)
+
+`ModelSlotRenderData.initModel` (vehicle branch): after `square.interpolateLight`, `pzopt.VehicleLight.frame` may replace
+the ambient and hands out the vehicle's lights (`pzoptLights`), which `init` then reads instead of
+`VehicleModelInstance.getLights()`. Stock lights the model with the square the car is on this frame, but the lighting engine
+recomputes the squares only ~10 times a second, headlights included: from ~60 km/h the car drives into the beam of the last
+pass, climbs to full brightness and drops back in one frame at the next pass (stock does it too: 182 drops in 19 s at
+90-120 km/h). With the key on, a vehicle that moved more than 0.3 squares over the last pass takes its light from where it
+stood when the pass landed and eases to it over a pass; slower ones keep the stock light. `devVehicleLight` writes
+`pzopt-vehiclelight.out` (drawn and stock ambient per frame, the floor light along the car's way per pass).
