@@ -377,6 +377,7 @@ public final class MapCollisionData {
 
    public void save() {
       if (!this.client) {
+         ZombiePopulationManager.instance.pzoptFlushSpawnsForSave(); // pzopt: zombieSpawnSpread, queued zombies belong in this save
          ZombiePopulationManager.instance.updateRealZombies();
          if (!this.thread.isAlive()) {
             n_save();

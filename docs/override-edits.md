@@ -6296,6 +6296,10 @@ the maintainer's decision). With every key off the edited methods run the stock 
 - `ZombiePopulationManager`, `zombieSpawnSpread`: a queued zombie waits at most `zombieSpawnMaxAgeMs` (1000) of wall time,
   whatever the per-frame budget: on the flip and the Mac (25-35 ms frames) the budget alone let a third to a half of the
   horde still wait at the route start.
+- `ZombiePopulationManager.stop` / `MapCollisionData.save`, `zombieSpawnSpread` (2026-12-17): the queue belongs to one world. A save first
+  creates what still waits (`pzoptFlushSpawnsForSave`, before the real zombies are packed), and `stop()` empties the queue and its start
+  time, as it does for the game's own lists. Before, the zombies still queued (up to `zombieSpawnMaxAgeMs`) were left out of the save and
+  could be created in the next world of the session, and that world's load spawn went through the per-frame budget. Found by reading.
 - `pzopt.LootDefer`: a deferred roll re-checks the hand-off's own preconditions (the object still has a sprite with a
   name); a container whose object changed meanwhile threw in `ItemPickerJava` (caught by SlackWork's job isolation).
 
