@@ -202,6 +202,8 @@ public final class IsoChunk {
    public final zombie.vispoly.VisibilityPolygon2.ChunkData vispolyData = new zombie.vispoly.VisibilityPolygon2.ChunkData(this);
    // pzopt: zoomRetain. Bit (minLevel + 32) per player: the level pair came back on screen (a zoom-out) and its
    // texture, kept or still to be made, is handled under the zoom budget (FBORenderCell.renderOneLevel)
+   float pzoptStreamScore; // pzopt: loops=B1255, the chunk's distance in the streamer's sort under way (streamer thread only)
+   public long pzoptAllOff; // pzopt: loops=B15, 16 bits a player: all levels from .. to are off the screen and hold no texture (game thread, checkNewlyOnScreenChunks)
    public final long[] pzoptZoomReturned = new long[4];
    public boolean pzoptSoundListed; // pzopt: loops=X2, in WorldSoundManager.pzoptSoundChunks
    public int pzoptTreesQuiet; // pzopt: loops=L10, 1: every tree of the ground level was at rest and baked at its last check; 2: one of them is an XXL tree
@@ -2139,6 +2141,7 @@ public final class IsoChunk {
 
             for (int i = 0; i < sq.getObjects().size(); i++) {
                IsoObject o = sq.getObjects().get(i);
+               if (pzopt.LoopAb.on(pzopt.LoopAb.I_G8) && (o.sprite == null || !o.sprite.pzoptIsColumn())) continue; // pzopt: loops=G8, the name decides for nearly every object
                if (!o.hasProperty("PhysicsShape")
                   && o.sprite != null
                   && o.sprite.name != null
@@ -2542,6 +2545,27 @@ public final class IsoChunk {
    } // pzopt
 
    public boolean hasEmptySquaresOnLevelZero() {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B1194)) { // pzopt: loops=B1194
+         boolean pzoptAny = this.pzoptFilledColumns() != -1L; // pzopt: loops=B1194
+         if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_B1194, pzoptAny == this.pzoptStockEmptyOnZero()); // pzopt: devLoopCheck
+         return pzoptAny; // pzopt: loops=B1194
+      } // pzopt: loops=B1194
+      return this.pzoptStockEmptyOnZero(); // pzopt: loops=B1194
+   } // pzopt: loops=B1194
+
+   /** pzopt: loops=B1194, one bit per column that has something on level 0 or below: the levels' arrays once, from 0 down, until no column is left. */
+   long pzoptFilledColumns() { // pzopt: loops=B1194
+      long filled = 0L; // pzopt: loops=B1194
+      for (int z = Math.min(0, this.maxLevel); z >= this.minLevel && filled != -1L; z--) { // pzopt: loops=B1194
+         IsoGridSquare[] level = this.squares[this.squaresIndexOfLevel(z)]; // pzopt: loops=B1194
+         for (int m = 0; m < 64; m++) { // pzopt: loops=B1194
+            if (level[m] != null && !level[m].getObjects().isEmpty()) filled |= 1L << m; // pzopt: loops=B1194
+         } // pzopt: loops=B1194
+      } // pzopt: loops=B1194
+      return filled; // pzopt: loops=B1194
+   } // pzopt: loops=B1194
+
+   boolean pzoptStockEmptyOnZero() { // pzopt: loops=B1194, the game's walk
       for (int y = 0; y < 8; y++) {
          for (int x = 0; x < 8; x++) {
             IsoGridSquare square = this.getGridSquare(x, y, 0);
@@ -2649,6 +2673,61 @@ public final class IsoChunk {
       }
    }
 
+   // pzopt: loops=B149, one bit per square of a level and, for each square, the bits of its 3 x 3 inside the chunk
+   private static final long[] PZOPT_AROUND = pzoptAround(); // pzopt: loops=B149
+
+   private static long[] pzoptAround() { // pzopt: loops=B149
+      long[] around = new long[64]; // pzopt: loops=B149
+      for (int m = 0; m < 64; m++) { // pzopt: loops=B149
+         for (int n = 0; n < 64; n++) { // pzopt: loops=B149
+            if (Math.abs((m & 7) - (n & 7)) <= 1 && Math.abs((m >> 3) - (n >> 3)) <= 1) around[m] |= 1L << n; // pzopt: loops=B149
+         } // pzopt: loops=B149
+      } // pzopt: loops=B149
+      return around; // pzopt: loops=B149
+   } // pzopt: loops=B149
+
+   /** pzopt: loops=B149, the squares each level has now. */
+   private long[] pzoptPresent() { // pzopt: loops=B149
+      long[] present = new long[this.maxLevel - this.minLevel + 1]; // pzopt: loops=B149
+      for (int i = 0; i < present.length; i++) { // pzopt: loops=B149
+         IsoGridSquare[] level = this.squares[i]; // pzopt: loops=B149
+         for (int m = 0; m < 64; m++) { // pzopt: loops=B149
+            if (level[m] != null) present[i] |= 1L << m; // pzopt: loops=B149
+         } // pzopt: loops=B149
+      } // pzopt: loops=B149
+      return present; // pzopt: loops=B149
+   } // pzopt: loops=B149
+
+   /** pzopt: loops=B149, ensureNotNull3x3 only where one of the nine can be missing; squares are only added while the masks live. */
+   private void pzoptEnsure3x3(int lx, int ly, int z, long[] present) { // pzopt: loops=B149
+      if (present == null) { // pzopt: loops=B149, the item is off
+         this.ensureNotNull3x3(lx, ly, z); // pzopt: loops=B149
+         return; // pzopt: loops=B149
+      } // pzopt: loops=B149
+      long around = PZOPT_AROUND[ly << 3 | lx]; // pzopt: loops=B149
+      if ((present[z - this.minLevel] & around) != around) { // pzopt: loops=B149
+         this.ensureNotNull3x3(lx, ly, z); // pzopt: loops=B149
+         present[z - this.minLevel] |= around; // pzopt: loops=B149
+      } // pzopt: loops=B149
+      if (pzopt.LoopCheck.ON) this.pzoptCheckNine(lx, ly, z); // pzopt: loops=B149
+   } // pzopt: loops=B149
+
+   /** pzopt: loops=B149, devLoopCheck: after the call no square of the chunk is missing at level z round (lx, ly), as after stock's ensureNotNull3x3. */
+   private void pzoptCheckNine(int lx, int ly, int z) { // pzopt: loops=B149
+      int missing = -1; // pzopt: loops=B149
+      for (int yy = Math.max(0, ly - 1); yy <= Math.min(7, ly + 1) && missing < 0; yy++) { // pzopt: loops=B149
+         for (int xx = Math.max(0, lx - 1); xx <= Math.min(7, lx + 1); xx++) { // pzopt: loops=B149
+            if (this.getGridSquare(xx, yy, z) == null) { // pzopt: loops=B149
+               missing = yy << 3 | xx; // pzopt: loops=B149
+               break; // pzopt: loops=B149
+            } // pzopt: loops=B149
+         } // pzopt: loops=B149
+      } // pzopt: loops=B149
+      int gone = missing; // pzopt: loops=B149
+      pzopt.LoopCheck.count(pzopt.LoopAb.I_B149, gone < 0, () -> "nine at chunk " + this.wx + "," + this.wy + " square " + lx + "," + ly + " level " + z // pzopt: loops=B149
+         + ": " + (gone & 7) + "," + (gone >> 3) + " missing after the call, levels " + this.minLevel + ".." + this.maxLevel); // pzopt: loops=B149
+   } // pzopt: loops=B149
+
    private void ensureNotNull3x3(int lx, int ly, int z) {
       this.ensureNotNull(lx, ly, z, 0, 0);
 
@@ -2680,7 +2759,70 @@ public final class IsoChunk {
    // what constructs squares and first computes polyline-zone outlines on
    // shared scratch. Everything after it only reads that state and touches
    // nothing outside this chunk, so it can run on a pzopt.RecalcPool worker.
+   /** pzopt: devLoopCheck of N2, no square is missing round (x, y) from level z down to the level above the lowest. */
+   private boolean pzoptComplete(int x, int y, int z) { // pzopt: loops=N2
+      for (; z > this.minLevel; z--) { // pzopt: loops=N2
+         for (int yy = Math.max(0, y - 1); yy <= Math.min(7, y + 1); yy++) { // pzopt: loops=N2
+            for (int xx = Math.max(0, x - 1); xx <= Math.min(7, x + 1); xx++) { // pzopt: loops=N2
+               if (this.getGridSquare(xx, yy, z) == null) return false; // pzopt: loops=N2
+            } // pzopt: loops=N2
+         } // pzopt: loops=N2
+      } // pzopt: loops=N2
+      return true; // pzopt: loops=N2
+   } // pzopt: loops=N2
+
+   /** pzopt: loops=N2, the squares below a roof, level by level from the top with one bit per column, and the other two walks over the levels' arrays. */
+   private void pzoptRecalcPooled(IsoChunk.ChunkGetter getter) { // pzopt: loops=N2
+      long roof = 0L; // pzopt: loops=N2
+      for (int z = this.maxLevel; z >= this.minLevel; z--) { // pzopt: loops=N2
+         IsoGridSquare[] level = this.squares[z - this.minLevel]; // pzopt: loops=N2
+         for (int m = 0; m < 64; m++) { // pzopt: loops=N2
+            IsoGridSquare sq = level[m]; // pzopt: loops=N2
+            if (sq == null) continue; // pzopt: loops=N2
+            if ((roof >>> m & 1L) != 0L) { // pzopt: loops=N2
+               if (!sq.haveRoof) { // pzopt: loops=N2
+                  sq.haveRoof = true; // pzopt: loops=N2
+                  sq.getProperties().unset(IsoFlagType.exterior); // pzopt: loops=N2
+               } // pzopt: loops=N2
+            } else if (z > 0 && sq.hasRainBlockingTile()) { // pzopt: loops=N2
+               roof |= 1L << m; // pzopt: loops=N2
+            } // pzopt: loops=N2
+         } // pzopt: loops=N2
+      } // pzopt: loops=N2
+      for (int z = this.minLevel; z <= this.maxLevel; z++) { // pzopt: loops=N2
+         IsoGridSquare[] level = this.squares[z - this.minLevel]; // pzopt: loops=N2
+         for (int m = 0; m < 64; m++) { // pzopt: loops=N2
+            if (level[m] != null) level[m].RecalcAllWithNeighbours(true, getter); // pzopt: loops=N2
+         } // pzopt: loops=N2
+      } // pzopt: loops=N2
+      for (int z = this.minLevel; z <= this.maxLevel; z++) { // pzopt: loops=N2
+         IsoGridSquare[] level = this.squares[z - this.minLevel]; // pzopt: loops=N2
+         for (int m = 0; m < 64; m++) { // pzopt: loops=N2
+            if (level[m] != null) level[m].propertiesDirty = true; // pzopt: loops=N2
+         } // pzopt: loops=N2
+      } // pzopt: loops=N2
+      if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_N2, this.pzoptRoofsLikeStock()); // pzopt: loops=N2
+   } // pzopt: loops=N2
+
+   /** pzopt: devLoopCheck of N2, every square the game's column walk reaches below a roof has one. */
+   private boolean pzoptRoofsLikeStock() { // pzopt: loops=N2
+      for (int m = 0; m < 64; m++) { // pzopt: loops=N2
+         for (int z = this.maxLevel; z > 0; z--) { // pzopt: loops=N2
+            IsoGridSquare sq = this.getGridSquare(m & 7, m >> 3, z); // pzopt: loops=N2
+            if (sq != null && sq.hasRainBlockingTile()) { // pzopt: loops=N2
+               for (z--; z >= this.getMinLevel(); z--) { // pzopt: loops=N2
+                  sq = this.getGridSquare(m & 7, m >> 3, z); // pzopt: loops=N2
+                  if (sq != null && !sq.haveRoof) return false; // pzopt: loops=N2
+               } // pzopt: loops=N2
+            } // pzopt: loops=N2
+         } // pzopt: loops=N2
+      } // pzopt: loops=N2
+      return true; // pzopt: loops=N2
+   } // pzopt: loops=N2
+
    public void recalcLoop1() {
+      long[] pzoptPresent = pzopt.LoopAb.on(pzopt.LoopAb.I_B149) ? this.pzoptPresent() : null; // pzopt: loops=B149
+      long[] pzoptDone = pzopt.LoopAb.on(pzopt.LoopAb.I_N2) ? new long[this.maxLevel - this.minLevel + 1] : null; // pzopt: loops=N2, per level the squares whose 3 x 3 is complete
       for (int z = this.minLevel; z <= this.maxLevel; z++) {
          for (int y = 0; y < 8; y++) {
             for (int x = 0; x < 8; x++) {
@@ -2692,10 +2834,18 @@ public final class IsoChunk {
 
                if (sq != null) {
                   if (!sq.getObjects().isEmpty()) {
-                     this.ensureNotNull3x3(x, y, z);
+                     this.pzoptEnsure3x3(x, y, z, pzoptPresent); // pzopt: loops=B149
 
                      for (int zz = z - 1; zz > this.minLevel; zz--) {
-                        this.ensureNotNull3x3(x, y, zz);
+                        if (pzoptDone != null) { // pzopt: loops=N2, a square with objects on a level completed its own column down to the bottom
+                           long bit = 1L << (y << 3 | x); // pzopt: loops=N2
+                           if ((pzoptDone[zz - this.minLevel] & bit) != 0L) { // pzopt: loops=N2
+                              if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_N2, this.pzoptComplete(x, y, zz)); // pzopt: devLoopCheck
+                              break; // pzopt: loops=N2
+                           } // pzopt: loops=N2
+                           pzoptDone[zz - this.minLevel] |= bit; // pzopt: loops=N2
+                        } // pzopt: loops=N2
+                        this.pzoptEnsure3x3(x, y, zz, pzoptPresent); // pzopt: loops=B149
                      }
                   }
 
@@ -2714,6 +2864,10 @@ public final class IsoChunk {
       // pzopt: a getter per pass instead of binding the static, so two passes can run at once
       IsoChunk.ChunkGetter getter = new IsoChunk.ChunkGetter();
       getter.chunk = this;
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_N2)) { // pzopt: loops=N2
+         this.pzoptRecalcPooled(getter); // pzopt: loops=N2
+         return; // pzopt: loops=N2
+      } // pzopt: loops=N2
 
       for (int y = 0; y < 8; y++) {
          for (int x = 0; x < 8; x++) {
@@ -2881,6 +3035,70 @@ public final class IsoChunk {
       return chunk == null ? maxLevel : PZMath.max(maxLevel, chunk.maxLevel);
    }
 
+   private static final IsoGridSquare[] PZOPT_NO_LEVEL = new IsoGridSquare[64]; // pzopt: loops=B149
+
+   private static IsoGridSquare[] pzoptLevelOf(IsoChunk chunk, int z) { // pzopt: loops=B149
+      return chunk == null || z < chunk.minLevel || z > chunk.maxLevel ? PZOPT_NO_LEVEL : chunk.squares[chunk.squaresIndexOfLevel(z)]; // pzopt: loops=B149
+   } // pzopt: loops=B149
+
+   private static boolean pzoptHas(IsoGridSquare[] level, int at) { // pzopt: loops=B149
+      IsoGridSquare sq = level[at]; // pzopt: loops=B149
+      return sq != null && !sq.getObjects().isEmpty(); // pzopt: loops=B149
+   } // pzopt: loops=B149
+
+   /** // pzopt: loops=B149
+    * pzopt: loops=B149, the two walks of loadInMainThread along the border, in the game's order: first this chunk gets squares beside the neighbours'
+    * filled ones, then the neighbours beside its own. The walk that is read is another chunk than the one that gets squares, so each level's array is // pzopt: loops=B149
+    * looked up once; a neighbour that is not there reads an empty level. // pzopt: loops=B149
+    */ // pzopt: loops=B149
+   private void pzoptBorders(IsoChunk n, IsoChunk s, IsoChunk w, IsoChunk e, IsoChunk nw, IsoChunk ne, IsoChunk se, IsoChunk sw, int lo, int hi) { // pzopt: loops=B149
+      for (int z = lo; z <= hi; z++) { // pzopt: loops=B149
+         IsoGridSquare[] ln = pzoptLevelOf(n, z), ls = pzoptLevelOf(s, z), lw = pzoptLevelOf(w, z), le = pzoptLevelOf(e, z); // pzopt: loops=B149
+         if (pzopt.LoopCheck.ON) this.pzoptCheckBorders(n, s, w, e, ln, ls, lw, le, z); // pzopt: loops=B149
+         for (int x = 0; x < 8; x++) { // pzopt: loops=B149
+            if (pzoptHas(ln, 56 + x)) this.EnsureSurroundNotNullX(x, 0, z); // pzopt: loops=B149
+            if (pzoptHas(ls, x)) this.EnsureSurroundNotNullX(x, 7, z); // pzopt: loops=B149
+         } // pzopt: loops=B149
+         for (int y = 0; y < 8; y++) { // pzopt: loops=B149
+            if (pzoptHas(lw, y * 8 + 7)) this.EnsureSurroundNotNullY(0, y, z); // pzopt: loops=B149
+            if (pzoptHas(le, y * 8)) this.EnsureSurroundNotNullY(7, y, z); // pzopt: loops=B149
+         } // pzopt: loops=B149
+         if (pzoptHas(pzoptLevelOf(nw, z), 63)) this.EnsureSurroundNotNull(0, 0, z); // pzopt: loops=B149
+         if (pzoptHas(pzoptLevelOf(ne, z), 56)) this.EnsureSurroundNotNull(7, 0, z); // pzopt: loops=B149
+         if (pzoptHas(pzoptLevelOf(se, z), 0)) this.EnsureSurroundNotNull(7, 7, z); // pzopt: loops=B149
+         if (pzoptHas(pzoptLevelOf(sw, z), 7)) this.EnsureSurroundNotNull(0, 7, z); // pzopt: loops=B149
+      } // pzopt: loops=B149
+      for (int z = lo; z <= hi; z++) { // pzopt: loops=B149
+         IsoGridSquare[] mine = pzoptLevelOf(this, z); // pzopt: loops=B149
+         if (mine == PZOPT_NO_LEVEL) continue; // pzopt: loops=B149
+         for (int x = 0; x < 8; x++) { // pzopt: loops=B149
+            if (n != null && pzoptHas(mine, x)) n.EnsureSurroundNotNullX(x, 7, z); // pzopt: loops=B149
+            if (s != null && pzoptHas(mine, 56 + x)) s.EnsureSurroundNotNullX(x, 0, z); // pzopt: loops=B149
+         } // pzopt: loops=B149
+         for (int y = 0; y < 8; y++) { // pzopt: loops=B149
+            if (w != null && pzoptHas(mine, y * 8)) w.EnsureSurroundNotNullY(7, y, z); // pzopt: loops=B149
+            if (e != null && pzoptHas(mine, y * 8 + 7)) e.EnsureSurroundNotNullY(0, y, z); // pzopt: loops=B149
+         } // pzopt: loops=B149
+         if (nw != null && pzoptHas(mine, 0)) nw.EnsureSurroundNotNull(7, 7, z); // pzopt: loops=B149
+         if (ne != null && pzoptHas(mine, 7)) ne.EnsureSurroundNotNull(0, 7, z); // pzopt: loops=B149
+         if (se != null && pzoptHas(mine, 63)) se.EnsureSurroundNotNull(0, 0, z); // pzopt: loops=B149
+         if (sw != null && pzoptHas(mine, 56)) sw.EnsureSurroundNotNull(7, 0, z); // pzopt: loops=B149
+      } // pzopt: loops=B149
+   } // pzopt: loops=B149
+
+   private void pzoptCheckBorders(IsoChunk n, IsoChunk s, IsoChunk w, IsoChunk e, IsoGridSquare[] ln, IsoGridSquare[] ls, IsoGridSquare[] lw, IsoGridSquare[] le, int z) { // pzopt: loops=B149
+      int first = -1; // pzopt: loops=B149, 0-7 north row, 8-15 south, 16-23 west column, 24-31 east
+      for (int i = 0; i < 8 && first < 0; i++) { // pzopt: loops=B149
+         if (ln[56 + i] != (n == null ? null : n.getGridSquare(i, 7, z))) first = i; // pzopt: loops=B149
+         else if (ls[i] != (s == null ? null : s.getGridSquare(i, 0, z))) first = 8 + i; // pzopt: loops=B149
+         else if (lw[i * 8 + 7] != (w == null ? null : w.getGridSquare(7, i, z))) first = 16 + i; // pzopt: loops=B149
+         else if (le[i * 8] != (e == null ? null : e.getGridSquare(0, i, z))) first = 24 + i; // pzopt: loops=B149
+      } // pzopt: loops=B149
+      int at = first; // pzopt: loops=B149
+      pzopt.LoopCheck.count(pzopt.LoopAb.I_B149, at < 0, () -> "border of chunk " + this.wx + "," + this.wy + " level " + z + ": the " // pzopt: loops=B149
+         + new String[]{"north", "south", "west", "east"}[at >> 3] + " neighbour's square " + (at & 7) + " read from its level array differs from its getGridSquare"); // pzopt: loops=B149
+   } // pzopt: loops=B149
+
    public void loadInMainThread() {
       pzopt.ChunkRate.loaded(); // pzopt: chunk hand-off rate (treeBakeMaxChunksPerSec)
       IsoCell cell = IsoWorld.instance.currentCell;
@@ -2913,8 +3131,10 @@ public final class IsoChunk {
       maxLevel2 = getMaxLevelOf(maxLevel2, chunkSE);
       maxLevel2 = getMaxLevelOf(maxLevel2, chunkSW);
       newSquareList.clear();
+      boolean pzoptSides = pzopt.LoopAb.on(pzopt.LoopAb.I_B149); // pzopt: loops=B149
+      if (pzoptSides) this.pzoptBorders(chunkN, chunkS, chunkW, chunkE, chunkNW, chunkNE, chunkSE, chunkSW, minLevel2, maxLevel2); // pzopt: loops=B149
 
-      for (int z = minLevel2; z <= maxLevel2; z++) {
+      for (int z = pzoptSides ? maxLevel2 + 1 : minLevel2; z <= maxLevel2; z++) { // pzopt: loops=B149, done above
          for (int x = 0; x < 8; x++) {
             if (chunkN != null) {
                IsoGridSquare sq = chunkN.getGridSquare(x, 7, z);
@@ -2976,7 +3196,7 @@ public final class IsoChunk {
          }
       }
 
-      for (int z = minLevel2; z <= maxLevel2; z++) {
+      for (int z = pzoptSides ? maxLevel2 + 1 : minLevel2; z <= maxLevel2; z++) { // pzopt: loops=B149, done above
          for (int x = 0; x < 8; x++) {
             if (chunkN != null) {
                IsoGridSquare sq = this.getGridSquare(x, 0, z);
@@ -3676,7 +3896,8 @@ public final class IsoChunk {
          FBORenderOcclusion.getInstance().removeChunkFromWorld(this);
          FBORenderChunkManager.instance.freeChunk(this);
          java.util.Arrays.fill(this.pzoptZoomReturned, 0L); // pzopt: zoomRetain, nothing pending for a reused chunk
-         this.pzoptTreesQuiet = 0; // pzopt: loops=L10
+         if (pzopt.LoopAb.L10) this.pzoptTreesQuiet = 0; // pzopt: loops=L10
+         if (pzopt.LoopAb.B15) this.pzoptAllOff = 0L; // pzopt: loops=B15, the mark belongs to this stay in the world
          java.util.Arrays.fill(this.pzoptZoomAllowed, 0L);
          java.util.Arrays.fill(this.pzoptZoomUnprepared, 0L); // pzopt: zoomRetain
          java.util.Arrays.fill(this.pzoptEmptyLevels, 0L); // pzopt: emptyLevelSkip
@@ -3868,6 +4089,19 @@ public final class IsoChunk {
       }
    }
 
+   /** pzopt: loops=B153, the next level from `from` on whose bit is set (bit 32 is level 0), or one above `max`. */
+   static int pzoptNextLevel(long flags, int from, int max) { // pzopt: loops=B153
+      if (from > max || from > 31) return max + 1; // pzopt: loops=B153
+      long rest = flags >>> from + 32; // pzopt: loops=B153
+      int next = rest == 0L ? max + 1 : Math.min(max + 1, from + Long.numberOfTrailingZeros(rest)); // pzopt: loops=B153
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=B153
+         int z = from; // pzopt: loops=B153
+         while (z <= max && (flags & 1L << z + 32) == 0L) z++; // pzopt: loops=B153
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_B153, z == next); // pzopt: loops=B153
+      } // pzopt: loops=B153
+      return next; // pzopt: loops=B153
+   } // pzopt: loops=B153
+
    private void LoadFromDiskOrBufferInternal(ByteBuffer bb) throws IOException {
       try {
          ByteBuffer sliceBufferLoad;
@@ -3979,7 +4213,8 @@ public final class IsoChunk {
                   flags <<= 32;
                }
 
-               for (int zz = minLevel; zz <= maxLevel; zz++) {
+               boolean pzoptBits = pzopt.LoopAb.on(pzopt.LoopAb.I_B153); // pzopt: loops=B153, from level to level that has a square
+               for (int zz = pzoptBits ? pzoptNextLevel(flags, minLevel, maxLevel) : minLevel; zz <= maxLevel; zz = pzoptBits ? pzoptNextLevel(flags, zz + 1, maxLevel) : zz + 1) { // pzopt: loops=B153
                   IsoGridSquare gs = null;
                   int n = 0;
                   if ((flags & 1L << zz + 32) != 0L) {

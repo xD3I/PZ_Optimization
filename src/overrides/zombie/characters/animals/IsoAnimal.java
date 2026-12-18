@@ -3679,6 +3679,10 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
       if (pzopt.Config.DEV_ANIMAL_LOS_SNAPSHOT_CHECK) { // pzopt: gtw-islands, the snapshot against the live set at this animal's moment
          pzopt.AnimalLosSnapshot.check(this, this.getCell().getObjectList(), this.getZ(), locX, locY, noFlee); // pzopt
       } // pzopt
+      if (noFlee && pzopt.LoopAb.on(pzopt.LoopAb.I_B375) && pzopt.AnimalLosSnapshot.byHeight()) { // pzopt: loops=B375
+         this.pzoptUpdateLosHeights(behavior, locX, locY); // pzopt: loops=B375
+         return; // pzopt: loops=B375
+      } // pzopt: loops=B375
       final int n = pzopt.AnimalLosSnapshot.n; // pzopt
       final byte[] kind = pzopt.AnimalLosSnapshot.kind; // pzopt
       final float[] xs = pzopt.AnimalLosSnapshot.x; // pzopt
@@ -3734,6 +3738,39 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
          this.pzoptSpottedTicks(behavior, ticks); // pzopt
       } // pzopt
    } // pzopt
+
+   /** pzopt: loops=B375, pzoptUpdateLosSnapshot of an animal that does not flee: the zombies between two players are a count, only players and animals are walked. */
+   private void pzoptUpdateLosHeights(zombie.characters.animals.behavior.BaseAnimalBehavior behavior, float locX, float locY) { // pzopt: loops=B375
+      final float myZ = this.getZ(); // pzopt: loops=B375
+      if (pzopt.LoopCheck.ON) pzopt.AnimalLosSnapshot.checkHeights(myZ); // pzopt: loops=B375
+      final int[] special = pzopt.AnimalLosSnapshot.special; // pzopt: loops=B375
+      final byte[] kind = pzopt.AnimalLosSnapshot.kind; // pzopt: loops=B375
+      final IsoMovingObject[] objs = pzopt.AnimalLosSnapshot.obj; // pzopt: loops=B375
+      final int specials = pzopt.AnimalLosSnapshot.specials; // pzopt: loops=B375
+      int segment = 0; // pzopt: loops=B375
+      int ticks = pzopt.AnimalLosSnapshot.ticks(0, myZ); // pzopt: loops=B375
+      for (int s = 0; s < specials; s++) { // pzopt: loops=B375
+         int i = special[s]; // pzopt: loops=B375
+         IsoMovingObject movingObject = objs[i]; // pzopt: loops=B375
+         if (kind[i] == pzopt.AnimalLosSnapshot.ANIMAL) { // pzopt: loops=B375
+            if (movingObject == this) this.spottedList.add(this); // pzopt: loops=B375
+            continue; // pzopt: loops=B375
+         } // pzopt: loops=B375
+         if (!(PZMath.abs(movingObject.getZ() - this.getZ()) > 1.0F)) { // a non-animal player, the game's body with live reads // pzopt: loops=B375
+            float dist = IsoUtils.DistanceTo(movingObject.getX(), movingObject.getY(), locX, locY); // pzopt: loops=B375
+            IsoPlayer player = (IsoPlayer)movingObject; // pzopt: loops=B375
+            if (movingObject.getCurrentSquare() != null && !player.isInvisible() && !player.isGhostMode()) { // pzopt: loops=B375
+               if (ticks > 0) { // pzopt: loops=B375
+                  this.pzoptSpottedTicks(behavior, ticks); // pzopt: loops=B375
+                  ticks = 0; // pzopt: loops=B375
+               } // pzopt: loops=B375
+               this.getBehavior().spotted(player, false, dist); // pzopt: loops=B375
+            } // pzopt: loops=B375
+         } // pzopt: loops=B375
+         ticks += pzopt.AnimalLosSnapshot.ticks(++segment, myZ); // pzopt: loops=B375
+      } // pzopt: loops=B375
+      if (ticks > 0) this.pzoptSpottedTicks(behavior, ticks); // pzopt: loops=B375
+   } // pzopt: loops=B375
 
    /**
     * pzopt: animalLosWalk (tail pass 2026-10-13). updateLOS's fold walk above, exact, over {@link pzopt.AnimalLosWalk}'s array

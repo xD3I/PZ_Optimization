@@ -102,6 +102,41 @@ public final class PerformanceSettings {
       pzopt.UiProfile.mark(name, handlerUs);
    }
 
+   /** Harness loop-action rig (ui_script=loopab): the items devLoopActionKeys lets it switch, "" when unset. */
+   public String pzoptLoopAbKeys() {
+      return pzopt.LoopActionAb.keys();
+   }
+
+   /** Harness loop-action rig: the items {@code ids} on (true) or off from the next frame start; "" or why not. */
+   public String pzoptLoopAbSet(String ids, boolean on) {
+      return pzopt.LoopActionAb.request(ids, on);
+   }
+
+   /** Harness loop-action rig: the state asked for last is in force this frame. */
+   public boolean pzoptLoopAbReady() {
+      return pzopt.LoopActionAb.ready();
+   }
+
+   /** Harness loop-action rig: one timed call (action, repetition, on / off / warm / fixed, its microseconds), a row of pzopt-loopab.out. */
+   public void pzoptLoopAbCall(String action, double rep, String state, double us) {
+      pzopt.LoopActionAb.call(action, (int)rep, state, us);
+   }
+
+   /** Harness loop-action rig: the next {@code frames} whole frames as rows of {@code action}. */
+   public void pzoptLoopAbHold(String action, double rep, String state, double frames) {
+      pzopt.LoopActionAb.hold(action, (int)rep, state, (int)frames);
+   }
+
+   /** Harness loop-action rig: hold rows still to come. */
+   public boolean pzoptLoopAbHolding() {
+      return pzopt.LoopActionAb.holding();
+   }
+
+   /** Harness loop-action rig: the script is done, rows to disk. */
+   public void pzoptLoopAbDone() {
+      pzopt.LoopActionAb.done();
+   }
+
    /** Harness UI rig: the input a scripted click / key stands for (uiRetained renders every element fresh, as for a real one). */
    public void pzoptUiInput() {
       pzopt.UiRetained.keyEvents++;

@@ -760,6 +760,10 @@ public final class ItemPickerJava {
          HashMap<String, Integer> forcedToSpawn = new HashMap<>();
          HashMap<String, Integer> normalSpawn = new HashMap<>();
 
+         boolean pzoptOnce = pzopt.LoopAb.on(pzopt.LoopAb.I_G4); // pzopt: loops=G4
+         java.util.HashSet<String> pzoptRoomNames = null; // pzopt: loops=G4, the names of the sprites in the room, gathered when the first item asks
+         boolean pzoptNoNames = !pzoptOnce; // pzopt: loops=G4, an object without a sprite in the room: the game's walk
+         ArrayList<Zone> pzoptZones = null; // pzopt: loops=G4
          for (int ip = 0; ip < proceduralItems.size(); ip++) {
             ItemPickerJava.ProceduralItem proceduralItem = proceduralItems.get(ip);
             String name = proceduralItem.name;
@@ -784,6 +788,19 @@ public final class ItemPickerJava {
                && container.getSourceGrid().getRoom() != null
                && container.getSourceGrid().getRoom().getBuilding() != null
                && container.getSourceGrid().getRoom().getBuilding().getRoomsNumber() <= RandomizedBuildingBase.maximumRoomCount) {
+               if (pzoptRoomNames == null && !pzoptNoNames) { // pzopt: loops=G4
+                  pzoptRoomNames = pzoptSpriteNames(container); // pzopt: loops=G4
+                  pzoptNoNames = pzoptRoomNames == null; // pzopt: loops=G4
+               } // pzopt: loops=G4
+               if (pzoptRoomNames != null) { // pzopt: loops=G4, one hit or more: the same one entry in forcedToSpawn
+                  boolean hit = false; // pzopt: loops=G4
+                  for (int i = 0, n = forceForItems.size(); i < n && !hit; i++) hit = pzoptRoomNames.contains(forceForItems.get(i)); // pzopt: loops=G4
+                  if (hit) { // pzopt: loops=G4
+                     forcedToSpawn.clear(); // pzopt: loops=G4
+                     forcedToSpawn.put(name, -1); // pzopt: loops=G4
+                  } // pzopt: loops=G4
+                  if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_G4, hit == pzoptAnyInRoom(container, forceForItems)); // pzopt: devLoopCheck
+               } else // pzopt: loops=G4
                for (int x = container.getSourceGrid().getRoom().getRoomDef().x; x < container.getSourceGrid().getRoom().getRoomDef().x2; x++) {
                   for (int y = container.getSourceGrid().getRoom().getRoomDef().y; y < container.getSourceGrid().getRoom().getRoomDef().y2; y++) {
                      IsoGridSquare sq = container.getSourceGrid().getCell().getGridSquare(x, y, container.getSourceGrid().z);
@@ -825,7 +842,8 @@ public final class ItemPickerJava {
                   }
                }
             } else {
-               ArrayList<Zone> metazones = IsoWorld.instance.metaGrid.getZonesAt(container.getSourceGrid().x, container.getSourceGrid().y, 0);
+               ArrayList<Zone> metazones = pzoptZones != null ? pzoptZones : IsoWorld.instance.metaGrid.getZonesAt(container.getSourceGrid().x, container.getSourceGrid().y, 0); // pzopt: loops=G4, the same square for every item
+               if (pzoptOnce) pzoptZones = metazones; // pzopt: loops=G4
 
                for (int i = 0; i < metazones.size(); i++) {
                   if ((alreadySpawnedStuff == null || alreadySpawnedStuff.get(name) < max)
@@ -868,6 +886,39 @@ public final class ItemPickerJava {
          }
       }
    }
+
+   /** pzopt: loops=G4, the names of the sprites of every object in the container's room; null when one has no sprite (the game's walk throws there). */
+   private static java.util.HashSet<String> pzoptSpriteNames(ItemContainer container) { // pzopt: loops=G4
+      java.util.HashSet<String> names = new java.util.HashSet<>(); // pzopt: loops=G4
+      IsoGridSquare source = container.getSourceGrid(); // pzopt: loops=G4
+      zombie.iso.RoomDef def = source.getRoom().getRoomDef(); // pzopt: loops=G4
+      for (int x = def.x; x < def.x2; x++) { // pzopt: loops=G4
+         for (int y = def.y; y < def.y2; y++) { // pzopt: loops=G4
+            IsoGridSquare sq = source.getCell().getGridSquare(x, y, source.z); // pzopt: loops=G4
+            for (int i = 0; sq != null && i < sq.getObjects().size(); i++) { // pzopt: loops=G4
+               IsoObject obj = sq.getObjects().get(i); // pzopt: loops=G4
+               if (obj == null || obj.getSprite() == null) return null; // pzopt: loops=G4
+               names.add(obj.getSprite().name); // pzopt: loops=G4
+            } // pzopt: loops=G4
+         } // pzopt: loops=G4
+      } // pzopt: loops=G4
+      return names; // pzopt: loops=G4
+   } // pzopt: loops=G4
+
+   /** pzopt: devLoopCheck, loops=G4: the game's question, object by object. */
+   private static boolean pzoptAnyInRoom(ItemContainer container, List<String> wanted) { // pzopt: loops=G4
+      IsoGridSquare source = container.getSourceGrid(); // pzopt: loops=G4
+      zombie.iso.RoomDef def = source.getRoom().getRoomDef(); // pzopt: loops=G4
+      for (int x = def.x; x < def.x2; x++) { // pzopt: loops=G4
+         for (int y = def.y; y < def.y2; y++) { // pzopt: loops=G4
+            IsoGridSquare sq = source.getCell().getGridSquare(x, y, source.z); // pzopt: loops=G4
+            for (int i = 0; sq != null && i < sq.getObjects().size(); i++) { // pzopt: loops=G4
+               if (wanted.contains(sq.getObjects().get(i).getSprite().name)) return true; // pzopt: loops=G4
+            } // pzopt: loops=G4
+         } // pzopt: loops=G4
+      } // pzopt: loops=G4
+      return false; // pzopt: loops=G4
+   } // pzopt: loops=G4
 
    private static String getDistribInHashMap(HashMap<String, Integer> map) {
       int totalWeight = 0;
@@ -1029,10 +1080,11 @@ public final class ItemPickerJava {
 
          for (int i = 0; i < items.length; i++) {
             ItemPickerJava.ItemPickerItem item = items[i];
-            boolean pzoptKnown = pzopt.LoopAb.on(pzopt.LoopAb.I_L45) && item.pzoptResolve(); // pzopt: loops=L45
-            String itemName = pzoptKnown ? item.pzoptName : item.itemName; // pzopt: loops=L45
-            Item scriptItem = pzoptKnown ? item.pzoptItem : ScriptManager.instance.FindItem(itemName); // pzopt: loops=L45
-            if (pzoptKnown && item.pzoptEmpty) { // pzopt: loops=L45
+            ItemPickerJava.ItemPickerItem.PzoptScript pzoptKept = pzopt.LoopAb.on(pzopt.LoopAb.I_L45) ? item.pzoptResolve() : null; // pzopt: loops=L45
+            boolean pzoptKnown = pzoptKept != null; // pzopt: loops=L45
+            String itemName = pzoptKnown ? pzoptKept.name : item.itemName; // pzopt: loops=L45
+            Item scriptItem = pzoptKnown ? pzoptKept.item : ScriptManager.instance.FindItem(itemName); // pzopt: loops=L45
+            if (pzoptKnown && pzoptKept.empty) { // pzopt: loops=L45
                if (!scriptItem.containsComponent(ComponentType.FluidContainer)) { // pzopt: loops=L45
                   scriptItem = null; // pzopt: loops=L45
                } else { // pzopt: loops=L45
@@ -1298,11 +1350,12 @@ public final class ItemPickerJava {
 
             for (int i = 0; i < items.length; i++) {
                ItemPickerJava.ItemPickerItem item = items[i];
-               boolean pzoptKnown = pzopt.LoopAb.on(pzopt.LoopAb.I_L45) && item.pzoptResolve(); // pzopt: loops=L45
-               String itemName = pzoptKnown ? item.pzoptName : item.itemName; // pzopt: loops=L45
-               Item scriptItem = pzoptKnown ? item.pzoptItem : ScriptManager.instance.FindItem(itemName); // pzopt: loops=L45
+               ItemPickerJava.ItemPickerItem.PzoptScript pzoptKept = pzopt.LoopAb.on(pzopt.LoopAb.I_L45) ? item.pzoptResolve() : null; // pzopt: loops=L45
+               boolean pzoptKnown = pzoptKept != null; // pzopt: loops=L45
+               String itemName = pzoptKnown ? pzoptKept.name : item.itemName; // pzopt: loops=L45
+               Item scriptItem = pzoptKnown ? pzoptKept.item : ScriptManager.instance.FindItem(itemName); // pzopt: loops=L45
                boolean isEmptyFluidContainer = false;
-               if (pzoptKnown && item.pzoptEmpty) { // pzopt: loops=L45
+               if (pzoptKnown && pzoptKept.empty) { // pzopt: loops=L45
                   if (!scriptItem.containsComponent(ComponentType.FluidContainer)) { // pzopt: loops=L45
                      continue; // pzopt: loops=L45
                   } // pzopt: loops=L45
@@ -2334,20 +2387,23 @@ public final class ItemPickerJava {
    public static final class ItemPickerItem {
       public String itemName;
       public float chance;
-      Item pzoptItem; // pzopt: loops=L45
-      String pzoptName, pzoptFor; // pzopt: loops=L45
-      boolean pzoptEmpty; // pzopt: loops=L45
+      record PzoptScript(Item item, String name, String of, boolean empty) { // pzopt: loops=L45
+      } // pzopt: loops=L45
+
+      private PzoptScript pzoptScript; // pzopt: loops=L45, one immutable record in one write: the chunk thread and the game thread both fill containers
 
       /**
        * pzopt: loops=L45, the script this entry names, looked up once. The entries are made anew with every world, and no item
        * script is added after that; an entry that names nothing is looked up at every roll as before.
        */
-      boolean pzoptResolve() { // pzopt: loops=L45
-         if (this.pzoptItem != null && this.pzoptFor == this.itemName) { // pzopt: loops=L45
-            if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_L45, this.pzoptItem == ScriptManager.instance.FindItem(this.pzoptName) && (!this.pzoptEmpty || ScriptManager.instance.FindItem(this.itemName) == null)); // pzopt: loops=L45
-            return true; // pzopt: loops=L45
+      PzoptScript pzoptResolve() { // pzopt: loops=L45
+         PzoptScript kept = this.pzoptScript; // pzopt: loops=L45
+         if (kept != null && kept.of == this.itemName) { // pzopt: loops=L45
+            if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_L45, kept.item == ScriptManager.instance.FindItem(kept.name) && (!kept.empty || ScriptManager.instance.FindItem(kept.of) == null)); // pzopt: loops=L45
+            return kept; // pzopt: loops=L45
          } // pzopt: loops=L45
-         String name = this.itemName; // pzopt: loops=L45
+         String of = this.itemName; // pzopt: loops=L45
+         String name = of; // pzopt: loops=L45
          Item found = ScriptManager.instance.FindItem(name); // pzopt: loops=L45
          boolean empty = false; // pzopt: loops=L45
          if (found == null && name.endsWith("Empty")) { // pzopt: loops=L45
@@ -2355,11 +2411,8 @@ public final class ItemPickerJava {
             found = ScriptManager.instance.FindItem(name, true); // pzopt: loops=L45
             empty = true; // pzopt: loops=L45
          } // pzopt: loops=L45
-         this.pzoptName = name; // pzopt: loops=L45
-         this.pzoptFor = this.itemName; // pzopt: loops=L45
-         this.pzoptEmpty = empty; // pzopt: loops=L45
-         this.pzoptItem = found; // pzopt: loops=L45
-         return found != null; // pzopt: loops=L45
+         if (found == null) return null; // pzopt: loops=L45
+         return this.pzoptScript = new PzoptScript(found, name, of, empty); // pzopt: loops=L45
       } // pzopt: loops=L45
    }
 

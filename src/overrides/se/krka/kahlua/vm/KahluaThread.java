@@ -1288,6 +1288,10 @@ public class KahluaThread {
    } // pzopt: luaJitInlineCache
 
    public void tableSet(Object table, Object key, Object value) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B284) && table instanceof se.krka.kahlua.j2se.KahluaTableImpl t && t.getMetatable() == null && !pzopt.UiDeps.on && !zombie.core.Core.debug) { // pzopt: loops=B284
+         t.rawset(key, value); // pzopt: loops=B284, without a metatable every answer of the look-up ends here; a UI render's log and a data breakpoint want the look-up itself
+         return; // pzopt: loops=B284
+      } // pzopt: loops=B284
       Object curObj = table;
 
       for (int i = 100; i > 0; i--) {

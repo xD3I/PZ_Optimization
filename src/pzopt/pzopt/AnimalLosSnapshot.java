@@ -153,6 +153,96 @@ public final class AnimalLosSnapshot {
       n = k;
    }
 
+   // ---------------------------------------------------------------- loops=B375: zombies counted by height
+   // An animal that does not flee only counts the zombies within one level of it, between one player of the list and the next
+   // (a player's call comes after the ticks before it). So the zombies are counted once per snapshot by their exact height and
+   // by how many players stand before them; an animal then sums up at most 64 heights instead of walking every zombie. Heights
+   // are compared exactly as the walk does, only once per distinct value (stairs give a few odd ones). Game thread, as the snapshot.
+
+   private static final int HEIGHTS = 64, SEGMENTS = 9;
+   private static final float[] height = new float[HEIGHTS];
+   private static final int[][] heightCount = new int[SEGMENTS][HEIGHTS];
+   private static int heights; // -1: too many heights or players, the walk has to do it
+   private static long heightsOf = -1L; // the build the counts belong to
+   public static int[] special = new int[256]; // the places of the players and animals, in order
+   public static int specials;
+
+   /** The counts for the snapshot as it is; false = the caller walks. */
+   public static boolean byHeight() {
+      if (heightsOf != builds) {
+         heightsOf = builds;
+         countHeights();
+      }
+      return heights >= 0;
+   }
+
+   private static void countHeights() {
+      heights = 0;
+      specials = 0;
+      int segment = 0;
+      int last = 0;
+      java.util.Arrays.fill(heightCount[0], 0);
+      for (int i = 0; i < n; i++) {
+         if (kind[i] != ZOMBIE) {
+            if (specials == special.length) {
+               special = java.util.Arrays.copyOf(special, specials * 2);
+            }
+            special[specials++] = i;
+            if (kind[i] == PLAYER) {
+               if (++segment == SEGMENTS) {
+                  heights = -1;
+                  return;
+               }
+               java.util.Arrays.fill(heightCount[segment], 0);
+            }
+            continue;
+         }
+         float v = z[i];
+         if (heights == 0 || Float.floatToRawIntBits(height[last]) != Float.floatToRawIntBits(v)) {
+            last = 0;
+            while (last < heights && Float.floatToRawIntBits(height[last]) != Float.floatToRawIntBits(v)) last++;
+            if (last == heights) {
+               if (heights == HEIGHTS) {
+                  heights = -1;
+                  return;
+               }
+               height[heights++] = v;
+            }
+         }
+         heightCount[segment][last]++;
+      }
+   }
+
+   /** The zombies within one level of {@code myZ} that stand between player {@code segment - 1} and player {@code segment} of the list. */
+   public static int ticks(int segment, float myZ) {
+      int ticks = 0;
+      int[] c = heightCount[segment];
+      for (int i = 0; i < heights; i++) {
+         if (!(zombie.core.math.PZMath.abs(height[i] - myZ) > 1.0F)) {
+            ticks += c[i];
+         }
+      }
+      return ticks;
+   }
+
+   /** devLoopCheck: every segment's count by the walk. */
+   public static void checkHeights(float myZ) {
+      int segment = 0, walked = 0, s = 0;
+      boolean same = true;
+      for (int i = 0; i < n; i++) {
+         if (kind[i] == ZOMBIE) {
+            if (!(zombie.core.math.PZMath.abs(z[i] - myZ) > 1.0F)) walked++;
+         } else {
+            same &= s < specials && special[s++] == i;
+            if (kind[i] == PLAYER) {
+               same &= walked == ticks(segment++, myZ);
+               walked = 0;
+            }
+         }
+      }
+      LoopCheck.count(LoopAb.I_B375, same && s == specials && walked == ticks(segment, myZ));
+   }
+
    // ---------------------------------------------------------------- devAnimalLosSnapshotCheck (gtw-islands)
 
    // per mode: [0] the plain snapshot (animalLosSnapshotExact off, or its off half), [1] the exact one

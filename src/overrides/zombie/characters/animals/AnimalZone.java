@@ -164,6 +164,23 @@ public final class AnimalZone extends Zone {
    }
 
    public void getJunctionsBetween(float t1, float t2, ArrayList<AnimalZoneJunction> junctions) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B574) && !this.pzoptStock) { // pzopt: loops=B574
+         junctions.clear(); // pzopt: loops=B574
+         float length = this.pzoptLength(); // pzopt: loops=B574
+         for (int i = 0, n = this.junctions.size(); i < n; i++) { // pzopt: loops=B574
+            AnimalZoneJunction junction = this.junctions.get(i); // pzopt: loops=B574
+            float at = junction.distanceFromStart / length; // pzopt: loops=B574
+            if (at >= t1 && at <= t2) junctions.add(junction); // pzopt: loops=B574
+         } // pzopt: loops=B574
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=B574
+            ArrayList<AnimalZoneJunction> game = new ArrayList<>(); // pzopt: loops=B574
+            this.pzoptStock = true; // pzopt: loops=B574
+            this.getJunctionsBetween(t1, t2, game); // pzopt: loops=B574
+            this.pzoptStock = false; // pzopt: loops=B574
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_B574, game.equals(junctions)); // pzopt: loops=B574
+         } // pzopt: loops=B574
+         return; // pzopt: loops=B574
+      } // pzopt: loops=B574
       junctions.clear();
       float length = this.getPolylineLength();
 
@@ -193,7 +210,19 @@ public final class AnimalZone extends Zone {
       }
    }
 
+   private int pzoptSegmentAt(float t) { // pzopt: loops=B574
+      float all = this.pzoptLength(); // pzopt: loops=B574
+      int k = all <= 0.0F ? -1 : pzoptPiece(this.pzoptLineNow().start, all * PZMath.clampFloat(t, 0.0F, 1.0F)); // pzopt: loops=B574
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=B574
+         this.pzoptStock = true; // pzopt: loops=B574
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_B574, this.getPolylineSegment(t) == (k < 0 ? -1 : k * 2)); // pzopt: loops=B574
+         this.pzoptStock = false; // pzopt: loops=B574
+      } // pzopt: loops=B574
+      return k < 0 ? -1 : k * 2; // pzopt: loops=B574
+   } // pzopt: loops=B574
+
    int getPolylineSegment(float t) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B574) && !this.pzoptStock) return this.pzoptSegmentAt(t); // pzopt: loops=B574
       t = PZMath.clampFloat(t, 0.0F, 1.0F);
       float length = this.getPolylineLength();
       if (length <= 0.0F) {
@@ -219,7 +248,29 @@ public final class AnimalZone extends Zone {
       return -1;
    }
 
+   private boolean pzoptPointAt(float t, Vector2f out) { // pzopt: loops=B574
+      out.set(0.0F); // pzopt: loops=B574
+      float all = this.pzoptLength(); // pzopt: loops=B574
+      float distance = all * PZMath.clampFloat(t, 0.0F, 1.0F); // pzopt: loops=B574
+      int k = all <= 0.0F ? -1 : pzoptPiece(this.pzoptLine.start, distance); // pzopt: loops=B574
+      if (k >= 0) { // pzopt: loops=B574
+         float[] xy = this.pzoptLine.xy; // pzopt: loops=B574
+         float x1 = xy[k * 5], y1 = xy[k * 5 + 1], x2 = xy[k * 5 + 2], y2 = xy[k * 5 + 3]; // pzopt: loops=B574
+         float f = (distance - this.pzoptLine.start[k]) / Vector2f.length(x2 - x1, y2 - y1); // pzopt: loops=B574
+         out.set(x1 + (x2 - x1) * f, y1 + (y2 - y1) * f); // pzopt: loops=B574
+      } // pzopt: loops=B574
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=B574
+         Vector2f game = new Vector2f(); // pzopt: loops=B574
+         this.pzoptStock = true; // pzopt: loops=B574
+         boolean found = this.getPointOnPolyline(t, game); // pzopt: loops=B574
+         this.pzoptStock = false; // pzopt: loops=B574
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_B574, found == k >= 0 && pzoptSame(game.x, out.x) && pzoptSame(game.y, out.y)); // pzopt: loops=B574
+      } // pzopt: loops=B574
+      return k >= 0; // pzopt: loops=B574
+   } // pzopt: loops=B574
+
    public boolean getPointOnPolyline(float t, Vector2f out) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B574) && !this.pzoptStock) return this.pzoptPointAt(t, out); // pzopt: loops=B574
       t = PZMath.clampFloat(t, 0.0F, 1.0F);
       out.set(0.0F);
       float length = this.getPolylineLength();
@@ -257,12 +308,14 @@ public final class AnimalZone extends Zone {
       final int points; // pzopt: loops=L51
       final float[] xy; // pzopt: loops=L51
       final double[] square; // pzopt: loops=L51
+      final float[] start; // pzopt: loops=B574, the length of the line up to each point, summed in the game's order
 
       PzoptLine(gnu.trove.list.array.TIntArrayList p) { // pzopt: loops=L51
          this.points = p.size(); // pzopt: loops=L51
          int n = Math.max(0, (this.points - 1) / 2); // pzopt: loops=L51
          this.xy = new float[n * 5]; // pzopt: loops=L51
          this.square = new double[n]; // pzopt: loops=L51
+         this.start = new float[n + 1]; // pzopt: loops=B574
          for (int i = 0, k = 0; i < this.points - 2; i += 2, k++) { // pzopt: loops=L51
             float x1 = p.get(i) + 0.5F, y1 = p.get(i + 1) + 0.5F, x2 = p.get((i + 2) % this.points) + 0.5F, y2 = p.get((i + 3) % this.points) + 0.5F; // pzopt: loops=L51
             this.xy[k * 5] = x1; // pzopt: loops=L51
@@ -271,11 +324,42 @@ public final class AnimalZone extends Zone {
             this.xy[k * 5 + 3] = y2; // pzopt: loops=L51
             this.xy[k * 5 + 4] = Vector2f.distance(x1, y1, x2, y2); // pzopt: loops=L51
             this.square[k] = Math.pow(x2 - x1, 2.0) + Math.pow(y2 - y1, 2.0); // pzopt: loops=L51
+            this.start[k + 1] = this.start[k] + Vector2f.length(x2 - x1, y2 - y1); // pzopt: loops=B574
          } // pzopt: loops=L51
       } // pzopt: loops=L51
    } // pzopt: loops=L51
 
    private PzoptLine pzoptLine; // pzopt: loops=L51
+
+   private PzoptLine pzoptLineNow() { // pzopt: loops=B574
+      PzoptLine line = this.pzoptLine; // pzopt: loops=B574
+      if (line == null || line.points != this.points.size()) { // pzopt: loops=B574
+         this.pzoptLine = line = new PzoptLine(this.points); // pzopt: loops=B574
+      } // pzopt: loops=B574
+      return line; // pzopt: loops=B574
+   } // pzopt: loops=B574
+
+   /** The whole line's length, as getPolylineLength. */ // pzopt: loops=B574
+   private float pzoptLength() { // pzopt: loops=B574
+      if (!this.isPolyline() || this.points.isEmpty()) return 0.0F; // pzopt: loops=B574
+      float[] start = this.pzoptLineNow().start; // pzopt: loops=B574
+      return start[start.length - 1]; // pzopt: loops=B574
+   } // pzopt: loops=B574
+
+   /** The first piece that ends at or after the distance, -1 = none; a piece's end is the sum the game's walk has there. */ // pzopt: loops=B574
+   private static int pzoptPiece(float[] start, float distance) { // pzopt: loops=B574
+      int lo = 0, hi = start.length - 1; // pzopt: loops=B574
+      while (lo < hi) { // pzopt: loops=B574
+         int mid = lo + hi >>> 1; // pzopt: loops=B574
+         if (start[mid + 1] >= distance) hi = mid; // pzopt: loops=B574
+         else lo = mid + 1; // pzopt: loops=B574
+      } // pzopt: loops=B574
+      return lo == start.length - 1 ? -1 : lo; // pzopt: loops=B574
+   } // pzopt: loops=B574
+
+   private static boolean pzoptSame(float a, float b) { // pzopt: devLoopCheck
+      return Float.floatToIntBits(a) == Float.floatToIntBits(b); // pzopt: loops=B574
+   } // pzopt: loops=B574
 
    private float pzoptClosest(float px, float py, Vector2f out) { // pzopt: loops=L51
       PzoptLine line = this.pzoptLine; // pzopt: loops=L51
@@ -364,6 +448,15 @@ public final class AnimalZone extends Zone {
    }
 
    public float getDistanceOfPointFromStart(int pointIndex) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B574) && !this.pzoptStock && pointIndex >= 0 && pointIndex <= (this.points.size() - 1) / 2) { // pzopt: loops=B574
+         float at = this.pzoptLineNow().start[pointIndex]; // pzopt: loops=B574
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=B574
+            this.pzoptStock = true; // pzopt: loops=B574
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_B574, pzoptSame(this.getDistanceOfPointFromStart(pointIndex), at)); // pzopt: loops=B574
+            this.pzoptStock = false; // pzopt: loops=B574
+         } // pzopt: loops=B574
+         return at; // pzopt: loops=B574
+      } // pzopt: loops=B574
       float length = 0.0F;
 
       for (int i = 0; i < pointIndex * 2; i += 2) {

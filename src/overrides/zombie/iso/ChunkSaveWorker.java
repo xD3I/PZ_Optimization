@@ -178,9 +178,32 @@ public class ChunkSaveWorker {
       saveBufferMap.clear();
    }
 
+   /** pzopt: loops=B592, the same bytes in blocks instead of one call each; a stream, not a channel, which an interrupt of the thread would close. */
+   private static void pzoptWriteBuffer(File outFile, ByteBufferPooledObject buffer) throws IOException { // pzopt: loops=B592
+      ByteBuffer from = buffer.slice(); // pzopt: loops=B592
+      byte[] block = new byte[Math.min(from.remaining(), 65536)]; // pzopt: loops=B592
+      try (FileOutputStream fos = new FileOutputStream(outFile)) { // pzopt: loops=B592
+         while (from.hasRemaining()) { // pzopt: loops=B592
+            int n = Math.min(from.remaining(), block.length); // pzopt: loops=B592
+            from.get(block, 0, n); // pzopt: loops=B592
+            fos.write(block, 0, n); // pzopt: loops=B592
+         } // pzopt: loops=B592
+      } // pzopt: loops=B592
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=B592
+         byte[] file = java.nio.file.Files.readAllBytes(outFile.toPath()); // pzopt: loops=B592
+         boolean same = file.length == buffer.capacity(); // pzopt: loops=B592
+         for (int i = 0; same && i < file.length; i++) same = file[i] == buffer.get(i); // pzopt: loops=B592
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_B592, same); // pzopt: loops=B592
+      } // pzopt: loops=B592
+   } // pzopt: loops=B592
+
    private static void writeBufferToDisk(String outFilePath, ByteBufferPooledObject buffer) throws IOException {
       if (!Core.getInstance().isNoSave()) {
          File outFile = new File(outFilePath);
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_B592)) { // pzopt: loops=B592
+            pzoptWriteBuffer(outFile, buffer); // pzopt: loops=B592
+            return; // pzopt: loops=B592
+         } // pzopt: loops=B592
 
          try (
             FileOutputStream fos = new FileOutputStream(outFile);
@@ -219,13 +242,36 @@ public class ChunkSaveWorker {
       }
    }
 
+   private static boolean pzoptContains(long[] keys, int wx, int wy) { // pzopt: loops=G13
+      long key = (long)wx << 32 | wy & 0xFFFFFFFFL; // pzopt: loops=G13
+      for (long k : keys) { // pzopt: loops=G13
+         if (k == key) return true; // pzopt: loops=G13
+      } // pzopt: loops=G13
+      return false; // pzopt: loops=G13
+   } // pzopt: loops=G13
+
    public void SaveNow(ArrayList<IsoChunk> aboutToLoad) {
       this.tempList.clear();
+      boolean pzoptKeyed = pzopt.LoopAb.on(pzopt.LoopAb.I_G13); // pzopt: loops=G13
+      long[] pzoptKeys = pzoptKeyed ? new long[aboutToLoad.size()] : null; // pzopt: loops=G13
+      for (int i = 0; pzoptKeyed && i < pzoptKeys.length; i++) { // pzopt: loops=G13
+         IsoChunk ch = aboutToLoad.get(i); // pzopt: loops=G13
+         pzoptKeys[i] = (long)ch.wx << 32 | ch.wy & 0xFFFFFFFFL; // pzopt: loops=G13
+      } // pzopt: loops=G13
 
       for (ChunkSaveWorker.QueuedSave qs2 = this.toSaveQueue.poll(); qs2 != null; qs2 = this.toSaveQueue.poll()) {
          boolean saved = false;
 
-         for (int i = 0; i < aboutToLoad.size(); i++) {
+         if (pzoptKeyed) { // pzopt: loops=G13
+            saved = pzoptContains(pzoptKeys, qs2.chunk.wx, qs2.chunk.wy); // pzopt: loops=G13
+            if (pzopt.LoopCheck.ON) { // pzopt: loops=G13
+               boolean listed = false; // pzopt: loops=G13
+               for (int i = 0; i < aboutToLoad.size(); i++) listed |= qs2.chunk.wx == aboutToLoad.get(i).wx && qs2.chunk.wy == aboutToLoad.get(i).wy; // pzopt: loops=G13
+               pzopt.LoopCheck.count(pzopt.LoopAb.I_G13, saved == listed); // pzopt: loops=G13
+            } // pzopt: loops=G13
+            if (saved) this.WriteQueuedSave(qs2); // pzopt: loops=G13
+         } // pzopt: loops=G13
+         for (int i = 0; !pzoptKeyed && i < aboutToLoad.size(); i++) { // pzopt: loops=G13
             IsoChunk ch = aboutToLoad.get(i);
             if (qs2.chunk.wx == ch.wx && qs2.chunk.wy == ch.wy) {
                this.WriteQueuedSave(qs2);

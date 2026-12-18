@@ -121,7 +121,8 @@ public final class RBTrashed extends RandomizedBuildingBase {
 
       for (int x = def.x - 1; x < def.x2 + 1; x++) {
          for (int y = def.y - 1; y < def.y2 + 1; y++) {
-            for (int z = -32; z < 31; z++) {
+            boolean pzoptLevels = pzopt.LoopAb.on(pzopt.LoopAb.I_N1); // pzopt: loops=N1
+            for (int z = pzopt.ColumnLevels.from(pzoptLevels, x, y); z < pzopt.ColumnLevels.to(pzoptLevels, x, y, 31); z++) { // pzopt: loops=N1
                trashFactor = baseTrashFactor;
                boolean canTrash = false;
                if (z < 0) {

@@ -1067,7 +1067,11 @@ public final class CarController {
          for (int dx = -1; dx <= 1; dx++) {
             IsoChunk chunk = IsoWorld.instance.currentCell.getChunk(chunkX + dx, chunkY + dy);
             if (chunk != null) {
-               for (BaseVehicle vehicle : chunk.vehicles) {
+               java.util.ArrayList<BaseVehicle> pzoptVehicles = chunk.vehicles; // pzopt: loops=J17
+               boolean pzoptIndexed = pzopt.LoopAb.on(pzopt.LoopAb.I_J17); // pzopt: loops=J17, by index: the body only reads
+               java.util.Iterator<BaseVehicle> pzoptIt = pzoptIndexed ? null : pzoptVehicles.iterator(); // pzopt: loops=J17
+               for (int pzoptI = 0, pzoptN = pzoptIndexed ? pzoptVehicles.size() : 0; pzoptIndexed ? pzoptI < pzoptN : pzoptIt.hasNext(); pzoptI++) { // pzopt: loops=J17
+                  BaseVehicle vehicle = pzoptIndexed ? pzoptVehicles.get(pzoptI) : pzoptIt.next(); // pzopt: loops=J17
                   if (vehicle != this.vehicleObject && vehicle.getDriver() != null) {
                      float distSq = this.vehicleObject.getClosestPointOnPoly(vehicle, p1, p2);
                      if (distSq < 9.0F && distSq < closestDistSq) {

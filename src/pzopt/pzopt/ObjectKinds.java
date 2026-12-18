@@ -57,6 +57,22 @@ public final class ObjectKinds {
          kind = new byte[all.length];
       }
       int k = 0, a = 0;
+      if (LoopAb.on(LoopAb.I_J13)) { // loops=J13: HashSet.toArray (HashMap.keysToArray) walks the table in the iterator's order into `all`, then the kinds by index
+         IsoMovingObject[] got = cs.toArray(all); // all.length >= size: filled in place (all[size] = null when longer)
+         if (got != all) { // a set that grew between the size read and the copy cannot happen on the game thread; keep whatever toArray gave
+            all = got;
+            if (kind.length < all.length) kind = new byte[all.length];
+         }
+         for (int end = cs.size(); k < end; k++) {
+            IsoMovingObject o = all[k];
+            byte t = kindOf(o);
+            kind[k] = t;
+            if (t == ANIMAL) {
+               if (a == animals.length) animals = Arrays.copyOf(animals, a * 2);
+               animals[a++] = (IsoAnimal)o;
+            }
+         }
+      } else
       for (IsoMovingObject o : cs) {
          byte t = kindOf(o);
          all[k] = o;
@@ -65,6 +81,11 @@ public final class ObjectKinds {
             if (a == animals.length) animals = Arrays.copyOf(animals, a * 2);
             animals[a++] = (IsoAnimal)o;
          }
+      }
+      if (LoopAb.on(LoopAb.I_J13) && LoopCheck.due(LoopAb.I_J13)) { // devLoopCheck: the copy holds the iterator's visits in order
+         long h = 0L;
+         for (int i = 0; i < k; i++) h = LoopCheck.mix(h, all[i]);
+         LoopCheck.count(LoopAb.I_J13, h == LoopCheck.iterated(cs) && k == cs.size());
       }
       if (k < n) Arrays.fill(all, k, n, null);
       if (a < animalCount) Arrays.fill(animals, a, animalCount, null);

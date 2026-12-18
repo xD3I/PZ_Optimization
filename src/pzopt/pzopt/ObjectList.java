@@ -19,9 +19,10 @@ public final class ObjectList extends ArrayList<IsoObject> {
    public static final int TREE = 1, WINDOW = 2, DOOR = 4, THUMPABLE = 8, WINDOW_FRAME = 16;
    private static final int KNOWN = 1 << 30, AT = 8; // the first tree's index from bit 8 on (14 bits)
    private static final int AT_MASK = (1 << 14) - 1;
+   private static final int SIZE = 22, SIZE_MASK = 0xFF; // the length it was made at, from bit 22 on (its low 8 bits)
 
    private transient int sets;
-   private transient long kept; // the count of changes it was made at << 32 | KNOWN | tree index | kinds: one word, never torn
+   private transient long kept; // the count of changes it was made at << 32 | KNOWN | length | tree index | kinds: one word, never torn
 
    public ObjectList(int capacity) {
       super(capacity);
@@ -29,15 +30,18 @@ public final class ObjectList extends ArrayList<IsoObject> {
 
    @Override
    public IsoObject set(int index, IsoObject o) {
-      this.sets++;
-      return super.set(index, o);
+      IsoObject old = super.set(index, o);
+      this.sets++; // after the change: an answer made in between does not last
+      return old;
    }
 
    /** The kinds in the list, the bits above. */
    public int kinds() {
       long k = this.kept;
       int v = this.modCount + this.sets;
-      return (k & KNOWN) != 0L && (int)(k >>> 32) == v ? (int)k : this.look(v);
+      // The length is compared too: ArrayList counts a change before it makes it, so an answer worked out while another thread (the chunk
+      // loader, the reuse thread) was inside add() or remove() has the new count and the old length, and is not believed afterwards.
+      return (k & KNOWN) != 0L && (int)(k >>> 32) == v && ((int)k >>> SIZE & SIZE_MASK) == (this.size() & SIZE_MASK) ? (int)k : this.look(v);
    }
 
    /** The first tree, or null. */
@@ -59,8 +63,8 @@ public final class ObjectList extends ArrayList<IsoObject> {
    }
 
    private int look(int v) {
-      int kinds = 0, at = 0;
-      for (int i = 0; i < this.size(); i++) {
+      int kinds = 0, at = 0, n = this.size();
+      for (int i = 0; i < n && i < this.size(); i++) {
          IsoObject o = this.get(i);
          int bit = kind(o);
          if (bit == TREE && (kinds & TREE) == 0) {
@@ -68,7 +72,7 @@ public final class ObjectList extends ArrayList<IsoObject> {
          }
          kinds |= bit;
       }
-      kinds |= (at & AT_MASK) << AT | KNOWN;
+      kinds |= (at & AT_MASK) << AT | (n & SIZE_MASK) << SIZE | KNOWN;
       if (Thread.currentThread() == GameWindow.gameThread) {
          this.kept = (long)v << 32 | kinds & 0xFFFFFFFFL;
       }

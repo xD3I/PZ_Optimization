@@ -764,28 +764,46 @@ public class PZArrayUtil {
    }
 
    public static float[] arrayCopy(float[] to, float[] from, int startIdx, int endIdx) {
-      if (startIdx >= 0 && endIdx > startIdx && endIdx <= from.length && endIdx <= to.length && pzopt.LoopAb.on(pzopt.LoopAb.I_L22)) { // pzopt: loops=L22
-         System.arraycopy(from, startIdx, to, startIdx, endIdx - startIdx); // pzopt: loops=L22
-         return to; // pzopt: loops=L22
-      } // pzopt: loops=L22
+      if (pzopt.LoopAb.L22) return pzoptCopy(to, from, startIdx, endIdx); // pzopt: loops=L22
       for (int i = startIdx; i < endIdx; i++) {
          to[i] = from[i];
       }
 
       return to;
    }
+
+   private static float[] pzoptCopy(float[] to, float[] from, int startIdx, int endIdx) { // pzopt: loops=L22
+      if (startIdx >= 0 && endIdx > startIdx && endIdx <= from.length && endIdx <= to.length && pzopt.LoopAb.on(pzopt.LoopAb.I_L22)) { // pzopt: loops=L22
+         System.arraycopy(from, startIdx, to, startIdx, endIdx - startIdx); // pzopt: loops=L22
+         return to; // pzopt: loops=L22
+      } // pzopt: loops=L22
+      for (int i = startIdx; i < endIdx; i++) { // pzopt: loops=L22
+         to[i] = from[i]; // pzopt: loops=L22
+      } // pzopt: loops=L22
+
+      return to; // pzopt: loops=L22
+   } // pzopt: loops=L22
 
    public static int[] arrayCopy(int[] to, int[] from, int startIdx, int endIdx) {
-      if (startIdx >= 0 && endIdx > startIdx && endIdx <= from.length && endIdx <= to.length && pzopt.LoopAb.on(pzopt.LoopAb.I_L22)) { // pzopt: loops=L22
-         System.arraycopy(from, startIdx, to, startIdx, endIdx - startIdx); // pzopt: loops=L22
-         return to; // pzopt: loops=L22
-      } // pzopt: loops=L22
+      if (pzopt.LoopAb.L22) return pzoptCopy(to, from, startIdx, endIdx); // pzopt: loops=L22
       for (int i = startIdx; i < endIdx; i++) {
          to[i] = from[i];
       }
 
       return to;
    }
+
+   private static int[] pzoptCopy(int[] to, int[] from, int startIdx, int endIdx) { // pzopt: loops=L22
+      if (startIdx >= 0 && endIdx > startIdx && endIdx <= from.length && endIdx <= to.length && pzopt.LoopAb.on(pzopt.LoopAb.I_L22)) { // pzopt: loops=L22
+         System.arraycopy(from, startIdx, to, startIdx, endIdx - startIdx); // pzopt: loops=L22
+         return to; // pzopt: loops=L22
+      } // pzopt: loops=L22
+      for (int i = startIdx; i < endIdx; i++) { // pzopt: loops=L22
+         to[i] = from[i]; // pzopt: loops=L22
+      } // pzopt: loops=L22
+
+      return to; // pzopt: loops=L22
+   } // pzopt: loops=L22
 
    public static <L extends List<E>, E> L arrayCopy(L to, List<? extends E> from) {
       to.clear();
@@ -1235,6 +1253,12 @@ public class PZArrayUtil {
    public static <E> void addAll(ArrayList<E> dest, List<E> src) {
       dest.ensureCapacity(dest.size() + src.size());
 
+      if (src instanceof ArrayList<E> pzoptSrc && pzopt.LoopAb.on(pzopt.LoopAb.I_K22)) { // pzopt: loops=K22, the same calls with ArrayList's static type: get / size no longer go through this shared helper's List call site that sees every list class
+         for (int i = 0; i < pzoptSrc.size(); i++) { // pzopt: loops=K22, the size read every step (dest == src grows as before)
+            dest.add(pzoptSrc.get(i)); // pzopt: loops=K22
+         } // pzopt: loops=K22
+         return; // pzopt: loops=K22
+      } // pzopt: loops=K22
       for (int i = 0; i < src.size(); i++) {
          dest.add(src.get(i));
       }

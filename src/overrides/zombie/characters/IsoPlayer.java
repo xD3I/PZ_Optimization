@@ -1360,6 +1360,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
 
       for (int i = 0; i < size; i++) {
          this.mechanicsItem.put(input.getLong(), input.getLong());
+         this.pzoptMechanicsDue = Long.MIN_VALUE; // pzopt: loops=B318
       }
 
       this.fitness.load(input, worldVersion);
@@ -3596,11 +3597,42 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       }
    }
 
+   /** // pzopt: loops=B317
+    * pzopt: loops=B317, AdvancedAnimator.containsAnyIdleNodes from the back. The game walks the root layer and then every sub layer, and each
+    * layer that has nodes overwrites the answer with "all of my nodes are idle": the last such layer decides alone, the root only when no sub // pzopt: loops=B317
+    * layer has nodes ("any of my nodes is idle"). // pzopt: loops=B317
+    */ // pzopt: loops=B317
+   private boolean pzoptAnyIdleNodes() { // pzopt: loops=B317
+      zombie.core.skinnedmodel.advancedanimation.AdvancedAnimator animator = this.getAdvancedAnimator(); // pzopt: loops=B317
+      if (!pzopt.LoopAb.on(pzopt.LoopAb.I_B317)) return animator.containsAnyIdleNodes(); // pzopt: loops=B317
+      boolean idle = pzoptIdle(animator); // pzopt: loops=B317
+      if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_B317, idle == animator.containsAnyIdleNodes()); // pzopt: loops=B317
+      return idle; // pzopt: loops=B317
+   } // pzopt: loops=B317
+
+   private static boolean pzoptIdle(zombie.core.skinnedmodel.advancedanimation.AdvancedAnimator animator) { // pzopt: loops=B317
+      if (animator.getRootLayer() == null) return false; // pzopt: loops=B317
+      for (int j = animator.getSubLayerCount() - 1; j >= 0; j--) { // pzopt: loops=B317
+         List<zombie.core.skinnedmodel.advancedanimation.LiveAnimNode> nodes = animator.getSubLayerAt(j).getLiveAnimNodes(); // pzopt: loops=B317
+         int n = nodes.size(); // pzopt: loops=B317
+         if (n == 0) continue; // pzopt: loops=B317
+         for (int i = 0; i < n; i++) { // pzopt: loops=B317
+            if (!nodes.get(i).isIdleAnimActive()) return false; // pzopt: loops=B317
+         } // pzopt: loops=B317
+         return true; // pzopt: loops=B317
+      } // pzopt: loops=B317
+      List<zombie.core.skinnedmodel.advancedanimation.LiveAnimNode> nodes = animator.getRootLayer().getLiveAnimNodes(); // pzopt: loops=B317
+      for (int i = 0; i < nodes.size(); i++) { // pzopt: loops=B317
+         if (nodes.get(i).isIdleAnimActive()) return true; // pzopt: loops=B317
+      } // pzopt: loops=B317
+      return false; // pzopt: loops=B317
+   } // pzopt: loops=B317
+
    private void updateExt() {
       if (!this.isSneaking()) {
          if (!this.isGrappling() && !this.isBeingGrappled()) {
             this.extUpdateCount = this.extUpdateCount + GameTime.getInstance().getMultiplier() / 0.8F;
-            if (!this.getAdvancedAnimator().containsAnyIdleNodes() && !this.isSitOnGround()) {
+            if (!this.pzoptAnyIdleNodes() && !this.isSitOnGround()) { // pzopt: loops=B317
                this.extUpdateCount = 0.0F;
             }
 
@@ -3608,7 +3640,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
                this.extUpdateCount = 0.0F;
                if (this.stats.numVisibleZombies == 0 && this.stats.numChasingZombies == 0) {
                   if (Rand.NextBool(3)) {
-                     if (this.getAdvancedAnimator().containsAnyIdleNodes() || this.isSitOnGround()) {
+                     if (this.pzoptAnyIdleNodes() || this.isSitOnGround()) { // pzopt: loops=B317
                         this.onIdlePerformFidgets();
                         this.reportEvent("EventDoExt");
                      }
@@ -4174,7 +4206,30 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       }
    }
 
+   /** pzopt: loops=B318, true: nothing to remove. Asked with the item off too, then always false. */
+   private boolean pzoptMechanicsRest() { // pzopt: loops=B318
+      if (this.mechanicsItem.isEmpty() || !pzopt.LoopAb.on(pzopt.LoopAb.I_B318)) return false; // pzopt: loops=B318
+      long now = GameTime.getInstance().getCalender().getTimeInMillis(); // pzopt: loops=B318
+      if (now <= this.pzoptMechanicsDue) { // pzopt: loops=B318
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=B318
+            boolean none = true; // pzopt: loops=B318
+            for (Long milli : this.mechanicsItem.values()) none &= now <= milli + 86400000L; // pzopt: loops=B318
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_B318, none); // pzopt: loops=B318
+         } // pzopt: loops=B318
+         return true; // pzopt: loops=B318
+      } // pzopt: loops=B318
+      long due = Long.MAX_VALUE; // pzopt: loops=B318
+      for (Long milli : this.mechanicsItem.values()) { // pzopt: loops=B318
+         if (now <= milli + 86400000L) due = Math.min(due, milli + 86400000L); // the others go now // pzopt: loops=B318
+      } // pzopt: loops=B318
+      this.pzoptMechanicsDue = due; // pzopt: loops=B318
+      return false; // pzopt: loops=B318
+   } // pzopt: loops=B318
+
+   private long pzoptMechanicsDue = Long.MIN_VALUE; // pzopt: loops=B318, before this moment no entry of mechanicsItem can be out of date (an early one only costs a walk); game thread
+
    private void updateMechanicsItems() {
+      if (pzopt.LoopAb.B318 && this.pzoptMechanicsRest()) return; // pzopt: loops=B318
       if (!this.mechanicsItem.isEmpty()) {
          Iterator<Long> it = this.mechanicsItem.keySet().iterator();
          ArrayList<Long> toremove = new ArrayList<>();
@@ -7949,9 +8004,10 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
                   BaseVehicle vehicle = chunk.vehicles.get(i);
                   VehicleScript script = vehicle.getScript();
                   if (script != null) {
+                     org.joml.Vector3f pzoptLocal = pzopt.LoopAb.on(pzopt.LoopAb.I_B275) ? vehicle.pzoptLocalOf(this) : null; // pzopt: loops=B275, the player in the car's frame, once per car
                      for (int partIndex = 0; partIndex < script.getPartCount(); partIndex++) {
                         Part scriptPart = script.getPart(partIndex);
-                        if (scriptPart.container != null && scriptPart.area != null && vehicle.isInArea(scriptPart.area, this)) {
+                        if (scriptPart.container != null && scriptPart.area != null && (pzoptLocal != null ? vehicle.pzoptInArea(scriptPart.area, pzoptLocal, this) : vehicle.isInArea(scriptPart.area, this))) { // pzopt: loops=B275
                            IsoPlayer.VehicleContainer container = this.vehicleContainerData.freeContainers.isEmpty()
                               ? new IsoPlayer.VehicleContainer()
                               : this.vehicleContainerData.freeContainers.pop();
@@ -8050,6 +8106,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       }
 
       this.mechanicsItem.put(Long.parseLong(itemid), milli);
+      if (pzopt.LoopAb.B318) this.pzoptMechanicsDue = milli == null ? Long.MIN_VALUE : Math.min(this.pzoptMechanicsDue, milli + 86400000L); // pzopt: loops=B318
    }
 
    private void updateTemperatureCheck() {

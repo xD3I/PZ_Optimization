@@ -144,7 +144,7 @@ public final class ParameterInside extends FMODGlobalParameter {
       private final BooleanGrid outsideAdjacent = new BooleanGrid(16, 16);
       private final ArrayDeque<IsoGridSquare> stack = new ArrayDeque<>();
       private final ArrayList<IsoGridSquare> choices = new ArrayList<>(256);
-      private final byte[] pzoptFacts = new byte[256]; // pzopt: loops=L37, what is known of each square of the 16 x 16 grid during one fill
+      private final byte[] pzoptFacts = pzopt.LoopAb.L37 ? new byte[256] : null; // pzopt: loops=L37, what is known of each square of the 16 x 16 grid during one fill
       private boolean pzoptKept; // pzopt: loops=L37, what is known of each square of the 16 x 16 grid during one fill
 
       public void calculate(int playerIndex, IsoGridSquare sq) {

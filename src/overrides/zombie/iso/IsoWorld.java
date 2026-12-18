@@ -2881,6 +2881,27 @@ public final class IsoWorld {
          }
       }
 
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_J11)) { // pzopt: loops=J11, both walks by index: the bodies change neither list (an iterator would have thrown)
+         long pzoptHash = pzopt.LoopCheck.due(pzopt.LoopAb.I_J11) ? pzopt.LoopCheck.iterated(this.animalWithModel) * 31L + pzopt.LoopCheck.iterated(this.animalWithoutModel) : 0L; // pzopt: devLoopCheck
+         for (int pzoptI = 0, pzoptN = this.animalWithModel.size(); pzoptI < pzoptN; pzoptI++) { // pzopt: loops=J11
+            IsoAnimal animal = this.animalWithModel.get(pzoptI); // pzopt: loops=J11
+            animal.setSceneCulled(false); // pzopt: loops=J11
+            if (animal.hasAnimationPlayer()) { // pzopt: loops=J11
+               animal.getAnimationPlayer().doBlending = true; // pzopt: loops=J11
+            } // pzopt: loops=J11
+         } // pzopt: loops=J11
+         for (int pzoptI = 0, pzoptN = this.animalWithoutModel.size(); pzoptI < pzoptN; pzoptI++) { // pzopt: loops=J11
+            IsoAnimal animal = this.animalWithoutModel.get(pzoptI); // pzopt: loops=J11
+            if (animal.hasActiveModel()) { // pzopt: loops=J11
+               animal.setSceneCulled(true); // pzopt: loops=J11
+            } // pzopt: loops=J11
+            if (animal.hasAnimationPlayer()) { // pzopt: loops=J11
+               animal.getAnimationPlayer().doBlending = false; // pzopt: loops=J11
+            } // pzopt: loops=J11
+         } // pzopt: loops=J11
+         if (pzoptHash != 0L) pzopt.LoopCheck.count(pzopt.LoopAb.I_J11, pzoptHash == pzopt.LoopCheck.iterated(this.animalWithModel) * 31L + pzopt.LoopCheck.iterated(this.animalWithoutModel)); // pzopt: devLoopCheck, neither list changed during the walks
+         return; // pzopt: loops=J11
+      } // pzopt: loops=J11
       for (IsoAnimal animal : this.animalWithModel) {
          animal.setSceneCulled(false);
          if (animal.hasAnimationPlayer()) {

@@ -2770,16 +2770,15 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
          && (!this.hasModData() || !(this.getModData().rawget("canBeWaterPiped") instanceof Boolean) || !(Boolean)this.getModData().rawget("canBeWaterPiped"));
    }
 
-   private static final long[] pzoptSought = new long[64]; // pzopt: loops=G17, the object and frame last sought at each hash
+   private static final java.util.concurrent.atomic.AtomicLongArray pzoptSought = new java.util.concurrent.atomic.AtomicLongArray(64); // pzopt: loops=G17, the object and frame last sought at each hash; any thread may ask, so a mark is written after its search
 
-   /** pzopt: loops=G17 (approximate), has this object looked for a source in this frame already, without finding one that holds fluid. */
-   private boolean pzoptSoughtNow() { // pzopt: loops=G17, the object and frame last sought at each hash
+   /** pzopt: loops=G17 (approximate), has this object looked for a source in this frame already, without finding one that holds fluid; {@code mark}: it has now. */
+   private boolean pzoptSoughtNow(boolean mark) { // pzopt: loops=G17, the object and frame last sought at each hash
       int hash = System.identityHashCode(this); // pzopt: loops=G17, the object and frame last sought at each hash
       int at = hash & 63; // pzopt: loops=G17, the object and frame last sought at each hash
       long now = (long)IsoCamera.frameState.frameCount << 32 | hash & 0xFFFFFFFFL; // pzopt: loops=G17, the object and frame last sought at each hash
-      if (pzoptSought[at] == now) return true; // pzopt: loops=G17, the object and frame last sought at each hash
-      pzoptSought[at] = now; // pzopt: loops=G17, the object and frame last sought at each hash
-      return false; // pzopt: loops=G17, the object and frame last sought at each hash
+      if (mark) pzoptSought.setRelease(at, now); // pzopt: loops=G17, the object and frame last sought at each hash
+      return !mark && pzoptSought.getAcquire(at) == now; // pzopt: loops=G17, the object and frame last sought at each hash
    } // pzopt: loops=G17, the object and frame last sought at each hash
 
    private IsoObject checkExternalFluidSource() {
@@ -2788,7 +2787,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       }
 
       if (this.externalWaterSource == null || !this.externalWaterSource.isExistInTheWorld() || !this.externalWaterSource.hasFluid()) {
-         if (pzopt.LoopAb.on(pzopt.LoopAb.I_G17) && this.pzoptSoughtNow()) { // pzopt: loops=G17
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_G17) && this.pzoptSoughtNow(false)) { // pzopt: loops=G17
             if (pzopt.LoopCheck.ON) { // pzopt: loops=G17
                IsoObject kept = this.externalWaterSource; // pzopt: loops=G17
                this.doFindExternalWaterSource(); // pzopt: loops=G17
@@ -2797,6 +2796,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
             return this.externalWaterSource; // pzopt: loops=G17
          } // pzopt: loops=G17
          this.doFindExternalWaterSource();
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_G17)) this.pzoptSoughtNow(true); // pzopt: loops=G17, after the search: another thread that sees the mark sees its result
       }
 
       return this.externalWaterSource;

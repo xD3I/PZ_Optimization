@@ -48,7 +48,7 @@ public final class WorldSoundManager {
    public void initFrame() {
    }
 
-   private final ArrayList<IsoChunk> pzoptSoundChunks = new ArrayList<>(); // pzopt: loops=X2, the chunks whose sound list may hold something (under the lock of soundList)
+   private final ArrayList<IsoChunk> pzoptSoundChunks = pzopt.LoopAb.X2 ? new ArrayList<>() : null; // pzopt: loops=X2, the chunks whose sound list may hold something (under the lock of soundList)
 
    /** pzopt: loops=X2, the sweep over the chunks that have sounds instead of every loaded chunk. */
    private void pzoptSweepChunks() { // pzopt: loops=X2
@@ -57,8 +57,9 @@ public final class WorldSoundManager {
          int w = 0; // pzopt: loops=X2
          for (int r = 0; r < list.size(); r++) { // pzopt: loops=X2
             IsoChunk c = list.get(r); // pzopt: loops=X2
-            if (!c.soundList.isEmpty()) c.updateSounds(); // pzopt: loops=X2
-            if (c.soundList.isEmpty()) { // pzopt: loops=X2
+            int place = pzoptPlace(c); // a chunk in no map may be in the hands of the reuse thread or the streamer: its list is not read // pzopt: loops=X2
+            if (place == 2 && !c.soundList.isEmpty()) c.updateSounds(); // pzopt: loops=X2
+            if (place == 0 || c.soundList.isEmpty()) { // pzopt: loops=X2
                c.pzoptSoundListed = false; // pzopt: loops=X2
             } else { // pzopt: loops=X2
                if (w != r) list.set(w, c); // pzopt: loops=X2
@@ -68,6 +69,24 @@ public final class WorldSoundManager {
          if (w < list.size()) list.subList(w, list.size()).clear(); // pzopt: loops=X2
          if (pzopt.LoopCheck.ON) this.pzoptCheckSweep(); // pzopt: loops=X2
       } // pzopt: loops=X2
+   } // pzopt: loops=X2
+
+   /**
+    * pzopt: loops=X2, 0: the chunk is in no chunk map, 1: in one the game does not sweep (a split screen player who left), 2: in one it sweeps.
+    * Only the game thread puts chunks into a map and takes them out, and a chunk is reset (WorldReuserThread, WorldStreamer) only when no map holds it; the numbers
+    * read here may be half reset then, but no position gives that chunk. A chunk in no map never comes back with its sounds: the last map to let go of it
+    * takes it out of SharedChunks and it goes to be saved and reset, so its entry is dropped.
+    */
+   private static int pzoptPlace(IsoChunk c) { // pzopt: loops=X2
+      IsoChunkMap[] maps = IsoWorld.instance.currentCell.chunkMap; // pzopt: loops=X2
+      int wx = c.wx, wy = c.wy, place = 0; // pzopt: loops=X2
+      for (int n = 0; n < maps.length; n++) { // pzopt: loops=X2
+         IsoChunkMap map = maps[n]; // pzopt: loops=X2
+         if (map == null || map.getChunk(wx - map.getWorldXMin(), wy - map.getWorldYMin()) != c) continue; // pzopt: loops=X2
+         if (n < IsoPlayer.numPlayers && !map.ignore) return 2; // pzopt: loops=X2
+         place = 1; // pzopt: loops=X2
+      } // pzopt: loops=X2
+      return place; // pzopt: loops=X2
    } // pzopt: loops=X2
 
    /** pzopt: devLoopCheck, no loaded chunk has a finished sound left. */
@@ -86,8 +105,8 @@ public final class WorldSoundManager {
    } // pzopt: loops=X2
 
    public void KillCell() {
-      for (IsoChunk c : this.pzoptSoundChunks) c.pzoptSoundListed = false; // pzopt: loops=X2
-      this.pzoptSoundChunks.clear(); // pzopt: loops=X2
+      if (pzopt.LoopAb.X2) for (IsoChunk c : this.pzoptSoundChunks) c.pzoptSoundListed = false; // pzopt: loops=X2
+      if (pzopt.LoopAb.X2) this.pzoptSoundChunks.clear(); // pzopt: loops=X2
       for (WorldSoundManager.WorldSound sound : this.soundList) {
          sound.source = null;
       }
@@ -260,6 +279,7 @@ public final class WorldSoundManager {
 
          long t3 = timing ? System.nanoTime() : 0L; // pzopt
          this.soundList.add(s);
+         if (pzopt.LoopAb.B400) this.pzoptBorn(s); // pzopt: loops=B400
          if (s.life != 16) { // pzopt: worldSoundCleanupFast, a sound with another life breaks the creation-order = death-order rule
             pzoptUniformLife = false; // pzopt: for good; the chunk sweep goes back to the full pass
          } // pzopt
@@ -583,6 +603,62 @@ public final class WorldSoundManager {
    public static long pzoptPrefixMiss; // pzopt: devWorldSoundCleanupCheck, dead entries found after a chunk list's live prefix (must stay 0)
    public static boolean pzoptUniformLife = true; // pzopt: every sound added so far was born with life 16 (IsoChunk.updateSounds may trim a prefix)
 
+   // pzopt: loops=B400. All sounds live 16 steps, so they end in the order they were added: the step of the birth is kept instead of
+   // counting every life down, and only the front of the list is looked at. While that is so (pzoptLazy) `life` stays 16 until the // pzopt: loops=B400
+   // step in which the game's count would reach 0; everybody else only asks whether it is above 0. All under the lock of soundList. // pzopt: loops=B400
+   private int pzoptStep; // pzopt: loops=B400
+   private boolean pzoptLazy; // pzopt: loops=B400
+
+   private void pzoptBorn(WorldSoundManager.WorldSound s) { // in addSound, under the lock // pzopt: loops=B400
+      s.pzoptBorn = this.pzoptStep - (16 - s.life); // pzopt: loops=B400
+      s.pzoptLife = s.life; // pzopt: loops=B400
+      s.pzoptCounted = true; // pzopt: loops=B400
+   } // pzopt: loops=B400
+
+   /** pzopt: loops=B400, the step of update: true = done, false = the game's loop has to count. */
+   private boolean pzoptAge() { // pzopt: loops=B400
+      synchronized (this.soundList) { // pzopt: loops=B400
+         List<WorldSoundManager.WorldSound> list = this.soundList; // pzopt: loops=B400
+         boolean lazy = pzoptUniformLife && pzopt.LoopAb.on(pzopt.LoopAb.I_B400); // pzopt: loops=B400
+         if (lazy != this.pzoptLazy) { // pzopt: loops=B400
+            for (int i = 0; i < list.size(); i++) { // a half of an alternating run begins, or a sound with another life came: the lives are written out, or the births taken from them // pzopt: loops=B400
+               WorldSoundManager.WorldSound sound = list.get(i); // pzopt: loops=B400
+               if (sound == null || !sound.pzoptCounted) lazy = false; // pzopt: loops=B400
+               else if (lazy) this.pzoptBorn(sound); // pzopt: loops=B400
+               else if (sound.life > 0) sound.life = 16 - (this.pzoptStep - sound.pzoptBorn); // pzopt: loops=B400
+            } // pzopt: loops=B400
+            this.pzoptLazy = lazy; // pzopt: loops=B400
+         } // pzopt: loops=B400
+         if (!lazy) return false; // pzopt: loops=B400
+         int step = ++this.pzoptStep; // pzopt: loops=B400
+         int dead = 0; // pzopt: loops=B400
+         int n = list.size(); // pzopt: loops=B400
+         while (dead < n && step - list.get(dead).pzoptBorn > 16) dead++; // pzopt: loops=B400
+         if (pzopt.LoopCheck.ON) this.pzoptCheckAge(dead, step); // pzopt: loops=B400
+         if (dead > 0) { // pzopt: loops=B400
+            for (int i = 0; i < dead; i++) this.release(list.get(i)); // pzopt: loops=B400
+            list.subList(0, dead).clear(); // pzopt: loops=B400
+            n -= dead; // pzopt: loops=B400
+         } // pzopt: loops=B400
+         for (int i = 0; i < n && step - list.get(i).pzoptBorn == 16; i++) { // pzopt: loops=B400
+            list.get(i).life = 0; // pzopt: loops=B400
+            this.pzoptDeadPending = true; // pzopt: worldSoundCleanupFast, loops=B400
+         } // pzopt: loops=B400
+         return true; // pzopt: loops=B400
+      } // pzopt: loops=B400
+   } // pzopt: loops=B400
+
+   private void pzoptCheckAge(int dead, int step) { // pzopt: devLoopCheck, loops=B400: the game's count beside it
+      boolean same = true; // pzopt: loops=B400
+      for (int i = 0; i < this.soundList.size(); i++) { // pzopt: loops=B400
+         WorldSoundManager.WorldSound s = this.soundList.get(i); // pzopt: loops=B400
+         boolean gone = s.pzoptLife <= 0; // pzopt: loops=B400
+         if (!gone) s.pzoptLife--; // pzopt: loops=B400
+         same &= s.pzoptCounted && gone == i < dead && (gone || s.pzoptLife == 16 - (step - s.pzoptBorn) && (s.pzoptLife > 0) == (step - s.pzoptBorn < 16)); // pzopt: loops=B400
+      } // pzopt: loops=B400
+      pzopt.LoopCheck.count(pzopt.LoopAb.I_B400, same); // pzopt: loops=B400
+   } // pzopt: loops=B400
+
    public void update() {
       boolean pzoptSweep = this.pzoptDeadPending || !pzopt.Config.WORLD_SOUND_CLEANUP_FAST || !pzopt.Overrides.enabled(); // pzopt: worldSoundCleanupFast
       this.pzoptDeadPending = false; // pzopt: worldSoundCleanupFast
@@ -628,6 +704,7 @@ public final class WorldSoundManager {
          }
       }
 
+      if (pzopt.LoopAb.B400 && this.pzoptAge()) return; // pzopt: loops=B400
       int s = this.soundList.size();
 
       for (int n = 0; n < s; n++) {
@@ -740,6 +817,9 @@ public final class WorldSoundManager {
       public boolean sourceIsPlayerBase;
       public float stressMod = 1.0F;
       public boolean repeating;
+      int pzoptBorn; // pzopt: loops=B400, the step in which it was added (as if its life had been 16 then)
+      boolean pzoptCounted; // pzopt: loops=B400, added through addSound, so pzoptBorn is set
+      int pzoptLife; // pzopt: devLoopCheck, loops=B400, the life counted down as the game does
 
       private boolean isSourceIsPlayerBase(Object source) {
          return source instanceof IsoGenerator
@@ -774,6 +854,7 @@ public final class WorldSoundManager {
       public WorldSoundManager.WorldSound init(Object source, int x, int y, int z, int radius, int volume, float zombieIgnoreDist, float stressMod, short flags) {
          this.source = source;
          this.life = 16;
+         this.pzoptCounted = false; // pzopt: loops=B400
          this.x = x;
          this.y = y;
          this.z = z;
@@ -807,6 +888,7 @@ public final class WorldSoundManager {
       public WorldSoundManager.WorldSound init(WorldSoundManager.WorldSound other) {
          this.source = other.source;
          this.life = other.life;
+         this.pzoptCounted = false; // pzopt: loops=B400
          this.radius = other.radius;
          this.stresshumans = other.stresshumans;
          this.stressZombies = other.stressZombies;

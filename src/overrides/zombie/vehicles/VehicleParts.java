@@ -30,7 +30,7 @@ public final class VehicleParts {
    private VehiclePart battery;
    private VehiclePart engine;
    private final VehiclePart[] pzoptNamed = pzopt.LoopAb.F6 ? new VehiclePart[pzopt.PartIds.COUNT] : null; // pzopt: loops=F6, partsById by the number of the named part; written with it in add and clear
-   private PzoptFns[] pzoptFns = new PzoptFns[0]; // pzopt: loops=F2
+   private PzoptFns[] pzoptFns = pzopt.LoopAb.F2 ? new PzoptFns[0] : null; // pzopt: loops=F2
 
    public void setOwner(VehiclePartOwner owner) {
       VehiclePartOwner ownerOld = this.owner;
@@ -116,23 +116,33 @@ public final class VehicleParts {
    }
 
    public VehiclePart getPartByPartId(zombie.scripting.objects.VehiclePart id) {
+      if (pzopt.LoopAb.F6) return this.pzoptPartById(id); // pzopt: loops=F6
+      return id == null ? null : this.getPartById(id.toString());
+   }
+
+   public VehiclePart getPartById(String id) {
+      if (pzopt.LoopAb.F6) return this.pzoptPartById(id); // pzopt: loops=F6
+      return id == null ? null : this.partsById.getOrDefault(id, null);
+   }
+
+   private VehiclePart pzoptPartById(zombie.scripting.objects.VehiclePart id) { // pzopt: loops=F6
       if (id != null && pzopt.LoopAb.on(pzopt.LoopAb.I_F6)) { // pzopt: loops=F6
          VehiclePart part = this.pzoptNamed[id.ordinal()]; // pzopt: loops=F6
          if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_F6, part == this.partsById.get(id.toString())); // pzopt: loops=F6
          return part; // pzopt: loops=F6
       } // pzopt: loops=F6
-      return id == null ? null : this.getPartById(id.toString());
-   }
+      return id == null ? null : this.pzoptPartById(id.toString()); // pzopt: loops=F6
+   } // pzopt: loops=F6
 
-   public VehiclePart getPartById(String id) {
+   private VehiclePart pzoptPartById(String id) { // pzopt: loops=F6
       int pzoptId = id != null && pzopt.LoopAb.on(pzopt.LoopAb.I_F6) ? pzopt.PartIds.of(id) : -1; // pzopt: loops=F6
       if (pzoptId >= 0) { // pzopt: loops=F6
          VehiclePart part = this.pzoptNamed[pzoptId]; // pzopt: loops=F6
          if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_F6, part == this.partsById.get(id)); // pzopt: loops=F6
          return part; // pzopt: loops=F6
       } // pzopt: loops=F6
-      return id == null ? null : this.partsById.getOrDefault(id, null);
-   }
+      return id == null ? null : this.partsById.getOrDefault(id, null); // pzopt: loops=F6
+   } // pzopt: loops=F6
 
    public int getPartIndex(String id) {
       if (id == null) {

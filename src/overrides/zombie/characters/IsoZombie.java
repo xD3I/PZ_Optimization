@@ -2942,6 +2942,21 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
          pzoptVehicles = pzopt.VehicleCull.near(pzoptVehicles, targetX, targetY, pzoptReach, IsoWorld.instance.getFrameNo());
       }
 
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_J12) && pzoptVehicles instanceof java.util.ArrayList<BaseVehicle> pzoptList) { // pzopt: loops=J12, VehicleCull's per-thread list by index: the body changes no list
+         for (int pzoptI = 0, pzoptN = pzoptList.size(); pzoptI < pzoptN; pzoptI++) { // pzopt: loops=J12
+            BaseVehicle vehicle = pzoptList.get(pzoptI); // pzopt: loops=J12
+            if (pzoptCull && !pzopt.VehicleCull.mayIntersect(vehicle, pzoptZx, pzoptZy, targetX, targetY)) { // pzopt: loops=J12
+               continue; // pzopt: loops=J12
+            } // pzopt: loops=J12
+            start.set(targetX, targetY, targetZ + 0.1F); // pzopt: loops=J12
+            end.set(this.getX(), this.getY(), this.getZ() + 0.1F); // pzopt: loops=J12
+            Vector3f intersect = vehicle.getIntersectPoint(start, end, intersect1); // pzopt: loops=J12
+            if (intersect != null) { // pzopt: loops=J12
+               intersectVision = true; // pzopt: loops=J12
+               break; // pzopt: loops=J12
+            } // pzopt: loops=J12
+         } // pzopt: loops=J12
+      } else // pzopt: loops=J12
       for (BaseVehicle vehicle : pzoptVehicles) {
          if (pzoptCull && !pzopt.VehicleCull.mayIntersect(vehicle, pzoptZx, pzoptZy, targetX, targetY)) {
             continue;

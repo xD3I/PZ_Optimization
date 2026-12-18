@@ -226,7 +226,7 @@ public final class IsoMetaChunk {
       boolean pzoptBounds = pzopt.LoopAb.on(pzopt.LoopAb.I_G7); // pzopt: loops=G7
       for (int i = 0; i < this.zonesSize; i++) {
          Zone zone = this.zones[i];
-         if (pzoptBounds ? zone.intersects(x, y, z, w, h) && !result.contains(zone) : !result.contains(zone) && zone.intersects(x, y, z, w, h)) { // pzopt: loops=G7, the rectangle before the list
+         if (pzoptBounds && (result.size() > 32 || !zone.isPolygon() && !zone.isPolyline()) ? zone.intersects(x, y, z, w, h) && !result.contains(zone) : !result.contains(zone) && zone.intersects(x, y, z, w, h)) { // pzopt: loops=G7, the rectangle before the list; a polygon is clipped edge by edge, a short list is asked before it
             result.add(zone);
          }
       }

@@ -528,6 +528,13 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          }
 
          this.updateTextures = true;
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_K25)) { // pzopt: loops=K25, Lambda.forEachFrom(PZArrayUtil::forEach, ...) written out: no capture stack, no pooled consumer; the list and the count read once, as the helper
+            ModelInstance pzoptMi = this.modelInstance; // pzopt: loops=K25, the captured value
+            java.util.List<ModelInstance> pzoptSub = pzoptMi.sub; // pzopt: loops=K25
+            if (pzoptSub != null) { // pzopt: loops=K25, PZArrayUtil.forEach(List) skips a null list
+               for (int pzoptI = 0, pzoptN = pzoptSub.size(); pzoptI < pzoptN; pzoptI++) pzoptSub.get(pzoptI).animPlayer = pzoptMi.animPlayer; // pzopt: loops=K25, animPlayer read every step, as the lambda does
+            } // pzopt: loops=K25
+         } else // pzopt: loops=K25
          Lambda.forEachFrom(PZArrayUtil::forEach, this.modelInstance.sub, this.modelInstance, (m, modelInstance) -> m.animPlayer = modelInstance.animPlayer);
       }
    }

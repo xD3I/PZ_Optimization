@@ -245,6 +245,18 @@ public class WorldGenChunk {
       }
    }
 
+   /** pzopt: loops=D13, the first module over the square (the rest of the list is never asked) as a list of one, or an empty list. */
+   private List<StaticModule> pzoptModuleAt(int x, int y) { // pzopt: loops=D13
+      List<StaticModule> modules = this.staticModules; // pzopt: loops=D13
+      StaticModule found = null; // pzopt: loops=D13
+      for (int i = 0, n = modules.size(); i < n && found == null; i++) { // pzopt: loops=D13
+         StaticModule m = modules.get(i); // pzopt: loops=D13
+         if (x >= m.xmin() && x <= m.xmax() && y >= m.ymin() && y <= m.ymax()) found = m; // pzopt: loops=D13
+      } // pzopt: loops=D13
+      if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_D13, found == modules.stream().filter(m -> x >= m.xmin() && x <= m.xmax() && y >= m.ymin() && y <= m.ymax()).findFirst().orElse(null)); // pzopt: loops=D13
+      return found == null ? List.of() : List.of(found); // pzopt: loops=D13
+   } // pzopt: loops=D13
+
    private void genRandomSquare(
       IsoCell cell, ChunksCache chunks, IsoChunk ch, int x, int minTileX, int y, int minTileY, Set<Road> roads, EnumMap<FeatureType, String[]> toBeDone
    ) {
@@ -270,7 +282,7 @@ public class WorldGenChunk {
 
          square.setRoomID(-1L);
          square.ResetIsoWorldRegion();
-         List<StaticModule> tmpStaticModules = this.staticModules
+         List<StaticModule> tmpStaticModules = pzopt.LoopAb.on(pzopt.LoopAb.I_D13) ? this.pzoptModuleAt(x, y) : this.staticModules // pzopt: loops=D13
             .stream()
             .filter(smx -> x >= smx.xmin() && x <= smx.xmax() && y >= smx.ymin() && y <= smx.ymax())
             .collect(Collectors.toList());
@@ -330,7 +342,7 @@ public class WorldGenChunk {
       Map<FeatureType, IBiome> subBiomes = new HashMap<>();
       this.doPending(cell, ch, x, y, toBeDone, ccTileY, ccTileX, square, biome, biome, subBiomes, z, rnd);
 
-      for (FeatureType type : FeatureType.values()) {
+      for (FeatureType type : pzoptTypes()) { // pzopt: loops=D14
          biome = !subBiomes.isEmpty() && subBiomes.get(type) != null ? subBiomes.get(type) : biome;
          TileReplacementRetValue retval = this.applyBiome(biome, type, cell, chunks, ch, square, x, y, z, ccTileX, ccTileY, tileZ, toBeDone, rnd);
          if (retval.retval() == TileReplacement.PENDING) {
@@ -404,12 +416,9 @@ public class WorldGenChunk {
                   IBiome lookupOre = this.getMapBiome(x, y, lookup.ore());
                   this.doPending(cell, ch, x, y, toBeDone, ccTileY, ccTileX, square, lookupBiome, lookupOre, subBiomes, 0, rnd);
                   String floorName = floor.getSprite().getName();
-                  Map<FeatureType, IsoObject> currentTiles = new HashMap<>();
-                  currentTiles.put(FeatureType.TREE, square.getTree());
-                  currentTiles.put(FeatureType.BUSH, square.getBush());
-                  currentTiles.put(FeatureType.PLANT, square.getGrass());
+                  Map<FeatureType, IsoObject> currentTiles = pzoptTiles(square); // pzopt: loops=D14
 
-                  for (FeatureType type : FeatureType.values()) {
+                  for (FeatureType type : pzoptTypes()) { // pzopt: loops=D14
                      if (currentTiles.get(type) != null && currentTiles.get(type).sprite != null) {
                         IBiome biome = !subBiomes.isEmpty() && subBiomes.get(type) != null ? subBiomes.get(type) : this.getMapBiome(x, y, lookup.biome());
                         if (biome == null) {
@@ -489,6 +498,29 @@ public class WorldGenChunk {
       }
    }
 
+   private static final FeatureType[] PZOPT_TYPES = FeatureType.values(); // pzopt: loops=D14, read only
+
+   private static FeatureType[] pzoptTypes() { // pzopt: loops=D14
+      return pzopt.LoopAb.on(pzopt.LoopAb.I_D14) ? PZOPT_TYPES : FeatureType.values(); // pzopt: loops=D14
+   } // pzopt: loops=D14
+
+   /** pzopt: loops=D14, the square's tree, bush and plant. */
+   private static Map<FeatureType, IsoObject> pzoptTiles(IsoGridSquare square) { // pzopt: loops=D14
+      Map<FeatureType, IsoObject> currentTiles = pzopt.LoopAb.on(pzopt.LoopAb.I_D14) ? new EnumMap<>(FeatureType.class) : new HashMap<>(); // pzopt: loops=D14
+      currentTiles.put(FeatureType.TREE, square.getTree()); // pzopt: loops=D14
+      currentTiles.put(FeatureType.BUSH, square.getBush()); // pzopt: loops=D14
+      currentTiles.put(FeatureType.PLANT, square.getGrass()); // pzopt: loops=D14
+      return currentTiles; // pzopt: loops=D14
+   } // pzopt: loops=D14
+
+   /** pzopt: loops=D14, the features' probabilities added up from the first to the last. */
+   private static float pzoptSum(List<Feature> features) { // pzopt: loops=D14
+      if (!pzopt.LoopAb.on(pzopt.LoopAb.I_D14)) return features.stream().reduce(0.0F, (subtotal, featurex) -> subtotal + featurex.probability().getValue(), Float::sum); // pzopt: loops=D14
+      float sum = 0.0F; // pzopt: loops=D14
+      for (int i = 0, n = features.size(); i < n; i++) sum = sum + features.get(i).probability().getValue(); // pzopt: loops=D14
+      return sum; // pzopt: loops=D14
+   } // pzopt: loops=D14
+
    private void doPending(
       IsoCell cell,
       IsoChunk ch,
@@ -505,13 +537,10 @@ public class WorldGenChunk {
       Random rnd
    ) {
       label77:
-      for (FeatureType featureType : FeatureType.values()) {
+      for (FeatureType featureType : pzoptTypes()) { // pzopt: loops=D14
          String tile = toBeDone.get(featureType)[ccTileY * 16 + ccTileX];
          if (tile != null && !tile.equals("$any")) {
-            Map<FeatureType, IsoObject> currentTiles = new HashMap<>();
-            currentTiles.put(FeatureType.TREE, square.getTree());
-            currentTiles.put(FeatureType.BUSH, square.getBush());
-            currentTiles.put(FeatureType.PLANT, square.getGrass());
+            Map<FeatureType, IsoObject> currentTiles = pzopt.LoopAb.on(pzopt.LoopAb.I_D14) && tile.equals("$subbiome") ? null : pzoptTiles(square); // pzopt: loops=D14, a sub-biome looks at no tile
             switch (tile) {
                case "$subbiome":
                   Random rnd2 = WorldGenParams.INSTANCE.getRandom(ch.wx * 8 + x, ch.wy * 8 + y);
@@ -525,7 +554,7 @@ public class WorldGenChunk {
                   }
 
                   if (tmpBiomes != null && !tmpBiomes.isEmpty()) {
-                     for (FeatureType subType : FeatureType.values()) {
+                     for (FeatureType subType : pzoptTypes()) { // pzopt: loops=D14
                         if (tmpBiomes.get(subType) != null) {
                            subBiomes.put(subType, tmpBiomes.get(subType).get(featureType).get(rnd2.nextInt(0, tmpBiomes.size())));
                            continue label77;
@@ -592,7 +621,7 @@ public class WorldGenChunk {
                      IsoObject object = objects.get(i);
                      if (replacements.containsKey(object.getSprite().getName())) {
                         List<Feature> features = replacements.get(object.getSprite().getName());
-                        float prefilterProba = features.stream().reduce(0.0F, (subtotal, featurex) -> subtotal + featurex.probability().getValue(), Float::sum);
+                        float prefilterProba = pzoptSum(features); // pzopt: loops=D14
                         Feature feature = this.wgTile.findFeature(features, prefilterProba, prefilterProba, rnd);
                         if (feature != null && feature.probability().getValue() != 0.0) {
                            square.DeleteTileObject(object);
@@ -660,9 +689,77 @@ public class WorldGenChunk {
       return retval;
    }
 
+   /** pzopt: loops=B1404, the veins of the 21 x 21 cells around a cell in the game's order, and those of them that can reach one chunk. */
+   private static final class PzoptVeins { // pzopt: loops=B1404
+      final int cellX, cellY, chunkX, chunkY; // pzopt: loops=B1404
+      final OreVein[] all, near; // pzopt: loops=B1404
+
+      PzoptVeins(int cellX, int cellY, int chunkX, int chunkY, OreVein[] all) { // pzopt: loops=B1404
+         this.cellX = cellX; // pzopt: loops=B1404
+         this.cellY = cellY; // pzopt: loops=B1404
+         this.chunkX = chunkX; // pzopt: loops=B1404
+         this.chunkY = chunkY; // pzopt: loops=B1404
+         this.all = all; // pzopt: loops=B1404
+         java.util.ArrayList<OreVein> near = new java.util.ArrayList<>(); // pzopt: loops=B1404
+         for (OreVein vein : all) { // pzopt: loops=B1404
+            if (vein.pzoptCanReach(chunkX << 3, chunkY << 3, (chunkX << 3) + 7, (chunkY << 3) + 7)) near.add(vein); // pzopt: loops=B1404
+         } // pzopt: loops=B1404
+         this.near = near.toArray(new OreVein[0]); // pzopt: loops=B1404
+      } // pzopt: loops=B1404
+   } // pzopt: loops=B1404
+
+   private volatile PzoptVeins pzoptVeins; // the last chunk's, read and replaced whole // pzopt: loops=B1404
+
+   /** pzopt: devLoopCheck, the veins that can reach this square, from the game's own walk, all in the chunk's list and in its order. */
+   private void pzoptCheckVeins(PzoptVeins now, IsoCell cell, int x, int y) { // pzopt: devLoopCheck
+      int at = 0; // pzopt: devLoopCheck
+      boolean same = true; // pzopt: devLoopCheck
+      for (int px = -10; px <= 10; px++) { // pzopt: devLoopCheck
+         for (int py = -10; py <= 10; py++) { // pzopt: devLoopCheck
+            for (OreVein vein : this.veins.get(cell.getWorldX() + px, cell.getWorldY() + py)) { // pzopt: devLoopCheck
+               if (at < now.near.length && now.near[at] == vein) at++; // pzopt: devLoopCheck
+               else same &= !vein.pzoptCanReach(x, y, x, y); // pzopt: devLoopCheck
+            } // pzopt: devLoopCheck
+         } // pzopt: devLoopCheck
+      } // pzopt: devLoopCheck
+      pzopt.LoopCheck.count(pzopt.LoopAb.I_B1404, same && at == now.near.length); // pzopt: devLoopCheck
+   } // pzopt: devLoopCheck
+
+   private PzoptVeins pzoptVeinsFor(int cellX, int cellY, int x, int y) { // pzopt: loops=B1404
+      PzoptVeins last = this.pzoptVeins; // pzopt: loops=B1404
+      boolean sameCell = last != null && last.cellX == cellX && last.cellY == cellY; // pzopt: loops=B1404
+      if (sameCell && last.chunkX == x >> 3 && last.chunkY == y >> 3) return last; // pzopt: loops=B1404
+      OreVein[] all; // pzopt: loops=B1404
+      if (sameCell) { // pzopt: loops=B1404
+         all = last.all; // pzopt: loops=B1404
+      } else { // pzopt: loops=B1404
+         java.util.ArrayList<OreVein> found = new java.util.ArrayList<>(); // pzopt: loops=B1404
+         for (int px = -10; px <= 10; px++) { // pzopt: loops=B1404
+            for (int py = -10; py <= 10; py++) { // pzopt: loops=B1404
+               found.addAll(this.veins.get(cellX + px, cellY + py)); // pzopt: loops=B1404
+            } // pzopt: loops=B1404
+         } // pzopt: loops=B1404
+         all = found.toArray(new OreVein[0]); // pzopt: loops=B1404
+      } // pzopt: loops=B1404
+      last = new PzoptVeins(cellX, cellY, x >> 3, y >> 3, all); // pzopt: loops=B1404
+      this.pzoptVeins = last; // pzopt: loops=B1404
+      return last; // pzopt: loops=B1404
+   } // pzopt: loops=B1404
+
    private void applyOreVeins(
       IsoCell cell, IsoGridSquare square, int x, int y, int z, int tileX, int tileY, int tileZ, EnumMap<FeatureType, String[]> done, Random rnd
    ) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B1404)) { // pzopt: loops=B1404
+         PzoptVeins pzoptNow = this.pzoptVeinsFor(cell.getWorldX(), cell.getWorldY(), x, y); // pzopt: loops=B1404
+         if (pzopt.LoopCheck.ON) this.pzoptCheckVeins(pzoptNow, cell, x, y); // pzopt: devLoopCheck
+         for (OreVein oreVein : pzoptNow.near) { // pzopt: loops=B1404
+            if (oreVein.isValid(x, y, rnd)) { // pzopt: loops=B1404
+               this.wgTile.setTile(oreVein, square, cell, x, y, z, tileX, tileY, tileZ, done, rnd); // pzopt: loops=B1404
+            } // pzopt: loops=B1404
+         } // pzopt: loops=B1404
+         return; // pzopt: loops=B1404
+      } // pzopt: loops=B1404
+
       for (int px = -10; px <= 10; px++) {
          for (int py = -10; py <= 10; py++) {
             int targetCellX = cell.getWorldX() + px;
@@ -813,6 +910,7 @@ public class WorldGenChunk {
       mat = mat.replace("*", ".*");
       mat = mat.replace("?", ".?");
       List<IsoObject> toRemove = new ArrayList<>();
+      List<IsoObject> pzoptGone = pzopt.LoopCheck.ON && pzopt.LoopAb.on(pzopt.LoopAb.I_D15) ? new ArrayList<>() : null; // pzopt: devLoopCheck, loops=D15: what earlier squares gave up
       java.util.regex.Pattern pzoptMat = pzopt.Gen.regex() && !this.pzoptStock ? pzopt.Gen.pattern(mat) : null; // pzopt: genRegexCache, mat compiled once instead of per square
 
       for (int x = 0; x < 8; x++) {
@@ -832,9 +930,14 @@ public class WorldGenChunk {
                      }
                   }
 
+                  if (pzoptGone != null) { // pzopt: devLoopCheck, loops=D15
+                     for (IsoObject object : pzoptGone) pzopt.LoopCheck.count(pzopt.LoopAb.I_D15, !square.getObjects().contains(object)); // pzopt: devLoopCheck
+                     pzoptGone.addAll(toRemove); // pzopt: devLoopCheck
+                  } // pzopt: devLoopCheck
                   for (IsoObject object : toRemove) {
                      square.DeleteTileObject(object);
                   }
+                  if (pzopt.LoopAb.on(pzopt.LoopAb.I_D15)) toRemove.clear(); // pzopt: loops=D15, the other squares do not hold these objects
                }
             }
          }

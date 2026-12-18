@@ -10502,6 +10502,18 @@ public abstract class IsoGameCharacter
    private byte[] pzoptPerkAt; // pzopt: loops=L56
 
    public IsoGameCharacter.PerkInfo getPerkInfo(Perk perk) {
+      if (pzopt.LoopAb.L56) return this.pzoptPerk(perk); // pzopt: loops=L56
+      for (int n = 0; n < this.perkList.size(); n++) {
+         IsoGameCharacter.PerkInfo info = this.perkList.get(n);
+         if (info.perk == perk) {
+            return info;
+         }
+      }
+
+      return null;
+   }
+
+   private IsoGameCharacter.PerkInfo pzoptPerk(Perk perk) { // pzopt: loops=L56
       int pzoptPerk = perk != null && pzopt.LoopAb.on(pzopt.LoopAb.I_L56) ? perk.index() : -1; // pzopt: loops=L56
       if (pzoptPerk >= 0 && pzoptPerk < 127 && this.perkList.size() < 128) { // pzopt: loops=L56, the place each perk was found at last, looked at first
          if (this.pzoptPerkAt == null) this.pzoptPerkAt = new byte[127]; // pzopt: loops=L56
@@ -10518,15 +10530,15 @@ public abstract class IsoGameCharacter
          } // pzopt: loops=L56
          return this.perkList.get(at); // pzopt: loops=L56
       } // pzopt: loops=L56
-      for (int n = 0; n < this.perkList.size(); n++) {
-         IsoGameCharacter.PerkInfo info = this.perkList.get(n);
-         if (info.perk == perk) {
-            return info;
-         }
-      }
+      for (int n = 0; n < this.perkList.size(); n++) { // pzopt: loops=L56
+         IsoGameCharacter.PerkInfo info = this.perkList.get(n); // pzopt: loops=L56
+         if (info.perk == perk) { // pzopt: loops=L56
+            return info; // pzopt: loops=L56
+         } // pzopt: loops=L56
+      } // pzopt: loops=L56
 
-      return null;
-   }
+      return null; // pzopt: loops=L56
+   } // pzopt: loops=L56
 
    public boolean isEquipped(InventoryItem item) {
       return this.isEquippedClothing(item) || this.isHandItem(item);
@@ -11784,6 +11796,8 @@ public abstract class IsoGameCharacter
          return 0.0F;
       }
 
+      boolean pzoptOwn = pzopt.LoopAb.on(pzopt.LoopAb.I_S4); // pzopt: loops=S4
+      if (pzoptOwn && !pzopt.LoopCheck.ON) return this.pzoptInventoryWeight(); // pzopt: loops=S4
       float total = 0.0F;
       ArrayList<InventoryItem> items = this.getInventory().getItems();
 
@@ -11798,8 +11812,28 @@ public abstract class IsoGameCharacter
          }
       }
 
+      if (pzoptOwn) pzopt.LoopCheck.count(pzopt.LoopAb.I_S4, total == this.pzoptInventoryWeight()); // pzopt: devLoopCheck
       return total;
    }
+
+   /**
+    * pzopt: loops=S4, the same sum. The game asks for every item that is neither worn, held nor on the belt whether the inventory
+    * contains it, a walk from the list's start, although it took the item from that list: quadratic in what a player carries, and
+    * asked several times a frame. The answer is always yes, what is left of isFakeEquipped is the key ring test.
+    */
+   private float pzoptInventoryWeight() { // pzopt: loops=S4
+      float total = 0.0F; // pzopt: loops=S4
+      ArrayList<InventoryItem> items = this.getInventory().getItems(); // pzopt: loops=S4
+      for (int i = 0; i < items.size(); i++) { // pzopt: loops=S4
+         InventoryItem item = items.get(i); // pzopt: loops=S4
+         if (this.isEquipped(item)) total += item.getEquippedWeight(); // pzopt: loops=S4
+         else if (item.getAttachedSlot() > -1) total += item.getHotbarEquippedWeight(); // pzopt: loops=S4
+         else if (item.getScriptItem() != null && !item.isKeyRing()) total += item.getUnequippedWeight(); // pzopt: loops=S4
+         else if (item.isFakeEquipped(this)) total += item.getEquippedWeight(); // pzopt: loops=S4
+         else total += item.getUnequippedWeight(); // pzopt: loops=S4
+      } // pzopt: loops=S4
+      return total; // pzopt: loops=S4
+   } // pzopt: loops=S4
 
    public void dropHandItems() {
       if (!Core.getInstance().isTutorial()) {

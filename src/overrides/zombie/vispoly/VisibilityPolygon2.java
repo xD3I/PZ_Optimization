@@ -168,6 +168,10 @@ public final class VisibilityPolygon2 {
       }
 
       public void recreate() {
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_B309)) { // pzopt: loops=B309
+            this.pzoptRecreate(); // pzopt: loops=B309
+            return; // pzopt: loops=B309
+         } // pzopt: loops=B309
          int level = this.level;
          IsoChunk chunk = this.chunkData.chunk;
          ObjectPool<VisibilityPolygon2.VisibilityWall> exteriorWallsPool = VisibilityPolygon2.getInstance().visibilityWallPool;
@@ -244,6 +248,102 @@ public final class VisibilityPolygon2 {
             }
          }
       }
+
+      /** pzopt: loops=B309, the game's two walks; what a square is (none, a tree, solid) is found in the first and kept as a bit for the second. The questions to testVisionAdjacent come in the old order. */
+      private void pzoptRecreate() { // pzopt: loops=B309
+         IsoChunk chunk = this.chunkData.chunk; // pzopt: loops=B309
+         ObjectPool<VisibilityPolygon2.VisibilityWall> pool = VisibilityPolygon2.getInstance().visibilityWallPool; // pzopt: loops=B309
+         pool.releaseAll(this.allWalls); // pzopt: loops=B309
+         this.allWalls.clear(); // pzopt: loops=B309
+         this.solidSquares.clear(); // pzopt: loops=B309
+         if (this.level < chunk.minLevel || this.level > chunk.maxLevel) return; // pzopt: loops=B309
+         IsoGridSquare[] squares = chunk.squares[chunk.squaresIndexOfLevel(this.level)]; // pzopt: loops=B309
+         long open = 0L; // pzopt: loops=B309
+         for (int y = 0; y < 8; y++) { // pzopt: loops=B309
+            VisibilityPolygon2.VisibilityWall wall = null; // pzopt: loops=B309
+            for (int x = 0; x < 8; x++) { // pzopt: loops=B309
+               IsoGridSquare square = squares[x + y * 8]; // pzopt: loops=B309
+               boolean north = false; // pzopt: loops=B309
+               if (square != null) { // pzopt: loops=B309
+                  boolean solid = square.isSolid(); // pzopt: loops=B309
+                  boolean tree = square.has(IsoObjectType.tree); // pzopt: loops=B309
+                  if (!solid && !tree) { // pzopt: loops=B309
+                     open |= 1L << x + y * 8; // pzopt: loops=B309
+                     north = square.testVisionAdjacent(0, -1, 0, false, false) == TestResults.Blocked; // pzopt: loops=B309
+                  } else if (tree) { // pzopt: loops=B309
+                     IsoTree isoTree = square.getTree(); // pzopt: loops=B309
+                     if (isoTree != null && isoTree.getProperties() != null && isoTree.getProperties().has(IsoFlagType.blocksight)) this.solidSquares.add(square); // pzopt: loops=B309
+                  } else { // pzopt: loops=B309
+                     this.solidSquares.add(square); // pzopt: loops=B309
+                  } // pzopt: loops=B309
+               } // pzopt: loops=B309
+               if (north) { // pzopt: loops=B309
+                  if (wall == null) wall = this.pzoptWall(pool, square); // pzopt: loops=B309
+               } else if (wall != null) { // pzopt: loops=B309
+                  this.pzoptEnd(wall, chunk.wx * 8 + x, chunk.wy * 8 + y); // pzopt: loops=B309
+                  wall = null; // pzopt: loops=B309
+               } // pzopt: loops=B309
+            } // pzopt: loops=B309
+            if (wall != null) this.pzoptEnd(wall, chunk.wx * 8 + 8, chunk.wy * 8 + y); // pzopt: loops=B309
+         } // pzopt: loops=B309
+         for (int x = 0; x < 8; x++) { // pzopt: loops=B309
+            if ((open >>> x & 0x0101010101010101L) == 0L) continue; // pzopt: loops=B309
+            VisibilityPolygon2.VisibilityWall wall = null; // pzopt: loops=B309
+            for (int y = 0; y < 8; y++) { // pzopt: loops=B309
+               if ((open >>> x + y * 8 & 1L) != 0L && squares[x + y * 8].testVisionAdjacent(-1, 0, 0, false, false) == TestResults.Blocked) { // pzopt: loops=B309
+                  if (wall == null) wall = this.pzoptWall(pool, squares[x + y * 8]); // pzopt: loops=B309
+               } else if (wall != null) { // pzopt: loops=B309
+                  this.pzoptEnd(wall, chunk.wx * 8 + x, chunk.wy * 8 + y); // pzopt: loops=B309
+                  wall = null; // pzopt: loops=B309
+               } // pzopt: loops=B309
+            } // pzopt: loops=B309
+            if (wall != null) this.pzoptEnd(wall, chunk.wx * 8 + x, chunk.wy * 8 + 8); // pzopt: loops=B309
+         } // pzopt: loops=B309
+         if (pzopt.LoopCheck.ON) this.pzoptCheckRecreate(squares); // pzopt: loops=B309
+      } // pzopt: loops=B309
+
+      private VisibilityPolygon2.VisibilityWall pzoptWall(ObjectPool<VisibilityPolygon2.VisibilityWall> pool, IsoGridSquare square) { // pzopt: loops=B309
+         VisibilityPolygon2.VisibilityWall wall = (VisibilityPolygon2.VisibilityWall)pool.alloc(); // pzopt: loops=B309
+         wall.chunkLevelData = this; // pzopt: loops=B309
+         wall.x1 = square.x; // pzopt: loops=B309
+         wall.y1 = square.y; // pzopt: loops=B309
+         return wall; // pzopt: loops=B309
+      } // pzopt: loops=B309
+
+      private void pzoptEnd(VisibilityPolygon2.VisibilityWall wall, int x, int y) { // pzopt: loops=B309
+         wall.x2 = x; // pzopt: loops=B309
+         wall.y2 = y; // pzopt: loops=B309
+         this.allWalls.add(wall); // pzopt: loops=B309
+      } // pzopt: loops=B309
+
+      /** pzopt: devLoopCheck, loops=B309: every wall and solid square by the game's own questions, in its order. */
+      private void pzoptCheckRecreate(IsoGridSquare[] squares) { // pzopt: loops=B309
+         ArrayList<Integer> game = new ArrayList<>(); // pzopt: loops=B309
+         ArrayList<IsoGridSquare> solid = new ArrayList<>(); // pzopt: loops=B309
+         int wx = this.chunkData.chunk.wx * 8, wy = this.chunkData.chunk.wy * 8; // pzopt: loops=B309
+         for (int pass = 0; pass < 2; pass++) { // pzopt: loops=B309
+            for (int a = 0; a < 8; a++) { // pzopt: loops=B309
+               int from = -1; // pzopt: loops=B309
+               for (int b = 0; b <= 8; b++) { // pzopt: loops=B309
+                  int x = pass == 0 ? b : a, y = pass == 0 ? a : b; // pzopt: loops=B309
+                  IsoGridSquare square = b == 8 ? null : squares[x + y * 8]; // pzopt: loops=B309
+                  if (b < 8 && (pass == 0 ? this.hasNorthWall(square) : this.hasWestWall(square))) { // pzopt: loops=B309
+                     if (from < 0) from = b; // pzopt: loops=B309
+                  } else if (from >= 0) { // pzopt: loops=B309
+                     java.util.Collections.addAll(game, wx + (pass == 0 ? from : a), wy + (pass == 0 ? a : from), wx + x, wy + y); // pzopt: loops=B309
+                     from = -1; // pzopt: loops=B309
+                  } // pzopt: loops=B309
+                  if (pass == 0 && square != null) { // pzopt: loops=B309
+                     IsoTree tree = square.has(IsoObjectType.tree) ? square.getTree() : null; // pzopt: loops=B309
+                     if (square.has(IsoObjectType.tree) ? tree != null && tree.getProperties() != null && tree.getProperties().has(IsoFlagType.blocksight) : square.isSolid()) solid.add(square); // pzopt: loops=B309
+                  } // pzopt: loops=B309
+               } // pzopt: loops=B309
+            } // pzopt: loops=B309
+         } // pzopt: loops=B309
+         ArrayList<Integer> ours = new ArrayList<>(); // pzopt: loops=B309
+         for (VisibilityPolygon2.VisibilityWall wall : this.allWalls) java.util.Collections.addAll(ours, (int)wall.x1, (int)wall.y1, (int)wall.x2, (int)wall.y2); // pzopt: loops=B309
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_B309, game.equals(ours) && solid.equals(this.solidSquares)); // pzopt: loops=B309
+      } // pzopt: loops=B309
 
       boolean hasNorthWall(IsoGridSquare square) {
          if (square == null) {
@@ -729,7 +829,50 @@ public final class VisibilityPolygon2 {
          }
       }
 
-      boolean isInViewCone(IsoGridSquare square) {
+      private final float[] pzoptCornerX = new float[4], pzoptCornerY = new float[4], pzoptCornerDist = new float[4], pzoptCornerDot = new float[4]; // pzopt: loops=B310, this drawer's own
+
+      /** pzopt: loops=B310, isInViewCone of a square's four sides with each corner's distance and angle found once. */
+      private boolean pzoptInViewCone(IsoGridSquare square) { // pzopt: loops=B310
+         float[] cx = this.pzoptCornerX, cy = this.pzoptCornerY, d = this.pzoptCornerDist, dot = this.pzoptCornerDot; // pzopt: loops=B310
+         cx[0] = cx[3] = square.x; // pzopt: loops=B310
+         cx[1] = cx[2] = square.x + 1; // pzopt: loops=B310
+         cy[0] = cy[1] = square.y; // pzopt: loops=B310
+         cy[2] = cy[3] = square.y + 1; // pzopt: loops=B310
+         for (int i = 0; i < 4; i++) { // pzopt: loops=B310
+            d[i] = IsoUtils.DistanceToSquared(cx[i], cy[i], this.px, this.py); // pzopt: loops=B310
+         } // pzopt: loops=B310
+         boolean circle = VisibilityPolygon2.instance.useCircle; // pzopt: loops=B310
+         float most = this.circleRadius * this.circleRadius; // pzopt: loops=B310
+         int known = 0; // pzopt: loops=B310
+         for (int i = 0; i < 4; i++) { // pzopt: loops=B310
+            int j = i + 1 & 3; // pzopt: loops=B310
+            if (circle && (d[i] >= most || d[j] >= most)) continue; // pzopt: loops=B310
+            if (d[i] < 1.0F || d[j] < 1.0F) return true; // pzopt: loops=B310
+            if ((known & 1 << i) == 0) dot[i] = this.getDotWithLookVector(cx[i], cy[i]); // pzopt: loops=B310
+            if ((known & 1 << j) == 0) dot[j] = this.getDotWithLookVector(cx[j], cy[j]); // pzopt: loops=B310
+            known |= 1 << i | 1 << j; // pzopt: loops=B310
+            float x1 = cx[i], y1 = cy[i], x2 = cx[j], y2 = cy[j]; // pzopt: loops=B310
+            float mid = this.getDotWithLookVector(x1 + (x2 - x1) * 0.5F, y1 + (y2 - y1) * 0.5F); // pzopt: loops=B310
+            if (!(Float.compare(dot[i], -this.visionCone) < 0 && Float.compare(dot[j], -this.visionCone) < 0 && Float.compare(mid, -this.visionCone) < 0) // pzopt: loops=B310
+               || this.lineSegmentsIntersects(this.px, this.py, this.dirX1, this.dirY1, x1, y1, x2, y2) // pzopt: loops=B310
+               || this.lineSegmentsIntersects(this.px, this.py, this.dirX2, this.dirY2, x1, y1, x2, y2)) { // pzopt: loops=B310
+               return true; // pzopt: loops=B310
+            } // pzopt: loops=B310
+         } // pzopt: loops=B310
+         return false; // pzopt: loops=B310
+      } // pzopt: loops=B310
+
+      private boolean pzoptCheckCone(IsoGridSquare square) { // pzopt: devLoopCheck, loops=B310
+         boolean in = this.pzoptStockInViewCone(square); // pzopt: loops=B310
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_B310, in == this.pzoptInViewCone(square)); // pzopt: loops=B310
+         return in; // pzopt: loops=B310
+      } // pzopt: loops=B310
+
+      boolean isInViewCone(IsoGridSquare square) { // pzopt: loops=B310
+         return !pzopt.LoopAb.on(pzopt.LoopAb.I_B310) ? this.pzoptStockInViewCone(square) : pzopt.LoopCheck.ON ? this.pzoptCheckCone(square) : this.pzoptInViewCone(square); // pzopt: loops=B310
+      } // pzopt: loops=B310
+
+      private boolean pzoptStockInViewCone(IsoGridSquare square) { // pzopt: loops=B310, the game's body
          return this.isInViewCone(square.x, square.y, square.x + 1, square.y)
             || this.isInViewCone(square.x + 1, square.y, square.x + 1, square.y + 1)
             || this.isInViewCone(square.x + 1, square.y + 1, square.x, square.y + 1)
@@ -1122,7 +1265,73 @@ public final class VisibilityPolygon2 {
          this.shadowVerts.add(this.getLen(this.px, this.py, pxL, pyL) * shadowBlurRamp);
       }
 
-      private void addLineShadow(float x1, float y1, float x2, float y2) {
+      /** pzopt: loops=B310, addLineShadow with each ray of the fan made once: the end of a step is the start of the next, by the same float steps. */
+      private void pzoptAddLineShadow(float x1, float y1, float x2, float y2) { // pzopt: loops=B310
+         float x1d = x1 - this.px; // pzopt: loops=B310
+         float y1d = y1 - this.py; // pzopt: loops=B310
+         float x2d = x2 - this.px; // pzopt: loops=B310
+         float y2d = y2 - this.py; // pzopt: loops=B310
+         float mag1 = PZMath.sqrt(x1d * x1d + y1d * y1d); // pzopt: loops=B310
+         float mag2 = PZMath.sqrt(x2d * x2d + y2d * y2d); // pzopt: loops=B310
+         Vector2f v1 = L_addLineShadow.v2f1.set(x1d / mag1, y1d / mag1); // pzopt: loops=B310
+         Vector2f v2 = L_addLineShadow.v2f2.set(x2d / mag2, y2d / mag2); // pzopt: loops=B310
+         float radians = v1.angle(v2); // pzopt: loops=B310
+         Matrix2f rotMtx = L_addLineShadow.mtx2f; // pzopt: loops=B310
+         if (v1.dot(v2) < -0.999F) { // pzopt: loops=B310
+            rotMtx.rotation(radians / 2.0F); // pzopt: loops=B310
+            Vector2f v3 = L_addLineShadow.v2f3.set(v1).mul(rotMtx); // pzopt: loops=B310
+            Vector2f v4 = L_addLineShadow.v2f4.set(this.px - (PZMath.fastfloor(this.px) + 0.5F), this.py - (PZMath.fastfloor(this.py) + 0.5F)); // pzopt: loops=B310
+            if (v3.dot(v4) < 0.0F) { // pzopt: loops=B310
+               radians *= -1.0F; // pzopt: loops=B310
+            } // pzopt: loops=B310
+         } // pzopt: loops=B310
+
+         int steps = (int)PZMath.ceil(Math.abs(radians) / PZMath.degToRad(20.0F)); // pzopt: loops=B310
+         boolean across = (x1 != this.px || x2 != this.px) && (y1 != this.py || y2 != this.py); // pzopt: loops=B310
+         Vector2 hit = L_addLineShadow.v21; // pzopt: loops=B310
+         float ax = this.px, ay = this.py, ar = 0.0F, as = 0.0F; // the start of the step: where its ray meets the wall, and its end // pzopt: loops=B310
+         boolean a = false; // pzopt: loops=B310
+         for (int i = 0; i <= steps && steps > 0; i++) { // pzopt: loops=B310
+            rotMtx.rotation(radians * ((float)i / steps)); // pzopt: loops=B310
+            Vector2f v = L_addLineShadow.v2f3.set(v1).mul(rotMtx); // pzopt: loops=B310
+            float br = this.px + v.x * radius; // pzopt: loops=B310
+            float bs = this.py + v.y * radius; // pzopt: loops=B310
+            float bx = this.px, by = this.py; // pzopt: loops=B310
+            boolean b = true; // pzopt: loops=B310
+            if (across) { // pzopt: loops=B310
+               b = intersectLineSegmentsClamp(this.px, this.py, br, bs, x1, y1, x2, y2, hit); // pzopt: loops=B310
+               bx = hit.x; // pzopt: loops=B310
+               by = hit.y; // pzopt: loops=B310
+            } // pzopt: loops=B310
+            if (i > 0 && a && b) this.addLineShadowAux(ax, ay, bx, by, ar, as, br, bs); // pzopt: loops=B310
+            a = b; // pzopt: loops=B310
+            ax = bx; // pzopt: loops=B310
+            ay = by; // pzopt: loops=B310
+            ar = br; // pzopt: loops=B310
+            as = bs; // pzopt: loops=B310
+         } // pzopt: loops=B310
+      } // pzopt: loops=B310
+
+      private void pzoptCheckLineShadow(float x1, float y1, float x2, float y2) { // pzopt: devLoopCheck, loops=B310
+         int from = this.shadowVerts.size(); // pzopt: loops=B310
+         this.pzoptAddLineShadow(x1, y1, x2, y2); // pzopt: loops=B310
+         int n = this.shadowVerts.size() - from; // pzopt: loops=B310
+         this.pzoptStockLineShadow(x1, y1, x2, y2); // pzopt: loops=B310
+         boolean same = this.shadowVerts.size() == from + n + n; // pzopt: loops=B310
+         for (int i = 0; same && i < n; i++) { // pzopt: loops=B310
+            same = Float.floatToIntBits(this.shadowVerts.get(from + i)) == Float.floatToIntBits(this.shadowVerts.get(from + n + i)); // pzopt: loops=B310
+         } // pzopt: loops=B310
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_B310, same); // pzopt: loops=B310
+         while (this.shadowVerts.size() > from + n) this.shadowVerts.remove(this.shadowVerts.size() - 1); // pzopt: loops=B310
+      } // pzopt: loops=B310
+
+      private void addLineShadow(float x1, float y1, float x2, float y2) { // pzopt: loops=B310
+         if (!pzopt.LoopAb.on(pzopt.LoopAb.I_B310)) this.pzoptStockLineShadow(x1, y1, x2, y2); // pzopt: loops=B310
+         else if (pzopt.LoopCheck.ON) this.pzoptCheckLineShadow(x1, y1, x2, y2); // pzopt: loops=B310
+         else this.pzoptAddLineShadow(x1, y1, x2, y2); // pzopt: loops=B310
+      } // pzopt: loops=B310
+
+      private void pzoptStockLineShadow(float x1, float y1, float x2, float y2) { // pzopt: loops=B310, the game's body
          float x1d = x1 - this.px;
          float y1d = y1 - this.py;
          float x2d = x2 - this.px;

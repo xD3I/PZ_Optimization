@@ -40,7 +40,7 @@ public final class IsoChunkLevel {
       this.chunk = chunk;
       this.level = level;
       Arrays.fill(this.rainSplashFrame, -1.0F);
-      this.pzoptSplashLive = 0L; // pzopt: loops=L6
+      if (pzopt.LoopAb.L6) this.pzoptSplashLive = 0L; // pzopt: loops=L6
       return this;
    }
 
@@ -82,7 +82,7 @@ public final class IsoChunkLevel {
             if (this.raining) {
                this.raining = false;
                Arrays.fill(this.rainSplashFrame, -1.0F);
-               this.pzoptSplashLive = 0L; // pzopt: loops=L6
+               if (pzopt.LoopAb.L6) this.pzoptSplashLive = 0L; // pzopt: loops=L6
             }
          }
       }
@@ -181,7 +181,7 @@ public final class IsoChunkLevel {
       this.objectPoweredByGeneratorLocations.clear();
       Arrays.fill(this.rainFlags, (byte)0);
       Arrays.fill(this.rainSplashFrame, -1.0F);
-      this.pzoptSplashLive = 0L; // pzopt: loops=L6
+      if (pzopt.LoopAb.L6) this.pzoptSplashLive = 0L; // pzopt: loops=L6
       this.raining = false;
       this.rainSplashFrameNum = -1;
    }

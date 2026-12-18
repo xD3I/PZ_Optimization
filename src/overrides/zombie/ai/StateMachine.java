@@ -42,6 +42,10 @@ public final class StateMachine {
          DebugType.Action.warn("StateMachine is locked. Cannot change state to: %s", new Object[]{newState});
       } else {
          this.changeRootState(newState, restart);
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_J3)) { // pzopt: loops=J3
+            this.pzoptChangeSubstates(subStates); // pzopt: loops=J3
+            return; // pzopt: loops=J3
+         } // pzopt: loops=J3
          PZArrayUtil.forEach(this.subStates, subStateSlot -> subStateSlot.shouldBeActive = false);
          PZArrayUtil.forEach(subStates, Lambda.consumer(this, (subState, lThis) -> {
             if (subState != null) {
@@ -55,6 +59,32 @@ public final class StateMachine {
          });
       }
    }
+
+   /**
+    * pzopt: loops=J3, changeState's three walks as PZArrayUtil.forEach makes them (the count read once at each walk's start, get(i)),
+    * without the pooled Lambda.consumer / Lambda.forEachFrom captures and the shared helper's megamorphic consumer. The Iterable
+    * of new substates is walked as PZArrayUtil.forEach(Iterable) does: by index when it is a List, else by its iterator.
+    */
+   private void pzoptChangeSubstates(Iterable<State> subStates) { // pzopt: loops=J3
+      List<StateMachine.SubstateSlot> slots = this.subStates; // pzopt: loops=J3
+      for (int i = 0, n = slots.size(); i < n; i++) { // pzopt: loops=J3
+         slots.get(i).shouldBeActive = false; // pzopt: loops=J3
+      } // pzopt: loops=J3
+      if (subStates instanceof List<State> list) { // pzopt: loops=J3
+         for (int i = 0, n = list.size(); i < n; i++) { // pzopt: loops=J3
+            State subState = list.get(i); // pzopt: loops=J3
+            if (subState != null) this.ensureSubstateActive(subState); // pzopt: loops=J3
+         } // pzopt: loops=J3
+      } else if (subStates != null) { // pzopt: loops=J3
+         for (State subState : subStates) { // pzopt: loops=J3
+            if (subState != null) this.ensureSubstateActive(subState); // pzopt: loops=J3
+         } // pzopt: loops=J3
+      } // pzopt: loops=J3
+      for (int i = 0, n = slots.size(); i < n; i++) { // pzopt: loops=J3
+         StateMachine.SubstateSlot slot = slots.get(i); // pzopt: loops=J3
+         if (!slot.shouldBeActive && !slot.isEmpty()) this.removeSubstate(slot); // pzopt: loops=J3
+      } // pzopt: loops=J3
+   } // pzopt: loops=J3
 
    private void changeRootState(State newState, boolean restart) {
       if (this.currentState == newState) {
@@ -83,7 +113,7 @@ public final class StateMachine {
          if (existingSlot != null) {
             existingSlot.shouldBeActive = true;
          } else {
-            StateMachine.SubstateSlot emptySlot = (StateMachine.SubstateSlot)PZArrayUtil.find(this.subStates, StateMachine.SubstateSlot::isEmpty);
+            StateMachine.SubstateSlot emptySlot = pzopt.LoopAb.on(pzopt.LoopAb.I_J3) ? this.pzoptFirstEmpty() : (StateMachine.SubstateSlot)PZArrayUtil.find(this.subStates, StateMachine.SubstateSlot::isEmpty); // pzopt: loops=J3
             if (emptySlot != null) {
                emptySlot.setState(subState);
                emptySlot.shouldBeActive = true;
@@ -98,8 +128,30 @@ public final class StateMachine {
    }
 
    private StateMachine.SubstateSlot getExistingSlot(State subState) {
-      return (StateMachine.SubstateSlot)PZArrayUtil.find(this.subStates, Lambda.predicate(subState, (s, lSubState) -> s.getState() == lSubState));
+      boolean pzoptOwn = pzopt.LoopAb.on(pzopt.LoopAb.I_J3); // pzopt: loops=J3
+      if (pzoptOwn && !pzopt.LoopCheck.ON) return this.pzoptExistingSlot(subState); // pzopt: loops=J3
+      StateMachine.SubstateSlot pzoptFound = (StateMachine.SubstateSlot)PZArrayUtil.find(this.subStates, Lambda.predicate(subState, (s, lSubState) -> s.getState() == lSubState)); // pzopt: loops=J3, kept for the check
+      if (pzoptOwn) pzopt.LoopCheck.count(pzopt.LoopAb.I_J3, pzoptFound == this.pzoptExistingSlot(subState)); // pzopt: devLoopCheck
+      return pzoptFound; // pzopt: loops=J3
    }
+
+   /** pzopt: loops=J3, PZArrayUtil.indexOf(List, Predicate)'s walk (the size read every step) for the slot holding the state. */
+   private StateMachine.SubstateSlot pzoptExistingSlot(State subState) { // pzopt: loops=J3
+      for (int i = 0; i < this.subStates.size(); i++) { // pzopt: loops=J3
+         StateMachine.SubstateSlot slot = this.subStates.get(i); // pzopt: loops=J3
+         if (slot.getState() == subState) return slot; // pzopt: loops=J3
+      } // pzopt: loops=J3
+      return null; // pzopt: loops=J3
+   } // pzopt: loops=J3
+
+   /** pzopt: loops=J3, the same walk for the first empty slot. */
+   private StateMachine.SubstateSlot pzoptFirstEmpty() { // pzopt: loops=J3
+      for (int i = 0; i < this.subStates.size(); i++) { // pzopt: loops=J3
+         StateMachine.SubstateSlot slot = this.subStates.get(i); // pzopt: loops=J3
+         if (slot.isEmpty()) return slot; // pzopt: loops=J3
+      } // pzopt: loops=J3
+      return null; // pzopt: loops=J3
+   } // pzopt: loops=J3
 
    private void removeSubstate(State substate) {
       StateMachine.SubstateSlot slot = this.getExistingSlot(substate);
@@ -251,6 +303,14 @@ public final class StateMachine {
          }
       }
 
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_J2)) { // pzopt: loops=J2, PZArrayUtil.forEach's walk (count read once, get(i)) without the pooled capture of five values
+         IsoGameCharacter pzoptOwner = this.getOwner(); // pzopt: loops=J2
+         for (int pzoptI = 0, pzoptN = this.subStates.size(); pzoptI < pzoptN; pzoptI++) { // pzopt: loops=J2
+            StateMachine.SubstateSlot pzoptSlot = this.subStates.get(pzoptI); // pzopt: loops=J2
+            if (!pzoptSlot.isEmpty()) pzoptSlot.state.animEvent(pzoptOwner, layer, track, event); // pzopt: loops=J2
+         } // pzopt: loops=J2
+         return; // pzopt: loops=J2
+      } // pzopt: loops=J2
       Lambda.forEachFrom(PZArrayUtil::forEach, this.subStates, this.getOwner(), layer, track, event, (StateMachine.SubstateSlot subState, IsoGameCharacter lOwner, AnimLayer lLayer, AnimationTrack lTrack, AnimEvent lEvent) -> { // pzopt: decompiler fix, the lambda's parameter types (javap: lambda$stateAnimEvent$0)
          if (!subState.isEmpty()) {
             subState.state.animEvent(lOwner, lLayer, lTrack, lEvent);

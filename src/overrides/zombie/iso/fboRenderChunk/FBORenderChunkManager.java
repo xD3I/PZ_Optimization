@@ -63,6 +63,7 @@ public final class FBORenderChunkManager {
             IsoChunk chunk = chunkMap.getChunk(x, y);
             if (chunk == null) continue;
             FBORenderLevels renderLevels = chunk.getRenderLevels(0);
+            chunk.pzoptAllOff = 0L; // pzopt: loops=B15
             for (int level = chunk.minLevel; level <= chunk.maxLevel; ++level) {
                renderLevels.getOrCreateFBOForLevel(level, 1.0f);
                renderLevels.getOrCreateFBOForLevel(level, 0.5f);
@@ -371,7 +372,7 @@ public final class FBORenderChunkManager {
          renderChunks.clear();
       }
       this.sizeChunkStore.clear();
-      this.pzoptStoreRev++; // pzopt: loops=X4
+      if (pzopt.LoopAb.X4) this.pzoptStoreRev++; // pzopt: loops=X4
       this.renderChunk = null;
    }
 }

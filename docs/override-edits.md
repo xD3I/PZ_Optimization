@@ -10560,3 +10560,302 @@ game's code). With `devLoopCheck` the items compute the game's answer as well an
 - `Basements` (new override, A16): the basements that reach into a chunk come from a table by chunk, in the list's order; it is made again
   when the list changes.
 - Checks added to the third round: `IsoLightSwitch` (L38) compares with the game's walk, `VehicleParts` (F2) compares the kept clock.
+
+## Loop pass, batch B-B, fifth round (2026-12-17)
+
+Same switch (`loops`, default `none`), same rules. Tests: `LoopRoundFiveTest`.
+
+- `IsoChunk`: physics asks the sprite whether its name is one of the lamp and goal posts that get a column before it reads properties (G8, the
+  answer is kept on `IsoSprite` with the name it was made for). The squares round and below an object are completed once per column instead of
+  once per storey above it, and the walk that marks roofed squares goes level by level (N2).
+- `IsoGridSquare` (G10): a loaded ground item's name is taken apart for the removal list only when the item is old enough to be removed. Two
+  fields for G3.
+- `IsoRoom` (new override, G3): a square carries a mark of the room list that holds it. A square without the mark is not in the list as long as
+  the marked squares are as many as the list is long and only the room changed it (`pzopt.RoomSquares`, an ArrayList that notices foreign
+  changes); otherwise the list is searched as before. Removal starts at the known place.
+- `BuildingDef` (new override): the chunks a building covers are collected with one bit per chunk (N3). The question whether a room is a
+  children's room, which walks its tiles, comes after the name or the area (G5).
+- `BaseVehicle` (G12): two cars farther apart along x or y than both bodies reach are not tested edge by edge. Flat or tipped bodies take the
+  full test.
+- `ChunkSaveWorker` (G13): the chunks about to load are compared by packed coordinates.
+- `DataRoot` (new override, C15): chunks and regions waiting for work carry a flag; lists of regions are made with a hash set.
+- `DataChunk` (new override): flood fills use a flag for the queue (D16) and bits for visited squares and linked regions (D17); flags are saved
+  and loaded in bulk (D25); roofs are counted from the arrays in the same order with the same questions to the regions (N17).
+- `IsoWorldRegion`, `IsoChunkRegion` (new overrides, D17): whether a region is in a list is answered by the region it names or by a numbered
+  mark; a removal starts at the place where the region was added; linked lists are walked.
+- `WorldRegionToMetaGrid` (new override, D18): the free squares of a chunk are 64 bits.
+- `RoadGenerator` (new override, D11): the roads are sorted once into chunk rows and columns, in the order the walk over the map meets them.
+- `WorldGenTile` (new override, D12): the features of a biome that fit a size, with their running chances, are prepared once (`pzopt.BiomeTiles`).
+- `WorldGenChunk`: the module over a square is searched by a plain loop (D13); the list of objects to delete is emptied per square (D15).
+- `IsoPuddlesGeometry` (new override, G6): each of the eight neighbours is asked once.
+- `IsoMetaChunk` (G7): for polygon and line zones a short list of zones already found is asked before the polygon test.
+- `Mask`, `BooleanGrid` (new overrides, B2): a rectangle of a mask is copied 32 values at a time; of a texture only the alpha bytes inside its
+  own rectangle are read.
+- `DirectBufferAllocator`, `WrappedBuffer` (new overrides, B16): the bytes in use are a kept total; a freed buffer leaves the list at the next
+  allocation and the last one takes its place.
+- `VehiclesDB2` (new override, F12): the search for an unused vehicle id starts at the lowest one that can be unused.
+
+## Loop pass, sixth round (2026-12-17)
+
+Same switch (`loops`, default `none`), same rules. Tests: `LoopRoundSixTest`, `LoopWaterSourceTest`.
+
+Everything the rounds before kept up to date even with `loops=none` (marks, counters, lists, tables) is now behind the item's own constant, and
+our longer code inside small game methods moved into methods of its own, so that the JIT can still inline the game's method.
+
+- `BuildingDef`, `IsoBuilding`, `StashSystem`, `AnimalInstanceManager`, `RDSBanditRaid`, `RDSRatInfested` and the `RB...` houses (new overrides
+  except `BuildingDef` and `RBTrashed`; N1, E12): walks over a building ask each column for the levels its chunk has (`pzopt.ColumnLevels`) instead
+  of all 63. The upper end is asked at every step, so a level that the walk itself creates is still reached.
+- `ItemPickerJava` (G4): whether one of the wanted sprites stands in the room is answered from the names of the room, gathered once per roll. The
+  zones of the container's square are asked once.
+- `CellLoader` (new override, G11): a sprite without a window property is no window overlay; the walk over the square is not started.
+- `WorldGenChunk` (D14): one array of feature types, the square's three features in an EnumMap (none for a sub-biome), the probabilities added in a
+  loop.
+- `ZombieVoronoi` (new override, D19): the points of a sector are drawn once per cell, the nearest two are found in one pass.
+- `ZoneGenerator` (new override, D20): the zones of a chunk without streams, the search for a free row goes on where it was, after the first zone
+  only the chunks under a new zone are looked at again.
+- `IsoDeadBody` (new override, D21): one position, rotation and scale object for all bones of a loaded corpse; the bone copies them.
+- `IsoLightSwitch` (D22): the room of the square before is not looked up in the list again.
+- `IsoCell`, `IsoRoom` (D23): a spotted room remembers its place in the list; the place is looked at before it is believed.
+- `FBORenderCutaways` (D24): the levels below a square come from the chunk itself when it is the loaded chunk of the only chunk map. The end of the
+  orphan structure question is a method of its own now, unchanged.
+- `AttachmentsHandler` (new override, D26): the eight neighbours' floor materials in an array; which edges are drawn is worked out as a bit mask
+  first, the random generator is made only when there is one.
+- `PathfindNative` (new override, E7): a changed square and its neighbours wait in a list and go to the path finder once, before any path request,
+  chunk change, the update of the frame and the end of the world. Other threads and servers send at once.
+- `PathfindNativeThread` (new override, E8, approx): no path is searched to a target that is farther away in a straight line than the best path is
+  long.
+- `RandomizedZoneStoryBase` (new override): name and size of the zone before the walk for water, one walk for all stories of the list (E9); squares
+  that gave nothing up are not recalculated when the story's ground is cleared (E11, approx: the light, physics and puddle requests of that
+  recalculation are missing).
+- `RandomizedVehicleStoryBase` (new override, E10): the road, farmland, vegetation and town scans are done once while the list of stories is gone
+  through, kept apart for zones that lie along x and along y.
+- `BaseVehicle`: a square without container and zombie is asked once when a place for the key is sought (F13); a locked door's name and the side of
+  the fuel cap are not asked for every part (F14).
+
+## Loop pass, seventh round (2026-12-17)
+
+Same switch (`loops`, default `none`), same rules. Test: `LoopRoundSevenTest`.
+
+Thread audit first: every static or shared field of the rounds before is used by one thread, thread-local, written once, under one lock, or one
+immutable object published in one write. Changed for that: `IsoObject` (G17: the mark is written after the answer), `FishSchoolManager` (L5),
+`ItemPickerJava` (L45), `BaseVehicle` (F5) and `RoadGenerator` (D11) publish one record; `SurroundVehicle` (F4) keeps hints that are tested before
+use, with the second half of the question in a method of its own; `IsoSprite`, `IsoSpriteGrid`, `IsoObjectAnimations`, `LightingJNI` (L52, L57, L42, L9).
+
+- `PathfindNative` (E7): a waiting square keeps the state it had at its last change call; only the sending waits.
+- `FBORenderCell`: the translucent passes step over the chunks that have something to draw (B53, `pzopt.TranslucentIndex`); the last render call
+  goes to the objects for which it does something (B9); levels that share a texture are asked once (B48); the screen test of a level uses the camera read once
+  a frame (B304); a chunk off the screen whose levels are all off and empty is passed over (B15, a mark on `IsoChunk`, cleared in
+  `FBORenderChunkManager.gameLoaded` too).
+- `ChatElement` (new override, B9): a list of the elements that show a line.
+- `FBORenderShadows` (B418): the blob shadows are laid out by level in one walk.
+- `VisibilityPolygon2` (B310, B309): each ray and corner is worked out once; the kind of a square found in the first walk serves the second.
+- `WorldSoundManager` (B400): a sound keeps the step of its birth instead of a life that is counted down, while all sounds live equally long.
+- `IsoAnimal` (B375): animals that do not flee count zombies by height from `pzopt.AnimalLosSnapshot`.
+- `KahluaThread` (B284): a store into a table without a metatable goes there at once.
+- `IsoMovingObject` (B346): zombies beside a thumper are counted in a loop. `IsoGridSquare` (B75): inner squares take their neighbours from the chunk.
+- `IsoPlayer` (B318): the worked-on vehicle parts are walked when the earliest one can have ended. `ChunkSaveWorker` (B592): files are written in blocks.
+- `Zone` (B565), `AnimalZone` (B574), `WorldStreamer` (B1255), `BaseVehicle` (B290): repeated arithmetic and type tests done once.
+- `IsoDeadBody` (D21), `BaseVehicle` (F14): checks only.
+
+## Loop pass, eighth round (2026-12-17)
+
+Same switch (`loops`, default `none`), same rules. Tests: `LoopRoundEightTest`, `LoopLifetimeTest`.
+
+Lifetimes first. A run of round 7 ended in an exception: the list of chunks with sounds (X2, round 2) still held chunks that had left the map, while the reuse thread emptied their sound
+lists without a lock. `WorldSoundManager` now reads a chunk's sounds only while a chunk map holds the chunk and drops the entry when none does. Everything the pass keeps of objects that can leave the
+world was then read again: a room's list (`pzopt.RoomSquares`, G3) leaves its notes alone when a square says goodbye a second time on the reuse thread; `ChatElement` (B9) refers weakly to
+elements with a line; the notes on a square's objects (`pzopt.ObjectList`, L59) include the length; `IsoChunk.removeFromWorld` clears the mark of B15.
+
+World loading:
+- `IsoChunk`: the square and its eight neighbours are made sure of by a bit mask per level (B149); levels with a flag are found by the next set bit (B153); empty columns are known from one mask (B1194).
+- `IsoCell.PlaceLot` (B242): sprites of the lot's tiles by a small table of names, neighbours by masks.
+- `WorldGenChunk`, `OreVein` (new override, B1404): only the ore veins that can reach the chunk are asked per square.
+- `IsoChunkMap` (B215, B321): the shift copies rows and handles the row that leaves apart.
+- `IsoRoofFixer` (new override, B1237): during one pass each roof object is looked up once.
+- `ZombiePopulationManager` (B507): squares from the level's array. `VehiclesDB2` (B521): update first, insert when no row was there.
+- `IsoPlayer` (B317, B275), `BaseVehicle` (B275): the idle question ends at the layer that decides; the player's place in a car is worked out once per car.
+
+Crafting windows and menus:
+- `CraftRecipeData` (new override, B1097) asks `pzopt.ItemsByType` for the items of a type instead of comparing every item's name.
+- `BaseCraftingLogic` (new override): a search handles each item's name once (B1087); an unchanged list of items is recognised in one walk (B1090). One decompiler fix (a variable declared twice).
+- `CraftRecipeManager` (new override): wanted types as a set (B1104); whether the item belongs to the recipe is asked before skill and knowledge (B1105).
+- `CraftRecipeListNodeCollection` (new override, B1102): a group's children are sorted once. `InputItemNodeCollection` (new override, B1107): nodes by item.
+- `DesignationZoneAnimal` (new override, B1258): the connected zones are kept while the list of zones is the same.
+  Squares near water are looked up in a set during the zone check (S2).
+
+Every frame:
+- `IsoCell.ProcessRemoveItems` (S1): nothing is taken out of the lists of updated items while the set of leaving items is empty; the game asked that empty set once per item.
+
+`ParameterRoomTypeEx`: the rare half of the question is a method of its own. `pzopt.Scene`: flags `zone_stories` and `path_many` for test runs.
+
+## Loop pass, ninth round (2026-12-17)
+
+Same switch (`loops`, default `none`), same rules. Test: `LoopRoundNineTest`.
+
+**For the merge with the worker fixes:** the one line of E7 at the start of `PathfindNative.addRequest`, `if (pzopt.LoopAb.E7) this.pzoptSend(); // the path sees every change made before it was asked for`,
+has to stay the first line of the method: it sends the changed squares that still wait, and a request that enters the queue before them would be answered on the old map.
+
+Items that change over time:
+- `IsoCell` (S3): `processItems` and `processWorldItems` are `pzopt.ProcessList` while the item is on, an ArrayList with a set of its elements beside it that answers "is it in there already"; the list's change count tells
+  whether somebody else wrote, then the list is walked as before. `devProcessItems=true` counts adds and compares and prints the worst frame.
+
+What a player carries:
+- `IsoGameCharacter.getInventoryWeight` (S4): the sum asks each item that is not equipped whether it counts as equipped (a key ring), and that question first searched the inventory for the item just taken from it; the key ring test comes first now, only a key ring asks the inventory.
+- `Fixing` (new override, B1558): the walk for repair material ends when enough was found. `FixingManager` (new override, B1131): the item's type is asked once, and an item still at its place is not searched.
+- `ClothingWetnessSync` (new override, S5, server): garments that are gone are found by a pass number.
+
+Windows, menus, map:
+- `WorldMapRenderer` (new override, B1649): the features a style layer draws are kept per map cell and filter (`pzopt.MapFilter`). `ImagePyramid` (new override, B1640): picture tiles under a number beside the game's text keys.
+- `TextManager.WrapText` (new override, B1582) keeps its last results (`pzopt.WrapMemo`). `UITextBox2` (new override, B1590) keeps its lines while nothing they depend on changed.
+- `ISContextMenuWrapper` (new override, B1578): an option's name keeps its measured width while the menu grows. `UIElement.clampToParentX / Y` (B1588): one walk to the top window instead of two questions per level.
+- `ModelManager` (B1072): a weapon part's type is asked once.
+
+Fishing: `FishSchoolManager.getFishAbundance` and `catchFish` (B1173) read the chunk masks of L5.
+
+Server and multiplayer:
+- `ServerLOS` (new override, B1437): the chunk is looked up once per eight columns, levels without squares are not asked; same order of sight tests. `ServerMap` (new override, B1441): the distance to the nearest player once per cell.
+- `GameClient` (new override, B1418): handled packets leave the list in one cut. `VehicleManager` (new override, B1634): far cars are dropped by their coordinates. `VehicleInterpolation` (new override, B1631): the walk ends at
+  the first entry that stays. `ActionManager` (new override, B1046): nothing is done while no action runs, plain loops instead of streams.
+
+`WorldExit` clears the map table (on the render thread) and the last menu. Decompiler shapes written as in the jar, without markers so that the audit compares them: `WorldMapRenderer` (five methods), `ServerLOS` (two).
+
+## Loop pass, tenth round (2026-12-17)
+
+Same switch (`loops`, default `none`), same rules. Test: `LoopRoundTenTest` (also H13 and L43 of earlier rounds).
+
+Start-up and map load:
+- `ScriptParser.readBlock` (B237): the block header is split by hand instead of `header.split("\\s+")`, which compiled its pattern for each of the ~38,000 blocks of a boot; each character is read once. The header is trimmed, so the type is the text up to the first
+  regex white space and the id the run after it, as the split gives them. The game's loop stays for the other half of an alternation.
+- `WorldMapBinary` (new override, B1644): a feature's property set is found among the shared sets through a map keyed by content beside the list instead of `equals` against every set so far (944k compares for the base map). The list never
+  holds two equal sets, so the map finds the one the search finds; the sets do not change while the reader reads.
+
+Characters: `PopTemplateManager.populateCharacterModelSlot` (new override, B654): the worn-item loop looks up each item's script and body location once; the game's hidden / alternative-model tests asked ScriptManager for every other item and walked the
+group's 114 locations twice per pair, on every model build (each zombie that gets dressed).
+
+Windows: `UIElement.getAbsoluteX / Y` (R3): one walk up the parents through the same accessors instead of a recursion that boxes a Double per level; the levels add whole numbers, so the order of the sum does not matter. A chain longer than 4,096 goes
+the game's way (a loop of parents ends in its StackOverflowError as before).
+
+Regions: `DataChunk.clearBuildingDefs` (R6): the walk over neighbouring world regions uses a stack of its own (neighbours pushed last-first, a region popped a second time skipped), which visits the regions in the recursion's order; its depth grew with
+the length of a chain of neighbouring regions. Not faster.
+
+Multiplayer server: `WordsFilter.searchText / detectBadWords` (new override, B1056): the lower-case copy of a chat line is made once instead of once per start position.
+
+Checks fixed: B149's count in `IsoChunk.pzoptEnsure3x3` used N2's helper, which also looks at lower levels that are filled later; it now asks only whether a square of the nine at the level is missing after the call (`pzoptCheckNine`), and
+`pzoptCheckBorders` names the first side that differs. L53 (`ModelManager.getSlot`): the mark below which every slot is busy stopped at a slot that was only still being drawn; the render thread frees such a slot without `reset()`, so the mark now
+stops at the first slot it skips for that reason. D23 counts every `roomSpotted` call. Harness: `Scene.requested()` includes `zone_stories`, and `ManyPathsRig` sends its first request whatever the finder's state (both rigs never started in the
+round 8 runs).
+
+Round 10, after the build 42 check: E11 (`RandomizedZoneStoryBase.cleanAreaForStory`) skips the recalculation of a square that gave nothing up only when no square next to it gave something up earlier in the pass (a recalculation sets
+only some of the pairs through the changed square; the game's later recalculation of the neighbour set the rest). Its check names the square and the field that changed. `pzopt.ManyPathsRig` leaves the save's car first (it waited for good while the
+player sat in it).
+
+Round 10, after the build 46 check:
+- E11: a square that gave nothing up still gets the game's `RecalcProperties` (its properties can be stale before the story: the check found vegitation / canBeRemoved / canBeCut missing), and the 26 around get the game's
+  `RecalcPropertiesIfNeeded` (which recomputes in a loaded chunk, where a square stays dirty). Only when every one of those flag sets comes out as it was is the pair recalculation skipped; otherwise the game's path runs.
+- L53: the game's `Add` cancels a pending removal without setting `isAddedToModelManager` back, so the next `Add` gives the character a second slot, and the game's `DoRemove` walk queues both. `DoRemove`'s shortcut is
+  now taken only for a character whose removal was never cancelled (`pzoptCancelled`, cleared by the walk and the global `Reset`); its check names both slots.
+
+## Loop pass, eleventh round (2026-12-18)
+
+Same switch (`loops`, default `none`), same rules; ids J1-J19 (200-218). The round looked for loops the game's own C2 flags make dear
+(`loops-shared/rules.md`: an ArrayList for-each is 1.35x an indexed walk, `ArrayList.forEach(lambda)` 1.9x, a HashSet's own `forEach` beats its
+iterator) and for the shared `PZArrayUtil` / `Lambda` helpers on hot paths, whose pooled captures (`Lambda.predicate`, `Lambda.capture`,
+`Lambda.forEachFrom`) cost a pool take and release per call and make the helper's consumer call megamorphic. Each rewrite walks the same elements in
+the same order as the code it replaces (the helper's own loop shape is kept: a count read once for `forEach`, the size read every step for
+`indexOf` / `find` / `copy`). Test: `LoopRoundElevenTest`. Checks: `LoopCheck.due / mix / iterated` (new) compare a sampled walk's visits (identity
+and order) with the game's iterator; searches compare their answer with the game's search on every call while `devLoopCheck` is on.
+
+Characters and animation:
+- `SkinningBoneHierarchy.getBone(SkeletonBone / String)` (new override, J1): a plain walk over `allBones` instead of `PZArrayUtil.find` with a pooled
+  `Lambda.predicate`; ballistics targets and the ragdoll ask for every skeleton bone of every character a frame (1.7 % of the game thread in the
+  shoot scene, mostly the pool).
+- `StateMachine.stateAnimEvent` (J2), `changeState`'s three substate walks and its slot searches (J3): the walks written out as `PZArrayUtil.forEach`
+  / `find` make them (the new substates: by index when a List, else by its iterator), without the pooled captures.
+- `AnimationTrack.invokeListeners(val, callback)` (J4): the callback called directly over the same `listenersInvoking` copy, without the
+  `Lambda.capture` stack item and the forwarding consumer. `resetInternal` (J5): the pose spans cleared in a plain loop.
+- `ActionStateContainer.set` (J6) / `subStatesEqual` (J7): `PZArrayUtil.copy` / `sequenceEqual` with the identity cloner and the reference compare
+  written out.
+- `AnimationPlayer.updateTwistBoneInternal` (J8): the shoulder bone's index by a plain walk calling `isBoneName`.
+- `IsoWorld.sceneCullAnimals` (J11): the two animal lists by index (the bodies set flags and add / remove model slots; neither list changes).
+- `IsoZombie.isVehicleBetween` (J12): VehicleCull's per-thread near list by index (the cell's HashSet keeps the iterator).
+
+World:
+- `IsoDeadBody.updateBodies` (J9): the dead-body id map's values copied with the HashMap's own `forEach` (same table order as its iterator).
+- `FBORenderCell.checkBlackedOutRooms` (J10): the two `ArrayList.forEach` lambdas as indexed walks with the count read once (as `ArrayList.forEach`
+  does; neither body changes either list).
+- `pzopt.ObjectKinds.build` (J13): the cell's object set copied with `toArray` (HashMap.keysToArray walks the table in the iterator's order) and the
+  kinds filled by index.
+- `LightingJNI.checkLights` (J14), `WorldSimulation.updateVehiclePhysics` (J15), `PathfindNative.updateMain` (J19): the cell's vehicle HashSet walked
+  with its own `forEach` and a static method / one held consumer (no iterator; no body changes the set).
+- `AmbientStreamManager.getNearestBuilding` (J16), `CarController.getPlayerDrivenVehicleNearby` (J17): read-only for-each loops over a meta cell's
+  buildings / a chunk's vehicles by index.
+- `BaseVehicle.applyAllImpulsesFromProneCharacters` (J18): `PZArrayUtil.contains` with its lambda over the four squish impulses written out.
+
+## Loop pass, twelfth round (2026-12-18)
+
+Behind the same switch (`loops`, default `none`), same rules; ids K1-K26 (219-244). The round wrote the new overrides the eleventh round left out
+and went once more over the shared `PZArrayUtil` / `Lambda` helpers' pooled captures on per-frame paths. Twelve classes are new overrides
+(`VehicleSounds`, `Moodles`, `MoodlesUI`, `ObjectPool`, `ShaderPropertyBlock`, `BodyDamage`, `LiveAnimNode`, `FluidContainer`, `CombatManager`,
+`IPooledObject`, `AdvancedAnimator`, `AnimationVariableWhileAliveFlagsContainer`, `VehiclePedestrianContactTracking`; Vineflower of the 42.23 jar).
+Each rewrite visits the same elements in the same order and makes the same calls as the code it replaces; where the replaced helper read a count
+once (`PZArrayUtil.forEach`) the rewrite does too, where it read the size every step (`indexOf`, `find`, `copy`) so does the rewrite. Test:
+`LoopRoundTwelveTest`; sampled checks with `LoopCheck` where a walk replaces an iterator.
+
+A finding on round 11: `HashSet` has no `forEach` of its own, so `getVehicles().forEach(...)` (J14, J15, J19) is `Iterable.forEach`, i.e. the same
+iterator plus a consumer call. K21 replaces those three walks with `pzopt.SetArray` (below); J14 / J15 / J19 stay as they are.
+
+Characters:
+- `Moodles.Update` (K2): the moodles walked from an array of the map's values taken once in the constructor (the map is filled there and never
+  changes), instead of the map's values iterator every frame. `MoodlesUI.update` / `isCurrentlyAnimating` (K3) and `render` (K4): the same for the
+  UI's per-moodle maps (key and value arrays in the map's order, taken at the end of the constructor).
+- `BodyDamage.UpdateWetness` (K8): the two body part walks by index (same order, so the same float sums). `BodyDamage.Update` (K9): the bleeding
+  level (parts bleeding x 2 + scratched + bitten x 6) in one walk over the body parts instead of three counting walks.
+- `CombatManager.calcValidTargets` (K14): the cell's object set walked through L3's array (`ObjectKinds.all`, the set's iterator order) when L3 has
+  it, instead of the set's iterator; the body only reads the set.
+
+Animation:
+- `LiveAnimNode.invokeAnimTimeEvent` (K10): the source node's events by index when they are an ArrayList; `rewind` (K11): the
+  `Lambda.consumer` + `PZArrayUtil.forEach` over the main tracks written out; `incrementWhileAliveFlagOnce` (K12): the `PZArrayUtil.contains` with
+  its lambda written out (identity compare, as the lambda).
+- `AnimationVariableWhileAliveFlagsContainer.findCounter` (K17): `PZArrayUtil.find` with a capturing lambda (a new object per call) written out.
+- `AdvancedAnimator.setState` (K16): the sub-layer `clearShouldBeActiveFlag` / `applyNextTransition` walks and the sub-state copy (`PZArrayUtil.copy`
+  with the bound `animSet::GetState`, a new object per call) written out.
+- `AnimationPlayer.initSkinningData` (K24), `AnimatedModel` sub-model player copy (K25): `Lambda.forEachFrom(PZArrayUtil::forEach, ...)` written out.
+- `AnimationTrack.initWeightBinding` (K26): the descendant bones' weights by a private recursion in `SkinningBone.forEachDescendant`'s order
+  (children, then each child's subtree) instead of `Lambda.forEach` over a bound method reference.
+- `IPooledObject.releaseAndBlank` / `release(List)` (K15): `PZArrayUtil.forEach(.., Pool::tryRelease)` written out (null and empty arrays skipped,
+  the list's count read once, as the helper).
+
+Vehicles and sound:
+- `VehicleSounds.update` (K1): the six sound objects (alarm, beeper, door alarm, engine, horn, siren; final package classes) held in final fields when
+  the constructor adds them to `sounds`, and updated by six direct calls in the list's order instead of an interface call per element of a list
+  iterator (`sounds` is filled only in the constructor).
+- `VehiclePedestrianContactTracking.isPersistentContact` / `moveHitsThisFrameToPersistentContacts` (K18): the persistent contact search over the set
+  with a direct `isCharacter` call instead of `PZArrayUtil.contains` / `find` with the method reference (a set: the helper walked its iterator too).
+- `ModelManager.update` (K20): the vehicle lights walk over the cell's vehicle HashSet copied by `pzopt.SetArray` (HashSet.toArray walks the
+  HashMap table in the iterator's order, no iterator object); the array is kept between frames and blanked after the walk, so no vehicle is held.
+- `LightingJNI.checkLights`, `WorldSimulation.updateVehiclePhysics`, `PathfindNative.updateMain` (K21): the same `SetArray` walk in place of J14 /
+  J15 / J19 when both are on (K21 is asked first).
+
+Shared helpers and rendering:
+- `ObjectPool.release(List)` / `releaseAll` (K5): for pools whose class does not override `release(Object)` (a `ClassValue` decides once per
+  class), one private loop that reads the debug option and the size bound once and stops when the pool is full, instead of a virtual `release`
+  per element; subclasses that override `release` (the collision obstacle and mesh pools) keep the game's loop.
+- `ShaderPropertyBlock.CopyParameters` (K6): the source's parameter map walked with `HashMap.forEach` and one held consumer instead of its entry
+  iterator; `SetShader` (K7): the parameters' offsets reset with `values().forEach` and a static consumer (render thread, per block).
+- `FluidContainer` (K13): the fifteen query methods that walk `fluids` with a for-each (contains, amounts, poison, categories, the caches'
+  recalculation) walk it by index; no body changes the list.
+- `IndieGL.bindShader` with one to four values (K19): push the shader, call the callback with the same values, pop in a finally, instead of the
+  `Lambda.capture` stack item and the pooled invoker that only forward them (the cutaway shader path of `IsoGridSquare.DoCutawayShaderSprite`).
+- `PZArrayUtil.addAll(ArrayList, List)` (K22): the same loop with the source's static type ArrayList when it is one, so the shared helper's `get` /
+  `size` calls are no longer one call site for every list class.
+- `MovingObjectUpdateScheduler.startFrame` / `removeObject` (K23): the simulation level buckets cleared / searched in plain loops instead of
+  `PZArrayUtil.forEach` with method references.
+
+Decompiler fixes in the new overrides (each line marked `// pzopt: decompiler fix`): `CombatManager.getBodyPart` (a second `lower` local in one
+switch scope, renamed), `CombatManager.processTargetedHit` (Vineflower yielded each case's default value before the code that overrides it; now a
+local assigned as the jar does, yielded at the end), `CombatManager.DoSwingCollisionBoneCheck` (the jar's compound `+=`), `BodyDamage.UpdateBoredom`
+and `MoodlesUI.onMouseMove` (the jar widens an int through float to double), `AdvancedAnimator.GetDebug` / `OnAnimDataChanged` (the jar reads
+`character` again for the cast). `scripts/bytecode-audit.allow` gains `AdvancedAnimator$1`'s constructor (javac 26 writes an anonymous class
+constructor's Signature without the captured locals, so javap prints another key for the same descriptor); the audit now honours the allow list
+for such a "missing" key too.

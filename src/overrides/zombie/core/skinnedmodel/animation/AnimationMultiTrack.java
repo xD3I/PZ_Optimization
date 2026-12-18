@@ -17,7 +17,7 @@ public final class AnimationMultiTrack {
 
    public void addTrack(AnimationTrack track) {
       this.tracks.add(track);
-      this.pzoptNoneAt = -1; // pzopt: loops=L19
+      if (pzopt.LoopAb.L19) this.pzoptNoneAt = -1; // pzopt: loops=L19
    }
 
    public void removeTrack(AnimationTrack track) {

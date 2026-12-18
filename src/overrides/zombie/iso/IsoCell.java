@@ -132,9 +132,9 @@ public final class IsoCell {
    private final ArrayList<IsoObject> processIsoObject = new ArrayList<>();
    private final Set<IsoObject> processIsoObjectSet = new HashSet<>();
    private final Set<IsoObject> processIsoObjectRemove = new HashSet<>();
-   private final ArrayList<InventoryItem> processItems = new ArrayList<>();
+   private final ArrayList<InventoryItem> processItems = pzopt.LoopAb.S3 ? new pzopt.ProcessList<>() : new ArrayList<>(); // pzopt: loops=S3
    private final Set<InventoryItem> processItemsRemove = new HashSet<>();
-   private final ArrayList<IsoWorldInventoryObject> processWorldItems = new ArrayList<>();
+   private final ArrayList<IsoWorldInventoryObject> processWorldItems = pzopt.LoopAb.S3 ? new pzopt.ProcessList<>() : new ArrayList<>(); // pzopt: loops=S3
    public final Set<IsoWorldInventoryObject> processWorldItemsRemove = new HashSet<>();
    private final IsoGridSquare[][] gridSquares = GameServer.server ? null : new IsoGridSquare[4][];
    public static final boolean ENABLE_SQUARE_CACHE = false;
@@ -690,11 +690,21 @@ public final class IsoCell {
       }
    }
 
+   /** pzopt: loops=S3, removeAll that keeps the list's set of elements. */
+   private static void pzoptTakeOut(ArrayList<?> list, Set<?> gone) { // pzopt: loops=S3
+      if (pzopt.LoopAb.S3 && list instanceof pzopt.ProcessList<?> own) own.takeOut(gone); // pzopt: loops=S3
+      else list.removeAll(gone); // pzopt: loops=S3
+   } // pzopt: loops=S3
+
    private void ProcessRemoveItems(Iterator<InventoryItem> it2) {
-      this.processItems.removeAll(this.processItemsRemove);
-      this.processWorldItems.removeAll(this.processWorldItemsRemove);
+      boolean pzoptAsk = !pzopt.LoopAb.on(pzopt.LoopAb.I_S1); // pzopt: loops=S1, an empty set takes nothing out: the walk over the list is left out
+      if (pzoptAsk || !this.processItemsRemove.isEmpty()) pzoptTakeOut(this.processItems, this.processItemsRemove); // pzopt: loops=S1
+      else if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_S1, !this.processItems.removeAll(this.processItemsRemove)); // pzopt: devLoopCheck
+      if (pzoptAsk || !this.processWorldItemsRemove.isEmpty()) pzoptTakeOut(this.processWorldItems, this.processWorldItemsRemove); // pzopt: loops=S1
+      else if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_S1, !this.processWorldItems.removeAll(this.processWorldItemsRemove)); // pzopt: devLoopCheck
       this.processItemsRemove.clear();
       this.processWorldItemsRemove.clear();
+      if (pzopt.ProcessCount.ON) pzopt.ProcessCount.frame(this.processItems.size(), this.processWorldItems.size()); // pzopt: devProcessItems
    }
 
    /** pzopt: loops=L33, the same walk with the list read once and the size asked once per object. */
@@ -771,6 +781,9 @@ public final class IsoCell {
    public void addToProcessItems(InventoryItem item) {
       if (item != null && !GameClient.client) {
          this.processItemsRemove.remove(item);
+         if (pzopt.ProcessCount.ON) pzopt.ProcessCount.asked(this.processItems.indexOf(item), this.processItems.size()); // pzopt: devProcessItems
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_S3) && this.processItems instanceof pzopt.ProcessList<InventoryItem> list) list.addNew(item); // pzopt: loops=S3
+         else // pzopt: loops=S3
          if (!this.processItems.contains(item)) {
             this.processItems.add(item);
          }
@@ -806,6 +819,9 @@ public final class IsoCell {
    public void addToProcessWorldItems(IsoWorldInventoryObject worldItem) {
       if (worldItem != null) {
          this.processWorldItemsRemove.remove(worldItem);
+         if (pzopt.ProcessCount.ON) pzopt.ProcessCount.asked(this.processWorldItems.indexOf(worldItem), this.processWorldItems.size()); // pzopt: devProcessItems
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_S3) && this.processWorldItems instanceof pzopt.ProcessList<IsoWorldInventoryObject> list) list.addNew(worldItem); // pzopt: loops=S3
+         else // pzopt: loops=S3
          if (!this.processWorldItems.contains(worldItem)) {
             this.processWorldItems.add(worldItem);
          }
@@ -909,6 +925,77 @@ public final class IsoCell {
       }
    }
 
+   /** // pzopt: loops=B242
+    * pzopt: loops=B242, what one chunk's placing of a lot asks again and again: the sprites of the tiles it used last (the name is fixed up and
+    * looked up once while it stays in its slot; a missing one is asked again), and which squares of a level are there, so the 3 x 3 around a // pzopt: loops=B242
+    * filled square is only walked for the missing ones. One object per call, squares are only added while it lives. // pzopt: loops=B242
+    */ // pzopt: loops=B242
+   static final class PzoptLot { // pzopt: loops=B242
+      private final int[] tiles = new int[64]; // pzopt: loops=B242
+      final String[] names = new String[64]; // pzopt: loops=B242
+      final IsoSprite[] sprites = new IsoSprite[64]; // pzopt: loops=B242
+      private final IsoCell cell; // pzopt: loops=B242
+      private final IsoChunk chunk; // pzopt: loops=B242
+      private final long[] present; // bit x * 8 + y: the game's order // pzopt: loops=B242
+      private final int minLevel, wx, wy; // pzopt: loops=B242
+
+      PzoptLot(IsoCell cell, IsoChunk chunk, int minLevel, int maxLevel, int wx, int wy) { // pzopt: loops=B242
+         this.cell = cell; // pzopt: loops=B242
+         this.chunk = chunk; // pzopt: loops=B242
+         this.minLevel = minLevel; // pzopt: loops=B242
+         this.present = new long[Math.max(0, maxLevel - minLevel + 1)]; // pzopt: loops=B242
+         this.wx = wx; // pzopt: loops=B242
+         this.wy = wy; // pzopt: loops=B242
+      } // pzopt: loops=B242
+
+      int sprite(LotHeader info, int tile) { // pzopt: loops=B242
+         int slot = tile & 63; // pzopt: loops=B242
+         if (this.sprites[slot] == null || this.tiles[slot] != tile) { // pzopt: loops=B242
+            String name = info.tilesUsed.get(tile); // pzopt: loops=B242
+            if (!info.fixed2x) name = IsoChunk.Fix2x(name); // pzopt: loops=B242
+            this.tiles[slot] = tile; // pzopt: loops=B242
+            this.names[slot] = name; // pzopt: loops=B242
+            this.sprites[slot] = IsoSpriteManager.instance.namedMap.get(name); // pzopt: loops=B242
+         } // pzopt: loops=B242
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=B242
+            String name = info.fixed2x ? info.tilesUsed.get(tile) : IsoChunk.Fix2x(info.tilesUsed.get(tile)); // pzopt: loops=B242
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_B242, name.equals(this.names[slot]) && IsoSpriteManager.instance.namedMap.get(name) == this.sprites[slot]); // pzopt: loops=B242
+         } // pzopt: loops=B242
+         return slot; // pzopt: loops=B242
+      } // pzopt: loops=B242
+
+      /** The eight around x, y; the square itself is there. */ // pzopt: loops=B242
+      void around(int x, int y, int z) { // pzopt: loops=B242
+         long wanted = AROUND[x << 3 | y]; // pzopt: loops=B242
+         long missing = wanted & ~this.present[z - this.minLevel]; // pzopt: loops=B242
+         for (long left = missing; left != 0L; left &= left - 1L) { // pzopt: loops=B242
+            int at = Long.numberOfTrailingZeros(left); // pzopt: loops=B242
+            int x2 = at >> 3, y2 = at & 7; // pzopt: loops=B242
+            if ((x2 != x || y2 != y) && this.chunk.getGridSquare(x2, y2, z) == null) { // pzopt: loops=B242
+               this.chunk.setSquare(x2, y2, z, IsoGridSquare.getNew(this.cell, null, x2 + this.wx, y2 + this.wy, z)); // pzopt: loops=B242
+            } // pzopt: loops=B242
+         } // pzopt: loops=B242
+         this.present[z - this.minLevel] |= missing; // pzopt: loops=B242
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=B242
+            boolean all = true; // pzopt: loops=B242
+            for (long left = wanted; left != 0L; left &= left - 1L) { // pzopt: loops=B242
+               int at = Long.numberOfTrailingZeros(left); // pzopt: loops=B242
+               all &= this.chunk.getGridSquare(at >> 3, at & 7, z) != null; // pzopt: loops=B242
+            } // pzopt: loops=B242
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_B242, all); // pzopt: loops=B242
+         } // pzopt: loops=B242
+      } // pzopt: loops=B242
+
+      static final long[] AROUND = new long[64]; // pzopt: loops=B242
+      static { // pzopt: loops=B242
+         for (int m = 0; m < 64; m++) { // pzopt: loops=B242
+            for (int n = 0; n < 64; n++) { // pzopt: loops=B242
+               if (Math.abs((m & 7) - (n & 7)) <= 1 && Math.abs((m >> 3) - (n >> 3)) <= 1) AROUND[m] |= 1L << n; // pzopt: loops=B242
+            } // pzopt: loops=B242
+         } // pzopt: loops=B242
+      } // pzopt: loops=B242
+   } // pzopt: loops=B242
+
    public int PlaceLot(IsoLot lot, int sx, int sy, int sz, IsoChunk ch, int wx, int wy, boolean[] bDoneSquares) {
       wx *= 8;
       wy *= 8;
@@ -916,6 +1003,7 @@ public final class IsoCell {
       int minLevel = Math.max(sz, -32);
       int maxLevel = Math.min(sz + lot.maxLevel - lot.minLevel - 1, 31);
       int nonEmptySquareCount = 0;
+      PzoptLot pzoptLot = pzopt.LoopAb.on(pzopt.LoopAb.I_B242) ? new PzoptLot(this, ch, minLevel, maxLevel, wx, wy) : null; // pzopt: loops=B242
 
       try {
          for (int x = wx + sx; x < wx + sx + 8; x++) {
@@ -952,7 +1040,8 @@ public final class IsoCell {
                                  ch.setSquare(x - wx, y - wy, z, square);
                               }
 
-                              for (int xx = -1; xx <= 1; xx++) {
+                              if (pzoptLot != null) pzoptLot.around(x - wx, y - wy, z); // pzopt: loops=B242
+                              for (int xx = pzoptLot != null ? 2 : -1; xx <= 1; xx++) { // pzopt: loops=B242
                                  for (int yy = -1; yy <= 1; yy++) {
                                     if ((xx != 0 || yy != 0) && xx + x - wx >= 0 && xx + x - wx < 8 && yy + y - wy >= 0 && yy + y - wy < 8) {
                                        IsoGridSquare square2 = ch.getGridSquare(x + xx - wx, y + yy - wy, z);
@@ -977,12 +1066,21 @@ public final class IsoCell {
                               boolean bClearObjects = true;
 
                               for (int n = 0; n < numInts; n++) {
-                                 String tile = lot.info.tilesUsed.get(lot.data.get(offsetInData + 1 + n));
+                                 int pzoptTile = lot.data.get(offsetInData + 1 + n); // pzopt: loops=B242
+                                 String tile; // pzopt: loops=B242
+                                 IsoSprite spr; // pzopt: loops=B242
+                                 if (pzoptLot != null) { // pzopt: loops=B242
+                                    int pzoptSlot = pzoptLot.sprite(lot.info, pzoptTile); // pzopt: loops=B242
+                                    tile = pzoptLot.names[pzoptSlot]; // pzopt: loops=B242
+                                    spr = pzoptLot.sprites[pzoptSlot]; // pzopt: loops=B242
+                                 } else { // pzopt: loops=B242
+                                 tile = lot.info.tilesUsed.get(pzoptTile); // pzopt: loops=B242
                                  if (!lot.info.fixed2x) {
                                     tile = IsoChunk.Fix2x(tile);
                                  }
 
-                                 IsoSprite spr = IsoSpriteManager.instance.namedMap.get(tile);
+                                 spr = IsoSpriteManager.instance.namedMap.get(tile); // pzopt: loops=B242
+                                 } // pzopt: loops=B242
                                  if (spr == null) {
                                     Logger.getLogger(GameWindow.class.getName()).log(Level.SEVERE, "Missing tile definition: " + tile);
                                  } else {
@@ -1185,10 +1283,12 @@ public final class IsoCell {
    }
 
    public ArrayList<InventoryItem> getProcessItems() {
+      if (pzopt.ProcessCount.ON) pzopt.ProcessCount.handed(); // pzopt: devProcessItems
       return this.processItems;
    }
 
    public ArrayList<IsoWorldInventoryObject> getProcessWorldItems() {
+      if (pzopt.ProcessCount.ON) pzopt.ProcessCount.handed(); // pzopt: devProcessItems
       return this.processWorldItems;
    }
 
@@ -2135,7 +2235,13 @@ public final class IsoCell {
 
    public void roomSpotted(IsoRoom room) {
       synchronized (this.spottedRooms) {
+         if (pzopt.LoopAb.D23 && room != null) { // pzopt: loops=D23, the place it was put at last: there it still is until the list is worked off
+            boolean there = room.pzoptSpottedAt < this.spottedRooms.size() && this.spottedRooms.get(room.pzoptSpottedAt) == room; // pzopt: loops=D23
+            if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_D23, there == this.spottedRooms.contains(room)); // pzopt: devLoopCheck, loops=D23: not at its place = not in the list (every call counts since round 10)
+            if (there && pzopt.LoopAb.on(pzopt.LoopAb.I_D23)) return; // pzopt: loops=D23
+         } // pzopt: loops=D23
          if (!this.spottedRooms.contains(room)) {
+            if (pzopt.LoopAb.D23 && room != null) room.pzoptSpottedAt = this.spottedRooms.size(); // pzopt: loops=D23
             this.spottedRooms.push(room);
          }
       }

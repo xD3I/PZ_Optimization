@@ -154,7 +154,7 @@ public final class IsoObjectAnimations {
       }
    }
 
-   private final IsoObjectAnimations.MatrixPaletteForFrame[] pzoptPalettes = new IsoObjectAnimations.MatrixPaletteForFrame[256]; // pzopt: loops=L42, the palette last asked for at each hash; palettes are never taken out of the list
+   private final java.util.concurrent.atomic.AtomicReferenceArray<IsoObjectAnimations.MatrixPaletteForFrame> pzoptPalettes = pzopt.LoopAb.L42 ? new java.util.concurrent.atomic.AtomicReferenceArray<>(256) : null; // pzopt: loops=L42, the palette last asked for at each hash; palettes are never taken out of the list
 
    private IsoObjectAnimations.MatrixPaletteForFrame getOrCreateMatrixPaletteForFrame(Model model, String animation, float time) {
       IsoObjectAnimations.MatrixPaletteForFrame mpff = null;
@@ -162,7 +162,7 @@ public final class IsoObjectAnimations {
       if (animation != null && pzopt.LoopAb.on(pzopt.LoopAb.I_L42)) { // pzopt: loops=L42
          int hash = (System.identityHashCode(model) * 31 + animation.hashCode()) * 31 + Float.floatToRawIntBits(time); // pzopt: loops=L42
          pzoptAt = hash * 0x9E3779B1 >>> 24; // pzopt: loops=L42
-         IsoObjectAnimations.MatrixPaletteForFrame kept = this.pzoptPalettes[pzoptAt]; // pzopt: loops=L42
+         IsoObjectAnimations.MatrixPaletteForFrame kept = this.pzoptPalettes.get(pzoptAt); // pzopt: loops=L42
          if (kept != null && kept.model == model && kept.time == time && kept.animation.equalsIgnoreCase(animation)) mpff = kept; // pzopt: loops=L42
       } // pzopt: loops=L42
       IsoObjectAnimations.MatrixPaletteForFrame pzoptKept = mpff; // pzopt: loops=L42
@@ -184,7 +184,7 @@ public final class IsoObjectAnimations {
          mpff.init();
          this.matrixPalettes.add(mpff);
       }
-      if (pzoptAt >= 0) this.pzoptPalettes[pzoptAt] = mpff; // pzopt: loops=L42
+      if (pzoptAt >= 0) this.pzoptPalettes.set(pzoptAt, mpff); // pzopt: loops=L42
 
       if (mpff.matrixPalette == null || mpff.modificationCount != model.mesh.modificationCount) {
          mpff.init();

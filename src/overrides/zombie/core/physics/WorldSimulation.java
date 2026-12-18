@@ -150,7 +150,28 @@ public final class WorldSimulation {
       } // pzopt
    } // pzopt
 
+   /** pzopt: loops=J15, the body of updateVehiclePhysics' walk. */
+   private static void pzoptVehiclePhysics(BaseVehicle vehicle) { // pzopt: loops=J15
+      vehicle.applyAccumulatedImpulsesFromHitObjectsToPhysics(); // pzopt: loops=J15
+      vehicle.applyAllImpulsesFromProneCharacters(); // pzopt: loops=J15
+      vehicle.checkSurroundingChunks(); // pzopt: loops=J15
+   } // pzopt: loops=J15
+
+   private static final pzopt.SetArray<BaseVehicle> PZOPT_VEHICLES = new pzopt.SetArray<>(); // pzopt: loops=K21, game thread only
+
    private void updateVehiclePhysics() {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_K21)) { // pzopt: loops=K21, J15 without the iterator (HashSet.forEach is Iterable's); toArray walks the table in the iterator's order
+         java.util.Set<BaseVehicle> pzoptSet = IsoWorld.instance.currentCell.getVehicles(); // pzopt: loops=K21
+         Object[] pzoptArr = PZOPT_VEHICLES.of(pzoptSet); // pzopt: loops=K21
+         if (pzopt.LoopCheck.due(pzopt.LoopAb.I_K21)) pzopt.LoopCheck.count(pzopt.LoopAb.I_K21, PZOPT_VEHICLES.same(pzoptSet)); // pzopt: devLoopCheck
+         for (int pzoptI = 0, pzoptN = PZOPT_VEHICLES.n; pzoptI < pzoptN; pzoptI++) pzoptVehiclePhysics((BaseVehicle)pzoptArr[pzoptI]); // pzopt: loops=K21
+         PZOPT_VEHICLES.done(); // pzopt: loops=K21
+         return; // pzopt: loops=K21
+      } // pzopt: loops=K21
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_J15)) { // pzopt: loops=J15, the vehicle HashSet's own forEach (the iterator's order, no iterator; the body changes no set)
+         IsoWorld.instance.currentCell.getVehicles().forEach(WorldSimulation::pzoptVehiclePhysics); // pzopt: loops=J15
+         return; // pzopt: loops=J15
+      } // pzopt: loops=J15
       for (BaseVehicle vehicle : IsoWorld.instance.currentCell.getVehicles()) {
          vehicle.applyAccumulatedImpulsesFromHitObjectsToPhysics();
          vehicle.applyAllImpulsesFromProneCharacters();

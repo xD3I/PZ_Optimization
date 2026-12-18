@@ -973,7 +973,7 @@ public final class Harness {
             // teleport tools use); it also takes the player out of a vehicle,
             // which plain setX/setY does not survive
             boolean holding = leg >= legs.size() && holdSecs > 0f;
-            if (!holding && !Showcase.active() && !Explore.active() && !TreeWalk.active() && !LightWalk.active() && !RoomLightRig.active() && !CarSiege.active() && !BrawlRig.active() && !MeleeRig.active() && !CarGlassRig.active() && ((int)x != p.getXi() || (int)y != p.getYi())) { // showcase=horde moves the player itself
+            if (!holding && !Showcase.active() && !Explore.active() && !TreeWalk.active() && !LightWalk.active() && !RoomLightRig.active() && !CarSiege.active() && !BrawlRig.active() && !MeleeRig.active() && !CarGlassRig.active() && !LoopRigs.holdsPlayer() && ((int)x != p.getXi() || (int)y != p.getYi())) { // showcase=horde moves the player itself
                // no teleports during the hold: the player may walk away from the end square (manual tests)
                p.teleportTo((int)x, (int)y, routeZ);
             }

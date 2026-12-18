@@ -286,8 +286,10 @@ public final class BaseVehicle
    private final int netPlayerTimeoutMax = 30;
    public final ArrayList<BaseVehicle.ModelInfo> models = new ArrayList<>();
    private int pzoptModelsRev; // pzopt: loops=F5, moves with every change of models
-   private int pzoptByPartRev = -1; // pzopt: loops=F5
-   private java.util.IdentityHashMap<VehiclePart, BaseVehicle.ModelInfo> pzoptByPart; // pzopt: loops=F5, the first model of each part
+   private record PzoptPartModels(int rev, java.util.IdentityHashMap<VehiclePart, BaseVehicle.ModelInfo> byPart) { // pzopt: loops=F5, the first model of each part
+   } // pzopt: loops=F5
+
+   private PzoptPartModels pzoptByPart; // pzopt: loops=F5, the map with the list it was built from, in one write
    private pzopt.VehicleXf pzoptXf; // pzopt: loops=X1
    public IsoChunk chunk;
    public boolean polyDirty = true;
@@ -1190,18 +1192,19 @@ public final class BaseVehicle
 
    public boolean addKeyToSquare(IsoGridSquare sq, boolean crashed) {
       boolean isKeyIssued = false;
+      long[] pzoptDull = pzopt.LoopAb.on(pzopt.LoopAb.I_F13) ? new long[7] : null; // pzopt: loops=F13, squares of the 21 x 21 around with no container and no zombie: no draw there, no key
 
       for (int z = 0; z < 3; z++) {
          if (Rand.Next(2) == 0) {
             for (int x2 = sq.getX() - 10; x2 < sq.getX() + 10; x2++) {
-               isKeyIssued = this.addKeyToSquare2(sq, x2, crashed);
+               isKeyIssued = pzoptDull != null ? this.pzoptKeyToSquare2(sq, x2, crashed, pzoptDull) : this.addKeyToSquare2(sq, x2, crashed); // pzopt: loops=F13
                if (isKeyIssued) {
                   return true;
                }
             }
          } else {
             for (int x2 = sq.getX() + 10; x2 > sq.getX() - 10; x2--) {
-               isKeyIssued = this.addKeyToSquare2(sq, x2, crashed);
+               isKeyIssued = pzoptDull != null ? this.pzoptKeyToSquare2(sq, x2, crashed, pzoptDull) : this.addKeyToSquare2(sq, x2, crashed); // pzopt: loops=F13
                if (isKeyIssued) {
                   return true;
                }
@@ -1226,6 +1229,37 @@ public final class BaseVehicle
 
       return isKeyIssued;
    }
+
+   /** pzopt: loops=F13, addKeyToSquare2 that asks a square with nothing on it once, not in all three rounds. */
+   private boolean pzoptKeyToSquare2(IsoGridSquare sq, int x2, boolean crashed, long[] dull) { // pzopt: loops=F13
+      boolean up = Rand.Next(100) < 50; // pzopt: loops=F13
+      IsoCell cell = IsoWorld.instance.getCell(); // pzopt: loops=F13
+      int level = PZMath.fastfloor(this.getZ()); // pzopt: loops=F13
+      for (int i = 0; i < 20; i++) { // pzopt: loops=F13
+         int dy = up ? i - 10 : 10 - i; // pzopt: loops=F13
+         int at = (x2 - sq.getX() + 10) * 21 + dy + 10; // pzopt: loops=F13
+         if ((dull[at >> 6] & 1L << at) != 0L) { // pzopt: loops=F13
+            if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_F13, pzoptNoKeySpot(cell.getGridSquare(x2, sq.getY() + dy, level))); // pzopt: loops=F13
+            continue; // pzopt: loops=F13
+         } // pzopt: loops=F13
+         IsoGridSquare square = cell.getGridSquare(x2, sq.getY() + dy, level); // pzopt: loops=F13
+         if (pzoptNoKeySpot(square)) dull[at >> 6] |= 1L << at; // pzopt: loops=F13
+         else if (this.checkSquareForVehicleKeySpot(square, crashed)) return true; // pzopt: loops=F13
+      } // pzopt: loops=F13
+      return false; // pzopt: loops=F13
+   } // pzopt: loops=F13
+
+   private static boolean pzoptNoKeySpot(IsoGridSquare square) { // pzopt: loops=F13
+      if (square == null) return true; // pzopt: loops=F13
+      for (int i = square.getMovingObjects().size() - 1; i >= 0; i--) { // pzopt: loops=F13
+         if (square.getMovingObjects().get(i) instanceof IsoZombie) return false; // pzopt: loops=F13
+      } // pzopt: loops=F13
+      for (int i = square.getObjects().size() - 1; i >= 0; i--) { // pzopt: loops=F13
+         IsoObject obj = square.getObjects().get(i); // pzopt: loops=F13
+         if (obj == null || obj.container != null) return false; // pzopt: loops=F13
+      } // pzopt: loops=F13
+      return true; // pzopt: loops=F13
+   } // pzopt: loops=F13
 
    public boolean addKeyToSquare2(IsoGridSquare sq, int x2) {
       return this.addKeyToSquare2(sq, x2, false);
@@ -1597,7 +1631,7 @@ public final class BaseVehicle
          }
 
          this.models.clear();
-         this.pzoptModelsRev++; // pzopt: loops=F5
+         if (pzopt.LoopAb.F5) this.pzoptModelsRev++; // pzopt: loops=F5
          if (this.script != null) {
             this.scriptName = this.script.getFullName();
             BaseVehicle.Passenger[] oldPassengers = this.passengers;
@@ -1778,7 +1812,7 @@ public final class BaseVehicle
             }
 
             this.models.remove(i);
-            this.pzoptModelsRev++; // pzopt: loops=F5
+            if (pzopt.LoopAb.F5) this.pzoptModelsRev++; // pzopt: loops=F5
             if (this.createdModel) {
                ModelManager.instance.Remove(this);
                ModelManager.instance.addVehicle(this);
@@ -1802,7 +1836,7 @@ public final class BaseVehicle
          info.modelScript = ScriptManager.instance.getModelScript(modelScriptName);
          info.wheelIndex = part.getWheelIndex();
          this.models.add(info);
-         this.pzoptModelsRev++; // pzopt: loops=F5
+         if (pzopt.LoopAb.F5) this.pzoptModelsRev++; // pzopt: loops=F5
          if (this.createdModel) {
             ModelManager.instance.Remove(this);
             ModelManager.instance.addVehicle(this);
@@ -1843,15 +1877,16 @@ public final class BaseVehicle
 
    /** pzopt: loops=F5, the first model of a part from a map built once per change of the model list. */
    private BaseVehicle.ModelInfo pzoptInfoForPart(VehiclePart part) { // pzopt: loops=F5
-      if (this.pzoptByPartRev != this.pzoptModelsRev) { // pzopt: loops=F5
+      int rev = this.pzoptModelsRev; // pzopt: loops=F5
+      PzoptPartModels kept = this.pzoptByPart; // pzopt: loops=F5
+      if (kept == null || kept.rev != rev) { // pzopt: loops=F5
          java.util.IdentityHashMap<VehiclePart, BaseVehicle.ModelInfo> m = new java.util.IdentityHashMap<>(); // pzopt: loops=F5
          for (int i = 0; i < this.models.size(); i++) { // pzopt: loops=F5
             m.putIfAbsent(this.models.get(i).part, this.models.get(i)); // pzopt: loops=F5
          } // pzopt: loops=F5
-         this.pzoptByPart = m; // pzopt: loops=F5
-         this.pzoptByPartRev = this.pzoptModelsRev; // pzopt: loops=F5
+         this.pzoptByPart = kept = new PzoptPartModels(rev, m); // pzopt: loops=F5
       } // pzopt: loops=F5
-      return this.pzoptByPart.get(part); // pzopt: loops=F5
+      return kept.byPart.get(part); // pzopt: loops=F5
    } // pzopt: loops=F5
 
    private BaseVehicle.ModelInfo getModelInfoForPart(VehiclePart part) {
@@ -2059,6 +2094,7 @@ public final class BaseVehicle
       for (int i = 0; i < this.getPartCount(); i++) {
          VehiclePart part = this.getPartByIndex(i);
          if (part.getDoor() != null
+            && (!pzopt.LoopAb.on(pzopt.LoopAb.I_F14) || !part.getDoor().isLocked() || part.getDoor().isOpen()) // pzopt: loops=F14, a locked door needs no look at its name
             && (part.getId().contains("Left") || part.getId().contains("Right"))
             && (!part.getDoor().isLocked() || part.getDoor().isOpen())) {
             return true;
@@ -3061,6 +3097,18 @@ public final class BaseVehicle
       return out; // pzopt: loops=F1
    } // pzopt: loops=F1
 
+   /** pzopt: loops=B290, a zombie, or else a player or an animal (an animal is a player too, and is told once), or else nothing to do. */
+   private void pzoptTouched(IsoMovingObject object) { // pzopt: loops=B290
+      if (object instanceof IsoZombie zombie) { // pzopt: loops=B290
+         if (zombie.isProne()) { // pzopt: loops=B290
+            this.testCollisionWithProneCharacter(zombie, false, null); // pzopt: loops=B290
+         } // pzopt: loops=B290
+         zombie.setVehicle4TestCollision(this); // pzopt: loops=B290
+      } else if (object instanceof IsoPlayer player && (object instanceof IsoAnimal || object != this.getDriver())) { // pzopt: loops=B290
+         player.setVehicle4TestCollision(this); // pzopt: loops=B290
+      } // pzopt: loops=B290
+   } // pzopt: loops=B290
+
    public void breakingObjects() {
       boolean bCollideWithCharacters = this.shouldCollideWithCharacters();
       boolean bCollideWithObjects = this.shouldCollideWithObjects();
@@ -3070,6 +3118,7 @@ public final class BaseVehicle
          float radius = Math.max(ext.x / 2.0F, ext.z / 2.0F) + 0.3F + 1.0F;
          int radiusSq = (int)Math.ceil(radius);
          boolean pzoptFar = pzopt.LoopAb.on(pzopt.LoopAb.I_F1); // pzopt: loops=F1
+         boolean pzoptKinds = pzopt.LoopAb.on(pzopt.LoopAb.I_B290); // pzopt: loops=B290
          float pzoptReach = Math.max(ext.x / 2.0F, ext.z / 2.0F) + 0.3F + 1.0F; // pzopt: loops=F1, the radius testCollisionWithObject rejects by
 
          for (int yy = -radiusSq; yy < radiusSq; yy++) {
@@ -3110,6 +3159,10 @@ public final class BaseVehicle
                   if (bCollideWithCharacters) {
                      for (int i = 0; i < sq.getMovingObjects().size(); i++) {
                         IsoMovingObject object = sq.getMovingObjects().get(i);
+                        if (pzoptKinds) { // pzopt: loops=B290
+                           this.pzoptTouched(object); // pzopt: loops=B290
+                           continue; // pzopt: loops=B290
+                        } // pzopt: loops=B290
                         if (object instanceof IsoZombie zombie) {
                            if (zombie.isProne()) {
                               this.testCollisionWithProneCharacter(zombie, false, null);
@@ -3776,9 +3829,18 @@ public final class BaseVehicle
       }
    }
 
+   /** pzopt: loops=J18, PZArrayUtil.contains(E[], Predicate) with the test written out (first enabled impulse, from the start). */
+   private boolean pzoptAnySquishImpulse() { // pzopt: loops=J18
+      BaseVehicle.VehicleImpulse[] all = this.impulsesFromSquishedBodies; // pzopt: loops=J18
+      for (int i = 0; i < all.length; i++) { // pzopt: loops=J18
+         if (all[i] != null && all[i].enable) return true; // pzopt: loops=J18
+      } // pzopt: loops=J18
+      return false; // pzopt: loops=J18
+   } // pzopt: loops=J18
+
    public void applyAllImpulsesFromProneCharacters() {
       if ((!GameClient.client || this.hasAuthorization(GameClient.connection)) && !GameServer.server) {
-         boolean hasImpulse = PZArrayUtil.contains(this.impulsesFromSquishedBodies, impulse -> impulse != null && impulse.enable);
+         boolean hasImpulse = pzopt.LoopAb.on(pzopt.LoopAb.I_J18) ? this.pzoptAnySquishImpulse() : PZArrayUtil.contains(this.impulsesFromSquishedBodies, impulse -> impulse != null && impulse.enable); // pzopt: loops=J18
          if (hasImpulse) {
             Vector3f force = TL_vector3f_pool.get().alloc().set(0.0F, 0.0F, 0.0F);
             Vector3f torque = TL_vector3f_pool.get().alloc().set(0.0F, 0.0F, 0.0F);
@@ -4587,7 +4649,7 @@ public final class BaseVehicle
                rotateYZ = -1;
             }
 
-            boolean pzoptAttached = modelInfo.wheelIndex == -1 // pzopt: loops=X1, placed on its parent's model: worked out every time
+            boolean pzoptAttached = pzoptXf != null && modelInfo.wheelIndex == -1 // pzopt: loops=X1, placed on its parent's model: worked out every time
                && modelInfo.part != null // pzopt: loops=X1
                && modelInfo.part.scriptPart != null // pzopt: loops=X1
                && modelInfo.part.scriptPart.parent != null // pzopt: loops=X1
@@ -4610,7 +4672,7 @@ public final class BaseVehicle
                } // pzopt: loops=X1
                continue; // pzopt: loops=X1
             } // pzopt: loops=X1
-            if (modelInfo.pzoptXf != null) modelInfo.pzoptXf.lose(); // pzopt: loops=X1
+            if (pzopt.LoopAb.X1 && modelInfo.pzoptXf != null) modelInfo.pzoptXf.lose(); // pzopt: loops=X1
             if (pzoptXf == null || !pzoptAttached) // pzopt: loops=X1, an attached part does not read it
             modelRotQ.rotationXYZ(
                modelRotate.x * (float) (Math.PI / 180.0),
@@ -5661,6 +5723,17 @@ public final class BaseVehicle
       }
    }
 
+   /** pzopt: loops=G12, the two boxes lie apart along x or y by more than a square, however the bodies are turned (no corner is farther from the origin than offset plus half the box). */
+   private static boolean pzoptApart(BaseVehicle a, Vector3f extA, Vector3f comA, BaseVehicle b, Vector3f extB, Vector3f comB) { // pzopt: loops=G12
+      if (!(extA.x > 0.1F && extA.z > 0.1F && extB.x > 0.1F && extB.z > 0.1F && a.jniTransform.basis.m11 > 0.5F && b.jniTransform.basis.m11 > 0.5F)) return false; // pzopt: loops=G12, a flat shape (no size, or a car on its side) answers true from anywhere on its line
+      float reach = 1.0F + pzoptSpan(extA, comA) + pzoptSpan(extB, comB); // pzopt: loops=G12
+      return Math.abs(a.jniTransform.origin.x - b.jniTransform.origin.x) > reach || Math.abs(a.jniTransform.origin.z - b.jniTransform.origin.z) > reach; // pzopt: loops=G12
+   } // pzopt: loops=G12
+
+   private static float pzoptSpan(Vector3f ext, Vector3f com) { // pzopt: loops=G12
+      return Math.abs(com.x) + Math.abs(com.z) + 0.5F * (Math.abs(ext.x) + Math.abs(ext.z)); // pzopt: loops=G12
+   } // pzopt: loops=G12
+
    public boolean testCollisionWithVehicle(BaseVehicle obj) {
       VehicleScript thisScript = this.script;
       if (thisScript == null) {
@@ -5687,6 +5760,8 @@ public final class BaseVehicle
          Vector3f extOther = objScript.getExtents();
          Vector3f comOther = objScript.getCenterOfMassOffset();
          Vector3f worldPos = BaseVehicle.L_testCollisionWithVehicle.worldPos;
+         boolean pzoptApart = pzopt.LoopAb.on(pzopt.LoopAb.I_G12) && pzoptApart(this, extThis, comThis, obj, extOther, comOther); // pzopt: loops=G12
+         if (pzoptApart && !pzopt.LoopCheck.ON) return false; // pzopt: loops=G12
          float scale = 0.5F;
          this.getWorldPos(comThis.x + extThis.x * 0.5F, 0.0F, comThis.z + extThis.z * 0.5F, worldPos, thisScript);
          testVecs1[0].set(worldPos.x, worldPos.y);
@@ -5704,6 +5779,7 @@ public final class BaseVehicle
          testVecs2[2].set(worldPos.x, worldPos.y);
          obj.getWorldPos(comOther.x + extOther.x * 0.5F, 0.0F, comOther.z - extOther.z * 0.5F, worldPos, objScript);
          testVecs2[3].set(worldPos.x, worldPos.y);
+         if (pzoptApart) pzopt.LoopCheck.count(pzopt.LoopAb.I_G12, !QuadranglesIntersection.IsQuadranglesAreIntersected(testVecs1, testVecs2)); // pzopt: devLoopCheck
          return QuadranglesIntersection.IsQuadranglesAreIntersected(testVecs1, testVecs2);
       } else {
          return false;
@@ -8491,6 +8567,31 @@ public final class BaseVehicle
    public void setZone(String name) {
       this.respawnZone = name;
    }
+
+   /** pzopt: loops=B275, the character's place in the car's frame, as isInArea works it out for each area again. */
+   public Vector3f pzoptLocalOf(IsoGameCharacter chr) { // pzopt: loops=B275
+      return this.getLocalPos(chr.getX(), chr.getY(), this.getZ(), new Vector3f()); // pzopt: loops=B275
+   } // pzopt: loops=B275
+
+   /** pzopt: loops=B275, isInArea with the character's place in the car's frame already at hand. */
+   public boolean pzoptInArea(String areaId, Vector3f localPos, IsoGameCharacter chr) { // pzopt: loops=B275
+      Area area = this.getScript().getAreaById(areaId); // pzopt: loops=B275
+      boolean inside = false; // pzopt: loops=B275
+      if (area != null) { // pzopt: loops=B275
+         Vector2 vector2 = Vector2ObjectPool.get().alloc(); // pzopt: loops=B275
+         Vector2 center = this.areaPositionLocal(area, vector2); // pzopt: loops=B275
+         if (center != null) { // pzopt: loops=B275
+            float minX = center.x - area.w / 2.0F; // pzopt: loops=B275
+            float minY = center.y - area.h / 2.0F; // pzopt: loops=B275
+            float maxX = center.x + area.w / 2.0F; // pzopt: loops=B275
+            float maxY = center.y + area.h / 2.0F; // pzopt: loops=B275
+            inside = localPos.x >= minX && localPos.x < maxX && localPos.z >= minY && localPos.z < maxY; // pzopt: loops=B275
+         } // pzopt: loops=B275
+         Vector2ObjectPool.get().release(vector2); // pzopt: loops=B275
+      } // pzopt: loops=B275
+      if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_B275, inside == this.isInArea(areaId, chr)); // pzopt: loops=B275
+      return inside; // pzopt: loops=B275
+   } // pzopt: loops=B275
 
    public boolean isInArea(String areaId, IsoGameCharacter chr) {
       if (chr == null) {
@@ -11729,12 +11830,19 @@ public final class BaseVehicle
       return side.contains("Left") && this.leftSideFuel() ? true : side.contains("Right") && this.rightSideFuel();
    }
 
+   private void pzoptCheckSide(VehiclePart part, String side, boolean gas) { // pzopt: devLoopCheck, loops=F14
+      pzopt.LoopCheck.count(pzopt.LoopAb.I_F14, (gas || part.getId().contains(side)) == (part.getId().contains(side) || this.isGasTakeSide(side))); // pzopt: devLoopCheck, loops=F14
+   } // pzopt: devLoopCheck, loops=F14
+
    private VehiclePart getWeightedRandomSidePart(String side) {
       ArrayList<BaseVehicle.WeightedVehiclePart> activeVehiclePartList = new ArrayList<>();
 
+      boolean pzoptSide = pzopt.LoopAb.on(pzopt.LoopAb.I_F14); // pzopt: loops=F14
+      boolean pzoptGas = pzoptSide && this.getPartCount() > 0 && this.isGasTakeSide(side); // pzopt: loops=F14, the script's answer, the same for every part
       for (int i = 0; i < this.getPartCount(); i++) {
          VehiclePart part = this.getPartByIndex(i);
-         if (part.getId().contains(side) || this.isGasTakeSide(side)) {
+         if (pzoptSide && pzopt.LoopCheck.ON) this.pzoptCheckSide(part, side, pzoptGas); // pzopt: devLoopCheck, loops=F14
+         if (pzoptSide ? pzoptGas || part.getId().contains(side) : part.getId().contains(side) || this.isGasTakeSide(side)) { // pzopt: loops=F14
             this.buildVehiclePartList(part.getId(), 1.0F, activeVehiclePartList);
          }
       }

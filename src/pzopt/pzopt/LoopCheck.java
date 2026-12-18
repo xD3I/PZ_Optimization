@@ -45,6 +45,27 @@ public final class LoopCheck {
       count(id, difference <= most);
    }
 
+   private static final int[] CALLS = new int[N]; // round 11 visit checks: a plain counter per item, a lost count only moves a sample
+
+   /** Round 11: a visit check of item {@code id} is due (every 64th call while devLoopCheck is on). */
+   public static boolean due(int id) {
+      return ON && (++CALLS[id] & 63) == 0;
+   }
+
+   /** Round 11: one more element in a running hash of a walk's visits (identity and order). */
+   public static long mix(long hash, Object o) {
+      return hash * 0x9E3779B97F4A7C15L + System.identityHashCode(o) + 1L;
+   }
+
+   /** Round 11: the visits of the game's iterator over {@code it}, as {@link #mix} folds them (the count in the low bits is not needed: the order is). */
+   public static long iterated(Iterable<?> it) {
+      long h = 0L;
+      for (Object o : it) {
+         h = mix(h, o);
+      }
+      return h;
+   }
+
    static double largest(int id) {
       return Double.longBitsToDouble(LARGEST.get(id));
    }

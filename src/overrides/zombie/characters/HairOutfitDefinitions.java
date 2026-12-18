@@ -83,7 +83,7 @@ public final class HairOutfitDefinitions {
    } // pzopt: loops=L29
 
    private void init() {
-      this.pzoptIndex = null; // pzopt: loops=L29
+      if (pzopt.LoopAb.L29) this.pzoptIndex = null; // pzopt: loops=L29
       this.haircutDefinition.clear();
       this.outfitDefinition.clear();
       KahluaTableImpl definition = (KahluaTableImpl)LuaManager.env.rawget("HairOutfitDefinitions");

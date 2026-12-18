@@ -628,6 +628,9 @@ public final class IsoGridSquare {
       }
    }
 
+   public pzopt.RoomMark pzoptRoomMark; // pzopt: loops=G3, the mark of the room list that holds this square
+   public int pzoptRoomAt; // pzopt: loops=G3, its place when it was added; removals only move it down
+
    public IsoPuddlesGeometry getPuddles() {
       if (this.puddles == null) {
          try {
@@ -689,7 +692,35 @@ public final class IsoGridSquare {
       return this.x >= x && this.y >= y && this.x < x + w && this.y < y + h;
    }
 
+   private static final int[] pzoptDx = {0, -1, -1, -1, 0, 1, 1, 1}, pzoptDy = {-1, -1, 0, 1, 1, 1, 0, -1}; // pzopt: loops=B75, IsoDirections in its order, read only
+
+   /** pzopt: loops=B75, the eight neighbours of a square that is not on its chunk's edge come from the chunk itself, when that is the chunk the cell would look in. */
+   private boolean pzoptGridNav() { // pzopt: loops=B75
+      IsoChunk c = this.chunk; // pzopt: loops=B75
+      int lx = this.x & 7, ly = this.y & 7; // pzopt: loops=B75
+      if (c == null || lx == 0 || lx == 7 || ly == 0 || ly == 7 || this.z < -32 || this.z > 31 || GameServer.server || IsoPlayer.numPlayers != 1) return false; // pzopt: loops=B75
+      IsoChunkMap map = IsoWorld.instance.currentCell.chunkMap[0]; // pzopt: loops=B75
+      if (map.ignore || map.getChunkForGridSquare(this.x, this.y) != c) return false; // pzopt: loops=B75
+      IsoGridSquare[] nav = this.nav; // pzopt: loops=B75
+      for (int i = 0; i < 8; i++) { // pzopt: loops=B75
+         IsoGridSquare square = c.getGridSquare(lx + pzoptDx[i], ly + pzoptDy[i], this.z); // pzopt: loops=B75
+         nav[i] = square; // pzopt: loops=B75
+         if (square != null) square.nav[i + 4 & 7] = this; // pzopt: loops=B75
+      } // pzopt: loops=B75
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=B75
+         boolean same = true; // pzopt: loops=B75
+         for (int i = 0; i < 8; i++) { // pzopt: loops=B75
+            IsoDirections dir = DIRECTIONS[i]; // pzopt: loops=B75
+            IsoGridSquare square = cellGetSquare.getGridSquare(this.x + dir.dx(), this.y + dir.dy(), this.z); // pzopt: loops=B75
+            same &= square == this.getAdjacentSquare(dir) && (square == null || square.getAdjacentSquare(dir.Rot180()) == this); // pzopt: loops=B75
+         } // pzopt: loops=B75
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_B75, same); // pzopt: loops=B75
+      } // pzopt: loops=B75
+      return true; // pzopt: loops=B75
+   } // pzopt: loops=B75
+
    public IsoGridSquare doGridNav(IsoGridSquare.GetSquare getter) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B75) && getter == cellGetSquare && this.pzoptGridNav()) return this; // pzopt: loops=B75
       for (int i = 0; i < DIRECTIONS.length; i++) {
          IsoDirections dir = DIRECTIONS[i];
          IsoGridSquare square = getter.getGridSquare(this.x + dir.dx(), this.y + dir.dy(), this.z);
@@ -1105,11 +1136,13 @@ public final class IsoGridSquare {
    }
 
    public boolean hasBlockedDoor(GridSquareEdgeFacingDirection facingDirection) {
-      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L59) && pzoptWithout(this.objects, IsoDoor.class) && pzoptWithout(this.objects, IsoThumpable.class)) { // pzopt: loops=L59
-         return false; // pzopt: loops=L59
-      } // pzopt: loops=L59
+      if (pzopt.LoopAb.L59 && this.pzoptNoDoor()) return false; // pzopt: loops=L59
       return this.findObject(IsoObject.class, IsoGridSquare::isBlockedDoor, facingDirection) != null;
    }
+
+   private boolean pzoptNoDoor() { // pzopt: loops=L59
+      return pzopt.LoopAb.on(pzopt.LoopAb.I_L59) && pzoptWithout(this.objects, IsoDoor.class) && pzoptWithout(this.objects, IsoThumpable.class); // pzopt: loops=L59
+   } // pzopt: loops=L59
 
    public IsoCurtain getCurtain(IsoObjectType curtainType) {
       for (int i = 0; i < this.getSpecialObjects().size(); i++) {
@@ -3352,8 +3385,12 @@ public final class IsoGridSquare {
                         continue;
                      }
 
-                     String[] splitString = type.split("_");
-                     if ((
+                     boolean pzoptYoung = pzopt.LoopAb.on(pzopt.LoopAb.I_G10) // pzopt: loops=G10, the last two tests first: most items are not due, and the name is taken apart only for the others
+                        && (worldItem.isIgnoreRemoveSandbox() || !(GameTime.instance.getWorldAgeHours() > worldItem.dropTime + SandboxOptions.instance.hoursForWorldItemRemoval.getValue())); // pzopt: loops=G10
+                     boolean pzoptSkip = pzoptYoung && !pzopt.LoopCheck.ON; // pzopt: loops=G10
+                     String[] splitString = pzoptSkip ? null : type.split("_"); // pzopt: loops=G10
+                     if (pzoptYoung && pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_G10, true); // pzopt: devLoopCheck, a young item that is removed counts as different below
+                     if (!pzoptSkip && ( // pzopt: loops=G10
                            worldItem.dropTime > -1.0
                                  && SandboxOptions.instance.hoursForWorldItemRemoval.getValue() > 0.0
                                  && (
@@ -3369,6 +3406,7 @@ public final class IsoGridSquare {
                         )
                         && !worldItem.isIgnoreRemoveSandbox()
                         && GameTime.instance.getWorldAgeHours() > worldItem.dropTime + SandboxOptions.instance.hoursForWorldItemRemoval.getValue()) {
+                        if (pzoptYoung) pzopt.LoopCheck.count(pzopt.LoopAb.I_G10, false); // pzopt: devLoopCheck
                         continue;
                      }
                   }

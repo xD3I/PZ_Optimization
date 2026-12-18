@@ -667,7 +667,41 @@ public class Zone {
       return (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
    }
 
-   Zone.PolygonHit isPointInPolygon_WindingNumber(float x, float y, int flags) {
+   /** pzopt: loops=B565, how often the closed line winds round the point: the end of an edge is the start of the next, nothing is read twice. Whole points only. */
+   private int pzoptWinding(float x, float y, float[] outline) { // pzopt: loops=B565
+      int n = outline != null ? outline.length : this.points.size(); // pzopt: loops=B565
+      float x1 = outline != null ? outline[0] : this.points.getQuick(0); // pzopt: loops=B565
+      float y1 = outline != null ? outline[1] : this.points.getQuick(1); // pzopt: loops=B565
+      float x0 = x1, y0 = y1; // pzopt: loops=B565
+      int wn = 0; // pzopt: loops=B565
+      for (int i = 2; i <= n; i += 2) { // pzopt: loops=B565
+         float x2 = i == n ? x0 : outline != null ? outline[i] : this.points.getQuick(i); // pzopt: loops=B565
+         float y2 = i == n ? y0 : outline != null ? outline[i + 1] : this.points.getQuick(i + 1); // pzopt: loops=B565
+         if (y1 <= y) { // pzopt: loops=B565
+            if (y2 > y && this.isLeft(x1, y1, x2, y2, x, y) > 0.0F) wn++; // pzopt: loops=B565
+         } else if (y2 <= y && this.isLeft(x1, y1, x2, y2, x, y) < 0.0F) { // pzopt: loops=B565
+            wn--; // pzopt: loops=B565
+         } // pzopt: loops=B565
+         x1 = x2; // pzopt: loops=B565
+         y1 = y2; // pzopt: loops=B565
+      } // pzopt: loops=B565
+      return wn; // pzopt: loops=B565
+   } // pzopt: loops=B565
+
+   private Zone.PolygonHit pzoptInside(float x, float y, float[] outline) { // pzopt: loops=B565
+      Zone.PolygonHit hit = this.pzoptWinding(x, y, outline) == 0 ? Zone.PolygonHit.Outside : Zone.PolygonHit.Inside; // pzopt: loops=B565
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=B565
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_B565, hit == (outline == null ? this.pzoptStockInPolygon(x, y) : this.pzoptStockInPolyline(x, y, outline))); // pzopt: loops=B565
+      } // pzopt: loops=B565
+      return hit; // pzopt: loops=B565
+   } // pzopt: loops=B565
+
+   Zone.PolygonHit isPointInPolygon_WindingNumber(float x, float y, int flags) { // pzopt: loops=B565
+      int n = this.points.size(); // pzopt: loops=B565
+      return n >= 2 && (n & 1) == 0 && pzopt.LoopAb.on(pzopt.LoopAb.I_B565) ? this.pzoptInside(x, y, null) : this.pzoptStockInPolygon(x, y); // pzopt: loops=B565
+   } // pzopt: loops=B565
+
+   private Zone.PolygonHit pzoptStockInPolygon(float x, float y) { // pzopt: loops=B565, the game's body
       int wn = 0;
 
       for (int i = 0; i < this.points.size(); i += 2) {
@@ -687,12 +721,16 @@ public class Zone {
       return wn == 0 ? Zone.PolygonHit.Outside : Zone.PolygonHit.Inside;
    }
 
-   Zone.PolygonHit isPointInPolyline_WindingNumber(float x, float y, int flags) {
-      int wn = 0;
-      float[] points = this.polylineOutlinePoints;
-      if (points == null) {
-         return Zone.PolygonHit.Outside;
-      }
+   Zone.PolygonHit isPointInPolyline_WindingNumber(float x, float y, int flags) { // pzopt: loops=B565
+      float[] points = this.polylineOutlinePoints; // pzopt: loops=B565
+      if (points == null) { // pzopt: loops=B565
+         return Zone.PolygonHit.Outside; // pzopt: loops=B565
+      } // pzopt: loops=B565
+      return points.length >= 2 && (points.length & 1) == 0 && pzopt.LoopAb.on(pzopt.LoopAb.I_B565) ? this.pzoptInside(x, y, points) : this.pzoptStockInPolyline(x, y, points); // pzopt: loops=B565
+   } // pzopt: loops=B565
+
+   private Zone.PolygonHit pzoptStockInPolyline(float x, float y, float[] points) { // pzopt: loops=B565, the game's body
+      int wn = 0; // pzopt: loops=B565
 
       for (int i = 0; i < points.length; i += 2) {
          float x1 = points[i];

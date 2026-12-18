@@ -186,8 +186,13 @@ public final class AnimationPlayer extends PooledObject {
                }
 
                this.skinningData = skinningData;
+               if (pzopt.LoopAb.on(pzopt.LoopAb.I_K24)) { // pzopt: loops=K24, Lambda.forEachFrom(PZArrayUtil::forEach, ...) written out: no capture stack, no pooled consumer; the count read once, as PZArrayUtil.forEach(List)
+                  for (int pzoptI = 0, pzoptN = this.reparentedBoneBindings.size(); pzoptI < pzoptN; pzoptI++) this.reparentedBoneBindings.get(pzoptI).setSkinningData(this.skinningData); // pzopt: loops=K24
+                  for (int pzoptI = 0, pzoptN = this.twistBones.size(); pzoptI < pzoptN; pzoptI++) this.twistBones.get(pzoptI).setSkinningData(this.skinningData); // pzopt: loops=K24
+               } else { // pzopt: loops=K24
                Lambda.forEachFrom(PZArrayUtil::forEach, this.reparentedBoneBindings, this.skinningData, AnimationBoneBindingPair::setSkinningData);
                Lambda.forEachFrom(PZArrayUtil::forEach, this.twistBones, this.skinningData, AnimationBoneBinding::setSkinningData);
+               } // pzopt: loops=K24
                if (this.counterRotationBone != null) {
                   this.counterRotationBone.setSkinningData(this.skinningData);
                }
@@ -1380,13 +1385,22 @@ public final class AnimationPlayer extends PooledObject {
       }
    }
 
+   /** pzopt: loops=J8, PZArrayUtil.indexOf(List, S, BiPredicate) with AnimationBoneBinding.isBoneName called directly (size read every step). */
+   private int pzoptTwistIndex(String boneName) { // pzopt: loops=J8
+      for (int i = 0; i < this.twistBones.size(); i++) { // pzopt: loops=J8
+         if (this.twistBones.get(i).isBoneName(boneName)) return i; // pzopt: loops=J8
+      } // pzopt: loops=J8
+      return -1; // pzopt: loops=J8
+   } // pzopt: loops=J8
+
    private void updateTwistBoneInternal() {
       if (!this.twistBones.isEmpty()) {
          if (!DebugOptions.instance.character.debug.animate.noBoneTwists.getValue()) {
             if (this.characterAllowsTwist) {
                int count = this.twistBones.size();
                int headBoneIdx = count - 1;
-               int shoulderBoneIdx = PZArrayUtil.indexOf(this.twistBones, "Bip01_Spine1", AnimationBoneBinding::isBoneName);
+               int shoulderBoneIdx = pzopt.LoopAb.on(pzopt.LoopAb.I_J8) ? this.pzoptTwistIndex("Bip01_Spine1") : PZArrayUtil.indexOf(this.twistBones, "Bip01_Spine1", AnimationBoneBinding::isBoneName); // pzopt: loops=J8
+               if (pzopt.LoopAb.on(pzopt.LoopAb.I_J8) && pzopt.LoopCheck.due(pzopt.LoopAb.I_J8)) pzopt.LoopCheck.count(pzopt.LoopAb.I_J8, shoulderBoneIdx == PZArrayUtil.indexOf(this.twistBones, "Bip01_Spine1", AnimationBoneBinding::isBoneName)); // pzopt: devLoopCheck
                if (shoulderBoneIdx < 0) {
                   shoulderBoneIdx = headBoneIdx - 2;
                }

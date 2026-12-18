@@ -723,7 +723,11 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
          for (int cx = cellX - 1; cx <= cellX + 1; cx++) {
             IsoMetaCell metaCell = metaGrid.getCellData(cx, cy);
             if (metaCell != null && metaCell.info != null) {
-               for (BuildingDef buildingDef : metaCell.buildings) {
+               java.util.ArrayList<BuildingDef> pzoptBuildings = metaCell.buildings; // pzopt: loops=J16
+               boolean pzoptIndexed = pzopt.LoopAb.on(pzopt.LoopAb.I_J16); // pzopt: loops=J16, by index: the body only reads, and the list changes on the game thread only
+               java.util.Iterator<BuildingDef> pzoptIt = pzoptIndexed ? null : pzoptBuildings.iterator(); // pzopt: loops=J16
+               for (int pzoptI = 0, pzoptN = pzoptIndexed ? pzoptBuildings.size() : 0; pzoptIndexed ? pzoptI < pzoptN : pzoptIt.hasNext(); pzoptI++) { // pzopt: loops=J16
+                  BuildingDef buildingDef = pzoptIndexed ? pzoptBuildings.get(pzoptI) : pzoptIt.next(); // pzopt: loops=J16
                   float dx = Math.abs(px - buildingDef.x);
                   dx = Math.min(dx, Math.abs(px - buildingDef.x2));
                   float dy = Math.abs(py - buildingDef.y);

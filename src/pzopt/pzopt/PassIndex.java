@@ -92,6 +92,14 @@ public final class PassIndex {
       source = chunks;
    }
 
+   /** The world was left: hold none of its chunks. */
+   public static void clear() {
+      source = null;
+      for (ArrayList<IsoChunk> l : level) l.clear();
+      corpses.clear();
+      items.clear();
+   }
+
    /** After the last pass: the lists are not used until the next build (which empties them). */
    public static void end() {
       source = null;

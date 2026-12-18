@@ -203,14 +203,41 @@ public final class IndieGL {
    }
 
    public static <T1> void bindShader(Shader shader, T1 val1, ICallback<T1> invoker) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_K19)) { // pzopt: loops=K19, Lambda.capture + stack.invoker written out: push, the callback with the same value, pop in finally
+         pushShader(shader); // pzopt: loops=K19
+         try { // pzopt: loops=K19
+            invoker.accept(val1); // pzopt: loops=K19
+         } finally { // pzopt: loops=K19
+            popShader(shader); // pzopt: loops=K19
+         } // pzopt: loops=K19
+         return; // pzopt: loops=K19
+      } // pzopt: loops=K19
       Lambda.capture(shader, val1, invoker, (stack, lShader, lVal1, lInvoker) -> bindShader(lShader, stack.invoker(lVal1, lInvoker)));
    }
 
    public static <T1, T2> void bindShader(Shader shader, T1 val1, T2 val2, zombie.util.lambda.Invokers.Params2.ICallback<T1, T2> invoker) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_K19)) { // pzopt: loops=K19
+         pushShader(shader); // pzopt: loops=K19
+         try { // pzopt: loops=K19
+            invoker.accept(val1, val2); // pzopt: loops=K19
+         } finally { // pzopt: loops=K19
+            popShader(shader); // pzopt: loops=K19
+         } // pzopt: loops=K19
+         return; // pzopt: loops=K19
+      } // pzopt: loops=K19
       Lambda.capture(shader, val1, val2, invoker, (stack, lShader, lVal1, lVal2, lInvoker) -> bindShader(lShader, stack.invoker(lVal1, lVal2, lInvoker)));
    }
 
    public static <T1, T2, T3> void bindShader(Shader shader, T1 val1, T2 val2, T3 val3, zombie.util.lambda.Invokers.Params3.ICallback<T1, T2, T3> invoker) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_K19)) { // pzopt: loops=K19, the IsoGridSquare cutaway shader path (DoCutawayShaderSprite)
+         pushShader(shader); // pzopt: loops=K19
+         try { // pzopt: loops=K19
+            invoker.accept(val1, val2, val3); // pzopt: loops=K19
+         } finally { // pzopt: loops=K19
+            popShader(shader); // pzopt: loops=K19
+         } // pzopt: loops=K19
+         return; // pzopt: loops=K19
+      } // pzopt: loops=K19
       Lambda.capture(
          shader,
          val1,
@@ -224,6 +251,15 @@ public final class IndieGL {
    public static <T1, T2, T3, T4> void bindShader(
       Shader shader, T1 val1, T2 val2, T3 val3, T4 val4, zombie.util.lambda.Invokers.Params4.ICallback<T1, T2, T3, T4> invoker
    ) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_K19)) { // pzopt: loops=K19
+         pushShader(shader); // pzopt: loops=K19
+         try { // pzopt: loops=K19
+            invoker.accept(val1, val2, val3, val4); // pzopt: loops=K19
+         } finally { // pzopt: loops=K19
+            popShader(shader); // pzopt: loops=K19
+         } // pzopt: loops=K19
+         return; // pzopt: loops=K19
+      } // pzopt: loops=K19
       Lambda.capture(
          shader,
          val1,

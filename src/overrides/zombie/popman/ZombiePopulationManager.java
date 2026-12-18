@@ -381,9 +381,11 @@ public final class ZombiePopulationManager {
             } // pzopt
 
             for (int z = chunk.minLevel; z <= chunk.maxLevel; z++) {
+               IsoGridSquare[] pzoptLevel = pzopt.LoopAb.on(pzopt.LoopAb.I_B507) ? chunk.squares[chunk.squaresIndexOfLevel(z)] : null; // pzopt: loops=B507, the level's own array; nothing in here adds a level
                for (int y = 0; y < 8; y++) {
                   for (int x = 0; x < 8; x++) {
-                     IsoGridSquare sq = chunk.getGridSquare(x, y, z);
+                     IsoGridSquare sq = pzoptLevel != null ? pzoptLevel[y * 8 + x] : chunk.getGridSquare(x, y, z); // pzopt: loops=B507
+                     if (pzopt.LoopCheck.ON && pzoptLevel != null) pzopt.LoopCheck.count(pzopt.LoopAb.I_B507, sq == chunk.getGridSquare(x, y, z)); // pzopt: devLoopCheck
                      if (sq != null && !sq.getMovingObjects().isEmpty()) {
                         for (int i = 0; i < sq.getMovingObjects().size(); i++) {
                            IsoMovingObject mo = (IsoMovingObject)sq.getMovingObjects().get(i);

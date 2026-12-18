@@ -53,6 +53,7 @@ public final class FBORenderShadows {
    public void clear() {
       this.shadowPool.releaseAll(this.shadows);
       this.shadows.clear();
+      if (pzopt.LoopAb.B418) this.pzoptEmptyLevels(true); // pzopt: loops=B418
       this.dropShadow = Texture.getSharedTexture("media/textures/NewShadow.png");
    }
 
@@ -225,13 +226,61 @@ public final class FBORenderShadows {
       return z2 == -1.0F ? z : PZMath.fastfloor(z) + z2;
    }
 
-   public void renderMain(int z) {
-      FBORenderShadows.Drawer drawer = (FBORenderShadows.Drawer)this.drawerPool.alloc();
-      drawer.shadows.clear();
+   // pzopt: loops=B418. The shadows added since the last level are laid out by their level in one walk, in the order they were
+   // added, and a level takes its list. A level outside -32..31 is never drawn: such a shadow is dropped here instead of at the end. Game thread. // pzopt: loops=B418
+   @SuppressWarnings("unchecked") // pzopt: loops=B418
+   private final ArrayList<FBORenderShadows.Shadow>[] pzoptLevels = pzopt.LoopAb.B418 ? new ArrayList[64] : null; // pzopt: loops=B418
+   private long pzoptFilled; // pzopt: loops=B418, the levels whose list is not empty
+   private ArrayList<FBORenderShadows.Shadow> pzoptGame; // pzopt: devLoopCheck, the list the game would hold now
 
-      boolean pzoptOnce = pzopt.LoopAb.on(pzopt.LoopAb.I_D1); // pzopt: loops=D1
+   private void pzoptTake(int z, ArrayList<FBORenderShadows.Shadow> to) { // pzopt: loops=B418
+      ArrayList<FBORenderShadows.Shadow> all = this.shadows; // pzopt: loops=B418
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=B418
+         if (this.pzoptGame == null) this.pzoptGame = new ArrayList<>(); // pzopt: loops=B418
+         this.pzoptGame.addAll(all); // pzopt: loops=B418
+      } // pzopt: loops=B418
+      for (int i = 0, n = all.size(); i < n; i++) { // pzopt: loops=B418
+         FBORenderShadows.Shadow shadow = all.get(i); // pzopt: loops=B418
+         int level = PZMath.fastfloor(shadow.oz); // pzopt: loops=B418
+         if (level >= -32 && level < 32) { // pzopt: loops=B418
+            ArrayList<FBORenderShadows.Shadow> list = this.pzoptLevels[level + 32]; // pzopt: loops=B418
+            if (list == null) this.pzoptLevels[level + 32] = list = new ArrayList<>(); // pzopt: loops=B418
+            list.add(shadow); // pzopt: loops=B418
+            this.pzoptFilled |= 1L << level + 32; // pzopt: loops=B418
+         } // pzopt: loops=B418
+      } // pzopt: loops=B418
+      all.clear(); // pzopt: loops=B418
+      if (z >= -32 && z < 32 && (this.pzoptFilled >>> z + 32 & 1L) != 0L) { // pzopt: loops=B418
+         to.addAll(this.pzoptLevels[z + 32]); // pzopt: loops=B418
+         this.pzoptLevels[z + 32].clear(); // pzopt: loops=B418
+         this.pzoptFilled &= ~(1L << z + 32); // pzopt: loops=B418
+      } // pzopt: loops=B418
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=B418
+         ArrayList<FBORenderShadows.Shadow> game = new ArrayList<>(); // pzopt: loops=B418
+         for (int i = 0; i < this.pzoptGame.size(); i++) { // pzopt: loops=B418
+            if (PZMath.fastfloor(this.pzoptGame.get(i).oz) == z) { // pzopt: loops=B418
+               game.add(this.pzoptGame.get(i)); // pzopt: loops=B418
+               this.pzoptGame.remove(i--); // pzopt: loops=B418
+            } // pzopt: loops=B418
+         } // pzopt: loops=B418
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_B418, game.equals(to)); // pzopt: loops=B418
+      } // pzopt: loops=B418
+   } // pzopt: loops=B418
+
+   private void pzoptEmptyLevels(boolean release) { // as the game's list at the same place: given back to the pool at the start of a frame, forgotten at its end // pzopt: loops=B418
+      for (long m = this.pzoptFilled; m != 0L; m &= m - 1L) { // pzopt: loops=B418
+         ArrayList<FBORenderShadows.Shadow> list = this.pzoptLevels[Long.numberOfTrailingZeros(m)]; // pzopt: loops=B418
+         if (release) this.shadowPool.releaseAll(list); // pzopt: loops=B418
+         list.clear(); // pzopt: loops=B418
+      } // pzopt: loops=B418
+      this.pzoptFilled = 0L; // pzopt: loops=B418
+      if (this.pzoptGame != null) this.pzoptGame.clear(); // pzopt: loops=B418
+   } // pzopt: loops=B418
+
+   /** pzopt: loops=D1, what stays closes up in one pass. */
+   private void pzoptOnePass(int z, FBORenderShadows.Drawer drawer) { // pzopt: loops=D1
       ArrayList<FBORenderShadows.Shadow> pzoptTaken = null, pzoptLeft = null; // pzopt: devLoopCheck, loops=D1: what the game's walk takes and leaves
-      if (pzoptOnce && pzopt.LoopCheck.ON) { // pzopt: devLoopCheck
+      if (pzopt.LoopCheck.ON) { // pzopt: devLoopCheck
          pzoptTaken = new ArrayList<>(); // pzopt: devLoopCheck
          pzoptLeft = new ArrayList<>(this.shadows); // pzopt: devLoopCheck
          for (int i = 0; i < pzoptLeft.size(); i++) { // pzopt: devLoopCheck
@@ -241,7 +290,7 @@ public final class FBORenderShadows {
             } // pzopt: devLoopCheck
          } // pzopt: devLoopCheck
       } // pzopt: devLoopCheck
-      if (pzoptOnce) { // pzopt: loops=D1
+      { // pzopt: loops=D1
          ArrayList<FBORenderShadows.Shadow> all = this.shadows; // what stays closes up in one pass, both lists in the old order // pzopt: loops=D1
          int n = all.size(); // pzopt: loops=D1
          int w = 0; // pzopt: loops=D1
@@ -257,7 +306,17 @@ public final class FBORenderShadows {
          if (w < n) all.subList(w, n).clear(); // pzopt: loops=D1
          if (pzoptTaken != null) pzopt.LoopCheck.count(pzopt.LoopAb.I_D1, pzoptTaken.equals(drawer.shadows) && pzoptLeft.equals(all)); // pzopt: devLoopCheck
       } // pzopt: loops=D1
-      for (int i = 0; !pzoptOnce && i < this.shadows.size(); i++) { // pzopt: loops=D1
+   } // pzopt: loops=D1
+
+   public void renderMain(int z) {
+      FBORenderShadows.Drawer drawer = (FBORenderShadows.Drawer)this.drawerPool.alloc();
+      drawer.shadows.clear();
+
+      boolean pzoptByLevel = pzopt.LoopAb.on(pzopt.LoopAb.I_B418); // pzopt: loops=B418
+      if (pzoptByLevel) this.pzoptTake(z, drawer.shadows); // pzopt: loops=B418
+      boolean pzoptOnce = !pzoptByLevel && pzopt.LoopAb.on(pzopt.LoopAb.I_D1); // pzopt: loops=D1
+      if (pzoptOnce) this.pzoptOnePass(z, drawer); // pzopt: loops=D1
+      for (int i = 0; !pzoptByLevel && !pzoptOnce && i < this.shadows.size(); i++) { // pzopt: loops=D1
          FBORenderShadows.Shadow shadow = this.shadows.get(i);
          if (PZMath.fastfloor(shadow.oz) == z) {
             drawer.shadows.add(shadow);
@@ -274,6 +333,7 @@ public final class FBORenderShadows {
 
    public void endRender() {
       this.shadows.clear();
+      if (pzopt.LoopAb.B418) this.pzoptEmptyLevels(false); // pzopt: loops=B418
    }
 
    private void render(ArrayList<FBORenderShadows.Shadow> shadows) {
@@ -406,10 +466,10 @@ public final class FBORenderShadows {
       GLStateRenderThread.restore();
    }
 
-   private final Matrix4f pzoptShared = new Matrix4f(); // pzopt: loops=D1, render thread
-   private final Matrix4f pzoptOne = new Matrix4f(); // pzopt: loops=X5
-   private final Matrix4f pzoptPlace = new Matrix4f(); // pzopt: loops=X5
-   private final Vector3f[] pzoptCorners = {new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f()}; // pzopt: loops=X5
+   private final Matrix4f pzoptShared = pzopt.LoopAb.D1 ? new Matrix4f() : null; // pzopt: loops=D1, render thread
+   private final Matrix4f pzoptOne = pzopt.LoopAb.X5 ? new Matrix4f() : null; // pzopt: loops=X5
+   private final Matrix4f pzoptPlace = pzopt.LoopAb.X5 ? new Matrix4f() : null; // pzopt: loops=X5
+   private final Vector3f[] pzoptCorners = pzopt.LoopAb.X5 ? new Vector3f[] {new Vector3f(), new Vector3f(), new Vector3f(), new Vector3f()} : null; // pzopt: loops=X5
 
    /** pzopt: devLoopCheck, loops=X5: how many pixels the corner p is off the product worked out in double. */
    public static double pzoptOff(Matrix4f m, float x, float z, Vector3f p) { // pzopt: devLoopCheck

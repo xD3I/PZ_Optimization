@@ -406,7 +406,7 @@ local function tick()
     local now = getTimestampMs()
     if rig == nil then
         local flags = readFlags()
-        if not flags or (flags.ui_script or "") == "" then rig = false; return end
+        if not flags or (flags.ui_script or "") == "" or flags.ui_script == "loopab" then rig = false; return end -- loopab: pzopt_harness_loopab.lua
         local latency = flags.ui_script == "latency"
         local scenes = flags.ui_script == "scenes" or latency
         rig = { flags = flags, startMs = now + (tonumber(flags.ui_script_at) or 4) * 1000,

@@ -275,6 +275,8 @@ def main():
             if om is None:
                 if key == "<lambdas>" or key.startswith("access$"):
                     continue
+                if name in allow:  # checked by hand: javap prints another key for the same method (anonymous-class ctors under javac 26)
+                    continue
                 bad.append((name, "missing from the override (removed or renamed)", None, None))
                 continue
             if edited(om, marks):

@@ -130,20 +130,27 @@ public final class Coroutine {
       }
    }
 
-   public void setTop(int newTop) {
+   public void setTop(int newTop) { // pzopt: loops=L43
+      if (pzopt.LoopAb.L43) this.pzoptSetTop(newTop); // pzopt: loops=L43
+      else this.pzoptStockSetTop(newTop); // pzopt: loops=L43
+   } // pzopt: loops=L43
+
+   private void pzoptSetTop(int newTop) { // pzopt: loops=L43
       if (pzopt.LoopAb.on(pzopt.LoopAb.I_L43) && newTop < this.objectStack.length && newTop <= 3000) { // pzopt: loops=L43, the stack is long enough: no call to grow it
          if (this.top > newTop) this.stackClear(newTop, this.top - 1); // pzopt: loops=L43
          this.top = newTop; // pzopt: loops=L43
-         return; // pzopt: loops=L43
-      } // pzopt: loops=L43
-      if (this.top < newTop) {
-         this.ensureStacksize(newTop);
-      } else {
-         this.stackClear(newTop, this.top - 1);
-      }
+      } else this.pzoptStockSetTop(newTop); // pzopt: loops=L43
+   } // pzopt: loops=L43
 
-      this.top = newTop;
-   }
+   private void pzoptStockSetTop(int newTop) { // pzopt: loops=L43, the game's body
+      if (this.top < newTop) { // pzopt: loops=L43
+         this.ensureStacksize(newTop); // pzopt: loops=L43
+      } else { // pzopt: loops=L43
+         this.stackClear(newTop, this.top - 1); // pzopt: loops=L43
+      } // pzopt: loops=L43
+
+      this.top = newTop; // pzopt: loops=L43
+   } // pzopt: loops=L43
 
    public void stackCopy(int startIndex, int destIndex, int len) {
       if (len > 0 && startIndex != destIndex) {

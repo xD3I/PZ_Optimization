@@ -42,7 +42,7 @@ public final class IsoWaterFlow {
       }
 
       ZONES.add(new Matrix3f(x1, y1, x2, y2, shore, waterGround, 0.0F, 0.0F, 0.0F));
-      pzoptShores = null; // pzopt: loops=L18
+      if (pzopt.LoopAb.L18) pzoptShores = null; // pzopt: loops=L18
    }
 
    private static volatile pzopt.ShoreZones pzoptShores; // pzopt: loops=L18, the zones by map cell; null after a zone was added or all were dropped
@@ -199,8 +199,8 @@ public final class IsoWaterFlow {
    public static void Reset() {
       POINTS.clear();
       ZONES.clear();
-      pzoptShores = null; // pzopt: loops=L18
-      pzoptUnsorted = false; // pzopt: loops=L18
+      if (pzopt.LoopAb.L18) pzoptShores = null; // pzopt: loops=L18
+      if (pzopt.LoopAb.L18) pzoptUnsorted = false; // pzopt: loops=L18
       LOOKUP.clear();
    }
 }

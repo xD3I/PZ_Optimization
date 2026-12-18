@@ -70,6 +70,18 @@ public final class ParameterRoomTypeEx extends FMODGlobalParameter {
       return ParameterRoomTypeEx.RoomType.Generic;
    }
 
+   /** pzopt: loops=L37, a tone that is neither in this room nor one that could stand for its building: what room it is in does not matter. */
+   private static boolean pzoptElsewhere(IsoMetaGrid metaGrid, RoomTone tone, RoomTone best, RoomDef current, BuildingDef building) { // pzopt: loops=L37
+      if (current.isInside(tone.x, tone.y, tone.z)) return false; // pzopt: loops=L37
+      boolean level = tone.entireBuilding && (best == null || current.level < best.z && current.level >= tone.z); // pzopt: loops=L37
+      if (level && tone.x >= building.getX() && tone.x < building.getX2() && tone.y >= building.getY() && tone.y < building.getY2()) return false; // pzopt: loops=L37
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=L37
+         RoomDef room = metaGrid.getRoomAt(tone.x, tone.y, tone.z); // pzopt: loops=L37
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_L37, room == null || room != current && !(level && room.building == building)); // pzopt: loops=L37
+      } // pzopt: loops=L37
+      return true; // pzopt: loops=L37
+   } // pzopt: loops=L37
+
    private ParameterRoomTypeEx.RoomType getRoomType(RoomDef currentRoomDef, int cellX, int cellY) {
       IsoMetaGrid metaGrid = IsoWorld.instance.getMetaGrid();
       IsoMetaCell metaCell = metaGrid.getCellData(cellX, cellY);
@@ -79,16 +91,8 @@ public final class ParameterRoomTypeEx extends FMODGlobalParameter {
 
          for (int i = 0; i < metaCell.roomTones.size(); i++) {
             RoomTone roomTone = metaCell.roomTones.get(i);
-            boolean pzoptSkip = pzoptBuilding != null && !currentRoomDef.isInside(roomTone.x, roomTone.y, roomTone.z) // pzopt: loops=L37, neither in this room nor one that could stand for its building: what room it is in does not matter
-               && !(roomTone.entireBuilding && roomTone.x >= pzoptBuilding.getX() && roomTone.x < pzoptBuilding.getX2() // pzopt: loops=L37, neither in this room nor one that could stand for its building: what room it is in does not matter
-               && roomTone.y >= pzoptBuilding.getY() && roomTone.y < pzoptBuilding.getY2() // pzopt: loops=L37, neither in this room nor one that could stand for its building: what room it is in does not matter
-               && (roomToneForBuilding == null || currentRoomDef.level < roomToneForBuilding.z && currentRoomDef.level >= roomTone.z)); // pzopt: loops=L37, neither in this room nor one that could stand for its building: what room it is in does not matter
-            if (pzoptSkip && !pzopt.LoopCheck.ON) continue; // pzopt: loops=L37, neither in this room nor one that could stand for its building: what room it is in does not matter
+            if (pzoptBuilding != null && pzoptElsewhere(metaGrid, roomTone, roomToneForBuilding, currentRoomDef, pzoptBuilding)) continue; // pzopt: loops=L37
             RoomDef roomDef = metaGrid.getRoomAt(roomTone.x, roomTone.y, roomTone.z);
-            if (pzoptBuilding != null && pzopt.LoopCheck.ON) { // pzopt: loops=L37
-               pzopt.LoopCheck.count(pzopt.LoopAb.I_L37, !pzoptSkip || roomDef == null || roomDef != currentRoomDef && !(roomTone.entireBuilding && roomDef.building == pzoptBuilding // pzopt: loops=L37
-                  && (roomToneForBuilding == null || currentRoomDef.level < roomToneForBuilding.z && currentRoomDef.level >= roomTone.z))); // pzopt: loops=L37
-            } // pzopt: loops=L37
             if (roomDef != null) {
                if (roomDef == currentRoomDef) {
                   return ParameterRoomTypeEx.RoomType.lowercaseMap.getOrDefault(roomTone.enumValue, ParameterRoomTypeEx.RoomType.Generic);

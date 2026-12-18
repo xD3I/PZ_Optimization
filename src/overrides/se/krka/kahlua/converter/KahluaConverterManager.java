@@ -40,7 +40,7 @@ public class KahluaConverterManager {
       }
 
       this.luatoJavaCache.clear();
-      this.pzoptLuaEpoch++; // pzopt: loops=A6
+      if (pzopt.LoopAb.A6) this.pzoptLuaEpoch++; // pzopt: loops=A6
    }
 
    public void addJavaConverter(JavaToLuaConverter converter) {
@@ -91,7 +91,7 @@ public class KahluaConverterManager {
    private record PzoptRoute(int epoch, Class<?> luaClass, Class<?> javaClass, boolean same, LuaToJavaConverter[] converters) { // pzopt: loops=A6
    } // pzopt: loops=A6
 
-   private final PzoptRoute[] pzoptRoutes = new PzoptRoute[256]; // pzopt: loops=A6
+   private final PzoptRoute[] pzoptRoutes = pzopt.LoopAb.A6 ? new PzoptRoute[256] : null; // pzopt: loops=A6
    private volatile int pzoptLuaEpoch; // pzopt: loops=A6
 
    private Object pzoptFromLua(Object luaObject, Class<?> javaClass) { // pzopt: loops=A6

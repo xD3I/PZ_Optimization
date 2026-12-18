@@ -577,7 +577,7 @@ public final class TileRecord {
       // state entries, runs at its place in the splice
       int w = 0;
       grow(n);
-      for (int i = 0; i < n; i++) {
+      for (int i = TranslucentIndex.next(0, chunks, z, 0, n); i < n; i = TranslucentIndex.next(0, chunks, z, i + 1, n)) { // loops=B53
          if (cell.pzoptTranslucentWork(chunks.get(i), playerIndex, z)) {
             work[w++] = i;
          }
@@ -615,7 +615,7 @@ public final class TileRecord {
       DrawRecorder.carryZ = TextureDraw.nextZ; // the stream's carried next-draw depth
       DrawRecorder.carryCd = TextureDraw.nextChunkDepth;
       int k = 0;
-      for (int i = 0; i < n; i++) {
+      for (int i = TranslucentIndex.next(0, chunks, z, 0, n); i < n; i = TranslucentIndex.next(0, chunks, z, i + 1, n)) { // loops=B53
          if (k < nw && wk[k] == i) {
             DrawRecorder r = unitRec[k];
             LightingDefer.applyOne(k); // the unit's lazy-lighting side effects (level invalidations, puddle / cutaway / room hooks), as stock ran them during its draws
@@ -640,6 +640,7 @@ public final class TileRecord {
             DrawRecorder.carryCd = TextureDraw.nextChunkDepth;
          }
       }
+      TranslucentIndex.depthEnd(0, chunks); // loops=B53
       TextureDraw.nextZ = DrawRecorder.carryZ;
       TextureDraw.nextChunkDepth = DrawRecorder.carryCd;
       collectCounters();
@@ -993,7 +994,7 @@ public final class TileRecord {
       int u = 0;
       for (int z = minZ; z <= maxZ; z++) {
          levelFrom[z - minZ] = u;
-         for (int i = 0; i < n; i++) {
+         for (int i = TranslucentIndex.next(0, chunks, z, 0, n); i < n; i = TranslucentIndex.next(0, chunks, z, i + 1, n)) { // loops=B53: from bit to bit
             if (cell.pzoptTranslucentWork(chunks.get(i), playerIndex, z)) {
                work[u] = i;
                unitZ[u] = z;
@@ -1006,7 +1007,7 @@ public final class TileRecord {
       if (floors) {
          for (int z = minZ; z <= maxZ; z++) {
             floorFrom[z - minZ] = u;
-            for (int i = 0; i < nf; i++) {
+            for (int i = TranslucentIndex.next(1, floorChunks, z, 0, nf); i < nf; i = TranslucentIndex.next(1, floorChunks, z, i + 1, nf)) { // loops=B53
                if (cell.pzoptTranslucentFloorWork(floorChunks.get(i), playerIndex, z)) {
                   work[u] = i;
                   unitZ[u] = z;
@@ -1124,7 +1125,8 @@ public final class TileRecord {
       int n = chunks.size();
       DrawRecorder.carryZ = TextureDraw.nextZ; // the stream's carried next-draw depth
       DrawRecorder.carryCd = TextureDraw.nextChunkDepth;
-      for (int i = 0; i < n; i++) {
+      TranslucentIndex.check(cell, 0, chunks, playerIndex, z); // devLoopCheck
+      for (int i = TranslucentIndex.next(0, chunks, z, 0, n); i < n; i = TranslucentIndex.next(0, chunks, z, i + 1, n)) { // loops=B53: from bit to bit
          if (k < to && work[k] == i) {
             DrawRecorder r = unitRec[k];
             LightingDefer.applyOne(k);
@@ -1150,6 +1152,7 @@ public final class TileRecord {
             DrawRecorder.carryCd = TextureDraw.nextChunkDepth;
          }
       }
+      TranslucentIndex.depthEnd(0, chunks); // loops=B53
       TextureDraw.nextZ = DrawRecorder.carryZ;
       TextureDraw.nextChunkDepth = DrawRecorder.carryCd;
       long t2 = System.nanoTime();
@@ -1216,7 +1219,8 @@ public final class TileRecord {
       int n = chunks.size();
       DrawRecorder.carryZ = TextureDraw.nextZ;
       DrawRecorder.carryCd = TextureDraw.nextChunkDepth;
-      for (int i = 0; i < n; i++) {
+      TranslucentIndex.check(cell, 1, chunks, playerIndex, z); // devLoopCheck
+      for (int i = TranslucentIndex.next(1, chunks, z, 0, n); i < n; i = TranslucentIndex.next(1, chunks, z, i + 1, n)) { // loops=B53: from bit to bit
          if (k < to && work[k] == i) {
             DrawRecorder r = unitRec[k];
             LightingDefer.applyOne(k);
@@ -1242,6 +1246,7 @@ public final class TileRecord {
             DrawRecorder.carryCd = TextureDraw.nextChunkDepth;
          }
       }
+      TranslucentIndex.depthEnd(1, chunks); // loops=B53
       TextureDraw.nextZ = DrawRecorder.carryZ;
       TextureDraw.nextChunkDepth = DrawRecorder.carryCd;
       long t2 = System.nanoTime();
@@ -1629,13 +1634,16 @@ public final class TileRecord {
          ArrayList<Object> lightPost = LightTrace.undo(LightTrace.key(z, floor)); // the squares the recording refreshed at or after this pass's place, as before it
          LightTrace.stockRun = true;
          try {
-            for (IsoChunk chunk : chunks) {
+            int kind = floor ? TranslucentIndex.FLOORS : TranslucentIndex.OBJECTS, n = chunks.size();
+            for (int i = TranslucentIndex.next(kind, chunks, z, 0, n); i < n; i = TranslucentIndex.next(kind, chunks, z, i + 1, n)) { // loops=B53: as the pass
+               IsoChunk chunk = chunks.get(i);
                if (floor) {
                   cell.pzoptRecordChunkTranslucentFloor(chunk, playerIndex, z, floorShader, wallShader, ms);
                } else {
                   cell.pzoptRecordChunkTranslucent(chunk, playerIndex, z, floorShader, wallShader, ms);
                }
             }
+            TranslucentIndex.depthEnd(kind, chunks); // loops=B53
          } finally {
             LightTrace.stockRun = false;
             LightTrace.redo(lightPost);

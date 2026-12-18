@@ -495,6 +495,15 @@ public final class ActionStateContainer {
    public void set(ActionStateContainer actionStateContainer) {
       this.currentState = actionStateContainer.currentState;
       this.transitionUsedForThisState = actionStateContainer.transitionUsedForThisState;
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_J6)) { // pzopt: loops=J6, PZArrayUtil.copy with the identity cloner written out: clear, then add(get(i)) with the size read every step
+         ArrayList<ActionState> pzoptTarget = this.childStates; // pzopt: loops=J6
+         ArrayList<ActionState> pzoptSource = actionStateContainer.childStates; // pzopt: loops=J6
+         if (pzoptTarget != pzoptSource) { // pzopt: loops=J6
+            pzoptTarget.clear(); // pzopt: loops=J6
+            for (int pzoptI = 0; pzoptI < pzoptSource.size(); pzoptI++) pzoptTarget.add(pzoptSource.get(pzoptI)); // pzopt: loops=J6
+         } // pzopt: loops=J6
+         return; // pzopt: loops=J6
+      } // pzopt: loops=J6
       PZArrayUtil.copy(this.childStates, actionStateContainer.childStates);
    }
 
@@ -509,8 +518,23 @@ public final class ActionStateContainer {
    }
 
    public boolean subStatesEqual(ActionStateContainer rhs) {
-      return PZArrayUtil.sequenceEqual(this.childStates, rhs.childStates, PZArrayUtil.Comparators::referencesEqual);
+      boolean pzoptOwn = pzopt.LoopAb.on(pzopt.LoopAb.I_J7); // pzopt: loops=J7
+      if (pzoptOwn && !pzopt.LoopCheck.ON) return this.pzoptSubStatesEqual(rhs); // pzopt: loops=J7
+      boolean pzoptSame = PZArrayUtil.sequenceEqual(this.childStates, rhs.childStates, PZArrayUtil.Comparators::referencesEqual); // pzopt: loops=J7, kept for the check
+      if (pzoptOwn) pzopt.LoopCheck.count(pzopt.LoopAb.I_J7, pzoptSame == this.pzoptSubStatesEqual(rhs)); // pzopt: devLoopCheck
+      return pzoptSame; // pzopt: loops=J7
    }
+
+   /** pzopt: loops=J7, PZArrayUtil.sequenceEqual with Comparators.referencesEqual written out: same sizes, then == pair by pair. */
+   private boolean pzoptSubStatesEqual(ActionStateContainer rhs) { // pzopt: loops=J7
+      ArrayList<ActionState> a = this.childStates; // pzopt: loops=J7
+      ArrayList<ActionState> b = rhs.childStates; // pzopt: loops=J7
+      if (a.size() != b.size()) return false; // pzopt: loops=J7
+      for (int i = 0, n = a.size(); i < n; i++) { // pzopt: loops=J7
+         if (a.get(i) != b.get(i)) return false; // pzopt: loops=J7
+      } // pzopt: loops=J7
+      return true; // pzopt: loops=J7
+   } // pzopt: loops=J7
 
    public ActionTransition getTransitionUsedForThisState() {
       return this.transitionUsedForThisState;

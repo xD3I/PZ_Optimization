@@ -112,7 +112,7 @@ public final class Basements {
       this.basementAccessDefinitions.clear();
       this.basementAccessDefinitionByName.clear();
       this.basementPlacements.clear();
-      this.pzoptIndex = null; // pzopt: loops=A16
+      if (pzopt.LoopAb.A16) this.pzoptIndex = null; // pzopt: loops=A16
       this.buildingDefs.clear();
       this.parseBasementDefinitions();
       this.parseBasementAccessDefinitions();
@@ -192,7 +192,7 @@ public final class Basements {
             basementPlacement.h = in.readShort();
             basementPlacement.name = in.readUTF();
             this.basementPlacements.add(basementPlacement);
-            this.pzoptIndex = null; // pzopt: loops=A16
+            if (pzopt.LoopAb.A16) this.pzoptIndex = null; // pzopt: loops=A16
          }
 
          ArrayList<RoomDef> tempRooms = new ArrayList<>();
@@ -368,7 +368,7 @@ public final class Basements {
             basementPlacement.h = basementDefinition.height;
             basementPlacement.name = basementDefinition.name;
             this.basementPlacements.add(basementPlacement);
-            this.pzoptIndex = null; // pzopt: loops=A16
+            if (pzopt.LoopAb.A16) this.pzoptIndex = null; // pzopt: loops=A16
             overlap.addBasement(basementDefinition.header.buildingDefList.getFirst(), basementPlacement.x, basementPlacement.y, basementPlacement.z);
             if (basementSpawnLocation.access != null) {
                BasementDefinition basementAccessDefinition = this.basementAccessDefinitionByName.get(basementSpawnLocation.access);
@@ -381,7 +381,7 @@ public final class Basements {
                   basementPlacement2.h = basementAccessDefinition.height;
                   basementPlacement2.name = basementAccessDefinition.name;
                   this.basementPlacements.add(basementPlacement2);
-                  this.pzoptIndex = null; // pzopt: loops=A16
+                  if (pzopt.LoopAb.A16) this.pzoptIndex = null; // pzopt: loops=A16
                }
             }
          }

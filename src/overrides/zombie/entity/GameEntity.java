@@ -56,7 +56,7 @@ public abstract class GameEntity {
    static final java.util.concurrent.atomic.AtomicInteger pzoptUsing = new java.util.concurrent.atomic.AtomicInteger(); // pzopt: loops=L2
 
    private void pzoptUse(IsoPlayer player) { // pzopt: loops=L2
-      if ((player != null) != (this.usingPlayer != null)) pzoptUsing.addAndGet(player != null ? 1 : -1); // pzopt: loops=L2
+      if (pzopt.LoopAb.L2) if ((player != null) != (this.usingPlayer != null)) pzoptUsing.addAndGet(player != null ? 1 : -1); // pzopt: loops=L2
       this.usingPlayer = player; // pzopt: loops=L2
    } // pzopt: loops=L2
 

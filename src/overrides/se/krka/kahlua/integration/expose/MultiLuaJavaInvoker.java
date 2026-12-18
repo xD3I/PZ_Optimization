@@ -28,7 +28,7 @@ public class MultiLuaJavaInvoker implements JavaFunction {
    private record PzoptPick(Class<?>[] classes, int exact, int prims, LuaJavaInvoker invoker) { // pzopt: loops=A5
    } // pzopt: loops=A5
 
-   private final PzoptPick[] pzoptPicks = new PzoptPick[2]; // the last two kinds of call // pzopt: loops=A5
+   private final PzoptPick[] pzoptPicks = pzopt.LoopAb.A5 ? new PzoptPick[2] : null; // the last two kinds of call // pzopt: loops=A5
 
    private PzoptPick pzoptPick(LuaCallFrame callFrame, int nArguments) { // pzopt: loops=A5
       for (int p = 0; p < 2; p++) { // pzopt: loops=A5
@@ -219,7 +219,7 @@ public class MultiLuaJavaInvoker implements JavaFunction {
       if (!this.invokers.contains(invoker)) {
          this.invokers.add(invoker);
          Collections.sort(this.invokers, COMPARATOR);
-         this.pzoptPicks[0] = this.pzoptPicks[1] = null; // pzopt: loops=A5
+         if (pzopt.LoopAb.A5) this.pzoptPicks[0] = this.pzoptPicks[1] = null; // pzopt: loops=A5
       }
    }
 

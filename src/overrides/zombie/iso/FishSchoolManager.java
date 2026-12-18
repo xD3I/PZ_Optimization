@@ -190,26 +190,24 @@ public final class FishSchoolManager {
    // pzopt: loops=L5. Which squares of a chunk are fish points depends only on their position and the seed, so the 64 answers
    // are kept as one bit mask per chunk in a direct-mapped table (the seed is part of the entry, nothing has to be cleared).
    private static final int PZOPT_FISH_SLOTS = 4096; // pzopt: loops=L5
-   private final long[] pzoptFishKey = new long[PZOPT_FISH_SLOTS]; // pzopt: loops=L5, the chunk, 0 = empty
-   private final int[] pzoptFishSeed = new int[PZOPT_FISH_SLOTS]; // pzopt: loops=L5
-   private final long[] pzoptFishMask = new long[PZOPT_FISH_SLOTS]; // pzopt: loops=L5
+   private record PzoptFish(int wx, int wy, int seed, long mask) { // pzopt: loops=L5
+   } // pzopt: loops=L5
 
-   /** pzopt: loops=L5, the fish points of a chunk (bit x + 8 y), without the no-fish zones. Game thread. */
+   private final PzoptFish[] pzoptFish = pzopt.LoopAb.L5 || pzopt.LoopAb.B1173 ? new PzoptFish[PZOPT_FISH_SLOTS] : null; // pzopt: loops=L5, each entry is one immutable record in one write: zombies on the frame workers ask too (WorldSound.init), not only the game thread
+
+   /** pzopt: loops=L5, the fish points of a chunk (bit x + 8 y), without the no-fish zones. Any thread. */
    private long pzoptFishPoints(int wx, int wy) { // pzopt: loops=L5
       int slot = wx * 73 + wy & PZOPT_FISH_SLOTS - 1; // pzopt: loops=L5
-      long key = ((long)wx << 32 | wy & 0xFFFFFFFFL) ^ 0x5A5A5A5A5A5A5A5AL; // pzopt: loops=L5, (0 is no chunk of the map)
-      if (this.pzoptFishKey[slot] == key && this.pzoptFishSeed[slot] == this.seed) { // pzopt: loops=L5
-         return this.pzoptFishMask[slot]; // pzopt: loops=L5
-      } // pzopt: loops=L5
+      PzoptFish kept = this.pzoptFish[slot]; // pzopt: loops=L5
+      int seed = this.seed; // pzopt: loops=L5
+      if (kept != null && kept.wx == wx && kept.wy == wy && kept.seed == seed) return kept.mask; // pzopt: loops=L5
       long mask = 0L; // pzopt: loops=L5
       for (int i = 0; i < 64; i++) { // pzopt: loops=L5
-         if (this.procedureRandomFloat(wx * 8 + (i & 7), wy * 8 + (i >> 3), this.seed) > 0.995F) { // pzopt: loops=L5
+         if (this.procedureRandomFloat(wx * 8 + (i & 7), wy * 8 + (i >> 3), seed) > 0.995F) { // pzopt: loops=L5
             mask |= 1L << i; // pzopt: loops=L5
          } // pzopt: loops=L5
       } // pzopt: loops=L5
-      this.pzoptFishKey[slot] = key; // pzopt: loops=L5
-      this.pzoptFishSeed[slot] = this.seed; // pzopt: loops=L5
-      this.pzoptFishMask[slot] = mask; // pzopt: loops=L5
+      this.pzoptFish[slot] = new PzoptFish(wx, wy, seed, mask); // pzopt: loops=L5
       return mask; // pzopt: loops=L5
    } // pzopt: loops=L5
 
@@ -579,9 +577,12 @@ public final class FishSchoolManager {
          zone.sendToServer();
       }
 
+      boolean pzoptMasks = pzopt.LoopAb.on(pzopt.LoopAb.I_B1173); // pzopt: loops=B1173
+      if (pzoptMasks && this.noFishZones.isEmpty()) this.isNoFishZone(x - 20, y - 20); // pzopt: loops=B1173
+
       for (int i = x - 20; i <= x + 20; i++) {
          for (int j = y - 20; j <= y + 20; j++) {
-            if (this.isFishPoint(i, j)) {
+            if (pzoptMasks ? this.pzoptIsFishPoint(i, j) : this.isFishPoint(i, j)) { // pzopt: loops=B1173
                zoneCache.put(this.coordsToHash(i, j), new FishSchoolManager.ZoneData(zone));
             }
          }
@@ -608,12 +609,22 @@ public final class FishSchoolManager {
       return zone;
    }
 
+   /** pzopt: loops=B1173, isFishPoint from the chunk's mask; the no-fish zones are walked for the one square in 200 that is a point. */
+   private boolean pzoptIsFishPoint(int x, int y) { // pzopt: loops=B1173
+      boolean point = (this.pzoptFishPoints(x >> 3, y >> 3) >>> ((x & 7) + ((y & 7) << 3)) & 1L) != 0L && !this.isNoFishZone(x, y); // pzopt: loops=B1173
+      if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_B1173, point == this.isFishPoint(x, y)); // pzopt: devLoopCheck
+      return point; // pzopt: loops=B1173
+   } // pzopt: loops=B1173
+
    public double getFishAbundance(int x, int y) {
       int result = 0;
+      boolean pzoptMasks = pzopt.LoopAb.on(pzopt.LoopAb.I_B1173); // pzopt: loops=B1173
+      if (pzoptMasks && this.noFishZones.isEmpty()) this.isNoFishZone(x - 6, y - 6); // pzopt: loops=B1173, the stock loop reads the zones from Lua at its first square
+      boolean pzoptNoChum = pzoptMasks && chumPoints.isEmpty(); // pzopt: loops=B1173
 
       for (int i = -6; i <= 6; i++) {
          for (int j = -6; j <= 6; j++) {
-            if (this.isFishPoint(x + i, y + j) && !noiseFishPointDisabler.containsKey(this.coordsToHash(x + i, y + j))) {
+            if ((pzoptMasks ? this.pzoptIsFishPoint(x + i, y + j) : this.isFishPoint(x + i, y + j)) && !noiseFishPointDisabler.containsKey(this.coordsToHash(x + i, y + j))) { // pzopt: loops=B1173
                double d = this.dist(x, y, x + i, y + j);
                double r = this.getFishPointRadius(x + i, y + j) + 2.0F;
                if (d <= r) {
@@ -623,6 +634,7 @@ public final class FishSchoolManager {
                }
             }
 
+            if (pzoptNoChum) continue; // pzopt: loops=B1173
             FishSchoolManager.ChumData chum = (FishSchoolManager.ChumData)chumPoints.get(this.coordsToHash(x + i, y + j));
             if (chum != null && !noiseFishPointDisabler.containsKey(this.coordsToHash(x + i, y + j))) {
                double d = this.dist(x, y, x + i, y + j);
