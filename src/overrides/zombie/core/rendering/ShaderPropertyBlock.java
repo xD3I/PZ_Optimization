@@ -17,7 +17,13 @@ import zombie.core.rendering.ShaderParameter.ParameterTypes;
 import zombie.core.skinnedmodel.shader.Shader;
 
 public class ShaderPropertyBlock {
-   private final HashMap<String, ShaderParameter> parameters = new HashMap<>();
+   // pzopt: marker so the game log shows the loose class was loaded, not the jar's copy
+   static {
+      pzopt.Overrides.onClassLoadedQuiet("zombie.core.rendering.ShaderPropertyBlock");
+   }
+
+   private final HashMap<String, ShaderParameter> parameters = pzopt.Ds.SHADER_PARAMS // pzopt: dsShaderParams
+      ? new pzopt.ds.NameMap<>(pzopt.Ds.F_SHADER_PARAMS, pzopt.Ds.S_SHADER_SET, 24) : new HashMap<>(); // pzopt: dsShaderParams
    private Shader shader;
    private ByteBuffer data;
    private final java.util.function.BiConsumer<String, ShaderParameter> pzoptCopyInto = this::pzoptCopyOne; // pzopt: loops=K6, one per block, not one per call
@@ -72,7 +78,29 @@ public class ShaderPropertyBlock {
    }
 
    public void CopyParameters(ShaderPropertyBlock from) {
-      if (pzopt.LoopAb.on(pzopt.LoopAb.I_K6)) { // pzopt: loops=K6, HashMap.forEach: the entry iterator's order, the same body (only this map is written, and only when from != this)
+      if (this.parameters instanceof pzopt.ds.NameMap<ShaderParameter> pzoptTo && from.parameters instanceof pzopt.ds.NameMap<ShaderParameter> pzoptFrom) { // pzopt: dsShaderParams
+         long t = pzopt.Ds.COST ? pzopt.Ds.costBegin(pzopt.Ds.S_SHADER_COPY) : 0L; // pzopt: devDsCost
+         if (pzopt.Ds.shaderParamsOn()) { // pzopt: from's entries in its map's order, each looked for first at the place the last copy gave it
+            pzopt.ds.NameMap.Order o = pzoptFrom.order(); // pzopt
+            for (int i = 0; i < o.names.length; i++) { // pzopt
+               ShaderParameter param = pzoptTo.getNear(i, o.names[i]); // pzopt
+               if (param == null) { // pzopt
+                  param = new ShaderParameter(o.names[i], false); // pzopt
+                  pzoptTo.put(param.name, param); // pzopt
+               } // pzopt
+               param.Copy((ShaderParameter)o.values[i], true, false); // pzopt
+            } // pzopt
+         } else { // pzopt
+            this.pzoptCopyStock(from); // pzopt
+         } // pzopt
+         if (pzopt.Ds.COST) pzopt.Ds.costEnd(pzopt.Ds.S_SHADER_COPY, t); // pzopt
+         return; // pzopt
+      } // pzopt
+      this.pzoptCopyStock(from); // pzopt
+   }
+
+   private void pzoptCopyStock(ShaderPropertyBlock from) { // pzopt: dsShaderParams, CopyParameters' stock body
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_K6)) { // pzopt: loops=K6 (merge: inside dsShaderParams' stock path), HashMap.forEach: the entry iterator's order, the same body (only this map is written, and only when from != this)
          from.parameters.forEach(this.pzoptCopyInto); // pzopt: loops=K6
          return; // pzopt: loops=K6
       } // pzopt: loops=K6

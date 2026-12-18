@@ -143,6 +143,7 @@ public final class FBORenderCell {
    private final ColorInfo defColorInfo = new ColorInfo(1.0F, 1.0F, 1.0F, 1.0F);
    private final ArrayList<ArrayList<IsoFloorBloodSplat>> splatByType = new ArrayList<>();
    private final ArrayList<IsoWorldInventoryObject> tempWorldInventoryObjects = new ArrayList<>(16);
+   private final pzopt.ds.KeySort pzoptItemSort = pzopt.Ds.SORTS ? new pzopt.ds.KeySort() : null; // pzopt: dsSorts
    private final ArrayList<IsoGridSquare> tempSquares = new ArrayList<>(64);
    private final ArrayList<IsoGameCharacter.Location> tempLocations = new ArrayList<>();
    private final ObjectPool<IsoGameCharacter.Location> locationPool = new ObjectPool(IsoGameCharacter.Location::new, "FBORenderCell.locationPool");
@@ -5712,6 +5713,19 @@ public final class FBORenderCell {
       if (this.shouldRenderSquare(renderSquare)) {
          this.tempWorldInventoryObjects.clear();
          PZArrayUtil.addAll(this.tempWorldInventoryObjects, square.getWorldObjects());
+         if (pzopt.Ds.sortsOn()) { // pzopt: dsSorts, mostly one or two items lie on a square
+            int n = this.tempWorldInventoryObjects.size(); // pzopt
+            if (n > 1) { // pzopt
+               double[] near = this.pzoptItemSort.near(n); // pzopt
+               for (int i = 0; i < n; i++) { // pzopt
+                  IsoWorldInventoryObject o = this.tempWorldInventoryObjects.get(i); // pzopt
+                  near[i] = o.xoff * o.xoff + o.yoff * o.yoff; // pzopt
+               } // pzopt
+               ArrayList<IsoWorldInventoryObject> stock = pzopt.ds.KeySort.stock(this.tempWorldInventoryObjects, Comparator.comparingDouble(o -> o.xoff * o.xoff + o.yoff * o.yoff)); // pzopt: devDsCheck
+               this.pzoptItemSort.applyNear(this.tempWorldInventoryObjects, n); // pzopt
+               pzopt.ds.KeySort.same(stock, this.tempWorldInventoryObjects, n, "items"); // pzopt
+            } // pzopt
+         } else // pzopt
          this.tempWorldInventoryObjects.sort(Comparator.comparingDouble(o -> o.xoff * o.xoff + o.yoff * o.yoff));
          int playerIndex = IsoCamera.frameState.playerIndex;
 
@@ -9597,6 +9611,8 @@ public final class FBORenderCell {
       }
    }
 
+   private static int pzoptListFills; // pzopt: dsChunkLists, fills numbered across players and worlds (a pooled chunk keeps old numbers)
+
    private static final class PerPlayerData {
       private final int playerIndex;
       private int lastZ = Integer.MAX_VALUE;
@@ -9627,20 +9643,67 @@ public final class FBORenderCell {
          this.playerIndex = playerIndex;
       }
 
+      /**
+       * pzopt: dsChunkLists. {@code list.contains(chunk)} (IsoChunk keeps Object's equals). Each caller adds an absent chunk right after
+       * the question and nothing is removed one by one, so a chunk is in the list exactly when it was asked about in this fill: it carries
+       * the number of the fill per player and list. A fill starts at the first question that finds the list empty.
+       */
+      private boolean pzoptInList(ArrayList<IsoChunk> list, int which, IsoChunk chunk) { // pzopt
+         if (!pzopt.Ds.CHUNK_LISTS) { // pzopt
+            return list.contains(chunk); // pzopt
+         } // pzopt
+         long t = pzopt.Ds.COST ? pzopt.Ds.costBegin(pzopt.Ds.S_CHUNK_LISTS) : 0L; // pzopt: devDsCost
+         boolean in; // pzopt
+         if (pzopt.Ds.chunkListsOn()) { // pzopt
+            int[] at = chunk.pzoptListAt; // pzopt: [player * 4 + list] = the fill that holds the chunk
+            if (at == null) { // pzopt
+               at = chunk.pzoptListAt = new int[16]; // pzopt
+            } // pzopt
+            int k = this.playerIndex * 4 + which; // pzopt
+            int gen = this.pzoptListGen[which]; // pzopt
+            int size = list.size(); // pzopt
+            if (size == 0) { // pzopt: cleared since the last question: a new fill
+               gen = this.pzoptListGen[which] = ++FBORenderCell.pzoptListFills; // pzopt
+            } // pzopt
+            in = size != 0 && at[k] == gen; // pzopt: asked in this fill = added in this fill
+            if (!in) { // pzopt
+               at[k] = gen; // pzopt
+               if (pzopt.Ds.CHECK) pzopt.Ds.extra(pzopt.Ds.F_CHUNK_LISTS, 1); // pzopt: devDsCheck
+            } // pzopt
+         } else { // pzopt
+            in = list.contains(chunk); // pzopt
+            if (!in) { // pzopt: an alternation turns to the stamps mid-fill: they have to know this chunk too
+               int[] at = chunk.pzoptListAt; // pzopt
+               if (at == null) { // pzopt
+                  at = chunk.pzoptListAt = new int[16]; // pzopt
+               } // pzopt
+               if (list.isEmpty()) { // pzopt
+                  this.pzoptListGen[which] = ++FBORenderCell.pzoptListFills; // pzopt
+               } // pzopt
+               at[this.playerIndex * 4 + which] = this.pzoptListGen[which]; // pzopt
+            } // pzopt
+         } // pzopt
+         if (pzopt.Ds.COST) pzopt.Ds.costEnd(pzopt.Ds.S_CHUNK_LISTS, t); // pzopt
+         if (pzopt.Ds.CHECK) pzopt.Ds.check(pzopt.Ds.F_CHUNK_LISTS, list.contains(chunk), in, "chunk list"); // pzopt
+         return in; // pzopt
+      } // pzopt
+
+      private final int[] pzoptListGen = new int[4]; // pzopt: dsChunkLists, the number of each list's current fill
+
       private void addChunkWith_AnimatedAttachments(IsoChunk chunk) {
-         if (!this.chunksWithAnimatedAttachments.contains(chunk)) {
+         if (!this.pzoptInList(this.chunksWithAnimatedAttachments, 0, chunk)) { // pzopt: dsChunkLists
             this.chunksWithAnimatedAttachments.add(chunk);
          }
       }
 
       private void addChunkWith_Flies(IsoChunk chunk) {
-         if (!this.chunksWithFlies.contains(chunk)) {
+         if (!this.pzoptInList(this.chunksWithFlies, 1, chunk)) { // pzopt: dsChunkLists
             this.chunksWithFlies.add(chunk);
          }
       }
 
       private void addChunkWith_TranslucentFloor(IsoChunk chunk) {
-         if (!this.chunksWithTranslucentFloor.contains(chunk)) {
+         if (!this.pzoptInList(this.chunksWithTranslucentFloor, 2, chunk)) { // pzopt: dsChunkLists
             this.chunksWithTranslucentFloor.add(chunk);
          }
       }
@@ -9652,7 +9715,7 @@ public final class FBORenderCell {
             } // pzopt
             return; // pzopt
          } // pzopt
-         if (!this.chunksWithTranslucentNonFloor.contains(chunk)) {
+         if (!this.pzoptInList(this.chunksWithTranslucentNonFloor, 3, chunk)) { // pzopt: dsChunkLists
             this.chunksWithTranslucentNonFloor.add(chunk);
          }
       }

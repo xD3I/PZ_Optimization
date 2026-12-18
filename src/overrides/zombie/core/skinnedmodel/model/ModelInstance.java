@@ -290,6 +290,7 @@ public class ModelInstance extends ReferencedObject {
 
    public void setInstanceSkip(int c) {
       this.instanceSkip = c;
+      if (pzopt.Ds.subModelsOn()) return; // pzopt: dsSubModels, instanceSkip is private and only read in Update, which sets it to 0 first
 
       for (int i = 0; i < this.sub.size(); i++) {
          ModelInstance modelInstance = this.sub.get(i);

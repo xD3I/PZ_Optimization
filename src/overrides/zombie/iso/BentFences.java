@@ -40,7 +40,7 @@ public class BentFences {
    private final ArrayList<BentFences.Entry> entries = new ArrayList<>();
    private final HashSet<String> collapsedTiles = new HashSet<>();
    private final HashSet<String> debrisTiles = new HashSet<>();
-   private final HashMap<String, ArrayList<BentFences.Entry>> fenceMap = new HashMap<>();
+   private final HashMap<String, ArrayList<BentFences.Entry>> fenceMap = pzopt.Ds.STATIC_NAMES ? new pzopt.ds.NameMap<>(pzopt.Ds.F_STATIC_NAMES, pzopt.Ds.S_FENCES, 64) : new HashMap<>(); // pzopt: dsStaticNames
 
    public static BentFences getInstance() {
       return instance;

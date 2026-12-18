@@ -22,14 +22,18 @@ public final class MovingObjectUpdateSchedulerUpdateBucket {
 
    private final UpdateSchedulerSimulationLevel simulationLevel;
    private final int frameMod;
-   private final List<IsoMovingObject>[] buckets;
+   private List<IsoMovingObject>[] buckets; // pzopt: dsBuckets, not final: an alternation swaps it at clear()
+   private final List<IsoMovingObject>[] pzoptStockBuckets; // pzopt: dsBuckets
+   private final List<IsoMovingObject>[] pzoptFrameBuckets; // pzopt: dsBuckets, null with the key off
    private final int[] pzoptInPlace; // pzopt: entityUpdateStream, per sub-bucket the players and vehicles (the entities updated at their place)
    private final List<IsoMovingObject>[] pzoptInPlaceList; // pzopt: entityUpdateStreamHoist, those entities in bucket order
 
    public MovingObjectUpdateSchedulerUpdateBucket(UpdateSchedulerSimulationLevel simulationLevel) {
       this.simulationLevel = simulationLevel;
       this.frameMod = simulationLevel.getFrameMod();
-      this.buckets = PZArrayUtil.newInstance(List.class, this.frameMod, ArrayList::new);
+      this.pzoptStockBuckets = PZArrayUtil.newInstance(List.class, this.frameMod, ArrayList::new); // pzopt: dsBuckets
+      this.pzoptFrameBuckets = pzopt.Ds.BUCKETS ? PZArrayUtil.newInstance(List.class, this.frameMod, pzopt.ds.FrameList::new) : null; // pzopt: dsBuckets
+      this.buckets = pzopt.Ds.BUCKETS ? this.pzoptFrameBuckets : this.pzoptStockBuckets; // pzopt: dsBuckets
       this.pzoptInPlace = new int[this.frameMod]; // pzopt: entityUpdateStream
       this.pzoptInPlaceList = PZArrayUtil.newInstance(List.class, this.frameMod, ArrayList::new); // pzopt: entityUpdateStreamHoist
    }
@@ -65,18 +69,42 @@ public final class MovingObjectUpdateSchedulerUpdateBucket {
    } // pzopt
 
    public void clear() {
+      for (int i = 0; pzopt.Ds.CHECK && pzopt.Ds.BUCKETS && i < this.frameMod; i++) this.pzoptCheckBucket(i); // pzopt: dsBuckets, devDsCheck
       for (List<IsoMovingObject> bucket : this.buckets) {
          bucket.clear();
       }
+      if (pzopt.Ds.BUCKETS && pzopt.Ds.KEEP) this.pzoptSwap(); // pzopt: dsBuckets, an alternation's phase or the check
       java.util.Arrays.fill(this.pzoptInPlace, 0); // pzopt: entityUpdateStream
       for (List<IsoMovingObject> list : this.pzoptInPlaceList) { // pzopt: entityUpdateStreamHoist
          list.clear(); // pzopt
       } // pzopt
    }
 
+   /** pzopt: dsBuckets, after the clear: this frame's lists (both forms are empty here). */
+   private void pzoptSwap() { // pzopt
+      this.buckets = pzopt.Ds.bucketsOn() ? this.pzoptFrameBuckets : this.pzoptStockBuckets; // pzopt
+      for (List<IsoMovingObject> bucket : this.pzoptStockBuckets) { // pzopt
+         bucket.clear(); // pzopt
+      } // pzopt
+   } // pzopt
+
+   /** pzopt: dsBuckets, devDsCheck: the stock list beside it holds the same objects in the same order. */
+   private void pzoptCheckBucket(int index) { // pzopt
+      List<IsoMovingObject> a = this.pzoptStockBuckets[index], b = this.pzoptFrameBuckets[index]; // pzopt
+      if (this.buckets != this.pzoptFrameBuckets) { // pzopt
+         return; // pzopt
+      } // pzopt
+      boolean same = a.size() == b.size(); // pzopt
+      for (int i = 0; same && i < a.size(); i++) { // pzopt
+         same = a.get(i) == b.get(i); // pzopt
+      } // pzopt
+      pzopt.Ds.check(pzopt.Ds.F_BUCKETS, same, "bucket", a.size(), b.size()); // pzopt
+   } // pzopt
+
    public void add(IsoMovingObject o) {
       int index = o.getID() % this.frameMod;
       this.buckets[index].add(o);
+      if (pzopt.Ds.CHECK && pzopt.Ds.BUCKETS && this.buckets == this.pzoptFrameBuckets) this.pzoptStockBuckets[index].add(o); // pzopt: dsBuckets
       if (o instanceof zombie.characters.IsoPlayer || o instanceof zombie.vehicles.BaseVehicle) { // pzopt: entityUpdateStream
          this.pzoptInPlace[index]++; // pzopt: entityUpdateStream
          this.pzoptInPlaceList[index].add(o); // pzopt: entityUpdateStreamHoist
@@ -88,7 +116,10 @@ public final class MovingObjectUpdateSchedulerUpdateBucket {
     * on a frame worker (index = getID() % frameMod, inPlace = a player or a vehicle), so the game thread's fill touches no object.
     */
    public void pzoptAddAt(IsoMovingObject o, int index, boolean inPlace) { // pzopt
+      long pzoptT = pzopt.Ds.COST && pzopt.Ds.BUCKETS ? pzopt.Ds.costBegin(pzopt.Ds.S_BUCKET_ADD) : 0L; // pzopt: devDsCost
       this.buckets[index].add(o); // pzopt
+      if (pzopt.Ds.COST && pzopt.Ds.BUCKETS) pzopt.Ds.costEnd(pzopt.Ds.S_BUCKET_ADD, pzoptT); // pzopt
+      if (pzopt.Ds.CHECK && pzopt.Ds.BUCKETS && this.buckets == this.pzoptFrameBuckets) this.pzoptStockBuckets[index].add(o); // pzopt: dsBuckets
       if (inPlace) { // pzopt: entityUpdateStream
          this.pzoptInPlace[index]++; // pzopt
          this.pzoptInPlaceList[index].add(o); // pzopt: entityUpdateStreamHoist
@@ -195,9 +226,14 @@ public final class MovingObjectUpdateSchedulerUpdateBucket {
    public void removeObject(IsoMovingObject object) {
       for (int i = 0; i < this.buckets.length; ++i) {
          List<IsoMovingObject> bucket = this.buckets[i];
+         if (pzopt.Ds.CHECK) this.pzoptRemoveStock(i, object); // pzopt: dsBuckets
          bucket.remove(object);
       }
    }
+
+   private void pzoptRemoveStock(int i, IsoMovingObject object) { // pzopt: devDsCheck
+      if (pzopt.Ds.BUCKETS && this.buckets == this.pzoptFrameBuckets) this.pzoptStockBuckets[i].remove(object); // pzopt
+   } // pzopt
 
    public List<IsoMovingObject> getBucket(int frameCounter) {
       return this.buckets[frameCounter % this.frameMod];

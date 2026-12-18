@@ -877,6 +877,9 @@ public final class TileBatch {
    }
 
    private static void why(String k) {
+      if (Ds.spriteFlagsOn() && !Config.DEV_TILE_WHY) { // dsSpriteFlags: a census of harness runs only (INSTRUMENT), now on request
+         return;
+      }
       WHY.computeIfAbsent(k, x -> new java.util.concurrent.atomic.AtomicLong()).incrementAndGet();
    }
 

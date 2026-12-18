@@ -302,6 +302,7 @@ public final class IsoGridSquare {
    private static long torchTimer;
    public boolean solidFloorCached;
    public boolean solidFloor;
+   public pzopt.SeparateCell pzoptSeparateCell; // pzopt: dsSeparateWalk, the flat record of the objects standing here
    public int pzoptHrStamp; // pzopt: handoffRecalcFast, the hand-off recalc phase this square's properties were last recomputed in
    public int pzoptHrPend; // pzopt: handoffRecalcFast, the phase with a deferred setBlockedGridPointers pending
    public int pzoptHrPath; // pzopt: handoffRecalcFast, the pathMatrix at that deferred call

@@ -9,9 +9,15 @@ import zombie.debug.DebugOptions;
 import zombie.network.statistics.counters.ObjectPoolCounter;
 
 public class ObjectPool<T> extends ObjectPoolCounter {
+   // pzopt: marker so the game log shows the loose class was loaded, not the jar's copy
+   static {
+      pzopt.Overrides.onClassLoadedQuiet("zombie.popman.ObjectPool");
+   }
+
    public static final int DEFAULT_MAX_SIZE = 1024;
    private final ObjectPool.Allocator<T> allocator;
-   private final ArrayDeque<T> pool = new ArrayDeque<>();
+   private final ArrayDeque<T> pool = pzopt.Ds.OBJECT_POOLS ? null : new ArrayDeque<>(); // pzopt: dsObjectPools
+   private final pzopt.ds.FreeRing<T> pzoptPool = pzopt.Ds.OBJECT_POOLS ? new pzopt.ds.FreeRing<>() : null; // pzopt: dsObjectPools
    private volatile int maxSize;
    // pzopt: loops=K5, this pool's class keeps the game's release(T): a list can be released without one call (and one re-entered lock) per element
    private static final ClassValue<Boolean> PZOPT_PLAIN = new PzoptPlain(); // pzopt: loops=K5, a named class: an anonymous one would take the name ObjectPool$1 of the game's containsSet strategy
@@ -59,8 +65,8 @@ public class ObjectPool<T> extends ObjectPoolCounter {
       this.maxSize = size;
       boolean checkContains = DebugOptions.instance.checks.objectPoolContains.getValue();
 
-      while (this.pool.size() > size) {
-         T obj = this.pool.removeFirst();
+      while ((pzopt.Ds.OBJECT_POOLS ? this.pzoptPool.size() : this.pool.size()) > size) { // pzopt: dsObjectPools
+         T obj = (pzopt.Ds.OBJECT_POOLS ? this.pzoptPool.removeFirst() : this.pool.removeFirst()); // pzopt: dsObjectPools
          if (checkContains) {
             this.containsSet.remove(obj);
          }
@@ -68,11 +74,11 @@ public class ObjectPool<T> extends ObjectPoolCounter {
    }
 
    public synchronized T alloc() {
-      if (this.pool.isEmpty()) {
+      if ((pzopt.Ds.OBJECT_POOLS ? this.pzoptPool.isEmpty() : this.pool.isEmpty())) { // pzopt: dsObjectPools
          return this.makeObject();
       }
 
-      T obj = this.pool.removeFirst();
+      T obj = (pzopt.Ds.OBJECT_POOLS ? this.pzoptPool.removeFirst() : this.pool.removeFirst()); // pzopt: dsObjectPools
       if (DebugOptions.instance.checks.objectPoolContains.getValue()) {
          this.containsSet.remove(obj);
       }
@@ -82,7 +88,7 @@ public class ObjectPool<T> extends ObjectPoolCounter {
 
    public synchronized void release(T obj) {
       if (obj != null) {
-         if (this.pool.size() >= this.maxSize) {
+         if ((pzopt.Ds.OBJECT_POOLS ? this.pzoptPool.size() : this.pool.size()) >= this.maxSize) { // pzopt: dsObjectPools
             return;
          }
 
@@ -94,6 +100,7 @@ public class ObjectPool<T> extends ObjectPoolCounter {
             this.containsSet.add(obj);
          }
 
+         if (pzopt.Ds.OBJECT_POOLS) this.pzoptPool.add(obj); else // pzopt: dsObjectPools
          this.pool.add(obj);
       }
    }
@@ -173,6 +180,7 @@ public class ObjectPool<T> extends ObjectPoolCounter {
    }
 
    public synchronized void clear() {
+      if (pzopt.Ds.OBJECT_POOLS) this.pzoptPool.clear(); else // pzopt: dsObjectPools
       this.pool.clear();
       if (DebugOptions.instance.checks.objectPoolContains.getValue()) {
          this.containsSet.clear();
@@ -190,12 +198,13 @@ public class ObjectPool<T> extends ObjectPoolCounter {
    }
 
    public synchronized void forEach(Consumer<T> consumer) {
+      if (pzopt.Ds.OBJECT_POOLS) this.pzoptPool.forEach(consumer); else // pzopt: dsObjectPools
       this.pool.forEach(consumer);
    }
 
    @Override
    public int size() {
-      return this.pool.size();
+      return (pzopt.Ds.OBJECT_POOLS ? this.pzoptPool.size() : this.pool.size()); // pzopt: dsObjectPools
    }
 
    public interface Allocator<T> {

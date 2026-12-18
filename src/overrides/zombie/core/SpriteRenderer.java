@@ -962,6 +962,9 @@ public final class SpriteRenderer {
       int vertexCursor;
       int indexCursor;
       int numRuns;
+      private TextureDraw[] pzoptOps = pzopt.Ds.RING_OPS ? new TextureDraw[4096] : null; // pzopt: dsRingOps, this buffer's commands between sprites, in order; a run holds a range of it
+      private int pzoptOpCursor; // pzopt: dsRingOps
+      private boolean pzoptFlatOps; // pzopt: dsRingOps, this frame's form (render thread, latched in begin)
       SpriteRenderer.RingBuffer.StateRun currentRun;
       public static boolean ignoreStyles;
       final PerformanceProfileProbe drawRangleElements = new PerformanceProfileProbe("Render Style");
@@ -1258,6 +1261,7 @@ public final class SpriteRenderer {
             this.currentRun.indices = this.currentIndices;
             this.currentRun.startIndex = this.indexCursor;
             this.currentRun.endIndex = this.indexCursor;
+            this.currentRun.pzoptOpStart = this.currentRun.pzoptOpEnd = this.pzoptOpCursor; // pzopt: dsRingOps
             this.numRuns++;
             if (this.numRuns == this.stateRun.length) {
                this.growStateRuns();
@@ -1272,6 +1276,11 @@ public final class SpriteRenderer {
 
          if (draw.type != Type.glDraw) {
             if (pzopt.RingStats.ON) pzopt.RingStats.op(draw); // pzopt: instrumented runs, the commands between sprites (census)
+            if (pzopt.Ds.RING_OPS) { // pzopt: dsRingOps
+               long pzoptT = pzopt.Ds.COST ? pzopt.Ds.costBegin(pzopt.Ds.S_RING_ADD) : 0L; // pzopt: devDsCost
+               this.pzoptAddOp(draw); // pzopt
+               if (pzopt.Ds.COST) pzopt.Ds.costEnd(pzopt.Ds.S_RING_ADD, pzoptT); // pzopt
+            } else // pzopt
             this.currentRun.ops.add(draw);
             return false;
          } else {
@@ -1279,6 +1288,31 @@ public final class SpriteRenderer {
             return true;
          }
       }
+
+      /** pzopt: dsRingOps, a command joins the current run: runs are filled one after the other, so each is a range of one array. */
+
+      private void pzoptAddOp(TextureDraw draw) { // pzopt
+         if (!this.pzoptFlatOps || pzopt.Ds.CHECK) { // pzopt
+            this.currentRun.ops.add(draw); // pzopt
+         } // pzopt
+         if (this.pzoptFlatOps && pzopt.Ds.V_RING_INLINE) { // pzopt: dsRingOps:inline, the first command in the run itself, a list only for the rest
+            StateRun run = this.currentRun; // pzopt
+            if (run.pzoptOpEnd++ == run.pzoptOpStart) { // pzopt
+               run.pzoptFirst = draw; // pzopt
+            } else { // pzopt
+               if (run.pzoptRest == null) run.pzoptRest = new ArrayList<>(); // pzopt
+               else if (run.pzoptOpEnd - run.pzoptOpStart == 2) run.pzoptRest.clear(); // pzopt: left over only after an exception inside a command
+               run.pzoptRest.add(draw); // pzopt
+            } // pzopt
+         } else if (this.pzoptFlatOps) { // pzopt
+            int i = this.pzoptOpCursor; // pzopt
+            if (i == this.pzoptOps.length) { // pzopt
+               this.pzoptOps = java.util.Arrays.copyOf(this.pzoptOps, i * 2); // pzopt
+            } // pzopt
+            this.pzoptOps[i] = draw; // pzopt
+            this.currentRun.pzoptOpEnd = this.pzoptOpCursor = i + 1; // pzopt
+         } // pzopt
+      } // pzopt
 
       private boolean isStateChanged(
          TextureDraw draw, TextureDraw prevDraw, Style newStyle, Texture newTexture0, Texture newTexture1, Texture newTexture2, byte newUseAttribArray
@@ -1367,6 +1401,7 @@ public final class SpriteRenderer {
          this.vertexCursor = 0;
          this.indexCursor = 0;
          this.numRuns = 0;
+         this.pzoptOpCursor = 0; // pzopt: dsRingOps
          this.currentRun = null;
       }
 
@@ -1375,6 +1410,7 @@ public final class SpriteRenderer {
          this.currentTexture0 = null;
          this.currentTexture1 = null;
          this.currentUseAttribArray = -1;
+         this.pzoptFlatOps = pzopt.Ds.ringForm(); // pzopt: dsRingOps
          if (pzopt.RingIndex.ON || pzopt.RingIndex.ALT) { // pzopt: ringSharedIndex / devRingPad / devGlAlternate, this frame's form
             pzopt.RingIndex.frameStart(); // pzopt
             this.pzoptShared = pzopt.RingIndex.shared; // pzopt
@@ -1473,6 +1509,10 @@ public final class SpriteRenderer {
          int startIndex;
          int endIndex;
          final ArrayList<TextureDraw> ops = new ArrayList<>();
+         int pzoptOpStart; // pzopt: dsRingOps, the run's range of RingBuffer.pzoptOps
+         int pzoptOpEnd; // pzopt: dsRingOps
+         TextureDraw pzoptFirst; // pzopt: dsRingOps:inline
+         ArrayList<TextureDraw> pzoptRest; // pzopt: dsRingOps:inline, made when a run first has a second command
 
          @Override
          public String toString() {
@@ -1513,8 +1553,46 @@ public final class SpriteRenderer {
                + "}";
          }
 
+         /** pzopt: dsRingOps, render()'s command branch over the run's range. */
+         private void pzoptRunOps() { // pzopt
+            TextureDraw[] all = RingBuffer.this.pzoptOps; // pzopt
+            int end = this.pzoptOpEnd; // pzopt
+            if (pzopt.Ds.V_RING_INLINE) { // pzopt: the first, then the rest
+               int rest = end - this.pzoptOpStart - 1; // pzopt
+               if (pzopt.Ds.CHECK) { // pzopt: devDsCheck
+                  boolean same = this.ops.size() == rest + 1 && this.ops.get(0) == this.pzoptFirst; // pzopt
+                  for (int i = 0; same && i < rest; i++) same = this.ops.get(i + 1) == this.pzoptRest.get(i); // pzopt
+                  pzopt.Ds.check(pzopt.Ds.F_RING_OPS, same, "a run's commands", this.ops.size(), rest + 1); // pzopt
+                  this.ops.clear(); // pzopt
+               } // pzopt
+               this.pzoptFirst.run(); // pzopt
+               if (rest > 0) { // pzopt
+                  for (int i = 0; i < rest; i++) this.pzoptRest.get(i).run(); // pzopt
+                  this.pzoptRest.clear(); // pzopt
+               } // pzopt
+               this.pzoptOpEnd = this.pzoptOpStart; // pzopt: as ops.clear()
+               return; // pzopt
+            } // pzopt
+            if (pzopt.Ds.CHECK) { // pzopt: devDsCheck
+               boolean same = this.ops.size() == end - this.pzoptOpStart; // pzopt
+               for (int i = this.pzoptOpStart; same && i < end; i++) { // pzopt
+                  same = this.ops.get(i - this.pzoptOpStart) == all[i]; // pzopt
+               } // pzopt
+               pzopt.Ds.check(pzopt.Ds.F_RING_OPS, same, "a run's commands", this.ops.size(), end - this.pzoptOpStart); // pzopt
+               this.ops.clear(); // pzopt
+            } // pzopt
+            for (int i = this.pzoptOpStart; i < end; i++) { // pzopt
+               all[i].run(); // pzopt
+            } // pzopt
+            this.pzoptOpEnd = this.pzoptOpStart; // pzopt: as ops.clear()
+         } // pzopt
+
          void render() {
             if (this.style != null) {
+               if (pzopt.Ds.RING_OPS && this.pzoptOpEnd > this.pzoptOpStart) { // pzopt: dsRingOps
+                  this.pzoptRunOps(); // pzopt
+                  return; // pzopt
+               } // pzopt
                int n = this.ops.size();
                if (n > 0) {
                   for (int i = 0; i < n; i++) {

@@ -612,8 +612,9 @@ public final class TextureDraw {
             ShaderHelper.glUseProgramObjectARB(pzoptProgram); // pzopt: sprite filter
             pzopt.Sway.onProgram(pzoptProgram, this); // pzopt: foliage sway, both draw buffers while a patched program bakes into a texture with sway attributes
             boolean pzoptSame = pzopt.UniformCache.ON && pzopt.UniformCache.startProgram(pzoptProgram); // pzopt: uniformCache
-            if (Shader.ShaderMap.containsKey(pzoptProgram)) { // pzopt: sprite filter
-               Shader pzoptShader = (Shader)Shader.ShaderMap.get(pzoptProgram); // pzopt
+            Shader pzoptShader = Shader.ShaderMap instanceof pzopt.ds.IntKeyMap<Shader> pzoptIds && pzopt.Ds.shaderByIdOn() ? pzoptIds.at(pzoptProgram) // pzopt: dsShaderById, one read instead of containsKey + get (no null is ever stored)
+               : Shader.ShaderMap.containsKey(pzoptProgram) ? (Shader)Shader.ShaderMap.get(pzoptProgram) : null; // pzopt: dsShaderById
+            if (pzoptShader != null) { // pzopt: sprite filter
                if (pzoptSame && pzoptShader instanceof zombie.tileDepth.TileDepthShader) { // pzopt: uniformCache, its samplers (0 / 1) are set on this program already
                   zombie.core.skinnedmodel.model.VertexBufferObject.setModelViewProjection(pzoptShader.getProgram()); // pzopt: the rest of TileDepthShader.startRenderThread
                   pzopt.UniformCache.samplerSkips++; // pzopt

@@ -1637,12 +1637,37 @@ public final class FBORenderCutaways {
    public static final class ChunkLevelsData {
       public final IsoChunk chunk;
       public final TIntObjectHashMap<FBORenderCutaways.ChunkLevelData> levelData = new TIntObjectHashMap();
+      private final FBORenderCutaways.ChunkLevelData[] pzoptLevels = pzopt.Ds.LEVEL_DATA ? new FBORenderCutaways.ChunkLevelData[64] : null; // pzopt: dsLevelData, the map's values by its key (level + 32); entries are only ever added
 
       public ChunkLevelsData(IsoChunk chunk) {
          this.chunk = chunk;
       }
 
       public FBORenderCutaways.ChunkLevelData getDataForLevel(int level) {
+         if (pzopt.Ds.LEVEL_DATA) return this.pzoptDataForLevel(level); // pzopt: dsLevelData
+         return this.pzoptDataForLevelStock(level); // pzopt
+      }
+
+      private FBORenderCutaways.ChunkLevelData pzoptDataForLevel(int level) { // pzopt: the other half of the method above, which stays small enough to be inlined
+            long pzoptT = pzopt.Ds.COST ? pzopt.Ds.costBegin(pzopt.Ds.S_LEVEL_DATA) : 0L; // pzopt: devDsCost
+            FBORenderCutaways.ChunkLevelData pzoptData = null; // pzopt
+            if (pzopt.Ds.levelDataOn()) { // pzopt
+               int pzoptIndex = level + 32; // pzopt
+               pzoptData = pzoptIndex >= 0 && pzoptIndex < 64 ? this.pzoptLevels[pzoptIndex] : null; // pzopt: null also asks the map below (and makes the level)
+               if (pzopt.Ds.CHECK && pzoptData != null) pzopt.Ds.checkSame(pzopt.Ds.F_LEVEL_DATA, this.levelData.get(pzoptIndex), pzoptData, "cutaway level"); // pzopt
+            } // pzopt
+            if (pzoptData == null) { // pzopt
+               pzoptData = this.pzoptDataForLevelStock(level); // pzopt
+               if (pzoptData != null) { // pzopt
+                  this.pzoptLevels[level + 32] = pzoptData; // pzopt
+                  if (pzopt.Ds.CHECK) pzopt.Ds.extra(pzopt.Ds.F_LEVEL_DATA, 1); // pzopt: devDsCheck
+               } // pzopt
+            } // pzopt
+            if (pzopt.Ds.COST) pzopt.Ds.costEnd(pzopt.Ds.S_LEVEL_DATA, pzoptT); // pzopt
+            return pzoptData; // pzopt
+      } // pzopt
+
+      private FBORenderCutaways.ChunkLevelData pzoptDataForLevelStock(int level) { // pzopt: getDataForLevel's stock body
          if (level >= -32 && level <= 31) {
             int index = level + 32;
             FBORenderCutaways.ChunkLevelData levelData = (FBORenderCutaways.ChunkLevelData)this.levelData.get(index);

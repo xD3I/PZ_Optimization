@@ -149,10 +149,43 @@ public final class PostupdateBatch {
          o.pzoptMoveSq = sq;
          // postupdateNoopSkip (zombie redesign, f8-zomb2): the stock call with the zombie's own square, already in that square's
          // list, changes nothing; only this zombie adds or removes itself there, so it is still a no-op at its commit
-         o.pzoptMoveSqSet = !(NOOP_SKIP && sq != null && sq == o.getMovingSquare() && ZombAb.on(ZombAb.PU_NOOP) && sq.getMovingObjects().contains(o));
+         o.pzoptMoveSqSet = !(NOOP_SKIP && sq != null && sq == o.getMovingSquare() && ZombAb.on(ZombAb.PU_NOOP) && inMovingList(sq, o));
          return true;
       }
       return false;
+   }
+
+   /**
+    * dsMoveMember: {@code sq.getMovingObjects().contains(o)}. The place the object was last found at is looked at first (verified by
+    * reference, so a list that shifted only costs the scan again); the object's own task is the only one that asks and writes it.
+    */
+   private static boolean inMovingList(IsoGridSquare sq, IsoMovingObject o) {
+      long t = Ds.COST ? Ds.costBegin(Ds.S_MOVE_MEMBER) : 0L;
+      java.util.ArrayList<IsoMovingObject> list = sq.getMovingObjects();
+      boolean in;
+      if (Ds.moveMemberOn()) {
+         int i = o.pzoptMoveIdx;
+         if (i < list.size() && list.get(i) == o) {
+            in = true;
+         } else {
+            in = false;
+            for (int k = 0, n = list.size(); k < n; k++) {
+               if (list.get(k) == o) { // no equals override under IsoMovingObject
+                  o.pzoptMoveIdx = k;
+                  if (Ds.CHECK) {
+                     Ds.extra(Ds.F_MOVE_MEMBER, 1);
+                  }
+                  in = true;
+                  break;
+               }
+            }
+         }
+      } else {
+         in = list.contains(o);
+      }
+      if (Ds.COST) Ds.costEnd(Ds.S_MOVE_MEMBER, t);
+      if (Ds.CHECK && Ds.MOVE_MEMBER) Ds.check(Ds.F_MOVE_MEMBER, list.contains(o), in, "movingObjects");
+      return in;
    }
 
    private static final boolean NOOP_SKIP = Config.POSTUPDATE_NOOP_SKIP;

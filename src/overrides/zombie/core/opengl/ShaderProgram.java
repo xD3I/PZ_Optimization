@@ -37,7 +37,8 @@ public final class ShaderProgram {
    private final HashMap<String, PredicatedFileWatcher> fileWatchers = new HashMap<>();
    private boolean sourceFilesChanged;
    private boolean compileFailed;
-   private final HashMap<String, ShaderProgram.Uniform> uniformsByName = new HashMap<>();
+   private final HashMap<String, ShaderProgram.Uniform> uniformsByName = pzopt.Ds.UNIFORMS // pzopt: dsUniforms, asked with literals tens of times a draw
+      ? new pzopt.ds.NameMap<>(pzopt.Ds.F_UNIFORMS, pzopt.Ds.S_UNIFORMS, 16) : new HashMap<>(); // pzopt: dsUniforms
    private final ArrayList<IShaderProgramListener> onCompiledListeners = new ArrayList<>();
    private final int[] uvScaleUniforms = new int[10];
    public final Matrix4f modelView = new Matrix4f();

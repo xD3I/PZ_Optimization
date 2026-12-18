@@ -45,7 +45,7 @@ public final class IsoChunkMap {
    public static final int OLD_CHUNKS_PER_WIDTH = 10;
    public static final int CHUNKS_PER_WIDTH = 8;
    public static final int CHUNK_SIZE_IN_SQUARES = 8;
-   public static final HashMap<Integer, IsoChunk> SharedChunks = new HashMap<>();
+   public static final HashMap<Integer, IsoChunk> SharedChunks = pzopt.Ds.SHARED_CHUNKS ? new pzopt.ds.NumMap<>(Integer.class, pzopt.Ds.F_SHARED_CHUNKS, pzopt.Ds.S_SHARED_CHUNKS, 512) : new HashMap<>(); // pzopt: dsSharedChunks
    public static int mpWorldXa;
    public static int mpWorldYa;
    public static int mpWorldZa;

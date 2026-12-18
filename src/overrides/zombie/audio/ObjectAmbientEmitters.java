@@ -56,6 +56,7 @@ public final class ObjectAmbientEmitters {
       ObjectAmbientEmitters.ObjectWithDistance::new, "ObjectAmbientEmitters.objectPool"
    );
    private final List<ObjectAmbientEmitters.ObjectWithDistance> objects = new ArrayList<>(16);
+   private final pzopt.ds.KeySort pzoptSort = pzopt.Ds.SORTS ? new pzopt.ds.KeySort() : null; // pzopt: dsSorts
    private final ObjectAmbientEmitters.Slot[] slots;
    private final Comparator<ObjectAmbientEmitters.ObjectWithDistance> comp = new Comparator<ObjectAmbientEmitters.ObjectWithDistance>() {
       public int compare(ObjectAmbientEmitters.ObjectWithDistance a, ObjectAmbientEmitters.ObjectWithDistance b) {
@@ -174,6 +175,16 @@ public final class ObjectAmbientEmitters {
                }
             }
 
+            if (pzopt.Ds.sortsOn()) { // pzopt: dsSorts
+               int n = this.objects.size(); // pzopt
+               long[] keys = this.pzoptSort.keys(n); // pzopt
+               for (int i = 0; i < n; i++) { // pzopt
+                  keys[i] = pzopt.ds.KeySort.ascending(this.objects.get(i).distSq, i); // pzopt
+               } // pzopt
+               ArrayList<ObjectAmbientEmitters.ObjectWithDistance> stock = pzopt.ds.KeySort.stock(this.objects, this.comp); // pzopt: devDsCheck
+               this.pzoptSort.apply((ArrayList<ObjectAmbientEmitters.ObjectWithDistance>)this.objects, n); // pzopt
+               pzopt.ds.KeySort.same(stock, this.objects, n, "ObjectAmbientEmitters"); // pzopt
+            } else // pzopt
             this.objects.sort(this.comp);
             int count = Math.min(this.objects.size(), this.slots.length);
 

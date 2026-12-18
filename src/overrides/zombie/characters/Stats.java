@@ -19,7 +19,9 @@ public class Stats {
 
    private static final float ENDURANCE_DANGER_WARNING = 0.25F;
    private static final float ENDURANCE_WARNING = 0.5F;
-   private final Map<CharacterStat, Float> stats = new HashMap<>();
+   private final Map<CharacterStat, Float> stats = new HashMap<>(pzopt.Ds.STATS && !pzopt.Ds.KEEP ? 1 : 16); // pzopt: dsStats, 16 = the stock size
+   private float[] pzoptValues = pzopt.Ds.STATS ? CharacterStat.pzoptDefaults() : null; // pzopt: dsStats, by the stat's number: its value, the default until it is set
+   private long pzoptSet; // pzopt: dsStats, the stats ever set (toString lists only those)
    private final boolean enduranceRecharging = false;
    private float lastEndurance = 1.0F;
    public int numVisibleZombies;
@@ -76,6 +78,36 @@ public class Stats {
    }
 
    public float get(CharacterStat stat) {
+      if (pzopt.Ds.STATS) return this.pzoptStat(stat); // pzopt: dsStats
+      return this.pzoptGetStock(stat); // pzopt
+   }
+
+   private float pzoptStat(CharacterStat stat) { // pzopt: the other half of the method above, which stays small enough to be inlined
+         long t = pzopt.Ds.COST ? pzopt.Ds.costBegin(pzopt.Ds.S_STATS_GET) : 0L; // pzopt: devDsCost
+         float v = pzopt.Ds.statsOn() ? this.pzoptGet(stat) : this.pzoptGetStock(stat); // pzopt
+         if (pzopt.Ds.COST) pzopt.Ds.costEnd(pzopt.Ds.S_STATS_GET, t); // pzopt
+         if (pzopt.Ds.CHECK) pzopt.Ds.check(pzopt.Ds.F_STATS, Float.floatToRawIntBits(v) == Float.floatToRawIntBits(this.pzoptGetStock(stat)), "stat value", this.pzoptGetStock(stat), v); // pzopt
+      return v; // pzopt
+   } // pzopt
+
+   private float pzoptGet(CharacterStat stat) { // pzopt: dsStats
+      int i = stat.pzoptIndex; // pzopt
+      float[] v = this.pzoptValues; // pzopt
+      return i < v.length ? v[i] : stat.getDefaultValue(); // pzopt: past the end = registered (by a mod) after this character was made, never set
+   } // pzopt
+
+   private void pzoptPut(CharacterStat stat, float value) { // pzopt: dsStats
+      int i = stat.pzoptIndex; // pzopt
+      if (i >= this.pzoptValues.length) { // pzopt
+         float[] more = CharacterStat.pzoptDefaults(); // pzopt
+         System.arraycopy(this.pzoptValues, 0, more, 0, this.pzoptValues.length); // pzopt
+         this.pzoptValues = more; // pzopt
+      } // pzopt
+      this.pzoptValues[i] = value; // pzopt
+      if (i < 64) this.pzoptSet |= 1L << i; // pzopt
+   } // pzopt
+
+   private float pzoptGetStock(CharacterStat stat) { // pzopt: dsStats, get's body before it
       // pzopt: statsNoBox. getOrDefault boxed the default into a new Float on every call (10 % of the sampled allocation
       // on the Louisville horde, from the player's line of sight); a plain get, and the default only for an absent key,
       // returns the same value (a key mapped to null still throws on the unboxing, as the stock call does).
@@ -89,9 +121,20 @@ public class Stats {
    public boolean set(CharacterStat stat, float value) {
       float oldValue = this.get(stat);
       float newValue = stat.clamp(value);
+      if (pzopt.Ds.STATS) this.pzoptStore(stat, newValue); else // pzopt: dsStats
       this.stats.put(stat, newValue);
       return newValue != oldValue;
    }
+
+   private void pzoptStore(CharacterStat stat, float newValue) { // pzopt: the other half of the method above, which stays small enough to be inlined
+         long t = pzopt.Ds.COST ? pzopt.Ds.costBegin(pzopt.Ds.S_STATS_SET) : 0L; // pzopt: devDsCost
+         if (pzopt.Ds.statsOn()) this.pzoptPut(stat, newValue); else this.stats.put(stat, newValue); // pzopt
+         if (pzopt.Ds.COST) pzopt.Ds.costEnd(pzopt.Ds.S_STATS_SET, t); // pzopt
+         if (pzopt.Ds.KEEP) { // pzopt: both forms hold every value
+            this.pzoptPut(stat, newValue); // pzopt
+            this.stats.put(stat, newValue); // pzopt
+         } // pzopt
+   } // pzopt
 
    public boolean add(CharacterStat stat, float amount) {
       return this.set(stat, this.get(stat) + amount);
@@ -126,6 +169,14 @@ public class Stats {
    @Override
    public String toString() {
       StringBuilder sb = new StringBuilder("Stats{\n");
+
+      if (pzopt.Ds.STATS && !pzopt.Ds.KEEP) { // pzopt: dsStats, the set stats in their number's order (the map's order is by identity hash, another one each start)
+         for (CharacterStat stat : CharacterStat.REGISTRY.values()) { // pzopt
+            if (stat.pzoptIndex >= 64 || (this.pzoptSet & 1L << stat.pzoptIndex) != 0L) { // pzopt
+               sb.append("  ").append(stat.getId()).append(" = ").append(this.pzoptGet(stat)).append("\n"); // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
 
       for (Entry<CharacterStat, Float> entry : this.stats.entrySet()) {
          sb.append("  ").append(entry.getKey().getId()).append(" = ").append(entry.getValue()).append("\n");

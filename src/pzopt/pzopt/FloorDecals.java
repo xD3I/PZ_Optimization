@@ -89,6 +89,22 @@ public final class FloorDecals {
    }
 
    public static boolean onFloor(IsoSprite sprite) {
+      long t = Ds.COST ? Ds.costBegin(Ds.S_SPRITE_FLAGS) : 0L;
+      boolean f;
+      if (Ds.spriteFlagsOn()) { // dsSpriteFlags: the answer stands on the sprite
+         byte k = sprite.pzoptOnFloor;
+         f = k != 0 ? k == 2 : onFloorMapped(sprite);
+         if (Ds.CHECK && k != 0) {
+            Ds.checkSame(Ds.F_SPRITE_FLAGS, cache.get(sprite), f ? Boolean.TRUE : Boolean.FALSE, "floor decal");
+         }
+      } else {
+         f = onFloorMapped(sprite);
+      }
+      if (Ds.COST) Ds.costEnd(Ds.S_SPRITE_FLAGS, t);
+      return f;
+   }
+
+   private static boolean onFloorMapped(IsoSprite sprite) {
       Boolean floor = cache.get(sprite);
       if (floor == null) {
          floor = compute(sprite);
@@ -97,6 +113,7 @@ public final class FloorDecals {
             return false; // texture size not known yet: baked this time, asked again at the next layer calculation
          }
          cache.put(sprite, floor);
+         sprite.pzoptOnFloor = (byte)(floor ? 2 : 1); // dsSpriteFlags
          if (floor && logged < LOG_MAX) {
             logged++;
             Log.info("floor decals: " + sprite.name + " stays per frame (lies on the floor, puddles draw under it as in stock)");

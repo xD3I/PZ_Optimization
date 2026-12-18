@@ -163,14 +163,14 @@ public final class ActionEval {
 
    public static long guardedFallbacks; // evaluations left to the game thread because a guarded callback hit its side effect
 
-   private static final Tl<java.util.IdentityHashMap<Object, Object>> SNAPSHOT = new Tl<>(null);
+   private static final Tl<java.util.Map<Object, Object>> SNAPSHOT = new Tl<>(null);
 
    /** The snapshot of the context being evaluated on this thread, or null (read the variables directly). */
-   public static java.util.IdentityHashMap<Object, Object> currentSnapshot() {
+   public static java.util.Map<Object, Object> currentSnapshot() {
       return SNAPSHOT.get();
    }
 
-   public static void enterSnapshot(java.util.IdentityHashMap<Object, Object> snapshot) {
+   public static void enterSnapshot(java.util.Map<Object, Object> snapshot) {
       SNAPSHOT.set(snapshot);
    }
 

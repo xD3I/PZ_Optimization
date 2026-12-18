@@ -136,6 +136,7 @@ public final class IsoSprite {
    public int id = 20000000;
    public IsoSpriteInstance def;
    public boolean pzoptWarm; // pzopt: tileRecordParallel, drawn once on a non-recording thread (its lazy state: depth texture, texture sizes, surface flags, is set up)
+   public byte pzoptOnFloor; // pzopt: dsSpriteFlags, FloorDecals.onFloor of this sprite: 0 not known yet, 1 no, 2 yes (several threads may store the same answer)
    public int pzoptGround; // pzopt: ground and grass, the sprite's ground class (pzopt.GroundTiles; 0 = not looked up yet)
    public ModelSlot modelSlot;
    IsoSpriteManager parentManager;

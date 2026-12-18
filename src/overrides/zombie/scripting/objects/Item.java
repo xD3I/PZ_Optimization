@@ -123,7 +123,7 @@ public final class Item extends GameEntityScript {
    public int soundRadius;
    public float otherCharacterVolumeBoost;
    private final Set<WeaponCategory> weaponCategories = new HashSet<>();
-   private final Set<ItemTag> itemTags = new HashSet<>();
+   private final Set<ItemTag> itemTags = pzopt.Ds.ITEM_TAGS ? new pzopt.TagSet() : new HashSet<>(); // pzopt: dsItemTags, the same HashSet with a bit per tag number beside it
    public String impactSound = "BaseballBatHit";
    public float swingTime = 1.0F;
    public boolean knockBackOnNoDeath = true;
@@ -5125,7 +5125,7 @@ public final class Item extends GameEntityScript {
    }
 
    public boolean hasTag(ItemTag itemTag) {
-      return this.itemTags.contains(itemTag);
+      return pzopt.Ds.ITEM_TAGS && this.itemTags instanceof pzopt.TagSet pzoptTags ? pzoptTags.has(itemTag) : this.itemTags.contains(itemTag); // pzopt: dsItemTags
    }
 
    public float getCorpseSicknessDefense() {

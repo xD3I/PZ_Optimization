@@ -10922,3 +10922,117 @@ and `MoodlesUI.onMouseMove` (the jar widens an int through float to double), `Ad
 `character` again for the cast). `scripts/bytecode-audit.allow` gains `AdvancedAnimator$1`'s constructor (javac 26 writes an anonymous class
 constructor's Signature without the captured locals, so javap prints another key for the same descriptor); the audit now honours the allow list
 for such a "missing" key too.
+
+## Faster containers (2026-12-17, the `ds*` keys, all off by default; umbrella `dsFast`)
+
+`pzopt.Ds` holds the switches: one family per replaced container, each with its own Config key. With the key off every site is the stock
+call (the constants fold). `devDsCheck` keeps the stock container beside the replacement and compares every answer (console `ds check`,
+`ds_check=` in `pzopt-bench.out`, with the writes each family makes beside the stock container in the route and how often the zombie
+reuse pool is empty), `devDsCost` counts and times the sites stock and replaced inside a run (`pzopt-ds.out`), and
+`devGtAlternateKeys=ds...` alternates a family or the set (`dsSet`: the whole set on one switch in
+slots of `devGtAlternate` frames, with a 500 us delay on a second switch as the control). The containers themselves are in `pzopt.ds`, tested against the stock ones by
+`tests/pzopt/ds/DsContainersTest`.
+
+Threads (reviewed 2026-12-17, `tests/pzopt/ds/DsThreadsTest`): a replacement may not be weaker than the game's container where several threads meet.
+`NameMap`, `NumMap` and `IntKeyMap` lock their writers; a table that has to be emptied or rebuilt is filled aside and taken over whole, never reused
+in place (a reader in a reused slot would get another key's value); `NumTable.get` reads the value with acquire before the key. `CharacterTraits`
+(`dsTraits`) keeps its state array in a volatile field and locks the hand-out of the map, `set` and `reset`; `ItemTag`, `CharacterTrait` and
+`CharacterStat` give their numbers in a synchronized method. `SlotMap`'s views are a new map each time. Containers of the load-time rewriter without a
+lock (`Flat*`, `WalkHashSet`, `FastStack`, the lists) are only for places seen from one thread.
+
+- `ActionContext` / `CharacterVariableCondition` / `ActionState` (`dsSnapshot`): our own per-context snapshot map of side-effecting operands
+  becomes a small table probed by the operand's number (`CharacterVariableLookup` extends `pzopt.ds.OperandKey`); a state's operand list,
+  duplicates and clean flag are fields of `ActionState` instead of entries of three maps. Written by the game thread before the hand-off.
+- `ECSEntity.tryGetECSComponent` + `IsoGameCharacter` (`dsEcs`): a character keeps (asked class, component or null) pairs, replaced as a whole
+  under the component map's lock and dropped in `pzoptEcsChanged` (set / remove of a component).
+- `VirtualZombieManager` + `IsoZombie.pzoptReused` (`dsReused`): the reuse pool's membership is a flag, set in `addToReusable`, cleared in
+  `createZombieOutsideWorld` and `Reset`. The set itself is never iterated.
+  Variants: `dsReused:idset`, an `IdentityHashMap` (reads the zombie's header only, as the stock set); `dsReused:count`, an empty pool
+  answers no before the zombie is touched (the flag's first read is a cache miss per zombie: 205-217 us a frame in the horde, flip).
+- `IsoMovingObject.pzoptMoveIdx` (`dsMoveMember`, `pzopt.PostupdateBatch`): where the object was last seen in its square's moving list, checked by
+  reference before the scan.
+- `IsoGameCharacter.characterActions` (`dsActionStack`): a `Stack` subclass whose `isEmpty` / `size` do not enter Vector's monitor.
+- `FBORenderCutaways.ChunkLevelsData.getDataForLevel` (`dsLevelData`): an array by level beside the public Trove map, which still receives
+  every level; entries are only ever added.
+- `FBORenderCell.PerPlayerData.addChunkWith_*` (`dsChunkLists`): whether a chunk is in the list already is the number of the list's current
+  fill on the chunk (`IsoChunk.pzoptListAt`) instead of `ArrayList.contains`.
+- `SpriteRenderer.RingBuffer` (`dsRingOps`): the commands between sprites go into one array per buffer and a run holds a range of it. One
+  difference, only after an exception inside a command: stock keeps the rest of that run's list and runs it again when the run's slot is
+  reused; the range starts empty. Variant `inline`: the run's first command in a field of the run, a list only for the others.
+- `TextureDraw.run` (`dsShaderById`): one read by program number instead of `containsKey` + `get` on `Shader.ShaderMap`.
+- `ShaderProgram.uniformsByName` (`dsUniforms`): `pzopt.ds.NameMap`, a HashMap with an identity-first table beside it.
+- `FishSchoolManager.generateSplashes` (`dsSplash`): the chunks seen in a pass carry the pass number (`IsoChunk.pzoptSplashPass`).
+- `MovingObjectUpdateSchedulerUpdateBucket` (`dsBuckets`): the sub-buckets are `pzopt.ds.FrameList`s (cleared by their count).
+- `Stats` + `CharacterStat.pzoptIndex` (`dsStats`): a float per stat number, filled with the defaults; `toString` lists the set stats by number
+  (the stock map's order is by identity hash, another one each start).
+- `State.Param` + `StateMachineComponent` (`dsStateParams`): a state's parameters on a character in an array by the parameter's number.
+- `PropertyContainer` (`dsTileProperties`): 128 bits say which property keys were ever put since the last clear; a clear bit answers
+  `containsKey` / `get` without the table.
+- `IsoSprite.pzoptOnFloor` (`dsSpriteFlags`): `pzopt.FloorDecals`' answer per sprite on the sprite.
+- `pzopt.CellObjectSetOrdered` (`dsObjectList`, no class edit; with the key off the cell keeps `pzopt.CellObjectSet`, which overrides `add` alone): walks of `IsoCell.objectList` go over an array in the HashSet's own iteration order,
+  rebuilt after a change; a change during a walk still raises ConcurrentModificationException. From a walk's first `remove()` on it is
+  HashSet's own iterator (`HashSet.remove` may move a tree bucket's root, the iterator's remove does not: `CellObjectSetOrderTest`).
+- `util.Pool` (`dsPool`, new override): the objects in use are an array of their `PoolReference`s, each reference knowing its place (swap on
+  removal, all under the stack's lock as before); `getInUse` builds a `THashSet` when asked (active ragdolls, a debug panel). Same exceptions.
+  Variant `dsPool:idset`: an `IdentityHashMap`.
+- `CharacterTraits` + `CharacterTrait.pzoptIndex` (`dsTraits`, new overrides): a byte per trait number. `getTraits` hands out the stock map, so it
+  is filled then and that character reads the map from there on.
+- `Item.itemTags` + `ItemTag.pzoptIndex` (`dsItemTags`; `ItemTag` new override): `pzopt.TagSet`, the same HashSet with a bit per tag number, which `Item.hasTag`
+  asks through `TagSet.has` while nothing was ever taken out of the set (adds counted against the size; a size below the count is a removal).
+- `ZombieVocalsManager` (`dsVocals`, new override): "added this round" is the round's number on the zombie; a slot's number is kept on the zombie it
+  was given to and checked against the slot.
+- `ShaderPrograms` (`dsProgramId`, new override): an array by GL name beside the Trove map.
+- `Shader.ShaderMap` (`dsShaderById`, new override): `pzopt.ds.IntKeyMap`, still a `HashMap<Integer, Shader>`.
+- `ShaderPropertyBlock` (`dsShaderParams`, new override): the parameters are a `NameMap`; `CopyParameters` walks the source's entries as arrays in the
+  map's order and looks first at the same insertion place in the target.
+- `TilePropertyAliasMap` (`dsTileProps`), `ScriptBucket` (`dsScriptBucket`), `Core.keyMaps` (`dsKeyBindings`), `Texture`'s shared table
+  (`dsSharedTextures`; new overrides): `NameMap`s (variants: `direct`, the map holds the table's array itself; `inorder`, the place after the last hit is tried first, in the order the map was filled;
+  `solo` / `soloinorder`, chosen at start-up for `dsUniforms`, `dsShaderParams` and `dsKeyBindings`: the HashMap stays empty, the table alone holds the entries, walks go in
+  insertion order; a null, a removal or a view other than `entrySet` moves the entries into the HashMap for good; `devDsCheck` keeps both and compares,
+  an alternation ignores it). `dsProgramId:solo`: the Trove map holds only names outside the array. `Texture` asks the shared table before the set of missing names unless a name was ever put in both.
+- `VehiclePart.getLuaFunction` (`dsLuaFunction`, new override): up to eight (name, function) answers per part, by reference, dropped when the script
+  part's map is another one or has another size.
+- `ActionState` (`dsActionTags`, new override): the tags and child tags as 64-bit masks over one registry of distinct names (ignore-case equals);
+  the last bit stands for every name past 63 and falls back to the lists.
+- `ActionContextEvents.contains` (`dsActionEvents`, new override, from the CFR text): the lengths of the names added since the last clear as bits; a name
+  of another length cannot be in.
+- `StateMachineComponent` (`dsStateParams`), `MatrixStack` (`dsMatrixStacks`), `popman.ObjectPool` (`dsObjectPools`, variant `lifo`: the object freed last
+  first), `BitHeader` and `ByteBlock` (`dsStreamPools`, up to 32 free objects a thread before the shared deque): the container's `new` only.
+  These and the snapshot map extend none of the JDK containers they replace (the first loaded subclass of `ArrayDeque`, `IdentityHashMap` or
+  `ConcurrentLinkedDeque` would change how the JIT binds those methods in the whole process): `MatrixStack`, `ObjectPool`, `BitHeader` and
+  `ByteBlock` hold two fields, the stock one null while the key is on; the two maps are `AbstractMap`s.
+  For the same reason `NameMap`, `NumMap` and `IntKeyMap` leave `containsKey` and `TagSet` leaves `contains`, `remove`, `clear` and `iterator` to the JDK class.
+- Methods the JIT inlines by size (`CharacterTraits.get`, `Stats.get` / `set`, `VehiclePart.getLuaFunction`, `ShaderPrograms.getProgramByID`,
+  `ZombieVocalsManager.getExistingSlot`, `LiveAnimationTrackEntries.clear`, `ChunkLevelsData.getDataForLevel`, `Texture.setSharedTextureInternal`,
+  `MovingObjectUpdateSchedulerUpdateBucket.removeObject`): the stock body stands with one switch in front, our half is a private method beside it.
+- `AnimationClip.recalculateKeyframesByBoneIndex` (`dsKeyframes`): one counting pass instead of 60; `ImportedSkeleton.collectBoneFrames`: the
+  contains of a time past the largest, or of the one at the key's own place, without the scan (both new overrides).
+- `LiveAnimationTrackEntries.clear` (`dsTracks`), `AnimState.getAnimNodes` (`dsAnimNodes`), `AnimEventBroadcaster` (`dsAnimEvents`; new overrides): clears
+  only what was filled; walks an array of the nodes; remembers the list of 16 event names by reference.
+- `IsoChunkMap.SharedChunks` (`dsSharedChunks`), `IsoMetaCell.rooms` / `isoRooms` / `isoBuildings` (`dsMetaRooms`): `pzopt.ds.NumMap`, the HashMap with a
+  flat long-keyed table beside it for `get` / `containsKey`.
+- `ScriptManager.getModule` (`dsModules`, new override): one `get` per map and none in an empty one (module aliases are never written by the game).
+  Variant `finditem`: `FindItem(name)` kept by name until a script bucket is written or a module or full type added; a mod that writes a bucket's
+  map or `ScriptModule.disabled` directly is not seen.
+- Decompiler fixes of the new overrides: `Translator.cryAboutUnicodeConfusables` (the jar's method reference on the constant text instead of a lambda),
+  `BentFences.checkDamageHoppableFence` (the constant `damageModifier` read through the object: the jar's null check).
+- Sites without a family so far (build b13), each off by default like the rest:
+  - `IsoZombie.pzoptSeparateCompute` (`dsSeparateWalk`): `pzopt.SeparateCell` on `IsoGridSquare`, the solid objects of a square with next position, height,
+    width and kind side by side, built by the first worker of a batch (compare-and-set on the batch number), read by the others; a worker that meets a
+    record in the making, and every compute outside the synchronous batch, walks the list.
+  - `ScriptBucketCollection` (new override), `ScriptManager.clothingToItemMap` (`dsScriptNames`): `NameMap`; `getScript` asks once instead of twice.
+  - `AnimationVariableHandlePool`, `FileGuidTable` through `pzopt.LookupMemo` (`dsLookupMemo`): `NameTable`s read without a lock, written under one; no shared
+    hit counters (`lookup_memo=` counts nothing then). Variant `nocount`: the maps stay, the counters go.
+  - `AnimationTrack.invokeListeners` (`dsListeners`): a single listener is called without the copied list; the loop then goes on at 1 over what a nested call left there, as stock's does.
+  - `IsoObject.getObjectIndex`, `pzopt.EdgeFast` (`dsSquareObjects`): scan by reference; the list's size read once.
+  - `IsoChunk.updateSounds` (`dsChunkSounds`): an empty list is left before the lock is taken.
+  - `BentFences.fenceMap`, `AnimalDefinitions.animalDefs`, `Translator`'s maps (`dsStaticNames`, three new overrides): `NameMap`. Recorded media and printed texts keep their HashMap.
+  - `pzopt.UpdateBatch.replayLuaEvents` (`dsReplay`): one array of flags says which tasks captured an event.
+  - `AnimationPlayer.SkinTransformData.checkBoneMap` (`dsBoneMaps`): `pzopt.BoneMaps`, one shared array per pair of skeletons.
+  - `Moodles` + `MoodleType.pzoptPlace` (`dsMoodles`, new overrides): an array by the type's number beside the map.
+  - `IsoChunk.checkForActiveRagdoll` (`dsRagdollSquares`): `pzopt.RagdollSquares`, the ragdolls within reach of the chunk collected once per chunk level.
+  - Sorts by keys (`dsSorts`, `pzopt.ds.KeySort`): `ZombieVocalsManager` (the nearest ones first, the rest in any order), `ObjectAmbientEmitters`, `FMODAmbientWalls`,
+    `FBORenderCell.renderWorldInventoryObjects`, `FBORenderObjectPicker.getClickObjects` (new override). `CombatManager.calcValidTargets` keeps its sorts: its comparators are
+    no order (getting up, prone and standing targets can form a circle), the result is whatever TimSort's steps make of them.
+  - `ModelInstance.setInstanceSkip` (`dsSubModels`): no walk; the number it writes on the sub models is private and set to 0 before it is read.
+  - `LightingJNI.checkLights` (`dsLampWalk`): the lamp `Stack` copied once (`pzopt.LampWalk`) instead of a locked `get` a lamp.

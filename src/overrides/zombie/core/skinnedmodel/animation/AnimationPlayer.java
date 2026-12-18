@@ -2494,6 +2494,7 @@ public final class AnimationPlayer extends PooledObject {
       private SkinningData animPlayerSkinningData;
       private int[] boneMap;
       private boolean pzoptSharedMap; // pzopt: loops=L16
+      private boolean pzoptBoneMapShared; // pzopt: dsBoneMaps, boneMap is one of pzopt.BoneMaps'
       private AnimationPlayer.SkinTransformData next;
       private static final Pool<AnimationPlayer.SkinTransformData> s_pool = new Pool(AnimationPlayer.SkinTransformData::new);
 
@@ -2519,8 +2520,16 @@ public final class AnimationPlayer extends PooledObject {
                this.boneMap = null; // pzopt: loops=L16
                this.pzoptSharedMap = false; // pzopt: loops=L16
             } // pzopt: loops=L16
-            if (this.boneMap == null || this.boneMap.length < numBones) {
+            boolean pzoptOn = pzopt.Ds.boneMapsOn(); // pzopt: dsBoneMaps (merge: after loops=L16, which wins when on)
+            int[] pzoptMap = pzoptOn ? pzopt.DsBoneMaps.find(animPlayerSkinningData, this.skinnedTo) : null; // pzopt
+            if (pzoptMap != null && !pzopt.Ds.CHECK) { // pzopt
+               this.boneMap = pzoptMap; // pzopt
+               this.pzoptBoneMapShared = true; // pzopt
+               return; // pzopt
+            } // pzopt
+            if (this.boneMap == null || this.boneMap.length < numBones || this.pzoptBoneMapShared || pzoptOn) { // pzopt: never into a shared array
                this.boneMap = new int[numBones];
+               this.pzoptBoneMapShared = pzoptOn; // pzopt
             }
 
             for (int i = 0; i < numBones; i++) {
@@ -2532,6 +2541,11 @@ public final class AnimationPlayer extends PooledObject {
                   this.boneMap[i] = boneIndexObj;
                }
             }
+            if (pzoptMap != null) { // pzopt: devDsCheck
+               pzopt.Ds.check(pzopt.Ds.F_BONE_MAPS, java.util.Arrays.equals(this.boneMap, pzoptMap), "bone map", this.boneMap, pzoptMap); // pzopt
+            } else if (pzoptOn) { // pzopt
+               pzopt.DsBoneMaps.keep(animPlayerSkinningData, this.skinnedTo, this.boneMap); // pzopt
+            } // pzopt
          }
       }
 

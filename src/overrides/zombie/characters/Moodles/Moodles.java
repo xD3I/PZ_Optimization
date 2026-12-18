@@ -11,6 +11,11 @@ import zombie.scripting.objects.Registries;
 
 @UsedFromLua
 public class Moodles {
+   // pzopt: marker so the game log shows the loose class was loaded, not the jar's copy
+   static {
+      pzopt.Overrides.onClassLoadedQuiet("zombie.characters.Moodles.Moodles");
+   }
+
    public static final int NeutralMoodleType = 0;
    public static final int GoodMoodleType = 1;
    public static final int BadMoodleType = 2;
@@ -22,31 +27,51 @@ public class Moodles {
       pzopt.Overrides.onClassLoadedQuiet("zombie.characters.Moodles.Moodles"); // pzopt
    }
 
+   private Moodle[] pzoptPlaces = pzopt.Ds.MOODLES ? new Moodle[32] : null; // pzopt: dsMoodles, the same moodles at MoodleType.pzoptPlace
+
    public Moodles(IsoGameCharacter parent) {
       for (MoodleType type : Registries.MOODLE_TYPE.values()) {
          this.moodles.put(type, new Moodle(type, parent));
+         if (pzopt.Ds.MOODLES) { // pzopt: dsMoodles
+            if (type.pzoptPlace >= this.pzoptPlaces.length) { // pzopt
+               this.pzoptPlaces = java.util.Arrays.copyOf(this.pzoptPlaces, type.pzoptPlace * 2); // pzopt
+            } // pzopt
+            this.pzoptPlaces[type.pzoptPlace] = this.moodles.get(type); // pzopt
+         } // pzopt
       }
       this.pzoptAll = this.moodles.values().toArray(new Moodle[0]); // pzopt: loops=K2, a final field: published with the object
    }
+
+   /** pzopt: dsMoodles, moodles.get(type): null for a type made after this object. */
+   private Moodle pzoptOf(MoodleType type) { // pzopt
+      if (!pzopt.Ds.moodlesOn() || type == null) { // pzopt
+         return this.moodles.get(type); // pzopt
+      } // pzopt
+      Moodle m = type.pzoptPlace < this.pzoptPlaces.length ? this.pzoptPlaces[type.pzoptPlace] : null; // pzopt
+      if (pzopt.Ds.CHECK) { // pzopt
+         pzopt.Ds.checkSame(pzopt.Ds.F_MOODLES, this.moodles.get(type), m, "moodle"); // pzopt
+      } // pzopt
+      return m; // pzopt
+   } // pzopt
 
    public int getGoodBadNeutral(MoodleType moodleType) {
       return this.GoodBadNeutral(moodleType);
    }
 
    public String getMoodleDisplayString(MoodleType moodleType) {
-      return this.getDisplayName(moodleType, this.moodles.get(moodleType).getLevel());
+      return this.getDisplayName(moodleType, this.pzoptOf(moodleType).getLevel()); // pzopt: dsMoodles
    }
 
    public String getMoodleDescriptionString(MoodleType moodleType) {
-      return this.getDescriptionText(this.moodles.get(moodleType).getMoodleType(), this.moodles.get(moodleType).getLevel());
+      return this.getDescriptionText(this.pzoptOf(moodleType).getMoodleType(), this.pzoptOf(moodleType).getLevel()); // pzopt: dsMoodles
    }
 
    public int getMoodleLevel(MoodleType moodleType) {
-      return this.moodles.get(moodleType).getLevel();
+      return this.pzoptOf(moodleType).getLevel(); // pzopt: dsMoodles
    }
 
    public boolean isMaxMoodleLevel(MoodleType moodleType) {
-      return this.moodles.get(moodleType).getLevel() == MoodleLevel.MaxMoodleLevel.ordinal();
+      return this.pzoptOf(moodleType).getLevel() == MoodleLevel.MaxMoodleLevel.ordinal(); // pzopt: dsMoodles
    }
 
    public boolean UI_RefreshNeeded() {

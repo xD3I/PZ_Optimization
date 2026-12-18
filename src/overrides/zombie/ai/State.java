@@ -132,13 +132,13 @@ public abstract class State implements IAnimEventListener, IAnimEventWrappedBroa
       return UpdateSchedulerSimulationLevel.minimum();
    }
 
-   public static class Param<T> {
+   public static class Param<T> extends pzopt.ds.OperandKey { // pzopt: dsStateParams, the parameter's number among its state's
       private final Class<?> fromClazz;
       private final String name;
       private final Class<T> clazz;
       private final Supplier<T> defaultSupplier;
 
-      private Param(String name, Class<T> clazz, Supplier<T> defaultSupplier) {
+      private Param(String name, Class<T> clazz, Supplier<T> defaultSupplier) { // pzopt: dsStateParams, the super constructor is OperandKey's
          if (defaultSupplier == null) {
             throw new IllegalArgumentException("Param cannot have a null-default-supplier");
          }
@@ -151,6 +151,7 @@ public abstract class State implements IAnimEventListener, IAnimEventWrappedBroa
             this.name = name;
             this.clazz = clazz;
             this.defaultSupplier = defaultSupplier;
+            this.dsNumber(State.PARAMS_BY_STATE.get(this.fromClazz).size()); // pzopt: dsStateParams
          } else {
             throw new IllegalStateException("Unable to determine caller for %s".formatted(name));
          }

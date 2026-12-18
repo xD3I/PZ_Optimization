@@ -574,7 +574,55 @@ public abstract class IsoGameCharacter
    private int patienceMax = 150;
    private int patienceMin = 20;
    private int patience = 20;
-   protected final Stack<BaseAction> characterActions = new Stack<>();
+   protected final Stack<BaseAction> characterActions = pzopt.Ds.ACTION_STACK ? new pzopt.ds.PlainStack<>() : new Stack<>(); // pzopt: dsActionStack
+   private volatile Object[] pzoptEcsPairs; // pzopt: dsEcs, (asked class, its component or null) pairs; no initializer: the super constructor registers components
+
+   /** pzopt: dsEcs, the component map changed (after the write). The lock orders it with a fill that read the map before the write. */
+   @Override
+   public void pzoptEcsChanged() { // pzopt
+      super.pzoptEcsChanged(); // pzopt
+      if (pzopt.Ds.ECS) { // pzopt
+         synchronized (this.getECSComponentMap()) { // pzopt
+            this.pzoptEcsPairs = null; // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
+   /**
+    * pzopt: dsEcs. tryGetECSComponent by the asked class itself: a character is asked for the same few classes (the state machine,
+    * the AI, the network component it does not have) tens of times a frame, so the answers, misses included, stand in a small
+    * array of pairs that is replaced as a whole and dropped when a component is set or removed.
+    */
+   @SuppressWarnings("unchecked")
+   public final <T extends zombie.characters.ecs.ECSComponent> T pzoptEcsFind(Class<T> asked) { // pzopt
+      Object[] pairs = this.pzoptEcsPairs; // pzopt
+      if (pairs != null) { // pzopt
+         for (int i = 0; i < pairs.length; i += 2) { // pzopt
+            if (pairs[i] == asked) { // pzopt
+               if (pzopt.Ds.CHECK) { // pzopt: devDsCheck
+                  pzopt.Ds.checkSame(pzopt.Ds.F_ECS, this.pzoptTryGetStock(asked), pairs[i + 1], "component pair"); // pzopt
+               } // pzopt
+               return (T)pairs[i + 1]; // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+      synchronized (this.getECSComponentMap()) { // pzopt
+         T found = this.pzoptTryGetStock(asked); // pzopt
+         pairs = this.pzoptEcsPairs; // pzopt
+         int n = pairs == null ? 0 : pairs.length; // pzopt
+         if (asked != null && n < 32) { // pzopt: more classes than that are not asked in the game; the rest reads the map
+            Object[] more = new Object[n + 2]; // pzopt
+            if (n != 0) { // pzopt
+               System.arraycopy(pairs, 0, more, 0, n); // pzopt
+            } // pzopt
+            more[n] = asked; // pzopt
+            more[n + 1] = found; // pzopt
+            this.pzoptEcsPairs = more; // pzopt
+            if (pzopt.Ds.CHECK) pzopt.Ds.extra(pzopt.Ds.F_ECS, 1); // pzopt: devDsCheck
+         } // pzopt
+         return found; // pzopt
+      } // pzopt
+   } // pzopt
    private int zombieKills;
    private int survivorKills;
    private int lastZombieKills;

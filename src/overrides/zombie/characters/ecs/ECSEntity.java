@@ -105,6 +105,17 @@ public interface ECSEntity {
    }
 
    default <ComponentType extends ECSComponent> ComponentType tryGetECSComponent(Class<ComponentType> componentTypeClass) {
+      if (pzopt.Ds.ECS && this instanceof zombie.characters.IsoGameCharacter pzoptChr && pzopt.Overrides.enabled()) { // pzopt: dsEcs, the character's own (class, component) pairs
+         long pzoptT = pzopt.Ds.COST ? pzopt.Ds.costBegin(pzopt.Ds.S_ECS) : 0L; // pzopt: devDsCost
+         ComponentType pzoptFound = pzopt.Ds.ecsOn() ? pzoptChr.pzoptEcsFind(componentTypeClass) : this.pzoptTryGetStock(componentTypeClass); // pzopt
+         if (pzopt.Ds.COST) pzopt.Ds.costEnd(pzopt.Ds.S_ECS, pzoptT); // pzopt
+         return pzoptFound; // pzopt
+      } // pzopt
+      return this.pzoptTryGetStock(componentTypeClass); // pzopt
+   }
+
+   /** pzopt: dsEcs, the lookup in the component map (tryGetECSComponent's body before dsEcs). */
+   default <ComponentType extends ECSComponent> ComponentType pzoptTryGetStock(Class<ComponentType> componentTypeClass) { // pzopt
       // pzopt: ecsLookupFast. The hot lookup (every getStateMachine / getActionContext / getVariable of every character goes
       // through here): the memoised key, one map probe, an isInstance check; no null-parameter throw paths, no Class.cast.
       if (componentTypeClass != null && pzopt.Overrides.enabled() && pzopt.Config.ECS_LOOKUP_FAST) {

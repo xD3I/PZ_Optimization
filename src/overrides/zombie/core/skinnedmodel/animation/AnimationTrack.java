@@ -600,6 +600,11 @@ public final class AnimationTrack extends PooledObject {
    private void invokeListeners(Consumer<IAnimListener> invoker) {
       if (!this.listeners.isEmpty()) {
          this.listenersInvoking.clear();
+         if (pzopt.Ds.listenersOn() && this.listeners.size() == 1) { // pzopt: dsListeners, no copy of a list of one: stock's loop
+            invoker.accept(this.listeners.get(0)); // pzopt: goes on at 1 over whatever a nested call left in listenersInvoking
+            this.pzoptInvokeRest(invoker); // pzopt
+            return; // pzopt
+         } // pzopt
          PZArrayUtil.addAll(this.listenersInvoking, this.listeners);
 
          for (int i = 0; i < this.listenersInvoking.size(); i++) {
@@ -609,11 +614,19 @@ public final class AnimationTrack extends PooledObject {
       }
    }
 
+   /** pzopt: dsListeners, the listeners from the second on that a nested call with two or more of them left behind (stock's shared list). */
+   private void pzoptInvokeRest(Consumer<IAnimListener> invoker) { // pzopt
+      for (int i = 1; i < this.listenersInvoking.size(); i++) { // pzopt
+         invoker.accept(this.listenersInvoking.get(i)); // pzopt
+      } // pzopt
+   } // pzopt
+
    private <T1> void invokeListeners(T1 val1, ICallback<IAnimListener, T1> invoker) {
       if (pzopt.LoopAb.on(pzopt.LoopAb.I_J4)) { // pzopt: loops=J4
          this.pzoptInvokeListeners(val1, invoker); // pzopt: loops=J4
          return; // pzopt: loops=J4
       } // pzopt: loops=J4
+      if (pzopt.Ds.listenersOn() && this.listeners.isEmpty()) return; // pzopt: dsListeners, nobody listens: no captured call (stock's does nothing either)
       Lambda.capture(this, val1, invoker, (stack, lThis, lVal1, lInvoker) -> lThis.invokeListeners(stack.consumer(lVal1, lInvoker)));
    }
 

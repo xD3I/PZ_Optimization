@@ -16,8 +16,9 @@ import zombie.iso.IsoMovingObject;
  * iterates in the same order. Only {@link #add} is overridden: {@code version} counts successful adds; any removal
  * (remove, clear, an iterator's remove, removeIf / removeAll / retainAll, which all go through them) lowers the size, so
  * {@code (version, size)} differs after every structural change and is the same only when the set is unchanged.
+ * With {@code dsObjectList} the cell gets {@link CellObjectSetOrdered}, which also overrides the walks; that class is loaded only then.
  */
-public final class CellObjectSet extends HashSet<IsoMovingObject> {
+public class CellObjectSet extends HashSet<IsoMovingObject> {
    private static final long serialVersionUID = 1L;
    public int version;
 
@@ -52,7 +53,7 @@ public final class CellObjectSet extends HashSet<IsoMovingObject> {
          if (cur instanceof CellObjectSet || !(cur instanceof HashSet<?> set) || !set.isEmpty() || cur.getClass() != HashSet.class) {
             return;
          }
-         field.set(cell, new CellObjectSet());
+         field.set(cell, Ds.OBJECT_LIST ? new CellObjectSetOrdered() : new CellObjectSet());
       } catch (Throwable t) {
          failed = true;
          Log.warn("animalLosWalk: cell object set not replaced (" + t + "); animals walk the stock set");

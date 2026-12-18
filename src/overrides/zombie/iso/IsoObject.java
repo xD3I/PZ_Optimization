@@ -4835,7 +4835,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    }
 
    public int getObjectIndex() {
-      return this.square == null ? -1 : this.square.getObjects().indexOf(this);
+      return this.square == null ? -1 : pzopt.Ds.squareObjectsOn() ? pzopt.ds.Scan.placeOf(this.square.getObjects(), this) : this.square.getObjects().indexOf(this); // pzopt: dsSquareObjects
    }
 
    public int getMovingObjectIndex() {

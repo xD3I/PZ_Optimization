@@ -35,6 +35,12 @@ public final class SeparateBatch {
    private static final boolean MEMO_CHECK = Config.DEV_SEPARATE_MEMO_CHECK;
    private static volatile boolean memoActive;
    private static volatile int memoStamp;
+   private static volatile int walkBatch; // dsSeparateWalk: the number of the running batch, 0 outside and while the family is off
+   private static int walkBatches; // game thread
+
+   static int walkBatch() {
+      return walkBatch;
+   }
    private static final java.util.concurrent.atomic.AtomicLong memoChecked = new java.util.concurrent.atomic.AtomicLong();
    private static final java.util.concurrent.atomic.AtomicLong memoDiffs = new java.util.concurrent.atomic.AtomicLong();
 
@@ -180,12 +186,18 @@ public final class SeparateBatch {
       long w0 = FrameBatch.workNanos;
       long q0 = FrameBatch.waitNanos;
       memoStamp = FrameTick.frame();
+      boolean walk = Ds.separateWalkOn();
+      if (walk) {
+         walkBatches = walkBatches % 1000000000 + 1;
+         walkBatch = walkBatches;
+      }
       memoActive = MEMO && GtAb.on(GtAb.SEPARATE_MEMO); // separateMemo: the grid and every character are read-only for the batch's length
       Throwable t;
       try {
-         t = FrameBatch.run(count, i -> queue[i].pzoptSeparateCompute());
+         t = walk && Ds.CHECK ? FrameBatch.run(count, i -> queue[i].pzoptSepWalkChecked()) : FrameBatch.run(count, i -> queue[i].pzoptSeparateCompute());
       } finally {
          memoActive = false;
+         walkBatch = 0;
       }
       workNanos += FrameBatch.workNanos - w0;
       waitNanos += FrameBatch.waitNanos - q0;

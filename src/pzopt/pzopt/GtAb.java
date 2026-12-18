@@ -110,6 +110,7 @@ public final class GtAb {
          m |= LodAb.bit(k); // mc-lod (2026-12-05): its keys on bit 47
          m |= EntityAb.bit(k); // mc-entity (2026-12-05): its keys on bit 47
          m |= AllocAb.bit(k); // mc-alloc (2026-12-05): its keys on bit 47
+         m |= Ds.bit(k); // data-structure pass (2026-12-17): its keys on bit 47
          if (k.equals("floorDecalsDry")) m |= 1L << 47; // vid-bake (2026-12-11): pzopt.FloorDecals reads the phase itself
          m |= LoopAb.bit(k); // loop pass (2026-12-17): loop:<id> on bit 47
          m |= C2meAb.bit(k); // mc-c2me (2026-12-05): its keys on bit 47
@@ -241,7 +242,13 @@ public final class GtAb {
       // of misses "better" on, 2026-10-05)
       boolean wasOff = off;
       off = Config.DEV_GT_ABBA ? ((period + 1L) >> 1 & 1L) == 1L : (period & 1L) == 1L;
+      if (Ds.SET) { // data-structure pass: slots of frames, two switches
+         Ds.setFrame();
+         off = Ds.setOff;
+         lastOff2 = Ds.setDelayOff;
+      }
       lastOff = off;
+      Ds.costFrame(!off); // devDsCost (data-structure pass)
       if (VSYNC_ALT && (off != wasOff || !vsyncSet)) { // vsyncAlt: vsync on in the "on" half, off in the "off" half
          vsyncSet = true;
          boolean sync = !off;
