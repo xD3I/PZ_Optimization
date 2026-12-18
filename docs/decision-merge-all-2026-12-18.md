@@ -54,13 +54,41 @@ Reading: the desktop is GPU-bound here (92-96 %), so mean fps moves ~3 %; the ga
 tails improve (p99 -11 / -15 %, 1 %-low +13 / +18 %). p99.9 within noise. Town "off" 4 % below base in both runs (2 runs each,
 not resolved; the loops pass's 12-run series found no cost of the off build).
 
+Louisville preset, desktop, recorded (2026-12-18 11:50-12:05, base off on on off base; all six frames checked: no roof
+artefacts, strongMarks 5.9-6.0k in every run, 0 exceptions):
+
+| Build | fps | p99 | p99.9 | 1 %-low | game load | GPU | CPU | power |
+|---|---|---|---|---|---|---|---|---|
+| master | 185.6 / 184.7 | 15.0 / 15.1 | 21.5 / 21.1 | 67 / 66 | 98 % | 45 / 47 % | 37 % | 253 / 247 W |
+| all off | 173.3 / 198.0 | 16.7 / 15.3 | 28.0 / 24.2 | 60 / 65 | 98 % | 46 / 50 % | 36 / 35 % | 244 / 251 W |
+| all on | 238.8 / 246.8 | 12.5 / 12.7 | 24.2 / 23.8 | 80 / 79 | 98 % | 66 / 69 % | 39 / 40 % | 270 / 273 W |
+
+On vs master: fps +31 %, p99 -16 %, 1 %-low +20 %, p99.9 +2.7 ms (worse in both runs, not explained), J/frame 1.35 -> 1.12.
+The two "off" runs differ by 14 % (not resolved).
+
+Louisville preset, desktop, 60 Hz simulation interval (simRateHz=60), simSlice (spread steps) on / off (12:08-12:35; order
+base-p base-n on-p on-n on-n on-p base-n base-p; 0 exceptions; strongMarks 5.7-6.3k). The last two master runs (base-n-2, base-p-2)
+are disturbed: from about 12:25 the shared ~/Zomboid/Lua/layout.ini has `loot0 ... pin=true` at 5120x2160, so the loot window
+("Shelves") stays open over the top of the screen; base-p 374.6 -> 346.4 fps. They are left out below.
+
+| Build | Spread steps | fps | p99 | p99.9 | 1 %-low | jitter | game load | GPU | power |
+|---|---|---|---|---|---|---|---|---|---|
+| master | on | 374.6 / 381.8 | 10.3 / 9.8 | 18.1 / 17.2 | 97 / 102 | 1.0 / 0.9 | 93 / 91 % | 88 / 89 % | 310 / 311 W |
+| master | off | 371.3 / 369.3 | 11.8 / 11.9 | 17.3 / 17.2 | 85 / 84 | 1.4 / 1.4 | 87 / 87 % | 89 / 89 % | 308 / 308 W |
+| all on | on | 386.9 / 410.3 | 9.5 / 8.8 | 16.0 / 15.0 | 106 / 114 | 0.8 / 0.8 | 82 / 78 % | 93 / 95 % | 313 / 316 W |
+| all on | off | 346.9 / 382.4 | 12.8 / 11.8 | 23.9 / 20.9 | 78 / 85 | 1.3 / 1.2 | 83 / 79 % | 89 / 91 % | 310 / 314 W |
+
+Master's second runs are the re-runs base60n-3 / base60p-3 (12:48-12:56, loot window unpinned again, frames clean).
+With spread steps: all on vs master fps +5.4 %, p99 -9 %, p99.9 -12 %, 1 %-low +11 %. Without: fps -1.5 % (inside the spread), p99.9 +30 % (worse in both runs).
+on60n-1 had machine CPU 45 % vs 35 % in the others (outside load possible).
+
 ## 4. Each pass on its own (earlier measurements, not on this tree)
 
 | Pass | Measured alone |
 |---|---|
 | Loops | in-run game thread, desktop -9 .. -15 % (rounds 1-4), flip -3 .. -7 %; fight round 11 -8.3 / -4.6 %; whole runs town -9.3 %, storm -21 % game thread; crafting window -38 %, inventory weight (300 items) -62 / -65 %, player model reset -20 / -25 % |
 | Containers | flip whole set: lou -4.0 %, town -2.65 %, spin -2.5 %, storm -1.9 % game thread; dsObjectList alone 61 % of it in lou; memory +14 MB |
-| Conditions, shown (us a frame) | B302 spin -44.7 ± 13.5, horde -9.9 game / -12.8 render; B231 lou -29.1 ± 9.5*; B223 horde -16.8 ± 4.0; B3 horde render -15.4 ± 4.2*; B279 spin -10.2; B146 horde -6.9; B395 horde -4.4; B443 -3.2*; B490 -2.9*; B545 -2.6; B270 -2.4; B422 -2.4; dearer: B419 horde render +3.6 ± 0.9 |
+| Conditions, shown (us a frame) | B302 spin -44.7 ± 13.5, horde -9.9 game / -12.8 render; B231 lou -29.1 ± 9.5*; B223 horde -16.8 ± 4.0; B3 horde render -15.4 ± 4.2*; B279 spin -10.2; B146 horde -6.9; B395 horde -4.4; B443 -3.2*; B490 -2.9*; B545 -2.6; B270 -2.4; B422 -2.4; dearer: B419 horde render +3.6 ± 0.9, B130 lou render +31.9 / spin render +19.6; after the merge (build b8f, not in merge-all): B107 spin game -19.3 ± 5.7 (lou -18.7, storm -26.2 one run) |
 
 \* switch-only: never run in check mode, not in the combined measurement.
 
@@ -78,3 +106,9 @@ not resolved; the loops pass's 12-run series found no cost of the off build).
    in the containers tree alone (one producer's elements reach a consumer out of order). RingClq is only used by the dev-only
    rewrite (`-Dpzopt.dsRewrite`, ConcurrentLinkedQueue -> RingClq), which no measured run and no default turns on; a FIFO fault
    there has to be fixed (or the rewrite dropped) before it could ship.
+8. Conditions ideas finished after the merge (build b8f in `~/pzopt-wt/branches`, not in merge-all): B107, B544, B42, B259, B460,
+   B504, plus B249/B284 guards. Check mode: 0 differences for all of them; only B107 showed a timing result. The B42 form threw in
+   slot runs on b8e (world draw skipped, the flip flicker the maintainer saw 2026-12-18 ~11:00): the agent merged donor-class helpers
+   only when the batch held that class's own idea; fixed in b8f with a build-time "switch:0" test. merge-all's solo build had no
+   exception in any run. Options: rebase merge-all onto b8f's conditions set (adds B107 and the others) or keep the b8d set.
+   Full report: `~/pzopt-wt/br-shared/notes/log.md`, `b8s-state.md`.
