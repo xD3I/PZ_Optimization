@@ -41,6 +41,7 @@ public final class FMODAmbientWalls {
       FMODAmbientWalls.ObjectWithDistance::new, "FMODAmbientWalls.objectPool"
    );
    private final ArrayList<FMODAmbientWalls.ObjectWithDistance> objects = new ArrayList<>();
+   private final pzopt.ds.KeySort pzoptSort = pzopt.Ds.SORTS ? new pzopt.ds.KeySort() : null; // pzopt: dsSorts
    private final FMODAmbientWalls.Slot[] slots;
    private final ObjectPool<ObjectAmbientEmitters.DoorLogic> doorLogicPool = new ObjectPool(
       ObjectAmbientEmitters.DoorLogic::new, "FMODAmbientWalls.doorLogicPool"
@@ -166,6 +167,16 @@ public final class FMODAmbientWalls {
             }
          }
 
+         if (pzopt.Ds.sortsOn()) { // pzopt: dsSorts
+            int n = this.objects.size(); // pzopt
+            long[] keys = this.pzoptSort.keys(n); // pzopt
+            for (int i = 0; i < n; i++) { // pzopt
+               keys[i] = pzopt.ds.KeySort.ascending(this.objects.get(i).distSq, i); // pzopt
+            } // pzopt
+            ArrayList<FMODAmbientWalls.ObjectWithDistance> stock = pzopt.ds.KeySort.stock(this.objects, this.comp); // pzopt: devDsCheck
+            this.pzoptSort.apply(this.objects, n); // pzopt
+            pzopt.ds.KeySort.same(stock, this.objects, n, "FMODAmbientWalls"); // pzopt
+         } else // pzopt
          this.objects.sort(this.comp);
          this.instanceCounts.clear();
 

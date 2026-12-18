@@ -126,6 +126,7 @@ implements Mover {
     // square its setMovingSquare was latched with, and the fields saved before the task (restored on a hazard).
     public long pzoptMoveFrame; // pzopt: postupdateParallel
     public volatile long pzoptEsDrawn; // pzopt: entity shadows, the gather frame it was last drawn as a model (EntityShadow.bind); no initializer (0: never)
+    public int pzoptMoveIdx; // pzopt: dsMoveMember, where this object was last seen in a square's moving list
     public IsoGridSquare pzoptMoveSq; // pzopt: postupdateParallel
     public boolean pzoptMoveSqSet; // pzopt: postupdateParallel
     public pzopt.PostupdateBatch.Snap pzoptMoveSnap; // pzopt: postupdateParallel

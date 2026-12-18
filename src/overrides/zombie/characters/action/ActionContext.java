@@ -34,7 +34,7 @@ public final class ActionContext {
    // being applied, does the transfer half only. Anything else (another generation, an update() from elsewhere) is stock.
    private int pzoptEvaluatedGeneration;
    private ActionStateContainer pzoptCheckContainer; // devActionEvalCheck scratch
-   private final java.util.IdentityHashMap<Object, Object> pzoptSnapshot = new java.util.IdentityHashMap<>(); // lookup -> value read on the game thread
+   private final java.util.Map<Object, Object> pzoptSnapshot = pzopt.Ds.SNAPSHOT ? new pzopt.ds.SnapshotMap() : new java.util.IdentityHashMap<>(); // pzopt: lookup -> value read on the game thread
    private static final java.util.IdentityHashMap<ActionState, Object[]> pzoptStateLookups = new java.util.IdentityHashMap<>(); // game thread only; null = a state with an unsupported condition
    private static final java.util.IdentityHashMap<ActionState, Object[]> pzoptStateAllLookups = new java.util.IdentityHashMap<>(); // devActionEvalCheck only: the same states' unfiltered operands
    private static final java.util.IdentityHashMap<ActionState, int[]> pzoptStateDuplicates = new java.util.IdentityHashMap<>(); // per operand: the earlier operand of the state naming the same variable, or -1
@@ -281,12 +281,16 @@ public final class ActionContext {
    private boolean pzoptDirectVariables;
 
    private void pzoptSnapshotState(ActionState state, IAnimatable owner) {
-      Object[] lookups = pzoptStateLookups.get(state);
+      boolean pzoptDs = pzopt.Ds.snapshotOn(); // pzopt: dsSnapshot, the state's own fields instead of the identity maps
+      Object[] lookups = pzoptDs ? state == null ? null : state.pzoptLookups : pzoptStateLookups.get(state); // pzopt: dsSnapshot
+      if (pzoptDs && pzopt.Ds.CHECK) { // pzopt: devDsCheck
+         pzopt.Ds.checkSame(pzopt.Ds.F_SNAPSHOT, pzoptStateLookups.get(state), lookups, "state operands"); // pzopt
+      } // pzopt
       if (lookups == null) {
          return;
       }
 
-      int[] duplicates = pzoptStateDuplicates.get(state);
+      int[] duplicates = pzoptDs ? state.pzoptDuplicates : pzoptStateDuplicates.get(state); // pzopt: dsSnapshot
       if (this.pzoptSnapshotScratch.length < lookups.length) {
          this.pzoptSnapshotScratch = new Object[lookups.length];
       }
@@ -361,14 +365,25 @@ public final class ActionContext {
    // pzopt: postupdateClean (f8-zomb2), the states found safe with no snapshot operand, readable from a frame worker
    private static final java.util.concurrent.ConcurrentHashMap<ActionState, Boolean> pzoptCleanStates = new java.util.concurrent.ConcurrentHashMap<>(); // pzopt
 
+   /**
+    * pzopt: postupdateClean / dsSnapshot: the state was found clean on the game thread. The flag is a plain field written once on the
+    * game thread; a worker that does not see it yet takes the game thread's path, as with the map.
+    */
+   private static boolean pzoptCleanState(ActionState state) { // pzopt
+      if (!pzopt.Ds.snapshotOn()) { // pzopt
+         return pzoptCleanStates.get(state) == Boolean.TRUE; // pzopt
+      } // pzopt
+      return state != null && state.pzoptClean; // pzopt
+   } // pzopt
+
    /** pzopt: postupdateClean, a frame worker: the current state and sub-states are safe and need no snapshot (known on the game thread). */
    public boolean pzoptCleanSafe() { // pzopt
       ActionState root = this.actionStateContainer.getRootState(); // pzopt
-      if (root == null || pzoptCleanStates.get(root) != Boolean.TRUE) { // pzopt
+      if (root == null || !pzoptCleanState(root)) { // pzopt
          return false; // pzopt
       } // pzopt
       for (int i = 0; i < this.actionStateContainer.childStateCount(); i++) { // pzopt
-         if (pzoptCleanStates.get(this.actionStateContainer.getChildStateAt(i)) != Boolean.TRUE) { // pzopt
+         if (!pzoptCleanState(this.actionStateContainer.getChildStateAt(i))) { // pzopt
             return false; // pzopt
          } // pzopt
       } // pzopt
@@ -384,7 +399,7 @@ public final class ActionContext {
    } // pzopt
 
    private static boolean pzoptStateSafe(ActionState state) {
-      Object[] known = pzoptStateLookups.get(state);
+      Object[] known = pzopt.Ds.snapshotOn() ? state.pzoptLookups : pzoptStateLookups.get(state); // pzopt: dsSnapshot
       if (known != null) {
          return known != PZOPT_UNSAFE_STATE;
       }
@@ -441,11 +456,15 @@ public final class ActionContext {
          }
 
          pzoptStateDuplicates.put(state, duplicates);
+         state.pzoptDuplicates = duplicates; // pzopt: dsSnapshot
       }
 
-      pzoptStateLookups.put(state, safe ? lookups.toArray() : PZOPT_UNSAFE_STATE);
+      Object[] pzoptOps = safe ? lookups.toArray() : PZOPT_UNSAFE_STATE; // pzopt
+      pzoptStateLookups.put(state, pzoptOps); // pzopt
+      state.pzoptLookups = pzoptOps; // pzopt: dsSnapshot
       if (safe && lookups.isEmpty()) { // pzopt: postupdateClean, readable from the workers
          pzoptCleanStates.put(state, Boolean.TRUE); // pzopt
+         state.pzoptClean = true; // pzopt: dsSnapshot
       } // pzopt
       if (pzopt.Config.DEV_ACTION_EVAL_CHECK && safe) {
          pzoptStateAllLookups.put(state, allLookups.toArray());

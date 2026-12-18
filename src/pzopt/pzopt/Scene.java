@@ -146,6 +146,12 @@ public final class Scene {
    private Scene() {
    }
 
+   /** burn=N sets N zombies on fire. The horde showcase reads the same flag as true | false (its own ignition): those mean 0 here. */
+   static int parseBurn(String v) {
+      String s = v.trim();
+      return s.isEmpty() || "false".equalsIgnoreCase(s) || "true".equalsIgnoreCase(s) ? 0 : Integer.parseInt(s);
+   }
+
    /** Read the flags once (called at world-ready) and apply them to the player and the climate. */
    static void apply(IsoPlayer p) {
       timeOfDay = Float.parseFloat(HarnessFlags.get("time_of_day", "-1"));
@@ -174,7 +180,7 @@ public final class Scene {
       soundFixed = Boolean.parseBoolean(HarnessFlags.get("sound_fixed", "false"));
       helicopter = Boolean.parseBoolean(HarnessFlags.get("helicopter", "false"));
       fires = Integer.parseInt(HarnessFlags.get("fire", "0").trim());
-      burn = Integer.parseInt(HarnessFlags.get("burn", "0").trim());
+      burn = parseBurn(HarnessFlags.get("burn", "0"));
       lights = HarnessFlags.get("lights", "").trim().toLowerCase(java.util.Locale.ROOT);
       headlights = "on".equalsIgnoreCase(HarnessFlags.get("headlights", "").trim());
       puddles = Float.parseFloat(HarnessFlags.get("puddles", "-1").trim());

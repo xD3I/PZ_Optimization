@@ -32,6 +32,10 @@ public class RipplesTest {
          }
       }
 
+      // the zombie hook: never armed (ripples off) must not read as armed through int overflow
+      Check.check(!Ripples.armed(0, Integer.MIN_VALUE) && !Ripples.armed(1564, Integer.MIN_VALUE) && !Ripples.armed(Integer.MAX_VALUE, Integer.MIN_VALUE), "hook not armed while the ripples are off");
+      Check.check(Ripples.armed(100, 100) && Ripples.armed(102, 100) && !Ripples.armed(103, 100), "hook armed for two frames after a gather");
+
       // the shaders
       File jar = new File(zombie.core.Core.class.getProtectionDomain().getCodeSource().getLocation().toURI());
       Path shaders = jar.toPath().getParent().resolve("media/shaders");

@@ -95,6 +95,19 @@ public final class EdgeFast {
       }
       GridSquareEdgeFacingDirection dir = north ? GridSquareEdgeFacingDirection.NORTH_SOUTH : GridSquareEdgeFacingDirection.EAST_WEST;
       java.util.List<IsoObject> objects = sq.getObjects();
+      if (Ds.squareObjectsOn() && objects instanceof java.util.ArrayList<IsoObject> list) { // dsSquareObjects: the list's class known, its size read once
+         for (int i = 0, n = list.size(); i < n; i++) {
+            IsoObject o = list.get(i);
+            if (kind == WINDOW) {
+               if (o instanceof IsoWindow w && w.isBlocked(dir)) {
+                  return true;
+               }
+            } else if (o instanceof IsoDoor d && d.isBlocked(dir) || o instanceof IsoThumpable t && t.isBlockedDoor(dir)) {
+               return true;
+            }
+         }
+         return false;
+      }
       for (int i = 0; i < objects.size(); i++) {
          IsoObject o = objects.get(i);
          if (kind == WINDOW) {

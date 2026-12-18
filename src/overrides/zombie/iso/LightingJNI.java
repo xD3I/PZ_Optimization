@@ -270,8 +270,10 @@ public final class LightingJNI {
          pzopt.WorldCensus.tally("checkLights lamps (count)", lights.size()); // pzopt: devWorldCensus
          pzopt.WorldCensus.begin("checkLights.lamps"); // pzopt: devWorldCensus
 
-         for (int i = 0; i < lights.size(); i++) {
-            IsoLightSource lightSource = lights.get(i);
+         pzopt.LampWalk pzoptLamps = pzopt.Ds.lampWalkOn() ? pzopt.LampWalk.over(lights) : null; // pzopt: dsLampWalk
+
+         for (int i = 0; i < (pzoptLamps != null ? pzoptLamps.size() : lights.size()); i++) { // pzopt: dsLampWalk
+            IsoLightSource lightSource = pzoptLamps != null ? pzoptLamps.next(i) : lights.get(i); // pzopt: dsLampWalk
             IsoChunk chunk = IsoWorld.instance.currentCell.getChunkForGridSquare(lightSource.x, lightSource.y, lightSource.z);
             if (chunk != null && lightSource.chunk != null && lightSource.chunk != chunk) {
                lightSource.life = 0;
@@ -323,6 +325,7 @@ public final class LightingJNI {
                         lightSource.b,
                         (int)(lightSource.life * PerformanceSettings.getLockFPS() / 30.0F)
                      );
+                     if (pzoptLamps != null) pzoptLamps.removed(); // pzopt: dsLampWalk
                      lights.remove(i--);
                   } else {
                      lightSource.rJni = lightSource.r;
@@ -362,6 +365,7 @@ public final class LightingJNI {
                   }
                }
             } else {
+               if (pzoptLamps != null) pzoptLamps.removed(); // pzopt: dsLampWalk
                lights.remove(i);
                if (lightSource.id != 0) {
                   int id = lightSource.id;

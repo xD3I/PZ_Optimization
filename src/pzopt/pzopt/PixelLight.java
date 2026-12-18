@@ -2231,7 +2231,7 @@ public final class PixelLight {
       private final float[] la = new float[MAX_LIGHTS * 4], lb = new float[MAX_LIGHTS * 4], lc = new float[MAX_LIGHTS * 4];
       private final float[] lh = new float[MAX_LIGHTS];
       private final float[] lbody = new float[MAX_LIGHTS * 4];
-      private final java.util.HashMap<Integer, int[]> selState = new java.util.HashMap<>(); // program -> {pplSel location, value sent}
+      private final pzopt.ds.IntSlots<int[]> selState = new pzopt.ds.IntSlots<>(Ds.F_OWN, Ds.S_OWN_PPL); // program -> {pplSel location, value sent}
 
       /** Per chunk draw on the full program: its light list (a uniform, sent only when it changes). */
       void selectLights(int program, int bits) {
@@ -2246,7 +2246,7 @@ public final class PixelLight {
          }
       }
 
-      private final java.util.HashMap<Integer, int[]> levelState = new java.util.HashMap<>(); // program -> {pplLv location, min, top sent}
+      private final pzopt.ds.IntSlots<int[]> levelState = new pzopt.ds.IntSlots<>(Ds.F_OWN, Ds.S_OWN_PPL); // program -> {pplLv location, min, top sent}
 
       /** Per chunk draw on every program: the levels the chunk texture holds (a uniform, sent only when it changes). */
       void selectLevels(int program, zombie.core.textures.Texture depth) {
@@ -2271,7 +2271,7 @@ public final class PixelLight {
             st[2] = hi;
          }
       }
-      private final java.util.HashMap<Integer, int[]> chunkUniforms = new java.util.HashMap<>();
+      private final pzopt.ds.IntSlots<int[]> chunkUniforms = new pzopt.ds.IntSlots<>(Ds.F_OWN, Ds.S_OWN_PPL);
       private int diag;
 
       // ---- pplEaseMs (2026-10-03, the floor tiles flashing while turning): the native hands its light changes over in batches

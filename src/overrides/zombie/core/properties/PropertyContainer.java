@@ -41,6 +41,69 @@ public final class PropertyContainer extends TShortShortHashMap {
       this.setAutoCompactionFactor(0.0F);
    }
 
+   private long pzoptKeys0; // pzopt: dsTileProperties, a bit per key & 127 that was ever put since the last clear: a clear bit = the key is absent
+   private long pzoptKeys1; // pzopt: dsTileProperties
+
+   private void pzoptMark(short key) { // pzopt
+      if (pzopt.Ds.CHECK) pzopt.Ds.extra(pzopt.Ds.F_TILE_PROPERTIES, 1); // pzopt: devDsCheck
+      if ((key & 64) == 0) { // pzopt
+         this.pzoptKeys0 |= 1L << key; // pzopt
+      } else { // pzopt
+         this.pzoptKeys1 |= 1L << key; // pzopt
+      } // pzopt
+   } // pzopt
+
+   private boolean pzoptMayHold(short key) { // pzopt
+      return ((key & 64) == 0 ? this.pzoptKeys0 : this.pzoptKeys1) << ~key < 0L; // pzopt: bit key & 63 as the sign
+   } // pzopt
+
+   @Override
+   public short put(short key, short value) { // pzopt: dsTileProperties
+      if (pzopt.Ds.TILE_PROPERTIES) this.pzoptMark(key); // pzopt
+      return super.put(key, value); // pzopt
+   } // pzopt
+
+   @Override
+   public short putIfAbsent(short key, short value) { // pzopt: dsTileProperties
+      if (pzopt.Ds.TILE_PROPERTIES) this.pzoptMark(key); // pzopt
+      return super.putIfAbsent(key, value); // pzopt
+   } // pzopt
+
+   @Override
+   public short adjustOrPutValue(short key, short adjust, short value) { // pzopt: dsTileProperties
+      if (pzopt.Ds.TILE_PROPERTIES) this.pzoptMark(key); // pzopt
+      return super.adjustOrPutValue(key, adjust, value); // pzopt
+   } // pzopt
+
+   @Override
+   public void clear() { // pzopt: dsTileProperties
+      super.clear(); // pzopt
+      this.pzoptKeys0 = 0L; // pzopt
+      this.pzoptKeys1 = 0L; // pzopt
+   } // pzopt
+
+   /** pzopt: dsTileProperties. Most questions are about a property the tile does not have: two fields answer them without the table. */
+   @Override
+   public boolean containsKey(short key) { // pzopt
+      if (!pzopt.Ds.TILE_PROPERTIES) { // pzopt
+         return super.containsKey(key); // pzopt
+      } // pzopt
+      long t = pzopt.Ds.COST ? pzopt.Ds.costBegin(pzopt.Ds.S_TILE_PROPERTIES) : 0L; // pzopt: devDsCost
+      boolean has = (!pzopt.Ds.tilePropertiesOn() || this.pzoptMayHold(key)) && super.containsKey(key); // pzopt
+      if (pzopt.Ds.COST) pzopt.Ds.costEnd(pzopt.Ds.S_TILE_PROPERTIES, t); // pzopt
+      if (pzopt.Ds.CHECK) pzopt.Ds.check(pzopt.Ds.F_TILE_PROPERTIES, super.containsKey(key), has, "has property"); // pzopt
+      return has; // pzopt
+   } // pzopt
+
+   @Override
+   public short get(short key) { // pzopt: dsTileProperties
+      if (pzopt.Ds.TILE_PROPERTIES && !this.pzoptMayHold(key) && pzopt.Ds.tilePropertiesOn()) { // pzopt
+         if (pzopt.Ds.CHECK) pzopt.Ds.check(pzopt.Ds.F_TILE_PROPERTIES, super.get(key) == this.getNoEntryValue(), "property value", super.get(key), this.getNoEntryValue()); // pzopt
+         return this.getNoEntryValue(); // pzopt
+      } // pzopt
+      return super.get(key); // pzopt
+   } // pzopt
+
    public void CreateKeySet() {
       if (this.isEmpty()) {
          this.keyArray = null;

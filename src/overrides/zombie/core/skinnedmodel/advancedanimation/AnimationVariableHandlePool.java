@@ -15,7 +15,7 @@ public class AnimationVariableHandlePool {
 
    public static AnimationVariableHandle getOrCreate(String name) {
       if (pzopt.LookupMemo.ON && name != null) { // pzopt: lookupMemo (f8-resid): a name asked before has its handle, never replaced
-         AnimationVariableHandle h = (AnimationVariableHandle)pzopt.LookupMemo.HANDLES.get(name); // pzopt: the memo lives in pzopt (the class initializer stays stock)
+         AnimationVariableHandle h = (AnimationVariableHandle)pzopt.LookupMemo.handle(name); // pzopt: the memo lives in pzopt (the class initializer stays stock)
          if (h != null) { // pzopt
             pzopt.LookupMemo.hit(); // pzopt
             if (pzopt.LookupMemo.checking()) { // pzopt: devLookupMemoCheck
@@ -30,7 +30,7 @@ public class AnimationVariableHandlePool {
       synchronized (s_threadLock) {
          AnimationVariableHandle pzoptH = getOrCreateInternal(name); // pzopt: kept for the memo
          if (pzopt.LookupMemo.ON && name != null && pzoptH != null) { // pzopt
-            pzopt.LookupMemo.HANDLES.put(name, pzoptH); // pzopt
+            pzopt.LookupMemo.putHandle(name, pzoptH); // pzopt
          } // pzopt
          return pzoptH; // pzopt
       }

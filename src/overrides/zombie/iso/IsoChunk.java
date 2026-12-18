@@ -148,6 +148,9 @@ public final class IsoChunk {
    public long pzoptOccluderMaskSet;
    public long pzoptQueuedNs; // pzopt: f8-handoff census, when the chunk was queued for its hand-off (loadGridSquare)
    public Object[] pzoptTlOrder; // pzopt: translucentOrderCache, per player and level the kept translucent square order
+   public pzopt.BakeScheduler.Grant[] pzoptGrants; // pzopt: dsOwn, this chunk's bake grants, one per planning player
+   public int[] pzoptListAt; // pzopt: dsChunkLists, the fills of the renderer's chunk lists that hold this chunk
+   public int pzoptSplashPass; // pzopt: dsSplash, the last FishSchoolManager splash pass that visited this chunk
    public int pzoptLosFrame; // pzopt: losLightPrefetch, the prefetch frame pzoptLosTask belongs to
    public int[] pzoptLosTask; // pzopt: losLightPrefetch, per level (z + 32): this frame's task index, -1 none
    public pzopt.PuddleCache.Slot pzoptPuddles; // pzopt: packed puddle vertices per player and level (Config puddleCache)
@@ -309,6 +312,7 @@ public final class IsoChunk {
    }
 
    public void updateSounds() {
+      if (pzopt.Ds.chunkSoundsOn() && this.soundList.isEmpty()) return; // pzopt: dsChunkSounds, nothing to sweep: not even the lock (a sound added this moment has its whole life left)
       synchronized (WorldSoundManager.instance.soundList) {
          if (pzopt.Config.WORLD_SOUND_CLEANUP_FAST && pzopt.Overrides.enabled() && WorldSoundManager.pzoptUniformLife) { // pzopt: worldSoundCleanupFast.
             // Every sound so far was born with life 16 and all lose one per update together, and this list is in creation
@@ -2043,6 +2047,7 @@ public final class IsoChunk {
 
    public void updatePhysicsForLevel(int z) {
       Bullet.beginUpdateChunk(this, z);
+      if (pzopt.Ds.RAGDOLL_SQUARES) pzopt.RagdollSquares.begin(); // pzopt: dsRagdollSquares
 
       for (int y = 0; y < 8; y++) {
          for (int x = 0; x < 8; x++) {
@@ -2060,6 +2065,7 @@ public final class IsoChunk {
       }
 
       Bullet.endUpdateChunk();
+      if (pzopt.Ds.RAGDOLL_SQUARES) pzopt.RagdollSquares.end(); // pzopt: dsRagdollSquares
    }
 
    private boolean alreadyHasPhysicsShape(int[] shapes, int count, int shape) {
@@ -6152,7 +6158,7 @@ public final class IsoChunk {
    }
 
    private boolean checkForActiveRagdoll(IsoGridSquare isoGridSquare) {
-      return RagdollController.checkForActiveRagdoll(isoGridSquare);
+      return pzopt.Ds.RAGDOLL_SQUARES ? pzopt.RagdollSquares.check(this, isoGridSquare) : RagdollController.checkForActiveRagdoll(isoGridSquare); // pzopt: dsRagdollSquares
    }
 
    public void checkPhysicsLaterForActiveRagdoll(IsoChunkLevel isoChunkLevel) {

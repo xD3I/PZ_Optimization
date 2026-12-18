@@ -45,7 +45,7 @@ public final class Agent {
    }
 
    /** stdout of premain reaches neither console.txt nor the launcher's output, so the line also goes to Zomboid/pzopt/agent.log. */
-   private static void log(String s) {
+   static void log(String s) {
       System.out.println("[pzopt-agent] " + s);
       try {
          Path dir = Path.of(System.getProperty("user.home"), "Zomboid", "pzopt");
@@ -120,6 +120,7 @@ public final class Agent {
             }
          }
       });
+      Rewrite.install(inst); // dev: -Dpzopt.dsRewrite, after the overrides' transformer so that it sees their bytes too
       int defined = defineModOnly(modOnly, ours, overrides, system);
       log("active for revision " + revision + ": " + ours.size() + " classes (" + defined + " new in game packages)");
    }

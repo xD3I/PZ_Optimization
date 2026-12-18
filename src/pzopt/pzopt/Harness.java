@@ -812,6 +812,7 @@ public final class Harness {
                BatchStats.routeStart(); // devBatchStats (gtw-fanout): the per-site counters restart with the route
                HarnessModLua.routeStart(); // each mod's Lua per frame over the route (pzopt-luaprof.out)
                LuaStream.harnessRouteStart(); // lua-stream: per-step LoadGridsquare / LoadChunk / hand-off, chunk waits, handler census
+               Ds.route(true); // devDsCost (data-structure pass)
                HeapCensus.at("routestart"); // devHeapCensus (mc-ferrite)
                state = RUN;
             }
@@ -1148,6 +1149,8 @@ public final class Harness {
    private static void writeSummary(float secs, int chunks) {
       HeapCensus.at("routeend"); // devHeapCensus (mc-ferrite): before the summary, run.sh takes pzopt-bench.out as the end of the route
       File f = new File(ZomboidFileSystem.instance.getCacheDir(), "pzopt-bench.out");
+      Ds.route(false); // devDsCost (data-structure pass)
+      Ds.writeCost(f.getParentFile());
       LuaStream.harnessRouteEnd(f.getParentFile()); // lua-stream: pzopt-luastream.out / -chunkready.out / -luahandlers.out
       WaitStats.write(f.getParentFile()); // devWaitStats (gtw-fanout follow-up): pzopt-waits.out
       WorldCheck.write(f.getParentFile()); // mc-world: the dual checks' totals (pzopt-worldcheck.out)
@@ -1180,6 +1183,7 @@ public final class Harness {
                 + "\nzombie_batches=" + AnimBatch.describe() + " | " + ZombieLate.describe() + " | " + ActionEval.describe() + " | " + AnimParallel.describe() + " | " + LightingBatch.describe() + " | " + FrameBatch.describe() + " | " + UpdateBatch.describe() + " | " + LuaGate.describe() + " | " + PostupdateBatch.describe() + " | " + ReuseSpread.describe() + " | " + VehicleNear.describe() + " | " + SeparateMask.describe() + " | " + RagdollGate.describe() + " | " + BodyModelCache.describe() + " | " + UpdateBatch.describeStream() // pzopt: entityUpdateParallel, its batch, Lua-suppression and deferral counters; luaWorkerGate
                 + "\ngt_offload=" + GtOffload.describe()
                 + "\nent_cull=" + EntCull.describe()
+                + "\nds_check=" + Ds.describe()
                 + "\ngovernor=" + Governor.describe() + "\nfire_lamps=added " + FireLamps.added + " (burning characters' lamps, share " + Config.FIRE_LAMP_SHARE + ")"
                 + "\ncam_cull=" + CamCull.describe()
                 + "\ngc_slack=" + GcSlack.describe()

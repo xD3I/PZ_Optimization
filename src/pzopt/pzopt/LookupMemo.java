@@ -3,6 +3,7 @@ package pzopt;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import pzopt.ds.NameTable;
 
 /**
  * lookupMemo (f8-resid 2026-10-15, exact): two game lookups that walk a {@code TreeMap} with
@@ -34,8 +35,75 @@ public final class LookupMemo {
    /** AnimationVariableHandlePool: exact name -> its handle (handles are never replaced). */
    public static final ConcurrentHashMap<String, Object> HANDLES = new ConcurrentHashMap<>(1024);
 
+   private static final NameTable<Object> HANDLE_TABLE = Ds.LOOKUP_MEMO ? new NameTable<>(512, false) : null; // dsLookupMemo
+   private static final boolean NO_COUNT = Ds.LOOKUP_MEMO && Ds.variant(Ds.F_LOOKUP_MEMO, "nocount"); // the variant: the stock maps without the counters
+
+   /** FileGuidTable's memo with dsLookupMemo: the table lookups read, written under this object's monitor; the map itself stays empty outside a check or an alternation. */
+   private static final class StringMemo extends ConcurrentHashMap<String, String> {
+      private static final long serialVersionUID = 1L;
+      final transient NameTable<String> table = new NameTable<>(256, false);
+
+      StringMemo() {
+         super(Ds.KEEP || NO_COUNT ? 256 : 1);
+      }
+   }
+
    public static Map<String, String> newStringMemo() {
-      return new ConcurrentHashMap<>(256);
+      return Ds.LOOKUP_MEMO ? new StringMemo() : new ConcurrentHashMap<>(256);
+   }
+
+   private static boolean tableOn() {
+      return Ds.lookupMemoOn() && !NO_COUNT;
+   }
+
+   /** AnimationVariableHandlePool: the handle given out for exactly this name, or null. */
+   public static Object handle(String name) {
+      if (tableOn()) {
+         Object h = HANDLE_TABLE.get(name);
+         if (Ds.CHECK) {
+            Ds.checkSame(Ds.F_LOOKUP_MEMO, HANDLES.get(name), h, name);
+         }
+         return h;
+      }
+      return HANDLES.get(name);
+   }
+
+   /** AnimationVariableHandlePool, under its lock. */
+   public static void putHandle(String name, Object handle) {
+      if (Ds.LOOKUP_MEMO && !NO_COUNT) {
+         if (Ds.KEEP) { // the stock map first: a reader that finds the name in the table finds it there too (b13's check read one
+            HANDLES.put(name, handle); // handle in between on another thread: stock null, ours the handle; a race of the check, not of the table)
+            if (Ds.CHECK) {
+               Ds.extra(Ds.F_LOOKUP_MEMO, 1);
+            }
+         }
+         HANDLE_TABLE.put(name, handle);
+         return;
+      }
+      HANDLES.put(name, handle);
+   }
+
+   private static String fromTable(StringMemo m, Map<String, String> tree, String key) {
+      String v = m.table.get(key);
+      if (v == null) {
+         String t = tree.get(key);
+         remember(m, key, t == null ? NONE : t);
+         return t;
+      }
+      String r = v == NONE ? null : v;
+      if (Ds.CHECK) {
+         Ds.checkSame(Ds.F_LOOKUP_MEMO, tree.get(key), r, key);
+      }
+      return r;
+   }
+
+   private static void remember(StringMemo m, String key, String value) {
+      synchronized (m) {
+         m.table.put(key, value);
+      }
+      if (Ds.KEEP) {
+         m.put(key, value);
+      }
    }
 
    /** FileGuidTable: the memoised answer of {@code tree.get(key)}, or the tree's own. */
@@ -43,14 +111,22 @@ public final class LookupMemo {
       if (key == null) {
          return tree.get(key);
       }
+      StringMemo m = Ds.LOOKUP_MEMO && !NO_COUNT && memo instanceof StringMemo s ? s : null;
+      if (m != null && tableOn()) {
+         return fromTable(m, tree, key);
+      }
       String v = memo.get(key);
       if (v == null) {
-         misses.incrementAndGet();
+         miss();
          String t = tree.get(key);
-         memo.put(key, t == null ? NONE : t);
+         if (m != null) {
+            remember(m, key, t == null ? NONE : t);
+         } else {
+            memo.put(key, t == null ? NONE : t);
+         }
          return t;
       }
-      hits.incrementAndGet();
+      hit();
       String r = v == NONE ? null : v;
       if (CHECK) {
          check(r, tree.get(key));
@@ -72,10 +148,16 @@ public final class LookupMemo {
    }
 
    public static void hit() {
+      if (Ds.lookupMemoOn()) { // dsLookupMemo: no counter that every worker writes
+         return;
+      }
       hits.incrementAndGet();
    }
 
    public static void miss() {
+      if (Ds.lookupMemoOn()) {
+         return;
+      }
       misses.incrementAndGet();
    }
 

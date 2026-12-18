@@ -187,8 +187,32 @@ public final class FishSchoolManager {
       return (int)(GameTime.instance.getCalender().getTimeInMillis() / 60000L);
    }
 
+   private int pzoptSplashPass; // pzopt: dsSplash
+
+   /** pzopt: dsSplash. True the first time a chunk comes up in this pass (doneChunks.containsKey + put, keyed by the chunk's identity). */
+   private boolean pzoptFirstVisit(IsoChunk chunk, boolean stamp, int pass) { // pzopt
+      long t = pzopt.Ds.COST ? pzopt.Ds.costBegin(pzopt.Ds.S_SPLASH) : 0L; // pzopt: devDsCost
+      boolean first; // pzopt
+      if (stamp) { // pzopt
+         first = chunk.pzoptSplashPass != pass; // pzopt
+         chunk.pzoptSplashPass = pass; // pzopt
+      } else { // pzopt
+         first = !this.doneChunks.containsKey(chunk); // pzopt
+         if (first) this.doneChunks.put(chunk, (byte)1); // pzopt
+      } // pzopt
+      if (pzopt.Ds.COST) pzopt.Ds.costEnd(pzopt.Ds.S_SPLASH, t); // pzopt
+      if (stamp && pzopt.Ds.CHECK) { // pzopt: devDsCheck
+         pzopt.Ds.check(pzopt.Ds.F_SPLASH, !this.doneChunks.containsKey(chunk), first, "first visit"); // pzopt
+         this.doneChunks.put(chunk, (byte)1); // pzopt
+      } // pzopt
+      return first; // pzopt
+   } // pzopt
+
    private void generateSplashes() {
       IsoCell cell = IsoCell.getInstance();
+      boolean pzoptStamp = pzopt.Ds.splashOn(); // pzopt: dsSplash, the chunks seen this pass carry its number instead of entering a map
+      int pzoptPass = ++this.pzoptSplashPass; // pzopt: dsSplash
+      if (!pzoptStamp || pzopt.Ds.CHECK) // pzopt: dsSplash
       this.doneChunks.clear();
 
       for (int playerIndex = 0; playerIndex < IsoPlayer.numPlayers; playerIndex++) {
@@ -199,8 +223,7 @@ public final class FishSchoolManager {
             for (int cy = 0; cy < IsoChunkMap.chunkGridWidth; cy++) {
                for (int cx = 0; cx < IsoChunkMap.chunkGridWidth; cx++) {
                   IsoChunk chunk = chunkMap.getChunk(cx, cy);
-                  if (chunk != null && !this.doneChunks.containsKey(chunk)) {
-                     this.doneChunks.put(chunk, (byte)1);
+                  if (chunk != null && this.pzoptFirstVisit(chunk, pzoptStamp, pzoptPass)) { // pzopt: dsSplash
                      if (0 >= chunk.minLevel && 0 <= chunk.maxLevel && chunk.getNumberOfWaterTiles() != 0 && chunk.getRenderLevels(playerIndex).isOnScreen(0)) {
                         IsoGridSquare[] squares = chunk.getSquaresForLevel(0);
 
@@ -339,7 +362,12 @@ public final class FishSchoolManager {
 
    private int getNumberOfFishInPoint(int x, int y) {
       int defaultNumber = (int)(this.procedureRandomFloat(x, y, this.seed + 7297) * 40.0F * (SandboxOptions.instance.fishAbundance.getValue() / 5.0));
-      if (zoneCache.get(this.coordsToHash(x, y)) == null) {
+      long pzoptKey = this.coordsToHash(x, y); // pzopt: dsSplash, one hash and one probe per question
+      FishSchoolManager.ZoneData pzoptZone = (FishSchoolManager.ZoneData)zoneCache.get(pzoptKey); // pzopt
+      if (pzopt.Ds.splashOn() && pzoptZone != null) { // pzopt
+         return defaultNumber - pzoptZone.getCatchedFishNum(); // pzopt
+      } // pzopt
+      if (pzoptZone == null) { // pzopt
          Zone zone = null;
          tempArrayList.clear();
          ArrayList<Zone> zones = IsoWorld.instance.metaGrid.getZonesAt(x, y, 0, tempArrayList);

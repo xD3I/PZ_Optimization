@@ -261,6 +261,9 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    public long pzoptEcTierFrame; // pzopt: devEntCullCensus
    public long pzoptEcLastUpd; // pzopt: devEntCullCensus, the scheduler frame of its last update
    public long pzoptEcSinceNs; // pzopt: devEntCullCensus, when its seen / unseen state last changed
+   public boolean pzoptReused; // pzopt: dsReused, in VirtualZombieManager's reuse pool
+   public int pzoptVocalSlot; // pzopt: dsVocals, the vocal slot last given to this zombie (valid while that slot names it)
+   public long pzoptVocalStamp; // pzopt: dsVocals, the ZombieVocalsManager round that holds this zombie
    public boolean pzoptEcA0; // pzopt: devEntCullCensus, that state (alpha and target alpha 0 for every player)
    public byte pzoptEcCls; // pzopt: devEntCullCensus, its class in the last cull pass
    public long pzoptLadderLastUpd; // pzopt: devLadderCensus, the scheduler frame of this zombie's last update
@@ -284,6 +287,17 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    public byte pzoptLadderLastKey; // pzopt: devLadderCensus, (phase1 + 2 * phase2) * 20 + class * 5 + tier at its last speed sample (its movement is credited to them)
 
    private static final int PZOPT_SEP_MAX_COLLIDE = 32; // 12 spilled ~20 times in a 25 s Louisville run; the array is only allocated for a zombie that actually collides
+
+   private boolean pzoptSepList; // pzopt: devDsCheck of dsSeparateWalk, this compute walks the squares' lists
+
+   /** pzopt: devDsCheck of dsSeparateWalk: the result over the flat records compared with the one over the lists, which is kept. */
+   public void pzoptSepWalkChecked() { // pzopt
+      this.pzoptSeparateCompute(); // pzopt
+      this.pzoptSepList = true; // pzopt
+      boolean same = this.pzoptSepRecheck(); // pzopt
+      this.pzoptSepList = false; // pzopt
+      pzopt.Ds.check(pzopt.Ds.F_SEPARATE_WALK, same, "separation", "list", "record"); // pzopt
+   } // pzopt
 
    /** Worker or game thread: the separation of this zombie, read-only, recorded into the fields above. */
    public void pzoptSeparateCompute() {
@@ -319,6 +333,56 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
          if (size == 0 || sq != current && pzopt.SeparateMask.blocked(current, sq, i)) {
             continue;
          }
+         pzopt.SeparateCell cell = pzopt.Ds.SEPARATE_WALK && !this.pzoptSepList ? pzopt.SeparateCell.of(sq, objects) : null; // pzopt: dsSeparateWalk
+         if (cell != null) { // pzopt: dsSeparateWalk, the loop below over the square's flat record
+            float[] f = cell.numbers; // pzopt
+            for (int n = 0, at = 0; n < cell.size; n++, at += 4) { // pzopt
+               IsoMovingObject obj = cell.objects[n]; // pzopt
+               if (obj == this || Math.abs(thisZ - f[at + 2]) > 0.3F) { // pzopt
+                  continue; // pzopt
+               } // pzopt
+               float twidth = this.width + f[at + 3]; // pzopt
+               float dx = curX - f[at]; // pzopt
+               float dy = curY - f[at + 1]; // pzopt
+               float len = (float)Math.sqrt(dx * dx + dy * dy); // pzopt
+               if (cell.kinds[n] == 2) { // pzopt: neither a character nor a vehicle
+                  if (len < twidth) { // pzopt
+                     this.pzoptSepContact = obj; // pzopt
+                  } // pzopt
+                  return; // pzopt
+               } // pzopt
+               if (cell.kinds[n] != 0 || len >= twidth || !camGate) { // pzopt
+                  continue; // pzopt
+               } // pzopt
+               this.pzoptSepWasSeparated = true; // pzopt
+               if (this.isPushedByForSeparate(obj)) { // pzopt
+                  float pushLength = pzopt.ZombieLadder.separatePush(this, len - twidth); // pzopt
+                  float lengthSq = dx * dx + dy * dy; // pzopt
+                  if (!PZMath.equal(lengthSq, 1.0F, 1.0E-5F)) { // pzopt
+                     if (lengthSq == 0.0F) { // pzopt
+                        dx = 0.0F; // pzopt
+                        dy = 0.0F; // pzopt
+                     } else { // pzopt
+                        dx /= len; // pzopt
+                        dy /= len; // pzopt
+                     } // pzopt
+                  } // pzopt
+                  curX -= dx * pushLength; // pzopt
+                  curY -= dy * pushLength; // pzopt
+                  this.pzoptSepDx -= dx * pushLength; // pzopt
+                  this.pzoptSepDy -= dy * pushLength; // pzopt
+               } // pzopt
+               if (this.pzoptSepCollide == null) { // pzopt
+                  this.pzoptSepCollide = new IsoMovingObject[PZOPT_SEP_MAX_COLLIDE]; // pzopt
+               } // pzopt
+               if (this.pzoptSepCollideCount < PZOPT_SEP_MAX_COLLIDE) { // pzopt
+                  this.pzoptSepCollide[this.pzoptSepCollideCount++] = obj; // pzopt
+               } else { // pzopt
+                  pzopt.SeparateMask.collideSpills++; // pzopt
+               } // pzopt
+            } // pzopt
+            continue; // pzopt
+         } // pzopt
 
          for (int n = 0; n < size; n++) {
             IsoMovingObject obj = objects.get(n);

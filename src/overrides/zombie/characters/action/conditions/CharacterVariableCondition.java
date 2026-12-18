@@ -431,7 +431,7 @@ public final class CharacterVariableCondition implements IActionCondition {
       }
    }
 
-   private static class CharacterVariableLookup {
+   private static class CharacterVariableLookup extends pzopt.ds.OperandKey { // pzopt: dsSnapshot, the operand's number in a snapshot
       private final AnimationVariableReference variableReference;
       byte pzoptPure; // pzopt: actionEvalParallel, 0 unknown, 1 = pure callback (allowlist), -1 = snapshot before the batch
       private AnimationVariableHandle pzoptHandle; // pzopt: the reference's handle, allocated from the same pool, once
@@ -469,7 +469,7 @@ public final class CharacterVariableCondition implements IActionCondition {
          return owner.getVariable(this.pzoptHandle);
       }
 
-      public CharacterVariableLookup(String variableName) {
+      public CharacterVariableLookup(String variableName) { // pzopt: dsSnapshot, the super constructor is OperandKey's
          this.variableReference = AnimationVariableReference.fromRawVariableName(variableName);
       }
 
@@ -491,9 +491,9 @@ public final class CharacterVariableCondition implements IActionCondition {
             return this.pzoptMemoValue(owner, pzoptMemo); // pzopt
          } // pzopt
 
-         java.util.IdentityHashMap<Object, Object> pzoptSnapshot = pzopt.ActionEval.currentSnapshot();
+         java.util.Map<Object, Object> pzoptSnapshot = pzopt.ActionEval.currentSnapshot(); // pzopt
          if (pzoptSnapshot != null) {
-            Object snap = pzoptSnapshot.get(this); // pzopt: actionEvalParallel, the value the game thread read before the batch
+            Object snap = pzopt.Ds.SNAPSHOT ? ((pzopt.ds.SnapshotMap)pzoptSnapshot).get(this) : ((java.util.IdentityHashMap<Object, Object>)pzoptSnapshot).get(this); // pzopt: actionEvalParallel, the value the game thread read before the batch
             if (snap != null) {
                return snap == pzopt.ActionEval.NULL ? null : snap;
             }

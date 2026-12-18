@@ -54,6 +54,17 @@ public final class BakeScheduler {
    private int frame;
    private final IdentityHashMap<Object, int[]> dirtySince = new IdentityHashMap<>(); // [li] = first frame offered dirty, 0 = none; [64] = last frame seen
    private final IdentityHashMap<Object, long[]> granted = new IdentityHashMap<>(); // [0] bit li = granted this frame; [1 + li] = its class
+
+   /** dsOwn: a chunk's grants on the chunk itself (IsoChunk.pzoptGrants, one per player), valid while {@code gen} is the plan's. */
+   public static final class Grant {
+      BakeScheduler owner;
+      long gen;
+      final long[] g = new long[65];
+   }
+
+   private long gen; // dsOwn: one a begin()
+   private Grant[] grants = new Grant[64]; // dsOwn: this frame's, for the unused count
+   private int grantCount;
    private final IdentityHashMap<Object, int[]> arrivalGrant = new IdentityHashMap<>(); // [li] = frame of the last arrival grant (repeat stat)
    private final long[] used = new long[CLASSES], unused = new long[CLASSES];
    private long arrivalRepeats;
@@ -86,19 +97,98 @@ public final class BakeScheduler {
             }
          }
       }
-      for (long[] g : this.granted.values()) {
-         long bits = g[0];
-         while (bits != 0L) {
-            int li = Long.numberOfTrailingZeros(bits);
-            bits &= bits - 1;
-            this.unused[(int)g[1 + li]]++;
-         }
+      for (int i = 0; i < this.grantCount; i++) { // dsOwn
+         countUnused(this.grants[i].g);
+         this.grants[i].owner = null;
+         this.grants[i] = null;
       }
-      this.granted.clear();
+      this.grantCount = 0;
+      this.gen++;
+      this.byChunk = Ds.ownOn(); // a plan and its questions use one form
+      if (!this.granted.isEmpty()) {
+         for (long[] g : this.granted.values()) {
+            if (!this.checked) {
+               countUnused(g);
+            }
+         }
+         this.granted.clear();
+      }
+      this.checked = Ds.CHECK && this.byChunk;
       if ((frameNo & 255) == 0) {
          // chunks no longer offered (baked clean, gone off screen, pooled) for a few seconds leave the table
          this.dirtySince.values().removeIf(a -> frameNo - a[64] > 2000);
       }
+   }
+
+   private boolean byChunk, checked; // dsOwn
+
+   private void countUnused(long[] g) {
+      long bits = g[0];
+      while (bits != 0L) {
+         int li = Long.numberOfTrailingZeros(bits);
+         bits &= bits - 1;
+         this.unused[(int)g[1 + li]]++;
+      }
+   }
+
+   /** The chunk's grants of this frame: bit li of [0] = granted, [1 + li] = its class; null = none. */
+   private long[] grantsOf(Object c) {
+      long t = Ds.COST ? Ds.costBegin(Ds.S_OWN_SCHED) : 0L;
+      long[] g;
+      if (this.byChunk && c instanceof zombie.iso.IsoChunk ch) {
+         g = null;
+         Grant[] of = ch.pzoptGrants;
+         if (of != null) {
+            for (Grant e : of) {
+               if (e != null && e.owner == this && e.gen == this.gen) {
+                  g = e.g;
+                  break;
+               }
+            }
+         }
+      } else {
+         g = this.granted.get(c);
+      }
+      if (Ds.COST) Ds.costEnd(Ds.S_OWN_SCHED, t);
+      if (this.checked && c instanceof zombie.iso.IsoChunk) {
+         Ds.check(Ds.F_OWN, this.granted.containsKey(c), g != null, "bake grant");
+      }
+      return g;
+   }
+
+   private long[] grantsFor(Object c) {
+      long[] g = grantsOf(c);
+      if (g != null) {
+         return g;
+      }
+      if (this.byChunk && c instanceof zombie.iso.IsoChunk ch) {
+         Grant[] of = ch.pzoptGrants;
+         if (of == null) {
+            of = ch.pzoptGrants = new Grant[players.length];
+         }
+         Grant e = null;
+         for (int i = 0; e == null; i++) {
+            if (of[i] == null) {
+               e = of[i] = new Grant();
+            } else if (of[i].owner == null || of[i].owner == this) {
+               e = of[i];
+            }
+         }
+         e.owner = this;
+         e.gen = this.gen;
+         e.g[0] = 0L;
+         if (this.grantCount == this.grants.length) {
+            this.grants = Arrays.copyOf(this.grants, this.grantCount * 2);
+         }
+         this.grants[this.grantCount++] = e;
+         if (this.checked) {
+            this.granted.put(c, e.g);
+         }
+         return e.g;
+      }
+      g = new long[65];
+      this.granted.put(c, g);
+      return g;
    }
 
    public void offer(Object c, int lvl, int klass, int distance) {
@@ -320,7 +410,7 @@ public final class BakeScheduler {
          }
          this.waitSum[k] += this.wait[i];
          this.waitMax[k] = Math.max(this.waitMax[k], this.wait[i]);
-         long[] g = this.granted.computeIfAbsent(this.chunk[i], c -> new long[65]);
+         long[] g = grantsFor(this.chunk[i]);
          g[0] |= 1L << (this.level[i] + 32);
          g[1 + this.level[i] + 32] = k;
          if (k == ARRIVAL) {
@@ -397,13 +487,13 @@ public final class BakeScheduler {
 
    /** Whether the level holds a grant this frame, without using it (the bake preparation asks first). */
    public boolean peek(Object c, int lvl) {
-      long[] g = this.granted.get(c);
+      long[] g = grantsOf(c);
       return g != null && (g[0] & 1L << (lvl + 32)) != 0L;
    }
 
    /** renderOneLevel's decision for a level offered this frame; a true answer is counted as a used grant. */
    public boolean granted(Object c, int lvl) {
-      long[] g = this.granted.get(c);
+      long[] g = grantsOf(c);
       long bit = 1L << (lvl + 32);
       if (g != null && (g[0] & bit) != 0L && g[1 + lvl + 32] > CUTAWAY && timeGuard()) {
          g[0] &= ~bit; // bakeTimeGuardPct: past the share of the step, a lower-class bake waits for the next plan

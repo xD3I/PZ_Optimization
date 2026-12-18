@@ -160,7 +160,7 @@ while [[ $# -gt 0 ]]; do
     --resume-from) resume_from="$2"; shift 2 ;;  # a --keep-save run dir: its exit save (player position + resume shot) is this run's bench save  # dir with pzopt-resume.jpg/.properties[/-load.txt] (a run dir): copied into the bench save, so Continue shows that shot
 
     --launcher) launcher="$2"; shift 2 ;;                # auto|steam|direct (see the header)
-    --wrap) wrap_cmd="$2"; shift 2 ;;                    # direct launcher only: command prefix for the game, e.g. "gamescope --hdr-enabled -f --" (HDR pass)
+    --wrap) wrap_cmd="${wrap_cmd:+$wrap_cmd }$2"; shift 2 ;; # direct launcher only: command prefix for the game, e.g. "gamescope --hdr-enabled -f --" (HDR pass); several stand in front of each other in the order given (a machine's run_args add one)
     --option) game_options+=("$2"); shift 2 ;;           # key=value written into ~/Zomboid/options.ini for the run (restored on exit)                     # screen recording of the run (gpu-screen-recorder, first monitor, native res, AV1 HDR) -> <run>/recording.mp4
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac

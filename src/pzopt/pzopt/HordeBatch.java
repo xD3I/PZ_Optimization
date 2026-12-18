@@ -172,6 +172,7 @@ public final class HordeBatch {
    private static int programStaticU;
    private static final boolean[] drawChunk = new boolean[MAX_DRAWS]; // a chunk of the run starts here: bind its textures
    private static final IdentityHashMap<Texture, Integer> chunkUnits = new IdentityHashMap<>();
+   private static final pzopt.ds.UnitSet unitSet = new pzopt.ds.UnitSet(); // dsOwn: chunkUnits as a scan of at most 16
    private static final Texture[] chunkTex = new Texture[16];
    private static int locDrawStatic = -1;
    private static boolean staticFailed;
@@ -1431,10 +1432,35 @@ public final class HordeBatch {
       boolean units = programU != 0 && (Config.DEV_HORDE_MODES.isEmpty() || HordeDraw.mode == 16); // (devHordeModes g: window + units)
       if (units) {
          // the run's textures in chunks of up to UNITS distinct ones, each draw's record told its unit (before the upload)
+         long dsT = Ds.COST ? Ds.costBegin(Ds.S_OWN_HORDE) : 0L; // (one sample = the run's whole scan)
+         boolean dsOn = Ds.ownOn(); // one form for the whole scan
+         if (dsOn) { // dsOwn
+            pzopt.ds.UnitSet set16 = unitSet;
+            set16.clear();
+            for (int k = first; k < first + n; k++) {
+               Texture t = drawTex[k];
+               int u = set16.of(t);
+               drawChunk[k] = false;
+               if (u < 0) {
+                  if (set16.size() == UNITS) {
+                     set16.clear();
+                  }
+                  if (set16.size() == 0) {
+                     drawChunk[k] = true;
+                  }
+                  u = set16.add(t);
+               }
+               drawFloats.put(k * FLOATS + 33, Float.intBitsToFloat(u));
+            }
+            set16.release();
+         }
+         if (!dsOn || Ds.CHECK) {
          chunkUnits.clear();
          for (int k = first; k < first + n; k++) {
             Texture t = drawTex[k];
             Integer u = chunkUnits.get(t);
+            boolean dsStart = drawChunk[k]; // devDsCheck: what the scan above found
+            float dsUnit = drawFloats.get(k * FLOATS + 33);
             drawChunk[k] = false;
             if (u == null) {
                if (chunkUnits.size() == UNITS) {
@@ -1447,7 +1473,12 @@ public final class HordeBatch {
                chunkUnits.put(t, u);
             }
             drawFloats.put(k * FLOATS + 33, Float.intBitsToFloat(u));
+            if (Ds.CHECK && dsOn) {
+               Ds.check(Ds.F_OWN, dsStart == drawChunk[k] && Float.floatToRawIntBits(dsUnit) == u, "horde texture unit", u, Float.floatToRawIntBits(dsUnit));
+            }
          }
+         }
+         if (Ds.COST) Ds.costEnd(Ds.S_OWN_HORDE, dsT);
          drawChunk[first] = true;
          chunkUnits.clear();
       }
@@ -1565,16 +1596,24 @@ public final class HordeBatch {
                      break;
                   }
                   Texture t = drawTex[j];
-                  if (chunkUnits.containsKey(t)) {
+                  if (Ds.OWN ? unitSet.of(t) >= 0 : chunkUnits.containsKey(t)) {
                      continue;
                   }
-                  chunkUnits.put(t, cu);
+                  if (Ds.OWN) { // dsOwn
+                     unitSet.add(t);
+                  } else {
+                     chunkUnits.put(t, cu);
+                  }
                   GL13.glActiveTexture(GL13.GL_TEXTURE0 + cu);
                   Texture.lastTextureID = -1;
                   t.bind();
                   cu++;
                }
-               chunkUnits.clear();
+               if (Ds.OWN) {
+                  unitSet.release(); // dsOwn
+               } else {
+                  chunkUnits.clear();
+               }
                GL13.glActiveTexture(GL13.GL_TEXTURE0);
                Texture.lastTextureID = -1;
                MovingProf.exit();

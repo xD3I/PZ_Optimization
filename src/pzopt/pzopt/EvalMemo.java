@@ -36,7 +36,7 @@ public final class EvalMemo {
       public final int[] stamp = new int[CAP];
       public int epoch;
       public boolean active;
-      public java.util.IdentityHashMap<Object, Object> snapshot; // the evaluated context's game-thread snapshot
+      public java.util.Map<Object, Object> snapshot; // the evaluated context's game-thread snapshot
       public int asked, read; // this evaluation: operand values asked, of them read from the character (census)
    }
 
@@ -58,7 +58,7 @@ public final class EvalMemo {
    }
 
    /** The evaluating thread, before a context's transitions: a fresh table, or null while the key is off. */
-   public static M begin(java.util.IdentityHashMap<Object, Object> snapshot) {
+   public static M begin(java.util.Map<Object, Object> snapshot) {
       if (MODE <= 0 || !EntityAb.on(EntityAb.EVAL_CHANGE)) {
          return null;
       }

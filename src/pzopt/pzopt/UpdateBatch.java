@@ -248,6 +248,7 @@ public final class UpdateBatch {
    // the same reason: ThumpState counts strikes over it). With the key off the guard counts and drops, as before.
    private static java.util.ArrayList<Object[]>[] luaCaptures = newLuaCaptureArray(4096);
    private static final Tl<java.util.ArrayList<Object[]>> LUA_CAPTURE = new Tl<>(null);
+   private static boolean[] luaAny = new boolean[4096]; // dsReplay: task i captured something; written by the task, read and lowered by the replay after the join
    private static long luaCaptured, luaReplayed;
 
    @SuppressWarnings("unchecked")
@@ -517,6 +518,13 @@ public final class UpdateBatch {
       }
    }
 
+   private static void captured(java.util.ArrayList<Object[]> list) {
+      if (Ds.REPLAY && list instanceof CaptureList c && !c.any) {
+         c.any = true;
+         luaAny[c.task] = true;
+      }
+   }
+
    /** The task's next capture record (event in slot 0), or null when the event is not captured. */
    private static Object[] luaRecord(String event, int len) {
       if (zombieUpdateSilent && "OnZombieUpdate".equals(event) && !SILENT_CHECK) {
@@ -530,6 +538,7 @@ public final class UpdateBatch {
 
       Object[] record = list instanceof CaptureList c ? c.take(len) : new Object[len];
       record[0] = event;
+      captured(list);
       list.add(record);
       return record;
    }
@@ -540,7 +549,13 @@ public final class UpdateBatch {
     * before keeping it, so nothing it referenced stays reachable.
     */
    static final class CaptureList extends java.util.ArrayList<Object[]> {
+      private final int task; // its place in luaCaptures
+      private boolean any; // dsReplay: luaAny[task] is up
       private Object[][] spare = new Object[8][];
+
+      CaptureList(int task) {
+         this.task = task;
+      }
       private int spareN;
 
       Object[] take(int len) {
@@ -569,6 +584,8 @@ public final class UpdateBatch {
             }
          }
          this.clear();
+         this.any = false;
+         luaAny[this.task] = false;
       }
    }
 
@@ -586,6 +603,7 @@ public final class UpdateBatch {
       if (list == null) {
          return false;
       }
+      captured(list);
       list.add(new Object[] {call});
       return true;
    }
@@ -598,6 +616,13 @@ public final class UpdateBatch {
       float[] h = POM.get();
       final float[] poms = flightPomArr;
       for (int i = 0; i < n; i++) {
+         if (Ds.replayOn() && !luaAny[i]) { // dsReplay: one array of flags instead of one list a task
+            if (Ds.CHECK) {
+               java.util.ArrayList<Object[]> l = luaCaptures[i];
+               Ds.check(Ds.F_REPLAY, l == null || l.isEmpty(), "captured", i, "no flag");
+            }
+            continue;
+         }
          java.util.ArrayList<Object[]> list = luaCaptures[i];
          if (list == null || list.isEmpty()) {
             continue;
@@ -1028,6 +1053,7 @@ public final class UpdateBatch {
       boolean luaReplay = Config.ENTITY_UPDATE_LUA_REPLAY;
       if (luaReplay && luaCaptures.length < n) {
          luaCaptures = java.util.Arrays.copyOf(luaCaptures, Math.max(n, luaCaptures.length * 2));
+         luaAny = java.util.Arrays.copyOf(luaAny, luaCaptures.length);
       }
       final boolean flightDefer = Config.EMITTER_DEFER;
       if (flightDefer && emitterCaptures.length < n) {
@@ -1058,7 +1084,7 @@ public final class UpdateBatch {
          if (flightReplay) {
             capture = luaCaptures[i];
             if (capture == null) {
-               capture = new CaptureList(); // GC pass: records reused after the replay
+               capture = new CaptureList(i); // GC pass: records reused after the replay
                luaCaptures[i] = capture; // published to the game thread by the join
             }
             LUA_CAPTURE.set(capture); // captureLuaEvent appends here for this task
@@ -1133,7 +1159,7 @@ public final class UpdateBatch {
       if (flightReplay) {
          capture = luaCaptures[i];
          if (capture == null) {
-            capture = new CaptureList(); // GC pass: records reused after the replay
+            capture = new CaptureList(i); // GC pass: records reused after the replay
             luaCaptures[i] = capture; // published to the game thread by the join
          }
          LUA_CAPTURE.set(capture); // captureLuaEvent appends here for this task
@@ -1307,6 +1333,7 @@ public final class UpdateBatch {
       boolean luaReplay = Config.ENTITY_UPDATE_LUA_REPLAY;
       if (luaReplay && luaCaptures.length < cap) {
          luaCaptures = java.util.Arrays.copyOf(luaCaptures, cap);
+         luaAny = java.util.Arrays.copyOf(luaAny, cap);
       }
       if (Config.EMITTER_DEFER && emitterCaptures.length < cap) {
          emitterCaptures = java.util.Arrays.copyOf(emitterCaptures, cap);
@@ -1458,6 +1485,7 @@ public final class UpdateBatch {
       boolean luaReplay = Config.ENTITY_UPDATE_LUA_REPLAY;
       if (luaReplay && luaCaptures.length < n) {
          luaCaptures = java.util.Arrays.copyOf(luaCaptures, Math.max(n, luaCaptures.length * 2));
+         luaAny = java.util.Arrays.copyOf(luaAny, luaCaptures.length);
       }
       final boolean flightDefer = Config.EMITTER_DEFER;
       if (flightDefer && emitterCaptures.length < n) {

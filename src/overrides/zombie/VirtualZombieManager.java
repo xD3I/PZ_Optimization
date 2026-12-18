@@ -45,6 +45,7 @@ public final class VirtualZombieManager {
    }
 
    private final ArrayDeque<IsoZombie> reusableZombies = new ArrayDeque<>();
+   private final java.util.IdentityHashMap<IsoZombie, IsoZombie> pzoptIdSet = pzopt.Ds.V_REUSED_IDSET ? new java.util.IdentityHashMap<>() : null; // pzopt: dsReused variant
    private final HashSet<IsoZombie> reusableZombieSet = new HashSet<>();
    private final ArrayList<IsoZombie> reusedThisFrame = new ArrayList<>();
    private final ArrayList<IsoZombie> recentlyRemoved = new ArrayList<>();
@@ -85,7 +86,7 @@ public final class VirtualZombieManager {
          assert !IsoWorld.instance.currentCell.getObjectList().contains(z);
          assert !IsoWorld.instance.currentCell.getZombieList().contains(z);
          assert z.getCurrentSquare() == null || !z.getCurrentSquare().getMovingObjects().contains(z);
-         if (!this.reusableZombieSet.contains(z)) { // pzopt: zombieReuseSpread, the pool itself (isReused also answers for the queue)
+         if (!this.pzoptInPool(z)) { // pzopt: dsReused, zombieReuseSpread, the pool itself (isReused also answers for the queue)
             NetworkZombieSimulator.getInstance().remove(z);
             z.resetForReuse();
             this.addToReusable(z);
@@ -94,14 +95,29 @@ public final class VirtualZombieManager {
    }
 
    public void addToReusable(IsoZombie z) {
-      if (z != null && !this.reusableZombieSet.contains(z)) {
+      if (z != null && !this.pzoptInPool(z)) { // pzopt: dsReused
          this.reusableZombies.addLast(z);
-         this.reusableZombieSet.add(z);
+         if (!pzopt.Ds.REUSED || pzopt.Ds.KEEP) this.reusableZombieSet.add(z); // pzopt: dsReused, the set is only asked contains
+         z.pzoptReused = true; // pzopt: dsReused
+         if (pzopt.Ds.V_REUSED_IDSET) pzoptIdSet.put(z, z); // pzopt: dsReused variant
       }
    }
 
+   /**
+    * pzopt: dsReused. Whether the zombie waits in the reuse pool: a field set where it enters the pool and cleared where it leaves
+    * (createZombieOutsideWorld, Reset). Written on the game thread; a frame worker reads it as racily as it read the set.
+    */
+   private boolean pzoptInPool(IsoZombie z) { // pzopt
+      long t = pzopt.Ds.COST ? pzopt.Ds.costBegin(pzopt.Ds.S_REUSED) : 0L; // pzopt: devDsCost
+      boolean in = pzopt.Ds.reusedOn() ? pzopt.Ds.V_REUSED_IDSET ? pzoptIdSet.containsKey(z) : z != null && (!pzopt.Ds.V_REUSED_COUNT || !this.reusableZombies.isEmpty()) && z.pzoptReused : this.reusableZombieSet.contains(z); // pzopt
+      if (pzopt.Ds.COST) pzopt.Ds.costEnd(pzopt.Ds.S_REUSED, t); // pzopt
+      if (pzopt.Ds.CHECK) pzopt.Ds.poolAsked(this.reusableZombies.size()); // pzopt: devDsCheck, how often the pool is empty
+      if (pzopt.Ds.CHECK && pzopt.Ds.REUSED) pzopt.Ds.check(pzopt.Ds.F_REUSED, this.reusableZombieSet.contains(z), in, "reuse pool"); // pzopt
+      return in; // pzopt
+   } // pzopt
+
    public boolean isReused(IsoZombie z) {
-      return this.reusableZombieSet.contains(z) || pzopt.ReuseSpread.pending(z); // pzopt: zombieReuseSpread, a zombie queued for its reset counts as reused, as stock's would by the end of its frame
+      return this.pzoptInPool(z) || pzopt.ReuseSpread.pending(z); // pzopt: zombieReuseSpread, a zombie queued for its reset counts as reused, as stock's would by the end of its frame
    }
 
    public void init() {
@@ -131,8 +147,12 @@ public final class VirtualZombieManager {
       this.bestchoices.clear();
       this.choices.clear();
       this.recentlyRemoved.clear();
+      for (IsoZombie z : this.reusableZombies) { // pzopt: dsReused
+         z.pzoptReused = false; // pzopt
+      } // pzopt
       this.reusableZombies.clear();
       this.reusableZombieSet.clear();
+      if (pzopt.Ds.V_REUSED_IDSET) pzoptIdSet.clear(); // pzopt: dsReused variant
       this.reusedThisFrame.clear();
    }
 
@@ -299,6 +319,8 @@ public final class VirtualZombieManager {
          } else {
             zombie = this.reusableZombies.removeFirst();
             this.reusableZombieSet.remove(zombie);
+            zombie.pzoptReused = false; // pzopt: dsReused
+            if (pzopt.Ds.V_REUSED_IDSET) pzoptIdSet.remove(zombie); // pzopt: dsReused variant
             zombie.getHumanVisual().clear();
             zombie.clearAttachedItems();
             zombie.clearItemsToSpawnAtDeath();

@@ -45,13 +45,13 @@ public final class IsoMetaCell {
    public final ArrayList<MannequinZone> mannequinZones = new ArrayList<>();
    public ArrayList<WorldGenZone> worldGenZones;
    public final ArrayList<RoomTone> roomTones = new ArrayList<>();
-   public final HashMap<Long, RoomDef> rooms = new HashMap<>();
+   public final HashMap<Long, RoomDef> rooms = pzopt.Ds.META_ROOMS ? new pzopt.ds.NumMap<>(Long.class, pzopt.Ds.F_META_ROOMS, pzopt.Ds.S_META_ROOMS, 16) : new HashMap<>(); // pzopt: dsMetaRooms
    public final TLongObjectHashMap<RoomDef> roomByMetaId = new TLongObjectHashMap();
    public final ArrayList<RoomDef> roomList = new ArrayList<>();
    public final ArrayList<BuildingDef> buildings = new ArrayList<>();
    public final TLongObjectHashMap<BuildingDef> buildingByMetaId = new TLongObjectHashMap();
-   public final HashMap<Long, IsoRoom> isoRooms = new HashMap<>();
-   public final HashMap<Long, IsoBuilding> isoBuildings = new HashMap<>();
+   public final HashMap<Long, IsoRoom> isoRooms = pzopt.Ds.META_ROOMS ? new pzopt.ds.NumMap<>(Long.class, pzopt.Ds.F_META_ROOMS, pzopt.Ds.S_META_ROOMS, 16) : new HashMap<>(); // pzopt: dsMetaRooms
+   public final HashMap<Long, IsoBuilding> isoBuildings = pzopt.Ds.META_ROOMS ? new pzopt.ds.NumMap<>(Long.class, pzopt.Ds.F_META_ROOMS, pzopt.Ds.S_META_ROOMS, 8) : new HashMap<>(); // pzopt: dsMetaRooms
 
    public IsoMetaCell(int wx, int wy) {
       this.wx = wx;

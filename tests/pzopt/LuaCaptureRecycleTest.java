@@ -7,7 +7,7 @@ package pzopt;
  */
 public class LuaCaptureRecycleTest {
    public static void main(String[] a) {
-      UpdateBatch.CaptureList list = new UpdateBatch.CaptureList();
+      UpdateBatch.CaptureList list = new UpdateBatch.CaptureList(0);
       Object payload = new Object();
       Object[] r2 = list.take(2);
       r2[0] = "OnZombieUpdate";
