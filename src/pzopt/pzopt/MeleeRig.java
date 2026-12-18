@@ -22,6 +22,9 @@ import zombie.inventory.types.HandWeapon;
  * hit, knock-down, item knocked off and kill takes the stock path. A killed zombie's slot gets a new zombie after
  * {@code melee_respawn_ms} (1500); the corpses stay. The route keeps the player in place ({@link #active()}).
  *
+ * <p>{@code melee_fight=true} (2026-12-17, ragdollMelee): a small horde instead: N (at most 30) walking zombies in a ring of 4 to 9 tiles, which come to the player but do not attack; {@code melee_weapon} may then
+ * be a comma list, the player changes to the next one every {@code melee_change_s} (12).
+ *
  * <p>Console: {@code harness: melee hit t=<epoch ms> ...} on every health drop of a target, {@code harness: melee kill t=...}
  * on a death, a line a second with the totals; {@code melee=} in pzopt-bench.out. phasing-judge.py matches its flash events
  * against the hit / kill times.
@@ -31,6 +34,10 @@ final class MeleeRig {
    private static long atNs, swingNs, respawnNs, lastLogNs, lastSpawnNs, startNs;
    private static boolean started;
    private static String weaponType;
+   private static boolean fight;
+   private static String[] weapons;
+   private static int weaponAt;
+   private static long changeNs, changedNs;
    private static int skill;
    private static HandWeapon weapon;
    private static final ArrayList<IsoZombie> spawned = new ArrayList<>();
@@ -69,6 +76,10 @@ final class MeleeRig {
          swingNs = (long)(Float.parseFloat(HarnessFlags.get("melee_swing_ms", "1100")) * 1e6);
          respawnNs = (long)(Float.parseFloat(HarnessFlags.get("melee_respawn_ms", "1500")) * 1e6);
          weaponType = HarnessFlags.get("melee_weapon", "Base.Axe").trim();
+         weapons = weaponType.split(",");
+         weaponType = weapons[0].trim();
+         fight = Boolean.parseBoolean(HarnessFlags.get("melee_fight", "false"));
+         changeNs = (long)(Float.parseFloat(HarnessFlags.get("melee_change_s", "12")) * 1e9);
          skill = Integer.parseInt(HarnessFlags.get("melee_skill", "3").trim());
          reach = Float.parseFloat(HarnessFlags.get("melee_reach", "0.85").trim());
          return;
@@ -82,7 +93,13 @@ final class MeleeRig {
       try {
          track(nowNs);
          standins();
-         pin();
+         if (!fight) {
+            pin();
+         } else if (weapons.length > 1 && nowNs - changedNs > changeNs && !p.isAttackStarted()) {
+            changedNs = nowNs;
+            weaponAt++;
+            hold(p, weapons[(weaponAt - 1) % weapons.length].trim());
+         }
          for (int i = 0; i < slot.length; i++) {
             if ((slot[i] == null || slot[i].isDead()) && nowNs >= slotFreeNs[i]) {
                spawnAt(i);
@@ -107,25 +124,16 @@ final class MeleeRig {
          p.getCheats().set(zombie.characters.CheatType.INVISIBLE, false); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
          p.getCheats().set(zombie.characters.CheatType.INVISIBLE, false); // 42.23: setGhostMode(b, forced) is gone
          zombie.SystemDisabler.zombiesDontAttack = true;
-         p.setPrimaryHandItem(null);
-         p.setSecondaryHandItem(null);
-         InventoryItem item = p.getInventory().AddItem(weaponType);
-         if (!(item instanceof HandWeapon w)) {
-            Log.warn("harness: melee: " + weaponType + " is not a weapon: " + item);
+         if (!hold(p, weaponType)) {
             zombies = 0;
             return;
-         }
-         weapon = w;
-         p.setPrimaryHandItem(w);
-         if (w.isTwoHandWeapon() || w.isRequiresEquippedBothHands()) {
-            p.setSecondaryHandItem(w);
          }
          for (PerkFactory.Perk perk : new PerkFactory.Perk[] {PerkFactory.Perks.Axe, PerkFactory.Perks.Blunt, PerkFactory.Perks.SmallBlunt,
                PerkFactory.Perks.LongBlade, PerkFactory.Perks.SmallBlade, PerkFactory.Perks.Spear}) {
             p.setPerkLevelDebug(perk, skill);
          }
          clearStrangers(p);
-         zombies = Math.min(zombies, 3);
+         zombies = Math.min(zombies, fight ? 30 : 3);
          px0 = p.getXi();
          py0 = p.getYi();
          pz0 = (int)p.getZ();
@@ -142,6 +150,23 @@ final class MeleeRig {
       }
    }
 
+   private static boolean hold(IsoPlayer p, String type) {
+      p.setPrimaryHandItem(null);
+      p.setSecondaryHandItem(null);
+      InventoryItem item = p.getInventory().AddItem(type);
+      if (!(item instanceof HandWeapon w)) {
+         Log.warn("harness: melee: " + type + " is not a weapon: " + item);
+         return false;
+      }
+      weapon = w;
+      p.setPrimaryHandItem(w);
+      if (w.isTwoHandWeapon() || w.isRequiresEquippedBothHands()) {
+         p.setSecondaryHandItem(w);
+      }
+      Log.info("harness: melee: holds " + type + " t=" + System.currentTimeMillis());
+      return true;
+   }
+
    private static int live() {
       int n = 0;
       for (IsoZombie z : slot) {
@@ -155,12 +180,20 @@ final class MeleeRig {
    /** Slot i: one square east of the player, rows north / level / south of them (the middle first). */
    private static void spawnAt(int i) {
       int x = px0 + 1, y = py0 + (i == 0 ? 0 : i == 1 ? -1 : 1);
+      if (fight) { // an even ring, the same in every run
+         double a = (i + 0.5 * (spawnedTotal / Math.max(1, zombies) % 2)) * 2.39996, d = 4.0 + 5.0 * ((i * 7) % 10) / 10.0;
+         x = px0 + (int)Math.round(Math.cos(a) * d);
+         y = py0 + (int)Math.round(Math.sin(a) * d);
+      }
       ArrayList<IsoZombie> list = LuaManager.GlobalObject.addZombiesInOutfit(x, y, pz0, 1, null, 50);
       if (list == null || list.isEmpty()) {
          return;
       }
       IsoZombie z = list.get(0);
-      z.setUseless(true);
+      z.setUseless(!fight);
+      if (fight) {
+         z.spotted(zombie.characters.IsoPlayer.getInstance(), true);
+      }
       slot[i] = z;
       spawned.add(z);
       lastHealth.add(z.getHealth());

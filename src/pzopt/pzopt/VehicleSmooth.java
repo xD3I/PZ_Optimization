@@ -287,6 +287,7 @@ public final class VehicleSmooth {
             }
             moved = true;
          }
+         RagdollTension.draw(MODE == OFF ? 1F : t);
          if (moved || CAMERA_LATE) {
             recentre();
          }
@@ -318,6 +319,7 @@ public final class VehicleSmooth {
 
    /** GameWindow.frameStep, after renderInternal: every value back to the simulation's. */
    public static void afterRender() {
+      RagdollRide.undraw();
       if (shown.isEmpty() && !camSaved) {
          return;
       }

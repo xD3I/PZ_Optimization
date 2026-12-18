@@ -11036,3 +11036,194 @@ lock (`Flat*`, `WalkHashSet`, `FastStack`, the lists) are only for places seen f
     no order (getting up, prone and standing targets can form a circle), the result is whatever TimSort's steps make of them.
   - `ModelInstance.setInstanceSkip` (`dsSubModels`): no walk; the number it writes on the sub models is private and set to 0 before it is read.
   - `LightingJNI.checkLights` (`dsLampWalk`): the lamp `Stack` copied once (`pzopt.LampWalk`) instead of a locked `get` a lamp.
+
+### zombie.characters.IsoGameCharacter + zombie.core.physics.WorldSimulation (`hitBrakingFix`, 2026-12-17)
+
+A fault of the game: while a character touches a car, `testCollideWithVehicles` -> `BaseVehicle.hitCharacter` adds one braking impulse of a fixed size per game
+update, so the braking grows with the frame rate. `IsoGameCharacter` gets its own `canSlowDownVehicleWhenHit` (the game's is a default method of `IStateCharacter`,
+asked right before each impulse): with the setting on it also asks `pzopt.HitBraking`, which lets one character brake one car at most 60 times a second. New fields
+`pzoptBrakeNext`, `pzoptBrakeCar`. `WorldSimulation.updatePhysic` advances its clock. Plants (`BaseVehicle.checkCollisionWithPlant`) do the same; the same call takes
+their impulses out of the car's private list in the updates over 60 a second (read through a method handle, recognised by direction and size), `BaseVehicle` itself is not overridden. Damage, sounds and ragdolls are untouched; off by default, live.
+
+### zombie.core.physics.WorldSimulation (`physicsOriginNear`, 2026-12-17)
+
+`create()`: after the game's `offsetX` / `offsetY` (the lowest map cell, -250 x 256 = -64000) they are replaced by the cell under the
+middle of the chunk grid (`pzopt.PhysicsOrigin`), so the library's coordinates stay small. At square 8,027 the game's origin gives
+72,027, where a float resolves 7.8 mm: ragdolls twitch. Both fields are the only conversion used in Java and the library takes them in
+`initWorld`; network packets carry map coordinates. Not on a server (several players). Off by default, read when a world loads.
+
+### zombie.core.physics.WorldSimulation + zombie.core.skinnedmodel.animation.AnimationPlayer (`ragdollJoints`, `ragdollMuscles`, 2026-12-17)
+
+Hooks only, both settings off by default; the work is in `pzopt.RagdollTension` (docs/findings-ragdoll-muscles-2026-12-17.md).
+`WorldSimulation`: `RagdollTension.beforeStep(dt)` right before each of the two `Bullet.stepSimulation` calls (the fixed 0.01 s
+loop and the `physicsStepMode` one). `AnimationPlayer`: `created` in `initRagdollController` once the controller is bound to its
+character and before its bodies enter the world, `beforeUpdate` in front of `ragdollController.update` (the shot that update
+turns into an impulse), `released` in `releaseRagdollController`. With both settings off the hooks keep the list of live
+controllers and make no library call.
+
+`ragdollSolid` and `ragdollSettle` (same day, off by default) use the same hooks plus one: `afterUpdate` behind
+`ragdollController.update`, where a ragdoll that has just entered the world is looked at once. `ragdollSolid`: a part that starts
+past a wall, fence or closed door beside the character moves the character back on its own side (at most 0.45 square, only into a
+free square) and `reinitialize()`s the controller; in `beforeUpdate` a hit that would throw its one body part faster than 12 m/s
+gets the impulses that share the excess with the whole body by mass (the whole at most 5 m/s). `ragdollSettle`: in `beforeStep`, a dead
+character whose eleven bodies have all stayed within 15 mm (50 mm for a part on the ground) for 0.3 s ends its simulation the way
+`RagdollController.updateSimulationTimeout` does (`isSimulating = false`, `setActive(false)`), so `ZombieOnGroundState` turns it into
+the corpse without the 1.5 s timer and the library's sleep delay. Living characters keep the game's timers.
+
+### zombie.core.physics.BallisticsTarget (`ragdollForce`, 2026-12-17)
+
+New override, off by default. `setCombatDamageDataProcessed(false)`, the call with which CombatManager ends every single bullet or pellet, first hands the hit to
+`pzopt.RagdollForce.hit`, which adds it to a list kept in a new field (cleared in `reset` and when the ragdoll has taken the earlier ones). `RagdollTension.beforeUpdate`
+pushes the sum minus the game's own single push right before the game applies that one. With the setting off the list stays empty and nothing is pushed.
+
+### pzopt.VehicleSmooth, pzopt.DriveJitter (ragdolls on a moving car, 2026-12-17)
+
+No override edit: `VehicleSmooth.beforeRender` (already called before the world is drawn) also calls `RagdollTension.draw(t)`, which puts
+every ragdoll (its place and all its bones) between its own last two steps, at the moment its cars are drawn at: the simulation's steps under
+`simRateHz` (`SimInterp`), else the 100 Hz physics steps; `afterRender` puts place and bones back. Before, cars and
+camera were drawn between two steps and ragdolls at the last one, so a body on a hood jumped with every step. Also so in the released
+build, with the game's ragdolls.
+### zombie.characters.IsoGameCharacter (`ragdollStairs`, 2026-12-17)
+
+One edit, off by default: the getter `usePhysicHitReaction` also answers yes for a zombie that has been knocked down or killed on a flight
+of stairs and is still on its feet (`pzopt.RagdollTension.wantsStairs`). The zombie action states already have a ragdoll branch
+(`falldown-ragdoll`, `staggerback-knockeddown-ragdoll`, `hitreaction-ragdoll`) that asks for this variable and for `canRagdoll`; stock only
+sets it for ranged weapons, explosions and cars, so a blow or a shove on stairs played the flat fall clip. Whether a ragdoll is
+possible stays the game's decision (single player, its option, `maxActiveRagdolls`). The read is pure: the frame workers evaluate the
+variable (`ActionEval.PURE_CALLBACKS`). The rest of the setting is in `pzopt.RagdollStairs` (the maths) and `RagdollTension` (the flight
+under the body, the push for lost footing, friction, settling), through the hooks `ragdollMuscles` already has.
+
+`AnimationPlayer.postUpdateRagdollInternal`: `RagdollTension.afterPostUpdate` after the controller's `postUpdate`. The game calls a ragdoll upright
+while its head is 0.4 of a level above its character's own height; a body lying head up on the steps therefore never counted as on the floor:
+the dead one kept simulating in `falldown-ragdoll` and never became a corpse, a living one could not have got up. On a flight the height
+is taken over the step below the head.
+
+`IsoGameCharacter.hasHitReaction` (only read through the variable `hashitreaction` for a zombie): no for a living zombie a blow knocked down on
+stairs. The action states send one with a melee reaction to a `knockeddown-...` clip only while `usePhysicHitReaction` is false and have no
+ragdoll branch for it, so it played its whole standing hit clip (1.8 s) before it fell. Not in the states that could not fall without a
+reaction (getting up, grappled, eating, bumped).
+
+The character's height: `RagdollController` adds every frame's movement of the pelvis and rounds the sum to 0.1 of a level, so at high frame
+rates the height never changes and a body at the foot of a flight belonged to a character up in the air (it jumped up there to get up).
+`RagdollTension.follow`, called from the `beforeUpdate` hook, sets the height of the steps below.
+
+The end of the fall: the library can keep a body that lies still on or at the foot of a flight awake for ten seconds and more, and the game ends
+a ragdoll only once it sleeps. With `ragdollStairs` a body that tumbled, dead or alive, is ended the way `ragdollSettle` ends a dead one (still
+for 1.2 s, then three looks at its parts).
+### zombie.core.skinnedmodel.animation.AnimationPlayer + zombie.characters.IsoGameCharacter (`ragdollDrag`, 2026-12-17)
+
+Off by default; the work is in `pzopt.RagdollDrag`. `AnimationPlayer.updateAnimation_StandardAnimation`: between `applyBoneReParenting` and
+`updateModelTransforms`, `RagdollDrag.pose` overwrites the bones from the pelvis down with those of the ragdoll that hangs in the player's
+hands, and right after `updateModelTransforms` `RagdollDrag.restore` puts the clip's back, so the game's blend of the next frame, a corpse made
+from this pose and everything else that reads the bone transforms see the clip. `pzoptDrag` is the player's slot for it; while it is set the player
+is not batched (`pzoptBatchable`) and a dragged corpse takes no shared skeleton track (`determineCurrentSharedSkeleTrack`), `onReleased` gives
+it back. `IsoGameCharacter`: `pzoptCanBeDraggedRagdoll` is `canRagdoll` without the check of the action state (the game allows none of the
+drag states), `canRagdoll` counts our ragdolls against `maxActiveRagdolls`, `removeFromWorld` lets go. `WorldSimulation` is unchanged:
+`RagdollTension.beforeStep` runs the grip, `RagdollLedger.beforeDestroy` removes it at quit. The action states, the grapple and the corpse's place are never touched.
+`simulateRagdollWithRigidBodyOutput` hands the bodies out in the library's own coordinates, the map's minus `WorldSimulation.offsetX/Y` (+64000 on both
+axes on the stock map), and its floats are 7.8 mm apart there: `RagdollDrag.output` adds the offset, and `RagdollPose.steady` smooths the joints' turns and
+puts the body on the hands from the drawn skeleton, or the limbs shimmer by about a centimetre. The offline rig shows both with `-Drig.off=-64000 -Drig.cx=1003 -Drig.cy=1400`.
+
+## Breaking windows throw their glass (2026-12-17, `glassShatter`, off by default)
+
+New override `IsoWindow` (Vineflower of the 42.23 jar, otherwise as decompiled). Every edit reports to `pzopt.GlassShatter`
+and changes nothing the window does: `smashWindow`, after its own "already destroyed" return, names the closed tile and
+whether it is the map's own ransacking (`bRemote && !doAlarm`, the randomized buildings: no shards); the thump that destroys
+the window directly does the same; `syncIsoObjectReceive` reports a window that was whole before the packet and is destroyed
+after it; `addBrokenGlass(character)` passes whose blow it was and `addBrokenGlass(boolean)` the side, both ahead of the
+game's tile (the gunfire path calls them before `smashWindow`, the others after: GlassShatter joins the two at the frame's
+start). A window loaded destroyed passes none of these.
+
+`FBORenderCell`: `pzoptRenderInternal` calls `GlassShatter.beginFrame` before the bakes (new bursts, their age, the tiles'
+hand-over), `performRenderTiles` calls `GlassShatter.draw` after the last level beside `Mirrors.afterLevels`, and
+`calculateObjectRenderLayer` asks `GlassShatter.tileState` while `holding` is set: a broken-glass tile whose window's shards
+are still in the air is not drawn (`None`), then drawn per frame (`Translucent`) for 0.7 s while its alpha rises, then the
+game's own again. With nothing in the air each is one static read. `docs/findings-glass-shatter-2026-12-17.md`.
+
+### Glass doors (2026-12-17)
+
+`IsoGridSquare.transmitRemoveItemFromSquare`, in the branch that is not a server's, hands the object to `GlassShatter.removed`
+before it goes (with `safelyRemove`: the game then takes all sections of a garage door off in this one call). Every way the game destroys a door ends in that call (`IsoDoor.destroy`, `IsoThumpable.destroy` and its
+`WeaponHit`, the sledgehammer's Lua action), so neither `IsoDoor` nor `IsoThumpable` needs an override. It also takes whole doors off:
+only an object whose own `isDestroyed` is set, or one a sledgehammer action removes, throws glass. Which blow it was is read from the
+calls on the stack (`Thump`, `WeaponHit`, `HitByVehicle`, the randomized buildings: nothing). Any other object costs two type tests.
+
+### zombie.characters.IsoZombie, zombie.core.skinnedmodel.animation.AnimationPlayer, zombie.core.physics.WorldSimulation (`ragdollMelee`, 2026-12-17, hand-over 2026-12-18)
+
+One call and one field, off by default. At the end of `hitConsequences`, when the game has settled damage, reaction, knock-down and crawler, `pzopt.RagdollMelee.struck` looks at the result:
+a zombie on its feet that a melee weapon, bare hands or a shove has knocked down or killed gets (on a flight of stairs at the blow, elsewhere since 2026-12-18 at the hand-over below) `usePhysicHitReaction`, an empty hit reaction and (alive) `staggerBack`, which is what a gunshot's
+knock-down looks like to the action states, so they take their own ragdoll branches (`falldown-ragdoll`, `staggerback-knockeddown-ragdoll`). `pzoptBlow` keeps the blow (part, direction, N s) until
+the ragdoll's bodies are in the world; `RagdollTension` then turns it into impulses (`pzopt.RagdollBlow`, pure maths, sources of the momenta in its comment). No random number of the game is
+drawn, no damage, chance, experience or wear is read or written.
+
+Left to the game's animation: staggering without a fall, climbers, crawlers, whoever lies, sits or plays dead, the paired kills (`KnifeDeath`, `HitSpearDeath1/2`, close kills), zombies in a grapple or under
+a car, on slopes, on stairs without `ragdollStairs`, and everybody over `maxActiveRagdolls` (zombies marked but not yet simulated are counted too, or one swing through a crowd would pass the limit).
+
+Time on the ground: the game starts a ragdoll's downtime (`ZombieRagdollOnGroundState.enter`) when the head comes down, a fall clip's only at its end. `RagdollMelee.down` adds what is missing of the clip to
+the reanimate timer once. A hit on a lying zombie restarts its downtime in the game (`onground`, `hitreaction-onfloor`, `onground`); `onground-ragdoll` has no such way, so `RagdollMelee.again` restarts the timer itself, moves the
+body a little and wakes it if it lay still. `ragdollSettle`'s end of the simulation applies to every body a blow felled, living or dead. Once the game's own fall
+would be over it takes a slower body for still (`FELLED_M`), so that a killed one becomes a corpse after 1.3 s (median of 120 falls, `tools/ragdollrig/Loot.java`) instead of 1.6; the clips take 1.1 to 1.5.
+
+The thud: the game plays `BodyHitGround` half-way through the fall's clip, but a ragdoll leaves that state after 0.2 s, so its falls are silent. `RagdollTension` plays it for a felled body when hips and
+chest are down (`RagdollBlow.down`). Ragdolls from shots keep the game's silence.
+
+Several zombies in one swing (sandbox option `MultiHitZombies`, off by default; up to the weapon's `MaxHitcount`, the nearest first): every one the game knocks down or kills falls from its own blow, along
+the line from the attacker to it. `CombatManager.getHitDamage` gives the n-th target 2/n of the damage; the push follows with the root of the same share (`RagdollBlow.share`: 1, 0.71, 0.58).
+
+Tumble first, then fall (2026-12-18, the maintainer: "the shove to ragdoll transition is too fast, the zombie should first tumble then fall, try to keep the same timings as the stock"). `struck` no
+longer turns the zombie into a ragdoll at the blow: it keeps the blow and leaves the game's knock-down or death clip alone (the shove's stagger back, the head-hit turn, the death clips). Two more
+hooks, both off with the key (`IsoZombie.pzoptBlow` is null):
+
+- `WorldSimulation.updatePhysic`, once a frame before the physics, calls `RagdollMelee.tick`: for every zombie whose clip plays it reads the animated head height; when the clip has brought the head
+  down to 85 % of its height at the blow (60 % for the shove from the front, whose clip sits the body down slower than a ragdoll drops; 50 % for the two death clips that first sink to the knees, the axe from above and the stab from behind; at least 0.15 s after it; at the latest 0.25 s before the game's own downtime would start) the zombie gets `usePhysicHitReaction` and is put into the game's
+  own `falldown-ragdoll` action state (`ActionContext.setCurrentState`, the call the game's network playback uses). A clip that ends first (it lies, gets up, another state took over) keeps its zombie.
+- `AnimationPlayer.play`: for that one node the ragdoll track's start time is 0 and the node's clip is not started (`RagdollMelee.ragdollStart` / `skipClip`), which is what `AnimLayer` itself does for a
+  node whose ragdoll starts at 0 (`startAsRagdoll`). The ragdoll is then made from the pose on the screen with the bones' speeds (`RagdollController`'s own first frame), and the stock clip fades
+  out under it over the node's blend time (0.2 s): no pop.
+
+The game's hand-over gives the ragdoll the pose but not the clip's motion (its bone velocities are model-space, the character's own travel is left out): with only the character's travel added the falls from behind landed 0.15 s after the clip's (run `flip-shove-new3`).
+So the speed each part's bone had on the screen over the last frames (the clip's travel over the map, its tipping and its collapse; `RagdollMelee.parts`) is put on that part once, at most 4 m/s
+(`RagdollBlow.carry`), instead of the blow's momentum: the clip has played the blow out already. Time on the ground runs from the blow as before
+(`RagdollMelee.down`); a thud the clip played already is not played again. On a flight of stairs (`ragdollStairs`) and when a blade takes a limb (`ragdollLimbs`) the body still falls at the blow. The 85 %: on the game's clips the head passes it 0.3 s before it is under 30 %, and
+the ragdoll takes as long from there (runs `flip-shove-stock`, `flip-shove-new` at 72 %: 0.08 to 0.14 s late; head traces in the consoles: `ragdoll melee: head`).
+### Torn-off limbs: AnimatedModel, ModelSlotRenderData, Model, AnimationPlayer, DeadBodyAtlas, FBORenderCell, IsoGameCharacter, IsoZombie, IsoGridSquare (`ragdollLimbs`, 2026-12-17)
+
+Off by default; with the key off every hook returns at once and nothing is drawn, stored or asked for. The bones of the game stay attached and untouched (corpse
+pose, saves, shadows, capsules, ballistics read them as before); `pzopt.LimbCut.State` on the animation player says what is off and where it is.
+
+- `AnimationPlayer`: fields `pzoptCut` (the state) and `pzoptCutAsked`, both cleared in `onReleased`.
+- `AnimatedModel.AnimatedModelInstanceRenderData`: field `pzoptPiece` (0 = the body, else a torn-off limb or a wound), set to 0 by `initModel`. After either way of
+  storing the matrix palette `LimbDraw.palette` flattens the missing limb's bones into a stump, or turns the palette into that of the piece. `transformToParent`
+  ends in `LimbDraw.attach` (an item fixed to a bone goes with the limb). `renderMain` adds the extra pieces of an atlas body, each with its own reference
+  count; `DrawCharSingular` takes a wound's texture from `LimbDraw.texture`.
+- `ModelSlotRenderData.initModel`: asks once per player whether the character's mod data knows a cut, then adds the extra pieces to `modelData` and to the ready
+  list; `postRender` does not carry pieces over into the ready list, they are made anew every frame.
+- `Model.DrawChar`: a wound's texture.
+- `DeadBodyAtlas`: `BodyParams` carries the missing parts (from the corpse's mod data, part of the body key), or, for a limb that lies on its own, its part and its
+  bones; the render job puts that on its animation player, and the picture's bounds come from the limb's own bones. `pzoptLimb` makes such a picture.
+- `FBORenderCell.renderCorpsesInWorld` and the corpse shadow walk: the limbs on the ground (`pzopt.LimbGround`), after the corpses.
+- `IsoGameCharacter.usePhysicHitReaction`: also yes for a zombie about to lose a limb to a blade; `removeFromWorld`: limbs that are off are laid on the ground.
+- `IsoZombie.hitConsequences`: a heavy blade's critical killing blow picks the part.
+- `IsoGridSquare`: after its mod data is loaded, limbs listed there are announced; `removeBlood` takes them away.
+
+What tears what (pure, `pzopt.LimbCut`, `tests/pzopt/LimbCutTest`): one event can take any number of parts, one cut per limb (a thigh and its calf never both).
+A shell: the game gives every pellet that meets the body the sights are on the same part, so the sum of a shell's pushes (`RagdollForce.Hits`) on each part,
+times `lump(distance)` (about 2 at 1 m, 1.25 at 4 m, 1 far off: pellets arrive as one lump close up), against the part's `STRENGTH` scaled by
+`ragdollLimbsPct` and the zombie (0.8 to 1.25); what is left once a leg's part is off goes to the other leg. A pipe bomb: each part by itself, by its own
+distance to the blast (height counts 0.4) and a luck of 0.35 to 1.8, against `BLAST`, a whole limb before its lower half; each part flies away from the blast
+on its own line. A car: 1 to 3 limbs by speed (60, 89, 120 km/h). A heavy blade: one, on a killing critical hit. A pistol never (only spread weapons count).
+Several cuts in one frame share the giblets (48 a frame) and the noise (one a frame); limbs lying in the loaded area are capped at 200, the oldest goes. A blast through a crowd tears for at most 2 ms a frame (flip, 20 bodies: one frame took 10.6 ms of cuts before, run flip-limbs-cost-on); the bodies left over keep their parts and their flight speed in `LimbCut.State.later` and lose them in the next frames. Clothing on a flying limb is only the items whose blood zones cover that part (`LimbDraw.covers`).
+
+Stored in saves: the number `pzoptCut` in the mod data of the zombie and its corpse, the text `pzoptLimbs` in the mod data of a square with a limb on it. Both
+are plain mod data: a game without the mod loads and ignores them.
+### pzopt.RagdollPile, pzopt.RagdollHeap (`ragdollPile`, 2026-12-17)
+
+No override edit: hooked from `RagdollTension` (`beforeStep`, `beforeUpdate`, `afterPostUpdate`, `released`), off by default, live. The library
+puts all ragdolls into one collision group that does not collide with itself and no native changes that, so `RagdollPile` (pure maths) finds the
+contacts between the eleven capsules of every two bodies itself before each physics step and `RagdollHeap` hands the resulting pushes to the
+library as impulses. Corpses near a moving body take part as fixed capsules, out of the pose each corpse keeps (`IsoDeadBody.getDiedBoneTransforms`).
+A body that lies still on others ends its simulation as `ragdollSettle` does. `RagdollHeap.follow` raises the character of a dead body on a pile, so the
+corpse the game makes of it has that height (and from the moment its simulation has ended the height stays, as the pose is not taken from the library any more): `IsoDeadBody` draws, saves and loads a height of its own already, nothing is added to the save.
+Corpses above their floor are looked at again when a corpse or a car near them has changed, and `setZ` takes them down when nothing carries them.
+`RagdollHeap.under` also brings a slow dead body's character under its pelvis: after a blast the game's lags up to a metre behind, and as
+`DeadBodyAtlas` sizes a corpse's picture round the pelvis but draws it round the character, such a corpse was cut by a straight edge and lay beside its shadow.

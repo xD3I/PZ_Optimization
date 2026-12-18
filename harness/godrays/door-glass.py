@@ -95,6 +95,7 @@ def main():
         f.write("   private static final java.util.HashMap<String, Integer> BANDS = new java.util.HashMap<>();\n\n")
         f.write("   /** The packed band of a door sprite (u0 | u1 << 4 | h0 << 8 | h1 << 12), -1 when the art has none (a mod's door). */\n")
         f.write("   static int band(String sprite) {\n      Integer b = sprite == null ? null : BANDS.get(sprite);\n      return b == null ? -1 : b;\n   }\n\n")
+        f.write("   static int size() {\n      return BANDS.size();\n   }\n\n")
         f.write("   private static void put(String names, int... bands) {\n      String[] n = names.split(\" \");\n")
         f.write("      for (int i = 0; i < n.length; i++) {\n         BANDS.put(n[i], bands[i]);\n      }\n   }\n\n")
         f.write("   static {\n")

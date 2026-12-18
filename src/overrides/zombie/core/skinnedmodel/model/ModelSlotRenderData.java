@@ -204,6 +204,7 @@ public final class ModelSlotRenderData extends GenericDrawer {
       }
 
       this.modelData.clear();
+      pzopt.RagdollLimbs.ask(modelSlot.model.animPlayer, this.character); // pzopt: ragdollLimbs, whether this body was cut before
       this.modelSlot = modelSlot;
       ModelInstanceRenderData slotInstData = null;
       if (modelSlot.model.model.isReady() && (modelSlot.model.animPlayer == null || modelSlot.model.animPlayer.isReady())) {
@@ -213,6 +214,7 @@ public final class ModelSlotRenderData extends GenericDrawer {
       }
 
       this.initModelInst(modelSlot.sub, slotInstData);
+      if (slotInstData != null) pzopt.LimbDraw.slot(this.modelData); // pzopt: ragdollLimbs, the wounds and flying limbs
       if (Core.debug) {
          this.debugRenderData = ModelSlotDebugRenderData.alloc();
          this.debugRenderData.initModel(this);
@@ -256,6 +258,7 @@ public final class ModelSlotRenderData extends GenericDrawer {
             data.initModel(modelInstance, this.getParentData(modelInstance));
             this.readyModelData.add(data);
          }
+         pzopt.LimbDraw.slot(this.readyModelData); // pzopt: ragdollLimbs
       }
 
       if (this.object instanceof BaseVehicle vehicle) {
@@ -1174,6 +1177,7 @@ public final class ModelSlotRenderData extends GenericDrawer {
          for (int i = 0; i < this.modelData.size(); i++) {
             ModelInstanceRenderData instData = (ModelInstanceRenderData)this.modelData.get(i);
             ModelInstance modelInstance = instData.modelInstance;
+            if (instData.pzoptPiece != 0) continue; // pzopt: ragdollLimbs, made again from the list with every frame
             if (EffectsManager.getInstance().postRender(this.character, modelInstance, instData, this.modelSlot)) {
                this.modelData.remove(i--);
             } else {

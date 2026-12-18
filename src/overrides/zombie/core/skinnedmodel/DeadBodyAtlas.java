@@ -150,6 +150,36 @@ public final class DeadBodyAtlas {
       return bodyTexture;
    }
 
+   private static long pzoptLimbs; // pzopt
+
+   /** pzopt: ragdollLimbs, the picture of a limb that lies on its own (pzopt.LimbGround). */
+   public DeadBodyAtlas.BodyTexture pzoptLimb(String id, IHumanVisual look, int part, java.util.Map<String, float[]> bones, float angle, float x, float y, IsoGridSquare square) { // pzopt
+      String key = id == null ? "LIMB_" + pzoptLimbs++ : "LIMB_" + id; // pzopt: a limb that comes back with its area has its picture still
+      if (this.entryMap.get(key) != null) { return this.entryMap.get(key); } // pzopt
+      this.bodyParams.init(look, IsoDirections.fromAngle(angle), "zombie", "onground", 0.0F); // pzopt
+      this.bodyParams.angle = angle; // pzopt
+      this.bodyParams.standing = false; // pzopt
+      this.bodyParams.ragdollFall = false; // pzopt
+      this.bodyParams.x = x; // pzopt
+      this.bodyParams.y = y; // pzopt
+      this.bodyParams.z = square.getZ(); // pzopt
+      this.bodyParams.outside = square.isOutside(); // pzopt
+      this.bodyParams.room = square.getRoom() != null; // pzopt
+      this.bodyParams.pzoptLone = part; // pzopt
+      this.bodyParams.pzoptBones = bones; // pzopt
+      DeadBodyAtlas.AtlasEntry entry = new DeadBodyAtlas.AtlasEntry(); // pzopt
+      entry.key = key; // pzopt
+      entry.lightKey = ""; // pzopt
+      entry.updateCounter = this.updateCounter; // pzopt
+      DeadBodyAtlas.BodyTexture picture = new DeadBodyAtlas.BodyTexture(); // pzopt
+      picture.entry = entry; // pzopt
+      this.entryMap.put(entry.key, picture); // pzopt
+      this.renderJobs.add(DeadBodyAtlas.RenderJob.getNew().init(this.bodyParams, entry)); // pzopt
+      this.bodyParams.pzoptLone = 0; // pzopt
+      this.bodyParams.pzoptBones = null; // pzopt
+      return picture; // pzopt
+   } // pzopt
+
    public void invalidateBodyTexture(DeadBodyAtlas.BodyTexture bodyTexture, IsoDeadBody body) {
       if (bodyTexture != null && bodyTexture.entry != null && bodyTexture.entry.ready && bodyTexture.entry.atlas.tex != null) {
          this.bodyParams.init(body);
@@ -242,6 +272,7 @@ public final class DeadBodyAtlas {
 
       try {
          this.checksummer.reset();
+         if (body.pzoptCut != 0) { this.checksummer.update(body.pzoptCut); } // pzopt: ragdollLimbs, the parts this body has lost
          if (body.baseVisual instanceof AnimalVisual animalVisual) {
             this.checksummer.update((byte)body.dir.ordinal());
             this.checksummer.update((int)(PZMath.wrap(body.angle, 0.0F, (float) (Math.PI * 2)) * (180.0F / (float)Math.PI)));
@@ -698,6 +729,9 @@ public final class DeadBodyAtlas {
       public IGrappleable grappleable;
       public TwistableBoneTransform[] diedBoneTransforms;
       boolean ragdollFall;
+      int pzoptCut; // pzopt: ragdollLimbs, the parts this body has lost (a bit each)
+      int pzoptLone; // pzopt: ragdollLimbs, the part that is all there is of it, 0 = a body
+      java.util.Map<String, float[]> pzoptBones; // pzopt: ragdollLimbs, where that part's bones lie
 
       public BodyParams() {
          for (int i = 0; i < this.lights.length; i++) {
@@ -728,6 +762,7 @@ public final class DeadBodyAtlas {
          this.trackTime = body.trackTime;
          this.fallOnFront = body.fallOnFront;
          this.ragdollFall = body.ragdollFall;
+         this.pzoptCut = body.pzoptCut; this.pzoptLone = body.pzoptLone; this.pzoptBones = body.pzoptBones; // pzopt: ragdollLimbs
          this.outside = body.outside;
          this.room = body.room;
          this.ambient.set(body.ambient.r, body.ambient.g, body.ambient.b, 1.0F);
@@ -744,6 +779,7 @@ public final class DeadBodyAtlas {
       }
 
       public void init(IsoDeadBody body) {
+         this.pzoptCut = pzopt.RagdollLimbs.mask(body); this.pzoptLone = 0; // pzopt: ragdollLimbs
          this.baseVisual = body.getVisual();
          body.getItemVisuals(this.itemVisuals);
          this.dir = body.getForwardIsoDirection();
@@ -801,6 +837,7 @@ public final class DeadBodyAtlas {
       }
 
       public void init(IsoZombie body) {
+         this.pzoptCut = pzopt.RagdollLimbs.mask(body); this.pzoptLone = 0; // pzopt: ragdollLimbs
          this.baseVisual = body.getHumanVisual();
          body.getItemVisuals(this.itemVisuals);
          this.dir = body.getForwardIsoDirection();
@@ -831,6 +868,7 @@ public final class DeadBodyAtlas {
       }
 
       public void init(IsoMannequin body) {
+         this.pzoptCut = this.pzoptLone = 0; // pzopt: ragdollLimbs
          this.baseVisual = body.getHumanVisual();
          body.getItemVisuals(this.itemVisuals);
          this.dir = body.getForwardIsoDirection();
@@ -860,6 +898,7 @@ public final class DeadBodyAtlas {
       }
 
       public void init(IHumanVisual iHumanVisual, IsoDirections dir, String animSet, String stateName, float trackTime) {
+         this.pzoptCut = this.pzoptLone = 0; // pzopt: ragdollLimbs
          this.baseVisual = iHumanVisual.getHumanVisual();
          iHumanVisual.getItemVisuals(this.itemVisuals);
          this.dir = dir;
@@ -1433,6 +1472,7 @@ public final class DeadBodyAtlas {
          this.setDeathPose();
          this.animatedModel.setTrackTime(body.trackTime);
          this.animatedModel.setGrappleable(body.grappleable);
+         this.animatedModel.getAnimationPlayer().pzoptCut = pzopt.RagdollLimbs.still(body.pzoptCut, body.pzoptLone, body.pzoptBones); // pzopt: ragdollLimbs
          this.animatedModel.update();
          this.clearThisSlotOnly = false;
          this.done = 0;
@@ -1587,6 +1627,10 @@ public final class DeadBodyAtlas {
                if (bRagdoll) {
                   mtx = worldSpace[i];
                }
+               if (this.body.pzoptLone != 0) { // pzopt: ragdollLimbs, a limb on its own: only its bones, where they lie
+                  mtx = pzopt.LimbDraw.lies(this.animatedModel.getAnimationPlayer(), this.body.pzoptBones, i); // pzopt
+                  if (mtx == null) { continue; } // pzopt
+               } // pzopt
 
                this.sceneToUI(mtx.m03, mtx.m13, mtx.m23, this.projection, this.modelView, this.scenePos);
                if (bRagdoll) {

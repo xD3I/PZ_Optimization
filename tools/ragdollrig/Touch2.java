@@ -1,0 +1,9 @@
+import pzopt.*; import zombie.core.physics.Bullet;
+/** Do two ragdolls collide: a body dropped from 1.5 m onto a lying one, against the same drop on the bare floor: height of its parts at rest, and how many parts of the two share the same space. */
+public class Touch2 { public static void main(String[] a) throws Exception { RigWorld.open(); RigWorld.joints(null); var cl = RigWorld.clips("Zombie_Idle").get("Zombie_Idle");
+   for (boolean under : new boolean[]{false, true}) { double h = 0, top = 0, moved = 0; int in = 0, n = 0; for (int run = 0; run < 12; run++) { int x = 50 + run * 2; float[] b = new float[77], u = new float[77], u0;
+      if (under) { RigWorld.add(x, 324.5F, 324.5F, run, cl, .1F); for (int i = 0; i < 400; i++) { RigWorld.read(x, u); if (i == 4) Bullet.applyImpulse(x, 1, new float[]{45, 20, 0, 0, 0, 0}); Bullet.stepSimulation(.01F, 0, 0F); } } u0 = u.clone(); float px = under ? u[0] : 324.5F, pz = under ? u[2] : 324.5F;
+      RigWorld.add(x + 1, px, pz, run * 1.7F, cl, .2F); for (int i = 0; i < 400; i++) { RigWorld.read(x + 1, b); if (under) RigWorld.read(x, u); if (i == 4) Bullet.applyImpulse(x + 1, 1, new float[]{20, 10, 0, 0, 0, 0}); Bullet.stepSimulation(.01F, 0, 0F); }
+      double m = 0; for (int p = 0; p < 11; p++) { h += b[p*7+1] / 11; m = Math.max(m, b[p*7+1]); if (under) { for (int q = 0; q < 11; q++) if (Math.sqrt(sq(b[p*7]-u[q*7]) + sq(b[p*7+1]-u[q*7+1]) + sq(b[p*7+2]-u[q*7+2])) < .09) in++; moved += Math.sqrt(sq(u[p*7]-u0[p*7]) + sq(u[p*7+2]-u0[p*7+2])) / 11; } } top += m; n++; Bullet.removeRagdoll(x + 1); if (under) Bullet.removeRagdoll(x); }
+      System.out.printf("%s: mean height of the parts %.3f m, highest %.3f | parts of the two in the same place %d | lower body pushed %.3f m%n", under ? "onto a body" : "bare floor ", h / n, top / n, in, moved / n); } }
+   static double sq(double v) { return v * v; } }

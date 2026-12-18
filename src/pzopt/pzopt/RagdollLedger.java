@@ -236,6 +236,7 @@ public final class RagdollLedger {
 
    /** WorldSimulation.destroy, before Bullet.destroyWorld: report (and with ragdollQuitSweep remove) what is still added. */
    public static void beforeDestroy() {
+      RagdollDrag.beforeDestroy(); // ragdollDrag, the corpse in the player's hands
       if (!ON) {
          return;
       }

@@ -3506,6 +3506,7 @@ public final class IsoGridSquare {
                }
 
                this.table.load(b, worldVersion);
+               pzopt.LimbGround.loaded(this, this.table); // pzopt: ragdollLimbs, torn-off limbs that lie here
             }
 
             this.burntOut = bits.hasFlags(4);
@@ -5856,6 +5857,7 @@ public final class IsoGridSquare {
    }
 
    public void removeBlood(boolean remote, boolean onlyWall) {
+      if (!onlyWall) { pzopt.LimbGround.clean(this); } // pzopt: ragdollLimbs, cleaned up with the blood
       for (int i = 0; i < this.getObjects().size(); i++) {
          IsoObject obj = this.getObjects().get(i);
          if (obj.wallBloodSplats != null) {
@@ -6151,6 +6153,7 @@ public final class IsoGridSquare {
       }
 
       if (!GameServer.server) {
+         pzopt.GlassShatter.removed(obj, safelyRemove); // pzopt: glassShatter, a glass door that was destroyed throws its glass
          return this.RemoveTileObject(obj, safelyRemove);
       }
 

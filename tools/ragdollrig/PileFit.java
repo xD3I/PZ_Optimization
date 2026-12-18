@@ -1,0 +1,17 @@
+import pzopt.*; import zombie.core.physics.Bullet; import java.util.*;
+/** Where the library's eleven bodies sit on the skeleton's bones: the table in RagdollPile that turns a corpse's saved pose into the same bodies. Prints centre and long axis in the bone's space, mean and spread over falls. */
+public class PileFit {
+   static final int[] BONE = {2, 4, 6, 20, 21, 24, 25, 8, 9, 14, 15};
+   public static void main(String[] a) throws Exception { RigWorld.open(); var cl = RigWorld.clips("Zombie_Idle").get("Zombie_Idle"); RigWorld.joints(RagdollJoints.upload(false)); double[][] sum = new double[11][6], sq = new double[11][6]; int n = 0; float[] b = new float[77], w = new float[RigWorld.N * 7];
+      for (int run = 0; run < 12; run++) { float yaw = run * .5F; RigWorld.add(50 + run, RigWorld.X, RigWorld.Y, yaw, cl, .1F * run); RigWorld.read(50 + run, b);
+         for (int i = 0; i < 260; i++) { Bullet.stepSimulation(.01F, 0, 0F); RigWorld.read(50 + run, b); if (i == 4) Bullet.applyImpulse(50 + run, 1, new float[]{(float)Math.cos(run) * 45, 20, (float)Math.sin(run) * 45, 0, 0, 0});
+            if (i % 20 != 19) continue; n++; RagdollPose.world(RigWorld.PARENT, RigWorld.ONE, RigWorld.X - RigWorld.OX, .01F, RigWorld.Y - RigWorld.OY, yaw, w);
+            float[] fb = new float[77]; RagdollPile.fromBones(w, fb); for (int p = 0; p < 11; p++) { off = Math.max(off, Math.hypot(fb[p*7] - b[p*7], Math.hypot(fb[p*7+1] - b[p*7+1], fb[p*7+2] - b[p*7+2]))); float[] u = rot(Arrays.copyOfRange(fb, p*7+3, p*7+7), 0, 1, 0), v = rot(Arrays.copyOfRange(b, p*7+3, p*7+7), 0, 1, 0); if (p != 2) tilt = Math.max(tilt, Math.toDegrees(Math.acos(Math.min(1, u[0]*v[0] + u[1]*v[1] + u[2]*v[2])))); }
+            for (int p = 0; p < 11; p++) { int o = BONE[p] * 7; float[] qc = {-w[o+3], -w[o+4], -w[o+5], w[o+6]}; float[] c = rot(qc, b[p*7] - w[o], b[p*7+1] - w[o+1], b[p*7+2] - w[o+2]); float[] ax = rot(Arrays.copyOfRange(b, p*7+3, p*7+7), 0, 1, 0); ax = rot(qc, ax[0], ax[1], ax[2]);
+               for (int k = 0; k < 6; k++) { double v = k < 3 ? c[k] : ax[k-3]; sum[p][k] += v; sq[p][k] += v * v; } } }
+         Bullet.removeRagdoll(50 + run); }
+      float[] inv = new float[7]; System.out.println("joints in each body's own axes, last pose"); for (int bone : new int[]{1,2,3,4,5,6,7,8,9,10,11,13,14,15,16,17,20,21,22,23,24,25,26,27}) { System.out.printf("%-18s", RigWorld.BONES[bone]); for (int p = 0; p < 11; p++) { float[] v = rot(new float[]{-b[p*7+3], -b[p*7+4], -b[p*7+5], b[p*7+6]}, w[bone*7] - b[p*7], w[bone*7+1] - b[p*7+1], w[bone*7+2] - b[p*7+2]); if (Math.hypot(v[0], Math.hypot(v[1], v[2])) < .5) System.out.printf("  %s %.3f %.3f %.3f", RigWorld.PART[p], v[0], v[1], v[2]); } System.out.println(); }
+      System.out.printf("RagdollPile.fromBones against the library: centres off by %.4f m at most, axes by %.2f degrees%n", off, tilt);
+      for (int p = 0; p < 11; p++) { System.out.printf("%-8s %-16s", RigWorld.PART[p], RigWorld.BONES[BONE[p]]); double s = 0; for (int k = 0; k < 6; k++) { double m = sum[p][k] / n; s = Math.max(s, Math.sqrt(Math.max(0, sq[p][k] / n - m * m))); System.out.printf(" %7.3f", m); } System.out.printf("   spread %.4f%n", s); } }
+   static double off, tilt;
+   static float[] rot(float[] q, float x, float y, float z) { float tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x); return new float[] {x + q[3] * tx + q[1] * tz - q[2] * ty, y + q[3] * ty + q[2] * tx - q[0] * tz, z + q[3] * tz + q[0] * ty - q[1] * tx}; } }

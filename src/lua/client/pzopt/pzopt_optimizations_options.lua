@@ -2970,6 +2970,96 @@ local ENHANCEMENT_SECTIONS = {
         },
     },
     {
+        title = "Ragdolls: falls from blows and shoves",
+        entries = {
+            { key = "ragdollMelee", label = "Ragdolls from melee blows and shoves",
+              tip = "A zombie that a melee blow or a shove knocks down or kills falls by physics: away from you, to the side of the swing, harder for a sledgehammer than for a hammer, over backwards from a shove, and from a knife its knees give way. In the game it plays one of a few falls, the same for every weapon. Damage, hit chance, who goes down and who dies are the game's, and a zombie that survives lies as long as in the game and can be stomped and hit there. Staggering without a fall, crawlers, climbing and sitting zombies, jaw stabs and spears through the body keep the game's animations. Uses the fitted joints for every ragdoll and the muscle tone for those a blow felled (Ragdolls: bodies), also when those two settings are off. On stairs only together with Ragdolls on stairs. The game's own stumble plays first and the ragdoll takes over for the fall itself, unless the setting below is on. Off (default): the game's falls. Single player only, like every ragdoll, and within the game's limit of them. Applies at once.",
+              why = {
+                  cpu = "Every zombie you knock down or kill in melee is simulated until it lies still, about 0.05 ms of the game thread a physics step each on a laptop (Ryzen AI 9), for the second or two until it lies; nothing while nobody falls.",
+              } },
+            { key = "ragdollMeleeAtBlow", label = "Ragdolls from the blow on: shoves and stumbles too",
+              tip = "With \"Ragdolls from melee blows and shoves\": the zombie is a ragdoll from the moment the blow lands, so a shove pushes the body over by physics and the stumble before a fall is physics too, as in the first version of the setting. Off (default): the game's own stumble plays first (staggering back from a shove, the turn after a swing) and the ragdoll takes over when the head comes down, so a fall starts as in the game and ends by physics. Who goes down, damage and the time on the ground are the game's either way. Applies at once.",
+              why = {
+                  cpu = "The ragdoll runs a little longer for each fall (from the blow instead of from the stumble's end): a few hundredths of a millisecond a physics step a body, only while it falls.",
+              } },
+            { key = "ragdollShoveForcePct", label = "Ragdolls: force of a shove (%)",
+              choices = { "50", "75", "100", "150", "200", "300" }, note = { ["100"] = "default" },
+              tip = "How hard a shove pushes the zombie it knocks over. Lower: it sits down close to you. Higher: it flies back further. With Ragdolls from the blow on, it scales the shove's push itself; off, it scales the motion of the game's stagger that the ragdoll carries on with. Who goes down and for how long stay the game's. Only with Ragdolls from melee blows and shoves. Applies at once." },
+            { key = "ragdollMeleeForcePct", label = "Ragdolls: force of a weapon blow (%)",
+              choices = { "50", "75", "100", "150", "200", "300" }, note = { ["100"] = "default" },
+              tip = "How hard a melee weapon's blow pushes the zombie it knocks down or kills, for every weapon alike, so a sledgehammer still hits harder than a knife. With Ragdolls from the blow on, it scales the blow's push; off, the motion of the game's stumble that the ragdoll carries on with. Damage and kills stay the game's. Only with Ragdolls from melee blows and shoves. Applies at once." },
+            { key = "ragdollStairs", label = "Ragdolls on stairs",
+              tip = "A zombie that is knocked down or killed on a staircase loses its footing and tumbles down the steps as a ragdoll, and comes to rest on them or at the bottom; a knocked-down one gets up from where it lies. In the game only gunshots and explosions do that: a blow plays the same fall as on flat ground, through the steps. Damage, kills and loot are the game's. Uses the fitted joints for every ragdoll and the muscle tone for those on stairs (Ragdolls: bodies), also when those two settings are off. Off (default): the game's falls. Single player only, like every ragdoll, and within the game's limit of them. Applies at once.",
+              why = {
+                  cpu = "A fall on stairs is a ragdoll instead of an animation: its body is simulated until it lies still, a few microseconds a physics step; nothing while nobody falls there.",
+              } },
+        },
+    },
+    {
+        title = "Ragdolls: shots",
+        entries = {
+            { key = "ragdollForce", label = "Ragdolls: pushed by the force of the shot",
+              tip = "In the game a body is pushed once per shot, however many of a shotgun's pellets hit it, and some bullets (.357, .30-30) push as hard as a shell. On: every bullet and pellet pushes with its own momentum at the place it hit, and they add up. A shotgun up close throws a body far harder than a pistol and less with distance, as fewer pellets hit; a rifle bullet that goes through one zombie pushes the next one half as hard. Only how the fall looks: damage and knockdowns are the game's. Off (default): the game's push. The game only uses ragdolls in single player, for gunshots and explosions. Applies at once." },
+            { key = "ragdollForcePct", label = "Ragdolls: force of the shot (%)",
+              choices = { "50", "100", "150", "200", "300" }, note = { ["100"] = "default" },
+              tip = "How hard shots push falling bodies, for every weapon alike, so the difference between a pistol and a shotgun stays. Only with the setting above (pushed by the force of the shot)." },
+        },
+    },
+    {
+        title = "Ragdolls: bodies (joints, muscle tone, walls, piles, looting)",
+        entries = {
+            { key = "ragdollJoints", label = "Ragdolls: joints that fit the body",
+              tip = "The game's ragdoll joints are turned a quarter against the body they hold together: in the first tenth of a second of a fall the zombie jerks upright, its arms fly up and its shoulders stretch. On: every joint sits where the skeleton has it, knees and elbows bend the way they should, and hips and shoulders get a person's range, so the knees buckle and the arms hang. Only how the fall looks. Off (default): the game's joints; also when a mod brings its own. The game only uses ragdolls in single player, for gunshots and explosions. Applies at once, from the next ragdoll on when none is falling. Costs nothing: one table handed to the physics library before a ragdoll starts." },
+            { key = "ragdollMuscles", label = "Ragdolls with muscle tone",
+              tip = "Zombies that fall as ragdolls keep some tension in their joints: knees, elbows and hips slow down before the end of their range instead of stopping dead, the body is pulled lightly towards a relaxed posture that fades as it goes limp, and a shot also throws the arms and legs it did not hit, each a little differently. Only how the fall looks: damage, knockdowns and walking are the game's. Off (default): the game's ragdolls. The game only uses ragdolls in single player, for gunshots and explosions. Applies at once.",
+              why = {
+                  cpu = "Reads each falling body before every physics step and pushes its joints: a few microseconds a ragdoll and step; nothing while nobody falls.",
+              } },
+            { key = "ragdollSolid", label = "Ragdolls: keep limbs out of walls and cars",
+              tip = "A zombie shot beside a fence or a wall can lie with an arm or a leg stuck through it, and an explosion can push a limb into a car. On: a body that starts falling with a part already past a wall starts a little further back (at most 0.45 of a tile), and a push too strong for one arm or leg is shared with the whole body, so explosions throw bodies equally far at any frame rate. Only how the fall looks and, next to a wall, where the body lies. Off (default): the game's ragdolls. The game only uses ragdolls in single player, for gunshots and explosions. Applies at once." },
+            { key = "ragdollPile", label = "Ragdolls: bodies pile up",
+              tip = "In the game a falling body passes through every other body: shoot ten zombies in a doorway and they lie inside each other, flat on the floor. On: bodies land on the ones that already lie there, push them aside and stay on top, up to about half a wall's height, and when you take the lowest corpse away the ones above sink down. Corpses on a pile are looted, carried, dragged and burnt as always, and nobody is blocked by them: you and the zombies walk through a pile as through any corpse. Only how bodies fall and lie: damage and kills are the game's. The heights are kept in your save, which also loads without this mod. Off (default): the game's ragdolls. The game only uses ragdolls in single player, for gunshots and explosions. Applies at once.",
+              why = {
+                  cpu = "Only while bodies fall near others: a few microseconds a frame on average, up to half a millisecond in the frame a blast throws fifty on one spot. Nothing once they lie.",
+              } },
+            { key = "ragdollSettle", label = "Ragdolls: loot bodies as soon as they lie still",
+              tip = "The game turns a shot zombie into a body you can loot only once its ragdoll has been asleep for a while, typically 4 to 5 seconds after the shot, although it stops moving much sooner. On: a dead zombie becomes a lootable body as soon as it lies still, after about 2 seconds with muscle tone on. Zombies that survive get up as before. Off (default): the game's timers. The game only uses ragdolls in single player, for gunshots and explosions. Applies at once." },
+        },
+    },
+    {
+        title = "Ragdolls: limbs",
+        entries = {
+            { key = "ragdollLimbs", label = "Ragdolls: limbs come off",
+              tip = "A blow that is too much for an arm, a leg or the head tears it off a zombie it kills: a shotgun up close, an explosion nearby, a car at speed, a critical hit with an axe or a long blade. It flies off and lies where it lands, and the corpse stays without it, also when you drag it and after saving and loading. A pistol or a rifle never does it. Works with every piece of clothing. Damage, kills and loot are the game's; everything the zombie wore stays on its body. Torn-off limbs disappear when corpses rot away and when you clean up the blood they lie in. Off (default): bodies stay whole. Single player only, like every ragdoll. Applies at once.",
+              why = {
+                  cpu = "Nothing while no limb is off; the drawing data of a body that lost one is made a second time while the limb flies.",
+                  render = "A body that lost a limb is two more small model draws, four while the limb flies; afterwards the limb is one picture, like a corpse.",
+              } },
+            { key = "ragdollLimbsPct", label = "Ragdolls: how much a limb takes (%)",
+              choices = { "60", "80", "100", "130", "170" }, note = { ["100"] = "default" },
+              tip = "Lower: limbs come off more easily and from farther away. Higher: only the strongest blows do it. Only with the setting above (limbs come off)." },
+        },
+    },
+    {
+        title = "Ragdolls: dragged corpses",
+        entries = {
+            { key = "ragdollDrag", label = "Dragged corpses hang as ragdolls",
+              tip = "A corpse you drag is a simulated body held where your hands are: it trails behind you, swings out in turns, sinks when you stop, and its arms, legs and head drag over the ground, with the fitted joints and the muscle tone of the Bodies settings (they can be off). Off (default): the game's animation, the same two-step loop whichever way you go. Only how the corpse looks: grabbing, walking speed, dropping and throwing it out of windows or over fences are the game's, and the animation takes over for those. Single player, and only while the game's own limit of ragdolls is not reached; a body that gets stuck falls back to the animation. Applies at once.",
+              why = {
+                  cpu = "One ragdoll while you drag a corpse: about 0.1 ms a frame on a laptop (Ryzen AI 9), nothing otherwise.",
+              } },
+        },
+    },
+    {
+        title = "Physics: ragdolls and cars",
+        entries = {
+            { key = "physicsOriginNear", label = "Physics: steady ragdolls and cars",
+              tip = "The game keeps the positions of ragdolls and cars so far from its zero point that they can only move in steps of 8 millimetres. Bodies shake and twitch, most of all when they lie on top of each other or on a car. On: the zero point is beside you, and the steps are a hundred times smaller. Applies when you load a world. Off (default): the game's zero point." },
+            { key = "hitBrakingFix", label = "Cars: zombies and hedges brake a car equally at any frame rate",
+              tip = "While a zombie or a hedge touches your car, the game brakes the car a little on every update, so the same hedge stops it much harder at a high frame rate than at 60 frames a second: at 600 a car gets stuck in hedges it drives through at 60. On: at most 60 times a second, as a player at 60 frames a second has it, so cars get through zombies, hedges and bushes more easily at high frame rates. Damage to the car and to the zombies is the game's. At 60 frames a second or less, or with the simulation at 60 steps a second, nothing changes. Off (default): the game's braking. Applies at once." },
+        },
+    },
+    {
         title = "Occluded zombie outlines (the hidden parts of the zombies you see)", clip = "outlines",
         entries = {
             { key = "occludedZombieOutlines", label = "Outline the hidden parts of zombies you see",
@@ -3041,6 +3131,23 @@ local ENHANCEMENT_SECTIONS = {
             { key = "mirrorsViewDropPct", label = "Mirrors: how high you appear (%)",
               choices = { "0", "25", "50", "75", "100" }, note = { ["50"] = "default" },
               tip = "How much higher someone farther from the mirror appears in it, as a share of the game camera's true reflection (100: a third of a floor per square out, a head at the sink above the medicine cabinet). 0: at their own height, eye level, below the game's high-hung cabinets. 50: your head in the cabinet from the sink, as if looking slightly down into the mirror. Applies on the next launch." },
+        },
+    },
+    {
+        title = "Breaking windows and glass doors (the glass flies)",
+        entries = {
+            { key = "glassShatter", label = "Breaking windows and glass doors throw their glass",
+              tip = "A house window that breaks falls apart into 30 to 80 pieces, small where it was hit and larger towards the frame. A bullet sends a narrow spray through the pane, a crowbar a broad one, a zombie's fists let most of it drop under the sill. The pieces bounce, come to rest on the floor or the counter below and fade into the game's own broken glass. Only the look changes: cuts, noise, saves and multiplayer stay the game's. Windows off the screen or broken before you came show nothing. Doors with glass do the same when they are destroyed: sliding doors, shop and front doors with a pane, garage doors with lights, shut or open, from the place their glass was in; only the glass flies, and as the game leaves no broken glass for a door, the pieces fade away. A door taken down or moved whole breaks nothing.",
+              why = {
+                  cpu = "The pieces' whole flight is worked out once when the window or door breaks; after that a frame only passes their age and the light round the window. Nothing runs while no glass is in the air.",
+                  gpu = "All pieces of all windows and doors are one draw, only for the few seconds they are there.",
+              } },
+            { key = "glassShatterMax", label = "Breaking windows and glass doors: pieces at once",
+              choices = { "400", "800", "1600", "3200" }, note = { ["1600"] = "default" },
+              tip = "When more windows break at once than this allows, the pieces of the oldest one go first and the game's broken glass is shown at once.",
+              why = {
+                  gpu = "More pieces in the one draw when many windows break together; a single pane has at most 80.",
+              } },
         },
     },
     {
@@ -4160,6 +4267,25 @@ local EFFECTS = {
     ripplesRain = { gpu = -1 },
     ripplesRainPct = {},
     ripplesWake = { gpu = 1 },
+    ragdollJoints = {},
+    ragdollMuscles = { cpu = 1 },
+    ragdollSettle = {},
+    ragdollForce = {},
+    ragdollForcePct = {},
+    hitBrakingFix = {},
+    physicsOriginNear = {},
+    ragdollSolid = {},
+    ragdollStairs = { cpu = 1 },
+    ragdollMelee = { cpu = 1 },
+    ragdollMeleeAtBlow = { cpu = 1 },
+    ragdollShoveForcePct = {},
+    ragdollMeleeForcePct = {},
+    ragdollDrag = { cpu = 1 },
+    glassShatter = { cpu = 1, gpu = 1 },
+    glassShatterMax = { gpu = 1 },
+    ragdollLimbs = { cpu = 1, render = 1 },
+    ragdollLimbsPct = {},
+    ragdollPile = { cpu = 1 },
     bloodWet = { cpu = 1, gpu = 1 },
     bloodWetMinutes = { gpu = 1 },
     bloodReflectPct = {},

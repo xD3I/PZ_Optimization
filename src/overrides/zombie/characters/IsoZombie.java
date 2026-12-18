@@ -225,6 +225,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       this.pzoptSeparateApply();
    }
 
+   public pzopt.RagdollMelee.Blow pzoptBlow; // pzopt: ragdollMelee, the blow its ragdoll starts from
    private int pzoptSepFrame; // no initialiser: FrameTick starts at 1, so 0 always means "not computed"
    private float pzoptSepDx;
    private float pzoptSepDy;
@@ -5664,11 +5665,14 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
             this.setKnockedDown(wielder.isCriticalHit() || this.isOnFloor() || this.isAlwaysKnockedDown());
          }
 
+         pzopt.RagdollLimbs.hit(this, weapon, wielder); // pzopt: ragdollLimbs, a heavy blade's killing blow
          this.checkClimbOverFenceHit();
          this.checkClimbThroughWindowHit();
          if (this.shouldBecomeCrawler(wielder)) {
             this.setBecomeCrawler(true);
          }
+
+         pzopt.RagdollMelee.struck(this, weapon, wielder); // pzopt: ragdollMelee, knocked down or killed by a blow: the fall becomes a ragdoll
       }
    }
 

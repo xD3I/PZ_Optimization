@@ -154,6 +154,7 @@ while [[ $# -gt 0 ]]; do
     --pad) pad_script="$2"; shift 2 ;;               # drive the menus with a virtual pad (see below)
     --inputlag) inputlag=1; pad_script="$2"; shift 2 ;; # in-game input-lag profile: uinput keyboard + mouse + pad (see below)
     --record) record=1; shift ;;
+    --record-fps) record_fps="$2"; shift 2 ;;              # --record at N frames a second (default 60; 120 for a half-speed cut)
     --record-audio) record_audio="$2"; shift 2 ;;   # desktop (default: every sound the desktop plays) | game (only the game's FMOD stream, opus 384 kbps; harness/audio.py)
     --resume-shot) resume_shot="$2"; shift 2 ;;
     --keep-save) keep_save=1; shift ;;       # hard-link the bench save as the run's exit save left it into <run>/save (for --resume-from)
@@ -769,7 +770,7 @@ while :; do
     # nothing else the desktop plays, at 384 kbps opus instead of the default 128 (harness/audio.py, 2026-09-24)
     rec_audio=(-a default_output)
     [[ "${record_audio:-desktop}" == game ]] && rec_audio=(-a "app:FMOD Audio" -ab 384)
-    gpu-screen-recorder -w "${rec_mon:-DP-1}" -f 60 -q very_high -k av1_hdr -cursor no "${rec_audio[@]}" -o "$out/recording.mp4" > "$out/recording.log" 2>&1 &
+    gpu-screen-recorder -w "${rec_mon:-DP-1}" -f "${record_fps:-60}" -q very_high -k av1_hdr -cursor no "${rec_audio[@]}" -o "$out/recording.mp4" > "$out/recording.log" 2>&1 &
     rec_pid=$!
   fi
   if [[ "$launcher" == direct ]]; then

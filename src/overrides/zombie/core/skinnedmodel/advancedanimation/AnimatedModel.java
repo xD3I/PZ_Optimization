@@ -858,6 +858,17 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          }
 
          this.initRenderData(stateInfo, null, this.modelInstance);
+         pzopt.LimbDraw.extra(stateInfo.instData, (pzoptModel, pzoptParent, pzoptPiece) -> { // pzopt: ragdollLimbs, the wounds and flying limbs of a body
+            AnimatedModel.AnimatedModelInstanceRenderData pzoptData = (AnimatedModel.AnimatedModelInstanceRenderData)instDataPool.alloc(); // pzopt
+            pzoptData.initModel(pzoptModel, pzoptParent); // pzopt
+            pzoptData.pzoptPiece = pzoptPiece; // pzopt
+            pzopt.LimbDraw.palette2(pzoptData); // pzopt
+            pzoptData.init(); // pzopt
+            pzoptModel.renderRefCount++; // pzopt: release() takes one for every draw
+            stateInfo.instData.add(pzoptData); // pzopt
+            pzoptData.transformToParent(pzoptParent); // pzopt
+            return pzoptData; // pzopt
+         }); // pzopt
       }
 
       stateInfo.modelInstance = this.modelInstance;
@@ -1150,8 +1161,8 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
             }
          }
 
-         if (inst.tex != null) {
-            effect.setTexture(inst.tex, "Texture", 0);
+         if (inst.tex != null || instData.pzoptPiece != 0) { // pzopt: ragdollLimbs, a wound has its own texture
+            effect.setTexture(pzopt.LimbDraw.texture(instData.pzoptPiece, inst.tex != null ? inst.tex : inst.model.tex), "Texture", 0); // pzopt
          } else if (inst.model.tex != null) {
             effect.setTexture(inst.model.tex, "Texture", 0);
          }
@@ -1371,6 +1382,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       public boolean ignoreLighting;
       public final ShaderPropertyBlock properties = new ShaderPropertyBlock();
       public AnimatedModel.AnimatedModelInstanceRenderData parent;
+      public int pzoptPiece; // pzopt: ragdollLimbs, what this draw shows of the model (pzopt.LimbCut: 0 = the body, else a torn-off limb or a wound)
 
       public void pzoptBr401_initMatrixPalette() { // pzopt: B401, the instance and its player read once; a model without bones is done after the angle
          this.animPlayerAngle = Float.NaN; // pzopt
@@ -1447,6 +1459,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
                   this.matrixPalette.put(pzoptReady);
                   this.matrixPalette.flip();
                   this.matrixPaletteValid = true;
+                  pzopt.LimbDraw.palette(this); // pzopt: ragdollLimbs, a body that has lost a limb
                   return;
                }
 
@@ -1464,6 +1477,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
 
                this.matrixPalette.flip();
                this.matrixPaletteValid = true;
+               pzopt.LimbDraw.palette(this); // pzopt: ragdollLimbs, a body that has lost a limb
             }
          }
       }
@@ -1501,6 +1515,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          this.modelInstance = modelInstance;
          this.parent = parentData;
          this.ignoreLighting = false;
+         this.pzoptPiece = 0; // pzopt: ragdollLimbs
          if (!modelInstance.model.isStatic && this.matrixPalette == null) {
             this.matrixPalette = BufferUtils.createFloatBuffer(960);
          }
@@ -1574,6 +1589,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          }
 
          this.xfrm.transpose();
+         pzopt.LimbDraw.attach(this, parentData, parentAttachment == null ? this.modelInstance.parentBoneName : parentAttachment.getBone()); // pzopt: ragdollLimbs, an item on a limb that is off
          ((Matrix4fObjectPool)BaseVehicle.TL_matrix4f_pool.get()).release(attachmentXfrm);
          return this;
       }

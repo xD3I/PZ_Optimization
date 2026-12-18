@@ -983,8 +983,53 @@ public final class PixelLight {
          count++;
       }
       java.util.Arrays.fill(candL, 0, candL.length, null);
+      if (Config.DEV_PPL_LIGHT_LOG && (lightLogFrames++ % 120) == 0) { // devPplLightLog
+         StringBuilder sb = new StringBuilder("ppl lights: n=").append(count).append(" origin=").append(f.ox).append(',').append(f.oy);
+         zombie.characters.IsoPlayer pl = zombie.characters.IsoPlayer.players[playerIndex];
+         zombie.vehicles.BaseVehicle v = pl == null ? null : pl.getVehicle();
+         if (v != null) {
+            sb.append(String.format(java.util.Locale.ROOT, " vehicle=%.2f,%.2f,%.2f angle=%.1f", v.getX(), v.getY(), v.getZ(), v.getAngleY()));
+         }
+         for (int i = 0; i < count; i++) {
+            int k = i * 4;
+            sb.append(String.format(java.util.Locale.ROOT, " | kind=%.0f at %.2f,%.2f z=%.2f reach=%.1f dir=%.2f,%.2f cone=%.2f str=%.2f rgb=%.2f,%.2f,%.2f h=%.2f", f.lc[k + 3],
+               f.la[k] + f.ox, f.la[k + 1] + f.oy, f.la[k + 2], f.la[k + 3], f.lb[k], f.lb[k + 1], f.lb[k + 2], f.lb[k + 3], f.lc[k], f.lc[k + 1], f.lc[k + 2], f.lh[i]));
+         }
+         Log.info(sb.toString());
+         for (int i = 0; i < count; i++) { // the native's values along the first headlight's beam
+            int k = i * 4;
+            if (f.lc[k + 3] != 2.0F || f.la[k + 3] < 10.0F) {
+               continue;
+            }
+            StringBuilder b = new StringBuilder("ppl beam:");
+            for (int step = 1; step <= 14; step++) {
+               int sx = (int)Math.floor(f.la[k] + f.ox + f.lb[k] * step), sy = (int)Math.floor(f.la[k + 1] + f.oy + f.lb[k + 1] * step);
+               zombie.iso.IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(sx, sy, 0);
+               b.append(" | ").append(step).append(' ').append(sx).append(',').append(sy);
+               if (sq == null || !(sq.lighting[playerIndex] instanceof LightingJNI.JNILighting jl)) {
+                  b.append(" none");
+                  continue;
+               }
+               zombie.core.textures.ColorInfo li = jl.pzoptInfo();
+               b.append(String.format(java.util.Locale.ROOT, " info=%.2f,%.2f,%.2f v0=%06x vis=%d n=%d", li.r, li.g, li.b, jl.pzoptVert(0) & 0xFFFFFF, jl.pzoptVis(), jl.resultLightCount()));
+               long[] pk;
+               synchronized (LOG_PACKED) {
+                  pk = LOG_PACKED.get(probeKey(sx, sy, 0));
+               }
+               b.append(pk == null ? " packed=never" : String.format(java.util.Locale.ROOT, " packed=%08x at f%d (now f%d) blk=%d lat=%d,%d", pk[0], pk[1], frames, pk[2], pk[3], pk[4]));
+               for (int q = 0; q < jl.resultLightCount(); q++) {
+                  zombie.iso.IsoGridSquare.ResultLight rl = jl.getResultLight(q);
+                  b.append(String.format(java.util.Locale.ROOT, " [%d f%d %.2f,%.2f,%.2f]", rl.id, rl.flags, rl.r, rl.g, rl.b));
+               }
+            }
+            Log.info(b.toString());
+            break;
+         }
+      }
       return count;
    }
+   private static long lightLogFrames; // devPplLightLog
+   private static final HashMap<Long, long[]> LOG_PACKED = new HashMap<>(); // devPplLightLog: square -> {packed info | simple << 24, frame, block, lattice x, y}
 
    /**
     * A point light within 2 squares of one already in the table, on its level, of about its colour, joins it: the reach
@@ -1424,6 +1469,11 @@ public final class PixelLight {
             if (Config.DEV_PPL_PROBE > 0 && sq != null && !above) {
                probePacked.put(probeKey(sq.x, sq.y, z), (long)(info & 0xFFFFFF | simple << 24) * 31L + (conn | (tvis & 0x80 | wallEdge) << 8 | grad << 16) * 17L
                      + (grad == 0 ? 0x808080 : wallDelta(v0, v1, v2, v3, t0, t1, t2, t3)));
+            }
+            if (Config.DEV_PPL_LIGHT_LOG && sq != null && !above) { // devPplLightLog: what each square was last packed with
+               synchronized (LOG_PACKED) {
+                  LOG_PACKED.put(probeKey(sq.x, sq.y, z), new long[] {info & 0xFFFFFF | (long)simple << 24, frames, blk, Math.floorMod(c.wx * 8, f.n), Math.floorMod(c.wy * 8, f.n)});
+               }
             }
             b.putInt(base + cell8, info & 0xFFFFFF | simple << 24); // base light; a: a simple square (the shader's one-fetch path)
             // a: outdoors (>= 128: wet in rain) and, in bit 6, visible to the player (pplSeenEdge): 0 / 64 indoors, 128 / 255 outdoors
@@ -3470,6 +3520,10 @@ public final class PixelLight {
       "   }",
       "#endif",
       "   int view = int(pplMapC.w + 0.5);",
+      "#ifdef PPL_DEV",
+      "   if (view == 17) return pplInfoAt(s, lvl).rgb;", // dev: the square's packed base light as fetched (devPplLightLog's packed= values)
+      "   if (view == 18) return vec3(float(s.x & 7) / 7.0, float(s.y & 7) / 7.0, float(lvl) / 4.0);", // dev: the square fetched, within its chunk
+      "#endif",
       // voxel lighting's surface cache in a chunk texture no dynamic light reaches: a fully valid layer texel is the whole light
       // (the native's lattice, its edge path and the wall gradient are not read at all)
       "#if defined(PPL_VOXEL) && defined(PPL_BASE) && !defined(PPL_DEV)",
@@ -4186,7 +4240,7 @@ public final class PixelLight {
       "      int view = int(pplMapC.w + 0.5);",
       "      if (c.a > 0.0 && view != 2) {",
       "         vec3 L = pplLight(P, dz, n);",
-      "         c.rgb = view == 16 ? L : view == 1 || view == 3 || view == 13 || view == 14 || view == 15 ? L * c.a : c.rgb * L + pplSpec * c.a;", // premultiplied; the glints on top
+      "         c.rgb = view == 16 ? L : view == 1 || view == 3 || view == 13 || view == 14 || view == 15 || view == 17 || view == 18 ? L * c.a : c.rgb * L + pplSpec * c.a;", // premultiplied; the glints on top
       "      }",
       "#else",
       "      if (c.a > 0.0) c.rgb = c.rgb * pplLight(P, dz, n) + pplSpec * c.a;", // premultiplied; the glints on top

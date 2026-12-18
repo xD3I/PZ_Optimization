@@ -496,7 +496,7 @@ public final class HordeBatch {
    private static int instanceWhy(ModelInstanceRenderData d) {
       ModelInstance mi = d.modelInstance;
       Model model = d.model;
-      if (mi == null || model == null || mi.model == null) {
+      if (mi == null || model == null || mi.model == null || d.pzoptPiece != 0) { // a torn-off limb, a wound (LimbDraw)
          return 1;
       }
       Shader e = model.effect;

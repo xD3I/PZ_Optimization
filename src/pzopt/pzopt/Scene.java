@@ -133,6 +133,16 @@ public final class Scene {
    private static long lastToggleNs;
    private static long carLightsToggleNs; // headlights_toggle=S (with exit_car=true): the left car's headlights off / on every S seconds
    private static long lastCarLightsNs;
+   /** headlights_toggle: why a car's lights may stay dark (the battery, the light parts as the game's updateLights reads them). */
+   static String carLights(zombie.vehicles.BaseVehicle v) {
+      StringBuilder sb = new StringBuilder(" | ").append(v.getScriptName()).append(" battery=").append(v.getBatteryCharge()).append(" canEmit=").append(v.getHeadlightCanEmmitLight())
+         .append(" engine=").append(v.isEngineRunning()).append(" lights=").append(v.getLightCount());
+      for (String id : new String[] {"Battery", "HeadlightLeft", "HeadlightRight", "HeadlightRearLeft", "HeadlightRearRight"}) {
+         zombie.vehicles.VehiclePart part = v.getPartById(id);
+         sb.append(' ').append(id).append('=').append(part == null ? "none" : part.getInventoryItem() == null ? "missing" : "cond" + part.getCondition());
+      }
+      return sb.toString();
+   }
    static zombie.vehicles.BaseVehicle leftCar; // exit_car=true: the car the player was seated in (Harness, before the start teleport)
    private static java.lang.reflect.Field jniActiveTorches;
    // sound=R: a world sound of radius R (volume R) at the player's square every sound_every frames (default 1,
@@ -650,10 +660,21 @@ public final class Scene {
       ThumpRig.tick(p, nowNs); // thump=N: zombies thumping a door off-screen (the thump-burst repro)
       CarGlassRig.tick(p, nowNs); // car_rig=N: a ring of parked cars around the player (the car glass rig)
       GateRig.tick(p, nowNs); // gate=auto|place: the double gate toggled / everything re-baked in turn
+      GlassRig.tick(p, nowNs); // glass_rig=show|cost: house windows broken by different causes (glassShatter)
       DoorRig.tick(p, nowNs); // find=sundoor: the sunlit door toggled open / closed
       CarSiege.tick(p, nowNs); // siege=N: zombies around the player's parked car (the "crowd the car, never attack" repro)
       BrawlRig.tick(p, nowNs); // brawl=N: hostile zombies round a visible player (the zombie behaviour check, 2026-10-13)
       MeleeRig.tick(p, nowNs); // melee=N: the player swings a melee weapon at standing zombies (the phasing repro, 2026-10-18)
+      RunOverRig.tick(p, nowNs); // run_over=x,gap,groups: the car through groups of standing zombies (2026-12-17)
+      ExplosionRig.tick(p, nowNs); // explosion=zombies,rounds: a pipe bomb in a crowd (the ragdoll comparison, 2026-12-17)
+      RagdollRig.tick(p, nowNs); // ragdoll_rig=N: rows of zombies shot on fixed body parts (the ragdoll comparison, 2026-12-17)
+      RagdollTouch.tick(p, nowNs); // ragdoll_touch=N: when a ragdolling zombie can be hit and looted (2026-12-17)
+      RagdollMeleeWalk.tick(p, nowNs); // ragdoll_melee_walk=singles|groups: the player walks to standing zombies and swings (2026-12-17)
+      RagdollMeleeRig.tick(p, nowNs); // ragdoll_melee=N: rounds of zombies knocked down and killed by blows of four weapons (2026-12-17)
+      RagdollStairsRig.tick(p, nowNs); // ragdoll_stairs=N: zombies shot, struck dead and knocked down on three flights of stairs (2026-12-17)
+      LimbRig.tick(p, nowNs); // limb_rig=1,2,4,axe,away: rows of zombies killed on their limbs (ragdollLimbs, 2026-12-17)
+      RagdollPileRig.tick(p, nowNs); // ragdoll_pile=N: zombies shot on one spot one after another (ragdollPile, 2026-12-17)
+      RagdollDragRig.tick(p, nowNs); // ragdoll_drag=head-back,...: corpses picked up, dragged along a path and laid down (ragdollDrag, 2026-12-17)
       crowdTick(p, nowNs); // crowd=N: a crowd around the player (the capsule shadow rig)
       animalsTick(p, nowNs); // animals=N[:type]: animals around the player (the animal line-of-sight rig; mixed kinds: the detailed shadow rig)
       LoopRigs.tick(p, nowNs); // loop pass rigs: sneak=1, mechanics=1, car_doors=1, sink=1, unexplored=1, animals_noflee=true
@@ -687,7 +708,7 @@ public final class Scene {
             }
          }
          if (leftCar != null) {
-            Log.info("harness: headlights_toggle: nearest car " + leftCar.getScriptName() + " at " + (int)leftCar.getX() + "," + (int)leftCar.getY() + ", headlights " + leftCar.getHeadlightsOn());
+            Log.info("harness: headlights_toggle: nearest car " + leftCar.getScriptName() + " at " + (int)leftCar.getX() + "," + (int)leftCar.getY() + ", headlights " + leftCar.getHeadlightsOn() + carLights(leftCar));
          } else {
             carLightsToggleNs = 0;
             Log.info("harness: headlights_toggle: no car with headlights within 8 squares");
@@ -699,7 +720,7 @@ public final class Scene {
          } else if (nowNs - lastCarLightsNs >= carLightsToggleNs) {
             lastCarLightsNs = nowNs;
             leftCar.setHeadlightsOn(!leftCar.getHeadlightsOn());
-            Log.info("harness: car lights toggled " + (leftCar.getHeadlightsOn() ? "on" : "off") + " epoch_ms=" + System.currentTimeMillis());
+            Log.info("harness: car lights toggled " + (leftCar.getHeadlightsOn() ? "on" : "off") + " epoch_ms=" + System.currentTimeMillis() + carLights(leftCar));
          }
       }
       if (!torch.isEmpty() && nowNs - lastTorchLogNs >= 5_000_000_000L) {
@@ -1411,6 +1432,6 @@ public final class Scene {
             + "\nsee_all=" + seeAll + Season.summary()
             + (carSpawn > 0 ? "\ncar_spawn=" + carSpawn + "\nvehicles_loaded=" + zombie.iso.IsoWorld.instance.currentCell.getVehicles().size() : "")
             + (soundRadius > 0 ? "\nsound_radius=" + soundRadius + "\nsound_every=" + soundEvery + "\nsound_stats=" + soundStats() : "")
-            + (helicopter ? "\nhelicopter=" + helicopterState() : "") + ThumpRig.summary() + CarSiege.summary() + BrawlRig.summary() + MeleeRig.summary() + SoundProbe.summary() + Showcase.summary();
+            + (helicopter ? "\nhelicopter=" + helicopterState() : "") + ThumpRig.summary() + CarSiege.summary() + BrawlRig.summary() + MeleeRig.summary() + RagdollRig.summary() + RagdollTouch.summary() + RagdollStairsRig.summary() + RagdollMeleeRig.summary() + RagdollMeleeWalk.summary() + RagdollDragRig.summary() + RagdollPileRig.summary() + LimbRig.summary() + RunOverRig.summary() + HitBraking.report() + ExplosionRig.summary() + SoundProbe.summary() + Showcase.summary();
    }
 }

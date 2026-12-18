@@ -283,6 +283,7 @@ public final class AnimationPlayer extends PooledObject {
    }
 
    public void onReleased() {
+      this.pzoptCut = null; this.pzoptCutAsked = false; // pzopt: ragdollLimbs
       if (this.pzoptInFlight) { pzopt.AnimBatch.guard(); } // pzopt: animBatchAsync, join the bone batch before a game-thread touch
       this.pzoptDrawValid = false; // pzopt: zombieDrawLate (f8-zomb3), a released player has no draw copy
       if (this.character != null && this.character.pzoptBmPlayer == this) { this.character.pzoptBmPlayer = null; } // pzopt: bodyModelCache, a released player is no longer known to carry anything
@@ -306,6 +307,7 @@ public final class AnimationPlayer extends PooledObject {
       this.doBlending = true;
       this.updateBones = true;
       this.pzoptEcStale = false; // pzopt: unseenNoBones (mc-entcull), a pooled player starts fresh
+      pzopt.RagdollDrag.release(this); // pzopt: ragdollDrag, a pooled player holds no corpse
       this.targetDir.set(0.0F, 0.0F);
       this.reparentedBoneBindings.clear();
       this.twistBones.clear();
@@ -522,6 +524,9 @@ public final class AnimationPlayer extends PooledObject {
 
    public AnimationTrack play(StartAnimTrackParameters params, AnimLayer animLayer) {
       if (this.pzoptInFlight) { pzopt.AnimBatch.guard(); } // pzopt: animBatchAsync, join the bone batch before a game-thread touch
+      if (pzopt.RagdollMelee.skipClip(this, params)) { // pzopt: ragdollMelee, the fall clip hands over: the ragdoll node starts as a ragdoll, without its clip
+         return null; // pzopt: ragdollMelee
+      } // pzopt: ragdollMelee
       AnimationTrack track = this.play(params.animName, params.isLooped, params.isRagdoll, params.ragdollMaxTime);
       if (track == null) {
          return null;
@@ -550,7 +555,7 @@ public final class AnimationPlayer extends PooledObject {
       track.setBlendWeight(params.initialWeight);
       track.reverse = params.isReversed;
       track.priority = params.priority;
-      track.ragdollStartTime = params.ragdollStartTime;
+      track.ragdollStartTime = pzopt.RagdollMelee.ragdollStart(this, params); // pzopt: ragdollMelee, 0 after a fall clip's hand-over
       track.setMatchingGrappledAnimNode(params.matchingGrappledAnimNode);
       track.setAnimLayer(animLayer);
       return track;
@@ -972,10 +977,18 @@ public final class AnimationPlayer extends PooledObject {
    /** pzopt: pzopt.AnimBatch eligibility: no parent player to copy from, no ragdoll, no recorder. */
    public boolean pzoptBatchable() {
       // pzopt: nor a ragdoll track: its controller calls the Bullet library, game thread only (showcase crash, 2026-09-24)
-      return this.parentPlayer == null && !this.isRagdolling() && !this.isRecording() && this.ragdollController == null && !this.multiTrack.containsAnyRagdollTracks();
+      return this.pzoptDrag == null && this.parentPlayer == null && !this.isRagdolling() && !this.isRecording() && this.ragdollController == null && !this.multiTrack.containsAnyRagdollTracks();
    }
 
+   public Object pzoptCut; // pzopt: ragdollLimbs, what this body has lost (pzopt.LimbCut.State), else null
+   public boolean pzoptCutAsked; // pzopt: ragdollLimbs, the character's mod data has been looked at for it
+   public Object pzoptDrag; // pzopt: ragdollDrag, the ragdoll of a corpse in somebody's hands (pzopt.RagdollDrag), else null
+
    private SharedSkeleAnimationTrack determineCurrentSharedSkeleTrack() {
+      if (pzopt.RagdollDrag.wants(this)) { // pzopt: ragdollDrag, its bones are its own
+         return null; // pzopt
+      } // pzopt
+
       if (this.isRagdolling()) {
          return null;
       }
@@ -1073,7 +1086,9 @@ public final class AnimationPlayer extends PooledObject {
       this.calculateDeferredMovement();
       this.updateTwistBone();
       this.applyBoneReParenting();
+      boolean pzoptDragged = pzopt.RagdollDrag.pose(this, deltaT); // pzopt: ragdollDrag, a dragged corpse's bones come from its ragdoll
       this.updateModelTransforms();
+      if (pzoptDragged) { pzopt.RagdollDrag.restore(this); } // pzopt: ragdollDrag, the clip's bones back for the game's next blend
       this.UpdateSkinTransforms();
    }
 
@@ -1154,7 +1169,9 @@ public final class AnimationPlayer extends PooledObject {
             }
 
             pzopt.AnimParallel.noteRagdoll("stepped"); // pzopt: evidence rig, ragdoll physics off the game thread
+            pzopt.RagdollTension.beforeUpdate(ragdollController); // pzopt: ragdollMuscles / ragdollSolid, the shot this update puts on one body
             ragdollController.update(deltaT, this.ragdollWorldPosition, this.ragdollWorldRotation);
+            pzopt.RagdollTension.afterUpdate(ragdollController); // pzopt: ragdollSolid, a ragdoll that has just entered the world starts clear of the walls
          }
       }
    }
@@ -1178,6 +1195,7 @@ public final class AnimationPlayer extends PooledObject {
       RagdollController ragdollController = this.getRagdollController();
       if (ragdollController != null) {
          ragdollController.postUpdate(deltaT);
+         pzopt.RagdollTension.afterPostUpdate(ragdollController); // pzopt: ragdollStairs, a body lying up the steps is on the floor too
       }
    }
 
@@ -1936,6 +1954,7 @@ public final class AnimationPlayer extends PooledObject {
             pzopt.AnimParallel.noteRagdoll("controller created"); // pzopt: evidence rig, ragdoll physics off the game thread
             RagdollController ragdollController = RagdollController.alloc();
             ragdollController.setGameCharacterObject(this.getIsoGameCharacter());
+            pzopt.RagdollTension.created(this, ragdollController); // pzopt: ragdollMuscles, the live ragdolls
             pzopt.RagdollLedger.created(this, ragdollController); // pzopt: ragdollQuitSweep, ledger of controllers in the Bullet world
             if (this.getIsoGameCharacter() != null) {
                this.getIsoGameCharacter().onRagdollSimulationStarted();
@@ -1978,6 +1997,7 @@ public final class AnimationPlayer extends PooledObject {
       this.ragdollController = (RagdollController)Pool.tryRelease(this.ragdollController);
       pzopt.RagdollGate.changed(pzoptReleased != null, this.ragdollController != null); // pzopt: ragdollGate, players holding a controller
       if (pzoptReleased != null) { pzopt.RagdollLedger.released(pzoptReleased); } // pzopt: ragdollQuitSweep, ledger
+      if (pzoptReleased != null) { pzopt.RagdollTension.released(pzoptReleased); } // pzopt: ragdollMuscles, the live ragdolls
       if (this.ragdollAnimationClip != null) {
          this.ragdollAnimationClip.setRagdollSimulationActive(false);
       }

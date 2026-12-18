@@ -90,6 +90,7 @@ public final class DriveJitter {
 
    /** GameWindow.frameStep, after the frame's update and before its render. */
    public static void beforeRender(long frameStartNs) {
+      RunOverRig.shown();
       if (!ON || failed) {
          return;
       }

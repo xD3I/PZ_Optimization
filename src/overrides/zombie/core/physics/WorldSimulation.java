@@ -53,6 +53,11 @@ public final class WorldSimulation {
          IsoMetaGrid metaGrid = IsoWorld.instance.metaGrid;
          this.offsetX = metaGrid.getMinX() * 256;
          this.offsetY = metaGrid.getMinY() * 256;
+         if (pzopt.Config.PHYSICS_ORIGIN_NEAR && !GameServer.server) { // pzopt: physicsOriginNear, 64000 squares away a float only resolves 8 mm
+            this.offsetX = pzopt.PhysicsOrigin.near(IsoWorld.instance.currentCell.chunkMap[0].getWorldXMin(), IsoChunkMap.chunkGridWidth); // pzopt: physicsOriginNear
+            this.offsetY = pzopt.PhysicsOrigin.near(IsoWorld.instance.currentCell.chunkMap[0].getWorldYMin(), IsoChunkMap.chunkGridWidth); // pzopt: physicsOriginNear
+            pzopt.PhysicsOrigin.log(this.offsetX, this.offsetY); // pzopt: physicsOriginNear
+         } // pzopt: physicsOriginNear
          this.time = GameTime.getServerTimeMills();
          IsoChunkMap cm = IsoWorld.instance.currentCell.chunkMap[0];
          Bullet.initWorld(
@@ -84,6 +89,8 @@ public final class WorldSimulation {
    }
 
    private void updatePhysic() {
+      pzopt.HitBraking.tick(GameTime.instance.getPhysicsSecondsSinceLastUpdate()); // pzopt: hitBrakingFix, its clock
+      pzopt.RagdollMelee.tick(); // pzopt: ragdollMelee, a fall clip that has brought the head down hands the body to its ragdoll
       if (pzopt.VehicleSmooth.stepsChanged()) { // pzopt: physicsStepHz / physicsStepMode, the step the physics runs with
          this.updatePhysicPzopt(); // pzopt: physicsStepHz / physicsStepMode
          return; // pzopt: physicsStepHz / physicsStepMode
@@ -100,6 +107,7 @@ public final class WorldSimulation {
             if (i == numSimulationSubSteps - 1) { // pzopt: vehicleSmooth, the state before the frame's last step
                pzopt.VehicleSmooth.beforeLastStep(); // pzopt: vehicleSmooth
             } // pzopt: vehicleSmooth
+            pzopt.RagdollTension.beforeStep(0.01F); // pzopt: ragdollMuscles
             Bullet.stepSimulation(0.01F, 0, 0.0F);
          }
 
@@ -137,6 +145,7 @@ public final class WorldSimulation {
             if (i == n - 1) { // pzopt
                pzopt.VehicleSmooth.beforeLastStep(); // pzopt
             } // pzopt
+            pzopt.RagdollTension.beforeStep(step); // pzopt: ragdollMuscles
             Bullet.stepSimulation(step, 0, 0.0F); // pzopt
          } // pzopt
          this.periodSec = n * step; // pzopt

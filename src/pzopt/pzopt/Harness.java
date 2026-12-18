@@ -72,6 +72,7 @@ import zombie.vehicles.BaseVehicle;
  *   find     translucent dev: at route start list the Translucent-flagged objects within 16 tiles (sprite, class, depth
  *                      flags, the floor above); with find_box=x0,y0,x1,y1 every object in that box on levels 0-2, with its
  *                      attached and overlay sprites (gas canopy lights, 2026-09-28)
+ *   glass_rig show|cost dev (glassShatter, pzopt.GlassRig): house windows broken by a shot, a crowbar, a zombie, a blast; cost: 0 / 1 / 20 at once, on / off in turn
  *   find     sundoor   dev (god rays through open doors, pzopt.DoorRig): the exterior door the key light comes in
  *                      through, the player door_dist (3) squares into its room, the door toggled every door_toggle (3) s;
  *                      door_cover=any also takes doors under a porch roof, door_at=x,y,z,N|W pins one
@@ -795,6 +796,7 @@ public final class Harness {
                   goUpstairs(p, upstairs); // dev: upper-floor rig (issue #12, FSR black squares upstairs)
                }
                Scene.routeStart(nowNs);
+               GlassRig.routeStart(p, nowNs); // glass_rig=show|cost
                BloodProbe.routeStart(nowNs);
                Showcase.routeStart(p); // showcase=horde: the HDR horde video scene
                Explore.routeStart(p); // explore=restaurant: out of the car, the walk begins
@@ -817,6 +819,7 @@ public final class Harness {
                Br.routeStart(); // the conditions pass (2026-12-17)
                HeapCensus.at("routestart"); // devHeapCensus (mc-ferrite)
                state = RUN;
+               watchPlayer();
             }
          }
           case RUN -> {
@@ -976,7 +979,7 @@ public final class Harness {
             // teleport tools use); it also takes the player out of a vehicle,
             // which plain setX/setY does not survive
             boolean holding = leg >= legs.size() && holdSecs > 0f;
-            if (!holding && !Showcase.active() && !Explore.active() && !TreeWalk.active() && !LightWalk.active() && !RoomLightRig.active() && !CarSiege.active() && !BrawlRig.active() && !MeleeRig.active() && !CarGlassRig.active() && !LoopRigs.holdsPlayer() && ((int)x != p.getXi() || (int)y != p.getYi())) { // showcase=horde moves the player itself
+            if (!holding && !Showcase.active() && !Explore.active() && !TreeWalk.active() && !LightWalk.active() && !RoomLightRig.active() && !CarSiege.active() && !BrawlRig.active() && !MeleeRig.active() && !RagdollRig.active() && !RagdollTouch.active() && !RagdollStairsRig.active() && !RagdollMeleeRig.active() && !RagdollMeleeWalk.active() && !RagdollDragRig.active() && !RagdollPileRig.active() && !LimbRig.active() && !ExplosionRig.active() && !CarGlassRig.active() && !GlassRig.active() && !LoopRigs.holdsPlayer() && ((int)x != p.getXi() || (int)y != p.getYi())) { // showcase=horde moves the player itself
                // no teleports during the hold: the player may walk away from the end square (manual tests)
                p.teleportTo((int)x, (int)y, routeZ);
             }
@@ -1045,6 +1048,7 @@ public final class Harness {
                TexLoadStats.routeDone();
                Log.info("harness: player at route end: " + Scene.visionState(p)); // blur > 0 = the screen was soft (pinWornItems)
                Benchmark.onRouteEnd("complete", ""); // built-in benchmark: results, next pass armed
+               GlassRig.end();
                HarnessModLua.routeEnd(); // before the summary: run.sh treats pzopt-bench.out as the end of the route
                writeThreadCpu(secs);
                writeSummary(secs, chunks);
@@ -1183,6 +1187,10 @@ public final class Harness {
                 + "\nroute_start_epoch_ms=" + runStartEpochMs + "\nroute_end_epoch_ms=" + runEndEpochMs
                 + "\nroute_seconds=" + secs + "\nchunks_loaded=" + chunks + "\nchunks_per_second=" + (secs > 0f ? chunks / secs : 0f)
                 + "\nsettings=" + Config.describe()
+                + "\nragdoll_muscles=" + RagdollTension.stats()
+                + "\nragdoll_dragged=" + RagdollDrag.stats()
+                + "\nragdoll_limbs=" + RagdollLimbs.stats()
+                + "\nragdoll_heap=" + RagdollHeap.stats()
                 + "\nzombie_batches=" + AnimBatch.describe() + " | " + ZombieLate.describe() + " | " + ActionEval.describe() + " | " + AnimParallel.describe() + " | " + LightingBatch.describe() + " | " + FrameBatch.describe() + " | " + UpdateBatch.describe() + " | " + LuaGate.describe() + " | " + PostupdateBatch.describe() + " | " + ReuseSpread.describe() + " | " + VehicleNear.describe() + " | " + SeparateMask.describe() + " | " + RagdollGate.describe() + " | " + BodyModelCache.describe() + " | " + UpdateBatch.describeStream() // pzopt: entityUpdateParallel, its batch, Lua-suppression and deferral counters; luaWorkerGate
                 + "\ngt_offload=" + GtOffload.describe()
                 + "\nent_cull=" + EntCull.describe()
@@ -2901,7 +2909,7 @@ public final class Harness {
       if (!routeEndClaimed.compareAndSet(false, true)) return;
       float secs = (System.nanoTime() - runStartNs) / 1e9f;
       int chunks = Stats.chunkCount() - chunksAtStart;
-      routeStatus = "failed";
+      routeStatus = PLAYER_DIED.equals(reason) ? PLAYER_DIED : "failed";
       routeReason = reason;
       runEndEpochMs = System.currentTimeMillis();
       Log.info("harness: route " + reason + " after " + secs + "s" + (offThread ? " (no frame came: ended by the watchdog)" : "") + "; quitting");
@@ -2921,6 +2929,33 @@ public final class Harness {
       } else {
          quitWhenLogsAreDone();
       }
+   }
+
+   private static final String PLAYER_DIED = "player died";
+
+   /**
+    * A dead player gets no more frames here (see endRouteFailed), so the route never ended and the game stayed open until someone stopped it. A daemon thread
+    * ends it: route_status=player died, then the quit. Three looks in a row, so that a scene with its own rule for a death comes first. Not in play mode (no route).
+    */
+   private static void watchPlayer() {
+      Thread t = new Thread(() -> {
+         int dead = 0;
+         while (!routeEndClaimed.get() && state != DONE) {
+            try {
+               Thread.sleep(1000L);
+            } catch (InterruptedException e) {
+               return;
+            }
+            IsoPlayer p = IsoPlayer.getInstance();
+            dead = state == RUN && p != null && p.isDead() ? dead + 1 : 0;
+            if (dead >= 3) {
+               endRouteFailed(PLAYER_DIED, true);
+               return;
+            }
+         }
+      }, "pzopt-player-watch");
+      t.setDaemon(true);
+      t.start();
    }
 
    /**

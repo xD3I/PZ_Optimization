@@ -496,6 +496,7 @@ public final class Model extends Asset {
                   this.CreateShader("basicEffect");
                }
 
+               if (instData.pzoptPiece != 0) instData.tex = pzopt.LimbDraw.texture(instData.pzoptPiece, instData.tex); // pzopt: ragdollLimbs, a wound has its own texture
                ModelScript modelScript = instData.modelInstance.modelScript;
                if (modelScript == null || modelScript.cullFace == -1) {
                   GL11.glEnable(2884);

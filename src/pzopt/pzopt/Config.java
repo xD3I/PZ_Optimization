@@ -407,7 +407,7 @@ public final class Config {
     */
    static final String[] PERFORMANCE_CATEGORY_MASTERS = {"catSmoothEnabled", "catDriveEnabled", "catWorldEnabled",
       "catWeatherEnabled", "catZombiesEnabled", "catLoadEnabled", "catUiEnabled", "catSystemEnabled"};
-   static final String[] VISUALS_CATEGORY_MASTERS = {"catImageEnabled", "catLightEnabled", "catReflEnabled", "catAtmosEnabled", "catGroundEnabled"};
+   static final String[] VISUALS_CATEGORY_MASTERS = {"catImageEnabled", "catLightEnabled", "catReflEnabled", "catAtmosEnabled", "catRagdollEnabled", "catGroundEnabled"};
    /**
     * The Performance category switches as the launch read them (2026-12-06): they act on the next launch, also for the live
     * keys they gate (the game-thread wall pass's, GtwLive), so a live reload reads a gated key under the switch's boot value,
@@ -953,6 +953,10 @@ public final class Config {
    public static final boolean DEV_RAGDOLL_GATE_CHECK = bool("devRagdollGateCheck", false); // dev: beside every gated ragdoll answer evaluate stock's (side-effect free) and count mismatches and skipped animation-player replacements (ragdoll gate in zombie_batches=)
    public static final boolean BODY_MODEL_CACHE = bool("bodyModelCache", true); // ModelManager.getBodyModel / IsoGameCharacter.getAnimationPlayer: a character's body model and "its animation player carries it" kept on the character, invalidated exactly (descriptor reference, keyed descriptor gender writes, setSkeleton, the body models' load, player replace / release; animals and debug sessions never cached), so neither reads the descriptor or the player (pzopt.BodyModelCache)
    public static final boolean DEV_BODY_MODEL_CHECK = bool("devBodyModelCheck", false); // dev: beside every cached body model / settled player recompute stock's answer and count mismatches (body model cache in zombie_batches=)
+   public static final int DEV_RAGDOLL_RIDE = integer("devRagdollRide", 7); // dev: ragdolls, bits: 1 = drawn between their last two physics steps like the cars (vehicleSmooth), 2 = no falling motion on a moving car, 4 = arms and legs between the steps too
+   public static final int DEV_RAGDOLL_MELEE_HANDOVER = integer("devRagdollMeleeHandover", 0); // dev: ragdollMelee, % of the head's height at the blow at which the ragdoll takes over from the fall clip (0 = RagdollMelee.HANDOVER)
+   public static final boolean DEV_RAGDOLL_SOLID = bool("devRagdollSolid", false); // dev: one console line per ragdoll ragdollSolid moves clear of a wall or spreads a hit for, one per corpse ragdollSettle hands over early
+   public static final int DEV_RAGDOLL_TRACE = integer("devRagdollTrace", 0); // dev: the first N ragdolls (start pose, the eleven bodies before every physics step) to pzopt-ragdoll-trace.out, for tools/ragdollrig
    public static final boolean DEV_RAGDOLL_LEDGER = bool("devRagdollLedger", false); // pzopt.RagdollLedger evidence: stacks of ragdolls made for characters on no square, where they left it, the ragdoll state at each death (deaths(track/ctl/sim)=), a per-frame off-square check
    public static final boolean ENTITY_UPDATE_LUA_REPLAY = bool("entityUpdateLuaReplay", true); // a worker mid-batch reaching LuaEventManager.triggerEvent captures the event and its arguments instead of dropping them (the first wired run counted 4.38M drops in 26 s — the per-zombie update event, so any mod hooking it was silently dead with the batch on); after the join the game thread replays the captures in queue order — stock's serial event order — still inside the bucket window, so handlers run under the bucket's perObjectMultiplier exactly like stock's inline dispatch. Off = the bare drop guard and its counter, kept for pricing the replay's game-thread cost
    public static final boolean ENTITY_UPDATE_PIPELINE = bool("entityUpdatePipeline", true); // default on since 2026-10-13 with entityUpdatePlayerFirst. With entityUpdateParallel: a bucket batch is dispatched WITHOUT joining, the game thread collects the next bucket (and runs its inline players/vehicles/animals) while the workers run, and the join lands right before the next dispatch (the scheduler override joins after the last bucket). Each batch carries its dispatch-time perObjectMultiplier (pom()), so tasks and the Lua replay see their own bucket's time scale while the game thread is already writing the next one. Off = the synchronous dispatch-then-join shape
@@ -1172,6 +1176,7 @@ public final class Config {
    public static final String DEV_TORCH_SOURCE_CYCLE = string("devTorchSourceCycle", ""); // dev: torchSource variants taking turns in one run (off,on,hold0,item,stale,noclamp), a per-variant report line (pzopt.TorchSource)
    public static final int DEV_TORCH_SOURCE_PERIOD = integer("devTorchSourcePeriod", 2000); // dev: ms per devTorchSourceCycle variant
    public static final boolean DEV_TORCH_SOURCE_VIEW = bool("devTorchSourceView", false);
+   public static final boolean DEV_PPL_LIGHT_LOG = bool("devPplLightLog", false); // dev: every 120th frame, pixelLight's light list (kind, position, direction, cone, reach, strength, level) and the player's vehicle
    public static final boolean DEV_PPL_FRAME_LOG = bool("devPplFrameLog", false); // dev: pixelLight's per-frame state as handed over and as drawn -> pzopt-pplframes.out (PixelLight.FrameLog)
    public static final boolean DEV_VIS_BLINK_TRACE = bool("devVisBlinkTrace", false); // dev: squares whose native visibility bits change and change back within 3 frames, a log line per frame with any (pzopt.VisBlink)
    public static final int DEV_TORCH_SOURCE_PUSH = integer("devTorchSourcePush", 0); // dev: the native's lens pushed this many hundredths of a square along the look (the wall clamp rig)
@@ -2259,6 +2264,8 @@ public final class Config {
    public static final int SUN_SHADOW_LAMP_MESH_FAR_PCT = integer("sunShadowLampMeshFarPct", 300); // sunShadowLampMeshes: and has faded into the capsules' soft shadow by this distance (a low headlight stretched the legs' shadow into thin torn strands, Discord 2026-10-04); 0 = the lamp view everywhere
    public static final int SUN_SHADOW_LAMP_MESH_GRAZE_NEAR_PCT = integer("sunShadowLampMeshGrazeNearPct", 300); // sunShadowLampMeshFarPct: the fade only where the light grazes the receiver: its ground distance from the lamp over the lamp's height above it (cot of the elevation), hundredths; a street lamp's long shadow (3 squares up) faded into a blob 1-3 squares past the feet (2026-10-27)
    public static final int SUN_SHADOW_LAMP_MESH_GRAZE_FAR_PCT = integer("sunShadowLampMeshGrazeFarPct", 600); // sunShadowLampMeshGrazeNearPct: and the full distance fade from this grazing on; 0 = the distance fade alone (the 2026-10-04 behaviour)
+   public static final int SUN_SHADOW_LAMP_MESH_STATIC_GRAZE_NEAR_PCT = integer("sunShadowLampMeshStaticGrazeNearPct", 1200); // sunShadowLampMeshGrazeNearPct for the static lights (street lamps, lamps, fires): their long shadows keep the model's shape this far (a parking-lot lamp 3.6 m up drew the capsules' soft "cylinder" from 4 squares past the feet at 300, 2026-12-18)
+   public static final int SUN_SHADOW_LAMP_MESH_STATIC_GRAZE_FAR_PCT = integer("sunShadowLampMeshStaticGrazeFarPct", 2400); // sunShadowLampMeshStaticGrazeNearPct: and the full distance fade from this grazing on
    public static final int SUN_SHADOW_LAMP_SPREAD_PCT = integer("sunShadowLampSpreadPct", 100); // sunShadowTorches: a torch / headlight shadow's quad widens with its cone up to this % of the caster's width near it; the rest fades out at the quad's sides (flip, 8 zombies in a torch beam: 100 ~260 us, 200 ~420-700, 400 ~500-830: the quads are long)
    public static final int SUN_SHADOW_LAMP_BUDGET = integer("sunShadowLampBudget", 8); // sunShadowLampMeshes: at most this many lamp views drawn again a frame (new ones and a lamp that moved round its caster first); the rest keep an earlier pose at their position now
    public static final boolean SUN_SHADOW_SHELL_LIMBS = bool("sunShadowShellLimbs", true); // sunShadowSilhouette: a person's limbs and an animal's legs come from the depth shell alone (the capsules keep the torso and head, an animal's trunk): 2 capsule tests a pixel instead of 10; off: all ten capsules as well
@@ -2380,6 +2387,8 @@ public final class Config {
    public static volatile boolean GROUND_HEIGHT_BLEND_SOFT; // height blend: the art's height read smoothed (mip 2) and a wider ramp: the grass / dirt line is a graded edge instead of a per-texel dither, which zoomed in (4 px a texel at zoom 0.25) drew a saw-toothed border (2026-10-31, art-edges); off = the 2026-10-24 per-texel line
    public static volatile boolean GROUND_SCATTER; // seasonal ground cover baked into the floor pass: leaves, flowers, litter, frost
    public static volatile int GROUND_SCATTER_DENSITY_PCT; // ground cover: how much of it, %
+   public static volatile boolean GLASS_SHATTER; // breaking house windows throw their glass (pzopt.GlassShatter): looks only, live
+   public static volatile int GLASS_SHATTER_MAX; // shards alive at once, the oldest window's go first
    public static volatile boolean GLINTS; // frost, snow and wet asphalt glint under the sun and point lights
    public static volatile boolean GROUND_TRACKS; // tyre ruts, footprints and horde paths that stay on mud, snow and grass (pzopt.GroundState)
    public static volatile boolean GROUND_TRACKS_PERSIST; // tracks: kept per save in Zomboid/pzopt/ground/ (never inside the save), back when you return
@@ -2774,6 +2783,23 @@ public final class Config {
    public static volatile boolean SSR; // screen-space reflections of the scene in the water and the puddles (pzopt.Ssr)
    public static volatile int SSR_STRENGTH_PCT; // how strongly the water mirrors the scene, % (a deep river at the camera's angle reflects ~6 % physically)
    public static volatile boolean OCCLUDED_OUTLINES; // occluded zombie outlines (pzopt.OccludedOutline, PR #48): the parts of a seen zombie that scenery hides get a contour (live)
+   public static volatile boolean RAGDOLL_JOINTS; // pzopt.RagdollJoints: the ragdoll joint table fitted to the skeleton instead of the game's, whose axes are a quarter turn off the bodies (live)
+   public static volatile boolean RAGDOLL_SOLID; // pzopt.RagdollSolid: a ragdoll starts clear of the walls and fences beside it, a hit too strong for one body part is spread over the body, so limbs do not end up inside walls and cars (live)
+   public static volatile boolean HIT_BRAKING_FIX; // pzopt.HitBraking: a character touching a car brakes it at most 60 times a second instead of once per game update, which brakes harder the higher the frame rate (live)
+   public static volatile boolean PHYSICS_ORIGIN_NEAR; // pzopt.PhysicsOrigin: the physics library's zero point beside the player instead of 64,000 squares away, where positions only resolve 8 mm and ragdolls twitch (next world load)
+   public static volatile boolean RAGDOLL_FORCE; // pzopt.RagdollForce: a shot pushes a ragdoll with the momentum of every bullet or pellet that hit it, instead of one push from the game's table (live)
+   public static volatile int RAGDOLL_FORCE_PCT; // ragdollForce: its strength, % of the built-in scale (live)
+   public static volatile boolean RAGDOLL_SETTLE; // pzopt.RagdollTension: a dead zombie's ragdoll ends as soon as its body lies still, instead of after the game's timers, so it can be looted (live)
+   public static volatile boolean RAGDOLL_MUSCLES; // pzopt.RagdollTension: the joints of a ragdoll get muscle tone before every physics step (soft ends of their range, a fading pull to the neutral posture), a shot also throws the limbs it did not hit (live)
+   public static volatile boolean RAGDOLL_STAIRS; // pzopt.RagdollStairs: a zombie knocked down or killed on stairs falls as a ragdoll (stock: only shots and explosions do), loses its footing and tumbles; brings the fitted joints for every ragdoll, the muscles for those on stairs (live)
+   public static volatile int RAGDOLL_SHOVE_FORCE_PCT = 100; // ragdollMelee: how hard a shove pushes the body it fells, % (the push at the blow, or the stumble's motion the ragdoll carries on with) (live)
+   public static volatile int RAGDOLL_MELEE_FORCE_PCT = 100; // ragdollMelee: how hard a weapon's blow pushes the body it fells, % (as above) (live)
+   public static volatile boolean RAGDOLL_MELEE_AT_BLOW; // ragdollMelee: the ragdoll takes the zombie at the blow itself, shoves and the stumble before the fall included (the first ragdollMelee, 2026-12-17); off: the game's tumble plays first and the ragdoll takes over for the fall (live)
+   public static volatile boolean RAGDOLL_MELEE; // pzopt.RagdollMelee: a zombie a melee blow or a shove knocks down or kills falls as a ragdoll pushed with the blow's momentum (stock: one of a few clips); brings the fitted joints for every ragdoll, the muscles for those it fells; damage, knock-downs and the time on the ground stay the game's (live)
+   public static volatile boolean RAGDOLL_DRAG; // pzopt.RagdollDrag: the corpse a player drags hangs from their hands as a ragdoll (fitted joints, muscle tone) instead of playing the drag clip; the grapple, its states and places stay the game's (live)
+   public static volatile boolean RAGDOLL_LIMBS; // pzopt.RagdollLimbs: a blow too strong for one part tears it off a dead zombie's ragdoll (shotgun close up, explosions, fast cars, heavy blades); body, corpse and the limb on the ground are drawn apart out of the game's own models (live)
+   public static volatile int RAGDOLL_LIMBS_PCT = 100; // how much a limb takes before it comes off, % of LimbCut.STRENGTH; lower = more often (live)
+   public static volatile boolean RAGDOLL_PILE; // pzopt.RagdollPile: ragdolls land on other ragdolls and on corpses instead of falling through them, and lie there as corpses (the library keeps them apart from each other by its collision groups) (live)
    public static volatile boolean CAR_OCCUPANT_REALTIME; // car glass, carOccupant=impostor: the people inside are drawn again every frame (their pose, light and the car's turn as they are now; under simRateHz every simulation step) instead of when the pose moves, carOccupantMinHz..carOccupantHz times a second (live)
    public static volatile boolean OCCLUDED_OUTLINE_IGNORE_PLANTS; // occluded outlines: grass and bushes in front of a zombie (nothing solid) do not outline its legs (live)
    public static volatile int OCCLUDED_OUTLINE_WIDTH; // occluded outlines: contour width in render pixels, 1..4 (live)
@@ -3160,6 +3186,23 @@ public final class Config {
       SSR_FLOW = bool("reflectionsFlow", true);
       SSR_FLOW_PCT = Math.max(0, Math.min(300, integer("reflectionsFlowPct", 100)));
       OCCLUDED_OUTLINES = bool("occludedZombieOutlines", false);
+      RAGDOLL_JOINTS = bool("ragdollJoints", false);
+      RAGDOLL_MUSCLES = bool("ragdollMuscles", false);
+      RAGDOLL_SOLID = bool("ragdollSolid", false);
+      RAGDOLL_SETTLE = bool("ragdollSettle", false);
+      HIT_BRAKING_FIX = bool("hitBrakingFix", false);
+      PHYSICS_ORIGIN_NEAR = bool("physicsOriginNear", false);
+      RAGDOLL_FORCE = bool("ragdollForce", false);
+      RAGDOLL_FORCE_PCT = Math.max(25, Math.min(400, integer("ragdollForcePct", 100)));
+      RAGDOLL_STAIRS = bool("ragdollStairs", false);
+      RAGDOLL_MELEE = bool("ragdollMelee", false);
+      RAGDOLL_MELEE_AT_BLOW = bool("ragdollMeleeAtBlow", false);
+      RAGDOLL_SHOVE_FORCE_PCT = Math.max(25, Math.min(400, integer("ragdollShoveForcePct", 100)));
+      RAGDOLL_MELEE_FORCE_PCT = Math.max(25, Math.min(400, integer("ragdollMeleeForcePct", 100)));
+      RAGDOLL_DRAG = bool("ragdollDrag", false);
+      RAGDOLL_LIMBS = bool("ragdollLimbs", false);
+      RAGDOLL_LIMBS_PCT = Math.max(40, Math.min(250, integer("ragdollLimbsPct", 100)));
+      RAGDOLL_PILE = bool("ragdollPile", false);
       CAR_OCCUPANT_REALTIME = bool("carOccupantRealtime", false);
       OCCLUDED_OUTLINE_IGNORE_PLANTS = bool("occludedOutlineIgnorePlants", true);
       OCCLUDED_OUTLINE_WIDTH = Math.max(1, Math.min(4, integer("occludedOutlineWidth", 1)));
@@ -3229,6 +3272,8 @@ public final class Config {
       GROUND_HEIGHT_BLEND_SOFT = bool("groundHeightBlendSoft", true);
       GROUND_SCATTER = bool("groundScatter", false);
       GROUND_SCATTER_DENSITY_PCT = Math.max(0, Math.min(400, integer("groundScatterDensityPct", 100)));
+      GLASS_SHATTER = bool("glassShatter", false);
+      GLASS_SHATTER_MAX = Math.max(80, Math.min(3200, integer("glassShatterMax", 1600)));
       GLINTS = bool("glints", false);
       GROUND_TRACKS = bool("groundTracks", false);
       GROUND_TRACKS_PERSIST = bool("groundTracksPersist", true);
@@ -3503,7 +3548,7 @@ public final class Config {
       String[][] groups = {
          // the switch of each feature on the Enhancements tab; the rest of each section only tunes it
          {"enhancementsEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false",
-            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "occludedZombieOutlines", "false", "darknessFloorPct", "0",
+            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
             "memoryTint", "false", "colorGrading", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
             "torchSource", "false", "mirrors", "false", "voxelLight", "false",
             "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassBlades", "false"},
@@ -3512,9 +3557,10 @@ public final class Config {
          // The Visuals categories: the same feature switches, by category (a key is off when either switch is off)
          {"catImageEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false"},
          {"catLightEnabled", "pixelLight", "false", "torchSource", "false", "sunShadows", "false", "ambientOcclusion", "false", "godRays", "false", "voxelLight", "false"},
-         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false"},
+         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false"},
          {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "foliageSway", "false", "relief", "false",
             "occludedZombieOutlines", "false"},
+         {"catRagdollEnabled", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false"},
          {"catGroundEnabled", "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassBlades", "false"},
          // The Performance categories: each key at its stock value (the tab's "off = stock" / "0 = stock" entries). Left
          // out: tuning numbers of a gated switch (inert once it is off), the worker pools shared across categories

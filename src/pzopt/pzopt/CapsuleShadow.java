@@ -48,6 +48,8 @@ public final class CapsuleShadow {
    static final String[] BONES = {"Bip01_Pelvis", "Bip01_Neck", "Bip01_Head", "Bip01_L_Thigh", "Bip01_L_Calf", "Bip01_L_Foot", "Bip01_R_Thigh",
       "Bip01_R_Calf", "Bip01_R_Foot", "Bip01_L_UpperArm", "Bip01_L_Forearm", "Bip01_L_Hand", "Bip01_R_UpperArm", "Bip01_R_Forearm", "Bip01_R_Hand"};
    public static final int POINTS = 15;
+   /** ragdollLimbs: the end points past this one, up to that one, go with the part that is off. */
+   private static final int[] CUT_FROM = {0, 0, 1, 3, 4, 6, 7, 9, 10, 12, 13}, CUT_TO = {0, 0, 2, 5, 5, 8, 8, 11, 11, 14, 14};
    /** Capsules as pairs of BONES indices; the head runs from the neck through the head bone and 60 % beyond it. */
    private static final int[] SEG_A = {0, 1, 3, 4, 6, 7, 9, 10, 12, 13};
    private static final int[] SEG_B = {1, 2, 4, 5, 7, 8, 10, 11, 13, 14};
@@ -130,7 +132,15 @@ public final class CapsuleShadow {
          player.pzoptCapsuleBones = idx;
          player.pzoptCapsuleBonesOf = sd;
       }
-      return ShadowPrep.capsulePoints(player, idx, out);
+      boolean all = ShadowPrep.capsulePoints(player, idx, out);
+      if (all && player.pzoptCut instanceof LimbCut.State s && s.mask != 0) { // ragdollLimbs: no shadow of an arm that is off
+         for (int p = LimbCut.FIRST; p < LimbCut.PARTS; p++) {
+            for (int k = CUT_FROM[p] + 1; s.off(p) && k <= CUT_TO[p]; k++) {
+               System.arraycopy(out, CUT_FROM[p] * 3, out, k * 3, 3);
+            }
+         }
+      }
+      return all;
    }
 
    /**
@@ -2840,9 +2850,13 @@ public final class CapsuleShadow {
       "      float fk = " + (Config.SUN_SHADOW_LAMP_MESH_FAR_PCT <= 0 ? "0.0" : "smoothstep(" + (Config.SUN_SHADOW_LAMP_MESH_NEAR_PCT / 100.0F) + ", " + (Math.max(Config.SUN_SHADOW_LAMP_MESH_FAR_PCT, Config.SUN_SHADOW_LAMP_MESH_NEAR_PCT + 1) / 100.0F) + ", length(P.xy - 0.5 * (ba0.xy + bb0.xy)))") + ";",
       // sunShadowLampMeshGrazeNearPct / FarPct: only where the light grazes the receiver (a texel of the view stretches
       // with it); a street lamp three squares up keeps its long shadow's shape, a headlight's still fades as before
-      Config.SUN_SHADOW_LAMP_MESH_FAR_PCT <= 0 || Config.SUN_SHADOW_LAMP_MESH_GRAZE_FAR_PCT <= 0 ? "" : "      fk *= smoothstep("
+      // (sunShadowLampMeshStaticGrazeNearPct / FarPct: a static light's own, wider: at the torch's 3 to 6 a parking-lot lamp
+      // 3.6 m up turned the shadow into the capsules' soft blob 4 squares past the feet, a "cylinder", 2026-12-18; a
+      // perspective tile only tears where the light all but skims the ground, as a headlight's does)
+      Config.SUN_SHADOW_LAMP_MESH_FAR_PCT <= 0 || Config.SUN_SHADOW_LAMP_MESH_GRAZE_FAR_PCT <= 0 ? "" : "      vec2 graze = lK[light] > 2.5 ? vec2("
+         + (Config.SUN_SHADOW_LAMP_MESH_STATIC_GRAZE_NEAR_PCT / 100.0F) + ", " + (Math.max(Config.SUN_SHADOW_LAMP_MESH_STATIC_GRAZE_FAR_PCT, Config.SUN_SHADOW_LAMP_MESH_STATIC_GRAZE_NEAR_PCT + 1) / 100.0F) + ") : vec2("
          + (Config.SUN_SHADOW_LAMP_MESH_GRAZE_NEAR_PCT / 100.0F) + ", " + (Math.max(Config.SUN_SHADOW_LAMP_MESH_GRAZE_FAR_PCT, Config.SUN_SHADOW_LAMP_MESH_GRAZE_NEAR_PCT + 1) / 100.0F)
-         + ", length(P.xy - la.xy) / max(la.z - P.z, 0.05));",
+         + ");\n      fk *= smoothstep(graze.x, graze.y, length(P.xy - la.xy) / max(la.z - P.z, 0.05));",
       "      if (fk > 0.0) {",
       "         float cv = 1.0;",
       "         for (int i = 0; i < 10; i++) {",

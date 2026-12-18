@@ -392,6 +392,8 @@ public abstract class IsoGameCharacter
    // pzopt: sunShadowMeshes, this frame's tile of the characters' sun shadow atlas (set where the caster joins the frame's
    // shadow pass, read when its model draw is queued): the frame stamp, the tile, its centre (world, z metric), half size
    public long pzoptShadowStamp; // pzopt
+   public double pzoptBrakeNext; // pzopt: hitBrakingFix, when this character may brake a car again (pzopt.HitBraking)
+   public int pzoptBrakeCar = -1; // pzopt: hitBrakingFix, the car it last braked
    public int pzoptShadowTile; // pzopt
    public float pzoptShadowX, pzoptShadowY, pzoptShadowZ, pzoptShadowHalf; // pzopt
 
@@ -3741,6 +3743,8 @@ public abstract class IsoGameCharacter
       }
 
       super.removeFromWorld();
+      if (this.animPlayer != null) { pzopt.RagdollLimbs.leave(this, this.animPlayer); } // pzopt: ragdollLimbs, torn-off limbs stay where they lie
+      if (this.animPlayer != null) { pzopt.RagdollDrag.release(this.animPlayer); } // pzopt: ragdollDrag, a corpse that leaves the world leaves the hands
       this.releaseRagdollController();
       this.releaseBallisticsController();
       this.releaseBallisticsTarget();
@@ -5047,7 +5051,7 @@ public abstract class IsoGameCharacter
    }
 
    public boolean usePhysicHitReaction() {
-      return this.usePhysicHitReaction;
+      return this.usePhysicHitReaction || pzopt.RagdollTension.wantsStairs(this) || pzopt.RagdollLimbs.wantsFall(this); // pzopt: ragdollStairs, a zombie felled on stairs takes the ragdoll branch of its action states; ragdollLimbs, so does one that loses a limb to a blade
    }
 
    public void setUsePhysicHitReaction(boolean usePhysicHitReaction) {
@@ -13452,6 +13456,11 @@ public abstract class IsoGameCharacter
       return weapon == null ? false : weapon.isOfWeaponCategory(WeaponCategory.LONG_BLADE);
    }
 
+   @Override // pzopt: hitBrakingFix
+   public boolean canSlowDownVehicleWhenHit(BaseVehicle vehicle) { // pzopt: hitBrakingFix, asked by BaseVehicle.hitCharacter before every braking impulse
+      return this.hasCurrentState() && this.getCurrentState().canSlowDownVehicleWhenHit(this, vehicle) && (!pzopt.Config.HIT_BRAKING_FIX || pzopt.HitBraking.allow(this, vehicle)); // pzopt: hitBrakingFix
+   } // pzopt: hitBrakingFix
+
    public boolean testCollideWithVehicles(BaseVehicle vehicle, HitVars hitVars) {
       if (!this.isAlive() && this.isProne()) {
          return false;
@@ -13711,7 +13720,7 @@ public abstract class IsoGameCharacter
    }
 
    public boolean hasHitReaction() {
-      return !StringUtils.isNullOrEmpty(this.getHitReaction());
+      return !StringUtils.isNullOrEmpty(this.getHitReaction()) && (this.usePhysicHitReaction || !pzopt.RagdollTension.dropsReaction(this)); // pzopt: ragdollStairs, a living zombie struck down on stairs falls at once
    }
 
    public String getHitReaction() {
@@ -17043,12 +17052,18 @@ public abstract class IsoGameCharacter
          return false;
       } else if (GameServer.server && !ServerOptions.getInstance().usePhysicsHitReaction.getValue()) {
          return false;
-      } else if (this.getRagdollController() == null && RagdollController.getNumberOfActiveSimulations() >= Core.getInstance().getMaxActiveRagdolls()) {
+      } else if (this.getRagdollController() == null && RagdollController.getNumberOfActiveSimulations() + pzopt.RagdollDrag.active() >= Core.getInstance().getMaxActiveRagdolls()) { // pzopt: ragdollDrag, a dragged corpse counts
          return false;
       } else {
          return !this.wornClothingCanRagdoll ? false : this.canCurrentStateRagdoll();
       }
    }
+
+   /** pzopt: ragdollDrag, canRagdoll for a corpse in somebody's hands, whose state the game never lets be one. */
+   public boolean pzoptCanBeDraggedRagdoll() { // pzopt
+      return !GameClient.client && !GameServer.server && !DebugOptions.instance.animation.disableRagdolls.getValue() && Core.getInstance().getOptionUsePhysicsHitReaction() // pzopt
+            && RagdollController.getNumberOfActiveSimulations() + pzopt.RagdollDrag.active() < Core.getInstance().getMaxActiveRagdolls() && this.wornClothingCanRagdoll; // pzopt
+   } // pzopt
 
    public RagdollController getRagdollController() {
       AnimationPlayer animationPlayer = this.getAnimationPlayer();

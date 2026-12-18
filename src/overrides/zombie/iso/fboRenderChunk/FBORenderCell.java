@@ -218,6 +218,7 @@ public final class FBORenderCell {
       }
       int playerIndex = IsoCamera.frameState.playerIndex;
       pzopt.EntityShadow.frameStart(playerIndex); // pzopt: entity shadows, the frame's light and probe bricks (its compute first in the frame: the pipeline has drained at the swap)
+      pzopt.GlassShatter.beginFrame(playerIndex); // pzopt: glassShatter, windows broken since the last frame, the tiles' hand-over (before the bakes)
       pzopt.Ripples.frameStart(playerIndex); // pzopt: rain rings / car wakes, last frame's compute passes first in this frame
       pzopt.Ground.frameStart(playerIndex); // pzopt: ground and grass, the frame's switches, the floor variant, the ground state's stamps and uploads
       if (pzopt.CharDraw.enabled()) {
@@ -2367,6 +2368,7 @@ public final class FBORenderCell {
       if (pzopt.LoopAb.B53) pzopt.TranslucentIndex.end(); // pzopt: loops=B53
       FBORenderShadows.getInstance().endRender();
       pzopt.Mirrors.afterLevels(); // pzopt: mirrors, mirrorsCompositeOnce: every level's panes in one composite
+      pzopt.GlassShatter.draw(playerIndex); // pzopt: glassShatter, the flying pieces of the windows that broke
       pzopt.GpuSections.end("zloop"); // pzopt: GPU section
       pzopt.GtAb.end(pzopt.GtAb.S_X_ZLOOP, pzoptMapT); // pzopt
       pzoptMapT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_tail (fog, outlines, the rest of the tile render)
@@ -4102,6 +4104,12 @@ public final class FBORenderCell {
    private static final ThreadLocal<boolean[]> pzoptStockLayer = pzopt.LoopCheck.ON ? ThreadLocal.withInitial(() -> new boolean[1]) : null; // pzopt: devLoopCheck, loops=X6, per thread: the bake workers ask at the same time
 
    private ObjectRenderLayer calculateObjectRenderLayer(IsoObject object) {
+      if (pzopt.GlassShatter.holding) { // pzopt: glassShatter, a broken window's new tile waits for its flying pieces, then fades in
+         int pzoptGlass = pzopt.GlassShatter.tileState(object); // pzopt
+         if (pzoptGlass != 0) { // pzopt
+            return pzoptGlass == 1 ? ObjectRenderLayer.None : ObjectRenderLayer.Translucent; // pzopt
+         } // pzopt
+      } // pzopt
       if (pzopt.LoopAb.on(pzopt.LoopAb.I_X6) && !(pzopt.LoopCheck.ON && pzoptStockLayer.get()[0])) { // pzopt: loops=X6
          ObjectRenderLayer layer = this.pzoptRenderLayer(object); // pzopt: loops=X6
          if (pzopt.LoopCheck.ON) { // pzopt: loops=X6
@@ -5799,6 +5807,9 @@ public final class FBORenderCell {
             }
          }
       }
+      for (int pzoptI = pzopt.LimbGround.count() - 1; pzoptI >= 0; pzoptI--) { // pzopt: ragdollLimbs, torn-off limbs on the ground
+         if (this.shouldRenderSquare(pzopt.LimbGround.square(pzoptI))) { pzopt.LimbGround.draw(pzoptI); } // pzopt
+      } // pzopt
    }
 
    private void renderCorpses(IsoGridSquare square, IsoGridSquare renderSquare, boolean bInChunkTexture) {
@@ -9278,6 +9289,9 @@ public final class FBORenderCell {
                   }
                }
             }
+            for (int pzoptI = pzopt.LimbGround.count() - 1; pzoptI >= 0; pzoptI--) { // pzopt: ragdollLimbs
+               if (this.shouldRenderSquare(pzopt.LimbGround.square(pzoptI))) { pzopt.LimbGround.shadow(pzoptI); } // pzopt
+            } // pzopt
          }
       }
    }

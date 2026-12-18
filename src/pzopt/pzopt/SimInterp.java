@@ -150,6 +150,16 @@ public final class SimInterp {
    private static final ArrayList<Saved> SHOWN = new ArrayList<>();
    private static final ArrayList<Saved> POOL = new ArrayList<>();
    private static long stamp;
+
+   /** RagdollRide: the simulation steps recorded so far, and an object's states at the last two. */
+   static long steps() {
+      return stamp;
+   }
+
+   static Track track(IsoMovingObject o) {
+      return TRACKS.get(o);
+   }
+
    private static long lastStepNs, prevStepNs;
    private static float camPX, camPY, camCX, camCY;
    private static long camStamp, camPrevStamp;

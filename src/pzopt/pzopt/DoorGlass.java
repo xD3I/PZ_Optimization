@@ -18,6 +18,10 @@ final class DoorGlass {
       return b == null ? -1 : b;
    }
 
+   static int size() {
+      return BANDS.size();
+   }
+
    private static void put(String names, int... bands) {
       String[] n = names.split(" ");
       for (int i = 0; i < n.length; i++) {
