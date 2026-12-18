@@ -67,13 +67,10 @@ final class RainRipples {
    public static long frames, simSteps, simDrops, fieldDispatches;
    static String status = "";
 
+   private static final NameIndex MODE = new NameIndex(MODES, CELLS);
+
    static int modeIndex(String m) {
-      for (int i = 0; i < MODES.length; i++) {
-         if (MODES[i].equals(m)) {
-            return i;
-         }
-      }
-      return CELLS;
+      return MODE.of(m);
    }
 
    // ------------------------------------------------------------------------------------------------ game thread

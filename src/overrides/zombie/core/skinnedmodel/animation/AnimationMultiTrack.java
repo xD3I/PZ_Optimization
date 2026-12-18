@@ -13,8 +13,11 @@ public final class AnimationMultiTrack {
    private final ArrayList<AnimationTrack> tracks = new ArrayList<>();
    private static final pzopt.Tl<ArrayList<AnimationTrack>> pzoptTempTracks = new pzopt.Tl<>(ArrayList::new); // pzopt: animatorParallel, was one static list
 
+   private int pzoptNoneAt = -1; // pzopt: loops=L19, the count of ragdoll starts at which no track here was one (-1: not known)
+
    public void addTrack(AnimationTrack track) {
       this.tracks.add(track);
+      this.pzoptNoneAt = -1; // pzopt: loops=L19
    }
 
    public void removeTrack(AnimationTrack track) {
@@ -111,6 +114,21 @@ public final class AnimationMultiTrack {
    }
 
    public boolean containsAnyRagdollTracks() {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L19)) { // pzopt: loops=L19
+         int starts = AnimationTrack.pzoptRagdollStarts.get(); // pzopt: loops=L19
+         if (this.pzoptNoneAt != starts) { // pzopt: loops=L19
+            ArrayList<AnimationTrack> list = this.tracks; // pzopt: loops=L19
+            for (int i = 0; i < list.size(); i++) { // pzopt: loops=L19
+               if (list.get(i).isRagdoll()) return true; // pzopt: loops=L19
+            } // pzopt: loops=L19
+            this.pzoptNoneAt = starts; // pzopt: loops=L19
+         } else if (pzopt.LoopCheck.ON) { // pzopt: loops=L19
+            boolean any = false; // pzopt: loops=L19
+            for (int i = 0; i < this.tracks.size(); i++) any |= this.tracks.get(i).isRagdoll(); // pzopt: loops=L19
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_L19, !any); // pzopt: loops=L19
+         } // pzopt: loops=L19
+         return false; // pzopt: loops=L19
+      } // pzopt: loops=L19
       List<AnimationTrack> tracks = this.getTracks();
 
       for (int trackIdx = 0; trackIdx < tracks.size(); trackIdx++) {

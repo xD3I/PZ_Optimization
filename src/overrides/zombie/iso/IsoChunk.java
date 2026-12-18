@@ -203,6 +203,8 @@ public final class IsoChunk {
    // pzopt: zoomRetain. Bit (minLevel + 32) per player: the level pair came back on screen (a zoom-out) and its
    // texture, kept or still to be made, is handled under the zoom budget (FBORenderCell.renderOneLevel)
    public final long[] pzoptZoomReturned = new long[4];
+   public boolean pzoptSoundListed; // pzopt: loops=X2, in WorldSoundManager.pzoptSoundChunks
+   public int pzoptTreesQuiet; // pzopt: loops=L10, 1: every tree of the ground level was at rest and baked at its last check; 2: one of them is an XXL tree
    public final long[] pzoptZoomAllowed = new long[4]; // pzopt: zoomRetain, the bits of pzoptZoomReturned this frame's plan bakes
    public final long[] pzoptZoomUnprepared = new long[4]; // pzopt: zoomRetain, the bits whose bake preparation waited with them (prepared when they bake)
    public final long[] pzoptEmptyLevels = new long[4]; // pzopt: emptyLevelSkip, per player the level pairs that hold nothing (EmptyLevels.bit)
@@ -3260,6 +3262,7 @@ public final class IsoChunk {
    } // pzopt
 
    private void fixObjectAmbientEmittersOnAdjacentChunks(IsoChunk chunkE, IsoChunk chunkS) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_G1)) return; // pzopt: loops=G1, the 1,024 squares were only handed to an empty method
       if (!GameServer.server) {
          if (chunkE != null || chunkS != null) {
             int left = 0;
@@ -3673,6 +3676,7 @@ public final class IsoChunk {
          FBORenderOcclusion.getInstance().removeChunkFromWorld(this);
          FBORenderChunkManager.instance.freeChunk(this);
          java.util.Arrays.fill(this.pzoptZoomReturned, 0L); // pzopt: zoomRetain, nothing pending for a reused chunk
+         this.pzoptTreesQuiet = 0; // pzopt: loops=L10
          java.util.Arrays.fill(this.pzoptZoomAllowed, 0L);
          java.util.Arrays.fill(this.pzoptZoomUnprepared, 0L); // pzopt: zoomRetain
          java.util.Arrays.fill(this.pzoptEmptyLevels, 0L); // pzopt: emptyLevelSkip
@@ -4417,10 +4421,16 @@ public final class IsoChunk {
       if (pzoptPart == 6) { // pzopt
       if (!GameServer.server) {
          ArrayList<IsoRoomLight> roomLightsWorld = IsoWorld.instance.currentCell.roomLights;
+         java.util.Set<IsoRoomLight> pzoptIn = null; // pzopt: loops=L36, many lamps: the world's list looked through once
+         if (this.roomLights.size() >= 16 && pzopt.LoopAb.on(pzopt.LoopAb.I_L36)) { // pzopt: loops=L36
+            pzoptIn = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>(roomLightsWorld.size() + this.roomLights.size())); // pzopt: loops=L36
+            pzoptIn.addAll(roomLightsWorld); // pzopt: loops=L36
+         } // pzopt: loops=L36
 
          for (int i = 0; i < this.roomLights.size(); i++) {
             IsoRoomLight roomLight = this.roomLights.get(i);
-            if (!roomLightsWorld.contains(roomLight)) {
+            if (pzoptIn != null && pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_L36, pzoptIn.contains(roomLight) == roomLightsWorld.contains(roomLight)); // pzopt: devLoopCheck
+            if (pzoptIn != null ? pzoptIn.add(roomLight) : !roomLightsWorld.contains(roomLight)) { // pzopt: loops=L36
                roomLightsWorld.add(roomLight);
             }
          }

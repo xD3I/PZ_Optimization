@@ -288,6 +288,8 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       pzopt.Overrides.onClassLoaded("zombie.characters.IsoPlayer");
    }
 
+   private static final IsoDirections[] pzoptDirections = IsoDirections.values(); // pzopt: loops=L60, read only
+
    private final pzopt.PlayerLos<IsoMovingObject> pzoptLos = new pzopt.PlayerLos<>(); // pzopt: playerLosFast, the identity set beside lastSpotted
    private final java.util.ArrayList<IsoMovingObject> pzoptSpotted = new java.util.ArrayList<>(); // pzopt: playerLosFast, this frame's spotted objects before one addAll into spottedList
    private int pzoptSneakSpotFrame = Integer.MIN_VALUE; // pzopt: playerLosFast, getSneakSpotMod memo
@@ -9394,7 +9396,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       int minDistOnSameZ = Integer.MAX_VALUE;
       int minDist = Integer.MAX_VALUE;
 
-      for (IsoDirections dir : IsoDirections.values()) {
+      for (IsoDirections dir : pzopt.LoopAb.on(pzopt.LoopAb.I_L60) ? pzoptDirections : IsoDirections.values()) { // pzopt: loops=L60
          int wx = owx + dir.dx();
          int wy = owy + dir.dy();
          IsoChunk chunk = GameServer.server ? ServerMap.instance.getChunk(wx, wy) : IsoCell.getInstance().getChunk(wx, wy);
@@ -9520,7 +9522,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
             if (!isTeleported) {
                boolean isAdjacentLoaded = true;
 
-               for (IsoDirections dir : IsoDirections.values()) {
+               for (IsoDirections dir : pzopt.LoopAb.on(pzopt.LoopAb.I_L60) ? pzoptDirections : IsoDirections.values()) { // pzopt: loops=L60
                   int awx = wx + dir.dx();
                   int awy = wy + dir.dy();
                   if (IsoWorld.instance.getMetaGrid().isValidChunk(awx, awy)) {

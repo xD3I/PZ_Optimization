@@ -187,8 +187,67 @@ public final class FishSchoolManager {
       return (int)(GameTime.instance.getCalender().getTimeInMillis() / 60000L);
    }
 
+   // pzopt: loops=L5. Which squares of a chunk are fish points depends only on their position and the seed, so the 64 answers
+   // are kept as one bit mask per chunk in a direct-mapped table (the seed is part of the entry, nothing has to be cleared).
+   private static final int PZOPT_FISH_SLOTS = 4096; // pzopt: loops=L5
+   private final long[] pzoptFishKey = new long[PZOPT_FISH_SLOTS]; // pzopt: loops=L5, the chunk, 0 = empty
+   private final int[] pzoptFishSeed = new int[PZOPT_FISH_SLOTS]; // pzopt: loops=L5
+   private final long[] pzoptFishMask = new long[PZOPT_FISH_SLOTS]; // pzopt: loops=L5
+
+   /** pzopt: loops=L5, the fish points of a chunk (bit x + 8 y), without the no-fish zones. Game thread. */
+   private long pzoptFishPoints(int wx, int wy) { // pzopt: loops=L5
+      int slot = wx * 73 + wy & PZOPT_FISH_SLOTS - 1; // pzopt: loops=L5
+      long key = ((long)wx << 32 | wy & 0xFFFFFFFFL) ^ 0x5A5A5A5A5A5A5A5AL; // pzopt: loops=L5, (0 is no chunk of the map)
+      if (this.pzoptFishKey[slot] == key && this.pzoptFishSeed[slot] == this.seed) { // pzopt: loops=L5
+         return this.pzoptFishMask[slot]; // pzopt: loops=L5
+      } // pzopt: loops=L5
+      long mask = 0L; // pzopt: loops=L5
+      for (int i = 0; i < 64; i++) { // pzopt: loops=L5
+         if (this.procedureRandomFloat(wx * 8 + (i & 7), wy * 8 + (i >> 3), this.seed) > 0.995F) { // pzopt: loops=L5
+            mask |= 1L << i; // pzopt: loops=L5
+         } // pzopt: loops=L5
+      } // pzopt: loops=L5
+      this.pzoptFishKey[slot] = key; // pzopt: loops=L5
+      this.pzoptFishSeed[slot] = this.seed; // pzopt: loops=L5
+      this.pzoptFishMask[slot] = mask; // pzopt: loops=L5
+      return mask; // pzopt: loops=L5
+   } // pzopt: loops=L5
+
+   /** pzopt: loops=L5, one chunk of generateSplashes when no chum lies anywhere: only a fish point can draw a number or splash. */
+   private void pzoptChunkSplashes(IsoChunk chunk) { // pzopt: loops=L5
+      long mask = this.pzoptFishPoints(chunk.wx, chunk.wy); // pzopt: loops=L5
+      if (pzopt.LoopCheck.ON) { // pzopt: devLoopCheck
+         long stock = 0L; // pzopt: devLoopCheck
+         IsoGridSquare[] all = chunk.getSquaresForLevel(0); // pzopt: devLoopCheck
+         for (int i = 0; i < all.length; i++) { // pzopt: devLoopCheck
+            if (all[i] == null) stock |= mask & 1L << i; // pzopt: devLoopCheck
+            else if (this.procedureRandomFloat(all[i].x, all[i].y, this.seed) > 0.995F) stock |= 1L << i; // pzopt: devLoopCheck
+         } // pzopt: devLoopCheck
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_L5, stock == mask); // pzopt: devLoopCheck
+      } // pzopt: devLoopCheck
+      if (mask == 0L) { // pzopt: loops=L5
+         return; // pzopt: loops=L5
+      } // pzopt: loops=L5
+      IsoGridSquare[] squares = chunk.getSquaresForLevel(0); // pzopt: loops=L5
+      for (; mask != 0L; mask &= mask - 1L) { // pzopt: loops=L5, ascending: the stock order, so the same squares draw the same numbers
+         IsoGridSquare square = squares[Long.numberOfTrailingZeros(mask)]; // pzopt: loops=L5
+         if (square != null && square.getProperties().has(IsoFlagType.water)) { // pzopt: loops=L5
+            int x = square.x; // pzopt: loops=L5
+            int y = square.y; // pzopt: loops=L5
+            if (!noiseFishPointDisabler.containsKey(this.coordsToHash(x, y)) && !this.isNoFishZone(x, y, this.nearbyNoFishZones)) { // pzopt: loops=L5
+               int fishNum = this.getNumberOfFishInPoint(x, y); // pzopt: loops=L5
+               if (fishNum > 0 && Rand.Next(Math.max(12 + (30 - fishNum) * 2, 1)) == 0) { // pzopt: loops=L5
+                  this.generateSplashInRadius(x, y, this.getFishPointRadius(x, y)); // pzopt: loops=L5
+               } // pzopt: loops=L5
+            } // pzopt: loops=L5
+         } // pzopt: loops=L5
+      } // pzopt: loops=L5
+   } // pzopt: loops=L5
+
    private void generateSplashes() {
       IsoCell cell = IsoCell.getInstance();
+      boolean pzoptPoints = pzopt.LoopAb.on(pzopt.LoopAb.I_L5) && chumPoints.isEmpty() && !(Core.debug && DebugOptions.instance.debugDrawFishingZones.getValue()); // pzopt: loops=L5
+      boolean pzoptOne = pzoptPoints && IsoPlayer.numPlayers == 1; // pzopt: loops=L5, one chunk map holds a chunk once: no set needed
       this.doneChunks.clear();
 
       for (int playerIndex = 0; playerIndex < IsoPlayer.numPlayers; playerIndex++) {
@@ -199,9 +258,19 @@ public final class FishSchoolManager {
             for (int cy = 0; cy < IsoChunkMap.chunkGridWidth; cy++) {
                for (int cx = 0; cx < IsoChunkMap.chunkGridWidth; cx++) {
                   IsoChunk chunk = chunkMap.getChunk(cx, cy);
+                  if (pzoptOne) { // pzopt: loops=L5
+                     if (chunk != null && 0 >= chunk.minLevel && 0 <= chunk.maxLevel && chunk.getNumberOfWaterTiles() != 0 && chunk.getRenderLevels(playerIndex).isOnScreen(0)) { // pzopt: loops=L5
+                        this.pzoptChunkSplashes(chunk); // pzopt: loops=L5
+                     } // pzopt: loops=L5
+                     continue; // pzopt: loops=L5
+                  } // pzopt: loops=L5
                   if (chunk != null && !this.doneChunks.containsKey(chunk)) {
                      this.doneChunks.put(chunk, (byte)1);
                      if (0 >= chunk.minLevel && 0 <= chunk.maxLevel && chunk.getNumberOfWaterTiles() != 0 && chunk.getRenderLevels(playerIndex).isOnScreen(0)) {
+                        if (pzoptPoints) { // pzopt: loops=L5
+                           this.pzoptChunkSplashes(chunk); // pzopt: loops=L5
+                           continue; // pzopt: loops=L5
+                        } // pzopt: loops=L5
                         IsoGridSquare[] squares = chunk.getSquaresForLevel(0);
 
                         for (IsoGridSquare square : squares) {
@@ -449,6 +518,24 @@ public final class FishSchoolManager {
       }
       int expiry = this.getCurrentGameTimeInMinutes() + 180; // pzopt: stock reads the clock per hit; it cannot change within the call
       double r2 = (double)radius * radius; // pzopt: exact
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L5) && !chum) { // pzopt: loops=L5, the chunks' fish points instead of every square (same keys and values)
+         for (int wy = y - radius >> 3, wy1 = y + radius >> 3; wy <= wy1; wy++) { // pzopt: loops=L5
+            for (int wx = x - radius >> 3, wx1 = x + radius >> 3; wx <= wx1; wx++) { // pzopt: loops=L5
+               for (long m = this.pzoptFishPoints(wx, wy); m != 0L; m &= m - 1L) { // pzopt: loops=L5
+                  int b = Long.numberOfTrailingZeros(m); // pzopt: loops=L5
+                  int i = wx * 8 + (b & 7); // pzopt: loops=L5
+                  int j = wy * 8 + (b >> 3); // pzopt: loops=L5
+                  float fdx = (float)i - (float)x; // pzopt: loops=L5
+                  float fdy = (float)j - (float)y; // pzopt: loops=L5
+                  if (i >= x - radius && i <= x + radius && j >= y - radius && j <= y + radius // pzopt: loops=L5
+                        && !((double)(fdx * fdx + fdy * fdy) > r2) && !this.isNoFishZone(i, j, this.pzoptZonesInBox)) { // pzopt: loops=L5
+                     noiseFishPointDisabler.put(this.coordsToHash(i, j), expiry); // pzopt: loops=L5
+                  } // pzopt: loops=L5
+               } // pzopt: loops=L5
+            } // pzopt: loops=L5
+         } // pzopt: loops=L5
+         return; // pzopt: loops=L5
+      } // pzopt: loops=L5
       for (int i = x - radius; i <= x + radius; i++) { // pzopt
          float fdx = (float)i - (float)x; // pzopt: the same float arithmetic as stock's dist()
          float dx2 = fdx * fdx; // pzopt

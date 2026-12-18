@@ -623,6 +623,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
    }
 
    public boolean isPlaying(long soundRef) {
+      if (this.toStart.isEmpty() && this.instances.isEmpty() && pzopt.LoopAb.on(pzopt.LoopAb.I_L32)) return false; // pzopt: loops=L32, a silent emitter needs no lock
       synchronized (this) { // pzopt: (the emitter lock as a block: the stock signature stays) entityUpdateParallel -- the emitter is mutated from a batch worker (this character updating) AND the game thread (an inline player fighting it mid-flight, possible since entityUpdatePipeline): run lou-pipe-clean2 hit BitSet.clear(-1) on a worker at f:15 and the corrupted sound list killed the game at f:366 through a NULL native handle; every list-touching entry point now holds the emitter lock, uncontended serially
          for (int i = 0; i < this.toStart.size(); i++) {
             if (this.toStart.get(i).getRef() == soundRef) {
@@ -641,6 +642,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
    }
 
    public boolean isPlaying(String alias) {
+      if (this.toStart.isEmpty() && this.instances.isEmpty() && pzopt.LoopAb.on(pzopt.LoopAb.I_L32)) return false; // pzopt: loops=L32, a silent emitter needs no lock
       synchronized (this) { // pzopt: (the emitter lock as a block: the stock signature stays) entityUpdateParallel -- the emitter is mutated from a batch worker (this character updating) AND the game thread (an inline player fighting it mid-flight, possible since entityUpdatePipeline): run lou-pipe-clean2 hit BitSet.clear(-1) on a worker at f:15 and the corrupted sound list killed the game at f:366 through a NULL native handle; every list-touching entry point now holds the emitter lock, uncontended serially
          for (int i = 0; i < this.toStart.size(); i++) {
             if (alias.equals(this.toStart.get(i).name)) {

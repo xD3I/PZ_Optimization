@@ -6618,7 +6618,7 @@ public abstract class IsoGameCharacter
                         FBORenderCell.instance.renderTranslucentOnly = false;
                      }
 
-                     for (int n = 0; n < this.inventory.items.size(); n++) {
+                     for (int n = pzopt.LoopAb.on(pzopt.LoopAb.I_A2) && pzopt.RenderLast.renderEmpty() ? this.inventory.items.size() : 0; n < this.inventory.items.size(); n++) { // pzopt: loops=A2, no item of the game draws here
                         InventoryItem item = (InventoryItem)this.inventory.items.get(n);
                         if (item instanceof IUpdater iUpdater) {
                            iUpdater.render();
@@ -9311,7 +9311,42 @@ public abstract class IsoGameCharacter
       }
    }
 
+   private static final Object[] PZOPT_NONE = new Object[0]; // pzopt: loops=A1
+   private Object[] pzoptPlain = PZOPT_NONE; // pzopt: loops=A1
+
+   /**
+    * pzopt: loops=A1, the inventory walk below without looking into the items that have nothing to update: pzoptPlain holds, place by
+    * place, the item last found to be neither a bag nor an updater. Another item at a place is looked at again, so no writer can be missed.
+    */
+   private void pzoptItemUpdater(ItemContainer container) { // pzopt: loops=A1
+      for (int m = 0; m < container.items.size(); m++) { // pzopt: loops=A1
+         Object item = container.items.get(m); // pzopt: loops=A1
+         Object[] plain = this.pzoptPlain; // pzopt: loops=A1
+         if (m < plain.length && plain[m] == item && item != null) { // pzopt: loops=A1
+            if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_A1, !(item instanceof InventoryContainer) && !(item instanceof IUpdater)); // pzopt: loops=A1
+            continue; // pzopt: loops=A1
+         } // pzopt: loops=A1
+         boolean nothing = true; // pzopt: loops=A1
+         if (item instanceof InventoryContainer inventoryContainer) { // pzopt: loops=A1
+            nothing = false; // pzopt: loops=A1
+            this.recursiveItemUpdater(inventoryContainer); // pzopt: loops=A1
+         } // pzopt: loops=A1
+         if (item instanceof IUpdater) { // pzopt: loops=A1
+            nothing = false; // pzopt: loops=A1
+            ((InventoryItem)item).update(); // pzopt: loops=A1
+         } // pzopt: loops=A1
+         if (nothing) { // pzopt: loops=A1
+            if (m >= plain.length) this.pzoptPlain = plain = java.util.Arrays.copyOf(plain, Math.max(m + 1, container.items.size())); // pzopt: loops=A1
+            plain[m] = item; // pzopt: loops=A1
+         } // pzopt: loops=A1
+      } // pzopt: loops=A1
+   } // pzopt: loops=A1
+
    private void recursiveItemUpdater(ItemContainer container) {
+      if (container == this.inventory && pzopt.LoopAb.on(pzopt.LoopAb.I_A1)) { // pzopt: loops=A1
+         this.pzoptItemUpdater(container); // pzopt: loops=A1
+         return; // pzopt: loops=A1
+      } // pzopt: loops=A1
       for (int m = 0; m < container.items.size(); m++) {
          InventoryItem item = (InventoryItem)container.items.get(m);
          if (item instanceof InventoryContainer inventoryContainer) {
@@ -10464,7 +10499,25 @@ public abstract class IsoGameCharacter
       this.stats.remove(CharacterStat.ENDURANCE, f);
    }
 
+   private byte[] pzoptPerkAt; // pzopt: loops=L56
+
    public IsoGameCharacter.PerkInfo getPerkInfo(Perk perk) {
+      int pzoptPerk = perk != null && pzopt.LoopAb.on(pzopt.LoopAb.I_L56) ? perk.index() : -1; // pzopt: loops=L56
+      if (pzoptPerk >= 0 && pzoptPerk < 127 && this.perkList.size() < 128) { // pzopt: loops=L56, the place each perk was found at last, looked at first
+         if (this.pzoptPerkAt == null) this.pzoptPerkAt = new byte[127]; // pzopt: loops=L56
+         int at = this.pzoptPerkAt[pzoptPerk]; // pzopt: loops=L56
+         if (at >= this.perkList.size() || this.perkList.get(at).perk != perk) { // pzopt: loops=L56
+            at = 0; // pzopt: loops=L56
+            while (at < this.perkList.size() && this.perkList.get(at).perk != perk) at++; // pzopt: loops=L56
+            if (at == this.perkList.size()) return null; // pzopt: loops=L56
+            this.pzoptPerkAt[pzoptPerk] = (byte)at; // pzopt: loops=L56
+         } else if (pzopt.LoopCheck.ON) { // pzopt: loops=L56
+            int first = 0; // pzopt: loops=L56
+            while (this.perkList.get(first).perk != perk) first++; // pzopt: loops=L56
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_L56, first == at); // pzopt: loops=L56
+         } // pzopt: loops=L56
+         return this.perkList.get(at); // pzopt: loops=L56
+      } // pzopt: loops=L56
       for (int n = 0; n < this.perkList.size(); n++) {
          IsoGameCharacter.PerkInfo info = this.perkList.get(n);
          if (info.perk == perk) {

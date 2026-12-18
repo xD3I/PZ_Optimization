@@ -1679,8 +1679,20 @@ public class UIElement implements UIElementInterface {
       }
    }
 
+   /** pzopt: devLoopCheck, loops=L20: the children in the order the game's walk leaves them in. */
+   private ArrayList<UIElement> pzoptStockOrder() { // pzopt: loops=L20
+      ArrayList<UIElement> list = new ArrayList<>(this.controls), front = new ArrayList<>(toAdd); // pzopt: loops=L20
+      for (int i = 0; i < list.size(); i++) { // pzopt: loops=L20
+         if (this.toTop.contains(list.get(i))) front.add(list.remove(i--)); // pzopt: loops=L20
+      } // pzopt: loops=L20
+      list.addAll(front); // pzopt: loops=L20
+      return list; // pzopt: loops=L20
+   } // pzopt: loops=L20
+
    public void update() {
       if (this.enabled) {
+         ArrayList<UIElement> pzoptWant = pzopt.LoopCheck.ON && pzopt.LoopAb.on(pzopt.LoopAb.I_L20) ? this.pzoptStockOrder() : null; // pzopt: devLoopCheck
+         if (!pzopt.LoopAb.on(pzopt.LoopAb.I_L20) || !this.toTop.isEmpty() || !toAdd.isEmpty()) { // pzopt: loops=L20, nothing asked to come to the front: no child is looked up
          for (int i = 0; i < this.controls.size(); i++) {
             if (this.toTop.contains(this.controls.get(i))) {
                UIElement rem = this.controls.remove(i);
@@ -1692,6 +1704,12 @@ public class UIElement implements UIElementInterface {
          PZArrayUtil.addAll(this.controls, toAdd);
          toAdd.clear();
          this.toTop.clear();
+         } // pzopt: loops=L20
+         if (pzoptWant != null) { // pzopt: devLoopCheck
+            boolean same = pzoptWant.size() == this.controls.size() && this.toTop.isEmpty() && toAdd.isEmpty(); // pzopt: devLoopCheck
+            for (int i = 0; same && i < pzoptWant.size(); i++) same = pzoptWant.get(i) == this.controls.get(i); // pzopt: devLoopCheck
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_L20, same); // pzopt: devLoopCheck
+         } // pzopt: devLoopCheck
          if (UIManager.doTick && this.getTable() != null && UIManager.tableget(this.table, "update") != null) {
             Object pzoptUpdate = UIManager.tableget(this.table, "update"); // pzopt: luaSkipEmpty
             if (!pzopt.LuaFast.skipEmpty(pzoptUpdate)) { // pzopt: luaSkipEmpty
@@ -1708,6 +1726,12 @@ public class UIElement implements UIElementInterface {
             this.resizeDirty = false;
          }
 
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_L20)) { // pzopt: loops=L20
+            ArrayList<UIElement> pzoptControls = this.getControls(); // pzopt: loops=L20, one final list; a child may still add and remove
+            for (int i = 0; i < pzoptControls.size(); i++) { // pzopt: loops=L20
+               pzoptControls.get(i).update(); // pzopt: loops=L20
+            } // pzopt: loops=L20
+         } else // pzopt: loops=L20
          for (int i = 0; i < this.getControls().size(); i++) {
             this.getControls().get(i).update();
          }

@@ -48,7 +48,46 @@ public final class WorldSoundManager {
    public void initFrame() {
    }
 
+   private final ArrayList<IsoChunk> pzoptSoundChunks = new ArrayList<>(); // pzopt: loops=X2, the chunks whose sound list may hold something (under the lock of soundList)
+
+   /** pzopt: loops=X2, the sweep over the chunks that have sounds instead of every loaded chunk. */
+   private void pzoptSweepChunks() { // pzopt: loops=X2
+      synchronized (this.soundList) { // pzopt: loops=X2
+         ArrayList<IsoChunk> list = this.pzoptSoundChunks; // pzopt: loops=X2
+         int w = 0; // pzopt: loops=X2
+         for (int r = 0; r < list.size(); r++) { // pzopt: loops=X2
+            IsoChunk c = list.get(r); // pzopt: loops=X2
+            if (!c.soundList.isEmpty()) c.updateSounds(); // pzopt: loops=X2
+            if (c.soundList.isEmpty()) { // pzopt: loops=X2
+               c.pzoptSoundListed = false; // pzopt: loops=X2
+            } else { // pzopt: loops=X2
+               if (w != r) list.set(w, c); // pzopt: loops=X2
+               w++; // pzopt: loops=X2
+            } // pzopt: loops=X2
+         } // pzopt: loops=X2
+         if (w < list.size()) list.subList(w, list.size()).clear(); // pzopt: loops=X2
+         if (pzopt.LoopCheck.ON) this.pzoptCheckSweep(); // pzopt: loops=X2
+      } // pzopt: loops=X2
+   } // pzopt: loops=X2
+
+   /** pzopt: devLoopCheck, no loaded chunk has a finished sound left. */
+   private void pzoptCheckSweep() { // pzopt: loops=X2
+      boolean clean = true; // pzopt: loops=X2
+      for (int n = 0; n < IsoPlayer.numPlayers; n++) { // pzopt: loops=X2
+         IsoChunkMap map = IsoWorld.instance.currentCell.chunkMap[n]; // pzopt: loops=X2
+         for (int i = 0; !map.ignore && i < IsoChunkMap.chunkGridWidth * IsoChunkMap.chunkGridWidth; i++) { // pzopt: loops=X2
+            IsoChunk c = map.getChunk(i % IsoChunkMap.chunkGridWidth, i / IsoChunkMap.chunkGridWidth); // pzopt: loops=X2
+            for (int k = 0; c != null && k < c.soundList.size(); k++) { // pzopt: loops=X2
+               clean &= c.soundList.get(k) != null && c.soundList.get(k).life > 0; // pzopt: loops=X2
+            } // pzopt: loops=X2
+         } // pzopt: loops=X2
+      } // pzopt: loops=X2
+      pzopt.LoopCheck.count(pzopt.LoopAb.I_X2, clean); // pzopt: loops=X2
+   } // pzopt: loops=X2
+
    public void KillCell() {
+      for (IsoChunk c : this.pzoptSoundChunks) c.pzoptSoundListed = false; // pzopt: loops=X2
+      this.pzoptSoundChunks.clear(); // pzopt: loops=X2
       for (WorldSoundManager.WorldSound sound : this.soundList) {
          sound.source = null;
       }
@@ -208,6 +247,10 @@ public final class WorldSoundManager {
                   IsoChunk c = IsoWorld.instance.currentCell.getChunk(xx, yy);
                   if (c != null) {
                      c.soundList.add(s);
+                     if (pzopt.LoopAb.X2 && !c.pzoptSoundListed) { // pzopt: loops=X2, remembered as a chunk that has sounds
+                        c.pzoptSoundListed = true; // pzopt: loops=X2
+                        this.pzoptSoundChunks.add(c); // pzopt: loops=X2
+                     } // pzopt: loops=X2
                      pzoptHit++; // pzopt
                   }
                }
@@ -566,6 +609,9 @@ public final class WorldSoundManager {
       } else { // pzopt
          pzoptSwept++; // pzopt
       } // pzopt
+      if (!GameServer.server && pzoptSweep && pzopt.LoopAb.on(pzopt.LoopAb.I_X2)) { // pzopt: loops=X2
+         this.pzoptSweepChunks(); // pzopt: loops=X2
+      } else // pzopt: loops=X2
       if (!GameServer.server && pzoptSweep) { // pzopt: worldSoundCleanupFast
          for (int n = 0; n < IsoPlayer.numPlayers; n++) {
             IsoChunkMap chunkMap = IsoWorld.instance.currentCell.chunkMap[n];

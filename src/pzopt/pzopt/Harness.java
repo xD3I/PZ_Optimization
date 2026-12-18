@@ -1185,6 +1185,7 @@ public final class Harness {
                 + "\ngc_slack=" + GcSlack.describe()
                 + "\nripples=" + Ripples.stats()
                 + "\nbake_counters=" + zombie.iso.fboRenderChunk.FBORenderCell.pzoptBakeCounters()
+                + "\nloops=" + LoopAb.describe()
                 + "\nsway=" + Sway.stats()
                 + "\nground_cover=" + GroundCover.stats() + "\nglints=" + Glints.stats() + "\nwind_leaves=" + WindLeaves.stats()
                 + (ChunkAo.enabled() ? "\nao_latency=" + ChunkAo.latency() : "") // pzopt: chunk AO first-AO latency

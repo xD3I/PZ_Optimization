@@ -206,8 +206,9 @@ public final class PuddleCache {
          }
          int first = puddles.pzoptNumSquares();
 
-         for (int i = 0; i < onScreenChunks.size(); i++) {
-            IsoChunk chunk = onScreenChunks.get(i);
+         ArrayList<IsoChunk> chunks = PassIndex.at(PassIndex.PUDDLES, z, playerIndex, onScreenChunks); // loops=L1
+         for (int i = 0; i < chunks.size(); i++) {
+            IsoChunk chunk = chunks.get(i);
             if (z < chunk.minLevel || z > chunk.maxLevel) {
                continue;
             }
@@ -284,8 +285,9 @@ public final class PuddleCache {
          }
          PuddleVbo.Frame f = PuddleVbo.begin(playerIndex, z, jx, jy, shaderShift ? jd : 0.0F);
 
-         for (int i = 0; i < onScreenChunks.size(); i++) {
-            IsoChunk chunk = onScreenChunks.get(i);
+         ArrayList<IsoChunk> chunks = PassIndex.at(PassIndex.PUDDLES, z, playerIndex, onScreenChunks); // loops=L1
+         for (int i = 0; i < chunks.size(); i++) {
+            IsoChunk chunk = chunks.get(i);
             if (z < chunk.minLevel || z > chunk.maxLevel) {
                continue;
             }
@@ -406,8 +408,24 @@ public final class PuddleCache {
       return changed;
    }
 
+   private static final java.lang.invoke.VarHandle LONGS =
+      java.lang.invoke.MethodHandles.byteArrayViewVarHandle(long[].class, java.nio.ByteOrder.LITTLE_ENDIAN);
+
+   /** loops=L48: bit 0 of each of the 64 flag bytes, eight bytes at a time (the product moves the eight bits into the top byte). */
+   static long flagMask64(byte[] flags) {
+      long mask = 0L;
+      for (int i = 0; i < 64; i += 8) {
+         long bits = (long)LONGS.get(flags, i) & 0x0101010101010101L;
+         mask |= (bits * 0x0102040810204080L >>> 56) << i;
+      }
+      return mask;
+   }
+
    private static long flagMask(ChunkLevelData levelData, int playerIndex) {
       byte[] flags = levelData.squareFlags[playerIndex];
+      if (LoopAb.on(LoopAb.I_L48)) {
+         return flagMask64(flags);
+      }
       long mask = 0L;
       for (int i = 0; i < 64; i++) {
          if ((flags[i] & 1) != 0) {

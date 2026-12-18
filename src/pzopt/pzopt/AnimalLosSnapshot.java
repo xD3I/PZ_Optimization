@@ -98,6 +98,33 @@ public final class AnimalLosSnapshot {
          obj = new IsoMovingObject[cap];
       }
 
+      if (ObjectKinds.of(set)) { // loops=L3: the set's order and the kinds as arrays
+         int k = 0;
+         IsoMovingObject[] all = ObjectKinds.all;
+         byte[] kinds = ObjectKinds.kind;
+         for (int i = 0, end = ObjectKinds.n; i < end; i++) {
+            byte t = kinds[i];
+            if (t == ObjectKinds.ZOMBIE) {
+               IsoZombie zombie = (IsoZombie)all[i];
+               if (!zombie.isReanimatedForGrappleOnly() && zombie.getCurrentSquare() != null) {
+                  kind[k] = ZOMBIE;
+                  x[k] = zombie.getX();
+                  y[k] = zombie.getY();
+                  z[k] = zombie.getZ();
+                  obj[k++] = zombie;
+               }
+            } else if (t != ObjectKinds.OTHER) {
+               kind[k] = t == ObjectKinds.ANIMAL ? ANIMAL : PLAYER;
+               obj[k++] = all[i];
+            }
+         }
+         for (int i = k; i < n; i++) {
+            obj[i] = null;
+         }
+         n = k;
+         return;
+      }
+
       int k = 0;
       for (IsoMovingObject o : set) {
          if (o instanceof IsoZombie zombie) {

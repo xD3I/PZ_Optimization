@@ -550,6 +550,89 @@ public final class UIManager {
       return 0;
    }
 
+   private static final ArrayList<UIElementInterface> pzoptCheckUi = new ArrayList<>(); // pzopt: devLoopCheck
+
+   /**
+    * pzopt: loops=L24, the window order in place. Windows that stay on top go to the end in their order (one pass instead of a
+    * remove and an insert each); windows that stay behind and those that follow the world go to the front, and when they
+    * already stand there as the game would put them, as in nearly every frame, nothing moves.
+    */
+   private static void pzoptOrderUi() { // pzopt: loops=L24
+      if (pzopt.LoopCheck.ON) pzoptStockOrder(); // pzopt: loops=L24
+      ArrayList<UIElementInterface> ui = UI; // pzopt: loops=L24
+      int n = ui.size(); // pzopt: loops=L24
+      boolean asked = !toTop.isEmpty(); // pzopt: loops=L24
+      int w = 0; // pzopt: loops=L24
+      for (int i = 0; i < n; i++) { // pzopt: loops=L24
+         UIElementInterface e = ui.get(i); // pzopt: loops=L24
+         if (e.isAlwaysOnTop() || asked && toTop.contains(e)) { // pzopt: loops=L24
+            toAdd.add(e); // pzopt: loops=L24
+         } else { // pzopt: loops=L24
+            if (w != i) ui.set(w, e); // pzopt: loops=L24
+            w++; // pzopt: loops=L24
+         } // pzopt: loops=L24
+      } // pzopt: loops=L24
+      if (w + toAdd.size() == n) { // pzopt: loops=L24
+         for (int i = 0; w < n; i++) ui.set(w++, toAdd.get(i)); // pzopt: loops=L24
+      } else { // something was waiting in toAdd already // pzopt: loops=L24
+         ui.subList(w, n).clear(); // pzopt: loops=L24
+         ui.addAll(toAdd); // pzopt: loops=L24
+         n = ui.size(); // pzopt: loops=L24
+      } // pzopt: loops=L24
+      toAdd.clear(); // pzopt: loops=L24
+      if (asked) toTop.clear(); // pzopt: loops=L24
+      int back = 0; // pzopt: loops=L24
+      boolean moved = false; // pzopt: loops=L24
+      for (int i = 0; i < n; i++) { // pzopt: loops=L24
+         if (ui.get(i).isBackMost()) { // pzopt: loops=L24
+            moved |= i != 0; // pzopt: loops=L24
+            back++; // pzopt: loops=L24
+         } // pzopt: loops=L24
+      } // pzopt: loops=L24
+      if (moved || back > 1) { // pzopt: loops=L24
+         for (int i = 0; i < n; i++) { // pzopt: loops=L24
+            if (ui.get(i).isBackMost()) { // pzopt: loops=L24
+               ui.addFirst(ui.remove(i)); // pzopt: loops=L24
+            } // pzopt: loops=L24
+         } // pzopt: loops=L24
+      } // pzopt: loops=L24
+      int m = tutorialStack.size(); // pzopt: loops=L24
+      boolean placed = m <= n; // pzopt: loops=L24
+      for (int i = 0; placed && i < m; i++) { // pzopt: loops=L24
+         placed = ui.get(m - 1 - i) == tutorialStack.get(i); // pzopt: loops=L24
+      } // pzopt: loops=L24
+      if (!placed) { // pzopt: loops=L24
+         for (int i = 0; i < m; i++) { // pzopt: loops=L24
+            ui.remove(tutorialStack.get(i)); // pzopt: loops=L24
+            ui.addFirst(tutorialStack.get(i)); // pzopt: loops=L24
+         } // pzopt: loops=L24
+      } // pzopt: loops=L24
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=L24
+         boolean same = pzoptCheckUi.size() == ui.size(); // pzopt: loops=L24
+         for (int i = 0; same && i < ui.size(); i++) same = pzoptCheckUi.get(i) == ui.get(i); // pzopt: loops=L24
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_L24, same); // pzopt: loops=L24
+      } // pzopt: loops=L24
+   } // pzopt: loops=L24
+
+   /** pzopt: devLoopCheck, the game's passes on a copy of the list. */
+   private static void pzoptStockOrder() { // pzopt: loops=L24
+      ArrayList<UIElementInterface> c = pzoptCheckUi; // pzopt: loops=L24
+      c.clear(); // pzopt: loops=L24
+      c.addAll(UI); // pzopt: loops=L24
+      ArrayList<UIElementInterface> add = new ArrayList<>(toAdd); // pzopt: loops=L24
+      for (int i = 0; i < c.size(); i++) { // pzopt: loops=L24
+         if (c.get(i).isAlwaysOnTop() || toTop.contains(c.get(i))) add.add(c.remove(i--)); // pzopt: loops=L24
+      } // pzopt: loops=L24
+      c.addAll(add); // pzopt: loops=L24
+      for (int i = 0; i < c.size(); i++) { // pzopt: loops=L24
+         if (c.get(i).isBackMost()) c.addFirst(c.remove(i)); // pzopt: loops=L24
+      } // pzopt: loops=L24
+      for (int i = 0; i < tutorialStack.size(); i++) { // pzopt: loops=L24
+         c.remove(tutorialStack.get(i)); // pzopt: loops=L24
+         c.addFirst(tutorialStack.get(i)); // pzopt: loops=L24
+      } // pzopt: loops=L24
+   } // pzopt: loops=L24
+
    public static void update() {
       if (!suspend) {
          if (!toRemove.isEmpty()) {
@@ -601,6 +684,9 @@ public final class UIManager {
             }
          }
 
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_L24)) { // pzopt: loops=L24
+            pzoptOrderUi(); // pzopt: loops=L24
+         } else { // pzopt: loops=L24
          for (int i = 0; i < UI.size(); i++) {
             UIElementInterface ui = UI.get(i);
             if (ui.isAlwaysOnTop() || toTop.contains(ui)) {
@@ -629,6 +715,7 @@ public final class UIManager {
             UI.remove(tutorialStack.get(i));
             UI.addFirst(tutorialStack.get(i));
          }
+         } // pzopt: loops=L24
 
          updating = true;
          pzopt.UiProfile.updateMark(0); // pzopt: uiProfile, update sections (list upkeep)

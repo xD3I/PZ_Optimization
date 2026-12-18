@@ -34,6 +34,29 @@ public final class RenderLast {
       }
    }
 
+   private static final boolean RENDER_EMPTY = ownRender() && !ModCompat.javaModsPossible();
+
+   /** The four IUpdaters declare their own render(), each with an empty body in the jar these overrides are built for. */
+   private static boolean ownRender() {
+      try {
+         Class<?>[] cs = {zombie.inventory.types.HandWeapon.class, zombie.inventory.types.WeaponPart.class, zombie.inventory.types.Radio.class,
+            zombie.inventory.types.DrainableComboItem.class};
+         for (Class<?> c : cs) {
+            if (c.getMethod("render").getDeclaringClass() != c) {
+               return false;
+            }
+         }
+         return true;
+      } catch (Throwable t) {
+         return false;
+      }
+   }
+
+   /** loops=A2: IsoGameCharacter.render's walk over the inventory calls only empty render() methods. */
+   public static boolean renderEmpty() {
+      return RENDER_EMPTY;
+   }
+
    /** IsoGameCharacter.renderlast: skip the inventory's IUpdater walk this frame. */
    public static boolean skipUpdaters() {
       return Config.RENDER_LAST_FAST && SAFE && Overrides.enabled() && GtAb.on(GtAb.RENDER_LAST);

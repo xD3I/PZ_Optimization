@@ -987,7 +987,20 @@ public final class ModelManager {
       return newSlot;
    }
 
+   private int pzoptBusy; // pzopt: loops=L53, no slot below this one is free: a slot becomes free in its reset() alone
+
    public ModelManager.ModelSlot getSlot(IsoGameCharacter chr) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L53)) { // pzopt: loops=L53
+         int n = this.modelSlots.size(), at = Math.min(this.pzoptBusy, n); // pzopt: loops=L53
+         while (at < n && (this.modelSlots.get(at).remove || this.modelSlots.get(at).isRendering() || this.modelSlots.get(at).active)) at++; // pzopt: loops=L53
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=L53
+            int stock = 0; // pzopt: loops=L53
+            while (stock < n && (this.modelSlots.get(stock).remove || this.modelSlots.get(stock).isRendering() || this.modelSlots.get(stock).active)) stock++; // pzopt: loops=L53
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_L53, stock == at); // pzopt: loops=L53
+         } // pzopt: loops=L53
+         this.pzoptBusy = at; // pzopt: loops=L53
+         return at < n ? this.modelSlots.get(at) : this.addNewSlot(chr); // pzopt: loops=L53
+      } // pzopt: loops=L53
       for (int i = 0; i < this.modelSlots.size(); i++) {
          ModelManager.ModelSlot slot = this.modelSlots.get(i);
          if (!slot.remove && !slot.isRendering() && !slot.active) {
@@ -1005,6 +1018,22 @@ public final class ModelManager {
       }
 
       boolean removed = false;
+      ModelManager.ModelSlot own = chr.legsSprite == null ? null : chr.legsSprite.modelSlot; // pzopt: loops=L53
+      if (own != null && own.character == chr && pzopt.LoopAb.on(pzopt.LoopAb.I_L53) && own.id < this.modelSlots.size() && this.modelSlots.get(own.id) == own && !this.resetAfterRender.contains(own)) { // pzopt: loops=L53
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=L53
+            boolean same = true; // pzopt: loops=L53
+            for (int i = 0; i < this.modelSlots.size(); i++) { // pzopt: loops=L53
+               ModelManager.ModelSlot slot = this.modelSlots.get(i); // pzopt: loops=L53
+               same &= slot == own || slot.character != chr || this.resetAfterRender.contains(slot); // pzopt: loops=L53
+            } // pzopt: loops=L53
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_L53, same); // pzopt: loops=L53
+         } // pzopt: loops=L53
+         chr.legsSprite.modelSlot = null; // pzopt: loops=L53
+         this.contains.remove(chr); // pzopt: loops=L53
+         chr.setAddedToModelManager(this, false); // pzopt: loops=L53
+         this.resetAfterRender.add(own); // pzopt: loops=L53
+         return true; // pzopt: loops=L53
+      } // pzopt: loops=L53
 
       for (int i = 0; i < this.modelSlots.size(); i++) {
          ModelManager.ModelSlot slot = this.modelSlots.get(i);
@@ -1084,6 +1113,7 @@ public final class ModelManager {
             }
 
             this.modelSlots.clear();
+            this.pzoptBusy = 0; // pzopt: loops=L53
          } catch (Exception ex) {
             DebugType.ModelManager.error("Exception thrown removing Models.");
             ExceptionLogger.logException(ex);
@@ -2033,6 +2063,7 @@ public final class ModelManager {
          this.active = false;
          this.character = null;
          this.remove = false;
+         ModelManager.instance.pzoptBusy = Math.min(ModelManager.instance.pzoptBusy, this.id); // pzopt: loops=L53
          this.renderRefCount = 0;
          this.model = null;
          this.sub.clear();

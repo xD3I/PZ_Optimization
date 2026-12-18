@@ -111,6 +111,7 @@ public final class GtAb {
          m |= EntityAb.bit(k); // mc-entity (2026-12-05): its keys on bit 47
          m |= AllocAb.bit(k); // mc-alloc (2026-12-05): its keys on bit 47
          if (k.equals("floorDecalsDry")) m |= 1L << 47; // vid-bake (2026-12-11): pzopt.FloorDecals reads the phase itself
+         m |= LoopAb.bit(k); // loop pass (2026-12-17): loop:<id> on bit 47
          m |= C2meAb.bit(k); // mc-c2me (2026-12-05): its keys on bit 47
          if (k.equals("animalLosWalk")) { // tail pass: bits 56-63 by name
             m |= ANIMAL_WALK;

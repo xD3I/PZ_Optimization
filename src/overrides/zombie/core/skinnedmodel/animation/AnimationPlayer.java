@@ -1543,13 +1543,25 @@ public final class AnimationPlayer extends PooledObject {
 
    private void updateMultiTrackBoneTransformsInternal(float timeDelta) {
       this.boneTransformsTimeDelta = timeDelta;
+      boolean pzoptOne = pzopt.LoopAb.on(pzopt.LoopAb.I_L31); // pzopt: loops=L31
+      if (pzoptOne) { // pzopt: loops=L31, both passes over the bones at once
+         AnimatorsBoneTransform[] bones = this.boneTransforms; // pzopt: loops=L31
+         Matrix4f[] model = this.modelTransforms; // pzopt: loops=L31
+         int both = Math.min(bones.length, model.length); // pzopt: loops=L31
+         for (int i = 0; i < both; i++) { // pzopt: loops=L31
+            bones[i].nextFrame(timeDelta); // pzopt: loops=L31
+            model[i].setIdentity(); // pzopt: loops=L31
+         } // pzopt: loops=L31
+         for (int i = both; i < bones.length; i++) bones[i].nextFrame(timeDelta); // pzopt: loops=L31
+         for (int i = both; i < model.length; i++) model[i].setIdentity(); // pzopt: loops=L31
+      } // pzopt: loops=L31
 
-      for (int boneIdx = 0; boneIdx < this.boneTransforms.length; boneIdx++) {
+      for (int boneIdx = 0; !pzoptOne && boneIdx < this.boneTransforms.length; boneIdx++) { // pzopt: loops=L31
          AnimatorsBoneTransform boneTransform = this.boneTransforms[boneIdx];
          boneTransform.nextFrame(timeDelta);
       }
 
-      for (int boneIdx = 0; boneIdx < this.modelTransforms.length; boneIdx++) {
+      for (int boneIdx = 0; !pzoptOne && boneIdx < this.modelTransforms.length; boneIdx++) { // pzopt: loops=L31
          this.modelTransforms[boneIdx].setIdentity();
       }
 
@@ -1559,8 +1571,10 @@ public final class AnimationPlayer extends PooledObject {
             this.recorder.logAnimWeights(this.liveAnimationTrackEntries, this.deferredMovement, this.deferredMovementFromRagdoll);
          }
 
+         boolean pzoptNone = pzoptOne && this.reparentedBoneBindings.isEmpty(); // pzopt: loops=L31, no bone hangs on another: asked once
          for (int boneIdx = 0; boneIdx < this.boneTransforms.length; boneIdx++) {
-            if (!this.isBoneReparented(boneIdx)) {
+            if (pzoptNone && pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_L31, !this.isBoneReparented(boneIdx)); // pzopt: devLoopCheck
+            if (pzoptNone || !this.isBoneReparented(boneIdx)) { // pzopt: loops=L31
                this.updateBoneAnimationTransform(boneIdx, null);
             }
          }
@@ -2056,8 +2070,37 @@ public final class AnimationPlayer extends PooledObject {
       }
    }
 
+   private SkinningData pzoptOrderOf; // pzopt: loops=L31
+   private int[][] pzoptOrder; // pzopt: loops=L31, BoneMaps.order of pzoptOrderOf
+
    private void updateModelTransformsInternal() {
       this.boneTransforms[0].getMatrix(this.modelTransforms[0]);
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L31)) { // pzopt: loops=L31
+         if (this.pzoptOrderOf != this.skinningData) { // pzopt: loops=L31
+            this.pzoptOrder = pzopt.BoneMaps.order(this.skinningData); // pzopt: loops=L31
+            this.pzoptOrderOf = this.skinningData; // pzopt: loops=L31
+         } // pzopt: loops=L31
+         int[][] order = this.pzoptOrder; // pzopt: loops=L31
+         if (order != null && order[0].length == this.modelTransforms.length) { // pzopt: loops=L31
+            int[] own = order[0]; // pzopt: loops=L31
+            int[] parent = order[1]; // pzopt: loops=L31
+            AnimatorsBoneTransform[] bones = this.boneTransforms; // pzopt: loops=L31
+            Matrix4f[] model = this.modelTransforms; // pzopt: loops=L31
+            if (pzopt.LoopCheck.ON) { // pzopt: devLoopCheck, the same bones and parents as the walk below asks for
+               boolean same = true; // pzopt: devLoopCheck
+               for (int i = 1; i < own.length; i++) { // pzopt: devLoopCheck
+                  SkinningBone bone = this.skinningData.getBoneAt(i); // pzopt: devLoopCheck
+                  same &= own[i] == bone.index && parent[i] == bone.parent.index; // pzopt: devLoopCheck
+               } // pzopt: devLoopCheck
+               pzopt.LoopCheck.count(pzopt.LoopAb.I_L31, same); // pzopt: devLoopCheck
+            } // pzopt: devLoopCheck
+            for (int i = 1; i < own.length; i++) { // pzopt: loops=L31
+               int b = own[i]; // pzopt: loops=L31
+               BoneTransform.mul(bones[b], model[parent[i]], model[b]); // pzopt: loops=L31
+            } // pzopt: loops=L31
+            return; // pzopt: loops=L31
+         } // pzopt: loops=L31
+      } // pzopt: loops=L31
 
       for (int boneIdx = 1; boneIdx < this.modelTransforms.length; boneIdx++) {
          SkinningBone bone = this.skinningData.getBoneAt(boneIdx);
@@ -2436,6 +2479,7 @@ public final class AnimationPlayer extends PooledObject {
       boolean pzoptPaletteValid;
       private SkinningData animPlayerSkinningData;
       private int[] boneMap;
+      private boolean pzoptSharedMap; // pzopt: loops=L16
       private AnimationPlayer.SkinTransformData next;
       private static final Pool<AnimationPlayer.SkinTransformData> s_pool = new Pool(AnimationPlayer.SkinTransformData::new);
 
@@ -2452,6 +2496,15 @@ public final class AnimationPlayer extends PooledObject {
          if (this.animPlayerSkinningData != animPlayerSkinningData) {
             this.animPlayerSkinningData = animPlayerSkinningData;
             int numBones = animPlayerSkinningData.numBones();
+            if (pzopt.LoopAb.on(pzopt.LoopAb.I_L16)) { // pzopt: loops=L16, one map per pair of skeletons, made once and only read
+               this.boneMap = pzopt.BoneMaps.map(animPlayerSkinningData, this.skinnedTo); // pzopt: loops=L16
+               this.pzoptSharedMap = true; // pzopt: loops=L16
+               return; // pzopt: loops=L16
+            } // pzopt: loops=L16
+            if (this.pzoptSharedMap) { // pzopt: loops=L16, never write into a shared one
+               this.boneMap = null; // pzopt: loops=L16
+               this.pzoptSharedMap = false; // pzopt: loops=L16
+            } // pzopt: loops=L16
             if (this.boneMap == null || this.boneMap.length < numBones) {
                this.boneMap = new int[numBones];
             }

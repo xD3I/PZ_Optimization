@@ -1175,7 +1175,44 @@ public class KahluaThread {
       return ret;
    }
 
+   /** pzopt: loops=H13, what is left of the lookup once the table itself had no answer: the same steps, first its metatable. */
+   private Object pzoptTablegetMeta(Object table, Object key, boolean isTable) { // pzopt: loops=H13
+      Object curObj = table; // pzopt: loops=H13
+      for (int i = 100; i > 0; i--) { // pzopt: loops=H13
+         if (i != 100 && (isTable = curObj instanceof KahluaTable)) { // pzopt: loops=H13
+            Object res = ((KahluaTable)curObj).rawget(key); // pzopt: loops=H13
+            if (res != null) { // pzopt: loops=H13
+               return res; // pzopt: loops=H13
+            } // pzopt: loops=H13
+         } // pzopt: loops=H13
+         Object metaOp = this.getMetaOp(curObj, "__index"); // pzopt: loops=H13
+         if (metaOp == null) { // pzopt: loops=H13
+            if (isTable) { // pzopt: loops=H13
+               return null; // pzopt: loops=H13
+            } // pzopt: loops=H13
+            StringBuilder sb = this.startErrorMessage(); // pzopt: loops=H13
+            sb.append("-------------------------------------------------------------\n"); // pzopt: loops=H13
+            sb.append("attempted index: " + key + " of non-table: " + curObj + "\n"); // pzopt: loops=H13
+            this.flushErrorMessage(); // pzopt: loops=H13
+            this.doStacktraceProper(this.currentCoroutine.currentCallFrame()); // pzopt: loops=H13
+            throw new RuntimeException("attempted index: " + key + " of non-table: " + curObj); // pzopt: loops=H13
+         } // pzopt: loops=H13
+         if (metaOp instanceof JavaFunction || metaOp instanceof LuaClosure) { // pzopt: loops=H13
+            return this.call(metaOp, table, key, null); // pzopt: loops=H13
+         } // pzopt: loops=H13
+         curObj = metaOp; // pzopt: loops=H13
+      } // pzopt: loops=H13
+      throw new RuntimeException("loop in gettable"); // pzopt: loops=H13
+   } // pzopt: loops=H13
+
    public Object tableget(Object table, Object key) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_H13)) { // most lookups end in the table: a method small enough to be inlined // pzopt: loops=H13
+         if (table instanceof KahluaTable t) { // pzopt: loops=H13
+            Object res = t.rawget(key); // pzopt: loops=H13
+            return res != null || t.getMetatable() == null ? res : this.pzoptTablegetMeta(table, key, true); // pzopt: loops=H13
+         } // pzopt: loops=H13
+         return this.pzoptTablegetMeta(table, key, false); // pzopt: loops=H13
+      } // pzopt: loops=H13
       Object curObj = table;
 
       for (int i = 100; i > 0; i--) {

@@ -12,6 +12,8 @@ public final class WorldExit {
 
    public static void run() {
       exits++;
+      ObjectKinds.clear(); // loops=L3
+      BoneMaps.clear(); // pzopt: loops=L16, L31
       if (!Config.WORLD_EXIT_CLEAN || !Overrides.enabled()) {
          return;
       }

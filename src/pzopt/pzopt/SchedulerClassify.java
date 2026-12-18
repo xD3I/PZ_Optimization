@@ -151,8 +151,13 @@ public final class SchedulerClassify {
       fps = averageFps;
       fillFrameCounter = s.getFrameCounter();
       int k = 0;
-      for (IsoMovingObject o : set) {
-         objs[k++] = o; // no square test here: the task reads it (a field of every object, a cache miss each)
+      if (ObjectKinds.of(set)) { // loops=L3: the set's order as an array
+         k = ObjectKinds.n;
+         System.arraycopy(ObjectKinds.all, 0, objs, 0, k);
+      } else {
+         for (IsoMovingObject o : set) {
+            objs[k++] = o; // no square test here: the task reads it (a field of every object, a cache miss each)
+         }
       }
       n = k;
       streamN = k;
@@ -215,8 +220,12 @@ public final class SchedulerClassify {
    private static void fillTask(int t) {
       int from = t * PER_TASK;
       int to = Math.min(from + PER_TASK, streamN);
-      for (int i = from; i < to; i++) {
-         levels[i] = null;
+      if (LoopAb.on(LoopAb.I_L50)) {
+         java.util.Arrays.fill(levels, from, Math.max(from, to), null);
+      } else {
+         for (int i = from; i < to; i++) {
+            levels[i] = null;
+         }
       }
       for (int i = from; i < to; i++) {
          IsoMovingObject o = objs[i];

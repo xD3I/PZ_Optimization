@@ -40,6 +40,7 @@ public class KahluaConverterManager {
       }
 
       this.luatoJavaCache.clear();
+      this.pzoptLuaEpoch++; // pzopt: loops=A6
    }
 
    public void addJavaConverter(JavaToLuaConverter converter) {
@@ -86,10 +87,69 @@ public class KahluaConverterManager {
       return map;
    }
 
+   /** pzopt: loops=A6, from one Lua class to one Java class: the object as it is, or the converters in the order the walk over classes and interfaces asks them. */
+   private record PzoptRoute(int epoch, Class<?> luaClass, Class<?> javaClass, boolean same, LuaToJavaConverter[] converters) { // pzopt: loops=A6
+   } // pzopt: loops=A6
+
+   private final PzoptRoute[] pzoptRoutes = new PzoptRoute[256]; // pzopt: loops=A6
+   private volatile int pzoptLuaEpoch; // pzopt: loops=A6
+
+   private Object pzoptFromLua(Object luaObject, Class<?> javaClass) { // pzopt: loops=A6
+      Class<?> luaClass = luaObject.getClass(); // pzopt: loops=A6
+      int at = (System.identityHashCode(luaClass) * 31 + System.identityHashCode(javaClass)) * 0x9E3779B1 >>> 24; // pzopt: loops=A6
+      int epoch = this.pzoptLuaEpoch; // pzopt: loops=A6
+      PzoptRoute route = this.pzoptRoutes[at]; // pzopt: loops=A6
+      if (route == null || route.luaClass != luaClass || route.javaClass != javaClass || route.epoch != epoch) { // pzopt: loops=A6
+         Class<?> boxed = javaClass.isPrimitive() ? (Class<?>)PRIMITIVE_CLASS.get(javaClass) : javaClass; // pzopt: loops=A6
+         java.util.ArrayList<LuaToJavaConverter> converters = new java.util.ArrayList<>(); // pzopt: loops=A6
+         boolean same = boxed.isInstance(luaObject); // pzopt: loops=A6
+         if (!same) { // pzopt: loops=A6
+            Map<Class, LuaToJavaConverter> map = this.getLuaCache(luaClass); // pzopt: loops=A6
+            for (Class<?> scanClass = boxed; scanClass != null; scanClass = scanClass.getSuperclass()) { // pzopt: loops=A6
+               LuaToJavaConverter converter = map.get(scanClass); // pzopt: loops=A6
+               if (converter != null) converters.add(converter); // pzopt: loops=A6
+            } // pzopt: loops=A6
+            this.pzoptInterfaces(map, boxed, converters); // pzopt: loops=A6
+         } // pzopt: loops=A6
+         this.pzoptRoutes[at] = route = new PzoptRoute(epoch, luaClass, javaClass, same, converters.toArray(new LuaToJavaConverter[0])); // pzopt: loops=A6
+      } // pzopt: loops=A6
+      if (route.same) return luaObject; // pzopt: loops=A6
+      return this.pzoptConvert(route, luaObject); // pzopt: loops=A6
+   } // pzopt: loops=A6
+
+   private Object pzoptConvert(PzoptRoute route, Object luaObject) { // pzopt: loops=A6
+      Class boxed = route.javaClass.isPrimitive() ? (Class)PRIMITIVE_CLASS.get(route.javaClass) : route.javaClass; // pzopt: loops=A6
+      for (LuaToJavaConverter converter : route.converters) { // pzopt: loops=A6
+         Object o = converter.fromLuaToJava(luaObject, boxed); // pzopt: loops=A6
+         if (o != null) return o; // pzopt: loops=A6
+      } // pzopt: loops=A6
+      return null; // pzopt: loops=A6
+   } // pzopt: loops=A6
+
+   private void pzoptInterfaces(Map<Class, LuaToJavaConverter> map, Class<?> javaClass, java.util.ArrayList<LuaToJavaConverter> converters) { // pzopt: loops=A6
+      if (javaClass == null) return; // pzopt: loops=A6
+      LuaToJavaConverter converter = map.get(javaClass); // pzopt: loops=A6
+      if (converter != null && !converters.contains(converter)) converters.add(converter); // pzopt: loops=A6
+      for (Class<?> aClass : javaClass.getInterfaces()) this.pzoptInterfaces(map, aClass, converters); // pzopt: loops=A6
+      this.pzoptInterfaces(map, javaClass.getSuperclass(), converters); // pzopt: loops=A6
+   } // pzopt: loops=A6
+
    public <T> T fromLuaToJava(Object luaObject, Class<T> javaClass) {
       if (luaObject == null) {
          return null;
       }
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_A6)) { // pzopt: loops=A6, the game's walk
+         Object o = this.pzoptFromLua(luaObject, javaClass); // pzopt: loops=A6, the game's walk
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=A6, the game's walk
+            Object game = this.pzoptFromLuaStock(luaObject, javaClass); // pzopt: loops=A6, the game's walk
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_A6, o == game || o != null && game != null && (o.equals(game) || o.getClass() == game.getClass())); // pzopt: loops=A6, the game's walk
+         } // pzopt: loops=A6, the game's walk
+         return (T)o; // pzopt: loops=A6, the game's walk
+      } // pzopt: loops=A6, the game's walk
+      return this.pzoptFromLuaStock(luaObject, javaClass); // pzopt: loops=A6, the game's walk
+   } // pzopt: loops=A6, the game's walk
+
+   private <T> T pzoptFromLuaStock(Object luaObject, Class<T> javaClass) { // pzopt: loops=A6, the game's walk
 
       if (javaClass.isPrimitive()) {
          javaClass = (Class<T>)PRIMITIVE_CLASS.get(javaClass);

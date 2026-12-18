@@ -2463,10 +2463,45 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       }
    }
 
+   /** pzopt: loops=A7, the two tables in one: a sprite's value by direction, nothing where the sprite has none for it. */
+   private static final java.util.HashMap<String, Float[]> pzoptSneak = new java.util.HashMap<>(); // pzopt: loops=A7
+
+   static { // pzopt: loops=A7
+      temporaryMapCloseSneakBonusDir.forEach((name, dirs) -> { // pzopt: loops=A7
+         Float value = temporaryMapCloseSneakBonusValue.get(name); // pzopt: loops=A7
+         if (value == null) return; // pzopt: loops=A7
+         Float[] by = new Float[IsoDirections.values().length]; // pzopt: loops=A7
+         if (dirs.contains("N")) by[IsoDirections.N.ordinal()] = value / 100.0F; // pzopt: loops=A7
+         if (dirs.contains("S")) by[IsoDirections.S.ordinal()] = value / 100.0F; // pzopt: loops=A7
+         if (dirs.contains("W")) by[IsoDirections.W.ordinal()] = value / 100.0F; // pzopt: loops=A7
+         if (dirs.contains("E")) by[IsoDirections.E.ordinal()] = value / 100.0F; // pzopt: loops=A7
+         pzoptSneak.put(name, by); // pzopt: loops=A7
+      }); // pzopt: loops=A7
+   } // pzopt: loops=A7
+
+   private static Float pzoptSneakCoeff(IsoGridSquare sq, int dir) { // pzopt: loops=A7
+      List<IsoObject> list = sq.getObjects(); // pzopt: loops=A7
+      for (int i = 0, n = list.size(); i < n; i++) { // pzopt: loops=A7
+         IsoSprite sprite = list.get(i).getSprite(); // pzopt: loops=A7
+         Float[] by = sprite == null ? null : pzoptSneak.get(sprite.getName()); // pzopt: loops=A7
+         if (by != null && by[dir] != null) return by[dir]; // pzopt: loops=A7
+      } // pzopt: loops=A7
+      return null; // pzopt: loops=A7
+   } // pzopt: loops=A7
+
    private Float closeSneakBonusCoeff(IsoGridSquare sq, IsoDirections dir) {
       if (sq == null) {
          return null;
       }
+      if (dir != null && pzopt.LoopAb.on(pzopt.LoopAb.I_A7)) { // pzopt: loops=A7, the game's walk
+         Float found = pzoptSneakCoeff(sq, dir.ordinal()); // pzopt: loops=A7, the game's walk
+         if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_A7, java.util.Objects.equals(found, this.pzoptSneakStock(sq, dir))); // pzopt: loops=A7, the game's walk
+         return found; // pzopt: loops=A7, the game's walk
+      } // pzopt: loops=A7, the game's walk
+      return this.pzoptSneakStock(sq, dir); // pzopt: loops=A7, the game's walk
+   } // pzopt: loops=A7, the game's walk
+
+   private Float pzoptSneakStock(IsoGridSquare sq, IsoDirections dir) { // pzopt: loops=A7, the game's walk
 
       List<IsoObject> list = sq.getObjects();
 
@@ -5113,6 +5148,10 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    }
 
    public IsoPlayer getReanimatedPlayer() {
+      if (IsoPlayer.numPlayers == 1 && pzopt.LoopAb.on(pzopt.LoopAb.I_L33)) { // pzopt: loops=L33
+         IsoPlayer only = IsoPlayer.players[0]; // pzopt: loops=L33
+         return only != null && only.reanimatedCorpse == this ? only : null; // pzopt: loops=L33
+      } // pzopt: loops=L33
       for (int playerIndex = 0; playerIndex < IsoPlayer.numPlayers; playerIndex++) {
          IsoPlayer player = IsoPlayer.players[playerIndex];
          if (player != null && player.reanimatedCorpse == this) {

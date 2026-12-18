@@ -145,6 +145,9 @@ public final class IsoSprite {
    public TileDepthTexture depthTexture;
    public int depthFlags;
    private boolean hideForWaterRender;
+   public long pzoptGridAt; // pzopt: loops=L57, the age of the sprite grid last asked and the place in it
+   public String pzoptWaterName; // pzopt: loops=L52, the name IsoWaterGeometry last judged this sprite by
+   public boolean pzoptWaterHide; // pzopt: loops=L52, and its verdict
    private Vector3f curtainOffset;
    private IsoSprite snowSprite;
    private FasciaEdge fasciaEdge;

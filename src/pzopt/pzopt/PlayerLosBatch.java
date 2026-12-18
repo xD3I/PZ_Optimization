@@ -109,8 +109,13 @@ public final class PlayerLosBatch {
       locY = y;
       earlyAlpha = !seeEveryone;
       int k = 0;
-      for (IsoMovingObject o : set) {
-         objs[k++] = o;
+      if (ObjectKinds.of(set)) { // loops=L3: the set's order as an array
+         k = ObjectKinds.n;
+         System.arraycopy(ObjectKinds.all, 0, objs, 0, k);
+      } else {
+         for (IsoMovingObject o : set) {
+            objs[k++] = o;
+         }
       }
       n = k;
       // the whole walk first, then every chunk at once: a stream (chunks published during the walk) kept eleven workers

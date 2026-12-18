@@ -1332,6 +1332,87 @@ public final class FBORenderCell {
       }
    }
 
+   /**
+    * pzopt: loops=L10. A level whose trees all stood baked, opaque and out of the cutaway at their last check, and which no
+    * cutaway rule can reach now (the whole chunk north or west of the player, or clear of the cutaway's rectangle), has
+    * nothing for the check below to do: no tree is looked at. A bake of the level starts over. One player only (the trees' fades are shared).
+    */
+   private boolean pzoptTreesSleep(FBORenderLevels renderLevels, boolean aiming) { // pzopt: loops=L10
+      IsoChunk c = renderLevels.getChunk(); // pzopt: loops=L10
+      if (aiming || IsoPlayer.numPlayers != 1 || !pzopt.Config.TREES_IN_CHUNK_TEXTURE || !pzopt.Overrides.enabled() || this.pzoptTreesPerFrameNow || pzoptTreeRuleNear(c)) { // pzopt: loops=L10
+         return false; // pzopt: loops=L10
+      } // pzopt: loops=L10
+      if (c.pzoptTreesQuiet == 0) { // pzopt: loops=L10
+         if ((IsoCamera.frameState.frameCount + c.wx * 3 + c.wy & 7) != 0) { // asked again every eighth frame until they rest // pzopt: loops=L10
+            return false; // pzopt: loops=L10
+         } // pzopt: loops=L10
+         c.pzoptTreesQuiet = this.pzoptTreesAtRest(renderLevels.treeSquares); // pzopt: loops=L10
+      } // pzopt: loops=L10
+      if (c.pzoptTreesQuiet == 0 || (c.pzoptTreesQuiet & 2) != 0 && pzoptXxlNear(c)) { // pzopt: loops=L10
+         return false; // pzopt: loops=L10
+      } // pzopt: loops=L10
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=L10
+         boolean same = this.pzoptTreesAtRest(renderLevels.treeSquares) != 0; // pzopt: loops=L10
+         for (int i = 0; i < renderLevels.treeSquares.size(); i++) { // pzopt: loops=L10
+            IsoGridSquare square = renderLevels.treeSquares.get(i); // pzopt: loops=L10
+            IsoTree tree = square.chunk == null ? null : square.getTree(); // pzopt: loops=L10
+            same &= tree == null || !this.pzoptIsTranslucentTree(tree, aiming); // pzopt: loops=L10
+         } // pzopt: loops=L10
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_L10, same); // pzopt: loops=L10
+      } // pzopt: loops=L10
+      return true; // pzopt: loops=L10
+   } // pzopt: loops=L10
+
+   /** pzopt: loops=L10, 0: some tree fades, waits for its texture or is drawn per frame; 1: all rest; 3: and one is an XXL tree. */
+   private int pzoptTreesAtRest(ArrayList<IsoGridSquare> squares) { // pzopt: loops=L10
+      int quiet = 1; // pzopt: loops=L10
+      for (int i = 0; i < squares.size(); i++) { // pzopt: loops=L10
+         IsoGridSquare square = squares.get(i); // pzopt: loops=L10
+         IsoTree tree = square.chunk == null ? null : square.getTree(); // pzopt: loops=L10
+         if (tree == null) { // pzopt: loops=L10
+            continue; // pzopt: loops=L10
+         } // pzopt: loops=L10
+         if (tree.renderFlag || tree.wasFaded || tree.fadeAlpha < 1.0F || !pzoptTreeTextureReady(tree) || this.pzoptTreesOut.contains(tree) || this.pzoptTreesAwaitingTexture.contains(tree)) { // pzopt: loops=L10
+            return 0; // pzopt: loops=L10
+         } // pzopt: loops=L10
+         if (tree.sprite != null && tree.sprite.name != null && tree.sprite.name.contains("XL")) { // pzopt: loops=L10
+            quiet = 3; // pzopt: loops=L10
+         } // pzopt: loops=L10
+      } // pzopt: loops=L10
+      return quiet; // pzopt: loops=L10
+   } // pzopt: loops=L10
+
+   /** pzopt: loops=L10, pzoptTreeRule can hold for some square of the chunk's ground level. */
+   private static boolean pzoptTreeRuleNear(IsoChunk c) { // pzopt: loops=L10
+      int x = c.wx * 8, y = c.wy * 8; // pzopt: loops=L10
+      if (IsoCamera.frameState.camCharacterSquare == null || x + 7 < PZMath.fastfloor(IsoCamera.frameState.camCharacterX) || y + 7 < PZMath.fastfloor(IsoCamera.frameState.camCharacterY)) { // pzopt: loops=L10
+         return false; // pzopt: loops=L10
+      } // pzopt: loops=L10
+      float x0 = IsoUtils.XToScreen(x, y + 7, 0, 0) - IsoCamera.frameState.offX - 66.0F; // the rule's margins and two pixels // pzopt: loops=L10
+      float x1 = IsoUtils.XToScreen(x + 7, y, 0, 0) - IsoCamera.frameState.offX + 66.0F; // pzopt: loops=L10
+      float y0 = IsoUtils.YToScreen(x, y, 0, 0) - IsoCamera.frameState.offY - 194.0F; // pzopt: loops=L10
+      float y1 = IsoUtils.YToScreen(x + 7, y + 7, 0, 0) - IsoCamera.frameState.offY + 66.0F; // pzopt: loops=L10
+      List<IsoCell.StencilArea> areas = IsoWorld.instance.currentCell.getStencilAreas(); // pzopt: loops=L10
+      for (int i = 0; i < areas.size(); i++) { // pzopt: loops=L10
+         IsoCell.StencilArea a = areas.get(i); // pzopt: loops=L10
+         if (x1 > a.stencilX1() && x0 < a.stencilX2() && y1 > a.stencilY1() && y0 < a.stencilY2()) { // pzopt: loops=L10
+            return true; // pzopt: loops=L10
+         } // pzopt: loops=L10
+      } // pzopt: loops=L10
+      return false; // pzopt: loops=L10
+   } // pzopt: loops=L10
+
+   /** pzopt: loops=L10, XxlTreeFade can hold for some square of the chunk: in a room, or within 12 squares of the player. */
+   private static boolean pzoptXxlNear(IsoChunk c) { // pzopt: loops=L10
+      IsoPlayer player = IsoPlayer.getPlayer(IsoCamera.frameState.playerIndex); // pzopt: loops=L10
+      if (player == null || player.isInARoom()) { // pzopt: loops=L10
+         return true; // pzopt: loops=L10
+      } // pzopt: loops=L10
+      float dx = Math.max(Math.max(c.wx * 8 - IsoCamera.frameState.camCharacterX, IsoCamera.frameState.camCharacterX - (c.wx * 8 + 7)), 0.0F); // pzopt: loops=L10
+      float dy = Math.max(Math.max(c.wy * 8 - IsoCamera.frameState.camCharacterY, IsoCamera.frameState.camCharacterY - (c.wy * 8 + 7)), 0.0F); // pzopt: loops=L10
+      return dx * dx + dy * dy <= 13.0F * 13.0F; // pzopt: loops=L10
+   } // pzopt: loops=L10
+
    private boolean checkTreeTranslucency(int playerIndex, FBORenderLevels renderLevels) {
       if (Core.getInstance().getOptionDoWindSpriteEffects()) {
          return false;
@@ -1350,6 +1431,10 @@ public final class FBORenderCell {
       boolean bChanged = false;
       boolean pzoptAiming = IsoPlayer.getPlayer(IsoCamera.frameState.playerIndex).isAnyAimKeyDown() || pzopt.Config.DRIVE_TREE_CUTAWAY && IsoPlayer.getPlayer(IsoCamera.frameState.playerIndex).getVehicle() != null; // pzopt: hoisted out of the tree loop (42.21: in a vehicle counts as aiming)
       boolean pzoptLazy = pzopt.Config.TREE_REBAKE_LAZY && pzopt.Config.TREES_IN_CHUNK_TEXTURE && pzopt.Overrides.enabled(); // pzopt: treeRebakeLazy
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L10) && this.pzoptTreesSleep(renderLevels, pzoptAiming)) { // pzopt: loops=L10
+         return false; // pzopt: loops=L10
+      } // pzopt: loops=L10
+      if (pzopt.LoopAb.L10) renderLevels.getChunk().pzoptTreesQuiet = 0; // pzopt: loops=L10, the check below can wake a tree
 
       for (int i = 0; i < squares.size(); i++) {
          IsoGridSquare square = squares.get(i);
@@ -1595,10 +1680,17 @@ public final class FBORenderCell {
          return;
       }
       FBORenderChunkManager m = FBORenderChunkManager.instance;
+      boolean pzoptKeep = pzopt.LoopAb.on(pzopt.LoopAb.I_X4); // pzopt: loops=X4
+      if (pzoptKeep && zoom == pzoptTopUpZoom && m.pzoptStoreRev == pzoptTopUpRev && pzoptTopUpLists[0].size() >= low && pzoptTopUpLists[1].size() >= low) { // pzopt: loops=X4, both sizes are stocked: no texture size worked out, no map asked
+         if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_X4, pzoptTopUpStocked(m, zoom, low)); // pzopt: devLoopCheck
+         return; // pzopt: loops=X4
+      } // pzopt: loops=X4
+      pzoptTopUpZoom = Float.NaN; // pzopt: loops=X4
       for (int levels = 1; levels <= 2; levels++) {
          int h = FBORenderLevels.calculateTextureHeightForLevels(0, levels - 1, zoom);
          ArrayList<FBORenderChunk> st = m.sizeChunkStore.computeIfAbsent(h, k -> new ArrayList<>());
          if (st.size() >= low) {
+            pzoptTopUpLists[levels - 1] = st; // pzopt: loops=X4
             continue;
          }
          int w = FBORenderLevels.calculateTextureWidthForLevels(0, levels - 1, zoom);
@@ -1614,7 +1706,22 @@ public final class FBORenderCell {
          }
          return; // one size a frame
       }
+      pzoptTopUpZoom = zoom; // pzopt: loops=X4
+      pzoptTopUpRev = m.pzoptStoreRev; // pzopt: loops=X4
    }
+
+   @SuppressWarnings("unchecked") // pzopt: loops=X4
+   private static final ArrayList<FBORenderChunk>[] pzoptTopUpLists = new ArrayList[2]; // pzopt: loops=X4
+   private static float pzoptTopUpZoom = Float.NaN; // pzopt: loops=X4, the zoom both lists above are for (NaN: none)
+   private static int pzoptTopUpRev; // pzopt: loops=X4
+
+   private static boolean pzoptTopUpStocked(FBORenderChunkManager m, float zoom, int low) { // pzopt: devLoopCheck
+      for (int levels = 1; levels <= 2; levels++) { // pzopt: loops=X4
+         ArrayList<FBORenderChunk> st = m.sizeChunkStore.get(FBORenderLevels.calculateTextureHeightForLevels(0, levels - 1, zoom)); // pzopt: loops=X4
+         if (st == null || st.size() < low) return false; // pzopt: loops=X4
+      } // pzopt: loops=X4
+      return true; // pzopt: loops=X4
+   } // pzopt: loops=X4
 
    static long pzoptTopUpMade; // pzopt
 
@@ -1868,6 +1975,7 @@ public final class FBORenderCell {
       pzopt.OccludedOutline.begin(playerIndex); // pzopt: occluded outlines, the characters and vehicles below mark the stencil
       pzopt.CapsuleShadow.queue(playerIndex); // pzopt: sunShadows, the characters' sun shadows onto the static world (they add themselves below)
       pzopt.Mirrors.afterComposite(); // pzopt: mirrors, the reflected rays marched through the static world (before anything stands in front)
+      pzopt.PassIndex.build(playerIndex, perPlayerData1.onScreenChunks); // pzopt: loops=L1, L23: which chunks have water, shore, puddles, corpses or items, for the passes below
       FBORenderShadows.getInstance().clear();
       pzoptMapT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_players (players, corpses, items, puddles, opaque-object event)
       boolean pzoptFloorOnly = pzopt.ResumeShot.noMoving; // pzopt: resumeShot's exit capture (below "full"): no players, shadows, corpses
@@ -2089,6 +2197,7 @@ public final class FBORenderCell {
 
       pzopt.TileRecord.endFrame(); // pzopt: tileRecordAsync, a level the loop did not pass leaves nothing recording
       pzopt.Glints.endFrame(); // pzopt: glints, the worker's glint list finished before the frame is handed over
+      pzopt.PassIndex.end(); // pzopt: loops=L1, L23
       FBORenderShadows.getInstance().endRender();
       pzopt.Mirrors.afterLevels(); // pzopt: mirrors, mirrorsCompositeOnce: every level's panes in one composite
       pzopt.GpuSections.end("zloop"); // pzopt: GPU section
@@ -2426,6 +2535,7 @@ public final class FBORenderCell {
 
          if (level == 0) {
             renderLevels.treeSquares.clear();
+            c.pzoptTreesQuiet = 0; // pzopt: loops=L10
          }
 
          ChunkLevelData levelData = c.getCutawayDataForLevel(level);
@@ -3478,7 +3588,119 @@ public final class FBORenderCell {
       }
    }
 
+   /**
+    * pzopt: loops=X6, the layer questions below in the same order with everything they share asked once: the square's water, the
+    * two floor tests, the reasons to draw an object per frame and the wall side. A floor is settled after its first few compares.
+    */
+   private ObjectRenderLayer pzoptRenderLayer(IsoObject object) { // pzopt: loops=X6
+      if (!object.getDoRender()) { // pzopt: loops=X6
+         return ObjectRenderLayer.None; // pzopt: loops=X6
+      } // pzopt: loops=X6
+      if (object instanceof IsoWorldInventoryObject) { // pzopt: loops=X6
+         return ObjectRenderLayer.WorldInventoryObject; // pzopt: loops=X6
+      } // pzopt: loops=X6
+      IsoSprite sprite = object.sprite; // pzopt: loops=X6
+      IsoGridSquare square = object.square; // pzopt: loops=X6
+      boolean flat = sprite != null && (sprite.solidfloor || sprite.renderLayer == 1); // pzopt: loops=X6
+      boolean dry = square != null && (square.z != 0 || square.getWater() == null); // pzopt: loops=X6
+      if (sprite != null && (sprite.solidfloor && !dry || sprite.getProperties().has(IsoFlagType.transparentFloor)) && this.isObjectRenderLayer_TranslucentFloor(object)) { // pzopt: loops=X6
+         return ObjectRenderLayer.TranslucentFloor; // pzopt: loops=X6
+      } // pzopt: loops=X6
+      boolean fire = object instanceof IsoFire; // pzopt: loops=X6
+      if (dry) { // pzopt: loops=X6
+         if ((sprite == null || flat && sprite.getProperties().getSlopedSurfaceDirection() == null) && !fire && !(object instanceof IsoCarBatteryCharger) // pzopt: loops=X6
+            && !FBORenderCutaways.getInstance().shouldHideElevatedFloor(IsoCamera.frameState.playerIndex, object)) { // pzopt: loops=X6
+            return ObjectRenderLayer.Floor; // pzopt: loops=X6
+         } // pzopt: loops=X6
+      } else if (this.isObjectRenderLayer_Floor(object)) { // pzopt: loops=X6
+         return ObjectRenderLayer.Floor; // pzopt: loops=X6
+      } // pzopt: loops=X6
+      boolean grass = sprite != null && (sprite.isBush || sprite.canBeRemoved || sprite.attachedFloor); // pzopt: loops=X6
+      if (grass && square.flattenGrassEtc) { // pzopt: loops=X6
+         return ObjectRenderLayer.Vegetation; // pzopt: loops=X6
+      } // pzopt: loops=X6
+      if (object instanceof IsoCurtain) { // pzopt: loops=X6
+         ObjectRenderLayer curtain = this.pzoptCurtainLayer(object); // pzopt: loops=X6
+         if (curtain != null) { // pzopt: loops=X6
+            return curtain; // pzopt: loops=X6
+         } // pzopt: loops=X6
+      } // pzopt: loops=X6
+
+      boolean perFrameTile = pzoptPerFrameTranslucentTile(object); // pzopt: loops=X6
+      boolean each = perFrameTile || object.isAnimating(); // pzopt: loops=X6
+      if (!each) { // pzopt: loops=X6
+         if (Core.getInstance().getOptionDoWindSpriteEffects()) { // pzopt: loops=X6
+            each = object instanceof IsoTree || object.getWindRenderEffects() != null; // pzopt: loops=X6
+         } else if (object instanceof IsoTree tree) { // pzopt: loops=X6
+            each = (this.pzoptReachOn() ? this.pzoptTreeNeedsPerFrameAtBake(tree) : this.isTranslucentTree(object)) || this.isTreeRenderedEveryFrame(object) // pzopt: loops=X6
+               || object.getObjectRenderEffects() != null; // pzopt: loops=X6
+         } // pzopt: loops=X6
+         each = each || object.getObjectRenderEffectsToApply() != null || object instanceof IsoTree tree && tree.fadeAlpha < 1.0F && !this.pzoptReachOn(); // pzopt: loops=X6
+      } // pzopt: loops=X6
+
+      boolean out = fire || square.z >= 1000 && (sprite == null || !sprite.alwaysDraw); // pzopt: loops=X6
+      if (square.z == 999 && sprite != null && square.z == PZMath.fastfloor(IsoCamera.getCameraCharacterZ())) { // pzopt: loops=X6
+         IsoObjectType t = sprite.getTileType(); // pzopt: loops=X6
+         out |= t == IsoObjectType.WestRoofB || t == IsoObjectType.WestRoofM || t == IsoObjectType.WestRoofT; // pzopt: loops=X6
+      } // pzopt: loops=X6
+      boolean climbing = sprite != null && !sprite.solidfloor && IsoPlayer.getInstance().isClimbing(); // pzopt: loops=X6
+      boolean southEast = square.isSpriteOnSouthOrEastWall(object); // pzopt: loops=X6
+      boolean pane = object instanceof IsoWindow || object instanceof IsoDoor door && door.getProperties() != null && door.getProperties().has("doorTrans"); // pzopt: loops=X6
+      int obscures = -1; // pzopt: loops=X6
+      if (!each && !southEast && !(object instanceof IsoMannequin mannequin && mannequin.shouldRenderEachFrame()) // pzopt: loops=X6
+         && (climbing || !out && !(flat && sprite.getProperties().getSlopedSurfaceDirection() == null)) // pzopt: loops=X6
+         && (!pane || pzopt.Config.WINDOWS_IN_CHUNK_TEXTURE && pzopt.Overrides.enabled())) { // pzopt: loops=X6
+         obscures = this.pzoptObscures(object, sprite, square) ? 1 : 0; // pzopt: loops=X6
+         if (obscures == 0) { // pzopt: loops=X6
+            return ObjectRenderLayer.MinusFloor; // pzopt: loops=X6
+         } // pzopt: loops=X6
+      } // pzopt: loops=X6
+      if (southEast && !grass && !pane && (climbing || !out && !flat)) { // pzopt: loops=X6
+         return perFrameTile ? ObjectRenderLayer.TranslucentSE : ObjectRenderLayer.MinusFloorSE; // pzopt: loops=X6
+      } // pzopt: loops=X6
+      return each || fire || pane || obscures == 1 || obscures < 0 && this.pzoptObscures(object, sprite, square) ? ObjectRenderLayer.Translucent : ObjectRenderLayer.None; // pzopt: loops=X6
+   } // pzopt: loops=X6
+
+   private boolean pzoptObscures(IsoObject object, IsoSprite sprite, IsoGridSquare square) { // pzopt: loops=X6
+      int playerIndex = IsoCamera.frameState.playerIndex; // pzopt: loops=X6
+      FBORenderCell.PerPlayerData data = this.perPlayerData[playerIndex]; // pzopt: loops=X6
+      return sprite != null && (sprite.solid || sprite.solidTrans) // pzopt: loops=X6
+         && (object.getAlpha(playerIndex) < 1.0F && data.isFadingInSquare(square) || data.isSquareObscuringPlayer(square)); // pzopt: loops=X6
+   } // pzopt: loops=X6
+
+   private boolean pzoptStockLayer; // pzopt: devLoopCheck, loops=X6
+
    private ObjectRenderLayer calculateObjectRenderLayer(IsoObject object) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_X6) && !this.pzoptStockLayer) { // pzopt: loops=X6
+         ObjectRenderLayer layer = this.pzoptRenderLayer(object); // pzopt: loops=X6
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=X6
+            this.pzoptStockLayer = true; // pzopt: loops=X6
+            ObjectRenderLayer stock = this.calculateObjectRenderLayer(object); // pzopt: loops=X6
+            this.pzoptStockLayer = false; // pzopt: loops=X6
+            // IsoPuddlesGeometry.shouldRender can answer false once and true from then on (it leaves its work behind), so the second asker may see
+            // another square than the first: a difference counts only when both, asked again, still differ. // pzopt: loops=X6
+            boolean same = layer == stock; // pzopt: loops=X6
+            if (!same) { // pzopt: loops=X6
+               ObjectRenderLayer newAgain = this.pzoptRenderLayer(object); // pzopt: loops=X6
+               this.pzoptStockLayer = true; // pzopt: loops=X6
+               same = newAgain == this.calculateObjectRenderLayer(object); // pzopt: loops=X6
+               this.pzoptStockLayer = false; // pzopt: loops=X6
+            } // pzopt: loops=X6
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_X6, same, () -> { // pzopt: loops=X6
+               ObjectRenderLayer again = this.pzoptRenderLayer(object); // pzopt: loops=X6
+               this.pzoptStockLayer = true; // pzopt: loops=X6
+               ObjectRenderLayer stockAgain = this.calculateObjectRenderLayer(object); // pzopt: loops=X6
+               this.pzoptStockLayer = false; // pzopt: loops=X6
+               int pn = IsoCamera.frameState.playerIndex; // pzopt: loops=X6
+               return "new " + layer + " stock " + stock + " again new " + again + " stock " + stockAgain + " " + object.getClass().getSimpleName() + " " + (object.sprite == null ? null : object.sprite.name) // pzopt: loops=X6
+                  + " at " + object.square.x + "," + object.square.y + "," + object.square.z + " thread " + Thread.currentThread().getName() + " alpha " + object.getAlpha(pn) // pzopt: loops=X6
+                  + (object instanceof IsoTree t ? " fade " + t.fadeAlpha + " ready " + pzoptTreeTextureReady(object) : "") + " fx " + (object.getObjectRenderEffectsToApply() != null) + " wind " + (object.getWindRenderEffects() != null) // pzopt: loops=X6
+                  + " anim " + object.isAnimating() + " tile " + pzoptPerFrameTranslucentTile(object) + " SE " + object.square.isSpriteOnSouthOrEastWall(object) // pzopt: loops=X6
+                  + (object.sprite == null ? "" : " solidfloor " + object.sprite.solidfloor + " layer " + object.sprite.renderLayer + " slope " + object.sprite.getProperties().getSlopedSurfaceDirection() + " solid " + object.sprite.solid + object.sprite.solidTrans); // pzopt: loops=X6
+            }); // pzopt: loops=X6
+         } // pzopt: loops=X6
+         return layer; // pzopt: loops=X6
+      } // pzopt: loops=X6
       if (!object.getDoRender()) {
          return ObjectRenderLayer.None;
       } else if (object instanceof IsoWorldInventoryObject) {
@@ -4516,6 +4738,7 @@ public final class FBORenderCell {
          IsoSprite sprite = obj.sprite;
          IsoObjectType type = sprite == null ? IsoObjectType.MAX : sprite.getTileType();
          if (type == IsoObjectType.doorFrW || type == IsoObjectType.doorW) {
+            if (pzopt.LoopAb.on(pzopt.LoopAb.I_D5)) return true; // pzopt: loops=D5, the first one settles it (the square asked for below is not used)
             IsoGridSquare toWest = square.getAdjacentSquare(IsoDirections.W);
             bHasSeenDoorW |= true;
          }
@@ -4535,6 +4758,7 @@ public final class FBORenderCell {
          IsoSprite sprite = obj.sprite;
          IsoObjectType type = sprite == null ? IsoObjectType.MAX : sprite.getTileType();
          if (type == IsoObjectType.doorFrN || type == IsoObjectType.doorN) {
+            if (pzopt.LoopAb.on(pzopt.LoopAb.I_D5)) return true; // pzopt: loops=D5, the first one settles it (the square asked for below is not used)
             IsoGridSquare toNorth = square.getAdjacentSquare(IsoDirections.N);
             bHasSeenDoorN |= true;
          }
@@ -4552,6 +4776,7 @@ public final class FBORenderCell {
       for (int i = 0; i < size; i++) {
          IsoObject obj = objects.get(i);
          if (square.isWindowOrWindowFrame(obj, false)) {
+            if (pzopt.LoopAb.on(pzopt.LoopAb.I_D5)) return true; // pzopt: loops=D5, the first one settles it (the square asked for below is not used)
             IsoGridSquare toWest = square.getAdjacentSquare(IsoDirections.W);
             bHasSeenWindowW |= true;
          }
@@ -4569,6 +4794,7 @@ public final class FBORenderCell {
       for (int i = 0; i < size; i++) {
          IsoObject obj = objects.get(i);
          if (square.isWindowOrWindowFrame(obj, true)) {
+            if (pzopt.LoopAb.on(pzopt.LoopAb.I_D5)) return true; // pzopt: loops=D5, the first one settles it (the square asked for below is not used)
             IsoGridSquare toNorth = square.getAdjacentSquare(IsoDirections.N);
             bHasSeenWindowN |= true;
          }
@@ -4812,8 +5038,9 @@ public final class FBORenderCell {
    private void renderCorpsesInWorld(int playerIndex) {
       FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
 
-      for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
-         IsoChunk chunk = perPlayerData1.onScreenChunks.get(i);
+      ArrayList<IsoChunk> pzoptChunks = pzopt.PassIndex.corpses(playerIndex, perPlayerData1.onScreenChunks); // pzopt: loops=L23, the chunks with a square for this pass
+      for (int i = 0; i < pzoptChunks.size(); i++) { // pzopt: loops=L23
+         IsoChunk chunk = pzoptChunks.get(i); // pzopt: loops=L23
          FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex);
 
          for (int z = chunk.minLevel; z <= chunk.maxLevel; z++) {
@@ -4876,8 +5103,9 @@ public final class FBORenderCell {
    private void renderItemsInWorld(int playerIndex) {
       FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
 
-      for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
-         IsoChunk chunk = perPlayerData1.onScreenChunks.get(i);
+      ArrayList<IsoChunk> pzoptChunks = pzopt.PassIndex.items(playerIndex, perPlayerData1.onScreenChunks); // pzopt: loops=L23, the chunks with a square for this pass
+      for (int i = 0; i < pzoptChunks.size(); i++) { // pzopt: loops=L23
+         IsoChunk chunk = pzoptChunks.get(i); // pzopt: loops=L23
          FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex);
 
          for (int z = chunk.minLevel; z <= chunk.maxLevel; z++) {
@@ -7743,8 +7971,9 @@ public final class FBORenderCell {
          if (Core.getInstance().getOptionCorpseShadows()) {
             FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
 
-            for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
-               IsoChunk chunk = perPlayerData1.onScreenChunks.get(i);
+            ArrayList<IsoChunk> pzoptChunks = pzopt.PassIndex.corpses(playerIndex, perPlayerData1.onScreenChunks); // pzopt: loops=L23, the chunks with a square for this pass
+            for (int i = 0; i < pzoptChunks.size(); i++) { // pzopt: loops=L23
+               IsoChunk chunk = pzoptChunks.get(i); // pzopt: loops=L23
                FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex);
 
                for (int z = chunk.minLevel; z <= chunk.maxLevel; z++) {
@@ -8018,8 +8247,9 @@ public final class FBORenderCell {
                this.waterAttachSquares.clear();
                this.fishSplashSquares.clear();
 
-               for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
-                  IsoChunk chunk = perPlayerData1.onScreenChunks.get(i);
+               ArrayList<IsoChunk> pzoptChunks = pzopt.PassIndex.at(pzopt.PassIndex.WATER, z, playerIndex, perPlayerData1.onScreenChunks); // pzopt: loops=L1
+               for (int i = 0; i < pzoptChunks.size(); i++) { // pzopt: loops=L1
+                  IsoChunk chunk = pzoptChunks.get(i); // pzopt: loops=L1
                   if (z >= chunk.minLevel && z <= chunk.maxLevel) {
                      FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex);
                      if (renderLevels.isOnScreen(z)) {
@@ -8126,8 +8356,9 @@ public final class FBORenderCell {
                   this.waterSquares.clear();
                   this.waterAttachSquares.clear();
 
-                  for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
-                     IsoChunk chunk = perPlayerData1.onScreenChunks.get(i);
+                  ArrayList<IsoChunk> pzoptChunks = pzopt.PassIndex.at(pzopt.PassIndex.SHORE, z, playerIndex, perPlayerData1.onScreenChunks); // pzopt: loops=L1
+                  for (int i = 0; i < pzoptChunks.size(); i++) { // pzopt: loops=L1
+                     IsoChunk chunk = pzoptChunks.get(i); // pzopt: loops=L1
                      if (z >= chunk.minLevel && z <= chunk.maxLevel) {
                         FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex);
                         if (renderLevels.isOnScreen(z)) {
@@ -8193,8 +8424,9 @@ public final class FBORenderCell {
             for (int z = 0; z <= maxZ; z++) {
                this.waterSquares.clear();
 
-               for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
-                  IsoChunk chunk = perPlayerData1.onScreenChunks.get(i);
+               ArrayList<IsoChunk> pzoptChunks = pzopt.PassIndex.at(pzopt.PassIndex.PUDDLES, z, playerIndex, perPlayerData1.onScreenChunks); // pzopt: loops=L1
+               for (int i = 0; i < pzoptChunks.size(); i++) { // pzopt: loops=L1
+                  IsoChunk chunk = pzoptChunks.get(i); // pzopt: loops=L1
                   if (z >= chunk.minLevel && z <= chunk.maxLevel) {
                      FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex);
                      if (renderLevels.isOnScreen(z)) {
@@ -8271,8 +8503,9 @@ public final class FBORenderCell {
             FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
             this.waterSquares.clear();
 
-            for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
-               IsoChunk chunk = perPlayerData1.onScreenChunks.get(i);
+            ArrayList<IsoChunk> pzoptChunks = pzopt.PassIndex.at(pzopt.PassIndex.PUDDLES, z, playerIndex, perPlayerData1.onScreenChunks); // pzopt: loops=L1
+            for (int i = 0; i < pzoptChunks.size(); i++) { // pzopt: loops=L1
+               IsoChunk chunk = pzoptChunks.get(i); // pzopt: loops=L1
                if (z >= chunk.minLevel && z <= chunk.maxLevel) {
                   FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex);
                   if (renderLevels.isOnScreen(z) && !renderLevels.getCachedSquares_Puddles(z).isEmpty()) {
@@ -8334,8 +8567,9 @@ public final class FBORenderCell {
       this.waterSquares.clear();
       if (pzopt.VisCull.splashIdle()) return; // pzopt: visSplashIdle, no rain for 600 frames: no level has a splash to advance or draw
 
-      for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
-         IsoChunk chunk = perPlayerData1.onScreenChunks.get(i);
+      ArrayList<IsoChunk> pzoptChunks = pzopt.PassIndex.at(pzopt.PassIndex.ONSCREEN, z, playerIndex, perPlayerData1.onScreenChunks); // pzopt: loops=L1
+      for (int i = 0; i < pzoptChunks.size(); i++) { // pzopt: loops=L1
+         IsoChunk chunk = pzoptChunks.get(i); // pzopt: loops=L1
          if (z >= chunk.minLevel && z <= chunk.maxLevel && chunk.getRenderLevels(playerIndex).isOnScreen(z)) {
             IsoChunkLevel levelData = chunk.getLevelData(z);
             if (pzopt.RainSplashes.enabled()) { // pzopt: same update without one Rand.NextBool per idle square per frame

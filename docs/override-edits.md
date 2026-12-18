@@ -10394,3 +10394,169 @@ pass, climbs to full brightness and drops back in one frame at the next pass (st
 90-120 km/h). With the key on, a vehicle that moved more than 0.3 squares over the last pass takes its light from where it
 stood when the pass landed and eases to it over a pass; slower ones keep the stock light. `devVehicleLight` writes
 `pzopt-vehiclelight.out` (drawn and stock ambient per frame, the floor light along the car's way per pass).
+
+## Loop pass, batch B-A, first round (2026-12-17, `loops`, default `none`)
+
+`loops=` takes `none`, `all` or a list of item ids (`pzopt.LoopAb`); each item can also alternate inside one run
+(`devGtAlternateKeys=loop:L6`). `devLoopCheck` computes the old answer too and counts differences (`pzopt.LoopCheck`). With an
+item off, its code path is the former one. Every item below gives the same results as before.
+
+- `FBORenderCell` (L1, L23): the per-level water, shore, puddle and rain splash passes and the corpse and item passes walk the
+  chunks `pzopt.PassIndex` listed for them after the frame's bakes, instead of every on-screen chunk at every level. The list is
+  a filter: the pass still reads the level's own square list.
+- `FBORenderCutaways` (L1, L11): the exterior-wall walk notes which chunks have sloped surfaces or walls at the player's level, so
+  the slope and occluded-room walks visit only those. The occluding-square walk clips a chunk against the occlusion grid once and
+  reads the square's flag before its position.
+- `UsingPlayerUpdateSystem`, `GameEntity` (new overrides, L2): every write of an entity's using player goes through one method that
+  counts the entities that have one; at zero the system's walk over all entities is skipped.
+- `IsoCell` (new override), `IsoWorld.sceneCullAnimals`, `pzopt.AnimalLosSnapshot` / `PlayerLosBatch` / `SchedulerClassify` (L3):
+  the cell's moving objects as an array with their kinds and the animals on their own (`pzopt.ObjectKinds`), rebuilt when the
+  object set changed. `IsoCell.IsBehindStuff` carries a decompiler fix (one exit, as in the jar).
+- `IsoGridSquare.getFloor`, `IsoObject.isAttachedAnimSprite` (L4): the square remembers the floor's sprite and compares the first
+  object's sprite with it before looking any property up; the list and its size are read once.
+- `FishSchoolManager` (L5): the fish points of a chunk are a 64-bit mask kept per chunk and seed; the splash walk and the noise walk
+  visit the set bits when no chum lies anywhere.
+- `IsoChunkLevel` (new override, L6): a mask of the live rain splash slots beside the frames, kept by `pzopt.RainSplashes`, which
+  finds the slot of the next start by its rank among the idle ones and advances and draws the live ones only. The same random draws.
+- `pzopt.TileBatch`, `pzopt.DrawRecorder` (L7, L8, L27, L28): the splice keeps the place of the last draw, depth state and other
+  state entry as it appends, so a merge or fold is decided without reading the entries in between; capacity, kinds and the post list
+  are looked at once per run of entries; the depth function found last is compared first; a state set once is not told to the cache again.
+- `LightingJNI.checkLights`, `IsoLightSource` (new override) (L9): the lamp list is copied under one lock and a lamp knows whether the
+  native holds it, so the stale-lamp walk is skipped when every lamp of the native was met.
+- `pzopt.UiDeps` (L12): a recorded render's validation plan is made once: repeated getters asked once, the frequent ones called directly.
+- `IsoCell.getGridSquare` / `getChunkForGridSquare`, `IsoChunkMap` (L13): one player and no server: one chunk map, one unsigned range
+  test per axis, the mid-scroll guard kept.
+- `IsoWorld.sceneCullZombies`, `ZombieGroup.update` (new override) (L14): the screen size, the player and the zombie list read once;
+  the members are moved up in place instead of one list removal per leaver.
+- `HelperFunctions` (new override, L15): each thread keeps up to 16 matrices of its own before it takes the shared locked stack.
+- `pzopt.PuddleCache` (L48): the 64 visibility flags of a level are packed eight bytes at a time.
+- `IsoWater` (new override, L61): the depths of a water square's four corners are worked out per axis (`pzopt.SquareDepth`), in the
+  helper's own order of float operations.
+
+## Loop pass, batch B-A, second round (2026-12-17)
+
+Same switch and rules as the first round. Every item gives the same results as before except X5 (see there) and the sign of a zero in X1. The ids X1 to X5 are
+items that the worklist did not name.
+
+- `BaseVehicle` (new override; X1, F5): a vehicle's body, part and wheel matrices are kept with the exact values they were made from
+  (`pzopt.VehicleXf`) and multiplied again only when one of them changed; parts placed on another part's model are worked out every
+  time. The models of a part are found through a map that is rebuilt when the vehicle's model list changes. Two decompiler fixes:
+  the four low-rider levels are read once per step, the blocked exit's two colours are set together, as in the jar.
+- `PolyPolyIntersect` (new override, L21): the corners of both polygons are read once per test, the same projections and compares.
+- `FBORenderCutaways` (D2): the points of interest are resolved once per check and kept as bit sets of the wall lines they cut
+  (`pzopt.SmallLines`), so a wall or a slope asks one bit. Check mode for L11 added (the game's walk on a copy of the grid).
+- `IsoCell`, `IsoChunkMap`, `IsoLightSource`, `IsoZombie`, `LightingJNI` (L33): small repeated lookups read once: the single
+  player's chunk map, the static updaters' list, the reanimated player, the loaded rectangle for the lamp and room-light tests.
+- `UIElement.update`, `UIManager.update` (L20, L24): no search for children to raise when none was asked for; the order of the
+  screen's elements is settled in one pass, and nothing is written when all of them already stand in place.
+- `KahluaThread` (H13): a table lookup that the table itself answers returns before the metatable loop; the loop is its own method.
+- `Coroutine` (L43): clearing call frames writes only the slots that hold something, and no call to grow the stack is made when it is long enough.
+- `AnimationPlayer` (L16, L31): the bone map between two skeletons and the parents' order are made once per skeleton
+  (`pzopt.BoneMaps`) and shared; the two passes that start a bone update are one, and the question whether any bone hangs on another
+  is asked once per character.
+- `AnimationMultiTrack`, `AnimationTrack` (L19): a character without a ragdoll track remembers it until any ragdoll track starts anywhere.
+- `IsoGridSquare` (L59, with the tree part of L4): a square's object lists know which kinds of objects they hold (`pzopt.ObjectList`,
+  an ArrayList that counts its changes), so the first tree, and the absence of doors, windows, window frames and thumpables, are
+  answered without a walk. With the item off the lists are plain ones.
+- `FBORenderCell` (L10): a ground level whose trees all stood baked and opaque at their last check, and which no see-through rule can
+  reach from where the player stands, is skipped as a whole; one player only. (X4): the stock of idle chunk textures is not asked
+  again while both sizes are known to be full.
+- `WorldSoundManager`, `IsoChunk` (X2): the clean-up of finished sounds visits the chunks that have a sound instead of all loaded ones.
+- `FBORenderChunkManager` (new override, X3): idle chunk textures go back to their stores in one pass with the same order; with nothing
+  of another player in the frame's map the removal pass is skipped.
+- `FBORenderShadows` (D1): a level's shadows are taken out of the list in one pass; the shared part of their matrix is made once, and a
+  depth that was worked out and never used is left out. (X5, not bit-exact): the corners are multiplied on the CPU and one draw takes
+  all shadows of a texture; positions can differ by float rounding, about 0.002 pixel.
+- `ActionStateContainer` (new override, L25): the second walk over a state's transitions runs only when the first one met a sub-state
+  transition or changed the state; a target name is known to be present from its first character.
+- `IsoWaterFlow` (new override, L18): the shore zones are sorted into map cells (`pzopt.ShoreZones`).
+- `PZArrayUtil` (new override, L22): plain array copies use the JVM's own copy.
+- Check mode for L14 (`IsoWorld`, `ZombieGroup`) and L27 (`pzopt.TileBatch`) added.
+
+## Loop pass, batch B-A, third round (2026-12-17)
+
+All behind the `loops` key (default `none`: every method then runs the game's own lines). New overrides made from Vineflower
+output: `BentFences`, `HairOutfitDefinitions`, `HairStyles`, `AchievementManager`, `CharacterTextures`, `MapObjects`,
+`ItemPickerJava`, `AnimalZone`, `IsoWaterGeometry`, `NatureTrees`, `NatureGeneric`, `VehicleParts`.
+
+- `FBORenderCell` (X6, D5): the question which layer an object is drawn in is answered by one method that asks the shared facts
+  (water under the square, the floor tests, the reasons to draw an object every frame, the wall side) once, in the game's order.
+  The four "has this square a door / window" walks stop at the first one found.
+- `BentFences` (L26): every fence kind keeps a map from tile name to the first bend stage that holds it; a kind whose stages have a
+  gap keeps the game's walk. The search for a fence piece on a square reads the wanted name once. Decompiler fix in the
+  damage step: the damage factor is read through the fence data as in the jar, not as a bare number.
+- `HairOutfitDefinitions` (L29): the definitions are kept by hair style and by outfit in their order, rebuilt after a reload or when
+  a list grew. The loops only see the definitions of the outfit asked for, so the random draws are the same ones.
+- `HairStyles`, `AchievementManager`, `CharacterTextures` (L56): a style's place per spelling (`pzopt.StyleNames`, outside the class
+  because the class is read from XML by its fields); the four achievements by name; a character texture's frame by its number.
+  `IsoGameCharacter.getPerkInfo` looks first at the place it found the perk at last.
+- `AnimationTrack` (L41): the search for the two key frames around a time looks at the next two frames, then halves the rest.
+- `IsoMovingObject.separate` (L30): for a zombie, a square whose characters are all clearly beyond both widths is left out before
+  the wall test. Anything that is not a character, or is near, goes through the game's walk.
+- `FMODSoundEmitter.isPlaying` (L32): an emitter with no sound answers before taking its lock.
+- `IsoGameCharacter` (A1, A2): the inventory walk remembers, place by place, which items have nothing to update and skips them while
+  the same item stands at the place. The walk that only calls empty render methods is left out when no Java mod is loaded.
+- `MapObjects` (L35): whether an object is still on its square is asked only after a callback of the same walk has run.
+- `ItemPickerJava` (L45): a loot entry keeps the item script its name resolves to. Entries are made anew with every world.
+- `AnimalZone` (L51): the pieces of an animal path and their lengths are kept as plain numbers.
+- `IsoWaterGeometry`, `IsoSprite` (L52): a sprite remembers the verdict of the shore tile name test for its name.
+- `ModelManager` (L53): the search for a free model slot starts at the first slot that can be free, and a character's slot is taken
+  from the character instead of searched for.
+- `NatureTrees`, `NatureGeneric` (L55): the tree kind or the grass object of a sprite name is looked up once per name.
+- `BaseVehicle.breakingObjects` (F1): an object outside the circle every test of this walk rejects by is passed over first.
+- `VehicleParts` (new override, F6, F2): a vehicle keeps its parts also by the number of the named part (`pzopt.PartIds`), written
+  where the map by name is written; a name that is no such id still asks the map. The update and engine walks keep the two Lua
+  function names of every part while the part script holds the same function map, and pass over parts with no device, light or
+  function. `BaseVehicle` answers the id question from there and names the tires of the usual wheels without making a string.
+- `IsoLightSwitch` (L38): the 17 squares around a switch are asked with the position read once and the cheaper question first.
+- `IsoChunk` (L36): a chunk with 16 or more room lights looks through the world's list once.
+- X1 (`pzopt.VehicleXf`), correction: the kept matrices are exact except the sign of a zero in the bottom row. The game takes the
+  chassis matrix from a pool and leaves the sign its last user put there, so its own answer varies the same way; no drawn position
+  depends on it. The check leaves out that sign and nothing else.
+- Corrections to the second round: `LightingJNI` reads the chunk map only when there is a room light and a map (a crash on the first
+  frames after loading); `PZArrayUtil` copies in one go only when the whole range is valid, so a bad range writes the same elements
+  and ends in the same error as before.
+
+## Loop pass, batch B-A, fourth round (2026-12-17)
+
+The rest of the per-frame batch and the first items of chunk arrival, each with its own id under `loops` (default `none`, which runs the
+game's code). With `devLoopCheck` the items compute the game's answer as well and count differences.
+
+- `ParameterInside` (new override, L37): the fill round the listener asks each square of its 16 by 16 grid once whether it is there, outside,
+  and lets sound through to the north and west. The kept answers live for one fill; the order of the fill is the game's.
+- `ParameterZoneWaterSide` (new override, L37): only the chunks near enough to change the answer, which ends at 40 squares, are measured.
+- `ParameterRoomTypeEx` (new override, L37): the room of a room tone is looked up only for a tone that stands in the listener's room or could
+  stand for its building.
+- `IsoWaterFlow` (L37): the shore test goes through the 45 offsets that can slow the river, nearest first, and ends at the first dry square.
+- `IsoObjectAnimations` (new override, L42): the matrix palette last used for a model, animation and time is found without the walk over the
+  list, from which nothing is ever removed.
+- `GameEntity`, `EngineEntityManager`, `EntityBucket` (the last two new, L44): an entity knows its place in the engine's array and in each
+  bucket's. A removal starts there if the entity still stands there, and otherwise searches as before; the last one moves up as before.
+- `CarController` (new override, L47): the nine chunks round a driven car are not walked when this frame's vehicle grid (`pzopt.VehicleNear`)
+  holds no other vehicle in them.
+- `IsoSpriteGrid` (new override) and `IsoSprite` (L57): a sprite keeps its place in the grid that asked last, together with a number that the
+  grid changes with every sprite it is given.
+- `IsoPlayer`, `IsoGridSquare` (L60): the loops over the directions use one array instead of a copy per call.
+- `MultiLuaJavaInvoker` (A5): the overload for the last two combinations of argument classes is kept; both matching passes look at nothing but
+  the classes. Adding an overload clears it.
+- `KahluaConverterManager` (A6): the converters asked for one Lua class and one Java class are kept as a list in the order of the walk over
+  classes and interfaces, until a converter is added.
+- `IsoZombie` (A7): the two sneak tables are one table by sprite name with a value per direction.
+- `ThumpAnimations` (new override, A8): the thump times of an animation node are read from its events once.
+- `FBORenderCutaways` (D3): the squares hidden by a wall are matched with all seen rooms in one walk instead of one walk per room. (D4): the
+  building test along a wall reads the level's squares of the wall's chunk directly (`IsoChunkMap` gives that array out).
+- `BaseVehicle` (F3): a wheel too far from a body to touch it is passed over before its model is searched.
+- `SurroundVehicle` (new override, F4): a zombie's place round a car is tried first where it was found last; the search runs when a blocked
+  place may still hold a zombie, because it also clears those. A car no zombie stands at is known without a walk.
+- `LightingJNI` (G15): whether a room is in the player's list of visible rooms is kept until the list is made again.
+- `IsoObject` (G17, approximate): an object that looked for a water source in this frame and found none with fluid does not look again in the same
+  frame. A source filled later in the same frame is seen one frame later.
+- `IsoChunk` (G1): the walk over 1,024 squares at a chunk's edges handed each to an empty method; it is left out.
+- `IsoGridSquare` (G6): the direction of puddles beside street lines is searched from the end, since the last line decides.
+- `IsoMetaChunk` (new override, G7): a zone's rectangle is tested before the list of zones already found.
+- `ErosionWorld` (new override, G9): the search for objects to replace is left out on squares that have no sprite of the kinds it looks for.
+- `ChunkUpdateTask` (new override, E6): the squares of a chunk are read from the level's array. `SquareUpdateTask` (new override, E5): the two
+  walks for fences that can bend are one, and only walls are looked up in the fence table.
+- `Basements` (new override, A16): the basements that reach into a chunk come from a table by chunk, in the list's order; it is made again
+  when the list changes.
+- Checks added to the third round: `IsoLightSwitch` (L38) compares with the game's walk, `VehicleParts` (F2) compares the kept clock.

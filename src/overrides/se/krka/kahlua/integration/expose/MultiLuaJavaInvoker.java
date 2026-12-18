@@ -24,6 +24,48 @@ public class MultiLuaJavaInvoker implements JavaFunction {
    private int pzoptHits; // pzopt: luaJavaFast
    private int pzoptMisses; // pzopt: luaJavaFast
 
+   /** pzopt: loops=A5, which overload the first two passes pick for a number of arguments of these classes: they look at nothing else. */
+   private record PzoptPick(Class<?>[] classes, int exact, int prims, LuaJavaInvoker invoker) { // pzopt: loops=A5
+   } // pzopt: loops=A5
+
+   private final PzoptPick[] pzoptPicks = new PzoptPick[2]; // the last two kinds of call // pzopt: loops=A5
+
+   private PzoptPick pzoptPick(LuaCallFrame callFrame, int nArguments) { // pzopt: loops=A5
+      for (int p = 0; p < 2; p++) { // pzopt: loops=A5
+         PzoptPick pick = this.pzoptPicks[p]; // pzopt: loops=A5
+         if (pick == null || pick.classes.length != nArguments) continue; // pzopt: loops=A5
+         int i = 0; // pzopt: loops=A5
+         for (; i < nArguments; i++) { // pzopt: loops=A5
+            Object o = callFrame.get(i); // pzopt: loops=A5
+            if ((o == null ? null : o.getClass()) != pick.classes[i]) break; // pzopt: loops=A5
+         } // pzopt: loops=A5
+         if (i == nArguments) { // pzopt: loops=A5
+            if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_A5, this.pzoptFind(callFrame, nArguments).invoker == pick.invoker); // pzopt: loops=A5
+            return pick; // pzopt: loops=A5
+         } // pzopt: loops=A5
+      } // pzopt: loops=A5
+      PzoptPick pick = this.pzoptFind(callFrame, nArguments); // pzopt: loops=A5
+      this.pzoptPicks[1] = this.pzoptPicks[0]; // pzopt: loops=A5
+      this.pzoptPicks[0] = pick; // pzopt: loops=A5
+      return pick; // pzopt: loops=A5
+   } // pzopt: loops=A5
+
+   private PzoptPick pzoptFind(LuaCallFrame callFrame, int nArguments) { // pzopt: loops=A5
+      Class<?>[] classes = new Class<?>[nArguments]; // pzopt: loops=A5
+      for (int i = 0; i < nArguments; i++) { // pzopt: loops=A5
+         Object o = callFrame.get(i); // pzopt: loops=A5
+         classes[i] = o == null ? null : o.getClass(); // pzopt: loops=A5
+      } // pzopt: loops=A5
+      int inS = this.invokers.size(); // pzopt: loops=A5
+      for (int n = 0; n < inS; n++) { // pzopt: loops=A5
+         if (this.invokers.get(n).matchesArgumentTypes(callFrame, nArguments)) return new PzoptPick(classes, n, inS, this.invokers.get(n)); // pzopt: loops=A5
+      } // pzopt: loops=A5
+      for (int n = 0; n < inS; n++) { // pzopt: loops=A5
+         if (this.invokers.get(n).matchesArgumentTypesOrPrimitives(callFrame, nArguments)) return new PzoptPick(classes, inS, n, this.invokers.get(n)); // pzopt: loops=A5
+      } // pzopt: loops=A5
+      return new PzoptPick(classes, inS, inS, null); // pzopt: loops=A5
+   } // pzopt: loops=A5
+
    public int call(LuaCallFrame callFrame, int nArguments) {
       if (pzopt.LuaJavaFast.ON && pzopt.LuaJavaFast.active() && this.pzoptMisses >= 0) { // pzopt: luaJavaFast
          int r = this.pzoptTryFast(callFrame, nArguments); // pzopt: luaJavaFast, -1 = the stock passes below
@@ -39,7 +81,8 @@ public class MultiLuaJavaInvoker implements JavaFunction {
       int inS = this.invokers.size();
       int best = -1;
 
-      for (int n = 0; n < inS; n++) {
+      PzoptPick pzoptPick = pzopt.LoopAb.on(pzopt.LoopAb.I_A5) ? this.pzoptPick(callFrame, nArguments) : null; // pzopt: loops=A5
+      for (int n = pzoptPick == null ? 0 : pzoptPick.exact; n < inS; n++) { // pzopt: loops=A5, from the one that matches on
          LuaJavaInvoker invoker = this.invokers.get(n);
          if (invoker.matchesArgumentTypes(callFrame, nArguments)) {
             methodArguments = invoker.prepareCall(callFrame, nArguments);
@@ -57,7 +100,7 @@ public class MultiLuaJavaInvoker implements JavaFunction {
       }
 
       if (best == -1) {
-         for (int n = 0; n < inS; n++) {
+         for (int n = pzoptPick == null ? 0 : pzoptPick.prims; n < inS; n++) { // pzopt: loops=A5
             LuaJavaInvoker invoker = this.invokers.get(n);
             if (invoker.matchesArgumentTypesOrPrimitives(callFrame, nArguments)) {
                methodArguments = invoker.prepareCall(callFrame, nArguments);
@@ -105,6 +148,10 @@ public class MultiLuaJavaInvoker implements JavaFunction {
     * needs its stock path (then the stock passes run from the start: nothing was changed).
     */
    private int pzoptTryFast(LuaCallFrame callFrame, int nArguments) { // pzopt: luaJavaFast
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_A5)) { // pzopt: loops=A5
+         LuaJavaInvoker pick = this.pzoptPick(callFrame, nArguments).invoker; // pzopt: loops=A5
+         return pick == null ? -1 : pick.pzoptTryFast(callFrame, nArguments); // pzopt: loops=A5
+      } // pzopt: loops=A5
       int inS = this.invokers.size(); // pzopt: luaJavaFast
       for (int n = 0; n < inS; n++) { // pzopt: luaJavaFast
          LuaJavaInvoker invoker = this.invokers.get(n); // pzopt: luaJavaFast
@@ -172,6 +219,7 @@ public class MultiLuaJavaInvoker implements JavaFunction {
       if (!this.invokers.contains(invoker)) {
          this.invokers.add(invoker);
          Collections.sort(this.invokers, COMPARATOR);
+         this.pzoptPicks[0] = this.pzoptPicks[1] = null; // pzopt: loops=A5
       }
    }
 

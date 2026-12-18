@@ -452,6 +452,24 @@ public class IsoLightSwitch extends IsoObject {
          ? this.isBuildingSquare(this.square) || this.hasFasciaAdjacentToBuildingSquare(this.square) || this.streetLight
          : this.square.haveElectricity();
       if (!electricityAround && this.getCell() != null) {
+         int pzoptPowered = -1; // pzopt: loops=L38
+         pzoptOnce: // pzopt: loops=L38
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_L38)) { // pzopt: loops=L38
+            IsoCell cell = this.getCell(); // pzopt: loops=L38
+            int x = this.getSquare().getX(), y = this.getSquare().getY(), z = this.getSquare().getZ(); // pzopt: loops=L38
+            for (int dz = 0; dz >= -1 && z + dz >= -32; dz--) { // pzopt: loops=L38
+               for (int at = 0; at < 9; at++) { // pzopt: loops=L38
+                  IsoGridSquare gs = at == 4 && dz == 0 ? null : cell.getGridSquare(x + at / 3 - 1, y + at % 3 - 1, z + dz); // pzopt: loops=L38
+                  if (gs != null && (gs.haveElectricity() || isPreElecShut && (this.isBuildingSquare(gs) || this.hasFasciaAdjacentToBuildingSquare(gs)))) { // pzopt: loops=L38
+                     if (!pzopt.LoopCheck.ON) return true; // pzopt: loops=L38
+                     pzoptPowered = 1; // pzopt: loops=L38
+                     break pzoptOnce; // pzopt: loops=L38
+                  } // pzopt: loops=L38
+               } // pzopt: loops=L38
+            } // pzopt: loops=L38
+            if (!pzopt.LoopCheck.ON) return false; // pzopt: loops=L38
+            pzoptPowered = 0; // pzopt: loops=L38
+         } // pzopt: loops=L38
          for (int dz = 0; dz >= -1 && this.getSquare().getZ() + dz >= -32; dz--) {
             for (int dx = -1; dx < 2; dx++) {
                for (int dy = -1; dy < 2; dy++) {
@@ -459,10 +477,12 @@ public class IsoLightSwitch extends IsoObject {
                      IsoGridSquare gs = this.getCell().getGridSquare(this.getSquare().getX() + dx, this.getSquare().getY() + dy, this.getSquare().getZ() + dz);
                      if (gs != null) {
                         if (isPreElecShut && (this.isBuildingSquare(gs) || this.hasFasciaAdjacentToBuildingSquare(gs))) {
+                           if (pzoptPowered >= 0) pzopt.LoopCheck.count(pzopt.LoopAb.I_L38, pzoptPowered == 1); // pzopt: devLoopCheck
                            return true;
                         }
 
                         if (gs.haveElectricity()) {
+                           if (pzoptPowered >= 0) pzopt.LoopCheck.count(pzopt.LoopAb.I_L38, pzoptPowered == 1); // pzopt: devLoopCheck
                            return true;
                         }
                      }
@@ -470,6 +490,7 @@ public class IsoLightSwitch extends IsoObject {
                }
             }
          }
+         if (pzoptPowered >= 0) pzopt.LoopCheck.count(pzopt.LoopAb.I_L38, pzoptPowered == 0); // pzopt: devLoopCheck
       }
 
       return electricityAround;

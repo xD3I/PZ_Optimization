@@ -313,11 +313,11 @@ public final class IsoGridSquare {
    public Zone zone;
    private final ArrayList<IsoMovingObject> staticMovingObjects = new ArrayList<>(0);
    private final ArrayList<IsoMovingObject> movingObjects = new ArrayList<>(0);
-   protected final List<IsoObject> objects = new ArrayList<>(2);
+   protected final List<IsoObject> objects = pzopt.LoopAb.L59 ? new pzopt.ObjectList(2) : new ArrayList<>(2); // pzopt: loops=L59
    private final ArrayList<IsoWorldInventoryObject> worldObjects = new ArrayList<>();
    public long hasTypes;
    private final PropertyContainer properties = new PropertyContainer();
-   private final List<IsoObject> specialObjects = new ArrayList<>(0);
+   private final List<IsoObject> specialObjects = pzopt.LoopAb.L59 ? new pzopt.ObjectList(0) : new ArrayList<>(0); // pzopt: loops=L59
    public boolean haveRoof;
    private boolean burntOut;
    private boolean hasFlies;
@@ -511,11 +511,25 @@ public final class IsoGridSquare {
          : this.playerIsDissolvedFlags[playerIndex];
    }
 
+   /** pzopt: loops=L59, no object of that class in the list (ObjectList keeps the kinds it holds). */
+   private static boolean pzoptWithout(List<IsoObject> list, Class<?> c) { // pzopt: loops=L59
+      boolean none = ((pzopt.ObjectList)list).without(c); // pzopt: loops=L59
+      if (pzopt.LoopCheck.ON && none) { // pzopt: loops=L59
+         boolean any = false; // pzopt: loops=L59
+         for (int i = 0; i < list.size(); i++) any |= c.isInstance(list.get(i)); // pzopt: loops=L59
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_L59, !any); // pzopt: loops=L59
+      } // pzopt: loops=L59
+      return none; // pzopt: loops=L59
+   } // pzopt: loops=L59
+
    public <T> T findObject(Class<? extends T> returnType) {
       return this.findObject(returnType, (var0, var1x) -> true, null);
    }
 
    public <T, U> T findObject(Class<? extends T> returnType, BiPredicate<T, U> checkPredicate, U comparisonParam) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L59) && returnType != IsoObject.class && pzoptWithout(this.objects, returnType)) { // pzopt: loops=L59
+         return null; // pzopt: loops=L59
+      } // pzopt: loops=L59
       for (int i = 0; i < this.objects.size(); i++) {
          IsoObject object = this.objects.get(i);
          T objectOfType;
@@ -532,6 +546,9 @@ public final class IsoGridSquare {
    }
 
    public <T, U> T findSpecialObject(Class<? extends T> returnType, BiPredicate<T, U> checkPredicate, U comparisonParam) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L59) && pzoptWithout(this.specialObjects, returnType)) { // pzopt: loops=L59
+         return null; // pzopt: loops=L59
+      } // pzopt: loops=L59
       for (IsoObject object : this.specialObjects) {
          T objectOfType;
          if ((objectOfType = (T)Type.tryCastTo(object, returnType)) != null && checkPredicate.test(objectOfType, comparisonParam)) {
@@ -1088,6 +1105,9 @@ public final class IsoGridSquare {
    }
 
    public boolean hasBlockedDoor(GridSquareEdgeFacingDirection facingDirection) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L59) && pzoptWithout(this.objects, IsoDoor.class) && pzoptWithout(this.objects, IsoThumpable.class)) { // pzopt: loops=L59
+         return false; // pzopt: loops=L59
+      } // pzopt: loops=L59
       return this.findObject(IsoObject.class, IsoGridSquare::isBlockedDoor, facingDirection) != null;
    }
 
@@ -2822,6 +2842,15 @@ public final class IsoGridSquare {
    }
 
    public IsoTree getTree() {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L59)) { // pzopt: loops=L59
+         IsoTree kept = ((pzopt.ObjectList)this.objects).tree(); // pzopt: loops=L59
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=L59
+            IsoTree first = null; // pzopt: loops=L59
+            for (int i = this.objects.size() - 1; i >= 0; i--) if (this.objects.get(i) instanceof IsoTree t) first = t; // pzopt: loops=L59
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_L59, kept == first); // pzopt: loops=L59
+         } // pzopt: loops=L59
+         return kept; // pzopt: loops=L59
+      } // pzopt: loops=L59
       for (int i = 0; i < this.objects.size(); i++) {
          if (this.objects.get(i) instanceof IsoTree tree) {
             return tree;
@@ -4098,7 +4127,8 @@ public final class IsoGridSquare {
    }
 
    private IsoObject getSpecialSolid() {
-      for (int n = 0; n < this.specialObjects.size(); n++) {
+      boolean pzoptNone = pzopt.LoopAb.on(pzopt.LoopAb.I_L59) && pzoptWithout(this.specialObjects, IsoThumpable.class); // pzopt: loops=L59
+      for (int n = 0; !pzoptNone && n < this.specialObjects.size(); n++) { // pzopt: loops=L59
          IsoObject special = this.specialObjects.get(n);
          if (special instanceof IsoThumpable thump && !thump.isStairs() && thump.isThumpable() && thump.isBlockAllTheSquare()) {
             if (!thump.getProperties().has(IsoFlagType.solidtrans) || !this.isAdjacentToWindow() && !this.isAdjacentToHoppable()) {
@@ -4705,6 +4735,28 @@ public final class IsoGridSquare {
       return null;
    }
 
+   private IsoObject pzoptGetFloor() { // pzopt: loops=L4
+      List<IsoObject> list = this.objects; // pzopt: loops=L4
+      int size = list.size(); // pzopt: loops=L4
+      if (size == 0) { // pzopt: loops=L4
+         return null; // pzopt: loops=L4
+      } // pzopt: loops=L4
+      IsoObject first = list.get(0); // pzopt: loops=L4
+      IsoSprite sprite = first.sprite; // pzopt: loops=L4
+      if (sprite != null && sprite == this.pzoptFloorSprite) { // pzopt: loops=L4
+         if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_L4, first.hasProperty(IsoFlagType.solidfloor)); // pzopt: devLoopCheck
+         return first; // pzopt: loops=L4
+      } // pzopt: loops=L4
+      for (int n = 0; n < size; n++) { // pzopt: loops=L4
+         IsoObject obj = n == 0 ? first : list.get(n); // pzopt: loops=L4
+         if (obj.hasProperty(IsoFlagType.solidfloor)) { // pzopt: loops=L4
+            if (n == 0) this.pzoptFloorSprite = sprite; // pzopt: loops=L4
+            return obj; // pzopt: loops=L4
+         } // pzopt: loops=L4
+      } // pzopt: loops=L4
+      return null; // pzopt: loops=L4
+   } // pzopt: loops=L4
+
    public IsoObject getWallExcludingObject(boolean bNorth, IsoObject exclude) {
       for (int n = 0; n < this.objects.size(); n++) {
          IsoObject obj = this.objects.get(n);
@@ -4770,7 +4822,16 @@ public final class IsoGridSquare {
       return null;
    }
 
+   // pzopt: loops=L4. The sprite of the last object getFloor found first in the list. A sprite that was a solid floor stays one
+   // (nothing in the game clears that flag on a sprite), so an object at index 0 that still shows this sprite is the answer,
+   // and the sprite, its property container and the flags are not read. The list and the object are read every time, so a
+   // change of either is seen, whoever made it. One reference, compared only: safe from any thread.
+   private IsoSprite pzoptFloorSprite; // pzopt: loops=L4
+
    public IsoObject getFloor() {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L4)) { // pzopt: loops=L4
+         return this.pzoptGetFloor(); // pzopt: loops=L4
+      } // pzopt: loops=L4
       for (int n = 0; n < this.objects.size(); n++) {
          IsoObject obj = this.objects.get(n);
          if (obj.hasProperty(IsoFlagType.solidfloor)) {
@@ -9669,11 +9730,43 @@ public final class IsoGridSquare {
       return type;
    }
 
+   /** pzopt: loops=G6, 4 or 2 for a street line that turns the puddle's flow, 0 for any other sprite. */
+   private static int pzoptPuddleLine(String name) { // pzopt: loops=G6
+      if (name == null) return 0; // pzopt: loops=G6
+      int n = name.length(); // pzopt: loops=G6
+      if (n < 24 || n > 25 || !name.startsWith("street_trafficlines_01_")) return 0; // pzopt: loops=G6
+      int number = name.charAt(23) - '0'; // pzopt: loops=G6
+      if (n == 25) number = number * 10 + name.charAt(24) - '0'; // pzopt: loops=G6
+      return switch (number) { // pzopt: loops=G6
+         case 2, 6 -> n == 24 ? 4 : 0; // pzopt: loops=G6
+         case 22, 32 -> 4; // pzopt: loops=G6
+         case 0, 4 -> n == 24 ? 2 : 0; // pzopt: loops=G6
+         case 16 -> 2; // pzopt: loops=G6
+         default -> 0; // pzopt: loops=G6
+      }; // pzopt: loops=G6
+   } // pzopt: loops=G6
+
+   /** pzopt: loops=G6, getPuddlesDir of a square in no room: the last line of the walk decides, so it starts there. */
+   private int pzoptPuddlesDir() { // pzopt: loops=G6
+      List<IsoObject> list = this.getObjects(); // pzopt: loops=G6
+      for (int i = list.size() - 1; i >= 0; i--) { // pzopt: loops=G6
+         var attached = list.get(i).attachedAnimSprite; // pzopt: loops=G6
+         if (attached == null) continue; // pzopt: loops=G6
+         for (int j = attached.size() - 1; j >= 0; j--) { // pzopt: loops=G6
+            int dir = pzoptPuddleLine(attached.get(j).parentSprite.name); // pzopt: loops=G6
+            if (dir != 0) return dir; // pzopt: loops=G6
+         } // pzopt: loops=G6
+      } // pzopt: loops=G6
+      return 8; // pzopt: loops=G6
+   } // pzopt: loops=G6
+
    public int getPuddlesDir() {
       byte dir = 8;
       if (this.isInARoom()) {
          return 1;
       }
+      boolean pzoptBack = pzopt.LoopAb.on(pzopt.LoopAb.I_G6); // pzopt: loops=G6
+      if (pzoptBack && !pzopt.LoopCheck.ON) return this.pzoptPuddlesDir(); // pzopt: loops=G6
 
       for (int i = 0; i < this.getObjects().size(); i++) {
          IsoObject obj = this.getObjects().get(i);
@@ -9698,6 +9791,7 @@ public final class IsoGridSquare {
          }
       }
 
+      if (pzoptBack) pzopt.LoopCheck.count(pzopt.LoopAb.I_G6, dir == this.pzoptPuddlesDir()); // pzopt: loops=G6
       return dir;
    }
 
@@ -11504,7 +11598,7 @@ public final class IsoGridSquare {
    }
 
    public IsoObject getLadderUnder() {
-      for (IsoDirections direction : IsoDirections.values()) {
+      for (IsoDirections direction : pzopt.LoopAb.on(pzopt.LoopAb.I_L60) ? DIRECTIONS : IsoDirections.values()) { // pzopt: loops=L60
          IsoGridSquare adjacentSquare = this.getAdjacentSquare(direction);
          if (adjacentSquare != null) {
             IsoGridSquare squareBelow = adjacentSquare.getSquareBelow();

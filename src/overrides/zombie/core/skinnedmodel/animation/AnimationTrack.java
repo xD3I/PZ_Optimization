@@ -45,6 +45,7 @@ public final class AnimationTrack extends PooledObject {
    public AnimationClip currentClip;
    public int priority;
    private boolean isRagdollFirstFrame;
+   static final java.util.concurrent.atomic.AtomicInteger pzoptRagdollStarts = new java.util.concurrent.atomic.AtomicInteger(); // pzopt: loops=L19, moves whenever any track becomes a ragdoll track
    public float ragdollStartTime;
    public float ragdollMaxTime = 5.0F;
    private float currentTimeValue;
@@ -209,6 +210,29 @@ public final class AnimationTrack extends PooledObject {
       }
 
       result.clear();
+
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L41) && numFrames - startIdx > 4) { // pzopt: loops=L41
+         int lo = startIdx + 1, hi = numFrames - 1; // pzopt: loops=L41
+         if (boneFrames[lo].time < time && boneFrames[++lo].time < time) { // pzopt: loops=L41
+            for (lo++; lo < hi; ) { // pzopt: loops=L41
+               int mid = (lo + hi) >>> 1; // pzopt: loops=L41
+               if (boneFrames[mid].time < time) lo = mid + 1; // pzopt: loops=L41
+               else hi = mid; // pzopt: loops=L41
+            } // pzopt: loops=L41
+         } // pzopt: loops=L41
+         if (boneFrames[lo - 1].time <= time && time <= boneFrames[lo].time) { // pzopt: loops=L41
+            if (pzopt.LoopCheck.ON) { // pzopt: loops=L41
+               int idx = startIdx; // pzopt: loops=L41
+               while (idx < numFrames - 1 && !(boneFrames[idx].time <= time && time <= boneFrames[idx + 1].time)) idx++; // pzopt: loops=L41
+               pzopt.LoopCheck.count(pzopt.LoopAb.I_L41, idx == lo - 1); // pzopt: loops=L41
+            } // pzopt: loops=L41
+            result.fromIdx = lo - 1; // pzopt: loops=L41
+            result.toIdx = lo; // pzopt: loops=L41
+            result.from = boneFrames[lo - 1]; // pzopt: loops=L41
+            result.to = boneFrames[lo]; // pzopt: loops=L41
+            return result; // pzopt: loops=L41
+         } // pzopt: loops=L41
+      } // pzopt: loops=L41
 
       for (int idx = startIdx; idx < numFrames - 1; idx++) {
          Keyframe kcurr = boneFrames[idx];
@@ -639,6 +663,7 @@ public final class AnimationTrack extends PooledObject {
       this.isPlaying = true;
       this.looping = loop;
       this.currentClip = clip;
+      if (clip.isRagdoll) pzoptRagdollStarts.incrementAndGet(); // pzopt: loops=L19
       this.isRagdollFirstFrame = this.isRagdoll();
       this.ragdollMaxTime = ragdollMaxTime;
    }
@@ -826,6 +851,7 @@ public final class AnimationTrack extends PooledObject {
       AnimationTrack newTrack = allocator.get();
       newTrack.isPlaying = source.isPlaying;
       newTrack.currentClip = source.currentClip;
+      if (newTrack.isRagdoll()) pzoptRagdollStarts.incrementAndGet(); // pzopt: loops=L19
       newTrack.priority = source.priority;
       newTrack.isRagdollFirstFrame = source.isRagdollFirstFrame;
       newTrack.currentTimeValue = source.currentTimeValue;

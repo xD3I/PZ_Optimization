@@ -227,6 +227,117 @@ public final class FBORenderCutaways {
       return bForceCutawayUpdate;
    }
 
+   // pzopt: loops=L1. checkExteriorWalls walks every on-screen chunk and runs first; it notes the chunks that have sloped
+   // surfaces or walls on the player's level (after it brought their lists up to date), and the two checks right after it
+   // walk only those. Only a chunk's own recreate changes its lists, so a note stays true until the checks ran.
+   private final ArrayList<IsoChunk> pzoptSlopeChunks = new ArrayList<>(); // pzopt: loops=L1
+   private final ArrayList<IsoChunk> pzoptWallChunks = new ArrayList<>(); // pzopt: loops=L1
+   private ArrayList<IsoChunk> pzoptNotedFor; // pzopt: loops=L1, the chunk list the notes were made from (null: none)
+   private int pzoptNotedFrame = -1; // pzopt: loops=L1
+   private int pzoptNotedZ; // pzopt: loops=L1
+
+   private void pzoptNote(IsoChunk chunk, FBORenderCutaways.ChunkLevelData data) { // pzopt: loops=L1
+      if (!data.slopedSurfaces.isEmpty()) this.pzoptSlopeChunks.add(chunk); // pzopt: loops=L1
+      if (!data.allWalls.isEmpty()) this.pzoptWallChunks.add(chunk); // pzopt: loops=L1
+   } // pzopt: loops=L1
+
+   /** pzopt: loops=L1, the noted chunks in place of all of them when the notes are this frame's, for this list and level. */
+   private ArrayList<IsoChunk> pzoptNoted(ArrayList<IsoChunk> all, ArrayList<IsoChunk> noted, int z, boolean slopes) { // pzopt: loops=L1
+      if (!pzopt.LoopAb.on(pzopt.LoopAb.I_L1) || this.pzoptNotedFor != all || this.pzoptNotedFrame != IsoCamera.frameState.frameCount || this.pzoptNotedZ != z) { // pzopt: loops=L1
+         return all; // pzopt: loops=L1
+      } // pzopt: loops=L1
+      if (pzopt.LoopCheck.ON) { // pzopt: devLoopCheck
+         int c = 0; // pzopt: devLoopCheck
+         boolean same = true; // pzopt: devLoopCheck
+         for (int i = 0; i < all.size(); i++) { // pzopt: devLoopCheck
+            IsoChunk chunk = all.get(i); // pzopt: devLoopCheck
+            if (chunk.getRenderLevels(IsoCamera.frameState.playerIndex).isOnScreen(z)) { // pzopt: devLoopCheck
+               FBORenderCutaways.ChunkLevelData d = chunk.getCutawayData().getDataForLevel(z); // pzopt: devLoopCheck
+               if (!(slopes ? d.slopedSurfaces : d.allWalls).isEmpty()) same &= c < noted.size() && noted.get(c++) == chunk; // pzopt: devLoopCheck
+            } // pzopt: devLoopCheck
+         } // pzopt: devLoopCheck
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_L1, same && c == noted.size()); // pzopt: devLoopCheck
+      } // pzopt: devLoopCheck
+      return noted; // pzopt: loops=L1
+   } // pzopt: loops=L1
+
+   private final PzoptPoi pzoptPoi = new PzoptPoi(); // pzopt: loops=D2
+
+   /**
+    * pzopt: loops=D2. The points of interest of one check, each looked up and asked for its visibility once, at the first wall.
+    * A wall is cut when a visible point lies up to 6 (3 for the later points) squares behind its line, whatever its place
+    * along the line, so the answer for a wall is one bit per line coordinate.
+    */
+   private static final class PzoptPoi { // pzopt: loops=D2
+      private final int[] px = new int[64], py = new int[64], range = new int[64]; // pzopt: loops=D2
+      private final pzopt.SmallLines lines = new pzopt.SmallLines(); // pzopt: loops=D2
+      private ArrayList<FBORenderCutaways.PointOfInterest> points; // pzopt: loops=D2
+      private boolean ready, onSlope, slopeKnown; // pzopt: loops=D2
+      private int n; // pzopt: loops=D2
+
+      PzoptPoi begin(ArrayList<FBORenderCutaways.PointOfInterest> points) { // pzopt: loops=D2
+         if (points.size() > 64) { // pzopt: loops=D2
+            return null; // pzopt: loops=D2
+         } // pzopt: loops=D2
+         this.points = points; // pzopt: loops=D2
+         this.ready = false; // pzopt: loops=D2
+         this.slopeKnown = false; // pzopt: loops=D2
+         return this; // pzopt: loops=D2
+      } // pzopt: loops=D2
+
+      private void build() { // pzopt: loops=D2
+         this.ready = true; // pzopt: loops=D2
+         int max = IsoCamera.frameState.playerIndex == 0 && IsoPlayer.players[0].isAiming() ? 2 : 1; // pzopt: loops=D2
+         this.n = 0; // pzopt: loops=D2
+         this.lines.clear(); // pzopt: loops=D2
+         for (int i = 0; i < this.points.size(); i++) { // pzopt: loops=D2
+            IsoGridSquare square = this.points.get(i).getSquare(); // pzopt: loops=D2
+            if (square != null && square.isCanSee(IsoCamera.frameState.playerIndex)) { // pzopt: loops=D2
+               int r = i >= max ? 3 : 6; // pzopt: loops=D2
+               this.px[this.n] = square.x; // pzopt: loops=D2
+               this.py[this.n] = square.y; // pzopt: loops=D2
+               this.range[this.n++] = r; // pzopt: loops=D2
+               this.lines.add(square.x, square.y, r); // pzopt: loops=D2
+            } // pzopt: loops=D2
+         } // pzopt: loops=D2
+      } // pzopt: loops=D2
+
+      boolean fence(boolean horizontal, int line, FBORenderCutaways.CutawayWall wall) { // pzopt: loops=D2
+         if (!this.ready) { // pzopt: loops=D2
+            this.build(); // pzopt: loops=D2
+         } // pzopt: loops=D2
+         boolean cut = horizontal ? this.lines.hasY(line) : this.lines.hasX(line); // pzopt: loops=D2
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=D2
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_D2, cut == wall.shouldCutawayFence()); // pzopt: loops=D2
+         } // pzopt: loops=D2
+         return cut; // pzopt: loops=D2
+      } // pzopt: loops=D2
+
+      boolean slope(FBORenderCutaways.SlopedSurface s) { // pzopt: loops=D2
+         if (!this.slopeKnown) { // pzopt: loops=D2
+            this.slopeKnown = true; // pzopt: loops=D2
+            this.onSlope = IsoCamera.frameState.camCharacterSquare != null && IsoCamera.frameState.camCharacterSquare.hasSlopedSurface(); // pzopt: loops=D2
+         } // pzopt: loops=D2
+         boolean cut = false; // pzopt: loops=D2
+         if (!this.onSlope) { // pzopt: loops=D2
+            if (!this.ready) { // pzopt: loops=D2
+               this.build(); // pzopt: loops=D2
+            } // pzopt: loops=D2
+            boolean horizontal = s.isHorizontal(); // pzopt: loops=D2
+            if (horizontal ? this.lines.hasY(s.y1) : this.lines.hasX(s.x1)) { // pzopt: loops=D2
+               cut = horizontal; // pzopt: loops=D2
+               for (int i = 0; !cut && i < this.n; i++) { // pzopt: loops=D2
+                  cut = this.px[i] < s.x1 && this.px[i] >= s.x1 - this.range[i] && this.py[i] >= s.y1 && this.py[i] < s.y2; // pzopt: loops=D2
+               } // pzopt: loops=D2
+            } // pzopt: loops=D2
+         } // pzopt: loops=D2
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=D2
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_D2, cut == s.shouldCutaway()); // pzopt: loops=D2
+         } // pzopt: loops=D2
+         return cut; // pzopt: loops=D2
+      } // pzopt: loops=D2
+   } // pzopt: loops=D2
+
    public boolean checkExteriorWalls(ArrayList<IsoChunk> onScreenChunks) {
       IsoGridSquare camCharacterSquare = IsoCamera.frameState.camCharacterSquare;
       if (camCharacterSquare == null) {
@@ -237,6 +348,15 @@ public final class FBORenderCutaways {
       int z = PZMath.fastfloor(IsoCamera.frameState.camCharacterZ);
       float zoom = Core.getInstance().getZoom(playerIndex);
       boolean bForceCutawayUpdate = false;
+      boolean pzoptNote = pzopt.LoopAb.on(pzopt.LoopAb.I_L1); // pzopt: loops=L1
+      PzoptPoi pzoptPoi = pzopt.LoopAb.on(pzopt.LoopAb.I_D2) ? this.pzoptPoi.begin(this.pointOfInterest) : null; // pzopt: loops=D2
+      if (pzoptNote) { // pzopt: loops=L1
+         this.pzoptSlopeChunks.clear(); // pzopt: loops=L1
+         this.pzoptWallChunks.clear(); // pzopt: loops=L1
+         this.pzoptNotedFor = onScreenChunks; // pzopt: loops=L1
+         this.pzoptNotedFrame = IsoCamera.frameState.frameCount; // pzopt: loops=L1
+         this.pzoptNotedZ = z; // pzopt: loops=L1
+      } // pzopt: loops=L1
 
       for (int i = 0; i < onScreenChunks.size(); i++) {
          IsoChunk chunk = onScreenChunks.get(i);
@@ -245,6 +365,7 @@ public final class FBORenderCutaways {
             FBORenderCutaways.ChunkLevelData chunkLevelData = chunk.getCutawayData().getDataForLevel(z);
             if (chunkLevelData.adjacentChunkLoadedCounter != chunk.adjacentChunkLoadedCounter
                   && pzopt.ZoomRetain.waiting(chunk, playerIndex, renderLevels.getMinLevel(z))) {
+               if (pzoptNote) this.pzoptNote(chunk, chunkLevelData); // pzopt: loops=L1
                continue; // pzopt: zoomRetain, the level pair waits for the zoom plan; its walls are recreated in the frame it bakes
             }
             if (chunkLevelData.adjacentChunkLoadedCounter != chunk.adjacentChunkLoadedCounter) {
@@ -271,13 +392,14 @@ public final class FBORenderCutaways {
                }
             }
 
+            if (pzoptNote) this.pzoptNote(chunk, chunkLevelData); // pzopt: loops=L1
             bForceCutawayUpdate |= this.checkOrphanStructures(playerIndex, chunk);
             if (!chunkLevelData.exteriorWalls.isEmpty()) {
                boolean bInvalidate = false;
 
                for (int j = 0; j < chunkLevelData.exteriorWalls.size(); j++) {
                   FBORenderCutaways.CutawayWall wall = chunkLevelData.exteriorWalls.get(j);
-                  if (wall.shouldCutawayFence()) {
+                  if (pzoptPoi != null ? pzoptPoi.fence(wall.isHorizontal(), wall.isHorizontal() ? wall.y1 : wall.x1, wall) : wall.shouldCutawayFence()) { // pzopt: loops=D2
                      if (!wall.isPlayerInRange(playerIndex, FBORenderCutaways.PlayerInRange.True)) {
                         wall.setPlayerInRange(playerIndex, FBORenderCutaways.PlayerInRange.True);
                         wall.setPlayerCutawayFlag(playerIndex, true);
@@ -309,6 +431,8 @@ public final class FBORenderCutaways {
       int playerIndex = IsoCamera.frameState.playerIndex;
       int z = PZMath.fastfloor(IsoCamera.frameState.camCharacterZ);
       boolean bForceCutawayUpdate = false;
+      onScreenChunks = this.pzoptNoted(onScreenChunks, this.pzoptSlopeChunks, z, true); // pzopt: loops=L1
+      PzoptPoi pzoptPoi = pzopt.LoopAb.on(pzopt.LoopAb.I_D2) ? this.pzoptPoi.begin(this.pointOfInterest) : null; // pzopt: loops=D2
 
       for (int i = 0; i < onScreenChunks.size(); i++) {
          IsoChunk chunk = onScreenChunks.get(i);
@@ -320,7 +444,7 @@ public final class FBORenderCutaways {
 
                for (int j = 0; j < chunkLevelData.slopedSurfaces.size(); j++) {
                   FBORenderCutaways.SlopedSurface slopedSurface = chunkLevelData.slopedSurfaces.get(j);
-                  if (slopedSurface.shouldCutaway()) {
+                  if (pzoptPoi != null ? pzoptPoi.slope(slopedSurface) : slopedSurface.shouldCutaway()) { // pzopt: loops=D2
                      if (!slopedSurface.isPlayerInRange(playerIndex, FBORenderCutaways.PlayerInRange.True)) {
                         slopedSurface.setPlayerInRange(playerIndex, FBORenderCutaways.PlayerInRange.True);
                         slopedSurface.setPlayerCutawayFlag(playerIndex, true);
@@ -363,6 +487,7 @@ public final class FBORenderCutaways {
       perPlayerData1.checkSquare = camCharacterSquare;
       int z = PZMath.fastfloor(IsoCamera.frameState.camCharacterZ);
       boolean bForceCutawayUpdate = false;
+      onScreenChunks = this.pzoptNoted(onScreenChunks, this.pzoptWallChunks, z, false); // pzopt: loops=L1
 
       for (int i = 0; i < onScreenChunks.size(); i++) {
          IsoChunk chunk = onScreenChunks.get(i);
@@ -1294,7 +1419,70 @@ public final class FBORenderCutaways {
          }
       }
 
+      /**
+       * pzopt: loops=L11. calculateOccludingSquares over the part of the chunk inside the grid only: a chunk outside it is
+       * one comparison, and a square is looked at only when its render flag (a byte array) is set.
+       */
+      private boolean pzoptOccludingSquares(int playerIndex, int occludedX1, int occludedY1, int occludedX2, int occludedY2, int[] occludedGrid) { // pzopt: loops=L11
+         long occludingOld = this.occludingSquares[playerIndex]; // pzopt: loops=L11
+         IsoChunk chunk = this.levelsData.chunk; // pzopt: loops=L11
+         int level = this.level; // pzopt: loops=L11
+         int x0 = chunk.wx * 8 - level * 3 - occludedX1; // pzopt: loops=L11, the grid column of the chunk's first one
+         int y0 = chunk.wy * 8 - level * 3 - occludedY1; // pzopt: loops=L11
+         int xa = Math.max(0, -x0); // pzopt: loops=L11
+         int xb = Math.min(7, occludedX2 - occludedX1 - x0); // pzopt: loops=L11
+         int ya = Math.max(0, -y0); // pzopt: loops=L11
+         int yb = Math.min(7, occludedY2 - occludedY1 - y0); // pzopt: loops=L11
+         long occluding = 0L; // pzopt: loops=L11
+         if (xa <= xb && ya <= yb) { // pzopt: loops=L11
+            int width = occludedX2 - occludedX1 + 1; // pzopt: loops=L11
+            IsoGridSquare[] squares = chunk.getSquaresForLevel(level); // pzopt: loops=L11
+            IsoGridSquare[] below = level > chunk.minLevel ? chunk.getSquaresForLevel(level - 1) : null; // pzopt: loops=L11, (a level the chunk does not have: no square)
+            byte[] flags = this.squareFlags[playerIndex]; // pzopt: loops=L11
+            for (int y = ya; y <= yb; y++) { // pzopt: loops=L11
+               int row = x0 + (y0 + y) * width; // pzopt: loops=L11
+               for (int x = xa; x <= xb; x++) { // pzopt: loops=L11
+                  int i = x + y * 8; // pzopt: loops=L11
+                  if ((flags[i] & 1) != 0) { // pzopt: loops=L11
+                     IsoGridSquare square = squares[i]; // pzopt: loops=L11
+                     if (square != null && square.chunk != null && (below == null || below[i] == null || square.getVisionMatrix(0, 0, -1))) { // pzopt: loops=L11
+                        if (occludedGrid[row + x] < level) occludedGrid[row + x] = level; // pzopt: loops=L11
+                        occluding |= 1 << i; // pzopt: loops=L11, (the stock int shift, kept)
+                     } // pzopt: loops=L11
+                  } // pzopt: loops=L11
+               } // pzopt: loops=L11
+            } // pzopt: loops=L11
+         } // pzopt: loops=L11
+         this.occludingSquares[playerIndex] = occluding; // pzopt: loops=L11
+         return occluding != occludingOld; // pzopt: loops=L11
+      } // pzopt: loops=L11
+
+      private static boolean pzoptStockOccluding; // pzopt: devLoopCheck, the game's walk is asked (game thread)
+
+      /** pzopt: devLoopCheck, loops=L11: the game's walk on a copy of the grid must leave the same grid, the same squares and the same answer. */
+      private boolean pzoptCheckOccluding(int playerIndex, int occludedX1, int occludedY1, int occludedX2, int occludedY2, int[] occludedGrid) { // pzopt: loops=L11
+         int[] copy = occludedGrid.clone(); // pzopt: loops=L11
+         long before = this.occludingSquares[playerIndex]; // pzopt: loops=L11
+         boolean ours = this.pzoptOccludingSquares(playerIndex, occludedX1, occludedY1, occludedX2, occludedY2, occludedGrid); // pzopt: loops=L11
+         long squares = this.occludingSquares[playerIndex]; // pzopt: loops=L11
+         this.occludingSquares[playerIndex] = before; // pzopt: loops=L11
+         pzoptStockOccluding = true; // pzopt: loops=L11
+         boolean stock; // pzopt: loops=L11
+         try { // pzopt: loops=L11
+            stock = this.calculateOccludingSquares(playerIndex, occludedX1, occludedY1, occludedX2, occludedY2, copy); // pzopt: loops=L11
+         } finally { // pzopt: loops=L11
+            pzoptStockOccluding = false; // pzopt: loops=L11
+         } // pzopt: loops=L11
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_L11, ours == stock && squares == this.occludingSquares[playerIndex] && Arrays.equals(copy, occludedGrid)); // pzopt: loops=L11
+         this.occludingSquares[playerIndex] = squares; // pzopt: loops=L11
+         return ours; // pzopt: loops=L11
+      } // pzopt: loops=L11
+
       public boolean calculateOccludingSquares(int playerIndex, int occludedX1, int occludedY1, int occludedX2, int occludedY2, int[] occludedGrid) {
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_L11) && !pzoptStockOccluding) { // pzopt: loops=L11
+            if (pzopt.LoopCheck.ON) return this.pzoptCheckOccluding(playerIndex, occludedX1, occludedY1, occludedX2, occludedY2, occludedGrid); // pzopt: devLoopCheck
+            return this.pzoptOccludingSquares(playerIndex, occludedX1, occludedY1, occludedX2, occludedY2, occludedGrid); // pzopt: loops=L11
+         } // pzopt: loops=L11
          int occludedWidth = occludedX2 - occludedX1 + 1;
          long occludingOld = this.occludingSquares[playerIndex];
          this.occludingSquares[playerIndex] = 0L;
@@ -1987,14 +2175,56 @@ public final class FBORenderCutaways {
          return mask;
       }
 
+      private static long[] pzoptSeen = new long[16]; // game thread // pzopt: loops=D3
+
+      /** pzopt: loops=D3, the masks of all seen rooms in one walk over the wall: a piece is set when one of its squares is in one of the rooms. */
+      private int pzoptSeenRoomsMask(int playerIndex, ArrayList<Long> roomIDs) { // pzopt: loops=D3
+         long[] seen = pzoptSeen; // pzopt: loops=D3
+         int rooms = 0; // pzopt: loops=D3
+         for (int i = 0; i < roomIDs.size(); i++) { // pzopt: loops=D3
+            long roomID = roomIDs.get(i); // pzopt: loops=D3
+            if (!this.occludedRoomIds.contains(roomID)) continue; // pzopt: loops=D3
+            if (rooms == seen.length) pzoptSeen = seen = Arrays.copyOf(seen, rooms * 2); // pzopt: loops=D3
+            seen[rooms++] = roomID; // pzopt: loops=D3
+         } // pzopt: loops=D3
+         if (rooms == 0) return 0; // pzopt: loops=D3
+         int playerZ = PZMath.fastfloor(IsoCamera.frameState.camCharacterZ); // pzopt: loops=D3
+         IsoChunkMap chunkMap = IsoWorld.instance.currentCell.getChunkMap(playerIndex); // pzopt: loops=D3
+         boolean north = this.isHorizontal(); // pzopt: loops=D3
+         int[] offsets = north ? NORTH_WALL_DXY : WEST_WALL_DXY; // pzopt: loops=D3
+         int length = north ? this.x2 - this.x1 : this.y2 - this.y1; // pzopt: loops=D3
+         int mask = 0; // pzopt: loops=D3
+         for (int at = 0; at < length; at++) { // pzopt: loops=D3
+            int x = north ? this.x1 + at : this.x1; // pzopt: loops=D3
+            int y = north ? this.y1 : this.y1 + at; // pzopt: loops=D3
+            piece: // pzopt: loops=D3
+            for (int j = 0; j < offsets.length - 1; j += 2) { // pzopt: loops=D3
+               IsoGridSquare square = chunkMap.getGridSquare(x + offsets[j], y + offsets[j + 1], playerZ); // pzopt: loops=D3
+               if (square == null || square.getObjects().isEmpty() || !square.isCouldSee(playerIndex)) continue; // pzopt: loops=D3
+               long roomID = square.getRoomID(); // pzopt: loops=D3
+               if (roomID == -1L && FBORenderCutaways.getInstance().isRoofRoomSquare(square)) roomID = square.associatedBuilding.getRoofRoomID(playerZ); // pzopt: loops=D3
+               for (int i = 0; i < rooms; i++) { // pzopt: loops=D3
+                  if (seen[i] == roomID) { // pzopt: loops=D3
+                     mask |= 1 << at; // pzopt: loops=D3
+                     break piece; // pzopt: loops=D3
+                  } // pzopt: loops=D3
+               } // pzopt: loops=D3
+            } // pzopt: loops=D3
+         } // pzopt: loops=D3
+         return mask; // pzopt: loops=D3
+      } // pzopt: loops=D3
+
       int calculateOccludedSquaresMaskForSeenRooms(int playerIndex) {
          int mask = 0;
          ArrayList<Long> roomIDs = (ArrayList<Long>)FBORenderCutaways.instance.cell.tempPlayerCutawayRoomIds.get(playerIndex);
+         boolean pzoptOnce = pzopt.LoopAb.on(pzopt.LoopAb.I_D3); // pzopt: loops=D3
+         if (pzoptOnce && !pzopt.LoopCheck.ON) return this.pzoptSeenRoomsMask(playerIndex, roomIDs); // pzopt: loops=D3
 
          for (int i = 0; i < roomIDs.size(); i++) {
             long roomID = roomIDs.get(i);
             mask |= this.calculateOccludedSquaresMask(playerIndex, roomID);
          }
+         if (pzoptOnce) pzopt.LoopCheck.count(pzopt.LoopAb.I_D3, mask == this.pzoptSeenRoomsMask(playerIndex, roomIDs)); // pzopt: loops=D3
 
          return mask;
       }
@@ -2051,6 +2281,37 @@ public final class FBORenderCutaways {
          }
       }
 
+      /** pzopt: loops=D4, the squares along both sides of the wall read from their level's array; a wall lies in one chunk. */
+      private boolean pzoptPartOf(IsoChunkMap chunkMap, BuildingDef buildingDef) { // pzopt: loops=D4
+         boolean north = this.isHorizontal(); // pzopt: loops=D4
+         int length = north ? this.x2 - this.x1 : this.y2 - this.y1; // pzopt: loops=D4
+         int step = north ? 1 : 8; // pzopt: loops=D4
+         for (int side = 0; side < 2; side++) { // pzopt: loops=D4
+            int x = north ? this.x1 : this.x1 - side; // pzopt: loops=D4
+            int y = north ? this.y1 - side : this.y1; // pzopt: loops=D4
+            IsoGridSquare[] squares = chunkMap.pzoptLevelAt(x, y, this.chunkLevelData.level); // pzopt: loops=D4
+            if (squares == null) continue; // pzopt: loops=D4
+            int at = (y & 7) << 3 | x & 7; // pzopt: loops=D4
+            for (int i = 0; i < length; i++, at += step) { // pzopt: loops=D4
+               IsoGridSquare sq = squares[at]; // pzopt: loops=D4
+               if (sq != null && sq.getBuildingDef() == buildingDef) return true; // pzopt: loops=D4
+            } // pzopt: loops=D4
+         } // pzopt: loops=D4
+         return false; // pzopt: loops=D4
+      } // pzopt: loops=D4
+
+      private boolean pzoptPart(IsoChunkMap chunkMap, BuildingDef buildingDef) { // pzopt: loops=D4
+         boolean part = this.pzoptPartOf(chunkMap, buildingDef); // pzopt: loops=D4
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=D4
+            this.pzoptStockPart = true; // pzopt: loops=D4
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_D4, part == this.isPartOfBuilding(buildingDef)); // pzopt: loops=D4
+            this.pzoptStockPart = false; // pzopt: loops=D4
+         } // pzopt: loops=D4
+         return part; // pzopt: loops=D4
+      } // pzopt: loops=D4
+
+      private boolean pzoptStockPart; // pzopt: devLoopCheck
+
       boolean isPartOfBuilding(BuildingDef buildingDef) {
          int playerIndex = IsoCamera.frameState.playerIndex;
          IsoChunkMap chunkMap = IsoWorld.instance.currentCell.getChunkMap(playerIndex);
@@ -2058,6 +2319,7 @@ public final class FBORenderCutaways {
             if (this.y1 < buildingDef.getY() || this.y1 > buildingDef.getY2()) {
                return false;
             }
+            if (!this.pzoptStockPart && (this.x1 & 7) + this.x2 - this.x1 <= 8 && pzopt.LoopAb.on(pzopt.LoopAb.I_D4)) return this.pzoptPart(chunkMap, buildingDef); // pzopt: loops=D4
 
             for (int x = this.x1; x < this.x2; x++) {
                IsoGridSquare sq = chunkMap.getGridSquare(x, this.y1, this.chunkLevelData.level);
@@ -2074,6 +2336,7 @@ public final class FBORenderCutaways {
             if (this.x1 < buildingDef.getX() || this.x1 > buildingDef.getX2()) {
                return false;
             }
+            if (!this.pzoptStockPart && (this.y1 & 7) + this.y2 - this.y1 <= 8 && pzopt.LoopAb.on(pzopt.LoopAb.I_D4)) return this.pzoptPart(chunkMap, buildingDef); // pzopt: loops=D4
 
             for (int y = this.y1; y < this.y2; y++) {
                IsoGridSquare sq = chunkMap.getGridSquare(this.x1, y, this.chunkLevelData.level);
