@@ -1303,4 +1303,31 @@ public class PZArrayUtil {
    public interface IListConverter1Param<S, E, T1> {
       E convert(S var1, T1 var2);
    }
+
+   /** pzopt: B419, two plain array lists: one copy instead of an add per element. */
+   public static <E> void pzoptBr419_addAll(ArrayList<E> dest, List<E> src) { // pzopt
+      if (src.getClass() == ArrayList.class && dest.getClass() == ArrayList.class && src != dest) { // pzopt
+         if (!src.isEmpty()) { // pzopt
+            dest.addAll(src); // pzopt
+         } // pzopt
+      } else { // pzopt
+         pzoptStock_addAll(dest, src); // pzopt
+      } // pzopt
+   } // pzopt
+
+   public static <E> void pzoptBr419c_addAll(ArrayList<E> dest, List<E> src) { // pzopt: check
+      ArrayList<E> ours = new ArrayList<>(dest); // pzopt
+      pzoptBr419_addAll(ours, src); // pzopt
+      pzoptStock_addAll(dest, src); // pzopt
+      boolean same = ours.size() == dest.size(); // pzopt
+      for (int i = 0; same && i < ours.size(); i++) { // pzopt
+         same = ours.get(i) == dest.get(i); // pzopt
+      } // pzopt
+      pzopt.Br.check(419, true, same); // pzopt
+   } // pzopt
+
+   public static <E> void pzoptStock_addAll(ArrayList<E> dest, List<E> src) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
 }

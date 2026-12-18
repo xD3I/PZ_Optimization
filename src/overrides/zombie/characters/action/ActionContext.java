@@ -344,6 +344,98 @@ public final class ActionContext {
     * context (variable compares, event tests), so the evaluation may run off the game thread. Cached per state: the
     * states are the action group's shared definitions.
     */
+
+   private volatile pzopt.BrMemo pzoptBr428Safe; // pzopt: B428 (pzoptBr428_pzoptOffThreadSafe), the root state and its answer when it has no child states
+   private volatile pzopt.BrMemo pzoptBr428Clean; // pzopt: B428 (pzoptBr428_pzoptCleanSafe), the root state when it was found clean and alone
+
+   public boolean pzoptBr428_pzoptOffThreadSafe() { // pzopt: B428, a lone root state's answer kept
+      ActionState root = this.actionStateContainer.getRootState(); // pzopt
+      pzopt.BrMemo m = this.pzoptBr428Safe; // pzopt
+      boolean alone = this.actionStateContainer.childStateCount() == 0; // pzopt
+      if (alone && m != null && m.key == root && root != null) { // pzopt
+         return m.answer; // pzopt
+      } // pzopt
+      if (root == null || !pzoptStateSafe(root)) { // pzopt
+         if (alone && root != null) this.pzoptBr428Safe = new pzopt.BrMemo(root, 0, false); // pzopt
+         return false; // pzopt
+      } // pzopt
+
+      for (int i = 0; i < this.actionStateContainer.childStateCount(); i++) { // pzopt
+         if (!pzoptStateSafe(this.actionStateContainer.getChildStateAt(i))) { // pzopt
+            return false; // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (alone) this.pzoptBr428Safe = new pzopt.BrMemo(root, 0, true); // pzopt
+      return true; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr428_pzoptCleanSafe() { // pzopt: B428, a lone root state found clean is kept
+      ActionState root = this.actionStateContainer.getRootState(); // pzopt
+      pzopt.BrMemo m = this.pzoptBr428Clean; // pzopt
+      boolean alone = this.actionStateContainer.childStateCount() == 0; // pzopt
+      if (alone && m != null && m.key == root && root != null) { // pzopt
+         return true; // pzopt
+      } // pzopt
+      if (root == null || pzoptCleanStates.get(root) != Boolean.TRUE) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      for (int i = 0; i < this.actionStateContainer.childStateCount(); i++) { // pzopt
+         if (pzoptCleanStates.get(this.actionStateContainer.getChildStateAt(i)) != Boolean.TRUE) { // pzopt
+            return false; // pzopt
+         } // pzopt
+      } // pzopt
+      if (alone) this.pzoptBr428Clean = new pzopt.BrMemo(root, 0, true); // pzopt
+      return true; // pzopt
+   } // pzopt
+
+   private static boolean pzoptBr428Fresh(ActionState root) { // pzopt: B428, the stock answer for a lone root
+      return root != null && pzoptStateSafe(root); // pzopt
+   } // pzopt
+
+   public boolean pzoptBr428c_pzoptOffThreadSafe() { // pzopt: B428, a lone root state's answer kept
+      ActionState root = this.actionStateContainer.getRootState(); // pzopt
+      pzopt.BrMemo m = this.pzoptBr428Safe; // pzopt
+      boolean alone = this.actionStateContainer.childStateCount() == 0; // pzopt
+      if (alone && m != null && m.key == root && root != null) { // pzopt
+            pzopt.Br.check(428, pzoptBr428Fresh(root), m.answer); // pzopt: B428, check form
+         return m.answer; // pzopt
+      } // pzopt
+      if (root == null || !pzoptStateSafe(root)) { // pzopt
+         if (alone && root != null) this.pzoptBr428Safe = new pzopt.BrMemo(root, 0, false); // pzopt
+         return false; // pzopt
+      } // pzopt
+
+      for (int i = 0; i < this.actionStateContainer.childStateCount(); i++) { // pzopt
+         if (!pzoptStateSafe(this.actionStateContainer.getChildStateAt(i))) { // pzopt
+            return false; // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (alone) this.pzoptBr428Safe = new pzopt.BrMemo(root, 0, true); // pzopt
+      return true; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr428c_pzoptCleanSafe() { // pzopt: B428, a lone root state found clean is kept
+      ActionState root = this.actionStateContainer.getRootState(); // pzopt
+      pzopt.BrMemo m = this.pzoptBr428Clean; // pzopt
+      boolean alone = this.actionStateContainer.childStateCount() == 0; // pzopt
+      if (alone && m != null && m.key == root && root != null) { // pzopt
+            pzopt.Br.check(428, pzoptCleanStates.get(root) == Boolean.TRUE, true); // pzopt: B428, check form
+         return true; // pzopt
+      } // pzopt
+      if (root == null || pzoptCleanStates.get(root) != Boolean.TRUE) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      for (int i = 0; i < this.actionStateContainer.childStateCount(); i++) { // pzopt
+         if (pzoptCleanStates.get(this.actionStateContainer.getChildStateAt(i)) != Boolean.TRUE) { // pzopt
+            return false; // pzopt
+         } // pzopt
+      } // pzopt
+      if (alone) this.pzoptBr428Clean = new pzopt.BrMemo(root, 0, true); // pzopt
+      return true; // pzopt
+   } // pzopt
+
    public boolean pzoptOffThreadSafe() {
       ActionState root = this.actionStateContainer.getRootState();
       if (root == null || !pzoptStateSafe(root)) {
@@ -835,6 +927,15 @@ public final class ActionContext {
    public boolean hasEventOccurred(String eventName, String stateName) {
       return this.occurredAnimEvents.contains(eventName, stateName);
    }
+
+   /** pzopt: B175, clearEvent of the three ActiveAnim events under one hold of their lock (the monitor of occurredAnimEvents, which clearEvent is synchronized on). */
+   public void pzoptBr175ClearActiveAnim() { // pzopt: B175
+      synchronized (this.occurredAnimEvents) { // pzopt
+         this.occurredAnimEvents.clearEvent("ActiveAnimFinished"); // pzopt
+         this.occurredAnimEvents.clearEvent("ActiveAnimFinishing"); // pzopt
+         this.occurredAnimEvents.clearEvent("ActiveAnimLooped"); // pzopt
+      } // pzopt
+   } // pzopt
 
    public void clearEvent(String eventName) {
       this.occurredAnimEvents.clearEvent(eventName);

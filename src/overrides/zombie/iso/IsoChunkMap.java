@@ -1613,4 +1613,23 @@ public final class IsoChunkMap {
          chunk.removeFromWorld();
       }
    }
+
+   public IsoGridSquare pzoptBr214p_getGridSquareDirect(int x, int y, int z) { // pzopt: B214, a negative coordinate shifted without its sign lies outside the grid as well: one test an axis; the level range of the chunk lies inside -32..31
+      int cx = x >>> 3, cy = y >>> 3, gw = chunkGridWidth; // pzopt
+      if (cx >= gw || cy >= gw) { // pzopt
+         return null; // pzopt
+      } // pzopt
+      IsoChunk c = (this.readBufferA ? this.chunksSwapA : this.chunksSwapB)[gw * cy + cx]; // pzopt
+      if (c == null || !c.loaded) { // pzopt
+         return null; // pzopt
+      } // pzopt
+      int half = gw / 2; // pzopt: mid-scroll guard as in the form above
+      if (c.wx - cx != this.worldX - half || c.wy - cy != this.worldY - half || z > c.maxLevel || z < c.minLevel) { // pzopt
+         return null; // pzopt
+      } // pzopt
+      IsoGridSquare[][] sq = c.squares; // pzopt
+      int zz = z - c.minLevel; // pzopt: read again after squares, as the form above does
+      return zz < sq.length ? sq[zz][(y & 7) << 3 | x & 7] : null; // pzopt
+   } // pzopt
+
 }

@@ -381,6 +381,17 @@ if unzip -Z1 "$JAR" 'META-INF/*' 2>/dev/null | grep -E '^META-INF/[^/]+\.SF$' >/
   javac --release "$RELEASE" -nowarn -Xlint:-options -g -d "$BUILD/agent/classes" "$SRC"/agent/pzoptagent/*.java
   printf 'Premain-Class: pzoptagent.Agent\n' > "$BUILD/agent/manifest.txt"
   jar cfm "$OUT/pzopt/agent/pzopt-agent.jar" "$BUILD/agent/manifest.txt" -C "$BUILD/agent/classes" .
+  # The conditions pass (2026-12-17): src/branches holds the new methods for game classes we do not replace. Only their pzoptBr members are ever used: the
+  # agent puts them into the jar's own class when -Dpzopt.branch asks for it. The tool builds and verifies every form and lists the sizes.
+  if [[ -d "$SRC/branches" ]]; then
+    mkdir -p "$OUT/pzopt/branches"
+    mapfile -t branch_sources < <(find "$SRC/branches" -name '*.java' | sort)
+    javac --release "$RELEASE" -nowarn -Xlint:-options -parameters -g -cp "$OUT:$OUT/pzopt/overrides:$JAR" -d "$OUT/pzopt/branches" "${branch_sources[@]}"
+    java -cp "$BUILD/agent/classes:$OUT:$OUT/pzopt/overrides:$JAR" pzoptagent.Branches "$OUT/pzopt" "$JAR" > "$BUILD/branch-forms.tsv" \
+      || { grep '^ERROR' "$BUILD/branch-forms.tsv" | head -40 >&2; echo "BRANCH FORMS FAILED" >&2; exit 1; }
+    tail -1 "$BUILD/branch-forms.tsv"
+    find "$OUT/pzopt/branches" -name '*.class' | while IFS= read -r f; do grep -q pzoptBr "$f" || rm -f "$f"; done
+  fi
   # Windows: Steam starts ProjectZomboid64.exe from the game folder, where Windows does not find java.dll / jli.dll for the
   # agent's instrument.dll, and the JVM exits before console.txt. pzopt-launch.cmd (tieeeeen1994's fix, src/launch/) puts
   # jre64\bin on PATH for one launch; the player sets it as the Steam launch option. A release file like the uninstallers.

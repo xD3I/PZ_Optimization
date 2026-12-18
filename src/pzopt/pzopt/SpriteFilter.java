@@ -648,6 +648,7 @@ public final class SpriteFilter {
 
    /** ShaderUnit hook (outermost): capture the stock composite's sources, build the variants, patch pixel light's. */
    public static String patchShader(String fileName, String code) {
+      Br.shaderEpoch++; // conditions pass, B359: a pass may have patched itself into a program
       if (fileName == null || code == null) {
          return code;
       }

@@ -1398,6 +1398,7 @@ public final class FBORenderCutaways {
       public final FBORenderCutaways.OrphanStructures orphanStructures = new FBORenderCutaways.OrphanStructures();
       public final ArrayList<FBORenderCutaways.SlopedSurface> slopedSurfaces = new ArrayList<>();
       public final byte[][] squareFlags = new byte[4][64];
+      public final long[] pzoptBr137Mask = new long[4]; // pzopt: B137, bit i = squareFlags[player][i] & 1 (written beside every squareFlags write: FBORenderCell.prepareChunkForUpdating and its forms, the reset below)
       public boolean hasCutawayNorthWallsOnWestEdge;
       public boolean hasCutawayNorthWallsOnEastEdge;
       public boolean hasCutawayWestWallsOnNorthEdge;
@@ -1418,6 +1419,33 @@ public final class FBORenderCutaways {
             return false;
          }
       }
+
+      public boolean pzoptBr137_shouldRenderSquare(int playerIndex, IsoGridSquare square) { // pzopt: B137, the render bit from one long
+         IsoChunk chunk; // pzopt: B137
+         if (square != null && (chunk = square.chunk) != null && square.z == this.level) { // pzopt: B137
+            int i = square.x - chunk.wx * 8 + (square.y - chunk.wy * 8) * 8; // pzopt: B137
+            if (i >>> 6 != 0) { // pzopt: B137
+               return (this.squareFlags[playerIndex][i] & 1) != 0; // outside the chunk: the stock index (and its exception) // pzopt: B137
+            } // pzopt: B137
+            return (this.pzoptBr137Mask[playerIndex] >>> i & 1L) != 0L;
+         } else { // pzopt: B137
+            return false; // pzopt: B137
+         } // pzopt: B137
+      } // pzopt: B137
+
+      public boolean pzoptBr137c_shouldRenderSquare(int playerIndex, IsoGridSquare square) { // pzopt: B137, the render bit from one long
+         IsoChunk chunk; // pzopt: B137
+         if (square != null && (chunk = square.chunk) != null && square.z == this.level) { // pzopt: B137
+            int i = square.x - chunk.wx * 8 + (square.y - chunk.wy * 8) * 8; // pzopt: B137
+            if (i >>> 6 != 0) { // pzopt: B137
+               return (this.squareFlags[playerIndex][i] & 1) != 0; // outside the chunk: the stock index (and its exception) // pzopt: B137
+            } // pzopt: B137
+            pzopt.Br.check(137, (this.squareFlags[playerIndex][i] & 1) != 0, (this.pzoptBr137Mask[playerIndex] >>> i & 1L) != 0L); // pzopt: B137, check form
+            return (this.pzoptBr137Mask[playerIndex] >>> i & 1L) != 0L;
+         } else { // pzopt: B137
+            return false; // pzopt: B137
+         } // pzopt: B137
+      } // pzopt: B137
 
       /**
        * pzopt: loops=L11. calculateOccludingSquares over the part of the chunk inside the grid only: a chunk outside it is
@@ -1523,6 +1551,7 @@ public final class FBORenderCutaways {
 
          for (int i = 0; i < 4; i++) {
             Arrays.fill(this.squareFlags[i], (byte)0);
+            this.pzoptBr137Mask[i] = 0L; if (pzopt.Br.COUNT) pzopt.Br.upkeep(0); // pzopt: B137
             this.occludingSquares[i] = 0L;
          }
 

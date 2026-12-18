@@ -373,4 +373,20 @@ public final class IsoMetaChunk {
          Arrays.fill(this.zones, null);
       }
    }
+
+   public RoomDef pzoptBr467p_getRoomAt(int x, int y, int z) { // pzopt: B467, the level and the rectangles before the text comparison
+      RoomDef nonUserDefined = null; // pzopt
+      RoomDef[] rooms = this.rooms; // pzopt
+      for (int i = this.roomsSize - 1; i >= 0; i--) { // pzopt
+         RoomDef room = rooms[i]; // pzopt
+         if (room.level == z && (nonUserDefined == null || room.userDefined) && room.contains(x, y) && !room.isEmptyOutside()) { // pzopt
+            if (room.userDefined) { // pzopt
+               return room; // pzopt
+            } // pzopt
+            nonUserDefined = room; // pzopt
+         } // pzopt
+      } // pzopt
+      return nonUserDefined; // pzopt
+   } // pzopt
+
 }

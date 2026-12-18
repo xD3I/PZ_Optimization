@@ -218,6 +218,15 @@ public final class TileDepthFix {
       return Config.TILE_DEPTH_CEILING && wanted();
    }
 
+   /** Conditions pass, B132: the whole plane of underCeiling(x, y, w, h), and whether a row crosses it. */
+   public static float[] brCeilingPlane(int w, int h) {
+      return underCeiling(w, h);
+   }
+
+   public static boolean brCeilingRow(int y, int h) {
+      return y * 256 < CEILING_ROWS * h;
+   }
+
    /** The depth of the plane TOP_DROP under the ceiling at a texel of a w x h tile depth texture (-1: below the rows it crosses). */
    public static float underCeiling(int x, int y, int w, int h) {
       float[] p = underCeiling(w, h);

@@ -330,4 +330,30 @@ public final class Mouse {
          }
       }
    }
+
+   /** pzopt: B458 (conditions pass), the four getters without the class's lock: one int each, written by the game thread. */
+   private static int pzoptBr458p_getXA() { // pzopt
+      int at = pzopt.Showcase.aimOverride ? pzopt.Showcase.aimXA : x; // pzopt
+      java.lang.invoke.VarHandle.acquireFence(); // pzopt: in place of the lock, a reader on another thread sees what Mouse.update wrote under it; no instruction on x86
+      return at; // pzopt
+   } // pzopt
+
+   private static int pzoptBr458p_getYA() { // pzopt
+      int at = pzopt.Showcase.aimOverride ? pzopt.Showcase.aimYA : y; // pzopt
+      java.lang.invoke.VarHandle.acquireFence(); // pzopt: in place of the lock, a reader on another thread sees what Mouse.update wrote under it; no instruction on x86
+      return at; // pzopt
+   } // pzopt
+
+   private static int pzoptBr458p_getX() { // pzopt
+      int at = pzopt.Showcase.aimOverride ? pzopt.Showcase.aimXA : x; // pzopt
+      java.lang.invoke.VarHandle.acquireFence(); // pzopt
+      return (int)(at * Core.getInstance().getZoom(0)); // pzopt
+   } // pzopt
+
+   private static int pzoptBr458p_getY() { // pzopt
+      int at = pzopt.Showcase.aimOverride ? pzopt.Showcase.aimYA : y; // pzopt
+      java.lang.invoke.VarHandle.acquireFence(); // pzopt
+      return (int)(at * Core.getInstance().getZoom(0)); // pzopt
+   } // pzopt
+
 }

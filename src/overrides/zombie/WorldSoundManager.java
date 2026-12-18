@@ -788,6 +788,66 @@ public final class WorldSoundManager {
       }
    }
 
+   public WorldSoundManager.ResultBiggestSound pzoptBr399_getBiggestSoundZomb(int x, int y, int z, boolean ignoreBySameType, IsoZombie zom) { // pzopt: B399, a sound that could not be the loudest even without a wall between is passed over before the two squares are looked up
+      if (GameServer.server || zom == null || zom.getCurrentSquare() == null || zom.getCurrentSquare().chunk == null || !pzopt.Config.HEARING_HOIST || !pzopt.Overrides.enabled()) { // pzopt
+         return this.pzoptStock_getBiggestSoundZomb(x, y, z, ignoreBySameType, zom); // pzopt
+      } // pzopt
+      List<WorldSoundManager.WorldSound> sounds = zom.getCurrentSquare().chunk.soundList; // pzopt
+      float hearing = this.getHearingMultiplier(zom), most = -1000000.0F; // pzopt
+      WorldSoundManager.WorldSound loudest = null; // pzopt
+      IsoGridSquare own = null; // pzopt
+      boolean asked = false; // pzopt
+      synchronized (this.soundList) { // pzopt
+         for (int n = 0; n < sounds.size(); n++) { // pzopt
+            WorldSoundManager.WorldSound sound = sounds.get(n); // pzopt
+            if (sound == null || !sound.stressZombies || sound.radius == 0 || ignoreBySameType && sound.sourceIsZombie) { // pzopt
+               continue; // pzopt
+            } // pzopt
+            float dist = IsoUtils.DistanceToSquared(x, y, z * 3, sound.x, sound.y, sound.z * 3), radius = sound.radius * hearing; // pzopt
+            if (dist > radius * radius || dist < sound.zombieIgnoreDist * sound.zombieIgnoreDist && z == sound.z) { // pzopt
+               continue; // pzopt
+            } // pzopt
+            float far = dist / (radius * radius), best = 1.0F - far; // pzopt
+            if (best <= 0.0F || sound.volume >= 0 && sound.volume * (best > 1.0F ? 1.0F : best) <= most) { // pzopt
+               continue; // pzopt
+            } // pzopt
+            IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(sound.x, sound.y, sound.z); // pzopt
+            if (!asked) { // pzopt
+               own = IsoWorld.instance.currentCell.getGridSquare(x, y, z); // pzopt
+               asked = true; // pzopt
+            } // pzopt
+            if (sq != null && own != null && sq.getRoom() != own.getRoom()) { // pzopt
+               far *= 1.2F; // pzopt
+               if (own.getRoom() == null || sq.getRoom() == null) { // pzopt
+                  far *= 1.4F; // pzopt
+               } // pzopt
+            } // pzopt
+            float delta = 1.0F - far; // pzopt
+            if (!(delta <= 0.0F)) { // pzopt
+               float tot = sound.volume * (delta > 1.0F ? 1.0F : delta); // pzopt
+               if (tot > most) { // pzopt
+                  most = tot; // pzopt
+                  loudest = sound; // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+      return pzoptResultBiggestSound().init(loudest, most); // pzopt
+   } // pzopt
+
+   public WorldSoundManager.ResultBiggestSound pzoptBr399c_getBiggestSoundZomb(int x, int y, int z, boolean ignoreBySameType, IsoZombie zom) { // pzopt: check
+      WorldSoundManager.ResultBiggestSound r = this.pzoptStock_getBiggestSoundZomb(x, y, z, ignoreBySameType, zom); // pzopt
+      WorldSoundManager.WorldSound sound = r.sound; // pzopt
+      float attract = r.attract; // pzopt
+      r = this.pzoptBr399_getBiggestSoundZomb(x, y, z, ignoreBySameType, zom); // pzopt
+      pzopt.Br.check(399, true, r.sound == sound && r.attract == attract); // pzopt
+      return r.init(sound, attract); // pzopt
+   } // pzopt
+
+   public WorldSoundManager.ResultBiggestSound pzoptStock_getBiggestSoundZomb(int x, int y, int z, boolean ignoreBySameType, IsoZombie zom) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
    public static final class ResultBiggestSound {
       public WorldSoundManager.WorldSound sound;
       public float attract;
@@ -820,6 +880,14 @@ public final class WorldSoundManager {
       int pzoptBorn; // pzopt: loops=B400, the step in which it was added (as if its life had been 16 then)
       boolean pzoptCounted; // pzopt: loops=B400, added through addSound, so pzoptBorn is set
       int pzoptLife; // pzopt: devLoopCheck, loops=B400, the life counted down as the game does
+
+      private boolean pzoptBr398p_isSourceIsPlayerBase(Object source) { // pzopt: B398, no source or a character (nearly all sounds) first
+         return source != null && !(source instanceof zombie.characters.IsoGameCharacter) && this.pzoptStock_isSourceIsPlayerBase(source); // pzopt
+      } // pzopt
+
+      private boolean pzoptStock_isSourceIsPlayerBase(Object source) { // pzopt
+         throw new IllegalStateException(); // pzopt
+      } // pzopt
 
       private boolean isSourceIsPlayerBase(Object source) {
          return source instanceof IsoGenerator

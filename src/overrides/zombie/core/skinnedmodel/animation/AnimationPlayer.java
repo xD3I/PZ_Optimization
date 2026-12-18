@@ -2483,6 +2483,65 @@ public final class AnimationPlayer extends PooledObject {
       final org.lwjgl.util.vector.Vector3f deferredPos = new org.lwjgl.util.vector.Vector3f();
    }
 
+   public Matrix4f[] pzoptBr232_getSkinTransforms(SkinningData skinnedTo) { // pzopt: B232, which bones have a place and an offset is decided once per pair of skeletons
+      if (this.pzoptEcStale || this.pzoptInFlight || skinnedTo == null || skinnedTo.boneOffset == null) { // pzopt
+         return this.pzoptStock_getSkinTransforms(skinnedTo); // pzopt
+      } // pzopt
+      AnimationPlayer.SkinTransformData data = this.getSkinTransformData(skinnedTo); // pzopt
+      if (data.dirty) { // pzopt
+         this.pzoptBr232Fill(data); // pzopt
+      } // pzopt
+      return data.transforms; // pzopt
+   } // pzopt
+
+   private void pzoptBr232Fill(AnimationPlayer.SkinTransformData data) { // pzopt
+      data.pzoptPaletteValid = false; // pzopt
+      data.checkBoneMap(this.getSkinningData()); // pzopt
+      Matrix4f[] from = this.modelTransforms, to = data.transforms, offsets = data.pzoptBr232Offsets(from.length); // pzopt
+      int[] map = data.boneMap; // pzopt
+      for (int bone = 0; bone < from.length; bone++) { // pzopt
+         Matrix4f offset = offsets[bone]; // pzopt
+         if (offset != null) { // pzopt
+            Matrix4f.mul(offset, from[bone], to[map[bone]]); // pzopt
+         } else if (map[bone] != -1) { // pzopt
+            to[map[bone]].setIdentity(); // pzopt
+         } // pzopt
+      } // pzopt
+      data.dirty = false; // pzopt
+   } // pzopt
+
+   public Matrix4f[] pzoptBr232c_getSkinTransforms(SkinningData skinnedTo) { // pzopt: check, the game's fill, then ours into matrices of its own
+      boolean fills = !(this.pzoptEcStale || this.pzoptInFlight || skinnedTo == null || skinnedTo.boneOffset == null) && this.getSkinTransformData(skinnedTo).dirty; // pzopt
+      Matrix4f[] stock = this.pzoptStock_getSkinTransforms(skinnedTo); // pzopt
+      if (fills && stock == this.getSkinTransformData(skinnedTo).transforms) { // pzopt
+         AnimationPlayer.SkinTransformData data = this.getSkinTransformData(skinnedTo); // pzopt
+         Matrix4f[] offsets = data.pzoptBr232Offsets(this.modelTransforms.length); // pzopt
+         Matrix4f t = new Matrix4f(); // pzopt
+         boolean same = true; // pzopt
+         for (int bone = 0; bone < this.modelTransforms.length; bone++) { // pzopt
+            int at = data.boneMap[bone]; // pzopt
+            if (at == -1) { // pzopt
+               same &= offsets[bone] == null; // pzopt
+               continue; // pzopt
+            } // pzopt
+            if (offsets[bone] != null) { // pzopt
+               Matrix4f.mul(offsets[bone], this.modelTransforms[bone], t); // pzopt
+            } else { // pzopt
+               t.setIdentity(); // pzopt
+            } // pzopt
+            Matrix4f s = stock[at]; // pzopt
+            same &= t.m00 == s.m00 && t.m01 == s.m01 && t.m02 == s.m02 && t.m10 == s.m10 && t.m11 == s.m11 && t.m12 == s.m12 && t.m20 == s.m20 && t.m21 == s.m21 && t.m22 == s.m22 // pzopt
+               && t.m03 == s.m03 && t.m13 == s.m13 && t.m23 == s.m23 && t.m30 == s.m30 && t.m31 == s.m31 && t.m32 == s.m32 && t.m33 == s.m33; // pzopt
+         } // pzopt
+         pzopt.Br.check(232, true, same); // pzopt
+      } // pzopt
+      return stock; // pzopt
+   } // pzopt
+
+   public Matrix4f[] pzoptStock_getSkinTransforms(SkinningData skinnedTo) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
    private static class SkinTransformData extends PooledObject {
       public Matrix4f[] transforms;
       private SkinningData skinnedTo;
@@ -2497,6 +2556,24 @@ public final class AnimationPlayer extends PooledObject {
       private boolean pzoptBoneMapShared; // pzopt: dsBoneMaps, boneMap is one of pzopt.BoneMaps'
       private AnimationPlayer.SkinTransformData next;
       private static final Pool<AnimationPlayer.SkinTransformData> s_pool = new Pool(AnimationPlayer.SkinTransformData::new);
+
+      private SkinningData pzoptBr232For, pzoptBr232To; // pzopt: B232, the skeletons the list below was made for
+      private Matrix4f[] pzoptBr232List; // pzopt: per bone its offset matrix, null = none (then identity) or no place
+
+      private Matrix4f[] pzoptBr232Offsets(int bones) { // pzopt: after checkBoneMap
+         Matrix4f[] list = this.pzoptBr232List; // pzopt
+         if (list == null || list.length != bones || this.pzoptBr232For != this.animPlayerSkinningData || this.pzoptBr232To != this.skinnedTo) { // pzopt
+            list = new Matrix4f[bones]; // pzopt
+            for (int bone = 0; bone < bones; bone++) { // pzopt
+               int at = this.boneMap[bone]; // pzopt
+               list[bone] = at == -1 ? null : (Matrix4f)this.skinnedTo.boneOffset.get(at); // pzopt
+            } // pzopt
+            this.pzoptBr232List = list; // pzopt
+            this.pzoptBr232For = this.animPlayerSkinningData; // pzopt
+            this.pzoptBr232To = this.skinnedTo; // pzopt
+         } // pzopt
+         return list; // pzopt
+      } // pzopt
 
       public void setSkinnedTo(SkinningData skinnedTo) {
          if (this.skinnedTo != skinnedTo) {
@@ -2562,4 +2639,85 @@ public final class AnimationPlayer extends PooledObject {
       static final pzopt.Tl<AnimationPlayer.updateMultiTrackBoneTransforms_DeferredMovementOnly> TL = new pzopt.Tl<>(AnimationPlayer.updateMultiTrackBoneTransforms_DeferredMovementOnly::new); // pzopt: pzopt.Tl (zombie redesign, f8-zomb2)
       int[] boneIndices = new int[60];
    }
+
+   /** pzopt: B231 */
+   private void pzoptBr231_updateBoneAnimationTransform_Internal(int boneIdx, AnimationBoneBindingPair reparentPair) { // pzopt
+      var pzoptTl = AnimationPlayer.L_updateBoneAnimationTransform.TL.get(); // pzopt: B231, the thread's scratch looked up once, not for every vector
+      var pzoptBone = this.boneTransforms[boneIdx]; // pzopt
+      org.lwjgl.util.vector.Vector3f pos = pzoptTl.pos; // pzopt: per-thread scratch (animBonesParallel)
+      Quaternion rot = pzoptTl.rot; // pzopt: per-thread scratch (animBonesParallel)
+      org.lwjgl.util.vector.Vector3f scale = pzoptTl.scale; // pzopt: per-thread scratch (animBonesParallel)
+      Keyframe key = pzoptTl.key; // pzopt: per-thread scratch (animBonesParallel)
+      int totalAnimBlendCount = this.liveAnimationTrackEntries.count(); // pzopt
+      AnimationBoneBinding crBone = this.counterRotationBone; // pzopt
+      SkinningBone pzoptCr = crBone == null ? null : crBone.getBone(); // pzopt
+      boolean isCounterRotationBone = pzoptCr != null && pzoptCr.index == boneIdx; // pzopt
+      key.setIdentity(); // pzopt
+      float totalWeight = 0.0F; // pzopt
+      boolean isFirst = true; // pzopt
+      float remainingWeight = 1.0F; // pzopt
+
+      for (int animBlendIdx = totalAnimBlendCount - 1; animBlendIdx >= 0 && remainingWeight > 0.0F && !(remainingWeight <= 0.001F); animBlendIdx--) { // pzopt
+         LiveAnimationTrackEntry liveTrackEntry = this.liveAnimationTrackEntries.get(animBlendIdx); // pzopt
+         AnimationTrack track = liveTrackEntry.getTrack(); // pzopt
+         float boneWeight = track.getBoneWeight(boneIdx); // pzopt
+         if (!(boneWeight <= 0.001F)) { // pzopt
+            float rawAnimWeight = liveTrackEntry.getBlendWeight() * boneWeight; // pzopt
+            if (!(rawAnimWeight <= 0.001F)) { // pzopt
+               float animWeight = PZMath.clamp(rawAnimWeight, 0.0F, remainingWeight); // pzopt
+               remainingWeight -= rawAnimWeight; // pzopt
+               remainingWeight = org.joml.Math.max(0.0F, remainingWeight); // pzopt
+               this.getTrackTransform(boneIdx, track, reparentPair, pos, rot, scale); // pzopt
+               if (isCounterRotationBone && !track.isRagdoll() && track.getUseDeferredRotation()) { // pzopt
+                  if (DebugOptions.instance.character.debug.animate.zeroCounterRotationBone.getValue()) { // pzopt
+                     org.lwjgl.util.vector.Vector3f rotAxis = pzoptTl.rotAxis; // pzopt: per-thread scratch (animBonesParallel)
+                     Matrix4f rotMat = pzoptTl.rotMat; // pzopt: per-thread scratch (animBonesParallel)
+                     rotMat.setIdentity(); // pzopt
+                     rotAxis.set(0.0F, 1.0F, 0.0F); // pzopt
+                     rotMat.rotate((float) (-Math.PI / 2), rotAxis); // pzopt
+                     rotAxis.set(1.0F, 0.0F, 0.0F); // pzopt
+                     rotMat.rotate((float) (-Math.PI / 2), rotAxis); // pzopt
+                     HelperFunctions.getRotation(rotMat, rot); // pzopt
+                  } else { // pzopt
+                     org.lwjgl.util.vector.Vector3f rotEulers = HelperFunctions.ToEulerAngles(rot, pzoptTl.rotEulers); // pzopt: per-thread scratch (animBonesParallel)
+                     HelperFunctions.ToQuaternion(rotEulers.x, rotEulers.y, (float) (Math.PI / 2), rot); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               boolean isDeferredMovementBone = !track.isRagdoll() && track.getDeferredMovementBoneIdx() == boneIdx; // pzopt
+               if (isDeferredMovementBone) { // pzopt
+                  org.lwjgl.util.vector.Vector3f deferredCounterPosition = track.getCurrentDeferredCounterPosition( // pzopt
+                     pzoptTl.deferredPos // pzopt: per-thread scratch (animBonesParallel)
+                  ); // pzopt
+                  pos.x = pos.x + deferredCounterPosition.x; // pzopt
+                  pos.y = pos.y + deferredCounterPosition.y; // pzopt
+                  pos.z = pos.z + deferredCounterPosition.z; // pzopt
+               } // pzopt
+
+               if (isFirst) { // pzopt
+                  VectorUtil.setScaled(pos, animWeight, key.position); // pzopt
+                  key.rotation.set(rot); // pzopt
+                  totalWeight = animWeight; // pzopt
+                  isFirst = false; // pzopt
+               } else { // pzopt
+                  float animRotationWeight = animWeight / (animWeight + totalWeight); // pzopt
+                  totalWeight += animWeight; // pzopt
+                  VectorUtil.addScaled(key.position, pos, animWeight, key.position); // pzopt
+                  PZMath.slerp(key.rotation, key.rotation, rot, animRotationWeight); // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (remainingWeight > 0.0F && !this.boneTransformsNeedFirstFrame) { // pzopt
+         pzoptBone.getPRS(pos, rot, scale); // pzopt
+         VectorUtil.addScaled(key.position, pos, remainingWeight, key.position); // pzopt
+         PZMath.slerp(key.rotation, rot, key.rotation, totalWeight); // pzopt
+         PZMath.lerp(key.scale, scale, key.scale, totalWeight); // pzopt
+      } // pzopt
+
+      pzoptBone.set(key.position, key.rotation, key.scale); // pzopt
+      pzoptBone.blendWeight = totalWeight; // pzopt
+   } // pzopt
+
 }

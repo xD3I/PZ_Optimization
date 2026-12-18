@@ -599,6 +599,44 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
       } // pzopt
    }
 
+   public void pzoptBr450_tick() { // pzopt: B450, the start list asked once whether it has anything (nearly always empty), not once per playing sound; the emitter lock stays (entityUpdateParallel)
+      synchronized (this) { // pzopt: (the emitter lock as a block: the stock signature stays) entityUpdateParallel -- the emitter is mutated from a batch worker (this character updating) AND the game thread (an inline player fighting it mid-flight, possible since entityUpdatePipeline): run lou-pipe-clean2 hit BitSet.clear(-1) on a worker at f:15 and the corrupted sound list killed the game at f:366 through a NULL native handle; every list-touching entry point now holds the emitter lock, uncontended serially
+         if (!this.isEmpty()) { // pzopt
+            this.occlusion.update(); // pzopt
+
+            for (int i = 0; i < this.parameters.size(); i++) { // pzopt
+               FMODParameter parameter = this.parameters.get(i); // pzopt
+               parameter.update(); // pzopt
+            } // pzopt
+         } // pzopt
+
+         boolean pzoptBr450Starting = !this.toStart.isEmpty(); // pzopt
+         for (int i = 0; i < this.toStart.size(); i++) { // pzopt
+            FMODSoundEmitter.Sound sound = this.toStart.get(i); // pzopt
+            this.instances.add(sound); // pzopt
+         } // pzopt
+
+         for (int i = 0; i < this.instances.size(); i++) { // pzopt
+            FMODSoundEmitter.Sound s = this.instances.get(i); // pzopt
+            boolean isStarting = pzoptBr450Starting && this.toStart.contains(s); // pzopt
+            if (s.tick(isStarting)) { // pzopt
+               this.instances.remove(i--); // pzopt
+               s.release(s.clip.isStopImmediate()); // pzopt
+            } // pzopt
+         } // pzopt
+
+         this.toStart.clear(); // pzopt
+
+         for (int i = 0; i < this.stopped.size(); i++) { // pzopt
+            FMODSoundEmitter.Sound s = this.stopped.get(i); // pzopt
+            if (s.tickWhileStopped()) { // pzopt
+               this.stopped.remove(i--); // pzopt
+               s.release(s.clip.isStopImmediate()); // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    public void updatePositionsOnly() {
       for (int i = 0; i < this.instances.size(); i++) {
          FMODSoundEmitter.Sound s = this.instances.get(i);

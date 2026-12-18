@@ -309,5 +309,30 @@ public final class ZombieGroupManager {
         }
         return l;
     }
+
+    /** pzopt: B479, the zombie's own fields first, then the options, the list and the zone's name. */
+    public boolean pzoptBr479p_shouldBeInGroup(IsoZombie zombie) { // pzopt
+        if (zombie == null || zombie.target != null || zombie.isUseless() || zombie.getCurrentBuilding() != null) { // pzopt
+            return false; // pzopt
+        } // pzopt
+        if (zombie.isDead() || zombie.isFakeDead() || zombie.isSitAgainstWall() || zombie.isReanimatedForGrappleOnly()) { // pzopt
+            return false; // pzopt
+        } // pzopt
+        return this.pzoptBr479Rest(zombie); // pzopt
+    } // pzopt
+
+    private boolean pzoptBr479Rest(IsoZombie zombie) { // pzopt: B479
+        if (SandboxOptions.instance.zombieConfig.rallyGroupSize.getValue() <= 1 || !Core.getInstance().isZombieGroupSound() || VirtualZombieManager.instance.isReused(zombie)) { // pzopt
+            return false; // pzopt
+        } // pzopt
+        IsoGridSquare sq = zombie.getSquare(); // pzopt
+        Zone zone = sq == null ? null : sq.getZone(); // pzopt
+        if (zone == null) { // pzopt
+            return true; // pzopt
+        } // pzopt
+        String type = zone.getType(); // pzopt
+        return !"Forest".equals(type) && !"DeepForest".equals(type); // pzopt
+    } // pzopt
+
 }
 

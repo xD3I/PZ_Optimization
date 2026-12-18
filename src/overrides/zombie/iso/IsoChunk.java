@@ -3712,6 +3712,11 @@ public final class IsoChunk {
       return this.maxLevel;
    }
 
+   public boolean pzoptBr343p_isValidLevel(int level) { // pzopt: B343, level - min against max - min as unsigned numbers
+      int min = this.getMinLevel(); // pzopt
+      return Integer.compareUnsigned(level - min, this.getMaxLevel() - min) <= 0; // pzopt
+   } // pzopt
+
    public boolean isValidLevel(int level) {
       return level >= this.getMinLevel() && level <= this.getMaxLevel();
    }
@@ -6631,4 +6636,42 @@ public final class IsoChunk {
          throw new RuntimeException(str);
       }
    }
+
+   final boolean pzoptBr103Any() { // pzopt: B103
+      ArrayList<Location> g = this.generatorsTouchingThisChunk; // pzopt
+      return g != null && !g.isEmpty(); // pzopt
+   } // pzopt
+
+   public FBORenderLevels pzoptBr156p_getRenderLevels(int playerIndex) { // pzopt: B156, the array read once
+      FBORenderLevels r = this.renderLevels[playerIndex]; // pzopt
+      return r != null ? r : this.pzoptStock_getRenderLevels(playerIndex); // pzopt
+   } // pzopt
+
+   private FBORenderLevels pzoptStock_getRenderLevels(int playerIndex) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   public boolean pzoptBr146p_IsOnScreen(boolean halfTileBorder) { // pzopt: B146, the four corners that can be outermost instead of eight, each worked out as the game does: left and right do not depend on the level
+      int x = this.wx * 8, y = this.wy * 8, lo = this.minLevel; // pzopt
+      IsoCamera.FrameState f = IsoCamera.frameState; // pzopt
+      if (IsoUtils.XToScreen(x + 8, y, lo, 0) - f.offX <= 0.0F || IsoUtils.YToScreen(x + 8, y + 8, lo, 0) - f.offY <= 0.0F // pzopt
+         || IsoUtils.XToScreen(x, y + 8, lo, 0) - f.offX >= f.offscreenWidth) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      float minY = IsoUtils.YToScreen(x, y, this.maxLevel + 1, 0) - FBORenderLevels.extraHeightForJumboTrees(lo, this.maxLevel); // pzopt
+      if (lo == 0) { // pzopt
+         minY = PZMath.min(minY, IsoUtils.YToScreen(x, y, 0, 0) + 64.0F - 1024.0F); // pzopt
+      } // pzopt
+      return !(minY - f.offY >= f.offscreenHeight); // pzopt
+   } // pzopt
+
+   public IsoGridSquare pzoptBr152p_getGridSquare(int chunkSquareX, int chunkSquareY, int worldSquareZ) { // pzopt: B152, one test for both coordinates
+      if (((chunkSquareX | chunkSquareY) & -8) != 0 || worldSquareZ > this.maxLevel || worldSquareZ < this.minLevel) { // pzopt
+         return null; // pzopt
+      } // pzopt
+      int zz = worldSquareZ - this.minLevel; // pzopt
+      IsoGridSquare[][] sq = this.squares; // pzopt: after the level, as in the game
+      return zz >= 0 && zz < sq.length ? sq[zz][chunkSquareY << 3 | chunkSquareX] : null; // pzopt
+   } // pzopt
+
 }

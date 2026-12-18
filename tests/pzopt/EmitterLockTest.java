@@ -49,7 +49,10 @@ public class EmitterLockTest {
       int locked = 0;
       for (MethodModel m : ours.methods()) {
          String name = m.methodName().stringValue();
-         if (LOCKED.contains(name)) {
+         String form = name.matches("pzoptBr\\d+[pkc]?_.*") ? name.substring(name.indexOf('_') + 1) : null; // conditions pass: a form of a locked entry point
+         if (form != null && LOCKED.contains(form)) {
+            Check.check(holdsMonitor(m), name + " (a branch form of " + form + ") holds the emitter lock too");
+         } else if (LOCKED.contains(name)) {
             Check.check(holdsMonitor(m),
                   name + m.methodTypeSymbol().descriptorString() + " holds the emitter lock");
             locked++;

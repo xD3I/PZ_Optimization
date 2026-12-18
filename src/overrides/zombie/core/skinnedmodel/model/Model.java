@@ -958,4 +958,243 @@ public final class Model extends Asset {
       public ModelMesh animationsModel;
       public String postProcess;
    }
+
+   /** pzopt: B392, the draw counter with one probe of its map. */
+   private void pzoptBr392_DrawSolid(ModelSlotRenderData slotData, ModelInstanceRenderData instData) {
+      if (this.effect == null) { // pzopt
+         this.CreateShader("basicEffect"); // pzopt
+      } // pzopt
+
+      Shader effect = this.effect; // pzopt
+      modelDrawCounts.adjustOrPutValue(this, 1, 1); // pzopt
+      if (this.effect.isInstanced()) { // pzopt
+         Matrix4f mvp = Core.getInstance().modelViewMatrixStack.alloc(); // pzopt
+         Matrix4f mv = Core.getInstance().modelViewMatrixStack.peek(); // pzopt
+         Matrix4f p = Core.getInstance().projectionMatrixStack.peek(); // pzopt
+         p.mul(mv, mvp); // pzopt
+         instData.properties.SetMatrix4("mvp", mvp).transpose(); // pzopt
+         if (slotData.IsRenderingToCard()) { // pzopt
+            RenderList.DrawImmediate(slotData, instData); // pzopt
+         } else { // pzopt
+            RenderList.DrawQueued(slotData, instData); // pzopt
+         } // pzopt
+
+         Core.getInstance().modelViewMatrixStack.release(mvp); // pzopt
+      } else { // pzopt
+         if (effect != null) { // pzopt
+            effect.Start(); // pzopt
+            effect.startCharacter(slotData, instData); // pzopt
+            effect.setScale(slotData.finalScale); // pzopt
+            pzopt.EntityShadow.bind(effect, slotData, instData); // pzopt: entity shadows, the draw's shade uniforms
+            if (pzopt.HordeDraw.extraPalette()) effect.setMatrixPalette(instData.matrixPalette); // pzopt: horde model draws, dev mode 2 (the palette twice)
+         } // pzopt
+
+         if (!DebugOptions.instance.debugDrawSkipDrawNonSkinnedModel.getValue() && pzopt.HordeDraw.meshDraw(this.mesh.vb != null && this.mesh.vb.handle != null ? this.mesh.vb.handle.numElements : 0, instData.matrixPalette)) { // pzopt: horde model draws, dev counters / mode 1 (no draw call)
+            ProfileArea mvp = GameProfiler.getInstance().profile("Mesh.Draw.Call"); // pzopt
+
+            try { // pzopt
+               if (!pzopt.OccludedOutline.drawMesh(this.mesh, effect)) { // pzopt: occluded outlines, a character's stencil codes (its stock draw plus the hidden part)
+                  this.mesh.Draw(effect); // pzopt
+               } // pzopt
+               pzopt.EntityShadow.unbind(effect); // pzopt: entity shadows, the program's shade back to none
+            } catch (Throwable var9) { // pzopt
+               if (mvp != null) { // pzopt
+                  try { // pzopt
+                     mvp.close(); // pzopt
+                  } catch (Throwable var8) { // pzopt
+                     var9.addSuppressed(var8); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               throw var9; // pzopt
+            } // pzopt
+
+            if (mvp != null) { // pzopt
+               mvp.close(); // pzopt
+            } // pzopt
+         } // pzopt
+
+         if (effect != null) { // pzopt
+            effect.setScale(1.0F); // pzopt
+            effect.End(); // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
+   /** pzopt: B394, one cast to the owning vehicle model, the reflection option read once. */
+   public void pzoptBr394_DrawVehicle(ModelSlotRenderData slotData, ModelInstanceRenderData instData) {
+      if (!DebugOptions.instance.model.render.skipVehicles.getValue()) { // pzopt
+         ModelInstance inst = instData.modelInstance; // pzopt
+         float ambientR = slotData.ambientR; // pzopt
+         float ambientG = slotData.ambientG; // pzopt
+         float ambientB = slotData.ambientB; // pzopt
+         Texture instTex = instData.tex; // pzopt
+         float tintR = instData.tintR; // pzopt
+         float tintG = instData.tintG; // pzopt
+         float tintB = instData.tintB; // pzopt
+         if (!pzopt.AllocAb.strings()) PZGLUtil.checkGLErrorThrow("Model.drawVehicle Enter inst: %s, instTex: %s, slotData: %s", new Object[]{inst, instTex, slotData}); // pzopt: allocStrings (mc-alloc) -- the check is compiled off in the game (checkGLErrorThrowInternal(false, ...) returns at once), only its varargs array was left
+         GL11.glEnable(2884); // pzopt
+         GL11.glCullFace(inst.modelScript != null && inst.modelScript.invertX ? 1029 : 1028); // pzopt
+         GL11.glEnable(2929); // pzopt
+         GL11.glDepthFunc(513); // pzopt
+         ModelCamera.instance.Begin(); // pzopt
+         Matrix4f modelView = Core.getInstance().modelViewMatrixStack.peek(); // pzopt
+         modelView.translate(0.0F, slotData.centerOfMassY, 0.0F); // pzopt
+         float depthBufferValue = VertexBufferObject.getDepthValueAt(0.0F, 0.0F, 0.0F); // pzopt
+         instData.modelInstance.targetDepth = slotData.squareDepth - (depthBufferValue + 1.0F) / 2.0F + 0.5F; // pzopt
+         Shader effect = this.effect; // pzopt
+         PZGLUtil.pushAndMultMatrix(5888, instData.xfrm); // pzopt
+         if (Core.debug && DebugOptions.instance.model.render.wireframe.getValue()) { // pzopt
+            GL11.glPolygonMode(1032, 6913); // pzopt
+            GL11.glEnable(2848); // pzopt
+            GL11.glLineWidth(0.75F); // pzopt
+            effect = ShaderManager.instance.getOrCreateShader("vehicle_wireframe", this.isStatic, false); // pzopt
+            if (effect != null) { // pzopt
+               effect.Start(); // pzopt
+               if (this.isStatic) { // pzopt
+                  effect.setTransformMatrix(IDENTITY, false); // pzopt
+               } else { // pzopt
+                  effect.setMatrixPalette(instData.matrixPalette, true); // pzopt
+               } // pzopt
+
+               effect.setTargetDepth(instData.modelInstance.targetDepth); // pzopt
+               this.mesh.Draw(effect); // pzopt
+               effect.End(); // pzopt
+            } // pzopt
+
+            GL11.glDisable(2848); // pzopt
+            PZGLUtil.popMatrix(5888); // pzopt
+            ModelCamera.instance.End(); // pzopt
+         } else { // pzopt
+            if (effect != null) { // pzopt
+               effect.Start(); // pzopt
+               this.setLights(slotData, slotData.effectLights.length); // pzopt
+               VehicleModelInstance pzoptVmi = null; // pzopt: car glass
+            if (effect.isVehicleShader()) { // pzopt
+                  VehicleModelInstance vmi = (VehicleModelInstance)(inst instanceof VehicleSubModelInstance ? inst.parent : inst); // pzopt
+                  boolean mirror = Core.getInstance().getPerfReflectionsOnLoad() && !Core.getInstance().getUseOpenGL21(); // pzopt
+
+                  effect.setTexture(vmi.tex, "Texture0", 0); // pzopt
+                  GL11.glTexEnvi(8960, 8704, 7681); // pzopt
+                  effect.setTexture(vmi.textureRust, "TextureRust", 1); // pzopt
+                  GL11.glTexEnvi(8960, 8704, 7681); // pzopt
+                  effect.setTexture(vmi.textureMask, "TextureMask", 2); // pzopt
+                  GL11.glTexEnvi(8960, 8704, 7681); // pzopt
+                  effect.setTexture(vmi.textureLights, "TextureLights", 3); // pzopt
+                  GL11.glTexEnvi(8960, 8704, 7681); // pzopt
+                  effect.setTexture(vmi.textureDamage1Overlay, "TextureDamage1Overlay", 4); // pzopt
+                  GL11.glTexEnvi(8960, 8704, 7681); // pzopt
+                  effect.setTexture(vmi.textureDamage1Shell, "TextureDamage1Shell", 5); // pzopt
+                  GL11.glTexEnvi(8960, 8704, 7681); // pzopt
+                  effect.setTexture(vmi.textureDamage2Overlay, "TextureDamage2Overlay", 6); // pzopt
+                  GL11.glTexEnvi(8960, 8704, 7681); // pzopt
+                  effect.setTexture(vmi.textureDamage2Shell, "TextureDamage2Shell", 7); // pzopt
+                  GL11.glTexEnvi(8960, 8704, 7681); // pzopt
+
+                  try { // pzopt
+                     if (mirror) { // pzopt
+                        effect.setTexture((Texture)SkyBox.getInstance().getTextureCurrent(), "TextureReflectionA", 8); // pzopt
+                        PZGLUtil.checkGLError(false); // pzopt
+                     } // pzopt
+                  } catch (Throwable var17) { // pzopt
+                  } // pzopt
+
+                  try { // pzopt
+                     if (mirror) { // pzopt
+                        effect.setTexture((Texture)SkyBox.getInstance().getTexturePrev(), "TextureReflectionB", 9); // pzopt
+                        PZGLUtil.checkGLError(false); // pzopt
+                     } // pzopt
+                  } catch (Throwable var16) { // pzopt
+                  } // pzopt
+
+                  effect.setReflectionParam(SkyBox.getInstance().getTextureShift(), vmi.refWindows, vmi.refBody); // pzopt
+                  effect.setTextureUninstall1(vmi.textureUninstall1); // pzopt
+                  effect.setTextureUninstall2(vmi.textureUninstall2); // pzopt
+                  effect.setTextureLightsEnables1(vmi.textureLightsEnables1); // pzopt
+                  effect.setTextureLightsEnables2(vmi.textureLightsEnables2); // pzopt
+                  effect.setTextureDamage1Enables1(vmi.textureDamage1Enables1); // pzopt
+                  effect.setTextureDamage1Enables2(vmi.textureDamage1Enables2); // pzopt
+                  effect.setTextureDamage2Enables1(vmi.textureDamage2Enables1); // pzopt
+                  effect.setTextureDamage2Enables2(vmi.textureDamage2Enables2); // pzopt
+                  effect.setMatrixBlood1(vmi.matrixBlood1Enables1, vmi.matrixBlood1Enables2); // pzopt
+                  effect.setMatrixBlood2(vmi.matrixBlood2Enables1, vmi.matrixBlood2Enables2); // pzopt
+                  effect.setTextureRustA(vmi.textureRustA); // pzopt
+                  effect.setTexturePainColor(vmi.painColor, slotData.alpha); // pzopt
+                  pzoptVmi = vmi; // pzopt: car glass
+                  if (this.isStatic) { // pzopt
+                     effect.setTransformMatrix(IDENTITY, false); // pzopt
+                  } else { // pzopt
+                     effect.setMatrixPalette(instData.matrixPalette, true); // pzopt
+                  } // pzopt
+               } else if (inst instanceof VehicleSubModelInstance) { // pzopt
+                  GL13.glActiveTexture(33984); // pzopt
+                  effect.setTexture(instTex, "Texture", 0); // pzopt
+                  effect.setShaderAlpha(slotData.alpha); // pzopt
+                  if (this.isStatic) { // pzopt
+                     effect.setTransformMatrix(IDENTITY, false); // pzopt
+                  } // pzopt
+               } else { // pzopt
+                  GL13.glActiveTexture(33984); // pzopt
+                  effect.setTexture(instTex, "Texture", 0); // pzopt
+               } // pzopt
+
+               effect.setAmbient(ambientR, ambientG, ambientB); // pzopt
+               effect.setTint(tintR, tintG, tintB); // pzopt
+               float targetDepth = instData.modelInstance.targetDepth; // pzopt: a local, pzoptDrawGlass takes it (42.23: no fboRenderChunk switch)
+               effect.setTargetDepth(targetDepth); // pzopt
+               pzopt.EntityShadow.bind(effect, slotData, instData); // pzopt: entity shadows, the draw's shade uniforms
+               boolean pzoptGlint = pzopt.HdrGlint.vehicleOn(effect.isVehicleShader()); // pzopt: HDR output, the car's speculars / lamps into the glint target
+               this.mesh.Draw(effect); // pzopt
+               pzopt.EntityShadow.unbind(effect); // pzopt: entity shadows, the program's shade back to none
+               if (pzoptGlint) {
+                  pzopt.HdrGlint.vehicleOff(); // pzopt: HDR output
+               } // pzopt
+               effect.End(); // pzopt
+               Shader pzoptGlass = pzopt.CarGlass.glassFor(effect, slotData, instData, pzoptVmi); // pzopt: car glass, the windows again with the glass program
+               if (pzoptGlass != null) { // pzopt
+                  this.pzoptDrawGlass(pzoptGlass, slotData, instData, pzoptVmi, ambientR, ambientG, ambientB, tintR, tintG, tintB, targetDepth); // pzopt
+               } // pzopt
+            } // pzopt
+
+            if (Core.debug && DebugOptions.instance.model.render.lights.getValue() && instData == slotData.modelData.getFirst()) { // pzopt
+               this.drawVehicleLights(slotData); // pzopt
+            } // pzopt
+
+            PZGLUtil.popMatrix(5888); // pzopt
+            ModelCamera.instance.End(); // pzopt
+            if (!pzopt.AllocAb.strings()) PZGLUtil.checkGLErrorThrow("Model.drawVehicle Exit inst: %s, instTex: %s, slotData: %s", new Object[]{inst, instTex, slotData}); // pzopt: allocStrings (mc-alloc) -- the check is compiled off in the game (checkGLErrorThrowInternal(false, ...) returns at once), only its varargs array was left
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr392c_DrawSolid(ModelSlotRenderData slotData, ModelInstanceRenderData instData) { // pzopt: check, the count the game's two map calls leave
+      int before = modelDrawCounts.get(this); // pzopt
+      boolean nested = this.effect != null && this.effect.isInstanced(); // an instanced draw may empty the counts // pzopt
+      this.pzoptStock_DrawSolid(slotData, instData); // pzopt
+      if (!nested) { // pzopt
+         pzopt.Br.check(392, before + 1, modelDrawCounts.get(this)); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptStock_DrawSolid(ModelSlotRenderData slotData, ModelInstanceRenderData instData) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   public void pzoptBr394c_DrawVehicle(ModelSlotRenderData slotData, ModelInstanceRenderData instData) { // pzopt: check, both ways to the vehicle's model
+      ModelInstance inst = instData.modelInstance; // pzopt
+      if (this.effect != null && this.effect.isVehicleShader()) { // pzopt
+         VehicleModelInstance game = (VehicleModelInstance)Type.tryCastTo(inst, VehicleModelInstance.class); // pzopt
+         if (inst instanceof VehicleSubModelInstance) { // pzopt
+            game = (VehicleModelInstance)Type.tryCastTo(inst.parent, VehicleModelInstance.class); // pzopt
+         } // pzopt
+         ModelInstance ours = inst instanceof VehicleSubModelInstance ? inst.parent : inst; // pzopt
+         pzopt.Br.check(394, true, game == ours); // pzopt
+      } // pzopt
+      this.pzoptStock_DrawVehicle(slotData, instData); // pzopt
+   } // pzopt
+
+   private void pzoptStock_DrawVehicle(ModelSlotRenderData slotData, ModelInstanceRenderData instData) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
 }

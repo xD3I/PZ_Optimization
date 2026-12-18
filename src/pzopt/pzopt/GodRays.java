@@ -6599,4 +6599,9 @@ public final class GodRays {
       float t = clamp01((x - e0) / (e1 - e0));
       return t * t * (3F - 2F * t);
    }
+
+   /** Conditions pass, B359: chunkDraw has work (its own tests, asked once a frame by {@link BrHooks}). */
+   static boolean brChunk() {
+      return chunkPatched;
+   }
 }

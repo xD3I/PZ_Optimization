@@ -1095,4 +1095,61 @@ public final class PNGDecoder {
          return this.hasAlpha;
       }
    }
+
+   private void pzoptBr247_markOpaquePixels(ByteBuffer buffer, int lineStart, int y, PNGDecoder.Format fmt) { // pzopt: B247, 32 pixels make one word, no branch a pixel
+      int at = lineStart + (fmt == PNGDecoder.Format.ABGR ? 0 : 3), width = this.getCurrentFrameWidth(), word = 0; // pzopt
+      for (int x = 0; x < width; x++) { // pzopt
+         word |= -(buffer.get(at + x * 4) & 255) >>> 31 << x; // pzopt
+         if ((x & 31) == 31) { // pzopt
+            pzopt.BrGrid.or(this.mask, x >> 5, y, word); // pzopt
+            word = 0; // pzopt
+         } // pzopt
+      } // pzopt
+      if ((width & 31) != 0) { // pzopt
+         pzopt.BrGrid.or(this.mask, width >> 5, y, word); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr247c_markOpaquePixels(ByteBuffer buffer, int lineStart, int y, PNGDecoder.Format fmt) { // pzopt: check, the line of the mask after both
+      int[] before = pzopt.BrGrid.line(this.mask, y); // pzopt
+      this.pzoptBr247_markOpaquePixels(buffer, lineStart, y, fmt); // pzopt
+      int[] ours = pzopt.BrGrid.line(this.mask, y); // pzopt
+      pzopt.BrGrid.put(this.mask, y, before); // pzopt
+      this.pzoptStock_markOpaquePixels(buffer, lineStart, y, fmt); // pzopt
+      pzopt.Br.check(247, java.util.Arrays.hashCode(pzopt.BrGrid.line(this.mask, y)), java.util.Arrays.hashCode(ours)); // pzopt
+   } // pzopt
+
+   private void pzoptStock_markOpaquePixels(ByteBuffer buffer, int lineStart, int y, PNGDecoder.Format fmt) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   private void pzoptBr248_unfilterPaeth(byte[] curLine, byte[] prevLine) { // pzopt: B248, the neighbour chosen without a jump
+      int bpp = this.bytesPerPixel, n = curLine.length; // pzopt
+      if (bpp == 4) { // pzopt: those have their own loop (pngPaethFast)
+         this.pzoptStock_unfilterPaeth(curLine, prevLine); // pzopt
+         return; // pzopt
+      } // pzopt
+      for (int i = 1; i <= bpp; i++) { // pzopt
+         curLine[i] += prevLine[i]; // pzopt
+      } // pzopt
+      for (int i = bpp + 1; i < n; i++) { // pzopt
+         int a = curLine[i - bpp] & 255, b = prevLine[i] & 255, c = prevLine[i - bpp] & 255, u = b - c, v = a - c; // pzopt
+         int pa = Math.abs(u), pb = Math.abs(v), pc = Math.abs(u + v); // pzopt
+         int m = pc - pb >> 31; // pzopt: -1 when c is nearer than b
+         int up = b ^ (b ^ c) & m, best = Math.min(pb, pc), k = best - pa >> 31; // pzopt: -1 when a is not the nearest
+         curLine[i] += (byte)(a ^ (a ^ up) & k); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr248c_unfilterPaeth(byte[] curLine, byte[] prevLine) { // pzopt: check, both on the same line
+      byte[] copy = curLine.clone(); // pzopt
+      this.pzoptBr248_unfilterPaeth(copy, prevLine); // pzopt
+      this.pzoptStock_unfilterPaeth(curLine, prevLine); // pzopt
+      pzopt.Br.check(248, java.util.Arrays.hashCode(curLine), java.util.Arrays.hashCode(copy)); // pzopt
+   } // pzopt
+
+   private void pzoptStock_unfilterPaeth(byte[] curLine, byte[] prevLine) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
 }

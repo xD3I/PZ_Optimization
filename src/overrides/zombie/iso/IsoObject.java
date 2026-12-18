@@ -6076,6 +6076,37 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       return bShowOverlay && this.getOnOverlay() != null;
    }
 
+   /** pzopt: B129, the "_on_" sprite of a lamp without one looked up once a sprite (BrNames), not joined and asked at every draw; the early exits as the game's. */
+   public boolean pzoptBr129_hasAnimatedAttachments() { // pzopt
+      if (this.hasAnimatedClockHands()) { // pzopt
+         return true; // pzopt
+      } // pzopt
+      if (this.getSprite() == null || !this.getProperties().has(IsoFlagType.HasLightOnSprite) || !this.shouldShowOnOverlay()) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      if (this.getOnOverlay() == null && this.sprite.tilesetName != null) { // pzopt
+         IsoSprite spr = pzopt.BrNames.onSprite(this.sprite); // pzopt
+         if (spr != null) { // pzopt
+            this.setOnOverlay(IsoSpriteInstance.get(spr)); // pzopt
+         } // pzopt
+      } // pzopt
+      return this.getOnOverlay() != null; // pzopt
+   } // pzopt
+
+   /** pzopt: B129 check, where the game looks the "_on_" sprite up, the remembered answer against the map's. */
+   public boolean pzoptBr129c_hasAnimatedAttachments() { // pzopt
+      if (!this.hasAnimatedClockHands() && this.getSprite() != null && this.getProperties().has(IsoFlagType.HasLightOnSprite) // pzopt
+         && this.shouldShowOnOverlay() && this.getOnOverlay() == null && this.sprite.tilesetName != null) { // pzopt
+         IsoSprite map = (IsoSprite)IsoSpriteManager.instance.namedMap.get(this.sprite.tilesetName + "_on_" + this.sprite.tileSheetIndex); // pzopt
+         pzopt.Br.check(129, map, pzopt.BrNames.onSprite(this.sprite)); // pzopt
+      } // pzopt
+      return this.pzoptStock_hasAnimatedAttachments(); // pzopt
+   } // pzopt
+
+   private boolean pzoptStock_hasAnimatedAttachments() { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
    public void renderAnimatedAttachments(float x, float y, float z, ColorInfo col) {
       this.renderClockHands(x, y, z, col);
       if (this.getOnOverlay() != null) {
@@ -7015,4 +7046,245 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       Blocked,
       Unblocked;
    }
+
+   public float pzoptBr120p_getAlpha(int playerIndex) { // pzopt: B120, whether this program is the server, a constant for the JIT (the game's static is not final)
+      return pzopt.BrConst.SERVER ? 1.0F : this.alpha[playerIndex]; // pzopt
+   } // pzopt
+
+   public float pzoptBr120p_getTargetAlpha(int playerIndex) { // pzopt: B120
+      return pzopt.BrConst.SERVER ? 1.0F : this.targetAlpha[playerIndex]; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr120p_isAlphaZero(int playerIndex) { // pzopt: B120
+      return !pzopt.BrConst.SERVER && this.alpha[playerIndex] <= 0.001F; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr120p_isTargetAlphaZero(int playerIndex) { // pzopt: B120
+      return !pzopt.BrConst.SERVER && this.targetAlpha[playerIndex] <= 0.001F; // pzopt
+   } // pzopt
+
+   public void pzoptBr120_setTargetAlpha(int playerIndex, float targetAlpha) { // pzopt: B120
+      if (!pzopt.BrConst.SERVER) { // pzopt
+         this.targetAlpha[playerIndex] = PZMath.clamp(targetAlpha, 0.0F, 1.0F); // pzopt
+      } // pzopt
+   } // pzopt
+
+   public void pzoptBr120c_setTargetAlpha(int playerIndex, float targetAlpha) { // pzopt: check
+      this.pzoptStock_setTargetAlpha(playerIndex, targetAlpha); // pzopt
+      pzopt.Br.check(120, GameServer.server, pzopt.BrConst.SERVER); // pzopt
+   } // pzopt
+
+   public void pzoptStock_setTargetAlpha(int playerIndex, float targetAlpha) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   public ObjectRenderInfo pzoptBr128p_getRenderInfo(int playerIndex) { // pzopt: B128, the record that is there first; making one and the server go the game's way
+      ObjectRenderInfo info = this.renderInfo[playerIndex]; // pzopt
+      return info != null && !pzopt.BrConst.SERVER ? info : this.pzoptStock_getRenderInfo(playerIndex); // pzopt
+   } // pzopt
+
+   public ObjectRenderInfo pzoptStock_getRenderInfo(int playerIndex) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   private boolean pzoptBr125(int p) { // pzopt: B125, nothing to fade: the game would write the value that is there
+      float a = this.alpha[p]; // pzopt
+      return a == this.targetAlpha[p] && !this.neverDoneAlpha && a > 0.0F && a <= 1.0F && !pzopt.BrOpts.fullAlpha; // pzopt
+   } // pzopt
+
+   protected void pzoptBr125_updateAlpha(int playerIndex, float mul, float div) { // pzopt: B125
+      if (!this.pzoptBr125(playerIndex)) { // pzopt
+         this.pzoptStock_updateAlpha(playerIndex, mul, div); // pzopt
+      } // pzopt
+   } // pzopt
+
+   protected void pzoptBr125c_updateAlpha(int playerIndex, float mul, float div) { // pzopt: check
+      boolean skip = this.pzoptBr125(playerIndex); // pzopt
+      float a = this.alpha[playerIndex]; // pzopt
+      this.pzoptStock_updateAlpha(playerIndex, mul, div); // pzopt
+      if (skip) { // pzopt
+         pzopt.Br.check(125, true, a == this.alpha[playerIndex] && a == this.targetAlpha[playerIndex] && !this.neverDoneAlpha); // pzopt
+      } // pzopt
+   } // pzopt
+
+   protected void pzoptStock_updateAlpha(int playerIndex, float mul, float div) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   private void pzoptBr123_renderAttachedAndOverlaySpritesInternal( // pzopt: B123, an object with nothing on it (most) asks no highlight, blackout or depth question
+      IsoDirections dir, float x, float y, float z, ColorInfo col, boolean bDoAttached, boolean bWallLightingPass, Shader shader, Consumer<TextureDraw> texdModifier // pzopt
+   ) { // pzopt
+      if (this.overlaySprite == null && (!bDoAttached || this.attachedAnimSprite == null && this.children == null && this.wallBloodSplats == null) // pzopt
+         && !DebugOptions.instance.fboRenderChunk.nolighting.getValue()) { // pzopt: that option whitens the caller's colour
+         if (bDoAttached) { // pzopt
+            IndieGL.glDepthMask(true); // pzopt: the state the game leaves behind
+         } // pzopt
+         return; // pzopt
+      } // pzopt
+      this.pzoptStock_renderAttachedAndOverlaySpritesInternal(dir, x, y, z, col, bDoAttached, bWallLightingPass, shader, texdModifier); // pzopt
+   } // pzopt
+
+   private void pzoptStock_renderAttachedAndOverlaySpritesInternal( // pzopt
+      IsoDirections dir, float x, float y, float z, ColorInfo col, boolean bDoAttached, boolean bWallLightingPass, Shader shader, Consumer<TextureDraw> texdModifier // pzopt
+   ) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   /** pzopt: B122 */
+   private void pzoptBr122_prepareToRender(ColorInfo col) { // pzopt
+      if (this.square == null) { // pzopt: B122, the game's order for an object off the map
+         this.pzoptStock_prepareToRender(col); // pzopt
+         return; // pzopt
+      } // pzopt
+      ColorInfo stCol = pzoptStCol(); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+      int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+      stCol.set(col); // pzopt
+      if (FBORenderCell.instance.isBlackedOutBuildingSquare(this.getSquare())) { // pzopt
+         float fade = 1.0F - FBORenderCell.instance.getBlackedOutRoomFadeRatio(this.getSquare()); // pzopt
+         stCol.set(col.r * fade, col.g * fade, col.b * fade, stCol.a); // pzopt
+      } // pzopt
+
+      if (DebugOptions.instance.fboRenderChunk.nolighting.getValue()) { // pzopt
+         stCol.set(1.0F, 1.0F, 1.0F, stCol.a); // pzopt
+      } // pzopt
+
+      boolean bHighlighted = FBORenderObjectHighlight.getInstance().shouldRenderObjectHighlight(this); // pzopt
+      if (bHighlighted) { // pzopt
+         ColorInfo highlightColor = this.getHighlightColor(playerIndex); // pzopt
+         stCol.a = highlightColor.a; // pzopt
+         if (this.isBlink()) { // pzopt
+            stCol.a = stCol.a * Core.blinkAlpha; // pzopt
+         } // pzopt
+
+         float normalColorR = col.r * (this.customColor == null ? 1.0F : this.customColor.r); // pzopt
+         float normalColorG = col.g * (this.customColor == null ? 1.0F : this.customColor.g); // pzopt
+         float normalColorB = col.b * (this.customColor == null ? 1.0F : this.customColor.b); // pzopt
+         stCol.r = normalColorR * (1.0F - stCol.a) + highlightColor.r * stCol.a; // pzopt
+         stCol.g = normalColorG * (1.0F - stCol.a) + highlightColor.g * stCol.a; // pzopt
+         stCol.b = normalColorB * (1.0F - stCol.a) + highlightColor.b * stCol.a; // pzopt
+         stCol.a = col.a; // pzopt
+      } else if (this.customColor != null) { // pzopt
+         stCol.r = stCol.r * this.customColor.r; // pzopt
+         stCol.g = stCol.g * this.customColor.g; // pzopt
+         stCol.b = stCol.b * this.customColor.b; // pzopt
+      } // pzopt
+
+      if (!bHighlighted && this.sprite != null && this.sprite.forceAmbient && !DebugOptions.instance.fboRenderChunk.nolighting.getValue()) { // pzopt
+         float ambient = pzopt.PixelLight.forceAmbient(this.square, playerIndex, RenderSettings.getInstance().getAmbientForPlayer(IsoCamera.frameState.playerIndex)); // pzopt: pplUnseenAmbient, 1 into a bake on a never seen square (the composite adds the ambient)
+         if (this.isUseSnowSprite()) { // pzopt
+            ambient = PZMath.clamp(ambient * 1.2F, 0.0F, 1.0F); // pzopt
+         } // pzopt
+
+         stCol.r = ambient * this.tintr; // pzopt
+         stCol.g = ambient * this.tintg; // pzopt
+         stCol.b = ambient * this.tintb; // pzopt
+      } // pzopt
+
+      float camCharacterX = IsoCamera.frameState.camCharacterX; // pzopt
+      float camCharacterY = IsoCamera.frameState.camCharacterY; // pzopt
+      float camCharacterZ = IsoCamera.frameState.camCharacterZ; // pzopt
+      if (IsoWorld.instance.currentCell.IsPlayerWindowPeeking(playerIndex)) { // pzopt
+         IsoPlayer player = IsoPlayer.players[playerIndex]; // pzopt
+         IsoDirections playerDir = IsoDirections.fromAngle(player.getForwardDirection()); // pzopt
+         if (playerDir == IsoDirections.N || playerDir == IsoDirections.NW) { // pzopt
+            camCharacterY--; // pzopt
+         } // pzopt
+
+         if (playerDir == IsoDirections.W || playerDir == IsoDirections.NW) { // pzopt
+            camCharacterX--; // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (this == IsoCamera.getCameraCharacter()) { // pzopt
+         this.setAlphaAndTarget(playerIndex, 1.0F); // pzopt
+      } // pzopt
+
+      if (!pzopt.DrawRecorder.recording || pzopt.DrawRecorder.currentRecorder() == null) { // pzopt: tileRecordParallel, a recording thread leaves the "last rendered" statics alone (nothing reads them)
+      lastRenderedRendered = lastRendered; // pzopt
+      lastRendered = this; // pzopt
+      } // pzopt
+      if (this.sprite != null && !(this instanceof IsoPhysicsObject) && IsoCamera.getCameraCharacter() != null) { // pzopt
+         boolean pzoptAhead = (this.square.x > camCharacterX || this.square.y > camCharacterY) && PZMath.fastfloor(camCharacterZ) <= this.square.z; // pzopt: the place first, it answers for most objects
+         if (pzoptAhead // pzopt
+            && !((this instanceof IsoWindow || this.sprite.getTileType() == IsoObjectType.doorW || this.sprite.getTileType() == IsoObjectType.doorN) // pzopt
+               && !this.sprite.getProperties().has(IsoPropertyType.GARAGE_DOOR))) { // pzopt: the garage door question only for a door or window
+            boolean bCut = false; // pzopt
+            boolean bIsCutWest = (this.sprite.cutW || this.sprite.getProperties().has(IsoFlagType.doorW)) && this.square.getX() > camCharacterX; // pzopt
+            boolean bIsCutNorth = (this.sprite.cutN || this.sprite.getProperties().has(IsoFlagType.doorN)) && this.square.getY() > camCharacterY; // pzopt
+            if (bIsCutWest && this.square.getProperties().has(IsoFlagType.WallSE) && this.square.getY() <= camCharacterY) { // pzopt
+               bIsCutWest = false; // pzopt
+            } // pzopt
+
+            if (!bIsCutWest && !bIsCutNorth) { // pzopt
+               boolean bIsRoof = this.getType() == IsoObjectType.WestRoofB // pzopt
+                  || this.getType() == IsoObjectType.WestRoofM // pzopt
+                  || this.getType() == IsoObjectType.WestRoofT; // pzopt
+               boolean bIsValidOverhang = bIsRoof && PZMath.fastfloor(camCharacterZ) == this.square.getZ() && this.square.getBuilding() == null; // pzopt
+               if (bIsValidOverhang && IsoWorld.instance.currentCell.CanBuildingSquareOccludePlayer(this.square, playerIndex)) { // pzopt
+                  bCut = true; // pzopt
+               } // pzopt
+            } else { // pzopt
+               bCut = true; // pzopt
+            } // pzopt
+
+            if (this.sprite.getProperties().has(IsoFlagType.halfheight)) { // pzopt
+               bCut = false; // pzopt
+            } // pzopt
+
+            if (bCut) { // pzopt
+               if (bIsCutNorth && this.sprite.getProperties().has(IsoFlagType.HoppableN)) { // pzopt
+               } // pzopt
+
+               if (bIsCutWest && this.sprite.getProperties().has(IsoFlagType.HoppableW)) { // pzopt
+               } // pzopt
+
+               if (!pzopt.DrawRecorder.recording || pzopt.DrawRecorder.currentRecorder() == null) lowLightingQualityHack = true; // pzopt: tileRecordParallel, a write-only flag
+               this.noPicking = this.rerouteMask == null // pzopt
+                  && !(this instanceof IsoThumpable) // pzopt
+                  && !(this instanceof IsoWindowFrame) // pzopt
+                  && !this.sprite.getProperties().has(IsoFlagType.doorN) // pzopt
+                  && !this.sprite.getProperties().has(IsoFlagType.doorW) // pzopt
+                  && !this.sprite.getProperties().has(IsoFlagType.HoppableN) // pzopt
+                  && !this.sprite.getProperties().has(IsoFlagType.HoppableW); // pzopt
+            } else { // pzopt
+               this.noPicking = false; // pzopt
+            } // pzopt
+         } else { // pzopt
+            this.noPicking = false; // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (this == IsoCamera.getCameraCharacter()) { // pzopt
+         this.setTargetAlpha(playerIndex, 1.0F); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptStock_prepareToRender(ColorInfo col) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   private void pzoptBr122c_prepareToRender(ColorInfo col) { // pzopt: B122, check: both run one after the other, what they leave behind is compared
+      ColorInfo st = pzoptStCol(); // pzopt
+      if (col == st || this == IsoCamera.getCameraCharacter()) { // pzopt: a second run would start from the first one's result
+         this.pzoptStock_prepareToRender(col); // pzopt
+         return; // pzopt
+      } // pzopt
+      IsoObject last = lastRendered, before = lastRenderedRendered; // pzopt
+      this.pzoptStock_prepareToRender(col); // pzopt
+      boolean pick = this.noPicking; // pzopt
+      float r = st.r, g = st.g, b = st.b, a = st.a; // pzopt
+      if (!pzopt.DrawRecorder.recording || pzopt.DrawRecorder.currentRecorder() == null) { // pzopt
+         lastRendered = last; // pzopt
+         lastRenderedRendered = before; // pzopt
+      } // pzopt
+      this.pzoptBr122_prepareToRender(col); // pzopt
+      pzopt.Br.check(122, pick, this.noPicking == pick && st.r == r && st.g == g && st.b == b && st.a == a ? pick : !pick); // pzopt
+   } // pzopt
+
+   public byte pzoptBr115Kind; // pzopt: B115 (IsoSprite.pzoptBr115_setupTileDepth), the class chain's answer: 0 = not yet
+
+   public pzopt.BrDepth pzoptBr116; // pzopt: B116 (IsoSprite.pzoptBr116_startTileDepthShader), the last square depths of this object's tile draws and their inputs
+
+   public byte pzoptBr117Cls; // pzopt: B117 (IsoSprite.pzoptBr117_prepareToRenderSprite): 1 known, 2 IsoMovingObject, 4 IsoTree, 8 charger / trap / world item
+
 }

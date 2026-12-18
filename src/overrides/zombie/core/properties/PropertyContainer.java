@@ -57,31 +57,6 @@ public final class PropertyContainer extends TShortShortHashMap {
       return ((key & 64) == 0 ? this.pzoptKeys0 : this.pzoptKeys1) << ~key < 0L; // pzopt: bit key & 63 as the sign
    } // pzopt
 
-   @Override
-   public short put(short key, short value) { // pzopt: dsTileProperties
-      if (pzopt.Ds.TILE_PROPERTIES) this.pzoptMark(key); // pzopt
-      return super.put(key, value); // pzopt
-   } // pzopt
-
-   @Override
-   public short putIfAbsent(short key, short value) { // pzopt: dsTileProperties
-      if (pzopt.Ds.TILE_PROPERTIES) this.pzoptMark(key); // pzopt
-      return super.putIfAbsent(key, value); // pzopt
-   } // pzopt
-
-   @Override
-   public short adjustOrPutValue(short key, short adjust, short value) { // pzopt: dsTileProperties
-      if (pzopt.Ds.TILE_PROPERTIES) this.pzoptMark(key); // pzopt
-      return super.adjustOrPutValue(key, adjust, value); // pzopt
-   } // pzopt
-
-   @Override
-   public void clear() { // pzopt: dsTileProperties
-      super.clear(); // pzopt
-      this.pzoptKeys0 = 0L; // pzopt
-      this.pzoptKeys1 = 0L; // pzopt
-   } // pzopt
-
    /** pzopt: dsTileProperties. Most questions are about a property the tile does not have: two fields answer them without the table. */
    @Override
    public boolean containsKey(short key) { // pzopt
@@ -103,6 +78,133 @@ public final class PropertyContainer extends TShortShortHashMap {
       } // pzopt
       return super.get(key); // pzopt
    } // pzopt
+   /** pzopt: B44, a change counter of the flags (spriteFlags1 / 2), bumped after the write while the conditions pass is on. */
+   public volatile int pzoptBr44Mod; // pzopt: B44
+
+   /** pzopt: B540, a change counter of the values (every mutator of the map below bumps it after its write while the conditions pass is on). */
+   public volatile int pzoptBr540Mod = 1; // pzopt: B540
+   private volatile pzopt.BrIntMemo pzoptBr540Dd; // pzopt: B540, the DoubleDoor number
+   private volatile pzopt.BrIntMemo pzoptBr540Gd; // pzopt: B540, the GarageDoor number
+
+   private void pzoptBr540Touch() { // pzopt: B540
+      if (pzopt.Br.ON) { // pzopt: B540
+         this.pzoptBr540Mod++; // pzopt: B540
+         if (pzopt.Br.COUNT) pzopt.Br.upkeep(5); // pzopt: B540
+      } // pzopt: B540
+   } // pzopt: B540
+
+   /** pzopt: B540, Integer.parseInt(get(t)) if has(t), else Integer.MIN_VALUE, kept for the counter and the alias map's generation (slot 0 / 1); throws as the parse does. */
+   public int pzoptBr540Int(IsoPropertyType t, int slot) { // pzopt: B540
+      int mod = this.pzoptBr540Mod; // pzopt: B540
+      int gen = pzopt.PropIds.gen(); // pzopt: B540
+      pzopt.BrIntMemo m = slot == 0 ? this.pzoptBr540Dd : this.pzoptBr540Gd; // pzopt: B540
+      if (m != null && m.mod == mod && m.gen == gen) { // pzopt: B540
+         return m.value; // pzopt: B540
+      } // pzopt: B540
+      int v = this.has(t) ? Integer.parseInt(this.get(t)) : Integer.MIN_VALUE; // pzopt: B540
+      m = new pzopt.BrIntMemo(mod, gen, v); // pzopt: B540
+      if (slot == 0) this.pzoptBr540Dd = m; else this.pzoptBr540Gd = m; // pzopt: B540
+      return v; // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public short put(short key, short value) { // pzopt: B540, every writer of the values bumps the counter after the write
+      if (pzopt.Ds.TILE_PROPERTIES) this.pzoptMark(key); // pzopt: dsTileProperties
+      short r = super.put(key, value); // pzopt: B540
+      this.pzoptBr540Touch(); // pzopt: B540
+      return r; // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public short putIfAbsent(short key, short value) { // pzopt: B540
+      if (pzopt.Ds.TILE_PROPERTIES) this.pzoptMark(key); // pzopt: dsTileProperties
+      short r = super.putIfAbsent(key, value); // pzopt: B540
+      this.pzoptBr540Touch(); // pzopt: B540
+      return r; // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public void putAll(java.util.Map<? extends Short, ? extends Short> map) { // pzopt: B540
+      super.putAll(map); // pzopt: B540
+      this.pzoptBr540Touch(); // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public void putAll(gnu.trove.map.TShortShortMap map) { // pzopt: B540
+      super.putAll(map); // pzopt: B540
+      this.pzoptBr540Touch(); // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public void clear() { // pzopt: B540
+      super.clear(); // pzopt: B540
+      this.pzoptKeys0 = 0L; // pzopt: dsTileProperties
+      this.pzoptKeys1 = 0L; // pzopt: dsTileProperties
+      this.pzoptBr540Touch(); // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public short remove(short key) { // pzopt: B540
+      short r = super.remove(key); // pzopt: B540
+      this.pzoptBr540Touch(); // pzopt: B540
+      return r; // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   protected void removeAt(int index) { // pzopt: B540 (iterator / view / retainEntries removals)
+      super.removeAt(index); // pzopt: B540
+      this.pzoptBr540Touch(); // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public void transformValues(gnu.trove.function.TShortFunction function) { // pzopt: B540
+      super.transformValues(function); // pzopt: B540
+      this.pzoptBr540Touch(); // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public boolean increment(short key) { // pzopt: B540
+      boolean r = super.increment(key); // pzopt: B540
+      this.pzoptBr540Touch(); // pzopt: B540
+      return r; // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public boolean adjustValue(short key, short amount) { // pzopt: B540
+      boolean r = super.adjustValue(key, amount); // pzopt: B540
+      this.pzoptBr540Touch(); // pzopt: B540
+      return r; // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public short adjustOrPutValue(short key, short adjustAmount, short putAmount) { // pzopt: B540
+      if (pzopt.Ds.TILE_PROPERTIES) this.pzoptMark(key); // pzopt: dsTileProperties
+      short r = super.adjustOrPutValue(key, adjustAmount, putAmount); // pzopt: B540
+      this.pzoptBr540Touch(); // pzopt: B540
+      return r; // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public void readExternal(java.io.ObjectInput in) throws java.io.IOException, ClassNotFoundException { // pzopt: B540
+      super.readExternal(in); // pzopt: B540
+      this.pzoptBr540Touch(); // pzopt: B540
+   } // pzopt: B540
+
+   @Override
+   public gnu.trove.iterator.TShortShortIterator iterator() { // pzopt: B540, setValue / remove through the iterator bump the counter too
+      gnu.trove.iterator.TShortShortIterator it = super.iterator(); // pzopt: B540
+      if (!pzopt.Br.ON) { // pzopt: B540
+         return it; // pzopt: B540
+      } // pzopt: B540
+      return new gnu.trove.iterator.TShortShortIterator() { // pzopt: B540
+         public short key() { return it.key(); } // pzopt: B540
+         public short value() { return it.value(); } // pzopt: B540
+         public short setValue(short val) { short r = it.setValue(val); PropertyContainer.this.pzoptBr540Touch(); return r; } // pzopt: B540
+         public void advance() { it.advance(); } // pzopt: B540
+         public boolean hasNext() { return it.hasNext(); } // pzopt: B540
+         public void remove() { it.remove(); PropertyContainer.this.pzoptBr540Touch(); } // pzopt: B540
+      }; // pzopt: B540
+   } // pzopt: B540
 
    public void CreateKeySet() {
       if (this.isEmpty()) {
@@ -134,8 +236,12 @@ public final class PropertyContainer extends TShortShortHashMap {
          }
       }
 
+      long pzoptBr44A = this.spriteFlags1; // pzopt: B44
+      if (pzopt.Br.COUNT) pzopt.Br.upkeep(1); // pzopt: B44
+      long pzoptBr44B = this.spriteFlags2; // pzopt: B44
       this.spriteFlags1 = this.spriteFlags1 | other.spriteFlags1;
       this.spriteFlags2 = this.spriteFlags2 | other.spriteFlags2;
+      if (pzoptBr44A != this.spriteFlags1 || pzoptBr44B != this.spriteFlags2) if (pzopt.Br.ON) { this.pzoptBr44Mod++; if (pzopt.Br.COUNT) pzopt.Br.upkeep(2); } // pzopt: B44, a sprite flag changed (FBORenderCell.pzoptBr44Kind memos are stale)
    }
 
    /** pzopt: handoffRecalcFast stale check, the flags and the (key, value) entries sorted, into out from off; the count, -1 if too many. */
@@ -176,6 +282,7 @@ public final class PropertyContainer extends TShortShortHashMap {
       } // pzopt
       this.spriteFlags1 = other.spriteFlags1; // pzopt
       this.spriteFlags2 = other.spriteFlags2; // pzopt
+      if (pzopt.Br.ON) { this.pzoptBr44Mod++; if (pzopt.Br.COUNT) pzopt.Br.upkeep(2); } // pzopt: B44, a sprite flag changed (FBORenderCell.pzoptBr44Kind memos are stale)
       this.keyArray = other.keyArray == null ? null : other.keyArray.clone(); // pzopt
       this.surface = other.surface; // pzopt
       this.stackReplaceTileOffset = other.stackReplaceTileOffset; // pzopt
@@ -187,11 +294,14 @@ public final class PropertyContainer extends TShortShortHashMap {
    } // pzopt
 
    public void Clear() {
+      boolean pzoptBr44C = (this.spriteFlags1 | this.spriteFlags2) != 0L; // pzopt: B44
+      if (pzopt.Br.COUNT) pzopt.Br.upkeep(1); // pzopt: B44
       this.spriteFlags1 = 0L;
       this.spriteFlags2 = 0L;
       this.clear();
       this.keyArray = null;
       this.surfaceFlags = (byte)(this.surfaceFlags & -2);
+      if (pzoptBr44C && pzopt.Br.ON) { this.pzoptBr44Mod++; if (pzopt.Br.COUNT) pzopt.Br.upkeep(2); } // pzopt: B44, after the stores: a reader that sees the new version reads the new flags
    }
 
    public boolean has(IsoFlagType flag) {
@@ -242,11 +352,14 @@ public final class PropertyContainer extends TShortShortHashMap {
    }
 
    public void set(IsoFlagType flag) {
+      long pzoptBr44A = this.spriteFlags1 ^ this.spriteFlags2; // pzopt: B44
+      if (pzopt.Br.COUNT) pzopt.Br.upkeep(1); // pzopt: B44
       if (flag.index() / 64 == 0) {
          this.spriteFlags1 = this.spriteFlags1 | 1L << flag.index() % 64;
       } else {
          this.spriteFlags2 = this.spriteFlags2 | 1L << flag.index() % 64;
       }
+      if (pzoptBr44A != (this.spriteFlags1 ^ this.spriteFlags2)) if (pzopt.Br.ON) { this.pzoptBr44Mod++; if (pzopt.Br.COUNT) pzopt.Br.upkeep(2); } // pzopt: B44, a sprite flag changed (FBORenderCell.pzoptBr44Kind memos are stale)
    }
 
    public void set(IsoFlagType flag, String ignored) {
@@ -262,11 +375,14 @@ public final class PropertyContainer extends TShortShortHashMap {
    }
 
    public void unset(IsoFlagType flag) {
+      long pzoptBr44A = this.spriteFlags1 ^ this.spriteFlags2; // pzopt: B44
+      if (pzopt.Br.COUNT) pzopt.Br.upkeep(1); // pzopt: B44
       if (flag.index() / 64 == 0) {
          this.spriteFlags1 = this.spriteFlags1 & ~(1L << flag.index() % 64);
       } else {
          this.spriteFlags2 = this.spriteFlags2 & ~(1L << flag.index() % 64);
       }
+      if (pzoptBr44A != (this.spriteFlags1 ^ this.spriteFlags2)) if (pzopt.Br.ON) { this.pzoptBr44Mod++; if (pzopt.Br.COUNT) pzopt.Br.upkeep(2); } // pzopt: B44, a sprite flag changed (FBORenderCell.pzoptBr44Kind memos are stale)
    }
 
    public String get(IsoPropertyType type) {
