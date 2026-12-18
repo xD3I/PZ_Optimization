@@ -481,27 +481,28 @@ if ($From) {
   $gh = Get-Command gh -ErrorAction SilentlyContinue
   $ghOk = $false
   if ($gh) { & gh auth status 2>$null | Out-Null; $ghOk = ($LASTEXITCODE -eq 0) }
+  $h = @{ Accept = 'application/vnd.github+json' }
+  if ($env:GITHUB_TOKEN) { $h.Authorization = "Bearer $env:GITHUB_TOKEN" }
+  # the release is found by its asset, never by the tag: tags are b<version>-<date>-<time>-<commit> and hold no revision
   if ($ghOk) {
-    if (-not $Tag) {
-      $Tag = (& gh release list -R $RepoSlug --json tagName -q '.[].tagName') | Where-Object { $_ -match "-$Rev(-|$)" } | Select-Object -First 1
-      if (-not $Tag) { Fail "no release for game revision $Rev (your game is a build these classes were not built for)" }
-    }
-    Write-Host "downloading $pattern from release $Tag"
+    # -join: one JSON text, so ConvertFrom-Json yields the releases themselves on Windows PowerShell 5.1 too
+    $rels = (& gh api "repos/$RepoSlug/releases?per_page=50") -join "`n" | ConvertFrom-Json
+  } else {
+    $rels = Invoke-RestMethod -UseBasicParsing -Headers $h "https://api.github.com/repos/$RepoSlug/releases?per_page=50"
+  }
+  $asset = $null
+  # the list's order is by the tagged commit's date, not by publish date
+  foreach ($r in ($rels | Sort-Object -Property published_at -Descending)) {
+    if ($Tag -and $r.tag_name -ne $Tag) { continue }
+    $a = $r.assets | Where-Object { $_.name -eq $pattern } | Select-Object -First 1
+    if ($a) { $asset = $a; $Tag = $r.tag_name; break }
+  }
+  if (-not $asset) { Fail "no release has $pattern (your game revision $Rev is a build these classes were not built for)" }
+  Write-Host "downloading $pattern from release $Tag"
+  if ($ghOk) {
     & gh release download $Tag -R $RepoSlug -p $pattern -D $tmp
     if ($LASTEXITCODE -ne 0) { Fail 'gh release download failed' }
   } else {
-    $h = @{ Accept = 'application/vnd.github+json' }
-    if ($env:GITHUB_TOKEN) { $h.Authorization = "Bearer $env:GITHUB_TOKEN" }
-    $rels = Invoke-RestMethod -UseBasicParsing -Headers $h "https://api.github.com/repos/$RepoSlug/releases?per_page=50"
-    $asset = $null
-    # the list's order is by the tagged commit's date, not by publish date
-    foreach ($r in ($rels | Sort-Object -Property published_at -Descending)) {
-      if ($Tag -and $r.tag_name -ne $Tag) { continue }
-      $a = $r.assets | Where-Object { $_.name -eq $pattern } | Select-Object -First 1
-      if ($a) { $asset = $a; $Tag = $r.tag_name; break }
-    }
-    if (-not $asset) { Fail "no release has $pattern (your game revision $Rev is a build these classes were not built for)" }
-    Write-Host "downloading $pattern from release $Tag"
     $h.Accept = 'application/octet-stream'
     Invoke-WebRequest -UseBasicParsing -Headers $h -Uri $asset.url -OutFile (Join-Path $tmp $pattern)
   }

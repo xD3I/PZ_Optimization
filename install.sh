@@ -478,8 +478,10 @@ elif [[ -z "$zip" ]]; then
   tmp=$(mktemp -d)
   if command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
     if [[ -z "$tag" ]]; then
-      # newest published first: the API's own order is by the tagged commit, not by publish date
-      tag=$(gh release list -R "$REPO_SLUG" --json tagName,publishedAt -q 'sort_by(.publishedAt) | reverse | .[].tagName' | grep -- "-${REV}-\|-${REV}\$" | head -1 || true)
+      # newest published release that carries this revision's zip (the API's own order is by the tagged commit, not by
+      # publish date). Match the asset, never the tag: tags are b<version>-<date>-<time>-<commit> and hold no revision.
+      tag=$(gh api "repos/$REPO_SLUG/releases?per_page=50" \
+        --jq "sort_by(.published_at) | reverse | .[] | select(any(.assets[]; .name == \"$pattern\")) | .tag_name" | head -1 || true)
       [[ -n "$tag" ]] || die "no release for game revision $REV (your game is a build these classes were not built for)"
     fi
     echo "downloading $pattern from release $tag"
