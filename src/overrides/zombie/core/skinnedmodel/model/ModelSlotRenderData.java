@@ -1194,4 +1194,55 @@ public final class ModelSlotRenderData extends GenericDrawer {
    public static ModelSlotRenderData alloc() {
       return (ModelSlotRenderData)pool.alloc();
    }
+
+   /** pzopt: B367, the effects manager is asked only while the slot has a muzzle flash. */
+   public void pzoptBr367_postRender() {
+      assert this.modelSlot.renderRefCount > 0; // pzopt
+      this.modelSlot.renderRefCount--; // pzopt
+      if (this.textureCreator != null) { // pzopt
+         this.textureCreator.renderRefCount--; // pzopt
+         this.doneWithTextureCreator(this.textureCreator); // pzopt
+         this.textureCreator = null; // pzopt
+      } // pzopt
+
+      ModelInstanceRenderData.release(this.readyModelData); // pzopt
+      this.readyModelData.clear(); // pzopt
+      if (this.rendered && this.character != null) { // pzopt
+         ModelManager.instance.derefModelInstances(this.character.getReadyModelData()); // pzopt
+         this.character.getReadyModelData().clear(); // pzopt
+
+         boolean flash = !this.modelSlot.muzzleFlashModels.isEmpty(); // pzopt
+         for (int i = 0; i < this.modelData.size(); i++) { // pzopt
+            ModelInstanceRenderData instData = (ModelInstanceRenderData)this.modelData.get(i); // pzopt
+            ModelInstance modelInstance = instData.modelInstance; // pzopt
+            if (flash && EffectsManager.getInstance().postRender(this.character, modelInstance, instData, this.modelSlot)) { // pzopt
+               this.modelData.remove(i--); // pzopt
+            } else { // pzopt
+               modelInstance.renderRefCount++; // pzopt
+               this.character.getReadyModelData().add(modelInstance); // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+
+      this.character = null; // pzopt
+      this.object = null; // pzopt
+      this.animPlayer = null; // pzopt
+      this.debugRenderData = (ModelSlotDebugRenderData)Pool.tryRelease(this.debugRenderData); // pzopt
+      ModelInstanceRenderData.release(this.modelData); // pzopt
+      pool.release(this); // pzopt
+   } // pzopt
+
+   public void pzoptBr367c_postRender() { // pzopt: check, a slot without a muzzle flash has none at the end of the pass either
+      ModelManager.ModelSlot slot = this.modelSlot; // pzopt
+      boolean asks = this.rendered && this.character != null && slot.muzzleFlashModels.isEmpty(); // pzopt
+      this.pzoptStock_postRender(); // pzopt
+      if (asks) { // pzopt
+         pzopt.Br.check(367, true, slot.muzzleFlashModels.isEmpty()); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptStock_postRender() { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
 }

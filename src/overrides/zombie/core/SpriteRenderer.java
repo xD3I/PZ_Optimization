@@ -1005,6 +1005,131 @@ public final class SpriteRenderer {
          }
       }
 
+      /** pzopt: B2, the usual quad (texture 0 only, not flipped) written straight; the rest through the general writer. */
+      void pzoptBr2_add(TextureDraw draw, TextureDraw prevDraw, Style newStyle) { // pzopt
+         if (newStyle == null) { // pzopt
+            return; // pzopt
+         } // pzopt
+         if (this.pzoptShared || this.pzoptPad != 0) { // pzopt
+            this.pzoptAdd(draw, prevDraw, newStyle); // pzopt
+            return; // pzopt
+         } // pzopt
+         if (this.vertexCursor + 4 > this.bufferSizeInVertices || this.indexCursor + 6 > this.indexBufferSize) { // pzopt
+            SpriteRenderer.ringBuffer.render(); // pzopt
+            SpriteRenderer.ringBuffer.next(); // pzopt
+         } // pzopt
+         if (!this.prepareCurrentRun(draw, prevDraw, newStyle)) { // pzopt
+            return; // pzopt
+         } // pzopt
+         FloatBuffer floats = this.currentVertices; // pzopt
+         if (draw.tex != null && draw.tex1 == null && draw.tex2 == null && !draw.flipped) { // pzopt
+            float a = draw.pzoptVD ? draw.pzoptVDFront : 0.0F, b = draw.pzoptVD ? draw.pzoptVDFar : 0.0F; // pzopt
+            floats.put(draw.x0).put(draw.y0).put(draw.u0).put(draw.v0).put(Float.intBitsToFloat(draw.getColor(0))).put(0.0F).put(0.0F).put(a).put(b); // pzopt
+            floats.put(draw.x1).put(draw.y1).put(draw.u1).put(draw.v1).put(Float.intBitsToFloat(draw.getColor(1))).put(0.0F).put(0.0F).put(a).put(b); // pzopt
+            floats.put(draw.x2).put(draw.y2).put(draw.u2).put(draw.v2).put(Float.intBitsToFloat(draw.getColor(2))).put(0.0F).put(0.0F).put(a).put(b); // pzopt
+            floats.put(draw.x3).put(draw.y3).put(draw.u3).put(draw.v3).put(Float.intBitsToFloat(draw.getColor(3))).put(0.0F).put(0.0F).put(a).put(b); // pzopt
+         } else { // pzopt
+            pzoptBr2Quad(floats, draw); // pzopt
+         } // pzopt
+         if (draw.getColor(0) == draw.getColor(2)) { // pzopt
+            this.currentIndices.put((short)this.vertexCursor); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 1)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 2)); // pzopt
+            this.currentIndices.put((short)this.vertexCursor); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 2)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 3)); // pzopt
+         } else { // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 1)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 2)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 3)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 1)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 3)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 0)); // pzopt
+         } // pzopt
+
+         this.indexCursor += 6; // pzopt
+         this.vertexCursor += 4; // pzopt
+         this.currentRun.endIndex += 6; // pzopt
+         this.currentRun.length += 4; // pzopt
+      } // pzopt
+
+      private static void pzoptBr2Quad(FloatBuffer floats, TextureDraw draw) { // pzopt
+         boolean hasTex = draw.tex != null, t1 = draw.tex1 != null, t2 = draw.tex2 != null, flipped = draw.flipped; // pzopt
+         float vdA = draw.pzoptVD ? draw.pzoptVDFront : 0.0F, vdB = draw.pzoptVD ? draw.pzoptVDFar : 0.0F; // pzopt
+         pzoptBr2Vertex(floats, draw.x0, draw.y0, hasTex ? (flipped ? draw.u1 : draw.u0) : 0.0F, hasTex ? draw.v0 : 0.0F, draw.getColor(0), // pzopt
+            t1 ? draw.tex1U0 : 0.0F, t1 ? draw.tex1V0 : 0.0F, t2 ? draw.tex2U0 : vdA, t2 ? draw.tex2V0 : vdB); // pzopt
+         pzoptBr2Vertex(floats, draw.x1, draw.y1, hasTex ? (flipped ? draw.u0 : draw.u1) : 0.0F, hasTex ? draw.v1 : 0.0F, draw.getColor(1), // pzopt
+            t1 ? draw.tex1U1 : 0.0F, t1 ? draw.tex1V1 : 0.0F, t2 ? draw.tex2U1 : vdA, t2 ? draw.tex2V1 : vdB); // pzopt
+         pzoptBr2Vertex(floats, draw.x2, draw.y2, hasTex ? (flipped ? draw.u3 : draw.u2) : 0.0F, hasTex ? draw.v2 : 0.0F, draw.getColor(2), // pzopt
+            t1 ? draw.tex1U2 : 0.0F, t1 ? draw.tex1V2 : 0.0F, t2 ? draw.tex2U2 : vdA, t2 ? draw.tex2V2 : vdB); // pzopt
+         pzoptBr2Vertex(floats, draw.x3, draw.y3, hasTex ? (flipped ? draw.u2 : draw.u3) : 0.0F, hasTex ? draw.v3 : 0.0F, draw.getColor(3), // pzopt
+            t1 ? draw.tex1U3 : 0.0F, t1 ? draw.tex1V3 : 0.0F, t2 ? draw.tex2U3 : vdA, t2 ? draw.tex2V3 : vdB); // pzopt
+      } // pzopt
+
+      private static void pzoptBr2Vertex(FloatBuffer f, float x, float y, float u, float v, int color, float u1, float v1, float u2, float v2) { // pzopt
+         f.put(x).put(y).put(u).put(v).put(Float.intBitsToFloat(color)).put(u1).put(v1).put(u2).put(v2); // pzopt
+      } // pzopt
+
+      private final float[] pzoptBr3Scratch = new float[36]; // pzopt: B3, the quad's 36 floats (render thread only)
+
+      /** pzopt: B3, the quad's floats into an array and one bulk put. */
+      void pzoptBr3_add(TextureDraw draw, TextureDraw prevDraw, Style newStyle) { // pzopt
+         if (newStyle == null) { // pzopt
+            return; // pzopt
+         } // pzopt
+         if (this.pzoptShared || this.pzoptPad != 0) { // pzopt
+            this.pzoptAdd(draw, prevDraw, newStyle); // pzopt
+            return; // pzopt
+         } // pzopt
+         if (this.vertexCursor + 4 > this.bufferSizeInVertices || this.indexCursor + 6 > this.indexBufferSize) { // pzopt
+            SpriteRenderer.ringBuffer.render(); // pzopt
+            SpriteRenderer.ringBuffer.next(); // pzopt
+         } // pzopt
+         if (!this.prepareCurrentRun(draw, prevDraw, newStyle)) { // pzopt
+            return; // pzopt
+         } // pzopt
+         FloatBuffer floats = this.currentVertices; // pzopt
+         float[] s = this.pzoptBr3Scratch; // pzopt
+         boolean hasTex = draw.tex != null, t1 = draw.tex1 != null, t2 = draw.tex2 != null, flipped = draw.flipped; // pzopt
+         float vdA = draw.pzoptVD ? draw.pzoptVDFront : 0.0F, vdB = draw.pzoptVD ? draw.pzoptVDFar : 0.0F; // pzopt
+         s[0] = draw.x0; s[1] = draw.y0; s[2] = hasTex ? (flipped ? draw.u1 : draw.u0) : 0.0F; s[3] = hasTex ? draw.v0 : 0.0F; s[4] = Float.intBitsToFloat(draw.getColor(0)); // pzopt
+         s[5] = t1 ? draw.tex1U0 : 0.0F; s[6] = t1 ? draw.tex1V0 : 0.0F; s[7] = t2 ? draw.tex2U0 : vdA; s[8] = t2 ? draw.tex2V0 : vdB; // pzopt
+         s[9] = draw.x1; s[10] = draw.y1; s[11] = hasTex ? (flipped ? draw.u0 : draw.u1) : 0.0F; s[12] = hasTex ? draw.v1 : 0.0F; s[13] = Float.intBitsToFloat(draw.getColor(1)); // pzopt
+         s[14] = t1 ? draw.tex1U1 : 0.0F; s[15] = t1 ? draw.tex1V1 : 0.0F; s[16] = t2 ? draw.tex2U1 : vdA; s[17] = t2 ? draw.tex2V1 : vdB; // pzopt
+         s[18] = draw.x2; s[19] = draw.y2; s[20] = hasTex ? (flipped ? draw.u3 : draw.u2) : 0.0F; s[21] = hasTex ? draw.v2 : 0.0F; s[22] = Float.intBitsToFloat(draw.getColor(2)); // pzopt
+         s[23] = t1 ? draw.tex1U2 : 0.0F; s[24] = t1 ? draw.tex1V2 : 0.0F; s[25] = t2 ? draw.tex2U2 : vdA; s[26] = t2 ? draw.tex2V2 : vdB; // pzopt
+         s[27] = draw.x3; s[28] = draw.y3; s[29] = hasTex ? (flipped ? draw.u2 : draw.u3) : 0.0F; s[30] = hasTex ? draw.v3 : 0.0F; s[31] = Float.intBitsToFloat(draw.getColor(3)); // pzopt
+         s[32] = t1 ? draw.tex1U3 : 0.0F; s[33] = t1 ? draw.tex1V3 : 0.0F; s[34] = t2 ? draw.tex2U3 : vdA; s[35] = t2 ? draw.tex2V3 : vdB; // pzopt
+         floats.put(s, 0, 36); // pzopt
+         if (draw.getColor(0) == draw.getColor(2)) { // pzopt
+            this.currentIndices.put((short)this.vertexCursor); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 1)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 2)); // pzopt
+            this.currentIndices.put((short)this.vertexCursor); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 2)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 3)); // pzopt
+         } else { // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 1)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 2)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 3)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 1)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 3)); // pzopt
+            this.currentIndices.put((short)(this.vertexCursor + 0)); // pzopt
+         } // pzopt
+
+         this.indexCursor += 6; // pzopt
+         this.vertexCursor += 4; // pzopt
+         this.currentRun.endIndex += 6; // pzopt
+         this.currentRun.length += 4; // pzopt
+      } // pzopt
+
+      /** pzopt: B4, the vertex writes in their own small method (pzoptAdd's writer with no pad and the stock indices). */
+      void pzoptBr4_add(TextureDraw draw, TextureDraw prevDraw, Style newStyle) { // pzopt
+         if (newStyle != null) { // pzopt
+            this.pzoptAdd(draw, prevDraw, newStyle); // pzopt
+         } // pzopt
+      } // pzopt
+
       void add(TextureDraw draw, TextureDraw prevDraw, Style newStyle) {
          if (newStyle != null) {
             if (this.pzoptShared || this.pzoptPad != 0) { // pzopt: ringSharedIndex / devRingPad, this frame's form of the vertex writes
@@ -1334,6 +1459,31 @@ public final class SpriteRenderer {
          return false;
       }
 
+      /** pzopt: B5, the same questions with the type read once and the four plain compares joined without branches. */
+      private boolean pzoptBr5p_isStateChanged( // pzopt
+         TextureDraw draw, TextureDraw prevDraw, Style newStyle, Texture newTexture0, Texture newTexture1, Texture newTexture2, byte newUseAttribArray // pzopt
+      ) { // pzopt
+         if (this.currentRun == null) { // pzopt
+            return true; // pzopt
+         } // pzopt
+         Type t = draw.type; // pzopt
+         if (t == Type.DrawModel // pzopt
+            | newUseAttribArray != this.currentUseAttribArray // pzopt
+            | newTexture0 != this.currentTexture0 // pzopt
+            | newTexture1 != this.currentTexture1 // pzopt
+            | newTexture2 != this.currentTexture2) { // pzopt
+            return true; // pzopt
+         } // pzopt
+         if (prevDraw != null) { // pzopt
+            Type p = prevDraw.type; // pzopt
+            if (p == Type.DrawModel || t == Type.glDraw != (p == Type.glDraw)) { // pzopt
+               return true; // pzopt
+            } // pzopt
+         } // pzopt
+         Style cs = this.currentStyle; // pzopt
+         return newStyle != cs && (cs == null || newStyle.getStyleID() != cs.getStyleID()); // pzopt
+      } // pzopt
+
       private void next() {
          this.sequence++;
          if (this.sequence == this.numBuffers) {
@@ -1512,6 +1662,299 @@ public final class SpriteRenderer {
                + nl
                + "}";
          }
+
+         void pzoptBr7_render() { // pzopt: B7, the ops-only run stays small
+            if (this.style != null) { // pzopt
+               int n = this.ops.size(); // pzopt
+               if (n > 0) { // pzopt
+                  for (int i = 0; i < n; i++) { // pzopt
+                     this.ops.get(i).run(); // pzopt
+                  } // pzopt
+
+                  this.ops.clear(); // pzopt
+               } else { // pzopt
+                  this.pzoptBr7Draw(); // pzopt: B7, the draw run in its own method
+               } // pzopt
+            } // pzopt
+         } // pzopt
+
+         private void pzoptBr7Draw() { // pzopt: B7
+               if (pzopt.MovingProf.active) pzopt.MovingProf.sprites(this.texture0, this.length); // pzopt: devMovingProf, a sprite batch of the moving pass (dev rig)
+               if (pzopt.HordeDraw.LOG) pzopt.HordeDraw.other(); // pzopt: horde model draws, dev: a sprite batch between character draws
+               if (pzopt.HordeBatch.pending != 0) pzopt.HordeBatch.beforeSprites(); // pzopt: hordeBatch, an exact run of zombie draws ends before a sprite batch
+               if (pzopt.AtlasBatch.pending != 0) pzopt.AtlasBatch.beforeSprites(); // pzopt: atlasBatch, a run of atlas quads ends before a sprite batch
+               if (this.style != RingBuffer.this.lastRenderedStyle) { // pzopt
+                  if (RingBuffer.this.lastRenderedStyle != null // pzopt
+                     && ( // pzopt
+                        !SpriteRenderer.RingBuffer.ignoreStyles // pzopt
+                           || RingBuffer.this.lastRenderedStyle != AdditiveStyle.instance // pzopt
+                              && RingBuffer.this.lastRenderedStyle != TransparentStyle.instance // pzopt
+                              && RingBuffer.this.lastRenderedStyle != LightingStyle.instance // pzopt
+                     )) { // pzopt
+                     RingBuffer.this.lastRenderedStyle.resetState(); // pzopt
+                  } // pzopt
+
+                  if (this.style != null // pzopt
+                     && ( // pzopt
+                        !SpriteRenderer.RingBuffer.ignoreStyles // pzopt
+                           || this.style != AdditiveStyle.instance && this.style != TransparentStyle.instance && this.style != LightingStyle.instance // pzopt
+                     )) { // pzopt
+                     this.style.setupState(); // pzopt
+                  } // pzopt
+
+                  RingBuffer.this.lastRenderedStyle = this.style; // pzopt
+               } // pzopt
+
+               if (RingBuffer.this.lastRenderedTexture0 != null && RingBuffer.this.lastRenderedTexture0.getID() != Texture.lastTextureID) { // pzopt
+                  RingBuffer.this.restoreBoundTextures = true; // pzopt
+               } // pzopt
+
+               if (RingBuffer.this.restoreBoundTextures) { // pzopt
+                  Texture.lastTextureID = 0; // pzopt
+                  GL11.glBindTexture(3553, 0); // pzopt
+                  if (this.texture0 == null) { // pzopt
+                     GL11.glDisable(3553); // pzopt
+                  } // pzopt
+
+                  if (DefaultShader.isActive) { // pzopt
+                     SceneShaderStore.defaultShader.setTextureActive(false); // pzopt
+                  } // pzopt
+
+                  RingBuffer.this.lastRenderedTexture0 = null; // pzopt
+                  RingBuffer.this.lastRenderedTexture1 = null; // pzopt
+                  RingBuffer.this.lastRenderedTexture2 = null; // pzopt
+                  RingBuffer.this.restoreBoundTextures = false; // pzopt
+               } // pzopt
+
+               if (DefaultShader.isActive) { // pzopt
+                  SceneShaderStore.defaultShader.setZ(this.z); // pzopt
+                  SceneShaderStore.defaultShader.setChunkDepth(this.chunkDepth); // pzopt
+               } // pzopt
+
+               if (this.texture0 != RingBuffer.this.lastRenderedTexture0) { // pzopt
+                  if (this.texture0 != null) { // pzopt
+                     if (RingBuffer.this.lastRenderedTexture0 == null) { // pzopt
+                        GL11.glEnable(3553); // pzopt
+                     } // pzopt
+
+                     this.texture0.bind(); // pzopt
+                     if (DefaultShader.isActive) { // pzopt
+                        SceneShaderStore.defaultShader.setTextureActive(true); // pzopt
+                     } // pzopt
+                  } else { // pzopt
+                     GL11.glDisable(3553); // pzopt
+                     Texture.lastTextureID = 0; // pzopt
+                     GL11.glBindTexture(3553, 0); // pzopt
+                     if (DefaultShader.isActive) { // pzopt
+                        SceneShaderStore.defaultShader.setTextureActive(false); // pzopt
+                     } // pzopt
+                  } // pzopt
+
+                  RingBuffer.this.lastRenderedTexture0 = this.texture0; // pzopt
+               } // pzopt
+
+               if (DebugOptions.instance.checks.boundTextures.getValue()) { // pzopt
+                  RingBuffer.this.debugBoundTexture(RingBuffer.this.lastRenderedTexture0, 33984); // pzopt
+               } // pzopt
+
+               if (this.texture1 != RingBuffer.this.lastRenderedTexture1) { // pzopt
+                  GL13.glActiveTexture(33985); // pzopt
+                  if (this.texture1 != null) { // pzopt
+                     GL11.glBindTexture(3553, this.texture1.getID()); // pzopt
+                  } else { // pzopt
+                     GL11.glDisable(3553); // pzopt
+                  } // pzopt
+
+                  GL13.glActiveTexture(33984); // pzopt
+                  RingBuffer.this.lastRenderedTexture1 = this.texture1; // pzopt
+               } // pzopt
+
+               if (this.texture2 != RingBuffer.this.lastRenderedTexture2) { // pzopt
+                  GL13.glActiveTexture(33986); // pzopt
+                  if (this.texture2 != null) { // pzopt
+                     GL11.glBindTexture(3553, this.texture2.getID()); // pzopt
+                  } else { // pzopt
+                     GL11.glDisable(3553); // pzopt
+                  } // pzopt
+
+                  GL13.glActiveTexture(33984); // pzopt
+                  RingBuffer.this.lastRenderedTexture2 = this.texture2; // pzopt
+               } // pzopt
+
+               if (this.length != 0) { // pzopt
+                  if (this.length == -1) { // pzopt
+                     RingBuffer.this.restoreVbos = true; // pzopt
+                  } else { // pzopt
+                     if (RingBuffer.this.restoreVbos) { // pzopt
+                        RingBuffer.this.restoreVbos = false; // pzopt
+                        RingBuffer.this.vbo[RingBuffer.this.sequence].bind(); // pzopt
+                        if (RingBuffer.this.pzoptShared) pzopt.RingIndex.bindIndices(); else // pzopt: ringSharedIndex, the static index buffer
+                        RingBuffer.this.ibo[RingBuffer.this.sequence].bind(); // pzopt
+                        GL13.glActiveTexture(33984); // pzopt
+                        int pzoptStride = 36 + 4 * RingBuffer.this.pzoptPad; // pzopt: devRingPad, the vertex stride of this frame
+                        GL20.glVertexAttribPointer(0, 2, 5126, false, pzoptStride, 0L); // pzopt
+                        GL20.glVertexAttribPointer(1, 2, 5126, false, pzoptStride, 8L); // pzopt
+                        GL20.glVertexAttribPointer(2, 4, 5121, true, pzoptStride, 16L); // pzopt
+                        GL20.glVertexAttribPointer(3, 2, 5126, false, pzoptStride, 20L); // pzopt
+                        GL20.glVertexAttribPointer(4, 2, 5126, false, pzoptStride, 28L); // pzopt
+                     } // pzopt
+
+                     assert GL11.glGetInteger(34964) == RingBuffer.this.vbo[RingBuffer.this.sequence].getID(); // pzopt
+                     if (this.style.getRenderSprite()) { // pzopt
+                        try (AbstractPerformanceProfileProbe i = RingBuffer.this.drawRangleElements.profile()) { // pzopt: decompiler fix, the jar's try-with-resources (Vineflower's expansion compiled to other bytecode)
+                           RingBuffer.this.drawElements(this.start, this.length, this.startIndex, this.endIndex); // pzopt
+                        } // pzopt: decompiler fix
+                     } else { // pzopt
+                        this.style.render(this.start, this.startIndex); // pzopt
+                     } // pzopt
+                  } // pzopt
+               } // pzopt
+         } // pzopt
+
+         void pzoptBr6_render() { // pzopt: B6, DefaultShader.isActive read once after the style is set up
+            if (this.style != null) { // pzopt
+               int n = this.ops.size(); // pzopt
+               if (n > 0) { // pzopt
+                  for (int i = 0; i < n; i++) { // pzopt
+                     this.ops.get(i).run(); // pzopt
+                  } // pzopt
+
+                  this.ops.clear(); // pzopt
+               } else { // pzopt
+                  if (pzopt.MovingProf.active) pzopt.MovingProf.sprites(this.texture0, this.length); // pzopt: devMovingProf, a sprite batch of the moving pass (dev rig)
+                  if (pzopt.HordeDraw.LOG) pzopt.HordeDraw.other(); // pzopt: horde model draws, dev: a sprite batch between character draws
+                  if (pzopt.HordeBatch.pending != 0) pzopt.HordeBatch.beforeSprites(); // pzopt: hordeBatch, an exact run of zombie draws ends before a sprite batch
+                  if (pzopt.AtlasBatch.pending != 0) pzopt.AtlasBatch.beforeSprites(); // pzopt: atlasBatch, a run of atlas quads ends before a sprite batch
+                  if (this.style != RingBuffer.this.lastRenderedStyle) { // pzopt
+                     if (RingBuffer.this.lastRenderedStyle != null // pzopt
+                        && ( // pzopt
+                           !SpriteRenderer.RingBuffer.ignoreStyles // pzopt
+                              || RingBuffer.this.lastRenderedStyle != AdditiveStyle.instance // pzopt
+                                 && RingBuffer.this.lastRenderedStyle != TransparentStyle.instance // pzopt
+                                 && RingBuffer.this.lastRenderedStyle != LightingStyle.instance // pzopt
+                        )) { // pzopt
+                        RingBuffer.this.lastRenderedStyle.resetState(); // pzopt
+                     } // pzopt
+
+                     if (this.style != null // pzopt
+                        && ( // pzopt
+                           !SpriteRenderer.RingBuffer.ignoreStyles // pzopt
+                              || this.style != AdditiveStyle.instance && this.style != TransparentStyle.instance && this.style != LightingStyle.instance // pzopt
+                        )) { // pzopt
+                        this.style.setupState(); // pzopt
+                     } // pzopt
+
+                     RingBuffer.this.lastRenderedStyle = this.style; // pzopt
+                  } // pzopt
+
+                  if (RingBuffer.this.lastRenderedTexture0 != null && RingBuffer.this.lastRenderedTexture0.getID() != Texture.lastTextureID) { // pzopt
+                     RingBuffer.this.restoreBoundTextures = true; // pzopt
+                  } // pzopt
+
+                  boolean pzoptBr6Act = DefaultShader.isActive; // pzopt: B6, nothing below sets it
+                  if (RingBuffer.this.restoreBoundTextures) { // pzopt
+                     Texture.lastTextureID = 0; // pzopt
+                     GL11.glBindTexture(3553, 0); // pzopt
+                     if (this.texture0 == null) { // pzopt
+                        GL11.glDisable(3553); // pzopt
+                     } // pzopt
+
+                     if (pzoptBr6Act) { // pzopt
+                        SceneShaderStore.defaultShader.setTextureActive(false); // pzopt
+                     } // pzopt
+
+                     RingBuffer.this.lastRenderedTexture0 = null; // pzopt
+                     RingBuffer.this.lastRenderedTexture1 = null; // pzopt
+                     RingBuffer.this.lastRenderedTexture2 = null; // pzopt
+                     RingBuffer.this.restoreBoundTextures = false; // pzopt
+                  } // pzopt
+
+                  if (pzoptBr6Act) { // pzopt
+                     SceneShaderStore.defaultShader.setZ(this.z); // pzopt
+                     SceneShaderStore.defaultShader.setChunkDepth(this.chunkDepth); // pzopt
+                  } // pzopt
+
+                  if (this.texture0 != RingBuffer.this.lastRenderedTexture0) { // pzopt
+                     if (this.texture0 != null) { // pzopt
+                        if (RingBuffer.this.lastRenderedTexture0 == null) { // pzopt
+                           GL11.glEnable(3553); // pzopt
+                        } // pzopt
+
+                        this.texture0.bind(); // pzopt
+                        if (pzoptBr6Act) { // pzopt
+                           SceneShaderStore.defaultShader.setTextureActive(true); // pzopt
+                        } // pzopt
+                     } else { // pzopt
+                        GL11.glDisable(3553); // pzopt
+                        Texture.lastTextureID = 0; // pzopt
+                        GL11.glBindTexture(3553, 0); // pzopt
+                        if (pzoptBr6Act) { // pzopt
+                           SceneShaderStore.defaultShader.setTextureActive(false); // pzopt
+                        } // pzopt
+                     } // pzopt
+
+                     RingBuffer.this.lastRenderedTexture0 = this.texture0; // pzopt
+                  } // pzopt
+
+                  if (DebugOptions.instance.checks.boundTextures.getValue()) { // pzopt
+                     RingBuffer.this.debugBoundTexture(RingBuffer.this.lastRenderedTexture0, 33984); // pzopt
+                  } // pzopt
+
+                  if (this.texture1 != RingBuffer.this.lastRenderedTexture1) { // pzopt
+                     GL13.glActiveTexture(33985); // pzopt
+                     if (this.texture1 != null) { // pzopt
+                        GL11.glBindTexture(3553, this.texture1.getID()); // pzopt
+                     } else { // pzopt
+                        GL11.glDisable(3553); // pzopt
+                     } // pzopt
+
+                     GL13.glActiveTexture(33984); // pzopt
+                     RingBuffer.this.lastRenderedTexture1 = this.texture1; // pzopt
+                  } // pzopt
+
+                  if (this.texture2 != RingBuffer.this.lastRenderedTexture2) { // pzopt
+                     GL13.glActiveTexture(33986); // pzopt
+                     if (this.texture2 != null) { // pzopt
+                        GL11.glBindTexture(3553, this.texture2.getID()); // pzopt
+                     } else { // pzopt
+                        GL11.glDisable(3553); // pzopt
+                     } // pzopt
+
+                     GL13.glActiveTexture(33984); // pzopt
+                     RingBuffer.this.lastRenderedTexture2 = this.texture2; // pzopt
+                  } // pzopt
+
+                  if (this.length != 0) { // pzopt
+                     if (this.length == -1) { // pzopt
+                        RingBuffer.this.restoreVbos = true; // pzopt
+                     } else { // pzopt
+                        if (RingBuffer.this.restoreVbos) { // pzopt
+                           RingBuffer.this.restoreVbos = false; // pzopt
+                           RingBuffer.this.vbo[RingBuffer.this.sequence].bind(); // pzopt
+                           if (RingBuffer.this.pzoptShared) pzopt.RingIndex.bindIndices(); else // pzopt: ringSharedIndex, the static index buffer
+                           RingBuffer.this.ibo[RingBuffer.this.sequence].bind(); // pzopt
+                           GL13.glActiveTexture(33984); // pzopt
+                           int pzoptStride = 36 + 4 * RingBuffer.this.pzoptPad; // pzopt: devRingPad, the vertex stride of this frame
+                           GL20.glVertexAttribPointer(0, 2, 5126, false, pzoptStride, 0L); // pzopt
+                           GL20.glVertexAttribPointer(1, 2, 5126, false, pzoptStride, 8L); // pzopt
+                           GL20.glVertexAttribPointer(2, 4, 5121, true, pzoptStride, 16L); // pzopt
+                           GL20.glVertexAttribPointer(3, 2, 5126, false, pzoptStride, 20L); // pzopt
+                           GL20.glVertexAttribPointer(4, 2, 5126, false, pzoptStride, 28L); // pzopt
+                        } // pzopt
+
+                        assert GL11.glGetInteger(34964) == RingBuffer.this.vbo[RingBuffer.this.sequence].getID(); // pzopt
+                        if (this.style.getRenderSprite()) { // pzopt
+                           try (AbstractPerformanceProfileProbe i = RingBuffer.this.drawRangleElements.profile()) { // pzopt: decompiler fix, the jar's try-with-resources (Vineflower's expansion compiled to other bytecode)
+                              RingBuffer.this.drawElements(this.start, this.length, this.startIndex, this.endIndex); // pzopt
+                           } // pzopt: decompiler fix
+                        } else { // pzopt
+                           this.style.render(this.start, this.startIndex); // pzopt
+                        } // pzopt
+                     } // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
 
          void render() {
             if (this.style != null) {

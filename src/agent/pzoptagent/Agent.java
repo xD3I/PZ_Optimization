@@ -45,7 +45,7 @@ public final class Agent {
    }
 
    /** stdout of premain reaches neither console.txt nor the launcher's output, so the line also goes to Zomboid/pzopt/agent.log. */
-   private static void log(String s) {
+   static void log(String s) {
       System.out.println("[pzopt-agent] " + s);
       try {
          Path dir = Path.of(System.getProperty("user.home"), "Zomboid", "pzopt");
@@ -106,9 +106,20 @@ public final class Agent {
             + " (ZombieBuddy's -javaagent / -agentlib:zbNative) in ProjectZomboid64.json or the launch options; the installer does that.");
          return;
       }
+      Branches branches = Branches.create(base); // dev: -Dpzopt.branch (the conditions pass), null otherwise
       inst.addTransformer(new ClassFileTransformer() {
          @Override
          public byte[] transform(ClassLoader loader, String name, Class<?> redefined, ProtectionDomain domain, byte[] stock) {
+            if (loader == system && name != null && branches != null && branches.has(name)) {
+               try {
+                  byte[] plain = ours.contains(name) ? Files.readAllBytes(overrides.resolve(name + ".class")) : stock;
+                  byte[] out = branches.apply(loader, name, plain);
+                  return out != null ? out : ours.contains(name) ? plain : null;
+               } catch (IOException e) {
+                  log("could not read the override of " + name + ", using the jar's class: " + e);
+                  return null;
+               }
+            }
             if (loader != system || name == null || !ours.contains(name)) {
                return null;
             }

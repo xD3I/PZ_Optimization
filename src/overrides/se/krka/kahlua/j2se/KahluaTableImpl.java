@@ -725,4 +725,21 @@ public final class KahluaTableImpl implements KahluaTable {
    public static boolean canSave(Object key, Object value) {
       return getKeyByte(key) != -1 && getValueByte(value) != -1;
    }
+
+   private Object pzoptBr223p_pzoptRawget(Object key) { // pzopt: B223, the plain read first, small enough to inline; reload, debug and the class walk behind it
+      if (key == null || this.reloadReplace != null || Core.debug) { // pzopt
+         return this.pzoptStock_pzoptRawget(key); // pzopt
+      } // pzopt
+      Object v = this.delegate.get(key); // pzopt
+      return v != null || this.metatable == null ? v : this.pzoptBr223Meta(key); // pzopt
+   } // pzopt
+
+   private Object pzoptBr223Meta(Object key) { // pzopt
+      return this.metatable instanceof KahluaTableImpl m && pzopt.Config.LUA_INDEX_CACHE ? m.pzoptChainGet(key) : this.metatable.rawget(key); // pzopt
+   } // pzopt
+
+   private Object pzoptStock_pzoptRawget(Object key) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
 }

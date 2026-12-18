@@ -286,8 +286,10 @@ public final class BaseVehicle
    private final int netPlayerTimeoutMax = 30;
    public final ArrayList<BaseVehicle.ModelInfo> models = new ArrayList<>();
    private int pzoptModelsRev; // pzopt: loops=F5, moves with every change of models
-   private int pzoptByPartRev = -1; // pzopt: loops=F5
-   private java.util.IdentityHashMap<VehiclePart, BaseVehicle.ModelInfo> pzoptByPart; // pzopt: loops=F5, the first model of each part
+   private record PzoptPartModels(int rev, java.util.IdentityHashMap<VehiclePart, BaseVehicle.ModelInfo> byPart) { // pzopt: loops=F5, the first model of each part
+   } // pzopt: loops=F5
+
+   private PzoptPartModels pzoptByPart; // pzopt: loops=F5, the map with the list it was built from, in one write
    private pzopt.VehicleXf pzoptXf; // pzopt: loops=X1
    public IsoChunk chunk;
    public boolean polyDirty = true;
@@ -1597,7 +1599,7 @@ public final class BaseVehicle
          }
 
          this.models.clear();
-         this.pzoptModelsRev++; // pzopt: loops=F5
+         if (pzopt.LoopAb.F5) this.pzoptModelsRev++; // pzopt: loops=F5
          if (this.script != null) {
             this.scriptName = this.script.getFullName();
             BaseVehicle.Passenger[] oldPassengers = this.passengers;
@@ -1778,7 +1780,7 @@ public final class BaseVehicle
             }
 
             this.models.remove(i);
-            this.pzoptModelsRev++; // pzopt: loops=F5
+            if (pzopt.LoopAb.F5) this.pzoptModelsRev++; // pzopt: loops=F5
             if (this.createdModel) {
                ModelManager.instance.Remove(this);
                ModelManager.instance.addVehicle(this);
@@ -1802,7 +1804,7 @@ public final class BaseVehicle
          info.modelScript = ScriptManager.instance.getModelScript(modelScriptName);
          info.wheelIndex = part.getWheelIndex();
          this.models.add(info);
-         this.pzoptModelsRev++; // pzopt: loops=F5
+         if (pzopt.LoopAb.F5) this.pzoptModelsRev++; // pzopt: loops=F5
          if (this.createdModel) {
             ModelManager.instance.Remove(this);
             ModelManager.instance.addVehicle(this);
@@ -1843,15 +1845,16 @@ public final class BaseVehicle
 
    /** pzopt: loops=F5, the first model of a part from a map built once per change of the model list. */
    private BaseVehicle.ModelInfo pzoptInfoForPart(VehiclePart part) { // pzopt: loops=F5
-      if (this.pzoptByPartRev != this.pzoptModelsRev) { // pzopt: loops=F5
+      int rev = this.pzoptModelsRev; // pzopt: loops=F5
+      PzoptPartModels kept = this.pzoptByPart; // pzopt: loops=F5
+      if (kept == null || kept.rev != rev) { // pzopt: loops=F5
          java.util.IdentityHashMap<VehiclePart, BaseVehicle.ModelInfo> m = new java.util.IdentityHashMap<>(); // pzopt: loops=F5
          for (int i = 0; i < this.models.size(); i++) { // pzopt: loops=F5
             m.putIfAbsent(this.models.get(i).part, this.models.get(i)); // pzopt: loops=F5
          } // pzopt: loops=F5
-         this.pzoptByPart = m; // pzopt: loops=F5
-         this.pzoptByPartRev = this.pzoptModelsRev; // pzopt: loops=F5
+         this.pzoptByPart = kept = new PzoptPartModels(rev, m); // pzopt: loops=F5
       } // pzopt: loops=F5
-      return this.pzoptByPart.get(part); // pzopt: loops=F5
+      return kept.byPart.get(part); // pzopt: loops=F5
    } // pzopt: loops=F5
 
    private BaseVehicle.ModelInfo getModelInfoForPart(VehiclePart part) {

@@ -896,6 +896,184 @@ implements Mover {
         treeSoundMgr.addSquare(this.current);
     }
 
+    public void pzoptBr258_postupdate() { // pzopt: B258, an IsoZombie (exact class) is no player and no animal
+        float movementMod; // pzopt
+        boolean pzoptBr258Z = this.getClass() == IsoZombie.class; // pzopt: B258
+        IsoGameCharacter thisChr = pzoptBr258Z ? (IsoGameCharacter)this : Type.tryCastTo(this, IsoGameCharacter.class); // pzopt: B258
+        IsoPlayer thisPlayer = pzoptBr258Z ? null : Type.tryCastTo(this, IsoPlayer.class); // pzopt: B258
+        IsoZombie thisZombie = pzoptBr258Z ? (IsoZombie)this : Type.tryCastTo(this, IsoZombie.class); // pzopt: B258
+        this.slideHeadAwayFromWalls(true); // pzopt
+        if (thisPlayer != null && thisPlayer.isLocalPlayer() && !(thisPlayer instanceof IsoAnimal)) { // pzopt
+            IsoPlayer.setInstance(thisPlayer); // pzopt
+            IsoCamera.setCameraCharacter(thisPlayer); // pzopt
+        } // pzopt
+        this.ensureOnTile(); // pzopt
+        if (this.lastTargettedBy != null && this.lastTargettedBy.isDead()) { // pzopt
+            this.lastTargettedBy = null; // pzopt
+        } // pzopt
+        if (this.lastTargettedBy != null && this.timeSinceZombieAttack > 120) { // pzopt
+            this.lastTargettedBy = null; // pzopt
+        } // pzopt
+        ++this.timeSinceZombieAttack; // pzopt
+        if (thisPlayer != null) { // pzopt
+            thisPlayer.setLastCollidedW(this.collidedW); // pzopt
+            thisPlayer.setLastCollidedN(this.collidedN); // pzopt
+        } // pzopt
+        if (this.destroyed) { // pzopt
+            return; // pzopt
+        } // pzopt
+        this.collidedThisFrame = false; // pzopt
+        this.collidedN = false; // pzopt
+        this.collidedS = false; // pzopt
+        this.collidedW = false; // pzopt
+        this.collidedE = false; // pzopt
+        this.collidedWithDoor = false; // pzopt
+        this.last = this.current; // pzopt
+        this.collidedObject = null; // pzopt
+        this.setNextX(this.getNextX() + this.impulsex); // pzopt
+        this.setNextY(this.getNextY() + this.impulsey); // pzopt
+        Vector2 tempo = pzopt.PostupdateBatch.computing() ? pzopt.PostupdateBatch.tempo() : IsoMovingObject.tempo; // pzopt: postupdateParallel — the static scratch is per thread in a movement task
+        tempo.set(this.getNextX() - this.getX(), this.getNextY() - this.getY()); // pzopt
+        if (tempo.getLength() > 1.0f) { // pzopt
+            tempo.normalize(); // pzopt
+            this.setNextX(this.getX() + tempo.getX()); // pzopt
+            this.setNextY(this.getY() + tempo.getY()); // pzopt
+        } // pzopt
+        this.impulsex = 0.0f; // pzopt
+        this.impulsey = 0.0f; // pzopt
+        if (thisZombie != null && PZMath.fastfloor(this.getZ()) == 0 && this.getCurrentBuilding() == null && !this.isInLoadedArea(PZMath.fastfloor(this.getNextX()), PZMath.fastfloor(this.getNextY())) && (thisZombie.isCurrentState(PathFindState.instance()) || thisZombie.isCurrentState(WalkTowardState.instance()))) { // pzopt
+            pzopt.PostupdateBatch.hazard(pzopt.PostupdateBatch.H_VIRTUALIZE); // pzopt: postupdateParallel — the virtualisation stays on the game thread
+            ZombiePopulationManager.instance.virtualizeZombie(thisZombie); // pzopt
+            return; // pzopt
+        } // pzopt
+        IsoAnimal thisAnimal = pzoptBr258Z ? null : Type.tryCastTo(this, IsoAnimal.class); // pzopt: B258
+        if (thisAnimal != null && this.getZi() == 0 && this.getCurrentBuilding() == null && !this.isInLoadedArea(this.getNextXi(), this.getNextYi()) && thisAnimal.isCurrentState(AnimalZoneState.instance())) { // pzopt
+            AnimalPopulationManager.getInstance().virtualizeAnimal(thisAnimal); // pzopt
+            return; // pzopt
+        } // pzopt
+        float oldNx = this.getNextX(); // pzopt
+        float oldNy = this.getNextY(); // pzopt
+        this.collidedWithVehicle = false; // pzopt
+        if (!(thisChr == null || this.isOnFloor() || thisChr.getVehicle() != null || !this.isCollidable() || thisPlayer != null && thisPlayer.isNoClip())) { // pzopt
+            int fromZ; // pzopt
+            int fromX = PZMath.fastfloor(this.getX()); // pzopt
+            int fromY = PZMath.fastfloor(this.getY()); // pzopt
+            int toX = PZMath.fastfloor(this.getNextX()); // pzopt
+            int toY = PZMath.fastfloor(this.getNextY()); // pzopt
+            int toZ = fromZ = PZMath.fastfloor(this.getZ()); // pzopt
+            if (thisChr.getCurrentState() == null || !thisChr.getCurrentState().isIgnoreCollide(thisChr, fromX, fromY, fromZ, toX, toY, toZ)) { // pzopt
+                Vector2f v = pzopt.PostupdateBatch.computing() ? pzopt.PostupdateBatch.vehicleFree(thisChr, this.getNextX(), this.getNextY()) : PolygonalMap2.instance.resolveCollision(thisChr, this.getNextX(), this.getNextY(), L_postUpdate.vector2f); // pzopt: postupdateParallel — in a task: unchanged with no vehicle near (a hazard otherwise)
+                if (v.x != this.getNextX() || v.y != this.getNextY()) { // pzopt
+                    this.setNextX(v.x); // pzopt
+                    this.setNextY(v.y); // pzopt
+                    this.collidedWithVehicle = true; // pzopt
+                } // pzopt
+            } // pzopt
+        } // pzopt
+        float onx = this.getNextX(); // pzopt
+        float ony = this.getNextY(); // pzopt
+        float len = 0.0f; // pzopt
+        boolean bDidCollide = false; // pzopt
+        if (this.collidable) { // pzopt
+            if (this.altCollide) { // pzopt
+                this.DoCollide(2); // pzopt
+            } else { // pzopt
+                this.DoCollide(1); // pzopt
+            } // pzopt
+            if (this.collidedN || this.collidedS) { // pzopt
+                this.setNextY(this.getLastY()); // pzopt
+                this.DoCollideNorS(); // pzopt
+            } // pzopt
+            if (this.collidedW || this.collidedE) { // pzopt
+                this.setNextX(this.getLastX()); // pzopt
+                this.DoCollideWorE(); // pzopt
+            } // pzopt
+            if (this.altCollide) { // pzopt
+                this.DoCollide(1); // pzopt
+            } else { // pzopt
+                this.DoCollide(2); // pzopt
+            } // pzopt
+            boolean bl = this.altCollide = !this.altCollide; // pzopt
+            if (this.collidedN || this.collidedS) { // pzopt
+                this.setNextY(this.getLastY()); // pzopt
+                this.DoCollideNorS(); // pzopt
+                bDidCollide = true; // pzopt
+            } // pzopt
+            if (this.collidedW || this.collidedE) { // pzopt
+                this.setNextX(this.getLastX()); // pzopt
+                this.DoCollideWorE(); // pzopt
+                bDidCollide = true; // pzopt
+            } // pzopt
+            len = Math.abs(this.getNextX() - this.getLastX()) + Math.abs(this.getNextY() - this.getLastY()); // pzopt
+            float lnx = this.getNextX(); // pzopt
+            float lny = this.getNextY(); // pzopt
+            this.setNextX(onx); // pzopt
+            this.setNextY(ony); // pzopt
+            if (this.collidable && bDidCollide) { // pzopt
+                if (this.altCollide) { // pzopt
+                    this.DoCollide(2); // pzopt
+                } else { // pzopt
+                    this.DoCollide(1); // pzopt
+                } // pzopt
+                if (this.collidedN || this.collidedS) { // pzopt
+                    this.setNextY(this.getLastY()); // pzopt
+                    this.DoCollideNorS(); // pzopt
+                } // pzopt
+                if (this.collidedW || this.collidedE) { // pzopt
+                    this.setNextX(this.getLastX()); // pzopt
+                    this.DoCollideWorE(); // pzopt
+                } // pzopt
+                if (this.altCollide) { // pzopt
+                    this.DoCollide(1); // pzopt
+                } else { // pzopt
+                    this.DoCollide(2); // pzopt
+                } // pzopt
+                if (this.collidedN || this.collidedS) { // pzopt
+                    this.setNextY(this.getLastY()); // pzopt
+                    this.DoCollideNorS(); // pzopt
+                } // pzopt
+                if (this.collidedW || this.collidedE) { // pzopt
+                    this.setNextX(this.getLastX()); // pzopt
+                    this.DoCollideWorE(); // pzopt
+                } // pzopt
+                if (Math.abs(this.getNextX() - this.getLastX()) + Math.abs(this.getNextY() - this.getLastY()) < len) { // pzopt
+                    this.setNextX(lnx); // pzopt
+                    this.setNextY(lny); // pzopt
+                } // pzopt
+            } // pzopt
+        } // pzopt
+        if (this.collidedThisFrame) { // pzopt
+            this.setCurrent(this.last); // pzopt
+        } // pzopt
+        this.checkHitWall(); // pzopt
+        if (!(thisPlayer == null || thisPlayer.isCurrentState(CollideWithWallState.instance()) || this.collidedN || this.collidedS || this.collidedW || this.collidedE)) { // pzopt
+            this.setCollideType(null); // pzopt
+        } // pzopt
+        float dx = this.getNextX() - this.getX(); // pzopt
+        float dy = this.getNextY() - this.getY(); // pzopt
+        float f = movementMod = Math.abs(dx) > 0.0f || Math.abs(dy) > 0.0f ? this.getGlobalMovementMod() : 0.0f; // pzopt
+        if (Math.abs(dx) > 0.01f || Math.abs(dy) > 0.01f) { // pzopt
+            dx *= movementMod; // pzopt
+            dy *= movementMod; // pzopt
+        } // pzopt
+        this.setX(this.getX() + dx); // pzopt
+        this.setY(this.getY() + dy); // pzopt
+        this.doStairs(); // pzopt
+        this.handleSlopedSurface(); // pzopt
+        this.setCurrent(this.findCurrentGridSquare()); // pzopt
+        this.snapZToCurrentSquare(); // pzopt
+        this.setMovingSquare(this.current); // pzopt
+        if (this.current == null && this.last != null) { // pzopt
+            this.setCurrent(this.last); // pzopt
+            this.setX(this.current.getCenterX()); // pzopt
+            this.setY(this.current.getCenterY()); // pzopt
+            this.snapZToCurrentSquare(); // pzopt
+        } // pzopt
+        this.ensureOnTile(); // pzopt
+        this.square = this.current; // pzopt
+        this.firstUpdate = false; // pzopt
+    } // pzopt
+
     public void postupdate() {
         float movementMod;
         IsoGameCharacter thisChr = Type.tryCastTo(this, IsoGameCharacter.class);

@@ -321,4 +321,20 @@ public final class StateMachine {
          return this.state == null;
       }
    }
+
+   /** pzopt: B455 (conditions pass), no child state (most characters) answers at once; the slots' field read directly. */
+   private boolean pzoptBr455p_isSubstate(State substate) { // pzopt
+      List<StateMachine.SubstateSlot> slots = this.subStates; // pzopt
+      return !slots.isEmpty() && pzoptBr455Find(slots, substate); // pzopt
+   } // pzopt
+
+   private static boolean pzoptBr455Find(List<StateMachine.SubstateSlot> slots, State substate) { // pzopt
+      for (int i = 0; i < slots.size(); i++) { // pzopt: the length asked each time as the game does, a list cut by another thread ends the loop
+         if (slots.get(i).state == substate) { // pzopt
+            return true; // pzopt
+         } // pzopt
+      } // pzopt
+      return false; // pzopt
+   } // pzopt
+
 }

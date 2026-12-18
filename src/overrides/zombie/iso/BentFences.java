@@ -41,6 +41,7 @@ public class BentFences {
    private final HashSet<String> collapsedTiles = new HashSet<>();
    private final HashSet<String> debrisTiles = new HashSet<>();
    private final HashMap<String, ArrayList<BentFences.Entry>> fenceMap = new HashMap<>();
+   public static volatile int pzoptBr483Ver; // pzopt: B483, bumped by every fenceMap writer (addFenceTiles: a new sprite name, Reset)
 
    public static BentFences getInstance() {
       return instance;
@@ -124,6 +125,7 @@ public class BentFences {
                   if (entries == null) {
                      entries = new ArrayList<>();
                      this.fenceMap.put(spriteName, entries);
+                     pzoptBr483Ver++; // pzopt: B483, the fence map changed (a "not a fence" memo is stale)
                   }
 
                   entries.add(entry);
@@ -150,6 +152,81 @@ public class BentFences {
    private BentFences.Entry getEntryForObject(IsoObject obj) {
       return this.getEntryForObject(obj, null);
    }
+
+   private BentFences.Entry pzoptBr483_getEntryForObject(IsoObject obj, IsoDirections dir) { // pzopt: B483, a sprite known to have no fence entries leaves at once
+      if (obj != null && obj.sprite != null && obj.sprite.name != null) { // pzopt
+         IsoSprite pzoptBr483S = obj.sprite; // pzopt: B483
+         String pzoptBr483N = pzoptBr483S.name; // pzopt: B483
+         int pzoptBr483V = pzoptBr483Ver; // pzopt: B483
+         pzopt.BrMemo pzoptBr483M = pzoptBr483S.pzoptBr483Memo; // pzopt: B483
+         if (pzoptBr483M != null && pzoptBr483M.key == pzoptBr483N && pzoptBr483M.version == pzoptBr483V) { // pzopt: B483
+            return null; // pzopt: B483
+         } // pzopt: B483
+         ArrayList<BentFences.Entry> entries = this.fenceMap.get(pzoptBr483N); // pzopt: B483
+         if (entries == null) { // pzopt: B483
+            pzoptBr483S.pzoptBr483Memo = new pzopt.BrMemo(pzoptBr483N, pzoptBr483V, false); // pzopt: B483
+         } // pzopt: B483
+         BentFences.Entry matched = null; // pzopt
+         if (entries != null) { // pzopt
+            for (int i = 0; i < entries.size(); i++) { // pzopt
+               BentFences.Entry entry = entries.get(i); // pzopt
+               if (dir == null || entry.dir == dir) { // pzopt
+                  if (dir == null) { // pzopt
+                     if (this.isValidObject(obj, entry) && (matched == null || matched.length < entry.length)) { // pzopt
+                        matched = entry; // pzopt
+                     } // pzopt
+                  } else if (this.isValidObject(obj, entry) // pzopt
+                     && (this.getBendStage(obj, entry) < entry.stages.size() || entry.collapsed.isEmpty() || this.checkCanCollapse(obj, dir, entry)) // pzopt
+                     && (matched == null || matched.length < entry.length)) { // pzopt
+                     matched = entry; // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+
+         return matched; // pzopt
+      } else { // pzopt
+         return null; // pzopt
+      } // pzopt
+   } // pzopt
+
+   private BentFences.Entry pzoptBr483c_getEntryForObject(IsoObject obj, IsoDirections dir) { // pzopt: B483, a sprite known to have no fence entries leaves at once
+      if (obj != null && obj.sprite != null && obj.sprite.name != null) { // pzopt
+         IsoSprite pzoptBr483S = obj.sprite; // pzopt: B483
+         String pzoptBr483N = pzoptBr483S.name; // pzopt: B483
+         int pzoptBr483V = pzoptBr483Ver; // pzopt: B483
+         pzopt.BrMemo pzoptBr483M = pzoptBr483S.pzoptBr483Memo; // pzopt: B483
+         if (pzoptBr483M != null && pzoptBr483M.key == pzoptBr483N && pzoptBr483M.version == pzoptBr483V) { // pzopt: B483
+            pzopt.Br.check(483, true, this.fenceMap.get(pzoptBr483N) == null); // pzopt: B483, check form
+            return null; // pzopt: B483
+         } // pzopt: B483
+         ArrayList<BentFences.Entry> entries = this.fenceMap.get(pzoptBr483N); // pzopt: B483
+         if (entries == null) { // pzopt: B483
+            pzoptBr483S.pzoptBr483Memo = new pzopt.BrMemo(pzoptBr483N, pzoptBr483V, false); // pzopt: B483
+         } // pzopt: B483
+         BentFences.Entry matched = null; // pzopt
+         if (entries != null) { // pzopt
+            for (int i = 0; i < entries.size(); i++) { // pzopt
+               BentFences.Entry entry = entries.get(i); // pzopt
+               if (dir == null || entry.dir == dir) { // pzopt
+                  if (dir == null) { // pzopt
+                     if (this.isValidObject(obj, entry) && (matched == null || matched.length < entry.length)) { // pzopt
+                        matched = entry; // pzopt
+                     } // pzopt
+                  } else if (this.isValidObject(obj, entry) // pzopt
+                     && (this.getBendStage(obj, entry) < entry.stages.size() || entry.collapsed.isEmpty() || this.checkCanCollapse(obj, dir, entry)) // pzopt
+                     && (matched == null || matched.length < entry.length)) { // pzopt
+                     matched = entry; // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+
+         return matched; // pzopt
+      } else { // pzopt
+         return null; // pzopt
+      } // pzopt
+   } // pzopt
 
    private BentFences.Entry getEntryForObject(IsoObject obj, IsoDirections dir) {
       if (obj != null && obj.sprite != null && obj.sprite.name != null) {
@@ -916,6 +993,7 @@ public class BentFences {
    public void Reset() {
       this.entries.clear();
       this.fenceMap.clear();
+      pzoptBr483Ver++; // pzopt: B483
    }
 
    public static final class Entry {

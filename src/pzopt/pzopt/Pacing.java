@@ -1058,6 +1058,9 @@ public final class Pacing {
 
    /** Render thread, after Display.update returned. */
    public static void afterSwap() {
+      if (Br.ON) {
+         Br.renderFrame(); // conditions pass: the render thread's frame count and its control delay
+      }
       if (rtHeld) {
          rtExit(); // frameQueueRtHold=2: SCHED_FIFO from the hold to the swap's return
       }

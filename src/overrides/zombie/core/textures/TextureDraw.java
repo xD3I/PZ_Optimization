@@ -493,6 +493,746 @@ public final class TextureDraw {
       textureDraw.type = TextureDraw.Type.releaseFBORenderChunkLock;
    }
 
+   public void pzoptBr64_run() { // pzopt: B64, the constant chains as int switches
+      if (pzopt.UniformCache.ON && this.type != TextureDraw.Type.StartShader) pzopt.UniformCache.reset(); // pzopt: uniformCache, any other command may touch uniforms
+      if (pzopt.MovingProf.active) pzopt.MovingProf.op(this); // pzopt: devMovingProf, the moving pass per command category (dev rig)
+      if (pzopt.AtlasBatch.pending != 0) pzopt.AtlasBatch.beforeOp(this); // pzopt: atlasBatch, a run of atlas quads ends here unless this is one of them or a StartShader(0)
+      if (pzopt.HordeBatch.pending != 0) pzopt.HordeBatch.beforeOp(this); // pzopt: hordeBatch, a run of zombie draws ends here unless this is one of them
+      if (pzopt.Sway.mrt) pzopt.Sway.beforeOp(this); // pzopt: foliage sway, a model / generic drawer binds its own program: one draw buffer again
+      if (pzopt.HordeDraw.LOG && this.type != TextureDraw.Type.DrawModel) pzopt.HordeDraw.other(); // pzopt: horde model draws, dev: a command between character draws
+      switch (this.type) { // pzopt
+         case glBuffer: // pzopt
+            if (Core.getInstance().supportsFBO()) { // pzopt
+               if (this.a == 1) { // pzopt
+                  SpriteRenderer.instance.getRenderingState().fbo.startDrawing(false, false); // pzopt
+               } else if (this.a == 2) { // pzopt
+                  UIManager.uiFbo.startDrawing(true, true); // pzopt
+               } else if (this.a == 3) { // pzopt
+                  UIManager.uiFbo.endDrawing(); // pzopt
+               } else if (this.a == 4) { // pzopt
+                  WeatherFxMask.getFboMask().startDrawing(true, true); // pzopt
+               } else if (this.a == 5) { // pzopt
+                  WeatherFxMask.getFboMask().endDrawing(); // pzopt
+               } else if (this.a == 6) { // pzopt
+                  WeatherFxMask.getFboParticles().startDrawing(true, true); // pzopt
+               } else if (this.a == 7) { // pzopt
+                  WeatherFxMask.getFboParticles().endDrawing(); // pzopt
+               } else if (this.a == 8) { // pzopt
+                  ViewConeTextureFBO.instance.startDrawing(); // pzopt
+               } else if (this.a == 9) { // pzopt
+                  ViewConeTextureFBO.instance.stopDrawing(); // pzopt
+               } else if (this.a == 10) { // pzopt
+                  FBORenderChunkManager.instance.startDrawingCombined(); // pzopt
+               } else if (this.a == 11) { // pzopt
+                  FBORenderChunkManager.instance.endDrawingCombined(); // pzopt
+               } else if (this.a == 12) { // pzopt
+                  if (Core.isUseGameViewport()) { // pzopt
+                     DebugContext.instance.endDrawing(); // pzopt
+                  } // pzopt
+               } else { // pzopt
+                  SpriteRenderer.instance.getRenderingState().fbo.endDrawing(); // pzopt
+                  if (Core.isUseGameViewport()) { // pzopt
+                     DebugContext.instance.startDrawing(); // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+            break; // pzopt
+         case glStencilFunc: // pzopt
+            GLStateRenderThread.StencilFunc.set(this.a, this.b, this.c); // pzopt
+            break; // pzopt
+         case glAlphaFunc: // pzopt
+            GLStateRenderThread.AlphaFunc.set(this.a, this.f1); // pzopt
+            break; // pzopt
+         case glStencilOp: // pzopt
+            GLStateRenderThread.StencilOp.set(this.a, this.b, this.c); // pzopt
+            break; // pzopt
+         case glEnable: // pzopt
+            switch (this.a) { // pzopt: B64
+               case 3008 -> GLStateRenderThread.AlphaTest.set(true); // pzopt
+               case 3042 -> GLStateRenderThread.Blend.set(true); // pzopt
+               case 2929 -> GLStateRenderThread.DepthTest.set(true); // pzopt
+               case 3089 -> GLStateRenderThread.ScissorTest.set(true); // pzopt
+               case 2960 -> GLStateRenderThread.StencilTest.set(true); // pzopt
+               default -> IndieGL.glEnableA(this.a); // pzopt
+            } // pzopt
+            break; // pzopt
+         case glDisable: // pzopt
+            switch (this.a) { // pzopt: B64
+               case 3008 -> GLStateRenderThread.AlphaTest.set(false); // pzopt
+               case 3042 -> GLStateRenderThread.Blend.set(false); // pzopt
+               case 2929 -> GLStateRenderThread.DepthTest.set(false); // pzopt
+               case 3089 -> GLStateRenderThread.ScissorTest.set(false); // pzopt
+               case 2960 -> GLStateRenderThread.StencilTest.set(false); // pzopt
+               default -> IndieGL.glDisableA(this.a); // pzopt
+            } // pzopt
+            break; // pzopt
+         case glColorMask: // pzopt
+            GLStateRenderThread.ColorMask.set(this.a == 1, this.b == 1, this.c == 1, this.x0 == 1.0F); // pzopt
+            if (pzopt.Sway.mrt) pzopt.Sway.afterColorMask(); // pzopt: foliage sway, the attribute attachment keeps its own mask
+            break; // pzopt
+         case glStencilMask: // pzopt
+            GLStateRenderThread.StencilMask.set(this.a); // pzopt
+            break; // pzopt
+         case glClear: // pzopt
+            IndieGL.glClearA(this.a); // pzopt
+            break; // pzopt
+         case glBindFramebuffer: // pzopt
+            GL30.glBindFramebuffer(this.a, this.b); // pzopt
+            break; // pzopt
+         case glBlendFunc: // pzopt
+            GLStateRenderThread.BlendFuncSeparate.set(this.a, this.b, this.a, this.b); // pzopt
+            break; // pzopt
+         case glDoStartFrame: // pzopt
+            Core.getInstance().DoStartFrameStuff(this.a, this.b, this.f1, this.c); // pzopt
+            pzopt.RenderScale.afterStartFrame(this.c); // pzopt: upscaler, the world pass at a fraction of the screen (scaled viewport + scissor)
+            break; // pzopt
+         case glDoStartFrameText: // pzopt
+            Core.getInstance().DoStartFrameStuff(this.a, this.b, this.f1, this.c, true); // pzopt
+            break; // pzopt
+         case glDoEndFrame: // pzopt
+            Core.getInstance().DoEndFrameStuff(this.a, this.b); // pzopt
+            pzopt.RenderScale.afterEndFrame(); // pzopt: upscaler
+            break; // pzopt
+         case glTexParameteri: // pzopt
+            IndieGL.glTexParameteriActual(this.a, this.b, this.c); // pzopt
+            break; // pzopt
+         case StartShader: // pzopt
+            int pzoptProgram = pzopt.PixelLight.remap(pzopt.Sway.remap(pzopt.SpriteFilter.remap(this.a), this), this); // pzopt: pplRemap, pixelLight's variant for this chunk bound in place of the full program // pzopt: sprite filter, the chunk composite runs this frame's zoom variant; foliage sway, its variant for a texture with swaying plants
+            if (pzopt.DrawStats.ON) pzopt.DrawStats.shaderStart(pzoptProgram); // pzopt: instrumented runs, draw-call census
+            ShaderHelper.glUseProgramObjectARB(pzoptProgram); // pzopt: sprite filter
+            pzopt.Sway.onProgram(pzoptProgram, this); // pzopt: foliage sway, both draw buffers while a patched program bakes into a texture with sway attributes
+            boolean pzoptSame = pzopt.UniformCache.ON && pzopt.UniformCache.startProgram(pzoptProgram); // pzopt: uniformCache
+            if (Shader.ShaderMap.containsKey(pzoptProgram)) { // pzopt: sprite filter
+               Shader pzoptShader = (Shader)Shader.ShaderMap.get(pzoptProgram); // pzopt
+               if (pzoptSame && pzoptShader instanceof zombie.tileDepth.TileDepthShader) { // pzopt: uniformCache, its samplers (0 / 1) are set on this program already
+                  zombie.core.skinnedmodel.model.VertexBufferObject.setModelViewProjection(pzoptShader.getProgram()); // pzopt: the rest of TileDepthShader.startRenderThread
+                  pzopt.UniformCache.samplerSkips++; // pzopt
+               } else { // pzopt
+                  pzoptShader.startRenderThread(this); // pzopt
+               } // pzopt
+            } // pzopt
+
+            if (this.a == 0) { // pzopt
+               SpriteRenderer.ringBuffer.checkShaderChangedTexture1(); // pzopt
+            } // pzopt
+
+            if (this.drawer instanceof ShaderUniformSetter uniforms) { // pzopt
+               if (pzopt.UniformCache.ON && !pzopt.UniformCache.off) { // pzopt: uniformCache (off: the off half of a devGlAlternate run)
+                  uniforms.pzoptInvokeAllCached(); // pzopt
+               } else { // pzopt
+                  uniforms.invokeAll(); // pzopt
+               } // pzopt
+            } // pzopt
+            if (pzopt.TileBatch.ON) pzopt.TileBatch.onStart(pzoptProgram, this.pzoptVDStart); // pzopt: tileVertexDepth, the program reads the depth pair or its uniforms
+            break; // pzopt
+         case glLoadIdentity: // pzopt
+            GL11.glLoadIdentity(); // pzopt
+         case glGenerateMipMaps: // pzopt
+         default: // pzopt
+            break; // pzopt
+         case glBind: // pzopt
+            GL11.glBindTexture(3553, this.a); // pzopt
+            Texture.lastlastTextureID = Texture.lastTextureID; // pzopt
+            Texture.lastTextureID = this.a; // pzopt
+            break; // pzopt
+         case glViewport: // pzopt
+            pzopt.RenderScale.requestedViewport(this.a, this.b, this.c, this.d); // pzopt: upscaler, a screen rect restore inside the scaled world pass is scaled too
+            break; // pzopt
+         case DrawModel: // pzopt
+            pzopt.CarOccupant.markDrawModel(); // pzopt: carOccupant, dev timing (the slot init wait of an occupant's draw)
+            if (this.drawer != null) { // pzopt
+               if (this.future != null) { // pzopt
+                  pzopt.MovingProf.enter(pzopt.MovingProf.WAIT); // pzopt: devMovingProf, the init future wait (dev rig)
+                  ProfileArea var13 = GameProfiler.getInstance().profile("Wait"); // pzopt
+
+                  try { // pzopt
+                     this.GetFutureResultThrow(); // pzopt
+                  } catch (Throwable var11) { // pzopt
+                     if (var13 != null) { // pzopt
+                        try { // pzopt
+                           var13.close(); // pzopt
+                        } catch (Throwable var5) { // pzopt
+                           var11.addSuppressed(var5); // pzopt
+                        } // pzopt
+                     } // pzopt
+
+                     throw var11; // pzopt
+                  } // pzopt
+
+                  if (var13 != null) { // pzopt
+                     var13.close(); // pzopt
+                  } // pzopt
+                  pzopt.MovingProf.exit(); // pzopt: devMovingProf
+               } // pzopt
+
+               if (pzopt.AtlasBatch.ON && pzopt.AtlasBatch.offer(this)) { // pzopt: atlasBatch, an atlas zombie's quad goes into the run
+                  break; // pzopt
+               } // pzopt
+               if (pzopt.CarOccupant.capture(this)) { // pzopt: carOccupant, a seated character drawn into its car's impostor tile instead of the world
+                  break; // pzopt
+               } // pzopt
+               int pzoptMotionId = this.b > 0 && pzopt.RenderScale.inWorldPass() ? this.b : 0; // pzopt: upscaler, object motion vectors
+               if (pzoptMotionId == 0 && pzopt.Ssr.stencilMoving()) { // pzopt: reflections, the moving-object scatter reads only the pixels the models drew
+                  pzoptMotionId = pzopt.ObjectMotion.MOVING_ID; // pzopt
+               } // pzopt
+               if (pzopt.HordeBatch.offer(this, pzoptMotionId)) { // pzopt: hordeBatch, a zombie's model draws go into the batch
+                  break; // pzopt
+               } // pzopt
+               if (pzoptMotionId > 0) { // pzopt
+                  pzopt.ObjectMotion.beginStencil(pzoptMotionId); // pzopt
+               } // pzopt
+               boolean pzoptOutline = pzopt.OccludedOutline.beginModel(this); // pzopt: occluded outlines, the stencil codes this model's meshes write
+               if (pzopt.HordeDraw.modelBegin(this.drawer)) { // pzopt: horde model draws, dev rig (counters, cost modes)
+               if (pzopt.MovingProf.active) pzopt.MovingProf.enterStock(this.drawer); // pzopt: devMovingProf, a model drawn by the stock path (dev rig)
+               if (pzopt.AmdSafe.tracing) pzopt.AmdSafe.traceDrawer(this.drawer); // pzopt: amdTrace, every pzopt drawer named in the GL trace before it runs
+               synchronized (this.drawer) { // pzopt
+                  this.drawer.render(this); // pzopt
+               } // pzopt
+               if (pzopt.MovingProf.active) pzopt.MovingProf.exitStock(this.drawer); // pzopt: devMovingProf
+               pzopt.HordeDraw.modelEnd(this.drawer); // pzopt: horde model draws, dev rig
+               } // pzopt
+               if (pzoptOutline) pzopt.OccludedOutline.endModel(); // pzopt
+               if (pzoptMotionId > 0) { // pzopt
+                  pzopt.ObjectMotion.endStencil(); // pzopt
+               } // pzopt
+               if (this.pzoptShadowTile >= 0) { // pzopt: sunShadowMeshes, the same model from the sun into its atlas tile
+                  pzopt.ShadowAtlas.renderCaster(this, this.pzoptShadowTile, this.pzoptShadowX, this.pzoptShadowY, this.pzoptShadowZ, this.pzoptShadowHalf); // pzopt
+               } // pzopt
+               if (this.pzoptLampN > 0) { // pzopt: sunShadowLampMeshes, the same model from its lamps
+                  pzopt.ShadowAtlas.renderLamps(this); // pzopt
+               } // pzopt
+               if (this.pzoptMirrorPlanes != 0) { // pzopt: mirrors, the same model through its reflectors' planes (drawn at the frame's flush)
+                  pzopt.Mirrors.renderModel(this); // pzopt
+               } // pzopt
+               pzopt.RenderScale.afterModelDraw(); // pzopt: upscaler, an imposter card render restores an integer viewport: put the jittered one back
+            } // pzopt
+            break; // pzopt
+         case DrawSkyBox: // pzopt
+            try { // pzopt
+               ModelManager.instance.RenderSkyBox(this, this.a, this.b, this.c, this.d); // pzopt
+            } catch (Exception ex) { // pzopt
+               DebugType.General.printException(ex, LogSeverity.Error); // pzopt
+            } // pzopt
+            break; // pzopt
+         case DrawWater: // pzopt
+            try { // pzopt
+               ModelManager.instance.RenderWater(this, this.a, this.b, this.c, this.d, this.flipped); // pzopt
+            } catch (Exception ex) { // pzopt
+               DebugType.General.printException(ex, LogSeverity.Error); // pzopt
+            } // pzopt
+            break; // pzopt
+         case DrawPuddles: // pzopt
+            try { // pzopt
+               ModelManager.instance.RenderPuddles(this.a, this.b, this.c, this.d); // pzopt
+            } catch (Exception ex) { // pzopt
+               DebugType.General.printException(ex, LogSeverity.Error); // pzopt
+            } // pzopt
+            break; // pzopt
+         case DrawParticles: // pzopt
+            try { // pzopt
+               ModelManager.instance.RenderParticles(this, this.b, this.c); // pzopt
+            } catch (Exception ex) { // pzopt
+               DebugType.General.printException(ex, LogSeverity.Error); // pzopt
+            } // pzopt
+            break; // pzopt
+         case ShaderUpdate: // pzopt
+            GL20.glUseProgram(this.a); // pzopt
+            if (this.c == 1) { // pzopt
+               GL20.glUniform1f(this.b, this.u0); // pzopt
+            } // pzopt
+
+            if (this.c == 2) { // pzopt
+               GL20.glUniform2f(this.b, this.u0, this.u1); // pzopt
+            } // pzopt
+
+            if (this.c == 3) { // pzopt
+               GL20.glUniform3f(this.b, this.u0, this.u1, this.u2); // pzopt
+            } // pzopt
+
+            if (this.c == 4) { // pzopt
+               GL20.glUniform4f(this.b, this.u0, this.u1, this.u2, this.u3); // pzopt
+            } // pzopt
+
+            if (this.c == -1) { // pzopt
+               GL20.glUniform1i(this.b, this.d); // pzopt
+            } // pzopt
+            break; // pzopt
+         case BindActiveTexture: // pzopt
+            GL13.glActiveTexture(this.a); // pzopt
+            if (this.b != -1) { // pzopt
+               GL11.glBindTexture(3553, this.b); // pzopt
+            } // pzopt
+
+            GL13.glActiveTexture(33984); // pzopt
+            break; // pzopt
+         case glBlendEquation: // pzopt
+            GL14.glBlendEquation(this.a); // pzopt
+            break; // pzopt
+         case glDoStartFrameFx: // pzopt
+            Core.getInstance().DoStartFrameStuffSmartTextureFx(this.a, this.b, this.c); // pzopt
+            break; // pzopt
+         case glDoEndFrameFx: // pzopt
+            Core.getInstance().DoEndFrameStuffFx(this.a, this.b, this.c); // pzopt
+            break; // pzopt
+         case glIgnoreStyles: // pzopt
+            RingBuffer.ignoreStyles = this.a == 1; // pzopt
+            break; // pzopt
+         case glClearColor: // pzopt
+            GL11.glClearColor(this.col0 / 255.0F, this.col1 / 255.0F, this.col2 / 255.0F, this.col3 / 255.0F); // pzopt
+            break; // pzopt
+         case glBlendFuncSeparate: // pzopt
+            GLStateRenderThread.BlendFuncSeparate.set(this.a, this.b, this.c, this.d); // pzopt
+            break; // pzopt
+         case glDepthMask: // pzopt
+            GLStateRenderThread.DepthMask.set(this.a == 1); // pzopt
+            break; // pzopt
+         case doCoreIntParam: // pzopt
+            Core.getInstance().floatParamMap.put(this.a, this.f1); // pzopt
+            break; // pzopt
+         case drawTerrain: // pzopt
+            IsoWorld.instance.renderTerrain(); // pzopt
+            break; // pzopt
+         case pushIsoView: // pzopt
+            Core.getInstance().DoPushIsoStuff2D(this.u0, this.u1, this.u2, this.u3, this.a == 1); // pzopt
+            break; // pzopt
+         case popIsoView: // pzopt
+            Core.getInstance().DoPopIsoStuff(); // pzopt
+            break; // pzopt
+         case FBORenderChunkEnd: // pzopt
+            if (pzopt.DrawStats.ON) pzopt.DrawStats.bakeEnd(); // pzopt: instrumented runs, draw-call census
+            pzopt.Sway.chunkEnd(this); // pzopt: foliage sway, the bake's tile marks, back to one draw buffer while the chunk's FBO is still bound
+            zombie.iso.fboRenderChunk.FBORenderChunk pzoptCullRc = FBORenderChunkManager.instance.renderThreadCurrent; // pzopt: compositeCull, the texture this bake wrote
+            FBORenderChunkManager.instance.renderThreadChunkEnd(); // pzopt
+            pzopt.Cull.chunkEnd(pzoptCullRc); // pzopt: compositeCull, its mask is stale (recomputed before the composite)
+            if (pzopt.FarLod.ON) pzopt.FarLod.chunkEndRender(); // pzopt: farLod, the texture units' LOD bias back to 0
+            break; // pzopt
+         case FBORenderChunkStart: // pzopt
+            if (pzopt.DrawStats.ON) pzopt.DrawStats.bakeStart(); // pzopt: instrumented runs, draw-call census
+            FBORenderChunkManager.instance.renderThreadChunkStart(this.a, this.b == 1); // pzopt
+            pzopt.Cull.chunkStart(this.b == 1); // pzopt: compositeCull census, the fragments this bake writes
+            if (pzopt.FarLod.ON) pzopt.FarLod.chunkStartRender(); // pzopt: farLod, a reduced texture's viewport (the projection stays in the nominal units)
+            pzopt.Sway.chunkStart(this.b == 1); // pzopt: foliage sway, this texture's sway attributes (cleared with the bake)
+            pzopt.GroundBake.chunkStart(); // pzopt: ground and grass, the floor variant's world mapping for this texture
+            break; // pzopt
+         case glDoStartFrameNoZoom: // pzopt
+            Core.getInstance().DoStartFrameNoZoom(this.a, this.b, this.f1, this.c, false, false, false); // pzopt
+            pzopt.RenderScale.afterStartFrame(this.c); // pzopt: upscaler
+            break; // pzopt
+         case glDoStartFrameFlipY: // pzopt
+            Core.getInstance().StartFrameFlipY(this.a, this.b, this.f1, this.c); // pzopt
+            break; // pzopt
+         case releaseFBORenderChunkLock: // pzopt
+            TIntObjectHashMap<FBORenderChunk> indexToChunk = SpriteRenderer.instance.getRenderingState().cachedRenderChunkIndexMap; // pzopt
+            indexToChunk.forEachValue(fboRenderChunk -> { // pzopt
+               fboRenderChunk.submitted = false; // pzopt
+               return true; // pzopt
+            }); // pzopt
+            break; // pzopt
+         case glDepthFunc: // pzopt
+            GLStateRenderThread.DepthFunc.set(this.a); // pzopt
+            break; // pzopt
+         case glClearDepth: // pzopt
+            GL11.glClearDepth(this.u0); // pzopt
+            break; // pzopt
+         case NewFrame: // pzopt
+            Core.getInstance().projectionMatrixStack.clear(); // pzopt
+            Core.getInstance().modelViewMatrixStack.clear(); // pzopt
+            break; // pzopt
+         case DrawQueued: // pzopt
+            if (this.drawer != null && this.drawer instanceof ModelSlotRenderData modelSlotRenderData) { // pzopt
+               DrawQueued(modelSlotRenderData); // pzopt
+            } // pzopt
+            break; // pzopt
+         case RenderQueued: // pzopt
+            RenderList.RenderOpaque(); // pzopt
+            RenderList.Reset(); // pzopt
+            break; // pzopt
+         case DrawImGui: // pzopt
+            Display.drawImGuiDrawData(this.imDrawData); // pzopt
+            break; // pzopt
+         case BeginProfile: // pzopt
+            this.probe.start(); // pzopt
+            break; // pzopt
+         case EndProfile: // pzopt
+            this.probe.end(); // pzopt
+      } // pzopt
+   } // pzopt
+
+   public void pzoptBr358_run() { // pzopt: B358, one map lookup for the program's shader (the map holds no null values)
+      if (pzopt.UniformCache.ON && this.type != TextureDraw.Type.StartShader) pzopt.UniformCache.reset(); // pzopt: uniformCache, any other command may touch uniforms
+      if (pzopt.MovingProf.active) pzopt.MovingProf.op(this); // pzopt: devMovingProf, the moving pass per command category (dev rig)
+      if (pzopt.AtlasBatch.pending != 0) pzopt.AtlasBatch.beforeOp(this); // pzopt: atlasBatch, a run of atlas quads ends here unless this is one of them or a StartShader(0)
+      if (pzopt.HordeBatch.pending != 0) pzopt.HordeBatch.beforeOp(this); // pzopt: hordeBatch, a run of zombie draws ends here unless this is one of them
+      if (pzopt.Sway.mrt) pzopt.Sway.beforeOp(this); // pzopt: foliage sway, a model / generic drawer binds its own program: one draw buffer again
+      if (pzopt.HordeDraw.LOG && this.type != TextureDraw.Type.DrawModel) pzopt.HordeDraw.other(); // pzopt: horde model draws, dev: a command between character draws
+      switch (this.type) { // pzopt
+         case glBuffer: // pzopt
+            if (Core.getInstance().supportsFBO()) { // pzopt
+               if (this.a == 1) { // pzopt
+                  SpriteRenderer.instance.getRenderingState().fbo.startDrawing(false, false); // pzopt
+               } else if (this.a == 2) { // pzopt
+                  UIManager.uiFbo.startDrawing(true, true); // pzopt
+               } else if (this.a == 3) { // pzopt
+                  UIManager.uiFbo.endDrawing(); // pzopt
+               } else if (this.a == 4) { // pzopt
+                  WeatherFxMask.getFboMask().startDrawing(true, true); // pzopt
+               } else if (this.a == 5) { // pzopt
+                  WeatherFxMask.getFboMask().endDrawing(); // pzopt
+               } else if (this.a == 6) { // pzopt
+                  WeatherFxMask.getFboParticles().startDrawing(true, true); // pzopt
+               } else if (this.a == 7) { // pzopt
+                  WeatherFxMask.getFboParticles().endDrawing(); // pzopt
+               } else if (this.a == 8) { // pzopt
+                  ViewConeTextureFBO.instance.startDrawing(); // pzopt
+               } else if (this.a == 9) { // pzopt
+                  ViewConeTextureFBO.instance.stopDrawing(); // pzopt
+               } else if (this.a == 10) { // pzopt
+                  FBORenderChunkManager.instance.startDrawingCombined(); // pzopt
+               } else if (this.a == 11) { // pzopt
+                  FBORenderChunkManager.instance.endDrawingCombined(); // pzopt
+               } else if (this.a == 12) { // pzopt
+                  if (Core.isUseGameViewport()) { // pzopt
+                     DebugContext.instance.endDrawing(); // pzopt
+                  } // pzopt
+               } else { // pzopt
+                  SpriteRenderer.instance.getRenderingState().fbo.endDrawing(); // pzopt
+                  if (Core.isUseGameViewport()) { // pzopt
+                     DebugContext.instance.startDrawing(); // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+            break; // pzopt
+         case glStencilFunc: // pzopt
+            GLStateRenderThread.StencilFunc.set(this.a, this.b, this.c); // pzopt
+            break; // pzopt
+         case glAlphaFunc: // pzopt
+            GLStateRenderThread.AlphaFunc.set(this.a, this.f1); // pzopt
+            break; // pzopt
+         case glStencilOp: // pzopt
+            GLStateRenderThread.StencilOp.set(this.a, this.b, this.c); // pzopt
+            break; // pzopt
+         case glEnable: // pzopt
+            if (this.a == 3008) { // pzopt
+               GLStateRenderThread.AlphaTest.set(true); // pzopt
+            } else if (this.a == 3042) { // pzopt
+               GLStateRenderThread.Blend.set(true); // pzopt
+            } else if (this.a == 2929) { // pzopt
+               GLStateRenderThread.DepthTest.set(true); // pzopt
+            } else if (this.a == 3089) { // pzopt
+               GLStateRenderThread.ScissorTest.set(true); // pzopt
+            } else if (this.a == 2960) { // pzopt
+               GLStateRenderThread.StencilTest.set(true); // pzopt
+            } else { // pzopt
+               IndieGL.glEnableA(this.a); // pzopt
+            } // pzopt
+            break; // pzopt
+         case glDisable: // pzopt
+            if (this.a == 3008) { // pzopt
+               GLStateRenderThread.AlphaTest.set(false); // pzopt
+            } else if (this.a == 3042) { // pzopt
+               GLStateRenderThread.Blend.set(false); // pzopt
+            } else if (this.a == 2929) { // pzopt
+               GLStateRenderThread.DepthTest.set(false); // pzopt
+            } else if (this.a == 3089) { // pzopt
+               GLStateRenderThread.ScissorTest.set(false); // pzopt
+            } else if (this.a == 2960) { // pzopt
+               GLStateRenderThread.StencilTest.set(false); // pzopt
+            } else { // pzopt
+               IndieGL.glDisableA(this.a); // pzopt
+            } // pzopt
+            break; // pzopt
+         case glColorMask: // pzopt
+            GLStateRenderThread.ColorMask.set(this.a == 1, this.b == 1, this.c == 1, this.x0 == 1.0F); // pzopt
+            if (pzopt.Sway.mrt) pzopt.Sway.afterColorMask(); // pzopt: foliage sway, the attribute attachment keeps its own mask
+            break; // pzopt
+         case glStencilMask: // pzopt
+            GLStateRenderThread.StencilMask.set(this.a); // pzopt
+            break; // pzopt
+         case glClear: // pzopt
+            IndieGL.glClearA(this.a); // pzopt
+            break; // pzopt
+         case glBindFramebuffer: // pzopt
+            GL30.glBindFramebuffer(this.a, this.b); // pzopt
+            break; // pzopt
+         case glBlendFunc: // pzopt
+            GLStateRenderThread.BlendFuncSeparate.set(this.a, this.b, this.a, this.b); // pzopt
+            break; // pzopt
+         case glDoStartFrame: // pzopt
+            Core.getInstance().DoStartFrameStuff(this.a, this.b, this.f1, this.c); // pzopt
+            pzopt.RenderScale.afterStartFrame(this.c); // pzopt: upscaler, the world pass at a fraction of the screen (scaled viewport + scissor)
+            break; // pzopt
+         case glDoStartFrameText: // pzopt
+            Core.getInstance().DoStartFrameStuff(this.a, this.b, this.f1, this.c, true); // pzopt
+            break; // pzopt
+         case glDoEndFrame: // pzopt
+            Core.getInstance().DoEndFrameStuff(this.a, this.b); // pzopt
+            pzopt.RenderScale.afterEndFrame(); // pzopt: upscaler
+            break; // pzopt
+         case glTexParameteri: // pzopt
+            IndieGL.glTexParameteriActual(this.a, this.b, this.c); // pzopt
+            break; // pzopt
+         case StartShader: // pzopt
+            int pzoptProgram = pzopt.PixelLight.remap(pzopt.Sway.remap(pzopt.SpriteFilter.remap(this.a), this), this); // pzopt: pplRemap, pixelLight's variant for this chunk bound in place of the full program // pzopt: sprite filter, the chunk composite runs this frame's zoom variant; foliage sway, its variant for a texture with swaying plants
+            if (pzopt.DrawStats.ON) pzopt.DrawStats.shaderStart(pzoptProgram); // pzopt: instrumented runs, draw-call census
+            ShaderHelper.glUseProgramObjectARB(pzoptProgram); // pzopt: sprite filter
+            pzopt.Sway.onProgram(pzoptProgram, this); // pzopt: foliage sway, both draw buffers while a patched program bakes into a texture with sway attributes
+            boolean pzoptSame = pzopt.UniformCache.ON && pzopt.UniformCache.startProgram(pzoptProgram); // pzopt: uniformCache
+            Shader pzoptShader = (Shader)Shader.ShaderMap.get(pzoptProgram); // pzopt: B358
+            if (pzoptShader != null) { // pzopt: B358
+               if (pzoptSame && pzoptShader instanceof zombie.tileDepth.TileDepthShader) { // pzopt: uniformCache, its samplers (0 / 1) are set on this program already
+                  zombie.core.skinnedmodel.model.VertexBufferObject.setModelViewProjection(pzoptShader.getProgram()); // pzopt: the rest of TileDepthShader.startRenderThread
+                  pzopt.UniformCache.samplerSkips++; // pzopt
+               } else { // pzopt
+                  pzoptShader.startRenderThread(this); // pzopt
+               } // pzopt
+            } // pzopt
+
+            if (this.a == 0) { // pzopt
+               SpriteRenderer.ringBuffer.checkShaderChangedTexture1(); // pzopt
+            } // pzopt
+
+            if (this.drawer instanceof ShaderUniformSetter uniforms) { // pzopt
+               if (pzopt.UniformCache.ON && !pzopt.UniformCache.off) { // pzopt: uniformCache (off: the off half of a devGlAlternate run)
+                  uniforms.pzoptInvokeAllCached(); // pzopt
+               } else { // pzopt
+                  uniforms.invokeAll(); // pzopt
+               } // pzopt
+            } // pzopt
+            if (pzopt.TileBatch.ON) pzopt.TileBatch.onStart(pzoptProgram, this.pzoptVDStart); // pzopt: tileVertexDepth, the program reads the depth pair or its uniforms
+            break; // pzopt
+         case glLoadIdentity: // pzopt
+            GL11.glLoadIdentity(); // pzopt
+         case glGenerateMipMaps: // pzopt
+         default: // pzopt
+            break; // pzopt
+         case glBind: // pzopt
+            GL11.glBindTexture(3553, this.a); // pzopt
+            Texture.lastlastTextureID = Texture.lastTextureID; // pzopt
+            Texture.lastTextureID = this.a; // pzopt
+            break; // pzopt
+         case glViewport: // pzopt
+            pzopt.RenderScale.requestedViewport(this.a, this.b, this.c, this.d); // pzopt: upscaler, a screen rect restore inside the scaled world pass is scaled too
+            break; // pzopt
+         case DrawModel: // pzopt
+            pzopt.CarOccupant.markDrawModel(); // pzopt: carOccupant, dev timing (the slot init wait of an occupant's draw)
+            if (this.drawer != null) { // pzopt
+               if (this.future != null) { // pzopt
+                  pzopt.MovingProf.enter(pzopt.MovingProf.WAIT); // pzopt: devMovingProf, the init future wait (dev rig)
+                  ProfileArea var13 = GameProfiler.getInstance().profile("Wait"); // pzopt
+
+                  try { // pzopt
+                     this.GetFutureResultThrow(); // pzopt
+                  } catch (Throwable var11) { // pzopt
+                     if (var13 != null) { // pzopt
+                        try { // pzopt
+                           var13.close(); // pzopt
+                        } catch (Throwable var5) { // pzopt
+                           var11.addSuppressed(var5); // pzopt
+                        } // pzopt
+                     } // pzopt
+
+                     throw var11; // pzopt
+                  } // pzopt
+
+                  if (var13 != null) { // pzopt
+                     var13.close(); // pzopt
+                  } // pzopt
+                  pzopt.MovingProf.exit(); // pzopt: devMovingProf
+               } // pzopt
+
+               if (pzopt.AtlasBatch.ON && pzopt.AtlasBatch.offer(this)) { // pzopt: atlasBatch, an atlas zombie's quad goes into the run
+                  break; // pzopt
+               } // pzopt
+               if (pzopt.CarOccupant.capture(this)) { // pzopt: carOccupant, a seated character drawn into its car's impostor tile instead of the world
+                  break; // pzopt
+               } // pzopt
+               int pzoptMotionId = this.b > 0 && pzopt.RenderScale.inWorldPass() ? this.b : 0; // pzopt: upscaler, object motion vectors
+               if (pzoptMotionId == 0 && pzopt.Ssr.stencilMoving()) { // pzopt: reflections, the moving-object scatter reads only the pixels the models drew
+                  pzoptMotionId = pzopt.ObjectMotion.MOVING_ID; // pzopt
+               } // pzopt
+               if (pzopt.HordeBatch.offer(this, pzoptMotionId)) { // pzopt: hordeBatch, a zombie's model draws go into the batch
+                  break; // pzopt
+               } // pzopt
+               if (pzoptMotionId > 0) { // pzopt
+                  pzopt.ObjectMotion.beginStencil(pzoptMotionId); // pzopt
+               } // pzopt
+               boolean pzoptOutline = pzopt.OccludedOutline.beginModel(this); // pzopt: occluded outlines, the stencil codes this model's meshes write
+               if (pzopt.HordeDraw.modelBegin(this.drawer)) { // pzopt: horde model draws, dev rig (counters, cost modes)
+               if (pzopt.MovingProf.active) pzopt.MovingProf.enterStock(this.drawer); // pzopt: devMovingProf, a model drawn by the stock path (dev rig)
+               if (pzopt.AmdSafe.tracing) pzopt.AmdSafe.traceDrawer(this.drawer); // pzopt: amdTrace, every pzopt drawer named in the GL trace before it runs
+               synchronized (this.drawer) { // pzopt
+                  this.drawer.render(this); // pzopt
+               } // pzopt
+               if (pzopt.MovingProf.active) pzopt.MovingProf.exitStock(this.drawer); // pzopt: devMovingProf
+               pzopt.HordeDraw.modelEnd(this.drawer); // pzopt: horde model draws, dev rig
+               } // pzopt
+               if (pzoptOutline) pzopt.OccludedOutline.endModel(); // pzopt
+               if (pzoptMotionId > 0) { // pzopt
+                  pzopt.ObjectMotion.endStencil(); // pzopt
+               } // pzopt
+               if (this.pzoptShadowTile >= 0) { // pzopt: sunShadowMeshes, the same model from the sun into its atlas tile
+                  pzopt.ShadowAtlas.renderCaster(this, this.pzoptShadowTile, this.pzoptShadowX, this.pzoptShadowY, this.pzoptShadowZ, this.pzoptShadowHalf); // pzopt
+               } // pzopt
+               if (this.pzoptLampN > 0) { // pzopt: sunShadowLampMeshes, the same model from its lamps
+                  pzopt.ShadowAtlas.renderLamps(this); // pzopt
+               } // pzopt
+               if (this.pzoptMirrorPlanes != 0) { // pzopt: mirrors, the same model through its reflectors' planes (drawn at the frame's flush)
+                  pzopt.Mirrors.renderModel(this); // pzopt
+               } // pzopt
+               pzopt.RenderScale.afterModelDraw(); // pzopt: upscaler, an imposter card render restores an integer viewport: put the jittered one back
+            } // pzopt
+            break; // pzopt
+         case DrawSkyBox: // pzopt
+            try { // pzopt
+               ModelManager.instance.RenderSkyBox(this, this.a, this.b, this.c, this.d); // pzopt
+            } catch (Exception ex) { // pzopt
+               DebugType.General.printException(ex, LogSeverity.Error); // pzopt
+            } // pzopt
+            break; // pzopt
+         case DrawWater: // pzopt
+            try { // pzopt
+               ModelManager.instance.RenderWater(this, this.a, this.b, this.c, this.d, this.flipped); // pzopt
+            } catch (Exception ex) { // pzopt
+               DebugType.General.printException(ex, LogSeverity.Error); // pzopt
+            } // pzopt
+            break; // pzopt
+         case DrawPuddles: // pzopt
+            try { // pzopt
+               ModelManager.instance.RenderPuddles(this.a, this.b, this.c, this.d); // pzopt
+            } catch (Exception ex) { // pzopt
+               DebugType.General.printException(ex, LogSeverity.Error); // pzopt
+            } // pzopt
+            break; // pzopt
+         case DrawParticles: // pzopt
+            try { // pzopt
+               ModelManager.instance.RenderParticles(this, this.b, this.c); // pzopt
+            } catch (Exception ex) { // pzopt
+               DebugType.General.printException(ex, LogSeverity.Error); // pzopt
+            } // pzopt
+            break; // pzopt
+         case ShaderUpdate: // pzopt
+            GL20.glUseProgram(this.a); // pzopt
+            if (this.c == 1) { // pzopt
+               GL20.glUniform1f(this.b, this.u0); // pzopt
+            } // pzopt
+
+            if (this.c == 2) { // pzopt
+               GL20.glUniform2f(this.b, this.u0, this.u1); // pzopt
+            } // pzopt
+
+            if (this.c == 3) { // pzopt
+               GL20.glUniform3f(this.b, this.u0, this.u1, this.u2); // pzopt
+            } // pzopt
+
+            if (this.c == 4) { // pzopt
+               GL20.glUniform4f(this.b, this.u0, this.u1, this.u2, this.u3); // pzopt
+            } // pzopt
+
+            if (this.c == -1) { // pzopt
+               GL20.glUniform1i(this.b, this.d); // pzopt
+            } // pzopt
+            break; // pzopt
+         case BindActiveTexture: // pzopt
+            GL13.glActiveTexture(this.a); // pzopt
+            if (this.b != -1) { // pzopt
+               GL11.glBindTexture(3553, this.b); // pzopt
+            } // pzopt
+
+            GL13.glActiveTexture(33984); // pzopt
+            break; // pzopt
+         case glBlendEquation: // pzopt
+            GL14.glBlendEquation(this.a); // pzopt
+            break; // pzopt
+         case glDoStartFrameFx: // pzopt
+            Core.getInstance().DoStartFrameStuffSmartTextureFx(this.a, this.b, this.c); // pzopt
+            break; // pzopt
+         case glDoEndFrameFx: // pzopt
+            Core.getInstance().DoEndFrameStuffFx(this.a, this.b, this.c); // pzopt
+            break; // pzopt
+         case glIgnoreStyles: // pzopt
+            RingBuffer.ignoreStyles = this.a == 1; // pzopt
+            break; // pzopt
+         case glClearColor: // pzopt
+            GL11.glClearColor(this.col0 / 255.0F, this.col1 / 255.0F, this.col2 / 255.0F, this.col3 / 255.0F); // pzopt
+            break; // pzopt
+         case glBlendFuncSeparate: // pzopt
+            GLStateRenderThread.BlendFuncSeparate.set(this.a, this.b, this.c, this.d); // pzopt
+            break; // pzopt
+         case glDepthMask: // pzopt
+            GLStateRenderThread.DepthMask.set(this.a == 1); // pzopt
+            break; // pzopt
+         case doCoreIntParam: // pzopt
+            Core.getInstance().floatParamMap.put(this.a, this.f1); // pzopt
+            break; // pzopt
+         case drawTerrain: // pzopt
+            IsoWorld.instance.renderTerrain(); // pzopt
+            break; // pzopt
+         case pushIsoView: // pzopt
+            Core.getInstance().DoPushIsoStuff2D(this.u0, this.u1, this.u2, this.u3, this.a == 1); // pzopt
+            break; // pzopt
+         case popIsoView: // pzopt
+            Core.getInstance().DoPopIsoStuff(); // pzopt
+            break; // pzopt
+         case FBORenderChunkEnd: // pzopt
+            if (pzopt.DrawStats.ON) pzopt.DrawStats.bakeEnd(); // pzopt: instrumented runs, draw-call census
+            pzopt.Sway.chunkEnd(this); // pzopt: foliage sway, the bake's tile marks, back to one draw buffer while the chunk's FBO is still bound
+            zombie.iso.fboRenderChunk.FBORenderChunk pzoptCullRc = FBORenderChunkManager.instance.renderThreadCurrent; // pzopt: compositeCull, the texture this bake wrote
+            FBORenderChunkManager.instance.renderThreadChunkEnd(); // pzopt
+            pzopt.Cull.chunkEnd(pzoptCullRc); // pzopt: compositeCull, its mask is stale (recomputed before the composite)
+            if (pzopt.FarLod.ON) pzopt.FarLod.chunkEndRender(); // pzopt: farLod, the texture units' LOD bias back to 0
+            break; // pzopt
+         case FBORenderChunkStart: // pzopt
+            if (pzopt.DrawStats.ON) pzopt.DrawStats.bakeStart(); // pzopt: instrumented runs, draw-call census
+            FBORenderChunkManager.instance.renderThreadChunkStart(this.a, this.b == 1); // pzopt
+            pzopt.Cull.chunkStart(this.b == 1); // pzopt: compositeCull census, the fragments this bake writes
+            if (pzopt.FarLod.ON) pzopt.FarLod.chunkStartRender(); // pzopt: farLod, a reduced texture's viewport (the projection stays in the nominal units)
+            pzopt.Sway.chunkStart(this.b == 1); // pzopt: foliage sway, this texture's sway attributes (cleared with the bake)
+            pzopt.GroundBake.chunkStart(); // pzopt: ground and grass, the floor variant's world mapping for this texture
+            break; // pzopt
+         case glDoStartFrameNoZoom: // pzopt
+            Core.getInstance().DoStartFrameNoZoom(this.a, this.b, this.f1, this.c, false, false, false); // pzopt
+            pzopt.RenderScale.afterStartFrame(this.c); // pzopt: upscaler
+            break; // pzopt
+         case glDoStartFrameFlipY: // pzopt
+            Core.getInstance().StartFrameFlipY(this.a, this.b, this.f1, this.c); // pzopt
+            break; // pzopt
+         case releaseFBORenderChunkLock: // pzopt
+            TIntObjectHashMap<FBORenderChunk> indexToChunk = SpriteRenderer.instance.getRenderingState().cachedRenderChunkIndexMap; // pzopt
+            indexToChunk.forEachValue(fboRenderChunk -> { // pzopt
+               fboRenderChunk.submitted = false; // pzopt
+               return true; // pzopt
+            }); // pzopt
+            break; // pzopt
+         case glDepthFunc: // pzopt
+            GLStateRenderThread.DepthFunc.set(this.a); // pzopt
+            break; // pzopt
+         case glClearDepth: // pzopt
+            GL11.glClearDepth(this.u0); // pzopt
+            break; // pzopt
+         case NewFrame: // pzopt
+            Core.getInstance().projectionMatrixStack.clear(); // pzopt
+            Core.getInstance().modelViewMatrixStack.clear(); // pzopt
+            break; // pzopt
+         case DrawQueued: // pzopt
+            if (this.drawer != null && this.drawer instanceof ModelSlotRenderData modelSlotRenderData) { // pzopt
+               DrawQueued(modelSlotRenderData); // pzopt
+            } // pzopt
+            break; // pzopt
+         case RenderQueued: // pzopt
+            RenderList.RenderOpaque(); // pzopt
+            RenderList.Reset(); // pzopt
+            break; // pzopt
+         case DrawImGui: // pzopt
+            Display.drawImGuiDrawData(this.imDrawData); // pzopt
+            break; // pzopt
+         case BeginProfile: // pzopt
+            this.probe.start(); // pzopt
+            break; // pzopt
+         case EndProfile: // pzopt
+            this.probe.end(); // pzopt
+      } // pzopt
+   } // pzopt
+
    public void run() {
       if (pzopt.UniformCache.ON && this.type != TextureDraw.Type.StartShader) pzopt.UniformCache.reset(); // pzopt: uniformCache, any other command may touch uniforms
       if (pzopt.MovingProf.active) pzopt.MovingProf.op(this); // pzopt: devMovingProf, the moving pass per command category (dev rig)
@@ -1303,6 +2043,22 @@ public final class TextureDraw {
       pzopt.TileBatch.stamp(texd); // pzopt: tileVertexDepth, a tile drawn under the merged tile-depth start carries its depth pair
       return texd;
    }
+
+   public int pzoptBr67p_getColor(int i) { // pzopt: B67, a switch on the index
+      if (this.singleCol) { // pzopt
+         return this.col0; // pzopt
+      } // pzopt
+      switch (i) { // pzopt
+         case 1: // pzopt
+            return this.col1; // pzopt
+         case 2: // pzopt
+            return this.col2; // pzopt
+         case 3: // pzopt
+            return this.col3; // pzopt
+         default: // pzopt
+            return this.col0; // pzopt
+      } // pzopt
+   } // pzopt
 
    public int getColor(int i) {
       if (this.singleCol) {

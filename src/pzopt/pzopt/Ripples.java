@@ -346,10 +346,19 @@ public final class Ripples {
    private static int hookEvery = 1, armFrameNo; // a crowd: each zombie checks every hookEvery-th frame (its id spreads them)
    public static long hookCalls, hookNs;
 
+   /**
+    * Armed at most two frames ago. Integer.MIN_VALUE = not armed, asked by itself: fc - MIN_VALUE overflows to a negative number, so until
+    * 2026-12-17 every zombie ran the stride check with the ripples off, on the frame workers too, where the game's puddle
+    * noise (IsoPuddlesCompute, static scratch lists) threw and entityUpdateParallel switched itself off for the session.
+    */
+   static boolean armed(int fc, int armedFrame) {
+      return armedFrame != Integer.MIN_VALUE && fc - armedFrame <= 2;
+   }
+
    /** IsoZombie.update, after the zombie's own update (game thread unless entityUpdateParallel): its stride, if on screen. */
    public static void zombieUpdated(zombie.characters.IsoZombie z) {
       int fc = IsoCamera.frameState.frameCount;
-      if (fc - armedFrame > 2 || hookEvery > 1 && (fc + z.getID()) % hookEvery != 0) {
+      if (!armed(fc, armedFrame) || hookEvery > 1 && (fc + z.getID()) % hookEvery != 0) {
          return; // no puddles drawn lately, ripples off, the dev A/B's off phase, or not this zombie's frame
       }
       hookCalls++;

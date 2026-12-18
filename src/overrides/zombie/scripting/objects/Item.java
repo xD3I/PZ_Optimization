@@ -5218,6 +5218,74 @@ public final class Item extends GameEntityScript {
       return this.fireFuelRatio;
    }
 
+   private volatile pzopt.BrKeyInt pzoptBr391Cat; // pzopt: B391, the loot bits of the display category it was computed for
+
+   private int pzoptBr391Bits() { // pzopt: B391, 1 memento, 2 cookware, 4 material, 8 farming, 16 tool, 32 survival gear, 64 medical, 128 mechanics
+      String c = this.getDisplayCategory(); // pzopt
+      pzopt.BrKeyInt m = this.pzoptBr391Cat; // pzopt
+      if (m != null && m.key == c) { // pzopt
+         return m.value; // pzopt
+      } // pzopt
+      int b = pzoptBr391Now(c); // pzopt
+      this.pzoptBr391Cat = new pzopt.BrKeyInt(c, b); // pzopt
+      return b; // pzopt
+   } // pzopt
+
+   private static int pzoptBr391Now(String c) { // pzopt: B391, the same equals as the questions
+      int b = 0; // pzopt
+      if (Objects.equals(c, "Memento")) b |= 1; // pzopt
+      if (Objects.equals(c, "CookingWeapon")) b |= 2; // pzopt
+      if (Objects.equals(c, "Cooking")) b |= 2; // pzopt
+      if (Objects.equals(c, "MaterialWeapon")) b |= 4; // pzopt
+      if (Objects.equals(c, "Material")) b |= 4; // pzopt
+      if (Objects.equals(c, "GardeningWeapon")) b |= 8; // pzopt
+      if (Objects.equals(c, "Gardening")) b |= 8; // pzopt
+      if (Objects.equals(c, "ToolWeapon")) b |= 16; // pzopt
+      if (Objects.equals(c, "Tool")) b |= 16; // pzopt
+      if (Objects.equals(c, "FishingWeapon")) b |= 32; // pzopt
+      if (Objects.equals(c, "Fishing")) b |= 32; // pzopt
+      if (Objects.equals(c, "Trapping")) b |= 32; // pzopt
+      if (Objects.equals(c, "Camping")) b |= 32; // pzopt
+      if (Objects.equals(c, "FireSource")) b |= 32; // pzopt
+      if (Objects.equals(c, "FirstAid")) b |= 64; // pzopt
+      if (Objects.equals(c, "FirstAidWeapon")) b |= 64; // pzopt
+      if (Objects.equals(c, "VehicleMaintenance")) b |= 128; // pzopt
+      if (Objects.equals(c, "VehicleMaintenanceWeapon")) b |= 128; // pzopt
+      return b; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr391p_isMementoLoot() { // pzopt: B391
+      return this.hasTag(ItemTag.IS_MEMENTO) || (this.pzoptBr391Bits() & 1) != 0; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr391p_isCookwareLoot() { // pzopt: B391
+      return (this.pzoptBr391Bits() & 2) != 0; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr391p_isMaterialLoot() { // pzopt: B391
+      return (this.pzoptBr391Bits() & 4) != 0; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr391p_isFarmingLoot() { // pzopt: B391
+      return (this.pzoptBr391Bits() & 8) != 0 || this.hasTag(ItemTag.FARMING_LOOT); // pzopt
+   } // pzopt
+
+   public boolean pzoptBr391p_isToolLoot() { // pzopt: B391
+      return (this.pzoptBr391Bits() & 16) != 0; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr391p_isSurvivalGearLoot() { // pzopt: B391
+      return this.survivalGear || (this.pzoptBr391Bits() & 32) != 0; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr391p_isMedicalLoot() { // pzopt: B391
+      return this.medical || (this.pzoptBr391Bits() & 64) != 0; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr391p_isMechanicsLoot() { // pzopt: B391
+      return this.mechanicsItem || (this.pzoptBr391Bits() & 128) != 0; // pzopt
+   } // pzopt
+
    public boolean isMementoLoot() {
       return this.hasTag(ItemTag.IS_MEMENTO) || Objects.equals(this.getDisplayCategory(), "Memento");
    }

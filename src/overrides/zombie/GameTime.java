@@ -1313,5 +1313,39 @@ public final class GameTime {
             return this.finished;
         }
     }
+
+    /** pzopt: B396 (conditions pass), the slow motion factor of the three debug options, asked once a frame: the frame in the high half, the float's bits in the low one. */
+    private static long pzoptBr396Slomo = -1L; // pzopt
+
+    private static float pzoptBr396SlomoNow() { // pzopt
+        long c = pzoptBr396Slomo; // pzopt
+        return (int)(c >> 32) == (int)pzopt.FrameTick.frame() ? Float.intBitsToFloat((int)c) : GameTime.pzoptBr396Ask(); // pzopt
+    } // pzopt
+
+    private static float pzoptBr396Ask() { // pzopt
+        float s = GameTime.getSlomoMultiplier(); // pzopt
+        pzoptBr396Slomo = (long)(int)pzopt.FrameTick.frame() << 32 | Float.floatToRawIntBits(s) & 0xFFFFFFFFL; // pzopt
+        return s; // pzopt
+    } // pzopt
+
+    private float pzoptBr396p_getMultiplier() { // pzopt
+        if (GameServer.server | GameClient.client) { // pzopt
+            return this.pzoptStock_getMultiplier(); // pzopt
+        } // pzopt
+        if (IsoPlayer.getInstance() != null && IsoPlayer.allPlayersAsleep()) { // pzopt
+            return 200.0f * (30.0f / (float)PerformanceSettings.getLockFPS()); // pzopt
+        } // pzopt
+        return this.multiplier * pzopt.LuaTickTime.fps(pzopt.ZombieLate.fps(this.fpsMultiplier)) * this.multiplierBias * pzopt.UpdateBatch.pom(this) * GameTime.pzoptBr396SlomoNow() * 0.8f; // pzopt
+    } // pzopt
+
+    private float pzoptStock_getMultiplier() { // pzopt
+        throw new IllegalStateException(); // pzopt
+    } // pzopt
+
+    private boolean pzoptBr396p_isZombieActivityPhase() { // pzopt
+        int when = SandboxOptions.instance.lore.activeOnly.getValue(); // pzopt
+        return when == 1 || (when == 2 ? this.isNight() : when == 3 && this.isDay()); // pzopt
+    } // pzopt
+
 }
 

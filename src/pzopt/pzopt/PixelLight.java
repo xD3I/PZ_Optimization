@@ -4431,4 +4431,9 @@ public final class PixelLight {
          }
       }
    }
+
+   /** Conditions pass, B359: chunkDraw has work (its own tests, asked once a frame by {@link BrHooks}). */
+   static boolean brChunk() {
+      return Config.PIXEL_LIGHT || ACTIVE || chunkShaderPatched || stockShader != null || costMask != 0;
+   }
 }

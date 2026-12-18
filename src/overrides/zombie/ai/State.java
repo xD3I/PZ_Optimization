@@ -241,4 +241,7 @@ public abstract class State implements IAnimEventListener, IAnimEventWrappedBroa
       Execute,
       Exit;
    }
+
+   public int pzoptBr195Mask; // pzopt: B195 (IsoZombie.pzoptBr195_updateInternal), the state's group bits + 64 once computed
+
 }

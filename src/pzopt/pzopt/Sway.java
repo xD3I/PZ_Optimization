@@ -2540,4 +2540,9 @@ public final class Sway {
          + " aux=" + BY_INDEX.size() + " (" + (auxBytes >> 20) + " MB, created " + auxCreated + ", freed " + auxFreed + " of them " + auxReleasedEmpty + " empty bakes, " + auxEvicted + " evicted; cleared " + auxCleared + ")"
          + " composite draws=" + compositeDraws + " with sway=" + compositeSwayDraws + " variant=" + variantDraws + " twin=" + twinDraws + " mvFrames=" + mvFrames + " mvClears=" + mvClears + " pushQueued=" + pushQueued + " pushers=" + PUSH_BY_ID.size() + " treeQuads=" + treeQuads;
    }
+
+   /** Conditions pass, B359: chunkDraw has work (its own tests, asked once a frame by {@link BrHooks}). */
+   static boolean brChunk() {
+      return compositePatched && !(Config.DEV_SWAY_VARIANT_STOCK && (Config.DEV_SWAY_SKIP & 16) == 0);
+   }
 }

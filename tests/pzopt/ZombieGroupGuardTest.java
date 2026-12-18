@@ -3,6 +3,7 @@ package pzopt;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.MethodModel;
+import java.lang.classfile.instruction.FieldInstruction;
 import java.lang.classfile.instruction.MonitorInstruction;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,6 +38,7 @@ public class ZombieGroupGuardTest {
 
    private static final String CLASS = "zombie/ai/ZombieGroupManager.class";
    private static final Set<String> GUARDED = Set.of("update", "findNearestGroup", "preupdate", "Reset");
+   private static final Set<String> SHARED = Set.of("groups", "tempVec2", "tempVec3");
 
    public static void main(String[] args) throws Exception {
       // ── the jar: same methods, no monitors — the lock below is pzopt's, not TIS's ──
@@ -49,8 +51,17 @@ public class ZombieGroupGuardTest {
 
       // ── the override: every group-touching method under the lock, nothing else changed shape ──
       ClassModel override = ClassFile.of().parse(Files.readAllBytes(looseClass("zombie.ai.ZombieGroupManager")));
-      Check.check(methodNames(override).equals(jarMethods),
-            "the override carries exactly the jar's methods; jar=" + jarMethods + " ours=" + methodNames(override));
+      // The conditions pass puts second forms beside the game's methods (pzoptBr*, docs/override-edits.md). They may stand there
+      // only if they leave what the lock guards alone: not one access to the group list or the two scratch vectors.
+      Set<String> ours = methodNames(override);
+      ours.removeIf(n -> n.startsWith("pzoptBr"));
+      for (MethodModel m : override.methods()) {
+         if (m.methodName().stringValue().startsWith("pzoptBr")) {
+            Check.check(!touchesShared(m), m.methodName().stringValue() + " leaves groups / tempVec2 / tempVec3 alone");
+         }
+      }
+      Check.check(ours.equals(jarMethods),
+            "the override carries exactly the jar's methods; jar=" + jarMethods + " ours=" + ours);
 
       for (String name : GUARDED) {
          boolean found = false;
@@ -69,6 +80,16 @@ public class ZombieGroupGuardTest {
       }
 
       System.out.println("ZombieGroupGuardTest ok");
+   }
+
+   private static boolean touchesShared(MethodModel m) {
+      boolean[] found = {false};
+      m.code().ifPresent(code -> code.forEach(el -> {
+         if (el instanceof FieldInstruction f && SHARED.contains(f.name().stringValue())) {
+            found[0] = true;
+         }
+      }));
+      return found[0];
    }
 
    private static boolean holdsMonitor(MethodModel m) {

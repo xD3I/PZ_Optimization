@@ -4148,6 +4148,22 @@ public abstract class IsoGameCharacter
    }
 
    /** pzopt: animatorParallel, stock's OnAnimEvent body. */
+
+   public void pzoptBr163_pzoptDispatchAnimEvent(AnimLayer sender, AnimationTrack track, AnimEvent event) { // pzopt: B163, the trace arguments built only when the trace would print (the stream asks the same question)
+      if (!StringUtils.isNullOrWhitespace(event.eventName)) { // pzopt
+         this.animEvent(this, sender, track, event); // pzopt
+         if (Core.debug && DebugOptions.instance.animation.animLayer.allowAnimNodeOverride.getValue()) { // pzopt
+            dbgOnGlobalAnimEvent(this, sender, track, event); // pzopt
+         } // pzopt
+
+         int layerIdx = AnimLayer.getDepth(sender); // pzopt
+         String stateName = AnimLayer.getCurrentStateName(sender); // pzopt
+         if (DebugType.ActionSystemEvents.isEnabled(zombie.debug.LogSeverity.Trace)) DebugType.ActionSystemEvents.trace("%s.animEvent: %s(%s) time=%f", new Object[]{stateName, event.eventName, event.parameterValue, event.timePc}); // pzopt
+         this.getActionContext().reportEvent(stateName, event.eventName); // pzopt
+         this.getStateMachine().stateAnimEvent(layerIdx, sender, track, event); // pzopt
+      } // pzopt
+   } // pzopt
+
    public void pzoptDispatchAnimEvent(AnimLayer sender, AnimationTrack track, AnimEvent event) {
       if (!StringUtils.isNullOrWhitespace(event.eventName)) {
          this.animEvent(this, sender, track, event);
@@ -4910,6 +4926,14 @@ public abstract class IsoGameCharacter
          return total > 0 ? 1 : 0;
       }
    }
+
+   public boolean pzoptBr165p_isDead() { // pzopt: B165, getBodyDamage() once (null for zombies)
+      if (this.health <= 0.0F) { // pzopt
+         return true; // pzopt
+      } // pzopt
+      BodyDamage bd = this.getBodyDamage(); // pzopt
+      return bd != null && bd.getHealth() <= 0.0F; // pzopt
+   } // pzopt
 
    public boolean isDead() {
       return this.health <= 0.0F || this.getBodyDamage() != null && this.getBodyDamage().getHealth() <= 0.0F;
@@ -8949,6 +8973,340 @@ public abstract class IsoGameCharacter
       return crossZ > 0.0F ? HitDirEnum.RIGHT : HitDirEnum.LEFT;
    }
 
+   private void pzoptBr171_updateInternal() { // pzopt: B171, an exact IsoZombie: no player, no survivor, no animal, a zombie
+      boolean pzoptBr171Z = this.getClass() == IsoZombie.class; // pzopt: B171
+      if (this.current != null) { // pzopt
+         this.updateAlpha(); // pzopt
+         if (!this.isAnimal()) { // pzopt
+            this.updateBallisticsTarget(); // pzopt
+         } // pzopt
+
+         PZOptional.ifPresent((AIComponent)this.tryGetECSComponent(AIComponent.class), AIComponent::update); // pzopt
+         if (this.sprite != null) { // pzopt
+            this.legsSprite = this.sprite; // pzopt
+         } // pzopt
+
+         if (this.isGrappling() && !this.isPerformingAnyGrappleAnimation() && !this.isInGrapplerState() && !GameClient.client && !GameServer.server) { // pzopt
+            this.LetGoOfGrappled("Aborted"); // pzopt
+         } // pzopt
+
+         if (!this.isDead() || this.current != null && this.current.getMovingObjects().contains(this)) { // pzopt
+            this.checkSCBADrain(); // pzopt
+            if (this.getBodyDamage() != null && this.getCurrentBuilding() != null && this.getCurrentBuilding().isToxic() && !this.isProtectedFromToxic(true)) { // pzopt
+               float fatigue = this.getStats().get(CharacterStat.FATIGUE); // pzopt
+               float mult = GameTime.getInstance().getThirtyFPSMultiplier(); // pzopt
+               if (fatigue < 1.0F) { // pzopt
+                  this.getStats().add(CharacterStat.FATIGUE, 1.0E-4F * mult); // pzopt
+               } // pzopt
+
+               if (fatigue > 0.8F) { // pzopt
+                  this.getBodyDamage().getBodyPart(BodyPartType.Head).ReduceHealth(0.1F * mult); // pzopt
+               } // pzopt
+
+               this.getBodyDamage().getBodyPart(BodyPartType.Torso_Upper).ReduceHealth(0.1F * mult); // pzopt
+            } // pzopt
+
+            if (this.lungeFallTimer > 0.0F) { // pzopt
+               this.lungeFallTimer = this.lungeFallTimer - GameTime.getInstance().getThirtyFPSMultiplier(); // pzopt
+            } // pzopt
+
+            if (this.getMeleeDelay() > 0.0F) { // pzopt
+               this.setMeleeDelay(this.getMeleeDelay() - 0.625F * GameTime.getInstance().getMultiplier()); // pzopt
+            } // pzopt
+
+            if (this.getRecoilDelay() > 0.0F) { // pzopt
+               this.setRecoilDelay(this.getRecoilDelay() - 0.625F * GameTime.getInstance().getMultiplier()); // pzopt
+            } // pzopt
+
+            this.sx = 0.0F; // pzopt
+            this.sy = 0.0F; // pzopt
+            if (this.current.getRoom() != null && this.current.getRoom().building.def.isAlarmed() && (!(pzoptBr171Z || this.isZombie()) || Core.tutorial) && !GameClient.client) { // pzopt
+               boolean isInvisible = false; // pzopt
+               if (!pzoptBr171Z && this instanceof IsoPlayer && (this.isInvisible() || ((IsoPlayer)this).isGhostMode())) { // pzopt
+                  isInvisible = true; // pzopt
+               } // pzopt
+
+               if (!isInvisible && !this.isAnimal()) { // pzopt
+                  AmbientStreamManager.instance.doAlarm(this.current.getRoom().def); // pzopt
+               } // pzopt
+            } // pzopt
+
+            if (!GameServer.server) { // pzopt
+               // pzopt: this must run every frame. It writes isVisibleToPlayer[], which decides whether the zombie is
+               // drawn at all and feeds the scheduler's own LOD; spreading it over frames (tried 2026-09-22) makes // pzopt
+               // most of the horde stop rendering, which shows up as a large, entirely fake frame-rate win. // pzopt
+               this.updateSeenVisibility(); // pzopt
+            } // pzopt
+
+            this.llx = this.getLastX(); // pzopt
+            this.lly = this.getLastY(); // pzopt
+            this.updateMovementStatistics(); // pzopt
+            if (this.getClimbRopeTime() != 0.0F && !this.isClimbingRope()) { // pzopt
+               this.setClimbRopeTime(0.0F); // pzopt
+            } // pzopt
+
+            this.setLastX(this.getX()); // pzopt
+            this.setLastY(this.getY()); // pzopt
+            this.setLastZ(this.getZ()); // pzopt
+            this.updateBeardAndHair(); // pzopt
+            this.updateFalling(); // pzopt
+            if (this.descriptor != null) { // pzopt
+               this.descriptor.setInstance(this); // pzopt
+            } // pzopt
+
+            boolean inVehicle = this.vehicle != null; // pzopt
+            if (GameClient.client && !(pzoptBr171Z || this.isZombie()) && this.moodles != null) { // pzopt
+               this.moodles.Update(); // pzopt
+            } // pzopt
+
+            if (!GameClient.client && !(pzoptBr171Z || this.isZombie())) { // pzopt
+               if (this.characterTraits.get(CharacterTrait.AGORAPHOBIC) && !this.getCurrentSquare().isInARoom()) { // pzopt
+                  this.stats.add(CharacterStat.PANIC, 0.5F * GameTime.getInstance().getThirtyFPSMultiplier()); // pzopt
+               } // pzopt
+
+               if (this.characterTraits.get(CharacterTrait.CLAUSTROPHOBIC) && (this.getCurrentSquare().isInARoom() || inVehicle)) { // pzopt
+                  int n = inVehicle ? 60 : this.getCurrentSquare().getRoomSize(); // pzopt
+                  if (n > 0 && n < 70) { // pzopt
+                     float del = PZMath.max(0.0F, 1.0F - n / 70.0F); // pzopt
+                     float panicInc = 0.6F * del * GameTime.getInstance().getThirtyFPSMultiplier(); // pzopt
+                     this.stats.add(CharacterStat.PANIC, panicInc); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               if (this.getBodyDamage().getNumPartsBleeding() > 0) { // pzopt
+                  float del = (1.0F - this.getBodyDamage().getOverallBodyHealth() / 100.0F) * this.getBodyDamage().getNumPartsBleeding(); // pzopt
+                  this.stats // pzopt
+                     .add( // pzopt
+                        CharacterStat.PANIC, // pzopt
+                        (this.characterTraits.get(CharacterTrait.HEMOPHOBIC) ? 0.4F : 0.2F) * del * GameTime.getInstance().getThirtyFPSMultiplier() // pzopt
+                     ); // pzopt
+               } // pzopt
+
+               if (this.moodles != null) { // pzopt
+                  this.moodles.Update(); // pzopt
+               } // pzopt
+
+               if (this.asleep) { // pzopt
+                  this.betaEffect = 0.0F; // pzopt
+                  this.sleepingTabletEffect = 0.0F; // pzopt
+                  this.StopAllActionQueue(); // pzopt
+               } // pzopt
+
+               if (this.betaEffect > 0.0F) { // pzopt
+                  this.betaEffect = this.betaEffect - GameTime.getInstance().getThirtyFPSMultiplier(); // pzopt
+                  this.stats.remove(CharacterStat.PANIC, 0.6F * GameTime.getInstance().getThirtyFPSMultiplier()); // pzopt
+               } else { // pzopt
+                  this.betaDelta = 0.0F; // pzopt
+               } // pzopt
+
+               if (this.depressFirstTakeTime > 0.0F || this.depressEffect > 0.0F) { // pzopt
+                  this.depressFirstTakeTime = this.depressFirstTakeTime - GameTime.getInstance().getThirtyFPSMultiplier(); // pzopt
+                  if (this.depressFirstTakeTime < 0.0F) { // pzopt
+                     this.depressFirstTakeTime = -1.0F; // pzopt
+                     this.depressEffect = this.depressEffect - GameTime.getInstance().getThirtyFPSMultiplier(); // pzopt
+                     this.stats.remove(CharacterStat.UNHAPPINESS, 0.03F * GameTime.getInstance().getThirtyFPSMultiplier()); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               if (this.depressEffect < 0.0F) { // pzopt
+                  this.depressEffect = 0.0F; // pzopt
+               } // pzopt
+
+               if (this.sleepingTabletEffect > 0.0F) { // pzopt
+                  this.sleepingTabletEffect = this.sleepingTabletEffect - GameTime.getInstance().getThirtyFPSMultiplier(); // pzopt
+                  this.stats.add(CharacterStat.FATIGUE, 0.0016666667F * this.sleepingTabletDelta * GameTime.getInstance().getThirtyFPSMultiplier()); // pzopt
+               } else { // pzopt
+                  this.sleepingTabletDelta = 0.0F; // pzopt
+               } // pzopt
+
+               if (this.moodles != null) { // pzopt
+                  int panic = this.moodles.getMoodleLevel(MoodleType.PANIC); // pzopt
+                  if (panic == 2) { // pzopt
+                     this.stats.remove(CharacterStat.SANITY, 3.2E-7F); // pzopt
+                  } else if (panic == 3) { // pzopt
+                     this.stats.remove(CharacterStat.SANITY, 4.8000004E-7F); // pzopt
+                  } else if (panic == 4) { // pzopt
+                     this.stats.remove(CharacterStat.SANITY, 8.0E-7F); // pzopt
+                  } else if (panic == 0) { // pzopt
+                     this.stats.add(CharacterStat.SANITY, 1.0E-7F); // pzopt
+                  } // pzopt
+
+                  int fatigue = this.moodles.getMoodleLevel(MoodleType.TIRED); // pzopt
+                  if (fatigue == 4) { // pzopt
+                     this.stats.remove(CharacterStat.SANITY, 2.0E-6F); // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+
+            if (!this.characterActions.isEmpty()) { // pzopt
+               BaseAction act = this.characterActions.getFirst(); // pzopt
+               if (!pzoptBr171Z && this instanceof IsoPlayer player && act == player.getTimedActionToRetrigger()) { // pzopt
+                  player.setTimedActionToRetrigger(null); // pzopt
+               } // pzopt
+
+               boolean valid = act.valid(); // pzopt
+               if (valid && !act.started) { // pzopt
+                  act.waitToStart(); // pzopt
+               } else if (valid && !act.finished() && !act.forceComplete && !act.forceStop) { // pzopt
+                  act.update(); // pzopt
+               } // pzopt
+
+               if (!valid || act.finished() || act.forceComplete || act.forceStop) { // pzopt
+                  if (act.finished() || act.forceComplete) { // pzopt
+                     act.perform(); // pzopt
+                     if (!GameClient.client) { // pzopt
+                        act.complete(); // pzopt
+                     } // pzopt
+
+                     valid = true; // pzopt
+                  } // pzopt
+
+                  if ((act.finished() || act.forceComplete) && !act.loopAction || act.forceStop || !valid) { // pzopt
+                     if (act.started && (act.forceStop || !valid)) { // pzopt
+                        act.stop(); // pzopt
+                     } // pzopt
+
+                     this.characterActions.removeElement(act); // pzopt
+                     if (this == IsoPlayer.players[0] || this == IsoPlayer.players[1] || this == IsoPlayer.players[2] || this == IsoPlayer.players[3]) { // pzopt
+                        UIManager.trySetProgressBarValue(((IsoPlayer)this).getIndex(), 0.0F); // pzopt
+                     } // pzopt
+                  } // pzopt
+
+                  act.forceComplete = false; // pzopt
+               } // pzopt
+
+               for (int a = 0; a < this.enemyList.size(); a++) { // pzopt
+                  IsoGameCharacter b = this.enemyList.get(a); // pzopt
+                  if (b.isDead()) { // pzopt
+                     this.enemyList.remove(b); // pzopt
+                     a--; // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+
+            if (SystemDisabler.doCharacterStats && this.getBodyDamage() != null) { // pzopt
+               this.getBodyDamage().Update(); // pzopt
+               this.updateBandages(); // pzopt
+            } // pzopt
+
+            if (SystemDisabler.doCharacterStats) { // pzopt
+               this.calculateStats(); // pzopt
+            } // pzopt
+
+            if (this.asleep && !pzoptBr171Z && this instanceof IsoPlayer && !(this instanceof IsoAnimal)) { // pzopt
+               ((IsoPlayer)this).processWakingUp(); // pzopt
+            } // pzopt
+
+            this.updateIdleSquareTime(); // pzopt
+            this.moveForwardVec.x = 0.0F; // pzopt
+            this.moveForwardVec.y = 0.0F; // pzopt
+            if (!this.asleep || !(!pzoptBr171Z && this instanceof IsoPlayer)) { // pzopt
+               this.setLastX(this.getX()); // pzopt
+               this.setLastY(this.getY()); // pzopt
+               this.setLastZ(this.getZ()); // pzopt
+               this.square = this.getCurrentSquare(); // pzopt
+               if (this.sprite != null) { // pzopt
+                  if (!this.useParts) { // pzopt
+                     this.sprite.update(this.def); // pzopt
+                  } else { // pzopt
+                     this.legsSprite.update(this.def); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               this.setStateEventDelayTimer(this.getStateEventDelayTimer() - GameTime.getInstance().getThirtyFPSMultiplier()); // pzopt
+            } // pzopt
+
+            this.getStateMachine().update(); // pzopt
+            if ((pzoptBr171Z || this.isZombie()) && VirtualZombieManager.instance.isReused((IsoZombie)this)) { // pzopt
+               DebugLog.log(DebugType.Zombie, "Zombie added to ReusableZombies after stateMachine.update - RETURNING " + this); // pzopt
+            } else { // pzopt
+               if (!pzoptBr171Z && this instanceof IsoPlayer) { // pzopt
+                  this.ensureOnTile(); // pzopt
+               } // pzopt
+
+               if ((!pzoptBr171Z && this instanceof IsoPlayer || this instanceof IsoSurvivor) // pzopt
+                  && this.remoteId == -1 // pzopt
+                  && !pzoptBr171Z && this instanceof IsoPlayer // pzopt
+                  && ((IsoPlayer)this).isLocalPlayer()) { // pzopt
+                  RainManager.SetPlayerLocation(((IsoPlayer)this).getIndex(), this.getCurrentSquare()); // pzopt
+               } // pzopt
+
+               this.FireCheck(); // pzopt
+               this.SpreadFire(); // pzopt
+               this.ReduceHealthWhenBurning(); // pzopt
+               this.onFireLightSourceCheck(); // pzopt
+               this.updateTextObjects(); // pzopt
+               if (this.getStateMachine().getCurrent() == StaggerBackState.instance()) { // pzopt
+                  if (this.getStateEventDelayTimer() > 20.0F) { // pzopt
+                     this.bloodImpactX = this.getX(); // pzopt
+                     this.bloodImpactY = this.getY(); // pzopt
+                     this.bloodImpactZ = this.getZ(); // pzopt
+                  } // pzopt
+               } else { // pzopt
+                  this.bloodImpactX = this.getX(); // pzopt
+                  this.bloodImpactY = this.getY(); // pzopt
+                  this.bloodImpactZ = this.getZ(); // pzopt
+               } // pzopt
+
+               if (!(pzoptBr171Z || this.isZombie())) { // pzopt
+                  this.recursiveItemUpdater(this.inventory); // pzopt
+               } // pzopt
+
+               this.lastZombieKills = this.zombieKills; // pzopt
+               if (this.attachedAnimSprite != null) { // pzopt
+                  int n = this.attachedAnimSprite.size(); // pzopt
+
+                  for (int i = 0; i < n; i++) { // pzopt
+                     IsoSpriteInstance s = (IsoSpriteInstance)this.attachedAnimSprite.get(i); // pzopt
+                     IsoSprite sp = s.parentSprite; // pzopt
+                     s.update(); // pzopt
+                     if (sp.hasAnimation()) { // pzopt
+                        s.frame = s.frame + s.animFrameIncrease * (GameTime.instance.getMultipliedSecondsSinceLastUpdate() * 60.0F); // pzopt
+                        if ((int)s.frame >= sp.currentAnim.frames.size() && sp.loop && s.looped) { // pzopt
+                           s.frame = 0.0F; // pzopt
+                        } // pzopt
+                     } // pzopt
+                  } // pzopt
+               } // pzopt
+
+               if (this.isGodMod()) { // pzopt
+                  this.getStats().reset(CharacterStat.FATIGUE); // pzopt
+                  this.getStats().reset(CharacterStat.ENDURANCE); // pzopt
+                  this.getStats().reset(CharacterStat.TEMPERATURE); // pzopt
+                  this.getStats().reset(CharacterStat.HUNGER); // pzopt
+                  if (!pzoptBr171Z && this instanceof IsoPlayer) { // pzopt
+                     ((IsoPlayer)this).resetSleepingPillsTaken(); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               this.updateMovementMomentum(); // pzopt
+               if (this.effectiveEdibleBuffTimer > 0.0F) { // pzopt
+                  this.effectiveEdibleBuffTimer = this.effectiveEdibleBuffTimer - GameTime.getInstance().getMultiplier() * 0.015F; // pzopt
+                  if (this.effectiveEdibleBuffTimer < 0.0F) { // pzopt
+                     this.effectiveEdibleBuffTimer = 0.0F; // pzopt
+                  } // pzopt
+               } // pzopt
+
+               if (!GameServer.server || GameClient.client || !GameClient.client) { // pzopt
+                  this.updateDirt(); // pzopt
+               } // pzopt
+
+               if (this.useHandWeapon != null && this.useHandWeapon.isAimedFirearm() && this.isAiming()) { // pzopt
+                  if (!pzoptBr171Z && this instanceof IsoPlayer && this.isLocal()) { // pzopt
+                     ((IsoPlayer)this).setAngleFromAim(); // pzopt
+                  } // pzopt
+
+                  this.updateBallistics(); // pzopt
+               } // pzopt
+            } // pzopt
+         } else { // pzopt
+            if (GameServer.server) { // pzopt
+               this.die(); // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    private void updateInternal() {
       if (this.current != null) {
          this.updateAlpha();
@@ -11188,6 +11546,38 @@ public abstract class IsoGameCharacter
    }
 
    /** pzopt: animatorParallel, step 3 on the game thread, queue order: the captured events, then what stock does after them. */
+
+   public void pzoptBr175_pzoptRestFinish(pzopt.AnimCapture c) { // pzopt: B175, the ActiveAnim events cleared under one lock hold
+      int n = c.count(); // pzopt
+      if (c.serial) { // pzopt
+         for (int i = 0; i < n; i++) { // pzopt
+            this.pzoptDispatchAnimEvent(c.layer(i), c.track(i), c.event(i)); // pzopt
+         } // pzopt
+
+         Throwable failure = c.failure; // pzopt
+         c.finish(); // pzopt
+         if (failure != null) { // pzopt
+            ExceptionLogger.logException(failure); // pzopt
+         } else { // pzopt
+            this.pzoptRestAfterAnimator(); // pzopt
+         } // pzopt
+
+         return; // pzopt
+      } // pzopt
+
+      this.getActionContext().pzoptBr175ClearActiveAnim(); // pzopt: B175
+      for (int i = 0; i < n; i++) { // pzopt
+         this.pzoptDispatchAnimEvent(c.layer(i), c.track(i), c.event(i)); // pzopt
+      } // pzopt
+
+      c.finish(); // pzopt
+      this.updateLightInfo(); // pzopt
+      if (this.animationFinishing) { // pzopt
+         this.getActionContext().reportEvent(this.animationFinishingState, "ActiveAnimFinishing"); // pzopt
+         this.animationFinishing = false; // pzopt
+      } // pzopt
+   } // pzopt
+
    public void pzoptRestFinish(pzopt.AnimCapture c) {
       int n = c.count();
       if (c.serial) {
@@ -11222,6 +11612,107 @@ public abstract class IsoGameCharacter
    }
 
    /** pzopt: animatorParallel, stock's postUpdateAnimating after the animator step. */
+
+   public void pzoptBr175_pzoptRestAfterAnimator() { // pzopt: B175, the ActiveAnim events cleared under one lock hold
+      AnimationPlayer animPlayer = this.getAnimationPlayer(); // pzopt
+      { // pzopt
+         this.getActionContext().pzoptBr175ClearActiveAnim(); // pzopt: B175
+         GameProfiler profiler = GameProfiler.getInstance(); // pzopt
+         ProfileArea var14 = profiler.profile("Deltas"); // pzopt
+
+         try { // pzopt
+            this.applyDeltas(animPlayer); // pzopt
+         } catch (Throwable var11) { // pzopt
+            if (var14 != null) { // pzopt
+               try { // pzopt
+                  var14.close(); // pzopt
+               } catch (Throwable var8) { // pzopt
+                  var11.addSuppressed(var8); // pzopt
+               } // pzopt
+            } // pzopt
+
+            throw var11; // pzopt
+         } // pzopt
+
+         if (var14 != null) { // pzopt
+            var14.close(); // pzopt
+         } // pzopt
+
+         if (!this.hasActiveModel()) { // pzopt
+            ProfileArea var15 = profiler.profile("Anim Player"); // pzopt
+
+            try { // pzopt
+               this.updateAnimPlayer(animPlayer); // pzopt
+            } catch (Throwable var10) { // pzopt
+               if (var15 != null) { // pzopt
+                  try { // pzopt
+                     var15.close(); // pzopt
+                  } catch (Throwable var7) { // pzopt
+                     var10.addSuppressed(var7); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               throw var10; // pzopt
+            } // pzopt
+
+            if (var15 != null) { // pzopt
+               var15.close(); // pzopt
+            } // pzopt
+         } else { // pzopt
+            ProfileArea var16 = profiler.profile("Model Slot"); // pzopt
+
+            try { // pzopt
+               this.updateModelSlot(); // pzopt
+            } catch (Throwable var9) { // pzopt
+               if (var16 != null) { // pzopt
+                  try { // pzopt
+                     var16.close(); // pzopt
+                  } catch (Throwable var6) { // pzopt
+                     var9.addSuppressed(var6); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               throw var9; // pzopt
+            } // pzopt
+
+            if (var16 != null) { // pzopt
+               var16.close(); // pzopt
+            } // pzopt
+         } // pzopt
+
+         this.updateLightInfo(); // pzopt
+         if (this.isAnimationRecorderActive()) { // pzopt
+            AnimationPlayerRecorder animationRecorder = this.getAnimationRecorder(); // pzopt
+
+            for (int i = 0; i < animPlayer.getNumTwistBones(); i++) { // pzopt
+               TwistableBoneTransform twistableBone = animPlayer.getTwistBoneAt(i); // pzopt
+               animationRecorder.logVariable("twistBone_" + i + "_Name", animPlayer.getTwistBoneNameAt(i)); // pzopt
+               animationRecorder.logVariable("twistBone_" + i + "_Twist", (180.0F / (float)Math.PI) * twistableBone.twist); // pzopt
+               animationRecorder.logVariable("twistBone_" + i + "_BlendWeight", twistableBone.blendWeight); // pzopt
+            } // pzopt
+
+            animationRecorder.logVariables(this); // pzopt
+            PerformanceStatistic performanceStatistic = PerformanceStatistic.getInstance(); // pzopt
+            animationRecorder.logVariable("pools.total", (int)performanceStatistic.allPoolsTotal.get()); // pzopt
+            animationRecorder.logVariable("pools.used", (int)performanceStatistic.allPoolsInUse.get()); // pzopt
+            animationRecorder.logVariable("pools.free", (int)performanceStatistic.allPoolsFree.get()); // pzopt
+            performanceStatistic.visitAllPools(poolCounter -> { // pzopt
+               animationRecorder.logVariable("pool." + poolCounter.total.getName(), poolCounter.getTotalPoolCount()); // pzopt
+               animationRecorder.logVariable("pool." + poolCounter.used.getName(), poolCounter.getUsedCount()); // pzopt
+               animationRecorder.logVariable("pool." + poolCounter.free.getName(), poolCounter.getFreeCount()); // pzopt
+               animationRecorder.logVariable("pool." + poolCounter.alloc.getName(), (int)poolCounter.alloc.get()); // pzopt
+               animationRecorder.logVariable("pool." + poolCounter.reused.getName(), (int)poolCounter.reused.get()); // pzopt
+               animationRecorder.logVariable("pool." + poolCounter.release.getName(), (int)poolCounter.release.get()); // pzopt
+            }); // pzopt
+         } // pzopt
+
+         if (this.animationFinishing) { // pzopt
+            this.getActionContext().reportEvent(this.animationFinishingState, "ActiveAnimFinishing"); // pzopt
+            this.animationFinishing = false; // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    public void pzoptRestAfterAnimator() {
       AnimationPlayer animPlayer = this.getAnimationPlayer();
       {

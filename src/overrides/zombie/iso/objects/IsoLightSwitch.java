@@ -940,4 +940,9 @@ public class IsoLightSwitch extends IsoObject {
          return false;
       }
    }
+
+   public boolean pzoptBr481p_canSwitchLight() { // pzopt: B481, only the mains light needs the electricity question; one on batteries by its own flags
+      return this.bulbItem != null && (this.useBattery ? this.canBeModified && this.hasBattery && this.power > 0.0F : this.hasElectricityAround()); // pzopt
+   } // pzopt
+
 }

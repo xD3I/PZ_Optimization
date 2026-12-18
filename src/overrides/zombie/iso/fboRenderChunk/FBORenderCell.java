@@ -1098,6 +1098,41 @@ public final class FBORenderCell {
       return false;
    }
 
+   private void pzoptBr12_checkChunksWithTrees(int playerIndex) { // pzopt: B12, AllocAb.streams() once a call (its phase changes between frames)
+      FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex]; // pzopt
+      long pzoptNowMs = this.pzoptTreeLingerUntil.isEmpty() ? 0L : System.currentTimeMillis(); // pzopt: treeRebakeLazy
+
+      boolean pzoptBr12Streams = pzopt.AllocAb.streams(); // pzopt: B12
+      for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) { // pzopt
+         IsoChunk c = perPlayerData1.onScreenChunks.get(i); // pzopt
+         if (0 >= c.minLevel && 0 <= c.maxLevel) { // pzopt
+            FBORenderLevels renderLevels = c.getRenderLevels(playerIndex); // pzopt
+            if (renderLevels.isOnScreen(0)) { // pzopt
+               if (pzoptNowMs != 0L) { // pzopt: treeRebakeLazy, trees back from the cutaway re-bake in once their linger ran out
+                  Long pzoptUntil = this.pzoptTreeLingerUntil.get(renderLevels); // pzopt
+                  if (pzoptUntil != null && pzoptNowMs >= pzoptUntil) { // pzopt
+                     this.pzoptTreeLingerUntil.remove(renderLevels); // pzopt
+                     pzoptTreeLingerRebakes++; // pzopt
+                     renderLevels.invalidateLevel(0, 4096L); // pzopt
+                  } // pzopt
+               } // pzopt
+               boolean bInStencilRect = pzoptBr12Streams ? pzoptInStencilRect(renderLevels, 0, this.cell) : renderLevels.calculateInStencilRect(0, this.cell); // pzopt: allocStreams (mc-alloc) -- the same test without an ArrayList iterator per chunk per frame
+               if (!bInStencilRect && renderLevels.inStencilRect) { // pzopt
+                  pzoptStencilRectLeaves++; // pzopt: bake counters
+                  renderLevels.inStencilRect = false; // pzopt
+                  renderLevels.invalidateLevel(0, 4096L); // pzopt
+               } else { // pzopt
+                  renderLevels.inStencilRect = bInStencilRect; // pzopt
+                  if (this.checkTreeTranslucency(playerIndex, renderLevels)) { // pzopt
+                     pzoptTreeLevelInvalidations++; // pzopt: bake counters
+                     renderLevels.invalidateLevel(0, 4096L); // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    private void checkChunksWithTrees(int playerIndex) {
       FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
       long pzoptNowMs = this.pzoptTreeLingerUntil.isEmpty() ? 0L : System.currentTimeMillis(); // pzopt: treeRebakeLazy
@@ -2513,6 +2548,251 @@ public final class FBORenderCell {
 
    /** pzopt: bakeRecordParallel, stock renderOneLevel's render-info pass of a baking level (moved here unchanged: the game thread
     * runs it into IsoCell's lists as stock, or ahead of the chunk loop into a recorded unit's own lists). */
+
+   private void pzoptBr17_pzoptBakeInfo(IsoChunk c, int level, int playerIndex, FBORenderLevels renderLevels, java.util.ArrayList<IsoGridSquare> shadowSquares, // pzopt: B17, the debug option read once a level
+         java.util.ArrayList<IsoGridSquare> solidFloor, java.util.ArrayList<IsoGridSquare> shadedFloor, java.util.ArrayList<IsoGridSquare> vegetationCorpses, // pzopt
+         java.util.ArrayList<IsoGridSquare> minusFloorCharacters) { // pzopt
+      GameProfiler profiler = GameProfiler.getInstance(); // pzopt
+      shadowSquares.clear(); // pzopt
+      boolean pzoptBr17Items = !DebugOptions.instance.fboRenderChunk.itemsInChunkTexture.getValue(); // pzopt: B17
+      solidFloor.clear(); // pzopt
+      shadedFloor.clear(); // pzopt
+      vegetationCorpses.clear(); // pzopt
+      minusFloorCharacters.clear(); // pzopt
+      AbstractPerformanceProfileProbe var17 = calculateRenderInfo.profile(); // pzopt
+
+      try { // pzopt
+         if (level == renderLevels.getMinLevel(level)) { // pzopt
+            renderLevels.clearCachedSquares(level); // pzopt
+            pzopt.PuddleCache.invalidate(c, level); // pzopt: the puddle square list is rebuilt below
+         } else if (pzoptKeepPerFrameLists()) { // pzopt: an upper level rebuilt without its group's lower level
+            pzoptDropLevelSquares(renderLevels, level); // pzopt: drops its own entries first (see pzoptDropLevelSquares)
+            pzopt.PuddleCache.invalidate(c, level); // pzopt
+         } // pzopt
+
+         if (level == 0) { // pzopt
+            renderLevels.treeSquares.clear(); // pzopt
+            c.pzoptTreesQuiet = 0; // pzopt: loops=L10
+         } // pzopt
+
+         ChunkLevelData levelData = c.getCutawayDataForLevel(level); // pzopt
+         IsoGridSquare[] squares = c.squares[c.squaresIndexOfLevel(level)]; // pzopt
+
+         for (int i = 0; i < squares.length; i++) { // pzopt
+            IsoGridSquare square = squares[i]; // pzopt
+            if (levelData.shouldRenderSquare(playerIndex, square) && !pzoptIsOccluded(square.x, square.y, square.z)) { // pzopt: bakeRecordParallel, no shared testValue (render-info passes run on several threads)
+               if (!square.getObjects().isEmpty()) { // pzopt
+                  square.flattenGrassEtc = false; // pzopt
+                  ProfileArea squarex = profiler.profile("Calculate"); // pzopt
+
+                  try { // pzopt
+                     this.calculateObjectRenderInfo(square); // pzopt
+                  } catch (Throwable var47) { // pzopt
+                     if (squarex != null) { // pzopt
+                        try { // pzopt
+                           squarex.close(); // pzopt
+                        } catch (Throwable var44) { // pzopt
+                           var47.addSuppressed(var44); // pzopt
+                        } // pzopt
+                     } // pzopt
+
+                     throw var47; // pzopt
+                  } // pzopt
+
+                  if (squarex != null) { // pzopt
+                     squarex.close(); // pzopt
+                  } // pzopt
+
+                  int flags = 0; // pzopt
+                  boolean bHasTranslucentFloor = false; // pzopt
+                  boolean bHasTranslucentNonFloor = false; // pzopt
+                  boolean bHasAttachedSpritesOnWater = false; // pzopt
+                  boolean bHasAnimatedAttachments = false; // pzopt
+                  boolean bHasItems = false; // pzopt
+                  List<IsoObject> objects = square.getObjects(); // pzopt
+                  int numObjects = square.getObjects().size(); // pzopt
+
+                  for (int j = 0; j < numObjects; j++) { // pzopt
+                     IsoObject object = objects.get(j); // pzopt
+                     ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex); // pzopt
+                     switch (renderInfo.layer) { // pzopt
+                        case Floor: // pzopt
+                           flags |= 1; // pzopt
+                           break; // pzopt
+                        case Vegetation: // pzopt
+                           flags |= 2; // pzopt
+                           break; // pzopt
+                        case MinusFloor: // pzopt
+                           flags |= 4; // pzopt
+                           break; // pzopt
+                        case MinusFloorSE: // pzopt
+                           flags |= 4; // pzopt
+                           break; // pzopt
+                        case WorldInventoryObject: // pzopt
+                           flags |= 4; // pzopt
+                           break; // pzopt
+                        case Translucent: // pzopt
+                        case TranslucentSE: // pzopt
+                           bHasTranslucentNonFloor = true; // pzopt
+                           break; // pzopt
+                        case TranslucentFloor: // pzopt
+                           bHasTranslucentFloor = true; // pzopt
+                     } // pzopt
+
+                     if (renderInfo.layer == ObjectRenderLayer.None // pzopt
+                        && object.sprite != null // pzopt
+                        && object.sprite.getProperties().has(IsoFlagType.water) // pzopt
+                        && object.getAttachedAnimSprite() != null // pzopt
+                        && !object.getAttachedAnimSprite().isEmpty()) { // pzopt
+                        bHasAttachedSpritesOnWater = true; // pzopt
+                     } // pzopt
+
+                     bHasAnimatedAttachments |= object.hasAnimatedAttachments(); // pzopt
+                     bHasAnimatedAttachments |= pzopt.Mirrors.attachedMirror(object) != null; // pzopt: mirrors, a wall's mirror overlay is captured in the animated-attachments pass
+                     if (pzoptBr17Items) { // pzopt: B17
+                        bHasItems |= object instanceof IsoWorldInventoryObject; // pzopt
+                     } // pzopt
+                  } // pzopt
+
+                  if (bHasAnimatedAttachments) { // pzopt
+                     renderLevels.getCachedSquares_AnimatedAttachments(level).add(square); // pzopt
+                  } // pzopt
+
+                  if (!square.getStaticMovingObjects().isEmpty()) { // pzopt
+                     renderLevels.getCachedSquares_Corpses(level).add(square); // pzopt
+                  } // pzopt
+
+                  if (square.hasFlies()) { // pzopt
+                     renderLevels.getCachedSquares_Flies(level).add(square); // pzopt
+                  } // pzopt
+
+                  if (bHasItems) { // pzopt
+                     renderLevels.getCachedSquares_Items(level).add(square); // pzopt
+                  } // pzopt
+
+                  ProfileArea var85 = profiler.profile("Puddles"); // pzopt
+
+                  try { // pzopt
+                     if (square.getPuddles() != null && square.getPuddles().shouldRender()) { // pzopt
+                        renderLevels.getCachedSquares_Puddles(level).add(square); // pzopt
+                     } // pzopt
+                  } catch (Throwable var54) { // pzopt
+                     if (var85 != null) { // pzopt
+                        try { // pzopt
+                           var85.close(); // pzopt
+                        } catch (Throwable var43) { // pzopt
+                           var54.addSuppressed(var43); // pzopt
+                        } // pzopt
+                     } // pzopt
+
+                     throw var54; // pzopt
+                  } // pzopt
+
+                  if (var85 != null) { // pzopt
+                     var85.close(); // pzopt
+                  } // pzopt
+
+                  if (bHasTranslucentFloor) { // pzopt
+                     renderLevels.getCachedSquares_TranslucentFloor(level).add(square); // pzopt
+                  } // pzopt
+
+                  if (bHasTranslucentNonFloor) { // pzopt
+                     renderLevels.getCachedSquares_TranslucentNonFloor(level).add(square); // pzopt
+                  } // pzopt
+
+                  if (!square.getStaticMovingObjects().isEmpty()) { // pzopt
+                     int var74 = flags | 2; // pzopt
+                     flags = var74 | 16; // pzopt
+                     if (square.HasStairs()) { // pzopt
+                        flags |= 4; // pzopt
+                     } // pzopt
+                  } // pzopt
+
+                  if (!square.getWorldObjects().isEmpty()) { // pzopt
+                     flags |= 2; // pzopt
+                  } // pzopt
+
+                  for (int m = 0; m < square.getMovingObjects().size(); m++) { // pzopt
+                     IsoMovingObject mov = (IsoMovingObject)square.getMovingObjects().get(m); // pzopt
+                     boolean bOnFloor = mov.isOnFloor(); // pzopt
+                     if (bOnFloor && mov instanceof IsoZombie zombie) { // pzopt
+                        bOnFloor = zombie.isProne(); // pzopt
+                        if (!BaseVehicle.renderToTexture) { // pzopt
+                           bOnFloor = false; // pzopt
+                        } // pzopt
+                     } // pzopt
+
+                     int var75; // pzopt
+                     if (bOnFloor) { // pzopt
+                        var75 = flags | 2; // pzopt
+                     } else { // pzopt
+                        var75 = flags | 4; // pzopt
+                     } // pzopt
+
+                     flags = var75 | 16; // pzopt
+                  } // pzopt
+
+                  if (square.hasFlies()) { // pzopt
+                     flags |= 4; // pzopt
+                  } // pzopt
+
+                  if ((flags & 1) != 0) { // pzopt
+                     solidFloor.add(square); // pzopt
+                  } // pzopt
+
+                  if ((flags & 8) != 0) { // pzopt
+                     shadedFloor.add(square); // pzopt
+                  } // pzopt
+
+                  if ((flags & 2) != 0) { // pzopt
+                     vegetationCorpses.add(square); // pzopt
+                  } // pzopt
+
+                  if ((flags & 4) != 0) { // pzopt
+                     minusFloorCharacters.add(square); // pzopt
+                  } // pzopt
+
+                  if ((flags & 16) != 0) { // pzopt
+                     shadowSquares.add(square); // pzopt
+                  } // pzopt
+
+                  if (level == 0 && square.has(IsoObjectType.tree)) { // pzopt
+                     renderLevels.treeSquares.add(square); // pzopt
+                  } // pzopt
+
+                  if (square.getWater() != null && square.getWater().hasWater()) { // pzopt
+                     renderLevels.getCachedSquares_Water(level).add(square); // pzopt
+                  } // pzopt
+
+                  if (square.getWater() != null && square.getWater().isbShore() && IsoWater.getInstance().getShaderEnable()) { // pzopt
+                     renderLevels.getCachedSquares_WaterShore(level).add(square); // pzopt
+                  } // pzopt
+
+                  if (bHasAttachedSpritesOnWater) { // pzopt
+                     renderLevels.getCachedSquares_WaterAttach(level).add(square); // pzopt
+                  } // pzopt
+               } // pzopt
+            } else { // pzopt
+               this.setNotRendered(square); // pzopt
+            } // pzopt
+         } // pzopt
+      } catch (Throwable var55) { // pzopt
+         if (var17 != null) { // pzopt
+            try { // pzopt
+               var17.close(); // pzopt
+            } catch (Throwable var42) { // pzopt
+               var55.addSuppressed(var42); // pzopt
+            } // pzopt
+         } // pzopt
+
+         throw var55; // pzopt
+      } // pzopt
+
+      if (var17 != null) { // pzopt
+         var17.close(); // pzopt
+      } // pzopt
+   } // pzopt
+
    private void pzoptBakeInfo(IsoChunk c, int level, int playerIndex, FBORenderLevels renderLevels, java.util.ArrayList<IsoGridSquare> shadowSquares, // pzopt
          java.util.ArrayList<IsoGridSquare> solidFloor, java.util.ArrayList<IsoGridSquare> shadedFloor, java.util.ArrayList<IsoGridSquare> vegetationCorpses, // pzopt
          java.util.ArrayList<IsoGridSquare> minusFloorCharacters) { // pzopt
@@ -3573,6 +3853,25 @@ public final class FBORenderCell {
       renderInfo.renderWidth = renderInfo.renderHeight = 0.0F;
    }
 
+   private void pzoptBr22_setNotRendered(IsoGridSquare square) { // pzopt: B22, no store where the info already holds None / 0
+      if (square != null) { // pzopt
+         int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+         List<IsoObject> objects = square.getObjects(); // pzopt
+         int size = objects.size(); // pzopt
+
+         for (int i = 0; i < size; i++) { // pzopt
+            IsoObject object = objects.get(i); // pzopt
+            ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex); // pzopt
+            if (renderInfo.layer != ObjectRenderLayer.None) { // pzopt
+               renderInfo.layer = ObjectRenderLayer.None; // pzopt
+            } // pzopt
+            if (Float.floatToRawIntBits(renderInfo.targetAlpha) != 0) { // pzopt
+               renderInfo.targetAlpha = 0.0F; // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    private void setNotRendered(IsoGridSquare square) {
       if (square != null) {
          int playerIndex = IsoCamera.frameState.playerIndex;
@@ -3799,6 +4098,183 @@ public final class FBORenderCell {
       boolean bGrassEtc = object.sprite != null && (object.sprite.isBush || object.sprite.canBeRemoved || object.sprite.attachedFloor);
       return bGrassEtc && square.flattenGrassEtc;
    }
+
+   private boolean pzoptBr24_isObjectRenderLayer_MinusFloor(IsoObject object) { // pzopt: B24, square.z >= 1000 and square.z == 999 never hold (levels are -32..31)
+      IsoSprite sprite = object.getSprite(); // pzopt
+      if (pzoptPerFrameTranslucentTile(object)) { // pzopt
+         return false; // pzopt
+      } // pzopt
+
+      if (object.isAnimating()) { // pzopt
+         return false; // pzopt
+      } // pzopt
+
+      if (Core.getInstance().getOptionDoWindSpriteEffects()) { // pzopt
+         if (object instanceof IsoTree) { // pzopt
+            return false; // pzopt
+         } // pzopt
+
+         if (object.getWindRenderEffects() != null) { // pzopt
+            return false; // pzopt
+         } // pzopt
+      } else { // pzopt
+         if ((object instanceof IsoTree pzoptTree && this.pzoptReachOn() ? this.pzoptTreeNeedsPerFrameAtBake(pzoptTree) : this.isTranslucentTree(object)) || this.isTreeRenderedEveryFrame(object)) { // pzopt: treeCutawayReach
+            return false; // pzopt
+         } // pzopt
+
+         if (object instanceof IsoTree && object.getObjectRenderEffects() != null) { // pzopt
+            return false; // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (object.getObjectRenderEffectsToApply() != null) { // pzopt
+         return false; // pzopt
+      } else if (object instanceof IsoTree isoTree && isoTree.fadeAlpha < 1.0F && !this.pzoptReachOn()) { // pzopt: treeCutawayReach, its need above covers the fade
+         return false; // pzopt
+      } else { // pzopt
+         IsoMannequin mannequin = (IsoMannequin)Type.tryCastTo(object, IsoMannequin.class); // pzopt
+         if (mannequin != null && mannequin.shouldRenderEachFrame()) { // pzopt
+            return false; // pzopt
+         } // pzopt
+
+         IsoGridSquare square = object.square; // pzopt
+         boolean bDoIt = true; // pzopt
+         IsoObjectType t = IsoObjectType.MAX; // pzopt
+         if (sprite != null) { // pzopt
+            t = sprite.getTileType(); // pzopt
+         } // pzopt
+
+         if (sprite != null && (sprite.solidfloor || sprite.renderLayer == 1) && sprite.getProperties().getSlopedSurfaceDirection() == null) { // pzopt
+            bDoIt = false; // pzopt
+         } // pzopt
+
+         if (object instanceof IsoFire) { // pzopt
+            bDoIt = false; // pzopt
+         } // pzopt
+
+
+         boolean bGrassEtc = sprite != null && (sprite.isBush || sprite.canBeRemoved || sprite.attachedFloor); // pzopt
+         if (bGrassEtc && square.flattenGrassEtc) { // pzopt
+            return false; // pzopt
+         } // pzopt
+
+
+         if (sprite != null && !sprite.solidfloor && IsoPlayer.getInstance().isClimbing()) { // pzopt
+            bDoIt = true; // pzopt
+         } // pzopt
+
+         if (square.isSpriteOnSouthOrEastWall(object)) { // pzopt
+            bDoIt = false; // pzopt
+         } // pzopt
+
+         // pzopt: with windowsInChunkTexture, windows and glass doors bake like walls; they are still drawn per
+         // frame while fading / obscuring the player (the clause below), and the obscuring set invalidates their // pzopt
+         // chunk level (flag 8192) when it changes // pzopt
+         boolean pzoptBake = pzopt.Config.WINDOWS_IN_CHUNK_TEXTURE && pzopt.Overrides.enabled(); // pzopt
+         boolean bTranslucent = !pzoptBake && object instanceof IsoWindow; // pzopt
+         IsoDoor door = (IsoDoor)Type.tryCastTo(object, IsoDoor.class); // pzopt
+         bTranslucent |= !pzoptBake && door != null && door.getProperties() != null && door.getProperties().has("doorTrans"); // pzopt
+         int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+         FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex]; // pzopt
+         bTranslucent |= sprite != null // pzopt
+            && (sprite.solid || sprite.solidTrans) // pzopt
+            && (object.getAlpha(playerIndex) < 1.0F && perPlayerData1.isFadingInSquare(square) || perPlayerData1.isSquareObscuringPlayer(square)); // pzopt
+         if (bTranslucent) { // pzopt
+            bDoIt = false; // pzopt
+         } // pzopt
+
+         return bDoIt; // pzopt
+      } // pzopt
+   } // pzopt
+
+   private boolean pzoptBr24c_isObjectRenderLayer_MinusFloor(IsoObject object) { // pzopt: B24, check form: square.z >= 1000 and square.z == 999 never hold (levels are -32..31)
+      IsoSprite sprite = object.getSprite(); // pzopt
+      if (pzoptPerFrameTranslucentTile(object)) { // pzopt
+         return false; // pzopt
+      } // pzopt
+
+      if (object.isAnimating()) { // pzopt
+         return false; // pzopt
+      } // pzopt
+
+      if (Core.getInstance().getOptionDoWindSpriteEffects()) { // pzopt
+         if (object instanceof IsoTree) { // pzopt
+            return false; // pzopt
+         } // pzopt
+
+         if (object.getWindRenderEffects() != null) { // pzopt
+            return false; // pzopt
+         } // pzopt
+      } else { // pzopt
+         if ((object instanceof IsoTree pzoptTree && this.pzoptReachOn() ? this.pzoptTreeNeedsPerFrameAtBake(pzoptTree) : this.isTranslucentTree(object)) || this.isTreeRenderedEveryFrame(object)) { // pzopt: treeCutawayReach
+            return false; // pzopt
+         } // pzopt
+
+         if (object instanceof IsoTree && object.getObjectRenderEffects() != null) { // pzopt
+            return false; // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (object.getObjectRenderEffectsToApply() != null) { // pzopt
+         return false; // pzopt
+      } else if (object instanceof IsoTree isoTree && isoTree.fadeAlpha < 1.0F && !this.pzoptReachOn()) { // pzopt: treeCutawayReach, its need above covers the fade
+         return false; // pzopt
+      } else { // pzopt
+         IsoMannequin mannequin = (IsoMannequin)Type.tryCastTo(object, IsoMannequin.class); // pzopt
+         if (mannequin != null && mannequin.shouldRenderEachFrame()) { // pzopt
+            return false; // pzopt
+         } // pzopt
+
+         IsoGridSquare square = object.square; // pzopt
+         boolean bDoIt = true; // pzopt
+         IsoObjectType t = IsoObjectType.MAX; // pzopt
+         if (sprite != null) { // pzopt
+            t = sprite.getTileType(); // pzopt
+         } // pzopt
+
+         if (sprite != null && (sprite.solidfloor || sprite.renderLayer == 1) && sprite.getProperties().getSlopedSurfaceDirection() == null) { // pzopt
+            bDoIt = false; // pzopt
+         } // pzopt
+
+         if (object instanceof IsoFire) { // pzopt
+            bDoIt = false; // pzopt
+         } // pzopt
+
+         pzopt.Br.check(24, false, square.z >= 999); // pzopt: B24, the check run sees the level range it relies on
+
+         boolean bGrassEtc = sprite != null && (sprite.isBush || sprite.canBeRemoved || sprite.attachedFloor); // pzopt
+         if (bGrassEtc && square.flattenGrassEtc) { // pzopt
+            return false; // pzopt
+         } // pzopt
+
+
+         if (sprite != null && !sprite.solidfloor && IsoPlayer.getInstance().isClimbing()) { // pzopt
+            bDoIt = true; // pzopt
+         } // pzopt
+
+         if (square.isSpriteOnSouthOrEastWall(object)) { // pzopt
+            bDoIt = false; // pzopt
+         } // pzopt
+
+         // pzopt: with windowsInChunkTexture, windows and glass doors bake like walls; they are still drawn per
+         // frame while fading / obscuring the player (the clause below), and the obscuring set invalidates their // pzopt
+         // chunk level (flag 8192) when it changes // pzopt
+         boolean pzoptBake = pzopt.Config.WINDOWS_IN_CHUNK_TEXTURE && pzopt.Overrides.enabled(); // pzopt
+         boolean bTranslucent = !pzoptBake && object instanceof IsoWindow; // pzopt
+         IsoDoor door = (IsoDoor)Type.tryCastTo(object, IsoDoor.class); // pzopt
+         bTranslucent |= !pzoptBake && door != null && door.getProperties() != null && door.getProperties().has("doorTrans"); // pzopt
+         int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+         FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex]; // pzopt
+         bTranslucent |= sprite != null // pzopt
+            && (sprite.solid || sprite.solidTrans) // pzopt
+            && (object.getAlpha(playerIndex) < 1.0F && perPlayerData1.isFadingInSquare(square) || perPlayerData1.isSquareObscuringPlayer(square)); // pzopt
+         if (bTranslucent) { // pzopt
+            bDoIt = false; // pzopt
+         } // pzopt
+
+         return bDoIt; // pzopt
+      } // pzopt
+   } // pzopt
 
    private boolean isObjectRenderLayer_MinusFloor(IsoObject object) {
       IsoSprite sprite = object.getSprite();
@@ -4558,6 +5034,46 @@ public final class FBORenderCell {
    }
 
    /** pzopt: 42.21's XXL fade (driving, in or near rooms) that a baked tree would miss. */
+
+   private boolean pzoptBr28_pzoptXxlCutaway(IsoObject object) { // pzopt: B28, contains("XL") once per sprite name
+      IsoSprite s = object.sprite; // pzopt
+      if (!pzopt.Config.TREES_IN_CHUNK_TEXTURE || s == null) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      String name = s.name; // pzopt
+      if (name == null) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      boolean xl; // pzopt
+      if (s.pzoptBr28Yes == name || s.pzoptBr28No == name) { // pzopt
+         xl = s.pzoptBr28Yes == name; // pzopt
+      } else { // pzopt
+         xl = name.contains("XL"); // pzopt
+         if (xl) s.pzoptBr28Yes = name; else s.pzoptBr28No = name; // pzopt
+      } // pzopt
+      return xl && pzopt.XxlTreeFade.cutaway(object.square, IsoPlayer.getPlayer(IsoCamera.frameState.playerIndex)); // pzopt
+   } // pzopt
+
+   private boolean pzoptBr28c_pzoptXxlCutaway(IsoObject object) { // pzopt: B28, contains("XL") once per sprite name
+      IsoSprite s = object.sprite; // pzopt
+      if (!pzopt.Config.TREES_IN_CHUNK_TEXTURE || s == null) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      String name = s.name; // pzopt
+      if (name == null) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      boolean xl; // pzopt
+      if (s.pzoptBr28Yes == name || s.pzoptBr28No == name) { // pzopt
+         xl = s.pzoptBr28Yes == name; // pzopt
+         pzopt.Br.check(28, name.contains("XL"), xl); // pzopt: B28, check form
+      } else { // pzopt
+         xl = name.contains("XL"); // pzopt
+         if (xl) s.pzoptBr28Yes = name; else s.pzoptBr28No = name; // pzopt
+      } // pzopt
+      return xl && pzopt.XxlTreeFade.cutaway(object.square, IsoPlayer.getPlayer(IsoCamera.frameState.playerIndex)); // pzopt
+   } // pzopt
+
    private boolean pzoptXxlCutaway(IsoObject object) {
       if (pzopt.Config.TREES_IN_CHUNK_TEXTURE // pzopt: an XXL tree that 42.21's IsoTree.render would fade (driving, in or near rooms) must draw per frame, not from the bake
          && object.sprite != null // pzopt
@@ -4628,6 +5144,29 @@ public final class FBORenderCell {
          }
       }
    }
+
+   private static final int PZOPT_BR29_LAYERS = 1 << ObjectRenderLayer.MinusFloor.ordinal() | 1 << ObjectRenderLayer.MinusFloorSE.ordinal() // pzopt
+      | 1 << ObjectRenderLayer.Translucent.ordinal() | 1 << ObjectRenderLayer.TranslucentSE.ordinal(); // pzopt: B29 (pzoptBr29_calculateObjectTargetAlpha)
+
+   private float pzoptBr29_calculateObjectTargetAlpha(IsoObject object) { // pzopt: B29, one mask test for the layer
+      int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+      ObjectRenderLayer renderLayer = object.getRenderInfo(playerIndex).layer; // pzopt
+      if (renderLayer == null || (PZOPT_BR29_LAYERS & 1 << renderLayer.ordinal()) == 0) { // pzopt
+         return 1.0F; // pzopt
+      } // pzopt
+
+      boolean isOpenDoor = object instanceof IsoDoor door && door.isOpen() || object instanceof IsoThumpable isoThumpable && isoThumpable.open; // pzopt
+      if (isOpenDoor && object.getProperties() != null && !object.getProperties().has(IsoPropertyType.GARAGE_DOOR)) { // pzopt
+         return 0.6F; // pzopt
+      } // pzopt
+
+      IsoObjectType t = object.sprite != null ? object.sprite.getTileType() : IsoObjectType.MAX; // pzopt
+      boolean isWestDoorOrWall = t == IsoObjectType.doorFrW || t == IsoObjectType.doorW || object.sprite != null && object.sprite.cutW; // pzopt
+      boolean isNorthDoorOrWall = t == IsoObjectType.doorFrN || t == IsoObjectType.doorN || object.sprite != null && object.sprite.cutN; // pzopt
+      return !isWestDoorOrWall && !isNorthDoorOrWall // pzopt
+         ? this.calculateObjectTargetAlpha_NotDoorOrWall(object) // pzopt
+         : this.calculateObjectTargetAlpha_DoorOrWall(object); // pzopt
+   } // pzopt
 
    private float calculateObjectTargetAlpha(IsoObject object) {
       int playerIndex = IsoCamera.frameState.playerIndex;
@@ -4802,6 +5341,77 @@ public final class FBORenderCell {
 
       return bHasSeenWindowN;
    }
+
+   private float pzoptBr31_calculateObjectTargetAlpha_NotDoorOrWall(IsoObject object) { // pzopt: B31, an empty obscuring list answers the last block at once
+      int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+      IsoGridSquare square = object.getSquare(); // pzopt
+      IsoObjectType t = IsoObjectType.MAX; // pzopt
+      if (object.sprite != null) { // pzopt
+         t = object.sprite.getTileType(); // pzopt
+      } // pzopt
+
+      if (object instanceof IsoCurtain curtain) { // pzopt
+         IsoObject attachedTo = curtain.getObjectAttachedTo(); // pzopt
+         if (attachedTo != null && square.getTargetDarkMulti(playerIndex) <= attachedTo.getSquare().getTargetDarkMulti(playerIndex)) { // pzopt
+            return this.calculateObjectTargetAlpha_NotDoorOrWall(attachedTo); // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (object instanceof IsoBarricade barricade) { // pzopt
+         BarricadeAble attachedTo = barricade.getBarricadedObject(); // pzopt
+         if (attachedTo instanceof IsoObject isoObject && square.getTargetDarkMulti(playerIndex) <= attachedTo.getSquare().getTargetDarkMulti(playerIndex)) { // pzopt
+            return this.calculateObjectTargetAlpha_NotDoorOrWall(isoObject); // pzopt
+         } // pzopt
+      } // pzopt
+
+      int cutawaySelf = square.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis); // pzopt
+      boolean bCutawayNorth = (cutawaySelf & 1) != 0; // pzopt
+      boolean bCutawayWest = (cutawaySelf & 2) != 0; // pzopt
+      if (object instanceof IsoWindowFrame windowFrame) { // pzopt
+         return this.calculateWindowTargetAlpha(playerIndex, object, windowFrame.getOppositeSquare(), windowFrame.isNorth()); // pzopt
+      } else if (object instanceof IsoWindow window) { // pzopt
+         return this.calculateWindowTargetAlpha(playerIndex, object, window.getOppositeSquare(), window.isNorth()); // pzopt
+      } else { // pzopt
+         boolean bIsRoof = t == IsoObjectType.WestRoofB || t == IsoObjectType.WestRoofM || t == IsoObjectType.WestRoofT; // pzopt
+         boolean bIsValidOverhang = bIsRoof && PZMath.fastfloor(IsoCamera.frameState.camCharacterZ) == square.getZ() && square.getBuilding() == null; // pzopt
+         if (bIsValidOverhang && FBORenderCutaways.getInstance().CanBuildingSquareOccludePlayer(square, playerIndex)) { // pzopt
+            return 0.05F; // pzopt
+         } // pzopt
+
+         if (object.isFascia() && this.shouldHideFascia(playerIndex, object)) { // pzopt
+            object.setAlphaAndTarget(playerIndex, 0.0F); // pzopt
+            return 0.0F; // pzopt
+         } // pzopt
+
+         if (IsoCamera.frameState.camCharacterSquare == null || IsoCamera.frameState.camCharacterSquare.getRoom() != square.getRoom()) { // pzopt
+            boolean bCutaway = false; // pzopt
+            if (square.has(IsoFlagType.cutN) && square.has(IsoFlagType.cutW)) { // pzopt
+               bCutaway = bCutawayNorth || bCutawayWest; // pzopt
+            } else if (square.has(IsoFlagType.cutW)) { // pzopt
+               bCutaway = bCutawayWest; // pzopt
+            } else if (square.has(IsoFlagType.cutN)) { // pzopt
+               bCutaway = bCutawayNorth; // pzopt
+            } // pzopt
+
+            if (bCutaway) { // pzopt
+               return square.isCanSee(playerIndex) ? 0.25F : 0.0F; // pzopt
+            } // pzopt
+         } // pzopt
+
+         if (this.perPlayerData[playerIndex].squaresObscuringPlayer.isEmpty()) { // pzopt: B31, the table-top and obscuring tests below all answer 1.0
+            return 1.0F; // pzopt: B31
+         } // pzopt: B31
+         if (object.isTableTopObject() && this.perPlayerData[playerIndex].isSquareObscuringPlayer(square)) { // pzopt
+            return 0.66F; // pzopt
+         } else if (!this.isPotentiallyObscuringObject(object) || !this.perPlayerData[playerIndex].isSquareObscuringPlayer(square)) { // pzopt
+            return 1.0F; // pzopt
+         } else if (object.sprite != null && object.sprite.getProperties().has(IsoFlagType.attachedCeiling)) { // pzopt
+            return 0.25F; // pzopt
+         } else { // pzopt
+            return object.isStairsObject() ? 0.5F : 0.66F; // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
 
    private float calculateObjectTargetAlpha_NotDoorOrWall(IsoObject object) {
       int playerIndex = IsoCamera.frameState.playerIndex;
@@ -5311,6 +5921,96 @@ public final class FBORenderCell {
       }
    }
 
+   void pzoptBr37_renderMinusFloor_NotDoorOrWall(IsoObject object) { // pzopt: B37, a sprite without roof properties skips the four seam tests (each answers false for it)
+      int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+      ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex); // pzopt
+      IsoGridSquare square = object.square; // pzopt
+      if (pzopt.TileRecord.roofProbeOn && object.sprite != null && object.sprite.getRoofProperties() != null) pzopt.TileRecord.roofProbe("own", object, object, square, renderInfo); // pzopt: (gtw-record) devDrawListCheck's roof probe
+      IndieGL.glAlphaFunc(516, 0.0F); // pzopt
+      if (pzoptTranslucentOnly()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+         object.setTargetAlpha(playerIndex, renderInfo.targetAlpha); // pzopt
+         if (object.getType() == IsoObjectType.WestRoofT) { // pzopt
+            object.setAlphaAndTarget(playerIndex, renderInfo.targetAlpha); // pzopt
+         } // pzopt
+      } else { // pzopt
+         object.setAlphaAndTarget(playerIndex, renderInfo.targetAlpha); // pzopt
+      } // pzopt
+
+      ColorInfo lightInfo = this.sanitizeLightInfo(playerIndex, square); // pzopt
+      boolean bForceRender = FBORenderCutaways.getInstance().isForceRenderSquare(playerIndex, square); // pzopt
+      if (bForceRender) { // pzopt
+         IsoGridSquare below = this.cell.getGridSquare(square.x, square.y, square.z - 1); // pzopt
+         if (below != null) { // pzopt
+            lightInfo = this.sanitizeLightInfo(playerIndex, below); // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (object instanceof IsoTree isoTree) { // pzopt
+         isoTree.renderFlag = this.isTranslucentTree(object); // pzopt
+      } // pzopt
+
+      IndieGL.glDepthMask(true); // pzopt
+      if (object.sprite != null && object.sprite.getRoofProperties() != null) { // pzopt: B37
+      if (this.isRoofTileWithPossibleSeamSameLevel(square, object.sprite, IsoDirections.E)) { // pzopt
+         IsoGridSquare square2 = square.getAdjacentSquare(IsoDirections.E); // pzopt
+         this.renderJoinedRoofTile(playerIndex, object, square2, IsoDirections.E); // pzopt
+      } // pzopt
+
+      if (this.isRoofTileWithPossibleSeamSameLevel(square, object.sprite, IsoDirections.S)) { // pzopt
+         IsoGridSquare square2 = square.getAdjacentSquare(IsoDirections.S); // pzopt
+         this.renderJoinedRoofTile(playerIndex, object, square2, IsoDirections.S); // pzopt
+      } // pzopt
+
+      if (this.isRoofTileWithPossibleSeamBelow(square, object.sprite, IsoDirections.E)) { // pzopt
+         IsoGridSquare square2 = this.cell.getGridSquare(square.x + 1, square.y, square.z - 1); // pzopt
+         this.renderJoinedRoofTile(playerIndex, object, square2, IsoDirections.E); // pzopt
+      } // pzopt
+
+      if (this.isRoofTileWithPossibleSeamBelow(square, object.sprite, IsoDirections.S)) { // pzopt
+         IsoGridSquare square2 = this.cell.getGridSquare(square.x, square.y + 1, square.z - 1); // pzopt
+         this.renderJoinedRoofTile(playerIndex, object, square2, IsoDirections.S); // pzopt
+      } // pzopt
+      } // pzopt: B37
+
+      if (object instanceof IsoWindow window) { // pzopt
+         IsoGridSquare squareN = square.getAdjacentSquare(IsoDirections.N); // pzopt
+         IsoGridSquare squareS = square.getAdjacentSquare(IsoDirections.S); // pzopt
+         IsoGridSquare squareW = square.getAdjacentSquare(IsoDirections.W); // pzopt
+         IsoGridSquare squareE = square.getAdjacentSquare(IsoDirections.E); // pzopt
+         int cutawaySelf = square.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis); // pzopt
+         int cutawayN = squareN == null ? 0 : squareN.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis); // pzopt
+         int cutawayS = squareS == null ? 0 : squareS.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis); // pzopt
+         int cutawayW = squareW == null ? 0 : squareW.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis); // pzopt
+         int cutawayE = squareE == null ? 0 : squareE.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis); // pzopt
+         int stenciled = 0; // pzopt
+         Shader wallRenderShader = null; // pzopt
+         boolean bHasSeenDoorN = false; // pzopt
+         boolean bHasSeenDoorW = false; // pzopt
+         boolean bHasSeenWindowN = false; // pzopt
+         boolean bHasSeenWindowW = false; // pzopt
+         if (window.isNorth() && object == square.getWall(true)) { // pzopt
+            IsoGridSquare.pzoptSetCircleStencil(false); // pzopt: tileRecordParallel
+            square.DoWallLightingN(object, 0, cutawaySelf, cutawayN, cutawayS, cutawayW, cutawayE, false, false, wallRenderShader); // pzopt
+            return; // pzopt
+         } // pzopt
+
+         if (!window.isNorth() && object == square.getWall(false)) { // pzopt
+            IsoGridSquare.pzoptSetCircleStencil(false); // pzopt: tileRecordParallel
+            square.DoWallLightingW(object, 0, cutawaySelf, cutawayN, cutawayS, cutawayW, cutawayE, false, false, wallRenderShader); // pzopt
+            return; // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (!pzoptTranslucentOnly() && object instanceof IsoCurtain curtain && pzoptCurtainDepthNudge(curtain) > 0.0F) { // pzopt: issue #4
+         pzoptRenderCurtainNudged(curtain, square, lightInfo, pzoptCurtainDepthNudge(curtain)); // pzopt
+         return; // pzopt
+      } // pzopt
+
+      boolean pzoptSway = pzopt.Sway.begin(object, pzoptTranslucentOnly()); // pzopt: foliage sway, a baked plant writes its sway attributes
+      object.render(square.x, square.y, square.z, lightInfo, true, false, null); // pzopt
+      if (pzoptSway) pzopt.Sway.end(); // pzopt
+   } // pzopt
+
    void renderMinusFloor_NotDoorOrWall(IsoObject object) {
       int playerIndex = IsoCamera.frameState.playerIndex;
       ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex);
@@ -5577,6 +6277,31 @@ public final class FBORenderCell {
       }
    }
 
+   private void pzoptBr39_renderWorldInventoryObjects(IsoGridSquare square, IsoGridSquare renderSquare, boolean bChunkTexture) { // pzopt: B39, no copy or sort for zero or one object
+      if (this.shouldRenderSquare(renderSquare)) { // pzopt
+         this.tempWorldInventoryObjects.clear(); // pzopt
+         ArrayList<IsoWorldInventoryObject> pzoptBr39W = square.getWorldObjects(); // pzopt: B39
+         if (pzoptBr39W.isEmpty()) { // pzopt: B39
+            return; // pzopt: B39
+         } // pzopt: B39
+         if (pzoptBr39W.size() == 1) { // pzopt: B39, a list of one is sorted already
+            this.tempWorldInventoryObjects.add(pzoptBr39W.get(0)); // pzopt: B39
+         } else { // pzopt: B39
+         PZArrayUtil.addAll(this.tempWorldInventoryObjects, pzoptBr39W); // pzopt: B39
+         this.tempWorldInventoryObjects.sort(Comparator.comparingDouble(o -> o.xoff * o.xoff + o.yoff * o.yoff)); // pzopt
+         } // pzopt: B39
+         int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+
+         for (int i = 0; i < this.tempWorldInventoryObjects.size(); i++) { // pzopt
+            IsoWorldInventoryObject object = this.tempWorldInventoryObjects.get(i); // pzopt
+            ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex); // pzopt
+            if (renderInfo.layer == ObjectRenderLayer.WorldInventoryObject && (!bChunkTexture || renderSquare == object.getRenderSquare())) { // pzopt
+               this.renderWorldInventoryObject(object, bChunkTexture); // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    private void renderWorldInventoryObjects(IsoGridSquare square, IsoGridSquare renderSquare, boolean bChunkTexture) {
       if (this.shouldRenderSquare(renderSquare)) {
          this.tempWorldInventoryObjects.clear();
@@ -5703,18 +6428,90 @@ public final class FBORenderCell {
       this.renderTranslucent(square, ObjectRenderLayer.Translucent);
    }
 
+   private static int pzoptBr40Stamp(int playerIndex) { // pzopt: B40
+      return IsoWorld.instance.getFrameNo() * 4 + playerIndex; // pzopt
+   } // pzopt
+
+   private static int pzoptBr40Bits(IsoObject object, ObjectRenderInfo renderInfo) { // pzopt: B40, what the SE and outline walks would look at
+      int m = renderInfo.cutawayOutline ? 2 : 0; // pzopt
+      if (renderInfo.layer == ObjectRenderLayer.TranslucentSE) { // pzopt
+         m |= 1; // pzopt
+      } else if (object.sprite != null && !(object instanceof IsoTree) && !(object.sprite.pzoptRoofKnown() && object.sprite.getRoofProperties() == null)) { // pzopt
+         m |= 1; // TileRecord.deferRoofIf may act on it in the SE walk // pzopt
+      } // pzopt
+      return m; // pzopt
+   } // pzopt
+
+   private void pzoptBr40_renderTranslucentSE(IsoGridSquare square) { // pzopt: B40, nothing for the SE walk in this square this frame
+      if (square.pzoptBr40Stamp == pzoptBr40Stamp(IsoCamera.frameState.playerIndex) && (square.pzoptBr40Mask & 1) == 0) { // pzopt
+         return; // pzopt
+      } // pzopt
+      this.renderTranslucent(square, ObjectRenderLayer.TranslucentSE); // pzopt
+   } // pzopt
+
+   private void pzoptBr40c_renderTranslucentSE(IsoGridSquare square) { // pzopt: B40, check form: a skipped walk has nothing to look at
+      if (square.pzoptBr40Stamp == pzoptBr40Stamp(IsoCamera.frameState.playerIndex) && (square.pzoptBr40Mask & 1) == 0) { // pzopt
+         pzopt.Br.check(40, 0, pzoptBr40Now(square) & 1); // pzopt
+         return; // pzopt
+      } // pzopt
+      this.renderTranslucent(square, ObjectRenderLayer.TranslucentSE); // pzopt
+   } // pzopt
+
+   private static int pzoptBr40Now(IsoGridSquare square) { // pzopt: B40, the mask walked again
+      int playerIndex = IsoCamera.frameState.playerIndex, m = 0; // pzopt
+      List<IsoObject> objects = square.getObjects(); // pzopt
+      for (int i = 0, n = objects.size(); i < n; i++) { // pzopt
+         IsoObject object = objects.get(i); // pzopt
+         m |= pzoptBr40Bits(object, object.getRenderInfo(playerIndex)); // pzopt
+      } // pzopt
+      return m; // pzopt
+   } // pzopt
+
    private void renderTranslucentSE(IsoGridSquare square) {
       this.renderTranslucent(square, ObjectRenderLayer.TranslucentSE);
    }
+
+   private void pzoptBr41_renderTranslucent(IsoGridSquare square, ObjectRenderLayer renderLayer) { // pzopt: B41, DrawRecorder.recording read once a square (it changes only between passes)
+      int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+      List<IsoObject> objects = square.getObjects(); // pzopt
+      int size = objects.size(); // pzopt
+      int pzoptBr40M = 0; // pzopt: B40 (upkeep while the conditions pass is on: the SE and outline walks' bits)
+      boolean pzoptBr41Rec = pzopt.DrawRecorder.recording; // pzopt: B41
+
+      for (int i = 0; i < size; i++) { // pzopt
+         IsoObject object = objects.get(i); // pzopt
+         ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex); // pzopt
+         if (pzopt.Br.ON) { pzoptBr40M |= pzoptBr40Bits(object, renderInfo); if (pzopt.Br.COUNT) pzopt.Br.upkeep(4); } // pzopt: B40
+         if (pzoptBr41Rec && pzopt.TileRecord.deferRoofIf(object, square, renderLayer)) continue; // pzopt: (gtw-record) tileRecordParallel, a roof tile a W / N neighbour chunk's joined draw may move to or from this layer: decided at the splice
+         if (renderInfo.layer == renderLayer) { // pzopt
+            if (!(object instanceof IsoTree) && pzoptBr41Rec && pzopt.TileRecord.treeFlushPoint()) { // pzopt: tileRecordParallel, the flush happens at splice time
+            } else // pzopt
+            if (!(object instanceof IsoTree) && !FBORenderTrees.current.trees.isEmpty()) { // pzopt
+               SpriteRenderer.instance.drawGeneric(FBORenderTrees.current); // pzopt
+               FBORenderTrees.current = FBORenderTrees.alloc(); // pzopt
+               FBORenderTrees.current.init(); // pzopt
+            } // pzopt
+
+            this.renderTranslucent(object); // pzopt
+         } // pzopt
+      } // pzopt
+      if (pzopt.Br.ON && renderLayer == ObjectRenderLayer.Translucent) { // pzopt: B40
+         square.pzoptBr40Mask = (byte)pzoptBr40M; // pzopt: B40
+         square.pzoptBr40Stamp = pzoptBr40Stamp(playerIndex); // pzopt: B40
+         if (pzopt.Br.COUNT) pzopt.Br.upkeep(3); // pzopt: B40
+      } // pzopt: B40
+   } // pzopt
 
    private void renderTranslucent(IsoGridSquare square, ObjectRenderLayer renderLayer) {
       int playerIndex = IsoCamera.frameState.playerIndex;
       List<IsoObject> objects = square.getObjects();
       int size = objects.size();
+      int pzoptBr40M = 0; // pzopt: B40 (upkeep while the conditions pass is on: the SE and outline walks' bits)
 
       for (int i = 0; i < size; i++) {
          IsoObject object = objects.get(i);
          ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex);
+         if (pzopt.Br.ON) { pzoptBr40M |= pzoptBr40Bits(object, renderInfo); if (pzopt.Br.COUNT) pzopt.Br.upkeep(4); } // pzopt: B40
          if (pzopt.DrawRecorder.recording && pzopt.TileRecord.deferRoofIf(object, square, renderLayer)) continue; // pzopt: (gtw-record) tileRecordParallel, a roof tile a W / N neighbour chunk's joined draw may move to or from this layer: decided at the splice
          if (renderInfo.layer == renderLayer) {
             if (!(object instanceof IsoTree) && pzopt.DrawRecorder.recording && pzopt.TileRecord.treeFlushPoint()) { // pzopt: tileRecordParallel, the flush happens at splice time
@@ -5728,6 +6525,11 @@ public final class FBORenderCell {
             this.renderTranslucent(object);
          }
       }
+      if (pzopt.Br.ON && renderLayer == ObjectRenderLayer.Translucent) { // pzopt: B40
+         square.pzoptBr40Mask = (byte)pzoptBr40M; // pzopt: B40
+         square.pzoptBr40Stamp = pzoptBr40Stamp(playerIndex); // pzopt: B40
+         if (pzopt.Br.COUNT) pzopt.Br.upkeep(3); // pzopt: B40
+      } // pzopt: B40
    }
 
    /**
@@ -6431,6 +7233,104 @@ public final class FBORenderCell {
       } // pzopt
    } // pzopt
 
+   private static int pzoptBr44Now(IsoSprite s) { // pzopt: B44, the sprite tests of pzoptRenderTranslucent in its order
+      IsoObjectType t = s.getTileType(); // pzopt
+      int k = 0; // pzopt
+      if (s.getProperties().has(IsoFlagType.transparentFloor)) k |= 1; // pzopt
+      if (t == IsoObjectType.doorFrW || t == IsoObjectType.doorFrN) k |= 2; // pzopt
+      if (s.cutN || s.cutW) k |= 4; // pzopt
+      if (t == IsoObjectType.doorFrW || t == IsoObjectType.doorW || s.cutW || t == IsoObjectType.doorFrN || t == IsoObjectType.doorN || s.cutN) k |= 8; // pzopt
+      return k; // pzopt
+   } // pzopt
+
+   private static int pzoptBr44Kind(IsoSprite s) { // pzopt: B44, the kind kept on the sprite for the current version
+      int e = IsoSprite.pzoptBr44Ver.get(); // pzopt
+      int p = s.getProperties().pzoptBr44Mod; // pzopt
+      int t = s.pzoptBr44TypeMod; // pzopt
+      pzopt.BrKind m = s.pzoptBr44Memo; // pzopt
+      if (m != null && m.epoch == e && m.props == p && m.type == t) { // pzopt
+         return m.kind; // pzopt
+      } // pzopt
+      int k = pzoptBr44Now(s); // pzopt
+      s.pzoptBr44Memo = new pzopt.BrKind(e, p, t, k); // pzopt
+      return k; // pzopt
+   } // pzopt
+
+   private void pzoptBr44_pzoptRenderTranslucent(IsoObject object) { // pzopt: B44, the sprite tests from kind bits kept on the sprite
+      if (pzopt.VisCensus.SCAN) { pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ, 1L); if (object.getAlpha(IsoCamera.frameState.playerIndex) <= 0.0F && object.getTargetAlpha(IsoCamera.frameState.playerIndex) <= 0.0F) pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ_ALPHA0, 1L); if (object instanceof IsoTree) pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ_TREE, 1L); } // pzopt: devVisCensus
+      IndieGL.glDefaultBlendFunc(); // pzopt
+      IsoSprite sprite = object.getSprite(); // pzopt
+      int pzoptBr44K = sprite == null ? 0 : pzoptBr44Kind(sprite); // pzopt: B44
+      if ((pzoptBr44K & 1) != 0) { // pzopt: B44
+         this.renderFloor(object); // pzopt
+      } else if (object instanceof IsoDoor || object instanceof IsoThumpable isoThumpable && isoThumpable.isDoor()) { // pzopt
+         object.sx = 0.0F; // pzopt
+         this.renderMinusFloor_DoorOrWall(object); // pzopt
+      } else if ((pzoptBr44K & 2) != 0) { // pzopt: B44
+         this.renderMinusFloor_DoorOrWall(object); // pzopt
+      } else if (sprite != null && sprite.solidfloor && object.square.getWater() != null && object.square.getWater().isbShore()) { // pzopt
+         this.renderFloor(object); // pzopt
+      } else { // pzopt
+         if ((pzoptBr44K & 4) == 0) { // pzopt: B44
+            object.getRenderInfo(IsoCamera.frameState.playerIndex).targetAlpha = this.calculateObjectTargetAlpha_NotDoorOrWall(object); // pzopt
+         } else { // pzopt
+            object.getRenderInfo(IsoCamera.frameState.playerIndex).targetAlpha = this.calculateObjectTargetAlpha_DoorOrWall(object); // pzopt
+         } // pzopt
+
+         if ((pzoptBr44K & 8) != 0) { // pzopt: B44 (sprite != null: kind 0 without one)
+            if (DebugOptions.instance.terrain.renderTiles.isoGridSquare.doorsAndWalls.getValue()) { // pzopt
+               this.renderMinusFloor_DoorOrWall(object); // pzopt
+            } // pzopt
+         } else if (DebugOptions.instance.terrain.renderTiles.isoGridSquare.objects.getValue()) { // pzopt
+            this.renderMinusFloor_NotDoorOrWall(object); // pzopt
+         } // pzopt
+
+         if (!(object instanceof IsoBarbecue) || !FBORenderCell.pzoptHighlightRendering()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+            if (object.hasAnimatedAttachments()) { // pzopt
+               this.renderAnimatedAttachments(object); // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr44c_pzoptRenderTranslucent(IsoObject object) { // pzopt: B44, the sprite tests from kind bits kept on the sprite
+      if (pzopt.VisCensus.SCAN) { pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ, 1L); if (object.getAlpha(IsoCamera.frameState.playerIndex) <= 0.0F && object.getTargetAlpha(IsoCamera.frameState.playerIndex) <= 0.0F) pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ_ALPHA0, 1L); if (object instanceof IsoTree) pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ_TREE, 1L); } // pzopt: devVisCensus
+      IndieGL.glDefaultBlendFunc(); // pzopt
+      IsoSprite sprite = object.getSprite(); // pzopt
+      int pzoptBr44K = sprite == null ? 0 : pzoptBr44Kind(sprite); // pzopt: B44
+      if (sprite != null) pzopt.Br.check(44, pzoptBr44Now(sprite), pzoptBr44K); // pzopt: B44, check form
+      if ((pzoptBr44K & 1) != 0) { // pzopt: B44
+         this.renderFloor(object); // pzopt
+      } else if (object instanceof IsoDoor || object instanceof IsoThumpable isoThumpable && isoThumpable.isDoor()) { // pzopt
+         object.sx = 0.0F; // pzopt
+         this.renderMinusFloor_DoorOrWall(object); // pzopt
+      } else if ((pzoptBr44K & 2) != 0) { // pzopt: B44
+         this.renderMinusFloor_DoorOrWall(object); // pzopt
+      } else if (sprite != null && sprite.solidfloor && object.square.getWater() != null && object.square.getWater().isbShore()) { // pzopt
+         this.renderFloor(object); // pzopt
+      } else { // pzopt
+         if ((pzoptBr44K & 4) == 0) { // pzopt: B44
+            object.getRenderInfo(IsoCamera.frameState.playerIndex).targetAlpha = this.calculateObjectTargetAlpha_NotDoorOrWall(object); // pzopt
+         } else { // pzopt
+            object.getRenderInfo(IsoCamera.frameState.playerIndex).targetAlpha = this.calculateObjectTargetAlpha_DoorOrWall(object); // pzopt
+         } // pzopt
+
+         if ((pzoptBr44K & 8) != 0) { // pzopt: B44 (sprite != null: kind 0 without one)
+            if (DebugOptions.instance.terrain.renderTiles.isoGridSquare.doorsAndWalls.getValue()) { // pzopt
+               this.renderMinusFloor_DoorOrWall(object); // pzopt
+            } // pzopt
+         } else if (DebugOptions.instance.terrain.renderTiles.isoGridSquare.objects.getValue()) { // pzopt
+            this.renderMinusFloor_NotDoorOrWall(object); // pzopt
+         } // pzopt
+
+         if (!(object instanceof IsoBarbecue) || !FBORenderCell.pzoptHighlightRendering()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+            if (object.hasAnimatedAttachments()) { // pzopt
+               this.renderAnimatedAttachments(object); // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    private void pzoptRenderTranslucent(IsoObject object) { // pzopt: stock renderTranslucent's body
       if (pzopt.VisCensus.SCAN) { pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ, 1L); if (object.getAlpha(IsoCamera.frameState.playerIndex) <= 0.0F && object.getTargetAlpha(IsoCamera.frameState.playerIndex) <= 0.0F) pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ_ALPHA0, 1L); if (object instanceof IsoTree) pzopt.VisCensus.count(pzopt.VisCensus.C_TL_OBJ_TREE, 1L); } // pzopt: devVisCensus
       IndieGL.glDefaultBlendFunc();
@@ -6473,6 +7373,41 @@ public final class FBORenderCell {
          }
       }
    }
+
+   private void pzoptBr40_renderCutawayOutline(IsoGridSquare square, boolean bAttachedSE) { // pzopt: B40, no outline object in this square this frame
+      if (square.pzoptBr40Stamp == pzoptBr40Stamp(IsoCamera.frameState.playerIndex) && (square.pzoptBr40Mask & 2) == 0) { // pzopt: B40
+         return; // pzopt: B40
+      } // pzopt: B40
+      int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+      List<IsoObject> objects = square.getObjects(); // pzopt
+      int size = objects.size(); // pzopt
+
+      for (int i = 0; i < size; i++) { // pzopt
+         IsoObject object = objects.get(bAttachedSE ? size - 1 - i : i); // pzopt
+         ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex); // pzopt
+         if (renderInfo.cutawayOutline) { // pzopt
+            this.renderTranslucent(object); // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr40c_renderCutawayOutline(IsoGridSquare square, boolean bAttachedSE) { // pzopt: B40, no outline object in this square this frame
+      if (square.pzoptBr40Stamp == pzoptBr40Stamp(IsoCamera.frameState.playerIndex) && (square.pzoptBr40Mask & 2) == 0) { // pzopt: B40
+         pzopt.Br.check(40, 0, pzoptBr40Now(square) & 2); // pzopt: B40, check form
+         return; // pzopt: B40
+      } // pzopt: B40
+      int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+      List<IsoObject> objects = square.getObjects(); // pzopt
+      int size = objects.size(); // pzopt
+
+      for (int i = 0; i < size; i++) { // pzopt
+         IsoObject object = objects.get(bAttachedSE ? size - 1 - i : i); // pzopt
+         ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex); // pzopt
+         if (renderInfo.cutawayOutline) { // pzopt
+            this.renderTranslucent(object); // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
 
    private void renderCutawayOutline(IsoGridSquare square, boolean bAttachedSE) {
       int playerIndex = IsoCamera.frameState.playerIndex;
@@ -7319,6 +8254,61 @@ public final class FBORenderCell {
       return this.pzoptNearChunks;
    }
 
+   private void pzoptBr49_calculateOccludingSquares(int playerIndex) { // pzopt: B49, the replay bounds as two unsigned compares
+      FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex]; // pzopt
+      // pzopt: a clean chunk level (no dirty flag) cannot have changed its occluding squares (every input — cutaway
+      // flags, vision matrix, squares — dirties the level when it changes), so its stored mask is replayed into the // pzopt
+      // grid instead of re-testing all 64 squares; only dirty or never-computed levels run the full test // pzopt
+      boolean pzoptFast = pzopt.Config.CUTAWAY_FAST && pzopt.Overrides.enabled(); // pzopt
+      float pzoptZoom = pzoptFast ? Core.getInstance().getZoom(playerIndex) : 0.0F; // pzopt
+      int pzoptWidth = perPlayerData1.occludedGridX2 - perPlayerData1.occludedGridX1 + 1; // pzopt
+      int pzoptBr49H = perPlayerData1.occludedGridY2 - perPlayerData1.occludedGridY1 + 1; // pzopt: B49
+
+      for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) { // pzopt
+         IsoChunk c = perPlayerData1.onScreenChunks.get(i); // pzopt
+         FBORenderLevels renderLevels = c.getRenderLevels(playerIndex); // pzopt
+
+         for (int z = c.minLevel; z <= c.maxLevel; z++) { // pzopt
+            if (renderLevels.isOnScreen(z)) { // pzopt
+               int pzoptSlot = z + 32; // pzopt: levels are -32..31
+               if (pzoptFast && (c.pzoptOccluderMaskSet & (1L << pzoptSlot)) != 0L && !renderLevels.isDirty(z, pzoptZoom)) { // pzopt
+                  // the stock mask (levelData.occludingSquares) is built with an int shift: bits 32-63 wrap and bit 31 // pzopt
+                  // sign-extends, so it is only good for change detection; the exact mask is kept on the chunk (black // pzopt
+                  // rows of tiles along house walls, 2026-09-19; was a map keyed by ChunkLevelData until 2026-09-20) // pzopt
+                  long mask = c.pzoptOccluderMask[pzoptSlot]; // pzopt
+                  while (mask != 0L) { // pzopt
+                     int b = Long.numberOfTrailingZeros(mask); // pzopt
+                     mask &= mask - 1L; // pzopt
+                     int zeroX = c.wx * 8 + (b & 7) - z * 3 - perPlayerData1.occludedGridX1; // pzopt
+                     int zeroY = c.wy * 8 + (b >> 3) - z * 3 - perPlayerData1.occludedGridY1; // pzopt
+                     if (Integer.compareUnsigned(zeroX, pzoptWidth) < 0 && Integer.compareUnsigned(zeroY, pzoptBr49H) < 0) { // pzopt: B49
+                        int idx = zeroX + zeroY * pzoptWidth; // pzopt
+                        perPlayerData1.occludedGrid[idx] = PZMath.max(perPlayerData1.occludedGrid[idx], z); // pzopt
+                     } // pzopt
+                  } // pzopt
+                  continue; // pzopt
+               } // pzopt
+               ChunkLevelData levelData = c.getCutawayData().getDataForLevel(z); // pzopt
+               boolean bChanged = levelData.calculateOccludingSquares( // pzopt
+                  playerIndex, // pzopt
+                  perPlayerData1.occludedGridX1, // pzopt
+                  perPlayerData1.occludedGridY1, // pzopt
+                  perPlayerData1.occludedGridX2, // pzopt
+                  perPlayerData1.occludedGridY2, // pzopt
+                  perPlayerData1.occludedGrid // pzopt
+               ); // pzopt
+               if (pzoptFast) { // pzopt
+                  c.pzoptOccluderMask[pzoptSlot] = pzoptExactOccluderMask(playerIndex, c, z, levelData); // pzopt
+                  c.pzoptOccluderMaskSet |= 1L << pzoptSlot; // pzopt
+               } // pzopt
+               if (bChanged) { // pzopt
+                  FBORenderOcclusion.getInstance().invalidateOverlappedChunkLevels(playerIndex, c, z); // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    private void calculateOccludingSquares(int playerIndex) {
       FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
       // pzopt: a clean chunk level (no dirty flag) cannot have changed its occluding squares (every input — cutaway
@@ -7586,6 +8576,122 @@ public final class FBORenderCell {
       } // pzopt: new
    } // pzopt: new
 
+   private void pzoptBr51_prepareChunkForUpdating(int playerIndex, IsoChunk chunk, int z) { // pzopt: B51, one loop per refresh answer, the flag row read once a level
+      if (chunk != null) { // pzopt
+         FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex); // pzopt
+         if (renderLevels.isOnScreen(z)) { // pzopt
+            int minLevel = renderLevels.getMinLevel(z); // pzopt
+            int maxLevel = renderLevels.getMaxLevel(z); // pzopt
+
+            for (int z2 = minLevel; z2 <= maxLevel; z2++) { // pzopt
+               ChunkLevelData levelData = chunk.getCutawayDataForLevel(z2); // pzopt
+               // pzopt: Config.LIGHT_INFO_CHUNK_GATE. cacheLightInfo per square asks the lighting engine (JNI) whether the
+               // square is dirty; the engine also answers per chunk level, which stock's own lighting refresh uses as its // pzopt
+               // gate. One chunk-level question replaces 64 square questions when nothing in the level changed. // pzopt
+               boolean pzoptRefresh = !(pzopt.Config.LIGHT_INFO_CHUNK_GATE && pzopt.Overrides.enabled()) // pzopt
+                  || LightingJNI.getChunkDirty(playerIndex, chunk.wx, chunk.wy, z2 + 32); // pzopt
+               if (!pzoptRefresh) { // pzopt
+                  pzoptLightInfoLevelsGated++; // pzopt
+               } // pzopt
+
+               byte[] pzoptBr51F = levelData.squareFlags[playerIndex]; // pzopt: B51
+               if (pzoptRefresh) { // pzopt: B51
+                  for (int i = 0; i < 64; i++) { // pzopt: B51
+                     IsoGridSquare sq = chunk.getGridSquare(i & 7, i >> 3, z2); // pzopt: B51
+                     pzoptBr51F[i] = 0; if (pzopt.Br.ON) levelData.pzoptBr137Mask[playerIndex] &= ~(1L << i); if (pzopt.Br.COUNT) pzopt.Br.upkeep(0); // pzopt: B137, the render bit kept as a long too
+                     if (sq != null) { // pzopt: B51
+                        pzoptCacheLightInfo(playerIndex, chunk, z2, i, sq); // pzopt: B51
+                        if (sq.getLightInfo(playerIndex) != null && this.shouldRenderSquare(sq)) { // pzopt: B51
+                           pzoptBr51F[i] = (byte)(pzoptBr51F[i] | 1); if (pzopt.Br.ON) levelData.pzoptBr137Mask[playerIndex] |= 1L << i; if (pzopt.Br.COUNT) pzopt.Br.upkeep(0); // pzopt: B137, the render bit kept as a long too
+                        } // pzopt: B51
+                     } // pzopt: B51
+                  } // pzopt: B51
+                  continue; // pzopt: B51
+               } // pzopt: B51
+               for (int y = 0; y < 8; y++) { // pzopt
+                  for (int x = 0; x < 8; x++) { // pzopt
+                     IsoGridSquare sq = chunk.getGridSquare(x, y, z2); // pzopt
+                     pzoptBr51F[x + y * 8] = 0; if (pzopt.Br.ON) levelData.pzoptBr137Mask[playerIndex] &= ~(1L << (x + y * 8)); if (pzopt.Br.COUNT) pzopt.Br.upkeep(0); // pzopt: B137, the render bit kept as a long too
+                     if (sq != null) { // pzopt
+                        // pzopt: once per frame, dirty levels only; a square that never had its light info cached (fresh
+                        // chunk whose lighting pass ran before this bake) must be filled regardless of the gate, or the // pzopt
+                        // null test below leaves the whole square out of the texture (black chunk squares, 2026-09-20) // pzopt
+                        if (sq.getLightInfo(playerIndex) == null) pzoptCacheLightInfo(playerIndex, chunk, z2, x + y * 8, sq); // pzopt
+                        if (sq.getLightInfo(playerIndex) != null && this.shouldRenderSquare(sq)) { // pzopt
+                           pzoptBr51F[x + y * 8] = (byte)(pzoptBr51F[x + y * 8] | 1); if (pzopt.Br.ON) levelData.pzoptBr137Mask[playerIndex] |= 1L << (x + y * 8); if (pzopt.Br.COUNT) pzopt.Br.upkeep(0); // pzopt: B137, the render bit kept as a long too
+                        } // pzopt
+                     } // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr47_prepareChunkForUpdating(int playerIndex, IsoChunk chunk, int z) { // pzopt: B47, pzoptCacheLightInfo's row and frame once a level, the loop only stamps
+      if (chunk != null) { // pzopt
+         FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex); // pzopt
+         if (renderLevels.isOnScreen(z)) { // pzopt
+            int minLevel = renderLevels.getMinLevel(z); // pzopt
+            int maxLevel = renderLevels.getMaxLevel(z); // pzopt
+
+            for (int z2 = minLevel; z2 <= maxLevel; z2++) { // pzopt
+               ChunkLevelData levelData = chunk.getCutawayDataForLevel(z2); // pzopt
+               // pzopt: Config.LIGHT_INFO_CHUNK_GATE. cacheLightInfo per square asks the lighting engine (JNI) whether the
+               // square is dirty; the engine also answers per chunk level, which stock's own lighting refresh uses as its // pzopt
+               // gate. One chunk-level question replaces 64 square questions when nothing in the level changed. // pzopt
+               boolean pzoptRefresh = !(pzopt.Config.LIGHT_INFO_CHUNK_GATE && pzopt.Overrides.enabled()) // pzopt
+                  || LightingJNI.getChunkDirty(playerIndex, chunk.wx, chunk.wy, z2 + 32); // pzopt
+               if (!pzoptRefresh) { // pzopt
+                  pzoptLightInfoLevelsGated++; // pzopt
+               } // pzopt
+
+               int[] pzoptBr47R = null; // pzopt: B47, the level's stamp row (null: the per-frame memo is off)
+               int pzoptBr47Frame = 0; // pzopt: B47
+               if (pzopt.Config.LIGHT_INFO_ONCE_PER_FRAME && pzopt.Overrides.enabled() && z2 >= -32 && z2 < 32) { // pzopt: B47, pzoptCacheLightInfo's own test
+                  int[][] stamps = chunk.pzoptLightInfoFrame; // pzopt: B47
+                  if (stamps == null) { // pzopt: B47
+                     stamps = new int[256][]; // pzopt: B47
+                     chunk.pzoptLightInfoFrame = stamps; // pzopt: B47
+                  } // pzopt: B47
+                  int row = playerIndex * 64 + z2 + 32; // pzopt: B47
+                  pzoptBr47R = stamps[row]; // pzopt: B47
+                  if (pzoptBr47R == null) { // pzopt: B47
+                     pzoptBr47R = new int[64]; // pzopt: B47
+                     Arrays.fill(pzoptBr47R, Integer.MIN_VALUE); // pzopt: B47
+                     stamps[row] = pzoptBr47R; // pzopt: B47
+                  } // pzopt: B47
+                  pzoptBr47Frame = IsoWorld.instance.getFrameNo(); // pzopt: B47
+               } // pzopt: B47
+               for (int y = 0; y < 8; y++) { // pzopt
+                  for (int x = 0; x < 8; x++) { // pzopt
+                     IsoGridSquare sq = chunk.getGridSquare(x, y, z2); // pzopt
+                     levelData.squareFlags[playerIndex][x + y * 8] = 0; if (pzopt.Br.ON) levelData.pzoptBr137Mask[playerIndex] &= ~(1L << (x + y * 8)); if (pzopt.Br.COUNT) pzopt.Br.upkeep(0); // pzopt: B137, the render bit kept as a long too
+                     if (sq != null) { // pzopt
+                        // pzopt: once per frame, dirty levels only; a square that never had its light info cached (fresh
+                        // chunk whose lighting pass ran before this bake) must be filled regardless of the gate, or the // pzopt
+                        // null test below leaves the whole square out of the texture (black chunk squares, 2026-09-20) // pzopt
+                        if (pzoptRefresh || sq.getLightInfo(playerIndex) == null) { // pzopt: B47
+                           if (pzoptBr47R == null) { // pzopt: B47
+                              sq.cacheLightInfo(); // pzopt: B47
+                           } else if (pzoptBr47R[x + y * 8] == pzoptBr47Frame) { // pzopt: B47
+                              pzoptLightInfoSkipped++; // pzopt: B47
+                           } else { // pzopt: B47
+                              pzoptBr47R[x + y * 8] = pzoptBr47Frame; // pzopt: B47
+                              sq.cacheLightInfo(); // pzopt: B47
+                           } // pzopt: B47
+                        } // pzopt: B47
+                        if (sq.getLightInfo(playerIndex) != null && this.shouldRenderSquare(sq)) { // pzopt
+                           levelData.squareFlags[playerIndex][x + y * 8] = (byte)(levelData.squareFlags[playerIndex][x + y * 8] | 1); if (pzopt.Br.ON) levelData.pzoptBr137Mask[playerIndex] |= 1L << (x + y * 8); if (pzopt.Br.COUNT) pzopt.Br.upkeep(0); // pzopt: B137, the render bit kept as a long too
+                        } // pzopt
+                     } // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    private void prepareChunkForUpdating(int playerIndex, IsoChunk chunk, int z) {
       if (chunk != null) {
          FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex);
@@ -7607,14 +8713,14 @@ public final class FBORenderCell {
                for (int y = 0; y < 8; y++) {
                   for (int x = 0; x < 8; x++) {
                      IsoGridSquare sq = chunk.getGridSquare(x, y, z2);
-                     levelData.squareFlags[playerIndex][x + y * 8] = 0;
+                     levelData.squareFlags[playerIndex][x + y * 8] = 0; if (pzopt.Br.ON) levelData.pzoptBr137Mask[playerIndex] &= ~(1L << (x + y * 8)); if (pzopt.Br.COUNT) pzopt.Br.upkeep(0); // pzopt: B137, the render bit kept as a long too
                      if (sq != null) {
                         // pzopt: once per frame, dirty levels only; a square that never had its light info cached (fresh
                         // chunk whose lighting pass ran before this bake) must be filled regardless of the gate, or the
                         // null test below leaves the whole square out of the texture (black chunk squares, 2026-09-20)
                         if (pzoptRefresh || sq.getLightInfo(playerIndex) == null) pzoptCacheLightInfo(playerIndex, chunk, z2, x + y * 8, sq);
                         if (sq.getLightInfo(playerIndex) != null && this.shouldRenderSquare(sq)) {
-                           levelData.squareFlags[playerIndex][x + y * 8] = (byte)(levelData.squareFlags[playerIndex][x + y * 8] | 1);
+                           levelData.squareFlags[playerIndex][x + y * 8] = (byte)(levelData.squareFlags[playerIndex][x + y * 8] | 1); if (pzopt.Br.ON) levelData.pzoptBr137Mask[playerIndex] |= 1L << (x + y * 8); if (pzopt.Br.COUNT) pzopt.Br.upkeep(0); // pzopt: B137, the render bit kept as a long too
                         }
                      }
                   }
@@ -8182,6 +9288,57 @@ public final class FBORenderCell {
     * player (the pre-pass's on-screen list, built from those three tests in this frame; nothing changes them during the
     * render). Stock's body from the light-info test on.
     */
+
+   private void pzoptBr57_pzoptRenderOnScreenObject(IsoMovingObject isoMovingObject, int playerIndex) { // pzopt: B57, the kind asked once
+      IsoGridSquare square = isoMovingObject.getCurrentSquare(); // pzopt
+      if (pzopt.ExtractCheck.armed()) pzopt.ExtractCheck.mover(isoMovingObject, playerIndex); // pzopt: devExtractCheck, the moving objects frame N drew
+      pzopt.Ssr.addMoving(isoMovingObject); // pzopt: reflections, a moving object near water joins the frame's moving scatter
+      // pzopt: charDrawPrep. A zombie whose draw data the pre-pass built passed these two square tests on the game
+      // thread this frame already (CharDraw.start, nothing changed them since), so they are not asked again. // pzopt
+      boolean pzoptBr57Z = isoMovingObject.getClass() == IsoZombie.class; // pzopt: B57
+      boolean pzoptPrepared = pzoptBr57Z // pzopt
+         && pzopt.CharDraw.isPrepared(((IsoZombie)isoMovingObject).legsSprite == null ? null : ((IsoZombie)isoMovingObject).legsSprite.modelSlot); // pzopt
+      if (pzoptPrepared || square.getLightInfo(playerIndex) != null) { // pzopt
+         if (pzoptPrepared || this.shouldRenderSquare(square)) { // pzopt
+            if (DebugOptions.instance.terrain.renderTiles.shadows.getValue()) { // pzopt
+               IsoGameCharacter chr = isoMovingObject instanceof IsoGameCharacter pzoptBr57C ? pzoptBr57C : null; // pzopt: B57, Type.tryCastTo is Class.isInstance
+               if (chr != null && !pzoptShadowIsNoOp(chr)) { // pzopt: charDrawPrep, the culled atlas zombies' call returns before drawing
+                  pzopt.CapsuleShadow.add(chr); // pzopt: sunShadows, this character's body in the frame's capsule shadow pass
+                  long pzoptTs = pzopt.CharRecord.now(); // pzopt: devCharDrawTiming
+                  int pzoptEs = pzopt.CharRecord.TIMING > 0 ? pzopt.CharRecord.entries() : 0; // pzopt: devCharDrawTiming
+                  chr.renderShadow(isoMovingObject.getX(), isoMovingObject.getY(), isoMovingObject.getZ()); // pzopt
+                  if (pzopt.CharRecord.TIMING > 0) { // pzopt: devCharDrawTiming
+                     pzopt.CharRecord.devShadow(pzoptTs, pzoptEs); // pzopt
+                  } // pzopt
+                  pzopt.CapsuleShadow.stockShadowDone(); // pzopt: sunShadows, the stock blob's fade was for this caster only
+               } else if (chr != null) { // pzopt: sunShadows, an atlas zombie (no model, no stock shadow): one upright capsule
+                  pzopt.CapsuleShadow.addAtlas(chr); // pzopt
+               } // pzopt
+
+               if (chr == null && isoMovingObject instanceof BaseVehicle vehicle) { // pzopt: B57, a character is never a vehicle
+                  pzopt.CapsuleShadow.addVehicle(vehicle); // pzopt: sunShadows, the vehicle's body in the frame's capsule shadow pass
+                  vehicle.renderShadow(); // pzopt
+                  pzopt.CapsuleShadow.stockShadowDone(); // pzopt: sunShadows, the stock shadow's fade was for this vehicle only
+               } // pzopt
+            } // pzopt
+
+            // pzopt: zombieAtlasFast. A culled zombie drawn as an atlas sprite, or a zombie whose model draw data the
+            // pre-pass built, takes the flat copy of its render chain (IsoZombie.pzoptRenderFlat); false = neither // pzopt
+            // case, the stock virtual chain below runs. // pzopt
+            if (pzoptBr57Z // pzopt: B57
+               && ((IsoZombie)isoMovingObject).pzoptRenderFlat(isoMovingObject.getX(), isoMovingObject.getY(), isoMovingObject.getZ(), square.getLightInfo(playerIndex))) { // pzopt
+               if (pzopt.CharRecord.TIMING > 0) pzopt.CharRecord.devPath = 1; // pzopt: devCharDrawTiming, the flat path drew it (a static final: folded away when off)
+               return; // pzopt
+            } // pzopt
+
+            if (pzopt.CharRecord.TIMING > 0) pzopt.CharRecord.devPath = 2; // pzopt: devCharDrawTiming, the stock chain
+            isoMovingObject.render( // pzopt
+               isoMovingObject.getX(), isoMovingObject.getY(), isoMovingObject.getZ(), square.getLightInfo(playerIndex), true, false, null // pzopt
+            ); // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    private void pzoptRenderOnScreenObject(IsoMovingObject isoMovingObject, int playerIndex) {
       IsoGridSquare square = isoMovingObject.getCurrentSquare();
       if (pzopt.ExtractCheck.armed()) pzopt.ExtractCheck.mover(isoMovingObject, playerIndex); // pzopt: devExtractCheck, the moving objects frame N drew
@@ -8232,6 +9389,94 @@ public final class FBORenderCell {
    }
 
    private boolean pzoptWaterOnly; // pzopt: HDR glint-only pass: renderWater draws the water shader only
+
+   private void pzoptBr58_renderWater(int playerIndex) { // pzopt: B58, IsoWater's shader switch read once a pass (getWater() is still asked in the same order: it builds the geometry lazily)
+      if (DebugOptions.instance.weather.waterPuddles.getValue() // pzopt
+         && DebugOptions.instance.terrain.renderTiles.water.getValue() // pzopt
+         && DebugOptions.instance.terrain.renderTiles.waterBody.getValue()) { // pzopt
+         if (!(IsoCamera.frameState.camCharacterZ < 0.0F)) { // pzopt
+            FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex]; // pzopt
+            IsoChunkMap chunkMap = this.cell.chunkMap[playerIndex]; // pzopt
+            boolean pzoptBr58Shader = IsoWater.getInstance().getShaderEnable(); // pzopt: B58
+            int maxZ = chunkMap.maxHeight; // pzopt
+
+            for (int z = 0; z <= maxZ; z++) { // pzopt
+               this.waterSquares.clear(); // pzopt
+               this.waterAttachSquares.clear(); // pzopt
+               this.fishSplashSquares.clear(); // pzopt
+
+               ArrayList<IsoChunk> pzoptChunks = pzopt.PassIndex.at(pzopt.PassIndex.WATER, z, playerIndex, perPlayerData1.onScreenChunks); // pzopt: loops=L1
+               for (int i = 0; i < pzoptChunks.size(); i++) { // pzopt: loops=L1
+                  IsoChunk chunk = pzoptChunks.get(i); // pzopt: loops=L1
+                  if (z >= chunk.minLevel && z <= chunk.maxLevel) { // pzopt
+                     FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex); // pzopt
+                     if (renderLevels.isOnScreen(z)) { // pzopt
+                        List<IsoGridSquare> squares = renderLevels.getCachedSquares_Water(z); // pzopt
+                        int j = 0; // pzopt
+
+                        for (int n = squares.size(); j < n; j++) { // pzopt
+                           IsoGridSquare square = squares.get(j); // pzopt
+                           if (square.IsOnScreen() && square.getZ() == z) { // pzopt
+                              IsoObject floor = square.getFloor(); // pzopt
+                              if (floor == null || floor.getRenderInfo(playerIndex).layer != ObjectRenderLayer.TranslucentFloor) { // pzopt
+                                 if (pzoptBr58Shader && square.getWater() != null && square.getWater().isValid()) { // pzopt
+                                    this.waterSquares.add(square); // pzopt
+                                 } // pzopt
+
+                                 if (square.shouldRenderFishSplash(playerIndex)) { // pzopt
+                                    this.fishSplashSquares.add(square); // pzopt
+                                 } // pzopt
+                              } // pzopt
+                           } // pzopt
+                        } // pzopt
+
+                        squares = renderLevels.getCachedSquares_WaterAttach(z); // pzopt
+                        j = 0; // pzopt
+
+                        for (int n = squares.size(); j < n; j++) { // pzopt
+                           IsoGridSquare square = squares.get(j); // pzopt
+                           if (square.IsOnScreen() && pzoptBr58Shader && square.getWater() != null && square.getWater().isValid()) { // pzopt
+                              this.waterAttachSquares.add(square); // pzopt
+                           } // pzopt
+                        } // pzopt
+                     } // pzopt
+                  } // pzopt
+               } // pzopt
+
+               if (!this.waterSquares.isEmpty()) { // pzopt
+                  IsoWater.getInstance().render(this.waterSquares, z); // pzopt
+                  if (DebugOptions.instance.fboRenderChunk.renderWaterFlow.getValue() && !this.pzoptWaterOnly) { // pzopt: HDR glint-only pass
+                     this.renderWaterFlow(this.waterSquares); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               for (int i = 0; i < (this.pzoptWaterOnly ? 0 : this.waterAttachSquares.size()); i++) { // pzopt: HDR glint-only pass draws no sprites
+                  IsoGridSquare square = this.waterAttachSquares.get(i); // pzopt
+                  List<IsoObject> objects = square.getObjects(); // pzopt
+                  int size = objects.size(); // pzopt
+
+                  for (int j = 0; j < size; j++) { // pzopt
+                     IsoObject object = objects.get(j); // pzopt
+                     if (object != null // pzopt
+                        && object.getRenderInfo(playerIndex).layer == ObjectRenderLayer.None // pzopt
+                        && object.getAttachedAnimSprite() != null // pzopt
+                        && !object.getAttachedAnimSprite().isEmpty()) { // pzopt
+                        this.renderTranslucentOnly = true; // pzopt
+                        object.renderAttachedAndOverlaySprites( // pzopt
+                           object.getForwardIsoDirection(), square.x, square.y, square.z, square.getLightInfo(playerIndex), true, false, null, null // pzopt
+                        ); // pzopt
+                        this.renderTranslucentOnly = false; // pzopt
+                     } // pzopt
+                  } // pzopt
+               } // pzopt
+
+               if (!this.fishSplashSquares.isEmpty() && !this.pzoptWaterOnly) { // pzopt: HDR glint-only pass draws no sprites
+                  this.renderFishSplashes(playerIndex, this.fishSplashSquares); // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
 
    private void renderWater(int playerIndex) {
       if (DebugOptions.instance.weather.waterPuddles.getValue()
@@ -9496,4 +10741,147 @@ public final class FBORenderCell {
          this.onScreenChunks.clear();
       }
    }
+
+   /** pzopt: B48 */
+   private boolean pzoptBr48p_pzoptHasDirtyChunkTexturesForOcclusion(int playerIndex) { // pzopt
+      if (!pzopt.Config.OCCLUSION_SKIP_LIGHTING_ONLY || !pzopt.Overrides.enabled()) { // pzopt
+         return this.hasAnyDirtyChunkTextures(playerIndex); // pzopt
+      } // pzopt
+      float zoom = Core.getInstance().getZoom(playerIndex); // pzopt
+      FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex]; // pzopt
+      boolean lightingOnly = false; // pzopt
+      for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) { // pzopt
+         IsoChunk c = perPlayerData1.onScreenChunks.get(i); // pzopt
+         FBORenderLevels renderLevels = c.getRenderLevels(playerIndex); // pzopt
+         for (int z = c.minLevel; z <= c.maxLevel; z = z + 2 & ~1) { // pzopt: B48, two levels share one texture and its marks: the first of each pair only
+            if (renderLevels.isOnScreen(z) && renderLevels.isDirty(z, zoom)) { // pzopt
+               // pzopt: bakeScheduler, a held level re-bakes in a later frame; the occluders only change with the levels
+               // granted now (the rebuild ran every frame while any re-bake waited: 7 % of late game steps, run td-prof4) // pzopt
+               if (this.pzoptSchedPlanned && pzopt.Config.OCCLUSION_GRANTED_ONLY && !pzopt.BakeScheduler.get(playerIndex).peek(c, renderLevels.getMinLevel(z)) // pzopt
+                     && !renderLevels.isDirty(z, 2048L | 16384L, zoom)) { // pzopt: a held cutaway / collapse change still rebuilds the grid (see prepareChunksForUpdating)
+                  continue; // pzopt
+               } // pzopt
+               if (renderLevels.isDirty(z, ~32L, zoom)) { // pzopt
+                  return true; // pzopt
+               } // pzopt
+               lightingOnly = true; // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+      if (lightingOnly) { // pzopt
+         pzoptOcclusionRebuildsSkipped++; // pzopt
+      } // pzopt
+      return false; // pzopt
+   } // pzopt
+
+   /** pzopt: B48 */
+   private void pzoptBr48_prepareChunksForUpdating(int playerIndex) { // pzopt
+      float zoom = Core.getInstance().getZoom(playerIndex); // pzopt
+      FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex]; // pzopt
+
+      for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) { // pzopt
+         IsoChunk c = perPlayerData1.onScreenChunks.get(i); // pzopt
+         FBORenderLevels renderLevels = c.getRenderLevels(playerIndex); // pzopt
+
+         for (int z = c.minLevel; z <= c.maxLevel; z = z + 2 & ~1) { // pzopt: B48, two levels share one texture and its marks: the first of each pair only
+            if (z == renderLevels.getMinLevel(z) && renderLevels.isOnScreen(z) && renderLevels.isDirty(z, zoom)) { // pzopt
+               // pzopt: zoomRetain. A level waiting for the zoom plan is prepared in the frame the plan bakes it (a zoom-out dirties
+               // ~200 levels at once; renderOneLevel prepares the granted ones, pzoptZoomUnprepared). Its bake used to read the // pzopt
+               // square flags of its last preparation, whatever had changed since: a house whose roof was hidden (collapsed) // pzopt
+               // then baked roofless after the player left it, and roofs stayed up over a player who walked in while a zoom // pzopt
+               // was draining (Discord bug report, 2026-10-09, ismaello). A cutaway / collapse change (2048 / 16384) is // pzopt
+               // prepared at once, as the bakeScheduler's held levels are below: the occlusion grid reads the flags too. // pzopt
+               if (pzoptZoomRetain && pzopt.ZoomRetain.waiting(c, playerIndex, z) && (pzopt.Config.DEV_ZOOM_STALE_FLAGS || !renderLevels.isDirty(z, 2048L | 16384L, zoom))) { // pzopt
+                  c.pzoptZoomUnprepared[playerIndex] |= 1L << (z + 32); // pzopt
+                  continue; // pzopt
+               } // pzopt
+               if (this.pzoptSchedPlanned && !pzopt.BakeScheduler.get(playerIndex).peek(c, z) && renderLevels.getFBOForLevel(z, zoom) != null // pzopt
+                     && !renderLevels.isDirty(z, 512L, zoom) && !renderLevels.isDirty(z, 2048L | 16384L, zoom)) { // pzopt
+                  // pzopt: bakeScheduler, a held level keeps its texture and the square flags of its last preparation (they
+                  // match what is on screen); a never-textured level is always prepared: the occlusion count reads these // pzopt
+                  // flags, and one never prepared counted 0 squares, was skipped as occluded and never baked (holes, td-combo6r). // pzopt
+                  // A held cutaway / collapse change (2048 / 16384) is prepared anyway: walking into a building marks every // pzopt
+                  // level of its chunks at once and the grants spread them over several frames; the levels still waiting // pzopt
+                  // kept the flags of the roof squares, the occlusion grid went on counting that roof as cover over the // pzopt
+                  // garage floor below, the already prepared garage level counted 0 rendered squares, was freed as hidden // pzopt
+                  // and came back a few frames later: black chunk-shaped holes in the floor for 2-3 frames at every entry // pzopt
+                  // (fire department, 2026-10-01, runs ghost-south-*; census ghost-south-census: "hidden" re-creations // pzopt
+                  // 5 frames after the burst). With the flags fresh the hidden levels above cull at once and the floor // pzopt
+                  // below keeps its texture; only the bake itself waits for its grant. // pzopt
+                  continue; // pzopt
+               } // pzopt
+               c.pzoptZoomUnprepared[playerIndex] &= ~(1L << (z + 32)); // pzopt: zoomRetain, prepared now
+               this.prepareChunkForUpdating(playerIndex, c, z); // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
+   /** pzopt: B48 */
+   private void pzoptBr48_pzoptSchedulePlan(int playerIndex, long currentTimeMillis) { // pzopt
+      pzopt.BakeScheduler s = pzopt.BakeScheduler.get(playerIndex); // pzopt
+      int frameNo = IsoWorld.instance.getFrameNo(); // pzopt
+      s.begin(frameNo); // pzopt
+      s.cameraLevel(PZMath.fastfloor(IsoCamera.frameState.camCharacterZ)); // pzopt: bakeLevelChangeFrames, a floor change bakes at once
+      float zoom = Core.getInstance().getZoom(playerIndex); // pzopt
+      int pcx = PZMath.fastfloor(IsoCamera.frameState.camCharacterX / 8.0F); // pzopt
+      int pcy = PZMath.fastfloor(IsoCamera.frameState.camCharacterY / 8.0F); // pzopt
+      if (pzopt.Config.BAKE_AHEAD_MS > 0) { // pzopt: bakeAheadMs (mc-c2me), nearest first from the chunk the character reaches in bakeAheadMs
+         pzopt.TravelAhead pzoptAhead = pzopt.TravelAhead.get(playerIndex); // pzopt
+         pzoptAhead.update(IsoCamera.frameState.camCharacterX, IsoCamera.frameState.camCharacterY, System.nanoTime()); // pzopt
+         if (pzopt.C2meAb.on(pzopt.C2meAb.BAKE_AHEAD)) { // pzopt
+            pcx = pzoptAhead.chunkX(pzopt.Config.BAKE_AHEAD_MS); // pzopt
+            pcy = pzoptAhead.chunkY(pzopt.Config.BAKE_AHEAD_MS); // pzopt
+         } // pzopt
+      } // pzopt
+      FBORenderCell.PerPlayerData perPlayerData1s = this.perPlayerData[playerIndex]; // pzopt
+      ArrayList<IsoChunk> chunks = perPlayerData1s.onScreenChunks; // pzopt
+      for (int i = 0; i < chunks.size(); i++) { // pzopt
+         IsoChunk c = chunks.get(i); // pzopt
+         FBORenderLevels rl = c.getRenderLevels(playerIndex); // pzopt
+         for (int z = c.minLevel; z <= c.maxLevel; z = z + 2 & ~1) { // pzopt: B48, two levels share one texture and its marks: the first of each pair only
+            if (z != rl.getMinLevel(z) || !rl.isOnScreen(z) || !rl.isDirty(z, zoom)) { // pzopt
+               continue; // pzopt
+            } // pzopt
+            FBORenderChunk rc = rl.getFBOForLevel(z, zoom); // pzopt
+            boolean pzoptWasEmpty = pzopt.EmptyLevels.ON && (c.pzoptEmptyLevels[playerIndex] & pzopt.EmptyLevels.bit(z)) != 0L; // pzopt: emptyLevelSkip
+            if (pzopt.EmptyLevels.ON && this.pzoptEmptyLevel(c, rl, z, playerIndex, zoom)) { // pzopt: emptyLevelSkip, renderOneLevel skips it: no grant
+               continue; // pzopt
+            } // pzopt
+            // A level last found fully occluded (renderOneLevel returns before the bake decision) is not offered while the // pzopt
+            // occlusion stays as it was. The plan runs before this frame's occlusion pass, so it only reads the stored count // pzopt
+            // (writing one from last frame's grid left levels at 0 for good: nothing baked, run td-combo5); a level without // pzopt
+            // a texture is always offered (at worst an unused grant). // pzopt
+            if (FBORenderOcclusion.getInstance().enabled && rc != null && !perPlayerData1s.occlusionChanged && rl.getRenderedSquaresCount(z) == 0) { // pzopt
+               continue; // pzopt
+            } // pzopt
+            boolean noTexture = rc == null || rl.isDirty(z, 512L, zoom); // pzopt
+            int klass; // pzopt
+            if ((!noTexture || pzoptWasEmpty) && rl.isDirty(z, 1L | 2L | 4L | 8L | 16L | 64L | 128L | 256L | 4096L | 8192L, zoom)) { // pzopt: pzoptWasEmpty = emptyLevelSkip, the first object in an empty level shows at once
+               klass = pzopt.BakeScheduler.MUST; // pzopt
+            } else if (noTexture) { // pzopt
+               klass = pzopt.BakeScheduler.ARRIVAL; // pzopt
+            } else if (rl.isDirty(z, 2048L | 16384L, zoom)) { // pzopt
+               klass = pzopt.BakeScheduler.CUTAWAY; // pzopt
+            } else if (rl.isDirty(z, pzopt.BakeScheduler.DIRTY_FIRST_SIGHT, zoom)) { // pzopt
+               klass = pzopt.BakeScheduler.STRONG; // pzopt: pplUnseenAmbient, a square seen for the first time baked black until now
+            } else if (rl.isDirty(z, ~(32L | pzopt.BakeScheduler.DIRTY_SEAM_LOW | pzopt.BakeScheduler.DIRTY_FIRST_SIGHT), zoom)) { // pzopt
+               klass = pzopt.BakeScheduler.REDRAW; // pzopt
+            } else if (rl.isDirty(z, pzopt.BakeScheduler.DIRTY_SEAM_LOW, zoom)) { // pzopt
+               klass = pzopt.BakeScheduler.LIGHT; // seamDirections: a neighbour this level's seams do not read loaded // pzopt
+            } else if (pzopt.LightDirt.rebakeNow(c, z, frameNo)) { // pzopt
+               klass = pzopt.BakeScheduler.STRONG; // pzopt
+            } else { // pzopt
+               Long last = this.pzoptLastBakeMs.get(rc); // pzopt
+               if (last != null && currentTimeMillis - last < pzopt.Config.LIGHTING_REBAKE_MS) { // pzopt
+                  continue; // held like before: the drift shows at the next re-bake // pzopt
+               } // pzopt
+               klass = pzopt.BakeScheduler.LIGHT; // pzopt
+            } // pzopt
+            s.offer(c, z, klass, Math.max(Math.abs(c.wx - pcx), Math.abs(c.wy - pcy))); // pzopt
+         } // pzopt
+      } // pzopt
+      s.plan(s.budget(pzopt.Pacing.capIntervalNs())); // pzopt
+   } // pzopt
+
 }

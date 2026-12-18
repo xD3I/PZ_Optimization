@@ -185,6 +185,7 @@ public final class GtAb {
     * render thread), and the process column shows where the work went.
     */
    public static void frame() {
+      Br.frame(); // the conditions pass (2026-12-17), off without -Dpzopt.branch
       if (!TIMING) { // tail pass: devFrameSections writes the rows without an alternation
          return;
       }

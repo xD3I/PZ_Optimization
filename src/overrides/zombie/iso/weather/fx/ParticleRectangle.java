@@ -136,4 +136,23 @@ public class ParticleRectangle {
       Arrays.fill(this.particles, null);
       this.particles = null;
    }
+
+   public void pzoptBr536_update(float delta) { // pzopt: B536, the drawn ones and the others in two loops, the target chosen once for each
+      WeatherParticle[] all = this.particles; // pzopt
+      int cut = Math.max(0, Math.min(this.particlesToRender, all.length)), count = 0; // pzopt
+      for (int i = 0; i < cut; i++) { // pzopt
+         WeatherParticle p = all[i]; // pzopt
+         p.alphaFadeMod.setTarget(1.0F); // pzopt
+         p.update(delta); // pzopt
+         count += p.renderAlpha > 0.0F ? 1 : 0; // pzopt
+      } // pzopt
+      for (int i = cut; i < all.length; i++) { // pzopt
+         WeatherParticle p = all[i]; // pzopt
+         p.alphaFadeMod.setTarget(0.0F); // pzopt
+         p.update(delta); // pzopt
+         count += p.renderAlpha > 0.0F ? 1 : 0; // pzopt
+      } // pzopt
+      this.particlesReqUpdCnt = count; // pzopt
+   } // pzopt
+
 }

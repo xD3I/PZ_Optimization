@@ -1689,4 +1689,9 @@ public final class Ssr {
          }
       }
    }
+
+   /** Conditions pass, B359: chunkDraw has work (its own tests, asked once a frame by {@link BrHooks}). */
+   static boolean brChunk() {
+      return scatterPatched;
+   }
 }

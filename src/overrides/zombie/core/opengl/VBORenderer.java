@@ -1516,4 +1516,286 @@ public final class VBORenderer {
          return this;
       }
    }
+
+   /** pzopt: B130 (conditions pass), a vertex written straight into the buffer's memory: the caller has asked once for the room. */
+   /** pzopt: B130 (b5), ByteBuffer absolute puts as the game's setFloats: b4's MemoryUtil.memPutFloat went through LWJGL's FFM segments on the render thread (boxLong, reinterpret in the samples). */
+   private static void pzoptBr130Put(ByteBuffer e, int at, int v, int c, int t, float x, float y, float z, float u, float w, float r, float g, float b, float a) { // pzopt
+      int p = at + v; // pzopt
+      e.putFloat(p, x); // pzopt
+      e.putFloat(p + 4, y); // pzopt
+      e.putFloat(p + 8, z); // pzopt
+      p = at + c; // pzopt
+      e.putFloat(p, r); // pzopt
+      e.putFloat(p + 4, g); // pzopt
+      e.putFloat(p + 8, b); // pzopt
+      e.putFloat(p + 12, a); // pzopt
+      if (t != -1) { // pzopt
+         e.putFloat(at + t, u); // pzopt
+         e.putFloat(at + t + 4, w); // pzopt
+      } // pzopt
+   } // pzopt
+
+   /** pzopt: B130, room for a whole primitive whatever the run's mode, and a format with a place and a colour: nothing else to ask. */
+   private boolean pzoptBr130Room() { // pzopt
+      ByteBuffer e = this.elements; // pzopt
+      return e != null && e.position() + 4 * this.elementSize <= this.elementSize * this.numElements && (this.vertexOffset | this.colorOffset) >= 0; // pzopt
+   } // pzopt
+
+   private void pzoptBr130_pzoptAddQuad( // pzopt
+      float x0, float y0, float z0, float u0, float v0, // pzopt
+      float x1, float y1, float z1, float u1, float v1, // pzopt
+      float x2, float y2, float z2, float u2, float v2, // pzopt
+      float x3, float y3, float z3, float u3, float v3, // pzopt
+      float r, float g, float b, float a // pzopt
+   ) { // pzopt
+      if (!this.pzoptBr130Room()) { // pzopt
+         this.pzoptStock_pzoptAddQuad(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, r, g, b, a); // pzopt
+         return; // pzopt
+      } // pzopt
+      ByteBuffer e = this.elements, ix = this.indices; // pzopt
+      int stride = this.elementSize, pos = e.position(), base = pos / stride, ip = ix.position(); // pzopt
+      ix.position(ip + 8); // pzopt
+      e.position(pos + 4 * stride); // pzopt
+      ix.putShort(ip, (short)base); // pzopt
+      ix.putShort(ip + 2, (short)(base + 1)); // pzopt
+      ix.putShort(ip + 4, (short)(base + 2)); // pzopt
+      ix.putShort(ip + 6, (short)(base + 3)); // pzopt
+      this.pzoptBr130Quad(e, pos, x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, r, g, b, a); // pzopt
+      this.runInProgress.vertexCount += 4; // pzopt
+   } // pzopt
+
+   private void pzoptBr130Quad(ByteBuffer e, int at, // pzopt
+      float x0, float y0, float z0, float u0, float v0, // pzopt
+      float x1, float y1, float z1, float u1, float v1, // pzopt
+      float x2, float y2, float z2, float u2, float v2, // pzopt
+      float x3, float y3, float z3, float u3, float v3, // pzopt
+      float r, float g, float b, float a // pzopt
+   ) { // pzopt
+      int s = this.elementSize, v = this.vertexOffset, c = this.colorOffset, t = this.uv1Offset; // pzopt
+      float ox = this.dx, oy = this.dy, oz = this.dz; // pzopt
+      pzoptBr130Put(e, at, v, c, t, ox + x0, oy + y0, oz + z0, u0, v0, r, g, b, a); // pzopt
+      pzoptBr130Put(e, at + s, v, c, t, ox + x1, oy + y1, oz + z1, u1, v1, r, g, b, a); // pzopt
+      pzoptBr130Put(e, at + 2 * s, v, c, t, ox + x2, oy + y2, oz + z2, u2, v2, r, g, b, a); // pzopt
+      pzoptBr130Put(e, at + 3 * s, v, c, t, ox + x3, oy + y3, oz + z3, u3, v3, r, g, b, a); // pzopt
+   } // pzopt
+
+   private void pzoptBr130_addElement(float x, float y, float z, float u, float v, float r, float g, float b, float a) { // pzopt
+      if (this.pzoptBr130Room()) { // pzopt
+         pzoptBr130Put(this.elements, this.pzoptBr130Next(), this.vertexOffset, this.colorOffset, this.uv1Offset, this.dx + x, this.dy + y, this.dz + z, u, v, r, g, b, a); // pzopt
+      } else { // pzopt
+         this.pzoptStock_addElement(x, y, z, u, v, r, g, b, a); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr130_addElement(float x, float y, float z, float r, float g, float b, float a) { // pzopt
+      if (this.pzoptBr130Room()) { // pzopt
+         pzoptBr130Put(this.elements, this.pzoptBr130Next(), this.vertexOffset, this.colorOffset, -1, this.dx + x, this.dy + y, this.dz + z, 0.0F, 0.0F, r, g, b, a); // pzopt
+      } else { // pzopt
+         this.pzoptStock_addElement(x, y, z, r, g, b, a); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private int pzoptBr130Next() { // pzopt: the position of one more vertex, its index written
+      ByteBuffer e = this.elements, ix = this.indices; // pzopt
+      int pos = e.position(); // pzopt
+      ix.putShort((short)(pos / this.elementSize)); // pzopt
+      e.position(pos + this.elementSize); // pzopt
+      this.runInProgress.vertexCount++; // pzopt
+      return pos; // pzopt
+   } // pzopt
+
+   private static ByteBuffer pzoptBr130Own; // pzopt: check mode only
+
+   private ByteBuffer pzoptBr130Scratch() { // pzopt: check mode only, the elements' byte order
+      return pzoptBr130Own != null ? pzoptBr130Own : (pzoptBr130Own = ByteBuffer.allocateDirect(1024).order(this.elements.order())); // pzopt
+   } // pzopt
+
+   private void pzoptBr130Compare(int vertices, boolean uv) { // pzopt: check, the floats the game's body left against ours
+      int at = this.elements.position() - vertices * this.elementSize; // pzopt
+      ByteBuffer o = this.pzoptBr130Scratch(); // pzopt
+      int bad = 0; // pzopt
+      for (int i = 0; i < vertices * this.elementSize; i += 4) { // pzopt
+         int in = i % this.elementSize; // pzopt
+         boolean mine = in >= this.vertexOffset && in < this.vertexOffset + 12 || in >= this.colorOffset && in < this.colorOffset + 16 // pzopt
+            || uv && this.uv1Offset != -1 && in >= this.uv1Offset && in < this.uv1Offset + 8; // pzopt
+         if (mine && this.elements.getInt(at + i) != o.getInt(i)) { // pzopt
+            bad++; // pzopt
+         } // pzopt
+      } // pzopt
+      pzopt.Br.check(130, 0, bad); // pzopt
+   } // pzopt
+
+   private void pzoptBr130c_pzoptAddQuad( // pzopt
+      float x0, float y0, float z0, float u0, float v0, // pzopt
+      float x1, float y1, float z1, float u1, float v1, // pzopt
+      float x2, float y2, float z2, float u2, float v2, // pzopt
+      float x3, float y3, float z3, float u3, float v3, // pzopt
+      float r, float g, float b, float a // pzopt
+   ) { // pzopt
+      this.pzoptStock_pzoptAddQuad(x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, r, g, b, a); // pzopt
+      this.pzoptBr130Quad(this.pzoptBr130Scratch(), 0, x0, y0, z0, u0, v0, x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, r, g, b, a); // pzopt
+      this.pzoptBr130Compare(4, true); // pzopt
+   } // pzopt
+
+   private void pzoptBr130c_addElement(float x, float y, float z, float u, float v, float r, float g, float b, float a) { // pzopt
+      this.pzoptStock_addElement(x, y, z, u, v, r, g, b, a); // pzopt
+      if ((this.vertexOffset | this.colorOffset) >= 0) { // pzopt
+         pzoptBr130Put(this.pzoptBr130Scratch(), 0, this.vertexOffset, this.colorOffset, this.uv1Offset, this.dx + x, this.dy + y, this.dz + z, u, v, r, g, b, a); // pzopt
+         this.pzoptBr130Compare(1, true); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr130c_addElement(float x, float y, float z, float r, float g, float b, float a) { // pzopt
+      this.pzoptStock_addElement(x, y, z, r, g, b, a); // pzopt
+      if ((this.vertexOffset | this.colorOffset) >= 0) { // pzopt
+         pzoptBr130Put(this.pzoptBr130Scratch(), 0, this.vertexOffset, this.colorOffset, -1, this.dx + x, this.dy + y, this.dz + z, 0.0F, 0.0F, r, g, b, a); // pzopt
+         this.pzoptBr130Compare(1, false); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptStock_pzoptAddQuad( // pzopt
+      float x0, float y0, float z0, float u0, float v0, // pzopt
+      float x1, float y1, float z1, float u1, float v1, // pzopt
+      float x2, float y2, float z2, float u2, float v2, // pzopt
+      float x3, float y3, float z3, float u3, float v3, // pzopt
+      float r, float g, float b, float a // pzopt
+   ) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   private void pzoptStock_addElement(float x, float y, float z, float u, float v, float r, float g, float b, float a) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   private void pzoptStock_addElement(float x, float y, float z, float r, float g, float b, float a) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   /** pzopt: B131, what the run before this one left; holds inside one flush (formatUsedByVertexAttribArray is null before a flush's first run). */
+   private boolean pzoptBr131Known, pzoptBr131Depth; // pzopt
+   private TextureID pzoptBr131Tex; // pzopt
+   private int pzoptBr131ClampS, pzoptBr131ClampT, pzoptBr131Min, pzoptBr131Mag; // pzopt
+   private float pzoptBr131Line, pzoptBr131User; // pzopt
+   private ShaderProgram pzoptBr131Program; // pzopt
+
+   private int pzoptBr131Same(VBORenderer.Run run) { // pzopt: bits of what this run shares with the one before: 1 texture on or off, 2 texture and its filters, 4 depth test, 8 the program's depth, 16 line width
+      if (!this.pzoptBr131Known || this.formatUsedByVertexAttribArray == null) { // pzopt
+         return 0; // pzopt
+      } // pzopt
+      int same = (run.textureId == null) == (this.pzoptBr131Tex == null) ? 1 : 0; // pzopt
+      if (run.textureId == this.pzoptBr131Tex && run.clampS == this.pzoptBr131ClampS && run.clampT == this.pzoptBr131ClampT && run.minFilter == this.pzoptBr131Min // pzopt
+         && run.magFilter == this.pzoptBr131Mag) { // pzopt
+         same |= 2; // pzopt
+      } // pzopt
+      if (this.pzoptBr131DepthOf(run) == this.pzoptBr131Depth) { // pzopt
+         same |= 4; // pzopt
+      } // pzopt
+      if (run.shaderProgram == this.pzoptBr131Program && this.pzoptBr131UserOf(run) == this.pzoptBr131User) { // pzopt
+         same |= 8; // pzopt
+      } // pzopt
+      return PZMath.min(run.lineWidth, 1.0F) == this.pzoptBr131Line ? same | 16 : same; // pzopt
+   } // pzopt
+
+   private boolean pzoptBr131DepthOf(VBORenderer.Run run) { // pzopt
+      return this.forceDepthTest == Boolean.TRUE || run.depthTest; // pzopt
+   } // pzopt
+
+   private float pzoptBr131UserOf(VBORenderer.Run run) { // pzopt
+      return this.forceUserDepth == null ? run.userDepth : this.forceUserDepth; // pzopt
+   } // pzopt
+
+   private void pzoptBr131Keep(VBORenderer.Run run) { // pzopt
+      this.pzoptBr131Known = true; // pzopt
+      this.pzoptBr131Tex = run.textureId; // pzopt
+      this.pzoptBr131ClampS = run.clampS; // pzopt
+      this.pzoptBr131ClampT = run.clampT; // pzopt
+      this.pzoptBr131Min = run.minFilter; // pzopt
+      this.pzoptBr131Mag = run.magFilter; // pzopt
+      this.pzoptBr131Depth = this.pzoptBr131DepthOf(run); // pzopt
+      this.pzoptBr131Program = run.shaderProgram; // pzopt
+      this.pzoptBr131User = this.pzoptBr131UserOf(run); // pzopt
+      this.pzoptBr131Line = PZMath.min(run.lineWidth, 1.0F); // pzopt
+   } // pzopt
+
+   private void pzoptBr131_startRun(VBORenderer.Run run) { // pzopt
+      int same = this.pzoptBr131Same(run); // pzopt
+      if ((same & 3) != 3) { // pzopt
+         this.pzoptBr131Texture(run, (same & 1) != 0); // pzopt
+      } // pzopt
+      if ((same & 4) == 0) { // pzopt
+         if (this.pzoptBr131DepthOf(run)) { // pzopt
+            GL11.glEnable(2929); // pzopt
+         } else { // pzopt
+            GL11.glDisable(2929); // pzopt
+         } // pzopt
+      } // pzopt
+      this.useShaderProgram(run.shaderProgram); // pzopt
+      if ((same & 8) == 0 && run.shaderProgram != null) { // pzopt
+         run.shaderProgram.setValue("userDepth", this.pzoptBr131UserOf(run)); // pzopt
+      } // pzopt
+      if ((same & 16) == 0) { // pzopt
+         GL11.glLineWidth(PZMath.min(run.lineWidth, 1.0F)); // pzopt
+      } // pzopt
+      this.pzoptBr131Keep(run); // pzopt
+      if (run.format != this.formatUsedByVertexAttribArray) { // pzopt
+         this.setVertexAttribArrays(run.format); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr131Texture(VBORenderer.Run run, boolean switched) { // pzopt
+      if (run.textureId == null) { // pzopt
+         if (!switched) { // pzopt
+            GL11.glDisable(3553); // pzopt
+         } // pzopt
+         return; // pzopt
+      } // pzopt
+      if (!switched) { // pzopt
+         GL11.glEnable(3553); // pzopt
+      } // pzopt
+      run.textureId.bind(); // pzopt
+      if (run.clampS != 0) { // pzopt
+         GL11.glTexParameteri(3553, 10242, run.clampS); // pzopt
+      } // pzopt
+      if (run.clampT != 0) { // pzopt
+         GL11.glTexParameteri(3553, 10243, run.clampT); // pzopt
+      } // pzopt
+      if (run.minFilter != 0) { // pzopt
+         GL11.glTexParameteri(3553, 10241, run.minFilter); // pzopt
+      } // pzopt
+      if (run.magFilter != 0) { // pzopt
+         GL11.glTexParameteri(3553, 10240, run.magFilter); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr131c_startRun(VBORenderer.Run run) { // pzopt: check, what ours would leave out already stands in GL (read back; a sync a run)
+      int same = this.pzoptBr131Same(run), wrong = 0; // pzopt
+      if ((same & 2) != 0 && run.textureId != null && GL11.glGetInteger(32873) != run.textureId.getID()) { // pzopt
+         wrong |= 2; // pzopt
+      } // pzopt
+      if ((same & 2) != 0 && run.textureId != null && (run.minFilter != 0 && GL11.glGetTexParameteri(3553, 10241) != run.minFilter // pzopt
+         || run.magFilter != 0 && GL11.glGetTexParameteri(3553, 10240) != run.magFilter || run.clampS != 0 && GL11.glGetTexParameteri(3553, 10242) != run.clampS // pzopt
+         || run.clampT != 0 && GL11.glGetTexParameteri(3553, 10243) != run.clampT)) { // pzopt
+         wrong |= 32; // pzopt
+      } // pzopt
+      if ((same & 4) != 0 && GL11.glIsEnabled(2929) != this.pzoptBr131DepthOf(run)) { // pzopt
+         wrong |= 4; // pzopt
+      } // pzopt
+      if ((same & 8) != 0 && run.shaderProgram != null) { // pzopt
+         int loc = GL20.glGetUniformLocation(run.shaderProgram.getShaderID(), "userDepth"); // pzopt
+         if (loc >= 0 && GL20.glGetUniformf(run.shaderProgram.getShaderID(), loc) != this.pzoptBr131UserOf(run)) { // pzopt
+            wrong |= 8; // pzopt
+         } // pzopt
+      } // pzopt
+      if ((same & 16) != 0 && GL11.glGetFloat(2849) != PZMath.min(run.lineWidth, 1.0F)) { // pzopt
+         wrong |= 16; // pzopt
+      } // pzopt
+      pzopt.Br.check(131, 0, wrong); // pzopt
+      this.pzoptBr131Keep(run); // pzopt
+      this.pzoptStock_startRun(run); // pzopt
+   } // pzopt
+
+   private void pzoptStock_startRun(VBORenderer.Run run) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
 }

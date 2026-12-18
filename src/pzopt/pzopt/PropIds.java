@@ -35,6 +35,11 @@ public final class PropIds {
       gen++;
    }
 
+   /** The current generation of the alias map's ids (conditions pass B540: part of a kept answer's key). */
+   public static int gen() {
+      return gen;
+   }
+
    public static int id(IsoPropertyType t) {
       Holder h = holder;
       int g = gen;

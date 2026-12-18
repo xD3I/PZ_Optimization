@@ -1202,4 +1202,9 @@ public final class CloudShadow {
       "#endif",
       "   PZC_OUT.rgb *= 1.0 - q * shade;",
       "}");
+
+   /** Conditions pass, B359: chunkDraw has work (its own tests, asked once a frame by {@link BrHooks}). */
+   static boolean brChunk() {
+      return patched && !failed;
+   }
 }

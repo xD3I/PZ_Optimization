@@ -9684,4 +9684,251 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
       private static final PerformanceProfileProbe postUpdate = new PerformanceProfileProbe("IsoPlayer.postUpdate");
       private static final PerformanceProfileProbe update = new PerformanceProfileProbe("IsoPlayer.update");
    }
+
+   private long pzoptBr270Past = Long.MIN_VALUE; // pzopt: B270, the end time that was found passed
+
+   public boolean pzoptBr270_isAttackAnimThrowTimeOut() { // pzopt: B270, a time that has passed stays passed: no clock read
+      long end = this.attackAnimThrowTimer; // pzopt
+      if (end == this.pzoptBr270Past) { // pzopt
+         return true; // pzopt
+      } // pzopt
+      if (end > System.currentTimeMillis()) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      this.pzoptBr270Past = end; // pzopt
+      return true; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr270c_isAttackAnimThrowTimeOut() { // pzopt: check
+      boolean past = this.attackAnimThrowTimer == this.pzoptBr270Past, stock = this.pzoptStock_isAttackAnimThrowTimeOut(); // pzopt
+      if (past) { // pzopt
+         pzopt.Br.check(270, true, stock); // pzopt
+      } else { // pzopt
+         this.pzoptBr270_isAttackAnimThrowTimeOut(); // pzopt
+      } // pzopt
+      return stock; // pzopt
+   } // pzopt
+
+   public boolean pzoptStock_isAttackAnimThrowTimeOut() { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   public boolean pzoptBr273p_isLocalPlayer() { // pzopt: B273, the own slot first
+      int p = this.playerIndex; // pzopt
+      return p >= 0 && p < numPlayers && players[p] == this && !pzopt.BrConst.SERVER || this.pzoptStock_isLocalPlayer(); // pzopt
+   } // pzopt
+
+   public boolean pzoptStock_isLocalPlayer() { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   /** pzopt: B272 */
+   private int pzoptBr272_pzoptUpdateLosParallel(int playerIndex, float locX, float locY, float locZ, boolean pzoptFast) { // pzopt
+      boolean bServer = false; // pzopt
+      boolean bClient = false; // pzopt
+      boolean check = pzopt.Config.DEV_PLAYER_LOS_CHECK; // pzopt
+      int n = pzopt.PlayerLosBatch.start(this.getCell().getObjectList(), playerIndex, locX, locY, this.isSeeEveryone()); // pzopt
+      int vclose = 0; // pzopt
+      int pzoptFloor = PZMath.fastfloor(locZ); // pzopt: B272
+      State pzoptWalk = WalkTowardState.instance(), pzoptLunge = LungeState.instance(), pzoptPath = PathFindState.instance(); // pzopt
+      try { // pzopt
+         for (int i = 0; i < n; i++) { // pzopt
+            if (i % 64 == 0) { // pzopt
+               pzopt.PlayerLosBatch.await(i); // pzopt
+            } // pzopt
+
+            IsoMovingObject movingObject = pzopt.PlayerLosBatch.objs[i]; // pzopt
+            int f = pzopt.PlayerLosBatch.flags[i]; // pzopt
+            if ((f & (pzopt.PlayerLosBatch.SKIP | pzopt.PlayerLosBatch.DONE)) != 0) { // pzopt
+               if (check) { // pzopt
+                  this.pzoptLosCheckSkipped(movingObject, f, playerIndex, i); // pzopt
+               } // pzopt
+               if ((f & pzopt.PlayerLosBatch.EARLY) != 0) { // pzopt
+                  pzopt.PlayerLosBatch.countEarly(); // pzopt
+               } // pzopt
+               continue; // pzopt
+            } // pzopt
+
+            boolean serial = (f & pzopt.PlayerLosBatch.SERIAL) != 0; // pzopt
+            if (serial) { // pzopt
+               pzopt.PlayerLosBatch.countSerial(); // pzopt
+            } // pzopt
+            if (!(movingObject instanceof IsoPhysicsObject) && !(movingObject instanceof BaseVehicle)) { // pzopt
+               if (movingObject == this) { // pzopt
+                  if (pzoptFast) { // pzopt
+                     this.pzoptSpotted.add(movingObject); // pzopt
+                  } else { // pzopt
+                     this.spottedList.add(movingObject); // pzopt
+                  } // pzopt
+               } else { // pzopt
+                  float movingObjectZ = movingObject.getZ(); // pzopt
+                  float distanceToMovingObject; // pzopt
+                  IsoGridSquare chrCurrentSquare; // pzopt
+                  if (serial) { // pzopt
+                     distanceToMovingObject = IsoUtils.DistanceTo(movingObject.getX(), movingObject.getY(), locX, locY); // pzopt
+                     chrCurrentSquare = movingObject.getCurrentSquare(); // pzopt
+                  } else { // pzopt
+                     distanceToMovingObject = pzopt.PlayerLosBatch.dist[i]; // pzopt
+                     chrCurrentSquare = pzopt.PlayerLosBatch.squares[i]; // pzopt
+                     if (check) { // pzopt
+                        pzopt.PlayerLosBatch.check(Float.floatToRawIntBits(distanceToMovingObject) == Float.floatToRawIntBits(IsoUtils.DistanceTo(movingObject.getX(), movingObject.getY(), locX, locY)), movingObject, "distance"); // pzopt
+                        pzopt.PlayerLosBatch.check(chrCurrentSquare == movingObject.getCurrentSquare(), movingObject, "square"); // pzopt
+                     } // pzopt
+                  } // pzopt
+
+                  if (chrCurrentSquare != null) { // pzopt
+                     if (this.isSeeEveryone()) { // pzopt
+                        movingObject.setAlphaAndTarget(playerIndex, 1.0F); // pzopt
+                     } // pzopt
+
+                     IsoGameCharacter movingCharacter = movingObject instanceof IsoGameCharacter pzoptC ? pzoptC : null; // pzopt
+                     IsoAnimal movingAnimal = movingCharacter instanceof IsoAnimal pzoptA ? pzoptA : null; // pzopt
+                     IsoPlayer movingPlayer = movingAnimal == null && movingCharacter instanceof IsoPlayer pzoptP ? pzoptP : null; // pzopt
+                     IsoZombie movingZombie = movingPlayer == null && movingAnimal == null && movingCharacter instanceof IsoZombie pzoptZ ? pzoptZ : null; // pzopt
+                     if (movingZombie != null && movingZombie.isReanimatedForGrappleOnly()) { // pzopt
+                        IsoMovingObject grappledBy = (IsoMovingObject)Type.tryCastTo(movingZombie.getGrappledBy(), IsoMovingObject.class); // pzopt
+                        movingObject.setAlphaAndTarget(grappledBy == null ? 1.0F : pzopt.PlayerLosBatch.grapplerAlpha(grappledBy, i, n)); // pzopt
+                     } else if (GameClient.client // pzopt
+                        && movingCharacter != null // pzopt
+                        && movingCharacter.isInvisible() // pzopt
+                        && !this.getRole().hasCapability(Capability.SeesInvisiblePlayers)) { // pzopt
+                        movingCharacter.setAlphaAndTarget(playerIndex, 0.0F); // pzopt
+                     } else { // pzopt
+                        boolean couldSee; // pzopt
+                        boolean canSee; // pzopt
+                        if (serial) { // pzopt
+                           couldSee = chrCurrentSquare.isCouldSee(playerIndex); // pzopt
+                           if (!couldSee && movingZombie != null && movingZombie.couldSeeHeadSquare(this)) { // pzopt
+                              couldSee = true; // pzopt
+                           } // pzopt
+
+                           canSee = couldSee; // pzopt
+                           if (movingPlayer == null || ServerOptions.getInstance().hidePlayersBehindYou.getValue()) { // pzopt
+                              canSee = chrCurrentSquare.isCanSee(playerIndex); // pzopt
+                              if (!canSee && movingZombie != null && movingZombie.canSeeHeadSquare(this)) { // pzopt
+                                 canSee = true; // pzopt
+                              } // pzopt
+                           } // pzopt
+                        } else { // pzopt
+                           couldSee = (f & pzopt.PlayerLosBatch.COULD) != 0; // pzopt
+                           canSee = (f & pzopt.PlayerLosBatch.CAN) != 0; // pzopt
+                           if (check) { // pzopt
+                              boolean stockCould = chrCurrentSquare.isCouldSee(playerIndex); // pzopt
+                              if (!stockCould && movingZombie != null && movingZombie.couldSeeHeadSquare(this)) { // pzopt
+                                 stockCould = true; // pzopt
+                              } // pzopt
+
+                              boolean stockCan = stockCould; // pzopt
+                              if (movingPlayer == null || ServerOptions.getInstance().hidePlayersBehindYou.getValue()) { // pzopt
+                                 stockCan = chrCurrentSquare.isCanSee(playerIndex); // pzopt
+                                 if (!stockCan && movingZombie != null && movingZombie.canSeeHeadSquare(this)) { // pzopt
+                                    stockCan = true; // pzopt
+                                 } // pzopt
+                              } // pzopt
+
+                              pzopt.PlayerLosBatch.check(stockCould == couldSee && stockCan == canSee, i, movingObject, "could " + couldSee + "/" + stockCould + " can " + canSee + "/" + stockCan); // pzopt
+                           } // pzopt
+                        } // pzopt
+
+                        if (this.isAsleep() || !canSee && (!(distanceToMovingObject < this.getDetectionRange()) || !couldSee)) { // pzopt
+                           boolean isAttachedAnimal = movingAnimal != null && this.getAttachedAnimals().contains(movingAnimal); // pzopt
+                           movingObject.setTargetAlpha(playerIndex, isAttachedAnimal ? 1.0F : 0.0F); // pzopt
+                           if (couldSee) { // pzopt
+                              this.TestZombieSpotPlayer(movingObject); // pzopt
+                           } // pzopt
+                        } else { // pzopt
+                           this.TestZombieSpotPlayer(movingObject); // pzopt
+                           if (movingCharacter == null) { // pzopt
+                              continue; // pzopt
+                           } // pzopt
+
+                           boolean isVisibleToPlayer = movingCharacter.isVisibleToPlayer[playerIndex]; // pzopt
+                           if (isVisibleToPlayer) { // pzopt
+                              if (movingCharacter instanceof IsoSurvivor) { // pzopt
+                                 this.numSurvivorsInVicinity++; // pzopt
+                              } // pzopt
+
+                              if (movingZombie != null) { // pzopt
+                                 this.lastSeenZombieTime = 0.0; // pzopt
+                                 if (movingObjectZ >= locZ - 1.0F // pzopt
+                                    && distanceToMovingObject < 7.0F // pzopt
+                                    && !movingZombie.ghost // pzopt
+                                    && !movingZombie.isFakeDead() // pzopt
+                                    && chrCurrentSquare.getRoom() == this.getCurrentSquare().getRoom()) { // pzopt
+                                    this.ticksSinceSeenZombie = 0; // pzopt
+                                    this.stats.numVisibleZombies++; // pzopt
+                                 } // pzopt
+
+                                 if (distanceToMovingObject < 3.0F) { // pzopt
+                                    vclose++; // pzopt
+                                 } // pzopt
+
+                                 if (!movingZombie.isSceneCulled()) { // pzopt
+                                    this.stats.musicZombiesVisible++; // pzopt
+                                    if (movingZombie.target == this) { // pzopt
+                                       State pzoptNow = movingZombie.getCurrentState(); // pzopt
+                                       if (pzoptNow != pzoptWalk && pzoptNow != pzoptLunge && pzoptNow != pzoptPath // pzopt: the state first, the sub-states only when it is none of them
+                                          && !movingZombie.isCurrentState(pzoptWalk) // pzopt
+                                          && !movingZombie.isCurrentState(pzoptLunge) // pzopt
+                                          && !movingZombie.isCurrentState(pzoptPath)) { // pzopt
+                                          if (this.DistToProper(movingZombie) >= 10.0F) { // pzopt
+                                             this.stats.musicZombiesTargetingDistantNotMoving++; // pzopt
+                                          } else { // pzopt
+                                             this.stats.musicZombiesTargetingNearbyNotMoving++; // pzopt
+                                          } // pzopt
+                                       } else if (this.DistToProper(movingZombie) >= 10.0F) { // pzopt
+                                          this.stats.musicZombiesTargetingDistantMoving++; // pzopt
+                                       } else { // pzopt
+                                          this.stats.musicZombiesTargetingNearbyMoving++; // pzopt
+                                       } // pzopt
+                                    } // pzopt
+                                 } // pzopt
+                              } // pzopt
+
+                              if (pzoptFast) { // pzopt
+                                 this.pzoptSpotted.add(movingCharacter); // pzopt
+                              } else { // pzopt
+                                 this.spottedList.add(movingCharacter); // pzopt
+                              } // pzopt
+
+                              if (movingPlayer == null && !this.remote) { // pzopt
+                                 movingCharacter.setTargetAlpha(playerIndex, 1.0F); // pzopt
+                              } // pzopt
+
+                              if (!bClient && !bServer && movingPlayer != null) { // pzopt
+                                 movingPlayer.setTargetAlpha(playerIndex, 1.0F); // pzopt
+                              } // pzopt
+
+                              float maxdist = 4.0F; // pzopt
+                              if (this.stats.numVisibleZombies > 4) { // pzopt
+                                 maxdist = 7.0F; // pzopt
+                              } // pzopt
+
+                              if (distanceToMovingObject < maxdist && movingZombie != null && PZMath.fastfloor(movingObjectZ) == pzoptFloor) { // pzopt: one test for both
+                                 if (!this.isGhostMode()) { // pzopt
+                                    GameTime.instance.setMultiplier(1.0F); // pzopt
+                                    UIManager.getSpeedControls().SetCurrentGameSpeed(1); // pzopt
+                                 } // pzopt
+                                 if (!(pzoptFast ? this.pzoptLos.contains(movingCharacter) : this.lastSpotted.contains(movingCharacter))) { // pzopt
+                                    this.stats.numVisibleZombies += 2; // pzopt
+                                 } // pzopt
+                              } // pzopt
+                           } // pzopt
+                        } // pzopt
+
+                        if (distanceToMovingObject < 2.0F && movingObject.getTargetAlpha(playerIndex) == 1.0F && !this.remote) { // pzopt
+                           movingObject.setAlpha(playerIndex, 1.0F); // pzopt
+                        } // pzopt
+                     } // pzopt
+                  } // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+      } finally { // pzopt
+         pzopt.PlayerLosBatch.finish(n); // pzopt
+      } // pzopt
+
+      return vclose; // pzopt
+   } // pzopt
+
 }

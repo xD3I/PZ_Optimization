@@ -1365,6 +1365,55 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       public final ShaderPropertyBlock properties = new ShaderPropertyBlock();
       public AnimatedModel.AnimatedModelInstanceRenderData parent;
 
+      public void pzoptBr401_initMatrixPalette() { // pzopt: B401, the instance and its player read once; a model without bones is done after the angle
+         this.animPlayerAngle = Float.NaN; // pzopt
+         this.matrixPaletteValid = false; // pzopt
+         ModelInstance inst = this.modelInstance; // pzopt
+         AnimationPlayer player = inst.animPlayer; // pzopt
+         if (player != null && player.isReady()) { // pzopt
+            this.animPlayerAngle = player.getRenderedAngle(); // pzopt
+            if (!inst.model.isStatic) { // pzopt
+               SkinningData skinningData = (SkinningData)inst.model.tag; // pzopt
+               if (Core.debug && skinningData == null) { // pzopt
+                  DebugType.General.warn("skinningData is null, matrixPalette may be invalid"); // pzopt
+               } // pzopt
+
+               // pzopt: skinPalettePrecompute. When the bone worker already stored this set as a palette (AnimationPlayer
+               // override), one bulk copy replaces the sixteen puts per matrix below. // pzopt
+               FloatBuffer pzoptReady = pzopt.Overrides.enabled() && pzopt.Config.SKIN_PALETTE_PRECOMPUTE // pzopt
+                  ? player.pzoptSkinPalette(skinningData) // pzopt
+                  : null; // pzopt
+               if (pzoptReady != null) { // pzopt
+                  int floats = pzoptReady.limit(); // pzopt
+                  if (this.matrixPalette == null || this.matrixPalette.capacity() < floats) { // pzopt
+                     this.matrixPalette = BufferUtils.createFloatBuffer(floats); // pzopt
+                  } // pzopt
+
+                  this.matrixPalette.clear(); // pzopt
+                  this.matrixPalette.put(pzoptReady); // pzopt
+                  this.matrixPalette.flip(); // pzopt
+                  this.matrixPaletteValid = true; // pzopt
+                  return; // pzopt
+               } // pzopt
+
+               org.lwjgl.util.vector.Matrix4f[] skinTransforms = player.getSkinTransforms(skinningData); // pzopt
+               int matrixFloats = 16; // pzopt
+               if (this.matrixPalette == null || this.matrixPalette.capacity() < skinTransforms.length * 16) { // pzopt
+                  this.matrixPalette = BufferUtils.createFloatBuffer(skinTransforms.length * 16); // pzopt
+               } // pzopt
+
+               this.matrixPalette.clear(); // pzopt
+
+               for (int i = 0; i < skinTransforms.length; i++) { // pzopt
+                  skinTransforms[i].store(this.matrixPalette); // pzopt
+               } // pzopt
+
+               this.matrixPalette.flip(); // pzopt
+               this.matrixPaletteValid = true; // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+
       public void initMatrixPalette() {
          this.animPlayerAngle = Float.NaN;
          this.matrixPaletteValid = false;

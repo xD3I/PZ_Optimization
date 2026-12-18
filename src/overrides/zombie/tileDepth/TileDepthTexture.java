@@ -455,4 +455,129 @@ public final class TileDepthTexture {
 
    public void Reset() {
    }
+
+   /** pzopt: B132 (conditions pass), the texture's bytes by rows: the clamps hold for whole rows, so they are asked a row at a time. Returns whether no texel has a depth. */
+   private boolean pzoptBr132Fill(ByteBuffer out) { // pzopt: b5 writes through the ByteBuffer (b4: MemoryUtil.memPutByte at an address)
+      float[] px = this.pixels; // pzopt
+      int w = this.getWidth(), h = this.getHeight(); // pzopt
+      if (px == null) { // pzopt
+         for (int i = 0, n = w * h; i < n; i++) { // pzopt
+            out.put(i, (byte)0); // pzopt
+         } // pzopt
+         return true; // pzopt
+      } // pzopt
+      boolean clamp = !this.tileset.getName().startsWith("roofs_"); // pzopt
+      float[] ceiling = clamp && pzopt.TileDepthFix.ceilingClamp() ? pzopt.TileDepthFix.brCeilingPlane(w, h) : null; // pzopt
+      float[] floor = null; // pzopt
+      if (clamp) { // pzopt
+         initClampedPixels(); // pzopt
+         floor = s_clampedPixels; // pzopt
+      } // pzopt
+      boolean empty = true; // pzopt
+      for (int y = 0; y < h; y++) { // pzopt
+         float[] f = y < 64 ? floor : null, c = ceiling != null && pzopt.TileDepthFix.brCeilingRow(y, h) ? ceiling : null; // pzopt
+         empty &= f == null && c == null ? pzoptBr132Plain(px, y * w, w, out) : pzoptBr132Clamped(px, y * w, w, f, y * 128, c, out); // pzopt
+      } // pzopt
+      return empty; // pzopt
+   } // pzopt
+
+   private static boolean pzoptBr132Plain(float[] px, int from, int w, ByteBuffer out) { // pzopt
+      boolean empty = true; // pzopt
+      for (int i = from, n = from + w; i < n; i++) { // pzopt
+         float p = px[i]; // pzopt
+         byte b = 0; // pzopt
+         if (!(p < 0.0F)) { // pzopt
+            b = pzoptBr132Byte(p); // pzopt
+            empty &= !(p >= 0.0F); // pzopt
+         } // pzopt
+         out.put(i, b); // pzopt
+      } // pzopt
+      return empty; // pzopt
+   } // pzopt
+
+   private static boolean pzoptBr132Clamped(float[] px, int from, int w, float[] floor, int floorFrom, float[] ceiling, ByteBuffer out) { // pzopt
+      boolean empty = true; // pzopt
+      for (int x = 0; x < w; x++) { // pzopt
+         float p = px[from + x]; // pzopt
+         byte b = 0; // pzopt
+         if (!(p < 0.0F)) { // pzopt
+            if (p >= 0.0F) { // pzopt
+               if (floor != null) { // pzopt
+                  p = PZMath.max(p, floor[floorFrom + x]); // pzopt
+               } // pzopt
+               if (ceiling != null) { // pzopt
+                  p = PZMath.max(p, ceiling[from + x]); // pzopt
+               } // pzopt
+               empty = false; // pzopt
+            } // pzopt
+            b = pzoptBr132Byte(p); // pzopt
+         } // pzopt
+         out.put(from + x, b); // pzopt
+      } // pzopt
+      return empty; // pzopt
+   } // pzopt
+
+   private static byte pzoptBr132Byte(float p) { // pzopt: the game's rounding; a depth never becomes the 0 of no depth
+      return (byte)Math.max((int)Math.floor(PZMath.min(p, 1.0F) * 255.0F) & 0xFF, 1); // pzopt
+   } // pzopt
+
+   private void pzoptBr132_updateGPUTexture() { // pzopt
+      if (this.texture == null) { // pzopt
+         this.texture = new Texture(this.width, this.height, "DEPTH_" + this.getName(), 0); // pzopt
+      } // pzopt
+
+      RenderThread.queueInvokeOnRenderContext(this::pzoptBr132Upload); // pzopt
+   } // pzopt
+
+   private void pzoptBr132Upload() { // pzopt
+      GL11.glBindTexture(3553, Texture.lastTextureID = this.texture.getID()); // pzopt
+      GL11.glTexParameteri(3553, 10241, 9728); // pzopt
+      GL11.glTexParameteri(3553, 10240, 9728); // pzopt
+      ByteBuffer bytes = MemoryUtil.memAlloc(this.getWidth() * this.getHeight()); // pzopt
+      this.empty = this.pzoptBr132Fill(bytes); // pzopt
+      GL11.glTexImage2D(3553, 0, 6403, this.getWidth(), this.getHeight(), 0, 6403, 5121, bytes); // pzopt
+      MemoryUtil.memFree(bytes); // pzopt
+      if (this.tileset != null && !this.tileset.isKeepPixels()) { // pzopt
+         this.pixels = null; // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr132c_updateGPUTexture() { // pzopt: check, a byte at a time as the game does it, against the rows
+      RenderThread.queueInvokeOnRenderContext(this::pzoptBr132Compare); // pzopt
+      this.pzoptStock_updateGPUTexture(); // pzopt
+   } // pzopt
+
+   private void pzoptBr132Compare() { // pzopt
+      int w = this.getWidth(), h = this.getHeight(), bad = 0; // pzopt
+      ByteBuffer ours = MemoryUtil.memAlloc(w * h); // pzopt
+      boolean empty = this.pzoptBr132Fill(ours), stockEmpty = true; // pzopt
+      boolean clamp = !this.tileset.getName().startsWith("roofs_"), ceiling = clamp && pzopt.TileDepthFix.ceilingClamp(); // pzopt
+      for (int y = 0; y < h; y++) { // pzopt
+         for (int x = 0; x < w; x++) { // pzopt
+            float p = this.getPixel(x, y); // pzopt
+            if (p >= 0.0F && y < 64 && clamp) { // pzopt
+               p = this.clampPixelToUpperFloor(x, y, p); // pzopt
+            } // pzopt
+            if (p >= 0.0F && ceiling) { // pzopt
+               p = PZMath.max(p, pzopt.TileDepthFix.underCeiling(x, y, w, h)); // pzopt
+            } // pzopt
+            byte b = 0; // pzopt
+            if (!(p < 0.0F)) { // pzopt
+               int v = (int)Math.floor(PZMath.min(p, 1.0F) * 255.0F) & 0xFF; // pzopt
+               b = (byte)(v == 0 ? 1 : v); // pzopt
+            } // pzopt
+            stockEmpty &= !(p >= 0.0F); // pzopt
+            if (b != ours.get(x + y * w)) { // pzopt
+               bad++; // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+      MemoryUtil.memFree(ours); // pzopt
+      pzopt.Br.check(132, stockEmpty ? -1 : 0, bad != 0 ? bad : empty ? -1 : 0); // pzopt
+   } // pzopt
+
+   private void pzoptStock_updateGPUTexture() { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
 }

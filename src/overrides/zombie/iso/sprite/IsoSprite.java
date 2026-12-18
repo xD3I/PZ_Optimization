@@ -622,6 +622,10 @@ public final class IsoSprite {
       IsoSpriteInstance.add(spriteInstance);
    }
 
+   public boolean pzoptBr113p_hasActiveModel() { // pzopt: B113, no model slot (nearly every sprite): no question to the model manager
+      return this.modelSlot != null && this.modelSlot.active && ModelManager.instance.debugEnableModels && ModelManager.instance.isCreated(); // pzopt
+   } // pzopt
+
    public boolean hasActiveModel() {
       if (!ModelManager.instance.debugEnableModels) {
          return false;
@@ -1126,6 +1130,250 @@ public final class IsoSprite {
       }
    }
 
+   private boolean pzoptBr115_setupTileDepth(IsoObject obj, float x, float y, float z, float z2, boolean drawPixels) { // pzopt: B115, the class chain answered once per object
+      Tiles seamFix2 = pzoptSeamFix2(); // pzopt: tileRecordParallel, null on a recording thread (the game thread sets it around its seam draws)
+      int pzoptBr115K = obj == null ? 5 : obj.pzoptBr115Kind; // pzopt: B115
+      if (pzoptBr115K == 0) { // pzopt: B115
+         pzoptBr115K = pzoptBr115Kind(obj); // pzopt: B115
+         obj.pzoptBr115Kind = (byte)pzoptBr115K; // pzopt: B115
+      } // pzopt: B115
+      if (pzoptBr115K == 1) { // pzopt: B115, a tree
+         return false; // pzopt
+      } // pzopt
+
+      if (pzoptBr115K == 2 && obj.sprite != null && this != obj.sprite) { // pzopt: B115
+         return false; // pzopt
+      } // pzopt
+
+      if (pzoptBr115K == 3 && this != obj.sprite) { // pzopt: B115
+         TileDepthTexture billboardDepthTexture = TileDepthTextureManager.getInstance().getBillboardDepthTexture(); // pzopt
+         if (billboardDepthTexture != null && !billboardDepthTexture.isEmpty()) { // pzopt
+            pzoptTdm().setupTileDepthTexture(this, billboardDepthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            this.startTileDepthShader(obj, x - 0.5F, y - 0.5F, z, z2, drawPixels); // pzopt
+            return true; // pzopt
+         } else { // pzopt
+            return false; // pzopt
+         } // pzopt
+      } else { // pzopt
+         if (pzoptBr115K == 1) { // pzopt: B115, charger / molotov / item / giblets / character (and a tree, gone above)
+            return false; // pzopt
+         } // pzopt
+
+         if (pzoptBr115K == 4 && this.texture != null && this.texture.getName() != null && this.texture.getName().startsWith("Item_")) { // pzopt
+            return false; // pzopt
+         } // pzopt
+
+
+         if (this.depthTexture != null && !this.depthTexture.isEmpty()) { // pzopt
+            if (seamFix2 == null) { // pzopt
+               pzoptTdm().setupTileDepthTexture(this, this.depthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            } else if (seamFix2 == Tiles.FloorSouthOneThird // pzopt
+               || seamFix2 == Tiles.FloorEastOneThird // pzopt
+               || seamFix2 == Tiles.FloorSouthTwoThirds // pzopt
+               || seamFix2 == Tiles.FloorEastTwoThirds) { // pzopt
+               pzoptTsm().setupFloorDepth(this, seamFix2, this.depthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            } else if (seamFix2 == Tiles.FloorSouth || seamFix2 == Tiles.FloorEast) { // pzopt
+               pzoptTsm().setupFloorDepth(this, seamFix2, this.depthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            } // pzopt
+
+            this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+            return true; // pzopt
+         } else if (!this.getProperties().has(IsoFlagType.solidfloor) && !this.getProperties().has(IsoFlagType.FloorOverlay) && this.renderLayer != 1) { // pzopt
+            TileDepthTexture objectDepthTexture = this.getParentSpriteDepthTextureToUse(obj); // pzopt
+            if (objectDepthTexture != null) { // pzopt
+               pzoptTdm().setupTileDepthTexture(this, objectDepthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+               this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+               return true; // pzopt
+            } // pzopt
+
+            if (!this.getProperties().has(IsoFlagType.windowN) && (!(obj instanceof IsoWindow) || !obj.getSprite().getProperties().has(IsoFlagType.windowN))) { // pzopt
+               if (!this.getProperties().has(IsoFlagType.windowW) && (!(obj instanceof IsoWindow) || !obj.getSprite().getProperties().has(IsoFlagType.windowW)) // pzopt
+                  ) // pzopt
+                { // pzopt
+                  if (this.getProperties().has(IsoFlagType.WallOverlay) && this.getProperties().has(IsoFlagType.attachedW)) { // pzopt
+                     pzoptTdm().setupWallDepth(this, IsoDirections.W); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+                     this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+                     return true; // pzopt
+                  } else if (this.getProperties().has(IsoFlagType.WallOverlay) && this.getProperties().has(IsoFlagType.attachedN)) { // pzopt
+                     pzoptTdm().setupWallDepth(this, IsoDirections.N); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+                     this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+                     return true; // pzopt
+                  } else if (obj instanceof IsoFireplace fireplace // pzopt
+                     && fireplace.isFireSpriteUsingOurDepthTexture() // pzopt
+                     && obj.sprite != null // pzopt
+                     && this != obj.sprite // pzopt
+                     && obj.sprite.depthTexture != null) { // pzopt
+                     pzoptTdm().setupTileDepthTexture(this, obj.sprite.depthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+                     this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+                     return true; // pzopt
+                  } else { // pzopt
+                     TileDepthTexture defaultDepthTexture = TileDepthTextureManager.getInstance().getDefaultDepthTexture(); // pzopt
+                     if (defaultDepthTexture != null && !defaultDepthTexture.isEmpty()) { // pzopt
+                        pzoptTdm().setupTileDepthTexture(this, defaultDepthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+                        this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+                        return true; // pzopt
+                     } else { // pzopt
+                        return false; // pzopt
+                     } // pzopt
+                  } // pzopt
+               } else { // pzopt
+                  pzoptTdm().setupWallDepth(this, IsoDirections.W); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+                  this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+                  return true; // pzopt
+               } // pzopt
+            } else { // pzopt
+               pzoptTdm().setupWallDepth(this, IsoDirections.N); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+               this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+               return true; // pzopt
+            } // pzopt
+         } else { // pzopt
+            if (seamFix2 == null) { // pzopt
+               pzoptTdm().setupFloorDepth(this); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            } else { // pzopt
+               pzoptTsm().setupFloorDepth(this, seamFix2); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            } // pzopt
+
+            this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+            return true; // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
+   private boolean pzoptBr115c_setupTileDepth(IsoObject obj, float x, float y, float z, float z2, boolean drawPixels) { // pzopt: B115, the class chain answered once per object
+      Tiles seamFix2 = pzoptSeamFix2(); // pzopt: tileRecordParallel, null on a recording thread (the game thread sets it around its seam draws)
+      int pzoptBr115K = obj == null ? 5 : obj.pzoptBr115Kind; // pzopt: B115
+      if (pzoptBr115K == 0) { // pzopt: B115
+         pzoptBr115K = pzoptBr115Kind(obj); // pzopt: B115
+         obj.pzoptBr115Kind = (byte)pzoptBr115K; // pzopt: B115
+      } // pzopt: B115
+      pzopt.Br.check(115, pzoptBr115Kind(obj), pzoptBr115K); // pzopt: B115, check form
+      if (pzoptBr115K == 1) { // pzopt: B115, a tree
+         return false; // pzopt
+      } // pzopt
+
+      if (pzoptBr115K == 2 && obj.sprite != null && this != obj.sprite) { // pzopt: B115
+         return false; // pzopt
+      } // pzopt
+
+      if (pzoptBr115K == 3 && this != obj.sprite) { // pzopt: B115
+         TileDepthTexture billboardDepthTexture = TileDepthTextureManager.getInstance().getBillboardDepthTexture(); // pzopt
+         if (billboardDepthTexture != null && !billboardDepthTexture.isEmpty()) { // pzopt
+            pzoptTdm().setupTileDepthTexture(this, billboardDepthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            this.startTileDepthShader(obj, x - 0.5F, y - 0.5F, z, z2, drawPixels); // pzopt
+            return true; // pzopt
+         } else { // pzopt
+            return false; // pzopt
+         } // pzopt
+      } else { // pzopt
+         if (pzoptBr115K == 1) { // pzopt: B115, charger / molotov / item / giblets / character (and a tree, gone above)
+            return false; // pzopt
+         } // pzopt
+
+         if (pzoptBr115K == 4 && this.texture != null && this.texture.getName() != null && this.texture.getName().startsWith("Item_")) { // pzopt
+            return false; // pzopt
+         } // pzopt
+
+
+         if (this.depthTexture != null && !this.depthTexture.isEmpty()) { // pzopt
+            if (seamFix2 == null) { // pzopt
+               pzoptTdm().setupTileDepthTexture(this, this.depthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            } else if (seamFix2 == Tiles.FloorSouthOneThird // pzopt
+               || seamFix2 == Tiles.FloorEastOneThird // pzopt
+               || seamFix2 == Tiles.FloorSouthTwoThirds // pzopt
+               || seamFix2 == Tiles.FloorEastTwoThirds) { // pzopt
+               pzoptTsm().setupFloorDepth(this, seamFix2, this.depthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            } else if (seamFix2 == Tiles.FloorSouth || seamFix2 == Tiles.FloorEast) { // pzopt
+               pzoptTsm().setupFloorDepth(this, seamFix2, this.depthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            } // pzopt
+
+            this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+            return true; // pzopt
+         } else if (!this.getProperties().has(IsoFlagType.solidfloor) && !this.getProperties().has(IsoFlagType.FloorOverlay) && this.renderLayer != 1) { // pzopt
+            TileDepthTexture objectDepthTexture = this.getParentSpriteDepthTextureToUse(obj); // pzopt
+            if (objectDepthTexture != null) { // pzopt
+               pzoptTdm().setupTileDepthTexture(this, objectDepthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+               this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+               return true; // pzopt
+            } // pzopt
+
+            if (!this.getProperties().has(IsoFlagType.windowN) && (!(obj instanceof IsoWindow) || !obj.getSprite().getProperties().has(IsoFlagType.windowN))) { // pzopt
+               if (!this.getProperties().has(IsoFlagType.windowW) && (!(obj instanceof IsoWindow) || !obj.getSprite().getProperties().has(IsoFlagType.windowW)) // pzopt
+                  ) // pzopt
+                { // pzopt
+                  if (this.getProperties().has(IsoFlagType.WallOverlay) && this.getProperties().has(IsoFlagType.attachedW)) { // pzopt
+                     pzoptTdm().setupWallDepth(this, IsoDirections.W); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+                     this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+                     return true; // pzopt
+                  } else if (this.getProperties().has(IsoFlagType.WallOverlay) && this.getProperties().has(IsoFlagType.attachedN)) { // pzopt
+                     pzoptTdm().setupWallDepth(this, IsoDirections.N); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+                     this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+                     return true; // pzopt
+                  } else if (obj instanceof IsoFireplace fireplace // pzopt
+                     && fireplace.isFireSpriteUsingOurDepthTexture() // pzopt
+                     && obj.sprite != null // pzopt
+                     && this != obj.sprite // pzopt
+                     && obj.sprite.depthTexture != null) { // pzopt
+                     pzoptTdm().setupTileDepthTexture(this, obj.sprite.depthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+                     this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+                     return true; // pzopt
+                  } else { // pzopt
+                     TileDepthTexture defaultDepthTexture = TileDepthTextureManager.getInstance().getDefaultDepthTexture(); // pzopt
+                     if (defaultDepthTexture != null && !defaultDepthTexture.isEmpty()) { // pzopt
+                        pzoptTdm().setupTileDepthTexture(this, defaultDepthTexture); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+                        this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+                        return true; // pzopt
+                     } else { // pzopt
+                        return false; // pzopt
+                     } // pzopt
+                  } // pzopt
+               } else { // pzopt
+                  pzoptTdm().setupWallDepth(this, IsoDirections.W); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+                  this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+                  return true; // pzopt
+               } // pzopt
+            } else { // pzopt
+               pzoptTdm().setupWallDepth(this, IsoDirections.N); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+               this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+               return true; // pzopt
+            } // pzopt
+         } else { // pzopt
+            if (seamFix2 == null) { // pzopt
+               pzoptTdm().setupFloorDepth(this); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            } else { // pzopt
+               pzoptTsm().setupFloorDepth(this, seamFix2); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            } // pzopt
+
+            this.startTileDepthShader(obj, x, y, z, z2, drawPixels); // pzopt
+            return true; // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
+   private static int pzoptBr115Kind(IsoObject obj) { // pzopt: B115, setupTileDepth's instanceof chain in its order
+      if (obj == null) { // pzopt
+         return 5; // pzopt
+      } // pzopt
+      if (obj instanceof IsoTree) { // pzopt
+         return 1; // pzopt
+      } // pzopt
+      if (obj instanceof IsoBarbecue) { // pzopt
+         return 2; // pzopt
+      } // pzopt
+      if (obj instanceof IsoFire) { // pzopt
+         return 3; // pzopt
+      } // pzopt
+      if (obj instanceof IsoCarBatteryCharger || obj instanceof IsoMolotovCocktail) { // pzopt
+         return 1; // pzopt
+      } // pzopt
+      if (obj instanceof IsoTrap) { // pzopt
+         return 4; // pzopt
+      } // pzopt
+      if (obj instanceof IsoWorldInventoryObject || obj instanceof IsoZombieGiblets || obj instanceof IsoGameCharacter) { // pzopt
+         return 1; // pzopt
+      } // pzopt
+      return 5; // pzopt
+   } // pzopt
+
    private boolean setupTileDepth(IsoObject obj, float x, float y, float z, float z2, boolean drawPixels) {
       Tiles seamFix2 = pzoptSeamFix2(); // pzopt: tileRecordParallel, null on a recording thread (the game thread sets it around its seam draws)
       if (obj instanceof IsoTree) {
@@ -1278,6 +1526,220 @@ public final class IsoSprite {
          return true;
       }
    }
+
+   private void pzoptBr116_startTileDepthShader(IsoObject obj, float x, float y, float z, float z2, boolean drawPixels) { // pzopt: B116, the square depths of the last draw of the object when the inputs are the same
+      Tiles seamFix2 = pzoptSeamFix2(); // pzopt: tileRecordParallel, null on a recording thread (the game thread sets it around its seam draws)
+      if (FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+         int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+         PlayerCamera camera = IsoCamera.cameras[playerIndex]; // pzopt
+         x += camera.fixJigglyModelsSquareX; // pzopt
+         y += camera.fixJigglyModelsSquareY; // pzopt
+      } // pzopt
+
+      int chunksPerWidth = 8; // pzopt
+      int pzoptBr116Cx = PZMath.fastfloor(IsoCamera.frameState.camCharacterX); // pzopt: B116
+      int pzoptBr116Cy = PZMath.fastfloor(IsoCamera.frameState.camCharacterY); // pzopt: B116
+      int pzoptBr116X = Float.floatToRawIntBits(x); // pzopt: B116
+      int pzoptBr116Y = Float.floatToRawIntBits(y); // pzopt: B116
+      int pzoptBr116Z = Float.floatToRawIntBits(z); // pzopt: B116
+      pzopt.BrDepth pzoptBr116M = obj == null ? null : obj.pzoptBr116; // pzopt: B116
+      float farDepthZ; // pzopt: B116
+      float frontDepthZ; // pzopt: B116
+      if (pzoptBr116M != null && pzoptBr116M.cx == pzoptBr116Cx && pzoptBr116M.cy == pzoptBr116Cy && pzoptBr116M.x == pzoptBr116X // pzopt: B116
+         && pzoptBr116M.y == pzoptBr116Y && pzoptBr116M.z == pzoptBr116Z) { // pzopt: B116
+         farDepthZ = pzoptBr116M.far; // pzopt: B116
+         frontDepthZ = pzoptBr116M.front; // pzopt: B116
+      } else { // pzopt: B116
+         farDepthZ = IsoDepthHelper.getSquareDepthData(pzoptBr116Cx, pzoptBr116Cy, x, y, z).depthStart; // pzopt: B116
+         float zPlusOne = z + 1.0F; // pzopt: B116
+         frontDepthZ = IsoDepthHelper.getSquareDepthData(pzoptBr116Cx, pzoptBr116Cy, x + 1.0F, y + 1.0F, zPlusOne).depthStart; // pzopt: B116
+         if (obj != null) obj.pzoptBr116 = new pzopt.BrDepth(pzoptBr116Cx, pzoptBr116Cy, pzoptBr116X, pzoptBr116Y, pzoptBr116Z, farDepthZ, frontDepthZ); // pzopt: B116
+      } // pzopt: B116
+      if (z != z2) { // pzopt
+         farDepthZ -= (z2 - z) * 0.0028867084F; // pzopt
+         frontDepthZ -= (z2 - z) * 0.0028867084F; // pzopt
+      } // pzopt
+
+      if (FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+         IndieGL.glDepthMask(false); // pzopt
+         IndieGL.enableDepthTest(); // pzopt
+         IndieGL.glDepthFunc(515); // pzopt
+         if (FBORenderCell.pzoptHighlightRendering()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+            frontDepthZ -= 5.0E-5F; // pzopt
+            farDepthZ -= 5.0E-5F; // pzopt
+         } else if (FBORenderCell.pzoptAnimatedAttachments() // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+            && obj != null // pzopt
+            && obj.getOnOverlay() != null // pzopt
+            && this == obj.getOnOverlay().getParentSprite()) { // pzopt
+            frontDepthZ -= 5.0E-5F; // pzopt
+            farDepthZ -= 5.0E-5F; // pzopt
+         } else if (obj instanceof IsoFireplace && this != obj.getSprite()) { // pzopt
+            frontDepthZ -= 5.0E-5F; // pzopt
+            farDepthZ -= 5.0E-5F; // pzopt
+         } else if (obj != null && obj.renderSquareOverride != null && obj.renderDepthAdjust != 0.0F && pzopt.Config.JOINED_ROOF_FRONT && pzopt.Overrides.enabled()) { // pzopt: joinedRoofFront
+            frontDepthZ -= 5.0E-5F; // pzopt: the joined roof tile drawn per frame over its own baked copy (stock applies its
+            farDepthZ -= 5.0E-5F; // pzopt: renderDepthAdjust in the bake only: an exact tie, won row by row as the camera stepped)
+         } // pzopt
+      } else { // pzopt
+         int chunkX = PZMath.fastfloor(x / 8.0F); // pzopt
+         int chunkY = PZMath.fastfloor(y / 8.0F); // pzopt
+         int level = PZMath.fastfloor(z); // pzopt
+         if (obj != null && obj.renderSquareOverride != null) { // pzopt
+            chunkX = obj.renderSquareOverride.chunk.wx; // pzopt
+            chunkY = obj.renderSquareOverride.chunk.wy; // pzopt
+            level = obj.renderSquareOverride.z; // pzopt
+         } else if (obj != null && obj.renderSquareOverride2 != null) { // pzopt
+            chunkX = PZMath.fastfloor(obj.square.x / 8.0F); // pzopt
+            chunkY = PZMath.fastfloor(obj.square.y / 8.0F); // pzopt
+         } // pzopt
+
+         Results resultFar = IsoDepthHelper.getChunkDepthData( // pzopt
+            PZMath.fastfloor(IsoCamera.frameState.camCharacterX / 8.0F), PZMath.fastfloor(IsoCamera.frameState.camCharacterY / 8.0F), chunkX, chunkY, level // pzopt
+         ); // pzopt
+         float chunkDepth = resultFar.depthStart; // pzopt
+         if (obj != null && obj.renderDepthAdjust != 0.0F) { // pzopt
+            chunkDepth += obj.renderDepthAdjust; // pzopt
+         } // pzopt
+
+         farDepthZ -= chunkDepth; // pzopt
+         frontDepthZ -= chunkDepth; // pzopt
+      } // pzopt
+
+      float zDepthBlendZ = frontDepthZ; // pzopt
+      float zDepthBlendToZ = farDepthZ; // pzopt
+      if (seamFix2 != null) { // pzopt
+         TileSeamShader shader = SceneShaderStore.tileSeamShader; // pzopt
+         if (pzopt.GroundBake.FLOOR_ON) shader = pzopt.GroundBake.seamShader(shader, obj); // pzopt: ground and grass, a natural border floor's seam strip through the variant (its own uniform locations below)
+         ShaderUniformSetter uniforms = ShaderUniformSetter.uniform1f(shader, "zDepth", frontDepthZ); // pzopt
+         uniforms.setNext(ShaderUniformSetter.uniform1i(shader, "drawPixels", drawPixels ? 1 : 0)) // pzopt
+            .setNext(ShaderUniformSetter.uniform1f(shader, "zDepthBlendZ", zDepthBlendZ)) // pzopt
+            .setNext(ShaderUniformSetter.uniform1f(shader, "zDepthBlendToZ", zDepthBlendToZ)); // pzopt
+         IndieGL.StartShader(shader.getID(), uniforms); // pzopt: the program chosen above (stock: SceneShaderStore.tileSeamShader)
+      } else { // pzopt
+         TileDepthShader shader = SceneShaderStore.tileDepthShader; // pzopt
+         if ((this.depthFlags & 4) != 0) { // pzopt
+            shader = SceneShaderStore.opaqueDepthShader; // pzopt
+         } // pzopt
+
+         if (pzopt.GroundBake.FLOOR_ON) shader = pzopt.GroundBake.shader(shader, this, obj != null && this != obj.sprite); // pzopt: ground and grass, a natural floor's variant (its own uniform locations below)
+         if (pzopt.TileBatch.start(shader.getID(), zDepthBlendZ, zDepthBlendToZ)) { // pzopt: tileVertexDepth, the depth pair goes with the tile's vertices; consecutive tiles share one draw
+            return; // pzopt
+         } // pzopt
+         ShaderUniformSetter uniforms = ShaderUniformSetter.uniform1f(shader, "zDepth", frontDepthZ); // pzopt
+         uniforms.setNext(ShaderUniformSetter.uniform1i(shader, "drawPixels", drawPixels ? 1 : 0)) // pzopt
+            .setNext(ShaderUniformSetter.uniform1f(shader, "zDepthBlendZ", zDepthBlendZ)) // pzopt
+            .setNext(ShaderUniformSetter.uniform1f(shader, "zDepthBlendToZ", zDepthBlendToZ)); // pzopt
+         IndieGL.StartShader(shader.getID(), uniforms); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr116c_startTileDepthShader(IsoObject obj, float x, float y, float z, float z2, boolean drawPixels) { // pzopt: B116, the square depths of the last draw of the object when the inputs are the same
+      Tiles seamFix2 = pzoptSeamFix2(); // pzopt: tileRecordParallel, null on a recording thread (the game thread sets it around its seam draws)
+      if (FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+         int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+         PlayerCamera camera = IsoCamera.cameras[playerIndex]; // pzopt
+         x += camera.fixJigglyModelsSquareX; // pzopt
+         y += camera.fixJigglyModelsSquareY; // pzopt
+      } // pzopt
+
+      int chunksPerWidth = 8; // pzopt
+      int pzoptBr116Cx = PZMath.fastfloor(IsoCamera.frameState.camCharacterX); // pzopt: B116
+      int pzoptBr116Cy = PZMath.fastfloor(IsoCamera.frameState.camCharacterY); // pzopt: B116
+      int pzoptBr116X = Float.floatToRawIntBits(x); // pzopt: B116
+      int pzoptBr116Y = Float.floatToRawIntBits(y); // pzopt: B116
+      int pzoptBr116Z = Float.floatToRawIntBits(z); // pzopt: B116
+      pzopt.BrDepth pzoptBr116M = obj == null ? null : obj.pzoptBr116; // pzopt: B116
+      float farDepthZ; // pzopt: B116
+      float frontDepthZ; // pzopt: B116
+      if (pzoptBr116M != null && pzoptBr116M.cx == pzoptBr116Cx && pzoptBr116M.cy == pzoptBr116Cy && pzoptBr116M.x == pzoptBr116X // pzopt: B116
+         && pzoptBr116M.y == pzoptBr116Y && pzoptBr116M.z == pzoptBr116Z) { // pzopt: B116
+         farDepthZ = pzoptBr116M.far; // pzopt: B116
+         frontDepthZ = pzoptBr116M.front; // pzopt: B116
+         pzopt.Br.check(116, IsoDepthHelper.getSquareDepthData(pzoptBr116Cx, pzoptBr116Cy, x, y, z).depthStart, farDepthZ); // pzopt: B116, check form
+         pzopt.Br.check(116, IsoDepthHelper.getSquareDepthData(pzoptBr116Cx, pzoptBr116Cy, x + 1.0F, y + 1.0F, z + 1.0F).depthStart, frontDepthZ); // pzopt: B116, check form
+      } else { // pzopt: B116
+         farDepthZ = IsoDepthHelper.getSquareDepthData(pzoptBr116Cx, pzoptBr116Cy, x, y, z).depthStart; // pzopt: B116
+         float zPlusOne = z + 1.0F; // pzopt: B116
+         frontDepthZ = IsoDepthHelper.getSquareDepthData(pzoptBr116Cx, pzoptBr116Cy, x + 1.0F, y + 1.0F, zPlusOne).depthStart; // pzopt: B116
+         if (obj != null) obj.pzoptBr116 = new pzopt.BrDepth(pzoptBr116Cx, pzoptBr116Cy, pzoptBr116X, pzoptBr116Y, pzoptBr116Z, farDepthZ, frontDepthZ); // pzopt: B116
+      } // pzopt: B116
+      if (z != z2) { // pzopt
+         farDepthZ -= (z2 - z) * 0.0028867084F; // pzopt
+         frontDepthZ -= (z2 - z) * 0.0028867084F; // pzopt
+      } // pzopt
+
+      if (FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+         IndieGL.glDepthMask(false); // pzopt
+         IndieGL.enableDepthTest(); // pzopt
+         IndieGL.glDepthFunc(515); // pzopt
+         if (FBORenderCell.pzoptHighlightRendering()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+            frontDepthZ -= 5.0E-5F; // pzopt
+            farDepthZ -= 5.0E-5F; // pzopt
+         } else if (FBORenderCell.pzoptAnimatedAttachments() // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+            && obj != null // pzopt
+            && obj.getOnOverlay() != null // pzopt
+            && this == obj.getOnOverlay().getParentSprite()) { // pzopt
+            frontDepthZ -= 5.0E-5F; // pzopt
+            farDepthZ -= 5.0E-5F; // pzopt
+         } else if (obj instanceof IsoFireplace && this != obj.getSprite()) { // pzopt
+            frontDepthZ -= 5.0E-5F; // pzopt
+            farDepthZ -= 5.0E-5F; // pzopt
+         } else if (obj != null && obj.renderSquareOverride != null && obj.renderDepthAdjust != 0.0F && pzopt.Config.JOINED_ROOF_FRONT && pzopt.Overrides.enabled()) { // pzopt: joinedRoofFront
+            frontDepthZ -= 5.0E-5F; // pzopt: the joined roof tile drawn per frame over its own baked copy (stock applies its
+            farDepthZ -= 5.0E-5F; // pzopt: renderDepthAdjust in the bake only: an exact tie, won row by row as the camera stepped)
+         } // pzopt
+      } else { // pzopt
+         int chunkX = PZMath.fastfloor(x / 8.0F); // pzopt
+         int chunkY = PZMath.fastfloor(y / 8.0F); // pzopt
+         int level = PZMath.fastfloor(z); // pzopt
+         if (obj != null && obj.renderSquareOverride != null) { // pzopt
+            chunkX = obj.renderSquareOverride.chunk.wx; // pzopt
+            chunkY = obj.renderSquareOverride.chunk.wy; // pzopt
+            level = obj.renderSquareOverride.z; // pzopt
+         } else if (obj != null && obj.renderSquareOverride2 != null) { // pzopt
+            chunkX = PZMath.fastfloor(obj.square.x / 8.0F); // pzopt
+            chunkY = PZMath.fastfloor(obj.square.y / 8.0F); // pzopt
+         } // pzopt
+
+         Results resultFar = IsoDepthHelper.getChunkDepthData( // pzopt
+            PZMath.fastfloor(IsoCamera.frameState.camCharacterX / 8.0F), PZMath.fastfloor(IsoCamera.frameState.camCharacterY / 8.0F), chunkX, chunkY, level // pzopt
+         ); // pzopt
+         float chunkDepth = resultFar.depthStart; // pzopt
+         if (obj != null && obj.renderDepthAdjust != 0.0F) { // pzopt
+            chunkDepth += obj.renderDepthAdjust; // pzopt
+         } // pzopt
+
+         farDepthZ -= chunkDepth; // pzopt
+         frontDepthZ -= chunkDepth; // pzopt
+      } // pzopt
+
+      float zDepthBlendZ = frontDepthZ; // pzopt
+      float zDepthBlendToZ = farDepthZ; // pzopt
+      if (seamFix2 != null) { // pzopt
+         TileSeamShader shader = SceneShaderStore.tileSeamShader; // pzopt
+         if (pzopt.GroundBake.FLOOR_ON) shader = pzopt.GroundBake.seamShader(shader, obj); // pzopt: ground and grass, a natural border floor's seam strip through the variant (its own uniform locations below)
+         ShaderUniformSetter uniforms = ShaderUniformSetter.uniform1f(shader, "zDepth", frontDepthZ); // pzopt
+         uniforms.setNext(ShaderUniformSetter.uniform1i(shader, "drawPixels", drawPixels ? 1 : 0)) // pzopt
+            .setNext(ShaderUniformSetter.uniform1f(shader, "zDepthBlendZ", zDepthBlendZ)) // pzopt
+            .setNext(ShaderUniformSetter.uniform1f(shader, "zDepthBlendToZ", zDepthBlendToZ)); // pzopt
+         IndieGL.StartShader(shader.getID(), uniforms); // pzopt: the program chosen above (stock: SceneShaderStore.tileSeamShader)
+      } else { // pzopt
+         TileDepthShader shader = SceneShaderStore.tileDepthShader; // pzopt
+         if ((this.depthFlags & 4) != 0) { // pzopt
+            shader = SceneShaderStore.opaqueDepthShader; // pzopt
+         } // pzopt
+
+         if (pzopt.GroundBake.FLOOR_ON) shader = pzopt.GroundBake.shader(shader, this, obj != null && this != obj.sprite); // pzopt: ground and grass, a natural floor's variant (its own uniform locations below)
+         if (pzopt.TileBatch.start(shader.getID(), zDepthBlendZ, zDepthBlendToZ)) { // pzopt: tileVertexDepth, the depth pair goes with the tile's vertices; consecutive tiles share one draw
+            return; // pzopt
+         } // pzopt
+         ShaderUniformSetter uniforms = ShaderUniformSetter.uniform1f(shader, "zDepth", frontDepthZ); // pzopt
+         uniforms.setNext(ShaderUniformSetter.uniform1i(shader, "drawPixels", drawPixels ? 1 : 0)) // pzopt
+            .setNext(ShaderUniformSetter.uniform1f(shader, "zDepthBlendZ", zDepthBlendZ)) // pzopt
+            .setNext(ShaderUniformSetter.uniform1f(shader, "zDepthBlendToZ", zDepthBlendToZ)); // pzopt
+         IndieGL.StartShader(shader.getID(), uniforms); // pzopt
+      } // pzopt
+   } // pzopt
 
    private void startTileDepthShader(IsoObject obj, float x, float y, float z, float z2, boolean drawPixels) {
       Tiles seamFix2 = pzoptSeamFix2(); // pzopt: tileRecordParallel, null on a recording thread (the game thread sets it around its seam draws)
@@ -1522,6 +1984,317 @@ public final class IsoSprite {
       return frame;
    }
 
+   private static int pzoptBr117Cls(IsoObject obj) { // pzopt: B117, the class bits (null: 1)
+      if (obj == null) { // pzopt
+         return 1; // pzopt
+      } // pzopt
+      int c = obj.pzoptBr117Cls; // pzopt
+      if (c == 0) { // pzopt
+         c = pzoptBr117Now(obj); // pzopt
+         obj.pzoptBr117Cls = (byte)c; // pzopt
+      } // pzopt
+      return c; // pzopt
+   } // pzopt
+
+   private static int pzoptBr117Now(IsoObject obj) { // pzopt: B117
+      int c = 1; // pzopt
+      if (obj instanceof IsoMovingObject) c |= 2; // pzopt
+      if (obj instanceof IsoTree) c |= 4; // pzopt
+      if (obj instanceof IsoCarBatteryCharger || obj instanceof IsoTrap || obj instanceof IsoWorldInventoryObject) c |= 8; // pzopt
+      return c; // pzopt
+   } // pzopt
+
+   private void pzoptBr117_prepareToRenderSprite( // pzopt: B117, the class tests from bits kept on the object
+      IsoSpriteInstance inst, // pzopt
+      IsoObject obj, // pzopt
+      float x, // pzopt
+      float y, // pzopt
+      float z, // pzopt
+      IsoDirections dir, // pzopt
+      float offsetX, // pzopt
+      float offsetY, // pzopt
+      boolean bDoRenderPrep, // pzopt
+      int frame, // pzopt
+      Vector3 spritePos // pzopt
+   ) { // pzopt
+      int pzoptBr117C = pzoptBr117Cls(obj); // pzopt: B117
+      ColorInfo info = pzoptInfo(); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+      float ox = x; // pzopt
+      float oy = y; // pzopt
+      float pzoptAlpha = Float.NaN; // pzopt: tileRecordParallel, a recording thread's alpha for this draw (the instance is often the sprite's shared def)
+      if (bDoRenderPrep) { // pzopt
+         if (pzopt.DrawRecorder.recording && pzopt.DrawRecorder.currentRecorder() != null) { // pzopt
+            pzoptAlpha = pzoptPrepAlpha(inst, obj); // pzopt: renderprep's result without writing the shared instance
+         } else // pzopt
+         inst.renderprep(obj); // pzopt
+      } // pzopt
+
+      float sx = 0.0F; // pzopt
+      float sy = 0.0F; // pzopt
+      if (globalOffsetX == -1.0F) { // pzopt
+         globalOffsetX = -IsoCamera.frameState.offX; // pzopt
+         globalOffsetY = -IsoCamera.frameState.offY; // pzopt
+      } // pzopt
+
+      float goX = globalOffsetX; // pzopt
+      float goY = globalOffsetY; // pzopt
+      if (FBORenderCell.pzoptCaching()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+         goX = pzopt.BakeRecord.xOffset(); // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
+         goY = pzopt.BakeRecord.yOffset(); // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
+         x = PZMath.coordmodulof(x, 8); // pzopt
+         y = PZMath.coordmodulof(y, 8); // pzopt
+         if (obj != null && obj.getSquare() != obj.getRenderSquare()) { // pzopt
+            x = ox - obj.getRenderSquare().chunk.wx * 8; // pzopt
+            y = oy - obj.getRenderSquare().chunk.wy * 8; // pzopt
+         } else if (obj != null && obj.renderSquareOverride2 != null) { // pzopt
+            x = ox - obj.getSquare().chunk.wx * 8; // pzopt
+            y = oy - obj.getSquare().chunk.wy * 8; // pzopt
+         } // pzopt
+
+         if (obj != null) { // pzopt
+            obj.sx = 0.0F; // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (obj == null || obj.sx == 0.0F || (pzoptBr117C & 2) != 0) { // pzopt: B117
+         sx = IsoUtils.XToScreen(x + inst.offX, y + inst.offY, z + inst.offZ, 0); // pzopt
+         sy = IsoUtils.YToScreen(x + inst.offX, y + inst.offY, z + inst.offZ, 0); // pzopt
+         sx -= offsetX; // pzopt
+         sy -= offsetY; // pzopt
+         if (obj != null) { // pzopt
+            obj.sx = sx; // pzopt
+            obj.sy = sy; // pzopt
+         } // pzopt
+
+         sx += goX; // pzopt
+         sy += goY; // pzopt
+         sx += this.soffX; // pzopt
+         sy += this.soffY; // pzopt
+      } else if (obj != null) { // pzopt
+         sx = obj.sx + goX; // pzopt
+         sy = obj.sy + goY; // pzopt
+         sx += this.soffX; // pzopt
+         sy += this.soffY; // pzopt
+      } else { // pzopt
+         sx += goX; // pzopt
+         sy += goY; // pzopt
+         sx += this.soffX; // pzopt
+         sy += this.soffY; // pzopt
+      } // pzopt
+
+      if (!FBORenderCell.pzoptCaching()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+         int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+         float zoom = IsoCamera.frameState.zoom; // pzopt
+         sx += IsoCamera.cameras[playerIndex].fixJigglyModelsX * zoom; // pzopt
+         sy += IsoCamera.cameras[playerIndex].fixJigglyModelsY * zoom; // pzopt
+      } // pzopt
+
+      if ((pzoptBr117C & 2) != 0) { // pzopt: B117
+         Texture texture1 = this.getTextureForFrame(frame, dir, obj.isUseSnowSprite()); // pzopt
+         sx -= texture1.getWidthOrig() / 2.0F * inst.getScaleX(); // pzopt
+         sy -= texture1.getHeightOrig() * inst.getScaleY(); // pzopt
+      } // pzopt
+
+      if (bDoRenderPrep) { // pzopt
+         if (inst.tintr != 1.0F || inst.tintg != 1.0F || inst.tintb != 1.0F) { // pzopt
+            info.r = info.r * inst.tintr; // pzopt
+            info.g = info.g * inst.tintg; // pzopt
+            info.b = info.b * inst.tintb; // pzopt
+         } // pzopt
+
+         info.a = Float.isNaN(pzoptAlpha) ? inst.alpha : pzoptAlpha; // pzopt: tileRecordParallel
+         if (inst.multiplyObjectAlpha && obj != null) { // pzopt
+            info.a = info.a * obj.getAlpha(IsoCamera.frameState.playerIndex); // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (this.tintMod.r != 1.0F || this.tintMod.g != 1.0F || this.tintMod.b != 1.0F) { // pzopt
+         info.r = info.r * this.tintMod.r; // pzopt
+         info.g = info.g * this.tintMod.g; // pzopt
+         info.b = info.b * this.tintMod.b; // pzopt
+      } // pzopt
+
+      if (!WeatherFxMask.isRenderingMask() && !FBORenderCell.pzoptGhostTileRendering()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+         float sz = calculateDepth(x, y, z); // pzopt
+         if ((pzoptBr117C & 4) != 0) { // pzopt: B117
+            sz = calculateDepth(x + 0.99F, y + 0.99F, z); // pzopt
+            if (!FBORenderCell.pzoptTranslucentOnly() && obj.getSquare() != obj.getRenderSquare()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+               int chunksPerWidth = 8; // pzopt
+               sz = IsoDepthHelper.getSquareDepthData( // pzopt
+                     PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), ox + 0.99F, oy + 0.99F, z // pzopt
+                  ) // pzopt
+                  .depthStart; // pzopt
+               sz -= IsoDepthHelper.getChunkDepthData( // pzopt
+                     PZMath.fastfloor(IsoCamera.frameState.camCharacterX / 8.0F), // pzopt
+                     PZMath.fastfloor(IsoCamera.frameState.camCharacterY / 8.0F), // pzopt
+                     PZMath.fastfloor(obj.getRenderSquare().x / 8.0F), // pzopt
+                     PZMath.fastfloor(obj.getRenderSquare().y / 8.0F), // pzopt
+                     PZMath.fastfloor(z) // pzopt
+                  ) // pzopt
+                  .depthStart; // pzopt
+            } // pzopt
+         } // pzopt
+
+         if (obj != null && obj.square != null && obj.square.getWater() != null && obj.square.getWater().isValid()) { // pzopt
+            sz = calculateDepth(x + 0.99F, y + 0.99F, z); // pzopt
+         } // pzopt
+
+         if ((pzoptBr117C & 8) != 0) { // pzopt: B117
+            sz = calculateDepth(x + 0.25F, y + 0.25F, z); // pzopt
+         } // pzopt
+
+         spritePos.set(sx, sy, sz); // pzopt
+      } else { // pzopt
+         spritePos.set(sx, sy, 0.0F); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptBr117c_prepareToRenderSprite( // pzopt: B117, the class tests from bits kept on the object
+      IsoSpriteInstance inst, // pzopt
+      IsoObject obj, // pzopt
+      float x, // pzopt
+      float y, // pzopt
+      float z, // pzopt
+      IsoDirections dir, // pzopt
+      float offsetX, // pzopt
+      float offsetY, // pzopt
+      boolean bDoRenderPrep, // pzopt
+      int frame, // pzopt
+      Vector3 spritePos // pzopt
+   ) { // pzopt
+      int pzoptBr117C = pzoptBr117Cls(obj); // pzopt: B117
+      if (obj != null) pzopt.Br.check(117, pzoptBr117Now(obj), pzoptBr117C); // pzopt: B117, check form
+      ColorInfo info = pzoptInfo(); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+      float ox = x; // pzopt
+      float oy = y; // pzopt
+      float pzoptAlpha = Float.NaN; // pzopt: tileRecordParallel, a recording thread's alpha for this draw (the instance is often the sprite's shared def)
+      if (bDoRenderPrep) { // pzopt
+         if (pzopt.DrawRecorder.recording && pzopt.DrawRecorder.currentRecorder() != null) { // pzopt
+            pzoptAlpha = pzoptPrepAlpha(inst, obj); // pzopt: renderprep's result without writing the shared instance
+         } else // pzopt
+         inst.renderprep(obj); // pzopt
+      } // pzopt
+
+      float sx = 0.0F; // pzopt
+      float sy = 0.0F; // pzopt
+      if (globalOffsetX == -1.0F) { // pzopt
+         globalOffsetX = -IsoCamera.frameState.offX; // pzopt
+         globalOffsetY = -IsoCamera.frameState.offY; // pzopt
+      } // pzopt
+
+      float goX = globalOffsetX; // pzopt
+      float goY = globalOffsetY; // pzopt
+      if (FBORenderCell.pzoptCaching()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+         goX = pzopt.BakeRecord.xOffset(); // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
+         goY = pzopt.BakeRecord.yOffset(); // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
+         x = PZMath.coordmodulof(x, 8); // pzopt
+         y = PZMath.coordmodulof(y, 8); // pzopt
+         if (obj != null && obj.getSquare() != obj.getRenderSquare()) { // pzopt
+            x = ox - obj.getRenderSquare().chunk.wx * 8; // pzopt
+            y = oy - obj.getRenderSquare().chunk.wy * 8; // pzopt
+         } else if (obj != null && obj.renderSquareOverride2 != null) { // pzopt
+            x = ox - obj.getSquare().chunk.wx * 8; // pzopt
+            y = oy - obj.getSquare().chunk.wy * 8; // pzopt
+         } // pzopt
+
+         if (obj != null) { // pzopt
+            obj.sx = 0.0F; // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (obj == null || obj.sx == 0.0F || (pzoptBr117C & 2) != 0) { // pzopt: B117
+         sx = IsoUtils.XToScreen(x + inst.offX, y + inst.offY, z + inst.offZ, 0); // pzopt
+         sy = IsoUtils.YToScreen(x + inst.offX, y + inst.offY, z + inst.offZ, 0); // pzopt
+         sx -= offsetX; // pzopt
+         sy -= offsetY; // pzopt
+         if (obj != null) { // pzopt
+            obj.sx = sx; // pzopt
+            obj.sy = sy; // pzopt
+         } // pzopt
+
+         sx += goX; // pzopt
+         sy += goY; // pzopt
+         sx += this.soffX; // pzopt
+         sy += this.soffY; // pzopt
+      } else if (obj != null) { // pzopt
+         sx = obj.sx + goX; // pzopt
+         sy = obj.sy + goY; // pzopt
+         sx += this.soffX; // pzopt
+         sy += this.soffY; // pzopt
+      } else { // pzopt
+         sx += goX; // pzopt
+         sy += goY; // pzopt
+         sx += this.soffX; // pzopt
+         sy += this.soffY; // pzopt
+      } // pzopt
+
+      if (!FBORenderCell.pzoptCaching()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+         int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+         float zoom = IsoCamera.frameState.zoom; // pzopt
+         sx += IsoCamera.cameras[playerIndex].fixJigglyModelsX * zoom; // pzopt
+         sy += IsoCamera.cameras[playerIndex].fixJigglyModelsY * zoom; // pzopt
+      } // pzopt
+
+      if ((pzoptBr117C & 2) != 0) { // pzopt: B117
+         Texture texture1 = this.getTextureForFrame(frame, dir, obj.isUseSnowSprite()); // pzopt
+         sx -= texture1.getWidthOrig() / 2.0F * inst.getScaleX(); // pzopt
+         sy -= texture1.getHeightOrig() * inst.getScaleY(); // pzopt
+      } // pzopt
+
+      if (bDoRenderPrep) { // pzopt
+         if (inst.tintr != 1.0F || inst.tintg != 1.0F || inst.tintb != 1.0F) { // pzopt
+            info.r = info.r * inst.tintr; // pzopt
+            info.g = info.g * inst.tintg; // pzopt
+            info.b = info.b * inst.tintb; // pzopt
+         } // pzopt
+
+         info.a = Float.isNaN(pzoptAlpha) ? inst.alpha : pzoptAlpha; // pzopt: tileRecordParallel
+         if (inst.multiplyObjectAlpha && obj != null) { // pzopt
+            info.a = info.a * obj.getAlpha(IsoCamera.frameState.playerIndex); // pzopt
+         } // pzopt
+      } // pzopt
+
+      if (this.tintMod.r != 1.0F || this.tintMod.g != 1.0F || this.tintMod.b != 1.0F) { // pzopt
+         info.r = info.r * this.tintMod.r; // pzopt
+         info.g = info.g * this.tintMod.g; // pzopt
+         info.b = info.b * this.tintMod.b; // pzopt
+      } // pzopt
+
+      if (!WeatherFxMask.isRenderingMask() && !FBORenderCell.pzoptGhostTileRendering()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+         float sz = calculateDepth(x, y, z); // pzopt
+         if ((pzoptBr117C & 4) != 0) { // pzopt: B117
+            sz = calculateDepth(x + 0.99F, y + 0.99F, z); // pzopt
+            if (!FBORenderCell.pzoptTranslucentOnly() && obj.getSquare() != obj.getRenderSquare()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+               int chunksPerWidth = 8; // pzopt
+               sz = IsoDepthHelper.getSquareDepthData( // pzopt
+                     PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), ox + 0.99F, oy + 0.99F, z // pzopt
+                  ) // pzopt
+                  .depthStart; // pzopt
+               sz -= IsoDepthHelper.getChunkDepthData( // pzopt
+                     PZMath.fastfloor(IsoCamera.frameState.camCharacterX / 8.0F), // pzopt
+                     PZMath.fastfloor(IsoCamera.frameState.camCharacterY / 8.0F), // pzopt
+                     PZMath.fastfloor(obj.getRenderSquare().x / 8.0F), // pzopt
+                     PZMath.fastfloor(obj.getRenderSquare().y / 8.0F), // pzopt
+                     PZMath.fastfloor(z) // pzopt
+                  ) // pzopt
+                  .depthStart; // pzopt
+            } // pzopt
+         } // pzopt
+
+         if (obj != null && obj.square != null && obj.square.getWater() != null && obj.square.getWater().isValid()) { // pzopt
+            sz = calculateDepth(x + 0.99F, y + 0.99F, z); // pzopt
+         } // pzopt
+
+         if ((pzoptBr117C & 8) != 0) { // pzopt: B117
+            sz = calculateDepth(x + 0.25F, y + 0.25F, z); // pzopt
+         } // pzopt
+
+         spritePos.set(sx, sy, sz); // pzopt
+      } else { // pzopt
+         spritePos.set(sx, sy, 0.0F); // pzopt
+      } // pzopt
+   } // pzopt
+
    private void prepareToRenderSprite(
       IsoSpriteInstance inst,
       IsoObject obj,
@@ -1669,6 +2442,101 @@ public final class IsoSprite {
    public static float calculateDepth(float x, float y, float z) {
       return IsoDepthHelper.calculateDepth(x, y, z);
    }
+
+   private void pzoptBr118_performRenderFrame( // pzopt: B118, the pick-data test asks the list walk last
+      IsoSpriteInstance inst, IsoObject obj, IsoDirections dir, int frame, float tx, float ty, float tdepth, Consumer<TextureDraw> texdModifier // pzopt
+   ) { // pzopt
+      ColorInfo info = pzoptInfo(); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+      Texture tex = this.getTextureForFrame(frame, dir, obj != null && obj.isUseSnowSprite()); // pzopt
+      if (tex != null) { // pzopt
+         if (tex.getWidthOrig() == 64 && tex.getHeightOrig() == 128) { // pzopt
+            inst.setScale(2.0F, 2.0F); // pzopt
+         } // pzopt
+
+         if (inst.scaleX == 2.0F && inst.scaleY == 2.0F && tex.getWidthOrig() == 128 && tex.getHeightOrig() == 256) { // pzopt
+            inst.setScale(1.0F, 1.0F); // pzopt
+         } // pzopt
+
+         if (!(inst.scaleX <= 0.0F) && !(inst.scaleY <= 0.0F)) { // pzopt
+            float width = tex.getWidth(); // pzopt
+            float height = tex.getHeight(); // pzopt
+            float scaleX = inst.scaleX; // pzopt
+            float scaleY = inst.scaleY; // pzopt
+            float tx1 = tx; // pzopt
+            float ty1 = ty; // pzopt
+            if (scaleX != 1.0F) { // pzopt
+               tx += tex.getOffsetX() * (scaleX - 1.0F); // pzopt
+               width *= scaleX; // pzopt
+            } // pzopt
+
+            if (scaleY != 1.0F) { // pzopt
+               ty += tex.getOffsetY() * (scaleY - 1.0F); // pzopt
+               height *= scaleY; // pzopt
+            } // pzopt
+
+            TextureDraw.pzoptSetNextZ(tdepth); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            if (!this.hideForWaterRender || !IsoWater.getInstance().getShaderEnable()) { // pzopt
+               if (this.hasAnimation()) { // pzopt
+                  IsoDirectionFrame fr = this.getAnimFrame(frame); // pzopt
+                  if (obj != null && obj.getObjectRenderEffectsToApply() != null) { // pzopt
+                     fr.render(obj.getObjectRenderEffectsToApply(), tx, ty, width, height, dir, info, inst.flip, texdModifier); // pzopt
+                  } else { // pzopt
+                     fr.render(tx, ty, width, height, dir, info, inst.flip, texdModifier); // pzopt
+                  } // pzopt
+               } else if (obj != null && obj.getObjectRenderEffectsToApply() != null) { // pzopt
+                  if (inst.flip) { // pzopt
+                     tex.flip = !tex.flip; // pzopt
+                  } // pzopt
+
+                  tex.render(obj.getObjectRenderEffectsToApply(), tx, ty, width, height, info.r, info.g, info.b, info.a, texdModifier); // pzopt
+                  tex.flip = false; // pzopt
+               } else { // pzopt
+                  if (inst.flip) { // pzopt
+                     tex.flip = !tex.flip; // pzopt
+                  } // pzopt
+
+                  tex.render(tx, ty, width, height, info.r, info.g, info.b, info.a, texdModifier); // pzopt
+                  tex.flip = false; // pzopt
+               } // pzopt
+            } // pzopt
+
+            if (DebugOptions.instance.isoSprite.movingObjectEdges.getValue() && obj instanceof IsoMovingObject) { // pzopt
+               this.renderSpriteOutline(tx1, ty1, tex, scaleX, scaleY); // pzopt
+            } // pzopt
+
+            if (DebugOptions.instance.isoSprite.dropShadowEdges.getValue() && StringUtils.equals(tex.getName(), "dropshadow")) { // pzopt
+               this.renderSpriteOutline(tx1, ty1, tex, scaleX, scaleY); // pzopt
+            } // pzopt
+
+            if (obj != null // pzopt
+               && info.a != 0.0F // pzopt: B118
+               && !WeatherFxMask.isRenderingMask() // pzopt: B118
+               && !FBORenderCell.pzoptAnimatedAttachments() // pzopt: B118
+               && !obj.isAttachedOrOverlaySprite(this)) { // pzopt: B118
+               int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+               ObjectRenderInfo renderInfo = obj.getRenderInfo(playerIndex); // pzopt
+               if (!FBORenderCell.pzoptHighlightRendering() && !FBORenderCell.pzoptOutlineRendering()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                  if (FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                     renderInfo.renderX = obj.sx - IsoCamera.frameState.offX; // pzopt
+                     renderInfo.renderY = obj.sy - IsoCamera.frameState.offY; // pzopt
+                  } else if (pzopt.BakeRecord.renderChunk() != null && pzopt.BakeRecord.renderChunk().highRes) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                     renderInfo.renderX = obj.sx + pzopt.BakeRecord.xOffset() - pzopt.BakeRecord.renderChunk().w / 4.0F; // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                     renderInfo.renderY = obj.sy + pzopt.BakeRecord.yOffset(); // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                  } else { // pzopt
+                     renderInfo.renderX = obj.sx + pzopt.BakeRecord.xOffset(); // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                     renderInfo.renderY = obj.sy + pzopt.BakeRecord.yOffset(); // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+                  } // pzopt
+               } // pzopt
+
+               renderInfo.renderWidth = tex.getWidthOrig() * scaleX; // pzopt
+               renderInfo.renderHeight = tex.getHeightOrig() * scaleY; // pzopt
+               renderInfo.renderScaleX = scaleX; // pzopt
+               renderInfo.renderScaleY = scaleY; // pzopt
+               renderInfo.renderAlpha = info.a; // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
 
    private void performRenderFrame(
       IsoSpriteInstance inst, IsoObject obj, IsoDirections dir, int frame, float tx, float ty, float tdepth, Consumer<TextureDraw> texdModifier
@@ -2017,7 +2885,10 @@ public final class IsoSprite {
    }
 
    public void setType(IsoObjectType type) {
+      boolean pzoptBr44C = this.tileType != type; // pzopt: B44
+      if (pzopt.Br.COUNT) pzopt.Br.upkeep(1); // pzopt: B44
       this.tileType = type;
+      if (pzoptBr44C && pzopt.Br.ON) { this.pzoptBr44TypeMod++; if (pzopt.Br.COUNT) pzopt.Br.upkeep(2); } // pzopt: B44, a tile type changed, after the store (FBORenderCell.pzoptBr44Kind memos are stale)
    }
 
    public IsoObjectType getTileType() {
@@ -2025,7 +2896,10 @@ public final class IsoSprite {
    }
 
    public void setTileType(IsoObjectType type) {
+      boolean pzoptBr44C = this.tileType != type; // pzopt: B44
+      if (pzopt.Br.COUNT) pzopt.Br.upkeep(1); // pzopt: B44
       this.tileType = type;
+      if (pzoptBr44C && pzopt.Br.ON) { this.pzoptBr44TypeMod++; if (pzopt.Br.COUNT) pzopt.Br.upkeep(2); } // pzopt: B44, a tile type changed, after the store (FBORenderCell.pzoptBr44Kind memos are stale)
    }
 
    public void AddProperties(IsoSprite sprite) {
@@ -2220,4 +3094,14 @@ public final class IsoSprite {
       static final Vector3 colorInfoBackup = new Vector3();
       static final Vector3 spritePos = new Vector3();
    }
+
+   public String pzoptBr28Yes; // pzopt: B28 (FBORenderCell.pzoptBr28_pzoptXxlCutaway), a name known to contain "XL"
+   public String pzoptBr28No; // pzopt: B28, a name known not to (two fields with fixed answers: no torn pair between threads)
+
+   public pzopt.BrMemo pzoptBr483Memo; // pzopt: B483 (BentFences.pzoptBr483_getEntryForObject), this name has no fence entries at that map version
+
+   public static final java.util.concurrent.atomic.AtomicInteger pzoptBr44Ver = new java.util.concurrent.atomic.AtomicInteger(); // pzopt: B44, the load epoch: bumped by IsoWorld.LoadTileDefinitions (flags and tile types have their own counters)
+   public volatile pzopt.BrKind pzoptBr44Memo; // pzopt: B44 (FBORenderCell.pzoptBr44Kind): the kind and the counters it was computed at
+   public volatile int pzoptBr44TypeMod; // pzopt: B44, bumped after a tile type change (setTileType / setType)
+
 }

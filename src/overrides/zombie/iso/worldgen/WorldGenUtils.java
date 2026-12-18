@@ -206,4 +206,20 @@ public class WorldGenUtils {
    public int getCornerOfGeneration(int b) {
       return Math.floorDiv(b, 2) * 2;
    }
+
+   /** pzopt: B590, from the end: the last match decides. */
+   public boolean pzoptBr590p_canPlace(List<String> placement, String floorName) { // pzopt
+      for (int i = placement.size() - 1; i >= 0; i--) { // pzopt
+         String floorCheck = placement.get(i); // pzopt
+         java.util.regex.Pattern pattern = PZOPT_PATTERNS.get(floorCheck); // pzopt
+         if (pattern == null) { // pzopt
+            PZOPT_PATTERNS.put(floorCheck, pattern = pzoptCompile(floorCheck)); // pzopt
+         } // pzopt
+         if (pattern.matcher(floorName).matches()) { // pzopt
+            return !floorCheck.startsWith("!"); // pzopt
+         } // pzopt
+      } // pzopt
+      return false; // pzopt
+   } // pzopt
+
 }

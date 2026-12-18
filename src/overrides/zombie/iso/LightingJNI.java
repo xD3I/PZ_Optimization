@@ -991,6 +991,416 @@ public final class LightingJNI {
       } // pzopt
    } // pzopt
 
+   private static void pzoptBr142_pzoptUpdateBody() { // pzopt: B142, the native done-question only for a chunk not yet done or updated in this pass // pzopt: the stock update()
+      if (IsoWorld.instance != null && IsoWorld.instance.currentCell != null) { // pzopt
+         GameProfiler profiler = GameProfiler.getInstance(); // pzopt
+         if (checkLightsFuture != null) { // pzopt
+            ProfileArea gameTime = profiler.profile("checkLights"); // pzopt
+
+            try { // pzopt
+               checkLightsFuture.join(); // pzopt
+            } catch (Throwable var24) { // pzopt
+               if (gameTime != null) { // pzopt
+                  try { // pzopt
+                     gameTime.close(); // pzopt
+                  } catch (Throwable var21) { // pzopt
+                     var24.addSuppressed(var21); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               throw var24; // pzopt
+            } // pzopt
+
+            if (gameTime != null) { // pzopt
+               gameTime.close(); // pzopt
+            } // pzopt
+         } else { // pzopt
+            ProfileArea var26 = profiler.profile("checkLights"); // pzopt
+
+            try { // pzopt
+               checkLights(); // pzopt
+            } catch (Throwable var23) { // pzopt
+               if (var26 != null) { // pzopt
+                  try { // pzopt
+                     var26.close(); // pzopt
+                  } catch (Throwable var20) { // pzopt
+                     var23.addSuppressed(var20); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               throw var23; // pzopt
+            } // pzopt
+
+            if (var26 != null) { // pzopt
+               var26.close(); // pzopt
+            } // pzopt
+         } // pzopt
+
+         checkLightsFuture = null; // pzopt
+         GameTime gameTime = GameTime.getInstance(); // pzopt
+         RenderSettings renderSettings = RenderSettings.getInstance(); // pzopt
+         boolean bElecShut = IsoWorld.instance.isHydroPowerOn(); // pzopt
+         boolean bNight = GameTime.getInstance().getNight() < 0.5F; // pzopt
+         if (bElecShut != wasElecShut || bNight != wasNight) { // pzopt
+            wasElecShut = bElecShut; // pzopt
+            wasNight = bNight; // pzopt
+            IsoGridSquare.recalcLightTime = -1.0F; // pzopt
+            Core.dirtyGlobalLightsCount++; // pzopt
+            gameTime.lightSourceUpdate = 100.0F; // pzopt
+         } // pzopt
+
+         for (int playerIndex = 0; playerIndex < IsoPlayer.numPlayers; playerIndex++) { // pzopt
+            IsoChunkMap cm = IsoWorld.instance.currentCell.chunkMap[playerIndex]; // pzopt
+            if (cm != null && !cm.ignore) { // pzopt
+               PlayerRenderSettings plrSettings = renderSettings.getPlayerSettings(playerIndex); // pzopt
+               // pzopt: the pass about to land rewrites every per-square dirty bit; chunks FBORenderCell's lighting budget
+               // still holds must read theirs first or their light stays stale (chunk-sized dark patches in a headlight // pzopt
+               // beam at 120 km/h, 2026-09-21) // pzopt
+               zombie.iso.fboRenderChunk.FBORenderCell.pzoptFlushPendingLighting(playerIndex); // pzopt
+               stateBeginUpdate(playerIndex, cm.getWorldXMin(), cm.getWorldYMin(), IsoChunkMap.chunkGridWidth, IsoChunkMap.chunkGridWidth); // pzopt
+
+               try { // pzopt
+                  updatePlayer(playerIndex); // pzopt
+                  if (playerIndex == 0) { // pzopt
+                     pzopt.LightDirt.globalLight(IsoWorld.instance.getFrameNo(), plrSettings.getRmod(), plrSettings.getGmod(), plrSettings.getBmod(), plrSettings.getAmbient(), plrSettings.getNight(), GameTime.getInstance().getSkyLightLevel(playerIndex)); // pzopt: a flash or a fast dusk keeps the lighting re-bake spread on (pzopt.LightDirt)
+                  } // pzopt
+                  stateEndFrame( // pzopt
+                     plrSettings.getRmod(), // pzopt
+                     plrSettings.getGmod(), // pzopt
+                     plrSettings.getBmod(), // pzopt
+                     plrSettings.getAmbient(), // pzopt
+                     plrSettings.getNight(), // pzopt
+                     plrSettings.getViewDistance(), // pzopt
+                     gameTime.getViewDistMax(), // pzopt
+                     LosUtil.cachecleared[playerIndex], // pzopt
+                     gameTime.lightSourceUpdate, // pzopt
+                     GameTime.getInstance().getSkyLightLevel(playerIndex) // pzopt
+                  ); // pzopt
+                  if (LosUtil.cachecleared[playerIndex]) { // pzopt
+                     LosUtil.cachecleared[playerIndex] = false; // pzopt
+                     IsoWorld.instance.currentCell.invalidatePeekedRoom(playerIndex); // pzopt
+                  } // pzopt
+
+                  if (pzopt.VisionBatch.active()) { // pzopt: the dirty levels' vision tests on the workers first (lightingVisionParallel; GtAb bit 50)
+                     int n = 0; // pzopt
+                     IsoChunk[] dirty = pzoptVisionChunks; // pzopt
+                     for (int cy = 0; cy < IsoChunkMap.chunkGridWidth; cy++) { // pzopt
+                        for (int cx = 0; cx < IsoChunkMap.chunkGridWidth; cx++) { // pzopt
+                           IsoChunk mchunk = cm.getChunk(cx, cy); // pzopt
+                           if (mchunk != null && mchunk.loaded && mchunk.lightCheck[playerIndex]) { // pzopt
+                              if (n == dirty.length) { // pzopt
+                                 dirty = pzoptVisionChunks = java.util.Arrays.copyOf(dirty, n * 2); // pzopt
+                              } // pzopt
+                              dirty[n++] = mchunk; // pzopt
+                           } // pzopt
+                        } // pzopt
+                     } // pzopt
+                     pzopt.VisionBatch.prepare(dirty, n, playerIndex, DIRECTIONS); // pzopt
+                  } // pzopt
+
+                  // pzopt: centerFirstLoad, chunks handed to the lighting engine nearest the centre first (same chunks, same
+                  // calls): the engine lights them in about that order, so the world appears from the player outwards // pzopt
+                  // instead of in the grid's row bands // pzopt
+                  int[] pzoptOrder = pzopt.CenterFirstLoad.gridOrder(IsoChunkMap.chunkGridWidth); // pzopt
+                  int pzoptNewLit = 0; // pzopt: lightingNewChunkBudget, never-lit chunks lit this pass
+                  int pzoptRelitFar = 0; // pzopt: lightingRelitFarBudget (mc-c2me), far lit chunks uploaded this pass
+                  boolean pzoptRelitOn = PZOPT_RELIT_FAR_BUDGET > 0 && pzoptNewSteady[playerIndex] && pzopt.C2meAb.on(pzopt.C2meAb.LIGHT_COALESCE); // pzopt
+                  int pzoptHalf = IsoChunkMap.chunkGridWidth / 2; // pzopt: the player's chunk is the grid's centre
+                  int pzoptNewBudget = PZOPT_NEW_CHUNK_BUDGET; // pzopt
+                  if (pzoptNewBudget > 0) { // pzopt: a world load or a teleport (many never-lit chunks at once) lights them all, as stock
+                     int pending = 0; // pzopt
+                     for (int cy = 0; cy < IsoChunkMap.chunkGridWidth && pending <= PZOPT_NEW_CHUNK_BACKLOG; cy++) { // pzopt
+                        for (int cx = 0; cx < IsoChunkMap.chunkGridWidth; cx++) { // pzopt
+                           IsoChunk c = cm.getChunk(cx, cy); // pzopt
+                           if (c != null && c.loaded && c.lightCheck[playerIndex] && c.lightingNeverDone[playerIndex]) pending++; // pzopt
+                        } // pzopt
+                     } // pzopt
+                     if (pending > PZOPT_NEW_CHUNK_BACKLOG) pzoptNewSteady[playerIndex] = false; // pzopt: a load or a teleport: stock until the grid is lit
+                     else if (pending == 0) pzoptNewSteady[playerIndex] = true; // pzopt: every loaded chunk lit: streaming from here on
+                     if (!pzoptNewSteady[playerIndex]) pzoptNewBudget = 0; // pzopt: the last chunks of a load light at once too (+0.3 s to a lit world otherwise)
+                  } // pzopt
+                  for (int pzoptI = 0; pzoptI < pzoptOrder.length; pzoptI++) { // pzopt
+                     int cx = pzoptOrder[pzoptI] % IsoChunkMap.chunkGridWidth; // pzopt
+                     int cy = pzoptOrder[pzoptI] / IsoChunkMap.chunkGridWidth; // pzopt
+                     { // pzopt
+                        IsoChunk mchunk = cm.getChunk(cx, cy); // pzopt
+                        boolean pzoptBr142Asked = false; // pzopt
+                        if (mchunk != null && mchunk.loaded) { // pzopt
+                           if (mchunk.lightCheck[playerIndex]) { // pzopt
+                              // pzopt: lightingNewChunkBudget. A chunk never lit yet (just handed over by the streamer, not
+                              // drawn until lit) past this pass's budget keeps its flag for the next pass, nearest first // pzopt
+                              // (centerFirstLoad order): the frame a chunk arrives no longer also lights it and its // pzopt
+                              // neighbours' arrivals; chunks already lit (light changes near the player) always update // pzopt
+                              if (pzoptNewBudget > 0 && mchunk.lightingNeverDone[playerIndex] && pzoptNewLit >= pzoptNewBudget) { // pzopt
+                                 pzoptNewDeferred++; // pzopt
+                              } else if (pzoptRelitOn && !mchunk.lightingNeverDone[playerIndex] // pzopt: lightingRelitFarBudget (mc-c2me): a lit chunk outside the near square
+                                    && Math.max(Math.abs(cx - pzoptHalf), Math.abs(cy - pzoptHalf)) > pzopt.Config.LIGHTING_RELIT_NEAR_CHUNKS // pzopt: past this pass's far uploads keeps its flags for the next pass
+                                    && pzoptRelitFar++ >= PZOPT_RELIT_FAR_BUDGET) { // pzopt: (an arrival marks its eight neighbours on every level: their re-uploads spread, nearest first)
+                                 pzoptRelitDeferred++; // pzopt
+                              } else { // pzopt
+                                 if (mchunk.lightingNeverDone[playerIndex]) pzoptNewLit++; // pzopt
+                                 long pzoptLt = pzopt.C2meCensus.ON ? System.nanoTime() : 0L; // pzopt: devC2meCensus (mc-c2me), the upload of a never-lit / a lit chunk
+                                 updateChunk(playerIndex, mchunk); // pzopt
+                                 pzoptBr142Asked = true; // pzopt
+                                 if (pzoptLt != 0L) { // pzopt
+                                    pzopt.C2meCensus.light(mchunk.lightingNeverDone[playerIndex], System.nanoTime() - pzoptLt); // pzopt
+                                 } // pzopt
+                                 mchunk.lightCheck[playerIndex] = false; // pzopt
+                              } // pzopt
+                           } // pzopt
+
+                           if (mchunk.lightingNeverDone[playerIndex] || pzoptBr142Asked) { // pzopt: a done chunk that was not updated stays done
+                              mchunk.lightingNeverDone[playerIndex] = !chunkLightingDone(mchunk.wx, mchunk.wy); // pzopt
+                           } // pzopt
+                        } // pzopt
+                     } // pzopt
+                  } // pzopt
+                  if (pzopt.VisionBatch.ENABLED) { // pzopt
+                     pzopt.VisionBatch.clear(); // pzopt: precomputed bits never outlive this pass
+                  } // pzopt
+               } finally { // pzopt
+                  stateEndUpdate(); // pzopt
+               } // pzopt
+
+               updateCounter[playerIndex] = stateUpdateCounter(playerIndex); // pzopt
+               if (gameTime.lightSourceUpdate > 0.0F && IsoPlayer.players[playerIndex] != null) { // pzopt
+                  IsoPlayer.players[playerIndex].dirtyRecalcGridStackTime = 20.0F; // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+
+         ProfileArea var28 = profiler.profile("DeadBodyAtlas"); // pzopt
+
+         try { // pzopt
+            DeadBodyAtlas.instance.lightingUpdate(updateCounter[0], gameTime.lightSourceUpdate > 0.0F); // pzopt
+         } catch (Throwable var22) { // pzopt
+            if (var28 != null) { // pzopt
+               try { // pzopt
+                  var28.close(); // pzopt
+               } catch (Throwable var19) { // pzopt
+                  var22.addSuppressed(var19); // pzopt
+               } // pzopt
+            } // pzopt
+
+            throw var22; // pzopt
+         } // pzopt
+
+         if (var28 != null) { // pzopt
+            var28.close(); // pzopt
+         } // pzopt
+
+         gameTime.lightSourceUpdate = 0.0F; // pzopt
+         updateVisibleRooms(); // pzopt
+         checkChangedBuildings(); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private static void pzoptBr142c_pzoptUpdateBody() { // pzopt: B142, the native done-question only for a chunk not yet done or updated in this pass (check: asked always, compared where the form would skip) // pzopt: the stock update()
+      if (IsoWorld.instance != null && IsoWorld.instance.currentCell != null) { // pzopt
+         GameProfiler profiler = GameProfiler.getInstance(); // pzopt
+         if (checkLightsFuture != null) { // pzopt
+            ProfileArea gameTime = profiler.profile("checkLights"); // pzopt
+
+            try { // pzopt
+               checkLightsFuture.join(); // pzopt
+            } catch (Throwable var24) { // pzopt
+               if (gameTime != null) { // pzopt
+                  try { // pzopt
+                     gameTime.close(); // pzopt
+                  } catch (Throwable var21) { // pzopt
+                     var24.addSuppressed(var21); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               throw var24; // pzopt
+            } // pzopt
+
+            if (gameTime != null) { // pzopt
+               gameTime.close(); // pzopt
+            } // pzopt
+         } else { // pzopt
+            ProfileArea var26 = profiler.profile("checkLights"); // pzopt
+
+            try { // pzopt
+               checkLights(); // pzopt
+            } catch (Throwable var23) { // pzopt
+               if (var26 != null) { // pzopt
+                  try { // pzopt
+                     var26.close(); // pzopt
+                  } catch (Throwable var20) { // pzopt
+                     var23.addSuppressed(var20); // pzopt
+                  } // pzopt
+               } // pzopt
+
+               throw var23; // pzopt
+            } // pzopt
+
+            if (var26 != null) { // pzopt
+               var26.close(); // pzopt
+            } // pzopt
+         } // pzopt
+
+         checkLightsFuture = null; // pzopt
+         GameTime gameTime = GameTime.getInstance(); // pzopt
+         RenderSettings renderSettings = RenderSettings.getInstance(); // pzopt
+         boolean bElecShut = IsoWorld.instance.isHydroPowerOn(); // pzopt
+         boolean bNight = GameTime.getInstance().getNight() < 0.5F; // pzopt
+         if (bElecShut != wasElecShut || bNight != wasNight) { // pzopt
+            wasElecShut = bElecShut; // pzopt
+            wasNight = bNight; // pzopt
+            IsoGridSquare.recalcLightTime = -1.0F; // pzopt
+            Core.dirtyGlobalLightsCount++; // pzopt
+            gameTime.lightSourceUpdate = 100.0F; // pzopt
+         } // pzopt
+
+         for (int playerIndex = 0; playerIndex < IsoPlayer.numPlayers; playerIndex++) { // pzopt
+            IsoChunkMap cm = IsoWorld.instance.currentCell.chunkMap[playerIndex]; // pzopt
+            if (cm != null && !cm.ignore) { // pzopt
+               PlayerRenderSettings plrSettings = renderSettings.getPlayerSettings(playerIndex); // pzopt
+               // pzopt: the pass about to land rewrites every per-square dirty bit; chunks FBORenderCell's lighting budget
+               // still holds must read theirs first or their light stays stale (chunk-sized dark patches in a headlight // pzopt
+               // beam at 120 km/h, 2026-09-21) // pzopt
+               zombie.iso.fboRenderChunk.FBORenderCell.pzoptFlushPendingLighting(playerIndex); // pzopt
+               stateBeginUpdate(playerIndex, cm.getWorldXMin(), cm.getWorldYMin(), IsoChunkMap.chunkGridWidth, IsoChunkMap.chunkGridWidth); // pzopt
+
+               try { // pzopt
+                  updatePlayer(playerIndex); // pzopt
+                  if (playerIndex == 0) { // pzopt
+                     pzopt.LightDirt.globalLight(IsoWorld.instance.getFrameNo(), plrSettings.getRmod(), plrSettings.getGmod(), plrSettings.getBmod(), plrSettings.getAmbient(), plrSettings.getNight(), GameTime.getInstance().getSkyLightLevel(playerIndex)); // pzopt: a flash or a fast dusk keeps the lighting re-bake spread on (pzopt.LightDirt)
+                  } // pzopt
+                  stateEndFrame( // pzopt
+                     plrSettings.getRmod(), // pzopt
+                     plrSettings.getGmod(), // pzopt
+                     plrSettings.getBmod(), // pzopt
+                     plrSettings.getAmbient(), // pzopt
+                     plrSettings.getNight(), // pzopt
+                     plrSettings.getViewDistance(), // pzopt
+                     gameTime.getViewDistMax(), // pzopt
+                     LosUtil.cachecleared[playerIndex], // pzopt
+                     gameTime.lightSourceUpdate, // pzopt
+                     GameTime.getInstance().getSkyLightLevel(playerIndex) // pzopt
+                  ); // pzopt
+                  if (LosUtil.cachecleared[playerIndex]) { // pzopt
+                     LosUtil.cachecleared[playerIndex] = false; // pzopt
+                     IsoWorld.instance.currentCell.invalidatePeekedRoom(playerIndex); // pzopt
+                  } // pzopt
+
+                  if (pzopt.VisionBatch.active()) { // pzopt: the dirty levels' vision tests on the workers first (lightingVisionParallel; GtAb bit 50)
+                     int n = 0; // pzopt
+                     IsoChunk[] dirty = pzoptVisionChunks; // pzopt
+                     for (int cy = 0; cy < IsoChunkMap.chunkGridWidth; cy++) { // pzopt
+                        for (int cx = 0; cx < IsoChunkMap.chunkGridWidth; cx++) { // pzopt
+                           IsoChunk mchunk = cm.getChunk(cx, cy); // pzopt
+                           if (mchunk != null && mchunk.loaded && mchunk.lightCheck[playerIndex]) { // pzopt
+                              if (n == dirty.length) { // pzopt
+                                 dirty = pzoptVisionChunks = java.util.Arrays.copyOf(dirty, n * 2); // pzopt
+                              } // pzopt
+                              dirty[n++] = mchunk; // pzopt
+                           } // pzopt
+                        } // pzopt
+                     } // pzopt
+                     pzopt.VisionBatch.prepare(dirty, n, playerIndex, DIRECTIONS); // pzopt
+                  } // pzopt
+
+                  // pzopt: centerFirstLoad, chunks handed to the lighting engine nearest the centre first (same chunks, same
+                  // calls): the engine lights them in about that order, so the world appears from the player outwards // pzopt
+                  // instead of in the grid's row bands // pzopt
+                  int[] pzoptOrder = pzopt.CenterFirstLoad.gridOrder(IsoChunkMap.chunkGridWidth); // pzopt
+                  int pzoptNewLit = 0; // pzopt: lightingNewChunkBudget, never-lit chunks lit this pass
+                  int pzoptRelitFar = 0; // pzopt: lightingRelitFarBudget (mc-c2me), far lit chunks uploaded this pass
+                  boolean pzoptRelitOn = PZOPT_RELIT_FAR_BUDGET > 0 && pzoptNewSteady[playerIndex] && pzopt.C2meAb.on(pzopt.C2meAb.LIGHT_COALESCE); // pzopt
+                  int pzoptHalf = IsoChunkMap.chunkGridWidth / 2; // pzopt: the player's chunk is the grid's centre
+                  int pzoptNewBudget = PZOPT_NEW_CHUNK_BUDGET; // pzopt
+                  if (pzoptNewBudget > 0) { // pzopt: a world load or a teleport (many never-lit chunks at once) lights them all, as stock
+                     int pending = 0; // pzopt
+                     for (int cy = 0; cy < IsoChunkMap.chunkGridWidth && pending <= PZOPT_NEW_CHUNK_BACKLOG; cy++) { // pzopt
+                        for (int cx = 0; cx < IsoChunkMap.chunkGridWidth; cx++) { // pzopt
+                           IsoChunk c = cm.getChunk(cx, cy); // pzopt
+                           if (c != null && c.loaded && c.lightCheck[playerIndex] && c.lightingNeverDone[playerIndex]) pending++; // pzopt
+                        } // pzopt
+                     } // pzopt
+                     if (pending > PZOPT_NEW_CHUNK_BACKLOG) pzoptNewSteady[playerIndex] = false; // pzopt: a load or a teleport: stock until the grid is lit
+                     else if (pending == 0) pzoptNewSteady[playerIndex] = true; // pzopt: every loaded chunk lit: streaming from here on
+                     if (!pzoptNewSteady[playerIndex]) pzoptNewBudget = 0; // pzopt: the last chunks of a load light at once too (+0.3 s to a lit world otherwise)
+                  } // pzopt
+                  for (int pzoptI = 0; pzoptI < pzoptOrder.length; pzoptI++) { // pzopt
+                     int cx = pzoptOrder[pzoptI] % IsoChunkMap.chunkGridWidth; // pzopt
+                     int cy = pzoptOrder[pzoptI] / IsoChunkMap.chunkGridWidth; // pzopt
+                     { // pzopt
+                        IsoChunk mchunk = cm.getChunk(cx, cy); // pzopt
+                        boolean pzoptBr142Asked = false; // pzopt
+                        if (mchunk != null && mchunk.loaded) { // pzopt
+                           if (mchunk.lightCheck[playerIndex]) { // pzopt
+                              // pzopt: lightingNewChunkBudget. A chunk never lit yet (just handed over by the streamer, not
+                              // drawn until lit) past this pass's budget keeps its flag for the next pass, nearest first // pzopt
+                              // (centerFirstLoad order): the frame a chunk arrives no longer also lights it and its // pzopt
+                              // neighbours' arrivals; chunks already lit (light changes near the player) always update // pzopt
+                              if (pzoptNewBudget > 0 && mchunk.lightingNeverDone[playerIndex] && pzoptNewLit >= pzoptNewBudget) { // pzopt
+                                 pzoptNewDeferred++; // pzopt
+                              } else if (pzoptRelitOn && !mchunk.lightingNeverDone[playerIndex] // pzopt: lightingRelitFarBudget (mc-c2me): a lit chunk outside the near square
+                                    && Math.max(Math.abs(cx - pzoptHalf), Math.abs(cy - pzoptHalf)) > pzopt.Config.LIGHTING_RELIT_NEAR_CHUNKS // pzopt: past this pass's far uploads keeps its flags for the next pass
+                                    && pzoptRelitFar++ >= PZOPT_RELIT_FAR_BUDGET) { // pzopt: (an arrival marks its eight neighbours on every level: their re-uploads spread, nearest first)
+                                 pzoptRelitDeferred++; // pzopt
+                              } else { // pzopt
+                                 if (mchunk.lightingNeverDone[playerIndex]) pzoptNewLit++; // pzopt
+                                 long pzoptLt = pzopt.C2meCensus.ON ? System.nanoTime() : 0L; // pzopt: devC2meCensus (mc-c2me), the upload of a never-lit / a lit chunk
+                                 updateChunk(playerIndex, mchunk); // pzopt
+                                 pzoptBr142Asked = true; // pzopt
+                                 if (pzoptLt != 0L) { // pzopt
+                                    pzopt.C2meCensus.light(mchunk.lightingNeverDone[playerIndex], System.nanoTime() - pzoptLt); // pzopt
+                                 } // pzopt
+                                 mchunk.lightCheck[playerIndex] = false; // pzopt
+                              } // pzopt
+                           } // pzopt
+
+                           boolean pzoptBr142Never = !chunkLightingDone(mchunk.wx, mchunk.wy); // pzopt
+                           if (!mchunk.lightingNeverDone[playerIndex] && !pzoptBr142Asked) { // pzopt: where the form keeps "done" without asking
+                              pzopt.Br.check(142, pzoptBr142Never, false); // pzopt
+                           } // pzopt
+                           mchunk.lightingNeverDone[playerIndex] = pzoptBr142Never; // pzopt
+                        } // pzopt
+                     } // pzopt
+                  } // pzopt
+                  if (pzopt.VisionBatch.ENABLED) { // pzopt
+                     pzopt.VisionBatch.clear(); // pzopt: precomputed bits never outlive this pass
+                  } // pzopt
+               } finally { // pzopt
+                  stateEndUpdate(); // pzopt
+               } // pzopt
+
+               updateCounter[playerIndex] = stateUpdateCounter(playerIndex); // pzopt
+               if (gameTime.lightSourceUpdate > 0.0F && IsoPlayer.players[playerIndex] != null) { // pzopt
+                  IsoPlayer.players[playerIndex].dirtyRecalcGridStackTime = 20.0F; // pzopt
+               } // pzopt
+            } // pzopt
+         } // pzopt
+
+         ProfileArea var28 = profiler.profile("DeadBodyAtlas"); // pzopt
+
+         try { // pzopt
+            DeadBodyAtlas.instance.lightingUpdate(updateCounter[0], gameTime.lightSourceUpdate > 0.0F); // pzopt
+         } catch (Throwable var22) { // pzopt
+            if (var28 != null) { // pzopt
+               try { // pzopt
+                  var28.close(); // pzopt
+               } catch (Throwable var19) { // pzopt
+                  var22.addSuppressed(var19); // pzopt
+               } // pzopt
+            } // pzopt
+
+            throw var22; // pzopt
+         } // pzopt
+
+         if (var28 != null) { // pzopt
+            var28.close(); // pzopt
+         } // pzopt
+
+         gameTime.lightSourceUpdate = 0.0F; // pzopt
+         updateVisibleRooms(); // pzopt
+         checkChangedBuildings(); // pzopt
+      } // pzopt
+   } // pzopt
+
    private static void pzoptUpdateBody() { // pzopt: the stock update()
       if (IsoWorld.instance != null && IsoWorld.instance.currentCell != null) {
          GameProfiler profiler = GameProfiler.getInstance();
@@ -2189,6 +2599,30 @@ public final class LightingJNI {
             }
          }
       }
+
+      private void pzoptBr143_update() { // pzopt: B143, the light of this pass is read already (most questions): no trace, no defer, no lock
+         int p = this.playerIndex; // pzopt
+         if (p != -1 && this.updateTick == LightingJNI.updateCounter[p] && !pzopt.LightTrace.CHECK && !pzopt.BakeTrace.on) { // pzopt
+            java.lang.invoke.VarHandle.acquireFence(); // pzopt: the tick is written last, behind a release fence: what was read with it is visible
+            return; // pzopt
+         } // pzopt
+         this.pzoptStock_update(); // pzopt
+      } // pzopt
+
+      private void pzoptBr143c_update() { // pzopt: check, where ours returns at once the game's body changes nothing
+         int p = this.playerIndex; // pzopt
+         boolean kept = p != -1 && this.updateTick == LightingJNI.updateCounter[p] && !pzopt.LightTrace.CHECK && !pzopt.BakeTrace.on; // pzopt
+         int tick = this.updateTick, light = this.cacheVertLight[0], vis = this.vis, level = this.lightLevel; // pzopt
+         float r = this.lightInfo.r, dark = this.cacheDarkMulti; // pzopt
+         this.pzoptStock_update(); // pzopt
+         if (kept && tick == LightingJNI.updateCounter[p]) { // pzopt
+            pzopt.Br.check(143, true, tick == this.updateTick && light == this.cacheVertLight[0] && vis == this.vis && level == this.lightLevel && r == this.lightInfo.r && dark == this.cacheDarkMulti); // pzopt
+         } // pzopt
+      } // pzopt
+
+      private void pzoptStock_update() { // pzopt
+         throw new IllegalStateException(); // pzopt
+      } // pzopt
 
       /**
        * pzopt: devLightingReadCheck. Asks the native again for this square's lighting and compares with what the last

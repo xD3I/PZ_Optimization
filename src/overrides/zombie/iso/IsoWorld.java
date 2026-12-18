@@ -658,6 +658,7 @@ public final class IsoWorld {
    }
 
    public void LoadTileDefinitions(IsoSpriteManager sprMan, String filename, int fileNumber) {
+      if (pzopt.Br.ON) { zombie.iso.sprite.IsoSprite.pzoptBr44Ver.incrementAndGet(); if (pzopt.Br.COUNT) pzopt.Br.upkeep(2); } // pzopt: B44, this loader writes cutN / cutW / solidfloor straight into sprites (no world rendering runs meanwhile) (FBORenderCell.pzoptBr44Kind memos are stale)
       DebugType.General.trace("tiledef: loading " + filename);
       boolean bPatch = filename.endsWith(".patch.tiles");
       int maxTilesetsPerFile = fileNumber == 1 ? 1024 : 512;

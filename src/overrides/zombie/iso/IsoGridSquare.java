@@ -7649,6 +7649,26 @@ public final class IsoGridSquare {
       this.ReCalculateCollide(square, cellGetSquare);
    }
 
+   public void pzoptBr96_ReCalculateCollide(IsoGridSquare square, IsoGridSquare.GetSquare getter) { // pzopt
+      if (1 + square.x - this.x < 0 || 1 + square.y - this.y < 0 || 1 + square.z - this.z < 0) { // pzopt
+         DebugLog.log("ERROR"); // pzopt
+      } // pzopt
+
+      boolean pzoptBr96Cap = pzopt.HandoffRecalc.capture && getter == cellGetSquare; // pzopt: B96, the capture question once a call
+      if (pzoptBr96Cap) { // pzopt: handoffRecalcParallel, the bit precomputed on the frame workers
+         int pzoptM = pzopt.HandoffRecalc.memo(this, square, pzopt.HandoffRecalc.COLLIDE); // pzopt
+         if (pzoptM >= 0) { // pzopt
+            this.collideMatrix = setMatrixBit(this.collideMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, pzoptM == 1); // pzopt
+            return; // pzopt
+         } // pzopt
+      } // pzopt
+      boolean b = this.CalculateCollide(square, false, false, false, false, getter); // pzopt
+      if (pzoptBr96Cap) { // pzopt: handoffRecalcMemo, kept for the pair's repeats in this hand-off
+         pzopt.HandoffRecalc.store(this, square, pzopt.HandoffRecalc.COLLIDE, b); // pzopt
+      } // pzopt
+      this.collideMatrix = setMatrixBit(this.collideMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, b); // pzopt
+   } // pzopt
+
    public void ReCalculateCollide(IsoGridSquare square, IsoGridSquare.GetSquare getter) {
       if (1 + square.x - this.x < 0 || 1 + square.y - this.y < 0 || 1 + square.z - this.z < 0) {
          DebugLog.log("ERROR");
@@ -7672,6 +7692,22 @@ public final class IsoGridSquare {
       this.ReCalculatePathFind(square, cellGetSquare);
    }
 
+   public void pzoptBr96_ReCalculatePathFind(IsoGridSquare square, IsoGridSquare.GetSquare getter) { // pzopt
+      boolean pzoptBr96Cap = pzopt.HandoffRecalc.capture && getter == cellGetSquare; // pzopt: B96, the capture question once a call
+      if (pzoptBr96Cap) { // pzopt: handoffRecalcParallel
+         int pzoptM = pzopt.HandoffRecalc.memo(this, square, pzopt.HandoffRecalc.PATH); // pzopt
+         if (pzoptM >= 0) { // pzopt
+            this.pathMatrix = setMatrixBit(this.pathMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, pzoptM == 1); // pzopt
+            return; // pzopt
+         } // pzopt
+      } // pzopt
+      boolean b = this.CalculateCollide(square, false, true, false, false, getter); // pzopt
+      if (pzoptBr96Cap) { // pzopt: handoffRecalcMemo
+         pzopt.HandoffRecalc.store(this, square, pzopt.HandoffRecalc.PATH, b); // pzopt
+      } // pzopt
+      this.pathMatrix = setMatrixBit(this.pathMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, b); // pzopt
+   } // pzopt
+
    public void ReCalculatePathFind(IsoGridSquare square, IsoGridSquare.GetSquare getter) {
       if (pzopt.HandoffRecalc.capture && getter == cellGetSquare) { // pzopt: handoffRecalcParallel
          int pzoptM = pzopt.HandoffRecalc.memo(this, square, pzopt.HandoffRecalc.PATH); // pzopt
@@ -7690,6 +7726,22 @@ public final class IsoGridSquare {
    public void ReCalculateVisionBlocked(IsoGridSquare square) {
       this.ReCalculateVisionBlocked(square, cellGetSquare);
    }
+
+   public void pzoptBr96_ReCalculateVisionBlocked(IsoGridSquare square, IsoGridSquare.GetSquare getter) { // pzopt
+      boolean pzoptBr96Cap = pzopt.HandoffRecalc.capture && getter == cellGetSquare; // pzopt: B96, the capture question once a call
+      if (pzoptBr96Cap) { // pzopt: handoffRecalcParallel
+         int pzoptM = pzopt.HandoffRecalc.memo(this, square, pzopt.HandoffRecalc.VISION); // pzopt
+         if (pzoptM >= 0) { // pzopt
+            this.visionMatrix = setMatrixBit(this.visionMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, pzoptM == 1); // pzopt
+            return; // pzopt
+         } // pzopt
+      } // pzopt
+      boolean b = this.CalculateVisionBlocked(square, getter); // pzopt
+      if (pzoptBr96Cap) { // pzopt: handoffRecalcMemo
+         pzopt.HandoffRecalc.store(this, square, pzopt.HandoffRecalc.VISION, b); // pzopt
+      } // pzopt
+      this.visionMatrix = setMatrixBit(this.visionMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, b); // pzopt
+   } // pzopt
 
    public void ReCalculateVisionBlocked(IsoGridSquare square, IsoGridSquare.GetSquare getter) {
       if (pzopt.HandoffRecalc.capture && getter == cellGetSquare) { // pzopt: handoffRecalcParallel
@@ -8175,6 +8227,60 @@ public final class IsoGridSquare {
    public void setLightInfoServerGUIOnly(ColorInfo c) {
       this.lightInfo[0] = c;
    }
+
+   public void pzoptBr101_renderRainSplash(int playerIndex, ColorInfo lightInfo, float splashFrame, boolean bRandomXY) { // pzopt
+      if (!(splashFrame < 0.0F) && (int)(splashFrame * 4.0F) < rainsplashCache.length) { // pzopt
+         if (this.isExteriorCache && !this.isVegitationCache && this.isSolidFloorCache) { // pzopt: B101, the three cached flags before the visibility question (its lazy light refresh runs when another reader asks)
+            if (this.isCouldSee(playerIndex)) { // pzopt
+               int frame = (int)(splashFrame * 4.0F); // pzopt
+               if (rainsplashCache[frame] == null) { // pzopt
+                  rainsplashCache[frame] = "RainSplash_00_" + frame; // pzopt
+               } // pzopt
+
+               Texture tex = pzopt.VisCull.splashBatch() ? pzopt.VisCull.splashTexture(frame, rainsplashCache[frame]) : Texture.getSharedTexture(rainsplashCache[frame]); // pzopt: visSplashBatch, the texture by frame index
+               if (tex != null) { // pzopt
+                  if (bRandomXY) { // pzopt
+                     this.splashX = Rand.Next(0.1F, 0.9F); // pzopt
+                     this.splashY = Rand.Next(0.1F, 0.9F); // pzopt
+                  } // pzopt
+
+                  float sx = IsoUtils.XToScreen(this.x + this.splashX, this.y + this.splashY, this.z, 0) - IsoCamera.frameState.offX; // pzopt
+                  float sy = IsoUtils.YToScreen(this.x + this.splashX, this.y + this.splashY, this.z, 0) - IsoCamera.frameState.offY; // pzopt
+                  sx -= tex.getWidth() / 2 * 2; // pzopt
+                  sy -= tex.getHeight() / 2 * 2; // pzopt
+                  int pzoptVis = pzopt.VisCull.splash(sx, sy, tex.getWidth() * 2, tex.getHeight() * 2); // pzopt: visSplashCull, a splash whose quad lies wholly outside the view (the random offsets above are taken as stock)
+                  if (pzoptVis == 1) return; // pzopt
+                  TextureDraw.nextZ = IsoDepthHelper.getSquareDepthData( // pzopt
+                              PZMath.fastfloor(IsoCamera.frameState.camCharacterX), // pzopt
+                              PZMath.fastfloor(IsoCamera.frameState.camCharacterY), // pzopt
+                              this.x + this.splashX + 0.1F, // pzopt
+                              this.y + this.splashY + 0.1F, // pzopt
+                              this.z // pzopt
+                           ) // pzopt
+                           .depthStart // pzopt
+                        * 2.0F // pzopt
+                     - 1.0F; // pzopt
+                  if (!pzopt.VisCull.splashStateKept(playerIndex)) { // pzopt: visSplashBatch, the previous splash's shader and state still hold when nothing drew since its quad
+                  SpriteRenderer.instance.StartShader(0, playerIndex); // pzopt
+                  IndieGL.enableDepthTest(); // pzopt
+                  IndieGL.glDepthFunc(515); // pzopt
+                  IndieGL.glDepthMask(false); // pzopt
+                  IndieGL.glBlendFunc(770, 771); // pzopt
+                  pzopt.VisCull.splashStateEnd(); // pzopt: devVisCheck
+                  } // pzopt
+                  float alpha = 0.6F * (this.getCell().rainIntensity > 0 ? 1.0F : RainManager.rainIntensity); // pzopt
+                  float shaderMod = 1.0F; // pzopt
+                  SpriteRenderer.instance // pzopt
+                     .render( // pzopt
+                        tex, sx, sy, tex.getWidth() * 2, tex.getHeight() * 2, 0.8F * lightInfo.r, 0.9F * lightInfo.g, 1.0F * lightInfo.b, alpha * 1.0F, null // pzopt
+                     ); // pzopt
+                  pzopt.VisCull.splashDrawn(playerIndex); // pzopt: visSplashBatch, the draw list's length after this quad
+                  if (pzoptVis == 2) pzopt.VisCull.checkEnd("splash", this); // pzopt: devVisCheck
+               } // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
 
    public void renderRainSplash(int playerIndex, ColorInfo lightInfo, float splashFrame, boolean bRandomXY) {
       if (!(splashFrame < 0.0F) && (int)(splashFrame * 4.0F) < rainsplashCache.length) {
@@ -12094,4 +12200,342 @@ public final class IsoGridSquare {
    private static final class s_performance {
       static final PerformanceProfileProbe renderFloor = new PerformanceProfileProbe("IsoGridSquare.renderFloor", false);
    }
+
+   private static final long PZOPT_BR81_N = 1L << 4 | 1L << 6 | 1L << 8; // pzopt: B81, stairsTN / MN / BN by index
+   private static final long PZOPT_BR81_W = 1L << 3 | 1L << 5 | 1L << 7; // pzopt: stairsTW / MW / BW
+
+   public boolean pzoptBr81p_HasStairs() { // pzopt: B81, one mask for the six bit tests
+      return (this.hasTypes & (PZOPT_BR81_N | PZOPT_BR81_W)) != 0L; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr81p_HasStairsNorth() { // pzopt: B81
+      return (this.hasTypes & PZOPT_BR81_N) != 0L; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr81p_HasStairsWest() { // pzopt: B81
+      return (this.hasTypes & PZOPT_BR81_W) != 0L; // pzopt
+   } // pzopt
+
+   public IsoObjectType pzoptBr81p_getStairs() { // pzopt: B81, the order of the tests counts only where there are stairs
+      return (this.hasTypes & (PZOPT_BR81_N | PZOPT_BR81_W)) == 0L ? IsoObjectType.MAX : this.pzoptStock_getStairs(); // pzopt
+   } // pzopt
+
+   public IsoObjectType pzoptStock_getStairs() { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   private IsoObject pzoptBr89p_getSpecialWall(boolean north) { // pzopt: B89, no special object and no window bit (most squares): nothing to look for
+      return this.specialObjects.isEmpty() && !this.has(north ? IsoFlagType.WindowN : IsoFlagType.WindowW) ? null : this.pzoptStock_getSpecialWall(north); // pzopt
+   } // pzopt
+
+   private IsoObject pzoptStock_getSpecialWall(boolean north) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   public boolean pzoptBr103p_haveElectricity() { // pzopt: B103, a chunk without a generator near answers before the option and the square's property are read
+      IsoChunk c = this.chunk; // pzopt
+      return c != null && c.pzoptBr103Any() && this.pzoptStock_haveElectricity(); // pzopt
+   } // pzopt
+
+   public boolean pzoptStock_haveElectricity() { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   public IsoObject pzoptBr84p_getBush() { // pzopt: B84, each object read once
+      var objects = this.objects; // pzopt
+      for (int i = 0; i < objects.size(); i++) { // pzopt
+         IsoObject obj = objects.get(i); // pzopt
+         if (obj != null && obj.isBush()) { // pzopt
+            return obj; // pzopt
+         } // pzopt
+      } // pzopt
+      return null; // pzopt
+   } // pzopt
+
+   public IsoObject pzoptBr84p_getGrass() { // pzopt: B84
+      var objects = this.objects; // pzopt
+      for (int i = 0; i < objects.size(); i++) { // pzopt
+         IsoObject obj = objects.get(i); // pzopt
+         if (obj != null && obj.isGrass()) { // pzopt
+            return obj; // pzopt
+         } // pzopt
+      } // pzopt
+      return null; // pzopt
+   } // pzopt
+
+   public <T, U> T pzoptBr72p_findSpecialObject(Class<? extends T> returnType, BiPredicate<T, U> checkPredicate, U comparisonParam) { // pzopt: B72, no special object (most squares): no iterator
+      return this.specialObjects.isEmpty() ? null : this.pzoptStock_findSpecialObject(returnType, checkPredicate, comparisonParam); // pzopt
+   } // pzopt
+
+   public <T, U> T pzoptStock_findSpecialObject(Class<? extends T> returnType, BiPredicate<T, U> checkPredicate, U comparisonParam) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   public IsoObject pzoptBr91p_getWall(boolean bNorth) { // pzopt: B91, the cut flag of the asked side first (few objects have it)
+      for (int n = 0; n < this.objects.size(); n++) { // pzopt
+         IsoObject obj = this.objects.get(n); // pzopt
+         if (obj != null && obj.sprite != null && (bNorth ? obj.sprite.cutN : obj.sprite.cutW) && !obj.isWallSE()) { // pzopt
+            return obj; // pzopt
+         } // pzopt
+      } // pzopt
+      return null; // pzopt
+   } // pzopt
+
+   IsoObject pzoptBr91p_getWallExcludingList(boolean bNorth, ArrayList<String> excluded) { // pzopt: B91, flags first, the search in the list of names last
+      for (int n = 0; n < this.objects.size(); n++) { // pzopt
+         IsoObject obj = this.objects.get(n); // pzopt
+         if (obj != null // pzopt
+            && obj.sprite != null // pzopt
+            && ((bNorth ? obj.sprite.cutN : obj.sprite.cutW) || obj.hasProperty(bNorth ? IsoFlagType.WallN : IsoFlagType.WallW)) // pzopt
+            && !obj.hasProperty(bNorth ? IsoFlagType.DoorWallN : IsoFlagType.DoorWallW) // pzopt
+            && !obj.isWallSE() // pzopt
+            && !excluded.contains(obj.sprite.name)) { // pzopt
+            return obj; // pzopt
+         } // pzopt
+      } // pzopt
+      return null; // pzopt
+   } // pzopt
+
+   public IsoObject pzoptBr91p_getWallExcludingObject(boolean bNorth, IsoObject exclude) { // pzopt: B91
+      for (int n = 0; n < this.objects.size(); n++) { // pzopt
+         IsoObject obj = this.objects.get(n); // pzopt
+         if (obj != null // pzopt
+            && obj.sprite != null // pzopt
+            && obj != exclude // pzopt
+            && ((bNorth ? obj.sprite.cutN : obj.sprite.cutW) || obj.sprite.getProperties().has(bNorth ? IsoFlagType.WallN : IsoFlagType.WallW)) // pzopt
+            && !obj.isWallSE()) { // pzopt
+            return obj; // pzopt
+         } // pzopt
+      } // pzopt
+      return null; // pzopt
+   } // pzopt
+
+   public TestResults pzoptBr98p_testVisionAdjacent(int x, int y, int z, boolean specialDiag, boolean bIgnoreDoors) { // pzopt: B98, same level, no door / window / thumpable on either square (nearly all): the bit of the vision matrix
+      if (z == 0 && x >= -1 && x <= 1 && y >= -1 && y <= 1 && !(specialDiag && x != 0 && y != 0) && this.specialObjects.isEmpty()) { // pzopt
+         IsoGridSquare sq = this.getCell().getGridSquare(this.x + x, this.y + y, this.z); // pzopt
+         if (sq != null && sq.specialObjects.isEmpty()) { // pzopt
+            return getMatrixBit(this.visionMatrix, x + 1, y + 1, 1) ? TestResults.Blocked : TestResults.Clear; // pzopt
+         } // pzopt
+      } // pzopt
+      return this.pzoptStock_testVisionAdjacent(x, y, z, specialDiag, bIgnoreDoors); // pzopt
+   } // pzopt
+
+   public TestResults pzoptStock_testVisionAdjacent(int x, int y, int z, boolean specialDiag, boolean bIgnoreDoors) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   public boolean pzoptBr108p_hasNaturalFloor() { // pzopt: B108, the floor looked up once
+      IsoObject floor = this.getFloor(); // pzopt
+      IsoSprite sprite = floor == null ? null : floor.getSprite(); // pzopt
+      String name = sprite == null ? null : sprite.getName(); // pzopt
+      return name != null && (name.startsWith("blends_natural_01") || name.startsWith("floors_exterior_natural")); // pzopt
+   } // pzopt
+
+   public boolean pzoptBr108p_hasSand() { // pzopt: B108
+      IsoObject floor = this.getFloor(); // pzopt
+      IsoSprite sprite = floor == null ? null : floor.getSprite(); // pzopt
+      String name = sprite == null ? null : sprite.getName(); // pzopt
+      if (name == null) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      if (name.startsWith("blends_natural_01_") && name.length() == 19) { // pzopt: one letter decides
+         char c = name.charAt(18); // pzopt
+         return c == '0' || c == '5' || c == '6' || c == '7'; // pzopt
+      } // pzopt
+      return name.contains("floors_exterior_natural_24") && (name.contains("blends_natural_01") || name.contains("floors_exterior_natural_01")); // pzopt
+   } // pzopt
+
+   public boolean pzoptBr99p_IsOnScreen(boolean halfTileBorder) { // pzopt: B99, the four edges in one piece, the size of a tree or a tile chosen once
+      if (this.cachedScreenValue != 2) { // pzopt
+         this.cachedScreenX = IsoUtils.XToScreen(this.x, this.y, this.z, 0); // pzopt
+         this.cachedScreenY = IsoUtils.YToScreen(this.x, this.y, this.z, 0); // pzopt
+         this.cachedScreenValue = 2; // pzopt
+      } // pzopt
+      var f = IsoCamera.frameState; // pzopt
+      boolean tree = this.hasTree; // pzopt: read once, as the game does
+      float sx = this.cachedScreenX - f.offX, sy = this.cachedScreenY - f.offY, w = tree ? 384.0F : 64.0F, h = tree ? 960.0F : 192.0F; // pzopt
+      int border = halfTileBorder ? 64 : 0; // pzopt
+      return !(sx + w <= -border | sy + 64.0F <= -border | sx - w >= f.offscreenWidth + border | sy - h >= f.offscreenHeight + border); // pzopt
+   } // pzopt
+
+   public boolean pzoptBr94p_CalculateCollide( // pzopt: B94, same level, no stairs and no slope (nearly every pair): the tests that can still answer
+      IsoGridSquare g, boolean bVision, boolean bPathfind, boolean bIgnoreSolidTrans, boolean bIgnoreSolid, IsoGridSquare.GetSquare getter // pzopt
+   ) { // pzopt
+      if (g == null) { // pzopt
+         return bPathfind; // pzopt
+      } // pzopt
+      PropertyContainer p = this.properties, q = g.properties; // pzopt
+      int dx = g.x - this.x, dy = g.y - this.y; // pzopt
+      if (g == this || g.z != this.z || ((this.hasTypes | g.hasTypes) & 0x1F8L) != 0L || !bIgnoreSolidTrans && q.has(IsoFlagType.solidtrans) // pzopt: 0x1F8 = the six stairs types
+         || (dx == 0 || dy == 0) && (this.getSlopedSurfaceDirection() != null || g.getSlopedSurfaceDirection() != null)) { // pzopt
+         return this.pzoptStock_CalculateCollide(g, bVision, bPathfind, bIgnoreSolidTrans, bIgnoreSolid, getter); // pzopt
+      } // pzopt
+      if (p.has(IsoFlagType.water) && !this.hasFloorOverWater() || q.has(IsoFlagType.water) && !g.hasFloorOverWater() || !bIgnoreSolid && q.has(IsoFlagType.solid)) { // pzopt
+         return true; // pzopt
+      } // pzopt
+      if (bPathfind && (dy == 0 ? dx > 0 ? q.has(IsoFlagType.windowW) : dx < 0 && p.has(IsoFlagType.windowW) // pzopt
+         : dx == 0 && (dy > 0 ? q.has(IsoFlagType.windowN) : p.has(IsoFlagType.windowN)))) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      if (this.isWallTo(g, getter)) { // pzopt
+         return true; // pzopt
+      } // pzopt
+      if ((g.solidFloorCached ? !g.solidFloor : !g.TreatAsSolidFloor()) && (bPathfind || g.z > 0 && getter.getGridSquare(g.x, g.y, g.z - 1) == null)) { // pzopt
+         return true; // pzopt
+      } // pzopt
+      if (dy < 0 && p.has(IsoFlagType.collideN) && !(bPathfind && p.has(IsoFlagType.canPathN)) // pzopt
+         || dx < 0 && p.has(IsoFlagType.collideW) && !(bPathfind && p.has(IsoFlagType.canPathW)) // pzopt
+         || dy > 0 && q.has(IsoFlagType.collideN) && !(bPathfind && q.has(IsoFlagType.canPathN)) // pzopt
+         || dx > 0 && q.has(IsoFlagType.collideW) && !(bPathfind && q.has(IsoFlagType.canPathW))) { // pzopt
+         return true; // pzopt
+      } // pzopt
+      if (dx != 0 && dy != 0) { // pzopt
+         IsoGridSquare a = getter.getGridSquare(this.x, g.y, this.z), b = getter.getGridSquare(g.x, this.y, this.z); // pzopt
+         if (a != null && a != this && a != g) { // pzopt
+            a.RecalcPropertiesIfNeeded(); // pzopt
+         } // pzopt
+         if (b != null && b != this && b != g) { // pzopt
+            b.RecalcPropertiesIfNeeded(); // pzopt
+         } // pzopt
+         if (a == b || a == this || b == this || a == g || b == g) { // pzopt
+            return true; // pzopt
+         } // pzopt
+         if (a != null && b != null && (dx == 1 && dy == 1 && a.has(IsoFlagType.windowN) && b.has(IsoFlagType.windowW) // pzopt
+            || dx == -1 && dy == -1 && a.has(IsoFlagType.windowW) && b.has(IsoFlagType.windowN))) { // pzopt
+            return true; // pzopt
+         } // pzopt
+         return this.CalculateCollide(a, bVision, bPathfind, bIgnoreSolidTrans, false, getter) || this.CalculateCollide(b, bVision, bPathfind, bIgnoreSolidTrans, false, getter) // pzopt
+            || g.CalculateCollide(a, bVision, bPathfind, bIgnoreSolidTrans, false, getter) || g.CalculateCollide(b, bVision, bPathfind, bIgnoreSolidTrans, false, getter); // pzopt
+      } // pzopt
+      return false; // pzopt
+   } // pzopt
+
+   public boolean pzoptBr94p_CalculateVisionBlocked(IsoGridSquare g, IsoGridSquare.GetSquare getter) { // pzopt: B94
+      if (g == null) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      if (g.z != this.z) { // pzopt
+         return this.pzoptStock_CalculateVisionBlocked(g, getter); // pzopt
+      } // pzopt
+      int dx = g.x - this.x, dy = g.y - this.y; // pzopt
+      if (dx < -1 || dx > 1 || dy < -1 || dy > 1) { // pzopt
+         return true; // pzopt
+      } // pzopt
+      PropertyContainer p = this.properties, q = g.properties; // pzopt
+      if (q.has(IsoFlagType.trans) || p.has(IsoFlagType.trans)) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      if (dy != 0) { // pzopt
+         PropertyContainer c = dy < 0 ? p : q; // pzopt: the square that owns the edge between them
+         if (c.has(IsoFlagType.collideN) && !c.has(IsoFlagType.transparentN) && !c.has(IsoFlagType.doorN)) { // pzopt
+            return true; // pzopt
+         } // pzopt
+      } // pzopt
+      if (dx != 0) { // pzopt
+         PropertyContainer c = dx < 0 ? p : q; // pzopt
+         if (c.has(IsoFlagType.collideW) && !c.has(IsoFlagType.transparentW) && !c.has(IsoFlagType.doorW)) { // pzopt
+            return true; // pzopt
+         } // pzopt
+      } // pzopt
+      if (q.has(IsoFlagType.solid) || q.has(IsoFlagType.blocksight)) { // pzopt
+         return true; // pzopt
+      } // pzopt
+      if (dx != 0 && dy != 0) { // pzopt
+         IsoGridSquare a = getter.getGridSquare(this.x, g.y, this.z), b = getter.getGridSquare(g.x, this.y, this.z); // pzopt
+         if (a != null && a != this && a != g) { // pzopt
+            a.RecalcPropertiesIfNeeded(); // pzopt
+         } // pzopt
+         if (b != null && b != this && b != g) { // pzopt
+            b.RecalcPropertiesIfNeeded(); // pzopt
+         } // pzopt
+         return this.CalculateVisionBlocked(a, getter) || this.CalculateVisionBlocked(b, getter) || g.CalculateVisionBlocked(a, getter) || g.CalculateVisionBlocked(b, getter); // pzopt
+      } // pzopt
+      return false; // pzopt
+   } // pzopt
+
+   private boolean pzoptStock_CalculateCollide( // pzopt
+      IsoGridSquare g, boolean bVision, boolean bPathfind, boolean bIgnoreSolidTrans, boolean bIgnoreSolid, IsoGridSquare.GetSquare getter // pzopt
+   ) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   private boolean pzoptStock_CalculateVisionBlocked(IsoGridSquare g, IsoGridSquare.GetSquare getter) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   public boolean pzoptBr87p_isWallTo(IsoGridSquare other, IsoGridSquare.GetSquare getSquare) { // pzopt: B87, the two edges asked directly, no function objects; a square already asked is not asked again
+      if (other == null || other == this) { // pzopt
+         return false; // pzopt
+      } // pzopt
+      if (this.x != other.x) { // pzopt
+         IsoGridSquare far = this.x > other.x ? this : other, near = far == this ? other : this; // pzopt: the edge belongs to the one further east
+         if (far.pzoptBr87Wall(GridSquareEdgeFacingDirection.EAST_WEST, IsoFlagType.collideW)) { // pzopt
+            return true; // pzopt
+         } // pzopt
+         IsoGridSquare e = near.getEast(getSquare); // pzopt
+         if (e != null && e != far && e.pzoptBr87Wall(GridSquareEdgeFacingDirection.EAST_WEST, IsoFlagType.collideW)) { // pzopt
+            return true; // pzopt
+         } // pzopt
+      } // pzopt
+      if (this.y != other.y) { // pzopt
+         IsoGridSquare far = this.y > other.y ? this : other, near = far == this ? other : this; // pzopt
+         if (far.pzoptBr87Wall(GridSquareEdgeFacingDirection.NORTH_SOUTH, IsoFlagType.collideN)) { // pzopt
+            return true; // pzopt
+         } // pzopt
+         IsoGridSquare s = near.getSouth(getSquare); // pzopt
+         return s != null && s != far && s.pzoptBr87Wall(GridSquareEdgeFacingDirection.NORTH_SOUTH, IsoFlagType.collideN); // pzopt
+      } // pzopt
+      return false; // pzopt
+   } // pzopt
+
+   private boolean pzoptBr87Wall(GridSquareEdgeFacingDirection dir, IsoFlagType flag) { // pzopt: B87
+      return this.hasProperty(flag) && !this.isWindowFrame(dir); // pzopt
+   } // pzopt
+
+   void pzoptBr102_setBlockedGridPointers(IsoGridSquare.GetSquare getter) { // pzopt: B102, without stairs the eight answers are eight bits of pathMatrix
+      if ((this.hasTypes & 0x18L) != 0L || doSlowPathfinding) { // pzopt: 0x18 = stairsTW, stairsTN
+         this.pzoptStock_setBlockedGridPointers(getter); // pzopt
+         return; // pzopt
+      } // pzopt
+      if (pzopt.HandoffRecalc.capture && getter == cellGetSquare && pzopt.HandoffRecalc.deferPointers(this)) { // pzopt: handoffRecalcFast, as in the form above
+         return; // pzopt
+      } // pzopt
+      this.w = this.pzoptBr102Free(getter.getGridSquare(this.x - 1, this.y, this.z)); // pzopt
+      this.e = this.pzoptBr102Free(getter.getGridSquare(this.x + 1, this.y, this.z)); // pzopt
+      this.s = this.pzoptBr102Free(getter.getGridSquare(this.x, this.y + 1, this.z)); // pzopt
+      this.n = this.pzoptBr102Free(getter.getGridSquare(this.x, this.y - 1, this.z)); // pzopt
+      this.ne = this.pzoptBr102Free(getter.getGridSquare(this.x + 1, this.y - 1, this.z)); // pzopt
+      this.nw = this.pzoptBr102Free(getter.getGridSquare(this.x - 1, this.y - 1, this.z)); // pzopt
+      this.se = this.pzoptBr102Free(getter.getGridSquare(this.x + 1, this.y + 1, this.z)); // pzopt
+      this.sw = this.pzoptBr102Free(getter.getGridSquare(this.x - 1, this.y + 1, this.z)); // pzopt
+      IsoGridSquare up = getter.getGridSquare(this.x, this.y, this.z + 1), down = getter.getGridSquare(this.x, this.y, this.z - 1); // pzopt
+      this.u = up != null && (up.properties.has(IsoFlagType.solidfloor) || up.properties.has(IsoFlagType.solid)) ? null : up; // pzopt
+      this.d = down != null && (this.properties.has(IsoFlagType.solidfloor) || this.properties.has(IsoFlagType.solid)) ? null : down; // pzopt
+   } // pzopt
+
+   private IsoGridSquare pzoptBr102Free(IsoGridSquare q) { // pzopt: B102
+      if (q == null) { // pzopt
+         return null; // pzopt
+      } // pzopt
+      int dx = q.x - this.x + 1, dy = q.y - this.y + 1, dz = q.z - this.z + 1; // pzopt
+      return (dx | dy | dz) < 0 || dx > 2 || dy > 2 || dz > 2 || (this.pathMatrix >> dx + dy * 3 + dz * 9 & 1) != 0 ? null : q; // pzopt
+   } // pzopt
+
+   void pzoptBr102c_setBlockedGridPointers(IsoGridSquare.GetSquare getter) { // pzopt: check, the game's ten answers stand
+      this.pzoptStock_setBlockedGridPointers(getter); // pzopt
+      if (pzopt.HandoffRecalc.capture) { // pzopt: the first call may only have put the square on the list
+         return; // pzopt
+      } // pzopt
+      IsoGridSquare[] a = {this.w, this.e, this.s, this.n, this.ne, this.nw, this.se, this.sw, this.u, this.d}; // pzopt
+      this.pzoptBr102_setBlockedGridPointers(getter); // pzopt
+      pzopt.Br.check(102, true, a[0] == this.w && a[1] == this.e && a[2] == this.s && a[3] == this.n && a[4] == this.ne && a[5] == this.nw && a[6] == this.se && a[7] == this.sw && a[8] == this.u && a[9] == this.d); // pzopt
+   } // pzopt
+
+   private void pzoptStock_setBlockedGridPointers(IsoGridSquare.GetSquare getter) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
+   public int pzoptBr40Stamp = -1; // pzopt: B40 (written by FBORenderCell.pzoptBr40_renderTranslucent), frame * 4 + player of the Translucent walk that wrote pzoptBr40Mask
+   public byte pzoptBr40Mask; // pzopt: B40, 1 = an object on the TranslucentSE layer or a roof candidate, 2 = a cutaway outline
+
 }

@@ -48,9 +48,14 @@ public final class SurroundVehicle {
       this.vehicle = vehicle;
    }
 
-   private byte[] pzoptPlaceOf = new byte[64]; // pzopt: loops=F4, the place each zombie (by its id) was found at last; a blocked place may still hold a zombie; a place may hold one
-   private boolean pzoptHeldBlocked = true; // pzopt: loops=F4, the place each zombie (by its id) was found at last; a blocked place may still hold a zombie; a place may hold one
-   private boolean pzoptOccupied = true; // pzopt: loops=F4, the place each zombie (by its id) was found at last; a blocked place may still hold a zombie; a place may hold one
+   // pzopt: loops=F4. Zombies ask for their places on the frame workers while the game thread updates the vehicle, so nothing here is
+   // more than a hint with one write: a place number is tested against the place before it is used; "no blocked place holds a // pzopt: loops=F4
+   // zombie" is said for one count of block tests (pzoptTests) and is void once that count has moved on; "no place holds a // pzopt: loops=F4
+   // zombie" is written before the places are read, so a zombie that takes one meanwhile turns it back. // pzopt: loops=F4
+   private byte[] pzoptPlaceOf = pzopt.LoopAb.F4 ? new byte[64] : null; // pzopt: loops=F4, the place each zombie (by its id) was found at last
+   private volatile int pzoptTests = 1; // pzopt: loops=F4, raised around every test of which places are blocked (game thread)
+   private volatile int pzoptClearAt; // pzopt: loops=F4, the count at which no blocked place held a zombie
+   private volatile boolean pzoptOccupied = true; // pzopt: loops=F4, a place may hold a zombie
 
    /** pzopt: loops=F4, does any blocked place hold a zombie: then the game's walk has to let go of it. */
    private boolean pzoptAnyHeldBlocked() { // pzopt: loops=F4
@@ -59,6 +64,13 @@ public final class SurroundVehicle {
          if (position.blocked && position.zombie != null) return true; // pzopt: loops=F4
       } // pzopt: loops=F4
       return false; // pzopt: loops=F4
+   } // pzopt: loops=F4
+
+   /** pzopt: loops=F4, the block tests are over: is a blocked place held. */
+   private void pzoptTested() { // pzopt: loops=F4
+      int tests = this.pzoptTests + 1; // pzopt: loops=F4
+      this.pzoptTests = tests; // pzopt: loops=F4
+      if (!this.pzoptAnyHeldBlocked()) this.pzoptClearAt = tests; // pzopt: loops=F4
    } // pzopt: loops=F4
 
    private void calcPositionsLocal() {
@@ -118,8 +130,9 @@ public final class SurroundVehicle {
       position.posLocal.set(localX, localY);
       position.side = side;
       this.positions.add(position);
-      this.pzoptHeldBlocked = this.pzoptOccupied = true; // pzopt: loops=F4, a pooled place comes with its last zombie
-      this.pzoptPlaceOf = new byte[64]; // pzopt: loops=F4
+      if (pzopt.LoopAb.F4) this.pzoptTests++; // pzopt: loops=F4, a pooled place comes with its last zombie
+      if (pzopt.LoopAb.F4) this.pzoptOccupied = true; // pzopt: loops=F4
+      if (pzopt.LoopAb.F4) this.pzoptPlaceOf = new byte[64]; // pzopt: loops=F4
       return position;
    }
 
@@ -179,6 +192,50 @@ public final class SurroundVehicle {
       }
    }
 
+   /** pzopt: loops=F4, the place remembered for the zombie, when it still holds it and the game's walk would let go of nothing. */
+   private SurroundVehicle.Position pzoptHeldBy(IsoZombie zombie) { // pzopt: loops=F4
+      if (!pzopt.LoopAb.on(pzopt.LoopAb.I_F4) || this.pzoptClearAt != this.pzoptTests) return null; // pzopt: loops=F4
+      int at = this.pzoptPlaceOf[zombie.getID() & 63] - 1; // pzopt: loops=F4
+      SurroundVehicle.Position held = at >= 0 && at < this.positions.size() ? this.positions.get(at) : null; // pzopt: loops=F4
+      if (held == null || held.blocked || held.zombie != zombie) return null; // pzopt: loops=F4
+      if (pzopt.LoopCheck.ON) { // pzopt: loops=F4
+         SurroundVehicle.Position first = null; // pzopt: loops=F4
+         for (int i = this.positions.size() - 1; i >= 0; i--) { // pzopt: loops=F4
+            SurroundVehicle.Position position = this.positions.get(i); // pzopt: loops=F4
+            if (!position.blocked && position.zombie == zombie) first = position; // pzopt: loops=F4
+         } // pzopt: loops=F4
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_F4, first == held && !this.pzoptAnyHeldBlocked()); // pzopt: loops=F4
+      } // pzopt: loops=F4
+      return held; // pzopt: loops=F4
+   } // pzopt: loops=F4
+
+   private void pzoptFound(IsoZombie zombie, int at) { // pzopt: loops=F4
+      this.pzoptPlaceOf[zombie.getID() & 63] = (byte)(at + 1); // pzopt: loops=F4
+   } // pzopt: loops=F4
+
+   /** pzopt: loops=F4, the second half of getPositionForZombie with the hints kept; in the off half of an alternating run the remembered place is not used. */
+   private Vector2f pzoptPosition(IsoZombie zombie, Vector2f out) { // pzopt: loops=F4
+      SurroundVehicle.Position held = this.pzoptHeldBy(zombie); // pzopt: loops=F4
+      if (held != null) return out.set(held.posWorld.x, held.posWorld.y); // pzopt: loops=F4
+      int tested = this.pzoptTests; // before the walk // pzopt: loops=F4
+      for (int i = 0; i < this.positions.size(); i++) { // pzopt: loops=F4
+         SurroundVehicle.Position position = this.positions.get(i); // pzopt: loops=F4
+         if (position.blocked) position.zombie = null; // pzopt: loops=F4
+         if (position.zombie == zombie) { // pzopt: loops=F4
+            this.pzoptFound(zombie, i); // pzopt: loops=F4
+            return out.set(position.posWorld.x, position.posWorld.y); // pzopt: loops=F4
+         } // pzopt: loops=F4
+      } // pzopt: loops=F4
+      this.pzoptClearAt = tested; // the walk has let go of all of them // pzopt: loops=F4
+      SurroundVehicle.Position position = this.getClosestPositionFor(zombie); // pzopt: loops=F4
+      if (position == null) return null; // pzopt: loops=F4
+      position.zombie = zombie; // pzopt: loops=F4
+      this.pzoptOccupied = true; // pzopt: loops=F4
+      position.targetX = zombie.getTarget().getX(); // pzopt: loops=F4
+      position.targetY = zombie.getTarget().getY(); // pzopt: loops=F4
+      return out.set(position.posWorld.x, position.posWorld.y); // pzopt: loops=F4
+   } // pzopt: loops=F4
+
    public Vector2f getPositionForZombie(IsoZombie zombie, Vector2f out) {
       if ((!zombie.isOnFloor() || zombie.isCanWalk()) && PZMath.fastfloor(zombie.getZ()) == PZMath.fastfloor(this.vehicle.getZ())) {
          float distToVehicle = IsoUtils.DistanceToSquared(zombie.getX(), zombie.getY(), this.vehicle.getX(), this.vehicle.getY());
@@ -190,13 +247,7 @@ public final class SurroundVehicle {
             this.moved = true;
          }
 
-         SurroundVehicle.Position pzoptHeld = null; // pzopt: loops=F4
-         if (pzopt.LoopAb.on(pzopt.LoopAb.I_F4) && !this.pzoptHeldBlocked) { // pzopt: loops=F4
-            int at = this.pzoptPlaceOf[zombie.getID() & 63] - 1; // pzopt: loops=F4
-            if (at >= 0 && at < this.positions.size()) pzoptHeld = this.positions.get(at); // pzopt: loops=F4
-            if (pzoptHeld != null && (pzoptHeld.blocked || pzoptHeld.zombie != zombie)) pzoptHeld = null; // pzopt: loops=F4
-            if (pzoptHeld != null && !pzopt.LoopCheck.ON) return out.set(pzoptHeld.posWorld.x, pzoptHeld.posWorld.y); // pzopt: loops=F4
-         } // pzopt: loops=F4
+         if (pzopt.LoopAb.F4) return this.pzoptPosition(zombie, out); // pzopt: loops=F4
 
          for (int i = 0; i < this.positions.size(); i++) {
             SurroundVehicle.Position position = this.positions.get(i);
@@ -205,21 +256,16 @@ public final class SurroundVehicle {
             }
 
             if (position.zombie == zombie) {
-               if (pzoptHeld != null) pzopt.LoopCheck.count(pzopt.LoopAb.I_F4, pzoptHeld == position); // pzopt: loops=F4
-               this.pzoptPlaceOf[zombie.getID() & 63] = (byte)(i + 1); // pzopt: loops=F4
                return out.set(position.posWorld.x, position.posWorld.y);
             }
          }
 
-         if (pzoptHeld != null) pzopt.LoopCheck.count(pzopt.LoopAb.I_F4, false); // pzopt: loops=F4
-         this.pzoptHeldBlocked = false; // the walk has let go of all of them // pzopt: loops=F4
          SurroundVehicle.Position position = this.getClosestPositionFor(zombie);
          if (position == null) {
             return null;
          }
 
          position.zombie = zombie;
-         this.pzoptOccupied = true; // pzopt: loops=F4
          position.targetX = zombie.getTarget().getX();
          position.targetY = zombie.getTarget().getY();
          return out.set(position.posWorld.x, position.posWorld.y);
@@ -275,17 +321,19 @@ public final class SurroundVehicle {
    }
 
    private boolean hasOccupiedPositions() {
-      if (!this.pzoptOccupied && !pzopt.LoopCheck.ON && pzopt.LoopAb.on(pzopt.LoopAb.I_F4)) return false; // pzopt: loops=F4
+      boolean pzoptMay = this.pzoptOccupied; // pzopt: loops=F4
+      if (!pzoptMay && !pzopt.LoopCheck.ON && pzopt.LoopAb.on(pzopt.LoopAb.I_F4)) return false; // pzopt: loops=F4
+      if (pzopt.LoopAb.F4 && pzoptMay) this.pzoptOccupied = false; // pzopt: loops=F4, before the places are read
 
       for (int i = 0; i < this.positions.size(); i++) {
          SurroundVehicle.Position position = this.positions.get(i);
          if (position.zombie != null) {
-            if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_F4, this.pzoptOccupied); // pzopt: devLoopCheck
+            if (pzopt.LoopAb.F4) this.pzoptOccupied = true; // pzopt: loops=F4
+            if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_F4, pzoptMay); // pzopt: devLoopCheck
             return true;
          }
       }
 
-      this.pzoptOccupied = false; // pzopt: loops=F4
       return false;
    }
 
@@ -306,7 +354,7 @@ public final class SurroundVehicle {
             }
          }
 
-         this.pzoptHeldBlocked = true; // pzopt: loops=F4, the places are tested again below
+         if (pzopt.LoopAb.F4) this.pzoptTests++; // pzopt: loops=F4, the places are tested again below
          boolean bMovedSincePositionWereCalculated = this.movedSincePositionsWereCalculated();
 
          for (int i = 0; i < this.positions.size(); i++) {
@@ -335,7 +383,7 @@ public final class SurroundVehicle {
                }
             }
          }
-         this.pzoptHeldBlocked = this.pzoptAnyHeldBlocked(); // pzopt: loops=F4
+         if (pzopt.LoopAb.F4) this.pzoptTested(); // pzopt: loops=F4
       }
    }
 

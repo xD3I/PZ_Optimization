@@ -843,4 +843,39 @@ public class ModelInstance extends ReferencedObject {
          }
       }
    }
+
+   public void pzoptBr451_setInstanceSkip(int c) { // pzopt: B451, Update sets the number to 0 before it reads it, nobody else reads it
+   } // pzopt
+
+   public void pzoptBr451_Update(float deltaT) { // pzopt: B451, the skip tests are always true
+      IsoGameCharacter chr = this.character; // pzopt
+      if (chr != null && !chr.amputations.isEmpty()) { // pzopt
+         this.pzoptStock_Update(deltaT); // pzopt
+         return; // pzopt
+      } // pzopt
+      AnimationPlayer ap = this.animPlayer; // pzopt
+      if (ap != null) { // pzopt
+         if (this.matrixModel == null) { // pzopt
+            if (this.skipped == Integer.MAX_VALUE) { // pzopt
+               this.skipped = 1; // pzopt
+            } // pzopt
+            ap.Update(deltaT * this.skipped); // pzopt
+            ap.parentPlayer = null; // pzopt
+         } else { // pzopt
+            ap.parentPlayer = this.matrixModel.animPlayer; // pzopt
+         } // pzopt
+      } // pzopt
+      this.skipped = 1; // pzopt
+   } // pzopt
+
+   public void pzoptBr451c_Update(float deltaT) { // pzopt: check, the two tests always pass: the number of skipped steps is never negative and 1 afterwards
+      boolean passes = this.skipped >= 0; // pzopt
+      this.pzoptStock_Update(deltaT); // pzopt
+      pzopt.Br.check(451, true, passes && this.skipped == 1); // pzopt
+   } // pzopt
+
+   public void pzoptStock_Update(float deltaT) { // pzopt
+      throw new IllegalStateException(); // pzopt
+   } // pzopt
+
 }

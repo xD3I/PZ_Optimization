@@ -490,4 +490,9 @@ public final class Relief {
       "#endif",
       "   PZC_OUT.rgb *= clamp(1.0 + k * (r - 1.0), 0.0, 2.0);",
       "}");
+
+   /** Conditions pass, B359: chunkDraw has work (its own tests, asked once a frame by {@link BrHooks}). */
+   static boolean brChunk() {
+      return sunPatched || on();
+   }
 }
