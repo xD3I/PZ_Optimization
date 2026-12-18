@@ -1,0 +1,32 @@
+package lb;
+import java.util.*; import java.util.concurrent.*;
+import org.openjdk.jmh.annotations.*;
+/** Entities within a radius on a 208x208 tile map (26x26 chunks of 8), "ents" entities; and the nearest entity. The query centre moves. */
+@State(Scope.Thread) @BenchmarkMode(Mode.AverageTime) @OutputTimeUnit(TimeUnit.NANOSECONDS)
+public class Spatial {
+    static final int W = 208, C = 26;
+    @Param({"4", "12", "40"}) public int r;
+    @Param({"50", "1000"}) public int ents;
+    static final class Sq { final ArrayList<Obj> movers = new ArrayList<>(0); } static final class Ch { final Sq[] sq = new Sq[64]; }
+    Ch[] map = new Ch[C * C]; ArrayList<Obj> all; ArrayList<Obj>[] bucket = new ArrayList[C * C]; long[] occ = new long[W * 4]; float[] ex, ey; int k; int[] cx = new int[256], cy = new int[256]; int[] ring; int[] ringStart = new int[160]; long[][] occM;
+    @Setup public void setup() {
+        for (int i = 0; i < map.length; i++) { map[i] = new Ch(); for (int j = 0; j < 64; j++) map[i].sq[j] = new Sq(); bucket[i] = new ArrayList<>(4); }
+        all = new ArrayList<>(Arrays.asList(Obj.pick(ents, 1, 21))); ex = new float[ents]; ey = new float[ents]; Random rn = new Random(77);
+        for (int i = 0; i < ents; i++) { Obj o = all.get(i); o.x = rn.nextInt(W); o.y = rn.nextInt(W); ex[i] = o.x; ey[i] = o.y; sq(o.x, o.y).movers.add(o); bucket[(o.y >> 3) * C + (o.x >> 3)].add(o); occ[o.y * 4 + (o.x >> 6)] |= 1L << o.x; }
+        for (int i = 0; i < 256; i++) { cx[i] = 45 + rn.nextInt(W - 90); cy[i] = 45 + rn.nextInt(W - 90); }
+        List<int[]> l = new ArrayList<>(); for (int y = -80; y <= 80; y++) for (int x = -80; x <= 80; x++) l.add(new int[]{x, y}); l.sort(Comparator.comparingInt(p -> p[0] * p[0] + p[1] * p[1])); ring = new int[l.size() * 2]; for (int i = 0; i < l.size(); i++) { ring[2 * i] = l.get(i)[0]; ring[2 * i + 1] = l.get(i)[1]; }
+    }
+    Sq sq(int x, int y) { if (x < 0 || y < 0 || x >= W || y >= W) return null; Ch c = map[(y / 8) * C + x / 8]; return c == null ? null : c.sq[(y % 8) * 8 + x % 8]; }
+    int nx() { return k = (k + 1) & 255; } public void reset() { k = 0; }
+    @Benchmark @Same("w") public int within_tileWalk() { int q = nx(), px = cx[q], py = cy[q], s = 0; for (int x = px - r; x <= px + r; x++) for (int y = py - r; y <= py + r; y++) { Sq c = sq(x, y); if (c == null) continue; for (int i = 0; i < c.movers.size(); i++) { Obj o = c.movers.get(i); int dx = o.x - px, dy = o.y - py; if (dx * dx + dy * dy <= r * r) s += o.v; } } return s; }
+    @Benchmark @Same("w") public int within_tileWalkRowSpan() { int q = nx(), px = cx[q], py = cy[q], s = 0; for (int dy = -r; dy <= r; dy++) { int h = (int) Math.sqrt(r * r - dy * dy); for (int x = px - h; x <= px + h; x++) { Sq c = sq(x, py + dy); if (c == null) continue; ArrayList<Obj> m = c.movers; for (int i = 0, e = m.size(); i < e; i++) s += m.get(i).v; } } return s; }
+    @Benchmark @Same("w") public int within_chunkTileWalk() { int q = nx(), px = cx[q], py = cy[q], s = 0; for (int wy = Math.max(0, (py - r) >> 3); wy <= Math.min(C - 1, (py + r) >> 3); wy++) for (int wx = Math.max(0, (px - r) >> 3); wx <= Math.min(C - 1, (px + r) >> 3); wx++) { Sq[] a = map[wy * C + wx].sq; for (int i = 0; i < 64; i++) { ArrayList<Obj> m = a[i].movers; for (int j = 0, e = m.size(); j < e; j++) { Obj o = m.get(j); int dx = o.x - px, dy = o.y - py; if (dx * dx + dy * dy <= r * r) s += o.v; } } } return s; }
+    @Benchmark @Same("w") public int within_allEntities() { int q = nx(), px = cx[q], py = cy[q], s = 0; for (int i = 0, m = all.size(); i < m; i++) { Obj o = all.get(i); int dx = o.x - px, dy = o.y - py; if (dx * dx + dy * dy <= r * r) s += o.v; } return s; }
+    @Benchmark @Same("w") public int within_allEntitiesSoA() { int q = nx(), s = 0; float px = cx[q], py = cy[q], r2 = r * r; float[] a = ex, b = ey; for (int i = 0; i < a.length; i++) { float dx = a[i] - px, dy = b[i] - py; if (dx * dx + dy * dy <= r2) s += all.get(i).v; } return s; }
+    @Benchmark @Same("w") public int within_chunkBuckets() { int q = nx(), px = cx[q], py = cy[q], s = 0; for (int wy = Math.max(0, (py - r) >> 3); wy <= Math.min(C - 1, (py + r) >> 3); wy++) for (int wx = Math.max(0, (px - r) >> 3); wx <= Math.min(C - 1, (px + r) >> 3); wx++) { ArrayList<Obj> m = bucket[wy * C + wx]; for (int j = 0, e = m.size(); j < e; j++) { Obj o = m.get(j); int dx = o.x - px, dy = o.y - py; if (dx * dx + dy * dy <= r * r) s += o.v; } } return s; }
+    @Benchmark @Same("w") public int within_rowBitmask() { int q = nx(), px = cx[q], py = cy[q], s = 0; for (int y = Math.max(0, py - r); y <= Math.min(W - 1, py + r); y++) { int dy = y - py, h = (int) Math.sqrt(r * r - dy * dy), x0 = Math.max(0, px - h), x1 = Math.min(W - 1, px + h); for (int w = x0 >> 6; w <= x1 >> 6; w++) { long b = occ[y * 4 + w]; if (b == 0) continue; if (w == x0 >> 6) b &= -1L << x0; if (w == x1 >> 6) b &= -1L >>> 63 - (x1 & 63); while (b != 0) { int x = (w << 6) + Long.numberOfTrailingZeros(b); b &= b - 1; ArrayList<Obj> m = sq(x, y).movers; for (int i = 0, e = m.size(); i < e; i++) s += m.get(i).v; } } } return s; }
+    @Benchmark @Same("n") public int nearest_allEntities() { int q = nx(), px = cx[q], py = cy[q], b = Integer.MAX_VALUE; for (int i = 0, m = all.size(); i < m; i++) { Obj o = all.get(i); int dx = o.x - px, dy = o.y - py, d = dx * dx + dy * dy; if (d < b) b = d; } return Math.min(b, 6400); }
+    @Benchmark @Same("n") public int nearest_fullTileWalk80() { int q = nx(), px = cx[q], py = cy[q], b = 6400; for (int x = px - 80; x <= px + 80; x++) for (int y = py - 80; y <= py + 80; y++) { Sq c = sq(x, y); if (c != null && !c.movers.isEmpty()) { int dx = x - px, dy = y - py, d = dx * dx + dy * dy; if (d < b) b = d; } } return b; }
+    @Benchmark @Same("n") public int nearest_ringEarlyExit() { int q = nx(), px = cx[q], py = cy[q]; int[] a = ring; for (int i = 0; i < a.length; i += 2) { int dx = a[i], dy = a[i + 1], d = dx * dx + dy * dy; if (d >= 6400) break; Sq c = sq(px + dx, py + dy); if (c != null && !c.movers.isEmpty()) return d; } return 6400; }
+    @Benchmark @Same("n") public int nearest_ringBitmask() { int q = nx(), px = cx[q], py = cy[q]; int[] a = ring; long[] oc = occ; for (int i = 0; i < a.length; i += 2) { int dx = a[i], dy = a[i + 1], d = dx * dx + dy * dy; if (d >= 6400) break; int x = px + dx, y = py + dy; if (x >= 0 && y >= 0 && x < W && y < W && (oc[y * 4 + (x >> 6)] & 1L << x) != 0) return d; } return 6400; }
+}

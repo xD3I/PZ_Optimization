@@ -12,6 +12,12 @@ public final class WorldExit {
 
    public static void run() {
       exits++;
+      ObjectKinds.clear(); // loops=L3
+      BoneMaps.clear(); // pzopt: loops=L16, L31
+      PassIndex.clear(); // loops=L1, L23
+      ItemsByType.clear(); // pzopt: loops=B1097
+      if (LoopAb.B1649) step("map filter", () -> zombie.core.opengl.RenderThread.queueInvokeOnRenderContext(MapFilter::clear)); // pzopt: loops=B1649
+      if (LoopAb.B1578) step("menu widths", zombie.ui.ISUIWrapper.ISContextMenuWrapper::pzoptForget); // pzopt: loops=B1578
       if (!Config.WORLD_EXIT_CLEAN || !Overrides.enabled()) {
          return;
       }

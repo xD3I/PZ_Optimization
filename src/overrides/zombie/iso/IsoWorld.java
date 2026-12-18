@@ -2653,15 +2653,48 @@ public final class IsoWorld {
 
    public static long pzoptAddsDeferred; // pzopt: zombieModelAddBudgetUs, promotions put off a frame
 
+   /** pzopt: devLoopCheck, loops=L14: the game's own test of one zombie for all players. */
+   private static boolean pzoptCullStock(IsoZombie z) { // pzopt: loops=L14
+      for (int pn = 0; pn < IsoPlayer.numPlayers; pn++) { // pzopt: loops=L14
+         IsoPlayer player = IsoPlayer.players[pn]; // pzopt: loops=L14
+         if (player != null && z.current != null) { // pzopt: loops=L14
+            float screenX = z.getScreenProperX(pn); // pzopt: loops=L14
+            float screenY = z.getScreenProperY(pn); // pzopt: loops=L14
+            if (!(screenX < -100.0F) // pzopt: loops=L14
+               && !(screenY < -100.0F) // pzopt: loops=L14
+               && !(screenX > Core.getInstance().getOffscreenWidth(pn) + 100) // pzopt: loops=L14
+               && !(screenY > Core.getInstance().getOffscreenHeight(pn) + 100) // pzopt: loops=L14
+               && (z.getAlpha(pn) != 0.0F && z.legsSprite.def.alpha != 0.0F || z.current.isCouldSee(pn) || z.couldSeeHeadSquare(player))) { // pzopt: loops=L14
+               return true; // pzopt: loops=L14
+            } // pzopt: loops=L14
+         } // pzopt: loops=L14
+      } // pzopt: loops=L14
+      return false; // pzopt: loops=L14
+   } // pzopt: loops=L14
+
    public void sceneCullZombies() {
       this.zombieWithModel.clear();
       this.zombieWithoutModel.clear();
       if (pzopt.EntCull.TRACK) pzopt.EntCull.cullBegin(); // pzopt: mc-entcull (zombieUnseenMin's marks, devEntCullCensus)
 
-      for (int n = 0; n < this.currentCell.getZombieList().size(); n++) {
-         IsoZombie z = (IsoZombie)this.currentCell.getZombieList().get(n);
-         boolean withModel = false;
+      java.util.List<IsoZombie> pzoptZombies = this.currentCell.getZombieList(); // pzopt: loops=L14
+      boolean pzoptOne = pzopt.LoopAb.on(pzopt.LoopAb.I_L14) && IsoPlayer.numPlayers == 1; // pzopt: loops=L14, one player: the screen's size and the player read once
+      IsoPlayer pzoptPlayer = pzoptOne ? IsoPlayer.players[0] : null; // pzopt: loops=L14
+      float pzoptW = pzoptOne ? Core.getInstance().getOffscreenWidth(0) + 100 : 0.0F; // pzopt: loops=L14
+      float pzoptH = pzoptOne ? Core.getInstance().getOffscreenHeight(0) + 100 : 0.0F; // pzopt: loops=L14
 
+      for (int n = 0; n < pzoptZombies.size(); n++) { // pzopt: loops=L14
+         IsoZombie z = pzoptZombies.get(n); // pzopt: loops=L14
+         boolean withModel = false;
+         if (pzoptOne) { // pzopt: loops=L14
+            if (pzoptPlayer != null && z.current != null) { // pzopt: loops=L14
+               float sx = z.getScreenProperX(0); // pzopt: loops=L14
+               float sy = z.getScreenProperY(0); // pzopt: loops=L14
+               withModel = !(sx < -100.0F) && !(sy < -100.0F) && !(sx > pzoptW) && !(sy > pzoptH) // pzopt: loops=L14
+                  && (z.getAlpha(0) != 0.0F && z.legsSprite.def.alpha != 0.0F || z.current.isCouldSee(0) || z.couldSeeHeadSquare(pzoptPlayer)); // pzopt: loops=L14
+            } // pzopt: loops=L14
+            if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_L14, withModel == pzoptCullStock(z)); // pzopt: devLoopCheck
+         } else // pzopt: loops=L14
          for (int pn = 0; pn < IsoPlayer.numPlayers; pn++) {
             IsoPlayer player = IsoPlayer.players[pn];
             if (player != null && z.current != null) {
@@ -2813,7 +2846,10 @@ public final class IsoWorld {
       this.animalWithModel.clear();
       this.animalWithoutModel.clear();
 
-      for (IsoMovingObject mo : this.currentCell.getObjectList()) {
+      boolean pzoptKinds = pzopt.ObjectKinds.of(this.currentCell.getObjectList()); // pzopt: loops=L3, the animals only, in the set's order
+      java.util.Iterator<IsoMovingObject> pzoptIt = pzoptKinds ? null : this.currentCell.getObjectList().iterator(); // pzopt: loops=L3
+      for (int pzoptI = 0; pzoptKinds ? pzoptI < pzopt.ObjectKinds.animalCount : pzoptIt.hasNext(); pzoptI++) { // pzopt: loops=L3
+         IsoMovingObject mo = pzoptKinds ? pzopt.ObjectKinds.animals[pzoptI] : pzoptIt.next(); // pzopt: loops=L3
          if (mo instanceof IsoAnimal animal) {
             boolean withModel = false;
 
@@ -2845,6 +2881,27 @@ public final class IsoWorld {
          }
       }
 
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_J11)) { // pzopt: loops=J11, both walks by index: the bodies change neither list (an iterator would have thrown)
+         long pzoptHash = pzopt.LoopCheck.due(pzopt.LoopAb.I_J11) ? pzopt.LoopCheck.iterated(this.animalWithModel) * 31L + pzopt.LoopCheck.iterated(this.animalWithoutModel) : 0L; // pzopt: devLoopCheck
+         for (int pzoptI = 0, pzoptN = this.animalWithModel.size(); pzoptI < pzoptN; pzoptI++) { // pzopt: loops=J11
+            IsoAnimal animal = this.animalWithModel.get(pzoptI); // pzopt: loops=J11
+            animal.setSceneCulled(false); // pzopt: loops=J11
+            if (animal.hasAnimationPlayer()) { // pzopt: loops=J11
+               animal.getAnimationPlayer().doBlending = true; // pzopt: loops=J11
+            } // pzopt: loops=J11
+         } // pzopt: loops=J11
+         for (int pzoptI = 0, pzoptN = this.animalWithoutModel.size(); pzoptI < pzoptN; pzoptI++) { // pzopt: loops=J11
+            IsoAnimal animal = this.animalWithoutModel.get(pzoptI); // pzopt: loops=J11
+            if (animal.hasActiveModel()) { // pzopt: loops=J11
+               animal.setSceneCulled(true); // pzopt: loops=J11
+            } // pzopt: loops=J11
+            if (animal.hasAnimationPlayer()) { // pzopt: loops=J11
+               animal.getAnimationPlayer().doBlending = false; // pzopt: loops=J11
+            } // pzopt: loops=J11
+         } // pzopt: loops=J11
+         if (pzoptHash != 0L) pzopt.LoopCheck.count(pzopt.LoopAb.I_J11, pzoptHash == pzopt.LoopCheck.iterated(this.animalWithModel) * 31L + pzopt.LoopCheck.iterated(this.animalWithoutModel)); // pzopt: devLoopCheck, neither list changed during the walks
+         return; // pzopt: loops=J11
+      } // pzopt: loops=J11
       for (IsoAnimal animal : this.animalWithModel) {
          animal.setSceneCulled(false);
          if (animal.hasAnimationPlayer()) {

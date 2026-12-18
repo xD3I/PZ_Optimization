@@ -70,13 +70,10 @@ final class Wakes {
       return "wake: uploaded_texels=" + uploadedTexels + " stamps=" + stamps + " births=" + births + " dispatches=" + dispatches + " clears=" + clears + " p_maxlive=" + maxLive + (failed ? " (failed)" : "");
    }
 
+   private static final NameIndex MODE = new NameIndex(MODES, RINGS);
+
    static int modeIndex(String m) {
-      for (int i = 0; i < MODES.length; i++) {
-         if (MODES[i].equals(m)) {
-            return i;
-         }
-      }
-      return RINGS;
+      return MODE.of(m);
    }
 
    static int effective(int mode) {

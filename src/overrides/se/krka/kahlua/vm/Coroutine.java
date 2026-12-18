@@ -89,6 +89,17 @@ public final class Coroutine {
    }
 
    private void callFrameStackClear(int startIndex, int endIndex) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L43)) { // pzopt: loops=L43
+         LuaCallFrame[] frames = this.callFrameStack; // pzopt: loops=L43
+         for (; startIndex <= endIndex; startIndex++) { // pzopt: loops=L43
+            LuaCallFrame f = frames[startIndex]; // pzopt: loops=L43
+            if (f != null) { // pzopt: loops=L43
+               if (f.closure != null) f.closure = null; // pzopt: loops=L43
+               if (f.javaFunction != null) f.javaFunction = null; // pzopt: loops=L43
+            } // pzopt: loops=L43
+         } // pzopt: loops=L43
+         return; // pzopt: loops=L43
+      } // pzopt: loops=L43
       while (startIndex <= endIndex) {
          LuaCallFrame callFrame = this.callFrameStack[startIndex];
          if (callFrame != null) {
@@ -119,15 +130,27 @@ public final class Coroutine {
       }
    }
 
-   public void setTop(int newTop) {
-      if (this.top < newTop) {
-         this.ensureStacksize(newTop);
-      } else {
-         this.stackClear(newTop, this.top - 1);
-      }
+   public void setTop(int newTop) { // pzopt: loops=L43
+      if (pzopt.LoopAb.L43) this.pzoptSetTop(newTop); // pzopt: loops=L43
+      else this.pzoptStockSetTop(newTop); // pzopt: loops=L43
+   } // pzopt: loops=L43
 
-      this.top = newTop;
-   }
+   private void pzoptSetTop(int newTop) { // pzopt: loops=L43
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L43) && newTop < this.objectStack.length && newTop <= 3000) { // pzopt: loops=L43, the stack is long enough: no call to grow it
+         if (this.top > newTop) this.stackClear(newTop, this.top - 1); // pzopt: loops=L43
+         this.top = newTop; // pzopt: loops=L43
+      } else this.pzoptStockSetTop(newTop); // pzopt: loops=L43
+   } // pzopt: loops=L43
+
+   private void pzoptStockSetTop(int newTop) { // pzopt: loops=L43, the game's body
+      if (this.top < newTop) { // pzopt: loops=L43
+         this.ensureStacksize(newTop); // pzopt: loops=L43
+      } else { // pzopt: loops=L43
+         this.stackClear(newTop, this.top - 1); // pzopt: loops=L43
+      } // pzopt: loops=L43
+
+      this.top = newTop; // pzopt: loops=L43
+   } // pzopt: loops=L43
 
    public void stackCopy(int startIndex, int destIndex, int len) {
       if (len > 0 && startIndex != destIndex) {
@@ -163,7 +186,7 @@ public final class Coroutine {
    }
 
    public void stackClear(int startIndex, int endIndex) {
-      if (pzopt.Config.LUA_JIT_FRAME_LITE) { // pzopt: luaJitFrameLite
+      if (pzopt.Config.LUA_JIT_FRAME_LITE || pzopt.LoopAb.on(pzopt.LoopAb.I_L43)) { // pzopt: luaJitFrameLite, loops=L43
          Object[] pzoptStack = this.objectStack; // pzopt: luaJitFrameLite
          for (; startIndex <= endIndex; startIndex++) { // pzopt: luaJitFrameLite
             if (pzoptStack[startIndex] != null) { // pzopt: luaJitFrameLite, a nil slot is not written (no GC store barrier)

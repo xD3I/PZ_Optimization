@@ -110,6 +110,26 @@ public final class VehicleNear {
       return false;
    }
 
+   /** loops=L47: true when no chunk of the 3 x 3 round (cx, cy) but the middle one holds a vehicle. False = unknown. */
+   public static boolean noneRound(int cx, int cy) {
+      Grid g = enabled() ? current() : null;
+      if (g == null) {
+         return false;
+      }
+      return sum(g, cx - 1, cy - 1, cx + 2, cy + 2) == sum(g, cx, cy, cx + 1, cy + 1);
+   }
+
+   private static int sum(Grid g, int cx0, int cy0, int cx1, int cy1) {
+      int x0 = Math.max(0, cx0 - g.originX), y0 = Math.max(0, cy0 - g.originY);
+      int x1 = Math.min(g.w, cx1 - g.originX), y1 = Math.min(g.w, cy1 - g.originY);
+      if (x0 >= x1 || y0 >= y1) {
+         return 0;
+      }
+      int s1 = g.w + 1;
+      int[] sat = g.sat;
+      return sat[y1 * s1 + x1] - sat[y0 * s1 + x1] - sat[y1 * s1 + x0] + sat[y0 * s1 + x0];
+   }
+
    /** devNearVehicleCheck: true when this "empty" answer should be checked against the stock loop. */
    public static boolean checkThis() {
       return CHECK && (checkTick.incrementAndGet() & 15) == 0;

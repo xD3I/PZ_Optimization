@@ -6,12 +6,20 @@ local done, wait = {}, 0
 local function say(s) print("[pzopt-devjoin] " .. s) end
 say("loaded")
 local function vis(ui) return ui and ui.isVisible and ui:isVisible() end
+-- the account: mp_user=<name> in this client's own Zomboid/Lua/pzopt-harness.txt (harness/mp/loops-mp.sh's second
+-- client), else admin; read through pzopt.LuaFiles (getFileReader refuses the game's own Lua since 42.23)
+local function account()
+    local ok, text = pcall(function() return getPerformance():getPzoptLuaFile("pzopt-harness.txt") end)
+    local user = ok and text and string.match(text, "mp_user%s*=%s*([%w_]+)") or nil
+    return user or "admin"
+end
 local function tick()
     if wait > 0 then wait = wait - 1 return end
     if not done.connect and vis(ServerConnectPopup.instance) then
         local p = ServerConnectPopup.instance
-        p.usernameEntry:setText("admin"); p.passwordEntry:setText("pzoptadmin"); p.serverPasswordEntry:setText("")
-        say("connect popup: pressing Connect as admin"); done.connect = true; wait = 30
+        local user = account()
+        p.usernameEntry:setText(user); p.passwordEntry:setText("pzoptadmin"); p.serverPasswordEntry:setText("")
+        say("connect popup: pressing Connect as " .. user); done.connect = true; wait = 30
         p:onOptionMouseDown({ internal = "CONNECT" }, 0, 0)
     elseif not done.spawn and vis(MapSpawnSelect.instance) then
         local m = MapSpawnSelect.instance

@@ -57,6 +57,9 @@ public final class MovingObjectUpdateScheduler {
       } // pzopt
       pzopt.SeparateBatch.clear(); // pzopt: separateParallel, anything a previous frame left uncollected
       this.pzoptSeparateBatch = pzopt.SeparateBatch.enabled();
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_K23)) { // pzopt: loops=K23, PZArrayUtil.forEach(E[]) written out: a direct clear per level (a final array, never empty)
+         for (MovingObjectUpdateSchedulerUpdateBucket pzoptLevel : this.simulationLevels) pzoptLevel.clear(); // pzopt: loops=K23
+      } else // pzopt: loops=K23
       PZArrayUtil.forEach(this.simulationLevels, MovingObjectUpdateSchedulerUpdateBucket::clear);
       float averageFps = GameWindow.averageFPS;
       if (GameServer.server) {
@@ -403,6 +406,10 @@ public final class MovingObjectUpdateScheduler {
 
    public void removeObject(IsoMovingObject object) {
       pzopt.SimSlice.removed(object); // pzopt: simSlice
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_K23)) { // pzopt: loops=K23, PZArrayUtil.forEach(E[], P, BiConsumer) written out
+         for (MovingObjectUpdateSchedulerUpdateBucket pzoptLevel : this.simulationLevels) pzoptLevel.removeObject(object); // pzopt: loops=K23
+         return; // pzopt: loops=K23
+      } // pzopt: loops=K23
       PZArrayUtil.forEach(this.simulationLevels, object, MovingObjectUpdateSchedulerUpdateBucket::removeObject);
    }
 }

@@ -662,6 +662,39 @@ public final class IsoChunkMap {
       return this.getGridSquareDirect(chunkMapSquareX, chunkMapSquareY, worldSquareZ);
    }
 
+   /** pzopt: loops=L13, IsoCell.getChunkForGridSquare for a position relative to this map; the unsigned shift makes a negative one too large. */
+   IsoChunk pzoptChunkAt(int x, int y) { // pzopt: loops=L13
+      int width = chunkGridWidth; // pzopt: loops=L13
+      int cx = x >>> 3; // pzopt: loops=L13
+      int cy = y >>> 3; // pzopt: loops=L13
+      return cx < width && cy < width ? (this.readBufferA ? this.chunksSwapA : this.chunksSwapB)[width * cy + cx] : null; // pzopt: loops=L13
+   } // pzopt: loops=L13
+
+   /** pzopt: loops=L13, getGridSquareDirect (its tests, the chunk's level range covering the world's). Any thread, as that one. */
+   IsoGridSquare pzoptSquareAt(int x, int y, int z) { // pzopt: loops=L13
+      int width = chunkGridWidth; // pzopt: loops=L13
+      int cx = x >>> 3; // pzopt: loops=L13
+      int cy = y >>> 3; // pzopt: loops=L13
+      if (cx >= width || cy >= width) return null; // pzopt: loops=L13
+      IsoChunk c = (this.readBufferA ? this.chunksSwapA : this.chunksSwapB)[width * cy + cx]; // pzopt: loops=L13
+      if (c == null || !c.loaded || c.wx != this.worldX - width / 2 + cx || c.wy != this.worldY - width / 2 + cy || z > c.maxLevel || z < c.minLevel) return null; // pzopt: loops=L13, the mid-scroll guard included
+      IsoGridSquare[][] levels = c.squares; // pzopt: loops=L13
+      int at = z - c.minLevel; // pzopt: loops=L13
+      return at < levels.length ? levels[at][(y & 7) << 3 | x & 7] : null; // pzopt: loops=L13
+   } // pzopt: loops=L13
+
+   /** pzopt: loops=D4, the level's squares of the loaded chunk at a world position (index y * 8 + x), null where getGridSquare finds none of them. */
+   public IsoGridSquare[] pzoptLevelAt(int worldX, int worldY, int z) { // pzopt: loops=D4
+      int x = worldX - this.getWorldXMinTiles(); // pzopt: loops=D4
+      int y = worldY - this.getWorldYMinTiles(); // pzopt: loops=D4
+      int width = chunkGridWidth; // pzopt: loops=D4
+      if ((x | y) < 0 || x >> 3 >= width || y >> 3 >= width || z < -32 || z > 31) return null; // pzopt: loops=D4
+      IsoChunk c = (this.readBufferA ? this.chunksSwapA : this.chunksSwapB)[width * (y >> 3) + (x >> 3)]; // pzopt: loops=D4
+      if (c == null || !c.loaded || c.wx != this.getWorldXMin() + (x >> 3) || c.wy != this.getWorldYMin() + (y >> 3) || z > c.maxLevel || z < c.minLevel) return null; // pzopt: loops=D4
+      int at = z - c.minLevel; // pzopt: loops=D4
+      return at < c.squares.length ? c.squares[at] : null; // pzopt: loops=D4
+   } // pzopt: loops=D4
+
    public IsoGridSquare getGridSquareDirect(int chunkMapSquareX, int chunkMapSquareY, int worldSquareZ) {
       if (pzopt.Config.CHUNK_MAP_FAST) { // pzopt: the same lookup without the helper calls (C1 code on few-core machines, jitMode)
          int w = chunkWidthInTiles; // pzopt
@@ -743,6 +776,14 @@ public final class IsoChunkMap {
    private int worldSquareToChunkMapSquareY(int worldSquareY) {
       return worldSquareY - (this.worldY - chunkGridWidth / 2) * 8;
    }
+
+   /** pzopt: loops=L33, the chunk at a world chunk position, or null: one range test per axis. */
+   public IsoChunk pzoptWorldChunk(int wx, int wy) { // pzopt: loops=L33
+      int x = wx - this.getWorldXMin(); // pzopt: loops=L33
+      int y = wy - this.getWorldYMin(); // pzopt: loops=L33
+      int w = chunkGridWidth; // pzopt: loops=L33
+      return x < 0 || y < 0 || x >= w || y >= w ? null : (this.readBufferA ? this.chunksSwapA : this.chunksSwapB)[w * y + x]; // pzopt: loops=L33
+   } // pzopt: loops=L33
 
    public IsoChunk getChunk(int chunkMapChunkX, int chunkMapChunkY) {
       if (chunkMapChunkX < 0 || chunkMapChunkX >= chunkGridWidth || chunkMapChunkY < 0 || chunkMapChunkY >= chunkGridWidth) {
@@ -1009,7 +1050,89 @@ public final class IsoChunkMap {
    private void UpdateCellCache() {
    }
 
+   /** pzopt: loops=B215 (and B321), what the game's shift does with the chunk of the row or column that leaves the map. */
+   private void pzoptLeave(int x, int y) { // pzopt: loops=B215
+      IsoChunk ch = this.getChunk(x, y); // pzopt: loops=B215
+      if (ch == null) { // pzopt: loops=B215
+         int wx = this.worldX - chunkGridWidth / 2 + x; // pzopt: loops=B215
+         int wy = this.worldY - chunkGridWidth / 2 + y; // pzopt: loops=B215
+         ch = SharedChunks.get((wx << 16) + wy); // pzopt: loops=B215
+         if (ch != null && ch.refs.contains(this)) { // pzopt: loops=B215
+            ch.refs.remove(this); // pzopt: loops=B215
+            if (ch.refs.isEmpty()) { // pzopt: loops=B215
+               SharedChunks.remove((ch.wx << 16) + ch.wy); // pzopt: loops=B215
+            } // pzopt: loops=B215
+         } // pzopt: loops=B215
+      } else { // pzopt: loops=B215
+         ch.refs.remove(this); // pzopt: loops=B215
+         if (ch.refs.isEmpty()) { // pzopt: loops=B215
+            SharedChunks.remove((ch.wx << 16) + ch.wy); // pzopt: loops=B215
+            ch.removeFromWorld(); // pzopt: loops=B215
+            ChunkSaveWorker.instance.Add(ch); // pzopt: loops=B215
+         } // pzopt: loops=B215
+      } // pzopt: loops=B215
+   } // pzopt: loops=B215
+
+   // getChunk reads one buffer and setChunk writes the other one. Column by column (row by row) as the game does: first the chunk that leaves, // pzopt: loops=B215
+   // then that column of the other buffer, so removeFromWorld meets both buffers as it does in the game. // pzopt: loops=B215
+   private void pzoptUp() { // pzopt: loops=B215
+      int w = chunkGridWidth; // pzopt: loops=B215
+      IsoChunk[] from = this.readBufferA ? this.chunksSwapA : this.chunksSwapB, to = this.readBufferA ? this.chunksSwapB : this.chunksSwapA; // pzopt: loops=B215
+      for (int x = 0; x < w; x++) { // pzopt: loops=B215
+         if (w > 1) this.pzoptLeave(x, w - 1); // pzopt: loops=B215
+         for (int at = w * (w - 1) + x; at >= w; at -= w) to[at] = from[at - w]; // pzopt: loops=B215
+         to[x] = null; // pzopt: loops=B215
+         pzopt.VehicleNear.changed(); // pzopt: loops=B215
+      } // pzopt: loops=B215
+      this.worldY--; // pzopt: loops=B215
+      pzopt.VehicleNear.changed(); // pzopt: loops=B215
+   } // pzopt: loops=B215
+
+   private void pzoptDown() { // pzopt: loops=B215
+      int w = chunkGridWidth; // pzopt: loops=B215
+      IsoChunk[] from = this.readBufferA ? this.chunksSwapA : this.chunksSwapB, to = this.readBufferA ? this.chunksSwapB : this.chunksSwapA; // pzopt: loops=B215
+      for (int x = 0; x < w; x++) { // pzopt: loops=B215
+         if (w > 1) this.pzoptLeave(x, 0); // pzopt: loops=B215
+         int last = w * (w - 1) + x; // pzopt: loops=B215
+         for (int at = x; at < last; at += w) to[at] = from[at + w]; // pzopt: loops=B215
+         to[last] = null; // pzopt: loops=B215
+         pzopt.VehicleNear.changed(); // pzopt: loops=B215
+      } // pzopt: loops=B215
+      this.worldY++; // pzopt: loops=B215
+      pzopt.VehicleNear.changed(); // pzopt: loops=B215
+   } // pzopt: loops=B215
+
+   private void pzoptLeft() { // pzopt: loops=B215
+      int w = chunkGridWidth; // pzopt: loops=B215
+      IsoChunk[] from = this.readBufferA ? this.chunksSwapA : this.chunksSwapB, to = this.readBufferA ? this.chunksSwapB : this.chunksSwapA; // pzopt: loops=B215
+      for (int y = 0; y < w; y++) { // pzopt: loops=B215
+         if (w > 1) this.pzoptLeave(w - 1, y); // pzopt: loops=B215
+         System.arraycopy(from, w * y, to, w * y + 1, w - 1); // pzopt: loops=B215
+         to[w * y] = null; // pzopt: loops=B215
+         pzopt.VehicleNear.changed(); // pzopt: loops=B215
+      } // pzopt: loops=B215
+      this.worldX--; // pzopt: loops=B215
+      pzopt.VehicleNear.changed(); // pzopt: loops=B215
+   } // pzopt: loops=B215
+
+   private void pzoptRight() { // pzopt: loops=B215
+      int w = chunkGridWidth; // pzopt: loops=B215
+      IsoChunk[] from = this.readBufferA ? this.chunksSwapA : this.chunksSwapB, to = this.readBufferA ? this.chunksSwapB : this.chunksSwapA; // pzopt: loops=B215
+      for (int y = 0; y < w; y++) { // pzopt: loops=B215
+         if (w > 1) this.pzoptLeave(0, y); // pzopt: loops=B215
+         System.arraycopy(from, w * y + 1, to, w * y, w - 1); // pzopt: loops=B215
+         to[w * y + w - 1] = null; // pzopt: loops=B215
+         pzopt.VehicleNear.changed(); // pzopt: loops=B215
+      } // pzopt: loops=B215
+      this.worldX++; // pzopt: loops=B215
+      pzopt.VehicleNear.changed(); // pzopt: loops=B215
+   } // pzopt: loops=B215
+
    private void Up() {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B215)) { // pzopt: loops=B215
+         this.pzoptUp(); // pzopt: loops=B215
+         return; // pzopt: loops=B215
+      } // pzopt: loops=B215
       for (int x = 0; x < chunkGridWidth; x++) {
          for (int y = chunkGridWidth - 1; y > 0; y--) {
             IsoChunk ch = this.getChunk(x, y);
@@ -1049,6 +1172,10 @@ public final class IsoChunkMap {
    }
 
    private void Down() {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B215)) { // pzopt: loops=B215
+         this.pzoptDown(); // pzopt: loops=B215
+         return; // pzopt: loops=B215
+      } // pzopt: loops=B215
       for (int x = 0; x < chunkGridWidth; x++) {
          for (int y = 0; y < chunkGridWidth - 1; y++) {
             IsoChunk ch = this.getChunk(x, y);
@@ -1088,6 +1215,10 @@ public final class IsoChunkMap {
    }
 
    private void Left() {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B215)) { // pzopt: loops=B215
+         this.pzoptLeft(); // pzopt: loops=B215
+         return; // pzopt: loops=B215
+      } // pzopt: loops=B215
       for (int y = 0; y < chunkGridWidth; y++) {
          for (int x = chunkGridWidth - 1; x > 0; x--) {
             IsoChunk ch = this.getChunk(x, y);
@@ -1127,6 +1258,10 @@ public final class IsoChunkMap {
    }
 
    private void Right() {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B215)) { // pzopt: loops=B215
+         this.pzoptRight(); // pzopt: loops=B215
+         return; // pzopt: loops=B215
+      } // pzopt: loops=B215
       for (int y = 0; y < chunkGridWidth; y++) {
          for (int x = 0; x < chunkGridWidth - 1; x++) {
             IsoChunk ch = this.getChunk(x, y);

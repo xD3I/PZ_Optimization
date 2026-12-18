@@ -148,6 +148,9 @@ public final class Pacing {
       stepOpen = true;
       stepSlotNs = slotNs;
       GtAb.frame(); // devGtAlternate: this frame's A/B phase
+      if (LoopActionAb.ON || LoopActionAb.used) {
+         LoopActionAb.frame(); // devLoopActionKeys / ui_script=loopab: the rows of the frame that ended, this frame's per-action item state
+      }
       WaitStats.frame(); // devWaitStats (gtw-fanout follow-up): the game thread and the frame counter
       WorldCensus.frame(); // devWorldCensus (mc-world): the census's frame counter
       BatchStats.frame(); // devBatchStats / batchInline (gtw-fanout): the frame counter and the sampled batch sequence

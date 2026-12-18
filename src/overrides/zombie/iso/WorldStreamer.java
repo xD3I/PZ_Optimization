@@ -370,7 +370,7 @@ public final class WorldStreamer {
 
          if (!this.chunkRequests1.isEmpty()) {
             comp.init();
-            Collections.sort(this.chunkRequests1, comp);
+            if (!comp.pzoptSort(this.chunkRequests1)) Collections.sort(this.chunkRequests1, comp); // pzopt: loops=B1255
             this.sendRequests();
          }
 
@@ -415,7 +415,7 @@ public final class WorldStreamer {
          IsoChunk chunk = null;
          if (busy) {
             comp.init();
-            Collections.sort(this.jobList, comp);
+            if (!comp.pzoptSort(this.jobList)) Collections.sort(this.jobList, comp); // pzopt: loops=B1255
             chunk = this.jobList.removeLast();
          }
 
@@ -947,6 +947,28 @@ public final class WorldStreamer {
             }
          }
       }
+
+      /** pzopt: loops=B1255, the sort with each chunk's distance found once. False: the item is off. */
+      boolean pzoptSort(java.util.List<IsoChunk> list) { // pzopt: loops=B1255
+         if (!pzopt.LoopAb.on(pzopt.LoopAb.I_B1255)) return false; // pzopt: loops=B1255
+         if (list.size() < 2) return true; // pzopt: loops=B1255
+         ArrayList<IsoChunk> game = null; // pzopt: loops=B1255
+         if (pzopt.LoopCheck.ON) { // pzopt: loops=B1255
+            game = new ArrayList<>(list); // pzopt: loops=B1255
+            Collections.sort(game, this); // pzopt: loops=B1255
+         } // pzopt: loops=B1255
+         for (IsoChunk c : list) { // pzopt: loops=B1255
+            float score = Float.MAX_VALUE; // pzopt: loops=B1255
+            for (int playerIndex = 0; playerIndex < 4; playerIndex++) { // pzopt: loops=B1255
+               Vector2 p = this.pos[playerIndex]; // pzopt: loops=B1255
+               if (p.x != -1.0F || p.y != -1.0F) score = Math.min(score, IsoUtils.DistanceToSquared(p.x, p.y, c.wx * 8 + 4.0F, c.wy * 8 + 4.0F)); // pzopt: loops=B1255
+            } // pzopt: loops=B1255
+            c.pzoptStreamScore = score; // pzopt: loops=B1255
+         } // pzopt: loops=B1255
+         list.sort((a, b) -> a.pzoptStreamScore < b.pzoptStreamScore ? 1 : a.pzoptStreamScore > b.pzoptStreamScore ? -1 : 0); // pzopt: loops=B1255
+         if (game != null) pzopt.LoopCheck.count(pzopt.LoopAb.I_B1255, game.equals(list)); // pzopt: loops=B1255
+         return true; // pzopt: loops=B1255
+      } // pzopt: loops=B1255
 
       public int compare(IsoChunk a, IsoChunk b) {
          int chunksPerWidth = 8;

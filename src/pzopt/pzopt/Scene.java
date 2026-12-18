@@ -42,6 +42,9 @@ import zombie.iso.weather.ClimateManager;
  *       world-ready, before the {@code start=} teleport: chunks the bench save never visited spawn their parked
  *       cars with it when they first load ({@code IsoChunk.AddVehicles}); the summary counts {@code vehicles_loaded}
  *       (vehicle-spawn rig, 2026-09-23);</li>
+ *   <li>{@code zone_stories=1..7} — sandbox ZoneStoryChance (1 never, 7 always) forced at world-ready, before the
+ *       {@code start=} teleport: the camps, wrecks and picnics of the zones whose chunks the bench save never visited
+ *       (loops=E9, E11, D15: {@code start=9845,6590}, a beach);</li>
  *   <li>{@code zombies=off} — no zombies at all: the population multipliers go to 0 (as {@code population=0})
  *       and every zombie loaded with the save or streamed in later is removed from the world on each tick
  *       (the game's own removeFromWorld + removeFromSquare pair), so a manual walk on a copy of a real save
@@ -118,6 +121,7 @@ public final class Scene {
    private static float thunderSecs = 6f;
    private static float population = -1f;
    private static int carSpawn = -1;
+   private static int zoneStories = -1; // zone_stories=
    private static boolean zombiesOff;
    private static int zombiesRemoved;
    private static volatile boolean seeAll;
@@ -169,6 +173,7 @@ public final class Scene {
       visible = Boolean.parseBoolean(HarnessFlags.get("visible", "false"));
       population = parsePopulation(HarnessFlags.get("population", ""));
       carSpawn = Integer.parseInt(HarnessFlags.get("car_spawn", "-1").trim());
+      zoneStories = Integer.parseInt(HarnessFlags.get("zone_stories", "-1").trim());
       zombiesOff = "off".equalsIgnoreCase(HarnessFlags.get("zombies", "").trim());
       if (zombiesOff && population < 0f) {
          population = 0f;
@@ -218,6 +223,10 @@ public final class Scene {
       if (carSpawn > 0) {
          zombie.SandboxOptions.instance.carSpawnRate.setValue(carSpawn); // read per chunk in IsoChunk.AddVehicles
          Log.info("harness: car spawn rate forced to " + carSpawn + " (1 none .. 5 high)");
+      }
+      if (zoneStories > 0) {
+         zombie.SandboxOptions.instance.zoneStoryChance.setValue(zoneStories); // read per zone when its first chunk loads
+         Log.info("harness: zone story chance forced to " + zoneStories + " (1 never .. 7 always)");
       }
       if (zombiesOff) {
          removeZombies();
@@ -512,7 +521,8 @@ public final class Scene {
     * animals=N[:type] (2026-09-27): N animals spawned once, 3 s after the first tick, on free outdoor squares around the
     * player. With a type (the animal line-of-sight rig of the game-thread offload pass): that type (default breed random),
     * 4-20 squares out; without (the detailed shadow rig): farm and wild animals of mixed kinds (cows, sheep, pigs, chickens,
-    * deer, turkeys, rabbits: every skeleton the shadow passes meet), 3-12 squares out.
+    * deer, turkeys, rabbits: every skeleton the shadow passes meet), 3-12 squares out. animals_noflee=true (loop pass, B375):
+    * the spawned kinds no longer flee zombies (pzopt.LoopRigs logs the count).
     */
    private static void animalsTick(IsoPlayer p, long nowNs) {
       if (animals < 0) {
@@ -575,6 +585,18 @@ public final class Scene {
          }
       }
       Log.info("harness: animals: " + spawned + " " + (animalType == null ? "mixed:" + kinds : animalType) + " spawned around " + px + "," + py + " (" + ground.size() + " outdoor squares)");
+      if ("true".equalsIgnoreCase(HarnessFlags.get("animals_noflee", "").trim())) {
+         // loop pass rig (B375): no vanilla definition sets fleeZombies=false, so the item's path needs the spawned kinds told so
+         StringBuilder set = new StringBuilder();
+         for (String type : animalType != null ? new String[]{animalType} : ANIMAL_TYPES) {
+            zombie.characters.animals.AnimalDefinitions d = zombie.characters.animals.AnimalDefinitions.getDef(type);
+            if (d != null && d.fleeZombies) {
+               d.fleeZombies = false;
+               set.append(' ').append(type);
+            }
+         }
+         Log.info("harness: animals_noflee=true: set not to flee zombies:" + set);
+      }
    }
 
    /** Per-frame upkeep while the run is live: keep the overrides pinned and fire the scheduled lightning. */
@@ -624,6 +646,7 @@ public final class Scene {
       TreeWalk.tick(p, nowNs); // explore=trees: walk, circle, watch; the trees' screen rectangles
       LightWalk.tick(p, nowNs); // explore=lights: walk, circle, watch; the lights' screen positions
       RoomLightRig.tick(p, nowNs); // room_light=auto: the room light off / on timeline
+      ManyPathsRig.tick(p, nowNs); // path_many=N: the nearest of N places, asked again and again
       ThumpRig.tick(p, nowNs); // thump=N: zombies thumping a door off-screen (the thump-burst repro)
       CarGlassRig.tick(p, nowNs); // car_rig=N: a ring of parked cars around the player (the car glass rig)
       GateRig.tick(p, nowNs); // gate=auto|place: the double gate toggled / everything re-baked in turn
@@ -633,6 +656,7 @@ public final class Scene {
       MeleeRig.tick(p, nowNs); // melee=N: the player swings a melee weapon at standing zombies (the phasing repro, 2026-10-18)
       crowdTick(p, nowNs); // crowd=N: a crowd around the player (the capsule shadow rig)
       animalsTick(p, nowNs); // animals=N[:type]: animals around the player (the animal line-of-sight rig; mixed kinds: the detailed shadow rig)
+      LoopRigs.tick(p, nowNs); // loop pass rigs: sneak=1, mechanics=1, car_doors=1, sink=1, unexplored=1, animals_noflee=true
       if (zombiesOff) {
          removeZombies();
       }
@@ -1229,7 +1253,7 @@ public final class Scene {
    }
 
    static boolean requested() {
-      return timeOfDay >= 0f || !weather.isEmpty() || fog >= 0f || wind >= 0f || !torch.isEmpty() || visible || population >= 0f || carSpawn > 0 || seeAll || zombiesOff || soundRadius > 0 || helicopter || fires > 0 || burn > 0 || !lights.isEmpty() || headlights || puddles >= 0F || puddleMud >= 0F || snow >= 0 || SoundProbe.requested() || CarGlassRig.active();
+      return timeOfDay >= 0f || !weather.isEmpty() || fog >= 0f || wind >= 0f || !torch.isEmpty() || visible || population >= 0f || carSpawn > 0 || zoneStories > 0 || seeAll || zombiesOff || soundRadius > 0 || helicopter || fires > 0 || burn > 0 || !lights.isEmpty() || headlights || puddles >= 0F || puddleMud >= 0F || snow >= 0 || SoundProbe.requested() || CarGlassRig.active();
    }
 
    /** Flag see_all=true: read by the LightingJNI override on every player update (false until apply() ran). */

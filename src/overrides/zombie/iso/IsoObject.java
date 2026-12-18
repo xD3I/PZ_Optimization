@@ -1960,6 +1960,15 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    }
 
    public boolean isAttachedAnimSprite(IsoSprite sprite) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L4)) { // pzopt: loops=L4, the list and its size read once
+         ArrayList<IsoSpriteInstance> list = this.attachedAnimSprite; // pzopt: loops=L4
+         for (int i = 0, n = list == null ? 0 : list.size(); i < n; i++) { // pzopt: loops=L4
+            if (list.get(i).parentSprite == sprite) { // pzopt: loops=L4
+               return true; // pzopt: loops=L4
+            } // pzopt: loops=L4
+         } // pzopt: loops=L4
+         return false; // pzopt: loops=L4
+      } // pzopt: loops=L4
       for (int i = 0; i < this.getAttachedAnimSpriteCount(); i++) {
          IsoSpriteInstance spriteInstance = this.getAttachedAnimSprite().get(i);
          if (spriteInstance.getParentSprite() == sprite) {
@@ -2761,13 +2770,33 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
          && (!this.hasModData() || !(this.getModData().rawget("canBeWaterPiped") instanceof Boolean) || !(Boolean)this.getModData().rawget("canBeWaterPiped"));
    }
 
+   private static final java.util.concurrent.atomic.AtomicLongArray pzoptSought = new java.util.concurrent.atomic.AtomicLongArray(64); // pzopt: loops=G17, the object and frame last sought at each hash; any thread may ask, so a mark is written after its search
+
+   /** pzopt: loops=G17 (approximate), has this object looked for a source in this frame already, without finding one that holds fluid; {@code mark}: it has now. */
+   private boolean pzoptSoughtNow(boolean mark) { // pzopt: loops=G17, the object and frame last sought at each hash
+      int hash = System.identityHashCode(this); // pzopt: loops=G17, the object and frame last sought at each hash
+      int at = hash & 63; // pzopt: loops=G17, the object and frame last sought at each hash
+      long now = (long)IsoCamera.frameState.frameCount << 32 | hash & 0xFFFFFFFFL; // pzopt: loops=G17, the object and frame last sought at each hash
+      if (mark) pzoptSought.setRelease(at, now); // pzopt: loops=G17, the object and frame last sought at each hash
+      return !mark && pzoptSought.getAcquire(at) == now; // pzopt: loops=G17, the object and frame last sought at each hash
+   } // pzopt: loops=G17, the object and frame last sought at each hash
+
    private IsoObject checkExternalFluidSource() {
       if (!this.usesExternalWaterSource) {
          return null;
       }
 
       if (this.externalWaterSource == null || !this.externalWaterSource.isExistInTheWorld() || !this.externalWaterSource.hasFluid()) {
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_G17) && this.pzoptSoughtNow(false)) { // pzopt: loops=G17
+            if (pzopt.LoopCheck.ON) { // pzopt: loops=G17
+               IsoObject kept = this.externalWaterSource; // pzopt: loops=G17
+               this.doFindExternalWaterSource(); // pzopt: loops=G17
+               pzopt.LoopCheck.count(pzopt.LoopAb.I_G17, kept == this.externalWaterSource); // pzopt: loops=G17
+            } // pzopt: loops=G17
+            return this.externalWaterSource; // pzopt: loops=G17
+         } // pzopt: loops=G17
          this.doFindExternalWaterSource();
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_G17)) this.pzoptSoughtNow(true); // pzopt: loops=G17, after the search: another thread that sees the mark sees its result
       }
 
       return this.externalWaterSource;

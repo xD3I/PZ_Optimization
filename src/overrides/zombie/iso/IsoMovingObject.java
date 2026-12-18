@@ -1234,6 +1234,32 @@ implements Mover {
         return true;
     }
 
+    /**
+     * pzopt: loops=L30, whether the walk over one square's movers can do anything for a zombie: a character clearly farther away than both
+     * widths is passed over whatever else is true of it, so a square with none nearer needs neither the wall test nor the walk.
+     */
+    private boolean pzoptAnyNear(java.util.ArrayList<IsoMovingObject> movers) { // pzopt: loops=L30
+        float x = this.getNextX(), y = this.getNextY(); // pzopt: loops=L30
+        boolean near = false; // pzopt: loops=L30
+        for (int n = 0, size = movers.size(); n < size && !near; ++n) { // pzopt: loops=L30
+            IsoMovingObject obj = movers.get(n); // pzopt: loops=L30
+            if (obj == this) continue; // pzopt: loops=L30
+            float dx = x - obj.getNextX(), dy = y - obj.getNextY(), w = this.width + obj.width; // pzopt: loops=L30
+            near = !(obj instanceof IsoGameCharacter) || !(dx * dx + dy * dy > w * w * 1.001f); // pzopt: loops=L30
+        } // pzopt: loops=L30
+        if (pzopt.LoopCheck.ON && !near) { // pzopt: loops=L30
+            boolean all = true; // pzopt: loops=L30
+            for (int n = 0; n < movers.size(); ++n) { // pzopt: loops=L30
+                IsoMovingObject obj = movers.get(n); // pzopt: loops=L30
+                if (obj == this) continue; // pzopt: loops=L30
+                Vector2 diff = new Vector2(this.getNextX() - obj.getNextX(), this.getNextY() - obj.getNextY()); // pzopt: loops=L30
+                all &= obj instanceof IsoGameCharacter && diff.getLength() >= this.width + obj.width; // pzopt: loops=L30
+            } // pzopt: loops=L30
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_L30, all); // pzopt: loops=L30
+        } // pzopt: loops=L30
+        return near; // pzopt: loops=L30
+    } // pzopt: loops=L30
+
     public void separate() {
         if (!this.isSolidForSeparate()) {
             return;
@@ -1247,7 +1273,7 @@ implements Mover {
         for (int i = 0; i <= 8; ++i) {
             IsoGridSquare sq;
             IsoGridSquare isoGridSquare = sq = i == 8 ? this.current : this.current.getSurroundingSquares()[i];
-            if (sq == null || sq.getMovingObjects().isEmpty() || sq != this.current && (pzopt.Config.EDGE_TEST_FAST && pzopt.Overrides.enabled() ? pzopt.EdgeFast.isBlockedTo(this.current, sq) : this.current.isBlockedTo(sq))) continue; // pzopt: edgeTestFast, 42.21's edge-object isBlockedTo without its megamorphic predicates
+            if (sq == null || sq.getMovingObjects().isEmpty() || thisZombie != null && pzopt.LoopAb.on(pzopt.LoopAb.I_L30) && !this.pzoptAnyNear(sq.getMovingObjects()) || sq != this.current && (pzopt.Config.EDGE_TEST_FAST && pzopt.Overrides.enabled() ? pzopt.EdgeFast.isBlockedTo(this.current, sq) : this.current.isBlockedTo(sq))) continue; // pzopt: edgeTestFast, 42.21's edge-object isBlockedTo without its megamorphic predicates
             float maxWeaponRange = thisPlyr != null && thisPlyr.getPrimaryHandItem() instanceof HandWeapon ? ((HandWeapon)thisPlyr.getPrimaryHandItem()).getMaxRange() : 0.3f;
             int size = sq.getMovingObjects().size();
             for (int n = 0; n < size; ++n) {
@@ -2252,8 +2278,24 @@ implements Mover {
         return false;
     }
 
+    /** pzopt: loops=B346, the zombies of the cell closer than 1.5 squares: one that is 1.5 or more away along an axis needs no root. */
+    private int pzoptSurroundingThumpers(java.util.List<zombie.characters.IsoZombie> zombies) { // pzopt: loops=B346
+        float x = this.getX(), y = this.getY(); // pzopt: loops=B346
+        int count = 0; // pzopt: loops=B346
+        for (int i = 0, n = zombies.size(); i < n; ++i) { // pzopt: loops=B346
+            zombie.characters.IsoZombie z = zombies.get(i); // pzopt: loops=B346
+            float zx = z.getX(), zy = z.getY(); // pzopt: loops=B346
+            if (!(Math.abs(zx - x) >= 1.5f) && !(Math.abs(zy - y) >= 1.5f) && IsoUtils.DistanceTo(x, y, zx, zy) < 1.5f) ++count; // pzopt: loops=B346
+        } // pzopt: loops=B346
+        if (pzopt.LoopCheck.ON && !pzopt.UpdateBatch.onWorkerNow()) { // on a worker the others move meanwhile // pzopt: loops=B346
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_B346, count == (int)zombies.stream().filter(z -> IsoUtils.DistanceTo(this.getX(), this.getY(), z.getX(), z.getY()) < 1.5f).count()); // pzopt: loops=B346
+        } // pzopt: loops=B346
+        return count; // pzopt: loops=B346
+    } // pzopt: loops=B346
+
     public int getSurroundingThumpers() {
         if (this.getCurrentSquare() != null) {
+            if (pzopt.LoopAb.on(pzopt.LoopAb.I_B346)) return this.pzoptSurroundingThumpers(this.getCurrentSquare().getCell().getZombieList()); // pzopt: loops=B346
             return (int)this.getCurrentSquare().getCell().getZombieList().stream().filter(z -> IsoUtils.DistanceTo(this.getX(), this.getY(), z.getX(), z.getY()) < 1.5f).count();
         }
         return 1;

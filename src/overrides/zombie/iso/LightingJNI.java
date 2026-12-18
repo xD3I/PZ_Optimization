@@ -205,6 +205,18 @@ public final class LightingJNI {
       }
    }
 
+   /** pzopt: loops=J14, the body of checkLights' vehicle walk. */
+   private static void pzoptVehicleTorches(BaseVehicle vehicle) { // pzopt: loops=J14
+      if (vehicle.vehicleId != -1) { // pzopt: loops=J14
+         for (int j = 0; j < vehicle.getLightCount(); j++) { // pzopt: loops=J14
+            VehiclePart part = vehicle.getLightByIndex(j); // pzopt: loops=J14
+            checkTorch(part, 4096 + vehicle.vehicleId * 10 + j); // pzopt: loops=J14
+         } // pzopt: loops=J14
+      } // pzopt: loops=J14
+   } // pzopt: loops=J14
+
+   private static final pzopt.SetArray<BaseVehicle> PZOPT_VEHICLES = new pzopt.SetArray<>(); // pzopt: loops=K21, the thread that runs checkLights only (the game thread; the lighting worker with Threading.Lighting)
+
    private static void checkTorch(VehiclePart part, int id) {
       VehicleLight light = part.getLight();
       if (light != null && light.getActive()) {
@@ -259,8 +271,24 @@ public final class LightingJNI {
       }
    }
 
+   private static IsoLightSource[] pzoptLamps = pzopt.LoopAb.L9 ? new IsoLightSource[256] : null; // pzopt: loops=L9, checkLights' copy of the lamp list
+   private static int pzoptLampsUsed; // pzopt: loops=L9
+   private static int pzoptPass; // pzopt: loops=L9
+
+   /** pzopt: loops=L9, the lamp met at index {@code i} leaves the list; its place is tested, the list may have changed since the copy. */
+   private static void pzoptDrop(Stack<IsoLightSource> lights, int i, IsoLightSource lamp) { // pzopt: loops=L9
+      synchronized (lights) { // pzopt: loops=L9
+         if (i >= lights.size() || lights.get(i) != lamp) { // pzopt: loops=L9
+            for (i = lights.size() - 1; i >= 0 && lights.get(i) != lamp; i--) { // pzopt: loops=L9
+            } // pzopt: loops=L9
+         } // pzopt: loops=L9
+         if (i >= 0) lights.remove(i); // pzopt: loops=L9
+      } // pzopt: loops=L9
+   } // pzopt: loops=L9
+
    private static void checkLights() {
       if (IsoWorld.instance.currentCell != null) {
+         boolean pzoptL9 = pzopt.LoopAb.on(pzopt.LoopAb.I_L9); // pzopt: loops=L9
          if (GameClient.client) {
             IsoGenerator.updateSurroundingNow();
          }
@@ -270,14 +298,32 @@ public final class LightingJNI {
          pzopt.WorldCensus.tally("checkLights lamps (count)", lights.size()); // pzopt: devWorldCensus
          pzopt.WorldCensus.begin("checkLights.lamps"); // pzopt: devWorldCensus
 
-         for (int i = 0; i < lights.size(); i++) {
-            IsoLightSource lightSource = lights.get(i);
+         // pzopt: loops=L9. The list is copied under one lock (java.util.Stack locks on every size() and get()); a removal below
+         // is applied to the list as before and counted in pzoptGone, so i stays the index in the list. Each lamp the native
+         // holds is counted once: when all of them were met here, none of them has left the list and the stale walk is skipped.
+         IsoLightSource[] pzoptCopy = null; // pzopt: loops=L9
+         int pzoptCount = 0; // pzopt: loops=L9
+         int pzoptGone = 0; // pzopt: loops=L9
+         int pzoptMet = 0; // pzopt: loops=L9
+         if (pzoptL9) { // pzopt: loops=L9
+            synchronized (lights) { // pzopt: loops=L9, the size and the copy belong together (the debug option Threading.Lighting runs this beside the game thread)
+               pzoptCount = lights.size(); // pzopt: loops=L9
+               if (pzoptLamps.length < pzoptCount) pzoptLamps = new IsoLightSource[pzoptCount * 2]; // pzopt: loops=L9
+               pzoptCopy = lights.toArray(pzoptLamps); // pzopt: loops=L9
+            } // pzopt: loops=L9
+            if (pzoptLampsUsed > pzoptCount) java.util.Arrays.fill(pzoptLamps, pzoptCount, pzoptLampsUsed, null); // pzopt: loops=L9
+            pzoptLampsUsed = pzoptCount; // pzopt: loops=L9
+            pzoptPass++; // pzopt: loops=L9
+         } // pzopt: loops=L9
+
+         for (int i = 0; pzoptL9 ? i + pzoptGone < pzoptCount : i < lights.size(); i++) { // pzopt: loops=L9
+            IsoLightSource lightSource = pzoptL9 ? pzoptCopy[i + pzoptGone] : lights.get(i); // pzopt: loops=L9
             IsoChunk chunk = IsoWorld.instance.currentCell.getChunkForGridSquare(lightSource.x, lightSource.y, lightSource.z);
             if (chunk != null && lightSource.chunk != null && lightSource.chunk != chunk) {
                lightSource.life = 0;
             }
 
-            if (lightSource.life != 0 && lightSource.isInBounds()) {
+            if (lightSource.life != 0 && (pzoptL9 && chunk != null || lightSource.isInBounds())) { // pzopt: loops=L9, a chunk was found in a chunk map, so the lamp lies inside one
                if (lightSource.hydroPowered) {
                   if (lightSource.switches.isEmpty()) {
                      assert false;
@@ -323,13 +369,16 @@ public final class LightingJNI {
                         lightSource.b,
                         (int)(lightSource.life * PerformanceSettings.getLockFPS() / 30.0F)
                      );
-                     lights.remove(i--);
+                     if (pzoptL9) pzoptDrop(lights, i--, lightSource); // pzopt: loops=L9
+                     else lights.remove(i--); // pzopt: loops=L9
+                     pzoptGone++; // pzopt: loops=L9
                   } else {
                      lightSource.rJni = lightSource.r;
                      lightSource.gJni = lightSource.g;
                      lightSource.bJni = lightSource.b;
                      lightSource.activeJni = lightSource.active;
                      JNILights.add(lightSource);
+                     lightSource.pzoptInJni = true; // pzopt: loops=L9
                      addLight(
                         lightSource.id,
                         lightSource.x,
@@ -361,12 +410,19 @@ public final class LightingJNI {
                      setLightActive(lightSource.id, lightSource.active);
                   }
                }
+               if (lightSource.pzoptInJni && pzoptL9 && lightSource.pzoptSeen != pzoptPass) { // pzopt: loops=L9
+                  lightSource.pzoptSeen = pzoptPass; // pzopt: loops=L9
+                  pzoptMet++; // pzopt: loops=L9
+               } // pzopt: loops=L9
             } else {
-               lights.remove(i);
+               if (pzoptL9) pzoptDrop(lights, i, lightSource); // pzopt: loops=L9
+               else lights.remove(i); // pzopt: loops=L9
+               pzoptGone++; // pzopt: loops=L9
                if (lightSource.id != 0) {
                   int id = lightSource.id;
                   lightSource.id = 0;
                   JNILights.remove(lightSource);
+                  lightSource.pzoptInJni = false; // pzopt: loops=L9
                   removeLight(id);
                   GameTime.instance.lightSourceUpdate = 100.0F;
                }
@@ -378,17 +434,26 @@ public final class LightingJNI {
          pzopt.WorldCensus.end(); // pzopt: devWorldCensus
          pzopt.WorldCensus.tally("checkLights JNILights (count)", JNILights.size()); // pzopt: devWorldCensus
          pzopt.WorldCensus.begin("checkLights.stale"); // pzopt: devWorldCensus
-         boolean pzoptLightSet = pzopt.WorldPoll.lightSetOn() && !JNILights.isEmpty(); // pzopt: checkLightsSet
+         boolean pzoptAllMet = pzoptL9 && pzoptMet == JNILights.size(); // pzopt: loops=L9, every light the native holds is a lamp of the cell
+         if (pzoptAllMet && pzopt.LoopCheck.ON) { // pzopt: devLoopCheck
+            java.util.Set<Object> pzoptAll = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()); // pzopt: devLoopCheck
+            pzoptAll.addAll(lights); // pzopt: devLoopCheck
+            boolean pzoptSame = true; // pzopt: devLoopCheck
+            for (int i = 0; i < JNILights.size(); i++) pzoptSame &= pzoptAll.contains(JNILights.get(i)); // pzopt: devLoopCheck
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_L9, pzoptSame); // pzopt: devLoopCheck
+         } // pzopt: devLoopCheck
+         boolean pzoptLightSet = pzopt.WorldPoll.lightSetOn() && !JNILights.isEmpty() && !pzoptAllMet; // pzopt: checkLightsSet
          if (pzoptLightSet) { // pzopt
             pzopt.WorldPoll.fillLights(lights); // pzopt: checkLightsSet, the lamp list as an identity set (no equals on IsoLightSource)
          } // pzopt
 
-         for (int i = 0; i < JNILights.size(); i++) {
+         for (int i = 0; !pzoptAllMet && i < JNILights.size(); i++) { // pzopt: loops=L9
             IsoLightSource lightSource = JNILights.get(i);
             if (pzoptLightSet ? !pzopt.WorldPoll.inLights(lightSource, lights) : !lights.contains(lightSource)) { // pzopt: checkLightsSet
                int id = lightSource.id;
                lightSource.id = 0;
                JNILights.remove(i--);
+               lightSource.pzoptInJni = false; // pzopt: loops=L9
                removeLight(id);
             }
          }
@@ -398,9 +463,27 @@ public final class LightingJNI {
          pzopt.WorldCensus.tally("checkLights roomLights (count)", roomLights.size()); // pzopt: devWorldCensus
          pzopt.WorldCensus.begin("checkLights.rooms"); // pzopt: devWorldCensus
 
+         boolean pzoptRect = IsoPlayer.numPlayers == 1 && pzopt.LoopAb.on(pzopt.LoopAb.I_L33); // pzopt: loops=L33, the loaded rectangle read once for all rooms
+         int pzoptX0 = 0, pzoptY0 = 0, pzoptX1 = 0, pzoptY1 = 0; // pzopt: loops=L33
+         boolean pzoptNone = false; // pzopt: loops=L33
+         IsoChunkMap only = pzoptRect && !roomLights.isEmpty() ? IsoWorld.instance.currentCell.chunkMap[0] : null; // pzopt: loops=L33, read where the game's loop would read it
+         pzoptRect = only != null; // pzopt: loops=L33, no map yet, right after loading: the game's own test
+         if (pzoptRect) { // pzopt: loops=L33
+            pzoptNone = only.ignore; // pzopt: loops=L33
+            pzoptX0 = only.getWorldXMinTiles(); // pzopt: loops=L33
+            pzoptY0 = only.getWorldYMinTiles(); // pzopt: loops=L33
+            pzoptX1 = only.getWorldXMaxTiles(); // pzopt: loops=L33
+            pzoptY1 = only.getWorldYMaxTiles(); // pzopt: loops=L33
+         } // pzopt: loops=L33
          for (int i = 0; i < roomLights.size(); i++) {
             IsoRoomLight roomLight = roomLights.get(i);
-            if (!roomLight.isInBounds()) {
+            if (pzoptRect && pzopt.LoopCheck.ON) { // pzopt: devLoopCheck
+               boolean out = pzoptNone || roomLight.x - 5 >= pzoptX1 || roomLight.x + roomLight.width + 5 <= pzoptX0 || roomLight.y - 5 >= pzoptY1 || roomLight.y + roomLight.height + 5 <= pzoptY0; // pzopt: devLoopCheck
+               pzopt.LoopCheck.count(pzopt.LoopAb.I_L33, out == !roomLight.isInBounds()); // pzopt: devLoopCheck
+            } // pzopt: devLoopCheck
+            if (pzoptRect // pzopt: loops=L33
+               ? pzoptNone || roomLight.x - 5 >= pzoptX1 || roomLight.x + roomLight.width + 5 <= pzoptX0 || roomLight.y - 5 >= pzoptY1 || roomLight.y + roomLight.height + 5 <= pzoptY0 // pzopt: loops=L33
+               : !roomLight.isInBounds()) { // pzopt: loops=L33
                roomLights.remove(i--);
                if (roomLight.id != 0) {
                   int id = roomLight.id;
@@ -484,6 +567,16 @@ public final class LightingJNI {
             }
          }
 
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_K21)) { // pzopt: loops=K21, J14 without the iterator: HashSet has no forEach of its own (Iterable.forEach walks the iterator); toArray walks the table in the same order
+            java.util.Set<BaseVehicle> pzoptSet = IsoWorld.instance.currentCell.getVehicles(); // pzopt: loops=K21
+            Object[] pzoptArr = PZOPT_VEHICLES.of(pzoptSet); // pzopt: loops=K21
+            if (pzopt.LoopCheck.due(pzopt.LoopAb.I_K21)) pzopt.LoopCheck.count(pzopt.LoopAb.I_K21, PZOPT_VEHICLES.same(pzoptSet)); // pzopt: devLoopCheck
+            for (int pzoptI = 0, pzoptN = PZOPT_VEHICLES.n; pzoptI < pzoptN; pzoptI++) pzoptVehicleTorches((BaseVehicle)pzoptArr[pzoptI]); // pzopt: loops=K21
+            PZOPT_VEHICLES.done(); // pzopt: loops=K21
+         } else // pzopt: loops=K21
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_J14)) { // pzopt: loops=J14, the vehicle HashSet's own forEach: the iterator's order, no iterator; the body changes no set
+            IsoWorld.instance.currentCell.getVehicles().forEach(LightingJNI::pzoptVehicleTorches); // pzopt: loops=J14
+         } else // pzopt: loops=J14
          for (BaseVehicle vehicle : IsoWorld.instance.currentCell.getVehicles()) {
             if (vehicle.vehicleId != -1) {
                for (int j = 0; j < vehicle.getLightCount(); j++) {
@@ -1145,6 +1238,7 @@ public final class LightingJNI {
 
    public static void stop() {
       torches.clear();
+      for (int i = 0; i < JNILights.size(); i++) JNILights.get(i).pzoptInJni = false; // pzopt: loops=L9
       JNILights.clear();
       destroy();
 
@@ -1303,6 +1397,7 @@ public final class LightingJNI {
          if (buildingsChangedCounter[playerIndex] == -1) {
             LightingJNI.VisibleRoom.releaseAll(visibleRooms[playerIndex]);
             visibleRooms[playerIndex].clear();
+            if (pzopt.LoopAb.G15) pzoptRoomsAge++; // pzopt: loops=G15
             IsoChunkMap chunkMap = IsoWorld.instance.currentCell.chunkMap[playerIndex];
             if (chunkMap != null && !chunkMap.ignore) {
                int roomCount = getVisibleRoomCount(playerIndex);
@@ -1326,6 +1421,7 @@ public final class LightingJNI {
                            visibleRoom.cellY = cellY;
                            visibleRoom.metaId = roomDef.metaId;
                            visibleRooms[playerIndex].add(visibleRoom);
+                           if (pzopt.LoopAb.G15) pzoptRoomsAge++; // pzopt: loops=G15
                         }
                      }
                   }
@@ -1339,10 +1435,39 @@ public final class LightingJNI {
       return visibleRooms[playerIndex];
    }
 
+   private record PzoptRoom(int age, int playerIndex, int cellX, int cellY, long metaID, boolean listed) { // pzopt: loops=G15
+   } // pzopt: loops=G15
+
+   private static volatile int pzoptRoomsAge; // pzopt: loops=G15
+   private static final PzoptRoom[] pzoptRooms = pzopt.LoopAb.G15 ? new PzoptRoom[256] : null; // pzopt: loops=G15
+
+   private static boolean pzoptListed(int playerIndex, int cellX, int cellY, long metaID) { // pzopt: loops=G15
+      ArrayList<LightingJNI.VisibleRoom> rooms = visibleRooms[playerIndex]; // pzopt: loops=G15
+      for (int i = 0; i < rooms.size(); i++) { // pzopt: loops=G15
+         if (rooms.get(i).equals(cellX, cellY, metaID)) return true; // pzopt: loops=G15
+      } // pzopt: loops=G15
+      return false; // pzopt: loops=G15
+   } // pzopt: loops=G15
+
+   /** pzopt: loops=G15, is the room in the player's list of visible rooms; the answer stands until a list is made again. */
+   private static boolean pzoptListedKept(int playerIndex, int cellX, int cellY, long metaID) { // pzopt: loops=G15
+      int age = pzoptRoomsAge; // pzopt: loops=G15
+      int at = (Long.hashCode(metaID) * 31 + cellX * 7 + cellY + playerIndex) * 0x9E3779B1 >>> 24; // pzopt: loops=G15
+      PzoptRoom kept = pzoptRooms[at]; // pzopt: loops=G15
+      if (kept == null || kept.age != age || kept.metaID != metaID || kept.cellX != cellX || kept.cellY != cellY || kept.playerIndex != playerIndex) { // pzopt: loops=G15
+         pzoptRooms[at] = kept = new PzoptRoom(age, playerIndex, cellX, cellY, metaID, pzoptListed(playerIndex, cellX, cellY, metaID)); // pzopt: loops=G15
+      } else if (pzopt.LoopCheck.ON) { // pzopt: loops=G15
+         pzopt.LoopCheck.count(pzopt.LoopAb.I_G15, kept.listed == pzoptListed(playerIndex, cellX, cellY, metaID)); // pzopt: loops=G15
+      } // pzopt: loops=G15
+      return kept.listed; // pzopt: loops=G15
+   } // pzopt: loops=G15
+
    public static boolean isRoomVisible(int playerIndex, int cellX, int cellY, long metaID) {
       ArrayList<LightingJNI.VisibleRoom> rooms = visibleRooms[playerIndex];
+      boolean pzoptKept = pzopt.LoopAb.on(pzopt.LoopAb.I_G15); // pzopt: loops=G15
+      if (pzoptKept && pzoptListedKept(playerIndex, cellX, cellY, metaID)) return true; // pzopt: loops=G15
 
-      for (int i = 0; i < rooms.size(); i++) {
+      for (int i = 0; !pzoptKept && i < rooms.size(); i++) { // pzopt: loops=G15
          LightingJNI.VisibleRoom visibleRoom = rooms.get(i);
          if (visibleRoom.equals(cellX, cellY, metaID)) {
             return true;

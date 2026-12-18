@@ -247,7 +247,7 @@ public final class TileBatch {
    }
 
    /** State entries that only set fixed-function state: the program and its uniforms stay as the start left them. */
-   private static boolean keepsProgram(TextureDraw.Type t) {
+   static boolean keepsProgram(TextureDraw.Type t) {
       switch (t) {
          case glStencilFunc:
          case glAlphaFunc:
@@ -265,6 +265,18 @@ public final class TileBatch {
          default:
             return false;
       }
+   }
+
+   /** Entry type -> its kind byte (DrawRecorder.classify with loops=L7 / L8; here, not in DrawRecorder: GLState's own class init makes that one). */
+   static final byte[] KIND_OF = kinds();
+
+   private static byte[] kinds() {
+      TextureDraw.Type[] t = TextureDraw.Type.values();
+      byte[] b = new byte[t.length];
+      for (int i = 0; i < t.length; i++) {
+         b[i] = t[i] == TextureDraw.Type.glDepthMask ? DrawRecorder.K_MASK : t[i] == TextureDraw.Type.glDepthFunc ? DrawRecorder.K_FUNC : keepsProgram(t[i]) ? DrawRecorder.K_STATE : DrawRecorder.K_PLAIN;
+      }
+      return b;
    }
 
    // ------------------------------------------------------------------------------------------------ state folding (game thread)
@@ -293,12 +305,27 @@ public final class TileBatch {
       return funcNow();
    }
 
+   private static int lastFunc; // loops=L27: index of the depth function found last (game thread)
+
    private static int funcNow() {
       if (zombie.core.opengl.GLState.DepthFunc.pzoptSnapshot(FUNC_TMP)) {
          return -1;
       }
+      if (LoopAb.on(LoopAb.I_L27)) {
+         // the function seldom changes between two draws: the last one found is compared first (one equals instead of up to 8)
+         int last = lastFunc;
+         if (FUNC_TMP.equals(FUNC_VALUES[last])) {
+            if (LoopCheck.ON) {
+               int first = 0;
+               while (!FUNC_TMP.equals(FUNC_VALUES[first])) first++;
+               LoopCheck.count(LoopAb.I_L27, FUNCS[first] == FUNCS[last]);
+            }
+            return FUNCS[last];
+         }
+      }
       for (int i = 0; i < FUNCS.length; i++) {
          if (FUNC_TMP.equals(FUNC_VALUES[i])) {
+            lastFunc = i;
             return FUNCS[i];
          }
       }
@@ -316,6 +343,13 @@ public final class TileBatch {
     * draw's run. False (nothing changed) when anything else is in between.
     */
    private static boolean fold(GenericSpriteRenderState st, Pending p, int n) {
+      if (splicing && track) {
+         return foldTracked(st, p, n);
+      }
+      return foldScan(st, p, n);
+   }
+
+   private static boolean foldScan(GenericSpriteRenderState st, Pending p, int n) {
       int from = p.lastDraw + 1;
       TextureDraw drawn = st.sprite[p.lastDraw];
       if (drawn.type != TextureDraw.Type.glDraw || !drawn.pzoptVD) {
@@ -396,9 +430,177 @@ public final class TileBatch {
    private static int spliceScan, spliceMask, spliceFunc; // the depth mask / function in effect at entry spliceScan of the splice
    private static boolean splicing; // between spliceBegin and spliceEnd (game thread)
 
+   // loops=L7: what the splice knows of the entries from trackBase on, kept as they are appended (the recorder's by their kind
+   // byte, the game thread's own by one read each), so a tile start asks "has anything but state come since the last draw?"
+   // in O(1) instead of reading every entry in between (objects another core wrote: a cache miss each)
+   private static boolean track; // this splice keeps and uses the marks below
+   private static int trackBase; // the marks cover entries [trackBase, spliceScan)
+   private static int brk; // the last entry that is not a fixed-function state entry (onlyState's answer)
+   private static int hard; // the last entry a fold cannot pass (a draw, a program start, anything else that is not state)
+   private static int other; // the last state entry a fold keeps (not a depth mask / function)
+   private static int maskAt, funcAt; // the last depth mask / depth function entry
+   private static int lastVd = -1; // the last moved draw that carries the pair
+   private static Pending splicePending;
+
+   private static void trackFrom(int base) {
+      trackBase = base;
+      brk = -1;
+      hard = -1;
+      other = -1;
+      maskAt = -1;
+      funcAt = -1;
+      lastVd = -1;
+   }
+
+   /** The marks of entry {@code i}, read from the entry (the game thread's own entries). */
+   private static void mark(TextureDraw e, int i) {
+      TextureDraw.Type t = e.type;
+      if (t == TextureDraw.Type.glDepthMask) {
+         maskAt = i;
+         spliceMask = e.a;
+      } else if (t == TextureDraw.Type.glDepthFunc) {
+         funcAt = i;
+         spliceFunc = e.a;
+      } else if (t == TextureDraw.Type.StartShader && e.a == 0 && !e.pzoptVDStart) {
+         brk = i;
+      } else if (keepsProgram(t)) {
+         other = i;
+      } else {
+         brk = i;
+         hard = i;
+      }
+   }
+
+   /** Reads the entries appended since the last look (the game thread's: the splice's own emits, a deferred draw's). */
+   private static void trackTo(GenericSpriteRenderState real, int to) {
+      int i = spliceScan;
+      if (i > to) { // the list was cut back (a dev check rolls a pass back): what is left counts as unknown
+         trackFrom(to);
+      } else {
+         TextureDraw[] sprites = real.sprite;
+         for (; i < to; i++) {
+            mark(sprites[i], i);
+         }
+      }
+      spliceScan = to;
+   }
+
+   /** onlyState(real, from, to) with every entry below {@code to} marked. */
+   private static boolean onlyStateTracked(GenericSpriteRenderState real, int from, int to) {
+      boolean r = brk < from && (from >= trackBase || onlyState(real, from, Math.min(to, trackBase)));
+      if (LoopCheck.ON) {
+         LoopCheck.count(LoopAb.I_L7, r == onlyState(real, from, to));
+      }
+      return r;
+   }
+
+   /** fold() inside a splice, from the marks: no entry is read unless one that stays has to move. */
+   private static boolean foldTracked(GenericSpriteRenderState st, Pending p, int n) {
+      trackTo(st, n);
+      int from = p.lastDraw + 1;
+      if (from < trackBase) { // the draw is older than this splice: the scanning form, and the marks start after it
+         boolean r = foldScan(st, p, n);
+         if (r) {
+            trackFrom(st.numSprites);
+            spliceScan = st.numSprites;
+         }
+         return r;
+      }
+      if (p.lastDraw != lastVd) {
+         TextureDraw drawn = st.sprite[p.lastDraw];
+         if (drawn.type != TextureDraw.Type.glDraw || !drawn.pzoptVD) {
+            return false;
+         }
+      }
+      if (n - from > FOLD_MAX) {
+         return false;
+      }
+      if (LoopCheck.ON) {
+         checkFold(st, from, n);
+      }
+      if (hard >= from) {
+         foldFailed++;
+         return false;
+      }
+      boolean keepMask = maskAt >= from && (p.maskAtDraw < 0 || spliceMask != p.maskAtDraw);
+      boolean keepFunc = funcAt >= from && (p.funcAtDraw < 0 || spliceFunc != p.funcAtDraw);
+      int end = from;
+      if (keepMask || keepFunc || other >= from) {
+         TextureDraw[] sprites = st.sprite;
+         Object[] styles = st.style;
+         TextureDraw[] dropD = DROP_D;
+         Object[] dropS = DROP_S;
+         int d = 0, mask = -1, func = -1, oth = -1;
+         for (int i = from; i < n; i++) { // stable: the kept entries close up, the dropped objects follow them
+            TextureDraw e = sprites[i];
+            Object style = styles[i];
+            TextureDraw.Type t = e.type;
+            if (t == TextureDraw.Type.glDepthMask ? keepMask && i == maskAt
+               : t == TextureDraw.Type.glDepthFunc ? keepFunc && i == funcAt
+               : t != TextureDraw.Type.StartShader) {
+               if (t == TextureDraw.Type.glDepthMask) {
+                  mask = end;
+               } else if (t == TextureDraw.Type.glDepthFunc) {
+                  func = end;
+               } else {
+                  oth = end;
+               }
+               if (end != i) {
+                  sprites[end] = e;
+                  styles[end] = style;
+               }
+               end++;
+            } else {
+               dropD[d] = e;
+               dropS[d++] = style;
+            }
+         }
+         for (int i = 0; i < d; i++) {
+            sprites[end + i] = dropD[i];
+            styles[end + i] = dropS[i];
+         }
+         maskAt = mask;
+         funcAt = func;
+         other = oth;
+      } else { // nothing stays: the entries are already in their order, the list just ends earlier
+         maskAt = -1;
+         funcAt = -1;
+         other = -1;
+      }
+      brk = p.lastDraw; // what is left after the draw is state
+      st.numSprites = end;
+      p.next = end;
+      spliceScan = end; // spliceMask / spliceFunc stay the latest values, as in the scanning form
+      return true;
+   }
+
+   /** devLoopCheck: the marks against a read of the entries. */
+   private static void checkFold(GenericSpriteRenderState st, int from, int n) {
+      int m = -1, f = -1;
+      boolean bad = false, oth = false;
+      for (int i = from; i < n; i++) {
+         TextureDraw e = st.sprite[i];
+         TextureDraw.Type t = e.type;
+         if (t == TextureDraw.Type.StartShader) {
+            bad |= e.a != 0 || e.pzoptVDStart;
+         } else if (t == TextureDraw.Type.glDepthMask) {
+            m = i;
+         } else if (t == TextureDraw.Type.glDepthFunc) {
+            f = i;
+         } else if (keepsProgram(t)) {
+            oth = true;
+         } else {
+            bad = true;
+         }
+      }
+      LoopCheck.count(LoopAb.I_L7, bad == (hard >= from) && (bad || m == (maskAt >= from ? maskAt : -1) && f == (funcAt >= from ? funcAt : -1)
+         && oth == (other >= from) && (m < 0 || st.sprite[m].a == spliceMask) && (f < 0 || st.sprite[f].a == spliceFunc)));
+   }
+
    /** The unit's splice is over (DrawRecorder.splice). */
    static void spliceEnd() {
       splicing = false;
+      track = false;
    }
 
    /** bakeRecordParallel, game thread: a bake unit's entries start being copied into {@code real} here. */
@@ -407,6 +609,11 @@ public final class TileBatch {
       spliceScan = real.numSprites;
       spliceMask = maskNow();
       spliceFunc = funcNow();
+      track = LoopAb.on(LoopAb.I_L7);
+      if (track) {
+         trackFrom(spliceScan);
+         splicePending = PENDING.get();
+      }
    }
 
    /**
@@ -414,6 +621,9 @@ public final class TileBatch {
     * would have merged it into the open start (or folded the state since its last draw): the caller drops the entry.
     */
    static boolean spliceStart(GenericSpriteRenderState real, int program) {
+      if (track) {
+         return spliceStartTracked(real, program);
+      }
       Pending p = PENDING.get();
       int key = Sway.startKey();
       int n = real.numSprites;
@@ -433,6 +643,28 @@ public final class TileBatch {
       return true;
    }
 
+   private static boolean spliceStartTracked(GenericSpriteRenderState real, int program) {
+      Pending p = splicePending;
+      int n = real.numSprites;
+      if (p.state != real || !p.bound || p.program != program || p.lastDraw < 0 || p.lastDraw >= n || p.swayKey != Sway.startKey()) {
+         return false;
+      }
+      trackTo(real, n);
+      boolean vd = p.lastDraw == lastVd || real.sprite[p.lastDraw].type == TextureDraw.Type.glDraw && real.sprite[p.lastDraw].pzoptVD;
+      if (!vd) {
+         return false; // neither merged nor folded
+      }
+      if (!onlyStateTracked(real, p.lastDraw + 1, n)) {
+         if (!Config.TILE_STATE_FOLD || !foldTracked(real, p, n)) {
+            return false;
+         }
+         folded++;
+      }
+      merged++;
+      p.next = real.numSprites;
+      return true;
+   }
+
    /** bakeRecordParallel: the depth mask / function entries of the game thread's own entries in [spliceScan, to) (its splice-time emits). */
    private static void spliceScanTo(GenericSpriteRenderState real, int to) {
       for (int i = spliceScan; i < to; i++) {
@@ -447,6 +679,37 @@ public final class TileBatch {
 
    /** bakeRecordParallel: a recorded entry moved to slot n (its kind from DrawRecorder.classify: no read of the entry itself). */
    static void spliceMoved(GenericSpriteRenderState real, int n, byte kind, int arg) {
+      if (track) {
+         trackTo(real, n);
+         spliceScan = n + 1;
+         switch (kind) {
+            case DrawRecorder.K_VDDRAW:
+               spliceDrawTracked(real, n);
+               brk = n;
+               hard = n;
+               lastVd = n;
+               break;
+            case DrawRecorder.K_MASK:
+               maskAt = n;
+               spliceMask = arg;
+               break;
+            case DrawRecorder.K_FUNC:
+               funcAt = n;
+               spliceFunc = arg;
+               break;
+            case DrawRecorder.K_STATE:
+               other = n;
+               break;
+            case DrawRecorder.K_END:
+               brk = n;
+               break;
+            default:
+               brk = n;
+               hard = n;
+               break;
+         }
+         return;
+      }
       spliceScanTo(real, n);
       if (kind == DrawRecorder.K_MASK) {
          spliceMask = arg;
@@ -461,14 +724,20 @@ public final class TileBatch {
 
    /** bakeRecordParallel: the recorded tile start moved to slot n (it opened a start of its own). */
    static void spliceStarted(GenericSpriteRenderState real, int program, int n) {
-      spliceScanTo(real, n);
+      if (track) {
+         trackTo(real, n);
+         brk = n;
+         hard = n;
+      } else {
+         spliceScanTo(real, n);
+      }
       spliceScan = n + 1;
       spliceStarted(real, program);
    }
 
    /** bakeRecordParallel: the recorded tile start was copied (it opened a start of its own). */
    static void spliceStarted(GenericSpriteRenderState real, int program) {
-      Pending p = PENDING.get();
+      Pending p = track ? splicePending : PENDING.get();
       p.state = real;
       p.program = program;
       p.swayKey = Sway.startKey();
@@ -476,6 +745,29 @@ public final class TileBatch {
       starts++;
       p.bound = true;
       p.next = real.numSprites;
+   }
+
+   /** spliceDraw with the entries below {@code idx} marked. */
+   private static void spliceDrawTracked(GenericSpriteRenderState real, int idx) {
+      Pending p = splicePending;
+      if (p.state != real) {
+         return;
+      }
+      if (idx < p.next) {
+         p.state = null;
+         return;
+      }
+      if (p.bound && !onlyStateTracked(real, p.next, idx)) {
+         p.bound = false;
+      }
+      p.next = idx + 1;
+      if (p.bound) {
+         p.lastDraw = idx;
+         if (Config.TILE_STATE_FOLD) {
+            p.maskAtDraw = spliceMask;
+            p.funcAtDraw = spliceFunc;
+         }
+      }
    }
 
    /** bakeRecordParallel: a recorded tile draw was copied to slot {@code idx} (stamp()'s bookkeeping for it). */

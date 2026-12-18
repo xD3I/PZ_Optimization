@@ -45,6 +45,7 @@ public final class AnimationTrack extends PooledObject {
    public AnimationClip currentClip;
    public int priority;
    private boolean isRagdollFirstFrame;
+   static final java.util.concurrent.atomic.AtomicInteger pzoptRagdollStarts = new java.util.concurrent.atomic.AtomicInteger(); // pzopt: loops=L19, moves whenever any track becomes a ragdoll track
    public float ragdollStartTime;
    public float ragdollMaxTime = 5.0F;
    private float currentTimeValue;
@@ -108,6 +109,10 @@ public final class AnimationTrack extends PooledObject {
       this.syncTrackingEnabled = true;
       this.reverse = false;
       this.looping = false;
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_J5)) { // pzopt: loops=J5, PZArrayUtil.forEach(E[]) written out: a direct clear per span instead of the shared helper's megamorphic consumer
+         AnimationTrack.KeyframeSpan[] pzoptPose = this.pose; // pzopt: loops=J5
+         for (int pzoptI = 0, pzoptN = PZArrayUtil.lengthOf(pzoptPose); pzoptI < pzoptN; pzoptI++) pzoptPose[pzoptI].clear(); // pzopt: loops=J5
+      } else // pzopt: loops=J5
       PZArrayUtil.forEach(this.pose, AnimationTrack.KeyframeSpan::clear);
       this.pzoptPoseStale = 0L; // pzopt: lazyPose, cleared spans like stock's
       this.deferredPoseSpan.clear();
@@ -210,6 +215,8 @@ public final class AnimationTrack extends PooledObject {
 
       result.clear();
 
+      if (pzopt.LoopAb.L41 && pzoptSpan(boneFrames, numFrames, startIdx, time, result)) return result; // pzopt: loops=L41
+
       for (int idx = startIdx; idx < numFrames - 1; idx++) {
          Keyframe kcurr = boneFrames[idx];
          Keyframe knext = boneFrames[idx + 1];
@@ -224,6 +231,33 @@ public final class AnimationTrack extends PooledObject {
 
       return result;
    }
+
+   /** pzopt: loops=L41, the span around a time by halving; false: the walk decides. */
+   private static boolean pzoptSpan(Keyframe[] boneFrames, int numFrames, int startIdx, float time, AnimationTrack.KeyframeSpan result) { // pzopt: loops=L41
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L41) && numFrames - startIdx > 4) { // pzopt: loops=L41
+         int lo = startIdx + 1, hi = numFrames - 1; // pzopt: loops=L41
+         if (boneFrames[lo].time < time && boneFrames[++lo].time < time) { // pzopt: loops=L41
+            for (lo++; lo < hi; ) { // pzopt: loops=L41
+               int mid = (lo + hi) >>> 1; // pzopt: loops=L41
+               if (boneFrames[mid].time < time) lo = mid + 1; // pzopt: loops=L41
+               else hi = mid; // pzopt: loops=L41
+            } // pzopt: loops=L41
+         } // pzopt: loops=L41
+         if (boneFrames[lo - 1].time <= time && time <= boneFrames[lo].time) { // pzopt: loops=L41
+            if (pzopt.LoopCheck.ON) { // pzopt: loops=L41
+               int idx = startIdx; // pzopt: loops=L41
+               while (idx < numFrames - 1 && !(boneFrames[idx].time <= time && time <= boneFrames[idx + 1].time)) idx++; // pzopt: loops=L41
+               pzopt.LoopCheck.count(pzopt.LoopAb.I_L41, idx == lo - 1); // pzopt: loops=L41
+            } // pzopt: loops=L41
+            result.fromIdx = lo - 1; // pzopt: loops=L41
+            result.toIdx = lo; // pzopt: loops=L41
+            result.from = boneFrames[lo - 1]; // pzopt: loops=L41
+            result.to = boneFrames[lo]; // pzopt: loops=L41
+            return true; // pzopt: loops=L41
+         } // pzopt: loops=L41
+      } // pzopt: loops=L41
+      return false; // pzopt: loops=L41
+   } // pzopt: loops=L41
 
    public void removeListener(IAnimListener listener) {
       this.listeners.remove(listener);
@@ -576,8 +610,26 @@ public final class AnimationTrack extends PooledObject {
    }
 
    private <T1> void invokeListeners(T1 val1, ICallback<IAnimListener, T1> invoker) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_J4)) { // pzopt: loops=J4
+         this.pzoptInvokeListeners(val1, invoker); // pzopt: loops=J4
+         return; // pzopt: loops=J4
+      } // pzopt: loops=J4
       Lambda.capture(this, val1, invoker, (stack, lThis, lVal1, lInvoker) -> lThis.invokeListeners(stack.consumer(lVal1, lInvoker)));
    }
+
+   /**
+    * pzopt: loops=J4, invokeListeners(Consumer) with the callback called directly: the same copy into listenersInvoking and the same
+    * walk (the size read every step), without the pooled Lambda.capture stack item and the pooled consumer that only forwards to it.
+    */
+   private <T1> void pzoptInvokeListeners(T1 val1, ICallback<IAnimListener, T1> invoker) { // pzopt: loops=J4
+      if (!this.listeners.isEmpty()) { // pzopt: loops=J4
+         this.listenersInvoking.clear(); // pzopt: loops=J4
+         PZArrayUtil.addAll(this.listenersInvoking, this.listeners); // pzopt: loops=J4
+         for (int i = 0; i < this.listenersInvoking.size(); i++) { // pzopt: loops=J4
+            invoker.accept(this.listenersInvoking.get(i), val1); // pzopt: loops=J4
+         } // pzopt: loops=J4
+      } // pzopt: loops=J4
+   } // pzopt: loops=J4
 
    protected void invokeOnAnimStartedEvent() {
       this.invokeListeners(this, IAnimListener::onAnimStarted);
@@ -639,6 +691,7 @@ public final class AnimationTrack extends PooledObject {
       this.isPlaying = true;
       this.looping = loop;
       this.currentClip = clip;
+      if (clip.isRagdoll) pzoptRagdollStarts.incrementAndGet(); // pzopt: loops=L19
       this.isRagdollFirstFrame = this.isRagdoll();
       this.ragdollMaxTime = ragdollMaxTime;
    }
@@ -679,6 +732,9 @@ public final class AnimationTrack extends PooledObject {
          } else {
             float boneWeight = weightBinding.weight;
             this.assignBoneWeight(boneWeight, bone.index);
+            if (weightBinding.includeDescendants && pzopt.LoopAb.on(pzopt.LoopAb.I_K26)) { // pzopt: loops=K26, SkinningBone.forEachDescendant through Lambda.forEach written out: the same visit order (a bone's children, then each child's subtree), no capture stack, no bound method reference, no pooled consumer
+               this.pzoptAssignDescendants(bone, boneWeight); // pzopt: loops=K26
+            } else // pzopt: loops=K26
             if (weightBinding.includeDescendants) {
                Lambda.forEach(
                   bone::forEachDescendant, this, boneWeight, (descendantBone, lThis, lBoneWeight) -> lThis.assignBoneWeight(lBoneWeight, descendantBone.index)
@@ -686,6 +742,20 @@ public final class AnimationTrack extends PooledObject {
             }
          }
       }
+   }
+
+   /** pzopt: loops=K26, SkinningBone.forEachDescendant(bone, consumer) with the consumer's body inlined: children first, then each child's descendants. */
+   private void pzoptAssignDescendants(SkinningBone bone, float weight) {
+      SkinningBone[] children = bone.children; // pzopt: loops=K26
+      if (children == null || children.length == 0) { // pzopt: loops=K26
+         return; // pzopt: loops=K26
+      } // pzopt: loops=K26
+      for (SkinningBone child : children) { // pzopt: loops=K26
+         this.assignBoneWeight(weight, child.index); // pzopt: loops=K26
+      } // pzopt: loops=K26
+      for (SkinningBone child : children) { // pzopt: loops=K26
+         this.pzoptAssignDescendants(child, weight); // pzopt: loops=K26
+      } // pzopt: loops=K26
    }
 
    private void assignBoneWeight(float weight, int boneIdx) {
@@ -826,6 +896,7 @@ public final class AnimationTrack extends PooledObject {
       AnimationTrack newTrack = allocator.get();
       newTrack.isPlaying = source.isPlaying;
       newTrack.currentClip = source.currentClip;
+      if (newTrack.isRagdoll()) pzoptRagdollStarts.incrementAndGet(); // pzopt: loops=L19
       newTrack.priority = source.priority;
       newTrack.isRagdollFirstFrame = source.isRagdollFirstFrame;
       newTrack.currentTimeValue = source.currentTimeValue;

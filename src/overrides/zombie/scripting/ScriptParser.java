@@ -13,6 +13,8 @@ public final class ScriptParser {
    }
 
    public static int readBlock(String s, int start, ScriptParser.Block block) {
+      if (pzopt.LoopAb.B237) return pzoptReadBlock(s, start, block); // pzopt: loops=B237
+
       int i;
       for (i = start; i < s.length(); i++) {
          if (s.charAt(i) == '{') {
@@ -45,6 +47,102 @@ public final class ScriptParser {
       }
 
       return i;
+   }
+
+   /**
+    * pzopt: loops=B237. readBlock with the character read once and the block header split by hand: header.split("\\s+")
+    * compiles its pattern for every one of the ~38,000 blocks of a boot. The header is trimmed, so it starts and ends
+    * with no \\s character (every one is <= ' '); the regex split's first two pieces are the text up to the first \\s
+    * character and the run after the next \\s run, and an empty header gives the type "".
+    */
+   private static int pzoptReadBlock(String s, int start, ScriptParser.Block block) { // pzopt: loops=B237
+      if (!pzopt.LoopAb.on(pzopt.LoopAb.I_B237)) return pzoptStockReadBlock(s, start, block); // pzopt: loops=B237, the other half of an alternation
+      int i; // pzopt: loops=B237
+      int n = s.length(); // pzopt: loops=B237
+      for (i = start; i < n; i++) { // pzopt: loops=B237
+         char c = s.charAt(i); // pzopt: loops=B237
+         if (c == '{') { // pzopt: loops=B237
+            ScriptParser.Block child = new ScriptParser.Block(); // pzopt: loops=B237
+            block.children.add(child); // pzopt: loops=B237
+            block.elements.add(child); // pzopt: loops=B237
+            String header = s.substring(start, i).trim(); // pzopt: loops=B237
+            pzoptHeader(child, header); // pzopt: loops=B237
+            if (pzopt.LoopCheck.ON) pzoptCheckHeader(header, child); // pzopt: loops=B237
+            if (ScriptBucket.getCurrentScriptObject() != null) { // pzopt: loops=B237
+               child.uid = "UID:" + ScriptBucket.getCurrentScriptObject() + "@" + child.type + "@" + i; // pzopt: loops=B237
+            } // pzopt: loops=B237
+            i = pzoptReadBlock(s, i + 1, child); // pzopt: loops=B237
+            start = i; // pzopt: loops=B237
+         } else if (c == '}') { // pzopt: loops=B237
+            return i + 1; // pzopt: loops=B237
+         } else if (c == ',') { // pzopt: loops=B237
+            ScriptParser.Value value = new ScriptParser.Value(); // pzopt: loops=B237
+            value.string = s.substring(start, i); // pzopt: loops=B237
+            block.values.add(value); // pzopt: loops=B237
+            block.elements.add(value); // pzopt: loops=B237
+            start = i + 1; // pzopt: loops=B237
+         } // pzopt: loops=B237
+      } // pzopt: loops=B237
+      return i; // pzopt: loops=B237
+   }
+
+   /** pzopt: loops=B237, stock's loop for the other half of an alternation (its children are read the same way). */
+   private static int pzoptStockReadBlock(String s, int start, ScriptParser.Block block) { // pzopt: loops=B237
+      int i; // pzopt: loops=B237
+      for (i = start; i < s.length(); i++) { // pzopt: loops=B237
+         if (s.charAt(i) == '{') { // pzopt: loops=B237
+            ScriptParser.Block child = new ScriptParser.Block(); // pzopt: loops=B237
+            block.children.add(child); // pzopt: loops=B237
+            block.elements.add(child); // pzopt: loops=B237
+            String header = s.substring(start, i).trim(); // pzopt: loops=B237
+            String[] ss = header.split("\\s+"); // pzopt: loops=B237
+            child.type = ss[0]; // pzopt: loops=B237
+            child.id = ss.length > 1 ? ss[1] : null; // pzopt: loops=B237
+            if (ScriptBucket.getCurrentScriptObject() != null) { // pzopt: loops=B237
+               child.uid = "UID:" + ScriptBucket.getCurrentScriptObject() + "@" + child.type + "@" + i; // pzopt: loops=B237
+            } // pzopt: loops=B237
+            i = pzoptStockReadBlock(s, i + 1, child); // pzopt: loops=B237
+            start = i; // pzopt: loops=B237
+         } else { // pzopt: loops=B237
+            if (s.charAt(i) == '}') return i + 1; // pzopt: loops=B237
+            if (s.charAt(i) == ',') { // pzopt: loops=B237
+               ScriptParser.Value value = new ScriptParser.Value(); // pzopt: loops=B237
+               value.string = s.substring(start, i); // pzopt: loops=B237
+               block.values.add(value); // pzopt: loops=B237
+               block.elements.add(value); // pzopt: loops=B237
+               start = i + 1; // pzopt: loops=B237
+            } // pzopt: loops=B237
+         } // pzopt: loops=B237
+      } // pzopt: loops=B237
+      return i; // pzopt: loops=B237
+   }
+
+   /** pzopt: loops=B237, the type and id of a block from its trimmed header as header.split("\\s+") gives them. */
+   static void pzoptHeader(ScriptParser.Block child, String header) { // pzopt: loops=B237
+      int n = header.length(); // pzopt: loops=B237
+      int a = 0; // pzopt: loops=B237
+      while (a < n && !pzoptSpace(header.charAt(a))) a++; // pzopt: loops=B237
+      child.type = a == n ? header : header.substring(0, a); // pzopt: loops=B237
+      if (a == n) { // pzopt: loops=B237
+         child.id = null; // pzopt: loops=B237
+         return; // pzopt: loops=B237
+      } // pzopt: loops=B237
+      while (a < n && pzoptSpace(header.charAt(a))) a++; // pzopt: loops=B237
+      int e = a; // pzopt: loops=B237
+      while (e < n && !pzoptSpace(header.charAt(e))) e++; // pzopt: loops=B237
+      child.id = header.substring(a, e); // pzopt: loops=B237
+   }
+
+   /** pzopt: loops=B237, the characters of the regex \\s: space, tab, line feed, vertical tab, form feed, carriage return. */
+   private static boolean pzoptSpace(char c) { // pzopt: loops=B237
+      return c == ' ' || c == '\t' || c == '\n' || c == '\u000b' || c == '\f' || c == '\r'; // pzopt: loops=B237
+   }
+
+   private static void pzoptCheckHeader(String header, ScriptParser.Block ours) { // pzopt: loops=B237, devLoopCheck: the regex split beside ours
+      String[] ss = header.split("\\s+"); // pzopt: loops=B237
+      String type = ss[0], id = ss.length > 1 ? ss[1] : null; // pzopt: loops=B237
+      boolean same = type.equals(ours.type) && java.util.Objects.equals(id, ours.id); // pzopt: loops=B237
+      pzopt.LoopCheck.count(pzopt.LoopAb.I_B237, same, () -> "block header '" + header + "': ours " + ours.type + " / " + ours.id + ", the game's " + type + " / " + id); // pzopt: loops=B237
    }
 
    public static ScriptParser.Block parse(String s) {

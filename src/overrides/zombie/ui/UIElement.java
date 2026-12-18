@@ -918,6 +918,7 @@ public class UIElement implements UIElementInterface {
    }
 
    public Double getAbsoluteX() {
+      if (pzopt.LoopAb.R3 && pzopt.LoopAb.on(pzopt.LoopAb.I_R3)) return this.pzoptAbsolute(true); // pzopt: loops=R3
       if (this.getParent() != null) {
          return this.getParent().getScrollChildren() && this.getScrollWithParent()
             ? BoxedStaticValues.toDouble(this.getParent().getAbsoluteX() + this.getX().intValue() + this.getParent().getXScroll().intValue())
@@ -928,6 +929,7 @@ public class UIElement implements UIElementInterface {
    }
 
    public Double getAbsoluteY() {
+      if (pzopt.LoopAb.R3 && pzopt.LoopAb.on(pzopt.LoopAb.I_R3)) return this.pzoptAbsolute(false); // pzopt: loops=R3
       if (this.getParent() != null) {
          return this.getParent().getScrollChildren() && this.getScrollWithParent()
             ? BoxedStaticValues.toDouble(this.getParent().getAbsoluteY() + this.getY().intValue() + this.getParent().getYScroll().intValue())
@@ -935,6 +937,45 @@ public class UIElement implements UIElementInterface {
       } else {
          return BoxedStaticValues.toDouble(this.getY().intValue());
       }
+   }
+
+   /**
+    * pzopt: loops=R3. getAbsoluteX / getAbsoluteY as one walk up the parents instead of a recursion that boxes a Double
+    * at every level (every Draw* of an element asks it). Each level adds the same whole numbers through the same
+    * accessors (getX / getY, the parent's getScrollChildren, getScrollWithParent, getXScroll / getYScroll); a sum of
+    * whole numbers far below 2^53 is the same in any order. A parent chain longer than 4096 (a loop, which stock ends
+    * with a StackOverflowError) goes the stock way.
+    */
+   private Double pzoptAbsolute(boolean xAxis) { // pzopt: loops=R3
+      double sum = 0.0; // pzopt: loops=R3
+      UIElement e = this; // pzopt: loops=R3
+      for (int depth = 0; ; depth++) { // pzopt: loops=R3
+         if (depth > 4096) return xAxis ? this.pzoptStockAbsoluteX() : this.pzoptStockAbsoluteY(); // pzopt: loops=R3
+         UIElement p = e.getParent(); // pzopt: loops=R3
+         sum += (xAxis ? e.getX() : e.getY()).intValue(); // pzopt: loops=R3
+         if (p == null) break; // pzopt: loops=R3
+         if (p.getScrollChildren() && e.getScrollWithParent()) sum += (xAxis ? p.getXScroll() : p.getYScroll()).intValue(); // pzopt: loops=R3
+         e = p; // pzopt: loops=R3
+      } // pzopt: loops=R3
+      Double ours = BoxedStaticValues.toDouble(sum); // pzopt: loops=R3
+      if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_R3, ours.doubleValue() == (xAxis ? this.pzoptStockAbsoluteX() : this.pzoptStockAbsoluteY()).doubleValue()); // pzopt: loops=R3
+      return ours; // pzopt: loops=R3
+   }
+
+   private Double pzoptStockAbsoluteX() { // pzopt: loops=R3, stock's recursion
+      UIElement p = this.getParent(); // pzopt: loops=R3
+      if (p == null) return BoxedStaticValues.toDouble(this.getX().intValue()); // pzopt: loops=R3
+      return p.getScrollChildren() && this.getScrollWithParent() // pzopt: loops=R3
+         ? BoxedStaticValues.toDouble(p.pzoptStockAbsoluteX() + this.getX().intValue() + p.getXScroll().intValue()) // pzopt: loops=R3
+         : BoxedStaticValues.toDouble(p.pzoptStockAbsoluteX() + this.getX().intValue()); // pzopt: loops=R3
+   }
+
+   private Double pzoptStockAbsoluteY() { // pzopt: loops=R3, stock's recursion
+      UIElement p = this.getParent(); // pzopt: loops=R3
+      if (p == null) return BoxedStaticValues.toDouble(this.getY().intValue()); // pzopt: loops=R3
+      return p.getScrollChildren() && this.getScrollWithParent() // pzopt: loops=R3
+         ? BoxedStaticValues.toDouble(p.pzoptStockAbsoluteY() + this.getY().intValue() + p.getYScroll().intValue()) // pzopt: loops=R3
+         : BoxedStaticValues.toDouble(p.pzoptStockAbsoluteY() + this.getY().intValue()); // pzopt: loops=R3
    }
 
    public String getClickedValue() {
@@ -1679,8 +1720,33 @@ public class UIElement implements UIElementInterface {
       }
    }
 
+   /** pzopt: devLoopCheck, loops=L20: the children in the order the game's walk leaves them in. */
+   private ArrayList<UIElement> pzoptStockOrder() { // pzopt: loops=L20
+      ArrayList<UIElement> list = new ArrayList<>(this.controls), front = new ArrayList<>(toAdd); // pzopt: loops=L20
+      for (int i = 0; i < list.size(); i++) { // pzopt: loops=L20
+         if (this.toTop.contains(list.get(i))) front.add(list.remove(i--)); // pzopt: loops=L20
+      } // pzopt: loops=L20
+      list.addAll(front); // pzopt: loops=L20
+      return list; // pzopt: loops=L20
+   } // pzopt: loops=L20
+
+   private void pzoptUpdateChildren() { // one final list; a child may still add and remove // pzopt: loops=L20
+      ArrayList<UIElement> pzoptControls = this.getControls(); // pzopt: loops=L20
+      for (int i = 0; i < pzoptControls.size(); i++) { // pzopt: loops=L20
+         pzoptControls.get(i).update(); // pzopt: loops=L20
+      } // pzopt: loops=L20
+   } // pzopt: loops=L20
+
+   private void pzoptCheckOrder(ArrayList<UIElement> want) { // pzopt: loops=L20
+      boolean same = want.size() == this.controls.size() && this.toTop.isEmpty() && toAdd.isEmpty(); // pzopt: loops=L20
+      for (int i = 0; same && i < want.size(); i++) same = want.get(i) == this.controls.get(i); // pzopt: loops=L20
+      pzopt.LoopCheck.count(pzopt.LoopAb.I_L20, same); // pzopt: loops=L20
+   } // pzopt: loops=L20
+
    public void update() {
       if (this.enabled) {
+         ArrayList<UIElement> pzoptWant = pzopt.LoopCheck.ON && pzopt.LoopAb.on(pzopt.LoopAb.I_L20) ? this.pzoptStockOrder() : null; // pzopt: devLoopCheck
+         if (!pzopt.LoopAb.on(pzopt.LoopAb.I_L20) || !this.toTop.isEmpty() || !toAdd.isEmpty()) { // pzopt: loops=L20, nothing asked to come to the front: no child is looked up
          for (int i = 0; i < this.controls.size(); i++) {
             if (this.toTop.contains(this.controls.get(i))) {
                UIElement rem = this.controls.remove(i);
@@ -1692,6 +1758,8 @@ public class UIElement implements UIElementInterface {
          PZArrayUtil.addAll(this.controls, toAdd);
          toAdd.clear();
          this.toTop.clear();
+         } // pzopt: loops=L20
+         if (pzoptWant != null) this.pzoptCheckOrder(pzoptWant); // pzopt: devLoopCheck
          if (UIManager.doTick && this.getTable() != null && UIManager.tableget(this.table, "update") != null) {
             Object pzoptUpdate = UIManager.tableget(this.table, "update"); // pzopt: luaSkipEmpty
             if (!pzopt.LuaFast.skipEmpty(pzoptUpdate)) { // pzopt: luaSkipEmpty
@@ -1708,6 +1776,9 @@ public class UIElement implements UIElementInterface {
             this.resizeDirty = false;
          }
 
+         if (pzopt.LoopAb.on(pzopt.LoopAb.I_L20)) { // pzopt: loops=L20
+            this.pzoptUpdateChildren(); // pzopt: loops=L20
+         } else // pzopt: loops=L20
          for (int i = 0; i < this.getControls().size(); i++) {
             this.getControls().get(i).update();
          }
@@ -2070,10 +2141,92 @@ public class UIElement implements UIElementInterface {
       this.uiname = name != null ? name : "";
    }
 
+   // pzopt: loops=B1588. Each level of the stock clamp asks its parent twice and the parent does the same, 2^depth calls; the two
+   // answers are the ends of one range, so one walk to the top carries both ends down. The range of the window above is kept in
+   // these two fields while the walk returns (interface thread only, read at once by the caller).
+   private static double pzoptLow; // pzopt: loops=B1588
+   private static double pzoptHigh; // pzopt: loops=B1588
+
+   /** pzopt: loops=B1588, what clampToParent makes of v for a child of this element: the two ifs in the stock order (a NaN stays). */
+   private static double pzoptInto(double v) { // pzopt: loops=B1588
+      if (v < pzoptLow) v = pzoptLow; // pzopt: loops=B1588
+      return v > pzoptHigh ? pzoptHigh : v; // pzopt: loops=B1588
+   } // pzopt: loops=B1588
+
+   /** pzopt: loops=B1588, sets low / high to what clampToParentX of a child of this element uses. */
+   private void pzoptRangeX() { // pzopt: loops=B1588
+      UIElement above = this.getParent(); // pzopt: loops=B1588
+      double low = this.getAbsoluteX(); // pzopt: loops=B1588
+      int size = this.getWidth().intValue(); // pzopt: loops=B1588
+      if (above == null) { // pzopt: loops=B1588, the top answers what it is asked
+         pzoptLow = low; // pzopt: loops=B1588
+         pzoptHigh = low + size; // pzopt: loops=B1588
+         return; // pzopt: loops=B1588
+      } // pzopt: loops=B1588
+      above.pzoptRangeX(); // pzopt: loops=B1588
+      low = pzoptInto(low); // pzopt: loops=B1588
+      double high = pzoptInto(low + size); // pzopt: loops=B1588
+      pzoptLow = low; // pzopt: loops=B1588
+      pzoptHigh = high; // pzopt: loops=B1588
+   } // pzopt: loops=B1588
+
+   /** pzopt: loops=B1588, the same downwards. */
+   private void pzoptRangeY() { // pzopt: loops=B1588
+      UIElement above = this.getParent(); // pzopt: loops=B1588
+      double low = this.getAbsoluteY(); // pzopt: loops=B1588
+      int size = this.getHeight().intValue(); // pzopt: loops=B1588
+      if (above == null) { // pzopt: loops=B1588
+         pzoptLow = low; // pzopt: loops=B1588
+         pzoptHigh = low + size; // pzopt: loops=B1588
+         return; // pzopt: loops=B1588
+      } // pzopt: loops=B1588
+      above.pzoptRangeY(); // pzopt: loops=B1588
+      low = pzoptInto(low); // pzopt: loops=B1588
+      double high = pzoptInto(low + size); // pzopt: loops=B1588
+      pzoptLow = low; // pzopt: loops=B1588
+      pzoptHigh = high; // pzopt: loops=B1588
+   } // pzopt: loops=B1588
+
+   private Double pzoptClampX(double x) { // pzopt: loops=B1588
+      this.getParent().pzoptRangeX(); // pzopt: loops=B1588
+      double clamped = pzoptInto(x); // pzopt: loops=B1588
+      if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_B1588, Double.compare(clamped, this.pzoptStockClampX(x)) == 0); // pzopt: devLoopCheck
+      return BoxedStaticValues.toDouble(clamped); // pzopt: loops=B1588
+   } // pzopt: loops=B1588
+
+   private Double pzoptClampY(double y) { // pzopt: loops=B1588
+      this.getParent().pzoptRangeY(); // pzopt: loops=B1588
+      double clamped = pzoptInto(y); // pzopt: loops=B1588
+      if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_B1588, Double.compare(clamped, this.pzoptStockClampY(y)) == 0); // pzopt: devLoopCheck
+      return BoxedStaticValues.toDouble(clamped); // pzopt: loops=B1588
+   } // pzopt: loops=B1588
+
+   /** pzopt: devLoopCheck, the stock recursion. */
+   private double pzoptStockClampX(double x) { // pzopt: devLoopCheck
+      UIElement above = this.getParent(); // pzopt: devLoopCheck
+      if (above == null) return x; // pzopt: devLoopCheck
+      double low = above.pzoptStockClampX(above.getAbsoluteX()); // pzopt: devLoopCheck
+      double high = above.pzoptStockClampX(low + above.getWidth().intValue()); // pzopt: devLoopCheck
+      if (x < low) x = low; // pzopt: devLoopCheck
+      return x > high ? high : x; // pzopt: devLoopCheck
+   } // pzopt: devLoopCheck
+
+   private double pzoptStockClampY(double y) { // pzopt: devLoopCheck
+      UIElement above = this.getParent(); // pzopt: devLoopCheck
+      if (above == null) return y; // pzopt: devLoopCheck
+      double low = above.pzoptStockClampY(above.getAbsoluteY()); // pzopt: devLoopCheck
+      double high = above.pzoptStockClampY(low + above.getHeight().intValue()); // pzopt: devLoopCheck
+      if (y < low) y = low; // pzopt: devLoopCheck
+      return y > high ? high : y; // pzopt: devLoopCheck
+   } // pzopt: devLoopCheck
+
    public Double clampToParentX(double x) {
       if (this.getParent() == null) {
          return BoxedStaticValues.toDouble(x);
       }
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B1588)) { // pzopt: loops=B1588
+         return this.pzoptClampX(x); // pzopt: loops=B1588
+      } // pzopt: loops=B1588
 
       double parentX1 = this.getParent().clampToParentX(this.getParent().getAbsoluteX());
       double parentX2 = this.getParent().clampToParentX(parentX1 + this.getParent().getWidth().intValue());
@@ -2092,6 +2245,9 @@ public class UIElement implements UIElementInterface {
       if (this.getParent() == null) {
          return BoxedStaticValues.toDouble(y);
       }
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_B1588)) { // pzopt: loops=B1588
+         return this.pzoptClampY(y); // pzopt: loops=B1588
+      } // pzopt: loops=B1588
 
       double parentY1 = this.getParent().clampToParentY(this.getParent().getAbsoluteY());
       double parentY2 = this.getParent().clampToParentY(parentY1 + this.getParent().getHeight().intValue());

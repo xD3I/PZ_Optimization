@@ -174,13 +174,10 @@ public final class Ripples {
       return sq != null && sq.getPuddlesInGround() > 0.09F;
    }
 
+   private static final NameIndex MODE = new NameIndex(MODES, ALU - 1);
+
    static int modeIndex(String m) {
-      for (int i = 0; i < MODES.length; i++) {
-         if (MODES[i].equals(m)) {
-            return i;
-         }
-      }
-      return ALU - 1;
+      return MODE.of(m);
    }
 
    /**

@@ -38,3 +38,7 @@ zombie.iso.IsoGridSquare#isWall(zombie.iso.objects.GridSquareEdgeFacingDirection
 zombie.iso.IsoGridSquare#DoCutawayShader(zombie.iso.IsoObject, zombie.iso.IsoDirections, int, int, int, int, int, boolean, boolean, boolean, boolean, zombie.iso.sprite.shapers.WallShaper)  # the jar's chained static assignment colu = coll = colu2 = coll2 = -1 (dup) written as four stores of -1
 zombie.iso.IsoGridSquare#DoCutawayShaderSprite(zombie.iso.sprite.IsoSprite, zombie.iso.IsoDirections, int, int, int, int, int)  # early returns jump to one shared clear-and-return epilogue instead of inlining it; same calls on every path
 zombie.iso.IsoGridSquare#CalcVisibility(int, zombie.characters.IsoGameCharacter, zombie.characters.VisibilityData)  # `tempo2.x op= ...` compound assignments: the static scratch vector re-read instead of dup'd
+
+# anonymous class constructors: javac 26 writes a Signature attribute without the captured locals, so javap -p prints `$1()` for the
+# same (captures...)V descriptor the jar has (the caller's invokespecial passes them; the body stores them and calls super)
+zombie.core.skinnedmodel.advancedanimation.AdvancedAnimator$1#AdvancedAnimator$1(java.net.URI, java.util.List)  # javap prints our ctor as $1() from javac 26's Signature attribute; the descriptor and body (two val$ stores, super()) are the jar's

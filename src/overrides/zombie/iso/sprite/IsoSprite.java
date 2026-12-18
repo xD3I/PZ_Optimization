@@ -128,6 +128,8 @@ public final class IsoSprite {
    public HashMap<String, IsoAnim> animMap;
    public ArrayList<IsoAnim> animStack;
    public String name;
+   private volatile String pzoptColumnName; // pzopt: loops=G8, the name pzoptColumn was found for
+   private boolean pzoptColumn; // pzopt: loops=G8
    public String tilesetName;
    public int tileSheetIndex;
    public static final int DEFAULT_SPRITE_ID = 20000000;
@@ -145,6 +147,9 @@ public final class IsoSprite {
    public TileDepthTexture depthTexture;
    public int depthFlags;
    private boolean hideForWaterRender;
+   public long pzoptGridAt; // pzopt: loops=L57, the age of the sprite grid last asked and the place in it
+   public volatile String pzoptWaterName; // pzopt: loops=L52, the name IsoWaterGeometry last judged this sprite by; written after the verdict, read before it (several threads load chunks)
+   public boolean pzoptWaterHide; // pzopt: loops=L52, and its verdict
    private Vector3f curtainOffset;
    private IsoSprite snowSprite;
    private FasciaEdge fasciaEdge;
@@ -238,6 +243,24 @@ public final class IsoSprite {
    public void setHideForWaterRender() {
       this.hideForWaterRender = true;
    }
+
+   /** pzopt: loops=G8, a lamp post or goal post by its name: physics gives it a column. Any thread; the name is written last. */
+   public boolean pzoptIsColumn() { // pzopt: loops=G8
+      String n = this.name; // pzopt: loops=G8
+      if (n == null) return false; // pzopt: loops=G8
+      if (n == this.pzoptColumnName) { // pzopt: loops=G8
+         if (pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_G8, this.pzoptColumn == pzoptColumnName(n)); // pzopt: loops=G8
+         return this.pzoptColumn; // pzopt: loops=G8
+      } // pzopt: loops=G8
+      boolean column = pzoptColumnName(n); // pzopt: loops=G8
+      this.pzoptColumn = column; // pzopt: loops=G8
+      this.pzoptColumnName = n; // pzopt: loops=G8
+      return column; // pzopt: loops=G8
+   } // pzopt: loops=G8
+
+   private static boolean pzoptColumnName(String n) { // pzopt: loops=G8
+      return n.contains("lighting_outdoor_") || n.equals("recreational_sports_01_21") || n.equals("recreational_sports_01_19") || n.equals("recreational_sports_01_32"); // pzopt: loops=G8
+   } // pzopt: loops=G8
 
    public IsoSprite() {
       this.parentManager = IsoSpriteManager.instance;

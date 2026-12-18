@@ -231,6 +231,79 @@ public final class UiDeps {
          n++;
       }
 
+      // loops=L12: what a validation looks at, made once when the recording ends. ck[0, nck): the calls without the ones that
+      // repeat an earlier call (same method, receiver, arguments and recorded answer, no K_EFFECT update in between: asking
+      // again gives the same answer again); ckLight[0, nLight): the only kinds a check without getters reads; op: the getters
+      // called directly instead of through Method.invoke
+      int[] ck = new int[16];
+      int nck;
+      int[] ckLight = new int[4];
+      int nLight;
+      byte[] op = new byte[16];
+      private int[] dup;
+
+      void plan() {
+         int cnt = n;
+         if (ck.length < cnt) {
+            ck = new int[m.length];
+            op = new byte[m.length];
+         }
+         nck = 0;
+         nLight = 0;
+         int size = Math.max(16, Integer.highestOneBit(Math.max(cnt, 1)) << 2);
+         int[] h = dup;
+         if (h == null || h.length < size) {
+            h = dup = new int[size];
+         } else {
+            java.util.Arrays.fill(h, 0);
+         }
+         int mask = h.length - 1;
+         int since = 0; // the first entry after the last update call
+         for (int i = 0; i < cnt; i++) {
+            byte k = kind[i];
+            if (k == K_MOUSE || k == K_TEXTBOX) {
+               if (nLight == ckLight.length) {
+                  ckLight = java.util.Arrays.copyOf(ckLight, nLight * 2);
+               }
+               ckLight[nLight++] = i;
+            }
+            if (k == K_EFFECT) {
+               since = i + 1;
+            } else if (k == K_PURE) {
+               op[i] = opOf(m[i]);
+               int x = mix(System.identityHashCode(m[i]) * 31 + System.identityHashCode(self[i])) & mask;
+               boolean repeated = false;
+               for (int e; (e = h[x]) != 0; x = (x + 1) & mask) {
+                  int j = e - 1;
+                  if (j >= since && m[j] == m[i] && self[j] == self[i] && same(res[j], res[i]) && sameArgs(args[j], args[i])) {
+                     repeated = true;
+                     break;
+                  }
+               }
+               if (repeated) {
+                  continue;
+               }
+               h[x] = i + 1;
+            }
+            ck[nck++] = i;
+         }
+      }
+
+      private static boolean sameArgs(Object[] a, Object[] b) {
+         if (a == b) {
+            return true;
+         }
+         if (a.length != b.length) {
+            return false;
+         }
+         for (int i = 0; i < a.length; i++) {
+            if (!same(a[i], b[i])) {
+               return false;
+            }
+         }
+         return true;
+      }
+
       int addTable(KahluaTableImpl t) {
          if (nt == tables.length) {
             tables = java.util.Arrays.copyOf(tables, nt * 2);
@@ -450,6 +523,9 @@ public final class UiDeps {
       }
       log.meta = KahluaTableImpl.pzoptMetaVersion;
       log.recorded = true;
+      if (LoopAb.L12) {
+         log.plan();
+      }
       statCalls += log.n;
       if (log.opaque) {
          statOpaque++;
@@ -807,6 +883,71 @@ public final class UiDeps {
       return r;
    }
 
+   // loops=L12: the getters of UIElement a render asks most, by a small number
+   private static final byte OP_INVOKE = 0;
+   private static final String[] OPS = {null, "getWidth", "getHeight", "getX", "getY", "getAbsoluteX", "getAbsoluteY", "getXScroll", "getYScroll",
+      "getScrollHeight", "isVisible", "isMouseOver", "isReallyVisible", "getParent", "isCapture", "isEnabled"};
+   private static final java.util.IdentityHashMap<Method, Byte> OP_OF = new java.util.IdentityHashMap<>(); // game thread
+
+   private static byte opOf(Method m) {
+      Byte b = OP_OF.get(m);
+      if (b == null) {
+         byte r = OP_INVOKE;
+         if (m.getDeclaringClass() == UIElement.class && m.getParameterCount() == 0) {
+            for (byte i = 1; i < OPS.length; i++) {
+               if (OPS[i].equals(m.getName())) {
+                  r = i;
+               }
+            }
+         }
+         OP_OF.put(m, b = r);
+      }
+      return b;
+   }
+
+   /** The getter of log entry {@code i}, called again. */
+   private static Object call(Log log, int i, byte op) throws Throwable {
+      if (op == OP_INVOKE) {
+         return log.m[i].invoke(log.self[i], log.args[i]);
+      }
+      UIElement u = (UIElement)log.self[i];
+      return switch (op) {
+         case 1 -> u.getWidth();
+         case 2 -> u.getHeight();
+         case 3 -> u.getX();
+         case 4 -> u.getY();
+         case 5 -> u.getAbsoluteX();
+         case 6 -> u.getAbsoluteY();
+         case 7 -> u.getXScroll();
+         case 8 -> u.getYScroll();
+         case 9 -> u.getScrollHeight();
+         case 10 -> u.isVisible();
+         case 11 -> u.isMouseOver();
+         case 12 -> u.isReallyVisible();
+         case 13 -> u.getParent();
+         case 14 -> u.isCapture();
+         default -> u.isEnabled();
+      };
+   }
+
+   /** devLoopCheck: a call the plan leaves out must still give its recorded answer whenever its twin does (checked after a pass that found no difference). */
+   private static void checkPlan(Log log) {
+      for (int i = 0, c = 0; i < log.n; i++) {
+         if (c < log.nck && log.ck[c] == i) {
+            c++;
+            continue;
+         }
+         boolean same;
+         try {
+            same = same(log.m[i].invoke(log.self[i], log.args[i]), log.res[i]);
+         } catch (Throwable t) {
+            same = false;
+         }
+         java.lang.reflect.Method m = log.m[i];
+         LoopCheck.count(LoopAb.I_L12, same, () -> m.getDeclaringClass().getSimpleName() + "." + m.getName());
+      }
+   }
+
    private static int check(Log log, long frame) {
       for (int i = 0; i < log.nt; i++) {
          KahluaTableImpl t = log.tables[i];
@@ -847,7 +988,12 @@ public final class UiDeps {
       Object mouseA = null;
       Object mouseB = null;
       boolean mouseNoisy = false;
-      for (int i = 0; i < log.n; i++) {
+      boolean plan = LoopAb.on(LoopAb.I_L12);
+      boolean light = plan && skipGetters;
+      int[] order = light ? log.ckLight : log.ck;
+      int calls = light ? log.nLight : plan ? log.nck : log.n;
+      for (int c = 0; c < calls; c++) {
+         int i = plan ? order[c] : c;
          if (skipGetters && log.kind[i] != K_MOUSE && log.kind[i] != K_TEXTBOX) {
             continue;
          }
@@ -887,7 +1033,7 @@ public final class UiDeps {
             continue;
          }
          try {
-            now = log.m[i].invoke(log.self[i], log.args[i]);
+            now = plan && log.kind[i] == K_PURE ? call(log, i, log.op[i]) : log.m[i].invoke(log.self[i], log.args[i]);
          } catch (Throwable t) {
             return INVALID;
          }
@@ -911,6 +1057,9 @@ public final class UiDeps {
             }
             result = MOUSE;
          }
+      }
+      if (LoopCheck.ON && plan && !light && !skipNoisy && result == VALID) {
+         checkPlan(log);
       }
       for (int i = 0; i < log.ns; i++) {
          int s = validate(log.subs[i], frame);

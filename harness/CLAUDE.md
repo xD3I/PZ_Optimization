@@ -130,6 +130,37 @@ Modes:
   [inventory_transfer=transfer_all]` (harness Lua mod `pzopt_harness_inventory.lua`, 2026-09-30: pins the inventory / loot windows
   open or hides both, fills the inventory, expands every stack, presses Transfer all; `[pzopt-inv]` counts and times the window
   rebuilds every 2 s; without the flag the inventory is open or collapsed depending on where the desktop's mouse pointer sits),
+  `ui_script=loopab` (harness Lua mod `pzopt_harness_loopab.lua` + `pzopt.LoopActionAb`, 2026-12-18, the loop pass's per-action
+  timing): every action (craft_open, craft_search, craft_select, build_open, ctx_item, ctx_world, map_open, text_box, inv_weight,
+  model_reset, model_reset_zombies; `loopab_actions=a,b` picks some) runs once warm, then `loopab_reps` (12) times with its loop
+  items on and as many off (ABBA order); the state is asked for before each repetition and applied at the next frame start
+  (`--prop devLoopActionKeys=<ids>|all`, the ids also on in `--prop loops=`), `loopab_settle` (3) frames later the Lua call is
+  timed with the microsecond clock, an open window is then held `loopab_hold` (30) whole frames, `loopab_gap_ms` (300) between
+  repetitions. Rows `epoch_ms action rep state us frame_us gt_cpu_us` in `pzopt-loopab.out`; `harness/loopab.py <run>
+  [--col us|frame_us|gt_cpu_us] [--per-rep]` prints per action n / median / p90 off and on, the median change with a bootstrap
+  95 % interval and the Mann-Whitney p; `loopab.py --once <runA> <runB>` compares boot and the first map open of two runs (B237,
+  B1644 happen once: run them as a pair, `--prop loops=B237,B1644` against `--prop loops=none`, without devLoopActionKeys, state
+  `fixed`). `mechanics=1` also opens the parked car's mechanics window from this file. Route long enough for the script:
+  ~11 actions x 25 repetitions, `--route-seconds 300`.
+  Loop pass rigs (`pzopt.LoopRigs`, 2026-12-18; each acts only with its flag, `loop_rig_at` (3) s after the first tick, logs
+  `harness: <flag>=...` once and a count line every 5 s; `--prop devLoopCheck=true` shows the item's own check counts):
+  `sneak=1` (A7: the player sneaks and is visible, god mode stays; with `brawl=N` for zombies that look at him),
+  `mechanics=1` (B318: a car parked beside the player, `mechanics_car` Base.CarNormal unless one is within 8 squares, a worked-on
+  part into IsoPlayer.addMechanicsItem every 2 s, every second one running out a game minute later), `car_doors=1` (F5: a car with
+  animated parts, the nearest within 8 squares or a fresh `car_doors_car` Base.ModernCar_Martin; in vanilla 42.23 only
+  ModernCar_Martin and SportsCar_ez name a model animation in their part anims, and playPartAnim reaches getModelInfoForPart only
+  for those; its doors, hood and trunk opened / closed one a second through playPartAnim as ISOpenVehicleDoor does; with
+  `mechanics=1` both use that car), `sink=1` (G17: the nearest waterPiped sink / tub / toilet within 25 squares, else the player is
+  taken into the rooms of the buildings within 150 squares, bathrooms / kitchens / laundries first, up to 12, until one has one,
+  and held in that building; set to an outside source as plumbing does, its water asked 3 times a frame; the car rigs pick their
+  car after this search), `unexplored=1` (D23: the player's building, else the nearest within 150 squares, the player taken into
+  its largest ground-floor room and held there; its rooms marked unexplored every 5 s, the count line says how many the game
+  spotted again; use `zombies=off`, not with `explore=`, and not together with `sink=1`). A rig that takes the player into a
+  building holds him there: the bench route stops teleporting (`LoopRigs.holdsPlayer`), the rig puts him back once a second
+  if he left. With `--prop devLoopCheck=true` the count lines add the item's check count (F5, G17, D23), `animals_noflee=true` (B375, with `animals=N[:type]`: the spawned kinds stop fleeing
+  zombies, which no vanilla definition does; zombies stay on unless `zombies=off`, `crowd=N` adds some), `mp_chat=S` (B1056: a
+  multiplayer client says a ~200-character line every S s; the server filters it). Multiplayer reach of the loop items:
+  `harness/mp/loops-mp.sh <label> [loops] [start_in]` (optimized server + two optimized clients; section Multiplayer runs),
   `spawn_select=<text>` (harness Lua mod, 2026-10-19, the Workshop "Nellis Air Base: freeze at spawn location select" report): at the main menu starts a NEW game as the menu does (SOLO, NewGameScreen:clickPlay; WorldSelect first when it has choices), selects the first spawn region whose title contains the text, logs `[pzopt-harness] spawn: tick` every 500 ms (a freeze = the ticks stop) and writes `Screenshots/pzopt-spawn-1..3.png`; `spawn_next=1` presses Next, `spawn_next=play` goes on to Play (new world `Saves/Apocalypse/pzopt-spawn-<epoch ms>`: delete it), `spawn_mode=sandbox`, `spawn_wait=S` (8), `spawn_input=1` (writes `Lua/pzopt-spawn-click.txt` for an xdotool click instead of selecting), `spawn_enable=<id;id>` (the Choose Mods path: mods present in Zomboid/mods but not in default.txt switched on for the new game, then `ResetLua("currentGame", "NewGameMods")`; the rig resumes after the reset). Map mod with `--mod <id>` (requirements first). No run reproduced the report on the desktop (runs `nellis-*`, 2026-10-19),
   `menu_check=1` (harness Lua mod, 2026-09-23: at the main menu, before Continue, shows and hides the server settings, sandbox, character creation, multiplayer, credits and spawn screens and logs `[pzopt-harness] menu check: <screen> ... ok=`; a lazy build of those screens was tried and dropped the same night: main menu 378 -> 348 ms only, the screens share first-time UI costs),
   `pause_menu=<s> [pause_menu_secs=5] [pause_menu_cap=<fps>]` (harness Lua mod, 2026-09-23: `s` seconds into the world opens the
@@ -513,6 +544,13 @@ stopped, `SpeedLimit` max 150 (default 70 caps every car); `/addvehicle` right a
 "Invalid location" (chunk not loaded), the harness repeats it at 8 s; a killed client stays connected
 (`kickuser`); ufw blocks the ports on diego-flip and the Mac sleeps, hence localhost. Compare runs over the
 same window with `harness/mp/window.py <run>:27 ...`; results in `docs/archive/2026-09-24/results.md` (2026-09-21 21:30).
+`harness/mp/loops-mp.sh <label> [loops=all] [start_in=240]` (2026-12-18, the loop pass, not run yet): an OPTIMIZED server (the
+installed game dir with `-Dpzopt.loops= -Dpzopt.devLoopCheck=true`, unit `pzsrv-loops`, own world `/tmp/pzsrv-loops-home`; the
+stock `pzsrv` must be stopped, same port), client 1 `admin` through run.sh and client 2 `player2` as a plain JVM
+(`-Ddeployment.user.cachedir=/tmp/pzcli2-home`, its flag file there, `mp_user=player2` read by `pzopt_devjoin.lua`, made admin by
+console command for its `/addvehicle`), both driving E at 60 km/h in one lane 50 squares apart from one `route_start_epoch`, both
+saying chat lines (`mp_chat`). Submit it as `submit cmd --install <tree>`; the server's and client 2's consoles land in client
+1's run folder (`server-stdout.txt`, `server-console.txt`, `client2-console.txt`).
 
 ## Analysis scripts
 

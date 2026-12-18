@@ -158,9 +158,11 @@ public final class DrawRecorder {
    private boolean[] glKnown = new boolean[32]; // by slot, set since the unit started / since the last deferred object
    private int[] knownList = new int[32]; // the slots with glKnown set, in the order they were set
    private int knownN;
+   private boolean[] glChanged = new boolean[32]; // loops=L28: by slot, set to another value after the segment's first (conditional) set
+   private int[] slotKind = new int[32]; // loops=L28: by slot, the value pool its values last went to, plus one
 
    // events, in stream order: the entry index they apply at, their kind and arguments
-   static final byte EV_COND = 1, EV_DEFER = 2, EV_FLUSH = 3, EV_KNOWN = 4, EV_TAKE_Z = 5, EV_TAKE_CD = 6, EV_DEPTH_LEFT = 7;
+   static final byte EV_COND = 1, EV_DEFER = 2, EV_FLUSH = 3, EV_KNOWN = 4, EV_TAKE_Z = 5, EV_TAKE_CD = 6, EV_DEPTH_LEFT = 7, EV_KNOWN_CHECK = 8;
    private byte[] evKind = new byte[64];
    private int[] evPos = new int[64];
    private int[] evEnd = new int[64]; // EV_KNOWN: the slot; EV_DEFER: the deferred kind
@@ -274,7 +276,14 @@ public final class DrawRecorder {
    private void knownToEvents() {
       for (int q = 0; q < this.knownN; q++) {
          int slot = this.knownList[q];
-         int ev = this.event(EV_KNOWN);
+         boolean same = LoopAb.on(LoopAb.I_L28) && !this.glChanged[slot];
+         if (same && !LoopCheck.ON) {
+            // loops=L28: the segment set this state once. Its conditional set leaves the cache at that value whether it issues
+            // the entry or not, and nothing but this segment touches the cache in between: telling the cache again does nothing
+            this.glKnown[slot] = false;
+            continue;
+         }
+         int ev = this.event(same ? EV_KNOWN_CHECK : EV_KNOWN);
          this.evEnd[ev] = slot;
          this.evA[ev] = this.copyOf(this.glState[slot], this.glCur[slot]);
          this.glKnown[slot] = false;
@@ -313,6 +322,8 @@ public final class DrawRecorder {
    // bakeRecordParallel: what the splice needs of each entry, written by the recording thread at the unit's end so the game
    // thread reads one byte per entry instead of the entry object (each one another core's cache line)
    static final byte K_PLAIN = 0, K_VDSTART = 1, K_VDDRAW = 2, K_MASK = 3, K_FUNC = 4;
+   // loops=L7: a fixed-function state entry other than the depth mask / function; a program end. loops=L8: a tile start that owns no drawer
+   static final byte K_STATE = 5, K_END = 6, K_VDSTART_CLEAN = 7;
    private byte[] kind = new byte[16384];
    private int[] kindArg = new int[16384];
 
@@ -323,6 +334,10 @@ public final class DrawRecorder {
          this.kind = java.util.Arrays.copyOf(this.kind, len);
       }
       TextureDraw[] sprites = this.state.sprite;
+      if (LoopAb.L7 || LoopAb.L8) {
+         this.classifyFine(sprites, from, to);
+         return;
+      }
       for (int k = from; k < to; k++) {
          TextureDraw e = sprites[k];
          TextureDraw.Type t = e.type;
@@ -347,6 +362,101 @@ public final class DrawRecorder {
       }
    }
 
+   /** classify with loops=L7 / L8: the same kinds plus the state entries and program ends (L7) and the starts without a drawer (L8). */
+   private void classifyFine(TextureDraw[] sprites, int from, int to) {
+      byte[] kinds = this.kind;
+      int[] args = this.kindArg;
+      for (int k = from; k < to; k++) {
+         TextureDraw e = sprites[k];
+         TextureDraw.Type t = e.type;
+         byte kd;
+         if (t == TextureDraw.Type.glDraw) {
+            kd = e.pzoptVD ? K_VDDRAW : K_PLAIN;
+         } else if (t == TextureDraw.Type.StartShader) {
+            if (e.pzoptVDStart) {
+               kd = LoopAb.L8 && e.drawer == null && e.future == null ? K_VDSTART_CLEAN : K_VDSTART;
+            } else {
+               kd = e.a == 0 ? K_END : K_PLAIN;
+            }
+            args[k] = e.a;
+         } else {
+            kd = TileBatch.KIND_OF[t.ordinal()];
+            if (kd == K_MASK || kd == K_FUNC) {
+               args[k] = e.a;
+            }
+         }
+         kinds[k] = kd;
+      }
+   }
+
+   /**
+    * loops=L8: moveBake with the arrays, the post list and the capacity looked at once per run of entries. An entry that can
+    * have no postRender is not compared with the post list, a style slot is written only when it changes, and a dropped start
+    * without a drawer is not touched at all (the object is in the recording core's cache).
+    */
+   private void moveBakeFast(GenericSpriteRenderState real, int from, int to) {
+      RecState rec = this.state;
+      TextureDraw[] src = rec.sprite;
+      zombie.core.Styles.Style[] srcStyle = rec.style;
+      byte[] kinds = this.kind;
+      int[] args = this.kindArg;
+      ArrayList<TextureDraw> post = rec.postRender;
+      int postN = post.size();
+      int cursor = this.postCursor;
+      int moved = this.movedN;
+      if (moved + to - from > this.movedIdx.length) {
+         int len = Math.max(moved + to - from, this.movedIdx.length * 2);
+         this.movedIdx = java.util.Arrays.copyOf(this.movedIdx, len);
+         this.movedObj = java.util.Arrays.copyOf(this.movedObj, len);
+      }
+      int[] movedIdx = this.movedIdx;
+      TextureDraw[] movedObj = this.movedObj;
+      TextureDraw[] dst = real.sprite;
+      zombie.core.Styles.Style[] dstStyle = real.style;
+      for (int k = from; k < to; k++) {
+         TextureDraw e = src[k];
+         byte kd = kinds[k];
+         boolean start = kd == K_VDSTART || kd == K_VDSTART_CLEAN;
+         boolean posted = (start || kd == K_PLAIN) && cursor < postN && post.get(cursor) == e;
+         if (posted) {
+            cursor++;
+         }
+         if (start && TileBatch.spliceStart(real, args[k])) {
+            if (kd == K_VDSTART) {
+               e.drawer = null;
+               e.future = null;
+            }
+            continue;
+         }
+         int n = real.numSprites;
+         TextureDraw spare = n < dst.length ? dst[n] : null;
+         if (spare == null) {
+            real.CheckSpriteSlots();
+            dst = real.sprite;
+            dstStyle = real.style;
+            spare = dst[n];
+         }
+         dst[n] = e;
+         movedIdx[moved] = k;
+         movedObj[moved++] = spare;
+         zombie.core.Styles.Style style = srcStyle[k];
+         if (dstStyle[n] != style) {
+            dstStyle[n] = style;
+         }
+         real.numSprites = n + 1;
+         if (posted) {
+            real.postRender.add(e);
+         }
+         if (start) {
+            TileBatch.spliceStarted(real, args[k], n);
+         } else {
+            TileBatch.spliceMoved(real, n, kd, args[k]);
+         }
+      }
+      this.postCursor = cursor;
+      this.movedN = moved;
+   }
+
    /** bakeRecordParallel's splice of entries [from, to): the entry objects move into the frame's list (see move). */
    private void moveBake(GenericSpriteRenderState real, int from, int to) {
       RecState rec = this.state;
@@ -357,6 +467,9 @@ public final class DrawRecorder {
          int n = real.numSprites;
          TextureDraw src = sprites[k];
          byte kd = tiles ? this.kind[k] : K_PLAIN;
+         if (LoopAb.L8 && kd == K_VDSTART_CLEAN) { // (an alternating run's off half)
+            kd = K_VDSTART;
+         }
          if (kd == K_VDSTART && TileBatch.spliceStart(real, this.kindArg[k])) {
             if (this.postCursor < rec.postRender.size() && rec.postRender.get(this.postCursor) == src) {
                this.postCursor++; // stock never recorded this start: nothing to run after the frame
@@ -416,9 +529,15 @@ public final class DrawRecorder {
 
    private IOpenGLState.Value copyOf(IOpenGLState<?> s, IOpenGLState.Value v) {
       Class<?> cls = v.getClass();
-      int k = 0;
-      while (k < this.valueKinds && this.valueCls[k] != cls) {
-         k++;
+      int k = LoopAb.L28 ? this.slotKind[s.pzoptSlot] - 1 : -1; // loops=L28: a state's values are of one class, its pool is found by the slot
+      if (k < 0 || this.valueCls[k] != cls) {
+         k = 0;
+         while (k < this.valueKinds && this.valueCls[k] != cls) {
+            k++;
+         }
+         if (LoopAb.on(LoopAb.I_L28)) {
+            this.slotKind[s.pzoptSlot] = k + 1;
+         }
       }
       if (k == this.valueKinds) {
          if (k == this.valueCls.length) {
@@ -454,6 +573,8 @@ public final class DrawRecorder {
          this.glState = java.util.Arrays.copyOf(this.glState, n);
          this.glCur = java.util.Arrays.copyOf(this.glCur, n);
          this.glKnown = java.util.Arrays.copyOf(this.glKnown, n);
+         this.glChanged = java.util.Arrays.copyOf(this.glChanged, n);
+         this.slotKind = java.util.Arrays.copyOf(this.slotKind, n);
       }
       if (this.glCur[slot] == null) {
          this.glCur[slot] = s.pzoptNewValue();
@@ -469,6 +590,7 @@ public final class DrawRecorder {
          this.evB[ev] = this.copyOf(s, value);
          this.glCur[slot].set(value);
          this.glKnown[slot] = true;
+         this.glChanged[slot] = false;
          if (this.knownN == this.knownList.length) {
             this.knownList = java.util.Arrays.copyOf(this.knownList, this.knownN * 2);
          }
@@ -476,6 +598,7 @@ public final class DrawRecorder {
          this.conds++;
       } else if (!value.equals(this.glCur[slot])) {
          this.glCur[slot].set(value);
+         this.glChanged[slot] = true;
          s.pzoptEmit(value);
       }
    }
@@ -565,6 +688,9 @@ public final class DrawRecorder {
             }
             case EV_KNOWN:
                this.glState[this.evEnd[ev]].pzoptAdopt((IOpenGLState.Value)this.evA[ev]);
+               break;
+            case EV_KNOWN_CHECK: // devLoopCheck: what loops=L28 leaves out must find the value in the cache already
+               LoopCheck.count(LoopAb.I_L28, !this.glState[this.evEnd[ev]].pzoptWouldEmit((IOpenGLState.Value)this.evA[ev]));
                break;
             case EV_DEFER:
                TextureDraw.nextZ = carryZ; // the deferred draw takes the carried depth through the statics, as stock
@@ -678,6 +804,12 @@ public final class DrawRecorder {
    /** Copies entries [from, to) of the recorder to the end of {@code real} (each recorder keeps its own TextureDraw objects). */
    private void move(GenericSpriteRenderState real, int from, int to) {
       if (this.bakeUnit || this.batchSim && TileBatch.ON) {
+         if (TileBatch.ON && LoopAb.on(LoopAb.I_L8)) {
+            if (from < to) {
+               this.moveBakeFast(real, from, to);
+            }
+            return;
+         }
          this.moveBake(real, from, to);
          return;
       }
