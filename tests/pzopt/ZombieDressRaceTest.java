@@ -163,7 +163,7 @@ public final class ZombieDressRaceTest {
                for (java.lang.classfile.CodeElement e : code) {
                   if (e instanceof java.lang.classfile.instruction.InvokeInstruction call && (call.name().equalsString("getOutfitName")
                         || call.name().equalsString("dressInRandomOutfit") && call.owner().asInternalName().endsWith("/ModelManager"))) {
-                     callers.add(m.methodName().stringValue());
+                     callers.add(m.methodName().stringValue().replaceFirst("^pzoptBr\\d+[a-z]?_", "")); // a conditions-pass form (pzoptBr<id>[c]_<name>) is a copy of <name>
                   }
                }
             });

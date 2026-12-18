@@ -2195,7 +2195,7 @@ public class KahluaThread {
    } // pzopt
 
    public void pzoptBr284_tableSet(Object table, Object key, Object value) { // pzopt: B284, a table without a metatable takes the value either way: the look-up before the store answers nothing
-      if (table instanceof KahluaTable t && t.getMetatable() == null && !Core.debug && !pzopt.UiDeps.on) { // pzopt: debug breakpoints and the UI read log want to see the look-up
+      if (this.getClass() == KahluaThread.class && table instanceof KahluaTable t && t.getMetatable() == null && !Core.debug && !pzopt.UiDeps.on) { // pzopt: B284 (fix: BlockingKahluaThread / VerifiedSingleKahluaThread take a lock in getMetaOp) // pzopt: debug breakpoints and the UI read log want to see the look-up
          t.rawset(key, value); // pzopt
          return; // pzopt
       } // pzopt
@@ -2203,7 +2203,7 @@ public class KahluaThread {
    } // pzopt
 
    public void pzoptBr284c_tableSet(Object table, Object key, Object value) { // pzopt: check: would the game's loop store at once in this table?
-      if (table instanceof KahluaTable t && t.getMetatable() == null && !Core.debug && !pzopt.UiDeps.on) { // pzopt
+      if (this.getClass() == KahluaThread.class && table instanceof KahluaTable t && t.getMetatable() == null && !Core.debug && !pzopt.UiDeps.on) { // pzopt: B284 (fix: BlockingKahluaThread / VerifiedSingleKahluaThread take a lock in getMetaOp) // pzopt
          pzopt.Br.check(284, t.rawget(key) != null || this.getMetaOp(t, "__newindex") == null, true); // pzopt
       } // pzopt
       this.pzoptStock_tableSet(table, key, value); // pzopt
