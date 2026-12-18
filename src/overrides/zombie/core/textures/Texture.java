@@ -1458,4 +1458,70 @@ public class Texture extends Asset implements IDestroyable, ITexture, Serializab
       int flags = 0;
       SubTexture subTexture;
    }
+
+   /** pzopt: B218, the size that is known before the state questions. */
+   public int pzoptBr218p_getHeight() {
+      return this.height > 0 ? this.height : this.pzoptStock_getHeight();
+   }
+
+   public int pzoptStock_getHeight() { // pzopt
+      throw new IllegalStateException();
+   }
+
+   /** pzopt: B218, the size that is known before the state questions. */
+   public int pzoptBr218p_getWidth() {
+      return this.width > 0 ? this.width : this.pzoptStock_getWidth();
+   }
+
+   public int pzoptStock_getWidth() { // pzopt
+      throw new IllegalStateException();
+   }
+
+   /** pzopt: B218, the size that is known before the state questions. */
+   public int pzoptBr218p_getHeightHW() {
+      return this.height > 0 || this.splitX != -1 ? this.dataid.heightHw : this.pzoptStock_getHeightHW();
+   }
+
+   public int pzoptStock_getHeightHW() { // pzopt
+      throw new IllegalStateException();
+   }
+
+   /** pzopt: B218, the size that is known before the state questions. */
+   public int pzoptBr218p_getWidthHW() {
+      return this.width > 0 || this.splitX != -1 ? this.dataid.widthHw : this.pzoptStock_getWidthHW();
+   }
+
+   public int pzoptStock_getWidthHW() { // pzopt
+      throw new IllegalStateException();
+   }
+
+   /** pzopt: B220, plain text cut off by its length, no pattern. */
+   public static void pzoptBr220_collectAllIcons(HashMap<String, String> map, HashMap<String, String> mapFull) {
+      for (Entry<String, Texture> entry : s_sharedTextureTable.entrySet()) {
+         String key = entry.getKey(), val;
+         if (key.startsWith("Item_")) {
+            val = key.substring(5);
+         } else if (key.startsWith("media/ui/Container_")) {
+            val = key.substring(19).replace(".png", "");
+            DebugType.General.debugln("Adding %s, value = %s", new Object[]{val.toLowerCase(), key});
+         } else {
+            continue;
+         }
+         String lower = val.toLowerCase();
+         map.put(lower, val);
+         mapFull.put(lower, key);
+      }
+   }
+
+   public static void pzoptBr220c_collectAllIcons(HashMap<String, String> map, HashMap<String, String> mapFull) { // pzopt: check
+      HashMap<String, String> a = new HashMap<>(map), b = new HashMap<>(mapFull);
+      pzoptBr220_collectAllIcons(a, b);
+      pzoptStock_collectAllIcons(map, mapFull);
+      pzopt.Br.check(220, a.equals(map) && b.equals(mapFull), true);
+   }
+
+   public static void pzoptStock_collectAllIcons(HashMap<String, String> map, HashMap<String, String> mapFull) { // pzopt
+      throw new IllegalStateException();
+   }
+
 }

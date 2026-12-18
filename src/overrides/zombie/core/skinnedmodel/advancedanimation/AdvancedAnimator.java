@@ -28,7 +28,6 @@ import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoZombie;
 import zombie.core.logger.ExceptionLogger;
 import zombie.core.math.PZMath;
-import zombie.core.skinnedmodel.advancedanimation.AnimCondition.Type;
 import zombie.core.skinnedmodel.advancedanimation.debug.AnimatorDebugMonitor;
 import zombie.core.skinnedmodel.advancedanimation.events.GlobalAnimEvent;
 import zombie.core.skinnedmodel.advancedanimation.events.IAnimEventCallback;
@@ -623,7 +622,7 @@ public final class AdvancedAnimator implements IAnimEventCallback {
 
                for (AnimNode node : state.nodes) {
                   for (AnimCondition con : node.conditions) {
-                     if (con.type == Type.STRING && con.name.equalsIgnoreCase("performingaction") && con.stringValue.equalsIgnoreCase(actname)) {
+                     if (con.type == AnimCondition.Type.STRING && con.name.equalsIgnoreCase("performingaction") && con.stringValue.equalsIgnoreCase(actname)) {
                         found = true;
                         break;
                      }
@@ -892,4 +891,34 @@ public final class AdvancedAnimator implements IAnimEventCallback {
          } // pzopt: loops=K16
       } // pzopt: loops=K16
    }
+
+   /** pzopt: B485 (conditions pass), no node came or went (nearly every step): the lists empty, nothing to log, nothing to pair. */
+   private void pzoptBr485_GenerateTransitionData() { // pzopt
+      TransitionNodeProxy proxy = this.transitionNodeProxy;
+      proxy.reset();
+      this.rootLayer.FindTransitioningLiveAnimNode(proxy, true);
+      List<SubLayerSlot> layers = this.subLayers;
+      for (int i = 0, n = layers.size(); i < n; i++) {
+         layers.get(i).animLayer.FindTransitioningLiveAnimNode(proxy, false);
+      }
+      if (!(proxy.allNewNodes.isEmpty() & proxy.allOutgoingNodes.isEmpty())) {
+         if (proxy.HasAnyPossibleTransitions()) {
+            this.FindTransitionsFromProxy(proxy);
+            this.ProcessTransitions(proxy);
+         }
+      }
+   }
+
+   private void pzoptBr485c_GenerateTransitionData() { // pzopt: check, with both lists empty the game's body finds no transition either
+      this.pzoptStock_GenerateTransitionData();
+      TransitionNodeProxy proxy = this.transitionNodeProxy;
+      if (proxy.allNewNodes.isEmpty() & proxy.allOutgoingNodes.isEmpty()) {
+         pzopt.Br.check(485, false, (boolean)proxy.HasAnyPossibleTransitions());
+      }
+   }
+
+   private void pzoptStock_GenerateTransitionData() { // pzopt
+      throw new IllegalStateException();
+   }
+
 }

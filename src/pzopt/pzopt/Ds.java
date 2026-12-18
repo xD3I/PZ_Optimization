@@ -211,6 +211,9 @@ public final class Ds {
     */
    static final boolean SET = Config.DEV_GT_ALTERNATE > 0 && ("," + Config.DEV_GT_ALTERNATE_KEYS.replace(" ", "") + ",").contains(",dsSet,");
    static boolean setOff, setDelayOff; // game thread
+   /** -Dpzopt.allSet=true (merge-all, 2026-12-18): the loops pass (LoopAb.on) and the conditions pass (Br switch mode) follow dsSet's switch too, so one
+    * run measures all three passes together against all three off, with dsSet's 500 us control. Items read as static finals (loops E7 ...) stay as set. */
+   static final boolean ALL_SET = SET && Boolean.getBoolean("pzopt.allSet");
    private static int setFrame;
 
    /** Game thread, a frame starts. */
@@ -223,6 +226,9 @@ public final class Ds {
       } else if (at == Config.DEV_GT_ALTERNATE) {
          setOff = !setOff;
          setDelayOff = !setDelayOff;
+      }
+      if (ALL_SET) {
+         Br.setAll(!setOff);
       }
       if (!setDelayOff) {
          control(500000L);

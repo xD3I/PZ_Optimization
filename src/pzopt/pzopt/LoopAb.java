@@ -112,7 +112,7 @@ public final class LoopAb {
 
    /** The item answers this frame ({@code id}: a constant of this class). */
    public static boolean on(int id) {
-      return SOME && enabled(id);
+      return SOME && enabled(id) && !(Ds.ALL_SET && Ds.setOff); // -Dpzopt.allSet: off with dsSet's switch (merge-all)
    }
 
    private static boolean enabled(int id) {

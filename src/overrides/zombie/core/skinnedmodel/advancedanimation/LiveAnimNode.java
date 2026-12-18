@@ -369,6 +369,102 @@ public class LiveAnimNode extends PooledObject implements IAnimListener {
       }
    }
 
+   /** pzopt: B497 (conditions pass), the transition's state asked once and again only after its own step; the play flag told once. */
+   private void pzoptBr497_update(float timeDelta) { // pzopt
+      this.isNew = false;
+      LiveAnimNode.TransitionIn in = this.transitionIn;
+      if (this.active != this.wasActive) {
+         this.blendingIn = this.active;
+         this.blendingOut = !this.active;
+         if (in.active) {
+            in.blendingIn = this.active;
+            in.blendingOut = !this.active;
+         }
+         this.wasActive = this.active;
+      }
+      boolean was = true, main = true;
+      if (in.active && in.track != null) {
+         was = in.blendingOut;
+         this.updateTransitioningIn(timeDelta);
+         main = this.isMainAnimActive();
+      }
+      this.setMainTracksPlaying(main && !(this.blendingOut && this.sourceNode.stopAnimOnExit));
+      if (main) {
+         this.pzoptBr497Main(timeDelta, was);
+      }
+   }
+
+   private void pzoptBr497Main(float timeDelta, boolean was) { // pzopt
+      if (!was && this.isLooped()) {
+         float rewindAmount = this.getMainInitialRewindTime();
+         for (int i = 0; i < this.animationTracks.size(); i++) {
+            this.animationTracks.get(i).scaledRewind(rewindAmount);
+         }
+      }
+      if (this.blendingIn) {
+         this.updateBlendingIn(timeDelta);
+      } else if (this.blendingOut) {
+         this.updateBlendingOut(timeDelta);
+      }
+      float before = this.nodeAnimTime, next = before + timeDelta;
+      this.prevNodeAnimTime = before;
+      if (StringUtils.isNullOrEmpty(this.getSourceNode().trackTimeToVariable)) {
+         this.nodeAnimTime = next;
+      } else {
+         this.nodeAnimTime = next = this.getTrackTimeToVariable(next);
+         if (before < next - timeDelta * 1.1F) {
+            this.prevNodeAnimTime = next;
+         }
+      }
+      LiveAnimNode.TransitionIn in = this.transitionIn;
+      if (!in.active && in.track != null && in.track.getBlendWeight() <= 0.0F) {
+         this.stopTransitionIn();
+      }
+      if (!this.ragdollTracks.isEmpty()) {
+         this.updateRagdollTracks();
+      }
+   }
+
+   private int pzoptBr497Playing() { // pzopt: check
+      int n = 0;
+      for (int i = 0; i < this.animationTracks.size(); i++) {
+         n = n * 31 + (this.animationTracks.get(i).isPlaying ? 2 : 1);
+      }
+      return n;
+   }
+
+   /** pzopt: check, the step twice from the same start, for a node whose step touches only itself: no transition, no ragdoll, no track time variable. */
+   private void pzoptBr497c_update(float timeDelta) { // pzopt
+      LiveAnimNode.TransitionIn in = this.transitionIn;
+      if (in.active || in.track != null || !this.ragdollTracks.isEmpty() || this.runningRagdollTrack != null || !StringUtils.isNullOrEmpty(this.sourceNode.trackTimeToVariable)) {
+         this.pzoptStock_update(timeDelta);
+         return;
+      }
+      boolean n = this.isNew, w = this.wasActive, bi = this.blendingIn, bo = this.blendingOut;
+      float t = this.nodeAnimTime, p = this.prevNodeAnimTime, we = this.weight, rw = this.rawWeight;
+      this.pzoptStock_update(timeDelta);
+      String stock = this.pzoptBr497State();
+      this.isNew = n;
+      this.wasActive = w;
+      this.blendingIn = bi;
+      this.blendingOut = bo;
+      this.nodeAnimTime = t;
+      this.prevNodeAnimTime = p;
+      this.weight = we;
+      this.rawWeight = rw;
+      this.pzoptBr497_update(timeDelta);
+      pzopt.Br.check(497, (Object)stock, (Object)this.pzoptBr497State());
+   }
+
+   private String pzoptBr497State() { // pzopt: check
+      return this.isNew + " " + this.wasActive + " " + this.blendingIn + " " + this.blendingOut + " " + this.nodeAnimTime + " " + this.prevNodeAnimTime + " " + this.weight + " " + this.rawWeight + " "
+         + this.pzoptBr497Playing();
+   }
+
+   private void pzoptStock_update(float timeDelta) { // pzopt
+      throw new IllegalStateException();
+   }
+
    private void setMainTracksPlaying(boolean arePlaying) {
       for (int i = 0; i < this.animationTracks.size(); i++) {
          AnimationTrack track = this.animationTracks.get(i);

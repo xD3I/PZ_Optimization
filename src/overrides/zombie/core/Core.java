@@ -4616,4 +4616,94 @@ public final class Core {
 
    public static final class KeyBindingList extends ArrayList<Core.KeyBinding> {
    }
+
+   /** pzopt: B281, a key without modifier whose list has no other binding with different modifiers: no key state is needed. */
+   public boolean pzoptBr281p_invalidBindingShiftCtrl(KeyBinding b, int testKey) {
+      int kv = b.keyValue(), ak = b.altKey();
+      if (kv == 0 || kv >= 10000 || ak >= 10000 || b.shift() | b.ctrl() | b.alt() || kv == 42 || kv == 54 || kv == 29 || kv == 157 || kv == 56 || kv == 184) {
+         return this.pzoptStock_invalidBindingShiftCtrl(b, testKey);
+      }
+      Core.KeyBindingList list = this.keyBindingByKeyValue.get(kv);
+      if (list != null) {
+         for (int i = 0; i < list.size(); i++) {
+            Core.KeyBinding o = list.get(i);
+            if (o != b && o.shift() | o.ctrl() | o.alt()) {
+               return this.pzoptStock_invalidBindingShiftCtrl(b, testKey);
+            }
+         }
+      }
+      return false;
+   }
+
+   public boolean pzoptStock_invalidBindingShiftCtrl(KeyBinding b, int testKey) { // pzopt
+      throw new IllegalStateException();
+   }
+
+   private static Matrix4f pzoptBr335Turn; // pzopt: B335, the constant part of every object's matrix; made and read on the render thread
+
+   private static Matrix4f pzoptBr335Make() { // pzopt
+      Matrix4f m = new Matrix4f();
+      m.scaling(scale);
+      m.scale(1.0F);
+      m.rotate((float) (Math.PI / 6), 1.0F, 0.0F, 0.0F);
+      m.rotate((float) (Math.PI * 3.0 / 4.0), 0.0F, 1.0F, 0.0F);
+      return pzoptBr335Turn = m;
+   }
+
+   public void pzoptBr335_DoPushIsoStuff(float ox, float oy, float oz, float useangle, boolean vehicle) {
+      float cx = getInstance().floatParamMap.get(0);
+      float cy = getInstance().floatParamMap.get(1);
+      float cz = getInstance().floatParamMap.get(2);
+      double x = cx;
+      double y = cy;
+      double z = cz;
+      SpriteRenderState renderState = SpriteRenderer.instance.getRenderingState();
+      int playerIndex = renderState.playerIndex;
+      PlayerCamera cam = renderState.playerCamera[playerIndex];
+      float rcx = cam.rightClickX;
+      float rcy = cam.rightClickY;
+      float tox = cam.getTOffX();
+      float toy = cam.getTOffY();
+      float defx = cam.deferedX;
+      float defy = cam.deferedY;
+      x -= cam.XToIso(-tox - rcx, -toy - rcy, 0.0F);
+      y -= cam.YToIso(-tox - rcx, -toy - rcy, 0.0F);
+      x += defx;
+      y += defy;
+      double screenWidth = cam.offscreenWidth / 1920.0F;
+      double screenHeight = cam.offscreenHeight / 1920.0F;
+      Matrix4f projection = this.projectionMatrixStack.alloc();
+      projection.setOrtho(-((float)screenWidth) / 2.0F, (float)screenWidth / 2.0F, -((float)screenHeight) / 2.0F, (float)screenHeight / 2.0F, -10.0F, 10.0F);
+      this.projectionMatrixStack.push(projection);
+      Matrix4f modelview = this.modelViewMatrixStack.alloc();
+      modelview.set(pzoptBr335Turn == null ? pzoptBr335Make() : pzoptBr335Turn); // pzopt: scale and both turns are the same every time
+      double difX = ox - x;
+      double difY = oy - y;
+      modelview.translate(-((float)difX), (float)(oz - z) * 2.44949F, -((float)difY));
+      if (vehicle) { // pzopt: asked once
+         modelview.scale(-1.0F, 1.0F, 1.0F);
+         modelview.rotate(useangle + (float) Math.PI, 0.0F, 1.0F, 0.0F);
+      } else {
+         modelview.scale(-1.5F, 1.5F, 1.5F);
+         modelview.rotate(useangle + (float) Math.PI, 0.0F, 1.0F, 0.0F);
+         modelview.translate(0.0F, -0.48F, 0.0F);
+      }
+
+      this.modelViewMatrixStack.push(modelview);
+      GL11.glDepthRange(-10.0, 10.0);
+   }
+
+   public void pzoptBr335c_DoPushIsoStuff(float ox, float oy, float oz, float useangle, boolean vehicle) { // pzopt: check, our two matrices against the game's
+      this.pzoptBr335_DoPushIsoStuff(ox, oy, oz, useangle, vehicle);
+      Matrix4f p = new Matrix4f(this.projectionMatrixStack.peek()), m = new Matrix4f(this.modelViewMatrixStack.peek());
+      this.projectionMatrixStack.pop();
+      this.modelViewMatrixStack.pop();
+      this.pzoptStock_DoPushIsoStuff(ox, oy, oz, useangle, vehicle);
+      pzopt.Br.check(335, p.equals(this.projectionMatrixStack.peek()) && m.equals(this.modelViewMatrixStack.peek()), true);
+   }
+
+   public void pzoptStock_DoPushIsoStuff(float ox, float oy, float oz, float useangle, boolean vehicle) { // pzopt
+      throw new IllegalStateException();
+   }
+
 }

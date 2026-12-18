@@ -692,9 +692,9 @@ public final class IsoDeadBody
          }
 
          if (this.isAnimalSkeleton()) {
-            item.setName(Translator.getText("IGUI_Item_AnimalSkeleton", this.customName));
+            item.setName(Translator.getText("IGUI_Item_AnimalSkeleton", new Object[]{this.customName}));
          } else {
-            item.setName(Translator.getText("IGUI_Item_AnimalCorpse", this.customName));
+            item.setName(Translator.getText("IGUI_Item_AnimalCorpse", new Object[]{this.customName}));
          }
 
          item.setCustomName(true);
@@ -2632,4 +2632,13 @@ public final class IsoDeadBody
    public static boolean canPickUpBodyFromSquare(IsoGridSquare fromSquare, IsoGridSquare toSquare) {
       return fromSquare != null && fromSquare.canReachTo(toSquare) && !toSquare.haveFire();
    }
+
+   public boolean pzoptBr487p_isFakeDead() { // pzopt: B487, the body's own flag (nearly always false) first
+      return this.fakeDead && this.pzoptStock_isFakeDead();
+   }
+
+   public boolean pzoptStock_isFakeDead() { // pzopt
+      throw new IllegalStateException();
+   }
+
 }

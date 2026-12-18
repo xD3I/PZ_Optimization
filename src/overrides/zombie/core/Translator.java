@@ -920,4 +920,43 @@ public final class Translator {
    private static String formatFixer(String input) {
       return FORMAT_TOKEN.matcher(input).replaceAll(match -> match.group(1) == null ? "%%" : "%" + match.group(1) + "\\$s");
    }
+
+   /** pzopt: B279 (conditions pass), a text without a percent sign is its own formatted text. */
+   private static String pzoptBr279p_reportMissingArgumentsFromPastAbuse(String desc, String text, Object[] args) { // pzopt
+      return text.indexOf('%') < 0 ? text : pzoptStock_reportMissingArgumentsFromPastAbuse(desc, text, args);
+   }
+
+   private static String pzoptStock_reportMissingArgumentsFromPastAbuse(String desc, String text, Object[] args) { // pzopt
+      throw new IllegalStateException();
+   }
+
+   private static String pzoptBr278p_getTextInternal(String desc, boolean nullOK) { // pzopt: B278, the first letter chooses the table instead of up to 25 compares; a missing text and the debug marks go the game's way
+      if (ui == null || Core.debug || desc.isEmpty()) {
+         return pzoptStock_getTextInternal(desc, nullOK);
+      }
+      Map<String, String> table = switch (desc.charAt(0)) {
+         case 'U' -> desc.startsWith("UI_") ? ui : null;
+         case 'M' -> desc.startsWith("Moodles_") ? moodles : desc.startsWith("MakeUp") ? makeup : desc.startsWith("MapLabel_") ? mapLabel : null;
+         case 'S' -> desc.startsWith("SurvivalGuide_") ? survivalGuide : desc.startsWith("Sandbox_") ? sandbox : desc.startsWith("Stash_") ? stash : desc.startsWith("SurvivorName_") ? survivorNames : desc.startsWith("SurvivorSurname_") ? survivorNames : null;
+         case 'F' -> desc.startsWith("Farming_") ? farming : desc.startsWith("Fluid_") ? fluids : null;
+         case 'I' -> desc.startsWith("IGUI_") ? igui : null;
+         case 'C' -> desc.startsWith("ContextMenu_") ? contextMenu : desc.startsWith("Challenge_") ? challenge : null;
+         case 'G' -> desc.startsWith("GameSound_") ? gameSound : null;
+         case 'T' -> desc.startsWith("Tooltip_") ? tooltip : null;
+         case 'R' -> desc.startsWith("RM_") ? recordedMedia : desc.startsWith("RD_") ? radioData : null;
+         case 'A' -> desc.startsWith("Attributes_") ? attributes : desc.startsWith("AEBS_") ? dynamicRadio : null;
+         case 'P' -> desc.startsWith("Print_Media_") ? printMedia : desc.startsWith("Print_Text_") ? printText : null;
+         case 'E' -> desc.startsWith("EC_") ? entity : null;
+         case 'B' -> desc.startsWith("BODYPART_") ? bodyParts : null;
+         case 'c' -> desc.startsWith("credits_") ? credits : null;
+         default -> null;
+      };
+      String text = table == null ? null : table.get(desc);
+      return text == null || text.indexOf('<') >= 0 ? pzoptStock_getTextInternal(desc, nullOK) : text;
+   }
+
+   private static String pzoptStock_getTextInternal(String desc, boolean nullOK) { // pzopt
+      throw new IllegalStateException();
+   }
+
 }

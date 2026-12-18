@@ -77,6 +77,13 @@ public final class Br {
       return v;
    }
 
+   /** Ds.setFrame with -Dpzopt.allSet=true: every switched idea on or off with the container pass's whole-set switch (merge-all). */
+   static void setAll(boolean on) {
+      if (ON) {
+         all(on);
+      }
+   }
+
    private static void all(boolean on) {
       b0 = b1 = b2 = b3 = b4 = b5 = b6 = b7 = on ? -1 : 0;
    }
