@@ -90,11 +90,24 @@ final class Branches {
       }
    }
 
-   /** From -Dpzopt.branch; null = off. */
+   /**
+    * From -Dpzopt.branch (the dev modes, as before), else from the menu's {@code branches} setting (Settings: "checked" = solo forms of
+    * the checked ideas, off under enabled=false or catZombiesEnabled=false); null = off.
+    */
    static Branches create(Path base) {
       String spec = System.getProperty("pzopt.branch", "");
       if (spec.isBlank()) {
-         return null;
+         try {
+            Settings settings = Settings.load();
+            spec = settings.branchSpec();
+            if (spec == null) {
+               return null;
+            }
+            Agent.log("branches=" + settings.pinnedOrUser("branches") + " (" + settings.source("branches") + ")");
+         } catch (Throwable t) {
+            Agent.log("branch forms: off, the branches setting could not be read: " + t);
+            return null;
+         }
       }
       try {
          Branches b = new Branches(spec, base.resolve("branches"), base.resolve("overrides"));
