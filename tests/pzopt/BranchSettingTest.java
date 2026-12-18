@@ -38,7 +38,7 @@ public final class BranchSettingTest {
       String[] solo = run("branches=checked", null);
       Check.check(solo[0].equals("solo"), "options file branches=checked: solo forms, not '" + solo[0] + "'");
       Check.check(ids(solo[1]).equals(checked), "the forms are the checked ideas: missing " + minus(checked, ids(solo[1])) + ", extra " + minus(ids(solo[1]), checked));
-      Check.check(run("", null)[0].isEmpty(), "no setting: no forms");
+      Check.check(run("", null)[0].equals("solo"), "no setting: the default, the checked forms");
       Check.check(run("branches=off", null)[0].isEmpty(), "branches=off: no forms");
       Check.check(run("branches=checked\nenabled=false", null)[0].isEmpty(), "enabled=false: no forms");
       Check.check(run("branches=checked\ncatZombiesEnabled=false", null)[0].isEmpty(), "catZombiesEnabled=false: no forms");

@@ -46,7 +46,8 @@ public final class BranchFormsTest {
 
    private static Map<String, String> child(String mode) throws Exception {
       List<String> cmd = new ArrayList<>(List.of(System.getProperty("java.home") + "/bin/java", "-javaagent:" + System.getProperty("pzopt.repo") + "/build/classes/pzopt/agent/pzopt-agent.jar",
-         "-XX:-OmitStackTraceInFastThrow", "-Xmx2g", "--enable-native-access=ALL-UNNAMED", "-Dpzopt.dev=true"));
+         "-XX:-OmitStackTraceInFastThrow", "-Xmx2g", "--enable-native-access=ALL-UNNAMED", "-Dpzopt.dev=true",
+         "-Dpzopt.dsFast=false", "-Dpzopt.loops=none")); // the forms against the jar's bodies: the other passes (on by default) stay out
       for (String p : new String[] {"pzopt.repo", "pzopt.userOptionsFile"}) {
          if (System.getProperty(p) != null) {
             cmd.add("-D" + p + "=" + System.getProperty(p));
@@ -54,6 +55,8 @@ public final class BranchFormsTest {
       }
       if (!mode.isEmpty()) {
          cmd.add("-Dpzopt.branch=" + mode);
+      } else {
+         cmd.add("-Dpzopt.branches=off"); // the stock child: the setting's default (checked) would apply forms
       }
       cmd.addAll(List.of("-cp", System.getProperty("java.class.path"), "pzopt.BranchFormsTest", mode.isEmpty() ? "stock" : mode));
       Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
@@ -687,7 +690,10 @@ public final class BranchFormsTest {
                   mix(f(model, "renderRefCount").getInt(model));
                }
             }
-            mix(((java.util.Collection<?>)get(get(dc, "pool"), "pool")).size()); // all of them in the pool, the pool's cap kept
+            Object pool = get(dc, "pool"); // dsObjectPools (on with dsFast) keeps the free objects outside the `pool` field
+            java.lang.reflect.Method size = pool.getClass().getDeclaredMethod("pzoptSize");
+            size.setAccessible(true);
+            mix((Integer)size.invoke(pool)); // all of them in the pool, the pool's cap kept
          });
          section("RainParticle", r -> {
             zombie.iso.weather.fx.IsoWeatherFX fx = (zombie.iso.weather.fx.IsoWeatherFX)raw("zombie.iso.weather.fx.IsoWeatherFX");

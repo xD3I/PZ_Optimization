@@ -20,7 +20,7 @@ public class LoopPartsTest {
       Check.check(two[0] == 1L << LoopAb.I_L6 && two[1] == 1L << LoopAb.I_F5 - 64, "two ids");
       long[] all = LoopAb.parse("all");
       Check.check(Long.bitCount(all[0]) + Long.bitCount(all[1]) >= 81, "all");
-      Check.check(!LoopAb.L6 && !LoopAb.on(LoopAb.I_L6), "off by default");
+      Check.check(LoopAb.L6 && LoopAb.on(LoopAb.I_L6), "on by default (loops=exact holds L6)");
    }
 
    private static void splashes() {

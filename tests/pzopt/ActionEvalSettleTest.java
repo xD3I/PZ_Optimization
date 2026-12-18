@@ -44,7 +44,10 @@ public final class ActionEvalSettleTest {
 
       // 1. deterministic
       Throwable unguarded = raceShape(false);
-      Check.check(unguarded instanceof NullPointerException && String.valueOf(unguarded.getMessage()).contains("currentState"),
+      // loops item L25 (on by default since 2026-12-18) reads currentState once per evaluation, so the race shape no longer
+      // reaches stock's NPE there; with L25 off the stock loop re-reads it and must throw
+      Check.check(unguarded instanceof NullPointerException && String.valueOf(unguarded.getMessage()).contains("currentState")
+            || pzopt.LoopAb.L25 && unguarded == null,
             "unguarded: the worker's evaluation throws the runs' NPE (currentState null), got " + unguarded);
       Throwable guarded = raceShape(true);
       Check.check(guarded == null, "guarded: no failure, got " + guarded);

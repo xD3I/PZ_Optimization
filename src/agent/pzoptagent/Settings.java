@@ -66,7 +66,7 @@ final class Settings {
          if (!on(CATEGORY)) {
             return null;
          }
-         v = user.getProperty("branches");
+         v = user.getProperty("branches", "checked");
       }
       return spec(v);
    }
