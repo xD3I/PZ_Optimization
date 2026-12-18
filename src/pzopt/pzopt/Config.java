@@ -899,7 +899,7 @@ public final class Config {
    public static final boolean DS_SUB_MODELS = bool("dsSubModels", false); // ds: ModelInstance.setInstanceSkip without the walk of the sub models (a number nobody reads)
    public static final boolean DS_LAMP_WALK = bool("dsLampWalk", false); // ds: checkLights reads the lamp Stack through one copy instead of a locked get a lamp
    public static final boolean DEV_DS_CHECK = bool("devDsCheck", false); // dev, ds*: the stock container is kept beside each replacement and every answer compared; console "ds check" lines, pzopt-bench.out ds_check=
-   public static final String DS_VARIANTS = string("dsVariants", ""); // dev, ds*: another structure than the first for a family, "dsUniforms:presized,dsReused:idset" (pzopt.Ds.variant; the choices are listed at each site)
+   public static final String DS_VARIANTS = string("devDsVariants", ""); // dev, ds*: another structure than the first for a family, "dsUniforms:presized,dsReused:idset" (pzopt.Ds.variant; the choices are listed at each site)
    public static final boolean DEV_DS_COST = bool("devDsCost", false); // dev, ds*: calls and ns per call of every replaced site over the route, stock and replaced arm (with devGtAlternateKeys=dsFast), in pzopt-ds.out
    public static final boolean DEV_TILE_WHY = bool("devTileWhy", false); // dev: with dsSpriteFlags, TileBatch still counts why each tile start began
    // mc-alloc (2026-12-05, Lithium's allocation patches): one key per group of sites, each exact by construction (allocItemWeight: same weights, fewer Rand draws), all off by default (pzopt.AllocAb reads them, alternated in a run through devGtAlternateKeys). No allocEnumValues: Enum.values() clones were 0.7 MB/s in both scenes (findings-mc-alloc)
@@ -3574,7 +3574,21 @@ public final class Config {
             "zombieGroupTick", "false",
             "actionEvalChange", "0", "boneMathFast", "false", "profilerOffSkip", "false", "unseenNoDraw", "false", "unseenNoBones", "false",
             "zombieUnseenMin", "false", "zombieCameraCull", "false", "zombieLadder", "false", "zombieTierLatch", "false", "zombieRateFloor", "false",
-            "zombieSeparateScale", "false"},
+            "zombieSeparateScale", "false",
+            // the three code passes (merge-all 2026-12-18, Zombies and hordes > Faster containers / Faster loops and conditions):
+            // containers (each family and dsFast, all of them), loops, conditions (the agent reads catZombiesEnabled itself)
+            "dsFast", "false", "dsSnapshot", "false", "dsEcs", "false", "dsReused", "false", "dsMoveMember", "false", "dsActionStack", "false",
+            "dsPool", "false", "dsTraits", "false", "dsStats", "false", "dsObjectList", "false", "dsLevelData", "false", "dsVocals", "false",
+            "dsItemTags", "false", "dsProgramId", "false", "dsRingOps", "false", "dsSplash", "false", "dsSpriteFlags", "false", "dsBuckets", "false",
+            "dsShaderParams", "false", "dsUniforms", "false", "dsTileProps", "false", "dsLuaFunction", "false", "dsOwn", "false",
+            "dsChunkLists", "false", "dsShaderById", "false", "dsKeyBindings", "false", "dsScriptBucket", "false", "dsObjectPools", "false",
+            "dsMatrixStacks", "false", "dsStreamPools", "false", "dsKeyframes", "false", "dsStateParams", "false", "dsTileProperties", "false",
+            "dsSharedTextures", "false", "dsActionTags", "false", "dsActionEvents", "false", "dsAnimEvents", "false", "dsTracks", "false",
+            "dsAnimNodes", "false", "dsSharedChunks", "false", "dsMetaRooms", "false", "dsModules", "false", "dsSeparateWalk", "false",
+            "dsScriptNames", "false", "dsLookupMemo", "false", "dsListeners", "false", "dsSquareObjects", "false", "dsChunkSounds", "false",
+            "dsStaticNames", "false", "dsReplay", "false", "dsBoneMaps", "false", "dsMoodles", "false", "dsRagdollSquares", "false",
+            "dsSorts", "false", "dsSubModels", "false", "dsLampWalk", "false",
+            "loops", "none", "branches", "off"},
          {"catLoadEnabled", "noLoadingScreen", "false", "resumeShot", "false", "centerFirstLoad", "false", "noLoadFade", "false",
             "noIntroWait", "false", "noClickToStart", "false", "aotCache", "false", "fmodAsync", "false", "preloadAnimSets", "false",
             "bootPump", "false", "earlyModels", "false", "luaPrecompile", "false", "animClipCache", "false", "packIndex", "false",

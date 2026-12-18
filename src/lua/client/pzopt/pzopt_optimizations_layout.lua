@@ -73,7 +73,7 @@ PzoptSettingsLayout = {
                 { title = "Rain and puddles", keys = { "rainTiles", "puddleCache", "rainSplashesFast", "puddleCacheFrames", "puddleEarlyZ", "puddleVbo",
                     "visSplashCull", "visSplashBatch", "visSplashIdle" } },
               } },
-            { id = "zombies", master = "catZombiesEnabled", title = "Zombies and hordes", blurb = "The zombie simulation spread over every core, and cheaper checks.",
+            { id = "zombies", master = "catZombiesEnabled", title = "Zombies and hordes", blurb = "The zombie simulation spread over every core, cheaper checks, and faster containers, loops and conditions.",
               subs = {
                 { title = "On other cores", keys = { "animBonesParallel", "actionEvalParallel", "actionEvalChange", "boneMathFast", "charDrawPrep", "frameThreads",
                     "batchJoinWake", "waitTimerSlackNs", "waitWake", "batchInline", "batchInlineUs", "batchInlineTasks", "batchInlineAsync", "batchWakeDirect",
@@ -97,6 +97,18 @@ PzoptSettingsLayout = {
                     "zombieRateFloorHz", "zombieSeparateScale" } },
                 { title = "Horde first sight", keys = { "zombieSpawnSpread", "zombieModelAddBudgetUs", "burstGovernor", "burstLateUs", "burstWorkPct", "zombieSpawnBurstUs", "zombieModelAddBurstUs",
                     "zombieModelAddHeavyEvery", "zombieSpawnSlackBudgetUs", "zombieSpawnHeavyMin", "zombieSpawnMaxAgeMs", "zombieSpawnAgedCapUs" } },
+                -- merge-all (2026-12-18): the three code passes. Faster containers (all) turns every family on whatever its own
+                -- switch says (an or, pzopt.Ds), so each family is a setting of its own (parents), not a modifier of it
+                { title = "Faster containers", keys = { "dsFast",
+                    "dsSnapshot", "dsEcs", "dsReused", "dsMoveMember", "dsActionStack", "dsPool", "dsTraits", "dsStats", "dsObjectList",
+                    "dsLevelData", "dsVocals", "dsItemTags", "dsProgramId", "dsRingOps", "dsSplash", "dsSpriteFlags", "dsBuckets",
+                    "dsShaderParams", "dsUniforms", "dsTileProps", "dsLuaFunction", "dsOwn", "dsChunkLists", "dsShaderById",
+                    "dsKeyBindings", "dsScriptBucket", "dsObjectPools", "dsMatrixStacks", "dsStreamPools", "dsKeyframes", "dsStateParams",
+                    "dsTileProperties", "dsSharedTextures", "dsActionTags", "dsActionEvents", "dsAnimEvents", "dsTracks", "dsAnimNodes",
+                    "dsSharedChunks", "dsMetaRooms", "dsModules", "dsSeparateWalk", "dsScriptNames", "dsLookupMemo", "dsListeners",
+                    "dsSquareObjects", "dsChunkSounds", "dsStaticNames", "dsReplay", "dsBoneMaps", "dsMoodles", "dsRagdollSquares",
+                    "dsSorts", "dsSubModels", "dsLampWalk" } },
+                { title = "Faster loops and conditions", keys = { "loops", "branches" } },
               } },
             { id = "load", master = "catLoadEnabled", title = "Boot and loading", blurb = "From launch to the menu, and from Continue to the world.",
               subs = {
@@ -263,6 +275,16 @@ PzoptSettingsLayout = {
         focusEvents = "", governor = "", governorFps = "governor", floorDecalsDry = "floorDecalsPerFrame",
         exactFramebuffers = "", emptyLevelSkip = "", fireLampShare = "", fireIgniteGuard = "entityUpdateParallel",
         bootSpecsAsync = "", bootParseAsync = "", worldExitClean = "",
+        -- merge-all (2026-12-18): every container family its own setting beside "Faster containers (all)" (an or, not a modifier)
+        dsFast = "", dsSnapshot = "", dsEcs = "", dsReused = "", dsMoveMember = "", dsActionStack = "", dsPool = "", dsTraits = "",
+        dsStats = "", dsObjectList = "", dsLevelData = "", dsVocals = "", dsItemTags = "", dsProgramId = "", dsRingOps = "", dsSplash = "",
+        dsSpriteFlags = "", dsBuckets = "", dsShaderParams = "", dsUniforms = "", dsTileProps = "", dsLuaFunction = "", dsOwn = "",
+        dsChunkLists = "", dsShaderById = "", dsKeyBindings = "", dsScriptBucket = "", dsObjectPools = "", dsMatrixStacks = "",
+        dsStreamPools = "", dsKeyframes = "", dsStateParams = "", dsTileProperties = "", dsSharedTextures = "", dsActionTags = "",
+        dsActionEvents = "", dsAnimEvents = "", dsTracks = "", dsAnimNodes = "", dsSharedChunks = "", dsMetaRooms = "", dsModules = "",
+        dsSeparateWalk = "", dsScriptNames = "", dsLookupMemo = "", dsListeners = "", dsSquareObjects = "", dsChunkSounds = "",
+        dsStaticNames = "", dsReplay = "", dsBoneMaps = "", dsMoodles = "", dsRagdollSquares = "", dsSorts = "", dsSubModels = "",
+        dsLampWalk = "", loops = "", branches = "",
     },
     -- (2026-12-06, maintainer: never a switch in a value; a value that also switches the setting on is split into the switch
     -- and its value) every number whose 0 (or "") means off is listed here: tests/lua/setting-leaves.lua fails on a choice
@@ -272,10 +294,10 @@ PzoptSettingsLayout = {
         entityShadowAoPct = "0", godRaysGlintPct = "0", godRaysHazePct = "0", godRaysDoorDustPct = "0", godRaysBouncePct = "0",
         groundMacroPct = "0", glintHdrPct = "0", groundTracksShadowSteps = "0",
         compositeCull = "", bakeAheadMs = "0", visItemMinPx = "0", visTreeCull = "0", handoffBudgetPct = "0",
-        lightingRelitFarBudget = "0", actionEvalChange = "0", zombieLadderTargetFps = "0", fireLampShare = "0" },
+        lightingRelitFarBudget = "0", actionEvalChange = "0", zombieLadderTargetFps = "0", fireLampShare = "0" , loops = "none" },
     onValues = { upscaler = "fsr1", simRateHz = "60", luaZombieCheapUs = "2", godRaysBouncePct = "100", groundMacroPct = "100",
         compositeCull = "mdisc", bakeAheadMs = "750", visItemMinPx = "4", visTreeCull = "6", handoffBudgetPct = "10",
-        lightingRelitFarBudget = "2", actionEvalChange = "2", zombieLadderTargetFps = "120", fireLampShare = "1" },
+        lightingRelitFarBudget = "2", actionEvalChange = "2", zombieLadderTargetFps = "120", fireLampShare = "1" , loops = "exact" },
 
     -- (2026-10-24, maintainer: no switch and dropdown on one line) A choice setting with an off value and two or more other
     -- values (PzoptSettings.leaf) draws its switch on its own row and its value on a leaf row under it: the leaf's own
@@ -327,6 +349,7 @@ PzoptSettingsLayout = {
         lightingRelitFarBudget = { label = "Chunks a pass", tip = "How many far lit chunks are re-sent to the lighting engine a pass." },
         actionEvalChange = { label = "Level", tip = "How much the evaluation reuses: each variable read once, also skipping evaluations while nothing they read changed, or watching every variable of the state." },
         zombieLadderTargetFps = { label = "Target (fps)", tip = "The frame rate the ladder aims for while uncapped." },
+        loops = { label = "Rewrites", tip = "Only the rewrites that gave the game's answers in every check, or also the five approximate or never-reached ones." },
         groundTracksWater = { label = "Drawn by", tip = "Who draws the water standing in the ruts: the game's puddles (with their ripples) when Puddle ripples is on, the tracks' own bake (still water), or always the puddles." },
     },
 
@@ -362,7 +385,15 @@ PzoptSettingsLayout = {
         "frameQueueLowCapCalmMs", "frameQueueLowCapDecayPct", "frameQueueLowCapMarginPct",
         "farLodZoomPct", "farLodMaxShift", "farLodMakePerFrame", "farLodLodBias", "farLodTexelCentre", "farLodPoolMax", "lodMemMax",
         "lodCapturePerFrame", "lodLoadsInFlight", "lodWritesPerFrame", "handoffBudgetMinUs", "lightingRelitNearChunks", "batchInlineUs",
-        "batchInlineTasks", "zombieLadderNear", "zombieLadderMaxDrop", "simLockFps", "simStepNominal" },
+        "batchInlineTasks", "zombieLadderNear", "zombieLadderMaxDrop", "simLockFps", "simStepNominal",
+        -- merge-all (2026-12-18): the 55 container families one by one (Faster containers (all) is the Advanced view's switch)
+        "dsSnapshot", "dsEcs", "dsReused", "dsMoveMember", "dsActionStack", "dsPool", "dsTraits", "dsStats", "dsObjectList", "dsLevelData",
+        "dsVocals", "dsItemTags", "dsProgramId", "dsRingOps", "dsSplash", "dsSpriteFlags", "dsBuckets", "dsShaderParams", "dsUniforms",
+        "dsTileProps", "dsLuaFunction", "dsOwn", "dsChunkLists", "dsShaderById", "dsKeyBindings", "dsScriptBucket", "dsObjectPools",
+        "dsMatrixStacks", "dsStreamPools", "dsKeyframes", "dsStateParams", "dsTileProperties", "dsSharedTextures", "dsActionTags",
+        "dsActionEvents", "dsAnimEvents", "dsTracks", "dsAnimNodes", "dsSharedChunks", "dsMetaRooms", "dsModules", "dsSeparateWalk",
+        "dsScriptNames", "dsLookupMemo", "dsListeners", "dsSquareObjects", "dsChunkSounds", "dsStaticNames", "dsReplay", "dsBoneMaps",
+        "dsMoodles", "dsRagdollSquares", "dsSorts", "dsSubModels", "dsLampWalk" },
     expertPatterns = { "Budget$", "MaxFrames$", "Ms$", "Frames$", "Threads$", "Divisor$", "Hz$", "Kb$", "Mb$", "Slots$", "Delta$",
         "Interval", "Px$", "Steps$", "Tiles$", "Sec$", "Spread$", "PerSec$", "Min3d$", "MinBlend$", "UncappedFps$", "^dev" },
 

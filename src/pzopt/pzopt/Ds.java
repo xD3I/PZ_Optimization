@@ -132,7 +132,7 @@ public final class Ds {
    public static final boolean SUB_MODELS = ALL || EN && Config.DS_SUB_MODELS;
    public static final boolean LAMP_WALK = ALL || EN && Config.DS_LAMP_WALK;
 
-   /** The structure chosen for a family (dsVariants), "" = the first one. Read once per site into a constant. */
+   /** The structure chosen for a family (devDsVariants), "" = the first one. Read once per site into a constant. */
    public static String variant(int family) {
       for (String e : Config.DS_VARIANTS.split(",")) {
          int i = e.indexOf(':');
