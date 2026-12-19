@@ -4868,10 +4868,11 @@ public final class FBORenderCell {
       pzopt.TreeBake.Rect other = this.pzoptTreeOtherTexture; // a neighbour's texture, in this texture's space
       pzopt.TreeBake.ownTextureRect(goX, rc.w / scale, rc.h / scale, own);
       pzopt.TreeBake.Drawer drawer = null;
-      int[] exportFp = c.pzoptTreeExportFp;
-      if (exportFp == null) {
-         exportFp = c.pzoptTreeExportFp = new int[25];
+      int[][] exportFps = c.pzoptTreeExportFp; // pzopt: per level pair: this pass runs once for each of the chunk's textures
+      if (exportFps == null) {
+         exportFps = c.pzoptTreeExportFp = new int[pzopt.TreeBake.EXPORT_GROUPS][];
       }
+      int[] exportFp = pzopt.TreeBake.exportSlots(exportFps, minLevel);
       int[] newFp = new int[25];
       IsoChunk[] slotChunk = new IsoChunk[25];
       for (int slot = 0; slot < 25; slot++) {

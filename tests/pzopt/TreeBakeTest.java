@@ -83,6 +83,15 @@ public class TreeBakeTest {
       Check.check(Math.abs(up - (base - TreeBake.DEPTH_PER_LEVEL)) < 1.0E-7F, "one level up: " + up);
       float top = TreeBake.depthAtRow(base, 768.0F, 768.0F - 5 * 192.0F, ts);
       Check.check(top < 0.0F, "five levels up goes below the texture's range (GL clamps it to 0): " + top);
+
+      // export fingerprints: a multi-storey chunk bakes one texture per level pair; a re-bake of both with the same trees
+      // must find each pair's fingerprints unchanged (shared, they re-baked the neighbours on every frame)
+      int[][] store = new int[TreeBake.EXPORT_GROUPS][];
+      TreeBake.exportSlots(store, 0)[13] = 77; // ground trees reach the east neighbour
+      TreeBake.exportSlots(store, 2)[13] = 0;  // no trees on floors 2 and 3
+      Check.check(TreeBake.exportSlots(store, 0)[13] == 77, "the upper pair's pass keeps the ground pair's fingerprints");
+      Check.check(TreeBake.exportSlots(store, 2)[13] == 0, "the ground pair's pass keeps the upper pair's fingerprints");
+      Check.check(TreeBake.exportSlots(store, 30).length == 25 && TreeBake.exportSlots(store, 0) == TreeBake.exportSlots(store, 0), "every pair up to level 31 has its slots");
       System.out.println("TreeBakeTest: ok");
    }
 }

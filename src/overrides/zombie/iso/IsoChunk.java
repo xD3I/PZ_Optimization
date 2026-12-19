@@ -166,7 +166,8 @@ public final class IsoChunk {
    // pzopt: per 5x5 neighbour slot, a fingerprint of this chunk's baked trees whose sprite overlaps that neighbour's
    // chunk-level texture, so a tree removed or turned per-frame here re-bakes the neighbour that holds a copy of it
    // (Config.TREE_BAKE_PASS, pzopt.TreeBake, issue #5)
-   public int[] pzoptTreeExportFp;
+   // Per level pair (TreeBake.exportSlots): a chunk has one texture, one tree pass and one set of copies for every two levels.
+   public int[][] pzoptTreeExportFp;
    // pzopt: which squares of levels 0 and 1 take fog (exterior and not in a room), packed per diagonal, refreshed
    // every Config.fogMaskFrames frames (pzopt.FogPass.ChunkFog; the fog row walk reads it instead of the squares)
    public pzopt.FogPass.ChunkFog pzoptFog;

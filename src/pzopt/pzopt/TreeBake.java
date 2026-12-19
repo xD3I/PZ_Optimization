@@ -135,6 +135,24 @@ public final class TreeBake {
       return sprite.x1 > texture.x0 && sprite.x0 < texture.x1 && sprite.y1 > texture.y0 && sprite.y0 < texture.y1;
    }
 
+   /** Level pairs above ground (levels 0 to 31): the first index of IsoChunk.pzoptTreeExportFp. */
+   public static final int EXPORT_GROUPS = 16;
+
+   /**
+    * The 25 export fingerprints (one per 5x5 neighbour slot) of the chunk texture that starts at {@code minLevel} (even, 0 or
+    * higher). Every texture of a chunk has its own: with one set per chunk the passes of a building's level pairs (trees on
+    * the ground, none on the second floor) overwrote each other's, each saw its trees as changed and re-baked the
+    * neighbours, and two such chunks side by side re-baked each other on every frame while on screen (2026-12-19).
+    */
+   public static int[] exportSlots(int[][] store, int minLevel) {
+      int group = minLevel >> 1;
+      int[] slots = store[group];
+      if (slots == null) {
+         slots = store[group] = new int[25];
+      }
+      return slots;
+   }
+
    /**
     * Does {@code target} need its own copy of the sprite: the part of the sprite inside {@code target} is not
     * entirely inside {@code own} (the texture of the tree's own chunk), so without the copy those pixels would be

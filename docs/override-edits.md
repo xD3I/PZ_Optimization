@@ -11227,3 +11227,14 @@ corpse the game makes of it has that height (and from the moment its simulation 
 Corpses above their floor are looked at again when a corpse or a car near them has changed, and `setZ` takes them down when nothing carries them.
 `RagdollHeap.under` also brings a slow dead body's character under its pelvis: after a blast the game's lags up to a metre behind, and as
 `DeadBodyAtlas` sizes a corpse's picture round the pelvis but draws it round the character, such a corpse was cut by a straight edge and lay beside its shadow.
+
+## Zoomed-out tree re-bake loop (2026-12-19): the tree export fingerprints are kept per level pair (`FBORenderCell.pzoptBakeTrees`, `IsoChunk.pzoptTreeExportFp`)
+
+`IsoChunk.pzoptTreeExportFp` held one set of 25 fingerprints per chunk, but the tree pass runs once for every texture of the chunk, one
+for each two levels. On a multi-storey chunk the pass of levels 2-3 (no trees) wrote zeros over the ground pair's values, so the next ground bake
+saw its trees as changed and re-baked the neighbours holding a copy, and the other way round. Two such chunks side by side re-baked each other,
+and every chunk within two of them, on every frame they were on screen. It needs the zoom that shows such a block, hence "slow after zooming
+out". With ambient occlusion, sun shadows or relief on, `treeAppend` is off and each first export is a whole re-bake too.
+
+The field is now `int[16][]`, indexed by the level pair through `pzopt.TreeBake.exportSlots` (`TreeBakeTest`); `resetForStore` still drops it. The
+picture is unchanged: a tree that really changes still re-bakes the neighbours of its own level pair.
