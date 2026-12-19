@@ -43,7 +43,7 @@ import org.json.JSONObject;
  * -XX:+UnlockExperimentalVMOptions and an -XX:+IgnoreUnrecognizedVMOptions (both only when that array lacks them), and the
  * pause target becomes 5 ms unless gcPauseMs names one. The marker -Dpzopt.gctune=g1[,unlock][,ignore] says which of the
  * two shared flags were ours, so every undo removes exactly what was added. An unknown -XX flag stops the JVM, so the set
- * is written only when the running Java is the release it was checked on ({@link #TUNE_FEATURE}) and the running JVM
+ * is written only when the running Java is the release it was checked on ({@link #TUNE_FEATURES}; {@link #tuneFlags}) and the running JVM
  * knows each product flag; IgnoreUnrecognizedVMOptions keeps a later Java that drops one of them starting. A launcher JSON
  * that already sets one of these flags (a player tuning G1 himself) gets the plain switch.
  */
@@ -74,14 +74,17 @@ public final class GcChoice {
    static final String IGNORE = "-XX:+IgnoreUnrecognizedVMOptions";
    /** gcG1Tuned: the GC pass's G1 set (HANDOFF-gc fin4 without the heap flags), in this order after UNLOCK. */
    static final String[] TUNE_FLAGS = {"-XX:G1NewSizePercent=2", "-XX:G1MaxNewSizePercent=4", "-XX:MaxTenuringThreshold=0",
-         "-XX:ReservedCodeCacheSize=512m", "-XX:SweeperThreshold=50", "-XX:-G1UseAdaptiveIHOP", "-XX:InitiatingHeapOccupancyPercent=70",
+         "-XX:ReservedCodeCacheSize=512m", "-XX:SweeperThreshold=50", "-XX:-G1UseAdaptiveIHOP", "-XX:InitiatingHeapOccupancyPercent=70", // Java 28: IHOP_28
          "-XX:G1MixedGCCountTarget=24", "-XX:G1MixedGCLiveThresholdPercent=50", "-XX:G1HeapWastePercent=10"};
    /** Flags of TUNE_FLAGS a JVM without UnlockExperimentalVMOptions does not show to HotSpotDiagnosticMXBean. */
    private static final java.util.Set<String> TUNE_EXPERIMENTAL = java.util.Set.of("G1NewSizePercent", "G1MaxNewSizePercent", "G1MixedGCLiveThresholdPercent");
    /** gcG1Tuned's pause target when gcPauseMs is 0. */
    static final int TUNE_PAUSE_MS = 5;
-   /** The Java feature release every TUNE_FLAGS flag was checked on (the game's Zulu 25.0.1 on Linux and Windows). */
-   static final int TUNE_FEATURE = 25;
+   /** The Java feature releases the set was checked on: the game's Zulu 25 (Linux, Windows) and OpenJDK 28-ea+29 (Linux, 2026-12-19). */
+   private static final java.util.Set<Integer> TUNE_FEATURES = java.util.Set.of(25, 28);
+   private static final String IHOP = "-XX:InitiatingHeapOccupancyPercent=70";
+   /** IHOP's name since Java 28, which ignores the old one (with a warning) and would mark at the default 45 %. */
+   static final String IHOP_28 = "-XX:G1IHOP=70";
 
    private GcChoice() {
    }
@@ -177,6 +180,10 @@ public final class GcChoice {
 
    /** ZGC -> G1 (+ pause target, + the gcG1Tuned set when {@code tune}) + markers, in every vmArgs array that selects ZGC. */
    static boolean toG1(JSONObject j, int pauseMs, boolean tune) {
+      return toG1(j, pauseMs, tune, Runtime.version().feature());
+   }
+
+   static boolean toG1(JSONObject j, int pauseMs, boolean tune, int feature) {
       boolean[] changed = {false};
       forEachVmArgsDeep(j, args -> {
          int z = indexOf(args, ZGC);
@@ -194,15 +201,17 @@ public final class GcChoice {
             // IgnoreUnrecognizedVMOptions is read before the other options (its place does not matter); the unlock must
             // come before the experimental flags (HotSpot refuses the launch otherwise)
             StringBuilder mark = new StringBuilder(TUNE_MARKER).append("g1");
+            // Java 28's set says "ignore28": an undo older than 2026-12-19 does not know IHOP_28 and leaves it, and must leave
+            // IGNORE with it, or Java 25 refuses the launch ("Unrecognized VM option 'G1IHOP=70'")
             if (indexOf(args, IGNORE) < 0) {
                args.put(IGNORE);
-               mark.append(",ignore");
+               mark.append(feature >= 28 ? ",ignore28" : ",ignore");
             }
             if (indexOf(args, UNLOCK) < 0) {
                args.put(UNLOCK);
                mark.append(",unlock");
             }
-            for (String f : TUNE_FLAGS) {
+            for (String f : tuneFlags(feature)) {
                args.put(f);
             }
             args.put(mark.toString());
@@ -289,8 +298,8 @@ public final class GcChoice {
                args.remove(i);
             }
          }
-         for (String f : TUNE_FLAGS) {
-            int i = lastIndexOf(args, f);
+         for (int k = 0; k <= TUNE_FLAGS.length; k++) {
+            int i = lastIndexOf(args, k < TUNE_FLAGS.length ? TUNE_FLAGS[k] : IHOP_28); // whichever Java wrote the set
             if (i >= 0) {
                args.remove(i);
             }
@@ -301,7 +310,7 @@ public final class GcChoice {
                args.remove(i);
             }
          }
-         if (added.contains("ignore")) {
+         if (added.contains("ignore") || added.contains("ignore28")) {
             int i = lastIndexOf(args, IGNORE);
             if (i >= 0) {
                args.remove(i);
@@ -345,27 +354,39 @@ public final class GcChoice {
       for (String f : TUNE_FLAGS) {
          ours.add(flagName(f));
       }
+      ours.add(flagName(IHOP_28));
       boolean[] found = {false};
       forEachVmArgsDeep(j, args -> {
          for (int i = 0; i < args.length(); i++) {
             String n = flagName(args.optString(i));
-            found[0] |= n != null && ours.contains(n);
+            found[0] |= n != null && ours.contains(n) && !args.optString(i).equals(IHOP_28); // IHOP_28 itself: an older undo's left-over
          }
       });
       return found[0];
    }
 
-   /** The running Java is the release TUNE_FLAGS was checked on, and it knows each flag (an unknown one stops the JVM). */
+   /** TUNE_FLAGS under the names Java {@code feature} knows. */
+   static String[] tuneFlags(int feature) {
+      String[] f = TUNE_FLAGS.clone();
+      for (int i = 0; feature >= 28 && i < f.length; i++) {
+         if (f[i].equals(IHOP)) {
+            f[i] = IHOP_28;
+         }
+      }
+      return f;
+   }
+
+   /** The running Java is a release the set was checked on, and it knows each flag (an unknown one stops the JVM). */
    static boolean tuneSupported() {
-      if (Runtime.version().feature() != TUNE_FEATURE) {
-         Log.info("gc: Java " + Runtime.version() + ", the tuned G1 set was checked on Java " + TUNE_FEATURE + ": plain G1 for the next launch");
+      if (!TUNE_FEATURES.contains(Runtime.version().feature())) {
+         Log.info("gc: Java " + Runtime.version() + ", the tuned G1 set was checked on Java 25 and 28: plain G1 for the next launch");
          return false;
       }
       try {
          com.sun.management.HotSpotDiagnosticMXBean hs = ManagementFactory.getPlatformMXBean(com.sun.management.HotSpotDiagnosticMXBean.class);
          boolean unlocked = "true".equals(hs.getVMOption("UnlockExperimentalVMOptions").getValue());
          hs.getVMOption("IgnoreUnrecognizedVMOptions");
-         for (String f : TUNE_FLAGS) {
+         for (String f : tuneFlags(Runtime.version().feature())) {
             String n = flagName(f);
             if (!unlocked && TUNE_EXPERIMENTAL.contains(n)) {
                continue; // a locked experimental flag is not listed until unlocked

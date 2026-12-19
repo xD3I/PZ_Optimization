@@ -207,7 +207,7 @@ reset_gc() {  # undo pzopt.GcChoice's launcher edits (-Dpzopt.gc=g1 marker: G1 b
   python3 - "$1" <<'PYEOF'
 import json,sys
 p=sys.argv[1]; j=json.load(open(p)); ch=[False]
-T="-Dpzopt.gctune="; TF=("-XX:G1NewSizePercent=2","-XX:G1MaxNewSizePercent=4","-XX:MaxTenuringThreshold=0","-XX:ReservedCodeCacheSize=512m","-XX:SweeperThreshold=50","-XX:-G1UseAdaptiveIHOP","-XX:InitiatingHeapOccupancyPercent=70","-XX:G1MixedGCCountTarget=24","-XX:G1MixedGCLiveThresholdPercent=50","-XX:G1HeapWastePercent=10")
+T="-Dpzopt.gctune="; TF=("-XX:G1NewSizePercent=2","-XX:G1MaxNewSizePercent=4","-XX:MaxTenuringThreshold=0","-XX:ReservedCodeCacheSize=512m","-XX:SweeperThreshold=50","-XX:-G1UseAdaptiveIHOP","-XX:InitiatingHeapOccupancyPercent=70","-XX:G1IHOP=70","-XX:G1MixedGCCountTarget=24","-XX:G1MixedGCLiveThresholdPercent=50","-XX:G1HeapWastePercent=10")
 def rml(a,f):
     if f in a: del a[max(k for k,x in enumerate(a) if x==f)]
 def fixt(a):  # gcG1Tuned (marker -Dpzopt.gctune=g1[,ignore][,unlock]): the tuned G1 flags it added
@@ -217,7 +217,7 @@ def fixt(a):  # gcG1Tuned (marker -Dpzopt.gctune=g1[,ignore][,unlock]): the tune
     a=[x for x in a if not x.startswith(T)]
     for f in TF: rml(a,f)
     if "unlock" in added: rml(a,"-XX:+UnlockExperimentalVMOptions")
-    if "ignore" in added: rml(a,"-XX:+IgnoreUnrecognizedVMOptions")
+    if "ignore" in added or "ignore28" in added: rml(a,"-XX:+IgnoreUnrecognizedVMOptions")
     ch[0]=True; return a
 def walkt(o):
     if isinstance(o,dict):

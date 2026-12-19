@@ -7846,7 +7846,10 @@ unaffected):
   the running Java is feature release 25 and the running JVM knows each product flag (HotSpotDiagnosticMXBean; a locked
   experimental flag is not listed before the unlock); a JSON that already sets one of the flags (a player tuning G1) gets the
   plain switch; and `-XX:+IgnoreUnrecognizedVMOptions` (read before all other options) keeps a launch alive if a later
-  game update brings a Java that dropped one of them. Windows: the same Zulu 25 JRE, the set goes into the per-version
+  game update brings a Java that dropped one of them. Since 2026-12-19 Java 28 gets the set too (the maintainer's desktop runs
+  OpenJDK 28-ea+29): it renamed `InitiatingHeapOccupancyPercent` to `G1IHOP` and ignores the old name, so `tuneFlags(feature)`
+  writes `-XX:G1IHOP=70` there; every undo (GcChoice, pzopt.sh, install.sh, install.ps1) removes either. Its marker
+  says `ignore28`, not `ignore`, so an older undo, which leaves `G1IHOP` behind, leaves the ignore flag too (Java 25 refuses to start otherwise). Windows: the same Zulu 25 JRE, the set goes into the per-version
   section that holds `-XX:+UseZGC` (`forEachVmArgsDeep`). macOS: GcChoice does not edit the app bundle, unchanged. Every
   undo removes exactly what was added: `GcChoice.toStock` (in-game uninstall, boot repair) through `tuneToStock`, and
   `reset_gc` in scripts/pzopt.sh / install.sh and `Reset-Gc` in install.ps1 (a player's own unlock stays). The boot log

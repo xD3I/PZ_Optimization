@@ -132,19 +132,31 @@ public class GcChoiceTest {
       // gcG1Tuned (2026-10-14): the tuned set after the unlock, the 5 ms target, undone exactly; a player's own unlock /
       // tuning stays; the Windows per-version section gets it where its ZGC was
       JSONObject t = new JSONObject(STOCK);
-      check(GcChoice.toG1(t, GcChoice.TUNE_PAUSE_MS, true), "tuned: switches");
+      check(GcChoice.toG1(t, GcChoice.TUNE_PAUSE_MS, true, 25), "tuned: switches");
       java.util.List<Object> ta = t.getJSONArray("vmArgs").toList();
       int unlockAt = ta.indexOf(GcChoice.UNLOCK);
       check(unlockAt >= 0 && ta.contains(GcChoice.IGNORE) && ta.contains("-XX:MaxGCPauseMillis=5") && ta.contains(GcChoice.MARKER_PAUSE)
             && ta.contains(GcChoice.TUNE_MARKER + "g1,ignore,unlock"), "tuned: unlock, ignore, pause, markers: " + ta);
-      for (String f : GcChoice.TUNE_FLAGS) {
+      for (String f : GcChoice.tuneFlags(25)) {
          check(ta.indexOf(f) > unlockAt, "tuned flag after the unlock: " + f);
       }
-      check(!GcChoice.toG1(t, GcChoice.TUNE_PAUSE_MS, true), "tuned: second switch is a no-op");
+      check(!GcChoice.toG1(t, GcChoice.TUNE_PAUSE_MS, true, 25), "tuned: second switch is a no-op");
       check(GcChoice.toStock(t) && t.similar(stock), "tuned: undo gives the stock JSON back: " + t);
+      // Java 28 renamed InitiatingHeapOccupancyPercent to G1IHOP (2026-12-19): its name there, undone on any Java
+      JSONObject t28 = new JSONObject(STOCK);
+      GcChoice.toG1(t28, GcChoice.TUNE_PAUSE_MS, true, 28);
+      String s28 = t28.toString();
+      check(s28.contains(GcChoice.IHOP_28) && !s28.contains("InitiatingHeap"), "Java 28: G1IHOP: " + t28);
+      check(!java.util.List.of(GcChoice.tuneFlags(25)).contains(GcChoice.IHOP_28), "Java 25 keeps the old name");
+      // an undo that only knows the Java 25 set (an older build's reinstall) must leave a launcher every Java starts with
+      String mark = (String)t28.getJSONArray("vmArgs").toList().stream().filter(x -> x.toString().startsWith(GcChoice.TUNE_MARKER)).findFirst().orElseThrow();
+      check(!java.util.List.of(mark.substring(GcChoice.TUNE_MARKER.length()).split(",")).contains("ignore"), "Java 28: an older undo keeps the ignore flag: " + mark);
+      JSONObject left = new JSONObject(STOCK.replace("\"-XX:+UseZGC\"", "\"-XX:+UseZGC\",\"" + GcChoice.IGNORE + "\",\"" + GcChoice.IHOP_28 + "\""));
+      check(!GcChoice.playerTunes(left), "an older undo's left-over is not a player's tuning");
+      check(GcChoice.toStock(t28) && t28.similar(stock), "Java 28: undo gives the stock JSON back: " + t28);
       JSONObject tu = new JSONObject(STOCK.replace("\"-XX:-OmitStackTraceInFastThrow\"", "\"-XX:+UnlockExperimentalVMOptions\",\"-XX:-OmitStackTraceInFastThrow\""));
       JSONObject tuStock = new JSONObject(tu.toString());
-      GcChoice.toG1(tu, GcChoice.TUNE_PAUSE_MS, true);
+      GcChoice.toG1(tu, GcChoice.TUNE_PAUSE_MS, true, 25);
       check(tu.getJSONArray("vmArgs").toList().contains(GcChoice.TUNE_MARKER + "g1,ignore"), "a player's own unlock is not added twice: " + tu);
       GcChoice.toStock(tu);
       check(tu.similar(tuStock), "undo keeps the player's own unlock: " + tu);
@@ -153,7 +165,7 @@ public class GcChoiceTest {
       check(GcChoice.flagName("-XX:+UnlockExperimentalVMOptions").equals("UnlockExperimentalVMOptions") && GcChoice.flagName("-XX:G1NewSizePercent=2").equals("G1NewSizePercent")
             && GcChoice.flagName("-Xmx3g") == null, "flag names");
       JSONObject tw = new JSONObject(win);
-      GcChoice.toG1(tw, GcChoice.TUNE_PAUSE_MS, true);
+      GcChoice.toG1(tw, GcChoice.TUNE_PAUSE_MS, true, 25);
       check(tw.getJSONObject("windows").getJSONObject("10.0.17134").getJSONArray("vmArgs").toList().contains("-XX:G1NewSizePercent=2")
             && !tw.getJSONArray("vmArgs").toList().contains("-XX:G1NewSizePercent=2"), "windows: the tuned set in the version section: " + tw);
       check(GcChoice.toStock(tw) && tw.similar(new JSONObject(win)), "windows: tuned undo: " + tw);

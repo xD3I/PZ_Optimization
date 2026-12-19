@@ -286,7 +286,7 @@ function Reset-Gc {
   # gcG1Tuned (marker -Dpzopt.gctune=g1[,ignore][,unlock]): the tuned G1 flags it added, and the unlock / ignore flags the
   # marker says were ours (GcChoice.tuneToStock)
   $tm = '-Dpzopt.gctune='
-  $tuneFlags = @('-XX:G1NewSizePercent=2', '-XX:G1MaxNewSizePercent=4', '-XX:MaxTenuringThreshold=0', '-XX:ReservedCodeCacheSize=512m', '-XX:SweeperThreshold=50', '-XX:-G1UseAdaptiveIHOP', '-XX:InitiatingHeapOccupancyPercent=70', '-XX:G1MixedGCCountTarget=24', '-XX:G1MixedGCLiveThresholdPercent=50', '-XX:G1HeapWastePercent=10')
+  $tuneFlags = @('-XX:G1NewSizePercent=2', '-XX:G1MaxNewSizePercent=4', '-XX:MaxTenuringThreshold=0', '-XX:ReservedCodeCacheSize=512m', '-XX:SweeperThreshold=50', '-XX:-G1UseAdaptiveIHOP', '-XX:InitiatingHeapOccupancyPercent=70', '-XX:G1IHOP=70', '-XX:G1MixedGCCountTarget=24', '-XX:G1MixedGCLiveThresholdPercent=50', '-XX:G1HeapWastePercent=10')
   $fixTune = {
     param($a)
     $a = [System.Collections.ArrayList]@($a)
@@ -296,7 +296,7 @@ function Reset-Gc {
     foreach ($x in $mk) { $a.Remove($x) }
     foreach ($f in $tuneFlags) { $a.Remove($f) }
     if ($added -contains 'unlock') { $a.Remove('-XX:+UnlockExperimentalVMOptions') }
-    if ($added -contains 'ignore') { $a.Remove('-XX:+IgnoreUnrecognizedVMOptions') }
+    if (($added -contains 'ignore') -or ($added -contains 'ignore28')) { $a.Remove('-XX:+IgnoreUnrecognizedVMOptions') }
     $script:gcChanged = $true
     return ,@($a)
   }
