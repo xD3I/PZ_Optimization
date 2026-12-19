@@ -1915,6 +1915,10 @@ public final class FBORenderCell {
       for (int xx = 0; xx < IsoChunkMap.chunkGridWidth; xx++) {
          for (int yy = 0; yy < IsoChunkMap.chunkGridWidth; yy++) {
             IsoChunk c = chunkMap.getChunk(xx, yy);
+            if (c != null && pzopt.LuaStream.hidden(c)) { // pzopt: luaLoadBudgetUs, a chunk still joining in slices has objects that are not in the world yet: not baked, not drawn
+               pzopt.LuaStream.hiddenFrames++; // pzopt
+               continue; // pzopt
+            } // pzopt
             if (c != null && !c.lightingNeverDone[playerIndex]) {
                FBORenderLevels renderLevels = c.getRenderLevels(playerIndex);
                if (!c.IsOnScreen(true)) {

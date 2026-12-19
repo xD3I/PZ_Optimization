@@ -51,7 +51,7 @@ public final class TranslucentIndex {
       boolean state = false;
       for (int i = 0; i < n; i++) {
          IsoChunk c = chunks.get(i);
-         if (c == null || c.lightingNeverDone[playerIndex] || kind == OBJECTS && !c.IsOnScreen(true)) {
+         if (c == null || LuaStream.hidden(c) || c.lightingNeverDone[playerIndex] || kind == OBJECTS && !c.IsOnScreen(true)) {
             continue;
          }
          state = true;
@@ -119,7 +119,7 @@ public final class TranslucentIndex {
       boolean state = false;
       for (int i = 0; same && i < chunks.size(); i++) {
          IsoChunk c = chunks.get(i);
-         state |= c != null && !c.lightingNeverDone[playerIndex] && (kind == FLOORS || c.IsOnScreen(true));
+         state |= c != null && !LuaStream.hidden(c) && !c.lightingNeverDone[playerIndex] && (kind == FLOORS || c.IsOnScreen(true));
          boolean work = kind == FLOORS ? cell.pzoptTranslucentFloorWork(c, playerIndex, z) : cell.pzoptTranslucentWork(c, playerIndex, z);
          boolean bit = (bits[kind][(z + BASE) * words[kind] + (i >>> 6)] >>> (i & 63) & 1L) != 0L;
          same = !work || bit;

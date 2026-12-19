@@ -137,6 +137,11 @@ public class RingClq<E> extends ConcurrentLinkedQueue<E> {
                return null;
             }
             synchronized (this.over) {
+               // again, with the lock held: since the test above the ring may have been filled and spilled into the list, whose first is then
+               // younger than the whole ring (a burst of more than SLOTS offers while this thread was off its core, 2026-12-19)
+               if (r.tail() != h) {
+                  continue;
+               }
                E e = this.over.poll();
                if (this.over.isEmpty()) {
                   this.overflowing = false;

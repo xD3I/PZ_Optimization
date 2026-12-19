@@ -11253,3 +11253,21 @@ picture is unchanged: a tree that really changes still re-bakes the neighbours o
   which `LuaEventManager.triggerEvent` clears on return. The deferred call has its own copy.
 
 `IssueFixesTest` covers the leaving row, the argument copy and the state check; none of the three has been reproduced in game.
+
+## A chunk joining in slices is not drawn (2026-12-19): `FBORenderCell.checkNewlyOnScreenChunks`, `pzopt.TranslucentIndex`
+
+`LuaStream` relied on `loadedFrame` / `renderFrame` to hide a chunk until its last step, but the renderer reads those only with the debug option
+`Rendering.DelayObjects`, which is off by default. So a chunk's texture could bake while some of its objects had not run `addToWorld`: a mannequin
+had no animation set yet, threw `invalid AnimSet "null"` and ended that frame's cell render. The chunk is now left out of the on-screen list while
+it is `LuaStream.cur`, exactly as a chunk whose light was never computed is. `devLuaLoadDraw=true` draws it half loaded again (the A/B); the
+harness's "route chunks" line counts `hidden chunk-frames`.
+
+Measured 2026-12-19 (desktop, Zulu 25, 5120x2160, Rosewood 120 km/h at zoom 2.5, uncapped, one run each): drawn half loaded (`devLuaLoadDraw=true`)
+533 fps, p99 6.5 ms, p99.9 12.3 ms; hidden 532 fps, 6.4 ms, 12.6 ms; 357 chunk-frames hidden of 2,166 chunks in 36 s.
+
+## `pzopt.ds.RingClq`: order after a burst (2026-12-19)
+
+The replacement of `ConcurrentLinkedQueue` (a ring of 256 cells with a locked list behind it) could hand out an element of the list before the
+older ones in the ring: a poll that had found the ring empty, then lost its core while more than 256 elements arrived, took the list's first. It looks
+at the ring again with the list's lock held. `tests/pzopt/ds/RingClqOrderTest` (bursts of 700, more threads than cores): 101,556 and 85,109 elements out
+of order in two 20 s runs before, 0 in two after. Found by `DropInsTest` failing once; no player report is tied to it.

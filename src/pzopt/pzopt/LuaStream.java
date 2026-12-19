@@ -22,8 +22,8 @@ import zombie.network.GameServer;
  * the last part with LoadChunk, while this frame's time budget lasts. Within the chunk every step runs in the stock order,
  * with the stock code, and the next chunk starts only when the last step of the previous one ran, so the order of all
  * hand-off work is the stock one; only the frame boundaries between the steps move (the game already leaves the frame a
- * chunk joins in to the streamer thread's timing). Until its last step ran the chunk is not drawn (loadedFrame / renderFrame,
- * which the renderer already gates on; set as stock does at the end), keeps preventHotSave (stock's "chunk is loading"), and
+ * chunk joins in to the streamer thread's timing). Until its last step ran the chunk is not drawn ({@link #hidden}; loadedFrame /
+ * renderFrame are set as stock does at the end), keeps preventHotSave (stock's "chunk is loading"), and
  * is finished at once when it is unloaded or saved, or when the whole queue is handed off at once (the loading screen).
  *
  * <p>The budget: at least {@code luaLoadBudgetUs}; the backlog (the rest of the loading chunk + the queued chunks at the
@@ -86,6 +86,18 @@ public final class LuaStream {
 
    public static boolean on() {
       return KEY && Overrides.enabled() && !GameClient.client && !GameServer.server && (cur != null || LuaStreamAb.on(LuaStreamAb.BUDGET)); // the A/B switches between chunks
+   }
+
+   public static long hiddenFrames; // chunk-frames left out of the on-screen list
+
+   /**
+    * Is this the chunk still joining in slices? FBORenderCell leaves it out of the on-screen chunks (and TranslucentIndex out of its walk),
+    * as it does one whose light was never computed. loadedFrame / renderFrame alone never hid it: the renderer reads them only with the debug
+    * option Rendering.DelayObjects, off by default, so a texture could bake with objects whose addToWorld had not run (a mannequin without
+    * its animation set threw out of the cell's render, 2026-12-19).
+    */
+   public static boolean hidden(IsoChunk c) {
+      return c == cur && !Config.DEV_LUA_LOAD_DRAW;
    }
 
    /** IsoChunk.doLoadGridsquare after its first part: true when the rest is left to this class (the hand-off stops there). */
@@ -921,11 +933,11 @@ public final class LuaStream {
       if (LuaOrderCheck.ON) {
          LuaOrderCheck.reset();
       }
-      routeBase = new long[]{chunks, chunksDeferred, steps, slackSteps, forced, picksReordered, picksAged};
+      routeBase = new long[]{chunks, chunksDeferred, steps, slackSteps, forced, picksReordered, picksAged, hiddenFrames};
       C2meCensus.routeStart(); // devC2meCensus (mc-c2me)
    }
 
-   private static long[] routeBase = new long[7];
+   private static long[] routeBase = new long[8];
 
    /** Harness route end (before pzopt-bench.out, which run.sh takes as the end): pzopt-luastream.out, pzopt-chunkready.out and
     *  pzopt-luahandlers.out in {@code dir} (csv, the benchmark's <step>-*.csv columns). */
@@ -937,7 +949,7 @@ public final class LuaStream {
       C2meCensus.write(dir); // devC2meCensus (mc-c2me): pzopt-c2me.out
       long[] b = routeBase;
       Log.info("lua stream: route chunks " + (chunks - b[0]) + " deferred " + (chunksDeferred - b[1]) + " steps " + (steps - b[2]) + " slack steps " + (slackSteps - b[3])
-            + " forced finishes " + (forced - b[4]) + " reordered picks " + (picksReordered - b[5]) + " aged picks " + (picksAged - b[6])
+            + " forced finishes " + (forced - b[4]) + " hidden chunk-frames " + (hiddenFrames - b[7]) + " reordered picks " + (picksReordered - b[5]) + " aged picks " + (picksAged - b[6])
             + " mid split chunks " + midSplitChunks + " pre split chunks " + preSplitChunks + " chunk rand " + ChunkRand.chunks + " chunks " + ChunkRand.draws + " draws");
       if (LuaOrderCheck.ON) {
          LuaOrderCheck.report();

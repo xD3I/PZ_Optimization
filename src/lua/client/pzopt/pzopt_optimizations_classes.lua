@@ -463,6 +463,7 @@ PzoptOptionClasses = {
     devLuaJitLog = { "pzopt.LuaJavaFast", "pzopt.LuaJit", "pzopt.LuaJitCompiler" },
     devLuaJitStats = { "pzopt.LuaJit" },
     devLuaLoadCheck = { "pzopt.LuaStreamDispatch" },
+    devLuaLoadDraw = { "pzopt.LuaStream" },
     devLuaLoadEffects = { "pzopt.LuaStreamDispatch" },
     devLuaLoadOrderCheck = { "pzopt.LuaEffects", "pzopt.LuaOrderCheck", "pzopt.LuaStreamDispatch" },
     devLuaSilentCheck = { "pzopt.UpdateBatch" },
