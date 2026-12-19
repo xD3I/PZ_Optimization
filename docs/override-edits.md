@@ -11238,3 +11238,18 @@ out". With ambient occlusion, sun shadows or relief on, `treeAppend` is off and 
 
 The field is now `int[16][]`, indexed by the level pair through `pzopt.TreeBake.exportSlots` (`TreeBakeTest`); `resetForStore` still drops it. The
 picture is unchanged: a tree that really changes still re-bakes the neighbours of its own level pair.
+
+## Three GitHub crash reports (2026-12-19): #159, #95, #89
+
+- `IsoChunkMap.LoadLeft / LoadRight / LoadUp / LoadDown / Unload` (#159, crash to the main menu, "square.chunk is null" in `SquareUpdateTask.init`):
+  a chunk still joining in slices was finished inside its own `removeFromWorld`, in the middle of a leaving row. The chunks of the row before it
+  were already removed (their squares' `chunk` null) but the map still returns them, so a step that changed a border square linked it to such a
+  square again and `PathfindNative.squareChanged` read its null chunk. `LuaStream.beforeShift` now finishes a loading chunk of the leaving row
+  before the first chunk leaves, as stock has every chunk loaded whole by then. `finishIfCurrent` in `removeFromWorld` stays for the other ways out.
+- `IsoChunkMap.PZOPT_HANDOFF`, `IsoChunkMap.Dispose`, `LuaStream.SLACK` (#95, a car gone after loading a second save in one session): the hand-off
+  from the limiter's slack also ran on the loading screen, where the cell exists and `WorldSimulation` does not yet, and at the main menu, where the
+  staged chunk was dropped. Both producers now wait for the game state (`SlackWork.inWorld`), and the staged chunk is dropped with its world.
+- `LuaCaller.pcallvoid` (#89, `OnZombieUpdate` handlers called with nil): a worker's call replayed after the join kept the caller's argument array,
+  which `LuaEventManager.triggerEvent` clears on return. The deferred call has its own copy.
+
+`IssueFixesTest` covers the leaving row, the argument copy and the state check; none of the three has been reproduced in game.

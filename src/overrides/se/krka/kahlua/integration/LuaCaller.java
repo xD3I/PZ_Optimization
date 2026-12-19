@@ -66,7 +66,8 @@ public class LuaCaller {
 
    public void pcallvoid(KahluaThread thread, Object functionObject, Object[] args) {
       if (pzopt.LuaGate.onWorker()) { // pzopt: luaWorkerGate, a frame worker's Lua runs on the game thread
-         pzopt.LuaGate.callVoid(functionObject, () -> this.pcallvoid(thread, functionObject, args)); // pzopt
+         Object[] pzoptArgs = args == null ? null : args.clone(); // pzopt: the call may run after the join, and LuaEventManager.triggerEvent clears its array as soon as this returns (#89)
+         pzopt.LuaGate.callVoid(functionObject, () -> this.pcallvoid(thread, functionObject, pzoptArgs)); // pzopt
          return; // pzopt
       } // pzopt
 

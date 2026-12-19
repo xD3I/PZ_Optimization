@@ -137,6 +137,7 @@ public final class IsoChunkMap {
 
    public void Dispose() {
       pzopt.LuaStream.reset(); // pzopt: luaLoadBudgetUs, the world is gone: a chunk still loading is dropped with it
+      pzoptStaged = null; // pzopt: chunkHandoffSlackWork, the staged chunk goes with the queue below: it belongs to the world being left (#95)
       IsoChunk.loadGridSquare.clear();
       this.chunksSwapA = null;
       this.chunksSwapB = null;
@@ -333,6 +334,9 @@ public final class IsoChunkMap {
    private static final pzopt.SlackWork.Cost PZOPT_CHUNK_COST = new pzopt.SlackWork.Cost(500_000.0, 0.0); // pzopt: chunkHandoffCost=chunk, a whole hand-off's running mean (slack and in-frame ones)
    private static final pzopt.SlackWork.Producer PZOPT_HANDOFF = new pzopt.SlackWork.Producer() { // pzopt
       public boolean pending() { // pzopt
+         if (!pzopt.SlackWork.inWorld()) { // pzopt: no hand-off from the loading screen or the main menu (#95)
+            return false; // pzopt
+         } // pzopt
          if (pzoptStaged == null) { // pzopt
             pzoptStaged = (IsoChunk)IsoChunk.loadGridSquare.poll(); // pzopt
             pzoptStagedFrame = pzopt.SlackWork.frame(); // pzopt
@@ -888,6 +892,7 @@ public final class IsoChunkMap {
    }
 
    private void LoadLeft() {
+      pzopt.LuaStream.beforeShift(this, -1, 0); // pzopt: luaLoadBudgetUs, a leaving chunk still loading finishes while its neighbours are in the world (#159)
       pzopt.ChunkShiftTimer.start(); // pzopt: Louisville 120 item 3 dev timer
       this.xMinTiles = -1;
       this.yMinTiles = -1;
@@ -949,6 +954,7 @@ public final class IsoChunkMap {
    }
 
    private void LoadRight() {
+      pzopt.LuaStream.beforeShift(this, 1, 0); // pzopt: luaLoadBudgetUs, a leaving chunk still loading finishes while its neighbours are in the world (#159)
       pzopt.ChunkShiftTimer.start(); // pzopt: Louisville 120 item 3 dev timer
       this.xMinTiles = -1;
       this.yMinTiles = -1;
@@ -982,6 +988,7 @@ public final class IsoChunkMap {
    }
 
    private void LoadUp() {
+      pzopt.LuaStream.beforeShift(this, 0, -1); // pzopt: luaLoadBudgetUs, a leaving chunk still loading finishes while its neighbours are in the world (#159)
       pzopt.ChunkShiftTimer.start(); // pzopt: Louisville 120 item 3 dev timer
       this.xMinTiles = -1;
       this.yMinTiles = -1;
@@ -1015,6 +1022,7 @@ public final class IsoChunkMap {
    }
 
    private void LoadDown() {
+      pzopt.LuaStream.beforeShift(this, 0, 1); // pzopt: luaLoadBudgetUs, a leaving chunk still loading finishes while its neighbours are in the world (#159)
       pzopt.ChunkShiftTimer.start(); // pzopt: Louisville 120 item 3 dev timer
       this.xMinTiles = -1;
       this.yMinTiles = -1;
@@ -1537,6 +1545,7 @@ public final class IsoChunkMap {
    }
 
    public void Unload() {
+      pzopt.LuaStream.finishAll("unload all"); // pzopt: luaLoadBudgetUs, as beforeShift: before the first chunk of this map leaves (#159)
       for (int y = 0; y < chunkGridWidth; y++) {
          for (int x = 0; x < chunkGridWidth; x++) {
             IsoChunk ch = this.getChunk(x, y);

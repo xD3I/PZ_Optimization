@@ -59,6 +59,16 @@ public final class SlackWork {
       return Config.SLACK_WORK && Overrides.enabled() && Pacing.capIntervalNs() > 0L && GtAb.on(GtAb.SLACK_WORK);
    }
 
+   /**
+    * Is the game itself running (not the loading screen or a menu)? The limiter runs slack jobs in every state, but a chunk may only
+    * join the world here: while a second save of the session loads, IsoWorld.init has made the cell and fills the hand-off queue
+    * before WorldSimulation exists, so a chunk joined then lost its vehicles (#95).
+    */
+   public static boolean inWorld() {
+      return zombie.gameStates.IngameState.instance != null && zombie.GameWindow.states.current == zombie.gameStates.IngameState.instance
+            && zombie.iso.IsoWorld.instance.currentCell != null;
+   }
+
    /** The frame counter the producers age their jobs by (one tick per game step). */
    public static int frame() {
       return frame;

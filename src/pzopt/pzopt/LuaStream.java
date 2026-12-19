@@ -613,6 +613,26 @@ public final class LuaStream {
       }
    }
 
+   /**
+    * IsoChunkMap.LoadLeft / Right / Up / Down, before the map moves by (dx, dy) chunks: a loading chunk of the row or column that
+    * leaves finishes now. removeFromWorld would finish it too, but the row leaves chunk by chunk and the map still returns the ones
+    * already removed: a step that changes a square at the chunk's border (erosion, a trashed house) linked it to a removed
+    * neighbour's square again, and PathfindNative.squareChanged read that square's null chunk, which left the world (#159).
+    */
+   public static void beforeShift(IsoChunkMap cm, int dx, int dy) {
+      IsoChunk c = cur;
+      if (c != null && leaves(c.wx, c.wy, cm.worldX, cm.worldY, IsoChunkMap.chunkGridWidth, dx, dy)) {
+         finish("unload");
+      }
+   }
+
+   /** Is chunk (wx, wy) in the w x w map centred on (cx, cy) and outside it once the centre moved by (dx, dy)? */
+   static boolean leaves(int wx, int wy, int cx, int cy, int w, int dx, int dy) {
+      int x = wx - (cx - w / 2), y = wy - (cy - w / 2);
+      boolean in = x >= 0 && x < w && y >= 0 && y < w;
+      return in && (x - dx < 0 || x - dx >= w || y - dy < 0 || y - dy >= w);
+   }
+
    /** IsoChunkMap.processAllLoadGridSquare: the loading chunk finishes before the queue is handed off at once. */
    public static void finishAll(String why) {
       if (cur != null) {
@@ -659,7 +679,7 @@ public final class LuaStream {
 
    private static final SlackWork.Producer SLACK = new SlackWork.Producer() {
       public boolean pending() {
-         return on() && (cur != null || !IsoChunk.loadGridSquare.isEmpty()) && IsoWorld.instance.currentCell != null;
+         return on() && (cur != null || !IsoChunk.loadGridSquare.isEmpty()) && SlackWork.inWorld();
       }
 
       public long nextCostNs() {
