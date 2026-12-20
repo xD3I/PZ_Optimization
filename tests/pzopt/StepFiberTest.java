@@ -9,6 +9,8 @@ public final class StepFiberTest {
    public static void main(String[] args) {
       Check.check(StepFiber.supported(), "a continuation pauses and resumes on the calling thread");
 
+      locks();
+
       long iv = 1_000_000_000L / 60;
       double[][] scenes = {{1.5, 1.2, 3.0}, {1.5, 2.5, 4.0}, {3.0, 2.0, 2.0}, {6.0, 1.5, 3.0}, {1.5, 4.0, 1.0}}; // draw, head, tail (ms)
       for (double[] s : scenes) {
@@ -98,6 +100,33 @@ public final class StepFiberTest {
       float next = SimInterp.follow(off, 8_000_000L);
       Check.check(off > 9_000_000f && off <= 10_000_000f && off - next < 100_000f, "the delay covers the later arrivals and barely moves");
       System.out.println("StepFiberTest OK");
+   }
+
+   private static int work;
+
+   /** 2026-12-19, the freeze: a step that pauses with the loop's lock free leaves nothing on the thread's lock list; with the lock held no step is spread. */
+   private static void locks() {
+      synchronized (zombie.MainThread.m_contextLock) {
+         Check.check(!StepFiber.on(), "no step is spread while the loop's lock is held");
+      }
+      Check.check(!StepFiber.loopUnlocked(), "without a simulation interval the loop keeps its lock, as in stock");
+      Object a = new Object(), b = new Object();
+      LockList.check();
+      for (int i = 0; i < 50_000; i++) {
+         StepFiber.pauseTwice(() -> shortLocks(a, b), () -> shortLocks(b, a));
+         LockList.check();
+      }
+      Check.check(LockList.checks == 0 || LockList.checks > 50_000 && LockList.bad == 0, "released locks on the list: " + LockList.bad + " of " + LockList.checks);
+      System.out.println("lock list: " + LockList.checks + " checks, " + LockList.bad + " with leftovers");
+   }
+
+   private static void shortLocks(Object a, Object b) {
+      synchronized (a) {
+         work++;
+         synchronized (b) {
+            work++;
+         }
+      }
    }
 
    /** Work comes in pieces of 0.15 ms. */

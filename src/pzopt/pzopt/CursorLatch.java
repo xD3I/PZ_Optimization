@@ -70,6 +70,7 @@ public final class CursorLatch implements Consumer<TextureDraw> {
          return;
       }
       GLFW.glfwPollEvents(); // the newest pointer position into lwjglx
+      AimRig.afterPump();
       int x = org.lwjglx.input.Mouse.pzoptLatestX();
       int y = Core.getInstance().getScreenHeight() - org.lwjglx.input.Mouse.pzoptLatestY() - 1;
       float dx = x - usedX, dy = y - usedY;

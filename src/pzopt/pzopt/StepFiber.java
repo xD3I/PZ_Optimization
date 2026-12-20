@@ -29,6 +29,12 @@ import zombie.iso.sprite.IsoSprite;
  * next step's frame (before input and UI), when the cap goes off, the game is paused or saved. Values the step reads that belong to
  * the frame (multiplier, average fps, frame lock, generator, the current player and camera character, the fade step) are
  * swapped at every pause and resume.
+ *
+ * <p>The thread must hold no lock where the step is mounted (2026-12-19, a player's freeze). A pause moves the JVM's list of the
+ * locks this thread holds (eight entries) into the continuation, those of the code around the step included; they are then let go
+ * without their entry, the next mount brings it back, and released locks fill the list until the thread waits for one of them for
+ * ever or crashes (Java 28, 25), as soon as the JVM has turned that lock from a monitor into a light one. The game's loop held MainThread.m_contextLock around every frame, a lock nothing else takes:
+ * {@link #loopUnlocked}. {@link #on} refuses to spread a step while it is held.
  */
 public final class StepFiber {
    private StepFiber() {
@@ -144,8 +150,16 @@ public final class StepFiber {
    static long lastNs;
    public static long steps, parts, whole, flushes, flushedNs, pinned;
 
+   /** MainThread.mainLoop, before every turn: the loop's own lock stays free, a step may pause in this turn. Stock without a simulation interval. */
+   public static boolean loopUnlocked() {
+      if (Config.DEV_FIBER_LOCKS) {
+         LockList.check();
+      }
+      return !Config.DEV_FIBER_HOLD_LOCK && (fiber != null || Config.SIM_RATE_HZ > 0 && Config.SIM_SLICE && Config.SIM_SLICE_STEP && Overrides.enabled());
+   }
+
    static boolean on() {
-      return Config.SIM_SLICE && Config.SIM_SLICE_STEP && !failed && SimCapAb.sliceOn() && GameProfiler.pzoptNeverRan() && supported();
+      return (!Thread.holdsLock(zombie.MainThread.m_contextLock) || Config.DEV_FIBER_HOLD_LOCK) && Config.SIM_SLICE && Config.SIM_SLICE_STEP && !failed && SimCapAb.sliceOn() && GameProfiler.pzoptNeverRan() && supported();
    }
 
    static boolean pending() {
@@ -226,6 +240,25 @@ public final class StepFiber {
       }
       lastParts = fiber == null ? 3 : 2;
       lastNs = System.nanoTime() - now;
+   }
+
+   /** Unit test: {@code inside} runs in a continuation around two pauses, {@code between} on the thread while it is paused. */
+   static void pauseTwice(Runnable inside, Runnable between) {
+      try {
+         Object c = (Object)Jdk.NEW.invokeExact(Jdk.SCOPE, (Runnable)() -> {
+            for (int i = 0; i < 2; i++) {
+               inside.run();
+               pause();
+            }
+            inside.run();
+         });
+         while (!(boolean)Jdk.DONE.invokeExact(c)) {
+            Jdk.RUN.invokeExact(c);
+            between.run();
+         }
+      } catch (Throwable t) {
+         throw new IllegalStateException(t);
+      }
    }
 
    /** The rest of the step in progress, now and without a pause (the next step is due, the cap went off, pause, save). */

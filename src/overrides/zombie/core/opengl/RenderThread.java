@@ -267,6 +267,7 @@ public class RenderThread {
             pzopt.GpuPstate.gpuBegin(); // pzopt: gpuPstate, the frame's GPU time (GL timestamps) for the AMD clock governor
             pzopt.DynRes.gpuBegin(); // pzopt: dynRes, the frame's GPU time (GL timestamps) for the render-scale controller
             pzopt.CursorLatch.beforeReplay(renderState); // pzopt: cursorLatch, the drawn cursor at the newest pointer position
+            pzopt.AimPointer.beforeReplay(renderState); // pzopt: simRateHz, the aim cursor at the newest pointer position
             SpriteRenderer.instance.postRender();
             pzopt.Overlay.gpuEnd(); // pzopt: end of the frame's GPU work; the swap is not timed
             pzopt.GpuPstate.gpuEnd(); // pzopt: gpuPstate
@@ -319,6 +320,7 @@ public class RenderThread {
          }
 
          pzopt.Overlay.onSwap(); // pzopt: presented-frame time sample (same instant MangoHud logs)
+         pzopt.AimRig.swapped(); // pzopt: harness aim rig
          if (FPSGraph.instance != null) {
             FPSGraph.instance.addRender(System.currentTimeMillis());
          }

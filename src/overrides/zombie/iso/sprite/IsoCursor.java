@@ -11,7 +11,6 @@ import zombie.core.opengl.RenderThread;
 import zombie.core.opengl.Shader;
 import zombie.core.textures.Texture;
 import zombie.core.textures.TextureDraw;
-import zombie.input.AimingReticle;
 import zombie.iso.IsoCamera;
 
 public final class IsoCursor {
@@ -49,8 +48,8 @@ public final class IsoCursor {
                      int screenY = IsoCamera.getScreenTop(playerIndex);
                      int width = (int)(this.shader.textureCursor.getWidth() * 2 / 2.0F * zoom);
                      int height = (int)(this.shader.textureCursor.getHeight() * 2 / 2.0F * zoom);
-                     this.shader.screenX = screenX + AimingReticle.getXA(playerIndex) - width / 2;
-                     this.shader.screenY = screenY + AimingReticle.getYA(playerIndex) - height / 2;
+                     this.shader.screenX = screenX + pzopt.AimPointer.xa(playerIndex) - width / 2; // pzopt: simRateHz, the pointer of this frame, not of the last step's input poll
+                     this.shader.screenY = screenY + pzopt.AimPointer.ya(playerIndex) - height / 2; // pzopt: simRateHz
                      this.shader.setWidth(width);
                      this.shader.setHeight(height);
                      int screenW = IsoCamera.getScreenWidth(playerIndex);
@@ -72,7 +71,7 @@ public final class IsoCursor {
                            1.0F,
                            1.0F,
                            1.0F,
-                           this.shader
+                           pzopt.AimPointer.latch(this.shader, playerIndex) // pzopt: simRateHz, the render thread moves it to the newest pointer position
                         );
                      SpriteRenderer.instance.EndShader();
                   }

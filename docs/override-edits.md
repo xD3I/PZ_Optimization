@@ -11274,3 +11274,39 @@ The replacement of `ConcurrentLinkedQueue` (a ring of 256 cells with a locked li
 older ones in the ring: a poll that had found the ring empty, then lost its core while more than 256 elements arrived, took the list's first. It looks
 at the ring again with the list's lock held. `tests/pzopt/ds/RingClqOrderTest` (bursts of 700, more threads than cores): 101,556 and 85,109 elements out
 of order in two 20 s runs before, 0 in two after. Found by `DropInsTest` failing once; no player report is tied to it.
+## The cursor while aiming under a simulation interval (2026-12-19): `IsoReticle` (new override), `IsoCursor`, `IsoCell`, `CombatManager`, `input/Mouse`, `pzopt.AimPointer`
+
+With `simRateHz=60` the cursor of an aiming player stuttered. Two faults, both from code that draws every frame what only a step renews:
+
+- Its place. The input poll runs with the step, and the aim cursor is drawn at the polled mouse position, so at 240 fps it stood still for three
+  frames and jumped on the fourth, beside the system's own arrow that moves with every refresh. `IsoReticle.render`, `IsoCursor.render`, the cursor's
+  see-through spot (`IsoCell.drawStencilMask`) and the arrow the game draws with "Lock cursor to window" now ask `pzopt.AimPointer` for the place: under the interval the newest one
+  the system reported, otherwise the game's own. Right before the render thread replays the frame it takes the pending events in and moves the cursor's
+  sprites (and what they show of the world behind them) to the pointer (`AimPointer.beforeReplay`, as `cursorLatch` does with the arrow): the place known
+  while the game thread records is up to a frame old, on some frames only, and left the movement uneven. A controller's cursor has no newer place: it is drawn between the last two polls, as the world is with `simInterp`.
+- Its crosshair. `IsoReticle.render` ends by setting the hit chance to 0 and the aim penalty to 100, and `CombatManager.update` (step) sets them again, so
+  three of four frames pulled the arms towards their widest place. Under the interval the reset waits for the next step
+  (`pzoptResetTargets`, called from `SimCap.flushHeldOutlines`), where stock's reset would be.
+- The red tint of a window in the line of fire. `CombatManager.updateReticle` (step) highlights it for one draw and the draw's end clears it, so it was
+  red on one frame in three or four. `AimPointer.holdTint` takes the "one draw" mark off and the same flush clears the tint before the next step sets it
+  again. The other users of one-draw highlights (the Lua cursors for trees, plants, fires) set theirs while drawing, every frame, and are left alone.
+
+The simulation (facing, shots, camera, hit chance) reads the polled position as before. Without the interval every path returns the game's own values.
+No setting: part of `simRateHz`. Rig: `--flag aim_rig=2000 --flag aim_rig_alt_ms=3000` (`pzopt.AimRig`; `aim_rig_at=window` with `find=window`: the tint) and `harness/aimcursor.py <run>`.
+
+## simSlice froze the game: the loop's lock (2026-12-19): `MainThread` (new override), `pzopt.StepFiber`, `pzopt.LockList`
+
+- A player's game stood still after five minutes with `simRateHz=60`: the game thread spun in the JVM's lock code
+  (`ObjectSynchronizer::inflate_fast_locked_object`), waiting for a lock nobody held. `MainThread.mainLoop` runs every frame inside its
+  `m_contextLock`. A pausing step (`pzopt.StepFiber`, the JDK's Continuation) moves the thread's list of light locks, that one included, into the
+  continuation; the next mount puts it back over the list of that moment. Released locks stay on the list (eight entries): then a hang (JDK 28) or a
+  crash in the JVM's thaw code (Zulu 25).
+- Why it took minutes: in the game that lock is a monitor almost all the time, which is not on the list, and a pause is harmless. The JVM tries to
+  turn idle monitors back into light locks about once a minute and only succeeds when it looks between two frames. Louisville with
+  `-XX:GuaranteedAsyncDeflationInterval=50` (`harness/simslice-freeze.sh`, `devFiberHoldLock=true`): leftovers within four turns of "monitor -> light" on
+  both Javas, 12,490 of 54,000 turns on JDK 28 (that run got through), a SIGSEGV 19 turns later on Zulu 25. With the normal interval three runs of
+  30,000 pauses each showed nothing. With the fix, the same interval: 54,000 and 56,000 turns, none.
+- `MainThread.mainLoop`: while a simulation interval spreads its steps (`StepFiber.loopUnlocked`) the turn runs without `m_contextLock`. Nothing
+  else in the game takes that lock. Every other case takes it as in stock.
+- `StepFiber.on` spreads no step while the thread holds that lock (a mod's own loop, a setting changed in the middle of a frame): the step runs in one frame.
+- `devFiberLocks` logs what is left on the list at each turn (`pzopt.LockList`); `devFiberHoldLock` brings the fault back for a comparison.

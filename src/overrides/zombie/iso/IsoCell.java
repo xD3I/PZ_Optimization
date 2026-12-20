@@ -70,7 +70,6 @@ import zombie.debug.DebugLog;
 import zombie.debug.DebugOptions;
 import zombie.debug.DebugType;
 import zombie.gameStates.GameLoadingState;
-import zombie.input.AimingReticle;
 import zombie.input.JoypadManager;
 import zombie.inventory.InventoryItem;
 import zombie.iso.IsoGridOcclusionData.OcclusionFilter;
@@ -376,7 +375,7 @@ public final class IsoCell {
       );
       if (IsoPlayer.getPlayer(IsoCamera.frameState.playerIndex).isAnyAimKeyDown()) {
          this.drawStencilMask(
-            "media/mask_transparency_cursor.png", AimingReticle.getX(IsoPlayer.getPlayerIndex()), AimingReticle.getY(IsoPlayer.getPlayerIndex()), 0, 0
+            "media/mask_transparency_cursor.png", pzopt.AimPointer.x(IsoPlayer.getPlayerIndex()), pzopt.AimPointer.y(IsoPlayer.getPlayerIndex()), 0, 0 // pzopt: simRateHz, the see-through spot moves with the drawn cursor
          );
       }
    }

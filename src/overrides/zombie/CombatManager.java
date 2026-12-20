@@ -3657,6 +3657,7 @@ public final class CombatManager {
                         if (hitInfo.window.getObject() != null) {
                            hitInfo.window.getObject().setHighlightColor(0.8F, 0.1F, 0.1F, 0.5F);
                            hitInfo.window.getObject().setHighlighted(true);
+                           pzopt.AimPointer.holdTint(hitInfo.window.getObject()); // pzopt: simRateHz, the tint stays for the frames up to the next step
                         }
                      }
                   }

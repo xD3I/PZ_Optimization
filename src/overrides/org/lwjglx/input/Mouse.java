@@ -48,6 +48,11 @@ public class Mouse {
       return clipPostionToDisplay ? Math.max(0, Math.min(Display.getHeight() - 1, latestY)) : latestY; // pzopt
    } // pzopt
 
+   public static void pzoptMoveTo(int px, int py) { // pzopt: harness aim rig, the pointer put at (px, py) as a system event would
+      latestX = px; // pzopt
+      latestY = Display.getHeight() - py; // pzopt
+   } // pzopt
+
    public static void addButtonEvent(int button, boolean pressed) {
       lastxEvents[queue.getNextPos()] = xEvents[queue.getNextPos()];
       lastyEvents[queue.getNextPos()] = yEvents[queue.getNextPos()];

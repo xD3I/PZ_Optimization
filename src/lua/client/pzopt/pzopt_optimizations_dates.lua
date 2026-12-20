@@ -476,6 +476,7 @@ PzoptOptionDates = {
     devLuaJitLog = "2026-11-01",
     devLuaJitStats = "2026-11-01",
     devLuaLoadCheck = "2026-11-01",
+    devLuaLoadDraw = "2026-12-19",
     devLuaLoadEffects = "2026-11-01",
     devLuaLoadOrderCheck = "2026-11-01",
     devLuaSilentCheck = "2026-12-14",

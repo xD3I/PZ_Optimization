@@ -184,7 +184,7 @@ public final class Harness {
    private static final java.util.ArrayList<String[]> liveSets = new java.util.ArrayList<>();
    /** window_states rig (2026-12-17): {state, seconds into the route} for the window find=window stands in front of. */
    private static final java.util.ArrayList<String[]> windowStates = new java.util.ArrayList<>();
-   private static zombie.iso.objects.IsoWindow foundWindow;
+   static zombie.iso.objects.IsoWindow foundWindow;
    /** bench: seconds into the route at which the camera is held for a screenshot (flag shot_at, 0 = off). */
    private static float shotAt = 0f;
    /** bench: seconds to stay on the route's end square, still spinning, before the run ends (flag hold, 0 = off). */
@@ -979,7 +979,7 @@ public final class Harness {
             // teleport tools use); it also takes the player out of a vehicle,
             // which plain setX/setY does not survive
             boolean holding = leg >= legs.size() && holdSecs > 0f;
-            if (!holding && !Showcase.active() && !Explore.active() && !TreeWalk.active() && !LightWalk.active() && !RoomLightRig.active() && !CarSiege.active() && !BrawlRig.active() && !MeleeRig.active() && !RagdollRig.active() && !RagdollTouch.active() && !RagdollStairsRig.active() && !RagdollMeleeRig.active() && !RagdollMeleeWalk.active() && !RagdollDragRig.active() && !RagdollPileRig.active() && !LimbRig.active() && !ExplosionRig.active() && !CarGlassRig.active() && !GlassRig.active() && !LoopRigs.holdsPlayer() && ((int)x != p.getXi() || (int)y != p.getYi())) { // showcase=horde moves the player itself
+            if (!holding && !Showcase.active() && !Explore.active() && !TreeWalk.active() && !LightWalk.active() && !RoomLightRig.active() && !CarSiege.active() && !BrawlRig.active() && !MeleeRig.active() && !RagdollRig.active() && !RagdollTouch.active() && !RagdollStairsRig.active() && !RagdollMeleeRig.active() && !RagdollMeleeWalk.active() && !RagdollDragRig.active() && !RagdollPileRig.active() && !LimbRig.active() && !AimRig.active() && !ExplosionRig.active() && !CarGlassRig.active() && !GlassRig.active() && !LoopRigs.holdsPlayer() && ((int)x != p.getXi() || (int)y != p.getYi())) { // showcase=horde moves the player itself
                // no teleports during the hold: the player may walk away from the end square (manual tests)
                p.teleportTo((int)x, (int)y, routeZ);
             }

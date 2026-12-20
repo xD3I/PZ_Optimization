@@ -2243,6 +2243,7 @@ public final class FBORenderCell {
       pzopt.GpuSections.begin("attach"); // pzopt: GPU section
       pzopt.VisCensus.begin(pzopt.VisCensus.P_ATTACH); /* pzopt: devVisCensus */ this.renderAnimatedAttachments(playerIndex); pzopt.VisCensus.end(pzopt.VisCensus.P_ATTACH); // pzopt
       pzopt.VisCensus.begin(pzopt.VisCensus.P_FLIES); /* pzopt: devVisCensus */ this.renderFlies(playerIndex); pzopt.VisCensus.end(pzopt.VisCensus.P_FLIES); // pzopt
+      pzopt.AimRig.highlights(); // pzopt: harness aim rig
       FBORenderObjectHighlight.getInstance().render(playerIndex);
       pzopt.GpuSections.end("attach"); // pzopt: GPU section
       pzopt.GtAb.end(pzopt.GtAb.S_X_WATER, pzoptMapT); // pzopt

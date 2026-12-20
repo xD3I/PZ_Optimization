@@ -429,6 +429,7 @@ public class Display {
 
    public static void processMessages() {
       GLFW.glfwPollEvents();
+      pzopt.AimRig.afterPump(); // pzopt: harness aim rig
       pzopt.SwapProbe.mark(pzopt.SwapProbe.POLL_END); // pzopt: devSwapProbe
       Keyboard.poll();
       Mouse.poll();

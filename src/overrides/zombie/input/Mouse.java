@@ -221,6 +221,7 @@ public final class Mouse {
 
          s_mouseStateCache.swap();
          AimingReticle.update();
+         pzopt.AimPointer.afterPoll(); // pzopt: simRateHz, a controller's cursor is drawn between two polls
       }
    }
 
@@ -321,12 +322,12 @@ public final class Mouse {
          }
 
          if (mouseCursorTexture != null && mouseCursorTexture.isReady()) {
-            int mouseX = getXA();
-            int mouseY = getYA();
+            int mouseX = pzopt.AimPointer.mouseXA(); // pzopt: simRateHz, the pointer of this frame, not of the last step's input poll
+            int mouseY = pzopt.AimPointer.mouseYA(); // pzopt: simRateHz
             int hotSpotX = 1;
             int hotSpotY = 1;
             SpriteRenderer.instance
-               .render(mouseCursorTexture, mouseX - 1, mouseY - 1, mouseCursorTexture.getWidth(), mouseCursorTexture.getHeight(), 1.0F, 1.0F, 1.0F, 1.0F, pzopt.CursorLatch.capture(mouseX, mouseY)); // pzopt: cursorLatch, the render thread moves the sprite to the newest pointer position
+               .render(mouseCursorTexture, mouseX - 1, mouseY - 1, mouseCursorTexture.getWidth(), mouseCursorTexture.getHeight(), 1.0F, 1.0F, 1.0F, 1.0F, pzopt.CursorLatch.ON ? pzopt.CursorLatch.capture(mouseX, mouseY) : pzopt.AimPointer.latch(null, 0)); // pzopt: cursorLatch / simRateHz, the render thread moves the sprite to the newest pointer position
          }
       }
    }

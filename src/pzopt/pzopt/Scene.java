@@ -672,6 +672,7 @@ public final class Scene {
       RagdollMeleeWalk.tick(p, nowNs); // ragdoll_melee_walk=singles|groups: the player walks to standing zombies and swings (2026-12-17)
       RagdollMeleeRig.tick(p, nowNs); // ragdoll_melee=N: rounds of zombies knocked down and killed by blows of four weapons (2026-12-17)
       RagdollStairsRig.tick(p, nowNs); // ragdoll_stairs=N: zombies shot, struck dead and knocked down on three flights of stairs (2026-12-17)
+      AimRig.tick(p, nowNs); // aim_rig=<px/s>: a gun held up while the pointer sweeps the screen (the cursor under simRateHz, 2026-12-19)
       LimbRig.tick(p, nowNs); // limb_rig=1,2,4,axe,away: rows of zombies killed on their limbs (ragdollLimbs, 2026-12-17)
       RagdollPileRig.tick(p, nowNs); // ragdoll_pile=N: zombies shot on one spot one after another (ragdollPile, 2026-12-17)
       RagdollDragRig.tick(p, nowNs); // ragdoll_drag=head-back,...: corpses picked up, dragged along a path and laid down (ragdollDrag, 2026-12-17)

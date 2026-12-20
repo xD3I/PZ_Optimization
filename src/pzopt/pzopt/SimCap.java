@@ -345,6 +345,7 @@ public final class SimCap {
          heldObj[i] = null;
       }
       heldN = 0;
+      AimPointer.flushSpread(); // the crosshair's hit chance, set by the step and reset by its draw
    }
 
    /** GameWindow.logic: this frame skips the simulation step (the cap is on and the step is not due). */

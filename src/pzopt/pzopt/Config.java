@@ -1845,6 +1845,8 @@ public final class Config {
    public static volatile boolean SIM_SLICE;
    /** With simSlice: the whole step is spread, not its zombies alone (pzopt.StepFiber, 2026-12-17); off = the 2026-12-15 prototype. */
    public static volatile boolean SIM_SLICE_STEP;
+   public static final boolean DEV_FIBER_LOCKS = bool("devFiberLocks", false); // simSlice: the game thread's lock list is read every turn of the loop (pzopt.LockList)
+   public static final boolean DEV_FIBER_HOLD_LOCK = bool("devFiberHoldLock", false); // simSlice: the fault of 2026-12-19 again, the loop's lock held around the step: freezes the game
    public static volatile int SIM_SLICE_NEAR;
    public static volatile int SIM_SLICE_MIN;
    /** Dev (gtw-simcap): one row per frame in Zomboid/pzopt-simmotion.out (time, step, blend, camera, four zombies on screen) for harness/simmotion.py. */
