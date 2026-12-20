@@ -57,8 +57,8 @@ Runs: <a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=daily-sto
 > **Windows and Mac players, Build 42.22 and later: one extra step, a Steam launch option.** The game's jar is signed
 > since 42.22.1, so PZ Optimization now loads through a Java agent, and on these two systems the game only starts it
 > through a Steam launch option. After installing, in Steam: right-click Project Zomboid > **Properties > General >
-> Launch Options** and paste the line the installer prints (it also copies it to the clipboard on Windows). Keep any
-> options you had after `%command%`.
+> Launch Options** and paste the line the installer prints (it also copies it to the clipboard on Windows). Options you
+> had before (`-cachedir=D:\Zomboid`, `-debug`) go at the end of the line, after `%command%`.
 >
 > Windows (use your own game folder; both paths in full). Without it the game closes at once with the agent in
 > `ProjectZomboid64.json`: Windows does not find the game's Java libraries for the agent when Steam starts the game.

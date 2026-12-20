@@ -44,11 +44,14 @@ public final class Agent {
       }
    }
 
-   /** stdout of premain reaches neither console.txt nor the launcher's output, so the line also goes to Zomboid/pzopt/agent.log. */
+   /**
+    * stdout of premain reaches neither console.txt nor the launcher's output, so the line also goes to pzopt/agent.log in the
+    * game's user folder: the launch's -cachedir=, else Zomboid (issues 136, 142, 150: it always went to the default folder).
+    */
    static void log(String s) {
       System.out.println("[pzopt-agent] " + s);
       try {
-         Path dir = Path.of(System.getProperty("user.home"), "Zomboid", "pzopt");
+         Path dir = Settings.zomboidDir().toPath().resolve("pzopt");
          Files.createDirectories(dir);
          Path file = dir.resolve("agent.log");
          if (Files.isRegularFile(file) && Files.size(file) > 65536) {

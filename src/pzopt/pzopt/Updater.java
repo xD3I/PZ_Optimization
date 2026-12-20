@@ -389,7 +389,7 @@ public final class Updater {
       try {
          base = Path.of(zombie.ZomboidFileSystem.instance.getCacheDir());
       } catch (Throwable t) {
-         base = Path.of(System.getProperty("user.home"), "Zomboid");
+         base = UserOptions.zomboidDir().toPath();
       }
       return base.resolve("pzopt").resolve("update-releases.json");
    }

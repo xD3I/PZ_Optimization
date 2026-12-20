@@ -131,12 +131,24 @@ final class Settings {
       return new File(zomboidDir(), "pzopt" + File.separator + "options.ini");
    }
 
-   /** UserOptions.zomboidDir(): ZomboidFileSystem.getCacheDir()'s rule without the game. */
-   static File zomboidDir() {
-      String arg = cacheDirArg(launchArguments());
-      if (arg != null) {
-         return new File(arg.replace("/", File.separator)).getAbsoluteFile();
+   private static File zomboidDir;
+
+   /**
+    * UserOptions.zomboidDir(): ZomboidFileSystem.getCacheDir()'s rule without the game. Read once; Agent.log asks for it on
+    * every line, also for the line launchArguments logs when it fails, so the default folder stands while it is being found.
+    */
+   static synchronized File zomboidDir() {
+      if (zomboidDir == null) {
+         zomboidDir = defaultZomboidDir();
+         String arg = cacheDirArg(launchArguments());
+         if (arg != null) {
+            zomboidDir = new File(arg.replace("/", File.separator)).getAbsoluteFile();
+         }
       }
+      return zomboidDir;
+   }
+
+   private static File defaultZomboidDir() {
       String root = System.getProperty("deployment.user.cachedir");
       if (root == null || System.getProperty("os.name", "").startsWith("Win")) {
          root = System.getProperty("user.home");

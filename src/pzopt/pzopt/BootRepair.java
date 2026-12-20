@@ -204,19 +204,24 @@ public final class BootRepair {
       }
    }
 
-   /** Zomboid's folder: -cachedir= as the game reads it (MainScreenState.main), else ~/Zomboid. */
+   /** Zomboid's folder: the last -cachedir= as the game reads it (MainScreenState.main), else ~/Zomboid. Never throws: main calls it first. */
    static Path zomboidDir(String[] args) {
+      Path dir = null;
       if (args != null) {
          for (String a : args) {
             if (a != null && a.startsWith("-cachedir=")) {
                String v = a.replace("-cachedir=", "").trim();
                if (!v.isEmpty()) {
-                  return Path.of(v);
+                  try {
+                     dir = Path.of(v);
+                  } catch (java.nio.file.InvalidPathException e) {
+                     dir = null; // a name File accepts and Path does not (a stray quote on Windows): the game goes on with it
+                  }
                }
             }
          }
       }
-      return Path.of(System.getProperty("user.home"), "Zomboid");
+      return dir != null ? dir : Path.of(System.getProperty("user.home"), "Zomboid");
    }
 
    /** The uninstall list belongs to this install unless the install (its manifest) is newer than the list. */

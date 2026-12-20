@@ -156,6 +156,9 @@ public class BootRepairTest {
 
    static void zomboid() {
       check(BootRepair.zomboidDir(new String[] {"-debug", "-cachedir=/tmp/zz "}).equals(Path.of("/tmp/zz")), "-cachedir= wins");
+      check(BootRepair.zomboidDir(new String[] {"-cachedir=/tmp/a", "-cachedir=/tmp/b"}).equals(Path.of("/tmp/b")), "the last one, as the game");
+      // a name File accepts and Path refuses (on Windows the quote of -cachedir="D:\\Zomboid\\"; here the NUL): no throw out of main
+      check(BootRepair.zomboidDir(new String[] {"-cachedir=/tmp/z\0z"}).equals(Path.of(System.getProperty("user.home"), "Zomboid")), "a name Path refuses");
       check(BootRepair.zomboidDir(new String[0]).equals(Path.of(System.getProperty("user.home"), "Zomboid")), "else ~/Zomboid");
    }
 

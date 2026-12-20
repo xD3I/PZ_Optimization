@@ -329,7 +329,7 @@ final class Rewrite implements ClassFileTransformer {
          for (String s : sites) {
             b.append("site\t").append(s).append('\n');
          }
-         Files.writeString(Path.of(System.getProperty("user.home"), "Zomboid", "pzopt-dsrewrite.out"), b.toString());
+         Files.writeString(Settings.zomboidDir().toPath().resolve("pzopt-dsrewrite.out"), b.toString());
       } catch (Throwable ignored) {
       }
    }

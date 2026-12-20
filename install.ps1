@@ -202,7 +202,7 @@ function Show-LaunchOption {
   Write-Host ''
   Write-Host 'ONE MORE STEP, or the game will not start from Steam:' -ForegroundColor Yellow
   Write-Host 'Steam > right-click Project Zomboid > Properties > General > Launch Options, paste this line' -ForegroundColor Yellow
-  Write-Host "(it is on your clipboard$(if (-not $copied) { ' - copy it from here' })), and keep any options you already had after %command%:" -ForegroundColor Yellow
+  Write-Host "(it is on your clipboard$(if (-not $copied) { ' - copy it from here' })) and add any options you already had, such as -cachedir=..., at its end, after %command%:" -ForegroundColor Yellow
   Write-Host ''
   Write-Host "  $line" -ForegroundColor Cyan
   Write-Host ''

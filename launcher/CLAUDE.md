@@ -114,7 +114,7 @@ game" was only tested with a stand-in program.
 
 Tests: `launcher/test.sh` (with a hostile stand-in game in the real sandbox; after `build.sh`; a fake game in a temporary folder). Checked once for real on 2026-12-10: cloned
 42.23-RC3, started to the menu with and without Steam (queue job 16870; 41.78: 16873, 42.21 beside it: 16871), wrote only inside the worktree except the agent's
-`~/Zomboid/pzopt/agent.log` (`src/agent/pzoptagent/Agent.java` uses user.home). Windows and macOS starts are untested.
+`~/Zomboid/pzopt/agent.log` (`src/agent/pzoptagent/Agent.java`: the default folder, unless the launch has `-cachedir=`). Windows and macOS starts are untested.
 The in-game updater finds no Workshop copy beside a worktree's game, so a worktree keeps its PZ Optimization version.
 
 ## State

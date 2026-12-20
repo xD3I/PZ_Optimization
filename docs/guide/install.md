@@ -134,8 +134,10 @@ in their fork; thank you.
    ```
 
    Use your own game folder in the middle (Steam > Manage > Browse local files shows it). Both paths must be full
-   paths: Steam does not search Windows' folders for the first word. Keep any options you already had after
-   `%command%` (for example `... %command% -debug`). `--headless` hides the console window; without the `conhost`
+   paths: Steam does not search Windows' folders for the first word. Options you already had go at the
+   end, after `%command%` (for example `... %command% -debug -cachedir=D:\Zomboid`; a folder with spaces in quotes and
+   without a backslash before the last one: `-cachedir="D:\My Games\Zomboid"`). An option in front of the whole line
+   keeps Steam from starting anything. `--headless` hides the console window; without the `conhost`
    part the game works too, with a console window open while you play.
 3. Start the game. The main menu has a **PZ OPTIMIZATION** item ([check that it loaded](#check-that-it-loaded)).
 

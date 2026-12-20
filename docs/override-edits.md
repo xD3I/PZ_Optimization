@@ -11310,3 +11310,18 @@ No setting: part of `simRateHz`. Rig: `--flag aim_rig=2000 --flag aim_rig_alt_ms
   else in the game takes that lock. Every other case takes it as in stock.
 - `StepFiber.on` spreads no step while the thread holds that lock (a mod's own loop, a setting changed in the middle of a frame): the step runs in one frame.
 - `devFiberLocks` logs what is left on the list at each turn (`pzopt.LockList`); `devFiberHoldLock` brings the fault back for a comparison.
+
+## Launch with -cachedir= (issue 142, 2026-12-20): `pzoptagent.Agent`, `pzopt.BootRepair`, `pzopt.ModCompat`, `pzopt-launch.cmd`
+
+- `agent.log` follows `-cachedir=` (`Settings.zomboidDir`, read once). It always went to `C:\Users\<user>\Zomboid\pzopt` (issues 136, 142, 150).
+- `pzopt-launch.cmd`: an option between the script and `%command%` (`... pzopt-launch.cmd" -cachedir=D:\Zomboid %command%`) was run as the
+  program: no game, no `console.txt`, the error hidden by `conhost --headless`, and gone without the option. When the first argument is no file the
+  script now starts the `ProjectZomboid64.exe` beside it with everything it was given (the exe path among the arguments is logged as an unknown option). A
+  missing `%command%` starts the game too.
+- A folder name `File` accepts and `Path` refuses (Windows: `-cachedir="D:\Zomboid\"`, where `\"` is a literal quote) threw out of
+  `ModCompat.writeReport` in Config's static initializer, then out of `BootRepair.zomboidDir`: the game ended before `console.txt`, where stock starts.
+  Both go on now. `BootRepair` also takes the last `-cachedir=`, as the game does, not the first.
+- Not reproduced: the launch line as the issue gives it (the option after `%command%`). Under Wine (Windows Java 25, a stand-in for
+  `ProjectZomboid64.exe`, since the Windows depot is not on the machine) it passed every step up to the missing `PZBullet64.dll`, with `console.txt` in the
+  `-cachedir=` folder, as stock does. The reporter's issue 150, two weeks later, describes a game running with `-cachedir=`.
+- Tests: `AgentLogDirTest`, `BootRepairTest`.

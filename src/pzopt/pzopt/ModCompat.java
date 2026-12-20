@@ -842,7 +842,9 @@ public final class ModCompat {
       try {
          f.getParentFile().mkdirs();
          java.nio.file.Files.write(f.toPath(), report, StandardCharsets.UTF_8);
-      } catch (IOException ignored) {
+      } catch (IOException | RuntimeException ignored) {
+         // RuntimeException: toPath refuses names File accepts (Windows, -cachedir="D:\\Zomboid\\" ends in a quote). This runs in
+         // Config's static initializer: anything thrown here stops the game before console.txt, where stock starts
       }
    }
 
