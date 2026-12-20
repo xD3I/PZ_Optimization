@@ -1,7 +1,8 @@
 # Media style
 
 The look of every image, animation and window PZ Optimization publishes: the README and Workshop cards since
-2026-10-06 (`harness/efficiency-anim.py` is the reference implementation) and the desktop launcher (`launcher/`).
+2026-10-06 (`harness/efficiency-anim.py` is the reference implementation), the desktop launcher (`launcher/`) and, since 2026-12-20, the
+in-game performance overlay (`src/pzopt/pzopt/ProfPanel.java`: black blocks over the game instead of a surface).
 One face, one strip, no hues: the game's own picture is the only colour on a card.
 
 ## The card

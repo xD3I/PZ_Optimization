@@ -393,4 +393,9 @@ public class LuaJavaInvoker implements JavaFunction {
          return false;
       }
    }
+
+   /** pzopt: overlayMods, "IsoCell.getGridSquare" for the mod Lua flame graph (pzopt.ModLuaLive). */
+   public String pzoptName() { // pzopt: overlayMods
+      return this.clazz.getSimpleName() + "." + this.name; // pzopt: overlayMods
+   } // pzopt: overlayMods
 }

@@ -1353,6 +1353,35 @@ local function overlayRow()
         controls = { { type = "tick", label = "Shown", get = shown, set = function() pcall(function() perf():togglePzoptOverlay() end) end } } }
 end
 
+-- the overlay's recorder (pzopt.OverlayRecorder): its row under the overlay's own, like the key "Record frame times" (F8)
+local RECORD_BIND = "Record frame times" -- pzopt_keybinding.lua
+
+local function recordRow()
+    local function recording()
+        local ok, v = pcall(function() return perf():isPzoptRecording() end)
+        return ok and v
+    end
+    local function key()
+        local ok, name = pcall(function()
+            local k = getCore():getKey(RECORD_BIND)
+            return (k and k > 0) and Keyboard.getKeyName(k) or nil
+        end)
+        return (ok and name and name ~= "") and string.upper(name) or "F8"
+    end
+    local function flip() pcall(function() perf():togglePzoptRecording(5) end) end
+    return { id = "overlay:record", kind = "master", label = function() return "Record frame times (" .. key() .. ")" end,
+        value = (not TAB_LAYOUT) and function() return recording() and "Recording" or "Stopped" end or nil,
+        activate = flip,
+        desc = function()
+            return "Records every frame like MangoHud's logging, " .. key() .. " in the game: from here it starts after a 5 s countdown "
+                .. "(close the menu meanwhile), and ends after the recording length below or when " .. key() .. " is pressed. "
+                .. "Then a card shows the result beside the previous recording. Files: Zomboid/pzopt/recordings (MangoHud's CSV "
+                .. "format, a summary, and with mods each mod's Lua)."
+        end,
+        toggle = TAB_LAYOUT and { get = recording, set = flip } or nil,
+        controls = { { type = "tick", label = "Recording", get = recording, set = flip } } }
+end
+
 -- A setting's detail text: what it does, when it applies, its values, who pins it, the release it came with, the Java
 -- classes that read it. (Tab layout: when it applies, the release, the key and the classes are the metadata at the foot
 -- of the detail card, settingMeta.)
@@ -1625,7 +1654,7 @@ local function subPage(self, a, b, c, id)
     local t = settingsTree()
     local s = t.byId[id]
     local p = { items = {}, settingsPage = true }
-    if a == "tools" and b == "overlay" and c == 1 then table.insert(p.items, overlayRow()) end
+    if a == "tools" and b == "overlay" and c == 1 then table.insert(p.items, overlayRow()); table.insert(p.items, recordRow()) end
     local keys, hidden = shownKeys(s and s.keys or {})
     for _, k in ipairs(keys) do
         local it = settingItem(self, k)
@@ -1736,6 +1765,9 @@ local function addSubs(self, p, a, cat, head)
                 local o = overlayRow()
                 o.anchor, o.depth, o.treeParent = sid, 0, head
                 table.insert(p.items, o)
+                local r = recordRow()
+                r.anchor, r.depth, r.treeParent = sid, 0, head
+                table.insert(p.items, r)
             end
             local nodes = PzoptSettings and PzoptSettings.nest(s.keys, function(k) return t.entry[k] end, nestKind, s.sectioned) or {}
             -- a row knows its depth, whether it is the last of its parent's (the tree's guide lines) and the rows above it

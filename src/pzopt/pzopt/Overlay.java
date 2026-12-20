@@ -21,6 +21,7 @@ import zombie.core.opengl.RenderThread;
 import zombie.core.textures.Texture;
 import zombie.core.textures.TextureDraw;
 import zombie.core.textures.TextureFBO;
+import zombie.core.textures.TextureID;
 import zombie.core.textures.IGLFramebufferObject;
 import zombie.input.GameKeyboard;
 import zombie.input.JoypadManager;
@@ -61,9 +62,12 @@ import zombie.ui.UIFont;
  * binding is missing), or L3 + R3 on a controller (both stick buttons, pressed together), toggles it any time. {@code overlayLog=true}, or any harness run, writes
  * {@code Zomboid/pzopt-overlay.out}: one CSV row per presented frame in MangoHud's column names
  * (fps, frametime in ms, cpu_load, gpu_load, plus game_load, render_load, gpu_ms, elapsed in ns,
- * epoch_ms), which harness/analyze.py reads like a MangoHud log. {@code overlayFont} picks the
- * UIFont ({@code auto} by default: by screen height, see {@link #font}); {@code overlayCorner} one of tl, tr, bl, br.
- * The panel is fitted to the screen at every stats refresh (see {@link #layout}): nothing is drawn past its edges.
+ * epoch_ms), which harness/analyze.py reads like a MangoHud log. {@code overlayFont} is the
+ * text size ({@code auto}: by the screen's height, see {@link #faceScale}); {@code overlayCorner} one of tl, tr, bl, br.
+ *
+ * The panels and their design are {@link ProfPanel}'s (2026-12-20, the profiler of MHW_Optimization: docs/media-style.md),
+ * written in {@link ProfFont}; what each mod's Lua costs is {@link ModLuaLive}'s. This class measures, fills
+ * {@link ProfPanel.Data} and draws the list.
  *
  * Cost: one nanoTime and a ring write per frame on the render thread, two GL query calls per
  * frame, a stats pass and a layout every {@link #refreshNs} on the game thread (sorting at most a few
@@ -157,29 +161,21 @@ public final class Overlay {
    private static final com.sun.management.OperatingSystemMXBean os = osBean();
 
    // --- display ---
-   private static final float[] WHITE = {1f, 1f, 1f};
-   private static final float[] GREEN = {0.45f, 1f, 0.45f};
-   private static final float[] AMBER = {1f, 0.8f, 0.3f};
-   private static final float[] RED = {1f, 0.45f, 0.45f};
-   private static final float[] BLUE = {0.45f, 0.7f, 1f};
-   /** The four fps tints from the options tab; names or RRGGBB hex, see {@link #color}. */
-   private static float[] tierBlue, tierGreen, tierYellow, tierRed;
+   private static final int WHITE = ProfPanel.WHITE, GREEN = 0x73FF73FF, AMBER = 0xFFCC4DFF, RED = 0xFF7373FF, BLUE = 0x73B3FFFF;
+   /**
+    * The four tints of the fps number and, green / yellow / red, of the verdict line ({@code overlayFpsColor}, off by default:
+    * the panel is monochrome); names or RRGGBB hex, see {@link #color}.
+    */
+   private static int tierBlue, tierGreen, tierYellow, tierRed;
    private static volatile boolean visible;
-   private static boolean fontFailed;
-   private static UIFont font;
+   private static boolean drawFailed;
    private static long lastStatsNs;
-   private static String[] lines = new String[0];
-   /** The "NNN fps" token of the first line, drawn in {@link #fpsColor}; the rest of that line follows it in white. */
-   private static String fpsText = "";
-   private static float[] fpsColor = WHITE;
-   private static float[] verdictColor = WHITE;
-   private static String verdict = "";
-   /** The game-thread tree (pzopt.GameThreadProfile), refreshed with the stats; drawn under the text lines. */
-   private static String profileHeader = "";
-   private static java.util.List<GameThreadProfile.Row> profileRows = java.util.List.of();
+   /** What the panel shows, filled at each refresh, and the panel laid out from it ({@link ProfPanel}). */
+   private static final ProfPanel.Data data = new ProfPanel.Data();
+   private static final ProfPanel panel = new ProfPanel();
    private static volatile int profileSubs; // sub-phases shown per phase; -1 = no tree (read by the sampler thread too)
    private static final int PROFILE_HOT = 2;  // hot methods hinted per sub-phase
-   private static int statsShown; // of the four stats lines, how many show (fps / tails / full)
+   private static int statsShown; // 0 off, 1 fps, 2 tails, 3 full
    /** The last {@code overlay} ("show from boot") value seen: ticking or unticking it in the tab shows / hides the overlay at once. */
    private static boolean shownFromBoot;
 
@@ -223,11 +219,11 @@ public final class Overlay {
       if (wasLogging && !logFrames) {
          flushLog();
       }
-      font = null; // overlayFont
-      fontFailed = false;
+      faceCell = 0; // overlayFont
+      drawFailed = false;
       textureFailed = false;
       laidOut = false;
-      steadyLeftW = 0;
+      panel.reset();
       lastStatsNs = 0L;
       noticeUntilNs = 0L;
       if (sampling && gameThreadId >= 0) {
@@ -248,6 +244,15 @@ public final class Overlay {
       }
    }
 
+   private static int number(String v, int off, int other) {
+      v = v.trim();
+      try {
+         return v.equalsIgnoreCase("off") ? off : Integer.parseInt(v);
+      } catch (NumberFormatException e) {
+         return other;
+      }
+   }
+
    private static int treeSubs() {
       String v = Config.OVERLAY_TREE.trim().toLowerCase(java.util.Locale.ROOT);
       if (v.equals("off")) {
@@ -264,34 +269,10 @@ public final class Overlay {
       switch (Config.OVERLAY_STATS.trim().toLowerCase(java.util.Locale.ROOT)) {
          case "off": return 0;
          case "fps": return 1;
-         case "tails": return 3;
-         default: return 4;
+         case "tails": return 2;
+         default: return 3;
       }
    }
-   /** The flame graph boxes of the window (pzopt.GameThreadProfile.flame), laid out in fractions of the panel width at refresh. */
-   private static java.util.List<FlameBox> flameBoxes = java.util.List.of();
-   private static int flameDepth; // rows of boxes (root row included)
-   private static String flameTitle = "";
-   private static final java.util.HashMap<String, Integer> labelWidths = new java.util.HashMap<>();
-
-   static final class FlameBox {
-      final float x0, x1; // fractions of the graph width
-      final int depth;    // 0 = root row (drawn at the bottom)
-      final String name;
-      final float[] color;
-      final float shade;  // per-name brightness, so neighbours of one phase stay apart
-
-      FlameBox(float x0, float x1, int depth, String name, float[] color, float shade) {
-         this.x0 = x0;
-         this.x1 = x1;
-         this.depth = depth;
-         this.name = name;
-         this.color = color;
-         this.shade = shade;
-      }
-   }
-   private static float budgetMs = 1000f / 240f;
-
    // --- log ---
    private static BufferedWriter log;
    private static boolean logFailed;
@@ -316,7 +297,9 @@ public final class Overlay {
    public static void gpuBegin() {
       if (BENCH) {
          renderStartNs = System.nanoTime();
-         BenchSystem.captureGl();
+      }
+      if (BENCH || OverlayRecorder.active()) {
+         BenchSystem.captureGl(); // once: the system line of a recording, a benchmark's setup
       }
       if (!sampling || gpuState < 0) {
          return;
@@ -420,7 +403,7 @@ public final class Overlay {
          }
          pendingGpuMs = 0f;
          head = h + 1;
-         if (logFrames && h >= LOG_LAG) {
+         if (h >= LOG_LAG && (logFrames || OverlayRecorder.active())) {
             logFrame(h - LOG_LAG); // the query for that frame has resolved by now (at most QUERIES in flight)
          }
       }
@@ -431,12 +414,13 @@ public final class Overlay {
    private static final int LOG_LAG = QUERIES;
 
    private static void logFrame(int frame) {
-      if (logFailed) {
-         return;
-      }
       int slot = frame & (RING - 1);
       long end = frameEndNs[slot];
       float ms = frameMs[slot];
+      OverlayRecorder.onFrame(ms, gpuMs[slot], end, systemLoad, gpuLoad, gameLoad, renderLoad);
+      if (logFailed || !logFrames) {
+         return;
+      }
       if (BENCH) {
          BenchRecorder.onFrame(ms, gpuMs[slot], renderMs[slot], stepMs[slot], presentMs[slot], end);
       }
@@ -510,7 +494,7 @@ public final class Overlay {
       }
       if (sampling) {
          visible = !visible;
-         steadyLeftW = 0;
+         panel.reset();
          Log.info("overlay: " + (visible ? "shown" : "hidden"));
          return;
       }
@@ -520,7 +504,7 @@ public final class Overlay {
       String turned = enableMeasuring();
       if (sampling) {
          visible = true;
-         steadyLeftW = 0;
+         panel.reset();
          Log.info("overlay: measuring switched on (" + turned + ") and shown");
       } else {
          noticeUntilNs = System.nanoTime() + NOTICE_NS;
@@ -555,14 +539,24 @@ public final class Overlay {
       }
       long now = System.nanoTime();
       if (toggled()) {
-         toggle();
+         if (OverlayRecorder.card(now) != null) {
+            OverlayRecorder.dismiss(); // the key puts the result away first
+         } else {
+            toggle();
+         }
       }
+      if (recordPressed()) {
+         OverlayRecorder.toggle(Math.max(0, Config.OVERLAY_RECORD_DELAY));
+      }
+      boolean world = inGame();
+      OverlayRecorder.gameFrame(now, world);
       if (!sampling) {
-         if (noticeUntilNs > now && !fontFailed) {
+         ModLuaLive.want(false);
+         if (noticeUntilNs > now && !drawFailed) {
             try {
                renderNotice();
             } catch (Throwable t) {
-               fontFailed = true;
+               drawFailed = true;
                Log.warn("overlay: draw failed, overlay off: " + t);
             }
          }
@@ -575,41 +569,167 @@ public final class Overlay {
          Log.info("overlay: panel " + (useTexture ? "texture" : "sprites") + ", refresh " + refreshNs / 1_000_000L + " ms, graph "
                + (graphNs == 0 ? "every frame" : 1_000_000_000L / graphNs + " Hz") + ", profile view on the sampler thread");
       }
-      if (!visible || fontFailed) {
+      boolean shown = visible && !drawFailed;
+      ModLuaLive.want(shown && modLua());
+      ModLuaLive.frame(now);
+      if (!shown) {
          laidOut = false;
+         drawRecorder(now, false);
          return;
-      }
-      boolean relayout = !laidOut;
-      if (now - lastStatsNs >= refreshNs) {
-         lastStatsNs = now;
-         refreshStats(now);
-         relayout = true;
       }
       try {
          Core core = Core.getInstance();
-         if (core.getScreenWidth() != laidOutW || core.getScreenHeight() != laidOutH) {
+         int sw = core.getScreenWidth(), sh = core.getScreenHeight();
+         if (!face(sh)) {
+            return; // rasterised on its own thread, a few frames
+         }
+         boolean relayout = !laidOut || sw != laidOutW || sh != laidOutH;
+         if (now - lastStatsNs >= refreshNs) {
+            lastStatsNs = now;
+            refreshStats(now);
             relayout = true;
          }
          if (relayout) {
-            laidOutW = core.getScreenWidth();
-            laidOutH = core.getScreenHeight();
-            layout();
+            laidOutW = sw;
+            laidOutH = sh;
             laidOut = true;
-            textureValid = useTexture && !textureFailed && renderToTexture();
+            if (!panel.layout(data, sw, sh)) {
+               textureValid = false;
+               return;
+            }
+            textureValid = useTexture && !textureFailed && renderToTexture(sh);
             lastGraphNs = now;
          } else if (textureValid && graphNs > 0 && now - lastGraphNs >= graphNs) {
             lastGraphNs = now;
             renderGraphToTexture();
          }
+         if (panel.count == 0) {
+            drawRecorder(now, true);
+            return;
+         }
          if (textureValid) {
             emitTexture();
          } else {
-            emit();
+            emit(panel.list, panel.count, 0, 0);
+            emitBars(0, 0);
          }
+         drawRecorder(now, true);
       } catch (Throwable t) {
-         fontFailed = true; // fonts not loaded yet or a UI class missing: try again next boot rather than every frame
+         drawFailed = true; // a UI class missing: try again after a settings change rather than every frame
          Log.warn("overlay: draw failed, overlay off: " + t);
       }
+   }
+
+   // --- the recorder's badge and result card (OverlayRecorder): a few dozen sprites, laid out when they change ---
+   private static final ProfPanel recorderPanel = new ProfPanel();
+   private static String badgeShown;
+   private static OverlayRecorder.Summary cardShown;
+   private static int recorderW, recorderH, recorderAt;
+
+   private static void drawRecorder(long now, boolean overlayShown) {
+      if (drawFailed) {
+         return;
+      }
+      try {
+         OverlayRecorder.Summary card = OverlayRecorder.card(now);
+         String badge = card == null ? OverlayRecorder.badge(now, overlayShown) : null;
+         if (card == null && badge == null) {
+            cardShown = null;
+            badgeShown = null;
+            return;
+         }
+         Core core = Core.getInstance();
+         int sw = core.getScreenWidth(), sh = core.getScreenHeight();
+         if (!face(sh)) {
+            return;
+         }
+         int[] avoid = overlayShown && panel.count > 0 ? new int[] {panel.x, panel.y, panel.w, panel.h} : null;
+         int at = avoid == null ? 0 : (avoid[0] * 31 + avoid[1]) * 31 + avoid[3];
+         if (card != cardShown || !java.util.Objects.equals(badge, badgeShown) || sw != recorderW || sh != recorderH || at != recorderAt) {
+            recorderAt = at;
+            cardShown = card;
+            badgeShown = badge;
+            recorderW = sw;
+            recorderH = sh;
+            if (card != null) {
+               recorderPanel.card(card, OverlayRecorder.previous(), "Zomboid/pzopt/recordings", recordKeyName(), sw, sh);
+            } else {
+               recorderPanel.count = 0;
+               recorderPanel.badge(badge, sw, sh, avoid);
+            }
+         }
+         emit(recorderPanel.list, recorderPanel.count, 0, 0);
+      } catch (Throwable t) {
+         drawFailed = true;
+         Log.warn("overlay: recorder draw failed: " + t);
+      }
+   }
+
+   private static final String RECORD_BIND = "Record frame times";
+
+   /** The record key's edge: the binding (F8 by default), else {@code overlayRecordKey} when the binding is missing. */
+   private static boolean recordPressed() {
+      try {
+         if (GameKeyboard.isKeyPressed(RECORD_BIND)) {
+            return true;
+         }
+         Core core = Core.getInstance();
+         if (core != null && core.getKeyBinding(RECORD_BIND).keyValue() == 0) {
+            int k = Config.OVERLAY_RECORD_KEY;
+            return k > 0 && k < 256 && GameKeyboard.isKeyPressed(k);
+         }
+      } catch (Throwable ignored) {
+      }
+      return false;
+   }
+
+   private static String recordKeyName() {
+      try {
+         int k = Core.getInstance().getKey(RECORD_BIND);
+         String n = zombie.core.input.Input.getKeyName(k > 0 ? k : Config.OVERLAY_RECORD_KEY);
+         return n == null || n.isEmpty() ? "The record key" : n;
+      } catch (Throwable t) {
+         return "The record key";
+      }
+   }
+
+   /** The menu's row and the key binding: start or end a recording (game thread); the countdown at least {@code delay} s. */
+   public static void toggleRecording(int delay) {
+      if (ACTIVE) {
+         OverlayRecorder.toggle(Math.max(delay, Config.OVERLAY_RECORD_DELAY));
+      }
+   }
+
+   public static boolean isRecording() {
+      return OverlayRecorder.active();
+   }
+
+   /** The notice that measuring is off (a recording cannot start). */
+   static void showNotice() {
+      noticeUntilNs = System.nanoTime() + NOTICE_NS;
+   }
+
+
+   /** Whether the mod Lua panel has something to measure: it is switched on and a save with mods is running. */
+   private static boolean modLua() {
+      return !Config.OVERLAY_FPS_ONLY && data.mods > 0 && data.modsEnabled && inGame;
+   }
+
+   private static boolean inGame; // at the last refresh
+
+   /** The mods of the running game other than ours and the harness's. */
+   static boolean otherMods() {
+      try {
+         for (String id : zombie.ZomboidFileSystem.instance.getModIDs()) {
+            String k = id.toLowerCase(java.util.Locale.ROOT);
+            if (!k.startsWith("pzopt") && !k.startsWith("pz_optimization")) {
+               return true;
+            }
+         }
+      } catch (Throwable t) {
+         // no file system yet: no mods either
+      }
+      return false;
    }
 
    /** Whether some controller held both stick buttons last frame: the chord toggles once per press, not every frame. */
@@ -661,6 +781,7 @@ public final class Overlay {
    /** The sampler thread: thread CPU shares, process / machine load, GPU busy share, every UTIL_NS. */
    private static void utilLoop() {
       long sampledNs = 0L, gameCpuNs = 0L, renderCpuNs = 0L;
+      int round = 0;
       while (true) {
          try {
             Thread.sleep(UTIL_NS / 1_000_000L);
@@ -699,7 +820,7 @@ public final class Overlay {
          sampledNs = now;
          // The PDH-backed calls: only while someone reads the numbers (the overlay or the frame log),
          // and off the game thread either way.
-         if (os != null && (visible || logFrames)) {
+         if (os != null && (visible || logFrames || OverlayRecorder.active())) {
             try {
                double p = os.getProcessCpuLoad();
                double s = os.getCpuLoad();
@@ -713,10 +834,59 @@ public final class Overlay {
             }
          }
          gpuLoad = gpuBusyShare(now);
+         if (visible && Config.OVERLAY_THREADS && !Config.OVERLAY_FPS_ONLY) {
+            if (round++ % 4 == 0) {
+               sampleThreads(now);
+            }
+         } else {
+            threadCpu = null;
+            threadView = null;
+         }
          // watts (pzopt.Power): for the power line while shown, and pzopt-power.out whenever the frame log is on
-         if ((visible && Config.OVERLAY_POWER) || logFrames) {
+         if ((visible && Config.OVERLAY_POWER) || logFrames || OverlayRecorder.active()) {
             Power.sample(framesLastSecond(now), logFrames);
          }
+      }
+   }
+
+   /** Every Java thread's CPU time at the last sample, and the busiest of them over the 2 s before it ({@code overlayThreads}). */
+   private static java.util.HashMap<Long, Long> threadCpu;
+   private static long threadCpuNs;
+   private static volatile Object[] threadView; // String[] names, float[] shares of a core
+
+   private static void sampleThreads(long now) {
+      try {
+         java.util.HashMap<Long, Long> cpu = new java.util.HashMap<>();
+         java.util.ArrayList<long[]> busy = new java.util.ArrayList<>(); // id, CPU ns
+         for (long id : threads.getAllThreadIds()) {
+            long ns = threads.getThreadCpuTime(id);
+            if (ns < 0L) {
+               continue;
+            }
+            cpu.put(id, ns);
+            Long before = threadCpu == null ? null : threadCpu.get(id);
+            if (before != null && ns - before > (now - threadCpuNs) / 50L) {
+               busy.add(new long[] {id, ns - before});
+            }
+         }
+         if (threadCpu != null) {
+            busy.sort((a, b) -> Long.compare(b[1], a[1]));
+            int n = Math.min(8, busy.size()), k = 0;
+            String[] names = new String[n];
+            float[] loads = new float[n];
+            for (int i = 0; i < n; i++) {
+               java.lang.management.ThreadInfo info = threads.getThreadInfo(busy.get(i)[0]);
+               if (info != null) {
+                  names[k] = info.getThreadName();
+                  loads[k++] = Math.min(100f, 100f * busy.get(i)[1] / Math.max(1L, now - threadCpuNs));
+               }
+            }
+            threadView = new Object[] {Arrays.copyOf(names, k), Arrays.copyOf(loads, k)};
+         }
+         threadCpu = cpu;
+         threadCpuNs = now;
+      } catch (Throwable t) {
+         threadView = null; // no CPU times on this JVM
       }
    }
 
@@ -750,6 +920,40 @@ public final class Overlay {
    }
 
    private static void refreshStats(long now) {
+      ProfPanel.Data d = data;
+      d.fpsOnly = Config.OVERLAY_FPS_ONLY;
+      d.stats = statsShown;
+      d.graph = graphFrames;
+      d.tree = profileSubs >= 0;
+      String flame = Config.OVERLAY_FLAME.trim().toLowerCase(java.util.Locale.ROOT);
+      d.flame = !flame.equals("off");
+      d.flameWide = flame.equals("right-wide");
+      d.flameBelow = flame.equals("below");
+      d.flameDepth = Math.max(4, Config.OVERLAY_FLAME_DEPTH);
+      d.mods = Math.max(0, number(Config.OVERLAY_MODS, 0, 8));
+      d.modFunctions = Math.max(0, number(Config.OVERLAY_MODS_FUNCTIONS, 0, 3));
+      d.modFlame = Config.OVERLAY_MODS_FLAME;
+      d.right = Config.OVERLAY_CORNER.trim().endsWith("r");
+      d.bottom = Config.OVERLAY_CORNER.trim().startsWith("b");
+      // the game-thread tree, the flame graphs and the mods only once a save is loading or playing: in the menus the
+      // stacks are just menu UI, and the second column would sit over the menu / Workshop screens
+      boolean world = inGame();
+      if (world && !inGame) {
+         d.modsEnabled = otherMods();
+      }
+      inGame = world;
+      d.lua = world ? ModLuaLive.view() : null;
+      Object[] tv = threadView;
+      d.threads = Config.OVERLAY_THREADS && tv != null;
+      if (d.threads) {
+         d.threadNames = (String[])tv[0];
+         d.threadLoads = (float[])tv[1];
+      }
+      GameThreadProfile.View v = world ? GameThreadProfile.view() : null;
+      d.stacks = v == null ? 0 : v.stacks;
+      d.waitPct = v == null ? 0f : v.waitPct;
+      d.rows = v == null ? java.util.List.of() : v.rows;
+      d.flameBoxes = v == null ? java.util.List.of() : v.flame;
       int h = head;
       int n = Math.min(h, RING - 64);
       float[] win = new float[n];
@@ -776,11 +980,14 @@ public final class Overlay {
          prev = ms;
       }
       if (count == 0) {
-         lines = statsShown == 0 && !Config.OVERLAY_POWER ? new String[0] : new String[] {"performance overlay: waiting for frames"};
-         fpsText = "";
-         verdict = "";
+         d.waiting = true;
+         d.verdict = "";
+         d.power = "";
+         d.graph = 0;
+         d.fpsColor = WHITE;
          return;
       }
+      d.waiting = false;
       float mean = sumMs / count;
       float[] sorted = Arrays.copyOf(win, count);
       Arrays.sort(sorted);
@@ -793,65 +1000,61 @@ public final class Overlay {
       }
       boolean uncapped = FrameCap.uncappedNow();
       int cap = uncapped ? 0 : FrameCap.lockNow();
-      budgetMs = 1000f / (cap > 0 ? cap : 240);
       float fps = lastSecond;
       Runtime rt = Runtime.getRuntime();
       float heapUsed = (rt.totalMemory() - rt.freeMemory()) / 1073741824f;
       float heapMax = rt.maxMemory() / 1073741824f;
       int cores = Config.CPUS; // the machine's, not the calling thread's affinity mask (corePlacement)
-      String gpu = gpuState < 0 ? "n/a" : String.format(java.util.Locale.ROOT, "%.0f %%", gpuLoad);
-      fpsText = String.format(java.util.Locale.ROOT, "%3.0f fps", fps);
-      fpsColor = fpsColor(fps, cap);
-      String[] all = {
-            String.format(java.util.Locale.ROOT, "   %5.2f ms   cap %s%s%s", mean, cap > 0 ? cap + " fps" : "none", Vrr.overlayText(), DynRes.overlayText()), // pzopt dynRes: the render scale
-            String.format(java.util.Locale.ROOT, "p50 %.2f   p99 %.2f   p99.9 %.2f   max %.1f ms   (%d frames / %d s)", p50, p99, p999, max, count, (int)(WINDOW_NS / 1_000_000_000L)),
-            String.format(java.util.Locale.ROOT, "1%%-low %.0f fps   jitter %.2f ms   spikes >2x median %d", p99 > 0 ? 1000f / p99 : 0f, count > 1 ? jitter / (count - 1) : 0f, spikes),
-            String.format(java.util.Locale.ROOT, "GPU %s   game thread %.0f %%   render thread %.0f %%   process %.0f %% of %d cores   machine %.0f %%   heap %.1f/%.1f GB",
-                  gpu, gameLoad, renderLoad, processLoad, cores, systemLoad, heapUsed, heapMax),
-      };
-      lines = Arrays.copyOf(all, statsShown + (Config.OVERLAY_POWER ? 1 : 0));
-      if (Config.OVERLAY_POWER) {
-         lines[statsShown] = Power.overlayLine(fps); // watts per rail and energy per frame (pzopt.Power)
-      }
-      if (statsShown == 0) {
-         fpsText = "";
-      }
-      // what the game thread is doing (stack samples): a tree of phases and sub-phases, biggest first
-      // the game-thread tree and the flame graph only once a save is loading or playing: in the menus
-      // the stacks are just menu UI, and the flame column would sit over the menu / Workshop screens
-      boolean world = inGame();
-      // (built on the sampler thread once a second, see GameThreadProfile.View)
-      GameThreadProfile.View v = world ? GameThreadProfile.view() : null;
-      profileHeader = v == null ? "" : v.header;
-      profileRows = v == null ? java.util.List.of() : v.rows;
-      flameBoxes = v == null ? java.util.List.of() : v.flameBoxes;
-      flameDepth = Math.max(4, Config.OVERLAY_FLAME_DEPTH); // the configured rows, whatever the deepest stack of this window: a steady panel
-      flameTitle = v == null || v.flame == null ? "" : "flame graph, last " + GameThreadProfile.WINDOW_SECONDS + " s (" + v.flame.count
-            + " stacks): root at the bottom, width = share, biggest first";
+      d.budgetMs = 1000f / (cap > 0 ? cap : 240);
+      d.cap = cap;
+      d.capNote = Vrr.overlayText() + DynRes.overlayText(); // pzopt dynRes: the render scale
+      d.fps = fps;
+      d.fpsColor = fpsColor(fps, cap);
+      d.mean = mean;
+      d.p50 = p50;
+      d.p99 = p99;
+      d.p999 = p999;
+      d.max = max;
+      d.low1 = p99 > 0 ? 1000f / p99 : 0f;
+      d.jitter = count > 1 ? jitter / (count - 1) : 0f;
+      d.spikes = spikes;
+      d.frames = count;
+      d.seconds = (int)(WINDOW_NS / 1_000_000_000L);
+      d.gpu = gpuState < 0 ? -1f : gpuLoad;
+      d.game = gameLoad;
+      d.render = renderLoad;
+      d.process = processLoad;
+      d.machine = systemLoad;
+      d.cores = cores;
+      d.heapUsed = heapUsed;
+      d.heapMax = heapMax;
+      d.power = Config.OVERLAY_POWER ? Power.overlayLine(fps) : ""; // watts per rail and energy per frame (pzopt.Power)
       // verdict against the objective: at the cap, or what is saturated, or nothing is
       String verdictMode = Config.OVERLAY_VERDICT.trim().toLowerCase(java.util.Locale.ROOT);
       if (verdictMode.equals("off")) {
-         verdict = "";
+         d.verdict = "";
       } else if (cap > 0 && fps >= cap * 0.98f) {
-         verdict = "at the cap";
-         verdictColor = GREEN;
+         d.verdict = "at the cap";
+         d.verdictTone = 0;
       } else {
          float top = Math.max(gameLoad, Math.max(renderLoad, gpuState < 0 ? 0f : gpuLoad));
          if (top >= 90f) {
             String who = top == gameLoad ? "game thread" : top == renderLoad ? "render thread" : "GPU";
-            verdict = (cap > 0 ? "below cap: " : "") + who + " bound";
+            d.verdict = (cap > 0 ? "below cap: " : "") + who + " bound";
             if (top == gameLoad && verdictMode.equals("detailed") && world) {
                String detail = v == null ? "" : v.detail; // the two biggest sub-phases, e.g. "chunk bakes 21 %, zombies 9 %"
                if (!detail.isEmpty()) {
-                  verdict += ": " + detail;
+                  d.verdict += ": " + detail;
                }
             }
-            verdictColor = AMBER;
+            d.verdictTone = 1;
          } else {
-            verdict = (cap > 0 ? "below cap, " : "") + "nothing saturated: waits or sync";
-            verdictColor = RED;
+            d.verdict = (cap > 0 ? "below cap, " : "") + "nothing saturated: waits or sync";
+            d.verdictTone = 2;
          }
       }
+      // colour-coded values (overlayFpsColor): the verdict in the fps number's tiers, as before the monochrome panel
+      d.verdictColor = !Config.OVERLAY_FPS_COLOR ? 0 : d.verdictTone == 0 ? tierGreen : d.verdictTone == 1 ? tierYellow : tierRed;
    }
 
    /**
@@ -860,7 +1063,7 @@ public final class Overlay {
     * within 10 % of it, yellow within 50 %, red further below. Uncapped, or follow-cap off: blue above
     * 300 fps, green 150-300, yellow 100-150, red under 100. Off: white like the rest of the line.
     */
-   static float[] fpsColor(float fps, int cap) {
+   static int fpsColor(float fps, int cap) {
       if (!Config.OVERLAY_FPS_COLOR) {
          return WHITE;
       }
@@ -876,7 +1079,7 @@ public final class Overlay {
    }
 
    /** A colour name from the options tab or RRGGBB hex; {@code fallback} for anything else. */
-   static float[] color(String spec, float[] fallback) {
+   static int color(String spec, int fallback) {
       if (spec == null) {
          return fallback;
       }
@@ -886,17 +1089,16 @@ public final class Overlay {
          case "yellow": return AMBER;
          case "red": return RED;
          case "white": return WHITE;
-         case "cyan": return new float[] {0.45f, 1f, 1f};
-         case "lime": return new float[] {0.7f, 1f, 0.3f};
-         case "orange": return new float[] {1f, 0.6f, 0.3f};
-         case "magenta": return new float[] {1f, 0.5f, 1f};
-         case "purple": return new float[] {0.7f, 0.5f, 1f};
+         case "cyan": return 0x73FFFFFF;
+         case "lime": return 0xB3FF4DFF;
+         case "orange": return 0xFF994DFF;
+         case "magenta": return 0xFF80FFFF;
+         case "purple": return 0xB380FFFF;
          default:
             String hex = spec.trim().startsWith("#") ? spec.trim().substring(1) : spec.trim();
             if (hex.length() == 6) {
                try {
-                  int rgb = Integer.parseInt(hex, 16);
-                  return new float[] {((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f};
+                  return Integer.parseInt(hex, 16) << 8 | 255;
                } catch (NumberFormatException ignored) {
                }
             }
@@ -913,57 +1115,92 @@ public final class Overlay {
       return sorted[Math.max(0, Math.min(sorted.length - 1, i))];
    }
 
+   // --- the face (ProfFont): rasterised on its own thread for the wanted size, then uploaded as one texture ---
+   private static int faceCell; // the cell width asked for; 0 = none yet
+   private static volatile ProfFont faceReady;
+   private static Texture faceTexture;
+   private static boolean faceMissing;
+
    /**
-    * The overlay font. {@code overlayFont=auto} (the default) follows the screen height: CodeSmall under
-    * 1000 px, CodeMedium under 1800, CodeLarge from there (4K and up), re-picked when the window changes size.
+    * {@code overlayFont}: the text size, {@code auto} (by the screen's height) or a step around it. The UIFont names of
+    * the panel before 2026-12-20 are still read.
     */
-   private static UIFont font() {
-      int screenH = Core.getInstance().getScreenHeight();
-      if (font == null || (fontAuto && screenH != fontScreenH)) {
-         fontScreenH = screenH;
-         String name = Config.OVERLAY_FONT.trim();
-         fontAuto = name.equalsIgnoreCase("auto");
-         if (fontAuto) {
-            font = screenH < 1000 ? UIFont.CodeSmall : screenH < 1800 ? UIFont.CodeMedium : UIFont.CodeLarge;
-         } else {
-            try {
-               font = UIFont.valueOf(name);
-            } catch (IllegalArgumentException e) {
-               font = UIFont.CodeMedium;
-            }
-         }
-         labelWidths.clear(); // measured in the previous font
-         steadyLeftW = 0;
-      }
-      return font;
+   private static float faceScale() {
+      return switch (Config.OVERLAY_FONT.trim().toLowerCase(java.util.Locale.ROOT)) {
+         case "small", "codesmall" -> 0.8f;
+         case "large", "codelarge" -> 1.25f;
+         case "xlarge" -> 1.5f;
+         default -> 1f;
+      };
    }
 
-   private static boolean fontAuto;
-   private static int fontScreenH;
+   /** Whether the panel's face is ready in the size this screen wants; asks for it otherwise (game thread). */
+   private static boolean face(int screenH) {
+      int cell = ProfPanel.cellFor(screenH, faceScale());
+      if (cell != faceCell) {
+         faceCell = cell;
+         Thread t = new Thread(() -> {
+            try (java.io.InputStream in = faceFile()) {
+               ProfFont f = ProfFont.forCell(in.readAllBytes(), cell);
+               if (faceCell == cell) {
+                  faceReady = f;
+               }
+            } catch (Throwable e) {
+               faceMissing = true;
+               Log.warn("overlay: the panel's font cannot be read, no panel: " + e);
+            }
+         }, "pzopt-overlay-font");
+         t.setDaemon(true);
+         t.start();
+      }
+      ProfFont f = faceReady;
+      if (f != null && f != ProfPanel.font()) {
+         TextureID id = new TextureID(ProfFont.ATLAS, ProfFont.ATLAS, 16 | 32, GL11.GL_RGBA, GL11.GL_RGBA8); // as GifTextures.ClipTexture: no pixel buffer, clamped
+         Texture old = faceTexture;
+         faceTexture = new Texture(id, "pzopt-overlay-font");
+         RenderThread.queueInvokeOnRenderContext(() -> upload(id, f.atlas, old));
+         ProfPanel.font(f);
+         laidOut = false;
+      }
+      return ProfPanel.font() != null && ProfPanel.font().cell == cell;
+   }
+
+   private static java.io.InputStream faceFile() throws java.io.IOException {
+      String rel = "ui/pzopt/fonts/MartianMono-sWdRg.ttf"; // src/media, OFL
+      java.io.File f = zombie.ZomboidFileSystem.instance.getMediaFile(rel);
+      return new java.io.FileInputStream(f != null && f.isFile() ? f : new java.io.File("media/" + rel));
+   }
+
+   /** Render thread: the coverage as white with alpha. */
+   private static void upload(TextureID id, byte[] coverage, Texture old) {
+      java.nio.ByteBuffer px = org.lwjgl.system.MemoryUtil.memAlloc(coverage.length * 4);
+      try {
+         for (int i = 0; i < coverage.length; i++) {
+            px.putInt(i * 4, 0x00FFFFFF | coverage[i] << 24);
+         }
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, Texture.lastTextureID = id.getID());
+         SpriteRenderer.ringBuffer.restoreBoundTextures = true;
+         GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, ProfFont.ATLAS, ProfFont.ATLAS, GL11.GL_RGBA, org.lwjgl.opengl.GL12.GL_UNSIGNED_INT_8_8_8_8_REV, px);
+      } finally {
+         org.lwjgl.system.MemoryUtil.memFree(px);
+      }
+      if (old != null) {
+         old.destroy();
+      }
+   }
 
    /** The toggle key with sampling off: {@link #NOTICE} in the overlay's corner for {@link #NOTICE_NS}. */
    private static void renderNotice() {
-      String[] lines = notice();
-      TextManager tm = TextManager.instance;
-      UIFont font = font();
-      int lineH = tm.getFontHeight(font);
-      int pad = 8;
-      int textW = 0;
-      for (String line : lines) {
-         textW = Math.max(textW, tm.MeasureStringX(font, line));
+      Core core = Core.getInstance();
+      if (!face(core.getScreenHeight())) {
+         if (faceMissing) {
+            TextManager.instance.DrawString(UIFont.CodeMedium, 20, 20, notice()[0] + " " + notice()[1], 1.0, 1.0, 1.0, 1.0);
+         }
+         return;
       }
-      int w = textW + pad * 2;
-      int h = lines.length * lineH + pad * 2;
-      String corner = Config.OVERLAY_CORNER;
-      int x = corner.endsWith("r") ? Core.getInstance().getScreenWidth() - w - 10 : 10;
-      int y = corner.startsWith("b") ? Core.getInstance().getScreenHeight() - h - 10 : 10;
-      SpriteRenderer.instance.renderi(null, x, y, w, h, 0f, 0f, 0f, 0.65f, null);
-      int ty = y + pad;
-      for (int i = 0; i < lines.length; i++) {
-         float[] c = i == 0 ? AMBER : WHITE;
-         tm.DrawString(font, x + pad, ty, lines[i], c[0], c[1], c[2], 1.0);
-         ty += lineH;
-      }
+      String corner = Config.OVERLAY_CORNER.trim();
+      panel.notice(notice(), corner.endsWith("r"), corner.startsWith("b"), core.getScreenWidth(), core.getScreenHeight());
+      emit(panel.list, panel.count, 0, 0);
    }
 
    private static boolean inGame() {
@@ -987,184 +1224,54 @@ public final class Overlay {
       return !"off".equalsIgnoreCase(Config.OVERLAY_FLAME.trim());
    }
 
-   /**
-    * Lays a flame graph out as boxes in fractions of the width (on the sampler thread, once per second): root at
-    * the bottom (row 0), callees above their caller, biggest first from the left, coloured by the phase they belong
-    * to (update green, render blue, lighting amber, pzopt frames magenta, the rest grey) with a per-name shade.
-    * Nodes narrower than 1/1000 of the width are dropped; at most {@code overlayFlameDepth} rows.
-    */
-   static java.util.List<FlameBox> flameBoxes(GameThreadProfile.Node root) {
-      java.util.ArrayList<FlameBox> boxes = new java.util.ArrayList<>(1024);
-      int maxDepth = Math.max(4, Config.OVERLAY_FLAME_DEPTH);
-      int[] deepest = {0};
-      placeFlame(root, 0f, 1f, 0, root.count, GameThreadProfile.C_OTHER_PUBLIC, boxes, maxDepth, deepest);
-      return boxes;
-   }
-
-   private static void placeFlame(GameThreadProfile.Node n, float x0, float x1, int depth, int total, float[] color, java.util.List<FlameBox> out, int maxDepth, int[] deepest) {
-      if (x1 - x0 < 0.001f || depth >= maxDepth) {
-         return;
-      }
-      float[] c = color;
-      switch (n.name) {
-         case "GameWindow.logic": c = GameThreadProfile.phaseColor("update"); break;
-         case "GameWindow.renderInternal": c = GameThreadProfile.phaseColor("render"); break;
-         case "LightingThread.update": c = GameThreadProfile.phaseColor("lighting"); break;
-         default:
-            if (n.name.startsWith("pzopt.")) {
-               c = GameThreadProfile.C_PZOPT;
-            }
-      }
-      int hh = n.name.hashCode();
-      float shade = 0.72f + 0.28f * ((hh & 0xff) / 255f);
-      out.add(new FlameBox(x0, x1, depth, n.name, c, shade));
-      deepest[0] = Math.max(deepest[0], depth);
-      float x = x0;
-      float span = x1 - x0;
-      for (GameThreadProfile.Node k : n.sortedKids()) {
-         float w = span * k.count / Math.max(1, n.count);
-         placeFlame(k, x, x + w, depth + 1, total, c, out, maxDepth, deepest);
-         x += w;
-      }
-   }
-
-   /** The widest left column drawn since the overlay was shown (see render). */
-   private static int steadyLeftW;
-   /** The screen size the layout was last fitted to: a change (window resize, fullscreen toggle) forgets steadyLeftW. */
-   private static int layoutScreenW, layoutScreenH;
-
-   /** The stats lines with every number at its widest, so the width does not follow the live digits. */
-   private static int statsTemplateWidth(TextManager tm, UIFont font, int fpsW) {
-      int power = Config.OVERLAY_POWER ? labelWidth(tm, font, Power.TEMPLATE) : 0;
-      if (statsShown == 0) {
-         return power;
-      }
-      String[] t = {
-            "   88.88 ms   cap 8888 fps   res 888 %",
-            "p50 88.88   p99 88.88   p99.9 888.88   max 8888.8 ms   (88888 frames / 8 s)",
-            "1%-low 8888 fps   jitter 88.88 ms   spikes >2x median 8888",
-            "GPU 888 %   game thread 888 %   render thread 888 %   process 888 % of 88 cores   machine 888 %   heap 88.8/88.8 GB",
-      };
-      int w = 0;
-      for (int i = 0; i < Math.min(statsShown, t.length); i++) {
-         w = Math.max(w, (i == 0 ? fpsW : 0) + labelWidth(tm, font, t[i]));
-      }
-      return Math.max(w, power);
-   }
-
-   /** Rows the tree reserves: the three in-game phases, each with its sub-phases, whatever the window shows. */
-   private static int treeRowsReserved() {
-      return 3 * (1 + Math.max(0, profileSubs));
-   }
-
-   /** The fixed width of a tree row: bar, a 26-character name, share, a wait share and a 44-character hint. */
-   private static int treeRowWidth(TextManager tm, UIFont font, int indent, int barW, int pctW, int pad) {
-      return indent * 2 + barW + pad + labelWidth(tm, font, "translucent floor objects x") + indent + pctW
-            + labelWidth(tm, font, "  waiting 88 %") + indent + labelWidth(tm, font, "VisibilityPolygon2$Drawer.calculateVisibilityPolygonNew 88 %");
-   }
-
-   /** {@code text} cut with "..." so it measures at most {@code maxW}; empty when even a few characters do not fit. */
-   private static String fit(TextManager tm, UIFont font, String text, int maxW) {
-      if (maxW <= 0) {
-         return "";
-      }
-      if (tm.MeasureStringX(font, text) <= maxW) {
-         return text;
-      }
-      int lo = 0, hi = text.length();
-      while (lo < hi) {
-         int mid = (lo + hi + 1) / 2;
-         if (tm.MeasureStringX(font, text.substring(0, mid) + "...") <= maxW) {
-            lo = mid;
-         } else {
-            hi = mid - 1;
-         }
-      }
-      return lo < 4 ? "" : text.substring(0, lo) + "...";
-   }
-
-   /** A section divider across the panel: a gap, a faint 1 px line, a gap; returns the y below it. */
-   private static int divider(int x, int ty, int w, int pad) {
-      quad(x + pad, ty + pad, w - pad * 2, 1, 1f, 1f, 1f, 0.3f);
-      return ty + pad * 2 + 1;
-   }
-
-   // --- the panel as a draw list: laid out at each stats refresh (or a screen / font change), replayed every frame ---
-   // Stock text is one quad per glyph and every switch between an untextured quad and the font texture starts a new
-   // sprite batch, so emit() draws all plain quads, then the live frame-graph bars, then all text: three batches
-   // instead of one per bar / label pair. The strings, their widths and their cuts (fit) only change with the stats.
-   private static float[] quads = new float[8 * 256];
-   private static int quadCount;
-   private static String[] texts = new String[256];
-   private static float[] textPos = new float[5 * 256]; // x, y, r, g, b
-   private static int textCount;
-   private static UIFont textFont;
-   private static int barsX, barsBottom, barsH, barsMax; // barsMax 0 = no frame graph
-   private static float barsScale;
+   // --- drawing the panel's list ---
    private static int laidOutW, laidOutH;
    private static boolean laidOut;
+   private static final float INV = 1f / 255f, TEXEL = 1f / ProfFont.ATLAS;
+   /** The frame graph's records: the plot (5), then two a frame. */
+   private static int[] graphList = new int[0];
 
-   private static void clearList() {
-      quadCount = 0;
-      textCount = 0;
-      barsMax = 0;
-   }
-
-   private static void quad(int x, int y, int w, int h, float r, float g, float b, float a) {
-      if ((quadCount + 1) * 8 > quads.length) {
-         quads = Arrays.copyOf(quads, quads.length * 2);
+   /** Rectangles and glyphs, one batch: every record samples the face's atlas ({@link ProfPanel#list}). */
+   private static void emit(int[] q, int count, int ox, int oy) {
+      SpriteRenderer sr = SpriteRenderer.instance;
+      Texture tex = faceTexture;
+      for (int i = 0, o = 0; i < count; i++, o += ProfPanel.STRIDE) {
+         int x0 = q[o] - ox, y0 = q[o + 1] - oy, x1 = x0 + q[o + 2], y1 = y0 + q[o + 3], c = q[o + 8];
+         float u0 = q[o + 4] * TEXEL, v0 = q[o + 5] * TEXEL, u1 = u0 + q[o + 6] * TEXEL, v1 = v0 + q[o + 7] * TEXEL;
+         sr.render(tex, x0, y0, x1, y0, x1, y1, x0, y1, u0, v0, u1, v0, u1, v1, u0, v1, (c >>> 24) * INV, (c >> 16 & 255) * INV, (c >> 8 & 255) * INV, (c & 255) * INV);
       }
-      int o = quadCount++ * 8;
-      quads[o] = x;
-      quads[o + 1] = y;
-      quads[o + 2] = w;
-      quads[o + 3] = h;
-      quads[o + 4] = r;
-      quads[o + 5] = g;
-      quads[o + 6] = b;
-      quads[o + 7] = a;
    }
 
-   private static void text(double x, double y, String s, double r, double g, double b) {
-      if (s == null || s.isEmpty()) {
+   private static void emitBars(int ox, int oy) {
+      if (panel.graphN <= 0) {
          return;
       }
-      if (textCount == texts.length) {
-         texts = Arrays.copyOf(texts, textCount * 2);
-         textPos = Arrays.copyOf(textPos, textCount * 2 * 5);
+      int need = (panel.graphN * 2 + 8) * ProfPanel.STRIDE;
+      if (graphList.length < need) {
+         graphList = new int[need];
       }
-      int o = textCount * 5;
-      texts[textCount++] = s;
-      textPos[o] = (float)x;
-      textPos[o + 1] = (float)y;
-      textPos[o + 2] = (float)r;
-      textPos[o + 3] = (float)g;
-      textPos[o + 4] = (float)b;
+      emit(graphList, panel.bars(ringFrames, graphList, ox, oy), 0, 0);
    }
 
-   /** Every frame without the panel texture: the laid-out quads, the frame-graph bars from the ring, then the text. */
-   private static void emit() {
-      SpriteRenderer sr = SpriteRenderer.instance;
-      emitQuads(sr, 0, 0);
-      emitBars(sr, 0, 0);
-      emitTexts(0, 0);
-   }
+   private static final ProfPanel.Frames ringFrames = new ProfPanel.Frames() {
+      private int at;
 
-   private static void emitQuads(SpriteRenderer sr, int ox, int oy) {
-      float[] q = quads;
-      for (int i = 0, n = quadCount * 8; i < n; i += 8) {
-         sr.renderi(null, (int)q[i] - ox, (int)q[i + 1] - oy, (int)q[i + 2], (int)q[i + 3], q[i + 4], q[i + 5], q[i + 6], q[i + 7], null);
+      @Override
+      public int count() {
+         at = head; // the render thread goes on writing: one look at it per drawing
+         return Math.min(at, RING - 64);
       }
-   }
 
-   private static void emitTexts(int ox, int oy) {
-      TextManager tm = TextManager.instance;
-      float[] p = textPos;
-      for (int i = 0; i < textCount; i++) {
-         int o = i * 5;
-         tm.DrawString(textFont, p[o] - ox, p[o + 1] - oy, texts[i], p[o + 2], p[o + 3], p[o + 4], 1.0);
+      @Override
+      public float ms(int i) {
+         return frameMs[at - i & RING - 1];
       }
-   }
+
+      @Override
+      public float gpuMs(int i) {
+         return gpuMs[at - i & RING - 1];
+      }
+   };
 
    // --- the panel texture (overlayTexture): the draw list rendered once per layout, one quad per frame ---
    // Everything but the frame-graph bars changes only at the 4 Hz stats refresh, yet as sprites it is a few thousand
@@ -1176,14 +1283,11 @@ public final class Overlay {
    private static boolean textureFailed;
    private static boolean textureValid;
    private static TextureFBO panelFbo;
-   private static int panelX, panelY, panelW, panelH;
+   private static int texH; // the texture's height: the panel's rounded up, so a row more does not make a new one
 
    /** Renders the laid-out list into the panel texture (re-created when the panel size changes); false = draw sprites. */
-   private static boolean renderToTexture() {
-      int w = panelW, h = panelH;
-      if (w <= 0 || h <= 0 || quadCount == 0) {
-         return false;
-      }
+   private static boolean renderToTexture(int screenH) {
+      int w = panel.w, h = texH = Math.max(panel.h, Math.min(screenH, (panel.h + 255) / 256 * 256));
       try {
          TextureFBO fbo = panelFbo;
          if (fbo == null || fbo.getTexture().getWidth() != w || fbo.getTexture().getHeight() != h) {
@@ -1194,18 +1298,12 @@ public final class Overlay {
             fbo = new TextureFBO(new Texture(w, h, 16), false); // blocks until the render thread made it: only when the size changes
             panelFbo = fbo;
          }
-         SpriteRenderer sr = SpriteRenderer.instance;
-         sr.drawGeneric(new PanelTarget(fbo, PanelTarget.CLEAR_ALL, 0, 0, 0, 0));
-         sr.glDoStartFrameFx(w, h, -1); // viewport 0,0,w,h and a w x h ortho projection; the end pops both
-         sr.setDefaultStyle(UIFBOStyle.instance);
-         emitQuads(sr, panelX, panelY);
-         if (graphNs > 0) {
-            emitBars(sr, panelX, panelY);
-         }
-         emitTexts(panelX, panelY);
-         sr.setDefaultStyle(TransparentStyle.instance);
-         sr.glDoEndFrameFx(-1);
-         sr.drawGeneric(new PanelTarget(fbo, PanelTarget.UNBIND, 0, 0, 0, 0));
+         intoTexture(fbo, new PanelTarget(fbo, PanelTarget.CLEAR_ALL, 0, 0, 0, 0), () -> {
+            emit(panel.list, panel.count, panel.x, panel.y);
+            if (graphNs > 0) {
+               emitBars(panel.x, panel.y);
+            }
+         });
          return true;
       } catch (Throwable t) {
          textureFailed = true;
@@ -1214,42 +1312,46 @@ public final class Overlay {
       }
    }
 
+   private static void intoTexture(TextureFBO fbo, PanelTarget clear, Runnable draw) {
+      SpriteRenderer sr = SpriteRenderer.instance;
+      sr.drawGeneric(clear);
+      sr.glDoStartFrameFx(panel.w, texH, -1); // viewport 0,0,w,h and a w x h ortho projection; the end pops both
+      sr.setDefaultStyle(UIFBOStyle.instance);
+      draw.run();
+      sr.setDefaultStyle(TransparentStyle.instance);
+      sr.glDoEndFrameFx(-1);
+      sr.drawGeneric(new PanelTarget(fbo, PanelTarget.UNBIND, 0, 0, 0, 0));
+   }
+
    /** Every frame with the panel texture: the texture (premultiplied, flipped like the stock UI buffer), then the bars. */
    private static void emitTexture() {
       SpriteRenderer sr = SpriteRenderer.instance;
       sr.setDoAdditive(true);
-      sr.renderi((Texture)panelFbo.getTexture(), panelX, panelY + panelH, panelW, -panelH, 1f, 1f, 1f, 1f, null);
+      sr.renderi((Texture)panelFbo.getTexture(), panel.x, panel.y + texH, panel.w, -texH, 1f, 1f, 1f, 1f, null);
       sr.setDoAdditive(false);
       if (graphNs == 0) {
-         emitBars(sr, 0, 0);
+         emitBars(0, 0);
       }
    }
 
    private static long lastGraphNs;
-   private static final int[] graphLineY = new int[3]; // the 1x / 2x / 3x budget lines across the graph (screen y)
 
    /**
     * Between layouts, {@code overlayGraphHz} times a second: only the graph's rectangle of the panel texture is
-    * cleared to the panel background and redrawn (budget lines, then the bars), so a frame never draws the bars itself.
+    * cleared and redrawn (the plot, then the bars), so a frame never draws the bars itself.
     */
    private static void renderGraphToTexture() {
       TextureFBO fbo = panelFbo;
-      if (barsMax <= 0 || fbo == null) {
+      if (panel.graphN <= 0 || fbo == null) {
          return;
       }
       try {
-         int rx = barsX - panelX, ry = barsBottom - barsH - panelY, rw = barsMax * 2, rh = barsH;
-         SpriteRenderer sr = SpriteRenderer.instance;
-         sr.drawGeneric(new PanelTarget(fbo, PanelTarget.CLEAR_RECT, rx, panelH - ry - rh, rw, rh)); // GL rows count from the bottom
-         sr.glDoStartFrameFx(panelW, panelH, -1);
-         sr.setDefaultStyle(UIFBOStyle.instance);
-         for (int i = 0; i < 3; i++) {
-            sr.renderi(null, rx, graphLineY[i] - panelY, rw, 1, 1f, 1f, 1f, i == 0 ? 0.7f : 0.2f, null);
-         }
-         emitBars(sr, panelX, panelY);
-         sr.setDefaultStyle(TransparentStyle.instance);
-         sr.glDoEndFrameFx(-1);
-         sr.drawGeneric(new PanelTarget(fbo, PanelTarget.UNBIND, 0, 0, 0, 0));
+         int rx = panel.graphX - panel.x, ry = panel.graphY - panel.y, rh = panel.graphH;
+         intoTexture(fbo, new PanelTarget(fbo, PanelTarget.CLEAR_RECT, rx, texH - ry - rh, panel.graphW, rh), () -> { // GL rows count from the bottom
+            int[] plot = new int[5 * ProfPanel.STRIDE];
+            emit(plot, panel.plot(plot, panel.x, panel.y), 0, 0);
+            emitBars(panel.x, panel.y);
+         });
       } catch (Throwable t) {
          textureFailed = true;
          textureValid = false;
@@ -1258,8 +1360,7 @@ public final class Overlay {
    }
 
    /**
-    * Render thread: binds the panel buffer and clears it to transparent (or only a rectangle of it to the panel's
-    * premultiplied background), or puts back the buffer that was bound. Through {@link TextureFBO#getFuncs()}, which
+    * Render thread: binds the panel buffer and clears it (or only a rectangle of it) to transparent, or puts back the buffer that was bound. Through {@link TextureFBO#getFuncs()}, which
     * picks the core / ARB / EXT entry points: macOS only has GL 2.1.
     */
    private static final class PanelTarget extends TextureDraw.GenericDrawer {
@@ -1290,348 +1391,16 @@ public final class Overlay {
          if (mode == CLEAR_RECT) {
             GL11.glEnable(GL11.GL_SCISSOR_TEST);
             GL11.glScissor(x, y, w, h);
-            GL11.glClearColor(0f, 0f, 0f, 0.65f); // the panel background as the texture holds it (premultiplied)
          } else {
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
-            GL11.glClearColor(0f, 0f, 0f, 0f);
          }
+         GL11.glClearColor(0f, 0f, 0f, 0f);
          GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
          GL11.glClearColor(0f, 0f, 0f, 1f);
          if (scissor) {
             GL11.glEnable(GL11.GL_SCISSOR_TEST);
          } else {
             GL11.glDisable(GL11.GL_SCISSOR_TEST);
-         }
-      }
-   }
-
-   /** Frame-time bars (2 px each, newest on the right) with the GPU ms as a thin blue bar inside. */
-   private static void emitBars(SpriteRenderer sr, int ox, int oy) {
-      if (barsMax <= 0) {
-         return;
-      }
-      int hd = head;
-      int bars = Math.min(barsMax, Math.min(hd, RING - 64));
-      int gx = barsX - ox;
-      int bottom = barsBottom - oy;
-      for (int i = 0; i < bars; i++) {
-         int slot = (hd - bars + i) & (RING - 1);
-         float ms = frameMs[slot];
-         int bh = Math.max(1, Math.min(barsH, (int)(ms * barsScale)));
-         float over = ms / budgetMs;
-         float r = over > 2f ? 1f : over > 1.1f ? 1f : 0.4f;
-         float g = over > 2f ? 0.3f : over > 1.1f ? 0.8f : 1f;
-         sr.renderi(null, gx + i * 2, bottom - bh, 2, bh, r, g, 0.4f, 0.9f, null);
-         float gms = gpuMs[slot];
-         if (gms > 0f) {
-            int gh = Math.max(1, Math.min(barsH, (int)(gms * barsScale)));
-            sr.renderi(null, gx + i * 2, bottom - gh, 1, gh, 0.4f, 0.6f, 1f, 0.9f, null);
-         }
-      }
-   }
-
-   private static int labelWidth(TextManager tm, UIFont font, String text) {
-      Integer w = labelWidths.get(text);
-      if (w == null) {
-         if (labelWidths.size() > 4096) {
-            labelWidths.clear();
-         }
-         w = tm.MeasureStringX(font, text);
-         labelWidths.put(text, w);
-      }
-      return w;
-   }
-
-   /** Lays the panel out into the draw list (see {@link #emit}); nothing is drawn here. */
-   private static void layout() {
-      clearList();
-      TextManager tm = TextManager.instance;
-      UIFont font = font();
-      textFont = font;
-      int lineH = tm.getFontHeight(font);
-      int pad = 8;
-      // responsive: the panel keeps inside the screen (10 px margin); a new screen size forgets the steady width
-      int screenW = Core.getInstance().getScreenWidth();
-      int screenH = Core.getInstance().getScreenHeight();
-      if (screenW != layoutScreenW || screenH != layoutScreenH) {
-         layoutScreenW = screenW;
-         layoutScreenH = screenH;
-         steadyLeftW = 0;
-      }
-      int availW = Math.max(200, screenW - 20);
-      int availH = Math.max(100, screenH - 20);
-      int maxTextW = availW - pad * 2;
-      int div = pad * 2 + 1; // a divider: a gap, the 1 px line, a gap
-      // the flame graph sits in a column to the right of everything (overlayFlame=right / right-wide, 900 / 1400 px)
-      // or under the frame graph across the panel (below). The column is reserved first, up to a third of the
-      // screen, and the left column's hints and legend are cut to the rest; under 360 px it goes below instead
-      java.util.List<FlameBox> flame = flameBoxes;
-      String fTitle = flameTitle;
-      int flameRows = flame.isEmpty() ? 0 : flameDepth;
-      int flameRowH = lineH;
-      String flamePos = Config.OVERLAY_FLAME.trim().toLowerCase(java.util.Locale.ROOT);
-      boolean flameRight = flameRows > 0 && !flamePos.equals("below");
-      int flameWant = flamePos.equals("right-wide") ? 1400 : 900;
-      if (flameRight) {
-         int reserve = Math.min(flameWant, availW / 3);
-         if (reserve < 360) {
-            flameRight = false;
-         } else {
-            maxTextW = availW - div - pad - reserve - pad * 2;
-         }
-      }
-      int graphH = lineH * 4;
-      int textW = 0;
-      int fpsW = fpsText.isEmpty() ? 0 : tm.MeasureStringX(font, fpsText);
-      for (int i = 0; i < lines.length; i++) {
-         textW = Math.max(textW, (i == 0 ? fpsW : 0) + tm.MeasureStringX(font, lines[i]));
-      }
-      textW = Math.max(textW, tm.MeasureStringX(font, verdict));
-      // the game-thread tree: header, then one row per phase / sub-phase with a bar, the name, the share, the hint
-      String header = profileHeader;
-      java.util.List<GameThreadProfile.Row> tree = profileRows;
-      int indent = tm.MeasureStringX(font, "    ");
-      int pctW = tm.MeasureStringX(font, "100 %  ");
-      int barW = Math.min(graphFrames * 2, 140);
-      String[] treeName = new String[tree.size()];
-      String[] treePct = new String[tree.size()];
-      String[] treeWait = new String[tree.size()];
-      String[] treeHint = new String[tree.size()];
-      int[] treeX = new int[tree.size()]; // x of the name relative to the panel's text start
-      if (!header.isEmpty()) {
-         textW = Math.max(textW, tm.MeasureStringX(font, header));
-      }
-      // a tree row never grows past this: the hint is cut to fit, so the panel width does not follow the names
-      int treeRowMax = Math.min(treeRowWidth(tm, font, indent, barW, pctW, pad), maxTextW);
-      for (int i = 0; i < tree.size(); i++) {
-         GameThreadProfile.Row r = tree.get(i);
-         treeName[i] = r.name;
-         treePct[i] = String.format(java.util.Locale.ROOT, "%.0f %%", r.pct);
-         treeWait[i] = r.waitPct >= 0.5f ? String.format(java.util.Locale.ROOT, "  waiting %.0f %%", r.waitPct) : "";
-         treeX[i] = indent * (r.depth + 1) + barW + pad;
-         int used = treeX[i] + tm.MeasureStringX(font, r.name) + indent + pctW + tm.MeasureStringX(font, treeWait[i]);
-         treeHint[i] = r.hint.isEmpty() ? "" : fit(tm, font, r.hint, treeRowMax - used - indent);
-      }
-      if (profileSubs >= 0) {
-         textW = Math.max(textW, treeRowMax);
-      }
-      // the frame graph gets a y-axis column (ms ticks) and an x-axis row; the flame graph the panel's width
-      String[] yTicks = new String[4]; // 0, 1x, 2x, 3x the cap budget; the unit on the top one
-      for (int i = 0; i < 4; i++) {
-         yTicks[i] = i == 0 ? "0" : String.format(java.util.Locale.ROOT, i == 3 ? "%.1f ms" : "%.1f", budgetMs * i);
-      }
-      int axisW = tm.MeasureStringX(font, yTicks[3]) + pad;
-      // a narrow screen shows fewer frames (2 px each) rather than a graph past the screen edge; under 60 none
-      int graphBars = Math.min(graphFrames, (maxTextW - axisW) / 2);
-      if (graphBars < 60) {
-         graphBars = 0;
-      }
-      int graphW = graphBars * 2;
-      int hd = head;
-      int bars = Math.min(graphBars, Math.min(hd, RING - 64));
-      float spanMs = 0f;
-      for (int i = 0; i < bars; i++) {
-         spanMs += frameMs[(hd - bars + i) & (RING - 1)];
-      }
-      // the x-axis label under the graph and the legend on a line of its own (it is long; it wraps to two lines when
-      // the graph is narrow), both measured against fixed templates so the panel does not breathe with the numbers
-      String xLabel = String.format(java.util.Locale.ROOT, "last %d frames (%.2f s), oldest to newest", bars, spanMs / 1000f);
-      String legend1 = String.format(java.util.Locale.ROOT, "bars: frame ms, green under 1.1x the %.2f ms budget, amber under 2x, red above; blue: GPU ms; line: the budget", budgetMs);
-      String legend2 = "";
-      boolean graphOn = graphBars > 0;
-      int legendW = graphOn ? tm.MeasureStringX(font, legend1) : 0;
-      int graphBlockW = axisW + graphW;
-      if (graphOn && legendW > Math.min(Math.max(graphBlockW, textW), maxTextW)) {
-         int cut = legend1.indexOf("; blue");
-         legend2 = legend1.substring(cut + 2);
-         legend1 = legend1.substring(0, cut);
-         legendW = Math.max(tm.MeasureStringX(font, legend1), tm.MeasureStringX(font, legend2));
-      }
-      if (graphOn) {
-         textW = Math.max(textW, Math.max(graphBlockW, Math.max(axisW + tm.MeasureStringX(font, "last 9999 frames (99.99 s), oldest to newest"), legendW)));
-      }
-      if (flameRows > 0 && !flameRight) {
-         textW = Math.max(textW, tm.MeasureStringX(font, fTitle));
-      }
-      // the stats lines vary by a digit or two between refreshes: measure them against widest-digit templates,
-      // and keep the widest left column seen while the overlay is visible (reset when it is toggled) so
-      // nothing shifts frame to frame; never wider than the screen (the lines are cut to fit when drawn)
-      textW = Math.min(maxTextW, Math.max(textW, statsTemplateWidth(tm, font, fpsW)));
-      int leftW = Math.max(textW, graphOn ? graphW : 0) + pad * 2;
-      if (leftW < steadyLeftW) {
-         leftW = steadyLeftW;
-      } else {
-         steadyLeftW = leftW;
-      }
-      leftW = Math.min(leftW, maxTextW + pad * 2);
-      // the flame column: what the screen has left beside the left column (at least the reserve), up to 900 / 1400 px
-      int flameColW = 0;
-      if (flameRight) {
-         flameColW = Math.min(flameWant, availW - leftW - div - pad);
-         if (flameColW < 300) {
-            flameRight = false;
-            flameColW = 0;
-         }
-      }
-      // sections separated by dividers: frame stats | game-thread tree | verdict | frame graph | flame graph (below).
-      // Too tall for the screen: fewer flame rows (down to 6), a flatter frame graph, no flame graph, no frame
-      // graph, then fewer tree rows, in that order
-      int treeRows = header.isEmpty() ? 0 : 1 + treeRowsReserved(); // header + rows, fixed once a save is loaded
-      int legendLines = legend2.isEmpty() ? 2 : 3;
-      int leftH, h;
-      while (true) {
-         leftH = pad + lines.length * lineH
-               + (treeRows == 0 ? 0 : div + treeRows * lineH)
-               + (verdict.isEmpty() ? 0 : div + lineH)
-               + (graphOn ? div + lineH / 2 + graphH + 2 + lineH * legendLines : 0)
-               + (flameRows > 0 && !flameRight ? div + lineH + flameRows * flameRowH : 0)
-               + pad;
-         int flameColH = flameRight && flameRows > 0 ? pad + lineH + flameRows * flameRowH + pad : 0;
-         h = Math.max(leftH, flameColH);
-         if (h <= availH) {
-            break;
-         }
-         boolean flameTooTall = flameRows > 0 && (!flameRight || flameColH > availH);
-         if (flameTooTall && flameRows > 6) {
-            flameRows--;
-         } else if (flameTooTall) {
-            flameRows = 0;
-         } else if (graphOn && graphH > lineH * 2) {
-            graphH = lineH * 2;
-         } else if (graphOn) {
-            graphOn = false;
-         } else if (treeRows > 1) {
-            treeRows--;
-         } else {
-            break; // the stats alone: draw what fits
-         }
-      }
-      if (leftH <= pad * 2 && flameRows == 0) {
-         return; // every element off: nothing to draw
-      }
-      if (flameRows == 0) {
-         flameRight = false;
-         flameColW = 0;
-      }
-      int flameH = flameRows > 0 ? lineH + flameRows * flameRowH : 0; // title + rows
-      int w = leftW + (flameRight ? div + flameColW + pad : 0);
-      String corner = Config.OVERLAY_CORNER;
-      int x = corner.endsWith("r") ? screenW - w - 10 : 10;
-      int y = corner.startsWith("b") ? screenH - h - 10 : 10;
-      panelX = x;
-      panelY = y;
-      panelW = w;
-      panelH = h;
-      quad(x, y, w, h, 0f, 0f, 0f, 0.65f);
-      int ty = y + pad;
-      for (int i = 0; i < lines.length; i++) {
-         int tx = x + pad;
-         if (i == 0 && fpsW > 0) {
-            text(tx, ty, fpsText, fpsColor[0], fpsColor[1], fpsColor[2]);
-            tx += fpsW;
-         }
-         text(tx, ty, fit(tm, font, lines[i], leftW - pad * 2 - (tx - x - pad)), 1.0, 1.0, 1.0);
-         ty += lineH;
-      }
-      if (!header.isEmpty()) {
-         ty = divider(x, ty, leftW, pad);
-         text(x + pad, ty, fit(tm, font, header, leftW - pad * 2), 1.0, 1.0, 1.0);
-         ty += lineH;
-      }
-      for (int i = 0; i < Math.min(tree.size(), treeRows - 1); i++) {
-         GameThreadProfile.Row r = tree.get(i);
-         float[] c = r.color;
-         int bx = x + pad + indent * (r.depth + 1);
-         // the bar: the row's share of the window on a 100 % = barW scale, its wait share in red at the left end
-         int bw = Math.max(1, Math.round(barW * r.pct / 100f));
-         quad(bx, ty + 2, bw, lineH - 4, c[0], c[1], c[2], r.depth == 0 ? 0.55f : 0.4f);
-         if (r.waitPct >= 0.5f) {
-            int ww = Math.max(1, Math.round(barW * r.waitPct / 100f));
-            quad(bx, ty + 2, ww, lineH - 4, GameThreadProfile.C_WAIT[0], GameThreadProfile.C_WAIT[1], GameThreadProfile.C_WAIT[2], 0.6f);
-         }
-         int tx = x + pad + treeX[i];
-         text(tx, ty, treeName[i], c[0], c[1], c[2]);
-         tx += tm.MeasureStringX(font, treeName[i]) + indent;
-         text(tx, ty, treePct[i], 1.0, 1.0, 1.0);
-         tx += pctW;
-         if (!treeWait[i].isEmpty()) {
-            text(tx, ty, treeWait[i], GameThreadProfile.C_WAIT[0], GameThreadProfile.C_WAIT[1], GameThreadProfile.C_WAIT[2]);
-            tx += tm.MeasureStringX(font, treeWait[i]) + indent;
-         }
-         if (!treeHint[i].isEmpty()) {
-            text(tx, ty, treeHint[i], 0.7, 0.7, 0.7);
-         }
-         ty += lineH;
-      }
-      if (!verdict.isEmpty()) {
-         ty = divider(x, ty, leftW, pad);
-         text(x + pad, ty, fit(tm, font, verdict, leftW - pad * 2), verdictColor[0], verdictColor[1], verdictColor[2]);
-         ty += lineH;
-      }
-      // frame-time bars: newest on the right, budget line at one third, 3x budget at the top;
-      // y axis = ms (ticks at 0, 1x, 2x, 3x the cap budget), x axis = the last frames in order
-      if (graphOn) {
-      ty = divider(x, ty, leftW, pad);
-      int gx = x + pad + axisW;
-      int gy = ty + lineH / 2; // room for the top tick label, which sits half a line above the graph
-      float scale = graphH / (3f * budgetMs);
-      for (int i = 0; i < 4; i++) {
-         int tickY = gy + graphH - (int)(budgetMs * i * scale);
-         quad(gx - 4, tickY, 4, 1, 1f, 1f, 1f, 0.7f);
-         if (i > 0) {
-            quad(gx, tickY, graphW, 1, 1f, 1f, 1f, i == 1 ? 0.7f : 0.2f);
-            graphLineY[i - 1] = tickY;
-         }
-         int labelY = Math.max(gy - lineH / 2, Math.min(gy + graphH - lineH / 2, tickY - lineH / 2));
-         text(gx - 6 - tm.MeasureStringX(font, yTicks[i]), labelY, yTicks[i], 0.8, 0.8, 0.8);
-      }
-      // the bars themselves move every frame: emit() draws them from the ring (see emitBars)
-      barsX = gx;
-      barsBottom = gy + graphH;
-      barsH = graphH;
-      barsMax = graphBars;
-      barsScale = scale;
-      quad(gx, gy + graphH, graphW, 1, 1f, 1f, 1f, 0.5f); // x axis
-      text(gx, gy + graphH + 2, fit(tm, font, xLabel, leftW - pad * 2 - axisW), 0.8, 0.8, 0.8);
-      ty = gy + graphH + 2 + lineH;
-      text(x + pad, ty, fit(tm, font, legend1, leftW - pad * 2), 0.7, 0.7, 0.7);
-      ty += lineH;
-      if (!legend2.isEmpty()) {
-         text(x + pad, ty, fit(tm, font, legend2, leftW - pad * 2), 0.7, 0.7, 0.7);
-         ty += lineH;
-      }
-      }
-      // flame graph: rows of boxes, root at the bottom, each box the share of its stack frame;
-      // in its own column on the right (a vertical divider between), or under the frame graph
-      if (flameRows > 0) {
-         int fx, fw;
-         if (flameRight) {
-            int vx = x + leftW + pad; // the vertical divider
-            quad(vx, y + pad, 1, h - pad * 2, 1f, 1f, 1f, 0.3f);
-            fx = vx + 1 + pad;
-            fw = flameColW;
-            ty = y + pad;
-         } else {
-            ty = divider(x, ty, leftW, pad);
-            fx = x + pad;
-            fw = leftW - pad * 2;
-         }
-         text(fx, ty, fit(tm, font, fTitle, fw), 1.0, 1.0, 1.0);
-         ty += lineH;
-         int bottom = ty + flameRows * flameRowH;
-         quad(fx, ty, fw, flameRows * flameRowH, 0f, 0f, 0f, 0.6f); // darker backing: the boxes read against the world
-         for (FlameBox b : flame) {
-            int bx = fx + Math.round(b.x0 * fw);
-            int bw = Math.round(b.x1 * fw) - Math.round(b.x0 * fw);
-            if (bw < 3 || b.depth >= flameRows) {
-               continue; // one quad per box per frame: the overlay's own cost shows up as "overlay" in the tree
-            }
-            int by = bottom - (b.depth + 1) * flameRowH;
-            float[] c = b.color;
-            quad(bx, by + 1, bw - 1, flameRowH - 2, c[0] * b.shade, c[1] * b.shade, c[2] * b.shade, 0.9f);
-            if (bw > 12 && bw >= labelWidth(tm, font, b.name) + 6) {
-               text(bx + 3, by, b.name, 0.05, 0.05, 0.05);
-            }
          }
       }
    }

@@ -147,9 +147,6 @@ public final class Power {
       return b.toString();
    }
 
-   /** The widest line {@link #overlayLine} makes, for the overlay's steady panel width. */
-   static final String TEMPLATE = "power 88.8 W on battery (whole machine): SoC 88.8 W, GPU 888 W   8.888 J/frame";
-
    private static void discover() {
       String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
       boolean linux = os.contains("linux");

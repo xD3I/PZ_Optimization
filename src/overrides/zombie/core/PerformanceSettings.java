@@ -394,6 +394,16 @@ public final class PerformanceSettings {
       return pzopt.Overlay.isSampling();
    }
 
+   // pzopt: the overlay's recorder (pzopt.OverlayRecorder), the menu's "Record frame times" row: start (after a countdown of at
+   // least delay seconds, the time to close the menu) or end a recording
+   public void togglePzoptRecording(int delay) { // pzopt: overlayRecord
+      pzopt.Overlay.toggleRecording(delay); // pzopt: overlayRecord
+   } // pzopt: overlayRecord
+
+   public boolean isPzoptRecording() { // pzopt: overlayRecord
+      return pzopt.Overlay.isRecording(); // pzopt: overlayRecord
+   } // pzopt: overlayRecord
+
    // pzopt: English text for a UI_ translation key the game's UI.json lacks (pzopt_keybinding.lua: the overlay binding's
    // row in Options > Key Bindings showed its raw key). Translator only reads fixed files from the game dir and enabled
    // mods; every loadFiles() that clears the map is followed by a Lua reload, which puts the text back. A translation

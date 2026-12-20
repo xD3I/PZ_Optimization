@@ -3103,17 +3103,26 @@ public final class Config {
    public static volatile String OVERLAY_STATS; // off | fps (the fps line) | tails (+ p99 / jitter lines) | full (+ utilization); tails by default since 2026-09-23 (overlay cost pass)
    public static volatile String OVERLAY_TREE; // the game-thread tree: off | 0 (phases only) | 3 | 5 | 8 sub-phases per phase
    public static volatile String OVERLAY_VERDICT; // off | short ("GPU bound") | detailed (+ the two biggest game-thread sub-phases)
-   public static volatile String OVERLAY_GRAPH; // the frame-time graph: off | 240 | 480 | 960 frames (2 px each)
+   public static volatile String OVERLAY_GRAPH; // the frame-time graph: off | 240 | 480 | 960 frames
    public static volatile boolean OVERLAY_POWER; // the power line: CPU / GPU / SoC / battery watts and J per frame (pzopt.Power), 2026-09-24
-   public static volatile String OVERLAY_FLAME; // the game-thread flame graph: off | right (900 px column) | right-wide (1400) | below (under the frame graph); off by default since 2026-09-23 (the heaviest element)
+   public static volatile String OVERLAY_FLAME; // the game-thread flame graph: off | right (second column) | right-wide | below (under the game-thread tree); off by default since 2026-09-23 (the heaviest element)
    public static volatile boolean OVERLAY_TEXTURE; // draw the panel into a texture at each 4 Hz refresh, one quad per frame (Overlay.renderToTexture); false = every glyph as a sprite every frame
    public static volatile int OVERLAY_REFRESH_MS; // how often the overlay's numbers, tree and texture are refreshed
    public static volatile int OVERLAY_GRAPH_HZ; // frame-graph redraws per second into the overlay texture; 0 = drawn live every frame (default: 30 Hz measured no cheaper on the Mac)
    public static volatile int OVERLAY_FLAME_DEPTH; // rows of the flame graph (frames from GameWindow.frameStep up)
    public static volatile int GAME_THREAD_PROFILE_HZ; // game-thread stack samples per second (10..1000); sampling runs when the tree, the flame graph, the detailed verdict or the frame log wants it 25 since 2026-09-23: each capture pauses the game thread ~150 us on the Mac, 1.5 % of wall at 100 Hz
-   public static volatile String OVERLAY_FONT; // auto = CodeSmall / CodeMedium / CodeLarge by screen height (Overlay.font), or a UIFont name
+   public static volatile String OVERLAY_MODS; // what each mod's Lua costs (pzopt.ModLuaLive): off | 4 | 8 | 12 | 16 | 24 mods listed, biggest first; only with mods on and the overlay shown, 2026-12-20
+   public static volatile String OVERLAY_MODS_FUNCTIONS; // the functions listed under each mod: off | 1 | 2 | 3 | 5 | 8
+   public static volatile boolean OVERLAY_MODS_FLAME; // the flame graph of the mods' Lua under their table
+   public static volatile int OVERLAY_MODS_HZ; // reads of the running Lua stack per second (100..4000), off the game thread
+   public static volatile boolean OVERLAY_THREADS; // the game's Java threads over 2 % of a core
+   public static volatile boolean OVERLAY_FPS_ONLY; // the overlay shows the fps number alone (2026-12-20); the other elements keep their settings
+   public static volatile int OVERLAY_RECORD_SECONDS; // a recording (OverlayRecorder, F8) ends after this long; 0 = when the key is pressed again (an hour at most), 2026-12-20
+   public static volatile int OVERLAY_RECORD_DELAY; // seconds between the key and the recording's start (the menu's row waits at least 5)
+   public static volatile int OVERLAY_RECORD_AUTO; // 0 = off; else a recording starts by itself this many seconds after a save is running (MangoHud's autostart_log)
+   public static volatile String OVERLAY_FONT; // text size: auto (by the screen's height) | small | medium | large | xlarge (Overlay.faceScale; the old UIFont names still work)
    public static volatile String OVERLAY_CORNER;
-   public static volatile boolean OVERLAY_FPS_COLOR; // colour the fps number (see Overlay.fpsColor)
+   public static volatile boolean OVERLAY_FPS_COLOR; // colour-coded values: the fps number (Overlay.fpsColor) and the verdict line; off = monochrome
    public static volatile boolean OVERLAY_FPS_FOLLOW_CAP; // thresholds are % of the cap when one is set; else the fixed fps ones
    public static volatile int OVERLAY_FPS_CAP_BLUE_PCT; // "at the cap": at or above this % of it
    public static volatile int OVERLAY_FPS_CAP_GREEN_PCT;
@@ -3398,9 +3407,18 @@ public final class Config {
       OVERLAY_GRAPH_HZ = integer("overlayGraphHz", 0);
       OVERLAY_FLAME_DEPTH = integer("overlayFlameDepth", 24);
       GAME_THREAD_PROFILE_HZ = integer("gameThreadProfileHz", 25);
+      OVERLAY_MODS = string("overlayMods", "8");
+      OVERLAY_MODS_FUNCTIONS = string("overlayModsFunctions", "3");
+      OVERLAY_MODS_FLAME = bool("overlayModsFlame", true);
+      OVERLAY_MODS_HZ = integer("overlayModsHz", 1000);
+      OVERLAY_THREADS = bool("overlayThreads", false);
+      OVERLAY_FPS_ONLY = bool("overlayFpsOnly", false);
+      OVERLAY_RECORD_SECONDS = integer("overlayRecordSeconds", 0);
+      OVERLAY_RECORD_DELAY = integer("overlayRecordDelay", 0);
+      OVERLAY_RECORD_AUTO = integer("overlayRecordAuto", 0);
       OVERLAY_FONT = string("overlayFont", "auto");
       OVERLAY_CORNER = string("overlayCorner", "tl");
-      OVERLAY_FPS_COLOR = bool("overlayFpsColor", true);
+      OVERLAY_FPS_COLOR = bool("overlayFpsColor", false); // off since 2026-12-20: the panel is monochrome unless asked
       OVERLAY_FPS_FOLLOW_CAP = bool("overlayFpsFollowCap", true);
       OVERLAY_FPS_CAP_BLUE_PCT = integer("overlayFpsCapBluePct", 98);
       OVERLAY_FPS_CAP_GREEN_PCT = integer("overlayFpsCapGreenPct", 90);
@@ -3475,6 +3493,7 @@ public final class Config {
    }
 
    public static final int OVERLAY_KEY = integer("overlayKey", 67); // LWJGL 2 code, 67 = F9; used when the Lua binding is absent
+   public static final int OVERLAY_RECORD_KEY = integer("overlayRecordKey", 66); // 66 = F8: starts / ends a recording when the Lua binding is absent
 
    private Config() {
    }

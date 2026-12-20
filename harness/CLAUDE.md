@@ -307,6 +307,7 @@ position and shot included, hard-linked into `<run>/save`), run B `--resume-from
 save, so Continue loads at X,Y). Submit both as queue `run` jobs, B after A. Real-save copies are a poor source: a
 player indoors, underground or at night leaves a mostly black shot (the capture is ground-level floors as last seen).
 
+`--flag record_at=<s>[,<s>...]` (bench, 2026-12-20): at each `s` seconds into the route a recording of `pzopt.OverlayRecorder` starts, as the F8 key does (a `record` mark); pin its length with `--prop overlayRecordSeconds=N`. The files go to `<Zomboid>/pzopt/recordings/`; the first recording of a session compares with the newest summary already there.
 `--flag live_set=<key>=<value>@<s>[,...]` (bench, 2026-09-25): at `s` seconds into the route the harness does what the
 PZ OPTIMIZATION screen does on a change, `UserOptions.set(key, value)`, for the live keys (Profiler and Enhancements). Give the
 run its own options file (`--vmarg -Dpzopt.userOptionsFile=/tmp/<x>.ini`, the player's `~/Zomboid/pzopt/options.ini`

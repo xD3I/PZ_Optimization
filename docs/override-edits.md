@@ -11383,3 +11383,11 @@ the two stock reverb buses, and the position of an event that comes round a corn
   `ProjectZomboid64.exe`, since the Windows depot is not on the machine) it passed every step up to the missing `PZBullet64.dll`, with `console.txt` in the
   `-cachedir=` folder, as stock does. The reporter's issue 150, two weeks later, describes a game running with `-cachedir=`.
 - Tests: `AgentLogDirTest`, `BootRepairTest`.
+
+### Performance overlay: mod Lua panel and recorder (2026-12-20): LuaJavaInvoker, MultiLuaJavaInvoker, PerformanceSettings
+
+- One method added to each, nothing of stock's changed: `pzoptName()`, `Class.method` of the Java method behind a Lua call, for the
+  labels of the mod Lua flame graph (`pzopt.ModLuaLive`). Stock has no accessor for the class.
+- `PerformanceSettings` (2026-12-20, the overlay's recorder): `togglePzoptRecording(int delay)` and `isPzoptRecording()` for the
+  menu's "Record frame times" row (`pzopt_mainscreen_menu.lua` `recordRow`), forwarding to `pzopt.Overlay.toggleRecording` /
+  `isRecording` (`pzopt.OverlayRecorder`). New methods only, every line marked `// pzopt: overlayRecord`.

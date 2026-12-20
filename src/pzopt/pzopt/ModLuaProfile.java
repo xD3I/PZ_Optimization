@@ -68,6 +68,10 @@ public final class ModLuaProfile {
    public static volatile boolean on;
    /** The sampler records (a pass is being profiled). */
    static volatile boolean recording;
+   /** The performance overlay's mod panel reads the labels and the call counts (ModLuaLive); independent of a recorded pass. */
+   private static volatile boolean live;
+   private static int liveFrames; // game frames while live: the age of a cached UI function (uiExit)
+   private static IdentityHashMap<Prototype, int[]> liveCalls = new IdentityHashMap<>();
    static int hz = 2000;
    /** The Lua thread whose frames are sampled (tests point it at their own). */
    static Supplier<KahluaThread> threadSource = () -> zombie.Lua.LuaManager.thread;
@@ -148,13 +152,7 @@ public final class ModLuaProfile {
       stopNs = 0;
       frameStart[0] = startNs;
       frame = 0;
-      List<String> patchers = List.of();
-      try {
-         patchers = ModCompat.patchers("zombie/Lua/Event.trigger", "zombie/ui/UIElement.render", "zombie/ui/UIElement.update");
-      } catch (Throwable t) {
-         // no scan: count
-      }
-      countingOff = patchers.isEmpty() ? "" : String.join(", ", patchers) + " patches the hooked methods";
+      countingOff = patched();
       recording = true;
       on = countingOff.isEmpty();
       int gen = ++generation;
@@ -162,6 +160,60 @@ public final class ModLuaProfile {
       sampler.setDaemon(true);
       sampler.start();
       Log.info("mod lua profile: recording at " + hz + " Hz" + (on ? "" : "; calls not counted (" + countingOff + ")"));
+   }
+
+   /** "" or why the hooks stay off: a Java mod patches one of the hooked methods. */
+   private static String patched() {
+      List<String> patchers = List.of();
+      try {
+         patchers = ModCompat.patchers("zombie/Lua/Event.trigger", "zombie/ui/UIElement.render", "zombie/ui/UIElement.update");
+      } catch (Throwable t) {
+         // no scan: count
+      }
+      return patchers.isEmpty() ? "" : String.join(", ", patchers) + " patches the hooked methods";
+   }
+
+   /** The overlay's mod panel opens or closes (game thread): the hooks name the events and count the calls for it. */
+   static synchronized void live(boolean want) {
+      if (live == want) {
+         return;
+      }
+      live = want;
+      liveCalls = new IdentityHashMap<>();
+      if (want && !recording) {
+         game = Thread.currentThread();
+         depth = 0;
+         uiFns.clear();
+      }
+      on = (recording || want) && patched().isEmpty();
+      if (!on) {
+         depth = 0;
+      }
+   }
+
+   /** Once a game frame while the mod panel is open (game thread, no Lua running). */
+   static void liveFrame() {
+      liveFrames++;
+      if (!recording) {
+         depth = 0; // a label left by a call that threw past its exit hook
+         if (liveFrames % 3600 == 0) {
+            uiFns.clear(); // keyed by UI element: let closed windows go
+         }
+      }
+   }
+
+   /** The calls counted since the last take, per function (game thread; the caller owns the map). */
+   static IdentityHashMap<Prototype, int[]> takeLiveCalls() {
+      IdentityHashMap<Prototype, int[]> m = liveCalls;
+      liveCalls = new IdentityHashMap<>();
+      return m;
+   }
+
+   /** The event or UI call the game thread is in, for a sample whose outermost Lua function is {@code entry} (any thread, racy). */
+   static String label(Prototype entry) {
+      int d = depth;
+      String label = d > 0 ? labels[Math.min(d, labels.length) - 1] : null;
+      return label == null ? CALL : label == UI ? uiLabel(entry.name) : label;
    }
 
    /** Route end: the hooks off, the sampler joined, the results computed (kept for {@link #write} / {@link #summary}). */
@@ -172,6 +224,7 @@ public final class ModLuaProfile {
       on = false;
       recording = false;
       stopNs = System.nanoTime();
+      boolean overlay = live;
       Thread s = sampler;
       sampler = null;
       if (s != null) {
@@ -187,6 +240,10 @@ public final class ModLuaProfile {
       } catch (Throwable t) {
          Log.warn("mod lua profile: could not compute the results: " + t);
          last = null;
+      }
+      if (overlay) { // the mod panel is open: its labels go on
+         uiFns.clear();
+         on = countingOff.isEmpty();
       }
       return last;
    }
@@ -256,7 +313,7 @@ public final class ModLuaProfile {
          return;
       }
       UiFns u = uiFns.get(element);
-      int f = frame;
+      int f = recording ? frame : liveFrames;
       if (u == null || f - u.stamp[kind] > 300 || u.stamp[kind] < 0) { // looked up again now and then: a mod may swap it
          if (u == null) {
             if (uiFns.size() > 20000) {
@@ -290,6 +347,16 @@ public final class ModLuaProfile {
    private static void count(Prototype p, String label) {
       if (p == null) {
          return;
+      }
+      if (live) {
+         int[] n = liveCalls.get(p);
+         if (n == null) {
+            liveCalls.put(p, n = new int[1]);
+         }
+         n[0]++;
+         if (!recording) {
+            return;
+         }
       }
       hookCalls++;
       Calls c = calls.get(p);
@@ -432,14 +499,7 @@ public final class ModLuaProfile {
       if (self == null) {
          return;
       }
-      int d = depth;
-      String label = d > 0 ? labels[Math.min(d, labels.length) - 1] : null;
-      if (label == null) {
-         label = CALL;
-      } else if (label == UI) {
-         label = uiLabel(entry.name);
-      }
-      record(f, self, seen, nSeen, label, w);
+      record(f, self, seen, nSeen, label(entry), w);
    }
 
    private static void record(int f, Prototype self, Prototype[] stack, int n, String label, long w) {

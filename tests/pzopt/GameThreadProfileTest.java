@@ -89,11 +89,17 @@ public class GameThreadProfileTest {
       Check.check(folded.equals("GameWindow.frameStep;GameWindow.renderInternal;FBORenderCell.pzoptBakeTrees;pzopt.TreeBake.rect"), "fold: " + folded);
       Check.check(GameThreadProfile.fold(stack("java.lang.Thread.sleep", "zombie.MainThread.run")).equals("MainThread.run"), "fold outside the frame keeps the thread root");
 
-      // colours: stable per name, phases fixed, palette entries readable (not too dark)
-      Check.check(java.util.Arrays.equals(GameThreadProfile.nameColor("chunk bakes"), GameThreadProfile.nameColor("chunk bakes")), "stable colour");
-      Check.check(GameThreadProfile.phaseColor("render") != GameThreadProfile.phaseColor("update"), "phase colours differ");
-      float[] c = GameThreadProfile.nameColor("zombies");
-      Check.check(c.length == 3 && (c[0] + c[1] + c[2]) > 1.2f, "readable colour: " + java.util.Arrays.toString(c));
+      // the flame graph's boxes: fractions of the width, callees above, our own frames in their own tone
+      GameThreadProfile.Node root = new GameThreadProfile.Node("game thread");
+      root.count = 10;
+      GameThreadProfile.Node logic = root.kid("GameWindow.logic");
+      logic.count = 4;
+      logic.kid("pzopt.AnimBatch.run").count = 1;
+      root.kid("GameWindow.renderInternal").count = 6;
+      java.util.List<ProfPanel.Box> boxes = GameThreadProfile.boxes(root);
+      Check.check(boxes.size() == 4 && boxes.get(0).tone == ProfPanel.T_ROOT, "boxes: " + boxes.size());
+      Check.check(boxes.get(1).name.equals("GameWindow.renderInternal") && boxes.get(1).x1 == 0.6f, "biggest first from the left");
+      Check.check(boxes.get(3).depth == 2 && boxes.get(3).tone == ProfPanel.T_PZOPT && boxes.get(2).tone == ProfPanel.T_UPDATE, "depths and tones");
 
       // one JMX stack sample of a busy thread: the sampler's per-sample cost stays far below a frame
       Thread busy = new Thread(() -> {

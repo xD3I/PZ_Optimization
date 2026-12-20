@@ -903,7 +903,7 @@ local SETUP_OPTIONS = {
     -- (2026-10-21, maintainer) BenchPlan.configPins: the overlay with every element at its fullest during the passes
     { id = "profiler", title = "Show the full performance overlay during passes", default = false,
       desc = "The Profiler's performance overlay on screen while the scenes run, every part of it: frame statistics, the "
-          .. "game-thread tree, the verdict, the frame-time graph and the flame graph. To watch what the game does as it "
+          .. "game-thread tree, the verdict, the frame-time graph, the flame graph and, with mods, what each costs. To watch what the game does as it "
           .. "happens; it costs frames itself, so the scores come out a little lower (the setup records it). The stock "
           .. "game's passes run without PZ Optimization and so without it." },
 }

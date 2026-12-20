@@ -182,6 +182,8 @@ public final class Harness {
     * key with --prop (a pinned key wins over the file).
     */
    private static final java.util.ArrayList<String[]> liveSets = new java.util.ArrayList<>();
+   /** record_at rig (2026-12-20, the recorder's showcase): seconds into the route at which a recording starts, as the F8 key does. */
+   private static final java.util.ArrayList<Float> recordAts = new java.util.ArrayList<>();
    /** window_states rig (2026-12-17): {state, seconds into the route} for the window find=window stands in front of. */
    private static final java.util.ArrayList<String[]> windowStates = new java.util.ArrayList<>();
    static zombie.iso.objects.IsoWindow foundWindow;
@@ -369,6 +371,11 @@ public final class Harness {
             int at = item.indexOf('@');
             if (at > 0) {
                windowStates.add(new String[] {item.substring(0, at).trim(), item.substring(at + 1).trim()});
+            }
+         }
+         for (String item : HarnessFlags.get("record_at", "").split(",")) { // record_at=<s>,... (OverlayRecorder)
+            if (!item.isBlank()) {
+               recordAts.add(Float.parseFloat(item.trim()));
             }
          }
          for (String item : HarnessFlags.get("live_set", "").split(",")) { // live_set=<key>=<value>@<s>,...
@@ -944,6 +951,15 @@ public final class Harness {
                if (ws != null && (nowNs - runStartNs) / 1e9 >= Double.parseDouble(ws[1])) {
                   windowStates.set(i, null);
                   windowState(ws[0], (nowNs - runStartNs) / 1e9);
+               }
+            }
+            for (int i = 0; i < recordAts.size(); i++) {
+               Float ra = recordAts.get(i);
+               if (ra != null && (nowNs - runStartNs) / 1e9 >= ra) {
+                  recordAts.set(i, null);
+                  Stats.mark("record");
+                  Log.info(String.format(java.util.Locale.ROOT, "harness: record_at t=%.1fs", (nowNs - runStartNs) / 1e9));
+                  Overlay.toggleRecording(0); // overlayRecordSeconds ends it
                }
             }
             for (int i = 0; i < liveSets.size(); i++) {

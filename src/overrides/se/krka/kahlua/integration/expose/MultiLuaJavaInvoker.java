@@ -248,4 +248,9 @@ public class MultiLuaJavaInvoker implements JavaFunction {
    public String toString() {
       return this.getMethodName();
    }
+
+   /** pzopt: overlayMods, the overloads' common name for the mod Lua flame graph (pzopt.ModLuaLive). */
+   public String pzoptName() { // pzopt: overlayMods
+      return this.invokers.isEmpty() ? "Java" : this.invokers.get(0).pzoptName(); // pzopt: overlayMods
+   } // pzopt: overlayMods
 }

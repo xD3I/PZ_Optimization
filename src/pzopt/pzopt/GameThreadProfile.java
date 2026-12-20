@@ -524,68 +524,14 @@ public final class GameThreadProfile {
       final float waitPct;
       /** The biggest hot methods under this row, e.g. {@code "FBORenderCell.renderOneLevel 3 %"}; may be empty. */
       final String hint;
-      final float[] color;
 
-      Row(int depth, String name, float pct, float waitPct, String hint, float[] color) {
+      Row(int depth, String name, float pct, float waitPct, String hint) {
          this.depth = depth;
          this.name = name;
          this.pct = pct;
          this.waitPct = waitPct;
          this.hint = hint;
-         this.color = color;
       }
-   }
-
-   /** Phase colours; sub-phases get a stable colour from their name ({@link #nameColor}). */
-   private static final float[] C_RENDER = {0.55f, 0.75f, 1f};
-   private static final float[] C_UPDATE = {0.55f, 1f, 0.6f};
-   private static final float[] C_LIGHTING = {1f, 0.85f, 0.4f};
-   private static final float[] C_OTHER = {0.75f, 0.75f, 0.75f};
-   static final float[] C_WAIT = {1f, 0.5f, 0.5f};
-   static final float[] C_PZOPT = {1f, 0.55f, 1f};
-   static final float[] C_OTHER_PUBLIC = C_OTHER;
-   /** Twelve distinct hues for the sub-phase names, evenly spread, light enough to read on the dark panel. */
-   private static final float[][] PALETTE = new float[12][];
-   static {
-      for (int i = 0; i < PALETTE.length; i++) {
-         PALETTE[i] = hsl(i * 360f / PALETTE.length, 0.85f, 0.7f);
-      }
-   }
-
-   static float[] phaseColor(String phase) {
-      switch (phase) {
-         case "render": return C_RENDER;
-         case "update": return C_UPDATE;
-         case "lighting": return C_LIGHTING;
-         default: return C_OTHER;
-      }
-   }
-
-   /** A stable colour per sub-phase name, so "chunk bakes" looks the same every frame and every run. */
-   static float[] nameColor(String name) {
-      int h = 0;
-      for (int i = 0; i < name.length(); i++) {
-         h = h * 31 + name.charAt(i);
-      }
-      h ^= h >>> 15;
-      h *= 0x2c1b3c6d;
-      h ^= h >>> 12;
-      return PALETTE[Math.floorMod(h, PALETTE.length)];
-   }
-
-   private static float[] hsl(float h, float s, float l) {
-      float c = (1f - Math.abs(2f * l - 1f)) * s;
-      float hp = (h % 360f) / 60f;
-      float x = c * (1f - Math.abs(hp % 2f - 1f));
-      float r, g, b;
-      if (hp < 1) { r = c; g = x; b = 0; }
-      else if (hp < 2) { r = x; g = c; b = 0; }
-      else if (hp < 3) { r = 0; g = c; b = x; }
-      else if (hp < 4) { r = 0; g = x; b = c; }
-      else if (hp < 5) { r = x; g = 0; b = c; }
-      else { r = c; g = 0; b = x; }
-      float m = l - c / 2f;
-      return new float[] {r + m, g + m, b + m};
    }
 
    private static String pct(int count, int total) {
@@ -622,7 +568,7 @@ public final class GameThreadProfile {
          for (Map.Entry<String, int[]> x : under(w, "w:" + phase + '/')) {
             phaseWaits += x.getValue()[0];
          }
-         rows.add(new Row(0, phase, 100f * p.getValue()[0] / total, 100f * phaseWaits / total, "", phaseColor(phase)));
+         rows.add(new Row(0, phase, 100f * p.getValue()[0] / total, 100f * phaseWaits / total, ""));
          int shown = 0;
          for (Map.Entry<String, int[]> s : under(w, "s:" + phase + '/')) {
             if (shown >= maxSubs || 100 * s.getValue()[0] < total) {
@@ -642,28 +588,28 @@ public final class GameThreadProfile {
                hint.append(hots == 0 ? "" : "  ").append(shortHot(l.getKey())).append(' ').append(pct(l.getValue()[0], total));
                hots++;
             }
-            rows.add(new Row(1, sub, 100f * s.getValue()[0] / total, 100f * waits / total, hint.toString(), nameColor(sub)));
+            rows.add(new Row(1, sub, 100f * s.getValue()[0] / total, 100f * waits / total, hint.toString()));
             shown++;
          }
       }
       return rows;
    }
 
-   /** The overlay's header line for the tree, e.g. {@code "game thread (502 stacks / 5 s)   waiting 24 %"}; empty without data. */
-   static String header() {
+   /** Stacks in the window and the share of them that were waits, in per cent; null without data. */
+   static float[] header() {
       if (!enabled() || sampler == null) {
-         return "";
+         return null;
       }
       int[] n = new int[1];
       Map<String, int[]> w = window(n);
       if (n[0] == 0) {
-         return "";
+         return null;
       }
       int waits = 0;
       for (Map.Entry<String, int[]> e : under(w, "w:")) {
          waits += e.getValue()[0];
       }
-      return "game thread (" + n[0] + " stacks / " + WINDOW_SECONDS + " s), most time first   waiting " + pct(waits, n[0]);
+      return new float[] {n[0], 100f * waits / n[0]};
    }
 
    /** The two biggest sub-phases for the verdict line, e.g. {@code "chunk bakes 21 %, zombies 9 %"}; empty without data. */
@@ -742,18 +688,18 @@ public final class GameThreadProfile {
     * thread at the overlay's 4 Hz refresh. The overlay reads the latest one.
     */
    static final class View {
-      final String header;
+      final int stacks;
+      final float waitPct;
       final List<Row> rows;
       final String detail;
-      final Node flame;
-      final List<Overlay.FlameBox> flameBoxes;
+      final List<ProfPanel.Box> flame;
 
-      View(String header, List<Row> rows, String detail, Node flame, List<Overlay.FlameBox> flameBoxes) {
-         this.header = header;
+      View(float[] header, List<Row> rows, String detail, List<ProfPanel.Box> flame) {
+         this.stacks = header == null ? 0 : (int)header[0];
+         this.waitPct = header == null ? 0f : header[1];
          this.rows = rows;
          this.detail = detail;
          this.flame = flame;
-         this.flameBoxes = flameBoxes;
       }
    }
 
@@ -768,10 +714,40 @@ public final class GameThreadProfile {
       try {
          int subs = Overlay.treeSubsConfigured();
          Node root = Overlay.flameConfigured() ? flame() : null;
-         view = new View(subs < 0 ? "" : header(), subs < 0 ? List.of() : tree(subs, Overlay.treeHotConfigured()), verdictDetail(),
-               root, root == null ? List.of() : Overlay.flameBoxes(root));
+         view = new View(subs < 0 ? null : header(), subs < 0 ? List.of() : tree(subs, Overlay.treeHotConfigured()), verdictDetail(),
+               root == null ? List.of() : boxes(root));
       } catch (Throwable t) {
          Log.warn("game-thread profile: overlay view failed: " + t);
+      }
+   }
+
+   /**
+    * The flame graph as boxes in fractions of its width: the root at depth 0, callees above their caller, biggest first
+    * from the left, in the grey of the phase they belong to (our own frames white). Boxes narrower than 1/1000 of the
+    * width are dropped; at most {@code overlayFlameDepth} rows.
+    */
+   static List<ProfPanel.Box> boxes(Node root) {
+      ArrayList<ProfPanel.Box> out = new ArrayList<>(1024);
+      place(root, 0f, 1f, 0, ProfPanel.T_OTHER, Math.max(4, Config.OVERLAY_FLAME_DEPTH), out);
+      return out;
+   }
+
+   private static void place(Node n, float x0, float x1, int depth, int tone, int maxDepth, List<ProfPanel.Box> out) {
+      if (x1 - x0 < 0.001f || depth >= maxDepth) {
+         return;
+      }
+      int t = switch (n.name) {
+         case "GameWindow.logic" -> ProfPanel.T_UPDATE;
+         case "GameWindow.renderInternal" -> ProfPanel.T_RENDER;
+         case "LightingThread.update" -> ProfPanel.T_LIGHTING;
+         default -> n.name.startsWith("pzopt.") ? ProfPanel.T_PZOPT : tone;
+      };
+      out.add(new ProfPanel.Box(x0, x1, depth, n.name, depth == 0 ? ProfPanel.T_ROOT : t));
+      float x = x0;
+      for (Node k : n.sortedKids()) {
+         float w = (x1 - x0) * k.count / Math.max(1, n.count);
+         place(k, x, x + w, depth + 1, t, maxDepth, out);
+         x += w;
       }
    }
 

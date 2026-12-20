@@ -414,6 +414,8 @@ public final class BenchPlan {
          m.put("overlayVerdict", "detailed");
          m.put("overlayGraph", "240");
          m.put("overlayFlame", "right");
+         m.put("overlayMods", "12");
+         m.put("overlayModsFlame", "true");
       }
       return m;
    }
