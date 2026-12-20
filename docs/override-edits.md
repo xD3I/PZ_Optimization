@@ -5702,7 +5702,8 @@ Keys `uiProfile` (on in instrumented runs), `uiRetained`, `uiRetainedChildren`, 
   each system's time.
 - `hotsaveWarmup`: `GameLoadingState`'s loader calls `pzopt.HotsaveWarmup.run()` right after `IsoWorld.instance.init()`
   (map_meta's grid part, zones and animal zones serialised three times into a private buffer, so the first hot save of
-  the session runs compiled code).
+  the session runs compiled code). The private buffer keeps its 16 MiB minimum and follows larger
+  `SliceY.SliceBuffer` capacities so maps that enlarge the save buffer can finish the warm-up.
 
 ### zombie.worldMap.WorldMapVisited (new override)
 
