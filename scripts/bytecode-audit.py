@@ -25,6 +25,10 @@ Usage: scripts/bytecode-audit.py [--classes build/classes] [--stock build/stock]
 Exit 0 = every unedited method matches; 1 = mismatches (listed with the fingerprint difference).
 The allow file lists `Class#method(args)` entries (one per line, `#` comments after two spaces) that were checked by
 hand and differ for a benign reason; each needs a reason.
+
+The work is done by tools/native/pzaudit.cpp, which reads the class files itself; without a C++ compiler (or with
+PZOPT_NO_NATIVE=1) this file does it through javap. A rule changed here has to change there too: tests/native/parity.py
+compares the fingerprints of both.
 """
 import argparse
 import collections
@@ -34,6 +38,8 @@ import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "tools", "native"))
+import pznative  # noqa: E402
 
 KEEP_OPS = set("""
 iadd ladd fadd dadd isub lsub fsub dsub imul lmul fmul dmul idiv ldiv fdiv ddiv irem lrem frem drem
@@ -237,6 +243,14 @@ def main():
     ap.add_argument("-v", action="store_true", help="also list the edited / added methods skipped")
     ap.add_argument("only", nargs="*", help="class names (zombie.iso.IsoChunk) to audit; default all")
     a = ap.parse_args()
+
+    native = pznative.tool("pzaudit")
+    if native:
+        r = subprocess.run([native, "--classes", a.classes, "--stock", a.stock, "--src", a.src, "--allow", a.allow]
+                           + (["-v"] if a.v else []) + a.only)
+        if r.returncode in (0, 1):
+            return r.returncode
+        print(f"pzaudit failed ({r.returncode}), auditing through javap", file=sys.stderr)
 
     allow = set()
     if os.path.exists(a.allow):

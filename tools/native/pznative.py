@@ -1,0 +1,78 @@
+"""Builds and finds the native tools of this directory (asm and C++), on first use, per machine.
+
+    lib("px")        ctypes library of px_kernels.S + px_driver.c (x86-64 with AVX2 only)
+    tool("pzmap")    path of the compiled pzmap.cpp
+
+Both return None when the machine cannot have it (another CPU, no compiler, a failed compile, PZOPT_NO_NATIVE=1); the
+caller then runs its Python path, which computes the same result (tests/native/parity.py compares the two). The
+outputs live in build/native-tools/, named by the hash of the sources and flags, so a changed source is rebuilt and
+two sessions building at once each finish a file of their own and rename it into place.
+"""
+import ctypes
+import hashlib
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE.parent.parent / "build" / "native-tools"
+LIBS = {"px": ["px_kernels.S", "px_driver.c"]}
+CFLAGS = ["-O2", "-Wall", "-Wextra"]
+_cache = {}
+
+
+def _build(name, sources, shared):
+    if os.environ.get("PZOPT_NO_NATIVE") == "1" or os.name == "nt":
+        return None
+    cxx = any(s.endswith(".cpp") for s in sources)
+    cc = shutil.which("g++" if cxx else "gcc") or shutil.which("clang++" if cxx else "clang")
+    flags = CFLAGS + (["-std=c++20"] if cxx else []) + (["-shared", "-fPIC"] if shared else []) + ["-pthread"]
+    h = hashlib.sha256(" ".join(flags + [platform.machine()]).encode())
+    for s in sources:
+        h.update((HERE / s).read_bytes())
+    out = OUT / f"{name}-{h.hexdigest()[:16]}{'.so' if shared else ''}"
+    if out.exists():
+        return out
+    if not cc:
+        return None
+    tmp = None
+    try:
+        OUT.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=OUT, prefix=name + ".")
+        os.close(fd)
+        r = subprocess.run([cc, *flags, "-o", tmp, *(str(HERE / s) for s in sources)], capture_output=True, text=True)
+        if r.returncode != 0:
+            print(f"native {name}: compile failed, using Python\n{r.stderr[:2000]}", file=sys.stderr)
+            return None
+        os.chmod(tmp, 0o755)
+        os.replace(tmp, out)
+        tmp = None
+    except OSError as e:
+        print(f"native {name}: {e}, using Python", file=sys.stderr)
+        return None
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
+    for old in OUT.glob(f"{name}-*"):  # builds of older sources
+        if old != out:
+            old.unlink(missing_ok=True)
+    return out
+
+
+def tool(name):
+    if name not in _cache:
+        _cache[name] = _build(name, [name + ".cpp"], False)
+    return _cache[name]
+
+
+def lib(name):
+    if name not in _cache:
+        so = None
+        if sys.platform.startswith("linux") and platform.machine() == "x86_64":
+            so = _build(name, LIBS[name], True)
+        _cache[name] = ctypes.CDLL(str(so)) if so else None
+    return _cache[name]

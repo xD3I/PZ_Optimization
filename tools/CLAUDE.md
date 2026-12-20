@@ -10,3 +10,21 @@ Standalone Java programs, compiled ad hoc (not part of `scripts/build.sh`).
 | `GlfwSwapProbe.java` | tests overlay hooks (MangoHud preload, swap hand-off) in seconds using the game's own LWJGL, without launching the game. MangoHud ignores processes named `java`, so run it under a copied JDK launcher (`/tmp/pjdk/bin/pzprobe` pattern) |
 | `ShaderRegs.java` | compiles a vertex + fragment shader pair in a hidden GLFW window (compile only) and prints the fragment program's register use from NVIDIA's program binary (`TEMP R0..Rn` of its assembly): `java -cp "<game>/*" tools/ShaderRegs.java <vert> <frag>... [--dump dir]`; pairs with `devSwayDumpDir` (foliage sway's twins) |
 | `StaticAudit.java` | static-state audit of the recalc classes (`docs/recalc-static-audit.md`) |
+| `native/` | asm and C++ behind the slow Python tools (2026-12-20), see below |
+
+## tools/native/ (2026-12-20)
+
+The heavy loops of the Python tools. The Python scripts stay the commands to run: they build the source on first use
+(`pznative.py`, into `build/native-tools/`, named by the source's hash) and fall back to their own Python when there is no
+compiler, on another CPU (asm: x86-64 with AVX2, so never on the Mac) or with `PZOPT_NO_NATIVE=1`.
+
+| Source | Used by | Measured on the desktop, old -> new |
+|---|---|---|
+| `px_kernels.S` (asm) + `px_driver.c` | `harness/pxkern.py`: flicker, region-flicker, stairs-flicker, parity-judge, transient-crops, voxel-judge | `flicker.py` on 4 s of 5K: 9.3 -> 5.4 s, 4.4 -> 1.4 GB (the rest is ffmpeg's decode) |
+| `pzaudit.cpp` | `scripts/bytecode-audit.py` (the build's gate; reads class files, no `javap`) | see `scripts/CLAUDE.md` |
+| `pzmethods.cpp` | `scripts/override-methods.py` | see `scripts/CLAUDE.md` |
+| `pzmap.cpp` | `harness/props/findtile.py`, `harness/roofs/area.py find`, `covered.py`, `census.py` | whole-map `findtile.py` 14.6 -> 0.08 s; a census of all 4,065 cells 1.2 s in 60 MB |
+| `pzsections.cpp` | `harness/frame-causes.py` | 1.2 -> 0.25 s |
+
+A rule lives twice (Python and native): change both, then `tests/native/parity.py [px] [audit] [methods] [map] [sections]`
+compares their outputs (parts are independent; `--class-dir`, `--cells`, `--run` give it real data).

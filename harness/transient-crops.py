@@ -71,7 +71,7 @@ def main(argv):
     cy, cx = cell_index(cell)
     video = video_of(spec)
     s, e = window if window else active_window(video, seconds)
-    f = read_frames(str(video), s, e, scale, fps=FPS).astype(np.int16)
+    f = read_frames(str(video), s, e, scale, fps=FPS)
     n, h, w = f.shape
     gh, gw = h // GRID, w // GRID
     tr = transients(f, 32, 3)[:, cy * gh:(cy + 1) * gh, cx * gw:(cx + 1) * gw]

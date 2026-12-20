@@ -87,7 +87,7 @@ def main():
     ap.add_argument("--sheet")
     a = ap.parse_args()
     names = []
-    for f in sorted(__import__("glob").glob(os.path.join(tiles.GAME, "media", "*.tiles"))):
+    for f in tiles.files():
         for n, p in tiles.read(f):
             if "IsMirror" in p and p.get("Facing") in ("S", "E") and n not in names:
                 names.append(n)

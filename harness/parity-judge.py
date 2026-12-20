@@ -83,9 +83,10 @@ def cell_name(cy, cx):
 
 
 def measure(path, start, end, scale):
-    f = read_frames(str(path), start, end, scale, fps=FPS).astype(np.int16)
-    n, h, w = f.shape
+    f = read_frames(str(path), start, end, scale, fps=FPS)
     tr = transients(f, 32, 3)
+    f = f.astype(np.int16)
+    n, h, w = f.shape
     per_frame = tr.sum(axis=(1, 2))
     gh, gw = h // GRID, w // GRID
     cells = tr[:, :gh * GRID, :gw * GRID].reshape(n, GRID, gh, GRID, gw).sum(axis=(2, 4)).sum(axis=0)

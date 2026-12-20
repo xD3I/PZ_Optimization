@@ -16,6 +16,8 @@ import sys
 
 import numpy as np
 
+from pxkern import frame_stats, transients  # noqa: F401  (transients: imported from here by the judges)
+
 
 def read_frames(path, start, end, width, fps=None):
     """Grayscale frames of [start, end) at `width`; fps resamples a variable-rate capture to a
@@ -28,27 +30,6 @@ def read_frames(path, start, end, width, fps=None):
     ]
     raw = subprocess.run(cmd, check=True, capture_output=True).stdout
     return np.frombuffer(raw, dtype=np.uint8).reshape(-1, height, width)
-
-
-def transients(f, t, K):
-    """Boolean (n, h, w): pixel changed by >= t at frame i and returned within K frames."""
-    n = f.shape[0]
-    # transient at frame i (1 <= i <= n-1-K): |f[i]-f[i-1]| >= t and, for some k in 1..K,
-    # |f[i+k]-f[i-1]| < t/2 while every frame between i and i+k-1 stays away from f[i-1]
-    trans = np.zeros(f.shape, dtype=bool)
-    for i in range(1, n - K):
-        base = f[i - 1]
-        changed = np.abs(f[i] - base) >= t
-        if not changed.any():
-            continue
-        away = changed.copy()
-        hit = np.zeros_like(changed)
-        for k in range(1, K + 1):
-            back = np.abs(f[i + k] - base) < t // 2
-            hit |= away & back
-            away &= ~back & (np.abs(f[i + k] - base) >= t)
-        trans[i] = hit
-    return trans
 
 
 def main():
@@ -65,7 +46,7 @@ def main():
     ap.add_argument("--heat", help="write a heat-map PNG (frame of the stretch with transients in red)")
     args = ap.parse_args()
 
-    f = read_frames(args.video, args.start, args.end, args.scale).astype(np.int16)
+    f = read_frames(args.video, args.start, args.end, args.scale)
     n, h, w = f.shape
     print(f"{n} frames {w}x{h} from {args.start}s to {args.end}s, thresh {args.thresh}, maxk {args.maxk}")
     if n < args.maxk + 2:
@@ -73,8 +54,8 @@ def main():
     t = args.thresh
     K = args.maxk
     trans = transients(f, t, K)
-    per_frame = trans.sum(axis=(1, 2))
-    change = (np.abs(f[1:] - f[:-1]) >= t).sum(axis=(1, 2))
+    g = args.grid
+    per_frame, change, cells = frame_stats(f, trans, g, t)
     step = int(args.fps)
     print("sec   transient px/frame (mean, max)   changing px/frame (mean)")
     for s in range(0, n - 1, step):
@@ -83,9 +64,7 @@ def main():
         print(f"{args.start + s / args.fps:5.1f}  {tg.mean():9.1f} {tg.max():7d}          {ch.mean():9.1f}")
     print(f"total transient px over the stretch: {int(per_frame.sum())} ({per_frame.sum() / max(1, n):.1f}/frame)")
 
-    g = args.grid
-    gh, gw = h // g, w // g
-    cells = trans[:, :gh * g, :gw * g].reshape(n, gh, g, gw, g).sum(axis=(2, 4))
+    gw = w // g
     total = cells.sum(axis=0)
     frames_hit = (cells > 0).sum(axis=0)
     order = np.argsort(total.ravel())[::-1][: args.top]

@@ -14,8 +14,11 @@ With <run>/asprof.jfr (run.sh --asprof event=cpu,interval=2ms,wall=2ms) the rend
 late frames' submit windows and the game thread's inside the late steps are folded (harness/jfr-windows.java), each
 next to the same count of on-time windows.
 """
-import argparse, collections, os, random, subprocess, tempfile
+import argparse, collections, os, random, subprocess, sys, tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools" / "native"))
+import pznative  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("run")
@@ -43,6 +46,42 @@ for l in (run / "pzopt-pacing.out").read_text().splitlines():
 def pct(v, q):
     v = sorted(v)
     return v[min(len(v) - 1, int(q / 100 * len(v)))] if v else float("nan")
+
+
+def sections(path, frames):
+    """(heavy frames, light frames, [(section, mean ms in heavy, in light, p90 in heavy)])"""
+    import bisect
+    pairs = []
+    text = path.read_text()
+    for l in text[:text.rfind("\n") + 1].splitlines():  # a last line without its end: the game was killed while writing it
+        if l.startswith("#"):
+            continue
+        f = l.split()
+        pairs.append((int(f[0]), f[1], int(f[2])))
+    pairs.sort()
+    keys = [p[0] for p in pairs]
+    per = []  # (frame gpu total from its sections, {name: ms})
+    for acq, sc, gd in frames:
+        lo, hi = bisect.bisect_left(keys, acq), bisect.bisect_right(keys, sc)
+        d = collections.Counter()
+        for t, name, ns in pairs[lo:hi]:
+            d[name] += ns / 1e6
+        per.append(((gd - sc) / 1e6 if gd else 0.0, d))
+    heavy = [d for g, d in per if g > 4.0]
+    light = [d for g, d in per if 0 < g < 2.5]
+    stats = []
+    for n in sorted({n for _, d in per for n in d}):
+        mh = sum(d[n] for d in heavy) / max(1, len(heavy))
+        ml = sum(d[n] for d in light) / max(1, len(light))
+        stats.append((n, mh, ml, pct([d[n] for d in heavy], 90) if heavy else 0))
+    return len(heavy), len(light), stats
+
+
+def sections_native(tool, path, frames):
+    r = subprocess.run([tool, str(path)], input="\n".join("%d %d %d" % f for f in frames), capture_output=True, text=True, check=True)
+    head, *lines = r.stdout.splitlines()
+    _, heavy, light = head.split()
+    return int(heavy), int(light), [(n, float(mh), float(ml), float(ph)) for n, mh, ml, ph in (l.split() for l in lines)]
 
 
 segs = collections.defaultdict(list)
@@ -83,33 +122,11 @@ for k, v in segs.items():
 
 gs = run / "pzopt-gpusections.out"
 if gs.exists():
-    import bisect
-    pairs = []
-    for l in gs.read_text().splitlines():
-        if l.startswith("#"):
-            continue
-        f = l.split()
-        pairs.append((int(f[0]), f[1], int(f[2])))
-    pairs.sort()
-    keys = [p[0] for p in pairs]
-    per = []  # (frame gpu total from its sections, {name: ms})
-    for i in range(1, len(rows) - 1):
-        e, sim, acq, sc, sr, w, gd, _ = rows[i]
-        lo, hi = bisect.bisect_left(keys, acq), bisect.bisect_right(keys, sc)
-        d = collections.Counter()
-        for t, name, ns in pairs[lo:hi]:
-            d[name] += ns / 1e6
-        per.append(((gd - sc) / 1e6 if gd else 0.0, d))
-    heavy = [d for g, d in per if g > 4.0]
-    light = [d for g, d in per if 0 < g < 2.5]
-    names = sorted({n for _, d in per for n in d})
-    print(f"\n#### GPU sections per frame (ms, mean): {len(heavy)} frames finishing > 4 ms after the swap call vs {len(light)} < 2.5 ms")
-    rowsout = []
-    for n in names:
-        mh = sum(d[n] for d in heavy) / max(1, len(heavy))
-        ml = sum(d[n] for d in light) / max(1, len(light))
-        ph = pct([d[n] for d in heavy], 90) if heavy else 0
-        rowsout.append((mh - ml, n, mh, ml, ph))
+    frames = [(r[2], r[3], r[6]) for r in rows[1:-1]]  # acquire, swap call, GPU done
+    native = pznative.tool("pzsections")  # tools/native/pzsections.cpp
+    heavy, light, stats = sections_native(native, gs, frames) if native else sections(gs, frames)
+    print(f"\n#### GPU sections per frame (ms, mean): {heavy} frames finishing > 4 ms after the swap call vs {light} < 2.5 ms")
+    rowsout = [(mh - ml, n, mh, ml, ph) for n, mh, ml, ph in stats]
     for diff, n, mh, ml, ph in sorted(rowsout, reverse=True)[:a.top]:
         print(f"  {n:20} heavy {mh:6.2f} (p90 {ph:6.2f})  light {ml:6.2f}  diff {diff:+6.2f}")
 

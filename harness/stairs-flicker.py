@@ -26,6 +26,8 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import pxkern  # noqa: E402
 
 
 def load(run):
@@ -45,9 +47,9 @@ def load(run):
     def frame(i):
         f = raw[i * w * h * bpp:(i + 1) * w * h * bpp]
         if gray:
-            return f.reshape(h, w)[::-1].astype(np.int16)
+            return f.reshape(h, w)[::-1].copy()
         f = f.reshape(h, w, 4)[::-1, :, :3].astype(np.float32)
-        return (f[..., 0] * 0.299 + f[..., 1] * 0.587 + f[..., 2] * 0.114).astype(np.int16)
+        return (f[..., 0] * 0.299 + f[..., 1] * 0.587 + f[..., 2] * 0.114).astype(np.uint8)
     return w, h, stamps[:n], frame
 
 
@@ -100,17 +102,7 @@ def transients(w, h, n, frame, world, t, K):
 
 
 def blink(ring, world, t):
-    base, cur, nxt = ring[0], ring[1], ring[2:]
-    changed = (np.abs(cur - base) >= t) & world
-    hit = np.zeros_like(changed)
-    if changed.any():
-        away = changed.copy()
-        for g in nxt:
-            d = np.abs(g - base)
-            back = d < t // 2
-            hit |= away & back
-            away &= ~back & (d >= t)
-    return hit
+    return pxkern.blink(ring, t) & world
 
 
 def phases(stamps, ev):

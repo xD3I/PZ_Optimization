@@ -22,6 +22,8 @@ import sys
 
 import numpy as np
 
+from pxkern import blink  # noqa: E402
+
 
 def frames(path, start, end, w, h):
     cmd = ["ffmpeg", "-v", "error", "-ss", str(start), "-to", str(end), "-i", path, "-vf", "format=gray", "-f", "rawvideo", "-"]
@@ -31,7 +33,7 @@ def frames(path, start, end, w, h):
         b = p.stdout.read(size)
         if len(b) < size:
             break
-        yield np.frombuffer(b, dtype=np.uint8).reshape(h, w).astype(np.int16)
+        yield np.frombuffer(b, dtype=np.uint8).reshape(h, w)
     p.wait()
 
 
@@ -54,10 +56,10 @@ def capture(run, start, end):
     def gen():
         for i in sel:
             if gray:
-                yield raw[i * w * h:(i + 1) * w * h].reshape(h, w)[::-1, :].astype(np.int16)
+                yield raw[i * w * h:(i + 1) * w * h].reshape(h, w)[::-1, :].copy()
                 continue
             f = raw[i * w * h * 4:(i + 1) * w * h * 4].reshape(h, w, 4)[::-1, :, :3].astype(np.float32)
-            yield (f[..., 0] * 0.299 + f[..., 1] * 0.587 + f[..., 2] * 0.114).astype(np.int16)
+            yield (f[..., 0] * 0.299 + f[..., 1] * 0.587 + f[..., 2] * 0.114).astype(np.uint8)
     return w, h, fps, gen(), gaps
 
 
@@ -112,16 +114,7 @@ def main():
         ring.append(f)
         if len(ring) < K + 2:
             continue
-        base, cur, nxt = ring[0], ring[1], ring[2:]
-        changed = (np.abs(cur - base) >= t) & world
-        hit = np.zeros_like(changed)
-        if changed.any():
-            away = changed.copy()
-            for g in nxt:
-                d = np.abs(g - base)
-                back = d < t // 2
-                hit |= away & back
-                away &= ~back & (d >= t)
+        hit = blink(ring, t) & world
         heat += hit
         per_frame.append((i - K, [[int(hit[ry[r]:ry[r + 1], rx[c]:rx[c + 1]].sum()) for c in range(3)] for r in range(3)]))
         ring.pop(0)

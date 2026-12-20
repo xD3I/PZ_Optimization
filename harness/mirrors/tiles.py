@@ -7,6 +7,12 @@ import struct, sys, glob, os, argparse
 
 GAME = os.environ.get("PZ_DIR", "/games/steamapps/common/ProjectZomboid/projectzomboid")
 
+def files():
+    """The game's .tiles files: media/tile_definitions/ since 42.23, media/ before."""
+    found = sorted(glob.glob(os.path.join(GAME, "media", "tile_definitions", "*.tiles")) or glob.glob(os.path.join(GAME, "media", "*.tiles")))
+    if not found: sys.exit(f"no .tiles files under {GAME}/media")
+    return found
+
 def read(path):
     data = open(path, "rb").read()
     pos = 4
@@ -32,7 +38,7 @@ def main():
     ap.add_argument("--keys", default="Facing,CustomName,GroupName,MoveType,Material2,Material3,MaterialType")
     a = ap.parse_args()
     keys = a.keys.split(",")
-    for f in sorted(glob.glob(os.path.join(GAME, "media", "*.tiles"))):
+    for f in files():
         for n, p in read(f):
             if a.prop in p:
                 print(n, " ".join(f"{k}={p[k]}" for k in keys if k in p))

@@ -3,7 +3,7 @@
 import os, sys, glob, struct, collections, pickle
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from covered import MAPDIR, PROPS, roofish, blocks, floor
+from covered import MAPDIR, PROPS, roofish, blocks, floor, native_scan
 
 def rstr(data, pos):
     e = data.index(b"\n", pos); return data[pos:e].decode("latin-1").strip(), e + 1
@@ -77,15 +77,20 @@ def cell(hp):
                     if len(ex[(kind, top)]) < 3: ex[(kind, top)].append((gx, gy, z))
     return out, tilec, ex
 
-if __name__ == "__main__":
-    hs = sorted(glob.glob(os.path.join(MAPDIR, "*.lotheader")))
+def run(hs):
+    n = native_scan("census", hs)
+    if n: return n[0], n[1], {k: v[:4] for k, v in n[2].items()}
     tot = collections.Counter(); tilec = collections.Counter(); ex = collections.defaultdict(list)
     with Pool(14) as p:
         for o, t, e in p.imap_unordered(cell, hs, chunksize=8):
             tot.update(o); tilec.update(t)
             for k, v in e.items():
                 if len(ex[k]) < 4: ex[k].extend(v[:4 - len(ex[k])])
-    pickle.dump((tot, tilec, dict(ex)), open(sys.argv[1], "wb"))
+    return tot, tilec, dict(ex)
+
+if __name__ == "__main__":
+    tot, tilec, ex = run(sorted(glob.glob(os.path.join(MAPDIR, "*.lotheader"))))
+    pickle.dump((tot, tilec, ex), open(sys.argv[1], "wb"))
     for k, v in sorted(tot.items()): print(f"{v:9d} {k}")
     for kind in sorted(set(k for k, _ in tilec)):
         print("==", kind)

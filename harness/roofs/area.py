@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """area.py find TILE... | area.py show X Y R : per square of level 0 the game's exterior rule and the tiles one level up."""
-import sys, os, struct, glob, collections
+import sys, os, struct, glob, collections, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from covered import header, MAPDIR, PROPS, roofish, blocks
+from covered import header, MAPDIR, PROPS, roofish, blocks, pznative
 def decode(cx, cy):
     tiles, lo, hi = header(os.path.join(MAPDIR, f"{cx}_{cy}.lotheader"))
     pk = open(os.path.join(MAPDIR, f"world_{cx}_{cy}.lotpack"), "rb").read()
@@ -43,7 +43,17 @@ if __name__ != "__main__":
     pass
 elif sys.argv[1] == "find":
     want = set(sys.argv[2:])
-    for hp in glob.glob(os.path.join(MAPDIR, "*.lotheader")):
+    headers = glob.glob(os.path.join(MAPDIR, "*.lotheader"))
+    native = pznative.tool("pzmap")  # tools/native/pzmap.cpp
+    if native:
+        r = subprocess.run([native, "find", MAPDIR, *want], input="\n".join(os.path.basename(hp)[:-10] for hp in headers).encode(), stdout=subprocess.PIPE, check=True)
+        squares = {}
+        for ln in r.stdout.decode("latin-1").split("\n"):
+            if ln:
+                x, y, z, t = ln.split("\t"); squares.setdefault((x, y, z), []).append(t)
+        for (x, y, z), ns in squares.items(): print(x, y, z, ns)
+        headers = []
+    for hp in headers:
         tiles, lo, hi = header(hp)
         if not want & set(tiles): continue
         cx, cy = map(int, os.path.basename(hp)[:-10].split("_"))

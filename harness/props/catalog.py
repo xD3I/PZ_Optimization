@@ -56,7 +56,7 @@ def classify(name, p):
 
 def catalog():
     props = {}  # a sprite's properties over every .tiles file (tiledefinitions_noiseworks.patch.tiles adds e.g. DoorSound)
-    for f in sorted(glob.glob(os.path.join(GAME, "media", "*.tiles"))):
+    for f in tiles.files():
         for n, p in tiles.read(f):
             props.setdefault(n, {}).update(p)
     out = {}

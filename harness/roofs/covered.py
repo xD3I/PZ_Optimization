@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Census: squares with a roof / canopy tile above them that the game still flags exterior (no room, no rain-blocking tile above)."""
-import glob, os, struct, sys, collections, pickle
+import glob, os, struct, subprocess, sys, collections, pickle, tempfile
 from multiprocessing import Pool
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mirrors"))
-from tiles import read, GAME
+from tiles import read, files, GAME
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "native"))
+import pznative
 MAPDIR = os.path.join(GAME, "media/maps/Muldraugh, KY")
 PROPS = {}
-for f in sorted(glob.glob(os.path.join(GAME, "media", "*.tiles"))):
+for f in files():
     for n, p in read(f):
         PROPS.setdefault(n, {}).update(p)
 def roofish(n):
@@ -77,14 +79,36 @@ def cell(hp):
                             if len(ex[names]) < 3: ex[names].append((cx * 256 + lwx * 8 + x, cy * 256 + lwy * 8 + y, z))
     return out, ex, tilec
 
-if __name__ == "__main__":
-    hs = sorted(glob.glob(os.path.join(MAPDIR, "*.lotheader")))
+def native_scan(mode, headers):
+    """tools/native/pzmap.cpp's census: (kinds, tiles by key, examples by key), a key = the tab-separated fields as a tuple;
+    None without the native tool."""
+    tool = pznative.tool("pzmap")
+    if not tool: return None
+    kinds, tiles, ex = collections.Counter(), collections.Counter(), {}
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="latin-1", errors="ignore") as f:
+        for n in PROPS: f.write(f"{roofish(n) + 2 * blocks(n) + 4 * floor(n)}\t{n}\n")
+        f.flush()
+        r = subprocess.run([tool, mode, MAPDIR, f.name], input="\n".join(os.path.basename(h)[:-10] for h in headers).encode(), stdout=subprocess.PIPE, check=True)
+    for ln in r.stdout.decode("latin-1").split("\n"):
+        p = ln.split("\t")
+        if p[0] == "K": kinds[p[2]] = int(p[1])
+        elif p[0] == "T": tiles[tuple(p[2:])] = int(p[1])
+        elif p[0] == "E": ex.setdefault(tuple(p[4:]), []).append(tuple(map(int, p[1:4])))
+    return kinds, tiles, ex
+
+def run(hs):
+    n = native_scan("covered", hs)
+    if n: return n[0], n[2], collections.Counter({k[0]: v for k, v in n[1].items()})
     tot = collections.Counter(); ex = {}; tilec = collections.Counter()
     with Pool(14) as p:
         for o, e, t in p.imap_unordered(cell, hs, chunksize=8):
             tot.update(o); tilec.update(t)
             for k, v in e.items():
                 ex.setdefault(k, []).extend(v)
+    return tot, ex, tilec
+
+if __name__ == "__main__":
+    tot, ex, tilec = run(sorted(glob.glob(os.path.join(MAPDIR, "*.lotheader"))))
     pickle.dump((tot, ex, tilec), open(sys.argv[1], "wb"))
     print(tot)
     for n, c in tilec.most_common(40):

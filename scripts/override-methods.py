@@ -10,12 +10,18 @@ pzopt class), so a mod never runs against half of one of our features.
 Output: build/classes/pzopt/override-methods.properties, one line per edited method (overloads merged):
     zombie/iso/WorldStreamer#threadLoop=centerFirstLoad,wake
 an empty value = an edit without a switch of its own (a decompiler fix, an always-on hook): reported, never switched.
+
+tools/native/pzmethods.cpp does the work when it can be built, this file otherwise (PZOPT_NO_NATIVE=1 forces it); the
+lists below are passed to it, a rule changed here has to change there too (tests/native/parity.py compares the outputs).
 """
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools/native"))
+import pznative  # noqa: E402
 CONFIG = ROOT / "src/pzopt/pzopt/Config.java"
 OVERRIDES = ROOT / "src/overrides"
 PZOPT = ROOT / "src/pzopt/pzopt"
@@ -149,6 +155,13 @@ def pzopt_class_keys(ref, cfg):
 
 def main():
     out_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build/classes/pzopt"
+    native = pznative.tool("pzmethods")
+    if native:
+        r = subprocess.run([native, ROOT, out_dir, str(MAX_CLASS_KEYS), ",".join(SKIP_KEYS), ",".join(SKIP_CLASSES), ",".join(CONTROL)]
+                           + (["-v"] if "-v" in sys.argv[2:] else []))
+        if r.returncode == 0:
+            return
+        print(f"pzmethods failed ({r.returncode}), using Python", file=sys.stderr)
     fields = config_fields()
     cfg = config_methods(fields)
     via = pzopt_class_keys(fields, cfg)
