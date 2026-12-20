@@ -235,6 +235,7 @@ PzoptOptionClasses = {
     corePromotePct = { "pzopt.CorePlacement" },
     cursorLatch = { "pzopt.CursorLatch" },
     curtainDepthNudgePct = { "FBORenderCell" },
+    cutawayClimbGuard = { "FBORenderCutaways" },
     cutawayFast = { "FBORenderCell" },
     cutawayInvalidateChanged = { "FBORenderCutaways" },
     cutawayRadius = { "FBORenderCell" },

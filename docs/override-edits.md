@@ -1193,6 +1193,15 @@ and never showed: the hand-off has already happened by then. The overlay draws t
 `imguiEndFrame` (exception paths in `GameWindow.logic`, ImGui only) just draw one more
 overlay frame.
 
+## zombie.iso.fboRenderChunk.FBORenderCutaways (cutawayClimbGuard)
+
+Railroader sets the climbing flag to suspend gravity on a train without setting a destination square.
+On Build 42.23 this can throw in `CalculatePointsOfInterest` when the camera follows the player in the cab
+or on the locomotive. The wall occlusion check also reads the destination room. With `cutawayClimbGuard`
+on (default), each check reads the target once and skips only that destination if the climb data or square
+is absent. The player's own position and the remaining room checks still apply. Turning the guard or PZO
+off restores the stock reads.
+
 ## zombie.iso.fboRenderChunk.FBORenderCutaways (added 2026-09-20, game thread, 400 fps pass)
 
 Loose copy with the load marker `static {}` block and one edit in

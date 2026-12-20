@@ -844,9 +844,16 @@ public final class FBORenderCutaways {
       }
 
       IsoPlayer player = IsoPlayer.players[playerIndex];
-      IsoGridSquare climbTarget = pzoptClimbTarget(player);
-      if (climbTarget != null && wall.occludedRoomIds.contains(climbTarget.getRoomID())) {
-         return true;
+      if (player.isClimbing()) {
+         if (pzopt.Config.CUTAWAY_CLIMB_GUARD && pzopt.Overrides.enabled()) { // pzopt: cutawayClimbGuard
+            IsoGridSquare target = pzoptClimbTarget(player); // pzopt:
+            if (target != null && wall.occludedRoomIds.contains(target.getRoomID())) return true; // pzopt:
+         } else { // pzopt:
+            long roomID = player.getClimbData().targetGridSquare.getRoomID();
+            if (wall.occludedRoomIds.contains(roomID)) {
+               return true;
+            }
+         } // pzopt:
       }
 
       for (int i = 0; i < tempPlayerCutawayRoomIDs.size(); i++) {
@@ -1309,12 +1316,11 @@ public final class FBORenderCutaways {
       return false;
    }
 
-   // Railroader sets the climbing flag to suspend gravity without a climb target.
-   private static IsoGridSquare pzoptClimbTarget(IsoPlayer player) {
-      if (!player.isClimbing()) return null;
-      var climb = player.getClimbData();
-      return climb == null ? null : climb.targetGridSquare;
-   }
+   // pzopt: Railroader sets the climbing flag to suspend gravity without a climb target.
+   private static IsoGridSquare pzoptClimbTarget(IsoPlayer player) { // pzopt:
+      var climb = player.getClimbData(); // pzopt:
+      return climb == null ? null : climb.targetGridSquare; // pzopt:
+   } // pzopt:
 
    public void CalculatePointsOfInterest() {
       this.pointOfInterestStore.releaseAll(this.pointOfInterest);
@@ -1322,9 +1328,15 @@ public final class FBORenderCutaways {
       int playerIndex = IsoCamera.frameState.playerIndex;
       IsoPlayer player = IsoPlayer.players[playerIndex];
       this.AddPointOfInterest(player.getX(), player.getY(), player.getZ());
-      IsoGridSquare climbTarget = pzoptClimbTarget(player);
-      if (climbTarget != null) {
-         this.AddPointOfInterest(climbTarget.getX(), climbTarget.getY(), climbTarget.getZ());
+      if (player.isClimbing()) {
+         if (pzopt.Config.CUTAWAY_CLIMB_GUARD && pzopt.Overrides.enabled()) { // pzopt: cutawayClimbGuard
+            IsoGridSquare target = pzoptClimbTarget(player); // pzopt:
+            if (target != null) this.AddPointOfInterest(target.getX(), target.getY(), target.getZ()); // pzopt:
+         } else { // pzopt:
+            this.AddPointOfInterest(
+               player.getClimbData().targetGridSquare.getX(), player.getClimbData().targetGridSquare.getY(), player.getClimbData().targetGridSquare.getZ()
+            );
+         } // pzopt:
       }
 
       if (playerIndex == 0 && player.isAiming() && player.getJoypadBind() == -1) {
