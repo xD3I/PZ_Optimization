@@ -714,7 +714,8 @@ public class GameClient {
          }
 
          javafmod.FMOD_Studio_EventInstance_SetVolume(inst, Core.getInstance().getOptionAmbientVolume() / 20.0F);
-         javafmod.FMOD_Studio_EventInstance3D(inst, x, y, z);
+         javafmod.FMOD_Studio_EventInstance3D(inst, pzopt.BugFixes.SOUND_HEIGHTS ? x + 0.5F : x, pzopt.BugFixes.SOUND_HEIGHTS ? y + 0.5F : y, pzopt.BugFixes.SOUND_HEIGHTS ? z * 3.0F : z); // pzopt: bugfix 419, a storey is 3 units in FMOD
+         if (pzopt.Sound3D.ENABLED) pzopt.Sound3D.watch(inst); // pzopt: sound3d, an event without an emitter
          javafmod.FMOD_Studio_StartEvent(inst);
          javafmod.FMOD_Studio_ReleaseEventInstance(inst);
       }

@@ -90,6 +90,10 @@ public final class SoundProbe {
 
    /** Read the flags (Scene.apply, world-ready). */
    static void apply() {
+      SoundScene.apply();
+      if (Config.DEV_SOUND_METER) {
+         MixMeter.startGame();
+      }
       houseDist = parseDist(HarnessFlags.get("house_alarm", ""), 12);
       carDist = parseDist(HarnessFlags.get("car_alarm", ""), 8);
       carScript = HarnessFlags.get("car_alarm_script", "Base.ModernCar").trim();
@@ -106,7 +110,7 @@ public final class SoundProbe {
    }
 
    static boolean requested() {
-      return enabled || houseDist > 0 || carDist > 0 || gunshotsPerSec > 0f;
+      return SoundScene.on() || enabled || houseDist > 0 || carDist > 0 || gunshotsPerSec > 0f;
    }
 
    /** gunshots=R: one stock shot (shoot sound + the weapon's world sound) whenever the next one is due. */
@@ -168,6 +172,9 @@ public final class SoundProbe {
       nextShotNs = 0L;
       shotsFired = 0;
       pulseStreams = pulseStreams();
+      if (SoundScene.on()) {
+         SoundScene.start(p);
+      }
       if (houseDist > 0) {
          startHouseAlarm(p);
       }
@@ -186,7 +193,7 @@ public final class SoundProbe {
          houseX = sq.getX();
          houseY = sq.getY();
          zombie.AmbientStreamManager asm = (zombie.AmbientStreamManager) zombie.AmbientStreamManager.instance;
-         asm.alarmList.add(new zombie.iso.Alarm(houseX, houseY)); // what doAlarm adds for an alarmed building with power
+         asm.alarmList.add(HouseAlarm.create(houseX, houseY)); // what doAlarm adds for an alarmed building with power
          Log.info("harness: house alarm started at " + houseX + "," + houseY + " (player " + (int) p.getX() + "," + (int) p.getY() + ", building "
                + (sq.getBuilding() == null ? "?" : sq.getBuilding().getID()) + "); stock ~49 s, 600-radius world sound every frame");
       } catch (Exception e) {
@@ -403,6 +410,9 @@ public final class SoundProbe {
    /** Every frame from Scene.tick (settle and route): one census a second. */
    static void tick(IsoPlayer p, long nowNs) {
       fireGun(p, nowNs);
+      if (SoundScene.on() && p != null && startNs != 0L) {
+         SoundScene.tick(p, nowNs);
+      }
       if (paramLog && p != null) {
          logParams(p, nowNs);
       }

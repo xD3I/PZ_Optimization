@@ -1,0 +1,16 @@
+The two filter files in this folder are derived from measurements of two dummy heads' ears. They are not the original data:
+11 loudspeaker directions were fitted to the measurements, 160 samples at 32 kHz each (harness/sound3d/ears.py in the
+PZ_Optimization repository).
+
+ears-kemar.bin
+  From "HRTF Measurements of a KEMAR Dummy-Head Microphone" by Bill Gardner and Keith Martin, MIT Media Laboratory,
+  Machine Listening Group, 1994 (the diffuse-field equalised set).
+  Copyright 1994 by the MIT Media Laboratory. It is provided free with no restrictions on use, provided the authors are
+  cited when the data is used in any research or commercial application.
+
+ears-ku100.bin
+  From the SADIE II Database, subject D1 (Neumann KU 100), University of York:
+  C. Armstrong, L. Thresh, D. Murphy, G. Kearney, "A Perceptual Evaluation of Individual and Non-Individual HRTFs: A Case
+  Study of the SADIE II Database", Applied Sciences 2018, 8(11), 2029, https://doi.org/10.3390/app8112029
+  Copyright 2018, University of York. Licensed under the Apache License, Version 2.0; you may obtain a copy of the
+  License at http://www.apache.org/licenses/LICENSE-2.0. Changed: see above.

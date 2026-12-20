@@ -750,6 +750,7 @@ public final class GameWindow {
       }
 
       if (!Core.soundDisabled) {
+         if (pzopt.Sound3D.ENABLED) pzopt.Sound3D.beforeFmod(); // pzopt: sound3d, room for Java on the stack of FMOD's Studio thread
          if (pzopt.BootAsync.fmodAsync()) {
             pzopt.BootAsync.startFmod(FMODManager.instance::init); // pzopt: joined in initShared before the scripts load
          } else {

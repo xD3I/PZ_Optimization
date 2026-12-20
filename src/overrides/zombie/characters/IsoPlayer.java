@@ -416,6 +416,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
    protected float heartDelayMax = 30.0F;
    protected boolean aimingWeaponAnimation;
    protected long heartEventInstance;
+   private float pzoptHeartPanic; // pzopt: bugfix 402, the panic the playing heartbeat was told
    protected int dialogMood = 1;
    protected int ping;
    protected IsoMovingObject dragObject;
@@ -7706,7 +7707,16 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
                if (this.heartEventInstance == 0L || !this.getEmitter().isPlaying(this.heartEventInstance)) {
                   this.heartEventInstance = this.getEmitter().playSoundImpl("HeartBeat", null);
                   this.getEmitter().setVolume(this.heartEventInstance, 0.0F);
+                  this.pzoptHeartPanic = 0.0F; // pzopt: bugfix 402, a new event starts calm
                }
+
+               if (pzopt.BugFixes.HEART_PANIC) { // pzopt: bugfix 402, the event beats faster and harder by its own MoodlePanic, which only the voice was given
+                  float pzoptPanic = this.getMoodles().getMoodleLevel(MoodleType.PANIC) / 4.0F; // pzopt: bugfix 402, as ParameterMoodles
+                  if (pzoptPanic != this.pzoptHeartPanic) { // pzopt: bugfix 402
+                     this.pzoptHeartPanic = pzoptPanic; // pzopt: bugfix 402
+                     this.getEmitter().setParameterValueByName(this.heartEventInstance, "MoodlePanic", pzoptPanic); // pzopt: bugfix 402
+                  } // pzopt: bugfix 402
+               } // pzopt: bugfix 402
 
                if (this.heartDelay <= 0.0F) {
                   this.heartDelayMax = (int)((1.0F - this.stats.get(CharacterStat.PANIC) / 100.0F * 0.7F) * 25.0F) * 2.0F;

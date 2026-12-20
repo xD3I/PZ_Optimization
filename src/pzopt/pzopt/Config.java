@@ -407,7 +407,7 @@ public final class Config {
     */
    static final String[] PERFORMANCE_CATEGORY_MASTERS = {"catSmoothEnabled", "catDriveEnabled", "catWorldEnabled",
       "catWeatherEnabled", "catZombiesEnabled", "catLoadEnabled", "catUiEnabled", "catSystemEnabled"};
-   static final String[] VISUALS_CATEGORY_MASTERS = {"catImageEnabled", "catLightEnabled", "catReflEnabled", "catAtmosEnabled", "catRagdollEnabled", "catGroundEnabled"};
+   static final String[] VISUALS_CATEGORY_MASTERS = {"catImageEnabled", "catLightEnabled", "catReflEnabled", "catAtmosEnabled", "catRagdollEnabled", "catGroundEnabled", "catSoundEnabled"};
    /**
     * The Performance category switches as the launch read them (2026-12-06): they act on the next launch, also for the live
     * keys they gate (the game-thread wall pass's, GtwLive), so a live reload reads a gated key under the switch's boot value,
@@ -934,6 +934,18 @@ public final class Config {
    public static final boolean AUDIO_LIMITER = bool("audioLimiter", true); // pzopt.AudioLimiter: FMOD's limiter DSP at the head of the master channel group, so the mix never clips (stock went over full scale with a pistol fired next to the listener over alarms and a horde)
    public static final float AUDIO_LIMITER_CEILING_DB = Math.min(0, Math.max(-12, integer("audioLimiterCeilingDb", -2))); // the limiter's ceiling in dBFS (-12..0; -2 leaves room for the 32 -> 48 kHz resample and codec overshoot)
    public static final boolean AUDIO_LIMITER_STEREO_FOLD = bool("audioLimiterStereoFold", true); // on a stereo device the limiter takes stereo input: FMOD folds its 5.1 mix to stereo ahead of the limiter instead of the OS mixer summing six channels after it (the clipping of snd-i3c-fmt)
+   public static final String BUG_FIXES = string("bugFixes", "none"); // fixes of the game's own bugs, off by default (maintainer 2026-12-17): "none", "all", a comma list of ids ("401,403", "all,-403") or the group "sound" ("sound", "all,-sound"); pzopt.BugFixes
+   // sound3d (2026-12-19, docs/findings-sound3d-2026-12-19.md)
+   public static final boolean SOUND3D = bool("sound3d", false); // pzopt.Sound3D: every sound of the world from where it is: ear filters on headphones, walls and openings from the squares, reverb from the real room; replaces the game's occlusion flag and preset reverbs; next launch
+   public static final String SOUND3D_OUTPUT = string("sound3dOutput", "headphones"); // sound3d: headphones = measured ear filters behind FMOD's panner (pzopt.EarStage), speakers = the game's own panning, walls and reverb still work
+   public static final String SOUND3D_EARS = string("sound3dEars", "kemar").equals("ku100") ? "ku100" : "kemar"; // sound3dOutput=headphones: whose ears: MIT KEMAR or the Neumann KU100 (SADIE II), media/pzopt/sound3d/
+   public static final boolean SOUND3D_WALLS = bool("sound3dWalls", true); // sound3d: muffling by the walls, doors, windows and floors in between, sound round corners from the opening (pzopt.SoundPaths); off = the game's occlusion
+   public static final int SOUND3D_WALLS_PCT = Math.max(10, Math.min(200, integer("sound3dWallsPct", 100))); // sound3dWalls: how much of the dB a wall takes
+   public static final boolean SOUND3D_REVERB = bool("sound3dReverb", true); // sound3d: reverb from the size, surfaces and openings of the room (pzopt.SoundSpace); off = the game's preset reverbs
+   public static final int SOUND3D_REVERB_PCT = Math.max(10, Math.min(300, integer("sound3dReverbPct", 100))); // sound3dReverb: how loud
+   public static final int DEV_SOUND3D_ALTERNATE = integer("devSound3dAlternate", 0); // dev, with sound3d: the game's own sound and the engine in turns of this many seconds
+   public static final boolean DEV_SOUND_METER = bool("devSoundMeter", false); // dev rig, harness runs: level, peaks, dropouts and FMOD's own CPU use of the finished mix, a line a block in pzopt-mix.out (pzopt.MixMeter)
+   public static final boolean DEV_SOUND3D_LOG = bool("devSound3dLog", false); // dev, with sound3d: a line every 5 s: events, walls, rooms, the worker's and the game thread's time (on with devSound3dAlternate)
    public static final int SOUND_TICK_HZ = integer("soundTickHz", 60); // pzopt.SoundTick: the ambient-object slots, wall emitters, listener ambience parameters and busy zombies' parameters at most this often (FMOD Studio applies them every 20 ms); 0 = every frame like stock
    public static final boolean WORLD_SOUND_CLEANUP_FAST = bool("worldSoundCleanupFast", true); // WorldSoundManager.update: the per-chunk sweep of expired world sounds runs only after a frame in which some sound expired (none can be dead in a chunk list otherwise), and IsoChunk.updateSounds compacts its list in one order-preserving pass instead of ArrayList.remove per dead entry
    public static final boolean DEV_WORLD_SOUND_CLEANUP_CHECK = bool("devWorldSoundCleanupCheck", false); // rig: on a frame worldSoundCleanupFast skips the chunk sweep, scan anyway and count dead sounds found (WorldSoundManager.pzoptSkipDeadFound, must stay 0; SoundProbe summary)
@@ -3554,7 +3566,8 @@ public final class Config {
             "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
             "memoryTint", "false", "colorGrading", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
             "torchSource", "false", "mirrors", "false", "voxelLight", "false",
-            "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassBlades", "false"},
+            "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassBlades", "false",
+            "sound3d", "false"},
          // everything that makes the overlay measure or show (Overlay.configure; harness runs still measure)
          {"profilerEnabled", "overlaySampling", "false", "overlay", "false", "overlayLog", "false"},
          // The Visuals categories: the same feature switches, by category (a key is off when either switch is off)
@@ -3565,6 +3578,7 @@ public final class Config {
             "occludedZombieOutlines", "false"},
          {"catRagdollEnabled", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false"},
          {"catGroundEnabled", "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassBlades", "false"},
+         {"catSoundEnabled", "sound3d", "false"},
          // The Performance categories: each key at its stock value (the tab's "off = stock" / "0 = stock" entries). Left
          // out: tuning numbers of a gated switch (inert once it is off), the worker pools shared across categories
          // (parallel, workers, loadWorkers, frameThreads, charDrawThreads, fileThreads), guards against races and stock

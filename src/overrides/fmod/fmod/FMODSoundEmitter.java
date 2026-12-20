@@ -422,8 +422,8 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
 
    public long playSound(String file, int x, int y, int z) {
       synchronized (this) { // pzopt: (the emitter lock as a block: the stock signature stays) entityUpdateParallel -- the emitter is mutated from a batch worker (this character updating) AND the game thread (an inline player fighting it mid-flight, possible since entityUpdatePipeline): run lou-pipe-clean2 hit BitSet.clear(-1) on a worker at f:15 and the corrupted sound list killed the game at f:366 through a NULL native handle; every list-touching entry point now holds the emitter lock, uncontended serially
-         this.x = x;
-         this.y = y;
+         this.x = pzopt.BugFixes.SOUND_HEIGHTS ? x + 0.5F : x; // pzopt: bugfix 419, the square's middle, not its corner (multiplayer sends the whole number)
+         this.y = pzopt.BugFixes.SOUND_HEIGHTS ? y + 0.5F : y; // pzopt: bugfix 419
          this.z = z;
          return this.playSound(file);
       } // pzopt
@@ -442,7 +442,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
       synchronized (this) { // pzopt: (the emitter lock as a block: the stock signature stays) entityUpdateParallel -- the emitter is mutated from a batch worker (this character updating) AND the game thread (an inline player fighting it mid-flight, possible since entityUpdatePipeline): run lou-pipe-clean2 hit BitSet.clear(-1) on a worker at f:15 and the corrupted sound list killed the game at f:366 through a NULL native handle; every list-touching entry point now holds the emitter lock, uncontended serially
          this.x = square.x + 0.5F;
          this.y = square.y + 0.5F;
-         this.z = square.z + 0.5F;
+         this.z = pzopt.BugFixes.SOUND_HEIGHTS ? square.z : square.z + 0.5F; // pzopt: bugfix 419, half a storey too high
          return this.playSoundImpl(file, (IsoObject)null);
       } // pzopt
    }
@@ -565,7 +565,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
    public void tick() {
       synchronized (this) { // pzopt: (the emitter lock as a block: the stock signature stays) entityUpdateParallel -- the emitter is mutated from a batch worker (this character updating) AND the game thread (an inline player fighting it mid-flight, possible since entityUpdatePipeline): run lou-pipe-clean2 hit BitSet.clear(-1) on a worker at f:15 and the corrupted sound list killed the game at f:366 through a NULL native handle; every list-touching entry point now holds the emitter lock, uncontended serially
          if (!this.isEmpty()) {
-            this.occlusion.update();
+            if (pzopt.Sound3D.ENABLED) this.pzoptSoundTurn(); if (!pzopt.Sound3D.on()) this.occlusion.update(); // pzopt: sound3d, the engine decides
 
             for (int i = 0; i < this.parameters.size(); i++) {
                FMODParameter parameter = this.parameters.get(i);
@@ -602,7 +602,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
    public void pzoptBr450_tick() { // pzopt: B450, the start list asked once whether it has anything (nearly always empty), not once per playing sound; the emitter lock stays (entityUpdateParallel)
       synchronized (this) { // pzopt: (the emitter lock as a block: the stock signature stays) entityUpdateParallel -- the emitter is mutated from a batch worker (this character updating) AND the game thread (an inline player fighting it mid-flight, possible since entityUpdatePipeline): run lou-pipe-clean2 hit BitSet.clear(-1) on a worker at f:15 and the corrupted sound list killed the game at f:366 through a NULL native handle; every list-touching entry point now holds the emitter lock, uncontended serially
          if (!this.isEmpty()) { // pzopt
-            this.occlusion.update(); // pzopt
+            if (pzopt.Sound3D.ENABLED) this.pzoptSoundTurn(); if (!pzopt.Sound3D.on()) this.occlusion.update(); // pzopt
 
             for (int i = 0; i < this.parameters.size(); i++) { // pzopt
                FMODParameter parameter = this.parameters.get(i); // pzopt
@@ -885,6 +885,19 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
       return -1;
    }
 
+   private int pzoptSoundTurn; // pzopt: sound3d
+
+   private void pzoptSoundTurn() { // pzopt: devSound3dAlternate, the engine and the game's own rules change over: the occlusion of what plays is set anew
+      int turn = pzopt.Sound3D.turn(); // pzopt
+      if (turn != this.pzoptSoundTurn) { // pzopt
+         this.pzoptSoundTurn = turn; // pzopt
+         float value = pzopt.Sound3D.on() ? 0.0F : this.occlusion.calculateCurrentValue(); // pzopt
+         for (int i = 0; i < this.instances.size(); i++) { // pzopt
+            this.instances.get(i).setParameterValue(this.occlusion.getParameterDescription(), value); // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    public void clearParameters() {
       this.occlusion.resetToDefault();
       this.parameters.clear();
@@ -906,6 +919,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
             parameterSet.set(eventParameter.globalIndex, true);
          } else if (eventParameter == this.occlusion.getParameterDescription()) {
             this.occlusion.startEventInstance(eventInstance);
+            if (pzopt.Sound3D.on()) javafmod.FMOD_Studio_EventInstance_SetParameterByID(eventInstance, eventParameter.id, 0.0F, false); // pzopt: sound3d, the event's own muffling stays out
             parameterSet.set(eventParameter.globalIndex, true);
          } else {
             for (int j = 0; j < myParameters.size(); j++) {
@@ -1025,6 +1039,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
          s.eventInstanceStopped = 0L;
          s.volume = volume;
          s.parent = parent;
+         if (pzopt.SoundPlace.ON) s.pzoptPlace = pzopt.SoundPlace.of(this, s.name, parent); // pzopt: bugfix 407, 408
          s.setVolume = 1.0F;
          s.setX = s.setY = s.setZ = 0.0F;
          this.toStart.add(s);
@@ -1052,6 +1067,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
          s.pitch = clip.pitch;
          s.channel = channel;
          s.parent = parent;
+         if (pzopt.SoundPlace.ON) s.pzoptPlace = pzopt.SoundPlace.of(this, s.name, parent); // pzopt: bugfix 407, 408
          s.volume = volume;
          s.setVolume = 1.0F;
          s.setX = s.setY = s.setZ = 0.0F;
@@ -1108,6 +1124,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
             this.emitter.stopEvent(this.eventInstance, this.clip, this.remote);
             javafmod.FMOD_Studio_EventInstance_Stop(this.eventInstance, bImmediate);
             if (bReleaseEvent) {
+               if (pzopt.Sound3D.ENABLED) pzopt.Sound3D.gone(this.eventInstance); // pzopt: sound3d
                javafmod.FMOD_Studio_ReleaseEventInstance(this.eventInstance);
             }
 
@@ -1141,6 +1158,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
             }
 
             if (state == FMOD_STUDIO_PLAYBACK_STATE.FMOD_STUDIO_PLAYBACK_STOPPED.index) {
+               if (pzopt.Sound3D.ENABLED) pzopt.Sound3D.gone(this.eventInstance); // pzopt: sound3d
                javafmod.FMOD_Studio_ReleaseEventInstance(this.eventInstance);
                this.emitter.stopEvent(this.eventInstance, this.clip, this.remote);
                this.eventInstance = 0L;
@@ -1163,14 +1181,18 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
             }
          }
 
-         boolean bPositionChanged = Float.compare(this.emitter.x, this.setX) != 0
-            || Float.compare(this.emitter.y, this.setY) != 0
-            || Float.compare(this.emitter.z, this.setZ) != 0;
+         float x = this.pzoptX(); // pzopt: bugfix 407, the sound's own place or its emitter's
+         float y = this.pzoptY(); // pzopt
+         float z = this.pzoptZ(); // pzopt
+         boolean bPositionChanged = Float.compare(x, this.setX) != 0 // pzopt: bugfix 407
+            || Float.compare(y, this.setY) != 0 // pzopt: bugfix 407
+            || Float.compare(z, this.setZ) != 0; // pzopt: bugfix 407
          if (bPositionChanged) {
-            this.setX = this.emitter.x;
-            this.setY = this.emitter.y;
-            this.setZ = this.emitter.z;
-            javafmod.FMOD_Studio_EventInstance3D(this.eventInstance, this.emitter.x, this.emitter.y, this.emitter.z * 3.0F);
+            this.setX = x; // pzopt: bugfix 407
+            this.setY = y; // pzopt: bugfix 407
+            this.setZ = z; // pzopt: bugfix 407
+            javafmod.FMOD_Studio_EventInstance3D(this.eventInstance, x, y, z * 3.0F); // pzopt: bugfix 407
+            if (pzopt.Sound3D.ENABLED) pzopt.Sound3D.moved(this.eventInstance, x, y, z); // pzopt: sound3d
          }
 
          float volume = this.getVolume();
@@ -1181,18 +1203,40 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
 
          if (isStarting) {
             this.emitter.startEvent(this.eventInstance, this.clip, this.remote);
+            if (pzopt.Sound3D.ENABLED) pzopt.Sound3D.starting(this.eventInstance, x, y, z, this.pzoptLift()); // pzopt: sound3d
+            if (pzopt.BugFixes.WALL_OCCLUSION && this.pzoptPlace != null) this.pzoptOcclude(true); // pzopt: bugfix 408
             javafmod.FMOD_Studio_StartEvent(this.eventInstance);
          } else {
+            if (pzopt.BugFixes.WALL_OCCLUSION && this.pzoptPlace != null) this.pzoptOcclude(false); // pzopt: bugfix 408
             this.emitter.updateEvent(this.eventInstance, this.clip);
          }
 
          return false;
       }
 
+      // pzopt: bugfix 408. The sound of a door, window or wall takes the better of the two squares beside it; the emitter's own
+      // occlusion is taken off this event so that the character's square no longer decides.
+      private void pzoptOcclude(boolean starting) { // pzopt
+         FMOD_STUDIO_PARAMETER_DESCRIPTION occlusion = this.emitter.occlusion.getParameterDescription(); // pzopt
+         if (occlusion == null || !this.clip.hasParameter(this.remote, occlusion) || pzopt.Sound3D.on()) { // pzopt: with sound3d the engine decides
+            this.pzoptPlace.setOcclusion = Float.NaN; // pzopt
+            return; // pzopt
+         } // pzopt
+         if (starting) { // pzopt
+            this.emitter.occlusion.stopEventInstance(this.eventInstance); // pzopt
+         } // pzopt
+         float value = this.pzoptPlace.occlusion(); // pzopt
+         if (value != this.pzoptPlace.setOcclusion) { // pzopt
+            this.pzoptPlace.setOcclusion = value; // pzopt
+            this.setParameterValue(occlusion, value); // pzopt
+         } // pzopt
+      } // pzopt
+
       @Override
       public boolean tickWhileStopped() {
          int state = javafmod.FMOD_Studio_GetPlaybackState(this.eventInstanceStopped);
          if (state == FMOD_STUDIO_PLAYBACK_STATE.FMOD_STUDIO_PLAYBACK_STOPPED.index) {
+            if (pzopt.Sound3D.ENABLED) pzopt.Sound3D.gone(this.eventInstanceStopped); // pzopt: sound3d
             javafmod.FMOD_Studio_ReleaseEventInstance(this.eventInstanceStopped);
             this.eventInstanceStopped = 0L;
             return true;
@@ -1203,14 +1247,18 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
 
       @Override
       void updatePositionOnly(boolean isStarting) {
-         boolean bPositionChanged = Float.compare(this.emitter.x, this.setX) != 0
-            || Float.compare(this.emitter.y, this.setY) != 0
-            || Float.compare(this.emitter.z, this.setZ) != 0;
+         float x = this.pzoptX(); // pzopt: bugfix 407, the sound's own place or its emitter's
+         float y = this.pzoptY(); // pzopt
+         float z = this.pzoptZ(); // pzopt
+         boolean bPositionChanged = Float.compare(x, this.setX) != 0 // pzopt: bugfix 407
+            || Float.compare(y, this.setY) != 0 // pzopt: bugfix 407
+            || Float.compare(z, this.setZ) != 0; // pzopt: bugfix 407
          if (bPositionChanged) {
-            this.setX = this.emitter.x;
-            this.setY = this.emitter.y;
-            this.setZ = this.emitter.z;
-            javafmod.FMOD_Studio_EventInstance3D(this.eventInstance, this.emitter.x, this.emitter.y, this.emitter.z * 3.0F);
+            this.setX = x; // pzopt: bugfix 407
+            this.setY = y; // pzopt: bugfix 407
+            this.setZ = z; // pzopt: bugfix 407
+            javafmod.FMOD_Studio_EventInstance3D(this.eventInstance, x, y, z * 3.0F); // pzopt: bugfix 407
+            if (pzopt.Sound3D.ENABLED) pzopt.Sound3D.moved(this.eventInstance, x, y, z); // pzopt: sound3d
          }
       }
 
@@ -1293,7 +1341,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
          if (this.is3d != (byte)(is3D ? 1 : 0)) {
             javafmod.FMOD_Channel_SetMode(this.channel, is3D ? 16L : 8L);
             if (is3D) {
-               javafmod.FMOD_Channel_Set3DAttributes(this.channel, this.emitter.x, this.emitter.y, this.emitter.z * 3.0F, 0.0F, 0.0F, 0.0F);
+               javafmod.FMOD_Channel_Set3DAttributes(this.channel, this.pzoptX(), this.pzoptY(), this.pzoptZ() * 3.0F, 0.0F, 0.0F, 0.0F); // pzopt: bugfix 407
             }
 
             this.is3d = (byte)(is3D ? 1 : 0);
@@ -1317,9 +1365,9 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
             return true;
          }
 
-         float x = this.emitter.x;
-         float y = this.emitter.y;
-         float z = this.emitter.z;
+         float x = this.pzoptX(); // pzopt: bugfix 407
+         float y = this.pzoptY(); // pzopt: bugfix 407
+         float z = this.pzoptZ(); // pzopt: bugfix 407
          if (!this.clip.gameSound.is3d || x == 0.0F && y == 0.0F) {
             if ((x != 0.0F || y != 0.0F) && (isStarting || x != this.lx || y != this.ly) && this.is3d == 1) {
                javafmod.FMOD_Channel_Set3DAttributes(this.channel, x, y, z * 3.0F, 0.0F, 0.0F, 0.0F);
@@ -1575,9 +1623,9 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
 
       @Override
       void updatePositionOnly(boolean isStarting) {
-         float x = this.emitter.x;
-         float y = this.emitter.y;
-         float z = this.emitter.z;
+         float x = this.pzoptX(); // pzopt: bugfix 407
+         float y = this.pzoptY(); // pzopt: bugfix 407
+         float z = this.pzoptZ(); // pzopt: bugfix 407
          if (!this.clip.gameSound.is3d || x == 0.0F && y == 0.0F) {
             if ((x != 0.0F || y != 0.0F) && (isStarting || x != this.lx || y != this.ly) && this.is3d == 1) {
                javafmod.FMOD_Channel_Set3DAttributes(this.channel, x, y, z * 3.0F, 0.0F, 0.0F, 0.0F);
@@ -1635,6 +1683,26 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
       public Sound(FMODSoundEmitter emitter) {
          this.emitter = emitter;
       }
+
+      pzopt.SoundPlace pzoptPlace; // pzopt: bugfix 407, 408, where the object of this sound is; null = at the emitter
+
+      final float pzoptX() { // pzopt
+         return pzopt.BugFixes.SOUND_AT_OBJECT && this.pzoptPlace != null && this.pzoptPlace.moves ? this.pzoptPlace.x : this.emitter.x; // pzopt
+      } // pzopt
+
+      final float pzoptY() { // pzopt
+         return pzopt.BugFixes.SOUND_AT_OBJECT && this.pzoptPlace != null && this.pzoptPlace.moves ? this.pzoptPlace.y : this.emitter.y; // pzopt
+      } // pzopt
+
+      final float pzoptZ() { // pzopt
+         return pzopt.BugFixes.SOUND_AT_OBJECT && this.pzoptPlace != null && this.pzoptPlace.moves ? this.pzoptPlace.z : this.emitter.z; // pzopt
+      } // pzopt
+
+      // pzopt: how far above its z the sound really is, in storeys (a voice 0.5, steps 0): for an engine that places sounds itself,
+      // never for FMOD's position (pzopt.SoundPlace.lift says why). Nothing calls it without one.
+      final float pzoptLift() { // pzopt
+         return pzopt.SoundPlace.lift(this.emitter, pzopt.SoundPlace.isVoice(this.clip.event), this.pzoptPlace); // pzopt
+      } // pzopt
 
       abstract long getRef();
 

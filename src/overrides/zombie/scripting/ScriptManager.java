@@ -1587,6 +1587,7 @@ public final class ScriptManager implements IScriptObjectStore {
       WorldDictionary.ScriptsLoaded();
       RecipeManager.ScriptsLoaded();
       GameSounds.ScriptsLoaded();
+      if (pzopt.BugFixes.SOUND_NAMES && !GameServer.server) pzopt.SoundNames.repair(); // pzopt: bugfix 404, names that lead to no recording
       ModelScript.ScriptsLoaded();
       if (SoundManager.instance != null) {
          SoundManager.instance.debugScriptSounds();

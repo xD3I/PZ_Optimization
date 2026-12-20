@@ -667,6 +667,11 @@ no chart, maintainer 2026-10-18) and,
   the game the optimized build fell to 35 fps while stock lost nothing. `workerQosMac=user-initiated` (default;
   `CorePlacement.frameCritical()`, no effect off macOS): 55 fps loaded, quiet 55.5 -> 59.5. Rig: four `yes` on the Mac for
   exactly a queue job's run (bounded, killed after), in-run A/B through ZombAb `workerQosMac`. `joinSpinPark` measured off.
+- 3D sound (2026-12-20, `docs/findings-sound3d-2026-12-19.md`, `sound3d`, off by default, next launch, Enhancements > "3D sound", category switch
+  `catSoundEnabled`): `pzopt.Sound3D` out of FMOD's own parts and Java, no native library: ear filters on headphones (`EarStage`), walls and openings from the
+  squares (`SoundPaths`), reverb by room (`SoundSpace`). FMOD +2.7..4.2 % of a core, game thread ~0.07 ms a tick (Mac). Both locks are needed round an event's
+  units (Studio callback + `LockDSP`). `bugFixes=sound`: 17 fixes of the game's own sound code, off by default (no menu row). Rigs: `devSound3dAlternate=S`,
+  `devSoundMeter`, `--flag sound_scene=S`, `harness/sound3d/`.
 - Open plans: `docs/plan-drive-game-thread.md` (2026-09-26: late frames while driving through town), `docs/plan-graphics-enhancements.md` (2026-09-25: visual features; items 1, 2, 4 and candidate B shipped by 2026-09-26), `docs/plan-game-load.md`, `docs/plan-vulkan-renderer.md`, `docs/plan-resource-use.md`,
   `docs/plan-zombie-multithread.md` (2026-09-22: the rest of the zombie simulation on all cores, phased).
   The game-thread optimization plans were dropped on 2026-09-21 at the maintainer's request.

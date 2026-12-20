@@ -43,7 +43,7 @@ local MASTER = { key = "enabled", label = "Optimizations enabled (master switch)
 -- (Config's GATED list) while the choices below stay saved for when it is on again. Both apply at once; the features
 -- that pick their shaders or window at start-up (NEXT_LAUNCH_ONLY) follow on the next launch.
 local ENHANCEMENTS_MASTER = { key = "enhancementsEnabled", label = "Enhancements enabled (master switch)", live = true,
-  restartKeys = { "hdr", "hdrAuto", "pixelLight", "voxelLight", "reflections", "carGlass", "mirrors" },
+  restartKeys = { "hdr", "hdrAuto", "pixelLight", "voxelLight", "reflections", "carGlass", "mirrors", "sound3d" },
   tip = "Off = the picture is the stock game's: upscaling, sprite filtering, HDR output, ambient occlusion, sun shadows, reflections, car glass, the darkness floor, remembered places, colour grading, per-pixel lighting, god rays and foliage sway are all off, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply. HDR output, per-pixel lighting, reflections and car glass switch on the next launch." }
 local PROFILER_MASTER = { key = "profilerEnabled", label = "Profiler enabled (master switch)", live = true,
   tip = "Off = no performance overlay, no measuring and no frame log: the overlay's samplers never start and the toggle key only says the profiler is off, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply." }
@@ -59,6 +59,7 @@ CATS.restart = {
     catImageEnabled = { keys = { "hdr", "hdrAuto" }, later = "HDR output switches" },
     catLightEnabled = { keys = { "pixelLight", "voxelLight" }, later = "per-pixel and voxel lighting switch" },
     catReflEnabled = { keys = { "reflections", "carGlass", "mirrors" }, later = "reflections, car glass and mirrors switch" },
+    catSoundEnabled = { keys = { "sound3d" }, later = "3D sound switches" },
 }
 
 -- the category switch that gates a start-up key, or nil
@@ -3397,6 +3398,32 @@ local ENHANCEMENT_SECTIONS = {
         },
     },
     {
+        title = "3D sound (every sound from where it is, through the walls and rooms in between)",
+        entries = {
+            { key = "sound3d", label = "3D sound",
+              tip = "You hear where a sound is: on headphones left, right, in front (up the screen), behind and above, through filters measured on a head's ears. Walls, doors, windows and floors muffle by what they are made of; a sound round the corner comes from the open door or window; every room rings by its own size. Replaces the game's single \"behind a wall\" switch and its preset reverbs. Music and menus stay as they are. Applies on the next launch.",
+              why = {
+                  cores = "The ways through the walls and the ear filters are worked out beside the game: about a tenth of a core in a fight, more with a hundred sounds at once.",
+              } },
+            { key = "sound3dOutput", label = "3D sound: listening on",
+              choices = { "headphones", "speakers" }, note = { headphones = "default: ear filters", speakers = "the game's own panning to your speakers" },
+              tip = "The ear filters only work when each ear hears its own side, so on headphones. On speakers they would sound wrong: choose speakers there, stereo or surround; walls, openings and room reverb still work. In split screen the ear filters stay off. Applies on the next launch." },
+            { key = "sound3dEars", label = "3D sound: ears",
+              choices = { "kemar", "ku100" }, note = { kemar = "default: the KEMAR dummy head, MIT", ku100 = "the Neumann KU 100 dummy head, University of York" },
+              tip = "Everybody's ears shape sound a little differently. Try the other head if front and back sound alike to you. Headphones only. Applies on the next launch." },
+            { key = "sound3dWalls", label = "3D sound: walls and openings",
+              tip = "Every wall, door, window and floor between you and a sound takes away as much as its material would, and when an open door or window lets more through the sound comes from there. Off, the game's own muffling stays: one step, on or off, by whether you could see the place. Applies on the next launch." },
+            { key = "sound3dWallsPct", label = "3D sound: wall strength",
+              choices = { "50", "75", "100", "150" }, note = { ["100"] = "default" },
+              tip = "How much the walls take away, in percent of the default. Lower lets you hear more of what is behind them. Applies on the next launch." },
+            { key = "sound3dReverb", label = "3D sound: room reverb",
+              tip = "Each sound rings in the room it is in, by that room's size, its walls and its open doors and windows; outdoors by the houses around you. Off, the game's preset reverbs stay. Applies on the next launch." },
+            { key = "sound3dReverbPct", label = "3D sound: reverb strength",
+              choices = { "50", "75", "100", "150", "200" }, note = { ["100"] = "default" },
+              tip = "How loud the rooms answer, in percent of the default. Applies on the next launch." },
+        },
+    },
+    {
         title = "Darkness, remembered places and colour grading", clip = "darkness",
         entries = {
             { key = "darknessFloorPct", label = "Darkness floor (% of full light)",
@@ -3541,7 +3568,8 @@ local ENHANCEMENT_SECTIONS = {
 
 -- The Enhancements tab's keys apply as soon as Apply is pressed (Java: Config's live reload, pzopt.Enhancements), except
 -- the two HDR output switches: on Linux they pick the window the game is started with.
-local NEXT_LAUNCH_ONLY = { hdr = true, hdrAuto = true, godRaysRoofExact = true, carOccupant = true, carOccupantOcclusion = true, carOccupantLightPct = true,
+local NEXT_LAUNCH_ONLY = { sound3d = true, sound3dOutput = true, sound3dEars = true, sound3dWalls = true, sound3dWallsPct = true, sound3dReverb = true, sound3dReverbPct = true,
+    hdr = true, hdrAuto = true, godRaysRoofExact = true, carOccupant = true, carOccupantOcclusion = true, carOccupantLightPct = true,
     -- per-pixel lighting: read once at start-up (the chunk composite shader is patched when the game loads it)
     pixelLight = true, pplAnalytic = true, pplPointLights = true, pplNormals = true, pplWrapPct = true, pplSmooth = true,
     pplWetSpecular = true, pplSpecPct = true, pplShadows = true, pplShadowFilter = true, torchSourceSelfShadow = true,
@@ -4180,6 +4208,13 @@ local EFFECTS = {
     hearingHoist = { cpu = -1 },
     soundTickHz = { cpu = -1 },
     audioLimiter = {},
+    sound3d = { cores = 1 },
+    sound3dOutput = {},
+    sound3dEars = {},
+    sound3dWalls = {},
+    sound3dWallsPct = {},
+    sound3dReverb = {},
+    sound3dReverbPct = {},
     audioLimiterCeilingDb = {},
     audioLimiterStereoFold = {},
     separateFast = { cpu = -1 },

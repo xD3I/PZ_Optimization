@@ -662,6 +662,7 @@ public final class Scene {
       GateRig.tick(p, nowNs); // gate=auto|place: the double gate toggled / everything re-baked in turn
       GlassRig.tick(p, nowNs); // glass_rig=show|cost: house windows broken by different causes (glassShatter)
       DoorRig.tick(p, nowNs); // find=sundoor: the sunlit door toggled open / closed
+      SoundFixRig.tick(p, nowNs); // sound_fix=true: a radio left behind, a door to the right, full panic (the fixes of the stock sound bugs)
       CarSiege.tick(p, nowNs); // siege=N: zombies around the player's parked car (the "crowd the car, never attack" repro)
       BrawlRig.tick(p, nowNs); // brawl=N: hostile zombies round a visible player (the zombie behaviour check, 2026-10-13)
       MeleeRig.tick(p, nowNs); // melee=N: the player swings a melee weapon at standing zombies (the phasing repro, 2026-10-18)
@@ -842,6 +843,7 @@ public final class Scene {
    static void routeStart(long nowNs) {
       GateRig.routeStart(nowNs);
       DoorRig.routeStart(nowNs);
+      SoundFixRig.routeStart(nowNs);
       lastThunderNs = nowNs;
       thunderCount = 0;
       if (helicopter) {

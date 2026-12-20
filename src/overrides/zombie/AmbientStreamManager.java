@@ -85,6 +85,7 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
    private FMODSoundEmitter electricityShutOffEmitter;
    private long electricityShutOffEvent;
    private int electricityShutOffState = -1;
+   private float pzoptPowerOff = -1.0F; // pzopt: bugfix 417, seconds until the power goes off without the event's word, below 0: nothing pending
    private final ParameterFogIntensity parameterFogIntensity = new ParameterFogIntensity();
    private final ParameterRainIntensity parameterRainIntensity = new ParameterRainIntensity();
    private final ParameterSeason parameterSeason = new ParameterSeason();
@@ -158,6 +159,7 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
                IsoGridSquare playerSq = player.getCurrentSquare();
                if (playerSq != null) {
                   this.updatePowerSupply();
+                  if (pzopt.Sound3D.ENABLED) pzopt.Sound3D.gameTick(player); // pzopt: sound3d, the player and a few chunks of walls for the engine
                   if (pzopt.SoundTick.due()) { // pzopt: soundTickHz, the listener's ambience parameters at FMOD's pace
                   this.parameterFogIntensity.update();
                   this.parameterRainIntensity.update();
@@ -478,7 +480,7 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
          DebugType.Sound.debugln("nights survived = %.2f", new Object[]{GameTime.getInstance().getWorldAgeDaysSinceBegin()});
          IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(room.x, room.y, 0);
          if (sq != null && (forced || sq.hasGridPower(room.building.alarmDecay))) {
-            this.alarmList.add(new Alarm(room.x + room.getW() / 2, room.y + room.getH() / 2));
+            this.alarmList.add(pzopt.HouseAlarm.create(room.x + room.getW() / 2, room.y + room.getH() / 2)); // pzopt: bugfix 409, an alarm with its own sound
          }
 
          room.building.alarmed = false;
@@ -524,6 +526,7 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
       this.outdoorAmbient.clear();
       this.rainAmbient.clear();
       this.windAmbient.clear();
+      pzopt.HouseAlarm.stopAll(this.alarmList); // pzopt: bugfix 409
       this.alarmList.clear();
       if (this.electricityShutOffEmitter != null) {
          this.electricityShutOffEmitter.stopAll();
@@ -531,6 +534,7 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
       }
 
       this.electricityShutOffState = -1;
+      this.pzoptPowerOff = -1.0F; // pzopt: bugfix 417
       this.stopWorldAmbiance();
       this.initialized = false;
    }
@@ -617,10 +621,18 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
                   FMOD_STUDIO_EVENT_CALLBACK_TYPE.FMOD_STUDIO_EVENT_CALLBACK_TIMELINE_MARKER.bit
                );
             }
+            this.pzoptPowerOff = this.electricityShutOffEvent == 0L ? 2.65F : 10.0F; // pzopt: bugfix 417, without the event after the server's 2.65 s, with it only if its time mark never comes
          }
 
          LuaEventManager.triggerEvent("OnElectricityChanged");
       }
+      if (pzopt.BugFixes.POWER_OFF && this.pzoptPowerOff >= 0.0F) { // pzopt: bugfix 417
+         this.pzoptPowerOff -= GameTime.getInstance().getRealworldSecondsSinceLastUpdate(); // pzopt: bugfix 417
+         if (this.pzoptPowerOff < 0.0F && !bPowerOn && IsoWorld.instance.isHydroPowerOn()) { // pzopt: bugfix 417
+            IsoWorld.instance.setHydroPowerOn(false); // pzopt: bugfix 417
+            this.checkHaveElectricity(); // pzopt: bugfix 417
+         } // pzopt: bugfix 417
+      } // pzopt: bugfix 417
 
       this.electricityShutOffState = bPowerOn ? 1 : 0;
       if (this.electricityShutOffEmitter != null) {
@@ -773,7 +785,7 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
       int size = bb.getShort();
 
       for (int i = 0; i < size; i++) {
-         Alarm a = new Alarm(0, 0);
+         Alarm a = pzopt.HouseAlarm.create(0, 0); // pzopt: bugfix 409
          a.load(bb, worldVersion);
          this.alarmList.add(a);
       }

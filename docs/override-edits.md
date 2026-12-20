@@ -11294,6 +11294,64 @@ With `simRateHz=60` the cursor of an aiming player stuttered. Two faults, both f
 The simulation (facing, shots, camera, hit chance) reads the polled position as before. Without the interval every path returns the game's own values.
 No setting: part of `simRateHz`. Rig: `--flag aim_rig=2000 --flag aim_rig_alt_ms=3000` (`pzopt.AimRig`; `aim_rig_at=window` with `find=window`: the tint) and `harness/aimcursor.py <run>`.
 
+## Sound bug fixes (2026-12-19, `bugFixes`, group `sound`, ids from 401, `pzopt.BugFixes`)
+
+Bugs of the game's own sound code (`docs/findings-audio-bugs-2026-12-19.md`; a fix's id is the bug's number there + 400). Same key and class as in
+the bug fix worktree (ids 1 to 385): `bugFixes=none` (default) is the game as shipped, `sound` is this group, `all` every fix, or ids (`401,403`;
+`sound,-408`). Every line carries `// pzopt: bugfix <id>`. Nothing that goes over the network or that zombies hear changes, 414 excepted.
+
+| id | where | the bug and the fix |
+|---|---|---|
+| 401 | `DeviceData.updateEmitter` | radios, televisions and car radios were cleaned up beyond 16 squares, where a programme is only 8 to 12 dB below full: 40 squares (about -60 dB) |
+| 402 | `IsoPlayer.updateHeartSound` | the heartbeat event was never told its own `MoodlePanic` (only the voice was): always the calm beat. It gets the moodle level / 4, as the voice does. In full panic 1.65 times as fast and 8 dB louder |
+| 403 | `IsoDoor.ToggleDoorActual` | unlocking with the key played `Open` at once and again when the door opened, or before `Blocked`: the first one is left out |
+| 404 | `ScriptManager` (after `GameSounds.ScriptsLoaded`), `pzopt.SoundNames` | 19 sounds whose name no script defines or whose event is not in the banks. Only what is missing is repaired, in memory: a mod's definition wins. Most recordings ship under another path (drying racks, cards, dice, cardboard boxes, tea cup); the cry at severe pain and animals at a chain-link fence have none of their own and borrow one |
+| 405 | `AlarmClock.updateSound`, `AlarmClockClothing.updateSound` | multiplayer clients only (there a carried clock rings on the player): dropped or picked up while it rings it rang on where it was, one loop more each time. It is stopped there first. In a bag the player carries the game raised a NullPointerException every frame: the item's own emitter rings |
+| 406 | `ParameterRoomTypeEx.RoomType` | the maps say `Office` and `Warehouse`, the list has `Offices` and `Warehousestorage`: 68 rooms had the generic tone. Both names are added to the lookup |
+| 407 | `FMODSoundEmitter` (every position given to FMOD), `IsoTree.toppleTree`, `IsoCurtain.ToggleDoor`, `pzopt.SoundPlace` | doors, garage doors, gates, windows, barricade and furniture hits were played at the character and moved along. Most calls name the object already, the emitter stored it and never read it: a sound on a **character's** emitter whose object is fixed now stands at the object (the middle of a garage door, of a gate's hinges, the edge of a wall). A tree, a curtain and `IsoDoor.forceStruggleEffects` are named by `SoundPlace.next` around the call. The sound stays on the character's emitter: handle, limits, parameters and packets are the game's |
+| 408 | `FMODSoundEmitter` (`Occlusion` of such a sound), `pzopt.SoundPlace.occlusion` | a wall, door or window belongs to the square on one side, so its sound was clear from there and fully muffled from the other. It takes the better of the two squares. A square that is not loaded decides nothing (none loaded: clear, as in the game); beside an upper floor's outer wall there is no square, so a listener outdoors asks for the ground below. Also for `SmashWindow`, broken doors and barricade hits played on a square |
+| 409 | `AmbientStreamManager.doAlarm`, `load`, `stop`; `pzopt.HouseAlarm` | all house alarms moved and stopped one static FMOD event. A subclass of the game's `Alarm` gives each its own, through an `FMODSoundEmitter` (a hook there sees it), in the middle of the square, stopped and released at the end and on `stop`. Duration, noise for zombies and the save are the base class's |
+| 410 | `IsoFireManager.FireSounds.addFire` | smoke and embers have no sound but took the 20 sound places when they were nearest |
+| 411 | `IsoWorld.returnOwnershipOfEmitter` | a smoke bomb whose ground unloads gave back its emitter with the endless `SmokeBombLoop` playing. Fixed at the world's end, so `IsoTrap` needs no override |
+| 412 | `BaseVehicle.permanentlyRemove` | not in multiplayer: a car removed for good while its engine, siren or alarm ran kept the sound meant for a car that drives on out of sight |
+| 413 | `IsoBarricade.Thump` | zombies breaking a metal sheet or bars made no breaking sound (only the number of planks was compared). `BreakBarricadeMetal` at the barricade, heard locally, no packet |
+| 414 | `DeviceData.updateSimple`, `doReceiveSignal` | split screen: the noise zombies hear from a carried radio was made at the player updated last; now at the one who carries it |
+| 416 | `BaseVehicle.exit` | single player: the reversing beeper stayed on when the driver left while reversing (the horn has the same two lines) |
+| 417 | `AmbientStreamManager.updatePowerSupply` | the grid went off only by a time mark inside a sound. Without sound (no device, missing event) after the server's 2.65 s, with it after 10 s if the mark never came |
+| 418 | `IsoWorld.takeOwnershipOfEmitter` | the butcher hook calls "take" where it means "give back". It is the only taker of an emitter that has an owner, so such a call leaves the emitter with the world. `IsoButcherHook` needs no override |
+| 419 | `FMODSoundEmitter.playSoundImpl(String, IsoGridSquare)`, `playSound(String, int, int, int)`, `FliesSound`, `GameClient.receivePlaySoundEveryPlayer` | half a storey too high; the square's corner instead of its middle (the last three); z without the factor 3 (sounds sent by an admin) |
+
+Heights: FMOD gets every sound at floor height, as before. The game's events fade a sound by its angle above or below the listener (measured: a shout 1.5
+units above the listener's point is 13 dB quieter one square away, 55 dB at 0.1 and silent at none), so a voice raised to the head would mute the
+player's own voice. `FMODSoundEmitter.Sound.pzoptLift()` (`SoundPlace.lift`) says how far above its z a sound really is (voice 0.5 storeys standing,
+0.1 lying, steps 0, a door 0.4) for an engine that places sounds itself; the game's mix does not use it.
+Tests: `SoundFixesTest` runs the emitter and the alarms on the game's own FMOD library and banks without a sound device (`FmodRig`), with the fixes
+and without.
+Left out: 415 (two fly loops in split screen, about +3 dB, needs a split screen run), the volume of distant dogs and shots (it would make them 6 to 14 dB
+quieter than the mix the game ships), parameters the banks know and the game never sends (new features), footstep volume, stop-by-name in
+multiplayer (a packet). Not a bug: the pause of mods' sound files (the library takes a group where the game uses the call for a channel).
+New overridden classes: `IsoTree`, `IsoCurtain`, `IsoDoor`, `IsoBarricade`, `IsoFireManager` (the last three are in the bug fix worktree too),
+`DeviceData`, `AlarmClock`, `AlarmClockClothing`. Decompiler fixes: `IsoDoor` (one read of `stCol`, a default label the compiler refuses), `IsoBarricade` (a compound assignment).
+`IsoDoor` had two condition forms (B540, `getDoubleDoorIndex`, `getGarageDoorIndex`) in `src/branches`; a class may not be in both folders, so they moved
+unchanged into the override and the file in `src/branches` is gone.
+Harness rig `sound_fix=true` (`pzopt.SoundFixRig`): a radio left behind, a locked door four squares to the right, full panic; `harness/sound3d/bugs/fixrun.py` reads the levels.
+
+## 3D sound (2026-12-19, `sound3d`, off by default, `pzopt.Sound3D`; docs/findings-sound3d-2026-12-19.md)
+
+`fmod/fmod/FMODSoundEmitter`: with `sound3d` every event instance tells `pzopt.Sound3D` when it starts (and how far above its z the sound is,
+`Sound.pzoptLift()`), moves and is released; the stock `Occlusion` parameter is not updated and held at 0 while the engine has its turn;
+`pzoptSoundTurn` sets it anew when `devSound3dAlternate` changes over.
+`zombie/AmbientStreamManager.update`: one call a frame, `Sound3D.gameTick`, that hands the player and a few chunks of walls to the worker.
+Off, each hook is a static final false. The menu has it under Enhancements > 3D sound, with a category switch of its own (`catSoundEnabled`).
+`zombie/GameWindow.mainThreadInit`: one line before FMOD is started, `Sound3D.beforeFmod` (2026-12-20): 1 MB of stack for FMOD's Studio thread, which takes a lock of ours during its updates.
+Only with `sound3d`.
+`zombie/network/GameClient.receivePlaySoundEveryPlayer`: one line, the event of an admin sound is shown to `Sound3D.watch` before the game lets go of it.
+House alarm, helicopter and thunder need no edit: the worker asks FMOD for their live instances.
+`BugFixes`: 407, 409 and 419 are on with `sound3d` whatever `bugFixes` says (a sound has to be where it is); `-407` still takes one out.
+FMOD's own objects that are changed while it runs, all put back when it is switched off: the channel formats of the buses under `bus:/InGame` (5.1 to
+7.1.4), the panner's target, least width and size of each event, the connection from `bus:/InGame` to the master bus (silent, eleven convolutions beside it), the mute of
+the two stock reverb buses, and the position of an event that comes round a corner.
+
 ## simSlice froze the game: the loop's lock (2026-12-19): `MainThread` (new override), `pzopt.StepFiber`, `pzopt.LockList`
 
 - A player's game stood still after five minutes with `simRateHz=60`: the game thread spun in the JVM's lock code

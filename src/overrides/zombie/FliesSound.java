@@ -234,8 +234,9 @@ public final class FliesSound {
 
             FliesSound.FadeEmitter fadeEmitter = this.emitters[player.playerIndex];
             float targetVolume = 1.0F;
+            float pzoptMiddle = pzopt.BugFixes.SOUND_HEIGHTS ? 0.5F : 0.0F; // pzopt: bugfix 419, the square's middle, not its corner
             if (fadeEmitter.emitter == null) {
-               fadeEmitter.emitter = IsoWorld.instance.getFreeEmitter(soundSq.x, soundSq.y, z);
+               fadeEmitter.emitter = IsoWorld.instance.getFreeEmitter(soundSq.x + pzoptMiddle, soundSq.y + pzoptMiddle, z); // pzopt: bugfix 419
                fadeEmitter.emitter.playSoundLoopedImpl("CorpseFlies");
                fadeEmitter.emitter.setVolumeAll(0.0F);
                fadeEmitter.volume = 0.0F;
@@ -244,7 +245,7 @@ public final class FliesSound {
                if (fadeEmitter.sq != soundSq || !pzopt.Config.FLIES_TOGGLE_FIX || !pzopt.Overrides.enabled()) { // pzopt: fliesToggleFix, the same square is set back to true below
                   fadeEmitter.sq.setHasFlies(false);
                } // pzopt
-               fadeEmitter.emitter.setPos(soundSq.x, soundSq.y, z);
+               fadeEmitter.emitter.setPos(soundSq.x + pzoptMiddle, soundSq.y + pzoptMiddle, z); // pzopt: bugfix 419
                if (fadeEmitter.targetVolume != 1.0F && !FliesSound.this.fadeEmitters.contains(fadeEmitter)) {
                   FliesSound.this.fadeEmitters.add(fadeEmitter);
                }

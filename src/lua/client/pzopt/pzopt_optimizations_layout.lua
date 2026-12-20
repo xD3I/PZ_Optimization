@@ -143,7 +143,7 @@ PzoptSettingsLayout = {
               } },
           } },
         { id = "vis", title = "Visuals", page = 2, colour = { 0.98, 0.72, 0.30 }, cards = true,
-          note = "Graphics the stock game does not have. Off by default; each card says what it costs.",
+          note = "Graphics and sound the stock game does not have. Off by default; each card says what it costs.",
           cats = {
             { id = "image", master = "catImageEnabled", title = "Image quality", blurb = "Upscalers, dynamic resolution, sprite filtering and HDR output.",
               subs = {
@@ -190,6 +190,11 @@ PzoptSettingsLayout = {
                 { title = "Ground cover and glints", sections = { "Ground and grass: cover" } },
                 { title = "Tracks", sections = { "Ground and grass: tracks" } },
                 { title = "Grass blades", sections = { "Ground and grass: blades" } },
+              } },
+            -- pzopt: sound3d (2026-12-20, the maintainer: with the Enhancements, not under System)
+            { id = "sound", master = "catSoundEnabled", title = "3D sound", blurb = "Every sound from where it is: measured ears on headphones, walls and openings, rooms that answer by their size.",
+              subs = {
+                { title = "3D sound", sections = { "3D sound" } },
               } },
           } },
         { id = "tools", title = "Tools", page = 3, colour = { 0.45, 0.68, 0.98 },
@@ -244,7 +249,9 @@ PzoptSettingsLayout = {
         zombieSpawnHeavyMin = "zombieSpawnSpread", zombieSpawnMaxAgeMs = "zombieSpawnSpread", zombieSpawnAgedCapUs = "zombieSpawnSpread",
         resumeShotDetail = "resumeShot", fileThreads = "", fileInflight = "", textureBufferMb = "",
         gcMode = "", gcPauseMs = "gcMode", gcHeapFixed = "gcHeap", gcPreTouch = "gcHeap", gcSlackQueue = "gcSlack", luaGcNoop = "",
-        workerQosMac = "", audioLimiterStereoFold = "audioLimiter", soundTickHz = "",
+        workerQosMac = "", audioLimiterStereoFold = "audioLimiter", audioLimiter = "",
+        sound3dOutput = "sound3d", sound3dEars = "sound3d", sound3dWalls = "sound3d", sound3dWallsPct = "sound3dWalls",
+        sound3dReverb = "sound3d", sound3dReverbPct = "sound3dReverb", soundTickHz = "",
         updatePrefetch = "updateCheck", updateFromWorkshop = "updateCheck",
         hdr = "", voxelLight = "pixelLight", pplWrapPct = "pplNormals", pplSpecPct = "pplWetSpecular",
         godRaysLocalPct = "godRaysLocal", godRaysDoorSwingMs = "godRaysDoorLeaf", godRaysDoorDustPct = "godRaysDoorLeaf",
@@ -383,7 +390,7 @@ PzoptSettingsLayout = {
         "sunShadows", "sunShadowStrengthPct", "entityShadows", "moonShadows", "cloudShadows", "ambientOcclusion", "godRays", "godRaysStrengthPct",
         "reflections", "reflectionPuddles", "reflectionsFlow", "ripples", "ripplesStrengthPct", "ripplesRain", "ripplesWake", "mirrors", "mirrorsWindows", "mirrorsWallMirrors", "mirrorsProps", "carGlass", "carOccupant", "glassShatter", "bloodWet", "darknessFloorPct",
         "memoryTint", "colorGrading", "foliageSway", "foliageSwayPct", "relief", "occludedZombieOutlines",
-        "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "grassBlades",
+        "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "grassBlades", "sound3d", "sound3dOutput",
         "overlaySampling", "overlay", "overlayStats", "overlayGraph", "overlayCorner", "overlayFont", "overlayFpsColor", "consoleLog" },
 
     -- tuning numbers and thread counts (Everything view); names matching expertPatterns count too, on the Performance pages

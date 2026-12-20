@@ -226,12 +226,23 @@ public final class AudioLimiter {
       Log.warn("audio limiter: " + state + "; the mix stays as stock");
    }
 
-   private static Path library() {
-      Path dir = Path.of(System.getProperty("user.dir"), "natives");
-      for (String n : new String[]{"libfmod.so", "fmod.dll", "fmod64.dll", "libfmod.dylib"}) {
-         Path p = dir.resolve(n);
-         if (Files.isRegularFile(p)) {
-            return p.toAbsolutePath();
+   /** Linux and Windows: the game's natives folder. macOS: beside the jar (missed until 2026-12-20: "no FMOD core library under natives/", so no limiter there). */
+   static Path library() {
+      Path here = Path.of(System.getProperty("user.dir"));
+      java.util.ArrayList<Path> dirs = new java.util.ArrayList<>();
+      dirs.add(here.resolve("natives"));
+      dirs.add(here);
+      for (String s : System.getProperty("java.library.path", "").split(java.io.File.pathSeparator)) {
+         if (!s.isEmpty()) {
+            dirs.add(Path.of(s));
+         }
+      }
+      for (Path dir : dirs) {
+         for (String n : new String[]{"libfmod.so", "fmod.dll", "fmod64.dll", "libfmod.dylib"}) {
+            Path p = dir.resolve(n);
+            if (Files.isRegularFile(p)) {
+               return p.toAbsolutePath().normalize();
+            }
          }
       }
       return null;

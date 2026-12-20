@@ -454,6 +454,10 @@ public final class ParameterRoomTypeEx extends FMODGlobalParameter {
          for (ParameterRoomTypeEx.RoomType e : values()) {
             lowercaseMap.put(e.name(), e);
          }
+         if (pzopt.BugFixes.ROOM_TONES) { // pzopt: bugfix 406, the maps' names for two of them
+            lowercaseMap.putIfAbsent("Office", Offices); // pzopt: bugfix 406
+            lowercaseMap.putIfAbsent("Warehouse", Warehousestorage); // pzopt: bugfix 406
+         } // pzopt: bugfix 406
       }
    }
 }

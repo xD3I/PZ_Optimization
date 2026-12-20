@@ -493,6 +493,7 @@ public final class IsoWorld {
    }
 
    public void takeOwnershipOfEmitter(BaseSoundEmitter emitter) {
+      if (pzopt.BugFixes.HOOK_EMITTER && this.emitterOwners.containsKey(emitter)) return; // pzopt: bugfix 418, only the butcher hook takes an emitter that has an owner, where it means to give it back: the world ends its sound and reuses it
       this.currentEmitters.remove(emitter);
    }
 
@@ -506,6 +507,9 @@ public final class IsoWorld {
 
    public void returnOwnershipOfEmitter(BaseSoundEmitter emitter) {
       if (emitter != null) {
+         if (pzopt.BugFixes.SMOKE_BOMB && emitter.isPlaying("SmokeBombLoop")) { // pzopt: bugfix 411, a smoke bomb leaving the loaded area: its loop has no end and no owner any more
+            emitter.stopSoundByName("SmokeBombLoop"); // pzopt: bugfix 411
+         } // pzopt: bugfix 411
          if (!this.currentEmitters.contains(emitter) && !this.freeEmitters.contains(emitter)) {
             if (emitter.isEmpty()) {
                if (emitter instanceof FMODSoundEmitter fmodSoundEmitter) {

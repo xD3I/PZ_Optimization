@@ -2697,6 +2697,10 @@ public final class BaseVehicle
             this.onHornStop();
          }
 
+         if (pzopt.BugFixes.BACKUP_BEEPER && this.soundBackMoveOn && !GameClient.client && !GameServer.server && this.getDriver() == null) { // pzopt: bugfix 416, as the horn: the driver's input would switch it off, and nobody drives
+            this.onBackMoveSignalStop(); // pzopt: bugfix 416
+         } // pzopt: bugfix 416
+
          this.polyGarageCheck = true;
          this.polyDirty = true;
          return true;
@@ -8394,6 +8398,9 @@ public final class BaseVehicle
 
       this.breakConstraint(true, false);
       this.removeFromWorld();
+      if (pzopt.BugFixes.REMOVED_CAR && !GameClient.client && this.vehicleSounds != null) { // pzopt: bugfix 412, kept for a car that drives on out of sight, but this one is gone for good
+         this.vehicleSounds.remove(); // pzopt: bugfix 412
+      } // pzopt: bugfix 412
       this.removeFromSquare();
       if (this.chunk != null) {
          this.chunk.vehicles.remove(this);
