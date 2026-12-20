@@ -844,11 +844,9 @@ public final class FBORenderCutaways {
       }
 
       IsoPlayer player = IsoPlayer.players[playerIndex];
-      if (player.isClimbing()) {
-         long roomID = player.getClimbData().targetGridSquare.getRoomID();
-         if (wall.occludedRoomIds.contains(roomID)) {
-            return true;
-         }
+      IsoGridSquare climbTarget = pzoptClimbTarget(player);
+      if (climbTarget != null && wall.occludedRoomIds.contains(climbTarget.getRoomID())) {
+         return true;
       }
 
       for (int i = 0; i < tempPlayerCutawayRoomIDs.size(); i++) {
@@ -1311,16 +1309,22 @@ public final class FBORenderCutaways {
       return false;
    }
 
+   // Railroader sets the climbing flag to suspend gravity without a climb target.
+   private static IsoGridSquare pzoptClimbTarget(IsoPlayer player) {
+      if (!player.isClimbing()) return null;
+      var climb = player.getClimbData();
+      return climb == null ? null : climb.targetGridSquare;
+   }
+
    public void CalculatePointsOfInterest() {
       this.pointOfInterestStore.releaseAll(this.pointOfInterest);
       this.pointOfInterest.clear();
       int playerIndex = IsoCamera.frameState.playerIndex;
       IsoPlayer player = IsoPlayer.players[playerIndex];
       this.AddPointOfInterest(player.getX(), player.getY(), player.getZ());
-      if (player.isClimbing()) {
-         this.AddPointOfInterest(
-            player.getClimbData().targetGridSquare.getX(), player.getClimbData().targetGridSquare.getY(), player.getClimbData().targetGridSquare.getZ()
-         );
+      IsoGridSquare climbTarget = pzoptClimbTarget(player);
+      if (climbTarget != null) {
+         this.AddPointOfInterest(climbTarget.getX(), climbTarget.getY(), climbTarget.getZ());
       }
 
       if (playerIndex == 0 && player.isAiming() && player.getJoypadBind() == -1) {
