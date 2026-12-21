@@ -395,6 +395,22 @@ local SECTIONS = {
               why = {
                   gpu = "The 25 texture reads per pixel (about 340 million a frame at the widest zoom) become one: about 0.13 ms less GPU time a frame on a laptop. The pass's full-screen blend itself stays.",
               } },
+            { key = "visConeFast", label = "Vision-cone shadows drawn front to back",
+              tip = "The walls around you each cast a shadow quad into the vision texture, and stock wrote a depth per pixel from its shader, so every quad was shaded even where a nearer one already covered the pixel (up to 8,000 triangles a frame while driving). The shadows now go in at one depth the GPU rejects early, and the darkening pass works out the vision depth itself instead of reading it per pixel. The picture is the same up to a few pixels a frame of 1-2 levels.",
+              why = {
+                  gpu = "On the 120 km/h drive at 5K the vision cone went from about 0.39 to 0.23 ms of GPU time a frame (RTX 4090).",
+              } },
+            { key = "visConeCull", label = "Skip wall shadows hidden behind nearer walls",
+              tip = "With the fast vision-cone shadows on: before the shadow quads are made, a wall whose shadow falls wholly inside the shadows of nearer walls (seen from you, in 4,096 directions) is left out. About 80 % of the walls while driving, over 90 % inside a house. Same picture.",
+              why = {
+                  gpu = "Fewer shadow triangles to draw: the shadow draw itself about 0.1 ms less a frame on the drive.",
+                  cores = "The vision polygon's worker sorts the walls by distance first: about 0.08 ms more of its time a polygon on the drive than the shadows it no longer builds save.",
+              } },
+            { key = "visConeTiles", label = "Vision-cone darkening only where there is shadow",
+              tip = "With the fast vision-cone shadows on (needs OpenGL 4.3): the soft-edge sums are made by one compute pass into a small texture that also lists the 32-pixel tiles holding any shadow, and the darkening pass draws only those tiles instead of the whole screen. The shadows go into their own depth-only coverage texture of the exact size. Same picture.",
+              why = {
+                  gpu = "The full-screen blend becomes a blend over the shadowed tiles: on the drive the vision cone falls to about 0.11 ms of GPU time a frame, from 0.36 ms stock. With all three on, the 120 km/h drive at 5K runs at 698 fps instead of 586 (RTX 4090).",
+              } },
             { key = "cutawayFast", label = "Replay cutaway masks",
               tip = "When walls are cut away around you, the game tests every square of every chunk level on screen to find the squares that hide others. A chunk level that has not changed now replays the mask it stored last time. Same picture.",
               why = {
@@ -2096,6 +2112,11 @@ local SECTIONS = {
                   gpu = "The composite went from 757 to 628 us a frame in the Louisville horde; the town drive ran 6 % faster with this alone.",
                   vram = "The masks take about 37 MB.",
               } },
+            { key = "compositeMdi", label = "Chunk pictures: drawn 16 at a time",
+              tip = "Stock draws the chunk pictures to the screen one at a time: a shader start, its textures bound and a draw call for every chunk level. They now go in batches of 16 through one program and one multi-draw call (OpenGL 4.5), each picture's position read from a small buffer. Same picture. Applies while the visual Enhancements that change the composite (per-pixel light, relief, reflections, sun shadows, sway, god rays, sprite filter, ambient occlusion) are off; without OpenGL 4.5 and on macOS the stock path stays. When the driver cannot build the batch program, the stock path is used from the next frame.",
+              why = {
+                  gpu = "On the 120 km/h drive at 5K: 590 to 610 fps (+3-4 %), p99 3.3 to 2.9 ms; spinning in Rosewood about 9 % less frame time (RTX 4090). No change measured on the Radeon 890M laptop, which is held back by the game thread.",
+              } },
             { key = "ringSharedIndex", label = "Sprite buffers: one shared index buffer",
               tip = "The sprite ring buffer draws every quad through one index buffer made once, instead of writing six indices a quad every frame. Same picture." },
             { key = "glNoError", label = "Graphics driver: skip its error checks",
@@ -3520,8 +3541,11 @@ local ENHANCEMENT_SECTIONS = {
                   gpu = "Soft reads the shadow map 8 times a pixel instead of once where the beam falls: about +0.07 ms a frame on the desktop at 5K, zoomed in.",
               } },
             { key = "pplShadowCasters", label = "Per-pixel lighting: what casts torch shadows",
-              choices = { "texels", "mesh", "both" }, note = { ["texels"] = "the chunk pictures (default)", ["mesh"] = "the world's walls, floors and roofs", ["both"] = "both together" },
-              tip = "Texels: the cells of the baked chunk pictures cast the shadows, furniture included. Mesh: a greedy mesh of the world's walls, floors and roofs, also what is off screen; no furniture shadows, and light through windows the god-ray roof rule closes is lost, with thin seams at some wall corners. Both: the two together. Applies at the next launch." },
+              choices = { "hybrid", "texels", "mesh", "both" }, note = { ["hybrid"] = "default: walls from the mesh, the rest from the pictures", ["texels"] = "the chunk pictures", ["mesh"] = "the world's walls, floors and roofs", ["both"] = "both together" },
+              tip = "Hybrid: a greedy mesh of the world's walls, windows, doorways, floors and roofs casts the shadows, also what is off screen, and the cells of the baked chunk pictures add everything else (furniture, trees, fences); the same picture as Both for about a third less GPU time than Texels. Needs OpenGL 4.3 compute (not on macOS): without it Texels. Texels: the chunk pictures alone, furniture included; light can leak through a wall the cutaway hides. Mesh: the mesh alone, the cheapest (about a tenth of Texels), with no furniture or tree shadows. Both: the two together, the dearest. Applies at the next launch.",
+              why = {
+                  gpu = "Building the torch's shadow map on the desktop at 5K: Texels 212-252 us a frame, Hybrid (the default) 164-185, Both 228-282, Mesh 22; the bar is Hybrid against Texels.",
+              } },
             { key = "pplShadowMeshPiecePct", label = "Per-pixel lighting: torch shadow mesh piece size",
               choices = { "25", "50", "100" }, note = { ["100"] = "default" },
               tip = "With mesh casters: the mesh's quads are cut into pieces of at most this many hundredths of a square, because the shadow map's projection bends straight lines. Smaller pieces follow the walls more closely and cost more to draw. Applies at the next launch." },
@@ -4059,6 +4083,9 @@ local EFFECTS = {
     gcSlackQueue = {},
     lightingSyncPark = { cores = -1 },
     visBlurReduce = { gpu = -1 },
+    visConeFast = { gpu = -1 },
+    visConeCull = { gpu = -1, cores = 1 },
+    visConeTiles = { gpu = -1 },
     enabled = { cpu = -3, render = -3, gpu = -1, cores = 2, ram = 1, disk = 1, load = -3, chunks = -2 },
     -- chunk textures
     treesInChunkTexture = { cpu = -3, render = -1, gpu = -2, chunks = 1 },
@@ -4142,6 +4169,7 @@ local EFFECTS = {
     simSlice = {}, -- evens the frames out; no resource is used less
     -- the Minecraft-mod techniques pass (2026-12-05): only the measured ones move a row
     compositeCull = { gpu = -1, vram = 1 },
+    compositeMdi = { gpu = -1 },
     farLod = { gpu = -1, vram = -2 },
     lodImpostors = { vram = 1, disk = 1 },
     visSplashBatch = { cpu = -1, render = -1 },
@@ -4416,6 +4444,7 @@ local EFFECTS = {
     pplPointLights = { gpu = 1 },
     pplShadows = { gpu = 2, vram = 1 },
     pplShadowFilter = { gpu = 1 },
+    pplShadowCasters = { gpu = -1 },
     pplTorchFeetGlow = {},
     torchSource = {},
     torchSourceAim = {},

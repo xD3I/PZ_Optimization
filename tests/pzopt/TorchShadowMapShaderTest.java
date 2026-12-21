@@ -62,9 +62,17 @@ public class TorchShadowMapShaderTest {
             n += 3;
             Path cc = Files.writeString(dir.resolve("cells-" + pn + ".comp"), TorchShadowMap.cellComp(param));
             bad += run(check, useMesa, mesa, pn + " compute cells", cc, null);
+            Path ccn = Files.writeString(dir.resolve("cells-need-" + pn + ".comp"), TorchShadowMap.cellComp(param, true)); // pplShadowThickNeeded
+            bad += run(check, useMesa, mesa, pn + " compute cells (thickness of the needed corners)", ccn, null);
+            n++;
             Path dv = Files.writeString(dir.resolve("cs-" + pn + ".vert"), TorchShadowMap.csVert(param));
             bad += run(check, useMesa, mesa, pn + " compute cells draw", dv, cf);
             bad += run(check, useMesa, mesa, pn + " compute cells draw moments", dv, mf);
+            Path dp = Files.writeString(dir.resolve("cs-pull-" + pn + ".vert"), TorchShadowMap.csVertPull(param, false)); // pplShadowCellDraw=pull
+            bad += run(check, useMesa, mesa, pn + " compute cells pulled draw", dp, cf);
+            Path df = Files.writeString(dir.resolve("cs-faces-" + pn + ".vert"), TorchShadowMap.csVertPull(param, true)); // pplShadowCellDraw=faces
+            bad += run(check, useMesa, mesa, pn + " compute cells face-list draw", df, cf);
+            n += 2;
             n += 3;
             if (gs) {
                Path gv = Files.writeString(dir.resolve("gs.vert"), TorchShadowMap.GS_VERT);

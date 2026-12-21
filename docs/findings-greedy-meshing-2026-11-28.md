@@ -120,3 +120,8 @@ method. What the mesh casters get wrong:
 Runs: `harness/runs/greedy-{gr-day1,torch1,gr-room1,gr-room2,torch-still1,torch-dark1}-*`,
 `greedy-gr-{fog,storm,default-on,default-off}-*`; side-by-side video `~/pzopt-wt/greedy-data/greedy-ab-sbs.mp4`; frames in
 `~/pzopt-wt/greedy-data/frames*` (tone-mapped PNG crops at the method switches).
+
+## Follow-up (2026-12-21)
+
+The three torch losses are fixed and `pplShadowCasters=hybrid` (mesh walls + texel furniture / trees) is the default in
+worktree `~/pzopt-wt/greedy-torch`: `docs/findings-greedy-torch-casters-2026-12-21.md`.

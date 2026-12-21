@@ -193,6 +193,12 @@ public final class GodRays {
    /** the occupancy of each slot as uploaded (the light volumes' CPU walks read it) */
    static final int[][] slotData = new int[OCC_CHUNKS * OCC_CHUNKS][];
    static final int[][] slotApertures = new int[OCC_CHUNKS * OCC_CHUNKS][]; // packed x | y << 3 | level index << 6 | north << 12
+   /**
+    * the windows and doorways godRaysRoofRule turned into walls for the sun, per texel (as slotData): the N edge's own type
+    * in bits 0-1, the W edge's in bits 2-3; null when the slot has none (a light inside the house sees them open: the torch's
+    * occupancy-mesh casters, pzopt.TorchMeshCasters)
+    */
+   static final byte[][] slotRoofClosed = new byte[OCC_CHUNKS * OCC_CHUNKS][];
    static final IsoObject[][] slotWatch = new IsoObject[OCC_CHUNKS * OCC_CHUNKS][]; // godRaysDoorWatch: the doors and curtained windows of the slot's edges
    static final byte[][] slotWatchState = new byte[OCC_CHUNKS * OCC_CHUNKS][]; // their state when the slot was built (watchState)
    static final int[] slotWatchDoors = new int[OCC_CHUNKS * OCC_CHUNKS]; // how many of them (first) are doors
@@ -212,6 +218,12 @@ public final class GodRays {
    static int[] slotDataFor(int wx, int wy) {
       int slot = (wy & OCC_CHUNKS - 1) * OCC_CHUNKS + (wx & OCC_CHUNKS - 1);
       return slotOwner[slot] == key(wx, wy) && slotZ0[slot] == occZ0 ? slotData[slot] : null;
+   }
+
+   /** slotRoofClosed of chunk (wx, wy) if its slot holds it (game thread); null: none closed, or not built. */
+   static byte[] slotRoofClosedFor(int wx, int wy) {
+      int slot = (wy & OCC_CHUNKS - 1) * OCC_CHUNKS + (wx & OCC_CHUNKS - 1);
+      return slotOwner[slot] == key(wx, wy) && slotZ0[slot] == occZ0 ? slotRoofClosed[slot] : null;
    }
 
    /** The occupancy's first level (game thread). */
@@ -276,7 +288,21 @@ public final class GodRays {
       if (cell == null) {
          return;
       }
-      if (wantZ0 != occZ0) {
+      boolean rebuildAll = false;
+      if (Config.DEV_GOD_RAYS_RAW_CUT_ALTERNATE > 0) {
+         long now = System.currentTimeMillis();
+         if (rawCutT0 == 0L) {
+            rawCutT0 = now;
+            Log.info("god rays: corner-post edges alternating every " + Config.DEV_GOD_RAYS_RAW_CUT_ALTERNATE + " ms from epoch_ms " + now + " (open first)");
+         }
+         boolean raw = (now - rawCutT0) / Config.DEV_GOD_RAYS_RAW_CUT_ALTERNATE % 2L == 1L;
+         if (raw != rawCutNow) {
+            rawCutNow = raw;
+            rebuildAll = true;
+            Log.info("god rays: corner-post edges " + (raw ? "closed (old rule)" : "open") + " from epoch_ms " + now + ", " + postEdges + " seen so far");
+         }
+      }
+      if (wantZ0 != occZ0 || rebuildAll) {
          occZ0 = wantZ0;
          java.util.Arrays.fill(slotOwner, Long.MIN_VALUE); // every slot again for the new level range
          scanIncomplete = true;
@@ -475,11 +501,13 @@ public final class GodRays {
       if (c == null) {
          slotWatch[slot] = null;
          slotWatchState[slot] = null;
+         slotRoofClosed[slot] = null;
          return out;
       }
       int top = 0;
       watchN = 0;
       int[] glassBands = null; // the door glass bands of the apertures (index: texel * 2 + (W ? 1 : 0))
+      byte[] roofClosed = null;
       for (int lz = 0; lz < OCC_L; lz++) {
          int z = occZ0 + lz;
          if (z < c.minLevel || z > c.maxLevel) {
@@ -495,8 +523,14 @@ public final class GodRays {
                if (sq.getFloor() != null || sq.has(IsoFlagType.solidfloor)) {
                   b |= B_FLOOR;
                }
-               int en = edge(sq, true), bandN = lastGlassBand, ew = edge(sq, false), bandW = lastGlassBand;
+               int en = edge(sq, true), bandN = lastGlassBand, closedN = lastRoofClosed, ew = edge(sq, false), bandW = lastGlassBand, closedW = lastRoofClosed;
                b |= (en & 3) << 1 | (ew & 3) << 3;
+               if ((closedN | closedW) != 0) {
+                  if (roofClosed == null) {
+                     roofClosed = new byte[64 * OCC_L];
+                  }
+                  roofClosed[(lz * 8 + y) * 8 + x] = (byte)(closedN | closedW << 2);
+               }
                // voxel lighting (pzopt.VoxelLight; the god rays read neither): a see-through fence on the N / W edge (bars,
                // chain link: part of the light through), a low fence on an open N / W edge (only its bottom stops light)
                if (sq.has(IsoFlagType.WallNTrans) || sq.has(IsoFlagType.TallHoppableN)) {
@@ -561,6 +595,7 @@ public final class GodRays {
          }
       }
       slotApertures[slot] = java.util.Arrays.copyOf(ap, na);
+      slotRoofClosed[slot] = roofClosed;
       if (watchN > 0) {
          IsoObject[] w = new IsoObject[watchN];
          int nd = 0;
@@ -612,13 +647,20 @@ public final class GodRays {
    private static int edge(IsoGridSquare sq, boolean north) {
       int e = edgeType(sq, north);
       int t = e & 3;
+      lastRoofClosed = 0;
       if ((t == E_WINDOW || t == E_DOOR) && Config.GOD_RAYS_ROOF_RULE && !Config.GOD_RAYS_ROOF_EXACT && outsideCovered(sq, north)) {
+         lastRoofClosed = t;
          return E_WALL;
       }
       return e;
    }
 
+   static int lastRoofClosed; // edge(): the type the roof rule closed (E_WINDOW / E_DOOR), else 0 (game thread)
+
    static long coveredApertures; // dev: windows / doorways the roof rule closed (occupancy builds)
+   static boolean rawCutNow = Config.DEV_GOD_RAYS_RAW_CUT; // edgeType: the old rule (devGodRaysRawCut, devGodRaysRawCutAlternate's turn)
+   private static long rawCutT0;
+   static long postEdges; // edges whose only cut flag came from a WallSE corner post (edgeType: open; devGodRaysRawCut: a wall), occupancy builds since launch
 
    /** The square across the edge from sq and sq itself: the one without a room, if exactly one has none, has a floor or roof right above it. */
    static boolean outsideCovered(IsoGridSquare sq, boolean north) {
@@ -723,8 +765,21 @@ public final class GodRays {
          }
          return E_WINDOW;
       }
-      if (sq.has(north ? IsoFlagType.WallN : IsoFlagType.WallW) || sq.has(IsoFlagType.WallNW) || sq.has(north ? IsoFlagType.cutN : IsoFlagType.cutW)) {
+      if (sq.has(north ? IsoFlagType.WallN : IsoFlagType.WallW) || sq.has(IsoFlagType.WallNW)) {
          return E_WALL;
+      }
+      // a wall piece with no Wall flag of its own: the game's getWall (the cut flag on an object that is not a WallSE corner
+      // post). The square's cut flag alone also comes from a post standing at the corner of an open archway: that closed the
+      // archway for the light (2026-12-21, the maintainer's video: a doorless opening beside a walls_*_23 post, the room
+      // behind it dark under the torch)
+      if (sq.has(north ? IsoFlagType.cutN : IsoFlagType.cutW)) {
+         if (sq.getWall(north) != null) {
+            return E_WALL;
+         }
+         postEdges++;
+         if (rawCutNow) {
+            return E_WALL;
+         }
       }
       return E_OPEN;
    }
@@ -2106,9 +2161,9 @@ public final class GodRays {
             qHalf[0] / 1000.0 / Math.max(1L, qHalfN[0]), Gl.rtHalf[1] / 1000.0 / Math.max(1L, Gl.rtHalfN[1]), Gl.rtHalf[0] / 1000.0 / Math.max(1L, Gl.rtHalfN[0]));
          qHalf[0] = qHalf[1] = qHalfN[0] = qHalfN[1] = Gl.rtHalf[0] = Gl.rtHalf[1] = Gl.rtHalfN[0] = Gl.rtHalfN[1] = 0L;
       }
-      return cpu + String.format(java.util.Locale.ROOT, "door changes %d swings %d, prism builds %d (%.0f us each), ", doorChanges, DoorLight.swings, prismBuilds, prismBuilds > 0 ? prismBuildNs / 1000.0 / prismBuilds : 0.0) + String.format(java.util.Locale.ROOT, "%s method %s light %s (%.2f,%.2f,%.2f) strength %.2f phase %.2f sigma out %.4f in %.3f | occupancy z0 %d top %d builds %d (%.0f us each) | %s%s",
+      return cpu + String.format(java.util.Locale.ROOT, "door changes %d swings %d, prism builds %d (%.0f us each), ", doorChanges, DoorLight.swings, prismBuilds, prismBuilds > 0 ? prismBuildNs / 1000.0 / prismBuilds : 0.0) + String.format(java.util.Locale.ROOT, "%s method %s light %s (%.2f,%.2f,%.2f) strength %.2f phase %.2f sigma out %.4f in %.3f | occupancy z0 %d top %d builds %d (%.0f us each, corner-post edges %d%s) | %s%s",
          wanted() ? "on" : "off", Config.GOD_RAYS_METHOD, body == 0 ? "sun" : "moon", light[0], light[1], light[2], strengthNow, phase, sigmaOut, sigmaIn, occZ0, maxTopLevel,
-         chunkBuilds, chunkBuilds > 0 ? chunkBuildNs / 1000.0 / chunkBuilds : 0.0, Gl.stats(), failed ? " FAILED " + why : "");
+         chunkBuilds, chunkBuilds > 0 ? chunkBuildNs / 1000.0 / chunkBuilds : 0.0, postEdges, rawCutNow ? " closed (old rule)" : " open", Gl.stats(), failed ? " FAILED " + why : "");
    }
 
    // ------------------------------------------------------------------------------------------------ render thread

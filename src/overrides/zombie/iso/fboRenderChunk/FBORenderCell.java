@@ -2110,7 +2110,7 @@ public final class FBORenderCell {
       pzopt.GlModern.frameMarker(); // pzopt: glDsa, this frame's choice for the render thread (stream order)
       boolean pzoptMdi = pzopt.GlModern.mdiNow() && !DebugOptions.instance.fboRenderChunk.combinedFbo.getValue() && DebugOptions.instance.fboRenderChunk.renderChunkTextures.getValue(); // pzopt: compositeMdi
       if (pzopt.Lod.ON && !DebugOptions.instance.fboRenderChunk.combinedFbo.getValue()) pzopt.Lod.composite(playerIndex); // pzopt: lodImpostors, the impostors of the missing chunk textures, under the composite
-      boolean pzoptCull = !pzoptMdi && pzopt.Cull.now() && !DebugOptions.instance.fboRenderChunk.combinedFbo.getValue() && DebugOptions.instance.fboRenderChunk.renderChunkTextures.getValue(); // pzopt: compositeCull
+      boolean pzoptCull = !pzoptMdi && !pzopt.GlModern.stockNow() && pzopt.Cull.now() && !DebugOptions.instance.fboRenderChunk.combinedFbo.getValue() && DebugOptions.instance.fboRenderChunk.renderChunkTextures.getValue(); // pzopt: compositeCull (devMdiCycle "stock" skips it)
       if (pzopt.Cull.ON && !FBORenderChunkManager.instance.toRenderThisFrame.isEmpty()) { // pzopt: compositeCull, the masks of this frame's bakes (ahead of the composite's frame start, which sets the viewport again)
          pzopt.Cull.queueMasks(); // pzopt
       } // pzopt
@@ -2312,11 +2312,11 @@ public final class FBORenderCell {
             ProfileArea var36 = GameProfiler.getInstance().profile("Visibility");
 
             try {
-               pzopt.GpuSections.begin(pzopt.GlModern.section(pzopt.Darkness.section("vispoly"), true)); // pzopt: GPU section (the vision cone: polygon + blur + screen pass; devDarkAlternate splits it by the remembered-places state, devGlAlternate by glDsa)
+               pzopt.GpuSections.begin(pzopt.GlModern.section(pzopt.Darkness.section(pzopt.VisCone.section("vispoly")), true)); // pzopt: GPU section (the vision cone: polygon + blur + screen pass; devDarkAlternate splits it by the remembered-places state, devGlAlternate by glDsa)
                long pzoptVp = pzopt.GtAb.begin(); // pzopt: devGtAlternate section timer
                VisibilityPolygon2.getInstance().renderMain(playerIndex);
                pzopt.GtAb.end(pzopt.GtAb.S_VISPOLY, pzoptVp); // pzopt
-               pzopt.GpuSections.end(pzopt.GlModern.section(pzopt.Darkness.section("vispoly"), true)); // pzopt: GPU section
+               pzopt.GpuSections.end(pzopt.GlModern.section(pzopt.Darkness.section(pzopt.VisCone.section("vispoly")), true)); // pzopt: GPU section
             } catch (Throwable var23) {
                if (var36 != null) {
                   try {

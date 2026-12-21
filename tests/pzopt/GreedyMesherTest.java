@@ -152,12 +152,16 @@ public class GreedyMesherTest {
       return (mask[a * 64 + b] >>> c & 1L) != 0L;
    }
 
-   /** The occupancy mesh covers each blocker exactly once, with its kind and type. */
+   /**
+    * The occupancy mesh covers each blocker exactly once, with its kind and type; in every second region some wall edges are
+    * roof-closed apertures (GodRays.slotRoofClosed): their quads carry their own type and the SUN_WALL flag, no other does.
+    */
    static void occupancy() {
       Random rnd = new Random(3);
       OccMesh.Out o = new OccMesh.Out();
       for (int iter = 0; iter < 40; iter++) {
          int[][] chunks = new int[64][];
+         byte[][] closed = iter % 2 == 1 ? new byte[64][] : null;
          for (int c = 0; c < 64; c++) {
             if (rnd.nextInt(5) == 0) {
                continue;
@@ -186,11 +190,29 @@ public class GreedyMesherTest {
                   b |= (1 + rnd.nextInt(rnd.nextBoolean() ? 2 : 15)) << 8; // a tree crown, density 1..15 (few densities: boxes merge)
                }
                d[i] = b;
+               if (closed != null && rnd.nextInt(4) == 0) { // a wall edge the roof rule closed: its real type (window 2, doorway 3)
+                  int cn = (b >> 1 & 3) == GodRays.E_WALL && rnd.nextBoolean() ? 2 + rnd.nextInt(2) : 0;
+                  int cw = (b >> 3 & 3) == GodRays.E_WALL && rnd.nextBoolean() ? 2 + rnd.nextInt(2) : 0;
+                  if ((cn | cw) != 0) {
+                     if (closed[c] == null) {
+                        closed[c] = new byte[64 * OccMesh.L];
+                     }
+                     closed[c][i] = (byte)(cn | cw << 2);
+                  }
+               }
             }
             chunks[c] = d;
          }
+         if (closed != null && chunks[0] != null) { // a closed entry on an edge that is no wall is ignored: some such
+            closed[0] = closed[0] == null ? new byte[64 * OccMesh.L] : closed[0];
+            for (int i = 0; i < chunks[0].length; i += 7) {
+               if ((chunks[0][i] >> 1 & 3) != GodRays.E_WALL) {
+                  closed[0][i] |= 2;
+               }
+            }
+         }
          int x0 = 640 + iter * 64, y0 = -128;
-         int n = OccMesh.mesh(chunks, x0, y0, o);
+         int n = OccMesh.mesh(chunks, closed, x0, y0, o);
          HashMap<Long, Integer> got = new HashMap<>();
          for (int i = 0; i < n; i++) {
             int x = o.q[i * 4], y = o.q[i * 4 + 1], zw = o.q[i * 4 + 2], wh = o.q[i * 4 + 3];
@@ -198,6 +220,12 @@ public class GreedyMesherTest {
             if (kind == OccMesh.K_CROWN) {
                type = zw >> 12 & 15; // a crown box: its density, merged in x and y like a floor
                Check.check((zw >> 10 & 3) == 0 && type >= 1, "occ: crown density");
+            } else if ((zw & OccMesh.SUN_WALL) != 0) {
+               Check.check(kind != OccMesh.K_FLOOR && (type == GodRays.E_WINDOW || type == GodRays.E_DOOR), "occ: a sun wall is a window or doorway edge");
+               Check.check((zw >> 13) == 0, "occ: only the flag above the type");
+               type += 4; // (expected below as 4 + its real type)
+            } else {
+               Check.check((zw >> 12) == 0, "occ: no flag on a plain quad");
             }
             Check.check(w >= 1 && h >= 1, "occ: quad size");
             Check.check(kind == OccMesh.K_FLOOR || kind == OccMesh.K_CROWN || type == GodRays.E_WALL || h == 1, "occ: windows / doorways one level tall");
@@ -230,12 +258,15 @@ public class GreedyMesherTest {
                   Check.check(Integer.valueOf(0).equals(got.get(base + OccMesh.K_FLOOR)), "occ: floor at " + rx + "," + ry + "," + lz);
                   want++;
                }
+               int cl = closed != null && closed[c] != null ? closed[c][i] : 0;
                if ((b >> 1 & 3) != 0) {
-                  Check.check(Integer.valueOf(b >> 1 & 3).equals(got.get(base + OccMesh.K_N)), "occ: N edge type");
+                  int t = (b >> 1 & 3) == GodRays.E_WALL && (cl & 3) != 0 ? 4 + (cl & 3) : b >> 1 & 3;
+                  Check.check(Integer.valueOf(t).equals(got.get(base + OccMesh.K_N)), "occ: N edge type");
                   want++;
                }
                if ((b >> 3 & 3) != 0) {
-                  Check.check(Integer.valueOf(b >> 3 & 3).equals(got.get(base + OccMesh.K_W)), "occ: W edge type");
+                  int t = (b >> 3 & 3) == GodRays.E_WALL && (cl >> 2 & 3) != 0 ? 4 + (cl >> 2 & 3) : b >> 3 & 3;
+                  Check.check(Integer.valueOf(t).equals(got.get(base + OccMesh.K_W)), "occ: W edge type");
                   want++;
                }
                if ((b >> 8 & 15) != 0) {
@@ -246,6 +277,13 @@ public class GreedyMesherTest {
          }
          Check.check(got.size() == want, "occ: nothing extra covered (" + got.size() + " vs " + want + ")");
          Check.check(n <= want, "occ: merged");
+         if (closed != null) {
+            int flagged = 0;
+            for (int i = 0; i < n; i++) {
+               flagged += (o.q[i * 4 + 2] & OccMesh.SUN_WALL) != 0 && (o.q[i * 4 + 2] >> 8 & 3) != OccMesh.K_CROWN ? 1 : 0;
+            }
+            Check.check(flagged > 0, "occ: roof-closed apertures meshed");
+         }
       }
    }
 }

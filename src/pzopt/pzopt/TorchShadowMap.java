@@ -66,7 +66,12 @@ public final class TorchShadowMap {
       float[] mesh = new float[8 * 1024]; // pplShadowCasters=mesh | both: pzopt.TorchMeshCasters' pieces
       int meshN;
       long meshSerial;
-      int casters; // pplShadowCasters this frame: 0 texels, 1 mesh, 2 both
+      int casters; // pplShadowCasters this frame: 0 texels, 1 mesh, 2 both, 3 hybrid
+      final byte[] cover = new byte[TorchMeshCasters.COVER * TorchMeshCasters.COVER * 2]; // hybrid: TorchMeshCasters.coverTable
+      long coverSerial = -1L, coverUpload; // coverUpload: bumped at every change of cover (the texture's upload key)
+      int coverMask = 0xFF; // (devPplCoverCycle's mask the copy has)
+      long coverCut = 0L; // (the cut-away edges' hash the copy has: TorchMeshCasters.cutHash)
+      int coverX, coverY, coverLevel; // the table's first square (relative to the origin square), the torch's level
       boolean want; // the torch has a shadow this frame
       boolean reuse; // pplShadowMapCache: nothing the map shows changed since the last one: the render thread keeps it
       long serial; // the collect's number (a kept map must be the one built from the collect just before)
@@ -135,7 +140,7 @@ public final class TorchShadowMap {
       }
       // pplShadowMapOffscreen: the chunks round the torch that are not on the screen this frame (zoomed in, the torch near
       // the screen's edge) still cast, from the textures they kept (zoomRetain), as long as they hold one at this zoom
-      TorchMeshCasters.collect(c, ox, oy, lx, ly, level, range); // pplShadowCasters=mesh | both: the occupancy mesh's walls and ceilings
+      TorchMeshCasters.collect(c, playerIndex, ox, oy, lx, ly, level, range); // pplShadowCasters=mesh | both: the occupancy mesh's walls and ceilings
       int onScreen = c.n;
       if (Config.PPL_SHADOW_MAP_OFFSCREEN && zombie.iso.IsoWorld.instance != null && zombie.iso.IsoWorld.instance.currentCell != null) {
          zombie.iso.IsoCell cell = zombie.iso.IsoWorld.instance.currentCell;
@@ -172,7 +177,7 @@ public final class TorchShadowMap {
 
    public static long offscreenCasters, beamSkipped;
    private static final int SECTORS = 16;
-   private static final float BEAM_MARGIN = 0.75F; // squares beside the beam a cell still casts: a cell's box reaches 0.43 behind its front, the filter's taps 0.4; also covers the spill round the holder's feet (0.67)
+   static final float BEAM_MARGIN = 0.75F; // squares beside the beam a cell still casts: a cell's box reaches 0.43 behind its front, the filter's taps 0.4; also covers the spill round the holder's feet (0.67)
 
    /**
     * The sector casters are taken from (pplShadowBeamCull): what is outside the beam never stands between the torch and a
@@ -547,7 +552,9 @@ public final class TorchShadowMap {
                   GL11.glDisable(GL30.GL_CLIP_DISTANCE0 + i);
                }
             }
-            TorchMeshCasters.draw(c, cubeWiden); // pplShadowCasters=mesh | both
+            if (cs || !TorchMeshCasters.hybrid(c)) { // (hybrid on the GS / VS cells, a dev bit: the texels alone, nothing skipped)
+               TorchMeshCasters.draw(c, cubeWiden); // pplShadowCasters=mesh | both | hybrid
+            }
             if (MOMENTS) {
                // a separable 5-tap Gaussian over the moments (what makes them filterable: one bilinear tap reads a soft edge)
                zombie.core.opengl.GLStateRenderThread.DepthTest.set(false);
@@ -611,10 +618,16 @@ public final class TorchShadowMap {
 
    // ------------------------------------------------------------------------------------------------ compute cells (GL 4.3)
 
-   static int csProgram, csProgramM, compProgram, recBuf, cmdBuf, csVao;
-   private static final int[] cu = new int[10], du = new int[4], duM = new int[5];
+   static int csProgram, csProgramM, csProgramP, csProgramF, compProgram, recBuf, cmdBuf, faceBuf, csVao, csVaoP;
+   static int compProgramMain, compProgramFlip; // the scan as configured, and (dev runs: devPplAlternate / devPplCostAt) with the other pplShadowThickNeeded
+   private static final int[] cuMain = new int[15], cuFlip = new int[15], du = new int[4], duM = new int[5], duP = new int[4], duF = new int[4];
+   private static int[] cu = cuMain;
+   // hybrid: the cover table's unit in the compute cells, one nothing else binds (it stays bound). Unit 1 at first: its
+   // unbind after the pass broke a 2D array another pass keeps bound there (a hallway went lit, hybrid frames only)
+   static final int COVER_UNIT = 55;
    static final int CAP = 131072; // records (64 bytes each: 8 MB)
-   private static final java.nio.IntBuffer CMD = org.lwjgl.BufferUtils.createIntBuffer(5);
+   static final int FACE_CAP = CAP * 4; // pplShadowCellDraw=faces: face entries (a record has the sheet and at most 3 of its tube's 6 faces towards the torch)
+   private static final java.nio.IntBuffer CMD = org.lwjgl.BufferUtils.createIntBuffer(9);
 
    private static boolean initCompute() {
       if (!Config.PPL_SHADOW_MAP_COMPUTE || !org.lwjgl.opengl.GL.getCapabilities().OpenGL43) {
@@ -628,9 +641,16 @@ public final class TorchShadowMap {
          compProgram = csProgram = csProgramM = 0;
          return false;
       }
-      String[] cn = {"Depth", "uRect", "uCell", "uCap", "uMapAB", "uMapC", "uLight", "uView", "uSmooth", "uBeam"};
+      String[] cn = {"Depth", "uRect", "uCell", "uCap", "uMapAB", "uMapC", "uLight", "uView", "uSmooth", "uBeam", "uCover", "Cover", "uPull", "uFaces", "uFaceCap"};
       for (int i = 0; i < cn.length; i++) {
-         cu[i] = GL20.glGetUniformLocation(compProgram, cn[i]);
+         cuMain[i] = GL20.glGetUniformLocation(compProgram, cn[i]);
+      }
+      compProgramMain = compProgram;
+      if (!Config.DEV_PPL_ALTERNATE.isEmpty() || !Config.DEV_PPL_COST_AT.isEmpty()) { // dev bit SM_THICK_NEEDED_FLIP: the other scan
+         compProgramFlip = linkCompute(cellComp(PARAM, !Config.PPL_SHADOW_THICK_NEEDED));
+         for (int i = 0; i < cn.length && compProgramFlip != 0; i++) {
+            cuFlip[i] = GL20.glGetUniformLocation(compProgramFlip, cn[i]);
+         }
       }
       String[] dn = {"uLight", "uCap", "uView", "uKind"};
       for (int i = 0; i < 3; i++) {
@@ -639,12 +659,33 @@ public final class TorchShadowMap {
       for (int i = 0; i < 4 && MOMENTS; i++) {
          duM[i] = GL20.glGetUniformLocation(csProgramM, dn[i]);
       }
+      boolean dev = !Config.DEV_PPL_ALTERNATE.isEmpty() || !Config.DEV_PPL_COST_AT.isEmpty(); // (dev bits SM_PULL_FLIP, SM_FACES)
+      String[] pn = {"uLight", "uCap", "uView", "uIdx"};
+      if (!MOMENTS && ("pull".equals(Config.PPL_SHADOW_CELL_DRAW) || dev)) {
+         csProgramP = AmbientOcclusion.link(csVertPull(PARAM, false), CELL_FRAG);
+         for (int i = 0; i < pn.length && csProgramP != 0; i++) {
+            duP[i] = GL20.glGetUniformLocation(csProgramP, pn[i]);
+         }
+      }
+      if (!MOMENTS && ("faces".equals(Config.PPL_SHADOW_CELL_DRAW) || dev)) {
+         csProgramF = AmbientOcclusion.link(csVertPull(PARAM, true), CELL_FRAG);
+         for (int i = 0; i < pn.length && csProgramF != 0; i++) {
+            duF[i] = GL20.glGetUniformLocation(csProgramF, pn[i]);
+         }
+         faceBuf = GL15.glGenBuffers();
+         GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, faceBuf);
+         GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, (long)FACE_CAP * 4L, GL15.GL_DYNAMIC_COPY);
+         GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
+      }
+      if (csProgramP != 0 || csProgramF != 0) {
+         csVaoP = GL30.glGenVertexArrays(); // no attributes: the pulled draws read the records only
+      }
       recBuf = GL15.glGenBuffers();
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, recBuf);
       GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, (long)CAP * 64L, GL15.GL_DYNAMIC_COPY);
       cmdBuf = GL15.glGenBuffers();
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, cmdBuf);
-      GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, 20L, GL15.GL_DYNAMIC_DRAW);
+      GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, 36L, GL15.GL_DYNAMIC_DRAW);
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
       csVao = GL30.glGenVertexArrays();
       GL30.glBindVertexArray(csVao);
@@ -676,8 +717,17 @@ public final class TorchShadowMap {
 
    /** The compute cells: the casting cells of every caster into the record list, then one indirect instanced draw of them. */
    private static void buildCompute(Casters c, float thr, float thick, int indices) {
+      boolean flip = (PixelLight.costMask & PixelLight.SM_THICK_NEEDED_FLIP) != 0 && compProgramFlip != 0;
+      compProgram = flip ? compProgramFlip : compProgramMain;
+      cu = flip ? cuFlip : cuMain;
+      int cm = PixelLight.costMask;
+      // dev bits: SM_FACES faces, SM_PULL_FLIP pull, both instanced, neither the setting
+      boolean bf = (cm & PixelLight.SM_FACES) != 0, bp = (cm & PixelLight.SM_PULL_FLIP) != 0;
+      String draw = bf && bp ? "instanced" : bf ? "faces" : bp ? "pull" : Config.PPL_SHADOW_CELL_DRAW;
+      boolean faces = "faces".equals(draw) && csProgramF != 0;
+      boolean pull = faces || "pull".equals(draw) && csProgramP != 0;
       CMD.clear();
-      CMD.put(indices).put(0).put(0).put(0).put(0).flip();
+      CMD.put(indices).put(0).put(0).put(0).put(0).put(0).put(1).put(0).put(0).flip();
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, cmdBuf);
       GL15.glBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, CMD);
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
@@ -688,8 +738,20 @@ public final class TorchShadowMap {
       GL20.glUniform4f(cu[7], cubeWiden, c.lz - c.z0, 1.0F, Config.PPL_SHADOW_BOX_GAP_PCT / 100.0F);
       GL20.glUniform1i(cu[8], Config.PPL_SHADOW_SMOOTH != ((PixelLight.costMask & PixelLight.SM_SMOOTH_FLIP) != 0) ? 1 : 0); // dev bit: the other way
       GL20.glUniform4f(cu[9], c.coneX, c.coneY, c.coneCos, c.coneSin);
+      boolean hybrid = TorchMeshCasters.hybrid(c);
+      if (hybrid) { // pplShadowCasters=hybrid: the cells on the mesh's walls and ceilings are left to it
+         TorchMeshCasters.bindCover(c, COVER_UNIT);
+      }
+      GL20.glUniform1i(cu[11], COVER_UNIT);
+      GL20.glUniform4i(cu[10], c.coverX, c.coverY, c.coverLevel, hybrid ? 1 : 0);
+      GL20.glUniform1i(cu[12], pull && !faces ? indices : 0);
+      GL20.glUniform1i(cu[13], faces ? 1 : 0);
+      GL20.glUniform1i(cu[14], FACE_CAP);
       GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, cmdBuf);
       GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, recBuf);
+      if (faces) {
+         GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 2, faceBuf);
+      }
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
       for (int i = 0; i < c.n; i++) {
          Texture t = c.tex[i];
@@ -706,8 +768,12 @@ public final class TorchShadowMap {
          drawnCells += (long)nx * ny;
       }
       GL42.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT | GL42.GL_COMMAND_BARRIER_BIT);
-      int[] d = MOMENTS ? duM : du;
-      GL20.glUseProgram(MOMENTS ? csProgramM : csProgram);
+      Timer.stamp(2); // devPplTiming: the scan's share
+      int[] d = faces ? duF : pull ? duP : MOMENTS ? duM : du;
+      GL20.glUseProgram(faces ? csProgramF : pull ? csProgramP : MOMENTS ? csProgramM : csProgram);
+      if (pull) {
+         GL20.glUniform1i(d[3], faces ? FACE_CAP : indices);
+      }
       GL20.glUniform4f(d[0], c.lx, c.ly, c.lz, 1.0F / c.range);
       GL20.glUniform1i(d[1], CAP);
       GL20.glUniform4f(d[2], cubeWiden, c.lz - c.z0, 1.0F, Config.PPL_SHADOW_BOX_GAP_PCT / 100.0F);
@@ -717,9 +783,13 @@ public final class TorchShadowMap {
       for (int i = 0; i < CLIPS; i++) {
          GL11.glEnable(GL30.GL_CLIP_DISTANCE0 + i);
       }
-      GL30.glBindVertexArray(csVao);
+      GL30.glBindVertexArray(pull ? csVaoP : csVao);
       GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, cmdBuf);
-      GL40.glDrawElementsIndirect(GL11.GL_TRIANGLES, GL11.GL_UNSIGNED_SHORT, 0L);
+      if (pull) {
+         GL40.glDrawArraysIndirect(GL11.GL_TRIANGLES, 20L); // pplShadowCellPull: the records' vertices pulled by gl_VertexID, one draw
+      } else {
+         GL40.glDrawElementsIndirect(GL11.GL_TRIANGLES, GL11.GL_UNSIGNED_SHORT, 0L);
+      }
       GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, 0);
       GL30.glBindVertexArray(0);
       for (int i = 0; i < CLIPS; i++) {
@@ -727,6 +797,9 @@ public final class TorchShadowMap {
       }
       GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 0, 0);
       GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 1, 0);
+      if (faces) {
+         GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 2, 0);
+      }
    }
 
    /** devPplTiming: the GPU time of the map's build (or splat), logged every 600 frames. */
@@ -734,19 +807,24 @@ public final class TorchShadowMap {
       private static int[] q;
       private static int slot;
       private static final boolean[] pending = new boolean[8];
+      private static final boolean[] split = new boolean[8]; // the slot has a stamp 2 (after the compute cells' scan)
       private static long sum, count;
       private static final int[] masks = new int[8];
-      private static final java.util.HashMap<Integer, long[]> perMask = new java.util.HashMap<>();
+      private static final java.util.HashMap<Integer, long[]> perMask = new java.util.HashMap<>(); // mask -> total ns, frames, scan ns, scanned frames
 
+      /** 0 the build's start, 1 its end, 2 (compute cells) after the scan, before the draws. */
       static void stamp(int i) {
          if (!Config.DEV_PPL_TIMING) {
             return;
          }
          if (q == null) {
-            q = new int[16];
+            q = new int[24];
             GL15.glGenQueries(q);
          }
-         GL33.glQueryCounter(q[slot * 2 + i], GL33.GL_TIMESTAMP);
+         GL33.glQueryCounter(q[slot * 3 + i], GL33.GL_TIMESTAMP);
+         if (i == 2) {
+            split[slot] = true;
+         }
       }
 
       static int casters; // pzopt.TorchMeshCasters: the build's casters (the alt key's bits 28-29)
@@ -758,26 +836,36 @@ public final class TorchShadowMap {
          pending[slot] = true;
          masks[slot] = PixelLight.costMask | casters << 28;
          slot = (slot + 1) % 8;
-         if (pending[slot] && GL15.glGetQueryObjecti(q[slot * 2 + 1], GL15.GL_QUERY_RESULT_AVAILABLE) != 0) {
-            long ns = GL33.glGetQueryObjecti64(q[slot * 2 + 1], GL15.GL_QUERY_RESULT) - GL33.glGetQueryObjecti64(q[slot * 2], GL15.GL_QUERY_RESULT);
+         if (pending[slot] && GL15.glGetQueryObjecti(q[slot * 3 + 1], GL15.GL_QUERY_RESULT_AVAILABLE) != 0) {
+            long start = GL33.glGetQueryObjecti64(q[slot * 3], GL15.GL_QUERY_RESULT);
+            long ns = GL33.glGetQueryObjecti64(q[slot * 3 + 1], GL15.GL_QUERY_RESULT) - start;
             sum += ns;
             // devPplAlternate: each mask's frames summed apart for the whole run (a line "... alt:" with every mask's mean)
-            long[] m = perMask.computeIfAbsent(masks[slot], k -> new long[2]);
+            long[] m = perMask.computeIfAbsent(masks[slot], k -> new long[4]);
             m[0] += ns;
             m[1]++;
+            if (split[slot]) {
+               m[2] += GL33.glGetQueryObjecti64(q[slot * 3 + 2], GL15.GL_QUERY_RESULT) - start;
+               m[3]++;
+            }
             if (++count >= 600) {
                Log.info(String.format(java.util.Locale.ROOT, "%s gpu: %.1f us (%d frames) epoch_ms=%d", what, sum / 1e3 / count, count, System.currentTimeMillis()));
                sum = count = 0;
                if (perMask.size() > 1) {
                   StringBuilder sb = new StringBuilder(what + " gpu alt:");
                   for (java.util.Map.Entry<Integer, long[]> e : new java.util.TreeMap<>(perMask).entrySet()) {
-                     sb.append(String.format(java.util.Locale.ROOT, " m%d %.1f us (%d)", e.getKey(), e.getValue()[0] / 1e3 / Math.max(1L, e.getValue()[1]), e.getValue()[1]));
+                     long[] v = e.getValue();
+                     sb.append(String.format(java.util.Locale.ROOT, " m%d %.1f us (%d)", e.getKey(), v[0] / 1e3 / Math.max(1L, v[1]), v[1]));
+                     if (v[3] > 0) {
+                        sb.append(String.format(java.util.Locale.ROOT, " [scan %.1f]", v[2] / 1e3 / v[3]));
+                     }
                   }
                   Log.info(sb.toString());
                }
             }
          }
          pending[slot] = false;
+         split[slot] = false;
       }
    }
 
@@ -914,7 +1002,7 @@ public final class TorchShadowMap {
                img[y * size + x] = (byte)Math.round(255.0F * Math.max(0.0F, 1.0F - d));
             }
          }
-         java.io.File f = new java.io.File(dir, c.dump + ".pgm");
+         java.io.File f = new java.io.File(dir, c.dump + (Config.DEV_PPL_SHADOW_CASTERS_ALTERNATE > 0 ? "-" + TorchMeshCasters.MODES[c.casters & 3] : "") + ".pgm");
          try (java.io.OutputStream o = new java.io.BufferedOutputStream(new java.io.FileOutputStream(f))) {
             o.write(("P5\n" + size + " " + sizeH + "\n255\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
             o.write(img);
@@ -930,9 +1018,33 @@ public final class TorchShadowMap {
             GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, cmd);
             GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
             recs = cmd[1];
+            if (recs > 0 && c.casters != 1) { // the casting cells' records (4 x vec4: each corner's point from the torch, view * 64 + thickness) for offline reading
+               int nr = Math.min(recs, CAP);
+               java.nio.ByteBuffer rb = org.lwjgl.BufferUtils.createByteBuffer(nr * 64);
+               GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, recBuf);
+               GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, rb);
+               GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
+               java.io.File rf = new java.io.File(dir, f.getName().replace(".pgm", "-recs.bin"));
+               try (java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(rf.toPath(), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING)) {
+                  ch.write(rb); // (little-endian floats, the GL's own order)
+               }
+            }
+            if (c.meshN > 0) { // the mesh pieces (8 floats each: x, y, z from the origin square, kind, du, dv, -, -) and the cover table
+               java.nio.ByteBuffer mb = java.nio.ByteBuffer.allocate(c.meshN * 32 + 16 + c.cover.length).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+               for (int i = 0; i < c.meshN * 8; i++) {
+                  mb.putFloat(c.mesh[i]);
+               }
+               mb.putInt(c.coverX).putInt(c.coverY).putInt(c.coverLevel).putInt(c.meshN);
+               mb.put(c.cover);
+               mb.flip();
+               java.io.File mf = new java.io.File(dir, f.getName().replace(".pgm", "-mesh.bin"));
+               try (java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(mf.toPath(), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING)) {
+                  ch.write(mb);
+               }
+            }
          }
-         Log.info(String.format(java.util.Locale.ROOT, "torch shadow map: dev dump %s: torch %.3f,%.3f,%.3f range %.2f, %d casters, %d cells, %d casting (room for %d), %d texels written, nearest %.4f",
-            f.getName(), c.lx, c.ly, c.lz, c.range, c.n, cells, recs, CAP, written, mn));
+         Log.info(String.format(java.util.Locale.ROOT, "torch shadow map: dev dump %s: torch %.3f,%.3f,%.3f range %.2f, %d casters, %d cells, %d casting (room for %d), %d texels written, nearest %.4f, %d mesh pieces, cone %.3f,%.3f cos %.3f",
+            f.getName(), c.lx, c.ly, c.lz, c.range, c.n, cells, recs, CAP, written, mn, c.meshN, c.coneX, c.coneY, c.coneCos));
       } catch (Throwable t) {
          Log.warn("torch shadow map: dev dump failed: " + t);
       }
@@ -1592,6 +1704,16 @@ public final class TorchShadowMap {
     * Record: 4 x vec4, corner i: xyz its front point from the torch, w = view * 64 + its thickness in x + y + 2z.
     */
    static String cellComp(int param) {
+      return cellComp(param, Config.PPL_SHADOW_THICK_NEEDED);
+   }
+
+   /**
+    * need: pplShadowThickNeeded (2026-12-21): a corner's thickness (up to 32 depth fetches) only for the corners of the tile's
+    * cells that pass every test before the views (in range, in the beam, off the floor, not covered by the hybrid mesh), found
+    * after a first barrier; the old order computed it for every corner in range, the floor's included. Same records: a
+    * cell reads the thickness of its own corners only after those tests.
+    */
+   static String cellComp(int param, boolean need) {
       return String.join("\n",
       "#version 430",
       "layout(local_size_x = 8, local_size_y = 8) in;",
@@ -1604,11 +1726,18 @@ public final class TorchShadowMap {
       "uniform vec4 uLight;",
       "uniform vec4 uBeam;", // pplShadowBeamCull: the beam's direction, its half angle's cosine and sine (0: all round)
       "uniform int uSmooth;", // pplShadowSilhouette=smooth: the empty corners of an edge cell cut it as marching squares does
-      "layout(std430, binding = 0) buffer Cmd { uint cmd[5]; };", // DrawElementsIndirectCommand: count, instanceCount, ...
+      "uniform ivec4 uCover;", // pplShadowCasters=hybrid: the cover table's first square (relative to the origin square), the torch's level, on (1)
+      "layout(binding = " + COVER_UNIT + ") uniform highp usampler2DArray Cover;", // (its own unit from the start: Mesa refuses two sampler types on unit 0 even unused)
+      "uniform int uPull;", // pplShadowCellDraw=pull: the vertices of a record (36: the box, 6: the sheet), added to the arrays command's count
+      "uniform int uFaces;", // pplShadowCellDraw=faces: the record's sheet and the faces of its box towards the torch into the face list
+      "uniform int uFaceCap;",
+      "layout(std430, binding = 2) writeonly buffer Faces { uint face[]; };",
+      "layout(std430, binding = 0) buffer Cmd { uint cmd[9]; };", // DrawElementsIndirectCommand: count, instanceCount, ...; then (pplShadowCellPull) a DrawArraysIndirectCommand
       "layout(std430, binding = 1) writeonly buffer Rec { vec4 rec[]; };",
       "const float LEVEL = 2.4494897;",
       "shared float sD[81];",
       "shared float sT[81];",
+      need ? "shared uint sN[81];" : "",
       "vec3 world(ivec2 t, float C, vec2 inv) {",
       "   float A = uMapAB.x * (float(t.x) + 0.5) * inv.x + uMapAB.y;",
       "   float B = uMapAB.z * (float(t.y) + 0.5) * inv.y + uMapAB.w;",
@@ -1636,29 +1765,42 @@ public final class TorchShadowMap {
       "   return min(min(wu, wv), -uMapC.w);",
       "}",
       "float beside(vec2 v) { return abs(v.x * uBeam.y - v.y * uBeam.x) * uBeam.z - dot(v, uBeam.xy) * uBeam.w; }", // squares beside the beam's edge (< 0: in it)
+      // pplShadowCellDraw=faces: whether the quad a b c d (corners in order round it) of the solid round G faces the torch (the origin)
+      "bool towards(vec3 a, vec3 b, vec3 c, vec3 d, vec3 G) {",
+      "   vec3 n = cross(c - a, d - b);",
+      "   vec3 m = (a + b + c + d) * 0.25;",
+      "   if (dot(n, m - G) < 0.0) n = -n;",
+      "   return dot(n, m) < 0.0;",
+      "}",
+      COVER_GLSL,
       // one corner of the tile into shared memory: its depth (2: empty) and, when the thickness comes from the runs, its thickness
       "void corner(ivec2 g, ivec2 base, int s, ivec2 sz, vec2 inv) {",
       "   ivec2 t = clamp(uRect.xy + (base + g) * s, ivec2(0), sz - 1);",
-      "   float d = texelFetch(Depth, t, 0).r;",
       "   int k = g.y * 9 + g.x;",
-      "   sD[k] = d < 0.99999 ? d : 2.0;",
+      need ? "   float d = sD[k] < 1.5 ? sD[k] : 1.0;" : "   float d = texelFetch(Depth, t, 0).r;",
+      need ? "   if (sN[k] == 0u) { sT[k] = 0.0; return; }" : "   sD[k] = d < 0.99999 ? d : 2.0;",
       // no thickness (up to 32 fetches) for a corner whose cell is dropped anyway: a square and more past the range or the beam
       "   vec3 w = world(t, uMapC.x - d * uMapC.y, inv) - uLight.xyz;",
       "   bool gone = (length(w) - 1.0) * uLight.w > 1.0 || beside(w.xy) > " + (BEAM_MARGIN + 1.0F) + ";",
       "   sT[k] = gone ? 0.0 : uMapC.w < 0.0 && d < 0.99999 ? thickAt(t, d, s, sz, inv) : max(uMapC.w, 0.0);",
       "}",
+      need ? String.join("\n",
+      "void cornerDepth(ivec2 g, ivec2 base, int s, ivec2 sz) {",
+      "   ivec2 t = clamp(uRect.xy + (base + g) * s, ivec2(0), sz - 1);",
+      "   float d = texelFetch(Depth, t, 0).r;",
+      "   int k = g.y * 9 + g.x;",
+      "   sD[k] = d < 0.99999 ? d : 2.0;",
+      "   sN[k] = 0u;",
+      "}") : "",
       "void main() {",
       "   int s = uCell;",
       "   ivec2 sz = textureSize(Depth, 0);",
       "   vec2 inv = 1.0 / vec2(sz);",
       "   ivec2 l = ivec2(gl_LocalInvocationID.xy), base = ivec2(gl_WorkGroupID.xy) * 8;",
-      "   corner(l, base, s, sz, inv);",
-      "   if (l.x == 7) corner(ivec2(8, l.y), base, s, sz, inv);",
-      "   if (l.y == 7) corner(ivec2(l.x, 8), base, s, sz, inv);",
-      "   if (l.x == 7 && l.y == 7) corner(ivec2(8, 8), base, s, sz, inv);",
+      need ? CORNERS.replace("corner(", "cornerDepth(").replace(", inv)", ")") : CORNERS,
       "   barrier();",
       "   ivec2 cell = base + l;",
-      "   if (cell.x >= uRect.z || cell.y >= uRect.w) return;",
+      need ? "   bool keep = cell.x < uRect.z && cell.y < uRect.w;" : "   if (cell.x >= uRect.z || cell.y >= uRect.w) return;",
       "   ivec2 c0 = uRect.xy + cell * s;",
       "   ivec2 off[4] = ivec2[4](ivec2(0, 0), ivec2(s, 0), ivec2(0, s), ivec2(s, s));",
       "   int kk[4] = int[4](l.y * 9 + l.x, l.y * 9 + l.x + 1, l.y * 9 + l.x + 9, l.y * 9 + l.x + 10);",
@@ -1668,7 +1810,7 @@ public final class TorchShadowMap {
       "      d[i] = sD[kk[i]];",
       "      front = min(front, d[i]);",
       "   }",
-      "   if (front > 1.5) return;",
+      need ? "   keep = keep && front <= 1.5;" : "   if (front > 1.5) return;",
       "   vec3 wf[4];",
       "   float Cf[4];",
       "   bool own[4];",
@@ -1685,7 +1827,17 @@ public final class TorchShadowMap {
       "      dnear = min(dnear, length(wf[i]));",
       "      side = min(side, beside(wf[i].xy));",
       "   }",
+      need ? String.join("\n",
+      "   keep = keep && !(onFloor || dnear * uLight.w >= 1.0 || side > " + BEAM_MARGIN + ");",
+      "   keep = keep && !(uCover.w != 0 && own[0] && own[1] && own[2] && own[3] && covered(wf[0] + uLight.xyz, wf[1] + uLight.xyz, wf[2] + uLight.xyz, wf[3] + uLight.xyz));",
+      // the corners whose thickness a kept cell reads (its own ones), then their thickness, then the cell goes on
+      "   if (keep) { for (int i = 0; i < 4; i++) { if (own[i]) sN[kk[i]] = 1u; } }",
+      "   barrier();",
+      CORNERS,
+      "   barrier();",
+      "   if (!keep) return;") : String.join("\n",
       "   if (onFloor || dnear * uLight.w >= 1.0 || side > " + BEAM_MARGIN + ") return;",
+      "   if (uCover.w != 0 && own[0] && own[1] && own[2] && own[3] && covered(wf[0] + uLight.xyz, wf[1] + uLight.xyz, wf[2] + uLight.xyz, wf[3] + uLight.xyz)) return;"), // hybrid: the mesh draws it
       SMOOTH,
       "   float th[4];",
       "   float tsum = 0.0, tn = 0.0;",
@@ -1718,11 +1870,97 @@ public final class TorchShadowMap {
       "         if (any(notEqual(sx, sx.xxxx)) || any(notEqual(sy, sy.xxxx)) || any(notEqual(bx, sx.xxxx)) || any(notEqual(by, sy.xxxx))) continue;",
       "      }") : "",
       "      uint r = atomicAdd(cmd[1], 1u);",
+      "      if (uPull != 0) atomicAdd(cmd[5], uint(uPull));",
+      "      if (uFaces != 0 && r < uint(uCap)) {",
+      // the box csVert draws (the sheet; from the near end A, behind the sheet by the gap, to the back C) closed by a cap at A:
+      // of a closed solid only the faces towards the torch can be the nearest surface. 7 faces: 0 the sheet (both sides,
+      // always), 1 the cap, 2 the back, 3-6 the sides along the corner edges 0-1, 1-3, 3-2, 2-0
+      "         vec3 A[4], C[4];",
+      "         vec3 G = vec3(0.0);",
+      "         float dmax = 0.0;",
+      "         for (int i = 0; i < 4; i++) {",
+      "            float dc = th[i] * 1.6329932;",
+      "            A[i] = wf[i] - min(uView.w * 1.6329932, dc) * BACK;",
+      "            C[i] = wf[i] - dc * BACK;",
+      "            G += A[i] + C[i];",
+      "            dmax = max(dmax, dc);",
+      "         }",
+      "         G *= 0.125;",
+      "         uint fm = 1u;",
+      "         if (dmax > 0.0) {",
+      "            fm |= towards(A[0], A[1], A[3], A[2], G) ? 2u : 0u;",
+      "            fm |= towards(C[0], C[1], C[3], C[2], G) ? 4u : 0u;",
+      "            fm |= towards(A[0], A[1], C[1], C[0], G) ? 8u : 0u;",
+      "            fm |= towards(A[1], A[3], C[3], C[1], G) ? 16u : 0u;",
+      "            fm |= towards(A[3], A[2], C[2], C[3], G) ? 32u : 0u;",
+      "            fm |= towards(A[2], A[0], C[0], C[2], G) ? 64u : 0u;",
+      "         }",
+      "         uint nf = uint(bitCount(fm));",
+      "         uint f0 = atomicAdd(cmd[5], nf * 6u) / 6u;",
+      "         for (uint f = 0u; f < 7u; f++) {",
+      "            if ((fm & (1u << f)) == 0u) continue;",
+      "            if (f0 < uint(uFaceCap)) face[f0] = r << 3 | f;",
+      "            f0++;",
+      "         }",
+      "      }",
       "      if (r >= uint(uCap)) continue;",
       "      for (int i = 0; i < 4; i++) rec[r * 4u + uint(i)] = vec4(wf[i], float(view) * 64.0 + th[i] * 1.6329932);",
       "   }",
       "}");
    }
+
+   /** cellComp: the tile's 9 x 9 corners, one a thread plus the last row / column. */
+   private static final String CORNERS = String.join("\n",
+      "   corner(l, base, s, sz, inv);",
+      "   if (l.x == 7) corner(ivec2(8, l.y), base, s, sz, inv);",
+      "   if (l.y == 7) corner(ivec2(l.x, 8), base, s, sz, inv);",
+      "   if (l.x == 7 && l.y == 7) corner(ivec2(8, 8), base, s, sz, inv);");
+
+   /**
+    * pplShadowCasters=hybrid (2026-12-21): whether a cell (its four corners' world points, relative to the origin square,
+    * corners 0 (0, 0), 1 (s, 0), 2 (0, s) texels apart) lies on a surface the occupancy mesh draws: a wall face (its normal
+    * along y or x, every corner within 0.3 of the edge's line on a square whose N / W edge is a wall, on the torch's level
+    * or the one above) or the ceiling (normal up, every corner at the height of the level above on a square with a floor or
+    * roof there). TorchMeshCasters.coverTable's bits: 1 N wall, 2 W wall, 4 floor (layer 1).
+    */
+   static final String COVER_GLSL = String.join("\n",
+      "uint coverAt(ivec2 sq, int layer) {",
+      "   ivec2 t = sq - uCover.xy;",
+      "   if (any(lessThan(t, ivec2(0))) || any(greaterThanEqual(t, ivec2(" + TorchMeshCasters.COVER + ")))) return 0u;",
+      "   return texelFetch(Cover, ivec3(t, layer), 0).r;",
+      "}",
+      // 0: not on a wall the mesh draws; 1: on a wall; 2: on a window's sill band or a doorway's / window's lintel band (3).
+      // The bands are TorchMeshCasters.collect's window and door parts, inset by 0.02 of a level
+      "int wallAt(vec3 p, bool north, float line) {",
+      "   float zl = p.z / LEVEL + 0.001;",
+      "   int l = int(floor(zl)) - uCover.z;",
+      "   if (l < 0 || l > 1 || abs((north ? p.y : p.x) - line) > 0.3) return 0;",
+      "   ivec2 sq = north ? ivec2(int(floor(p.x)), int(line)) : ivec2(int(line), int(floor(p.y)));",
+      "   uint b = coverAt(sq, l), wall = north ? 1u : 2u;",
+      "   if ((b & wall) != 0u) return 1;",
+      "   float f = fract(zl);",
+      "   if ((b & (wall << 3)) != 0u) return f < 0.28 ? 2 : f > 0.86 ? 3 : 0;",
+      "   if ((b & (wall << 5)) != 0u) return f > 0.82 ? 3 : 0;",
+      "   return 0;",
+      "}",
+      "bool ceilAt(vec3 p) {",
+      "   return abs(p.z - float(uCover.z + 1) * LEVEL) < 0.12 && (coverAt(ivec2(floor(p.xy)), 1) & 4u) != 0u;",
+      "}",
+      "bool covered(vec3 a, vec3 b, vec3 c, vec3 d) {",
+      "   vec3 n = cross(b - a, c - a);",
+      "   float ln = length(n);",
+      "   if (ln < 1e-9) return false;",
+      "   n /= ln;",
+      "   if (abs(n.z) > 0.9) return ceilAt(a) && ceilAt(b) && ceilAt(c) && ceilAt(d);",
+      "   bool north = abs(n.y) > 0.9;",
+      "   if (!north && abs(n.x) <= 0.9) return false;",
+      "   float line = floor((north ? a.y + b.y + c.y + d.y : a.x + b.x + c.x + d.x) * 0.25 + 0.5);",
+      "   int wa = wallAt(a, north, line), wb = wallAt(b, north, line), wc = wallAt(c, north, line), wd = wallAt(d, north, line);",
+      "   if (wa == 0 || wb == 0 || wc == 0 || wd == 0) return false;",
+      // a cell with a corner on a sill band and one on a lintel band could span the opening between them
+      "   int lo = min(min(wa, wb), min(wc, wd)), hi = max(max(wa, wb), max(wc, wd));",
+      "   return !(lo <= 2 && hi == 3 && (wa == 2 || wb == 2 || wc == 2 || wd == 2));",
+      "}");
 
    /** The compute cells' draw: one instance a record, the box's 12 corners (layer 0 the surface, 1 the near end, 2 the back). */
    static String csVert(int param) {
@@ -1751,6 +1989,35 @@ public final class TorchShadowMap {
       clipAssign(param, "clip"),
       param == 3 ? "   gl_Position = vec4(o.xy, o.z * 2.0 - 1.0, 1.0);" : "   gl_Position = vec4(o.xy, o.z * uLight.w * 2.0 - 1.0, 1.0);",
       "}");
+   }
+
+   /**
+    * pplShadowCellDraw=pull (2026-12-21): csVert without instancing: one draw of every record's box (36 vertices, or the
+    * sheet's 6) read by gl_VertexID, the box's corners from a constant table (the vbo / ibo above). An instance of 12 vertices
+    * is a small fraction of a vertex batch. faces: one draw of the face list the scan wrote (each record's sheet and the faces
+    * of its closed box towards the torch: about half the box's triangles).
+    */
+   static String csVertPull(int param, boolean faces) {
+      String v = csVert(param);
+      if (faces) { // pplShadowCellDraw=faces: 6 vertices a face entry (record << 3 | face); corner c + 4 layer as in BOX
+         v = v.replace("in vec3 aPosition;", String.join("\n",
+            "uniform int uIdx;", // the face list's capacity
+            "layout(std430, binding = 2) readonly buffer Faces { uint face[]; };",
+            "const int FACEV[42] = int[42](0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7, 8, 9, 10, 10, 9, 11, 4, 5, 9, 4, 9, 8, 5, 7, 11, 5, 11, 9, 7, 6, 10, 7, 10, 11, 6, 4, 8, 6, 8, 10);"));
+         v = v.replace("   if (gl_InstanceID >= uCap) {", String.join("\n",
+            "   int fid = gl_VertexID / 6;",
+            "   uint e = fid < uIdx ? face[fid] : 0xFFFFFFFFu;",
+            "   int rid = int(e >> 3), corner = FACEV[int(e & 7u) % 7 * 6 + gl_VertexID - fid * 6];",
+            "   if (fid >= uIdx || rid >= uCap) {"));
+      } else {
+         v = v.replace("in vec3 aPosition;", String.join("\n",
+            "uniform int uIdx;", // vertices a record: 36 (the box), 6 (the sheet)
+            "const int BOX[36] = int[36](0, 1, 2, 2, 1, 3, 8, 10, 9, 9, 10, 11, 4, 8, 5, 5, 8, 9, 6, 7, 10, 7, 11, 10, 4, 6, 8, 6, 10, 8, 5, 9, 7, 7, 9, 11);"));
+         v = v.replace("   if (gl_InstanceID >= uCap) {", "   int rid = gl_VertexID / uIdx, corner = BOX[gl_VertexID - rid * uIdx];\n   if (rid >= uCap) {");
+      }
+      v = v.replace("   int ci = (aPosition.x > 0.0 ? 1 : 0) + (aPosition.y < 0.0 ? 2 : 0);", "   int ci = corner & 3;");
+      v = v.replace("   int layer = aPosition.z > 0.5 ? 0 : (aPosition.z > -0.5 ? 1 : 2);", "   int layer = corner >> 2;");
+      return v.replace("rec[gl_InstanceID * 4 + ci]", "rec[rid * 4 + ci]");
    }
 
    static final String CELL_FRAG = String.join("\n",

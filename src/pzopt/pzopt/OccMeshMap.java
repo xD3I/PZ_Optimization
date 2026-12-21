@@ -64,7 +64,8 @@ final class OccMeshMap {
       "   int per = uRef.w == 1 ? 36 : 12;",
       "   int qi = gl_VertexID / per, v = gl_VertexID - qi * per;",
       "   ivec4 q = texelFetch(uQ, qi);",
-      "   int z = q.z & 255, kind = (q.z >> 8) & 3, type = (q.z >> 10) & 3, den = (q.z >> 12) & 15;",
+      "   int z = q.z & 255, kind = (q.z >> 8) & 3, den = (q.z >> 12) & 15;",
+      "   int type = kind != 3 && (den & 1) != 0 ? 1 : (q.z >> 10) & 3;", // OccMesh.SUN_WALL: a window / doorway under a roof is a wall for the sun
       "   int w = q.w & 255, h = (q.w >> 8) & 255;",
       "   vec3 b = vec3(float(q.x - uRef.x), float(q.y - uRef.y), float(z + uRef.z));",
       "   vS = 0.0; vDen = float(den); vC = 0.0;",

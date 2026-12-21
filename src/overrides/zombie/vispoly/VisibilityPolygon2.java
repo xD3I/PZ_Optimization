@@ -90,6 +90,7 @@ public final class VisibilityPolygon2 {
          if (!pzopt.VisPolyAsync.join(drawer)) { // pzopt: visPolyAsync, the polygon computed on a worker since the top of the tile render
             drawer.calculateVisibilityPolygon(playerIndex);
          } // pzopt
+         drawer.pzoptFast = pzopt.VisCone.frameFast(); // pzopt: visConeFast, this frame's path (devVisConeAlternate)
          SpriteRenderer.instance.drawGeneric(drawer);
       }
    }
@@ -109,10 +110,12 @@ public final class VisibilityPolygon2 {
    public static void pzoptCalculate(Object drawer, int playerIndex) { // pzopt
       VisibilityPolygon2.Drawer d = (VisibilityPolygon2.Drawer)drawer; // pzopt
       d.pzoptNoCreate = true; // pzopt
+      long pzoptT0 = System.nanoTime(); // pzopt: devVisConeStats, the worker's time per mode
       try { // pzopt
          d.calculateVisibilityPolygon(playerIndex); // pzopt
       } finally { // pzopt
          d.pzoptNoCreate = false; // pzopt
+         pzopt.VisCone.calcTime(d.pzoptCulled, System.nanoTime() - pzoptT0); // pzopt
       } // pzopt
    } // pzopt
 
@@ -391,6 +394,10 @@ public final class VisibilityPolygon2 {
       float dirY2;
       float circleRadius = 40.0F;
       boolean pzoptNoCreate; // pzopt: visPolyAsync, running on a worker: a chunk without render levels is not on screen
+      boolean pzoptFast; // pzopt: visConeFast, set by renderMain for this frame
+      boolean pzoptCulled, pzoptCollect; // pzopt: visConeCull, the polygon was made with the cull / the wall shadows are being collected
+      final TFloatArrayList pzoptQuads = new TFloatArrayList(); // pzopt: visConeCull, 4 floats a wall (the line a shadow is cast from)
+      private final float[] pzoptCx = new float[3], pzoptCy = new float[3], pzoptD = new float[3]; // pzopt: visConeFast, three floor points of the depth plane
       static final ArrayList<Vector3f> circlePoints = new ArrayList<>();
       final VisibilityPolygon2.Partition[] partitions = new VisibilityPolygon2.Partition[8];
       final TFloatArrayList shadows = new TFloatArrayList();
@@ -483,7 +490,11 @@ public final class VisibilityPolygon2 {
       void calculateVisibilityPolygonNew(int playerIndex) {
          this.playerIndex = playerIndex;
          IsoPlayer player = IsoPlayer.players[playerIndex];
-         if (this.isDirty(player)) {
+         boolean pzoptCull = pzopt.VisCone.cullShadows(); // pzopt: visConeCull, this frame's mode
+         if (this.isDirty(player) || this.pzoptCulled != pzoptCull) { // pzopt: visConeCull, a polygon made the other way is made again (devVisConeAlternate)
+            this.pzoptCulled = pzoptCull; // pzopt
+            this.pzoptCollect = pzoptCull; // pzopt: the wall shadows are collected, culled, then emitted
+            this.pzoptQuads.clear(); // pzopt
             this.insideTree = false;
             this.dirtyObstacleCounter = VisibilityPolygon2.instance.dirtyObstacleCounter;
             this.shadowVerts.clear();
@@ -568,11 +579,24 @@ public final class VisibilityPolygon2 {
                      }
                   }
 
+                  if (this.pzoptCollect) this.pzoptEmitCulled(); // pzopt: visConeCull
                   this.clipperPolygonsDirty = true;
                }
             }
+            this.pzoptCollect = false; // pzopt
          }
       }
+
+      /** pzopt: visConeCull, the shadows of the collected walls minus those wholly behind nearer walls, made as the stock makes them. */
+      private void pzoptEmitCulled() { // pzopt
+         this.pzoptCollect = false; // pzopt
+         TFloatArrayList q = this.pzoptQuads; // pzopt
+         int n = q.size() / 4; // pzopt
+         boolean[] keep = pzopt.VisCone.cull(q, n, this.px, this.py, radius); // pzopt
+         for (int i = 0; i < n; i++) { // pzopt
+            if (keep[i]) this.addLineShadow(q.getQuick(i * 4), q.getQuick(i * 4 + 1), q.getQuick(i * 4 + 2), q.getQuick(i * 4 + 3)); // pzopt
+         } // pzopt
+      } // pzopt
 
       void calculateVisibilityPolygonOld(int playerIndex) {
          this.playerIndex = playerIndex;
@@ -1326,6 +1350,10 @@ public final class VisibilityPolygon2 {
       } // pzopt: loops=B310
 
       private void addLineShadow(float x1, float y1, float x2, float y2) { // pzopt: loops=B310
+         if (this.pzoptCollect) { // pzopt: visConeCull, the wall kept for the cull, its shadow made after it
+            this.pzoptQuads.add(x1); this.pzoptQuads.add(y1); this.pzoptQuads.add(x2); this.pzoptQuads.add(y2); // pzopt
+            return; // pzopt
+         } // pzopt
          if (!pzopt.LoopAb.on(pzopt.LoopAb.I_B310)) this.pzoptStockLineShadow(x1, y1, x2, y2); // pzopt: loops=B310
          else if (pzopt.LoopCheck.ON) this.pzoptCheckLineShadow(x1, y1, x2, y2); // pzopt: loops=B310
          else this.pzoptAddLineShadow(x1, y1, x2, y2); // pzopt: loops=B310
@@ -1475,7 +1503,10 @@ public final class VisibilityPolygon2 {
          GL11.glBlendFunc(770, 771);
          GL11.glDisable(2884);
          GL11.glDisable(3008);
+         pzopt.GpuSections.markNow("vp.poly", false); // pzopt: GPU sub-section of the vision cone
          this.renderPolygons();
+         pzopt.GpuSections.markNow("vp.poly", true); // pzopt: GPU sub-section
+         pzopt.VisCone.countTriangles(this.shadowVerts.size() / 9); // pzopt: devVisConeStats
          GL11.glDepthMask(false);
          if (!DebugOptions.instance.displayVisibilityPolygon.getValue()) {
             this.renderToScreen();
@@ -1666,14 +1697,24 @@ public final class VisibilityPolygon2 {
             GL11.glPolygonMode(1032, 6913);
          }
 
-         polygonShader.Start();
+         boolean pzoptFastPoly = false; // pzopt: visConeFast
+         if (!this.pzoptFast || DebugOptions.instance.displayVisibilityPolygon.getValue()) polygonShader.Start(); // pzopt: visConeFast starts its own program
          if (!DebugOptions.instance.displayVisibilityPolygon.getValue()) {
             GL11.glBlendFunc(1, 0);
             GL11.glViewport(0, 0, blurFBO.getWidth(), blurFBO.getHeight());
+            if (this.pzoptFast) { // pzopt: visConeFast (with visConeTiles: into its own coverage framebuffer, bound and cleared here)
+               this.polygonData.pzoptPlanePoints(this.pzoptCx, this.pzoptCy, this.pzoptD); // pzopt
+               pzoptFastPoly = pzopt.VisCone.polygonsBegin(true, this.pzoptCx, this.pzoptCy, this.pzoptD, blurFBO.getWidth(), blurFBO.getHeight()); // pzopt
+               if (!pzoptFastPoly) polygonShader.Start(); // pzopt: the stock pass after all
+            } // pzopt
+            if (!(pzoptFastPoly && pzopt.VisCone.ownTarget())) { // pzopt: visConeTiles
+            pzopt.GpuSections.markNow("vp.clear", false); // pzopt: GPU sub-section
             blurFBO.startDrawing(true, true);
-         }
+            pzopt.GpuSections.markNow("vp.clear", true); // pzopt: GPU sub-section
+            } // pzopt
+         } else if (this.pzoptFast) polygonShader.Start(); // pzopt: the debug view keeps the stock shader
 
-         VertexBufferObject.setModelViewProjection(polygonShader.getProgram());
+         if (!pzoptFastPoly) VertexBufferObject.setModelViewProjection(polygonShader.getProgram()); // pzopt: visConeFast set its own
          int maxSlots = 9216;
 
          for (int i = 0; i < this.shadowVerts.size(); i += 9216) {
@@ -1683,11 +1724,13 @@ public final class VisibilityPolygon2 {
          }
 
          if (!DebugOptions.instance.displayVisibilityPolygon.getValue()) {
+            if (pzoptFastPoly && pzopt.VisCone.ownTarget()) pzopt.VisCone.ownTargetEnd(); else // pzopt: visConeTiles
             blurFBO.endDrawing();
             GL11.glViewport(0, 0, Core.width, Core.height);
             GL11.glBlendFunc(770, 771);
          }
 
+         if (pzoptFastPoly) pzopt.VisCone.polygonsEnd(); else // pzopt: visConeFast
          polygonShader.End();
          if (DebugOptions.instance.displayVisibilityPolygon.getValue()) {
             GL11.glPolygonMode(1032, 6914);
@@ -1719,12 +1762,18 @@ public final class VisibilityPolygon2 {
                int screenTop = IsoCamera.getScreenTop(this.playerIndex);
                int screenWidth = IsoCamera.getScreenWidth(this.playerIndex);
                int screenHeight = IsoCamera.getScreenHeight(this.playerIndex);
-               Shader pzoptScreen = pzopt.VisBlur.reduce(blurTex); // pzopt: visBlurReduce, the 25-tap sum once per vision texel (null = the stock pass)
+               pzopt.GpuSections.markNow("vp.reduce", false); // pzopt: GPU sub-section
+               boolean pzoptTiles = pzopt.VisCone.reduceTiles(this.pzoptFast, blurTex, blurDepthTex, screenWidth, screenHeight, screenLeft, screenTop, // pzopt: visConeTiles, sums + covered tiles in one compute pass
+                  pzopt.RenderScale.visBlurPx(offscreenWidth), pzopt.RenderScale.visBlurPxY(offscreenHeight)); // pzopt
+               Shader pzoptScreen = pzoptTiles ? null : pzopt.VisBlur.reduce(blurTex); // pzopt: visBlurReduce, the 25-tap sum once per vision texel (null = the stock pass)
+               pzopt.GpuSections.markNow("vp.reduce", true); // pzopt: GPU sub-section
                Shader pzoptBlur = pzoptScreen != null ? pzoptScreen : blurShader; // pzopt: visBlurReduce
                GL11.glViewport(screenLeft, screenTop, screenWidth, screenHeight);
                // pzopt: remembered places (pzopt.Darkness): the out-of-sight look instead of the stock black blend, same quad and depth test
                if (!pzopt.Darkness.memoryPass(blurTex, blurDepthTex, pzoptScreen != null, screenWidth, screenHeight, screenLeft, screenTop, // pzopt
                      pzopt.RenderScale.visBlurPx(offscreenWidth), pzopt.RenderScale.visBlurPxY(offscreenHeight), this.playerIndex)) { // pzopt
+               if (!pzopt.VisCone.screenPass(this.pzoptFast && (pzoptScreen != null || pzoptTiles), blurTex, blurDepthTex, pzopt.VisBlur.sums(), screenWidth, screenHeight, screenLeft, screenTop, // pzopt: visConeFast, the same darkening with the vision depth plane computed in the shader
+                     pzopt.RenderScale.visBlurPx(offscreenWidth), pzopt.RenderScale.visBlurPxY(offscreenHeight), screenLeft, screenTop, screenWidth, screenHeight, PerformanceSettings.viewConeOpacity)) { // pzopt
                pzoptBlur.Start(); // pzopt: visBlurReduce
                ShaderProgram blurProgram = pzoptBlur.getProgram(); // pzopt: visBlurReduce
                if (pzoptScreen != null) { // pzopt: visBlurReduce
@@ -1747,7 +1796,9 @@ public final class VisibilityPolygon2 {
                ProfileArea var15 = profiler.profile("Render Quad");
 
                try {
+                  pzopt.GpuSections.markNow("vp.screen", false); // pzopt: GPU sub-section
                   RenderTarget.DrawFullScreenQuad();
+                  pzopt.GpuSections.markNow("vp.screen", true); // pzopt: GPU sub-section
                } catch (Throwable var20) {
                   if (var15 != null) {
                      try {
@@ -1765,6 +1816,7 @@ public final class VisibilityPolygon2 {
                }
 
                pzoptBlur.End(); // pzopt: visBlurReduce
+               } // pzopt: visConeFast
                } // pzopt: remembered places
             } catch (Throwable var21) {
                if (var2 != null) {
@@ -2335,6 +2387,17 @@ public final class VisibilityPolygon2 {
             GL20.glDisableVertexAttribArray(2);
             GL20.glBindBuffer(34962, 0);
          }
+
+         /** pzopt: visConeFast, three floor points (screen x, y and the depth the stock shader writes) of the vision depth plane. */
+         void pzoptPlanePoints(float[] cx, float[] cy, float[] d) { // pzopt
+            for (int i = 0; i < 3; i++) { // pzopt
+               float x = this.sx + (i == 1 ? 16 : 0); // pzopt
+               float y = this.sy + (i == 2 ? 16 : 0); // pzopt
+               cx[i] = this.camera.XToScreenExact(x, y, this.z, 0); // pzopt
+               cy[i] = this.camera.YToScreenExact(x, y, this.z, 0); // pzopt
+               d[i] = IsoDepthHelper.getSquareDepthData(this.sx, this.sy, x, y, this.z).depthStart + -1.0E-4F - 1.0E-4F; // pzopt: addVertex's, then visPolygon.vert's bias
+            } // pzopt
+         } // pzopt
 
          public void addVertex(float x, float y, float b) {
             float depthAdjust = -1.0E-4F;

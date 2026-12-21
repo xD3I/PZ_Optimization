@@ -472,7 +472,16 @@ public final class Config {
    public static final boolean FLIES_TOGGLE_FIX = bool("fliesToggleFix", true);
    public static final boolean COMPOSITE_SHADER_RUN = bool("compositeShaderRun", false); // chunk-level textures are composited with one chunk-shader run, not a start / end per chunk (FBORenderCell.pzoptCompositeChunks)
    // GL 4.3-4.6 API pass (2026-11-17, docs/findings-gl-modern-2026-11-17.md, pzopt.GlModern): measured keys, off by default
-   public static final boolean COMPOSITE_MDI = bool("compositeMdi", false); // the chunk-level composite as glMultiDrawArraysIndirect batches of 16 textures (one program, per-draw records in an SSBO) instead of a shader start, binds and a draw per chunk level
+   public static final boolean COMPOSITE_MASKED = bool("compositeMasked", false); // the chunk-level composite as compositeMdi's multi-draws of 16 textures that drop every fragment of an empty 32 x 32-texel cell before the two fetches (pzopt.Cull's masks, made on the GPU after each bake; a texture without a current mask draws whole): drive composite 890 -> 700 us GPU at 5K (2026-12-21)
+   public static final int COMPOSITE_MASK_BUDGET = integer("compositeMaskBudget", 4); // compositeMasked / compositeCull / compositeMesh: at most this many chunk textures get a new mask a frame (~35 us each at 1024^2); the others wait, drawn whole meanwhile; 0 = all
+   public static final boolean COMPOSITE_MASK_COMPUTE = bool("compositeMaskCompute", false); // compositeMasked's masks: the per-texture reduction as a compute dispatch (64 threads a 128 x 128 stage cell, shared-memory atomics, an SSBO stage) instead of the 128^2-fragment loop; the same mask bits (2026-12-21)
+   public static final boolean COMPOSITE_MASK_LATE = bool("compositeMaskLate", false); // compositeMasked's masks: made before the swap (used from the next frame's composite; a texture baked this frame draws whole) instead of right ahead of the composite (2026-12-21)
+   public static final String DEV_MASK_CYCLE = string("devMaskCycle", ""); // dev: the mask pass modes cycled in one run, e.g. "frag,comp,fraglate,complate" (GPU sections cullmask.<mode>), every devMaskPeriod frames
+   public static final boolean DEV_MASK_CHECK = bool("devMaskCheck", false); // dev: every compute mask also made by the fragment pair and both read back (synchronous) and compared; logged as "cull: mask check"
+   public static final int DEV_MASK_PERIOD = integer("devMaskPeriod", 60); // dev: frames per devMaskCycle entry
+   public static final boolean COMPOSITE_MESH = bool("compositeMesh", false); // the chunk-level composite draws each texture as rectangles over its non-empty texel cells (pzopt.CompositeMesh: covers of pzopt.Cull's masks made on the GPU after each bake) inside compositeMdi's multi-draws, instead of the full quad
+   public static final String DEV_MESH_DIFF = string("devMeshDiff", ""); // dev: x:y:w:h, with devMdiCycle (stock first): every presented frame's crop against the last "stock" frame, per variant, logged every 5 s (still scenes; pzopt.CompositeMesh)
+   public static final boolean COMPOSITE_MDI = bool("compositeMdi", true); // the chunk-level composite as glMultiDrawArraysIndirect batches of 16 textures (one program, per-draw records in an SSBO) instead of a shader start, binds and a draw per chunk level
    public static final boolean GL_DSA = bool("glDsa", false); // direct state access where the render thread binds a buffer only to edit it: the vision-cone polygon upload (own VAO, glNamedBufferSubData)
    public static final int DEV_GL_ALTERNATE = integer("devGlAlternate", 0); // dev: ms; compositeMdi / glDsa (devGlAlternateKeys) off and on every period (ABBA) within one run; GPU sections get .on / .off
    public static final int DEV_MDI_K = integer("devMdiK", 16); // dev: textures per multi-draw call of compositeMdi (1 = no switch in the shader: isolates its cost)
@@ -2071,6 +2080,15 @@ public final class Config {
    public static final int GPU_PSTATE_FIT_PCT = Math.max(30, Math.min(100, integer("gpuPstateFitPct", 95)));
    /** The vision cone's edge blur sums its 25 taps once per vision texel instead of once per world pixel (pzopt.VisBlur; same result). */
    public static final boolean VIS_BLUR_REDUCE = bool("visBlurReduce", true);
+   /**
+    * The vision cone's shadows drawn at one depth (the early depth test drops every overlapping layer) and its screen pass
+    * computing the vision depth plane itself, with a conservative depth bound (pzopt.VisCone; the same picture).
+    */
+   public static final boolean VIS_CONE_FAST = bool("visConeFast", true);
+   /** With visConeFast: the vision cone's wall shadows wholly behind nearer ones are not drawn (pzopt.VisCone.cull; the same coverage). */
+   public static final boolean VIS_CONE_CULL = bool("visConeCull", true);
+   /** With visConeFast: the blur sums in one compute pass that also lists the screen tiles a shadow covers; the screen pass draws only those (pzopt.VisCone). */
+   public static final boolean VIS_CONE_TILES = bool("visConeTiles", true);
    /** The lighting thread parks to its next update instead of LWJGL's sleep + yield-spin (pzopt.LightingSync). */
    public static final boolean LIGHTING_SYNC_PARK = bool("lightingSyncPark", true);
    /**
@@ -2554,9 +2572,9 @@ public final class Config {
    public static final int DEV_GOD_RAYS_VIS_ALTERNATE = integer("devGodRaysVisAlternate", 0); // dev: godRaysVis cycles dda / mesh / mesh-dda every N ms (within-run A/B)
    public static final boolean DEV_OCC_MESH_NAIVE = bool("devOccMeshNaive", false); // dev: the occupancy mesh with one quad per face (greedy merging off): what the merge saves the passes that draw it
    public static final boolean DEV_OCC_MESH_STATS = bool("devOccMeshStats", false); // dev: mesh the occupancy and log the mesher's cost and quad counts even when no pass draws it
-   public static final String PPL_SHADOW_CASTERS = string("pplShadowCasters", "texels").trim().toLowerCase(java.util.Locale.ROOT); // pplShadowMode=map: what casts into the torch's map: texels (the chunk textures' cells), mesh (the occupancy's greedy mesh: walls, floors, roofs incl. off-screen), both
+   public static final String PPL_SHADOW_CASTERS = string("pplShadowCasters", "hybrid").trim().toLowerCase(java.util.Locale.ROOT); // pplShadowMode=map: what casts into the torch's map: texels (the chunk textures' cells), mesh (the occupancy's greedy mesh: walls, floors, roofs incl. off-screen), both, hybrid (the default since 2026-12-21, docs/findings-greedy-torch-casters-2026-12-21.md: the mesh, and the texel cells that are not on its walls, window / door bands and ceilings: furniture, trees, frames; the picture of both at 0.65-0.85 of the texels' GPU cost; needs the GL 4.3 compute cells, else texels)
    public static final int PPL_SHADOW_MESH_PIECE_PCT = Math.max(25, integer("pplShadowMeshPiecePct", 100)); // pplShadowCasters=mesh | both with an octahedral / paraboloid map: the mesh's quads cut into pieces of at most this many hundredths of a square (those maps bend straight lines; a cube face is drawn whole)
-   public static final int DEV_PPL_SHADOW_CASTERS_ALTERNATE = integer("devPplShadowCastersAlternate", 0); // dev: pplShadowCasters cycles texels / mesh / both every N ms (within-run A/B; devPplTiming's "torch shadow map build gpu alt:" key m = costMask | mode << 28)
+   public static final int DEV_PPL_SHADOW_CASTERS_ALTERNATE = integer("devPplShadowCastersAlternate", 0); // dev: pplShadowCasters cycles texels / mesh / both / hybrid every N ms (within-run A/B; devPplTiming's "torch shadow map build gpu alt:" key m = costMask | mode << 28)
    public static final boolean OCC_MESH = !"dda".equals(GOD_RAYS_VIS) || DEV_GOD_RAYS_VIS_ALTERNATE > 0 || DEV_OCC_MESH_STATS || !"texels".equals(PPL_SHADOW_CASTERS) || DEV_PPL_SHADOW_CASTERS_ALTERNATE > 0; // (derived) a pass would use the occupancy mesh (OccMesh.wanted() adds the live godRays switch)
    public static final int GOD_RAYS_CHUNK_BUDGET_US = integer("godRaysChunkBudgetUs", 400); // god rays: game-thread time a frame for building chunk occupancy (walls, windows, doors, roofs, crowns)
    public static final boolean GOD_RAYS_GL_CACHE = bool("godRaysGlCache", true); // god rays: the world FBO and viewport read back only when the game binds another FBO (no glGet a frame)
@@ -2630,6 +2648,8 @@ public final class Config {
    public static final String PPL_SHADOW_FILTER = string("pplShadowFilter", "soft").toLowerCase(java.util.Locale.ROOT); // pplShadowMode=map: hard (one texel) | pcf (bilinear 2x2) | pcss (contact-hardening: blocker search, then a filter as wide as the penumbra, 9 + 9 gathers) | soft (the same with 4 + 4 on a rotated grid) | evsm | msm (filtered moment maps)
    public static final int PPL_SHADOW_LENS_PCT = integer("pplShadowLensPct", 4); // pplShadowMode=map, pcss: the torch's lens radius, hundredths of a square (the penumbra's size)
    public static final int PPL_SHADOW_THICK_PCT = Math.max(0, integer("pplShadowThickPct", 50)); // pplShadowMode=map: each caster cell made a box this many hundredths of a square deep along the view at most (the chunk textures keep only front surfaces: a post lit from the side cast a sliver); 0 = the bare surface
+   public static final String PPL_SHADOW_CELL_DRAW = string("pplShadowCellDraw", "faces").trim().toLowerCase(java.util.Locale.ROOT); // pplShadowMode=map, compute cells: how the records' boxes are drawn (default faces since 2026-12-21: -22 us on the hybrid map at the torch house, picture equal): instanced (an instance of 12 vertices a record), pull (one non-instanced draw, the vertices pulled by gl_VertexID), faces (one draw of a face list: each record's sheet and the faces of its closed box towards the torch)
+   public static final boolean PPL_SHADOW_THICK_NEEDED = bool("pplShadowThickNeeded", true); // pplShadowMode=map, compute cells: a corner's thickness (up to 32 depth fetches) only for the corners of cells that cast (off the floor, in range and beam, not under the hybrid mesh), after a first pass over the tile; the same records (default on since 2026-12-21: -7..-12 us)
    public static final boolean PPL_SHADOW_THICK_AUTO = bool("pplShadowThickAuto", true); // pplShadowMode=map: a cell's depth = the narrower of its surface's runs across and up the screen (a post as deep as it is wide), at most pplShadowThickPct
    public static final boolean PPL_SHADOW_THICK_CORNER = bool("pplShadowThickCorner", true); // pplShadowMode=map: the auto thickness per cell corner (neighbouring cells share their back points: a curved surface's back has no steps), else per cell
    public static final boolean PPL_SHADOW_MAP_GS = bool("pplShadowMapGs", true); // pplShadowMode=map: the cells through a geometry shader (one point a cell, the floor and empty cells emit nothing), else instanced boxes (the cell's work once per box corner)
@@ -2697,6 +2717,10 @@ public final class Config {
    public static final int DEV_SQUARE_TRACE_AT = integer("devSquareTraceAt", 0); // devSquareTrace: seconds after the first world frame before logging
    public static final int DEV_SQUARE_TRACE_FRAMES = integer("devSquareTraceFrames", 600); // devSquareTrace: frames logged
    public static final boolean DEV_PPL_TRACE = bool("devPplTrace", false); // dev: one log line per frame of pixelLight's lattice packs and camera mapping inputs (pzopt.PixelLight), for lining frames up with a devCapture sequence
+   public static final int DEV_PPL_EDGE_LOG = integer("devPplEdgeLog", 0); // dev: pplShadowCasters mesh / hybrid logs, at its first 3 cover tables, every edge within N squares of the torch on its level as the occupancy and the game see it (flags, door, open, roof rule)
+   public static final int DEV_GOD_RAYS_RAW_CUT_ALTERNATE = integer("devGodRaysRawCutAlternate", 0); // dev: devGodRaysRawCut off / on in turns of N ms, every occupancy slot rebuilt at each switch (within-run A/B; the console logs each switch with its epoch_ms)
+   public static final boolean DEV_GOD_RAYS_RAW_CUT = bool("devGodRaysRawCut", false); // dev: GodRays.edgeType's rule before 2026-12-21: a square's cut flag alone makes a wall, so a WallSE corner post closes the open edges of its square (A/B of the fix; god rays, voxel light and the torch's mesh casters read the same occupancy)
+   public static final int DEV_PPL_COVER_CYCLE = integer("devPplCoverCycle", 0); // dev: pplShadowCasters=hybrid lets the cover test skip, in turns of N ms: everything, walls only, window / door bands only, ceilings only, nothing (the console logs the first turn's epoch_ms)
    public static final boolean DEV_PPL_TIMING = bool("devPplTiming", false); // dev: GPU time of the pixel-light pass and the lattice uploads in the log every 1000 frames
    public static final String DEV_PPL_TOGGLE_AT = string("devPplToggleAt", ""); // dev: seconds after the world is up at which pixelLight flips on / off (every texture re-baked), for A/Bs of one scene in one run
    public static final String DEV_CAPTURE = string("devCapture", ""); // dev: start,seconds,fps,scalePct: the presented frames read back to ~/Zomboid/pzopt-capture/ (pzopt.FrameCapture), a recorder-free video rig
@@ -3040,6 +3064,8 @@ public final class Config {
    public static final boolean COLOR_GRADING_DITHER = bool("colorGradingDither", false); // triangular dither of one 8-bit step after the LUT; off: the world image is already 8-bit before the grade and the looks barely stretch the darks, and the hash cost ~12 us / frame at 5120x2160
    public static final boolean COLOR_GRADING_FUSED = bool("colorGradingFused", true); // the plain world path of screen.frag as one 65³ table (stock tail + grade): cheaper than the stock shader; false = stock shader + the grade after it
    public static final String DARKNESS_FLOOR_TINT = string("darknessFloorTint", "0.92,0.98,1.12"); // colour of the darkness floor's lift (normalised to luminance 1)
+   public static final boolean DEV_VIS_CONE_COLOR_COV = bool("devVisConeColorCov", false); // dev: visConeTiles' own target also gets an R8 colour attachment the sums read (the 13:05 build's form) instead of sampling its depth texture (AMD decompresses a depth target it samples)
+   public static final int DEV_VIS_CONE_ALTERNATE = integer("devVisConeAlternate", 0); // dev: every N frames the vision cone flips between visConeFast and the stock pass; GPU sections vispoly.fast / vispoly.stock
    public static final int DEV_DARK_ALTERNATE = integer("devDarkAlternate", 0); // dev: every N frames the render-side part (grade + remembered-places pass) flips on / off; GPU sections screen.on/off, vispoly.on/off
    public static final boolean DEV_DARK_STATS = bool("devDarkStats", false); // dev: a darkness / grading stats line every 10 s
    public static final int DEV_SPRITE_FILTER_ALTERNATE = integer("devSpriteFilterAlternate", 0); // dev: every N frames the sprite filter flips on / off; GPU sections composite.on / composite.off
@@ -3625,12 +3651,12 @@ public final class Config {
             "vboFastQuads", "false",
             "bakeNoSync", "false", "tileRecordParallel", "false",
             // the Minecraft-mod pass's switches (2026-12-06, in the menu since): their tuning numbers are left alone
-            "compositeCull", "", "ringSharedIndex", "false", "glNoError", "false", "programCache", "false",
+            "compositeCull", "", "compositeMdi", "false", "ringSharedIndex", "false", "glNoError", "false", "programCache", "false",
             "shaderParallelCompile", "false", "farLod", "false", "farLodConvert", "false", "lodImpostors", "false",
             "lodBeyond", "false", "visSquareCull", "false", "visItemMinPx", "0", "visTreeCull", "0", "bakeAheadMs", "0",
             "exactFramebuffers", "false", "emptyLevelSkip", "false", "floorDecalsDry", "false"},
          {"catWeatherEnabled", "lightInfoChunkGate", "false", "lightInfoOncePerFrame", "false", "lightSwitchCheckFrames", "0",
-            "visBlurReduce", "false", "lightingBudget", "0", "lightingRebakeMs", "0", "losLightPrefetch", "false", "cutawayFast", "false",
+            "visBlurReduce", "false", "visConeFast", "false", "visConeCull", "false", "visConeTiles", "false", "lightingBudget", "0", "lightingRebakeMs", "0", "losLightPrefetch", "false", "cutawayFast", "false",
             "roofHideDebounceFrames", "0", "cutawayRadius", "0", "cutawayVisitPrefilter", "false", "cutawayInvalidateChanged", "false",
             "gridStackInterval", "0", "occlusionSkipLightingOnly", "false", "visPolyAsync", "false", "translucentOrderCache", "false",
             "fogPass", "false", "weatherMaskIdleSkip", "false", "weatherFxScalePct", "100", "rainTiles", "false", "puddleCache", "false",

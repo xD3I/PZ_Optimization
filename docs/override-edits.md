@@ -11391,3 +11391,52 @@ the two stock reverb buses, and the position of an event that comes round a corn
 - `PerformanceSettings` (2026-12-20, the overlay's recorder): `togglePzoptRecording(int delay)` and `isPzoptRecording()` for the
   menu's "Record frame times" row (`pzopt_mainscreen_menu.lua` `recordRow`), forwarding to `pzopt.Overlay.toggleRecording` /
   `isRecording` (`pzopt.OverlayRecorder`). New methods only, every line marked `// pzopt: overlayRecord`.
+
+### zombie.vispoly.VisibilityPolygon2, zombie.iso.fboRenderChunk.FBORenderCell (`visConeFast`, `visConeCull`, `visConeTiles`, 2026-12-21, the gpu-vispoly pass)
+
+- GPU sub-sections of the vision cone (`vp.clear`, `vp.poly`, `vp.reduce`, `vp.screen`) through `pzopt.GpuSections.markNow` on the
+  render thread; `FBORenderCell` names the `vispoly` section through `pzopt.VisCone.section` (`vispoly.fast` / `vispoly.stock` with
+  `devVisConeAlternate=N`, the path flipped every N frames).
+- `renderMain` stamps the drawer with this frame's path (`pzoptFast`). `renderPolygons`: on a fast frame `pzopt.VisCone.polygonsBegin`
+  starts its own program (the shadows at one depth, GL_LESS: the first triangle on a texel writes it, every later layer fails the early
+  depth test) after solving the vision depth plane from three floor points of the drawer's own transform (`PolygonData.pzoptPlanePoints`:
+  `addVertex`'s screen position and depth, then `visPolygon.vert`'s bias), else the stock shader. The stock vision depth is that plane
+  wherever a shadow covers a texel: `IsoDepthHelper.getSquareDepthData` is linear in x + y and the projection affine.
+- `renderToScreen`: `pzopt.VisCone.reduceTiles` (compute pass: the stock 25-tap sums as exact integers plus each texel's coverage, and
+  the list of 16 x 16-texel tiles holding a covered texel; 32 x 32 texels a work group) instead of `VisBlur.reduce` when the tile path applies; `pzopt.VisCone.screenPass`
+  instead of the stock quad on a fast frame: the stock arithmetic, the depth = the plane at the vision depth texel's centre (clamped, rounded
+  to 16 bits) where the texel is covered, else 1.0, with `depth_greater` and the quad's depth a lower bound of it (early rejection in front
+  of the floor plane). Stock path unchanged otherwise; the remembered-places pass (it reads the vision depth texture) and split screen keep it.
+- `calculateVisibilityPolygonNew` (`visConeCull`, with `visConeFast`): `addLineShadow` (the four-argument entry every wall goes
+  through) collects the walls (`pzoptQuads`, x1 y1 x2 y2) and `pzoptEmitCulled` passes, to the stock `addLineShadow`, only those whose
+  shadow is not wholly inside the shadows of nearer walls (`pzopt.VisCone.cull`: 4,096 angular bins on the diamond pseudo-angle; a wall
+  is dropped when every bin its wedge touches is spanned by a wall whose largest distance is below its smallest; a wall whose wedge is near
+  half a turn, that passes through the player or that reaches 0.9 of the radius is kept and never covers). Culling the walls before the
+  stock makes their quads also skips its per-wall trig. The union of the shadows on screen is the same; only the far chords at the chunk
+  map's circumscribed radius, off screen, could differ. A polygon made the other way (devVisConeAlternate) is made again (`pzoptCulled`).
+  `pzoptCalculate` times the worker per mode (`VisCone.calcTime`).
+- `renderPolygons` with `visConeTiles` (the tile path applied the frame before): the shadows go into `VisCone`'s own depth-only
+  framebuffer (one DEPTH16 texture at the vision texture's logical size, no colour attachment: the shadows' window depth 0.5 over the
+  1.0 clear is the coverage; bound like a TextureFBO through `lastID`) instead of `blurFBO.startDrawing(true, true)`; the compute pass
+  reads it with the stock sampler's wrap (the game's vision texture clamps to the edge: a tap left of or below it reads the edge texel;
+  the first build emulated repeat and lightened the shadow along the screen's left and bottom 4-6 px) and zero past its edge (the vision
+  texture's cleared power-of-two margin).
+- Measured (desktop RTX 4090, 5120 x 2160, uncapped, keys off -> all three on). 120 km/h east drive, whole runs: 585.8 -> 698.4 fps,
+  p99 3.4 -> 3.3 ms, p99.9 7.8 -> 7.6 ms, jitter 0.3 ms both, GPU 97-99 % both, 0.641 -> 0.560 J a frame (`gvp-whole-base2-drive`,
+  `gvp-whole-fast2-drive`). In-run A/B (`devVisConeAlternate=8`, `gpuSections=true`, `gvp-alt10-drive`): the vision cone 359 -> 108 us
+  a frame it draws (shadows 190 -> 28, sums 62 -> 29, darkening 105 -> 48). Picture: 2 px a frame differ (at most 6 of 255) in town
+  and at the screen's bottom-left corner (`harness/vispoly/parity.py --tol 2`, `gvp-par8-town`, `gvp-par9-edge`, `gvp-par10-town`),
+  about 20 isolated px indoors (`gvp-par7-house`).
+- AMD (flip, Radeon 890M, Mesa 26.3, 1920 x 1080): the tile path applies (same CLAMP_TO_EDGE sampler); parity 1 px a frame
+  (`flip-gvp-flip-par2-town`); the cone 319-322 -> 218 us a frame it draws (`flip-gvp-flip-alt2-drive`), the compute sums with a p90 of
+  ~375 us there that the stock fragment sums do not have (an R8 colour coverage target, dev key `devVisConeColorCov`, changes nothing:
+  `flip-gvp-flip-alt3-color`). That drive is game-thread bound (93 % of a core, GPU 66 %).
+- Default ON for all three since 2026-12-21 evening (maintainer's decision, with the three entries in PZ OPTIMIZATION > Optimizations >
+  "Cutaways, lighting and weather" > Lighting), accepting the spin route's +0.5 ms p99 (the freed GPU leaves it game-thread bound) and
+  the AMD compute tail. The category master `catWeatherEnabled` still turns them off with the rest of the category.
+
+### Chunk composite GPU pass (2026-12-21): FBORenderCell
+
+- `FBORenderCell` composite: the `pzoptCull` test also asks `!pzopt.GlModern.stockNow()`, so the `devMdiCycle` entry `stock` draws the
+  composite through the stock quads even while `compositeCull` (or `compositeMesh`) makes the masks. Dev only: without a cycle
+  `stockNow()` is false and the line computes what it did. Marked `// pzopt: compositeCull (devMdiCycle "stock" skips it)`.

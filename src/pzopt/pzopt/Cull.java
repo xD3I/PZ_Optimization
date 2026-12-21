@@ -16,6 +16,8 @@ import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL31;
 import org.lwjgl.opengl.GL33;
+import org.lwjgl.opengl.GL42;
+import org.lwjgl.opengl.GL43;
 import org.lwjgl.opengl.GL44;
 import org.lwjgl.opengl.GL45;
 import org.lwjgl.opengl.GLCapabilities;
@@ -194,7 +196,7 @@ public final class Cull {
       CYCLE = cycle;
    }
    /** The class does anything at all (masks, hooks). */
-   public static final boolean ON = (FIXED != null || CYCLE != null) && Overrides.enabled();
+   public static final boolean ON = (FIXED != null || CYCLE != null || Config.COMPOSITE_MESH || Config.COMPOSITE_MASKED || CompositeMesh.wanted()) && Overrides.enabled(); // compositeMesh / compositeMasked need the masks too
 
    // ---- availability (render thread decides) ----
    private static volatile Boolean avail;
@@ -240,7 +242,7 @@ public final class Cull {
          return;
       }
       curFrame = frameNo;
-      Entry e = CYCLE != null ? CYCLE[entryIndex(frames, PERIOD, CYCLE.length)] : FIXED;
+      Entry e = CYCLE != null ? CYCLE[entryIndex(frames, PERIOD, CYCLE.length)] : FIXED != null ? FIXED : STOCK; // compositeMesh alone: masks only
       frames++;
       Boolean a = avail;
       if (a == null || !a || !stockComposite()) {
@@ -388,21 +390,60 @@ public final class Cull {
       SpriteRenderer.instance.drawGeneric(b);
    }
 
-   private static final TextureDraw.GenericDrawer MASKS = new TextureDraw.GenericDrawer() {
+   /** The mask pass's modes (compositeMaskCompute / compositeMaskLate; devMaskCycle cycles them): frag, comp, fraglate, complate. */
+   static final String[] MASK_MODES = {"frag", "comp", "fraglate", "complate"};
+   private static final int[] MASK_CYCLE = maskCycle(Config.DEV_MASK_CYCLE);
+   private static final int MASK_FIXED = (Config.COMPOSITE_MASK_COMPUTE ? 1 : 0) | (Config.COMPOSITE_MASK_LATE ? 2 : 0);
+   private static long maskQueueFrames;
+   private static volatile int lateMode = -1; // render thread: the late mode this frame's drawer asked for (-1: none)
+
+   static int[] maskCycle(String spec) {
+      if (spec == null || spec.isBlank()) {
+         return null;
+      }
+      java.util.ArrayList<Integer> l = new java.util.ArrayList<>();
+      for (String t : spec.split(",")) {
+         int m = java.util.Arrays.asList(MASK_MODES).indexOf(t.trim());
+         if (m >= 0) {
+            l.add(m);
+         }
+      }
+      return l.isEmpty() ? null : l.stream().mapToInt(Integer::intValue).toArray();
+   }
+
+   private static final class MaskDrawer extends TextureDraw.GenericDrawer {
+      final int mode;
+
+      MaskDrawer(int mode) {
+         this.mode = mode;
+      }
+
       @Override
       public void render() {
-         runMasks();
+         if ((mode & 2) != 0) {
+            lateMode = mode; // made before the swap (beforeSwap)
+         } else {
+            runMasks((mode & 1) != 0);
+         }
       }
-   };
+   }
 
-   /** Game thread, every frame ahead of the composite's frame start: the masks of the textures baked since. */
+   private static final MaskDrawer[] MASKS = {new MaskDrawer(0), new MaskDrawer(1), new MaskDrawer(2), new MaskDrawer(3)};
+
+   /** Game thread, every frame ahead of the composite's frame start: the masks of the textures baked since (or, late modes, the note to make them before the swap). */
    public static void queueMasks() {
       if (!ON) {
          return;
       }
-      GpuSections.begin("cullmask");
-      SpriteRenderer.instance.drawGeneric(MASKS);
-      GpuSections.end("cullmask");
+      int mode = MASK_CYCLE != null ? MASK_CYCLE[entryIndex(maskQueueFrames++, Config.DEV_MASK_PERIOD, MASK_CYCLE.length)] : MASK_FIXED;
+      if ((mode & 2) != 0) {
+         SpriteRenderer.instance.drawGeneric(MASKS[mode]);
+         return;
+      }
+      String sec = MASK_CYCLE != null ? "cullmask." + MASK_MODES[mode] : "cullmask";
+      GpuSections.begin(sec);
+      SpriteRenderer.instance.drawGeneric(MASKS[mode]);
+      GpuSections.end(sec);
    }
 
    // ---- render thread ----
@@ -746,6 +787,116 @@ public final class Cull {
          o = vec4(some, zmin, opaque, black);
       }
       """;
+   // compositeMaskCompute (2026-12-21): MASK_A_FRAG as a compute reduction (one 8 x 8 workgroup a stage cell, every texel read once
+   // by its own invocation) into an SSBO stage; MASK_BS_FRAG is MASK_B_FRAG reading that stage. Same bits as the fragment pair:
+   // flags bit 0 some, bit 1 a texel below alpha 1 (not opaque), bit 2 a texel with colour (not black); the cell's min depth as
+   // floor(z * 65535) (the RGBA16 stage's value of MASK_A_FRAG's floor(zmin * 65535) / 65535)
+   static final int MASK_SSBO_BINDING = 14, MASK_SLOTS = 8, STAGE_CELLS = GRID * 4 * GRID * 4;
+   static final String MASK_A_COMP = """
+      #version 430
+      layout(local_size_x = 8, local_size_y = 8) in;
+      uniform sampler2D DIFFUSE;
+      uniform sampler2D DEPTH;
+      uniform ivec2 cell;
+      uniform int slot;
+      layout(std430, binding = 14) writeonly buffer PzoptMaskStage { uvec2 stage[]; };
+      shared uint sFlags;
+      shared uint sZ;
+      void main() {
+         if (gl_LocalInvocationIndex == 0u) {
+            sFlags = 0u;
+            sZ = 0x3F800000u;
+         }
+         barrier();
+         ivec2 base = ivec2(gl_WorkGroupID.xy) * cell;
+         uint f = 0u;
+         float zmin = 1.0;
+         for (int y = int(gl_LocalInvocationID.y); y < cell.y; y += 8) {
+            for (int x = int(gl_LocalInvocationID.x); x < cell.x; x += 8) {
+               ivec2 p = base + ivec2(x, y);
+               vec4 c = texelFetch(DIFFUSE, p, 0);
+               float d = texelFetch(DEPTH, p, 0).r;
+               if (c != vec4(0.0) || d < 1.0) {
+                  f |= 1u;
+               }
+               if (c.a < 1.0) {
+                  f |= 2u;
+               }
+               if (c.r > 0.0 || c.g > 0.0 || c.b > 0.0) {
+                  f |= 4u;
+               }
+               zmin = min(zmin, d);
+            }
+         }
+         if (f != 0u) {
+            atomicOr(sFlags, f);
+         }
+         if (zmin < 1.0) {
+            atomicMin(sZ, floatBitsToUint(max(zmin, 0.0))); // non-negative floats order as their bits
+         }
+         barrier();
+         if (gl_LocalInvocationIndex == 0u) {
+            stage[slot * 16384 + int(gl_WorkGroupID.y) * 128 + int(gl_WorkGroupID.x)] = uvec2(sFlags, uint(floor(uintBitsToFloat(sZ) * 65535.0)));
+         }
+      }
+      """;
+   static final String MASK_BS_FRAG = """
+      #version 430
+      layout(std430, binding = 14) readonly buffer PzoptMaskStage { uvec2 stage[]; };
+      uniform ivec2 origin;
+      uniform int slot;
+      layout(location = 0) out vec4 o;
+      vec4 st(ivec2 p) {
+         uvec2 s = stage[slot * 16384 + p.y * 128 + p.x];
+         return vec4((s.x & 1u) != 0u ? 1.0 : 0.0, float(s.y) / 65535.0, (s.x & 2u) != 0u ? 0.0 : 1.0, (s.x & 4u) != 0u ? 0.0 : 1.0);
+      }
+      void main() {
+         ivec2 base = (ivec2(gl_FragCoord.xy) - origin) * 4;
+         ivec2 last = ivec2(127);
+         float some = 0.0;
+         float zmin = 1.0;
+         float opaque = 1.0;
+         float black = 1.0;
+         for (int y = -1; y < 5; y++) {
+            for (int x = -1; x < 5; x++) {
+               vec4 m = st(clamp(base + ivec2(x, y), ivec2(0), last));
+               some = max(some, m.r);
+               black = min(black, min(m.b, m.a));
+               if (x >= 0 && x < 4 && y >= 0 && y < 4) {
+                  zmin = min(zmin, m.g);
+                  opaque = min(opaque, m.b);
+               }
+            }
+         }
+         o = vec4(some, zmin, opaque, black);
+      }
+      """;
+   static final String FINE_FRAG = """
+      #version 330
+      uniform sampler2D SRC;
+      uniform ivec2 origin;
+      uniform int dil;
+      layout(location = 0) out uint o;
+      void main() {
+         ivec2 p = ivec2(gl_FragCoord.xy) - origin;
+         ivec2 last = textureSize(SRC, 0) - ivec2(1);
+         // the rows y - dil .. y + dil folded into one bit row first, then dilated along x
+         uint row = 0u;
+         for (int x = -dil; x < 32 + dil; x++) {
+            int sx = p.x * 32 + x;
+            if (sx < 0 || sx > last.x) continue;
+            bool any = false;
+            for (int dy = -dil; dy <= dil; dy++) {
+               int sy = p.y + dy;
+               if (sy >= 0 && sy <= last.y && texelFetch(SRC, ivec2(sx, sy), 0).r > 0.0) any = true;
+            }
+            if (any) {
+               for (int b = max(0, x - dil); b <= min(31, x + dil); b++) row |= 1u << uint(b);
+            }
+         }
+         o = row;
+      }
+      """;
    static final String COUNT_FRAG = """
       #version 330
       uniform sampler2D DIFFUSE;
@@ -823,6 +974,24 @@ public final class Cull {
    private static final java.util.HashMap<Integer, Prog> progs = new java.util.HashMap<>();
    private static Prog censusProg;
    private static int maskAProg, maskBProg, countProg, uCellA, uOriginB, uCountMode;
+   // the fine mask (2026-12-21, the GPU composite pass): per texture 128 x 128 stage blocks (8 x 8 texels of a 1024 texture)
+   // as bits, 4 R32UI texels a row, slot (idx % 64, idx / 64) at (x * 4, y * 128) of a 256 x 8192 atlas; a bit = a texel within
+   // 8 texels of the block (the composite filter's reach at max zoom) is not a no-op
+   static final int FINE_W = GRID * 4 / 32; // STAGE / 32
+   private static int fineProg, fineTex, fineFbo, uOriginF, uDilF;
+
+   static int fineX(int idx) {
+      return (idx % ATLAS_SIDE) * FINE_W;
+   }
+
+   static int fineY(int idx) {
+      return (idx / ATLAS_SIDE) * STAGE;
+   }
+
+   /** Render thread: the fine mask atlas (0 when not made). */
+   public static int fineAtlas() {
+      return fineFbo > 0 ? fineTex : 0;
+   }
    private static int vao, atlasTex, atlasFbo, stageTex, stageFbo, censusTex, censusFbo, scratchTex, scratchFbo;
    private static final int[] samplers = new int[4];
    private static IntBuffer texIds;
@@ -924,6 +1093,23 @@ public final class Cull {
          maskAProg = Shaders.program("pzopt_cull_maskA", TRI_VERT, MASK_A_FRAG);
          maskBProg = Shaders.program("pzopt_cull_maskB", TRI_VERT, MASK_B_FRAG);
          countProg = Shaders.program("pzopt_cull_count", TRI_VERT, COUNT_FRAG);
+         if (GlModern.fineWanted()) {
+            fineTex = GL11.glGenTextures();
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, fineTex);
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R32UI, ATLAS_SIDE * FINE_W, ATLAS_SIDE * STAGE, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, (ByteBuffer)null);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, org.lwjgl.opengl.GL12.GL_TEXTURE_MAX_LEVEL, 0);
+            fineFbo = fbo(fineTex);
+            fineProg = Shaders.program("pzopt_cull_fine", TRI_VERT, FINE_FRAG);
+            if (fineProg <= 0) {
+               throw new IllegalStateException("fine mask program did not link");
+            }
+            GL20.glUseProgram(fineProg);
+            set1i(fineProg, "SRC", 0);
+            uOriginF = GL20.glGetUniformLocation(fineProg, "origin");
+            uDilF = GL20.glGetUniformLocation(fineProg, "dil");
+         }
          if (maskAProg <= 0 || maskBProg <= 0 || countProg <= 0) {
             throw new IllegalStateException("mask programs did not link");
          }
@@ -991,10 +1177,105 @@ public final class Cull {
    }
 
    // ---- masks ----
-   private static long maskCount, maskNs, maskLogNs;
+   private static long maskCount, maskNs, maskLogNs, maskPasses;
+   private static int maskACompProg, maskBSProg, uCellAC, uSlotAC, uOriginBS, uSlotBS, maskStageBuf;
+   private static Boolean computeOk;
+   private static final int[] compIdx = new int[MASK_SLOTS];
+   private static final FBORenderChunk[] compRc = new FBORenderChunk[MASK_SLOTS];
+   private static long checkMasks, checkDiff, checkCells, checkLogNs;
+   private static java.nio.ShortBuffer checkA, checkB;
+
+   /** devMaskCheck, render thread, after the compute masks' B draws: each one made again by the fragment pair, the two atlas cells compared. */
+   private static void checkCompute(int n) {
+      if (checkA == null) {
+         checkA = ByteBuffer.allocateDirect(GRID * GRID * 8).order(ByteOrder.nativeOrder()).asShortBuffer();
+         checkB = ByteBuffer.allocateDirect(GRID * GRID * 8).order(ByteOrder.nativeOrder()).asShortBuffer();
+      }
+      GL11.glFinish();
+      for (int i = 0; i < n; i++) {
+         FBORenderChunk rc = compRc[i];
+         compRc[i] = null;
+         int idx = compIdx[i];
+         if (rc == null || rc.tex == null || rc.depth == null || rc.tex.getID() <= 0 || rc.depth.getID() <= 0) {
+            continue;
+         }
+         int w = rc.tex.getWidthHW(), h = rc.tex.getHeightHW();
+         checkA.clear();
+         GL45.glGetTextureSubImage(atlasTex, 0, atlasX(idx), atlasY(idx), 0, GRID, GRID, 1, GL11.GL_RGBA, GL11.GL_UNSIGNED_SHORT, checkA);
+         texIds.put(0, rc.tex.getID()).put(1, rc.depth.getID());
+         GL44.glBindTextures(0, texIds);
+         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, stageFbo);
+         GL11.glViewport(0, 0, STAGE, STAGE);
+         GL20.glUseProgram(maskAProg);
+         GL20.glUniform2i(uCellA, w / STAGE, h / STAGE);
+         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, atlasFbo);
+         GL11.glViewport(atlasX(idx), atlasY(idx), GRID, GRID);
+         GL20.glUseProgram(maskBProg);
+         GL20.glUniform2i(uOriginB, atlasX(idx), atlasY(idx));
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, stageTex);
+         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+         checkB.clear();
+         GL45.glGetTextureSubImage(atlasTex, 0, atlasX(idx), atlasY(idx), 0, GRID, GRID, 1, GL11.GL_RGBA, GL11.GL_UNSIGNED_SHORT, checkB);
+         int diff = 0, cellsOn = 0;
+         for (int k = 0; k < GRID * GRID; k++) {
+            boolean d = false;
+            for (int c = 0; c < 4; c++) {
+               if (checkA.get(k * 4 + c) != checkB.get(k * 4 + c)) {
+                  d = true;
+               }
+            }
+            if (d) {
+               diff++;
+            }
+            if (checkB.get(k * 4) != 0) {
+               cellsOn++;
+            }
+         }
+         checkMasks++;
+         checkDiff += diff;
+         checkCells += cellsOn;
+      }
+      long now = System.nanoTime();
+      if (now - checkLogNs > 5_000_000_000L) {
+         checkLogNs = now;
+         Log.info("cull: mask check: " + checkMasks + " compute masks against the fragment pair, " + checkDiff + " differing cells of "
+            + (checkMasks * GRID * GRID) + " (" + checkCells + " non-empty)");
+      }
+   }
+
+   /** Render thread: compositeMaskCompute's programs and stage buffer, once (false: the fragment pair stays). */
+   private static boolean initCompute() {
+      if (computeOk != null) {
+         return computeOk;
+      }
+      try {
+         maskACompProg = CompositeMesh.compute("pzopt_cull_maskA_comp", MASK_A_COMP);
+         maskBSProg = Shaders.program("pzopt_cull_maskBS", TRI_VERT.replace("#version 330", "#version 430"), MASK_BS_FRAG);
+         if (maskBSProg <= 0) {
+            throw new IllegalStateException("maskBS did not link");
+         }
+         GL20.glUseProgram(maskACompProg);
+         set1i(maskACompProg, "DIFFUSE", 0);
+         set1i(maskACompProg, "DEPTH", 1);
+         uCellAC = GL20.glGetUniformLocation(maskACompProg, "cell");
+         uSlotAC = GL20.glGetUniformLocation(maskACompProg, "slot");
+         uOriginBS = GL20.glGetUniformLocation(maskBSProg, "origin");
+         uSlotBS = GL20.glGetUniformLocation(maskBSProg, "slot");
+         maskStageBuf = GL45.glCreateBuffers();
+         GL45.glNamedBufferStorage(maskStageBuf, 2L * MASK_SLOTS * STAGE_CELLS * 8L, 0);
+         computeOk = true;
+         Log.info("cull: compute masks ready (" + (2 * MASK_SLOTS) + " stage slots, SSBO binding " + MASK_SSBO_BINDING + ")");
+      } catch (Throwable t) {
+         Log.warn("cull: compute masks unavailable, the fragment pair stays: " + t);
+         computeOk = false;
+      }
+      return computeOk;
+   }
+   private static int[] meshIdx = new int[64];
 
    /** Render thread (queued ahead of the composite's frame start, which sets the viewport again). */
-   private static void runMasks() {
+   private static void runMasks(boolean compute) {
       if (!Boolean.TRUE.equals(avail)) {
          // not available (macOS GL 4.1, no ARB_conservative_depth): frameStart draws stock, and init()'s GL 4.5 calls would
          // abort the JVM (a missing entry point is a JNI FatalError, not an exception): 2026-12-14 Mac crash, compositeCull=mdisc
@@ -1024,6 +1305,7 @@ public final class Cull {
          return;
       }
       long t = System.nanoTime();
+      int meshN = 0;
       try {
          GL11.glDisable(GL11.GL_SCISSOR_TEST);
          GL11.glDisable(GL11.GL_STENCIL_TEST);
@@ -1040,7 +1322,19 @@ public final class Cull {
             bakeCensus(censusBakes.get(i));
          }
          censusBakes.clear();
-         for (int i = 0; i < pending.size(); i++) {
+         int budget = Config.COMPOSITE_MASK_BUDGET > 0 ? Config.COMPOSITE_MASK_BUDGET : Integer.MAX_VALUE; // compositeMaskBudget: the rest wait (drawn whole meanwhile)
+         boolean comp = compute && fineFbo <= 0 && initCompute(); // compositeMaskCompute (the fine mask reads the stage texture: fragment pair then)
+         int nComp = 0;
+         int compBase = comp ? (int)(maskPasses++ & 1L) * MASK_SLOTS : 0; // alternate halves of the stage buffer frame by frame: a pass never writes a slot the previous one's B draws read
+         if (comp) {
+            budget = Math.min(budget, MASK_SLOTS);
+            GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, MASK_SSBO_BINDING, maskStageBuf);
+            GL20.glUseProgram(maskACompProg);
+         }
+         int made = 0;
+         int looked = 0;
+         for (int i = 0; i < pending.size() && made < budget; i++) {
+            looked = i + 1;
             FBORenderChunk rc = pending.get(i);
             int idx = rc.index;
             if (idx < 0 || idx >= MAX_IDX || rc.tex == null || rc.depth == null || rc.tex.getID() <= 0 || rc.depth.getID() <= 0) {
@@ -1052,6 +1346,21 @@ public final class Cull {
             }
             texIds.put(0, rc.tex.getID()).put(1, rc.depth.getID());
             GL44.glBindTextures(0, texIds);
+            if (comp) { // compositeMaskCompute: the reduction now, the atlas cells after the barrier below
+               GL20.glUniform2i(uCellAC, w / STAGE, h / STAGE);
+               GL20.glUniform1i(uSlotAC, compBase + nComp);
+               GL43.glDispatchCompute(STAGE, STAGE, 1);
+               compRc[nComp] = rc;
+               compIdx[nComp++] = idx;
+               maskOk[idx] = true;
+               maskCount++;
+               made++;
+               if (meshIdx.length <= meshN) {
+                  meshIdx = java.util.Arrays.copyOf(meshIdx, meshN * 2 + 16);
+               }
+               meshIdx[meshN++] = idx;
+               continue;
+            }
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, stageFbo);
             GL11.glViewport(0, 0, STAGE, STAGE);
             GL20.glUseProgram(maskAProg);
@@ -1063,10 +1372,48 @@ public final class Cull {
             GL20.glUniform2i(uOriginB, atlasX(idx), atlasY(idx));
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, stageTex); // unit 0 (glBindTextures leaves the active unit alone)
             GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+            if (fineFbo > 0) { // the fine mask (2026-12-21): one bit per stage block, dilated to >= 8 texels, from the same stage
+               GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fineFbo);
+               GL11.glViewport(fineX(idx), fineY(idx), FINE_W, STAGE);
+               GL20.glUseProgram(fineProg);
+               GL20.glUniform2i(uOriginF, fineX(idx), fineY(idx));
+               GL20.glUniform1i(uDilF, Math.max(1, (8 * STAGE + w - 1) / w));
+               GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+            }
             maskOk[idx] = true;
             maskCount++;
+            made++;
+            if (meshIdx.length <= meshN) {
+               meshIdx = java.util.Arrays.copyOf(meshIdx, meshN * 2 + 16);
+            }
+            meshIdx[meshN++] = idx;
          }
-         pending.clear();
+         if (nComp > 0) { // compositeMaskCompute: the stage written, the 32 x 32 atlas cells as before
+            GL42.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT);
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, atlasFbo);
+            GL20.glUseProgram(maskBSProg);
+            for (int i = 0; i < nComp; i++) {
+               int idx = compIdx[i];
+               GL11.glViewport(atlasX(idx), atlasY(idx), GRID, GRID);
+               GL20.glUniform2i(uOriginBS, atlasX(idx), atlasY(idx));
+               GL20.glUniform1i(uSlotBS, compBase + i);
+               GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+            }
+         }
+         if (comp) {
+            GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, MASK_SSBO_BINDING, 0);
+            if (Config.DEV_MASK_CHECK && nComp > 0) {
+               checkCompute(nComp);
+            }
+         }
+         if (looked >= pending.size()) {
+            pending.clear();
+         } else {
+            pending.subList(0, looked).clear();
+         }
+         if (meshN > 0 && CompositeMesh.wanted()) { // compositeMesh: the covers of the masks just made
+            CompositeMesh.mesh(meshIdx, meshN, atlasTex);
+         }
       } catch (Throwable e) {
          fail("masks", e);
       }
@@ -1907,6 +2254,15 @@ public final class Cull {
 
    /** Render thread, Display.swapBuffers before the swap: which entry this presented frame was drawn with. */
    public static void beforeSwap() {
+      CompositeMesh.beforeSwap(); // devMeshDiff
+      int lm = lateMode;
+      if (lm >= 0) { // compositeMaskLate: this frame's bakes get their masks now, for the next frame's composite
+         lateMode = -1;
+         String sec = MASK_CYCLE != null ? "cullmask." + MASK_MODES[lm] : "cullmask";
+         GpuSections.markNow(sec, false);
+         runMasks((lm & 1) != 0);
+         GpuSections.markNow(sec, true);
+      }
       if (!ON || rtEntry == null || zombie.iso.IsoWorld.instance == null || zombie.iso.IsoWorld.instance.currentCell == null) {
          return;
       }

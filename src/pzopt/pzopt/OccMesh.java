@@ -17,6 +17,11 @@ package pzopt;
  * Quads, 4 ints each (16 bytes, read by vertex pulling): x, y (absolute squares), z | kind << 8 | type << 10 | density <<
  * 12 (z: level index 0..15 in the occupancy; kind 0 horizontal, 1 N edge, 2 W edge, 3 crown box; type 1 wall, 2 window, 3
  * doorway, 0 floor / roof / crown), w | h << 8 (squares along x or the line; squares along y or levels up).
+ *
+ * <p>A window or doorway that godRaysRoofRule closed for the sun (its outside square under a roof: GodRays.slotRoofClosed)
+ * is its own quad with its own type and the flag {@link #SUN_WALL} (bit 12; edges carry no density): the sun's passes draw
+ * it as a wall, a light inside the house (the torch) as the aperture it is (2026-12-21; before, it was merged into the
+ * wall and the torch's light never left through it).
  */
 public final class OccMesh {
    private OccMesh() {
@@ -24,6 +29,10 @@ public final class OccMesh {
 
    public static final int R = 64, RC = R / 8, L = GodRays.OCC_L;
    public static final int K_FLOOR = 0, K_N = 1, K_W = 2, K_CROWN = 3;
+   /** z word flag of an edge quad: a window / doorway the roof rule closed for the sun (a wall for it, open for a light inside) */
+   public static final int SUN_WALL = 1 << 12;
+   /** edge plane sets: wall, window, doorway, then the roof-closed window and doorway */
+   static final int EDGE_SETS = 5;
    /** devOccMeshNaive: one quad per face (the merge off), the A/B of what greedy meshing saves the passes that draw it. */
    static boolean naiveMode = Config.DEV_OCC_MESH_NAIVE;
 
@@ -34,13 +43,13 @@ public final class OccMesh {
       public int naive; // quads a mesh of one quad per square face would have
       public int x0, y0; // the region's first square
       final long[] h = new long[L * R]; // floors / roofs: [lz][y] bits x
-      final long[] nE = new long[3 * R * L]; // N edges: [type - 1][y][lz] bits x
-      final long[] wE = new long[3 * R * L]; // W edges: [type - 1][x][lz] bits y
+      final long[] nE = new long[EDGE_SETS * R * L]; // N edges: [set][y][lz] bits x (set: type - 1, roof-closed window 3, doorway 4)
+      final long[] wE = new long[EDGE_SETS * R * L]; // W edges: [set][x][lz] bits y
       final long[] cr = new long[L * 16 * R]; // crowns: [lz][density][y] bits x
       final int[] crUsed = new int[L]; // the densities a level holds (bit d)
       final byte[] fm = new byte[64];
       public int crowns; // crown boxes
-      private int type, line;
+      private int type, line, flag;
 
       void add(int x, int y, int z, int kind, int type, int w, int hh) {
          if (this.n * 4 == this.q.length) {
@@ -54,8 +63,8 @@ public final class OccMesh {
       }
 
       final GreedyMesher.RectSink floorSink = (row, bit, rows, bits) -> this.add(this.x0 + bit, this.y0 + row, this.line, K_FLOOR, 0, bits, rows);
-      final GreedyMesher.RectSink nSink = (row, bit, rows, bits) -> this.add(this.x0 + bit, this.y0 + this.line, row, K_N, this.type, bits, rows);
-      final GreedyMesher.RectSink wSink = (row, bit, rows, bits) -> this.add(this.x0 + this.line, this.y0 + bit, row, K_W, this.type, bits, rows);
+      final GreedyMesher.RectSink nSink = (row, bit, rows, bits) -> this.add(this.x0 + bit, this.y0 + this.line, row | this.flag, K_N, this.type, bits, rows);
+      final GreedyMesher.RectSink wSink = (row, bit, rows, bits) -> this.add(this.x0 + this.line, this.y0 + bit, row | this.flag, K_W, this.type, bits, rows);
       final GreedyMesher.RectSink crownSink = (row, bit, rows, bits) -> {
          this.add(this.x0 + bit, this.y0 + row, this.line, K_CROWN, 0, bits, rows);
          this.q[this.n * 4 - 2] |= this.type << 12;
@@ -81,6 +90,14 @@ public final class OccMesh {
     * + cy) as GodRays.build makes it (index (lz * 8 + y) * 8 + x), null when empty. Returns the quad count.
     */
    public static int mesh(int[][] chunks, int x0, int y0, Out o) {
+      return mesh(chunks, null, x0, y0, o);
+   }
+
+   /**
+    * As above; closed[cy * 8 + cx] (may be null, as may the whole array) the chunk's GodRays.slotRoofClosed: those edges
+    * become SUN_WALL quads of their own type instead of wall.
+    */
+   public static int mesh(int[][] chunks, byte[][] closed, int x0, int y0, Out o) {
       o.n = 0;
       o.naive = 0;
       o.crowns = 0;
@@ -97,6 +114,7 @@ public final class OccMesh {
             if (d == null) {
                continue;
             }
+            byte[] cl = closed != null ? closed[cy * RC + cx] : null;
             for (int lz = 0; lz < L; lz++) {
                for (int y = 0; y < 8; y++) {
                   int base = (lz * 8 + y) * 8, ry = cy * 8 + y;
@@ -110,6 +128,15 @@ public final class OccMesh {
                         h[lz * R + ry] |= 1L << rx;
                      }
                      int en = b >> 1 & 3, ew = b >> 3 & 3;
+                     if (cl != null && cl[base + x] != 0) { // roof-closed apertures: their own sets (3 window, 4 doorway; + 1 below)
+                        int c = cl[base + x];
+                        if (en == GodRays.E_WALL && (c & 3) != 0) {
+                           en = (c & 3) + 2;
+                        }
+                        if (ew == GodRays.E_WALL && (c >> 2 & 3) != 0) {
+                           ew = (c >> 2 & 3) + 2;
+                        }
+                     }
                      if (en != 0) {
                         nE[((en - 1) * R + ry) * L + lz] |= 1L << rx;
                      }
@@ -130,8 +157,8 @@ public final class OccMesh {
       for (long v : h) {
          o.naive += Long.bitCount(v);
       }
-      for (int t = 0; t < 3; t++) {
-         int per = t == 1 ? 2 : 1;
+      for (int t = 0; t < EDGE_SETS; t++) {
+         int per = t == 1 || t == 3 ? 2 : 1;
          for (int i = t * R * L; i < (t + 1) * R * L; i++) {
             o.naive += per * (Long.bitCount(nE[i]) + Long.bitCount(wE[i]));
          }
@@ -158,8 +185,9 @@ public final class OccMesh {
          }
       }
       // edges: per type and line, rows the levels, bits along the line; walls merge up the levels, windows / doorways not
-      for (int t = 1; t <= 3; t++) {
-         o.type = t;
+      for (int t = 1; t <= EDGE_SETS; t++) {
+         o.type = t > 3 ? t - 2 : t;
+         o.flag = t > 3 ? SUN_WALL : 0;
          boolean up = t == GodRays.E_WALL;
          for (int line = 0; line < R; line++) {
             o.line = line;
@@ -168,6 +196,7 @@ public final class OccMesh {
             merge(wE, off, L, up, o.fm, o.wSink);
          }
       }
+      o.flag = 0;
       return o.n;
    }
 
@@ -182,10 +211,16 @@ public final class OccMesh {
 
    // ------------------------------------------------------------------------------------------------ the store (game thread)
 
-   /** Whether a pass wants the mesh: god rays on (a live key) with godRaysVis=mesh* (the default), pplShadowCasters=mesh*, or devOccMeshStats. */
+   /** Whether a pass wants the mesh: god rays on (a live key) with godRaysVis=mesh* (the default), the torch's shadow map with
+    *  pplShadowCasters=mesh | both | hybrid, or devOccMeshStats. */
    public static boolean wanted() {
-      return Config.OCC_MESH && (Config.GOD_RAYS || Config.DEV_OCC_MESH_STATS || !"texels".equals(Config.PPL_SHADOW_CASTERS) || Config.DEV_PPL_SHADOW_CASTERS_ALTERNATE > 0);
+      return Config.OCC_MESH && (Config.GOD_RAYS || Config.DEV_OCC_MESH_STATS || TORCH);
    }
+
+   // pplShadowCasters other than texels only matters with the torch's shadow map (hybrid, the default since 2026-12-21, must not
+   // build the occupancy for players without per-pixel torch shadows)
+   private static final boolean TORCH = Config.PIXEL_LIGHT && Config.PPL_SHADOWS && "map".equals(Config.PPL_SHADOW_MODE)
+      && (!"texels".equals(Config.PPL_SHADOW_CASTERS) || Config.DEV_PPL_SHADOW_CASTERS_ALTERNATE > 0);
 
    private static long key(int rx, int ry) {
       return (long)rx << 32 ^ ry & 0xFFFFFFFFL;
@@ -195,6 +230,7 @@ public final class OccMesh {
    private static final java.util.HashSet<Long> dirty = new java.util.HashSet<>();
    private static final Out OUT = new Out();
    private static final int[][] CHUNKS = new int[RC * RC][];
+   private static final byte[][] CLOSED = new byte[RC * RC][];
    private static long serial, snapSerial = -1L;
    private static int[] snap = new int[0];
    private static int snapN, snapZ0;
@@ -236,13 +272,15 @@ public final class OccMesh {
                for (int cx = 0; cx < RC; cx++) {
                   int[] d = GodRays.slotDataFor(rx * 8 + cx, ry * 8 + cy);
                   CHUNKS[cy * RC + cx] = d;
+                  CLOSED[cy * RC + cx] = d != null ? GodRays.slotRoofClosedFor(rx * 8 + cx, ry * 8 + cy) : null;
                   any |= d != null;
                }
             }
             long m0 = System.nanoTime();
-            int n = any ? mesh(CHUNKS, rx * 64, ry * 64, OUT) : 0;
+            int n = any ? mesh(CHUNKS, CLOSED, rx * 64, ry * 64, OUT) : 0;
             long dt = System.nanoTime() - m0;
             java.util.Arrays.fill(CHUNKS, null);
+            java.util.Arrays.fill(CLOSED, null);
             meshes++;
             meshNs += dt;
             meshMaxNs = Math.max(meshMaxNs, dt);
@@ -257,6 +295,7 @@ public final class OccMesh {
             changed = true;
          }
          dirty.clear();
+         meshedZ0 = GodRays.occZ0();
          framesWithMesh++;
          storeNs += System.nanoTime() - t0;
       }
@@ -266,6 +305,17 @@ public final class OccMesh {
    }
 
    static long storeNs;
+   private static int meshedZ0;
+
+   /** Region (rx, ry)'s quads as meshed (game thread; null: none), the window's live store, not a copy. */
+   static int[] regionQuads(int rx, int ry) {
+      return regions.get(key(rx, ry));
+   }
+
+   /** The occupancy's first level the regions were meshed for (game thread; regionQuads' z). */
+   static int meshedZ0() {
+      return meshedZ0;
+   }
 
    /** The window's quads as one array (a new array whenever they changed: the render thread keeps the one it was handed). */
    static int[] snapshot() {

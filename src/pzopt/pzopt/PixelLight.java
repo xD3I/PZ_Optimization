@@ -742,6 +742,8 @@ public final class PixelLight {
    }
 
    /** dev cost bits (devPplCostAt / devPplAlternate) of the torch shadow map: off (no map, no read), hard, pcf, pcss */
+   static final int SM_PULL_FLIP = 32768, SM_FACES = Integer.MIN_VALUE; // dev: the torch map's compute-cell records drawn pulled (SM_PULL_FLIP), as the face list (SM_FACES), instanced (both bits) whatever pplShadowCellDraw says
+   static final int SM_THICK_NEEDED_FLIP = 16384; // dev: the torch map's compute scan with the other pplShadowThickNeeded (within-run A/B through devPplAlternate)
    static final int SM_NO_FAR = 1024, SM_NO_BEAM = 2048, SM_RANGE_12 = 4096; // dev: far casters as fine as near ones; pplShadowBeamCull off; the map's old 12-square range
    static final int SM_OFF = 65536, SM_HARD = 131072, SM_PCF = 262144, SM_PCSS = 524288, SM_SHEET = 1048576, SM_THICK_CONST = 2097152, SM_NO_TEMPORAL = 4194304, SM_VS_CELLS = 8388608, SM_CELL_THICK = 16777216, SM_GS_CELLS = 33554432, SM_HIZ = 67108864, SM_MARCH = 134217728, SM_SOFT = 268435456, SM_FINE = 536870912, SM_SMOOTH_FLIP = 1073741824;
    static final int V_NO_POINT = 1, V_NO_TORCH = 2, V_NO_WET = 4, V_NO_MASK = 8, V_BASE = 16, V_COPY = 32, V_NO_RELIEF = 64, V_SM_FILTER = 128;

@@ -155,6 +155,9 @@ public final class FrameCapture {
       }
       frames++;
       Object stamp = Config.DEV_HORDE_MODES.isEmpty() ? (Object)System.currentTimeMillis() : System.currentTimeMillis() + " " + swaps + " " + HordeDraw.frameMode;
+      if (Config.DEV_VIS_CONE_ALTERNATE > 0) {
+         stamp = System.currentTimeMillis() + " " + swaps + " viscone=" + (VisCone.renderedFast ? "fast" : "stock"); // devVisConeAlternate: the frame's vision-cone path
+      }
       if (!QUEUE.offer(new Object[] {b, stamp})) {
          frames--; // the writer fell behind: the frame is dropped (its stamp too)
       }

@@ -17,7 +17,8 @@ public class FragmentOutputTest {
    /** Shaders whose only pass switches GL_ALPHA_TEST off itself, or pieces that are no whole shader. */
    private static final Set<String> ALLOWED = Set.of(
       "Ssr.MOVING_FRAG", // MovingPass: glDisable(GL_ALPHA_TEST) right before its draw
-      "CoreGl.FF_FRAG" // macOS only (GL 4.1 core has no alpha test)
+      "CoreGl.FF_FRAG", // macOS only (GL 4.1 core has no alpha test)
+      "Cull.FINE_FRAG" // writes an R32UI target (uint output 0); runMasks disables GL_ALPHA_TEST before it (dev variants k16f only)
    );
    private static final Pattern DECL = Pattern.compile("\\bString (\\w*FRAG\\w*)\\s*=\\s*");
    private static final Pattern OUT = Pattern.compile("(?:layout\\s*\\(([^)]*)\\)\\s*)?\\bout\\s+(?:(?:flat|highp|mediump)\\s+)?(?:float|vec[234])\\s+\\w+\\s*;");

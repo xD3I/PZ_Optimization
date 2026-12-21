@@ -51,7 +51,7 @@ PzoptSettingsLayout = {
                 { title = "Sprite buffers", keys = { "persistentVbo", "persistentVboFrameSync", "persistentVboSlots", "vboBatchKb", "vboFastQuads", "ringSharedIndex" } },
                 { title = "Drawing on other cores", keys = { "tileRecordParallel" } },
                 -- pzopt: the Minecraft-mod techniques pass (mc-cull, mc-lod, mc-visible, mc-draws, 2026-12-05)
-                { title = "Chunk composite", keys = { "compositeCull" } },
+                { title = "Chunk composite", keys = { "compositeCull", "compositeMdi" } },
                 { title = "Far zoom", keys = { "farLod", "farLodZoomPct", "farLodMaxShift", "farLodConvert", "farLodMakePerFrame",
                     "farLodLodBias", "farLodTexelCentre", "farLodPoolMax" } },
                 { title = "Stand-ins for missing chunks", keys = { "lodImpostors", "lodImpostorPx", "lodMemMax", "lodCapturePerFrame",
@@ -63,7 +63,7 @@ PzoptSettingsLayout = {
               } },
             { id = "weather", master = "catWeatherEnabled", title = "Lighting, cutaways and weather", blurb = "Light refreshes, see-through walls and roofs, fog, rain and puddles.",
               subs = {
-                { title = "Lighting", keys = { "lightInfoChunkGate", "lightInfoOncePerFrame", "lightSwitchCheckFrames", "visBlurReduce",
+                { title = "Lighting", keys = { "lightInfoChunkGate", "lightInfoOncePerFrame", "lightSwitchCheckFrames", "visBlurReduce", "visConeFast", "visConeCull", "visConeTiles",
                     "lightingBudget", "lightingFlush", "lightingRebakeBudget", "lightingRebakeMaxFrames", "lightingRebakeMs",
                     "lightingStrongDelta", "lightingStrongBudget", "lightingStrongFrameMs", "lightingGlobalDeltaPct", "losLightPrefetch",
                     "lightingRelitFarBudget", "lightingRelitNearChunks", "checkLightsSet", "fireLampShare" } },
@@ -276,7 +276,7 @@ PzoptSettingsLayout = {
         handoffBudgetPct = "luaLoadStream", handoffBudgetMinUs = "handoffBudgetPct", handoffPreSplit = "luaLoadStream",
         handoffMidSplit = "luaLoadStream", handoffChunkRand = "",
         genSkipLater = "", genNoiseMemo = "", genNoiseGpu = "genNoiseMemo", genNoiseAheadCpu = "genNoiseMemo", genRegexCache = "", genFastSimplex = "",
-        bakeAheadMs = "bakeScheduler", ringSharedIndex = "", compositeCull = "",
+        bakeAheadMs = "bakeScheduler", ringSharedIndex = "", compositeCull = "", compositeMdi = "",
         farLod = "", farLodZoomPct = "farLod", farLodMaxShift = "farLod", farLodConvert = "farLod", farLodMakePerFrame = "farLod",
         farLodLodBias = "farLod", farLodTexelCentre = "farLod", farLodPoolMax = "farLod",
         lodImpostors = "", lodImpostorPx = "lodImpostors", lodMemMax = "lodImpostors", lodCapturePerFrame = "lodImpostors",
