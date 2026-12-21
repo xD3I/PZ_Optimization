@@ -395,6 +395,8 @@ local SECTIONS = {
               why = {
                   gpu = "The 25 texture reads per pixel (about 340 million a frame at the widest zoom) become one: about 0.13 ms less GPU time a frame on a laptop. The pass's full-screen blend itself stays.",
               } },
+            { key = "cutawayClimbGuard", label = "Skip missing climb targets",
+              tip = "Some mods, including Railroader, mark the player as climbing to prevent a fall. When there is no destination square, the game can fail to draw the scene. Ignore the missing destination when deciding which walls to hide. On by default." },
             { key = "cutawayFast", label = "Replay cutaway masks",
               tip = "When walls are cut away around you, the game tests every square of every chunk level on screen to find the squares that hide others. A chunk level that has not changed now replays the mask it stored last time. Same picture.",
               why = {

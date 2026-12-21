@@ -67,7 +67,7 @@ PzoptSettingsLayout = {
                     "lightingBudget", "lightingFlush", "lightingRebakeBudget", "lightingRebakeMaxFrames", "lightingRebakeMs",
                     "lightingStrongDelta", "lightingStrongBudget", "lightingStrongFrameMs", "lightingGlobalDeltaPct", "losLightPrefetch",
                     "lightingRelitFarBudget", "lightingRelitNearChunks", "checkLightsSet", "fireLampShare" } },
-                { title = "Cutaways", keys = { "cutawayFast", "roofHideDebounceFrames", "cutawayRadius", "cutawayVisitPrefilter",
+                { title = "Cutaways", keys = { "cutawayClimbGuard", "cutawayFast", "roofHideDebounceFrames", "cutawayRadius", "cutawayVisitPrefilter",
                     "cutawayInvalidateChanged", "gridStackInterval", "occlusionSkipLightingOnly", "visPolyAsync", "translucentOrderCache" } },
                 { title = "Fog", keys = { "fogPass", "fogScalePct", "fogMaskFrames", "weatherMaskIdleSkip", "weatherFxScalePct" } },
                 { title = "Rain and puddles", keys = { "rainTiles", "puddleCache", "rainSplashesFast", "puddleCacheFrames", "puddleEarlyZ", "puddleVbo",

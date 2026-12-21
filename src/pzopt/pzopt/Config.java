@@ -189,6 +189,7 @@ import java.util.Properties;
  *   lightingFlush   true/false   chunks the lightingBudget queue still holds are refreshed just before the next lighting pass
  *                            rewrites their dirty bits (default true; false loses them, chunk-sized stale light at 120 km/h)
  *   lightSwitchCheckFrames int   frames a light switch reuses its "has electricity around" answer (default 15; 0 = every frame, stock)
+ *   cutawayClimbGuard true/false   skip missing climb targets in wall cutaways (default true)
  *   cutawayFast     true/false   replay stored occluder masks for clean chunk levels instead of re-testing every square (default true)
  *   cutawayRadius   int          cutaway wall visits only consider chunks within this many chunks of the camera (0 = all on screen)
  *   gridStackInterval int        frames between buildings-in-front scans while the camera square and facing are unchanged (0 = every frame)
@@ -686,6 +687,7 @@ public final class Config {
    public static final boolean TREE_BAKE_DIRECT = bool("treeBakeDirect", true);
    public static final int TREE_BAKE_MAX_CHUNKS_PER_SEC = integer("treeBakeMaxChunksPerSec", 0); // 0 = always bake (pzopt.ChunkRate)
    public static final boolean TREE_BAKE_PASS = bool("treeBakePass", true); // issue #5: pzopt.TreeBake draws the baked trees
+   public static final boolean CUTAWAY_CLIMB_GUARD = bool("cutawayClimbGuard", true);
    public static final boolean CUTAWAY_FAST = bool("cutawayFast", true);
    public static final int CUTAWAY_RADIUS = integer("cutawayRadius", 6);
    public static final int GRID_STACK_INTERVAL = integer("gridStackInterval", 8);

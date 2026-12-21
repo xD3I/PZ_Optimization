@@ -19,7 +19,7 @@ public class CategoryMastersTest {
          // worker pools other categories share (parallel / workers gate every FrameBatch user through effectiveWorkers)
          "parallel", "workers", "loadWorkers", "frameThreads", "charDrawThreads", "fileThreads", "fileInflight", "bootFileThreads",
          // guards against races and stock crashes
-         "guardedCallbacks", "modelLockPerInstance", "luaWorkerGate",
+         "guardedCallbacks", "modelLockPerInstance", "luaWorkerGate", "cutawayClimbGuard",
          // not optimizations
          "luaChecksumExempt", "modProfile", "modCompat", "uiRetainedMods", "updateCheck", "updatePrefetch", "updateFromWorkshop",
          // the Java memory settings (the launcher file's heap and collector, read before Config; System > Memory since the
