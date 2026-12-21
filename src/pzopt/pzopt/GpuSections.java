@@ -77,10 +77,17 @@ public final class GpuSections {
                Long c = openCpu.remove(name);
                cpu = c == null ? 0L : c;
             }
+            long now = System.nanoTime();
             synchronized (pending) {
-               pending.add(new Pair(name, openBegin(name), id, cpu, System.nanoTime()));
+               pending.add(new Pair(name, openBegin(name), id, cpu, now));
             }
-            collect();
+            // at most once a millisecond: every glGetQueryObject syncs NVIDIA's threaded driver (~5 us), and polling all pending pairs at
+            // every section end cost ~8-10 us of render thread per section and GPU idle gaps that read as untimed GPU time (2026-12-21:
+            // 120 km/h drive uncapped 591.6 fps without sections, 462.6 with the old collector, 556.2 with this one)
+            if (now - lastCollectNs >= 1_000_000L) {
+               lastCollectNs = now;
+               collect();
+            }
          } else {
             synchronized (open) {
                open.put(name, id);
@@ -168,21 +175,25 @@ public final class GpuSections {
       SpriteRenderer.instance.drawGeneric(m);
    }
 
-   /** Render thread: fold every finished pair into the totals. */
+   private static long lastCollectNs;
+
+   /**
+    * Render thread: fold every finished pair into the totals, oldest first, stopping at the first pair whose end is not ready yet
+    * (timestamps complete in stream order).
+    */
    private static void collect() {
       synchronized (pending) {
-         for (int i = pending.size() - 1; i >= 0; i--) {
-            Pair p = pending.get(i);
+         int done = 0;
+         for (int n = pending.size(); done < n; done++) {
+            Pair p = pending.get(done);
             if (p.beginId < 0) {
-               pending.remove(i);
                continue;
             }
             if (GL15.glGetQueryObjecti(p.endId, GL15.GL_QUERY_RESULT_AVAILABLE) == 0) {
-               continue;
+               break;
             }
             long t0 = GL33.glGetQueryObjecti64(p.beginId, GL15.GL_QUERY_RESULT);
             long t1 = GL33.glGetQueryObjecti64(p.endId, GL15.GL_QUERY_RESULT);
-            pending.remove(i);
             synchronized (totals) {
                long[] t = totals.computeIfAbsent(p.name, k -> new long[2]);
                t[0] += Math.max(0L, t1 - t0);
@@ -192,6 +203,7 @@ public final class GpuSections {
                logPair(p, Math.max(0L, t1 - t0));
             }
          }
+         pending.subList(0, done).clear();
       }
    }
 
