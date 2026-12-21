@@ -761,11 +761,27 @@ public final class LuaZombie {
    private static final ArrayList<IsoZombie> batchList = new ArrayList<>();
    private static final ArrayList<Double> batchSince = new ArrayList<>();
 
+   /**
+    * A world is loading (issue #160, 2026-12-21). The loader thread fires its Lua events inside LuaEventManager's
+    * {@code synchronized (EventMap)} (triggerEvent calls the handlers there), and {@link #refresh()} takes that monitor
+    * (LuaEventManager.pzoptEvent). So with any key of this class on (luaZombieLod is, by default) the game thread waited at
+    * every frame step for the mods' load-time Lua, and the loading screen stood still for as long as it ran: about 24 s,
+    * twice, on a modded multiplayer join (Zomboid Fixes' profile of 2026-11-28). No zombie updates while the loader runs,
+    * so there is nothing to plan; the first frame step after it makes the plan.
+    */
+   static boolean loading() {
+      Thread loader = zombie.gameStates.GameLoadingState.loader;
+      return loader != null && loader.isAlive();
+   }
+
    /** Pacing.stepStart (every frame step, game thread, before the simulation): the plan and the rates for this frame. */
    public static void frameStart() {
       if (!ACTIVE) {
          LuaZombieOut.frame(); // luaZombieOut alone: the replay's columns of the stock path
          frameNo++; // LuaCollide's frame
+         return;
+      }
+      if (loading()) {
          return;
       }
       batchFire(); // the batch API: the zombies that came due in the frame that just ended
