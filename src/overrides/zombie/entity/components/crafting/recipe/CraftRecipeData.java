@@ -2089,6 +2089,16 @@ public class CraftRecipeData {
    }
 
    public boolean setManualInputsFor(InputScript inputScript, ArrayList<InventoryItem> list) {
+      if (!pzopt.LoopAb.on(pzopt.LoopAb.I_Z3)) return this.pzoptSetManualInputsFor(inputScript, list); // pzopt: loops=Z3
+      pzopt.QueuedAmount.enter(); // pzopt: loops=Z3, each item's queued amount is kept for this call (pzopt.QueuedAmount)
+      try { // pzopt: loops=Z3
+         return this.pzoptSetManualInputsFor(inputScript, list); // pzopt: loops=Z3
+      } finally { // pzopt: loops=Z3
+         pzopt.QueuedAmount.exit(); // pzopt: loops=Z3
+      } // pzopt: loops=Z3
+   } // pzopt: loops=Z3
+
+   private boolean pzoptSetManualInputsFor(InputScript inputScript, ArrayList<InventoryItem> list) { // pzopt: loops=Z3, the game's setManualInputsFor, unchanged
       if (this.getRecipe() != null && this.getRecipe().containsIO(inputScript)) {
          CraftRecipeData.InputScriptData data = this.getDataForInputScript(inputScript);
          if (inputScript.getResourceType() != ResourceType.Item) {
