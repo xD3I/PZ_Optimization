@@ -11474,3 +11474,23 @@ walked along, brighter and flickering). A saved `grassBlades`, `grassBlade*`, `g
 What lies on the lawn (2026-12-22): a floor-layer object that is not the square's ground tile (`sq.getFloor()`: a trailer's bed laid as a second solid
 floor, rails, graves) draws with its own floor program (`GroundBake` piece 4) and is never painted over; before, the lawn covered it whole. Bare ground
 beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribute: a trail neither moves nor lightens it.
+
+## Loop pass, thirteenth round (2026-12-21, issue #160): `CraftRecipeData.InputScriptData`
+
+Behind the same switch (`loops`), same rules; id Z1 (245), in `exact`. The item comes from Zomboid Fixes' Java add-on, which has
+patched the same method in the jar since 2026-11-29. Test: `LoopRoundThirteenTest`.
+
+- `CraftRecipeData` (Z1): an input asked "satisfied?" and then "satisfied to the maximum?" about the same items, and both questions
+  start with the same test run of `consumeInputFromItems` over every item added so far (`isInputItemsSatisfied`,
+  `isInputItemsSatisifiedToMaximum`). The second run follows a true answer of the first and changes nothing: `usedItems` is
+  cleared and filled with the same items, `calculatedVariableInputRatio` is a min with the same value, the overfill set is put
+  again (empty in a test run), `allViableItems` already holds the items. So the three callers that ask both in a row
+  (`InputScriptData.addInputItem`, `offerInputItem`, `offerAndReplaceInputItem`) now take the second answer from the new
+  `InputScriptData.pzoptToMaximum`, which reads what the first run left: used items + overfilled items against
+  min(amount x target ratio, max amount). The game's `isInputItemsSatisifiedToMaximum` is unchanged for any other caller.
+  `setManualInputsFor` (the start of every queued craft, once per manual ingredient line) calls `addInputItem` per ingredient,
+  so with M ingredients the test runs walked M x M / 2 items twice: about half of the 300-500 ms frames while a batch of queued
+  crafts started (pzopt profile of 2026-11-28, 42.22.2). With `devLoopCheck` the game's second run happens as well and the
+  answer, `usedItems` and the ratio are compared.
+  What a player's mods can notice: a recipe's Lua `OnTest` is called once per item and question instead of twice (the test run
+  asks it for every item, `CraftRecipe.OnTestItem`); it answers a question, so a repeat told the game nothing new.

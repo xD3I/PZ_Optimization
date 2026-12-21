@@ -2541,7 +2541,7 @@ local SECTIONS = {
               tip = "The lamp check reads the lamp list through one copy instead of a locked read per lamp. Not connected in this build: Faster loops rewrites the same lamp loop (its item L9), so this switch changes nothing yet." },
             { key = "loops", label = "Faster loops",
               choices = { "none", "exact", "all" },
-              note = { none = "off: the game's own loops", exact = "the 240 rewrites that gave the game's answers in every check", all = "also 5 approximate or never-reached ones: blob shadow corners within 0.0014 px, a sink sees a barrel above it a frame late, no path search past a 2-square detour" },
+              note = { none = "off: the game's own loops", exact = "the 241 rewrites that gave the game's answers in every check", all = "also 5 approximate or never-reached ones: blob shadow corners within 0.0014 px, a sink sees a barrel above it a frame late, no path search past a 2-square detour" },
               tip = "Loops the game runs every frame, and some it runs on a click, rewritten to do less work per step: indexes kept up to date, lookups moved out of the loop, early exits, no throwaway objects. Each rewrite ran beside the game's own code in the game and the answers were compared. Desktop, all on: game thread 9 % less on the town drive and 21 % less in the storm; the crafting window opens 38 % faster and the inventory weight with 300 items is worked out 62 % faster.",
               why = {
                   cpu = "Game thread 9 % less on the town drive and 21 % in the storm (desktop, whole runs); 9 to 15 % in the other scenes measured inside runs, 3 to 7 % on the flip laptop.",
