@@ -11474,3 +11474,23 @@ walked along, brighter and flickering). A saved `grassBlades`, `grassBlade*`, `g
 What lies on the lawn (2026-12-22): a floor-layer object that is not the square's ground tile (`sq.getFloor()`: a trailer's bed laid as a second solid
 floor, rails, graves) draws with its own floor program (`GroundBake` piece 4) and is never painted over; before, the lawn covered it whole. Bare ground
 beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribute: a trail neither moves nor lightens it.
+
+## Loop pass, thirteenth round (2026-12-21, issue #160): `HandcraftLogic`, the recipe cache that only grows
+
+Behind the same switch (`loops`), same rules; id Z2, in `exact` (Z1 is pull request #166's item; whichever lands second takes the
+next index). New override: `HandcraftLogic` (Vineflower of 42.23.0 `bda9fe80f6`, recompiled unchanged apart from the edit). The
+item comes from Zomboid Fixes' Java add-on (`HandcraftRecipeCacheLeak`), which has made the same edit in the jar since
+2026-11-28. Test: `LoopRecipeCacheTest`.
+
+- `HandcraftLogic` (Z2): it declares its own private `cachedRecipeInfos` list and `cachedRecipeInfoMap`, which shadow
+  `BaseCraftingLogic`'s protected ones, and its `rebuildCachedRecipeInfo` releases and clears its own. But it builds every entry
+  through `super.createCachedRecipeInfo`, which adds it to the base class's list and map, so its own list stays empty and the
+  base list gains one entry per recipe (about 670, counted on 42.22.2) on every rebuild: each container change the crafting or build
+  window sees, each `setRecipes`, each finished craft. The base list is read only by `BaseCraftingLogic.rebuildCachedRecipeInfo`,
+  which `HandcraftLogic` overrides and never calls, so nothing ever empties it: a long session with the window open keeps
+  hundreds of thousands of dead entries alive, and the garbage collector walks them on every full collection. Memory only; no
+  answer changes. The rebuild now also clears the base list, where it clears its own. The base map is left alone: every
+  rebuild puts each recipe's new entry over the old one, and `getCachedRecipeInfo` reads it. The dropped entries go to the
+  garbage collector, not to `BaseCraftingLogic.CachedRecipeInfo`'s pool: the base map can still answer with some of them (a
+  recipe that left the list keeps its old entry there, as in stock), so handing them out again could change a live answer.
+  No `devLoopCheck` comparison: the item changes no value anything reads, only how long the unread list grows.
