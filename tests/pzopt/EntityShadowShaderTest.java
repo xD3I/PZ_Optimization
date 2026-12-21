@@ -14,6 +14,8 @@ import java.util.stream.Stream;
  */
 public class EntityShadowShaderTest {
    static Path dir;
+   /** A mod's shader folder searched before the game's (the mod programs of issue #157), null for the stock programs. */
+   static Path modDir;
 
    public static void main(String[] args) throws Exception {
       Path check = Path.of("/tmp/glslcheck");
@@ -91,7 +93,86 @@ public class EntityShadowShaderTest {
          }
       }
       Check.check(n >= 13, "programs linked: " + n);
-      System.out.println("EntityShadowShaderTest ok (" + n + " programs)");
+      int m = modPrograms(check);
+      System.out.println("EntityShadowShaderTest ok (" + n + " programs, " + m + " mod programs)");
+   }
+
+   /**
+    * Issue #157: car mods with their own model program (Filibuster Rhymes' Certified Used Cars, KI5's damnlib, Vanilla Vehicles Animated, PFHD
+    * trailer cargo, from the Workshop folder when installed) stood lit in the sun shadows: the name rule left them stock.
+    * Their units now patch through modTarget and link with the driver; a stock-named unit outside the rule (door) and a
+    * game file stay untouched.
+    */
+   static int modPrograms(Path check) throws Exception {
+      Path ws = Path.of(System.getenv().getOrDefault("PZ_WORKSHOP", "/games/steamapps/workshop/content/108600"));
+      String[][] programs = {
+         {"3171167894/mods/damnlib/common/media/shaders", "damn_vehicle_shader.vert", "damn_vehicle_shader.frag"},
+         {"3171167894/mods/damnlib/common/media/shaders", "damn_vehicle_shader_static.vert", "damn_vehicle_shader.frag"},
+         {"3171167894/mods/damnlib/common/media/shaders", "damn_vehicle_noreflect_shader_static.vert", "damn_vehicle_noreflect_shader.frag"},
+         {"3171167894/mods/damnlib/common/media/shaders", "damn_wheel_shader_static.vert", "damn_wheel_shader.frag"},
+         {"3281755175/mods/VanillaVehiclesAnimated/42/media/shaders", "vva_fixetex_static.vert", "vva_fixetex.frag"},
+         {"3281755175/mods/VanillaVehiclesAnimated/42/media/shaders", "vva_armor_static.vert", "vva_armor.frag"},
+         {"3806955469/mods/PFHDTrueCargo/common/media/shaders", "trailercargo_car_black_static.vert", "trailercargo_car_black.frag"},
+         // the reporter's mod: Filibuster Rhymes' Certified Used Cars (B42.22), vehicle_multiuv + a paint fix under fr_* names
+         {"3683878228/mods/B42FRUsedCarsAnimAlpha/42/media/shaders", "fr_vehicle_multiuv_static.vert", "fr_vehicle_multiuv.frag"},
+         {"3683878228/mods/B42FRUsedCarsAnimAlpha/42/media/shaders", "fr_vehicle_multiuv.vert", "fr_vehicle_multiuv.frag"},
+         {"3683878228/mods/B42FRUsedCarsAnimAlpha/42/media/shaders", "fr_vehicle_multiuv_noreflect_static.vert", "fr_vehicle_multiuv_noreflect.frag"},
+         {"3683878228/mods/B42FRUsedCarsAnimAlpha/42/media/shaders", "fr_vehiclewheel_static.vert", "fr_vehiclewheel.frag"}};
+      int n = 0;
+      try {
+         for (String[] pr : programs) {
+            modDir = ws.resolve(pr[0]);
+            if (!Files.exists(modDir.resolve(pr[1])) || !Files.exists(modDir.resolve(pr[2]))) {
+               continue;
+            }
+            Check.check(!EntityShadow.target(pr[1]) && !EntityShadow.target(pr[2]), pr[1] + ": outside the name rule (the issue)");
+            EntityShadow.MOD_FILE = f -> true;
+            EntityShadow.SOURCE = f -> {
+               try {
+                  return Files.readString(find(f.substring(f.lastIndexOf('/') + 1)));
+               } catch (Exception e) {
+                  return null;
+               }
+            };
+            List<String> vUnits = new ArrayList<>(), fUnits = new ArrayList<>();
+            UNIT_NAMES.clear();
+            String v = EntityShadow.patchShader("media/shaders/" + pr[1], resolve(pr[1], vUnits));
+            String f = EntityShadow.patchShader("media/shaders/" + pr[2], resolve(pr[2], fUnits));
+            Check.check(v.contains("pzEsW = (pzEsClipToWorld"), pr[1] + ": the mod's vertex unit was patched");
+            Check.check(f.contains("pzEsAmbient(AmbientColour)"), pr[2] + ": the mod's fragment unit was patched");
+            // the same file served from the game folder stays stock
+            EntityShadow.MOD_FILE = x -> false;
+            String raw = resolve(pr[2], new ArrayList<>());
+            Check.check(EntityShadow.patchShader("media/shaders/" + pr[2], raw).equals(raw), pr[2] + ": not a mod file, not patched");
+            List<String> files = new ArrayList<>();
+            files.add(check.toString());
+            files.add(Files.writeString(Path.of("/tmp/pzes_mod_" + pr[1]), v).toString());
+            files.add(Files.writeString(Path.of("/tmp/pzes_mod_" + pr[2]), f).toString());
+            for (int i = 0; i < fUnits.size(); i++) {
+               files.add(Files.writeString(Path.of("/tmp/pzes_modinc" + i + "_" + pr[2]), fUnits.get(i)).toString());
+            }
+            String out = run(files);
+            Check.check(out.contains("link ok") && out.contains("validate ok"), pr[1] + " + " + pr[2] + " (mod) link with the driver:\n" + out);
+            n++;
+         }
+         // a stock unit of the model shape outside the name rule (the 3D door) stays stock even from a mod folder's view
+         modDir = null;
+         EntityShadow.MOD_FILE = x -> false;
+         if (Files.exists(dir.resolve("door.frag"))) {
+            String door = resolve("door.frag", new ArrayList<>());
+            Check.check(EntityShadow.patchShader("media/shaders/door.frag", door).equals(door), "door.frag: a game file, not patched");
+         }
+      } finally {
+         modDir = null;
+      }
+      return n;
+   }
+
+   private static String run(List<String> files) throws Exception {
+      Process p = new ProcessBuilder(files).redirectErrorStream(true).start();
+      String out = new String(p.getInputStream().readAllBytes());
+      p.waitFor();
+      return out;
    }
 
    /** ShaderUnit's preprocessing: #include "x" -> x.h inline (once), x.glsl as a unit of its own (into units, resolved too). */
@@ -138,6 +219,16 @@ public class EntityShadowShaderTest {
 
    /** Case-insensitive, as the game's media lookup. */
    private static Path findOrNull(String name) throws Exception {
+      if (modDir != null) {
+         Path q = findIn(modDir, name);
+         if (q != null) {
+            return q;
+         }
+      }
+      return findIn(dir, name);
+   }
+
+   private static Path findIn(Path dir, String name) throws Exception {
       Path p = dir.resolve(name);
       if (Files.exists(p)) {
          return p;

@@ -24,7 +24,8 @@ import zombie.iso.PlayerCamera;
  * drawn as models take the static world's sun shadow per pixel, not one value for the whole body. A zombie half behind a
  * wall has its legs in the shade and its head in the sun; a car under a porch roof is dark under the roof only.
  *
- * <p>The models' own shaders (basicEffect, animalEffect, vehicle*, vehiclewheel*) are patched at launch: the vertex shader
+ * <p>The models' own shaders (basicEffect, animalEffect, vehicle*, vehiclewheel*, and a mod's own model programs by their
+ * shape: {@link #modTarget}, issue #157) are patched at launch: the vertex shader
  * carries each vertex's world position (the clip position mapped back through the iso camera of Core.DoPushIsoStuff, one
  * matrix a frame for every model, so every part, held item and car door is placed exactly as drawn), the fragment shader
  * multiplies the ambient (the game's light, the sun's share of which a shadow takes away) by {@code 1 - s (1 - V)}: s the
@@ -943,6 +944,59 @@ public final class EntityShadow {
       return base.startsWith("basicEffect") || base.startsWith("animalEffect") || base.startsWith("vehicle");
    }
 
+   /**
+    * A mod's own model program (issue #157: Filibuster's cars, KI5's damn_vehicle_shader, VVA's vva_fixetex, trailer cargo):
+    * cars take their shade only from the patched program (there is no per-body value for vehicles), so a car drawn with a
+    * program of another name stood lit in the shade. A unit the game resolves to a file outside its own folder is patched when
+    * it has the model programs' shape: a fragment unit that reads AmbientColour (patchFrag also wants its vertex unit
+    * patched), a vertex unit with the clip line whose fragment file reads AmbientColour. Stock units keep the name rule.
+    */
+   static boolean modTarget(String f, String base, String code) {
+      if (base.startsWith("pzopt_") || base.contains("wireframe") || base.contains("_common") || base.contains("instanced") || !MOD_FILE.test(f)) {
+         return false;
+      }
+      if (base.endsWith(".frag")) {
+         return code.contains("AmbientColour");
+      }
+      if (!base.endsWith(".vert") || !CLIP.matcher(code).find()) {
+         return false;
+      }
+      int slash = f.lastIndexOf('/');
+      String frag = SOURCE.apply(f.substring(0, slash + 1) + program(base) + ".frag"); // (ShaderProgram: X.vert / X_static.vert with X.frag)
+      return frag != null && frag.contains("AmbientColour");
+   }
+
+   /** Tests replace these: is the unit's file a mod's, and a shader file's text by its game path (null: none). */
+   static java.util.function.Predicate<String> MOD_FILE = EntityShadow::modFile;
+   static java.util.function.Function<String, String> SOURCE = EntityShadow::readShader;
+
+   private static boolean modFile(String f) {
+      try {
+         zombie.ZomboidFileSystem fs = zombie.ZomboidFileSystem.instance;
+         String resolved = fs.getString(f);
+         if (resolved == null || resolved.equals(f)) {
+            return false; // (not in the active file map: the game's own relative path)
+         }
+         java.nio.file.Path p = java.nio.file.Path.of(resolved).toAbsolutePath().normalize();
+         return !p.startsWith(fs.base.absoluteFile.toPath().toAbsolutePath().normalize()) && !p.startsWith(fs.base.canonicalFile.toPath());
+      } catch (RuntimeException e) {
+         return false;
+      }
+   }
+
+   private static String readShader(String f) {
+      try (java.io.Reader r = zombie.core.IndieFileLoader.getStreamReader(f)) {
+         StringBuilder sb = new StringBuilder();
+         char[] buf = new char[8192];
+         for (int n; (n = r.read(buf)) > 0; ) {
+            sb.append(buf, 0, n);
+         }
+         return sb.toString();
+      } catch (Exception e) {
+         return null;
+      }
+   }
+
    /** ShaderUnit: the model programs' sources with the per-pixel shade (launch; dormant while off). */
    public static String patchShader(String fileName, String code) {
       if (fileName == null || code == null || !noCompileCheck && (!Config.ENTITY_SHADOWS || !Overrides.enabled() || CoreGl.legacyMac() || CoreGl.active || !gl43Available())) {
@@ -951,8 +1005,12 @@ public final class EntityShadow {
       String f = fileName.replace('\\', '/');
       int slash = f.lastIndexOf('/');
       String base = slash < 0 ? f : f.substring(slash + 1);
-      if (!target(base)) {
+      boolean mod = false;
+      if (!target(base) && !(mod = modTarget(f, base, code))) {
          return code;
+      }
+      if (mod) {
+         Log.info("entity shadows: mod model shader " + base + " (" + f + ") taken as a model program");
       }
       if (!noCompileCheck && !Config.SUN_SHADOWS) {
          // sun shadows off at launch: the model programs stay stock (a patch into every player's model shaders for a feature
