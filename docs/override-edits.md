@@ -10966,6 +10966,12 @@ lock (`Flat*`, `WalkHashSet`, `FastStack`, the lists) are only for places seen f
 - `MovingObjectUpdateSchedulerUpdateBucket` (`dsBuckets`): the sub-buckets are `pzopt.ds.FrameList`s (cleared by their count).
 - `Stats` + `CharacterStat.pzoptIndex` (`dsStats`): a float per stat number, filled with the defaults; `toString` lists the set stats by number
   (the stock map's order is by identity hash, another one each start).
+  The stock map gets every change too (2026-12-22). It was left empty at first, and Viewpoint 0.1.7 replaces `Stats.get` with its own read of
+  that private map (`viewpoint.Patch_StatsGet` -> `GameFixes.stat`, a VarHandle on `Stats.stats`): `set` wrote the array, `get` found no key and
+  answered the default, so endurance stayed at 1 and hunger, thirst, fatigue, pain and intoxication at 0, in single player and multiplayer
+  (Discord 2026-12-18 .. 22). Of the private fields Viewpoint 0.1.7.2 reads, this was the only one whose content we had stopped keeping.
+  Test: `tests/pzopt/ds/StatsMapReadersTest`; in game `endurance_rig=1` with `--mod ZombieBuddy --mod Viewpoint` on Java 25 (`harness/jre-wrapper.sh`):
+  on the desktop's JDK 28 ZombieBuddy transforms nothing ("Type not available on current VM") and Viewpoint does not load.
 - `State.Param` + `StateMachineComponent` (`dsStateParams`): a state's parameters on a character in an array by the parameter's number.
 - `PropertyContainer` (`dsTileProperties`): 128 bits say which property keys were ever put since the last clear; a clear bit answers
   `containsKey` / `get` without the table.

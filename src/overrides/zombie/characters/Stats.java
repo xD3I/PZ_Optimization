@@ -19,7 +19,7 @@ public class Stats {
 
    private static final float ENDURANCE_DANGER_WARNING = 0.25F;
    private static final float ENDURANCE_WARNING = 0.5F;
-   private final Map<CharacterStat, Float> stats = new HashMap<>(pzopt.Ds.STATS && !pzopt.Ds.KEEP ? 1 : 16); // pzopt: dsStats, 16 = the stock size
+   private final Map<CharacterStat, Float> stats = new HashMap<>(); // pzopt: dsStats keeps it up to date too, see pzoptStore
    private float[] pzoptValues = pzopt.Ds.STATS ? CharacterStat.pzoptDefaults() : null; // pzopt: dsStats, by the stat's number: its value, the default until it is set
    private long pzoptSet; // pzopt: dsStats, the stats ever set (toString lists only those)
    private final boolean enduranceRecharging = false;
@@ -128,7 +128,14 @@ public class Stats {
 
    private void pzoptStore(CharacterStat stat, float newValue) { // pzopt: the other half of the method above, which stays small enough to be inlined
          long t = pzopt.Ds.COST ? pzopt.Ds.costBegin(pzopt.Ds.S_STATS_SET) : 0L; // pzopt: devDsCost
-         if (pzopt.Ds.statsOn()) this.pzoptPut(stat, newValue); else this.stats.put(stat, newValue); // pzopt
+         // pzopt: dsStats. A mod may read the stock map itself: Viewpoint 0.1.7 replaces get() and takes the value from the private field "stats"
+         // through a VarHandle, so with the map left empty every stat read as its default (endless endurance, no hunger, no pain). The map gets each
+         // change; a value it lacks was never changed from the default, which is what such a reader answers for a missing key.
+         if (pzopt.Ds.statsOn()) { // pzopt
+            boolean changed = Float.floatToRawIntBits(this.pzoptGet(stat)) != Float.floatToRawIntBits(newValue); // pzopt: from the array, get() may be the mod's
+            this.pzoptPut(stat, newValue); // pzopt
+            if (changed && !pzopt.Ds.KEEP) this.stats.put(stat, newValue); // pzopt
+         } else this.stats.put(stat, newValue); // pzopt
          if (pzopt.Ds.COST) pzopt.Ds.costEnd(pzopt.Ds.S_STATS_SET, t); // pzopt
          if (pzopt.Ds.KEEP) { // pzopt: both forms hold every value
             this.pzoptPut(stat, newValue); // pzopt
@@ -176,7 +183,7 @@ public class Stats {
                sb.append("  ").append(stat.getId()).append(" = ").append(this.pzoptGet(stat)).append("\n"); // pzopt
             } // pzopt
          } // pzopt
-      } // pzopt
+      } else // pzopt
 
       for (Entry<CharacterStat, Float> entry : this.stats.entrySet()) {
          sb.append("  ").append(entry.getKey().getId()).append(" = ").append(entry.getValue()).append("\n");
