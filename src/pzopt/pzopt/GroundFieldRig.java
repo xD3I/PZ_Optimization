@@ -64,6 +64,27 @@ final class GroundFieldRig {
                   trees++;
                }
             }
+            if ("road".equals(layout)) {
+               // a rural road along x - y through the start (7 squares wide) between lawns, the outer road squares carrying the
+               // map's grass half pieces (blends_natural_01 k 3 on the west edge, k 4 on the east: the edge staircase of a
+               // diagonal country road, e.g. 7918 + k, 11899 + k); grass edges, 2026-12-21
+               int d = (x - y) - (px - py);
+               IsoObject f;
+               if (Math.abs(d) <= 3) {
+                  f = sq.addFloor("blends_street_01_" + (96 + new int[] {0, 5, 6}[Math.floorMod(hash(x, y, 5), 3)]));
+                  if (f != null && Math.abs(d) == 3) {
+                     IsoSprite s = IsoSpriteManager.instance.getSprite("blends_natural_01_" + (32 + (d < 0 ? 3 : 4)));
+                     if (s != null) {
+                        f.addAttachedAnimSprite(s);
+                        edges++;
+                     }
+                  }
+               } else {
+                  f = sq.addFloor("blends_natural_01_" + (32 + WHOLE[hash(x, y, 7) & 3]));
+               }
+               placed++;
+               continue;
+            }
             int z = zone[j * n + i];
             IsoObject f = sq.addFloor("blends_natural_01_" + (BASE[z] + WHOLE[hash(x, y, 7) & 3]));
             placed++;

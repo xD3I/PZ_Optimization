@@ -2426,10 +2426,7 @@ public final class Config {
    public static volatile boolean GROUND_TRACKS; // tyre ruts, footprints and horde paths that stay on mud, snow and grass (pzopt.GroundState)
    public static volatile boolean GROUND_TRACKS_PERSIST; // tracks: kept per save in Zomboid/pzopt/ground/ (never inside the save), back when you return
    public static volatile int GROUND_TRACKS_DAYS; // tracks: game days a track takes to fade
-   public static volatile boolean GRASS_BLADES; // grass near the player drawn as real blades (clumps, wind waves, trampling)
-   public static volatile int GRASS_BLADE_RADIUS; // grass blades: squares round the player
-   public static volatile int GRASS_BLADE_DENSITY_PCT; // grass blades: how many, %
-   public static volatile boolean GRASS_BLADE_TORCH_SHADOWS; // grass blades: the blades cast torch shadows with pplShadows (off: the shadow mask is marched before the blades write their depth)
+   public static volatile boolean GRASS_REAL; // rendered grass: the painted grass floor tiles replaced by grass rendered from a blade field (pzopt.GrassReal), at every zoom
    public static volatile int DEV_GROUND_VIEW; // dev: ground views (GroundBake: 1 = the bake's world position as a checker, 2 = the class map, 3 = the ground state: ruts blue, berms red, wear green)
    public static final int DEV_GROUND_ALTERNATE = integer("devGroundAlternate", 0); // dev: ms; the ground keys in devGroundAlternateKeys switch off and on every period (within-run A/B: harness/ground/ab.py), or devGroundCycle steps
    public static final String DEV_GROUND_ALTERNATE_KEYS = string("devGroundAlternateKeys", "all"); // dev: comma list of ground keys the alternation switches ("all" = every ground switch)
@@ -2481,6 +2478,17 @@ public final class Config {
    public static volatile int DEV_SWAY_VIEW; // dev: foliage sway views (composite)
    public static final int DEV_SWAY_ALTERNATE = integer("devSwayAlternate", 0); // dev: ms; the composite's sway switches on and off every period (frame-time A/B within one run; the bakes keep writing the attributes)
    public static final boolean DEV_SWAY_ALTERNATE_ALL = bool("devSwayAlternateAll", false); // dev: the alternation's off half also bakes without sway attributes (the bake side's cost within one run)
+   public static final int DEV_GRASS_TRAIL_TINT_PCT = Math.max(-50, Math.min(100, integer("devGrassTrailTintPct", 22))); // dev: rendered grass: how much lighter trodden blades are, %
+   public static final boolean DEV_GRASS_CUT_TEST = bool("devGrassCutTest", false); // dev: rendered grass: cuts an arc of the lawn 3 squares from the player every 2 s (a melee swing's stamp)
+   public static final int DEV_GRASS_TRAIL_REACH = Math.max(4, Math.min(60, integer("devGrassTrailReach", 32))); // dev: rendered grass: characters and cars this near the player (squares) flatten the lawn they cross
+   public static final int DEV_SWAY_LAWN_GAIN_PCT = Math.max(25, Math.min(300, integer("devSwayLawnGainPct", 150))); // dev: grassRealFarForward: the rendered lawn's displacement in the composite, %
+   public static final int DEV_SWAY_LAWN_FILL = Math.max(0, Math.min(60, integer("devSwayLawnFill", 0))); // dev: grassRealFarForward: a gap no blade lands on takes the blade landing within this many tenths of a px more (0: the ground)
+   public static final boolean DEV_SWAY_LAWN_GATHER = bool("devSwayLawnGather", false); // dev: grassRealFarForward: the search reads two texels' weights per lookup and the clump phase only of a blade that can reach the pixel (same picture, slower: 387 -> 374 fps desktop, 127 -> 123 flip)
+   public static final int DEV_SWAY_LAWN_WMAX_PCT = Math.max(5, Math.min(100, integer("devSwayLawnWmaxPct", 45))); // dev: grassRealFarForward: the search reaches this % of a full-weight tip's displacement
+   public static final int DEV_SWAY_LAWN_FR_PCT = Math.max(100, Math.min(1000, integer("devSwayLawnFrPct", 170))); // dev: grassRealFarForward: the slope of the blend between two texels, % (100 linear)
+   public static final int DEV_GRASS_BLADE_VAR_PCT = Math.max(0, Math.min(200, integer("devGrassBladeVarPct", 100))); // dev: grassRealFar=raster: how much the baked blades differ in brightness from one another, % (0 = the palette alone)
+   public static final int DEV_GRASS_ATTR_PCT = Math.max(2, Math.min(100, integer("devGrassAttrPct", 15))); // dev: the coverage (% of a texel) from which a rasterized blade gives the texel its sway weight
+   public static final int DEV_SWAY_LAWN_STEPS = Math.max(1, Math.min(40, integer("devSwayLawnSteps", 24))); // dev: grassRealFarForward's longest look upwind (logical px): a blade blown further than this is lost
    public static final int DEV_SWAY_GAIN_PCT = integer("devSwayGainPct", 100); // dev: exaggerates the sway for inspection
    public static final boolean DEV_SWAY_FLIP_Y = bool("devSwayFlipY", false); // dev: the bake's fragment rows counted from the FBO's top instead of its bottom
    public static final String DEV_SWAY_DUMP_DIR = string("devSwayDumpDir", "").trim(); // dev: write each sway twin's sources there (tools/ShaderRegs.java compares the programs the driver builds)
@@ -2509,42 +2517,33 @@ public final class Config {
    public static final boolean DEV_SWAY_VARIANT_ALL = bool("devSwayVariantAll", false); // dev: every chunk composite draw uses the sway variant while sway is on (no program alternation; textures without plants skip the lookup by a uniform)
    public static final boolean DEV_SWAY_NO_PATCH = bool("devSwayNoPatch", false); // dev: no shader patched (the off cost's reference)
    public static final int DEV_SWAY_WIND = integer("devSwayWind", -1); // dev: pins the wind the sway sees (0..100), -1 = the climate's
-   // grass blades (pzopt.GrassBlades): the technique and look knobs (the switch, radius and density are ground-common's keys above)
-   public static final int GRASS_BLADE_MAX_ZOOM_PCT = integer("grassBladeMaxZoomPct", 125); // grass blades: the widest zoom (%, 100 = 1:1) that still has blades; they shrink away over the last fifth
-   public static final int GRASS_BLADE_SEGMENTS = integer("grassBladeSegments", 4); // grass blades: Bezier segments per blade (2 x segments + 1 vertices)
-   public static final boolean GRASS_BLADE_CLUMPS = bool("grassBladeClumps", true); // grass blades: Voronoi clumps share a height, a lean and a tone
-   public static final int GRASS_BLADE_HEIGHT_PCT = integer("grassBladeHeightPct", 100); // grass blades: height, %
-   public static final int GRASS_BLADE_WIDTH_PCT = integer("grassBladeWidthPct", 100); // grass blades: width, %
-   public static final int GRASS_BLADE_SHEEN_PCT = integer("grassBladeSheenPct", 100); // grass blades: the gusts' sheen, %
-   public static final int GRASS_BLADE_TRANSLUCENCY_PCT = integer("grassBladeTranslucencyPct", 100); // grass blades: a low sun shining through blades lit from behind, %
-   public static final int GRASS_BLADE_AO_PCT = integer("grassBladeAoPct", 100); // grass blades: darker toward the root, %
-   public static final boolean GRASS_BLADE_TRAILS = bool("grassBladeTrails", true); // grass blades: characters and cars flatten the blades they walk / drive through, the trail stands up again over grassBladeTrailSeconds
-   public static final int GRASS_BLADE_TRAIL_SECONDS = integer("grassBladeTrailSeconds", 45); // grass blades: how long a trail takes to stand up again (game-speed seconds)
-   public static final boolean GRASS_BLADE_CUT = bool("grassBladeCut", true); // grass blades: a melee swing cuts the blades it sweeps (Ghost of Yotei's cut buffer); they grow back over grassBladeRegrowSeconds
-   public static final int GRASS_BLADE_REGROW_SECONDS = integer("grassBladeRegrowSeconds", 900); // grass blades: how long cut grass takes to grow back
-   public static final boolean GRASS_BLADE_WEAR = bool("grassBladeWear", true); // grass blades: worn paths (ground-common's GroundState compaction from feet and wheels, game days) keep the blades short and lying
-   public static final int GRASS_BLADE_DRAW_MODE = integer("grassBladeDrawMode", 1); // grass blades: 0 = one instance a blade (a strip each), 1 = one strip of all blades joined by degenerate triangles (no per-instance cost), 2 = vertex-only (no compute: a root pass reads each candidate's root colour / depth, then every candidate is an instance making its own blade; the OpenGL 4.1 path)
-   public static final int GRASS_BLADE_GEN_EVERY = integer("grassBladeGenEvery", 1); // grass blades: the blades are regenerated every N frames (the frames between draw the last ones; a zoom, a new square list or a stamp regenerates at once)
-   public static final int GRASS_BLADE_GEN_MS = integer("grassBladeGenMs", 4); // grass blades: the blades are regenerated at most every N ms of wall time (wins over grassBladeGenEvery when > 0): at 1000 fps every ~4th frame, at 240 fps or less every frame, so the root colour (a moving torch, a cloud shadow) lags by under one 240 Hz frame; 0 = by grassBladeGenEvery
-   public static final int GRASS_BLADE_LOD_PX = integer("grassBladeLodPx", 0); // grass blades: blades shorter than this on screen (px) draw with grassBladeLodSegments segments (a second indirect draw); 0 = one draw
-   public static final int GRASS_BLADE_LOD_SEGMENTS = integer("grassBladeLodSegments", 1); // grass blades: segments of the short blades (grassBladeLodPx)
-   public static final boolean GRASS_BLADE_PUSH = bool("grassBladePush", true); // grass blades: the blades bend away from characters and cars moving through them (foliage sway's push kernel)
-   public static final int GRASS_BLADE_LAYER_DIV = integer("grassBladeLayerDiv", 0); // grass blades: draw into a 1 / N resolution layer composited depth-aware over the world (0 = straight into the world)
-   public static final int GRASS_BLADE_LAYER_EVERY = integer("grassBladeLayerEvery", 1); // grass blades, layer path: the layer is redrawn every N frames and moved with the camera between (the cached impostor variant)
-   public static final boolean GRASS_BLADE_FEEDBACK = bool("grassBladeFeedback", false); // grass blades: squares whose on-screen blades were all hidden by the static scene are left out for 30 frames (visibility feedback through a persistent buffer, no sync)
-   public static final int GRASS_BLADE_FEET_PCT = integer("grassBladeFeetPct", 100); // grass blades: blades just in front of a character's feet are drawn in front of the model (characters stand in the grass), % of the depth push
-   public static final boolean GRASS_BLADE_TUFTS = bool("grassBladeTufts", true); // grass blades: an erosion grass tuft standing on a grass square grows taller blades round its foot, in its own colours
-   public static final int GRASS_BLADE_WAVES_PCT = integer("grassBladeWavesPct", 100); // grass blades: Ghost of Tsushima's rolling wind waves over foliage sway's gusts (bend + sheen travelling downwind), %; only with grassBladeSwayMotion=false
-   public static final boolean GRASS_BLADE_SWAY_MOTION = bool("grassBladeSwayMotion", true); // grass blades: the blades move exactly as foliage sway moves the plant baked on their square (its phase, the weight of its texel at the blade tip's height, the gust and push taken where the tip is, Sway's pusher radius, no extra waves); false = the first version's own motion (a random phase per blade, the height-based weight, the Tsushima waves at 0.54 Hz on top: 62 % of the motion, uncorrelated with the swaying plants round them, 2026-10-31)
-   public static final boolean GRASS_BLADE_ANTIALIAS = bool("grassBladeAntialias", true); // grass blades: anti-aliased edges, the blade's pixel coverage blended over the ground: where the ground moves by fractions of a pixel (zoom 0.75, filtered) a thin blade fades between pixels instead of popping whole pixels on and off (a third fewer one-frame blinks on the torch-lit lawn while walking there; no change where the ground moves by whole pixels; ~3 us GPU, 2026-10-25)
-   public static final boolean GRASS_BLADE_JIGGLE = bool("grassBladeJiggle", true); // grass blades: the blades move with the ground layer by the camera's jiggle fix (fixJigglyModels, new every frame while the camera moves): by whole pixels where the chunk textures are point sampled (every zoom up to 1:1 but 0.75: the ground moves by ceil(fix - 0.5) px, measured), by the fraction elsewhere; without it the blades slid up to a pixel against the ground and their own root colour every frame while walking, the flicker over a torch-lit lawn (2026-10-25)
-   public static final boolean GRASS_BLADE_DEPTH_CHECK = bool("grassBladeDepthCheck", true); // grass blades: no blade where the root is covered in the scene (a post, a trunk, a bench) or the ground is not drawn
-   public static final int DEV_GRASS_VIEW = integer("devGrassView", 0); // dev: grass blades drawn in a flat debug colour (1)
-   public static final int DEV_GRASS_ALTERNATE = integer("devGrassAlternate", 0); // dev: ms; grass blades switch between the A knobs and the B set (devGrassAltB, empty = off) every period (GPU section grass.gbA / .gbB)
-   public static final String DEV_GRASS_ALT_B = string("devGrassAltB", "").trim(); // dev: the alternation's B knobs, "key:value;..." (GrassBlades.Opts.apply)
-   public static final boolean DEV_GRASS_FORCE_INLINE = bool("devGrassForceInline", false); // dev: grass blades take the OpenGL 4.1 vertex-only path even on 4.3 (the Mac's path on the desktop)
-   public static final boolean DEV_GRASS_TIMING = bool("devGrassTiming", false); // dev: GPU timestamps round the blades' generation + draw (A / B halves of devGrassAlternate apart), in the 10 s log line
-   public static final String DEV_GRASS_DUMP_AT = string("devGrassDumpAt", "").trim(); // dev: seconds after the world is up, comma separated: the world colour + depth under the blades, the view, the squares and the wind to ~/Zomboid/pzopt-grass/ (tools/GrassRig.java replays them)
+   // rendered grass (pzopt.GrassReal, GrassRaster, GrassTrails); the blades drawn per frame round the player (grassBlades, released
+   // 2026-11-01, off by default) were removed on 2026-12-22: saved grassBlade* keys are not read any more
+   public static final boolean GRASS_REAL_TRAILS = bool("grassRealTrails", true); // rendered grass: characters and cars flatten the blades they walk / drive through, the trail stands up again over grassRealTrailSeconds
+   public static final int GRASS_REAL_TRAIL_SECONDS = integer("grassRealTrailSeconds", 45); // rendered grass: how long a trail takes to stand up again (game-speed seconds)
+   public static final boolean GRASS_REAL_CUT = bool("grassRealCut", true); // rendered grass: a melee swing cuts the blades it sweeps; they grow back over grassRealRegrowSeconds
+   public static final int GRASS_REAL_REGROW_SECONDS = integer("grassRealRegrowSeconds", 900); // rendered grass: how long cut grass takes to grow back
+   public static final int GRASS_REAL_WAVES_PCT = integer("grassRealWavesPct", 100); // rendered grass: how strong the rolling wind waves are over foliage sway's gusts, %
+   public static volatile int GRASS_REAL_DENSITY; // rendered grass: blades a square side (14 = 196 blades a square)
+   public static volatile int GRASS_REAL_HEIGHT_PCT; // rendered grass: blade height, %
+   public static volatile int GRASS_REAL_WIDTH_PCT; // rendered grass: blade width, %
+   public static volatile int GRASS_REAL_LEAN_PCT; // rendered grass: how far the clumps lean, %
+   public static volatile int GRASS_REAL_GAIN_PCT; // rendered grass: colour gain over the art's own colours, %
+   public static volatile boolean GRASS_REAL_TUFTS; // rendered grass: the erosion grass tufts grown as sheaves of blades (their painted sprites left out of the chunk textures)
+   public static volatile int GRASS_REAL_TUFT_HEIGHT_PCT; // rendered grass: tuft height, %
+   public static volatile int GRASS_REAL_AO_PCT; // rendered grass: darker toward the root, %
+   public static volatile String GRASS_REAL_FAR; // rendered grass, how a bake draws the blades: carpet (the blade field marched through every floor texel of a bake: ~4.5 ms of GPU a chunk) | raster (default since 2026-12-21: each bake draws its chunk's blades back to front, the floors read them, pzopt.GrassRaster, ~50-60 us of GPU a chunk; falls back to carpet without GL 4.3) | stock (the painted tiles)
+   public static volatile boolean GRASS_REAL_FAR_WAVES; // rendered grass: rolling wind waves (Ghost of Tsushima) on every swaying grass texel of the chunk composite (needs grassRealFarWind)
+   public static volatile boolean GRASS_REAL_FAR_WIND; // rendered grass: the carpet's blades sway in the chunk composite (foliage sway's wind on every baked blade)
+   public static volatile boolean GRASS_REAL_WAVE_ZERO_MEAN; // rendered grass: the wind waves lean the blades both ways about their mean pose (the baked one); false = always downwind
+   public static volatile boolean GRASS_REAL_CALIBRATE; // rendered grass: the palette of each tone is scaled so the rendered lawn has the painted tile's mean colour (a GPU measure of the carpet at the first build and when the knobs change); false = the art's palette as read (darker: the blades' roots and the ground between them)
+   public static final boolean GRASS_REAL_RASTER_EXACT = bool("grassRealRasterExact", false); // rendered grass, grassRealFar=raster: each blade fragment takes the march's own crossing and coverage (grHit) instead of the strip's interpolated edge distance (the bake then equals the carpet blade by blade; false: the strip's own 1 px box coverage; parity was the same both ways on 2026-12-21), next launch
+   public static final boolean GRASS_REAL_FAR_FORWARD = bool("grassRealFarForward", true); // rendered grass, grassRealFar=raster (2026-12-22): the composite moves every blade on screen by its full sway: a lawn pixel looks upwind for the blade texel whose own displacement lands on it (false: the backwards lookup of foliage sway, which mostly meets a blade's barely moving foot: 0.21 px of motion where the near field has 1.24), next launch
+   public static final boolean GRASS_REAL_EDGES = bool("grassRealEdges", true); // rendered grass, grassRealFar=raster (2026-12-21): the grass blend pieces of the map (blends_natural_01 grass edges on dirt, sand, gravel, roads) root blades only where the piece lies and those blades grow over the floor beside it; a road's grass pieces become blades too (false: every partly grassy square roots the whole field and the piece's art colour shows or hides it per texel; a road's grass pieces stay painted), next launch
+   public static final int GRASS_REAL_LAYERS = integer("grassRealLayers", 4); // rendered grass: blade crossings the carpet composites a texel from (2..8, front to back; the rest shows the ground), next launch
+   public static final int GRASS_REAL_BACK_PCT = integer("grassRealBackPct", 30); // rendered grass: how far behind a ground point the carpet looks for blades leaning over it (% of the tallest blade along x + y; 30 .. the lean bound 130), next launch
+   public static final boolean DEV_GRASS_REAL_STATS = bool("devGrassRealStats", false); // dev: rendered grass: blades listed and drawn, every 256th bake (a GPU sync)
+   public static final int DEV_GRASS_REAL_VIEW = integer("devGrassRealView", 0); // dev: rendered grass debug views
    public static volatile boolean GOD_RAYS; // light shafts: the sun (or moon) through windows, doors, tree crowns and between buildings, lit in the haze and the dust of rooms (world composite)
    public static volatile int GOD_RAYS_STRENGTH_PCT; // how bright the shafts are, %
    public static volatile int GOD_RAYS_HAZE_PCT; // how hazy the open air is, % of the weather's own (fog, rain, morning mist add to it)
@@ -3328,10 +3327,20 @@ public final class Config {
       GROUND_TRACKS = bool("groundTracks", false);
       GROUND_TRACKS_PERSIST = bool("groundTracksPersist", true);
       GROUND_TRACKS_DAYS = Math.max(1, Math.min(30, integer("groundTracksDays", 2)));
-      GRASS_BLADES = bool("grassBlades", false);
-      GRASS_BLADE_RADIUS = Math.max(2, Math.min(40, integer("grassBladeRadius", 12)));
-      GRASS_BLADE_DENSITY_PCT = Math.max(10, Math.min(400, integer("grassBladeDensityPct", 100)));
-      GRASS_BLADE_TORCH_SHADOWS = bool("grassBladeTorchShadows", false);
+      GRASS_REAL = bool("grassReal", false);
+      GRASS_REAL_DENSITY = integer("grassRealDensity", 14);
+      GRASS_REAL_HEIGHT_PCT = integer("grassRealHeightPct", 100);
+      GRASS_REAL_WIDTH_PCT = integer("grassRealWidthPct", 100);
+      GRASS_REAL_LEAN_PCT = integer("grassRealLeanPct", 100);
+      GRASS_REAL_GAIN_PCT = integer("grassRealGainPct", 100);
+      GRASS_REAL_TUFTS = bool("grassRealTufts", true);
+      GRASS_REAL_TUFT_HEIGHT_PCT = integer("grassRealTuftHeightPct", 100);
+      GRASS_REAL_AO_PCT = integer("grassRealAoPct", 100);
+      GRASS_REAL_FAR = string("grassRealFar", "raster").trim().toLowerCase(java.util.Locale.ROOT);
+      GRASS_REAL_FAR_WIND = bool("grassRealFarWind", true);
+      GRASS_REAL_FAR_WAVES = bool("grassRealFarWaves", true);
+      GRASS_REAL_CALIBRATE = bool("grassRealCalibrate", true);
+      GRASS_REAL_WAVE_ZERO_MEAN = bool("grassRealWaveZeroMean", true);
       DEV_GROUND_VIEW = integer("devGroundView", 0);
       // ground cover (pzopt.GroundCover, pzopt.Glints)
       GLINT_MODEL = string("glintModel", "db23iso").trim().toLowerCase(java.util.Locale.ROOT);
@@ -3611,7 +3620,7 @@ public final class Config {
             "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
             "memoryTint", "false", "colorGrading", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
             "torchSource", "false", "mirrors", "false", "voxelLight", "false",
-            "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassBlades", "false",
+            "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false",
             "sound3d", "false"},
          // everything that makes the overlay measure or show (Overlay.configure; harness runs still measure)
          {"profilerEnabled", "overlaySampling", "false", "overlay", "false", "overlayLog", "false"},
@@ -3622,7 +3631,7 @@ public final class Config {
          {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "foliageSway", "false", "relief", "false",
             "occludedZombieOutlines", "false"},
          {"catRagdollEnabled", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false"},
-         {"catGroundEnabled", "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassBlades", "false"},
+         {"catGroundEnabled", "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false"},
          {"catSoundEnabled", "sound3d", "false"},
          // The Performance categories: each key at its stock value (the tab's "off = stock" / "0 = stock" entries). Left
          // out: tuning numbers of a gated switch (inert once it is off), the worker pools shared across categories

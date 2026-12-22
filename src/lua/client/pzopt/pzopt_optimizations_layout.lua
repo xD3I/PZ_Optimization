@@ -190,6 +190,7 @@ PzoptSettingsLayout = {
                 { title = "Ground cover and glints", sections = { "Ground and grass: cover" } },
                 { title = "Tracks", sections = { "Ground and grass: tracks" } },
                 { title = "Grass blades", sections = { "Ground and grass: blades" } },
+                { title = "Rendered grass", sections = { "Ground and grass: rendered" } },
               } },
             -- pzopt: sound3d (2026-12-20, the maintainer: with the Enhancements, not under System)
             { id = "sound", master = "catSoundEnabled", title = "3D sound", blurb = "Every sound from where it is: measured ears on headphones, walls and openings, rooms that answer by their size.",
@@ -398,7 +399,7 @@ PzoptSettingsLayout = {
         "sunShadows", "sunShadowStrengthPct", "entityShadows", "moonShadows", "cloudShadows", "ambientOcclusion", "godRays", "godRaysStrengthPct",
         "reflections", "reflectionPuddles", "reflectionsFlow", "ripples", "ripplesStrengthPct", "ripplesRain", "ripplesWake", "mirrors", "mirrorsWindows", "mirrorsWallMirrors", "mirrorsProps", "carGlass", "carOccupant", "glassShatter", "bloodWet", "darknessFloorPct",
         "memoryTint", "colorGrading", "foliageSway", "foliageSwayPct", "relief", "occludedZombieOutlines",
-        "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "grassBlades", "sound3d", "sound3dOutput",
+        "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "grassReal", "sound3d", "sound3dOutput",
         "overlaySampling", "overlay", "overlayFpsOnly", "overlayStats", "overlayGraph", "overlayMods", "overlayModsFunctions", "overlayModsFlame", "overlayRecordSeconds", "overlayCorner", "overlayFont", "overlayFpsColor", "consoleLog" },
 
     -- tuning numbers and thread counts (Everything view); names matching expertPatterns count too, on the Performance pages

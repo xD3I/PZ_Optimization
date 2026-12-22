@@ -3394,31 +3394,6 @@ local ENHANCEMENT_SECTIONS = {
         },
     },
     {
-        title = "Ground and grass: blades near you",
-        entries = {
-            { key = "grassBlades", label = "Grass with blades",
-              tip = "Near you, at zoom 1 or closer, the grass becomes real blades in clumps: wind waves roll across them, a low sun shines through, and they stay trampled where people walked. Further out the painted grass with foliage sway stays. Each blade takes its colour from the painted grass under it.",
-              why = {
-                  gpu = "Tens of thousands of blades near the player: about 50 to 150 us a frame at 5K on the desktop, only while grass is in reach.",
-                  vram = "The blades' buffers and the wind and trample maps: a few MB.",
-              } },
-            { key = "grassBladeRadius", label = "Grass blades: reach (squares)",
-              choices = { "6", "9", "12", "16", "24" }, note = { ["12"] = "default" },
-              tip = "How far round you the grass has blades.",
-              why = {
-                  gpu = "The blade count grows with the square of the reach.",
-              } },
-            { key = "grassBladeDensityPct", label = "Grass blades: density (%)",
-              choices = { "50", "75", "100", "150" }, note = { ["100"] = "default" },
-              tip = "How many blades.",
-              why = {
-                  gpu = "The blade pass costs in proportion to the blades drawn.",
-              } },
-            { key = "grassBladeTorchShadows", label = "Grass blades: cast torch shadows",
-              tip = "With \"Per-pixel lighting: torch shadows\" on, each blade near you also casts its own shadow into your torch's beam. Off (the default), the blades cast none, so the beam on a lawn stays clean; they still sit in the shadows of fences, walls and furniture. Does nothing while torch shadows are off." },
-        },
-    },
-    {
         title = "3D sound (every sound from where it is, through the walls and rooms in between)",
         entries = {
             { key = "sound3d", label = "3D sound",
@@ -3442,6 +3417,46 @@ local ENHANCEMENT_SECTIONS = {
             { key = "sound3dReverbPct", label = "3D sound: reverb strength",
               choices = { "50", "75", "100", "150", "200" }, note = { ["100"] = "default" },
               tip = "How loud the rooms answer, in percent of the default. Applies on the next launch." },
+        },
+    },
+    {
+        title = "Ground and grass: rendered grass",
+        entries = {
+            { key = "grassReal", label = "Rendered grass",
+              tip = "The painted grass floor and the small grass tufts are replaced by grass rendered blade by blade, everywhere and at every zoom: clumps that share a height, a lean and a shade, each blade dark at its root and bright at its tip, in the colours of the game's own grass art. The blades are drawn into the ground pictures once, and the whole lawn on screen bends in the wind and the gusts, is trodden down where people walk and cars drive, and is cut short by melee swings.",
+              why = {
+                  gpu = "Drawn into the chunk textures when they are made. The sway over the whole screen costs about 0.4 ms a frame at 5K on an RTX 4090.",
+              } },
+            { key = "grassRealDensity", label = "Rendered grass: blades per square side",
+              choices = { "10", "12", "14", "18" }, note = { ["14"] = "default" },
+              tip = "How many blades grow on a square: this number squared, a few left out at random. The colours are matched to the painted grass whatever the count.",
+              why = {
+                  gpu = "The ground pictures take a little longer to make with more blades.",
+              } },
+            { key = "grassRealHeightPct", label = "Rendered grass: height (%)",
+              choices = { "75", "100", "125", "150" }, note = { ["100"] = "default" },
+              tip = "How tall the blades grow, 100 % being a short lawn.",
+              why = {
+                  gpu = "Taller blades reach further over the squares in front of them: the ground pictures take a little longer to make.",
+              } },
+            { key = "grassRealFarWind", label = "Rendered grass: wind everywhere",
+              tip = "The blades in the ground pictures sway with the wind as the plants do (foliage sway), so the whole lawn moves. Off: it stands still. Needs \"Foliage sway\" on." },
+            { key = "grassRealFarWaves", label = "Rendered grass: rolling waves everywhere",
+              tip = "Waves of wind roll over the whole lawn on screen. Needs \"wind everywhere\" on." },
+            { key = "grassRealFarForward", label = "Rendered grass: full sway everywhere",
+              tip = "Every blade on screen bends as far as the wind would take it. Off: the lawn only trembles, for a little more speed.",
+              why = {
+                  gpu = "Where a lawn is on screen, each of its pixels looks a few pixels upwind for the blade the wind has bent over it.",
+              } },
+            { key = "grassRealEdges", label = "Rendered grass: natural edges",
+              tip = "Where a lawn meets a path, sand, dirt or a road, the blades thin out along a ragged line and lean over the path. Off: the lawn ends on the painted edge pictures of the map.",
+              why = {
+                  gpu = "The ground pictures along a lawn's edge take a little longer to make.",
+              } },
+            { key = "grassRealTufts", label = "Rendered grass: tufts as blades",
+              tip = "The small grass tufts that grow over the ground become sheaves of tall blades that sway, instead of the painted tuft pictures." },
+            { key = "grassRealCalibrate", label = "Rendered grass: the painted grass's colours",
+              tip = "Each grass shade is matched to the painted grass it replaces, so a lawn has the same colour on average. Off: the blades take the art's colours as they are, and a lawn looks about a third darker (the blades' dark roots and the ground between them)." },
         },
     },
     {
@@ -4438,9 +4453,11 @@ local EFFECTS = {
     groundTracksGrass = {},
     groundTracksRebakesPerSec = {},
     groundTracksRealtime = { gpu = 1 },
-    grassBlades = { gpu = 2, vram = 1 },
-    grassBladeRadius = { gpu = 1 },
-    grassBladeDensityPct = { gpu = 1 },
+    grassReal = { gpu = 1 },
+    grassRealDensity = { gpu = 1 },
+    grassRealHeightPct = { gpu = 1 },
+    grassRealFarForward = { gpu = 1 },
+    grassRealEdges = { gpu = 1 },
     foliageSwayTaps = { gpu = 1 },
     relief = { gpu = 1, vram = 2 },
     reliefTorchShadowSteps = { gpu = 2 },

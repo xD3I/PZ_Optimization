@@ -23,9 +23,9 @@ public final class Ground {
    }
 
    public static final long K_HEX = ZombAb.GROUND_HEX, K_MACRO = ZombAb.GROUND_MACRO, K_HEIGHT = ZombAb.GROUND_HEIGHT, K_SCATTER = ZombAb.GROUND_SCATTER,
-      K_GLINTS = ZombAb.GROUND_GLINTS, K_TRACKS = ZombAb.GROUND_TRACKS, K_BLADES = ZombAb.GROUND_BLADES;
-   static final String[] KEY_NAMES = {"groundHexTiling", "groundMacroPct", "groundHeightBlend", "groundScatter", "glints", "groundTracks", "grassBlades"};
-   static final long[] KEY_BITS = {K_HEX, K_MACRO, K_HEIGHT, K_SCATTER, K_GLINTS, K_TRACKS, K_BLADES};
+      K_GLINTS = ZombAb.GROUND_GLINTS, K_TRACKS = ZombAb.GROUND_TRACKS, K_REAL = ZombAb.GROUND_REAL;
+   static final String[] KEY_NAMES = {"groundHexTiling", "groundMacroPct", "groundHeightBlend", "groundScatter", "glints", "groundTracks", "grassReal"};
+   static final long[] KEY_BITS = {K_HEX, K_MACRO, K_HEIGHT, K_SCATTER, K_GLINTS, K_TRACKS, K_REAL};
 
    private static final long ALT_MASK = altMask(Config.DEV_GROUND_ALTERNATE_KEYS);
    private static final String[] CYCLE = Config.DEV_GROUND_CYCLE.isEmpty() ? null : Config.DEV_GROUND_CYCLE.split(",");
@@ -112,8 +112,8 @@ public final class Ground {
       if (Config.GROUND_TRACKS) {
          m |= K_TRACKS;
       }
-      if (Config.GRASS_BLADES) {
-         m |= K_BLADES;
+      if (Config.GRASS_REAL) {
+         m |= K_REAL;
       }
       return m;
    }
@@ -122,7 +122,7 @@ public final class Ground {
     * The feature classes, loaded (static init: they register their patches, passes, rules) the first frame a ground key or
     * a ground dev rig is on; a name whose class does not exist is skipped. Each feature branch adds its own name.
     */
-   static final String[] FEATURES = {"pzopt.GroundTilingPatch", "pzopt.GroundCover", "pzopt.GroundTracks", "pzopt.GrassBlades"}; // (every feature branch's class; one absent on a branch is skipped)
+   static final String[] FEATURES = {"pzopt.GroundTilingPatch", "pzopt.GroundCover", "pzopt.GroundTracks", "pzopt.GrassReal"}; // (every feature branch's class; one absent on a branch is skipped)
    private static boolean featuresLoaded;
    /** A ground dev rig runs (the shared parts then run every frame whatever the keys). */
    private static final boolean DEV_ANY = Config.DEV_GROUND_ALTERNATE > 0 || !Config.DEV_GROUND_CYCLE.isEmpty() || Config.DEV_GROUND_STATE_TEST

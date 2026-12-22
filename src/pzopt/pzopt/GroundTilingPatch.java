@@ -45,7 +45,7 @@ public final class GroundTilingPatch implements GroundBake.FloorPatch {
 
    @Override
    public String id() {
-      return "tiling" + spec;
+      return "tiling" + spec + (GrassRaster.edges() ? "-ng" : "");
    }
 
    /**
@@ -55,7 +55,9 @@ public final class GroundTilingPatch implements GroundBake.FloorPatch {
     */
    @Override
    public String defines() {
-      return "#define GT_MODE " + Math.max(0, modeIndex(spec));
+      // GT_NO_GRASS: rendered grass draws the lawns' edges (GrassReal.EDGE), so the height blend mixes the other materials only:
+      // painted grass spread over the dirt beyond the last blade's root as a flat green band
+      return "#define GT_MODE " + Math.max(0, modeIndex(spec)) + "\n#define GT_NO_GRASS " + (GrassRaster.edges() ? 1 : 0);
    }
 
    // ---------------------------------------------------------------------------------------------- game thread
@@ -262,6 +264,7 @@ public final class GroundTilingPatch implements GroundBake.FloorPatch {
       int gtRank(int cls) {
          if ((cls & 128) != 0) return -1; // excluded (farmland, player-built)
          int m = cls & 15;
+         if (GT_NO_GRASS == 1 && m == 1) return -1;
          return m == 1 ? 5 : (m == 2 || m == 9) ? 3 : m == 8 ? 2 : m == 4 ? 1 : m == 3 ? 0 : -1;
       }
       // classes are material | tone << 4 (the class map's R and G, one fetch a square); -1 for a square that does not blend

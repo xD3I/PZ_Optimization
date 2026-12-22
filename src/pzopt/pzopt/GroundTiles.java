@@ -227,9 +227,49 @@ public final class GroundTiles {
             code |= F_EXCLUDED | F_FARM;
          } else if ((a & F_OVERLAY) != 0) {
             code |= F_OVERLAY;
+            if ((a & 15) == GRASS_OVERLAY && (a & F_EROSION) != 0) {
+               code |= F_EROSION; // an erosion grass tuft stands here (the class map's G bit 16: rendered grass grows it as blades)
+            }
          }
       }
       return code;
+   }
+
+   /**
+    * Grass edges (rendered grass, 2026-12-21): where on the square the grass of its attached {@code blends_natural_01} grass
+    * pieces lies, as shape bits over the square's ground (f = the point's place in the square, 0..1; the shapes measured from
+    * the 2x art's alpha): 1 north half (fx + fy < 1, pieces k = 1), 2 south half (k 2), 4 west half (fy > fx, k 3), 8 east half
+    * (fx > fy, k 4), 16 a strip along the -y edge (k 8 / 12), 32 along -x (k 9 / 13), 64 along +x (k 10 / 14), 128 along +y
+    * (k 11 / 15), 256 the whole square (k 0, 5, 6, 7), bits 9-10 the pieces' tone (0 light .. 2 dark); 0 none. Any floor (a road's too). Reads only (any thread).
+    */
+   public static int grassPieces(IsoGridSquare sq) {
+      IsoObject floor = sq == null ? null : sq.getFloor();
+      java.util.ArrayList<IsoSpriteInstance> att = floor == null ? null : floor.getAttachedAnimSprite();
+      if (att == null) {
+         return 0;
+      }
+      int bits = 0;
+      for (int i = 0; i < att.size(); i++) {
+         IsoSpriteInstance inst = att.get(i);
+         IsoSprite s = inst == null ? null : inst.parentSprite;
+         if (s == null || (of(s) & 15) != GRASS || s.name == null || !s.name.startsWith("blends_natural_01_")) {
+            continue;
+         }
+         int k = Integer.parseInt(s.name.substring(18)) % 16; // (of() already parsed it once; this runs per bake square with a piece only)
+         bits |= switch (k) {
+            case 1 -> 1;
+            case 2 -> 2;
+            case 3 -> 4;
+            case 4 -> 8;
+            case 8, 12 -> 16;
+            case 9, 13 -> 32;
+            case 10, 14 -> 64;
+            case 11, 15 -> 128;
+            default -> 256;
+         };
+         bits = bits & ~0x600 | Math.min((of(s) >> 4) & 15, 2) << 9;
+      }
+      return bits;
    }
 
    /** Surfaces for what presses into the ground (GroundState's cells, the tracks' rules): 0 none, then as named. */

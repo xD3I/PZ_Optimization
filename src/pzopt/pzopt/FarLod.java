@@ -108,7 +108,7 @@ public final class FarLod {
    static boolean blocked() {
       return CoreGl.active || ChunkAo.enabled() || Config.SUN_SHADOWS || Config.PIXEL_LIGHT || Config.VOXEL_LIGHT || Config.RELIEF || Ssr.active()
          || Config.FOLIAGE_SWAY || Config.GROUND_HEX_TILING || Config.GROUND_MACRO_PCT > 0 || Config.GROUND_HEIGHT_BLEND
-         || Config.GROUND_SCATTER || Config.GROUND_TRACKS || Config.GRASS_BLADES || !"stock".equals(Config.SPRITE_FILTER)
+         || Config.GROUND_SCATTER || Config.GROUND_TRACKS || Config.GRASS_REAL || !"stock".equals(Config.SPRITE_FILTER)
          || Config.BLOOD_WET || Config.GOD_RAYS || Config.MIRRORS;
    }
 

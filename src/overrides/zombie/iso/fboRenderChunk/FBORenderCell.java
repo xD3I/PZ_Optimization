@@ -2141,7 +2141,7 @@ public final class FBORenderCell {
       pzopt.CloudShadow.afterComposite(); // pzopt: cloudShadows, dev timing of the composite
       pzopt.GroundTracks.afterComposite(playerIndex); // pzopt: groundTracksLook=composite, the tracks over the picture's floors each frame
       pzopt.AmbientOcclusion.queue(playerIndex); // pzopt: ambient occlusion on the static world, before anything else is drawn over it
-      pzopt.GrassBlades.afterComposite(playerIndex); // pzopt: grass blades, grown over the composited ground (its colour at their roots), before pixelLight's pass and the characters
+      pzopt.GrassTrails.frame(playerIndex); // pzopt: rendered grass (grassReal): this frame's trail and cut stamps on the lawn
       pzopt.PixelLight.afterComposite(playerIndex); // pzopt: pixelLight, the per-pixel light pass (pass mode) and the dev dumps, before anything else is drawn over the static world
       pzopt.OccludedOutline.begin(playerIndex); // pzopt: occluded outlines, the characters and vehicles below mark the stencil
       pzopt.CapsuleShadow.queue(playerIndex); // pzopt: sunShadows, the characters' sun shadows onto the static world (they add themselves below)
@@ -5930,6 +5930,7 @@ public final class FBORenderCell {
       if (pzopt.ResumeShot.noTrees && object instanceof IsoTree) {
          return; // pzopt: resumeShot's exit capture (buildings): no trees
       }
+      if (pzopt.GrassReal.HIDE_TUFTS && pzopt.GrassReal.hideObject(object)) return; // pzopt: rendered grass (grassRealTufts), an erosion grass tuft is grown as blades instead of baked
       if (pzopt.GroundBake.OVERLAY_ON && pzopt.GroundBake.overlayBegin(object)) { // pzopt: ground and grass, a level-0 grass / plant object bakes with the ground variant's grass-object programs (GroundBake)
          try { // pzopt
             this.pzoptRenderMinusFloorInner(object); // pzopt

@@ -1076,6 +1076,12 @@ public final class Ssr {
    }
 
    /** The program bound through ShaderHelper (the game binds every program through it), else asked from GL. */
+   /** The program the sprite renderer has bound, or 0 when it does not know (never a glGet). */
+   static int boundProgramKnown() {
+      int p = BOUND != null ? (int)BOUND.get() : -1;
+      return Math.max(p, 0);
+   }
+
    static int boundProgram() {
       int p = BOUND != null ? (int)BOUND.get() : -1;
       return p > 0 ? p : GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);

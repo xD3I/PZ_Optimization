@@ -1,5 +1,8 @@
 # Grass with blades (2026-10-24)
 
+> Removed on 2026-12-22: rendered grass (`grassReal`, `docs/handoff-grass-real-2026-12-21.md`) replaced these blades. Kept as a record of the measurements;
+> `pzopt.GrassBlades`, the `grassBlade*` keys and `tools/GrassRig.java` are gone from the source.
+
 Feature 4 of the ground / grass proposal (`~/pzopt-wt/ground-proposal.html`, published as the "Ground and Grass Proposals"
 artifact). Branch `grass-blades` (agent grass-blades, coordinator session b8396cf2), merged into `ground-integ`. Key
 `grassBlades`, off by default, needs `foliageSway=true` (the grass mask comes from Sway's bake attachment).

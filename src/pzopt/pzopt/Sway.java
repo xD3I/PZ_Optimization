@@ -165,6 +165,27 @@ public final class Sway {
       return true;
    }
 
+   /**
+    * Game thread, a natural floor baking while rendered grass's carpet sways (GrassReal.CARPET_SWAY): the composite's
+    * leading-edge probes must run over the square (and as far as its blades can move), as over a plant.
+    */
+   public static void markCarpetFloor(IsoGridSquare sq) {
+      if (!frameOn || sq == null || DrawRecorder.onRecordingThread()) {
+         return;
+      }
+      FBORenderChunk rc = FBORenderChunkManager.instance.renderChunk;
+      if (rc == null || rc.chunk == null) {
+         return;
+      }
+      int ts = Core.tileScale;
+      float xRel = sq.x - rc.chunk.wx * 8;
+      float yRel = sq.y - rc.chunk.wy * 8;
+      float ground = (xRel + yRel) * (16 * ts) - sq.z * (96 * ts) + FBORenderChunkManager.instance.getYOffset() + 32 * ts;
+      float cx = (xRel - yRel) * (32 * ts) + FBORenderChunkManager.instance.getXOffset();
+      float r = AMP_MAX_PX * strengthNow() * 1.3F + 2F;
+      markRect(rc, cx - 32F * ts - r, ground - 64F * ts - 2F, cx + 32F * ts + r, ground + 2F);
+   }
+
    /** Stock's wind types: 1 sways the most (grass), 3 the least (stiff plants). */
    static float stiffOf(IsoSprite sprite) {
       return sprite.windType == 3 ? 0.35F : sprite.windType == 2 ? 0.65F : 1F;
@@ -182,37 +203,6 @@ public final class Sway {
          h = (tex.getHeightOrig() - tex.getOffsetY()) * (ts == 2 && tex.getHeightOrig() <= 128 && tex.getWidthOrig() <= 64 ? 2F : 1F);
       }
       return h > 4F ? h : 48F * ts;
-   }
-
-   /**
-    * Game thread (pzopt.GrassBlades' chunk grass cache): the sway of the plant on a ground square as {@link #begin} bakes it,
-    * for the blades growing there to move with it. The swaying grass object on the square (else a bush): bits 0-3 its phase
-    * (phaseOf), 4-7 its height in squares of z (32 x tile scale logical px) x 8 (1..15, 0 = no plant: the bits 0-3 are then
-    * the square's own phase), bits 8-9 its wind type's stiffness (0: 1, 1: 0.65, 2: 0.35), bit 10 a bush.
-    */
-   public static int plantCode(IsoGridSquare sq) {
-      IsoObject best = null;
-      IsoObject floor = sq.getFloor();
-      java.util.List<IsoObject> objs = sq.getObjects(); // 42.22: a List (PZArrayList is gone)
-      for (int i = 0, n = objs.size(); i < n; i++) {
-         IsoObject o = objs.get(i);
-         IsoSprite s = o == null || o == floor || o instanceof IsoTree ? null : o.getSprite();
-         if (s == null || !(s.moveWithWind || s.isBush)) {
-            continue;
-         }
-         if (best == null || best.getSprite().isBush && !s.isBush) {
-            best = o; // grass before a bush
-         }
-      }
-      if (best == null) {
-         return (int)phaseOf(sq.x, sq.y, 0);
-      }
-      IsoSprite s = best.getSprite();
-      int ts = Core.tileScale;
-      float hz = heightOf(s.getTextureForCurrentFrame(best.getDir(), best), ts) / (32F * ts);
-      int hq = Math.max(1, Math.min(15, Math.round(hz * 8F)));
-      int st = s.windType == 3 ? 2 : s.windType == 2 ? 1 : 0;
-      return (int)phaseOf(sq.x, sq.y, best.getObjectIndex()) | hq << 4 | st << 8 | (s.isBush ? 1 << 10 : 0);
    }
 
    // ---- the tile mask: which 16 x 16 texel tiles of a chunk texture a plant can reach (built while the bake populates)
@@ -410,6 +400,9 @@ public final class Sway {
          a = ShaderUniformSetter.uniform4f(l1, 0F, 0F, 0F, 0F);
          b = null;
          floorDraws++;
+         if (GrassReal.CARPET_SWAY) {
+            texd.c = TAG; // rendered grass: the carpet's blades write their own attributes (the floor's other texels stay rigid, depth exact)
+         }
       } else if (!objOn && CLEAN.contains(program)) {
          return uniforms; // the program's sway uniform already says "rigid"
       } else if (objOn) {
@@ -475,6 +468,10 @@ public final class Sway {
       int nPush;
       final float[] push = new float[MAX_PUSH * 4]; // u, v (modulo the gust period), radius (squares), strength
       final float[] pPh = new float[4];
+      // rendered grass's rolling waves on the composite's grass texels (grassRealFarWaves): logical px at weight 1 (0 = none),
+      // travelling phase, drift phase, zero-mean offset; the near field reads the same phases (one clock, no seam)
+      float waveX, wavePh, waveDr, waveZm;
+      float pWaveX, pWavePh, pWaveDr;
       int taps;
       int serial;
 
@@ -497,6 +494,7 @@ public final class Sway {
    private static double gustU, gustV;
    static final float GUST_PERIOD_SQ = 256F; // the gust field repeats every 256 squares (the shader's lattice: 32 cells of 8)
    static final float GUST_CELL_SQ = 8F;
+   static final double WAVE_SPEED = 3.4, WAVE_DRIFT = 0.21; // rad/s of the rolling waves (crests ~2 squares a second)
    private static float windSmooth = -1F;
    private static int invalidateFrames;
 
@@ -697,8 +695,17 @@ public final class Sway {
          f.gustFreq = 1F / GUST_CELL_SQ;
          f.flutter = 0.06F + 0.1F * wind;
          f.taps = Math.max(1, Math.min(4, Config.FOLIAGE_SWAY_TAPS));
+         // rendered grass's Tsushima waves on every swaying grass texel of the chunk textures (grassRealFarWaves): the near
+         // field's own expression (pzSwWv) at the same phases
+         f.pWaveX = pf != null && pf.on ? pf.waveX : 0F;
+         f.pWavePh = pf != null && pf.on ? pf.wavePh : (float)(t * WAVE_SPEED % (2.0 * Math.PI));
+         f.pWaveDr = pf != null && pf.on ? pf.waveDr : (float)(t * WAVE_DRIFT % (2.0 * Math.PI));
+         f.waveX = GrassReal.CARPET_SWAY && Config.GRASS_REAL_FAR_WAVES ? Config.GRASS_REAL_WAVES_PCT / 100F * AMP_MAX_PX * 0.9F * strength * dir : 0F;
+         f.wavePh = (float)(t * WAVE_SPEED % (2.0 * Math.PI));
+         f.waveDr = (float)(t * WAVE_DRIFT % (2.0 * Math.PI));
+         f.waveZm = Config.GRASS_REAL_WAVE_ZERO_MEAN ? 0.3125F : 0F;
          // upwind probes (logical px): where a plant's texel that lands on this pixel can come from
-         float reach = AMP_MAX_PX * 0.5F * strength * (f.lean + f.osc);
+         float reach = AMP_MAX_PX * 0.5F * strength * (f.lean + f.osc) + 0.5F * Math.abs(f.waveX) * (1F - f.waveZm);
          f.probe1 = reach * 0.25F;
          f.probe2 = reach * 0.55F;
          f.probe3 = reach;
@@ -802,6 +809,8 @@ public final class Sway {
       // texture space -> world: u = x - y = mu.x * s + mu.y, v = x + y - 6z = mv.x * t + mv.y (modulo the gust period), and
       // uv per logical px (the composite's displacement is in the chunk texture's own space: no viewport read back)
       float muA, muB, mvA, mvB, uvX, uvY;
+      int wx, wy; // its chunk (the lawn's trails)
+      boolean ground; // the texture holds level 0
    }
 
    /** Render thread: the texture-space mapping of render chunk {@code rc}'s texture (its chunk, levels and zoom regime). */
@@ -809,6 +818,9 @@ public final class Sway {
       if (rc.chunk == null) {
          return;
       }
+      a.wx = rc.chunk.wx;
+      a.wy = rc.chunk.wy;
+      a.ground = rc.getMinLevel() <= 0 && rc.getTopLevel() >= 0;
       int ts = Core.tileScale;
       float s = rc.highRes ? 2F : 1F;
       float goX = rc.w / 2F; // FBORenderChunkManager.beginRenderChunkLevel's xoff / yoff for this texture
@@ -1430,7 +1442,7 @@ public final class Sway {
 
    static Frame renderFrame;
    static int frameSerial;
-   private static final String[] UNIFORMS = {"pzSwOn", "pzSwAux", "pzSwMap", "pzSwWind", "pzSwPh", "pzSwGust", "pzSwPx", "pzSwGustTex", "pzSwMask", "pzSwPrevW", "pzSwPrevPh", "pzSwMvK", "pzSwPush", "pzSwPushN", "pzSwMvImg", "pzSwEpoch", "pzSwMvTile"};
+   private static final String[] UNIFORMS = {"pzSwOn", "pzSwAux", "pzSwMap", "pzSwWind", "pzSwPh", "pzSwGust", "pzSwPx", "pzSwGustTex", "pzSwMask", "pzSwPrevW", "pzSwPrevPh", "pzSwMvK", "pzSwPush", "pzSwPushN", "pzSwMvImg", "pzSwEpoch", "pzSwMvTile", "pzSwWave", "pzSwWaveP", "pzSwLawnOn", "pzSwTrail", "pzSwTr"};
    private static final HashMap<Integer, int[]> LOCATIONS = new HashMap<>();
    private static final HashMap<Integer, Integer> APPLIED = new HashMap<>();
    private static final HashMap<Integer, Integer> LAST_TEX = new HashMap<>();
@@ -1440,6 +1452,24 @@ public final class Sway {
    public static long compositeDraws, compositeSwayDraws;
    private static float lastProbe1, lastProbe2, lastProbe3;
    private static final java.nio.FloatBuffer PUSH_BUF = BufferUtils.createFloatBuffer(MAX_PUSH * 4);
+
+   static long trailDraws;
+
+   /** Render thread: this chunk's part of the trail map, or none (the lawn's lookup then leaves the trails out). */
+   private static void trailUniform(int loc, Aux a) {
+      float now = GrassTrails.now, tk = GrassTrails.trailK, ck = GrassTrails.cutK;
+      float[] c = a.ground && GrassTrails.ready() ? GrassTrails.CHUNKS.get(GrassTrails.key(a.wx, a.wy)) : null;
+      if (c == null || (now - c[0]) * tk >= 1F && (now - c[1]) * ck >= 1F || tk == 0F && ck == 0F) {
+         GL20.glUniform4f(loc, -1F, 0F, 0F, 0F);
+         return;
+      }
+      GL13.glActiveTexture(GL13.GL_TEXTURE0 + TRAIL_UNIT);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, GrassTrails.tex);
+      GL13.glActiveTexture(GL13.GL_TEXTURE0);
+      // (the stamp's key: the high bits of the half square; 16 half squares a chunk, so one key a chunk)
+      GL20.glUniform4f(loc, now, tk, ck, (a.wx * 16 >> 8 & 255) + 256F * (a.wy * 16 >> 8 & 255));
+      trailDraws++;
+   }
 
    /** Render thread, ChunkRenderShader.startRenderThread: this frame's wind and this chunk texture's sway attributes. */
    public static void chunkDraw(Shader shader, TextureDraw texd) {
@@ -1490,7 +1520,19 @@ public final class Sway {
             GL20.glUniform4f(l[3], f.amp, f.lean, f.dirX, f.osc);
             GL20.glUniform4f(l[4], f.ph[0], f.ph[1], f.ph[2], f.ph[3]);
             GL20.glUniform4f(l[5], f.gustU, f.gustV, f.gustFreq, f.flutter);
+            if (l[17] >= 0) {
+               GL20.glUniform4f(l[17], f.waveX, f.wavePh, f.waveDr, f.waveZm);
+            }
+            if (l[19] >= 0) {
+               GL20.glUniform1f(l[19], GrassReal.CARPET_SWAY ? 1F : 0F);
+            }
+            if (l[20] >= 0) {
+               GL20.glUniform1i(l[20], TRAIL_UNIT);
+            }
             if (l[9] >= 0) {
+               if (l[18] >= 0) {
+                  GL20.glUniform4f(l[18], f.pWaveX, f.pWavePh, f.pWaveDr, 0F);
+               }
                GL20.glUniform4f(l[9], f.pLean, f.pOsc, f.pGustU, f.pGustV);
                GL20.glUniform4f(l[10], f.pPh[0], f.pPh[1], f.pPh[2], f.pPh[3]);
                // render px per logical px (the upscaler's scale over the zoom), DLSS's motion sign
@@ -1570,6 +1612,9 @@ public final class Sway {
          GL20.glUniform4f(l[0], 1F, a.uvX, a.uvY, texelsPerPx > 1F ? (float)(Math.log(texelsPerPx) / Math.log(2.0)) : 0F);
          GL20.glUniform4f(l[2], a.muA, a.muB, a.mvA, a.mvB);
          GL20.glUniform4f(l[6], (float)a.h / a.w, lastProbe1, lastProbe2, lastProbe3);
+         if (l[21] >= 0) {
+            trailUniform(l[21], a);
+         }
          compositeSwayDraws++;
       } else {
          GL20.glUniform4f(l[0], 0F, 0F, 0F, 1F);
@@ -1961,8 +2006,14 @@ public final class Sway {
       String block = String.join("\n",
          "uniform vec4 pzSwObj;", // x: amplitude (of AMP_MAX_PX) at the top, y: phase 0..15, z: class, w: 1 = plant, 2 = rigid (sway on), 0 = sway off
          "uniform vec4 pzSwObj2;", // x: ground row (logical px), y: plant height (logical px), z: texture px per logical px, w: flip (FBO height) or 0
+         // a texel that sets its own attribute (rendered grass: the carpet's blades, pzopt.GrassReal): weight step 0..63 and
+         // phase 0..15, class grass; -1 = the draw's own (the variant's texel function runs before the outputs are written)
+         "#define PZ_SW_TEX 1",
+         "float pzSwTexQ = -1.0;",
+         "float pzSwTexPh = 0.0;",
          // this texel's weight step (0..63): the plant's height here ^1.5 (bends like a cantilever: the base stays, the top moves)
          "float pzSwQ() {",
+         "   if (pzSwTexQ >= 0.0) return pzSwTexQ;",
          "   if (pzSwObj.w < 0.5 || pzSwObj.w > 1.5) return 0.0;",
          "   float fy = pzSwObj2.w > 0.0 ? pzSwObj2.w - gl_FragCoord.y : gl_FragCoord.y;",
          "   float h = clamp((pzSwObj2.x - fy / pzSwObj2.z) / max(pzSwObj2.y, 1.0), 0.0, 1.0);",
@@ -1970,7 +2021,7 @@ public final class Sway {
          "}",
          // the depth as DEPTH16 will hold it, its lowest bit the flag the composite tests for free: 1 = a texel that sways
          "float pzSwDepth(float d) {",
-         "   if (pzSwObj.w < 0.5) return d;",
+         "   if (pzSwObj.w < 0.5 && pzSwTexQ < 0.5) return d;",
          "   float d16 = floor(clamp(d, 0.0, 1.0) * 65535.0 + 0.5);",
          "   d16 = min(d16 - mod(d16, 2.0) + (pzSwQ() > 0.5 ? 1.0 : 0.0), 65534.0);",
          "   return d16 / 65535.0;",
@@ -1980,6 +2031,7 @@ public final class Sway {
          "   float db = d16 - 16.0 * floor(d16 / 16.0);",
          "   float q = pzSwQ();",
          "   if (q < 0.5) return vec4(0.0, db / 255.0, 0.0, 1.0);",
+         "   if (pzSwTexQ >= 0.0) return vec4(q * 4.0 / 255.0, (pzSwTexPh * 16.0 + db) / 255.0, 0.0, 1.0);",
          "   return vec4((q * 4.0 + pzSwObj.z) / 255.0, (pzSwObj.y * 16.0 + db) / 255.0, 0.0, 1.0);",
          "}");
       String c = beforeMain(code, block);
@@ -2122,7 +2174,7 @@ public final class Sway {
             // pixelLight's twin (swayLightUndisplaced): only the colour and the depth come from the moved texel; its light
             // taps keep the pixel's own texel (light is smooth), so they need not wait for the sway lookup
             ? c.replaceAll("\\b(texture2D|texture)\\(\\s*(DIFFUSE|DEPTH)\\s*,\\s*texCoord\\b", "$1($2, pzSwT")
-            : c.replaceAll("\\btexCoord\\b", "pzSwT")).replace("@@PZSW_DECL@@", decl + "\nvec2 pzSwT;\nvec2 pzSwMv = vec2(0.0);\nfloat pzSwLod;\n" + (Config.SWAY_TWIN_ALL
+            : c.replaceAll("\\btexCoord\\b", "pzSwT")).replace("@@PZSW_DECL@@", decl + "\nvec2 pzSwT;\n" + (LAWN_FORWARD ? "vec2 pzSwT2 = vec2(0.0);\nfloat pzSwFr = 0.0; float pzSwFlat = 0.0;\n" : "") + "vec2 pzSwMv = vec2(0.0);\nfloat pzSwLod;\n" + (Config.SWAY_TWIN_ALL
             // (swayTwinAll: a texture without attributes keeps the implicit level; a uniform branch, derivatives stay valid)
             ? "uniform vec4 pzSwOn;\nvec4 pzSwFetch(sampler2D s, vec2 uv) { if (pzSwOn.x < 0.5) return " + (glslVersion(code) >= 130 ? "texture" : "texture2D") + "(s, uv); return " + tex0 + "(s, uv, pzSwLod); }"
             : Config.SWAY_PREFETCH
@@ -2144,6 +2196,18 @@ public final class Sway {
       L.accept("uniform vec4 pzSwPh;"); // the classes' oscillator phases (grass, bush, -, tree)
       L.accept("uniform vec4 pzSwGust;"); // x, y: the gust field's drift (cells), z: cells per square, w: leaf flutter
       L.accept("uniform vec4 pzSwPx;"); // x: the texture's height / width, y, z, w: upwind probes (logical px)
+      // rendered grass's rolling waves (grassRealFarWaves; Frame.waveX): x px at weight 1 (0: none), y travelling phase, z drift,
+      // w zero-mean offset; the wave at the pixel's world point, added to every grass texel's displacement
+      L.accept("uniform vec4 pzSwWave;");
+      L.accept("float pzSwWv(vec2 wp, vec3 W) {");
+      L.accept("   if (W.x == 0.0) return 0.0;");
+      L.accept("   float x = wp.x * pzSwWind.z;");
+      L.accept("   float ph = x * 0.78539816 - W.y + 0.9 * sin(wp.y * 0.12271846 + W.z) + 0.45 * sin(wp.y * 0.29452431 - x * 0.09817477);");
+      L.accept("   float w = 0.5 + 0.5 * sin(ph);");
+      L.accept("   return (w * w * w - pzSwWave.w) * W.x;");
+      L.accept("}");
+      if (LAWN_FORWARD) L.accept("uniform float pzSwLawnOn;"); // 1: grass texels are the rendered lawn's blades (pzSwLawn)
+      L.accept("float pzSwWvNow = 0.0;"); // this pixel's wave (pzSway, once per pixel)
       if (view) L.accept("vec4 pzSwTint = vec4(0.0);");
       // (weight 0..1, class 0..3, phase 0..1) of an attribute texel
       L.accept("vec3 pzSwDec(vec2 rg) { float q = floor(rg.r * 255.0 + 0.5); float w = floor(q / 4.0); return vec3(w / 63.0, q - 4.0 * w, floor(floor(rg.g * 255.0 + 0.5) / 16.0) / 16.0); }");
@@ -2153,11 +2217,12 @@ public final class Sway {
          L.accept("   float e = abs((d16 - 16.0 * floor(d16 / 16.0)) - (g - 16.0 * floor(g / 16.0))); return e < 1.5 || e > 14.5; }");
       }
       // displacement (logical px, x right, y down) of a texel with attribute a; g: the gust at the pixel (computed once)
-      L.accept("vec2 pzSwDk(vec3 a, float g, vec2 wp, vec2 lo, vec4 phs) {"); // lo: lean, oscillation
+      L.accept("vec2 pzSwDk(vec3 a, float g, vec2 wp, vec2 lo, vec4 phs, float wv) {"); // lo: lean, oscillation; wv: the wave at weight 1
       L.accept("   float amp = a.x * " + AMP_MAX_PX + " * pzSwWind.x;");
       L.accept("   float ph = (a.y < 0.5 ? phs.x : (a.y < 1.5 ? phs.y : (a.y < 2.5 ? phs.z : phs.w))) + a.z * 6.2831853;");
       L.accept("   float x = amp * pzSwWind.z * (lo.x * (0.3 + 0.7 * g) + lo.y * (0.45 + 0.55 * g) * sin(ph + g * 2.5));");
       L.accept("   if (a.y > 0.5) x += amp * pzSwGust.w * (0.3 + g) * sin(ph * 2.7 + a.z * 11.0 + dot(wp, vec2(1.7, 0.9)));"); // leaves flutter
+      L.accept("   else x += a.x * wv;"); // grass: the rolling waves (0 unless rendered grass's far waves are on)
       L.accept("   return vec2(x, 0.08 * abs(x));");
       L.accept("}");
       if (Config.SWAY_PUSH) {
@@ -2186,9 +2251,9 @@ public final class Sway {
          L.accept("   }");
          L.accept("   return x;");
          L.accept("}");
-         L.accept("vec2 pzSwD(vec3 a, float g, vec2 wp) { vec2 d = pzSwDk(a, g, wp, pzSwWind.yw, pzSwPh); float px = pzSwPushN > 0.5 ? a.x * " + AMP_MAX_PX + " * 0.9 * pzSwPushX(wp) : 0.0; return d + vec2(px, 0.1 * abs(px)); }");
+         L.accept("vec2 pzSwD(vec3 a, float g, vec2 wp) { vec2 d = pzSwDk(a, g, wp, pzSwWind.yw, pzSwPh, pzSwWvNow); float px = pzSwPushN > 0.5 ? a.x * " + AMP_MAX_PX + " * 0.9 * pzSwPushX(wp) : 0.0; return d + vec2(px, 0.1 * abs(px)); }");
       } else {
-         L.accept("vec2 pzSwD(vec3 a, float g, vec2 wp) { return pzSwDk(a, g, wp, pzSwWind.yw, pzSwPh); }");
+         L.accept("vec2 pzSwD(vec3 a, float g, vec2 wp) { return pzSwDk(a, g, wp, pzSwWind.yw, pzSwPh, pzSwWvNow); }");
       }
       boolean mv = mvShape();
       boolean mvImg = mv && mvImage();
@@ -2200,11 +2265,127 @@ public final class Sway {
       if (mv) {
          L.accept("uniform vec4 pzSwPrevW;"); // the previous frame's lean, oscillation, gust drift
          L.accept("uniform vec4 pzSwPrevPh;");
+         L.accept("uniform vec4 pzSwWaveP;"); // the previous frame's wave: x, y, z as pzSwWave
          L.accept("uniform vec4 pzSwMvK;"); // x: render px per logical px, y: DLSS's motion sign
       }
       L.accept("vec2 pzSwUv(vec2 d) { return d * pzSwOn.yz; }"); // logical px (y down) -> uv (texture rows follow logical rows)
       // the colour fetch at the displaced texel with the undisplaced mip level (a displacement jump at a plant's edge must
       // not pick a coarse mip); one fetch (a ternary between two texture calls is flattened: both ran)
+      if (LAWN_FORWARD) {
+         // a lawn's pixel, forward: a blade's point of weight w and clump phase z stands w * (C.x + C.y sin(phase)) px off its rest
+         // (the very sum pzSwD makes, linear in the weight). The texels up to that far upwind are asked, the farthest first (the
+         // blades' tips, in front of what stands behind them): one whose own displacement ends on this pixel is what shows
+         // here. None: this pixel's own texel while it has not moved off, else the least moving one met (the lawn's ground).
+         if (LAWN_TRAILS) {
+            // a trodden or cut lawn (LawnTrails.CHUNKS: only the draws of such a chunk come in here). A trodden blade lies along the walker's
+            // heading, a cut one is short: both are moves of its points linear in the weight again (a point of weight w stands ~HW w squares
+            // high), so the same search runs along that move's direction. The map's texel is half a square: four of them blended.
+            L.accept("uniform sampler2D pzSwTrail;");
+            L.accept("uniform vec4 pzSwTr;"); // now (s; < 0 none), 1 / trail recovery, 1 / regrow, the chunk's key in the map
+            L.accept("vec4 pzSwTrAt(vec2 h) {"); // xy: heading x flattening, z: flattening, w: cut (1 = whole blade)
+            L.accept("   vec2 b = h - 0.5, i = floor(b), f = b - i; vec4 r = vec4(0.0);");
+            L.accept("   for (int k = 0; k < 4; k++) {");
+            L.accept("      vec2 o = vec2(k == 1 || k == 3 ? 1.0 : 0.0, k >= 2 ? 1.0 : 0.0);");
+            L.accept("      vec4 m = " + lod + "(pzSwTrail, (i + o + 0.5) / 256.0, 0.0);");
+            L.accept("      float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y), c = 1.0;");
+            L.accept("      if (m.z == pzSwTr.w) {");
+            L.accept("         float a = pzSwTr.x - m.x, ca = pzSwTr.x - m.y;");
+            L.accept("         if (pzSwTr.y > 0.0 && a >= 0.0) { float q = clamp(1.0 - a * pzSwTr.y, 0.0, 1.0); q *= sqrt(q) * w; r.xyz += vec3(cos(m.w), sin(m.w), 1.0) * q; }");
+            L.accept("         if (pzSwTr.z > 0.0 && ca >= 0.0) c = mix(0.2, 1.0, clamp(ca * pzSwTr.z, 0.0, 1.0));");
+            L.accept("      }");
+            L.accept("      r.w += w * c;");
+            L.accept("   }");
+            L.accept("   return r;");
+            L.accept("}");
+         }
+         L.accept("vec3 pzSwLawn(vec3 a0, float g, vec2 wp) {"); // xy: the texel's uv, z: its weight
+         L.accept("   float A = " + AMP_MAX_PX + " * pzSwWind.x * pzSwWind.z;");
+         L.accept("   float c1 = A * pzSwWind.y * (0.3 + 0.7 * g) + pzSwWvNow" + (Config.SWAY_PUSH ? " + (pzSwPushN > 0.5 ? " + AMP_MAX_PX + " * 0.9 * pzSwPushX(wp) : 0.0)" : "") + ";");
+         L.accept("   float c2 = A * pzSwWind.w * (0.45 + 0.55 * g), pg = pzSwPh.x + g * 2.5;");
+         if (Config.DEV_SWAY_LAWN_GAIN_PCT != 100) L.accept("   c1 *= " + (Config.DEV_SWAY_LAWN_GAIN_PCT / 100F) + "; c2 *= " + (Config.DEV_SWAY_LAWN_GAIN_PCT / 100F) + ";");
+         if (LAWN_TRAILS) {
+            float hw = 0.9F, ts = Core.tileScale; // squares of height a unit of weight stands for
+            L.accept("   if (pzSwTr.x >= 0.0) {");
+            L.accept("      vec4 tr = pzSwTrAt(vec2(wp.y + wp.x, wp.y - wp.x));");
+            L.accept("      if (tr.z > 0.02 || tr.w < 0.98) {");
+            L.accept("         pzSwFlat = min(tr.z, 1.0);");
+            L.accept("         vec2 K = vec2((tr.x - tr.y) * " + 32F * ts + ", (tr.x + tr.y) * " + 16F * ts + ") * " + 0.92F * hw + ";");
+            L.accept("         K *= tr.w; K.y += " + 2F * hw * 16F * ts + " * (1.0 - (1.0 - 0.7 * pzSwFlat) * tr.w);"); // down: lying, or cut short
+            L.accept("         K.x += (1.0 - pzSwFlat) * tr.w * c1; float o2 = (1.0 - pzSwFlat) * tr.w * c2;");
+            L.accept("         float kl = max(length(K), 0.001); vec2 e = K / kl; o2 *= e.x;");
+            L.accept("         vec3 b2 = vec3(texCoord, a0.x * kl <= 0.5 ? -1.0 : a0.x);");
+            L.accept("         bool bare = a0.x < 1.5 / 63.0 && a0.z > 0.9; if (bare) b2.z = -1.0;"); // the texel shown is a path's, a road's (GrassRaster: weight 1, phase 15): no blade lies there
+            L.accept("         for (float d = min(floor(kl * 0.5 + 0.5), 24.0); d > 0.0; d -= 1.0) {");
+            L.accept("            vec2 q = texCoord - pzSwUv(e * d);");
+            L.accept("            vec3 a = pzSwDec(" + lod + "(pzSwAux, q, 0.0).rg);");
+            L.accept("            if (a.x <= 0.0 || a.y > 0.5) continue;");
+            L.accept("            bool ba = a.x < 1.5 / 63.0 && a.z > 0.9;"); // (bare ground does not lie down: at weight 1 the trail's move is over a px, it landed here as a blade)
+            L.accept("            float x = a.x * (kl + o2 * sin(pg + a.z * 6.2831853));");
+            L.accept("            if (!ba && abs(x - d) <= 0.5) { float n = floor(x); pzSwFr = " + LAWN_FR.replace("X", "(x - n)") + "; pzSwT2 = texCoord - pzSwUv(e * (n + 1.0)); return vec3(texCoord - pzSwUv(e * n), a.x); }");
+            L.accept("            if (a.x < b2.z) { b2 = vec3(q, a.x); bare = ba; }");
+            L.accept("         }");
+            L.accept("         if (bare) pzSwFlat = 0.0;");
+            L.accept("         return b2;");
+            L.accept("      }");
+            L.accept("   }");
+         }
+         L.accept("   float e = abs(c2), hi = c1 + e, lo = c1 - e;");
+         L.accept("   float s = hi + lo >= 0.0 ? 1.0 : -1.0;");
+         L.accept("   float far = min(floor(max(s * hi, s * lo) * " + LAWN_WMAX + " + 0.5), " + FWD_STEPS + ".0), near = -min(floor(max(-s * hi, -s * lo) * " + LAWN_WMAX + " + 0.5), 3.0);");
+         L.accept("   float own = a0.x * (c1 + c2 * sin(pg + a0.z * 6.2831853));");
+         // (a blade moves by fractions of a pixel: the colour between the two texels it falls on, pzSwFr of the way)
+         L.accept("   vec3 best = vec3(texCoord, abs(own) <= 0.5 ? -1.0 : a0.x);");
+         L.accept("   float fr0 = best.z < 0.0 && a0.x > 1.5 / 63.0 ? abs(own) : 0.0;");
+         L.accept("   if (fr0 > 0.0) pzSwT2 = texCoord - pzSwUv(vec2(own < 0.0 ? -1.0 : 1.0, 0.0));");
+         boolean fill = Config.DEV_SWAY_LAWN_FILL > 0;
+         if (fill) L.accept("   vec3 nb = vec3(0.0); float ne = " + (0.5F + Config.DEV_SWAY_LAWN_FILL / 10F) + ";"); // no blade lands here: the one that lands nearest fills the gap (the ground showed through as specks)
+         boolean gather = Config.DEV_SWAY_LAWN_GATHER && !fill && code.contains("textureGather(");
+         if (gather) {
+            // the same search, two steps a lookup: textureGather brings the weights of the 2 x 2 texels that hold both steps' texels; the phase
+            // (a lookup and a sine) is asked only of a blade whose weight can bring it here at some phase
+            L.accept("   float hs = max(s * hi, s * lo), ls = min(s * hi, s * lo);");
+            L.accept("   vec2 ts = vec2(textureSize(pzSwAux, 0)), p0 = texCoord * ts, st = pzSwUv(vec2(s, 0.08)) * ts;");
+            L.accept("   for (float d = far; d >= 1.0; d -= 2.0) {");
+            L.accept("      vec2 i0 = floor(p0 - st * d), i1 = floor(p0 - st * (d - 1.0)), b = min(i0, i1);");
+            L.accept("      vec4 r = textureGather(pzSwAux, (b + 1.0) / ts, 0);"); // x: (0, 1), y: (1, 1), z: (1, 0), w: (0, 0)
+            L.accept("      i0 -= b; i1 -= b;");
+            L.accept("      vec2 rr = vec2(i0.y > 0.5 ? (i0.x > 0.5 ? r.y : r.x) : (i0.x > 0.5 ? r.z : r.w), i1.y > 0.5 ? (i1.x > 0.5 ? r.y : r.x) : (i1.x > 0.5 ? r.z : r.w));");
+            L.accept("      vec2 qv = floor(rr * 255.0 + 0.5), wv = floor(qv * 0.25); qv -= 4.0 * wv; wv /= 63.0;");
+            for (int k = 0; k < 2; k++) {
+               String c0 = k == 0 ? "x" : "y", dd = k == 0 ? "d" : "(d - 1.0)";
+               L.accept("      if (" + (k == 0 ? "" : "d > 1.5 && ") + "wv." + c0 + " > 0.0 && qv." + c0 + " < 0.5) {");
+               L.accept("         vec2 q = texCoord - pzSwUv(vec2(s * " + dd + ", 0.08 * " + dd + "));");
+               L.accept("         if (wv." + c0 + " * hs >= " + dd + " - 0.51 && wv." + c0 + " * ls <= " + dd + " + 0.51) {");
+               L.accept("            float x = s * wv." + c0 + " * (c1 + c2 * sin(pg + pzSwDec(" + lod + "(pzSwAux, q, 0.0).rg).z * 6.2831853));");
+               L.accept("            if (abs(x - " + dd + ") <= 0.5) {");
+               L.accept("               float n = floor(x); pzSwFr = " + LAWN_FR.replace("X", "(x - n)") + "; pzSwT2 = texCoord - pzSwUv(vec2(s * (n + 1.0), 0.08 * " + dd + "));");
+               L.accept("               return vec3(texCoord - pzSwUv(vec2(s * n, 0.08 * " + dd + ")), wv." + c0 + ");");
+               L.accept("            }");
+               L.accept("         }");
+               L.accept("         if (wv." + c0 + " < best.z) best = vec3(q, wv." + c0 + ");");
+               L.accept("      }");
+            }
+            L.accept("   }");
+            L.accept("   far = 0.0;"); // (what is left: the pixel's own texel and the few steps downwind)
+         }
+         L.accept("   for (float d = far; d >= near; d -= 1.0) {");
+         L.accept("      if (d == 0.0) { if (best.z < 0.0) break; continue; }");
+         L.accept("      vec2 q = texCoord - pzSwUv(vec2(s * d, 0.08 * abs(d)));");
+         L.accept("      vec3 a = pzSwDec(" + lod + "(pzSwAux, q, 0.0).rg);");
+         L.accept("      if (a.x <= 0.0 || a.y > 0.5) continue;");
+         L.accept("      float x = s * a.x * (c1 + c2 * sin(pg + a.z * 6.2831853));");
+         L.accept("      if (abs(x - d) <= 0.5) {");
+         L.accept("         float n = floor(x); pzSwFr = " + LAWN_FR.replace("X", "(x - n)") + "; pzSwT2 = texCoord - pzSwUv(vec2(s * (n + 1.0), 0.08 * abs(d)));");
+         L.accept("         return vec3(texCoord - pzSwUv(vec2(s * n, 0.08 * abs(d))), a.x);");
+         L.accept("      }");
+         if (fill) L.accept("      float er = abs(x - d); if (er < ne) { ne = er; nb = vec3(q, a.x); }");
+         L.accept("      if (a.x < best.z) best = vec3(q, a.x);");
+         L.accept("   }");
+         if (fill) L.accept("   if (best.z >= 0.0 && nb.z > 0.0) return nb;");
+         L.accept("   if (best.z < 0.0) pzSwFr = " + LAWN_FR.replace("X", "fr0") + ";");
+         L.accept("   return best;");
+         L.accept("}");
+      }
       L.accept("void pzSway() {");
       L.accept("   pzSwT = texCoord;");
       // the chunk quad is affine: its mip level is one number per draw (set with the texture), no derivatives per fragment
@@ -2221,6 +2402,8 @@ public final class Sway {
       // anything else leaves at once, with one texel fetch the stock shader makes too (a cache hit for its own fetch)
       L.accept("   float d16 = floor(" + (prefetch ? "pzSwZ0" : tex + "(DEPTH, texCoord)") + ".r * 65535.0 + 0.5);");
       L.accept("   bool fl = d16 < 65534.5 && d16 - 2.0 * floor(d16 * 0.5) > 0.5;");
+      // devSwayView=2: the raw inputs of every texel: red the depth's flag bit, green the attribute's weight, blue 0.4 = this program ran
+      if (Config.DEV_SWAY_VIEW == 2) L.accept("   pzSwTint = vec4(fl ? 1.0 : 0.0, " + lod + "(pzSwAux, texCoord, 0.0).r, 0.4, 1.4); if (pzSwOn.w > -1.0) return;");
       if (taps < 2) L.accept("   if (!fl) return;");
       if (taps >= 2 && mask) L.accept("   if (!fl && " + tex + "(pzSwMask, texCoord).r < 0.5) return;"); // no plant can reach this tile
       if (Config.SWAY_AUX_EAGER) {
@@ -2236,7 +2419,9 @@ public final class Sway {
       if (view) L.accept("   pzSwTint = vec4(ok0 ? 0.3 + 0.7 * a0.x : 0.0, 0.0, a0.y > 2.5 ? 0.6 : 0.0, a0.x > 0.0 && !ok0 ? 1.0 : 0.6);");
       L.accept("   vec2 wp = vec2(pzSwMap.x * texCoord.x + pzSwMap.y, pzSwMap.z * texCoord.y + pzSwMap.w);");
       L.accept("   float g = " + gustExpr(noGust, lod, "pzSwGust.xy") + ";");
+      L.accept("   pzSwWvNow = pzSwWv(wp, pzSwWave.xyz);");
       L.accept("   if (ok0) {");
+      if (LAWN_FORWARD) L.accept("      vec3 fw; bool lawn = a0.y < 0.5 && pzSwLawnOn > 0.5; if (lawn) fw = pzSwLawn(a0, g, wp);");
       // inside a plant: s = p - D(s), two steps from s = p
       L.accept("      vec2 t1 = texCoord - pzSwUv(pzSwD(a0, g, wp));");
       if (oneStep) {
@@ -2244,8 +2429,9 @@ public final class Sway {
          if (prefetch) L.accept("      pzSwMoved = true;");
          if (mv) L.accept("      vec3 am = a0;");
       } else {
+         if (LAWN_FORWARD) L.accept("      if (lawn) t1 = fw.xy;");
          L.accept("      vec3 a1 = pzSwDec(" + lod + "(pzSwAux, t1, 0.0).rg);");
-         L.accept("      pzSwT = a1.x > 0.0 ? texCoord - pzSwUv(pzSwD(a1, g, wp)) : t1;");
+         L.accept("      pzSwT = " + (LAWN_FORWARD ? "lawn ? t1 : " : "") + "a1.x > 0.0 ? texCoord - pzSwUv(pzSwD(a1, g, wp)) : t1;");
          if (prefetch) L.accept("      pzSwMoved = true;");
          if (mv) L.accept("      vec3 am = a1.x > 0.0 ? a1 : a0;");
       }
@@ -2258,7 +2444,7 @@ public final class Sway {
          L.accept("         bool pl = ds - 2.0 * floor(ds * 0.5) > 0.5;");
          L.accept("         if (pl) { vec2 rs = " + lod + "(pzSwAux, pzSwT, 0.0).rg; float gs = floor(rs.g * 255.0 + 0.5); pl = rs.r >= 0.5 / 255.0 && abs((ds - 16.0 * floor(ds / 16.0)) - (gs - 16.0 * floor(gs / 16.0))) < 0.5; }");
          L.accept("         if (!pl) {");
-         L.accept("            pzSwT = texCoord;");
+         L.accept("            pzSwT = texCoord;" + (LAWN_FORWARD ? " pzSwFr = 0.0;" : ""));
          if (prefetch) L.accept("            pzSwMoved = false;");
          if (view) L.accept("            pzSwTint = vec4(1.0, 0.0, 1.0, 0.8);");
          L.accept("            return;");
@@ -2268,7 +2454,8 @@ public final class Sway {
       if (mv && (Config.DEV_SWAY_SKIP & 32) == 0) { // (dev 32: the output written as zero, no motion math: export cost alone)
          // where this texel was a frame ago, relative to where it is now, in render px (y up): DLSS's motion
          L.accept("      float gp = " + gustExpr(noGust, lod, "pzSwPrevW.zw") + ";");
-         L.accept("      vec2 dl = pzSwDk(am, gp, wp, pzSwPrevW.xy, pzSwPrevPh) - pzSwD(am, g, wp);");
+         L.accept("      vec2 dl = pzSwDk(am, gp, wp, pzSwPrevW.xy, pzSwPrevPh, pzSwWv(wp, pzSwWaveP.xyz)) - pzSwD(am, g, wp);");
+         if (LAWN_TRAILS) L.accept("      dl *= 1.0 - pzSwFlat;");
          L.accept("      pzSwMv = vec2(dl.x, -dl.y) * pzSwMvK.x * pzSwMvK.y / " + MV_RANGE + ";");
       }
       if (mvImg) {
@@ -2278,6 +2465,10 @@ public final class Sway {
          L.accept("      imageStore(pzSwMvImg, ivec2(gl_FragCoord.xy), uvec4((e << 22u) | (mq.x << 11u) | mq.y));");
          L.accept("      imageStore(pzSwMvTile, ivec2(gl_FragCoord.xy) >> 4, uvec4(e));");
       }
+      // devSwayView=3 / 4: yes / no colours (small values drown in the lit, graded picture). 3: red the wind's push at weight 1 is over 4 px,
+      // green this pixel shows a texel over 1 px away, blue over 3 px away. 4: the texel's weight over 3 / 63, 9 / 63, 20 / 63
+      if (Config.DEV_SWAY_VIEW == 3) L.accept("      { float kd = abs(pzSwD(vec3(1.0, 0.0, a0.z), g, wp).x), md = length((texCoord - pzSwT) / pzSwOn.yz); pzSwTint = vec4(kd > 4.0 ? 1.0 : 0.0, md > 1.0 ? 1.0 : 0.0, md > 3.0 ? 1.0 : 0.0, 1.43); }");
+      if (Config.DEV_SWAY_VIEW == 4) L.accept("      pzSwTint = vec4(a0.x > 3.5 / 63.0 ? 1.0 : 0.0, a0.x > 9.5 / 63.0 ? 1.0 : 0.0, a0.x > 20.5 / 63.0 ? 1.0 : 0.0, 1.43);");
       L.accept("      return;");
       L.accept("   }");
       if (taps >= 2) {
@@ -2309,6 +2500,15 @@ public final class Sway {
       if (c == null) {
          return null;
       }
+      if (LAWN_FORWARD) {
+         String c1 = c.replaceFirst("(\\bc\\s*=\\s*\\w+\\(\\s*DIFFUSE\\s*,\\s*pzSwT(?:\\.st)?\\s*(?:,\\s*[\\w.]+\\s*)?\\)\\s*;)", "$1\n   if (pzSwFr > 0.0) c = mix(c, " + lod + "(DIFFUSE, pzSwT2, pzSwLod), pzSwFr);"
+            + (LAWN_TRAILS ? "\n   c.rgb *= 1.0 + " + (Config.DEV_GRASS_TRAIL_TINT_PCT / 100F) + " * pzSwFlat;" : "")); // (blades lying flat show their lit sides: a trail is lighter than the lawn)
+         if (c1.equals(c) && !lawnMixWarned) {
+            lawnMixWarned = true;
+            Log.warn("foliage sway: no colour fetch to blend in a composite program: the far lawn moves in whole pixels there");
+         }
+         c = c1;
+      }
       c = c.replaceAll("\\b(texture2D|texture)\\(\\s*DIFFUSE\\s*,\\s*pzSwT(\\.st)?\\s*(,\\s*[0-9.]+\\s*)?\\)", "pzSwFetch(DIFFUSE, pzSwT)");
       if (Config.SWAY_PREFETCH && !Config.SWAY_TWIN_ALL) {
          c = c.replaceAll("\\b(texture2D|texture)\\(\\s*DEPTH\\s*,\\s*pzSwT(\\.st)?\\s*\\)", "pzSwDepthFetch(DEPTH, pzSwT)");
@@ -2322,6 +2522,10 @@ public final class Sway {
          // dev view (devSwayView=1): the colour tinted by what the lookup did (red: weight, green: an upwind texel landed here,
          // blue: tree, dark alpha 1: attribute rejected by its depth bits)
          c = c.replaceAll("gl_FragColor\\s*=\\s*([^;]+);", "gl_FragColor = pzSwView($1);");
+         if (c.contains("out vec4 fragColor;")) { // pixelLight's composite
+            c = c.replaceFirst("\\bfragColor\\s*=\\s*c\\s*\\*\\s*col\\s*;", "fragColor = pzSwView(c * col);");
+            c = c.replaceFirst("out vec4 fragColor;", "out vec4 fragColor;\nvec4 pzSwView(vec4 c);"); // (used in a function above the definition)
+         }
          c = beforeMain(c, "vec4 pzSwView(vec4 c) { return vec4(mix(c.rgb, pzSwTint.rgb, pzSwTint.a * 0.7), c.a); }");
       }
       if (mv && !mvImg) {
@@ -2350,7 +2554,18 @@ public final class Sway {
       return c.substring(0, brace + 1) + call + c.substring(brace + 1);
    }
 
-   private static boolean mvOutTail, mvOutFragData;
+   /** The blend between two texels, steeper than linear (a linear one took 10 % of the lawn's contrast). */
+   private static final String LAWN_FR = "clamp((X - 0.5) * " + (Config.DEV_SWAY_LAWN_FR_PCT / 100F) + " + 0.5, 0.0, 1.0)";
+   private static boolean mvOutTail, mvOutFragData, lawnMixWarned;
+
+   /** grassRealFarForward: lawn texels (GrassRaster marks the ground between the blades too) find the blade blown onto them. */
+   static final boolean LAWN_FORWARD = Config.GRASS_REAL_FAR_FORWARD;
+   /** Trails and cut grass on the rendered lawn of the whole screen (GrassTrails). */
+   static final boolean LAWN_TRAILS = LAWN_FORWARD && (Config.GRASS_REAL_TRAILS || Config.GRASS_REAL_CUT);
+   static final int TRAIL_UNIT = 59;
+   /** The largest weight a lawn texel is searched for: 99 % of them are under 0.32 (devSwayView=4), the search is as long as this times the push. */
+   private static final float LAWN_WMAX = Config.DEV_SWAY_LAWN_WMAX_PCT / 100F;
+   private static final int FWD_STEPS = Config.DEV_SWAY_LAWN_STEPS;
 
    // ------------------------------------------------------------------------------------------------ render thread: trees
 
@@ -2538,7 +2753,7 @@ public final class Sway {
    public static String stats() {
       return "foliage sway: on=" + frameOn + " foliageDraws=" + foliageDraws + " rigidDraws=" + rigidDraws + " floorDraws=" + floorDraws + " bakesWithFoliage=" + bakesWithFoliage
          + " aux=" + BY_INDEX.size() + " (" + (auxBytes >> 20) + " MB, created " + auxCreated + ", freed " + auxFreed + " of them " + auxReleasedEmpty + " empty bakes, " + auxEvicted + " evicted; cleared " + auxCleared + ")"
-         + " composite draws=" + compositeDraws + " with sway=" + compositeSwayDraws + " variant=" + variantDraws + " twin=" + twinDraws + " mvFrames=" + mvFrames + " mvClears=" + mvClears + " pushQueued=" + pushQueued + " pushers=" + PUSH_BY_ID.size() + " treeQuads=" + treeQuads;
+         + " composite draws=" + compositeDraws + " with sway=" + compositeSwayDraws + " variant=" + variantDraws + " twin=" + twinDraws + " mvFrames=" + mvFrames + " mvClears=" + mvClears + " pushQueued=" + pushQueued + " pushers=" + PUSH_BY_ID.size() + " treeQuads=" + treeQuads + " trailStamps=" + GrassTrails.trampleStamps + " cutStamps=" + GrassTrails.cutStamps + " cutSwings=" + GrassTrails.cutSwings;
    }
 
    /** Conditions pass, B359: chunkDraw has work (its own tests, asked once a frame by {@link BrHooks}). */

@@ -1111,9 +1111,9 @@ public final class GlassShatter {
       f.top = 0;
       f.view.capture(playerIndex);
       zombie.iso.PlayerCamera cam = IsoCamera.cameras[playerIndex];
-      // the chunk textures' own sub-pixel shift this frame (GrassBlades.afterComposite): the shards move with the walls
+      // the chunk textures' own sub-pixel shift this frame (GrassTrails.groundPointSampled): the shards move with the walls
       float zoom = Core.getInstance().getZoom(playerIndex), sx = cam.fixJigglyModelsX, sy = cam.fixJigglyModelsY, k = 64F * Core.tileScale;
-      if (GrassBlades.groundPointSampled(zoom)) {
+      if (GrassTrails.groundPointSampled(zoom)) {
          sx = (float)Math.ceil(sx - 0.5F);
          sy = (float)Math.ceil(sy - 0.5F);
       }

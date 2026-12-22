@@ -112,6 +112,16 @@ public final class GroundBake {
       }
 
       /** {@code #define} lines put at the head of the variant (before the stock source and the ground helpers), or "". */
+      /**
+       * Where the patch stands in the texel chain, small first (equal: as registered). Rendered grass comes last (100): it draws over
+       * what the others make of the floor. By registration alone the order followed which class loaded first, and with groundTracks on
+       * ground tiling ran after it and painted its grass art over the whole far lawn (2026-12-22: the lawn near the player, drawn per
+       * frame, stood out as a brighter circle of real blades).
+       */
+      default int order() {
+         return 0;
+      }
+
       default String defines() {
          return "";
       }
@@ -205,6 +215,27 @@ public final class GroundBake {
       }
       PATCHES.add(p);
       Log.info("ground: floor patch " + p.id() + " registered");
+      for (String c : unitClashes(PATCHES)) {
+         Log.warn("ground: floor patch sampler units clash, " + c + ": a variant holding both reads the wrong texture");
+      }
+   }
+
+   /** Texture units two patches (or a patch and the package's own class / state maps) claim under different sampler names. */
+   static java.util.List<String> unitClashes(Iterable<FloorPatch> patches) {
+      java.util.Map<Integer, String> owner = new java.util.HashMap<>();
+      owner.put(CLASS_UNIT, "pzgClassTex");
+      owner.put(STATE_UNIT, "pzgStateTex");
+      java.util.List<String> out = new java.util.ArrayList<>();
+      for (FloorPatch p : patches) {
+         for (String[] sm : p.samplers()) {
+            int u = Integer.parseInt(sm[1]);
+            String prev = owner.putIfAbsent(u, sm[0]);
+            if (prev != null && !prev.equals(sm[0])) {
+               out.add("unit " + u + ": " + prev + " / " + sm[0] + " (" + p.id() + ")");
+            }
+         }
+      }
+      return out;
    }
 
    public static void register(FloorPass p) {
@@ -292,9 +323,12 @@ public final class GroundBake {
             }
             if (on) {
                ACTIVE.add(p);
-               sig.append(sig.length() == 0 ? "" : "+").append(p.id());
                attached |= p.wantsAttachedFlag();
             }
+         }
+         ACTIVE.sort(java.util.Comparator.comparingInt(FloorPatch::order)); // (stable)
+         for (FloorPatch p : ACTIVE) {
+            sig.append(sig.length() == 0 ? "" : "+").append(p.id());
          }
       }
       if (Config.DEV_GROUND_VIEW != 0 && supported()) {
@@ -385,7 +419,7 @@ public final class GroundBake {
    // ------------------------------------------------------------------------------------------------ the floor draw (game / recording threads)
 
    /** Per thread: the floor being drawn takes the variant. */
-   private static final ThreadLocal<boolean[]> CUR = ThreadLocal.withInitial(() -> new boolean[2]); // [0] in a ground draw, [1] a level-0 grass object
+   private static final ThreadLocal<boolean[]> CUR = ThreadLocal.withInitial(() -> new boolean[3]); // [0] in a ground draw, [1] a level-0 grass object, [2] a floor-layer object lying on the ground tile
    private static volatile Variant current;
    public static long naturalFloors, stockFloors;
 
@@ -395,17 +429,36 @@ public final class GroundBake {
          return false;
       }
       IsoGridSquare sq = object.square;
-      if (sq == null || sq.z != 0 || zombie.iso.fboRenderChunk.FBORenderCell.pzoptTranslucentOnly() || !GroundTiles.natural(GroundTiles.square(sq))) {
+      if (sq == null || sq.z != 0 || zombie.iso.fboRenderChunk.FBORenderCell.pzoptTranslucentOnly()) {
          stockFloors++;
          return false;
       }
-      CUR.get()[0] = true;
+      int code = GroundTiles.square(sq);
+      boolean[] cur = CUR.get();
+      if (!GroundTiles.natural(code)) {
+         // rendered grass (grass edges): a road / pavement floor with the map's grass pieces, or beside a lawn whose blades lean
+         // onto it, takes the variant with everything attached to it (a stock floor under a variant piece rounds its depth
+         // differently on every other pixel row and showed through)
+         if (!GrassRaster.PATCH_ON || !EDGES || (code & GroundTiles.F_EXCLUDED) != 0 || !pavedGrass(sq)) {
+            stockFloors++;
+            return false;
+         }
+      }
+      cur[0] = true;
+      // a second floor on the square (a trailer's bed, industry_railroad_05) or another floor-layer object (rails, a grave): it lies
+      // on the ground tile, a piece like an attached one; as piece 0 the lawn was drawn over the whole of it (2026-12-22)
+      cur[2] = object != sq.getFloor();
       naturalFloors++;
+      if (GrassReal.CARPET_SWAY) {
+         Sway.markCarpetFloor(sq); // rendered grass: the carpet's blades sway in the composite
+      }
       return true;
    }
 
    public static void floorEnd() {
-      CUR.get()[0] = false;
+      boolean[] cur = CUR.get();
+      cur[0] = false;
+      cur[2] = false;
    }
 
    /** FBORenderCell.renderMinusFloor (object pass, grass at level 0 included): a grass / plant object over natural ground draws with piece 3. */
@@ -451,9 +504,10 @@ public final class GroundBake {
          piece = 3;
       } else if (!v.floors) {
          return stock; // (only grass-object patches active)
-      } else if (attached && v.attachedFlag) {
+      } else if ((attached || cur[2]) && v.attachedFlag) {
          int code = GroundTiles.of(sprite);
-         piece = GroundTiles.natural(code) && (code & (GroundTiles.F_OVERLAY | GroundTiles.F_FARM)) == 0 ? 1 : 2;
+         piece = GroundTiles.natural(code) && (code & (GroundTiles.F_OVERLAY | GroundTiles.F_FARM)) == 0 ? 1
+            : !attached && (code & 15) == GroundTiles.NONE ? 4 : 2; // (4: rails, a trailer's bed: no grass art in it, and it lies on a lawn's edge instead of giving way to it)
       }
       int k = program == v.stockTile ? 0 : program == v.stockOpaque ? 1 : -1;
       if (k < 0) {
@@ -601,6 +655,26 @@ public final class GroundBake {
 
    // ------------------------------------------------------------------------------------------------ the class map
 
+   /** Rendered grass draws the edges of the lawns itself (grassRealEdges with the rasterized far field). */
+   static final boolean EDGES = Config.GRASS_REAL_EDGES;
+
+   /**
+    * Any thread recording floors, after this chunk's {@link #bakeBegin}: a road, pavement or other floor without a natural
+    * material that shows rendered grass: its own grass pieces, or blades leaning onto it from a lawn on its +x / +y side (a blade's
+    * points cover the ground up and left of its root on the screen). Outdoors only.
+    */
+   private static boolean pavedGrass(IsoGridSquare sq) {
+      if (sq.getRoom() != null) {
+         return false;
+      }
+      return rootsAt(sq.x, sq.y, true) || rootsAt(sq.x + 1, sq.y, false) || rootsAt(sq.x, sq.y + 1, false) || rootsAt(sq.x + 1, sq.y + 1, false);
+   }
+
+   private static boolean rootsAt(int x, int y, boolean own) {
+      int o = (Math.floorMod(y, CLASS_N) * CLASS_N + Math.floorMod(x, CLASS_N)) * 4;
+      return (CLASS_SHADOW[o + 2] | CLASS_SHADOW[o + 3]) != 0 || !own && (CLASS_SHADOW[o] & 0x8F) == GroundTiles.GRASS;
+   }
+
    static final int CLASS_N = 512, CLASS_UNIT = 56, STATE_UNIT = 57;
    private static final java.util.ArrayDeque<ClassPatch> FREE_PATCHES = new java.util.ArrayDeque<>();
    public static long classUploads, classBytes, classSkipped;
@@ -610,12 +684,12 @@ public final class GroundBake {
     * uploaded every time, inside the bake, and the upload into a texture the earlier bakes sample cost the bake ~20 us of
     * GPU on NVIDIA (gc-noop: variant with uploads 84 / 79 us a bake, without 63.5 = stock 62.5).
     */
-   private static final byte[] CLASS_SHADOW = new byte[CLASS_N * CLASS_N * 2];
+   private static final byte[] CLASS_SHADOW = new byte[CLASS_N * CLASS_N * 4];
    private static final byte[] BAKED_SURF = new byte[64]; // (game thread: the baking chunk's GroundTiles surfaces, no snow)
 
    /** Render-thread upload of one chunk's classes (10 x 10 squares: the chunk and a border of one). */
    private static final class ClassPatch extends TextureDraw.GenericDrawer {
-      final byte[] b = new byte[200]; // 10 x 10 squares, RG: GroundTiles.mapByte, tone + flags (toneByte)
+      final byte[] b = new byte[400]; // 10 x 10 squares, RGBA: GroundTiles.mapByte, tone + flags (toneByte), the grass pieces' shapes, whole + tone << 1 (GroundTiles.grassPieces; grassRealEdges, squares whose floor is not grass)
       int x0, y0; // world square of b[0]
 
       @Override
@@ -670,12 +744,20 @@ public final class GroundBake {
                BAKED_SURF[(y - 1) * 8 + x - 1] = (byte)GroundTiles.surfaceFrom(code, sq); // pzopt ground-tracks 2026-10-24: GroundState's surface cache
             }
             byte m = (byte)GroundTiles.mapByte(code), t = (byte)GroundTiles.toneByte(code);
-            p.b[(y * 10 + x) * 2] = m;
-            p.b[(y * 10 + x) * 2 + 1] = t;
-            int o = (row + Math.floorMod(p.x0 + x, CLASS_N)) * 2;
-            if (CLASS_SHADOW[o] != m || CLASS_SHADOW[o + 1] != t) {
+            // rendered grass, grass edges: the shapes of the map's grass pieces on a floor that is not grass itself
+            int e = EDGES && (code & 15) != GroundTiles.GRASS && (code & GroundTiles.F_EXCLUDED) == 0 ? GroundTiles.grassPieces(sq) : 0;
+            byte eb = (byte)e, ea = (byte)(e >> 8);
+            int q = (y * 10 + x) * 4;
+            p.b[q] = m;
+            p.b[q + 1] = t;
+            p.b[q + 2] = eb;
+            p.b[q + 3] = ea;
+            int o = (row + Math.floorMod(p.x0 + x, CLASS_N)) * 4;
+            if (CLASS_SHADOW[o] != m || CLASS_SHADOW[o + 1] != t || CLASS_SHADOW[o + 2] != eb || CLASS_SHADOW[o + 3] != ea) {
                CLASS_SHADOW[o] = m;
                CLASS_SHADOW[o + 1] = t;
+               CLASS_SHADOW[o + 2] = eb;
+               CLASS_SHADOW[o + 3] = ea;
                changed = true;
             }
          }
@@ -688,9 +770,50 @@ public final class GroundBake {
                FREE_PATCHES.add(p);
             }
          }
-         return;
+      } else {
+         SpriteRenderer.instance.drawGeneric(p);
       }
-      SpriteRenderer.instance.drawGeneric(p);
+      GrassRaster.bakeBegin(c); // rendered grass (grassRealFar=raster): the chunk's blades drawn for its floors, after the classes they read
+   }
+
+   /**
+    * Game thread: any square of the n x n squares from (x0, y0) where a rendered-grass blade may root (GrassReal's grRoot: a
+    * natural floor, grass or another natural ground) in the class map as the queued uploads leave it.
+    */
+   static boolean anyRoots(int x0, int y0, int n) {
+      for (int y = 0; y < n; y++) {
+         int row = Math.floorMod(y0 + y, CLASS_N) * CLASS_N;
+         for (int x = 0; x < n; x++) {
+            int o = (row + Math.floorMod(x0 + x, CLASS_N)) * 4;
+            int cls = CLASS_SHADOW[o] & 0xFF;
+            int m = cls & 15;
+            if (EDGES && (CLASS_SHADOW[o + 2] | CLASS_SHADOW[o + 3]) != 0) {
+               return true; // (a road's grass pieces root blades too)
+            }
+            if ((cls & 128) == 0 && (m == 1 || m == 2 || m == 3 || m == 4 || m == 8 || m == 9)) {
+               return true;
+            }
+         }
+      }
+      return false;
+   }
+
+   /** Render thread: the current floor variant's programs (tile / opaque per piece, the seam) into {@code out}; their count (0: none ready). */
+   static int floorPrograms(int[] out) {
+      Variant v = current;
+      if (v == null || v.state != Variant.READY) {
+         return 0;
+      }
+      int n = 0;
+      for (int k = 0; k < v.prog.length; k++) {
+         if (v.prog[k] != 0) {
+            out[n++] = v.prog[k];
+         }
+      }
+      if (v.seamProg != 0) {
+         out[n++] = v.seamProg;
+      }
+      return n;
    }
 
    /** dev (devGroundClassAlways): upload every bake's classes as before the shadow copy, for the A/B. */
@@ -698,7 +821,7 @@ public final class GroundBake {
 
    private static int classTex, classPbo, classRing;
    private static java.nio.ByteBuffer classBuf, classMapped;
-   private static final int RING = 256, RING_STRIDE = 256; // 64 KB: a slot is reused 256 uploads later (long done on the GPU)
+   private static final int RING = 256, RING_STRIDE = 512; // 128 KB: a slot is reused 256 uploads later (long done on the GPU)
 
    private static void uploadClass(ClassPatch p) {
       if (classTex == 0) {
@@ -710,12 +833,12 @@ public final class GroundBake {
          GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
          GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
          GL11.glTexParameteri(GL11.GL_TEXTURE_2D, org.lwjgl.opengl.GL12.GL_TEXTURE_MAX_LEVEL, 0);
-         java.nio.ByteBuffer zero = BufferUtils.createByteBuffer(CLASS_N * CLASS_N * 2);
+         java.nio.ByteBuffer zero = BufferUtils.createByteBuffer(CLASS_N * CLASS_N * 4);
          GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
-         GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RG8, CLASS_N, CLASS_N, 0, GL30.GL_RG, GL11.GL_UNSIGNED_BYTE, zero);
+         GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, CLASS_N, CLASS_N, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, zero);
          GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
          classPbo = GL15.glGenBuffers();
-         classBuf = BufferUtils.createByteBuffer(200);
+         classBuf = BufferUtils.createByteBuffer(400);
          if (GL.getCapabilities().GL_ARB_buffer_storage) {
             // a persistent, coherent, write-only ring: no glBufferData (a new allocation a bake) and no map / unmap per upload
             GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, classPbo);
@@ -733,7 +856,7 @@ public final class GroundBake {
       if (classMapped != null) {
          int slot = classRing++ & (RING - 1);
          base = (long)slot * RING_STRIDE;
-         classMapped.put((int)base, p.b, 0, 200);
+         classMapped.put((int)base, p.b, 0, 400);
       } else {
          classBuf.clear();
          classBuf.put(p.b).flip();
@@ -760,12 +883,12 @@ public final class GroundBake {
       GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
       classUploads++;
-      classBytes += 200;
+      classBytes += 400;
       GpuSections.markNow(Ground.section("ground.class"), true);
    }
 
    private static void sub(long base, int tx, int ty, int w, int h, int sx, int sy) {
-      GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, tx, ty, w, h, GL30.GL_RG, GL11.GL_UNSIGNED_BYTE, base + (long)(sy * 10 + sx) * 2L);
+      GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, tx, ty, w, h, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, base + (long)(sy * 10 + sx) * 4L);
    }
 
    /** Render thread: the class map on its unit (56) for a program outside the bake (left bound; returns false before the first bake made it). */
@@ -783,7 +906,7 @@ public final class GroundBake {
    public static final String GLSL_CLASS = String.join("\n",
       "#ifndef PZG_CLASS",
       "#define PZG_CLASS 1",
-      "uniform sampler2D pzgClassTex;", // GroundBake.CLASS_UNIT: RG8, one texel a square, toroidal over 512 squares
+      "uniform sampler2D pzgClassTex;", // GroundBake.CLASS_UNIT: RGBA8, one texel a square, toroidal over 512 squares
       "int pzgClassAt(ivec2 sq) { return int(texelFetch(pzgClassTex, ivec2(sq.x & 511, sq.y & 511), 0).r * 255.0 + 0.5); }",
       // G: the tone within the material (grass 0 light, 1 medium, 2 dark) in the low 4 bits, 16 erosion, 32 farm, 64 road, 128 sidewalk (GroundTiles.toneByte)
       "int pzgToneByteAt(ivec2 sq) { return int(texelFetch(pzgClassTex, ivec2(sq.x & 511, sq.y & 511), 0).g * 255.0 + 0.5); }",
@@ -810,10 +933,10 @@ public final class GroundBake {
       final boolean floors; // programs for the floors (pieces 0-2, the seam): some active patch runs on floors
       final int view;
       volatile int state = PENDING;
-      final int[] prog = new int[8]; // [piece * 2 + (0 tile, 1 opaque)], 0 = none (the stock program)
-      final zombie.tileDepth.TileDepthShader[] shaders = new zombie.tileDepth.TileDepthShader[8];
+      final int[] prog = new int[10]; // [piece * 2 + (0 tile, 1 opaque)], 0 = none (the stock program)
+      final zombie.tileDepth.TileDepthShader[] shaders = new zombie.tileDepth.TileDepthShader[10];
       int stockTile, stockOpaque;
-      final int[] mapLoc = new int[8];
+      final int[] mapLoc = new int[10];
       // the chunk-edge seam strips (IsoSprite.seamFix2: a border floor drawn again, shifted, through seamFix2's mask)
       int seamProg, stockSeam = -1, seamMapLoc = -1;
       zombie.tileDepth.TileSeamShader seamShader;
@@ -1065,7 +1188,7 @@ public final class GroundBake {
    static String variantSource(String stock, java.util.List<FloorPatch> patches, int view, int piece) {
       StringBuilder head = new StringBuilder();
       head.append("#define PZG_FLOOR 1\n#define PZG_VIEW ").append(view).append('\n');
-      head.append("#define PZG_PIECE ").append(piece).append('\n');
+      head.append("#define PZG_PIECE ").append(piece == 4 ? "2\n#define PZG_OBJECT 1" : "" + piece).append('\n'); // (4: a piece that is an object of its own on the ground tile)
       for (FloorPatch p : patches) {
          String d = p.defines();
          if (d != null && !d.isEmpty()) {
@@ -1151,8 +1274,8 @@ public final class GroundBake {
       v.stockOpaque = so != null && so.isCompiled() ? so.getID() : -1;
       try {
          boolean opaque = v.stockOpaque > 0 && opaqueFrag != null && opaqueVert != null;
-         for (int piece = 0; piece < 4; piece++) {
-            if (piece > 0 && piece < 3 && !v.attachedFlag || piece == 3 && !v.overlay || piece < 3 && !v.floors) {
+         for (int piece = 0; piece < 5; piece++) {
+            if ((piece == 1 || piece == 2 || piece == 4) && !v.attachedFlag || piece == 3 && !v.overlay || piece != 3 && !v.floors) {
                continue;
             }
             v.prog[piece * 2] = compile(v, piece * 2, st);
@@ -1306,14 +1429,14 @@ public final class GroundBake {
       GpuSections.markNow(Ground.section("ground.bakeStart"), false);
       int prev = Ssr.boundProgram();
       boolean bound = false;
-      for (int k = 0; k < 9; k++) {
-         int id = k < 8 ? v.prog[k] : v.seamProg;
+      for (int k = 0; k <= v.prog.length; k++) {
+         int id = k < v.prog.length ? v.prog[k] : v.seamProg;
          if (id == 0) {
             continue;
          }
          GL20.glUseProgram(id);
          bound = true;
-         int l = k < 8 ? v.mapLoc[k] : v.seamMapLoc;
+         int l = k < v.prog.length ? v.mapLoc[k] : v.seamMapLoc;
          if (l >= 0) {
             GL20.glUniform4f(l, MAP[0], MAP[1], MAP[2], MAP[3]);
          }

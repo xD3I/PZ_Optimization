@@ -8708,14 +8708,12 @@ one is a static boolean read while no ground key is on (all are off by default),
 - `pzopt.Scene` (harness, no override): `snow=0..100` pins the snow on the ground; `ground_map=N` prints natural ground by
   material.
 
-### FBORenderCell: grass blades (2026-10-24, branch grass-blades)
+### FBORenderCell: grass blades (2026-10-24, removed 2026-12-22)
 
-One line in the chunk composite pass of `FBORenderCell`, right after the cloud-shadow composite hook:
-`pzopt.GrassBlades.afterComposite(playerIndex)`. Near the player at close zoom it queues one generic draw that grows grass
-blades over the ground just composited. Each blade takes its colour and depth from the world framebuffer at its root, so the
-chunk textures' lighting, AO, sun and cloud shadows carry over. The draw comes before pixelLight's pass and the characters,
-so both still apply on top. The call returns at once when `grassBlades` is off, the zoom is wider than
-`grassBladeMaxZoomPct`, or there is no cell; no GL work happens then. Off by default.
+The hook right after the cloud-shadow composite hook drew grass blades round the player each frame (`grassBlades`,
+`pzopt.GrassBlades`, off by default, in the releases of 2026-11-01 to 2026-12-21). Rendered grass (`grassReal`) replaced it, and the class,
+its `grassBlade*` keys and its menu section are gone. The line now calls `pzopt.GrassTrails.frame(playerIndex)`: with `grassReal` on it queues the
+frame's trail and cut stamps on the lawn (one small compute dispatch, only when something moved or swung); else it returns at once.
 
 ### FBORenderCell: ground tracks (2026-10-24, branch ground-tracks)
 
@@ -11440,3 +11438,33 @@ the two stock reverb buses, and the position of an event that comes round a corn
 - `FBORenderCell` composite: the `pzoptCull` test also asks `!pzopt.GlModern.stockNow()`, so the `devMdiCycle` entry `stock` draws the
   composite through the stock quads even while `compositeCull` (or `compositeMesh`) makes the masks. Dev only: without a cycle
   `stockNow()` is false and the line computes what it did. Marked `// pzopt: compositeCull (devMdiCycle "stock" skips it)`.
+
+## Rendered grass: erosion tufts left out of the bake (2026-12-21): `FBORenderCell.renderMinusFloor`, `pzopt.GrassReal`
+
+With `grassReal` on (and `grassRealTufts`, the carpet far field), `renderMinusFloor` returns before drawing a level-0 erosion
+grass tuft (`e_newgrass_1`, GroundTiles GRASS_OVERLAY | F_EROSION): `pzopt.GrassReal.hideObject`. The class map marks the
+square (GroundTiles.square sets F_EROSION for such an object: the tone byte's bit 16) and the rendered grass grows a sheaf of
+tall blades there, in the bake. The flag (`GrassReal.HIDE_TUFTS`) is set
+once a frame on the game thread; a change re-bakes the ground. Off: the stock draw.
+
+## Rendered grass: one lawn over the whole screen (2026-12-22): `pzopt.Sway`, `pzopt.GrassRaster`, `pzopt.GrassTrails`
+
+One changed line in `src/overrides/` (`FBORenderCell`, the hook above). With `grassReal` on, every blade on screen comes from the
+chunk bake (`GrassRaster`) and is moved by foliage sway's chunk composite; there is no per-frame grass round the player any more (it drew a circle that
+walked along, brighter and flickering). A saved `grassBlades`, `grassBlade*`, `grassRealNear` or `grassRealLight` is ignored: whoever had only
+`grassBlades` on sees the painted grass until they switch `grassReal` on. The trail, cut and wave settings are now `grassRealTrails`,
+`grassRealTrailSeconds`, `grassRealCut`, `grassRealRegrowSeconds` and `grassRealWavesPct`.
+
+- **Sway** (`grassRealFarForward`): for a lawn pixel the composite looks upwind for the blade whose own displacement ends on that pixel, tips first, and blends
+  the two texels it falls between. `Sway.patchComposite` patches pixelLight's and the sprite filter's composites (twins) and the game's own
+  (`chunkShader.frag`, variant); the blend is inserted after the colour fetch, which may carry a third (level) argument.
+- **Blade brightness**: each blade has a fixed brightness of its own in the bake (`GR_BLADE_VAR`).
+- **Trails and cut grass**: movers within 32 squares and melee swings are stamped into the trail map (`GrassTrails`); chunks that hold a stamp are listed
+  (`GrassTrails.CHUNKS`) and only their draws read the map. Trodden blades lie along the walker's heading and are 22 % lighter; cut ones are short.
+- **Check**: `GrassRealTest` links the patched composites (NVIDIA; Mesa too where the source has no bindless textures) and fails when the blend is
+  missing. In a run, `twin=` (pixelLight / sprite filter) or `variant=` (the game's composite) in `pzopt-bench.out` must be above 0: a sway shader that
+  fails to compile only warns, and the lawn stands still.
+
+What lies on the lawn (2026-12-22): a floor-layer object that is not the square's ground tile (`sq.getFloor()`: a trailer's bed laid as a second solid
+floor, rails, graves) draws with its own floor program (`GroundBake` piece 4) and is never painted over; before, the lawn covered it whole. Bare ground
+beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribute: a trail neither moves nor lightens it.

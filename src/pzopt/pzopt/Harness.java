@@ -687,7 +687,7 @@ public final class Harness {
                   }
                }
                if ("lawn".equals(HarnessFlags.get("find", ""))) {
-                  int[] spot = GrassBlades.findLawn(p); // dev: grass blades, the middle of the nearest big lawn
+                  int[] spot = GrassTrails.findLawn(p); // dev: rendered grass, the middle of the nearest big lawn
                   if (spot != null) {
                      x = spot[0] + 0.5F;
                      y = spot[1] + 0.5F;
