@@ -483,6 +483,11 @@ public class CraftRecipeManager {
    }
 
    public static float itemGetQueuedAmount(IsoGameCharacter player, InventoryItem item, CraftRecipeData.CacheData cacheData) {
+      if (pzopt.LoopAb.on(pzopt.LoopAb.I_Z3) && !pzopt.QueuedAmount.inStock()) { // pzopt: loops=Z3, the queue read once per state (pzopt.QueuedAmount)
+         float pzoptRatio = cacheData != null && cacheData.getRecipeData() != null ? cacheData.getRecipeData().getVariableInputRatio() : 1.0F; // pzopt: loops=Z3, as below
+         return pzopt.QueuedAmount.get(player, item, pzoptRatio, cacheData); // pzopt: loops=Z3
+      } // pzopt: loops=Z3
+
       if (!GameServer.server && player != null && item != null) {
          KahluaTable table = (KahluaTable)LuaManager.env.rawget("ISTimedActionQueue");
          KahluaTable queues = (KahluaTable)table.rawget("queues");

@@ -1183,7 +1183,7 @@ public final class Config {
    public static final boolean DEV_OUTLINE_TIMING = bool("devOutlineTiming", false); // dev: occluded outlines, every 10 s the hidden mesh / atlas quad counts, the end pass's render-thread time and the frame time with it on / off
    public static final int DEV_OUTLINE_VIEW = integer("devOutlineView", 0); // dev: occluded outlines, 1 = paint the stencil codes instead of the contour (hidden red, seen zombie green, other characters blue)
    public static final int DEV_OUTLINE_ALTERNATE = integer("devOutlineAlternate", 0); // dev: ms; occluded outlines switch off and on every period (a within-run A/B, read with devOutlineTiming)
-   public static final String LOOPS = string("loops", "exact"); // loop pass (2026-12-17): the loop rewrites that are on, by item id ("none", "exact" = the 240 items compared with the old code without a difference, "all" = also the approximate X5, G17, E8 and the unreached G13, G15, or a list like "L6,L19,D1"; pzopt.LoopAb); alternated in a run through devGtAlternateKeys=loop:<id>
+   public static final String LOOPS = string("loops", "exact"); // loop pass (2026-12-17): the loop rewrites that are on, by item id ("none", "exact" = the 241 items compared with the old code without a difference, "all" = also the approximate X5, G17, E8 and the unreached G13, G15, or a list like "L6,L19,D1"; pzopt.LoopAb); alternated in a run through devGtAlternateKeys=loop:<id>
    /**
     * The conditions pass (2026-12-17, merge-all 2026-12-18): "off" or "checked" = the 120 ideas run in check mode without a difference
     * (pzoptagent.Settings.CHECKED). Applied by the Java agent at premain (pzoptagent.Branches, solo forms), which reads this key itself

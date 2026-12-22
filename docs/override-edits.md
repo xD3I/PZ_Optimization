@@ -11474,3 +11474,29 @@ walked along, brighter and flickering). A saved `grassBlades`, `grassBlade*`, `g
 What lies on the lawn (2026-12-22): a floor-layer object that is not the square's ground tile (`sq.getFloor()`: a trailer's bed laid as a second solid
 floor, rails, graves) draws with its own floor program (`GroundBake` piece 4) and is never painted over; before, the lawn covered it whole. Bare ground
 beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribute: a trail neither moves nor lightens it.
+
+## Loop pass, thirteenth round (2026-12-21, issue #160): `CraftRecipeManager.itemGetQueuedAmount`, the queue read once
+
+Behind the same switch (`loops`), same rules; id Z3, in `exact` (Z1 is pull request #166's item, Z2 branch `recipe-cache`'s;
+whichever lands later takes the next index). The item comes from Zomboid Fixes' Java add-on (`CraftQueuedAmount`,
+`zfix.rt.QueuedAmount`), which has done the same in the jar since 2026-11-28. Test: `LoopQueuedAmountTest`. The logic is in
+`pzopt.QueuedAmount`.
+
+- `CraftRecipeManager` (Z3): `itemGetQueuedAmount` adds up what later queued crafts have reserved of an item, for the
+  crafting tests to leave it alone. It walks the player's Lua action queue on every call: every queued `ISHandcraftAction`
+  except the current one while it waits to start, and in each every `manualInputs` entry, looking for a one-item list that
+  names the item. Every crafting test asks it for every item it looks at, and `CraftRecipeData.setManualInputsFor` tests each
+  manual ingredient against all those added before it, so the start of a queued craft with M manual ingredients and Q queued
+  crafts costs about M x M x Q x inputs Kahlua reads: 100 to 600 ms frames when a batch of crafts starts (profile of
+  2026-11-28, 42.22.2). With the item on the method returns `pzopt.QueuedAmount.get`, which reads the queue into
+  item -> the input lines reserving it once per queue state and adds those lines up with the game's arithmetic, in the order
+  the game's walk meets them, so the sums are the same floats. The state is what the walk reads that changes while crafting:
+  the queue table, its size, its first and last action, the current action and its `craftStarted`. Actions are only appended,
+  removed from the front, inserted or cleared, and a queued action's `manualInputs` are set when it is made; the current one
+  rewrites its own in `start()`, while it is still pending and so not counted. The game's walk below the hook is unchanged;
+  with `devLoopCheck` every call runs it as well (the hook lets that call through) and the answers are compared.
+- `CraftRecipeData` (Z3): `setManualInputsFor` wraps the game's body, moved unchanged into `pzoptSetManualInputsFor`, in
+  `QueuedAmount.enter` / `exit` (exit in a `finally`). Inside it only Java runs, bar a recipe's Lua `OnTest`, so the queue
+  cannot change, and each item's answer (with the ratio it was asked with) is kept for the rest of the call: it asks about
+  every ingredient again each time it adds one. With the item off the method calls the game's body directly.
+  What a mod can notice: nothing; the queue is read with `rawget`, as the game reads it.
