@@ -47,15 +47,19 @@ public final class LoopAb {
    public static final int I_J1 = 200, I_J2 = 201, I_J3 = 202, I_J4 = 203, I_J5 = 204, I_J6 = 205, I_J7 = 206, I_J8 = 207, I_J9 = 208, I_J10 = 209, I_J11 = 210, I_J12 = 211, I_J13 = 212, I_J14 = 213, I_J15 = 214, I_J16 = 215, I_J17 = 216, I_J18 = 217, I_J19 = 218;
    // round 12 (2026-12-18): the loops round 11 left out (new overrides) and the shared helpers' pooled lambdas; no boolean constants (K0..K5 are the key words)
    public static final int I_K1 = 219, I_K2 = 220, I_K3 = 221, I_K4 = 222, I_K5 = 223, I_K6 = 224, I_K7 = 225, I_K8 = 226, I_K9 = 227, I_K10 = 228, I_K11 = 229, I_K12 = 230, I_K13 = 231, I_K14 = 232, I_K15 = 233, I_K16 = 234, I_K17 = 235, I_K18 = 236, I_K19 = 237, I_K20 = 238, I_K21 = 239, I_K22 = 240, I_K23 = 241, I_K24 = 242, I_K25 = 243, I_K26 = 244;
+   // round 13 (2026-12-21, issue #160): crafting items from Zomboid Fixes' Java add-on; no boolean constants (Z1 is pull request #166)
+   public static final int I_Z2 = 245;
 
    private static final String[] IDS = {"L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8", "L9", "L10", "L11", "L12", "L13", "L14", "L15", "L16", "L17", "L18", "L19", "L20", "L21", "L22", "L23", "L24", "L25", "L26", "L27", "L28", "L29", "L30", "L31", "L32", "L33", "L34", "L35", "L36", "L37", "L38", "L40", "L41", "L42", "L43", "L44", "L45", "L46", "L47", "L48", "L49", "L50", "L51", "L52", "L53", "L54", "L55", "L56", "L57", "L58", "L59", "L60", "L61", "H5", "H6", "H13", "A1", "A2", "A5", "A6", "A7", "A8", "D1", "D2", "D3", "D4", "D5", "G15", "G17", "F1", "F2", "F3", "F4", "F5", "X1", "X2", "X3", "X4", "X5", "X6", "F6", "G1", "G6", "G7", "G9", "E6", "A16", "E5", "B2", "B16", "C15", "D11", "D12", "D13", "D15", "D16", "D17", "D18", "D25", "F12", "G3", "G8", "G10", "G12", "G13", "N2", "N3", "N17", "G5", "N1", "G4", "G11", "D14", "D19", "D20", "D21", "D22", "D23", "D24", "D26", "E7", "E8", "E9", "E10", "E11", "E12", "F13", "F14", "B53", "B9", "B375", "B304", "B48", "B15", "B400", "B418", "B310", "B309", "B284", "B346", "B75", "B318", "B592", "B565", "B574", "B290", "B1255", "B317", "B507", "B275", "B521", "B149", "B153", "B242", "B1404", "B1194", "B215", "B1237", "B1097", "B1087", "B1102", "B1107", "B1090", "B1105", "B1258", "B1104", "S1", "S2", "S3", "S4", "B1649", "B1582", "B1590", "B1578", "B1558", "B1131", "B1437", "B1441", "B1173", "B1634", "B1072", "B1631", "B1046", "B1640", "B1588", "B1418", "S5", "B237", "B1644", "B1056", "B654", "R3", "R6", "J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9", "J10", "J11", "J12", "J13", "J14", "J15", "J16", "J17", "J18", "J19",
-      "K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10", "K11", "K12", "K13", "K14", "K15", "K16", "K17", "K18", "K19", "K20", "K21", "K22", "K23", "K24", "K25", "K26"};
+      "K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10", "K11", "K12", "K13", "K14", "K15", "K16", "K17", "K18", "K19", "K20", "K21", "K22", "K23", "K24", "K25", "K26",
+      "Z2"};
 
    /**
-    * loops=exact (2026-12-18, the PZ OPTIMIZATION screen's "Exact only"): the 240 items whose old code ran beside the new one in the game
+    * loops=exact (2026-12-18, the PZ OPTIMIZATION screen's "Exact only"): the 241 items whose old code ran beside the new one in the game
     * (devLoopCheck) or in unit tests without a difference; ~/pzopt-wt/loops-shared/loops-exact-ids.txt of loops-r12 build 53. Left out:
     * the approximate X5 (blob shadow corners within 0.0014 px), G17 (a sink's water from above a frame late), E8 (no path search past a
-    * 2-square detour), and G13 (no caller in 42.23), G15 (never reached in a check run). "all" is every item.
+    * 2-square detour), and G13 (no caller in 42.23), G15 (never reached in a check run). "all" is every item. Z2 (issue #160) joined
+    * on its unit test (LoopRecipeCacheTest).
     */
    static final String EXACT = "L1,L2,L3,L4,L5,L6,L7,L8,L9,L10,L11,L12,L13,L14,L15,L16,L17,L18,L19,L20,L21,L22,L23,L24,L25,L26,L27,L28,L29,"
          + "L30,L31,L32,L33,L34,L35,L36,L37,L38,L40,L41,L42,L43,L44,L45,L46,L47,L48,L49,L50,L51,L52,L53,L54,L55,L56,L57,"
@@ -65,7 +69,7 @@ public final class LoopAb {
          + "B592,B565,B574,B290,B1255,B317,B507,B275,B521,B149,B153,B242,B1404,B1194,B215,B1237,B1097,B1087,B1102,B1107,"
          + "B1090,B1105,B1258,B1104,S1,S2,S3,S4,B1649,B1582,B1590,B1578,B1558,B1131,B1437,B1441,B1173,B1634,B1072,B1631,"
          + "B1046,B1640,B1588,B1418,S5,B237,B1644,B1056,B654,R3,R6,J1,J2,J3,J4,J5,J6,J7,J8,J9,J10,J11,J12,J13,J14,J15,J16,"
-         + "J17,J18,J19,K1,K2,K3,K4,K5,K6,K7,K8,K9,K10,K11,K12,K13,K14,K15,K16,K17,K18,K19,K20,K21,K22,K23,K24,K25,K26";
+         + "J17,J18,J19,K1,K2,K3,K4,K5,K6,K7,K8,K9,K10,K11,K12,K13,K14,K15,K16,K17,K18,K19,K20,K21,K22,K23,K24,K25,K26,Z2";
 
    private static final int WORDS = 6; // 384 items
    private static final long[] KEYS = Overrides.enabled() ? parse(Config.LOOPS) : new long[WORDS];
