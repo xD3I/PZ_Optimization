@@ -11474,3 +11474,14 @@ walked along, brighter and flickering). A saved `grassBlades`, `grassBlade*`, `g
 What lies on the lawn (2026-12-22): a floor-layer object that is not the square's ground tile (`sq.getFloor()`: a trailer's bed laid as a second solid
 floor, rails, graves) draws with its own floor program (`GroundBake` piece 4) and is never painted over; before, the lawn covered it whole. Bare ground
 beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribute: a trail neither moves nor lightens it.
+
+## The loading screen stood still under the OnZombieUpdate schedule (2026-12-21, issue #160): `pzopt.LuaZombie.frameStart`
+
+No override changed. `pzopt.LuaZombie.frameStart` (every frame step of the game thread, `Pacing.stepStart`) asks `refresh()` for the
+plan, and `refresh()` reads the event through `LuaEventManager.pzoptEvent`, which takes the `EventMap` monitor. While a world
+loads, the loader thread fires its Lua events inside `synchronized (EventMap)` (`triggerEvent` calls the handlers there), so the
+game thread waited at every step for the mods' load-time Lua and the loading screen stopped drawing: about 24 s, twice, on a
+modded multiplayer join (profile of 2026-11-28, reported with Zomboid Fixes, whose agent has patched this method since).
+`luaZombieLod` is on by default, so `LuaZombie.ACTIVE` is too. Now `frameStart` returns while `GameLoadingState.loader` is alive
+(`LuaZombie.loading()`): no zombie updates run then, and the first frame step after the loader ends makes the plan. Test:
+`LuaZombieTest` (the loader states).

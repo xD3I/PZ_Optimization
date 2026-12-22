@@ -96,6 +96,26 @@ public class LuaZombieTest {
       Check.check(LuaZombie.shareMult(1000.0, 1) == 8, "capped at x8");
       Check.check(LuaZombie.shareMult(0.5, 2) == 1, "below the cheapest: x1, " + LuaZombie.shareMult(0.5, 2));
       Check.check(LuaZombie.shareMult(7.0, 4) == 4 && LuaZombie.shareMult(7.0, 2) == 2, "hysteresis: sqrt(7) = 2.6 keeps x2 or x4");
+      // loading(): a live loader thread, frameStart then leaves the event map's monitor to it (issue #160)
+      Thread loader = new Thread(() -> {
+         try {
+            Thread.sleep(60000L);
+         } catch (InterruptedException ignored) {
+         }
+      });
+      loader.setDaemon(true);
+      Check.check(!LuaZombie.loading(), "no loader: not loading");
+      zombie.gameStates.GameLoadingState.loader = loader;
+      Check.check(!LuaZombie.loading(), "a loader that has not started: not loading");
+      loader.start();
+      Check.check(LuaZombie.loading(), "a running loader: loading");
+      loader.interrupt();
+      try {
+         loader.join(5000L);
+      } catch (InterruptedException ignored) {
+      }
+      Check.check(!LuaZombie.loading(), "the loader has ended: not loading");
+      zombie.gameStates.GameLoadingState.loader = null;
       System.out.println("LuaZombieTest ok");
    }
 }
