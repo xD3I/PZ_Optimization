@@ -350,7 +350,7 @@ public class CraftRecipeData {
             }
          }
 
-         if (data.isInputItemsSatisfied() && data.isInputItemsSatisifiedToMaximum()) {
+         if (data.isInputItemsSatisfied() && data.pzoptToMaximum()) { // pzopt: loops=Z1
             data.removeInputItem(data.getLastInputItem());
          }
 
@@ -371,7 +371,7 @@ public class CraftRecipeData {
             return false;
          }
 
-         if (!data.isInputItemsSatisfied() || !data.isInputItemsSatisifiedToMaximum()) {
+         if (!data.isInputItemsSatisfied() || !data.pzoptToMaximum()) { // pzopt: loops=Z1
             return data.addInputItem(item);
          }
       }
@@ -2418,6 +2418,26 @@ public class CraftRecipeData {
          }
       }
 
+      /**
+       * pzopt: loops=Z1 (issue #160), isInputItemsSatisifiedToMaximum for a caller that has just had true from isInputItemsSatisfied.
+       * Both start with the same test run of consumeInputFromItems over every item added so far, and a second run right after a
+       * true one changes nothing: usedItems is cleared and filled with the same items, the ratio is a min with the same value,
+       * the overfill set is put again (empty in a test run). So the answer is read from what the first run left.
+       */
+      private boolean pzoptToMaximum() { // pzopt: loops=Z1
+         if (!pzopt.LoopAb.on(pzopt.LoopAb.I_Z1)) return this.isInputItemsSatisifiedToMaximum(); // pzopt: loops=Z1
+         HashSet<InventoryItem> overfilled = this.recipeData.variableInputOverfilledItems.get(this.inputScript); // pzopt: loops=Z1
+         int used = this.recipeData.usedItems.size() + (overfilled != null ? overfilled.size() : 0); // pzopt: loops=Z1
+         boolean full = used >= (int)Math.min(this.inputScript.getAmount() * this.recipeData.targetVariableInputRatio, this.inputScript.getIntMaxAmount()); // pzopt: loops=Z1
+         if (pzopt.LoopCheck.ON) { // pzopt: devLoopCheck
+            HashSet<InventoryItem> usedBefore = new HashSet<>(this.recipeData.usedItems); // pzopt: devLoopCheck
+            float ratio = this.recipeData.calculatedVariableInputRatio; // pzopt: devLoopCheck
+            boolean game = this.isInputItemsSatisifiedToMaximum(); // pzopt: devLoopCheck, the game's second run
+            pzopt.LoopCheck.count(pzopt.LoopAb.I_Z1, game == full && usedBefore.equals(this.recipeData.usedItems) && ratio == this.recipeData.calculatedVariableInputRatio); // pzopt: devLoopCheck
+         } // pzopt: devLoopCheck
+         return full; // pzopt: loops=Z1
+      } // pzopt: loops=Z1
+
       public boolean acceptsInputItem(InventoryItem inventoryItem) {
          if (this.inputScript.getResourceType() == ResourceType.Item) {
             return !this.inputItems.isEmpty() && this.inputItems.contains(inventoryItem)
@@ -2430,7 +2450,7 @@ public class CraftRecipeData {
 
       public boolean addInputItem(InventoryItem inventoryItem) {
          if (this.inputScript.getResourceType() == ResourceType.Item) {
-            if (this.acceptsInputItem(inventoryItem) && (!this.isInputItemsSatisfied() || !this.isInputItemsSatisifiedToMaximum())) {
+            if (this.acceptsInputItem(inventoryItem) && (!this.isInputItemsSatisfied() || !this.pzoptToMaximum())) { // pzopt: loops=Z1
                this.inputItems.add(inventoryItem);
                return true;
             }

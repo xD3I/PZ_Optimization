@@ -42,8 +42,7 @@ public class LoopRoundTwelveTest {
       Check.check(!LoopAb.on(LoopAb.I_K1), "off half");
       ours(true);
       Check.check(LoopAb.on(LoopAb.I_K1) && LoopAb.on(LoopAb.I_K26), "items on");
-      Check.check(LoopAb.I_K1 == LoopAb.I_J19 + 1 && "K1".equals(LoopAb.name(LoopAb.I_K1)) && "K26".equals(LoopAb.name(LoopAb.I_K26))
-         && LoopAb.count() == LoopAb.I_K26 + 1, "ids");
+      Check.check(LoopAb.I_K1 == LoopAb.I_J19 + 1 && "K1".equals(LoopAb.name(LoopAb.I_K1)) && "K26".equals(LoopAb.name(LoopAb.I_K26)) && LoopAb.count() > LoopAb.I_K26, "ids"); // round 13 appends its id after K26
       part("setArray", LoopRoundTwelveTest::setArray);
       part("addAll", LoopRoundTwelveTest::addAll);
       part("release", LoopRoundTwelveTest::release);
