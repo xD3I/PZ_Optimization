@@ -34,7 +34,7 @@ final class Enhancements {
          || key.equals("ambientOcclusion") || key.startsWith("ao") || key.startsWith("sunShadow") || key.startsWith("reflection")
          || key.startsWith("darknessFloor") || key.startsWith("memory") || key.startsWith("colorGrading")
          || key.startsWith("moonShadow") || key.startsWith("cloud") || key.equals("pplTorchFeetGlow")
-         || key.startsWith("ripples") || key.equals("bloodWet") || key.equals("bloodWetMinutes") || key.equals("bloodReflectPct") || key.equals("bloodSheenPct") || key.equals("bloodGlintPct");
+         || key.startsWith("ripples") || key.startsWith("liquid") || key.equals("bloodWet") || key.equals("bloodWetMinutes") || key.equals("bloodReflectPct") || key.equals("bloodSheenPct") || key.equals("bloodGlintPct");
    }
 
    /** Game thread, after Config.reloadLive(key) returned true. */
@@ -57,6 +57,10 @@ final class Enhancements {
          case "darknessFloorPct", "darknessFloorBasements", "memoryTint", "memoryLightPct" -> Darkness.reconfigure();
          case "memoryTintPct" -> {
             // read every frame by the remembered-places pass
+         }
+         case "liquidBlood", "liquidRain", "liquidGround", "liquidSolver", "liquidFilm", "liquidSurface" -> Liquid.reconfigure();
+         case "liquidAmountPct", "liquidWindPct", "liquidDrySeconds", "liquidWashPct", "liquidSpacingMm", "liquidSurfaceScale", "liquidRainDrops", "liquidRainCrown" -> {
+            // read every frame (Liquid)
          }
          case "pplTorchFeetGlow" -> {
             // read every frame by the chunk composite's uniforms

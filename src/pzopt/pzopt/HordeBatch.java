@@ -466,7 +466,7 @@ public final class HordeBatch {
       if (texd.pzoptShadowTile >= 0 || texd.pzoptLampN > 0 || texd.pzoptMirrorPlanes != 0 || texd.pzoptOutline != 0) {
          return reject(4);
       }
-      if (OccludedOutline.isActive() || EntityShadow.modelShaderPatched() || Sway.mrt || Ssr.stencilMoving()) {
+      if (OccludedOutline.isActive() || EntityShadow.modelShaderPatched() || LiquidBody.bloody(slot) || Sway.mrt || Ssr.stencilMoving()) {
          return reject(5);
       }
       ModelCamera cam = ModelCamera.instance;
@@ -753,7 +753,7 @@ public final class HordeBatch {
             r[27] = slot.finalScale;
             r[29] = 0.0F; // HighResDepthMultiplier: every other user of the program puts it back to 0
             r[30] = 1.0F; // LightingAmount
-            r[31] = 0.0F;
+            r[31] = LiquidBody.soak(slot); // liquidBodies: how wet by the rain (pzWet of the batch's program)
             r[33] = 0.0F;
             r[34] = 0.0F;
             r[35] = 0.0F;

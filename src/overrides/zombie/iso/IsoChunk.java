@@ -494,6 +494,7 @@ public final class IsoChunk {
                this.floorBloodSplats.add(b);
                this.pzoptBloodVersion++; // pzopt: bloodBake
                if (Thread.currentThread() == GameWindow.gameThread) {
+                  if (!pzopt.Liquid.hold(this, b)) // pzopt: liquidBlood, the liquid shows it for now
                   if (!pzopt.BloodDecals.added(this, b)) // pzopt: bloodAppend, drawn into the finished textures instead of re-baking
                   this.invalidateRenderChunkLevel(sq.z, 1L);
                }

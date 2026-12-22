@@ -121,3 +121,10 @@ The follow-up list with the ideas not tried yet: `docs/plan-reflections-followup
   `treesInChunkTexture` is off, fire, particles) do not.
 - The stock water shader itself costs 1.4 ms at 5K on a river view (noise loops per pixel): the largest GPU item in these
   scenes by far, and a candidate for its own pass.
+
+## 2026-12-22: no reflections outside the bottom left part after a start zoomed in
+
+The key hash was sized from the offscreen (zoomed) size; zoomed in, the composite draws at the screen's size. A session that
+started at zoom 0.5 mirrored static surfaces in the bottom left quarter only, until its first zoom out. Now at least the screen's
+size (`Ssr.frameStart`); a frame with more than 64 changed chunks no longer loses the squares of the rest. Found by the liquid
+pass, details in `findings-liquid-physics-2026-12-22.md`.

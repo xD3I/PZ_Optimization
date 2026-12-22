@@ -166,6 +166,7 @@ PzoptSettingsLayout = {
                 { title = "Car glass", sections = { "Car glass" } },
                 { title = "Breaking windows and glass doors", sections = { "Breaking windows and glass doors" } },
                 { title = "Wet blood", sections = { "Wet blood" } },
+                { title = "Liquid blood and rain", sections = { "Liquid blood and rain" } },
               } },
             { id = "atmos", master = "catAtmosEnabled", title = "Atmosphere and detail", blurb = "Darkness and colour grading, foliage sway, relief, zombie outlines.",
               subs = {
@@ -311,14 +312,14 @@ PzoptSettingsLayout = {
     -- (2026-12-06, maintainer: never a switch in a value; a value that also switches the setting on is split into the switch
     -- and its value) every number whose 0 (or "") means off is listed here: tests/lua/setting-leaves.lua fails on a choice
     -- whose note calls a value "off" when that value is not the setting's off value
-    offValues = { spriteFilter = "stock", darknessFloorPct = "0", simRateHz = "0",
+    offValues = { liquidRain = "off", spriteFilter = "stock", darknessFloorPct = "0", simRateHz = "0",
         curtainDepthNudgePct = "0", luaZombieCheapUs = "0", reflexCapFps = "0", hdrLightPct = "0", hdrGlintPct = "0", hdrItmPct = "0",
         entityShadowAoPct = "0", godRaysGlintPct = "0", godRaysHazePct = "0", godRaysDoorDustPct = "0", godRaysBouncePct = "0",
         groundMacroPct = "0", glintHdrPct = "0", groundTracksShadowSteps = "0",
         compositeCull = "", bakeAheadMs = "0", visItemMinPx = "0", visTreeCull = "0", handoffBudgetPct = "0",
         lightingRelitFarBudget = "0", actionEvalChange = "0", zombieLadderTargetFps = "0", fireLampShare = "0" , loops = "none",
         overlayRecordAuto = "0" },
-    onValues = { upscaler = "fsr1", simRateHz = "60", luaZombieCheapUs = "2", godRaysBouncePct = "100", groundMacroPct = "100",
+    onValues = { liquidRain = "full", upscaler = "fsr1", simRateHz = "60", luaZombieCheapUs = "2", godRaysBouncePct = "100", groundMacroPct = "100",
         compositeCull = "mdisc", bakeAheadMs = "750", visItemMinPx = "4", visTreeCull = "6", handoffBudgetPct = "10",
         lightingRelitFarBudget = "2", actionEvalChange = "2", zombieLadderTargetFps = "120", fireLampShare = "1" , loops = "exact",
         overlayRecordAuto = "10" },
@@ -329,6 +330,7 @@ PzoptSettingsLayout = {
     -- names the leaf and says what it picks ({ label, tip }; without one: "Mode" and the values' notes); false keeps the
     -- value on the setting's row (no leaf). A choice with one value besides off is a plain switch.
     leaves = {
+        liquidRain = { label = "Shows", tip = "The falling drops alone, with the splashes they throw up, or with the water running down walls and furniture too." },
         presentPacing = { label = "Timed by", tip = "What each frame's hold is timed against: the GPU's completion, the CPU's end of the frame, or both." },
         vrr = { label = "Mode", tip = "Follow what the display reports, or always act as if it runs variable refresh." },
         borderlessFullscreen = { label = "Where", tip = "On Linux only (the platform whose desktops need it for variable refresh), or on every platform." },
@@ -397,7 +399,7 @@ PzoptSettingsLayout = {
         "gpuPstate", "gcHeap", "luaGcNoop", "audioLimiter", "modProfile", "updateCheck", "zombieOffscreenMin", "simRateHz", "simInterp",
         "upscaler", "upscalerQuality", "dynRes", "dynResFps", "spriteFilter", "hdrAuto", "hdr", "pixelLight", "voxelLight", "torchSource",
         "sunShadows", "sunShadowStrengthPct", "entityShadows", "moonShadows", "cloudShadows", "ambientOcclusion", "godRays", "godRaysStrengthPct",
-        "reflections", "reflectionPuddles", "reflectionsFlow", "ripples", "ripplesStrengthPct", "ripplesRain", "ripplesWake", "mirrors", "mirrorsWindows", "mirrorsWallMirrors", "mirrorsProps", "carGlass", "carOccupant", "glassShatter", "bloodWet", "darknessFloorPct",
+        "reflections", "reflectionPuddles", "reflectionsFlow", "ripples", "ripplesStrengthPct", "ripplesRain", "ripplesWake", "mirrors", "mirrorsWindows", "mirrorsWallMirrors", "mirrorsProps", "carGlass", "carOccupant", "glassShatter", "bloodWet", "liquidBlood", "liquidRain", "liquidGround", "liquidBodies", "darknessFloorPct",
         "memoryTint", "colorGrading", "foliageSway", "foliageSwayPct", "relief", "occludedZombieOutlines",
         "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "grassReal", "sound3d", "sound3dOutput",
         "overlaySampling", "overlay", "overlayFpsOnly", "overlayStats", "overlayGraph", "overlayMods", "overlayModsFunctions", "overlayModsFlame", "overlayRecordSeconds", "overlayCorner", "overlayFont", "overlayFpsColor", "consoleLog" },

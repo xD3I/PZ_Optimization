@@ -68,6 +68,7 @@ public class ParticleRectangle {
    }
 
    public void render() {
+      if (this.particles.length > 0 && this.particles[0] instanceof RainParticle && pzopt.Liquid.replacesRain()) { return; } // pzopt: liquidRain, rain that falls in the world
       int player = IsoCamera.frameState.playerIndex;
       int screenW = IsoCamera.frameState.offscreenWidth;
       int screenH = IsoCamera.frameState.offscreenHeight;

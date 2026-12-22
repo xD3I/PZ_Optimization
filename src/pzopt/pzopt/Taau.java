@@ -180,7 +180,9 @@ public final class Taau {
     * y up, current -> previous; z = 1 where an object is), which the resolve prefers over the camera's motion.
     */
    private static boolean drawObjectMotion(ObjectMotion.Frame objects, int worldFbo, int[] r, int w, int h) {
-      if (objects == null || objects.count == 0 || !Config.UPSCALER_OBJECT_MV) {
+      boolean liquid = LiquidGpu.marks(); // liquid blood: its drops are no object, they mark the pixels to build anew
+      int count = objects == null || !Config.UPSCALER_OBJECT_MV ? 0 : objects.count;
+      if (count == 0 && !liquid) {
          return false;
       }
       int depth = Dlss.sceneDepthTexture(worldFbo);
@@ -223,7 +225,7 @@ public final class Taau {
       GL20.glVertexAttribPointer(0, 2, GL11.GL_FLOAT, false, 8, 0L);
       GL20.glUseProgram(rectProgram);
       float sx = (float)r[2] / w, sy = (float)r[3] / h;
-      for (int i = 0; i < objects.count; i++) {
+      for (int i = 0; i < count; i++) {
          float rx = objects.rect[i * 4] * sx, ry = objects.rect[i * 4 + 1] * sy, rw = objects.rect[i * 4 + 2] * sx, rh = objects.rect[i * 4 + 3] * sy;
          int x0 = Math.max(0, (int)Math.floor(rx)), x1 = Math.min(inW, (int)Math.ceil(rx + rw));
          int y0 = Math.max(0, (int)Math.floor(inH - ry - rh)), y1 = Math.min(inH, (int)Math.ceil(inH - ry));
@@ -238,6 +240,10 @@ public final class Taau {
       }
       GL11.glDisable(GL11.GL_STENCIL_TEST);
       GL11.glStencilMask(0xFF);
+      if (liquid) {
+         GL11.glViewport(0, 0, inW, inH);
+         LiquidGpu.mark();
+      }
       return true;
    }
 
@@ -496,6 +502,7 @@ public final class Taau {
       "   vec2 pq = vec2(ps.x, outSize.y - ps.y);",
       "   if (useObjMv != 0) {",
       "      vec4 o = texelFetch(ObjMv, clamp(k, ivec2(0), inRect.zw - 1), 0);",
+      "      if (o.z > 1.5) { frag = vec4(recon, 0.5); return; } // liquid in the air: this frame only",
       "      if (o.z > 0.5) pq = q + o.xy;",
       "   }",
       "   vec2 huv = pq / outSize;",

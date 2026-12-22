@@ -11474,3 +11474,30 @@ walked along, brighter and flickering). A saved `grassBlades`, `grassBlade*`, `g
 What lies on the lawn (2026-12-22): a floor-layer object that is not the square's ground tile (`sq.getFloor()`: a trailer's bed laid as a second solid
 floor, rails, graves) draws with its own floor program (`GroundBake` piece 4) and is never painted over; before, the lawn covered it whole. Bare ground
 beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribute: a trail neither moves nor lightens it.
+
+### Liquid blood and rain (2026-12-22): six classes, `IsoZombieGiblets` new
+
+`liquidBlood`, `liquidRain`, `liquidGround` (all off by default, live, Windows / Linux with OpenGL 4.3; `pzopt.Liquid`, findings in
+`docs/findings-liquid-physics-2026-12-22.md`). With all three off every line below computes what the jar does.
+
+- `zombie.iso.objects.IsoZombieGiblets` (new override): the constructor asks `pzopt.Liquid.giblet(x, y, z, xvel, yvel)`; true (the
+  liquid made a wound of it) sets the giblet's own `invis`, so the game's flying sprite is not drawn. The object itself, its random
+  numbers and its lifetime are the stock ones.
+- `IsoGameCharacter.splatBloodFloorBig`: one call to `pzopt.Liquid.bleed(...)` (a slow leak where the character stands or lies).
+- `IsoChunk.addBloodSplat`: the chunk texture is not marked for a re-bake for a splat the liquid shows (`Liquid.hold(this, b)`); the
+  splat is stored in the chunk as in stock (it is saved, and drawn again when the liquid there is gone).
+- `FBORenderCell`: `Liquid.frameStart` at the top of the cell's render (the physics), `queueFilm` after the puddles (blood on surfaces,
+  ground water), `queueParticles` after what stands in the world (blood and rain in the air); the two floor-splat loops skip the
+  splats of `Liquid.holds(b)`; the two puddle passes return early while the simulated water is drawn (`Liquid.replacesPuddles()`).
+- `IsoChunkLevel.renderRainSplashes`: the stock splashes are not drawn while `liquidRain` draws its own (`Liquid.replacesRain()`).
+- `ParticleRectangle.render`: the screen's rain layer is not drawn while `liquidRain` shows (snow, fog and clouds are untouched).
+- `liquidBodies` (off by default; the shader part is read at launch; `pzopt.LiquidBody`), wet and dripping bodies and weapons. With it
+  off every line below does nothing (one null / flag test).
+  - `IsoGameCharacter`: two fields, `pzoptLiquid` (what is wet on this body) and `pzoptHeld` (what its hands hold); `becomeCorpse`
+    hands the first on to the new corpse (`LiquidBody.died`).
+  - `IsoDeadBody`: a field `pzoptLiquid`, the wet and blood it died with. Not saved.
+  - `DeadBodyAtlas`: the body key takes the number of a wet corpse, so it has a picture of its own; `BodyParams` carries the corpse's
+    patches to the render job, which sets them for the time of the model draw (`LiquidBody.still`).
+  - `AnimatedModel.DrawCharSingular`: those patches bound before the mesh draw, taken off after it.
+  - `Model` (the four draw paths): `LiquidBody.bind` / `unbind` beside `EntityShadow`'s.
+  - `ShaderUnit`: `LiquidBody.patchShader` round `EntityShadow.patchShader` (basicEffect, animalEffect, the horde batch's copies).

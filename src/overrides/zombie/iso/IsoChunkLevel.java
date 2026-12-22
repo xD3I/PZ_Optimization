@@ -89,7 +89,7 @@ public final class IsoChunkLevel {
    }
 
    public void renderRainSplashes(int playerIndex) {
-      if (this.raining) {
+      if (this.raining && !pzopt.Liquid.replacesRain()) { // pzopt: liquidRain draws its own splashes
          zombie.iso.fboRenderChunk.FBORenderCutaways.ChunkLevelData cutawayLevel = this.chunk.getCutawayDataForLevel(this.level);
 
          for (int i = 0; i < this.rainSplashFrame.length; i++) {

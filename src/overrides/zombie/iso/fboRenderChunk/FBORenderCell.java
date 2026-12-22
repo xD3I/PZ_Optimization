@@ -219,6 +219,7 @@ public final class FBORenderCell {
       int playerIndex = IsoCamera.frameState.playerIndex;
       pzopt.EntityShadow.frameStart(playerIndex); // pzopt: entity shadows, the frame's light and probe bricks (its compute first in the frame: the pipeline has drained at the swap)
       pzopt.GlassShatter.beginFrame(playerIndex); // pzopt: glassShatter, windows broken since the last frame, the tiles' hand-over (before the bakes)
+      pzopt.Liquid.frameStart(playerIndex); // pzopt: liquidBlood, the liquid's physics first in the frame
       pzopt.Ripples.frameStart(playerIndex); // pzopt: rain rings / car wakes, last frame's compute passes first in this frame
       pzopt.Ground.frameStart(playerIndex); // pzopt: ground and grass, the frame's switches, the floor variant, the ground state's stamps and uploads
       if (pzopt.CharDraw.enabled()) {
@@ -2196,6 +2197,7 @@ public final class FBORenderCell {
          }
       }
 
+      pzopt.Liquid.queueFilm(playerIndex); // pzopt: liquidBlood, pools and runs over floors and walls
       pzopt.GpuSections.begin("bloodWet"); pzopt.BloodWet.queueMain(); pzopt.GpuSections.end("bloodWet"); // pzopt: wet blood, the film's reflection and sheen over the floor, before what stands on it
       this.renderOpaqueObjectsEvent(playerIndex);
       pzopt.GtAb.end(pzopt.GtAb.S_X_PLAYERS, pzoptMapT); // pzopt
@@ -2373,6 +2375,7 @@ public final class FBORenderCell {
       if (pzopt.LoopAb.B53) pzopt.TranslucentIndex.end(); // pzopt: loops=B53
       FBORenderShadows.getInstance().endRender();
       pzopt.Mirrors.afterLevels(); // pzopt: mirrors, mirrorsCompositeOnce: every level's panes in one composite
+      pzopt.Liquid.queueParticles(playerIndex); // pzopt: liquidBlood, what is in the air
       pzopt.GlassShatter.draw(playerIndex); // pzopt: glassShatter, the flying pieces of the windows that broke
       pzopt.GpuSections.end("zloop"); // pzopt: GPU section
       pzopt.GtAb.end(pzopt.GtAb.S_X_ZLOOP, pzoptMapT); // pzopt
@@ -8100,6 +8103,7 @@ public final class FBORenderCell {
             for (int n = 0; n < chunk.floorBloodSplatsFade.size(); n++) {
                IsoFloorBloodSplat b = chunk.floorBloodSplatsFade.get(n);
                if ((b.index < 1 || b.index > 10 || IsoChunk.renderByIndex[optionBloodDecals - 1][b.index - 1] != 0)
+                  && !pzopt.Liquid.holds(b) // pzopt: liquidBlood, the liquid shows it
                   && !(cx + b.x < minX)
                   && !(cx + b.x > maxX)
                   && !(cy + b.y < minY)
@@ -8115,6 +8119,7 @@ public final class FBORenderCell {
             for (int i = 0; i < chunk.floorBloodSplats.size(); i++) {
                IsoFloorBloodSplat b = (IsoFloorBloodSplat)chunk.floorBloodSplats.get(i);
                if ((b.index < 1 || b.index > 10 || IsoChunk.renderByIndex[optionBloodDecals - 1][b.index - 1] != 0)
+                  && !pzopt.Liquid.holds(b) // pzopt: liquidBlood, the liquid shows it
                   && !(cx + b.x < minX)
                   && !(cx + b.x > maxX)
                   && !(cy + b.y < minY)
@@ -9848,6 +9853,7 @@ public final class FBORenderCell {
    }
 
    private void renderPuddles(int playerIndex) {
+      if (pzopt.Liquid.replacesPuddles()) { return; } // pzopt: liquidGround, the simulated water in their place
       if (IsoPuddles.getInstance().shouldRenderPuddles()) {
          if (!FBORenderSnow.getInstance().isSnowAnywhere()) {
             pzopt.Ripples.gather(playerIndex); // pzopt: puddle ripples, the frame's rings ahead of the puddle draws
@@ -9940,6 +9946,7 @@ public final class FBORenderCell {
    }
 
    private void renderPuddlesTranslucentFloorsOnly(int playerIndex, int z) {
+      if (pzopt.Liquid.replacesPuddles()) { return; } // pzopt: liquidGround, the simulated water in their place
       if (IsoPuddles.getInstance().shouldRenderPuddles()) {
          if (Core.getInstance().getPerfPuddles() <= 0 || z == 0) {
             FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];

@@ -879,6 +879,42 @@ public final class Sway {
       return true;
    }
 
+   /** Game thread: the gust field's drift (cells) of the last frame into o[0], o[1]; false when nothing sways (pzopt.Liquid then moves its own). */
+   static boolean gusts(float[] o) {
+      Frame f = gameFrame;
+      if (f == null || !f.on) {
+         return false;
+      }
+      o[0] = f.gustU;
+      o[1] = f.gustV;
+      return true;
+   }
+
+   /**
+    * Render thread: this frame's wind for a pass that draws on the plants (pzopt.LiquidGpu, the blood on them): amplitude, lean,
+    * direction, oscillation | the classes' phases | gust drift u, v, frequency, flutter | pushers, their u, v, radius, strength.
+    * Returns the gust field's texture, 0 (and an amplitude of 0) when nothing sways.
+    */
+   static int wind(float[] o) {
+      Frame f = renderFrame;
+      if (f == null || !f.on || !gustTexture()) {
+         o[0] = 0F;
+         return 0;
+      }
+      o[0] = f.amp;
+      o[1] = f.lean;
+      o[2] = f.dirX;
+      o[3] = f.osc;
+      System.arraycopy(f.ph, 0, o, 4, 4);
+      o[8] = f.gustU;
+      o[9] = f.gustV;
+      o[10] = "sines".equals(Config.SWAY_GUST) ? -f.gustFreq : f.gustFreq; // (negative: two crossing waves, no texture)
+      o[11] = f.flutter;
+      o[12] = Config.SWAY_PUSH ? f.nPush : 0;
+      System.arraycopy(f.push, 0, o, 13, MAX_PUSH * 4);
+      return gustTex;
+   }
+
    /** Render thread, TextureDraw FBORenderChunkStart (after the chunk's FBO is bound). */
    public static void chunkStart(boolean clear) {
       mrt = false;

@@ -167,6 +167,9 @@ public final class BloodDecals {
          if (b == null || b.type < 0 || b.type >= TYPES) {
             continue; // stock skips these
          }
+         if (Liquid.holds(b)) {
+            continue; // liquidBlood shows it for now
+         }
          int level = zombie.core.math.PZMath.fastfloor(b.z);
          if (level < -32 || level > 31) {
             continue;

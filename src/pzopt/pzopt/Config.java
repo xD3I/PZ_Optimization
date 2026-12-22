@@ -2420,6 +2420,18 @@ public final class Config {
    public static volatile boolean GROUND_HEIGHT_BLEND_SOFT; // height blend: the art's height read smoothed (mip 2) and a wider ramp: the grass / dirt line is a graded edge instead of a per-texel dither, which zoomed in (4 px a texel at zoom 0.25) drew a saw-toothed border (2026-10-31, art-edges); off = the 2026-10-24 per-texel line
    public static volatile boolean GROUND_SCATTER; // seasonal ground cover baked into the floor pass: leaves, flowers, litter, frost
    public static volatile int GROUND_SCATTER_DENSITY_PCT; // ground cover: how much of it, %
+   public static final boolean LIQUID_BODIES_BOOT = bool("liquidBodies", false); // as it was at launch: the model programs carry the wet look (pzopt.LiquidBody.patchShader)
+   public static volatile boolean LIQUID_BODIES; // liquidBodies: people, zombies and animals get wet in the rain, keep the blood that hits them and drip (pzopt.LiquidBody)
+   public static volatile boolean LIQUID_BLOOD; // wounds bleed a simulated liquid (pzopt.Liquid): looks only, live
+   public static volatile int LIQUID_SOLVER; // liquidSolver=drops|sph|pbf|mpm|flip: how the liquid in the air moves
+   public static volatile int LIQUID_FILM; // liquidFilm=stain|film|pipes|lbm: how it moves on floors and walls
+   public static volatile int LIQUID_SURFACE; // liquidSurface=sprites|surface|metaballs|march (march: mpm only)
+   public static final boolean DEV_LIQUID_PASSES = bool("devLiquidPasses", false); // dev: a GPU section (gpuSections=true) for each pass of the liquid, named by the pass before it
+   public static volatile int LIQUID_AMOUNT_PCT, LIQUID_WIND_PCT, LIQUID_SPACING_MM, LIQUID_DRY_S, LIQUID_WASH_PCT, LIQUID_SURFACE_SCALE;
+   public static volatile int LIQUID_RAIN; // liquidRain=off|drops|splash|full: rain that falls in the world (pzopt.LiquidRainGlsl), crowns where it lands, runoff from the roofs
+   public static volatile boolean LIQUID_GROUND; // liquidGround: puddles are a shallow-water simulation (pzopt.LiquidGroundGlsl)
+   public static volatile int LIQUID_RAIN_DROPS, LIQUID_RAIN_CROWN;
+   public static volatile int DEV_LIQUID_VIEW;
    public static volatile boolean GLASS_SHATTER; // breaking house windows throw their glass (pzopt.GlassShatter): looks only, live
    public static volatile int GLASS_SHATTER_MAX; // shards alive at once, the oldest window's go first
    public static volatile boolean GLINTS; // frost, snow and wet asphalt glint under the sun and point lights
@@ -3321,6 +3333,22 @@ public final class Config {
       GROUND_HEIGHT_BLEND_SOFT = bool("groundHeightBlendSoft", true);
       GROUND_SCATTER = bool("groundScatter", false);
       GROUND_SCATTER_DENSITY_PCT = Math.max(0, Math.min(400, integer("groundScatterDensityPct", 100)));
+      LIQUID_BLOOD = bool("liquidBlood", false);
+      LIQUID_BODIES = bool("liquidBodies", false);
+      LIQUID_SOLVER = Math.max(0, java.util.List.of("drops", "sph", "pbf", "mpm", "flip").indexOf(string("liquidSolver", "flip").trim().toLowerCase(java.util.Locale.ROOT)));
+      LIQUID_FILM = Math.max(0, java.util.List.of("stain", "film", "pipes", "lbm").indexOf(string("liquidFilm", "film").trim().toLowerCase(java.util.Locale.ROOT)));
+      LIQUID_SURFACE = Math.max(0, java.util.List.of("sprites", "surface", "metaballs", "march", "aniso").indexOf(string("liquidSurface", "aniso").trim().toLowerCase(java.util.Locale.ROOT)));
+      LIQUID_WIND_PCT = Math.max(0, Math.min(300, integer("liquidWindPct", 100)));
+      LIQUID_AMOUNT_PCT = Math.max(10, Math.min(400, integer("liquidAmountPct", 100)));
+      LIQUID_SPACING_MM = Math.max(8, Math.min(40, integer("liquidSpacingMm", 10)));
+      LIQUID_DRY_S = Math.max(5, integer("liquidDrySeconds", 120));
+      LIQUID_WASH_PCT = Math.max(0, Math.min(1000, integer("liquidWashPct", 100)));
+      LIQUID_SURFACE_SCALE = Math.max(1, Math.min(4, integer("liquidSurfaceScale", 1)));
+      LIQUID_RAIN = Math.max(0, java.util.List.of("off", "drops", "splash", "full").indexOf(string("liquidRain", "off").trim().toLowerCase(java.util.Locale.ROOT)));
+      LIQUID_GROUND = bool("liquidGround", false);
+      LIQUID_RAIN_DROPS = Math.max(200, Math.min(60000, integer("liquidRainDrops", 9000)));
+      LIQUID_RAIN_CROWN = Math.max(2, Math.min(12, integer("liquidRainCrown", 5)));
+      DEV_LIQUID_VIEW = integer("devLiquidView", 0);
       GLASS_SHATTER = bool("glassShatter", false);
       GLASS_SHATTER_MAX = Math.max(80, Math.min(3200, integer("glassShatterMax", 1600)));
       GLINTS = bool("glints", false);
@@ -3617,7 +3645,7 @@ public final class Config {
       String[][] groups = {
          // the switch of each feature on the Enhancements tab; the rest of each section only tunes it
          {"enhancementsEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false",
-            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
+            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidBodies", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
             "memoryTint", "false", "colorGrading", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
             "torchSource", "false", "mirrors", "false", "voxelLight", "false",
             "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false",
@@ -3627,7 +3655,7 @@ public final class Config {
          // The Visuals categories: the same feature switches, by category (a key is off when either switch is off)
          {"catImageEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false"},
          {"catLightEnabled", "pixelLight", "false", "torchSource", "false", "sunShadows", "false", "ambientOcclusion", "false", "godRays", "false", "voxelLight", "false"},
-         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false"},
+         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidBodies", "false"},
          {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "foliageSway", "false", "relief", "false",
             "occludedZombieOutlines", "false"},
          {"catRagdollEnabled", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false"},

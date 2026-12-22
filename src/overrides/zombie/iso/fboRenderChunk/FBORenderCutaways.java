@@ -1267,6 +1267,19 @@ public final class FBORenderCutaways {
       }
    }
 
+   public boolean pzoptCollapsed(int playerIndex, BuildingDef def) { // pzopt: new, liquidRain: is this building open round the player
+      return this.perPlayerData[playerIndex].buildingsToCollapse.buildingsToCollapse.contains(def); // pzopt: new
+   } // pzopt: new
+
+   public int pzoptCollapsed(int playerIndex) { // pzopt: new, liquidRain: 0 no building stands open; else another number when others do
+      ArrayList<BuildingDef> open = this.perPlayerData[playerIndex].buildingsToCollapse.buildingsToCollapse; // pzopt: new
+      int h = 0; // pzopt: new
+      for (int i = 0; i < open.size(); i++) { // pzopt: new
+         h = h * 31 + (System.identityHashCode(open.get(i)) | 1); // pzopt: new
+      } // pzopt: new
+      return open.isEmpty() ? 0 : h | 1; // pzopt: new
+   } // pzopt: new
+
    // pzopt: pixelLight (pplCutEdge): !shouldRenderBuildingSquare without its lazy orphan recalculation, read-only (lattice pack workers)
    public boolean pzoptSquareHidden(int playerIndex, IsoGridSquare square) { // pzopt: new
       int playerZ = PZMath.fastfloor(IsoCamera.frameState.camCharacterZ); // pzopt: new

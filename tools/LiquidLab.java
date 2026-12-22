@@ -1,0 +1,205 @@
+package pzopt;
+
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.nio.ByteBuffer;
+import org.lwjgl.BufferUtils;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.*;
+
+/**
+ * pzopt.LiquidGpu without the game: a made-up room (a tiled floor, a north and a west wall, a counter) in a hidden window.
+ *    java -cp build/lab:<jar> pzopt.LiquidLab <out prefix> solver=pbf film=film surface=surface scene=hit|pour|wall|rain|corpse
+ *       [size=900] [zoom=0.5] [t=0.1,0.3,1,3] [fps=60] [video=1] [time=1]
+ */
+public final class LiquidLab {
+   static int W = 1000, H = 800;
+   static float zoom = 0.5F;
+
+   public static void main(String[] a) throws Exception {
+      String out = a[0], solver = "pbf", film = "film", surface = "surface", scene = "hit";
+      float[] shots = {0.08F, 0.25F, 0.6F, 2F};
+      int fps = 60; boolean video = false, timing = false; int dev = 0; boolean snow = false; float rain = 0F; int drops = 0; LiquidGpu.Params q = new LiquidGpu.Params();
+      for (int i = 1; i < a.length; i++) {
+         String[] k = a[i].split("=", 2);
+         switch (k[0]) {
+            case "solver" -> solver = k[1];
+            case "film" -> film = k[1];
+            case "surface" -> surface = k[1];
+            case "scene" -> scene = k[1];
+            case "zoom" -> zoom = Float.parseFloat(k[1]);
+            case "w" -> W = Integer.parseInt(k[1]);
+            case "h" -> H = Integer.parseInt(k[1]);
+            case "fps" -> fps = Integer.parseInt(k[1]);
+            case "video" -> video = true;
+            case "time" -> timing = true;
+            case "dev" -> dev = Integer.parseInt(k[1]);
+            case "ground" -> { q.ground = true; q.groundLevel = Float.parseFloat(k[1]); }
+            case "wind" -> { float u = Float.parseFloat(k[1]); q.windX = 0.9F * u; q.windY = -0.43F * u; q.gust[2] = -(1.5F + 0.5F * Math.abs(u)) / 8F; q.gust[3] = q.gust[2] * 0.35F; }
+            case "drops" -> drops = Integer.parseInt(k[1]);
+            case "snow" -> snow = !k[1].equals("0");
+            case "rain" -> rain = Float.parseFloat(k[1]);
+            case "spacing" -> q.spacing = Float.parseFloat(k[1]);
+            case "visc" -> q.viscosity = Float.parseFloat(k[1]);
+            case "tension" -> q.tension = Float.parseFloat(k[1]);
+            case "scale" -> q.scale = Float.parseFloat(k[1]);
+            case "ts" -> q.targetScale = Float.parseFloat(k[1]);
+            case "t" -> { String[] s = k[1].split(","); shots = new float[s.length]; for (int j = 0; j < s.length; j++) shots[j] = Float.parseFloat(s[j]); }
+            default -> throw new IllegalArgumentException(a[i]);
+         }
+      }
+      GLFW.glfwInit();
+      GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, 0);
+      GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MAJOR, 4);
+      GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MINOR, 6);
+      GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_PROFILE, GLFW.GLFW_OPENGL_COMPAT_PROFILE);
+      long win = GLFW.glfwCreateWindow(64, 64, "liquidlab", 0, 0);
+      GLFW.glfwMakeContextCurrent(win);
+      GL.createCapabilities();
+      LiquidGpu.lab = true; LiquidGpu.SMALL = !Boolean.getBoolean("noSmall"); LiquidGpu.SLOW = !Boolean.getBoolean("noSlow"); LiquidGpu.LOCAL = !Boolean.getBoolean("noLocal"); LiquidGpu.rounds = Integer.getInteger("rounds", LiquidGpu.rounds); LiquidGpu.sweeps = Integer.getInteger("sweeps", LiquidGpu.sweeps); LiquidGpu.jacobi = Integer.getInteger("jacobi", LiquidGpu.jacobi); LiquidGpu.TILES = !Boolean.getBoolean("noTiles"); LiquidGpu.STILL = !Boolean.getBoolean("noStill"); LiquidGpu.TOP = !Boolean.getBoolean("noTop");
+      boolean passes = Boolean.getBoolean("passes"); java.util.LinkedHashMap<String, long[]> pass = new java.util.LinkedHashMap<>(); java.util.ArrayList<Object[]> stamps = new java.util.ArrayList<>(); int[] free = new int[256]; GL15.glGenQueries(free); int[] used = {0};
+      java.util.function.Consumer<String> stamp = n -> { int id = free[used[0]++]; GL33.glQueryCounter(id, GL33.GL_TIMESTAMP); stamps.add(new Object[] {n, id}); };
+      int col = tex(GL11.GL_RGBA8), dep = tex(GL14.GL_DEPTH_COMPONENT24), fbo = GL30.glGenFramebuffers();
+      GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
+      GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, col, 0);
+      GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, GL11.GL_TEXTURE_2D, dep, 0);
+      q.solver = java.util.List.of("drops", "sph", "pbf", "mpm", "flip").indexOf(solver);
+      q.film = java.util.List.of("stain", "film", "pipes", "lbm").indexOf(film);
+      q.surface = java.util.List.of("sprites", "surface", "metaballs", "march", "aniso").indexOf(surface);
+      q.anchorX = 10000; q.anchorY = 9000; q.devView = dev; q.rain = rain; q.filmLive = q.live = true;
+      if (q.solver == LiquidGpu.DROPS) q.surface = 0;
+      // the room: squares 0..7, walls at x = 0 (west) and y = 0 (north), a counter at (5, 1)
+      int[] world = new int[LiquidGpu.CELLS * 2], light = new int[LiquidGpu.CELLS];
+      for (int l = 0; l < 2; l++) for (int y = -20; y < 28; y++) for (int x = -20; x < 28; x++) {
+         int i = ((x + q.anchorX) & 63) | ((y + q.anchorY) & 63) << 6 | l << 12, w = 128 | (l == 0 ? 1 : 0);
+         if (y == 0 && x >= 0) w |= 2; if (x == 0 && y >= 0) w |= 4; if (x == 2 && y == 2 && l == 0) w |= 32 | 85 << 8 | 1 << 16; if (x >= 3 || rain > 0) w |= 64;
+         if (snow) w |= 1 << 28; world[i] = w; light[i] = 0x9F000000 | 0xC8D2DC;
+      }
+      q.world = world; q.light = light;
+      float ts = 2F, a32 = 32F * ts, a16 = 16F * ts, cu = 0F, cv = 3.4F;  // the middle of the picture: u = x - y, v = x + y
+      q.vp[0] = 0; q.vp[1] = 0; q.vp[2] = W; q.vp[3] = H;
+      q.map[0] = zoom / a32; q.map[1] = cu - W * 0.5F * zoom / a32; q.map[2] = -zoom / a16; q.map[3] = cv + H * 0.5F * zoom / a16;
+      // no flip: pictures are read bottom up below
+      q.map[4] = -200F; q.map[5] = 100F;
+      q.rect[2] = W; q.rect[3] = H;
+      int back = Shaders.program("room", ROOM_V, ROOM_F);
+      LiquidGpu.init(q);
+      if (scene.equals("fit")) for (int[] m : new int[][] {{2, 1, 0, 1024 | 4096}, {3, 3, 0, 4096}, {4, 2, 4, 2048 | 4096}}) {
+         LiquidGpu.Skin k = new LiquidGpu.Skin(); k.layer = m[0]; k.rawTex = raw("/tmp/dm/fit" + m[0] + ".bin"); q.skins.add(k);
+         world[32768 + (m[1] + q.anchorX & 63 | (m[2] + q.anchorY & 63) << 6)] = m[0] | m[3];
+      }
+      LiquidGpu.Skin box = new LiquidGpu.Skin(); box.layer = 1; box.rawTex = counter(); q.skins.add(box);
+      LiquidSource src = new LiquidSource(); int frames = (int)Math.ceil(shots[shots.length - 1] * fps) + 1, next = 0; double t = 0;
+      int[] qr = new int[4]; GL15.glGenQueries(qr); long[] sum = new long[3]; int nq = 0; BufferedImage strip = new BufferedImage(W * shots.length, H, 1); int cx = 0;
+      Process ff = null;
+      if (video) ff = new ProcessBuilder("ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", W + "x" + H, "-r", "" + fps, "-i", "-", "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", out + ".mp4").redirectError(ProcessBuilder.Redirect.INHERIT).start();
+      for (int f = 0; f < frames; f++) {
+         q.nEvents = 0; q.emitted = 0; q.frame = f; q.time = t; q.dt = 1F / fps; q.gust[0] = (float)(t * q.gust[2]); q.gust[1] = (float)(t * q.gust[3]); q.windGone = (float)(t * q.windX * 1.1);
+         float gx = 2.5F, gy = 2.5F, gz = 1F;
+         boolean fl = q.solver != 0;
+         if (scene.equals("hit") && f == 1) src.wound(fl, q.spacing, 3.4F, 3.2F, 1.3F, -0.35F, -0.94F, 1F, 1.2F);
+         if (scene.equals("head") && f == 1) { src.wound(fl, q.spacing, 3.4F, 3.2F, 1.7F, -0.8F, -0.6F, 1.5F, 2.4F); }
+         if (scene.equals("wall") && f == 1) { gx = 1.2F; src.wound(fl, q.spacing, 2.2F, 1.0F, 1.4F, -0.5F, -0.86F, 1.3F, 2F); src.wound(fl, q.spacing, 1.0F, 2.2F, 1.4F, -0.86F, -0.5F, 1.3F, 2F); }
+         if (scene.equals("table") && f == 1) { gx = 2.5F; gy = 2.8F; src.jet(0, fl, q.spacing, 2.6F, 2.55F, 1.9F, 0.1F, 0.1F, -0.5F, 0.035F, 1.2F, 0F, 1F, 0.03F, 0.012F, 500F); src.wound(fl, q.spacing, 3.2F, 4.1F, 1.0F, -0.5F, -0.86F, 1.0F, 1F); }
+         if (scene.equals("face") && f == 1) { gx = 2.5F; gy = 3.3F; src.jet(0, fl, q.spacing, 2.5F, 3.7F, 0.6F, 0.05F, -3F, 0.3F, 0.03F, 0.6F, 0F, 1F, 0.03F, 0.012F, 400F); src.jet(0, fl, q.spacing, 3.7F, 2.5F, 0.6F, -3F, 0.05F, 0.3F, 0.03F, 0.6F, 0F, 1F, 0.03F, 0.012F, 400F); }
+         if (scene.equals("spill") && f == 1) { gx = 2.5F; gy = 2.8F; src.jet(0, fl, q.spacing, 2.5F, 2.82F, 1.3F, 0F, 0F, -0.5F, 0.035F, 2.5F, 0F, 1F, 0.03F, 0.012F, 500F); }
+         if (scene.equals("fit") && f == 1) { gx = 2.5F; gy = 1.5F; float[][] J = {{1.35F, 1.2F, 1.3F, 0.1F, -3F}, {1.7F, -0.9F, 1.5F, 0F, 3F}, {3.5F, 1.2F, 1.3F, 0.1F, -3F}, {3.2F, 4.5F, 1.2F, -3F, 0.1F}};
+            for (float[] j : J) src.jet(0, fl, q.spacing, j[0], j[1], j[2], j[3], j[4], 0.5F, 0.03F, 0.5F, 0F, 1F, 0.05F, 0.012F, 400F); }
+         if (scene.equals("pour") && f == 1) src.jet(0, fl, q.spacing, 2.5F, 2.5F, 1.6F, 0.5F, 0.2F, -0.8F, 0.04F, 1.6F, 0F, 1F, 0.03F, 0.012F, 900F);
+         if (scene.equals("water") && f == 1) src.jet(1, fl, q.spacing, 2.5F, 2.5F, 1.6F, 0.5F, 0.2F, -0.8F, 0.04F, 1.6F, 0F, 1F, 0.03F, 0.012F, 900F);
+         if (scene.equals("corpse") && f == 1) src.jet(0, fl, q.spacing, 2.5F, 2.5F, 0.05F, 0.15F, 0F, 0F, 0.035F, 6F, 0F, 0.2F, 0.03F, 0.012F, 200F);
+         src.emit(q);
+         q.gx = gx; q.gy = gy; q.gz = 0F;
+         boolean tm = timing && f > 10 && f < 10 + fps;
+         if (tm) GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[0]);
+         if (q.ground) { q.winX = q.anchorX - 25; q.winY = q.anchorY - 25; q.winZ = 0; q.rainNow = drops > 0 ? 0.6F : 0F; q.nPushes = 1; q.pushes[0] = 1F + (float)t * 1.4F; q.pushes[1] = 4F; q.pushes[2] = 0.22F; q.pushes[3] = 16F; }
+         boolean pr = passes && f > 20; if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
+         LiquidGpu.sim(q);
+         LiquidGpu.prof = null;
+         if (tm) GL33.glEndQuery(GL33.GL_TIME_ELAPSED);
+         q.world = null; q.light = null;
+         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo); GL11.glViewport(0, 0, W, H);
+         GL11.glDepthMask(true); GL11.glColorMask(true, true, true, true); GL11.glClearColor(0.05F, 0.06F, 0.07F, 1F); GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+         GL11.glEnable(GL11.GL_DEPTH_TEST); GL11.glDepthFunc(GL11.GL_LEQUAL); GL11.glDisable(GL11.GL_BLEND); GL11.glDisable(GL11.GL_ALPHA_TEST);
+         GL20.glUseProgram(back); int vao = 1; GL20.glUniform4f(GL20.glGetUniformLocation(back, "uMapA"), q.map[0], q.map[1], q.map[2], q.map[3]); GL20.glUniform4f(GL20.glGetUniformLocation(back, "uMapB"), q.map[4], q.map[5], 0, 0); GL20.glUniform4f(GL20.glGetUniformLocation(back, "uVp"), 0, 0, W, H);
+         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6 * 6);
+         if (tm) GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[1]);
+         if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
+         LiquidGpu.drawGround(q); LiquidGpu.prof = null; if (pr) stamp.accept("-");
+         boolean own = LiquidGpu.ownDepth(); LiquidGpu.drawFilm(q, own ? 0 : dep, false); if (own) LiquidGpu.drawFilm(q, 0, true, true); LiquidGpu.drawFilm(q, 0, true); if (pr) stamp.accept("film draw");
+         if (tm) { GL33.glEndQuery(GL33.GL_TIME_ELAPSED); GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[2]); }
+         if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
+         LiquidGpu.drawParticles(q, fbo);
+         LiquidGpu.prof = null;
+         if (pr) { long prev = 0; for (Object[] s : stamps) { long v = GL33.glGetQueryObjecti64((int)s[1], GL15.GL_QUERY_RESULT); if (!s[0].equals("-")) { long[] r = pass.computeIfAbsent((String)s[0], x -> new long[2]); r[0] += v - prev; r[1]++; } prev = v; } stamps.clear(); used[0] = 0; }
+         if (System.getProperty("mark") != null && f % 30 == 20 && LiquidGpu.marks()) { // the temporal upscaler's marks: how many pixels they cover
+            int mt = GL11.glGenTextures(), mf = GL30.glGenFramebuffers(); GL11.glBindTexture(GL11.GL_TEXTURE_2D, mt); GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F, W, H, 0, GL11.GL_RGBA, GL11.GL_FLOAT, (ByteBuffer)null); GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+            GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, mf); GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, mt, 0); GL11.glColorMask(true, true, true, true); GL11.glClearColor(0, 0, 0, 0); GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            LiquidGpu.mark(); java.nio.FloatBuffer mb = BufferUtils.createFloatBuffer(W * H * 4); GL11.glReadPixels(0, 0, W, H, GL11.GL_RGBA, GL11.GL_FLOAT, mb); int m2 = 0; for (int k = 0; k < W * H; k++) if (mb.get(k * 4 + 2) > 1.5F) m2++;
+            System.out.println("mark frame " + f + ": " + m2 + " of " + W * H + " px, GL error " + GL11.glGetError()); GL30.glDeleteFramebuffers(mf); GL11.glDeleteTextures(mt); GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
+         }
+         if (drops > 0) { q.rainDrops = drops; q.crown = 6; q.rainX = 2.5F; q.rainY = 2.5F; q.rainHalf = 10; q.rainTop = 8F; LiquidGpu.drawRain(q); }
+         if (tm) { GL33.glEndQuery(GL33.GL_TIME_ELAPSED); for (int k = 0; k < 3; k++) sum[k] += GL33.glGetQueryObjecti64(qr[k], GL15.GL_QUERY_RESULT); nq++; }
+         t += 1.0 / fps;
+         int e; while ((e = GL11.glGetError()) != 0) { System.out.println("GL error 0x" + Integer.toHexString(e) + " frame " + f); if (f > 4) System.exit(1); }
+         boolean shot = next < shots.length && t >= shots[next];
+         if (shot || video) {
+            ByteBuffer b = BufferUtils.createByteBuffer(W * H * 4); GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo); GL11.glReadPixels(0, 0, W, H, GL12.GL_BGRA, GL11.GL_UNSIGNED_BYTE, b);
+            byte[] row = new byte[W * H * 4]; for (int y = 0; y < H; y++) { b.position((H - 1 - y) * W * 4); b.get(row, y * W * 4, W * 4); }
+            if (video) ff.getOutputStream().write(row);
+            if (shot) {
+               for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int o = (y * W + x) * 4; strip.setRGB(next * W + x, y, (row[o + 2] & 255) << 16 | (row[o + 1] & 255) << 8 | row[o] & 255); }
+               int[] c = LiquidGpu.census(); double[] rs = LiquidGpu.residual(q); System.out.printf("residual t=%.2f mean %.3f max %.1f over %.0f cells%n", t, rs[0], rs[1], rs[2]);
+               System.out.println("   " + LiquidGpu.faces()); double[] v = LiquidGpu.volumes();
+               System.out.printf("t=%.2f alive=%d nan=%d pages=%d awake=%d | film %.0f ml, blood %.0f, stain %.0f, deepest %.1f mm%n", t, c[0], c[1], c[2], c[3], v[0], v[1], v[2], v[3]); next++;
+            }
+         }
+      }
+      if (video) { ff.getOutputStream().close(); ff.waitFor(); }
+      javax.imageio.ImageIO.write(strip, "png", new File(out + ".png"));
+      if (nq > 0) System.out.printf("GPU us a frame (%d frames at %d fps): sim %.0f, film draw %.0f, particles draw %.0f%n", nq, fps, sum[0] / 1e3 / nq, sum[1] / 1e3 / nq, sum[2] / 1e3 / nq);
+      if (passes) { StringBuilder b = new StringBuilder("us a frame by pass:"); double all = 0; int fr = frames - 21; for (var e : pass.entrySet()) { double u = e.getValue()[0] / 1e3 / fr; all += u; b.append(String.format(" %s %.0f |", e.getKey(), u)); } System.out.println(b + String.format(" total %.0f", all)); }
+      GLFW.glfwTerminate();
+      System.exit(0);
+   }
+
+
+   static int raw(String f) throws Exception {
+      byte[] a = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(f)); ByteBuffer b = BufferUtils.createByteBuffer(a.length); b.put(a).flip();
+      int t = GL11.glGenTextures(); GL11.glBindTexture(GL11.GL_TEXTURE_2D, t); GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST); GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R8, 128, 256, 0, GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, b); return t;
+   }
+
+   /** The depth map of a counter that fills its square, a third of a level high, as the game's maps have it. */
+   static int counter() {
+      ByteBuffer b = BufferUtils.createByteBuffer(128 * 256);
+      for (int y = 0; y < 256; y++) for (int x = 0; x < 128; x++) {
+         double a = (x + 0.5 - 64) / 64, v = (y + 0.5 - 192) / 32, w = -1, H = 1 / 3.0;
+         double s = v + 6 * H, fx = (s + a) / 2, fy = (s - a) / 2; if (fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1) w = Math.max(w, s + 2 * H);
+         fx = a + 1; double h = (fx + 1 - v) / 6; if (fx >= 0 && fx <= 1 && h >= 0 && h <= H) w = Math.max(w, fx + 1 + 2 * h);
+         fy = 1 - a; h = (fy + 1 - v) / 6; if (fy >= 0 && fy <= 1 && h >= 0 && h <= H) w = Math.max(w, fy + 1 + 2 * h);
+         b.put((byte)(w < 0 ? 0 : Math.max(1, Math.round((1 - w / 4) * 255))));
+      }
+      b.flip(); int t = GL11.glGenTextures(); GL11.glBindTexture(GL11.GL_TEXTURE_2D, t); GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+      GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST); GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R8, 128, 256, 0, GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, b); return t;
+   }
+
+   static int tex(int f) { int t = GL11.glGenTextures(); GL11.glBindTexture(GL11.GL_TEXTURE_2D, t); GL42.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, f, W, H); return t; }
+
+   static final String ROOM_V = "#version 430\n#define LEVEL 2.4494898\n" + """
+      uniform vec4 uMapA, uMapB, uVp; out vec3 w; flat out int face;
+      void main() {
+         int q = gl_VertexID / 6, k = gl_VertexID % 6; vec2 c = vec2(k == 1 || k == 2 || k == 4, k == 2 || k == 4 || k == 5); vec3 p; face = q;
+         if (q == 0) p = vec3(c * 8.0, 0.0); else if (q == 1) p = vec3(c.x * 8.0, 0.0, c.y * LEVEL); else if (q == 2) p = vec3(0.0, c.x * 8.0, c.y * LEVEL);
+         else if (q == 3) p = vec3(2.0 + c.x, 2.0 + c.y, LEVEL / 3.0); else if (q == 4) p = vec3(2.0 + c.x, 3.0, c.y * LEVEL / 3.0); else p = vec3(3.0, 2.0 + c.x, c.y * LEVEL / 3.0);
+         w = p; float l = p.z / LEVEL; vec2 px = vec2((p.x - p.y - uMapA.y) / uMapA.x, (p.x + p.y - 6.0 * l - uMapA.w) / uMapA.z);
+         gl_Position = vec4(px / uVp.zw * 2.0 - 1.0, (p.x + p.y + 2.0 * l - uMapB.y) / uMapB.x * 2.0 - 1.0, 1.0);
+      }
+      """;
+   static final String ROOM_F = """
+      #version 430
+      in vec3 w; flat in int face; out vec4 o;
+      void main() { vec2 f = fract(w.xy * 2.0); float g = step(0.03, min(f.x, f.y)); vec3 c = face == 0 ? mix(vec3(0.33, 0.33, 0.32), vec3(0.62, 0.61, 0.57), g) * (mod(floor(w.x * 2.0) + floor(w.y * 2.0), 2.0) < 0.5 ? 1.0 : 0.93)
+         : face == 1 ? vec3(0.62, 0.64, 0.60) : face == 2 ? vec3(0.52, 0.54, 0.50) : face == 3 ? vec3(0.55, 0.42, 0.30) : vec3(0.42, 0.31, 0.22); o = vec4(c * 0.85, 1.0); }
+      """;
+}

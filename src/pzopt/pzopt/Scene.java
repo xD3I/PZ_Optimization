@@ -660,6 +660,7 @@ public final class Scene {
       ThumpRig.tick(p, nowNs); // thump=N: zombies thumping a door off-screen (the thump-burst repro)
       CarGlassRig.tick(p, nowNs); // car_rig=N: a ring of parked cars around the player (the car glass rig)
       GateRig.tick(p, nowNs); // gate=auto|place: the double gate toggled / everything re-baked in turn
+      LiquidRig.tick(p, nowNs); // liquid_rig=blood: the same wounds at a wall, once per variant
       GlassRig.tick(p, nowNs); // glass_rig=show|cost: house windows broken by different causes (glassShatter)
       DoorRig.tick(p, nowNs); // find=sundoor: the sunlit door toggled open / closed
       SoundFixRig.tick(p, nowNs); // sound_fix=true: a radio left behind, a door to the right, full panic (the fixes of the stock sound bugs)

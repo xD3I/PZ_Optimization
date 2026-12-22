@@ -1240,7 +1240,9 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          }
       }
 
+      pzopt.LiquidBody.bindStill(effect); // pzopt: liquidBodies, a dead body's wet and blood
       inst.model.mesh.Draw(effect);
+      pzopt.LiquidBody.unbind(effect); // pzopt: liquidBodies
       if (effect != null) {
          if (this.highResDepthMultiplier != 0.0F) {
             effect.setHighResDepthMultiplier(0.0F);

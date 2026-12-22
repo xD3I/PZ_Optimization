@@ -582,6 +582,7 @@ public final class Ssr {
       f.nextBuffer = (int)(epochCounter / EPOCHS & 1L);
       f.nextEpoch = (int)(epochCounter % EPOCHS) + 1;
       f.uploads = 0;
+      Liquid.poolsBudget();
       for (int i = 0; i < chunks.size(); i++) {
          zombie.iso.IsoChunk ch = chunks.get(i);
          if (ch.minLevel > 0 || ch.maxLevel < 0) {
@@ -591,15 +592,20 @@ public final class Ssr {
          java.util.List<zombie.iso.IsoGridSquare> water = rl.getCachedSquares_Water(0), shore = rl.getCachedSquares_WaterShore(0);
          java.util.List<zombie.iso.IsoGridSquare> puddles = rl.getCachedSquares_Puddles(0);
          long wetBlood = BloodWet.ssrBits(ch); // wet blood: its fresh splats reflect like puddle squares
-         int size = (water.size() * 4099 + shore.size()) * 65 + puddles.size() + (int)(wetBlood ^ (wetBlood >>> 32)) * 1_000_003;
          int slot = Math.floorMod(ch.wx, SLOTS) + Math.floorMod(ch.wy, SLOTS) * SLOTS;
+         boolean liquid = Liquid.replacesPuddles(); // liquidGround: its water lies in hollows of its own, not where the game's puddles are
+         long pools = liquid ? Liquid.pools(ch, slot) : 0L;
+         int size = (water.size() * 4099 + shore.size()) * 65 + (liquid ? (int)(pools ^ (pools >>> 32)) * 7919 + 1 : puddles.size()) + (int)(wetBlood ^ (wetBlood >>> 32)) * 1_000_003;
          if (slotOwner[slot] == ch && slotSize[slot] == size) {
             continue;
          }
          long bits = 0L;
          bits |= waterBits(water, ch);
          bits |= waterBits(shore, ch);
-         long pbits = (puddleBits(puddles, ch) | wetBlood) & ~bits;
+         long pbits = ((liquid ? pools : puddleBits(puddles, ch)) | wetBlood) & ~bits;
+         if (f.uploads >= f.uploadSlot.length && (bits != slotBits[slot] || pbits != slotPuddle[slot])) {
+            continue; // no room in this frame's uploads: next frame (marked as done here, its squares never reached the map)
+         }
          slotOwner[slot] = ch;
          slotSize[slot] = size;
          if (Config.DEV_SSR_TRACE && (bits != slotBits[slot] || slotOwner[slot] != ch)) {
@@ -921,7 +927,7 @@ public final class Ssr {
       return bits;
    }
 
-   private static int hashW, hashH, mapTex, pprFbo = -1;
+   private static int hashW, hashH, askedW, askedH, mapTex, pprFbo = -1; // asked: the largest drawn area seen (the hash is no larger than the texture)
    private static final int[] hashTexs = new int[2];
    private static int hashTex; // the one written this frame
    private static int tileTex;
@@ -956,9 +962,14 @@ public final class Ssr {
             noTarget++;
             return;
          }
-         // the hash covers the offscreen area, not the framebuffer's texture (a power of two: 8192x4096 for 5120x2160)
-         int vw = zombie.core.Core.getInstance().getOffscreenWidth(0), vh = zombie.core.Core.getInstance().getOffscreenHeight(0);
-         if (fbo != pprFbo || vw > hashW || vh > hashH) {
+         // the hash covers the drawn area, not the framebuffer's texture (a power of two: 8192x4096 for 5120x2160). Zoomed in
+         // the offscreen size is smaller than the screen while the composite's viewport is the whole screen: a session that
+         // started zoomed in had reflections in the bottom left part only, until its first zoom out (2026-12-22)
+         zombie.core.Core core = zombie.core.Core.getInstance();
+         int vw = Math.max(core.getOffscreenWidth(0), core.getScreenWidth()), vh = Math.max(core.getOffscreenHeight(0), core.getScreenHeight());
+         if (fbo != pprFbo || vw > askedW || vh > askedH) {
+            askedW = Math.max(askedW, vw);
+            askedH = Math.max(askedH, vh);
             pprFbo = fbo;
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, color);
             int w = Math.min(GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH), vw);
@@ -1151,6 +1162,11 @@ public final class Ssr {
          appliedSerial.put(prog, serial);
          int[] l = locations(prog);
          int uMapC = l[U_MAPC];
+         if (Config.DEV_SSR_TRACE && serial % 400 < 2) {
+            int real = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+            Log.info("ssr trace: chunk draw on program " + prog + " (bound " + real + ") pzSsrMapC at " + uMapC + " (asked again " + GL20.glGetUniformLocation(prog, "pzSsrMapC") + ") switch "
+               + (f == null ? "no frame" : f.view.on + " " + switchOf(f, texd.tex1)) + " puddles " + (f != null && f.puddles) + " map unit " + l[U_WATER]);
+         }
          if (uMapC < 0) {
             return;
          }
@@ -1377,7 +1393,7 @@ public final class Ssr {
 
    /** Game thread, FBORenderCell right after the chunk composite (dev timing only). */
    public static void afterComposite() {
-      if (Config.DEV_SSR_TIMING && scatterOn) {
+      if ((Config.DEV_SSR_TIMING || Config.DEV_SSR_TRACE) && scatterOn) {
          SpriteRenderer.instance.drawGeneric(AFTER_COMPOSITE);
       }
    }
@@ -1386,6 +1402,46 @@ public final class Ssr {
       @Override
       public void render() {
          Timing.endComposite();
+         if (Config.DEV_SSR_TRACE && serial % 400 == 1 && hashTex != 0 && renderFrame != null) { // dev: how many mirrored pixels this composite wrote, by the rows they span
+            java.nio.IntBuffer b = BufferUtils.createIntBuffer(hashW * hashH);
+            org.lwjgl.opengl.GL42.glMemoryBarrier(org.lwjgl.opengl.GL42.GL_ALL_BARRIER_BITS);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, hashTex);
+            GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, b);
+            java.nio.ByteBuffer m = BufferUtils.createByteBuffer(MAP_SIZE * MAP_SIZE);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, mapTex);
+            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
+            GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, m);
+            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+            Texture_lastReset();
+            int now = 0, any = 0, far = 0, half = 0, full = 0;
+            for (int i = 0; i < b.capacity(); i++) {
+               int v = b.get(i);
+               any += v != 0 ? 1 : 0;
+               if (v >>> 25 == renderFrame.epoch) {
+                  now++;
+                  far = Math.max(far, 2047 - (v >>> 14 & 2047));
+               }
+            }
+            for (int i = 0; i < m.capacity(); i++) {
+               int v = m.get(i) & 255;
+               half += v > 60 && v < 200 ? 1 : 0;
+               full += v >= 200 ? 1 : 0;
+            }
+            java.awt.image.BufferedImage im = new java.awt.image.BufferedImage(hashW / 2, hashH / 2, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            for (int i = 0; i < b.capacity(); i++) { // dev: where they lie (the picture's own rows, top down), in the colour they carry
+               int v = b.get(i), y = hashH / 2 - 1 - i / hashW / 2;
+               if (v >>> 25 == renderFrame.epoch && y >= 0) {
+                  im.setRGB(i % hashW / 2, y, (v >>> 9 & 31) << 19 | (v >>> 4 & 31) << 11 | (v & 15) << 4 | 0x202020);
+               }
+            }
+            try {
+               javax.imageio.ImageIO.write(im, "png", new java.io.File(zombie.ZomboidFileSystem.instance.getCacheDir(), "pzopt-ssrkeys.png"));
+            } catch (java.io.IOException e) {
+               Log.warn("ssr trace: " + e);
+            }
+            Log.info("ssr trace: keys of this composite " + now + " (any " + any + ", longest " + far + " rows), map squares puddle " + half + " water " + full + ", epoch " + renderFrame.epoch + " on " + renderFrame.view.on);
+         }
       }
    };
 

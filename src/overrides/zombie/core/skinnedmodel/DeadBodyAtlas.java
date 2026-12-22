@@ -273,6 +273,7 @@ public final class DeadBodyAtlas {
       try {
          this.checksummer.reset();
          if (body.pzoptCut != 0) { this.checksummer.update(body.pzoptCut); } // pzopt: ragdollLimbs, the parts this body has lost
+         if (body.pzoptLiquid != 0) { this.checksummer.update(body.pzoptLiquid); this.checksummer.update("liquid"); } // pzopt: liquidBodies, a wet body has a picture of its own
          if (body.baseVisual instanceof AnimalVisual animalVisual) {
             this.checksummer.update((byte)body.dir.ordinal());
             this.checksummer.update((int)(PZMath.wrap(body.angle, 0.0F, (float) (Math.PI * 2)) * (180.0F / (float)Math.PI)));
@@ -732,6 +733,8 @@ public final class DeadBodyAtlas {
       int pzoptCut; // pzopt: ragdollLimbs, the parts this body has lost (a bit each)
       int pzoptLone; // pzopt: ragdollLimbs, the part that is all there is of it, 0 = a body
       java.util.Map<String, float[]> pzoptBones; // pzopt: ragdollLimbs, where that part's bones lie
+      int pzoptLiquid; // pzopt: liquidBodies, whose wet and blood this is, 0 = dry
+      float[] pzoptLiquidAt; // pzopt: liquidBodies, that
 
       public BodyParams() {
          for (int i = 0; i < this.lights.length; i++) {
@@ -763,6 +766,7 @@ public final class DeadBodyAtlas {
          this.fallOnFront = body.fallOnFront;
          this.ragdollFall = body.ragdollFall;
          this.pzoptCut = body.pzoptCut; this.pzoptLone = body.pzoptLone; this.pzoptBones = body.pzoptBones; // pzopt: ragdollLimbs
+         this.pzoptLiquid = body.pzoptLiquid; this.pzoptLiquidAt = body.pzoptLiquidAt; // pzopt: liquidBodies
          this.outside = body.outside;
          this.room = body.room;
          this.ambient.set(body.ambient.r, body.ambient.g, body.ambient.b, 1.0F);
@@ -779,6 +783,7 @@ public final class DeadBodyAtlas {
       }
 
       public void init(IsoDeadBody body) {
+         this.pzoptLiquid = pzopt.LiquidBody.id(body); this.pzoptLiquidAt = pzopt.LiquidBody.look(body); // pzopt: liquidBodies
          this.pzoptCut = pzopt.RagdollLimbs.mask(body); this.pzoptLone = 0; // pzopt: ragdollLimbs
          this.baseVisual = body.getVisual();
          body.getItemVisuals(this.itemVisuals);
@@ -837,6 +842,7 @@ public final class DeadBodyAtlas {
       }
 
       public void init(IsoZombie body) {
+         this.pzoptLiquid = 0; this.pzoptLiquidAt = null; // pzopt: liquidBodies
          this.pzoptCut = pzopt.RagdollLimbs.mask(body); this.pzoptLone = 0; // pzopt: ragdollLimbs
          this.baseVisual = body.getHumanVisual();
          body.getItemVisuals(this.itemVisuals);
@@ -868,6 +874,7 @@ public final class DeadBodyAtlas {
       }
 
       public void init(IsoMannequin body) {
+         this.pzoptLiquid = 0; this.pzoptLiquidAt = null; // pzopt: liquidBodies
          this.pzoptCut = this.pzoptLone = 0; // pzopt: ragdollLimbs
          this.baseVisual = body.getHumanVisual();
          body.getItemVisuals(this.itemVisuals);
@@ -898,6 +905,7 @@ public final class DeadBodyAtlas {
       }
 
       public void init(IHumanVisual iHumanVisual, IsoDirections dir, String animSet, String stateName, float trackTime) {
+         this.pzoptLiquid = 0; this.pzoptLiquidAt = null; // pzopt: liquidBodies
          this.pzoptCut = this.pzoptLone = 0; // pzopt: ragdollLimbs
          this.baseVisual = iHumanVisual.getHumanVisual();
          iHumanVisual.getItemVisuals(this.itemVisuals);
@@ -1522,6 +1530,7 @@ public final class DeadBodyAtlas {
             GL11.glViewport(0, 0, ModelManager.instance.bitmap.getWidth(), ModelManager.instance.bitmap.getHeight());
             this.calcModelOffset(this.offset);
             this.animatedModel.setOffsetWhileRendering(this.offset[0], this.offset[1], this.offset[2]);
+            pzopt.LiquidBody.still(this.body.pzoptLiquidAt); // pzopt: liquidBodies
             this.animatedModel
                .DoRender(
                   0,
@@ -1531,6 +1540,7 @@ public final class DeadBodyAtlas {
                   42.75F,
                   this.animPlayerAngle
                );
+            pzopt.LiquidBody.still(null); // pzopt: liquidBodies
             if (this.animatedModel.isRendered()) {
                this.calcEntrySize();
             }

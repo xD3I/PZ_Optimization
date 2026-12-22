@@ -453,6 +453,7 @@ public final class Model extends Asset {
             effect.startCharacter(slotData, instData);
             effect.setScale(slotData.finalScale);
             pzopt.EntityShadow.bind(effect, slotData, instData); // pzopt: entity shadows, the draw's shade uniforms
+            pzopt.LiquidBody.bind(effect, slotData, instData); // pzopt: liquidBodies, how wet and bloody this one is
             if (pzopt.HordeDraw.extraPalette()) effect.setMatrixPalette(instData.matrixPalette); // pzopt: horde model draws, dev mode 2 (the palette twice)
          }
 
@@ -464,6 +465,7 @@ public final class Model extends Asset {
                   this.mesh.Draw(effect);
                } // pzopt
                pzopt.EntityShadow.unbind(effect); // pzopt: entity shadows, the program's shade back to none
+               pzopt.LiquidBody.unbind(effect); // pzopt: liquidBodies
             } catch (Throwable var9) {
                if (mvp != null) {
                   try {
@@ -781,9 +783,11 @@ public final class Model extends Asset {
                float targetDepth = instData.modelInstance.targetDepth; // pzopt: a local, pzoptDrawGlass takes it (42.23: no fboRenderChunk switch)
                effect.setTargetDepth(targetDepth);
                pzopt.EntityShadow.bind(effect, slotData, instData); // pzopt: entity shadows, the draw's shade uniforms
+               pzopt.LiquidBody.bind(effect, slotData, instData); // pzopt: liquidBodies, how wet and bloody this one is
                boolean pzoptGlint = pzopt.HdrGlint.vehicleOn(effect.isVehicleShader()); // pzopt: HDR output, the car's speculars / lamps into the glint target
                this.mesh.Draw(effect);
                pzopt.EntityShadow.unbind(effect); // pzopt: entity shadows, the program's shade back to none
+               pzopt.LiquidBody.unbind(effect); // pzopt: liquidBodies
                if (pzoptGlint) {
                   pzopt.HdrGlint.vehicleOff(); // pzopt: HDR output
                }
@@ -987,6 +991,7 @@ public final class Model extends Asset {
             effect.startCharacter(slotData, instData); // pzopt
             effect.setScale(slotData.finalScale); // pzopt
             pzopt.EntityShadow.bind(effect, slotData, instData); // pzopt: entity shadows, the draw's shade uniforms
+            pzopt.LiquidBody.bind(effect, slotData, instData); // pzopt: liquidBodies, how wet and bloody this one is
             if (pzopt.HordeDraw.extraPalette()) effect.setMatrixPalette(instData.matrixPalette); // pzopt: horde model draws, dev mode 2 (the palette twice)
          } // pzopt
 
@@ -998,6 +1003,7 @@ public final class Model extends Asset {
                   this.mesh.Draw(effect); // pzopt
                } // pzopt
                pzopt.EntityShadow.unbind(effect); // pzopt: entity shadows, the program's shade back to none
+               pzopt.LiquidBody.unbind(effect); // pzopt: liquidBodies
             } catch (Throwable var9) { // pzopt
                if (mvp != null) { // pzopt
                   try { // pzopt
@@ -1144,9 +1150,11 @@ public final class Model extends Asset {
                float targetDepth = instData.modelInstance.targetDepth; // pzopt: a local, pzoptDrawGlass takes it (42.23: no fboRenderChunk switch)
                effect.setTargetDepth(targetDepth); // pzopt
                pzopt.EntityShadow.bind(effect, slotData, instData); // pzopt: entity shadows, the draw's shade uniforms
+               pzopt.LiquidBody.bind(effect, slotData, instData); // pzopt: liquidBodies, how wet and bloody this one is
                boolean pzoptGlint = pzopt.HdrGlint.vehicleOn(effect.isVehicleShader()); // pzopt: HDR output, the car's speculars / lamps into the glint target
                this.mesh.Draw(effect); // pzopt
                pzopt.EntityShadow.unbind(effect); // pzopt: entity shadows, the program's shade back to none
+               pzopt.LiquidBody.unbind(effect); // pzopt: liquidBodies
                if (pzoptGlint) {
                   pzopt.HdrGlint.vehicleOff(); // pzopt: HDR output
                } // pzopt

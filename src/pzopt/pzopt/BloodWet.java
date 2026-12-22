@@ -158,6 +158,9 @@ public final class BloodWet {
          if (age >= wetHours) {
             break;
          }
+         if (Liquid.holds(b)) {
+            continue; // the liquid shows this blood itself: no shine where nothing of the splat is drawn
+         }
          if (age < 0F || b.type < 0 || b.type >= BloodDecals.TYPES || b.index >= 1 && b.index <= 10 && density[b.index - 1] == 0) {
             continue;
          }

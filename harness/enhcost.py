@@ -89,7 +89,9 @@ def analyze(run, skip):
     # each key is set twice: the first set opens its test window, the second restores the base (off, or with
     # --invert everything on); inverted runs report base - test = what the key costs on top of all the others
     inverted = bool(sets) and sets[0][1] in OFF
-    labels = ["base"] + ["base" if i and sets[i - 1][0] == k else f"{k}={v}" for i, (k, v) in enumerate(sets)]
+    labels = ["base"]
+    for i, (k, v) in enumerate(sets):  # (a key may come several times: its sets still go in pairs)
+        labels.append("base" if i and sets[i - 1][0] == k and labels[-1] != "base" else f"{k}={v}")
     end = rows[-1][0]
     wins = []
     for i, lab in enumerate(labels):
