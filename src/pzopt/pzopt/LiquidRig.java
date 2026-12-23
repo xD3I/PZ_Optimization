@@ -18,7 +18,8 @@ import zombie.iso.objects.IsoZombieGiblets;
  * {@code door:<sprite>} for a gate; each is hit low, high, from behind and bled at). Every {@code liquid_step} (12) s the next of {@code liquid_variants} is put on:
  * {@code stock} or {@code solver:film:surface}, separated by commas; the blood of the last one is taken away. Blows at 0.5 s
  * (body, towards the wall), 2.5 s (head, along it), 5 s (three at once), 7 s (it bleeds out on the floor). Lines {@code harness:
- * liquid: ... epoch_ms=}; the GPU sections carry the variant's name (liquidSim.<variant>...).
+ * liquid: ... epoch_ms=}. liquidPersist: with {@code liquid_keep=true} the steps {@code stay}, {@code away} and {@code clean} may follow a variant, or
+ * be all of a second run on the first one's save (run.sh --keep-save, then --resume-from <run>). The GPU sections carry the variant's name (liquidSim.<variant>...).
  */
 final class LiquidRig {
    private LiquidRig() {
@@ -288,6 +289,134 @@ final class LiquidRig {
       return best < 1e9;
    }
 
+   // ---- what it costs: flood (the room is filled with blood), walk (through it, zooming in and out), walkstock (the same with the game's own blood)
+
+   private static final java.util.ArrayList<IsoGridSquare> floor = new java.util.ArrayList<>();
+   private static final java.util.ArrayList<float[]> way = new java.util.ArrayList<>();
+   private static boolean busy, walking;
+   private static int leg, zoomAt, zoomDir;
+   private static double floodAt;
+   private static long gameNs0, gameFrames0;
+
+   /** The start of such a step (and the end of the one before). */
+   private static boolean cost(String v, IsoPlayer p, int i) {
+      if (walking || busy) {
+         Log.info(String.format(Locale.ROOT, "harness: liquid: prof end: game thread %.1f us a frame over %d frames; %s epoch_ms=%d ns=%d", Liquid.gameFrames == gameFrames0 ? 0.0 : (Liquid.gameNs - gameNs0) / 1e3 / (Liquid.gameFrames - gameFrames0),
+            Liquid.gameFrames - gameFrames0, Liquid.stats().replace('\n', ' '), System.currentTimeMillis(), System.nanoTime()));
+      }
+      busy = v.equals("flood");
+      walking = v.equals("walk") || v.equals("walkstock");
+      if (!busy && !walking) {
+         return false;
+      }
+      next = AT.length + 1;
+      if (floor.isEmpty()) {
+         zombie.iso.areas.IsoRoom r = sq(wx + 2, wy + 1, wz).getRoom();
+         for (IsoGridSquare s : r == null ? java.util.List.<IsoGridSquare>of() : r.getSquares()) {
+            if (s != null && s.getZ() == wz && Math.abs(s.getX() - wx - 2) <= 12 && Math.abs(s.getY() - wy) <= 12) {
+               floor.add(s);
+            }
+         }
+         for (int n = 0; n < 6; n++) { // each the farthest from the ones before
+            float[] best = null;
+            float far = 1.5F;
+            for (IsoGridSquare s : floor) {
+               float x = s.getX() + 0.5F, y = s.getY() + 0.5F, d = way.isEmpty() ? 99F - Math.abs(x - p.getX()) - Math.abs(y - p.getY()) : 99F;
+               for (float[] w : way) {
+                  d = Math.min(d, Math.abs(x - w[0]) + Math.abs(y - w[1]));
+               }
+               if (d > far && Nav.canStandClear(x, y, wz)) {
+                  far = d;
+                  best = new float[] {x, y};
+               }
+            }
+            if (best != null) {
+               way.add(best);
+            }
+         }
+         Log.info("harness: liquid: prof room: " + floor.size() + " squares, " + way.size() + " points to walk to");
+      }
+      if (walking) {
+         Config.LIQUID_BLOOD = v.equals("walk");
+         leg = 0;
+         zoomAt = 0;
+         zoomDir = 1;
+         zombie.core.Core c = zombie.core.Core.getInstance();
+         float z = c.offscreenBuffer.getTargetZoom(p.getIndex());
+         for (int k = 0; k < 20; k++) { // all the way in
+            c.offscreenBuffer.setTargetZoom(p.getIndex(), z);
+            z = c.offscreenBuffer.getNextZoom(p.getIndex(), -1);
+         }
+         c.offscreenBuffer.setZoomAndTargetZoom(p.getIndex(), z);
+         Nav.cancel();
+      }
+      floodAt = 0.0;
+      gameNs0 = Liquid.gameNs;
+      gameFrames0 = Liquid.gameFrames;
+      Log.info(String.format(Locale.ROOT, "harness: liquid: prof step %d %s epoch_ms=%d ns=%d", i, v, System.currentTimeMillis(), System.nanoTime()));
+      return true;
+   }
+
+   private static void costFrame(IsoPlayer p, long nowNs, double at) {
+      if (busy && at > floodAt && at < step - 4.0 && !floor.isEmpty()) {
+         floodAt = at + 0.1;
+         java.util.concurrent.ThreadLocalRandom r = java.util.concurrent.ThreadLocalRandom.current();
+         IsoGridSquare s = floor.get(r.nextInt(floor.size()));
+         double a = r.nextDouble() * 2.0 * Math.PI, v = 0.8 + 1.4 * r.nextDouble();
+         gore(p.getCell(), s.getX() + r.nextFloat(), s.getY() + r.nextFloat(), 0.35F + 0.3F * r.nextFloat(), (float)(v * Math.cos(a)), (float)(v * Math.sin(a)), 3 + r.nextInt(3));
+      }
+      if (!walking) {
+         return;
+      }
+      Nav.frame(p, nowNs);
+      if (Nav.status() != Nav.WALKING && !way.isEmpty()) {
+         float[] w = way.get(leg++ % way.size());
+         Nav.go(p, w[0], w[1], wz, "blood " + leg);
+      }
+      if ((int)(at / step * 18.0) > zoomAt) { // in to out and back in a step, as the wheel does it
+         zoomAt++;
+         zombie.core.Core c = zombie.core.Core.getInstance();
+         int k = p.getIndex();
+         float z = c.offscreenBuffer.getNextZoom(k, zoomDir);
+         if (z == c.offscreenBuffer.getTargetZoom(k)) {
+            zoomDir = -zoomDir;
+            z = c.offscreenBuffer.getNextZoom(k, zoomDir);
+         }
+         c.offscreenBuffer.setTargetZoom(k, z);
+         Log.info(String.format(Locale.ROOT, "harness: liquid: prof zoom %.2f epoch_ms=%d ns=%d", z, System.currentTimeMillis(), System.nanoTime()));
+      }
+   }
+
+   private static boolean gone;
+
+   /** liquidPersist: {@code stay} (nothing happens, nothing is wiped), {@code away} (the player is 120 squares off for this step), {@code clean} (as ISCleanBlood, round the place of the blows). */
+   private static boolean kept(String v, IsoPlayer p) {
+      if (gone) {
+         gone = false;
+         p.teleportTo(wx + 2F, (float)(wy + back), wz);
+      }
+      if (!v.equals("stay") && !v.equals("away") && !v.equals("clean")) {
+         return false;
+      }
+      next = AT.length + 1;
+      zombie.iso.IsoPuddles w = zombie.iso.IsoPuddles.getInstance();
+      Log.info(String.format(Locale.ROOT, "harness: liquid: %s at %d,%d,%d wet %.3f mud %.3f puddles %.3f epoch_ms=%d", v, wx, wy, wz, w.getPuddlesFloat(1).getFinalValue(), w.getPuddlesFloat(2).getFinalValue(), w.getPuddlesFloat(3).getFinalValue(),
+         System.currentTimeMillis()));
+      Log.info(Liquid.stats());
+      Log.info("harness: liquid: bodies: " + LiquidBody.stats() + " found again " + LiquidBodySave.found);
+      if (v.equals("away")) {
+         gone = true;
+         p.teleportTo(wx - 120F, (float)(wy + back), wz);
+      } else if (v.equals("clean")) {
+         IsoGridSquare s = sq(wx + 2, wy + 1, wz), n = sq(wx + 2, wy, wz);
+         Log.info("harness: liquid: to clean: floor " + s.haveBloodFloor() + ", wall " + n.haveBloodWall());
+         s.removeBlood(false, false);
+         n.removeBlood(false, false);
+         Log.info("harness: liquid: cleaned: floor " + s.haveBloodFloor() + ", wall " + n.haveBloodWall() + " " + Liquid.stats());
+      }
+      return true;
+   }
+
    private static void variant(String v) {
       if (target instanceof zombie.iso.objects.IsoDoor d && d.isOpen()) {
          d.ToggleDoorSilent();
@@ -397,7 +526,7 @@ final class LiquidRig {
          }
       }
       double t = (nowNs - startNs) / 1e9;
-      if (keep() && nowNs >= countNs) {
+      if (keep() && !walking && !busy && nowNs >= countNs) {
          countNs = nowNs + 1_000_000_000L;
          count("each second");
       }
@@ -408,9 +537,12 @@ final class LiquidRig {
       if (i != phase) {
          phase = i;
          next = 0;
-         variant(variants[i]);
+         if (!cost(variants[i], p, i) && !kept(variants[i], p)) {
+            variant(variants[i]);
+         }
       }
       double at = t - i * step;
+      costFrame(p, nowNs, at);
       if (next == AT.length && at > step - 0.4) {
          next++;
          StringBuilder b = new StringBuilder("harness: liquid: map (cells/light), rows from the wall:");

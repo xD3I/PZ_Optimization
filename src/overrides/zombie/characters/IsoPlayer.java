@@ -4170,6 +4170,7 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
             this.setHitFromBehind("BEHIND".equals(dotSide));
          } else {
             if (GameClient.client && wielder instanceof IsoPlayer) {
+               pzopt.Liquid.hit(this); // pzopt: liquidBlood, the wound the game leaves out when a player hits a player
                this.getBodyDamage().splatBloodFloorBig();
             } else {
                this.getBodyDamage().DamageFromWeapon(weapon, -1);

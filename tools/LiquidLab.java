@@ -18,7 +18,7 @@ public final class LiquidLab {
 
    public static void main(String[] a) throws Exception {
       String out = a[0], solver = "pbf", film = "film", surface = "surface", scene = "hit";
-      float[] shots = {0.08F, 0.25F, 0.6F, 2F};
+      float[] shots = {0.08F, 0.25F, 0.6F, 2F}; float reload = 0F; // reload=T: at T seconds what lies there goes into a store on disk (pzopt.LiquidKeep), the GPU is wiped, and it comes back
       int fps = 60; boolean video = false, timing = false; int dev = 0; boolean snow = false; float rain = 0F; int drops = 0; LiquidGpu.Params q = new LiquidGpu.Params();
       for (int i = 1; i < a.length; i++) {
          String[] k = a[i].split("=", 2);
@@ -33,6 +33,7 @@ public final class LiquidLab {
             case "fps" -> fps = Integer.parseInt(k[1]);
             case "video" -> video = true;
             case "time" -> timing = true;
+            case "reload" -> reload = Float.parseFloat(k[1]);
             case "dev" -> dev = Integer.parseInt(k[1]);
             case "ground" -> { q.ground = true; q.groundLevel = Float.parseFloat(k[1]); }
             case "wind" -> { float u = Float.parseFloat(k[1]); q.windX = 0.9F * u; q.windY = -0.43F * u; q.gust[2] = -(1.5F + 0.5F * Math.abs(u)) / 8F; q.gust[3] = q.gust[2] * 0.35F; }
@@ -66,7 +67,7 @@ public final class LiquidLab {
       q.solver = java.util.List.of("drops", "sph", "pbf", "mpm", "flip").indexOf(solver);
       q.film = java.util.List.of("stain", "film", "pipes", "lbm").indexOf(film);
       q.surface = java.util.List.of("sprites", "surface", "metaballs", "march", "aniso").indexOf(surface);
-      q.anchorX = 10000; q.anchorY = 9000; q.devView = dev; q.rain = rain; q.filmLive = q.live = true;
+      q.anchorX = 10000; q.anchorY = 9000; q.mapX = q.anchorX - 26; q.mapY = q.anchorY - 26; q.devView = dev; q.rain = rain; q.filmLive = q.live = true;
       if (q.solver == LiquidGpu.DROPS) q.surface = 0;
       // the room: squares 0..7, walls at x = 0 (west) and y = 0 (north), a counter at (5, 1)
       int[] world = new int[LiquidGpu.CELLS * 2], light = new int[LiquidGpu.CELLS];
@@ -91,7 +92,7 @@ public final class LiquidLab {
       LiquidGpu.Skin box = new LiquidGpu.Skin(); box.layer = 1; box.rawTex = counter(); q.skins.add(box);
       LiquidSource src = new LiquidSource(); int frames = (int)Math.ceil(shots[shots.length - 1] * fps) + 1, next = 0; double t = 0;
       int[] qr = new int[4]; GL15.glGenQueries(qr); long[] sum = new long[3]; int nq = 0; BufferedImage strip = new BufferedImage(W * shots.length, H, 1); int cx = 0;
-      Process ff = null;
+      Process ff = null; LiquidKeep keep = null; java.nio.file.Path dir = null; boolean again = false; int after = 0;
       if (video) ff = new ProcessBuilder("ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", W + "x" + H, "-r", "" + fps, "-i", "-", "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", out + ".mp4").redirectError(ProcessBuilder.Redirect.INHERIT).start();
       for (int f = 0; f < frames; f++) {
          q.nEvents = 0; q.emitted = 0; q.frame = f; q.time = t; q.dt = 1F / fps; q.gust[0] = (float)(t * q.gust[2]); q.gust[1] = (float)(t * q.gust[3]); q.windGone = (float)(t * q.windX * 1.1);
@@ -142,6 +143,20 @@ public final class LiquidLab {
          if (tm) { GL33.glEndQuery(GL33.GL_TIME_ELAPSED); for (int k = 0; k < 3; k++) sum[k] += GL33.glGetQueryObjecti64(qr[k], GL15.GL_QUERY_RESULT); nq++; }
          t += 1.0 / fps;
          int e; while ((e = GL11.glGetError()) != 0) { System.out.println("GL error 0x" + Integer.toHexString(e) + " frame " + f); if (f > 4) System.exit(1); }
+         if (reload > 0F) {
+            if (keep == null) { dir = java.nio.file.Files.createTempDirectory("pzliq").resolve("pzopt/liquid"); keep = keepOf(dir, world); }
+            keep.frame(q.anchorX, q.anchorY, 0, t, 100.0, 150.0, q.dryS, q.setS, 0F);
+            if (t >= reload && !again) {
+               again = true; long n0 = System.nanoTime(); keep.flush(LiquidGpu::flush); double[] v0 = LiquidGpu.volumes(); String f0 = LiquidGpu.faces(); keep.store.save(); keep.store.settle(); long n1 = System.nanoTime();
+               System.out.printf("saved in %.1f ms: %s%n", (n1 - n0) / 1e6, keep.describe()); keep.store.close(); LiquidGpu.errands.clear(); LiquidGpu.clear();
+               keep = keepOf(dir, world); q.live = false; q.filmStep = false;
+               System.out.printf("before: film %.1f ml, blood %.1f, stain %.1f, deepest %.2f; %s%n", v0[0], v0[1], v0[2], v0[3], f0);
+            } else if (again && ++after == 30) {
+               double[] v1 = LiquidGpu.volumes(); System.out.printf("after:  film %.1f ml, blood %.1f, stain %.1f, deepest %.2f; %s%n   %s%n", v1[0], v1[1], v1[2], v1[3], LiquidGpu.faces(), keep.describe()); keep.missing();
+            } else if (again && after == 40) {
+               int sx = q.anchorX + 1, sy = q.anchorY + 1; boolean had = keep.blood(sx, sy, 0, 1, 0F); keep.wipe(sx, sy, 0, 1); System.out.println("clean the floor of 1,1: blood " + had + " -> " + keep.blood(sx, sy, 0, 1, 0F) + "; " + LiquidGpu.faces());
+            } else if (again && after == 80) { System.out.println("cleaned: " + LiquidGpu.faces() + "; blood " + keep.blood(q.anchorX + 1, q.anchorY + 1, 0, 1, 0F) + "; " + keep.describe()); }
+         }
          boolean shot = next < shots.length && t >= shots[next];
          if (shot || video) {
             ByteBuffer b = BufferUtils.createByteBuffer(W * H * 4); GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo); GL11.glReadPixels(0, 0, W, H, GL12.GL_BGRA, GL11.GL_UNSIGNED_BYTE, b);
@@ -163,6 +178,15 @@ public final class LiquidLab {
       System.exit(0);
    }
 
+
+   static LiquidKeep keepOf(java.nio.file.Path dir, int[] world) {
+      return new LiquidKeep(new LiquidStore(dir), new LiquidKeep.World() {
+         public int word(int x, int y, int l) { return world[x & 63 | (y & 63) << 6 | (l & 7) << 12]; }
+         public int fit(int x, int y, int l) { return world[32768 + (x & 63 | (y & 63) << 6 | (l & 7) << 12)]; }
+         public void bake(int cx, int cy) { System.out.println("bake " + cx + "," + cy); }
+         public void came(LiquidPage p) { }
+      });
+   }
 
    static int raw(String f) throws Exception {
       byte[] a = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(f)); ByteBuffer b = BufferUtils.createByteBuffer(a.length); b.put(a).flip();

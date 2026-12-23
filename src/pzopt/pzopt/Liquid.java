@@ -102,6 +102,56 @@ public final class Liquid {
       return true;
    }
 
+   private static long lastHitNs; // the last wound that hit() made
+
+   /**
+    * IsoPlayer.hitConsequences on a multiplayer client: a player's shot or blow took health from another player. The game
+    * throws no gore for that (CombatManager.attackCollisionCheck and network.fields.hit.Hit.process call splash for everyone
+    * but a player), it only bleeds on the floor. Here the liquid gets what splash gives it for a zombie: as many pieces, from
+    * the same height, as fast. Every client in range runs this once a hit, from the same packet; nothing is made or sent.
+    */
+   public static void hit(zombie.characters.IsoGameCharacter c) {
+      if (!on() || c.getVehicle() != null) {
+         return;
+      }
+      float x = c.getX(), y = c.getY();
+      long now = System.nanoTime();
+      if (lastWoundNs != lastHitNs && now - lastWoundNs < 250_000_000L && Math.abs(x - lastWoundX) + Math.abs(y - lastWoundY) < 1F) {
+         return; // the hit that killed: the server's own splatter (GameClient.receiveBloodSplatter) came just before it
+      }
+      int tries, one; // CombatManager.splash: so many tries, one in {@code one} throws a piece
+      switch (zombie.SandboxOptions.instance.bloodLevel.getValue()) {
+         case 1 -> {
+            return;
+         }
+         case 2 -> {
+            tries = 4;
+            one = 5;
+         }
+         case 4 -> {
+            tries = 10;
+            one = 2;
+         }
+         case 5 -> {
+            tries = 15;
+            one = 1;
+         }
+         default -> {
+            tries = 7;
+            one = 3;
+         }
+      }
+      int n = 0;
+      for (int i = 0; i < tries; i++) {
+         n += Math.random() * one < 1.0 ? 1 : 0;
+      }
+      float vx = c.getHitDir().x * (1.5F + 3.5F * (float)Math.random()), vy = c.getHitDir().y * (1.5F + 3.5F * (float)Math.random());
+      for (int i = 0; i < Math.max(1, n); i++) {
+         giblet(x, y, c.getZ() + 0.5F, vx, vy);
+      }
+      lastHitNs = lastWoundNs;
+   }
+
    /** IsoGameCharacter.splatBloodFloorBig: it bleeds onto the floor. Slowly, from where it stands or lies. */
    public static void bleed(float x, float y, float z, boolean lying) {
       if (!on() || Thread.currentThread() != zombie.GameWindow.gameThread) {
@@ -176,7 +226,7 @@ public final class Liquid {
 
    /** No blood in the air or on anything. */
    static boolean idle() {
-      return liveFor <= 0F && filmFor <= 0F;
+      return liveFor <= 0F && filmFor <= 0F && (keep == null || !keep.present);
    }
 
    private static final org.joml.Vector3f CAR = new org.joml.Vector3f();
@@ -290,6 +340,197 @@ public final class Liquid {
       liveFor = filmFor = 0F;
       held.clear();
       resetGpu = true;
+      LiquidGpu.errands.clear();
+      if (keep != null) {
+         keep.store.close();
+      }
+      keep = c == null || !persists() ? null : openKeep();
+   }
+
+   // ------------------------------------------------------------------------------------- what stays (pzopt.LiquidKeep)
+
+   private static LiquidKeep keep; // null: the film goes after a while and the game's splats come back
+   private static boolean groundBack;
+
+   /** liquidPersist. In multiplayer the world is the server's: there the liquid is gone after a while, as without it. */
+   private static boolean persists() {
+      return Config.LIQUID_PERSIST && Overrides.enabled() && !LiquidGpu.failed && !HdrMac.MAC && !zombie.network.GameClient.client && !zombie.network.GameServer.server;
+   }
+
+   static boolean keeps() {
+      return keep != null;
+   }
+
+   private static java.nio.file.Path folder() {
+      String f = zombie.ZomboidFileSystem.instance.getFileNameInCurrentSave("pzopt");
+      return f == null ? null : java.nio.file.Path.of(f).resolve("liquid");
+   }
+
+   private static LiquidKeep openKeep() {
+      try {
+         LiquidStore store = new LiquidStore(folder());
+         LiquidKeep k = new LiquidKeep(store, WORLD);
+         LiquidBody.load(store.state("bodies"));
+         groundBack = store.state("ground") != null;
+         return k;
+      } catch (Throwable t) {
+         Log.warn("liquid: what lay in this save is not to be read: " + t);
+         return null;
+      }
+   }
+
+   /** The world's keep; also with the liquid switched off, if this save has some. */
+   private static LiquidKeep keep() {
+      IsoCell c = IsoWorld.instance == null ? null : IsoWorld.instance.currentCell;
+      if (c != null && c != cell && persists() && (on() || groundOn() || java.nio.file.Files.isDirectory(folder()))) {
+         reset(c);
+      }
+      return c == null || c != cell ? null : keep;
+   }
+
+   private static final LiquidKeep.World WORLD = new LiquidKeep.World() {
+      private boolean in(int x, int y, int l) {
+         return x >= winX && x < winX + WIN && y >= winY && y < winY + WIN && l >= winZ - 1 && l <= winZ + 2 && winX != Integer.MIN_VALUE;
+      }
+
+      @Override
+      public int word(int x, int y, int l) {
+         return this.in(x, y, l) ? world[index(x, y, l)] : 0;
+      }
+
+      @Override
+      public int fit(int x, int y, int l) {
+         return this.in(x, y, l) ? world[index(x, y, l) + LiquidGpu.CELLS] : 0;
+      }
+
+      @Override
+      public void bake(int cx, int cy) {
+         IsoChunk c = cell == null ? null : cell.getChunk(cx, cy);
+         if (c == null) {
+            return;
+         }
+         c.pzoptBloodVersion++;
+         for (int l = c.minLevel; l <= c.maxLevel; l++) {
+            c.invalidateRenderChunkLevel(l, 1L);
+         }
+      }
+
+      @Override
+      public void came(LiquidPage p) {
+         if (p.face != 0) {
+            spot(p.x, p.y);
+         }
+      }
+   };
+
+   /** Each frame of the game: the store follows the player, the rain is counted. */
+   private static void keepFrame(float dt) {
+      if (keep == null) {
+         return;
+      }
+      ClimateManager cm = ClimateManager.getInstance();
+      zombie.GameTime gt = zombie.GameTime.getInstance();
+      if (groundBack && zombie.iso.IsoPuddles.getInstance() != null) {
+         groundBack = false;
+         ground(keep.store.state("ground"));
+      }
+      keep.store.rain += cm == null || cm.getPrecipitationIsSnow() ? 0.0 : cm.getPrecipitationIntensity() * 0.25 * Config.LIQUID_WASH_PCT / 100.0 * dt;
+      int days = zombie.SandboxOptions.instance.bloodSplatLifespanDays.getValue();
+      keep.show(on());
+      if (!on()) {
+         keep.present = false;
+         return;
+      }
+      keep.frame((int)Math.floor(IsoCamera.frameState.camCharacterX), (int)Math.floor(IsoCamera.frameState.camCharacterY), (int)Math.floor(IsoCamera.frameState.camCharacterZ), System.nanoTime() * 1e-9, gt.getWorldAgeHours(),
+         gt.getMinutesPerDay() * 60.0 / 24.0, Config.LIQUID_DRY_S, Config.LIQUID_DRY_S * 0.45F, days * 24F);
+      if (keep.wetCame) {
+         keep.wetCame = false;
+         filmFor = Math.max(filmFor, filmSeconds());
+      }
+      holding |= keep.present;
+   }
+
+   /** GameWindow.save: the game is being saved (leaving it: all of the film first), or, {@code all} false, its running save (every half minute). */
+   public static void save(boolean all) {
+      LiquidKeep k = keep;
+      if (k == null || cell == null || IsoWorld.instance == null || IsoWorld.instance.currentCell != cell || Thread.currentThread() != zombie.GameWindow.gameThread) {
+         return;
+      }
+      long t0 = System.nanoTime();
+      try {
+         synchronized (source) {
+            if (all && !LiquidGpu.failed) {
+               k.flush(() -> zombie.core.opengl.RenderThread.invokeOnRenderContext(Render::flush));
+            }
+            k.store.state("bodies", LiquidBody.save());
+            if (!groundBack) {
+               k.store.state("ground", ground());
+            }
+            k.store.save();
+         }
+         if (all) {
+            k.store.settle();
+            Log.info(String.format(Locale.ROOT, "liquid: saved in %.0f ms: %s", (System.nanoTime() - t0) / 1e6, k.describe()));
+         }
+      } catch (Throwable t) {
+         Log.warn("liquid: not saved: " + t);
+      }
+   }
+
+   private static final int[] WET = {1, 2, 3}; // IsoPuddles: how wet the ground is, the mud, the puddles' size. The game does not save them.
+
+   private static byte[] ground() {
+      zombie.iso.IsoPuddles p = zombie.iso.IsoPuddles.getInstance();
+      if (p == null) {
+         return null;
+      }
+      java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(8 + WET.length * 4);
+      b.putDouble(zombie.GameTime.getInstance().getWorldAgeHours());
+      for (int i : WET) {
+         b.putFloat(p.getPuddlesFloat(i).getFinalValue());
+      }
+      return b.array();
+   }
+
+   private static void ground(byte[] was) {
+      if (was == null || was.length != 8 + WET.length * 4 || !groundOn()) {
+         return;
+      }
+      zombie.iso.IsoPuddles p = zombie.iso.IsoPuddles.getInstance();
+      java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(was);
+      if (Math.abs(zombie.GameTime.getInstance().getWorldAgeHours() - b.getDouble()) > 1.0) {
+         return; // (another day's)
+      }
+      for (int i : WET) {
+         float v = b.getFloat();
+         if (v >= 0F && v <= 10F && v > p.getPuddlesFloat(i).getFinalValue()) {
+            p.getPuddlesFloat(i).setFinalValue(v);
+         }
+      }
+   }
+
+   private static final int FLOOR = 1, SIDES = 0x1FE; // the film's faces, a bit each
+
+   /** IsoGridSquare.removeBlood: somebody cleaned here, the floor of the squares round it (as the game's splats) and what stands on this one; onlyWall: IsoObject.cleanWallBlood. */
+   public static void clean(IsoGridSquare s, boolean onlyWall) {
+      LiquidKeep k = s == null || Thread.currentThread() != zombie.GameWindow.gameThread ? null : keep();
+      if (k == null) {
+         return;
+      }
+      synchronized (source) {
+         k.wipe(s.x, s.y, s.z, onlyWall ? 6 : FLOOR | SIDES);
+         for (int i = 0; i < 9 && !onlyWall; i++) {
+            if (i != 4) {
+               k.wipe(s.x + i % 3 - 1, s.y + i / 3 - 1, s.z, FLOOR);
+            }
+         }
+      }
+   }
+
+   /** IsoGridSquare.haveBlood...: is there any of the liquid's to be cleaned? 1 the floor, 2 walls and what stands there, 3 either. */
+   public static boolean blood(IsoGridSquare s, int where) {
+      LiquidKeep k = s == null || Thread.currentThread() != zombie.GameWindow.gameThread ? null : keep();
+      return k != null && on() && k.blood(s.x, s.y, s.z, ((where & 1) != 0 ? FLOOR : 0) | ((where & 2) != 0 ? SIDES : 0), 0.5F);
    }
 
    private static boolean resetGpu;
@@ -305,7 +546,13 @@ public final class Liquid {
    static void restart(String name) {
       synchronized (source) {
          release(true);
+         LiquidKeep k = keep;
          reset(cell);
+         if (keep != null && k != null) { // (an empty one, and nothing of it gets into the save)
+            k.show(false);
+            keep.store.close();
+            keep = new LiquidKeep(new LiquidStore(null), WORLD);
+         }
          source.reseed();
          tag = name;
       }
@@ -335,6 +582,12 @@ public final class Liquid {
       float x = chunk.wx * 8 + b.x - anchorX, y = chunk.wy * 8 + b.y - anchorY;
       if (x < boxX0 - 3 || x > boxX1 + 3 || y < boxY0 - 3 || y > boxY1 + 3) {
          return false; // no liquid there
+      }
+      if (keep != null) {
+         keep.hold(chunk.wx, chunk.wy, Float.floatToRawIntBits(b.worldAge));
+         holding = true;
+         heldSplats++;
+         return keep.hides(Float.floatToRawIntBits(b.worldAge));
       }
       Held h = new Held();
       h.chunk = chunk;
@@ -379,7 +632,14 @@ public final class Liquid {
             near = a >= boxX0 - 3 && a <= boxX1 + 3 && b >= boxY0 - 3 && b <= boxY1 + 3 && x >= winX && x < winX + WIN && y >= winY && y < winY + WIN && l >= winZ - 1 && l <= winZ + 2;
             known = near && (world[index(x, y, l)] & (h.north ? 2 | 8 : 4 | 16)) != 0; // (8, 16 alone: a fence of wire or bars)
          }
-         if (known) {
+         if (known && keep != null) {
+            keep.hold(s.getX() >> 3, s.getY() >> 3, Float.floatToRawIntBits(h.wallSplat.worldAge));
+            held.remove(h.wallSplat);
+            heldSplats++;
+            if (!keep.hides(Float.floatToRawIntBits(h.wallSplat.worldAge))) {
+               s.invalidateRenderChunkLevel(1L);
+            }
+         } else if (known) {
             held.put(h.wallSplat, Boolean.TRUE); // (the first wound in a world has emptied it)
             h.until = time + Math.max(Config.LIQUID_DRY_S * 4F, filmSeconds());
             synchronized (heldOrder) {
@@ -399,12 +659,19 @@ public final class Liquid {
 
    /** The bakes: leave this splat (of a floor, of a wall) out. */
    public static boolean holds(Object b) {
-      return holding && held.containsKey(b);
+      if (!holding) {
+         return false;
+      }
+      LiquidKeep k = keep;
+      if (k != null && (b instanceof IsoFloorBloodSplat f ? k.hides(Float.floatToRawIntBits(f.worldAge)) : b instanceof IsoWallBloodSplat w && k.hides(Float.floatToRawIntBits(w.worldAge)))) {
+         return true;
+      }
+      return held.containsKey(b);
    }
 
    /** No film is drawn any more: the game's splats are back, and what is on the pages does not return beside them with the next wound. */
    private static void ended() {
-      if (holding) {
+      if (holding && keep == null) {
          release(true);
          resetGpu = true;
       }
@@ -426,7 +693,7 @@ public final class Liquid {
                h.chunk.invalidateRenderChunkLevel((int)Math.floor(h.splat.z), 1L);
             }
          }
-         holding = !heldOrder.isEmpty() || !newWalls.isEmpty();
+         holding = !heldOrder.isEmpty() || !newWalls.isEmpty() || keep != null && keep.present;
       }
    }
 
@@ -438,6 +705,18 @@ public final class Liquid {
    private static int row, lrow;
    static final int WIN = 60; // squares a side: the map kept round the camera (64 are there, by the square's number & 63)
    private static int winX = Integer.MIN_VALUE, winY, winZ;
+
+   private static void spot(int x, int y) {
+      for (int j = Math.min(spots, SPOTS.length / 2) - 1; j >= 0; j--) {
+         if (Math.abs(x - SPOTS[j * 2]) < 4 && Math.abs(y - SPOTS[j * 2 + 1]) < 4) {
+            return;
+         }
+      }
+      int at = spots++ % (SPOTS.length / 2);
+      SPOTS[at * 2] = x;
+      SPOTS[at * 2 + 1] = y;
+      holesAt = 0.0;
+   }
 
    private static void touch(float x, float y, float z) {
       int at = spots++ % (SPOTS.length / 2);
@@ -589,7 +868,7 @@ public final class Liquid {
                   if (rail) {
                      w = rail(w, railN, 2, 8, open);
                      w = rail(w, railW, 4, 16, open);
-                     if (x - anchorX >= boxX0 && x - anchorX <= boxX1 && y - anchorY >= boxY0 && y - anchorY <= boxY1) {
+                     if (x - anchorX >= boxX0 && x - anchorX <= boxX1 && y - anchorY >= boxY0 && y - anchorY <= boxY1 || keep != null && keep.present) {
                         railsAt = time;
                      }
                   }
@@ -806,7 +1085,7 @@ public final class Liquid {
 
    /** Doors open and panes break: where blood is, their squares are looked at every frame (the map comes round once a second). */
    private static void fittings(int playerIndex) {
-      if (fits.isEmpty() || filmFor <= 0F && liveFor <= 0F) {
+      if (fits.isEmpty() || idle()) {
          return;
       }
       int left = 256;
@@ -815,7 +1094,7 @@ public final class Liquid {
          int x = (int)(k & 0xFFFFF), y = (int)(k >> 20 & 0xFFFFF), l = (int)(k >> 40) - 64;
          if (x < winX || x >= winX + WIN || y < winY || y >= winY + WIN || l < winZ - 1 || l > winZ + 2) {
             it.remove();
-         } else if (x - anchorX >= boxX0 && x - anchorX <= boxX1 && y - anchorY >= boxY0 && y - anchorY <= boxY1) {
+         } else if (x - anchorX >= boxX0 && x - anchorX <= boxX1 && y - anchorY >= boxY0 && y - anchorY <= boxY1 && (filmFor > 0F || liveFor > 0F) || keep != null && keep.blood(x, y, l, 0x1E0, 0F)) {
             IsoGridSquare s = cell.getGridSquare(x, y, l);
             IsoObject n = s == null ? null : s.getDoorOrWindow(true), v = s == null ? null : s.getDoorOrWindow(false);
             int i = index(x, y, l), had = world[i + LiquidGpu.CELLS];
@@ -997,6 +1276,7 @@ public final class Liquid {
          return 0;
       }
       SKINS.remove(old.getKey());
+      LiquidGpu.READY.set(old.getValue(), 0);
       return old.getValue();
    }
 
@@ -1435,11 +1715,17 @@ public final class Liquid {
          reset(c);
       }
       LiquidBody.update(c, rainNow());
+      float ran = keep == null || lastNs == 0L || zombie.GameTime.isGamePaused() ? 0F : Math.min(0.1F, (System.nanoTime() - lastNs) * 1e-9F) * Math.min(4F, Math.max(0F, zombie.GameTime.getInstance().getTrueMultiplier()));
+      synchronized (source) {
+         keepFrame(ran);
+      }
       if (!on() && !raining && !wet) {
+         lastNs = keep == null ? lastNs : System.nanoTime();
          walls();
          return;
       }
-      if (liveFor <= 0F && filmFor <= 0F && !raining && !wet) {
+      if (idle() && !raining && !wet && LiquidGpu.errands.isEmpty()) {
+         lastNs = keep == null ? lastNs : System.nanoTime();
          walls();
          ended();
          return;
@@ -1460,7 +1746,7 @@ public final class Liquid {
             f = FRAMES[frameIndex & 7] = new Frame();
          }
          frameIndex++;
-         if (raining || wet) {
+         if (raining || wet || filmFor <= 0F && liveFor <= 0F || Math.abs(IsoCamera.frameState.camCharacterX - anchorX) > 32F || Math.abs(IsoCamera.frameState.camCharacterY - anchorY) > 32F) { // (gone far, or come back, while it was still wet)
             anchor(IsoCamera.frameState.camCharacterX, IsoCamera.frameState.camCharacterY, IsoCamera.frameState.camCharacterZ);
          }
          window(playerIndex, dt);
@@ -1479,6 +1765,8 @@ public final class Liquid {
          q.frame = frameIndex;
          q.anchorX = anchorX;
          q.anchorY = anchorY;
+         q.mapX = winX;
+         q.mapY = winY;
          q.live = liveFor > 0F;
          q.wipe = q.live && !wasLive;
          wasLive = q.live;
@@ -1487,7 +1775,7 @@ public final class Liquid {
          }
          source.emit(q);
          q.top = source.top;
-         q.filmLive = filmFor > 0F;
+         q.filmLive = filmFor > 0F || keep != null && keep.present;
          q.skins.addAll(newSkins);
          newSkins.clear();
          q.world = q.light = null;
@@ -1536,6 +1824,7 @@ public final class Liquid {
          wind(q, cm, dt);
          q.rainHalf = Math.min(64F, q.rainHalf + 0.3F * (float)Math.hypot(q.windX, q.windY)); // (what lands beside the picture crosses it slanting)
          q.snowfall = cm != null && cm.getPrecipitationIsSnow() ? rain * 0.03F * Config.LIQUID_WASH_PCT / 100F : 0F; // (a stain is covered in about a minute of heavy snow)
+         q.filmStep = filmFor > 0F || q.rain + q.snowfall > 0F;
          q.ground = groundOn() && groundLevel(cm) > 1F && cell.getSnowTarget() <= 0;
          groundShown = q.ground;
          if (q.ground) {
@@ -1623,7 +1912,7 @@ public final class Liquid {
 
    public static String stats() {
       return String.format(Locale.ROOT, "liquid: %d wounds, %d bleeds, %d particles emitted, %d splats held, %d frames, game thread %.1f us a frame, %d solver steps%s", wounds, bleeds, source.emittedTotal,
-         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "");
+         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
    }
 
    // ------------------------------------------------------------------------------------------------- the render thread
@@ -1632,6 +1921,25 @@ public final class Liquid {
       private static final int[] VPI = new int[4];
       private static final float[] VP = new float[4];
       private static long vpKey = Long.MIN_VALUE;
+
+      /** What is dirty on the GPU, for a save. */
+      static void flush() {
+         try {
+            LiquidGpu.flush();
+         } catch (Throwable t) {
+            Log.warn("liquid: the film could not be read: " + t);
+         }
+         after();
+      }
+
+      private static void after() {
+         GL15.glBindBuffer(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 0);
+         GLStateRenderThread.restore();
+         zombie.core.ShaderHelper.forgetCurrentlyBound();
+         zombie.core.textures.Texture.lastTextureID = -1;
+         SpriteRenderer.ringBuffer.restoreVbos = true;
+         SpriteRenderer.ringBuffer.restoreBoundTextures = true;
+      }
 
       static void run(Frame f, int what) {
          LiquidGpu.Params q = f.q;
@@ -1709,12 +2017,7 @@ public final class Liquid {
             LiquidGpu.failed = true;
             Log.warn("liquid: off: " + t);
          }
-         GL15.glBindBuffer(org.lwjgl.opengl.GL43.GL_SHADER_STORAGE_BUFFER, 0);
-         GLStateRenderThread.restore();
-         zombie.core.ShaderHelper.forgetCurrentlyBound();
-         zombie.core.textures.Texture.lastTextureID = -1;
-         SpriteRenderer.ringBuffer.restoreVbos = true;
-         SpriteRenderer.ringBuffer.restoreBoundTextures = true;
+         after();
       }
 
       /** The window px the liquid's box may cover. */

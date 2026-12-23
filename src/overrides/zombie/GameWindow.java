@@ -1454,6 +1454,7 @@ public final class GameWindow {
                      WorldMapVisited.SaveAll();
                      FishSchoolManager.getInstance().save();
                      GameEntityManager.Save();
+                     pzopt.Liquid.save(true); // pzopt: liquidPersist, the blood and the water that lie in the world
                      if (!GameClient.client && !GameServer.server) {
                         VirtualVehicleManager.getInstance().save();
                      }

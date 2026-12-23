@@ -148,6 +148,7 @@ public class ChunkSaveWorker {
       saveBufferMap.clear();
       MainThread.invokeOnMainThread(() -> {
          long pzoptT0 = pzopt.Config.DEV_HOTSAVE_TIMING ? System.nanoTime() : 0L; // pzopt: devHotsaveTiming, the game thread's part per system
+         pzopt.Liquid.save(false); // pzopt: liquidPersist, with the hot save
          IsoWorld.instance.metaGrid.saveToBufferMap(saveBufferMap);
          long pzoptT1 = pzoptT0 != 0L ? System.nanoTime() : 0L; // pzopt: devHotsaveTiming
          AnimalPopulationManager.getInstance().saveToBufferMap(saveBufferMap);

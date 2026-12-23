@@ -123,7 +123,7 @@ public final class LiquidBody {
       }
    }
 
-   private static final java.util.WeakHashMap<zombie.inventory.InventoryItem, State> ITEMS = new java.util.WeakHashMap<>(); // an item put away keeps its blood
+   static final java.util.WeakHashMap<zombie.inventory.InventoryItem, State> ITEMS = new java.util.WeakHashMap<>(); // an item put away keeps its blood
 
    /** What the character's hands hold, made on first use; null: empty hands. */
    private static Held[] held(IsoGameCharacter c) {
@@ -154,7 +154,8 @@ public final class LiquidBody {
          if (n.item != null) {
             State s = ITEMS.get(n.item);
             if (s == null) {
-               ITEMS.put(n.item, s = new State());
+               s = LiquidBodySave.item(n.item);
+               ITEMS.put(n.item, s = s == null ? new State() : s);
                s.level = n.item instanceof zombie.inventory.types.HandWeapon w ? w.getBloodLevel() : 0F;
             }
             n.s = s;
@@ -264,7 +265,8 @@ public final class LiquidBody {
    private static final GlassShards.Rng RNG = new GlassShards.Rng(0xB0D1);
    private static long lastNs;
    private static double time;
-   private static final java.util.ArrayList<IsoGameCharacter> wet = new java.util.ArrayList<>(), nowWet = new java.util.ArrayList<>();
+   static final java.util.ArrayList<IsoGameCharacter> wet = new java.util.ArrayList<>();
+   private static final java.util.ArrayList<IsoGameCharacter> nowWet = new java.util.ArrayList<>();
    static long patches, drips, bodies;
 
    /** Liquid.frameStart: the bodies near the camera soak, dry, run and drip. */
@@ -284,6 +286,7 @@ public final class LiquidBody {
       dt = zombie.GameTime.isGamePaused() ? 0F : dt * Math.min(4F, Math.max(0F, zombie.GameTime.getInstance().getTrueMultiplier()));
       time += dt;
       boolean soaks = rain > 0.02F && Config.LIQUID_RAIN > 0;
+      LiquidBodySave.update(cell, time);
       corpses(soaks ? rain : 0F);
       for (int i = 0; i < 4 && dt > 0F; i++) {
          IsoGameCharacter me = Near.me(i);
@@ -733,6 +736,8 @@ public final class LiquidBody {
       float[] look;
       float drawnSoak, drawnSum;
       double born = time;
+      float x, y, z; // where it lay last, and which body it is: its chunk may be put away and come back (LiquidBodySave)
+      int outfit;
 
       Corpse(State s, zombie.iso.objects.IsoDeadBody b) {
          this.s = s;
@@ -757,7 +762,7 @@ public final class LiquidBody {
    }
 
    private static int corpseIds;
-   private static final java.util.ArrayList<Corpse> dead = new java.util.ArrayList<>();
+   static final java.util.ArrayList<Corpse> dead = new java.util.ArrayList<>();
    private static double deadAt, deadLast;
    static long redraws;
 
@@ -768,9 +773,17 @@ public final class LiquidBody {
       }
       c.pzoptLiquid = null;
       wet.remove(c);
+      lay(s, b);
+   }
+
+   static void lay(State s, zombie.iso.objects.IsoDeadBody b) {
       Corpse d = new Corpse(s, b);
       d.take();
       if (d.look != null) {
+         d.x = b.getX();
+         d.y = b.getY();
+         d.z = b.getZ();
+         d.outfit = LiquidBodySave.outfit(b);
          b.pzoptLiquid = d;
          b.invalidateCorpse();
          dead.add(d);
@@ -800,8 +813,13 @@ public final class LiquidBody {
          zombie.iso.objects.IsoDeadBody b = d.body.get();
          if (b == null || b.getStaticMovingObjectIndex() < 0) {
             dead.remove(i);
+            LiquidBodySave.gone(d);
             continue;
          }
+         d.x = b.getX();
+         d.y = b.getY();
+         d.z = b.getZ();
+         d.outfit = LiquidBodySave.outfit(b);
          IsoGridSquare sq = b.getSquare();
          boolean out = rain > 0F && sq != null && sq.isOutside();
          d.s.soak = out ? Math.min(1F, d.s.soak + dt * (0.25F + 0.75F * rain) * rain / 25F) : Math.max(0F, d.s.soak - dt / 150F);
@@ -817,6 +835,18 @@ public final class LiquidBody {
          zombie.core.skinnedmodel.DeadBodyAtlas.instance.invalidateBodyTexture(worst.body.get().getAtlasTexture(), worst.body.get());
          redraws++;
       }
+   }
+
+   /** liquidPersist: what was on the bodies when the world was saved (LiquidStore's state). */
+   static void load(byte[] was) {
+      wet.clear();
+      dead.clear();
+      ITEMS.clear();
+      LiquidBodySave.load(was, time);
+   }
+
+   static byte[] save() {
+      return on() ? LiquidBodySave.save() : null;
    }
 
    static String stats() {

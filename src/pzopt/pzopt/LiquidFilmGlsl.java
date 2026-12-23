@@ -10,7 +10,7 @@ final class LiquidFilmGlsl {
    private LiquidFilmGlsl() {
    }
 
-   static final int T = 64, PAGE = 22; // texels a page side; ints of a Page
+   static final int T = 64, PAGE = 24; // texels a page side; ints of a Page
 
    static final String PAGES = """
       #define T 64
@@ -19,9 +19,9 @@ final class LiquidFilmGlsl {
       #define FLAT(f) ((f) == 0)  // 0 the floor, 1 / 2 a wall's north / west face
       #define SKIN(f) ((f) >= 3)  // furniture as the camera sees it: 3 the lower half of its tile, 4 the upper; 5, 6 a door or window shut, 7, 8 open
       #define LOWER(f) (((f) & 1) == 1)
-      struct Page { uint k0, k1, slot, act; uint edge, fresh, used, born; uint nb[4]; uint m[2], n[2], s[2], a[2], b[2]; };
+      struct Page { uint k0, k1, slot, act; uint edge, fresh, used, born; uint nb[4]; uint m[2], n[2], s[2], a[2], b[2]; uint chg, pad_; };
       // m: which of its 8 x 8 blocks hold liquid or a stain (a bit each); n: after this step; s: the blocks this step looked at;
-      // a: the blocks in which something moved in the last step they took; b: in this one
+      // a: the blocks in which something moved in the last step they took; b: in this one; chg: when a texel last changed (LiquidKeep)
       layout(std430, binding = 12) buffer B12 { uint PT[]; };  // square x face -> page + 1
       layout(std430, binding = 13) buffer B13 { Page PG[]; };
       layout(std430, binding = 14) buffer B14 { uint PC[]; };  // 0 next page; 1-3 step dispatch; 4-7 draw; 8 frame
@@ -46,11 +46,12 @@ final class LiquidFilmGlsl {
          uint s = uint((a.x & 63) | ((a.y & 63) << 6) | ((l & 7) << 12)) * 16u + uint(face), e = PT[s];
          if (e == NONE || atomicCompSwap(PT[s], e, NONE) != e) return NONE;
          uint n = atomicAdd(PC[0], 1u) % uint(uPages.x);
+         for (int k = 0; k < 24 && PG[n].used != 0u; k++) n = atomicAdd(PC[0], 1u) % uint(uPages.x);  // (LiquidKeep gives pages back: a free one before)
          if (PG[n].used != 0u && PT[PG[n].slot] == n + 1u) PT[PG[n].slot] = 0u;  // the oldest page gives way
          PG[n].k0 = uint(a.x) & 0xffffu | uint(a.y) << 16; PG[n].k1 = uint(l + 64) << 4 | uint(face);
          PG[n].slot = s; PG[n].act = uint(uPages.z); PG[n].edge = 0u; PG[n].fresh = 1u; PG[n].used = 1u; PG[n].born = uint(uPages.z);
          for (int k = 0; k < 4; k++) PG[n].nb[k] = NONE;
-         PG[n].m[0] = PG[n].m[1] = PG[n].a[0] = PG[n].a[1] = 0u;
+         PG[n].m[0] = PG[n].m[1] = PG[n].a[0] = PG[n].a[1] = 0u; PG[n].chg = 0u;
          memoryBarrierBuffer();
          PT[s] = n + 1u;
          return n;
@@ -185,6 +186,8 @@ final class LiquidFilmGlsl {
       layout(local_size_x = 64) in;
       uniform int uPass;
       uniform float uAwake;  // frames a page stays awake after the last change
+      uniform vec2 uWash;    // rain, snowfall
+      uniform ivec2 uMap;    // the map's first square: what lies outside its 60 x 60 would read another square's word
       void main() {
          uint i = gl_GlobalInvocationID.x;
          if (uPass == 0) {
@@ -195,6 +198,7 @@ final class LiquidFilmGlsl {
          }
          if (i >= uint(uPages.x) || PG[i].used == 0u) return;
          ivec2 a = pageSq(i), c = a - uAnchor.xy; int l = pageLevel(i), face = pageFace(i);
+         if (any(lessThan(a, uMap)) || any(greaterThanEqual(a, uMap + 60)) || (cellAt(c, l) & VALID) == 0u) return;  // it stays as it is
          uint e = PG[i].edge; PG[i].edge = 0u;
          const float hz = 0.05;
          if (FLAT(face)) {
@@ -220,7 +224,10 @@ final class LiquidFilmGlsl {
             PG[i].nb[3] = (e & 8u) != 0u ? pageFor(a, l, 0) : findPage(a, l, 0);  // under the wall: the floor
          }
          // where something moves: every step; a pool that has settled: each 16th, in which it dries and the rain washes it
-         if (uint(uPages.z) - PG[i].act < uint(uAwake) || ((uint(uPages.z) + i) & 15u) == 0u && uint(uPages.z) - PG[i].born < 40u) { PL[atomicAdd(PC[3], 1u)] = i; }
+         // (and what dried long ago, when it rains or snows on it)
+         bool tick = ((uint(uPages.z) + i) & 15u) == 0u, wash = false;
+         if (tick && uWash.x + uWash.y > 0.0 && (PG[i].m[0] | PG[i].m[1]) != 0u && (FLAT(face) || SKIN(face))) { uint w = cellAt(c, l); wash = (w & (SKY | VALID)) == (SKY | VALID) && (uWash.x > 0.0 || (w & SNOW) != 0u); }
+         if (uint(uPages.z) - PG[i].act < uint(uAwake) || tick && uint(uPages.z) - PG[i].born < 40u || wash) { PL[atomicAdd(PC[3], 1u)] = i; }
       }
       """;
 
@@ -280,7 +287,7 @@ final class LiquidFilmGlsl {
          imageAtomicAdd(depB, ft, uint(am * c)); imageAtomicAdd(depW, ft, uint(am * (1.0 - c))); PG[q].act = uint(uPages.z);
       }
       vec4 left_ = vec4(0.0);  // what the texel holds after the step
-      shared uint sAny, sOcc, sWet, sMov;
+      shared uint sAny, sOcc, sWet, sMov, sChg;
       shared vec2 sW[5];  // the wind over the page: at the middle of its four edges (the same place, so the same wind, from both sides of one), and inside
       void winds() {
          vec3 o = vec3(vec2(pageSq(pg) - uAnchor.xy), float(pageLevel(pg)) * LEVEL + (FLAT(face) ? 0.08 : 1.2));
@@ -300,7 +307,7 @@ final class LiquidFilmGlsl {
       void main() {
          pg = PL[gl_WorkGroupID.z]; org = pageOrg(pg); face = pageFace(pg);
          ivec2 b = ivec2(gl_WorkGroupID.xy), at = org + b * 8 + ivec2(gl_LocalInvocationID.xy); uint bit = 1u << uint((b.y & 3) * 8 + b.x); int w = b.y >> 2;
-         if (gl_LocalInvocationIndex == 0u) { sAny = 0u; sOcc = 0u; sWet = 0u; sMov = 0u; }
+         if (gl_LocalInvocationIndex == 0u) { sAny = 0u; sOcc = 0u; sWet = 0u; sMov = 0u; sChg = 0u; }
          memoryBarrierShared(); barrier();
          if ((imageLoad(depB, at).x | imageLoad(depW, at).x) != 0u) atomicOr(sAny, 1u);
          if (gl_LocalInvocationIndex == 0u) {
@@ -321,8 +328,9 @@ final class LiquidFilmGlsl {
          memoryBarrierShared(); barrier();
          texel();
          if (max(left_.x, max(left_.y, left_.z)) > 0.0) atomicOr(sOcc, 1u);
+         if (any(notEqual(left_, rd(b * 8 + ivec2(gl_LocalInvocationID.xy))))) atomicOr(sChg, 1u);
          memoryBarrierShared(); barrier();
-         if (gl_LocalInvocationIndex == 0u) { atomicOr(PG[pg].s[w], bit); if (sOcc != 0u) atomicOr(PG[pg].n[w], bit); else atomicAnd(PG[pg].n[w], ~bit); if (sMov != 0u) atomicOr(PG[pg].b[w], bit); else atomicAnd(PG[pg].b[w], ~bit); }
+         if (gl_LocalInvocationIndex == 0u) { if (sChg != 0u) PG[pg].chg = uint(uPages.z); atomicOr(PG[pg].s[w], bit); if (sOcc != 0u) atomicOr(PG[pg].n[w], bit); else atomicAnd(PG[pg].n[w], ~bit); if (sMov != 0u) atomicOr(PG[pg].b[w], bit); else atomicAnd(PG[pg].b[w], ~bit); }
       }
       void texel() {
          ivec2 t = ivec2(gl_WorkGroupID.xy * 8u + gl_LocalInvocationID.xy), at = org + t;
@@ -339,6 +347,7 @@ final class LiquidFilmGlsl {
          vec2 pull[5]; int skin_ = 0; vec4 k0 = vec4(0.0); ivec2 kt = ivec2(t.x, t.y + (LOWER(face) ? 64 : 0));
          if (SKIN(face)) {
             // on furniture: what a texel's neighbour is comes from its shape; the weight pulls along the surface (page texels a metre)
+            if ((w & VALID) == 0u) { left_ = s; imageStore(filmOut, at, s); return; }  // (the map does not know the square now)
             skin_ = layerOf(w, face < 5 ? 0u : fitAt(sq - uAnchor.xy, l), face); if (skin_ == 0 && face > 4) { left_ = s; imageStore(filmOut, at, s); return; }  // (a door that stands the other way keeps what is on it)
             k0 = skin_ == 0 ? vec4(0.0) : skinAt(kt, skin_); dx = vec2(1.0 / 39.2);
             if (k0.a < 0.5) { imageStore(filmOut, at, vec4(0.0)); return; }
@@ -512,6 +521,70 @@ final class LiquidFilmGlsl {
          imageStore(dst, at, imageLoad(src, at));
          if (uPages.w >= 2) imageStore(fdst, ivec3(at, 0), imageLoad(fsrc, ivec3(at, 0)));
          if (uPages.w == 3) { imageStore(fdst, ivec3(at, 1), imageLoad(fsrc, ivec3(at, 1))); imageStore(fdst, ivec3(at, 2), imageLoad(fsrc, ivec3(at, 2))); }
+      }
+      """;
+
+   // ---- LiquidKeep: pages to the store and back
+
+   /** What pages hold, two words a texel: for the store. */
+   static final String TAKE = """
+      #version 430
+      layout(local_size_x = 8, local_size_y = 8) in;
+      """ + PAGES + """
+      layout(std430, binding = 0) writeonly buffer B0 { uint O[]; };
+      layout(binding = 0) uniform sampler2D film;
+      uniform int uTake[32];
+      void main() {
+         uint pg = uint(uTake[gl_WorkGroupID.z]); ivec2 t = ivec2(gl_WorkGroupID.xy * 8u + gl_LocalInvocationID.xy);
+         vec4 s = PG[pg].fresh != 0u ? vec4(0.0) : texelFetch(film, pageOrg(pg) + t, 0);
+         uint o = (gl_WorkGroupID.z * uint(T * T) + uint(t.y * T + t.x)) * 2u; O[o] = packHalf2x16(s.xy); O[o + 1u] = packHalf2x16(s.zw);
+      }
+      """;
+
+   static final int GIVEN = 32; // pages a dispatch
+
+   /** Pages from the store: a place for each (pass 0), then their texels (pass 1), added to what has landed there meanwhile. */
+   static final String GIVE = """
+      #version 430
+      layout(local_size_x = 8, local_size_y = 8) in;
+      """ + PAGES + ALLOC + """
+      struct Give { uint k0, k1, m0, m1; uint wet, page, merged, pad_; };
+      layout(std430, binding = 0) buffer B0 { Give G[32]; uint X[]; };
+      layout(rgba16f, binding = 0) uniform image2D film;
+      uniform ivec2 uPass;  // pass, pages
+      void main() {
+         if (uPass.x == 0) {
+            uint i = gl_LocalInvocationIndex; if (i >= uint(uPass.y)) return;
+            ivec2 a = ivec2(int(G[i].k0 & 0xffffu), int(G[i].k0 >> 16)); int l = int(G[i].k1 >> 4) - 64, face = int(G[i].k1 & 15u); uint now = uint(uPages.z);
+            uint had = findPage(a, l, face), p = had != NONE ? had : pageFor(a, l, face); G[i].page = p; if (p == NONE) return;
+            bool more = had != NONE && PG[p].fresh == 0u; G[i].merged = more ? 1u : 0u;
+            uint wet = G[i].wet, m0 = G[i].m0, m1 = G[i].m1;
+            PG[p].m[0] = more ? PG[p].m[0] | m0 : m0; PG[p].m[1] = more ? PG[p].m[1] | m1 : m1;
+            if (wet != 0u) { PG[p].a[0] |= m0; PG[p].a[1] |= m1; }
+            if (had == NONE || wet != 0u) PG[p].act = PG[p].born = wet != 0u ? now : now - 900u;
+            PG[p].chg = more ? now : 0u; PG[p].fresh = 0u;
+            return;
+         }
+         uint i = gl_WorkGroupID.z, p = G[i].page; if (p == NONE) return;
+         ivec2 t = ivec2(gl_WorkGroupID.xy * 8u + gl_LocalInvocationID.xy), at = pageOrg(p) + t; uint o = (i * uint(T * T) + uint(t.y * T + t.x)) * 2u;
+         vec4 v = vec4(unpackHalf2x16(X[o]), unpackHalf2x16(X[o + 1u]));
+         if (G[i].merged != 0u) { vec4 s = imageLoad(film, at); v = vec4(s.x + v.x, s.y + v.y, min(s.z + v.z, 9.0), max(s.w, v.w)); }
+         imageStore(film, at, v);
+      }
+      """;
+
+   /** Pages given back: cleaned squares, and what the store has and is out of sight. */
+   static final String DROP = """
+      #version 430
+      layout(local_size_x = 64) in;
+      """ + PAGES + """
+      layout(std430, binding = 0) readonly buffer B0 { uvec4 D[]; };  // k0, k1, unchanged since (all ones: whatever is on it)
+      uniform int uDrop;
+      void main() {
+         uint i = gl_GlobalInvocationID.x; if (i >= uint(uDrop)) return;
+         uvec4 d = D[i]; uint p = findPage(ivec2(int(d.x & 0xffffu), int(d.x >> 16)), int(d.y >> 4) - 64, int(d.y & 15u)); if (p == NONE) return;
+         if (d.z != NONE && (PG[p].chg != d.z || PG[p].fresh != 0u || uint(uPages.z) - PG[p].act < 2u)) return;
+         PT[PG[p].slot] = 0u; PG[p].used = 0u; PG[p].m[0] = PG[p].m[1] = PG[p].a[0] = PG[p].a[1] = 0u;
       }
       """;
 }

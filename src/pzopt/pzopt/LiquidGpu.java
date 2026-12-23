@@ -19,6 +19,7 @@ import org.lwjgl.opengl.GL33;
 import org.lwjgl.opengl.GL40;
 import org.lwjgl.opengl.GL42;
 import org.lwjgl.opengl.GL43;
+import org.lwjgl.opengl.GL44;
 
 /**
  * Liquid physics on the GPU (render thread; OpenGL 4.3): the particles in the air, the film on floors and walls, and their
@@ -61,6 +62,7 @@ final class LiquidGpu {
       boolean wipe;               // the ring starts anew: what is left in it is gone
       boolean live;               // particles may be alive
       boolean filmLive;           // pages may hold liquid
+      boolean filmStep = true;    // it may run, set, dry or be washed (else it only lies there: LiquidKeep)
       int[] world, light;         // null: unchanged
       float gx, gy, gz;           // where the solver's grid stands (its centre, relative to the anchor)
       float rain;                 // mm of water a second (time-lapsed)
@@ -74,6 +76,7 @@ final class LiquidGpu {
       boolean open;               // a building stands open round the player
       boolean ground;             // the shallow water on the ground
       int winX, winY, winZ;
+      int mapX, mapY; // the first square of world / light
       float groundLevel, rainNow, snowfall;
       final float[] pushes = new float[256];
       int nPushes;
@@ -431,6 +434,7 @@ final class LiquidGpu {
 
    private static int skins;
    private static final java.util.ArrayDeque<Skin> SKIN_WAIT = new java.util.ArrayDeque<>();
+   static final java.util.concurrent.atomic.AtomicIntegerArray READY = new java.util.concurrent.atomic.AtomicIntegerArray(SKINS); // layers that are drawn (else a film on it would find no shape there and be gone)
 
    /** The new layers, a few a frame; a map that is not on the GPU yet is asked again later. */
    private static void skins(Params q) {
@@ -466,6 +470,7 @@ final class LiquidGpu {
             }
             continue;
          }
+         READY.set(s.layer, 1);
          i1("uLayer", s.layer);
          skinPass(0);
          for (int i = 0; i < Math.max(s.maps.size(), s.rawTex != 0 ? 1 : 0); i++) {
@@ -569,6 +574,7 @@ final class LiquidGpu {
       if (q.ground) {
          simGround(q);
       }
+      keep();
       if (!q.live && !q.filmLive && q.nEvents == 0) {
          return;
       }
@@ -619,7 +625,7 @@ final class LiquidGpu {
          run(compute("aniso", LiquidGlsl.ANISO), q, 0F, -1, top, 64);
          p("aniso");
       }
-      if (q.filmLive || q.live) {
+      if (q.filmLive && (q.filmStep || relist > 0) || q.live) {
          filmAcc = Math.min(filmAcc + q.dt, 1F / 30F);
          if (q.live && n > 0 || filmAcc >= step * 0.999F || !SLOW) { // (between two steps nothing lands: the film can wait too)
             film(q, filmAcc);
@@ -834,6 +840,8 @@ final class LiquidGpu {
 
    private static void film(Params q, float dt) {
       filmN++;
+      relist--;
+      stepped = true;
       bindFilm();
       if (q.live) {
          use(compute("deposit", LiquidFilmGlsl.DEPOSIT));
@@ -847,6 +855,8 @@ final class LiquidGpu {
       use(compute("list", LiquidFilmGlsl.LIST));
       filmUniforms(q);
       u1("uAwake", 12F);
+      GL20.glUniform2f(loc("uWash"), q.rain, q.snowfall);
+      GL20.glUniform2i(loc("uMap"), q.mapX, q.mapY);
       run(prog, q, dt, 0, 1, 64);
       run(prog, q, dt, 1, pages, 64);
       GL42.glMemoryBarrier(GL42.GL_COMMAND_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
@@ -889,6 +899,254 @@ final class LiquidGpu {
       GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+   }
+
+   // ------------------------------------------------------------------------------- pages to the store and back (LiquidKeep)
+
+   /** Who gets what an errand brings (render thread). */
+   interface Keeper {
+      /** film: the film's step; order: this errand's place among all. */
+      void table(int[] pages, int film, int order, long seq);
+
+      void taken(int[] pages, short[][] texels, int order, long seq);
+
+      void given(Errand e, int order);
+   }
+
+   /** An errand of the game thread's: the table of the pages, pages to read, to put back, to give up. */
+   static final class Errand {
+      static final int TABLE = 0, TAKE = 1, GIVE = 2, DROP = 3;
+      final Keeper keep;
+      final int what;
+      int[] slots;                  // TAKE: at most TAKEN pages
+      int[] drops;                  // DROP: k0, k1, chg (-1: whatever is on it), 0 each
+      LiquidPage[] pages;           // GIVE: at most GIVEN, and
+      short[][] texels;             // what is on them
+      long seq;                     // the wipes the game thread had asked for when this one was
+
+      Errand(Keeper keep, int what) {
+         this.keep = keep;
+         this.what = what;
+      }
+   }
+
+   static final java.util.concurrent.ConcurrentLinkedQueue<Errand> errands = new java.util.concurrent.ConcurrentLinkedQueue<>();
+   static final int TAKEN = 32;
+   static volatile boolean stepped; // since the last table: something may have changed
+   private static int relist;       // steps the pages' neighbours are looked up in though nothing runs
+   private static int bTake, bBack, bGive, bDrop;
+   private static ByteBuffer back;  // bBack's memory (null: read by a call)
+   private static ByteBuffer giveMem;
+   private static Errand reading;
+   private static long fence;
+   private static int fenceAge, readN, readOrder, order;
+   private static final int HEAD = LiquidFilmGlsl.PAGE * 4, PAGE_BYTES = LiquidPage.SHORTS * 2;
+
+   static int pages() {
+      return pages;
+   }
+
+   static int filmN() {
+      return filmN;
+   }
+
+   /** What the game thread asked for; a reading comes back some frames later, without waiting. */
+   private static void keep() {
+      if (reading != null && ++fenceAge >= 3) {
+         int w = GL32.glClientWaitSync(fence, 0, 0L);
+         if (w == GL32.GL_ALREADY_SIGNALED || w == GL32.GL_CONDITION_SATISFIED) {
+            GL32.glDeleteSync(fence);
+            fetched();
+         } else {
+            fenceAge = 1;
+         }
+      }
+      boolean any = false;
+      for (Errand e; (e = errands.peek()) != null;) {
+         if (e.what <= Errand.TAKE && reading != null) {
+            break; // one at a time
+         }
+         errands.poll();
+         if (!any) {
+            any = true;
+            bindFilm();
+         }
+         run(e);
+         if (e.what <= Errand.TAKE) {
+            fence = GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            GL11.glFlush();
+         }
+      }
+      if (any) {
+         for (int i = 12; i < 16; i++) {
+            bind(i, 0);
+         }
+         bind(0, 0);
+         p("keep");
+      }
+   }
+
+   private static void run(Errand e) {
+      order++;
+      switch (e.what) {
+         case Errand.TABLE -> {
+            backBuffer();
+            GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, bPG);
+            GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, bBack);
+            GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0L, 0L, (long)pages * HEAD);
+            begin(e);
+            stepped = false;
+         }
+         case Errand.TAKE -> {
+            backBuffer();
+            if (bTake == 0) {
+               bTake = buffer((long)TAKEN * PAGE_BYTES);
+            }
+            use(compute("take", LiquidFilmGlsl.TAKE));
+            keepUniforms();
+            GL20.glUniform1iv(loc("uTake"), e.slots);
+            bind(0, bTake);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, filmA);
+            GL43.glDispatchCompute(8, 8, e.slots.length);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+            GL42.glMemoryBarrier(GL42.GL_BUFFER_UPDATE_BARRIER_BIT);
+            GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, bPG);
+            GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, bBack);
+            for (int i = 0; i < e.slots.length; i++) {
+               GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, (long)e.slots[i] * HEAD, (long)i * HEAD, HEAD);
+            }
+            GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, bTake);
+            GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0L, (long)pages * HEAD, (long)e.slots.length * PAGE_BYTES);
+            begin(e);
+         }
+         case Errand.GIVE -> {
+            int n = e.pages.length;
+            if (giveMem == null) {
+               giveMem = BufferUtils.createByteBuffer(LiquidFilmGlsl.GIVEN * (32 + PAGE_BYTES));
+               bGive = buffer(giveMem.capacity());
+            }
+            giveMem.clear();
+            for (int i = 0; i < n; i++) {
+               LiquidPage p = e.pages[i];
+               int o = i * 32;
+               giveMem.putInt(o, p.x & 0xFFFF | p.y << 16).putInt(o + 4, p.level + 64 << 4 | p.face).putInt(o + 8, (int)p.m).putInt(o + 12, (int)(p.m >>> 32)).putInt(o + 16, p.wet() ? 1 : 0).putInt(o + 20, 0).putInt(o + 24, 0).putInt(o + 28, 0);
+               giveMem.position(LiquidFilmGlsl.GIVEN * 32 + i * PAGE_BYTES);
+               giveMem.asShortBuffer().put(e.texels[i]);
+            }
+            giveMem.position(0).limit(LiquidFilmGlsl.GIVEN * 32 + n * PAGE_BYTES);
+            GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, bGive);
+            GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, (long)giveMem.capacity(), GL15.GL_STREAM_DRAW);
+            GL15.glBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, giveMem);
+            use(compute("give", LiquidFilmGlsl.GIVE));
+            keepUniforms();
+            bind(0, bGive);
+            GL42.glBindImageTexture(0, filmA, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_RGBA16F);
+            GL20.glUniform2i(loc("uPass"), 0, n);
+            GL43.glDispatchCompute(1, 1, 1);
+            barrier();
+            GL20.glUniform2i(loc("uPass"), 1, n);
+            GL43.glDispatchCompute(8, 8, n);
+            GL42.glMemoryBarrier(GL42.GL_TEXTURE_FETCH_BARRIER_BIT | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
+            GL42.glBindImageTexture(0, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+            relist = 2;
+            stepped = true;
+            e.keep.given(e, order);
+         }
+         default -> {
+            IntBuffer b = BufferUtils.createIntBuffer(e.drops.length);
+            b.put(e.drops).flip();
+            if (bDrop == 0) {
+               bDrop = GL15.glGenBuffers();
+            }
+            GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, bDrop);
+            GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, b, GL15.GL_STREAM_DRAW);
+            use(compute("drop", LiquidFilmGlsl.DROP));
+            keepUniforms();
+            i1("uDrop", e.drops.length / 4);
+            bind(0, bDrop);
+            GL43.glDispatchCompute((e.drops.length / 4 + 63) / 64, 1, 1);
+            barrier();
+            relist = 2;
+            stepped = true;
+         }
+      }
+   }
+
+   private static void keepUniforms() {
+      i4("uPages", pages, pagesRow, filmN, FILM);
+   }
+
+   private static void begin(Errand e) {
+      GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0);
+      GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0);
+      reading = e;
+      readN = filmN;
+      readOrder = order;
+      fenceAge = 0;
+   }
+
+   private static void backBuffer() {
+      if (bBack != 0) {
+         return;
+      }
+      long size = (long)pages * HEAD + (long)TAKEN * PAGE_BYTES;
+      bBack = GL15.glGenBuffers();
+      GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, bBack);
+      if (GL.getCapabilities().glBufferStorage != 0L) {
+         int f = GL30.GL_MAP_READ_BIT | GL44.GL_MAP_PERSISTENT_BIT | GL44.GL_MAP_COHERENT_BIT;
+         GL44.glBufferStorage(GL31.GL_COPY_WRITE_BUFFER, size, f | GL44.GL_CLIENT_STORAGE_BIT);
+         back = GL30.glMapBufferRange(GL31.GL_COPY_WRITE_BUFFER, 0L, size, f);
+      } else {
+         GL15.glBufferData(GL31.GL_COPY_WRITE_BUFFER, size, GL15.GL_STREAM_READ);
+      }
+   }
+
+   private static ByteBuffer read(long at, int bytes) {
+      ByteBuffer b = BufferUtils.createByteBuffer(bytes);
+      if (back != null) {
+         b.put(0, back, (int)at, bytes);
+      } else {
+         GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, bBack);
+         GL15.glGetBufferSubData(GL31.GL_COPY_WRITE_BUFFER, at, b);
+         GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0);
+      }
+      return b;
+   }
+
+   private static void fetched() {
+      Errand e = reading;
+      reading = null;
+      int n = e.what == Errand.TABLE ? pages : e.slots.length;
+      int[] head = new int[n * LiquidFilmGlsl.PAGE];
+      read(0L, n * HEAD).asIntBuffer().get(head);
+      if (e.what == Errand.TABLE) {
+         e.keep.table(head, readN, readOrder, e.seq);
+         return;
+      }
+      ByteBuffer all = read((long)pages * HEAD, n * PAGE_BYTES);
+      short[][] t = new short[n][LiquidPage.SHORTS];
+      for (int i = 0; i < n; i++) {
+         all.position(i * PAGE_BYTES);
+         all.asShortBuffer().get(t[i]);
+      }
+      e.keep.taken(head, t, readOrder, e.seq);
+   }
+
+   /** Render thread, for a save: everything asked for so far is done and what it reads is there. It waits for the GPU. */
+   static void flush() {
+      if (!ready || failed) {
+         return;
+      }
+      for (int i = 0; i < 64 && (reading != null || !errands.isEmpty()); i++) {
+         if (reading != null) {
+            GL11.glFinish();
+            GL32.glDeleteSync(fence);
+            fetched();
+         }
+         keep();
+      }
+      GL20.glUseProgram(0);
    }
 
    // --------------------------------------------------------------------------------------------------------- drawing
@@ -972,6 +1230,7 @@ final class LiquidGpu {
       use(fit ? draw("filmFit", LiquidDrawGlsl.FILM_V, LiquidDrawGlsl.FILM_F.replaceFirst("#version 430\n", "#version 430\n#define FIT\n")) : draw("film", LiquidDrawGlsl.FILM_V, LiquidDrawGlsl.FILM_F));
       view(q);
       filmUniforms(q);
+      GL20.glUniform2i(loc("uMap"), q.mapX, q.mapY);
       u4("uLook", q.relief, q.devView, furniture ? 1F : sceneDepth == 0 ? 0F : ownDepth() ? 2F : 1F, furniture ? 2F : fit ? ownDepth() ? 1F : 3F : 0F);
       if (sceneDepth != 0) {
          GL13.glActiveTexture(GL13.GL_TEXTURE1);
@@ -1314,6 +1573,11 @@ final class LiquidGpu {
             compute("list", LiquidFilmGlsl.LIST);
             compute("film", LiquidFilmGlsl.STEP);
             compute("filmcopy", LiquidFilmGlsl.COPY);
+            if (Config.LIQUID_PERSIST) {
+               compute("take", LiquidFilmGlsl.TAKE);
+               compute("give", LiquidFilmGlsl.GIVE);
+               compute("drop", LiquidFilmGlsl.DROP);
+            }
             draw("film", LiquidDrawGlsl.FILM_V, LiquidDrawGlsl.FILM_F);
             draw("filmFit", LiquidDrawGlsl.FILM_V, LiquidDrawGlsl.FILM_F.replaceFirst("#version 430\n", "#version 430\n#define FIT\n"));
             if (fluid) {
@@ -1535,6 +1799,7 @@ final class LiquidGpu {
          zero(bPG);
          zero(bPC);
          clear(filmA, GL11.GL_TEXTURE_2D, GL30.GL_RGBA16F, false);
+         stepped = true;
       }
    }
 

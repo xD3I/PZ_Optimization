@@ -564,6 +564,13 @@ stock `pzsrv` must be stopped, same port), client 1 `admin` through run.sh and c
 console command for its `/addvehicle`), both driving E at 60 km/h in one lane 50 squares apart from one `route_start_epoch`, both
 saying chat lines (`mp_chat`). Submit it as `submit cmd --install <tree>`; the server's and client 2's consoles land in client
 1's run folder (`server-stdout.txt`, `server-console.txt`, `client2-console.txt`).
+`harness/mp/pvp-mp.sh <label> [start_in=90] [seconds=60]` (2026-12-23, `pzopt.PvpRig`, flag `pvp_rig=shoot|victim`): one player
+shoots another. A STOCK server made from the game dir each time (`pzsrv-pvp`, world in `build/pvp/server`, PVP on, safety system off,
+no zombies), client 1 `admin` with a pistol from the server's console, client 2 `player2` 3 squares east (`PVP_DIST`), both out of god
+mode (the game does not even aim at a player in god mode). `PVP_SHOTS=4`, `PVP_KILL=true` (on until dead), `PVP_LIQUID2=false` (client
+2 with the game's own blood). Submit as `submit cmd --install opt`; `harness: pvp: blood` lines say what each client's liquid did, and
+the run folder has `shooter-NN-{a,b,c}.png` / `victim-NN-*.png` (0.12, 0.5, 3 s after a hit) and `client2-console.txt`. The victim's
+rig stops with its death: the lethal hit is in the shooter's log and pictures only.
 
 ## Analysis scripts
 

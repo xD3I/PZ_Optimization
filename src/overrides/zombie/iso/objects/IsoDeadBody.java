@@ -145,6 +145,7 @@ public final class IsoDeadBody
 
    private static final ArrayList<IIdentifiable> tempBodies = new ArrayList<>();
    public Object pzoptLiquid; // pzopt: liquidBodies, what is wet on it (pzopt.LiquidBody.Corpse)
+   public int pzoptOutfit() { return this.persistentOutfitId; } // pzopt: liquidPersist, by which a body of a save is found again
    private static final java.util.function.Consumer<IIdentifiable> PZOPT_TEMP_ADD = tempBodies::add; // pzopt: loops=J9, one object for every call
    private final ObjectID id = ObjectIDManager.createObjectID(ObjectIDType.DeadBody);
    public static final int MAX_ROT_STAGES = 3;

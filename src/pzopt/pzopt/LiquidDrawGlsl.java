@@ -68,7 +68,7 @@ final class LiquidDrawGlsl {
       layout(std430, binding = 4) readonly buffer B4v { uint LGv[]; };
       uniform ivec4 uAnchor;
       out vec2 vUv; out vec2 vW; flat out uint vPg; flat out ivec4 vF;  // face, level, sky, furniture's skin
-      flat out float vC; flat out float vA; uniform vec4 uLook;
+      flat out float vC; flat out float vA; uniform vec4 uLook; uniform ivec2 uMap;
       flat out vec4 vPl; flat out vec2 vPw; flat out uvec2 vM;  // a plant: amplitude, phase, bush, height (px); its square's place in the wind
       void main() {
          uint i = uint(gl_InstanceID); vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
@@ -76,7 +76,7 @@ final class LiquidDrawGlsl {
          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
          if (PG[i].used == 0u || PG[i].fresh != 0u) return;
          ivec2 a = pageSq(i), q = a - uAnchor.xy; int l = pageLevel(i), face = pageFace(i);
-         if (abs(q.x) > 40 || abs(q.y) > 40) return;
+         if (any(lessThan(a, uMap)) || any(greaterThanEqual(a, uMap + 60))) return;  // (not by the anchor: a drip far off may have moved it)
          uint k0_ = uint((a.x & 63) | ((a.y & 63) << 6) | ((l & 7) << 12)), w = W[k0_];
          if ((LGv[k0_] >> 24) < 26u) return;
          float z = float(l) * LEVEL; vec3 p; vM = uvec2(PG[i].m[0], PG[i].m[1]);

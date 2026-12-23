@@ -11493,6 +11493,10 @@ beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribut
   liquid made a wound of it) sets the giblet's own `invis`, so the game's flying sprite is not drawn. The object itself, its random
   numbers and its lifetime are the stock ones.
 - `IsoGameCharacter.splatBloodFloorBig`: one call to `pzopt.Liquid.bleed(...)` (a slow leak where the character stands or lies).
+- `IsoPlayer.hitConsequences` (2026-12-23): on a multiplayer client, where a player's hit took health from another player, one call to
+  `pzopt.Liquid.hit(this)` before the stock `splatBloodFloorBig`. The game throws no gore for a player who is hit
+  (`CombatManager.attackCollisionCheck` and `network.fields.hit.Hit.process` call `splash` for everyone but an `IsoPlayer`), so the
+  liquid never got a wound. No game object, random number, sound or packet is added; with `liquidBlood` off it returns at once.
 - `IsoChunk.addBloodSplat`: the chunk texture is not marked for a re-bake for a splat the liquid shows (`Liquid.hold(this, b)`); the
   splat is stored in the chunk as in stock (it is saved, and drawn again when the liquid there is gone).
 - `IsoGridSquare.DoSplat` and `IsoObject.renderAttachedAndOverlaySprites...` (2026-12-22): the same for the game's splats on walls. DoSplat
@@ -11508,7 +11512,7 @@ beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribut
   off every line below does nothing (one null / flag test).
   - `IsoGameCharacter`: two fields, `pzoptLiquid` (what is wet on this body) and `pzoptHeld` (what its hands hold); `becomeCorpse`
     hands the first on to the new corpse (`LiquidBody.died`).
-  - `IsoDeadBody`: a field `pzoptLiquid`, the wet and blood it died with. Not saved.
+  - `IsoDeadBody`: a field `pzoptLiquid`, the wet and blood it died with (saved by `liquidPersist`, below).
   - `DeadBodyAtlas`: the body key takes the number of a wet corpse, so it has a picture of its own; `BodyParams` carries the corpse's
     patches to the render job, which sets them for the time of the model draw (`LiquidBody.still`).
   - `AnimatedModel.DrawCharSingular`: those patches bound before the mesh draw, taken off after it.
@@ -11547,3 +11551,21 @@ beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribut
 - **Did not work**: drawing the branches without depth, as stock. A twig or fern over the next chunk's ground has no floor under it in its own
   chunk's texture, and the composite put that ground over it.
 - **Runs** (flip, start 8147,11507): `bu-off` (stock path), `bu-def` (before), `bu-tl` (tiles per frame), `bu-fix3` (the fix).
+
+### Liquid blood stays and is saved (2026-12-23): `liquidPersist`
+
+On by default, does something only with `liquidBlood` / `liquidGround` / `liquidBodies` on; single player; read when a world is loaded.
+`pzopt.LiquidStore` (the world's pages, in `<save>/pzopt/liquid/`), `LiquidKeep` (what travels to and from the GPU), `LiquidPage` (one page,
+packed), `LiquidBodySave`. None of the game's own save files change: a save opened without the mod has all of the game's blood.
+
+- `GameWindow.save`: after the game's own files, `Liquid.save(true)` reads what changed off the GPU (it waits for it) and writes the store.
+- `ChunkSaveWorker.HotsaveAncilliarySystems`: `Liquid.save(false)`, what the store has at that moment (nothing is read back, the files are
+  written on the store's thread).
+- `IsoGridSquare.haveBlood`, `haveBloodWall`, `haveBloodFloor`: also true where the liquid's blood lies, so the clean-up entry of the
+  menu appears for it (after the stock test of the blood decals option).
+- `IsoGridSquare.removeBlood`: with `onlyWall` false it also wipes the liquid (`Liquid.clean`): the floor of the 3 x 3 squares the stock
+  method clears, and the walls, furniture, doors and windows of the square. Not with `onlyWall`: the game calls it so for a smashed window.
+- `IsoObject.cleanWallBlood` (a wall painted or plastered): the liquid on the square's walls goes too.
+- `IsoDeadBody.pzoptOutfit()`: reads the private `persistentOutfitId`, by which a corpse of a save is found again.
+- The splats held back by `Liquid.hold` / `holdWall` are known by their `worldAge` (the game saves it exactly) and stay held as long as
+  the liquid there does; they are drawn while their chunk is more than about 28 squares away.

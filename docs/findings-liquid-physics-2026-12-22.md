@@ -142,8 +142,8 @@ Traps:
 Rigs: `--flag liquid_body=player|animal`, `liquid_weapon=Base.Axe`, `liquid_face=SE`; `harness/ragdoll-rig.sh` for ragdolls. Tests:
 `LiquidBodyTest` (rest pose there and back, 18 links with NVIDIA and Mesa).
 
-Not covered: a weapon on the back or on the ground shows only the rain or nothing; far zombies drawn from the atlas stay dry; nothing
-of it is saved.
+Not covered: a weapon on the back or on the ground shows only the rain or nothing; far zombies drawn from the atlas stay dry. (Saved
+since 2026-12-23: below.)
 
 Cost of `liquidBodies` (on / off four times within a run, 5120x2160, uncapped): 150 zombies in the rain, none bloody: 0 +- 0.02 ms; 60
 zombies round the player in the rain, every one with blood on it (each drawn on its own): +0.05 ms, 3 % (desktop). The flip at 15 W: the
@@ -204,6 +204,61 @@ and on the 4090 with HDR and pixelLight; the cost of the merged tree was not mea
 
 Rigs: `liquid_where=fence` with `liquid_fences=` (`door:`, `thump:`), `liquid_side=W`, `liquid_cut=S`; `liquid_walls`, `liquid_keep`, `liquid_shift=dx,dy`.
 
+## The blood stays, and is saved (2026-12-23, `liquidPersist`)
+
+Before, the film ended about seven minutes after the last wound, the game's splats came back in its place, and nothing of it was in a save.
+Now (single player, on by default) dried blood stays until rain or cleaning takes it, and is there again after loading or coming back.
+
+- **On disk**: `<save>/pzopt/liquid/`, one file a region of 64 x 64 squares, one deflated record a page (a square's floor, a wall, a half of a
+  piece of furniture, a door or window shut or open), `state.bin` for bodies and the ground's wet. 50-80 pages of a heavily bloody room: 130-150 kB.
+  Checksums; written to a temporary file and renamed; a torn file is left out. The game's own files are as they were: without the mod
+  its splats show.
+- **While playing** (`LiquidKeep`): twice a second the page table comes back over a fence, pages that came to rest are copied to the store,
+  those over 28 squares away leave the GPU, those within 24 come back. Splats are held only where the liquid is there.
+- **On loading**, pages are aged by the game hours that passed: wet blood dries into its stain, rain since then has washed it.
+- **Saving**: leaving the game waits for the GPU's last changes (5-14 ms). The running save every half minute writes what the store has, up
+  to a few seconds old. Drops in the air are not saved.
+- **Bodies**: the player by name, items by id, zombies and corpses by place and outfit.
+
+Two bugs that showed only when the player left and came back:
+
+- The map of squares on the GPU is 60 x 60 and wraps at 64: film outside it was stepped against other squares' walls and floors and lost its
+  blood. `LIST` leaves pages outside the map, or on a square not known yet, as they are.
+- `FILM_V` drew nothing over 40 squares from the anchor, and a drip from the bloody player far off had moved the anchor there. It goes by the map
+  now, and the anchor follows the player.
+
+Blood that ran down an upper wall onto a floor that is not there (no floor on that square) is not brought back.
+
+Rigs: `harness/liquid-lab.sh <out> scene=wall reload=6 t=0.6,3,6,8` (store, wipe, load, clean, without the game); in the game `liquid_keep=true` with
+the steps `stay`, `away`, `clean`, `--keep-save` and then `--resume-from <run>`.
+
+In rain every wet page changes all the time and was read back again and again (570 a second); a page that keeps changing is read at most every
+8 s now, and one that held only clean water is not asked for again before that (run `lqk-rsave4`: 779 reads instead of 16,457).
+Checked in rain too (`lqk-rsave4` / `lqk-rload4`): the same blood after loading, a little more washed off, puddles going on where they were.
+
+### What a room full of blood costs, walking and zooming (2026-12-23, flip, run `lqk-prof4`)
+
+A room of 82 squares, 157 wounds all over it (floor, walls, chairs, altar; 199-248 pages), the player walking round in it, the wheel going from
+0.5 to 2.5 and back every 20 s. Uncapped, GPU 98-99 % busy in every step, so a frame is what the GPU needs. Mean of two steps each, taken
+in turn in one run, the first 2 s of a step left out:
+
+| | game's blood | liquid | |
+|---|---|---|---|
+| fps | 356 | 307 | -14 % |
+| frame, mean | 2.81 ms | 3.25 ms | +0.44 |
+| p99 / p99.9 | 5.03 / 8.29 ms | 5.02 / 8.78 ms | |
+| worst frame | 20.8, 30.4 ms | 12.9, 20.9 ms | |
+| liquid on the GPU | - | 600 us | film 469, simulation 84, doors 39 |
+| liquid on the game thread | - | 64 us | |
+
+While the blood is still running (the first 20 s after): 897 us on the GPU, 290 fps. By zoom, all liquid steps, the film alone: 1,167 us at 0.5, 839 at 0.75,
+593 at 1.0, 361 at 1.5, 255 at 2.0, 226 at 2.5: it goes by the bloody pixels on screen. No zoom step stands out in the frame times.
+
+Tried and taken out: testing whether a furniture pixel is seen before its nine film reads (`lqk-prof5`, other random blood): film 477 us against 469,
+303 fps against 307. The cost is the blood that is seen, not what is hidden; less needs a cheaper surface or lighting, which changes the look.
+
+Rig: `liquid_keep=true`, steps `flood`, `walk`, `walkstock`; read with `harness/liquid-prof.py <run>`.
+
 ## Flaws: what is known (2026-12-22)
 
 In the first release (31f2f4c0), fixed in the release of 2026-12-23: the two sections above.
@@ -211,11 +266,10 @@ In the first release (31f2f4c0), fixed in the release of 2026-12-23: the two sec
 Still open:
 
 - **A ragged half-built wooden wall and toilet partitions** take blood in their gaps / over their top edge: they count as full walls.
-- **A fight of more than 8 minutes**: a held splat comes back 480 s after it was laid, the film may still be there.
-- **Cleaning** takes the game's splats, not the liquid on the wall or floor.
+- In multiplayer, or with `liquidPersist` off: a held splat comes back 480 s after it was laid, the film may still be there.
 - A fence on the same square as a door or window shares its skin: its blood goes while that stands open or broken.
 - About one pale pixel can stay at a hydrant's foot; a painted shadow that reaches onto the next square still hides the blood.
-- Not tried: leaving and coming back in one session, real kills at a fence, split screen, fences on upper floors.
+- Not tried: real kills at a fence, split screen, fences on upper floors.
 
 Limits, by design or not done:
 
@@ -223,5 +277,16 @@ Limits, by design or not done:
 - macOS keeps the game's blood and rain (no OpenGL 4.3); split screen keeps the game's rain and puddles, its blood is liquid
   round the first player only.
 - Zombies far enough to be drawn as flat pictures stay dry.
-- Wetness and blood on bodies and weapons are not saved; the new blood on a weapon does not show on the back or on the ground.
+- The new blood on a weapon does not show on the back or on the ground.
 - Not tested on Windows. The cost of 60 bloody zombies on the flip is not told from its drift.
+
+## Players shot by players in multiplayer (2026-12-23)
+
+- The game throws gore (`CombatManager.splash`, what `Liquid.giblet` hangs on) for zombies only: both call sites, the shooter's
+  `attackCollisionCheck` and every client's `Hit.process`, leave out an `IsoPlayer`. A player who is hit only gets three
+  `splatBloodFloorBig` on each client (`IsoPlayer.hitConsequences`), so the liquid leaked a little at the feet: no jet, nothing on
+  the body. `Liquid.hit` makes the wound there, once a hit on every client in range (they all run it from the same packet).
+- The hit that kills (run `lmp-pvp4`, shooter's client): its own wound like any hit, then the game's death splatter 1.7 s later while
+  the victim falls (8 pieces, one burst). Should a splatter arrive just before the hit (`GameClient.receiveBloodSplatter`), `hit`
+  leaves that one alone; the run did not take that branch. A victim in a car gets the stock blood only.
+- Rig: `harness/mp/pvp-mp.sh` (stock server, two clients, `pzopt.PvpRig`), harness/CLAUDE.md.

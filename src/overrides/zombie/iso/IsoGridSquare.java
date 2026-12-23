@@ -5623,6 +5623,8 @@ public final class IsoGridSquare {
          return false;
       }
 
+      if (pzopt.Liquid.blood(this, 3)) { return true; } // pzopt: liquidPersist, the liquid's blood can be cleaned too
+
       for (int i = 0; i < this.getObjects().size(); i++) {
          IsoObject obj = this.getObjects().get(i);
          if (obj.wallBloodSplats != null && !obj.wallBloodSplats.isEmpty()) {
@@ -5650,6 +5652,8 @@ public final class IsoGridSquare {
          return false;
       }
 
+      if (pzopt.Liquid.blood(this, 2)) { return true; } // pzopt: liquidPersist, the liquid's blood can be cleaned too
+
       for (int i = 0; i < this.getObjects().size(); i++) {
          IsoObject obj = this.getObjects().get(i);
          if (obj.wallBloodSplats != null && !obj.wallBloodSplats.isEmpty()) {
@@ -5664,6 +5668,8 @@ public final class IsoGridSquare {
       if (Core.getInstance().getOptionBloodDecals() == 0) {
          return false;
       }
+
+      if (pzopt.Liquid.blood(this, 1)) { return true; } // pzopt: liquidPersist, the liquid's blood can be cleaned too
 
       for (int i = 0; i < this.getChunk().floorBloodSplats.size(); i++) {
          IsoFloorBloodSplat splat = (IsoFloorBloodSplat)this.getChunk().floorBloodSplats.get(i);
@@ -5858,6 +5864,7 @@ public final class IsoGridSquare {
 
    public void removeBlood(boolean remote, boolean onlyWall) {
       if (!onlyWall) { pzopt.LimbGround.clean(this); } // pzopt: ragdollLimbs, cleaned up with the blood
+      if (!onlyWall) { pzopt.Liquid.clean(this, false); } // pzopt: liquidPersist, and the liquid's
       for (int i = 0; i < this.getObjects().size(); i++) {
          IsoObject obj = this.getObjects().get(i);
          if (obj.wallBloodSplats != null) {

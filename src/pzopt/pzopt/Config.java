@@ -2428,6 +2428,7 @@ public final class Config {
    public static final boolean LIQUID_BODIES_BOOT = bool("liquidBodies", false); // as it was at launch: the model programs carry the wet look (pzopt.LiquidBody.patchShader)
    public static volatile boolean LIQUID_BODIES; // liquidBodies: people, zombies and animals get wet in the rain, keep the blood that hits them and drip (pzopt.LiquidBody)
    public static volatile boolean LIQUID_BLOOD; // wounds bleed a simulated liquid (pzopt.Liquid): looks only, live
+   public static volatile boolean LIQUID_PERSIST; // liquidPersist: the liquid's blood stays where it dried, goes into the save and comes back with it (pzopt.LiquidKeep); from the next world on
    public static volatile int LIQUID_SOLVER; // liquidSolver=drops|sph|pbf|mpm|flip: how the liquid in the air moves
    public static volatile int LIQUID_FILM; // liquidFilm=stain|film|pipes|lbm: how it moves on floors and walls
    public static volatile int LIQUID_SURFACE; // liquidSurface=sprites|surface|metaballs|march (march: mpm only)
@@ -3340,6 +3341,7 @@ public final class Config {
       GROUND_SCATTER = bool("groundScatter", false);
       GROUND_SCATTER_DENSITY_PCT = Math.max(0, Math.min(400, integer("groundScatterDensityPct", 100)));
       LIQUID_BLOOD = bool("liquidBlood", false);
+      LIQUID_PERSIST = bool("liquidPersist", true);
       LIQUID_BODIES = bool("liquidBodies", false);
       LIQUID_SOLVER = Math.max(0, java.util.List.of("drops", "sph", "pbf", "mpm", "flip").indexOf(string("liquidSolver", "flip").trim().toLowerCase(java.util.Locale.ROOT)));
       LIQUID_FILM = Math.max(0, java.util.List.of("stain", "film", "pipes", "lbm").indexOf(string("liquidFilm", "film").trim().toLowerCase(java.util.Locale.ROOT)));
