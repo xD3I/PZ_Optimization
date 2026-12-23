@@ -88,6 +88,7 @@ public final class Liquid {
          }
          float base = (float)Math.floor(z) * LEVEL;
          float part = same ? 0.35F : 1F, much = much();
+         source.reach = Config.LIQUID_DISTANCE_PCT / 100F;
          source.wound(Config.LIQUID_SOLVER != LiquidGpu.DROPS, spacing(), x - anchorX, y - anchorY, base + h, dx, dy, Math.min(1.7F, 0.75F + 0.2F * v), part, much);
          wounds++;
          stain(x, y, h, dx, dy, part * much);
@@ -254,7 +255,7 @@ public final class Liquid {
          for (int j = 0; j < n && !near; j++) {
             near = Math.abs(v.getX() - SPOTS[j * 2]) < 9F && Math.abs(v.getY() - SPOTS[j * 2 + 1]) < 9F;
          }
-         if (near) {
+         if (near && !LiquidCars.has(v)) { // (it has a shape of its own)
             body(v, q.car, q.cars++ * 12);
          }
       }
@@ -299,7 +300,11 @@ public final class Liquid {
             float px = x + dx * t - anchorX - BODY[0], py = y + dy * t - anchorY - BODY[1], s = px * BODY[2] + py * BODY[3], w = -px * BODY[3] + py * BODY[2];
             if (Math.abs(s) < BODY[4] && Math.abs(w) < BODY[5] && h < BODY[7]) {
                String side = BODY[4] - Math.abs(s) < BODY[5] - Math.abs(w) ? s > 0F ? "Front" : "Rear" : v.getLocalPos(x + dx * t, y + dy * t, v.getZ(), CAR).x > 0F ? "Left" : "Right";
-               v.setBloodIntensity(side, v.getBloodIntensity(side) + 0.06F * amount * (1F - t * 0.4F));
+               float more = Math.min(1F - v.getBloodIntensity(side), 0.06F * amount * (1F - t * 0.4F));
+               if (LiquidCars.has(v)) {
+                  LiquidCars.add(v, side, more); // the blood itself is on it: the game's is only its record
+               }
+               v.setBloodIntensity(side, v.getBloodIntensity(side) + more);
                return;
             }
          }
@@ -328,6 +333,7 @@ public final class Liquid {
             boxX1 += anchorX - nx;
             boxY0 += anchorY - ny;
             boxY1 += anchorY - ny;
+            source.shift(anchorX - nx, anchorY - ny); // (what bleeds on, too: its blood came out 24 squares away)
          } else {
             boxX0 = boxY0 = boxX1 = boxY1 = 0F;
          }
@@ -746,6 +752,7 @@ public final class Liquid {
       int at = spots++ % (SPOTS.length / 2);
       SPOTS[at * 2] = (int)x;
       SPOTS[at * 2 + 1] = (int)y;
+      LiquidCars.near(x, y);
       holesAt = 0.0;
       float a = x - anchorX, b = y - anchorY;
       if (filmFor <= 0F || boxX1 <= boxX0) {
@@ -1760,6 +1767,21 @@ public final class Liquid {
       return (w & 129) == 129 && (w & 64) == 0;
    }
 
+   /** The sun (towards it, its strength) and the sky's light now. */
+   static void sky(float[] sun, float[] sky) {
+      ClimateManager cm = ClimateManager.getInstance();
+      float day = cm == null ? 1F : cm.getDayLightStrength(), cloud = cm == null ? 0F : cm.getCloudIntensity(), s = 0.05F + 0.9F * day;
+      Sky.update(-1F);
+      for (int i = 0; i < 3; i++) {
+         sun[i] = (float)Sky.sun[i];
+      }
+      sun[3] = day * (1F - 0.85F * cloud);
+      sky[0] = 0.62F * s;
+      sky[1] = 0.70F * s;
+      sky[2] = 0.80F * s;
+      sky[3] = 1F;
+   }
+
    /** FBORenderCell, the frame's start: the physics (compute work belongs ahead of the frame's draws). */
    public static void frameStart(int playerIndex) {
       cur = null;
@@ -1782,16 +1804,18 @@ public final class Liquid {
          reset(c);
       }
       LiquidBody.update(c, rainNow());
+      LiquidCars.frame(c, rainNow());
+      boolean drips = rainOn() && LiquidCars.drips();
       float ran = keep == null || lastNs == 0L || zombie.GameTime.isGamePaused() ? 0F : Math.min(0.1F, (System.nanoTime() - lastNs) * 1e-9F) * Math.min(4F, Math.max(0F, zombie.GameTime.getInstance().getTrueMultiplier()));
       synchronized (source) {
          keepFrame(ran);
       }
-      if (!on() && !raining && !wet) {
+      if (!on() && !raining && !wet && !drips) {
          lastNs = keep == null ? lastNs : System.nanoTime();
          walls();
          return;
       }
-      if (idle() && !raining && !wet && LiquidGpu.errands.isEmpty()) {
+      if (idle() && !raining && !wet && !drips && !LiquidCars.busy() && LiquidGpu.errands.isEmpty()) {
          lastNs = keep == null ? lastNs : System.nanoTime();
          walls();
          ended();
@@ -1813,7 +1837,7 @@ public final class Liquid {
             f = FRAMES[frameIndex & 7] = new Frame();
          }
          frameIndex++;
-         if (raining || wet || filmFor <= 0F && liveFor <= 0F || Math.abs(IsoCamera.frameState.camCharacterX - anchorX) > 32F || Math.abs(IsoCamera.frameState.camCharacterY - anchorY) > 32F) { // (gone far, or come back, while it was still wet)
+         if (raining || wet || drips || filmFor <= 0F && liveFor <= 0F || Math.abs(IsoCamera.frameState.camCharacterX - anchorX) > 32F || Math.abs(IsoCamera.frameState.camCharacterY - anchorY) > 32F) { // (gone far, or come back, while it was still wet)
             anchor(IsoCamera.frameState.camCharacterX, IsoCamera.frameState.camCharacterY, IsoCamera.frameState.camCharacterZ);
          }
          window(playerIndex, dt);
@@ -1827,6 +1851,7 @@ public final class Liquid {
          q.film = Config.LIQUID_FILM;
          q.surface = Config.LIQUID_SURFACE;
          q.spacing = spacing();
+         q.reach = Config.LIQUID_DISTANCE_PCT / 100F;
          q.dt = Math.min(dt, 0.05F);
          q.time = time;
          q.frame = frameIndex;
@@ -1861,26 +1886,19 @@ public final class Liquid {
          q.gy = lastWoundY - anchorY;
          q.gz = 0F;
          ClimateManager cm = ClimateManager.getInstance();
-         float day = cm == null ? 1F : cm.getDayLightStrength(), cloud = cm == null ? 0F : cm.getCloudIntensity(), rain = cm == null ? 0F : cm.getPrecipitationIntensity();
+         float rain = cm == null ? 0F : cm.getPrecipitationIntensity();
          q.rain = (cm != null && cm.getPrecipitationIsSnow() ? 0F : rain) * 0.25F * Config.LIQUID_WASH_PCT / 100F;
          q.dryS = Config.LIQUID_DRY_S;
          q.setS = Config.LIQUID_DRY_S * 0.45F;
          q.devView = Config.DEV_LIQUID_VIEW;
          q.targetScale = Config.LIQUID_SURFACE_SCALE;
-         Sky.update(-1F);
-         for (int i = 0; i < 3; i++) {
-            q.sun[i] = (float)Sky.sun[i];
-         }
-         q.sun[3] = day * (1F - 0.85F * cloud);
-         float s = 0.05F + 0.9F * day;
-         q.sky[0] = 0.62F * s;
-         q.sky[1] = 0.70F * s;
-         q.sky[2] = 0.80F * s;
+         sky(q.sun, q.sky);
          torches(q);
          q.shiftX = shiftX;
          q.shiftY = shiftY;
          shiftX = shiftY = 0;
          q.rainDrops = raining ? (int)(Config.LIQUID_RAIN_DROPS * Math.min(1F, 0.12F + rain)) : 0;
+         q.drips = drips;
          q.crown = Config.LIQUID_RAIN >= 2 ? Config.LIQUID_RAIN_CROWN + 1 : 0;
          float zoom = Core.getInstance().getZoom(playerIndex);
          q.rainX = IsoCamera.frameState.camCharacterX - anchorX;
@@ -1978,14 +1996,14 @@ public final class Liquid {
       if (cur.q.live) {
          SpriteRenderer.instance.drawGeneric(cur.parts);
       }
-      if (cur.q.rainDrops > 0) {
+      if (cur.q.rainDrops > 0 || cur.q.drips) {
          SpriteRenderer.instance.drawGeneric(cur.rainStep);
       }
    }
 
    public static String stats() {
       return String.format(Locale.ROOT, "liquid: %d wounds, %d bleeds, %d particles emitted, %d splats held, %d frames, game thread %.1f us a frame, %d solver steps%s", wounds, bleeds, source.emittedTotal,
-         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (Config.LIQUID_WATERS ? "\nliquid: " + LiquidWaters.describe() : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
+         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (Config.LIQUID_CARS ? "\nliquid: " + LiquidCars.describe() : "") + (Config.LIQUID_WATERS ? "\nliquid: " + LiquidWaters.describe() : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
    }
 
    // ------------------------------------------------------------------------------------------------- the render thread

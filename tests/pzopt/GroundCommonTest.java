@@ -21,6 +21,7 @@ public class GroundCommonTest {
       int n = shaders();
       snowOnRoad();
       int g = stateGpu();
+      amounts();
       System.out.println("GroundCommonTest ok (" + n + " variant programs linked, " + g + " GroundState GPU runs)");
    }
 
@@ -283,6 +284,45 @@ public class GroundCommonTest {
          return true;
       }
    };
+
+   /** The amounts and the lifetime (2026-12-23): 100 % and 2 days are what every version before had, the ends do what their names say. */
+   static void amounts() {
+      GroundState.testForgetSurfaces();
+      GroundState.testSurface = (x, y) -> GroundTiles.SURF_GRASS;
+      Check.check(Config.GROUND_TRACKS_FEET_PCT == 100 && Config.GROUND_TRACKS_VEHICLES_PCT == 100 && Config.GROUND_TRACKS_DAYS == 2F, "the defaults");
+      float[] w = wheelPrim();
+      Check.check(w[5] == 0.2F * 1.6F && w[6] == 0.035F && w[8] == 1F, "a wheel at 100 %: " + java.util.Arrays.toString(w));
+      Check.check(GroundMovers.strideScale() == 1F, "a print a stride");
+      GroundState.Rules r = new GroundState.DefaultRules();
+      Check.check(r.decayDt(6.0) == 6F && r.snowfallScale() == 1F && r.maxAgeHours() == 24.0 * 32.0, "2 days: the hours as they are, 32 days on disk");
+      try {
+         Config.GROUND_TRACKS_VEHICLES_PCT = 25;
+         w = wheelPrim();
+         Check.check(w[5] == 0.2F * 1.6F * 0.25F && w[8] == 0.25F, "a wheel at 25 %: " + java.util.Arrays.toString(w));
+         Config.GROUND_TRACKS_VEHICLES_PCT = 200;
+         w = wheelPrim();
+         Check.check(w[5] == 0.2F * 1.6F && w[6] == 0.07F && w[8] == 2F, "a sliding lorry's cut is at the look's floor already: " + java.util.Arrays.toString(w));
+         Config.GROUND_TRACKS_FEET_PCT = 25;
+         Check.check(GroundMovers.strideScale() == 4F && GroundMovers.STRIDE_RUN * GroundMovers.strideScale() < 6F, "one print in four, a runner's under the jump cut");
+         Config.GROUND_TRACKS_FEET_PCT = 200;
+         Check.check(GroundMovers.strideScale() == 0.5F, "two prints a stride");
+         for (float days : new float[] {0.25F, 30F}) {
+            Config.GROUND_TRACKS_DAYS = days;
+            Check.check(Math.abs(r.decayDt(6.0) - 12F / days) < 1e-3F, days + " days: " + r.decayDt(6.0));
+            Check.check(Math.abs(r.decayDt(6.0) * r.snowfallScale() - 6F) < 1e-3F, "snow falls at its own pace");
+            Check.check(r.maxAgeHours() == 24.0 * (days > 2F ? 480.0 : 32.0), days + " days: on disk " + r.maxAgeHours());
+         }
+      } finally {
+         Config.GROUND_TRACKS_FEET_PCT = Config.GROUND_TRACKS_VEHICLES_PCT = 100;
+         Config.GROUND_TRACKS_DAYS = 2F;
+      }
+   }
+
+   private static float[] wheelPrim() {
+      GroundState.Frame f = GroundState.testFrame(1000.5F, 2000.5F, () -> GroundState.wheel(998.0, 2000.5, 1000.0, 2000.5, 0.13F, 0.2F * 1.6F, 0.035F, 0F));
+      Check.check(f.nPrims == 1, "one wheel line");
+      return java.util.Arrays.copyOf(f.prims, 12);
+   }
 
    /**
     * Tracks in the snow of a road, then the thaw (2026-12-23): the road's square is binned while snow lies on it, and once it

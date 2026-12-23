@@ -2427,6 +2427,7 @@ public final class Config {
    public static volatile boolean REAL_HAIR_PHYSICS; // realHair: the free ends of the strips swing with the head, the steps and the wind (pzopt.HairPhysics)
    public static volatile boolean REAL_HAIR_MODS; // realHair: hair without strips of ours (other mods' styles, plaits) keeps its own mesh and picture and swings as well (pzopt.HairMesh)
    public static final boolean REAL_HAIR_CORPSES = bool("realHairCorpses", true); // realHair: dead bodies' kept pictures too (the lighter strips, once a picture)
+   public static volatile boolean LIQUID_CARS; // liquidCars: blood lands on vehicles, runs down and drips from them; rain wets and washes them (pzopt.LiquidCars)
    public static final boolean LIQUID_BODIES_BOOT = bool("liquidBodies", false); // as it was at launch: the model programs carry the wet look (pzopt.LiquidBody.patchShader)
    public static volatile boolean LIQUID_BODIES; // liquidBodies: people, zombies and animals get wet in the rain, keep the blood that hits them and drip (pzopt.LiquidBody)
    public static volatile boolean LIQUID_BLOOD; // wounds bleed a simulated liquid (pzopt.Liquid): looks only, live
@@ -2435,7 +2436,7 @@ public final class Config {
    public static volatile int LIQUID_FILM; // liquidFilm=stain|film|pipes|lbm: how it moves on floors and walls
    public static volatile int LIQUID_SURFACE; // liquidSurface=sprites|surface|metaballs|march (march: mpm only)
    public static final boolean DEV_LIQUID_PASSES = bool("devLiquidPasses", false); // dev: a GPU section (gpuSections=true) for each pass of the liquid, named by the pass before it
-   public static volatile int LIQUID_AMOUNT_PCT, LIQUID_WIND_PCT, LIQUID_SPACING_MM, LIQUID_DRY_S, LIQUID_WASH_PCT, LIQUID_SURFACE_SCALE;
+   public static volatile int LIQUID_AMOUNT_PCT, LIQUID_DISTANCE_PCT, LIQUID_WIND_PCT, LIQUID_SPACING_MM, LIQUID_DRY_S, LIQUID_WASH_PCT, LIQUID_SURFACE_SCALE;
    public static volatile int LIQUID_RAIN; // liquidRain=off|drops|splash|full: rain that falls in the world (pzopt.LiquidRainGlsl), crowns where it lands, runoff from the roofs
    public static volatile boolean LIQUID_STREAMS; // liquidStreams: with liquidGround, streets fall to their kerbs and to the south, the water and the blood on them run to the drains (pzopt.LiquidStreets)
    public static volatile boolean LIQUID_GROUND; // liquidGround: puddles are a shallow-water simulation (pzopt.LiquidGroundGlsl)
@@ -2447,7 +2448,7 @@ public final class Config {
    public static volatile boolean GLINTS; // frost, snow and wet asphalt glint under the sun and point lights
    public static volatile boolean GROUND_TRACKS; // tyre ruts, footprints and horde paths that stay on mud, snow and grass (pzopt.GroundState)
    public static volatile boolean GROUND_TRACKS_PERSIST; // tracks: kept in the save (<save>/pzopt/ground/; multiplayer: Zomboid/pzopt/ground/), back when you return
-   public static volatile int GROUND_TRACKS_DAYS; // tracks: game days a track takes to fade
+   public static volatile float GROUND_TRACKS_DAYS; // tracks: game days a track takes to fade (0.25..30)
    public static volatile boolean GRASS_REAL; // rendered grass: the painted grass floor tiles replaced by grass rendered from a blade field (pzopt.GrassReal), at every zoom
    public static volatile int DEV_GROUND_VIEW; // dev: ground views (GroundBake: 1 = the bake's world position as a checker, 2 = the class map, 3 = the ground state: ruts blue, berms red, wear green)
    public static final int DEV_GROUND_ALTERNATE = integer("devGroundAlternate", 0); // dev: ms; the ground keys in devGroundAlternateKeys switch off and on every period (within-run A/B: harness/ground/ab.py), or devGroundCycle steps
@@ -2541,8 +2542,8 @@ public final class Config {
    public static final int DEV_SWAY_WIND = integer("devSwayWind", -1); // dev: pins the wind the sway sees (0..100), -1 = the climate's
    // rendered grass (pzopt.GrassReal, GrassRaster, GrassTrails); the blades drawn per frame round the player (grassBlades, released
    // 2026-11-01, off by default) were removed on 2026-12-22: saved grassBlade* keys are not read any more
-   public static final boolean GRASS_REAL_TRAILS = bool("grassRealTrails", true); // rendered grass: characters and cars flatten the blades they walk / drive through, the trail stands up again over grassRealTrailSeconds
-   public static final int GRASS_REAL_TRAIL_SECONDS = integer("grassRealTrailSeconds", 45); // rendered grass: how long a trail takes to stand up again (game-speed seconds)
+   public static volatile boolean GRASS_REAL_TRAILS; // grassRealTrails: rendered grass: characters and cars flatten the blades they walk / drive through, the trail stands up again over grassRealTrailSeconds
+   public static volatile int GRASS_REAL_TRAIL_SECONDS; // grassRealTrailSeconds: rendered grass: how long a trail takes to stand up again (game-speed seconds)
    public static final boolean GRASS_REAL_CUT = bool("grassRealCut", true); // rendered grass: a melee swing cuts the blades it sweeps; they grow back over grassRealRegrowSeconds
    public static final int GRASS_REAL_REGROW_SECONDS = integer("grassRealRegrowSeconds", 900); // rendered grass: how long cut grass takes to grow back
    public static final int GRASS_REAL_WAVES_PCT = integer("grassRealWavesPct", 100); // rendered grass: how strong the rolling wind waves are over foliage sway's gusts, %
@@ -2886,6 +2887,8 @@ public final class Config {
    public static volatile int GROUND_TRACKS_REBAKES_PER_SEC; // groundTracksRebakesPerSec: the stamping's chunk re-bakes a second at most (a horde over many chunks stretches the per-chunk interval instead; 0 no cap)
    public static volatile int GROUND_TRACKS_DECAY_MINUTES; // groundTracksDecayMinutes: game minutes between decay passes
    public static volatile boolean GROUND_TRACKS_VEHICLES, GROUND_TRACKS_FEET, GROUND_TRACKS_BODIES; // the stamp sources
+   public static volatile int GROUND_TRACKS_FEET_PCT; // groundTracksFeetPct: how many footprints: prints a distance walked, % (100: one each 0.42 squares walking, 0.7 running), people, zombies, animals; a crawler's drag mark is that much fainter / stronger
+   public static volatile int GROUND_TRACKS_VEHICLES_PCT; // groundTracksVehiclesPct: how strongly a wheel marks the ground, % (depth, edges, wear), under groundTracksStrengthPct
    public static volatile boolean GROUND_TRACKS_REALTIME; // groundTracksRealtime: what was stamped since a chunk's last bake drawn over the picture each frame, so tracks show at once; the bake stays the store
    public static volatile boolean GROUND_TRACKS_GRASS; // groundTracksGrass: the game's grass objects (erosion grass, overlays) fade and go to straw where trodden
    public static volatile int DEV_GROUND_TRACKS_VIEW; // devGroundTracksView: 1 the height field drawn as colour (blue ruts, red berms); 9 the realtime draw's pixels (red: changed since the bake, blue: tested, alike)
@@ -3349,6 +3352,7 @@ public final class Config {
       LIQUID_BLOOD = bool("liquidBlood", false);
       LIQUID_PERSIST = bool("liquidPersist", true);
       LIQUID_BODIES = bool("liquidBodies", false);
+      LIQUID_CARS = bool("liquidCars", false);
       REAL_HAIR = bool("realHair", false);
       REAL_HAIR_NEAR_PCT = integer("realHairNearPct", 60);
       REAL_HAIR_FAR_PCT = integer("realHairFarPct", 250);
@@ -3359,6 +3363,7 @@ public final class Config {
       LIQUID_SURFACE = Math.max(0, java.util.List.of("sprites", "surface", "metaballs", "march", "aniso").indexOf(string("liquidSurface", "aniso").trim().toLowerCase(java.util.Locale.ROOT)));
       LIQUID_WIND_PCT = Math.max(0, Math.min(300, integer("liquidWindPct", 100)));
       LIQUID_AMOUNT_PCT = Math.max(10, Math.min(800, integer("liquidBloodPct", 100))); // 200 = the first releases' 100 (key liquidAmountPct; UserOptions.renamed)
+      LIQUID_DISTANCE_PCT = Math.max(10, Math.min(200, integer("liquidDistancePct", 100))); // how far from the wound blood lands, of what the blow gives it (LiquidSource.slower)
       LIQUID_SPACING_MM = Math.max(8, Math.min(40, integer("liquidSpacingMm", 10)));
       LIQUID_DRY_S = Math.max(5, integer("liquidDrySeconds", 120));
       LIQUID_WASH_PCT = Math.max(0, Math.min(1000, integer("liquidWashPct", 100)));
@@ -3375,8 +3380,10 @@ public final class Config {
       GLINTS = bool("glints", false);
       GROUND_TRACKS = bool("groundTracks", false);
       GROUND_TRACKS_PERSIST = bool("groundTracksPersist", true);
-      GROUND_TRACKS_DAYS = Math.max(1, Math.min(30, integer("groundTracksDays", 2)));
+      GROUND_TRACKS_DAYS = Math.max(0.25F, Math.min(30F, decimal("groundTracksDays", string("groundTracksDays", "2"), 2F)));
       GRASS_REAL = bool("grassReal", false);
+      GRASS_REAL_TRAILS = bool("grassRealTrails", true);
+      GRASS_REAL_TRAIL_SECONDS = Math.max(1, Math.min(3600, integer("grassRealTrailSeconds", 45)));
       GRASS_REAL_DENSITY = integer("grassRealDensity", 14);
       GRASS_REAL_HEIGHT_PCT = integer("grassRealHeightPct", 100);
       GRASS_REAL_WIDTH_PCT = integer("grassRealWidthPct", 100);
@@ -3525,6 +3532,8 @@ public final class Config {
       GROUND_TRACKS_DECAY_MINUTES = Math.max(1, integer("groundTracksDecayMinutes", 30));
       GROUND_TRACKS_VEHICLES = bool("groundTracksVehicles", true);
       GROUND_TRACKS_FEET = bool("groundTracksFeet", true);
+      GROUND_TRACKS_VEHICLES_PCT = Math.max(10, Math.min(300, integer("groundTracksVehiclesPct", 100)));
+      GROUND_TRACKS_FEET_PCT = Math.max(25, Math.min(300, integer("groundTracksFeetPct", 100))); // (under 25 a runner's stride passes the gather's jump cut)
       GROUND_TRACKS_BODIES = bool("groundTracksBodies", true);
       GROUND_TRACKS_GRASS = bool("groundTracksGrass", true);
       GROUND_TRACKS_REALTIME = bool("groundTracksRealtime", true);
@@ -3667,7 +3676,7 @@ public final class Config {
       String[][] groups = {
          // the switch of each feature on the Enhancements tab; the rest of each section only tunes it
          {"enhancementsEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false",
-            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
+            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
             "memoryTint", "false", "colorGrading", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
             "torchSource", "false", "mirrors", "false", "voxelLight", "false", "realHair", "false",
             "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false",
@@ -3677,7 +3686,7 @@ public final class Config {
          // The Visuals categories: the same feature switches, by category (a key is off when either switch is off)
          {"catImageEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false"},
          {"catLightEnabled", "pixelLight", "false", "torchSource", "false", "sunShadows", "false", "ambientOcclusion", "false", "godRays", "false", "voxelLight", "false"},
-         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false"},
+         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false"},
          {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "foliageSway", "false", "relief", "false",
             "occludedZombieOutlines", "false"},
          {"catCharacterEnabled", "realHair", "false"},
@@ -3834,6 +3843,20 @@ public final class Config {
    private static String string(String key, String def) {
       String v = raw(key);
       return register(key, v == null ? def : v.trim(), def);
+   }
+
+   /** {@code v}, the value of {@code key}, as a number that may have a fraction. */
+   private static float decimal(String key, String v, float def) {
+      try {
+         float f = Float.parseFloat(v);
+         if (!Float.isNaN(f)) {
+            return f;
+         }
+      } catch (NumberFormatException e) {
+         // (below)
+      }
+      Log.warn("bad number for " + key + ": " + v + "; using " + def);
+      return def;
    }
 
    private static int parseInt(String key, String v, int def) {

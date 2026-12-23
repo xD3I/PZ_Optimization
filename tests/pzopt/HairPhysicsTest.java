@@ -298,20 +298,31 @@ public class HairPhysicsTest {
 
    /** The liquid blood's and the rain's laws, as their shaders have them. */
    private static void laws() {
-      Check.check(LiquidGlsl.WIND.contains("float k = " + "0.0004 / max(r, 0.002) * length(v - w) * dt * open;") && Air.DRAG == 0.0004F && Air.LEAST_RADIUS == 0.002F, "one drag");
-      Check.check(LiquidGlsl.WIND.contains("return v / (1.0 + k) + w * (1.0 - 1.0 / (1.0 + k * uWind.z));"), "one way the wind takes things along");
+      Check.check(LiquidGlsl.WIND.contains("k = 0.0004 / max(r, 0.002) * s * dt * open;") && Air.DRAG == 0.0004F && Air.LEAST_RADIUS == 0.002F, "one drag");
+      Check.check(LiquidGlsl.WIND.contains("return w + d / (1.0 + k * mix(1.0, uWind.z, min(1.0, length(w) / max(s, 1e-3))));"), "the wind takes a drop along, never past its own speed");
       Check.check(LiquidGlsl.COMMON.contains("#define LEVEL 2.4494898") && Liquid.LEVEL == 2.4494898F, "one height of a storey");
-      // a drop of 2 mm and a lock that nothing holds: the same speed after a second of wind and fall
-      float w = 5F, u = 0F, v = 0F, h = 1F / 120F, a = 0F, b = 0F, g = Air.GRAVITY;
-      for (int i = 0; i < 120; i++) {
-         float k = 0.0004F / 0.002F * (float)Math.hypot(u - w, v) * h;
-         u = u / (1F + k) + w * (1F - 1F / (1F + k * Air.TAKE));
-         v = v / (1F + k) - g * h;
-         float air = HairPhysics.AIR * (float)Math.hypot(w / 1.5F - a, b) * h; // (as in HairPhysics.move)
-         a += a * (1F / (1F + air) - 1F) + w / 1.5F * (1F - 1F / (1F + air * Air.TAKE));
-         b += b * (1F / (1F + air) - 1F) - h * HairPhysics.G;
+      // A drop of 2 mm and a lock: the wind pushes both alike from rest, still air slows both alike. (Between the two they differ since 2026-12-23: a drop
+      // flew at up to TAKE times the wind's speed. A lock is held by the head and comes nowhere near that: HairPhysics keeps the old form.)
+      float h = 1F / 120F;
+      for (float[] c : new float[][] {{5F, 0F}, {0F, 6F}}) { // the wind, its own speed
+         float[] d = {c[1]}, l = {c[1] / 1.5F};
+         drop(d, c[0], h);
+         float air = HairPhysics.AIR * Math.abs(c[0] / 1.5F - l[0]) * h; // (as in HairPhysics.move)
+         l[0] += l[0] * (1F / (1F + air) - 1F) + c[0] / 1.5F * (1F - 1F / (1F + air * Air.TAKE));
+         Check.check(Math.abs(l[0] * 1.5F - d[0]) < 0.001F, "wind " + c[0] + ", speed " + c[1] + ": a lock " + l[0] * 1.5F + ", a drop " + d[0]);
       }
-      Check.check(Math.abs(a * 1.5F - u) < 0.001F && Math.abs(b * 1.5F - v) < 0.001F, "a loose lock flies like a drop: " + a * 1.5F + ", " + b * 1.5F + " and " + u + ", " + v);
+      float[] d = {0F};
+      for (int i = 0; i < 1200; i++) {
+         drop(d, 8F, h);
+         Check.check(d[0] <= 8F, "a drop is faster than the wind that carries it: " + d[0]);
+      }
+      Check.check(d[0] > 7F, "after ten seconds it goes with the wind: " + d[0]);
+   }
+
+   /** LiquidGlsl.blow along the wind, a drop of 2 mm. */
+   private static void drop(float[] v, float w, float h) {
+      float d = v[0] - w, s = Math.abs(d), k = Air.DRAG / Air.LEAST_RADIUS * s * h;
+      v[0] = w + d / (1F + k * (1F + (Air.TAKE - 1F) * Math.min(1F, w / Math.max(s, 1e-3F))));
    }
 
    /** How much deeper in the skull a joint is than its animated place (0 = not). */
