@@ -5941,7 +5941,7 @@ up to four times and was drawn per frame in three passes (120 km/h drive 500 -> 
 
 ### pzopt classes (no game class changed for these)
 
-- `pzopt.EdgeFast`: `edgeTestFast` / `devEdgeFastCheck`.
+- `pzopt.EdgeFast`: `edgeTestFast` / `devEdgeFastCheck`. Since 2026-12-24 its wall test follows 42.23's `isWall` (`isWindowFrame`: `WindowN` / `WindowW`); it still had the `windowN` / `windowW` of 42.22.2 and older, which the version branches keep. `EdgeFastTest` compares it with the loaded game's.
 - `pzopt.CutawayMask`: the marked box of each cutaway mask texture (PNG read once, alpha > 25/255, one-texel guard),
   placed on the frame's `IsoCell.StencilArea`s.
 - `pzopt.StencilProbe`: `devStencilProbe`'s reads.
