@@ -94,6 +94,11 @@ class HomePage(private val ui: Ui, private val model: Model, private val s: Scre
 
     /** What stands between this game and PLAY with PZ Optimization, with the button that settles it; nothing when all is well. */
     private fun notice(x0: Float, x1: Float, top: Float): Float {
+        val own = model.self
+        if (own.offer != null) {
+            val text = if (own.ready) "The new launcher is ready." else if (own.busy) "Downloading the new launcher…" else "A new version of this launcher is out."
+            return strip(x0, x1, top, text, if (own.ready) "RESTART" else "UPDATE", !own.busy) { if (!own.ready) own.download() else if (own.restart()) model.quit() }
+        }
         val newer = model.fitting?.takeIf { it !== model.installedRelease }
         val job = model.installer.job
         val (text, label) = when {
@@ -104,11 +109,15 @@ class HomePage(private val ui: Ui, private val model: Model, private val s: Scre
             else -> return 0f
         }
         if (job != null) ui.animating = true
+        return strip(x0, x1, top, text, label ?: "VERSIONS", true, label != null) { if (label != null) model.installRelease(newer!!) else s.show(1) }
+    }
+
+    private fun strip(x0: Float, x1: Float, top: Float, text: String, label: String, enabled: Boolean, primary: Boolean = true, act: () -> Unit): Float {
         val y = top - 12f
         g.ring(x0, y, x1 - x0, 40f, Theme.rule, 0f, 1f)
         val bw = 104f
         t.draw(s.fDesc, t.fit(s.fDesc, text, x1 - x0 - bw - 30f), x0 + 14f, y + 20f + s.fDesc.cap / 2f, Theme.white)
-        if (s.button("homeFix", x1 - bw - 6f, y + 6f, bw, 28f, label ?: "VERSIONS", font = s.fCap, primary = label != null)) if (label != null) model.installRelease(newer!!) else s.show(1)
+        if (s.button("homeFix", x1 - bw - 6f, y + 6f, bw, 28f, label, font = s.fCap, primary = primary, enabled = enabled)) act()
         return 58f
     }
 

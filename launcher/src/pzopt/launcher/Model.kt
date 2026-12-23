@@ -378,10 +378,19 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         return all.values.toList().also { installs = it }
     }
 
+    /** Where Steam is installed on Windows (any drive), as it writes into the registry. */
+    private val windowsSteam: String? by lazy {
+        if (os != "windows") null else runCatching {
+            val p = ProcessBuilder("reg", "query", "HKCU\\Software\\Valve\\Steam", "/v", "SteamPath").redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().readText()
+            Regex("SteamPath\\s+REG_SZ\\s+(.+)").find(out)?.groupValues?.get(1)?.trim()
+        }.getOrNull()
+    }
+
     private fun steamLibraries(): List<File> {
         val h = System.getProperty("user.home")
-        val roots = listOf("$h/.local/share/Steam", "$h/.steam/steam", "C:/Program Files (x86)/Steam",
-            "$h/Library/Application Support/Steam").map(::File)
+        val roots = (listOf("$h/.local/share/Steam", "$h/.steam/steam", "$h/.var/app/com.valvesoftware.Steam/.local/share/Steam", "C:/Program Files (x86)/Steam",
+            "$h/Library/Application Support/Steam") + listOfNotNull(windowsSteam)).map(::File)
         val libs = LinkedHashSet<File>(roots.filter { it.isDirectory })
         for (r in roots) {
             val vdf = File(r, "steamapps/libraryfolders.vdf")
@@ -405,6 +414,9 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     // --- PZ Optimization in the game in use -----------------------------------------------------------------------
 
+    val self = SelfUpdate(os, ::log, wake)
+    /** Closes the window. */
+    var quit: () -> Unit = {}
     val installer = Installer(os, ownFolder(os), ::log, wake)
 
     /** The newest release made for this game. */
@@ -522,6 +534,14 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         }.sortedByDescending { it.published }
     }
 
+    /** The launchers the releases carry; a pre-release is for the ones who were asked to try it. */
+    fun parseLaunchers(json: String): List<SelfUpdate.Offer> {
+        @Suppress("UNCHECKED_CAST")
+        val list = (Json.parse(json) as? List<Map<String, Any?>>).orEmpty()
+        @Suppress("UNCHECKED_CAST")
+        return list.filter { it["draft"] != true && it["prerelease"] != true }.mapNotNull { r -> SelfUpdate.offerOf((r["assets"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>() as List<Map<String, Any?>>) }
+    }
+
     private fun checkRelease() {
         try {
             val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6)).build()
@@ -531,6 +551,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
                 .timeout(Duration.ofSeconds(8)).build()
             val body = client.send(req, HttpResponse.BodyHandlers.ofString()).body()
             releases = parseReleases(body)
+            self.look(parseLaunchers(body))
             if (releases.isEmpty()) {
                 latestState = "no release found"
             } else {

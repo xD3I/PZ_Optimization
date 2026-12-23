@@ -46,7 +46,16 @@ mkdir -p "$out/classes/installer"
 cp "$root/install.sh" "$root/install.ps1" "$out/classes/installer/"
 cp "$here/menu.lua" "$out/classes/"
 
+cp "$here/dist/app.png" "$out/classes/icons/"
+
+# 6. Its version: the last commit that changed what the launcher is made of (SelfUpdate.kt); a changed tree never updates itself.
+parts=(launcher install.sh install.ps1 ':!launcher/test' ':!launcher/test.sh' ':!launcher/CLAUDE.md')
+version=$(cd "$root" && TZ=UTC git log -1 --date=format-local:%Y%m%d-%H%M --format=%cd-%h -- "${parts[@]}" 2>/dev/null || true)
+[[ -n $version && -z $(cd "$root" && git status --porcelain -- "${parts[@]}") ]] || version="dev${version:+-$version}"
+printf '%s' "$version" > "$out/classes/version.txt"
+
 rm -f "$out/pzopt-launcher.jar"
 jar --create --file "$out/pzopt-launcher.jar" --main-class pzopt.launcher.MainKt -C "$out/classes" .
-cp "$here/pzopt-launcher.bash" "$here/pzopt-launcher.cmd" "$out/"
+cp "$here/pzopt-launcher.bash" "$out/"
+sed 's/$/\r/' "$here/pzopt-launcher.cmd" > "$out/pzopt-launcher.cmd"
 echo "built $out/pzopt-launcher.jar ($(( $(wc -c < "$out/pzopt-launcher.jar") / 1024 )) KB)"

@@ -2,7 +2,7 @@
 
 A desktop launcher for PZ Optimization in Kotlin, drawn with the game's own LWJGL 3.4 (GLFW, OpenGL 3.2 core,
 stb_truetype from `projectzomboid.jar`, natives included for Windows / Linux / macOS). It ships no native file, so it
-passes the Workshop validator (`scripts/workshop.sh:22`): one jar + `pzopt-launcher.cmd` / `pzopt-launcher.bash`.
+is one jar + `pzopt-launcher.cmd` / `pzopt-launcher.bash`. Given out through GitHub releases, not the Workshop: see "Distribution".
 
 | Path | What |
 |---|---|
@@ -15,6 +15,7 @@ passes the Workshop validator (`scripts/workshop.sh:22`): one jar + `pzopt-launc
 | `Menu.kt` | asks the installed screen for them, on a worker: see "Mod configuration" |
 | `MenuHost.kt`, `menu.lua` | the process that runs the installed screen's Lua, and the stand-ins it runs with |
 | `Settings.kt` | the files that screen saves into (`pzopt/options.ini`, the presets, the export, the game's `options.ini`): replaced, never written through a link |
+| `SelfUpdate.kt` | the launcher's own update: see "Distribution" |
 | `HomePage.kt` | the HOME tab: see "Home" |
 | `SaveFile.kt` | who is played in a save and how they are: `players.db` through a small SQLite reader, `map_t.bin` |
 | `GameMap.kt` | the game's world map round a place as a grey picture, streets, towns, "1.2 km south of ..."; `Words`: names from the game's own files |
@@ -54,6 +55,25 @@ Ticks stay for picking many out of a list. What deletes or replaces something is
 under the pointer. **`Nav.kt` is the navigation sidebar** (200 px, a hairline at its right) of HOME, VERSIONS, MODS, SAVES and MOD CONFIGURATION: on top GAME, the main game and every
 worktree, then the page's own part (MODS: the list the switches change; MOD CONFIGURATION: the search, the screen's tabs, the categories and parts of the one shown, or the results).
 A click on a game is USE: it changes the game for the whole launcher, PLAY too. WORKTREES has no sidebar, it is that list. The pages have 516 px left at the smallest window (1240): check there.
+
+## Distribution (2026-12-24)
+
+GitHub releases only (maintainer: "this goes outside of" the Workshop). `launcher/pack.sh` = build + `build/launcher/release/`: `pzopt-launcher.zip` (jar, starters, README,
+icons, both installers), `launcher.ps1`, `launcher.sh`, `assets.txt`; `scripts/release.sh` runs it and uploads them with every release, so `releases/latest/download/...` always works.
+Sources of all but the jar and the starters: `launcher/dist/`. Apart from `install.sh` / `install.ps1`, which put PZ Optimization into a game and are not touched by this.
+
+- The player runs one line (`irm .../launcher.ps1 | iex`, `curl ... launcher.sh | bash`) or unpacks the zip and starts the starter. It goes into `<own folder>/app/` with a Start menu
+  entry and an entry under Settings > Apps, a `.desktop` file, or `~/Applications/PZ Optimization.app`. No administrator rights. `--uninstall` / `-Uninstall` leaves `launcher.properties`.
+- The starters find the game: `PZ_GAME_DIR`, `game.txt` beside them (`--dir`), Steam's libraries (Windows: Steam's folder from the registry).
+- **Its version** (`version.txt` in the jar) is the last commit that changed `launcher/`, `install.sh` or `install.ps1`, not the release: a release of an unchanged launcher offers nobody an
+  update. The zip's label on GitHub carries it (`...launcher 20261224-0712-855a1a68 (...)`); no label = no offer. A changed tree builds `dev-...`, which never updates itself and which
+  `release.sh --publish` refuses. Pre-releases are never offered.
+- An update checks GitHub's sha256, replaces the starters, and leaves the jar as `pzopt-launcher.jar.new`; the starter puts it in place, waiting up to 15 s for the old window. On Windows
+  an open jar cannot be renamed or deleted **but can be written over** (Java opens it so), which would break the running launcher: always delete or move first.
+- `pzopt-launcher.cmd` needs CRLF (`build.sh` converts it).
+- Tests: `test/install-test.sh` (Linux, macOS; run by `test.sh` after `pack.sh`), `SelfUpdateTest`. Windows, by hand in Wine 11 with the Windows Java of an old copy of the game: the `.cmd` found the
+  game on D: (spaces, `&`), waited for an open launcher, swapped, drew the window. `launcher.ps1` ran in PowerShell 7 on Linux with stand-ins for the shortcut and the registry (PowerShell does
+  not run in this Wine). **Not tested: a real Windows, Windows PowerShell 5.1, the shortcut, the Apps entry, SmartScreen.**
 
 ## Home (2026-12-24)
 
@@ -222,4 +242,4 @@ Every button acts. In screenshot mode (`Model.linksDry`) the ones that leave the
 Tests: `launcher/test.sh` (`SaveTest`: a save written in the game's order, 4,000 damaged ones; `ActionsTest`: a stand-in game in a temporary folder; `LAUNCHER_NET=1` also installs the newest GitHub release into it and removes it).
 Never try INSTALL, RESTORE or presets on the shared main game: use `--game` / a temporary home.
 
-Open: no packaging (release zip, Workshop, installer entry), Windows never run (`.cmd`, `install.ps1` from here, starts), servers with Steam.
+Open: a real Windows PC (see "Distribution"), `install.ps1` from here and game starts on Windows, servers with Steam.

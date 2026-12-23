@@ -15,7 +15,7 @@ import kotlin.system.exitProcess
 /**
  * PZ Optimization launcher, prototype. Runs on the game's own JRE with the game's own LWJGL
  * (GLFW + OpenGL 3.2 core + stb_truetype from Build 42's projectzomboid.jar; on Build 41 from the copy Lwjgl.kt keeps): no native file of its own, so it can
- * ship inside the Workshop item as a jar plus a .cmd / .bash starter.
+ * ship as a jar plus a .cmd / .bash starter (GitHub releases: launcher/pack.sh).
  *
  * Arguments: --game <dir> (the Project Zomboid folder), --offline (no GitHub check),
  * --screenshot <png> (render offscreen to a PNG and quit), --size WxH, --scale S, --mouse x,y (screenshot hover),
@@ -24,6 +24,20 @@ import kotlin.system.exitProcess
  * --smoke N (hidden window, the real event loop for N seconds).
  */
 fun main(argv: Array<String>) {
+    try { launcher(argv) } catch (t: Throwable) {
+        // Started from a menu there is no terminal: say it in a window, keep the details in the launcher's own folder
+        t.printStackTrace()
+        val os = System.getProperty("os.name").lowercase()
+        val f = File(Model.ownFolder(if (os.contains("win")) "windows" else if (os.contains("mac")) "macos" else "linux"), "crash.log")
+        runCatching { f.parentFile.mkdirs(); f.writeText("$os ${System.getProperty("os.arch")}, Java ${System.getProperty("java.version")}\n${t.stackTraceToString()}") }
+        if ("--screenshot" !in argv && "--smoke" !in argv) runCatching {
+            org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_messageBox("PZ Optimization", "The launcher cannot start: ${t.message ?: t.javaClass.simpleName}\nDetails: ${f.path}".replace(Regex("[\"'`$]"), " "), "ok", "error", 1)
+        }
+        exitProcess(1)
+    }
+}
+
+private fun launcher(argv: Array<String>) {
     System.setProperty("java.awt.headless", "true")   // Java2D only rasterises the marks; GLFW owns the window
     var game: File? = null
     var shot: File? = null
@@ -81,6 +95,10 @@ fun main(argv: Array<String>) {
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE)
     glfwWindowHint(GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW_TRUE)
     glfwWindowHint(GLFW_VISIBLE, if (shot != null || smoke > 0) GLFW_FALSE else GLFW_TRUE)
+    // What the desktop knows the window by: launcher.sh's menu entry has the same name (StartupWMClass)
+    glfwWindowHintString(GLFW_X11_CLASS_NAME, "pzopt-launcher")
+    glfwWindowHintString(GLFW_X11_INSTANCE_NAME, "pzopt-launcher")
+    glfwWindowHintString(GLFW_WAYLAND_APP_ID, "pzopt-launcher")
     val win = glfwCreateWindow(w, h, "PZ Optimization", NULL, NULL)
     check(win != NULL) { "glfwCreateWindow failed (OpenGL 3.2 core needed)" }
     glfwSetWindowSizeLimits(win, 1240, 860, GLFW_DONT_CARE, GLFW_DONT_CARE)
@@ -93,6 +111,8 @@ fun main(argv: Array<String>) {
     model.clipboard = if (shot != null) { s -> println("clipboard:\n$s") } else { s -> glfwSetClipboardString(win, s) }
 
     if (shot == null) model.pasted = { glfwGetClipboardString(win) ?: "" }
+
+    if (glfwGetPlatform() == GLFW_PLATFORM_WIN32 || glfwGetPlatform() == GLFW_PLATFORM_X11) windowIcon(win)
 
     val gfx = Gfx()
     gfx.init()
@@ -201,6 +221,7 @@ fun main(argv: Array<String>) {
             ui.tabStep = if (mods and GLFW_MOD_SHIFT != 0) -1 else 1
     }
     glfwSetCharCallback(win) { _, cp -> if (cp in 32..126) ui.typed.append(cp.toChar()) }
+    model.quit = { glfwSetWindowShouldClose(win, true); glfwPostEmptyEvent() }
     model.onStarted = { if (model.closeOnStart) glfwSetWindowShouldClose(win, true); glfwPostEmptyEvent() }
     val hand = glfwCreateStandardCursor(GLFW_HAND_CURSOR)
     var handOn = false
@@ -231,4 +252,24 @@ fun main(argv: Array<String>) {
     }
     if (smoke > 0) println("smoke: $frames frames ($busy animating) in ${"%.1f".format(glfwGetTime() - start)} s, state ${model.state}")
     glfwTerminate()
+}
+
+/** The icon in the task bar and the window's corner; Wayland and macOS take it from the menu entry. */
+private fun windowIcon(win: Long) {
+    runCatching {
+        val src = ImageIO.read(Model::class.java.getResource("/icons/app.png")!!)
+        val bufs = ArrayList<java.nio.ByteBuffer>()
+        org.lwjgl.glfw.GLFWImage.malloc(2).use { imgs ->
+            for ((k, n) in listOf(64, 24).withIndex()) {
+                val im = BufferedImage(n, n, BufferedImage.TYPE_INT_ARGB)
+                im.createGraphics().apply { drawImage(src.getScaledInstance(n, n, java.awt.Image.SCALE_AREA_AVERAGING), 0, 0, null); dispose() }
+                val b = MemoryUtil.memAlloc(n * n * 4).also { bufs += it }
+                for (y in 0 until n) for (x in 0 until n) { val c = im.getRGB(x, y); b.put((c shr 16).toByte()).put((c shr 8).toByte()).put(c.toByte()).put((c ushr 24).toByte()) }
+                b.flip()
+                imgs.position(k).width(n).height(n).pixels(b)
+            }
+            glfwSetWindowIcon(win, imgs.position(0))
+        }
+        bufs.forEach(MemoryUtil::memFree)
+    }
 }

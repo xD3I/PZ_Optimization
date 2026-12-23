@@ -168,7 +168,15 @@ class Screen(private val ui: Ui, private val model: Model) {
     internal fun wrap(f: Font, text: String, w: Float): List<String> {
         val out = ArrayList<String>()
         var cur = ""
-        for (word in text.split(' ')) {
+        for (long in text.split(' ')) {
+            // a path without a space is broken where the line ends
+            var word = long
+            while (word.length > 1 && t.width(f, word) > w) {
+                if (cur.isNotEmpty()) { out += cur; cur = "" }
+                var n = word.length - 1
+                while (n > 1 && t.width(f, word.substring(0, n)) > w) n--
+                out += word.substring(0, n); word = word.substring(n)
+            }
             val next = if (cur.isEmpty()) word else "$cur $word"
             if (t.width(f, next) > w && cur.isNotEmpty()) { out += cur; cur = word } else cur = next
         }

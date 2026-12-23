@@ -14,4 +14,5 @@ java="$PZ_DIR/jre64/bin/java"
 game=${PZ_MENU_GAME:-${java%/jre64/bin/java}}      # a game with PZ Optimization in it; only read
 "$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.MenuTestKt "$game" "$here/src"
 "$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.SaveTestKt "$game"
-for t in WorktreesTestKt ModsTestKt ActionsTestKt; do "$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.$t; done
+for t in WorktreesTestKt ModsTestKt SelfUpdateTestKt ActionsTestKt; do "$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.$t; done
+if [[ -d $out/release ]]; then "$here/test/install-test.sh"; fi     # after pack.sh

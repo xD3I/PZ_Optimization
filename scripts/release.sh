@@ -74,7 +74,13 @@ rev=$(sed -n 's/^revision=//p' build/classes/pzopt/build-info.properties)
 echo "wrote $zipname ($nfiles manifest entries, $(stat -c %s "$zipname") bytes)"
 echo "sha256 $sha"
 
+# The launcher (launcher/pack.sh): pzopt-launcher.zip and its installers, assets of the release beside the classes, not of
+# the Workshop item. Players' launchers update themselves from the newest release that carries it.
+launcher/pack.sh
+mapfile -t launcher_assets < build/launcher/release/assets.txt
+
 [[ $publish -eq 1 ]] || exit 0
+grep -q '#PZ Optimization launcher 2' build/launcher/release/assets.txt || { echo "the launcher has no version: commit launcher/, install.sh, install.ps1 first" >&2; exit 1; }
 
 short=$(git rev-parse --short HEAD)
 full=$(git rev-parse HEAD)
@@ -92,8 +98,9 @@ notes="Prebuilt class overrides for Windows, Linux and macOS, built $(date -u +%
 settings=$(python3 scripts/release-settings.py) || { echo "scripts/release-settings.py failed" >&2; exit 1; }
 [[ -n "$settings" ]] && notes="$notes"$'\n\n'"$settings"
 notes="$notes"$'\n\n'"Install with install.ps1 (Windows) or install.sh (Linux, macOS) from this release, or unpack the zip into the game folder by hand (README; $nfiles manifest entries). sha256 $sha"
+notes="$notes"$'\n\n'"The launcher (saves, mods, settings and separate game copies in one window): \`irm https://github.com/xD3I/PZ_Optimization/releases/latest/download/launcher.ps1 | iex\` in PowerShell, \`curl -fsSL https://github.com/xD3I/PZ_Optimization/releases/latest/download/launcher.sh | bash\` on Linux and macOS, or unpack pzopt-launcher.zip and start pzopt-launcher.cmd / pzopt-launcher.bash."
 # uninstall.ps1 / uninstall.sh: the uninstall one-liners without arguments (irm .../uninstall.ps1 | iex): Steam turns a
 # URL followed by ")))" into a broken link, and players typed -Uninstall in the wrong place (2026-10-07)
-gh release create "$tag" "$zipname" install.sh install.ps1 uninstall.sh uninstall.ps1 --target "$full" \
+gh release create "$tag" "$zipname" install.sh install.ps1 uninstall.sh uninstall.ps1 "${launcher_assets[@]}" --target "$full" \
   --title "Build $version ($rev) from $short" --notes "$notes"
 gh release view "$tag" --json url,assets -q '.url, (.assets[] | .name + " " + (.size|tostring))'
