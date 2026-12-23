@@ -3471,7 +3471,7 @@ local ENHANCEMENT_SECTIONS = {
             { key = "groundTracksVehicles", label = "Tracks: from cars", tip = "Cars leave tyre tracks, deeper and smeared where a wheel slips." },
             { key = "groundTracksVehiclesPct", label = "Tracks: from cars, how strong (%)",
               choices = { "25", "50", "75", "100", "150", "200" }, note = { ["100"] = "default" },
-              tip = "How strongly a wheel marks the ground. Less: shallow, faint tyre tracks that take several drives to show. More: deep ruts after one. Tracks that are already there stay as they are and fade in their own time." },
+              tip = "How strongly a wheel marks the ground. Less: shallow, faint tyre tracks. More: deeper ruts with higher edges. Tracks that are already there stay as they are and fade in their own time." },
             { key = "groundTracksBodies", label = "Tracks: bodies", tip = "Bodies on the ground and dragged bodies leave their imprint." },
             { key = "groundTracksGrass", label = "Tracks: trodden grass", tip = "The tall grass and plants over a path, a rut or a print lie flat and go to straw, then stand up again as the ground recovers." },
             { key = "groundTracksDays", label = "Tracks: how long they stay (game days)",
