@@ -22,3 +22,4 @@ Tests not in this branch: `BranchFormsTest`, `BranchSettingTest` (need the agent
 
 Merging master in: a game method that compiles to the same bytecode with master's text has master's text here (whole methods, checked by compiling both, 2026-12-24). In the methods that do differ, some lines are only the
 decompiler's other names for 42.20.4's code, so read a conflict there against this game's jar. `docs/override-edits.md` and `docs/windows-test.md` are master's and describe 42.23.0.
+- `pzopt.EdgeFast` and `EdgeFastTest` do not exist on this branch: the lambda-based edge test they replace came with 42.21. Delete them again when a merge brings them back.

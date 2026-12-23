@@ -1389,7 +1389,10 @@ public final class PixelLight {
                   }
                   info = Math.min(255, (int)(br * 255.0F + 0.5F)) | Math.min(255, (int)(bg * 255.0F + 0.5F)) << 8 | Math.min(255, (int)(bb * 255.0F + 0.5F)) << 16;
                   if ((jl.pzoptVis() & 1) != 0 && tr + tg + tb == 0.0F && li.r + li.g + li.b > 0.0F) {
-                     px.sample(outside ? 0 : 1, (int)(li.r * 255.0F + 0.5F) | (int)(li.g * 255.0F + 0.5F) << 8 | (int)(li.b * 255.0F + 0.5F) << 16);
+                     if (!outside || !Config.VOXEL_LIGHT_AMBIENT_STRICT || Config.DEV_AMBIENT_TRACE) px.sample(outside ? 0 : 1, (int)(li.r * 255.0F + 0.5F) | (int)(li.g * 255.0F + 0.5F) << 8 | (int)(li.b * 255.0F + 0.5F) << 16);
+                     if (outside && jl.pzoptOpenAmbient()) {
+                        px.sample(2, (int)(li.r * 255.0F + 0.5F) | (int)(li.g * 255.0F + 0.5F) << 8 | (int)(li.b * 255.0F + 0.5F) << 16);
+                     }
                   }
                   if ((jl.pzoptVis() & 1) != 0 && tr + tg + tb == 0.0F && li.r + li.g + li.b > 0.0F && li.r < px.ambR + 0.5F) {
                      px.ambR = Math.min(px.ambR, li.r); // a seen square without torch light: the ambient is at most its light
@@ -1561,7 +1564,7 @@ public final class PixelLight {
    // the ambient outdoors / indoors: the most common light among the seen squares without torch light packed in a frame
    // (outdoors without a lamp every square has exactly the ambient), kept until a frame has enough samples; -1 unknown
    private static int ambOut = -1, ambIn = -1;
-   private static final int[] ambKeys = new int[2 * 64], ambCounts = new int[2 * 64], ambTotal = new int[2];
+   private static final int[] ambKeys = new int[3 * 64], ambCounts = new int[3 * 64], ambTotal = new int[3]; // 0 outdoors, 1 indoors, 2 outdoors under the open ambient alone (voxelLightAmbientStrict)
 
    // voxel lighting's outdoor ambient when no seen outdoor square gave one lately (2026-10-22, Discord: rooms black by day): a
    // player who loads or stays inside a closed building sees no outdoor square, so ambOut stayed unknown (the voxel sky term
@@ -1596,6 +1599,12 @@ public final class PixelLight {
       AMB_MODEL[0] = a * s.getRmod();
       AMB_MODEL[1] = a * s.getGmod();
       AMB_MODEL[2] = a * s.getBmod();
+      // the darkness floor, as the squares take it: the estimate is of floored squares, and a night darker than the floor
+      // gives no square to estimate from
+      Darkness.Settings ds = Config.VOXEL_LIGHT_AMBIENT_STRICT ? Darkness.squares : null;
+      if (ds != null && ds.floor > 0.0F) {
+         GradeMath.floorLight(AMB_MODEL, ds.floor, ds.tint);
+      }
       return true;
    }
 
@@ -1610,7 +1619,7 @@ public final class PixelLight {
    }
 
    private static float ambRatio(float est, float model, float k) {
-      return model > 0.04F ? Math.max(0.5F, Math.min(2.0F, est / model)) : k; // too dark to tell: keep the last ratio
+      return model > 0.04F ? Math.max(0.5F, Math.min(Config.VOXEL_LIGHT_AMBIENT_STRICT ? 4.0F : 2.0F, est / model)) : k; // too dark to tell: keep the last ratio
    }
 
    private static void ambientSample(int cls, int rgb) {
@@ -1633,23 +1642,65 @@ public final class PixelLight {
 
    /** After a frame's packs: the modes become the estimates (enough samples only), the tables are cleared. */
    private static final int[] ambCand = {-1, -1}, ambCandN = new int[2];
+   private static long ambTraceN; private static int ambTraceLast = -2;
+
 
    private static boolean ambNear(int a, int b, int tol) {
       return Math.abs((a & 0xFF) - (b & 0xFF)) <= tol && Math.abs((a >> 8 & 0xFF) - (b >> 8 & 0xFF)) <= tol && Math.abs((a >> 16 & 0xFF) - (b >> 16 & 0xFF)) <= tol;
    }
 
+   private static String ambMode(int cls) {
+      int best = -1, bestN = 0, kinds = 0;
+      for (int i = cls * 64; i < cls * 64 + 64; i++) {
+         if (ambCounts[i] > 0) kinds++;
+         if (ambCounts[i] > bestN) {
+            bestN = ambCounts[i];
+            best = ambKeys[i];
+         }
+      }
+      return best < 0 ? "none" : (best & 0xFF) + "/" + (best >> 8 & 0xFF) + "/" + (best >> 16 & 0xFF) + " n=" + bestN + "/" + ambTotal[cls] + " kinds=" + kinds;
+   }
+
+   /** devAmbientTrace: the outdoor ambient handed to the voxel light, a line when it changes and every 60 frames. */
+   private static void ambientTrace(String loose, String strict) {
+      int v = ambientOutdoor();
+      if (v != ambTraceLast || ambTraceN % 60 == 0) {
+         boolean m = ambientModel();
+         Log.info("ambient trace: frame " + ambTraceN + " epoch_ms " + System.currentTimeMillis() + " out " + (v & 0xFF) + "/" + (v >> 8 & 0xFF) + "/" + (v >> 16 & 0xFF)
+               + (v != ambTraceLast ? " CHANGED" : "") + " stale " + (ambFrames - ambOutFrame > AMB_STALE_FRAMES) + " | loose " + loose + " | strict " + strict
+               + " | model " + (m ? amb255(AMB_MODEL[0]) + "/" + amb255(AMB_MODEL[1]) + "/" + amb255(AMB_MODEL[2]) : "none") + " k " + ambKR + "/" + ambKG + "/" + ambKB);
+         ambTraceLast = v;
+      }
+      ambTraceN++;
+   }
+
    private static void ambientCommit() {
+      if (Config.DEV_AMBIENT_TRACE) {
+         String loose = ambMode(0), strict = ambMode(2);
+         ambientCommit0();
+         ambientTrace(loose, strict);
+         return;
+      }
+      ambientCommit0();
+   }
+
+   private static void ambientCommit0() {
       ambFrames++;
       for (int cls = 0; cls < 2; cls++) {
-         if (ambTotal[cls] >= 24) {
+         // voxelLightAmbientStrict: outdoors only the squares in sight under the open ambient alone count (table 2). Every
+         // explored square did before, those out of sight with the darkness floor's light too: from inside a room at night
+         // the few squares packed in a frame were now mostly those, now lit ones, and the whole outdoors flipped between the
+         // two (2026-12-23, 132 times in 45 s). Those squares all have one light, so fewer are enough
+         int tab = cls == 0 && Config.VOXEL_LIGHT_AMBIENT_STRICT ? 2 : cls;
+         if (ambTotal[tab] >= (tab == 2 ? 8 : 24)) {
             int best = -1, bestN = 0;
-            for (int i = cls * 64; i < cls * 64 + 64; i++) {
+            for (int i = tab * 64; i < tab * 64 + 64; i++) {
                if (ambCounts[i] > bestN) {
                   bestN = ambCounts[i];
                   best = ambKeys[i];
                }
             }
-            if (bestN * 4 >= ambTotal[cls]) { // a clear mode (a quarter of the samples or more)
+            if (bestN * (tab == 2 ? 2 : 4) >= ambTotal[tab]) { // a clear mode (a quarter of the samples or more, half of the strict ones)
                int cur = cls == 0 ? ambOut : ambIn;
                // a jump (more than 8 / 255 in a channel) counts only after three frames in a row: seen from a car at night
                // the squares of the headlight beam, saturated alike, could outnumber the ambient ones for a frame and the
@@ -1684,8 +1735,8 @@ public final class PixelLight {
                }
             }
          }
-         ambTotal[cls] = 0;
       }
+      ambTotal[0] = ambTotal[1] = ambTotal[2] = 0;
       java.util.Arrays.fill(ambCounts, 0);
    }
 
@@ -1705,7 +1756,7 @@ public final class PixelLight {
       long simple, hidden, slow, copied, full;
       float ambR, ambG, ambB;
       final boolean shared;
-      final int[] aKeys = new int[2 * 64], aCounts = new int[2 * 64], aTotal = new int[2];
+      final int[] aKeys = new int[3 * 64], aCounts = new int[3 * 64], aTotal = new int[3];
       int[] torch = new int[16];
       int torches;
       boolean torchFilter;
@@ -1722,7 +1773,7 @@ public final class PixelLight {
          this.ambB = PixelLight.ambB;
          if (!this.shared) {
             java.util.Arrays.fill(this.aCounts, 0);
-            this.aTotal[0] = this.aTotal[1] = 0;
+            this.aTotal[0] = this.aTotal[1] = this.aTotal[2] = 0;
          }
          this.torchFilter = Config.PPL_TORCH_NEAR_CHUNK && GtAb.on(GtAb.TORCH_NEAR);
       }
