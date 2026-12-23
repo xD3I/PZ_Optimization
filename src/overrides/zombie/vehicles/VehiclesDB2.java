@@ -14,9 +14,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import zombie.GameWindow;
 import zombie.ZomboidFileSystem;
 import zombie.characters.IsoPlayer;
 import zombie.core.Core;
@@ -24,7 +22,6 @@ import zombie.core.logger.ExceptionLogger;
 import zombie.core.math.PZMath;
 import zombie.debug.DebugLog;
 import zombie.debug.DebugType;
-import zombie.gameStates.GameLoadingState;
 import zombie.iso.IsoChunk;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoObject;
@@ -121,6 +118,7 @@ public final class VehiclesDB2 {
 
    public void unloadChunk(IsoChunk chunk) {
       if (Thread.currentThread() != WorldStreamer.instance.worldStreamer) {
+         boolean var2 = true;
       }
 
       this.worldStreamer.unloadChunk(chunk);
@@ -390,8 +388,8 @@ public final class VehiclesDB2 {
             for (int i = 0; i < vehicles.size(); i++) {
                VehiclesDB2.VehicleBuffer vehicleBuffer = vehicles.get(i);
                vehicleBuffer.bb.rewind();
-               vehicleBuffer.bb.get();
-               vehicleBuffer.bb.getInt();
+               boolean serialize = vehicleBuffer.bb.get() != 0;
+               int hashCode = vehicleBuffer.bb.getInt();
                consumer.accept(chunk, vehicleBuffer);
             }
          }
@@ -405,8 +403,8 @@ public final class VehiclesDB2 {
             for (int i = 0; i < vehicles.size(); i++) {
                VehiclesDB2.VehicleBuffer vehicleBuffer = vehicles.get(i);
                vehicleBuffer.bb.rewind();
-               vehicleBuffer.bb.get();
-               vehicleBuffer.bb.getInt();
+               boolean serialize = vehicleBuffer.bb.get() != 0;
+               int hashCode = vehicleBuffer.bb.getInt();
                consumer.accept(vehicleBuffer);
             }
          }
@@ -686,7 +684,6 @@ public final class VehiclesDB2 {
             this.create();
 
             try {
-               this.repairStoredVehicleChunks();
                this.initUsedIDs(usedIDs, seenChunks);
             } catch (SQLException ex) {
                ExceptionLogger.logException(ex);
@@ -723,16 +720,14 @@ public final class VehiclesDB2 {
                   this.vehicleBuffer.wy = chunk.wy;
                   this.vehicleBuffer.x = rs.getFloat(2);
                   this.vehicleBuffer.y = rs.getFloat(3);
-                  if (Float.isFinite(this.vehicleBuffer.x) && Float.isFinite(this.vehicleBuffer.y)) {
-                     InputStream input = rs.getBinaryStream(4);
-                     this.vehicleBuffer.setBytes(input);
-                     this.vehicleBuffer.worldVersion = rs.getInt(5);
-                     this.vehicleBuffer.inMeta = rs.getBoolean(6);
-                     boolean serialise = this.vehicleBuffer.bb.get() != 0;
-                     byte classID = this.vehicleBuffer.bb.get();
-                     if (classID == IsoObject.getFactoryVehicle().getClassID() && serialise) {
-                        consumer.accept(chunk, this.vehicleBuffer);
-                     }
+                  InputStream input = rs.getBinaryStream(4);
+                  this.vehicleBuffer.setBytes(input);
+                  this.vehicleBuffer.worldVersion = rs.getInt(5);
+                  this.vehicleBuffer.inMeta = rs.getBoolean(6);
+                  boolean serialise = this.vehicleBuffer.bb.get() != 0;
+                  byte classID = this.vehicleBuffer.bb.get();
+                  if (classID == IsoObject.getFactoryVehicle().getClassID() && serialise) {
+                     consumer.accept(chunk, this.vehicleBuffer);
                   }
                }
             } catch (Exception e1) {
@@ -757,16 +752,14 @@ public final class VehiclesDB2 {
                   this.vehicleBuffer.wy = wy;
                   this.vehicleBuffer.x = rs.getFloat(2);
                   this.vehicleBuffer.y = rs.getFloat(3);
-                  if (Float.isFinite(this.vehicleBuffer.x) && Float.isFinite(this.vehicleBuffer.y)) {
-                     InputStream input = rs.getBinaryStream(4);
-                     this.vehicleBuffer.setBytes(input);
-                     this.vehicleBuffer.worldVersion = rs.getInt(5);
-                     this.vehicleBuffer.inMeta = rs.getBoolean(6);
-                     boolean serialise = this.vehicleBuffer.bb.get() != 0;
-                     byte classID = this.vehicleBuffer.bb.get();
-                     if (classID == IsoObject.getFactoryVehicle().getClassID() && serialise) {
-                        consumer.accept(this.vehicleBuffer);
-                     }
+                  InputStream input = rs.getBinaryStream(4);
+                  this.vehicleBuffer.setBytes(input);
+                  this.vehicleBuffer.worldVersion = rs.getInt(5);
+                  this.vehicleBuffer.inMeta = rs.getBoolean(6);
+                  boolean serialise = this.vehicleBuffer.bb.get() != 0;
+                  byte classID = this.vehicleBuffer.bb.get();
+                  if (classID == IsoObject.getFactoryVehicle().getClassID() && serialise) {
+                     consumer.accept(this.vehicleBuffer);
                   }
                }
             } catch (Exception e1) {
@@ -789,16 +782,14 @@ public final class VehiclesDB2 {
                   this.vehicleBuffer.wy = rs.getInt(3);
                   this.vehicleBuffer.x = rs.getFloat(4);
                   this.vehicleBuffer.y = rs.getFloat(5);
-                  if (Float.isFinite(this.vehicleBuffer.x) && Float.isFinite(this.vehicleBuffer.y)) {
-                     InputStream input = rs.getBinaryStream(6);
-                     this.vehicleBuffer.setBytes(input);
-                     this.vehicleBuffer.worldVersion = rs.getInt(7);
-                     this.vehicleBuffer.inMeta = true;
-                     boolean serialise = this.vehicleBuffer.bb.get() != 0;
-                     byte classID = this.vehicleBuffer.bb.get();
-                     if (classID == IsoObject.getFactoryVehicle().getClassID() && serialise) {
-                        consumer.accept(this.vehicleBuffer);
-                     }
+                  InputStream input = rs.getBinaryStream(6);
+                  this.vehicleBuffer.setBytes(input);
+                  this.vehicleBuffer.worldVersion = rs.getInt(7);
+                  this.vehicleBuffer.inMeta = true;
+                  boolean serialise = this.vehicleBuffer.bb.get() != 0;
+                  byte classID = this.vehicleBuffer.bb.get();
+                  if (classID == IsoObject.getFactoryVehicle().getClassID() && serialise) {
+                     consumer.accept(this.vehicleBuffer);
                   }
                }
             } catch (Exception e1) {
@@ -857,7 +848,7 @@ public final class VehiclesDB2 {
             bb.rewind();
             pstmt.setBinaryStream(7, new ByteBufferBackedInputStream(bb), bb.remaining());
             pstmt.setInt(8, vehicleBuffer.id);
-            pstmt.executeUpdate();
+            int rowAffected = pstmt.executeUpdate();
             this.conn.commit();
          } catch (Exception ex) {
             this.rollback();
@@ -900,7 +891,7 @@ public final class VehiclesDB2 {
 
             try (PreparedStatement pstmt = this.conn.prepareStatement("DELETE FROM vehicles WHERE id=?")) {
                pstmt.setInt(1, sqlID);
-               pstmt.executeUpdate();
+               int rowAffected = pstmt.executeUpdate();
                this.conn.commit();
             } catch (Exception e1) {
                ExceptionLogger.logException(e1);
@@ -1014,47 +1005,6 @@ public final class VehiclesDB2 {
             }
          }
       }
-
-      private void repairStoredVehicleChunks() throws SQLException {
-         String sql = "SELECT wx, wy, x, y, id FROM vehicles";
-         String sqlUpdate = "UPDATE vehicles SET wx=?, wy=? WHERE id=?";
-         List<VehiclesDB2.VehicleChunkRepair> repairList = new ArrayList<>();
-
-         try (PreparedStatement pstmt = this.conn.prepareStatement("SELECT wx, wy, x, y, id FROM vehicles")) {
-            ResultSet rs = pstmt.executeQuery();
-
-            while (rs.next()) {
-               int wx = rs.getInt(1);
-               int wy = rs.getInt(2);
-               float x = rs.getFloat(3);
-               float y = rs.getFloat(4);
-               int id = rs.getInt(5);
-               if (Float.isFinite(x) && Float.isFinite(y)) {
-                  int actualWx = PZMath.fastfloor(x / 8.0F);
-                  int actualWy = PZMath.fastfloor(y / 8.0F);
-                  if (wx != actualWx || wy != actualWy) {
-                     DebugType.General.error("vehicle %d has invalid chunk coordinates x=%f, y=%f, wx=%d, wy=%d", id, x, y, wx, wy);
-                     repairList.add(new VehiclesDB2.VehicleChunkRepair(id, actualWx, actualWy));
-                  }
-               } else {
-                  DebugType.General.error("vehicle %d has non-finite coordinates x=%f, y=%f", id, x, y);
-               }
-            }
-         }
-
-         if (!repairList.isEmpty()) {
-            try (PreparedStatement pstmtUpdate = this.conn.prepareStatement("UPDATE vehicles SET wx=?, wy=? WHERE id=?")) {
-               for (VehiclesDB2.VehicleChunkRepair entry : repairList) {
-                  pstmtUpdate.setInt(1, entry.wx());
-                  pstmtUpdate.setInt(2, entry.wy());
-                  pstmtUpdate.setInt(3, entry.id());
-                  pstmtUpdate.executeUpdate();
-               }
-            }
-
-            this.conn.commit();
-         }
-      }
    }
 
    @FunctionalInterface
@@ -1084,14 +1034,10 @@ public final class VehiclesDB2 {
          }
 
          this.id = vehicle.sqlId;
+         this.wx = vehicle.chunk.wx;
+         this.wy = vehicle.chunk.wy;
          this.x = vehicle.getX();
          this.y = vehicle.getY();
-         if (!Float.isFinite(this.x) || !Float.isFinite(this.y) || !IsoWorld.instance.isValidSquare(PZMath.fastfloor(this.x), PZMath.fastfloor(this.y), 0)) {
-            DebugType.General.error("vehicle %d has invalid coordinates x=%f, y=%f", vehicle.sqlId, this.x, this.y);
-         }
-
-         this.wx = PZMath.fastfloor(this.x / 8.0F);
-         this.wy = PZMath.fastfloor(this.y / 8.0F);
          this.worldVersion = IsoWorld.getWorldVersion();
          this.inMeta = vehicle.shouldUpdateInMeta();
          ByteBuffer bb = VehiclesDB2.TL_SliceBuffer.get();
@@ -1160,9 +1106,6 @@ public final class VehiclesDB2 {
       }
    }
 
-   private record VehicleChunkRepair(int id, int wx, int wy) {
-   }
-
    private static final class WorldStreamerThread {
       final VehiclesDB2.IVehicleStore store = new VehiclesDB2.SQLStore();
       final ConcurrentLinkedQueue<VehiclesDB2.QueueItem> queue = new ConcurrentLinkedQueue<>();
@@ -1214,25 +1157,10 @@ public final class VehiclesDB2 {
          chunk.vehicles.add(vehicle);
       }
 
-      boolean isSafeToSetScript() {
-         Thread thread = Thread.currentThread();
-         return thread == GameWindow.gameThread || thread == GameLoadingState.loader || thread == GameServer.mainThread;
-      }
-
       void unloadChunk(IsoChunk chunk) {
-         boolean isSafeToSetScript = this.isSafeToSetScript();
-
          for (int i = 0; i < chunk.vehicles.size(); i++) {
             try {
                BaseVehicle vehicle = chunk.vehicles.get(i);
-               if (vehicle.getScript() == null) {
-                  if (!isSafeToSetScript) {
-                     continue;
-                  }
-
-                  vehicle.setScript(vehicle.getScriptName());
-               }
-
                this.vehicleBuffer.set(vehicle);
                this.store.updateVehicle(this.vehicleBuffer);
             } catch (Exception ex) {

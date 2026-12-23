@@ -135,13 +135,13 @@ public final class Fixing extends BaseScriptObject {
    public InventoryItem haveGlobalItem(IsoGameCharacter chr) {
       s_InventoryItems.clear();
       ArrayList<InventoryItem> items = this.getRequiredFixerItems(chr, this.getGlobalItem(), null, s_InventoryItems);
-      return items == null ? null : items.getFirst();
+      return items == null ? null : items.get(0);
    }
 
    public InventoryItem haveThisFixer(IsoGameCharacter chr, Fixing.Fixer fixer, InventoryItem brokenObject) {
       s_InventoryItems.clear();
       ArrayList<InventoryItem> items = this.getRequiredFixerItems(chr, fixer, brokenObject, s_InventoryItems);
-      return items == null ? null : items.getFirst();
+      return items == null ? null : items.get(0);
    }
 
    public int countUses(IsoGameCharacter chr, Fixing.Fixer fixer, InventoryItem brokenObject) {

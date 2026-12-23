@@ -1,22 +1,16 @@
 package zombie.worldMap.streets;
 
 import gnu.trove.list.array.TFloatArrayList;
-import gnu.trove.list.array.TIntArrayList;
 import java.nio.BufferOverflowException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.List;
 import org.joml.Vector2f;
 import zombie.UsedFromLua;
-import zombie.Lua.LuaManager.GlobalObject;
-import zombie.core.Translator;
 import zombie.core.fonts.AngelCodeFont;
 import zombie.core.fonts.AngelCodeFont.CharDef;
 import zombie.core.math.PZMath;
 import zombie.iso.IsoMetaGrid;
 import zombie.iso.IsoUtils;
-import zombie.iso.IsoWorld;
-import zombie.iso.zones.ZoneGeometryType;
 import zombie.popman.ObjectPool;
 import zombie.ui.TextManager;
 import zombie.ui.UIFont;
@@ -58,7 +52,7 @@ public final class WorldMapStreet {
    private static float outlineB;
    private static float outlineA;
    private WorldMapStreets owner;
-   private String untranslatedText;
+   private String translatedText;
    private StreetPoints points;
    private long pzoptEdits; // pzopt: mapStreetMemo, bumped by every point edit and re-init
    private float pzoptLen; // pzopt: mapStreetMemo, the UI-space length for the view below
@@ -76,8 +70,6 @@ public final class WorldMapStreet {
    WorldMapStreet connectedToEnd;
    final ArrayList<WorldMapStreet> splitStreets = new ArrayList<>();
    long changeCount;
-   private static final String NAV_ZONE = "Nav";
-   private static final List<String> RAILROAD_STRINGS = new ArrayList<>(List.of("Railroad", "Branch Line"));
    static final WorldMapStreet.LayoutCounts countsForward = new WorldMapStreet.LayoutCounts();
    static final WorldMapStreet.LayoutCounts countsBackward = new WorldMapStreet.LayoutCounts();
    static Clipper clipper;
@@ -85,16 +77,16 @@ public final class WorldMapStreet {
    private WorldMapStreet() {
    }
 
-   public WorldMapStreet(WorldMapStreets owner, String untranslatedText, StreetPoints points) {
+   public WorldMapStreet(WorldMapStreets owner, String translatedText, StreetPoints points) {
       this.owner = owner;
-      this.untranslatedText = untranslatedText;
+      this.translatedText = translatedText;
       this.points = points;
       this.points.calculateBounds();
    }
 
-   WorldMapStreet init(WorldMapStreets owner, String untranslatedText, StreetPoints points) {
+   WorldMapStreet init(WorldMapStreets owner, String translatedText, StreetPoints points) {
       this.owner = owner;
-      this.untranslatedText = untranslatedText;
+      this.translatedText = translatedText;
       if (this.points != null) {
          s_pointsPool.release(this.points);
       }
@@ -210,25 +202,11 @@ public final class WorldMapStreet {
    }
 
    public String getTranslatedText() {
-      if (pzopt.MapStreets.memo()) { // pzopt: mapStreetMemo, translated once per name and language (stock: every character of every label, every frame)
-         Object lang = Translator.getLanguage(); // pzopt: mapStreetMemo
-         if (this.pzoptText != null && this.pzoptTextSrc == this.untranslatedText && this.pzoptTextLang == lang) { // pzopt: mapStreetMemo
-            return this.pzoptText; // pzopt: mapStreetMemo
-         } // pzopt: mapStreetMemo
-         this.pzoptText = Translator.getText(this.getUntranslatedText(), new Object[0]); // pzopt: mapStreetMemo
-         this.pzoptTextSrc = this.untranslatedText; // pzopt: mapStreetMemo
-         this.pzoptTextLang = lang; // pzopt: mapStreetMemo
-         return this.pzoptText; // pzopt: mapStreetMemo
-      } // pzopt: mapStreetMemo
-      return Translator.getText(this.getUntranslatedText(), new Object[0]);
+      return this.translatedText;
    }
 
-   public String getUntranslatedText() {
-      return this.untranslatedText;
-   }
-
-   public void setUntranslatedText(String text) {
-      this.untranslatedText = StringUtils.isNullOrWhitespace(text) ? "" : text;
+   public void setTranslatedText(String text) {
+      this.translatedText = StringUtils.isNullOrWhitespace(text) ? "" : text;
    }
 
    public UIFont getFont(UIWorldMap ui) {
@@ -359,8 +337,8 @@ public final class WorldMapStreet {
                points2.add(points1.get(j));
             }
 
-            street2.init(this.owner, this.getUntranslatedText(), points2);
-            split.addFirst(street2);
+            street2.init(this.owner, this.getTranslatedText(), points2);
+            split.add(0, street2);
             points1.remove((intersection.segment + 1) * 2, points1.size() - (intersection.segment + 1) * 2);
             points1.add(intersection.worldX);
             points1.add(intersection.worldY);
@@ -372,8 +350,8 @@ public final class WorldMapStreet {
          StreetPoints points2 = street2.points == null ? new StreetPoints() : street2.points;
          points2.clear();
          points2.addAll(points1);
-         street2.init(this.owner, this.getUntranslatedText(), points2);
-         split.addFirst(street2);
+         street2.init(this.owner, this.getTranslatedText(), points2);
+         split.add(0, street2);
       }
    }
 
@@ -455,28 +433,48 @@ public final class WorldMapStreet {
       float maxY = s_pointOn.y + textWidth / 2.0F;
       boolean bRendered = false;
       boolean bOnScreen = minX < ui.getWidth() && maxX > 0.0F && minY < ui.getHeight() && maxY > 0.0F;
-      if (bOnScreen) {
-         if (originalStreet != null) {
-            float start = this.getDistanceAlongOriginalStreet(ui, (float)xAlongStreet / streetLength, originalStreet);
-            float end = this.getDistanceAlongOriginalStreet(ui, (float)(xAlongStreet + textWidth) / streetLength, originalStreet);
-            if (!originalStreet.overlapsAnotherLabel(ui, start, end)) {
-               if (this.shouldRenderForward(ui, textWidth, (float)xAlongStreet, streetLength)) {
-                  this.renderForward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
-               } else {
-                  this.renderBackward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
-               }
-
-               bRendered = true;
-            }
-         } else if (!this.overlapsAnotherLabel(ui, (float)xAlongStreet, (float)(xAlongStreet + textWidth))) {
-            if (this.shouldRenderForward(ui, textWidth, (float)xAlongStreet, streetLength)) {
-               this.renderForward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
-            } else {
-               this.renderBackward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
+      if (!bOnScreen) {
+         boolean middleLeft = true;
+      } else if (originalStreet != null) {
+         float start = this.getDistanceAlongOriginalStreet(ui, (float)xAlongStreet / streetLength, originalStreet);
+         float end = this.getDistanceAlongOriginalStreet(ui, (float)(xAlongStreet + textWidth) / streetLength, originalStreet);
+         if (originalStreet.overlapsAnotherLabel(ui, start, end)) {
+            this.renderSection(ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 1.0F, 0.0F, 0.0F, 0.5F, 3, renderData);
+         } else if (this.shouldRenderForward(ui, textWidth, (float)xAlongStreet, streetLength)) {
+            if (originalStreet.setIntersectionRenderFlag(ui, start, end)) {
+               this.renderSection(
+                  ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 0.0F, 1.0F, 0.0F, 0.75F, 3, renderData
+               );
             }
 
+            this.renderForward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
+            bRendered = true;
+         } else {
+            if (originalStreet.setIntersectionRenderFlag(ui, start, end)) {
+               this.renderSection(
+                  ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 0.0F, 1.0F, 0.0F, 0.75F, 3, renderData
+               );
+            }
+
+            this.renderBackward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
             bRendered = true;
          }
+      } else if (this.overlapsAnotherLabel(ui, (float)xAlongStreet, (float)(xAlongStreet + textWidth))) {
+         this.renderSection(ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 1.0F, 0.0F, 0.0F, 0.5F, 3, renderData);
+      } else if (this.shouldRenderForward(ui, textWidth, (float)xAlongStreet, streetLength)) {
+         if (this.setIntersectionRenderFlag(ui, (float)xAlongStreet, (float)(xAlongStreet + textWidth))) {
+            this.renderSection(ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 0.0F, 1.0F, 0.0F, 0.75F, 3, renderData);
+         }
+
+         this.renderForward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
+         bRendered = true;
+      } else {
+         if (this.setIntersectionRenderFlag(ui, (float)xAlongStreet, (float)(xAlongStreet + textWidth))) {
+            this.renderSection(ui, (float)xAlongStreet / streetLength, (float)(xAlongStreet + textWidth) / streetLength, 0.0F, 1.0F, 0.0F, 0.75F, 3, renderData);
+         }
+
+         this.renderBackward(ui, textWidth, (float)xAlongStreet, streetLength, renderData);
+         bRendered = true;
       }
 
       float middleLeft = startFractionWS + (middleFraction - startFractionWS) / 2.0F;
@@ -489,6 +487,9 @@ public final class WorldMapStreet {
          this.render2b(ui, originalStreet, renderData, textWidth, streetLength, startFractionWS, middleFraction);
          this.render2b(ui, originalStreet, renderData, textWidth, streetLength, middleFraction, endFractionWS);
       }
+   }
+
+   void renderSection(UIWorldMap ui, float start, float end, float r, float g, float b, float a, int thickness, StreetRenderData renderData) {
    }
 
    public void renderLines(UIWorldMap ui, float r, float g, float b, float a, int thickness, StreetRenderData renderData) {
@@ -686,7 +687,7 @@ public final class WorldMapStreet {
 
             firstChar += numCharsRendered;
             xAlongStreet += (float)(xAlongLine - xAlongLine1);
-            if (firstChar >= this.getTranslatedText().length()) {
+            if (firstChar >= this.translatedText.length()) {
                return xAlongStreet;
             }
          }
@@ -703,7 +704,7 @@ public final class WorldMapStreet {
       this.points = s_reverse;
 
       try {
-         this.layoutForward(ui, (float)(streetLength - (xAlongStreet + textWidth)), streetLength);
+         double xAlongStreet1 = this.layoutForward(ui, (float)(streetLength - (xAlongStreet + textWidth)), streetLength);
          return xAlongStreet + textWidth;
       } finally {
          this.points = oldPoints;
@@ -744,8 +745,8 @@ public final class WorldMapStreet {
       double dx = 0.0;
       double dy = 0.0;
 
-      for (int i = firstChar; i < this.getTranslatedText().length(); i++) {
-         char ch = this.getTranslatedText().charAt(i);
+      for (int i = firstChar; i < this.translatedText.length(); i++) {
+         char ch = this.translatedText.charAt(i);
          if (ch >= font.chars.length) {
             ch = '?';
          }
@@ -1065,67 +1066,9 @@ public final class WorldMapStreet {
       StreetPoints points = (StreetPoints)s_pointsPool.alloc();
       points.clear();
       points.addAll(this.points);
-      WorldMapStreet street = ((WorldMapStreet)s_pool.alloc()).init(owner, this.getUntranslatedText(), points);
+      WorldMapStreet street = s_pool.alloc().init(owner, this.getTranslatedText(), points);
       street.setWidth(this.getWidth());
       return street;
-   }
-
-   public void registerNavZones() {
-      for (String string : RAILROAD_STRINGS) {
-         if (this.getUntranslatedText().toLowerCase().contains(string.toLowerCase())) {
-            return;
-         }
-      }
-
-      TIntArrayList linePoints = new TIntArrayList();
-
-      for (int i = 0; i < this.getNumPoints() - 1; i++) {
-         int worldX1 = (int)this.points.getX(i);
-         int worldY1 = (int)this.points.getY(i);
-         int worldX2 = (int)this.points.getX(i + 1);
-         int worldY2 = (int)this.points.getY(i + 1);
-         if (worldX1 != worldX2 && worldY1 != worldY2) {
-            if (!linePoints.isEmpty() && (Math.abs(worldX2 - linePoints.get(0)) > 512 || Math.abs(worldY2 - linePoints.get(1)) > 512)) {
-               this.registerNavZonePolyline(linePoints);
-            }
-
-            linePoints.add(worldX1);
-            linePoints.add(worldY1);
-            linePoints.add(worldX2);
-            linePoints.add(worldY2);
-         } else {
-            this.registerNavZonePolyline(linePoints);
-            this.registerNavZone(worldX1, worldY1, worldX2, worldY2);
-         }
-      }
-
-      this.registerNavZonePolyline(linePoints);
-   }
-
-   public void registerNavZone(int worldX1, int worldY1, int worldX2, int worldY2) {
-      int x = worldX1 == worldX2 ? worldX1 - this.getWidth() / 2 : Math.min(worldX1, worldX2);
-      int y = worldY1 == worldY2 ? worldY1 - this.getWidth() / 2 : Math.min(worldY1, worldY2);
-      int zoneWidth = worldY1 == worldY2 ? Math.abs(worldX2 - worldX1) : this.getWidth();
-      int zoneHeight = worldX1 == worldX2 ? Math.abs(worldY2 - worldY1) : this.getWidth();
-      this.registerNavZone2(x, y, zoneWidth, zoneHeight);
-   }
-
-   public void registerNavZone2(int x, int y, int zoneWidth, int zoneHeight) {
-      if (zoneWidth > 512) {
-         this.registerNavZone2(x, y, 512, zoneHeight);
-         this.registerNavZone2(x + 512, y, zoneWidth - 512, zoneHeight);
-      } else if (zoneHeight > 512) {
-         this.registerNavZone2(x, y, zoneWidth, 512);
-         this.registerNavZone2(x, y + 512, zoneWidth, zoneHeight - 512);
-      } else {
-         GlobalObject.getWorld().registerZone("", "Nav", x, y, 0, zoneWidth, zoneHeight);
-      }
-   }
-
-   public void registerNavZonePolyline(TIntArrayList linePoints) {
-      if (!linePoints.isEmpty()) {
-         IsoWorld.instance.getMetaGrid().registerGeometryZone("", "Nav", 0, ZoneGeometryType.Polyline, linePoints, null, this.getWidth());
-      }
    }
 
    static final class L_getSdfThreshold {

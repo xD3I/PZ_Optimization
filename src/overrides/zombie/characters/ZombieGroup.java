@@ -51,7 +51,7 @@ public final class ZombieGroup {
    }
 
    public IsoZombie getLeader() {
-      return this.members.isEmpty() ? null : this.members.getFirst();
+      return this.members.isEmpty() ? null : this.members.get(0);
    }
 
    public boolean isEmpty() {
@@ -116,7 +116,7 @@ public final class ZombieGroup {
          IsoZombie zombie = this.members.get(i);
          float distSq = 0.0F;
          if (i > 0) {
-            distSq = IsoUtils.DistanceToSquared(this.members.getFirst().getX(), this.members.getFirst().getY(), zombie.getX(), zombie.getY());
+            distSq = IsoUtils.DistanceToSquared(this.members.get(0).getX(), this.members.get(0).getY(), zombie.getX(), zombie.getY());
          }
 
          if (zombie.group != this || distSq > rallyDist * rallyDist || !ZombieGroupManager.instance.shouldBeInGroup(zombie)) {

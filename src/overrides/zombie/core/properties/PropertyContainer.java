@@ -93,20 +93,6 @@ public final class PropertyContainer extends TShortShortHashMap {
       } // pzopt: B540
    } // pzopt: B540
 
-   /** pzopt: B540, Integer.parseInt(get(t)) if has(t), else Integer.MIN_VALUE, kept for the counter and the alias map's generation (slot 0 / 1); throws as the parse does. */
-   public int pzoptBr540Int(IsoPropertyType t, int slot) { // pzopt: B540
-      int mod = this.pzoptBr540Mod; // pzopt: B540
-      int gen = pzopt.PropIds.gen(); // pzopt: B540
-      pzopt.BrIntMemo m = slot == 0 ? this.pzoptBr540Dd : this.pzoptBr540Gd; // pzopt: B540
-      if (m != null && m.mod == mod && m.gen == gen) { // pzopt: B540
-         return m.value; // pzopt: B540
-      } // pzopt: B540
-      int v = this.has(t) ? Integer.parseInt(this.get(t)) : Integer.MIN_VALUE; // pzopt: B540
-      m = new pzopt.BrIntMemo(mod, gen, v); // pzopt: B540
-      if (slot == 0) this.pzoptBr540Dd = m; else this.pzoptBr540Gd = m; // pzopt: B540
-      return v; // pzopt: B540
-   } // pzopt: B540
-
    @Override
    public short put(short key, short value) { // pzopt: B540, every writer of the values bumps the counter after the write
       if (pzopt.Ds.TILE_PROPERTIES) this.pzoptMark(key); // pzopt: dsTileProperties

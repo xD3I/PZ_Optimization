@@ -128,7 +128,7 @@ public final class WorldMapStreets {
          }
 
          this.onAfterModifyStreet(street);
-         WorldMapStreet newStreet = new WorldMapStreet(this, street.getUntranslatedText(), points);
+         WorldMapStreet newStreet = new WorldMapStreet(this, street.getTranslatedText(), points);
          newStreet.setWidth(street.getWidth());
          this.streets.add(this.streets.indexOf(street) + 1, newStreet);
          this.lookup.addStreet(newStreet);
@@ -378,7 +378,7 @@ public final class WorldMapStreets {
          }
 
          for (Intersection ixn : street.getIntersections()) {
-            if (ixn.street.getUntranslatedText().equals(street.getUntranslatedText())) {
+            if (ixn.street.getTranslatedText().equals(street.getTranslatedText())) {
                if (ixn.segment == 0) {
                   this.getConnectedStreets(ixn.street, done, result);
                }
@@ -404,11 +404,8 @@ public final class WorldMapStreets {
          .getStreetsOverlapping(
             PZMath.fastfloor(worldX - 1.0F), PZMath.fastfloor(worldY - 1.0F), PZMath.fastfloor(worldX + 1.0F), PZMath.fastfloor(worldY + 1.0F), tempStreetSet
          );
-      TObjectHashIterator var5 = tempStreetSet.iterator();
-
-      while (var5.hasNext()) {
-         WorldMapStreet street2 = (WorldMapStreet)var5.next();
-         if (street2 != street && street2.getUntranslatedText().equals(street.getUntranslatedText())) {
+      for (WorldMapStreet street2 : tempStreetSet) {
+         if (street2 != street && street2.getTranslatedText().equals(street.getTranslatedText())) {
             street2.getClosestPointOn(worldX, worldY, s_closestPoint);
             if (s_closestPoint.distSq < 4.0F) {
                return street2;
@@ -447,11 +444,5 @@ public final class WorldMapStreets {
       WorldMapStreet.s_pool.releaseAll(this.streets);
       this.streets.clear();
       this.dirty = false;
-   }
-
-   public void registerNavZones() {
-      for (WorldMapStreet street : this.streets) {
-         street.registerNavZones();
-      }
    }
 }

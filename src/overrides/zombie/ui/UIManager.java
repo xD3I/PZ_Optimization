@@ -32,7 +32,6 @@ import zombie.debug.LogSeverity;
 import zombie.gameStates.GameLoadingState;
 import zombie.gizmo.Gizmos;
 import zombie.input.GameKeyboard;
-import zombie.input.KeybindId;
 import zombie.input.Mouse;
 import zombie.iso.IsoCamera;
 import zombie.iso.IsoObject;
@@ -221,7 +220,7 @@ public final class UIManager {
       setLastPicked(null);
       rightDownObject = null;
       if (IsoPlayer.getInstance() != null) {
-         if (!GameClient.client) {
+         if (!Core.gameMode.equals("LastStand") && !GameClient.client) {
             getUI().add(getSpeedControls());
          }
 
@@ -233,7 +232,10 @@ public final class UIManager {
                setClock(new Clock(Core.getInstance().getOffscreenWidth(0) - 91, 10));
             }
 
-            getUI().add(getClock());
+            if (!Core.gameMode.equals("LastStand")) {
+               getUI().add(getClock());
+            }
+
             getUI().add(getToolTip());
             setDebugConsole(new UIDebugConsole(20, Core.getInstance().getScreenHeight() - 265));
             debugConsole.setY(Core.getInstance().getScreenHeight() - debugConsole.getHeight() - 20.0);
@@ -707,13 +709,13 @@ public final class UIManager {
             UIElementInterface ui = UI.get(i);
             if (ui.isBackMost()) {
                UIElementInterface rem = UI.remove(i);
-               UI.addFirst(rem);
+               UI.add(0, rem);
             }
          }
 
          for (int i = 0; i < tutorialStack.size(); i++) {
             UI.remove(tutorialStack.get(i));
-            UI.addFirst(tutorialStack.get(i));
+            UI.add(0, tutorialStack.get(i));
          }
          } // pzopt: loops=L24
 
@@ -1186,18 +1188,8 @@ public final class UIManager {
       fadeBeforeUi = abFadeBeforeUI;
    }
 
-   public static ActionProgressBar getProgressBar(int index) {
-      return ProgressBar[index];
-   }
-
-   public static boolean trySetProgressBarValue(int index, float value) {
-      ActionProgressBar progressBar = getProgressBar(index);
-      if (progressBar == null) {
-         return false;
-      }
-
-      progressBar.setValue(value);
-      return true;
+   public static ActionProgressBar getProgressBar(double index) {
+      return ProgressBar[(int)index];
    }
 
    public static void setProgressBar(double index, ActionProgressBar aProgressBar) {
@@ -1387,6 +1379,7 @@ public final class UIManager {
                UI.clear();
                suspend = false;
                setShowPausedMessage(false);
+               boolean bFinished = false;
                boolean[] bDebounce = new boolean[11];
                boolean bEscKeyDown = false;
 
@@ -1413,7 +1406,7 @@ public final class UIManager {
                      bEscKeyDown = true;
                   }
 
-                  if (!GameWindow.luaDebuggerKeyDown && (GameKeyboard.isKeyDown(KeybindId.TOGGLE_LUA_DEBUGGER) || bEscKeyDown && !GameKeyboard.isKeyDown(1))) {
+                  if (!GameWindow.luaDebuggerKeyDown && (GameKeyboard.isKeyDown("Toggle Lua Debugger") || bEscKeyDown && !GameKeyboard.isKeyDown(1))) {
                      GameWindow.luaDebuggerKeyDown = true;
                      executeGame(oldUI, bOldSuspend, frameStage);
                      return;
@@ -1482,7 +1475,7 @@ public final class UIManager {
 
                   Core.getInstance().EndFrameUI();
                   resize();
-                  if (!GameKeyboard.isKeyDown(KeybindId.TOGGLE_LUA_DEBUGGER)) {
+                  if (!GameKeyboard.isKeyDown("Toggle Lua Debugger")) {
                      GameWindow.luaDebuggerKeyDown = false;
                   }
 

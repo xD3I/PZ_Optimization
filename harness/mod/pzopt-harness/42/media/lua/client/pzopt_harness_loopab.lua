@@ -133,7 +133,7 @@ local ACTIONS = {
           S.menu = ISWorldObjectContextMenu.createMenu(0, worldObjects(getPlayer()), getCore():getScreenWidth() / 2, getCore():getScreenHeight() / 2)
       end, post = closeMenu },
     { name = "map_open", ids = "B1649,B1640,R3,B1588",
-      pre = closeMap, fn = function() pressKey(KeybindId.MAP) end,
+      pre = closeMap, fn = function() pressKey("Map") end,
       waitFor = mapShown, shown = "map_shown", hold = "map_frames", post = closeMap },
     { name = "text_box", ids = "B1590,B1582,R3,B1588",
       fn = function()

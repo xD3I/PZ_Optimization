@@ -51,8 +51,6 @@ public final class KahluaTableImpl implements KahluaTable {
    private static final byte SBYT_DOUBLE = 1;
    private static final byte SBYT_TABLE = 2;
    private static final byte SBYT_BOOLEAN = 3;
-   public static final int MAX_NESTING = 256;
-   public static final String NESTING_EXCEEDED_MESSAGE = "lua table nesting exceeded";
 
    public KahluaTableImpl(Map<Object, Object> delegate) {
       if (pzopt.LuaJitDual.ON && pzopt.LuaJitDual.on) { // pzopt: devLuaJitDual, a table made during a recorded run
@@ -588,50 +586,36 @@ public final class KahluaTableImpl implements KahluaTable {
    }
 
    public void load(ByteBuffer input, int WorldVersion) {
-      this.load(input, WorldVersion, 0);
-   }
-
-   public void load(ByteBuffer input, int WorldVersion, int depth) {
       int count = input.getInt();
       this.wipe();
       if (WorldVersion >= 25) {
          for (int n = 0; n < count; n++) {
             byte keyByte = input.get();
-            Object key = this.load(input, WorldVersion, keyByte, depth);
+            Object key = this.load(input, WorldVersion, keyByte);
             byte valueByte = input.get();
-            Object value = this.load(input, WorldVersion, valueByte, depth);
+            Object value = this.load(input, WorldVersion, valueByte);
             this.rawset(key, value);
          }
       } else {
          for (int n = 0; n < count; n++) {
             byte valueByte = input.get();
             String key = GameWindow.ReadString(input);
-            Object value = this.load(input, WorldVersion, valueByte, depth);
+            Object value = this.load(input, WorldVersion, valueByte);
             this.rawset(key, value);
          }
       }
    }
 
-   public Object load(ByteBuffer input, int WorldVersion, byte sbyt, int depth) throws RuntimeException {
+   public Object load(ByteBuffer input, int WorldVersion, byte sbyt) throws RuntimeException {
       if (sbyt == 0) {
          return GameWindow.ReadString(input);
-      }
-
-      if (sbyt == 1) {
+      } else if (sbyt == 1) {
          return input.getDouble();
-      }
-
-      if (sbyt == 3) {
+      } else if (sbyt == 3) {
          return input.get() != 0;
-      }
-
-      if (sbyt == 2) {
-         if (depth + 1 >= 256) {
-            throw new RuntimeException("lua table nesting exceeded");
-         }
-
+      } else if (sbyt == 2) {
          KahluaTableImpl v = (KahluaTableImpl)LuaManager.platform.newTable();
-         v.load(input, WorldVersion, depth + 1);
+         v.load(input, WorldVersion);
          return v;
       } else {
          throw new RuntimeException("invalid lua table type " + sbyt);
@@ -639,49 +623,35 @@ public final class KahluaTableImpl implements KahluaTable {
    }
 
    public void load(DataInputStream input, int WorldVersion) throws IOException {
-      this.load(input, WorldVersion, 0);
-   }
-
-   public void load(DataInputStream input, int WorldVersion, int depth) throws IOException {
       int count = input.readInt();
       if (WorldVersion >= 25) {
          for (int n = 0; n < count; n++) {
             byte keyByte = input.readByte();
-            Object key = this.load(input, WorldVersion, keyByte, depth);
+            Object key = this.load(input, WorldVersion, keyByte);
             byte valueByte = input.readByte();
-            Object value = this.load(input, WorldVersion, valueByte, depth);
+            Object value = this.load(input, WorldVersion, valueByte);
             this.rawset(key, value);
          }
       } else {
          for (int n = 0; n < count; n++) {
             byte valueByte = input.readByte();
             String key = GameWindow.ReadString(input);
-            Object value = this.load(input, WorldVersion, valueByte, depth);
+            Object value = this.load(input, WorldVersion, valueByte);
             this.rawset(key, value);
          }
       }
    }
 
-   public Object load(DataInputStream input, int WorldVersion, byte sbyt, int depth) throws IOException, RuntimeException {
+   public Object load(DataInputStream input, int WorldVersion, byte sbyt) throws IOException, RuntimeException {
       if (sbyt == 0) {
          return GameWindow.ReadString(input);
-      }
-
-      if (sbyt == 1) {
+      } else if (sbyt == 1) {
          return input.readDouble();
-      }
-
-      if (sbyt == 3) {
+      } else if (sbyt == 3) {
          return input.readByte() == 1;
-      }
-
-      if (sbyt == 2) {
-         if (depth + 1 >= 256) {
-            throw new RuntimeException("lua table nesting exceeded");
-         }
-
+      } else if (sbyt == 2) {
          KahluaTableImpl v = (KahluaTableImpl)LuaManager.platform.newTable();
-         v.load(input, WorldVersion, depth + 1);
+         v.load(input, WorldVersion);
          return v;
       } else {
          throw new RuntimeException("invalid lua table type " + sbyt);
@@ -725,21 +695,5 @@ public final class KahluaTableImpl implements KahluaTable {
    public static boolean canSave(Object key, Object value) {
       return getKeyByte(key) != -1 && getValueByte(value) != -1;
    }
-
-   private Object pzoptBr223p_pzoptRawget(Object key) { // pzopt: B223, the plain read first, small enough to inline; reload, debug and the class walk behind it
-      if (key == null || this.reloadReplace != null || Core.debug) { // pzopt
-         return this.pzoptStock_pzoptRawget(key); // pzopt
-      } // pzopt
-      Object v = this.delegate.get(key); // pzopt
-      return v != null || this.metatable == null ? v : this.pzoptBr223Meta(key); // pzopt
-   } // pzopt
-
-   private Object pzoptBr223Meta(Object key) { // pzopt
-      return this.metatable instanceof KahluaTableImpl m && pzopt.Config.LUA_INDEX_CACHE ? m.pzoptChainGet(key) : this.metatable.rawget(key); // pzopt
-   } // pzopt
-
-   private Object pzoptStock_pzoptRawget(Object key) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
 
 }

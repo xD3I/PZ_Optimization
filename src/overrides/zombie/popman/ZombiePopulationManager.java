@@ -1,14 +1,14 @@
 package zombie.popman;
 
 import gnu.trove.list.array.TIntArrayList;
-import gnu.trove.map.hash.TIntLongHashMap;
 import gnu.trove.set.hash.TIntHashSet;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Iterator;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.ReentrantLock;
 import se.krka.kahlua.vm.KahluaTable;
 import zombie.DebugFileWatcher;
@@ -21,6 +21,7 @@ import zombie.VirtualZombieManager;
 import zombie.WorldSoundManager;
 import zombie.ZomboidFileSystem;
 import zombie.SandboxOptions.ZombieConfig;
+import zombie.WorldSoundManager.WorldSound;
 import zombie.ai.states.PathFindState;
 import zombie.ai.states.WalkTowardState;
 import zombie.characters.Capability;
@@ -61,13 +62,6 @@ public final class ZombiePopulationManager {
    protected static final byte OLD_ZOMBIE_CRAWLER = 3;
    protected static final byte OLD_ZOMBIE_WALKER = 4;
    public static final int INVALID_PATH_XY = Integer.MIN_VALUE;
-   public static final int INVALID_PERSISTENT_ID = 0;
-   private static final int UNREGISTERED_ZOMBIE_REPORT_THRESHOLD = 64;
-   private static final int CELL_KEY_SHIFT = 16;
-   private static final int CELL_KEY_MASK = 65535;
-   private static final long REAL_ZOMBIE_UPDATE_INTERVAL_MS = 5000L;
-   private static final long SAVE_CELL_INTERVAL_MS = 5000L;
-   private static final long PUSH_BEFORE_SAVE_INTERVAL_MS = 1000L;
    protected int minX;
    protected int minY;
    protected int width;
@@ -76,18 +70,19 @@ public final class ZombiePopulationManager {
    private final DebugCommands dbgCommands = new DebugCommands();
    public static boolean debugLoggingEnabled;
    public static final ReentrantLock saveLock = new ReentrantLock();
-   private static final Set<Integer> pendingSaveCellKeys = ConcurrentHashMap.newKeySet();
-   private static final TIntLongHashMap lastSaveCellTimeMs = new TIntLongHashMap();
-   private static final RealZombieMap realZombies = new RealZombieMap();
+   private static final ConcurrentLinkedQueue<ZombiePopulationManager.PendingCellSave> pendingSaveCells = new ConcurrentLinkedQueue<>();
    private final LoadedAreas loadedAreas = new LoadedAreas(false);
    private final LoadedAreas loadedServerCells = new LoadedAreas(true);
    private final PlayerSpawns playerSpawns = new PlayerSpawns();
-   private int[] realZombieIdsAndStates;
-   private float[] realZombiePositions;
-   private long realZombieUpdateTimeMs;
-   private int lastReportedUnregisteredCount;
+   private short[] realZombieCount;
+   private short[] realZombieCount2;
+   private long realZombieUpdateTime;
+   private final ArrayList<IsoZombie> saveRealZombieHack = new ArrayList<>();
    private final ByteBuffer byteBuffer = ByteBuffer.allocateDirect(1024);
+   private final ByteBuffer readByteBuffer = ByteBuffer.allocateDirect(1024);
+   private final ByteBuffer writeByteBuffer = ByteBuffer.allocateDirect(1024);
    private final TIntHashSet newChunks = new TIntHashSet();
+   private final Set<Integer> zedClearedChunks = new HashSet<>();
    private final ArrayList<SpawnOrigin> spawnOrigins = new ArrayList<>();
    private float zombiesMinPerChunk;
    private float zombiesMaxPerChunk = 255.0F;
@@ -123,17 +118,17 @@ public final class ZombiePopulationManager {
 
    private static native boolean n_shouldWait();
 
+   private static native void n_beginSaveRealZombies(int var0);
+
+   private static native void n_saveRealZombies(int var0, ByteBuffer var1);
+
    private static native void n_save();
 
    private static native void n_saveCell(int var0, int var1);
 
    private static native void n_stop();
 
-   private static native void n_addZombie(float var0, float var1, float var2, byte var3, int var4, int var5, int var6, int var7, int var8);
-
-   private static native int n_registerZombie(float var0, float var1, float var2, byte var3, int var4, int var5, int var6);
-
-   private static native void n_releaseZombie(int var0);
+   private static native void n_addZombie(float var0, float var1, float var2, byte var3, int var4, int var5, int var6, int var7);
 
    private static native void n_aggroTarget(int var0, int var1, int var2);
 
@@ -141,7 +136,7 @@ public final class ZombiePopulationManager {
 
    private static native void n_loadedAreas(int var0, int[] var1, boolean var2);
 
-   private static native void n_updateRealZombies(int var0, int[] var1, float[] var2);
+   protected static native void n_realZombieCount(short var0, short[] var1);
 
    protected static native void n_spawnHorde(int var0, int var1, int var2, int var3, float var4, float var5, int var6);
 
@@ -156,32 +151,6 @@ public final class ZombiePopulationManager {
    private static native void n_requestRadarData();
 
    private static native int n_getRadarZombieData(float[] var0);
-
-   public static int registerZombie(IsoZombie zombie, int persistentId) {
-      if (GameClient.client) {
-         return 0;
-      }
-
-      int id = n_registerZombie(
-         zombie.getX(),
-         zombie.getY(),
-         zombie.getZ(),
-         (byte)zombie.getForwardIsoDirection().ordinal(),
-         zombie.getPersistentOutfitID(),
-         ZombieStateFlags.intFromZombie(zombie),
-         persistentId
-      );
-      realZombies.register(zombie, id);
-      return id;
-   }
-
-   public static void releaseZombie(IsoZombie zombie) {
-      if (!GameClient.client && zombie.persistentId != 0) {
-         if (realZombies.unregister(zombie)) {
-            n_releaseZombie(zombie.persistentId);
-         }
-      }
-   }
 
    private static void noise(String s) {
       if (debugLoggingEnabled && (Core.debug || GameServer.server && GameServer.debug)) {
@@ -208,57 +177,112 @@ public final class ZombiePopulationManager {
 
    public void requestSaveCell(int popmanCellX, int popmanCellY) {
       if (!GameClient.client) {
-         if (!this.stopped) {
-            pendingSaveCellKeys.add(packCell(popmanCellX, popmanCellY));
+         if (pzopt.Config.SAVE_CELL_ASYNC) { // pzopt: snapshot without saveLock (the writer holds it through the whole native cell write), one pending write per cell
+            this.pzoptRequestSaveCell(popmanCellX, popmanCellY);
+            return;
+         }
+         this.pzoptFlushSpawnsForSave(); // pzopt: zombieSpawnSpread, stock's snapshot below reads the real zombies only
+         saveLock.lock();
+
+         try {
+            List<ZombiePopulationManager.ZombieSaveData> snapshot = new ArrayList<>();
+
+            for (IsoZombie z : IsoWorld.instance.currentCell.getZombieList()) {
+               if (!z.isReanimatedPlayer() && (!GameServer.server || !z.indoorZombie) && !z.isDead()) {
+                  int zCellX = (int)Math.floor(z.getX() / 256.0F);
+                  int zCellY = (int)Math.floor(z.getY() / 256.0F);
+                  if (zCellX == popmanCellX && zCellY == popmanCellY) {
+                     snapshot.add(new ZombiePopulationManager.ZombieSaveData(z));
+                  }
+               }
+            }
+
+            pendingSaveCells.offer(new ZombiePopulationManager.PendingCellSave(popmanCellX, popmanCellY, snapshot));
+         } finally {
+            saveLock.unlock();
          }
       }
    }
 
+   // pzopt: latest snapshot per cell; the queue carries one entry per cell with a pending write
+   private static final java.util.concurrent.ConcurrentHashMap<Integer, ZombiePopulationManager.PendingCellSave> pzoptLatestSave = new java.util.concurrent.ConcurrentHashMap<>();
+   public static volatile int pzoptSaveRequests; // pzopt
+   public static volatile int pzoptSaveWrites; // pzopt
+
+   private void pzoptRequestSaveCell(int popmanCellX, int popmanCellY) { // pzopt
+      List<ZombiePopulationManager.ZombieSaveData> snapshot = new ArrayList<>();
+      for (IsoZombie z : IsoWorld.instance.currentCell.getZombieList()) {
+         if (!z.isReanimatedPlayer() && (!GameServer.server || !z.indoorZombie) && !z.isDead()) {
+            int zCellX = (int)Math.floor(z.getX() / 256.0F);
+            int zCellY = (int)Math.floor(z.getY() / 256.0F);
+            if (zCellX == popmanCellX && zCellY == popmanCellY) {
+               snapshot.add(new ZombiePopulationManager.ZombieSaveData(z));
+            }
+         }
+      }
+      for (int i = this.pzoptSpHead; i < this.pzoptSpTail; i++) { // pzopt: zombieSpawnSpread, the zombies still waiting to be created belong to the cell too
+         if (this.pzoptSpDir[i] != null && (int)Math.floor(this.pzoptSpX[i] / 256.0F) == popmanCellX && (int)Math.floor(this.pzoptSpY[i] / 256.0F) == popmanCellY) { // pzopt
+            snapshot.add(new ZombiePopulationManager.ZombieSaveData(this.pzoptSpX[i], this.pzoptSpY[i], this.pzoptSpZ[i], this.pzoptSpDir[i], this.pzoptSpDesc[i], this.pzoptSpState[i])); // pzopt
+         } // pzopt
+      } // pzopt
+      ZombiePopulationManager.PendingCellSave req = new ZombiePopulationManager.PendingCellSave(popmanCellX, popmanCellY, snapshot);
+      pzoptSaveRequests++;
+      if (pzoptLatestSave.put(popmanCellY << 16 ^ popmanCellX, req) == null) {
+         pendingSaveCells.offer(req);
+      }
+   }
+
    public void processPendingSaveCells() {
-      if (!GameClient.client && !pendingSaveCellKeys.isEmpty()) {
-         long currentTimeMs = System.currentTimeMillis();
-         Iterator<Integer> cells = pendingSaveCellKeys.iterator();
+      if (!GameClient.client) {
+         ZombiePopulationManager.PendingCellSave req;
+         while ((req = pendingSaveCells.poll()) != null) {
+            ZombiePopulationManager.PendingCellSave latest = pzoptLatestSave.remove(req.popmanCellY << 16 ^ req.popmanCellX); // pzopt
+            if (latest != null) { // pzopt
+               req = latest; // pzopt
+            } // pzopt
+            if ((++pzoptSaveWrites & 7) == 0) { // pzopt
+               pzopt.Log.info("saveCell: " + pzoptSaveRequests + " requests, " + pzoptSaveWrites + " cell writes"); // pzopt
+            } // pzopt
+            saveLock.lock();
 
-         while (cells.hasNext()) {
-            int cellKey = cells.next();
-            if (isCellDueForSave(cellKey, currentTimeMs)) {
-               cells.remove();
-               lastSaveCellTimeMs.put(cellKey, currentTimeMs);
-               saveLock.lock();
-
-               try {
-                  n_saveCell(unpackCellX(cellKey), unpackCellY(cellKey));
-               } finally {
-                  saveLock.unlock();
-               }
+            try {
+               this.writeCellSnapshot(req);
+            } finally {
+               saveLock.unlock();
             }
          }
       }
    }
 
-   private static boolean isCellDueForSave(int cellKey, long currentTimeMs) {
-      return currentTimeMs - lastSaveCellTimeMs.get(cellKey) >= 5000L;
-   }
+   private void writeCellSnapshot(ZombiePopulationManager.PendingCellSave req) {
+      int total = req.aliveZombies.size();
+      n_beginSaveRealZombies(total);
+      int i = 0;
 
-   private static int packCell(int popmanCellX, int popmanCellY) {
-      return popmanCellX << 16 | popmanCellY & 65535;
-   }
+      while (i < total) {
+         this.byteBuffer.clear();
+         int count = 0;
 
-   private static int unpackCellX(int cellKey) {
-      return cellKey >> 16;
-   }
+         while (i < total) {
+            int position = this.byteBuffer.position();
+            ZombiePopulationManager.ZombieSaveData zd = req.aliveZombies.get(i++);
+            this.byteBuffer.putFloat(zd.x);
+            this.byteBuffer.putFloat(zd.y);
+            this.byteBuffer.putFloat(zd.z);
+            this.byteBuffer.put(zd.dir);
+            this.byteBuffer.putInt(zd.descriptorID);
+            this.byteBuffer.putInt(zd.state);
+            count++;
+            int numBytes = this.byteBuffer.position() - position;
+            if (this.byteBuffer.position() + numBytes > this.byteBuffer.capacity()) {
+               break;
+            }
+         }
 
-   private static int unpackCellY(int cellKey) {
-      return (short)(cellKey & 65535);
-   }
-
-   private static boolean isStaleRecord(int persistentId) {
-      if (!realZombies.isLive(persistentId)) {
-         return false;
+         n_saveRealZombies(count, this.byteBuffer);
       }
 
-      DebugType.General.warn("ZPOP: dropped a stale record for zombie %d, it is already alive", new Object[]{persistentId});
-      return true;
+      n_saveCell(req.popmanCellX, req.popmanCellY);
    }
 
    private static void onTriggeredZombieFile(String xmlFile) {
@@ -389,38 +413,13 @@ public final class ZombiePopulationManager {
                      if (sq != null && !sq.getMovingObjects().isEmpty()) {
                         for (int i = 0; i < sq.getMovingObjects().size(); i++) {
                            IsoMovingObject mo = (IsoMovingObject)sq.getMovingObjects().get(i);
-                           if (mo instanceof IsoZombie realZombie && !realZombie.isReanimatedPlayer()) {
-                              if (realZombie.isDead()) {
-                                 int movingObjects = sq.getMovingObjects().size();
-                                 realZombie.die();
-                                 if (sq.getMovingObjects().size() < movingObjects) {
-                                    i--;
-                                 }
-                              } else {
-                                 int state = ZombieStateFlags.intFromZombie(realZombie);
-                                 saveLock.lock();
+                           if (mo instanceof IsoZombie realZombie && (!GameServer.server || !realZombie.indoorZombie) && !realZombie.isReanimatedPlayer()) {
+                              int state = ZombieStateFlags.intFromZombie(realZombie);
+                              saveLock.lock();
 
-                                 try {
-                                    if (z == 0 && sq.getRoom() == null && (realZombie.getCurrentState() == WalkTowardState.instance() || realZombie.getCurrentState() == PathFindState.instance())) { // pzopt: decompiler fix, the jar's branch order with a continue inside the try (one finally copy per exit, as javac emits it)
-                                       DebugType.Zombie.debugln("Virtualizing moving Zombie: %s", new Object[]{realZombie});
-                                       n_addZombie(
-                                          realZombie.getX(),
-                                          realZombie.getY(),
-                                          realZombie.getZ(),
-                                          (byte)realZombie.getForwardIsoDirection().ordinal(),
-                                          realZombie.getPersistentOutfitID(),
-                                          state,
-                                          realZombie.getPathTargetX(),
-                                          realZombie.getPathTargetY(),
-                                          realZombie.persistentId
-                                       );
-                                       realZombie.removeFromWorld();
-                                       realZombie.removeFromSquare();
-                                       i--;
-                                       continue; // pzopt: decompiler fix
-                                    }
-
-                                    DebugType.Zombie.debugln("Virtualizing stationary Zombie: %s", new Object[]{realZombie});
+                              try {
+                                 if (z == 0 && sq.getRoom() == null && (realZombie.getCurrentState() == WalkTowardState.instance() || realZombie.getCurrentState() == PathFindState.instance())) { // pzopt: decompiler fix, the jar's branch order with a continue inside the try (one finally copy per exit, as javac emits it)
+                                    DebugType.Zombie.debugln("Virtualizing moving Zombie: %s", new Object[]{realZombie});
                                     n_addZombie(
                                        realZombie.getX(),
                                        realZombie.getY(),
@@ -428,17 +427,31 @@ public final class ZombiePopulationManager {
                                        (byte)realZombie.getForwardIsoDirection().ordinal(),
                                        realZombie.getPersistentOutfitID(),
                                        state,
-                                       Integer.MIN_VALUE,
-                                       Integer.MIN_VALUE,
-                                       realZombie.persistentId
+                                       realZombie.getPathTargetX(),
+                                       realZombie.getPathTargetY()
                                     );
                                     realZombie.removeFromWorld();
                                     realZombie.removeFromSquare();
                                     i--;
                                     continue; // pzopt: decompiler fix
-                                 } finally {
-                                    saveLock.unlock();
                                  }
+                                 DebugType.Zombie.debugln("Virtualizing stationary Zombie: %s", new Object[]{realZombie});
+                                 n_addZombie(
+                                    realZombie.getX(),
+                                    realZombie.getY(),
+                                    realZombie.getZ(),
+                                    (byte)realZombie.getForwardIsoDirection().ordinal(),
+                                    realZombie.getPersistentOutfitID(),
+                                    state,
+                                    Integer.MIN_VALUE,
+                                    Integer.MIN_VALUE
+                                 );
+                                 realZombie.removeFromWorld();
+                                 realZombie.removeFromSquare();
+                                 i--;
+                                 continue; // pzopt: decompiler fix
+                              } finally {
+                                 saveLock.unlock();
                               }
                            }
                         }
@@ -470,8 +483,7 @@ public final class ZombiePopulationManager {
             realZombie.getPersistentOutfitID(),
             state,
             realZombie.getPathTargetX(),
-            realZombie.getPathTargetY(),
-            realZombie.persistentId
+            realZombie.getPathTargetY()
          );
          realZombie.removeFromWorld();
          realZombie.removeFromSquare();
@@ -496,7 +508,7 @@ public final class ZombiePopulationManager {
       return n_readyToPause();
    }
 
-   public void addWorldSound(WorldSoundManager.WorldSound sound, boolean doSend) {
+   public void addWorldSound(WorldSound sound, boolean doSend) {
       if (!GameClient.client) {
          if (sound.radius >= 50) {
             if (!sound.sourceIsZombie) {
@@ -514,44 +526,37 @@ public final class ZombiePopulationManager {
       }
    }
 
-   int packRealZombies(List<IsoZombie> zombies) {
-      if (this.realZombieIdsAndStates == null || this.realZombieIdsAndStates.length < zombies.size() * 2) {
-         this.realZombieIdsAndStates = new int[zombies.size() * 2];
-         this.realZombiePositions = new float[zombies.size() * 3];
+   private void updateRealZombieCount() {
+      if (this.realZombieCount == null || this.realZombieCount.length != this.width * this.height) {
+         this.realZombieCount = new short[this.width * this.height];
+         this.realZombieCount2 = new short[this.width * this.height * 3];
       }
 
-      int count = 0;
-      int unregistered = 0;
+      Arrays.fill(this.realZombieCount, (short)0);
+      ArrayList<IsoZombie> zombies = IsoWorld.instance.currentCell.getZombieList();
 
       for (int i = 0; i < zombies.size(); i++) {
-         IsoZombie zombie = zombies.get(i);
-         if (zombie.persistentId == 0) {
-            if (!zombie.isReanimatedPlayer() && !zombie.isDead()) {
-               unregistered++;
-            }
-         } else {
-            this.realZombieIdsAndStates[count * 2] = zombie.persistentId;
-            this.realZombieIdsAndStates[count * 2 + 1] = ZombieStateFlags.intFromZombie(zombie);
-            this.realZombiePositions[count * 3] = zombie.getX();
-            this.realZombiePositions[count * 3 + 1] = zombie.getY();
-            this.realZombiePositions[count * 3 + 2] = zombie.getZ();
-            count++;
+         IsoZombie z = zombies.get(i);
+         int x = PZMath.fastfloor(z.getX() / 256.0F) - this.minX;
+         int y = PZMath.fastfloor(z.getY() / 256.0F) - this.minY;
+         int countIdx = x + y * this.width;
+         if (countIdx >= 0 && countIdx < this.realZombieCount.length) {
+            this.realZombieCount[countIdx]++;
          }
       }
 
-      if (unregistered > 64 && unregistered > this.lastReportedUnregisteredCount) {
-         this.lastReportedUnregisteredCount = unregistered;
-         DebugType.General.error("ZPOP: %d zombies have no persistent id and will not be saved", new Object[]{unregistered});
+      short nonZero = 0;
+
+      for (int i = 0; i < this.width * this.height; i++) {
+         if (this.realZombieCount[i] > 0) {
+            this.realZombieCount2[nonZero * 3 + 0] = (short)(i % this.width);
+            this.realZombieCount2[nonZero * 3 + 1] = (short)(i / this.width);
+            this.realZombieCount2[nonZero * 3 + 2] = this.realZombieCount[i];
+            nonZero++;
+         }
       }
 
-      return count;
-   }
-
-   public void updateRealZombies() {
-      if (!GameClient.client) {
-         int count = this.packRealZombies(IsoWorld.instance.currentCell.getZombieList());
-         n_updateRealZombies(count, this.realZombieIdsAndStates, this.realZombiePositions);
-      }
+      n_realZombieCount(nonZero, this.realZombieCount2);
    }
 
    public void updateMain() { // pzopt: devGtAlternate section timer around the stock body
@@ -567,6 +572,7 @@ public final class ZombiePopulationManager {
       if (!GameClient.client) {
          long currentTimeMs = System.currentTimeMillis();
          n_updateMain(GameTime.getInstance().getMultiplier(), GameTime.getInstance().getWorldAgeHours());
+         this.zedClearedChunks.clear();
          int numStanding = 0;
          int numMoving = 0;
          boolean pzoptSpawnSpread = pzopt.Config.ZOMBIE_SPAWN_SPREAD && pzopt.Overrides.enabled() && pzopt.GtAb.on(pzopt.GtAb.SPAWN_SPREAD); // pzopt
@@ -577,20 +583,19 @@ public final class ZombiePopulationManager {
          int offset = 0;
 
          while (offset < total) {
-            this.byteBuffer.clear();
-            int count = n_getAddZombieData(offset, this.byteBuffer);
+            this.readByteBuffer.clear();
+            int count = n_getAddZombieData(offset, this.readByteBuffer);
             offset += count;
 
             for (int i = 0; i < count; i++) {
-               float x = this.byteBuffer.getFloat();
-               float y = this.byteBuffer.getFloat();
-               float z = this.byteBuffer.getFloat();
-               IsoDirections dir = IsoDirections.fromIndex(this.byteBuffer.get());
-               int descriptorID = this.byteBuffer.getInt();
-               ZombieStateFlags state = ZombieStateFlags.fromInt(this.byteBuffer.getInt());
-               int pathTargetX = this.byteBuffer.getInt();
-               int pathTargetY = this.byteBuffer.getInt();
-               int persistentId = this.byteBuffer.getInt();
+               float x = this.readByteBuffer.getFloat();
+               float y = this.readByteBuffer.getFloat();
+               float z = this.readByteBuffer.getFloat();
+               IsoDirections dir = IsoDirections.fromIndex(this.readByteBuffer.get());
+               int descriptorID = this.readByteBuffer.getInt();
+               ZombieStateFlags state = ZombieStateFlags.fromInt(this.readByteBuffer.getInt());
+               int pathTargetX = this.readByteBuffer.getInt();
+               int pathTargetY = this.readByteBuffer.getInt();
                int wx = PZMath.fastfloor(x) / 8;
                int wy = PZMath.fastfloor(y) / 8;
                int key = wy << 16 | wx;
@@ -608,7 +613,7 @@ public final class ZombiePopulationManager {
 
                if (pzoptSpawnSpread && !pzopt.LootDefer.nearPlayer(x, y, pzopt.Config.ZOMBIE_SPAWN_NEAR)) { // pzopt: zombieSpawnSpread, a zombie away from
                   // every player is created from the queue below under the frame's budget; a near one at once, as stock
-                  this.pzoptQueueSpawn(x, y, z, dir, descriptorID, state, pathTargetX, pathTargetY, persistentId); // pzopt
+                  this.pzoptQueueSpawn(x, y, z, dir, descriptorID, state, pathTargetX, pathTargetY); // pzopt
                   if (pathTargetX == Integer.MIN_VALUE) { // pzopt
                      numStanding++; // pzopt
                   } else { // pzopt
@@ -618,10 +623,10 @@ public final class ZombiePopulationManager {
                } // pzopt
 
                if (pathTargetX == Integer.MIN_VALUE) {
-                  this.addZombieStanding(x, y, z, dir, descriptorID, state, persistentId);
+                  this.addZombieStanding(x, y, z, dir, descriptorID, state);
                   numStanding++;
                } else {
-                  this.addZombieMoving(x, y, z, dir, descriptorID, state, pathTargetX, pathTargetY, persistentId);
+                  this.addZombieMoving(x, y, z, dir, descriptorID, state, pathTargetX, pathTargetY);
                   numMoving++;
                }
             }
@@ -651,10 +656,9 @@ public final class ZombiePopulationManager {
          }
 
          this.updateLoadedAreas();
-         long pushInterval = pendingSaveCellKeys.isEmpty() ? 5000L : 1000L;
-         if (this.realZombieUpdateTimeMs + pushInterval < currentTimeMs) {
-            this.realZombieUpdateTimeMs = currentTimeMs;
-            this.updateRealZombies();
+         if (this.realZombieUpdateTime + 5000L < currentTimeMs) {
+            this.realZombieUpdateTime = currentTimeMs;
+            this.updateRealZombieCount();
          }
 
          if (GameServer.server) {
@@ -678,7 +682,7 @@ public final class ZombiePopulationManager {
    private float[] pzoptSpX = new float[256], pzoptSpY = new float[256], pzoptSpZ = new float[256]; // pzopt
    private IsoDirections[] pzoptSpDir = new IsoDirections[256]; // pzopt
    private ZombieStateFlags[] pzoptSpState = new ZombieStateFlags[256]; // pzopt
-   private int[] pzoptSpDesc = new int[256], pzoptSpTx = new int[256], pzoptSpTy = new int[256], pzoptSpPid = new int[256], pzoptSpFrame = new int[256]; // pzopt
+   private int[] pzoptSpDesc = new int[256], pzoptSpTx = new int[256], pzoptSpTy = new int[256], pzoptSpFrame = new int[256]; // pzopt
    private long[] pzoptSpNs = new long[256]; // pzopt: when each entry was queued
    private final pzopt.SlackWork.Cost pzoptSpawnSlackCost = new pzopt.SlackWork.Cost(300_000.0, 0.0); // pzopt: slackWork, one zombie's creation (the mean: one size of job)
    private final pzopt.SlackWork.Producer pzoptSpawnProducer = new pzopt.SlackWork.Producer() { // pzopt: slackWork, the queue below
@@ -700,7 +704,11 @@ public final class ZombiePopulationManager {
    private int pzoptSpHead, pzoptSpTail; // pzopt: queue [head, tail)
    public static long pzoptSpawnQueued, pzoptSpawnMax, pzoptSpawnAged; // pzopt
 
-   private void pzoptQueueSpawn(float x, float y, float z, IsoDirections dir, int desc, ZombieStateFlags state, int tx, int ty, int pid) { // pzopt
+   private void pzoptQueueSpawn(float x, float y, float z, IsoDirections dir, int desc, ZombieStateFlags state, int tx, int ty) { // pzopt
+      IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(PZMath.fastfloor(x), PZMath.fastfloor(y), PZMath.fastfloor(z)); // pzopt: 42.20.4
+      if (sq != null && (sq.solidFloorCached ? sq.solidFloor : sq.TreatAsSolidFloor()) && (Core.lastStand || this.playerSpawns.allowZombie(sq))) { // pzopt: the first
+         this.clearChunkForReplace(sq.getChunk()); // pzopt: zombie a frame hands over for a chunk replaces the chunk's zombies: now, as stock, not when the queue reaches it
+      } // pzopt
       if (this.pzoptSpTail == this.pzoptSpX.length) { // pzopt: compact, then grow
          int n = this.pzoptSpTail - this.pzoptSpHead; // pzopt
          int cap = n * 2 >= this.pzoptSpX.length ? this.pzoptSpX.length * 2 : this.pzoptSpX.length; // pzopt
@@ -712,7 +720,6 @@ public final class ZombiePopulationManager {
          this.pzoptSpDesc = java.util.Arrays.copyOfRange(this.pzoptSpDesc, this.pzoptSpHead, this.pzoptSpHead + cap); // pzopt
          this.pzoptSpTx = java.util.Arrays.copyOfRange(this.pzoptSpTx, this.pzoptSpHead, this.pzoptSpHead + cap); // pzopt
          this.pzoptSpTy = java.util.Arrays.copyOfRange(this.pzoptSpTy, this.pzoptSpHead, this.pzoptSpHead + cap); // pzopt
-         this.pzoptSpPid = java.util.Arrays.copyOfRange(this.pzoptSpPid, this.pzoptSpHead, this.pzoptSpHead + cap); // pzopt
          this.pzoptSpFrame = java.util.Arrays.copyOfRange(this.pzoptSpFrame, this.pzoptSpHead, this.pzoptSpHead + cap); // pzopt
          this.pzoptSpNs = java.util.Arrays.copyOfRange(this.pzoptSpNs, this.pzoptSpHead, this.pzoptSpHead + cap); // pzopt
          this.pzoptSpTail = n; // pzopt
@@ -720,7 +727,7 @@ public final class ZombiePopulationManager {
       } // pzopt
       int i = this.pzoptSpTail++; // pzopt
       this.pzoptSpX[i] = x; this.pzoptSpY[i] = y; this.pzoptSpZ[i] = z; this.pzoptSpDir[i] = dir; this.pzoptSpState[i] = state; // pzopt
-      this.pzoptSpDesc[i] = desc; this.pzoptSpTx[i] = tx; this.pzoptSpTy[i] = ty; this.pzoptSpPid[i] = pid; // pzopt
+      this.pzoptSpDesc[i] = desc; this.pzoptSpTx[i] = tx; this.pzoptSpTy[i] = ty; // pzopt
       this.pzoptSpFrame[i] = pzopt.SlackWork.frame(); // pzopt
       this.pzoptSpNs[i] = System.nanoTime(); // pzopt
       pzoptSpawnQueued++; // pzopt
@@ -729,15 +736,31 @@ public final class ZombiePopulationManager {
 
    private void pzoptSpawnOne() { // pzopt: the stock call for the oldest queued zombie
       int i = this.pzoptSpHead++; // pzopt
-      if (this.pzoptSpTx[i] == Integer.MIN_VALUE) { // pzopt
-         this.addZombieStanding(this.pzoptSpX[i], this.pzoptSpY[i], this.pzoptSpZ[i], this.pzoptSpDir[i], this.pzoptSpDesc[i], this.pzoptSpState[i], this.pzoptSpPid[i]); // pzopt
+      this.pzoptSpawning = true; // pzopt: its chunk was cleared when it was queued
+      try { // pzopt
+      if (this.pzoptSpDir[i] == null) { // pzopt: replaced by a later frame's zombies of its chunk (pzoptDropQueued)
+      } else if (this.pzoptSpTx[i] == Integer.MIN_VALUE) { // pzopt
+         this.addZombieStanding(this.pzoptSpX[i], this.pzoptSpY[i], this.pzoptSpZ[i], this.pzoptSpDir[i], this.pzoptSpDesc[i], this.pzoptSpState[i]); // pzopt
       } else { // pzopt
-         this.addZombieMoving(this.pzoptSpX[i], this.pzoptSpY[i], this.pzoptSpZ[i], this.pzoptSpDir[i], this.pzoptSpDesc[i], this.pzoptSpState[i], this.pzoptSpTx[i], this.pzoptSpTy[i], this.pzoptSpPid[i]); // pzopt
+         this.addZombieMoving(this.pzoptSpX[i], this.pzoptSpY[i], this.pzoptSpZ[i], this.pzoptSpDir[i], this.pzoptSpDesc[i], this.pzoptSpState[i], this.pzoptSpTx[i], this.pzoptSpTy[i]); // pzopt
+      } // pzopt
+      } finally { // pzopt
+         this.pzoptSpawning = false; // pzopt
       } // pzopt
       this.pzoptSpDir[i] = null; // pzopt
       this.pzoptSpState[i] = null; // pzopt
       if (this.pzoptSpHead == this.pzoptSpTail) { // pzopt
          this.pzoptSpHead = this.pzoptSpTail = 0; // pzopt
+      } // pzopt
+   } // pzopt
+
+   private boolean pzoptSpawning; // pzopt: a queued zombie is being created
+
+   private void pzoptDropQueued(IsoChunk chunk) { // pzopt: 42.20.4 replaces a chunk's zombies when the native hands it over again: the queued ones of earlier frames too
+      for (int i = this.pzoptSpHead; i < this.pzoptSpTail; i++) { // pzopt
+         if (PZMath.fastfloor(this.pzoptSpX[i] / 8.0F) == chunk.wx && PZMath.fastfloor(this.pzoptSpY[i] / 8.0F) == chunk.wy) { // pzopt
+            this.pzoptSpDir[i] = null; // pzopt
+         } // pzopt
       } // pzopt
    } // pzopt
 
@@ -824,63 +847,107 @@ public final class ZombiePopulationManager {
       } // pzopt
    } // pzopt
 
-   private void addZombieStanding(float x, float y, float z, IsoDirections dir, int descriptorID, ZombieStateFlags state, int persistentId) {
-      if (!isStaleRecord(persistentId)) {
-         IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(PZMath.fastfloor(x), PZMath.fastfloor(y), PZMath.fastfloor(z));
-         if (sq != null && (sq.solidFloorCached ? sq.solidFloor : sq.TreatAsSolidFloor())) {
-            if (!this.playerSpawns.allowZombie(sq)) {
-               noise("removed zombie near player spawn " + PZMath.fastfloor(x) + "," + PZMath.fastfloor(y) + "," + PZMath.fastfloor(z));
-            } else {
-               VirtualZombieManager.instance.choices.clear();
-               IsoGridSquare sqWall = null;
-               if (!state.isCrawling() && !state.isFakeDead() && Rand.Next(3) == 0) {
-                  sqWall = this.getSquareForSittingZombie(x, y, PZMath.fastfloor(z));
-               }
-
-               if (sqWall != null) {
-                  VirtualZombieManager.instance.choices.add(sqWall);
-               } else {
-                  VirtualZombieManager.instance.choices.add(sq);
-               }
-
-               IsoZombie realZombie = VirtualZombieManager.instance.createRealZombieAlways(descriptorID, dir, false, persistentId);
-               if (realZombie == null) {
-                  DebugType.Zombie.debugln("Failed to create standing Zombie.");
-               } else {
-                  if (sqWall != null) {
-                     this.sitAgainstWall(realZombie, sqWall);
-                  } else {
-                     realZombie.setX(x);
-                     realZombie.setY(y);
+   private void clearChunkForReplace(IsoChunk chunk) {
+      if (this.pzoptSpawning) { // pzopt: zombieSpawnSpread, done when the zombie was queued
+         return; // pzopt
+      } // pzopt
+      if (chunk != null) {
+         int key = chunk.wy << 16 | chunk.wx;
+         if (this.zedClearedChunks.add(key)) {
+            this.pzoptDropQueued(chunk); // pzopt: zombieSpawnSpread
+            for (int z = chunk.minLevel; z <= chunk.maxLevel; z++) {
+               for (int y = 0; y < 8; y++) {
+                  for (int x = 0; x < 8; x++) {
+                     this.clearSquare(chunk.getGridSquare(x, y, z));
                   }
-
-                  if (state.isFakeDead()) {
-                     realZombie.setHealth(0.5F + Rand.Next(0.0F, 0.3F));
-                     realZombie.sprite = realZombie.legsSprite;
-                     realZombie.setFakeDead(true);
-                  } else if (state.isCrawling()) {
-                     realZombie.setCrawler(true);
-                     realZombie.setCanWalk(state.isCanWalk());
-                     realZombie.setOnFloor(true);
-                     realZombie.setFallOnFront(true);
-                     realZombie.walkVariant = "ZombieWalk";
-                     realZombie.DoZombieStats();
-                  }
-
-                  if (state.isInitialized()) {
-                     realZombie.setCanCrawlUnderVehicle(state.isCanCrawlUnderVehicle());
-                  } else {
-                     this.firstTimeLoaded(realZombie, state);
-                  }
-
-                  realZombie.setReanimatedForGrappleOnly(state.isReanimatedForGrappleOnly());
-                  DebugType.Zombie.debugln("Created standing Zombie: %s", new Object[]{realZombie});
                }
             }
-         } else {
-            noise("real -> unloaded");
-            n_addZombie(x, y, z, (byte)dir.ordinal(), descriptorID, state.asInt(), Integer.MIN_VALUE, Integer.MIN_VALUE, persistentId);
          }
+      }
+   }
+
+   private void clearSquare(IsoGridSquare sq) {
+      if (sq != null) {
+         List<IsoMovingObject> mov = sq.getMovingObjects();
+         if (mov != null && !mov.isEmpty()) {
+            List<IsoZombie> toRemove = new ArrayList<>();
+
+            for (IsoMovingObject obj : mov) {
+               if (obj instanceof IsoZombie zb && !zb.isReanimatedPlayer() && (!GameServer.server || !zb.indoorZombie)) {
+                  toRemove.add(zb);
+               }
+            }
+
+            if (!toRemove.isEmpty()) {
+               for (IsoZombie zb : toRemove) {
+                  if (GameServer.server) {
+                     NetworkZombiePacker.getInstance().deleteZombie(zb);
+                  }
+
+                  zb.removeFromWorld();
+                  zb.removeFromSquare();
+               }
+            }
+         }
+      }
+   }
+
+   private void addZombieStanding(float x, float y, float z, IsoDirections dir, int descriptorID, ZombieStateFlags state) {
+      IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(PZMath.fastfloor(x), PZMath.fastfloor(y), PZMath.fastfloor(z));
+      if (sq != null && (sq.solidFloorCached ? sq.solidFloor : sq.TreatAsSolidFloor())) {
+         if (!Core.lastStand && !this.playerSpawns.allowZombie(sq)) {
+            noise("removed zombie near player spawn " + PZMath.fastfloor(x) + "," + PZMath.fastfloor(y) + "," + PZMath.fastfloor(z));
+         } else {
+            VirtualZombieManager.instance.choices.clear();
+            IsoGridSquare sqWall = null;
+            if (!state.isCrawling() && !state.isFakeDead() && Rand.Next(3) == 0) {
+               sqWall = this.getSquareForSittingZombie(x, y, PZMath.fastfloor(z));
+            }
+
+            if (sqWall != null) {
+               VirtualZombieManager.instance.choices.add(sqWall);
+            } else {
+               VirtualZombieManager.instance.choices.add(sq);
+            }
+
+            this.clearChunkForReplace(sq.getChunk());
+            IsoZombie realZombie = VirtualZombieManager.instance.createRealZombieAlways(descriptorID, dir, false);
+            if (realZombie == null) {
+               DebugType.Zombie.debugln("Failed to create standing Zombie.");
+            } else {
+               if (sqWall != null) {
+                  this.sitAgainstWall(realZombie, sqWall);
+               } else {
+                  realZombie.setX(x);
+                  realZombie.setY(y);
+               }
+
+               if (state.isFakeDead()) {
+                  realZombie.setHealth(0.5F + Rand.Next(0.0F, 0.3F));
+                  realZombie.sprite = realZombie.legsSprite;
+                  realZombie.setFakeDead(true);
+               } else if (state.isCrawling()) {
+                  realZombie.setCrawler(true);
+                  realZombie.setCanWalk(state.isCanWalk());
+                  realZombie.setOnFloor(true);
+                  realZombie.setFallOnFront(true);
+                  realZombie.walkVariant = "ZombieWalk";
+                  realZombie.DoZombieStats();
+               }
+
+               if (state.isInitialized()) {
+                  realZombie.setCanCrawlUnderVehicle(state.isCanCrawlUnderVehicle());
+               } else {
+                  this.firstTimeLoaded(realZombie, state);
+               }
+
+               realZombie.setReanimatedForGrappleOnly(state.isReanimatedForGrappleOnly());
+               DebugType.Zombie.debugln("Created standing Zombie: %s", new Object[]{realZombie});
+            }
+         }
+      } else {
+         noise("real -> unloaded");
+         n_addZombie(x, y, z, (byte)dir.ordinal(), descriptorID, state.asInt(), Integer.MIN_VALUE, Integer.MIN_VALUE);
       }
    }
 
@@ -957,51 +1024,48 @@ public final class ZombiePopulationManager {
       }
    }
 
-   private void addZombieMoving(
-      float x, float y, float z, IsoDirections dir, int descriptorID, ZombieStateFlags state, int pathTargetX, int pathTargetY, int persistentId
-   ) {
-      if (!isStaleRecord(persistentId)) {
-         IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(PZMath.fastfloor(x), PZMath.fastfloor(y), PZMath.fastfloor(z));
-         if (sq != null && (sq.solidFloorCached ? sq.solidFloor : sq.TreatAsSolidFloor())) {
-            if (!this.playerSpawns.allowZombie(sq)) {
-               noise("removed zombie near player spawn " + PZMath.fastfloor(x) + "," + PZMath.fastfloor(y) + "," + PZMath.fastfloor(z));
-            } else {
-               VirtualZombieManager.instance.choices.clear();
-               VirtualZombieManager.instance.choices.add(sq);
-               IsoZombie realZombie = VirtualZombieManager.instance.createRealZombieAlways(descriptorID, dir, false, persistentId);
-               if (realZombie == null) {
-                  DebugType.Zombie.debugln("Failed to create moving Zombie.");
-               } else {
-                  realZombie.setX(x);
-                  realZombie.setY(y);
-                  if (state.isCrawling()) {
-                     realZombie.setCrawler(true);
-                     realZombie.setCanWalk(state.isCanWalk());
-                     realZombie.setOnFloor(true);
-                     realZombie.setFallOnFront(true);
-                     realZombie.walkVariant = "ZombieWalk";
-                     realZombie.DoZombieStats();
-                  }
-
-                  if (state.isInitialized()) {
-                     realZombie.setCanCrawlUnderVehicle(state.isCanCrawlUnderVehicle());
-                  } else {
-                     this.firstTimeLoaded(realZombie, state);
-                  }
-
-                  if (Math.abs(pathTargetX - x) > 1.0F || Math.abs(pathTargetY - y) > 1.0F) {
-                     realZombie.allowRepathDelay = -1.0F;
-                     realZombie.pathToLocation(pathTargetX, pathTargetY, 0);
-                  }
-
-                  realZombie.setReanimatedForGrappleOnly(state.isReanimatedForGrappleOnly());
-                  DebugType.Zombie.debugln("Created moving Zombie: %s", new Object[]{realZombie});
-               }
-            }
+   private void addZombieMoving(float x, float y, float z, IsoDirections dir, int descriptorID, ZombieStateFlags state, int pathTargetX, int pathTargetY) {
+      IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(PZMath.fastfloor(x), PZMath.fastfloor(y), PZMath.fastfloor(z));
+      if (sq != null && (sq.solidFloorCached ? sq.solidFloor : sq.TreatAsSolidFloor())) {
+         if (!Core.lastStand && !this.playerSpawns.allowZombie(sq)) {
+            noise("removed zombie near player spawn " + PZMath.fastfloor(x) + "," + PZMath.fastfloor(y) + "," + PZMath.fastfloor(z));
          } else {
-            noise("real -> virtual " + x + "," + y);
-            n_addZombie(x, y, z, (byte)dir.ordinal(), descriptorID, state.asInt(), pathTargetX, pathTargetY, persistentId);
+            VirtualZombieManager.instance.choices.clear();
+            VirtualZombieManager.instance.choices.add(sq);
+            this.clearChunkForReplace(sq.getChunk());
+            IsoZombie realZombie = VirtualZombieManager.instance.createRealZombieAlways(descriptorID, dir, false);
+            if (realZombie == null) {
+               DebugType.Zombie.debugln("Failed to create moving Zombie.");
+            } else {
+               realZombie.setX(x);
+               realZombie.setY(y);
+               if (state.isCrawling()) {
+                  realZombie.setCrawler(true);
+                  realZombie.setCanWalk(state.isCanWalk());
+                  realZombie.setOnFloor(true);
+                  realZombie.setFallOnFront(true);
+                  realZombie.walkVariant = "ZombieWalk";
+                  realZombie.DoZombieStats();
+               }
+
+               if (state.isInitialized()) {
+                  realZombie.setCanCrawlUnderVehicle(state.isCanCrawlUnderVehicle());
+               } else {
+                  this.firstTimeLoaded(realZombie, state);
+               }
+
+               if (Math.abs(pathTargetX - x) > 1.0F || Math.abs(pathTargetY - y) > 1.0F) {
+                  realZombie.allowRepathDelay = -1.0F;
+                  realZombie.pathToLocation(pathTargetX, pathTargetY, 0);
+               }
+
+               realZombie.setReanimatedForGrappleOnly(state.isReanimatedForGrappleOnly());
+               DebugType.Zombie.debugln("Created moving Zombie: %s", new Object[]{realZombie});
+            }
          }
+      } else {
+         noise("real -> virtual " + x + "," + y);
+         n_addZombie(x, y, z, (byte)dir.ordinal(), descriptorID, state.asInt(), pathTargetX, pathTargetY);
       }
    }
 
@@ -1064,6 +1128,65 @@ public final class ZombiePopulationManager {
       }
    }
 
+   public void beginSaveRealZombies() {
+      if (GameClient.client) {
+         DebugType.Zombie.debugln("Client doesn't save Zeds.");
+      } else {
+         saveLock.lock();
+
+         try {
+            this.saveRealZombieHack.clear();
+
+            for (IsoZombie realZombie : IsoWorld.instance.currentCell.getZombieList()) {
+               if (!realZombie.isReanimatedPlayer() && (!GameServer.server || !realZombie.indoorZombie) && !realZombie.isDead()) {
+                  this.saveRealZombieHack.add(realZombie);
+               }
+            }
+
+            int total = this.saveRealZombieHack.size();
+            n_beginSaveRealZombies(total);
+            int i = 0;
+
+            while (i < total) {
+               this.writeByteBuffer.clear();
+               int count = 0;
+
+               while (true) {
+                  if (i < total) {
+                     int position = this.writeByteBuffer.position();
+                     IsoZombie zombie = this.saveRealZombieHack.get(i++);
+                     this.writeByteBuffer.putFloat(zombie.getX());
+                     this.writeByteBuffer.putFloat(zombie.getY());
+                     this.writeByteBuffer.putFloat(zombie.getZ());
+                     this.writeByteBuffer.put((byte)zombie.getForwardIsoDirection().ordinal());
+                     this.writeByteBuffer.putInt(zombie.getPersistentOutfitID());
+                     int state = ZombieStateFlags.intFromZombie(zombie);
+                     this.writeByteBuffer.putInt(state);
+                     count++;
+                     int numBytes = this.writeByteBuffer.position() - position;
+                     if (this.writeByteBuffer.position() + numBytes <= this.writeByteBuffer.capacity()) {
+                        continue;
+                     }
+                  }
+
+                  n_saveRealZombies(count, this.writeByteBuffer);
+                  break;
+               }
+            }
+
+            this.saveRealZombieHack.clear();
+         } finally {
+            saveLock.unlock();
+         }
+      }
+   }
+
+   public void endSaveRealZombies() {
+      if (!GameClient.client) {
+         ;
+      }
+   }
+
    public void save() {
       if (!GameClient.client) {
          n_save();
@@ -1074,10 +1197,6 @@ public final class ZombiePopulationManager {
       if (!GameClient.client) {
          this.stopped = true;
          n_stop();
-         realZombies.clear();
-         pendingSaveCellKeys.clear();
-         lastSaveCellTimeMs.clear();
-         this.lastReportedUnregisteredCount = 0;
          this.loadedAreas.clear();
          this.newChunks.clear();
          this.spawnOrigins.clear();
@@ -1089,5 +1208,44 @@ public final class ZombiePopulationManager {
          this.zombiesMaxPerChunk = 255.0F;
          this.pzoptResetSpawns(); // pzopt: zombieSpawnSpread's queue belongs to the world that is left
       }
+   }
+
+   private static final class PendingCellSave {
+      final int popmanCellX;
+      final int popmanCellY;
+      final List<ZombiePopulationManager.ZombieSaveData> aliveZombies;
+
+      PendingCellSave(int x, int y, List<ZombiePopulationManager.ZombieSaveData> zombies) {
+         this.popmanCellX = x;
+         this.popmanCellY = y;
+         this.aliveZombies = zombies;
+      }
+   }
+
+   private static final class ZombieSaveData {
+      final float x;
+      final float y;
+      final float z;
+      final byte dir;
+      final int descriptorID;
+      final int state;
+
+      ZombieSaveData(IsoZombie zombie) {
+         this.x = zombie.getX();
+         this.y = zombie.getY();
+         this.z = zombie.getZ();
+         this.dir = (byte)zombie.getForwardIsoDirection().ordinal();
+         this.descriptorID = zombie.getPersistentOutfitID();
+         this.state = ZombieStateFlags.intFromZombie(zombie);
+      }
+
+      ZombieSaveData(float x, float y, float z, IsoDirections dir, int descriptorID, ZombieStateFlags state) { // pzopt: zombieSpawnSpread, a zombie still waiting to be created
+         this.x = x; // pzopt
+         this.y = y; // pzopt
+         this.z = z; // pzopt
+         this.dir = (byte)dir.ordinal(); // pzopt
+         this.descriptorID = descriptorID; // pzopt
+         this.state = state.asInt(); // pzopt
+      } // pzopt
    }
 }

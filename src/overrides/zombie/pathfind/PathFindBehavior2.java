@@ -454,10 +454,17 @@ implements IPathfinder {
                     }
                     LosUtil.TestResults testResults2 = LosUtil.lineClear((IsoCell)IsoWorld.instance.currentCell, (int)PZMath.fastfloor((float)worldPos.x), (int)PZMath.fastfloor((float)worldPos.y), (int)PZMath.fastfloor((float)worldPos.z), (int)PZMath.fastfloor((float)ox), (int)PZMath.fastfloor((float)oy), (int)PZMath.fastfloor((float)worldPos.z), (boolean)false);
                     if (testResults2 == LosUtil.TestResults.Blocked || testResults2 == LosUtil.TestResults.ClearThroughClosedDoor || testResults2 == LosUtil.TestResults.ClearThroughWindow) {
+                        boolean dbg = true;
                         continue;
                     }
-                } else if (!this.isPointInSquare(worldPos.x, worldPos.y, square.getX(), square.getY()) && ((testResults = LosUtil.lineClear((IsoCell)IsoWorld.instance.currentCell, (int)PZMath.fastfloor((float)worldPos.x), (int)PZMath.fastfloor((float)worldPos.y), (int)PZMath.fastfloor((float)worldPos.z), (int)square.getX(), (int)square.getY(), (int)square.getZ(), (boolean)false)) == LosUtil.TestResults.Blocked || testResults == LosUtil.TestResults.ClearThroughClosedDoor || testResults == LosUtil.TestResults.ClearThroughWindow)) continue;
-                if (!square.isSolid() && !square.isSolidTrans() && !this.chr.canStandAt(worldPos.x, worldPos.y, worldPos.z)) continue;
+                } else if (!(this.isPointInSquare(worldPos.x, worldPos.y, square.getX(), square.getY()) || (testResults = LosUtil.lineClear((IsoCell)IsoWorld.instance.currentCell, (int)PZMath.fastfloor((float)worldPos.x), (int)PZMath.fastfloor((float)worldPos.y), (int)PZMath.fastfloor((float)worldPos.z), (int)square.getX(), (int)square.getY(), (int)square.getZ(), (boolean)false)) != LosUtil.TestResults.Blocked && testResults != LosUtil.TestResults.ClearThroughClosedDoor && testResults != LosUtil.TestResults.ClearThroughWindow)) {
+                    boolean dbg = true;
+                    continue;
+                }
+                if (!(square.isSolid() || square.isSolidTrans() || this.chr.canStandAt(worldPos.x, worldPos.y, worldPos.z))) {
+                    boolean dbg = true;
+                    continue;
+                }
                 locations.add(worldPos.x);
                 locations.add(worldPos.y);
                 locations.add(worldPos.z);
@@ -770,10 +777,6 @@ implements IPathfinder {
     }
 
     public BehaviorResult update() {
-        return this.update(1.0f);
-    }
-
-    public BehaviorResult update(float speedMul) {
         // pzopt: entityUpdateParallel. This method used to open with a defensive clone of this.path.nodes, on the
         // reading that PZ's pathfinding writes the list from its own thread while a batch task reads it. It does
         // not. Both pathfinders fill the REQUEST's own Path and queue the request; the only code that copies a
@@ -798,16 +801,21 @@ implements IPathfinder {
         Vector2 tempVector2_2 = pzopt.UpdateBatch.pathScratch2(); // pzopt: entityUpdateParallel, shadows the static
         try { // pzopt: entityUpdateParallel, the assertion at the bottom of the method
         if (this.chr.getFinder().progress == AStarPathFinder.PathFindProgress.notrunning) {
-            this.initPathFindRequest(IsoPlayer.isPlayer(this.chr));
+            if (PathfindNative.useNativeCode) {
+                PathFindRequest request = PathfindNative.instance.addRequest((IPathfinder)this, (Mover)this.chr, this.startX, this.startY, this.startZ, this.targetX, this.targetY, this.targetZ);
+                request.targetXyz.resetQuick();
+                request.targetXyz.addAll((TFloatCollection)this.targetXyz);
+            } else {
+                zombie.pathfind.PathFindRequest request = PolygonalMap2.instance.addRequest((IPathfinder)this, (Mover)this.chr, this.startX, this.startY, this.startZ, this.targetX, this.targetY, this.targetZ);
+                request.targetXyz.resetQuick();
+                request.targetXyz.addAll((TFloatCollection)this.targetXyz);
+            }
+            this.chr.getFinder().progress = AStarPathFinder.PathFindProgress.notyetfound;
+            this.walkingOnTheSpot.reset(this.chr.getX(), this.chr.getY());
             this.updateWhileRunningPathfind();
             return BehaviorResult.Working;
         }
         if (this.chr.getFinder().progress == AStarPathFinder.PathFindProgress.notyetfound) {
-            this.updateWhileRunningPathfind();
-            return BehaviorResult.Working;
-        }
-        if (this.chr.getFinder().progress == AStarPathFinder.PathFindProgress.failed && this.chr.getFinder().avoidFarmingPlants) {
-            this.initPathFindRequest(false);
             this.updateWhileRunningPathfind();
             return BehaviorResult.Working;
         }
@@ -817,7 +825,7 @@ implements IPathfinder {
         State state = this.chr.getCurrentState();
         if (Core.debug && DebugOptions.instance.pathfindRenderPath.getValue() && this.chr instanceof IsoPlayer && !this.chr.isAnimal()) {
             while (this.actualPos.size() > 100) {
-                actualPool.release(this.actualPos.removeFirst()); // pzopt: decompiler fix, CFR cast broke ObjectPool<DebugPt>.release(T)
+                actualPool.release(this.actualPos.remove(0)); // pzopt: decompiler fix, CFR cast broke ObjectPool<DebugPt>.release(T)
             }
             this.actualPos.add(((DebugPt)actualPool.alloc()).init(this.chr.getX(), this.chr.getY(), this.chr.getZ(), state == ClimbOverFenceState.instance() || state == ClimbThroughWindowState.instance()));
         }
@@ -868,7 +876,7 @@ implements IPathfinder {
         PathFindBehavior2.closestPointOnPath(this.chr.getX(), this.chr.getY(), this.chr.getZ(), (IsoMovingObject)this.chr, this.path, pointOnPath);
         this.pathIndex = pointOnPath.pathIndex; // pzopt: entityUpdateParallel, the shadowing local — an index this thread just derived from its OWN path
         if (this.pathIndex == this.path.nodes.size() - 2) {
-            PathNode node = this.path.nodes.getLast();
+            PathNode node = this.path.nodes.get(this.path.nodes.size() - 1);
             float distToEnd = IsoUtils.DistanceTo((float)this.chr.getX(), (float)this.chr.getY(), (float)node.x, (float)node.y);
             if (distToEnd <= 0.05f) {
                 this.chr.getDeferredMovement(tempVector2);
@@ -912,7 +920,6 @@ implements IPathfinder {
             tempVector2_2.set(0.0f, 0.0f);
         }
         float speed = tempVector2_2.getLength();
-        speed *= speedMul;
         if (zombie != null) {
             zombie.running = false;
             if (SandboxOptions.instance.lore.speed.getValue() == 1) {
@@ -954,8 +961,10 @@ implements IPathfinder {
             if ((this.goal == Goal.VehicleAdjacent || this.goal == Goal.VehicleArea || this.goal == Goal.VehicleSeat) && this.goalVehicle != null) {
                 this.chr.faceThisObject((IsoObject)this.goalVehicle);
             }
-        } else if (!(this.chr.isAiming() || this.isTurningToObstacle() && this.chr.shouldBeTurning())) {
-            if (this.chr.isAnimatingBackwards()) {
+        } else if (!this.chr.isAiming()) {
+            if (this.isTurningToObstacle() && this.chr.shouldBeTurning()) {
+                boolean bl = true;
+            } else if (this.chr.isAnimatingBackwards()) {
                 tempVector2.set(this.chr.getX() - this.pathNextX, this.chr.getY() - this.pathNextY);
                 if (tempVector2.getLengthSquared() > 0.0f) {
                     this.chr.DirectionFromVector(tempVector2);
@@ -987,21 +996,6 @@ implements IPathfinder {
             } // pzopt: entityUpdateParallel
             throw e; // pzopt: entityUpdateParallel
         } // pzopt: entityUpdateParallel
-    }
-
-    private void initPathFindRequest(boolean avoidFarmingPlants) {
-        if (PathfindNative.useNativeCode) {
-            PathFindRequest request = PathfindNative.instance.addRequest(this, this.chr, this.startX, this.startY, this.startZ, this.targetX, this.targetY, this.targetZ, avoidFarmingPlants);
-            request.targetXyz.resetQuick();
-            request.targetXyz.addAll(this.targetXyz);
-        } else {
-            zombie.pathfind.PathFindRequest request = PolygonalMap2.instance.addRequest(this, this.chr, this.startX, this.startY, this.startZ, this.targetX, this.targetY, this.targetZ);
-            request.targetXyz.resetQuick();
-            request.targetXyz.addAll(this.targetXyz);
-        }
-        this.chr.getFinder().progress = AStarPathFinder.PathFindProgress.notyetfound;
-        this.chr.getFinder().avoidFarmingPlants = avoidFarmingPlants;
-        this.walkingOnTheSpot.reset(this.chr.getX(), this.chr.getY());
     }
 
     private void updateWhileRunningPathfind() {
@@ -1438,7 +1432,7 @@ implements IPathfinder {
             this.chr.setPath2(this.path);
         }
         if (!path.isEmpty()) {
-            PathNode node = path.nodes.getLast();
+            PathNode node = path.nodes.get(path.nodes.size() - 1);
             this.targetX = node.x;
             this.targetY = node.y;
             this.targetZ = node.z;

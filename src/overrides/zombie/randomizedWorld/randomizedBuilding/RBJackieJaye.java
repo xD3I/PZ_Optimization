@@ -59,7 +59,7 @@ public final class RBJackieJaye extends RandomizedBuildingBase {
       if (room != null) {
          ArrayList<IsoZombie> zeds = this.addZombies(def, 1, "Jackie_Jaye", 100, room);
          if (zeds != null && !zeds.isEmpty()) {
-            IsoZombie jackie = zeds.getFirst();
+            IsoZombie jackie = zeds.get(0);
             jackie.getHumanVisual().setSkinTextureIndex(1);
             SurvivorDesc desc = jackie.getDescriptor();
             if (desc != null) {

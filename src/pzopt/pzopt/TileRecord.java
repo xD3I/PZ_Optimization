@@ -346,14 +346,14 @@ public final class TileRecord {
       boolean nw = p.has(IsoFlagType.WallNW);
       if (ey && (nw || p.has(IsoFlagType.WallW) || p.has(IsoFlagType.WindowW))) {
          zombie.iso.IsoGridSquare s = sq.getAdjacentSquare(zombie.iso.IsoDirections.S);
-         if (s != null && ((s.getWallType() & 4) != 0 || s.getWindowFrame(zombie.iso.objects.GridSquareEdgeFacingDirection.EAST_WEST) != null
+         if (s != null && ((s.getWallType() & 4) != 0 || s.getWindowFrame(false) != null
             || s.has(IsoFlagType.DoorWallW))) {
             return true;
          }
       }
       if (ex && (nw || p.has(IsoFlagType.WallN) || p.has(IsoFlagType.WindowN))) {
          zombie.iso.IsoGridSquare e = sq.getAdjacentSquare(zombie.iso.IsoDirections.E);
-         if (e != null && ((e.getWallType() & 1) != 0 || e.getWindowFrame(zombie.iso.objects.GridSquareEdgeFacingDirection.NORTH_SOUTH) != null
+         if (e != null && ((e.getWallType() & 1) != 0 || e.getWindowFrame(true) != null
             || e.has(IsoFlagType.DoorWallN))) {
             return true;
          }

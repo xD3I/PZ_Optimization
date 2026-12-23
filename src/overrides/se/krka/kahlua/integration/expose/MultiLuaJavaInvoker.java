@@ -194,7 +194,7 @@ public class MultiLuaJavaInvoker implements JavaFunction {
    }
 
    public String getMethodName() {
-      return !this.invokers.isEmpty() ? this.invokers.getFirst().toString() : "!noname!";
+      return !this.invokers.isEmpty() ? this.invokers.get(0).toString() : "!noname!";
    }
 
    public String getParametersString(LuaCallFrame callFrame, int nArguments) {

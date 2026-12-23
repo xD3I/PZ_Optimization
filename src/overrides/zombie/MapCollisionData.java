@@ -8,8 +8,6 @@ import java.util.Stack;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import zombie.core.Core;
 import zombie.core.logger.ExceptionLogger;
-import zombie.debug.DebugType;
-import zombie.debug.LogSeverity;
 import zombie.gameStates.IngameState;
 import zombie.iso.IsoChunk;
 import zombie.iso.IsoGridSquare;
@@ -122,10 +120,6 @@ public final class MapCollisionData {
       System.err.println(message);
    }
 
-   private static void writeToLog(int severity, String message) {
-      DebugType.General.write(severity >= 2 ? LogSeverity.Error : LogSeverity.Warning, message);
-   }
-
    public void init(IsoMetaGrid metaGrid) {
       this.client = GameClient.client;
       if (!this.client) {
@@ -133,8 +127,9 @@ public final class MapCollisionData {
          int minY = metaGrid.minY;
          int width = metaGrid.getWidth();
          int height = metaGrid.getHeight();
-         n_setGameState("Core.GameMode", Core.getInstance().getGameMode().toString());
-         n_setGameState("Core.GameSaveWorld", Core.gameSaveWorld());
+         n_setGameState("Core.GameMode", Core.getInstance().getGameMode());
+         n_setGameState("Core.GameSaveWorld", Core.gameSaveWorld);
+         n_setGameState("Core.bLastStand", Core.lastStand);
          n_setGameState("Core.noSave", this.noSave = Core.getInstance().isNoSave());
          n_setGameState("GameWindow.CacheDir", ZomboidFileSystem.instance.getCacheDir());
          n_setGameState("GameWindow.GameModeCacheDir", ZomboidFileSystem.instance.getGameModeCacheDir() + File.separator);
@@ -378,7 +373,7 @@ public final class MapCollisionData {
    public void save() {
       if (!this.client) {
          ZombiePopulationManager.instance.pzoptFlushSpawnsForSave(); // pzopt: zombieSpawnSpread, queued zombies belong in this save
-         ZombiePopulationManager.instance.updateRealZombies();
+         ZombiePopulationManager.instance.beginSaveRealZombies();
          if (!this.thread.isAlive()) {
             n_save();
             ZombiePopulationManager.instance.save();
@@ -394,6 +389,8 @@ public final class MapCollisionData {
                } catch (InterruptedException var3) {
                }
             }
+
+            ZombiePopulationManager.instance.endSaveRealZombies();
          }
       }
    }
@@ -539,9 +536,9 @@ public final class MapCollisionData {
                this.save = false;
             }
 
+            ZombiePopulationManager.instance.processPendingSaveCells();
             MapCollisionData.n_update();
             ZombiePopulationManager.instance.updateThread();
-            ZombiePopulationManager.instance.processPendingSaveCells();
          }
 
          MapCollisionData.this.sync.endFrame();

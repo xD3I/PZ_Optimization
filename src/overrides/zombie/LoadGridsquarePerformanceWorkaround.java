@@ -1,6 +1,5 @@
 package zombie;
 
-import java.util.List;
 import zombie.characters.IsoPlayer;
 import zombie.inventory.ItemContainer;
 import zombie.inventory.ItemPickerJava;
@@ -27,11 +26,11 @@ public final class LoadGridsquarePerformanceWorkaround {
 
    public static void LoadGridsquare(IsoGridSquare sq) {
       if (LoadGridsquarePerformanceWorkaround.ItemPicker.instance.begin(sq)) {
-         List<IsoObject> objects = sq.getObjects();
-         int size = objects.size();
+         IsoObject[] objects = sq.getObjects().getElements();
+         int size = sq.getObjects().size();
 
          for (int i = 0; i < size; i++) {
-            IsoObject object = objects.get(i);
+            IsoObject object = objects[i];
             if (!(object instanceof IsoWorldInventoryObject)) {
                if (!GameClient.client) {
                   LoadGridsquarePerformanceWorkaround.ItemPicker.instance.checkObject(object);

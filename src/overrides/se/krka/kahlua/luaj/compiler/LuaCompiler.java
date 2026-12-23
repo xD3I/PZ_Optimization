@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import org.luaj.kahluafork.compiler.LexState;
-import se.krka.kahlua.vm.ChunkOrigin;
 import se.krka.kahlua.vm.JavaFunction;
 import se.krka.kahlua.vm.KahluaTable;
 import se.krka.kahlua.vm.KahluaUtil;
@@ -30,12 +29,6 @@ public class LuaCompiler implements JavaFunction {
       this.index = index;
    }
 
-   public static void register(KahluaTable env) {
-      for (int i = 0; i < names.length; i++) {
-         env.rawset(names[i], functions[i]);
-      }
-   }
-
    public int call(LuaCallFrame callFrame, int nArguments) {
       switch (this.index) {
          case 0:
@@ -54,9 +47,9 @@ public class LuaCompiler implements JavaFunction {
          KahluaUtil.luaAssert(input != null, "No input given");
          String name = (String)callFrame.get(1);
          if (input instanceof Reader reader) {
-            return callFrame.push(loadis(reader, name, null, callFrame.getEnvironment(), ChunkOrigin.ofCaller(callFrame)));
+            return callFrame.push(loadis(reader, name, null, callFrame.getEnvironment()));
          } else if (input instanceof InputStream inputStream) {
-            return callFrame.push(loadis(inputStream, name, null, callFrame.getEnvironment(), ChunkOrigin.ofCaller(callFrame)));
+            return callFrame.push(loadis(inputStream, name, null, callFrame.getEnvironment()));
          } else {
             KahluaUtil.fail("Invalid type to loadstream: " + input.getClass());
             return 0;
@@ -76,25 +69,17 @@ public class LuaCompiler implements JavaFunction {
             name = (String)callFrame.get(1);
          }
 
-         return callFrame.push(loadstring(source, name, callFrame.getEnvironment(), ChunkOrigin.ofCaller(callFrame)));
+         return callFrame.push(loadstring(source, name, callFrame.getEnvironment()));
       } catch (RuntimeException | IOException e) {
          return callFrame.push(null, e.getMessage());
       }
    }
 
    public static LuaClosure loadis(InputStream inputStream, String name, KahluaTable environment) throws IOException {
-      return loadis(inputStream, name, null, environment, ChunkOrigin.NONE);
-   }
-
-   public static LuaClosure loadis(InputStream inputStream, String name, KahluaTable environment, ChunkOrigin origin) throws IOException {
-      return loadis(inputStream, name, null, environment, origin);
+      return loadis(inputStream, name, null, environment);
    }
 
    public static LuaClosure loadis(Reader reader, String name, KahluaTable environment) throws IOException {
-      return loadis(reader, name, null, environment, ChunkOrigin.NONE);
-   }
-
-   public static LuaClosure loadis(Reader reader, String name, KahluaTable environment, ChunkOrigin origin) throws IOException {
       if (pzopt.LuaPrecompiler.enabled()) {
          // pzopt: the whole chunk is read first so the boot-time precompile cache can be consulted; a miss compiles
          // the same characters through the same compiler (docs/plan-instant-load.md B4)
@@ -105,30 +90,26 @@ public class LuaCompiler implements JavaFunction {
             sb.append(buf, 0, n);
          }
          String content = sb.toString();
-         Prototype cached = pzopt.LuaPrecompiler.lookup(name, content, origin); // pzopt: 42.23, stamped with this load's origin (mod id)
+         Prototype cached = pzopt.LuaPrecompiler.lookup(name, content);
          if (cached != null) {
             return new LuaClosure(pzopt.LuaFast.intern(cached), environment); // pzopt: luaInternConstants
          }
-         return loadis(new java.io.StringReader(content), name, null, environment, origin);
+         return loadis(new java.io.StringReader(content), name, null, environment);
       }
 
-      return loadis(reader, name, null, environment, origin);
+      return loadis(reader, name, null, environment);
    }
 
    public static LuaClosure loadstring(String source, String name, KahluaTable environment) throws IOException {
-      return loadstring(source, name, environment, ChunkOrigin.NONE);
+      return loadis(new ByteArrayInputStream(source.getBytes("UTF-8")), name, source, environment);
    }
 
-   public static LuaClosure loadstring(String source, String name, KahluaTable environment, ChunkOrigin origin) throws IOException {
-      return loadis(new ByteArrayInputStream(source.getBytes("UTF-8")), name, source, environment, origin);
+   private static LuaClosure loadis(Reader reader, String name, String source, KahluaTable environment) throws IOException {
+      return new LuaClosure(pzopt.LuaFast.intern(LexState.compile(reader.read(), reader, name, source)), environment); // pzopt: luaInternConstants
    }
 
-   private static LuaClosure loadis(Reader reader, String name, String source, KahluaTable environment, ChunkOrigin origin) throws IOException {
-      return new LuaClosure(pzopt.LuaFast.intern(LexState.compile(reader.read(), reader, name, source, origin)), environment); // pzopt: luaInternConstants
-   }
-
-   private static LuaClosure loadis(InputStream inputStream, String name, String source, KahluaTable environment, ChunkOrigin origin) throws IOException {
-      return loadis(new InputStreamReader(inputStream), name, source, environment, origin);
+   private static LuaClosure loadis(InputStream inputStream, String name, String source, KahluaTable environment) throws IOException {
+      return loadis(new InputStreamReader(inputStream), name, source, environment);
    }
 
    static {

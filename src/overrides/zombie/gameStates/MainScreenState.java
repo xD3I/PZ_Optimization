@@ -1,6 +1,8 @@
 package zombie.gameStates;
 
+import com.sun.management.OperatingSystemMXBean;
 import fmod.fmod.Audio;
+import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -8,12 +10,15 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.lang.management.ManagementFactory;
+import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map.Entry;
+import javax.imageio.ImageIO;
 import org.lwjgl.glfw.GLFWImage;
 import org.lwjgl.glfw.GLFWImage.Buffer;
 import org.lwjglx.LWJGLException;
@@ -25,12 +30,12 @@ import oshi.hardware.CentralProcessor;
 import oshi.hardware.GraphicsCard;
 import oshi.hardware.HardwareAbstractionLayer;
 import oshi.hardware.CentralProcessor.ProcessorIdentifier;
-import zombie.Bootstrap;
 import zombie.DebugFileWatcher;
 import zombie.GameTime;
 import zombie.GameWindow;
 import zombie.HiddenFromLua;
 import zombie.IndieGL;
+import zombie.LocaleManager;
 import zombie.SoundManager;
 import zombie.UsedFromLua;
 import zombie.ZomboidFileSystem;
@@ -41,7 +46,6 @@ import zombie.characters.IsoPlayer;
 import zombie.core.BoxedStaticValues;
 import zombie.core.Color;
 import zombie.core.Core;
-import zombie.core.IntegrityReport;
 import zombie.core.ProxyPrintStream;
 import zombie.core.SpriteRenderer;
 import zombie.core.Translator;
@@ -56,6 +60,8 @@ import zombie.core.physics.PhysicsShape;
 import zombie.core.physics.PhysicsShapeAssetManager;
 import zombie.core.raknet.VoiceManager;
 import zombie.core.random.Rand;
+import zombie.core.random.RandLua;
+import zombie.core.random.RandStandard;
 import zombie.core.skinnedmodel.advancedanimation.AnimNodeAsset;
 import zombie.core.skinnedmodel.advancedanimation.AnimNodeAssetManager;
 import zombie.core.skinnedmodel.model.AiSceneAsset;
@@ -80,7 +86,6 @@ import zombie.core.textures.TextureAssetManager;
 import zombie.core.textures.TextureID;
 import zombie.core.textures.TextureIDAssetManager;
 import zombie.core.textures.VideoTexture;
-import zombie.core.utils.NativeImage;
 import zombie.core.znet.ServerBrowser;
 import zombie.core.znet.SteamUtils;
 import zombie.debug.DebugLog;
@@ -90,13 +95,13 @@ import zombie.entity.components.attributes.Attribute;
 import zombie.gameStates.GameStateMachine.StateAction;
 import zombie.input.JoypadManager;
 import zombie.modding.ActiveMods;
+import zombie.network.CustomizationManager;
 import zombie.network.GameClient;
 import zombie.network.statistics.StatisticManager;
 import zombie.ui.ScreenFader;
 import zombie.ui.TextManager;
 import zombie.ui.UIFont;
 import zombie.ui.UIManager;
-import zombie.util.StringUtils;
 import zombie.worldMap.UIWorldMap;
 import zombie.worldMap.WorldMapData;
 import zombie.worldMap.WorldMapDataAssetManager;
@@ -122,7 +127,8 @@ public final class MainScreenState extends GameState {
    MainScreenState.ScreenElement logo;
    private ScreenFader screenFader;
    private VideoTexture videoTex;
-   private static boolean versionWrittenWhilePending;
+   private static final long MIN_MEM_VIDEO_EFFECTS = 8589934592L;
+   private static boolean mainHasRan;
    public static MainScreenState instance;
    public boolean showLogo;
    private float fadeAlpha;
@@ -138,8 +144,8 @@ public final class MainScreenState extends GameState {
    private ConnectToServerState connectToServerState;
    private static GLFWImage windowIcon1;
    private static GLFWImage windowIcon2;
-   private static NativeImage windowIconImage1;
-   private static NativeImage windowIconImage2;
+   private static ByteBuffer windowIconBB1;
+   private static ByteBuffer windowIconBB2;
 
    @HiddenFromLua
    public static void main(String[] args) {
@@ -149,8 +155,14 @@ public final class MainScreenState extends GameState {
          System.exit(0); // pzopt: bootRepair (Restart's helper starts the game again once this process has ended)
       } // pzopt: bootRepair
 
-      Bootstrap.bootstrap();
+      if (mainHasRan) {
+         throw new RuntimeException("main likes to be ran once.");
+      }
+
+      mainHasRan = true;
+      System.setProperty("slf4j.provider", "zombie.core.logger.Slf4jBridge");
       Display.init();
+      LocaleManager.initialise();
       String consoleDotTxtSizeString = System.getProperty("zomboid.ConsoleDotTxtSizeKB");
       Core.getInstance().setConsoleDotTxtSizeKB(consoleDotTxtSizeString);
 
@@ -158,15 +170,11 @@ public final class MainScreenState extends GameState {
          if (args[n] != null) {
             if (args[n].startsWith("-cachedir=")) {
                ZomboidFileSystem.instance.setCacheDir(args[n].replace("-cachedir=", "").trim());
-            } else if (args[n].startsWith("-console_dot_txt_size_kb=")) {
+            }
+
+            if (args[n].startsWith("-console_dot_txt_size_kb=")) {
                consoleDotTxtSizeString = args[n].replace("-console_dot_txt_size_kb=", "").trim();
                Core.getInstance().setConsoleDotTxtSizeKB(consoleDotTxtSizeString);
-            } else if (args[n].startsWith("-useTimeStampedLogFileNames=")) {
-               boolean useTimeStampedLogFileNames = StringUtils.tryParseBoolean(args[n].replace("-useTimeStampedLogFileNames=", "").trim());
-               LoggerManager.setUseTimeStampedLogFileNames(useTimeStampedLogFileNames);
-            } else if (args[n].startsWith("-debugLogFile=")) {
-               String debugLogFileName = args[n].replace("-debugLogFile=", "").trim();
-               LoggerManager.setLogFilePrefixRaw(debugLogFileName);
             }
          }
       }
@@ -183,9 +191,10 @@ public final class MainScreenState extends GameState {
          DebugType.General.printException(e, LogSeverity.Error);
       }
 
+      RandStandard.INSTANCE.init();
+      RandLua.INSTANCE.init();
       DebugLog.getInstance().init();
       LoggerManager.init();
-      IntegrityReport.collectInBackground(MainScreenState::rewriteVersionIfPending);
       JAssImpImporter.Init();
       SimpleDateFormat sdf = new SimpleDateFormat("dd-MM-yyyy HH:mm:ss");
       System.out.println(sdf.format(Calendar.getInstance().getTime()));
@@ -220,10 +229,7 @@ public final class MainScreenState extends GameState {
       String debugcfg = null;
 
       for (int n = 0; n < args.length; n++) {
-         if (args[n] != null
-            && !args[n].startsWith("-cachedir=")
-            && !args[n].startsWith("-useTimeStampedLogFileNames=")
-            && !args[n].startsWith("-debugLogFile=")) {
+         if (args[n] != null) {
             if (args[n].contains("safemode")) {
                Core.safeMode = true;
                Core.safeModeForced = true;
@@ -244,36 +250,45 @@ public final class MainScreenState extends GameState {
             } else if (args[n].equals("-imgui")) {
                Core.imGui = true;
                Core.debug = true;
-            } else if (args[n].startsWith("-debuglog=")) {
-               for (String t : args[n].replace("-debuglog=", "").split(",")) {
-                  DebugLog.setLogEnabledFromCommandLine(t);
-               }
-            } else if (args[n].equals("+connect")) {
-               if (n + 1 < args.length) {
-                  System.setProperty("args.server.connect", args[n + 1]);
-               }
+            } else if (!args[n].startsWith("-debuglog=")) {
+               if (!args[n].startsWith("-cachedir=")) {
+                  if (args[n].equals("+connect")) {
+                     if (n + 1 < args.length) {
+                        System.setProperty("args.server.connect", args[n + 1]);
+                     }
 
-               n++;
-            } else if (args[n].equals("+password")) {
-               if (n + 1 < args.length) {
-                  System.setProperty("args.server.password", args[n + 1]);
-               }
+                     n++;
+                  } else if (args[n].equals("+password")) {
+                     if (n + 1 < args.length) {
+                        System.setProperty("args.server.password", args[n + 1]);
+                     }
 
-               n++;
-            } else if (args[n].contains("-debugtranslation")) {
-               Translator.debug = true;
-            } else if ("-modfolders".equals(args[n])) {
-               if (n + 1 < args.length) {
-                  ZomboidFileSystem.instance.setModFoldersOrder(args[n + 1]);
-               }
+                     n++;
+                  } else if (args[n].contains("-debugtranslation")) {
+                     Translator.debug = true;
+                  } else if ("-modfolders".equals(args[n])) {
+                     if (n + 1 < args.length) {
+                        ZomboidFileSystem.instance.setModFoldersOrder(args[n + 1]);
+                     }
 
-               n++;
-            } else if (args[n].equals("-nosteam")) {
-               System.setProperty("zomboid.steam", "0");
-            } else if (args[n].startsWith("-debugcfg=")) {
-               debugcfg = args[n].replace("-debugcfg=", "");
+                     n++;
+                  } else if (args[n].equals("-nosteam")) {
+                     System.setProperty("zomboid.steam", "0");
+                  } else if (args[n].startsWith("-debugcfg=")) {
+                     debugcfg = args[n].replace("-debugcfg=", "");
+                  } else {
+                     DebugLog.log("unknown option \"" + args[n] + "\"");
+                  }
+               }
             } else {
-               DebugLog.log("unknown option \"" + args[n] + "\"");
+               for (String t : args[n].replace("-debuglog=", "").split(",")) {
+                  try {
+                     char firstChar = t.charAt(0);
+                     t = firstChar != '+' && firstChar != '-' ? t : t.substring(1);
+                     DebugLog.setLogEnabled(DebugType.valueOf(t), firstChar != '-');
+                  } catch (IllegalArgumentException var13) {
+                  }
+               }
             }
          }
       }
@@ -312,17 +327,10 @@ public final class MainScreenState extends GameState {
       }
    }
 
-   private static synchronized void rewriteVersionIfPending() {
-      if (versionWrittenWhilePending) {
-         writeOutCurrentVersion();
-      }
-   }
-
-   private static synchronized void writeOutCurrentVersion() {
-      versionWrittenWhilePending = IntegrityReport.current() == null;
-      String versionStr = "revision=%s pzbullet=%s".formatted("bda9fe80f6", Bullet.getPZBulletVersion());
+   private static void writeOutCurrentVersion() {
+      String versionStr = "revision=%s pzbullet=%s".formatted("b0bbce05d5", Bullet.getPZBulletVersion());
       DebugType.General.println("version=" + Core.getInstance().getVersion() + " demo=false");
-      if (!"bda9fe80f6".isEmpty()) {
+      if (!"b0bbce05d5".isEmpty()) {
          DebugType.General.println(versionStr);
       }
 
@@ -330,7 +338,7 @@ public final class MainScreenState extends GameState {
          String versionFileName = ZomboidFileSystem.instance.getCacheDirSub("version.txt");
          FileWriter versionFileWriter = new FileWriter(versionFileName, false);
          versionFileWriter.write(Core.getInstance().getVersion() + "");
-         if (!"bda9fe80f6".isEmpty()) {
+         if (!"b0bbce05d5".isEmpty()) {
             versionFileWriter.write(10);
             versionFileWriter.write(versionStr);
          }
@@ -368,6 +376,16 @@ public final class MainScreenState extends GameState {
 
    public void enter() {
       DebugType.ExitDebug.debugln("MainScreenState.enter 1");
+
+      try {
+         OperatingSystemMXBean os = (OperatingSystemMXBean)ManagementFactory.getOperatingSystemMXBean();
+         long physicalMemorySize = os.getTotalMemorySize();
+         if (physicalMemorySize < 8589934592L) {
+            Core.getInstance().setOptionDoVideoEffects(false);
+         }
+      } catch (Throwable var5) {
+      }
+
       GameClient.client = false;
       this.elements.clear();
       this.targetAlpha = 1.0F;
@@ -395,6 +413,8 @@ public final class MainScreenState extends GameState {
       TextureID.useFiltering = false;
       LuaEventManager.triggerEvent("OnMainMenuEnter");
       instance = this;
+      float testK = TextureID.totalMemUsed / 1024.0F;
+      float testM = testK / 1024.0F;
       DebugType.ExitDebug.debugln("MainScreenState.enter 2");
    }
 
@@ -474,6 +494,9 @@ public final class MainScreenState extends GameState {
 
       if (this.fadeAlpha > 0.0F) {
          UIManager.DrawTexture(UIManager.getBlack(), 0.0, 0.0, Core.getInstance().getScreenWidth(), Core.getInstance().getScreenHeight(), this.fadeAlpha);
+      }
+
+      if (Core.debug) {
       }
 
       ActiveMods.renderUI();
@@ -569,10 +592,12 @@ public final class MainScreenState extends GameState {
       }
 
       float a = 1.0F - this.lightningDelta * 0.6F;
-      this.renderVideo();
+      if (!Core.getInstance().getOptionDoVideoEffects() || !this.renderVideo()) {
+         this.renderOriginalBackground(a);
+      }
    }
 
-   private void renderVideo() {
+   private boolean renderVideo() {
       if (this.videoTex == null) {
          this.videoTex = VideoTexture.getOrCreate("title_screen_background.bik", 1920, 1080);
       }
@@ -587,6 +612,9 @@ public final class MainScreenState extends GameState {
          int xPos = (screenWidth - width) / 2;
          int yPos = (screenHeight - height) / 2;
          DrawTexture(this.videoTex, xPos, yPos, width, height, 1.0F);
+         return true;
+      } else {
+         return false;
       }
    }
 
@@ -608,6 +636,7 @@ public final class MainScreenState extends GameState {
       }
 
       float he1 = 1024.0F * he;
+      float he2 = 56.0F * he;
       DrawTexture(l, (int)bigger, 0, (int)wi, (int)he1, a);
       DrawTexture(l2, (int)bigger + (int)wi, 0, (int)wi, (int)he1, a);
       DrawTexture(l3, (int)bigger, (int)he1, (int)wi, (int)(l3.getHeight() * he), a);
@@ -689,71 +718,56 @@ public final class MainScreenState extends GameState {
       this.connectToServerState = state;
    }
 
-   private static NativeImage loadResizedWindowIcon(String fileName, int size) {
-      NativeImage decoded = NativeImage.read(new File("media/ui", fileName).getAbsolutePath(), false);
-
-      NativeImage var3;
-      try {
-         if (decoded == null) {
-            throw new IllegalStateException("Failed to load window icon " + fileName);
-         }
-
-         var3 = decoded.resize(size, size);
-      } catch (Throwable var6) {
-         if (decoded != null) {
-            try {
-               decoded.close();
-            } catch (Throwable var5) {
-               var6.addSuppressed(var5);
-            }
-         }
-
-         throw var6;
-      }
-
-      if (decoded != null) {
-         decoded.close();
-      }
-
-      return var3;
-   }
-
    public static Buffer loadIcons() {
       Buffer imageBuffer = null;
       String os = System.getProperty("os.name").toUpperCase(Locale.ENGLISH);
       if (os.contains("WIN")) {
          try {
             imageBuffer = GLFWImage.create(2);
-            windowIconImage1 = loadResizedWindowIcon("zomboidIcon16.png", 16);
-            windowIcon1 = GLFWImage.create().set(16, 16, windowIconImage1.pixels());
-            imageBuffer.put(0, windowIcon1);
-            windowIconImage2 = loadResizedWindowIcon("zomboidIcon32.png", 32);
-            windowIcon2 = GLFWImage.create().set(32, 32, windowIconImage2.pixels());
-            imageBuffer.put(1, windowIcon2);
-         } catch (Exception e) {
+            BufferedImage bufferedImage = ImageIO.read(new File("media" + File.separator + "ui" + File.separator + "zomboidIcon16.png").getAbsoluteFile());
+            ByteBuffer byteBuffer;
+            windowIconBB1 = byteBuffer = loadInstance(bufferedImage, 16);
+            GLFWImage image;
+            windowIcon1 = image = GLFWImage.create().set(16, 16, byteBuffer);
+            imageBuffer.put(0, image);
+            bufferedImage = ImageIO.read(new File("media" + File.separator + "ui" + File.separator + "zomboidIcon32.png").getAbsoluteFile());
+            windowIconBB2 = byteBuffer = loadInstance(bufferedImage, 32);
+            windowIcon2 = image = GLFWImage.create().set(32, 32, byteBuffer);
+            imageBuffer.put(1, image);
+         } catch (IOException e) {
             DebugType.General.printException(e, LogSeverity.Error);
          }
       } else if (os.contains("MAC")) {
          try {
             imageBuffer = GLFWImage.create(1);
-            windowIconImage1 = loadResizedWindowIcon("zomboidIcon128.png", 128);
-            windowIcon1 = GLFWImage.create().set(128, 128, windowIconImage1.pixels());
-            imageBuffer.put(0, windowIcon1);
-         } catch (Exception e) {
+            BufferedImage bufferedImage = ImageIO.read(new File("media" + File.separator + "ui" + File.separator + "zomboidIcon128.png").getAbsoluteFile());
+            ByteBuffer byteBuffer;
+            windowIconBB1 = byteBuffer = loadInstance(bufferedImage, 128);
+            GLFWImage image;
+            windowIcon1 = image = GLFWImage.create().set(128, 128, byteBuffer);
+            imageBuffer.put(0, image);
+         } catch (IOException e) {
             DebugType.General.printException(e, LogSeverity.Error);
          }
       } else {
          try {
             imageBuffer = GLFWImage.create(1);
-            windowIconImage1 = loadResizedWindowIcon("zomboidIcon32.png", 32);
-            windowIcon1 = GLFWImage.create().set(32, 32, windowIconImage1.pixels());
-            imageBuffer.put(0, windowIcon1);
-         } catch (Exception e) {
+            BufferedImage bufferedImage = ImageIO.read(new File("media" + File.separator + "ui" + File.separator + "zomboidIcon32.png").getAbsoluteFile());
+            ByteBuffer byteBuffer;
+            windowIconBB1 = byteBuffer = loadInstance(bufferedImage, 32);
+            GLFWImage image;
+            windowIcon1 = image = GLFWImage.create().set(32, 32, byteBuffer);
+            imageBuffer.put(0, image);
+         } catch (IOException e) {
             DebugType.General.printException(e, LogSeverity.Error);
          }
       }
 
       return imageBuffer;
+   }
+
+   private static ByteBuffer loadInstance(BufferedImage image, int dimension) {
+      return CustomizationManager.loadAndResizeInstance(image, dimension, dimension);
    }
 
    private static void printSpecs() {

@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.function.Consumer;
+import zombie.GameTime;
+import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
 import zombie.characters.IsoGameCharacter.Location;
 import zombie.core.Core;
@@ -189,16 +191,22 @@ public final class WorldRegionToMetaGrid {
       for (IsoWorldRegion worldRegion : this.worldRegions) {
          if (worldRegion.isEnclosed() && !(worldRegion.getRoofedPercentage() < 0.5F) && !done.contains(worldRegion)) {
             BuildingDef buildingDef = worldRegion.getBuildingDef();
-            if (buildingDef == null || !added.contains(buildingDef)) {
-               buildingDef = this.regionToBuildingDef(worldRegion, done, added);
-               int level = buildingDef.getMinLevel();
-               if (!buildingsByLevel.containsKey(level)) {
-                  buildingsByLevel.put(level, new ArrayList<>());
+            if (buildingDef != null) {
+               if (added.contains(buildingDef)) {
+                  continue;
                }
 
-               buildingsByLevel.get(level).add(buildingDef);
-               added.add(buildingDef);
+               boolean level = true;
             }
+
+            buildingDef = this.regionToBuildingDef(worldRegion, done, added);
+            int level = buildingDef.getMinLevel();
+            if (!buildingsByLevel.containsKey(level)) {
+               buildingsByLevel.put(level, new ArrayList<>());
+            }
+
+            buildingsByLevel.get(level).add(buildingDef);
+            added.add(buildingDef);
          }
       }
    }
@@ -224,7 +232,6 @@ public final class WorldRegionToMetaGrid {
       for (int i = metaCell.buildings.size() - 1; i >= 0; i--) {
          BuildingDef buildingDef = metaCell.buildings.get(i);
          if (buildingDef.isUserDefined()) {
-            this.markBuildingChunksDirty(buildingDef);
             this.removeFromMetaGrid(buildingDef);
             this.discardBuilding(buildingDef, true);
             removed++;
@@ -282,6 +289,8 @@ public final class WorldRegionToMetaGrid {
       for (IsoChunkRegion chunkRegion : worldRegion.getDebugIsoChunkRegionCopy()) {
          if (z == Integer.MAX_VALUE) {
             z = chunkRegion.getzLayer();
+         } else if (z != chunkRegion.getzLayer()) {
+            boolean dataChunk = true;
          }
 
          DataChunk dataChunk = chunkRegion.getDataChunk();
@@ -439,7 +448,28 @@ public final class WorldRegionToMetaGrid {
    }
 
    private void removeIsoRoom(IsoRoom isoRoom, boolean bLoading) {
-      isoRoom.clear(bLoading);
+      isoRoom.building = null;
+      isoRoom.def = null;
+      isoRoom.lightSwitches.clear();
+      isoRoom.rects.clear();
+      if (!bLoading) {
+         ArrayList<IsoRoomLight> roomLightsWorld = IsoWorld.instance.currentCell.roomLights;
+
+         for (IsoRoomLight roomLight : isoRoom.roomLights) {
+            roomLight.active = false;
+            roomLightsWorld.remove(roomLight);
+            if (roomLight.id != 0) {
+               int id = roomLight.id;
+               roomLight.id = 0;
+               LightingJNI.removeRoomLight(id);
+               GameTime.instance.lightSourceUpdate = 100.0F;
+            }
+         }
+      }
+
+      isoRoom.roomLights.clear();
+      isoRoom.squares.clear();
+      if (isoRoom.squares instanceof pzopt.RoomSquares pzoptSquares) pzoptSquares.emptied(); // pzopt: loops=G3, 42.20.4 empties the room here (later builds: IsoRoom.clear)
    }
 
    private void recalculateBuildingAndRoomIDs(IsoMetaCell metaCell) {
@@ -671,25 +701,13 @@ public final class WorldRegionToMetaGrid {
       }
    }
 
-   private void markChunkDirty(int cx, int cy) {
-      tempLocation.set(cx, cy, 0);
-      if (!this.dirtyChunks.contains(tempLocation)) {
-         Location location = new Location(cx, cy, 0);
-         this.dirtyChunks.add(location);
-      }
-   }
-
    private void markRegionChunksDirty(IsoWorldRegion region) {
       for (IsoChunkRegion chunk : region.getChunkRegions()) {
          DataChunk dataChunk = chunk.getDataChunk();
-         this.markChunkDirty(dataChunk.getChunkX(), dataChunk.getChunkY());
-      }
-   }
-
-   private void markBuildingChunksDirty(BuildingDef building) {
-      if (building.overlappedChunks != null) {
-         for (int i = 0; i < building.overlappedChunks.size(); i += 2) {
-            this.markChunkDirty(building.overlappedChunks.get(i), building.overlappedChunks.get(i + 1));
+         tempLocation.set(dataChunk.getChunkX(), dataChunk.getChunkY(), 0);
+         if (!this.dirtyChunks.contains(tempLocation)) {
+            IsoGameCharacter.Location location = new IsoGameCharacter.Location(dataChunk.getChunkX(), dataChunk.getChunkY(), 0);
+            this.dirtyChunks.add(location);
          }
       }
    }

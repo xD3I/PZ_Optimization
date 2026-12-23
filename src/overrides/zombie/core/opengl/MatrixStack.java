@@ -2,6 +2,7 @@ package zombie.core.opengl;
 
 import java.util.ArrayDeque;
 import org.joml.Matrix4f;
+import zombie.core.Core;
 import zombie.popman.ObjectPool;
 
 public final class MatrixStack {
@@ -20,6 +21,10 @@ public final class MatrixStack {
    }
 
    public Matrix4f alloc() {
+      if (Core.debug && Thread.currentThread() != RenderThread.renderThread) {
+         boolean var1 = true;
+      }
+
       return this.pool.alloc();
    }
 
@@ -28,11 +33,19 @@ public final class MatrixStack {
    }
 
    public void push(Matrix4f m) {
+      if (Core.debug && Thread.currentThread() != RenderThread.renderThread) {
+         boolean var2 = true;
+      }
+
       if (pzopt.Ds.MATRIX_STACKS) this.pzoptMatrices.push(m); else // pzopt
       this.matrices.push(m);
    }
 
    public void pop() {
+      if (Core.debug && Thread.currentThread() != RenderThread.renderThread) {
+         boolean m = true;
+      }
+
       Matrix4f m = pzopt.Ds.MATRIX_STACKS ? this.pzoptMatrices.pop() : this.matrices.pop(); // pzopt
       this.pool.release(m);
    }

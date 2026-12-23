@@ -2,7 +2,6 @@ package zombie.core.skinnedmodel.animation;
 
 import java.util.ArrayList;
 import java.util.List;
-import zombie.iso.Vector2;
 import zombie.util.StringUtils;
 import zombie.util.list.PZArrayUtil;
 
@@ -96,21 +95,6 @@ public final class AnimationClip {
 
    public void setRagdollSimulationActive(boolean val) {
       this.isRagdollSimulationActive = val;
-   }
-
-   public Vector2 getTotalTranslation(String boneName, BoneAxis deferredBoneAxis, Vector2 outTranslation) {
-      AnimationClip.KeyframeByBoneIndexElement boneFrames = this.getKeyframesForBone(boneName);
-      Keyframe[] keyframeArray = boneFrames.keyframes;
-      float x = keyframeArray[keyframeArray.length - 1].position.x - keyframeArray[0].position.x;
-      float y;
-      if (deferredBoneAxis == BoneAxis.Y) {
-         y = -keyframeArray[keyframeArray.length - 1].position.z + keyframeArray[0].position.z;
-      } else {
-         y = keyframeArray[keyframeArray.length - 1].position.y - keyframeArray[0].position.y;
-      }
-
-      outTranslation.set(x, y);
-      return outTranslation;
    }
 
    public float getTranslationLength(String boneName, BoneAxis deferredBoneAxis) {

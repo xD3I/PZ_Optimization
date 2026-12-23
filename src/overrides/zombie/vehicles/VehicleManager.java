@@ -113,21 +113,9 @@ public final class VehicleManager {
 
          this.unregisterVehicle(vehicle);
          if (GameClient.client) {
-            for (int i = 0; i < vehicle.getMaxPassengers(); i++) {
-               if (vehicle.getCharacter(i) instanceof IsoPlayer player) {
-                  vehicle.clearPassenger(i);
-                  if (player.getVehicle() == vehicle) {
-                     player.setVehicle(null);
-                     if (!IsoPlayer.isLocalPlayer(player)) {
-                        GameClient.receivePlayerTimeout(player.getOnlineID());
-                     }
-                  }
-               }
-            }
-
             vehicle.serverRemovedFromWorld = false;
             if (vehicle.interpolation != null) {
-               vehicle.interpolation.clearAll();
+               vehicle.interpolation.clear();
             }
          }
       }
@@ -323,12 +311,12 @@ public final class VehicleManager {
          }
 
          if (GameClient.client) {
-            if (vehicle.isNetPlayerAuthorization(Authorization.Local) || vehicle.isNetPlayerAuthorization(Authorization.LocalCollide)) {
-               vehicle.interpolation.clearAll();
+            if (vehicle.isNetPlayerAuthorization(BaseVehicle.Authorization.Local) || vehicle.isNetPlayerAuthorization(BaseVehicle.Authorization.LocalCollide)) {
+               vehicle.interpolation.clear();
                continue;
             }
          } else if (vehicle.isKeyboardControlled() || vehicle.getJoypad() != -1) {
-            vehicle.interpolation.clearAll();
+            vehicle.interpolation.clear();
             continue;
          }
 

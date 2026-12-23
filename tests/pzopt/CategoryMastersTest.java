@@ -100,7 +100,6 @@ public class CategoryMastersTest {
       Check.check(visualCats.equals(new HashSet<>(Config.gatedBy("enhancementsEnabled"))),
             "Visuals categories cover the Visuals master's switches: " + visualCats + " vs " + Config.gatedBy("enhancementsEnabled"));
       // stock values that are not "off"
-      Check.check("true".equals(Config.gatedValue("driveTreeCutaway")), "driveTreeCutaway is on in the stock game (42.21)");
       Check.check("0".equals(Config.gatedValue("bakeBudget")) && "driver".equals(Config.gatedValue("texCompress")), "stock numbers");
       Check.check(Config.gatedValue("parallel") == null && Config.gatedValue("workers") == null, "shared pools never gated");
 

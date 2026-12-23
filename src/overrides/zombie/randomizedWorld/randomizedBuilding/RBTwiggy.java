@@ -38,7 +38,7 @@ public final class RBTwiggy extends RandomizedBuildingBase {
       RoomDef room = def.getRoom("barcountertwiggy");
       ArrayList<IsoZombie> zeds = this.addZombies(def, 1, "Sir_Twiggy", 0, room);
       if (!zeds.isEmpty()) {
-         IsoZombie twiggy = zeds.getFirst();
+         IsoZombie twiggy = zeds.get(0);
          twiggy.getHumanVisual().setSkinTextureIndex(1);
          SurvivorDesc desc = twiggy.getDescriptor();
          if (desc != null) {

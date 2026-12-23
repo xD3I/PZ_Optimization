@@ -17,7 +17,6 @@ import java.nio.charset.CharsetEncoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.lwjgl.opengl.GL;
@@ -58,6 +57,8 @@ import zombie.core.profiling.PerformanceProfileFrameProbe;
 import zombie.core.profiling.PerformanceProfileProbe;
 import zombie.core.raknet.RakNetPeerInterface;
 import zombie.core.raknet.VoiceManager;
+import zombie.core.random.RandLua;
+import zombie.core.random.RandStandard;
 import zombie.core.skinnedmodel.ModelManager;
 import zombie.core.skinnedmodel.model.IsoObjectAnimations;
 import zombie.core.skinnedmodel.population.BeardStyles;
@@ -92,7 +93,6 @@ import zombie.gameStates.TermsOfServiceState;
 import zombie.globalObjects.SGlobalObjects;
 import zombie.input.GameKeyboard;
 import zombie.input.JoypadManager;
-import zombie.input.KeybindId;
 import zombie.input.Mouse;
 import zombie.input.JoypadManager.Joypad;
 import zombie.inventory.types.MapItem;
@@ -110,6 +110,7 @@ import zombie.iso.sprite.IsoCursor;
 import zombie.iso.sprite.IsoReticle;
 import zombie.iso.worldgen.WorldGenParams;
 import zombie.network.CoopMaster;
+import zombie.network.CustomizationManager;
 import zombie.network.GameClient;
 import zombie.network.GameServer;
 import zombie.pathfind.PolygonalMap2;
@@ -142,6 +143,7 @@ import zombie.vehicles.Clipper;
 import zombie.vehicles.VirtualVehicleManager;
 import zombie.world.moddata.GlobalModData;
 import zombie.worldMap.WorldMapImages;
+import zombie.worldMap.WorldMapJNI;
 import zombie.worldMap.WorldMapVisited;
 
 @UsedFromLua
@@ -209,6 +211,7 @@ public final class GameWindow {
          pzopt.ScriptDump.dumpItems(); // pzopt: equivalence check for itemParamSwitch
       }
 
+      CustomizationManager.getInstance().load();
       SpriteModelManager.getInstance().init();
       if (pzopt.Config.EARLY_MODELS && pzopt.Overrides.enabled()) {
          // pzopt: register the models and the 3,990 animation files now (enter() finds it created and skips), so
@@ -223,6 +226,8 @@ public final class GameWindow {
       OutfitManager.init();
       VoiceStyles.init();
       DoLoadingText("");
+      RandStandard.INSTANCE.init();
+      RandLua.INSTANCE.init();
       TexturePackPage.ignoreWorldItemTextures = false;
       TextureID.useCompression = TextureID.useCompressionOption;
       Mouse.initCustomCursor();
@@ -565,7 +570,7 @@ public final class GameWindow {
 
       WorldMapImages.checkLoadingQueue();
       fileSystem.updateAsyncTransactions();
-      if (GameKeyboard.isKeyPressed(KeybindId.TAKE_SCREENSHOT)) {
+      if (GameKeyboard.isKeyPressed("Take screenshot")) {
          Core.getInstance().TakeFullScreenshot(null);
       }
 
@@ -864,9 +869,16 @@ public final class GameWindow {
 
    /** pzopt: the tile-pack block of enter(), callable from initShared (earlyTilePacks). */
    private static void loadTilePacks() {
-      // pzopt: 42.22's enter() block (2x tiles only; Core.tileScale is a constant 2 since 42.22)
       int flags = TextureID.useCompression ? 4 : 0;
       flags |= 64;
+      if (!Core.getInstance().getOptionTexture2x()) { // pzopt: enter()'s 1x branch (the options are read before initShared)
+         LoadTexturePack("Tiles1x", flags);
+         LoadTexturePack("Overlays1x", flags);
+         LoadTexturePack("JumboTrees1x", flags);
+         LoadTexturePack("Tiles1x.floor", flags & -5);
+         setTexturePackLookup();
+         return;
+      }
       LoadTexturePack("Tiles2x", flags);
       LoadTexturePack("Overlays2x", flags);
       LoadTexturePack("JumboTrees2x", flags);
@@ -879,20 +891,31 @@ public final class GameWindow {
    }
 
    private static void enter() {
+      Core.tileScale = Core.getInstance().getOptionTexture2x() ? 2 : 1;
       IsoCamera.init();
       if (pzoptTilePacksLoaded) { // pzopt: earlyTilePacks, registered in initShared already
          setTexturePackLookup();
       } else {
       int flags = TextureID.useCompression ? 4 : 0;
       flags |= 64;
-      LoadTexturePack("Tiles2x", flags);
-      LoadTexturePack("Overlays2x", flags);
-      LoadTexturePack("JumboTrees2x", flags);
-      LoadTexturePack("JumboTreesBigs2x", flags);
-      LoadTexturePack("Tiles2x.floor", flags & -5);
-      LoadTexturePack("B42ChunkCaching2x", flags);
-      LoadTexturePack("B42ChunkCaching2x.floor", flags & -5);
-      LoadTexturePack("Clock2x", flags);
+      if (Core.tileScale == 1) {
+         LoadTexturePack("Tiles1x", flags);
+         LoadTexturePack("Overlays1x", flags);
+         LoadTexturePack("JumboTrees1x", flags);
+         LoadTexturePack("Tiles1x.floor", flags & -5);
+      }
+
+      if (Core.tileScale == 2) {
+         LoadTexturePack("Tiles2x", flags);
+         LoadTexturePack("Overlays2x", flags);
+         LoadTexturePack("JumboTrees2x", flags);
+         LoadTexturePack("JumboTreesBigs2x", flags);
+         LoadTexturePack("Tiles2x.floor", flags & -5);
+         LoadTexturePack("B42ChunkCaching2x", flags);
+         LoadTexturePack("B42ChunkCaching2x.floor", flags & -5);
+         LoadTexturePack("Clock2x", flags);
+      }
+
       setTexturePackLookup();
       } // pzopt: end of the stock tile-pack block
       Texture.getSharedTexture("animated_clock_01_0");
@@ -1065,7 +1088,7 @@ public final class GameWindow {
             pzopt.GtAb.end(pzopt.GtAb.S_X_POSTFRAME, pzoptPostT); // pzopt
 
             if (Core.debug) {
-               if (GameKeyboard.isKeyDown(KeybindId.TOGGLE_LUA_DEBUGGER)) {
+               if (GameKeyboard.isKeyDown("Toggle Lua Debugger")) {
                   if (!luaDebuggerKeyDown) {
                      UIManager.setShowLuaDebuggerOnError(true);
                      LuaManager.thread.step = true;
@@ -1076,7 +1099,7 @@ public final class GameWindow {
                   luaDebuggerKeyDown = false;
                }
 
-               if (GameKeyboard.isKeyPressed(KeybindId.TOGGLE_LUA_CONSOLE)) {
+               if (GameKeyboard.isKeyPressed("ToggleLuaConsole")) {
                   UIElement console = UIManager.getDebugConsole();
                   if (console != null) {
                      console.setVisible(!console.isVisible());
@@ -1175,11 +1198,6 @@ public final class GameWindow {
             MapCollisionData.instance.stop();
             AnimalPopulationManager.getInstance().stop();
             ZombiePopulationManager.instance.stop();
-         } catch (Exception ex) {
-            DebugType.General.printException(ex, LogSeverity.Error);
-         }
-
-         try {
             if (PathfindNative.useNativeCode) {
                PathfindNative.instance.stop();
             } else {
@@ -1238,7 +1256,7 @@ public final class GameWindow {
          }
       }
 
-      List<String> modIDs = ZomboidFileSystem.instance.getModIDs();
+      ArrayList<String> modIDs = ZomboidFileSystem.instance.getModIDs();
 
       for (int i = texturePacks.size() - 1; i >= 0; i--) {
          GameWindow.TexturePack texturePack = texturePacks.get(i);
@@ -1327,6 +1345,7 @@ public final class GameWindow {
       PZSQLUtils.init();
       Clipper.init();
       PathfindNative.init();
+      WorldMapJNI.init();
       String path = ZomboidFileSystem.instance.getCacheDir() + File.separator;
       File file = new File(path);
       if (!file.exists()) {
@@ -1384,7 +1403,9 @@ public final class GameWindow {
 
    public static void save(boolean bDoChars) throws IOException {
       if (!Core.getInstance().isNoSave()) {
-         if (IsoWorld.instance.currentCell != null && !Core.getInstance().isTutorial()) {
+         if (IsoWorld.instance.currentCell != null
+            && !"LastStand".equals(Core.getInstance().getGameMode())
+            && !"Tutorial".equals(Core.getInstance().getGameMode())) {
             if (GameClient.clientSave) {
                GameClient.clientSave = GameClient.client;
                MapItem.SaveWorldMap();
@@ -1397,8 +1418,8 @@ public final class GameWindow {
                   FileOutputStream fos = new FileOutputStream(outFile);
                   DataOutputStream output = new DataOutputStream(fos);
                ) {
-                  output.writeInt(253);
-                  WriteString(output, Core.gameMap());
+                  output.writeInt(249);
+                  WriteString(output, Core.gameMap);
                }
 
                outFile = ZomboidFileSystem.instance.getFileInCurrentSave("map_sand.bin");
@@ -1518,7 +1539,6 @@ public final class GameWindow {
       return sb.toString();
    }
 
-   @HiddenFromLua
    public static ByteBuffer getEncodedBytesUTF(String str) {
       return stringUTF.get().getEncodedBytes(str);
    }

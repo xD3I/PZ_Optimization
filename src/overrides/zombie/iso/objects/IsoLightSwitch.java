@@ -3,7 +3,6 @@ package zombie.iso.objects;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.List;
 import zombie.GameTime;
 import zombie.GameWindow;
 import zombie.SandboxOptions;
@@ -45,7 +44,6 @@ public class IsoLightSwitch extends IsoObject {
       pzopt.Overrides.onClassLoaded("zombie.iso.objects.IsoLightSwitch"); // pzopt
    }
 
-   public static final int DEFAULT_LIGHT_RADIUS = 8;
    public boolean activated;
    public final ArrayList<IsoLightSource> lights = new ArrayList<>();
    public boolean lightRoom;
@@ -108,35 +106,20 @@ public class IsoLightSwitch extends IsoObject {
          float r = Float.parseFloat(this.sprite.getProperties().get(IsoPropertyType.RED_LIGHT)) / 255.0F;
          float g = Float.parseFloat(this.sprite.getProperties().get(IsoPropertyType.GREEN_LIGHT)) / 255.0F;
          float b = Float.parseFloat(this.sprite.getProperties().get(IsoPropertyType.BLUE_LIGHT)) / 255.0F;
-         this.setPrimaryR(r);
-         this.setPrimaryG(g);
-         this.setPrimaryB(b);
          this.activated = false;
          this.setActive(true, true);
-         this.createLightSource();
+         int radius = 10;
+         if (this.sprite.getProperties().has(IsoPropertyType.LIGHT_RADIUS)
+            && Integer.parseInt(this.sprite.getProperties().get(IsoPropertyType.LIGHT_RADIUS)) > 0) {
+            radius = Integer.parseInt(this.sprite.getProperties().get(IsoPropertyType.LIGHT_RADIUS));
+         }
+
+         IsoLightSource l = new IsoLightSource(this.square.getX(), this.square.getY(), this.square.getZ(), r, g, b, radius);
+         l.active = this.activated;
+         l.hydroPowered = true;
+         l.switches.add(this);
+         this.lights.add(l);
       }
-   }
-
-   public void createLightSource() {
-      this.createLightSource(this.primaryR, this.primaryG, this.primaryB);
-   }
-
-   public void createLightSource(float r, float g, float b) {
-      if (!this.lights.isEmpty()) {
-         this.lights.clear();
-      }
-
-      int radius = 8;
-      if (this.sprite.getProperties().has(IsoPropertyType.LIGHT_RADIUS) && Integer.parseInt(this.sprite.getProperties().get(IsoPropertyType.LIGHT_RADIUS)) > 0) {
-         radius = Integer.parseInt(this.sprite.getProperties().get(IsoPropertyType.LIGHT_RADIUS));
-      }
-
-      IsoLightSource l = new IsoLightSource(this.getXi(), this.getYi(), this.getZi(), r, g, b, radius);
-      l.active = this.activated;
-      l.wasActive = l.active;
-      l.hydroPowered = true;
-      l.switches.add(this);
-      this.lights.add(l);
    }
 
    public boolean getCanBeModified() {
@@ -283,7 +266,7 @@ public class IsoLightSwitch extends IsoObject {
    }
 
    private IsoLightSource getPrimaryLight() {
-      return this.lights.isEmpty() ? null : this.lights.getFirst();
+      return !this.lights.isEmpty() ? this.lights.get(0) : null;
    }
 
    public float getPrimaryR() {
@@ -378,7 +361,18 @@ public class IsoLightSwitch extends IsoObject {
                }
             }
 
-            this.createLightSource(r, g, b);
+            int radius = 8;
+            if (this.sprite.getProperties().has(IsoPropertyType.LIGHT_RADIUS)
+               && Integer.parseInt(this.sprite.getProperties().get(IsoPropertyType.LIGHT_RADIUS)) > 0) {
+               radius = Integer.parseInt(this.sprite.getProperties().get(IsoPropertyType.LIGHT_RADIUS));
+            }
+
+            IsoLightSource l = new IsoLightSource(this.getXi(), this.getYi(), this.getZi(), r, g, b, radius);
+            l.active = this.activated;
+            l.wasActive = l.active;
+            l.hydroPowered = true;
+            l.switches.add(this);
+            this.lights.add(l);
          }
       }
    }
@@ -502,11 +496,11 @@ public class IsoLightSwitch extends IsoObject {
    }
 
    private boolean hasFasciaAdjacentToBuildingSquare(IsoGridSquare square) {
-      List<IsoObject> objects = square.getObjects();
-      int size = objects.size();
+      IsoObject[] objects = square.getObjects().getElements();
+      int i = 0;
 
-      for (int i = 0; i < size; i++) {
-         IsoObject object = objects.get(i);
+      for (int n = square.getObjects().size(); i < n; i++) {
+         IsoObject object = objects[i];
          if (object.isFascia()) {
             IsoGridSquare square1 = object.getFasciaAttachedSquare();
             return this.isBuildingSquare(square1);
@@ -648,7 +642,6 @@ public class IsoLightSwitch extends IsoObject {
       b.putByte(this.square.getObjects().indexOf(this));
       b.putBoolean(true);
       b.putBoolean(this.activated);
-      b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
    }
 
    public void syncIsoObject(boolean bRemote, byte val, UdpConnection source, ByteBufferReader bb) {
@@ -688,7 +681,6 @@ public class IsoLightSwitch extends IsoObject {
 
                   b.putBoolean(true);
                   b.putBoolean(this.activated);
-                  b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
                   PacketType.SyncIsoObject.send(connection);
                }
             }
@@ -945,9 +937,5 @@ public class IsoLightSwitch extends IsoObject {
          return false;
       }
    }
-
-   public boolean pzoptBr481p_canSwitchLight() { // pzopt: B481, only the mains light needs the electricity question; one on batteries by its own flags
-      return this.bulbItem != null && (this.useBattery ? this.canBeModified && this.hasBattery && this.power > 0.0F : this.hasElectricityAround()); // pzopt
-   } // pzopt
 
 }

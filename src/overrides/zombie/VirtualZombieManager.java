@@ -221,70 +221,15 @@ public final class VirtualZombieManager {
    }
 
    public IsoZombie createRealZombieAlways(IsoDirections dir, boolean bDead) {
-      return this.createRealZombieAlways(dir, bDead, 0, 0);
+      return this.createRealZombieAlways(dir, bDead, 0);
    }
 
-   public IsoZombie createRealZombieAlways(int descriptorId, IsoDirections dir, boolean bDead, int persistentId) {
+   public IsoZombie createRealZombieAlways(int descriptorId, IsoDirections dir, boolean bDead) {
       int outfitID = PersistentOutfits.instance.getOutfit(descriptorId);
-      return this.createRealZombieAlways(dir, bDead, outfitID, persistentId);
+      return this.createRealZombieAlways(dir, bDead, outfitID);
    }
 
-   public IsoZombie createRealZombieAlways(IsoDirections dir, boolean bDead, int outfitID, int persistentId) {
-      IsoZombie zombie = this.createZombieOutsideWorld(dir, bDead, outfitID);
-      if (zombie == null) {
-         return null;
-      }
-
-      if (bDead) {
-         zombie.DoZombieInventory();
-         new IsoDeadBody(zombie, true);
-         return zombie;
-      }
-
-      LuaEventManager.triggerEvent("OnZombieCreate", zombie);
-      synchronized (IsoWorld.instance.currentCell.getZombieList()) {
-         zombie.getEmitter().register();
-         IsoWorld.instance.currentCell.getZombieList().add(zombie);
-         if (GameClient.client) {
-            zombie.remote = true;
-         }
-
-         if (GameServer.server) {
-            zombie.onlineId = ServerMap.instance.getUniqueZombieId();
-            if (zombie.onlineId == -1) {
-               IsoWorld.instance.currentCell.getZombieList().remove(zombie);
-               IsoWorld.instance.currentCell.getObjectList().remove(zombie);
-               this.reusedThisFrame.add(zombie);
-               return null;
-            }
-
-            ServerMap.instance.zombieMap.put(zombie.onlineId, zombie);
-         }
-
-         zombie.persistentId = ZombiePopulationManager.registerZombie(zombie, persistentId);
-         this.trySpawnBuildingKey(zombie);
-         return zombie;
-      }
-   }
-
-   public IsoZombie createCorpseZombie(IsoDirections dir) {
-      IsoZombie zombie = this.createZombieOutsideWorld(dir, true, 0);
-      if (zombie == null) {
-         return null;
-      }
-
-      this.trySpawnBuildingKey(zombie);
-      return zombie;
-   }
-
-   private void trySpawnBuildingKey(IsoZombie zombie) {
-      int roll = Math.min(Rand.Next(100), Rand.Next(100));
-      if (roll < this.getKeySpawnChanceD100()) {
-         this.checkAndSpawnZombieForBuildingKey(zombie);
-      }
-   }
-
-   private IsoZombie createZombieOutsideWorld(IsoDirections dir, boolean bDead, int outfitID) {
+   public IsoZombie createRealZombieAlways(IsoDirections dir, boolean bDead, int outfitID) {
       if (!SystemDisabler.doZombieCreation) {
          return null;
       }
@@ -338,7 +283,11 @@ public final class VirtualZombieManager {
             zombie.setStateMachineLocked(false);
             zombie.setDoRender(true);
             zombie.clearDiedBody();
-            zombie.setDirectionAngle(Rand.Next(360));
+            Vector2 temp = zombie.getForwardIsoDirection().ToVector();
+            temp.x = temp.x + (Rand.Next(200) / 100.0F - 0.5F);
+            temp.y = temp.y + (Rand.Next(200) / 100.0F - 0.5F);
+            temp.normalize();
+            zombie.setForwardDirection(temp);
             IsoWorld.instance.currentCell.getObjectList().add(zombie);
             zombie.walkVariant = "ZombieWalk";
             zombie.speedType = -1;
@@ -374,7 +323,6 @@ public final class VirtualZombieManager {
             zombie.getAnimationPlayer().resetBoneModelTransforms();
          }
 
-         zombie.persistentId = 0;
          zombie.setForwardIsoDirection(dir);
          zombie.getInventory().setExplored(false);
          if (bDead) {
@@ -424,9 +372,38 @@ public final class VirtualZombieManager {
             zombie.setForwardDirection(zombie.getForwardIsoDirection().ToVector());
             zombie.setFakeDead(false);
             zombie.setHealth(0.0F);
+            zombie.DoZombieInventory();
+            new IsoDeadBody(zombie, true);
+            return zombie;
          }
 
-         return zombie;
+         LuaEventManager.triggerEvent("OnZombieCreate", zombie);
+         synchronized (IsoWorld.instance.currentCell.getZombieList()) {
+            zombie.getEmitter().register();
+            IsoWorld.instance.currentCell.getZombieList().add(zombie);
+            if (GameClient.client) {
+               zombie.remote = true;
+            }
+
+            if (GameServer.server) {
+               zombie.onlineId = ServerMap.instance.getUniqueZombieId();
+               if (zombie.onlineId == -1) {
+                  IsoWorld.instance.currentCell.getZombieList().remove(zombie);
+                  IsoWorld.instance.currentCell.getObjectList().remove(zombie);
+                  this.reusedThisFrame.add(zombie);
+                  return null;
+               }
+
+               ServerMap.instance.zombieMap.put(zombie.onlineId, zombie);
+            }
+
+            int roll = Math.min(Rand.Next(100), Rand.Next(100));
+            if (roll < this.getKeySpawnChanceD100()) {
+               this.checkAndSpawnZombieForBuildingKey(zombie);
+            }
+
+            return zombie;
+         }
       } else {
          return null;
       }
@@ -518,7 +495,10 @@ public final class VirtualZombieManager {
 
    public boolean shouldSpawnZombiesOnLevel(int level) {
       if (GameServer.server) {
-         for (IsoPlayer player : GameServer.getPlayers()) {
+         ArrayList<IsoPlayer> players = GameServer.getPlayers();
+
+         for (int i = 0; i < players.size(); i++) {
+            IsoPlayer player = players.get(i);
             if (PZMath.abs(level - PZMath.fastfloor(player.getZ())) <= 1) {
                return true;
             }
@@ -530,8 +510,9 @@ public final class VirtualZombieManager {
             return false;
          }
 
-         for (IsoPlayer player : IsoPlayer.getPlayers()) {
-            if (PZMath.abs(level - PZMath.fastfloor(player.getZ())) <= 1) {
+         for (int playerIndex = 0; playerIndex < IsoPlayer.numPlayers; playerIndex++) {
+            IsoPlayer player = IsoPlayer.players[playerIndex];
+            if (player != null && PZMath.abs(level - PZMath.fastfloor(player.getZ())) <= 1) {
                return true;
             }
          }
@@ -546,7 +527,7 @@ public final class VirtualZombieManager {
 
    public ArrayList<IsoZombie> addZombiesToMap(int nSize, RoomDef room, boolean bAllowDead) {
       ArrayList<IsoZombie> result = new ArrayList<>();
-      if (Core.getInstance().isTutorial()) {
+      if ("Tutorial".equals(Core.gameMode)) {
          return result;
       }
 
@@ -820,6 +801,10 @@ public final class VirtualZombieManager {
       }
 
       if (GameClient.client) {
+         return 0;
+      }
+
+      if (Core.lastStand) {
          return 0;
       }
 

@@ -37,7 +37,7 @@ final class FmodRig {
    /** Whether the game's Linux libraries are there. */
    static boolean available(File game) {
       return System.getProperty("os.name").startsWith("Linux") && new File(game, "natives/libfmodintegration64.so").isFile()
-         && new File(game, "media/sound/banks/ZomboidSound.bank").isFile();
+         && new File(game, "media/sound/banks/Desktop/ZomboidSound.bank").isFile();
    }
 
    static void start() throws Throwable {
@@ -53,7 +53,7 @@ final class FmodRig {
       check(r == 0, "FMOD output: no sound (" + r + ")");
       check(javafmod.FMOD_System_Init(1024, 0L, 0x20300L) == 0, "FMOD init");
       for (String bank : new String[]{"ZomboidSound.strings", "ZomboidSound", "ZomboidSoundMP"}) {
-         javafmod.FMOD_Studio_System_LoadBankFile(new File("media/sound/banks/" + bank + ".bank").getAbsolutePath());
+         javafmod.FMOD_Studio_System_LoadBankFile(new File("media/sound/banks/Desktop/" + bank + ".bank").getAbsolutePath());
       }
       for (String step : new String[]{"initGlobalParameters", "initEvents"}) {
          Method m = FMODManager.class.getDeclaredMethod(step);

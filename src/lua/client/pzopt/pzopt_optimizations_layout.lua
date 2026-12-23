@@ -15,7 +15,7 @@ PzoptSettingsLayout = {
           cats = {
             { id = "smooth", master = "catSmoothEnabled", title = "Smoothness and pacing", blurb = "Even frame delivery, variable refresh and input latency.",
               subs = {
-                { title = "Frame pacing", keys = { "presentPacing", "frameQueue", "frameQueueGpu", "frameQueueMinPct", "frameQueueMaxPct", "frameQueueFixedMinFps", "frameQueueLowCapMinPct", "frameQueueLowCapCalmMs", "frameQueueLowCapDecayPct", "frameQueueLowCapMarginPct", "limiterSleep", "focusEvents", "frameClockSmooth", "borderlessFullscreen" } },
+                { title = "Frame pacing", keys = { "presentPacing", "frameQueue", "frameQueueGpu", "frameQueueMinPct", "frameQueueMaxPct", "frameQueueFixedMinFps", "frameQueueLowCapMinPct", "frameQueueLowCapCalmMs", "frameQueueLowCapDecayPct", "frameQueueLowCapMarginPct", "limiterSleep", "frameClockSmooth", "borderlessFullscreen" } },
                 { title = "Variable refresh", keys = { "vrr", "vrrCap", "macGlCore", "macGlTimerQueries", "macPresent" } },
                 { title = "Input latency", keys = { "inputLatch", "keyboardFresh", "reflexSleep", "reflexBoost", "reflexCapFps",
                     "vblankLock", "gpuMaxFrames", "frameStartGate", "vsyncAdaptive", "cursorLatch", "aimHoldMs" } },
@@ -35,7 +35,7 @@ PzoptSettingsLayout = {
                 -- pzopt: mc-gen (2026-12-05)
                 { title = "New areas (first visit)", keys = { "genSkipLater", "genNoiseMemo", "genNoiseGpu", "genNoiseAheadCpu", "genRegexCache", "genFastSimplex" } },
                 { title = "Render distance", keys = { "chunkGridWidth", "chunkGridFollowView" } },
-                { title = "Trees while driving", keys = { "driveTreeCutaway", "treeRebakeLazy", "treeRebakeLingerMs",
+                { title = "Trees while driving", keys = { "treeRebakeLazy", "treeRebakeLingerMs",
                     "treeCutawayReach", "treeCutawayReachPx", "treeBakeMaxChunksPerSec" } },
               } },
             { id = "world", master = "catWorldEnabled", title = "World drawing", blurb = "What the chunk pictures hold and how many are drawn in a frame.",
@@ -63,7 +63,7 @@ PzoptSettingsLayout = {
               } },
             { id = "weather", master = "catWeatherEnabled", title = "Lighting, cutaways and weather", blurb = "Light refreshes, see-through walls and roofs, fog, rain and puddles.",
               subs = {
-                { title = "Lighting", keys = { "lightInfoChunkGate", "lightInfoOncePerFrame", "lightSwitchCheckFrames", "visBlurReduce", "visConeFast", "visConeCull", "visConeTiles",
+                { title = "Lighting", keys = { "lightInfoChunkGate", "lightInfoOncePerFrame", "lightSwitchCheckFrames", "visBlurReduce", "visConeFast", "visConeTiles",
                     "lightingBudget", "lightingFlush", "lightingRebakeBudget", "lightingRebakeMaxFrames", "lightingRebakeMs",
                     "lightingStrongDelta", "lightingStrongBudget", "lightingStrongFrameMs", "lightingGlobalDeltaPct", "losLightPrefetch",
                     "lightingRelitFarBudget", "lightingRelitNearChunks", "checkLightsSet", "fireLampShare" } },
@@ -82,7 +82,7 @@ PzoptSettingsLayout = {
                     "entityUpdateParallel", "fireIgniteGuard", "entityUpdatePipeline", "entityUpdatePlayerFirst", "entityUpdateMoreStates", "postupdateParallel",
                     "postupdateFuse", "postupdateClean", "postupdateEligibleOnWorker", "postupdateVehicleOnWorker", "randPerWorker", "playerLosParallel", "schedulerFillParallel" } },
                 { title = "Cheaper checks", keys = { "playerLosFast", "ecsLookupFast", "lookupMemo", "actionConditionFast", "zombieCullSortFast", "vehicleCull", "nearVehicleGrid",
-                    "zombieSpotFast", "zombieAtlasFast", "renderLastFast", "separateFast", "edgeTestFast", "separateEdgeCache", "postupdateNoopSkip", "luaSilentSkip", "luaSilentCombined", "animalLosSnapshot", "animalLosSnapshotExact", "profilerOffSkip", "unseenNoDraw", "zombieCameraCull", "zombieCameraCullBudget", "zombieCameraCullMarginPx", "unseenNoBones", "ragdollGate", "bodyModelCache", "sleepCheckMemo", "stateParamMemo",
+                    "zombieSpotFast", "zombieAtlasFast", "renderLastFast", "separateFast", "separateEdgeCache", "postupdateNoopSkip", "luaSilentSkip", "luaSilentCombined", "animalLosSnapshot", "animalLosSnapshotExact", "profilerOffSkip", "unseenNoDraw", "zombieCameraCull", "zombieCameraCullBudget", "zombieCameraCullMarginPx", "unseenNoBones", "ragdollGate", "bodyModelCache", "sleepCheckMemo", "stateParamMemo",
                     "actionGroupCache", "boneIndexCache", "lazyPose", "modelLockPerInstance", "poolStatsBatched", "actionSnapshotFilter",
                     "emitterParamSkip", "profilerThreadMemo" } },
                 { title = "Mod scripts on every zombie", keys = { "luaZombieLod", "luaZombieBudgetUs", "luaZombieMaxGapMs", "luaZombieHz", "luaZombieLodNear",
@@ -106,9 +106,9 @@ PzoptSettingsLayout = {
                     "dsKeyBindings", "dsScriptBucket", "dsObjectPools", "dsMatrixStacks", "dsStreamPools", "dsKeyframes", "dsStateParams",
                     "dsTileProperties", "dsSharedTextures", "dsActionTags", "dsActionEvents", "dsAnimEvents", "dsTracks", "dsAnimNodes",
                     "dsSharedChunks", "dsMetaRooms", "dsModules", "dsSeparateWalk", "dsScriptNames", "dsLookupMemo", "dsListeners",
-                    "dsSquareObjects", "dsChunkSounds", "dsStaticNames", "dsReplay", "dsBoneMaps", "dsMoodles", "dsRagdollSquares",
+                    "dsChunkSounds", "dsStaticNames", "dsReplay", "dsBoneMaps", "dsMoodles", "dsRagdollSquares",
                     "dsSorts", "dsSubModels", "dsLampWalk" } },
-                { title = "Faster loops and conditions", keys = { "loops", "branches" } },
+                { title = "Faster loops and conditions", keys = { "loops" } },
               } },
             { id = "load", master = "catLoadEnabled", title = "Boot and loading", blurb = "From launch to the menu, and from Continue to the world.",
               subs = {
@@ -300,7 +300,7 @@ PzoptSettingsLayout = {
         zombieRateFloorHz = "zombieRateFloor", zombieSeparateScale = "", luaJitContain = "luaJit",
         ferriteKeyframeShare = "", ferriteSlotKeys = "", allocStreams = "", allocBoxing = "", allocStrings = "", allocScratch = "",
         allocItemWeight = "", allocOwn = "",
-        focusEvents = "", governor = "", governorFps = "governor", floorDecalsDry = "floorDecalsPerFrame",
+        governor = "", governorFps = "governor", floorDecalsDry = "floorDecalsPerFrame",
         exactFramebuffers = "", emptyLevelSkip = "", fireLampShare = "", fireIgniteGuard = "entityUpdateParallel",
         bootSpecsAsync = "", bootParseAsync = "", worldExitClean = "",
         -- merge-all (2026-12-18): every container family its own setting beside "Faster containers (all)" (an or, not a modifier)
@@ -310,9 +310,9 @@ PzoptSettingsLayout = {
         dsChunkLists = "", dsShaderById = "", dsKeyBindings = "", dsScriptBucket = "", dsObjectPools = "", dsMatrixStacks = "",
         dsStreamPools = "", dsKeyframes = "", dsStateParams = "", dsTileProperties = "", dsSharedTextures = "", dsActionTags = "",
         dsActionEvents = "", dsAnimEvents = "", dsTracks = "", dsAnimNodes = "", dsSharedChunks = "", dsMetaRooms = "", dsModules = "",
-        dsSeparateWalk = "", dsScriptNames = "", dsLookupMemo = "", dsListeners = "", dsSquareObjects = "", dsChunkSounds = "",
+        dsSeparateWalk = "", dsScriptNames = "", dsLookupMemo = "", dsListeners = "", dsChunkSounds = "",
         dsStaticNames = "", dsReplay = "", dsBoneMaps = "", dsMoodles = "", dsRagdollSquares = "", dsSorts = "", dsSubModels = "",
-        dsLampWalk = "", loops = "", branches = "",
+        dsLampWalk = "", loops = "",
     },
     -- (2026-12-06, maintainer: never a switch in a value; a value that also switches the setting on is split into the switch
     -- and its value) every number whose 0 (or "") means off is listed here: tests/lua/setting-leaves.lua fails on a choice
@@ -397,7 +397,7 @@ PzoptSettingsLayout = {
     },
 
     simple = { "presentPacing", "frameQueue", "vrr", "vrrCap", "inputLatch", "reflexSleep", "cursorLatch", "vehicleSmooth", "driveLookSmooth", "vehicleLightHold",
-        "chunkGridWidth", "parallel", "driveTreeCutaway", "treesInChunkTexture", "windowsInChunkTexture", "bakeScheduler", "zoomRetain",
+        "chunkGridWidth", "parallel", "treesInChunkTexture", "windowsInChunkTexture", "bakeScheduler", "zoomRetain",
         "zoomEase", "persistentVbo", "bloodBake", "lightInfoChunkGate", "cutawayFast", "roofHideDebounceFrames", "fogPass", "rainTiles",
         "puddleCache", "animBonesParallel", "actionEvalParallel", "charDrawPrep", "zombieLodDynamic", "playerLosFast", "noLoadingScreen",
         "resumeShot", "centerFirstLoad", "aotCache", "texCompress", "uiRetained", "mapStreetCache", "luaSkipEmpty", "corePlacement",
@@ -426,7 +426,7 @@ PzoptSettingsLayout = {
         "dsTileProps", "dsLuaFunction", "dsOwn", "dsChunkLists", "dsShaderById", "dsKeyBindings", "dsScriptBucket", "dsObjectPools",
         "dsMatrixStacks", "dsStreamPools", "dsKeyframes", "dsStateParams", "dsTileProperties", "dsSharedTextures", "dsActionTags",
         "dsActionEvents", "dsAnimEvents", "dsTracks", "dsAnimNodes", "dsSharedChunks", "dsMetaRooms", "dsModules", "dsSeparateWalk",
-        "dsScriptNames", "dsLookupMemo", "dsListeners", "dsSquareObjects", "dsChunkSounds", "dsStaticNames", "dsReplay", "dsBoneMaps",
+        "dsScriptNames", "dsLookupMemo", "dsListeners", "dsChunkSounds", "dsStaticNames", "dsReplay", "dsBoneMaps",
         "dsMoodles", "dsRagdollSquares", "dsSorts", "dsSubModels", "dsLampWalk" },
     expertPatterns = { "Budget$", "MaxFrames$", "Ms$", "Frames$", "Threads$", "Divisor$", "Hz$", "Kb$", "Mb$", "Slots$", "Delta$",
         "Interval", "Px$", "Steps$", "Tiles$", "Sec$", "Spread$", "PerSec$", "Min3d$", "MinBlend$", "UncappedFps$", "^dev" },

@@ -66,12 +66,12 @@ class ChunkUpdateTask implements IPathfindTask {
                IsoGridSquare sq = pzoptLevel != null ? pzoptLevel[y << 3 | x] : chunk.getGridSquare(x, y, z); // pzopt: loops=E6
                if (pzoptLevel != null && pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_E6, sq == chunk.getGridSquare(x, y, z)); // pzopt: devLoopCheck
                if (sq == null) {
-                  this.bb.putLong(0L);
+                  this.bb.putInt(0);
                   this.bb.putShort((short)0);
                } else {
-                  long bits = SquareUpdateTask.getBits(sq);
+                  int bits = SquareUpdateTask.getBits(sq);
                   short cost = SquareUpdateTask.getCost(sq);
-                  this.bb.putLong(bits);
+                  this.bb.putInt(bits);
                   this.bb.putShort(cost);
                   IsoDirections slopeDir = sq.getSlopedSurfaceDirection();
                   if (slopeDir != null) {

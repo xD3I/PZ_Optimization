@@ -1,6 +1,5 @@
 package zombie.iso.objects;
 
-import java.awt.Rectangle;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -15,6 +14,8 @@ import zombie.audio.parameters.ParameterMeleeHitSurface.Material;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
 import zombie.characters.IsoGameCharacter.Location;
+import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.ShaderHelper;
 import zombie.core.SpriteRenderer;
 import zombie.core.math.PZMath;
@@ -41,11 +42,11 @@ import zombie.iso.IsoTreeJumbo;
 import zombie.iso.IsoUtils;
 import zombie.iso.IsoWorld;
 import zombie.iso.LosUtil;
-import zombie.iso.Vector2;
 import zombie.iso.IsoTreeJumbo.TreeDescription;
 import zombie.iso.SpriteDetails.IsoFlagType;
 import zombie.iso.SpriteDetails.IsoObjectType;
 import zombie.iso.fboRenderChunk.FBORenderCell;
+import zombie.iso.fboRenderChunk.FBORenderChunk;
 import zombie.iso.fboRenderChunk.FBORenderLevels;
 import zombie.iso.fboRenderChunk.FBORenderObjectHighlight;
 import zombie.iso.fboRenderChunk.FBORenderTrees;
@@ -76,16 +77,7 @@ public class IsoTree extends IsoObject implements IHasHealth {
    public static final int SIZE_JUMBO_L = 6;
    public static final int SIZE_JUMBO_XL = 7;
    public static final int SIZE_JUMBO_XXL = 8;
-   public static final int WIDTH_JUMBO_XXL = 8;
    public static final int MAX_SIZE = 8;
-   private static final float TREE_MIN_ALPHA_INSIDE = 0.05F;
-   private static final float TREE_MIN_ALPHA_OUTSIDE = 0.05F;
-   private static final float ROOM_APPROACH_RADIUS = 9.0F;
-   private static final float ROOM_INSIDE_RADIUS = 24.0F;
-   private static final float FOV_FRONT = 30.0F;
-   private static final float FOV_SIDE = 100.0F;
-   private static final float DIST_FRONT = 64.0F;
-   private static final float DIST_SIDE = 22.0F;
    private int logYield = 1;
    private int damage = 500;
    public int size = 4;
@@ -281,63 +273,23 @@ public class IsoTree extends IsoObject implements IHasHealth {
          }
       } else {
          int playerIndex = IsoCamera.frameState.playerIndex;
-         IsoPlayer player = IsoPlayer.getPlayer(playerIndex);
          boolean mainTreeCanSee = this.square.lighting[playerIndex].bCanSee();
          int cutaway = mainTreeCanSee ? 1 : 0;
          cutaway += this.countObscuredSeenSquaresOriginal(playerIndex, false);
          boolean transparent = this.sprite.name != null
             && this.sprite.name.contains("XL")
-            && ((mainTreeCanSee || cutaway >= 4) && player.isAnyAimKeyDown() || this.isPlayerInsideARoom(player) || this.isPlayerCloseToARoom(player));
-         if (this.sprite.name != null && this.sprite.name.contains("XL") && player.getVehicle() != null) {
-            float distance = (x - player.getX()) * (x - player.getX()) + (y - player.getY()) * (y - player.getY());
-            Vector2 carSpeed = player.calcCarSpeedVector();
-            Vector2 carForward = player.calcCarForwardVector();
-            float angle;
-            if (carSpeed.getLength() > 1.0F && carForward.dot(carSpeed) < 0.0F) {
-               angle = player.getForwardDirection().angleBetween(new Vector2(player.getX() - x, player.getY() - y));
-            } else {
-               angle = player.getForwardDirection().angleBetween(new Vector2(x - player.getX(), y - player.getY()));
-            }
-
-            float fovSide = (float)Math.toRadians(100.0);
-            float fovFront = (float)Math.toRadians(30.0);
-            if (distance < 484.0F && angle <= fovSide || distance < 4096.0F && angle <= fovFront) {
-               transparent = true;
-            }
+            && (mainTreeCanSee || cutaway >= 4)
+            && IsoPlayer.getPlayer(playerIndex).isAnyAimKeyDown();
+         this.render(x, y, z, col, bDoAttached, playerIndex, transparent);
+         if (!PerformanceSettings.fboRenderChunk) {
+            this.checkChopTreeIndicator();
          }
 
-         this.render(x, y, z, col, bDoAttached, playerIndex, transparent);
-         this.checkChopTreeIndicator();
          if (DebugOptions.instance.renderTreeSeen.getValue()) {
             LineDrawer.addRect(x + 0.1F, y + 0.1F, z, 0.8F, 0.8F, 0.0F, this.square.lighting[playerIndex].bCanSee() ? 1.0F : 0.0F, 0.0F);
             this.countObscuredSeenSquaresOriginal(playerIndex, true);
          }
       }
-   }
-
-   private boolean isPlayerCloseToARoom(IsoPlayer player) {
-      return player.numNearbyBuildingsRooms != 0.0F && !player.isInARoom() ? this.isWithinDistanceSquared(9.0F) : false;
-   }
-
-   private boolean isPlayerInsideARoom(IsoPlayer player) {
-      if (player.isInARoom() && player.getSquare().getRoom() != null) {
-         Rectangle bounds = player.getSquare().getRoom().getRectsBounds();
-         return !(this.square.x < bounds.getX()) && !(this.square.y < bounds.getY())
-            ? this.square.x <= bounds.getX() + bounds.getWidth() + 8.0 && this.square.y <= bounds.getY() + bounds.getHeight() + 8.0
-               || this.isWithinDistanceSquared(24.0F)
-            : false;
-      } else {
-         return false;
-      }
-   }
-
-   private boolean isWithinDistanceSquared(float distance) {
-      float distanceSquared = distance * distance;
-      return !(
-         (this.square.x - IsoCamera.frameState.camCharacterX) * (this.square.x - IsoCamera.frameState.camCharacterX)
-               + (this.square.y - IsoCamera.frameState.camCharacterY) * (this.square.y - IsoCamera.frameState.camCharacterY)
-            > distanceSquared
-      );
    }
 
    private int countObscuredSeenSquaresOriginal(int playerIndex, boolean debugRender) {
@@ -395,15 +347,13 @@ public class IsoTree extends IsoObject implements IHasHealth {
    }
 
    private void render(float x, float y, float z, ColorInfo col, boolean bDoAttached, int playerIndex, boolean transparent) {
-      boolean bUseStencil = (this.renderFlag || this.fadeAlpha < this.getTargetAlpha(playerIndex)) && FBORenderCell.instance.renderTranslucentOnly;
-      if (FBORenderTrees.current != null) {
+      boolean bUseStencil = (this.renderFlag || this.fadeAlpha < this.getTargetAlpha(playerIndex))
+         && (!PerformanceSettings.fboRenderChunk || FBORenderCell.instance.renderTranslucentOnly);
+      if (PerformanceSettings.fboRenderChunk && FBORenderTrees.current != null) {
          FBORenderTrees renderTrees = FBORenderTrees.current;
-         IsoPlayer player = IsoPlayer.getPlayer(playerIndex);
-         float alphaStep = player != null && player.getVehicle() != null
-            ? 0.089999996F * GameTime.getInstance().getThirtyFPSMultiplier()
-            : 0.044999998F * GameTime.getInstance().getThirtyFPSMultiplier();
+         float alphaStep = 0.044999998F * GameTime.getInstance().getThirtyFPSMultiplier();
          boolean bPlayerInside = IsoCamera.frameState.camCharacterSquare != null && !IsoCamera.frameState.camCharacterSquare.has(IsoFlagType.exterior);
-         float minAlpha = DebugOptions.instance.terrain.renderTiles.forceFullAlpha.getValue() ? 1.0F : (bPlayerInside ? 0.05F : 0.05F);
+         float minAlpha = DebugOptions.instance.terrain.renderTiles.forceFullAlpha.getValue() ? 1.0F : (bPlayerInside ? 0.05F : 0.15F);
          if (bUseStencil) {
             if (this.renderFlag && this.fadeAlpha > minAlpha) {
                this.fadeAlpha -= alphaStep;
@@ -439,7 +389,7 @@ public class IsoTree extends IsoObject implements IHasHealth {
          if (transparent && this.cutawayAlpha != 1.0F && IsoTreeJumbo.Jumbos.get(this.sprite.name) != null) {
             TreeDescription treeDescription = IsoTreeJumbo.Jumbos.get(this.sprite.name);
             TreeDescription attachedDescription = this.attachedAnimSprite != null && !this.attachedAnimSprite.isEmpty()
-               ? IsoTreeJumbo.Jumbos.get(this.attachedAnimSprite.getFirst().parentSprite.name)
+               ? IsoTreeJumbo.Jumbos.get(this.attachedAnimSprite.get(0).parentSprite.name)
                : null;
             Texture trunk = IsoSpriteManager.instance.getSprite(treeDescription.trunk()).getTextureForCurrentFrame(this.getDir(), this);
             Texture treetop = IsoSpriteManager.instance.getSprite(treeDescription.treetop()).getTextureForCurrentFrame(this.getDir(), this);
@@ -472,7 +422,7 @@ public class IsoTree extends IsoObject implements IHasHealth {
             Texture baseTexture = this.getSprite().getTextureForCurrentFrame(this.getDir(), this);
             Texture foliageTexture = null;
             if (this.attachedAnimSprite != null && !this.attachedAnimSprite.isEmpty()) {
-               IsoSpriteInstance spriteInstance = this.attachedAnimSprite.getFirst();
+               IsoSpriteInstance spriteInstance = this.attachedAnimSprite.get(0);
                foliageTexture = spriteInstance.parentSprite.getTextureForCurrentFrame(this.getDir(), this);
             }
 
@@ -493,8 +443,6 @@ public class IsoTree extends IsoObject implements IHasHealth {
                this.cutawayAlpha
             );
          }
-
-         this.updateRenderInfoForObjectPicker(x, y, z, col);
       } else if (bUseStencil) {
          IndieGL.enableStencilTest();
          IndieGL.glBlendFunc(770, 771);
@@ -543,18 +491,18 @@ public class IsoTree extends IsoObject implements IHasHealth {
    private void renderInner(float x, float y, float z, ColorInfo col, boolean bDoAttached, boolean bShader) {
       float loffsetX = this.offsetX;
       float loffsetY = this.offsetY;
-      this.offsetX = 64.0F;
-      this.offsetY = 192.0F;
+      this.offsetX = FBORenderChunk.FLOOR_WIDTH / 2.0F;
+      this.offsetY = FBORenderChunk.PIXELS_PER_LEVEL;
       if (this.sprite != null && this.sprite.name != null) {
          if (this.sprite.name.contains("JUMBOXXL")) {
-            this.offsetX = 448.0F;
-            this.offsetY = 960.0F;
+            this.offsetX = FBORenderChunk.JUMBO_XXL_WIDTH / 2.0F;
+            this.offsetY = FBORenderChunk.JUMBO_XXL_HEIGHT - FBORenderChunk.FLOOR_HEIGHT;
          } else if (this.sprite.name.contains("JUMBOXL")) {
-            this.offsetX = 320.0F;
-            this.offsetY = 704.0F;
+            this.offsetX = FBORenderChunk.JUMBO_XL_WIDTH / 2.0F;
+            this.offsetY = FBORenderChunk.JUMBO_XL_HEIGHT - FBORenderChunk.FLOOR_HEIGHT;
          } else if (this.sprite.name.contains("JUMBO")) {
-            this.offsetX = 192.0F;
-            this.offsetY = 448.0F;
+            this.offsetX = FBORenderChunk.JUMBO_L_WIDTH / 2.0F;
+            this.offsetY = FBORenderChunk.JUMBO_L_HEIGHT - FBORenderChunk.FLOOR_HEIGHT;
          }
       }
 
@@ -699,7 +647,10 @@ public class IsoTree extends IsoObject implements IHasHealth {
 
    public static void renderChopTreeIndicators() {
       if (!s_chopTreeIndicators.isEmpty()) {
-         IndieGL.disableDepthTest();
+         if (PerformanceSettings.fboRenderChunk) {
+            IndieGL.disableDepthTest();
+         }
+
          PZArrayUtil.forEach(s_chopTreeIndicators, IsoTree::renderChopTreeIndicator);
          s_chopTreeIndicators.clear();
       }
@@ -707,10 +658,15 @@ public class IsoTree extends IsoObject implements IHasHealth {
       if (chopTreeHighlighted != null) {
          IsoTree tree = chopTreeHighlighted;
          chopTreeHighlighted = null;
-         FBORenderObjectHighlight.getInstance().setRenderingGhostTile(true);
+         if (PerformanceSettings.fboRenderChunk) {
+            FBORenderObjectHighlight.getInstance().setRenderingGhostTile(true);
+         }
+
          int playerIndex = IsoCamera.frameState.playerIndex;
          tree.renderInner(tree.square.x, tree.square.y, tree.square.z, tree.getHighlightColor(playerIndex), false, false);
-         FBORenderObjectHighlight.getInstance().setRenderingGhostTile(false);
+         if (PerformanceSettings.fboRenderChunk) {
+            FBORenderObjectHighlight.getInstance().setRenderingGhostTile(false);
+         }
       }
    }
 
@@ -722,10 +678,10 @@ public class IsoTree extends IsoObject implements IHasHealth {
          float z = square.z;
          float sx = IsoUtils.XToScreen(x, y, z, 0) + IsoSprite.globalOffsetX;
          float sy = IsoUtils.YToScreen(x, y, z, 0) + IsoSprite.globalOffsetY;
-         sx -= 64.0F;
-         sy -= 192.0F;
+         sx -= 32 * Core.tileScale;
+         sy -= 96 * Core.tileScale;
          IndieGL.StartShader(0);
-         SpriteRenderer.instance.render(tex, sx, sy, 128.0F, 256.0F, 0.0F, 0.5F, 0.0F, 0.75F, null);
+         SpriteRenderer.instance.render(tex, sx, sy, 64 * Core.tileScale, 128 * Core.tileScale, 0.0F, 0.5F, 0.0F, 0.75F, null);
       }
    }
 
@@ -798,7 +754,7 @@ public class IsoTree extends IsoObject implements IHasHealth {
                this.square.AddWorldInventoryItem(Weapon.LARGE_BRANCH, 0.0F, 0.0F, 0.0F);
             }
 
-            if (i > 2 && Rand.NextBool(roll / 2)) {
+            if (i > 2 && Rand.NextBool(roll)) {
                this.square.AddWorldInventoryItem(Weapon.SAPLING, 0.0F, 0.0F, 0.0F);
             }
 

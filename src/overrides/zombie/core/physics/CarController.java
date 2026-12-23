@@ -12,7 +12,6 @@ import zombie.debug.DebugOptions;
 import zombie.debug.LineDrawer;
 import zombie.input.GameKeyboard;
 import zombie.input.JoypadManager;
-import zombie.input.KeybindId;
 import zombie.iso.IsoCamera;
 import zombie.iso.IsoChunk;
 import zombie.iso.IsoUtils;
@@ -101,8 +100,6 @@ public final class CarController {
             vehicleObject.savedRot.w,
             script.getFullName()
          );
-         Bullet.setVehicleStatic(vehicleObject.vehicleId, vehicleObject.isStatic);
-         Bullet.setVehicleActive(vehicleObject.vehicleId, vehicleObject.isActive);
       }
    }
 
@@ -334,7 +331,10 @@ public final class CarController {
             if (this.engineForce > 0.0F && this.vehicleObject.getEngineState() == BaseVehicle.engineStateTypes.Idle && !this.engineStartingFromKeyboard) {
                this.engineStartingFromKeyboard = true;
                if (GameClient.client) {
-                  GameClient.instance.sendClientCommandV((IsoPlayer)this.vehicleObject.getDriver(), "vehicle", "startEngine");
+                  Boolean haveKey = this.vehicleObject.getDriver().getInventory().haveThisKeyId(this.vehicleObject.getKeyId()) != null
+                     ? Boolean.TRUE
+                     : Boolean.FALSE;
+                  GameClient.instance.sendClientCommandV((IsoPlayer)this.vehicleObject.getDriver(), "vehicle", "startEngine", "haveKey", haveKey);
                } else if (!GameClient.client && !GameServer.server) {
                   Boolean haveKey = this.vehicleObject.getDriver().getInventory().haveThisKeyId(this.vehicleObject.getKeyId()) != null
                      ? Boolean.TRUE
@@ -938,12 +938,12 @@ public final class CarController {
    public void updateControls() {
       if (!GameServer.server) {
          if (this.vehicleObject.isKeyboardControlled()) {
-            boolean left = GameKeyboard.isKeyDown(KeybindId.LEFT);
-            boolean right = GameKeyboard.isKeyDown(KeybindId.RIGHT);
-            boolean forward = GameKeyboard.isKeyDown(KeybindId.FORWARD);
-            boolean backward = GameKeyboard.isKeyDown(KeybindId.BACKWARD);
-            boolean brake = GameKeyboard.isKeyDown(KeybindId.BRAKE);
-            boolean shift = GameKeyboard.isKeyDown(KeybindId.CRUISE_CONTROL);
+            boolean left = GameKeyboard.isKeyDown("Left");
+            boolean right = GameKeyboard.isKeyDown("Right");
+            boolean forward = GameKeyboard.isKeyDown("Forward");
+            boolean backward = GameKeyboard.isKeyDown("Backward");
+            boolean brake = GameKeyboard.isKeyDown("Brake");
+            boolean shift = GameKeyboard.isKeyDown("CruiseControl");
             this.clientControls.steering = 0.0F;
             if (left) {
                this.clientControls.steering--;
@@ -997,16 +997,10 @@ public final class CarController {
       }
    }
 
-   public boolean shouldBeActive() {
-      if (GameClient.client && !this.vehicleObject.isLocalPhysicSim()) {
-         return false;
-      } else if (this.vehicleObject.isWaitingToReattachTowingPartner()) {
-         return false;
-      } else if (this.vehicleObject.physicActiveCheck != -1L) {
+   protected boolean shouldBeActive() {
+      if (this.vehicleObject.physicActiveCheck != -1L) {
          return true;
       } else if (!this.vehicleObject.isAtRest()) {
-         return true;
-      } else if (this.vehicleObject.isAttachingTrailer()) {
          return true;
       } else if (this.isPlayerDrivenVehicleNearby()) {
          return true;
@@ -1015,10 +1009,8 @@ public final class CarController {
          if (vehicleTowedBy == null) {
             float engineForce = this.vehicleObject.isEngineRunning() ? this.engineForce : 0.0F;
             return Math.abs(engineForce) > 0.01F;
-         } else if (vehicleTowedBy.getController() == null) {
-            return false;
          } else {
-            return vehicleTowedBy.isAttachingTrailer() ? true : vehicleTowedBy.getController().shouldBeActive();
+            return vehicleTowedBy.getController() == null ? false : vehicleTowedBy.getController().shouldBeActive();
          }
       }
    }
@@ -1030,7 +1022,7 @@ public final class CarController {
          }
 
          this.atRestTimer = 1.0F;
-      } else if (this.isEnable && (GameClient.client && !this.vehicleObject.isLocalPhysicSim() || this.vehicleObject.isAtRest())) {
+      } else if (this.isEnable && this.vehicleObject.isAtRest()) {
          if (this.atRestTimer > 0.0F) {
             this.atRestTimer = this.atRestTimer - GameTime.getInstance().getTimeDelta();
          }

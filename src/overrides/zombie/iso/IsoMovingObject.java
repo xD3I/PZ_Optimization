@@ -49,6 +49,7 @@ import zombie.characters.component.StateMachineComponent;
 import zombie.characters.skills.PerkFactory;
 import zombie.characters.traits.CharacterTraits;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.math.PZMath;
 import zombie.core.random.Rand;
 import zombie.core.skinnedmodel.animation.debug.AnimationPlayerRecorder;
@@ -58,7 +59,6 @@ import zombie.inventory.types.WeaponType;
 import zombie.iso.BentFences;
 import zombie.iso.IsoCamera;
 import zombie.iso.IsoCell;
-import zombie.iso.IsoChunk;
 import zombie.iso.IsoChunkMap;
 import zombie.iso.IsoDirections;
 import zombie.iso.IsoGridSquare;
@@ -75,6 +75,7 @@ import zombie.iso.areas.IsoRoom;
 import zombie.iso.areas.isoregion.regions.IWorldRegion;
 import zombie.iso.fboRenderChunk.FBORenderObjectOutline;
 import zombie.iso.objects.IsoDoor;
+import zombie.iso.objects.IsoMolotovCocktail;
 import zombie.iso.objects.IsoThumpable;
 import zombie.iso.objects.IsoTree;
 import zombie.iso.objects.IsoZombieGiblets;
@@ -249,7 +250,11 @@ implements Mover {
         this.sprite = spr != null ? spr : IsoSprite.CreateSprite(IsoSpriteManager.instance);
         this.animationRecorder = new AnimationPlayerRecorder(this);
         if (bObjectListAdd) {
-            this.getCell().addMovingObject(this);
+            if (this.getCell().isSafeToAdd()) {
+                this.getCell().getObjectList().add(this);
+            } else {
+                this.getCell().getAddList().add(this);
+            }
         }
     }
 
@@ -279,12 +284,11 @@ implements Mover {
     }
 
     private void updateAnimationRecorder() {
+        boolean isWorldRecording;
         if (AnimationPlayerRecorder.isAnimRecorderDiscardTriggered()) {
             this.animationRecorder.discardRecording();
         }
-        this.animationRecorder.updateObjHighlight();
-        boolean isWorldRecording = AnimationPlayerRecorder.isAnimationRecorderActiveAll();
-        if (isWorldRecording) {
+        if (isWorldRecording = AnimationPlayerRecorder.isAnimationRecorderActiveAll()) {
             this.animPlayerRecordingExclusive = false;
         }
         this.animationRecorder.setRecording(this.shouldAnimRecorderBeActive());
@@ -379,40 +383,6 @@ implements Mover {
         float z = this.getZ();
         if (current.HasStairs()) {
             z = current.getApparentZ(this.getX() - (float)current.getX(), this.getY() - (float)current.getY());
-        }
-        float minPos = 0.2f;
-        float maxPos = 0.8f;
-        if (this.last.has(IsoObjectType.stairsTN) && this.last.u != null && this.last.u.has(IsoFlagType.WallN)) {
-            if ((double)this.x - Math.floor(this.x) > (double)0.8f && (this.last.e == null || !this.last.e.has(IsoObjectType.stairsTN))) {
-                this.setX((float)Math.floor(this.x) + 0.8f);
-            }
-            if (!current.HasStairs()) {
-                this.setY(Math.round(this.getY()));
-            }
-        }
-        if (this.last.has(IsoObjectType.stairsTW) && this.last.u != null && this.last.u.has(IsoFlagType.WallW)) {
-            if ((double)this.y - Math.floor(this.y) > (double)0.8f && (this.last.s == null || !this.last.s.has(IsoObjectType.stairsTW))) {
-                this.setY((float)Math.floor(this.y) + 0.8f);
-            }
-            if (!current.HasStairs()) {
-                this.setX(Math.round(this.getX()));
-            }
-        }
-        if (current.has(IsoFlagType.WallN) && current.d != null && current.d.has(IsoObjectType.stairsTN)) {
-            if ((double)this.x - Math.floor(this.x) > (double)0.8f && (current.d.e == null || !current.d.e.has(IsoObjectType.stairsTN))) {
-                this.setX((float)Math.floor(this.x) + 0.8f);
-            }
-            if ((double)this.x - Math.floor(this.x) < (double)0.2f && (current.d.w == null || !current.d.w.has(IsoObjectType.stairsTN))) {
-                this.setX((float)Math.floor(this.x) + 0.2f);
-            }
-        }
-        if (current.has(IsoFlagType.WallW) && current.d != null && current.d.has(IsoObjectType.stairsTW)) {
-            if ((double)this.y - Math.floor(this.y) > (double)0.8f && (current.d.s == null || !current.d.s.has(IsoObjectType.stairsTW))) {
-                this.setY((float)Math.floor(this.y) + 0.8f);
-            }
-            if ((double)this.y - Math.floor(this.y) < (double)0.2f && (current.d.n == null || !current.d.n.has(IsoObjectType.stairsTW))) {
-                this.setY((float)Math.floor(this.y) + 0.2f);
-            }
         }
         if (this instanceof IsoGameCharacter && ((state = ((IsoGameCharacter)this).getCurrentState()) == ClimbOverFenceState.instance() || state == ClimbThroughWindowState.instance())) {
             if (current.HasStairs() && this.getZ() > z) {
@@ -760,8 +730,8 @@ implements Mover {
 
     @Override
     public void load(ByteBuffer input, int worldVersion, boolean isDebugSave) throws IOException {
-        input.getFloat();
-        input.getFloat();
+        float offsetX = input.getFloat();
+        float offsetY = input.getFloat();
         this.setX(this.setLastX(this.setNextX(input.getFloat() + (float)(IsoWorld.saveoffsetx * 256))));
         this.setY(this.setLastY(this.setNextY(input.getFloat() + (float)(IsoWorld.saveoffsety * 256))));
         this.setZ(this.setLastZ(input.getFloat()));
@@ -896,184 +866,6 @@ implements Mover {
         }
         treeSoundMgr.addSquare(this.current);
     }
-
-    public void pzoptBr258_postupdate() { // pzopt: B258, an IsoZombie (exact class) is no player and no animal
-        float movementMod; // pzopt
-        boolean pzoptBr258Z = this.getClass() == IsoZombie.class; // pzopt: B258
-        IsoGameCharacter thisChr = pzoptBr258Z ? (IsoGameCharacter)this : Type.tryCastTo(this, IsoGameCharacter.class); // pzopt: B258
-        IsoPlayer thisPlayer = pzoptBr258Z ? null : Type.tryCastTo(this, IsoPlayer.class); // pzopt: B258
-        IsoZombie thisZombie = pzoptBr258Z ? (IsoZombie)this : Type.tryCastTo(this, IsoZombie.class); // pzopt: B258
-        this.slideHeadAwayFromWalls(true); // pzopt
-        if (thisPlayer != null && thisPlayer.isLocalPlayer() && !(thisPlayer instanceof IsoAnimal)) { // pzopt
-            IsoPlayer.setInstance(thisPlayer); // pzopt
-            IsoCamera.setCameraCharacter(thisPlayer); // pzopt
-        } // pzopt
-        this.ensureOnTile(); // pzopt
-        if (this.lastTargettedBy != null && this.lastTargettedBy.isDead()) { // pzopt
-            this.lastTargettedBy = null; // pzopt
-        } // pzopt
-        if (this.lastTargettedBy != null && this.timeSinceZombieAttack > 120) { // pzopt
-            this.lastTargettedBy = null; // pzopt
-        } // pzopt
-        ++this.timeSinceZombieAttack; // pzopt
-        if (thisPlayer != null) { // pzopt
-            thisPlayer.setLastCollidedW(this.collidedW); // pzopt
-            thisPlayer.setLastCollidedN(this.collidedN); // pzopt
-        } // pzopt
-        if (this.destroyed) { // pzopt
-            return; // pzopt
-        } // pzopt
-        this.collidedThisFrame = false; // pzopt
-        this.collidedN = false; // pzopt
-        this.collidedS = false; // pzopt
-        this.collidedW = false; // pzopt
-        this.collidedE = false; // pzopt
-        this.collidedWithDoor = false; // pzopt
-        this.last = this.current; // pzopt
-        this.collidedObject = null; // pzopt
-        this.setNextX(this.getNextX() + this.impulsex); // pzopt
-        this.setNextY(this.getNextY() + this.impulsey); // pzopt
-        Vector2 tempo = pzopt.PostupdateBatch.computing() ? pzopt.PostupdateBatch.tempo() : IsoMovingObject.tempo; // pzopt: postupdateParallel — the static scratch is per thread in a movement task
-        tempo.set(this.getNextX() - this.getX(), this.getNextY() - this.getY()); // pzopt
-        if (tempo.getLength() > 1.0f) { // pzopt
-            tempo.normalize(); // pzopt
-            this.setNextX(this.getX() + tempo.getX()); // pzopt
-            this.setNextY(this.getY() + tempo.getY()); // pzopt
-        } // pzopt
-        this.impulsex = 0.0f; // pzopt
-        this.impulsey = 0.0f; // pzopt
-        if (thisZombie != null && PZMath.fastfloor(this.getZ()) == 0 && this.getCurrentBuilding() == null && !this.isInLoadedArea(PZMath.fastfloor(this.getNextX()), PZMath.fastfloor(this.getNextY())) && (thisZombie.isCurrentState(PathFindState.instance()) || thisZombie.isCurrentState(WalkTowardState.instance()))) { // pzopt
-            pzopt.PostupdateBatch.hazard(pzopt.PostupdateBatch.H_VIRTUALIZE); // pzopt: postupdateParallel — the virtualisation stays on the game thread
-            ZombiePopulationManager.instance.virtualizeZombie(thisZombie); // pzopt
-            return; // pzopt
-        } // pzopt
-        IsoAnimal thisAnimal = pzoptBr258Z ? null : Type.tryCastTo(this, IsoAnimal.class); // pzopt: B258
-        if (thisAnimal != null && this.getZi() == 0 && this.getCurrentBuilding() == null && !this.isInLoadedArea(this.getNextXi(), this.getNextYi()) && thisAnimal.isCurrentState(AnimalZoneState.instance())) { // pzopt
-            AnimalPopulationManager.getInstance().virtualizeAnimal(thisAnimal); // pzopt
-            return; // pzopt
-        } // pzopt
-        float oldNx = this.getNextX(); // pzopt
-        float oldNy = this.getNextY(); // pzopt
-        this.collidedWithVehicle = false; // pzopt
-        if (!(thisChr == null || this.isOnFloor() || thisChr.getVehicle() != null || !this.isCollidable() || thisPlayer != null && thisPlayer.isNoClip())) { // pzopt
-            int fromZ; // pzopt
-            int fromX = PZMath.fastfloor(this.getX()); // pzopt
-            int fromY = PZMath.fastfloor(this.getY()); // pzopt
-            int toX = PZMath.fastfloor(this.getNextX()); // pzopt
-            int toY = PZMath.fastfloor(this.getNextY()); // pzopt
-            int toZ = fromZ = PZMath.fastfloor(this.getZ()); // pzopt
-            if (thisChr.getCurrentState() == null || !thisChr.getCurrentState().isIgnoreCollide(thisChr, fromX, fromY, fromZ, toX, toY, toZ)) { // pzopt
-                Vector2f v = pzopt.PostupdateBatch.computing() ? pzopt.PostupdateBatch.vehicleFree(thisChr, this.getNextX(), this.getNextY()) : PolygonalMap2.instance.resolveCollision(thisChr, this.getNextX(), this.getNextY(), L_postUpdate.vector2f); // pzopt: postupdateParallel — in a task: unchanged with no vehicle near (a hazard otherwise)
-                if (v.x != this.getNextX() || v.y != this.getNextY()) { // pzopt
-                    this.setNextX(v.x); // pzopt
-                    this.setNextY(v.y); // pzopt
-                    this.collidedWithVehicle = true; // pzopt
-                } // pzopt
-            } // pzopt
-        } // pzopt
-        float onx = this.getNextX(); // pzopt
-        float ony = this.getNextY(); // pzopt
-        float len = 0.0f; // pzopt
-        boolean bDidCollide = false; // pzopt
-        if (this.collidable) { // pzopt
-            if (this.altCollide) { // pzopt
-                this.DoCollide(2); // pzopt
-            } else { // pzopt
-                this.DoCollide(1); // pzopt
-            } // pzopt
-            if (this.collidedN || this.collidedS) { // pzopt
-                this.setNextY(this.getLastY()); // pzopt
-                this.DoCollideNorS(); // pzopt
-            } // pzopt
-            if (this.collidedW || this.collidedE) { // pzopt
-                this.setNextX(this.getLastX()); // pzopt
-                this.DoCollideWorE(); // pzopt
-            } // pzopt
-            if (this.altCollide) { // pzopt
-                this.DoCollide(1); // pzopt
-            } else { // pzopt
-                this.DoCollide(2); // pzopt
-            } // pzopt
-            boolean bl = this.altCollide = !this.altCollide; // pzopt
-            if (this.collidedN || this.collidedS) { // pzopt
-                this.setNextY(this.getLastY()); // pzopt
-                this.DoCollideNorS(); // pzopt
-                bDidCollide = true; // pzopt
-            } // pzopt
-            if (this.collidedW || this.collidedE) { // pzopt
-                this.setNextX(this.getLastX()); // pzopt
-                this.DoCollideWorE(); // pzopt
-                bDidCollide = true; // pzopt
-            } // pzopt
-            len = Math.abs(this.getNextX() - this.getLastX()) + Math.abs(this.getNextY() - this.getLastY()); // pzopt
-            float lnx = this.getNextX(); // pzopt
-            float lny = this.getNextY(); // pzopt
-            this.setNextX(onx); // pzopt
-            this.setNextY(ony); // pzopt
-            if (this.collidable && bDidCollide) { // pzopt
-                if (this.altCollide) { // pzopt
-                    this.DoCollide(2); // pzopt
-                } else { // pzopt
-                    this.DoCollide(1); // pzopt
-                } // pzopt
-                if (this.collidedN || this.collidedS) { // pzopt
-                    this.setNextY(this.getLastY()); // pzopt
-                    this.DoCollideNorS(); // pzopt
-                } // pzopt
-                if (this.collidedW || this.collidedE) { // pzopt
-                    this.setNextX(this.getLastX()); // pzopt
-                    this.DoCollideWorE(); // pzopt
-                } // pzopt
-                if (this.altCollide) { // pzopt
-                    this.DoCollide(1); // pzopt
-                } else { // pzopt
-                    this.DoCollide(2); // pzopt
-                } // pzopt
-                if (this.collidedN || this.collidedS) { // pzopt
-                    this.setNextY(this.getLastY()); // pzopt
-                    this.DoCollideNorS(); // pzopt
-                } // pzopt
-                if (this.collidedW || this.collidedE) { // pzopt
-                    this.setNextX(this.getLastX()); // pzopt
-                    this.DoCollideWorE(); // pzopt
-                } // pzopt
-                if (Math.abs(this.getNextX() - this.getLastX()) + Math.abs(this.getNextY() - this.getLastY()) < len) { // pzopt
-                    this.setNextX(lnx); // pzopt
-                    this.setNextY(lny); // pzopt
-                } // pzopt
-            } // pzopt
-        } // pzopt
-        if (this.collidedThisFrame) { // pzopt
-            this.setCurrent(this.last); // pzopt
-        } // pzopt
-        this.checkHitWall(); // pzopt
-        if (!(thisPlayer == null || thisPlayer.isCurrentState(CollideWithWallState.instance()) || this.collidedN || this.collidedS || this.collidedW || this.collidedE)) { // pzopt
-            this.setCollideType(null); // pzopt
-        } // pzopt
-        float dx = this.getNextX() - this.getX(); // pzopt
-        float dy = this.getNextY() - this.getY(); // pzopt
-        float f = movementMod = Math.abs(dx) > 0.0f || Math.abs(dy) > 0.0f ? this.getGlobalMovementMod() : 0.0f; // pzopt
-        if (Math.abs(dx) > 0.01f || Math.abs(dy) > 0.01f) { // pzopt
-            dx *= movementMod; // pzopt
-            dy *= movementMod; // pzopt
-        } // pzopt
-        this.setX(this.getX() + dx); // pzopt
-        this.setY(this.getY() + dy); // pzopt
-        this.doStairs(); // pzopt
-        this.handleSlopedSurface(); // pzopt
-        this.setCurrent(this.findCurrentGridSquare()); // pzopt
-        this.snapZToCurrentSquare(); // pzopt
-        this.setMovingSquare(this.current); // pzopt
-        if (this.current == null && this.last != null) { // pzopt
-            this.setCurrent(this.last); // pzopt
-            this.setX(this.current.getCenterX()); // pzopt
-            this.setY(this.current.getCenterY()); // pzopt
-            this.snapZToCurrentSquare(); // pzopt
-        } // pzopt
-        this.ensureOnTile(); // pzopt
-        this.square = this.current; // pzopt
-        this.firstUpdate = false; // pzopt
-    } // pzopt
 
     public void postupdate() {
         float movementMod;
@@ -1313,13 +1105,15 @@ implements Mover {
     public void renderlast() {
         int playerIndex = IsoCamera.frameState.playerIndex;
         if (this.isOutlineHighlight(playerIndex)) {
-            long timeRender = FBORenderObjectOutline.getInstance().getDuringUIRenderTime(playerIndex, (IsoObject)this);
-            long timeUpdate = FBORenderObjectOutline.getInstance().getDuringUIUpdateTime(playerIndex, (IsoObject)this);
-            if (timeRender != 0L && timeRender == UIManager.uiRenderTimeMS) {
-                return;
-            }
-            if (timeUpdate != 0L && timeUpdate == UIManager.uiUpdateTimeMS) {
-                return;
+            if (PerformanceSettings.fboRenderChunk) {
+                long timeRender = FBORenderObjectOutline.getInstance().getDuringUIRenderTime(playerIndex, this);
+                long timeUpdate = FBORenderObjectOutline.getInstance().getDuringUIUpdateTime(playerIndex, this);
+                if (timeRender != 0L && timeRender == UIManager.uiRenderTimeMS) {
+                    return;
+                }
+                if (timeUpdate != 0L && timeUpdate == UIManager.uiUpdateTimeMS) {
+                    return;
+                }
             }
             if (pzopt.SimCap.holdOutline(this, playerIndex)) { // pzopt: simRateHz, a step's outline (melee target) held until the next step
                 return; // pzopt: simRateHz
@@ -1452,7 +1246,7 @@ implements Mover {
         for (int i = 0; i <= 8; ++i) {
             IsoGridSquare sq;
             IsoGridSquare isoGridSquare = sq = i == 8 ? this.current : this.current.getSurroundingSquares()[i];
-            if (sq == null || sq.getMovingObjects().isEmpty() || thisZombie != null && pzopt.LoopAb.on(pzopt.LoopAb.I_L30) && !this.pzoptAnyNear(sq.getMovingObjects()) || sq != this.current && (pzopt.Config.EDGE_TEST_FAST && pzopt.Overrides.enabled() ? pzopt.EdgeFast.isBlockedTo(this.current, sq) : this.current.isBlockedTo(sq))) continue; // pzopt: edgeTestFast, 42.21's edge-object isBlockedTo without its megamorphic predicates
+            if (sq == null || sq.getMovingObjects().isEmpty() || thisZombie != null && pzopt.LoopAb.on(pzopt.LoopAb.I_L30) && !this.pzoptAnyNear(sq.getMovingObjects()) || sq != this.current && this.current.isBlockedTo(sq)) continue; // pzopt
             float maxWeaponRange = thisPlyr != null && thisPlyr.getPrimaryHandItem() instanceof HandWeapon ? ((HandWeapon)thisPlyr.getPrimaryHandItem()).getMaxRange() : 0.3f;
             int size = sq.getMovingObjects().size();
             for (int n = 0; n < size; ++n) {
@@ -1681,10 +1475,22 @@ implements Mover {
     }
 
     private boolean DoCollide(int favour) {
+        int dy;
         IsoGameCharacter chr = Type.tryCastTo(this, IsoGameCharacter.class);
         this.setCurrentSquareFromPosition(this.getNextX(), this.getNextY());
         if (chr != null && chr.isRagdollSimulationActive()) {
             return false;
+        }
+        if (this instanceof IsoMolotovCocktail) {
+            for (int zz = PZMath.fastfloor(this.getZ()); zz > 0; --zz) {
+                for (dy = -1; dy <= 1; ++dy) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        IsoGridSquare sq = this.getCell().createNewGridSquare(PZMath.fastfloor(this.getNextX()) + dx, PZMath.fastfloor(this.getNextY()) + dy, zz, false);
+                        if (sq == null) continue;
+                        sq.RecalcAllWithNeighbours(true);
+                    }
+                }
+            }
         }
         if (this.current != null) {
             if (!this.current.TreatAsSolidFloor()) {
@@ -1699,8 +1505,11 @@ implements Mover {
             if (chr != null && chr.getCurrentState() != null && chr.getCurrentState().isIgnoreCollide(chr, this.last.x, this.last.y, this.last.z, this.current.x, this.current.y, this.current.z)) {
                 return false;
             }
+            if (this == IsoCamera.getCameraCharacter()) {
+                IsoWorld.instance.currentCell.lightUpdateCount = 10;
+            }
             int dx = this.current.getX() - this.last.getX();
-            int dy = this.current.getY() - this.last.getY();
+            dy = this.current.getY() - this.last.getY();
             int dz = this.current.getZ() - this.last.getZ();
             boolean bCollide = false;
             if (this.last.testCollideAdjacent(this, dx, dy, dz) || this.current == null) {
@@ -1738,7 +1547,7 @@ implements Mover {
             }
         } else if (this.getNextX() != this.getLastX() || this.getNextY() != this.getLastY()) {
             PathFindBehavior2 pfb2;
-            if (this instanceof IsoZombie && Core.getInstance().isTutorial()) {
+            if (this instanceof IsoZombie && Core.gameMode.equals("Tutorial")) {
                 return true;
             }
             if (this.current == null) {
@@ -2441,10 +2250,6 @@ implements Mover {
         return this.currentSimulationLevel;
     }
 
-    public boolean isTransparentWallTo(IsoMovingObject target) {
-        return target != null && target.getSquare() != null && this.getSquare() != null && target.getSquare().getTransparentWallTo(this.getSquare()) != null;
-    }
-
     @Override
     public boolean isExistInTheWorld() {
         if (this.square != null) {
@@ -2478,30 +2283,6 @@ implements Mover {
             return (int)this.getCurrentSquare().getCell().getZombieList().stream().filter(z -> IsoUtils.DistanceTo(this.getX(), this.getY(), z.getX(), z.getY()) < 1.5f).count();
         }
         return 1;
-    }
-
-    public float getFallZ() {
-        float fallZ = this.getZ();
-        IsoGridSquare isoGridSquare = this.getCurrentSquare();
-        if (isoGridSquare == null) {
-            return fallZ;
-        }
-        IsoChunk isoChunk = isoGridSquare.getChunk();
-        if (isoChunk == null) {
-            return fallZ;
-        }
-        for (int i = isoGridSquare.getZ(); i >= isoChunk.getMinLevel(); --i) {
-            IsoGridSquare below = this.getCell().getGridSquare(isoGridSquare.getX(), isoGridSquare.getY(), i);
-            if (below == null) continue;
-            if (below.HasStairs() || below.hasSlopedSurface()) {
-                fallZ = below.getApparentZ(this.getX() - (float)this.getXi(), this.getY() - (float)this.getYi());
-                break;
-            }
-            if (!below.TreatAsSolidFloor()) continue;
-            fallZ = below.getZ();
-            break;
-        }
-        return fallZ;
     }
 
     static {

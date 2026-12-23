@@ -6,7 +6,6 @@ import zombie.characters.IsoPlayer;
 import zombie.characters.IsoZombie;
 import zombie.core.random.Rand;
 import zombie.core.stash.StashSystem;
-import zombie.inventory.InventoryItem;
 import zombie.inventory.ItemPickerJava;
 import zombie.iso.BuildingDef;
 import zombie.iso.IsoCell;
@@ -82,8 +81,7 @@ public final class RDSBanditRaid extends RandomizedDeadSurvivorBase {
                      if (obj.getContainer() != null && obj.getContainer().getItems() != null) {
                         for (int k = 0; k < obj.getContainer().getItems().size(); k++) {
                            if (Rand.Next(100) < 80) {
-                              InventoryItem item = obj.getContainer().getItems().remove(k);
-                              item.removeFromProcessItems();
+                              obj.getContainer().getItems().remove(k);
                               k--;
                            }
                         }
@@ -106,8 +104,8 @@ public final class RDSBanditRaid extends RandomizedDeadSurvivorBase {
       }
 
       ArrayList<IsoZombie> zombies = this.addZombies(def, Rand.Next(2, 4), zombieType, null, room);
-      if (zombies.getFirst() != null && vehicle != null) {
-         vehicle.trySpawnVehicleKeyOnZombie(zombies.getFirst());
+      if (zombies.get(0) != null && vehicle != null) {
+         vehicle.trySpawnVehicleKeyOnZombie(zombies.get(0));
       } else if (vehicle != null) {
          vehicle.addKeyToWorld();
       }

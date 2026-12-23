@@ -30,7 +30,7 @@ public final class RBSafehouse extends RandomizedBuildingBase {
       def.alarmed = false;
       def.setHasBeenVisited(true);
       String lootType = "SafehouseLoot";
-      int days = (int)GameTime.getInstance().getWorldAgeDaysSinceBegin();
+      int days = (int)(GameTime.getInstance().getWorldAgeHours() / 24.0) + (SandboxOptions.instance.timeSinceApo.getValue() - 1) * 30;
       if (days >= ZombiesStageDefinitions.daysLate) {
          lootType = "SafehouseLoot_Late";
       } else if (days >= ZombiesStageDefinitions.daysEarly) {

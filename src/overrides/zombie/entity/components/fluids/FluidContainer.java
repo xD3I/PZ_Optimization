@@ -257,6 +257,7 @@ public class FluidContainer extends Component {
    @Override
    public void DoTooltip(ObjectTooltip tooltipUI, Layout layout) {
       if (layout != null) {
+         IsoGameCharacter player = tooltipUI.getCharacter();
          LayoutItem item = layout.addItem();
          item.setLabel(Translator.getFluidText("Fluid_Amount") + ":", 1.0F, 1.0F, 0.8F, 1.0F);
          item.setValue(FluidUtil.getFractionFormatted(this.getAmount(), this.getCapacity()), 1.0F, 1.0F, 1.0F, 1.0F);
@@ -1267,7 +1268,7 @@ public class FluidContainer extends Component {
 
    @Override
    protected void loadSyncData(ByteBuffer input) throws IOException {
-      this.load(input, 253);
+      this.load(input, 249);
    }
 
    @Override

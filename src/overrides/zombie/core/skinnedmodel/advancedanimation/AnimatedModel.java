@@ -23,13 +23,13 @@ import zombie.characters.WornItems.BodyLocationGroup;
 import zombie.characters.WornItems.BodyLocations;
 import zombie.characters.action.ActionContext;
 import zombie.characters.action.ActionGroup;
-import zombie.characters.action.ActionState;
 import zombie.characters.action.IActionStateChanged;
 import zombie.characters.animals.IsoAnimal;
 import zombie.core.Color;
 import zombie.core.Core;
 import zombie.core.DefaultShader;
 import zombie.core.ImmutableColor;
+import zombie.core.PerformanceSettings;
 import zombie.core.ShaderHelper;
 import zombie.core.SpriteRenderer;
 import zombie.core.math.PZMath;
@@ -114,7 +114,6 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
    private ModelInstance modelInstance;
    private boolean female;
    private boolean zombie;
-   private boolean skinRemoved;
    private boolean skeleton;
    private String animalType;
    private float finalScale = 1.0F;
@@ -190,10 +189,6 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       return this.finalScale;
    }
 
-   public boolean isSkinRemoved() {
-      return this.skinRemoved;
-   }
-
    public HumanVisual getHumanVisual() {
       return (HumanVisual)Type.tryCastTo(this.baseVisual, HumanVisual.class);
    }
@@ -248,9 +243,6 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          } else {
             this.setModelData(iHumanVisual.getHumanVisual(), this.itemVisuals);
          }
-      } else {
-         this.character = character;
-         this.setGrappleable(character);
       }
    }
 
@@ -311,14 +303,12 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       if (this.baseVisual != baseVisual) {
          this.female = false;
          this.zombie = false;
-         this.skinRemoved = false;
          this.skeleton = false;
          this.animalType = null;
          this.finalScale = 1.0F;
          if (baseVisual instanceof AnimalVisual animalVisual) {
             this.animalType = animalVisual.getAnimalType();
             this.finalScale = animalVisual.getAnimalSize();
-            this.skinRemoved = animalVisual.isSkinRemoved();
             this.skeleton = animalVisual.isSkeleton();
          }
 
@@ -365,7 +355,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          }
 
          String stateName = StringUtils.isNullOrWhitespace(this.state) ? this.actionContext.getCurrentStateName() : this.state;
-         this.advancedAnimator.setState(stateName, this.actionContext.getChildStates(ActionState::getName));
+         this.advancedAnimator.setState(stateName, PZArrayUtil.listConvert(this.actionContext.getChildStates(), state -> state.getName()));
       } else if (!StringUtils.isNullOrWhitespace(this.state)) {
          this.advancedAnimator.setState(this.state);
       }
@@ -762,7 +752,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          int stateIndex = SpriteRenderer.instance.getMainStateIndex();
          AnimatedModel.StateInfo stateInfo = this.stateInfos[stateIndex];
          if (!stateInfo.readyData.isEmpty()) {
-            ModelInstance modelInstance1 = stateInfo.readyData.getFirst().modelInstance;
+            ModelInstance modelInstance1 = stateInfo.readyData.get(0).modelInstance;
             if (modelInstance1 != this.modelInstance && modelInstance1.animPlayer != this.modelInstance.animPlayer) {
                modelInstance1.Update(this.getAnimationTimeDelta());
             }
@@ -780,7 +770,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          }
 
          if (this.trackTime > 0.0F && this.animPlayer.getMultiTrack().getTrackCount() > 0) {
-            ((AnimationTrack)this.animPlayer.getMultiTrack().getTracks().getFirst()).setCurrentTimeValue(this.trackTime);
+            ((AnimationTrack)this.animPlayer.getMultiTrack().getTracks().get(0)).setCurrentTimeValue(this.trackTime);
          }
 
          this.animPlayer.Update(0.0F);
@@ -1059,7 +1049,9 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       int stateIndex = SpriteRenderer.instance.getRenderStateIndex();
       AnimatedModel.StateInfo stateInfo = this.stateInfos[stateIndex];
       ModelInstance modelInstance = stateInfo.modelInstance;
-      if (modelInstance != null) {
+      if (modelInstance == null) {
+         boolean instData = true;
+      } else {
          ArrayList<AnimatedModel.AnimatedModelInstanceRenderData> instData = this.ready ? stateInfo.instData : stateInfo.readyData;
 
          for (int i = 0; i < instData.size(); i++) {
@@ -1074,6 +1066,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
    private void DrawChar(AnimatedModel.AnimatedModelInstanceRenderData instData) {
       AnimatedModel.StateInfo stateInfo = this.stateInfoRender();
       ModelInstance inst = instData.modelInstance;
+      FloatBuffer matrixPalette = instData.matrixPalette;
       if (inst != null) {
          if (inst.animPlayer != null) {
             if (inst.animPlayer.hasSkinningData()) {
@@ -1355,7 +1348,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
    }
 
    public void actionStateChanged(ActionContext sender) {
-      this.advancedAnimator.setState(sender.getCurrentStateName(), sender.getChildStates(ActionState::getName));
+      this.advancedAnimator.setState(sender.getCurrentStateName(), PZArrayUtil.listConvert(sender.getChildStates(), state -> state.getName()));
    }
 
    public AnimationPlayerRecorder getAnimationRecorder() {
@@ -1400,55 +1393,6 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       public VertexBufferObject pzoptHair; // pzopt: realHair, the cards drawn in place of the hair model's mesh (null: the mesh)
       public boolean pzoptHairOwn; // pzopt: realHairMods, pzoptHair is that mesh itself, moving: its own texture, culling and shading
       public int pzoptPiece; // pzopt: ragdollLimbs, what this draw shows of the model (pzopt.LimbCut: 0 = the body, else a torn-off limb or a wound)
-
-      public void pzoptBr401_initMatrixPalette() { // pzopt: B401, the instance and its player read once; a model without bones is done after the angle
-         this.animPlayerAngle = Float.NaN; // pzopt
-         this.matrixPaletteValid = false; // pzopt
-         ModelInstance inst = this.modelInstance; // pzopt
-         AnimationPlayer player = inst.animPlayer; // pzopt
-         if (player != null && player.isReady()) { // pzopt
-            this.animPlayerAngle = player.getRenderedAngle(); // pzopt
-            if (!inst.model.isStatic) { // pzopt
-               SkinningData skinningData = (SkinningData)inst.model.tag; // pzopt
-               if (Core.debug && skinningData == null) { // pzopt
-                  DebugType.General.warn("skinningData is null, matrixPalette may be invalid"); // pzopt
-               } // pzopt
-
-               // pzopt: skinPalettePrecompute. When the bone worker already stored this set as a palette (AnimationPlayer
-               // override), one bulk copy replaces the sixteen puts per matrix below. // pzopt
-               FloatBuffer pzoptReady = pzopt.Overrides.enabled() && pzopt.Config.SKIN_PALETTE_PRECOMPUTE // pzopt
-                  ? player.pzoptSkinPalette(skinningData) // pzopt
-                  : null; // pzopt
-               if (pzoptReady != null) { // pzopt
-                  int floats = pzoptReady.limit(); // pzopt
-                  if (this.matrixPalette == null || this.matrixPalette.capacity() < floats) { // pzopt
-                     this.matrixPalette = BufferUtils.createFloatBuffer(floats); // pzopt
-                  } // pzopt
-
-                  this.matrixPalette.clear(); // pzopt
-                  this.matrixPalette.put(pzoptReady); // pzopt
-                  this.matrixPalette.flip(); // pzopt
-                  this.matrixPaletteValid = true; // pzopt
-                  return; // pzopt
-               } // pzopt
-
-               org.lwjgl.util.vector.Matrix4f[] skinTransforms = player.getSkinTransforms(skinningData); // pzopt
-               int matrixFloats = 16; // pzopt
-               if (this.matrixPalette == null || this.matrixPalette.capacity() < skinTransforms.length * 16) { // pzopt
-                  this.matrixPalette = BufferUtils.createFloatBuffer(skinTransforms.length * 16); // pzopt
-               } // pzopt
-
-               this.matrixPalette.clear(); // pzopt
-
-               for (int i = 0; i < skinTransforms.length; i++) { // pzopt
-                  skinTransforms[i].store(this.matrixPalette); // pzopt
-               } // pzopt
-
-               this.matrixPalette.flip(); // pzopt
-               this.matrixPaletteValid = true; // pzopt
-            } // pzopt
-         } // pzopt
-      } // pzopt
 
       public void initMatrixPalette() {
          this.animPlayerAngle = Float.NaN;
@@ -1689,13 +1633,17 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       public void Begin() {
          Core.getInstance().DoPushIsoStuff(this.posX, this.posY, this.posZ, this.angle, false);
          GL11.glDepthMask(true);
-         float targetDepth = IsoDepthHelper.getSquareDepthData(
-               PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), this.posX, this.posY, this.posZ
-            )
-            .depthStart;
-         float depthBufferValue = VertexBufferObject.getDepthValueAt(0.0F, 0.0F, 0.0F);
-         targetDepth = targetDepth - (depthBufferValue + 1.0F) / 2.0F + 0.5F;
-         this.animatedModel.setTargetDepth(targetDepth);
+         if (PerformanceSettings.fboRenderChunk) {
+            float targetDepth = IsoDepthHelper.getSquareDepthData(
+                  PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), this.posX, this.posY, this.posZ
+               )
+               .depthStart;
+            float depthBufferValue = VertexBufferObject.getDepthValueAt(0.0F, 0.0F, 0.0F);
+            targetDepth = targetDepth - (depthBufferValue + 1.0F) / 2.0F + 0.5F;
+            this.animatedModel.setTargetDepth(targetDepth);
+         } else {
+            this.animatedModel.setTargetDepth(0.5F);
+         }
       }
 
       public void End() {

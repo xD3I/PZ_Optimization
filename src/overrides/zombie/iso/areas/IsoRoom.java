@@ -4,8 +4,6 @@ import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.Vector;
-import zombie.AmbientStreamManager;
-import zombie.GameTime;
 import zombie.UsedFromLua;
 import zombie.VirtualZombieManager;
 import zombie.core.random.Rand;
@@ -20,7 +18,6 @@ import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoObject;
 import zombie.iso.IsoRoomLight;
 import zombie.iso.IsoWorld;
-import zombie.iso.LightingJNI;
 import zombie.iso.RoomDef;
 import zombie.iso.RoomDef.RoomRect;
 import zombie.iso.areas.IsoRoomExit.ExitType;
@@ -58,7 +55,6 @@ public final class IsoRoom {
    public int pzoptSpottedAt; // pzopt: loops=D23, the place in the cell's list of spotted rooms it was put at last (looked at there before it is believed)
    private final pzopt.RoomSquares pzoptSquares = pzopt.LoopAb.G3 ? new pzopt.RoomSquares() : null; // pzopt: loops=G3, the list itself, knowing its members
    public final ArrayList<IsoGridSquare> squares = this.pzoptSquares != null ? this.pzoptSquares : new ArrayList<>(); // pzopt: loops=G3
-   private Rectangle rectsBounds;
 
    public IsoBuilding getBuilding() {
       return this.building;
@@ -74,33 +70,12 @@ public final class IsoRoom {
       return building;
    }
 
-   public Rectangle getRectsBounds() {
-      if (this.rectsBounds != null) {
-         return this.rectsBounds;
-      }
-
-      int x1 = Integer.MAX_VALUE;
-      int y1 = Integer.MAX_VALUE;
-      int x2 = Integer.MIN_VALUE;
-      int y2 = Integer.MIN_VALUE;
-
-      for (RoomRect rect : this.rects) {
-         x1 = Math.min(x1, rect.getX());
-         y1 = Math.min(y1, rect.getY());
-         x2 = Math.max(x2, rect.getX2());
-         y2 = Math.max(y2, rect.getY2());
-      }
-
-      this.rectsBounds = new Rectangle(x1, y1, x2 - x1, y2 - y1);
-      return this.rectsBounds;
-   }
-
    public boolean isInside(int x, int y, int z) {
-      for (RoomRect rect : this.rects) {
-         int rx = rect.x;
-         int ry = rect.y;
-         int rx2 = rect.getX2();
-         int ry2 = rect.getY2();
+      for (int n = 0; n < this.rects.size(); n++) {
+         int rx = this.rects.get(n).x;
+         int ry = this.rects.get(n).y;
+         int rx2 = this.rects.get(n).getX2();
+         int ry2 = this.rects.get(n).getY2();
          if (x >= rx && y >= ry && x < rx2 && y < ry2 && z == this.layer) {
             return true;
          }
@@ -122,22 +97,15 @@ public final class IsoRoom {
          }
 
          tile = this.tileList.get(Rand.Next(this.tileList.size()));
-         int m = 0;
 
-         while (true) {
-            if (m < this.exits.size()) {
-               if (tile.getX() != this.exits.get(m).x || tile.getY() != this.exits.get(m).y) {
-                  m++;
-                  continue;
-               }
-
+         for (int m = 0; m < this.exits.size(); m++) {
+            if (tile.getX() == this.exits.get(m).x && tile.getY() == this.exits.get(m).y) {
                bDone = false;
             }
+         }
 
-            if (bDone && !tile.isFree(true)) {
-               bDone = false;
-            }
-            break;
+         if (bDone && !tile.isFree(true)) {
+            bDone = false;
          }
       }
 
@@ -288,7 +256,9 @@ public final class IsoRoom {
             e.from = null;
          }
 
-         this.building.exits.remove(e);
+         if (this.building.exits.contains(e)) {
+            this.building.exits.remove(e);
+         }
       }
 
       for (int i = 0; i < sq.getObjects().size(); i++) {
@@ -576,7 +546,6 @@ public final class IsoRoom {
       return this.def;
    }
 
-   @UsedFromLua
    public ArrayList<IsoLightSwitch> getLightSwitches() {
       return this.lightSwitches;
    }
@@ -597,6 +566,7 @@ public final class IsoRoom {
 
    public boolean spawnRandom2TileWorkstation() {
       boolean good = false;
+      String thing = null;
       if (Rand.NextBool(3)) {
          int tool = Rand.Next(2);
          switch (tool) {
@@ -693,38 +663,5 @@ public final class IsoRoom {
 
    public boolean isRural() {
       return this.getBuilding() != null && this.getBuilding().getDef() != null && this.getBuilding().getDef().isRural();
-   }
-
-   public void clear(boolean bLoading) {
-      this.building = null;
-      this.def = null;
-      this.lightSwitches.clear();
-      this.rects.clear();
-      this.rectsBounds = null;
-      if (!bLoading) {
-         ArrayList<IsoRoomLight> roomLightsWorld = IsoWorld.instance.currentCell.roomLights;
-
-         for (IsoRoomLight roomLight : this.roomLights) {
-            roomLight.active = false;
-            roomLightsWorld.remove(roomLight);
-            if (roomLight.id != 0) {
-               int id = roomLight.id;
-               roomLight.id = 0;
-               LightingJNI.removeRoomLight(id);
-               GameTime.instance.lightSourceUpdate = 100.0F;
-            }
-         }
-      }
-
-      this.roomLights.clear();
-      this.squares.clear();
-      if (this.pzoptSquares != null) this.pzoptSquares.emptied(); // pzopt: loops=G3
-   }
-
-   @UsedFromLua
-   public void forceAlarm() {
-      if (!GameClient.client) {
-         AmbientStreamManager.instance.doAlarm(this.getRoomDef(), true);
-      }
    }
 }

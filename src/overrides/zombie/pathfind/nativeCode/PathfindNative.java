@@ -15,9 +15,7 @@ import zombie.core.Core;
 import zombie.core.math.PZMath;
 import zombie.debug.DebugLog;
 import zombie.debug.DebugOptions;
-import zombie.debug.DebugType;
 import zombie.debug.LineDrawer;
-import zombie.debug.LogSeverity;
 import zombie.gameStates.DebugChunkState;
 import zombie.gameStates.IngameState;
 import zombie.input.GameKeyboard;
@@ -41,7 +39,6 @@ public class PathfindNative {
       pzopt.Overrides.onClassLoadedQuiet("zombie.pathfind.nativeCode.PathfindNative"); // pzopt
    }
 
-   private static final int LOG_SEVERITY_ERROR = 2;
    private static final IsoDirections[] DIRECTIONS = IsoDirections.values();
    public static final PathfindNative instance = new PathfindNative();
    public static boolean useNativeCode = true;
@@ -49,7 +46,7 @@ public class PathfindNative {
    private final java.util.function.Consumer<BaseVehicle> pzoptVehicleTick = this::pzoptVehicleTick; // pzopt: loops=J19, one object for every call
    private final pzopt.SetArray<BaseVehicle> pzoptVehicles = new pzopt.SetArray<>(); // pzopt: loops=K21, game thread only (updateMain)
    private int testZ;
-   private final ByteBuffer requestBb = ByteBuffer.allocateDirect(47);
+   private final ByteBuffer requestBb = ByteBuffer.allocateDirect(50);
    private final PathFindRequest request = new PathFindRequest();
    private final TestRequest finder = new TestRequest();
    private boolean testRequestAdded;
@@ -80,7 +77,7 @@ public class PathfindNative {
 
    public static native void removeChunk(int var0, int var1);
 
-   public static native void updateSquare(int var0, int var1, int var2, int var3, long var4, short var6, int var7, float var8, float var9);
+   public static native void updateSquare(int var0, int var1, int var2, int var3, int var4, short var5, int var6, float var7, float var8);
 
    public static native void addVehicle(ByteBuffer var0);
 
@@ -313,6 +310,8 @@ public class PathfindNative {
       if (state == null) {
          state = VehicleState.alloc();
          this.vehicleState.put(vehicle, state);
+      } else {
+         boolean task = true;
       }
 
       state.init(vehicle);
@@ -340,12 +339,10 @@ public class PathfindNative {
       PathfindNativeThread.instance.wake();
    }
 
-   public PathFindRequest addRequest(
-      IPathfinder pathfinder, Mover mover, float startX, float startY, float startZ, float targetX, float targetY, float targetZ, boolean avoidFarmingPlants
-   ) {
+   public PathFindRequest addRequest(IPathfinder pathfinder, Mover mover, float startX, float startY, float startZ, float targetX, float targetY, float targetZ) {
       if (pzopt.LoopAb.E7) this.pzoptSend(); // pzopt: loops=E7, the path sees every change made before it was asked for
       this.cancelRequest(mover);
-      PathFindRequest request = PathFindRequest.alloc().init(pathfinder, mover, startX, startY, startZ, targetX, targetY, targetZ, avoidFarmingPlants);
+      PathFindRequest request = PathFindRequest.alloc().init(pathfinder, mover, startX, startY, startZ, targetX, targetY, targetZ);
       PathfindNativeThread.instance.requestMap.put(mover, request);
       PathRequestTask task = PathRequestTask.alloc().init(request);
       PathfindNativeThread.instance.requestTaskQueue.add(task);
@@ -448,7 +445,6 @@ public class PathfindNative {
       this.requestBb.putInt(request.maxLevel);
       this.requestBb.put((byte)(bRender ? 1 : 0));
       this.requestBb.put((byte)(request.canClimbTallFences ? 1 : 0));
-      this.requestBb.put((byte)(request.avoidFarmingPlants ? 1 : 0));
       pathBB.clear();
       return findPath(this.requestBb, pathBB);
    }
@@ -477,7 +473,7 @@ public class PathfindNative {
                float targetY = IsoUtils.YToIso(x, y, z);
                float targetZ = z;
                this.renderGridAtMouse(targetX, targetY, targetZ);
-               this.pathToMouse(player.getX(), player.getY(), player.getZ(), targetX, targetY, targetZ, true);
+               this.pathToMouse(player.getX(), player.getY(), player.getZ(), targetX, targetY, targetZ);
             }
          }
       }
@@ -540,7 +536,7 @@ public class PathfindNative {
       }
    }
 
-   private void pathToMouse(float startX, float startY, float startZ, float targetX, float targetY, float targetZ, boolean avoidFarmingPlants) {
+   private void pathToMouse(float startX, float startY, float startZ, float targetX, float targetY, float targetZ) {
       if (this.testRequestAdded) {
          if (this.finder.done) {
             this.testRequestAdded = false;
@@ -555,7 +551,7 @@ public class PathfindNative {
       } else {
          this.finder.path.clear();
          this.finder.done = false;
-         this.request.init(this.finder, IsoPlayer.getInstance(), startX, startY, startZ, targetX, targetY, targetZ, avoidFarmingPlants);
+         this.request.init(this.finder, IsoPlayer.getInstance(), startX, startY, startZ, targetX, targetY, targetZ);
          this.request.doNotRelease = true;
          if (DebugOptions.instance.pathfindPathToMouseAllowCrawl.getValue()) {
             this.request.canCrawl = true;
@@ -578,13 +574,5 @@ public class PathfindNative {
       if (GameWindow.states.current == DebugChunkState.instance) {
          this.updateMain();
       }
-   }
-
-   private static void writeToStdErr(String message) {
-      System.err.println(message);
-   }
-
-   private static void writeToLog(int severity, String message) {
-      DebugType.General.write(severity >= 2 ? LogSeverity.Error : LogSeverity.Warning, message);
    }
 }

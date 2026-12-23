@@ -158,7 +158,6 @@ public class ItemTag {
    public static final ItemTag FORGE_CRUDE_BLADE = registerBase("Forge_Crude_Blade");
    public static final ItemTag FORK = registerBase("Fork");
    public static final ItemTag FULL_BLADE = registerBase("FullBlade");
-   public static final ItemTag FUNNEL = registerBase("Funnel");
    public static final ItemTag GARBAGE_BAG = registerBase("GarbageBag");
    public static final ItemTag GASMASK_FILTER = registerBase("GasmaskFilter");
    public static final ItemTag GAS_MASK = registerBase("GasMask");
@@ -186,10 +185,6 @@ public class ItemTag {
    public static final ItemTag HAS_TOOL_HEAD = registerBase("HasToolHead");
    public static final ItemTag HAZMAT_SUIT = registerBase("HazmatSuit");
    public static final ItemTag HEADING_TOOL = registerBase("HeadingTool");
-   public static final ItemTag HELD_ITEM_MASK_BAG = registerBase("HeldItemMaskBag");
-   public static final ItemTag HELD_ITEM_MASK_BUCKET = registerBase("HeldItemMaskBucket");
-   public static final ItemTag HELD_ITEM_MASK_TORCH = registerBase("HeldItemMaskTorch");
-   public static final ItemTag HELD_ITEM_BLOCKS_SHOVE = registerBase("HeldItemBlocksShove");
    public static final ItemTag HEAVY_ITEM = registerBase("HeavyItem");
    public static final ItemTag HEAVY_THREAD = registerBase("HeavyThread");
    public static final ItemTag HERBAL_TEA = registerBase("HerbalTea");

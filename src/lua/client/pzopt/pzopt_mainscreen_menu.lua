@@ -7980,7 +7980,7 @@ local function install()
             local ms = MainScreen.instance
             local isMenuKey = false
             pcall(function()
-                isMenuKey = getCore():isKey(KeybindId.MAIN_MENU, key) or (getCore():getKey(KeybindId.MAIN_MENU) == 0 and key == Keyboard.KEY_ESCAPE)
+                isMenuKey = getCore():isKey("Main Menu", key) or (getCore():getKey("Main Menu") == 0 and key == Keyboard.KEY_ESCAPE)
             end)
             if isMenuKey and ms and ms.inGame and ms:isVisible() and not UIManager.isModalVisible() then
                 local okEsc, done = pcall(onEscape, ms)

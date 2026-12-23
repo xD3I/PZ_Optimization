@@ -40,6 +40,7 @@ public class LoopRoundNineTest {
    private static final List<String> failed = new ArrayList<>();
 
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before 42.23 the random generators are empty until the game starts them
       System.setProperty("pzopt.loops", "S3,S4,S5,B1649,B1582,B1590,B1578,B1588,B1173,B1558,B1131,B1640,B1072,B1437,B1441,B1634,B1631,B1046,B1418");
       System.setProperty("pzopt.devLoopCheck", "true");
       System.setProperty("pzopt.devGtAlternate", "1000");
@@ -673,23 +674,21 @@ public class LoopRoundNineTest {
       Class<?> c = Class.forName("zombie.core.ActionManager"), packet = Class.forName("zombie.network.packets.NetTimedActionPacket");
       Class<?> states = Class.forName("zombie.core.Transaction$TransactionState");
       @SuppressWarnings("unchecked") java.util.Collection<Object> actions = (java.util.Collection<Object>)get(c, "actions");
-      IsoPlayer[] players = new IsoPlayer[3];
+      Class<?> who = Class.forName("zombie.network.fields.character.PlayerID"); // Build 42.20.4: the player as its network id, and an action is found by its own number alone
       Object[] ids = new Object[3];
       for (int i = 0; i < 3; i++) {
-         players[i] = LoopWorld.make(IsoPlayer.class);
-         players[i].onlineId = (short)i;
-         ids[i] = LoopWorld.make(Class.forName("zombie.network.fields.character.ConnectionPlayer"));
-         LoopWorld.put(ids[i], "player", players[i]);
+         ids[i] = LoopWorld.make(who);
+         ((zombie.network.fields.IDShort)ids[i]).setID((short)i);
       }
       String[] names = {"isRejected", "isDone", "isLooped", "getDuration"};
-      Method of = method(c, "pzoptOf", IsoPlayer.class, byte.class);
+      Method of = method(c, "pzoptOf", byte.class);
       Random r = new Random(1046);
       Set<Object> answers = new HashSet<>();
       for (int round = 0; round < 3000; round++) {
          actions.clear();
          for (int i = r.nextInt(6); i > 0; i--) {
             Object action = LoopWorld.make(packet);
-            LoopWorld.put(action, "player", ids[r.nextInt(3)]);
+            LoopWorld.put(action, "playerId", ids[r.nextInt(3)]);
             set(action, "id", (byte)r.nextInt(3));
             set(action, "state", states.getEnumConstants()[r.nextInt(states.getEnumConstants().length)]);
             set(action, "duration", r.nextInt(3) - 1L);
@@ -697,19 +696,18 @@ public class LoopRoundNineTest {
             set(action, "endTime", 100L + r.nextInt(100));
             actions.add(action);
          }
-         IsoPlayer player = players[r.nextInt(3)];
          byte id = (byte)r.nextInt(3);
          for (String name : names) {
-            Method m = method(c, name, IsoPlayer.class, byte.class);
+            Method m = method(c, name, byte.class);
             ours(false);
-            Object game = m.invoke(null, player, id);
+            Object game = m.invoke(null, id);
             ours(true);
-            Check.check(game.equals(m.invoke(null, player, id)), name + ", round " + round);
+            Check.check(game.equals(m.invoke(null, id)), name + ", round " + round);
             answers.add(name + (game instanceof Boolean ? game : ""));
          }
          List<Object> want = new ArrayList<>();
-         for (Object a : actions) if (get(a, "id").equals(id) && get(get(a, "player"), "player") == player) want.add(a);
-         Check.check(same(want, (List<?>)of.invoke(null, player, id)), "the player's actions");
+         for (Object a : actions) if (get(a, "id").equals(id)) want.add(a);
+         Check.check(same(want, (List<?>)of.invoke(null, id)), "the player's actions");
       }
       actions.clear();
       Check.check(answers.size() == 7, "answers " + answers);

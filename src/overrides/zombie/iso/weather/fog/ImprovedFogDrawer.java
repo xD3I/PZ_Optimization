@@ -2,6 +2,7 @@ package zombie.iso.weather.fog;
 
 import java.nio.ByteBuffer;
 import org.lwjgl.opengl.GL11;
+import zombie.core.PerformanceSettings;
 import zombie.core.ShaderHelper;
 import zombie.core.SpriteRenderer;
 import zombie.core.opengl.GLStateRenderThread;
@@ -64,8 +65,11 @@ public final class ImprovedFogDrawer extends GenericDrawer {
          shader.setParamInfo3(this.paramInfo1, this.paramInfo2, this.paramInfo3, this.paramInfo4);
          GL11.glEnable(3042);
          GL11.glBlendFunc(770, 771);
-         GL11.glDepthMask(false);
-         GL11.glDepthFunc(513);
+         if (PerformanceSettings.fboRenderChunk) {
+            GL11.glDepthMask(false);
+            GL11.glDepthFunc(513);
+         }
+
          int zLayer1 = -1;
          VBORenderer vbor = VBORenderer.getInstance();
          int numRectangles = this.rectangleBuffer.limit() / 60;
@@ -89,7 +93,7 @@ public final class ImprovedFogDrawer extends GenericDrawer {
             vbor.startRun(VBORenderer.getInstance().formatPositionColorUvDepth);
             vbor.setMode(7);
             vbor.setTextureID(ImprovedFog.getNoiseTexture().getTextureId());
-            vbor.setDepthTest(true);
+            vbor.setDepthTest(PerformanceSettings.fboRenderChunk);
             vbor.setShaderProgram(shader.getProgram());
             if (zLayer != zLayer1) {
                shader.setScalingInfo2(this.scalingInfo1, this.scalingInfo2, zLayer, this.scalingInfo4);

@@ -18,7 +18,6 @@ import zombie.entity.Component;
 import zombie.entity.GameEntityFactory;
 import zombie.iso.SpriteDetails.IsoFlagType;
 import zombie.iso.SpriteDetails.IsoObjectType;
-import zombie.iso.objects.GridSquareEdgeFacingDirection;
 import zombie.iso.objects.IsoBarbecue;
 import zombie.iso.objects.IsoClothingDryer;
 import zombie.iso.objects.IsoClothingWasher;
@@ -51,7 +50,6 @@ public final class CellLoader {
    public static final ObjectCache<IsoTree> isoTreeCache = new ObjectCache<>();
    private static final HashSet<String> missingTiles = new HashSet<>();
    public static final HashMap<IsoSprite, IsoSprite> glassRemovedWindowSpriteMap = new HashMap<>();
-   public static final HashMap<IsoSprite, IsoSprite> openWindowSpriteMap = new HashMap<>();
    public static final HashMap<IsoSprite, IsoSprite> smashedWindowSpriteMap = new HashMap<>();
 
    public static void DoTileObjectCreation(IsoSprite spr, IsoObjectType type, IsoGridSquare sq, IsoCell cell, int x, int y, int height, String name) throws NumberFormatException {
@@ -82,7 +80,7 @@ public final class CellLoader {
                   return;
                }
 
-               if (floor.isAddedOrScheduledForEngine()) {
+               if (floor.isAddedToEngine()) {
                   throw new IllegalStateException("entity was added to engine");
                }
 
@@ -209,7 +207,7 @@ public final class CellLoader {
                            } else if (spr.getProperties().has(IsoFlagType.attachedW)) {
                               obj2 = sq.getWall(false);
                               if (obj2 == null) {
-                                 obj2 = sq.getWindow(GridSquareEdgeFacingDirection.EAST_WEST);
+                                 obj2 = sq.getWindow(false);
                                  if (obj2 != null && (obj2.getProperties() == null || !obj2.getProperties().has(IsoFlagType.WindowW))) {
                                     obj2 = null;
                                  }
@@ -221,7 +219,7 @@ public final class CellLoader {
                            } else if (spr.getProperties().has(IsoFlagType.attachedN)) {
                               obj2 = sq.getWall(true);
                               if (obj2 == null) {
-                                 obj2 = sq.getWindow(GridSquareEdgeFacingDirection.NORTH_SOUTH);
+                                 obj2 = sq.getWindow(true);
                                  if (obj2 != null && (obj2.getProperties() == null || !obj2.getProperties().has(IsoFlagType.WindowN))) {
                                     obj2 = null;
                                  }
@@ -345,6 +343,7 @@ public final class CellLoader {
          if (obj != null) {
             obj.setTile(name);
             obj.createContainersFromSpriteProperties();
+            obj.createFluidContainersFromSpriteProperties();
             if (obj.sprite.getProperties().has(IsoFlagType.vegitation)) {
                obj.tintr = 0.7F + Rand.Next(30) / 100.0F;
                obj.tintg = 0.7F + Rand.Next(30) / 100.0F;

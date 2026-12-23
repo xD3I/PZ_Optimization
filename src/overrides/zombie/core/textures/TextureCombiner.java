@@ -12,12 +12,12 @@ import org.lwjgl.opengl.GL30;
 import org.lwjglx.opengl.OpenGLException;
 import zombie.core.Core;
 import zombie.core.SpriteRenderer;
-import zombie.core.math.PZMath;
 import zombie.core.opengl.GLStateRenderThread;
 import zombie.core.opengl.PZGLUtil;
 import zombie.core.opengl.VBORenderer;
 import zombie.core.random.Rand;
 import zombie.core.skinnedmodel.model.VertexBufferObject;
+import zombie.core.utils.ImageUtils;
 
 public final class TextureCombiner {
    public static final TextureCombiner instance = new TextureCombiner();
@@ -417,6 +417,8 @@ public final class TextureCombiner {
             }
 
             PZGLUtil.checkGLErrorThrow("TextureCombinerCommand[%d}: %s", new Object[]{x, com});
+         } else {
+            int dbg = 1;
          }
       }
 
@@ -461,7 +463,7 @@ public final class TextureCombiner {
       }
 
       Texture dominantTex = dominantCmd.tex;
-      return PZMath.smallestEncompassingPowerOfTwo(dominantTex.height);
+      return ImageUtils.getNextPowerOfTwoHW(dominantTex.height);
    }
 
    public static int getResultingWidth(ArrayList<TextureCombinerCommand> cmdList) {
@@ -475,7 +477,7 @@ public final class TextureCombiner {
       }
 
       Texture dominantTex = dominantCmd.tex;
-      return PZMath.smallestEncompassingPowerOfTwo(dominantTex.width);
+      return ImageUtils.getNextPowerOfTwoHW(dominantTex.width);
    }
 
    private static TextureCombinerCommand findDominantCommand(ArrayList<TextureCombinerCommand> cmdList, Comparator<TextureCombinerCommand> comparator) {

@@ -17,7 +17,7 @@ import zombie.scripting.objects.VehicleScript.Part;
 import zombie.util.StringUtils;
 import zombie.util.Type;
 import zombie.util.lambda.Invokers.Params2.Boolean.ICallback;
-import zombie.util.list.PZArrayUtil;
+import zombie.util.list.PZArrayList;
 
 public final class VehicleParts {
    static {
@@ -198,7 +198,7 @@ public final class VehicleParts {
       for (int i = 0; i < this.parts.size(); i++) {
          VehiclePart part = this.parts.get(i);
          String functionName = pzopt.LoopAb.on(pzopt.LoopAb.I_F2) ? this.pzoptFns(i, part).checkEngine : part.getLuaFunction("checkEngine"); // pzopt: loops=F2
-         if (functionName != null && !Boolean.TRUE.equals(this.callLuaBoolean(functionName, this.getOwner(), part))) {
+         if (functionName != null && !Boolean.TRUE.equals(this.callLuaBoolean(functionName, this, part))) {
             return false;
          }
       }
@@ -234,19 +234,21 @@ public final class VehicleParts {
       }
    }
 
-   public <T> List<ItemContainer> getVehicleItemContainers(T paramToCompare, ICallback<T, ItemContainer> isValidPredicate) {
-      List<ItemContainer> containerList = new ArrayList<>(10);
+   public <T> PZArrayList<ItemContainer> getVehicleItemContainers(T paramToCompare, ICallback<T, ItemContainer> isValidPredicate) {
+      PZArrayList<ItemContainer> containerList = new PZArrayList<>(ItemContainer.class, 10);
       return this.getVehicleItemContainers(paramToCompare, isValidPredicate, containerList);
    }
 
-   public <T> List<ItemContainer> getVehicleItemContainers(T paramToCompare, ICallback<T, ItemContainer> isValidPredicate, List<ItemContainer> containerList) {
+   public <T> PZArrayList<ItemContainer> getVehicleItemContainers(
+      T paramToCompare, ICallback<T, ItemContainer> isValidPredicate, PZArrayList<ItemContainer> containerList
+   ) {
       for (int i = 0; i < this.parts.size(); i++) {
          VehiclePart part = this.parts.get(i);
          ItemContainer partContainer = part.getItemContainer();
          if (partContainer != null) {
             boolean canStore = isValidPredicate.accept(paramToCompare, partContainer);
             if (canStore) {
-               PZArrayUtil.addUniqueReference(containerList, partContainer);
+               containerList.addUniqueReference(partContainer);
             }
          }
       }

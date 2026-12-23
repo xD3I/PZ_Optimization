@@ -53,7 +53,7 @@ public final class AnimationSet {
          return n;
       }
 
-      DebugType.Animation.trace("AnimState not found: %s", new Object[]{name});
+      DebugType.Animation.warn("AnimState not found: %s", new Object[]{name});
       return new AnimState();
    }
 

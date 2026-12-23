@@ -103,7 +103,7 @@ public class MainThread {
             long start = System.nanoTime();
 
             while (!invokeOnMainQueue_Invoking.isEmpty()) {
-               MainThreadQueueItem item = invokeOnMainQueue_Invoking.removeFirst();
+               MainThreadQueueItem item = invokeOnMainQueue_Invoking.remove(0);
                item.invoke();
                long endJob = System.nanoTime();
                if (endJob - start > 1.0E7) {
@@ -115,7 +115,7 @@ public class MainThread {
                MainThreadQueueItem item = invokeOnMainQueue_Invoking.get(i);
                if (item.isWaiting()) {
                   while (i >= 0) {
-                     MainThreadQueueItem item1 = invokeOnMainQueue_Invoking.removeFirst();
+                     MainThreadQueueItem item1 = invokeOnMainQueue_Invoking.remove(0);
                      item1.invoke();
                      i--;
                   }

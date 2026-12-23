@@ -10,6 +10,7 @@ import zombie.ai.sadisticAIDirector.SleepingEvent;
 import zombie.audio.BaseSoundEmitter;
 import zombie.characters.BaseCharacterSoundEmitter;
 import zombie.characters.IsoPlayer;
+import zombie.core.Core;
 import zombie.core.Translator;
 import zombie.core.math.PZMath;
 import zombie.core.random.Rand;
@@ -71,10 +72,12 @@ public final class AlarmClockClothing extends Clothing implements IAlarmClock {
    }
 
    private void randomizeAlarm() {
-      if (this.isDigital()) {
-         this.alarmHour = Rand.Next(0, 23);
-         this.alarmMinutes = (int)Math.floor(Rand.Next(0, 59) / 10) * 10;
-         this.alarmSet = Rand.Next(15) == 1;
+      if (!Core.lastStand) {
+         if (this.isDigital()) {
+            this.alarmHour = Rand.Next(0, 23);
+            this.alarmMinutes = (int)Math.floor(Rand.Next(0, 59) / 10) * 10;
+            this.alarmSet = Rand.Next(15) == 1;
+         }
       }
    }
 
@@ -273,14 +276,16 @@ public final class AlarmClockClothing extends Clothing implements IAlarmClock {
       this.alarmSet = alarmSet;
       this.ringSound = -1L;
       if (alarmSet) {
-         this.addToProcessItems();
+         IsoWorld.instance.currentCell.addToProcessItems(this);
          IsoWorldInventoryObject worldInvObj = this.getWorldItem();
          if (worldInvObj != null && worldInvObj.getSquare() != null) {
             IsoCell cell = IsoWorld.instance.getCell();
-            cell.addToProcessWorldItems(worldInvObj);
+            if (!cell.getProcessWorldItems().contains(worldInvObj)) {
+               cell.getProcessWorldItems().add(worldInvObj);
+            }
          }
       } else {
-         this.removeFromProcessItems();
+         IsoWorld.instance.currentCell.addToProcessItemsRemove(this);
       }
    }
 
@@ -328,7 +333,7 @@ public final class AlarmClockClothing extends Clothing implements IAlarmClock {
    }
 
    public void syncAlarmClock_Player(IsoPlayer player) {
-      if (GameClient.client && player != null && player.isLocalPlayer()) {
+      if (GameClient.client) {
          INetworkPacket.send(PacketType.SyncPlayerAlarmClock, player, this.id, false, this.alarmHour, this.alarmMinutes, this.alarmSet, this.forceDontRing);
       } else if (GameServer.server) {
          IsoPlayer ownerPlayer = this.getOwnerPlayer(this.container);

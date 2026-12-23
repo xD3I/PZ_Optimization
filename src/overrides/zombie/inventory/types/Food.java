@@ -54,7 +54,6 @@ import zombie.scripting.objects.CharacterTrait;
 import zombie.scripting.objects.Item;
 import zombie.scripting.objects.ItemTag;
 import zombie.scripting.objects.ItemType;
-import zombie.scripting.objects.LearnedRecipeConstantKey;
 import zombie.scripting.objects.ModelScript;
 import zombie.ui.ObjectTooltip;
 import zombie.ui.ObjectTooltip.Layout;
@@ -74,7 +73,6 @@ public final class Food extends InventoryItem {
    protected boolean goodHot;
    private static final float MIN_HEAT = 0.2F;
    private static final float MAX_HEAT = 3.0F;
-   public static final int POISON_DETECTION_LEVEL_NONE = -1;
    protected float heat = 1.0F;
    protected float endChange;
    protected float hungChange;
@@ -136,7 +134,6 @@ public final class Food extends InventoryItem {
    public int motherId;
    public HashMap<String, AnimalGene> eggGenome;
    private float temperatureTimeAccum;
-   private IsoHutch hutch;
    private static final int COOKING_STATE_COOKING = 0;
    private static final int COOKING_STATE_BURNING = 1;
    private static final ItemContainer floorContainer = new ItemContainer("floor", null, null);
@@ -213,10 +210,15 @@ public final class Food extends InventoryItem {
 
    public Food(String module, String name, String itemType, Item item) {
       super(module, name, itemType, item);
+      String texName = item.itemName;
       Texture.warnFailFindTexture = false;
       this.texture = item.normalTexture;
+      if (item.specialTextures.isEmpty()) {
+         boolean var6 = false;
+      }
+
       if (!item.specialTextures.isEmpty()) {
-         this.texturerotten = item.specialTextures.getFirst();
+         this.texturerotten = item.specialTextures.get(0);
       }
 
       if (item.specialTextures.size() > 1) {
@@ -241,7 +243,7 @@ public final class Food extends InventoryItem {
       }
 
       if (!item.specialWorldTextureNames.isEmpty()) {
-         this.worldTextureRotten = item.specialWorldTextureNames.getFirst();
+         this.worldTextureRotten = item.specialWorldTextureNames.get(0);
       }
 
       if (item.specialWorldTextureNames.size() > 1) {
@@ -372,7 +374,7 @@ public final class Food extends InventoryItem {
       }
 
       this.updateTemperature();
-      this.checkEggHatch(this.hutch);
+      this.checkEggHatch(null);
       ItemContainer outermostContainer = this.getOutermostContainer();
       if (outermostContainer != null) {
          if (GameServer.server) {
@@ -390,7 +392,7 @@ public final class Food extends InventoryItem {
 
                   this.lastCookMinute = currentCookMinute;
                   float dt = this.heat / 1.5F;
-                  if (outermostContainer.getTemperature() <= 1.6F) {
+                  if (outermostContainer.getTemprature() <= 1.6F) {
                      dt *= 0.05F;
                   }
 
@@ -429,7 +431,7 @@ public final class Food extends InventoryItem {
                         }
 
                         this.container.Remove(this);
-                        this.removeFromProcessItems();
+                        IsoWorld.instance.currentCell.addToProcessItemsRemove(this);
                         return;
                      }
 
@@ -534,7 +536,7 @@ public final class Food extends InventoryItem {
             if (currentCookMinute != this.lastCookMinute) {
                this.lastCookMinute = currentCookMinute;
                float dt = 1.0F;
-               if (outermostContainer.getTemperature() <= 1.6F) {
+               if (outermostContainer.getTemprature() <= 1.6F) {
                   dt *= 0.2F;
                }
 
@@ -551,15 +553,6 @@ public final class Food extends InventoryItem {
       }
 
       this.updateRotting(outermostContainer);
-   }
-
-   public void updateInHutch(IsoHutch hutch) {
-      try {
-         this.hutch = hutch;
-         this.update();
-      } finally {
-         this.hutch = null;
-      }
    }
 
    @Override
@@ -619,7 +612,7 @@ public final class Food extends InventoryItem {
       }
 
       ItemContainer container = this.getOutermostContainer();
-      return container != null && container.getParent() != null && container.getParent().getObjectIndex() != -1 && !(container.getTemperature() <= 1.6F)
+      return container != null && container.getParent() != null && container.getParent().getObjectIndex() != -1 && !(container.getTemprature() <= 1.6F)
          ? this.isCookable() && !this.isFrozen() && this.getHeat() > 1.6F
          : false;
    }
@@ -648,7 +641,7 @@ public final class Food extends InventoryItem {
          }
 
          ItemContainer outermostContainer = this.getOutermostContainer();
-         float temp = outermostContainer == null ? 1.0F : outermostContainer.getTemperature();
+         float temp = outermostContainer == null ? 1.0F : outermostContainer.getTemprature();
          if (this.heat > temp) {
             this.heat = this.heat - 0.001F * this.temperatureTimeAccum;
             if (this.heat < Math.max(0.2F, temp)) {
@@ -668,7 +661,7 @@ public final class Food extends InventoryItem {
    }
 
    private void updateRotting(ItemContainer outermostContainer) {
-      if (this.offAgeMax != 1000000000) {
+      if (this.offAgeMax != 1.0E9) {
          if (!GameClient.client) {
             if (this.replaceOnRotten != null && !this.replaceOnRotten.isEmpty()) {
                this.updateAge();
@@ -689,7 +682,7 @@ public final class Food extends InventoryItem {
                         worldInvObj.item = newItem;
                         newItem.setWorldItem(worldInvObj);
                         worldInvObj.updateSprite();
-                        this.removeFromProcessItems();
+                        IsoWorld.instance.currentCell.addToProcessItemsRemove(this);
                         LuaEventManager.triggerEvent("OnContainerUpdate");
                         return;
                      }
@@ -700,8 +693,6 @@ public final class Food extends InventoryItem {
                      if (GameServer.server) {
                         GameServer.sendAddItemToContainer(this.container, newItem);
                      }
-                  } else if (this.hutch != null && newItem instanceof Food food) {
-                     this.hutch.replaceEgg(this, food);
                   }
 
                   this.destroyThisItem();
@@ -715,7 +706,7 @@ public final class Food extends InventoryItem {
                }
 
                this.updateAge(false);
-               if (this.isRotten() && this.getAge() > this.getOffAgeMax() + SandboxOptions.instance.daysForRottenFoodRemoval.getValue()) {
+               if (this.getAge() > this.getOffAgeMax() + SandboxOptions.instance.daysForRottenFoodRemoval.getValue()) {
                   this.destroyThisItem();
                }
             }
@@ -753,23 +744,24 @@ public final class Food extends InventoryItem {
       float elapsedHours = (float)GameTime.getInstance().getWorldAgeHours();
       ItemContainer outermostContainer = this.getOutermostContainer();
       this.updateFreezing(outermostContainer, elapsedHours);
+      GameTime.getInstance();
       this.lastAged = GameTime.checkHours(this.lastAged, elapsedHours);
       if (elapsedHours > this.lastAged) {
          double ageIncrease = elapsedHours - this.lastAged;
-         if (outermostContainer != null && this.heat != outermostContainer.getTemperature()) {
+         if (outermostContainer != null && this.heat != outermostContainer.getTemprature()) {
             if (ageIncrease < 0.33333334F) {
                if (!IsoWorld.instance.getCell().getProcessItems().contains(this)) {
-                  this.heat = GameTime.instance.Lerp(this.heat, outermostContainer.getTemperature(), (float)ageIncrease / 0.33333334F);
-                  this.addToProcessItems();
+                  this.heat = GameTime.instance.Lerp(this.heat, outermostContainer.getTemprature(), (float)ageIncrease / 0.33333334F);
+                  IsoWorld.instance.getCell().addToProcessItems(this);
                }
             } else {
-               this.heat = outermostContainer.getTemperature();
+               this.heat = outermostContainer.getTemprature();
             }
          }
 
          if (this.isFrozen()) {
             ageIncrease *= 0.0;
-         } else if ((this.isInFridge(outermostContainer) || this.isInFreezer(outermostContainer)) && !outermostContainer.getParent().isUnplugged()) {
+         } else if (this.isInFridge(outermostContainer) || this.isInFreezer(outermostContainer)) {
             if (outermostContainer.getSourceGrid() != null && outermostContainer.getSourceGrid().haveElectricity()) {
                ageIncrease *= this.getFridgeFactor();
             } else if (SandboxOptions.instance.getElecShutModifier() > -1 && this.lastAged < SandboxOptions.instance.getElecShutModifier() * 24) {
@@ -800,7 +792,8 @@ public final class Food extends InventoryItem {
    @Override
    public void setAutoAge() {
       ItemContainer outermostContainer = this.getOutermostContainer();
-      float worldAgeDays = (float)GameTime.getInstance().getWorldAgeDaysSinceBegin();
+      float worldAgeDays = (float)GameTime.getInstance().getWorldAgeHours() / 24.0F;
+      worldAgeDays += (SandboxOptions.instance.timeSinceApo.getValue() - 1) * 30;
       float ageIncrease = worldAgeDays;
       if (this.isInFridge(outermostContainer) || this.isInFreezer(outermostContainer)) {
          int electShutModifier = SandboxOptions.instance.elecShutModifier.getValue();
@@ -837,7 +830,7 @@ public final class Food extends InventoryItem {
       this.lastAged = (float)GameTime.getInstance().getWorldAgeHours();
       this.lastFrozenUpdate = this.lastAged;
       if (outermostContainer != null) {
-         this.setHeat(outermostContainer.getTemperature());
+         this.setHeat(outermostContainer.getTemprature());
       }
    }
 
@@ -858,7 +851,7 @@ public final class Food extends InventoryItem {
                localHoursToThaw *= 2.0F;
             }
 
-            if (outermostContainer != null && outermostContainer.getTemperature() > 1.0F) {
+            if (outermostContainer != null && outermostContainer.getTemprature() > 1.0F) {
                localHoursToThaw /= 6.0F;
             }
 
@@ -1015,12 +1008,12 @@ public final class Food extends InventoryItem {
          GameWindow.WriteString(output, this.chef);
       }
 
-      if (this.offAge != 1000000000) {
+      if (this.offAge != 1.0E9) {
          bits.addFlags(2048);
          output.putInt(this.offAge);
       }
 
-      if (this.offAgeMax != 1000000000) {
+      if (this.offAgeMax != 1.0E9) {
          bits.addFlags(4096);
          output.putInt(this.offAgeMax);
       }
@@ -1336,12 +1329,12 @@ public final class Food extends InventoryItem {
             return false;
          }
 
-         if (this.container == null || this.heat == this.container.getTemperature() && !this.container.isTemperatureChanging()) {
-            if (this.isTainted && this.container != null && this.container.getTemperature() > 1.0F) {
+         if (this.container == null || this.heat == this.container.getTemprature() && !this.container.isTemperatureChanging()) {
+            if (this.isTainted && this.container != null && this.container.getTemprature() > 1.0F) {
                return false;
             }
 
-            if ((!GameClient.client || this.isInLocalPlayerInventory()) && this.offAgeMax != 1000000000) {
+            if ((!GameClient.client || this.isInLocalPlayerInventory()) && this.offAgeMax != 1.0E9) {
                if (this.replaceOnRotten != null && !this.replaceOnRotten.isEmpty()) {
                   return false;
                }
@@ -1362,7 +1355,7 @@ public final class Food extends InventoryItem {
 
    @Override
    public boolean shouldUpdateInWorld() {
-      if (!GameClient.client && this.offAgeMax != 1000000000) {
+      if (!GameClient.client && this.offAgeMax != 1.0E9) {
          if (this.replaceOnRotten != null && !this.replaceOnRotten.isEmpty()) {
             return true;
          }
@@ -1423,6 +1416,7 @@ public final class Food extends InventoryItem {
 
    @Override
    public void DoTooltip(ObjectTooltip tooltipUI, Layout layout) {
+      new ColorInfo();
       ColorInfo highlightGood = Core.getInstance().getGoodHighlitedColor();
       ColorInfo highlightBad = Core.getInstance().getBadHighlitedColor();
       float goodR = highlightGood.getR();
@@ -1562,7 +1556,7 @@ public final class Food extends InventoryItem {
 
       if ((!Core.debug || !DebugOptions.instance.tooltipInfo.getValue())
          && !canReadPackage
-         && !character.isRecipeActuallyKnown(LearnedRecipeConstantKey.NUTRITIONIST.id())) {
+         && (character == null || !character.hasTrait(CharacterTrait.NUTRITIONIST) && !character.hasTrait(CharacterTrait.NUTRITIONIST2))) {
          if (this.isPackaged() && illiterate) {
             LayoutItem item = layout.addItem();
             item.setLabel(Translator.getText("Tooltip_food_Nutrition") + ":", 1.0F, 1.0F, 0.8F, 1.0F);
@@ -1639,7 +1633,7 @@ public final class Food extends InventoryItem {
          item = layout.addItem();
          item.setLabel("DBG: Age", 0.0F, 1.0F, 0.0F, 1.0F);
          item.setValueRightNoPlus(this.getAge() * 24.0F);
-         if (this.getOffAgeMax() != 1000000000) {
+         if (this.getOffAgeMax() != 1.0E9) {
             item = layout.addItem();
             item.setLabel("DBG: Age Fresh", 0.0F, 1.0F, 0.0F, 1.0F);
             item.setValueRightNoPlus(this.getOffAge() * 24.0F);
@@ -2242,13 +2236,9 @@ public final class Food extends InventoryItem {
    public void syncItemFields() {
       super.syncItemFields();
       ItemContainer outer = this.getOutermostContainer();
-      if (outer == null) {
-         if (GameClient.client) {
-            INetworkPacket.send(PacketType.ItemStats, this.getContainer(), this);
-         }
-      } else {
+      if (outer != null) {
          if (outer.getParent() instanceof IsoPlayer player) {
-            if (GameClient.client && player.isLocalPlayer()) {
+            if (GameClient.client) {
                INetworkPacket.send(PacketType.ItemStats, this.getContainer(), this);
             } else if (GameServer.server) {
                INetworkPacket.send(player, PacketType.ItemStats, this.getContainer(), this);
@@ -2256,6 +2246,10 @@ public final class Food extends InventoryItem {
          } else if (this.getContainer().getSquare() != null) {
             IsoGridSquare sq = this.getContainer().getSquare();
             INetworkPacket.sendToRelative(PacketType.ItemStats, sq.getX(), sq.getY(), this.getContainer(), this);
+         }
+      } else {
+         if (GameClient.client) {
+            INetworkPacket.send(PacketType.ItemStats, this.getContainer(), this);
          }
       }
    }
@@ -2354,10 +2348,8 @@ public final class Food extends InventoryItem {
             this.container.Remove(this);
          }
 
-         this.removeFromProcessItems();
+         IsoWorld.instance.currentCell.addToProcessItemsRemove(this);
          LuaManager.updateOverlaySprite(parent);
-      } else if (this.hutch != null) {
-         this.hutch.removeEgg(this);
       }
 
       if (!GameServer.server) {
@@ -2490,12 +2482,16 @@ public final class Food extends InventoryItem {
 
    @Override
    public void OnAddedToContainer(ItemContainer container) {
-      this.updateAge();
+      if (GameServer.server) {
+         this.updateAge();
+      }
    }
 
    @Override
    public void OnBeforeRemoveFromContainer(ItemContainer container) {
-      this.updateAge();
+      if (GameServer.server) {
+         this.updateAge();
+      }
    }
 
    public int getFertilizedTime() {
@@ -2726,9 +2722,5 @@ public final class Food extends InventoryItem {
             }
          }
       }
-   }
-
-   public boolean hasSpices() {
-      return this.getSpices() != null && !this.getSpices().isEmpty();
    }
 }

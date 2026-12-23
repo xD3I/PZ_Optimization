@@ -1,9 +1,7 @@
 package zombie.core;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.stream.Collectors;
 import se.krka.kahlua.vm.KahluaTable;
@@ -21,8 +19,10 @@ import zombie.iso.IsoGridSquare;
 import zombie.network.GameClient;
 import zombie.network.GameServer;
 import zombie.network.PacketTypes.PacketType;
+import zombie.network.fields.character.PlayerID;
 import zombie.network.packets.BuildActionPacket;
 import zombie.network.packets.FishingActionPacket;
+import zombie.network.packets.GeneralActionPacket;
 import zombie.network.packets.NetTimedActionPacket;
 import zombie.network.server.AnimEventEmulator;
 
@@ -53,29 +53,24 @@ public class ActionManager {
       actions.add(action);
    }
 
-   public static void clear() {
-      DebugType.Action.debugln("ActionManager clear actions");
-      actions.clear();
-   }
-
    public static void stop(Action action) {
       DebugType.Action.debugln("ActionManager stop action %s", action.getDescription());
-      remove(action.player.getPlayer(), action.id);
+      remove(action.id, true);
    }
 
-   public static void stopPlayerActions(IsoPlayer player) {
+   public static void stopPlayerActions(PlayerID playerId) {
       for (Action action : actions) {
-         if (isActionOf(action, player)) {
+         if (action.playerId.getID() == playerId.getID()) {
             stop(action);
          }
       }
    }
 
    /** pzopt: loops=B1046, the actions with this id of this player, in order: what the stream over the list collects. */
-   private static List<Action> pzoptOf(IsoPlayer player, byte id) { // pzopt: loops=B1046
+   private static List<Action> pzoptOf(byte id) { // pzopt: loops=B1046
       List<Action> found = new java.util.ArrayList<>(2); // pzopt: loops=B1046
       for (Action action : actions) { // pzopt: loops=B1046
-         if (id == action.id && isActionOf(action, player)) found.add(action); // pzopt: loops=B1046
+         if (id == action.id) found.add(action); // pzopt: loops=B1046
       } // pzopt: loops=B1046
       return found; // pzopt: loops=B1046
    } // pzopt: loops=B1046
@@ -90,7 +85,7 @@ public class ActionManager {
                DebugType.Action.debugln("ActionManager complete %s", action.getDescription());
                if (action.perform()) {
                   action.state = TransactionState.Done;
-                  UdpConnection connection = GameServer.getConnectionFromPlayer(action.player.getPlayer());
+                  UdpConnection connection = GameServer.getConnectionFromPlayer(action.playerId.getPlayer());
                   if (connection != null && connection.isFullyConnected()) {
                      if (action instanceof BuildAction) {
                         ByteBufferWriter bbw2 = connection.startPacket();
@@ -109,7 +104,7 @@ public class ActionManager {
                } else {
                   action.state = TransactionState.Reject;
                   DebugType.Action.noise("ActionManager reject %s", action.getDescription());
-                  UdpConnection connection = GameServer.getConnectionFromPlayer(action.player.getPlayer());
+                  UdpConnection connection = GameServer.getConnectionFromPlayer(action.playerId.getPlayer());
                   if (connection != null && connection.isFullyConnected() && action instanceof NetTimedAction) {
                      ByteBufferWriter bbw2 = connection.startPacket();
                      PacketType.NetTimedAction.doPacket(bbw2);
@@ -146,41 +141,35 @@ public class ActionManager {
       }
    }
 
-   public static boolean isRejected(IsoPlayer player, byte transactionId) {
+   public static boolean isRejected(byte id) {
       if (pzopt.LoopAb.on(pzopt.LoopAb.I_B1046)) { // pzopt: loops=B1046
          for (Action action : actions) { // pzopt: loops=B1046
-            if (transactionId == action.id && isActionOf(action, player) && action.state != TransactionState.Reject) return false; // pzopt: loops=B1046
+            if (id == action.id && action.state != TransactionState.Reject) return false; // pzopt: loops=B1046
          } // pzopt: loops=B1046
-         return true; // pzopt: loops=B1046
+         return !actions.isEmpty(); // pzopt: loops=B1046
       } // pzopt: loops=B1046
-      return actions.stream()
-         .filter(action -> transactionId == action.id && isActionOf(action, player))
-         .allMatch(action -> action.state == TransactionState.Reject);
+      return !actions.isEmpty()
+         && (actions.stream().filter(r -> id == r.id).allMatch(r -> r.state == TransactionState.Reject) || actions.stream().noneMatch(r -> id == r.id));
    }
 
-   public static boolean isDone(IsoPlayer player, byte transactionId) {
+   public static boolean isDone(byte id) {
       if (pzopt.LoopAb.on(pzopt.LoopAb.I_B1046)) { // pzopt: loops=B1046
-         boolean any = false; // pzopt: loops=B1046
          for (Action action : actions) { // pzopt: loops=B1046
-            if (transactionId == action.id && isActionOf(action, player)) { // pzopt: loops=B1046
-               if (action.state != TransactionState.Done) return false; // pzopt: loops=B1046
-               any = true; // pzopt: loops=B1046
-            } // pzopt: loops=B1046
+            if (id == action.id && action.state != TransactionState.Done) return false; // pzopt: loops=B1046
          } // pzopt: loops=B1046
-         return any; // pzopt: loops=B1046
+         return !actions.isEmpty(); // pzopt: loops=B1046
       } // pzopt: loops=B1046
-      List<Action> transactionActions = actions.stream().filter(action -> transactionId == action.id && isActionOf(action, player)).toList();
-      return !transactionActions.isEmpty() && transactionActions.stream().allMatch(action -> action.state == TransactionState.Done);
+      return !actions.isEmpty() && actions.stream().filter(r -> id == r.id).allMatch(r -> r.state == TransactionState.Done);
    }
 
-   public static boolean isLooped(IsoPlayer player, byte transactionId) {
+   public static boolean isLooped(byte id) {
       if (pzopt.LoopAb.on(pzopt.LoopAb.I_B1046)) { // pzopt: loops=B1046
          for (Action t : actions) { // pzopt: loops=B1046
-            if (transactionId == t.id && isActionOf(t, player)) return t.duration == -1L; // pzopt: loops=B1046
+            if (id == t.id) return t.duration == -1L; // pzopt: loops=B1046
          } // pzopt: loops=B1046
          return false; // pzopt: loops=B1046
       } // pzopt: loops=B1046
-      Optional<Action> res = actions.stream().filter(r -> transactionId == r.id && isActionOf(r, player)).findFirst();
+      Optional<Action> res = actions.stream().filter(r -> id == r.id).findFirst();
       if (res.isEmpty()) {
          return false;
       }
@@ -189,14 +178,14 @@ public class ActionManager {
       return t.duration == -1L;
    }
 
-   public static int getDuration(IsoPlayer player, byte transactionId) {
+   public static int getDuration(byte id) {
       if (pzopt.LoopAb.on(pzopt.LoopAb.I_B1046)) { // pzopt: loops=B1046
          for (Action t : actions) { // pzopt: loops=B1046
-            if (transactionId == t.id && isActionOf(t, player)) return (int)(t.endTime - t.startTime); // pzopt: loops=B1046
+            if (id == t.id) return (int)(t.endTime - t.startTime); // pzopt: loops=B1046
          } // pzopt: loops=B1046
          return -1; // pzopt: loops=B1046
       } // pzopt: loops=B1046
-      Optional<Action> res = actions.stream().filter(r -> transactionId == r.id && isActionOf(r, player)).findFirst();
+      Optional<Action> res = actions.stream().filter(r -> id == r.id).findFirst();
       if (res.isEmpty()) {
          return -1;
       }
@@ -205,10 +194,29 @@ public class ActionManager {
       return (int)(t.endTime - t.startTime);
    }
 
-   public static void remove(IsoPlayer player, byte transactionId) {
+   public static IsoPlayer getPlayer(byte id) {
+      Optional<Action> res = actions.stream().filter(r -> id == r.id).findFirst();
+      if (res.isEmpty()) {
+         return null;
+      }
+
+      Action t = res.get();
+      return t.playerId.getPlayer();
+   }
+
+   public static void remove(byte id, boolean isCanceled) {
       if (GameClient.client) {
-         if (transactionId != 0) {
-            List<Action> transactionForDelete = pzopt.LoopAb.on(pzopt.LoopAb.I_B1046) ? pzoptOf(player, transactionId) : actions.stream().filter(t -> t.id == transactionId && isActionOf(t, player)).toList(); // pzopt: loops=B1046
+         if (id != 0) {
+            if (isCanceled) {
+               GeneralActionPacket generalAction = new GeneralActionPacket();
+               generalAction.setReject(id);
+               ByteBufferWriter bbw2 = GameClient.connection.startPacket();
+               PacketType.GeneralAction.doPacket(bbw2);
+               generalAction.write(bbw2);
+               PacketType.GeneralAction.send(GameClient.connection);
+            }
+
+            List<Action> transactionForDelete = pzopt.LoopAb.on(pzopt.LoopAb.I_B1046) ? pzoptOf(id) : actions.stream().filter(t -> t.id == id).collect(Collectors.toList()); // pzopt: loops=B1046
             actions.removeAll(transactionForDelete);
 
             for (Action action : transactionForDelete) {
@@ -216,7 +224,7 @@ public class ActionManager {
             }
          }
       } else if (GameServer.server) {
-         List<Action> transactionForDelete = pzopt.LoopAb.on(pzopt.LoopAb.I_B1046) ? pzoptOf(player, transactionId) : actions.stream().filter(t -> t.id == transactionId && isActionOf(t, player)).toList(); // pzopt: loops=B1046
+         List<Action> transactionForDelete = pzopt.LoopAb.on(pzopt.LoopAb.I_B1046) ? pzoptOf(id) : actions.stream().filter(t -> t.id == id).collect(Collectors.toList()); // pzopt: loops=B1046
          actions.removeAll(transactionForDelete);
 
          for (Action action : transactionForDelete) {
@@ -271,7 +279,7 @@ public class ActionManager {
 
    public void setStateFromPacket(Action packet) {
       for (Action action : actions) {
-         if (packet.id == action.id && isActionOf(action, packet.player.getPlayer())) {
+         if (packet.id == action.id && packet.playerId.getID() == action.playerId.getID()) {
             action.setState(packet.state);
             if (packet.state == TransactionState.Accept) {
                action.setDuration(packet.duration);
@@ -286,7 +294,7 @@ public class ActionManager {
          IsoPlayer player = connection.players[playerIndex];
          if (player != null) {
             for (Action action : actions) {
-               if (isActionOf(action, player)) {
+               if (action.playerId.getID() == player.getOnlineID()) {
                   action.state = TransactionState.Reject;
                }
             }
@@ -299,7 +307,6 @@ public class ActionManager {
       KahluaTable queues = (KahluaTable)table.rawget("queues");
       KahluaTable queue = (KahluaTable)queues.rawget(player);
       if (queue != null) {
-         Set<KahluaTable> seenTables = new HashSet<>();
          KahluaTableIterator queueIt = queue.iterator();
 
          while (queueIt.advance()) {
@@ -309,27 +316,19 @@ public class ActionManager {
 
                while (actionsIt.advance()) {
                   KahluaTable action = (KahluaTable)actionsIt.getValue();
-                  this.replaceObjectInTableRecurse(action, oldItem, newItem, seenTables);
+                  KahluaTableIterator actionIt = action.iterator();
+
+                  while (actionIt.advance()) {
+                     if (oldItem == null && this.isItemWithSameID(actionIt.getValue(), newItem)) {
+                        action.rawset(actionIt.getKey(), newItem);
+                     }
+
+                     if (oldItem != null && actionIt.getValue() == oldItem) {
+                        action.rawset(actionIt.getKey(), newItem);
+                     }
+                  }
                }
             }
-         }
-
-         seenTables.clear();
-      }
-   }
-
-   private void replaceObjectInTableRecurse(KahluaTable table, Object oldItem, Object newItem, Set<KahluaTable> seenTables) {
-      KahluaTableIterator iterator = table.iterator();
-
-      while (iterator.advance()) {
-         if (iterator.getValue() instanceof KahluaTable subTable) {
-            if (seenTables.add(subTable)) {
-               this.replaceObjectInTableRecurse(subTable, oldItem, newItem, seenTables);
-            }
-         } else if (oldItem == null && this.isItemWithSameID(iterator.getValue(), newItem)) {
-            table.rawset(iterator.getKey(), newItem);
-         } else if (oldItem != null && iterator.getValue() == oldItem) {
-            table.rawset(iterator.getKey(), newItem);
          }
       }
    }
@@ -338,14 +337,9 @@ public class ActionManager {
       return actionObject instanceof InventoryItem actionItem && newObject instanceof InventoryItem newItem && actionItem.getID() == newItem.getID();
    }
 
-   private static boolean isActionOf(Action action, IsoPlayer player) {
-      IsoPlayer actionPlayer = action.player.getPlayer();
-      return actionPlayer != null && player != null && actionPlayer.getOnlineID() == player.getOnlineID();
-   }
-
-   public static NetTimedAction getAction(byte id, IsoPlayer player) {
+   public static NetTimedAction getAction(byte id, PlayerID playerId) {
       for (Action action : actions) {
-         if (action instanceof NetTimedAction netAction && netAction.id == id && isActionOf(netAction, player)) {
+         if (action instanceof NetTimedAction netAction && netAction.id == id && netAction.playerId.getID() == playerId.getID()) {
             return netAction;
          }
       }

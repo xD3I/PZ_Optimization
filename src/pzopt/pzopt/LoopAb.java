@@ -52,14 +52,14 @@ public final class LoopAb {
       "K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10", "K11", "K12", "K13", "K14", "K15", "K16", "K17", "K18", "K19", "K20", "K21", "K22", "K23", "K24", "K25", "K26"};
 
    /**
-    * loops=exact (2026-12-18, the PZ OPTIMIZATION screen's "Exact only"): the 240 items whose old code ran beside the new one in the game
+    * loops=exact (2026-12-18, the PZ OPTIMIZATION screen's "Exact only"): the 239 items whose old code ran beside the new one in the game
     * (devLoopCheck) or in unit tests without a difference; ~/pzopt-wt/loops-shared/loops-exact-ids.txt of loops-r12 build 53. Left out:
-    * the approximate X5 (blob shadow corners within 0.0014 px), G17 (a sink's water from above a frame late), E8 (no path search past a
+    * L59 (a square's object kinds: the list is the game's PZArrayList before 42.22), the approximate X5 (blob shadow corners within 0.0014 px), G17 (a sink's water from above a frame late), E8 (no path search past a
     * 2-square detour), and G13 (no caller in 42.23), G15 (never reached in a check run). "all" is every item.
     */
    static final String EXACT = "L1,L2,L3,L4,L5,L6,L7,L8,L9,L10,L11,L12,L13,L14,L15,L16,L17,L18,L19,L20,L21,L22,L23,L24,L25,L26,L27,L28,L29,"
          + "L30,L31,L32,L33,L34,L35,L36,L37,L38,L40,L41,L42,L43,L44,L45,L46,L47,L48,L49,L50,L51,L52,L53,L54,L55,L56,L57,"
-         + "L58,L59,L60,L61,H5,H6,H13,A1,A2,A5,A6,A7,A8,D1,D2,D3,D4,D5,F1,F2,F3,F4,F5,X1,X2,X3,X4,X6,F6,G1,G6,G7,G9,E6,"
+         + "L58,L60,L61,H5,H6,H13,A1,A2,A5,A6,A7,A8,D1,D2,D3,D4,D5,F1,F2,F3,F4,F5,X1,X2,X3,X4,X6,F6,G1,G6,G7,G9,E6,"
          + "A16,E5,B2,B16,C15,D11,D12,D13,D15,D16,D17,D18,D25,F12,G3,G8,G10,G12,N2,N3,N17,G5,N1,G4,G11,D14,D19,D20,D21,"
          + "D22,D23,D24,D26,E7,E9,E10,E11,E12,F13,F14,B53,B9,B375,B304,B48,B15,B400,B418,B310,B309,B284,B346,B75,B318,"
          + "B592,B565,B574,B290,B1255,B317,B507,B275,B521,B149,B153,B242,B1404,B1194,B215,B1237,B1097,B1087,B1102,B1107,"

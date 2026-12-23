@@ -471,7 +471,7 @@ public class CraftRecipeManager {
    }
 
    private static boolean isCurrentCraftActionPending(IsoGameCharacter player, KahluaTable action) {
-      LuaTimedActionNew currentAction = player.getCharacterActions().isEmpty() ? null : (LuaTimedActionNew)player.getCharacterActions().getFirst();
+      LuaTimedActionNew currentAction = player.getCharacterActions().isEmpty() ? null : (LuaTimedActionNew)player.getCharacterActions().get(0);
       Boolean craftStarted = (Boolean)action.rawget("craftStarted");
       return currentAction != null && currentAction.getTable() == action && (craftStarted == null || !craftStarted);
    }
@@ -515,14 +515,13 @@ public class CraftRecipeManager {
                            InputScript inputScript = (InputScript)recipe.getIOForIndex((int)index.doubleValue());
                            if (inputScript != null) {
                               if (inputScript.hasConsumeFromItem()) {
-                                 InputScript inputScript1 = inputScript.getConsumeFromItemScript();
-                                 switch (inputScript1.getResourceType()) {
+                                 switch (inputScript.getConsumeFromItemScript().getResourceType()) {
                                     case Item:
                                     case Energy:
-                                       amount += (int)inputScript1.getAmount();
+                                       amount += (int)inputScript.getAmount();
                                        break;
                                     case Fluid:
-                                       amount += inputScript1.getAmount();
+                                       amount += inputScript.getAmount();
                                  }
                               } else {
                                  if (consumesEntireItem(inputScript, item)) {

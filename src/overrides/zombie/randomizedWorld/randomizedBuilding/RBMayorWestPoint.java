@@ -33,7 +33,7 @@ public final class RBMayorWestPoint extends RandomizedBuildingBase {
 
       ArrayList<IsoZombie> zeds = this.addZombies(def, 1, "Mayor_West_point", 0, null);
       if (!zeds.isEmpty()) {
-         IsoZombie dean = zeds.getFirst();
+         IsoZombie dean = zeds.get(0);
          dean.getHumanVisual().setSkinTextureIndex(1);
          SurvivorDesc desc = dean.getDescriptor();
          if (desc != null) {

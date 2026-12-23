@@ -61,7 +61,6 @@ public final class LuaVm {
       CoroutineLib.register(this.platform, this.env);
       OsLib.register(this.platform, this.env);
       TableLib.register(this.platform, this.env);
-      LuaCompiler.register(this.env);
       BlockingKahluaThread worker = new BlockingKahluaThread(this.platform, this.env);
       KahluaUtil.setWorkerThread(this.env, worker);
       KahluaUtil.setupLibraryText(this.env, worker, gameDir().resolve("stdlib.lua").toFile());

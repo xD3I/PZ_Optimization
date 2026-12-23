@@ -41,6 +41,14 @@ public class IsoZombieGiblets extends IsoPhysicsObject {
          this.getCurrentSquare().getChunk().addBloodSplat(this.getX(), this.getY(), PZMath.fastfloor(this.getZ()), Rand.Next(8));
       }
 
+      if (Core.lastStand
+         && Rand.Next(Rand.AdjustForFramerate(15)) == 0
+         && this.getZ() > PZMath.fastfloor(this.getZ())
+         && this.getCurrentSquare() != null
+         && this.getCurrentSquare().getChunk() != null) {
+         this.getCurrentSquare().getChunk().addBloodSplat(this.getX(), this.getY(), PZMath.fastfloor(this.getZ()), Rand.Next(8));
+      }
+
       super.update();
       this.time = this.time + GameTime.instance.getMultipliedSecondsSinceLastUpdate();
       if (this.velX == 0.0F && this.velY == 0.0F && this.getZ() == PZMath.fastfloor(this.getZ())) {

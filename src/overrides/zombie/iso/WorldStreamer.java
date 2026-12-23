@@ -20,6 +20,7 @@ import zombie.SystemDisabler;
 import zombie.characters.IsoPlayer;
 import zombie.core.Core;
 import zombie.core.ThreadGroups;
+import zombie.core.Translator;
 import zombie.core.logger.ExceptionLogger;
 import zombie.core.network.ByteBufferReader;
 import zombie.core.network.ByteBufferWriter;
@@ -29,13 +30,14 @@ import zombie.debug.DebugOptions;
 import zombie.debug.DebugType;
 import zombie.debug.LogSeverity;
 import zombie.erosion.categories.ErosionCategory.Data;
+import zombie.gameStates.GameLoadingState;
 import zombie.network.ChunkChecksum;
 import zombie.network.GameClient;
 import zombie.network.GameServer;
 import zombie.network.PacketTypes.PacketType;
+import zombie.network.packets.INetworkPacket;
 import zombie.network.packets.NotRequiredInZipPacket;
 import zombie.network.packets.RequestZipListPacket;
-import zombie.network.packets.NotRequiredInZipPacket.Result;
 import zombie.savefile.PlayerDB;
 import zombie.vehicles.VehiclesDB2;
 
@@ -53,12 +55,7 @@ public final class WorldStreamer {
    private static final int CRF_DELETE = 4;
    private static final int CRF_NOT_READY = 8;
    private static final int CRF_RECEIVED = 16;
-   private static final int CRF_CORRUPT = 32;
-   private static final int CRF_RETRY = 64;
    private static final int BLOCK_SIZE = 1024;
-   private static final int PENDING_CHUNKS_MAX = 40;
-   private static final int PENDING_CHUNKS_FILL_THRESHOLD = 20;
-   private static final int CHUNK_BLAM_MAX_RETRY_COUNT = 2;
    public static WorldStreamer instance = new WorldStreamer();
    private final ConcurrentLinkedQueue<IsoChunk> jobQueue = new ConcurrentLinkedQueue<>();
    private final Stack<IsoChunk> jobList = new Stack<>();
@@ -82,6 +79,8 @@ public final class WorldStreamer {
    private boolean compare;
    private boolean networkFileDebug;
    private ByteBuffer inMemoryZip;
+   private boolean requestingLargeArea;
+   private volatile int largeAreaDownloads;
    private final ByteBuffer bb1 = ByteBuffer.allocate(5120);
    private final ByteBuffer bb2 = ByteBuffer.allocate(5120);
 
@@ -116,15 +115,17 @@ public final class WorldStreamer {
 
    private void sendRequests() throws IOException {
       if (!this.chunkRequests1.isEmpty()) {
-         if (this.pendingRequests1.size() <= 20) {
+         if (!this.requestingLargeArea || this.pendingRequests1.size() <= 20) {
             WorldStreamer.ChunkRequest head = null;
             WorldStreamer.ChunkRequest tail = null;
 
             for (int i = this.chunkRequests1.size() - 1; i >= 0; i--) {
                IsoChunk chunk = this.chunkRequests1.get(i);
-               if (chunk.refs.isEmpty()) {
-                  this.chunkRequests1.remove(i);
-               } else if (this.shouldSendChunk(chunk)) {
+               if (!this.shouldSendChunk(chunk)) {
+                  if (chunk.refs.isEmpty()) {
+                     this.chunkRequests1.remove(i);
+                  }
+               } else {
                   WorldStreamer.ChunkRequest request = WorldStreamer.ChunkRequest.alloc();
                   request.chunk = chunk;
                   request.requestNumber = this.requestNumber++;
@@ -138,7 +139,7 @@ public final class WorldStreamer {
                   tail = request;
                   this.pendingRequests1.add(request);
                   this.chunkRequests1.remove(i);
-                  if (this.pendingRequests1.size() >= 40) {
+                  if (this.requestingLargeArea && this.pendingRequests1.size() >= 40) {
                      break;
                   }
                }
@@ -280,41 +281,14 @@ public final class WorldStreamer {
                }
 
                if ((request.flagsWs & 1) == 0 && !request.chunk.refs.isEmpty()) {
-                  if ((request.flagsUdp & 32) != 0) {
-                     request.chunk.Blam();
-                     IsoChunk.loadGridSquare.add(request.chunk);
-                  } else if ((request.flagsUdp & 64) != 0) {
-                     if (request.chunk.clientLoadRetry < 2) {
-                        request.chunk.clientLoadRetry++;
-                        this.chunkRequests1.add(request.chunk);
-                     } else {
-                        request.chunk.Blam();
-                        IsoChunk.loadGridSquare.add(request.chunk);
-                     }
-                  } else {
-                     if (requestBB != null) {
-                        requestBB.position(0);
-                     }
-
-                     this.DoChunk(request.chunk, requestBB);
-                     if (request.chunk.isBlam()) {
-                        if (request.chunk.clientLoadRetry < 2) {
-                           DebugType.General
-                              .error(
-                                 "WorldStreamer.loadReceivedChunks: Error while the chunk (%d, %d) was loading",
-                                 new Object[]{request.chunk.wx, request.chunk.wy}
-                              );
-                           request.chunk.clientLoadRetry++;
-                           this.chunkRequests1.add(request.chunk);
-                        } else {
-                           IsoChunk.loadGridSquare.add(request.chunk);
-                        }
-                     }
+                  if (requestBB != null) {
+                     requestBB.position(0);
                   }
+
+                  this.DoChunk(request.chunk, requestBB);
                } else {
                   if (this.networkFileDebug) {
-                     DebugType.NetworkFileDebug
-                        .debugln("%d_%d refs.isEmpty() SafeWrite=%b", new Object[]{request.chunk.wx, request.chunk.wy, requestBB != null});
+                     DebugType.NetworkFileDebug.debugln(request.chunk.wx + "_" + request.chunk.wy + " refs.isEmpty() SafeWrite=" + (requestBB != null));
                   }
 
                   request.chunk.resetForStore();
@@ -416,7 +390,7 @@ public final class WorldStreamer {
          if (busy) {
             comp.init();
             if (!comp.pzoptSort(this.jobList)) Collections.sort(this.jobList, comp); // pzopt: loops=B1255
-            chunk = this.jobList.removeLast();
+            chunk = this.jobList.remove(this.jobList.size() - 1);
          }
 
          ChunkSaveWorker.instance.Update(chunk);
@@ -427,9 +401,6 @@ public final class WorldStreamer {
                IsoChunkMap.chunkStore.add(chunk);
             } else {
                this.pzoptDoChunk(chunk); // pzopt: through a helper, see pzoptDoChunk
-               if (chunk.isBlam()) {
-                  IsoChunk.loadGridSquare.add(chunk);
-               }
             }
          }
 
@@ -519,50 +490,49 @@ public final class WorldStreamer {
       if (chunk != null) {
          // pzopt: timings around the disk load and the grid recalc (no-ops unless instrument=true)
          pzopt.Stats.Timing timing = pzopt.Stats.begin(chunk);
-         if (chunk.LoadChunk(chunk.wx, chunk.wy, fromServer)) { // pzopt: 42.21's guard, around the timing / recalc-pool body below
-            if (fromServer == null) {
-               VehiclesDB2.instance.loadChunk(chunk);
-            }
-            timing.loadEndNs = System.nanoTime();
+         chunk.LoadChunk(chunk.wx, chunk.wy, fromServer);
+         if (fromServer == null) {
+            VehiclesDB2.instance.loadChunk(chunk);
+         }
+         timing.loadEndNs = System.nanoTime();
 
-            if (chunk.jobType != IsoChunk.JobType.Convert && chunk.jobType != IsoChunk.JobType.SoftReset) {
-               if (pzopt.RecalcPool.active() && Thread.currentThread() == this.worldStreamer && !chunk.refs.isEmpty()) {
-                  // pzopt: loop 1 here on the streamer thread, the rest on a pool
-                  // worker; the pool publishes to loadGridSquare in submission order
-                  boolean submitted = false;
-                  try {
-                     chunk.recalcLoop1();
-                     pzopt.RecalcPool.submit(chunk, timing);
-                     submitted = true;
-                  } catch (Exception ex) {
-                     ExceptionLogger.logException(ex);
-                  }
-                  if (submitted) {
-                     return;
-                  }
-                  // loop 1 threw: fall through and publish as stock would
-               } else {
-                  try {
-                     if (!chunk.refs.isEmpty()) {
-                        timing.recalcStartNs = System.nanoTime();
-                        timing.thread = Thread.currentThread().getName();
-                        chunk.loadInWorldStreamerThread();
-                        timing.recalcEndNs = System.nanoTime();
-                        pzopt.Parity.capture(chunk); // no-op unless a parity run is requested
-                     }
-                  } catch (Exception ex) {
-                     ExceptionLogger.logException(ex);
-                  }
+         if (chunk.jobType != IsoChunk.JobType.Convert && chunk.jobType != IsoChunk.JobType.SoftReset) {
+            if (pzopt.RecalcPool.active() && Thread.currentThread() == this.worldStreamer && !chunk.refs.isEmpty()) {
+               // pzopt: loop 1 here on the streamer thread, the rest on a pool
+               // worker; the pool publishes to loadGridSquare in submission order
+               boolean submitted = false;
+               try {
+                  chunk.recalcLoop1();
+                  pzopt.RecalcPool.submit(chunk, timing);
+                  submitted = true;
+               } catch (Exception ex) {
+                  ExceptionLogger.logException(ex);
                }
-
-               chunk.pzoptQueuedNs = System.nanoTime(); // pzopt: f8-handoff census (hand-off wait)
-               IsoChunk.loadGridSquare.add(chunk);
-               timing.publishNs = System.nanoTime();
-               pzopt.Stats.done(chunk, timing);
+               if (submitted) {
+                  return;
+               }
+               // loop 1 threw: fall through and publish as stock would
             } else {
-               chunk.doLoadGridsquare();
-               chunk.loaded = true;
+               try {
+                  if (!chunk.refs.isEmpty()) {
+                     timing.recalcStartNs = System.nanoTime();
+                     timing.thread = Thread.currentThread().getName();
+                     chunk.loadInWorldStreamerThread();
+                     timing.recalcEndNs = System.nanoTime();
+                     pzopt.Parity.capture(chunk); // no-op unless a parity run is requested
+                  }
+               } catch (Exception ex) {
+                  ExceptionLogger.logException(ex);
+               }
             }
+
+            chunk.pzoptQueuedNs = System.nanoTime(); // pzopt: f8-handoff census (hand-off wait)
+            IsoChunk.loadGridSquare.add(chunk);
+            timing.publishNs = System.nanoTime();
+            pzopt.Stats.done(chunk, timing);
+         } else {
+            chunk.doLoadGridsquare();
+            chunk.loaded = true;
          }
       }
    }
@@ -647,17 +617,84 @@ public final class WorldStreamer {
       this.stop();
    }
 
+   public void requestLargeAreaZip(int wx, int wy, int range) throws IOException {
+      INetworkPacket.send(PacketType.RequestLargeAreaZip, new Object[]{wx, wy});
+      this.requestingLargeArea = true;
+      this.largeAreaDownloads = 0;
+      GameLoadingState.gameLoadingString = Translator.getText("IGUI_MP_RequestMapData", new Object[0]);
+      int numRequests = 0;
+      int minX = wx - range;
+      int minY = wy - range;
+      int maxX = wx + range;
+      int maxY = wy + range;
+
+      for (int y = minY; y <= maxY; y++) {
+         for (int x = minX; x <= maxX; x++) {
+            if (IsoWorld.instance.metaGrid.isValidChunk(x, y)) {
+               IsoChunk chunk = (IsoChunk)IsoChunkMap.chunkStore.poll();
+               if (chunk == null) {
+                  chunk = new IsoChunk(IsoWorld.instance.currentCell);
+               }
+
+               this.addJob(chunk, x, y, true);
+               numRequests++;
+            }
+         }
+      }
+
+      DebugLog.log("Requested " + numRequests + " chunks from the server");
+      long start = System.currentTimeMillis();
+      long received = start;
+      int seconds = 0;
+      int downloads = 0;
+
+      while (this.isBusy()) {
+         long now = System.currentTimeMillis();
+         if (now - received > 60000L) {
+            GameLoadingState.mapDownloadFailed = true;
+            throw new IOException("map download from server timed out");
+         }
+
+         int largeAreaDownloads = this.largeAreaDownloads;
+         GameLoadingState.gameLoadingString = Translator.getText("IGUI_MP_DownloadedMapData", new Object[]{largeAreaDownloads, numRequests});
+         long elapsed = now - start;
+         if (elapsed / 1000L > seconds) {
+            DebugLog.log("Received " + largeAreaDownloads + " / " + numRequests + " chunks");
+            seconds = (int)(elapsed / 1000L);
+         }
+
+         if (downloads < largeAreaDownloads) {
+            received = now;
+            downloads = largeAreaDownloads;
+         }
+
+         try {
+            Thread.sleep(100L);
+         } catch (InterruptedException var21) {
+         }
+      }
+
+      DebugLog.log("Received " + this.largeAreaDownloads + " / " + numRequests + " chunks");
+      this.requestingLargeArea = false;
+   }
+
    private void cancelOutOfBoundsRequests() {
-      for (int i = 0; i < this.pendingRequests1.size(); i++) {
-         WorldStreamer.ChunkRequest request = this.pendingRequests1.get(i);
-         if ((request.flagsWs & 1) == 0 && request.chunk.refs.isEmpty()) {
-            request.flagsWs |= 1;
-            this.waitingToCancelQ.add(request);
+      if (!this.requestingLargeArea) {
+         for (int i = 0; i < this.pendingRequests1.size(); i++) {
+            WorldStreamer.ChunkRequest request = this.pendingRequests1.get(i);
+            if ((request.flagsWs & 1) == 0 && request.chunk.refs.isEmpty()) {
+               request.flagsWs |= 1;
+               this.waitingToCancelQ.add(request);
+            }
          }
       }
    }
 
    public void receiveChunkPart(ByteBufferReader bb) {
+      for (WorldStreamer.ChunkRequest request = this.sentRequests.poll(); request != null; request = this.sentRequests.poll()) {
+         this.pendingRequests.add(request);
+      }
+
       int requestNumber = bb.getInt();
       int numChunks = bb.getInt();
       int chunkIndex = bb.getInt();
@@ -667,7 +704,10 @@ public final class WorldStreamer {
 
       for (int i = 0; i < this.pendingRequests.size(); i++) {
          WorldStreamer.ChunkRequest request = this.pendingRequests.get(i);
-         if (request.requestNumber == requestNumber) {
+         if ((request.flagsWs & 1) != 0) {
+            this.pendingRequests.remove(i--);
+            request.flagsUdp |= 16;
+         } else if (request.requestNumber == requestNumber) {
             if (request.bb == null) {
                request.bb = this.getByteBuffer(fileSize);
             }
@@ -686,6 +726,9 @@ public final class WorldStreamer {
                request.bb.position(fileSize);
                this.pendingRequests.remove(i);
                request.flagsUdp |= 16;
+               if (this.requestingLargeArea) {
+                  this.largeAreaDownloads++;
+               }
             }
             break;
          }
@@ -711,54 +754,37 @@ public final class WorldStreamer {
    }
 
    public void receiveNotRequired(ByteBufferReader bb) {
-      int count = bb.getInt();
-
-      for (int n = 0; n < count; n++) {
-         int requestNumber = bb.getInt();
-         Result result = (Result)bb.getEnum(Result.class);
-
-         for (int i = 0; i < this.pendingRequests.size(); i++) {
-            WorldStreamer.ChunkRequest request = this.pendingRequests.get(i);
-            if (request.requestNumber == requestNumber) {
-               if (this.networkFileDebug) {
-                  DebugType.NetworkFileDebug
-                     .debugln(
-                        "NotRequiredInZip %d,%d delete=%b corrupt=%b sendError=%b",
-                        new Object[]{request.chunk.wx, request.chunk.wy, result == Result.None, result == Result.Corrupt, result == Result.SendError}
-                     );
-               }
-
-               switch (result) { // pzopt: decompiler fix, Vineflower left the jar's $SwitchMap lookup (WorldStreamer$1) unrendered
-                  case None: // pzopt: decompiler fix
-                     request.flagsUdp |= 4;
-                  case SameOnServer: // pzopt: decompiler fix
-                  default:
-                     break;
-                  case Corrupt: // pzopt: decompiler fix
-                     request.flagsUdp |= 32;
-                     break;
-                  case SendError: // pzopt: decompiler fix
-                     request.flagsUdp |= 64;
-               }
-
-               this.pendingRequests.remove(i);
-               request.flagsUdp |= 16;
-               break;
-            }
-         }
-      }
-   }
-
-   public void udpUpdate() {
       for (WorldStreamer.ChunkRequest request = this.sentRequests.poll(); request != null; request = this.sentRequests.poll()) {
          this.pendingRequests.add(request);
       }
 
-      for (int i = 0; i < this.pendingRequests.size(); i++) {
-         WorldStreamer.ChunkRequest request = this.pendingRequests.get(i);
-         if ((request.flagsWs & 1) != 0) {
-            this.pendingRequests.remove(i--);
-            request.flagsUdp |= 16;
+      int count = bb.getInt();
+
+      for (int n = 0; n < count; n++) {
+         int requestNumber = bb.getInt();
+         boolean sameOnServer = bb.getBoolean();
+
+         for (int i = 0; i < this.pendingRequests.size(); i++) {
+            WorldStreamer.ChunkRequest request = this.pendingRequests.get(i);
+            if ((request.flagsWs & 1) != 0) {
+               this.pendingRequests.remove(i--);
+               request.flagsUdp |= 16;
+            } else if (request.requestNumber == requestNumber) {
+               if (this.networkFileDebug) {
+                  DebugType.NetworkFileDebug.debugln("NotRequiredInZip " + request.chunk.wx + "," + request.chunk.wy + " delete=" + !sameOnServer);
+               }
+
+               if (!sameOnServer) {
+                  request.flagsUdp |= 4;
+               }
+
+               this.pendingRequests.remove(i);
+               request.flagsUdp |= 16;
+               if (this.requestingLargeArea) {
+                  this.largeAreaDownloads++;
+               }
+               break;
+            }
          }
       }
    }

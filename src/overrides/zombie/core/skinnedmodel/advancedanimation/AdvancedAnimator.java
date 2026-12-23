@@ -9,7 +9,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -47,6 +46,7 @@ import zombie.util.PZXmlParserException;
 import zombie.util.PZXmlUtil;
 import zombie.util.Pool;
 import zombie.util.StringUtils;
+import zombie.util.list.PZArrayList;
 import zombie.util.list.PZArrayUtil;
 
 public final class AdvancedAnimator implements IAnimEventCallback {
@@ -87,7 +87,7 @@ public final class AdvancedAnimator implements IAnimEventCallback {
          return false;
       }
 
-      List<String> modIDs = ZomboidFileSystem.instance.getModIDs();
+      ArrayList<String> modIDs = ZomboidFileSystem.instance.getModIDs();
 
       for (int i = 0; i < modIDs.size(); i++) {
          String modID = modIDs.get(i);
@@ -120,7 +120,7 @@ public final class AdvancedAnimator implements IAnimEventCallback {
          return false;
       }
 
-      List<String> modIDs = ZomboidFileSystem.instance.getModIDs();
+      ArrayList<String> modIDs = ZomboidFileSystem.instance.getModIDs();
 
       for (int i = 0; i < modIDs.size(); i++) {
          String modID = modIDs.get(i);
@@ -337,7 +337,7 @@ public final class AdvancedAnimator implements IAnimEventCallback {
    }
 
    public void setState(String stateName) {
-      this.setState(stateName, Collections.emptyList());
+      this.setState(stateName, PZArrayList.emptyList());
    }
 
    public void setState(String stateName, List<String> subStateNames) {
@@ -890,35 +890,6 @@ public final class AdvancedAnimator implements IAnimEventCallback {
             target.add(set.GetState(subStateNames.get(i))); // pzopt: loops=K16
          } // pzopt: loops=K16
       } // pzopt: loops=K16
-   }
-
-   /** pzopt: B485 (conditions pass), no node came or went (nearly every step): the lists empty, nothing to log, nothing to pair. */
-   private void pzoptBr485_GenerateTransitionData() { // pzopt
-      TransitionNodeProxy proxy = this.transitionNodeProxy;
-      proxy.reset();
-      this.rootLayer.FindTransitioningLiveAnimNode(proxy, true);
-      List<SubLayerSlot> layers = this.subLayers;
-      for (int i = 0, n = layers.size(); i < n; i++) {
-         layers.get(i).animLayer.FindTransitioningLiveAnimNode(proxy, false);
-      }
-      if (!(proxy.allNewNodes.isEmpty() & proxy.allOutgoingNodes.isEmpty())) {
-         if (proxy.HasAnyPossibleTransitions()) {
-            this.FindTransitionsFromProxy(proxy);
-            this.ProcessTransitions(proxy);
-         }
-      }
-   }
-
-   private void pzoptBr485c_GenerateTransitionData() { // pzopt: check, with both lists empty the game's body finds no transition either
-      this.pzoptStock_GenerateTransitionData();
-      TransitionNodeProxy proxy = this.transitionNodeProxy;
-      if (proxy.allNewNodes.isEmpty() & proxy.allOutgoingNodes.isEmpty()) {
-         pzopt.Br.check(485, false, (boolean)proxy.HasAnyPossibleTransitions());
-      }
-   }
-
-   private void pzoptStock_GenerateTransitionData() { // pzopt
-      throw new IllegalStateException();
    }
 
 }

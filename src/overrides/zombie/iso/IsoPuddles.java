@@ -17,7 +17,6 @@ import org.lwjgl.opengl.GL21;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjglx.BufferUtils;
 import zombie.GameTime;
-import zombie.HiddenFromLua;
 import zombie.UsedFromLua;
 import zombie.core.Core;
 import zombie.core.PerformanceSettings;
@@ -468,7 +467,6 @@ public final class IsoPuddles {
       return this.texHm;
    }
 
-   @HiddenFromLua
    public ByteBuffer getHMTextureBuffer() {
       return this.bufferHm;
    }
@@ -498,7 +496,6 @@ public final class IsoPuddles {
       }
    }
 
-   @HiddenFromLua
    public FloatBuffer getPuddlesParams(int z) {
       this.floatBuffer.clear();
       this.floatBuffer.put(this.puddlesParamWindInt.x);
@@ -604,9 +601,9 @@ public final class IsoPuddles {
                rtct.renderChunkY = IsoUtils.YToScreen(renderChunk.chunk.wx * 8, renderChunk.chunk.wy * 8, z, 0);
                rtct.renderChunkWidth = renderChunk.w;
                rtct.renderChunkHeight = renderChunk.h;
-               int chunkFloorYSpan = 512;
+               int chunkFloorYSpan = FBORenderChunk.FLOOR_HEIGHT * 8;
                int numLevels = renderChunk.getTopLevel() - renderChunk.getMinLevel() + 1;
-               rtct.renderChunkBottom = 512 + numLevels * 192;
+               rtct.renderChunkBottom = chunkFloorYSpan + numLevels * FBORenderChunk.PIXELS_PER_LEVEL;
                rtct.renderChunkBottom = rtct.renderChunkBottom + FBORenderLevels.extraHeightForJumboTrees(renderChunk.getMinLevel(), renderChunk.getTopLevel());
                rtct.renderChunkMinZ = renderChunk.getMinLevel();
                rtct.highRes = renderChunk.highRes;
@@ -827,11 +824,25 @@ public final class IsoPuddles {
          GL11.glPushClientAttrib(-1);
          GL11.glPushAttrib(1048575);
          Matrix4f projection = Core.getInstance().projectionMatrixStack.alloc();
-         int chunkFloorYSpan = 512;
+         int chunkFloorYSpan = FBORenderChunk.FLOOR_HEIGHT * 8;
          if (this.highRes) {
-            projection.setOrtho(-this.renderChunkWidth / 4.0F, this.renderChunkWidth / 4.0F, 0.0F - this.z * 192, 512.0F - this.z * 192, -1.0F, 1.0F);
+            projection.setOrtho(
+               -this.renderChunkWidth / 4.0F,
+               this.renderChunkWidth / 4.0F,
+               -chunkFloorYSpan / 2.0F + 256.0F - this.z * FBORenderChunk.PIXELS_PER_LEVEL,
+               chunkFloorYSpan / 2.0F + 256.0F - this.z * FBORenderChunk.PIXELS_PER_LEVEL,
+               -1.0F,
+               1.0F
+            );
          } else {
-            projection.setOrtho(-this.renderChunkWidth / 2.0F, this.renderChunkWidth / 2.0F, 0.0F - this.z * 192, 512.0F - this.z * 192, -1.0F, 1.0F);
+            projection.setOrtho(
+               -this.renderChunkWidth / 2.0F,
+               this.renderChunkWidth / 2.0F,
+               -chunkFloorYSpan / 2.0F + 256.0F - this.z * FBORenderChunk.PIXELS_PER_LEVEL,
+               chunkFloorYSpan / 2.0F + 256.0F - this.z * FBORenderChunk.PIXELS_PER_LEVEL,
+               -1.0F,
+               1.0F
+            );
          }
 
          Core.getInstance().projectionMatrixStack.push(projection);
@@ -839,9 +850,19 @@ public final class IsoPuddles {
          modelView.identity();
          Core.getInstance().modelViewMatrixStack.push(modelView);
          if (this.highRes) {
-            GL11.glViewport(0, (this.renderChunkBottom - 512 - (this.z - this.renderChunkMinZ) * 192) * 2, this.renderChunkWidth, 1024);
+            GL11.glViewport(
+               0,
+               (this.renderChunkBottom - chunkFloorYSpan - (this.z - this.renderChunkMinZ) * FBORenderChunk.PIXELS_PER_LEVEL) * 2,
+               this.renderChunkWidth,
+               chunkFloorYSpan * 2
+            );
          } else {
-            GL11.glViewport(0, this.renderChunkBottom - 512 - (this.z - this.renderChunkMinZ) * 192 >> this.pzoptLodShift, this.renderChunkWidth >> this.pzoptLodShift, 512 >> this.pzoptLodShift); // pzopt: farLod, in the reduced texture's texels
+            GL11.glViewport(
+               0,
+               this.renderChunkBottom - chunkFloorYSpan - (this.z - this.renderChunkMinZ) * FBORenderChunk.PIXELS_PER_LEVEL >> this.pzoptLodShift, // pzopt: farLod, in the reduced texture's texels
+               this.renderChunkWidth >> this.pzoptLodShift, // pzopt: farLod
+               chunkFloorYSpan >> this.pzoptLodShift // pzopt: farLod
+            );
          }
 
          int shaderID = IsoPuddles.getInstance().effect.getID();
@@ -853,13 +874,25 @@ public final class IsoPuddles {
             float offsetX = this.renderChunkX;
             float offsetY = -this.renderChunkY;
             if (this.highRes) {
-               GL20.glUniform4f(waterOffset, offsetX - 90000.0F, offsetY - 640000.0F, this.renderChunkWidth / 2, 512.0F);
+               GL20.glUniform4f(waterOffset, offsetX - 90000.0F, offsetY - 640000.0F, this.renderChunkWidth / 2, chunkFloorYSpan);
                int waterViewport = GL20.glGetUniformLocation(shaderID, "WViewport");
-               GL20.glUniform4f(waterViewport, 0.0F, (this.renderChunkBottom - 512 - (this.z - this.renderChunkMinZ) * 192) * 2, this.renderChunkWidth, 1024.0F);
+               GL20.glUniform4f(
+                  waterViewport,
+                  0.0F,
+                  (this.renderChunkBottom - chunkFloorYSpan - (this.z - this.renderChunkMinZ) * FBORenderChunk.PIXELS_PER_LEVEL) * 2,
+                  this.renderChunkWidth,
+                  chunkFloorYSpan * 2
+               );
             } else {
-               GL20.glUniform4f(waterOffset, offsetX - 90000.0F, offsetY - 640000.0F, this.renderChunkWidth, 512.0F);
+               GL20.glUniform4f(waterOffset, offsetX - 90000.0F, offsetY - 640000.0F, this.renderChunkWidth, chunkFloorYSpan);
                int waterViewport = GL20.glGetUniformLocation(shaderID, "WViewport");
-               GL20.glUniform4f(waterViewport, 0.0F, this.renderChunkBottom - 512 - (this.z - this.renderChunkMinZ) * 192 >> this.pzoptLodShift, this.renderChunkWidth >> this.pzoptLodShift, 512 >> this.pzoptLodShift); // pzopt: farLod, the viewport as set above
+               GL20.glUniform4f(
+                  waterViewport,
+                  0.0F,
+                  this.renderChunkBottom - chunkFloorYSpan - (this.z - this.renderChunkMinZ) * FBORenderChunk.PIXELS_PER_LEVEL >> this.pzoptLodShift, // pzopt: farLod, the viewport as set above
+                  this.renderChunkWidth >> this.pzoptLodShift, // pzopt: farLod
+                  chunkFloorYSpan >> this.pzoptLodShift // pzopt: farLod
+               );
             }
          }
 

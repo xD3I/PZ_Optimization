@@ -32,6 +32,7 @@ import zombie.FliesSound;
 import zombie.GameProfiler;
 import zombie.GameTime;
 import zombie.GameWindow;
+import zombie.IndieGL;
 import zombie.MapCollisionData;
 import zombie.MovingObjectUpdateScheduler;
 import zombie.PersistentOutfits;
@@ -73,10 +74,10 @@ import zombie.characters.animals.IsoAnimal;
 import zombie.characters.professions.CharacterProfessionDefinition;
 import zombie.characters.traits.CharacterTraitDefinition;
 import zombie.core.Core;
-import zombie.core.GameMode;
 import zombie.core.ImportantAreaManager;
 import zombie.core.PZForkJoinPool;
 import zombie.core.PerformanceSettings;
+import zombie.core.SceneShaderStore;
 import zombie.core.SpriteRenderer;
 import zombie.core.TilePropertyAliasMap;
 import zombie.core.Translator;
@@ -101,6 +102,7 @@ import zombie.debug.LineDrawer;
 import zombie.debug.LogSeverity;
 import zombie.entity.GameEntityManager;
 import zombie.entity.components.spriteconfig.SpriteConfigManager;
+import zombie.entity.util.TimSort;
 import zombie.erosion.ErosionGlobals;
 import zombie.gameStates.GameLoadingState;
 import zombie.gizmo.Gizmos;
@@ -262,7 +264,6 @@ import zombie.savefile.PlayerDBHelper;
 import zombie.savefile.ServerPlayerDB;
 import zombie.scripting.ScriptManager;
 import zombie.scripting.objects.CharacterTrait;
-import zombie.scripting.objects.ResourceLocation;
 import zombie.spriteModel.SpriteModelManager;
 import zombie.statistics.StatisticsManager;
 import zombie.text.templating.TemplateText;
@@ -272,15 +273,17 @@ import zombie.ui.TutorialManager;
 import zombie.util.AddCoopPlayer;
 import zombie.util.SharedStrings;
 import zombie.util.StringUtils;
+import zombie.util.list.PZArrayList;
+import zombie.vehicles.BaseVehicle;
 import zombie.vehicles.VehicleIDMap;
 import zombie.vehicles.VehicleManager;
 import zombie.vehicles.VehiclesDB2;
+import zombie.viewCone.ViewConeTextureFBO;
 import zombie.world.WorldDictionary;
 import zombie.world.WorldDictionaryException;
 import zombie.world.moddata.GlobalModData;
 import zombie.worldMap.network.HiddenAuthors;
 import zombie.worldMap.network.WorldMapClient;
-import zombie.worldMap.streets.WorldMapStreets;
 
 @UsedFromLua
 public final class IsoWorld {
@@ -292,14 +295,6 @@ public final class IsoWorld {
       pzopt.Overrides.onClassLoadedQuiet("zombie.iso.IsoWorld");
    }
 
-   public static final String TILE_DEF_FOLDER = "tile_definitions/";
-   public static final String TILE_DEFINITIONS_B42_CHUNK_CACHING = "tile_definitions/tiledefinitions_b42chunkcaching.tiles";
-   public static final String TILE_DEFINITIONS_EROSION = "tile_definitions/tiledefinitions_erosion.tiles";
-   public static final String TILE_DEFINITIONS_JUMBO = "tile_definitions/jumbo_trees.tiles";
-   public static final String TILE_DEFINITIONS_JUMBO_BIG = "tile_definitions/jumbo_trees_big.tiles";
-   public static final String TILE_DEFINITIONS_NEW = "tile_definitions/newtiledefinitions.tiles";
-   public static final String TILE_DEFINITIONS_NOISEWORKS_PATCH = "tile_definitions/tiledefinitions_noiseworks.patch.tiles";
-   public static final String TILE_DEFINITIONS_OVERLAYS = "tile_definitions/tiledefinitions_overlays.tiles";
    private static final int TILESETS_PER_FILE_1 = 1024;
    private static final int TILES_PER_TILESET_1 = 1024;
    private static final int TILES_PER_FILE_1 = 1048576;
@@ -349,6 +344,7 @@ public final class IsoWorld {
    public ArrayList<AddCoopPlayer> addCoopPlayers = new ArrayList<>();
    private static final IsoWorld.CompScoreToPlayer compScoreToPlayer = new IsoWorld.CompScoreToPlayer();
    public static String mapPath = "media/";
+   public static boolean mapUseJar = true;
    private final boolean loaded = false;
    public static final HashMap<String, ArrayList<String>> PropertyValueMap = new HashMap<>();
    private static final int JUMBO_TRUNK_VARIANT_COUNT = 114;
@@ -361,7 +357,7 @@ public final class IsoWorld {
    private int luaPosY = -1;
    private int luaPosZ = -1;
    private String spawnRegionName = "";
-   public static final int WorldVersion = 253;
+   public static final int WorldVersion = 249;
    public static final int WorldVersion_PreviouslyMoved = 196;
    public static final int WorldVersion_DesignationZone = 197;
    public static final int WorldVersion_PlayerExtraInfoFlags = 198;
@@ -416,16 +412,16 @@ public final class IsoWorld {
    public static final int WorldVersion_AnimalOnlineId = 247;
    public static final int WorldVersion_BuildMaterials = 248;
    public static final int WorldVersion_ThermalDuration = 249;
-   public static final int WorldVersion_VehicleTowedByID = 250;
-   public static final int WorldVersion_AttemptedKeyDrop = 251;
-   public static final int WorldVersion_ItemCustomColor = 252;
-   public static final int WorldVersion_AdminExtraInfoFlags = 253;
    public static int savedWorldVersion = -1;
    private boolean drawWorld = true;
-   private final List<IsoZombie> zombieWithModel = new ArrayList<>(128);
-   private final List<IsoZombie> zombieWithoutModel = new ArrayList<>(128);
+   private final PZArrayList<IsoZombie> zombieWithModel = new PZArrayList(IsoZombie.class, 128);
+   private final PZArrayList<IsoZombie> zombieWithoutModel = new PZArrayList(IsoZombie.class, 128);
+   private final TimSort timSort = new TimSort();
    private final ArrayList<IsoAnimal> animalWithModel = new ArrayList<>();
    private final ArrayList<IsoAnimal> animalWithoutModel = new ArrayList<>();
+   private final Vector2 coneTempo1 = new Vector2();
+   private final Vector2 coneTempo2 = new Vector2();
+   private final Vector2 coneTempo3 = new Vector2();
    public static boolean noZombies;
    public static int totalWorldVersion = -1;
    public static int saveoffsetx;
@@ -449,19 +445,6 @@ public final class IsoWorld {
 
    public Zone registerZone(String name, String type, int x, int y, int z, int width, int height) {
       return this.metaGrid.registerZone(name, type, x, y, z, width, height);
-   }
-
-   @UsedFromLua
-   public void registerNavZones() {
-      ArrayList<String> dirs = GlobalObject.getLotDirectories();
-
-      for (int i = 0; i < dirs.size(); i++) {
-         String file = "media/maps/" + dirs.get(i) + "/streets.xml";
-         if (GlobalObject.fileExists(file)) {
-            WorldMapStreets data = WorldMapStreets.getOrCreateData(file, ZomboidFileSystem.instance.getString(file));
-            data.registerNavZones();
-         }
-      }
    }
 
    @Deprecated
@@ -553,17 +536,14 @@ public final class IsoWorld {
    }
 
    public void setGameMode(String mode) {
-      this.setGameMode(GameMode.get(ResourceLocation.of(mode)));
-   }
-
-   public void setGameMode(GameMode mode) {
       Core.getInstance().setGameMode(mode);
+      Core.lastStand = "LastStand".equals(mode);
       Core.getInstance().setChallenge(false);
       Core.challengeId = null;
    }
 
-   public GameMode getGameMode() {
-      return Core.getInstance().getGameMode();
+   public String getGameMode() {
+      return Core.gameMode;
    }
 
    public void setPreset(String mode) {
@@ -575,15 +555,15 @@ public final class IsoWorld {
    }
 
    public void setWorld(String world) {
-      Core.gameSaveWorld(world);
+      Core.gameSaveWorld = world.trim();
    }
 
    public void setMap(String world) {
-      Core.gameMap(world);
+      Core.gameMap = world;
    }
 
    public String getMap() {
-      return Core.gameMap();
+      return Core.gameMap;
    }
 
    public void renderTerrain() {
@@ -591,10 +571,6 @@ public final class IsoWorld {
 
    public int getFrameNo() {
       return this.frameNo;
-   }
-
-   public boolean isHelicopterActive() {
-      return this.helicopter.isActive();
    }
 
    public IsoSurvivor CreateRandomSurvivor(SurvivorDesc desc, IsoGridSquare sq, IsoPlayer player) {
@@ -663,11 +639,10 @@ public final class IsoWorld {
 
    public void LoadTileDefinitions(IsoSpriteManager sprMan, String filename, int fileNumber) {
       if (pzopt.Br.ON) { zombie.iso.sprite.IsoSprite.pzoptBr44Ver.incrementAndGet(); if (pzopt.Br.COUNT) pzopt.Br.upkeep(2); } // pzopt: B44, this loader writes cutN / cutW / solidfloor straight into sprites (no world rendering runs meanwhile) (FBORenderCell.pzoptBr44Kind memos are stale)
-      DebugType.General.trace("tiledef: loading " + filename);
+      DebugType.DetailedInfo.trace("tiledef: loading " + filename);
       boolean bPatch = filename.endsWith(".patch.tiles");
       int maxTilesetsPerFile = fileNumber == 1 ? 1024 : 512;
       int maxTilesPerTileset = fileNumber == 1 ? 1024 : 512;
-      ZomboidFileSystem.instance.validatePrefix(filename);
 
       try (
          FileInputStream fis = new FileInputStream(filename);
@@ -714,9 +689,9 @@ public final class IsoWorld {
          for (int n = 0; n < numTilesheets; n++) {
             String str = readString(in, stringBuilder);
             String name = str.trim();
-            readString(in, stringBuilder);
-            readInt(in);
-            readInt(in);
+            String imageName = readString(in, stringBuilder);
+            int wTiles = readInt(in);
+            int hTiles = readInt(in);
             int tilesetNumber = readInt(in);
             if (tilesetNumber < 1 || tilesetNumber > maxTilesetsPerFile) {
                throw new IOException("%s: invalid tileset number %d, must be from 1 to %d in %s".formatted(filename, tilesetNumber, maxTilesetsPerFile, name));
@@ -1155,8 +1130,8 @@ public final class IsoWorld {
                   faceMap.get(faceName).clear();
                }
 
-               boolean isSpriteGrid = members.getFirst().getProperties().has("SpriteGridPos")
-                  && !members.getFirst().getProperties().get("SpriteGridPos").equals("None");
+               boolean isSpriteGrid = members.get(0).getProperties().has("SpriteGridPos")
+                  && !members.get(0).getProperties().get("SpriteGridPos").equals("None");
                boolean isValid = true;
 
                for (IsoSprite current : members) {
@@ -1346,9 +1321,8 @@ public final class IsoWorld {
                         for (IsoSprite current : members) {
                            for (String faceName : faceNames) {
                               ArrayList<IsoSprite> direction = faceMap.get(faceName);
-                              if (!direction.isEmpty() && direction.getFirst() != current) {
-                                 current.getProperties()
-                                    .set(faceName + "offset", Integer.toString(buffer.indexOf(direction.getFirst()) - buffer.indexOf(current)));
+                              if (!direction.isEmpty() && direction.get(0) != current) {
+                                 current.getProperties().set(faceName + "offset", Integer.toString(buffer.indexOf(direction.get(0)) - buffer.indexOf(current)));
                               }
                            }
                         }
@@ -1388,7 +1362,7 @@ public final class IsoWorld {
    }
 
    public void LoadTileDefinitionsPropertyStrings(IsoSpriteManager sprMan, String filename, int fileNumber) {
-      DebugType.General.trace("tiledef: loading " + filename);
+      DebugType.DetailedInfo.trace("tiledef: loading " + filename);
       if (!GameServer.server && this.pzoptTileMgr == null) { // pzopt: tileDefPreload runs on a boot thread, no loading screen to pump
          Thread.yield();
          Core.getInstance().DoFrameReady();
@@ -1396,7 +1370,6 @@ public final class IsoWorld {
 
       int maxTilesetsPerFile = fileNumber == 1 ? 1024 : 512;
       int maxTilesPerTileset = fileNumber == 1 ? 1024 : 512;
-      ZomboidFileSystem.instance.validatePrefix(filename);
 
       try (
          FileInputStream fis = new FileInputStream(filename);
@@ -1426,8 +1399,8 @@ public final class IsoWorld {
             String name = str.trim();
             String imageName = readString(in, stringBuilder);
             this.tileImages.add(imageName);
-            readInt(in);
-            readInt(in);
+            int wTiles = readInt(in);
+            int hTiles = readInt(in);
             int tilesetNumber = readInt(in);
             if (tilesetNumber < 1 || tilesetNumber > maxTilesetsPerFile) {
                throw new IOException("%s: invalid tileset number %d, must be from 1 to %d in %s".formatted(filename, tilesetNumber, maxTilesetsPerFile, name));
@@ -1626,25 +1599,25 @@ public final class IsoWorld {
       try {
          this.tileImages.clear();
          ZomboidFileSystem zfs = ZomboidFileSystem.instance;
-         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("tile_definitions/newtiledefinitions.tiles"), 1);
-         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("tile_definitions/tiledefinitions_erosion.tiles"), 2);
-         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("tile_definitions/tiledefinitions_overlays.tiles"), 4);
-         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("tile_definitions/tiledefinitions_b42chunkcaching.tiles"), 5);
-         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("tile_definitions/tiledefinitions_noiseworks.patch.tiles"), -1);
-         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("tile_definitions/jumbo_trees_big.tiles"), 6);
-         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("tile_definitions/jumbo_trees.tiles"), 8);
+         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("newtiledefinitions.tiles"), 1);
+         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("tiledefinitions_erosion.tiles"), 2);
+         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("tiledefinitions_overlays.tiles"), 4);
+         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("tiledefinitions_b42chunkcaching.tiles"), 5);
+         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("tiledefinitions_noiseworks.patch.tiles"), -1);
+         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("jumbo_trees_big.tiles"), 6);
+         this.LoadTileDefinitionsPropertyStrings(pm, zfs.getMediaPath("jumbo_trees.tiles"), 8);
          for (int i = 0; i < modTileFiles.size(); i++) {
             this.LoadTileDefinitionsPropertyStrings(pm, modTileFiles.get(i), modFileNumbers.get(i));
          }
          this.SetCustomPropertyValues();
          this.GenerateTilePropertyLookupTables();
-         this.LoadTileDefinitions(pm, zfs.getMediaPath("tile_definitions/newtiledefinitions.tiles"), 1);
-         this.LoadTileDefinitions(pm, zfs.getMediaPath("tile_definitions/tiledefinitions_erosion.tiles"), 2);
-         this.LoadTileDefinitions(pm, zfs.getMediaPath("tile_definitions/tiledefinitions_overlays.tiles"), 4);
-         this.LoadTileDefinitions(pm, zfs.getMediaPath("tile_definitions/tiledefinitions_b42chunkcaching.tiles"), 5);
-         this.LoadTileDefinitions(pm, zfs.getMediaPath("tile_definitions/tiledefinitions_noiseworks.patch.tiles"), -1);
-         this.LoadTileDefinitions(pm, zfs.getMediaPath("tile_definitions/jumbo_trees_big.tiles"), 6);
-         this.LoadTileDefinitions(pm, zfs.getMediaPath("tile_definitions/jumbo_trees.tiles"), 8);
+         this.LoadTileDefinitions(pm, zfs.getMediaPath("newtiledefinitions.tiles"), 1);
+         this.LoadTileDefinitions(pm, zfs.getMediaPath("tiledefinitions_erosion.tiles"), 2);
+         this.LoadTileDefinitions(pm, zfs.getMediaPath("tiledefinitions_overlays.tiles"), 4);
+         this.LoadTileDefinitions(pm, zfs.getMediaPath("tiledefinitions_b42chunkcaching.tiles"), 5);
+         this.LoadTileDefinitions(pm, zfs.getMediaPath("tiledefinitions_noiseworks.patch.tiles"), -1);
+         this.LoadTileDefinitions(pm, zfs.getMediaPath("jumbo_trees_big.tiles"), 6);
+         this.LoadTileDefinitions(pm, zfs.getMediaPath("jumbo_trees.tiles"), 8);
          this.registerFakeJumboTree(pm, 7);
          for (int i = 0; i < modTileFiles.size(); i++) {
             this.LoadTileDefinitions(pm, modTileFiles.get(i), modFileNumbers.get(i));
@@ -1667,7 +1640,6 @@ public final class IsoWorld {
 
    private void loadedTileDefinitions() {
       CellLoader.glassRemovedWindowSpriteMap.clear();
-      CellLoader.openWindowSpriteMap.clear();
       CellLoader.smashedWindowSpriteMap.clear();
 
       for (IsoSprite sprite : IsoSpriteManager.instance.namedMap.values()) {
@@ -1680,17 +1652,6 @@ public final class IsoWorld {
                   IsoSprite sprite2 = IsoSprite.getSprite(IsoSpriteManager.instance, sprite, offset);
                   if (sprite2 != null) {
                      CellLoader.glassRemovedWindowSpriteMap.put(sprite2, sprite);
-                  }
-               }
-            }
-
-            val = props.get(IsoPropertyType.OPEN_TILE_OFFSET);
-            if (val != null) {
-               int offset = PZMath.tryParseInt(val, 0);
-               if (offset != 0) {
-                  IsoSprite sprite2 = IsoSprite.getSprite(IsoSpriteManager.instance, sprite, offset);
-                  if (sprite2 != null) {
-                     CellLoader.openWindowSpriteMap.put(sprite2, sprite);
                   }
                }
             }
@@ -1749,7 +1710,7 @@ public final class IsoWorld {
          byte b3 = SliceY.SliceBuffer.get();
          byte b4 = SliceY.SliceBuffer.get();
          if (b1 == 80 && b2 == 76 && b3 == 89 && b4 == 82) {
-            SliceY.SliceBuffer.getInt();
+            int serverPlayerID = SliceY.SliceBuffer.getInt();
          } else {
             SliceY.SliceBuffer.rewind();
          }
@@ -1778,7 +1739,6 @@ public final class IsoWorld {
 
    public void init() throws FileNotFoundException, IOException, WorldDictionaryException {
       pzopt.HeapCensus.at("preworld"); // pzopt: devHeapCensus (mc-ferrite), the heap before a world is loaded (menu state); a no-op unless the dev key is set
-      boolean isClient = GameClient.client;
       if (!Core.tutorial) {
          this.randomizedBuildingList.add(new RBSafehouse());
          this.randomizedBuildingList.add(new RBBurnt());
@@ -1885,7 +1845,7 @@ public final class IsoWorld {
       }
 
       if (GameServer.server) {
-         Core.gameSaveWorld(GameServer.serverName);
+         Core.gameSaveWorld = GameServer.serverName;
          String saveFolder = ZomboidFileSystem.instance.getCurrentSaveDir();
          File file = new File(saveFolder);
          if (!file.exists()) {
@@ -1893,7 +1853,7 @@ public final class IsoWorld {
             ServerOptions.instance.putSaveOption("ResetID", String.valueOf(GameServer.resetId));
          }
 
-         GlobalObject.createWorld(Core.gameSaveWorld());
+         GlobalObject.createWorld(Core.gameSaveWorld);
       }
 
       savedWorldVersion = this.readWorldVersion();
@@ -1904,12 +1864,12 @@ public final class IsoWorld {
             FileInputStream fis = new FileInputStream(inFile);
             DataInputStream input = new DataInputStream(fis);
          ) {
-            input.readInt();
+            int worldVersion = input.readInt();
             String mapDir = GameWindow.ReadString(input);
             if (!GameClient.client) {
-               Core.gameMap(mapDir);
+               Core.gameMap = mapDir;
             }
-         } catch (FileNotFoundException var39) {
+         } catch (FileNotFoundException var38) {
          }
       }
 
@@ -1922,7 +1882,7 @@ public final class IsoWorld {
          ) {
             int worldVersion = input.readInt();
             ObjectIDManager.getInstance().load(input, worldVersion);
-         } catch (FileNotFoundException var31) {
+         } catch (FileNotFoundException var30) {
          }
       }
 
@@ -1941,7 +1901,7 @@ public final class IsoWorld {
                int worldVersion = SliceY.SliceBuffer.getInt();
                ImportantAreaManager.getInstance().load(SliceY.SliceBuffer, worldVersion);
             }
-         } catch (FileNotFoundException var26) {
+         } catch (FileNotFoundException var25) {
          }
       }
 
@@ -2036,23 +1996,23 @@ public final class IsoWorld {
       DebugType.General.println("LoadTileDefinitions start");
       ZomboidFileSystem zfs = ZomboidFileSystem.instance;
       if (!pzopt.TileDefPreload.install(spriteManager, this.tileImages)) { // pzopt: tileDefPreload, the sprites built at boot (stock below otherwise)
-      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("tile_definitions/newtiledefinitions.tiles"), 1);
-      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("tile_definitions/tiledefinitions_erosion.tiles"), 2);
-      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("tile_definitions/tiledefinitions_overlays.tiles"), 4);
-      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("tile_definitions/tiledefinitions_b42chunkcaching.tiles"), 5);
-      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("tile_definitions/tiledefinitions_noiseworks.patch.tiles"), -1);
-      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("tile_definitions/jumbo_trees_big.tiles"), 6);
-      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("tile_definitions/jumbo_trees.tiles"), 8);
+      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("newtiledefinitions.tiles"), 1);
+      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("tiledefinitions_erosion.tiles"), 2);
+      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("tiledefinitions_overlays.tiles"), 4);
+      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("tiledefinitions_b42chunkcaching.tiles"), 5);
+      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("tiledefinitions_noiseworks.patch.tiles"), -1);
+      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("jumbo_trees_big.tiles"), 6);
+      this.LoadTileDefinitionsPropertyStrings(spriteManager, zfs.getMediaPath("jumbo_trees.tiles"), 8);
       ZomboidFileSystem.instance.loadModTileDefPropertyStrings();
       this.SetCustomPropertyValues();
       this.GenerateTilePropertyLookupTables();
-      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("tile_definitions/newtiledefinitions.tiles"), 1);
-      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("tile_definitions/tiledefinitions_erosion.tiles"), 2);
-      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("tile_definitions/tiledefinitions_overlays.tiles"), 4);
-      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("tile_definitions/tiledefinitions_b42chunkcaching.tiles"), 5);
-      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("tile_definitions/tiledefinitions_noiseworks.patch.tiles"), -1);
-      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("tile_definitions/jumbo_trees_big.tiles"), 6);
-      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("tile_definitions/jumbo_trees.tiles"), 8);
+      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("newtiledefinitions.tiles"), 1);
+      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("tiledefinitions_erosion.tiles"), 2);
+      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("tiledefinitions_overlays.tiles"), 4);
+      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("tiledefinitions_b42chunkcaching.tiles"), 5);
+      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("tiledefinitions_noiseworks.patch.tiles"), -1);
+      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("jumbo_trees_big.tiles"), 6);
+      this.LoadTileDefinitions(spriteManager, zfs.getMediaPath("jumbo_trees.tiles"), 8);
       this.registerFakeJumboTree(spriteManager, 7);
       ZomboidFileSystem.instance.loadModTileDefs();
       } // pzopt: end of the stock tile definition load
@@ -2061,7 +2021,6 @@ public final class IsoWorld {
       spriteManager.AddSprite("media/ui/missing-tile.png");
       pzopt.SpriteWindow.close(); // pzopt: the refill is complete; depth-map loads that finished meanwhile finish now
       ScriptManager.instance.PostTileDefinitions();
-      BrokenFences.getInstance().onTileDefinitionsLoaded();
       DebugType.General.println("triggerEvent OnLoadedTileDefinitions");
       LuaEventManager.triggerEvent("OnLoadedTileDefinitions", spriteManager);
       this.loadedTileDefinitions();
@@ -2082,7 +2041,7 @@ public final class IsoWorld {
       IsoRegions.init();
       BentFences.init();
       ObjectRenderEffects.init();
-      WorldConverter.instance.convert(Core.gameSaveWorld(), spriteManager);
+      WorldConverter.instance.convert(Core.gameSaveWorld, spriteManager);
       if (!GameLoadingState.worldVersionError) {
          SandboxOptions.instance.handleOldZombiesFile2();
          DebugType.General.println("GameTime.init() and load() start");
@@ -2135,7 +2094,10 @@ public final class IsoWorld {
          ClimateManager.getInstance().init(this.metaGrid);
          SafeHouse.init();
          VirtualZombieManager.instance.init();
-         StashSystem.init();
+         if (!GameClient.client) {
+            StashSystem.init();
+         }
+
          Basements.getInstance().beforeOnLoadMapZones();
          pzopt.LoadTrace.step("OnLoadMapZones start");
          LuaEventManager.triggerEvent("OnLoadMapZones");
@@ -2307,74 +2269,182 @@ public final class IsoWorld {
          while (WorldStreamer.instance.isBusy() && !pzopt.CenterFirstLoad.nearLoaded()) { // pzopt: centerFirstLoad, enter once the chunks around the player are in
             try {
                Thread.sleep(pzoptPollMs);
-            } catch (InterruptedException var18) {
+            } catch (InterruptedException var17) {
             }
          }
 
          DebugType.General.println("WorldStreamer.isBusy() loop end");
-         if (!isClient || GameClient.client) {
-            ArrayList<IsoChunk> loaded = new ArrayList<>();
-            IsoChunk.loadGridSquare.copyTo(loaded);
+         ArrayList<IsoChunk> loaded = new ArrayList<>();
+         IsoChunk.loadGridSquare.copyTo(loaded);
 
-            for (IsoChunk chunk : loaded) {
-               if (!chunk.isBlam()) {
-                  this.currentCell.chunkMap[0].setChunkDirect(chunk, false);
+         for (IsoChunk chunk : loaded) {
+            this.currentCell.chunkMap[0].setChunkDirect(chunk, false);
+         }
+
+         this.currentCell.chunkMap[0].calculateZExtentsForChunkMap();
+         IsoChunk.doServerRequests = true;
+         if (bLoadCharacter && SystemDisabler.doPlayerCreation) {
+            this.currentCell.LoadPlayer(savedWorldVersion);
+            if (GameClient.client) {
+               IsoPlayer.getInstance().setUsername(GameClient.username);
+            }
+
+            ZomboidRadio.getInstance().getRecordedMedia().handleLegacyListenedLines(IsoPlayer.getInstance());
+         } else if (GameClient.client) {
+            ZomboidRadio.getInstance().getRecordedMedia().handleLegacyListenedLines(null);
+            LuaManager.thread.debugOwnerThread = GameWindow.gameThread;
+            LuaManager.debugthread.debugOwnerThread = GameWindow.gameThread;
+            GameClient.sendCreatePlayer((byte)0);
+            DebugType.General.println("Waiting for the server to send player data");
+            long currentTime = System.currentTimeMillis();
+            boolean playerLoaded = false;
+
+            while (true) {
+               try {
+                  if (IsoPlayer.players[0] != null) {
+                     playerLoaded = true;
+                  }
+
+                  if (System.currentTimeMillis() - currentTime > 30000L || playerLoaded) {
+                     break;
+                  }
+
+                  Thread.sleep(100L);
+               } catch (InterruptedException var33) {
                }
             }
 
-            this.currentCell.chunkMap[0].calculateZExtentsForChunkMap();
-            IsoChunk.doServerRequests = true;
-            if (bLoadCharacter && SystemDisabler.doPlayerCreation) {
-               this.currentCell.LoadPlayer(savedWorldVersion);
-               if (GameClient.client) {
-                  IsoPlayer.getInstance().setUsername(GameClient.username);
+            LuaManager.thread.debugOwnerThread = GameLoadingState.loader;
+            LuaManager.debugthread.debugOwnerThread = GameLoadingState.loader;
+            if (!playerLoaded) {
+               throw new RuntimeException("Timed out waiting for the server to send player data");
+            }
+
+            DebugType.General.println("Player data received from the server");
+            IsoPlayer playerObj = IsoPlayer.players[0];
+            IsoChunkMap.worldXa = playerObj.getXi();
+            IsoChunkMap.worldYa = playerObj.getYi();
+            IsoChunkMap.worldZa = playerObj.getZi();
+            IsoGridSquare sq = this.currentCell.getGridSquare(IsoChunkMap.worldXa, IsoChunkMap.worldYa, IsoChunkMap.worldZa);
+            if (sq != null && sq.getRoom() != null) {
+               if (SandboxOptions.instance.lore.playerSpawnZombieRemoval.getValue() < 4) {
+                  sq.getRoom().def.setExplored(true);
+               } else if (SandboxOptions.instance.lore.playerSpawnZombieRemoval.getValue() < 3) {
+                  sq.getRoom().building.setAllExplored(true, sq.getRoom());
+                  this.setBasementAllExplored(sq.getRoom().building);
                }
 
-               ZomboidRadio.getInstance().getRecordedMedia().handleLegacyListenedLines(IsoPlayer.getInstance());
-            } else if (GameClient.client) {
-               ZomboidRadio.getInstance().getRecordedMedia().handleLegacyListenedLines(null);
-               LuaManager.thread.debugOwnerThread = GameWindow.gameThread;
-               LuaManager.debugthread.debugOwnerThread = GameWindow.gameThread;
-               GameClient.sendCreatePlayer((byte)0);
-               DebugType.General.println("Waiting for the server to send player data");
-               long currentTime = System.currentTimeMillis();
-               boolean playerLoaded = false;
+               if (!GameServer.server && !GameClient.client) {
+                  ZombiePopulationManager.instance.playerSpawnedAt(sq.getX(), sq.getY(), sq.getZ());
+               }
+            }
 
-               while (true) {
+            if (!GameClient.client) {
+               Core.getInstance().initPoisonousBerry();
+               Core.getInstance().initPoisonousMushroom();
+            }
+
+            LuaEventManager.triggerEvent("OnNewGame", playerObj, sq);
+         } else {
+            ZomboidRadio.getInstance().getRecordedMedia().handleLegacyListenedLines(null);
+            if (IsoPlayer.numPlayers == 0) {
+               IsoPlayer.numPlayers = 1;
+            }
+
+            int xa = IsoChunkMap.worldXa;
+            int ya = IsoChunkMap.worldYa;
+            int za = IsoChunkMap.worldZa;
+            if (GameClient.client && !ServerOptions.instance.spawnPoint.getValue().isEmpty()) {
+               String[] spawnPoint = ServerOptions.instance.spawnPoint.getValue().split(",");
+               if (spawnPoint.length != 3) {
+                  DebugType.Moveable.println("ERROR: SpawnPoint must be x,y,z, got \"" + ServerOptions.instance.spawnPoint.getValue() + "\"");
+               } else {
                   try {
-                     if (IsoPlayer.players[0] != null) {
-                        playerLoaded = true;
+                     int yAb = Integer.parseInt(spawnPoint[1].trim());
+                     int xAb = Integer.parseInt(spawnPoint[0].trim());
+                     int zAb = Integer.parseInt(spawnPoint[2].trim());
+                     if (GameClient.client && ServerOptions.instance.safehouseAllowRespawn.getValue()) {
+                        for (int i = 0; i < SafeHouse.getSafehouseList().size(); i++) {
+                           SafeHouse safe = (SafeHouse)SafeHouse.getSafehouseList().get(i);
+                           if (safe.getPlayers().contains(GameClient.username) && safe.isRespawnInSafehouse(GameClient.username)) {
+                              xAb = safe.getX() + safe.getH() / 2;
+                              yAb = safe.getY() + safe.getW() / 2;
+                              zAb = 0;
+                           }
+                        }
                      }
 
-                     if (System.currentTimeMillis() - currentTime > 30000L || playerLoaded) {
-                        break;
+                     if (this.currentCell.getGridSquare(xAb, yAb, zAb) != null) {
+                        xa = xAb;
+                        ya = yAb;
+                        za = zAb;
                      }
+                  } catch (NumberFormatException ex) {
+                     DebugType.Moveable.println("ERROR: SpawnPoint must be x,y,z, got \"" + ServerOptions.instance.spawnPoint.getValue() + "\"");
+                  }
+               }
+            }
 
-                     Thread.sleep(100L);
-                  } catch (InterruptedException var34) {
+            IsoGridSquare sq = this.currentCell.getGridSquare(xa, ya, za);
+            if (SystemDisabler.doPlayerCreation && !GameServer.server) {
+               if (sq != null && sq.isFree(false) && sq.getRoom() != null) {
+                  IsoGridSquare last = sq;
+                  sq = sq.getRoom().getFreeTile();
+                  if (sq == null) {
+                     sq = last;
                   }
                }
 
-               LuaManager.thread.debugOwnerThread = GameLoadingState.loader;
-               LuaManager.debugthread.debugOwnerThread = GameLoadingState.loader;
-               if (!playerLoaded) {
-                  throw new RuntimeException("Timed out waiting for the server to send player data");
+               IsoPlayer player = null;
+               if (this.getLuaPlayerDesc() != null) {
+                  if (GameClient.client && ServerOptions.instance.safehouseAllowRespawn.getValue()) {
+                     sq = this.currentCell.getGridSquare(IsoChunkMap.worldXa, IsoChunkMap.worldYa, IsoChunkMap.worldZa);
+                     if (sq != null && sq.isFree(false) && sq.getRoom() != null) {
+                        IsoGridSquare last = sq;
+                        sq = sq.getRoom().getFreeTile();
+                        if (sq == null) {
+                           sq = last;
+                        }
+                     }
+                  }
+
+                  if (sq == null) {
+                     throw new RuntimeException("can't create player at x,y,z=" + xa + "," + ya + "," + za + " because the square is null");
+                  }
+
+                  WorldSimulation.instance.create();
+                  player = new IsoPlayer(instance.currentCell, this.getLuaPlayerDesc(), sq.getX(), sq.getY(), sq.getZ());
+                  if (GameClient.client) {
+                     player.setUsername(GameClient.username);
+                  }
+
+                  player.setDir(IsoDirections.SE);
+                  player.sqlId = 1;
+                  IsoPlayer.players[0] = player;
+                  IsoPlayer.setInstance(player);
+                  IsoCamera.setCameraCharacter(player);
                }
 
-               DebugType.General.println("Player data received from the server");
-               IsoPlayer playerObj = IsoPlayer.players[0];
-               IsoChunkMap.worldXa = playerObj.getXi();
-               IsoChunkMap.worldYa = playerObj.getYi();
-               IsoChunkMap.worldZa = playerObj.getZi();
-               IsoGridSquare sq = this.currentCell.getGridSquare(IsoChunkMap.worldXa, IsoChunkMap.worldYa, IsoChunkMap.worldZa);
+               IsoPlayer playerObj = IsoPlayer.getInstance();
+               playerObj.applyTraits(this.getLuaTraits());
+               CharacterProfessionDefinition characterProfessionDefinition = CharacterProfessionDefinition.getCharacterProfessionDefinition(
+                  playerObj.getDescriptor().getCharacterProfession()
+               );
+               if (characterProfessionDefinition.hasGrantedRecipes()) {
+                  playerObj.getKnownRecipes().addAll(characterProfessionDefinition.getGrantedRecipes());
+               }
+
+               for (CharacterTrait characterTrait : this.getLuaTraits()) {
+                  CharacterTraitDefinition characterTraitDefinition = CharacterTraitDefinition.getCharacterTraitDefinition(characterTrait);
+                  if (characterTraitDefinition.hasGrantedRecipes()) {
+                     playerObj.getKnownRecipes().addAll(characterTraitDefinition.getGrantedRecipes());
+                  }
+               }
+
                if (sq != null && sq.getRoom() != null) {
-                  if (SandboxOptions.instance.lore.playerSpawnZombieRemoval.getValue() < 4) {
-                     sq.getRoom().def.setExplored(true);
-                  } else if (SandboxOptions.instance.lore.playerSpawnZombieRemoval.getValue() < 3) {
-                     sq.getRoom().building.setAllExplored(true, sq.getRoom());
-                     this.setBasementAllExplored(sq.getRoom().building);
-                  }
-
+                  sq.getRoom().def.setExplored(true);
+                  sq.getRoom().building.setAllExplored(true);
+                  this.setBasementAllExplored(sq.getRoom().getBuilding());
                   if (!GameServer.server && !GameClient.client) {
                      ZombiePopulationManager.instance.playerSpawnedAt(sq.getX(), sq.getY(), sq.getZ());
                   }
@@ -2385,168 +2455,56 @@ public final class IsoWorld {
                   Core.getInstance().initPoisonousMushroom();
                }
 
-               LuaEventManager.triggerEvent("OnNewGame", playerObj, sq);
-            } else {
-               ZomboidRadio.getInstance().getRecordedMedia().handleLegacyListenedLines(null);
-               if (IsoPlayer.numPlayers == 0) {
-                  IsoPlayer.numPlayers = 1;
-               }
+               LuaEventManager.triggerEvent("OnNewGame", player, sq);
+            }
+         }
 
-               int xa = IsoChunkMap.worldXa;
-               int ya = IsoChunkMap.worldYa;
-               int za = IsoChunkMap.worldZa;
-               if (GameClient.client && !ServerOptions.instance.spawnPoint.getValue().isEmpty()) {
-                  String[] spawnPoint = ServerOptions.instance.spawnPoint.getValue().split(",");
-                  if (spawnPoint.length != 3) {
-                     DebugType.Moveable.println("ERROR: SpawnPoint must be x,y,z, got \"" + ServerOptions.instance.spawnPoint.getValue() + "\"");
-                  } else {
-                     try {
-                        int yAb = Integer.parseInt(spawnPoint[1].trim());
-                        int xAb = Integer.parseInt(spawnPoint[0].trim());
-                        int zAb = Integer.parseInt(spawnPoint[2].trim());
-                        if (GameClient.client && ServerOptions.instance.safehouseAllowRespawn.getValue()) {
-                           for (int i = 0; i < SafeHouse.getSafehouseList().size(); i++) {
-                              SafeHouse safe = (SafeHouse)SafeHouse.getSafehouseList().get(i);
-                              if (safe.getPlayers().contains(GameClient.username) && safe.isRespawnInSafehouse(GameClient.username)) {
-                                 xAb = safe.getX() + safe.getH() / 2;
-                                 yAb = safe.getY() + safe.getW() / 2;
-                                 zAb = 0;
-                              }
-                           }
-                        }
+         if (PlayerDB.isAllow()) {
+            PlayerDB.getInstance().canSavePlayers = true;
+         }
 
-                        if (this.currentCell.getGridSquare(xAb, yAb, zAb) != null) {
-                           xa = xAb;
-                           ya = yAb;
-                           za = zAb;
-                        }
-                     } catch (NumberFormatException ex) {
-                        DebugType.Moveable.println("ERROR: SpawnPoint must be x,y,z, got \"" + ServerOptions.instance.spawnPoint.getValue() + "\"");
-                     }
-                  }
-               }
+         TutorialManager.instance.activeControlZombies = false;
+         ReanimatedPlayers.instance.loadReanimatedPlayers();
+         if (IsoPlayer.getInstance() != null) {
+            if (GameClient.client) {
+               int pzoptX = PZMath.fastfloor(IsoPlayer.getInstance().getX()); // pzopt: Vineflower reused the boolean slots here (regen fix)
+               int pzoptY = PZMath.fastfloor(IsoPlayer.getInstance().getY());
+               int z = PZMath.fastfloor(IsoPlayer.getInstance().getZ());
 
-               IsoGridSquare sq = this.currentCell.getGridSquare(xa, ya, za);
-               if (SystemDisabler.doPlayerCreation && !GameServer.server) {
-                  if (sq != null && sq.isFree(false) && sq.getRoom() != null) {
-                     IsoGridSquare last = sq;
-                     sq = sq.getRoom().getFreeTile();
-                     if (sq == null) {
-                        sq = last;
-                     }
+               while (z > 0) {
+                  IsoGridSquare sq = this.currentCell.getGridSquare(pzoptX, pzoptY, PZMath.fastfloor(z));
+                  if (sq != null && sq.TreatAsSolidFloor()) {
+                     break;
                   }
 
-                  IsoPlayer player = null;
-                  if (this.getLuaPlayerDesc() != null) {
-                     if (GameClient.client && ServerOptions.instance.safehouseAllowRespawn.getValue()) {
-                        sq = this.currentCell.getGridSquare(IsoChunkMap.worldXa, IsoChunkMap.worldYa, IsoChunkMap.worldZa);
-                        if (sq != null && sq.isFree(false) && sq.getRoom() != null) {
-                           IsoGridSquare last = sq;
-                           sq = sq.getRoom().getFreeTile();
-                           if (sq == null) {
-                              sq = last;
-                           }
-                        }
-                     }
-
-                     if (sq == null) {
-                        throw new RuntimeException("can't create player at x,y,z=" + xa + "," + ya + "," + za + " because the square is null");
-                     }
-
-                     WorldSimulation.instance.create();
-                     player = new IsoPlayer(instance.currentCell, this.getLuaPlayerDesc(), sq.getX(), sq.getY(), sq.getZ());
-                     if (GameClient.client) {
-                        player.setUsername(GameClient.username);
-                     }
-
-                     player.setDir(IsoDirections.SE);
-                     player.sqlId = 1;
-                     IsoPlayer.players[0] = player;
-                     IsoPlayer.setInstance(player);
-                     IsoCamera.setCameraCharacter(player);
-                  }
-
-                  IsoPlayer playerObj = IsoPlayer.getInstance();
-                  playerObj.applyTraits(this.getLuaTraits());
-                  CharacterProfessionDefinition characterProfessionDefinition = CharacterProfessionDefinition.getCharacterProfessionDefinition(
-                     playerObj.getDescriptor().getCharacterProfession()
-                  );
-                  if (characterProfessionDefinition.hasGrantedRecipes()) {
-                     playerObj.getKnownRecipes().addAll(characterProfessionDefinition.getGrantedRecipes());
-                  }
-
-                  for (CharacterTrait characterTrait : this.getLuaTraits()) {
-                     CharacterTraitDefinition characterTraitDefinition = CharacterTraitDefinition.getCharacterTraitDefinition(characterTrait);
-                     if (characterTraitDefinition.hasGrantedRecipes()) {
-                        playerObj.getKnownRecipes().addAll(characterTraitDefinition.getGrantedRecipes());
-                     }
-                  }
-
-                  if (sq != null && sq.getRoom() != null) {
-                     sq.getRoom().def.setExplored(true);
-                     sq.getRoom().building.setAllExplored(true);
-                     this.setBasementAllExplored(sq.getRoom().getBuilding());
-                     if (!GameServer.server && !GameClient.client) {
-                        ZombiePopulationManager.instance.playerSpawnedAt(sq.getX(), sq.getY(), sq.getZ());
-                     }
-                  }
-
-                  if (!GameClient.client) {
-                     Core.getInstance().initPoisonousBerry();
-                     Core.getInstance().initPoisonousMushroom();
-                  }
-
-                  LuaEventManager.triggerEvent("OnNewGame", player, sq);
+                  IsoPlayer.getInstance().setZ(--z);
                }
             }
 
-            if (PlayerDB.isAllow()) {
-               PlayerDB.getInstance().canSavePlayers = true;
-            }
+            ScriptManager.instance.checkAutoLearn(IsoPlayer.getInstance());
+            ScriptManager.instance.checkMetaRecipes(IsoPlayer.getInstance());
+            ScriptManager.instance.VerifyAllCraftRecipesAreLearnable();
+            IsoPlayer.getInstance().setCurrentSquareFromPosition();
+         }
 
-            TutorialManager.instance.activeControlZombies = false;
-            ReanimatedPlayers.instance.loadReanimatedPlayers();
-            if (IsoPlayer.getInstance() != null) {
-               if (GameClient.client) {
-                  int pzoptX = PZMath.fastfloor(IsoPlayer.getInstance().getX()); // pzopt: Vineflower reused the boolean slots here (regen fix)
-                  int pzoptY = PZMath.fastfloor(IsoPlayer.getInstance().getY());
-                  int z = PZMath.fastfloor(IsoPlayer.getInstance().getZ());
+         this.PopulateCellWithSurvivors();
+         if (IsoPlayer.players[0] != null && !this.currentCell.getObjectList().contains(IsoPlayer.players[0])) {
+            this.currentCell.getObjectList().add(IsoPlayer.players[0]);
+         }
 
-                  while (z > 0) {
-                     IsoGridSquare sq = this.currentCell.getGridSquare(pzoptX, pzoptY, PZMath.fastfloor(z));
-                     if (sq != null && sq.TreatAsSolidFloor()) {
-                        break;
-                     }
-
-                     IsoPlayer.getInstance().setZ(--z);
-                  }
-               }
-
-               ScriptManager.instance.checkAutoLearn(IsoPlayer.getInstance());
-               ScriptManager.instance.checkMetaRecipes(IsoPlayer.getInstance());
-               ScriptManager.instance.VerifyAllCraftRecipesAreLearnable();
-               IsoPlayer.getInstance().setCurrentSquareFromPosition();
-            }
-
-            this.PopulateCellWithSurvivors();
-            if (IsoPlayer.players[0] != null && !this.currentCell.getObjectList().contains(IsoPlayer.players[0])) {
-               this.currentCell.getObjectList().add(IsoPlayer.players[0]);
-            }
-
-            LightingThread.instance.create();
-            DebugType.General.println("MetaTracker.load() start");
-            MetaTracker.load();
-            DebugType.General.println("MetaTracker.load() end");
-            StatisticsManager.getInstance().load();
-            GameLoadingState.gameLoadingString = "";
-            AnimationPlayerRecorder.initMessaging();
-            WorldDictionary.onWorldLoaded();
-            this.currentCell.initWeatherFx();
-            if (ScriptManager.instance.hasLoadErrors(!Core.debug) || SpriteConfigManager.HasLoadErrors()) {
-               DebugType.Moveable
-                  .println("script error = " + ScriptManager.instance.hasLoadErrors(!Core.debug) + ", sprite error = " + SpriteConfigManager.HasLoadErrors());
-               throw new WorldDictionaryException("World loading could not proceed, there are script load errors. (Actual error may be printed earlier in log)");
-            }
+         LightingThread.instance.create();
+         DebugType.General.println("MetaTracker.load() start");
+         MetaTracker.load();
+         DebugType.General.println("MetaTracker.load() end");
+         StatisticsManager.getInstance().load();
+         GameLoadingState.gameLoadingString = "";
+         AnimationPlayerRecorder.initMessaging();
+         WorldDictionary.onWorldLoaded();
+         this.currentCell.initWeatherFx();
+         if (ScriptManager.instance.hasLoadErrors(!Core.debug) || SpriteConfigManager.HasLoadErrors()) {
+            DebugType.Moveable
+               .println("script error = " + ScriptManager.instance.hasLoadErrors(!Core.debug) + ", sprite error = " + SpriteConfigManager.HasLoadErrors());
+            throw new WorldDictionaryException("World loading could not proceed, there are script load errors. (Actual error may be printed earlier in log)");
          }
       }
    }
@@ -2732,7 +2690,7 @@ public final class IsoWorld {
       if (pzopt.Overrides.enabled() && pzopt.Config.ZOMBIE_CULL_SORT_FAST) {
          this.pzoptSortZombiesByScore(); // pzopt: one score per zombie and a primitive sort, the same order as the stable sort below
       } else {
-         this.zombieWithModel.sort(compScoreToPlayer);
+         this.timSort.doSort(this.zombieWithModel.getElements(), compScoreToPlayer, 0, this.zombieWithModel.size());
       }
 
       int c = 0;
@@ -2764,7 +2722,7 @@ public final class IsoWorld {
       long pzoptAddT0 = 0L; // pzopt
 
       for (int n = 0; n < this.zombieWithModel.size(); n++) {
-         IsoZombie z = this.zombieWithModel.get(n);
+         IsoZombie z = (IsoZombie)this.zombieWithModel.get(n);
          if (tcount < 510 && (tcount < tcountMax || pzoptLodKeep > 0 && tcount < tcountMax + pzoptLodKeep && pzopt.ZombieLod.drawnIn3d(z))) { // pzopt: zombieLodDynamic's cap (510 without it); zombieLodHysteresis, a zombie drawn in 3D keeps its model within that many places past the cap
             if (pzoptAddBudget && !z.ghost && !z.hasActiveModel()) { // pzopt: zombieModelAddBudgetUs, a zombie that would get its model now
                if (pzoptAdds > 0 && System.nanoTime() - pzoptAddT0 > (pzopt.Pacing.heavyStep() ? Math.min(pzopt.Config.ZOMBIE_MODEL_ADD_BUDGET_US, pzopt.Config.ZOMBIE_MODEL_ADD_BURST_US) : pzopt.Config.ZOMBIE_MODEL_ADD_BUDGET_US) * 1000L // pzopt: past the frame's budget (burstGovernor: a heavy step's smaller one)
@@ -2829,7 +2787,7 @@ public final class IsoWorld {
       }
 
       for (int n = 0; n < this.zombieWithoutModel.size(); n++) {
-         IsoZombie z = this.zombieWithoutModel.get(n);
+         IsoZombie z = (IsoZombie)this.zombieWithoutModel.get(n);
          if (z.hasActiveModel()) {
             z.setSceneCulled(true);
          }
@@ -3079,8 +3037,11 @@ public final class IsoWorld {
                   var18.close();
                }
 
-               FBORenderAreaHighlights.getInstance().render();
-               BuildingRoomsEditor.getInstance().renderMain();
+               if (PerformanceSettings.fboRenderChunk) {
+                  FBORenderAreaHighlights.getInstance().render();
+                  BuildingRoomsEditor.getInstance().renderMain();
+               }
+
                ParameterInside.renderDebug();
                LineDrawer.render();
                if (GameClient.client) {
@@ -3147,6 +3108,95 @@ public final class IsoWorld {
       WeatherFxMask.renderFxMask(IsoCamera.frameState.playerIndex);
    }
 
+   public void DrawPlayerCone() {
+      int playerIndex = IsoCamera.frameState.playerIndex;
+      SpriteRenderer.instance
+         .pushIsoView(IsoPlayer.getInstance().getX(), IsoPlayer.getInstance().getY(), IsoPlayer.getInstance().getZ(), (float)Math.toRadians(180.0), false);
+      IsoPlayer player = IsoPlayer.getInstance();
+      float cone = 1.0F + LightingJNI.calculateVisionCone(player);
+      Vector2 lookVector = player.getLookVector(this.coneTempo1);
+      BaseVehicle vehicle = player.getVehicle();
+      if (vehicle != null && !player.isAiming() && !player.isLookingWhileInVehicle() && vehicle.isDriver(player) && vehicle.getCurrentSpeedKmHour() < -1.0F) {
+         lookVector.rotate((float) Math.PI);
+      }
+
+      if (cone < 0.0F) {
+         cone = Math.abs(cone) + 1.0F;
+      }
+
+      cone = (float)(cone * (Math.PI / 2));
+      this.coneTempo2.x = lookVector.x;
+      this.coneTempo2.y = lookVector.y;
+      this.coneTempo3.x = lookVector.x;
+      this.coneTempo3.y = lookVector.y;
+      this.coneTempo2.rotate(-cone);
+      this.coneTempo3.rotate(cone);
+      float offscreen1x = this.coneTempo2.x * 1000.0F;
+      float offscreen1y = this.coneTempo2.y * 1000.0F;
+      float offscreen2x = offscreen1x + -lookVector.x * 1000.0F;
+      float offscreen2y = offscreen1y + -lookVector.y * 1000.0F;
+      float offscreen3x = -lookVector.x * 1000.0F;
+      float offscreen3y = -lookVector.y * 1000.0F;
+      IndieGL.disableDepthTest();
+      IndieGL.disableScissorTest();
+      SpriteRenderer.instance.glBuffer(8, 0);
+      if (ViewConeTextureFBO.instance.getTexture() != null) {
+         SpriteRenderer.instance.glViewport(0, 0, ViewConeTextureFBO.instance.getTexture().getWidth(), ViewConeTextureFBO.instance.getTexture().getHeight());
+      }
+
+      IndieGL.StartShader(0);
+      SpriteRenderer.instance.renderPoly(0.0F, 0.0F, offscreen1x, offscreen1y, offscreen2x, offscreen2y, offscreen3x, offscreen3y, 0.0F, 0.0F, 0.0F, 0.5F);
+      IndieGL.EndShader();
+      offscreen1x = this.coneTempo3.x * 1000.0F;
+      offscreen1y = this.coneTempo3.y * 1000.0F;
+      offscreen2x = offscreen1x + -lookVector.x * 1000.0F;
+      offscreen2y = offscreen1y + -lookVector.y * 1000.0F;
+      offscreen3x = -lookVector.x * 1000.0F;
+      offscreen3y = -lookVector.y * 1000.0F;
+      SpriteRenderer.instance.renderPoly(offscreen3x, offscreen3y, offscreen2x, offscreen2y, offscreen1x, offscreen1y, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.5F);
+      SpriteRenderer.instance.glBuffer(9, 0);
+      SpriteRenderer.instance
+         .glViewport(
+            IsoCamera.getScreenLeft(playerIndex),
+            IsoCamera.getScreenTop(playerIndex),
+            IsoCamera.getScreenWidth(playerIndex),
+            IsoCamera.getScreenHeight(playerIndex)
+         );
+      SpriteRenderer.instance.popIsoView();
+      IndieGL.enableScissorTest();
+   }
+
+   public void DrawPlayerCone2() {
+      IndieGL.glDepthMask(false);
+      IndieGL.glBlendFunc(770, 771);
+      if (SceneShaderStore.blurShader != null) {
+         SceneShaderStore.blurShader.setTexture(ViewConeTextureFBO.instance.getTexture());
+      }
+
+      if (SceneShaderStore.blurShader != null) {
+         IndieGL.StartShader(SceneShaderStore.blurShader, IsoPlayer.getPlayerIndex());
+      }
+
+      SpriteRenderer.instance
+         .render(
+            ViewConeTextureFBO.instance.getTexture(),
+            0.0F,
+            Core.getInstance().getOffscreenHeight(IsoPlayer.getPlayerIndex()),
+            Core.getInstance().getOffscreenWidth(IsoPlayer.getPlayerIndex()),
+            -Core.getInstance().getOffscreenHeight(IsoPlayer.getPlayerIndex()),
+            1.0F,
+            1.0F,
+            1.0F,
+            1.0F,
+            null
+         );
+      if (SceneShaderStore.blurShader != null) {
+         IndieGL.EndShader();
+      }
+
+      IndieGL.glDepthMask(true);
+   }
+
    private void DrawIsoCursorHelper() {
       if (Core.getInstance().getOffscreenBuffer() == null) {
          IsoPlayer player = IsoPlayer.getInstance();
@@ -3192,8 +3242,8 @@ public final class IsoWorld {
                }
 
                Texture t = Texture.getSharedTexture("media/ui/isocursor.png");
-               int width = (int)(t.getWidth() * 2 / 2.0F);
-               int height = (int)(t.getHeight() * 2 / 2.0F);
+               int width = (int)(t.getWidth() * Core.tileScale / 2.0F);
+               int height = (int)(t.getHeight() * Core.tileScale / 2.0F);
                SpriteRenderer.instance.setDoAdditive(true);
                SpriteRenderer.instance.renderi(t, Mouse.getX() - width / 2, Mouse.getY() - height / 2, width, height, alpha, alpha, alpha, alpha, null);
                SpriteRenderer.instance.setDoAdditive(false);
@@ -3677,7 +3727,7 @@ public final class IsoWorld {
    }
 
    public String getWorld() {
-      return Core.gameSaveWorld();
+      return Core.gameSaveWorld;
    }
 
    public void transmitWeather() {
@@ -3749,7 +3799,7 @@ public final class IsoWorld {
    }
 
    public static int getWorldVersion() {
-      return 253;
+      return 249;
    }
 
    public HashMap<String, ArrayList<UUID>> getSpawnedZombieZone() {
@@ -3765,7 +3815,8 @@ public final class IsoWorld {
    }
 
    public float getWorldAgeDays() {
-      return (float)GameTime.getInstance().getWorldAgeDaysSinceBegin();
+      float worldAgeDays = (float)GameTime.getInstance().getWorldAgeHours() / 24.0F;
+      return worldAgeDays + (SandboxOptions.instance.timeSinceApo.getValue() - 1) * 30;
    }
 
    public HashMap<String, ArrayList<String>> getAllTiles() {
@@ -3890,24 +3941,21 @@ public final class IsoWorld {
          this.pzoptCullTemp = new IsoZombie[this.pzoptCullKeys.length];
       }
 
-      List<IsoZombie> elements = this.zombieWithModel; // pzopt: a List since 42.22 (a PZArrayList before)
+      IsoZombie[] elements = this.zombieWithModel.getElements();
       long[] keys = this.pzoptCullKeys;
 
       for (int i = 0; i < n; i++) {
-         keys[i] = pzopt.SortKeys.descending(compScoreToPlayer.getScore(elements.get(i)), i);
+         keys[i] = pzopt.SortKeys.descending(compScoreToPlayer.getScore(elements[i]), i);
       }
 
       Arrays.sort(keys, 0, n);
       IsoZombie[] temp = this.pzoptCullTemp;
 
       for (int i = 0; i < n; i++) {
-         temp[i] = elements.get(pzopt.SortKeys.index(keys[i]));
+         temp[i] = elements[pzopt.SortKeys.index(keys[i])];
       }
 
-      for (int i = 0; i < n; i++) {
-         elements.set(i, temp[i]);
-      }
-
+      System.arraycopy(temp, 0, elements, 0, n);
       Arrays.fill(temp, 0, n, null);
    }
 

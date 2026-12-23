@@ -111,36 +111,4 @@ public class MethodCaller extends AbstractCaller {
       return 31 * result + (this.owner != null ? this.owner.hashCode() : 0);
    }
 
-   /** pzopt: B404 (conditions pass), one test of the three watches; a call nobody watches is the plain invoke, the watched one the long way. */
-   private void pzoptBr404_call(Object self, ReturnValues rv, Object[] params) throws IllegalArgumentException, IllegalAccessException, InvocationTargetException { // pzopt
-      if (pzopt.UiDeps.on | pzopt.LuaStreamJava.on | pzopt.LuaZombieWatch.target != null) { // pzopt
-         this.pzoptStock_call(self, rv, params); // pzopt
-         return; // pzopt
-      } // pzopt
-      try { // pzopt
-         Object ret = this.method.invoke(this.hasSelf ? self : this.owner, params); // pzopt
-         if (this.hasReturnValue) { // pzopt
-            rv.push(ret); // pzopt
-         } // pzopt
-      } catch (Throwable e) { // pzopt
-         pzoptBr404Threw(e); // pzopt
-      } // pzopt
-   } // pzopt
-
-   private static void pzoptBr404Threw(Throwable e) { // pzopt
-      logException(e instanceof InvocationTargetException t ? t.getTargetException() : e); // pzopt
-   } // pzopt
-
-   private void pzoptBr404c_call(Object self, ReturnValues rv, Object[] params) throws IllegalArgumentException, IllegalAccessException, InvocationTargetException { // pzopt: check, a call held for unwatched is one the long way leaves alone too
-      boolean quiet = !(pzopt.UiDeps.on | pzopt.LuaStreamJava.on | pzopt.LuaZombieWatch.target != null); // pzopt
-      if (quiet) { // pzopt
-         pzopt.Br.check(404, false, pzopt.UiDeps.on || this.pzoptZombieWriter && pzopt.LuaZombieWatch.target != null || pzopt.LuaStreamJava.on); // pzopt
-      } // pzopt
-      this.pzoptStock_call(self, rv, params); // pzopt
-   } // pzopt
-
-   private void pzoptStock_call(Object self, ReturnValues rv, Object[] params) throws IllegalArgumentException, IllegalAccessException, InvocationTargetException { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
 }

@@ -7,7 +7,6 @@ import zombie.GameTime;
 import zombie.UsedFromLua;
 import zombie.characters.CharacterStat;
 import zombie.characters.IsoGameCharacter;
-import zombie.characters.IsoPlayer;
 import zombie.characters.Moodles.Moodle.MoodleLevel;
 import zombie.core.Color;
 import zombie.core.Core;
@@ -17,7 +16,6 @@ import zombie.core.math.PZMath;
 import zombie.core.textures.Texture;
 import zombie.input.GameKeyboard;
 import zombie.input.Mouse;
-import zombie.network.GameServer;
 import zombie.scripting.objects.MoodleType;
 import zombie.scripting.objects.Registries;
 
@@ -414,12 +412,6 @@ public final class MoodlesUI extends UIElement {
 
    public void wiggle(MoodleType moodleType) {
       this.moodleUiState.get(moodleType).oscillationLevel = 1.0F;
-   }
-
-   public static void wiggle(IsoGameCharacter owner, MoodleType moodleType) {
-      if (!GameServer.server && owner instanceof IsoPlayer isoPlayer && isoPlayer.isLocalPlayer() && UIManager.getMoodleUI(isoPlayer.getIndex()) != null) {
-         UIManager.getMoodleUI(isoPlayer.getIndex()).wiggle(moodleType);
-      }
    }
 
    @Override

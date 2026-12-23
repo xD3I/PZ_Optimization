@@ -79,7 +79,6 @@ public final class RBLooted extends RandomizedBuildingBase {
 
             for (InventoryItem item : removedItems) {
                container.DoRemoveItem(item);
-               item.removeFromProcessItems();
             }
 
             ItemPickerJava.updateOverlaySprite(obj);

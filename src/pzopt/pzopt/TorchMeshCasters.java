@@ -486,7 +486,7 @@ final class TorchMeshCasters {
                if (sq.has(zombie.iso.SpriteDetails.IsoFlagType.WallSE)) sb.append(" WallSE");
                if (sq.getWall(north) != null) sb.append(" getWall");
                if (sq.has(north ? zombie.iso.SpriteDetails.IsoFlagType.cutN : zombie.iso.SpriteDetails.IsoFlagType.cutW)) sb.append(" cut");
-               zombie.iso.IsoObject door = sq.getDoor(north ? zombie.iso.objects.GridSquareEdgeFacingDirection.NORTH_SOUTH : zombie.iso.objects.GridSquareEdgeFacingDirection.EAST_WEST);
+               zombie.iso.IsoObject door = sq.getDoor(north);
                if (door != null) {
                   boolean open = door instanceof zombie.iso.objects.IsoDoor dd ? dd.IsOpen() : door instanceof zombie.iso.objects.IsoThumpable th && th.IsOpen();
                   sb.append(" door=").append(door.getClass().getSimpleName()).append(open ? " open" : " shut").append(' ').append(door.getSprite() != null ? door.getSprite().getName() : "?");

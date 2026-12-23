@@ -3,15 +3,12 @@ package zombie.iso.objects;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.List;
 import zombie.AmbientStreamManager;
 import zombie.SandboxOptions;
 import zombie.SoundManager;
 import zombie.UsedFromLua;
 import zombie.WorldSoundManager;
 import zombie.Lua.LuaEventManager;
-import zombie.ai.states.ForceOpenState;
-import zombie.ai.states.ForceOpenState.ForcingType;
 import zombie.audio.parameters.ParameterMeleeHitSurface.Material;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoLivingCharacter;
@@ -25,7 +22,6 @@ import zombie.core.network.ByteBufferReader;
 import zombie.core.network.ByteBufferWriter;
 import zombie.core.properties.IsoPropertyType;
 import zombie.core.properties.PropertyContainer;
-import zombie.core.raknet.UdpConnection;
 import zombie.core.random.Rand;
 import zombie.debug.DebugOptions;
 import zombie.inventory.InventoryItem;
@@ -44,7 +40,6 @@ import zombie.iso.SpriteDetails.IsoObjectType;
 import zombie.iso.areas.IsoRoom;
 import zombie.iso.areas.SafeHouse;
 import zombie.iso.objects.interfaces.BarricadeAble;
-import zombie.iso.objects.interfaces.GridSquareEdgeElement;
 import zombie.iso.objects.interfaces.Thumpable;
 import zombie.iso.sprite.IsoSprite;
 import zombie.iso.sprite.IsoSpriteInstance;
@@ -53,19 +48,16 @@ import zombie.network.GameClient;
 import zombie.network.GameServer;
 import zombie.network.ServerOptions;
 import zombie.pathfind.PolygonalMap2;
-import zombie.scripting.objects.CharacterTrait;
-import zombie.scripting.objects.SoundKey;
 import zombie.util.Type;
 
 @UsedFromLua
-public class IsoWindow extends IsoObject implements GridSquareEdgeElement, BarricadeAble, Thumpable, IForceablePortal {
+public class IsoWindow extends IsoObject implements BarricadeAble, Thumpable {
    static { pzopt.Overrides.onClassLoaded("zombie.iso.objects.IsoWindow"); } // pzopt
    private static final int SinglePaneWindowMaxHealth = 50;
    private static final int DoublePaneWindowMaxHealth = 100;
    public static final float WeaponDoorDamageModifier = 5.0F;
    public static final float NoWeaponDoorDamage = 100.0F;
    public static final int SMASH_SOUND_RADIUS = 70;
-   public static final int WINDOW_FORCE_CHANCE = 30;
    private final IsoWindow.WindowType type = IsoWindow.WindowType.SinglePane;
    private int health = 50;
    private int maxHealth = 50;
@@ -161,13 +153,13 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
    public IsoCurtain HasCurtains() {
       IsoGridSquare toCheck = this.getOppositeSquare();
       if (toCheck != null) {
-         IsoCurtain curtain = toCheck.getCurtain(this.isNorth() ? IsoObjectType.curtainS : IsoObjectType.curtainE);
+         IsoCurtain curtain = toCheck.getCurtain(this.getNorth() ? IsoObjectType.curtainS : IsoObjectType.curtainE);
          if (curtain != null) {
             return curtain;
          }
       }
 
-      return this.getSquare().getCurtain(this.isNorth() ? IsoObjectType.curtainN : IsoObjectType.curtainW);
+      return this.getSquare().getCurtain(this.getNorth() ? IsoObjectType.curtainN : IsoObjectType.curtainW);
    }
 
    public IsoGridSquare getIndoorSquare() {
@@ -186,7 +178,21 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
    }
 
    public IsoGridSquare getAddSheetSquare(IsoGameCharacter chr) {
-      return this.getSquareFacingCharacter(chr);
+      if (chr != null && chr.getCurrentSquare() != null) {
+         IsoGridSquare sqChr = chr.getCurrentSquare();
+         IsoGridSquare sqThis = this.getSquare();
+         if (this.north) {
+            if (sqChr.getY() < sqThis.getY()) {
+               return this.getCell().getGridSquare(sqThis.x, sqThis.y - 1, sqThis.z);
+            }
+         } else if (sqChr.getX() < sqThis.getX()) {
+            return this.getCell().getGridSquare(sqThis.x - 1, sqThis.y, sqThis.z);
+         }
+
+         return sqThis;
+      } else {
+         return null;
+      }
    }
 
    public void AttackObject(IsoGameCharacter owner) {
@@ -195,6 +201,21 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
       if (o != null) {
          o.AttackObject(owner);
       }
+   }
+
+   public IsoGridSquare getInsideSquare() {
+      if (this.square == null) {
+         return null;
+      } else {
+         return this.north
+            ? this.getCell().getGridSquare(this.square.getX(), this.square.getY() - 1, this.square.getZ())
+            : this.getCell().getGridSquare(this.square.getX() - 1, this.square.getY(), this.square.getZ());
+      }
+   }
+
+   @Override
+   public IsoGridSquare getOppositeSquare() {
+      return this.getInsideSquare();
    }
 
    public boolean isExterior() {
@@ -312,7 +333,7 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
       if (chr != null) {
          pzopt.GlassShatter.by(this, chr); // pzopt: glassShatter, whose blow it was
          if (this.getSquare() != null) {
-            if (this.isNorth()) {
+            if (this.getNorth()) {
                this.addBrokenGlass(chr.getY() >= this.getSquare().getY());
             } else {
                this.addBrokenGlass(chr.getX() >= this.getSquare().getX());
@@ -334,7 +355,7 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
          IsoGridSquare sq = this.getIndoorSquare();
          if (sq != null) {
             IsoRoom r = sq.getRoom();
-            RoomDef def = r.getRoomDef();
+            RoomDef def = r.def;
             if (def.building.alarmed && !GameClient.client) {
                AmbientStreamManager.instance.doAlarm(def);
             }
@@ -763,7 +784,6 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
       b.putByte(this.getObjectIndex());
       b.putBoolean(true);
       b.putBoolean(false);
-      b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
       b.putBoolean(this.open);
       b.putBoolean(this.destroyed);
       b.putBoolean(this.locked);
@@ -772,7 +792,8 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
       b.putInt(this.health);
    }
 
-   public void syncIsoObjectReceive(ByteBufferReader bb, UdpConnection source) {
+   @Override
+   public void syncIsoObjectReceive(ByteBufferReader bb) {
       boolean pzoptWhole = !this.destroyed; // pzopt: glassShatter
       this.open = bb.getBoolean();
       this.destroyed = bb.getBoolean();
@@ -1093,7 +1114,7 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
    }
 
    private void damage(float amount) {
-      if (!this.isInvincible() && !Core.getInstance().isTutorial()) {
+      if (!this.isInvincible() && !"Tutorial".equals(Core.gameMode)) {
          this.DirtySlice();
          this.health -= (int)amount;
          if (this.health < 0) {
@@ -1110,7 +1131,7 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
    }
 
    private void damage(float amount, IsoMovingObject chr) {
-      if (!this.isInvincible() && !Core.getInstance().isTutorial()) {
+      if (!this.isInvincible() && !"Tutorial".equals(Core.gameMode)) {
          this.health -= (int)amount;
          if (this.health < 0) {
             this.health = 0;
@@ -1136,15 +1157,15 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
       if (this.square != null && this.square.has(IsoFlagType.makeWindowInvincible)) {
          int index = this.getObjectIndex();
          if (index != -1) {
-            List<IsoObject> objects = this.square.getObjects();
-            int size = objects.size();
+            IsoObject[] objects = this.square.getObjects().getElements();
+            int size = this.square.getObjects().size();
 
             for (int i = 0; i < size; i++) {
                if (i != index) {
-                  IsoObject obj = objects.get(i);
+                  IsoObject obj = objects[i];
                   PropertyContainer properties = obj.getProperties();
                   if (properties != null
-                     && properties.has(this.isNorth() ? IsoFlagType.cutN : IsoFlagType.cutW)
+                     && properties.has(this.getNorth() ? IsoFlagType.cutN : IsoFlagType.cutW)
                      && properties.has(IsoFlagType.makeWindowInvincible)) {
                      return true;
                   }
@@ -1187,15 +1208,8 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
       return IsoBarricade.GetBarricadeOppositeCharacter(this, chr);
    }
 
-   public boolean isBlocked() {
-      return !this.isDestroyed() && !this.IsOpen() || this.isBarricaded();
-   }
-
-   public boolean isBlocked(GridSquareEdgeFacingDirection facingDirection) {
-      return this.getGridSquareEdgeFacingDirection() == facingDirection && this.isBlocked();
-   }
-
-   public boolean isNorth() {
+   @Override
+   public boolean getNorth() {
       return this.north;
    }
 
@@ -1415,17 +1429,12 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
       return this.health;
    }
 
-   public void setHealth(int health) {
-      this.health = health;
-   }
-
-   @UsedFromLua
    public boolean IsOpen() {
-      return this.isOpen();
+      return this.open;
    }
 
-   public boolean isOpen() {
-      return this.open;
+   public boolean isNorth() {
+      return this.north;
    }
 
    public boolean onMouseLeftClick(int x, int y) {
@@ -1460,53 +1469,6 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
 
       for (IsoWindow isoWindow : isoWindowList.toArray(new IsoWindow[0])) {
          isoWindow.reset();
-      }
-   }
-
-   public boolean isNotValidForForcing() {
-      return this.getObjectIndex() == -1 || this.IsOpen() || this.isSmashed() || !this.canOpen() || this.isInvincible();
-   }
-
-   public boolean canOpen() {
-      return !this.isBarricaded() && !this.isSmashed() && this.closedSprite != null && this.closedSprite.hasProperty(IsoPropertyType.OPEN_TILE_OFFSET);
-   }
-
-   public void tryForceOpen(IsoPlayer forcingCharacter) {
-      ForceOpenState.instance().setParams(forcingCharacter, this, ForcingType.WINDOW);
-      forcingCharacter.getActionContext().reportEvent("EventForceOpenWindow");
-   }
-
-   public void failForceOpen(IsoGameCharacter owner) {
-      if (GameServer.server) {
-         GameServer.sendCharacterSound(owner, SoundKey.BREAK_LOCK_ON_WINDOW.toString(), (byte)0);
-      } else {
-         owner.getEmitter().playSound(SoundKey.BREAK_LOCK_ON_WINDOW.toString(), this);
-      }
-
-      this.damage(this.getHealth(), owner);
-      this.sync();
-   }
-
-   public int getBaseForceOpenChance(IsoGameCharacter owner) {
-      return 30;
-   }
-
-   public void forceOpen(IsoGameCharacter owner) {
-      this.setIsLocked(false);
-      this.setPermaLocked(false);
-      if (!this.IsOpen() && ((IsoPlayer)owner).isLocalPlayer()) {
-         this.ToggleWindow(owner);
-      }
-   }
-
-   public void forceStruggleEffects(IsoGameCharacter owner) {
-      this.setRenderEffect(RenderEffectType.Hit_Door, true);
-      owner.playSound(SoundKey.WINDOW_IS_LOCKED.toString());
-   }
-
-   public void forceStruggleDamage(IsoGameCharacter owner) {
-      if (!owner.hasTrait(CharacterTrait.BURGLAR) || Rand.Next(100) < 50) {
-         this.damage(1.0F, owner);
       }
    }
 

@@ -449,16 +449,16 @@ public final class Harness {
                    }
                    if ("1".equals(HarnessFlags.get("inputlag"))) {
                       // the input-lag rig stands the player on the bench save for ~2 min of scripted input
-                      p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true); // 42.23: setGodMod(b, forced) is gone, the cheat set directly as the forced call did
-                      p.getCheats().set(zombie.characters.CheatType.INVISIBLE, true); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
+                      p.setGodMod(true, true);
+                      p.setInvisible(true, true);
                    }
                    Log.info("harness: play mode, world ready at " + p.getXi() + "," + p.getYi() + "," + (int)p.getZ() + "; scene applied, no route, quit when you like");
                    state = PLAY;
                    stateSinceNs = nowNs;
                    return;
                 }
-                p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true); // 42.23: setGodMod(b, forced) is gone, the cheat set directly as the forced call did
-                p.getCheats().set(zombie.characters.CheatType.INVISIBLE, true); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
+                p.setGodMod(true, true);
+                p.setInvisible(true, true);
                 // god mode keeps the health, not the hat: a horde bump can still knock the glasses off and blur the
                 // screen for the rest of the run (Louisville, 2026-09-22); worn items get a zero chance to fall
                 Log.info("harness: " + Scene.pinWornItems(p) + " worn items pinned; " + Scene.visionState(p));
@@ -2214,7 +2214,7 @@ public final class Harness {
                } else {
                   // find_side=in: the player inside, the zombies outdoors; out: the player outdoors, the zombies inside the room
                   if (!(o instanceof zombie.iso.objects.IsoWindow win) || win.isDestroyed() || win.isSmashed() || (sq.getRoom() == null) != outSide) continue;
-                  north = win.isNorth();
+                  north = win.getNorth();
                }
                int bx = north ? x : x - 1, by = north ? y - 1 : y; // behind: farther from the camera
                int sx = north ? x : x + 3, sy = north ? y + 3 : y;
@@ -2401,7 +2401,7 @@ public final class Harness {
                   float[] info;
                   if (windows) {
                      if (!(o instanceof zombie.iso.objects.IsoWindow win) || win.isDestroyed() || win.isSmashed() || win.IsOpen()) continue;
-                     info = new float[]{win.isNorth() ? 0F : 1F, 0F, 0F};
+                     info = new float[]{win.getNorth() ? 0F : 1F, 0F, 0F};
                   } else {
                      info = Mirrors.mirrorTileInfo(o.getSprite());
                      if (info == null) {

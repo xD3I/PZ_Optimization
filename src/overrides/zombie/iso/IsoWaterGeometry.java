@@ -1,10 +1,10 @@
 package zombie.iso;
 
-import java.util.List;
 import org.joml.Vector2f;
 import zombie.UsedFromLua;
 import zombie.iso.SpriteDetails.IsoFlagType;
 import zombie.popman.ObjectPool;
+import zombie.util.list.PZArrayList;
 
 @UsedFromLua
 public final class IsoWaterGeometry {
@@ -139,11 +139,10 @@ public final class IsoWaterGeometry {
    } // pzopt: loops=L52
 
    private void hideWaterObjects(IsoGridSquare square) {
-      List<IsoObject> objects = square.getObjects();
-      int size = objects.size();
+      PZArrayList<IsoObject> objs = square.getObjects();
 
-      for (int i = 0; i < size; i++) {
-         IsoObject obj = objects.get(i);
+      for (int j = 0; j < objs.size(); j++) {
+         IsoObject obj = objs.get(j);
          if (obj.sprite != null && obj.sprite.name != null) {
             String spriteName = obj.sprite.name;
             if (pzopt.LoopAb.on(pzopt.LoopAb.I_L52)) { // pzopt: loops=L52

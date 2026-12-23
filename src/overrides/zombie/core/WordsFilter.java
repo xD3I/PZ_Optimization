@@ -1,15 +1,16 @@
 package zombie.core;
 
 import java.io.BufferedReader;
+import java.io.BufferedWriter;
 import java.io.FileNotFoundException;
 import java.io.FileReader;
+import java.io.FileWriter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import zombie.ZomboidFileSystem;
 import zombie.debug.DebugType;
 import zombie.debug.LogSeverity;
 
@@ -35,8 +36,6 @@ public class WordsFilter {
 
    public void loadWords(String badWordsFilename, String goodWordsFilename) {
       if (goodWordsFilename != null && !goodWordsFilename.isEmpty()) {
-         ZomboidFileSystem.instance.validatePrefix(goodWordsFilename);
-
          String line;
          try (BufferedReader reader = new BufferedReader(new FileReader(goodWordsFilename))) {
             while ((line = reader.readLine()) != null) {
@@ -50,8 +49,6 @@ public class WordsFilter {
       }
 
       if (badWordsFilename != null && !badWordsFilename.isEmpty()) {
-         ZomboidFileSystem.instance.validatePrefix(badWordsFilename);
-
          String line;
          try (BufferedReader reader = new BufferedReader(new FileReader(badWordsFilename))) {
             while ((line = reader.readLine()) != null) {
@@ -129,7 +126,7 @@ public class WordsFilter {
             if (pzoptLower == null || !pzoptOnce) pzoptLower = this.pzoptLower(text, pzoptLower); // pzopt: loops=B1056
             this.searchRecursive(this.root, pzoptLower, i, i, results, goodResults, 0); // pzopt: loops=B1056
             if (!results.isEmpty()) {
-               WordsFilter.SearchResult result = results.getLast();
+               WordsFilter.SearchResult result = results.get(results.size() - 1);
                if (result.endPosition > i) {
                   i = result.endPosition;
                }
@@ -247,8 +244,51 @@ public class WordsFilter {
 
                this.searchRecursive(node2, text, startPos, currentPos + 1, results, goodResults, universalCharacters + 1);
             }
+         } else if (SYMBOL_REPLACEMENTS.containsKey(currentChar)) {
+            for (WordsFilter.TreeNode node2 : node.children.values()) {
+               if (SYMBOL_REPLACEMENTS.get(currentChar).contains(node2.value)) {
+                  this.searchRecursive(node2, text, startPos, currentPos + 1, results, goodResults, universalCharacters);
+               }
+            }
          }
       }
+   }
+
+   public void saveTreeToFile(String filename) throws IOException {
+      try (BufferedWriter writer = new BufferedWriter(new FileWriter(filename))) {
+         this.saveNode(writer, this.root);
+      }
+   }
+
+   private void saveNode(BufferedWriter writer, WordsFilter.TreeNode node) throws IOException {
+      writer.write(node.value);
+      writer.write(node.type.ordinal());
+      writer.write(node.children.size());
+
+      for (WordsFilter.TreeNode child : node.children.values()) {
+         this.saveNode(writer, child);
+      }
+   }
+
+   public void loadTreeFromFile(String filename) throws IOException {
+      try (BufferedReader reader = new BufferedReader(new FileReader(filename))) {
+         this.root = this.loadNode(reader);
+      }
+   }
+
+   private WordsFilter.TreeNode loadNode(BufferedReader reader) throws IOException {
+      int value = reader.read();
+      WordsFilter.WordType type = WordsFilter.WordType.values()[reader.read()];
+      WordsFilter.TreeNode node = new WordsFilter.TreeNode((char)value);
+      node.type = type;
+      int childCount = reader.read();
+
+      for (int i = 0; i < childCount; i++) {
+         WordsFilter.TreeNode child = this.loadNode(reader);
+         node.children.put(child.value, child);
+      }
+
+      return node;
    }
 
    static {

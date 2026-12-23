@@ -700,7 +700,7 @@ public final class GodRays {
       if (above.getFloor() != null || above.has(IsoFlagType.solidfloor)) {
          return true;
       }
-      java.util.List<IsoObject> objects = above.getObjects();
+      zombie.util.list.PZArrayList<IsoObject> objects = above.getObjects();
       for (int k = 0; k < objects.size(); k++) {
          IsoObject o = objects.get(k);
          String n = o != null && o.getSprite() != null ? o.getSprite().getName() : null;
@@ -731,7 +731,7 @@ public final class GodRays {
 
    private static int edgeType(IsoGridSquare sq, boolean north) {
       if (sq.has(north ? IsoFlagType.DoorWallN : IsoFlagType.DoorWallW) || sq.has(north ? IsoFlagType.doorN : IsoFlagType.doorW)) {
-         IsoObject d = sq.getDoor(north ? zombie.iso.objects.GridSquareEdgeFacingDirection.NORTH_SOUTH : zombie.iso.objects.GridSquareEdgeFacingDirection.EAST_WEST); // 42.21: edge enum (north = NORTH_SOUTH)
+         IsoObject d = sq.getDoor(north);
          if (d == null) {
             return E_DOOR; // an empty door frame
          }
@@ -750,7 +750,7 @@ public final class GodRays {
          return ((g >> 8 & 15) <= 1 ? E_DOOR : E_WINDOW) | EDGE_GLASS;
       }
       if (sq.has(north ? IsoFlagType.WindowN : IsoFlagType.WindowW) || sq.has(north ? IsoFlagType.windowN : IsoFlagType.windowW)) {
-         IsoWindow w = sq.getWindow(north ? zombie.iso.objects.GridSquareEdgeFacingDirection.NORTH_SOUTH : zombie.iso.objects.GridSquareEdgeFacingDirection.EAST_WEST); // 42.21: edge enum
+         IsoWindow w = sq.getWindow(north);
          if (w != null) {
             if (w.HasCurtains() != null || w.isBarricaded()) {
                watch(w);
@@ -818,7 +818,7 @@ public final class GodRays {
    }
 
    private static boolean roof(IsoGridSquare sq) {
-      java.util.List<IsoObject> objects = sq.getObjects();
+      zombie.util.list.PZArrayList<IsoObject> objects = sq.getObjects();
       for (int k = 0; k < objects.size(); k++) {
          IsoObject o = objects.get(k);
          if (o != null && ChunkAo.roofSprite(o.getSprite())) { // the tents' roof tiles too (WestRoof-typed, no RoofGroup)

@@ -31,6 +31,7 @@ import zombie.core.opengl.RenderThread;
 import zombie.core.opengl.ShaderProgram;
 import zombie.core.opengl.VBORenderer;
 import zombie.core.textures.TextureID;
+import zombie.core.utils.ImageUtils;
 import zombie.iso.IsoMetaGrid;
 import zombie.iso.IsoWorld;
 import zombie.iso.SaveBufferMap;
@@ -170,11 +171,11 @@ public class WorldMapVisited {
    }
 
    private int calcTextureWidth() {
-      return PZMath.smallestEncompassingPowerOfTwo(getWidthInCells() * 8 + 2);
+      return ImageUtils.getNextPowerOfTwo(getWidthInCells() * 8 + 2);
    }
 
    private int calcTextureHeight() {
-      return PZMath.smallestEncompassingPowerOfTwo(getHeightInCells() * 8 + 2);
+      return ImageUtils.getNextPowerOfTwo(getHeightInCells() * 8 + 2);
    }
 
    public void setKnownInCells(int minX, int minY, int maxX, int maxY) {
@@ -439,7 +440,7 @@ public class WorldMapVisited {
    }
 
    private void saveHeader(ByteBuffer output) {
-      output.putInt(253);
+      output.putInt(249);
       output.putInt(2);
       output.putInt(this.minX);
       output.putInt(this.minY);
@@ -536,7 +537,11 @@ public class WorldMapVisited {
       ) {
          for (int y = y1; y <= y2; y++) {
             bb.limit(bb.position() + span);
-            channel.write(bb, positionInFile);
+            int written = channel.write(bb, positionInFile);
+            if (written != span) {
+               boolean var17 = true;
+            }
+
             positionInFile += instance.span;
          }
       }
@@ -624,10 +629,6 @@ public class WorldMapVisited {
             }
          } finally {
             inflater.end();
-         }
-
-         if (SandboxOptions.getInstance().map.mapAllKnown.getValue()) {
-            this.setKnownInCells(this.minX, this.minY, this.maxX, this.maxY);
          }
       }
    }
@@ -858,6 +859,8 @@ public class WorldMapVisited {
             yMaxUnit--;
          }
 
+         int span = widthInCells * 8;
+
          for (int y = yMinUnit; y <= yMaxUnit; y++) {
             for (int x = xMinUnit; x <= xMaxUnit; x++) {
                int it = this.getFlags(x, y);
@@ -911,6 +914,10 @@ public class WorldMapVisited {
    }
 
    public static WorldMapVisited getInstance() {
+      return getInstance(true);
+   }
+
+   public static WorldMapVisited getInstance(boolean isLoadingNeeded) {
       IsoMetaGrid metaGrid = IsoWorld.instance.getMetaGrid();
       if (metaGrid == null) {
          throw new NullPointerException("IsoWorld.instance.MetaGrid is null");
@@ -920,7 +927,7 @@ public class WorldMapVisited {
          instance = new WorldMapVisited();
          instance.client = GameClient.client;
          instance.setBounds(metaGrid.minX, metaGrid.minY, metaGrid.maxX, metaGrid.maxY);
-         if (instance.mainMenu || GameClient.client) {
+         if (instance.mainMenu || !isLoadingNeeded) {
             return instance;
          }
 

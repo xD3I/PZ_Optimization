@@ -34,7 +34,7 @@ public final class SeparateMask {
 
    /** 42.21's isBlockedTo, through pzopt.EdgeFast when edgeTestFast is on. */
    private static boolean blockedNow(IsoGridSquare square, IsoGridSquare other) {
-      return Config.EDGE_TEST_FAST && Overrides.enabled() ? EdgeFast.isBlockedTo(square, other) : square.isBlockedTo(other);
+      return square.isBlockedTo(other);
    }
 
    /** Whether {@code square} is blocked to its {@code i}-th surrounding square, from this frame's cache. */

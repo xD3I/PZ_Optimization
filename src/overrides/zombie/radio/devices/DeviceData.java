@@ -53,11 +53,6 @@ import zombie.vehicles.VehiclePart;
 public final class DeviceData implements Cloneable, IFMODParameterUpdater {
    private static final float deviceSpeakerSoundMod = 1.0F;
    private static final float deviceButtonSoundVol = 1.0F;
-   private static final String HEADPHONES_FULL_TYPE = "Base.Headphones";
-   private static final String EARBUDS_FULL_TYPE = "Base.Earbuds";
-   private static final int HEADPHONE_TYPE_NONE = -1;
-   private static final int HEADPHONE_TYPE_HEADPHONES = 0;
-   private static final int HEADPHONE_TYPE_EARBUDS = 1;
    protected String deviceName = "WaveSignalDevice";
    protected boolean twoWay;
    protected int transmitRange = 1000;
@@ -324,15 +319,10 @@ public final class DeviceData implements Cloneable, IFMODParameterUpdater {
       this.transmitDeviceDataStateServer((short)2, null);
    }
 
-   public void addHeadphones(InventoryItem headphones, ItemContainer container) {
-      if (!GameClient.client) {
-         if (this.headphoneType < 0
-            && (headphones.getFullType().equals("Base.Headphones") || headphones.getFullType().equals("Base.Earbuds"))
-            && container != null) {
-            if (GameServer.server) {
-               GameServer.sendRemoveItemFromContainer(container, headphones);
-            }
-
+   public void addHeadphones(InventoryItem headphones) {
+      if (this.headphoneType < 0 && (headphones.getFullType().equals("Base.Headphones") || headphones.getFullType().equals("Base.Earbuds"))) {
+         ItemContainer container = headphones.getContainer();
+         if (container != null) {
             if (container.getType().equals("floor") && headphones.getWorldItem() != null && headphones.getWorldItem().getSquare() != null) {
                headphones.getWorldItem().getSquare().transmitRemoveItemFromSquare(headphones.getWorldItem());
                headphones.getWorldItem().getSquare().getWorldObjects().remove(headphones.getWorldItem());
@@ -343,32 +333,29 @@ public final class DeviceData implements Cloneable, IFMODParameterUpdater {
             int type = headphones.getFullType().equals("Base.Headphones") ? 0 : 1;
             container.DoRemoveItem(headphones);
             this.setHeadphoneType(type);
-            this.transmitDeviceDataStateServer((short)6, null);
+            this.transmitDeviceDataState((short)6);
          }
       }
    }
 
-   public void addHeadphonesToInventory(ItemContainer inventory) {
-      if (!GameClient.client) {
-         if (this.headphoneType >= 0) {
-            InventoryItem headphones = null;
-            if (this.headphoneType == 0) {
-               headphones = InventoryItemFactory.CreateItem("Base.Headphones");
-            } else if (this.headphoneType == 1) {
-               headphones = InventoryItemFactory.CreateItem("Base.Earbuds");
-            }
-
-            if (headphones != null) {
-               inventory.AddItem(headphones);
-               if (GameServer.server) {
-                  GameServer.sendAddItemToContainer(inventory, headphones);
-               }
-            }
-
-            this.setHeadphoneType(-1);
-            this.transmitDeviceDataStateServer((short)6, null);
+   public InventoryItem getHeadphones(ItemContainer inventory) {
+      if (this.headphoneType >= 0) {
+         InventoryItem headphones = null;
+         if (this.headphoneType == 0) {
+            headphones = InventoryItemFactory.CreateItem("Base.Headphones");
+         } else if (this.headphoneType == 1) {
+            headphones = InventoryItemFactory.CreateItem("Base.Earbuds");
          }
+
+         if (headphones != null) {
+            inventory.AddItem(headphones);
+         }
+
+         this.setHeadphoneType(-1);
+         this.transmitDeviceDataState((short)6);
       }
+
+      return null;
    }
 
    public int getMicRange() {
@@ -385,7 +372,10 @@ public final class DeviceData implements Cloneable, IFMODParameterUpdater {
 
    public void setMicIsMuted(boolean b) {
       this.micIsMuted = b;
-      if (this.getParent() != null && this.getParent() instanceof Radio radio && radio.getEquipWornOrHotbarParent() instanceof IsoPlayer parent) {
+      if (this.getParent() != null
+         && this.getParent() instanceof Radio
+         && ((Radio)this.getParent()).getEquipParent() != null
+         && ((Radio)this.getParent()).getEquipParent() instanceof IsoPlayer parent) {
          parent.updateEquippedRadioFreq();
       }
    }
@@ -493,7 +483,10 @@ public final class DeviceData implements Cloneable, IFMODParameterUpdater {
          this.transmitDeviceDataState((short)0);
       }
 
-      if (this.getParent() != null && this.getParent() instanceof Radio radio && radio.getEquipWornOrHotbarParent() instanceof IsoPlayer parent) {
+      if (this.getParent() != null
+         && this.getParent() instanceof Radio
+         && ((Radio)this.getParent()).getEquipParent() != null
+         && ((Radio)this.getParent()).getEquipParent() instanceof IsoPlayer parent) {
          parent.updateEquippedRadioFreq();
       }
 
@@ -509,7 +502,10 @@ public final class DeviceData implements Cloneable, IFMODParameterUpdater {
 
    public void setTurnedOnRaw(boolean b) {
       this.setIsTurnedOnInternal(b);
-      if (this.getParent() != null && this.getParent() instanceof Radio radio && radio.getEquipWornOrHotbarParent() instanceof IsoPlayer parent) {
+      if (this.getParent() != null
+         && this.getParent() instanceof Radio
+         && ((Radio)this.getParent()).getEquipParent() != null
+         && ((Radio)this.getParent()).getEquipParent() instanceof IsoPlayer parent) {
          parent.updateEquippedRadioFreq();
       }
    }
@@ -997,7 +993,7 @@ public final class DeviceData implements Cloneable, IFMODParameterUpdater {
       } else if (this.isInventoryDevice()) {
          Radio radio = (Radio)this.getParent();
          IsoPlayer player = null;
-         if (radio.getEquipWornOrHotbarParent() instanceof IsoPlayer isoPlayer) {
+         if (radio.getEquipParent() != null && radio.getEquipParent() instanceof IsoPlayer isoPlayer) {
             player = isoPlayer;
          } else if (radio.getContainer() != null && radio.getContainer().parent instanceof IsoPlayer isoPlayer) {
             player = isoPlayer;

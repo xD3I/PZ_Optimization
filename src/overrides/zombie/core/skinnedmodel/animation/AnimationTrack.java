@@ -983,16 +983,6 @@ public final class AnimationTrack extends PooledObject {
       return this.currentClip != null && this.currentClip.isRagdoll;
    }
 
-   public boolean pzoptBr408_isRagdoll() { // pzopt: B408, the kept answer
-      return this.pzoptBr408Rag; // pzopt: B408
-   } // pzopt: B408
-
-   public boolean pzoptBr408c_isRagdoll() { // pzopt: B408, check form
-      boolean stock = this.currentClip != null && this.currentClip.isRagdoll; // pzopt: B408
-      pzopt.Br.check(408, stock, this.pzoptBr408Rag); // pzopt: B408
-      return stock; // pzopt: B408
-   } // pzopt: B408
-
    public boolean isRagdollSimulationActive() {
       return this.isRagdoll() && this.currentClip.isRagdollSimulationActive();
    }
@@ -1134,30 +1124,6 @@ public final class AnimationTrack extends PooledObject {
             Keyframe.lerp(this.from, this.to, time, pos, rot, scale);
          }
       }
-
-      void pzoptBr409_lerp(float time, Vector3f pos, Quaternion rot, Vector3f scale) { // pzopt: B409, the usual case first: two different frames, interpolated
-         Keyframe from = this.from, to = this.to; // pzopt
-         if (from != null && to != null && from != to && pzopt.AnimParallel.interpolateAnims()) { // pzopt
-            Keyframe.lerp(from, to, time, pos, rot, scale); // pzopt
-         } else { // pzopt
-            this.pzoptStock_lerp(time, pos, rot, scale); // pzopt
-         } // pzopt
-      } // pzopt
-
-      void pzoptBr409c_lerp(float time, Vector3f pos, Quaternion rot, Vector3f scale) { // pzopt: check, the same case chosen
-         Keyframe from = this.from, to = this.to; // pzopt
-         this.pzoptStock_lerp(time, pos, rot, scale); // pzopt
-         if (from != null && to != null && from != to && pzopt.AnimParallel.interpolateAnims()) { // pzopt
-            Vector3f p = new Vector3f(), s = new Vector3f(); // pzopt
-            Quaternion r = new Quaternion(); // pzopt
-            Keyframe.lerp(from, to, time, p, r, s); // pzopt
-            pzopt.Br.check(409, true, p.x == pos.x && p.y == pos.y && p.z == pos.z && s.x == scale.x && s.y == scale.y && s.z == scale.z && r.x == rot.x && r.y == rot.y && r.z == rot.z && r.w == rot.w); // pzopt
-         } // pzopt
-      } // pzopt
-
-      void pzoptStock_lerp(float time, Vector3f pos, Quaternion rot, Vector3f scale) { // pzopt
-         throw new IllegalStateException(); // pzopt
-      } // pzopt
 
       boolean isSpan() {
          return this.from != null && this.to != null;

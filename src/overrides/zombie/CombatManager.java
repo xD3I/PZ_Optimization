@@ -48,7 +48,6 @@ import zombie.core.physics.RagdollBodyPart;
 import zombie.core.physics.RagdollSettingsManager;
 import zombie.core.physics.BallisticsTarget.CombatDamageData;
 import zombie.core.random.Rand;
-import zombie.core.skinnedmodel.ModelManager;
 import zombie.core.skinnedmodel.animation.AnimationPlayer;
 import zombie.core.skinnedmodel.model.Model;
 import zombie.core.textures.ColorInfo;
@@ -59,8 +58,8 @@ import zombie.debug.DebugType;
 import zombie.debug.LineDrawer;
 import zombie.debug.debugWindows.TargetHitInfoPanel;
 import zombie.entity.components.combat.Durability;
+import zombie.entity.util.TimSort;
 import zombie.input.GameKeyboard;
-import zombie.input.KeybindId;
 import zombie.inventory.InventoryItem;
 import zombie.inventory.types.Clothing;
 import zombie.inventory.types.HandWeapon;
@@ -92,23 +91,18 @@ import zombie.iso.objects.IsoTree;
 import zombie.iso.objects.IsoWindow;
 import zombie.iso.objects.IsoWorldInventoryObject;
 import zombie.iso.objects.IsoZombieGiblets;
-import zombie.iso.objects.IsoZombieGiblets.GibletType;
 import zombie.iso.objects.interfaces.Thumpable;
 import zombie.iso.sprite.IsoReticle;
 import zombie.iso.sprite.IsoReticleMode;
 import zombie.iso.weather.ClimateManager;
 import zombie.network.GameClient;
 import zombie.network.GameServer;
-import zombie.network.ServerGUI;
 import zombie.network.ServerOptions;
 import zombie.network.PacketTypes.PacketType;
 import zombie.network.fields.hit.AttackVars;
-import zombie.network.fields.hit.Hit;
 import zombie.network.fields.hit.HitInfo;
 import zombie.network.fields.hit.TracerInfo;
 import zombie.network.packets.INetworkPacket;
-import zombie.network.packets.character.PlayerDropHeldItemsPacket.Flags;
-import zombie.network.packets.hit.PlayerHitPacket;
 import zombie.pathfind.PolygonalMap2;
 import zombie.popman.ObjectPool;
 import zombie.scripting.objects.CharacterTrait;
@@ -123,6 +117,8 @@ import zombie.ui.MoodlesUI;
 import zombie.util.StringUtils;
 import zombie.util.Type;
 import zombie.util.lambda.PZOptional;
+import zombie.util.list.PZArrayList;
+import zombie.util.list.PZArrayUtil;
 import zombie.vehicles.BaseVehicle;
 import zombie.vehicles.VehiclePart;
 
@@ -134,8 +130,6 @@ public final class CombatManager {
    public static final int MIN_MULTI_HIT_COUNT = 3;
    private static final int POINT_BLANK_AIM_PENALTY_BONUS = 5;
    private static final float POINT_BLANK_HIT_CHANCE_BONUS = 1.1F;
-   public static final String PLAYER_HIT_REACTION = "PlayerHitReaction";
-   public static final String ZOMBIE_HIT_REACTION = "ZombieHitReaction";
    private final CombatConfig combatConfig = new CombatConfig();
    private static final ArrayList<HitInfo> HitList2 = new ArrayList<>();
    public final ObjectPool<HitInfo> hitInfoPool = new ObjectPool<>(HitInfo::new, "CombatManager.hitInfoPool");
@@ -171,7 +165,7 @@ public final class CombatManager {
    private static final int ZombieMaxDefense = 100;
    private static final int AxeVsTreeBonusModifier = 2;
    private static final float UseChargeDelta = 3.0F;
-   public static final float CriticalHitSpeedMultiplier = 1.1F;
+   private static final float CriticalHitSpeedMultiplier = 1.1F;
    private static final float BreakMultiplierBase = 1.0F;
    private static final float BreakMultiplierChargeModifier = 1.5F;
    private static final float MinAngleFloorModifier = 1.5F;
@@ -187,7 +181,8 @@ public final class CombatManager {
    private static final Vector2 tempVector2_2 = new Vector2();
    private final Vector4f tempVector4f = new Vector4f();
    private static final Vector3 tempVectorBonePos = new Vector3();
-   public static final int ConditionLowerChance = 10;
+   private static final float DefaultMaintenanceXP = 1.0F;
+   private static final int ConditionLowerChance = 10;
    private static float ballisticsSpreadAngleScale = 1.0F;
    private static final Vector3 ballisticsDirectionVector = new Vector3();
    private static final Vector3 ballisticsStartPosition = new Vector3();
@@ -203,6 +198,7 @@ public final class CombatManager {
    private final MeleeTargetComparator meleeTargetComparator = new MeleeTargetComparator();
    private final RangeTargetComparator rangeTargetComparator = new RangeTargetComparator();
    private final CombatManager.WindowVisitor windowVisitor = new CombatManager.WindowVisitor();
+   private final TimSort timSort = new TimSort();
    private final List<TracerInfo> tracers = new ArrayList<>();
 
    public CombatConfig getCombatConfig() {
@@ -417,6 +413,10 @@ public final class CombatManager {
             spn = 1;
          }
 
+         if (Core.lastStand) {
+            spn *= 3;
+         }
+
          switch (SandboxOptions.instance.bloodLevel.getValue()) {
             case 2:
                spn /= 2;
@@ -479,7 +479,7 @@ public final class CombatManager {
       for (int i = 0; i < nbRepeat; i++) {
          if (Rand.Next(rand) == 0) {
             new IsoZombieGiblets(
-               GibletType.A,
+               IsoZombieGiblets.GibletType.A,
                isoGameCharacter.getCell(),
                isoGameCharacter.getX(),
                isoGameCharacter.getY(),
@@ -543,13 +543,20 @@ public final class CombatManager {
                return;
             }
 
-            weapon.awardMaintenanceXP(1, owner);
+            if (!weapon.hasTag(ItemTag.NO_MAINTENANCE_XP) && !owner.isShoving() && !owner.isDoStomp()) {
+               float amount = 2.0F;
+               if (weapon.getConditionLowerChance() > 10) {
+                  amount = amount * 10.0F / weapon.getConditionLowerChance();
+               }
+
+               if (GameServer.server) {
+                  GameServer.addXp((IsoPlayer)owner, Perks.Maintenance, amount);
+               } else {
+                  owner.getXp().AddXP(Perks.Maintenance, amount);
+               }
+            }
          }
       }
-   }
-
-   public void processStressReductionForKill(IsoGameCharacter owner, IsoGameCharacter target) {
-      owner.getStats().remove(CharacterStat.STRESS, 0.02F);
    }
 
    private boolean processIsoBarricade(IsoGameCharacter isoGameCharacter, HandWeapon handWeapon, HitInfo hitInfo) {
@@ -613,380 +620,6 @@ public final class CombatManager {
       }
    }
 
-   private void addTargetHitObject(List<CombatManager.TargetHitList> targetHitLists, IsoObject target) {
-      if (GameClient.client) {
-         Hit hit = new Hit();
-         if (target instanceof IsoMovingObject movObject) {
-            hit.set(movObject.getHitForce(), movObject.getHitDir().x, movObject.getHitDir().y);
-         } else {
-            hit.set(0.0F, 0.0F, 0.0F);
-         }
-
-         addTargetHit(targetHitLists, target, hit);
-      }
-   }
-
-   private void addTargetHitCharacter(
-      List<CombatManager.TargetHitList> targetHitLists, IsoGameCharacter target, CombatManager.HitData hitData, boolean isRemoveKnife, float hitDamage
-   ) {
-      if (GameClient.client) {
-         Hit hit = new Hit();
-         hit.set(target.getHitForce(), target.getHitDir().x, target.getHitDir().y, hitData, isRemoveKnife, hitDamage);
-         addTargetHit(targetHitLists, target, hit);
-      }
-   }
-
-   private static void addTargetHit(List<CombatManager.TargetHitList> targetHitLists, IsoObject target, Hit hit) {
-      CombatManager.TargetHitList existingHitList = findTargetHitList(targetHitLists, target);
-      if (existingHitList != null) {
-         existingHitList.hits().add(hit);
-      } else {
-         CombatManager.TargetHitList hitList = new CombatManager.TargetHitList(target, new ArrayList<>());
-         hitList.hits().add(hit);
-         targetHitLists.add(hitList);
-      }
-   }
-
-   private static CombatManager.TargetHitList findTargetHitList(List<CombatManager.TargetHitList> targetHitLists, IsoObject target) {
-      for (CombatManager.TargetHitList hitList : targetHitLists) {
-         if (hitList.target() == target) {
-            return hitList;
-         }
-      }
-
-      return null;
-   }
-
-   public static boolean isHitRolledByClient(IsoMovingObject hitObject) {
-      return hitObject instanceof IsoZombie;
-   }
-
-   private void incrementStatistic(IsoGameCharacter owner, HandWeapon weapon, IsoMovingObject hitObject, String statisticName) {
-      boolean isServerStatistic = weapon.isRanged() && !isHitRolledByClient(hitObject);
-      if (GameServer.server) {
-         if (isServerStatistic) {
-            PlayerHitPacket.incrementStatistic(statisticName);
-         }
-      } else if (!GameClient.client || owner.isLocal() && !isServerStatistic) {
-         StatisticsManager.getInstance().incrementStatistic(StatisticType.Player, StatisticCategory.Combat, statisticName, 1.0F);
-      }
-   }
-
-   private static boolean isIgnoreHitCountDamage(IsoLivingCharacter owner, IsoMovingObject hitObject) {
-      return owner.isDoShove() && (!owner.isShoveStompAnim() || !hitObject.isProne());
-   }
-
-   private CombatManager.HitData getServerRolledHitData(IsoLivingCharacter owner, HandWeapon weapon, IsoMovingObject hitObject) {
-      this.incrementStatistic(owner, weapon, hitObject, "Bullets Chance Hit");
-      return this.calculateHitData(owner, weapon, hitObject, isIgnoreHitCountDamage(owner, hitObject), false);
-   }
-
-   public CombatManager.HitData getHitData(IsoLivingCharacter owner, HandWeapon weapon, IsoMovingObject hitObject, float hitChance) {
-      boolean isIgnoreDamage = isIgnoreHitCountDamage(owner, hitObject);
-      boolean isMiss = false;
-      boolean hit = Rand.Next(100) <= hitChance;
-      if (!hit) {
-         this.incrementStatistic(owner, weapon, hitObject, "Bullets Chance Missed");
-         if (SandboxOptions.instance.firearmUseDamageChance.getValue() != 3
-            && (SandboxOptions.instance.firearmUseDamageChance.getValue() != 2 || !(hitObject instanceof IsoZombie))) {
-            return null;
-         }
-
-         this.incrementStatistic(owner, weapon, hitObject, "Bullets Damage Ignored");
-         isMiss = true;
-      }
-
-      this.incrementStatistic(owner, weapon, hitObject, "Bullets Chance Hit");
-      return this.calculateHitData(owner, weapon, hitObject, isIgnoreDamage, isMiss);
-   }
-
-   public CombatManager.HitData calculateHitData(IsoLivingCharacter owner, HandWeapon weapon, IsoMovingObject hitObject, boolean isIgnoreDamage, boolean isMiss) {
-      Vector2 oPos2 = tempVector2_1.set(owner.getX(), owner.getY());
-      Vector2 tPos2 = tempVector2_2.set(hitObject.getX(), hitObject.getY());
-      tPos2.x = tPos2.x - oPos2.x;
-      tPos2.y = tPos2.y - oPos2.y;
-      Vector2 angle = owner.getLookVector(tempVector2_1);
-      angle.tangent();
-      tPos2.normalize();
-      boolean piercedTargetDamageReduction = false;
-      if (!weapon.isRangeFalloff()) {
-         float dot = angle.dot(tPos2);
-
-         for (int d = 0; d < this.dotList.size(); d++) {
-            float dots = this.dotList.get(d);
-            if (Math.abs(dot - dots) < 1.0E-4F) {
-               piercedTargetDamageReduction = true;
-               break;
-            }
-         }
-
-         if (this.dotList.isEmpty()) {
-            this.dotList.add(dot);
-         }
-      }
-
-      byte hitHead = 0;
-      boolean hitLegs = false;
-      boolean validHitLocation = true;
-      if (owner.isAimAtFloor() && !weapon.isRanged() && owner.isNpc()) {
-         this.splash(hitObject, weapon, owner);
-         hitHead = (byte)Rand.Next(2);
-      } else if (owner.isAimAtFloor() && !weapon.isRanged() && owner.isLocal()) {
-         IsoGameCharacter hitCharacter = (IsoGameCharacter)hitObject;
-         int bone = this.DoSwingCollisionBoneCheck(
-            owner, this.getWeapon(owner), hitCharacter, hitCharacter.getAnimationPlayer().getSkinningBoneIndex("Bip01_Head", -1), 0.28F
-         );
-         if (bone == -1) {
-            bone = this.DoSwingCollisionBoneCheck(
-               owner, this.getWeapon(owner), hitCharacter, hitCharacter.getAnimationPlayer().getSkinningBoneIndex("Bip01_Spine", -1), 0.28F
-            );
-            if (bone == -1) {
-               bone = this.DoSwingCollisionBoneCheck(
-                  owner, this.getWeapon(owner), hitCharacter, hitCharacter.getAnimationPlayer().getSkinningBoneIndex("Bip01_L_Calf", -1), 0.13F
-               );
-               if (bone == -1) {
-                  bone = this.DoSwingCollisionBoneCheck(
-                     owner, this.getWeapon(owner), hitCharacter, hitCharacter.getAnimationPlayer().getSkinningBoneIndex("Bip01_R_Calf", -1), 0.13F
-                  );
-               }
-
-               if (bone == -1) {
-                  bone = this.DoSwingCollisionBoneCheck(
-                     owner, this.getWeapon(owner), hitCharacter, hitCharacter.getAnimationPlayer().getSkinningBoneIndex("Bip01_L_Foot", -1), 0.23F
-                  );
-               }
-
-               if (bone == -1) {
-                  bone = this.DoSwingCollisionBoneCheck(
-                     owner, this.getWeapon(owner), hitCharacter, hitCharacter.getAnimationPlayer().getSkinningBoneIndex("Bip01_R_Foot", -1), 0.23F
-                  );
-               }
-
-               if (bone == -1) {
-                  validHitLocation = false;
-               } else {
-                  hitLegs = true;
-               }
-            }
-         } else {
-            this.splash(hitObject, weapon, owner);
-            this.splash(hitObject, weapon, owner);
-            hitHead = (byte)(Rand.Next(0, 3) + 1);
-         }
-      }
-
-      return new CombatManager.HitData(hitHead, hitLegs, isIgnoreDamage, piercedTargetDamageReduction, validHitLocation, isMiss);
-   }
-
-   private float getRangeDel(IsoGameCharacter owner, HandWeapon weapon, IsoMovingObject hitObject) {
-      Vector2 oPos = tempVector2_1.set(owner.getX(), owner.getY());
-      Vector2 tPos = tempVector2_2.set(hitObject.getX(), hitObject.getY());
-      tPos.x = tPos.x - oPos.x;
-      tPos.y = tPos.y - oPos.y;
-      float dist2 = tPos.getLength();
-      float rangeDel;
-      if (weapon.isRangeFalloff()) {
-         rangeDel = 1.0F;
-      } else if (weapon.isRanged()) {
-         rangeDel = 0.5F;
-      } else {
-         rangeDel = dist2 / weapon.getMaxRange(owner);
-      }
-
-      rangeDel *= 2.0F;
-      if (rangeDel < 0.3F) {
-         rangeDel = 1.0F;
-      }
-
-      boolean isPvpHit = hitObject instanceof IsoPlayer targetPlayer && !targetPlayer.isAnimal();
-      if (!isPvpHit && HitReaction.KNIFE_DEATH.getValue().equals(owner.getVariableString("ZombieHitReaction"))) {
-         rangeDel *= 1000.0F;
-      }
-
-      return rangeDel;
-   }
-
-   private float getDamage(IsoGameCharacter owner, HandWeapon weapon, CombatManager.HitData hitData) {
-      float minimumWeaponDamage = weapon.getMinDamage();
-      float maximumWeaponDamage = weapon.getMaxDamage();
-      if (!weapon.isRangeFalloff() && hitData.isPiercedTargetDamageReduction()) {
-         minimumWeaponDamage /= this.combatConfig.get(CombatConfigKey.PIERCING_BULLET_DAMAGE_REDUCTION);
-         maximumWeaponDamage /= this.combatConfig.get(CombatConfigKey.PIERCING_BULLET_DAMAGE_REDUCTION);
-      }
-
-      boolean isTwoHanded = !weapon.isTwoHandWeapon() || owner.isItemInBothHands(weapon);
-      float damage = Rand.Next(minimumWeaponDamage, maximumWeaponDamage);
-      if (!weapon.isRanged()) {
-         damage *= weapon.getDamageMod(owner) * owner.getHittingMod();
-      }
-
-      if (!isTwoHanded && !weapon.isRanged() && maximumWeaponDamage > minimumWeaponDamage) {
-         damage -= minimumWeaponDamage;
-      }
-
-      if (!weapon.isRanged()) {
-         IsoLivingCharacter ownerLiving = (IsoLivingCharacter)owner;
-         if (owner.isAimAtFloor() && ownerLiving.isDoShove()) {
-            float legsPain = 0.0F;
-
-            for (int x = BodyPartType.ToIndex(BodyPartType.UpperLeg_L); x <= BodyPartType.ToIndex(BodyPartType.Foot_R); x++) {
-               legsPain += owner.getBodyDamage().getBodyParts().get(x).getPain();
-            }
-
-            if (legsPain > 10.0F) {
-               damage /= PZMath.clamp(legsPain / 10.0F, 1.0F, 30.0F);
-               MoodlesUI.wiggle(owner, MoodleType.PAIN);
-               MoodlesUI.wiggle(owner, MoodleType.INJURED);
-            }
-         } else {
-            float armsPain = 0.0F;
-
-            for (int x = BodyPartType.ToIndex(BodyPartType.Hand_L); x <= BodyPartType.ToIndex(BodyPartType.UpperArm_R); x++) {
-               armsPain += owner.getBodyDamage().getBodyParts().get(x).getPain();
-            }
-
-            if (armsPain > 10.0F) {
-               damage /= PZMath.clamp(armsPain / 10.0F, 1.0F, 30.0F);
-               MoodlesUI.wiggle(owner, MoodleType.PAIN);
-               MoodlesUI.wiggle(owner, MoodleType.INJURED);
-            }
-         }
-      }
-
-      if (!weapon.isRanged()) {
-         damage *= owner.getCharacterTraits().getTraitDamageDealtReductionModifier();
-      }
-
-      return damage;
-   }
-
-   public CombatManager.HitDamageData getHitDamage(
-      IsoGameCharacter owner, HandWeapon weapon, IsoMovingObject hitObject, CombatManager.HitData hitData, int hitIndex
-   ) {
-      return this.getHitDamage(owner, weapon, hitObject, hitData, hitIndex, false);
-   }
-
-   private CombatManager.HitDamageData getHitDamage(
-      IsoGameCharacter owner, HandWeapon weapon, IsoMovingObject hitObject, CombatManager.HitData hitData, int hitIndex, boolean isServerRolledPlayerHit
-   ) {
-      float rangeDel = this.getRangeDel(owner, weapon, hitObject);
-      float damage = this.getDamage(owner, weapon, hitData);
-      float damageSplit = damage;
-      if (!weapon.isRanged()) {
-         damageSplit = damage / ((hitIndex + 1) * 0.5F);
-      }
-
-      if (!weapon.isRanged() && owner.getMoodles().getMoodleLevel(MoodleType.PANIC) > 1) {
-         damageSplit -= owner.getMoodles().getMoodleLevel(MoodleType.PANIC) * 0.1F;
-         MoodlesUI.wiggle(owner, MoodleType.PANIC);
-      }
-
-      if (!weapon.isRanged() && owner.getMoodles().getMoodleLevel(MoodleType.STRESS) > 1) {
-         damageSplit -= owner.getMoodles().getMoodleLevel(MoodleType.STRESS) * 0.1F;
-         MoodlesUI.wiggle(owner, MoodleType.STRESS);
-      }
-
-      if (damageSplit < 0.0F) {
-         damageSplit = 0.1F;
-      }
-
-      IsoLivingCharacter ownerLiving = (IsoLivingCharacter)owner;
-      if (owner.isAimAtFloor() && ownerLiving.isDoShove()) {
-         damageSplit = Rand.Next(0.7F, 1.0F) + owner.getPerkLevel(Perks.Strength) * 0.2F;
-         Clothing shoes = (Clothing)owner.getWornItem(ItemBodyLocation.SHOES);
-         if (shoes == null) {
-            damageSplit *= 0.5F;
-         } else {
-            damageSplit *= shoes.getStompPower();
-         }
-      }
-
-      if (!weapon.isRanged()) {
-         switch (owner.getMoodles().getMoodleLevel(MoodleType.ENDURANCE)) {
-            case 0:
-            default:
-               break;
-            case 1:
-               damageSplit *= 0.5F;
-               MoodlesUI.wiggle(owner, MoodleType.ENDURANCE);
-               break;
-            case 2:
-               damageSplit *= 0.2F;
-               MoodlesUI.wiggle(owner, MoodleType.ENDURANCE);
-               break;
-            case 3:
-               damageSplit *= 0.1F;
-               MoodlesUI.wiggle(owner, MoodleType.ENDURANCE);
-               break;
-            case 4:
-               damageSplit *= 0.05F;
-               MoodlesUI.wiggle(owner, MoodleType.ENDURANCE);
-         }
-
-         switch (owner.getMoodles().getMoodleLevel(MoodleType.TIRED)) {
-            case 0:
-            default:
-               break;
-            case 1:
-               damageSplit *= 0.5F;
-               MoodlesUI.wiggle(owner, MoodleType.TIRED);
-               break;
-            case 2:
-               damageSplit *= 0.2F;
-               MoodlesUI.wiggle(owner, MoodleType.TIRED);
-               break;
-            case 3:
-               damageSplit *= 0.1F;
-               MoodlesUI.wiggle(owner, MoodleType.TIRED);
-               break;
-            case 4:
-               damageSplit *= 0.05F;
-               MoodlesUI.wiggle(owner, MoodleType.TIRED);
-         }
-      }
-
-      boolean helmetFall = false;
-      IsoGameCharacter hitCharacter = Type.tryCastTo(hitObject, IsoGameCharacter.class);
-      if (hitCharacter != null) {
-         if (weapon.isMelee()) {
-            int partHit;
-            if (hitData.hitHead() > 0) {
-               partHit = Rand.Next(BodyPartType.ToIndex(BodyPartType.Head), BodyPartType.ToIndex(BodyPartType.Neck) + 1);
-            } else if (hitData.hitLegs()) {
-               partHit = Rand.Next(BodyPartType.ToIndex(BodyPartType.Groin), BodyPartType.ToIndex(BodyPartType.Foot_R) + 1);
-            } else {
-               partHit = Rand.Next(BodyPartType.ToIndex(BodyPartType.Hand_L), BodyPartType.ToIndex(BodyPartType.Neck) + 1);
-            }
-
-            damageSplit = this.applyMeleeHitLocationDamage(hitCharacter, weapon, partHit, hitData.hitHead(), hitData.hitLegs(), damageSplit);
-            if (!GameClient.client) {
-               this.resolveSpikedArmorDamage(owner, weapon, hitCharacter, partHit);
-            }
-         } else if (weapon.isRanged() && !isServerRolledPlayerHit) {
-            int bodyPart = this.processHit(weapon, owner, hitCharacter);
-            damageSplit = this.applyRangeHitLocationDamage(hitCharacter, weapon, bodyPart, damageSplit);
-         }
-
-         if (!GameClient.client) {
-            helmetFall = hitCharacter.helmetFall(hitData.hitHead() > 0);
-            if (helmetFall && GameServer.server && hitCharacter instanceof IsoZombie hitZombie && !PersistentOutfits.instance.isHatFallen(hitZombie)) {
-               PersistentOutfits.instance.setFallenHat(hitZombie, true);
-               if (ServerGUI.isCreated()) {
-                  PersistentOutfits.instance.removeFallenHat(hitZombie.getPersistentOutfitID(), hitZombie);
-                  ModelManager.instance.ResetNextFrame(hitZombie);
-               }
-            }
-         }
-      }
-
-      boolean removeKnife = false;
-      if (owner.isLocal() && hitCharacter instanceof IsoZombie hitZombie && weapon.isMelee()) {
-         removeKnife = this.applyKnifeDeathEffect(owner, hitZombie);
-      }
-
-      return new CombatManager.HitDamageData(damageSplit, rangeDel, helmetFall, removeKnife);
-   }
-
    public void attackCollisionCheck(IsoGameCharacter owner, HandWeapon weapon, SwipeStatePlayer swipeStatePlayer, AttackType attackTypeModifier) {
       IsoLivingCharacter ownerLiving = (IsoLivingCharacter)owner;
       if (owner.isPerformingShoveAnimation()) {
@@ -1002,6 +635,10 @@ public final class CombatManager {
          DebugType.Combat.debugln("Player swing connects.");
       }
 
+      if (GameClient.client && ownerPlayer != null && weapon.isAimedFirearm()) {
+         ownerPlayer.getNetworkCharacterAI().onShot();
+      }
+
       LuaEventManager.triggerEvent("OnWeaponSwingHitPoint", owner, weapon);
       if (weapon.getPhysicsObject() != null) {
          owner.Throw(weapon);
@@ -1015,7 +652,13 @@ public final class CombatManager {
          owner.getSecondaryHandItem().Use();
       }
 
+      boolean bIgnoreDamage = false;
+      if (ownerLiving.isDoShove() && !owner.isShoveStompAnim()) {
+         bIgnoreDamage = true;
+      }
+
       boolean processConditionLoss = false;
+      boolean helmetFall = false;
       IsoObject networkHitIsoObject = null;
       owner.getAttackVars().setWeapon(weapon);
       owner.getAttackVars().targetOnGround.set(ownerLiving.targetOnGround);
@@ -1032,8 +675,7 @@ public final class CombatManager {
          StatisticsManager.getInstance().incrementStatistic(StatisticType.Player, StatisticCategory.Combat, "Shots Fired", 1.0F);
       }
 
-      List<HitInfo> hitInfoList = owner.getHitInfoList();
-      int hitCount = hitInfoList.size();
+      int hitCount = owner.getHitInfoList().size();
       if (GameClient.client) {
          if (ownerPlayer != null) {
             GameClient.sendAttackCollisionCheck(ownerPlayer, weapon, hitCount);
@@ -1044,7 +686,8 @@ public final class CombatManager {
       }
 
       owner.setLastHitCount(hitCount);
-      this.clearDotList();
+      int split = 1;
+      this.dotList.clear();
       if (hitCount == 0 && owner.getClickSound() != null && !ownerLiving.isDoShove()) {
          if (ownerPlayer == null || ownerPlayer.isLocalPlayer()) {
             owner.getEmitter().playSound(owner.getClickSound());
@@ -1053,13 +696,14 @@ public final class CombatManager {
          owner.setRecoilDelay(this.combatConfig.get(CombatConfigKey.RECOIL_DELAY));
       }
 
-      List<CombatManager.TargetHitList> targetHitLists = new ArrayList<>();
       boolean shotgunXPAwarded = false;
-      int processedHitIndex = 0;
-      boolean ignoreTreeWindowHit = false;
 
       for (int i = 0; i < hitCount; i++) {
-         HitInfo hitInfo = hitInfoList.get(i);
+         boolean ignoreHitCountDamage = false;
+         int hitHead = 0;
+         boolean hitLegs = false;
+         boolean removeKnife = false;
+         HitInfo hitInfo = owner.getHitInfoList().get(i);
          IsoMovingObject hitObject = hitInfo.getObject();
          BaseVehicle hitVehicle = Type.tryCastTo(hitObject, BaseVehicle.class);
          IsoGameCharacter hitCharacter = Type.tryCastTo(hitObject, IsoGameCharacter.class);
@@ -1086,138 +730,478 @@ public final class CombatManager {
                   this.smashWindowBetween(owner, hitObject, weapon);
                }
 
-               boolean isServerRolledHit = GameClient.client && !isHitRolledByClient(hitObject);
-               boolean isServerRolledPlayerHit = GameClient.client && hitObject instanceof IsoPlayer hitPlayer && !hitPlayer.isAnimal();
-               CombatManager.HitData hitData = isServerRolledHit
-                  ? this.getServerRolledHitData(ownerLiving, weapon, hitObject)
-                  : this.getHitData(ownerLiving, weapon, hitObject, hitInfo.chance);
-               if (hitData != null) {
-                  long zombieHitSound = 0L;
-                  if (!isServerRolledPlayerHit) {
-                     zombieHitSound = this.playHitSound(owner, hitCharacter, weapon, hitData, true);
+               boolean hit = Rand.Next(100) <= hitInfo.chance;
+               if (!hit) {
+                  StatisticsManager.getInstance().incrementStatistic(StatisticType.Player, StatisticCategory.Combat, "Bullets Chance Missed", 1.0F);
+                  if (SandboxOptions.instance.firearmUseDamageChance.getValue() != 3
+                     && (SandboxOptions.instance.firearmUseDamageChance.getValue() != 2 || hitZombie == null)) {
+                     continue;
                   }
 
-                  if (hitData.isValidHitLocation()) {
-                     if (weapon.isRanged() && hitZombie != null) {
-                        Vector2 oPos = tempVector2_1.set(owner.getX(), owner.getY());
-                        Vector2 tPos = tempVector2_2.set(hitObject.getX(), hitObject.getY());
-                        tPos.x = tPos.x - oPos.x;
-                        tPos.y = tPos.y - oPos.y;
-                        Vector2 dir = hitZombie.getForwardDirection();
-                        tPos.normalize();
-                        dir.normalize();
-                        float dot2 = tPos.dot(dir);
-                        hitZombie.setHitFromBehind(dot2 > 0.5F);
-                     }
+                  StatisticsManager.getInstance().incrementStatistic(StatisticType.Player, StatisticCategory.Combat, "Bullets Damage Ignored", 1.0F);
+                  ignoreHitCountDamage = true;
+               }
 
-                     if (hitZombie != null && hitZombie.isCurrentState(ZombieOnGroundState.instance())) {
-                        hitZombie.setReanimateTimer(hitZombie.getReanimateTimer() + Rand.Next(10));
-                     }
+               StatisticsManager.getInstance().incrementStatistic(StatisticType.Player, StatisticCategory.Combat, "Bullets Chance Hit", 1.0F);
+               Vector2 oPos2 = tempVector2_1.set(owner.getX(), owner.getY());
+               Vector2 tPos2 = tempVector2_2.set(hitObject.getX(), hitObject.getY());
+               tPos2.x = tPos2.x - oPos2.x;
+               tPos2.y = tPos2.y - oPos2.y;
+               Vector2 angle = owner.getLookVector(tempVector2_1);
+               angle.tangent();
+               tPos2.normalize();
+               float minimumWeaponDamage = weapon.getMinDamage();
+               float maximumWeaponDamage = weapon.getMaxDamage();
+               long zombieHitSound = 0L;
+               if (!weapon.isRangeFalloff()) {
+                  boolean piercedTargetDamageReduction = false;
+                  float dot = angle.dot(tPos2);
 
-                     if (hitZombie != null && hitZombie.isCurrentState(ZombieGetUpState.instance())) {
-                        hitZombie.setReanimateTimer(Rand.Next(60) + 30);
-                     }
-
-                     CombatManager.HitDamageData hitDamageData = this.getHitDamage(
-                        owner, weapon, hitObject, hitData, processedHitIndex++, isServerRolledPlayerHit
-                     );
-                     owner.knockbackAttackMod = 1.0F;
-                     if (HitReaction.KNIFE_DEATH.getValue().equals(owner.getVariableString("ZombieHitReaction"))) {
-                        owner.knockbackAttackMod = 0.0F;
-                        owner.addWorldSoundUnlessInvisible(4, 4, false);
-                        owner.getAttackVars().closeKill = true;
-                        hitObject.setCloseKilled(true);
-                     } else {
-                        owner.getAttackVars().closeKill = false;
-                        hitObject.setCloseKilled(false);
-                        owner.addWorldSoundUnlessInvisible(8, 8, false);
-                        if (Rand.Next(3) != 0 && (!owner.isAimAtFloor() || !ownerLiving.isDoShove())) {
-                           if (Rand.Next(7) == 0) {
-                              owner.addWorldSoundUnlessInvisible(16, 16, false);
-                           }
-                        } else {
-                           owner.addWorldSoundUnlessInvisible(10, 10, false);
-                        }
-                     }
-
-                     hitObject.setHitFromAngle(hitInfo.dot);
-                     if (hitZombie != null) {
-                        hitZombie.setHitFromBehind(owner.isBehind(hitZombie));
-                        hitZombie.setPlayerAttackPosition(hitZombie.testDotSide(owner));
-                        hitZombie.setHitHeadWhileOnFloor(hitData.hitHead());
-                        hitZombie.setHitLegsWhileOnFloor(hitData.hitLegs());
-                        processConditionLoss = true;
-                     }
-
-                     if (hitVehicle == null && hitObject.getSquare() != null && owner.getSquare() != null) {
-                        hitObject.setCloseKilled(owner.getAttackVars().closeKill);
-                        float hitDamage = 0.0F;
-                        if ((ownerPlayer.isLocalPlayer() || owner.isNpc()) && !isServerRolledPlayerHit) {
-                           hitDamage = hitObject.Hit(weapon, owner, hitDamageData.damageSplit(), hitData.isIgnoreDamage(), hitDamageData.rangeDel());
-                           if (hitObject instanceof IsoGameCharacter isoGameCharacter) {
-                              this.applyMeleeEnduranceLoss(owner, isoGameCharacter, weapon, hitDamage);
-                           }
-
-                           this.setParameterCharacterHitResult(owner, hitZombie, zombieHitSound);
-                        }
-
-                        if (!hitData.isMiss() && !GameClient.client && !GameServer.server && (!weapon.isRangeFalloff() || !shotgunXPAwarded)) {
-                           LuaEventManager.triggerEvent("OnWeaponHitXp", owner, weapon, hitObject, hitDamageData.damageSplit(), 1);
-                           if (weapon.isRangeFalloff()) {
-                              shotgunXPAwarded = true;
-                           }
-                        }
-
-                        if ((!ownerLiving.isDoShove() || owner.isAimAtFloor())
-                           && owner.DistToSquared(hitObject) < 2.0F
-                           && Math.abs(owner.getZ() - hitObject.getZ()) < 0.5F) {
-                           owner.addBlood(null, false, false, false);
-                           if (GameClient.client && ownerPlayer != null) {
-                              ownerPlayer.syncVisuals();
-                           }
-                        }
-
-                        if (hitCharacter != null) {
-                           processConditionLoss = true;
-                           this.processMaintenanceCheck(owner, weapon, hitCharacter);
-                           if (hitCharacter.isDead()) {
-                              if (!GameClient.client) {
-                                 this.processStressReductionForKill(owner, hitCharacter);
-                              }
-                           } else if (!(hitCharacter instanceof IsoPlayer) && (!ownerLiving.isDoShove() || owner.isAimAtFloor())) {
-                              this.splash(hitCharacter, weapon, owner);
-                           }
-
-                           if (!isServerRolledPlayerHit) {
-                              HitReactionNetworkAI.calculateHitReactionFromWeapon(owner, hitCharacter, weapon);
-                           }
-
-                           if (hitCharacter instanceof IsoPlayer && hitCharacter.isCurrentGameClientState(ClimbThroughWindowState.instance())) {
-                              hitCharacter.getNetworkCharacterAI().resetState();
-                           }
-
-                           this.addTargetHitCharacter(targetHitLists, hitCharacter, hitData, hitDamageData.isRemoveKnife(), hitDamage);
-                           ignoreTreeWindowHit = true;
-                        }
-                     } else if (hitVehicle != null) {
-                        if (hitVehicle.processHit(owner, weapon, hitDamageData.damageSplit())) {
-                           processConditionLoss = true;
-                           this.processMaintenanceCheck(owner, weapon, hitVehicle);
-                           this.addTargetHitObject(targetHitLists, hitVehicle);
-                        }
+                  for (int d = 0; d < this.dotList.size(); d++) {
+                     float dots = this.dotList.get(d);
+                     if (Math.abs(dot - dots) < 1.0E-4F) {
+                        piercedTargetDamageReduction = true;
                         break;
                      }
                   }
+
+                  if (this.dotList.isEmpty()) {
+                     this.dotList.add(dot);
+                  }
+
+                  if (piercedTargetDamageReduction) {
+                     minimumWeaponDamage /= this.combatConfig.get(CombatConfigKey.PIERCING_BULLET_DAMAGE_REDUCTION);
+                     maximumWeaponDamage /= this.combatConfig.get(CombatConfigKey.PIERCING_BULLET_DAMAGE_REDUCTION);
+                  }
                }
+
+               if (owner.isAimAtFloor() && !weapon.isRanged() && owner.isNpc()) {
+                  this.splash(hitObject, weapon, owner);
+                  hitHead = Rand.Next(2);
+               } else if (owner.isAimAtFloor() && !weapon.isRanged()) {
+                  if (ownerPlayer == null || ownerPlayer.isLocalPlayer()) {
+                     if (!StringUtils.isNullOrEmpty(weapon.getHitFloorSound())) {
+                        owner.getEmitter().stopSoundByName(weapon.getSwingSound());
+                        Material material = Material.Body;
+                        if (ownerPlayer != null) {
+                           ownerPlayer.setMeleeHitSurface(material);
+                        }
+
+                        zombieHitSound = owner.getEmitter().playSoundImpl(weapon.getHitFloorSound(), null);
+                        if (GameClient.client) {
+                           INetworkPacket.send(GameClient.connection, PacketType.PlaySound, weapon.getHitFloorSound(), (byte)0, owner, material);
+                        }
+                     } else if (!StringUtils.isNullOrEmpty(weapon.getZombieHitSound())) {
+                        owner.getEmitter().stopSoundByName(weapon.getSwingSound());
+                        Material material = Material.Body;
+                        if (ownerPlayer != null) {
+                           ownerPlayer.setMeleeHitSurface(material);
+                        }
+
+                        zombieHitSound = owner.getEmitter().playSoundImpl(weapon.getZombieHitSound(), null);
+                        if (GameClient.client) {
+                           INetworkPacket.send(GameClient.connection, PacketType.PlaySound, weapon.getZombieHitSound(), (byte)0, owner, material);
+                        }
+                     }
+                  }
+
+                  int bone = this.DoSwingCollisionBoneCheck(
+                     owner,
+                     this.getWeapon(owner),
+                     (IsoGameCharacter)hitObject,
+                     ((IsoGameCharacter)hitObject).getAnimationPlayer().getSkinningBoneIndex("Bip01_Head", -1),
+                     0.28F
+                  );
+                  if (bone == -1) {
+                     bone = this.DoSwingCollisionBoneCheck(
+                        owner,
+                        this.getWeapon(owner),
+                        (IsoGameCharacter)hitObject,
+                        ((IsoGameCharacter)hitObject).getAnimationPlayer().getSkinningBoneIndex("Bip01_Spine", -1),
+                        0.28F
+                     );
+                     if (bone == -1) {
+                        bone = this.DoSwingCollisionBoneCheck(
+                           owner,
+                           this.getWeapon(owner),
+                           (IsoGameCharacter)hitObject,
+                           ((IsoGameCharacter)hitObject).getAnimationPlayer().getSkinningBoneIndex("Bip01_L_Calf", -1),
+                           0.13F
+                        );
+                        if (bone == -1) {
+                           bone = this.DoSwingCollisionBoneCheck(
+                              owner,
+                              this.getWeapon(owner),
+                              (IsoGameCharacter)hitObject,
+                              ((IsoGameCharacter)hitObject).getAnimationPlayer().getSkinningBoneIndex("Bip01_R_Calf", -1),
+                              0.13F
+                           );
+                        }
+
+                        if (bone == -1) {
+                           bone = this.DoSwingCollisionBoneCheck(
+                              owner,
+                              this.getWeapon(owner),
+                              (IsoGameCharacter)hitObject,
+                              ((IsoGameCharacter)hitObject).getAnimationPlayer().getSkinningBoneIndex("Bip01_L_Foot", -1),
+                              0.23F
+                           );
+                        }
+
+                        if (bone == -1) {
+                           bone = this.DoSwingCollisionBoneCheck(
+                              owner,
+                              this.getWeapon(owner),
+                              (IsoGameCharacter)hitObject,
+                              ((IsoGameCharacter)hitObject).getAnimationPlayer().getSkinningBoneIndex("Bip01_R_Foot", -1),
+                              0.23F
+                           );
+                        }
+
+                        if (bone == -1) {
+                           continue;
+                        }
+
+                        hitLegs = true;
+                     }
+                  } else {
+                     this.splash(hitObject, weapon, owner);
+                     this.splash(hitObject, weapon, owner);
+                     hitHead = Rand.Next(0, 3) + 1;
+                  }
+               }
+
+               if (owner.getVariableBoolean("PistolWhipAnim")) {
+                  zombieHitSound = owner.playSound(weapon.getZombieHitSound());
+               }
+
+               if (!owner.getAttackVars().aimAtFloor
+                  && (!owner.getAttackVars().closeKill || !owner.isCriticalHit())
+                  && !ownerLiving.isDoShove()
+                  && hitObject instanceof IsoGameCharacter isoGameCharacter
+                  && (ownerPlayer == null || ownerPlayer.isLocalPlayer())) {
+                  if (weapon.isRanged()) {
+                     zombieHitSound = isoGameCharacter.getEmitter().playSoundImpl(weapon.getZombieHitSound(), null);
+                     zombie.audio.parameters.ParameterBulletHitSurface.Material material = hitHead > 0
+                        ? zombie.audio.parameters.ParameterBulletHitSurface.Material.Flesh_Hollow
+                        : zombie.audio.parameters.ParameterBulletHitSurface.Material.Flesh;
+                     isoGameCharacter.getEmitter().setParameterValueByName(zombieHitSound, "BulletHitSurface", material.label);
+                     if (GameClient.client) {
+                        INetworkPacket.send(GameClient.connection, PacketType.PlaySound, weapon.getZombieHitSound(), (byte)0, isoGameCharacter, material);
+                     }
+                  } else {
+                     owner.getEmitter().stopSoundByName(weapon.getSwingSound());
+                     Material material = Material.Body;
+                     if (ownerPlayer != null) {
+                        ownerPlayer.setMeleeHitSurface(material);
+                     }
+
+                     zombieHitSound = owner.getEmitter().playSoundImpl(weapon.getZombieHitSound(), null);
+                     if (GameClient.client) {
+                        INetworkPacket.send(GameClient.connection, PacketType.PlaySound, weapon.getZombieHitSound(), (byte)0, owner, material);
+                     }
+                  }
+               }
+
+               if (weapon.isRanged() && hitZombie != null) {
+                  Vector2 oPos = tempVector2_1.set(owner.getX(), owner.getY());
+                  Vector2 tPos = tempVector2_2.set(hitObject.getX(), hitObject.getY());
+                  tPos.x = tPos.x - oPos.x;
+                  tPos.y = tPos.y - oPos.y;
+                  Vector2 dir = hitZombie.getForwardDirection();
+                  tPos.normalize();
+                  dir.normalize();
+                  float dot2 = tPos.dot(dir);
+                  hitZombie.setHitFromBehind(dot2 > 0.5F);
+               }
+
+               if (hitZombie != null && hitZombie.isCurrentState(ZombieOnGroundState.instance())) {
+                  hitZombie.setReanimateTimer(hitZombie.getReanimateTimer() + Rand.Next(10));
+               }
+
+               if (hitZombie != null && hitZombie.isCurrentState(ZombieGetUpState.instance())) {
+                  hitZombie.setReanimateTimer(Rand.Next(60) + 30);
+               }
+
+               boolean isTwoHanded = !weapon.isTwoHandWeapon() || owner.isItemInBothHands(weapon);
+               float damage = Rand.Next(minimumWeaponDamage, maximumWeaponDamage);
+               if (!weapon.isRanged()) {
+                  damage *= weapon.getDamageMod(owner) * owner.getHittingMod();
+               }
+
+               if (!isTwoHanded && !weapon.isRanged() && maximumWeaponDamage > minimumWeaponDamage) {
+                  damage -= minimumWeaponDamage;
+               }
+
+               if (!weapon.isRanged()) {
+                  if (owner.isAimAtFloor() && ownerLiving.isDoShove()) {
+                     float legsPain = 0.0F;
+
+                     for (int x = BodyPartType.ToIndex(BodyPartType.UpperLeg_L); x <= BodyPartType.ToIndex(BodyPartType.Foot_R); x++) {
+                        legsPain += owner.getBodyDamage().getBodyParts().get(x).getPain();
+                     }
+
+                     if (legsPain > 10.0F) {
+                        damage /= PZMath.clamp(legsPain / 10.0F, 1.0F, 30.0F);
+                        MoodlesUI.getInstance().wiggle(MoodleType.PAIN);
+                        MoodlesUI.getInstance().wiggle(MoodleType.INJURED);
+                     }
+                  } else {
+                     float armsPain = 0.0F;
+
+                     for (int x = BodyPartType.ToIndex(BodyPartType.Hand_L); x <= BodyPartType.ToIndex(BodyPartType.UpperArm_R); x++) {
+                        armsPain += owner.getBodyDamage().getBodyParts().get(x).getPain();
+                     }
+
+                     if (armsPain > 10.0F) {
+                        damage /= PZMath.clamp(armsPain / 10.0F, 1.0F, 30.0F);
+                        MoodlesUI.getInstance().wiggle(MoodleType.PAIN);
+                        MoodlesUI.getInstance().wiggle(MoodleType.INJURED);
+                     }
+                  }
+               }
+
+               if (!weapon.isRanged()) {
+                  damage *= owner.getCharacterTraits().getTraitDamageDealtReductionModifier();
+               }
+
+               float damageSplit = damage;
+               if (!weapon.isRanged()) {
+                  damageSplit = damage / (split++ * 0.5F);
+               }
+
+               Vector2 oPos = tempVector2_1.set(owner.getX(), owner.getY());
+               Vector2 tPos = tempVector2_2.set(hitObject.getX(), hitObject.getY());
+               tPos.x = tPos.x - oPos.x;
+               tPos.y = tPos.y - oPos.y;
+               float dist2 = tPos.getLength();
+               float rangeDel;
+               if (weapon.isRangeFalloff()) {
+                  rangeDel = 1.0F;
+               } else if (weapon.isRanged()) {
+                  rangeDel = 0.5F;
+               } else {
+                  rangeDel = dist2 / weapon.getMaxRange(owner);
+               }
+
+               rangeDel *= 2.0F;
+               if (rangeDel < 0.3F) {
+                  rangeDel = 1.0F;
+               }
+
+               if (!weapon.isRanged() && owner.getMoodles().getMoodleLevel(MoodleType.PANIC) > 1) {
+                  damageSplit -= owner.getMoodles().getMoodleLevel(MoodleType.PANIC) * 0.1F;
+                  MoodlesUI.getInstance().wiggle(MoodleType.PANIC);
+               }
+
+               if (!weapon.isRanged() && owner.getMoodles().getMoodleLevel(MoodleType.STRESS) > 1) {
+                  damageSplit -= owner.getMoodles().getMoodleLevel(MoodleType.STRESS) * 0.1F;
+                  MoodlesUI.getInstance().wiggle(MoodleType.STRESS);
+               }
+
+               if (damageSplit < 0.0F) {
+                  damageSplit = 0.1F;
+               }
+
+               if (owner.isAimAtFloor() && ownerLiving.isDoShove()) {
+                  damageSplit = Rand.Next(0.7F, 1.0F) + owner.getPerkLevel(Perks.Strength) * 0.2F;
+                  Clothing shoes = (Clothing)owner.getWornItem(ItemBodyLocation.SHOES);
+                  if (shoes == null) {
+                     damageSplit *= 0.5F;
+                  } else {
+                     damageSplit *= shoes.getStompPower();
+                  }
+               }
+
+               if (!weapon.isRanged()) {
+                  switch (owner.getMoodles().getMoodleLevel(MoodleType.ENDURANCE)) {
+                     case 0:
+                     default:
+                        break;
+                     case 1:
+                        damageSplit *= 0.5F;
+                        MoodlesUI.getInstance().wiggle(MoodleType.ENDURANCE);
+                        break;
+                     case 2:
+                        damageSplit *= 0.2F;
+                        MoodlesUI.getInstance().wiggle(MoodleType.ENDURANCE);
+                        break;
+                     case 3:
+                        damageSplit *= 0.1F;
+                        MoodlesUI.getInstance().wiggle(MoodleType.ENDURANCE);
+                        break;
+                     case 4:
+                        damageSplit *= 0.05F;
+                        MoodlesUI.getInstance().wiggle(MoodleType.ENDURANCE);
+                  }
+
+                  switch (owner.getMoodles().getMoodleLevel(MoodleType.TIRED)) {
+                     case 0:
+                     default:
+                        break;
+                     case 1:
+                        damageSplit *= 0.5F;
+                        MoodlesUI.getInstance().wiggle(MoodleType.TIRED);
+                        break;
+                     case 2:
+                        damageSplit *= 0.2F;
+                        MoodlesUI.getInstance().wiggle(MoodleType.TIRED);
+                        break;
+                     case 3:
+                        damageSplit *= 0.1F;
+                        MoodlesUI.getInstance().wiggle(MoodleType.TIRED);
+                        break;
+                     case 4:
+                        damageSplit *= 0.05F;
+                        MoodlesUI.getInstance().wiggle(MoodleType.TIRED);
+                  }
+               }
+
+               owner.knockbackAttackMod = 1.0F;
+               if ("KnifeDeath".equals(owner.getVariableString("ZombieHitReaction"))) {
+                  rangeDel *= 1000.0F;
+                  owner.knockbackAttackMod = 0.0F;
+                  owner.addWorldSoundUnlessInvisible(4, 4, false);
+                  owner.getAttackVars().closeKill = true;
+                  hitObject.setCloseKilled(true);
+               } else {
+                  owner.getAttackVars().closeKill = false;
+                  hitObject.setCloseKilled(false);
+                  owner.addWorldSoundUnlessInvisible(8, 8, false);
+                  if (Rand.Next(3) != 0 && (!owner.isAimAtFloor() || !ownerLiving.isDoShove())) {
+                     if (Rand.Next(7) == 0) {
+                        owner.addWorldSoundUnlessInvisible(16, 16, false);
+                     }
+                  } else {
+                     owner.addWorldSoundUnlessInvisible(10, 10, false);
+                  }
+               }
+
+               hitObject.setHitFromAngle(hitInfo.dot);
+               if (hitZombie != null) {
+                  hitZombie.setHitFromBehind(owner.isBehind(hitZombie));
+                  hitZombie.setPlayerAttackPosition(hitZombie.testDotSide(owner));
+                  hitZombie.setHitHeadWhileOnFloor(hitHead);
+                  hitZombie.setHitLegsWhileOnFloor(hitLegs);
+                  processConditionLoss = true;
+               }
+
+               if (hitCharacter != null) {
+                  if (weapon.isMelee()) {
+                     int partHit;
+                     if (hitHead > 0) {
+                        partHit = Rand.Next(BodyPartType.ToIndex(BodyPartType.Head), BodyPartType.ToIndex(BodyPartType.Neck) + 1);
+                     } else if (hitLegs) {
+                        partHit = Rand.Next(BodyPartType.ToIndex(BodyPartType.Groin), BodyPartType.ToIndex(BodyPartType.Foot_R) + 1);
+                     } else {
+                        partHit = Rand.Next(BodyPartType.ToIndex(BodyPartType.Hand_L), BodyPartType.ToIndex(BodyPartType.Neck) + 1);
+                     }
+
+                     damageSplit = this.applyMeleeHitLocationDamage(hitCharacter, weapon, partHit, hitHead, hitLegs, damageSplit);
+                     if (!GameClient.client) {
+                        this.resolveSpikedArmorDamage(owner, weapon, hitCharacter, partHit);
+                     }
+
+                     if (hitZombie != null) {
+                        removeKnife = this.applyKnifeDeathEffect(owner, hitZombie);
+                     }
+                  } else if (weapon.isRanged()) {
+                     int bodyPart = this.processHit(weapon, owner, hitCharacter);
+                     damageSplit = this.applyRangeHitLocationDamage(hitCharacter, weapon, bodyPart, damageSplit);
+                  }
+
+                  if (!GameClient.client && !GameServer.server || GameClient.client && IsoPlayer.isLocalPlayer(owner)) {
+                     helmetFall = hitCharacter.helmetFall(hitHead > 0);
+                  }
+               }
+
+               float hitDamage = 0.0F;
+               boolean isCriticalHit = owner.isCriticalHit();
+               if (hitVehicle == null && hitObject.getSquare() != null && owner.getSquare() != null) {
+                  hitObject.setCloseKilled(owner.getAttackVars().closeKill);
+                  if (ownerPlayer.isLocalPlayer() || owner.isNpc()) {
+                     hitDamage = hitObject.Hit(weapon, owner, damageSplit, bIgnoreDamage, rangeDel);
+                     if (hitObject instanceof IsoGameCharacter isoGameCharacter) {
+                        this.applyMeleeEnduranceLoss(owner, isoGameCharacter, weapon, hitDamage);
+                     }
+
+                     this.setParameterCharacterHitResult(owner, hitZombie, zombieHitSound);
+                  }
+
+                  if (!ignoreHitCountDamage && !GameClient.client && !GameServer.server && (!weapon.isRangeFalloff() || !shotgunXPAwarded)) {
+                     LuaEventManager.triggerEvent("OnWeaponHitXp", owner, weapon, hitObject, damageSplit, 1);
+                     if (weapon.isRangeFalloff()) {
+                        shotgunXPAwarded = true;
+                     }
+                  }
+
+                  if ((!ownerLiving.isDoShove() || owner.isAimAtFloor())
+                     && owner.DistToSquared(hitObject) < 2.0F
+                     && Math.abs(owner.getZ() - hitObject.getZ()) < 0.5F) {
+                     owner.addBlood(null, false, false, false);
+                     if (GameClient.client && ownerPlayer != null) {
+                        ownerPlayer.syncVisuals();
+                     }
+                  }
+
+                  if (hitObject instanceof IsoGameCharacter character) {
+                     processConditionLoss = true;
+                     this.processMaintenanceCheck(owner, weapon, hitObject);
+                     if (character.isDead()) {
+                        owner.getStats().remove(CharacterStat.STRESS, 0.02F);
+                     } else if (!(hitObject instanceof IsoPlayer) && (!ownerLiving.isDoShove() || owner.isAimAtFloor())) {
+                        this.splash(hitObject, weapon, owner);
+                     }
+
+                     HitReactionNetworkAI.CalcHitReactionWeapon(owner, character, weapon);
+                     if (character instanceof IsoPlayer && character.isCurrentGameClientState(ClimbThroughWindowState.instance())) {
+                        character.getNetworkCharacterAI().resetState();
+                     }
+
+                     GameClient.sendPlayerHit(
+                        owner,
+                        hitObject,
+                        weapon,
+                        hitDamage,
+                        ignoreHitCountDamage,
+                        rangeDel,
+                        isCriticalHit,
+                        this.tracers,
+                        helmetFall,
+                        hitHead > 0,
+                        hitLegs,
+                        removeKnife
+                     );
+                  }
+               } else if (hitVehicle != null) {
+                  if (hitVehicle.processHit(owner, weapon, damageSplit)) {
+                     processConditionLoss = true;
+                     this.processMaintenanceCheck(owner, weapon, hitVehicle);
+                     hitDamage = damageSplit;
+                     GameClient.sendPlayerHit(
+                        owner,
+                        hitVehicle,
+                        weapon,
+                        hitDamage,
+                        ignoreHitCountDamage,
+                        rangeDel,
+                        isCriticalHit,
+                        this.tracers,
+                        helmetFall,
+                        hitHead > 0,
+                        hitLegs,
+                        removeKnife
+                     );
+                  }
+                  break;
+               }
+
+               bIgnoreDamage |= ignoreHitCountDamage;
             }
          }
       }
 
-      if (ignoreTreeWindowHit) {
-         this.objHit = null;
-         this.treeHit = null;
-         this.hitOnlyTree = false;
-      } else if (this.processTreeHit(targetHitLists, owner, weapon)) {
+      if (this.processTreeHit(owner, weapon)) {
          processConditionLoss = true;
       }
 
@@ -1228,28 +1212,21 @@ public final class CombatManager {
 
       if (this.objHit != null) {
          this.processMaintenanceCheck(owner, weapon, this.objHit);
-         this.addTargetHitObject(targetHitLists, this.objHit);
+         GameClient.sendPlayerHit(owner, this.objHit, weapon, 0.0F, bIgnoreDamage, 1.0F, owner.isCriticalHit(), this.tracers, false, false, false, false);
       }
 
       if (!processConditionLoss) {
-         this.addTargetHitObject(targetHitLists, null);
+         GameClient.sendPlayerHit(owner, null, weapon, 0.0F, bIgnoreDamage, 1.0F, owner.isCriticalHit(), this.tracers, false, false, false, false);
          if (weapon.getPhysicsObject() != null && (!GameClient.client || owner.isLocal())) {
             IsoGridSquare sq = owner.getCurrentSquare();
-            IsoGridSquare targetSquare = weapon.getAttackTargetSquare(null);
-            if (sq != null && targetSquare != null) {
-               INetworkPacket.send(
-                  PacketType.PlayerDropHeldItems, owner, sq.x, sq.y, sq.z, Flags.throwPrimaryItem.getFlags(), targetSquare.x, targetSquare.y, targetSquare.z
-               );
+            if (sq != null) {
+               INetworkPacket.send(PacketType.PlayerDropHeldItems, owner, sq.x, sq.y, sq.z, false, true);
             }
          }
       }
 
       owner.set(SwipeStatePlayer.LOWER_CONDITION, processConditionLoss);
       owner.set(SwipeStatePlayer.ATTACKED, true);
-      if (GameClient.client && owner.isLocal()) {
-         this.addPlacedItemHits(targetHitLists);
-         INetworkPacket.send(PacketType.PlayerHit, owner, weapon, targetHitLists, this.tracers);
-      }
    }
 
    private boolean checkForConditionLoss(IsoGameCharacter isoGameCharacter, HandWeapon handWeapon, boolean processConditionLoss) {
@@ -1283,7 +1260,7 @@ public final class CombatManager {
       }
    }
 
-   private boolean processTreeHit(List<CombatManager.TargetHitList> targetHitLists, IsoGameCharacter isoGameCharacter, HandWeapon handWeapon) {
+   private boolean processTreeHit(IsoGameCharacter isoGameCharacter, HandWeapon handWeapon) {
       this.treeHit = null;
       boolean objectHit = this.CheckObjectHit(isoGameCharacter, handWeapon);
       if (!objectHit) {
@@ -1292,7 +1269,7 @@ public final class CombatManager {
 
       if (this.hitOnlyTree) {
          this.processMaintenanceCheck(isoGameCharacter, handWeapon, this.treeHit);
-         this.addTargetHitObject(targetHitLists, this.treeHit);
+         GameClient.sendPlayerHit(isoGameCharacter, this.treeHit, handWeapon, 0.0F, false, 1.0F, false, this.tracers, false, false, false, false);
       }
 
       if (this.treeHit != null) {
@@ -1303,7 +1280,7 @@ public final class CombatManager {
    }
 
    public void releaseBallisticsTargets(IsoGameCharacter isoGameCharacter) {
-      List<HitInfo> hitInfoList = isoGameCharacter.getHitInfoList();
+      PZArrayList<HitInfo> hitInfoList = isoGameCharacter.getHitInfoList();
 
       for (int i = 0; i < hitInfoList.size(); i++) {
          HitInfo hitInfo = hitInfoList.get(i);
@@ -1367,8 +1344,8 @@ public final class CombatManager {
             }
 
             this.calcValidTargets(owner, vars.getWeapon(owner), vars.targetsProne, vars.targetsStanding);
-            HitInfo bestStanding = vars.targetsStanding.isEmpty() ? null : vars.targetsStanding.getFirst();
-            HitInfo bestProne = vars.targetsProne.isEmpty() ? null : vars.targetsProne.getFirst();
+            HitInfo bestStanding = vars.targetsStanding.isEmpty() ? null : vars.targetsStanding.get(0);
+            HitInfo bestProne = vars.targetsProne.isEmpty() ? null : vars.targetsProne.get(0);
             if (this.isProneTargetBetter(owner, bestStanding, bestProne)) {
                bestStanding = null;
             }
@@ -1419,8 +1396,8 @@ public final class CombatManager {
                }
             }
 
-            int keyFloorAtk = GameKeyboard.whichKeyDown(KeybindId.MANUAL_FLOOR_ATTACK);
-            int keySprint = GameKeyboard.whichKeyDown(KeybindId.SPRINT);
+            int keyFloorAtk = GameKeyboard.whichKeyDown("ManualFloorAtk");
+            int keySprint = GameKeyboard.whichKeyDown("Sprint");
             boolean bStartedAttackWhileSprinting = owner.getVariableBoolean("StartedAttackWhileSprinting");
             if (owner.isManualFloorAtkButtonDown() && (keyFloorAtk != keySprint || !bStartedAttackWhileSprinting)) {
                vars.aimAtFloor = true;
@@ -1439,7 +1416,7 @@ public final class CombatManager {
       }
    }
 
-   public void calcValidTargets(IsoLivingCharacter owner, HandWeapon weapon, List<HitInfo> targetsProne, List<HitInfo> targetsStanding) {
+   public void calcValidTargets(IsoLivingCharacter owner, HandWeapon weapon, PZArrayList<HitInfo> targetsProne, PZArrayList<HitInfo> targetsStanding) {
       boolean useBallistics = false;
       BallisticsController ballisticsController = owner.getBallisticsController();
       if (ballisticsController != null) {
@@ -1519,11 +1496,11 @@ public final class CombatManager {
       }
 
       targetComparator.setBallisticsController(ballisticsController);
-      targetsStanding.sort(targetComparator);
-      targetsProne.sort(targetComparator);
+      this.timSort.doSort(targetsStanding.getElements(), targetComparator, 0, targetsStanding.size());
+      this.timSort.doSort(targetsProne.getElements(), targetComparator, 0, targetsProne.size());
    }
 
-   private boolean shouldIgnoreProneZombies(IsoGameCharacter owner, List<HitInfo> targetsStanding, float range) {
+   private boolean shouldIgnoreProneZombies(IsoGameCharacter owner, PZArrayList<HitInfo> targetsStanding, float range) {
       if (range <= 0.0F) {
          return false;
       }
@@ -1564,7 +1541,7 @@ public final class CombatManager {
    }
 
    private void removeUnhittableBallisticsTargets(
-      IsoGameCharacter isoGameCharacter, HandWeapon weapon, float range, float distanceThreshold, List<HitInfo> targets
+      IsoGameCharacter isoGameCharacter, HandWeapon weapon, float range, float distanceThreshold, PZArrayList<HitInfo> targets
    ) {
       for (int i = targets.size() - 1; i >= 0; i--) {
          HitInfo hitInfo = targets.get(i);
@@ -1626,7 +1603,7 @@ public final class CombatManager {
       return isReticleTarget || this.isPointWithinDistance(ballisticsStartPosition, ballisticsEndPosition, targetPos, distanceThreshold);
    }
 
-   private void removeUnhittableMeleeTargets(IsoGameCharacter owner, HandWeapon weapon, float minAngle, float maxAngle, List<HitInfo> targets) {
+   private void removeUnhittableMeleeTargets(IsoGameCharacter owner, HandWeapon weapon, float minAngle, float maxAngle, PZArrayList<HitInfo> targets) {
       for (int i = targets.size() - 1; i >= 0; i--) {
          HitInfo hitInfo = targets.get(i);
          if (this.isUnhittableMeleeTarget(owner, weapon, minAngle, maxAngle, hitInfo)) {
@@ -1641,7 +1618,7 @@ public final class CombatManager {
       float dot = out.w;
       float minAngle = weapon.getMinAngle();
       float maxAngle = weapon.getMaxAngle();
-      if (target instanceof IsoGameCharacter && target.isProne()) {
+      if (target instanceof IsoGameCharacter targetChr && target.isProne()) {
          minAngle /= 1.5F;
       }
 
@@ -1829,20 +1806,19 @@ public final class CombatManager {
       IsoPlayer targetPlayer = getPVPPlayerFromObject(target);
       if (PZOptional.ifPresent(targetPlayer, false, IsoGameCharacter::isGodMod)) {
          return false;
-      } else if (player == null || targetPlayer == null) {
-         return true;
-      } else if (targetPlayer instanceof IsoAnimal animal) {
-         return !animal.isOnHook();
-      } else {
-         if (player instanceof IsoAnimal) {
-            return true;
-         }
+      }
 
-         if (ServerOptions.instance.pvp.getValue() && !targetPlayer.isGodMod()) {
-            if ((GameClient.client || GameServer.server)
-               && ServerOptions.instance.safetySystem.getValue()
-               && player.getSafety().isEnabled()
-               && targetPlayer.getSafety().isEnabled()) {
+      if (player == null || targetPlayer == null) {
+         return true;
+      }
+
+      if (!(player instanceof IsoAnimal) && !(targetPlayer instanceof IsoAnimal)) {
+         if (GameClient.client) {
+            if (!ServerOptions.instance.pvp.getValue() || targetPlayer.isGodMod()) {
+               return false;
+            }
+
+            if (ServerOptions.instance.safetySystem.getValue() && player.getSafety().isEnabled() && targetPlayer.getSafety().isEnabled()) {
                return false;
             }
 
@@ -1854,18 +1830,18 @@ public final class CombatManager {
                return false;
             }
 
-            if (!isMelee || !player.isFactionPvp() && !targetPlayer.isFactionPvp()) {
+            if (!isMelee || !player.factionPvp && !targetPlayer.factionPvp) {
                Faction playerFaction = Faction.getPlayerFaction(player);
                Faction targetFaction = Faction.getPlayerFaction(targetPlayer);
                if (targetFaction != null && playerFaction == targetFaction) {
                   return false;
                }
             }
-
-            return GameServer.server || GameClient.client || IsoPlayer.getCoopPVP();
-         } else {
-            return false;
          }
+
+         return GameClient.client || IsoPlayer.getCoopPVP();
+      } else {
+         return true;
       }
    }
 
@@ -1880,7 +1856,7 @@ public final class CombatManager {
       return Type.tryCastTo(obj, IsoPlayer.class);
    }
 
-   private void calcHitListShove(IsoGameCharacter owner, AttackVars attackVars, List<HitInfo> hitList) {
+   private void calcHitListShove(IsoGameCharacter owner, AttackVars attackVars, PZArrayList<HitInfo> hitList) {
       boolean attackingGround = attackVars.aimAtFloor;
       HandWeapon weapon = attackVars.getWeapon((IsoLivingCharacter)owner);
 
@@ -1974,7 +1950,7 @@ public final class CombatManager {
       }
    }
 
-   private void calcHitListGrapple(IsoGameCharacter owner, AttackVars attackVars, List<HitInfo> hitList) {
+   private void calcHitListGrapple(IsoGameCharacter owner, AttackVars attackVars, PZArrayList<HitInfo> hitList) {
       ArrayList<IsoMovingObject> foundObjects = CombatManager.CalcHitListGrappleReusables.foundObjects;
       foundObjects.clear();
       this.getNearbyGrappleTargets(owner, foundObjectx -> {
@@ -2051,7 +2027,7 @@ public final class CombatManager {
       }
    }
 
-   private void calculateHitListWeapon(IsoGameCharacter owner, AttackVars attackVars, List<HitInfo> hitList) {
+   private void calculateHitListWeapon(IsoGameCharacter owner, AttackVars attackVars, PZArrayList<HitInfo> hitList) {
       HandWeapon weapon = attackVars.getWeapon((IsoLivingCharacter)owner);
       float weaponRange = weapon.getMaxRange(owner) * weapon.getRangeMod(owner);
       ArrayList<IsoMovingObject> objects = new ArrayList<>(IsoWorld.instance.currentCell.getObjectList());
@@ -2150,7 +2126,12 @@ public final class CombatManager {
          );
          if (testResults != TestResults.Blocked
             && testResults != TestResults.ClearThroughClosedDoor
-            && (!obj.isTransparentWallTo(owner) || weapon.canAttackPierceTransparentWall(owner, weapon))) {
+            && (
+               obj.getSquare() == null
+                  || owner.getSquare() == null
+                  || obj.getSquare().getTransparentWallTo(owner.getSquare()) == null
+                  || weapon.canAttackPierceTransparentWall(owner, weapon)
+            )) {
             IsoWindow window = this.getWindowBetween(owner, weapon, owner, obj);
             if (window == null || !window.isBarricaded() || window.canAttackBypassIsoBarricade(owner, weapon)) {
                float dot = posAndDot.w;
@@ -2193,7 +2174,7 @@ public final class CombatManager {
       return t0 > t1;
    }
 
-   private void processBallisticsTargets(IsoGameCharacter owner, HandWeapon weapon, List<HitInfo> hitList) {
+   private void processBallisticsTargets(IsoGameCharacter owner, HandWeapon weapon, PZArrayList<HitInfo> hitList) {
       if (!hitList.isEmpty()) {
          for (int i = 0; i < hitList.size(); i++) {
             HitInfo hitInfo = hitList.get(i);
@@ -2289,7 +2270,7 @@ public final class CombatManager {
       }
    }
 
-   private boolean isWindowInHitList(IsoWindow window, List<HitInfo> hitList) {
+   private boolean isWindowInHitList(IsoWindow window, PZArrayList<HitInfo> hitList) {
       for (int i = 0; i < hitList.size(); i++) {
          HitInfo hitInfo1 = hitList.get(i);
          if (hitInfo1.getWindow() == window) {
@@ -2300,7 +2281,7 @@ public final class CombatManager {
       return false;
    }
 
-   private void CalcHitListWindow(IsoGameCharacter owner, HandWeapon weapon, List<HitInfo> hitList) {
+   private void CalcHitListWindow(IsoGameCharacter owner, HandWeapon weapon, PZArrayList<HitInfo> hitList) {
       Vector2 lookVector = owner.getLookVector(tempVector2_1);
       lookVector.setLength(weapon.getMaxRange(owner) * weapon.getRangeMod(owner));
       HitInfo hitInfo = null;
@@ -2314,8 +2295,8 @@ public final class CombatManager {
             && this.windowVisitor.isHittable(window)) {
             float windowX1 = window.getX();
             float windowY1 = window.getY();
-            float windowX2 = windowX1 + (window.isNorth() ? 1.0F : 0.0F);
-            float windowY2 = windowY1 + (window.isNorth() ? 0.0F : 1.0F);
+            float windowX2 = windowX1 + (window.getNorth() ? 1.0F : 0.0F);
+            float windowY2 = windowY1 + (window.getNorth() ? 0.0F : 1.0F);
             if (Line2D.linesIntersect(
                owner.getX(), owner.getY(), owner.getX() + lookVector.x, owner.getY() + lookVector.y, windowX1, windowY1, windowX2, windowY2
             )) {
@@ -2346,7 +2327,7 @@ public final class CombatManager {
       if (GameClient.client && !owner.isLocal()) {
          owner.updateHasTargetFlag();
       } else {
-         List<HitInfo> hitInfoList = owner.getHitInfoList();
+         PZArrayList<HitInfo> hitInfoList = owner.getHitInfoList();
          if (!hitInfoList.isEmpty()) {
             owner.clearHitInfo();
          }
@@ -2381,7 +2362,7 @@ public final class CombatManager {
                this.calculateHitListWeapon(owner, attackVars, hitInfoList);
             }
 
-            if (hitInfoList.size() == 1 && hitInfoList.getFirst().getObject() == null) {
+            if (hitInfoList.size() == 1 && hitInfoList.get(0).getObject() == null) {
                owner.updateHasTargetFlag();
             } else {
                float ownerZ = owner.getZ();
@@ -2396,7 +2377,7 @@ public final class CombatManager {
 
                BallisticsController ballisticsController = owner.getBallisticsController();
                targetComparator.setBallisticsController(ballisticsController);
-               hitInfoList.sort(targetComparator);
+               this.timSort.doSort(hitInfoList.getElements(), targetComparator, 0, hitInfoList.size());
                if (!weapon.isRanged()) {
                   while (hitInfoList.size() > maxHit) {
                      this.hitInfoPool.release(hitInfoList.removeLast());
@@ -2439,8 +2420,8 @@ public final class CombatManager {
 
                for (int i = 0; i < hitInfoList.size(); i++) {
                   HitInfo hitInfo = hitInfoList.get(i);
-                  CombatManager.HitChanceData hitChanceData = this.calculateHitChanceData(owner, weapon, hitInfo.getObject(), PZMath.sqrt(hitInfo.distSq));
-                  hitInfo.chance = (int)hitChanceData.hitChance();
+                  CombatManager.HitChanceData hitChanceData = this.calculateHitChanceData(owner, weapon, hitInfo);
+                  hitInfo.chance = (int)hitChanceData.hitChance;
                   if (DebugOptions.instance.character.debug.alwaysHitTarget.getValue()) {
                      hitInfo.chance = (int)this.combatConfig.get(CombatConfigKey.MAXIMUM_TO_HIT_CHANCE);
                   }
@@ -2452,7 +2433,7 @@ public final class CombatManager {
       }
    }
 
-   private void filterTargetsByZ(float ownerZ, List<HitInfo> hitList) {
+   private void filterTargetsByZ(float ownerZ, PZArrayList<HitInfo> hitList) {
       float minDeltaZ = Float.MAX_VALUE;
       HitInfo hitInfoMinDeltaZ = null;
 
@@ -2686,14 +2667,13 @@ public final class CombatManager {
       return armsPain * this.combatConfig.get(CombatConfigKey.ARM_PAIN_TO_HIT_MODIFIER);
    }
 
-   public float getHitDistanceSquared(IsoGameCharacter owner, IsoMovingObject hitObject) {
-      return IsoUtils.DistanceToSquared(
-         owner.getX(), owner.getY(), PZMath.fastfloor(owner.getZ()) * 3.0F, hitObject.getX(), hitObject.getY(), PZMath.fastfloor(hitObject.getZ()) * 3.0F
-      );
-   }
+   private CombatManager.HitChanceData calculateHitChanceData(IsoGameCharacter owner, HandWeapon weapon, HitInfo hitInfo) {
+      CombatManager.HitChanceData hitChanceData = new CombatManager.HitChanceData();
+      IsoMovingObject target = null;
+      if (hitInfo != null) {
+         target = hitInfo.getObject();
+      }
 
-   public CombatManager.HitChanceData calculateHitChanceData(IsoGameCharacter owner, HandWeapon weapon, IsoMovingObject target, float dist) {
-      float aimPenalty = 0.0F;
       float hitChance = Math.min(weapon.getHitChance(), this.combatConfig.get(CombatConfigKey.MAXIMUM_START_TO_HIT_CHANCE));
       hitChance += weapon.getAimingPerkHitChanceModifier() * owner.getPerkLevel(Perks.Aiming);
       if (owner.getVehicle() != null && target != null) {
@@ -2719,19 +2699,20 @@ public final class CombatManager {
          Vector2ObjectPool.get().release(zombieDirection);
          BaseVehicle.TL_vector3f_pool.get().release(fwd);
          if (facing > -0.6F && !weapon.isRanged()) {
-            return new CombatManager.HitChanceData(0.0F, 0.0F);
+            return hitChanceData;
          }
 
          if (facing > this.combatConfig.get(CombatConfigKey.DRIVEBY_DOT_MAXIMUM_ANGLE)) {
-            return new CombatManager.HitChanceData(0.0F, 0.0F);
+            return hitChanceData;
          }
 
          if (!weapon.isRanged()) {
-            return new CombatManager.HitChanceData(this.combatConfig.get(CombatConfigKey.MAXIMUM_TO_HIT_CHANCE), 0.0F);
+            hitChanceData.hitChance = this.combatConfig.get(CombatConfigKey.MAXIMUM_TO_HIT_CHANCE);
+            return hitChanceData;
          }
 
          if (owner.isDriving() && weapon.isTwoHandWeapon()) {
-            return new CombatManager.HitChanceData(0.0F, 0.0F);
+            return hitChanceData;
          }
 
          if (facing > this.combatConfig.get(CombatConfigKey.DRIVEBY_DOT_OPTIMAL_ANGLE)) {
@@ -2760,20 +2741,22 @@ public final class CombatManager {
                * (backwards ? 1.5F : 1.0F)
                * (facing <= maxFacing ? 1.0F : 3.0F);
             hitChance -= penalty;
-            aimPenalty += penalty;
+            hitChanceData.aimPenalty += penalty;
          }
 
          float vehicleSpeedPenalty = Math.abs(v.getCurrentSpeedKmHour()) * (v.isDriver(owner) ? 3.0F : 2.0F);
          hitChance -= vehicleSpeedPenalty;
-         aimPenalty += vehicleSpeedPenalty;
+         hitChanceData.aimPenalty += vehicleSpeedPenalty;
       }
 
       if (!weapon.isRanged()) {
-         return new CombatManager.HitChanceData(this.combatConfig.get(CombatConfigKey.MAXIMUM_TO_HIT_CHANCE), aimPenalty);
+         hitChanceData.hitChance = this.combatConfig.get(CombatConfigKey.MAXIMUM_TO_HIT_CHANCE);
+         return hitChanceData;
       }
 
       float max = weapon.getMaxSightRange(owner);
       float min = weapon.getMinSightRange(owner);
+      float dist = hitInfo != null ? PZMath.sqrt(hitInfo.distSq) : max;
       boolean isProne = false;
       if (target != null) {
          isProne = target.isProne();
@@ -2786,23 +2769,23 @@ public final class CombatManager {
       float combinedPenalty = 0.0F;
       float sightsPenalty = PZMath.max(distanceModifierSightless - delayPenaltySightless, distanceModifierSights - delayPenaltySights);
       hitChance += sightsPenalty;
-      aimPenalty -= sightsPenalty;
+      hitChanceData.aimPenalty -= sightsPenalty;
       float modifier = getMovePenalty(owner, dist);
       combinedPenalty += modifier;
-      if (target instanceof IsoPlayer plyr) {
+      if (hitInfo != null && hitInfo.getObject() instanceof IsoPlayer plyr) {
          if (plyr.getVehicle() != null) {
             float vehicleSpeedPenalty = Math.abs(plyr.getVehicle().getCurrentSpeedKmHour()) * 2.0F;
             hitChance -= vehicleSpeedPenalty;
-            aimPenalty += vehicleSpeedPenalty;
+            hitChanceData.aimPenalty += vehicleSpeedPenalty;
          } else if (plyr.isSprinting()) {
             hitChance -= this.combatConfig.get(CombatConfigKey.SPRINTING_TO_HIT_PENALTY);
-            aimPenalty += this.combatConfig.get(CombatConfigKey.SPRINTING_TO_HIT_PENALTY);
+            hitChanceData.aimPenalty = hitChanceData.aimPenalty + this.combatConfig.get(CombatConfigKey.SPRINTING_TO_HIT_PENALTY);
          } else if (plyr.isRunning()) {
             hitChance -= this.combatConfig.get(CombatConfigKey.RUNNING_TO_HIT_PENALTY);
-            aimPenalty += this.combatConfig.get(CombatConfigKey.RUNNING_TO_HIT_PENALTY);
+            hitChanceData.aimPenalty = hitChanceData.aimPenalty + this.combatConfig.get(CombatConfigKey.RUNNING_TO_HIT_PENALTY);
          } else if (plyr.isPlayerMoving()) {
             hitChance -= this.combatConfig.get(CombatConfigKey.MOVING_TO_HIT_PENALTY);
-            aimPenalty += this.combatConfig.get(CombatConfigKey.MOVING_TO_HIT_PENALTY);
+            hitChanceData.aimPenalty = hitChanceData.aimPenalty + this.combatConfig.get(CombatConfigKey.MOVING_TO_HIT_PENALTY);
          }
       }
 
@@ -2834,11 +2817,11 @@ public final class CombatManager {
       }
 
       hitChance -= combinedPenalty;
-      aimPenalty += combinedPenalty;
-      hitChance = PZMath.clamp(
+      hitChanceData.aimPenalty += combinedPenalty;
+      hitChanceData.hitChance = PZMath.clamp(
          (int)hitChance, this.combatConfig.get(CombatConfigKey.MINIMUM_TO_HIT_CHANCE), this.combatConfig.get(CombatConfigKey.MAXIMUM_TO_HIT_CHANCE)
       );
-      return new CombatManager.HitChanceData(hitChance, aimPenalty);
+      return hitChanceData;
    }
 
    private TestResults los(int x0, int y0, int x1, int y1, int z, CombatManager.LOSVisitor visitor) {
@@ -2976,10 +2959,7 @@ public final class CombatManager {
       this.setUsePhysicHitReaction(weapon, target);
       ShotDirection shotDirection = this.calculateShotDirection(wielder, target);
       if (hitReaction == HitReaction.SHOT) {
-         if (wielder.isLocal()) {
-            wielder.setCriticalHit(Rand.Next(100) < ((IsoPlayer)wielder).calculateCritChance(target));
-         }
-
+         wielder.setCriticalHit(Rand.Next(100) < ((IsoPlayer)wielder).calculateCritChance(target));
          BallisticsController ballisticsController = wielder.getBallisticsController();
          boolean isCameraTarget = ballisticsController != null && ballisticsController.isCameraTarget(target.getID());
          int targetedBodyPart = isCameraTarget ? ballisticsController.getCachedTargetedBodyPart(target.getID()) : RagdollBodyPart.BODYPART_COUNT.ordinal();
@@ -3018,75 +2998,6 @@ public final class CombatManager {
       RagdollBodyPart bodyPart = this.getBodyPart(hitReaction, shotDirection);
       this.createCombatData(weapon, wielder, target, bodyPart);
       return bodyPart.ordinal();
-   }
-
-   public long playHitSound(IsoGameCharacter owner, IsoGameCharacter hitCharacter, HandWeapon weapon, CombatManager.HitData hitData, boolean sendToServer) {
-      IsoLivingCharacter ownerLiving = Type.tryCastTo(owner, IsoLivingCharacter.class);
-      if (ownerLiving != null && hitData != null) {
-         IsoPlayer ownerPlayer = Type.tryCastTo(owner, IsoPlayer.class);
-         long zombieHitSound = 0L;
-         if (owner.isAimAtFloor() && !weapon.isRanged() && !owner.isNpc()) {
-            if (!StringUtils.isNullOrEmpty(weapon.getHitFloorSound())) {
-               owner.getEmitter().stopSoundByName(weapon.getSwingSound());
-               Material material = Material.Body;
-               if (ownerPlayer != null) {
-                  ownerPlayer.setMeleeHitSurface(material);
-               }
-
-               zombieHitSound = owner.getEmitter().playSoundImpl(weapon.getHitFloorSound(), null);
-               if (sendToServer && GameClient.client) {
-                  INetworkPacket.send(GameClient.connection, PacketType.PlaySound, weapon.getHitFloorSound(), (byte)0, owner, material);
-               }
-            } else if (!StringUtils.isNullOrEmpty(weapon.getZombieHitSound())) {
-               owner.getEmitter().stopSoundByName(weapon.getSwingSound());
-               Material material = Material.Body;
-               if (ownerPlayer != null) {
-                  ownerPlayer.setMeleeHitSurface(material);
-               }
-
-               zombieHitSound = owner.getEmitter().playSoundImpl(weapon.getZombieHitSound(), null);
-               if (sendToServer && GameClient.client) {
-                  INetworkPacket.send(GameClient.connection, PacketType.PlaySound, weapon.getZombieHitSound(), (byte)0, owner, material);
-               }
-            }
-         }
-
-         if (!hitData.isValidHitLocation()) {
-            return zombieHitSound;
-         }
-
-         if (owner.getVariableBoolean("PistolWhipAnim")) {
-            zombieHitSound = owner.playSound(weapon.getZombieHitSound());
-         }
-
-         if (!owner.isAimAtFloor() && (!owner.getAttackVars().closeKill || !owner.isCriticalHit()) && !ownerLiving.isDoShove() && hitCharacter != null) {
-            if (weapon.isRanged()) {
-               zombieHitSound = hitCharacter.getEmitter().playSoundImpl(weapon.getZombieHitSound(), null);
-               zombie.audio.parameters.ParameterBulletHitSurface.Material material = hitData.hitHead() > 0
-                  ? zombie.audio.parameters.ParameterBulletHitSurface.Material.Flesh_Hollow
-                  : zombie.audio.parameters.ParameterBulletHitSurface.Material.Flesh;
-               hitCharacter.getEmitter().setParameterValueByName(zombieHitSound, "BulletHitSurface", material.label);
-               if (sendToServer && GameClient.client) {
-                  INetworkPacket.send(GameClient.connection, PacketType.PlaySound, weapon.getZombieHitSound(), (byte)0, hitCharacter, material);
-               }
-            } else {
-               owner.getEmitter().stopSoundByName(weapon.getSwingSound());
-               Material material = Material.Body;
-               if (ownerPlayer != null) {
-                  ownerPlayer.setMeleeHitSurface(material);
-               }
-
-               zombieHitSound = owner.getEmitter().playSoundImpl(weapon.getZombieHitSound(), null);
-               if (sendToServer && GameClient.client) {
-                  INetworkPacket.send(GameClient.connection, PacketType.PlaySound, weapon.getZombieHitSound(), (byte)0, owner, material);
-               }
-            }
-         }
-
-         return zombieHitSound;
-      } else {
-         return 0L;
-      }
    }
 
    private RagdollBodyPart getBodyPart(HitReaction hitReaction, ShotDirection shotDirection) {
@@ -3262,7 +3173,7 @@ public final class CombatManager {
    private void highlightMeleeTargets(IsoPlayer isoPlayer, float r, float g, float b, float a) {
       this.calculateAttackVars(isoPlayer);
       this.calculateHitInfoList(isoPlayer);
-      List<HitInfo> hitInfoList = isoPlayer.getHitInfoList();
+      PZArrayList<HitInfo> hitInfoList = isoPlayer.getHitInfoList();
 
       for (int i = 0; i < hitInfoList.size(); i++) {
          HitInfo hitInfo = hitInfoList.get(i);
@@ -3271,81 +3182,6 @@ public final class CombatManager {
             isoGameCharacter.setOutlineHighlightCol(r, g, b, a);
          }
       }
-   }
-
-   private boolean isClosestToTargetTooFar(IsoPlayer isoPlayer, IsoGameCharacter closestHitTarget) {
-      IsoGameCharacter closestToTarget = isoPlayer.getClosestTo(closestHitTarget);
-      return closestToTarget == null
-         || IsoUtils.DistanceTo(closestHitTarget.getX(), closestHitTarget.getY(), closestToTarget.getX(), closestToTarget.getY()) > 1.7F;
-   }
-
-   public boolean isCloseKill(IsoLivingCharacter owner, HandWeapon weapon, IsoGameCharacter target, float targetDistance) {
-      return target.isStanding() && !(targetDistance >= weapon.getMinRange()) && !this.isWindowBetween(null, null, owner, target)
-         ? WeaponType.getWeaponType(owner) == WeaponType.KNIFE && owner.getStats().numChasingZombies <= 1
-         : false;
-   }
-
-   public boolean isCriticalHit(IsoPlayer isoPlayer, WeaponType weaponType, IsoGameCharacter closestHitTarget, float closestHitDist) {
-      if (closestHitTarget instanceof IsoAnimal && weaponType.isRanged() && !isoPlayer.isDoHandToHandAttack()) {
-         return Rand.Next(100) < isoPlayer.calculateCritChance(closestHitTarget);
-      }
-
-      boolean isCriticalHit = false;
-      float criticalHitChance = isoPlayer.calculateCritChance(closestHitTarget);
-      IsoZombie closestHitZombie = Type.tryCastTo(closestHitTarget, IsoZombie.class);
-      boolean isNotFakeSpear = isoPlayer.getPrimaryHandItem() != null && !isoPlayer.getPrimaryHandItem().hasTag(ItemTag.FAKE_SPEAR);
-      if (!isoPlayer.getAttackVars().aimAtFloor
-         && closestHitDist > 1.25F
-         && weaponType == WeaponType.SPEAR
-         && this.isClosestToTargetTooFar(isoPlayer, closestHitTarget)
-         && !isNotFakeSpear) {
-         criticalHitChance += 30.0F;
-      }
-
-      if (isoPlayer.isAttackFromBehind()) {
-         if (closestHitZombie != null && closestHitZombie.target == null && !isNotFakeSpear) {
-            criticalHitChance += this.combatConfig.get(CombatConfigKey.ADDITIONAL_CRITICAL_HIT_CHANCE_FROM_BEHIND);
-         } else {
-            criticalHitChance += this.combatConfig.get(CombatConfigKey.ADDITIONAL_CRITICAL_HIT_CHANCE_DEFAULT);
-         }
-      }
-
-      if (closestHitTarget instanceof IsoPlayer && weaponType.isRanged() && !isoPlayer.isDoHandToHandAttack()) {
-         criticalHitChance = isoPlayer.getAttackVars().getWeapon(isoPlayer).getStopPower() * (1.0F + isoPlayer.getPerkLevel(Perks.Aiming) / 15.0F);
-      }
-
-      if (isoPlayer.getPrimaryHandItem() != null && isoPlayer.getPrimaryHandItem().hasTag(ItemTag.NO_CRITICALS)) {
-         criticalHitChance = 0.0F;
-      }
-
-      if (!GameClient.client || isoPlayer.isLocalPlayer()) {
-         isCriticalHit = Rand.Next(100) < criticalHitChance;
-         if (isoPlayer.isAttackFromBehind()
-            && isoPlayer.getAttackVars().closeKill
-            && closestHitZombie != null
-            && closestHitZombie.target == null
-            && isNotFakeSpear) {
-            isCriticalHit = true;
-         }
-
-         if (isCriticalHit && !isoPlayer.getAttackVars().closeKill && !isoPlayer.isDoShove() && weaponType == WeaponType.KNIFE) {
-            isCriticalHit = false;
-         }
-
-         if (isoPlayer.getAttackVars().closeKill && !isoPlayer.isDoShove() && weaponType == WeaponType.KNIFE && isoPlayer.getStats().numChasingZombies > 1) {
-            isCriticalHit = false;
-         }
-      }
-
-      if (isoPlayer.getPrimaryHandItem() != null && isoPlayer.getPrimaryHandItem().hasTag(ItemTag.NO_CRITICALS)) {
-         isCriticalHit = false;
-      }
-
-      DebugType.Combat
-         .debugln(
-            "Attacked zombie: dist: %f, crit: %b (%f%%) from behind: %b", closestHitDist, isCriticalHit, criticalHitChance, isoPlayer.isAttackFromBehind()
-         );
-      return isCriticalHit;
    }
 
    public void pressedAttack(IsoPlayer isoPlayer) {
@@ -3358,7 +3194,6 @@ public final class CombatManager {
             if (!GameClient.client
                || !isoPlayer.isCurrentState(PlayerHitReactionPVPState.instance())
                || ServerOptions.instance.pvpMeleeWhileHitReaction.getValue()) {
-               isoPlayer.dropHandItemForHandToHand();
                if (!isoPlayer.canPerformHandToHandCombat()) {
                   isoPlayer.clearHandToHandAttack();
                } else if (isoPlayer.isDoShove() || isoPlayer.isWeaponReady()) {
@@ -3436,7 +3271,7 @@ public final class CombatManager {
                      this.calculateHitInfoList(isoPlayer);
                      IsoGameCharacter closestHitTarget = null;
                      if (!isoPlayer.getHitInfoList().isEmpty()) {
-                        closestHitTarget = Type.tryCastTo(isoPlayer.getHitInfoList().getFirst().getObject(), IsoGameCharacter.class);
+                        closestHitTarget = Type.tryCastTo(isoPlayer.getHitInfoList().get(0).getObject(), IsoGameCharacter.class);
                      }
 
                      if (closestHitTarget == null) {
@@ -3453,16 +3288,13 @@ public final class CombatManager {
                            isoPlayer.setAttackType(AttackType.MISS);
                         }
                      } else {
-                        if (weaponType == WeaponType.SPEAR && isoPlayer.isTransparentWallTo(closestHitTarget)) {
-                           isoPlayer.setAttackType(AttackType.SPEAR_STAB);
-                        }
-
                         if (!GameClient.client || isoPlayer.isLocalPlayer()) {
                            isoPlayer.setAttackFromBehind(isoPlayer.isBehind(closestHitTarget));
                         }
 
                         float closestDist = IsoUtils.DistanceTo(closestHitTarget.getX(), closestHitTarget.getY(), isoPlayer.getX(), isoPlayer.getY());
                         isoPlayer.setVariable("TargetDist", closestDist);
+                        float criticalHitChance = isoPlayer.calculateCritChance(closestHitTarget);
                         IsoGameCharacter closestToTarget = isoPlayer.getClosestTo(closestHitTarget);
                         if (!isoPlayer.getAttackVars().aimAtFloor
                            && closestDist > 1.25F
@@ -3471,19 +3303,86 @@ public final class CombatManager {
                               closestToTarget == null
                                  || IsoUtils.DistanceTo(closestHitTarget.getX(), closestHitTarget.getY(), closestToTarget.getX(), closestToTarget.getY())
                                     > 1.7F
-                           )
-                           && (!GameClient.client || isoPlayer.isLocalPlayer())) {
-                           isoPlayer.setAttackType(AttackType.OVERHEAD);
+                           )) {
+                           if (!GameClient.client || isoPlayer.isLocalPlayer()) {
+                              isoPlayer.setAttackType(AttackType.OVERHEAD);
+                           }
+
+                           if (isoPlayer.getPrimaryHandItem() == null || isoPlayer.getPrimaryHandItem().hasTag(ItemTag.FAKE_SPEAR)) {
+                              criticalHitChance += 30.0F;
+                           }
                         }
 
                         if (isoPlayer.isLocalPlayer() && !closestHitTarget.isOnFloor()) {
                            closestHitTarget.setHitFromBehind(isoPlayer.isAttackFromBehind());
                         }
 
-                        boolean isCriticalHit = this.isCriticalHit(isoPlayer, weaponType, closestHitTarget, closestDist);
-                        isoPlayer.setCriticalHit(isCriticalHit);
+                        if (isoPlayer.isAttackFromBehind()) {
+                           if (!(
+                              closestHitTarget instanceof IsoZombie isoZombie
+                                 && isoZombie.target == null
+                                 && (isoPlayer.getPrimaryHandItem() == null || isoPlayer.getPrimaryHandItem().hasTag(ItemTag.FAKE_SPEAR))
+                           )) {
+                              criticalHitChance += this.combatConfig.get(CombatConfigKey.ADDITIONAL_CRITICAL_HIT_CHANCE_DEFAULT);
+                           } else {
+                              criticalHitChance += this.combatConfig.get(CombatConfigKey.ADDITIONAL_CRITICAL_HIT_CHANCE_FROM_BEHIND);
+                           }
+                        }
+
+                        if (closestHitTarget instanceof IsoPlayer && weaponType.isRanged() && !isoPlayer.isDoHandToHandAttack()) {
+                           criticalHitChance = isoPlayer.getAttackVars().getWeapon(isoPlayer).getStopPower()
+                              * (1.0F + isoPlayer.getPerkLevel(Perks.Aiming) / 15.0F);
+                        }
+
+                        if (isoPlayer.getPrimaryHandItem() != null && isoPlayer.getPrimaryHandItem().hasTag(ItemTag.NO_CRITICALS)) {
+                           criticalHitChance = 0.0F;
+                        }
+
+                        if (!GameClient.client || isoPlayer.isLocalPlayer()) {
+                           isoPlayer.setCriticalHit(Rand.Next(100) < criticalHitChance);
+                           if (isoPlayer.isAttackFromBehind()
+                              && isoPlayer.getAttackVars().closeKill
+                              && closestHitTarget instanceof IsoZombie isoZombie
+                              && isoZombie.target == null
+                              && isoPlayer.getPrimaryHandItem() != null
+                              && !isoPlayer.getPrimaryHandItem().hasTag(ItemTag.FAKE_SPEAR)) {
+                              isoPlayer.setCriticalHit(true);
+                           }
+
+                           if (isoPlayer.isCriticalHit() && !isoPlayer.getAttackVars().closeKill && !isoPlayer.isDoShove() && weaponType == WeaponType.KNIFE) {
+                              isoPlayer.setCriticalHit(false);
+                           }
+
+                           if (isoPlayer.getStats().numChasingZombies > 1
+                              && isoPlayer.getAttackVars().closeKill
+                              && !isoPlayer.isDoShove()
+                              && weaponType == WeaponType.KNIFE) {
+                              isoPlayer.setCriticalHit(false);
+                           }
+                        }
+
+                        if (isoPlayer.getPrimaryHandItem() != null && isoPlayer.getPrimaryHandItem().hasTag(ItemTag.NO_CRITICALS)) {
+                           isoPlayer.setCriticalHit(false);
+                        }
+
                         if (isoPlayer.isCriticalHit()) {
                            isoPlayer.setCombatSpeed(isoPlayer.getCombatSpeed() * 1.1F);
+                        }
+
+                        if (Core.debug) {
+                           DebugType.Combat
+                              .debugln(
+                                 "Attacked zombie: dist: "
+                                    + closestDist
+                                    + ", chance: ("
+                                    + isoPlayer.getHitInfoList().get(0).chance
+                                    + "), crit: "
+                                    + isoPlayer.isCriticalHit()
+                                    + " ("
+                                    + criticalHitChance
+                                    + "%) from behind: "
+                                    + isoPlayer.isAttackFromBehind()
+                              );
                         }
 
                         isoPlayer.setLastAttackWasHandToHand(isoPlayer.isDoHandToHandAttack());
@@ -3635,9 +3534,9 @@ public final class CombatManager {
                   }
 
                   ColorInfo tempColorInfo = IsoGameCharacter.getInf();
-                  CombatManager.HitChanceData hitChanceData = this.calculateHitChanceData(isoPlayer, weapon, null, weapon.getMaxSightRange(isoPlayer));
-                  isoReticle.setChance((int)hitChanceData.hitChance());
-                  isoReticle.setAimPenalty((int)hitChanceData.aimPenalty());
+                  CombatManager.HitChanceData hitChanceData = this.calculateHitChanceData(isoPlayer, weapon, null);
+                  isoReticle.setChance((int)hitChanceData.hitChance);
+                  isoReticle.setAimPenalty((int)hitChanceData.aimPenalty);
                   isoReticle.hasTarget(isoPlayer.getAimingMode().hasTarget);
                   isoReticle.setReticleColor(Core.getInstance().getNoTargetColor());
                   float closest = Float.MAX_VALUE;
@@ -3677,7 +3576,7 @@ public final class CombatManager {
          if (baseDebugWindow instanceof TargetHitInfoPanel targetHitInfoPanel) {
             targetHitInfoPanel.setIsoGameCharacter(isoGameCharacter);
             targetHitInfoPanel.hitInfoList.clear();
-            isoGameCharacter.getHitInfoList().addAll(targetHitInfoPanel.hitInfoList);
+            PZArrayUtil.addAll(isoGameCharacter.getHitInfoList(), targetHitInfoPanel.hitInfoList);
             break;
          }
       }
@@ -3784,12 +3683,12 @@ public final class CombatManager {
             BaseVehicle.releaseVector3f(end);
             BaseVehicle.releaseVector3f(intersect);
          } else {
-            List<HitInfo> hitInfoList = isoGameCharacter.getHitInfoList();
+            PZArrayList<HitInfo> hitInfoList = isoGameCharacter.getHitInfoList();
             if (hitInfoList.isEmpty()) {
                this.missedShot(isoGameCharacter, range, firingVectorX, firingVectorY, firingVectorZ);
             } else {
                assert hitInfoList.size() == 1;
-               HitInfo hitInfo = hitInfoList.getFirst();
+               HitInfo hitInfo = hitInfoList.get(0);
                if (checkHitVehicle) {
                   Vector3f start = BaseVehicle.allocVector3f();
                   Vector3f end = BaseVehicle.allocVector3f();
@@ -3841,10 +3740,10 @@ public final class CombatManager {
       }
    }
 
-   private boolean isVehicleHit(List<HitInfo> hitInfoArrayList) {
+   private boolean isVehicleHit(PZArrayList<HitInfo> hitInfoArrayList) {
       for (int i = 0; i < hitInfoArrayList.size(); i++) {
          IsoMovingObject hitObject = hitInfoArrayList.get(i).getObject();
-         if (hitObject != null && hitObject instanceof BaseVehicle) {
+         if (hitObject != null && hitObject instanceof BaseVehicle hitVehicle) {
             return true;
          }
       }
@@ -3858,7 +3757,7 @@ public final class CombatManager {
       return ballisticsController.isTarget(id) || ballisticsController.isSpreadTarget(id);
    }
 
-   private Vector3f checkHitVehicle(List<HitInfo> hitInfoArrayList, Vector3f start, Vector3f end, Vector3f result) {
+   private Vector3f checkHitVehicle(PZArrayList<HitInfo> hitInfoArrayList, Vector3f start, Vector3f end, Vector3f result) {
       Vector3f intersectPoint = null;
 
       for (int i = 0; i < hitInfoArrayList.size(); i++) {
@@ -3873,77 +3772,51 @@ public final class CombatManager {
       return intersectPoint;
    }
 
-   public boolean hitIsoGridSquare(IsoGridSquare isoGridSquare, Vector3f hitLocation, boolean isLocalShooter) {
-      return this.shootPlacedItems(isoGridSquare, new Vector3(hitLocation.x(), hitLocation.y(), hitLocation.z()), isLocalShooter);
+   public boolean hitIsoGridSquare(IsoGridSquare isoGridSquare, Vector3f hitLocation) {
+      return this.shootPlacedItems(isoGridSquare, new Vector3(hitLocation.x(), hitLocation.y(), hitLocation.z()));
    }
 
-   private boolean shootPlacedItems(IsoGridSquare isoGridSquare, Vector3 hitPosition, boolean isLocalShooter) {
-      List<IsoObject> objects = isoGridSquare.getObjects();
-      int size = objects.size();
+   private boolean shootPlacedItems(IsoGridSquare isoGridSquare, Vector3 hitPosition) {
+      float nearestDistance = Float.MAX_VALUE;
+      IsoWorldInventoryObject nearestIsoWorldInventoryObject = null;
+      IsoObject[] objects = isoGridSquare.getObjects().getElements();
+      int nObjects = isoGridSquare.getObjects().size();
 
-      for (int i = 0; i < size; i++) {
-         IsoLightSwitch isoLightSwitch = Type.tryCastTo(objects.get(i), IsoLightSwitch.class);
-         if (isoLightSwitch != null && !isoLightSwitch.lightRoom && isoLightSwitch.hasLightBulb()) {
-            SoundManager.instance.playImpactSound(isoGridSquare, null, MaterialType.Glass_Solid);
-            SoundManager.instance.PlayWorldSound("SmashWindow", isoGridSquare, 0.2F, 20.0F, 1.0F, true);
-            if (isLocalShooter) {
+      for (int i = 0; i < nObjects; i++) {
+         IsoObject obj = objects[i];
+         IsoWorldInventoryObject worldObj = Type.tryCastTo(obj, IsoWorldInventoryObject.class);
+         IsoLightSwitch isoLightSwitch = Type.tryCastTo(obj, IsoLightSwitch.class);
+         if (worldObj != null || isoLightSwitch != null) {
+            if (isoLightSwitch != null && !isoLightSwitch.lightRoom && isoLightSwitch.hasLightBulb()) {
                StatisticsManager.getInstance().incrementStatistic(StatisticType.Player, StatisticCategory.Combat, "Lights Shot", 1.0F);
+               SoundManager.instance.playImpactSound(isoGridSquare, null, MaterialType.Glass_Solid);
+               SoundManager.instance.PlayWorldSound("SmashWindow", isoGridSquare, 0.2F, 20.0F, 1.0F, true);
                isoLightSwitch.setBulbItemRaw(null);
                isoLightSwitch.syncCustomizedSettings(null);
             }
+
+            if (worldObj != null && worldObj.item != null) {
+               Durability durability = worldObj.item.getDurabilityComponent();
+               if (durability != null) {
+                  Vector3 objectPosition = new Vector3(worldObj.getWorldPosX(), worldObj.getWorldPosY(), worldObj.getWorldPosZ());
+                  float distance = hitPosition.distanceTo(objectPosition);
+                  if (distance < nearestDistance) {
+                     nearestDistance = distance;
+                     nearestIsoWorldInventoryObject = worldObj;
+                  }
+               }
+            }
          }
       }
 
-      IsoWorldInventoryObject placedItem = getNearestPlacedItem(isoGridSquare, hitPosition, List.of());
-      if (placedItem == null) {
+      if (nearestIsoWorldInventoryObject != null) {
+         Durability durability = nearestIsoWorldInventoryObject.item.getDurabilityComponent();
+         SoundManager.instance.playImpactSound(isoGridSquare, null, durability.getMaterial());
+         isoGridSquare.transmitRemoveItemFromSquare(nearestIsoWorldInventoryObject);
+         return true;
+      } else {
          return false;
       }
-
-      Durability durability = placedItem.item.getDurabilityComponent();
-      SoundManager.instance.playImpactSound(isoGridSquare, null, durability.getMaterial());
-      if (!GameClient.client) {
-         isoGridSquare.transmitRemoveItemFromSquare(placedItem);
-      }
-
-      return true;
-   }
-
-   private void addPlacedItemHits(List<CombatManager.TargetHitList> targetHitLists) {
-      for (TracerInfo tracer : this.tracers) {
-         IsoGridSquare square = tracer.getSquare();
-         if (square != null) {
-            IsoWorldInventoryObject placedItem = getNearestPlacedItem(square, new Vector3(tracer.endX, tracer.endY, tracer.endZ), targetHitLists);
-            if (placedItem != null) {
-               this.addTargetHitObject(targetHitLists, placedItem);
-            }
-         }
-      }
-   }
-
-   private static IsoWorldInventoryObject getNearestPlacedItem(
-      IsoGridSquare isoGridSquare, Vector3 hitPosition, List<CombatManager.TargetHitList> excludedTargets
-   ) {
-      float nearestDistance = Float.MAX_VALUE;
-      IsoWorldInventoryObject nearestPlacedItem = null;
-      List<IsoObject> objects = isoGridSquare.getObjects();
-      int size = objects.size();
-
-      for (int i = 0; i < size; i++) {
-         IsoWorldInventoryObject worldObj = Type.tryCastTo(objects.get(i), IsoWorldInventoryObject.class);
-         if (worldObj != null
-            && worldObj.item != null
-            && worldObj.item.getDurabilityComponent() != null
-            && findTargetHitList(excludedTargets, worldObj) == null) {
-            Vector3 objectPosition = new Vector3(worldObj.getWorldPosX(), worldObj.getWorldPosY(), worldObj.getWorldPosZ());
-            float distance = hitPosition.distanceTo(objectPosition);
-            if (distance < nearestDistance) {
-               nearestDistance = distance;
-               nearestPlacedItem = worldObj;
-            }
-         }
-      }
-
-      return nearestPlacedItem;
    }
 
    private void setUsePhysicHitReaction(HandWeapon handWeapon, IsoGameCharacter isoGameCharacter) {
@@ -4173,7 +4046,7 @@ public final class CombatManager {
 
    private boolean applyKnifeDeathEffect(IsoGameCharacter owner, IsoZombie hitZombie) {
       boolean removeKnife = false;
-      if (HitReaction.KNIFE_DEATH.getValue().equals(owner.getVariableString("ZombieHitReaction")) && !Core.getInstance().isTutorial()) {
+      if ("KnifeDeath".equals(owner.getVariableString("ZombieHitReaction")) && !"Tutorial".equals(Core.gameMode)) {
          int rand = 8;
          if (hitZombie.isCurrentState(AttackState.instance())) {
             rand = 3;
@@ -4181,7 +4054,11 @@ public final class CombatManager {
 
          int knifeLvl = owner.getPerkLevel(Perks.SmallBlade) + 1;
          if (Rand.NextBool(rand + knifeLvl * 2)) {
-            this.attachKnife(owner, hitZombie);
+            InventoryItem item = owner.getPrimaryHandItem();
+            owner.getInventory().Remove(item);
+            owner.removeFromHands(item);
+            hitZombie.setAttachedItem("JawStab", item);
+            hitZombie.setJawStabAttach(true);
             removeKnife = true;
          }
 
@@ -4189,14 +4066,6 @@ public final class CombatManager {
       }
 
       return removeKnife;
-   }
-
-   public void attachKnife(IsoGameCharacter owner, IsoZombie hitZombie) {
-      InventoryItem item = owner.getPrimaryHandItem();
-      owner.getInventory().Remove(item);
-      owner.removeFromHands(item);
-      hitZombie.setAttachedItem("JawStab", item);
-      hitZombie.setJawStabAttach(true);
    }
 
    public void setAimingDelay(IsoPlayer isoPlayer, HandWeapon handWeapon) {
@@ -4209,24 +4078,17 @@ public final class CombatManager {
       isoPlayer.setAimingDelay(PZMath.clamp(aimingDelay, 0.0F, maximumAimingDelay));
    }
 
-   public void clearDotList() {
-      this.dotList.clear();
-   }
-
    private static final class CalcHitListGrappleReusables {
       static final ArrayList<IsoMovingObject> foundObjects = new ArrayList<>();
       static final Vector4f posAndDot = new Vector4f();
    }
 
-   public record HitChanceData(float hitChance, float aimPenalty) {
-   }
+   private static class HitChanceData {
+      public float hitChance = 0.0F;
+      public float aimPenalty = 0.0F;
 
-   public record HitDamageData(float damageSplit, float rangeDel, boolean isHelmetFall, boolean isRemoveKnife) {
-   }
-
-   public record HitData(
-      byte hitHead, boolean hitLegs, boolean isIgnoreDamage, boolean isPiercedTargetDamageReduction, boolean isValidHitLocation, boolean isMiss
-   ) {
+      public HitChanceData() {
+      }
    }
 
    private static class Holder {
@@ -4237,9 +4099,6 @@ public final class CombatManager {
       boolean visit(IsoGridSquare var1, IsoGridSquare var2);
 
       TestResults getResult();
-   }
-
-   public record TargetHitList(IsoObject target, List<Hit> hits) {
    }
 
    private static final class WindowVisitor implements CombatManager.LOSVisitor {

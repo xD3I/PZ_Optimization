@@ -2,6 +2,7 @@ package zombie.worldMap;
 
 import gnu.trove.list.array.TIntArrayList;
 import gnu.trove.map.hash.TIntObjectHashMap;
+import java.awt.image.BufferedImage;
 import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
 import java.io.File;
@@ -24,6 +25,7 @@ import java.util.Locale;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import javax.imageio.ImageIO;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import zombie.GameWindow;
@@ -37,7 +39,6 @@ import zombie.core.textures.MipMapLevel;
 import zombie.core.textures.Texture;
 import zombie.core.textures.TextureID;
 import zombie.core.utils.DirectBufferAllocator;
-import zombie.core.utils.NativeImage;
 import zombie.debug.DebugType;
 
 public final class ImagePyramid {
@@ -45,38 +46,38 @@ public final class ImagePyramid {
       pzopt.Overrides.onClassLoadedQuiet("zombie.worldMap.ImagePyramid"); // pzopt
    }
 
-   public static final int TILE_SIZE = 256;
-   private String directory;
-   private String zipFile;
-   private FileSystem zipFs;
-   private final HashMap<String, ImagePyramid.PyramidTexture> textures = new HashMap<>();
-   private final HashSet<String> missing = new HashSet<>();
-   private final HashMap<String, FileTask_LoadImagePyramidTexture> fileTasks = new HashMap<>();
-   private int requestNumber;
-   private int minX;
-   private int minY;
-   private int maxX;
-   private int maxY;
-   private int imageWidth = -1;
-   private int imageHeight = -1;
-   private float resolution = 1.0F;
-   private int clampS = 33071;
-   private int clampT = 33071;
-   private int minFilter = 9729;
-   private int magFilter = 9728;
-   private int minZ;
-   private int maxZ;
-   private int maxTextures = 100;
-   private static int maxRequestNumber = Core.debug ? 10000 : Integer.MAX_VALUE;
-   private int texturesLoadedThisFrame;
-   private boolean destroyed;
-   private static final ThreadLocal<TIntObjectHashMap<ImagePyramid.ImageKeyXYZ>> TL_imageKeys = ThreadLocal.withInitial(TIntObjectHashMap::new);
-   private static final HashSet<String> s_required = new HashSet<>();
-   private static final int[] s_tilesCoveringCell = new int[4];
-   private final ConcurrentLinkedQueue<ImagePyramid.FileTaskRequest> queueLoading = new ConcurrentLinkedQueue<>();
-   private final ConcurrentLinkedQueue<ImagePyramid.FileTaskResult> queueRender = new ConcurrentLinkedQueue<>();
-   private final ConcurrentLinkedQueue<FileTask_LoadImagePyramidTexture> queueCalled = new ConcurrentLinkedQueue<>();
-   private final ConcurrentLinkedQueue<String> queueCancel = new ConcurrentLinkedQueue<>();
+   static final int TILE_SIZE = 256;
+   String directory;
+   String zipFile;
+   FileSystem zipFs;
+   final HashMap<String, ImagePyramid.PyramidTexture> textures = new HashMap<>();
+   final HashSet<String> missing = new HashSet<>();
+   HashMap<String, FileTask_LoadImagePyramidTexture> fileTasks = new HashMap<>();
+   int requestNumber;
+   int minX;
+   int minY;
+   int maxX;
+   int maxY;
+   int imageWidth = -1;
+   int imageHeight = -1;
+   float resolution = 1.0F;
+   int clampS = 33071;
+   int clampT = 33071;
+   int minFilter = 9729;
+   int magFilter = 9728;
+   int minZ;
+   int maxZ;
+   int maxTextures = 100;
+   static int maxRequestNumber = Core.debug ? 10000 : Integer.MAX_VALUE;
+   int texturesLoadedThisFrame;
+   boolean destroyed;
+   static final ThreadLocal<TIntObjectHashMap<ImagePyramid.ImageKeyXYZ>> TL_imageKeys = ThreadLocal.withInitial(TIntObjectHashMap::new);
+   static final HashSet<String> s_required = new HashSet<>();
+   static final int[] s_tilesCoveringCell = new int[4];
+   final ConcurrentLinkedQueue<ImagePyramid.FileTaskRequest> queueLoading = new ConcurrentLinkedQueue<>();
+   final ConcurrentLinkedQueue<ImagePyramid.FileTaskResult> queueRender = new ConcurrentLinkedQueue<>();
+   final ConcurrentLinkedQueue<FileTask_LoadImagePyramidTexture> queueCalled = new ConcurrentLinkedQueue<>();
+   final ConcurrentLinkedQueue<String> queueCancel = new ConcurrentLinkedQueue<>();
 
    /**
     * pzopt: loops=B1640. The tiles of `textures` once more under a number made of x, y and z: the game makes the text "x1xy1xz1" through a
@@ -114,7 +115,7 @@ public final class ImagePyramid {
       if (this.pzoptTiles != null && pzoptFits(pyramidTexture.x, pyramidTexture.y, pyramidTexture.z)) this.pzoptTiles.put(pzoptTile(pyramidTexture.x, pyramidTexture.y, pyramidTexture.z), pyramidTexture); // pzopt: loops=B1640
    } // pzopt: loops=B1640
 
-   private static String getKey(int x, int y, int z) {
+   static String getKey(int x, int y, int z) {
       TIntObjectHashMap<ImagePyramid.ImageKeyXYZ> map = TL_imageKeys.get();
       ImagePyramid.ImageKeyXYZ xyz = map.get(x);
       if (xyz == null) {
@@ -374,34 +375,6 @@ public final class ImagePyramid {
       return this.clampT;
    }
 
-   public int getMinX() {
-      return this.minX;
-   }
-
-   public int getMaxX() {
-      return this.maxX;
-   }
-
-   public int getMinY() {
-      return this.minY;
-   }
-
-   public int getMaxY() {
-      return this.maxY;
-   }
-
-   public int getMinZ() {
-      return this.minZ;
-   }
-
-   public int getMaxZ() {
-      return this.maxZ;
-   }
-
-   public float getResolution() {
-      return this.resolution;
-   }
-
    private void replaceTextureData(ImagePyramid.PyramidTexture pyramidTexture, ImageData imageData) {
       if (GL.getCapabilities().GL_ARB_texture_compression) {
       }
@@ -411,6 +384,29 @@ public final class ImagePyramid {
       SpriteRenderer.ringBuffer.restoreBoundTextures = true;
       GL11.glTexImage2D(3553, 0, internalFormat, imageData.getWidthHW(), imageData.getHeightHW(), 0, 6408, 5121, imageData.getData().getBuffer());
       imageData.dispose();
+   }
+
+   public void generateFiles(String imageFile, String outputDirectory) throws Exception {
+      ImageData imageData = new ImageData(imageFile);
+      if (imageData != null) {
+         int tileSize = 256;
+         int levels = 5;
+
+         for (int level = 0; level < 5; level++) {
+            MipMapLevel mipMapLevel = imageData.getMipMapData(level);
+            float width = (float)imageData.getWidth() / (1 << level);
+            float height = (float)imageData.getHeight() / (1 << level);
+            int columns = (int)Math.ceil(width / 256.0F);
+            int rows = (int)Math.ceil(height / 256.0F);
+
+            for (int row = 0; row < rows; row++) {
+               for (int col = 0; col < columns; col++) {
+                  BufferedImage bufferedImage = this.getBufferedImage(mipMapLevel, col, row, 256);
+                  this.writeImageToFile(bufferedImage, outputDirectory, col, row, level);
+               }
+            }
+         }
+      }
    }
 
    public FileSystem openZipFile() {
@@ -424,47 +420,76 @@ public final class ImagePyramid {
 
    public void generateZip(String imageFile, String zipFile) throws Exception {
       ImageData imageData = new ImageData(imageFile);
+      if (imageData != null) {
+         int tileSize = 256;
 
-      try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(zipFile)))) {
-         int levels = 5;
+         try (
+            FileOutputStream fos = new FileOutputStream(zipFile);
+            BufferedOutputStream bos = new BufferedOutputStream(fos);
+            ZipOutputStream zos = new ZipOutputStream(bos);
+         ) {
+            int levels = 5;
 
-         for (int level = 0; level < 5; level++) {
-            MipMapLevel mipMapLevel = imageData.getMipMapData(level);
-            float width = (float)imageData.getWidth() / (1 << level);
-            float height = (float)imageData.getHeight() / (1 << level);
-            int columns = (int)Math.ceil(width / 256.0F);
-            int rows = (int)Math.ceil(height / 256.0F);
+            for (int level = 0; level < 5; level++) {
+               MipMapLevel mipMapLevel = imageData.getMipMapData(level);
+               float width = (float)imageData.getWidth() / (1 << level);
+               float height = (float)imageData.getHeight() / (1 << level);
+               int columns = (int)Math.ceil(width / 256.0F);
+               int rows = (int)Math.ceil(height / 256.0F);
 
-            for (int row = 0; row < rows; row++) {
-               for (int col = 0; col < columns; col++) {
-                  try (NativeImage tile = copyTile(mipMapLevel, row, col)) {
-                     zos.putNextEntry(new ZipEntry("%d/tile%dx%d.png".formatted(level, col, row)));
-                     tile.writePng(zos, false);
-                     zos.closeEntry();
+               for (int row = 0; row < rows; row++) {
+                  for (int col = 0; col < columns; col++) {
+                     BufferedImage bufferedImage = this.getBufferedImage(mipMapLevel, col, row, 256);
+                     this.writeImageToZip(bufferedImage, zos, col, row, level);
                   }
                }
-            }
 
-            if (width <= 256.0F && height <= 256.0F) {
-               break;
+               if (width <= 256.0F && height <= 256.0F) {
+                  break;
+               }
             }
          }
       }
    }
 
-   private static NativeImage copyTile(MipMapLevel mipMapLevel, int row, int col) {
-      NativeImage tile = NativeImage.allocate(256, 256);
-      IntBuffer intBufferIn = mipMapLevel.getBuffer().asIntBuffer();
-      IntBuffer intBufferOut = tile.pixels().asIntBuffer();
+   BufferedImage getBufferedImage(MipMapLevel mipMapLevel, int col, int row, int tileSize) {
+      BufferedImage bufferedImage = new BufferedImage(tileSize, tileSize, 2);
+      int[] rowABGR = new int[tileSize];
+      IntBuffer intBuffer = mipMapLevel.getBuffer().asIntBuffer();
 
-      for (int y = 0; y < 256; y++) {
-         intBufferOut.put(y * 256, intBufferIn, col * 256 + (row * 256 + y) * mipMapLevel.width, 256);
+      for (int y = 0; y < tileSize; y++) {
+         intBuffer.get(col * tileSize + (row * tileSize + y) * mipMapLevel.width, rowABGR);
+
+         for (int x = 0; x < tileSize; x++) {
+            int abgr = rowABGR[x];
+            int r = abgr & 0xFF;
+            int g = abgr >> 8 & 0xFF;
+            int b = abgr >> 16 & 0xFF;
+            int a = abgr >> 24 & 0xFF;
+            rowABGR[x] = a << 24 | r << 16 | g << 8 | b;
+         }
+
+         bufferedImage.setRGB(0, y, tileSize, 1, rowABGR, 0, tileSize);
       }
 
-      return tile;
+      return bufferedImage;
    }
 
-   public void startFrame() {
+   void writeImageToFile(BufferedImage bufferedImage, String outputDirectory, int col, int row, int z) throws Exception {
+      File file = new File(outputDirectory + File.separator + z);
+      if (file.exists() || file.mkdirs()) {
+         file = new File(file, String.format(Locale.ENGLISH, "tile%dx%d.png", col, row));
+         ImageIO.write(bufferedImage, "png", file);
+      }
+   }
+
+   void writeImageToZip(BufferedImage bufferedImage, ZipOutputStream zos, int col, int row, int z) throws Exception {
+      zos.putNextEntry(new ZipEntry(String.format(Locale.ENGLISH, "%d/tile%dx%d.png", z, col, row)));
+      ImageIO.write(bufferedImage, "PNG", zos);
+      zos.closeEntry();
+   }
+
+   void startFrame() {
       this.texturesLoadedThisFrame = 0;
 
       for (ImagePyramid.PyramidTexture pyramidTexture : this.textures.values()) {
@@ -472,7 +497,7 @@ public final class ImagePyramid {
       }
    }
 
-   public double calculateMetersPerTile(int z) {
+   double calculateMetersPerTile(int z) {
       double originalFullResImageWidth = Math.ceil(this.imageWidth / 16.0) * 16.0;
       double fudge = originalFullResImageWidth / this.imageWidth;
       double scaledDownImageWidth = originalFullResImageWidth / (1 << z);
@@ -481,7 +506,7 @@ public final class ImagePyramid {
       return 256.0 * resolution;
    }
 
-   public void calculateRequiredTiles(TIntArrayList rasterizeXY, int ptz) {
+   void calculateRequiredTiles(TIntArrayList rasterizeXY, int ptz) {
       s_required.clear();
       boolean pzoptOn = pzopt.LoopAb.on(pzopt.LoopAb.I_B1640); // pzopt: loops=B1640
       int pzoptCount = 0; // pzopt: loops=B1640
@@ -514,7 +539,7 @@ public final class ImagePyramid {
       this.maxTextures = PZMath.max(this.maxTextures, required);
    }
 
-   public boolean calculateTilesCoveringCellF(int cellX, int cellY, float metersPerTile, int[] out) {
+   boolean calculateTilesCoveringCellF(int cellX, int cellY, float metersPerTile, int[] out) {
       int clipX1 = PZMath.clamp(this.minX, cellX * 256, (cellX + 1) * 256);
       int clipY1 = PZMath.clamp(this.minY, cellY * 256, (cellY + 1) * 256);
       int clipX2 = PZMath.clamp(this.maxX, cellX * 256, (cellX + 1) * 256);
@@ -530,12 +555,12 @@ public final class ImagePyramid {
       }
    }
 
-   public boolean calculateTilesCoveringCell(int cellX, int cellY, int ptz, int[] out) {
+   boolean calculateTilesCoveringCell(int cellX, int cellY, int ptz, int[] out) {
       float metersPerTile = (float)this.calculateMetersPerTile(ptz);
       return this.calculateTilesCoveringCellF(cellX, cellY, metersPerTile, out);
    }
 
-   public void calculateRequiredTilesForCells(TIntArrayList rasterizeXY, int ptz) {
+   void calculateRequiredTilesForCells(TIntArrayList rasterizeXY, int ptz) {
       s_required.clear();
       boolean pzoptOn = pzopt.LoopAb.on(pzopt.LoopAb.I_B1640); // pzopt: loops=B1640
       int pzoptCount = 0; // pzopt: loops=B1640
@@ -581,7 +606,7 @@ public final class ImagePyramid {
       this.maxTextures = PZMath.max(this.maxTextures, required);
    }
 
-   public void endFrame() {
+   void endFrame() {
       for (ImagePyramid.PyramidTexture pyramidTexture : this.textures.values()) {
          if (pyramidTexture.z != this.maxZ && !pyramidTexture.requiredThisFrame && pyramidTexture.state == ImagePyramid.TextureState.Loading) {
             pyramidTexture.state = ImagePyramid.TextureState.Cancelled;
@@ -590,7 +615,7 @@ public final class ImagePyramid {
       }
    }
 
-   private ImagePyramid.PyramidTexture checkTextureCache(int x, int y, int z, String key) {
+   ImagePyramid.PyramidTexture checkTextureCache(int x, int y, int z, String key) {
       if (this.textures.size() < this.maxTextures) {
          ImagePyramid.PyramidTexture pyramidTexture = new ImagePyramid.PyramidTexture();
          pyramidTexture.x = x;
@@ -614,6 +639,10 @@ public final class ImagePyramid {
             if (pyramidTexture.z == this.maxZ) {
                required++;
             } else if (pyramidTexture.requiredThisFrame) {
+               if (!s_required.contains(pyramidTexture.key)) {
+                  boolean var9 = true;
+               }
+
                required++;
             } else if (oldest == null || oldest.requestNumber > pyramidTexture.requestNumber) {
                oldest = pyramidTexture;
@@ -631,6 +660,10 @@ public final class ImagePyramid {
             oldest.requiredThisFrame = true;
             oldest.state = ImagePyramid.TextureState.Init;
             this.textures.put(oldest.key, oldest);
+            if (!s_required.contains(oldest.key)) {
+               boolean var11 = true;
+            }
+
             this.pzoptPut(oldest); // pzopt: loops=B1640
             if (this.requestNumber >= maxRequestNumber) {
                this.resetRequestNumbers();
@@ -659,7 +692,7 @@ public final class ImagePyramid {
       }
    }
 
-   private void resetRequestNumbers() {
+   void resetRequestNumbers() {
       ArrayList<ImagePyramid.PyramidTexture> sorted = new ArrayList<>(this.textures.values());
       sorted.sort(Comparator.comparingInt(o -> o.requestNumber));
       this.requestNumber = 1;
@@ -684,6 +717,7 @@ public final class ImagePyramid {
             while ((line = br.readLine()) != null) {
                if (line.startsWith("VERSION=")) {
                   line = line.substring("VERSION=".length());
+                  int ss = PZMath.tryParseInt(line, -1);
                } else if (line.startsWith("bounds=")) {
                   line = line.substring("bounds=".length());
                   String[] ss = line.split(" ");
@@ -793,7 +827,7 @@ public final class ImagePyramid {
       if (this.pzoptTiles != null) this.pzoptTiles.clear(); // pzopt: loops=B1640
    }
 
-   private void checkQueue() {
+   void checkQueue() {
       for (ImagePyramid.FileTaskResult fileTaskResult = this.queueRender.poll(); fileTaskResult != null; fileTaskResult = this.queueRender.poll()) {
          ImageData imageData = fileTaskResult.imageData;
          ImagePyramid.PyramidTexture pyramidTexture = this.textures.get(fileTaskResult.key);
@@ -819,7 +853,7 @@ public final class ImagePyramid {
       }
    }
 
-   private void disposeImageData(ImageData imageData) {
+   void disposeImageData(ImageData imageData) {
       if (imageData != null) {
          imageData.dispose();
          DirectBufferAllocator.destroyDisposed();
@@ -852,7 +886,7 @@ public final class ImagePyramid {
       this.queueCalled.add(fileTask);
    }
 
-   private static final class FileTaskRequest {
+   static final class FileTaskRequest {
       ImagePyramid pyramid;
       String key;
       Path path;
@@ -864,7 +898,7 @@ public final class ImagePyramid {
       }
    }
 
-   private static final class FileTaskResult {
+   static final class FileTaskResult {
       String key;
       ImageData imageData;
 
@@ -874,7 +908,7 @@ public final class ImagePyramid {
       }
    }
 
-   private static final class ImageKeyXYZ {
+   static final class ImageKeyXYZ {
       final TIntObjectHashMap<ImagePyramid.ImageKeyYZ> yz = new TIntObjectHashMap<>();
 
       String get(int x, int y, int z) {
@@ -887,7 +921,7 @@ public final class ImagePyramid {
       }
    }
 
-   private static final class ImageKeyYZ {
+   static final class ImageKeyYZ {
       TIntObjectHashMap<String> z = new TIntObjectHashMap<>();
 
       String get(int x, int y, int z) {
@@ -901,14 +935,14 @@ public final class ImagePyramid {
    }
 
    public static final class PyramidTexture {
-      private int x;
-      private int y;
-      private int z;
-      private String key;
-      private int requestNumber;
-      private boolean requiredThisFrame;
-      private TextureID textureId;
-      private ImagePyramid.TextureState state = ImagePyramid.TextureState.Init;
+      int x;
+      int y;
+      int z;
+      String key;
+      int requestNumber;
+      boolean requiredThisFrame;
+      TextureID textureId;
+      ImagePyramid.TextureState state = ImagePyramid.TextureState.Init;
 
       public boolean isReady() {
          return this.state == ImagePyramid.TextureState.Ready;
@@ -917,21 +951,9 @@ public final class ImagePyramid {
       public TextureID getTextureID() {
          return this.textureId;
       }
-
-      public int getX() {
-         return this.x;
-      }
-
-      public int getY() {
-         return this.y;
-      }
-
-      public int getZ() {
-         return this.z;
-      }
    }
 
-   private enum TextureState {
+   enum TextureState {
       Init,
       Loading,
       Cancelled,

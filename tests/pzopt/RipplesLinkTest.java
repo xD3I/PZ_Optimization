@@ -19,7 +19,7 @@ public class RipplesLinkTest {
          System.out.println("RipplesLinkTest skipped (no /tmp/glslcheck)");
          return;
       }
-      File jar = new File(zombie.core.Core.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+      File jar = new File(zombie.core.Color.class.getProtectionDomain().getCodeSource().getLocation().toURI());
       Path shaders = jar.toPath().getParent().resolve("media/shaders");
       Path mesa = Path.of("/usr/share/glvnd/egl_vendor.d/50_mesa.json");
       int n = 0;

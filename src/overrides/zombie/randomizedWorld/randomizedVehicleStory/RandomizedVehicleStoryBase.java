@@ -101,10 +101,6 @@ public class RandomizedVehicleStoryBase extends RandomizedWorldBase {
 
       int roll = Rand.Next(0, chance);
       if (roll <= baseChance) {
-         if (zone.hasWaterSquare()) {
-            return false;
-         }
-
          initAllRVSMapChance(zone, chunk);
          RandomizedVehicleStoryBase rvs = getRandomStory();
          if (rvs == null) {
@@ -182,6 +178,20 @@ public class RandomizedVehicleStoryBase extends RandomizedWorldBase {
    } // pzopt: loops=E10
 
    public boolean isValid(Zone zone, IsoChunk chunk, boolean force) {
+      int x = zone.x;
+      int y = zone.y;
+      int x2 = zone.x + zone.w;
+      int y2 = zone.y + zone.h;
+
+      for (int xDel = x; xDel < x2; xDel++) {
+         for (int yDel = y; yDel < y2; yDel++) {
+            IsoGridSquare sq = IsoWorld.instance.getCell().getGridSquare(xDel, yDel, zone.z);
+            if (sq != null && sq.isWaterSquare()) {
+               return false;
+            }
+         }
+      }
+
       this.horizontalZone = false;
       this.zoneWidth = 0;
       this.debugLine = "";

@@ -228,7 +228,7 @@ import java.util.Properties;
  *   fileThreadsWait int          file pool width while the loader thread only waits for the file tasks (assetLock2, the
  *                            main thread idle too); back to fileThreads afterwards (default: cores)
  *   textureBufferMb int          decoded-texture bytes that may wait for the render thread before the decoders pause
- *                            (stock 64 since 42.23, 50 before; default = stock: 256 MB let ~200 MB of uploads pile up on the render thread and
+ *                            (stock 50, 64 since 42.23; default = stock: 256 MB let ~200 MB of uploads pile up on the render thread and
  *                            gave a 5 s frame a few seconds into the world, run load-s1-155507)
  *   parallelDepthMaps true/false  the 218 depth-map tilesets decode concurrently instead of one at a time under
  *                            one lock (default true)
@@ -605,9 +605,6 @@ public final class Config {
    public static final int DEV_TREE_PASS_ALTERNATE = integer("devTreePassAlternate", 500);
    public static final boolean FIRE_IGNITE_GUARD = bool("fireIgniteGuard", false); // a zombie on a burning square (or losing its fire lamp) is updated on the game thread, not in entityUpdateParallel's batch: SetOnFire touches the game's unsynchronised burning list, its sounds and the lamp list
    public static final int FIRE_LAMP_SHARE = Math.max(0, Math.min(4, integer("fireLampShare", 0))); // single player: burning characters share their lamps (pzopt.FireLamps): 0 = stock (one each), 1 = one per square (same picture), 2-4 = one within 1-3 squares (the light stands up to that far from the character; behaviour change)
-   public static final boolean DRIVE_TREE_CUTAWAY = bool("driveTreeCutaway", false); // 42.21: in a vehicle counts as aiming in FBORenderCell.isTranslucentTree (every tree in the cutaway square turns see-through); false (default, maintainer 2026-10-03) = 42.20's rule
-   public static final boolean DEV_XXL_VEHICLE_FADE = bool("devXxlVehicleFade", true); // dev A/B: false = no XXL tree fade while driving (pzopt.XxlTreeFade)
-   public static final boolean DEV_XXL_TREE_LOG = bool("devXxlTreeLog", false); // dev: every 10 s, how many XXL trees 42.21's cutaway rules made see-through (pzopt.XxlTreeFade)
    // default false since 2026-10-01: baked glass writes the window's depth into the chunk texture, so a zombie
    // standing outside a window was hidden behind its own pane (Workshop reports "zombies not visible at windows",
    // also glass doors); stock draws windows per frame with depth writes off. It measured no gain (runs windows-1)
@@ -903,7 +900,7 @@ public final class Config {
    public static final boolean DS_SCRIPT_NAMES = bool("dsScriptNames", false); // ds: full type -> script (ScriptBucketCollection) and clothing item -> item (ScriptManager) through a NameTable, one lookup in getScript
    public static final boolean DS_LOOKUP_MEMO = bool("dsLookupMemo", false); // ds: lookupMemo without its ConcurrentHashMaps and shared counters: lock-free flat tables; variant nocount keeps the maps and drops the counters
    public static final boolean DS_LISTENERS = bool("dsListeners", false); // ds: AnimationTrack calls a single listener directly, without the copied list
-   public static final boolean DS_SQUARE_OBJECTS = bool("dsSquareObjects", false); // ds: IsoObject.getObjectIndex scans by reference, EdgeFast reads the square s object list once
+   public static final boolean DS_SQUARE_OBJECTS = false; // Build 42.21: a square's objects are the game's PZArrayList, not an ArrayList, so there is nothing to gain; ds: IsoObject.getObjectIndex scans by reference, EdgeFast reads the square s object list once
    public static final boolean DS_CHUNK_SOUNDS = bool("dsChunkSounds", false); // ds: the dead-sound sweep leaves a chunk with an empty sound list before taking the lock
    public static final boolean DS_STATIC_NAMES = bool("dsStaticNames", false); // ds: bent fences by sprite name, translations, animal definitions: NameMap instead of HashMap
    public static final boolean DS_REPLAY = bool("dsReplay", false); // ds: the Lua event replay asks one flag a task instead of one list a task
@@ -1188,14 +1185,14 @@ public final class Config {
    public static final boolean DEV_OUTLINE_TIMING = bool("devOutlineTiming", false); // dev: occluded outlines, every 10 s the hidden mesh / atlas quad counts, the end pass's render-thread time and the frame time with it on / off
    public static final int DEV_OUTLINE_VIEW = integer("devOutlineView", 0); // dev: occluded outlines, 1 = paint the stencil codes instead of the contour (hidden red, seen zombie green, other characters blue)
    public static final int DEV_OUTLINE_ALTERNATE = integer("devOutlineAlternate", 0); // dev: ms; occluded outlines switch off and on every period (a within-run A/B, read with devOutlineTiming)
-   public static final String LOOPS = string("loops", "exact"); // loop pass (2026-12-17): the loop rewrites that are on, by item id ("none", "exact" = the 240 items compared with the old code without a difference, "all" = also the approximate X5, G17, E8 and the unreached G13, G15, or a list like "L6,L19,D1"; pzopt.LoopAb); alternated in a run through devGtAlternateKeys=loop:<id>
+   public static final String LOOPS = string("loops", "exact"); // loop pass (2026-12-17): the loop rewrites that are on, by item id ("none", "exact" = the 239 items compared with the old code without a difference, "all" = also the approximate X5, G17, E8 and the unreached G13, G15, or a list like "L6,L19,D1"; pzopt.LoopAb); alternated in a run through devGtAlternateKeys=loop:<id>
    /**
     * The conditions pass (2026-12-17, merge-all 2026-12-18): "off" or "checked" = the 120 ideas run in check mode without a difference
     * (pzoptagent.Settings.CHECKED). Applied by the Java agent at premain (pzoptagent.Branches, solo forms), which reads this key itself
     * from -Dpzopt.branches, pzopt.properties and the options file, under enabled and catZombiesEnabled, before this class exists: the
     * value here is for the menu and the settings line. -Dpzopt.branch (the dev modes) wins over it.
     */
-   public static final String BRANCHES = string("branches", "checked");
+   public static final String BRANCHES = "off"; // the conditions pass needs the Java agent, and the agent the signed jar of Build 42.22 and later
    public static final boolean DEV_LOOP_CHECK = bool("devLoopCheck", false); // dev: the loop rewrites with state of their own compute the old answer too; "loop check" console line and the run summary count the differences (pzopt.LoopCheck)
    public static final String DEV_LOOP_ACTION_KEYS = string("devLoopActionKeys", ""); // dev (2026-12-18): the loop items (ids as in loops, or "all") that the harness's ui_script=loopab switches off and on per repeated UI action instead of by time (pzopt.LoopActionAb, rows in pzopt-loopab.out, harness/loopab.py); "" = none, every item keeps its constant
    public static final boolean DEV_PROCESS_ITEMS = bool("devProcessItems", false); // dev: lengths, adds and compares of IsoCell.processItems / processWorldItems per frame, a line every 10 s (pzopt.ProcessCount)
@@ -1679,7 +1676,7 @@ public final class Config {
    public static final boolean DEV_GL_STATE_CHECK = bool("devGlStateCheck", false); // dev: also query the driver and count disagreements with the recorded program
    public static final boolean PROPERTY_SURFACE_NOALLOC = bool("propertySurfaceNoAlloc", true); // PropertyContainer.initSurface walks its entries without allocating a capturing lambda per call (C1 code, jitMode)
    public static final boolean CHUNK_MAP_FAST = bool("chunkMapFast", true); // IsoChunkMap.getGridSquareDirect without helper calls, calculateZExtentsForChunkMap over the grid width instead of length x length
-   public static final boolean SAVE_CELL_ASYNC = bool("saveCellAsync", true); // no effect since 42.21 (its requestSaveCell only queues the cell key, the MapCollisionData thread saves throttled); on 42.20 ZombiePopulationManager.requestSaveCell snapshots without saveLock (held by the MapCollisionData thread through each native cell write) and keeps one pending write per cell (a drive unloads dozens of chunks of the same cell)
+   public static final boolean SAVE_CELL_ASYNC = bool("saveCellAsync", true); // ZombiePopulationManager.requestSaveCell: the cell is snapshotted without saveLock and the writer thread saves it, one pending write per cell (42.21 and later queue and throttle the saves themselves)
    public static final boolean WORLD_SOUND_FAST = bool("worldSoundFast", true); // addSound walks only the loaded chunk grid; FishSchoolManager.addSoundNoise skips a repeat of an identical call in the same game minute (the house alarm adds its sound every frame)
    public static final boolean KEYBOARD_FRESH = bool("keyboardFresh", true); // GameKeyboard reads the keyboard poll it swaps in (stock: the previous one, a frame behind mouse and pad)
    public static final boolean PAD_FRESH = bool("padFresh", true); // 2026-10-24 (osk-lag): Input.updateGameThread takes the pad's button edges from the poll it swaps in (stock: the previous one, so every button (A, B, X, Y, bumpers, Back, Start, sticks' clicks, a button-mapped D-pad) acted a frame after the hat and the sticks)
@@ -1687,8 +1684,8 @@ public final class Config {
    public static final boolean OSK_FAST = bool("oskFast", true); // 2026-10-24 (osk-lag): the on-screen keyboard (pzopt_osk_fast.lua): a key highlight follows a pad move at once (stock fades it in over 100 ms, out over 200) and the cursor sits on the default key when it opens (stock: no key lit, row 1 column 1)
    public static final boolean INPUT_LATCH = bool("inputLatch", true); // the game thread gets a fresh event pump + input poll from the render thread right before its input swap (pzopt.InputLatch)
    public static final int INPUT_LATCH_WAIT_US = integer("inputLatchWaitUs", 1500); // longest the game thread waits for that poll
-   public static final boolean FOCUS_EVENTS = bool("focusEvents", false); // vid-client 2026-12-11 (pzopt.FocusEvents), X11 / XWayland only: the window's focus from GLFW's focus event plus a question every 500 ms, instead of XGetInputFocus, a round trip to the X server on the render thread every frame (10-44 us a frame, 5-66 frames over 0.5 ms a run)
-   public static final int DEV_FOCUS_EVENTS_MS = Math.max(0, integer("devFocusEventsMs", 0)); // dev: focusEvents alternated every this many ms of System.nanoTime (odd periods on), for an in-run A/B with devSwapProbe's focus column (harness/focusprobe.py)
+   public static final boolean FOCUS_EVENTS = false; // Build 42.20.4 follows the window's focus by a GLFW callback itself: nothing to save (42.21 asks the X server every frame)
+   public static final int DEV_FOCUS_EVENTS_MS = 0;
    public static final boolean FRAME_START_GATE = bool("frameStartGate", false); // the game thread waits for pipeline room before it reads input, not after building the frame
    public static final int GPU_MAX_FRAMES = integer("gpuMaxFrames", 0); // frames the render thread lets queue behind the GPU (GL fence after the swap), 0 = the driver's own limit
    public static final boolean CURSOR_LATCH = bool("cursorLatch", false); // the game-drawn cursor (lock cursor to window) moved to the newest pointer position right before the frame is drawn
@@ -1779,7 +1776,7 @@ public final class Config {
    public static final boolean DEV_ELECTRICITY_CHECK = bool("devElectricityCheck", false); // dev: count the stock 64-level walk in the same call (instrumented runs)
    public static final int FILE_INFLIGHT_LOAD = Math.max(FILE_INFLIGHT, integer("fileInflightLoad", 128));
    public static final int FILE_THREADS_WAIT = Math.max(1, integer("fileThreadsWait", Runtime.getRuntime().availableProcessors()));
-   public static final int TEXTURE_BUFFER_MB = Math.max(1, integer("textureBufferMb", 64));
+   public static final int TEXTURE_BUFFER_MB = Math.max(1, integer("textureBufferMb", 50));
    public static final boolean PARALLEL_DEPTH_MAPS = bool("parallelDepthMaps", true);
    public static final boolean LOADER_CPU_FIXES = bool("loaderCpuFixes", true);
    public static final boolean SCRIPT_PARSER_FAST = bool("scriptParserFast", true);
@@ -2091,7 +2088,7 @@ public final class Config {
     */
    public static final boolean VIS_CONE_FAST = bool("visConeFast", true);
    /** With visConeFast: the vision cone's wall shadows wholly behind nearer ones are not drawn (pzopt.VisCone.cull; the same coverage). */
-   public static final boolean VIS_CONE_CULL = bool("visConeCull", true);
+   public static final boolean VIS_CONE_CULL = false; // needs the shadow fan of Build 42.23 (a 42.21 wall shadow ends 70 squares behind its wall, so a farther wall's shadow is never wholly inside a nearer one's)
    /** With visConeFast: the blur sums in one compute pass that also lists the screen tiles a shadow covers; the screen pass draws only those (pzopt.VisCone). */
    public static final boolean VIS_CONE_TILES = bool("visConeTiles", true);
    /** The lighting thread parks to its next update instead of LWJGL's sleep + yield-spin (pzopt.LightingSync). */
@@ -2215,8 +2212,6 @@ public final class Config {
    public static final boolean STENCIL_MASK_PROGRAM = bool("stencilMaskProgram", true); // the game's default program bound right before IsoCell.drawStencilMask (pzopt.DefaultProgram): a raw-GL pass before it lost the tree cutaway mask (tree flicker 2026-10-25); A/B key
    public static final boolean DEV_STENCIL_PROBE = bool("devStencilProbe", false); // dev: the stencil at the cutaway centre at named points of the frame, logged every 2 s (pzopt.StencilProbe; stalls)
    public static final boolean DEV_REACH_CHECK = bool("devReachCheck", false); // dev: stock tree cutaway, plus occlusion queries round the inside passes of every see-through tree treeCutawayReach would keep baked (reachViolations must stay 0)
-   public static final boolean EDGE_TEST_FAST = bool("edgeTestFast", true); // IsoMovingObject.separate asks pzopt.EdgeFast instead of 42.21's lambda-based IsoGridSquare.isBlockedTo (same result)
-   public static final boolean DEV_EDGE_FAST_CHECK = bool("devEdgeFastCheck", false); // dev: every edgeTestFast call also asks the game's isBlockedTo and counts differences (console every 10 s)
    public static final boolean TREE_CUTAWAY_REACH = bool("treeCutawayReach", true); // a see-through tree whose sprite stays clear of the cutaway's marked ellipse stays in the bake (FBORenderCell, pzopt.CutawayMask)
    public static final int TREE_CUTAWAY_REACH_PX = integer("treeCutawayReachPx", 256); // treeCutawayReach: a tree leaves the bake this many pixels (tileScale 2) before its sprite box reaches the ellipse
    public static final boolean TREE_REBAKE_LAZY = bool("treeRebakeLazy", true); // 42.21 cutaway while driving: re-bake only when a tree leaves / rejoins the bake, rejoining deferred (FBORenderCell.checkTreeTranslucency)
@@ -3697,10 +3692,10 @@ public final class Config {
             "vrr", "off", "vrrCap", "false", "macGlCore", "false", "macPresent", "off", "inputLatch", "false", "keyboardFresh", "false",
             "reflexSleep", "false", "reflexBoost", "false", "reflexCapFps", "0", "vblankLock", "false", "gpuMaxFrames", "0",
             "frameStartGate", "false", "vsyncAdaptive", "false", "cursorLatch", "false", "aimHoldMs", "150",
-            "frameQueue", "false", "simRateHz", "0", "focusEvents", "false", "governor", "false"},
+            "frameQueue", "false", "simRateHz", "0", "governor", "false"},
          {"catDriveEnabled", "vehicleSmooth", "off", "driveCameraLate", "false", "driveLookSmooth", "false", "vehicleLightHold", "false", "cameraScreenPixels", "false",
             "physicsStepHz", "100", "physicsStepMode", "fixed", "wake", "false", "chunkHandoffDivisor", "0", "hotsaveStaged", "false",
-            "hotsaveIntervalSec", "0", "chunkGridWidth", "0", "driveTreeCutaway", "true", "treeRebakeLazy", "false", "treeCutawayReach", "false",
+            "hotsaveIntervalSec", "0", "chunkGridWidth", "0", "treeRebakeLazy", "false", "treeCutawayReach", "false",
             "handoffRecalcFast", "false", "propIdCache", "false", "slackWork", "false",
             "luaLoadStream", "false", "luaLoadPrefilter", "false", "luaLoadBatch", "false", "luaLoadNoopSkip", "false", "mapObjectsFast", "false",
             "handoffBudgetPct", "0", "handoffPreSplit", "false", "handoffMidSplit", "false", "handoffChunkRand", "false",
@@ -3719,7 +3714,7 @@ public final class Config {
             "lodBeyond", "false", "visSquareCull", "false", "visItemMinPx", "0", "visTreeCull", "0", "bakeAheadMs", "0",
             "exactFramebuffers", "false", "emptyLevelSkip", "false", "floorDecalsDry", "false"},
          {"catWeatherEnabled", "lightInfoChunkGate", "false", "lightInfoOncePerFrame", "false", "lightSwitchCheckFrames", "0",
-            "visBlurReduce", "false", "visConeFast", "false", "visConeCull", "false", "visConeTiles", "false", "lightingBudget", "0", "lightingRebakeMs", "0", "losLightPrefetch", "false", "cutawayFast", "false",
+            "visBlurReduce", "false", "visConeFast", "false", "visConeTiles", "false", "lightingBudget", "0", "lightingRebakeMs", "0", "losLightPrefetch", "false", "cutawayFast", "false",
             "roofHideDebounceFrames", "0", "cutawayRadius", "0", "cutawayVisitPrefilter", "false", "cutawayInvalidateChanged", "false",
             "gridStackInterval", "0", "occlusionSkipLightingOnly", "false", "visPolyAsync", "false", "translucentOrderCache", "false",
             "fogPass", "false", "weatherMaskIdleSkip", "false", "weatherFxScalePct", "100", "rainTiles", "false", "puddleCache", "false",
@@ -3730,7 +3725,7 @@ public final class Config {
             "separateParallel", "false", "skinTransformsPrecompute", "false", "skinPalettePrecompute", "false", "shadowPrep", "false",
             "aoContextParallel", "false", "playerLosFast", "false", "ecsLookupFast", "false", "actionConditionFast", "false",
             "zombieCullSortFast", "false", "vehicleCull", "false", "zombieSpotFast", "false", "zombieAtlasFast", "false", "separateFast", "false",
-            "edgeTestFast", "false", "sleepCheckMemo", "false", "stateParamMemo", "false", "actionGroupCache", "false", "boneIndexCache", "false",
+            "sleepCheckMemo", "false", "stateParamMemo", "false", "actionGroupCache", "false", "boneIndexCache", "false",
             "lazyPose", "false", "poolStatsBatched", "false", "actionSnapshotFilter", "false", "emitterParamSkip", "false",
             "profilerThreadMemo", "false", "zombieLodDynamic", "false", "zombieSimLodTiles", "0", "zombieCheckSpread", "0",
             "entityUpdateParallel", "false", "entityUpdatePipeline", "false", "emitterDefer", "false", "physicsDefer", "false",
@@ -3756,16 +3751,16 @@ public final class Config {
             "dsMatrixStacks", "false", "dsStreamPools", "false", "dsKeyframes", "false", "dsStateParams", "false", "dsTileProperties", "false",
             "dsSharedTextures", "false", "dsActionTags", "false", "dsActionEvents", "false", "dsAnimEvents", "false", "dsTracks", "false",
             "dsAnimNodes", "false", "dsSharedChunks", "false", "dsMetaRooms", "false", "dsModules", "false", "dsSeparateWalk", "false",
-            "dsScriptNames", "false", "dsLookupMemo", "false", "dsListeners", "false", "dsSquareObjects", "false", "dsChunkSounds", "false",
+            "dsScriptNames", "false", "dsLookupMemo", "false", "dsListeners", "false", "dsChunkSounds", "false",
             "dsStaticNames", "false", "dsReplay", "false", "dsBoneMaps", "false", "dsMoodles", "false", "dsRagdollSquares", "false",
             "dsSorts", "false", "dsSubModels", "false", "dsLampWalk", "false",
-            "loops", "none", "branches", "off"},
+            "loops", "none"},
          {"catLoadEnabled", "noLoadingScreen", "false", "resumeShot", "false", "centerFirstLoad", "false", "noLoadFade", "false",
             "noIntroWait", "false", "noClickToStart", "false", "aotCache", "false", "fmodAsync", "false", "preloadAnimSets", "false",
             "bootPump", "false", "earlyModels", "false", "luaPrecompile", "false", "animClipCache", "false", "packIndex", "false",
             "scriptParserFast", "false", "itemParamSwitch", "false", "earlyTilePacks", "false", "parallelDepthMaps", "false",
             "loaderCpuFixes", "false", "shaderCache", "false", "shaderWarmup", "false", "mipmapArrays", "false", "tileDefPreload", "false",
-            "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "64",
+            "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "50",
             "bootSpecsAsync", "false", "bootParseAsync", "false"},
          {"catUiEnabled", "uiRetained", "false", "uiRetainedChildren", "false", "uiTickStagger", "false", "uiLuaFast", "false",
             "hotsaveWarmup", "false", "mapStreetCache", "false", "mapStreetMemo", "false", "mapVisitedFast", "false", "mapCellFast", "false", "luaIndexCache", "false",

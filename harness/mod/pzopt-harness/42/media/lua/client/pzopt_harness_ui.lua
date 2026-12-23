@@ -116,8 +116,8 @@ end
 local S = {}
 
 local STEPS = {
-    { "inv_close", function() pressKey(KeybindId.TOGGLE_INVENTORY) end },
-    { "inv_open", function() pressKey(KeybindId.TOGGLE_INVENTORY) end },
+    { "inv_close", function() pressKey("Toggle Inventory") end },
+    { "inv_open", function() pressKey("Toggle Inventory") end },
     { "container_bag", function()
         local page = getPlayerInventory(0)
         for _, b in ipairs(page.backpacks) do
@@ -166,19 +166,19 @@ local STEPS = {
         S.menu = ISWorldObjectContextMenu.createMenu(0, worldObjects(getPlayer()), getCore():getScreenWidth() / 2, getCore():getScreenHeight() / 2)
     end },
     { "ctx_world_close", function() if S.menu then S.menu:closeAll(); S.menu = nil end end },
-    { "craft_open", function() pressKey(KeybindId.CRAFTING_UI) end },
-    { "craft_close", function() pressKey(KeybindId.CRAFTING_UI) end },
+    { "craft_open", function() pressKey("Crafting UI") end },
+    { "craft_close", function() pressKey("Crafting UI") end },
     -- the building key is unbound by default: the calls its handler (xpUpdate.displayCharacterInfo) makes
     { "build_open", function() ISEntityUI.OpenBuildWindow(getPlayer()) end },
     { "build_close", function()
         local w = ISEntityUI.GetWindowInstance(0, "BuildWindow")
         if w then w:close(); w:removeFromUIManager() end
     end },
-    { "health_open", function() pressKey(KeybindId.TOGGLE_HEALTH_PANEL) end },
-    { "health_close", function() pressKey(KeybindId.TOGGLE_HEALTH_PANEL) end },
-    { "skills_open", function() pressKey(KeybindId.TOGGLE_SKILL_PANEL) end },
-    { "skills_close", function() pressKey(KeybindId.TOGGLE_SKILL_PANEL) end },
-    { "map_open", function() pressKey(KeybindId.MAP) end,
+    { "health_open", function() pressKey("Toggle Health Panel") end },
+    { "health_close", function() pressKey("Toggle Health Panel") end },
+    { "skills_open", function() pressKey("Toggle Skill Panel") end },
+    { "skills_close", function() pressKey("Toggle Skill Panel") end },
+    { "map_open", function() pressKey("Map") end,
         waitFor = function() return ISWorldMap_instance and ISWorldMap_instance:isVisible() end, waitName = "map_shown" },
     { "map_close", function() if ISWorldMap_instance and ISWorldMap_instance:isVisible() then ISWorldMap_instance:close() end end },
     { "pause_open", function() ToggleEscapeMenu(escapeKey()) end },
@@ -215,7 +215,7 @@ local SCENES = {
         end },
     { "scene_hud2", function() getPerformance():pzoptUiMouseOff(); hideInventory(true) end },
     { "scene_craft", function() ISEntityUI.OpenHandcraftWindow(getPlayer(), nil) end },
-    { "scene_map", function() closeCraft(); pressKey(KeybindId.MAP) end },
+    { "scene_map", function() closeCraft(); pressKey("Map") end },
     { "scene_end", function() if ISWorldMap_instance and ISWorldMap_instance:isVisible() then ISWorldMap_instance:close() end end },
 }
 
@@ -341,13 +341,13 @@ local LATENCY = {
             sweepRect(t, x + 10, y + 60, ww * 0.35, h - 80, 300)
         end,
         stop = function() closeCraft() end },
-    { "lat_skills_xp", function() park(); pressKey(KeybindId.TOGGLE_SKILL_PANEL); S.n = 0 end,
+    { "lat_skills_xp", function() park(); pressKey("Toggle Skill Panel"); S.n = 0 end,
         tick = function(t)
             local k = math.floor(t / 0.4)
             if k ~= S.n then S.n = k; pcall(function() getPlayer():getXp():AddXP(Perks.Fitness, 3) end) end
         end,
-        stop = function() pressKey(KeybindId.TOGGLE_SKILL_PANEL) end },
-    { "lat_map_pan", function() park(); pressKey(KeybindId.MAP); S.phase = nil end,
+        stop = function() pressKey("Toggle Skill Panel") end },
+    { "lat_map_pan", function() park(); pressKey("Map"); S.phase = nil end,
         tick = function(t)
             if not (ISWorldMap_instance and ISWorldMap_instance:isVisible()) or t < 1.6 then return end
             local cx, cy = getCore():getScreenWidth() / 2, getCore():getScreenHeight() / 2

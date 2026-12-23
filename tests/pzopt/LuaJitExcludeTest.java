@@ -1,7 +1,6 @@
 package pzopt;
 
 import se.krka.kahlua.luaj.compiler.LuaCompiler;
-import se.krka.kahlua.vm.ChunkOrigin;
 import se.krka.kahlua.vm.KahluaThread;
 import se.krka.kahlua.vm.LuaCallFrame;
 import se.krka.kahlua.vm.LuaClosure;
@@ -17,6 +16,23 @@ import se.krka.kahlua.vm.Prototype;
  */
 public class LuaJitExcludeTest {
    static final String SRC = "local t = {} ; function F(n) local s = 0 for i = 1, n do s = s + i * 2 end t[n] = s return s end ; return F";
+
+   private static final java.nio.file.Path MODS = tempDir();
+
+   private static java.nio.file.Path tempDir() {
+      try {
+         java.nio.file.Path d = java.nio.file.Files.createTempDirectory("pzopt-excl");
+         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try (var s = java.nio.file.Files.walk(d)) {
+               s.sorted(java.util.Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+            } catch (java.io.IOException ignored) {
+            }
+         }));
+         return d;
+      } catch (java.io.IOException e) {
+         throw new java.io.UncheckedIOException(e);
+      }
+   }
 
    public static void main(String[] args) throws Exception {
       System.setProperty("pzopt.luaJit", "true");
@@ -121,7 +137,16 @@ public class LuaJitExcludeTest {
    }
 
    static LuaClosure load(LuaVm vm, String file, String mod) throws Exception {
-      return LuaCompiler.loadstring(SRC, file, vm.env, new ChunkOrigin(file, file, mod));
+      // Build 42.21 keeps the file alone (FuncState.currentfullFile -> Prototype.filename); the mod is its folder's mod.info
+      if (mod != null) {
+         java.nio.file.Path root = MODS.resolve("mods/" + mod + "/42");
+         java.nio.file.Files.createDirectories(root);
+         java.nio.file.Files.writeString(root.resolve("mod.info"), "name=x\nid=" + mod + "\n");
+         file = MODS + file.substring(file.indexOf("/mods/"));
+      }
+      org.luaj.kahluafork.compiler.FuncState.currentFile = file.substring(file.lastIndexOf('/') + 1);
+      org.luaj.kahluafork.compiler.FuncState.currentfullFile = file;
+      return LuaCompiler.loadstring(SRC, file, vm.env);
    }
 
    static Prototype proto(LuaVm vm, String file, String mod) throws Exception {

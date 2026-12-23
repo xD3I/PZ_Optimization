@@ -334,34 +334,22 @@ public final class IsoMetaChunk {
       return null;
    }
 
-   public void getBuildingsIntersecting(int x, int y, int w, int h, boolean includeEmptyOutside, ArrayList<BuildingDef> result) {
+   public void getBuildingsIntersecting(int x, int y, int w, int h, ArrayList<BuildingDef> result) {
       for (int i = 0; i < this.roomsSize; i++) {
          RoomDef roomDef = this.rooms[i];
-         if ((includeEmptyOutside || !roomDef.isEmptyOutside() || roomDef.getBuilding().getRooms().isEmpty())
-            && !result.contains(roomDef.building)
-            && roomDef.intersects(x, y, w, h)) {
+         if ((!roomDef.isEmptyOutside() || roomDef.getBuilding().getRooms().isEmpty()) && !result.contains(roomDef.building) && roomDef.intersects(x, y, w, h)) {
             result.add(roomDef.building);
          }
       }
    }
 
-   public void getBuildingsIntersecting(int x, int y, int w, int h, ArrayList<BuildingDef> result) {
-      this.getBuildingsIntersecting(x, y, w, h, false, result);
-   }
-
-   public void getRoomsIntersecting(int x, int y, int w, int h, boolean includeEmptyOutside, ArrayList<RoomDef> result) {
+   public void getRoomsIntersecting(int x, int y, int w, int h, ArrayList<RoomDef> result) {
       for (int i = 0; i < this.roomsSize; i++) {
          RoomDef roomDef = this.rooms[i];
-         if ((includeEmptyOutside || !roomDef.isEmptyOutside() || roomDef.getBuilding().getRooms().isEmpty())
-            && !result.contains(roomDef)
-            && roomDef.intersects(x, y, w, h)) {
+         if ((!roomDef.isEmptyOutside() || roomDef.getBuilding().getRooms().isEmpty()) && !result.contains(roomDef) && roomDef.intersects(x, y, w, h)) {
             result.add(roomDef);
          }
       }
-   }
-
-   public void getRoomsIntersecting(int x, int y, int w, int h, ArrayList<RoomDef> result) {
-      this.getRoomsIntersecting(x, y, w, h, false, result);
    }
 
    public void Dispose() {
@@ -373,20 +361,5 @@ public final class IsoMetaChunk {
          Arrays.fill(this.zones, null);
       }
    }
-
-   public RoomDef pzoptBr467p_getRoomAt(int x, int y, int z) { // pzopt: B467, the level and the rectangles before the text comparison
-      RoomDef nonUserDefined = null; // pzopt
-      RoomDef[] rooms = this.rooms; // pzopt
-      for (int i = this.roomsSize - 1; i >= 0; i--) { // pzopt
-         RoomDef room = rooms[i]; // pzopt
-         if (room.level == z && (nonUserDefined == null || room.userDefined) && room.contains(x, y) && !room.isEmptyOutside()) { // pzopt
-            if (room.userDefined) { // pzopt
-               return room; // pzopt
-            } // pzopt
-            nonUserDefined = room; // pzopt
-         } // pzopt
-      } // pzopt
-      return nonUserDefined; // pzopt
-   } // pzopt
 
 }

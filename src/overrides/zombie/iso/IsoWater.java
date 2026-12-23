@@ -303,9 +303,11 @@ public final class IsoWater {
    }
 
    public void FBOStart() {
+      int nPlayer = IsoCamera.frameState.playerIndex;
    }
 
    public void FBOEnd() {
+      int nPlayer = IsoCamera.frameState.playerIndex;
    }
 
    private static final class RenderData {
@@ -426,17 +428,5 @@ public final class IsoWater {
    }
 
    private static volatile IsoWater pzoptBr446; // pzopt: B446, the one instance once it is made
-
-   public static IsoWater pzoptBr446p_getInstance() { // pzopt: B446, no lock after the first question
-      IsoWater w = pzoptBr446; // pzopt
-      if (w == null) { // pzopt
-         pzoptBr446 = w = pzoptStock_getInstance(); // pzopt
-      } // pzopt
-      return w; // pzopt
-   } // pzopt
-
-   public static synchronized IsoWater pzoptStock_getInstance() { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
 
 }

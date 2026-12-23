@@ -22,6 +22,7 @@ import zombie.core.skinnedmodel.HelperFunctions;
 import zombie.core.skinnedmodel.animation.AnimationClip;
 import zombie.core.skinnedmodel.animation.Keyframe;
 import zombie.core.skinnedmodel.model.SkinningData;
+import zombie.core.skinnedmodel.model.jassimp.JAssImpImporter.LoadMode;
 import zombie.debug.DebugType;
 import zombie.util.StringUtils;
 import zombie.util.list.PZArrayUtil;
@@ -53,6 +54,7 @@ public final class ImportedSkeleton {
 
    private void processAiScene(ImportedSkeletonParams params) {
       AiScene scene = params.scene;
+      LoadMode mode = params.mode;
       SkinningData skinnedTo = params.skinnedTo;
       float animBonesScaleModifier = params.animBonesScaleModifier;
       Quaternion animBonesRotateModifier = params.animBonesRotateModifier;

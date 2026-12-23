@@ -273,14 +273,16 @@ public final class AlarmClock extends InventoryItem implements IAlarmClock {
       this.alarmSet = alarmSet;
       this.ringSound = -1L;
       if (alarmSet) {
-         this.addToProcessItems();
+         IsoWorld.instance.currentCell.addToProcessItems(this);
          IsoWorldInventoryObject worldInvObj = this.getWorldItem();
          if (worldInvObj != null && worldInvObj.getSquare() != null) {
             IsoCell cell = IsoWorld.instance.getCell();
-            cell.addToProcessWorldItems(worldInvObj);
+            if (!cell.getProcessWorldItems().contains(worldInvObj)) {
+               cell.getProcessWorldItems().add(worldInvObj);
+            }
          }
       } else {
-         this.removeFromProcessItems();
+         IsoWorld.instance.currentCell.addToProcessItemsRemove(this);
       }
    }
 
@@ -328,7 +330,7 @@ public final class AlarmClock extends InventoryItem implements IAlarmClock {
    }
 
    public void syncAlarmClock_Player(IsoPlayer player) {
-      if (GameClient.client && player != null && player.isLocalPlayer()) {
+      if (GameClient.client) {
          INetworkPacket.send(PacketType.SyncPlayerAlarmClock, player, this.id, false, this.alarmHour, this.alarmMinutes, this.alarmSet, this.forceDontRing);
       } else if (GameServer.server) {
          IsoPlayer ownerPlayer = this.getOwnerPlayer(this.container);

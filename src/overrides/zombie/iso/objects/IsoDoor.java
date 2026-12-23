@@ -3,7 +3,6 @@ package zombie.iso.objects;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Consumer;
 import org.joml.Matrix4f;
 import se.krka.kahlua.vm.KahluaTable;
@@ -24,6 +23,7 @@ import zombie.characters.ThumpDamageRender;
 import zombie.characters.animals.IsoAnimal;
 import zombie.characters.skills.PerkFactory.Perks;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.Translator;
 import zombie.core.math.PZMath;
 import zombie.core.network.ByteBufferReader;
@@ -34,6 +34,7 @@ import zombie.core.properties.IsoPropertyType;
 import zombie.core.properties.PropertyContainer;
 import zombie.core.raknet.UdpConnection;
 import zombie.core.random.Rand;
+import zombie.core.skinnedmodel.animation.AnimationPlayer;
 import zombie.core.skinnedmodel.model.IsoObjectAnimations;
 import zombie.core.skinnedmodel.model.IsoObjectModelDrawer;
 import zombie.core.skinnedmodel.model.IsoObjectModelDrawer.RenderStatus;
@@ -78,25 +79,14 @@ import zombie.network.ServerMap;
 import zombie.network.PacketTypes.PacketType;
 import zombie.network.fields.NetObject;
 import zombie.pathfind.PolygonalMap2;
-import zombie.scripting.entity.GameEntityScript;
-import zombie.scripting.objects.CharacterTrait;
-import zombie.scripting.objects.EntityKey;
 import zombie.scripting.objects.SoundKey;
 import zombie.util.StringUtils;
 import zombie.util.Type;
 import zombie.vehicles.BaseVehicle;
 
 @UsedFromLua
-public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHasHealth, ILockableDoor, IForceableDoor, ICurtain {
-   public static final int BREAK_SOUND_RADIUS_ZOMBIE_SERVER = 70;
-   public static final int BREAK_SOUND_RADIUS_PLAYER_SERVER = 20;
-   public static final int BREAK_SOUND_RADIUS_ZOMBIE = 10;
-   public static final int BREAK_SOUND_RADIUS_PLAYER = 20;
-   public static final int BREAK_SOUND_ZOMBIE_IGNORE_RADIUS = 4;
-   public static final int BREAK_SOUND_PLAYER_IGNORE_RADIUS = 0;
-   public static final int FORCING_TOOL_DAMAGE_SAVE = 50;
-   public static final float GARAGE_DOOR_CROWBAR_DAMAGE_CHECK_MODIFIER = 3.0F;
-   public static final float NORMAL_DOOR_CROWBAR_DAMAGE_CHECK_MODIFIER = 3.0F;
+public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHasHealth, ILockableDoor, ICurtain {
+   public static final int BREAK_SOUND_RADIUS = 70;
    public int health = 500;
    public boolean lockedByKey;
    private boolean haveKey;
@@ -118,14 +108,6 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
    private short lastPlayerOnlineId = -1;
    private boolean wasTryingToggleLockedDoor;
    private boolean wasTryingToggleBarricadedDoor;
-   private static final String METAL_STRING = "Metal";
-   private static final int BASE_FORCE_BONUS = 0;
-   private static final int BURGLAR_FORCE_BONUS = 20;
-   private static final int VERY_STRONG_DOOR_FORCE_MODIFIER = -30;
-   private static final int STRONG_DOOR_FORCE_MODIFIER = -15;
-   private static final int WEAK_DOOR_FORCE_MODIFIER = 15;
-   private static final int VERY_WEAK_DOOR_FORCE_MODIFIER = 30;
-   private static final String BREAK_SOUND = "Break";
    private static final ColorInfo stCol = new ColorInfo();
    KahluaTable table;
    public static final Vector2 tempo = new Vector2();
@@ -157,22 +139,12 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
       return "Door";
    }
 
-   @Override
    public boolean isOpen() {
       return this.open;
    }
 
-   @Override
    public void setOpen(boolean open) {
       this.open = open;
-   }
-
-   public boolean isBlocked() {
-      return !this.isOpen() || this.isBarricaded();
-   }
-
-   public boolean isBlocked(GridSquareEdgeFacingDirection facingDirection) {
-      return this.getGridSquareEdgeFacingDirection() == facingDirection && this.isBlocked();
    }
 
    @Override
@@ -222,7 +194,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
       } else {
          this.initCurtainSprites();
          this.initCurtainColor();
-         if (this.getSpriteModel() != null) {
+         if (PerformanceSettings.fboRenderChunk && this.getSpriteModel() != null) {
             this.renderCurtainModel(this.isCurtainOpen() ? this.curtainNopen : this.curtainN, this.getX() + 0.5F, this.getY() + 0.5F, this.getZ(), curtainColor);
             super.render(x, y, z, col, bDoAttached, bWallLightingPass, shader);
          } else {
@@ -268,7 +240,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
          default -> 0.0F;
       };
       curtainSq.interpolateLight(curtainColor, interpX, interpY);
-      curtainColor.a = FBORenderCell.instance.calculateWindowTargetAlpha(IsoCamera.frameState.playerIndex, this, this.getOppositeSquare(), this.isNorth());
+      curtainColor.a = FBORenderCell.instance.calculateWindowTargetAlpha(IsoCamera.frameState.playerIndex, this, this.getOppositeSquare(), this.getNorth());
       return curtainColor;
    }
 
@@ -303,34 +275,230 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
    }
 
    private void prerender(float x, float y, float z, ColorInfo col, boolean bDoAttached, boolean bWallLightingPass, IsoDirections edge) {
-      switch (edge) {
-         case N:
-            this.prerender2xN(x, y, z, col, bDoAttached, bWallLightingPass, null);
-            break;
-         case S:
-            this.prerender2xS(x, y, z, col, bDoAttached, bWallLightingPass, null);
-            break;
-         case W:
-            this.prerender2xW(x, y, z, col, bDoAttached, bWallLightingPass, null);
-            break;
-         case E:
-            this.prerender2xE(x, y, z, col, bDoAttached, bWallLightingPass, null);
+      if (Core.tileScale == 1) {
+         switch (edge) {
+            case N:
+               this.prerender1xN(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case S:
+               this.prerender1xS(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case W:
+               this.prerender1xW(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case E:
+               this.prerender1xE(x, y, z, col, bDoAttached, bWallLightingPass, null);
+         }
+      } else {
+         switch (edge) {
+            case N:
+               this.prerender2xN(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case S:
+               this.prerender2xS(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case W:
+               this.prerender2xW(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case E:
+               this.prerender2xE(x, y, z, col, bDoAttached, bWallLightingPass, null);
+         }
       }
    }
 
    private void postrender(float x, float y, float z, ColorInfo col, boolean bDoAttached, boolean bWallLightingPass, IsoDirections edge) {
-      switch (edge) {
-         case N:
-            this.postrender2xN(x, y, z, col, bDoAttached, bWallLightingPass, null);
-            break;
-         case S:
-            this.postrender2xS(x, y, z, col, bDoAttached, bWallLightingPass, null);
-            break;
-         case W:
-            this.postrender2xW(x, y, z, col, bDoAttached, bWallLightingPass, null);
-            break;
-         case E:
-            this.postrender2xE(x, y, z, col, bDoAttached, bWallLightingPass, null);
+      if (Core.tileScale == 1) {
+         switch (edge) {
+            case N:
+               this.postrender1xN(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case S:
+               this.postrender1xS(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case W:
+               this.postrender1xW(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case E:
+               this.postrender1xE(x, y, z, col, bDoAttached, bWallLightingPass, null);
+         }
+      } else {
+         switch (edge) {
+            case N:
+               this.postrender2xN(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case S:
+               this.postrender2xS(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case W:
+               this.postrender2xW(x, y, z, col, bDoAttached, bWallLightingPass, null);
+               break;
+            case E:
+               this.postrender2xE(x, y, z, col, bDoAttached, bWallLightingPass, null);
+         }
+      }
+   }
+
+   private void prerender1xN(float x, float y, float z, ColorInfo info, boolean bDoAttached, boolean bWallLightingPass, Shader shader) {
+      if (this.curtainInside) {
+         if (!this.north && this.isOpen()) {
+            (this.curtainOpen ? this.curtainSopen : this.curtainS)
+               .render(null, x, y - 1.0F, z, this.getForwardIsoDirection(), this.offsetX + 3.0F, this.offsetY + (this.curtainOpen ? -14 : -14), info, true);
+         }
+      } else if (this.north && !this.isOpen()) {
+         (this.curtainOpen ? this.curtainSopen : this.curtainS)
+            .render(null, x, y - 1.0F, z, this.getForwardIsoDirection(), this.offsetX - 1.0F - 1.0F, this.offsetY + -15.0F, info, true);
+      }
+   }
+
+   private void postrender1xN(float x, float y, float z, ColorInfo info, boolean bDoAttached, boolean bWallLightingPass, Shader shader) {
+      if (this.curtainInside) {
+         if (this.north && !this.isOpen()) {
+            (this.curtainOpen ? this.curtainNopen : this.curtainN)
+               .render(null, x, y, z, this.getForwardIsoDirection(), this.offsetX - 10.0F - 1.0F, this.offsetY + -10.0F, info, true);
+         }
+      } else if (!this.north && this.isOpen()) {
+         (this.curtainOpen ? this.curtainNopen : this.curtainN)
+            .render(null, x, y, z, this.getForwardIsoDirection(), this.offsetX - 4.0F, this.offsetY + (this.curtainOpen ? -10 : -10), info, true);
+      }
+   }
+
+   private void prerender1xS(float x, float y, float z, ColorInfo info, boolean bDoAttached, boolean bWallLightingPass, Shader shader) {
+      assert !this.north && this.isOpen();
+      if (!this.curtainInside) {
+         (this.curtainOpen ? this.curtainSopen : this.curtainS)
+            .render(
+               null,
+               x,
+               y,
+               z,
+               this.getForwardIsoDirection(),
+               this.offsetX + (this.curtainOpen ? -14 : -14) / 2,
+               this.offsetY + (this.curtainOpen ? -16 : -16) / 2,
+               info,
+               true
+            );
+      }
+   }
+
+   private void postrender1xS(float x, float y, float z, ColorInfo info, boolean bDoAttached, boolean bWallLightingPass, Shader shader) {
+      assert !this.north && this.isOpen();
+      if (this.curtainInside) {
+         (this.curtainOpen ? this.curtainNopen : this.curtainN)
+            .render(
+               null,
+               x,
+               y + 1.0F,
+               z,
+               this.getForwardIsoDirection(),
+               this.offsetX + (this.curtainOpen ? -28 : -28) / 2,
+               this.offsetY + (this.curtainOpen ? -8 : -8) / 2,
+               info,
+               true
+            );
+      }
+   }
+
+   private void prerender1xW(float x, float y, float z, ColorInfo info, boolean bDoAttached, boolean bWallLightingPass, Shader shader) {
+      if (this.curtainInside) {
+         if (this.north && this.isOpen()) {
+            (this.curtainOpen ? this.curtainEopen : this.curtainE)
+               .render(
+                  null,
+                  x - 1.0F,
+                  y,
+                  z,
+                  this.getForwardIsoDirection(),
+                  this.offsetX + (this.curtainOpen ? -16 : -18),
+                  this.offsetY + (this.curtainOpen ? -14 : -15),
+                  info,
+                  true
+               );
+         }
+
+         if (!this.north && this.isOpen()) {
+            (this.curtainOpen ? this.curtainSopen : this.curtainS)
+               .render(null, x, y - 1.0F, z, this.getForwardIsoDirection(), this.offsetX + 3.0F, this.offsetY + (this.curtainOpen ? -14 : -14), info, true);
+         }
+      } else {
+         if (this.north && !this.isOpen()) {
+            (this.curtainOpen ? this.curtainSopen : this.curtainS)
+               .render(null, x, y - 1.0F, z, this.getForwardIsoDirection(), this.offsetX - 1.0F - 1.0F, this.offsetY + -15.0F, info, true);
+         }
+
+         if (!this.north && !this.isOpen()) {
+            (this.curtainOpen ? this.curtainEopen : this.curtainE)
+               .render(
+                  null,
+                  x - 1.0F,
+                  y,
+                  z,
+                  this.getForwardIsoDirection(),
+                  this.offsetX + (this.curtainOpen ? -12 : -14),
+                  this.offsetY + (this.curtainOpen ? -14 : -15),
+                  info,
+                  true
+               );
+         }
+      }
+   }
+
+   private void postrender1xW(float x, float y, float z, ColorInfo info, boolean bDoAttached, boolean bWallLightingPass, Shader shader) {
+      if (this.curtainInside) {
+         if (this.north && !this.isOpen()) {
+            (this.curtainOpen ? this.curtainNopen : this.curtainN)
+               .render(null, x, y, z, this.getForwardIsoDirection(), this.offsetX - 10.0F - 1.0F, this.offsetY + -10.0F, info, true);
+         }
+
+         if (!this.north && !this.isOpen()) {
+            (this.curtainOpen ? this.curtainWopen : this.curtainW)
+               .render(null, x, y, z, this.getForwardIsoDirection(), this.offsetX - 2.0F - 1.0F, this.offsetY + -10.0F, info, true);
+         }
+      } else {
+         if (this.north && this.isOpen()) {
+            (this.curtainOpen ? this.curtainWopen : this.curtainW)
+               .render(null, x, y, z, this.getForwardIsoDirection(), this.offsetX - 9.0F, this.offsetY + -10.0F, info, true);
+         }
+
+         if (!this.north && this.isOpen()) {
+            (this.curtainOpen ? this.curtainNopen : this.curtainN)
+               .render(null, x, y, z, this.getForwardIsoDirection(), this.offsetX - 4.0F, this.offsetY + (this.curtainOpen ? -10 : -10), info, true);
+         }
+      }
+   }
+
+   private void prerender1xE(float x, float y, float z, ColorInfo info, boolean bDoAttached, boolean bWallLightingPass, Shader shader) {
+      assert this.north && this.isOpen();
+      if (!this.curtainInside) {
+         (this.curtainOpen ? this.curtainEopen : this.curtainE)
+            .render(
+               null,
+               x,
+               y,
+               z,
+               this.getForwardIsoDirection(),
+               this.offsetX + (this.curtainOpen ? -13 : -18) / 2,
+               this.offsetY + (this.curtainOpen ? -15 : -18) / 2,
+               info,
+               true
+            );
+      }
+   }
+
+   private void postrender1xE(float x, float y, float z, ColorInfo info, boolean bDoAttached, boolean bWallLightingPass, Shader shader) {
+      assert this.north && this.isOpen();
+      if (this.curtainInside) {
+         (this.curtainOpen ? this.curtainWopen : this.curtainW)
+            .render(
+               null,
+               x + 1.0F,
+               y,
+               z,
+               this.getForwardIsoDirection(),
+               this.offsetX + (this.curtainOpen ? 0 : 0),
+               this.offsetY + (this.curtainOpen ? 0 : 0),
+               info,
+               true
+            );
       }
    }
 
@@ -483,6 +651,10 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
    }
 
    private boolean renderCurtainModel(IsoSpriteInstance spriteInstance, float x, float y, float z, ColorInfo col) {
+      if (!PerformanceSettings.fboRenderChunk) {
+         return false;
+      }
+
       SpriteModel spriteModel = spriteInstance.getParentSprite().spriteModel;
       if (spriteModel == null) {
          return false;
@@ -545,6 +717,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
          y += edge.dy() * -0.07F;
       }
 
+      AnimationPlayer animationPlayer = IsoObjectAnimations.getInstance().getAnimationPlayer(this);
       float oldScale = spriteModel.scale;
       spriteModel.scale = 1.5F;
       String attachmentName = this.curtainInside ? "curtain1" : "curtain2";
@@ -571,7 +744,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
       BaseVehicle.releaseMatrix4f(xfrm);
       spriteModel.scale = oldScale;
       colOrig.a = a;
-      if (renderStatus == RenderStatus.Loading && FBORenderChunkManager.instance.isCaching()) {
+      if (renderStatus == RenderStatus.Loading && PerformanceSettings.fboRenderChunk && FBORenderChunkManager.instance.isCaching()) {
          FBORenderCell.instance.handleDelayedLoading(this);
          return true;
       } else {
@@ -1015,6 +1188,10 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
                }
             }
 
+            if (Core.gameMode.equals("LastStand")) {
+               this.Damage(1 * mult);
+            }
+
             WorldSoundManager.instance.addSound(thumper, this.square.getX(), this.square.getY(), this.square.getZ(), 20, 20, true, 4.0F, 15.0F);
             this.setRenderEffect(RenderEffectType.Hit_Door, true);
             if (DebugOptions.instance.zombieRenderThump.getValue()) {
@@ -1023,7 +1200,28 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
          }
 
          if (this.health <= 0) {
-            this.destroy(thumper instanceof IsoGameCharacter owner ? owner : null);
+            if (this.getSquare().getBuilding() != null) {
+               this.getSquare().getBuilding().forceAwake();
+            }
+
+            this.playDoorSound(((IsoGameCharacter)thumper).getEmitter(), "Break");
+            if (GameServer.server) {
+               GameServer.PlayWorldSoundServer(
+                  (IsoGameCharacter)thumper, this.getSoundPrefix() + "Break", false, thumper.getCurrentSquare(), 0.2F, 70.0F, 1.1F, true
+               );
+            }
+
+            WorldSoundManager.instance.addSound(null, this.square.getX(), this.square.getY(), this.square.getZ(), 10, 20, true, 4.0F, 15.0F);
+            thumper.setThumpTarget(null);
+            if (destroyDoubleDoor(this)) {
+               return;
+            }
+
+            if (destroyGarageDoor(this)) {
+               return;
+            }
+
+            this.destroy();
          }
       }
    }
@@ -1144,45 +1342,27 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
                      WorldSoundManager.instance.addSound(owner, this.square.getX(), this.square.getY(), this.square.getZ(), 20, 20, false, 0.0F, 15.0F);
                      if (!this.IsStrengthenedByPushedItems() && this.health <= 0
                         || this.IsStrengthenedByPushedItems() && this.health <= -this.pushedMaxStrength) {
-                        this.destroy(owner);
+                        this.playDoorSound(owner.getEmitter(), "Break");
+                        if (GameServer.server) {
+                           GameServer.PlayWorldSoundServer(owner, "BreakDoor", false, this.getSquare(), 0.2F, 20.0F, 1.1F, true);
+                        }
+
+                        WorldSoundManager.instance.addSound(owner, this.square.getX(), this.square.getY(), this.square.getZ(), 20, 20, false, 0.0F, 15.0F);
+                        if (destroyDoubleDoor(this)) {
+                           return;
+                        }
+
+                        if (destroyGarageDoor(this)) {
+                           return;
+                        }
+
+                        this.destroy();
+                        LuaEventManager.triggerEvent("OnContainerUpdate");
                      }
                   }
                }
             }
          }
-      }
-   }
-
-   public void damageCheck(IsoGameCharacter owner) {
-      if (this.health <= 0) {
-         this.destroy(owner);
-      }
-   }
-
-   public void destroy(IsoGameCharacter owner) {
-      if (owner != null) {
-         boolean bZombie = owner instanceof IsoZombie;
-         if (bZombie && this.getSquare().getBuilding() != null) {
-            this.getSquare().getBuilding().forceAwake();
-         }
-
-         this.playDoorSound(owner.getEmitter(), "Break");
-         if (GameServer.server) {
-            GameServer.PlayWorldSoundServer(owner, this.getBreakSound(), false, this.getSquare(), 0.2F, bZombie ? 70.0F : 20.0F, 1.1F, true);
-         }
-
-         WorldSoundManager.instance
-            .addSound(
-               bZombie ? null : owner, this.square.getX(), this.square.getY(), this.square.getZ(), bZombie ? 10 : 20, 20, bZombie, bZombie ? 4.0F : 0.0F, 15.0F
-            );
-      }
-
-      if (!destroyDoubleDoor(this) && !destroyGarageDoor(this)) {
-         if (owner instanceof IsoPlayer) {
-            LuaEventManager.triggerEvent("OnContainerUpdate");
-         }
-
-         this.destroy();
       }
    }
 
@@ -1298,7 +1478,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
          && chr.getInventory().haveThisKeyId(this.getKeyId()) == null) {
          return false;
       } else {
-         return this.isObstructed() ? false : !Core.getInstance().isTutorial() || !this.isLockedByKey();
+         return this.isObstructed() ? false : !"Tutorial".equals(Core.getInstance().getGameMode()) || !this.isLockedByKey();
       }
    }
 
@@ -1491,7 +1671,6 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
       b.putByte(this.square.getObjects().indexOf(this));
       b.putBoolean(true);
       b.putBoolean(false);
-      b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
       b.putBoolean(this.isOpen());
       b.putBoolean(this.locked);
       b.putBoolean(this.lockedByKey);
@@ -1702,20 +1881,10 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
    }
 
    void Damage(int amount) {
-      if (!Core.tutorial) {
-         this.Damage(amount, null);
-      }
-   }
-
-   void Damage(int amount, IsoGameCharacter owner) {
       this.DirtySlice();
       this.health -= amount;
       if (GameServer.server) {
          this.sync();
-      }
-
-      if (owner != null) {
-         this.damageCheck(owner);
       }
    }
 
@@ -1756,7 +1925,6 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
       return IsoBarricade.GetBarricadeOppositeCharacter(this, chr);
    }
 
-   @Override
    public boolean isLocked() {
       return this.locked;
    }
@@ -1766,7 +1934,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
    }
 
    @Override
-   public boolean isNorth() {
+   public boolean getNorth() {
       return this.north;
    }
 
@@ -1852,6 +2020,13 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
             this.sync(-2);
          }
       }
+   }
+
+   @Override
+   public IsoGridSquare getOppositeSquare() {
+      return this.getNorth()
+         ? this.getCell().getGridSquare(this.getX(), this.getY() - 1.0F, this.getZ())
+         : this.getCell().getGridSquare(this.getX() - 1.0F, this.getY(), this.getZ());
    }
 
    public boolean isAdjacentToSquare(IsoGridSquare square2) {
@@ -2256,20 +2431,6 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
    }
 
    @Override
-   public IsoSprite getCurtainSprite() {
-      if (!this.hasCurtain) {
-         return null;
-      } else {
-         this.initCurtainSprites();
-         if (this.isNorth()) {
-            return this.isCurtainOpen() ? this.curtainNopen.getParentSprite() : this.curtainN.getParentSprite();
-         } else {
-            return this.isCurtainOpen() ? this.curtainWopen.getParentSprite() : this.curtainW.getParentSprite();
-         }
-      }
-   }
-
-   @Override
    public boolean isCurtainOpen() {
       return this.hasCurtain && this.curtainOpen;
    }
@@ -2287,7 +2448,6 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
             if (this.square != null) {
                this.square.RecalcProperties();
                this.square.RecalcAllWithNeighbours(true);
-               this.invalidateVispolyChunkLevel();
             }
          }
       }
@@ -2593,6 +2753,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
       if (oneOfFourIndex != -1) {
          IsoDoor door = oneOfFour instanceof IsoDoor isoDoor ? isoDoor : null;
          IsoThumpable thumpable = oneOfFour instanceof IsoThumpable isoThumpable ? isoThumpable : null;
+         boolean north = door == null ? thumpable.north : door.north; // decompiler fix: read in the jar too
          boolean open = door == null ? thumpable.open : door.isOpen();
          IsoObject object1 = getDoubleDoorObject(oneOfFour, 1);
          IsoObject object2 = getDoubleDoorObject(oneOfFour, 2);
@@ -2811,7 +2972,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
             return null;
          }
 
-         List<IsoObject> specialObjects = sq.getSpecialObjects();
+         ArrayList<IsoObject> specialObjects = sq.getSpecialObjects();
          if (door != null) {
             for (int i = 0; i < specialObjects.size(); i++) {
                IsoObject obj = specialObjects.get(i);
@@ -3076,7 +3237,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
          return null;
       }
 
-      List<IsoObject> specialObjects = sq.getSpecialObjects();
+      ArrayList<IsoObject> specialObjects = sq.getSpecialObjects();
       if (door != null) {
          for (int i = 0; i < specialObjects.size(); i++) {
             IsoObject obj = specialObjects.get(i);
@@ -3119,7 +3280,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
          return null;
       }
 
-      List<IsoObject> specialObjects = sq.getSpecialObjects();
+      ArrayList<IsoObject> specialObjects = sq.getSpecialObjects();
       if (door != null) {
          for (int i = 0; i < specialObjects.size(); i++) {
             IsoObject obj = specialObjects.get(i);
@@ -3420,10 +3581,6 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
       return props.has(IsoPropertyType.DOOR_SOUND) ? props.get(IsoPropertyType.DOOR_SOUND) : "WoodDoor";
    }
 
-   public String getBreakSound() {
-      return this.getSoundPrefix() + "Break";
-   }
-
    private void playDoorSound(BaseCharacterSoundEmitter emitter, String suffix) {
       emitter.playSoundImpl(this.getSoundPrefix() + suffix, this);
    }
@@ -3462,161 +3619,6 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
          }
       }
    }
-
-   @Override
-   public int getBaseForceOpenChance(IsoGameCharacter owner) {
-      int burglarModifier = owner != null && owner.hasTrait(CharacterTrait.BURGLAR) ? 20 : 0;
-      if (this.isGarageDoor()) {
-         return -30 + burglarModifier;
-      }
-
-      switch (this.getEntityScript()) {
-         case GameEntityScript entityScript:
-            if (EntityKey.WOODEN_DOOR_LVL_1.toString().equals(entityScript.getName())) {
-               return 30 + burglarModifier;
-            } else if (EntityKey.WOODEN_DOOR_LVL_2.toString().equals(entityScript.getName())) {
-               return 15 + burglarModifier;
-            } else if (EntityKey.METAL_DOOR_LVL_1.toString().equals(entityScript.getName())) {
-               return 15 + burglarModifier;
-            } else if (EntityKey.METAL_DOOR_LVL_2.toString().equals(entityScript.getName())) {
-               return -15 + burglarModifier;
-            } else if (EntityKey.METAL_POLE_FENCE_GATE.toString().equals(entityScript.getName())) {
-               return -15 + burglarModifier;
-            } else if (EntityKey.DOUBLE_FENCE_GATE.toString().equals(entityScript.getName())) {
-               return -15 + burglarModifier;
-            }
-         case null:
-            if (this.getProperties() != null
-               && this.getProperties().get(IsoPropertyType.DOOR_SOUND) != null
-               && this.getProperties().get(IsoPropertyType.DOOR_SOUND).contains("Metal")) {
-               return -30 + burglarModifier;
-            }
-
-            return 0;
-      }
-   }
-
-   @Override
-   public void forceOpen(IsoGameCharacter owner) {
-      this.setIsLocked(false);
-      this.setLockedByKey(false);
-      if (!this.IsOpen() && ((IsoPlayer)owner).isLocalPlayer()) {
-         this.ToggleDoor(owner);
-      }
-   }
-
-   @Override
-   public void failForceOpen(IsoGameCharacter owner) {
-      if (GameServer.server) {
-         GameServer.sendCharacterSound(owner, this.getBreakSound(), (byte)0);
-      } else {
-         owner.getEmitter().playSound(this.getBreakSound(), this);
-      }
-
-      if (owner.getPrimaryHandItem() instanceof HandWeapon crowbar) {
-         this.Damage(crowbar.getDoorDamage(), owner);
-         if (Rand.Next(100) < 50.0F - owner.getPerkLevel(Perks.Maintenance) * (this.isGarageDoor() ? 3.0F : 3.0F)) {
-            crowbar.reduceCondition();
-         }
-      }
-   }
-
-   @Override
-   public void forceStruggleEffects(IsoGameCharacter owner) {
-      this.setRenderEffect(RenderEffectType.Hit_Door, true);
-      pzopt.SoundPlace.next(this); // pzopt: bugfix 407, this call does not name the door
-      owner.playSound((this.isGarageDoor() ? SoundKey.GARAGE_DOOR_LOCKED : SoundKey.DOOR_IS_LOCKED).toString());
-      pzopt.SoundPlace.done(); // pzopt: bugfix 407
-   }
-
-   @Override
-   public void forceStruggleDamage(IsoGameCharacter owner) {
-      if (!owner.hasTrait(CharacterTrait.BURGLAR) || Rand.Next(100) < 50) {
-         this.Damage(1, owner);
-      }
-   }
-
-   @Override
-   public boolean isNotValidForForcing() {
-      return this.getObjectIndex() == -1 || this.isOpen() || this.isBarricaded() || this.isForceLocked();
-   }
-
-   /** pzopt: B540, the DoubleDoor number kept on the property container (PropertyContainer.pzoptBr540Int) instead of parsed each call. */
-   public static int pzoptBr540_getDoubleDoorIndex(IsoObject oneOfFour) { // pzopt: B540
-      if (oneOfFour == null || oneOfFour.getSquare() == null) { // pzopt: B540
-         return -1; // pzopt: B540
-      } // pzopt: B540
-      PropertyContainer props = oneOfFour.getProperties(); // pzopt: B540
-      if (props == null) { // pzopt: B540
-         return -1; // pzopt: B540
-      } // pzopt: B540
-      int ddIndex = props.pzoptBr540Int(IsoPropertyType.DOUBLE_DOOR, 0); // pzopt: B540
-      if (ddIndex < 1 || ddIndex > 8) { // pzopt: B540
-         return -1; // pzopt: B540
-      } // pzopt: B540
-      IsoDoor door = oneOfFour instanceof IsoDoor isoDoor ? isoDoor : null; // pzopt: B540
-      IsoThumpable thump = oneOfFour instanceof IsoThumpable isoThumpable ? isoThumpable : null; // pzopt: B540
-      if (door == null && thump == null) { // pzopt: B540
-         return -1; // pzopt: B540
-      } // pzopt: B540
-      boolean open = door == null ? thump.open : door.isOpen(); // pzopt: B540
-      if (open) { // pzopt: B540
-         return ddIndex >= 5 ? ddIndex - 4 : -1; // pzopt: B540
-      } // pzopt: B540
-      return ddIndex; // pzopt: B540
-   } // pzopt: B540
-
-   /** pzopt: B540, check form: the kept number against the game's parse. */
-   public static int pzoptBr540c_getDoubleDoorIndex(IsoObject oneOfFour) { // pzopt: B540
-      if (oneOfFour != null && oneOfFour.getSquare() != null && oneOfFour.getProperties() != null) { // pzopt: B540
-         PropertyContainer props = oneOfFour.getProperties(); // pzopt: B540
-         int kept = props.pzoptBr540Int(IsoPropertyType.DOUBLE_DOOR, 0); // pzopt: B540
-         pzopt.Br.check(540, props.has(IsoPropertyType.DOUBLE_DOOR) ? Integer.parseInt(props.get(IsoPropertyType.DOUBLE_DOOR)) : Integer.MIN_VALUE, kept); // pzopt: B540
-      } // pzopt: B540
-      return pzoptStock_getDoubleDoorIndex(oneOfFour); // pzopt: B540
-   } // pzopt: B540
-
-   public static int pzoptStock_getDoubleDoorIndex(IsoObject oneOfFour) { // pzopt: B540
-      throw new UnsupportedOperationException("filled by the agent"); // pzopt: B540
-   } // pzopt: B540
-
-   /** pzopt: B540, the GarageDoor number kept on the property container. */
-   public static int pzoptBr540_getGarageDoorIndex(IsoObject oneOfThree) { // pzopt: B540
-      if (oneOfThree == null || oneOfThree.getSquare() == null) { // pzopt: B540
-         return -1; // pzopt: B540
-      } // pzopt: B540
-      PropertyContainer props = oneOfThree.getProperties(); // pzopt: B540
-      if (props == null) { // pzopt: B540
-         return -1; // pzopt: B540
-      } // pzopt: B540
-      int ddIndex = props.pzoptBr540Int(IsoPropertyType.GARAGE_DOOR, 1); // pzopt: B540
-      if (ddIndex < 1 || ddIndex > 6) { // pzopt: B540
-         return -1; // pzopt: B540
-      } // pzopt: B540
-      IsoDoor door = oneOfThree instanceof IsoDoor isoDoor ? isoDoor : null; // pzopt: B540
-      IsoThumpable thump = oneOfThree instanceof IsoThumpable isoThumpable ? isoThumpable : null; // pzopt: B540
-      if (door == null && thump == null) { // pzopt: B540
-         return -1; // pzopt: B540
-      } // pzopt: B540
-      boolean open = door == null ? thump.open : door.isOpen(); // pzopt: B540
-      if (open) { // pzopt: B540
-         return ddIndex >= 4 ? ddIndex - 3 : -1; // pzopt: B540
-      } // pzopt: B540
-      return ddIndex; // pzopt: B540
-   } // pzopt: B540
-
-   public static int pzoptBr540c_getGarageDoorIndex(IsoObject oneOfThree) { // pzopt: B540
-      if (oneOfThree != null && oneOfThree.getSquare() != null && oneOfThree.getProperties() != null) { // pzopt: B540
-         PropertyContainer props = oneOfThree.getProperties(); // pzopt: B540
-         int kept = props.pzoptBr540Int(IsoPropertyType.GARAGE_DOOR, 1); // pzopt: B540
-         pzopt.Br.check(540, props.has(IsoPropertyType.GARAGE_DOOR) ? Integer.parseInt(props.get(IsoPropertyType.GARAGE_DOOR)) : Integer.MIN_VALUE, kept); // pzopt: B540
-      } // pzopt: B540
-      return pzoptStock_getGarageDoorIndex(oneOfThree); // pzopt: B540
-   } // pzopt: B540
-
-   public static int pzoptStock_getGarageDoorIndex(IsoObject oneOfThree) { // pzopt: B540
-      throw new UnsupportedOperationException("filled by the agent"); // pzopt: B540
-   } // pzopt: B540
 
    public enum DoorType {
       WeakWooden,

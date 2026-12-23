@@ -158,7 +158,7 @@ public final class BuildingDef {
    }
 
    public RoomDef getFirstRoom() {
-      return this.rooms.getFirst();
+      return this.rooms.get(0);
    }
 
    public void setUserDefined(boolean b) {
@@ -166,27 +166,27 @@ public final class BuildingDef {
    }
 
    public int getCellX() {
-      return PZMath.coorddivision(this.getX(), 256);
+      return PZMath.fastfloor(this.getX() / 256.0F);
    }
 
    public int getCellY() {
-      return PZMath.coorddivision(this.getY(), 256);
+      return PZMath.fastfloor(this.getY() / 256.0F);
    }
 
    public int getCellX2() {
-      return PZMath.coorddivision(this.getX2() - 1, 256);
+      return PZMath.fastfloor((this.getX2() - 1) / 256.0F);
    }
 
    public int getCellY2() {
-      return PZMath.coorddivision(this.getY2() - 1, 256);
+      return PZMath.fastfloor((this.getY2() - 1) / 256.0F);
    }
 
    public int getChunkX() {
-      return PZMath.coorddivision(this.x, 8);
+      return PZMath.fastfloor(this.x / 8.0F);
    }
 
    public int getChunkY() {
-      return PZMath.coorddivision(this.y, 8);
+      return PZMath.fastfloor(this.y / 8.0F);
    }
 
    public int getX() {
@@ -767,7 +767,7 @@ public final class BuildingDef {
    }
 
    public boolean isBasement() {
-      return !this.getRooms().isEmpty() && this.getRooms().getFirst().level < 0;
+      return !this.getRooms().isEmpty() && this.getRooms().get(0).level < 0;
    }
 
    public void resetMinMaxLevel() {

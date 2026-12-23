@@ -15,7 +15,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.luaj.kahluafork.compiler.LexState;
-import se.krka.kahlua.vm.ChunkOrigin;
 import se.krka.kahlua.vm.Prototype;
 import zombie.ZomboidFileSystem;
 
@@ -27,9 +26,10 @@ import zombie.ZomboidFileSystem;
  * (docs/plan-instant-load.md, B4).
  *
  * Exactness: the compiler (org.luaj.kahluafork LexState/FuncState) has no
- * mutable static state; since Build 42.23 each prototype carries the chunk's
- * ChunkOrigin (file name, path, mod id), which the workers leave at NONE and
- * the lookup stamps with the origin of the load that takes the prototype. A
+ * mutable static state apart from the two "current file" strings that it
+ * stamps into each prototype for stack traces; the workers do not touch
+ * those, and the stamps are rewritten afterwards to what the game's own
+ * compile would have produced (the file name and the absolute path). A
  * prototype is looked up by chunk name plus a SHA-256 of the exact character
  * sequence the game's reader yields (UTF-8 decode of the file), so a changed
  * or unknown file simply compiles as stock. Prototypes are immutable once
@@ -101,7 +101,8 @@ public final class LuaPrecompiler {
          }
          java.util.concurrent.FutureTask<Prototype> task = new java.util.concurrent.FutureTask<>(() -> {
             StringReader reader = new StringReader(content);
-            Prototype p = LexState.compile(reader.read(), reader, name, null, ChunkOrigin.NONE);
+            Prototype p = LexState.compile(reader.read(), reader, name, null);
+            stamp(p, name, abs);
             compiled.incrementAndGet();
             return p;
          });
@@ -129,13 +130,13 @@ public final class LuaPrecompiler {
       }
    }
 
-   /** Build 42.23: every prototype of a chunk carries the load's ChunkOrigin (file, path, mod id) as the compiler would set it. */
-   private static void stamp(Prototype p, ChunkOrigin origin) {
-      p.origin = origin;
+   private static void stamp(Prototype p, String file, String filename) {
+      p.file = file;
+      p.filename = filename;
       if (p.prototypes != null) {
          for (Prototype child : p.prototypes) {
             if (child != null) {
-               stamp(child, origin);
+               stamp(child, file, filename);
             }
          }
       }
@@ -159,7 +160,7 @@ public final class LuaPrecompiler {
     * The cached prototype for this chunk, or null (not precompiled, still compiling, or failed): the caller then
     * compiles as stock. Called by the LuaCompiler override with the whole file already read.
     */
-   public static Prototype lookup(String name, String content, ChunkOrigin origin) {
+   public static Prototype lookup(String name, String content) {
       if (!started) {
          return null;
       }
@@ -167,17 +168,6 @@ public final class LuaPrecompiler {
          Future<Prototype> f = cache.get(key(name, content));
          if (f != null && f.isDone()) {
             Prototype p = f.get();
-            // Build 42.23: the origin decides whether the chunk's functions count as a mod's (LuaManager.areModCallersAllowed).
-            // The first load stamps its origin; a second load of the same characters under another origin (two mods
-            // shipping one library file) compiles as stock instead of sharing, so no closure ever shows another file's origin.
-            synchronized (p) {
-               if (p.origin == ChunkOrigin.NONE && origin != null) {
-                  stamp(p, origin);
-               } else if (p.origin != origin && !p.origin.equals(origin)) {
-                  misses.incrementAndGet();
-                  return null;
-               }
-            }
             hits.incrementAndGet();
             return p;
          }

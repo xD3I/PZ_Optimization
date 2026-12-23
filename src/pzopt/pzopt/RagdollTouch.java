@@ -212,8 +212,9 @@ final class RagdollTouch {
       c.calculateAttackVars(p);
       c.calculateHitInfoList(p);
       found = false;
-      for (HitInfo h : p.getHitInfoList()) {
-         found |= h.getObject() == z;
+      var hits = p.getHitInfoList(); // Build 42.21: a PZArrayList, whose iterator throws: by index
+      for (int i = 0; i < hits.size(); i++) {
+         found |= ((HitInfo)hits.get(i)).getObject() == z;
       }
       zMin = Math.min(zMin, z.getZ());
       zMax = Math.max(zMax, z.getZ());

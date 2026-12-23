@@ -119,7 +119,7 @@ public abstract class State implements IAnimEventListener, IAnimEventWrappedBroa
       }
    }
 
-   public float awayCheckDistance(IsoGameCharacter owner) {
+   public float awayCheckDistance() {
       return 0.2F;
    }
 

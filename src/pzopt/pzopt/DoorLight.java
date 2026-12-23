@@ -7,7 +7,6 @@ import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoObject;
 import zombie.iso.IsoWorld;
 import zombie.iso.SpriteDetails.IsoFlagType;
-import zombie.iso.objects.GridSquareEdgeFacingDirection;
 import zombie.iso.objects.IsoDoor;
 import zombie.iso.objects.IsoThumpable;
 
@@ -82,7 +81,7 @@ final class DoorLight {
       }
       IsoCell cell = IsoWorld.instance.currentCell;
       IsoGridSquare sq = cell != null ? cell.getGridSquare(x, y, z) : null;
-      IsoObject d = sq != null ? sq.getDoor(north ? GridSquareEdgeFacingDirection.NORTH_SOUTH : GridSquareEdgeFacingDirection.EAST_WEST) : null;
+      IsoObject d = sq != null ? sq.getDoor(north) : null;
       Long t = d != null ? OPENED.get(d) : null;
       return t == null ? -1F : (System.currentTimeMillis() - t) / 1000F;
    }
@@ -151,7 +150,7 @@ final class DoorLight {
       if (sq == null) {
          return false;
       }
-      IsoObject d = sq.getDoor(north ? GridSquareEdgeFacingDirection.NORTH_SOUTH : GridSquareEdgeFacingDirection.EAST_WEST);
+      IsoObject d = sq.getDoor(north);
       boolean open;
       if (d instanceof IsoDoor door) {
          open = door.IsOpen();

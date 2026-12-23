@@ -28,7 +28,8 @@ public final class IsoPuddlesGeometry {
       this.interiorCalc = false;
       IsoObject floor = square.getFloor();
       boolean bShore = IsoWater.getInstance().getShaderEnable() && square.getWater() != null && square.getWater().isbShore();
-      if (PerformanceSettings.puddlesQuality != 2
+      if (!PerformanceSettings.fboRenderChunk
+         || PerformanceSettings.puddlesQuality != 2
          || bShore
          || floor != null && floor.getProperties() != null && floor.getProperties().has(IsoFlagType.transparentFloor)) {
          this.x[0] = IsoUtils.XToScreen(square.x - square.z * 3, square.y - square.z * 3, square.z, square.z);
@@ -304,25 +305,6 @@ public final class IsoPuddlesGeometry {
 
    private void setLightingAtVert(int i, int vertLight) {
       this.color[i] = vertLight;
-   }
-
-   /** pzopt: B448, the usual answer in a method the JIT can inline, the part for rooms behind it. */
-   public boolean pzoptBr448_shouldRender() {
-      this.recalcIfNeeded();
-      float[] a = this.pdne, b = this.pdnw, c = this.pda, d = this.pnon;
-      return a[0] + b[0] + c[0] + d[0] > 0.0F || this.pzoptStock_shouldRender();
-   }
-
-   /** pzopt: check. The game's method is asked once only: it answers false and leaves the sums above 0 when a neighbour is missing, so a second call says true. */
-   public boolean pzoptBr448c_shouldRender() {
-      this.recalcIfNeeded();
-      boolean first = this.pdne[0] + this.pdnw[0] + this.pda[0] + this.pnon[0] > 0.0F, stock = this.pzoptStock_shouldRender();
-      pzopt.Br.check(448, stock, first || stock); // pzopt
-      return stock;
-   }
-
-   public boolean pzoptStock_shouldRender() { // pzopt
-      throw new IllegalStateException();
    }
 
 }

@@ -125,7 +125,6 @@ public final class IsoMetaGrid {
    private long createStartTime;
    private boolean loaded;
    private final ArrayList<RemovedBuilding> removedBuildings = new ArrayList<>();
-   public static final int IDEAL_MAX_ZONE_SIZE = 512;
 
    public IsoMetaCell getCell(int x, int y) {
       return this.grid[x][y];
@@ -424,30 +423,13 @@ public final class IsoMetaGrid {
       }
    }
 
-   public void getBuildingsIntersecting(int x, int y, int w, int h, boolean includeEmptyOutside, ArrayList<BuildingDef> result) {
-      for (int cy = y / 256; cy <= (y + this.height) / 256; cy++) {
-         for (int cx = x / 256; cx <= (x + this.width) / 256; cx++) {
-            if (cx >= this.minX && cx <= this.maxX && cy >= this.minY && cy <= this.maxY) {
-               IsoMetaCell cell = this.getCell(cx - this.minX, cy - this.minY);
-               if (cell != null) {
-                  cell.getBuildingsIntersecting(x, y, w, h, includeEmptyOutside, result);
-               }
-            }
-         }
-      }
-   }
-
    public void getBuildingsIntersecting(int x, int y, int w, int h, ArrayList<BuildingDef> result) {
-      this.getBuildingsIntersecting(x, y, w, h, false, result);
-   }
-
-   public void getRoomsIntersecting(int x, int y, int w, int h, boolean includeEmptyOutside, ArrayList<RoomDef> roomDefs) {
       for (int cy = y / 256; cy <= (y + this.height) / 256; cy++) {
          for (int cx = x / 256; cx <= (x + this.width) / 256; cx++) {
             if (cx >= this.minX && cx <= this.maxX && cy >= this.minY && cy <= this.maxY) {
                IsoMetaCell cell = this.getCell(cx - this.minX, cy - this.minY);
                if (cell != null) {
-                  cell.getRoomsIntersecting(x, y, w, h, includeEmptyOutside, roomDefs);
+                  cell.getBuildingsIntersecting(x, y, w, h, result);
                }
             }
          }
@@ -455,7 +437,16 @@ public final class IsoMetaGrid {
    }
 
    public void getRoomsIntersecting(int x, int y, int w, int h, ArrayList<RoomDef> roomDefs) {
-      this.getRoomsIntersecting(x, y, w, h, false, roomDefs);
+      for (int cy = y / 256; cy <= (y + this.height) / 256; cy++) {
+         for (int cx = x / 256; cx <= (x + this.width) / 256; cx++) {
+            if (cx >= this.minX && cx <= this.maxX && cy >= this.minY && cy <= this.maxY) {
+               IsoMetaCell cell = this.getCell(cx - this.minX, cy - this.minY);
+               if (cell != null) {
+                  cell.getRoomsIntersecting(x, y, w, h, roomDefs);
+               }
+            }
+         }
+      }
    }
 
    public int countRoomsIntersecting(int x, int y, int w, int h) {
@@ -585,6 +576,10 @@ public final class IsoMetaGrid {
    }
 
    public Zone registerGeometryZone(String name, String type, int z, String geometry, KahluaTable pointsTable, KahluaTable properties) {
+      int minX = Integer.MAX_VALUE;
+      int minY = Integer.MAX_VALUE;
+      int maxX = Integer.MIN_VALUE;
+      int maxY = Integer.MIN_VALUE;
       TIntArrayList points = new TIntArrayList(pointsTable.len());
 
       for (int i = 0; i < pointsTable.len(); i += 2) {
@@ -594,6 +589,10 @@ public final class IsoMetaGrid {
          int y = ((Double)yObj).intValue();
          points.add(x);
          points.add(y);
+         minX = Math.min(minX, x);
+         minY = Math.min(minY, y);
+         maxX = Math.max(maxX, x);
+         maxY = Math.max(maxY, y);
       }
       ZoneGeometryType geometryType = switch (geometry) {
          case "point" -> ZoneGeometryType.Point;
@@ -604,30 +603,13 @@ public final class IsoMetaGrid {
       Double widthObj = geometryType == ZoneGeometryType.Polyline && properties != null
          ? (Double)Type.tryCastTo(properties.rawget("LineWidth"), Double.class)
          : null;
-      return this.registerGeometryZone(name, type, z, geometryType, points, properties, widthObj == null ? 0 : widthObj.intValue());
-   }
-
-   public Zone registerGeometryZone(String name, String type, int z, ZoneGeometryType geometryType, TIntArrayList points, KahluaTable properties, int width) {
-      int minX = Integer.MAX_VALUE;
-      int minY = Integer.MAX_VALUE;
-      int maxX = Integer.MIN_VALUE;
-      int maxY = Integer.MIN_VALUE;
-      if (width > 0) {
+      if (widthObj != null) {
          int[] bounds = new int[4];
-         this.calculatePolylineOutlineBounds(points, width, bounds);
+         this.calculatePolylineOutlineBounds(points, widthObj.intValue(), bounds);
          minX = bounds[0];
          minY = bounds[1];
          maxX = bounds[2];
          maxY = bounds[3];
-      } else {
-         for (int i = 0; i < points.size(); i += 2) {
-            int x = points.get(i);
-            int y = points.get(i + 1);
-            minX = Math.min(minX, x);
-            minY = Math.min(minY, y);
-            maxX = Math.max(maxX, x);
-            maxY = Math.max(maxY, y);
-         }
       }
 
       if (type.equals("Animal")) {
@@ -635,7 +617,7 @@ public final class IsoMetaGrid {
          if (zone != null) {
             zone.geometryType = geometryType;
             zone.points.addAll(points);
-            zone.polylineWidth = width;
+            zone.polylineWidth = widthObj == null ? 0 : widthObj.intValue();
          }
 
          return zone;
@@ -644,7 +626,7 @@ public final class IsoMetaGrid {
          if (zone != null) {
             zone.geometryType = geometryType;
             zone.points.addAll(points);
-            zone.polylineWidth = width;
+            zone.polylineWidth = widthObj == null ? 0 : widthObj.intValue();
          }
 
          return zone;
@@ -653,12 +635,14 @@ public final class IsoMetaGrid {
          if (zone != null) {
             zone.geometryType = geometryType;
             zone.points.addAll(points);
-            zone.polylineWidth = width;
+            zone.polylineWidth = widthObj == null ? 0 : widthObj.intValue();
          }
 
          return zone;
       } else {
-         Zone zone = this.registerZone(name, type, minX, minY, z, maxX - minX + 1, maxY - minY + 1, geometryType, points, width);
+         Zone zone = this.registerZone(
+            name, type, minX, minY, z, maxX - minX + 1, maxY - minY + 1, geometryType, points, widthObj == null ? 0 : widthObj.intValue()
+         );
          points.clear();
          return zone;
       }
@@ -1051,7 +1035,7 @@ public final class IsoMetaGrid {
          output.put((byte)69);
          output.put((byte)84);
          output.put((byte)65);
-         output.putInt(253);
+         output.putInt(249);
          output.putInt(this.minX);
          output.putInt(this.minY);
          output.putInt(this.maxX);
@@ -1188,10 +1172,10 @@ public final class IsoMetaGrid {
 
    public void load(ByteBuffer input) {
       input.mark();
-      input.get();
-      input.get();
-      input.get();
-      input.get();
+      byte b1 = input.get();
+      byte b2 = input.get();
+      byte b3 = input.get();
+      byte b4 = input.get();
       int worldVersion = input.getInt();
       int x1 = input.getInt();
       int y1 = input.getInt();
@@ -1202,6 +1186,9 @@ public final class IsoMetaGrid {
       if (w != this.gridX() || h != this.gridY()) {
          DebugLog.log("map_meta.bin world size (" + w + "x" + h + ") does not match the current map size (" + this.gridX() + "x" + this.gridY() + ")");
       }
+
+      int totalBuildings = 0;
+      int totalAlarmed = 0;
 
       for (int x = x1; x <= x2; x++) {
          for (int y = y1; y <= y2; y++) {
@@ -1229,6 +1216,7 @@ public final class IsoMetaGrid {
             }
 
             int numBuildings = input.getInt();
+            totalBuildings += numBuildings;
 
             for (int n = 0; n < numBuildings; n++) {
                long metaID = input.getLong();
@@ -1242,6 +1230,7 @@ public final class IsoMetaGrid {
                   BuildingDef def = (BuildingDef)cell.buildingByMetaId.get(metaID);
                   if (def != null) {
                      if (bAlarmed) {
+                        totalAlarmed++;
                      }
 
                      def.alarmed = bAlarmed;
@@ -1290,7 +1279,7 @@ public final class IsoMetaGrid {
       }
 
       if (GameServer.server) {
-         input.getInt();
+         int position = input.getInt();
          StashSystem.load(input, worldVersion);
       } else if (GameClient.client) {
          int position = input.getInt();
@@ -1570,7 +1559,7 @@ public final class IsoMetaGrid {
       for (int i = 0; i < this.buildings.size(); i++) {
          BuildingDef def = this.buildings.get(i);
          this.addRoomsToAdjacentCells(def);
-         if (def.rooms.size() > 2) {
+         if (!Core.gameMode.equals("LastStand") && def.rooms.size() > 2) {
             int randAlarm = 11;
             if (SandboxOptions.instance.doesPowerGridExist()) {
                randAlarm = 9;
@@ -1805,9 +1794,7 @@ public final class IsoMetaGrid {
    }
 
    public void load(String inFilePath, BiConsumer<ByteBuffer, Integer> loadMethod) {
-      String fileName = ZomboidFileSystem.instance.getFileNameInCurrentSave(inFilePath);
-      ZomboidFileSystem.instance.validatePrefix(fileName);
-      File file = new File(fileName);
+      File file = ZomboidFileSystem.instance.getFileInCurrentSave(inFilePath);
 
       try (
          FileInputStream fis = new FileInputStream(file);
@@ -1819,16 +1806,14 @@ public final class IsoMetaGrid {
             SliceY.SliceBuffer.limit(numBytes);
             loadMethod.accept(SliceY.SliceBuffer, -1);
          }
-      } catch (FileNotFoundException var15) {
+      } catch (FileNotFoundException var14) {
       } catch (Exception ex) {
          ExceptionLogger.logException(ex);
       }
    }
 
    public void loadCells(String path, String filter, QuadConsumer<IsoMetaCell, IsoMetaGrid, ByteBuffer, Integer> loadMethod) {
-      String directoryName = ZomboidFileSystem.instance.getFileNameInCurrentSave(path);
-      ZomboidFileSystem.instance.validatePrefix(directoryName);
-      File directory = new File(directoryName);
+      File directory = ZomboidFileSystem.instance.getFileInCurrentSave(path);
       Pattern pattern = Pattern.compile(filter);
       FilenameFilter regexFilter = new RegExFilenameFilter(pattern);
       String[] files = directory.list(regexFilter);
@@ -1851,7 +1836,7 @@ public final class IsoMetaGrid {
                   SliceY.SliceBuffer.limit(numBytes);
                   loadMethod.accept(cell, this, SliceY.SliceBuffer, -1);
                }
-            } catch (FileNotFoundException var28) {
+            } catch (FileNotFoundException var27) {
             } catch (Exception ex) {
                ExceptionLogger.logException(ex);
             }
@@ -1872,6 +1857,8 @@ public final class IsoMetaGrid {
 
          worldVersion = input.getInt();
       }
+
+      int oldNumZones = this.zones.size();
 
       for (Zone zone : this.zones) {
          zone.Dispose();
@@ -1988,7 +1975,7 @@ public final class IsoMetaGrid {
       output.put((byte)79);
       output.put((byte)78);
       output.put((byte)69);
-      output.putInt(253);
+      output.putInt(249);
       HashMap<String, Integer> stringMap = this.saveStringMap(output, this.zones);
       output.putInt(this.zones.size());
       this.zones.forEach(zone -> zone.save(output, stringMap));
@@ -2011,7 +1998,7 @@ public final class IsoMetaGrid {
       output.put((byte)79);
       output.put((byte)78);
       output.put((byte)69);
-      output.putInt(253);
+      output.putInt(249);
       ArrayList<AnimalZone> animalZones = new ArrayList<>(this.animalZoneHandler.getZones());
       HashMap<String, Integer> stringMap = this.saveStringMap(output, animalZones);
       output.putInt(animalZones.size());
@@ -2073,14 +2060,14 @@ public final class IsoMetaGrid {
 
    public ArrayList<String> getLotDirectories() {
       if (GameClient.client) {
-         Core.gameMap(GameClient.gameMap);
+         Core.gameMap = GameClient.gameMap;
       }
 
       if (GameServer.server) {
-         Core.gameMap(GameServer.gameMap);
+         Core.gameMap = GameServer.gameMap;
       }
 
-      if (Core.gameMap().equals("DEFAULT")) {
+      if (Core.gameMap.equals("DEFAULT")) {
          MapGroups mapGroups = new MapGroups();
          mapGroups.createGroups();
          if (mapGroups.getNumberOfGroups() != 1) {
@@ -2091,8 +2078,8 @@ public final class IsoMetaGrid {
       }
 
       ArrayList<String> result = new ArrayList<>();
-      if (Core.gameMap().contains(";")) {
-         String[] ss = Core.gameMap().split(";");
+      if (Core.gameMap.contains(";")) {
+         String[] ss = Core.gameMap.split(";");
 
          for (int i = 0; i < ss.length; i++) {
             String lotDir = ss[i].trim();
@@ -2101,25 +2088,25 @@ public final class IsoMetaGrid {
             }
          }
       } else {
-         this.getLotDirectories(Core.gameMap(), result);
+         this.getLotDirectories(Core.gameMap, result);
       }
 
       return result;
    }
 
    public void addRoomsToAdjacentCells(BuildingDef buildingDef) {
-      int cellX1 = buildingDef.getCellX();
-      int cellY1 = buildingDef.getCellY();
-      int cellX2 = buildingDef.getCellX2();
-      int cellY2 = buildingDef.getCellY2();
-      if (cellX2 != cellX1 || cellY2 != cellY1) {
-         for (int cellY = cellY1; cellY <= cellY2; cellY++) {
-            for (int cellX = cellX1; cellX <= cellX2; cellX++) {
-               if (cellX != cellX1 || cellY != cellY1) {
-                  IsoMetaCell metaCell = this.getCellData(cellX, cellY);
+      int cellX = buildingDef.x / 256;
+      int cellY = buildingDef.y / 256;
+      int cellX2 = (buildingDef.x2 - 1) / 256;
+      int cellY2 = (buildingDef.y2 - 1) / 256;
+      if (cellX2 != cellX || cellY2 != cellY) {
+         for (int dy = 0; dy <= 1; dy++) {
+            for (int dx = 0; dx <= 1; dx++) {
+               if (dx != 0 || dy != 0) {
+                  IsoMetaCell metaCell = this.getCellData(cellX + dx, cellY + dy);
                   if (metaCell != null) {
-                     metaCell.addRooms(buildingDef.rooms, cellX * 256, cellY * 256);
-                     metaCell.addRooms(buildingDef.emptyoutside, cellX * 256, cellY * 256);
+                     metaCell.addRooms(buildingDef.rooms, (cellX + dx) * 256, (cellY + dy) * 256);
+                     metaCell.addRooms(buildingDef.emptyoutside, (cellX + dx) * 256, (cellY + dy) * 256);
                   }
                }
             }
@@ -2128,17 +2115,17 @@ public final class IsoMetaGrid {
    }
 
    public void addRoomsToAdjacentCells(BuildingDef buildingDef, ArrayList<RoomDef> roomDefs) {
-      int cellX1 = buildingDef.getCellX();
-      int cellY1 = buildingDef.getCellY();
-      int cellX2 = buildingDef.getCellX2();
-      int cellY2 = buildingDef.getCellY2();
-      if (cellX2 != cellX1 || cellY2 != cellY1) {
-         for (int cellY = cellY1; cellY <= cellY2; cellY++) {
-            for (int cellX = cellX1; cellX <= cellX2; cellX++) {
-               if (cellX != cellX1 || cellY != cellY1) {
-                  IsoMetaCell metaCell = this.getCellData(cellX, cellY);
+      int cellX = PZMath.fastfloor(buildingDef.x / 256.0F);
+      int cellY = PZMath.fastfloor(buildingDef.y / 256.0F);
+      int cellX2 = (buildingDef.x2 - 1) / 256;
+      int cellY2 = (buildingDef.y2 - 1) / 256;
+      if (cellX2 != cellX || cellY2 != cellY) {
+         for (int dy = 0; dy <= 1; dy++) {
+            for (int dx = 0; dx <= 1; dx++) {
+               if (dx != 0 || dy != 0) {
+                  IsoMetaCell metaCell = this.getCellData(cellX + dx, cellY + dy);
                   if (metaCell != null) {
-                     metaCell.addRooms(roomDefs, cellX * 256, cellY * 256);
+                     metaCell.addRooms(roomDefs, (cellX + dx) * 256, (cellY + dy) * 256);
                   }
                }
             }
@@ -2175,13 +2162,16 @@ public final class IsoMetaGrid {
          MapFiles mapFiles = (MapFiles)IsoLot.MapFiles.get(i);
 
          for (LotHeader lotHeader : mapFiles.infoHeaders.values()) {
+            LotHeader lotHeaderTopLevel = (LotHeader)IsoLot.InfoHeaders.get(lotHeader.fileName);
             IsoMetaCell metaCell = this.getCellData(lotHeader.cellX, lotHeader.cellY);
 
             for (int j = 0; j < metaCell.buildings.size(); j++) {
                BuildingDef buildingDef = (BuildingDef)metaCell.buildings.get(j);
                int cell300X = buildingDef.x / 300;
                int cell300Y = buildingDef.y / 300;
-               if (!this.higherPriority300x300CellExists(mapFiles.priority, cell300X, cell300Y)) {
+               if (this.higherPriority300x300CellExists(mapFiles.priority, cell300X, cell300Y)) {
+                  boolean var14 = true;
+               } else {
                   this.buildings.add(buildingDef);
 
                   for (RoomDef roomDef : buildingDef.rooms) {
@@ -2258,6 +2248,7 @@ public final class IsoMetaGrid {
                if (fo.exists()) {
                   this.currentFile = filenameheader;
                   IsoMetaCell metaCell = IsoMetaGrid.this.getCell(wX - IsoMetaGrid.this.minX, wY - IsoMetaGrid.this.minY);
+                  boolean bNewCell = metaCell == null;
                   if (metaCell == null) {
                      metaCell = new IsoMetaCell(wX, wY);
                      metaCell.info = info;
@@ -2268,7 +2259,7 @@ public final class IsoMetaGrid {
                      BufferedRandomAccessFile in = new BufferedRandomAccessFile(fo.getAbsolutePath(), "r", 4096);
 
                      try {
-                        label184: {
+                        label190: {
                            byte[] magic = new byte[4];
                            in.read(magic, 0, 4);
                            boolean bHasMagic = Arrays.equals(magic, LotHeader.LOTHEADER_MAGIC);
@@ -2372,7 +2363,9 @@ public final class IsoMetaGrid {
                                     buildingDef.CalculateBounds(this.tempRooms);
                                     int cell300X = buildingDef.x / 300;
                                     int cell300Y = buildingDef.y / 300;
-                                    if (!IsoMetaGrid.this.higherPriority300x300CellExists(mapFiles.priority, cell300X, cell300Y)) {
+                                    if (IsoMetaGrid.this.higherPriority300x300CellExists(mapFiles.priority, cell300X, cell300Y)) {
+                                       boolean var50 = true;
+                                    } else {
                                        metaCell.buildings.add(buildingDef);
                                        buildingDef.metaId = buildingDef.calculateMetaID(wX, wY);
                                        metaCell.buildingByMetaId.put(buildingDef.metaId, buildingDef);
@@ -2414,7 +2407,7 @@ public final class IsoMetaGrid {
                                  }
 
                                  IsoWorld.instance.getZombieVoronois().forEach(zombieVoronoi -> zombieVoronoi.releaseCell(wX, wY));
-                                 break label184;
+                                 break label190;
                               }
 
                               throw new IOException("invalid chunk width %dx%d : %s".formatted(info.width, info.height, fo.getAbsolutePath()));
@@ -2422,14 +2415,14 @@ public final class IsoMetaGrid {
 
                            throw new IOException("Unsupported version " + info.version);
                         }
-                     } catch (Throwable var27) {
+                     } catch (Throwable var28) {
                         try {
                            in.close();
-                        } catch (Throwable var26) {
-                           var27.addSuppressed(var26);
+                        } catch (Throwable var27) {
+                           var28.addSuppressed(var27);
                         }
 
-                        throw var27;
+                        throw var28;
                      }
 
                      in.close();

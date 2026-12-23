@@ -125,29 +125,6 @@ public final class ActionContextEvents {
         }
     }
 
-   /** pzopt: B490, no event (nearly always): no lock. */
-   public void pzoptBr490_clear() {
-      if (this.firstEvent != null) {
-         this.pzoptStock_clear();
-      }
-   }
-
-   public synchronized void pzoptStock_clear() { // pzopt
-      throw new IllegalStateException();
-   }
-
-   /** pzopt: B490 */
-   public void pzoptBr490_clearEvent(String name) {
-      if (this.firstEvent != null) {
-         this.pzoptStock_clearEvent(name);
-      }
-   }
-
-   public synchronized void pzoptStock_clearEvent(String name) { // pzopt
-      throw new IllegalStateException();
-   }
-
-
     private static final class Event {
         String state;
         String name;

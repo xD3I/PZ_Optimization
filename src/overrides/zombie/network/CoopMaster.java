@@ -25,7 +25,6 @@ import zombie.Lua.LuaEventManager;
 import zombie.Lua.LuaManager.GlobalObject;
 import zombie.core.Core;
 import zombie.core.ThreadGroups;
-import zombie.core.logger.LoggerManager;
 import zombie.core.logger.ZipLogs;
 import zombie.core.znet.SteamUtils;
 import zombie.debug.DebugLog;
@@ -113,8 +112,6 @@ public class CoopMaster {
       command.add("-adminpassword");
       command.add(this.adminPassword);
       command.add("-cachedir=" + ZomboidFileSystem.instance.getCacheDir());
-      command.add("-useTimeStampedLogFileNames=" + (LoggerManager.getUseTimeStampedLogFileNames() ? 1 : 0));
-      command.add("-debugLogFile=" + LoggerManager.getDebugLogFilePrefix());
       pzopt.CoopAgent.addAgent(command); // pzopt: the hosted server gets this launch's PZ Optimization agent (42.22 signed jar)
       ProcessBuilder pb = new ProcessBuilder(command);
       ZipLogs.addZipFile(false);
@@ -173,7 +170,7 @@ public class CoopMaster {
 
       while (true) {
          try {
-            this.serverProcess.exitValue();
+            int e = this.serverProcess.exitValue();
             break;
          } catch (IllegalThreadStateException var5) {
             String line = null;
@@ -261,8 +258,8 @@ public class CoopMaster {
       String result = null;
       synchronized (this.incomingMessages) {
          if (!this.incomingMessages.isEmpty()) {
-            result = this.incomingMessages.getFirst();
-            this.incomingMessages.removeFirst();
+            result = this.incomingMessages.get(0);
+            this.incomingMessages.remove(0);
             if (!"ping@ping".equals(result)) {
                System.out.println("SERVER: " + result);
             }

@@ -214,7 +214,7 @@ final class ModLuaLive {
          if (infos.size() > 50000) {
             infos.clear(); // Lua reloaded many times over: the old functions go
          }
-         String file = p.origin == null ? null : p.origin.filename();
+         String file = p.filename;
          boolean has = file != null && !file.isEmpty();
          String o = has ? LuaOrigin.of(file) : "other";
          Integer at = originIndex.get(o);
@@ -557,7 +557,7 @@ final class ModLuaLive {
 
    /** {@code MyMod_Main.lua:123}: the file's own name and the function's first line. */
    private static String fileName(Prototype p) {
-      String f = p.origin == null ? null : p.origin.filename();
+      String f = p.filename;
       if (f == null) {
          return "?";
       }

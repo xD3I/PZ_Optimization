@@ -4,7 +4,6 @@ import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -12,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Stack;
 import java.util.function.BiConsumer;
-import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -157,7 +155,7 @@ public class PZArrayUtil {
       }
    }
 
-   public static <E, S> int indexOf(E[] collection, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> int indexOf(E[] collection, S containsItem, ICallback<E, S> predicate) {
       try {
          int i = 0;
 
@@ -174,7 +172,7 @@ public class PZArrayUtil {
       }
    }
 
-   public static <E, S> int indexOf(List<E> collection, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> int indexOf(List<E> collection, S containsItem, ICallback<E, S> predicate) {
       try {
          int foundIdx = -1;
 
@@ -231,7 +229,7 @@ public class PZArrayUtil {
       return contains(elements, predicate);
    }
 
-   public static <E, S> boolean any(E[] elements, S compareElement, BiPredicate<E, S> predicate) {
+   public static <E, S> boolean any(E[] elements, S compareElement, ICallback<E, S> predicate) {
       return contains(elements, compareElement, predicate);
    }
 
@@ -239,15 +237,15 @@ public class PZArrayUtil {
       return indexOf(collection, count, e) != -1;
    }
 
-   public static <E, S> boolean contains(E[] collection, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> boolean contains(E[] collection, S containsItem, ICallback<E, S> predicate) {
       return indexOf(collection, containsItem, predicate) > -1;
    }
 
-   public static <E, S> boolean contains(List<E> collection, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> boolean contains(List<E> collection, S containsItem, ICallback<E, S> predicate) {
       return indexOf(collection, containsItem, predicate) > -1;
    }
 
-   public static <E, S> boolean contains(Collection<E> it, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> boolean contains(Collection<E> it, S containsItem, ICallback<E, S> predicate) {
       if (it instanceof List<E> es) {
          return contains(es, containsItem, predicate);
       } else {
@@ -268,7 +266,7 @@ public class PZArrayUtil {
       }
    }
 
-   public static <E, S> boolean contains(Iterable<E> it, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> boolean contains(Iterable<E> it, S containsItem, ICallback<E, S> predicate) {
       if (it instanceof List<E> es) {
          return indexOf(es, containsItem, predicate) > -1;
       } else {
@@ -343,7 +341,7 @@ public class PZArrayUtil {
       return findOrDefault(collection, predicate, null);
    }
 
-   public static <E, S> E find(E[] collection, S comparisonItem, BiPredicate<E, S> predicate) {
+   public static <E, S> E find(E[] collection, S comparisonItem, ICallback<E, S> predicate) {
       return findOrDefault(collection, comparisonItem, predicate, null);
    }
 
@@ -352,12 +350,12 @@ public class PZArrayUtil {
       return indexOf > -1 ? collection[indexOf] : defaultItem;
    }
 
-   public static <E, S> E findOrDefault(E[] collection, S comparisonItem, BiPredicate<E, S> predicate, E defaultItem) {
+   public static <E, S> E findOrDefault(E[] collection, S comparisonItem, ICallback<E, S> predicate, E defaultItem) {
       int indexOf = indexOf(collection, comparisonItem, predicate);
       return indexOf > -1 ? collection[indexOf] : defaultItem;
    }
 
-   public static <E, S> E findOrDefault(Iterable<E> collection, S comparisonItem, BiPredicate<E, S> predicate, E defaultItem) {
+   public static <E, S> E findOrDefault(Iterable<E> collection, S comparisonItem, ICallback<E, S> predicate, E defaultItem) {
       E foundItem = find(collection, comparisonItem, predicate);
       return foundItem != null ? foundItem : defaultItem;
    }
@@ -385,12 +383,12 @@ public class PZArrayUtil {
       }
    }
 
-   public static <E, S> E find(List<E> collection, S comparisonItem, BiPredicate<E, S> predicate) {
+   public static <E, S> E find(List<E> collection, S comparisonItem, ICallback<E, S> predicate) {
       int indexOf = indexOf(collection, comparisonItem, predicate);
       return indexOf > -1 ? collection.get(indexOf) : null;
    }
 
-   public static <E, S> E find(Iterable<E> collection, S comparisonItem, BiPredicate<E, S> predicate) {
+   public static <E, S> E find(Iterable<E> collection, S comparisonItem, ICallback<E, S> predicate) {
       if (collection instanceof List<E> es) {
          return find(es, comparisonItem, predicate);
       } else {
@@ -409,7 +407,7 @@ public class PZArrayUtil {
    }
 
    public static <E, S> List<E> listConvert(List<S> source, Function<S, E> converter) {
-      return source.isEmpty() ? Collections.emptyList() : new PZConvertList<>(source, converter);
+      return source.isEmpty() ? PZArrayList.emptyList() : new PZConvertList<>(source, converter);
    }
 
    public static <E, S> Iterable<E> itConvert(Iterable<S> source, Function<S, E> converter) {
@@ -1056,7 +1054,7 @@ public class PZArrayUtil {
 
    public static <E> E[] toArray(List<E> list) {
       if (list != null && !list.isEmpty()) {
-         E[] newArray = (E[])newInstance(list.getFirst().getClass(), list.size());
+         E[] newArray = (E[])newInstance(list.get(0).getClass(), list.size());
          arrayCopy(newArray, list);
          return newArray;
       } else {
@@ -1116,17 +1114,6 @@ public class PZArrayUtil {
          }
       } finally {
          Pool.tryRelease(consumer);
-      }
-   }
-
-   public static <E, Param> void forEach(List<E> list, Param param, BiConsumer<? super E, Param> consumer) {
-      if (consumer != null && list != null) {
-         int i = 0;
-
-         for (int count = list.size(); i < count; i++) {
-            E element = list.get(i);
-            consumer.accept(element, param);
-         }
       }
    }
 
@@ -1264,26 +1251,12 @@ public class PZArrayUtil {
       }
    }
 
-   public static <E> void addAll(List<E> dest, List<E> src) {
-      if (dest instanceof ArrayList<E> dest2) {
-         addAll(dest2, src);
-      } else {
-         for (int i = 0; i < src.size(); i++) {
-            dest.add(src.get(i));
-         }
+   public static <E> void addAll(PZArrayList<E> dest, List<E> src) {
+      dest.ensureCapacity(dest.size() + src.size());
+
+      for (int i = 0; i < src.size(); i++) {
+         dest.add(src.get(i));
       }
-   }
-
-   public static <T> void addUniqueReference(List<T> list, T newItem) {
-      int size = list.size();
-
-      for (int i = 0; i < size; i++) {
-         if (newItem == list.get(i)) {
-            return;
-         }
-      }
-
-      list.add(newItem);
    }
 
    public static class Comparators {
@@ -1303,31 +1276,5 @@ public class PZArrayUtil {
    public interface IListConverter1Param<S, E, T1> {
       E convert(S var1, T1 var2);
    }
-
-   /** pzopt: B419, two plain array lists: one copy instead of an add per element. */
-   public static <E> void pzoptBr419_addAll(ArrayList<E> dest, List<E> src) { // pzopt
-      if (src.getClass() == ArrayList.class && dest.getClass() == ArrayList.class && src != dest) { // pzopt
-         if (!src.isEmpty()) { // pzopt
-            dest.addAll(src); // pzopt
-         } // pzopt
-      } else { // pzopt
-         pzoptStock_addAll(dest, src); // pzopt
-      } // pzopt
-   } // pzopt
-
-   public static <E> void pzoptBr419c_addAll(ArrayList<E> dest, List<E> src) { // pzopt: check
-      ArrayList<E> ours = new ArrayList<>(dest); // pzopt
-      pzoptBr419_addAll(ours, src); // pzopt
-      pzoptStock_addAll(dest, src); // pzopt
-      boolean same = ours.size() == dest.size(); // pzopt
-      for (int i = 0; same && i < ours.size(); i++) { // pzopt
-         same = ours.get(i) == dest.get(i); // pzopt
-      } // pzopt
-      pzopt.Br.check(419, true, same); // pzopt
-   } // pzopt
-
-   public static <E> void pzoptStock_addAll(ArrayList<E> dest, List<E> src) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
 
 }

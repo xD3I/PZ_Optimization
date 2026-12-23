@@ -146,17 +146,6 @@ local SECTIONS = {
             { key = "treeRebakeLingerMs", label = "Trees: longest per-frame stay after the cutaway (ms)",
               choices = { "0", "250", "1000", "3000" }, note = { ["0"] = "next frame" },
               tip = "How long a tree back from the driving cutaway may stay drawn every frame before its chunk re-bakes it in. 0 (default) = at the next check, which gathers a chunk's returning trees into one re-bake; a longer stay measured slower." },
-            { key = "edgeTestFast", label = "Zombies: fast wall / window / door test when they push apart",
-              tip = "Build 42.21 rewrote the test whether a wall, window or door lies between two squares round new edge objects, through layers of small function objects the Java compiler cannot inline. Zombies pushing each other apart ask it for every neighbour square every frame; for those calls the same test is now written out directly. Same result (24 million calls checked in a horde, none different).",
-              why = {
-                  cpu = "The written-out test skips the predicate calls: 154 instead of 181 ns a call, under 1 % of the game thread in the Louisville horde.",
-              } },
-            { key = "driveTreeCutaway", label = "Trees: see-through round your car while driving (Build 42.21)",
-              tip = "Build 42.21 counts driving as aiming for the tree cutaway: every tree whose base lies in the cutaway square round you turns see-through. On = as the game. Off (default) = Build 42.20's rule (only trees south-east of you, and while aiming); the 120 km/h drive is about 15-20 % faster at max zoom.",
-              why = {
-                  cpu = "Trees leaving and rejoining the bake add re-bakes prepared on the game thread: 17.4k to 21.6k bakes on the desktop's 120 km/h drive, with every tree fix on.",
-                  gpu = "Every see-through tree is drawn each frame in three passes and its chunk re-bakes: the rule added 0.37 ms of per-frame trees and 0.18 ms of bakes a frame on the desktop's drive (514 to ~430 fps).",
-              } },
             { key = "treeCutawayReach", label = "Trees: only trees reaching the cutaway leave the bake",
               tip = "The game makes a tree see-through when its base lies in the cutaway's square around you (while driving: every such tree), but only an ellipse in that square is cut away. A tree whose picture stays clear of the ellipse looks the same either way, so it stays in the chunk texture; its fade keeps running so it fades as before when it gets there. The 120 km/h drive is about a fifth faster.",
               why = {
@@ -402,12 +391,6 @@ local SECTIONS = {
               tip = "The walls around you each cast a shadow quad into the vision texture, and stock wrote a depth per pixel from its shader, so every quad was shaded even where a nearer one already covered the pixel (up to 8,000 triangles a frame while driving). The shadows now go in at one depth the GPU rejects early, and the darkening pass works out the vision depth itself instead of reading it per pixel. The picture is the same up to a few pixels a frame of 1-2 levels.",
               why = {
                   gpu = "On the 120 km/h drive at 5K the vision cone went from about 0.39 to 0.23 ms of GPU time a frame (RTX 4090).",
-              } },
-            { key = "visConeCull", label = "Skip wall shadows hidden behind nearer walls",
-              tip = "With the fast vision-cone shadows on: before the shadow quads are made, a wall whose shadow falls wholly inside the shadows of nearer walls (seen from you, in 4,096 directions) is left out. About 80 % of the walls while driving, over 90 % inside a house. Same picture.",
-              why = {
-                  gpu = "Fewer shadow triangles to draw: the shadow draw itself about 0.1 ms less a frame on the drive.",
-                  cores = "The vision polygon's worker sorts the walls by distance first: about 0.08 ms more of its time a polygon on the drive than the shadows it no longer builds save.",
               } },
             { key = "visConeTiles", label = "Vision-cone darkening only where there is shadow",
               tip = "With the fast vision-cone shadows on (needs OpenGL 4.3): the soft-edge sums are made by one compute pass into a small texture that also lists the 32-pixel tiles holding any shadow, and the darkening pass draws only those tiles instead of the whole screen. The shadows go into their own depth-only coverage texture of the exact size. Same picture.",
@@ -1985,11 +1968,11 @@ local SECTIONS = {
                   load = "The file threads always have a next task waiting, so none sits idle during the load.",
               } },
             { key = "textureBufferMb", label = "Decoded texture buffer (MB)",
-              choices = { "64", "100", "256" }, note = { ["64"] = "stock" },
-              tip = "Decoded texture bytes that may wait for the render thread before the decoders pause. 64 = stock (since Build 42.23; 50 before) and the default.",
+              choices = { "50", "100", "256" }, note = { ["50"] = "stock" },
+              tip = "Decoded texture bytes that may wait for the render thread before the decoders pause. 50 = stock and the default.",
               why = {
                   render = "Larger values pile uploads onto one frame: with 256 MB one frame a few seconds into the world took 5.05 s.",
-                  ram = "Up to this many MB of decoded textures wait in memory for their upload (256 instead of 64).",
+                  ram = "Up to this many MB of decoded textures wait in memory for their upload (256 instead of 50).",
                   load = "The decoders pause less often while the loading screen is up.",
               } },
             { key = "parallelDepthMaps", label = "Decode depth maps in parallel",
@@ -2301,11 +2284,6 @@ local SECTIONS = {
               choices = { "8", "12", "16", "24" }, note = { ["8"] = "8 px", ["12"] = "12 px (default)", ["16"] = "16 px", ["24"] = "24 px" },
               tip = "World pixels added round a zombie's body before it counts as covered (camera jiggle, upscaler jitter). Larger = fewer zombies culled, never a wrong one." },
             -- pzopt: the unreleased settings of the vid-* pass (2026-12-11), in the menu since 2026-12-14
-            { key = "focusEvents", label = "Window focus from events, not asked every frame",
-              tip = "Linux (X11 and XWayland): the game learns whether its window has focus from the window system's focus events, checked against one question every 500 ms, instead of asking the X server on the render thread every frame. Same behaviour; on the desktop the per-frame question cost 28 us on average and up to 2.5 ms.",
-              why = {
-                  render = "No round trip to the X server on the render thread each frame: it took 28 us on average, with single frames up to 2.5 ms.",
-              } },
             { key = "governor", label = "Frame rate governor",
               tip = "Single player: while the game misses its frame rate the governor turns on, one at a time, off-screen zombies updated less often, the zombie ladder, the fixed simulation interval at 60 steps and dynamic resolution, and turns them off again when there is room. Nothing is saved and your own choices win. Changes how the game plays while a step is on.",
               why = {
@@ -2516,8 +2494,6 @@ local SECTIONS = {
               tip = "The remembered clothing and animation name lookups use lock-free flat tables instead of concurrent hash maps and shared counters. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
             { key = "dsListeners", label = "Containers: single animation listener",
               tip = "An animation track with one listener calls it directly instead of copying the list first. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
-            { key = "dsSquareObjects", label = "Containers: an object's place on its square",
-              tip = "Finding an object's place on its square compares by reference, and the wall test reads the square's object list once. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
             { key = "dsChunkSounds", label = "Containers: finished-sound sweep",
               tip = "The sweep of finished sounds passes a chunk with no sounds before it takes the lock. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on.",
               why = {
@@ -2537,24 +2513,17 @@ local SECTIONS = {
             { key = "dsRagdollSquares", label = "Containers: ragdolls near closed doors",
               tip = "Closed doors of a chunk floor test a list of the ragdolls near it instead of the whole ragdoll pool. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
             { key = "dsSorts", label = "Containers: per-frame sorts",
-              tip = "Per-frame sorts (zombie voices, ambient sounds and walls, world items, click targets) sort packed number keys instead of calling a comparison for each pair. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
+              tip = "Per-frame sorts (zombie voices, ambient walls) sort packed number keys instead of calling a comparison for each pair. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
             { key = "dsSubModels", label = "Containers: hidden sub-models",
               tip = "Hiding a model no longer walks its sub-models to update a number nothing reads. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
             { key = "dsLampWalk", label = "Containers: lamp list",
               tip = "The lamp check reads the lamp list through one copy instead of a locked read per lamp. Not connected in this build: Faster loops rewrites the same lamp loop (its item L9), so this switch changes nothing yet." },
             { key = "loops", label = "Faster loops",
               choices = { "none", "exact", "all" },
-              note = { none = "off: the game's own loops", exact = "the 240 rewrites that gave the game's answers in every check", all = "also 5 approximate or never-reached ones: blob shadow corners within 0.0014 px, a sink sees a barrel above it a frame late, no path search past a 2-square detour" },
+              note = { none = "off: the game's own loops", exact = "the 239 rewrites that gave the game's answers in every check", all = "also 5 approximate or never-reached ones: blob shadow corners within 0.0014 px, a sink sees a barrel above it a frame late, no path search past a 2-square detour" },
               tip = "Loops the game runs every frame, and some it runs on a click, rewritten to do less work per step: indexes kept up to date, lookups moved out of the loop, early exits, no throwaway objects. Each rewrite ran beside the game's own code in the game and the answers were compared. Desktop, all on: game thread 9 % less on the town drive and 21 % less in the storm; the crafting window opens 38 % faster and the inventory weight with 300 items is worked out 62 % faster.",
               why = {
                   cpu = "Game thread 9 % less on the town drive and 21 % in the storm (desktop, whole runs); 9 to 15 % in the other scenes measured inside runs, 3 to 7 % on the flip laptop.",
-              } },
-            { key = "branches", label = "Faster conditions",
-              choices = { "off", "checked" },
-              note = { off = "off: the game's own methods", checked = "the 120 rewrites that gave the game's answers in every check" },
-              tip = "Methods whose tests and branches were rewritten to reach the same answer with less work: the cheap test first, a repeated question asked once, a case that cannot happen skipped. Only the 120 rewrites that ran beside the game's own code without a single different answer are used. They are put into the game's classes as it starts. With Faster containers and Faster loops, the game thread does 9 to 14 % less work (flip laptop: Louisville horde 52 to 60 fps).",
-              why = {
-                  cpu = "One rewrite saves 45 microseconds a frame on the spinning route, others 3 to 17 in a horde; with the containers and loops passes the game thread does 9 to 14 % less work (flip laptop).",
               } },
         },
     },
@@ -4165,7 +4134,6 @@ local KEY_CLIP = {
     cloudShadows = "clouds", cloudOpacityPct = "clouds", cloudSpeedPct = "clouds", cloudScalePct = "clouds", moonShadows = "moon", moonShadowPct = "moon",
     ripplesWake = "wakes", ripplesVehicles = "wakes", carOccupant = "occupant", carOccupantRealtime = "occupant", carOccupantOcclusion = "occupant", carOccupantLightPct = "occupant",
     mirrorsProps = "props", mirrorsPropGlassPct = "props", darknessFloorPct = "darkfloor", darknessFloorBasements = "darkfloor", colorGradingNightPct = "grade",
-    driveTreeCutaway = "treecut",
     windSpriteSway = "sway",
     overlaySampling = "overlay", overlay = "overlay", overlayLog = "overlay", overlayCorner = "overlay", overlayFont = "overlay", overlayTexture = "overlay", overlayRefreshMs = "overlay", overlayGraphHz = "ovgraph",
     gameThreadProfileHz = "ovtree", overlayStats = "ovstats", overlayPower = "ovstats", overlayTree = "ovtree", overlayVerdict = "ovverdict",
@@ -4220,7 +4188,6 @@ local EFFECTS = {
     lightingSyncPark = { cores = -1 },
     visBlurReduce = { gpu = -1 },
     visConeFast = { gpu = -1 },
-    visConeCull = { gpu = -1, cores = 1 },
     visConeTiles = { gpu = -1 },
     enabled = { cpu = -3, render = -3, gpu = -1, cores = 2, ram = 1, disk = 1, load = -3, chunks = -2 },
     -- chunk textures
@@ -4230,8 +4197,6 @@ local EFFECTS = {
     treeBakeDirect = {},
     treeBakePass = { cpu = 1, gpu = 1 },
     treeAppend = { cpu = -2, gpu = -2, chunks = -1 },
-    driveTreeCutaway = { cpu = 1, gpu = 2 },
-    edgeTestFast = { cpu = -1 },
     treeRebakeLazy = { cpu = -1, gpu = -2 },
     treeRebakeLingerMs = {},
     treeCutawayReach = { cpu = -1, gpu = -2 },
@@ -4333,7 +4298,6 @@ local EFFECTS = {
     dsChunkSounds = { cpu = -1 },
     dsBoneMaps = { cpu = -1 },
     loops = { cpu = -2 },
-    branches = { cpu = -1 },
     animBonesParallel = { cpu = -1, cores = 1 },
     animBonesThreads = { cores = 1 },
     frameThreads = { cores = 1 },
@@ -4395,7 +4359,6 @@ local EFFECTS = {
     hordePaletteMismatch = { render = -1 },
     zombieAtlasFast = { cpu = -1 },
     zombieCameraCull = { cpu = -1, render = -1, gpu = -1 },
-    focusEvents = { render = -1 },
     governor = { cpu = -2, gpu = -1 },
     exactFramebuffers = { vram = -2, gpu = -1 },
     emptyLevelSkip = { vram = -1, gpu = -1 },
@@ -5816,7 +5779,7 @@ local ALL_SKIP = {
     -- Optimizations: on = the game's own 42.21 tree rule; a third of the frame rate on a Mac; baked glass hides zombies;
     -- hot-save parts written at different moments; measured slower; tearing; Metal present adds input delay; off on
     -- Windows by design; mod-drawn UI follows the mod compatibility choice
-    driveTreeCutaway = true, macGlTimerQueries = true, windowsInChunkTexture = true, hotsaveStaged = true,
+    macGlTimerQueries = true, windowsInChunkTexture = true, hotsaveStaged = true,
     losLightPrefetch = true, vsyncAdaptive = true, macPresent = true, limiterSleep = true, uiRetainedMods = true,
     -- the fixed simulation interval changes how the game plays (steps at 60 a second): the player's own choice (2026-12-06)
     simRateHz = true,
@@ -6240,7 +6203,7 @@ local function install()
                 -- MainOptions.keys row, plus mod binds it skips here). Unbuilt, keyText is empty at boot and stale in
                 -- game, and writing it wiped every binding from keysB42.ini (2026-10-06). The same entries, made
                 -- from the rows loadKeys just read, through stock's writeKey:
-                local fileOutput = GameFile.KEYS_B42:writer() -- 42.23.0-RC4: as stock's create writes it
+                local fileOutput = getFileWriter("keysB42.ini", true, false) -- as stock's create writes it
                 fileOutput:write("VERSION=" .. tostring(MainOptions.KEYS_VERSION) .. "\r\n")
                 for _, v in ipairs(MainOptions.keys) do
                     if luautils.stringStarts(v.value, "[") then

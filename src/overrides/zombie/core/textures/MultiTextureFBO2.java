@@ -9,7 +9,7 @@ import zombie.core.Core;
 import zombie.core.PerformanceSettings;
 import zombie.core.SceneShaderStore;
 import zombie.core.SpriteRenderer;
-import zombie.core.math.PZMath;
+import zombie.core.utils.ImageUtils;
 import zombie.debug.DebugOptions;
 import zombie.debug.DebugType;
 import zombie.debug.LogSeverity;
@@ -42,11 +42,11 @@ public final class MultiTextureFBO2 {
    }
 
    public int getWidth(int playerIndex) {
-      return (int)(IsoCamera.getScreenWidth(playerIndex) * this.getDisplayZoom(playerIndex) * 1.0F);
+      return (int)(IsoCamera.getScreenWidth(playerIndex) * this.getDisplayZoom(playerIndex) * (Core.tileScale / 2.0F));
    }
 
    public int getHeight(int playerIndex) {
-      return (int)(IsoCamera.getScreenHeight(playerIndex) * this.getDisplayZoom(playerIndex) * 1.0F);
+      return (int)(IsoCamera.getScreenHeight(playerIndex) * this.getDisplayZoom(playerIndex) * (Core.tileScale / 2.0F));
    }
 
    public void setZoom(int playerIndex, float value) {
@@ -129,6 +129,7 @@ public final class MultiTextureFBO2 {
             this.zoomLevels = new float[percents.size()];
 
             for (int i = 0; i < percents.size(); i++) {
+               int playerIndex = IsoPlayer.getPlayerIndex();
                this.zoomLevels[i] = percents.get(i).intValue() / 100.0F;
             }
          }
@@ -155,8 +156,8 @@ public final class MultiTextureFBO2 {
       this.zoomedInLevel = this.zoomLevels[this.zoomLevels.length - 1];
       this.zoomedOutLevel = this.zoomLevels[0];
       boolean pzoptExact = pzopt.ExactFbo.scene(xres, yres); // pzopt: exactFramebuffers, the world buffer at the screen's size instead of the next power of two
-      int x = pzoptExact ? xres : PZMath.smallestEncompassingPowerOfTwo(xres); // pzopt: exactFramebuffers
-      int y = pzoptExact ? yres : PZMath.smallestEncompassingPowerOfTwo(yres); // pzopt: exactFramebuffers
+      int x = pzoptExact ? xres : ImageUtils.getNextPowerOfTwoHW(xres); // pzopt: exactFramebuffers
+      int y = pzoptExact ? yres : ImageUtils.getNextPowerOfTwoHW(yres); // pzopt: exactFramebuffers
       this.current = this.createTexture(x, y, false);
    }
 
@@ -195,7 +196,7 @@ public final class MultiTextureFBO2 {
          return;
       }
 
-      float step = 0.004F * GameTime.instance.getMultiplier() / GameTime.instance.getTrueMultiplier() * 1.5F;
+      float step = 0.004F * GameTime.instance.getMultiplier() / GameTime.instance.getTrueMultiplier() * (Core.tileScale == 2 ? 1.5F : 1.5F);
       if (!this.autoZoom[playerIndex]) {
          step *= 5.0F;
       } else if (this.targetZoom[playerIndex] > this.zoom[playerIndex]) {

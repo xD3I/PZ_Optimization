@@ -7,7 +7,6 @@ import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.List;
 import zombie.characters.IsoPlayer;
 import zombie.core.Core;
 import zombie.core.PerformanceSettings;
@@ -843,14 +842,6 @@ public final class FBORenderCutaways {
          return true;
       }
 
-      IsoPlayer player = IsoPlayer.players[playerIndex];
-      if (player.isClimbing()) {
-         long roomID = player.getClimbData().targetGridSquare.getRoomID();
-         if (wall.occludedRoomIds.contains(roomID)) {
-            return true;
-         }
-      }
-
       for (int i = 0; i < tempPlayerCutawayRoomIDs.size(); i++) {
          long roomID = tempPlayerCutawayRoomIDs.get(i);
          if (wall.occludedRoomIds.contains(roomID)) {
@@ -1169,11 +1160,11 @@ public final class FBORenderCutaways {
          return null;
       }
 
-      List<IsoObject> objects = square.getObjects();
-      int size = objects.size();
+      IsoObject[] objects = square.getObjects().getElements();
+      int i = 0;
 
-      for (int i = 0; i < size; i++) {
-         IsoObject object = objects.get(i);
+      for (int n = square.getObjects().size(); i < n; i++) {
+         IsoObject object = objects[i];
          IsoSpriteGrid spriteGrid = object.getSpriteGrid();
          if (spriteGrid != null && spriteGrid.getLevels() > 1) {
             return object;
@@ -1330,15 +1321,9 @@ public final class FBORenderCutaways {
       int playerIndex = IsoCamera.frameState.playerIndex;
       IsoPlayer player = IsoPlayer.players[playerIndex];
       this.AddPointOfInterest(player.getX(), player.getY(), player.getZ());
-      if (player.isClimbing()) {
-         this.AddPointOfInterest(
-            player.getClimbData().targetGridSquare.getX(), player.getClimbData().targetGridSquare.getY(), player.getClimbData().targetGridSquare.getZ()
-         );
-      }
-
       if (playerIndex == 0 && player.isAiming() && player.getJoypadBind() == -1) {
          int mx = Mouse.getX();
-         int my = Mouse.getY() + 104;
+         int my = Mouse.getY() + 52 * Core.tileScale;
          float ix = IsoUtils.XToIso(mx, my, player.getZi());
          float iy = IsoUtils.YToIso(mx, my, player.getZi());
          this.AddPointOfInterest(ix, iy, player.getZ(), true);
@@ -1432,33 +1417,6 @@ public final class FBORenderCutaways {
             return false;
          }
       }
-
-      public boolean pzoptBr137_shouldRenderSquare(int playerIndex, IsoGridSquare square) { // pzopt: B137, the render bit from one long
-         IsoChunk chunk; // pzopt: B137
-         if (square != null && (chunk = square.chunk) != null && square.z == this.level) { // pzopt: B137
-            int i = square.x - chunk.wx * 8 + (square.y - chunk.wy * 8) * 8; // pzopt: B137
-            if (i >>> 6 != 0) { // pzopt: B137
-               return (this.squareFlags[playerIndex][i] & 1) != 0; // outside the chunk: the stock index (and its exception) // pzopt: B137
-            } // pzopt: B137
-            return (this.pzoptBr137Mask[playerIndex] >>> i & 1L) != 0L;
-         } else { // pzopt: B137
-            return false; // pzopt: B137
-         } // pzopt: B137
-      } // pzopt: B137
-
-      public boolean pzoptBr137c_shouldRenderSquare(int playerIndex, IsoGridSquare square) { // pzopt: B137, the render bit from one long
-         IsoChunk chunk; // pzopt: B137
-         if (square != null && (chunk = square.chunk) != null && square.z == this.level) { // pzopt: B137
-            int i = square.x - chunk.wx * 8 + (square.y - chunk.wy * 8) * 8; // pzopt: B137
-            if (i >>> 6 != 0) { // pzopt: B137
-               return (this.squareFlags[playerIndex][i] & 1) != 0; // outside the chunk: the stock index (and its exception) // pzopt: B137
-            } // pzopt: B137
-            pzopt.Br.check(137, (this.squareFlags[playerIndex][i] & 1) != 0, (this.pzoptBr137Mask[playerIndex] >>> i & 1L) != 0L); // pzopt: B137, check form
-            return (this.pzoptBr137Mask[playerIndex] >>> i & 1L) != 0L;
-         } else { // pzopt: B137
-            return false; // pzopt: B137
-         } // pzopt: B137
-      } // pzopt: B137
 
       /**
        * pzopt: loops=L11. calculateOccludingSquares over the part of the chunk inside the grid only: a chunk outside it is

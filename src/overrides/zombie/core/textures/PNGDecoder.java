@@ -46,6 +46,8 @@ public final class PNGDecoder {
    private int numPlays;
    private boolean defaultImageIsFirstFrame;
    private final APNGFrame apngFrame = new APNGFrame();
+   int maskM;
+   public int maskId;
    public BooleanGrid mask;
    public boolean doMask;
    public long readTotal;
@@ -214,6 +216,7 @@ public final class PNGDecoder {
       byte[] curLine = new byte[lineSize + 1];
       byte[] prevLine = new byte[lineSize + 1];
       byte[] palLine = this.bitdepth < 8 ? new byte[this.getCurrentFrameWidth() + 1] : null;
+      this.maskM = 0;
       Inflater inflater = new Inflater();
 
       try {
@@ -221,21 +224,21 @@ public final class PNGDecoder {
             this.readChunkUnzip(inflater, curLine, 0, curLine.length, inChunkType);
             this.unfilter(curLine, prevLine);
             buffer.position(offset + y * stride);
-            label93:
+            label84:
             switch (this.colorType) {
                case 0:
                   switch (fmt) {
                      case ALPHA:
                      case LUMINANCE:
                         this.copy(buffer, curLine);
-                        break label93;
+                        break label84;
                      case LUMINANCE_ALPHA:
                      case RGB:
                      default:
                         throw new UnsupportedOperationException("Unsupported format for this image");
                      case RGBA:
                         this.copyGREYtoRGBA(buffer, curLine);
-                        break label93;
+                        break label84;
                   }
                case 1:
                case 5:
@@ -245,16 +248,16 @@ public final class PNGDecoder {
                   switch (fmt) {
                      case RGB:
                         this.copy(buffer, curLine);
-                        break label93;
+                        break label84;
                      case RGBA:
                         this.copyRGBtoRGBA(buffer, curLine);
-                        break label93;
+                        break label84;
                      case BGRA:
                         this.copyRGBtoBGRA(buffer, curLine);
-                        break label93;
+                        break label84;
                      case ABGR:
                         this.copyRGBtoABGR(buffer, curLine);
-                        break label93;
+                        break label84;
                      default:
                         throw new UnsupportedOperationException("Unsupported format for this image");
                   }
@@ -282,13 +285,13 @@ public final class PNGDecoder {
                   switch (fmt) {
                      case RGBA:
                         this.copyPALtoRGBA(buffer, palLine);
-                        break label93;
+                        break label84;
                      case BGRA:
                         this.copyPALtoBGRA(buffer, palLine);
-                        break label93;
+                        break label84;
                      case ABGR:
                         this.copyPALtoABGR(buffer, palLine);
-                        break label93;
+                        break label84;
                      default:
                         throw new UnsupportedOperationException("Unsupported format for this image");
                   }
@@ -296,10 +299,10 @@ public final class PNGDecoder {
                   switch (fmt) {
                      case LUMINANCE_ALPHA:
                         this.copy(buffer, curLine);
-                        break label93;
+                        break label84;
                      case RGBA:
                         this.copyGREYALPHAtoRGBA(buffer, curLine);
-                        break label93;
+                        break label84;
                      default:
                         throw new UnsupportedOperationException("Unsupported format for this image");
                   }
@@ -320,10 +323,6 @@ public final class PNGDecoder {
                      default:
                         throw new UnsupportedOperationException("Unsupported format for this image");
                   }
-            }
-
-            if (this.doMask && fmt.numComponents == 4) {
-               this.markOpaquePixels(buffer, offset + y * stride, y, fmt);
             }
 
             byte[] tmp = curLine;
@@ -364,6 +363,9 @@ public final class PNGDecoder {
                return;
             case 1951551059:
                this.readtRNS();
+               break;
+            default:
+               boolean var1 = true;
          }
 
          this.closeChunk();
@@ -424,18 +426,19 @@ public final class PNGDecoder {
       }
    }
 
-   private void markOpaquePixels(ByteBuffer buffer, int lineStart, int y, PNGDecoder.Format fmt) {
-      int alphaOffset = fmt == PNGDecoder.Format.ABGR ? 0 : 3;
-      int lineWidth = this.getCurrentFrameWidth();
+   private void copy(ByteBuffer buffer, byte[] curLine) {
+      if (this.doMask) {
+         int i = 1;
 
-      for (int x = 0; x < lineWidth; x++) {
-         if (buffer.get(lineStart + x * 4 + alphaOffset) != 0) {
-            this.mask.setValue(x, y, true);
+         for (int n = curLine.length; i < n; i += 4) {
+            if (curLine[i + 3] % 255 != 0) {
+               this.mask.setValue(this.maskM % this.width, this.maskM / this.width, true);
+            }
+
+            this.maskM++;
          }
       }
-   }
 
-   private void copy(ByteBuffer buffer, byte[] curLine) {
       buffer.put(curLine, 1, curLine.length - 1);
    }
 
@@ -480,6 +483,11 @@ public final class PNGDecoder {
             byte a = -1;
             if (r == tr && g == tg && b == tb) {
                a = 0;
+            }
+
+            if (this.doMask && a == 0) {
+               this.mask.setValue(this.maskId % this.width, this.maskId / this.width, true);
+               this.maskId++;
             }
 
             buffer.put(r).put(g).put(b).put(a);
@@ -745,6 +753,7 @@ public final class PNGDecoder {
    }
 
    private void unfilterUp(byte[] curLine, byte[] prevLine) {
+      int bpp = this.bytesPerPixel;
       int i = 1;
 
       for (int n = curLine.length; i < n; i++) {
@@ -1095,61 +1104,5 @@ public final class PNGDecoder {
          return this.hasAlpha;
       }
    }
-
-   private void pzoptBr247_markOpaquePixels(ByteBuffer buffer, int lineStart, int y, PNGDecoder.Format fmt) { // pzopt: B247, 32 pixels make one word, no branch a pixel
-      int at = lineStart + (fmt == PNGDecoder.Format.ABGR ? 0 : 3), width = this.getCurrentFrameWidth(), word = 0; // pzopt
-      for (int x = 0; x < width; x++) { // pzopt
-         word |= -(buffer.get(at + x * 4) & 255) >>> 31 << x; // pzopt
-         if ((x & 31) == 31) { // pzopt
-            pzopt.BrGrid.or(this.mask, x >> 5, y, word); // pzopt
-            word = 0; // pzopt
-         } // pzopt
-      } // pzopt
-      if ((width & 31) != 0) { // pzopt
-         pzopt.BrGrid.or(this.mask, width >> 5, y, word); // pzopt
-      } // pzopt
-   } // pzopt
-
-   private void pzoptBr247c_markOpaquePixels(ByteBuffer buffer, int lineStart, int y, PNGDecoder.Format fmt) { // pzopt: check, the line of the mask after both
-      int[] before = pzopt.BrGrid.line(this.mask, y); // pzopt
-      this.pzoptBr247_markOpaquePixels(buffer, lineStart, y, fmt); // pzopt
-      int[] ours = pzopt.BrGrid.line(this.mask, y); // pzopt
-      pzopt.BrGrid.put(this.mask, y, before); // pzopt
-      this.pzoptStock_markOpaquePixels(buffer, lineStart, y, fmt); // pzopt
-      pzopt.Br.check(247, java.util.Arrays.hashCode(pzopt.BrGrid.line(this.mask, y)), java.util.Arrays.hashCode(ours)); // pzopt
-   } // pzopt
-
-   private void pzoptStock_markOpaquePixels(ByteBuffer buffer, int lineStart, int y, PNGDecoder.Format fmt) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   private void pzoptBr248_unfilterPaeth(byte[] curLine, byte[] prevLine) { // pzopt: B248, the neighbour chosen without a jump
-      int bpp = this.bytesPerPixel, n = curLine.length; // pzopt
-      if (bpp == 4) { // pzopt: those have their own loop (pngPaethFast)
-         this.pzoptStock_unfilterPaeth(curLine, prevLine); // pzopt
-         return; // pzopt
-      } // pzopt
-      for (int i = 1; i <= bpp; i++) { // pzopt
-         curLine[i] += prevLine[i]; // pzopt
-      } // pzopt
-      for (int i = bpp + 1; i < n; i++) { // pzopt
-         int a = curLine[i - bpp] & 255, b = prevLine[i] & 255, c = prevLine[i - bpp] & 255, u = b - c, v = a - c; // pzopt
-         int pa = Math.abs(u), pb = Math.abs(v), pc = Math.abs(u + v); // pzopt
-         int m = pc - pb >> 31; // pzopt: -1 when c is nearer than b
-         int up = b ^ (b ^ c) & m, best = Math.min(pb, pc), k = best - pa >> 31; // pzopt: -1 when a is not the nearest
-         curLine[i] += (byte)(a ^ (a ^ up) & k); // pzopt
-      } // pzopt
-   } // pzopt
-
-   private void pzoptBr248c_unfilterPaeth(byte[] curLine, byte[] prevLine) { // pzopt: check, both on the same line
-      byte[] copy = curLine.clone(); // pzopt
-      this.pzoptBr248_unfilterPaeth(copy, prevLine); // pzopt
-      this.pzoptStock_unfilterPaeth(curLine, prevLine); // pzopt
-      pzopt.Br.check(248, java.util.Arrays.hashCode(curLine), java.util.Arrays.hashCode(copy)); // pzopt
-   } // pzopt
-
-   private void pzoptStock_unfilterPaeth(byte[] curLine, byte[] prevLine) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
 
 }

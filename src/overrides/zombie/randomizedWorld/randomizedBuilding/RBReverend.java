@@ -35,7 +35,7 @@ public final class RBReverend extends RandomizedBuildingBase {
       }
 
       ArrayList<IsoZombie> zeds = this.addZombies(def, 1, "Rev_Peter_Watts", 0, null);
-      IsoZombie dean = zeds.getFirst();
+      IsoZombie dean = zeds.get(0);
       dean.getHumanVisual().setSkinTextureIndex(1);
       SurvivorDesc desc = dean.getDescriptor();
       if (desc != null) {

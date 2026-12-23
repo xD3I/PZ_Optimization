@@ -51,7 +51,9 @@ public class WorldGenTile {
       EnumMap<FeatureType, String[]> toBeDone,
       Random rnd
    ) {
-      for (int i = 0; i < 16; i++) {
+      int i = 0;
+
+      while (i < 16) {
          int targetSize = 8 >> i;
          if (targetSize == 0) {
             return new TileReplacementRetValue(TileReplacement.FAILURE, null);
@@ -60,20 +62,21 @@ public class WorldGenTile {
          TileLookupRetValue tileLookupReturn = this.getBiomeTile(biome, type, chunks, ch, x, y, z, tileX, tileY, tileZ, toBeDone, rnd, targetSize);
          TileLookup tileLookup = tileLookupReturn.tileLookup();
          String tile = tileLookupReturn.tile();
-         if (tileLookup != TileLookup.ALREADY_PLACED) {
-            if (tile == null && (tileLookup == TileLookup.FEATURES_LIST_EMPTY || tileLookup == TileLookup.NO_FEATURE)) {
-               return new TileReplacementRetValue(TileReplacement.DELETE, null);
+         if (tile != null || tileLookup != TileLookup.FEATURES_LIST_EMPTY && tileLookup != TileLookup.NO_FEATURE) {
+            if (tile == null
+               || !tile.equals("$any") && !tile.equals("$subbiome") && !tile.equals("$no_bush") && !tile.equals("$no_grass") && !tile.equals("$no_tree")) {
+               if (tile != null) {
+                  return this.applyTile(tile, square, cell, x, y, z, rnd);
+               }
+
+               i++;
+               continue;
             }
 
-            if (tile != null
-               && (tile.equals("$any") || tile.equals("$subbiome") || tile.equals("$no_bush") || tile.equals("$no_grass") || tile.equals("$no_tree"))) {
-               return new TileReplacementRetValue(TileReplacement.PENDING, null);
-            }
-
-            if (tile != null) {
-               return this.applyTile(tile, square, cell, x, y, z, rnd);
-            }
+            return new TileReplacementRetValue(TileReplacement.PENDING, null);
          }
+
+         return new TileReplacementRetValue(TileReplacement.DELETE, null);
       }
 
       return new TileReplacementRetValue(TileReplacement.FAILURE, null);
@@ -182,15 +185,6 @@ public class WorldGenTile {
          int cy = y - ch.wy * 8;
          if (biome.placements() != null && !this.checkFutureSquares(tileGroup, chunks, ch, cx, cy, z, biome.placements().get(type))) {
             return new TileLookupRetValue(TileLookup.CANT_BE_PLACED, null);
-         }
-
-         for (int ix = 0; ix < tileGroup.sx(); ix++) {
-            for (int iy = 0; iy < tileGroup.sy(); iy++) {
-               String tbd = toBeDone.get(type)[ix + tileX + (iy + tileY) * 16];
-               if (tbd != null && !tbd.startsWith("$")) {
-                  return new TileLookupRetValue(TileLookup.ALREADY_PLACED, null);
-               }
-            }
          }
 
          for (int ix = 0; ix < tileGroup.sx(); ix++) {
@@ -311,7 +305,7 @@ public class WorldGenTile {
    ) {
       List<TileGroup> tileGroups = vein.getSingleFeatures();
       TileGroup tileGroup = tileGroups.get(rnd.nextInt(tileGroups.size()));
-      this.applyTile(tileGroup.tiles().getFirst(), square, cell, x, y, z, rnd);
+      this.applyTile(tileGroup.tiles().get(0), square, cell, x, y, z, rnd);
    }
 
    public void setTile(
@@ -319,7 +313,7 @@ public class WorldGenTile {
    ) {
       List<TileGroup> tileGroups = road.getSingleFeatures();
       TileGroup tileGroup = tileGroups.get(rnd.nextInt(tileGroups.size()));
-      this.applyTile(tileGroup.tiles().getFirst(), square, cell, x, y, z, rnd);
+      this.applyTile(tileGroup.tiles().get(0), square, cell, x, y, z, rnd);
    }
 
    public TileReplacementRetValue applyTile(String tile, IsoGridSquare square, IsoCell cell, int x, int y, int z, Random rnd) {
@@ -376,11 +370,8 @@ public class WorldGenTile {
 
    public void deleteTiles(IsoGridSquare sq) {
       List<IsoObject> toDelete = new ArrayList<>();
-      List<IsoObject> objects = sq.getObjects();
-      int size = objects.size();
 
-      for (int i = 0; i < size; i++) {
-         IsoObject element = objects.get(i);
+      for (IsoObject element : sq.getObjects().getElements()) {
          if (element != null && !element.isFloor()) {
             toDelete.add(element);
          }
@@ -391,13 +382,10 @@ public class WorldGenTile {
       }
    }
 
-   public void removeTiles(IsoGridSquare sq, List<String> toRemove) {
+   public void deleteTiles(IsoGridSquare sq, List<String> toRemove) {
       List<IsoObject> toDelete = new ArrayList<>();
-      List<IsoObject> objects = sq.getObjects();
-      int size = objects.size();
 
-      for (int i = 0; i < size; i++) {
-         IsoObject element = objects.get(i);
+      for (IsoObject element : sq.getObjects().getElements()) {
          if (element != null) {
             String tmpTile = element.getSprite().name;
             if (toRemove.contains(tmpTile)) {
@@ -407,7 +395,7 @@ public class WorldGenTile {
       }
 
       for (IsoObject element : toDelete) {
-         sq.RemoveTileObject(element);
+         sq.DeleteTileObject(element);
       }
    }
 }

@@ -354,8 +354,8 @@ public class PopTemplateManager {
          DebugType.General.warn("Model=" + modelInstance.model.name);
       }
 
-      parentSlot.model.sub.addFirst(modelInstance);
-      parentSlot.sub.addFirst(modelInstance);
+      parentSlot.model.sub.add(0, modelInstance);
+      parentSlot.sub.add(0, modelInstance);
       modelInstance.setOwner(parentSlot);
    }
 }

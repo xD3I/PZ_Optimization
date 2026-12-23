@@ -1238,7 +1238,7 @@ public final class WorldMapRenderer {
          WorldMapGeometry geometry = feature.geometry;
          if (geometry.type == Type.LineString) {
             Point[] points = new Point[geometry.points.size()];
-            WorldMapPoints gpoints = geometry.points.getFirst();
+            WorldMapPoints gpoints = geometry.points.get(0);
 
             for (int j = 0; j < gpoints.numPoints(); j++) {
                float x1 = gpoints.getX(j);
@@ -1273,10 +1273,14 @@ public final class WorldMapRenderer {
             float renderOriginX = this.renderCellX;
             float renderOriginY = this.renderCellY;
             float scale = this.worldScale;
+            float r = color.r;
+            float g = color.g;
+            float b = color.b;
+            float a = color.a;
             WorldMapRenderer.vboLines.flush();
             WorldMapGeometry geometry = feature.geometry;
             if (geometry.type == Type.LineString) {
-               WorldMapPoints points = geometry.points.getFirst();
+               WorldMapPoints points = geometry.points.get(0);
                if (this.floatArray == null || this.floatArray.length < points.numPoints() * 2) {
                   this.floatArray = new float[points.numPoints() * 2];
                }
@@ -1309,7 +1313,7 @@ public final class WorldMapRenderer {
                WorldMapRenderer.vboLines.startRun(WorldMapRenderer.vboLines.formatPositionColorUv);
                WorldMapRenderer.vboLines.setMode(7);
                WorldMapRenderer.vboLines.setTextureID(texture.getTextureId());
-               WorldMapPoints points = geometry.points.getFirst();
+               WorldMapPoints points = geometry.points.get(0);
 
                for (int j = 0; j < points.numPoints() - 1; j++) {
                   float x1 = renderOriginX + points.getX(j) * scale;
@@ -2606,6 +2610,8 @@ public final class WorldMapRenderer {
       void calcVisiblePyramidTiles(WorldMapImages images, int ptz) {
          boolean bDebugRasterize = Core.debug && this.renderer.visibleTiles.getValue();
          int pad = bDebugRasterize ? PZMath.min(this.width / 20, 200) : 0;
+         float worldScale = this.worldScale;
+         int tileSize = 256;
          float metersPerTile = (float)images.getPyramid().calculateMetersPerTile(ptz);
          int tileOriginWorldX = images.getMinX();
          int tileOriginWorldY = images.getMinY();
@@ -2927,6 +2933,8 @@ public final class WorldMapRenderer {
 
                         this.renderedTiles[lx + ly * tileSpanX] |= 2;
                      }
+                  } else if (pyramidTexture != null) {
+                     boolean textureID = true;
                   }
                }
             }
@@ -2942,9 +2950,9 @@ public final class WorldMapRenderer {
                      if (pyramidTexture != null && pyramidTexture.isReady()) {
                         TextureID textureID = pyramidTexture.getTextureID();
                         if (textureID != null && textureID.isReady()) {
-                           int ptx1 = pyramidTexture.getX();
-                           int pty1 = pyramidTexture.getY();
-                           ptz1 = pyramidTexture.getZ();
+                           int ptx1 = pyramidTexture.x;
+                           int pty1 = pyramidTexture.y;
+                           ptz1 = pyramidTexture.z;
                            double metersPerTile1 = pyramid.calculateMetersPerTile(ptz1);
                            double worldX1 = images.getMinX() + ptx1 * metersPerTile1;
                            double worldY1 = images.getMinY() + pty1 * metersPerTile1;
@@ -2999,7 +3007,11 @@ public final class WorldMapRenderer {
 
                            if (Core.debug) {
                            }
+                        } else {
+                           int dbg = 1;
                         }
+                     } else if (pyramidTexture != null) {
+                        boolean var82 = true;
                      }
                   }
                }
@@ -3145,6 +3157,8 @@ public final class WorldMapRenderer {
                                     this.renderedTiles[ptx - tileMinX + (pty - tileMinY) * tileSpanX] |= 2;
                                  }
                               }
+                           } else if (pyramidTexture != null) {
+                              boolean ptxx = true;
                            }
                         }
                      }
@@ -3161,9 +3175,9 @@ public final class WorldMapRenderer {
                            if (pyramidTexture != null && pyramidTexture.isReady()) {
                               TextureID textureID = pyramidTexture.getTextureID();
                               if (textureID != null && textureID.isReady()) {
-                                 int ptx1 = pyramidTexture.getX();
-                                 int pty1 = pyramidTexture.getY();
-                                 ptz1 = pyramidTexture.getZ();
+                                 int ptx1 = pyramidTexture.x;
+                                 int pty1 = pyramidTexture.y;
+                                 ptz1 = pyramidTexture.z;
                                  double metersPerTile1 = pyramid.calculateMetersPerTile(ptz1);
                                  double worldX1 = images.getMinX() + ptx1 * metersPerTile1;
                                  double worldY1 = images.getMinY() + pty1 * metersPerTile1;
@@ -3238,7 +3252,11 @@ public final class WorldMapRenderer {
 
                                  if (Core.debug) {
                                  }
+                              } else {
+                                 int dbg = 1;
                               }
+                           } else if (pyramidTexture != null) {
+                              boolean var84 = true;
                            }
                         }
                      }

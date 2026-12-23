@@ -115,6 +115,7 @@ public class RandomizedBuildingBase extends RandomizedWorldBase {
             && IsoPlayer.getInstance().getSquare() != null
             && IsoPlayer.getInstance().getSquare().getBuilding() != null
             && IsoPlayer.getInstance().getSquare().getBuilding().def == def) {
+            this.customizeStartingHouse(IsoPlayer.getInstance().getSquare().getBuilding().def);
             return false;
          }
       } else if (!force) {
@@ -160,6 +161,9 @@ public class RandomizedBuildingBase extends RandomizedWorldBase {
       return bedroom && bathroom && kitchen;
    }
 
+   private void customizeStartingHouse(BuildingDef def) {
+   }
+
    public int getMinimumDays() {
       return this.minimumDays;
    }
@@ -177,6 +181,7 @@ public class RandomizedBuildingBase extends RandomizedWorldBase {
    }
 
    public static void ChunkLoaded(IsoBuilding building) {
+      boolean debugSpam = false;
       if (!GameClient.client && building.def != null && !building.def.seen && building.def.isFullyStreamedIn()) {
          int roomCount = building.rooms.size();
          boolean tooManyRooms = roomCount > maximumRoomCount;
@@ -234,7 +239,7 @@ public class RandomizedBuildingBase extends RandomizedWorldBase {
          }
 
          RandomizedBuildingBase rb = IsoWorld.instance.getRBBasic();
-         if (Core.getInstance().isTutorial()) {
+         if ("Tutorial".equals(Core.gameMode)) {
             return;
          }
 
@@ -325,7 +330,7 @@ public class RandomizedBuildingBase extends RandomizedWorldBase {
 
    @Override
    public ArrayList<IsoZombie> addZombiesOnSquare(int totalZombies, String outfit, Integer femaleChance, IsoGridSquare square) {
-      if (!IsoWorld.getZombiesDisabled() && !Core.getInstance().isTutorial()) {
+      if (!IsoWorld.getZombiesDisabled() && !"Tutorial".equals(Core.gameMode)) {
          ArrayList<IsoZombie> result = new ArrayList<>();
 
          for (int j = 0; j < totalZombies; j++) {
@@ -362,7 +367,7 @@ public class RandomizedBuildingBase extends RandomizedWorldBase {
    public ArrayList<IsoZombie> addZombies(BuildingDef def, int totalZombies, String outfit, Integer femaleChance, RoomDef room) {
       boolean randomizeRoom = room == null;
       ArrayList<IsoZombie> result = new ArrayList<>();
-      if (!IsoWorld.getZombiesDisabled() && !Core.getInstance().isTutorial()) {
+      if (!IsoWorld.getZombiesDisabled() && !"Tutorial".equals(Core.gameMode)) {
          if (room == null) {
             room = this.getRandomRoom(def, 6);
          }

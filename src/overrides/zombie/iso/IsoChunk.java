@@ -89,12 +89,12 @@ import zombie.iso.SpriteDetails.IsoObjectType;
 import zombie.iso.areas.IsoBuilding;
 import zombie.iso.areas.IsoRoom;
 import zombie.iso.enums.ChunkGenerationStatus;
+import zombie.iso.fboRenderChunk.FBORenderChunk;
 import zombie.iso.fboRenderChunk.FBORenderChunkManager;
 import zombie.iso.fboRenderChunk.FBORenderLevels;
 import zombie.iso.fboRenderChunk.FBORenderOcclusion;
 import zombie.iso.fboRenderChunk.FBORenderCutaways.ChunkLevelData;
 import zombie.iso.fboRenderChunk.FBORenderCutaways.ChunkLevelsData;
-import zombie.iso.objects.GridSquareEdgeFacingDirection;
 import zombie.iso.objects.IsoDeadBody;
 import zombie.iso.objects.IsoGenerator;
 import zombie.iso.objects.IsoLightSwitch;
@@ -236,9 +236,6 @@ public final class IsoChunk {
    public boolean requiresHotSave;
    public boolean preventHotSave;
    private boolean ignorePathfind;
-   private boolean hasWaterSquareCached;
-   private boolean hasWaterSquareCachedValue;
-   public int clientLoadRetry;
    public IsoChunk.JobType jobType = IsoChunk.JobType.None;
    public LotHeader lotheader;
    public final BoundedQueue<IsoFloorBloodSplat> floorBloodSplats = new BoundedQueue(1000);
@@ -293,9 +290,6 @@ public final class IsoChunk {
    public ArrayList<IsoGameCharacter> ragdollControllersForAddToWorld;
    public static final CappedConcurrentQueue<IsoChunk> loadGridSquare = new CappedConcurrentQueue(Integer.MAX_VALUE);
    public static final int BLOCK_SIZE = 65536;
-   private static final int LENGTH_OFFSET = 5;
-   private static final int CRC_OFFSET = 9;
-   private static final int HEADER_SIZE = 17;
    private static ByteBuffer sliceBuffer = ByteBuffer.allocate(65536);
    private static ByteBuffer sliceBufferLoad = ByteBuffer.allocate(65536);
    public static final Object WriteLock = new Object();
@@ -305,13 +299,15 @@ public final class IsoChunk {
    private static final ArrayList<IsoChunk.ChunkLock> Locks = new ArrayList<>();
    private static final Stack<IsoChunk.ChunkLock> FreeLocks = new Stack<>();
    private static final IsoChunk.SanityCheck sanityCheck = new IsoChunk.SanityCheck();
+   private static final CRC32 crcLoad = new CRC32();
+   private static final CRC32 crcSave = new CRC32();
    private Chunk erosion;
    private static final HashMap<String, String> Fix2xMap = new HashMap<>();
    public int randomId;
    public long revision;
 
    public void flagForHotSave() {
-      if (!this.preventHotSave && !GameServer.server) {
+      if (!this.preventHotSave) {
          this.requiresHotSave = true;
       }
    }
@@ -403,17 +399,20 @@ public final class IsoChunk {
       minY -= FBORenderLevels.extraHeightForJumboTrees(this.minLevel, this.maxLevel);
       if (this.minLevel == 0) {
          x1 = IsoUtils.YToScreen(this.wx * 8, this.wy * 8, this.minLevel, 0);
-         x1 += 64.0F;
-         x1 -= 1024.0F;
+         x1 += FBORenderChunk.FLOOR_HEIGHT;
+         x1 -= FBORenderChunk.JUMBO_XXL_HEIGHT;
          minY = PZMath.min(minY, x1);
       }
 
-      x1 = IsoCamera.frameState.offX;
-      y1 = IsoCamera.frameState.offY;
-      minX -= x1;
-      minY -= y1;
-      maxX -= x1;
-      maxY -= y1;
+      int playerIndex = IsoCamera.frameState.playerIndex;
+      y1 = IsoCamera.frameState.offX;
+      x2 = IsoCamera.frameState.offY;
+      minX -= y1;
+      minY -= x2;
+      maxX -= y1;
+      maxY -= x2;
+      y2 = maxX - minX;
+      x3 = maxY - minY;
       int border = 0;
       if (maxX <= 0.0F) {
          return false;
@@ -493,7 +492,7 @@ public final class IsoChunk {
 
                this.floorBloodSplats.add(b);
                this.pzoptBloodVersion++; // pzopt: bloodBake
-               if (Thread.currentThread() == GameWindow.gameThread) {
+               if (PerformanceSettings.fboRenderChunk && Thread.currentThread() == GameWindow.gameThread) {
                   if (!pzopt.Liquid.hold(this, b)) // pzopt: liquidBlood, the liquid shows it for now
                   if (!pzopt.BloodDecals.added(this, b)) // pzopt: bloodAppend, drawn into the finished textures instead of re-baking
                   this.invalidateRenderChunkLevel(sq.z, 1L);
@@ -508,7 +507,7 @@ public final class IsoChunk {
    }
 
    public void AddCorpses(int wx, int wy) {
-      if (!IsoWorld.getZombiesDisabled() && !Core.getInstance().isTutorial()) {
+      if (!IsoWorld.getZombiesDisabled() && !"Tutorial".equals(Core.gameMode)) {
          IsoMetaChunk ch = IsoWorld.instance.getMetaChunk(wx, wy);
          if (ch != null) {
             float nz = ch.getZombieIntensity();
@@ -1934,7 +1933,8 @@ public final class IsoChunk {
                Zone zone = metaChunk.getZone(i);
                if (this.canAddSurvivorInHorde(zone, forced)) {
                   int baseChance = 4;
-                  float worldAgeDays = (float)GameTime.getInstance().getWorldAgeDaysSinceBegin();
+                  float worldAgeDays = (float)GameTime.getInstance().getWorldAgeHours() / 24.0F;
+                  worldAgeDays += (SandboxOptions.instance.timeSinceApo.getValue() - 1) * 30;
                   baseChance = (int)(baseChance + worldAgeDays * 0.03F);
                   baseChance = Math.min(baseChance, 15);
                   if (forced || Rand.Next(0.0F, 500.0F) < 0.4F * baseChance) {
@@ -2074,61 +2074,15 @@ public final class IsoChunk {
       if (pzopt.Ds.RAGDOLL_SQUARES) pzopt.RagdollSquares.end(); // pzopt: dsRagdollSquares
    }
 
-   private boolean alreadyHasPhysicsShape(int[] shapes, int count, int shape) {
-      return PZArrayUtil.contains(shapes, count, shape);
-   }
-
-   private boolean isPhysicsShapeExcludedBy(int shape1, int shape2) {
-      if (shape1 == IsoChunk.PhysicsShapes.Solid.ordinal()) {
-         return shape2 == IsoChunk.PhysicsShapes.SolidStairs.ordinal();
-      } else if (shape1 == IsoChunk.PhysicsShapes.SolidStairs.ordinal()) {
-         return shape2 == IsoChunk.PhysicsShapes.Solid.ordinal();
-      } else {
-         return shape1 != IsoChunk.PhysicsShapes.Tree.ordinal()
-            ? false
-            : shape2 == IsoChunk.PhysicsShapes.Solid.ordinal() || shape2 == IsoChunk.PhysicsShapes.SolidStairs.ordinal();
-      }
-   }
-
-   private boolean isPhysicsShapeExcluded(int[] shapes, int count, int shape) {
-      for (int i = 0; i < count; i++) {
-         if (this.isPhysicsShapeExcludedBy(shape, shapes[i])) {
-            return true;
-         }
-      }
-
-      return false;
-   }
-
-   private int removeExcludedPhysicsShapes(int[] shapes, int count, int shape) {
-      for (int i = 0; i < count; i++) {
-         if (this.isPhysicsShapeExcludedBy(shapes[i], shape)) {
-            for (int j = i; j < count - 1; j++) {
-               shapes[j] = shapes[j + 1];
-            }
-
-            shapes[count - 1] = -1;
-            count--;
-         }
-      }
-
-      return count;
-   }
-
    private int addPhysicsShape(IsoGridSquare sq, int[] shapes, int count, int shape) {
-      if (this.alreadyHasPhysicsShape(shapes, count, shape)) {
+      if (PZArrayUtil.contains(shapes, count, shape)) {
          return count;
-      } else if (this.isPhysicsShapeExcluded(shapes, count, shape)) {
+      } else if (count == shapes.length) {
+         DebugType.General.println("Error: Too many physics objects on gridsquare: %d,%d,%d", new Object[]{sq.x, sq.y, sq.z});
          return count;
       } else {
-         count = this.removeExcludedPhysicsShapes(shapes, count, shape);
-         if (count == shapes.length) {
-            DebugType.General.println("Error: Too many physics objects on gridsquare: %d,%d,%d", new Object[]{sq.x, sq.y, sq.z});
-            return count;
-         } else {
-            shapes[count] = shape;
-            return count + 1;
-         }
+         shapes[count] = shape;
+         return count + 1;
       }
    }
 
@@ -2602,25 +2556,25 @@ public final class IsoChunk {
    }
 
    public boolean LoadChunk(int wx, int wy, ByteBuffer fromServer) {
-      this.blam = false;
-      boolean loaded = this.LoadOrCreate(wx, wy, fromServer);
-      if (!loaded) {
+      this.loaded = this.LoadOrCreate(wx, wy, fromServer);
+      if (!this.loaded) {
          ChunkChecksum.setChecksum(wx, wy, 0L);
-         this.Blam();
+         this.Blam(wx, wy);
+         this.loaded = this.LoadBrandNew(wx, wy);
       }
 
-      return loaded;
+      return this.loaded;
    }
 
    private boolean LoadOrCreate(int wx, int wy, ByteBuffer fromServer) {
       this.wx = wx;
       this.wy = wy;
       boolean loaded;
-      if (fromServer != null) {
+      if (fromServer != null && !this.blam) {
          loaded = this.LoadFromBuffer(wx, wy, fromServer);
       } else {
          File inFile = ChunkMapFilenames.instance.getFilename(wx, wy);
-         if (inFile.exists()) {
+         if (inFile.exists() && !this.blam) {
             try {
                long pzoptT = pzopt.GenCensus.ON ? System.nanoTime() : 0L; // pzopt: devGenCensus, disk loads for comparison
                this.LoadFromDisk();
@@ -2655,22 +2609,24 @@ public final class IsoChunk {
    }
 
    public boolean LoadFromBuffer(int wx, int wy, ByteBuffer bb) {
-      assert bb != null;
       this.wx = wx;
       this.wy = wy;
+      if (!this.blam) {
+         try {
+            this.LoadFromDiskOrBuffer(bb);
+            return true;
+         } catch (Exception e) {
+            ExceptionLogger.logException(e);
+            if (GameServer.server) {
+               LoggerManager.getLogger("map").write("Error loading chunk " + wx + "," + wy);
+               LoggerManager.getLogger("map").write(e);
+            }
 
-      try {
-         this.LoadFromDiskOrBuffer(bb);
-         return true;
-      } catch (Exception e) {
-         ExceptionLogger.logException(e);
-         if (GameServer.server) {
-            LoggerManager.getLogger("map").write("Error loading chunk " + wx + "," + wy);
-            LoggerManager.getLogger("map").write(e);
+            this.BackupBlam(wx, wy, e);
+            return false;
          }
-
-         this.BackupBlam(wx, wy, e);
-         return false;
+      } else {
+         return this.LoadBrandNew(wx, wy);
       }
    }
 
@@ -3500,14 +3456,14 @@ public final class IsoChunk {
                if (chunkE != null) {
                   for (int y = 0; y < 8; y++) {
                      IsoGridSquare square = chunkE.getGridSquare(0, y, z);
-                     fixObjectAmbientEmittersOnSquare(square, GridSquareEdgeFacingDirection.EAST_WEST);
+                     this.fixObjectAmbientEmittersOnSquare(square, false);
                   }
                }
 
                if (chunkS != null) {
                   for (int x = 0; x < 8; x++) {
                      IsoGridSquare square = chunkS.getGridSquare(x, 0, z);
-                     fixObjectAmbientEmittersOnSquare(square, GridSquareEdgeFacingDirection.NORTH_SOUTH);
+                     this.fixObjectAmbientEmittersOnSquare(square, true);
                   }
                }
             }
@@ -3515,7 +3471,7 @@ public final class IsoChunk {
       }
    }
 
-   private static void fixObjectAmbientEmittersOnSquare(IsoGridSquare square, GridSquareEdgeFacingDirection facingDirection) {
+   private void fixObjectAmbientEmittersOnSquare(IsoGridSquare square, boolean north) {
    }
 
    @Deprecated
@@ -3601,8 +3557,12 @@ public final class IsoChunk {
       IsoLightSwitch.chunkLoaded(this);
    }
 
+   public void updateBuildings() {
+   }
+
    public static void updatePlayerInBullet() {
-      Bullet.updatePlayerList(GameServer.getPlayers());
+      ArrayList<IsoPlayer> players = GameServer.getPlayers();
+      Bullet.updatePlayerList(players);
    }
 
    public void update() {
@@ -3713,11 +3673,6 @@ public final class IsoChunk {
    public int getMaxLevel() {
       return this.maxLevel;
    }
-
-   public boolean pzoptBr343p_isValidLevel(int level) { // pzopt: B343, level - min against max - min as unsigned numbers
-      int min = this.getMinLevel(); // pzopt
-      return Integer.compareUnsigned(level - min, this.getMaxLevel() - min) <= 0; // pzopt
-   } // pzopt
 
    public boolean isValidLevel(int level) {
       return level >= this.getMinLevel() && level <= this.getMaxLevel();
@@ -3856,8 +3811,7 @@ public final class IsoChunk {
                   }
 
                   obj.removeFromWorld();
-                  obj.removeFromSquare();
-                  obj.setSquare(null);
+                  obj.current = obj.last = null;
                   if (!GameServer.server && !GameClient.client && obj instanceof BaseVehicle vehicle && vehicle.shouldUpdateInMeta()) {
                      this.vehicles.remove(vehicle);
                      VehiclesDB2.instance.updateVehicle(vehicle);
@@ -3872,7 +3826,7 @@ public final class IsoChunk {
                mov.clear();
 
                for (int i = 0; i < sq.getObjects().size(); i++) {
-                  IsoObject obj = sq.getObjects().get(i);
+                  IsoObject obj = (IsoObject)sq.getObjects().get(i);
                   obj.removeFromWorldToMeta();
                }
 
@@ -3896,8 +3850,6 @@ public final class IsoChunk {
          if (IsoWorld.instance.currentCell.getVehicles().contains(vehicle) || IsoWorld.instance.currentCell.addVehicles.contains(vehicle)) {
             DebugLog.log("IsoChunk.removeFromWorld: vehicle wasn't removed from world id=" + vehicle.vehicleId);
             vehicle.removeFromWorld();
-            vehicle.chunk = null;
-            vehicle.setCurrent(null);
          }
       }
 
@@ -4142,7 +4094,7 @@ public final class IsoChunk {
             DebugLog.log("WorldVersion = " + worldVersion + ", debug = " + isDebugSave);
          }
 
-         if (worldVersion > 253) {
+         if (worldVersion > 249) {
             throw new RuntimeException("unknown world version " + worldVersion + " while reading chunk " + this.wx + "," + this.wy);
          }
 
@@ -4150,8 +4102,8 @@ public final class IsoChunk {
          int len = sliceBufferLoad.getInt();
          sanityCheck.checkLength(len, sliceBufferLoad.limit());
          long crc = sliceBufferLoad.getLong();
-         CRC32 crcLoad = new CRC32();
-         crcLoad.update(sliceBufferLoad.array(), 17, sliceBufferLoad.limit() - 17);
+         crcLoad.reset();
+         crcLoad.update(sliceBufferLoad.array(), 17, sliceBufferLoad.limit() - 1 - 4 - 4 - 8);
          sanityCheck.checkCRC(crc, crcLoad.getValue());
          if (worldVersion >= 209) {
             this.blendingDoneFull = sliceBufferLoad.get() != 0;
@@ -4270,7 +4222,7 @@ public final class IsoChunk {
                         }
 
                         for (int m = 0; m < gs.getObjects().size(); m++) {
-                           IsoObject o = gs.getObjects().get(m);
+                           IsoObject o = (IsoObject)gs.getObjects().get(m);
                            o.softReset();
                            if (o.getObjectIndex() == -1) {
                               m--;
@@ -4465,6 +4417,7 @@ public final class IsoChunk {
       pzopt.C2meCensus.mark(pzopt.C2meCensus.SURVIVOR); // pzopt: devC2meCensus
       pzopt.HandoffParts.mark(1); // pzopt: hand-off census, vehicles, zone stories, ranch animals, grass, horde survivor
       this.proceduralZombieSquares.clear();
+      this.loadedPhysics = false; // pzopt: handoffPreSplit, the chunk map updated this chunk between the two parts: the vehicles added since then need their chunk too (null: BaseVehicle.update throws)
       this.update();
       pzopt.C2meCensus.mark(pzopt.C2meCensus.CHUNK_UPDATE); // pzopt: devC2meCensus
       this.addRagdollControllers();
@@ -4691,7 +4644,7 @@ public final class IsoChunk {
       if (pzoptPart == 7) { // pzopt
       if (this.jobType != IsoChunk.JobType.SoftReset) {
          tempBuildingDefs.clear();
-         IsoWorld.instance.metaGrid.getBuildingsIntersecting(this.wx * 8 - 1, this.wy * 8 - 1, 10, 10, true, tempBuildingDefs);
+         IsoWorld.instance.metaGrid.getBuildingsIntersecting(this.wx * 8 - 1, this.wy * 8 - 1, 10, 10, tempBuildingDefs);
          tempBuildings.clear();
 
          for (int i = 0; i < tempBuildingDefs.size(); i++) {
@@ -4702,8 +4655,10 @@ public final class IsoChunk {
             }
 
             if (!rooms.isEmpty()) {
-               RoomDef roomDef = rooms.getFirst();
-               if (roomDef.getIsoRoom() != null) {
+               RoomDef roomDef = rooms.get(0);
+               if (roomDef.getIsoRoom() == null) {
+                  boolean var43 = true;
+               } else {
                   IsoBuilding building = roomDef.getIsoRoom().getBuilding();
                   tempBuildings.add(building);
                }
@@ -4808,6 +4763,7 @@ public final class IsoChunk {
    }
 
    private void addRatsAfterLoading(IsoGridSquare square) {
+      Zone zone = square.getZone();
       boolean canHaveVermin = this.addZombies && square.hasTrash() && SandboxOptions.instance.getCurrentRatIndex() > 0 && square.canSpawnVermin();
       boolean allowRaccoons = true;
       int ratChance = 400;
@@ -5100,12 +5056,11 @@ public final class IsoChunk {
             sanityCheck.beginSave(this);
 
             try {
-               File testDir = ChunkMapFilenames.instance.getDir(Core.gameSaveWorld());
+               File testDir = ChunkMapFilenames.instance.getDir(Core.gameSaveWorld);
                if (!testDir.exists()) {
                   testDir.mkdir();
                }
 
-               CRC32 crcSave = new CRC32();
                sliceBuffer = this.Save(sliceBuffer, crcSave, false);
                if (!GameClient.client && !GameServer.server) {
                   SafeWrite(this.wx, this.wy, sliceBuffer);
@@ -5194,25 +5149,6 @@ public final class IsoChunk {
       return bb;
    }
 
-   public static boolean validateByteBufferHeader(ByteBuffer bb) {
-      if (bb != null && bb.limit() >= 17) {
-         int len = bb.getInt(5);
-         if (len != bb.limit()) {
-            return false;
-         }
-
-         long crc = bb.getLong(9);
-         int position = bb.position();
-         bb.position(17);
-         CRC32 crcLoad = new CRC32();
-         crcLoad.update(bb);
-         bb.position(position);
-         return crc == crcLoad.getValue();
-      } else {
-         return false;
-      }
-   }
-
    public void SaveLoadedChunk(zombie.network.ClientChunkRequest.Chunk ccrc, CRC32 crc32) throws IOException {
       ccrc.bb = this.Save(ccrc.bb, crc32, false);
    }
@@ -5226,9 +5162,9 @@ public final class IsoChunk {
       bb = ensureCapacity(bb);
       bb.clear();
       bb.put((byte)(IsDebugSave() ? 1 : 0));
-      bb.putInt(253);
+      bb.putInt(249);
       bb.putInt(0);
-      bb.putLong(-1L);
+      bb.putLong(0L);
       bb.put((byte)(this.blendingDoneFull ? 1 : 0));
       this.writeFlags(bb, this.blendingModified);
       bb.put((byte)(this.blendingDonePartial ? 1 : 0));
@@ -5262,6 +5198,7 @@ public final class IsoChunk {
          s.save(bb);
       }
 
+      int position = bb.position();
       int minLevel1 = Integer.MAX_VALUE;
       int maxLevel1 = Integer.MIN_VALUE;
 
@@ -5347,7 +5284,7 @@ public final class IsoChunk {
 
       int len = bb.position();
       crc.reset();
-      crc.update(bb.array(), 17, len - 17);
+      crc.update(bb.array(), 17, len - 1 - 4 - 4 - 8);
       bb.position(5);
       bb.putInt(len);
       bb.putLong(crc.getValue());
@@ -5364,11 +5301,11 @@ public final class IsoChunk {
             for (int x = 0; x < 8; x++) {
                IsoGridSquare square = this.getGridSquare(x, y, z);
                if (square != null) {
-                  List<IsoObject> objects = square.getObjects();
-                  int numObjects = objects.size();
+                  int numObjects = square.getObjects().size();
+                  IsoObject[] objects = (IsoObject[])square.getObjects().getElements();
 
                   for (int i = 0; i < numObjects; i++) {
-                     IsoObject obj = objects.get(i);
+                     IsoObject obj = objects[i];
                      int pos1 = bb.position();
                      bb.position(pos1 + 2 + 2 + 4 + 2);
                      int pos2 = bb.position();
@@ -5425,8 +5362,8 @@ public final class IsoChunk {
       }
    }
 
-   public void Blam() {
-      for (int z = this.minLevel; z <= this.maxLevel; z++) {
+   public void Blam(int wx, int wy) {
+      for (int z = 0; z < this.maxLevel; z++) {
          for (int x = 0; x < 8; x++) {
             for (int y = 0; y < 8; y++) {
                this.setSquare(x, y, z, null);
@@ -6262,9 +6199,6 @@ public final class IsoChunk {
       this.attachmentsPartial = null;
       this.chunkGenerationStatus = EnumSet.noneOf(ChunkGenerationStatus.class);
       this.ignorePathfind = false;
-      this.hasWaterSquareCached = false;
-      this.hasWaterSquareCachedValue = false;
-      this.clientLoadRetry = 0;
    }
 
    public int getNumberOfWaterTiles() {
@@ -6341,17 +6275,21 @@ public final class IsoChunk {
 
    public void invalidateRenderChunkLevel(int level, long dirtyFlags) {
       if (pzopt.Config.DEV_INVALIDATE_STACKS && (dirtyFlags & 192L) != 0L) pzopt.DevStacks.record("flags=" + dirtyFlags); // pzopt: dev rig
-      if (!GameServer.server) {
-         for (int playerIndex = 0; playerIndex < 4; playerIndex++) {
-            this.getRenderLevels(playerIndex).invalidateLevel(level, dirtyFlags);
+      if (PerformanceSettings.fboRenderChunk) {
+         if (!GameServer.server) {
+            for (int playerIndex = 0; playerIndex < 4; playerIndex++) {
+               this.getRenderLevels(playerIndex).invalidateLevel(level, dirtyFlags);
+            }
          }
       }
    }
 
    public void invalidateRenderChunkLevels(long dirtyFlags) {
-      if (!GameServer.server) {
-         for (int playerIndex = 0; playerIndex < 4; playerIndex++) {
-            this.getRenderLevels(playerIndex).invalidateAll(dirtyFlags);
+      if (PerformanceSettings.fboRenderChunk) {
+         if (!GameServer.server) {
+            for (int playerIndex = 0; playerIndex < 4; playerIndex++) {
+               this.getRenderLevels(playerIndex).invalidateAll(dirtyFlags);
+            }
          }
       }
    }
@@ -6379,27 +6317,15 @@ public final class IsoChunk {
    }
 
    public boolean hasWaterSquare() {
-      if (this.hasWaterSquareCached) {
-         return this.hasWaterSquareCachedValue;
-      }
-
       for (int y = 0; y < 8; y++) {
          for (int x = 0; x < 8; x++) {
             IsoGridSquare square = this.getGridSquare(x, y, 0);
-            if (square == null) {
-               return true;
-            }
-
-            if (square.isWaterSquare()) {
-               this.hasWaterSquareCached = true;
-               this.hasWaterSquareCachedValue = true;
+            if (square == null || square.isWaterSquare()) {
                return true;
             }
          }
       }
 
-      this.hasWaterSquareCached = true;
-      this.hasWaterSquareCachedValue = false;
       return false;
    }
 
@@ -6437,26 +6363,7 @@ public final class IsoChunk {
       return false;
    }
 
-   public BaseVehicle getVehicleWithSqlId(int sqlId) {
-      for (int i = 0; i < this.vehicles.size(); i++) {
-         BaseVehicle vehicle = this.vehicles.get(i);
-         if (vehicle.sqlId == sqlId) {
-            return vehicle;
-         }
-      }
-
-      return null;
-   }
-
-   public boolean hasVehicleWithSqlId(int sqlId) {
-      return this.getVehicleWithSqlId(sqlId) != null;
-   }
-
-   public boolean isBlam() {
-      return this.blam;
-   }
-
-   private static class ChunkGetter implements IsoGridSquare.GetSquare {
+   private static class ChunkGetter implements GetSquare {
       private IsoChunk chunk;
 
       public IsoGridSquare getGridSquare(int x, int y, int z) {
@@ -6638,42 +6545,5 @@ public final class IsoChunk {
          throw new RuntimeException(str);
       }
    }
-
-   final boolean pzoptBr103Any() { // pzopt: B103
-      ArrayList<Location> g = this.generatorsTouchingThisChunk; // pzopt
-      return g != null && !g.isEmpty(); // pzopt
-   } // pzopt
-
-   public FBORenderLevels pzoptBr156p_getRenderLevels(int playerIndex) { // pzopt: B156, the array read once
-      FBORenderLevels r = this.renderLevels[playerIndex]; // pzopt
-      return r != null ? r : this.pzoptStock_getRenderLevels(playerIndex); // pzopt
-   } // pzopt
-
-   private FBORenderLevels pzoptStock_getRenderLevels(int playerIndex) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public boolean pzoptBr146p_IsOnScreen(boolean halfTileBorder) { // pzopt: B146, the four corners that can be outermost instead of eight, each worked out as the game does: left and right do not depend on the level
-      int x = this.wx * 8, y = this.wy * 8, lo = this.minLevel; // pzopt
-      IsoCamera.FrameState f = IsoCamera.frameState; // pzopt
-      if (IsoUtils.XToScreen(x + 8, y, lo, 0) - f.offX <= 0.0F || IsoUtils.YToScreen(x + 8, y + 8, lo, 0) - f.offY <= 0.0F // pzopt
-         || IsoUtils.XToScreen(x, y + 8, lo, 0) - f.offX >= f.offscreenWidth) { // pzopt
-         return false; // pzopt
-      } // pzopt
-      float minY = IsoUtils.YToScreen(x, y, this.maxLevel + 1, 0) - FBORenderLevels.extraHeightForJumboTrees(lo, this.maxLevel); // pzopt
-      if (lo == 0) { // pzopt
-         minY = PZMath.min(minY, IsoUtils.YToScreen(x, y, 0, 0) + 64.0F - 1024.0F); // pzopt
-      } // pzopt
-      return !(minY - f.offY >= f.offscreenHeight); // pzopt
-   } // pzopt
-
-   public IsoGridSquare pzoptBr152p_getGridSquare(int chunkSquareX, int chunkSquareY, int worldSquareZ) { // pzopt: B152, one test for both coordinates
-      if (((chunkSquareX | chunkSquareY) & -8) != 0 || worldSquareZ > this.maxLevel || worldSquareZ < this.minLevel) { // pzopt
-         return null; // pzopt
-      } // pzopt
-      int zz = worldSquareZ - this.minLevel; // pzopt
-      IsoGridSquare[][] sq = this.squares; // pzopt: after the level, as in the game
-      return zz >= 0 && zz < sq.length ? sq[zz][chunkSquareY << 3 | chunkSquareX] : null; // pzopt
-   } // pzopt
 
 }

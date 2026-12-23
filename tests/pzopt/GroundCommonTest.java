@@ -237,7 +237,7 @@ public class GroundCommonTest {
 
    static Path gameShaders() {
       try {
-         File jar = new File(zombie.core.Core.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+         File jar = new File(zombie.core.Color.class.getProtectionDomain().getCodeSource().getLocation().toURI());
          Path p = jar.toPath().getParent().resolve("media/shaders");
          return Files.exists(p.resolve("tileWithDepth.frag")) ? p : null;
       } catch (Throwable t) {

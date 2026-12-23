@@ -45,6 +45,7 @@ import zombie.characters.animals.datas.AnimalBreed.Sound;
 import zombie.core.Color;
 import zombie.core.Colors;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
 import zombie.core.Translator;
 import zombie.core.math.PZMath;
@@ -64,7 +65,6 @@ import zombie.core.skinnedmodel.DeadBodyAtlas.BodyTexture;
 import zombie.core.skinnedmodel.advancedanimation.IAnimatable;
 import zombie.core.skinnedmodel.animation.AnimationPlayer;
 import zombie.core.skinnedmodel.animation.TwistableBoneTransform;
-import zombie.core.skinnedmodel.animation.debug.AnimationPlayerRecorder;
 import zombie.core.skinnedmodel.visual.AnimalVisual;
 import zombie.core.skinnedmodel.visual.BaseVisual;
 import zombie.core.skinnedmodel.visual.HumanVisual;
@@ -116,7 +116,6 @@ import zombie.network.id.ObjectIDManager;
 import zombie.network.id.ObjectIDType;
 import zombie.network.packets.INetworkPacket;
 import zombie.network.statistics.data.ConnectionQueueStatistic;
-import zombie.popman.ZombiePopulationManager;
 import zombie.scripting.objects.ItemBodyLocation;
 import zombie.scripting.objects.ItemTag;
 import zombie.scripting.objects.ResourceLocation;
@@ -153,8 +152,6 @@ public final class IsoDeadBody
    private static final int VISUAL_TYPE_HUMAN = 0;
    private static final int VISUAL_TYPE_ANIMAL = 1;
    private static final float ZOMBIE_SKELETON_WEIGHT = 7.0F;
-   private static final int MAX_BONES = 256;
-   private static final int BONE_ENTRY_SIZE = 44;
    private boolean female;
    private boolean wasZombie;
    private boolean fakeDead;
@@ -199,8 +196,6 @@ public final class IsoDeadBody
    private boolean isOnHook;
    private IsoGameCharacter killedBy;
    private InventoryItem createdCorpseItem;
-   public String zombieUID;
-   public boolean animZedHighlight;
    private static final ThreadLocal<IsoZombie> tempZombie = new ThreadLocal<IsoZombie>() {
       public IsoZombie initialValue() {
          return new IsoZombie(null);
@@ -260,7 +255,6 @@ public final class IsoDeadBody
       IsoZombie zombie = Type.tryCastTo(died, IsoZombie.class);
       this.setFallOnFront(died.isFallOnFront());
       this.setKilledByFall(died.isKilledByFall());
-      this.zombieUID = zombie != null ? zombie.getUID() : null;
       if (zombie != null && zombie.crawling) {
          if (!zombie.isReanimate()) {
             this.setFallOnFront(true);
@@ -521,11 +515,6 @@ public final class IsoDeadBody
       return this.animalSize;
    }
 
-   @Override
-   public boolean isSkinRemoved() {
-      return this.hasModData() && ((KahluaTableImpl)this.getModData()).rawgetBool("skinned");
-   }
-
    public List<AnimalGene> getAnimalGenome() {
       return this.animalGenome;
    }
@@ -753,11 +742,11 @@ public final class IsoDeadBody
    }
 
    private IsoSprite loadSprite(ByteBuffer input) {
-      GameWindow.ReadString(input);
-      input.getFloat();
-      input.getFloat();
-      input.getFloat();
-      input.getFloat();
+      String tex = GameWindow.ReadString(input);
+      float r = input.getFloat();
+      float g = input.getFloat();
+      float b = input.getFloat();
+      float a = input.getFloat();
       return null;
    }
 
@@ -867,7 +856,7 @@ public final class IsoDeadBody
             }
          } catch (Exception ex) {
             if (this.container != null) {
-               DebugType.Death.printException(ex, "Failed to stream in container ID: " + this.container.id, LogSeverity.Error);
+               DebugType.Death.error("Failed to stream in container ID: " + this.container.id);
             }
          }
       }
@@ -899,10 +888,6 @@ public final class IsoDeadBody
       this.ragdollFall = input.get() != 0;
       if (this.ragdollFall) {
          int boneCount = input.getInt();
-         if (boneCount < 0 || boneCount > 256 || input.remaining() / 44 < boneCount) {
-            throw new IOException("invalid boneCount for corpse: " + boneCount);
-         }
-
          this.diedBoneTransforms = TwistableBoneTransform.allocArray(boneCount);
 
          boolean pzoptOne = pzopt.LoopAb.on(pzopt.LoopAb.I_D21); // pzopt: loops=D21, set() copies the values: one of each for all bones
@@ -923,9 +908,7 @@ public final class IsoDeadBody
             scale.x = input.getFloat();
             scale.y = input.getFloat();
             scale.z = input.getFloat();
-            if (boneID >= 0 && boneID < boneCount) {
-               this.diedBoneTransforms[boneID].set(position, quaternion, scale);
-            }
+            this.diedBoneTransforms[boneID].set(position, quaternion, scale);
          }
          if (pzoptOne && pzopt.LoopCheck.ON) pzopt.LoopCheck.count(pzopt.LoopAb.I_D21, pzoptSameBones(this.diedBoneTransforms, input, input.position() - boneCount * 44)); // pzopt: devLoopCheck, loops=D21
       }
@@ -1163,10 +1146,9 @@ public final class IsoDeadBody
          int playerIndex = IsoCamera.frameState.playerIndex;
          this.offsetX = 0.0F;
          this.offsetY = 0.0F;
-         AnimationPlayerRecorder.updateDeadBodyHighlight(this);
          boolean highlighted = this.isHighlighted(playerIndex);
          if (ModelManager.instance.debugEnableModels && ModelManager.instance.isCreated()) {
-            if (DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue()) {
+            if (PerformanceSettings.fboRenderChunk && DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue()) {
                return;
             }
 
@@ -1189,8 +1171,14 @@ public final class IsoDeadBody
                this.sy = ssy;
                ssx = this.sx + globalOffsetX;
                ssy = this.sy + globalOffsetY;
-               ssx += IsoCamera.cameras[playerIndex].fixJigglyModelsX * IsoCamera.frameState.zoom;
-               ssy += IsoCamera.cameras[playerIndex].fixJigglyModelsY * IsoCamera.frameState.zoom;
+               if (PerformanceSettings.fboRenderChunk) {
+                  ssx += IsoCamera.cameras[playerIndex].fixJigglyModelsX * IsoCamera.frameState.zoom;
+                  ssy += IsoCamera.cameras[playerIndex].fixJigglyModelsY * IsoCamera.frameState.zoom;
+               }
+
+               if (Core.tileScale == 1) {
+               }
+
                if (highlighted) {
                   inf.r = this.getHighlightColor(playerIndex).r;
                   inf.g = this.getHighlightColor(playerIndex).g;
@@ -1222,8 +1210,13 @@ public final class IsoDeadBody
 
                this.atlasTex.render(x, y, z, ssx, ssy, col.r, col.g, col.b, col.a);
                if (Core.debug && DebugOptions.instance.deadBodyAtlas.render.getValue()) {
-                  IndieGL.disableDepthTest();
-                  IndieGL.StartShader(0);
+                  if (PerformanceSettings.fboRenderChunk) {
+                     IndieGL.disableDepthTest();
+                     IndieGL.StartShader(0);
+                  } else {
+                     IndieGL.glBlendFunc(770, 771);
+                  }
+
                   LineDrawer.DrawIsoLine(x - 0.5F, y, z, x + 0.5F, y, z, 1.0F, 1.0F, 1.0F, 0.25F, 1);
                   LineDrawer.DrawIsoLine(x, y - 0.5F, z, x, y + 0.5F, z, 1.0F, 1.0F, 1.0F, 0.25F, 1);
                }
@@ -1279,7 +1272,7 @@ public final class IsoDeadBody
 
          if (this.isFakeDead() && DebugOptions.instance.zombieRenderFakeDead.getValue()) {
             float sx = IsoUtils.XToScreen(x, y, z, 0) + IsoSprite.globalOffsetX;
-            float sy = IsoUtils.YToScreen(x, y, z, 0) + IsoSprite.globalOffsetY - 32.0F;
+            float sy = IsoUtils.YToScreen(x, y, z, 0) + IsoSprite.globalOffsetY - 16 * Core.tileScale;
             float delay = this.getFakeDeadWakeupHours() - (float)GameTime.getInstance().getWorldAgeHours();
             delay = Math.max(delay, 0.0F);
             TextManager.instance.DrawStringCentre(UIFont.Medium, sx, sy, String.format("FakeDead %.2f", delay), 1.0, 1.0, 1.0, 1.0);
@@ -1307,7 +1300,7 @@ public final class IsoDeadBody
          && !this.isAnimal()
          && ModelManager.instance.debugEnableModels
          && ModelManager.instance.isCreated()
-         && !DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue()) {
+         && (!PerformanceSettings.fboRenderChunk || !DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue())) {
          shadowParams = this.atlasTex.getShadowParams();
       }
 
@@ -1329,21 +1322,25 @@ public final class IsoDeadBody
       float skeletonAlpha = this.isSkeleton() ? 0.5F : 1.0F;
       int playerIndex = IsoCamera.frameState.playerIndex;
       ColorInfo lightInfo = this.square.lighting[playerIndex].lightInfo();
-      FBORenderShadows.getInstance()
-         .addShadow(
-            this.getX(),
-            this.getY(),
-            this.getZ(),
-            forward,
-            w,
-            fm,
-            bm,
-            lightInfo.r,
-            lightInfo.g,
-            lightInfo.b,
-            this.getAlpha(playerIndex) * skeletonAlpha,
-            this.isAnimal()
-         );
+      if (PerformanceSettings.fboRenderChunk) {
+         FBORenderShadows.getInstance()
+            .addShadow(
+               this.getX(),
+               this.getY(),
+               this.getZ(),
+               forward,
+               w,
+               fm,
+               bm,
+               lightInfo.r,
+               lightInfo.g,
+               lightInfo.b,
+               this.getAlpha(playerIndex) * skeletonAlpha,
+               this.isAnimal()
+            );
+      } else {
+         renderShadow(this.getX(), this.getY(), this.getZ(), forward, w, fm, bm, lightInfo, this.getAlpha(playerIndex) * skeletonAlpha, this.isAnimal());
+      }
    }
 
    public static void renderShadow(float x, float y, float z, Vector3f forward, float w, float fm, float bm, ColorInfo lightInfo, float alpha) {
@@ -2072,7 +2069,6 @@ public final class IsoDeadBody
 
       if (this.isFakeDead()) {
          zombie.setWasFakeDead(true);
-         zombie.persistentId = ZombiePopulationManager.registerZombie(zombie, 0);
       } else {
          zombie.setReanimatedPlayer(true);
          zombie.getDescriptor().setID(0);
@@ -2141,7 +2137,7 @@ public final class IsoDeadBody
 
    private IsoAnimal reanimateAnimal() {
       AnimalDefinitions adef = AnimalDefinitions.getDef(this.getAnimalType());
-      IsoAnimal animal = new IsoAnimal(this.getCell(), this.getXi(), this.getYi(), this.getZi(), this.getAnimalType(), adef.getBreeds().getFirst());
+      IsoAnimal animal = new IsoAnimal(this.getCell(), this.getXi(), this.getYi(), this.getZi(), this.getAnimalType(), adef.getBreeds().get(0));
       animal.copyGenome(this.getAnimalGenome());
       animal.copyGeneticDisorder(this.getAnimalGeneticDisorder());
       animal.getAnimalVisual().copyFrom(this.getAnimalVisual());
@@ -2492,7 +2488,7 @@ public final class IsoDeadBody
    }
 
    public void invalidateCorpse() {
-      if (DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue()) {
+      if (PerformanceSettings.fboRenderChunk && DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue()) {
          this.invalidateRenderChunkLevel(2L);
       } else {
          this.atlasTex = null;
@@ -2633,14 +2629,6 @@ public final class IsoDeadBody
 
    public static boolean canPickUpBodyFromSquare(IsoGridSquare fromSquare, IsoGridSquare toSquare) {
       return fromSquare != null && fromSquare.canReachTo(toSquare) && !toSquare.haveFire();
-   }
-
-   public boolean pzoptBr487p_isFakeDead() { // pzopt: B487, the body's own flag (nearly always false) first
-      return this.fakeDead && this.pzoptStock_isFakeDead();
-   }
-
-   public boolean pzoptStock_isFakeDead() { // pzopt
-      throw new IllegalStateException();
    }
 
 }

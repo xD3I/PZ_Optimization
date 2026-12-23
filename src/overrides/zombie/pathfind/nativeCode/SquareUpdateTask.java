@@ -8,7 +8,6 @@ import zombie.iso.IsoWorld;
 import zombie.iso.SpriteDetails.IsoFlagType;
 import zombie.iso.SpriteDetails.IsoObjectType;
 import zombie.iso.areas.SafeHouse;
-import zombie.iso.objects.GridSquareEdgeFacingDirection;
 import zombie.iso.objects.IsoDoor;
 import zombie.iso.objects.IsoThumpable;
 import zombie.iso.objects.IsoWindow;
@@ -22,45 +21,44 @@ class SquareUpdateTask implements IPathfindTask {
       pzopt.Overrides.onClassLoadedQuiet("zombie.pathfind.nativeCode.SquareUpdateTask"); // pzopt
    }
 
-   private static final long BIT_SOLID = 1L;
-   private static final long BIT_COLLIDE_W = 2L;
-   private static final long BIT_COLLIDE_N = 4L;
-   private static final long BIT_STAIR_TW = 8L;
-   private static final long BIT_STAIR_MW = 16L;
-   private static final long BIT_STAIR_BW = 32L;
-   private static final long BIT_STAIR_TN = 64L;
-   private static final long BIT_STAIR_MN = 128L;
-   private static final long BIT_STAIR_BN = 256L;
-   private static final long BIT_SOLID_FLOOR = 512L;
-   private static final long BIT_SOLID_TRANS = 1024L;
-   private static final long BIT_WINDOW_W = 2048L;
-   private static final long BIT_WINDOW_N = 4096L;
-   private static final long BIT_CAN_PATH_W = 8192L;
-   private static final long BIT_CAN_PATH_N = 16384L;
-   private static final long BIT_THUMP_W = 32768L;
-   private static final long BIT_THUMP_N = 65536L;
-   private static final long BIT_THUMPABLE = 131072L;
-   private static final long BIT_DOOR_E = 262144L;
-   private static final long BIT_DOOR_S = 524288L;
-   private static final long BIT_WINDOW_W_UNBLOCKED = 1048576L;
-   private static final long BIT_WINDOW_N_UNBLOCKED = 2097152L;
-   private static final long BIT_DOOR_W_UNBLOCKED = 4194304L;
-   private static final long BIT_DOOR_N_UNBLOCKED = 8388608L;
-   private static final long BIT_HOPPABLE_N = 16777216L;
-   private static final long BIT_HOPPABLE_W = 33554432L;
-   private static final long BIT_TARGET_PATH_W = 67108864L;
-   private static final long BIT_TARGET_PATH_N = 134217728L;
-   private static final long BIT_BENDABLE_W = 268435456L;
-   private static final long BIT_BENDABLE_N = 536870912L;
-   private static final long BIT_TALL_HOPPABLE_N = 1073741824L;
-   private static final long BIT_TALL_HOPPABLE_W = 2147483648L;
-   private static final long BIT_FARMING_PLANT = 4294967296L;
-   private static final long ALL_SOLID_BITS = 1025L;
-   private static final long ALL_STAIR_BITS = 504L;
+   private static final int BIT_SOLID = 1;
+   private static final int BIT_COLLIDE_W = 2;
+   private static final int BIT_COLLIDE_N = 4;
+   private static final int BIT_STAIR_TW = 8;
+   private static final int BIT_STAIR_MW = 16;
+   private static final int BIT_STAIR_BW = 32;
+   private static final int BIT_STAIR_TN = 64;
+   private static final int BIT_STAIR_MN = 128;
+   private static final int BIT_STAIR_BN = 256;
+   private static final int BIT_SOLID_FLOOR = 512;
+   private static final int BIT_SOLID_TRANS = 1024;
+   private static final int BIT_WINDOW_W = 2048;
+   private static final int BIT_WINDOW_N = 4096;
+   private static final int BIT_CAN_PATH_W = 8192;
+   private static final int BIT_CAN_PATH_N = 16384;
+   private static final int BIT_THUMP_W = 32768;
+   private static final int BIT_THUMP_N = 65536;
+   private static final int BIT_THUMPABLE = 131072;
+   private static final int BIT_DOOR_E = 262144;
+   private static final int BIT_DOOR_S = 524288;
+   private static final int BIT_WINDOW_W_UNBLOCKED = 1048576;
+   private static final int BIT_WINDOW_N_UNBLOCKED = 2097152;
+   private static final int BIT_DOOR_W_UNBLOCKED = 4194304;
+   private static final int BIT_DOOR_N_UNBLOCKED = 8388608;
+   private static final int BIT_HOPPABLE_N = 16777216;
+   private static final int BIT_HOPPABLE_W = 33554432;
+   private static final int BIT_TARGET_PATH_W = 67108864;
+   private static final int BIT_TARGET_PATH_N = 134217728;
+   private static final int BIT_BENDABLE_W = 268435456;
+   private static final int BIT_BENDABLE_N = 536870912;
+   private static final int BIT_TALL_HOPPABLE_N = 1073741824;
+   private static final int BIT_TALL_HOPPABLE_W = Integer.MIN_VALUE;
+   private static final int ALL_SOLID_BITS = 1025;
+   private static final int ALL_STAIR_BITS = 504;
    private int x;
    private int y;
    private int z;
-   private long bits;
+   private int bits;
    private short cost;
    private IsoDirections slopedSurfaceDirection;
    private float slopedSurfaceHeightMin;
@@ -96,88 +94,88 @@ class SquareUpdateTask implements IPathfindTask {
       );
    }
 
-   public static long getBits(IsoGridSquare sq) {
-      long bits = 0L;
+   public static int getBits(IsoGridSquare sq) {
+      int bits = 0;
       if (sq.has(IsoFlagType.solidfloor)) {
-         bits |= 512L;
+         bits |= 512;
       }
 
       if (sq.isSolid()) {
-         bits |= 1L;
+         bits |= 1;
       }
 
       if (sq.isSolidTrans()) {
-         bits |= 1024L;
+         bits |= 1024;
       }
 
       if (sq.has(IsoFlagType.collideW)) {
-         bits |= 2L;
+         bits |= 2;
       }
 
       if (sq.has(IsoFlagType.collideN)) {
-         bits |= 4L;
+         bits |= 4;
       }
 
       if (sq.has(IsoObjectType.stairsTW)) {
-         bits |= 8L;
+         bits |= 8;
       }
 
       if (sq.has(IsoObjectType.stairsMW)) {
-         bits |= 16L;
+         bits |= 16;
       }
 
       if (sq.has(IsoObjectType.stairsBW)) {
-         bits |= 32L;
+         bits |= 32;
       }
 
       if (sq.has(IsoObjectType.stairsTN)) {
-         bits |= 64L;
+         bits |= 64;
       }
 
       if (sq.has(IsoObjectType.stairsMN)) {
-         bits |= 128L;
+         bits |= 128;
       }
 
       if (sq.has(IsoObjectType.stairsBN)) {
-         bits |= 256L;
+         bits |= 256;
       }
 
       if (sq.has(IsoFlagType.HoppableN)) {
-         bits |= 16777216L;
+         bits |= 16777216;
       } else if ((sq.has(IsoFlagType.TallHoppableN) || sq.has(IsoFlagType.WallN) || sq.has(IsoFlagType.WallNTrans))
          && canClimbOverWall(sq, IsoDirections.N)
          && canClimbOverWall(sq, IsoDirections.S)) {
-         bits |= 1073741824L;
+         bits |= 1073741824;
       }
 
       if (sq.has(IsoFlagType.HoppableW)) {
-         bits |= 33554432L;
+         bits |= 33554432;
       } else if ((sq.has(IsoFlagType.TallHoppableW) || sq.has(IsoFlagType.WallW) || sq.has(IsoFlagType.WallWTrans))
          && canClimbOverWall(sq, IsoDirections.W)
          && canClimbOverWall(sq, IsoDirections.E)) {
-         bits |= 2147483648L;
+         bits |= Integer.MIN_VALUE;
       }
 
       if (sq.has(IsoFlagType.windowW) || sq.has(IsoFlagType.WindowW)) {
-         bits |= 2050L;
+         bits |= 2050;
          if (isWindowUnblocked(sq, false)) {
-            bits |= 1048576L;
+            bits |= 1048576;
          }
       }
 
       if (sq.has(IsoFlagType.windowN) || sq.has(IsoFlagType.WindowN)) {
-         bits |= 4100L;
+         bits |= 4100;
          if (isWindowUnblocked(sq, true)) {
-            bits |= 2097152L;
+            bits |= 2097152;
          }
       }
 
       if (sq.has(IsoFlagType.canPathW)) {
-         bits |= 8192L;
+         bits |= 8192;
       }
 
       if (sq.has(IsoFlagType.canPathN)) {
-         bits |= 16384L;
+         bits |= 16384;
       }
 
       boolean bHasDoorW = false;
@@ -191,9 +189,9 @@ class SquareUpdateTask implements IPathfindTask {
             if (isoDoor.IsOpen()) {
                dir = isoDoor.getSpriteEdge(true);
                if (dir == IsoDirections.N) {
-                  bits |= 8388608L;
+                  bits |= 8388608;
                } else if (dir == IsoDirections.W) {
-                  bits |= 4194304L;
+                  bits |= 4194304;
                }
 
                dir = null;
@@ -203,9 +201,9 @@ class SquareUpdateTask implements IPathfindTask {
             if (isoThumpable.IsOpen()) {
                dir = isoThumpable.getSpriteEdge(true);
                if (dir == IsoDirections.N) {
-                  bits |= 8388608L;
+                  bits |= 8388608;
                } else if (dir == IsoDirections.W) {
-                  bits |= 4194304L;
+                  bits |= 4194304;
                }
 
                dir = null;
@@ -213,79 +211,75 @@ class SquareUpdateTask implements IPathfindTask {
          }
 
          if (dir == IsoDirections.W) {
-            bits |= 8192L;
-            bits |= 2L;
+            bits |= 8192;
+            bits |= 2;
             bHasDoorW = true;
          } else if (dir == IsoDirections.N) {
-            bits |= 16384L;
-            bits |= 4L;
+            bits |= 16384;
+            bits |= 4;
             bHasDoorN = true;
          } else if (dir == IsoDirections.S) {
-            bits |= 524288L;
+            bits |= 524288;
          } else if (dir == IsoDirections.E) {
-            bits |= 262144L;
+            bits |= 262144;
          }
       }
 
       if (sq.has(IsoFlagType.DoorWallW)) {
-         bits |= 8192L;
-         bits |= 2L;
+         bits |= 8192;
+         bits |= 2;
          if (!bHasDoorW) {
-            bits |= 4194304L;
+            bits |= 4194304;
          }
       }
 
       if (sq.has(IsoFlagType.DoorWallN)) {
-         bits |= 16384L;
-         bits |= 4L;
+         bits |= 16384;
+         bits |= 4;
          if (!bHasDoorN) {
-            bits |= 8388608L;
+            bits |= 8388608;
          }
       }
 
       if (hasSquareThumpable(sq)) {
-         bits |= 8192L;
-         bits |= 16384L;
-         bits |= 131072L;
+         bits |= 8192;
+         bits |= 16384;
+         bits |= 131072;
          if (!sq.isSolid() && !sq.isSolidTrans()) {
-            bits |= 1024L;
+            bits |= 1024;
          }
       }
 
       if (sq.hasLitCampfire()) {
-         bits |= 8192L;
-         bits |= 16384L;
-         bits |= 131072L;
-         bits |= 1024L;
+         bits |= 8192;
+         bits |= 16384;
+         bits |= 131072;
+         bits |= 1024;
       }
 
       if (hasWallThumpableN(sq)) {
-         bits |= 81920L;
+         bits |= 81920;
       }
 
       if (hasWallThumpableW(sq)) {
-         bits |= 40960L;
+         bits |= 40960;
       }
 
       if (BentFences.getInstance().isEnabled()) {
          int pzoptBent = pzopt.LoopAb.on(pzopt.LoopAb.I_E5) ? pzoptBendable(sq) : -1; // pzopt: loops=E5
          if (pzoptBent >= 0 ? (pzoptBent & 1) != 0 : hasWallBendableN(sq)) { // pzopt: loops=E5
-            bits |= 16384L;
-            bits |= 65536L;
-            bits |= 536870912L;
-            bits |= 134217728L;
+            bits |= 16384;
+            bits |= 65536;
+            bits |= 536870912;
+            bits |= 134217728;
          }
 
          if (pzoptBent >= 0 ? (pzoptBent & 2) != 0 : hasWallBendableW(sq)) { // pzopt: loops=E5
-            bits |= 8192L;
-            bits |= 32768L;
-            bits |= 268435456L;
-            bits |= 67108864L;
+            bits |= 8192;
+            bits |= 32768;
+            bits |= 268435456;
+            bits |= 67108864;
          }
-      }
-
-      if (sq.hasFarmingPlant()) {
-         bits |= 4294967296L;
       }
 
       return bits;
@@ -332,7 +326,7 @@ class SquareUpdateTask implements IPathfindTask {
          }
       }
 
-      IsoWindowFrame frame = sq.getWindowFrame(north ? GridSquareEdgeFacingDirection.NORTH_SOUTH : GridSquareEdgeFacingDirection.EAST_WEST);
+      IsoWindowFrame frame = sq.getWindowFrame(north);
       return frame != null && frame.canClimbThrough(null);
    }
 

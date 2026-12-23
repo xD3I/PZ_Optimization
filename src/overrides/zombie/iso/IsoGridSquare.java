@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Stack;
 import java.util.function.BiConsumer;
-import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -47,6 +46,7 @@ import zombie.characters.animals.IsoAnimal;
 import zombie.characters.animals.datas.AnimalBreed.Sound;
 import zombie.core.Color;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.SceneShaderStore;
 import zombie.core.SpriteRenderer;
 import zombie.core.SpriteRenderer.WallShaderTexRender;
@@ -56,6 +56,7 @@ import zombie.core.network.ByteBufferWriter;
 import zombie.core.opengl.Shader;
 import zombie.core.opengl.ShaderProgram;
 import zombie.core.opengl.ShaderUniformSetter;
+import zombie.core.profiling.AbstractPerformanceProfileProbe;
 import zombie.core.profiling.PerformanceProfileProbe;
 import zombie.core.properties.IsoObjectChange;
 import zombie.core.properties.IsoPropertyType;
@@ -71,6 +72,7 @@ import zombie.debug.DebugType;
 import zombie.debug.LogSeverity;
 import zombie.entity.ComponentType;
 import zombie.entity.GameEntityFactory;
+import zombie.entity.GameEntityManager;
 import zombie.erosion.ErosionData.Square;
 import zombie.erosion.categories.ErosionCategory.Data;
 import zombie.globalObjects.CGlobalObjectSystem;
@@ -82,25 +84,30 @@ import zombie.inventory.InventoryItemFactory;
 import zombie.inventory.ItemContainer;
 import zombie.inventory.types.AnimalInventoryItem;
 import zombie.inventory.types.Food;
+import zombie.inventory.types.HandWeapon;
 import zombie.iso.IsoDepthHelper.Results;
 import zombie.iso.LightingJNI.JNILighting;
 import zombie.iso.LosUtil.TestResults;
 import zombie.iso.SpriteDetails.IsoFlagType;
 import zombie.iso.SpriteDetails.IsoObjectType;
+import zombie.iso.areas.DesignationZone;
 import zombie.iso.areas.DesignationZoneAnimal;
 import zombie.iso.areas.IsoBuilding;
 import zombie.iso.areas.IsoRoom;
+import zombie.iso.areas.NonPvpZone;
 import zombie.iso.areas.SafeHouse;
 import zombie.iso.areas.isoregion.IsoRegions;
 import zombie.iso.areas.isoregion.regions.IWorldRegion;
 import zombie.iso.areas.isoregion.regions.IsoWorldRegion;
 import zombie.iso.fboRenderChunk.FBORenderCell;
-import zombie.iso.objects.GridSquareEdge;
-import zombie.iso.objects.GridSquareEdgeFacingDirection;
+import zombie.iso.fboRenderChunk.FBORenderChunk;
+import zombie.iso.fboRenderChunk.FBORenderChunkManager;
+import zombie.iso.fboRenderChunk.ObjectRenderLayer;
 import zombie.iso.objects.IsoAnimalTrack;
 import zombie.iso.objects.IsoBarbecue;
 import zombie.iso.objects.IsoBarricade;
 import zombie.iso.objects.IsoBrokenGlass;
+import zombie.iso.objects.IsoCarBatteryCharger;
 import zombie.iso.objects.IsoCompost;
 import zombie.iso.objects.IsoCurtain;
 import zombie.iso.objects.IsoDeadBody;
@@ -123,10 +130,13 @@ import zombie.iso.objects.IsoWindowFrame;
 import zombie.iso.objects.IsoWorldInventoryObject;
 import zombie.iso.objects.RainManager;
 import zombie.iso.objects.interfaces.BarricadeAble;
-import zombie.iso.objects.interfaces.GridSquareEdgeElement;
 import zombie.iso.sprite.IsoSprite;
 import zombie.iso.sprite.IsoSpriteInstance;
 import zombie.iso.sprite.IsoSpriteManager;
+import zombie.iso.sprite.shapers.FloorShaper;
+import zombie.iso.sprite.shapers.FloorShaperAttachedSprites;
+import zombie.iso.sprite.shapers.FloorShaperDeDiamond;
+import zombie.iso.sprite.shapers.FloorShaperDiamond;
 import zombie.iso.sprite.shapers.WallShaper;
 import zombie.iso.sprite.shapers.WallShaperN;
 import zombie.iso.sprite.shapers.WallShaperW;
@@ -142,7 +152,10 @@ import zombie.network.ServerMap;
 import zombie.network.ServerOptions;
 import zombie.network.PacketTypes.PacketType;
 import zombie.network.ServerLOS.ServerLighting;
+import zombie.network.packets.AddExplosiveTrapPacket;
 import zombie.network.packets.INetworkPacket;
+import zombie.network.packets.RemoveItemFromSquarePacket;
+import zombie.network.packets.actions.AddCorpseToMapPacket;
 import zombie.network.packets.service.ReceiveModDataPacket;
 import zombie.pathfind.PolygonalMap2;
 import zombie.popman.animal.AnimalInstanceManager;
@@ -165,10 +178,8 @@ import zombie.util.Type;
 import zombie.util.io.BitHeader;
 import zombie.util.io.BitHeaderRead;
 import zombie.util.io.BitHeaderWrite;
-import zombie.util.io.BitHeader.HeaderSize;
-import zombie.util.lambda.TriFunction;
-import zombie.util.lambda.TriPredicate;
 import zombie.util.lambda.Invokers.Params2.Boolean.ICallback;
+import zombie.util.list.PZArrayList;
 import zombie.util.list.PZArrayUtil;
 import zombie.vehicles.BaseVehicle;
 
@@ -312,19 +323,21 @@ public final class IsoGridSquare {
    public long roomId = -1L;
    public Integer id;
    public Zone zone;
+   private final ArrayList<IsoGameCharacter> deferedCharacters = new ArrayList<>();
+   private int deferredCharacterTick = -1;
    private final ArrayList<IsoMovingObject> staticMovingObjects = new ArrayList<>(0);
    private final ArrayList<IsoMovingObject> movingObjects = new ArrayList<>(0);
-   protected final List<IsoObject> objects = pzopt.LoopAb.L59 ? new pzopt.ObjectList(2) : new ArrayList<>(2); // pzopt: loops=L59
+   protected final PZArrayList<IsoObject> objects = new PZArrayList(IsoObject.class, 2);
    private final ArrayList<IsoWorldInventoryObject> worldObjects = new ArrayList<>();
    public long hasTypes;
    private final PropertyContainer properties = new PropertyContainer();
-   private final List<IsoObject> specialObjects = pzopt.LoopAb.L59 ? new pzopt.ObjectList(0) : new ArrayList<>(0); // pzopt: loops=L59
+   private final ArrayList<IsoObject> specialObjects = new ArrayList<>(0);
    public boolean haveRoof;
    private boolean burntOut;
    private boolean hasFlies;
    private IBiome biome;
    private IsoGridOcclusionData occlusionDataCache;
-   private static final List<IsoWorldInventoryObject> tempWorldInventoryObjects = new ArrayList<>(16);
+   private static final PZArrayList<IsoWorldInventoryObject> tempWorldInventoryObjects = new PZArrayList(IsoWorldInventoryObject.class, 16);
    public static final CappedConcurrentQueue<IsoGridSquare> isoGridSquareCache = new CappedConcurrentQueue(16384);
    public static ArrayDeque<IsoGridSquare> loadGridSquareCache;
    private boolean overlayDone;
@@ -494,7 +507,13 @@ public final class IsoGridSquare {
    }
 
    public int getPlayerCutawayFlag(int playerIndex, long currentTimeMillis) {
-      return this.targetPlayerCutawayFlags[playerIndex];
+      if (PerformanceSettings.fboRenderChunk) {
+         return this.targetPlayerCutawayFlags[playerIndex];
+      } else {
+         return currentTimeMillis > this.playerCutawayFlagLockUntilTimes[playerIndex]
+            ? this.targetPlayerCutawayFlags[playerIndex]
+            : this.playerCutawayFlags[playerIndex];
+      }
    }
 
    public void setIsDissolved(int playerIndex, boolean bDissolved, long currentTimeMillis) {
@@ -512,68 +531,14 @@ public final class IsoGridSquare {
          : this.playerIsDissolvedFlags[playerIndex];
    }
 
-   /** pzopt: loops=L59, no object of that class in the list (ObjectList keeps the kinds it holds). */
-   private static boolean pzoptWithout(List<IsoObject> list, Class<?> c) { // pzopt: loops=L59
-      boolean none = ((pzopt.ObjectList)list).without(c); // pzopt: loops=L59
-      if (pzopt.LoopCheck.ON && none) { // pzopt: loops=L59
-         boolean any = false; // pzopt: loops=L59
-         for (int i = 0; i < list.size(); i++) any |= c.isInstance(list.get(i)); // pzopt: loops=L59
-         pzopt.LoopCheck.count(pzopt.LoopAb.I_L59, !any); // pzopt: loops=L59
-      } // pzopt: loops=L59
-      return none; // pzopt: loops=L59
-   } // pzopt: loops=L59
-
-   public <T> T findObject(Class<? extends T> returnType) {
-      return this.findObject(returnType, (var0, var1x) -> true, null);
-   }
-
-   public <T, U> T findObject(Class<? extends T> returnType, BiPredicate<T, U> checkPredicate, U comparisonParam) {
-      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L59) && returnType != IsoObject.class && pzoptWithout(this.objects, returnType)) { // pzopt: loops=L59
-         return null; // pzopt: loops=L59
-      } // pzopt: loops=L59
-      for (int i = 0; i < this.objects.size(); i++) {
-         IsoObject object = this.objects.get(i);
-         T objectOfType;
-         if ((objectOfType = (T)Type.tryCastTo(object, returnType)) != null && checkPredicate.test(objectOfType, comparisonParam)) {
-            return objectOfType;
-         }
-      }
-
-      return null;
-   }
-
-   public <T> T findSpecialObject(Class<? extends T> returnType) {
-      return this.findSpecialObject(returnType, (var0, var1x) -> true, null);
-   }
-
-   public <T, U> T findSpecialObject(Class<? extends T> returnType, BiPredicate<T, U> checkPredicate, U comparisonParam) {
-      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L59) && pzoptWithout(this.specialObjects, returnType)) { // pzopt: loops=L59
-         return null; // pzopt: loops=L59
-      } // pzopt: loops=L59
-      for (IsoObject object : this.specialObjects) {
-         T objectOfType;
-         if ((objectOfType = (T)Type.tryCastTo(object, returnType)) != null && checkPredicate.test(objectOfType, comparisonParam)) {
-            return objectOfType;
-         }
-      }
-
-      return null;
-   }
-
-   public boolean hasObject(Predicate<IsoObject> checkPredicate) {
-      return this.findObject(IsoObject.class, (obj, predicate) -> predicate.test(obj), checkPredicate) != null;
-   }
-
-   public <T extends GridSquareEdgeElement> T findEdgeObject(Class<? extends T> returnType, GridSquareEdgeFacingDirection facingDirection) {
-      return this.findObject(returnType, (obj, direction) -> obj.getGridSquareEdgeFacingDirection() == direction, facingDirection);
-   }
-
-   public <T extends GridSquareEdgeElement> T findEdgeSpecialObject(Class<? extends T> returnType, GridSquareEdgeFacingDirection facingDirection) {
-      return this.findSpecialObject(returnType, (obj, direction) -> obj.getGridSquareEdgeFacingDirection() == direction, facingDirection);
-   }
-
    public boolean hasWater() {
-      return this.hasObject(IsoObject::hasWater);
+      for (int i = 0; i < this.objects.size(); i++) {
+         if (this.objects.get(i).hasWater()) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
    public IsoWaterGeometry getWater() {
@@ -678,10 +643,10 @@ public final class IsoGridSquare {
    }
 
    public void removeUnderground() {
-      int size = this.objects.size();
+      IsoObject[] elements = (IsoObject[])this.objects.getElements();
 
-      for (int i = 0; i < size; i++) {
-         IsoObject element = this.objects.get(i);
+      for (int i = 0; i < elements.length; i++) {
+         IsoObject element = elements[i];
          if (element != null && element.getTile() != null && element.getTile().startsWith("underground")) {
             this.getObjects().remove(element);
             return;
@@ -791,11 +756,7 @@ public final class IsoGridSquare {
    }
 
    public boolean isSomethingTo(IsoGridSquare other) {
-      return this.isSomethingTo(other, cellGetSquare);
-   }
-
-   public boolean isSomethingTo(IsoGridSquare other, IsoGridSquare.GetSquare getSquare) {
-      return this.isWallTo(other, getSquare) || this.isWindowTo(other, getSquare) || this.isDoorTo(other, getSquare);
+      return this.isWallTo(other) || this.isWindowTo(other) || this.isDoorTo(other);
    }
 
    public IsoObject getTransparentWallTo(IsoGridSquare other) {
@@ -845,166 +806,115 @@ public final class IsoGridSquare {
    }
 
    public boolean isWallTo(IsoGridSquare other) {
-      return this.isWallTo(other, cellGetSquare);
+      if (other == null || other == this) {
+         return false;
+      }
+
+      if (other.x > this.x && other.properties.has(IsoFlagType.collideW) && !other.properties.has(IsoFlagType.WindowW)) {
+         return true;
+      }
+
+      if (this.x > other.x && this.properties.has(IsoFlagType.collideW) && !this.properties.has(IsoFlagType.WindowW)) {
+         return true;
+      }
+
+      if (other.y > this.y && other.properties.has(IsoFlagType.collideN) && !other.properties.has(IsoFlagType.WindowN)) {
+         return true;
+      }
+
+      if (this.y > other.y && this.properties.has(IsoFlagType.collideN) && !this.properties.has(IsoFlagType.WindowN)) {
+         return true;
+      }
+
+      if (other.x != this.x && other.y != this.y) {
+         if (this.isWallTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z), 1)
+            || this.isWallTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z), 1)) {
+            return true;
+         }
+
+         if (other.isWallTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z), 1)
+            || other.isWallTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z), 1)) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
-   public boolean isWallTo(IsoGridSquare other, IsoGridSquare.GetSquare getSquare) {
-      return this.isEdgeElementTo(other, IsoGridSquare::isWall, getSquare);
+   public boolean isWallTo(IsoGridSquare other, int depth) {
+      if (depth > 100) {
+         boolean var3 = false;
+      }
+
+      if (other == null || other == this) {
+         return false;
+      }
+
+      if (other.x > this.x && other.properties.has(IsoFlagType.collideW) && !other.properties.has(IsoFlagType.WindowW)) {
+         return true;
+      }
+
+      if (this.x > other.x && this.properties.has(IsoFlagType.collideW) && !this.properties.has(IsoFlagType.WindowW)) {
+         return true;
+      }
+
+      if (other.y > this.y && other.properties.has(IsoFlagType.collideN) && !other.properties.has(IsoFlagType.WindowN)) {
+         return true;
+      }
+
+      if (this.y > other.y && this.properties.has(IsoFlagType.collideN) && !this.properties.has(IsoFlagType.WindowN)) {
+         return true;
+      }
+
+      if (other.x != this.x && other.y != this.y) {
+         if (this.isWallTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z), depth + 1)
+            || this.isWallTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z), depth + 1)) {
+            return true;
+         }
+
+         if (other.isWallTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z), depth + 1)
+            || other.isWallTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z), depth + 1)) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
    public boolean isWindowTo(IsoGridSquare other) {
-      return this.isWindowTo(other, cellGetSquare);
-   }
-
-   public boolean isWindowTo(IsoGridSquare other, IsoGridSquare.GetSquare getSquare) {
-      return this.isEdgeElementTo(other, IsoGridSquare::isWindow, getSquare);
-   }
-
-   public IsoGridSquare getEast() {
-      return this.getEast(cellGetSquare);
-   }
-
-   public IsoGridSquare getWest() {
-      return this.getWest(cellGetSquare);
-   }
-
-   public IsoGridSquare getSouth() {
-      return this.getSouth(cellGetSquare);
-   }
-
-   public IsoGridSquare getNorth() {
-      return this.getNorth(cellGetSquare);
-   }
-
-   public IsoGridSquare getEast(IsoGridSquare.GetSquare getSquare) {
-      return getSquare.getGridSquare(this.x + 1, this.y, this.z);
-   }
-
-   public IsoGridSquare getWest(IsoGridSquare.GetSquare getSquare) {
-      return getSquare.getGridSquare(this.x - 1, this.y, this.z);
-   }
-
-   public IsoGridSquare getSouth(IsoGridSquare.GetSquare getSquare) {
-      return getSquare.getGridSquare(this.x, this.y + 1, this.z);
-   }
-
-   public IsoGridSquare getNorth(IsoGridSquare.GetSquare getSquare) {
-      return getSquare.getGridSquare(this.x, this.y - 1, this.z);
-   }
-
-   public IsoGridSquare getOppositeSquare(GridSquareEdgeFacingDirection edgeDirection) {
-      return switch (edgeDirection) {
-         case NORTH_SOUTH -> this.getNorth();
-         case EAST_WEST -> this.getWest();
-         default -> throw new MatchException(null, null);
-      };
-   }
-
-   public boolean isDiagonalTo(IsoGridSquare other) {
-      return other.x != this.x && other.y != this.y;
-   }
-
-   public boolean isEastOf(IsoGridSquare other) {
-      return this.x > other.x;
-   }
-
-   public boolean isWestOf(IsoGridSquare other) {
-      return this.x < other.x;
-   }
-
-   public boolean isSouthOf(IsoGridSquare other) {
-      return this.y > other.y;
-   }
-
-   public boolean isNorthOf(IsoGridSquare other) {
-      return this.y < other.y;
-   }
-
-   public boolean hasProperty(IsoFlagType flag) {
-      return this.properties.has(flag);
-   }
-
-   public boolean isWall(GridSquareEdge alongEdge) {
-      return this.isWall(alongEdge, cellGetSquare);
-   }
-
-   public boolean isWall(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.isEdgeElement(alongEdge, IsoGridSquare::isWall, getSquare);
-   }
-
-   public boolean isWall(GridSquareEdgeFacingDirection facingDirection) {
-      switch (facingDirection) {
-         case NORTH_SOUTH:
-            if (!this.hasProperty(IsoFlagType.collideN)) {
-               return false;
-            }
-            break;
-         case EAST_WEST:
-            if (!this.hasProperty(IsoFlagType.collideW)) {
-               return false;
-            }
-            break;
-         default:
-            throw new MatchException(null, null);
+      if (other == null || other == this) {
+         return false;
       }
 
-      return !this.isWindowFrame(facingDirection);
-   }
+      if (other.x > this.x && other.properties.has(IsoFlagType.windowW)) {
+         return true;
+      }
 
-   public boolean isWindow(GridSquareEdge alongEdge) {
-      return this.isWindow(alongEdge, cellGetSquare);
-   }
+      if (this.x > other.x && this.properties.has(IsoFlagType.windowW)) {
+         return true;
+      }
 
-   public boolean isWindow(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.isEdgeElement(alongEdge, IsoGridSquare::isWindow, getSquare);
-   }
+      if (other.y > this.y && other.properties.has(IsoFlagType.windowN)) {
+         return true;
+      }
 
-   public boolean isWindow(GridSquareEdgeFacingDirection facingDirection) {
-      return switch (facingDirection) {
-         case NORTH_SOUTH -> this.hasProperty(IsoFlagType.windowN);
-         case EAST_WEST -> this.hasProperty(IsoFlagType.windowW);
-         default -> throw new MatchException(null, null);
-      };
-   }
+      if (this.y > other.y && this.properties.has(IsoFlagType.windowN)) {
+         return true;
+      }
 
-   public boolean isWindowFrame(GridSquareEdgeFacingDirection facingDirection) {
-      return switch (facingDirection) {
-         case NORTH_SOUTH -> this.hasProperty(IsoFlagType.WindowN);
-         case EAST_WEST -> this.hasProperty(IsoFlagType.WindowW);
-         default -> throw new MatchException(null, null);
-      };
-   }
+      if (other.x != this.x && other.y != this.y) {
+         if (this.isWindowTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z))
+            || this.isWindowTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z))) {
+            return true;
+         }
 
-   public boolean isBlockedWindow(GridSquareEdge alongEdge) {
-      return this.isBlockedWindow(alongEdge, cellGetSquare);
-   }
+         if (other.isWindowTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z))
+            || other.isWindowTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z))) {
+            return true;
+         }
+      }
 
-   public boolean isBlockedWindow(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.isEdgeElement(alongEdge, IsoGridSquare::hasBlockedWindow, getSquare);
-   }
-
-   public boolean isDoor(GridSquareEdge alongEdge) {
-      return this.isDoor(alongEdge, cellGetSquare);
-   }
-
-   public boolean isDoor(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.isEdgeElement(alongEdge, IsoGridSquare::isDoor, getSquare);
-   }
-
-   public boolean isDoor(GridSquareEdgeFacingDirection facingDirection) {
-      return switch (facingDirection) {
-         case NORTH_SOUTH -> this.hasProperty(IsoFlagType.doorN);
-         case EAST_WEST -> this.hasProperty(IsoFlagType.doorW);
-         default -> throw new MatchException(null, null);
-      };
-   }
-
-   public boolean isBlockedDoor(GridSquareEdge alongEdge) {
-      return this.isBlockedDoor(alongEdge, cellGetSquare);
-   }
-
-   public boolean isBlockedDoor(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.isEdgeElement(alongEdge, IsoGridSquare::hasBlockedDoor, getSquare);
+      return false;
    }
 
    public boolean haveDoor() {
@@ -1070,22 +980,43 @@ public final class IsoGridSquare {
    }
 
    public boolean isDoorTo(IsoGridSquare other) {
-      return this.isDoorTo(other, cellGetSquare);
-   }
+      if (other == null || other == this) {
+         return false;
+      }
 
-   public boolean isDoorTo(IsoGridSquare other, IsoGridSquare.GetSquare getSquare) {
-      return this.isEdgeElementTo(other, IsoGridSquare::isDoor, getSquare);
+      if (other.x > this.x && other.properties.has(IsoFlagType.doorW)) {
+         return true;
+      }
+
+      if (this.x > other.x && this.properties.has(IsoFlagType.doorW)) {
+         return true;
+      }
+
+      if (other.y > this.y && other.properties.has(IsoFlagType.doorN)) {
+         return true;
+      }
+
+      if (this.y > other.y && this.properties.has(IsoFlagType.doorN)) {
+         return true;
+      }
+
+      if (other.x != this.x && other.y != this.y) {
+         if (this.isDoorTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z))
+            || this.isDoorTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z))) {
+            return true;
+         }
+
+         if (other.isDoorTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z))
+            || other.isDoorTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z))) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
    public boolean isBlockedTo(IsoGridSquare other) {
-      return this.isBlockedTo(other, cellGetSquare);
-   }
-
-   public boolean isBlockedTo(IsoGridSquare other, IsoGridSquare.GetSquare getSquare) {
-      return this.isWallTo(other, getSquare)
-         || this.isWindowBlockedTo(other, getSquare)
-         || this.isDoorBlockedTo(other, getSquare)
-         || this.isStairBlockedTo(other);
+      return this.isWallTo(other) || this.isWindowBlockedTo(other) || this.isDoorBlockedTo(other) || this.isStairBlockedTo(other);
    }
 
    public boolean canReachTo(IsoGridSquare other) {
@@ -1113,37 +1044,103 @@ public final class IsoGridSquare {
    }
 
    public boolean isWindowBlockedTo(IsoGridSquare other) {
-      return this.isWindowBlockedTo(other, cellGetSquare);
+      if (other == null) {
+         return false;
+      }
+
+      if (other.x > this.x && other.hasBlockedWindow(false)) {
+         return true;
+      }
+
+      if (this.x > other.x && this.hasBlockedWindow(false)) {
+         return true;
+      }
+
+      if (other.y > this.y && other.hasBlockedWindow(true)) {
+         return true;
+      }
+
+      if (this.y > other.y && this.hasBlockedWindow(true)) {
+         return true;
+      }
+
+      if (other.x != this.x && other.y != this.y) {
+         if (this.isWindowBlockedTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z))
+            || this.isWindowBlockedTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z))) {
+            return true;
+         }
+
+         if (other.isWindowBlockedTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z))
+            || other.isWindowBlockedTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z))) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
-   public boolean isWindowBlockedTo(IsoGridSquare other, IsoGridSquare.GetSquare getSquare) {
-      return this.isEdgeElementTo(other, IsoGridSquare::isBlockedWindow, getSquare);
-   }
+   public boolean hasBlockedWindow(boolean north) {
+      for (int i = 0; i < this.objects.size(); i++) {
+         IsoObject o = this.objects.get(i);
+         if (o instanceof IsoWindow w && w.getNorth() == north) {
+            return !w.isDestroyed() && !w.IsOpen() || w.isBarricaded();
+         }
+      }
 
-   public boolean hasBlockedWindow(GridSquareEdgeFacingDirection facingDirection) {
-      return this.findObject(IsoWindow.class, IsoWindow::isBlocked, facingDirection) != null;
+      return false;
    }
 
    public boolean isDoorBlockedTo(IsoGridSquare other) {
-      return this.isDoorBlockedTo(other, cellGetSquare);
+      if (other == null) {
+         return false;
+      }
+
+      if (other.x > this.x && other.hasBlockedDoor(false)) {
+         return true;
+      }
+
+      if (this.x > other.x && this.hasBlockedDoor(false)) {
+         return true;
+      }
+
+      if (other.y > this.y && other.hasBlockedDoor(true)) {
+         return true;
+      }
+
+      if (this.y > other.y && this.hasBlockedDoor(true)) {
+         return true;
+      }
+
+      if (other.x != this.x && other.y != this.y) {
+         if (this.isDoorBlockedTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z))
+            || this.isDoorBlockedTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z))) {
+            return true;
+         }
+
+         if (other.isDoorBlockedTo(IsoWorld.instance.currentCell.getGridSquare(other.x, this.y, this.z))
+            || other.isDoorBlockedTo(IsoWorld.instance.currentCell.getGridSquare(this.x, other.y, this.z))) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
-   public boolean isDoorBlockedTo(IsoGridSquare other, IsoGridSquare.GetSquare getSquare) {
-      return this.isEdgeElementTo(other, IsoGridSquare::isBlockedDoor, getSquare);
+   public boolean hasBlockedDoor(boolean north) {
+      for (int i = 0; i < this.objects.size(); i++) {
+         IsoObject o = this.objects.get(i);
+         if (o instanceof IsoDoor d && d.getNorth() == north) {
+            return !d.isOpen() || d.isBarricaded();
+         }
+
+         if (o instanceof IsoThumpable d && d.isDoor() && d.getNorth() == north) {
+            return !d.open || d.isBarricaded();
+         }
+      }
+
+      return false;
    }
 
-   public static boolean isBlockedDoor(IsoObject obj, GridSquareEdgeFacingDirection facingDirection) {
-      return obj instanceof IsoDoor door && door.isBlocked(facingDirection) || obj instanceof IsoThumpable th && th.isBlockedDoor(facingDirection);
-   }
-
-   public boolean hasBlockedDoor(GridSquareEdgeFacingDirection facingDirection) {
-      if (pzopt.LoopAb.L59 && this.pzoptNoDoor()) return false; // pzopt: loops=L59
-      return this.findObject(IsoObject.class, IsoGridSquare::isBlockedDoor, facingDirection) != null;
-   }
-
-   private boolean pzoptNoDoor() { // pzopt: loops=L59
-      return pzopt.LoopAb.on(pzopt.LoopAb.I_L59) && pzoptWithout(this.objects, IsoDoor.class) && pzoptWithout(this.objects, IsoThumpable.class); // pzopt: loops=L59
-   } // pzopt: loops=L59
 
    public IsoCurtain getCurtain(IsoObjectType curtainType) {
       for (int i = 0; i < this.getSpecialObjects().size(); i++) {
@@ -1156,61 +1153,165 @@ public final class IsoGridSquare {
       return null;
    }
 
-   @Deprecated
    public IsoObject getHoppable(boolean north) {
-      return this.getHoppableOrWindowFrame(north ? GridSquareEdgeFacingDirection.NORTH_SOUTH : GridSquareEdgeFacingDirection.EAST_WEST);
-   }
+      for (int n = 0; n < this.objects.size(); n++) {
+         IsoObject obj = this.objects.get(n);
+         PropertyContainer props = obj.getProperties();
+         if (props != null && props.has(north ? IsoFlagType.HoppableN : IsoFlagType.HoppableW)) {
+            return obj;
+         }
 
-   public IsoObject getHoppableOrWindowFrame(GridSquareEdgeFacingDirection facingDirection) {
-      return this.findObject(IsoObject.class, IsoObject::isHoppableOrWindowFrame, facingDirection);
-   }
+         if (props != null && props.has(north ? IsoFlagType.WindowN : IsoFlagType.WindowW)) {
+            return obj;
+         }
+      }
 
-   public IsoObject getHoppableOrWindowFrame(GridSquareEdge alongEdge) {
-      return this.getHoppableOrWindowFrame(alongEdge, cellGetSquare);
-   }
-
-   public IsoObject getHoppableOrWindowFrame(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElement(alongEdge, IsoGridSquare::getHoppableOrWindowFrame, getSquare);
-   }
-
-   public boolean isHoppable(GridSquareEdge alongEdge) {
-      return this.isHoppable(alongEdge, cellGetSquare);
-   }
-
-   public boolean isHoppable(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.getHoppableOrWindowFrame(alongEdge, getSquare) != null;
+      return null;
    }
 
    public IsoObject getHoppableTo(IsoGridSquare next) {
-      return this.getHoppableTo(next, cellGetSquare);
-   }
+      if (next != null && next != this) {
+         if (next.x < this.x && next.y == this.y) {
+            IsoObject obj = this.getHoppable(false);
+            if (obj != null) {
+               return obj;
+            }
+         }
 
-   public IsoObject getHoppableTo(IsoGridSquare next, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElementTo(next, IsoGridSquare::getHoppableOrWindowFrame, getSquare);
+         if (next.x == this.x && next.y < this.y) {
+            IsoObject obj = this.getHoppable(true);
+            if (obj != null) {
+               return obj;
+            }
+         }
+
+         if (next.x > this.x && next.y == this.y) {
+            IsoObject obj = next.getHoppable(false);
+            if (obj != null) {
+               return obj;
+            }
+         }
+
+         if (next.x == this.x && next.y > this.y) {
+            IsoObject obj = next.getHoppable(true);
+            if (obj != null) {
+               return obj;
+            }
+         }
+
+         if (next.x != this.x && next.y != this.y) {
+            IsoGridSquare betweenA = this.getCell().getGridSquare(this.x, next.y, this.z);
+            IsoGridSquare betweenB = this.getCell().getGridSquare(next.x, this.y, this.z);
+            IsoObject obj = this.getHoppableTo(betweenA);
+            if (obj != null) {
+               return obj;
+            }
+
+            obj = this.getHoppableTo(betweenB);
+            if (obj != null) {
+               return obj;
+            }
+
+            obj = next.getHoppableTo(betweenA);
+            if (obj != null) {
+               return obj;
+            }
+
+            obj = next.getHoppableTo(betweenB);
+            if (obj != null) {
+               return obj;
+            }
+         }
+
+         return null;
+      } else {
+         return null;
+      }
    }
 
    public boolean isHoppableTo(IsoGridSquare other) {
-      return this.isHoppableTo(other, cellGetSquare);
+      if (other == null) {
+         return false;
+      } else if (other.x != this.x && other.y != this.y) {
+         return false;
+      } else if (other.x > this.x && other.properties.has(IsoFlagType.HoppableW)) {
+         return true;
+      } else if (this.x > other.x && this.properties.has(IsoFlagType.HoppableW)) {
+         return true;
+      } else {
+         return other.y > this.y && other.properties.has(IsoFlagType.HoppableN) ? true : this.y > other.y && this.properties.has(IsoFlagType.HoppableN);
+      }
    }
 
-   public boolean isHoppableTo(IsoGridSquare other, IsoGridSquare.GetSquare getSquare) {
-      return other != null && !this.isDiagonalTo(other) && this.isEdgeElementTo(other, IsoGridSquare::isHoppable, getSquare);
-   }
+   public IsoObject getBendable(boolean north) {
+      for (int n = 0; n < this.objects.size(); n++) {
+         IsoObject obj = this.objects.get(n);
+         if (BentFences.getInstance().isUnbentObject(obj, north ? IsoDirections.N : IsoDirections.W)) {
+            return obj;
+         }
+      }
 
-   public IsoObject getBendable(GridSquareEdgeFacingDirection facingDirection) {
-      return this.findObject(IsoObject.class, IsoObject::isUnbentObject, facingDirection);
-   }
-
-   public IsoObject getBendable(GridSquareEdge alongEdge) {
-      return this.getBendable(alongEdge, cellGetSquare);
-   }
-
-   public IsoObject getBendable(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElement(alongEdge, IsoGridSquare::getBendable, getSquare);
+      return null;
    }
 
    public IsoObject getBendableTo(IsoGridSquare next) {
-      return this.getEdgeElementTo(next, IsoGridSquare::getBendable, cellGetSquare);
+      if (next != null && next != this) {
+         if (next.x < this.x && next.y == this.y) {
+            IsoObject obj = this.getBendable(false);
+            if (obj != null) {
+               return obj;
+            }
+         }
+
+         if (next.x == this.x && next.y < this.y) {
+            IsoObject obj = this.getBendable(true);
+            if (obj != null) {
+               return obj;
+            }
+         }
+
+         if (next.x > this.x && next.y == this.y) {
+            IsoObject obj = next.getBendable(false);
+            if (obj != null) {
+               return obj;
+            }
+         }
+
+         if (next.x == this.x && next.y > this.y) {
+            IsoObject obj = next.getBendable(true);
+            if (obj != null) {
+               return obj;
+            }
+         }
+
+         if (next.x != this.x && next.y != this.y) {
+            IsoGridSquare betweenA = this.getCell().getGridSquare(this.x, next.y, this.z);
+            IsoGridSquare betweenB = this.getCell().getGridSquare(next.x, this.y, this.z);
+            IsoObject obj = this.getBendableTo(betweenA);
+            if (obj != null) {
+               return obj;
+            }
+
+            obj = this.getBendableTo(betweenB);
+            if (obj != null) {
+               return obj;
+            }
+
+            obj = next.getBendableTo(betweenA);
+            if (obj != null) {
+               return obj;
+            }
+
+            obj = next.getBendableTo(betweenB);
+            if (obj != null) {
+               return obj;
+            }
+         }
+
+         return null;
+      } else {
+         return null;
+      }
    }
 
    public void discard() {
@@ -1256,6 +1357,8 @@ public final class IsoGridSquare {
       this.cachedIsFree = false;
       this.chunk = null;
       this.roomId = -1L;
+      this.deferedCharacters.clear();
+      this.deferredCharacterTick = -1;
       this.staticMovingObjects.clear();
       this.movingObjects.clear();
       this.objects.clear();
@@ -1391,7 +1494,7 @@ public final class IsoGridSquare {
                         this.z,
                         obj.getForwardIsoDirection(),
                         obj.offsetX,
-                        obj.offsetY + obj.getRenderYOffset() * 2.0F,
+                        obj.offsetY + obj.getRenderYOffset() * Core.tileScale,
                         pzw.defColorInfo, // pzopt: tileRecordParallel, the thread's own wall scratch
                         true,
                         texdModifier
@@ -1412,7 +1515,7 @@ public final class IsoGridSquare {
                         this.z,
                         obj.getForwardIsoDirection(),
                         obj.offsetX,
-                        obj.offsetY + obj.getRenderYOffset() * 2.0F,
+                        obj.offsetY + obj.getRenderYOffset() * Core.tileScale,
                         pzw.defColorInfo // pzopt: tileRecordParallel, the thread's own wall scratch
                      );
                      s.update();
@@ -1428,9 +1531,9 @@ public final class IsoGridSquare {
       }
    }
 
-   private float calculateCutawayOutlineAlpha(int playerIndex, GridSquareEdgeFacingDirection facingDirection) {
+   private float calculateCutawayOutlineAlpha(int playerIndex, boolean north) {
       float outlineAlpha = 0.35F;
-      IsoWindow window = this.getWindow(facingDirection);
+      IsoWindow window = this.getWindow(north);
       if (window != null) {
          float windowAlpha = PZMath.clamp_01(window.getRenderInfo(playerIndex).targetAlpha * 2.0F);
          outlineAlpha = PZMath.clamp(1.0F - windowAlpha, 0.0F, 0.35F);
@@ -1479,8 +1582,8 @@ public final class IsoGridSquare {
             obj.renderWallTileOnly(dir, this.x, this.y, this.z, noWallLighting ? lightInfo : pzw.defColorInfo, null, texdModifier); // pzopt: tileRecordParallel, the thread's own wall scratch
          }
 
-         String cutawayHint = obj.getProperties().get(IsoPropertyType.CUTAWAY_HINT);
-         String windowShape = obj.getProperties().get(IsoPropertyType.WINDOW_SHAPE);
+         String cutawayHint = obj.getProperties().get("CutawayHint");
+         String windowShape = obj.getProperties().get("WindowShape");
 
          try {
             IsoGridSquare.CircleStencilShader shader = IsoGridSquare.CircleStencilShader.instance;
@@ -1503,7 +1606,7 @@ public final class IsoGridSquare {
                }
 
                int cutawayYAdjusted = 0;
-               if (FBORenderCell.pzoptLowestCutawayN() == obj) { // pzopt: tileRecordParallel, the thread's own render state and scratch
+               if (!PerformanceSettings.fboRenderChunk || FBORenderCell.pzoptLowestCutawayN() == obj) { // pzopt: tileRecordParallel, per thread
                   if (bHasDoorN) {
                      obj.getRenderInfo(playerIndex).cutawayOutline = true;
                      cutawayYAdjusted = 904;
@@ -1590,8 +1693,8 @@ public final class IsoGridSquare {
                }
 
                SpriteRenderer.instance.setExtraWallShaderParams(wallShaderTexRender);
-               if (FBORenderCell.pzoptWindowFrameOutline()) { // pzopt: tileRecordParallel, the thread's own render state and scratch
-                  obj.setAlpha(playerIndex, this.calculateCutawayOutlineAlpha(playerIndex, GridSquareEdgeFacingDirection.NORTH_SOUTH));
+               if (PerformanceSettings.fboRenderChunk && FBORenderCell.pzoptWindowFrameOutline()) { // pzopt: tileRecordParallel, the flag as the calling thread set it
+                  obj.setAlpha(playerIndex, this.calculateCutawayOutlineAlpha(playerIndex, true));
                }
 
                texdModifier.col[0] = pzw.colu2; // pzopt: tileRecordParallel, the thread's own wall scratch
@@ -1602,9 +1705,9 @@ public final class IsoGridSquare {
                   IndieGL.glBlendFunc(770, 771);
                }
 
-               obj.renderWallTileOnly(null, this.x, this.y, this.z, noWallLighting ? lightInfo : pzw.defColorInfo, shader, texdModifier); // pzopt: tileRecordParallel, the thread's own render state and scratch
-               if (!FBORenderCell.pzoptWindowFrameOutline()) { // pzopt: tileRecordParallel, the thread's own render state and scratch
-                  pzopt.RenderScratch.cam().setDir(IsoDirections.N); // pzopt: tileRecordParallel, the thread's own render state and scratch
+               obj.renderWallTileOnly(null, this.x, this.y, this.z, noWallLighting ? lightInfo : pzw.defColorInfo, shader, texdModifier); // pzopt: tileRecordParallel, the thread's own wall scratch
+               if (PerformanceSettings.fboRenderChunk && !FBORenderCell.pzoptWindowFrameOutline()) { // pzopt: tileRecordParallel, the flag as the calling thread set it
+                  pzopt.RenderScratch.cam().setDir(IsoDirections.N); // pzopt: tileRecordParallel, the thread's own modifier (pzopt.RenderScratch)
                   this.DoCutawayShaderAttached(
                      obj, dir, tex2, noWallLighting, lightInfo, cutawayNX, cutawayYAdjusted, 66, 226, pzw.colu2, pzw.coll2, pzw.coll, pzw.colu, wallShaderTexRender // pzopt: tileRecordParallel, the thread's own wall scratch
                   );
@@ -1637,7 +1740,7 @@ public final class IsoGridSquare {
                }
 
                int cutawayYAdjusted = 0;
-               if (FBORenderCell.pzoptLowestCutawayW() == obj) { // pzopt: tileRecordParallel, the thread's own render state and scratch
+               if (!PerformanceSettings.fboRenderChunk || FBORenderCell.pzoptLowestCutawayW() == obj) { // pzopt: tileRecordParallel, per thread
                   if (bHasDoorW) {
                      obj.getRenderInfo(playerIndex).cutawayOutline = true;
                      cutawayYAdjusted = 904;
@@ -1724,8 +1827,8 @@ public final class IsoGridSquare {
                }
 
                SpriteRenderer.instance.setExtraWallShaderParams(wallShaderTexRender);
-               if (FBORenderCell.pzoptWindowFrameOutline()) { // pzopt: tileRecordParallel, the thread's own render state and scratch
-                  obj.setAlpha(playerIndex, this.calculateCutawayOutlineAlpha(playerIndex, GridSquareEdgeFacingDirection.EAST_WEST));
+               if (PerformanceSettings.fboRenderChunk && FBORenderCell.pzoptWindowFrameOutline()) { // pzopt: tileRecordParallel, the flag as the calling thread set it
+                  obj.setAlpha(playerIndex, this.calculateCutawayOutlineAlpha(playerIndex, false));
                }
 
                texdModifier.col[0] = pzw.coll2; // pzopt: tileRecordParallel, the thread's own wall scratch
@@ -1736,9 +1839,9 @@ public final class IsoGridSquare {
                   IndieGL.glBlendFunc(770, 771);
                }
 
-               obj.renderWallTileOnly(null, this.x, this.y, this.z, noWallLighting ? lightInfo : pzw.defColorInfo, shader, texdModifier); // pzopt: tileRecordParallel, the thread's own render state and scratch
-               if (!FBORenderCell.pzoptWindowFrameOutline()) { // pzopt: tileRecordParallel, the thread's own render state and scratch
-                  pzopt.RenderScratch.cam().setDir(IsoDirections.W); // pzopt: tileRecordParallel, the thread's own render state and scratch
+               obj.renderWallTileOnly(null, this.x, this.y, this.z, noWallLighting ? lightInfo : pzw.defColorInfo, shader, texdModifier); // pzopt: tileRecordParallel, the thread's own wall scratch
+               if (PerformanceSettings.fboRenderChunk && !FBORenderCell.pzoptWindowFrameOutline()) { // pzopt: tileRecordParallel, the flag as the calling thread set it
+                  pzopt.RenderScratch.cam().setDir(IsoDirections.W); // pzopt: tileRecordParallel, the thread's own modifier (pzopt.RenderScratch)
                   this.DoCutawayShaderAttached(
                      obj, dir, tex2, noWallLighting, lightInfo, cutawayWX, cutawayYAdjusted, 66, 226, pzw.coll2, pzw.colu2, pzw.colu, pzw.coll, wallShaderTexRender // pzopt: tileRecordParallel, the thread's own wall scratch
                   );
@@ -1791,12 +1894,15 @@ public final class IsoGridSquare {
                   IndieGL.glBlendFunc(770, 771);
                }
 
-               obj.renderWallTileOnly(null, this.x, this.y, this.z, noWallLighting ? lightInfo : pzw.defColorInfo, shader, texdModifier); // pzopt: tileRecordParallel, the thread's own render state and scratch
-               pzopt.RenderScratch.cam().setDir(IsoDirections.SE); // pzopt: tileRecordParallel, the thread's own render state and scratch
-               this.DoCutawayShaderAttached(
-                  obj, dir, tex2, noWallLighting, lightInfo, cutawaySEX, 0, 66, 226, pzw.coll2, pzw.colu2, pzw.colu, pzw.coll, WallShaderTexRender.All // pzopt: tileRecordParallel, the thread's own render state and scratch
-               );
-               pzopt.RenderScratch.cam().setDir(null); // pzopt: tileRecordParallel, the thread's own render state and scratch
+               obj.renderWallTileOnly(null, this.x, this.y, this.z, noWallLighting ? lightInfo : pzw.defColorInfo, shader, texdModifier); // pzopt: tileRecordParallel, the thread's own wall scratch
+               if (PerformanceSettings.fboRenderChunk) {
+                  pzopt.RenderScratch.cam().setDir(IsoDirections.SE); // pzopt: tileRecordParallel, the thread's own modifier (pzopt.RenderScratch)
+                  this.DoCutawayShaderAttached(
+                     obj, dir, tex2, noWallLighting, lightInfo, cutawaySEX, 0, 66, 226, pzw.coll2, pzw.colu2, pzw.colu, pzw.coll, WallShaderTexRender.All // pzopt: tileRecordParallel, the thread's own wall scratch
+                  );
+                  pzopt.RenderScratch.cam().setDir(null); // pzopt: tileRecordParallel, the thread's own modifier (pzopt.RenderScratch)
+               }
+
                if (!tex2.getTextureId().hasMipMaps()) {
                   setBlendFunc();
                }
@@ -1805,6 +1911,12 @@ public final class IsoGridSquare {
             SpriteRenderer.instance.setExtraWallShaderParams(null);
             SpriteRenderer.instance.clearCutawayTexture();
             SpriteRenderer.instance.clearUseVertColorsArray();
+         }
+
+         if (!PerformanceSettings.fboRenderChunk) {
+            obj.renderAttachedAndOverlaySprites(
+               obj.getForwardIsoDirection(), this.x, this.y, this.z, noWallLighting ? lightInfo : pzw.defColorInfo, false, !noWallLighting, null, texdModifier // pzopt: tileRecordParallel, the thread's own wall scratch
+            );
          }
       }
    }
@@ -1881,6 +1993,7 @@ public final class IsoGridSquare {
          IsoGridSquare squareS = this.getAdjacentSquare(IsoDirections.S);
          IsoGridSquare squareW = this.getAdjacentSquare(IsoDirections.W);
          IsoGridSquare squareE = this.getAdjacentSquare(IsoDirections.E);
+         int tileScale = 2 / Core.tileScale;
 
          try {
             Texture texture = sprite.getTextureForCurrentFrame(dir);
@@ -1888,14 +2001,14 @@ public final class IsoGridSquare {
                float xOffset = 0.0F;
                float offsetY = texture.getOffsetY();
                int wOffset = 0;
-               int hOffset = 226 - texture.getHeight();
+               int hOffset = 226 - texture.getHeight() * tileScale;
                if (dir != IsoDirections.NW) {
-                  wOffset = 66 - texture.getWidth();
+                  wOffset = 66 - texture.getWidth() * tileScale;
                }
 
                if (sprite.isWallSE()) {
-                  wOffset = 6 - texture.getWidth();
-                  hOffset = 196 - texture.getHeight();
+                  wOffset = 6 - texture.getWidth() * tileScale;
+                  hOffset = 196 - texture.getHeight() * tileScale;
                }
 
                if (sprite.name.contains("fencing_01_11")) {
@@ -2478,7 +2591,7 @@ public final class IsoGridSquare {
          obj.renderWallTile(dir, this.x, this.y, this.z, noWallLighting ? pzw.lightInfoTemp : pzw.defColorInfo, true, !noWallLighting, wallRenderShader, texdModifier); // pzopt: tileRecordParallel, the thread's own wall scratch
       }
 
-      if (obj instanceof IsoWindow) {
+      if (PerformanceSettings.fboRenderChunk && obj instanceof IsoWindow) {
          if (!obj.alphaForced && obj.isUpdateAlphaDuringRender()) {
             obj.updateAlpha(playerIndex);
          }
@@ -2513,7 +2626,7 @@ public final class IsoGridSquare {
    ) {
       IsoGridSquare.PzoptWallCtx pzw = pzoptW(); // pzopt: tileRecordParallel
       if (isDoor || isWindow) {
-         if (!isWindow) {
+         if (!isWindow || !PerformanceSettings.fboRenderChunk) {
             if (isCutaway) {
                obj.setAlpha(playerIndex, 0.4F);
                obj.setTargetAlpha(playerIndex, 0.4F);
@@ -2876,15 +2989,6 @@ public final class IsoGridSquare {
    }
 
    public IsoTree getTree() {
-      if (pzopt.LoopAb.on(pzopt.LoopAb.I_L59)) { // pzopt: loops=L59
-         IsoTree kept = ((pzopt.ObjectList)this.objects).tree(); // pzopt: loops=L59
-         if (pzopt.LoopCheck.ON) { // pzopt: loops=L59
-            IsoTree first = null; // pzopt: loops=L59
-            for (int i = this.objects.size() - 1; i >= 0; i--) if (this.objects.get(i) instanceof IsoTree t) first = t; // pzopt: loops=L59
-            pzopt.LoopCheck.count(pzopt.LoopAb.I_L59, kept == first); // pzopt: loops=L59
-         } // pzopt: loops=L59
-         return kept; // pzopt: loops=L59
-      } // pzopt: loops=L59
       for (int i = 0; i < this.objects.size(); i++) {
          if (this.objects.get(i) instanceof IsoTree tree) {
             return tree;
@@ -3011,7 +3115,7 @@ public final class IsoGridSquare {
 
    public void save(ByteBuffer output, ObjectOutputStream outputObj, boolean isDebugSave) throws IOException {
       this.getErosionData().save(output);
-      BitHeaderWrite header = BitHeader.allocWrite(HeaderSize.Byte, output);
+      BitHeaderWrite header = BitHeader.allocWrite(BitHeader.HeaderSize.Byte, output);
       int objSize = this.objects.size();
       if (!this.objects.isEmpty()) {
          header.addFlags(1);
@@ -3048,10 +3152,10 @@ public final class IsoGridSquare {
 
             output.put(flagsObj);
             if (isDebugSave) {
-               GameWindow.WriteString(output, this.objects.get(n).getClass().getName());
+               GameWindow.WriteString(output, ((IsoObject)this.objects.get(n)).getClass().getName());
             }
 
-            this.objects.get(n).save(output, isDebugSave);
+            ((IsoObject)this.objects.get(n)).save(output, isDebugSave);
             if (isDebugSave) {
                int position2 = output.position();
                output.position(position1);
@@ -3059,8 +3163,8 @@ public final class IsoGridSquare {
                output.position(position2);
             }
 
-            if (GameServer.server && this.objects.get(n).hasComponent(ComponentType.MetaTag)) {
-               ServerMap.NEED_SAVE_META.set(true);
+            if (GameServer.server && !GameEntityManager.needSave && ((IsoObject)this.objects.get(n)).hasComponent(ComponentType.MetaTag)) {
+               GameEntityManager.needSave = true;
             }
          }
 
@@ -3080,7 +3184,7 @@ public final class IsoGridSquare {
          header.addFlags(32);
       }
 
-      BitHeaderWrite bits = BitHeader.allocWrite(HeaderSize.Byte, output);
+      BitHeaderWrite bits = BitHeader.allocWrite(BitHeader.HeaderSize.Byte, output);
       int bodyCount = 0;
 
       for (int n = 0; n < this.staticMovingObjects.size(); n++) {
@@ -3169,7 +3273,7 @@ public final class IsoGridSquare {
          return false;
       }
 
-      IsoObject o = this.objects.getFirst();
+      IsoObject o = (IsoObject)this.objects.get(0);
       return o.sprite.getProperties().has(IsoFlagType.solidfloor) && ("TileFloorExt_3".equals(o.getTile()) || "TileFloorExt_4".equals(o.getTile()));
    }
 
@@ -3223,12 +3327,16 @@ public final class IsoGridSquare {
       return result;
    }
 
-   @Deprecated
    public void addCorpse(IsoDeadBody body, boolean bRemote) {
-      this.addCorpse(body);
-   }
+      if (GameClient.client && !bRemote) {
+         AddCorpseToMapPacket packet = new AddCorpseToMapPacket();
+         packet.set(this, body);
+         ByteBufferWriter b = GameClient.connection.startPacket();
+         PacketType.AddCorpseToMap.doPacket(b);
+         packet.write(b);
+         PacketType.AddCorpseToMap.send(GameClient.connection);
+      }
 
-   public void addCorpse(IsoDeadBody body) {
       if (!this.staticMovingObjects.contains(body)) {
          this.staticMovingObjects.add(body);
       }
@@ -3300,7 +3408,7 @@ public final class IsoGridSquare {
 
    public void load(ByteBuffer b, int worldVersion, boolean isDebugSave) throws IOException {
       this.getErosionData().load(b, worldVersion);
-      BitHeaderRead header = BitHeader.allocRead(HeaderSize.Byte, b);
+      BitHeaderRead header = BitHeader.allocRead(BitHeader.HeaderSize.Byte, b);
       if (!header.equals(0)) {
          if (header.hasFlags(1)) {
             if (isDebugSave) {
@@ -3452,7 +3560,7 @@ public final class IsoGridSquare {
          this.setOverlayDone(header.hasFlags(16));
          this.haveRoof = header.hasFlags(32);
          if (header.hasFlags(64)) {
-            BitHeaderRead bits = BitHeader.allocRead(HeaderSize.Byte, b);
+            BitHeaderRead bits = BitHeader.allocRead(BitHeader.HeaderSize.Byte, b);
             if (bits.hasFlags(1)) {
                if (isDebugSave) {
                   String str = GameWindow.ReadString(b);
@@ -3511,9 +3619,9 @@ public final class IsoGridSquare {
 
             this.burntOut = bits.hasFlags(4);
             if (bits.hasFlags(8)) {
-               b.getInt();
-               b.getInt();
-               b.getInt();
+               int trapPositionX = b.getInt();
+               int trapPositionY = b.getInt();
+               int var34 = b.getInt();
             }
 
             this.haveSheetRope = bits.hasFlags(16);
@@ -3683,7 +3791,7 @@ public final class IsoGridSquare {
    }
 
    public boolean hasFloor(boolean north) {
-      if (this.hasFloor()) {
+      if (this.properties.has(IsoFlagType.solidfloor)) {
          return true;
       }
 
@@ -3698,7 +3806,7 @@ public final class IsoGridSquare {
    }
 
    public boolean hasFloor() {
-      return this.hasProperty(IsoFlagType.solidfloor);
+      return this.properties.has(IsoFlagType.solidfloor);
    }
 
    public boolean isNotBlocked(boolean bCountOtherCharacters) {
@@ -3719,251 +3827,535 @@ public final class IsoGridSquare {
       return !bCountOtherCharacters || this.movingObjects.isEmpty();
    }
 
-   public <T> T getEdgeElement(
-      GridSquareEdge alongEdge, BiFunction<IsoGridSquare, GridSquareEdgeFacingDirection, T> facingGetter, IsoGridSquare.GetSquare getSquare
-   ) {
-      return (T)(switch (alongEdge) {
-         case NORTH -> facingGetter.apply(this, GridSquareEdgeFacingDirection.NORTH_SOUTH);
-         case WEST -> facingGetter.apply(this, GridSquareEdgeFacingDirection.EAST_WEST);
-         case SOUTH -> {
-            IsoGridSquare north = this.getSouth(getSquare);
-            yield north != null ? facingGetter.apply(north, GridSquareEdgeFacingDirection.NORTH_SOUTH) : null;
+   public IsoObject getDoor(boolean north) {
+      for (int n = 0; n < this.specialObjects.size(); n++) {
+         IsoObject special = this.specialObjects.get(n);
+         if (special instanceof IsoThumpable thump && thump.isDoor() && north == thump.north) {
+            return thump;
          }
-         case EAST -> {
-            IsoGridSquare east = this.getEast(getSquare);
-            yield east != null ? facingGetter.apply(east, GridSquareEdgeFacingDirection.EAST_WEST) : null;
+
+         if (special instanceof IsoDoor door && north == door.north) {
+            return door;
          }
-         default -> throw new MatchException(null, null);
-      });
-   }
+      }
 
-   public boolean isEdgeElement(
-      GridSquareEdge alongEdge, BiPredicate<IsoGridSquare, GridSquareEdgeFacingDirection> facingGetter, IsoGridSquare.GetSquare getSquare
-   ) {
-      return switch (alongEdge) {
-         case NORTH -> facingGetter.test(this, GridSquareEdgeFacingDirection.NORTH_SOUTH);
-         case WEST -> facingGetter.test(this, GridSquareEdgeFacingDirection.EAST_WEST);
-         case SOUTH -> {
-            IsoGridSquare north = this.getSouth(getSquare);
-            yield north != null && facingGetter.test(north, GridSquareEdgeFacingDirection.NORTH_SOUTH);
-         }
-         case EAST -> {
-            IsoGridSquare east = this.getEast(getSquare);
-            yield east != null && facingGetter.test(east, GridSquareEdgeFacingDirection.EAST_WEST);
-         }
-         default -> throw new MatchException(null, null);
-      };
-   }
-
-   public <T> T getEdgeElementTo(
-      IsoGridSquare next, TriFunction<IsoGridSquare, GridSquareEdge, IsoGridSquare.GetSquare, T> edgeGetter, IsoGridSquare.GetSquare getSquare
-   ) {
-      T foundElementObj;
-      return next == null
-            || next == this
-            || (
-                  !this.isEastOf(next)
-                     || (foundElementObj = (T)edgeGetter.apply(this, GridSquareEdge.WEST, getSquare)) == null
-                        && (foundElementObj = (T)edgeGetter.apply(next, GridSquareEdge.EAST, getSquare)) == null
-               )
-               && (
-                  !this.isWestOf(next)
-                     || (foundElementObj = (T)edgeGetter.apply(next, GridSquareEdge.WEST, getSquare)) == null
-                        && (foundElementObj = (T)edgeGetter.apply(this, GridSquareEdge.EAST, getSquare)) == null
-               )
-               && (
-                  !this.isNorthOf(next)
-                     || (foundElementObj = (T)edgeGetter.apply(next, GridSquareEdge.NORTH, getSquare)) == null
-                        && (foundElementObj = (T)edgeGetter.apply(this, GridSquareEdge.SOUTH, getSquare)) == null
-               )
-               && (
-                  !this.isSouthOf(next)
-                     || (foundElementObj = (T)edgeGetter.apply(this, GridSquareEdge.NORTH, getSquare)) == null
-                        && (foundElementObj = (T)edgeGetter.apply(next, GridSquareEdge.SOUTH, getSquare)) == null
-               )
-         ? null
-         : foundElementObj;
-   }
-
-   public boolean isEdgeElementTo(
-      IsoGridSquare other, TriPredicate<IsoGridSquare, GridSquareEdge, IsoGridSquare.GetSquare> facingGetter, IsoGridSquare.GetSquare getSquare
-   ) {
-      return other != null
-         && other != this
-         && (
-            this.isEastOf(other) && (facingGetter.test(this, GridSquareEdge.WEST, getSquare) || facingGetter.test(other, GridSquareEdge.EAST, getSquare))
-               || this.isWestOf(other) && (facingGetter.test(other, GridSquareEdge.WEST, getSquare) || facingGetter.test(this, GridSquareEdge.EAST, getSquare))
-               || this.isSouthOf(other)
-                  && (facingGetter.test(this, GridSquareEdge.NORTH, getSquare) || facingGetter.test(other, GridSquareEdge.SOUTH, getSquare))
-               || this.isNorthOf(other)
-                  && (facingGetter.test(other, GridSquareEdge.NORTH, getSquare) || facingGetter.test(this, GridSquareEdge.SOUTH, getSquare))
-         );
-   }
-
-   public <T> boolean isAdjacentToEdgeElement(BiFunction<IsoGridSquare, GridSquareEdge, T> edgeGetter) {
-      return edgeGetter.apply(this, GridSquareEdge.NORTH) != null
-         || edgeGetter.apply(this, GridSquareEdge.WEST) != null
-         || edgeGetter.apply(this, GridSquareEdge.EAST) != null
-         || edgeGetter.apply(this, GridSquareEdge.SOUTH) != null;
-   }
-
-   public IsoObject getDoor(GridSquareEdgeFacingDirection facingDirection) {
-      return this.findSpecialObject(IsoObject.class, IsoGridSquare::isDoor, facingDirection);
-   }
-
-   public IsoObject getDoor(GridSquareEdge alongEdge) {
-      return this.getDoor(alongEdge, cellGetSquare);
-   }
-
-   public IsoObject getDoor(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElement(alongEdge, IsoGridSquare::getDoor, getSquare);
-   }
-
-   private static boolean isDoor(IsoObject obj, GridSquareEdgeFacingDirection direction) {
-      return isEdgeElement(obj, direction) && (obj instanceof IsoDoor || obj instanceof IsoThumpable thump && thump.isDoor());
-   }
-
-   private static boolean isEdgeElement(IsoObject obj, GridSquareEdgeFacingDirection direction) {
-      return obj instanceof GridSquareEdgeElement edgeElement && edgeElement.getGridSquareEdgeFacingDirection() == direction;
+      return null;
    }
 
    public IsoDoor getIsoDoor() {
-      return this.findSpecialObject(IsoDoor.class);
+      for (int n = 0; n < this.specialObjects.size(); n++) {
+         IsoObject special = this.specialObjects.get(n);
+         if (special instanceof IsoDoor isoDoor) {
+            return isoDoor;
+         }
+      }
+
+      return null;
    }
 
    public IsoObject getDoorTo(IsoGridSquare next) {
-      return this.getDoorTo(next, cellGetSquare);
+      if (next != null && next != this) {
+         if (next.x < this.x) {
+            IsoObject o = this.getDoor(false);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.y < this.y) {
+            IsoObject o = this.getDoor(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x > this.x) {
+            IsoObject o = next.getDoor(false);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.y > this.y) {
+            IsoObject o = next.getDoor(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x != this.x && next.y != this.y) {
+            IsoGridSquare betweenA = this.getCell().getGridSquare(this.x, next.y, this.z);
+            IsoGridSquare betweenB = this.getCell().getGridSquare(next.x, this.y, this.z);
+            IsoObject o = this.getDoorTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = this.getDoorTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getDoorTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getDoorTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         return null;
+      } else {
+         return null;
+      }
    }
 
-   public IsoObject getDoorTo(IsoGridSquare next, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElementTo(next, IsoGridSquare::getDoor, getSquare);
-   }
+   public IsoWindow getWindow(boolean north) {
+      for (int n = 0; n < this.specialObjects.size(); n++) {
+         IsoObject special = this.specialObjects.get(n);
+         if (special instanceof IsoWindow window && north == window.isNorth()) {
+            return window;
+         }
+      }
 
-   public IsoWindow getWindow(GridSquareEdgeFacingDirection facingDirection) {
-      return this.findEdgeSpecialObject(IsoWindow.class, facingDirection);
-   }
-
-   public IsoWindow getWindow(GridSquareEdge alongEdge) {
-      return this.getWindow(alongEdge, cellGetSquare);
-   }
-
-   public IsoWindow getWindow(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElement(alongEdge, IsoGridSquare::getWindow, getSquare);
+      return null;
    }
 
    public IsoWindow getWindow() {
-      return this.findSpecialObject(IsoWindow.class);
+      for (int n = 0; n < this.specialObjects.size(); n++) {
+         IsoObject special = this.specialObjects.get(n);
+         if (special instanceof IsoWindow isoWindow) {
+            return isoWindow;
+         }
+      }
+
+      return null;
    }
 
    public IsoWindow getWindowTo(IsoGridSquare next) {
-      return this.getWindowTo(next, cellGetSquare);
-   }
+      if (next != null && next != this) {
+         if (next.x < this.x) {
+            IsoWindow o = this.getWindow(false);
+            if (o != null) {
+               return o;
+            }
+         }
 
-   public IsoWindow getWindowTo(IsoGridSquare next, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElementTo(next, IsoGridSquare::getWindow, getSquare);
+         if (next.y < this.y) {
+            IsoWindow o = this.getWindow(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x > this.x) {
+            IsoWindow o = next.getWindow(false);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.y > this.y) {
+            IsoWindow o = next.getWindow(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x != this.x && next.y != this.y) {
+            IsoGridSquare betweenA = this.getCell().getGridSquare(this.x, next.y, this.z);
+            IsoGridSquare betweenB = this.getCell().getGridSquare(next.x, this.y, this.z);
+            IsoWindow o = this.getWindowTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = this.getWindowTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getWindowTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getWindowTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         return null;
+      } else {
+         return null;
+      }
    }
 
    public boolean isAdjacentToWindow() {
-      return this.isAdjacentToEdgeElement(IsoGridSquare::getWindow)
-         || this.isAdjacentToEdgeElement(IsoGridSquare::getThumpableWindow)
-         || this.isAdjacentToEdgeElement(IsoGridSquare::getWindowFrame);
+      if (this.getWindow() != null) {
+         return true;
+      }
+
+      if (this.hasWindowFrame()) {
+         return true;
+      }
+
+      if (this.getThumpableWindow(false) == null && this.getThumpableWindow(true) == null) {
+         IsoGridSquare s = this.nav[IsoDirections.S.ordinal()];
+         if (s == null || s.getWindow(true) == null && s.getWindowFrame(true) == null && s.getThumpableWindow(true) == null) {
+            IsoGridSquare e = this.nav[IsoDirections.E.ordinal()];
+            return e != null && (e.getWindow(false) != null || e.getWindowFrame(false) != null || e.getThumpableWindow(false) != null);
+         } else {
+            return true;
+         }
+      } else {
+         return true;
+      }
    }
 
    public boolean isAdjacentToHoppable() {
-      return this.isAdjacentToEdgeElement(IsoGridSquare::getHoppableOrWindowFrame) || this.isAdjacentToEdgeElement(IsoGridSquare::getHoppableThumpable);
+      if (this.getHoppable(true) != null || this.getHoppable(false) != null) {
+         return true;
+      }
+
+      if (this.getHoppableThumpable(true) == null && this.getHoppableThumpable(false) == null) {
+         IsoGridSquare s = this.nav[IsoDirections.S.ordinal()];
+         if (s == null || s.getHoppable(true) == null && s.getHoppableThumpable(true) == null) {
+            IsoGridSquare e = this.nav[IsoDirections.E.ordinal()];
+            return e != null && (e.getHoppable(false) != null || e.getHoppableThumpable(false) != null);
+         } else {
+            return true;
+         }
+      } else {
+         return true;
+      }
    }
 
-   private IsoThumpable getThumpableWindow(GridSquareEdgeFacingDirection facingDirection) {
-      return this.findSpecialObject(IsoThumpable.class, IsoGridSquare::isThumpableWindow, facingDirection);
-   }
+   public IsoThumpable getThumpableWindow(boolean north) {
+      for (int n = 0; n < this.specialObjects.size(); n++) {
+         IsoObject special = this.specialObjects.get(n);
+         if (special instanceof IsoThumpable thump && thump.isWindow() && north == thump.north) {
+            return thump;
+         }
+      }
 
-   private static boolean isThumpableWindow(IsoThumpable thump, GridSquareEdgeFacingDirection facingDirection) {
-      return thump.isWindow() && thump.getGridSquareEdgeFacingDirection() == facingDirection;
-   }
-
-   public IsoThumpable getThumpableWindow(GridSquareEdge alongEdge) {
-      return this.getThumpableWindow(alongEdge, cellGetSquare);
-   }
-
-   public IsoThumpable getThumpableWindow(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElement(alongEdge, IsoGridSquare::getThumpableWindow, getSquare);
+      return null;
    }
 
    public IsoThumpable getWindowThumpableTo(IsoGridSquare next) {
-      return this.getWindowThumpableTo(next, cellGetSquare);
+      if (next != null && next != this) {
+         if (next.x < this.x) {
+            IsoThumpable o = this.getThumpableWindow(false);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.y < this.y) {
+            IsoThumpable o = this.getThumpableWindow(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x > this.x) {
+            IsoThumpable o = next.getThumpableWindow(false);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.y > this.y) {
+            IsoThumpable o = next.getThumpableWindow(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x != this.x && next.y != this.y) {
+            IsoGridSquare betweenA = this.getCell().getGridSquare(this.x, next.y, this.z);
+            IsoGridSquare betweenB = this.getCell().getGridSquare(next.x, this.y, this.z);
+            IsoThumpable o = this.getWindowThumpableTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = this.getWindowThumpableTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getWindowThumpableTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getWindowThumpableTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         return null;
+      } else {
+         return null;
+      }
    }
 
-   public IsoThumpable getWindowThumpableTo(IsoGridSquare next, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElementTo(next, IsoGridSquare::getThumpableWindow, getSquare);
-   }
-
-   @UsedFromLua
    public IsoThumpable getThumpable(boolean north) {
-      return this.findEdgeSpecialObject(IsoThumpable.class, north ? GridSquareEdgeFacingDirection.NORTH_SOUTH : GridSquareEdgeFacingDirection.EAST_WEST);
+      for (int n = 0; n < this.specialObjects.size(); n++) {
+         IsoObject special = this.specialObjects.get(n);
+         if (special instanceof IsoThumpable thump && north == thump.north) {
+            return thump;
+         }
+      }
+
+      return null;
    }
 
-   private IsoThumpable getHoppableThumpable(GridSquareEdgeFacingDirection facingDirection) {
-      return this.findSpecialObject(IsoThumpable.class, IsoGridSquare::isHoppableThumpable, facingDirection);
-   }
+   public IsoThumpable getHoppableThumpable(boolean north) {
+      for (int n = 0; n < this.specialObjects.size(); n++) {
+         IsoObject special = this.specialObjects.get(n);
+         if (special instanceof IsoThumpable thump && thump.isHoppable() && north == thump.north) {
+            return thump;
+         }
+      }
 
-   private static boolean isHoppableThumpable(IsoThumpable thump, GridSquareEdgeFacingDirection facingDirection) {
-      return thump.isHoppable() && thump.getGridSquareEdgeFacingDirection() == facingDirection;
-   }
-
-   public IsoThumpable getHoppableThumpable(GridSquareEdge alongEdge) {
-      return this.getHoppableThumpable(alongEdge, cellGetSquare);
-   }
-
-   public IsoThumpable getHoppableThumpable(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElement(alongEdge, IsoGridSquare::getHoppableThumpable, getSquare);
+      return null;
    }
 
    public IsoThumpable getHoppableThumpableTo(IsoGridSquare next) {
-      return this.getEdgeElementTo(next, IsoGridSquare::getHoppableThumpable, cellGetSquare);
+      if (next != null && next != this) {
+         if (next.x < this.x) {
+            IsoThumpable o = this.getHoppableThumpable(false);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.y < this.y) {
+            IsoThumpable o = this.getHoppableThumpable(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x > this.x) {
+            IsoThumpable o = next.getHoppableThumpable(false);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.y > this.y) {
+            IsoThumpable o = next.getHoppableThumpable(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x != this.x && next.y != this.y) {
+            IsoGridSquare betweenA = this.getCell().getGridSquare(this.x, next.y, this.z);
+            IsoGridSquare betweenB = this.getCell().getGridSquare(next.x, this.y, this.z);
+            IsoThumpable o = this.getHoppableThumpableTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = this.getHoppableThumpableTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getHoppableThumpableTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getHoppableThumpableTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         return null;
+      } else {
+         return null;
+      }
    }
 
-   public IsoObject getWallHoppable(GridSquareEdgeFacingDirection facingDirection) {
-      return this.findObject(IsoObject.class, IsoObject::isHoppable, facingDirection);
-   }
+   public IsoObject getWallHoppable(boolean north) {
+      for (int i = 0; i < this.objects.size(); i++) {
+         if (this.objects.get(i).isHoppable() && north == this.objects.get(i).isNorthHoppable()) {
+            return this.objects.get(i);
+         }
+      }
 
-   public IsoObject getWallHoppable(GridSquareEdge alongEdge) {
-      return this.getWallHoppable(alongEdge, cellGetSquare);
-   }
-
-   public IsoObject getWallHoppable(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElement(alongEdge, IsoGridSquare::getWallHoppable, getSquare);
+      return null;
    }
 
    public IsoObject getWallHoppableTo(IsoGridSquare next) {
-      return this.getWallHoppableTo(next, cellGetSquare);
+      if (next != null && next != this) {
+         if (next.x < this.x) {
+            IsoObject o = this.getWallHoppable(false);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.y < this.y) {
+            IsoObject o = this.getWallHoppable(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x > this.x) {
+            IsoObject o = next.getWallHoppable(false);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.y > this.y) {
+            IsoObject o = next.getWallHoppable(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x != this.x && next.y != this.y) {
+            IsoGridSquare betweenA = this.getCell().getGridSquare(this.x, next.y, this.z);
+            IsoGridSquare betweenB = this.getCell().getGridSquare(next.x, this.y, this.z);
+            IsoObject o = this.getWallHoppableTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = this.getWallHoppableTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getWallHoppableTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getWallHoppableTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         return null;
+      } else {
+         return null;
+      }
    }
 
-   public IsoObject getWallHoppableTo(IsoGridSquare next, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElementTo(next, IsoGridSquare::getWallHoppable, getSquare);
+   public IsoObject getBedTo(IsoGridSquare next) {
+      ArrayList<IsoObject> special;
+      if (next.y >= this.y && next.x >= this.x) {
+         special = next.specialObjects;
+      } else {
+         special = this.specialObjects;
+      }
+
+      for (int n = 0; n < special.size(); n++) {
+         IsoObject bed = special.get(n);
+         if (bed.getProperties().has(IsoFlagType.bed)) {
+            return bed;
+         }
+      }
+
+      return null;
    }
 
-   public IsoWindowFrame getWindowFrame(GridSquareEdgeFacingDirection edgeFacingDirection) {
-      return this.findEdgeObject(IsoWindowFrame.class, edgeFacingDirection);
-   }
+   public IsoWindowFrame getWindowFrame(boolean north) {
+      for (int n = 0; n < this.objects.size(); n++) {
+         IsoObject obj = this.objects.get(n);
+         if (obj instanceof IsoWindowFrame windowFrame && windowFrame.getNorth() == north) {
+            return windowFrame;
+         }
+      }
 
-   public IsoWindowFrame getWindowFrame(GridSquareEdge alongEdge) {
-      return this.getWindowFrame(alongEdge, cellGetSquare);
-   }
-
-   public IsoWindowFrame getWindowFrame(GridSquareEdge alongEdge, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElement(alongEdge, IsoGridSquare::getWindowFrame, getSquare);
+      return null;
    }
 
    public IsoWindowFrame getWindowFrameTo(IsoGridSquare next) {
-      return this.getWindowFrameTo(next, cellGetSquare);
-   }
+      if (next != null && next != this) {
+         if (next.x < this.x) {
+            IsoWindowFrame o = this.getWindowFrame(false);
+            if (o != null) {
+               return o;
+            }
+         }
 
-   public IsoWindowFrame getWindowFrameTo(IsoGridSquare next, IsoGridSquare.GetSquare getSquare) {
-      return this.getEdgeElementTo(next, IsoGridSquare::getWindowFrame, getSquare);
+         if (next.y < this.y) {
+            IsoWindowFrame o = this.getWindowFrame(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x > this.x) {
+            IsoWindowFrame o = next.getWindowFrame(false);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.y > this.y) {
+            IsoWindowFrame o = next.getWindowFrame(true);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         if (next.x != this.x && next.y != this.y) {
+            IsoGridSquare betweenA = this.getCell().getGridSquare(this.x, next.y, this.z);
+            IsoGridSquare betweenB = this.getCell().getGridSquare(next.x, this.y, this.z);
+            IsoWindowFrame o = this.getWindowFrameTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = this.getWindowFrameTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getWindowFrameTo(betweenA);
+            if (o != null) {
+               return o;
+            }
+
+            o = next.getWindowFrameTo(betweenB);
+            if (o != null) {
+               return o;
+            }
+         }
+
+         return null;
+      } else {
+         return null;
+      }
    }
 
    public boolean hasWindowFrame() {
-      return this.findObject(IsoWindowFrame.class) != null;
+      for (int n = 0; n < this.objects.size(); n++) {
+         IsoObject obj = this.objects.get(n);
+         if (obj instanceof IsoWindowFrame) {
+            return true;
+         }
+      }
+
+      return false;
    }
 
    public boolean hasWindowOrWindowFrame() {
@@ -4004,7 +4396,7 @@ public final class IsoGridSquare {
       }
 
       if ((!north || this.has(IsoFlagType.WindowN)) && (north || this.has(IsoFlagType.WindowW))) {
-         IsoObject obj = this.getWindowFrame(north ? GridSquareEdgeFacingDirection.NORTH_SOUTH : GridSquareEdgeFacingDirection.EAST_WEST);
+         IsoObject obj = this.getWindowFrame(north);
          return obj != null ? obj : null;
       } else {
          return null;
@@ -4022,66 +4414,57 @@ public final class IsoGridSquare {
       return null;
    }
 
-   public void damageSpriteSheetRopeFromBottom() {
-      IsoObject sheetRope = this.getSheetRope();
-      if (sheetRope != null && !(sheetRope.sheetRopeHealth >= 40.0F)) {
-         if (sheetRope.sheetRopeHealth <= 0.0F) {
-            this.removeSheetRopeFromBottom();
+   public boolean damageSpriteSheetRopeFromBottom(IsoPlayer player, boolean north) {
+      IsoGridSquare sq = this;
+      IsoFlagType type2;
+      if (north) {
+         if (this.has(IsoFlagType.climbSheetN)) {
+            type2 = IsoFlagType.climbSheetN;
          } else {
-            boolean north = this.has(IsoFlagType.climbSheetN) || this.has(IsoFlagType.climbSheetS);
-            IsoGridSquare sq = this;
-            IsoFlagType type2;
-            if (north) {
-               if (this.has(IsoFlagType.climbSheetN)) {
-                  type2 = IsoFlagType.climbSheetN;
-               } else {
-                  if (!this.has(IsoFlagType.climbSheetS)) {
-                     return;
-                  }
-
-                  type2 = IsoFlagType.climbSheetS;
-               }
-            } else if (this.has(IsoFlagType.climbSheetW)) {
-               type2 = IsoFlagType.climbSheetW;
-            } else {
-               if (!this.has(IsoFlagType.climbSheetE)) {
-                  return;
-               }
-
-               type2 = IsoFlagType.climbSheetE;
+            if (!this.has(IsoFlagType.climbSheetS)) {
+               return false;
             }
 
-            while (sq != null) {
-               for (int i = 0; i < sq.getObjects().size(); i++) {
-                  IsoObject o = sq.getObjects().get(i);
-                  if (o.getProperties() != null && o.getProperties().has(type2)) {
-                     int index = Integer.parseInt(o.getSprite().getName().split("_")[2]);
-                     if (index > 14) {
-                        return;
-                     }
-
-                     String spriteName = o.getSprite().getName().split("_")[0] + "_" + o.getSprite().getName().split("_")[1];
-                     index += 40;
-                     o.setSprite(IsoSpriteManager.instance.getSprite(spriteName + "_" + index));
-                     o.transmitUpdatedSprite();
-                     break;
-                  }
-               }
-
-               if (sq.getZ() == 7) {
-                  break;
-               }
-
-               sq = sq.getCell().getGridSquare(sq.getX(), sq.getY(), sq.getZ() + 1);
-            }
-
-            this.RecalcProperties();
+            type2 = IsoFlagType.climbSheetS;
          }
+      } else if (this.has(IsoFlagType.climbSheetW)) {
+         type2 = IsoFlagType.climbSheetW;
+      } else {
+         if (!this.has(IsoFlagType.climbSheetE)) {
+            return false;
+         }
+
+         type2 = IsoFlagType.climbSheetE;
       }
+
+      while (sq != null) {
+         for (int i = 0; i < sq.getObjects().size(); i++) {
+            IsoObject o = sq.getObjects().get(i);
+            if (o.getProperties() != null && o.getProperties().has(type2)) {
+               int index = Integer.parseInt(o.getSprite().getName().split("_")[2]);
+               if (index > 14) {
+                  return false;
+               }
+
+               String spriteName = o.getSprite().getName().split("_")[0] + "_" + o.getSprite().getName().split("_")[1];
+               index += 40;
+               o.setSprite(IsoSpriteManager.instance.getSprite(spriteName + "_" + index));
+               o.transmitUpdatedSprite();
+               break;
+            }
+         }
+
+         if (sq.getZ() == 7) {
+            break;
+         }
+
+         sq = sq.getCell().getGridSquare(sq.getX(), sq.getY(), sq.getZ() + 1);
+      }
+
+      return true;
    }
 
-   private void removeSheetRopeFromBottom() {
-      boolean north = this.has(IsoFlagType.climbSheetN) || this.has(IsoFlagType.climbSheetS);
+   public boolean removeSheetRopeFromBottom(IsoPlayer player, boolean north) {
       IsoGridSquare sq = this;
       IsoFlagType type1;
       IsoFlagType type2;
@@ -4091,7 +4474,7 @@ public final class IsoGridSquare {
             type2 = IsoFlagType.climbSheetN;
          } else {
             if (!this.has(IsoFlagType.climbSheetS)) {
-               return;
+               return false;
             }
 
             type1 = IsoFlagType.climbSheetTopS;
@@ -4099,7 +4482,7 @@ public final class IsoGridSquare {
             String tile = "crafted_01_4";
 
             for (int i = 0; i < sq.getObjects().size(); i++) {
-               IsoObject o = sq.getObjects().get(i);
+               IsoObject o = (IsoObject)sq.getObjects().get(i);
                if (o.sprite != null && o.sprite.getName() != null && o.sprite.getName().equals(tile)) {
                   sq.transmitRemoveItemFromSquare(o);
                   break;
@@ -4111,7 +4494,7 @@ public final class IsoGridSquare {
          type2 = IsoFlagType.climbSheetW;
       } else {
          if (!this.has(IsoFlagType.climbSheetE)) {
-            return;
+            return false;
          }
 
          type1 = IsoFlagType.climbSheetTopE;
@@ -4119,7 +4502,7 @@ public final class IsoGridSquare {
          String tile = "crafted_01_3";
 
          for (int i = 0; i < sq.getObjects().size(); i++) {
-            IsoObject o = sq.getObjects().get(i);
+            IsoObject o = (IsoObject)sq.getObjects().get(i);
             if (o.sprite != null && o.sprite.getName() != null && o.sprite.getName().equals(tile)) {
                sq.transmitRemoveItemFromSquare(o);
                break;
@@ -4132,11 +4515,18 @@ public final class IsoGridSquare {
 
       while (sq != null) {
          for (int i = 0; i < sq.getObjects().size(); i++) {
-            IsoObject o = sq.getObjects().get(i);
+            IsoObject o = (IsoObject)sq.getObjects().get(i);
             if (o.getProperties() != null && (o.getProperties().has(type1) || o.getProperties().has(type2))) {
                previousSq = sq;
                find = true;
                sq.transmitRemoveItemFromSquare(o);
+               if (GameServer.server) {
+                  if (player != null) {
+                     player.sendObjectChange(IsoObjectChange.ADD_ITEM_OF_TYPE, "type", o.getName());
+                  }
+               } else if (player != null) {
+                  player.getInventory().AddItem(o.getName());
+               }
                break;
             }
          }
@@ -4153,22 +4543,23 @@ public final class IsoGridSquare {
          sq = previousSq.getCell().getGridSquare(previousSq.getX(), previousSq.getY(), previousSq.getZ());
          IsoGridSquare topSq = north ? sq.nav[IsoDirections.S.ordinal()] : sq.nav[IsoDirections.E.ordinal()];
          if (topSq == null) {
-            return;
+            return true;
          }
 
          for (int i = 0; i < topSq.getObjects().size(); i++) {
-            IsoObject o = topSq.getObjects().get(i);
+            IsoObject o = (IsoObject)topSq.getObjects().get(i);
             if (o.getProperties() != null && (o.getProperties().has(type1) || o.getProperties().has(type2))) {
                topSq.transmitRemoveItemFromSquare(o);
                break;
             }
          }
       }
+
+      return true;
    }
 
    private IsoObject getSpecialSolid() {
-      boolean pzoptNone = pzopt.LoopAb.on(pzopt.LoopAb.I_L59) && pzoptWithout(this.specialObjects, IsoThumpable.class); // pzopt: loops=L59
-      for (int n = 0; !pzoptNone && n < this.specialObjects.size(); n++) { // pzopt: loops=L59
+      for (int n = 0; n < this.specialObjects.size(); n++) {
          IsoObject special = this.specialObjects.get(n);
          if (special instanceof IsoThumpable thump && !thump.isStairs() && thump.isThumpable() && thump.isBlockAllTheSquare()) {
             if (!thump.getProperties().has(IsoFlagType.solidtrans) || !this.isAdjacentToWindow() && !this.isAdjacentToHoppable()) {
@@ -4180,7 +4571,7 @@ public final class IsoGridSquare {
       }
 
       for (int i = 0; i < this.objects.size(); i++) {
-         IsoObject obj = this.objects.get(i);
+         IsoObject obj = (IsoObject)this.objects.get(i);
          if (obj.isMovedThumpable()) {
             if (!this.isAdjacentToWindow() && !this.isAdjacentToHoppable()) {
                return obj;
@@ -4450,6 +4841,39 @@ public final class IsoGridSquare {
       }
    }
 
+   public IsoObject getDoorFrameTo(IsoGridSquare next) {
+      ArrayList<IsoObject> special;
+      if (next.y >= this.y && next.x >= this.x) {
+         special = next.specialObjects;
+      } else {
+         special = this.specialObjects;
+      }
+
+      for (int n = 0; n < special.size(); n++) {
+         if (special.get(n) instanceof IsoDoor door) {
+            boolean no = door.north;
+            if (no && next.y != this.y) {
+               return door;
+            }
+
+            if (!no && next.x != this.x) {
+               return door;
+            }
+         } else if (special.get(n) instanceof IsoThumpable door && ((IsoThumpable)special.get(n)).isDoor()) {
+            boolean no = door.north;
+            if (no && next.y != this.y) {
+               return door;
+            }
+
+            if (!no && next.x != this.x) {
+               return door;
+            }
+         }
+      }
+
+      return null;
+   }
+
    public static void getSquaresForThread(ArrayDeque<IsoGridSquare> isoGridSquareCacheDest, int count) {
       for (int xx = 0; xx < count; xx++) {
          IsoGridSquare sq = (IsoGridSquare)isoGridSquareCache.poll();
@@ -4515,7 +4939,8 @@ public final class IsoGridSquare {
 
    @Deprecated
    public void recalcHashCodeObjects() {
-      this.hashCodeObjects = 0L;
+      long h = 0L;
+      this.hashCodeObjects = h;
    }
 
    @Deprecated
@@ -4681,9 +5106,9 @@ public final class IsoGridSquare {
 
    public boolean hasNonHoppableWall(boolean isNorth) {
       for (int n = 0; n < this.objects.size(); n++) {
-         IsoObject obj = this.objects.get(n);
+         IsoObject obj = (IsoObject)this.objects.get(n);
          if (obj != null && obj.sprite != null && !obj.isWallSE()) {
-            if (obj instanceof IsoWindow window && window.isNorth() == isNorth) {
+            if (obj instanceof IsoWindow window && window.getNorth() == isNorth) {
                return true;
             }
 
@@ -4850,9 +5275,9 @@ public final class IsoGridSquare {
 
    public IsoObject getGarageDoor(boolean bNorth) {
       for (int n = 0; n < this.objects.size(); n++) {
-         IsoObject obj = this.objects.get(n);
+         IsoObject obj = (IsoObject)this.objects.get(n);
          if (IsoDoor.getGarageDoorIndex(obj) != -1) {
-            boolean bNorth2 = obj instanceof IsoDoor isoDoor ? isoDoor.isNorth() : ((IsoThumpable)obj).isNorth();
+            boolean bNorth2 = obj instanceof IsoDoor isoDoor ? isoDoor.getNorth() : ((IsoThumpable)obj).getNorth();
             if (bNorth == bNorth2) {
                return obj;
             }
@@ -4873,8 +5298,8 @@ public final class IsoGridSquare {
          return this.pzoptGetFloor(); // pzopt: loops=L4
       } // pzopt: loops=L4
       for (int n = 0; n < this.objects.size(); n++) {
-         IsoObject obj = this.objects.get(n);
-         if (obj.hasProperty(IsoFlagType.solidfloor)) {
+         IsoObject obj = (IsoObject)this.objects.get(n);
+         if (obj.sprite != null && obj.sprite.getProperties().has(IsoFlagType.solidfloor)) {
             return obj;
          }
       }
@@ -4899,6 +5324,7 @@ public final class IsoGridSquare {
 
    public void interpolateLight(ColorInfo inf, float x, float y) {
       IsoGridSquare.PzoptWallCtx pzw = pzoptW(); // pzopt: tileRecordParallel
+      IsoCell cell = this.getCell();
       if (x < 0.0F) {
          x = 0.0F;
       }
@@ -4945,7 +5371,7 @@ public final class IsoGridSquare {
                IsoGridSquare sq = this.getCell().getGridSquare(this.x + x, this.y + y, this.z);
                if (sq == null) {
                   sq = getNew(this.getCell(), null, this.x + x, this.y + y, this.z);
-                  this.getCell().ConnectNewSquare(sq, false);
+                  IsoGridSquare newSq = this.getCell().ConnectNewSquare(sq, false);
                   created = true;
                }
             }
@@ -4966,7 +5392,7 @@ public final class IsoGridSquare {
       boolean hasRug = false;
 
       for (int nn = 0; nn < this.getObjects().size(); nn++) {
-         IsoObject o = this.getObjects().get(nn);
+         IsoObject o = (IsoObject)this.getObjects().get(nn);
          IsoSprite ss = o.sprite;
          if (ss != null
             && (
@@ -4980,16 +5406,14 @@ public final class IsoGridSquare {
                hasRug = true;
             } else {
                this.transmitRemoveItemFromSquare(o);
-               if (this.isRemovedAt(nn, o)) {
-                  nn--;
-               }
+               nn--;
             }
          }
       }
 
       obj.sprite.getProperties().set(IsoFlagType.solidfloor);
       if (hasRug) {
-         this.getObjects().addFirst(obj);
+         this.getObjects().add(0, obj);
       } else {
          this.getObjects().add(obj);
       }
@@ -5004,7 +5428,10 @@ public final class IsoGridSquare {
       }
 
       setRecalcLightTime(-1.0F);
-      Core.dirtyGlobalLightsCount++;
+      if (PerformanceSettings.fboRenderChunk) {
+         Core.dirtyGlobalLightsCount++;
+      }
+
       GameTime.getInstance().lightSourceUpdate = 100.0F;
       obj.transmitCompleteItemToClients();
       this.RecalcAllWithNeighbours(true);
@@ -5057,7 +5484,7 @@ public final class IsoGridSquare {
          return false;
       }
 
-      IsoObject object = this.getObjects().getFirst();
+      IsoObject object = (IsoObject)this.getObjects().get(0);
       return object != null && object.getSprite() != null && object.getSprite().getName() != null && object.getSprite().getName().startsWith("underground_01");
    }
 
@@ -5177,6 +5604,10 @@ public final class IsoGridSquare {
       return obj;
    }
 
+   void ReCalculateAll(IsoGridSquare a) {
+      this.ReCalculateAll(a, cellGetSquare);
+   }
+
    void ReCalculateAll(IsoGridSquare a, IsoGridSquare.GetSquare getter) {
       if (a != null && a != this) {
          this.solidFloorCached = false;
@@ -5240,6 +5671,7 @@ public final class IsoGridSquare {
       }
 
       IsoGridSquare u = this.u;
+      int zzz = this.z;
       return u != null ? u.getOpenAir() : IsoCell.getInstance().getGridSquare(this.x, this.y, this.z + 1) == null && this.z >= 0;
    }
 
@@ -5866,7 +6298,7 @@ public final class IsoGridSquare {
       if (!onlyWall) { pzopt.LimbGround.clean(this); } // pzopt: ragdollLimbs, cleaned up with the blood
       if (!onlyWall) { pzopt.Liquid.clean(this, false); } // pzopt: liquidPersist, and the liquid's
       for (int i = 0; i < this.getObjects().size(); i++) {
-         IsoObject obj = this.getObjects().get(i);
+         IsoObject obj = (IsoObject)this.getObjects().get(i);
          if (obj.wallBloodSplats != null) {
             obj.wallBloodSplats.clear();
          }
@@ -5888,14 +6320,14 @@ public final class IsoGridSquare {
          INetworkPacket.sendToRelative(PacketType.RemoveBlood, this.x, this.y, new Object[]{this, onlyWall});
       }
 
-      if (Thread.currentThread() == GameWindow.gameThread) {
+      if (PerformanceSettings.fboRenderChunk && Thread.currentThread() == GameWindow.gameThread) {
          this.invalidateRenderChunkLevel(1L);
       }
    }
 
    public void DoSplat(String id, boolean bFlip, IsoFlagType prop, float offX, float offZ, float alpha) {
       for (int i = 0; i < this.getObjects().size(); i++) {
-         IsoObject obj = this.getObjects().get(i);
+         IsoObject obj = (IsoObject)this.getObjects().get(i);
          if (obj.sprite != null && obj.sprite.getProperties().has(prop) && (!(obj instanceof IsoWindow) || !obj.isDestroyed())) {
             IsoSprite spr = IsoSprite.getSprite(IsoSpriteManager.instance, id, 0);
             if (spr == null) {
@@ -5908,7 +6340,7 @@ public final class IsoGridSquare {
 
             IsoWallBloodSplat splat = new IsoWallBloodSplat((float)GameTime.getInstance().getWorldAgeHours(), spr);
             obj.wallBloodSplats.add(splat);
-            if (Thread.currentThread() == GameWindow.gameThread) {
+            if (PerformanceSettings.fboRenderChunk && Thread.currentThread() == GameWindow.gameThread) {
                if (!pzopt.Liquid.holdWall(obj, splat, prop == IsoFlagType.cutN || prop == IsoFlagType.HoppableN)) // pzopt: liquidBlood, the liquid shows it for now
                this.invalidateRenderChunkLevel(1L);
             }
@@ -5953,7 +6385,7 @@ public final class IsoGridSquare {
       if (obj != null && this.objects.contains(obj)) {
          if (obj.isTableSurface()) {
             for (int i = this.objects.indexOf(obj) + 1; i < this.objects.size(); i++) {
-               IsoObject object = this.objects.get(i);
+               IsoObject object = (IsoObject)this.objects.get(i);
                if (object.isTableTopObject() || object.isTableSurface() && !object.hasProperty(IsoPropertyType.COUNTERTOP)) {
                   object.setRenderYOffset(object.getRenderYOffset() - obj.getSurfaceOffset());
                   object.sx = 0.0F;
@@ -5981,7 +6413,6 @@ public final class IsoGridSquare {
 
          obj.removeFromWorld();
          obj.removeFromSquare();
-         this.updateEntityIds(index);
          assert !this.objects.contains(obj);
          assert !this.specialObjects.contains(obj);
          if (!(obj instanceof IsoWorldInventoryObject)) {
@@ -5993,7 +6424,10 @@ public final class IsoGridSquare {
             }
 
             setRecalcLightTime(-1.0F);
-            Core.dirtyGlobalLightsCount++;
+            if (PerformanceSettings.fboRenderChunk) {
+               Core.dirtyGlobalLightsCount++;
+            }
+
             GameTime.instance.lightSourceUpdate = 100.0F;
             this.fixPlacedItemRenderOffsets();
          }
@@ -6004,10 +6438,6 @@ public final class IsoGridSquare {
       PolygonalMap2.instance.squareChanged(this);
       IsoRegions.squareChanged(this, true);
       return index;
-   }
-
-   private boolean isRemovedAt(int n, IsoObject obj) {
-      return n >= this.objects.size() || this.objects.get(n) != obj;
    }
 
    public int RemoveTileObjectErosionNoRecalc(IsoObject obj) {
@@ -6029,14 +6459,13 @@ public final class IsoGridSquare {
       if (obj != null) {
          IsoRegions.setPreviousFlags(this);
          index = this.placeWallAndDoorCheck(obj, index);
-         if (index >= 0 && index <= this.objects.size()) {
+         if (index != -1 && index >= 0 && index <= this.objects.size()) {
             this.objects.add(index, obj);
          } else {
             this.objects.add(obj);
          }
 
          this.specialObjects.add(obj);
-         this.updateEntityIds(obj.getObjectIndex());
          this.burntOut = false;
          obj.addToWorld();
          if (!GameServer.server && !GameClient.client) {
@@ -6052,7 +6481,10 @@ public final class IsoGridSquare {
             }
 
             setRecalcLightTime(-1.0F);
-            Core.dirtyGlobalLightsCount++;
+            if (PerformanceSettings.fboRenderChunk) {
+               Core.dirtyGlobalLightsCount++;
+            }
+
             GameTime.instance.lightSourceUpdate = 100.0F;
             if (obj == this.getPlayerBuiltFloor()) {
                IsoGridOcclusionData.SquareChanged();
@@ -6080,7 +6512,6 @@ public final class IsoGridSquare {
             this.objects.add(obj);
          }
 
-         this.updateEntityIds(obj.getObjectIndex());
          this.burntOut = false;
          obj.addToWorld();
          this.RecalcAllWithNeighbours(true);
@@ -6092,7 +6523,10 @@ public final class IsoGridSquare {
             }
 
             setRecalcLightTime(-1.0F);
-            Core.dirtyGlobalLightsCount++;
+            if (PerformanceSettings.fboRenderChunk) {
+               Core.dirtyGlobalLightsCount++;
+            }
+
             GameTime.instance.lightSourceUpdate = 100.0F;
             if (obj == this.getPlayerBuiltFloor()) {
                IsoGridOcclusionData.SquareChanged();
@@ -6156,36 +6590,52 @@ public final class IsoGridSquare {
    }
 
    public int transmitRemoveItemFromSquare(IsoObject obj, boolean safelyRemove) {
-      if (obj == null || !this.objects.contains(obj)) {
-         return -1;
-      }
-
-      if (!GameServer.server) {
-         pzopt.GlassShatter.removed(obj, safelyRemove); // pzopt: glassShatter, a glass door that was destroyed throws its glass
-         return this.RemoveTileObject(obj, safelyRemove);
-      }
-
-      if (safelyRemove && IsoObjectUtils.isObjectMultiSquare(obj)) {
-         ArrayList<IsoObject> objects = new ArrayList<>();
-         if (IsoObjectUtils.getAllMultiTileObjects(obj, objects)) {
-            int objectIndex = -1;
-
-            for (IsoObject object2 : objects) {
-               IsoGridSquare sq = object2.square;
-               if (sq != null) {
-                  int idx = GameServer.RemoveItemFromMap(object2);
-                  if (obj == object2) {
-                     objectIndex = idx;
-                  }
-               }
+      if (obj != null && this.objects.contains(obj)) {
+         if (GameClient.client) {
+            try {
+               GameClient.instance.checkAddedRemovedItems(obj);
+            } catch (Exception ex) {
+               GameClient.connection.cancelPacket();
+               ExceptionLogger.logException(ex);
             }
 
-            return objectIndex;
+            RemoveItemFromSquarePacket packet = new RemoveItemFromSquarePacket();
+            packet.set(obj);
+            ByteBufferWriter b = GameClient.connection.startPacket();
+            PacketType.RemoveItemFromSquare.doPacket(b);
+            packet.write(b);
+            PacketType.RemoveItemFromSquare.send(GameClient.connection);
+         }
+
+         if (!GameServer.server) {
+            pzopt.GlassShatter.removed(obj, safelyRemove); // pzopt: glassShatter, a glass door that was destroyed throws its glass
+            return this.RemoveTileObject(obj, safelyRemove);
+         }
+
+         if (safelyRemove && IsoObjectUtils.isObjectMultiSquare(obj)) {
+            ArrayList<IsoObject> objects = new ArrayList<>();
+            if (IsoObjectUtils.getAllMultiTileObjects(obj, objects)) {
+               int objectIndex = -1;
+
+               for (IsoObject object2 : objects) {
+                  IsoGridSquare sq = object2.square;
+                  if (sq != null) {
+                     int idx = GameServer.RemoveItemFromMap(object2);
+                     if (obj == object2) {
+                        objectIndex = idx;
+                     }
+                  }
+               }
+
+               return objectIndex;
+            } else {
+               return -1;
+            }
          } else {
-            return -1;
+            return GameServer.RemoveItemFromMap(obj);
          }
       } else {
-         return GameServer.RemoveItemFromMap(obj);
+         return -1;
       }
    }
 
@@ -6210,19 +6660,9 @@ public final class IsoGridSquare {
       }
    }
 
-   @UsedFromLua
-   public InventoryItem SpawnWorldInventoryItem(ItemKey itemKey) {
-      return this.SpawnWorldInventoryItem(itemKey.toString(), 0.0F, 0.0F, 0.0F);
-   }
-
-   @UsedFromLua
-   public InventoryItem SpawnWorldInventoryItem(ItemKey itemKey, float x, float y, float height) {
-      return this.SpawnWorldInventoryItem(itemKey.toString(), x, y, height);
-   }
-
    public void SpawnWorldInventoryItem(String itemType, float x, float y, float height, int nbr) {
       for (int i = 0; i < nbr; i++) {
-         this.SpawnWorldInventoryItem(itemType, x, y, height);
+         InventoryItem var7 = this.SpawnWorldInventoryItem(itemType, x, y, height);
       }
    }
 
@@ -6295,7 +6735,6 @@ public final class IsoGridSquare {
       return item.getFullType().equals("Base.CorpseAnimal") ? item.loadCorpseFromByteData(null) : null;
    }
 
-   @UsedFromLua
    public InventoryItem SpawnWorldInventoryItem(InventoryItem item, float x, float y, float height, boolean transmit) {
       return this.AddWorldInventoryItem(item, x, y, height, transmit, true);
    }
@@ -6331,8 +6770,6 @@ public final class IsoGridSquare {
             animal.addToWorld();
             animal.attachBackToMotherTimer = 10000.0F;
             animal.setSquare(this);
-            animal.setCurrent(this);
-            animal.setMovingSquareNow();
             animal.playBreedSound("put_down");
             AnimalSoundState ass = animal.getAnimalSoundState("voice");
             if (ass != null && animal.getBreed() != null) {
@@ -6360,7 +6797,7 @@ public final class IsoGridSquare {
                item.SynchSpawn();
             }
 
-            animalItem.removeFromProcessItems();
+            this.getCell().addToProcessItemsRemove(animalItem);
             return animalItem;
          } else {
             IsoWorldInventoryObject obj = new IsoWorldInventoryObject(item, this, x, y, height);
@@ -6383,7 +6820,7 @@ public final class IsoGridSquare {
          }
       } else {
          new IsoGenerator(item, IsoWorld.instance.currentCell, this);
-         item.removeFromProcessItems();
+         IsoWorld.instance.currentCell.addToProcessItemsRemove(item);
          return item;
       }
    }
@@ -6404,12 +6841,12 @@ public final class IsoGridSquare {
       dead.setSquare(this);
       dead.setCurrent(this);
       dead.setDoRender(isVisible);
-      this.addCorpse(dead);
+      this.addCorpse(dead, false);
       if (GameServer.server) {
          GameServer.sendCorpse(dead);
       }
 
-      item.removeFromProcessItems();
+      IsoWorld.instance.currentCell.addToProcessItemsRemove(item);
       return dead;
    }
 
@@ -6508,38 +6945,18 @@ public final class IsoGridSquare {
 
          boolean removedTileObject = false;
          if (!this.getProperties().has(IsoFlagType.burntOut)) {
-            ArrayList<IsoObject> multiTileObjects = new ArrayList<>();
             if (recursive) {
-               List<IsoObject> objects1 = new ArrayList<>(this.objects);
-
-               for (int n = 0; n < objects1.size(); n++) {
-                  IsoObject object = objects1.get(n);
-                  if (this.objects.contains(object)) {
-                     if (IsoObjectUtils.isObjectMultiSquare(object)) {
-                        multiTileObjects.clear();
-                        if (!IsoObjectUtils.getAllMultiTileObjects(object, multiTileObjects)) {
-                           continue;
-                        }
-                     }
-
-                     object.handleBurning();
-                  }
+               for (int n = 0; n < this.objects.size(); n++) {
+                  ((IsoObject)this.objects.get(n)).handleBurning();
                }
             }
 
             int power = 0;
 
             for (int n = 0; n < this.objects.size(); n++) {
-               IsoObject obj = this.objects.get(n);
+               IsoObject obj = (IsoObject)this.objects.get(n);
                boolean replaceIt = false;
                if (recursive) {
-                  if (IsoObjectUtils.isObjectMultiSquare(obj)) {
-                     multiTileObjects.clear();
-                     if (!IsoObjectUtils.getAllMultiTileObjects(obj, multiTileObjects)) {
-                        continue;
-                     }
-                  }
-
                   IsoObjectUtils.safelyBurnTileObjectFromSquare(obj);
                }
 
@@ -6582,9 +6999,7 @@ public final class IsoGridSquare {
                                  this.RemoveTileObject(obj);
                               }
 
-                              if (this.isRemovedAt(n, obj)) {
-                                 n--;
-                              }
+                              n--;
                            } else if (!"Campfire".equalsIgnoreCase(obj.getName())) {
                               if (obj.getType() == IsoObjectType.wall
                                  && !obj.getProperties().has(IsoFlagType.DoorWallW)
@@ -6614,9 +7029,7 @@ public final class IsoGridSquare {
                                        removedTileObject = true;
                                     }
 
-                                    if (this.isRemovedAt(n, obj)) {
-                                       n--;
-                                    }
+                                    n--;
                                     continue;
                                  }
 
@@ -6640,9 +7053,7 @@ public final class IsoGridSquare {
                                           removedTileObject = true;
                                        }
 
-                                       if (this.isRemovedAt(n, obj)) {
-                                          n--;
-                                       }
+                                       n--;
                                        continue;
                                     }
 
@@ -6705,9 +7116,7 @@ public final class IsoGridSquare {
                                                 removedTileObject = true;
                                              }
 
-                                             if (this.isRemovedAt(n, obj)) {
-                                                n--;
-                                             }
+                                             n--;
                                              continue;
                                           }
 
@@ -6758,9 +7167,7 @@ public final class IsoGridSquare {
                               this.objects.remove(obj);
                            }
 
-                           if (this.isRemovedAt(n, obj)) {
-                              n--;
-                           }
+                           n--;
                         }
                      }
                   } else {
@@ -6986,7 +7393,7 @@ public final class IsoGridSquare {
             boolean isAtTopStair = currentStairs == IsoObjectType.stairsTN || currentStairs == IsoObjectType.stairsTW;
             boolean isTargetingTopStair = targetStairs == IsoObjectType.stairsTN || targetStairs == IsoObjectType.stairsTW;
             boolean isTopStairFloorTransition = isAtTopStair && !hasTargetStairs || !hasCurrentStairs && isTargetingTopStair;
-            if (isSameLevel && this.isWallTo(gridSquare, getter) && !isTopStairFloorTransition) {
+            if (isSameLevel && this.isWallTo(gridSquare) && !isTopStairFloorTransition) {
                return true;
             }
 
@@ -7300,6 +7707,10 @@ public final class IsoGridSquare {
       }
    }
 
+   public boolean CalculateVisionBlocked(IsoGridSquare gridSquare) {
+      return this.CalculateVisionBlocked(gridSquare, cellGetSquare);
+   }
+
    public boolean CalculateVisionBlocked(IsoGridSquare gridSquare, IsoGridSquare.GetSquare getter) {
       if (gridSquare == null) {
          return false;
@@ -7543,9 +7954,10 @@ public final class IsoGridSquare {
       boolean nonTransparentCutW = false;
       boolean forceRender = false;
       int numObjects = this.objects.size();
+      IsoObject[] objectArray = (IsoObject[])this.objects.getElements();
 
       for (int n = 0; n < numObjects; n++) {
-         IsoObject obj = this.objects.get(n);
+         IsoObject obj = objectArray[n];
          if (obj != null) {
             PropertyContainer spriteProps = obj.getProperties();
             if (spriteProps != null && !spriteProps.has(IsoFlagType.blueprint)) {
@@ -7699,26 +8111,6 @@ public final class IsoGridSquare {
       this.ReCalculateCollide(square, cellGetSquare);
    }
 
-   public void pzoptBr96_ReCalculateCollide(IsoGridSquare square, IsoGridSquare.GetSquare getter) { // pzopt
-      if (1 + square.x - this.x < 0 || 1 + square.y - this.y < 0 || 1 + square.z - this.z < 0) { // pzopt
-         DebugLog.log("ERROR"); // pzopt
-      } // pzopt
-
-      boolean pzoptBr96Cap = pzopt.HandoffRecalc.capture && getter == cellGetSquare; // pzopt: B96, the capture question once a call
-      if (pzoptBr96Cap) { // pzopt: handoffRecalcParallel, the bit precomputed on the frame workers
-         int pzoptM = pzopt.HandoffRecalc.memo(this, square, pzopt.HandoffRecalc.COLLIDE); // pzopt
-         if (pzoptM >= 0) { // pzopt
-            this.collideMatrix = setMatrixBit(this.collideMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, pzoptM == 1); // pzopt
-            return; // pzopt
-         } // pzopt
-      } // pzopt
-      boolean b = this.CalculateCollide(square, false, false, false, false, getter); // pzopt
-      if (pzoptBr96Cap) { // pzopt: handoffRecalcMemo, kept for the pair's repeats in this hand-off
-         pzopt.HandoffRecalc.store(this, square, pzopt.HandoffRecalc.COLLIDE, b); // pzopt
-      } // pzopt
-      this.collideMatrix = setMatrixBit(this.collideMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, b); // pzopt
-   } // pzopt
-
    public void ReCalculateCollide(IsoGridSquare square, IsoGridSquare.GetSquare getter) {
       if (1 + square.x - this.x < 0 || 1 + square.y - this.y < 0 || 1 + square.z - this.z < 0) {
          DebugLog.log("ERROR");
@@ -7742,22 +8134,6 @@ public final class IsoGridSquare {
       this.ReCalculatePathFind(square, cellGetSquare);
    }
 
-   public void pzoptBr96_ReCalculatePathFind(IsoGridSquare square, IsoGridSquare.GetSquare getter) { // pzopt
-      boolean pzoptBr96Cap = pzopt.HandoffRecalc.capture && getter == cellGetSquare; // pzopt: B96, the capture question once a call
-      if (pzoptBr96Cap) { // pzopt: handoffRecalcParallel
-         int pzoptM = pzopt.HandoffRecalc.memo(this, square, pzopt.HandoffRecalc.PATH); // pzopt
-         if (pzoptM >= 0) { // pzopt
-            this.pathMatrix = setMatrixBit(this.pathMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, pzoptM == 1); // pzopt
-            return; // pzopt
-         } // pzopt
-      } // pzopt
-      boolean b = this.CalculateCollide(square, false, true, false, false, getter); // pzopt
-      if (pzoptBr96Cap) { // pzopt: handoffRecalcMemo
-         pzopt.HandoffRecalc.store(this, square, pzopt.HandoffRecalc.PATH, b); // pzopt
-      } // pzopt
-      this.pathMatrix = setMatrixBit(this.pathMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, b); // pzopt
-   } // pzopt
-
    public void ReCalculatePathFind(IsoGridSquare square, IsoGridSquare.GetSquare getter) {
       if (pzopt.HandoffRecalc.capture && getter == cellGetSquare) { // pzopt: handoffRecalcParallel
          int pzoptM = pzopt.HandoffRecalc.memo(this, square, pzopt.HandoffRecalc.PATH); // pzopt
@@ -7776,22 +8152,6 @@ public final class IsoGridSquare {
    public void ReCalculateVisionBlocked(IsoGridSquare square) {
       this.ReCalculateVisionBlocked(square, cellGetSquare);
    }
-
-   public void pzoptBr96_ReCalculateVisionBlocked(IsoGridSquare square, IsoGridSquare.GetSquare getter) { // pzopt
-      boolean pzoptBr96Cap = pzopt.HandoffRecalc.capture && getter == cellGetSquare; // pzopt: B96, the capture question once a call
-      if (pzoptBr96Cap) { // pzopt: handoffRecalcParallel
-         int pzoptM = pzopt.HandoffRecalc.memo(this, square, pzopt.HandoffRecalc.VISION); // pzopt
-         if (pzoptM >= 0) { // pzopt
-            this.visionMatrix = setMatrixBit(this.visionMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, pzoptM == 1); // pzopt
-            return; // pzopt
-         } // pzopt
-      } // pzopt
-      boolean b = this.CalculateVisionBlocked(square, getter); // pzopt
-      if (pzoptBr96Cap) { // pzopt: handoffRecalcMemo
-         pzopt.HandoffRecalc.store(this, square, pzopt.HandoffRecalc.VISION, b); // pzopt
-      } // pzopt
-      this.visionMatrix = setMatrixBit(this.visionMatrix, 1 + square.x - this.x, 1 + square.y - this.y, 1 + square.z - this.z, b); // pzopt
-   } // pzopt
 
    public void ReCalculateVisionBlocked(IsoGridSquare square, IsoGridSquare.GetSquare getter) {
       if (pzopt.HandoffRecalc.capture && getter == cellGetSquare) { // pzopt: handoffRecalcParallel
@@ -8159,6 +8519,43 @@ public final class IsoGridSquare {
       }
    }
 
+   public void renderDeferredCharacters(int maxZ) {
+      if (!this.deferedCharacters.isEmpty()) {
+         if (this.deferredCharacterTick != this.getCell().deferredCharacterTick) {
+            this.deferedCharacters.clear();
+         } else if (this.z >= maxZ) {
+            this.deferedCharacters.clear();
+         } else {
+            IndieGL.enableAlphaTest();
+            IndieGL.glAlphaFunc(516, 0.0F);
+            float sx = IsoUtils.XToScreen(this.x, this.y, this.z, 0);
+            float sy = IsoUtils.YToScreen(this.x, this.y, this.z, 0);
+            sx -= IsoCamera.frameState.offX;
+            sy -= IsoCamera.frameState.offY;
+            IndieGL.glColorMask(false, false, false, false);
+            Texture.getWhite().renderwallnw(sx, sy, 64 * Core.tileScale, 32 * Core.tileScale, -1, -1, -1, -1, -1, -1);
+            IndieGL.glColorMask(true, true, true, true);
+            IndieGL.enableAlphaTest();
+            IndieGL.glAlphaFunc(516, 0.0F);
+            ColorInfo lightInfo = this.lightInfo[IsoCamera.frameState.playerIndex];
+            Collections.sort(this.deferedCharacters, comp);
+
+            for (int n = 0; n < this.deferedCharacters.size(); n++) {
+               IsoGameCharacter chr = this.deferedCharacters.get(n);
+               if (chr.sprite != null) {
+                  chr.setbDoDefer(false);
+                  chr.render(chr.getX(), chr.getY(), chr.getZ(), lightInfo, true, false, null);
+                  chr.renderObjectPicker(chr.getX(), chr.getY(), chr.getZ(), lightInfo);
+                  chr.setbDoDefer(true);
+               }
+            }
+
+            this.deferedCharacters.clear();
+            IndieGL.glAlphaFunc(516, 0.0F);
+         }
+      }
+   }
+
    public void switchLight(boolean active) {
       for (int n = 0; n < this.objects.size(); n++) {
          IsoObject o = this.objects.get(n);
@@ -8169,11 +8566,11 @@ public final class IsoGridSquare {
    }
 
    public void removeGlassAttachments(IsoWindow window) {
-      IsoDirections[] windowSides = window.isNorth()
+      IsoDirections[] windowSides = window.getNorth()
          ? new IsoDirections[]{IsoDirections.N, IsoDirections.S}
          : new IsoDirections[]{IsoDirections.W, IsoDirections.E};
 
-      for (int n = this.objects.size() - 1; n >= 0; n--) {
+      for (int n = 0; n < this.objects.size(); n++) {
          IsoObject o = this.objects.get(n);
          if (o.sprite != null) {
             boolean isAttachedToGlass = o.getProperties().has(IsoPropertyType.ATTACHED_TO_GLASS);
@@ -8182,6 +8579,7 @@ public final class IsoGridSquare {
             boolean isAttachedToWindowWall = isWallObject && Arrays.stream(windowSides).anyMatch(x -> x == o.getFacing());
             if (isAttachedToGlass || o instanceof IsoLightSwitch && isAttachedToWindowWall) {
                this.RemoveTileObject(o);
+               n--;
             }
          }
       }
@@ -8192,33 +8590,35 @@ public final class IsoGridSquare {
    }
 
    public boolean IsOnScreen(boolean halfTileBorder) {
-      if (this.cachedScreenValue != 2) {
+      if (this.cachedScreenValue != Core.tileScale) {
          this.cachedScreenX = IsoUtils.XToScreen(this.x, this.y, this.z, 0);
          this.cachedScreenY = IsoUtils.YToScreen(this.x, this.y, this.z, 0);
-         this.cachedScreenValue = 2;
+         this.cachedScreenValue = Core.tileScale;
       }
 
       float sx = this.cachedScreenX;
       float sy = this.cachedScreenY;
       sx -= IsoCamera.frameState.offX;
       sy -= IsoCamera.frameState.offY;
-      int border = halfTileBorder ? 64 : 0;
+      int border = halfTileBorder ? 32 * Core.tileScale : 0;
       if (this.hasTree) {
-         int offsetX = 384;
-         int offsetY = 960;
-         if (sx + 384.0F <= 0 - border) {
+         int offsetX = (FBORenderChunk.JUMBO_XXL_WIDTH - FBORenderChunk.FLOOR_WIDTH) / 2;
+         int offsetY = FBORenderChunk.JUMBO_XXL_HEIGHT - FBORenderChunk.FLOOR_HEIGHT;
+         if (sx + offsetX <= 0 - border) {
             return false;
-         } else if (sy + 64.0F <= 0 - border) {
+         } else if (sy + FBORenderChunk.FLOOR_HEIGHT <= 0 - border) {
             return false;
          } else {
-            return sx - 384.0F >= IsoCamera.frameState.offscreenWidth + border ? false : !(sy - 960.0F >= IsoCamera.frameState.offscreenHeight + border);
+            return sx - offsetX >= IsoCamera.frameState.offscreenWidth + border ? false : !(sy - offsetY >= IsoCamera.frameState.offscreenHeight + border);
          }
-      } else if (sx + 64.0F <= 0 - border) {
+      } else if (sx + FBORenderChunk.FLOOR_WIDTH / 2.0F <= 0 - border) {
          return false;
-      } else if (sy + 64.0F <= 0 - border) {
+      } else if (sy + FBORenderChunk.FLOOR_HEIGHT <= 0 - border) {
          return false;
       } else {
-         return sx - 64.0F >= IsoCamera.frameState.offscreenWidth + border ? false : !(sy - 192.0F >= IsoCamera.frameState.offscreenHeight + border);
+         return sx - FBORenderChunk.FLOOR_WIDTH / 2.0F >= IsoCamera.frameState.offscreenWidth + border
+            ? false
+            : !(sy - FBORenderChunk.PIXELS_PER_LEVEL >= IsoCamera.frameState.offscreenHeight + border);
       }
    }
 
@@ -8239,7 +8639,7 @@ public final class IsoGridSquare {
    }
 
    public void startWaterSplash(boolean isBigSplash, float dx, float dy) {
-      if (this.isSeenByAnyLocalPlayer() && !this.waterSplashData.isSplashNow()) {
+      if (this.isSeen(IsoCamera.frameState.playerIndex) && !this.waterSplashData.isSplashNow()) {
          if (isBigSplash) {
             this.waterSplashData.initBigSplash(dx, dy);
          } else {
@@ -8259,7 +8659,7 @@ public final class IsoGridSquare {
          return false;
       }
 
-      IsoObject object = this.objects.getFirst();
+      IsoObject object = (IsoObject)this.objects.get(0);
       return object.attachedAnimSprite != null && !object.attachedAnimSprite.isEmpty()
          ? false
          : this.chunk != null && this.isCouldSee(playerIndex) && this.waterSplashData.isSplashNow();
@@ -8278,59 +8678,242 @@ public final class IsoGridSquare {
       this.lightInfo[0] = c;
    }
 
-   public void pzoptBr101_renderRainSplash(int playerIndex, ColorInfo lightInfo, float splashFrame, boolean bRandomXY) { // pzopt
-      if (!(splashFrame < 0.0F) && (int)(splashFrame * 4.0F) < rainsplashCache.length) { // pzopt
-         if (this.isExteriorCache && !this.isVegitationCache && this.isSolidFloorCache) { // pzopt: B101, the three cached flags before the visibility question (its lazy light refresh runs when another reader asks)
-            if (this.isCouldSee(playerIndex)) { // pzopt
-               int frame = (int)(splashFrame * 4.0F); // pzopt
-               if (rainsplashCache[frame] == null) { // pzopt
-                  rainsplashCache[frame] = "RainSplash_00_" + frame; // pzopt
-               } // pzopt
+   public int renderFloor(Shader floorShader) {
+      AbstractPerformanceProfileProbe var2 = IsoGridSquare.s_performance.renderFloor.profile();
 
-               Texture tex = pzopt.VisCull.splashBatch() ? pzopt.VisCull.splashTexture(frame, rainsplashCache[frame]) : Texture.getSharedTexture(rainsplashCache[frame]); // pzopt: visSplashBatch, the texture by frame index
-               if (tex != null) { // pzopt
-                  if (bRandomXY) { // pzopt
-                     this.splashX = Rand.Next(0.1F, 0.9F); // pzopt
-                     this.splashY = Rand.Next(0.1F, 0.9F); // pzopt
-                  } // pzopt
+      int var3;
+      try {
+         var3 = this.renderFloorInternal(floorShader);
+      } catch (Throwable var6) {
+         if (var2 != null) {
+            try {
+               var2.close();
+            } catch (Throwable var5) {
+               var6.addSuppressed(var5);
+            }
+         }
 
-                  float sx = IsoUtils.XToScreen(this.x + this.splashX, this.y + this.splashY, this.z, 0) - IsoCamera.frameState.offX; // pzopt
-                  float sy = IsoUtils.YToScreen(this.x + this.splashX, this.y + this.splashY, this.z, 0) - IsoCamera.frameState.offY; // pzopt
-                  sx -= tex.getWidth() / 2 * 2; // pzopt
-                  sy -= tex.getHeight() / 2 * 2; // pzopt
-                  int pzoptVis = pzopt.VisCull.splash(sx, sy, tex.getWidth() * 2, tex.getHeight() * 2); // pzopt: visSplashCull, a splash whose quad lies wholly outside the view (the random offsets above are taken as stock)
-                  if (pzoptVis == 1) return; // pzopt
-                  TextureDraw.nextZ = IsoDepthHelper.getSquareDepthData( // pzopt
-                              PZMath.fastfloor(IsoCamera.frameState.camCharacterX), // pzopt
-                              PZMath.fastfloor(IsoCamera.frameState.camCharacterY), // pzopt
-                              this.x + this.splashX + 0.1F, // pzopt
-                              this.y + this.splashY + 0.1F, // pzopt
-                              this.z // pzopt
-                           ) // pzopt
-                           .depthStart // pzopt
-                        * 2.0F // pzopt
-                     - 1.0F; // pzopt
-                  if (!pzopt.VisCull.splashStateKept(playerIndex)) { // pzopt: visSplashBatch, the previous splash's shader and state still hold when nothing drew since its quad
-                  SpriteRenderer.instance.StartShader(0, playerIndex); // pzopt
-                  IndieGL.enableDepthTest(); // pzopt
-                  IndieGL.glDepthFunc(515); // pzopt
-                  IndieGL.glDepthMask(false); // pzopt
-                  IndieGL.glBlendFunc(770, 771); // pzopt
-                  pzopt.VisCull.splashStateEnd(); // pzopt: devVisCheck
-                  } // pzopt
-                  float alpha = 0.6F * (this.getCell().rainIntensity > 0 ? 1.0F : RainManager.rainIntensity); // pzopt
-                  float shaderMod = 1.0F; // pzopt
-                  SpriteRenderer.instance // pzopt
-                     .render( // pzopt
-                        tex, sx, sy, tex.getWidth() * 2, tex.getHeight() * 2, 0.8F * lightInfo.r, 0.9F * lightInfo.g, 1.0F * lightInfo.b, alpha * 1.0F, null // pzopt
-                     ); // pzopt
-                  pzopt.VisCull.splashDrawn(playerIndex); // pzopt: visSplashBatch, the draw list's length after this quad
-                  if (pzoptVis == 2) pzopt.VisCull.checkEnd("splash", this); // pzopt: devVisCheck
-               } // pzopt
-            } // pzopt
-         } // pzopt
-      } // pzopt
-   } // pzopt
+         throw var6;
+      }
+
+      if (var2 != null) {
+         var2.close();
+      }
+
+      return var3;
+   }
+
+   private int renderFloorInternal(Shader floorShader) {
+      IsoGridSquare.PzoptWallCtx pzw = pzoptW(); // pzopt: tileRecordParallel
+      int playerIndex = IsoCamera.frameState.playerIndex;
+      ColorInfo lightInfo = this.lightInfo[playerIndex];
+      IsoGridSquare camCharacterSquare = IsoCamera.frameState.camCharacterSquare;
+      boolean bCouldSee = this.lighting[playerIndex].bCouldSee();
+      float darkMulti = this.lighting[playerIndex].darkMulti();
+      boolean showHighlightColors = GameClient.client && IsoPlayer.players[playerIndex] != null && IsoPlayer.players[playerIndex].isSeeNonPvpZone();
+      boolean showSafehouseHighlighting = Core.debug && GameClient.client && SafeHouse.isSafeHouse(this, null, true) != null;
+      boolean showMetaAnimalZoneHighlightColors = IsoPlayer.players[playerIndex] != null && IsoPlayer.players[playerIndex].isSeeDesignationZone();
+      Double selectedMetaAnimalZone = IsoPlayer.players[playerIndex] != null ? IsoPlayer.players[playerIndex].getSelectedZoneForHighlight() : 0.0;
+      boolean objSetAlpha = true;
+      float objAlpha = 1.0F;
+      float objTargetAlpha = 1.0F;
+      if (camCharacterSquare != null) {
+         long roomID = this.getRoomID();
+         if (roomID != -1L) {
+            long playerRoomID = IsoWorld.instance.currentCell.GetEffectivePlayerRoomId();
+            if (playerRoomID == -1L && IsoWorld.instance.currentCell.CanBuildingSquareOccludePlayer(this, playerIndex)) {
+               objSetAlpha = false;
+               objAlpha = 1.0F;
+               objTargetAlpha = 1.0F;
+            } else if (!bCouldSee && roomID != playerRoomID && darkMulti < 0.5F) {
+               objSetAlpha = false;
+               objAlpha = 0.0F;
+               objTargetAlpha = darkMulti * 2.0F;
+            }
+         }
+      }
+
+      IsoWaterGeometry water = this.z == 0 ? this.getWater() : null;
+      boolean isShore = water != null && water.shore;
+      float depth0 = water == null ? 0.0F : water.depth[0];
+      float depth1 = water == null ? 0.0F : water.depth[3];
+      float depth2 = water == null ? 0.0F : water.depth[2];
+      float depth3 = water == null ? 0.0F : water.depth[1];
+      setBlendFunc();
+      int flags = 0;
+      int size = this.objects.size();
+      IsoObject[] objectArray = (IsoObject[])this.objects.getElements();
+
+      for (int n = 0; n < size; n++) {
+         IsoObject obj = objectArray[n];
+         if (showHighlightColors && !obj.isHighlighted(playerIndex)) {
+            obj.setHighlighted(playerIndex, true);
+            if (NonPvpZone.getNonPvpZone(this.x, this.y) != null) {
+               obj.setHighlightColor(0.6F, 0.6F, 1.0F, 0.5F);
+            } else {
+               obj.setHighlightColor(1.0F, 0.6F, 0.6F, 0.5F);
+            }
+         }
+
+         if (showMetaAnimalZoneHighlightColors) {
+            DesignationZone zone = DesignationZone.getZone(this.x, this.y, this.z);
+            if (zone != null) {
+               obj.setHighlighted(true);
+               if (selectedMetaAnimalZone > 0.0 && zone.getId().intValue() == selectedMetaAnimalZone.intValue()) {
+                  obj.setHighlightColor(0.2F, 0.8F, 0.9F, 0.8F);
+               } else {
+                  obj.setHighlightColor(0.2F, 0.2F, 0.9F, 0.8F);
+               }
+            }
+         }
+
+         if (showSafehouseHighlighting) {
+            obj.setHighlighted(true);
+            obj.setHighlightColor(1.0F, 0.0F, 0.0F, 1.0F);
+         }
+
+         boolean bDoIt = true;
+         if (obj.sprite != null && !obj.sprite.solidfloor && obj.sprite.renderLayer != 1) {
+            bDoIt = false;
+            flags |= 4;
+         }
+
+         if (obj instanceof IsoFire || obj instanceof IsoCarBatteryCharger) {
+            bDoIt = false;
+            flags |= 4;
+         }
+
+         if (PerformanceSettings.fboRenderChunk
+            && IsoWater.getInstance().getShaderEnable()
+            && water != null
+            && water.isValid()
+            && obj.sprite != null
+            && obj.sprite.properties.has(IsoFlagType.water)) {
+            bDoIt = false;
+         }
+
+         if (!bDoIt) {
+            boolean bGrassEtc = obj.sprite != null && (obj.sprite.isBush || obj.sprite.canBeRemoved || obj.sprite.attachedFloor);
+            if (this.flattenGrassEtc && bGrassEtc) {
+               flags |= 2;
+            }
+         } else {
+            IndieGL.glAlphaFunc(516, 0.0F);
+            obj.setTargetAlpha(playerIndex, objTargetAlpha);
+            if (objSetAlpha) {
+               obj.setAlpha(playerIndex, objAlpha);
+            }
+
+            if (DebugOptions.instance.terrain.renderTiles.renderGridSquares.getValue() && obj.sprite != null) {
+               IndieGL.StartShader(floorShader, playerIndex);
+               FloorShaper attachedFloorShaper = FloorShaperAttachedSprites.instance;
+               FloorShaper floorShaper;
+               if (!obj.getProperties().has(IsoFlagType.diamondFloor) && !obj.getProperties().has(IsoFlagType.water)) {
+                  floorShaper = FloorShaperDeDiamond.instance;
+               } else {
+                  floorShaper = FloorShaperDiamond.instance;
+               }
+
+               int col0 = this.getVertLight(0, playerIndex);
+               int col1 = this.getVertLight(1, playerIndex);
+               int col2 = this.getVertLight(2, playerIndex);
+               int col3 = this.getVertLight(3, playerIndex);
+               if (DebugOptions.instance.terrain.renderTiles.isoGridSquare.floor.lightingDebug.getValue()) {
+                  col0 = -65536;
+                  col1 = -65536;
+                  col2 = -16776961;
+                  col3 = -16776961;
+               }
+
+               attachedFloorShaper.setShore(isShore);
+               attachedFloorShaper.setWaterDepth(depth0, depth1, depth2, depth3);
+               attachedFloorShaper.setVertColors(col0, col1, col2, col3);
+               floorShaper.setShore(isShore);
+               floorShaper.setWaterDepth(depth0, depth1, depth2, depth3);
+               floorShaper.setVertColors(col0, col1, col2, col3);
+               obj.renderFloorTile(this.x, this.y, this.z, pzw.defColorInfo, true, false, floorShader, floorShaper, attachedFloorShaper); // pzopt: tileRecordParallel, the thread's own wall scratch
+               IndieGL.StartShader(null);
+            }
+
+            flags |= 1;
+            if (!obj.isHighlighted(playerIndex)) {
+               flags |= 8;
+            }
+
+            if (!PerformanceSettings.fboRenderChunk && obj.isHighlightRenderOnce(playerIndex)) {
+               obj.setHighlighted(playerIndex, false, false);
+            }
+         }
+      }
+
+      if (!FBORenderChunkManager.instance.isCaching() && this.IsOnScreen(true)) {
+         IndieGL.glBlendFunc(770, 771);
+         this.renderRainSplash(playerIndex, lightInfo);
+         this.renderFishSplash(playerIndex, lightInfo);
+      }
+
+      return flags;
+   }
+
+   public void renderRainSplash(int playerIndex, ColorInfo lightInfo) {
+      if ((this.getCell().rainIntensity > 0 || RainManager.isRaining() && RainManager.rainIntensity > 0.0F)
+         && this.isExteriorCache
+         && !this.isVegitationCache
+         && this.isSolidFloorCache
+         && this.isCouldSee(playerIndex)) {
+         if (!IsoCamera.frameState.paused) {
+            int intensity = this.getCell().rainIntensity == 0
+               ? Math.min(PZMath.fastfloor(RainManager.rainIntensity / 0.2F) + 1, 5)
+               : this.getCell().rainIntensity;
+            if (this.splashFrame < 0.0F && Rand.Next(Rand.AdjustForFramerate((int)(5.0F / intensity) * 100)) == 0) {
+               this.splashFrame = 0.0F;
+            }
+         }
+
+         if (this.splashFrame >= 0.0F) {
+            int frame = (int)(this.splashFrame * 4.0F);
+            if (rainsplashCache[frame] == null) {
+               rainsplashCache[frame] = "RainSplash_00_" + frame;
+            }
+
+            Texture tex = Texture.getSharedTexture(rainsplashCache[frame]);
+            if (tex != null) {
+               float sx = IsoUtils.XToScreen(this.x + this.splashX, this.y + this.splashY, this.z, 0) - IsoCamera.frameState.offX;
+               float sy = IsoUtils.YToScreen(this.x + this.splashX, this.y + this.splashY, this.z, 0) - IsoCamera.frameState.offY;
+               sx -= tex.getWidth() / 2 * Core.tileScale;
+               sy -= tex.getHeight() / 2 * Core.tileScale;
+               float alpha = 0.6F * (this.getCell().rainIntensity > 0 ? 1.0F : RainManager.rainIntensity);
+               float shaderMod = SceneShaderStore.weatherShader != null ? 0.6F : 1.0F;
+               SpriteRenderer.instance
+                  .render(
+                     tex,
+                     sx,
+                     sy,
+                     tex.getWidth() * Core.tileScale,
+                     tex.getHeight() * Core.tileScale,
+                     0.8F * lightInfo.r,
+                     0.9F * lightInfo.g,
+                     1.0F * lightInfo.b,
+                     alpha * shaderMod,
+                     null
+                  );
+            }
+
+            if (!IsoCamera.frameState.paused && this.splashFrameNum != IsoCamera.frameState.frameCount) {
+               this.splashFrame = this.splashFrame + 0.08F * (30.0F / PerformanceSettings.getLockFPS());
+               if (this.splashFrame >= 1.0F) {
+                  this.splashX = Rand.Next(0.1F, 0.9F);
+                  this.splashY = Rand.Next(0.1F, 0.9F);
+                  this.splashFrame = -1.0F;
+               }
+
+               this.splashFrameNum = IsoCamera.frameState.frameCount;
+            }
+         }
+      } else {
+         this.splashFrame = -1.0F;
+      }
+   }
 
    public void renderRainSplash(int playerIndex, ColorInfo lightInfo, float splashFrame, boolean bRandomXY) {
       if (!(splashFrame < 0.0F) && (int)(splashFrame * 4.0F) < rainsplashCache.length) {
@@ -8350,25 +8933,31 @@ public final class IsoGridSquare {
 
                   float sx = IsoUtils.XToScreen(this.x + this.splashX, this.y + this.splashY, this.z, 0) - IsoCamera.frameState.offX;
                   float sy = IsoUtils.YToScreen(this.x + this.splashX, this.y + this.splashY, this.z, 0) - IsoCamera.frameState.offY;
-                  sx -= tex.getWidth() / 2 * 2;
-                  sy -= tex.getHeight() / 2 * 2;
-                  int pzoptVis = pzopt.VisCull.splash(sx, sy, tex.getWidth() * 2, tex.getHeight() * 2); // pzopt: visSplashCull, a splash whose quad lies wholly outside the view (the random offsets above are taken as stock)
+                  sx -= tex.getWidth() / 2 * Core.tileScale;
+                  sy -= tex.getHeight() / 2 * Core.tileScale;
+                  int pzoptVis = pzopt.VisCull.splash(sx, sy, tex.getWidth() * Core.tileScale, tex.getHeight() * Core.tileScale); // pzopt: visSplashCull, a splash whose quad lies wholly outside the view (the random offsets above are taken as stock)
                   if (pzoptVis == 1) return; // pzopt
-                  TextureDraw.nextZ = IsoDepthHelper.getSquareDepthData(
-                              PZMath.fastfloor(IsoCamera.frameState.camCharacterX),
-                              PZMath.fastfloor(IsoCamera.frameState.camCharacterY),
-                              this.x + this.splashX + 0.1F,
-                              this.y + this.splashY + 0.1F,
-                              this.z
-                           )
-                           .depthStart
-                        * 2.0F
-                     - 1.0F;
+                  if (PerformanceSettings.fboRenderChunk) {
+                     TextureDraw.nextZ = IsoDepthHelper.getSquareDepthData(
+                                 PZMath.fastfloor(IsoCamera.frameState.camCharacterX),
+                                 PZMath.fastfloor(IsoCamera.frameState.camCharacterY),
+                                 this.x + this.splashX + 0.1F,
+                                 this.y + this.splashY + 0.1F,
+                                 this.z
+                              )
+                              .depthStart
+                           * 2.0F
+                        - 1.0F;
+                  } // pzopt
+
                   if (!pzopt.VisCull.splashStateKept(playerIndex)) { // pzopt: visSplashBatch, the previous splash's shader and state still hold when nothing drew since its quad
-                  SpriteRenderer.instance.StartShader(0, playerIndex);
-                  IndieGL.enableDepthTest();
-                  IndieGL.glDepthFunc(515);
-                  IndieGL.glDepthMask(false);
+                  if (PerformanceSettings.fboRenderChunk) {
+                     SpriteRenderer.instance.StartShader(0, playerIndex);
+                     IndieGL.enableDepthTest();
+                     IndieGL.glDepthFunc(515);
+                     IndieGL.glDepthMask(false);
+                  }
+
                   IndieGL.glBlendFunc(770, 771);
                   pzopt.VisCull.splashStateEnd(); // pzopt: devVisCheck
                   } // pzopt
@@ -8376,7 +8965,16 @@ public final class IsoGridSquare {
                   float shaderMod = 1.0F;
                   SpriteRenderer.instance
                      .render(
-                        tex, sx, sy, tex.getWidth() * 2, tex.getHeight() * 2, 0.8F * lightInfo.r, 0.9F * lightInfo.g, 1.0F * lightInfo.b, alpha * 1.0F, null
+                        tex,
+                        sx,
+                        sy,
+                        tex.getWidth() * Core.tileScale,
+                        tex.getHeight() * Core.tileScale,
+                        0.8F * lightInfo.r,
+                        0.9F * lightInfo.g,
+                        1.0F * lightInfo.b,
+                        alpha * 1.0F,
+                        null
                      );
                   pzopt.VisCull.splashDrawn(playerIndex); // pzopt: visSplashBatch, the draw list's length after this quad
                   if (pzoptVis == 2) pzopt.VisCull.checkEnd("splash", this); // pzopt: devVisCheck
@@ -8394,25 +8992,28 @@ public final class IsoGridSquare {
             float texHeight = tex.getHeight() * this.waterSplashData.size;
             float sx = IsoUtils.XToScreen(this.x + this.waterSplashData.dx, this.y + this.waterSplashData.dy, 0.0F, 0) - IsoCamera.frameState.offX;
             float sy = IsoUtils.YToScreen(this.x + this.waterSplashData.dx, this.y + this.waterSplashData.dy, 0.0F, 0) - IsoCamera.frameState.offY;
-            sx = IsoUtils.XToScreen(this.x + 0.5F, this.y + 0.5F, this.z, 0) - IsoCamera.frameState.offX - texWidth / 2.0F;
-            sy = IsoUtils.YToScreen(this.x + 0.5F, this.y + 0.5F, this.z, 0) - IsoCamera.frameState.offY - texHeight / 2.0F;
-            TextureDraw.nextZ = (
-                     IsoDepthHelper.getSquareDepthData(
-                              PZMath.fastfloor(IsoCamera.frameState.camCharacterX),
-                              PZMath.fastfloor(IsoCamera.frameState.camCharacterY),
-                              this.x + 0.99F,
-                              this.y + 0.99F,
-                              this.z
-                           )
-                           .depthStart
-                        + 0.001F
-                  )
-                  * 2.0F
-               - 1.0F;
-            SpriteRenderer.instance.StartShader(0, playerIndex);
-            IndieGL.enableDepthTest();
-            IndieGL.glDepthFunc(515);
-            IndieGL.glDepthMask(false);
+            if (PerformanceSettings.fboRenderChunk) {
+               sx = IsoUtils.XToScreen(this.x + 0.5F, this.y + 0.5F, this.z, 0) - IsoCamera.frameState.offX - texWidth / 2.0F;
+               sy = IsoUtils.YToScreen(this.x + 0.5F, this.y + 0.5F, this.z, 0) - IsoCamera.frameState.offY - texHeight / 2.0F;
+               TextureDraw.nextZ = (
+                        IsoDepthHelper.getSquareDepthData(
+                                 PZMath.fastfloor(IsoCamera.frameState.camCharacterX),
+                                 PZMath.fastfloor(IsoCamera.frameState.camCharacterY),
+                                 this.x + 0.99F,
+                                 this.y + 0.99F,
+                                 this.z
+                              )
+                              .depthStart
+                           + 0.001F
+                     )
+                     * 2.0F
+                  - 1.0F;
+               SpriteRenderer.instance.StartShader(0, playerIndex);
+               IndieGL.enableDepthTest();
+               IndieGL.glDepthFunc(515);
+               IndieGL.glDepthMask(false);
+            }
+
             sx += IsoCamera.cameras[playerIndex].fixJigglyModelsX * IsoCamera.frameState.zoom;
             sy += IsoCamera.cameras[playerIndex].fixJigglyModelsY * IsoCamera.frameState.zoom;
             float alpha = 1.0F;
@@ -8436,13 +9037,14 @@ public final class IsoGridSquare {
 
    public void RenderOpenDoorOnly() {
       int numObjects = this.objects.size();
+      IsoObject[] objectArray = (IsoObject[])this.objects.getElements();
 
       try {
          int start = 0;
          int end = numObjects - 1;
 
          for (int n = 0; n <= end; n++) {
-            IsoObject obj = this.objects.get(n);
+            IsoObject obj = objectArray[n];
             if (obj.sprite != null && (obj.sprite.getProperties().has(IsoFlagType.attachedN) || obj.sprite.getProperties().has(IsoFlagType.attachedW))) {
                obj.renderFxMask(this.x, this.y, this.z, false);
             }
@@ -8455,6 +9057,7 @@ public final class IsoGridSquare {
    public boolean RenderMinusFloorFxMask(int maxZ, boolean doSE, boolean vegitationRender) {
       boolean hasSE = false;
       int numObjects = this.objects.size();
+      IsoObject[] objectArray = (IsoObject[])this.objects.getElements();
       long currentTimeMillis = System.currentTimeMillis();
 
       try {
@@ -8462,7 +9065,7 @@ public final class IsoGridSquare {
          int end = doSE ? 0 : numObjects - 1;
 
          for (int n = start; doSE ? n >= end : n <= end; n += doSE ? -1 : 1) {
-            IsoObject obj = this.objects.get(n);
+            IsoObject obj = objectArray[n];
             if (obj.sprite != null) {
                boolean bDoIt = true;
                IsoObjectType t = obj.sprite.getTileType();
@@ -8533,17 +9136,429 @@ public final class IsoGridSquare {
    }
 
    public boolean isWindowOrWindowFrame(IsoObject obj, boolean north) {
-      if (obj == null || obj.sprite == null) {
-         return false;
-      } else if (north && obj.hasProperty(IsoFlagType.windowN)) {
-         return true;
-      } else if (!north && obj.hasProperty(IsoFlagType.windowW)) {
-         return true;
-      } else if (obj instanceof IsoThumpable thumpable && thumpable.isWindow()) {
-         return north == thumpable.isNorth();
+      if (obj != null && obj.sprite != null) {
+         if (north && obj.sprite.getProperties().has(IsoFlagType.windowN)) {
+            return true;
+         } else if (!north && obj.sprite.getProperties().has(IsoFlagType.windowW)) {
+            return true;
+         } else {
+            IsoThumpable thumpable = (IsoThumpable)Type.tryCastTo(obj, IsoThumpable.class);
+            if (thumpable != null && thumpable.isWindow()) {
+               return north == thumpable.getNorth();
+            } else {
+               return obj instanceof IsoWindowFrame windowFrame ? windowFrame.getNorth() == north : false;
+            }
+         }
       } else {
-         return obj instanceof IsoWindowFrame windowFrame ? windowFrame.isNorth() == north : false;
+         return false;
       }
+   }
+
+   public boolean renderMinusFloor(
+      int maxZ, boolean doSE, boolean vegitationRender, int cutawaySelf, int cutawayN, int cutawayS, int cutawayW, int cutawayE, Shader wallRenderShader
+   ) {
+      IsoGridSquare.PzoptWallCtx pzw = pzoptW(); // pzopt: tileRecordParallel
+      if (!DebugOptions.instance.terrain.renderTiles.isoGridSquare.renderMinusFloor.getValue()) {
+         return false;
+      }
+
+      setBlendFunc();
+      int stenciled = 0;
+      isOnScreenLast = this.IsOnScreen();
+      int playerIndex = IsoCamera.frameState.playerIndex;
+      IsoGridSquare camCharacterSquare = IsoCamera.frameState.camCharacterSquare;
+      ColorInfo lightInfo = this.lightInfo[playerIndex];
+      boolean bCouldSee = this.lighting[playerIndex].bCouldSee();
+      float darkMulti = this.lighting[playerIndex].darkMulti();
+      boolean playerOccluderSqr = IsoWorld.instance.currentCell.CanBuildingSquareOccludePlayer(this, playerIndex);
+      lightInfo.a = 1.0F;
+      pzw.defColorInfo.r = 1.0F; // pzopt: tileRecordParallel, the thread's own wall scratch
+      pzw.defColorInfo.g = 1.0F; // pzopt: tileRecordParallel, the thread's own wall scratch
+      pzw.defColorInfo.b = 1.0F; // pzopt: tileRecordParallel, the thread's own wall scratch
+      pzw.defColorInfo.a = 1.0F; // pzopt: tileRecordParallel, the thread's own wall scratch
+      if (Core.debug && DebugOptions.instance.debugDrawSkipWorldShading.getValue()) {
+         lightInfo = pzw.defColorInfo; // pzopt: tileRecordParallel, the thread's own wall scratch
+      }
+
+      float sx = this.cachedScreenX - IsoCamera.frameState.offX;
+      float sy = this.cachedScreenY - IsoCamera.frameState.offY;
+      IsoCell cell = this.getCell();
+      boolean bInStencilRect = cell.isInStencil(sx, sy);
+      boolean hasSE = false;
+      int numObjects = this.objects.size();
+      IsoObject[] objectArray = (IsoObject[])this.objects.getElements();
+      tempWorldInventoryObjects.clear();
+      int start = doSE ? numObjects - 1 : 0;
+      int end = doSE ? 0 : numObjects - 1;
+      boolean bHasSeenDoorN = false;
+      boolean bHasSeenDoorW = false;
+      boolean bHasSeenWindowN = false;
+      boolean bHasSeenWindowW = false;
+      if (!doSE) {
+         for (int n = start; n <= end; n++) {
+            IsoObject obj = objectArray[n];
+            if (this.isWindowOrWindowFrame(obj, true) && (cutawaySelf & 1) != 0) {
+               IsoGridSquare toNorth = this.nav[IsoDirections.N.ordinal()];
+               bHasSeenWindowN = bCouldSee || toNorth != null && toNorth.isCouldSee(playerIndex);
+            }
+
+            if (this.isWindowOrWindowFrame(obj, false) && (cutawaySelf & 2) != 0) {
+               IsoGridSquare toWest = this.nav[IsoDirections.W.ordinal()];
+               bHasSeenWindowW = bCouldSee || toWest != null && toWest.isCouldSee(playerIndex);
+            }
+
+            if (obj.sprite != null
+               && (obj.sprite.getTileType() == IsoObjectType.doorFrN || obj.sprite.getTileType() == IsoObjectType.doorN)
+               && (cutawaySelf & 1) != 0) {
+               IsoGridSquare toNorth = this.nav[IsoDirections.N.ordinal()];
+               bHasSeenDoorN = bCouldSee || toNorth != null && toNorth.isCouldSee(playerIndex);
+            }
+
+            if (obj.sprite != null
+               && (obj.sprite.getTileType() == IsoObjectType.doorFrW || obj.sprite.getTileType() == IsoObjectType.doorW)
+               && (cutawaySelf & 2) != 0) {
+               IsoGridSquare toWest = this.nav[IsoDirections.W.ordinal()];
+               bHasSeenDoorW = bCouldSee || toWest != null && toWest.isCouldSee(playerIndex);
+            }
+         }
+      }
+
+      long playerRoomID = IsoWorld.instance.currentCell.GetEffectivePlayerRoomId();
+      pzw.wallCutawayN = false; // pzopt: tileRecordParallel, the thread's own wall scratch
+      pzw.wallCutawayW = false; // pzopt: tileRecordParallel, the thread's own wall scratch
+
+      for (int n = start; doSE ? n >= end : n <= end; n += doSE ? -1 : 1) {
+         IsoObject obj = objectArray[n];
+         boolean bDoIt = true;
+         IsoObjectType t = IsoObjectType.MAX;
+         if (obj.sprite != null) {
+            t = obj.sprite.getTileType();
+         }
+
+         pzw.circleStencil = false; // pzopt: tileRecordParallel, the thread's own wall scratch
+         if (obj.sprite != null && (obj.sprite.solidfloor || obj.sprite.renderLayer == 1)) {
+            bDoIt = false;
+         }
+
+         if (obj instanceof IsoFire) {
+            bDoIt = !vegitationRender;
+         }
+
+         if (this.z >= maxZ && (obj.sprite == null || !obj.sprite.alwaysDraw)) {
+            bDoIt = false;
+         }
+
+         boolean bGrassEtc = obj.sprite != null && (obj.sprite.isBush || obj.sprite.canBeRemoved || obj.sprite.attachedFloor);
+         if ((!vegitationRender || bGrassEtc && this.flattenGrassEtc) && (vegitationRender || !bGrassEtc || !this.flattenGrassEtc)) {
+            if (obj.sprite != null
+               && (t == IsoObjectType.WestRoofB || t == IsoObjectType.WestRoofM || t == IsoObjectType.WestRoofT)
+               && this.z == maxZ - 1
+               && this.z == PZMath.fastfloor(IsoCamera.getCameraCharacterZ())) {
+               bDoIt = false;
+            }
+
+            boolean isWestDoorOrWall = t == IsoObjectType.doorFrW || t == IsoObjectType.doorW || obj.sprite != null && obj.sprite.cutW;
+            boolean isNorthDoorOrWall = t == IsoObjectType.doorFrN || t == IsoObjectType.doorN || obj.sprite != null && obj.sprite.cutN;
+            boolean isOpenDoor = obj instanceof IsoDoor isoDoor && isoDoor.isOpen() || obj instanceof IsoThumpable isoThumpable && isoThumpable.open;
+            boolean isContainer = obj.container != null;
+            boolean isPlumbed = obj.sprite != null && obj.sprite.getProperties().has(IsoFlagType.waterPiped);
+            if (obj.sprite != null && t == IsoObjectType.MAX && !(obj instanceof IsoDoor) && !(obj instanceof IsoWindow) && !isContainer && !isPlumbed) {
+               if (isWestDoorOrWall || !obj.sprite.getProperties().has(IsoFlagType.attachedW) || !playerOccluderSqr && (cutawaySelf & 2) == 0) {
+                  if (!isNorthDoorOrWall && obj.sprite.getProperties().has(IsoFlagType.attachedN) && (playerOccluderSqr || (cutawaySelf & 1) != 0)) {
+                     bDoIt = !pzw.wallCutawayN; // pzopt: tileRecordParallel, the thread's own wall scratch
+                  }
+               } else {
+                  bDoIt = !pzw.wallCutawayW; // pzopt: tileRecordParallel, the thread's own wall scratch
+               }
+            }
+
+            if (obj.sprite != null && !obj.sprite.solidfloor && IsoPlayer.getInstance().isClimbing()) {
+               bDoIt = true;
+            }
+
+            if (this.isSpriteOnSouthOrEastWall(obj)) {
+               if (!doSE) {
+                  bDoIt = false;
+               }
+
+               hasSE = true;
+            } else if (doSE) {
+               bDoIt = false;
+            }
+
+            if (PerformanceSettings.fboRenderChunk) {
+               ObjectRenderLayer renderLayer = obj.getRenderInfo(playerIndex).layer;
+               boolean bTranslucent = renderLayer == ObjectRenderLayer.Translucent || renderLayer == ObjectRenderLayer.TranslucentSE;
+               if (FBORenderCell.instance.renderTranslucentOnly != bTranslucent) {
+                  bDoIt = false;
+               }
+            }
+
+            if (bDoIt) {
+               IndieGL.glAlphaFunc(516, 0.0F);
+               obj.alphaForced = false;
+               if (isOpenDoor) {
+                  obj.setTargetAlpha(playerIndex, 0.6F);
+                  obj.setAlpha(playerIndex, 0.6F);
+               }
+
+               if (obj.sprite == null || !isWestDoorOrWall && !isNorthDoorOrWall) {
+                  if (DebugOptions.instance.terrain.renderTiles.isoGridSquare.objects.getValue()) {
+                     if (this.getRoomID() != -1L
+                        && this.getRoomID() != playerRoomID
+                        && IsoPlayer.players[playerIndex].isSeatedInVehicle()
+                        && IsoPlayer.players[playerIndex].getVehicle().getCurrentSpeedKmHour() >= 50.0F) {
+                        break;
+                     }
+
+                     IsoPlayer pl = IsoPlayer.players[playerIndex];
+                     boolean withinRoofFadeDist = IsoUtils.DistanceToSquared(
+                           pl.getX(), pl.getY(), this.x - 1.5F - (this.z - pl.getZ() * 3.0F), this.y - 1.5F - (this.z - pl.getZ() * 3.0F)
+                        )
+                        <= 30.0F;
+                     IsoGridSquare sqAtZero = IsoWorld.instance.currentCell.getGridSquare(this.x, this.y, 0);
+                     IsoGridSquare sqZeroN = null;
+                     IsoGridSquare sqZeroW = null;
+                     boolean sqZeroHasWallN = false;
+                     boolean sqZeroHasWallW = false;
+                     if (sqAtZero != null) {
+                        sqZeroN = sqAtZero.nav[IsoDirections.N.ordinal()];
+                        sqZeroW = sqAtZero.nav[IsoDirections.W.ordinal()];
+                        sqZeroHasWallN = sqAtZero.getWall(true) != null || sqAtZero.getDoor(true) != null || sqAtZero.getWindow(true) != null;
+                        sqZeroHasWallW = sqAtZero.getWall(false) != null || sqAtZero.getDoor(false) != null || sqAtZero.getWindow(false) != null;
+                     }
+
+                     boolean roofFadeDist = IsoUtils.DistanceToSquared(
+                           pl.getX(), pl.getY(), this.x - 1.5F - (this.z - pl.getZ() * 3.0F), this.y - 1.5F - (this.z - pl.getZ() * 3.0F)
+                        )
+                        <= 30.0F;
+                     if ((t == IsoObjectType.WestRoofB || t == IsoObjectType.WestRoofM || t == IsoObjectType.WestRoofT)
+                        && (
+                           this.getRoomID() == -1L
+                                 && (
+                                    (cutawayE != 0 || cutawayS != 0) && (pl.getX() < this.x && pl.getY() < this.y || pl.getZ() < this.z)
+                                       || sqAtZero != null && sqAtZero.getRoomID() == -1L && roofFadeDist && pl.getZ() < this.z + 1
+                                 )
+                              || (this.getRoomID() != -1L || playerRoomID != -1L) && roofFadeDist && pl.getZ() < this.z + 1
+                        )) {
+                        sqZeroN = sqAtZero.nav[IsoDirections.N.ordinal()];
+                        sqZeroW = sqAtZero.nav[IsoDirections.W.ordinal()];
+                        sqZeroHasWallN = sqAtZero.getWall(true) != null || sqAtZero.getDoor(true) != null || sqAtZero.getWindow(true) != null;
+                        sqZeroHasWallW = sqAtZero.getWall(false) != null || sqAtZero.getDoor(false) != null || sqAtZero.getWindow(false) != null;
+                     }
+
+                     if (t != IsoObjectType.WestRoofB && t != IsoObjectType.WestRoofM && t != IsoObjectType.WestRoofT
+                        || (
+                              this.getRoomID() != -1L
+                                 || (cutawayE == 0 && cutawayS == 0 || (!(pl.getX() < this.x) || !(pl.getY() < this.y)) && !(pl.getZ() < this.z))
+                                    && (
+                                       sqAtZero == null
+                                          || sqAtZero.getRoomID() != -1L
+                                          || !withinRoofFadeDist && playerRoomID == -1L
+                                          || !(pl.getZ() < this.z + 1)
+                                          || (!sqZeroHasWallN || sqZeroN == null || sqZeroN.getRoomID() != -1L)
+                                             && (!sqZeroHasWallW || sqZeroW == null || sqZeroW.getRoomID() != -1L)
+                                             && (sqZeroHasWallN || sqZeroHasWallW)
+                                    )
+                           )
+                           && (this.getRoomID() == -1L || playerRoomID == -1L || !withinRoofFadeDist || !(pl.getZ() < this.z + 1))) {
+                        if (camCharacterSquare != null && !bCouldSee && this.getRoomID() != playerRoomID && darkMulti < 0.5F) {
+                           if (obj.getProperties() != null && obj.getProperties().has("forceFade")) {
+                              obj.setTargetAlpha(playerIndex, 0.0F);
+                           } else {
+                              obj.setTargetAlpha(playerIndex, darkMulti * 2.0F);
+                           }
+                        } else {
+                           if (!isOpenDoor) {
+                              obj.setTargetAlpha(playerIndex, 1.0F);
+                           }
+
+                           if (IsoPlayer.getInstance() != null
+                                 && obj.getProperties() != null
+                                 && (
+                                    obj.getProperties().has(IsoFlagType.solid)
+                                       || obj.getProperties().has(IsoFlagType.solidtrans)
+                                       || obj.getProperties().has(IsoFlagType.attachedCeiling)
+                                       || obj.getSprite().getProperties().has(IsoFlagType.attachedE)
+                                       || obj.getSprite().getProperties().has(IsoFlagType.attachedS)
+                                 )
+                              || t.index() > 2 && t.index() < 9 && IsoCamera.frameState.camCharacterZ <= obj.getZ()) {
+                              int transRange = 3;
+                              float transAlpha = 0.75F;
+                              if (t.index() > 2 && t.index() < 9
+                                 || obj.getSprite().getProperties().has(IsoFlagType.attachedE)
+                                 || obj.getSprite().getProperties().has(IsoFlagType.attachedS)
+                                 || obj.getProperties().has(IsoFlagType.attachedCeiling)) {
+                                 transRange = 4;
+                                 if (t.index() > 2 && t.index() < 9) {
+                                    transAlpha = 0.5F;
+                                 }
+                              }
+
+                              if (obj.sprite.solid || obj.sprite.solidTrans) {
+                                 transRange = 5;
+                                 transAlpha = 0.25F;
+                              }
+
+                              int dx = this.getX() - PZMath.fastfloor(IsoPlayer.getInstance().getX());
+                              int dy = this.getY() - PZMath.fastfloor(IsoPlayer.getInstance().getY());
+                              if (dx >= 0 && dx < transRange && dy >= 0 && dy < transRange || dy >= 0 && dy < transRange && dx >= 0 && dx < transRange) {
+                                 obj.setTargetAlpha(playerIndex, transAlpha);
+                              }
+
+                              IsoZombie nearestVisibleZombie = IsoCell.getInstance().getNearestVisibleZombie(playerIndex);
+                              if (nearestVisibleZombie != null
+                                 && nearestVisibleZombie.getCurrentSquare() != null
+                                 && nearestVisibleZombie.getCurrentSquare().isCanSee(playerIndex)) {
+                                 int zx = this.getX() - PZMath.fastfloor(nearestVisibleZombie.getX());
+                                 int zy = this.getY() - PZMath.fastfloor(nearestVisibleZombie.getY());
+                                 if (zx > 0 && zx < transRange && zy >= 0 && zy < transRange || zy > 0 && zy < transRange && zx >= 0 && zx < transRange) {
+                                    obj.setTargetAlpha(playerIndex, transAlpha);
+                                 }
+                              }
+                           }
+                        }
+                     } else {
+                        obj.setTargetAlpha(playerIndex, 0.0F);
+                     }
+
+                     if (obj instanceof IsoWindow w) {
+                        if (obj.getTargetAlpha(playerIndex) < 1.0E-4F) {
+                           IsoGridSquare oppositeSq = w.getOppositeSquare();
+                           if (oppositeSq != null && oppositeSq != this && oppositeSq.lighting[playerIndex].bSeen()) {
+                              obj.setTargetAlpha(playerIndex, oppositeSq.lighting[playerIndex].darkMulti() * 2.0F);
+                           }
+                        }
+
+                        if (obj.getTargetAlpha(playerIndex) > 0.4F
+                           && cutawaySelf != 0
+                           && (
+                              cutawayE != 0 && obj.sprite.getProperties().has(IsoFlagType.windowN)
+                                 || cutawayS != 0 && obj.sprite.getProperties().has(IsoFlagType.windowW)
+                           )) {
+                           float maxOpacity = 0.4F;
+                           float minOpacity = 0.1F;
+                           IsoPlayer player = IsoPlayer.players[playerIndex];
+                           if (player != null) {
+                              float maxFadeDistance = 5.0F;
+                              float distanceSquared = Math.abs(player.getX() - this.x) * Math.abs(player.getX() - this.x)
+                                 + Math.abs(player.getY() - this.y) * Math.abs(player.getY() - this.y);
+                              float fadeAmount = 0.4F * (float)(1.0 - Math.sqrt(distanceSquared / 5.0F));
+                              obj.setTargetAlpha(playerIndex, Math.max(fadeAmount, 0.1F));
+                           } else {
+                              obj.setTargetAlpha(playerIndex, 0.1F);
+                           }
+
+                           if (cutawayE != 0) {
+                              pzw.wallCutawayN = true; // pzopt: tileRecordParallel, the thread's own wall scratch
+                           } else {
+                              pzw.wallCutawayW = true; // pzopt: tileRecordParallel, the thread's own wall scratch
+                           }
+                        }
+                     }
+
+                     if (obj instanceof IsoTree isoTree) {
+                        if (bInStencilRect
+                           && this.x >= PZMath.fastfloor(IsoCamera.frameState.camCharacterX)
+                           && this.y >= PZMath.fastfloor(IsoCamera.frameState.camCharacterY)
+                           && camCharacterSquare != null
+                           && camCharacterSquare.has(IsoFlagType.exterior)) {
+                           isoTree.renderFlag = true;
+                           obj.setTargetAlpha(playerIndex, Math.min(0.99F, obj.getTargetAlpha(playerIndex)));
+                        } else {
+                           isoTree.renderFlag = false;
+                        }
+                     }
+
+                     if (obj instanceof IsoWorldInventoryObject worldObj) {
+                        tempWorldInventoryObjects.add(worldObj);
+                     } else {
+                        if (!PerformanceSettings.fboRenderChunk && obj.getAlpha(playerIndex) < 1.0F) {
+                           IndieGL.glBlendFunc(770, 771);
+                        }
+
+                        obj.render(this.x, this.y, this.z, lightInfo, true, false, null);
+                     }
+                  }
+               } else if (DebugOptions.instance.terrain.renderTiles.isoGridSquare.doorsAndWalls.getValue()) {
+                  pzw.circleStencil = true; // pzopt: tileRecordParallel, the thread's own wall scratch
+                  if (camCharacterSquare != null && this.getRoomID() != -1L && playerRoomID == -1L && playerOccluderSqr) {
+                     obj.setTargetAlpha(playerIndex, 0.5F);
+                     obj.setAlpha(playerIndex, 0.5F);
+                  } else if (this.getRoomID() != playerRoomID
+                     && !bCouldSee
+                     && (obj.getProperties().has(IsoFlagType.transparentN) || obj.getProperties().has(IsoFlagType.transparentW))
+                     && obj.getSpriteName() != null
+                     && obj.getSpriteName().contains("police")) {
+                     obj.setTargetAlpha(playerIndex, 0.0F);
+                     obj.setAlpha(playerIndex, 0.0F);
+                  } else if (!isOpenDoor) {
+                     obj.setTargetAlpha(playerIndex, 1.0F);
+                     obj.setAlpha(playerIndex, 1.0F);
+                  }
+
+                  obj.alphaForced = true;
+                  if (obj.sprite.cutW && obj.sprite.cutN) {
+                     stenciled = this.DoWallLightingNW(
+                        obj,
+                        stenciled,
+                        cutawaySelf,
+                        cutawayN,
+                        cutawayS,
+                        cutawayW,
+                        cutawayE,
+                        bHasSeenDoorN,
+                        bHasSeenDoorW,
+                        bHasSeenWindowN,
+                        bHasSeenWindowW,
+                        wallRenderShader
+                     );
+                  } else if (obj.sprite.getTileType() == IsoObjectType.doorFrW || t == IsoObjectType.doorW || obj.sprite.cutW) {
+                     stenciled = this.DoWallLightingW(
+                        obj, stenciled, cutawaySelf, cutawayN, cutawayS, cutawayW, cutawayE, bHasSeenDoorW, bHasSeenWindowW, wallRenderShader
+                     );
+                  } else if (t == IsoObjectType.doorFrN || t == IsoObjectType.doorN || obj.sprite.cutN) {
+                     stenciled = this.DoWallLightingN(
+                        obj, stenciled, cutawaySelf, cutawayN, cutawayS, cutawayW, cutawayE, bHasSeenDoorN, bHasSeenWindowN, wallRenderShader
+                     );
+                  }
+
+                  if (obj instanceof IsoWindow && obj.getTargetAlpha(playerIndex) < 1.0F) {
+                     pzw.wallCutawayN = pzw.wallCutawayN | obj.sprite.cutN; // pzopt: tileRecordParallel, the thread's own wall scratch
+                     pzw.wallCutawayW = pzw.wallCutawayW | obj.sprite.cutW; // pzopt: tileRecordParallel, the thread's own wall scratch
+                  }
+               }
+
+               if (!PerformanceSettings.fboRenderChunk && obj.isHighlightRenderOnce(playerIndex)) {
+                  obj.setHighlighted(playerIndex, false, false);
+               }
+            }
+         }
+      }
+
+      Arrays.sort(
+         (IsoWorldInventoryObject[])tempWorldInventoryObjects.getElements(),
+         0,
+         tempWorldInventoryObjects.size(),
+         (o1, o2) -> {
+            float d1 = ((IsoWorldInventoryObject)o1).xoff * ((IsoWorldInventoryObject)o1).xoff
+               + ((IsoWorldInventoryObject)o1).yoff * ((IsoWorldInventoryObject)o1).yoff;
+            float d2 = ((IsoWorldInventoryObject)o2).xoff * ((IsoWorldInventoryObject)o2).xoff
+               + ((IsoWorldInventoryObject)o2).yoff * ((IsoWorldInventoryObject)o2).yoff;
+            if (d1 == d2) {
+               return 0;
+            } else {
+               return d1 > d2 ? 1 : -1;
+            }
+         }
+      );
+
+      for (int i = 0; i < tempWorldInventoryObjects.size(); i++) {
+         IsoWorldInventoryObject worldObj = (IsoWorldInventoryObject)tempWorldInventoryObjects.get(i);
+         worldObj.render(this.x, this.y, this.z, lightInfo, true, false, null);
+      }
+
+      return hasSE;
    }
 
    void RereouteWallMaskTo(IsoObject obj) {
@@ -8678,15 +9693,20 @@ public final class IsoGridSquare {
 
    public IsoObject getContainerItem(String type) {
       int numObjects = this.getObjects().size();
+      IsoObject[] objectArray = (IsoObject[])this.getObjects().getElements();
 
       for (int i = 0; i < numObjects; i++) {
-         IsoObject o = this.objects.get(i);
+         IsoObject o = objectArray[i];
          if (o.getContainer() != null && type.equals(o.getContainer().getType())) {
             return o;
          }
       }
 
       return null;
+   }
+
+   @Deprecated
+   public void StartFire() {
    }
 
    public int getHourLastSeen() {
@@ -8935,7 +9955,7 @@ public final class IsoGridSquare {
 
    public static void setRecalcLightTime(float aRecalcLightTime) {
       recalcLightTime = aRecalcLightTime;
-      if (aRecalcLightTime < 0.0F) {
+      if (PerformanceSettings.fboRenderChunk && aRecalcLightTime < 0.0F) {
          Core.dirtyGlobalLightsCount++;
       }
    }
@@ -9071,7 +10091,7 @@ public final class IsoGridSquare {
       this.n = n;
    }
 
-   public List<IsoObject> getObjects() {
+   public PZArrayList<IsoObject> getObjects() {
       return this.objects;
    }
 
@@ -9110,7 +10130,7 @@ public final class IsoGridSquare {
       this.s = s;
    }
 
-   public List<IsoObject> getSpecialObjects() {
+   public ArrayList<IsoObject> getSpecialObjects() {
       return this.specialObjects;
    }
 
@@ -9154,16 +10174,6 @@ public final class IsoGridSquare {
       this.lighting[playerIndex].bSeen(bSeen);
    }
 
-   public boolean isSeenByAnyLocalPlayer() {
-      for (int i = 0; i < IsoPlayer.numPlayers; i++) {
-         if (IsoPlayer.players[i] != null && this.isSeen(i)) {
-            return true;
-         }
-      }
-
-      return false;
-   }
-
    public float getDarkMulti(int playerIndex) {
       return this.lighting[playerIndex].darkMulti();
    }
@@ -9195,6 +10205,22 @@ public final class IsoGridSquare {
       z = Math.min(31, z);
       this.z = z;
       this.cachedScreenValue = -1;
+   }
+
+   public ArrayList<IsoGameCharacter> getDeferedCharacters() {
+      return this.deferedCharacters;
+   }
+
+   public void addDeferredCharacter(IsoGameCharacter chr) {
+      if (this.deferredCharacterTick != this.getCell().deferredCharacterTick) {
+         if (!this.deferedCharacters.isEmpty()) {
+            this.deferedCharacters.clear();
+         }
+
+         this.deferredCharacterTick = this.getCell().deferredCharacterTick;
+      }
+
+      this.deferedCharacters.add(chr);
    }
 
    public boolean isCacheIsFree() {
@@ -9307,7 +10333,7 @@ public final class IsoGridSquare {
 
    public IsoObject getDoorOrWindowOrWindowFrame(IsoDirections dir, boolean ignoreOpen) {
       for (int i = this.objects.size() - 1; i >= 0; i--) {
-         IsoObject obj = this.objects.get(i);
+         IsoObject obj = (IsoObject)this.objects.get(i);
          IsoDoor door = (IsoDoor)Type.tryCastTo(obj, IsoDoor.class);
          IsoThumpable thumpable = (IsoThumpable)Type.tryCastTo(obj, IsoThumpable.class);
          IsoWindow window = (IsoWindow)Type.tryCastTo(obj, IsoWindow.class);
@@ -9330,11 +10356,11 @@ public final class IsoGridSquare {
          }
 
          if (obj instanceof IsoWindowFrame windowFrame) {
-            if (windowFrame.isNorth() && dir == IsoDirections.N) {
+            if (windowFrame.getNorth() && dir == IsoDirections.N) {
                return obj;
             }
 
-            if (!windowFrame.isNorth() && dir == IsoDirections.W) {
+            if (!windowFrame.getNorth() && dir == IsoDirections.W) {
                return obj;
             }
          }
@@ -9472,6 +10498,15 @@ public final class IsoGridSquare {
             }
          }
       }
+   }
+
+   public void syncIsoTrap(HandWeapon weapon, IsoPlayer attacker) {
+      AddExplosiveTrapPacket packet = new AddExplosiveTrapPacket();
+      packet.set(weapon, attacker, this);
+      ByteBufferWriter b = GameClient.connection.startPacket();
+      PacketType.AddExplosiveTrap.doPacket(b);
+      packet.write(b);
+      PacketType.AddExplosiveTrap.send(GameClient.connection);
    }
 
    public int getTrapPositionX() {
@@ -9636,11 +10671,12 @@ public final class IsoGridSquare {
    }
 
    public void fixPlacedItemRenderOffsets() {
+      IsoObject[] objects = (IsoObject[])this.objects.getElements();
       int nObjects = this.objects.size();
       int nOffsets = 0;
 
       for (int i = 0; i < nObjects; i++) {
-         IsoObject obj = this.objects.get(i);
+         IsoObject obj = objects[i];
          int surfaceOffset = PZMath.roundToInt(obj.getSurfaceOffsetNoTable());
          if (!(surfaceOffset <= 0.0F) && !PZArrayUtil.contains(SURFACE_OFFSETS, nOffsets, surfaceOffset)) {
             SURFACE_OFFSETS[nOffsets++] = surfaceOffset;
@@ -9652,8 +10688,7 @@ public final class IsoGridSquare {
       }
 
       for (int i = 0; i < nObjects; i++) {
-         IsoObject obj = this.objects.get(i);
-         if (obj instanceof IsoWorldInventoryObject worldObj && !worldObj.isExtendedPlacement()) {
+         if (objects[i] instanceof IsoWorldInventoryObject worldObj && !worldObj.isExtendedPlacement()) {
             int renderOffset = PZMath.roundToInt(worldObj.zoff * 96.0F);
             int newOffset = 0;
 
@@ -9785,36 +10820,42 @@ public final class IsoGridSquare {
       return null;
    }
 
-   public <T> List<ItemContainer> getAllContainers(T paramToCompare, ICallback<T, ItemContainer> isValidPredicate, List<ItemContainer> containerList) {
+   public <T> PZArrayList<ItemContainer> getAllContainers(
+      T paramToCompare, ICallback<T, ItemContainer> isValidPredicate, PZArrayList<ItemContainer> containerList
+   ) {
       this.getObjectContainers(paramToCompare, isValidPredicate, containerList);
       this.getVehicleItemContainers(paramToCompare, isValidPredicate, containerList);
       return containerList;
    }
 
-   public <T> List<ItemContainer> getAllContainersFromAdjacentSquare(
-      IsoDirections dir, T paramToCompare, ICallback<T, ItemContainer> isValidPredicate, List<ItemContainer> containerList
+   public <T> PZArrayList<ItemContainer> getAllContainersFromAdjacentSquare(
+      IsoDirections dir, T paramToCompare, ICallback<T, ItemContainer> isValidPredicate, PZArrayList<ItemContainer> containerList
    ) {
       IsoGridSquare adjSquare = this.getAdjacentSquare(dir);
       return adjSquare.getAllContainers(paramToCompare, isValidPredicate, containerList);
    }
 
-   public <T> List<ItemContainer> getObjectContainers(T paramToCompare, ICallback<T, ItemContainer> isValidPredicate, List<ItemContainer> containerList) {
-      int size = this.objects.size();
+   public <T> PZArrayList<ItemContainer> getObjectContainers(
+      T paramToCompare, ICallback<T, ItemContainer> isValidPredicate, PZArrayList<ItemContainer> containerList
+   ) {
+      PZArrayList<IsoObject> adjObj = this.getObjects();
 
-      for (int i = 0; i < size; i++) {
-         IsoObject obj = this.objects.get(i);
+      for (int i = 0; i < adjObj.size(); i++) {
+         IsoObject obj = (IsoObject)adjObj.get(i);
          obj.getContainers(paramToCompare, isValidPredicate, containerList);
       }
 
       return containerList;
    }
 
-   public <T> List<ItemContainer> getVehicleItemContainers(T paramToCompare, ICallback<T, ItemContainer> isValidPredicate) {
-      List<ItemContainer> containerList = new ArrayList<>(10);
+   public <T> PZArrayList<ItemContainer> getVehicleItemContainers(T paramToCompare, ICallback<T, ItemContainer> isValidPredicate) {
+      PZArrayList<ItemContainer> containerList = new PZArrayList(ItemContainer.class, 10);
       return this.getVehicleItemContainers(paramToCompare, isValidPredicate, containerList);
    }
 
-   public <T> List<ItemContainer> getVehicleItemContainers(T paramToCompare, ICallback<T, ItemContainer> isValidPredicate, List<ItemContainer> containerList) {
+   public <T> PZArrayList<ItemContainer> getVehicleItemContainers(
+      T paramToCompare, ICallback<T, ItemContainer> isValidPredicate, PZArrayList<ItemContainer> containerList
+   ) {
       BaseVehicle vehicle = this.getVehicleContainer();
       boolean hasVehicle = vehicle != null;
       return !hasVehicle ? containerList : vehicle.getVehicleItemContainers(paramToCompare, isValidPredicate, containerList);
@@ -9953,9 +10994,10 @@ public final class IsoGridSquare {
 
    public boolean haveFire() {
       int size = this.objects.size();
+      IsoObject[] objectArray = (IsoObject[])this.objects.getElements();
 
       for (int n = 0; n < size; n++) {
-         IsoObject obj = this.objects.get(n);
+         IsoObject obj = objectArray[n];
          if (obj instanceof IsoFire) {
             return true;
          }
@@ -10010,19 +11052,21 @@ public final class IsoGridSquare {
    public float getApparentZ(float dx, float dy) {
       dx = PZMath.clamp(dx, 0.0F, 1.0F);
       dy = PZMath.clamp(dy, 0.0F, 1.0F);
-      float fudge = 0.1F;
+      float fudge = PerformanceSettings.fboRenderChunk ? 0.1F : 0.0F;
       if (this.has(IsoObjectType.stairsTN)) {
-         return this.getZ() + PZMath.lerp(0.7666F, 1.0F, 1.0F - dy);
+         return this.getZ() + PZMath.lerp(0.6666F + fudge, 1.0F, 1.0F - dy);
       } else if (this.has(IsoObjectType.stairsTW)) {
-         return this.getZ() + PZMath.lerp(0.7666F, 1.0F, 1.0F - dx);
+         return this.getZ() + PZMath.lerp(0.6666F + fudge, 1.0F, 1.0F - dx);
       } else if (this.has(IsoObjectType.stairsMN)) {
-         return this.getZ() + PZMath.lerp(0.4333F, 0.7666F, 1.0F - dy);
+         return this.getZ() + PZMath.lerp(0.3333F + fudge, 0.6666F + fudge, 1.0F - dy);
       } else if (this.has(IsoObjectType.stairsMW)) {
-         return this.getZ() + PZMath.lerp(0.4333F, 0.7666F, 1.0F - dx);
+         return this.getZ() + PZMath.lerp(0.3333F + fudge, 0.6666F + fudge, 1.0F - dx);
       } else if (this.has(IsoObjectType.stairsBN)) {
-         return this.getZ() + PZMath.lerp(0.01F, 0.4333F, 1.0F - dy);
+         return this.getZ() + PZMath.lerp(0.01F, 0.3333F + fudge, 1.0F - dy);
       } else {
-         return this.has(IsoObjectType.stairsBW) ? this.getZ() + PZMath.lerp(0.01F, 0.4333F, 1.0F - dx) : this.getZ() + this.getSlopedSurfaceHeight(dx, dy);
+         return this.has(IsoObjectType.stairsBW)
+            ? this.getZ() + PZMath.lerp(0.01F, 0.3333F + fudge, 1.0F - dx)
+            : this.getZ() + this.getSlopedSurfaceHeight(dx, dy);
       }
    }
 
@@ -11034,7 +12078,11 @@ public final class IsoGridSquare {
    }
 
    public static void setBlendFunc() {
-      IndieGL.glBlendFuncSeparate(1, 771, 773, 1);
+      if (PerformanceSettings.fboRenderChunk) {
+         IndieGL.glBlendFuncSeparate(1, 771, 773, 1);
+      } else {
+         IndieGL.glDefaultBlendFunc();
+      }
    }
 
    public void invalidateRenderChunkLevel(long dirtyFlags) {
@@ -11046,11 +12094,6 @@ public final class IsoGridSquare {
    public void invalidateVispolyChunkLevel() {
       if (this.chunk != null) {
          this.chunk.invalidateVispolyChunkLevel(this.z);
-         if (this.isOnSouthEdgeOfChunk() && this.getAdjacentSquare(IsoDirections.S) instanceof IsoGridSquare sqS) {
-            sqS.invalidateVispolyChunkLevel();
-         } else if (this.isOnEastEdgeOfChunk() && this.getAdjacentSquare(IsoDirections.E) instanceof IsoGridSquare sqE) {
-            sqE.invalidateVispolyChunkLevel();
-         }
       }
    }
 
@@ -11545,7 +12588,7 @@ public final class IsoGridSquare {
 
       VirtualZombieManager.instance.choices.clear();
       VirtualZombieManager.instance.choices.add(this);
-      IsoZombie zombie = VirtualZombieManager.instance.createCorpseZombie(IsoDirections.getRandom());
+      IsoZombie zombie = VirtualZombieManager.instance.createRealZombieAlways(IsoDirections.getRandom(), false);
       if (zombie != null) {
          zombie.setX(this.x);
          zombie.setY(this.y);
@@ -11581,7 +12624,7 @@ public final class IsoGridSquare {
    }
 
    public IsoDeadBody createCorpse(boolean skeleton) {
-      IsoZombie zombie = VirtualZombieManager.instance.createCorpseZombie(IsoDirections.getRandom());
+      IsoZombie zombie = VirtualZombieManager.instance.createRealZombieAlways(IsoDirections.getRandom(), false);
       return this.createCorpse(zombie, skeleton);
    }
 
@@ -11738,56 +12781,12 @@ public final class IsoGridSquare {
          || this.getAdjacentSquare(IsoDirections.N) != null && this.getAdjacentSquare(IsoDirections.N).canStand();
    }
 
-   public IsoObject getLadder() {
-      int size = this.getObjects().size();
-
-      for (int i = 0; i < size; i++) {
-         IsoObject obj = this.getObjects().get(i);
-         if (obj != null
-            && obj.getProperties() != null
-            && obj.getProperties().has(IsoPropertyType.LADDER_N, IsoPropertyType.LADDER_S, IsoPropertyType.LADDER_E, IsoPropertyType.LADDER_W)) {
-            return obj;
-         }
-      }
-
-      return null;
-   }
-
-   public IsoObject getLadderUnder() {
-      for (IsoDirections direction : pzopt.LoopAb.on(pzopt.LoopAb.I_L60) ? DIRECTIONS : IsoDirections.values()) { // pzopt: loops=L60
-         IsoGridSquare adjacentSquare = this.getAdjacentSquare(direction);
-         if (adjacentSquare != null) {
-            IsoGridSquare squareBelow = adjacentSquare.getSquareBelow();
-            if (squareBelow != null) {
-               IsoObject ladder = squareBelow.getLadder();
-               if (ladder != null) {
-                  PropertyContainer properties = ladder.getProperties();
-                  if (IsoDirections.N == direction && properties.has(IsoPropertyType.LADDER_S)
-                     || IsoDirections.S == direction && properties.has(IsoPropertyType.LADDER_N)
-                     || IsoDirections.W == direction && properties.has(IsoPropertyType.LADDER_E)
-                     || IsoDirections.E == direction && properties.has(IsoPropertyType.LADDER_W)) {
-                     return ladder;
-                  }
-               }
-            }
-         }
-      }
-
-      return null;
-   }
-
    public void addAshes() {
       String spriteName = "floors_burnt_01_" + Rand.Next(1, 2);
-      IsoObject burntRemains = IsoObject.getNew(this, spriteName, null, false);
+      IsoObject burntRemains = new IsoObject(this, spriteName);
       burntRemains.spriteName = spriteName;
       this.getObjects().add(burntRemains);
       burntRemains.transmitCompleteItemToClients();
-   }
-
-   public void updateEntityIds(int startIndex) {
-      for (int i = startIndex; i < this.objects.size(); i++) {
-         this.objects.get(i).getEntityNetID();
-      }
    }
 
    private boolean isHorizontalNeighbor(int x1, int y1, int x2, int y2) {
@@ -11845,42 +12844,6 @@ public final class IsoGridSquare {
       } else {
          return false;
       }
-   }
-
-   public static boolean isWithinReachOfCharacter(IsoGameCharacter character, GridSquareEdgeElement edgeElement) {
-      if (character != null && edgeElement != null) {
-         IsoGridSquare playerSquare = character.getCurrentSquare();
-         IsoGridSquare squareFacingChar = edgeElement.getSquareFacingCharacter(character);
-         return playerSquare != null && squareFacingChar != null && (playerSquare == squareFacingChar || squareFacingChar.isAdjacentTo(playerSquare));
-      } else {
-         return false;
-      }
-   }
-
-   public static boolean isCharacterInSameRoom(IsoGameCharacter character, GridSquareEdgeElement edgeElement) {
-      if (character != null && edgeElement != null) {
-         IsoGridSquare playerSquare = character.getCurrentSquare();
-         IsoGridSquare squareFacingChar = edgeElement.getSquareFacingCharacter(character);
-         return playerSquare != null && squareFacingChar != null && playerSquare.getRoom() != null && playerSquare.getRoom() == squareFacingChar.getRoom();
-      } else {
-         return false;
-      }
-   }
-
-   public boolean isOnNorthEdgeOfChunk() {
-      return PZMath.coordmodulo(this.getY(), 8) == 0;
-   }
-
-   public boolean isOnSouthEdgeOfChunk() {
-      return PZMath.coordmodulo(this.getY(), 8) == 7;
-   }
-
-   public boolean isOnWestEdgeOfChunk() {
-      return PZMath.coordmodulo(this.getX(), 8) == 0;
-   }
-
-   public boolean isOnEastEdgeOfChunk() {
-      return PZMath.coordmodulo(this.getX(), 8) == 7;
    }
 
    public static final class CircleStencilShader extends Shader {
@@ -12253,337 +13216,6 @@ public final class IsoGridSquare {
 
    private static final long PZOPT_BR81_N = 1L << 4 | 1L << 6 | 1L << 8; // pzopt: B81, stairsTN / MN / BN by index
    private static final long PZOPT_BR81_W = 1L << 3 | 1L << 5 | 1L << 7; // pzopt: stairsTW / MW / BW
-
-   public boolean pzoptBr81p_HasStairs() { // pzopt: B81, one mask for the six bit tests
-      return (this.hasTypes & (PZOPT_BR81_N | PZOPT_BR81_W)) != 0L; // pzopt
-   } // pzopt
-
-   public boolean pzoptBr81p_HasStairsNorth() { // pzopt: B81
-      return (this.hasTypes & PZOPT_BR81_N) != 0L; // pzopt
-   } // pzopt
-
-   public boolean pzoptBr81p_HasStairsWest() { // pzopt: B81
-      return (this.hasTypes & PZOPT_BR81_W) != 0L; // pzopt
-   } // pzopt
-
-   public IsoObjectType pzoptBr81p_getStairs() { // pzopt: B81, the order of the tests counts only where there are stairs
-      return (this.hasTypes & (PZOPT_BR81_N | PZOPT_BR81_W)) == 0L ? IsoObjectType.MAX : this.pzoptStock_getStairs(); // pzopt
-   } // pzopt
-
-   public IsoObjectType pzoptStock_getStairs() { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   private IsoObject pzoptBr89p_getSpecialWall(boolean north) { // pzopt: B89, no special object and no window bit (most squares): nothing to look for
-      return this.specialObjects.isEmpty() && !this.has(north ? IsoFlagType.WindowN : IsoFlagType.WindowW) ? null : this.pzoptStock_getSpecialWall(north); // pzopt
-   } // pzopt
-
-   private IsoObject pzoptStock_getSpecialWall(boolean north) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public boolean pzoptBr103p_haveElectricity() { // pzopt: B103, a chunk without a generator near answers before the option and the square's property are read
-      IsoChunk c = this.chunk; // pzopt
-      return c != null && c.pzoptBr103Any() && this.pzoptStock_haveElectricity(); // pzopt
-   } // pzopt
-
-   public boolean pzoptStock_haveElectricity() { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public IsoObject pzoptBr84p_getBush() { // pzopt: B84, each object read once
-      var objects = this.objects; // pzopt
-      for (int i = 0; i < objects.size(); i++) { // pzopt
-         IsoObject obj = objects.get(i); // pzopt
-         if (obj != null && obj.isBush()) { // pzopt
-            return obj; // pzopt
-         } // pzopt
-      } // pzopt
-      return null; // pzopt
-   } // pzopt
-
-   public IsoObject pzoptBr84p_getGrass() { // pzopt: B84
-      var objects = this.objects; // pzopt
-      for (int i = 0; i < objects.size(); i++) { // pzopt
-         IsoObject obj = objects.get(i); // pzopt
-         if (obj != null && obj.isGrass()) { // pzopt
-            return obj; // pzopt
-         } // pzopt
-      } // pzopt
-      return null; // pzopt
-   } // pzopt
-
-   public <T, U> T pzoptBr72p_findSpecialObject(Class<? extends T> returnType, BiPredicate<T, U> checkPredicate, U comparisonParam) { // pzopt: B72, no special object (most squares): no iterator
-      return this.specialObjects.isEmpty() ? null : this.pzoptStock_findSpecialObject(returnType, checkPredicate, comparisonParam); // pzopt
-   } // pzopt
-
-   public <T, U> T pzoptStock_findSpecialObject(Class<? extends T> returnType, BiPredicate<T, U> checkPredicate, U comparisonParam) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public IsoObject pzoptBr91p_getWall(boolean bNorth) { // pzopt: B91, the cut flag of the asked side first (few objects have it)
-      for (int n = 0; n < this.objects.size(); n++) { // pzopt
-         IsoObject obj = this.objects.get(n); // pzopt
-         if (obj != null && obj.sprite != null && (bNorth ? obj.sprite.cutN : obj.sprite.cutW) && !obj.isWallSE()) { // pzopt
-            return obj; // pzopt
-         } // pzopt
-      } // pzopt
-      return null; // pzopt
-   } // pzopt
-
-   IsoObject pzoptBr91p_getWallExcludingList(boolean bNorth, ArrayList<String> excluded) { // pzopt: B91, flags first, the search in the list of names last
-      for (int n = 0; n < this.objects.size(); n++) { // pzopt
-         IsoObject obj = this.objects.get(n); // pzopt
-         if (obj != null // pzopt
-            && obj.sprite != null // pzopt
-            && ((bNorth ? obj.sprite.cutN : obj.sprite.cutW) || obj.hasProperty(bNorth ? IsoFlagType.WallN : IsoFlagType.WallW)) // pzopt
-            && !obj.hasProperty(bNorth ? IsoFlagType.DoorWallN : IsoFlagType.DoorWallW) // pzopt
-            && !obj.isWallSE() // pzopt
-            && !excluded.contains(obj.sprite.name)) { // pzopt
-            return obj; // pzopt
-         } // pzopt
-      } // pzopt
-      return null; // pzopt
-   } // pzopt
-
-   public IsoObject pzoptBr91p_getWallExcludingObject(boolean bNorth, IsoObject exclude) { // pzopt: B91
-      for (int n = 0; n < this.objects.size(); n++) { // pzopt
-         IsoObject obj = this.objects.get(n); // pzopt
-         if (obj != null // pzopt
-            && obj.sprite != null // pzopt
-            && obj != exclude // pzopt
-            && ((bNorth ? obj.sprite.cutN : obj.sprite.cutW) || obj.sprite.getProperties().has(bNorth ? IsoFlagType.WallN : IsoFlagType.WallW)) // pzopt
-            && !obj.isWallSE()) { // pzopt
-            return obj; // pzopt
-         } // pzopt
-      } // pzopt
-      return null; // pzopt
-   } // pzopt
-
-   public TestResults pzoptBr98p_testVisionAdjacent(int x, int y, int z, boolean specialDiag, boolean bIgnoreDoors) { // pzopt: B98, same level, no door / window / thumpable on either square (nearly all): the bit of the vision matrix
-      if (z == 0 && x >= -1 && x <= 1 && y >= -1 && y <= 1 && !(specialDiag && x != 0 && y != 0) && this.specialObjects.isEmpty()) { // pzopt
-         IsoGridSquare sq = this.getCell().getGridSquare(this.x + x, this.y + y, this.z); // pzopt
-         if (sq != null && sq.specialObjects.isEmpty()) { // pzopt
-            return getMatrixBit(this.visionMatrix, x + 1, y + 1, 1) ? TestResults.Blocked : TestResults.Clear; // pzopt
-         } // pzopt
-      } // pzopt
-      return this.pzoptStock_testVisionAdjacent(x, y, z, specialDiag, bIgnoreDoors); // pzopt
-   } // pzopt
-
-   public TestResults pzoptStock_testVisionAdjacent(int x, int y, int z, boolean specialDiag, boolean bIgnoreDoors) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public boolean pzoptBr108p_hasNaturalFloor() { // pzopt: B108, the floor looked up once
-      IsoObject floor = this.getFloor(); // pzopt
-      IsoSprite sprite = floor == null ? null : floor.getSprite(); // pzopt
-      String name = sprite == null ? null : sprite.getName(); // pzopt
-      return name != null && (name.startsWith("blends_natural_01") || name.startsWith("floors_exterior_natural")); // pzopt
-   } // pzopt
-
-   public boolean pzoptBr108p_hasSand() { // pzopt: B108
-      IsoObject floor = this.getFloor(); // pzopt
-      IsoSprite sprite = floor == null ? null : floor.getSprite(); // pzopt
-      String name = sprite == null ? null : sprite.getName(); // pzopt
-      if (name == null) { // pzopt
-         return false; // pzopt
-      } // pzopt
-      if (name.startsWith("blends_natural_01_") && name.length() == 19) { // pzopt: one letter decides
-         char c = name.charAt(18); // pzopt
-         return c == '0' || c == '5' || c == '6' || c == '7'; // pzopt
-      } // pzopt
-      return name.contains("floors_exterior_natural_24") && (name.contains("blends_natural_01") || name.contains("floors_exterior_natural_01")); // pzopt
-   } // pzopt
-
-   public boolean pzoptBr99p_IsOnScreen(boolean halfTileBorder) { // pzopt: B99, the four edges in one piece, the size of a tree or a tile chosen once
-      if (this.cachedScreenValue != 2) { // pzopt
-         this.cachedScreenX = IsoUtils.XToScreen(this.x, this.y, this.z, 0); // pzopt
-         this.cachedScreenY = IsoUtils.YToScreen(this.x, this.y, this.z, 0); // pzopt
-         this.cachedScreenValue = 2; // pzopt
-      } // pzopt
-      var f = IsoCamera.frameState; // pzopt
-      boolean tree = this.hasTree; // pzopt: read once, as the game does
-      float sx = this.cachedScreenX - f.offX, sy = this.cachedScreenY - f.offY, w = tree ? 384.0F : 64.0F, h = tree ? 960.0F : 192.0F; // pzopt
-      int border = halfTileBorder ? 64 : 0; // pzopt
-      return !(sx + w <= -border | sy + 64.0F <= -border | sx - w >= f.offscreenWidth + border | sy - h >= f.offscreenHeight + border); // pzopt
-   } // pzopt
-
-   public boolean pzoptBr94p_CalculateCollide( // pzopt: B94, same level, no stairs and no slope (nearly every pair): the tests that can still answer
-      IsoGridSquare g, boolean bVision, boolean bPathfind, boolean bIgnoreSolidTrans, boolean bIgnoreSolid, IsoGridSquare.GetSquare getter // pzopt
-   ) { // pzopt
-      if (g == null) { // pzopt
-         return bPathfind; // pzopt
-      } // pzopt
-      PropertyContainer p = this.properties, q = g.properties; // pzopt
-      int dx = g.x - this.x, dy = g.y - this.y; // pzopt
-      if (g == this || g.z != this.z || ((this.hasTypes | g.hasTypes) & 0x1F8L) != 0L || !bIgnoreSolidTrans && q.has(IsoFlagType.solidtrans) // pzopt: 0x1F8 = the six stairs types
-         || (dx == 0 || dy == 0) && (this.getSlopedSurfaceDirection() != null || g.getSlopedSurfaceDirection() != null)) { // pzopt
-         return this.pzoptStock_CalculateCollide(g, bVision, bPathfind, bIgnoreSolidTrans, bIgnoreSolid, getter); // pzopt
-      } // pzopt
-      if (p.has(IsoFlagType.water) && !this.hasFloorOverWater() || q.has(IsoFlagType.water) && !g.hasFloorOverWater() || !bIgnoreSolid && q.has(IsoFlagType.solid)) { // pzopt
-         return true; // pzopt
-      } // pzopt
-      if (bPathfind && (dy == 0 ? dx > 0 ? q.has(IsoFlagType.windowW) : dx < 0 && p.has(IsoFlagType.windowW) // pzopt
-         : dx == 0 && (dy > 0 ? q.has(IsoFlagType.windowN) : p.has(IsoFlagType.windowN)))) { // pzopt
-         return false; // pzopt
-      } // pzopt
-      if (this.isWallTo(g, getter)) { // pzopt
-         return true; // pzopt
-      } // pzopt
-      if ((g.solidFloorCached ? !g.solidFloor : !g.TreatAsSolidFloor()) && (bPathfind || g.z > 0 && getter.getGridSquare(g.x, g.y, g.z - 1) == null)) { // pzopt
-         return true; // pzopt
-      } // pzopt
-      if (dy < 0 && p.has(IsoFlagType.collideN) && !(bPathfind && p.has(IsoFlagType.canPathN)) // pzopt
-         || dx < 0 && p.has(IsoFlagType.collideW) && !(bPathfind && p.has(IsoFlagType.canPathW)) // pzopt
-         || dy > 0 && q.has(IsoFlagType.collideN) && !(bPathfind && q.has(IsoFlagType.canPathN)) // pzopt
-         || dx > 0 && q.has(IsoFlagType.collideW) && !(bPathfind && q.has(IsoFlagType.canPathW))) { // pzopt
-         return true; // pzopt
-      } // pzopt
-      if (dx != 0 && dy != 0) { // pzopt
-         IsoGridSquare a = getter.getGridSquare(this.x, g.y, this.z), b = getter.getGridSquare(g.x, this.y, this.z); // pzopt
-         if (a != null && a != this && a != g) { // pzopt
-            a.RecalcPropertiesIfNeeded(); // pzopt
-         } // pzopt
-         if (b != null && b != this && b != g) { // pzopt
-            b.RecalcPropertiesIfNeeded(); // pzopt
-         } // pzopt
-         if (a == b || a == this || b == this || a == g || b == g) { // pzopt
-            return true; // pzopt
-         } // pzopt
-         if (a != null && b != null && (dx == 1 && dy == 1 && a.has(IsoFlagType.windowN) && b.has(IsoFlagType.windowW) // pzopt
-            || dx == -1 && dy == -1 && a.has(IsoFlagType.windowW) && b.has(IsoFlagType.windowN))) { // pzopt
-            return true; // pzopt
-         } // pzopt
-         return this.CalculateCollide(a, bVision, bPathfind, bIgnoreSolidTrans, false, getter) || this.CalculateCollide(b, bVision, bPathfind, bIgnoreSolidTrans, false, getter) // pzopt
-            || g.CalculateCollide(a, bVision, bPathfind, bIgnoreSolidTrans, false, getter) || g.CalculateCollide(b, bVision, bPathfind, bIgnoreSolidTrans, false, getter); // pzopt
-      } // pzopt
-      return false; // pzopt
-   } // pzopt
-
-   public boolean pzoptBr94p_CalculateVisionBlocked(IsoGridSquare g, IsoGridSquare.GetSquare getter) { // pzopt: B94
-      if (g == null) { // pzopt
-         return false; // pzopt
-      } // pzopt
-      if (g.z != this.z) { // pzopt
-         return this.pzoptStock_CalculateVisionBlocked(g, getter); // pzopt
-      } // pzopt
-      int dx = g.x - this.x, dy = g.y - this.y; // pzopt
-      if (dx < -1 || dx > 1 || dy < -1 || dy > 1) { // pzopt
-         return true; // pzopt
-      } // pzopt
-      PropertyContainer p = this.properties, q = g.properties; // pzopt
-      if (q.has(IsoFlagType.trans) || p.has(IsoFlagType.trans)) { // pzopt
-         return false; // pzopt
-      } // pzopt
-      if (dy != 0) { // pzopt
-         PropertyContainer c = dy < 0 ? p : q; // pzopt: the square that owns the edge between them
-         if (c.has(IsoFlagType.collideN) && !c.has(IsoFlagType.transparentN) && !c.has(IsoFlagType.doorN)) { // pzopt
-            return true; // pzopt
-         } // pzopt
-      } // pzopt
-      if (dx != 0) { // pzopt
-         PropertyContainer c = dx < 0 ? p : q; // pzopt
-         if (c.has(IsoFlagType.collideW) && !c.has(IsoFlagType.transparentW) && !c.has(IsoFlagType.doorW)) { // pzopt
-            return true; // pzopt
-         } // pzopt
-      } // pzopt
-      if (q.has(IsoFlagType.solid) || q.has(IsoFlagType.blocksight)) { // pzopt
-         return true; // pzopt
-      } // pzopt
-      if (dx != 0 && dy != 0) { // pzopt
-         IsoGridSquare a = getter.getGridSquare(this.x, g.y, this.z), b = getter.getGridSquare(g.x, this.y, this.z); // pzopt
-         if (a != null && a != this && a != g) { // pzopt
-            a.RecalcPropertiesIfNeeded(); // pzopt
-         } // pzopt
-         if (b != null && b != this && b != g) { // pzopt
-            b.RecalcPropertiesIfNeeded(); // pzopt
-         } // pzopt
-         return this.CalculateVisionBlocked(a, getter) || this.CalculateVisionBlocked(b, getter) || g.CalculateVisionBlocked(a, getter) || g.CalculateVisionBlocked(b, getter); // pzopt
-      } // pzopt
-      return false; // pzopt
-   } // pzopt
-
-   private boolean pzoptStock_CalculateCollide( // pzopt
-      IsoGridSquare g, boolean bVision, boolean bPathfind, boolean bIgnoreSolidTrans, boolean bIgnoreSolid, IsoGridSquare.GetSquare getter // pzopt
-   ) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   private boolean pzoptStock_CalculateVisionBlocked(IsoGridSquare g, IsoGridSquare.GetSquare getter) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public boolean pzoptBr87p_isWallTo(IsoGridSquare other, IsoGridSquare.GetSquare getSquare) { // pzopt: B87, the two edges asked directly, no function objects; a square already asked is not asked again
-      if (other == null || other == this) { // pzopt
-         return false; // pzopt
-      } // pzopt
-      if (this.x != other.x) { // pzopt
-         IsoGridSquare far = this.x > other.x ? this : other, near = far == this ? other : this; // pzopt: the edge belongs to the one further east
-         if (far.pzoptBr87Wall(GridSquareEdgeFacingDirection.EAST_WEST, IsoFlagType.collideW)) { // pzopt
-            return true; // pzopt
-         } // pzopt
-         IsoGridSquare e = near.getEast(getSquare); // pzopt
-         if (e != null && e != far && e.pzoptBr87Wall(GridSquareEdgeFacingDirection.EAST_WEST, IsoFlagType.collideW)) { // pzopt
-            return true; // pzopt
-         } // pzopt
-      } // pzopt
-      if (this.y != other.y) { // pzopt
-         IsoGridSquare far = this.y > other.y ? this : other, near = far == this ? other : this; // pzopt
-         if (far.pzoptBr87Wall(GridSquareEdgeFacingDirection.NORTH_SOUTH, IsoFlagType.collideN)) { // pzopt
-            return true; // pzopt
-         } // pzopt
-         IsoGridSquare s = near.getSouth(getSquare); // pzopt
-         return s != null && s != far && s.pzoptBr87Wall(GridSquareEdgeFacingDirection.NORTH_SOUTH, IsoFlagType.collideN); // pzopt
-      } // pzopt
-      return false; // pzopt
-   } // pzopt
-
-   private boolean pzoptBr87Wall(GridSquareEdgeFacingDirection dir, IsoFlagType flag) { // pzopt: B87
-      return this.hasProperty(flag) && !this.isWindowFrame(dir); // pzopt
-   } // pzopt
-
-   void pzoptBr102_setBlockedGridPointers(IsoGridSquare.GetSquare getter) { // pzopt: B102, without stairs the eight answers are eight bits of pathMatrix
-      if ((this.hasTypes & 0x18L) != 0L || doSlowPathfinding) { // pzopt: 0x18 = stairsTW, stairsTN
-         this.pzoptStock_setBlockedGridPointers(getter); // pzopt
-         return; // pzopt
-      } // pzopt
-      if (pzopt.HandoffRecalc.capture && getter == cellGetSquare && pzopt.HandoffRecalc.deferPointers(this)) { // pzopt: handoffRecalcFast, as in the form above
-         return; // pzopt
-      } // pzopt
-      this.w = this.pzoptBr102Free(getter.getGridSquare(this.x - 1, this.y, this.z)); // pzopt
-      this.e = this.pzoptBr102Free(getter.getGridSquare(this.x + 1, this.y, this.z)); // pzopt
-      this.s = this.pzoptBr102Free(getter.getGridSquare(this.x, this.y + 1, this.z)); // pzopt
-      this.n = this.pzoptBr102Free(getter.getGridSquare(this.x, this.y - 1, this.z)); // pzopt
-      this.ne = this.pzoptBr102Free(getter.getGridSquare(this.x + 1, this.y - 1, this.z)); // pzopt
-      this.nw = this.pzoptBr102Free(getter.getGridSquare(this.x - 1, this.y - 1, this.z)); // pzopt
-      this.se = this.pzoptBr102Free(getter.getGridSquare(this.x + 1, this.y + 1, this.z)); // pzopt
-      this.sw = this.pzoptBr102Free(getter.getGridSquare(this.x - 1, this.y + 1, this.z)); // pzopt
-      IsoGridSquare up = getter.getGridSquare(this.x, this.y, this.z + 1), down = getter.getGridSquare(this.x, this.y, this.z - 1); // pzopt
-      this.u = up != null && (up.properties.has(IsoFlagType.solidfloor) || up.properties.has(IsoFlagType.solid)) ? null : up; // pzopt
-      this.d = down != null && (this.properties.has(IsoFlagType.solidfloor) || this.properties.has(IsoFlagType.solid)) ? null : down; // pzopt
-   } // pzopt
-
-   private IsoGridSquare pzoptBr102Free(IsoGridSquare q) { // pzopt: B102
-      if (q == null) { // pzopt
-         return null; // pzopt
-      } // pzopt
-      int dx = q.x - this.x + 1, dy = q.y - this.y + 1, dz = q.z - this.z + 1; // pzopt
-      return (dx | dy | dz) < 0 || dx > 2 || dy > 2 || dz > 2 || (this.pathMatrix >> dx + dy * 3 + dz * 9 & 1) != 0 ? null : q; // pzopt
-   } // pzopt
-
-   void pzoptBr102c_setBlockedGridPointers(IsoGridSquare.GetSquare getter) { // pzopt: check, the game's ten answers stand
-      this.pzoptStock_setBlockedGridPointers(getter); // pzopt
-      if (pzopt.HandoffRecalc.capture) { // pzopt: the first call may only have put the square on the list
-         return; // pzopt
-      } // pzopt
-      IsoGridSquare[] a = {this.w, this.e, this.s, this.n, this.ne, this.nw, this.se, this.sw, this.u, this.d}; // pzopt
-      this.pzoptBr102_setBlockedGridPointers(getter); // pzopt
-      pzopt.Br.check(102, true, a[0] == this.w && a[1] == this.e && a[2] == this.s && a[3] == this.n && a[4] == this.ne && a[5] == this.nw && a[6] == this.se && a[7] == this.sw && a[8] == this.u && a[9] == this.d); // pzopt
-   } // pzopt
-
-   private void pzoptStock_setBlockedGridPointers(IsoGridSquare.GetSquare getter) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
 
    public int pzoptBr40Stamp = -1; // pzopt: B40 (written by FBORenderCell.pzoptBr40_renderTranslucent), frame * 4 + player of the Translucent walk that wrote pzoptBr40Mask
    public byte pzoptBr40Mask; // pzopt: B40, 1 = an object on the TranslucentSE layer or a roof candidate, 2 = a cutaway outline
