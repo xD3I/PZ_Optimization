@@ -48,6 +48,13 @@ public final class LiquidLab {
             case "much" -> much = Float.parseFloat(k[1]); // liquidBloodPct / 200
             case "reload" -> reload = Float.parseFloat(k[1]);
             case "dev" -> dev = Integer.parseInt(k[1]);
+            case "car" -> LiquidLabCar.name = k[1]; // scene=car: a vehicle's mesh, by its file's name
+            case "skin" -> LiquidLabCar.skin = k[1]; // its paint, a file of media/textures/Vehicles
+            case "heading" -> LiquidLabCar.heading = Float.parseFloat(k[1]); // degrees, 0 = east, 90 = south
+            case "speed" -> LiquidLabCar.speed = Float.parseFloat(k[1]); // m/s, as if it drove (it stays in the picture)
+            case "soak" -> LiquidLabCar.soak = Float.parseFloat(k[1]);
+            case "sun" -> { String[] z = k[1].split(","); for (int j = 0; j < 4; j++) q.sun[j] = Float.parseFloat(z[j]); }
+            case "lit" -> LiquidLabCar.lit = Float.parseFloat(k[1]);
             case "ground" -> { q.ground = true; q.groundLevel = Float.parseFloat(k[1]); }
             case "shower" -> shower = Float.parseFloat(k[1]); // the rain on the ground water (0 .. 1), until `stop` seconds
             case "stop" -> stop = Float.parseFloat(k[1]);
@@ -99,13 +106,15 @@ public final class LiquidLab {
          if (y == 0 && x >= 0) w |= 2; if (x == 0 && y >= 0) w |= 4; if (x == 2 && y == 2 && l == 0) w |= 32 | 85 << 8 | 1 << 16; if (x >= 3 || rain > 0) w |= 64;
          if (snow) w |= 1 << 28; world[i] = w; light[i] = 0x9F000000 | 0xC8D2DC;
       }
-      boolean street = scene.equals("street");
+      boolean street = scene.equals("street"), car = scene.equals("car");
+      if (car) for (int y = -20; y < 28; y++) for (int x = -20; x < 28; x++) for (int l = 0; l < 2; l++) world[((x + q.anchorX) & 63) | ((y + q.anchorY) & 63) << 6 | l << 12] = 128 | 64 | (l == 0 ? 1 : 0);
+      if (car) { atX = atY = 3.6F; }
       if (street) for (int y = -31; y < 32; y++) for (int x = -31; x < 32; x++) for (int l = 0; l < 2; l++) {
          int i = ((x + q.anchorX) & 63) | ((y + q.anchorY) & 63) << 6 | l << 12; world[i] = 128 | 64 | (l == 0 ? 1 : 0); light[i] = 0x9F000000 | 0xC8D2DC; world[i + 65536] = l == 0 ? LiquidStreets.word(LiquidLab::tiles, x, y) : 0;
       }
       if (LiquidLabWater.kind != null) { if (LiquidLabWater.night < 1F) for (int i = 0; i < light.length; i++) if (light[i] != 0) light[i] = 0x9F000000 | (int)(0xC8 * LiquidLabWater.night) * 0x10101; LiquidLabWater.world(q, world); }
       q.world = world; q.light = light; q.land = true;
-      float ts = 2F, a32 = 32F * ts, a16 = 16F * ts, cu = street ? atX - atY : 0F, cv = street ? atX + atY : 3.4F;  // the middle of the picture: u = x - y, v = x + y
+      float ts = 2F, a32 = 32F * ts, a16 = 16F * ts, cu = street || car ? atX - atY : 0F, cv = street || car ? atX + atY - (car ? 1.6F : 0F) : 3.4F;  // the middle of the picture: u = x - y, v = x + y
       q.vp[0] = 0; q.vp[1] = 0; q.vp[2] = W; q.vp[3] = H;
       q.map[0] = zoom / a32; q.map[1] = cu - W * 0.5F * zoom / a32; q.map[2] = -zoom / a16; q.map[3] = cv + H * 0.5F * zoom / a16;
       // no flip: pictures are read bottom up below
@@ -113,6 +122,7 @@ public final class LiquidLab {
       q.rect[2] = W; q.rect[3] = H;
       int back = Shaders.program("room", ROOM_V, ROOM_F);
       LiquidGpu.init(q);
+      if (car) { Config.DEV_LIQUID_VIEW = dev; LiquidLabCar.make(); }
       if (scene.equals("fit")) for (int[] m : new int[][] {{2, 1, 0, 1024 | 4096}, {3, 3, 0, 4096}, {4, 2, 4, 2048 | 4096}}) {
          LiquidGpu.Skin k = new LiquidGpu.Skin(); k.layer = m[0]; k.rawTex = raw("/tmp/dm/fit" + m[0] + ".bin"); q.skins.add(k);
          world[32768 + (m[1] + q.anchorX & 63 | (m[2] + q.anchorY & 63) << 6)] = m[0] | m[3];
@@ -141,6 +151,8 @@ public final class LiquidLab {
          if (scene.equals("edge") && f == 1) src.jet(0, fl, q.spacing, 0.8F, 3.2F, 0.6F, 0F, 0F, -0.4F, 0.035F, 5F, 0F, 1F, 0.03F, 0.012F, 400F);
          if (street && t < pourT + 0.5F / fps && t >= pourT - 0.5F / fps) src.jet(0, fl, q.spacing, pourX, pourY, 0.9F, 0F, 0F, -0.5F, 0.04F, 3F, 0F, 1F, 0.03F, 0.012F, 700F * much);
          if (street) { gx = pourX; gy = pourY; }
+         if (car && f == 3) LiquidLabCar.wounds(src, fl, q, much);
+         if (car) { gx = 3.6F; gy = 3.6F; LiquidLabCar.frame(q, t, q.dt, f, rain, drops); }
          src.emit(q);
          q.gx = gx; q.gy = gy; q.gz = 0F;
          boolean tm = timing && f > 10 && f < 10 + fps;
@@ -158,7 +170,7 @@ public final class LiquidLab {
          GL11.glEnable(GL11.GL_DEPTH_TEST); GL11.glDepthFunc(GL11.GL_LEQUAL); GL11.glDisable(GL11.GL_BLEND); GL11.glDisable(GL11.GL_ALPHA_TEST);
          GL20.glUseProgram(back); int vao = 1; GL20.glUniform4f(GL20.glGetUniformLocation(back, "uMapA"), q.map[0], q.map[1], q.map[2], q.map[3]); GL20.glUniform4f(GL20.glGetUniformLocation(back, "uMapB"), q.map[4], q.map[5], 0, 0); GL20.glUniform4f(GL20.glGetUniformLocation(back, "uVp"), 0, 0, W, H);
          GL20.glUniform1i(GL20.glGetUniformLocation(back, "uStreet"), street ? 1 : 0); GL20.glUniform2i(GL20.glGetUniformLocation(back, "uAnchor"), q.anchorX, q.anchorY); if (street) GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 3, LiquidGpu.words());
-         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, street ? 6 : 6 * 6);
+         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, street || car ? 6 : 6 * 6);
          if (tm) GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[1]);
          if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
          LiquidGpu.drawGround(q); LiquidGpu.prof = null; if (pr) stamp.accept("-");
@@ -166,6 +178,7 @@ public final class LiquidLab {
          if (q.water != null) { GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo); if (pr) stamp.accept("-"); LiquidLabWater.draw(q, t, drops > 0 ? 0.6F : 0F, Math.abs(q.windX) * 0.4F); if (pr) stamp.accept("water draw"); }
          if (tm) { GL33.glEndQuery(GL33.GL_TIME_ELAPSED); GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[2]); }
          if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
+         if (car) { GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo); LiquidLabCar.draw(q, W, H); }
          LiquidGpu.drawParticles(q, fbo);
          LiquidGpu.prof = null;
          if (pr) { long prev = 0; for (Object[] s : stamps) { long v = GL33.glGetQueryObjecti64((int)s[1], GL15.GL_QUERY_RESULT); if (!s[0].equals("-")) { long[] r = pass.computeIfAbsent((String)s[0], x -> new long[2]); r[0] += v - prev; r[1]++; } prev = v; } stamps.clear(); used[0] = 0; }
@@ -175,7 +188,7 @@ public final class LiquidLab {
             LiquidGpu.mark(); java.nio.FloatBuffer mb = BufferUtils.createFloatBuffer(W * H * 4); GL11.glReadPixels(0, 0, W, H, GL11.GL_RGBA, GL11.GL_FLOAT, mb); int m2 = 0; for (int k = 0; k < W * H; k++) if (mb.get(k * 4 + 2) > 1.5F) m2++;
             System.out.println("mark frame " + f + ": " + m2 + " of " + W * H + " px, GL error " + GL11.glGetError()); GL30.glDeleteFramebuffers(mf); GL11.glDeleteTextures(mt); GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
          }
-         if (drops > 0) { q.rainDrops = drops; q.crown = 6; q.rainX = 2.5F; q.rainY = 2.5F; q.rainHalf = 10; q.rainTop = 8F; LiquidGpu.drawRain(q); }
+         if (drops > 0 || car && LiquidLabCar.soak > 0F) { q.drips = car; q.rainDrops = drops; q.crown = 6; q.rainX = 2.5F; q.rainY = 2.5F; q.rainHalf = 10; q.rainTop = 8F; LiquidGpu.drawRain(q); }
          if (tm) { GL33.glEndQuery(GL33.GL_TIME_ELAPSED); for (int k = 0; k < 3; k++) sum[k] += GL33.glGetQueryObjecti64(qr[k], GL15.GL_QUERY_RESULT); nq++; }
          t += 1.0 / fps;
          int e; while ((e = GL11.glGetError()) != 0) { System.out.println("GL error 0x" + Integer.toHexString(e) + " frame " + f); if (f > 4) System.exit(1); }
@@ -193,6 +206,7 @@ public final class LiquidLab {
                int sx = q.anchorX + 1, sy = q.anchorY + 1; boolean had = keep.blood(sx, sy, 0, 1, 0F); keep.wipe(sx, sy, 0, 1); System.out.println("clean the floor of 1,1: blood " + had + " -> " + keep.blood(sx, sy, 0, 1, 0F) + "; " + LiquidGpu.faces());
             } else if (again && after == 80) { System.out.println("cleaned: " + LiquidGpu.faces() + "; blood " + keep.blood(q.anchorX + 1, q.anchorY + 1, 0, 1, 0F) + "; " + keep.describe()); }
          }
+         if (car && f % 60 == 0) System.out.println("car " + f / 60 + LiquidCarsGpu.film());
          boolean shot = next < shots.length && t >= shots[next];
          if (shot || video) {
             ByteBuffer b = BufferUtils.createByteBuffer(W * H * 4); GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo); GL11.glReadPixels(0, 0, W, H, GL12.GL_BGRA, GL11.GL_UNSIGNED_BYTE, b);
@@ -208,6 +222,7 @@ public final class LiquidLab {
             }
          }
       }
+      if (car) System.out.println(LiquidCarsGpu.describe() + LiquidCarsGpu.film());
       if (video) { ff.getOutputStream().close(); ff.waitFor(); }
       javax.imageio.ImageIO.write(strip, "png", new File(out + ".png"));
       if (nq > 0) System.out.printf("GPU us a frame (%d frames at %d fps): sim %.0f, film draw %.0f, particles draw %.0f%n", nq, fps, sum[0] / 1e3 / nq, sum[1] / 1e3 / nq, sum[2] / 1e3 / nq);

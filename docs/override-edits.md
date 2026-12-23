@@ -11655,3 +11655,17 @@ Every style is strips for everybody (players, zombies, mannequins, the dead) at 
 in the pack, whose byte is free now). Cost with 230 heads of strips on screen (400 zombies, zoom 1): +4 .. +12 +- 11 us a frame; 1,000 zombies at zoom 2.5: not measurable.
 
 A style whose vanilla `.x` has another CRC than the one the cards were made from (a mod's model, or a game update) keeps the game's mesh.
+
+### Vehicles in the liquid (2026-12-23): `liquidCars`
+
+Off by default, live; with `liquidBlood` or `liquidRain`. `pzopt.LiquidCars` (game thread), `LiquidCarsGpu` (render thread), `LiquidCarsGlsl` (shaders).
+- A body is five height maps seen square on (top, two sides, front, rear) in the chassis frame, baked from the car's own mesh at its first draw after it got one of the
+  eight films (the nearest cars). Each place belongs to the map its normal faces most. Blood particles collide with the maps, land on them as a film, which runs by the
+  weight, the car's own acceleration and the air against it, round the body's edges, off the sills onto the ground's film; it dries, sets and is washed as the ground's.
+- `Model.DrawVehicle` (and its frame-split copy): after the game's draw of the body and the glass, `pzoptDrawWet` draws the same mesh with a program of its own
+  (`build.sh` copies the vehicle shaders to `pzopt_carwet_*`, `ShaderUnit` calls `LiquidCarsGpu.patchShader` outermost): the film, and in rain the sheen, beads and streaks.
+  The game's vehicle programs are not touched.
+- `BaseVehicle.doBloodOverlay`: the four sides' stock blood without the share the film shows (`LiquidCars.shown`). The game's record (`bloodIntensity`, what saves keep) still
+  counts everything: washing the vehicle lowers it and the film with it; rain lowers our share; a car that loses its film shows the game's blood again.
+- `BaseVehicle.hitCharacter`: a liquid wound at whoever is hit, towards the car (`LiquidCars.rammed`).
+- `tests/pzopt/LiquidCarsTest` (the maps), `LiquidLinkTest` (the programs, NVIDIA and Mesa). Dev view `devLiquidView=9`: the maps and how far they miss the body.

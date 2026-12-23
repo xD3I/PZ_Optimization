@@ -346,3 +346,18 @@ Last check of the merged tree, on the hair release be12b170: `lqn-final` in `liq
   and sent a straight wave through the picture for about 3 s, at every step. Deep water never drains there now (`LiquidGroundGlsl.STEP`).
   Runs `pier-before2`, `pier-after` (lines) against `pier-fix2` (none), flip, `build/pier.sh`. The wind was suspected first and is not it: the field is empty at 0.8.
 - The picture's current also runs at one pace from bank to bank now; before, it slowed to nothing over the last two squares beside a pier.
+
+# Vehicles (2026-12-23, `liquidCars`, off by default, live; `pzopt.LiquidCars*`)
+
+Blood lands on vehicles, runs down them, is blown back while they drive, drips off their edges onto the ground; rain beads and streaks on the
+body and washes the blood off. With `liquidBlood` and / or `liquidRain`; not on macOS. How it is built: `docs/override-edits.md`, "Vehicles in the liquid".
+
+- The film is a millimetre height on five height maps of the car's own mesh (top, sides, front, rear), 64 texels a metre, for the eight nearest cars.
+- A saloon in the lab with about 1 l on it: in rain it is nearly clean after 50 s; dry, the runs stop and stay as stains.
+- Checked offline on a saloon, a pickup (blood lies in its bed) and a covered pickup: `harness/liquid-lab.sh <out> scene=car [car=<fbx> skin=<png>] [speed=m/s] [soak=1 rain=0.15 drops=6000]`.
+- In game: `harness/liquid-car-run.sh`.
+- Limits: a car that loses its film (more than eight near) shows the game's own blood again; the film is not saved, the game's blood values are.
+- Traps: a mesh still loading draws nothing without an error, so its map stayed empty for good (the bake waits for `mesh.isReady()` now, and is
+  done again when the mesh changes). The film's flow was limited in two parts, pressure and pull, each on its own: the sum could turn against
+  the side it was taken from and made liquid from nothing (65 m deep in 3 s); one limit for both now. A roof's smoothed normals can lean like a
+  side's: the rain's pattern goes by the face.

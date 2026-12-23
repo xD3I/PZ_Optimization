@@ -113,6 +113,7 @@ final class LiquidGlsl {
             if (n.z > 0.5) v = vec3(v.xy * 0.9 + (ys < xs ? sd * sign(t) : a.zw * sign(s)) * 0.004, min(v.z, 0.0)); else v = vec3(v.xy * 0.7, max(v.z, -0.45));  // the roof is a little round
          }
       }
+      """ + LiquidCarsGlsl.CARS + LiquidCarsGlsl.HIT + """
       // moves p0 -> p against floors, walls and furniture; 0 none, 1 floor, 2 north wall, 3 west wall, 4 a face the camera never sees
       int collide(vec3 p0, inout vec3 p, inout vec3 v, float r, float rest, float fric) {
          int hit = 0;
@@ -174,6 +175,7 @@ final class LiquidGlsl {
          }
          // a pane from behind: what lands there is seen through it
          if (hit == 4) { ivec2 ci = ivec2(floor(p.xy)); if (((fitAt(ci + ivec2(0, 1), l) | fitAt(ci + ivec2(1, 0), l)) & GLASS) != 0u) hit = 7; }
+         if (hit == 0 && uShN > 0) hit = hitCars(p0, p, v, r, rest, fric);
          if (hit == 0 && uCarN > 0) offCars(p, v);
          return hit;
       }
