@@ -672,6 +672,10 @@ no chart, maintainer 2026-10-18) and,
   squares (`SoundPaths`), reverb by room (`SoundSpace`). FMOD +2.7..4.2 % of a core, game thread ~0.07 ms a tick (Mac). Both locks are needed round an event's
   units (Studio callback + `LockDSP`). `bugFixes=sound`: 17 fixes of the game's own sound code, off by default (no menu row). Rigs: `devSound3dAlternate=S`,
   `devSoundMeter`, `--flag sound_scene=S`, `harness/sound3d/`.
+- Realistic hair (2026-12-23, `docs/override-edits.md` "Realistic hair", off by default, Enhancements > "Character model", next launch): `realHair` (`pzopt.RealHair`)
+  draws 80 of the game's hair and beard styles as strips of strands made offline from the game's own models (`harness/realhair`, mesh-2-hair; `src/media/ui/pzopt/hair/PROVENANCE.txt`)
+  on everybody at every zoom; `realHairPhysics` (`pzopt.HairPhysics`, live) moves them with the clock, gravity, wind and drag of the liquid blood and rain (`pzopt.Air`).
+  Cost not measurable on the desktop (1,000 zombies at zoom 2.5). Not on macOS. Rigs: `harness/realhair/{run,move,cost,world}.sh`.
 - Open plans: `docs/plan-drive-game-thread.md` (2026-09-26: late frames while driving through town), `docs/plan-graphics-enhancements.md` (2026-09-25: visual features; items 1, 2, 4 and candidate B shipped by 2026-09-26), `docs/plan-game-load.md`, `docs/plan-vulkan-renderer.md`, `docs/plan-resource-use.md`,
   `docs/plan-zombie-multithread.md` (2026-09-22: the rest of the zombie simulation on all cores, phased).
   The game-thread optimization plans were dropped on 2026-09-21 at the maintainer's request.

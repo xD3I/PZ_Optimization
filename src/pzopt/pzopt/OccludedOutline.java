@@ -409,10 +409,15 @@ public final class OccludedOutline {
     * stencil state back after each mesh, as it does for the stock draw.
     */
    public static boolean drawMesh(zombie.core.skinnedmodel.model.ModelMesh mesh, zombie.core.skinnedmodel.shader.Shader effect) {
-      if (drawCode == 0 || mesh.vb == null) {
+      return drawVb(mesh.vb, effect);
+   }
+
+   /** {@link #drawMesh} for a vertex buffer that is not the model's (realHair's cards). */
+   static boolean drawVb(zombie.core.skinnedmodel.model.VertexBufferObject vb, zombie.core.skinnedmodel.shader.Shader effect) {
+      if (drawCode == 0 || vb == null) {
          return false;
       }
-      int blend = mesh.vb.BeginInstancedDraw(effect); // -1: nothing to draw (stock Draw does nothing either)
+      int blend = vb.BeginInstancedDraw(effect); // -1: nothing to draw (stock Draw does nothing either)
       if (blend < 0) {
          return true;
       }
@@ -420,7 +425,7 @@ public final class OccludedOutline {
       GL11.glStencilMask(drawMask);
       GL11.glStencilFunc(GL11.GL_ALWAYS, drawCode, CODE);
       GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_REPLACE);
-      mesh.vb.PushDrawCall();
+      vb.PushDrawCall();
       if (hiddenCode != 0) {
          GL11.glStencilFunc(GL11.GL_EQUAL, hiddenCode, V);
          GL11.glDepthFunc(GL11.GL_GREATER);
@@ -428,12 +433,12 @@ public final class OccludedOutline {
          GL11.glColorMask(false, false, false, false);
          GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
          GL11.glPolygonOffset(0.0F, -hiddenUnits);
-         mesh.vb.PushDrawCall();
+         vb.PushDrawCall();
          GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
          hiddenMeshes++;
          marked = true;
       }
-      mesh.vb.FinishInstancedDraw(effect, blend == 1);
+      vb.FinishInstancedDraw(effect, blend == 1);
       return true;
    }
 

@@ -84,6 +84,7 @@ final class LiquidGpu {
       int nPushes;
       final java.util.ArrayList<Skin> skins = new java.util.ArrayList<>(); // furniture seen for the first time
       float rainX, rainY, rainHalf, rainTop;
+      double airTime = -1.0; // pzopt.Air's clock, for the eddies (none: this one's own)
       float windX, windY, windGone; // the wind at head height (squares a second); how far it has blown so far (along x - y)
       final float[] gust = new float[4]; // the gust field's drift (cells) and its speed (cells a second)
       float[] map = new float[6], vp = new float[4];
@@ -392,7 +393,7 @@ final class LiquidGpu {
       if (loc("uWind") < 0) {
          return;
       }
-      u4("uWind", q.windX, q.windY, 3F, (float)(q.time % 512.0));
+      u4("uWind", q.windX, q.windY, Air.TAKE, (float)((q.airTime < 0.0 ? q.time : q.airTime) % 512.0));
       u4("uGust", q.gust[0], q.gust[1], q.gust[2], q.gust[3]);
       GL13.glActiveTexture(GL13.GL_TEXTURE5);
       if (gustTex == 0) {
@@ -418,7 +419,7 @@ final class LiquidGpu {
    private static void common(Params q, float dt) {
       wind(q);
       i4("uAnchor", q.anchorX, q.anchorY, parts, stepIndex);
-      u4("uStep", dt, (float)(q.time % 1000.0), 9.81F, q.spacing);
+      u4("uStep", dt, (float)(q.time % 1000.0), Air.GRAVITY, q.spacing);
       u4("uFluid", q.viscosity, q.waterViscosity, q.tension, q.waterTension);
       u4("uKern", h(q), 1F / rest, q.solver == MPM ? 14F : 9F, 0F);
       int c = loc("uCarN");

@@ -43,7 +43,7 @@ local MASTER = { key = "enabled", label = "Optimizations enabled (master switch)
 -- (Config's GATED list) while the choices below stay saved for when it is on again. Both apply at once; the features
 -- that pick their shaders or window at start-up (NEXT_LAUNCH_ONLY) follow on the next launch.
 local ENHANCEMENTS_MASTER = { key = "enhancementsEnabled", label = "Enhancements enabled (master switch)", live = true,
-  restartKeys = { "hdr", "hdrAuto", "pixelLight", "voxelLight", "reflections", "carGlass", "mirrors", "sound3d" },
+  restartKeys = { "hdr", "hdrAuto", "pixelLight", "voxelLight", "reflections", "carGlass", "mirrors", "realHair", "sound3d" },
   tip = "Off = the picture is the stock game's: upscaling, sprite filtering, HDR output, ambient occlusion, sun shadows, reflections, car glass, the darkness floor, remembered places, colour grading, per-pixel lighting, god rays and foliage sway are all off, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply. HDR output, per-pixel lighting, reflections and car glass switch on the next launch." }
 local PROFILER_MASTER = { key = "profilerEnabled", label = "Profiler enabled (master switch)", live = true,
   tip = "Off = no performance overlay, no measuring and no frame log: the overlay's samplers never start and the toggle key only says the profiler is off, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply." }
@@ -59,6 +59,7 @@ CATS.restart = {
     catImageEnabled = { keys = { "hdr", "hdrAuto" }, later = "HDR output switches" },
     catLightEnabled = { keys = { "pixelLight", "voxelLight" }, later = "per-pixel and voxel lighting switch" },
     catReflEnabled = { keys = { "reflections", "carGlass", "mirrors" }, later = "reflections, car glass and mirrors switch" },
+    catCharacterEnabled = { keys = { "realHair" }, later = "realistic hair switches" },
     catSoundEnabled = { keys = { "sound3d" }, later = "3D sound switches" },
 }
 
@@ -3084,6 +3085,24 @@ local ENHANCEMENT_SECTIONS = {
         },
     },
     {
+        title = "Realistic hair (hair and beards as strands)",
+        entries = {
+            { key = "realHair", label = "Realistic hair",
+              tip = "Hair and beards are drawn as strips of single strands with soft ends and a sheen along the hair, in place of the game's smooth caps: on players, zombies and everyone else, on mannequins and the dead, on the character screens and in portraits. Every style of the game keeps its name, length and colour: hats, growing and cutting, dye and saves work as before. Braids, cornrows, glued spikes and a mod's own styles stay as they are. Not on macOS.",
+              why = {
+                  render = "The strips of a head are one draw like the game's hair, with 7 to 20 times its triangles, and the hair is drawn after the clothes.",
+                  gpu = "A head close up has about 2,500 triangles of hair instead of 130, farther out about 800.",
+                  vram = "About 6 MB for the strands' picture and 0.3 MB for every style on screen.",
+              } },
+            { key = "realHairPhysics", label = "Realistic hair: hair moves",
+              tip = "Long hair, ponytails and long beards swing, on players and zombies alike: they trail behind a runner, swing on when somebody stops or turns, hang down from a bent head and rest on the neck, the shoulders and the back. They move by the same rules as the liquid blood and rain: the same weight, the same wind with its gusts (none indoors, little behind a wall), the same drag of the air. Hair soaked by rain (with Liquid blood and rain: on bodies) is heavier, moves less in the wind, sticks together and drips from its tips. Short hair, buns, mohawks, spikes and greased hair stay as they are, and so does the hair of the dead. Off: all hair is stiff." },
+            { key = "realHairFarPct", label = "Realistic hair: up to this zoom (%)",
+              choices = { "60", "90", "125", "250" }, note = { ["250"] = "every zoom, default" },
+              tip = "Farther out than this the game's own hair is drawn. 250 is the farthest zoom: everyone keeps the strips at every zoom. At 100 % a head is about 20 pixels high. Lower it if a weak graphics card slows down in a horde.",
+              why = { gpu = "Farther out a horde has hundreds of heads on screen, each with about 800 triangles of strips instead of 130." } },
+        },
+    },
+    {
         title = "Occluded zombie outlines (the hidden parts of the zombies you see)", clip = "outlines",
         entries = {
             { key = "occludedZombieOutlines", label = "Outline the hidden parts of zombies you see",
@@ -3229,7 +3248,7 @@ local ENHANCEMENT_SECTIONS = {
               } },
             { key = "liquidWindPct", label = "Liquid blood and rain: wind (%)",
               choices = { "0", "50", "100", "150", "200" }, note = { ["100"] = "default" },
-              tip = "How strongly the wind moves the liquid: it carries drops and spray along, slants the rain, pushes thin blood over the ground and along walls, ripples the puddles and dries blood sooner. It is the grass's wind, with the same gusts; none indoors, little behind a wall. 0: no wind." },
+              tip = "How strongly the wind moves the liquid: it carries drops and spray along, slants the rain, pushes thin blood over the ground and along walls, ripples the puddles and dries blood sooner. It is the grass's wind, with the same gusts; none indoors, little behind a wall. Realistic hair moves in it too. 0: no wind." },
             { key = "liquidSolver", label = "Liquid blood: motion",
               choices = { "flip", "mpm", "pbf", "sph", "drops" }, note = { ["flip"] = "default" },
               tip = "How the blood's motion is worked out. flip: particles and a grid (the most liquid for its cost). mpm, pbf, sph: other methods, a little dearer, the strings and sheets tear differently. drops: every drop on its own (the cheapest)." },
@@ -3718,6 +3737,8 @@ local NEXT_LAUNCH_ONLY = { sound3d = true, sound3dOutput = true, sound3dEars = t
     reflections = true,
     -- car glass: the vehicle shaders are patched when the game loads them (only then); its strengths apply at once
     carGlass = true,
+    -- realistic hair: the character shader is patched when the game loads it (only then)
+    realHair = true,
     -- mirrors: mirror tiles leave the chunk pictures at start-up; the settings are read once
     mirrors = true, mirrorsWindows = true, mirrorsWallMirrors = true, mirrorsWindowPct = true, mirrorsModels = true, mirrorsGeometry = true, mirrorsViewLateralPct = true, mirrorsViewDropPct = true,
     mirrorsProps = true, mirrorsPropGlassPct = true,
@@ -4566,6 +4587,9 @@ local EFFECTS = {
     grassRealEdges = { gpu = 1 },
     foliageSwayTaps = { gpu = 1 },
     relief = { gpu = 1, vram = 2 },
+    realHair = { render = 1, gpu = 1, vram = 1 },
+    realHairPhysics = {},
+    realHairFarPct = { gpu = 1 },
     reliefTorchShadowSteps = { gpu = 2 },
     darknessFloorPct = { cpu = 1 },
     memoryTint = {},

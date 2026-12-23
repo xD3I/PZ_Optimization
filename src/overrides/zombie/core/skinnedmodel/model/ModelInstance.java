@@ -134,6 +134,8 @@ public class ModelInstance extends ReferencedObject {
    public int renderRefCount;
    private static final int INITIAL_SKIP_VALUE = Integer.MAX_VALUE;
    private int skipped = Integer.MAX_VALUE;
+   public pzopt.RealHair.Style pzoptHair; // pzopt: realHair, the hair cards of this hair / beard model (null: none, or not a hair)
+   public pzopt.HairPhysics.State pzoptHairState; // pzopt: realHairPhysics, how this hair hangs now (null: not simulated yet)
    public final Object lock = pzopt.Config.MODEL_LOCK_PER_INSTANCE ? new Object() : "ModelInstance Thread Lock"; // pzopt: modelLockPerInstance. Stock's lock is a string literal, i.e. one interned object shared by every model instance: harmless on one thread, but it serialised every frame worker's model update (animatorParallel); its only user is ModelSlot.Update, which locks the instance it updates
    public ModelScript modelScript;
    public String attachmentNameSelf;
@@ -189,6 +191,8 @@ public class ModelInstance extends ReferencedObject {
       this.skipped = Integer.MAX_VALUE;
       this.sub.clear();
       this.softwareMesh = null;
+      this.pzoptHair = null; // pzopt: realHair
+      this.pzoptHairState = null; // pzopt: realHairPhysics
       this.tex = null;
       if (this.textureInitializer != null) {
          this.textureInitializer.release();

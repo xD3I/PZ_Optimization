@@ -1462,6 +1462,7 @@ public final class DeadBodyAtlas {
          this.entry = entry;
          if (this.animatedModel == null) {
             this.animatedModel = new AnimatedModel();
+            this.animatedModel.pzoptHairLevel = pzopt.Config.REAL_HAIR_CORPSES ? 1 : 2; // pzopt: realHair, a body's kept picture
             this.animatedModel.setAnimate(false);
          }
 

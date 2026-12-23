@@ -963,7 +963,7 @@ public final class Liquid {
    private static final java.util.LinkedHashSet<Long> fits = new java.util.LinkedHashSet<>();
 
    /** 0 shut, 1 it stands open (a window: or it is broken), 2 a window's whole pane. */
-   private static int state(IsoObject o) {
+   static int state(IsoObject o) {
       if (o instanceof zombie.iso.objects.IsoDoor d) {
          return d.isOpen() ? 1 : 0;
       }
@@ -1520,32 +1520,13 @@ public final class Liquid {
       return Config.LIQUID_GROUND && groundShown;
    }
 
-   private static float windNow = -1F, windDir = 2F;
-   private static double gustU, gustV, windGone;
-
-   /**
-    * The wind for all of it: the climate's speed, the way the grass leans (the sign of the game's wind angle, as its own sprites and
-    * rain have it) and foliage sway's gusts at the place they are now; the same field runs here when the sway is off.
-    */
-   private static void wind(LiquidGpu.Params q, ClimateManager cm, float dt) {
-      float pct = Config.LIQUID_WIND_PCT / 100F, kph = cm == null ? 0F : cm.getWindspeedKph(), to = cm != null && cm.getWindAngleIntensity() < 0F ? -1F : 1F;
-      float u = Math.min(14F, kph / 3.6F * 0.4F) * pct; // (squares a second at head height: the climate's wind is the one over the roofs)
-      windNow = windNow < 0F ? u : windNow + (u - windNow) * Math.min(1F, dt * 0.5F);
-      windDir = windDir > 1F ? to : windDir + (to - windDir) * Math.min(1F, dt * 1.5F);
-      float v = 0.35F * Math.abs(windDir);
-      q.windX = windNow * (windDir + v) * 0.5F / 0.749F;
-      q.windY = windNow * (v - windDir) * 0.5F / 0.749F;
-      double speed = (1.5 + 7.5 * Math.max(0F, Math.min(1F, cm == null ? 0.2F : cm.getWindIntensity()))) / 8.0;
-      q.gust[2] = (float)(-to * speed);
-      q.gust[3] = (float)(-0.35 * speed);
-      if (!Sway.gusts(q.gust)) {
-         gustU = (gustU + q.gust[2] * dt + 32.0) % 32.0;
-         gustV = (gustV + q.gust[3] * dt + 32.0) % 32.0;
-         q.gust[0] = (float)gustU;
-         q.gust[1] = (float)gustV;
-      }
-      windGone = (windGone + windNow * windDir * dt) % 65536.0;
-      q.windGone = (float)windGone;
+   /** The wind for all of it (pzopt.Air: the hair hangs in the same one). */
+   private static void wind(LiquidGpu.Params q) {
+      q.windX = Air.windX;
+      q.windY = Air.windY;
+      q.airTime = Air.time;
+      System.arraycopy(Air.gust, 0, q.gust, 0, 4);
+      q.windGone = (float)Air.windGone;
    }
 
    private static long[] poolBits = new long[0];
@@ -1785,6 +1766,9 @@ public final class Liquid {
       if (playerIndex != 0) {
          return; // (the frame's liquid was made with the first player's view)
       }
+      if (Overrides.enabled()) {
+         Air.frame();
+      }
       first = null;
       if (holding && !on()) {
          release(true);
@@ -1905,7 +1889,7 @@ public final class Liquid {
          q.rainZ = winZ;
          q.open = opened;
          q.rainTop = (winZ + 3.4F) * LEVEL;
-         wind(q, cm, dt);
+         wind(q);
          q.rainHalf = Math.min(64F, q.rainHalf + 0.3F * (float)Math.hypot(q.windX, q.windY)); // (what lands beside the picture crosses it slanting)
          q.snowfall = cm != null && cm.getPrecipitationIsSnow() ? rain * 0.03F * Config.LIQUID_WASH_PCT / 100F : 0F; // (a stain is covered in about a minute of heavy snow)
          q.filmStep = filmFor > 0F || q.rain + q.snowfall > 0F;

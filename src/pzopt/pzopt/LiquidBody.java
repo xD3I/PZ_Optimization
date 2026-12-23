@@ -627,7 +627,7 @@ public final class LiquidBody {
             px += vx * 0.02F;
             py += vy * 0.02F;
             pz += vz * 0.02F;
-            vz -= 9.81F * 0.02F;
+            vz -= Air.GRAVITY * 0.02F;
             if (pz < 0F || land(n, px, py, l, pz, 0F, 0.03F + 0.06F * RNG.f() * RNG.f(), (0.35F + 0.6F * RNG.f()) * amount)) {
                break;
             }
@@ -777,6 +777,9 @@ public final class LiquidBody {
          if (s.bone[i] == idx[2]) {
             from = 2;
          }
+      }
+      if (!blood && RNG.f() < 0.3F && HairPhysics.tip(c, RNG.f(), PT)) { // (into joint 0's place) long wet hair drips from its tips
+         from = 0;
       }
       if (Float.isNaN(PT[from * 3]) || PT[from * 3 + 2] < 0.3F) {
          return; // it lies on the ground: nothing falls, and nothing piles up in one spot

@@ -215,6 +215,7 @@ public final class ModelSlotRenderData extends GenericDrawer {
 
       this.initModelInst(modelSlot.sub, slotInstData);
       if (slotInstData != null) pzopt.LimbDraw.slot(this.modelData); // pzopt: ragdollLimbs, the wounds and flying limbs
+      if (pzopt.RealHair.BOOT) pzopt.RealHair.slot(this.modelData, -1, playerIndex); // pzopt: realHair, each hair's cards for this zoom
       if (Core.debug) {
          this.debugRenderData = ModelSlotDebugRenderData.alloc();
          this.debugRenderData.initModel(this);
@@ -259,6 +260,7 @@ public final class ModelSlotRenderData extends GenericDrawer {
             this.readyModelData.add(data);
          }
          pzopt.LimbDraw.slot(this.readyModelData); // pzopt: ragdollLimbs
+         if (pzopt.RealHair.BOOT) pzopt.RealHair.slot(this.readyModelData, -1, playerIndex); // pzopt: realHair
       }
 
       if (this.object instanceof BaseVehicle vehicle) {

@@ -461,6 +461,9 @@ public final class Model extends Asset {
             ProfileArea mvp = GameProfiler.getInstance().profile("Mesh.Draw.Call");
 
             try {
+               if (instData.pzoptHair != null && effect != null) { // pzopt: realHair, the cards in place of the mesh
+                  pzopt.RealHair.draw(instData.pzoptHair, effect); // pzopt
+               } else // pzopt
                if (!pzopt.OccludedOutline.drawMesh(this.mesh, effect)) { // pzopt: occluded outlines, a character's stencil codes (its stock draw plus the hidden part)
                   this.mesh.Draw(effect);
                } // pzopt
@@ -499,7 +502,12 @@ public final class Model extends Asset {
                }
 
                if (instData.pzoptPiece != 0) instData.tex = pzopt.LimbDraw.texture(instData.pzoptPiece, instData.tex); // pzopt: ragdollLimbs, a wound has its own texture
+               boolean pzoptHair = instData.pzoptHair != null && !this.effect.isInstanced(); // pzopt: realHair, this hair as cards
+               if (pzoptHair) instData.tex = pzopt.RealHair.texture(); // pzopt
+               else instData.pzoptHair = null; // pzopt
                ModelScript modelScript = instData.modelInstance.modelScript;
+               if (pzoptHair) GL11.glDisable(2884); // pzopt: realHair, a card has two sides
+               else // pzopt
                if (modelScript == null || modelScript.cullFace == -1) {
                   GL11.glEnable(2884);
                   GL11.glCullFace(1028);
@@ -999,6 +1007,9 @@ public final class Model extends Asset {
             ProfileArea mvp = GameProfiler.getInstance().profile("Mesh.Draw.Call"); // pzopt
 
             try { // pzopt
+               if (instData.pzoptHair != null && effect != null) { // pzopt: realHair, the cards in place of the mesh
+                  pzopt.RealHair.draw(instData.pzoptHair, effect); // pzopt
+               } else // pzopt
                if (!pzopt.OccludedOutline.drawMesh(this.mesh, effect)) { // pzopt: occluded outlines, a character's stencil codes (its stock draw plus the hidden part)
                   this.mesh.Draw(effect); // pzopt
                } // pzopt

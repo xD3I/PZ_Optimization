@@ -1018,6 +1018,10 @@ local function onMainMenuEnter()
         appendFlag("consumed=1")
         return
     end
+    if flags.hair_creation and flags.hair_creation ~= "" then   -- pzopt_harness_hair.lua drives the character creation screen and quits
+        appendFlag("consumed=1")
+        return
+    end
     if flags.spawn_select and flags.spawn_select ~= "" then
         if spawnCheck == nil then
             appendFlag("consumed=1")

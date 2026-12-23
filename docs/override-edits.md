@@ -11609,3 +11609,35 @@ packed), `LiquidBodySave`. None of the game's own save files change: a save open
 - `IsoDeadBody.pzoptOutfit()`: reads the private `persistentOutfitId`, by which a corpse of a save is found again.
 - The splats held back by `Liquid.hold` / `holdWall` are known by their `worldAge` (the game saves it exactly) and stay held as long as
   the liquid there does; they are drawn while their chunk is more than about 28 squares away.
+
+## Realistic hair (2026-12-22, `realHair`, off by default): `pzopt.RealHair` and seven overrides
+
+The game's hair and beard styles drawn as strips of strands made offline from the game's own hair models (`harness/realhair`,
+mesh-2-hair). A hair keeps its vanilla `ModelInstance` (model, tint, palette, name); only the vertex buffer, the texture and the
+culling are swapped where the draw is made. `RealHair.BOOT` is a static final: with the key off at launch every hook is a constant false.
+
+- `PopTemplateManager.addHeadHairItem`: the new hair / beard instance remembers its style's cards (`ModelInstance.pzoptHair`), looked up by model name.
+- `ModelInstance`: that field, cleared in `reset()` (the instances are pooled).
+- `AnimatedModel`: `AnimatedModelInstanceRenderData.pzoptHair` (the vertex buffer to draw for this frame, cleared in `initModel`) and `pzoptHairLevel`
+  (0 = full, the UI's avatars; 1 = lighter, 2 = the game's mesh). `initRenderData` picks the buffers at its end and moves the hair to the end of the list;
+  its own `addHeadHairItem` (portraits, the character screen, dead bodies' pictures) tags the instance as `PopTemplateManager`'s does;
+  `DrawChar` switches culling off for a hair with cards, `DrawCharSingular` binds the strand texture, sets the shader's hair branch and draws the cards.
+- `ModelSlotRenderData.initModel`: the same choice for a character in the world, by the player's zoom (`realHairNearPct`, `realHairFarPct`), for both of its lists.
+- `ModelInstance.pzoptHairState` (`realHairPhysics`, on with `realHair`, live): how the hair on this head hangs now, cleared in `reset()`. `RealHair.slot0` hands the hair's draw data to
+  `pzopt.HairPhysics.apply`, which moves the locks a frame further and writes their joints into free slots of that draw's own `matrixPalette` (`MatrixPalette[60]`: the skeleton uses about 45,
+  slots a hair or a capsule uses are left alone). No shader knows of it; the plain draw and the horde batch both take the palette as it is. `tests/pzopt/HairPhysicsTest`.
+- `pzopt.Air`: the clock, gravity, wind (gusts, eddies, shelter) and drag that `pzopt.Liquid` had to itself (its shader half is `LiquidGlsl.WIND`); the hair takes them from there, each lock as a 2 mm drop.
+  A body's soak (`pzopt.LiquidBody`) makes its hair heavy and slow; a third of its water drops fall from the tips of long hair.
+- `Model.DrawChar` / `DrawSolid` (the split and the stock form): culling off, the strand texture and the cards in place of the mesh; an instanced effect keeps the mesh.
+- `DeadBodyAtlas`: a body's kept picture uses the lighter cards with a cut edge (`realHairCorpses`), as the picture is kept with alpha.
+- `ShaderUnit`: `RealHair.patchShader` is the outermost of the model programs' patches: `basicEffect` and the horde batch's copies get the hair branch, compiled in only
+  with the key on at launch; a program that has changed shape stays as it was and its hair stays the game's.
+- `pzopt.HordeBatch`: a hair's record carries 1 in `ibase.z`, its own buffer, texture and no culling. `pzopt.OccludedOutline.drawVb`: the stencil draw for a buffer that is not the model's.
+
+From the world's closest zoom outwards the shader takes the light and dark of a lock from a small map per style (`strands.bin`'s lower half, made by `harness/realhair/lockmap.py` from
+the game's own hair picture), looked up by the rest-pose position, so that all strips at a place agree; the texture coordinates' whole parts carry the style's number.
+No highlight, less contrast between single strands and nearly cut edges there: those were what read as felt and stray bright pixels.
+Every style is strips for everybody (players, zombies, mannequins, the dead) at every zoom since 2026-12-23 (`realHairFarPct` 250; until then 72 of the 80 styles had a nearer limit of their own
+in the pack, whose byte is free now). Cost with 230 heads of strips on screen (400 zombies, zoom 1): +4 .. +12 +- 11 us a frame; 1,000 zombies at zoom 2.5: not measurable.
+
+A style whose vanilla `.x` has another CRC than the one the cards were made from (a mod's model, or a game update) keeps the game's mesh.
