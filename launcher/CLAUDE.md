@@ -174,6 +174,10 @@ key is). A setting added to the game's menu is here the moment that build is ins
   is left, before an install and when it does not answer for 10 s; it starts again when a file of the menu or `pzopt-installed.txt` changes. What the game saves meanwhile is read again.
 - It runs the game folder's code outside the sandbox. That folder is read only for a sandboxed game; nothing of `Zomboid/` is run, only read as text.
 - Left out: what acts on a running game (show the overlay now, record). Shown, but done in the game: benchmark runs, the check of Java mods, the DLSS files.
+- Its controls are those of Crossbar's Quick Settings (`segmented`, `segments`, `slider` in its `crossbar.c`), one column at the right edge, 28 px high, the ring bright on the row
+  that is chosen or under the pointer: OFF | ON; names in one box while they fit, else a list; **an amount (three or more choices that are all numbers) is a slider** with its
+  value beside it, white while it is dragged. It stops at the menu's own values, evenly spaced, and saves when let go. Arrow keys: up / down the row, left / right its
+  control, Enter flips a switch. `--drag x,y` holds the last `--click` and moves it, `--keys down,left,enter` presses keys after the clicks.
 - `--no-games` (tests): as if no game runs. `PZ_MENU_GAME=<folder>` points `test.sh` at another game than the shared install (peers reinstall that one all the time): the files of a
   release zip beside links to `projectzomboid.jar`, `jre64`, `stdlib.lua`, `stdlib.lbc`.
 

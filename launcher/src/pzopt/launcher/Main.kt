@@ -36,6 +36,8 @@ fun main(argv: Array<String>) {
     var backups: File? = null
     var state: File? = null
     var type = ""
+    var keys = emptyList<String>()
+    var drag: Pair<Float, Float>? = null
     var alone = false
     var smoke = 0.0
     var i = 0
@@ -51,6 +53,8 @@ fun main(argv: Array<String>) {
             "--backups" -> backups = File(argv[++i])   // where save backups go (tests: a scratch folder)
             "--state" -> state = File(argv[++i])
             "--type" -> type = argv[++i]
+            "--keys" -> keys = argv[++i].split(',')    // up, down, left, right, enter, one after another after the clicks
+            "--drag" -> argv[++i].split(',').let { drag = it[0].toFloat() to it[1].toFloat() }   // the last click is held and moved here
             "--no-games" -> alone = true               // as if no game runs (tests: a scratch game and home folder)
             "--smoke" -> smoke = argv[++i].toDouble()   // hidden window, real loop, quit after N s
             else -> { System.err.println("unknown arg: ${argv[i]}"); exitProcess(2) }
@@ -135,13 +139,16 @@ fun main(argv: Array<String>) {
         while (!offline && model.latestState == "checking" && System.nanoTime() < deadline) Thread.sleep(50)
         var time = 0f
         val lastClick = 100 + 12 * maxOf(0, clicks.size - 1)
-        repeat(lastClick + 50) { f ->
+        repeat(lastClick + 50 + 6 * keys.size) { f ->
             for ((k, c) in clicks.withIndex()) {
                 val at = 100 + 12 * k
                 if (f == at) { ui.mx = c.first; ui.my = c.second; ui.pressed = true; ui.down = true }
-                if (f == at + 2) { ui.released = true; ui.down = false }
+                if (f == at + 2) if (drag != null && k == clicks.size - 1) { ui.mx = drag!!.first; ui.my = drag!!.second } else { ui.released = true; ui.down = false }
             }
             if (clicks.isNotEmpty() && f == lastClick + 4) mouse?.let { ui.mx = it.first; ui.my = it.second }   // --mouse = where the pointer goes after the clicks
+            keys.getOrNull((f - lastClick - 8) / 6)?.takeIf { f >= lastClick + 8 && (f - lastClick - 8) % 6 == 0 }?.let {
+                when (it) { "up" -> ui.stepY = -1; "down" -> ui.stepY = 1; "left" -> ui.stepX = -1; "right" -> ui.stepX = 1; "enter" -> ui.enter = true }
+            }
             if (f == lastClick + 6) ui.typed.append(type)
             if (f == lastClick + 10) while (model.verifying) Thread.sleep(20)   // let a clicked Verify finish
             if (f > 90) while (model.menu.busy) Thread.sleep(5)
@@ -182,6 +189,12 @@ fun main(argv: Array<String>) {
         if (action == GLFW_PRESS && key == GLFW_KEY_ESCAPE) ui.escape = true
         if (action == GLFW_PRESS && (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)) ui.enter = true
         if (action != GLFW_RELEASE && key == GLFW_KEY_BACKSPACE) ui.backspace++
+        if (action != GLFW_RELEASE) when (key) {
+            GLFW_KEY_LEFT -> ui.stepX--
+            GLFW_KEY_RIGHT -> ui.stepX++
+            GLFW_KEY_UP -> ui.stepY--
+            GLFW_KEY_DOWN -> ui.stepY++
+        }
         if (action != GLFW_RELEASE && key == GLFW_KEY_V && mods and (GLFW_MOD_CONTROL or GLFW_MOD_SUPER) != 0)
             glfwGetClipboardString(win)?.lineSequence()?.firstOrNull()?.filter { it.code in 32..126 }?.let { ui.typed.append(it) }
         if (action != GLFW_RELEASE && key == GLFW_KEY_TAB && mods and GLFW_MOD_CONTROL != 0)

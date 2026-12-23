@@ -47,11 +47,8 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         val at = tabs.first { it.id == tab }
 
         var y = tabRow(tabs, x0, top - 12f, w)
-        y = presetRow(x0, y + 14f, w)
-
         if (!open && !ui.modal) typing()
-        field(x0, y, w, 34f, query, "SEARCH EVERY SETTING")
-        y += 34f
+        y = bar(x0, y + 14f, w)
         when {
             query.isNotBlank() -> menu.open("search", query)
             else -> menu.open(sub ?: tab)
@@ -60,12 +57,13 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         y = lead(at, x0, y, w)
 
         val page = menu.page ?: return
-        val cardH = 212f
+        val cardH = 178f
         val bottom = h - 36f - cardH - 24f
         val toc = if (page.id == tab && w >= 760f && page.rows.count { it.kind == "cat" } > 1) 172f else 0f
         if (toc > 0f) contents(page, x0, y, toc - 22f, bottom)
         list(page, x0 + toc, y, w - toc, bottom)
         menu.card?.let { card(it, page, x0, h - 36f - cardH, w, cardH) }
+        if (drag != null && !ui.down) drag = null
     }
 
     private fun absent(): Pair<String, String>? = when (model.state) {
@@ -97,15 +95,17 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         return y + hh
     }
 
-    private fun presetRow(x0: Float, y: Float, w: Float): Float {
+    /** The search, the preset in force and what can be done with the settings as a whole. */
+    private fun bar(x0: Float, y: Float, w: Float): Float {
         val hh = 34f
-        val cy = y + hh / 2f
-        t.draw(s.fCap, "PRESET", x0, cy + s.fCap.cap / 2f, Theme.caption)
-        val bw = 88f; val gap = 8f
-        val fx = x0 + 76f
-        val fw = w - 76f - 3 * (bw + gap)
-        if (dropField("cfgpreset", fx, y, fw, hh, menu.presetName ?: "Your own settings", true)) {
-            drop = Drop(fx, y, w - 76f, hh, menu.presets.map { p -> Item(p.head, p.label ?: "", p.note, p.current, p.danger, if (p.pick) ({ menu.pick(p) }) else null) })
+        val bw = 78f; val gap = 8f
+        val sw = (w * 0.34f).coerceAtLeast(190f)
+        field(x0, y, sw, hh, query, "SEARCH")
+        val fx = x0 + sw + gap
+        val fw = w - sw - gap - 3 * (bw + gap)
+        if (dropField("cfgpreset", fx, y, fw, hh, menu.presetName ?: "Your own settings", true, label = if (fw > 230f) "PRESET" else null)) {
+            val lw = maxOf(fw, 640f)
+            drop = Drop(minOf(fx, x0 + w - lw), y, lw, hh, menu.presets.map { p -> Item(p.head, p.label ?: "", p.note, p.current, p.danger, if (p.pick) ({ menu.pick(p) }) else null) })
         }
         var x = fx + fw + gap
         if (s.button("cfgsave", x, y, bw, hh, "SAVE…", font = s.fCap)) menu.save()
@@ -117,7 +117,7 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
             if (text.lines().none { '=' in it }) { note = "Nothing to import: copy exported settings first, here or on another PC."; noteAt = time }
             else { question = Question("Import the settings in the clipboard? What they do not name goes back to the default.") { yes -> if (yes) menu.import(text) }; ui.set("cfgask.open", 0f) }
         }
-        return y + hh + 10f
+        return y + hh
     }
 
     /** One line over the list: the answer to the last action, else what the tab is about; at its end what the launcher can add. */
@@ -138,13 +138,14 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         }
         val fresh = note?.takeIf { time - noteAt < 8f }
         if (fresh != null) ui.animating = true
-        val text = fresh ?: problem?.let { "The game is running. Quit it first: it would write its own settings over these." } ?: when {
+        val moving = drag?.means?.takeIf { it.isNotEmpty() }
+        val text = moving ?: fresh ?: problem?.let { "The game is running. Quit it first: it would write its own settings over these." } ?: when {
             query.isNotBlank() -> ""
             sub != null -> page?.takeIf { it.id == sub }?.head ?: ""
             at.id == "bench" -> "Runs restart the game for every pass: start one there, under ${at.label}."
             else -> at.note ?: if (page?.rows?.any { it.id.startsWith("problems/") } == true) "Click one for the settings that help." else ""
         }
-        t.draw(s.fDesc, t.fit(s.fDesc, text, w - right - 10f), x0, y, if (fresh != null || problem != null) Theme.white else Theme.dim)
+        t.draw(s.fDesc, t.fit(s.fDesc, text, w - right - 10f), x0, y, if (moving != null || fresh != null || problem != null) Theme.white else Theme.dim)
         return y + 16f
     }
 
@@ -179,12 +180,14 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         val rows = page.rows
         val fit = ((bottom - top) / ROW).toInt().coerceAtLeast(1)
         val most = maxOf(0, rows.size - fit)
+        if (shown !== page) { shown = page; sent = null }      // the answer to a change is here
         goal?.let { (node, key) ->
             if (page.id != node.substringBefore('/')) return@let
             goal = null
             val i = rows.indexOfFirst { key != null && it.key == key }.takeIf { it >= 0 } ?: rows.indexOfFirst { it.anchor == node }
             if (i >= 0) { scrolls[page.id] = if (key != null) i - fit / 3 else i; menu.select(rows[i]) }
         }
+        if (!open && !ui.modal) keys(page, fit)
         var first = scrolls[page.id] ?: 0
         if (ui.wheel != 0f && !ui.modal && ui.hit(x, top, w, fit * ROW)) first -= steps() * 2
         first = first.coerceIn(0, most)
@@ -198,6 +201,92 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         }
     }
 
+    /** Up / down choose a row, left / right move its control, Enter flips a switch. */
+    private fun keys(page: Menu.Page, fit: Int) {
+        val rows = page.rows
+        val at = rows.indexOfFirst { it.id == menu.card?.id }
+        if (ui.stepY != 0) {
+            var i = at
+            do i += ui.stepY.coerceIn(-1, 1) while (i in rows.indices && (rows[i].kind == "section" || rows[i].kind == "note"))
+            if (i in rows.indices) {
+                menu.select(rows[i])
+                val first = scrolls[page.id] ?: 0
+                scrolls[page.id] = first.coerceIn(minOf(i, maxOf(0, i - fit + 1)), i)
+            }
+            return
+        }
+        val r = rows.getOrNull(at)?.takeIf { !it.pinned } ?: return
+        if (r.switch) {
+            if (ui.enter || (ui.stepX > 0 && !r.on) || (ui.stepX < 0 && r.on)) menu.act(r, "toggle")
+        } else if (ui.stepX != 0 && r.choices.isNotEmpty()) {
+            val order = scale(r) ?: r.choices.indices.toList()
+            val now = order.indexOf(chosen(r))
+            set(r, order[(now + ui.stepX).coerceIn(order.indices)])
+        }
+    }
+
+    // --- the controls: Crossbar's (its Quick Settings), all at the right edge -------------------------------------------
+
+    private class Drag(val id: String, var at: Int) { var means = "" }      // [means]: the menu's words for the value under the pointer
+    private var drag: Drag? = null
+    private var sent: Pair<String, Int>? = null      // a choice on its way to the menu, already shown
+    private var shown: Menu.Page? = null
+
+    private fun chosen(r: Menu.Row) = sent?.takeIf { it.first == r.id }?.second ?: r.choices.indexOfFirst { it.current }
+    private fun set(r: Menu.Row, i: Int) {
+        if (i == chosen(r)) return
+        if (model.optionsProblem() == null) sent = r.id to i
+        menu.act(r, "pick", (i + 1).toString())
+    }
+
+    /** The choices of an amount from the smallest to the largest: such a setting gets a slider. Null: they are names. */
+    private fun scale(r: Menu.Row): List<Int>? {
+        if (r.choices.size < 3) return null
+        val n = r.choices.map { AMOUNT.matchEntire(it.label)?.groupValues?.get(1)?.toDouble() ?: return null }
+        return n.indices.sortedBy { n[it] }.takeIf { n.toSet().size == n.size }
+    }
+
+    /** Named choices in one box, the chosen one raised; returns the one pressed or [at]. */
+    private fun segments(id: String, right: Float, cy: Float, labels: List<String>, at: Int, lit: Boolean, enabled: Boolean): Int {
+        val cells = labels.map(::cell)
+        var x = right - cells.sum()
+        val x0 = x; val y = cy - CTL / 2f
+        val line = if (lit && enabled) Theme.caption else Theme.rule
+        var out = at
+        for ((i, l) in labels.withIndex()) {
+            val (hov, click) = ui.interact("$id$i", x, cy - ROW / 2f, cells[i], ROW, enabled)
+            if (click) out = if (labels.size == 2) 1 - at else i
+            if (i == at) g.rect(x, y, cells[i], CTL, if (enabled) CHOSEN else Theme.raised)
+            if (i > 0) g.rect(x, y, 1f, CTL, line)
+            t.center(s.fDesc, l, x + cells[i] / 2f, cy + s.fDesc.cap / 2f, if (!enabled) Theme.rule.mix(Theme.dim, 0.5f) else if (i == at) Theme.white else Theme.dim.mix(Theme.white, hov))
+            x += cells[i]
+        }
+        g.ring(x0, y, right - x0, CTL, line, 0f, 1f)
+        return out
+    }
+    private fun cell(label: String) = maxOf(40f, t.width(s.fDesc, label) + 24f)
+
+    /** A hairline box filled up to the value, the value beside it; white while it is dragged. It stops at the menu's own values and is saved when let go. */
+    private fun slider(id: String, right: Float, cy: Float, r: Menu.Row, order: List<Int>, lit: Boolean) {
+        val x = right - VALUE - SLIDER; val y = cy - CTL / 2f; val inset = 4f
+        val span = SLIDER - 2 * inset
+        val (hov, _) = ui.interact(id, x - 8f, cy - ROW / 2f, SLIDER + 16f, ROW, !r.pinned)
+        fun under() = Math.round(((ui.mx - x - inset) / span).coerceIn(0f, 1f) * (order.size - 1))
+        if (ui.pressed && !r.pinned && !ui.modal && ui.hit(x - 8f, cy - ROW / 2f, SLIDER + 16f, ROW)) { drag = Drag(id, under()); menu.select(r) }
+        val d = drag?.takeIf { it.id == id }
+        if (d != null) {
+            if (ui.down || ui.released) d.at = under()
+            d.means = r.choices[order[d.at]].let { c -> "${r.label}: ${c.label}" + (c.note?.let { " $it" } ?: "") }
+            if (ui.released) { drag = null; set(r, order[d.at]) }
+        }
+        val at = d?.at ?: order.indexOf(chosen(r))
+        val part = ui.ease("$id.f", if (at < 0) 0f else at / (order.size - 1f), 30f)
+        val ink = if (r.pinned) Theme.rule else if (d != null) Theme.white else if (lit || hov > 0.5f) Theme.caption else Theme.dim
+        g.rect(x + inset, y + inset, maxOf(1f, span * part), CTL - 2 * inset, ink)
+        g.ring(x, y, SLIDER, CTL, if (r.pinned) Theme.rule else if (d != null) Theme.white else if (lit) Theme.caption else Theme.rule.mix(Theme.caption, hov), 0f, 1f)
+        t.right(s.fDesc, if (at < 0) r.value ?: "" else r.choices[order[at]].label, right, cy + s.fDesc.cap / 2f, if (r.pinned) Theme.dim else Theme.white)
+    }
+
     private fun row(r: Menu.Row, x: Float, y: Float, w: Float) {
         val cy = y + ROW / 2f
         val id = "cfg${r.id}"
@@ -209,68 +298,72 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         val sel = r.id == menu.card?.id
         val (hov, click) = ui.interact(id, x, y, w, ROW)      // the controls below are drawn later and take their own presses
         if (sel) g.rect(x, y, w, ROW, Theme.raised) else if (hov > 0.01f) g.rect(x, y, w, ROW, Theme.raised.a(0.6f * hov))
-        var taken = false                                      // a control of the row was pressed: the row itself is not
+        val lit = sel || hov > 0.5f
         val head = r.kind == "cat" || r.kind == "master"
-        var lx = x + 6f + r.depth * 20f
+        val right = x1 - 12f
+        var rx = right                                         // the left end of what is at the right
 
+        val order = if (r.choices.isEmpty()) null else scale(r)
+        when {
+            r.switch -> {
+                rx -= cell("OFF") + cell("ON")
+                if (segments("$id.on", right, cy, OFF_ON, if (r.on) 1 else 0, lit, !r.pinned) != (if (r.on) 1 else 0)) { menu.select(r); menu.act(r, "toggle") }
+            }
+            order != null -> { rx -= VALUE + SLIDER; slider("$id.v", right, cy, r, order, lit) }
+            r.choices.isNotEmpty() -> {
+                val names = r.choices.map { it.label.uppercase() }
+                val wide = names.sumOf { cell(it).toDouble() }.toFloat()
+                if (wide <= SLIDER + VALUE + 60f) {
+                    rx -= wide
+                    val at = chosen(r)
+                    val to = segments("$id.v", right, cy, names, at, lit, !r.pinned)
+                    if (to != at) { menu.select(r); set(r, to) }
+                } else {
+                    rx -= SLIDER + VALUE
+                    if (dropField("$id.v", rx, cy - CTL / 2f, SLIDER + VALUE, CTL, (r.choices.getOrNull(chosen(r))?.label ?: r.value ?: "").uppercase(), !r.pinned, s.fDesc, lit)) {
+                        menu.select(r)
+                        drop = Drop(right - 340f, cy - CTL / 2f, 340f, CTL, r.choices.mapIndexed { i, c -> Item(null, c.label, c.note, c.current, false) { set(r, i) } })
+                    }
+                }
+            }
+            r.colour != null -> {
+                rx -= 40f
+                r.colour.toIntOrNull(16)?.let { g.rect(rx + 4f, cy - CTL / 2f + 4f, 32f, CTL - 8f, Col.hex(it)) }
+                g.ring(rx, cy - CTL / 2f, 40f, CTL, if (lit) Theme.caption else Theme.rule, 0f, 1f)
+            }
+        }
+        val control = rx
+        if (rx < right) rx -= 16f
+        if (r.kind == "setting") { if (r.changed) g.rect(rx - 1f, cy - 2.5f, 5f, 5f, Theme.white); rx -= 10f }      // not the default
+        (r.count ?: r.value?.takeIf { rx > right - 20f })?.let { rx -= t.width(s.fDesc, it); t.draw(s.fDesc, it, rx, cy + s.fDesc.cap / 2f, if (r.changed) Theme.white else Theme.dim); rx -= 16f }
+        var link = false
+        if (r.link != null && (lit || r.link.startsWith("Go"))) {
+            val label = if (r.link.startsWith("Go")) r.link.uppercase() else "RESET"
+            if (s.secondary("$id.link", rx, cy, label)) { menu.act(r, "link"); link = true }
+            link = link || ui.hit(rx - t.width(s.fCap, label) - 10f, y, t.width(s.fCap, label) + 14f, ROW)
+            rx -= t.width(s.fCap, label) + 20f
+        }
+
+        var lx = x + 10f + r.depth * 20f
+        var fold = false
         if (r.kids || r.kind == "group") {
-            t.center(s.fCap, if (if (r.kind == "group") r.open else !r.folded) "−" else "+", lx + 5f, cy + s.fCap.cap / 2f, Theme.dim.mix(Theme.white, hov))
-            if (r.kids && ui.interact("$id.fold", lx - 6f, y, 22f, ROW).second) { menu.act(r, "fold"); taken = true }
+            t.center(s.fCap, if (if (r.kind == "group") r.open else !r.folded) "−" else "+", lx + 4f, cy + s.fCap.cap / 2f, Theme.dim.mix(Theme.white, hov))
+            if (r.kids) { fold = ui.hit(lx - 8f, y, 24f, ROW); if (ui.interact("$id.fold", lx - 8f, y, 24f, ROW).second) menu.act(r, "fold") }
         }
-        if (!head) lx += 18f
-        if (r.switch) {
-            val on = s.switch("$id.on", lx, cy - 11f, r.on, !r.pinned)
-            if (on != r.on) { menu.act(r, "toggle"); taken = true }
-            if (ui.hit(lx, cy - 16f, Screen.TOGGLE, 32f)) taken = true
-            lx += Screen.TOGGLE + 12f
-        }
-
-        // the right end: a value among few in a box, among many in a list; a heading's count and reset
-        var rx = x1 - 6f
-        if (r.choices.isNotEmpty()) {
-            val names = r.choices.map { it.label }
-            val at = r.choices.indexOfFirst { it.current }
-            val cell = names.maxOf { t.width(s.fDesc, it) } + 16f
-            if (names.size in 2..4 && cell * names.size <= 236f) {
-                val cw = maxOf(cell, 44f) * names.size
-                rx -= cw
-                val to = s.choice("$id.v", rx, cy - 11f, cw, 22f, names, at, s.fDesc, !r.pinned)
-                if (to != at) menu.act(r, "pick", (to + 1).toString())
-            } else {
-                rx -= 150f
-                if (dropField("$id.v", rx, cy - 12f, 150f, 24f, r.value ?: "", !r.pinned, s.fDesc))
-                    drop = Drop(rx - 170f, cy - 12f, 320f, 24f, r.choices.mapIndexed { i, c -> Item(null, c.label, c.note, c.current, false) { menu.act(r, "pick", (i + 1).toString()) } })
-            }
-            if (ui.hit(rx, cy - 16f, x1 - rx, 32f)) taken = true
-        } else if (r.colour != null) {
-            rx -= 26f
-            r.colour.toIntOrNull(16)?.let { g.rect(rx, cy - 8f, 26f, 16f, Col.hex(it)) }
-            g.ring(rx, cy - 8f, 26f, 16f, Theme.caption, 0f, 1f)
-        } else {
-            if (r.link != null && (hov > 0.01f || sel) && !r.link.startsWith("Go")) {
-                if (s.secondary("$id.link", rx + 4f, cy, "RESET")) { menu.act(r, "link"); taken = true }
-                rx -= t.width(s.fCap, "RESET") + 24f
-            } else if (r.link != null && r.link.startsWith("Go")) {
-                if (s.secondary("$id.link", rx + 4f, cy, r.link.uppercase())) { menu.act(r, "link"); taken = true }
-                rx -= t.width(s.fCap, r.link.uppercase()) + 24f
-            }
-            (r.count ?: r.value)?.let { rx -= t.width(s.fDesc, it) + 6f; t.draw(s.fDesc, it, rx, cy + s.fDesc.cap / 2f, if (r.changed) Theme.white else Theme.dim) }
-        }
-
+        if (!head) lx += 20f
         val f = if (head) s.fName else if (r.kind == "group") s.fCap else s.fLog
         val col = when {
             r.dim -> Theme.dim
             head || sel -> Theme.white
             r.kind == "group" -> Theme.caption
-            r.switch && !r.on -> Theme.grey
-            else -> Theme.caption
+            else -> Theme.grey
         }.mix(Theme.white, hov)
-        val name = t.fit(f, r.label, rx - lx - 22f)
-        val adv = t.draw(f, name, lx, cy + f.cap / 2f, col)
-        if (r.changed && r.kind == "setting") g.rect(lx + adv + 8f, cy - 2.5f, 5f, 5f, Theme.white)      // not the default
+        val name = if (r.kind == "group") r.label.uppercase() else r.label
+        val lines = s.wrap(f, name, rx - lx - 6f).let { if (it.size > 2) listOf(it[0], t.fit(f, it.drop(1).joinToString(" "), rx - lx - 6f)) else it }
+        for ((k, l) in lines.withIndex()) t.draw(f, l, lx, cy + f.cap / 2f + (k - (lines.size - 1) / 2f) * 16f, col)
         g.rect(x, y + ROW - 1f, w, 1f, if (head) Theme.rule else Theme.rowLine)
 
-        if (!click || taken) return
+        if (!click || fold || link || (control < right && ui.mx >= control - 8f)) return      // a control was pressed, not the row
         when {
             r.kind == "group" -> menu.act(r, "fold")
             r.id.startsWith("problems/") -> { sub = r.id; scrolls.remove(r.id) }
@@ -432,13 +525,14 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
     // --- parts --------------------------------------------------------------------------------------------------------
 
     /** A closed list: its value and a chevron; true when pressed. */
-    private fun dropField(id: String, x: Float, y: Float, w: Float, h: Float, value: String, enabled: Boolean, font: Font = s.fLog): Boolean {
+    private fun dropField(id: String, x: Float, y: Float, w: Float, h: Float, value: String, enabled: Boolean, font: Font = s.fLog, lit: Boolean = false, label: String? = null): Boolean {
         val (hov, click) = ui.interact(id, x, y, w, h, enabled)
         g.rect(x, y, w, h, Theme.side.mix(Theme.raisedHi, hov))
-        g.ring(x, y, w, h, Theme.rule.mix(Theme.caption, hov), 0f, 1f)
+        g.ring(x, y, w, h, if (lit && enabled) Theme.caption else Theme.rule.mix(Theme.caption, hov), 0f, 1f)
         val cy = y + h / 2f
         val ic = s.icChevron
-        t.draw(font, t.fit(font, value, w - 40f), x + 10f, cy + font.cap / 2f, if (enabled) Theme.white else Theme.dim)
+        val lx = label?.let { t.draw(s.fCap, it, x + 12f, cy + s.fCap.cap / 2f, Theme.dim) + 12f } ?: 0f
+        t.draw(font, t.fit(font, value, w - 42f - lx), x + 12f + lx, cy + font.cap / 2f, if (enabled) Theme.white else Theme.dim)
         t.icon(ic, x + w - 10f - ic.size, cy - ic.size / 2f, Theme.caption.mix(Theme.white, hov))
         return click
     }
@@ -460,5 +554,13 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         if (live) g.rect(tx, cy - 9f, 1.5f, 18f, Theme.white)
     }
 
-    private companion object { const val ROW = 32f }
+    private companion object {
+        const val ROW = 42f
+        const val CTL = 28f         // a control's height
+        const val SLIDER = 170f
+        const val VALUE = 62f       // the number beside a slider
+        val OFF_ON = listOf("OFF", "ON")
+        val CHOSEN = Theme.raisedHi.mix(Theme.rule, 0.45f)
+        val AMOUNT = Regex("([+-]?\\d+(?:\\.\\d+)?)\\s?\\D{0,4}")
+    }
 }

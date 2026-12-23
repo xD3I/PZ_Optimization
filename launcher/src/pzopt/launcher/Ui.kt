@@ -38,6 +38,8 @@ class Ui(val g: Gfx, val t: Text) {
     val typed = StringBuilder() // characters typed this frame
     var backspace = 0          // backspaces this frame (held: repeats)
     var enter = false          // Enter pressed this frame
+    var stepX = 0              // arrow keys this frame: right +1, left -1 (held: repeats)
+    var stepY = 0              // down +1, up -1
     var tabStep = 0            // Ctrl+Tab (+1) / Ctrl+Shift+Tab (-1) this frame
     var modal = false          // a popup is open: only controls drawn while inPopup take the pointer
     var inPopup = false
@@ -57,6 +59,8 @@ class Ui(val g: Gfx, val t: Text) {
         wheel = 0f
         escape = false
         tabStep = 0
+        stepX = 0
+        stepY = 0
         typed.setLength(0)
         backspace = 0
         enter = false
