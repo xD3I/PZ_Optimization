@@ -506,7 +506,7 @@ public final class HordeBatch {
       if (model.mesh == null || model.mesh.vb == null || !Model.pzoptMeshDrawable(model.mesh.vb)) {
          return 4;
       }
-      if (d.pzoptHair != null && (!RealHair.inBatch() || !Model.pzoptMeshDrawable(d.pzoptHair))) { // realHair
+      if (d.pzoptHair != null && (!d.pzoptHairOwn && !RealHair.inBatch() || !Model.pzoptMeshDrawable(d.pzoptHair))) { // realHair
          return 3;
       }
       if (model.isStatic) {
@@ -771,18 +771,19 @@ public final class HordeBatch {
          r[22] = data.ignoreLighting ? 1.0F : slot.ambientB * 0.45F;
          r[23] = data.hue;
          VertexBufferObject hair = data.pzoptHair; // realHair: the cards in place of the mesh
-         Texture tex = hair != null ? RealHair.texture() : data.tex != null ? data.tex : model.tex;
+         boolean cards = hair != null && !data.pzoptHairOwn; // (a mod's moving mesh has its own picture, culling and shading)
+         Texture tex = cards ? RealHair.texture() : data.tex != null ? data.tex : model.tex;
          Vector2 uv = tex.getUVScale(UV);
          r[24] = uv.x;
          r[25] = uv.y;
          float targetDepth = mi.parent != null ? mi.parent.targetDepth : mi.targetDepth;
          r[26] = targetDepth;
          r[28] = data.depthBias / 50.0F / 300.0F;
-         r[34] = hair != null ? Float.intBitsToFloat(1) : 0.0F; // ibase.z: the program's hair branch
+         r[34] = cards ? Float.intBitsToFloat(1) : 0.0F; // ibase.z: the program's hair branch
          r[32] = Float.intBitsToFloat(base / 16); // in matrices from the frame's palette start (palettes are whole matrices)
          drawFloats.put(f, r);
          ModelScript ms = mi.modelScript;
-         drawCull[k] = hair != null ? 0 : ms == null || ms.cullFace == -1 ? GL11.GL_FRONT : ms.cullFace;
+         drawCull[k] = cards ? 0 : ms == null || ms.cullFace == -1 ? GL11.GL_FRONT : ms.cullFace;
          drawTex[k] = tex;
          drawStatic[k] = model.isStatic;
          drawCharStart[k] = first;

@@ -11594,6 +11594,14 @@ culling are swapped where the draw is made. `RealHair.BOOT` is a static final: w
   slots a hair or a capsule uses are left alone). No shader knows of it; the plain draw and the horde batch both take the palette as it is. `tests/pzopt/HairPhysicsTest`.
 - `pzopt.Air`: the clock, gravity, wind (gusts, eddies, shelter) and drag that `pzopt.Liquid` had to itself (its shader half is `LiquidGlsl.WIND`); the hair takes them from there, each lock as a 2 mm drop.
   A body's soak (`pzopt.LiquidBody`) makes its hair heavy and slow; a third of its water drops fall from the tips of long hair.
+- `realHairMods` (2026-12-23, on with `realHair` and `realHairPhysics`, live): hair that has no cards (a mod's own styles, plaits, a style whose file a mod replaced) keeps its mesh, picture, culling and shading,
+  and a copy of that mesh with new bone weights is drawn while it moves. `Model.pzoptMeshRead` reads the importer's vertex buffer back once a style (skinned layout only, else the hair stays stiff);
+  `pzopt.HairMesh`, on the loader thread, takes it into the game's rest pose by its head bone (authors use other axes and scales), halves long edges where it hangs, finds the way along the hair from where the
+  skull carries it, takes the strands from its ends and gives them to `HairPhysics.locks`; locks nearer than 4.5 cm to each other all the way are one, so that a tail or a plait does not tear.
+  `AnimatedModelInstanceRenderData.pzoptHairOwn` tells the draws (`Model.DrawChar` / `DrawSolid`, `AnimatedModel.DrawChar` / `DrawCharSingular`, `pzopt.HordeBatch`) that `pzoptHair` is such a copy.
+  Nothing of a mod is in the repository or the zip. `tests/pzopt/HairMeshTest`; over installed mods without the game: `harness/realhair/mods/check.sh <list> [film dir]`, `film.py`.
+- The neck and shoulder capsules lay about a head's height off for a model without vertices on those bones (the importer leaves such a bind matrix the identity: most long styles). `HairPhysics.BIND` holds
+  the game skeleton's own and `Rig.ends` the capsules in each model's space.
 - `Model.DrawChar` / `DrawSolid` (the split and the stock form): culling off, the strand texture and the cards in place of the mesh; an instanced effect keeps the mesh.
 - `DeadBodyAtlas`: a body's kept picture uses the lighter cards with a cut edge (`realHairCorpses`), as the picture is kept with alpha.
 - `ShaderUnit`: `RealHair.patchShader` is the outermost of the model programs' patches: `basicEffect` and the horde batch's copies get the hair branch, compiled in only

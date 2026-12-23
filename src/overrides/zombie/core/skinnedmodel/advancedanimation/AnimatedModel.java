@@ -1086,7 +1086,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
 
                         GL11.glEnable(2884);
                         GL11.glCullFace(this.cullFace);
-                        if (instData.pzoptHair != null) GL11.glDisable(2884); // pzopt: realHair, a card has two sides
+                        if (instData.pzoptHair != null && !instData.pzoptHairOwn) GL11.glDisable(2884); // pzopt: realHair, a card has two sides
                         GL11.glEnable(2929);
                         GL11.glEnable(3008);
                         GL11.glDepthFunc(513);
@@ -1222,7 +1222,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
             );
          }
 
-         if (instData.pzoptHair != null) { // pzopt: realHair
+         if (instData.pzoptHair != null && !instData.pzoptHairOwn) { // pzopt: realHair
             effect.setTexture(pzopt.RealHair.texture(), "Texture", 0); // pzopt
             pzopt.RealHair.bind(effect, this.pzoptHairLevel != 0); // pzopt
          } // pzopt
@@ -1251,7 +1251,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       pzopt.LiquidBody.bindStill(effect); // pzopt: liquidBodies, a dead body's wet and blood
       if (instData.pzoptHair != null && effect != null) { // pzopt: realHair
          instData.pzoptHair.Draw(effect); // pzopt
-         pzopt.RealHair.unbind(effect); // pzopt
+         if (!instData.pzoptHairOwn) pzopt.RealHair.unbind(effect); // pzopt
       } else { // pzopt
          inst.model.mesh.Draw(effect);
       } // pzopt
@@ -1398,6 +1398,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       public final ShaderPropertyBlock properties = new ShaderPropertyBlock();
       public AnimatedModel.AnimatedModelInstanceRenderData parent;
       public VertexBufferObject pzoptHair; // pzopt: realHair, the cards drawn in place of the hair model's mesh (null: the mesh)
+      public boolean pzoptHairOwn; // pzopt: realHairMods, pzoptHair is that mesh itself, moving: its own texture, culling and shading
       public int pzoptPiece; // pzopt: ragdollLimbs, what this draw shows of the model (pzopt.LimbCut: 0 = the body, else a torn-off limb or a wound)
 
       public void pzoptBr401_initMatrixPalette() { // pzopt: B401, the instance and its player read once; a model without bones is done after the angle
@@ -1533,6 +1534,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          this.ignoreLighting = false;
          this.pzoptPiece = 0; // pzopt: ragdollLimbs
          this.pzoptHair = null; // pzopt: realHair
+         this.pzoptHairOwn = false; // pzopt: realHairMods
          if (!modelInstance.model.isStatic && this.matrixPalette == null) {
             this.matrixPalette = BufferUtils.createFloatBuffer(960);
          }

@@ -75,7 +75,7 @@ public class HairPhysicsTest {
       for (RealHair.Style s : styles.values()) {
          byte[] raw = RealHair.inflate(Arrays.copyOfRange(all, (int)s.offset, (int)s.offset + s.packed), s.size);
          RealHair.Mesh[] m = RealHair.meshes(raw, bones(), s.place), plain = RealHair.meshes(raw, bones(), s.place);
-         out.put(s.name.substring(s.name.lastIndexOf('/') + 1), new Style(s.name, HairPhysics.rig(s.name, m, bones()), m, plain));
+         out.put(s.name.substring(s.name.lastIndexOf('/') + 1), new Style(s.name, HairPhysics.rig(s.name, m, bones(), null), m, plain));
       }
       return out;
    }

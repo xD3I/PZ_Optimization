@@ -437,6 +437,10 @@ public final class Scene {
       if (crowdWalkNs > 0L && !CROWD.isEmpty() && nowNs >= crowdWalkAtNs) {
          crowdWalk(nowNs);
       }
+      if (crowdHair == 0 && !CROWD.isEmpty() && nowNs > crowdAtNs + 2_000_000_000L) { // (the game dresses them on their first updates)
+         crowdHair = 1;
+         CROWD.forEach(Scene::crowdHair);
+      }
       if (crowd <= 0 || nowNs < crowdAtNs) {
          return;
       }
@@ -486,6 +490,23 @@ public final class Scene {
          crowdRMax = rMax;
       }
    }
+
+   /** crowd_hair=f:F_TTRP_Jinx,m:M_Mitsuru (2026-12-23, realHairMods): the crowd wears these styles in turn, each zombie the next of its sex. */
+   private static void crowdHair(zombie.characters.IsoZombie z) {
+      String[] all = HarnessFlags.get("crowd_hair", "").trim().split("[, ]+");
+      String sex = z.isFemale() ? "f:" : "m:";
+      for (int i = 0; i < all.length && !all[0].isEmpty(); i++) {
+         String k = all[(crowdHair + i) % all.length];
+         if (k.startsWith(sex)) {
+            crowdHair = (crowdHair + i) % all.length + 1;
+            z.getHumanVisual().setHairModel(k.substring(2));
+            z.resetModelNextFrame();
+            return;
+         }
+      }
+   }
+
+   private static int crowdHair;
 
    // crowd_walk=S (2026-10-24, the ground tracks' stamping cost with a horde that walks): every S seconds each crowd zombie
    // paths to a new random outdoor point of the crowd's ring (they stay useless: they walk, never target the ghost player)

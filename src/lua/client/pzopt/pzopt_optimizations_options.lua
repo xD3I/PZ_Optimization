@@ -3088,7 +3088,7 @@ local ENHANCEMENT_SECTIONS = {
         title = "Realistic hair (hair and beards as strands)",
         entries = {
             { key = "realHair", label = "Realistic hair",
-              tip = "Hair and beards are drawn as strips of single strands with soft ends and a sheen along the hair, in place of the game's smooth caps: on players, zombies and everyone else, on mannequins and the dead, on the character screens and in portraits. Every style of the game keeps its name, length and colour: hats, growing and cutting, dye and saves work as before. Braids, cornrows, glued spikes and a mod's own styles stay as they are. Not on macOS.",
+              tip = "Hair and beards are drawn as strips of single strands with soft ends and a sheen along the hair, in place of the game's smooth caps: on players, zombies and everyone else, on mannequins and the dead, on the character screens and in portraits. Every style of the game keeps its name, length and colour: hats, growing and cutting, dye and saves work as before. Braids, cornrows, glued spikes and the styles other mods add keep their own look (long ones move: see Hair from other mods moves). Not on macOS.",
               why = {
                   render = "The strips of a head are one draw like the game's hair, with 7 to 20 times its triangles, and the hair is drawn after the clothes.",
                   gpu = "A head close up has about 2,500 triangles of hair instead of 130, farther out about 800.",
@@ -3096,6 +3096,8 @@ local ENHANCEMENT_SECTIONS = {
               } },
             { key = "realHairPhysics", label = "Realistic hair: hair moves",
               tip = "Long hair, ponytails and long beards swing, on players and zombies alike: they trail behind a runner, swing on when somebody stops or turns, hang down from a bent head and rest on the neck, the shoulders and the back. They move by the same rules as the liquid blood and rain: the same weight, the same wind with its gusts (none indoors, little behind a wall), the same drag of the air. Hair soaked by rain (with Liquid blood and rain: on bodies) is heavier, moves less in the wind, sticks together and drips from its tips. Short hair, buns, mohawks, spikes and greased hair stay as they are, and so does the hair of the dead. Off: all hair is stiff." },
+            { key = "realHairMods", label = "Realistic hair: hair from other mods moves",
+              tip = "The hair and beards other mods add swing too, by the same rules, with the look their authors gave them: Spongie's Hair, Fluffy Hair, TTRP Hairstyles, Tomb's Goth Hair and any other hair mod, and the game's own braids. What hangs and what is held is found from each model when it is first seen. Styles that lie close to the head, buns, mohawks and spikes stay as they are. Needs Realistic hair and Hair moves. Off: that hair is stiff, as its mod made it." },
             { key = "realHairFarPct", label = "Realistic hair: up to this zoom (%)",
               choices = { "60", "90", "125", "250" }, note = { ["250"] = "every zoom, default" },
               tip = "Farther out than this the game's own hair is drawn. 250 is the farthest zoom: everyone keeps the strips at every zoom. At 100 % a head is about 20 pixels high. Lower it if a weak graphics card slows down in a horde.",
@@ -4576,6 +4578,7 @@ local EFFECTS = {
     relief = { gpu = 1, vram = 2 },
     realHair = { render = 1, gpu = 1, vram = 1 },
     realHairPhysics = {},
+    realHairMods = {},
     realHairFarPct = { gpu = 1 },
     reliefTorchShadowSteps = { gpu = 2 },
     darknessFloorPct = { cpu = 1 },

@@ -2430,6 +2430,7 @@ public final class Config {
    public static volatile int REAL_HAIR_NEAR_PCT; // realHair: up to this zoom (100 = the game's 1x, 25 = closest) the full strips
    public static volatile int REAL_HAIR_FAR_PCT; // realHair: up to this zoom the lighter strips, farther out the game's own mesh
    public static volatile boolean REAL_HAIR_PHYSICS; // realHair: the free ends of the strips swing with the head, the steps and the wind (pzopt.HairPhysics)
+   public static volatile boolean REAL_HAIR_MODS; // realHair: hair without strips of ours (other mods' styles, plaits) keeps its own mesh and picture and swings as well (pzopt.HairMesh)
    public static final boolean REAL_HAIR_CORPSES = bool("realHairCorpses", true); // realHair: dead bodies' kept pictures too (the lighter strips, once a picture)
    public static final boolean LIQUID_BODIES_BOOT = bool("liquidBodies", false); // as it was at launch: the model programs carry the wet look (pzopt.LiquidBody.patchShader)
    public static volatile boolean LIQUID_BODIES; // liquidBodies: people, zombies and animals get wet in the rain, keep the blood that hits them and drip (pzopt.LiquidBody)
@@ -3353,6 +3354,7 @@ public final class Config {
       REAL_HAIR_NEAR_PCT = integer("realHairNearPct", 60);
       REAL_HAIR_FAR_PCT = integer("realHairFarPct", 250);
       REAL_HAIR_PHYSICS = bool("realHairPhysics", true);
+      REAL_HAIR_MODS = bool("realHairMods", true);
       LIQUID_SOLVER = Math.max(0, java.util.List.of("drops", "sph", "pbf", "mpm", "flip").indexOf(string("liquidSolver", "flip").trim().toLowerCase(java.util.Locale.ROOT)));
       LIQUID_FILM = Math.max(0, java.util.List.of("stain", "film", "pipes", "lbm").indexOf(string("liquidFilm", "film").trim().toLowerCase(java.util.Locale.ROOT)));
       LIQUID_SURFACE = Math.max(0, java.util.List.of("sprites", "surface", "metaballs", "march", "aniso").indexOf(string("liquidSurface", "aniso").trim().toLowerCase(java.util.Locale.ROOT)));

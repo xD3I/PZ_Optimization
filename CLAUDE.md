@@ -676,6 +676,8 @@ no chart, maintainer 2026-10-18) and,
   draws 80 of the game's hair and beard styles as strips of strands made offline from the game's own models (`harness/realhair`, mesh-2-hair; `src/media/ui/pzopt/hair/PROVENANCE.txt`)
   on everybody at every zoom; `realHairPhysics` (`pzopt.HairPhysics`, live) moves them with the clock, gravity, wind and drag of the liquid blood and rain (`pzopt.Air`).
   Cost not measurable on the desktop (1,000 zombies at zoom 2.5). Not on macOS. Rigs: `harness/realhair/{run,move,cost,world}.sh`.
+  `realHairMods` (`pzopt.HairMesh`, on with it): other mods' hair (TTRP Hairstyles, Spongie's, Tomb's Goth Hair, Fluffy Hair, plaits) keeps its author's mesh and swings,
+  worked out from the loaded model at run time; never ship anything made from a mod's hair. Rig `harness/realhair/mods/`.
 - Open plans: `docs/plan-drive-game-thread.md` (2026-09-26: late frames while driving through town), `docs/plan-graphics-enhancements.md` (2026-09-25: visual features; items 1, 2, 4 and candidate B shipped by 2026-09-26), `docs/plan-game-load.md`, `docs/plan-vulkan-renderer.md`, `docs/plan-resource-use.md`,
   `docs/plan-zombie-multithread.md` (2026-09-22: the rest of the zombie simulation on all cores, phased).
   The game-thread optimization plans were dropped on 2026-09-21 at the maintainer's request.
