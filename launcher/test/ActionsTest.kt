@@ -107,7 +107,7 @@ fun main() {
     check("no new backup of a save that did not change", p.backups(p.saveInfos().first()).first().file.path == count)
 
     // --- installing
-    val rel = Release("b42.23.0-20261223-2117-2a45b00f", java.time.LocalDateTime.now(), "aaaaaaaaaa", "42.99", "", "", null, 0)
+    val rel = Release("b42.23.0-20261223-2117-2a45b00f", java.time.LocalDateTime.now(), "aaaaaaaaaa", "42.99", "", "", emptySet())
     m.installRelease(rel)
     check("a release for another revision is refused", m.installer.job == null && "not installed" in last())
     check("the commands", Installer("linux", tmp, { _, _ -> }, {}).command(File("/i.sh"), File("/g"), "t", false) == listOf("bash", "/i.sh", "--dir", "/g", "--tag", "t") &&
@@ -119,6 +119,13 @@ fun main() {
     check("an install is seen", u.state == "ready")
     u.uninstall(); wait { u.installer.job == null }; u.tick()
     check("removed: ours gone, another mod's class and the game left (${u.lastLines(1)[0].text})", u.state == "missing" && !File(game, "pzopt").exists() && !File(game, "zombie/iso").exists() && File(game, "zombie/other/Mod.class").isFile && File(game, "projectzomboid.jar").isFile)
+
+    // --- releases: one zip per game version, or one zip as before
+    fun release(tag: String, day: Int, vararg zips: String) = """{"tag_name":"$tag","published_at":"2026-12-${day}T10:00:00Z","body":"Built from x for game revision aaaaaaaaaa (Build 42.23.0).\n\nNotes.","assets":[""" +
+        (zips.map { "pzopt-$it-classes.zip" } + "install.sh" + "pzopt-dddddddddd-classes-test.zip").joinToString(",") { """{"name":"$it"}""" } + "]}"
+    val rs = m.parseReleases("[" + release("b42-1-new", 24, "bbbbbbbbbb", "aaaaaaaaaa") + "," + release("b42-1-old", 20, "aaaaaaaaaa") + "," + release("b42-1-none", 10) + "]")
+    check("a release with several zips fits each of its games", rs[0].fits("aaaaaaaaaa") && rs[0].fits("bbbbbbbbbb") && !rs[0].fits("cccccccccc") && !rs[0].fits("dddddddddd") && !rs[0].fits(null))
+    check("one zip, or none listed: its own game only", rs.drop(1).all { it.fits("aaaaaaaaaa") && !it.fits("bbbbbbbbbb") } && rs[0].notes == "Notes.")
     if (net) {
         val n = Model(game, false, File(tmp, "net.properties")) {}.apply { testGames = emptyList(); start() }
         wait { n.latestState !in setOf("checking") }

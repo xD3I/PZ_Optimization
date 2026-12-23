@@ -227,11 +227,11 @@ class Screen(private val ui: Ui, private val model: Model) {
         val rev = model.revision
         val inst = model.installedCommit
         val instRel = inst?.let { c -> rels.firstOrNull { it.commit.startsWith(c.take(7)) || c.startsWith(it.commit) } }
-        val fitting = rels.filter { it.revision != null && it.revision == rev }
+        val fitting = rels.filter { it.fits(rev) }
         val instFits = model.manifest != null && model.installedRevision == rev
         val (instLead, instWord) = when {
             model.manifest == null && inst == null -> "nothing" to "STOCK GAME"
-            instRel != null -> "${instRel.commit} · ${day(instRel.published)} · ${instRel.build ?: instRel.revision}" to if (instFits) "FITS" else "OTHER GAME"
+            instRel != null -> "${instRel.commit} · ${day(instRel.published)} · ${(if (instFits) model.build else null) ?: instRel.build ?: instRel.revision}" to if (instFits) "FITS" else "OTHER GAME"
             else -> "${inst ?: "?"} · dev build · ${model.installedRevision ?: "?"}" to if (instFits) "FITS" else "OTHER GAME"
         }
         var ix = x0 + t.draw(fCap, "INSTALLED  ", x0, y, Theme.caption)
@@ -283,7 +283,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         for ((k, r) in rels.drop(relScroll).take(fit).withIndex()) {
             val ry = y + k * rowH
             val cy = ry + rowH / 2f
-            val fits = r.revision != null && r.revision == rev
+            val fits = r.fits(rev)
             val isInst = r === instRel
             val sel = r.tag == relSel
             val (hov, click) = ui.interact("rel${r.tag}", x0, ry, w - actW - 8f, rowH)
@@ -295,7 +295,7 @@ class Screen(private val ui: Ui, private val model: Model) {
             val base = cy + fLog.cap / 2f
             t.draw(fName, r.commit, x0 + 12f, cy + fName.cap / 2f, main)
             t.draw(fLog, day(r.published), cDate, base, Theme.grey)
-            t.draw(fLog, r.build ?: r.revision ?: "?", cGame, base, main)
+            t.draw(fLog, (if (fits) model.build else null) ?: r.build ?: r.revision ?: "?", cGame, base, main)
             if (fits) t.icon(icCheck, cFits + 4f, cy - icCheck.size / 2f, Theme.white) else t.draw(fLog, "×", cFits + 6f, base, Theme.dim)
             if (notes) t.draw(fDesc, t.fit(fDesc, r.summary.replace("**", ""), x1 - actW - 16f - cNotes), cNotes, cy + fDesc.cap / 2f, Theme.dim)
             // the last column: INSTALL on every release, so any version can be switched to; the one in place says so.

@@ -18,10 +18,12 @@ class Manifest(val header: Map<String, String>, val files: List<Pair<String, Str
 
 /**
  * A GitHub release: its tag (`b<build>-<yyyymmdd>-<hhmm>-<commit>`), when it came out, the game revision and build it was
- * made for (from the body's "for game revision <rev> (Build <b>)."), the notes after that sentence, the classes zip.
+ * made for first (from the body's "for game revision <rev> (Build <b>)."), the notes after that sentence, and the revisions it has a
+ * zip for (`pzopt-<revision>-classes.zip`, one per game version; the installers take the one of the game).
  */
 class Release(val tag: String, val published: java.time.LocalDateTime, val revision: String?, val build: String?,
-              val notes: String, val url: String, val zipName: String?, val zipSize: Long) {
+              val notes: String, val url: String, val zips: Set<String>) {
+    fun fits(game: String?) = game != null && if (zips.isEmpty()) game == revision else game in zips
     val commit: String get() = tag.substringAfterLast('-')
     /** The notes' first sentence, for the table. */
     val summary: String get() = notes.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.removePrefix("- ")?.let {
@@ -406,7 +408,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     val installer = Installer(os, ownFolder(os), ::log, wake)
 
     /** The newest release made for this game. */
-    val fitting: Release? get() = releases.firstOrNull { it.revision != null && it.revision == revision }
+    val fitting: Release? get() = releases.firstOrNull { it.fits(revision) }
     val installedRelease: Release? get() = installedCommit?.let { c -> releases.firstOrNull { it.commit.startsWith(c) || c.startsWith(it.commit) } }
 
     private fun installerProblem(): String? = when {
@@ -420,8 +422,8 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     /** Puts a release into the game in use, in the place of the one that is there. */
     fun installRelease(r: Release) {
         installerProblem()?.let { return log(it, Tone.BAD) }
-        if (r.revision != null && r.revision != revision)
-            return log("${r.commit} is for game revision ${r.revision}, this game is ${revision ?: "?"}: not installed", Tone.BAD)
+        if (!r.fits(revision))
+            return log("${r.commit} is for game revision ${r.zips.ifEmpty { setOf(r.revision ?: "?") }.joinToString(", ")}, this game is ${revision ?: "?"}: not installed", Tone.BAD)
         val dir = gameDir!!
         if (linksDry) return log("dry run: would install ${r.tag} into ${home(dir)}")
         menu.close()
@@ -501,6 +503,25 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     // --- GitHub ---------------------------------------------------------------------------------------------
 
+    /** GitHub's release list, newest first. */
+    fun parseReleases(json: String): List<Release> {
+        @Suppress("UNCHECKED_CAST")
+        val list = (Json.parse(json) as? List<Map<String, Any?>>).orEmpty()
+        return list.filter { it["draft"] != true }.mapNotNull { r ->
+            val tag = r["tag_name"] as? String ?: return@mapNotNull null
+            val text = (r["body"] as? String ?: "").replace("\r", "")
+            val m = Regex("for game revision ([0-9a-f]{10})(?: \\(Build ([\\d.]+)\\))?\\.\\s*").find(text)
+            val zips = (r["assets"] as? List<*>).orEmpty().filterIsInstance<Map<String, Any?>>()
+                .mapNotNull { a -> (a["name"] as? String)?.let { Regex("pzopt-([0-9a-f]{10})-classes\\.zip").matchEntire(it) }?.groupValues?.get(1) }.toSet()
+            val pub = (r["published_at"] as? String)?.let {
+                java.time.LocalDateTime.ofInstant(java.time.Instant.parse(it), java.time.ZoneId.systemDefault())
+            } ?: java.time.LocalDateTime.MIN
+            Release(tag, pub, m?.groupValues?.get(1), m?.groupValues?.get(2)?.ifEmpty { null },
+                if (m != null) text.substring(m.range.last + 1).trim() else text.trim(),
+                r["html_url"] as? String ?: "$REPO/releases/tag/$tag", zips)
+        }.sortedByDescending { it.published }
+    }
+
     private fun checkRelease() {
         try {
             val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6)).build()
@@ -509,22 +530,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
                 .header("User-Agent", "pzopt-launcher")
                 .timeout(Duration.ofSeconds(8)).build()
             val body = client.send(req, HttpResponse.BodyHandlers.ofString()).body()
-            @Suppress("UNCHECKED_CAST")
-            val list = (Json.parse(body) as? List<Map<String, Any?>>).orEmpty()
-            releases = list.filter { it["draft"] != true }.mapNotNull { r ->
-                val tag = r["tag_name"] as? String ?: return@mapNotNull null
-                val text = (r["body"] as? String ?: "").replace("\r", "")
-                val m = Regex("for game revision ([0-9a-f]{10})(?: \\(Build ([\\d.]+)\\))?\\.\\s*").find(text)
-                val zip = (r["assets"] as? List<*>).orEmpty().filterIsInstance<Map<String, Any?>>()
-                    .firstOrNull { (it["name"] as? String)?.endsWith("-classes.zip") == true }
-                val pub = (r["published_at"] as? String)?.let {
-                    java.time.LocalDateTime.ofInstant(java.time.Instant.parse(it), java.time.ZoneId.systemDefault())
-                } ?: java.time.LocalDateTime.MIN
-                Release(tag, pub, m?.groupValues?.get(1), m?.groupValues?.get(2)?.ifEmpty { null },
-                    if (m != null) text.substring(m.range.last + 1).trim() else text.trim(),
-                    r["html_url"] as? String ?: "$REPO/releases/tag/$tag",
-                    zip?.get("name") as? String, (zip?.get("size") as? Double)?.toLong() ?: 0L)
-            }.sortedByDescending { it.published }
+            releases = parseReleases(body)
             if (releases.isEmpty()) {
                 latestState = "no release found"
             } else {
