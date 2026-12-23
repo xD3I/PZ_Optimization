@@ -1534,6 +1534,8 @@ public final class Config {
    public static final boolean DEV_LUA_JIT_DUAL_GETTERS = bool("devLuaJitDualGetters", true);
    /** media/lua/client/pzopt/pzopt_ui_fast.lua: vanilla-identical fast paths for the inventory windows (only while their functions are vanilla). */
    public static final boolean UI_LUA_FAST = bool("uiLuaFast", true);
+   /** pzopt.MenuWidth, media/lua/client/pzopt/pzopt_context_menu.lua (2026-12-23): right-click menus measure an option once, not all of them again for each option added. */
+   public static final boolean CONTEXT_MENU_FAST = bool("contextMenuFast", true);
    /** pzopt.UiTicks: every top-level UI element's 100 ms Lua update on its own phase instead of all in one frame. */
    public static final boolean UI_TICK_STAGGER = bool("uiTickStagger", true);
    /**
@@ -3769,7 +3771,7 @@ public final class Config {
             "loaderCpuFixes", "false", "shaderCache", "false", "shaderWarmup", "false", "mipmapArrays", "false", "tileDefPreload", "false",
             "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "64",
             "bootSpecsAsync", "false", "bootParseAsync", "false"},
-         {"catUiEnabled", "uiRetained", "false", "uiRetainedChildren", "false", "uiTickStagger", "false", "uiLuaFast", "false",
+         {"catUiEnabled", "uiRetained", "false", "uiRetainedChildren", "false", "uiTickStagger", "false", "uiLuaFast", "false", "contextMenuFast", "false",
             "hotsaveWarmup", "false", "mapStreetCache", "false", "mapStreetMemo", "false", "mapVisitedFast", "false", "mapCellFast", "false", "luaIndexCache", "false",
             "luaInternConstants", "false", "luaSkipEmpty", "false", "luaJit", "false", "luaJavaFast", "false", "luaFastTable", "false",
             "luaPatternFast", "false", "luaStringFast", "false"},

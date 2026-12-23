@@ -1356,6 +1356,11 @@ local SECTIONS = {
               why = {
                   cpu = "A hidden inventory skips its 70-100 us button re-arrange ten times a second and the item list one pass: the HUD's element updates ~30 to ~20 us a frame.",
               } },
+            { key = "contextMenuFast", label = "UI: right-click menus without the freeze",
+              tip = "With many mods the right-click menu can hold hundreds or thousands of entries, and the game measured every entry again each time one more was added: a freeze that grew with the square of the menu. Each entry is now measured once. The menu looks and works the same.",
+              why = {
+                  cpu = "The time to open a menu grows with its entries, no longer with their square: 1,000 entries 190 to 26 ms, 4,000 entries 2.8 to 0.1 s on a laptop. A menu of the plain game opens as before.",
+              } },
             { key = "hotsaveWarmup", label = "Transfers: first save warmed up while loading",
               tip = "Dropping or looting items makes the game save the map's building, room and zone records on the next save pass, on the game thread. The first time in a session that code ran cold: a stutter a moment after the first transfer. It is now run three times into a scratch buffer on the loading screen, so that first save runs warm.",
               why = {
@@ -4671,6 +4676,7 @@ local EFFECTS = {
     uiMoveReplay = { cpu = -1 },
     uiTickStagger = { cpu = -1 },
     uiLuaFast = { cpu = -1 },
+    contextMenuFast = { cpu = -1 },
     modProfile = { cpu = -1 },
     modCompat = { load = 1 },
     uiRetainedMods = { cpu = -1 },

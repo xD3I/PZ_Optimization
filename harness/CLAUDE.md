@@ -142,6 +142,12 @@ Modes:
   [inventory_transfer=transfer_all]` (harness Lua mod `pzopt_harness_inventory.lua`, 2026-09-30: pins the inventory / loot windows
   open or hides both, fills the inventory, expands every stack, presses Transfer all; `[pzopt-inv]` counts and times the window
   rebuilds every 2 s; without the flag the inventory is open or collapsed depending on where the desktop's mouse pointer sits),
+  `ctxmenu=100,400,1600 [ctxmenu_ab=true] [ctxmenu_check=true] [ctxmenu_reps=5] [ctxmenu_max_ms=12000] [ctxmenu_delay=4]` (harness Lua mod
+  `pzopt_harness_ctxmenu.lua`, 2026-12-23): the world menu and the inventory menu opened with that many options added by event handlers (ten options,
+  two tooltips and a submenu of five a handler). Console `[pzopt-ctx] open ... us=` per opening and `parts ...` (where the time goes: the game's
+  builder, the handlers, calcWidth, submenus, tooltips, the draw); `ctxmenu_ab` does each with the game's `calcWidth` and with ours,
+  `ctxmenu_check` builds 21 kinds of menu both ways and compares every number and option (`parity ... same|DIFFERENT`). Standing run:
+  `--mode bench --flag route=S:1 --flag speed=1 --flag hold=60 --route-seconds 1`.
   `ui_script=loopab` (harness Lua mod `pzopt_harness_loopab.lua` + `pzopt.LoopActionAb`, 2026-12-18, the loop pass's per-action
   timing): every action (craft_open, craft_search, craft_select, build_open, ctx_item, ctx_world, map_open, text_box, inv_weight,
   model_reset, model_reset_zombies; `loopab_actions=a,b` picks some) runs once warm, then `loopab_reps` (12) times with its loop
