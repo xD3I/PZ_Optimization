@@ -132,6 +132,30 @@ public final class Scene {
       }
    }
 
+   /** fog_at=S:V,... with fog=: from S seconds after the first pinned frame on the fog is V (fog coming and lifting inside a run, 2026-12-23). */
+   private static void fogStep() {
+      if (fogAt.isEmpty()) {
+         return;
+      }
+      long now = System.nanoTime();
+      if (fogAtNs == 0L) {
+         fogAtNs = now;
+      }
+      String[] steps = fogAt.split(",");
+      while (fogAtNext < steps.length) {
+         String[] e = steps[fogAtNext].split(":");
+         if ((now - fogAtNs) / 1e9 < Double.parseDouble(e[0].trim())) {
+            return;
+         }
+         fog = parseFog(e[1].trim());
+         fogAtNext++;
+         Log.info("harness: fog_at: pinned " + fog + " epoch_ms " + System.currentTimeMillis());
+      }
+   }
+
+   private static String fogAt = "";
+   private static long fogAtNs;
+   private static int fogAtNext;
    private static String snowAt = "";
    private static long snowAtNs;
    private static int snowAtNext;
@@ -226,6 +250,7 @@ public final class Scene {
       puddleMud = Float.parseFloat(HarnessFlags.get("puddle_mud", "-1").trim());
       snow = Integer.parseInt(HarnessFlags.get("snow", "-1").trim());
       snowAt = HarnessFlags.get("snow_at", "").trim();
+      fogAt = HarnessFlags.get("fog_at", "").trim();
       snowPin = snow >= 0;
       Showcase.apply(); // showcase=horde
       RoomLightRig.init(); // room_light=auto (PR #26 HDR rig)
@@ -770,6 +795,7 @@ public final class Scene {
          assertWind(cm);
       }
       if (fog >= 0f) {
+         fogStep();
          assertFog(cm);
       }
       if ("storm".equals(weather) && thunderSecs > 0f) {

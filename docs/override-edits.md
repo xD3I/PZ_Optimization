@@ -11531,4 +11531,5 @@ beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribut
   the fix 9.1; without fog 13.9 stock, 13.6 the fix, and the tiles never leave the bake.
 - **Cost**, only while there is fog: walking at max zoom, uncapped, GPU-bound on the flip, key off 152.6 / 141.9 fps, on 136.3 / 137.2
   (mean -7 %, two runs each, the off pair 7 % apart); p99 9.9 / 11.4 -> 11.0 / 12.7 ms, render thread 27 -> 36 % of a core (runs `fxc-*`).
-- Not run in the game: the fog going away mid-session (only `FogTilesTest`).
+- **Fog coming and lifting** (`rel-fogcycle`, harness flag `fog_at`): poles fade in and come back, no holes. The lift's redraw: worst frame 11 ms;
+  the first second of fog has one 42 ms frame (the same redraw runs at the lift without it, so probably the fog shaders' first use; not traced).
