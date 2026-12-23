@@ -28,6 +28,7 @@ public class LoopReadOnlyTest {
    private static sun.misc.Unsafe unsafe;
 
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before Build 42.23 the constructor does not seed it
       System.setProperty("pzopt.loops", "D5,L32,L50,A2,F2");
       System.setProperty("pzopt.devLoopCheck", "true");
       Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");

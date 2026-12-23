@@ -10,10 +10,8 @@ import java.util.Set;
 import java.util.Stack;
 import java.util.Vector;
 import zombie.UsedFromLua;
-import zombie.Lua.LuaManager.GlobalObject;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
-import zombie.characters.IsoZombie;
 import zombie.characters.SurvivorDesc;
 import zombie.core.opengl.RenderSettings;
 import zombie.core.random.Rand;
@@ -23,14 +21,12 @@ import zombie.iso.IsoCell;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoLightSource;
 import zombie.iso.IsoMetaCell;
-import zombie.iso.IsoMovingObject;
 import zombie.iso.IsoObject;
 import zombie.iso.IsoUtils;
 import zombie.iso.IsoWorld;
 import zombie.iso.RoomDef;
 import zombie.iso.SpriteDetails.IsoFlagType;
 import zombie.iso.objects.IsoDoor;
-import zombie.iso.objects.IsoLightSwitch;
 import zombie.iso.objects.IsoWindow;
 import zombie.network.GameServer;
 import zombie.scripting.objects.ItemType;
@@ -111,7 +107,7 @@ public final class IsoBuilding {
       int dx = -10000;
       int dy = -10000;
       if (!this.exits.isEmpty()) {
-         IsoRoomExit exit = this.exits.getFirst();
+         IsoRoomExit exit = this.exits.get(0);
          dx = exit.x;
          dy = exit.y;
       }
@@ -142,6 +138,7 @@ public final class IsoBuilding {
             if (room.layer == 0) {
                for (int z = 0; z < room.tileList.size(); z++) {
                   tilecount++;
+                  IsoGridSquare var6 = room.tileList.get(z);
                }
             }
          }
@@ -600,48 +597,5 @@ public final class IsoBuilding {
 
    public boolean isEntirelyEmptyOutside() {
       return this.getDef() != null && this.getDef().isEntirelyEmptyOutside();
-   }
-
-   @UsedFromLua
-   public void turnOffLightsAndUnplug() {
-      for (int x = this.def.x - 1; x < this.def.x2 + 1; x++) {
-         for (int y = this.def.y - 1; y < this.def.y2 + 1; y++) {
-            boolean pzoptLevels = pzopt.LoopAb.on(pzopt.LoopAb.I_N1); // pzopt: loops=N1
-            for (int z = pzopt.ColumnLevels.from(pzoptLevels, x, y); z < pzopt.ColumnLevels.to(pzoptLevels, x, y, 31); z++) { // pzopt: loops=N1
-               IsoGridSquare sq = GlobalObject.getCell().getGridSquare(x, y, z);
-               if (sq != null) {
-                  for (IsoObject obj : sq.getObjects()) {
-                     if (obj instanceof IsoLightSwitch lightSwitch) {
-                        lightSwitch.setActive(false);
-                     }
-
-                     if (obj.canUnplug()) {
-                        obj.setIsUnplugged(true);
-                     }
-                  }
-               }
-            }
-         }
-      }
-   }
-
-   @UsedFromLua
-   public void removeZombies() {
-      for (int x = this.def.getX(); x <= this.def.getX2(); x++) {
-         for (int y = this.def.getY(); y <= this.def.getY2(); y++) {
-            boolean pzoptLevels = pzopt.LoopAb.on(pzopt.LoopAb.I_N1); // pzopt: loops=N1
-            for (int z = pzopt.ColumnLevels.from(pzoptLevels, x, y); z < pzopt.ColumnLevels.to(pzoptLevels, x, y, 31); z++) { // pzopt: loops=N1
-               IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(x, y, z);
-               if (sq != null && !sq.getMovingObjects().isEmpty()) {
-                  for (IsoMovingObject object : sq.getMovingObjects()) {
-                     if (object instanceof IsoZombie zombie) {
-                        zombie.removeFromWorld();
-                        zombie.removeFromSquare();
-                     }
-                  }
-               }
-            }
-         }
-      }
    }
 }

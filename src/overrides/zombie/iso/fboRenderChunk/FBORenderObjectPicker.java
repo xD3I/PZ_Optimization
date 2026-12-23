@@ -124,7 +124,7 @@ public final class FBORenderObjectPicker {
          return null;
       }
 
-      return this.choices.getLast();
+      return this.choices.get(this.choices.size() - 1);
    }
 
    private boolean shouldIgnoreWallLikeObject(IsoObject object, IsoSprite sprite, float targetAlpha) {

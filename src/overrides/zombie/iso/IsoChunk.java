@@ -238,7 +238,6 @@ public final class IsoChunk {
    private boolean ignorePathfind;
    private boolean hasWaterSquareCached;
    private boolean hasWaterSquareCachedValue;
-   public int clientLoadRetry;
    public IsoChunk.JobType jobType = IsoChunk.JobType.None;
    public LotHeader lotheader;
    public final BoundedQueue<IsoFloorBloodSplat> floorBloodSplats = new BoundedQueue(1000);
@@ -311,7 +310,7 @@ public final class IsoChunk {
    public long revision;
 
    public void flagForHotSave() {
-      if (!this.preventHotSave && !GameServer.server) {
+      if (!this.preventHotSave) {
          this.requiresHotSave = true;
       }
    }
@@ -408,12 +407,15 @@ public final class IsoChunk {
          minY = PZMath.min(minY, x1);
       }
 
-      x1 = IsoCamera.frameState.offX;
-      y1 = IsoCamera.frameState.offY;
-      minX -= x1;
-      minY -= y1;
-      maxX -= x1;
-      maxY -= y1;
+      int playerIndex = IsoCamera.frameState.playerIndex;
+      y1 = IsoCamera.frameState.offX;
+      x2 = IsoCamera.frameState.offY;
+      minX -= y1;
+      minY -= x2;
+      maxX -= y1;
+      maxY -= x2;
+      y2 = maxX - minX;
+      x3 = maxY - minY;
       int border = 0;
       if (maxX <= 0.0F) {
          return false;
@@ -493,7 +495,7 @@ public final class IsoChunk {
 
                this.floorBloodSplats.add(b);
                this.pzoptBloodVersion++; // pzopt: bloodBake
-               if (Thread.currentThread() == GameWindow.gameThread) {
+               if (PerformanceSettings.fboRenderChunk && Thread.currentThread() == GameWindow.gameThread) {
                   if (!pzopt.Liquid.hold(this, b)) // pzopt: liquidBlood, the liquid shows it for now
                   if (!pzopt.BloodDecals.added(this, b)) // pzopt: bloodAppend, drawn into the finished textures instead of re-baking
                   this.invalidateRenderChunkLevel(sq.z, 1L);
@@ -2074,61 +2076,15 @@ public final class IsoChunk {
       if (pzopt.Ds.RAGDOLL_SQUARES) pzopt.RagdollSquares.end(); // pzopt: dsRagdollSquares
    }
 
-   private boolean alreadyHasPhysicsShape(int[] shapes, int count, int shape) {
-      return PZArrayUtil.contains(shapes, count, shape);
-   }
-
-   private boolean isPhysicsShapeExcludedBy(int shape1, int shape2) {
-      if (shape1 == IsoChunk.PhysicsShapes.Solid.ordinal()) {
-         return shape2 == IsoChunk.PhysicsShapes.SolidStairs.ordinal();
-      } else if (shape1 == IsoChunk.PhysicsShapes.SolidStairs.ordinal()) {
-         return shape2 == IsoChunk.PhysicsShapes.Solid.ordinal();
-      } else {
-         return shape1 != IsoChunk.PhysicsShapes.Tree.ordinal()
-            ? false
-            : shape2 == IsoChunk.PhysicsShapes.Solid.ordinal() || shape2 == IsoChunk.PhysicsShapes.SolidStairs.ordinal();
-      }
-   }
-
-   private boolean isPhysicsShapeExcluded(int[] shapes, int count, int shape) {
-      for (int i = 0; i < count; i++) {
-         if (this.isPhysicsShapeExcludedBy(shape, shapes[i])) {
-            return true;
-         }
-      }
-
-      return false;
-   }
-
-   private int removeExcludedPhysicsShapes(int[] shapes, int count, int shape) {
-      for (int i = 0; i < count; i++) {
-         if (this.isPhysicsShapeExcludedBy(shapes[i], shape)) {
-            for (int j = i; j < count - 1; j++) {
-               shapes[j] = shapes[j + 1];
-            }
-
-            shapes[count - 1] = -1;
-            count--;
-         }
-      }
-
-      return count;
-   }
-
    private int addPhysicsShape(IsoGridSquare sq, int[] shapes, int count, int shape) {
-      if (this.alreadyHasPhysicsShape(shapes, count, shape)) {
+      if (PZArrayUtil.contains(shapes, count, shape)) {
          return count;
-      } else if (this.isPhysicsShapeExcluded(shapes, count, shape)) {
+      } else if (count == shapes.length) {
+         DebugType.General.println("Error: Too many physics objects on gridsquare: %d,%d,%d", new Object[]{sq.x, sq.y, sq.z});
          return count;
       } else {
-         count = this.removeExcludedPhysicsShapes(shapes, count, shape);
-         if (count == shapes.length) {
-            DebugType.General.println("Error: Too many physics objects on gridsquare: %d,%d,%d", new Object[]{sq.x, sq.y, sq.z});
-            return count;
-         } else {
-            shapes[count] = shape;
-            return count + 1;
-         }
+         shapes[count] = shape;
+         return count + 1;
       }
    }
 
@@ -2602,11 +2558,11 @@ public final class IsoChunk {
    }
 
    public boolean LoadChunk(int wx, int wy, ByteBuffer fromServer) {
-      this.blam = false;
       boolean loaded = this.LoadOrCreate(wx, wy, fromServer);
       if (!loaded) {
          ChunkChecksum.setChecksum(wx, wy, 0L);
-         this.Blam();
+         this.Blam(wx, wy);
+         loaded = this.LoadBrandNew(wx, wy);
       }
 
       return loaded;
@@ -2616,11 +2572,11 @@ public final class IsoChunk {
       this.wx = wx;
       this.wy = wy;
       boolean loaded;
-      if (fromServer != null) {
+      if (fromServer != null && !this.blam) {
          loaded = this.LoadFromBuffer(wx, wy, fromServer);
       } else {
          File inFile = ChunkMapFilenames.instance.getFilename(wx, wy);
-         if (inFile.exists()) {
+         if (inFile.exists() && !this.blam) {
             try {
                long pzoptT = pzopt.GenCensus.ON ? System.nanoTime() : 0L; // pzopt: devGenCensus, disk loads for comparison
                this.LoadFromDisk();
@@ -2655,22 +2611,24 @@ public final class IsoChunk {
    }
 
    public boolean LoadFromBuffer(int wx, int wy, ByteBuffer bb) {
-      assert bb != null;
       this.wx = wx;
       this.wy = wy;
+      if (!this.blam) {
+         try {
+            this.LoadFromDiskOrBuffer(bb);
+            return true;
+         } catch (Exception e) {
+            ExceptionLogger.logException(e);
+            if (GameServer.server) {
+               LoggerManager.getLogger("map").write("Error loading chunk " + wx + "," + wy);
+               LoggerManager.getLogger("map").write(e);
+            }
 
-      try {
-         this.LoadFromDiskOrBuffer(bb);
-         return true;
-      } catch (Exception e) {
-         ExceptionLogger.logException(e);
-         if (GameServer.server) {
-            LoggerManager.getLogger("map").write("Error loading chunk " + wx + "," + wy);
-            LoggerManager.getLogger("map").write(e);
+            this.BackupBlam(wx, wy, e);
+            return false;
          }
-
-         this.BackupBlam(wx, wy, e);
-         return false;
+      } else {
+         return this.LoadBrandNew(wx, wy);
       }
    }
 
@@ -3601,8 +3559,12 @@ public final class IsoChunk {
       IsoLightSwitch.chunkLoaded(this);
    }
 
+   public void updateBuildings() {
+   }
+
    public static void updatePlayerInBullet() {
-      Bullet.updatePlayerList(GameServer.getPlayers());
+      ArrayList<IsoPlayer> players = GameServer.getPlayers();
+      Bullet.updatePlayerList(players);
    }
 
    public void update() {
@@ -3896,8 +3858,6 @@ public final class IsoChunk {
          if (IsoWorld.instance.currentCell.getVehicles().contains(vehicle) || IsoWorld.instance.currentCell.addVehicles.contains(vehicle)) {
             DebugLog.log("IsoChunk.removeFromWorld: vehicle wasn't removed from world id=" + vehicle.vehicleId);
             vehicle.removeFromWorld();
-            vehicle.chunk = null;
-            vehicle.setCurrent(null);
          }
       }
 
@@ -4142,7 +4102,7 @@ public final class IsoChunk {
             DebugLog.log("WorldVersion = " + worldVersion + ", debug = " + isDebugSave);
          }
 
-         if (worldVersion > 253) {
+         if (worldVersion > 251) {
             throw new RuntimeException("unknown world version " + worldVersion + " while reading chunk " + this.wx + "," + this.wy);
          }
 
@@ -4702,8 +4662,10 @@ public final class IsoChunk {
             }
 
             if (!rooms.isEmpty()) {
-               RoomDef roomDef = rooms.getFirst();
-               if (roomDef.getIsoRoom() != null) {
+               RoomDef roomDef = rooms.get(0);
+               if (roomDef.getIsoRoom() == null) {
+                  boolean var43 = true;
+               } else {
                   IsoBuilding building = roomDef.getIsoRoom().getBuilding();
                   tempBuildings.add(building);
                }
@@ -4808,6 +4770,7 @@ public final class IsoChunk {
    }
 
    private void addRatsAfterLoading(IsoGridSquare square) {
+      Zone zone = square.getZone();
       boolean canHaveVermin = this.addZombies && square.hasTrash() && SandboxOptions.instance.getCurrentRatIndex() > 0 && square.canSpawnVermin();
       boolean allowRaccoons = true;
       int ratChance = 400;
@@ -5100,7 +5063,7 @@ public final class IsoChunk {
             sanityCheck.beginSave(this);
 
             try {
-               File testDir = ChunkMapFilenames.instance.getDir(Core.gameSaveWorld());
+               File testDir = ChunkMapFilenames.instance.getDir(Core.gameSaveWorld);
                if (!testDir.exists()) {
                   testDir.mkdir();
                }
@@ -5226,7 +5189,7 @@ public final class IsoChunk {
       bb = ensureCapacity(bb);
       bb.clear();
       bb.put((byte)(IsDebugSave() ? 1 : 0));
-      bb.putInt(253);
+      bb.putInt(251);
       bb.putInt(0);
       bb.putLong(-1L);
       bb.put((byte)(this.blendingDoneFull ? 1 : 0));
@@ -5262,6 +5225,7 @@ public final class IsoChunk {
          s.save(bb);
       }
 
+      int position = bb.position();
       int minLevel1 = Integer.MAX_VALUE;
       int maxLevel1 = Integer.MIN_VALUE;
 
@@ -5425,8 +5389,8 @@ public final class IsoChunk {
       }
    }
 
-   public void Blam() {
-      for (int z = this.minLevel; z <= this.maxLevel; z++) {
+   public void Blam(int wx, int wy) {
+      for (int z = 0; z < this.maxLevel; z++) {
          for (int x = 0; x < 8; x++) {
             for (int y = 0; y < 8; y++) {
                this.setSquare(x, y, z, null);
@@ -6264,7 +6228,6 @@ public final class IsoChunk {
       this.ignorePathfind = false;
       this.hasWaterSquareCached = false;
       this.hasWaterSquareCachedValue = false;
-      this.clientLoadRetry = 0;
    }
 
    public int getNumberOfWaterTiles() {
@@ -6341,17 +6304,21 @@ public final class IsoChunk {
 
    public void invalidateRenderChunkLevel(int level, long dirtyFlags) {
       if (pzopt.Config.DEV_INVALIDATE_STACKS && (dirtyFlags & 192L) != 0L) pzopt.DevStacks.record("flags=" + dirtyFlags); // pzopt: dev rig
-      if (!GameServer.server) {
-         for (int playerIndex = 0; playerIndex < 4; playerIndex++) {
-            this.getRenderLevels(playerIndex).invalidateLevel(level, dirtyFlags);
+      if (PerformanceSettings.fboRenderChunk) {
+         if (!GameServer.server) {
+            for (int playerIndex = 0; playerIndex < 4; playerIndex++) {
+               this.getRenderLevels(playerIndex).invalidateLevel(level, dirtyFlags);
+            }
          }
       }
    }
 
    public void invalidateRenderChunkLevels(long dirtyFlags) {
-      if (!GameServer.server) {
-         for (int playerIndex = 0; playerIndex < 4; playerIndex++) {
-            this.getRenderLevels(playerIndex).invalidateAll(dirtyFlags);
+      if (PerformanceSettings.fboRenderChunk) {
+         if (!GameServer.server) {
+            for (int playerIndex = 0; playerIndex < 4; playerIndex++) {
+               this.getRenderLevels(playerIndex).invalidateAll(dirtyFlags);
+            }
          }
       }
    }
@@ -6450,10 +6417,6 @@ public final class IsoChunk {
 
    public boolean hasVehicleWithSqlId(int sqlId) {
       return this.getVehicleWithSqlId(sqlId) != null;
-   }
-
-   public boolean isBlam() {
-      return this.blam;
    }
 
    private static class ChunkGetter implements IsoGridSquare.GetSquare {

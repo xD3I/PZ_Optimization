@@ -303,9 +303,11 @@ public final class IsoWater {
    }
 
    public void FBOStart() {
+      int nPlayer = IsoCamera.frameState.playerIndex;
    }
 
    public void FBOEnd() {
+      int nPlayer = IsoCamera.frameState.playerIndex;
    }
 
    private static final class RenderData {

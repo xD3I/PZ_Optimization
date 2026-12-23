@@ -334,7 +334,7 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
          IsoGridSquare sq = this.getIndoorSquare();
          if (sq != null) {
             IsoRoom r = sq.getRoom();
-            RoomDef def = r.getRoomDef();
+            RoomDef def = r.def;
             if (def.building.alarmed && !GameClient.client) {
                AmbientStreamManager.instance.doAlarm(def);
             }
@@ -763,7 +763,6 @@ public class IsoWindow extends IsoObject implements GridSquareEdgeElement, Barri
       b.putByte(this.getObjectIndex());
       b.putBoolean(true);
       b.putBoolean(false);
-      b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
       b.putBoolean(this.open);
       b.putBoolean(this.destroyed);
       b.putBoolean(this.locked);

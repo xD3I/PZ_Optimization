@@ -5,9 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.atomic.AtomicBoolean;
 import zombie.GameTime;
 import zombie.MapCollisionData;
 import zombie.ReanimatedPlayers;
@@ -68,7 +66,6 @@ public class ServerMap {
    public static final OnceEvery TIME_TICK = new OnceEvery(600.0F);
    public static final int CellSize = 64;
    public static final int ChunksPerCellWidth = 8;
-   public static final AtomicBoolean NEED_SAVE_META = new AtomicBoolean(false);
    public long lastSaved;
    private static boolean mapLoading;
    private static final long SAVE_CLIENT_PAUSE_THRESHOLD_MS = 600L;
@@ -559,7 +556,7 @@ public class ServerMap {
          ServerMap.ServerCell.chunkLoader.saveLater(GameTime.instance);
       }
 
-      if (this.metaEntitySaveFrequency.Check() && NEED_SAVE_META.compareAndSet(true, false)) {
+      if (GameEntityManager.needSave && this.metaEntitySaveFrequency.Check()) {
          GameEntityManager.Save();
       }
    }
@@ -711,13 +708,6 @@ public class ServerMap {
       return cell != null && cell.isLoaded ? cell.chunks[chx][chy] : null;
    }
 
-   public boolean getChunkIsCorrupt(int wx, int wy) {
-      int cx = this.worldChunkToServerCellXY(wx) - this.getMinX();
-      int cy = this.worldChunkToServerCellXY(wy) - this.getMinY();
-      ServerMap.ServerCell cell = this.getCell(cx, cy);
-      return cell != null && cell.isLoaded ? !cell.corruptChunks.isEmpty() && cell.corruptChunks.contains((wx << 16) + wy) : false;
-   }
-
    public void setSoftResetChunk(IsoChunk chunk) {
       int cx = this.worldChunkToServerCellXY(chunk.wx) - this.getMinX();
       int cy = this.worldChunkToServerCellXY(chunk.wy) - this.getMinY();
@@ -839,7 +829,6 @@ public class ServerMap {
       private static final ArrayList<ServerMap.ServerCell> loaded2 = new ArrayList<>();
       private boolean doingRecalc;
       private final UpdateLimit hotSaveFrequency = new UpdateLimit(1000L);
-      public final List<Integer> corruptChunks = new ArrayList<>();
 
       public void Load2() {
          long start = System.nanoTime();
@@ -1102,7 +1091,7 @@ public class ServerMap {
       }
 
       public void update() {
-         boolean shouldProcessHotSaves = this.hotSaveFrequency.Check();
+         boolean shouldProcessHotSaves = !GameServer.server && this.hotSaveFrequency.Check();
 
          for (int x = 0; x < 8; x++) {
             for (int y = 0; y < 8; y++) {

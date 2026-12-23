@@ -2,7 +2,6 @@ package pzopt;
 
 import java.util.Locale;
 import zombie.CombatManager;
-import zombie.characters.CheatType;
 import zombie.characters.IsoPlayer;
 import zombie.inventory.InventoryItem;
 import zombie.inventory.types.HandWeapon;
@@ -64,11 +63,10 @@ final class PvpRig {
 
    private static void step(IsoPlayer p, long nowNs) {
       if (p.isGodMod() || p.isInvisible()) {
-         for (CheatType c : new CheatType[] {CheatType.GOD_MODE, CheatType.INVISIBLE}) {
-            p.getCheats().set(c, false);
-            p.setExtraInfoFlag(c, false);
-         }
-         zombie.network.packets.INetworkPacket.send(zombie.network.PacketTypes.PacketType.Cheats, p);
+         p.setGodMod(false, true);
+         p.setInvisible(false, true);
+         p.setGhostMode(false, true);
+         zombie.network.GameClient.sendPlayerExtraInfo(p);
          Log.info("harness: pvp: god mode and invisibility off: " + !p.isGodMod() + " " + !p.isInvisible());
       }
       IsoPlayer q = other(p);

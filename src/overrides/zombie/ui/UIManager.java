@@ -707,13 +707,13 @@ public final class UIManager {
             UIElementInterface ui = UI.get(i);
             if (ui.isBackMost()) {
                UIElementInterface rem = UI.remove(i);
-               UI.addFirst(rem);
+               UI.add(0, rem);
             }
          }
 
          for (int i = 0; i < tutorialStack.size(); i++) {
             UI.remove(tutorialStack.get(i));
-            UI.addFirst(tutorialStack.get(i));
+            UI.add(0, tutorialStack.get(i));
          }
          } // pzopt: loops=L24
 
@@ -1387,6 +1387,7 @@ public final class UIManager {
                UI.clear();
                suspend = false;
                setShowPausedMessage(false);
+               boolean bFinished = false;
                boolean[] bDebounce = new boolean[11];
                boolean bEscKeyDown = false;
 

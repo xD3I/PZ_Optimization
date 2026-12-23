@@ -4,7 +4,6 @@ import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.Vector;
-import zombie.AmbientStreamManager;
 import zombie.GameTime;
 import zombie.UsedFromLua;
 import zombie.VirtualZombieManager;
@@ -576,7 +575,6 @@ public final class IsoRoom {
       return this.def;
    }
 
-   @UsedFromLua
    public ArrayList<IsoLightSwitch> getLightSwitches() {
       return this.lightSwitches;
    }
@@ -597,6 +595,7 @@ public final class IsoRoom {
 
    public boolean spawnRandom2TileWorkstation() {
       boolean good = false;
+      String thing = null;
       if (Rand.NextBool(3)) {
          int tool = Rand.Next(2);
          switch (tool) {
@@ -719,12 +718,5 @@ public final class IsoRoom {
       this.roomLights.clear();
       this.squares.clear();
       if (this.pzoptSquares != null) this.pzoptSquares.emptied(); // pzopt: loops=G3
-   }
-
-   @UsedFromLua
-   public void forceAlarm() {
-      if (!GameClient.client) {
-         AmbientStreamManager.instance.doAlarm(this.getRoomDef(), true);
-      }
    }
 }

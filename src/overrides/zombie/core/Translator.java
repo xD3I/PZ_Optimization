@@ -368,12 +368,11 @@ public final class Translator {
       if (file.exists()) {
          try {
             String content = Files.readString(file.toPath());
-            boolean validate = Core.IS_DEV && rootDir.equals(ZomboidFileSystem.instance.base.canonicalFile.getPath());
-            if (validate && "EN".equals(language.name())) {
+            if (Core.IS_DEV && "EN".equals(language.name()) && !"Mod".equals(fileName)) {
                cryAboutUnicodeConfusables(content, file);
             }
 
-            new JSONObject(content, new JSONParserConfiguration().withStrictMode(validate)).toMap().forEach((k, v) -> {
+            new JSONObject(content, new JSONParserConfiguration().withStrictMode(Core.IS_DEV)).toMap().forEach((k, v) -> {
                if (!map.containsKey(k) || !StringUtils.isNullOrEmpty(v.toString())) {
                   map.put(k, formatFixer.apply((String)v));
                }

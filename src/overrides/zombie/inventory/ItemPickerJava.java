@@ -944,7 +944,7 @@ public final class ItemPickerJava {
       for (String name : map.keySet()) {
          int chance = map.get(name);
          currentChance += chance;
-         if (currentChance > rand) {
+         if (currentChance >= rand) {
             return name;
          }
       }
@@ -1481,6 +1481,7 @@ public final class ItemPickerJava {
                         rollContainerItemInternal(itemPickInfo, inventoryContainer, character, containerDist.bags);
                         LuaEventManager.triggerEvent("OnFillContainer", "Container", spawnItem.getType(), containerDist.bags);
                      } else if (containers.containsKey(spawnItem.getType())) {
+                        ItemPickerJava.ItemPickerContainer itemPickerContainer = containers.get(spawnItem.getType());
                         rollContainerItemInternal(itemPickInfo, inventoryContainer, character, containers.get(spawnItem.getType()));
                         if (containers.get(spawnItem.getType()).junk != null) {
                            rollContainerItemInternal(itemPickInfo, inventoryContainer, character, containers.get(spawnItem.getType()).junk, true);

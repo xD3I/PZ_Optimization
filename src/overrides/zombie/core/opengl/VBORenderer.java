@@ -771,6 +771,8 @@ public final class VBORenderer {
          this.commands.cmdRenderRun();
          this.commandsReady.adopt(this.commands);
          this.commands.cmdStartRun();
+      } else {
+         boolean bClearElements = true;
       }
 
       if (this.elements != null && this.elements.position() != 0) {
@@ -930,7 +932,7 @@ public final class VBORenderer {
    }
 
    void startNextRun() {
-      VBORenderer.Run run = this.runs.isEmpty() ? this.runInProgress : this.runs.getFirst();
+      VBORenderer.Run run = this.runs.isEmpty() ? this.runInProgress : this.runs.get(0);
       if (run != null) {
          if (run.vertexCount != 0) {
             this.startRun(run);
@@ -944,7 +946,7 @@ public final class VBORenderer {
             this.renderRun(this.runInProgress);
          }
       } else {
-         VBORenderer.Run run = this.runs.removeFirst();
+         VBORenderer.Run run = this.runs.remove(0);
          this.renderRun(run);
          this.runPool.release(run);
       }

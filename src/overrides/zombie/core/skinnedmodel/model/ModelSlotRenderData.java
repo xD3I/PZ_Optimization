@@ -15,6 +15,7 @@ import zombie.characters.IsoPlayer;
 import zombie.characters.IsoZombie;
 import zombie.characters.animals.IsoAnimal;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
 import zombie.core.math.PZMath;
 import zombie.core.opengl.GLStateRenderThread;
@@ -198,7 +199,7 @@ public final class ModelSlotRenderData extends GenericDrawer {
       this.y = this.object.getY();
       this.z = this.object.getZ();
       this.finalScale = 1.0F;
-      this.debugChunkState = FBORenderCell.instance.renderDebugChunkState;
+      this.debugChunkState = PerformanceSettings.fboRenderChunk && FBORenderCell.instance.renderDebugChunkState;
       if (this.debugChunkState) {
          this.finalScale = DebugChunkState.instance.getObjectAtCursorScale();
       }
@@ -904,14 +905,14 @@ public final class ModelSlotRenderData extends GenericDrawer {
          Matrix4f modelView = Core.getInstance().modelViewMatrixStack.peek();
          modelView.translate(0.0F, this.centerOfMassY, 0.0F);
          if (this.debugRenderData != null && !this.modelData.isEmpty()) {
-            PZGLUtil.pushAndMultMatrix(5888, ((ModelInstanceRenderData)this.modelData.getFirst()).xfrm);
+            PZGLUtil.pushAndMultMatrix(5888, ((ModelInstanceRenderData)this.modelData.get(0)).xfrm);
             this.debugRenderData.render();
             PZGLUtil.popMatrix(5888);
          }
 
          if (DebugOptions.instance.model.render.attachments.getValue() && !this.modelData.isEmpty()) {
             BaseVehicle vehicle = (BaseVehicle)this.object;
-            ModelInstanceRenderData instData = (ModelInstanceRenderData)this.modelData.getFirst();
+            ModelInstanceRenderData instData = (ModelInstanceRenderData)this.modelData.get(0);
             PZGLUtil.pushAndMultMatrix(5888, this.vehicleTransform);
             float scale1 = vehicle.getScript().getModelScale();
             Matrix4f modelMatrix = (Matrix4f)((Matrix4fObjectPool)BaseVehicle.TL_matrix4f_pool.get()).alloc();

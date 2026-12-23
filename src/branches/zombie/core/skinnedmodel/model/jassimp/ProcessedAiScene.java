@@ -111,7 +111,7 @@ public final class ProcessedAiScene {
             }
          }
 
-         return (AiMesh)scene.getMeshes().getFirst();
+         return scene.getMeshes().get(0);
       } else {
          for (AiMesh mesh : scene.getMeshes()) {
             if (mesh.getName().equalsIgnoreCase(name)) {
@@ -150,7 +150,7 @@ public final class ProcessedAiScene {
 
    public void applyToMesh(ModelMesh mesh, LoadMode mode, boolean bReverse, SkinningData skinnedTo) {
       mesh.transform = null;
-      ImportedStaticMesh staticMesh = this.staticMeshes.isEmpty() ? null : this.staticMeshes.getFirst();
+      ImportedStaticMesh staticMesh = this.staticMeshes.isEmpty() ? null : this.staticMeshes.get(0);
       if (staticMesh != null) {
          mesh.minXyz.set(staticMesh.minXyz);
          mesh.maxXyz.set(staticMesh.maxXyz);

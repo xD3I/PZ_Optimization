@@ -14,6 +14,7 @@ public final class PerformanceSettings {
    private static boolean uncappedFps;
    public static int waterQuality;
    public static int puddlesQuality;
+   public static boolean newRoofHiding = true;
    public static boolean lightingThread = true;
    public static int lightingFps = 15;
    public static boolean auto3DZombies;
@@ -26,6 +27,7 @@ public final class PerformanceSettings {
    public static int baseStaticAnimFramerate = 60;
    public static boolean useFbos;
    public static int numberZombiesBlended = 20;
+   public static boolean fboRenderChunk = true;
    public static int fogQuality;
    public static int viewConeOpacity = 3;
 
@@ -166,8 +168,8 @@ public final class PerformanceSettings {
       pzopt.Showcase.uiButtonOverride = true;
    }
 
-   // pzopt: 42.23.0-RC4's getFileReader / getFileWriter refuse every Lua that is not a mod's, ours included: the menu's own
-   // files in Zomboid/Lua (pzopt.LuaFiles, a fixed list of names)
+   // pzopt: the menu's own files in Zomboid/Lua (pzopt.LuaFiles, a fixed list of names; 42.23's getFileReader / getFileWriter are for mods
+   // only, and the menu's Lua is the same on every build)
    public String getPzoptLuaFile(String name) {
       return pzopt.LuaFiles.read(name);
    }
@@ -441,6 +443,14 @@ public final class PerformanceSettings {
 
    public int getPuddlesQuality() {
       return puddlesQuality;
+   }
+
+   public void setNewRoofHiding(boolean enabled) {
+      newRoofHiding = enabled;
+   }
+
+   public boolean getNewRoofHiding() {
+      return newRoofHiding;
    }
 
    public void setLightingFPS(int fps) {

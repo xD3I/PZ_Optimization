@@ -16,7 +16,6 @@ import se.krka.kahlua.vm.KahluaTable;
 import se.krka.kahlua.vm.KahluaTableIterator;
 import zombie.GameTime;
 import zombie.GameWindow;
-import zombie.HiddenFromLua;
 import zombie.SandboxOptions;
 import zombie.UsedFromLua;
 import zombie.ZomboidGlobals;
@@ -377,26 +376,12 @@ public class InventoryItem extends GameEntity {
          : this.equipParent;
    }
 
-   public IsoGameCharacter getEquipWornOrHotbarParent() {
-      return !(this.getOwner() instanceof IsoGameCharacter character && (character.isAttachedItem(this) || character.getClothingItem_Back() == this))
-         ? this.getEquipParent()
-         : character;
-   }
-
    public String getBringToBearSound() {
       return this.scriptItem.getBringToBearSound();
    }
 
    public String getAimReleaseSound() {
       return this.scriptItem.getAimReleaseSound();
-   }
-
-   public String getAttachSound() {
-      return this.scriptItem.getAttachSound();
-   }
-
-   public String getDetachSound() {
-      return this.scriptItem.getDetachSound();
    }
 
    public String getEquipSound() {
@@ -484,12 +469,11 @@ public class InventoryItem extends GameEntity {
       this.byteData.put((byte)86);
       this.byteData.put((byte)69);
       this.byteData.put((byte)82);
-      this.byteData.putInt(253);
+      this.byteData.putInt(251);
       this.byteData.put(tempBuffer);
       this.byteData.flip();
    }
 
-   @HiddenFromLua
    public ByteBuffer getByteData() {
       return this.byteData;
    }
@@ -831,9 +815,10 @@ public class InventoryItem extends GameEntity {
          layout.setMinValueWidth(80);
       }
 
-      if (SandboxOptions.instance.isUnstableScriptNameSpam() || Core.debug) {
+      if (SandboxOptions.instance.isUnstableScriptNameSpam()) {
          LayoutItem item = layout.addItem();
-         item.setLabel("ID: " + this.getFullType(), 1.0F, 0.4F, 0.7F, 1.0F);
+         item.setLabel(Translator.getText("Item Report") + ":", 1.0F, 0.4F, 0.7F, 1.0F);
+         item.setValue(this.getFullType(), 1.0F, 1.0F, 0.8F, 1.0F);
       }
 
       if (player != null && this.scriptItem != null && !this.scriptItem.getResearchableRecipes(player).isEmpty()) {
@@ -1243,7 +1228,7 @@ public class InventoryItem extends GameEntity {
             item = layout.addItem();
             float cl = 0.5F;
             if (info.getModOverrides().size() == 1) {
-               item.setLabel("This item overrides: " + WorldDictionary.getModNameFromID((String)info.getModOverrides().getFirst()), 0.5F, 0.5F, 0.5F, 1.0F);
+               item.setLabel("This item overrides: " + WorldDictionary.getModNameFromID(info.getModOverrides().get(0)), 0.5F, 0.5F, 0.5F, 1.0F);
             } else {
                item.setLabel("This item overrides:", 0.5F, 0.5F, 0.5F, 1.0F);
 
@@ -1380,14 +1365,11 @@ public class InventoryItem extends GameEntity {
    public boolean shouldUpdateInWorld() {
       if (!GameServer.server && this.itemHeat != 1.0F) {
          return true;
+      } else if (!GameClient.client && (this.hasComponent(ComponentType.FluidContainer) || this instanceof Food)) {
+         IsoGridSquare sq = this.getWorldItem().getSquare();
+         return sq != null && sq.isOutside();
       } else {
-         boolean notInBag = this.getWorldItem() != null;
-         if (!GameClient.client && notInBag && (this.hasComponent(ComponentType.FluidContainer) || this instanceof Food)) {
-            IsoGridSquare sq = this.worldItem.getSquare();
-            return sq != null && sq.isOutside();
-         } else {
-            return this.shouldUpdateInRain();
-         }
+         return this.shouldUpdateInRain();
       }
    }
 
@@ -1456,7 +1438,7 @@ public class InventoryItem extends GameEntity {
             }
 
             this.setWet(false);
-            this.removeFromProcessItems();
+            IsoWorld.instance.currentCell.addToProcessItemsRemove(this);
             LuaEventManager.triggerEvent("OnContainerUpdate");
          }
 
@@ -1698,10 +1680,6 @@ public class InventoryItem extends GameEntity {
          output.putInt(this.getCurrentUses());
       }
 
-      if (this.isCustomColor()) {
-         header.addFlags(2);
-      }
-
       if (this.condition != this.conditionMax) {
          header.addFlags(4);
          output.put((byte)this.getCondition());
@@ -1917,7 +1895,7 @@ public class InventoryItem extends GameEntity {
       if (dataLen > 0 && dataLen <= input.remaining()) {
          int position = input.position();
          short registryID = input.getShort();
-         input.get();
+         byte saveType = input.get();
          InventoryItem item = i;
          if (item == null) {
             item = InventoryItemFactory.CreateItem(registryID);
@@ -2013,6 +1991,9 @@ public class InventoryItem extends GameEntity {
             if (header.hasFlags(1)) {
                this.setCurrentUses(input.getInt());
             }
+
+            if (header.hasFlags(2)) {
+            }
          } else {
             if (header.hasFlags(1)) {
                short usesvalue = input.getShort();
@@ -2020,12 +2001,8 @@ public class InventoryItem extends GameEntity {
             }
 
             if (header.hasFlags(2)) {
-               input.get();
+               byte var9 = input.get();
             }
-         }
-
-         if (worldVersion >= 252) {
-            this.setCustomColor(header.hasFlags(2));
          }
 
          if (header.hasFlags(4)) {
@@ -2045,7 +2022,7 @@ public class InventoryItem extends GameEntity {
             this.setColor(new Color(r, g, b, a));
             this.setCustomColor(true);
             if (this.getVisual() != null) {
-               this.getVisual().setTint(new ImmutableColor(r, g, b));
+               this.getVisual().setTint(new ImmutableColor(this.colorRed, this.colorGreen, this.colorBlue));
             }
          }
 
@@ -2237,7 +2214,7 @@ public class InventoryItem extends GameEntity {
             tempBuffer.rewind();
             tempBuffer.getShort();
             tempBuffer.get();
-            newItem.load(tempBuffer, 253);
+            newItem.load(tempBuffer, 251);
             newItem.id = originalID;
          } catch (IOException e) {
             DebugType.General.printException(e, LogSeverity.Error);
@@ -3077,7 +3054,7 @@ public class InventoryItem extends GameEntity {
 
    public void setActivated(boolean activated) {
       this.activated = activated;
-      if (this.canEmitLight() && this.getEquipWornOrHotbarParent() instanceof IsoGameCharacter parent) {
+      if (this.canEmitLight() && this.getEquipParent() instanceof IsoGameCharacter parent) {
          parent.onWornItemsChanged();
          if (GameClient.client) {
             if (parent.getPrimaryHandItem() == this) {
@@ -4681,9 +4658,7 @@ public class InventoryItem extends GameEntity {
       if (!this.hasSharpness()) {
          return 1.0F;
       } else {
-         return this.hasHeadCondition()
-            ? PZMath.clamp((float)this.getHeadCondition() / this.getHeadConditionMax(), 0.0F, 1.0F)
-            : PZMath.clamp((float)this.getCondition() / this.getConditionMax(), 0.0F, 1.0F);
+         return this.hasHeadCondition() ? (float)this.getHeadCondition() / this.getHeadConditionMax() : (float)this.getCondition() / this.getConditionMax();
       }
    }
 
@@ -5079,27 +5054,6 @@ public class InventoryItem extends GameEntity {
    }
 
    public void OnBeforeRemoveFromContainer(ItemContainer container) {
-   }
-
-   public void addToProcessItems() {
-      if (IsoWorld.instance.currentCell != null) {
-         IsoWorld.instance.currentCell.addToProcessItems(this);
-      }
-   }
-
-   public void removeFromProcessItems() {
-      if (IsoWorld.instance.currentCell != null) {
-         IsoWorld.instance.currentCell.addToProcessItemsRemove(this);
-      }
-   }
-
-   public boolean isOnGroundOrInAContainer() {
-      if (this.getWorldItem() != null && this.getWorldItem().isExistInTheWorld()) {
-         return true;
-      }
-
-      ItemContainer outermostContainer = this.getOutermostContainer();
-      return outermostContainer != null && outermostContainer.getParent() != null && outermostContainer.getParent().isExistInTheWorld();
    }
 
    public IsoDeadBody getDeadBodyObject() {

@@ -322,8 +322,8 @@ public final class GlassShatter {
       se.krka.kahlua.vm.Coroutine co = t == null ? null : t.currentCoroutine;
       for (int i = co == null ? -1 : co.getCallframeTop() - 1; i >= 0; i--) {
          se.krka.kahlua.vm.LuaCallFrame f = co.getCallFrame(i);
-         if (f != null && f.closure != null && f.closure.prototype != null && f.closure.prototype.origin != null) {
-            String file = f.closure.prototype.origin.filename();
+         if (f != null && f.closure != null && f.closure.prototype != null) {
+            String file = f.closure.prototype.filename;
             if (file != null && file.endsWith("ISDestroyStuffAction.lua")) {
                return true;
             }

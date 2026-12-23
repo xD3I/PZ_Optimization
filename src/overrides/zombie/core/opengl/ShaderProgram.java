@@ -24,7 +24,6 @@ import zombie.debug.DebugOptions;
 import zombie.debug.DebugType;
 import zombie.iso.Vector2;
 import zombie.iso.Vector3;
-import zombie.util.StringUtils;
 import zombie.util.list.PZArrayUtil;
 
 public final class ShaderProgram {
@@ -46,10 +45,6 @@ public final class ShaderProgram {
    private static final FloatBuffer floatBuffer = BufferUtils.createFloatBuffer(16);
 
    private ShaderProgram(String name, boolean isStatic, boolean isInstanced) {
-      if (StringUtils.containsDoubleDot(name)) {
-         throw new IllegalArgumentException("Invalid shader name: %s".formatted(name));
-      }
-
       this.name = name;
       this.isStatic = isStatic;
       this.isInstanced = isInstanced;
@@ -220,28 +215,28 @@ public final class ShaderProgram {
    }
 
    boolean isFirstUnit(ShaderUnit unit) {
-      ShaderUnit first = unit.getType() == Type.Vert ? this.vertexUnits.getFirst() : this.fragmentUnits.getFirst();
+      ShaderUnit first = unit.getType() == Type.Vert ? this.vertexUnits.get(0) : this.fragmentUnits.get(0);
       return unit == first;
    }
 
    void addCombinedVertexSource(String code) {
-      ShaderUnit var10000 = this.vertexUnits.getFirst();
+      ShaderUnit var10000 = this.vertexUnits.get(0);
       var10000.processedCode = var10000.processedCode + System.lineSeparator() + code;
    }
 
    void addCombinedFragmentSource(String code) {
-      ShaderUnit var10000 = this.fragmentUnits.getFirst();
+      ShaderUnit var10000 = this.fragmentUnits.get(0);
       var10000.processedCode = var10000.processedCode + System.lineSeparator() + code;
    }
 
    private boolean compileAllShaderUnits() {
       if (ShaderUnit.combineShaderSources) {
-         ShaderUnit first = this.vertexUnits.getFirst();
+         ShaderUnit first = this.vertexUnits.get(0);
          if (first != null && !first.isCompiled() && !first.compile()) {
             DebugType.Shader.error("Failed to create Shader: " + this.getName() + " Shader unit failed to compile: " + first.getFileName());
             return false;
          } else {
-            first = this.fragmentUnits.getFirst();
+            first = this.fragmentUnits.get(0);
             if (first != null && !first.isCompiled() && !first.compile()) {
                DebugType.Shader.error("Failed to create Shader: " + this.getName() + " Shader unit failed to compile: " + first.getFileName());
                return false;
@@ -263,12 +258,12 @@ public final class ShaderProgram {
 
    private boolean attachAllShaderUnits() {
       if (ShaderUnit.combineShaderSources) {
-         ShaderUnit first = this.vertexUnits.getFirst();
+         ShaderUnit first = this.vertexUnits.get(0);
          if (first != null && !first.isAttached() && !first.attach()) {
             DebugType.Shader.error("Failed to create Shader: " + this.getName() + " Shader unit failed to compile: " + first.getFileName());
             return false;
          } else {
-            first = this.fragmentUnits.getFirst();
+            first = this.fragmentUnits.get(0);
             if (first != null && !first.isAttached() && !first.attach()) {
                DebugType.Shader.error("Failed to create Shader: " + this.getName() + " Shader unit failed to compile: " + first.getFileName());
                return false;

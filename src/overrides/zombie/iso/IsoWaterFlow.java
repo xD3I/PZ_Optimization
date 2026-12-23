@@ -132,7 +132,7 @@ public final class IsoWaterFlow {
       object.x = square.getX() + ax;
       object.y = square.getY() + ay;
       LOOKUP.nearestMultiple(object, 3, NEAREST_MULTIPLE);
-      WaterFlowObject objectA = NEAREST_MULTIPLE.getFirst();
+      WaterFlowObject objectA = NEAREST_MULTIPLE.get(0);
       float distA = PZMath.sqrt(objectA.distSq(object));
       float flow = objectA.radians;
       float speed = objectA.speed;

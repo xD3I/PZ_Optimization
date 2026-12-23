@@ -439,7 +439,7 @@ public class WorldMapVisited {
    }
 
    private void saveHeader(ByteBuffer output) {
-      output.putInt(253);
+      output.putInt(251);
       output.putInt(2);
       output.putInt(this.minX);
       output.putInt(this.minY);
@@ -536,7 +536,11 @@ public class WorldMapVisited {
       ) {
          for (int y = y1; y <= y2; y++) {
             bb.limit(bb.position() + span);
-            channel.write(bb, positionInFile);
+            int written = channel.write(bb, positionInFile);
+            if (written != span) {
+               boolean var17 = true;
+            }
+
             positionInFile += instance.span;
          }
       }
@@ -857,6 +861,8 @@ public class WorldMapVisited {
          if (yMax % 32 == 0) {
             yMaxUnit--;
          }
+
+         int span = widthInCells * 8;
 
          for (int y = yMinUnit; y <= yMaxUnit; y++) {
             for (int x = xMinUnit; x <= xMaxUnit; x++) {

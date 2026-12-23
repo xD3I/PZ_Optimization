@@ -2,6 +2,8 @@ package zombie.iso.weather.fx;
 
 import org.lwjgl.util.Rectangle;
 import zombie.core.Color;
+import zombie.core.PerformanceSettings;
+import zombie.core.SpriteRenderer;
 import zombie.core.textures.Texture;
 import zombie.iso.IsoCamera;
 import zombie.iso.Vector2;
@@ -92,19 +94,35 @@ public abstract class WeatherParticle {
    }
 
    public void render(float offsetx, float offsety) {
-      IsoWeatherFX.instance
-         .getDrawer(this.parent.id)
-         .addParticle(
-            this.texture,
-            offsetx + this.bounds.getX(),
-            offsety + this.bounds.getY(),
-            this.oWidth,
-            this.oHeight,
-            this.color.r,
-            this.color.g,
-            this.color.b,
-            this.renderAlpha
-         );
+      if (PerformanceSettings.fboRenderChunk) {
+         IsoWeatherFX.instance
+            .getDrawer(this.parent.id)
+            .addParticle(
+               this.texture,
+               offsetx + this.bounds.getX(),
+               offsety + this.bounds.getY(),
+               this.oWidth,
+               this.oHeight,
+               this.color.r,
+               this.color.g,
+               this.color.b,
+               this.renderAlpha
+            );
+      } else {
+         SpriteRenderer.instance
+            .render(
+               this.texture,
+               offsetx + this.bounds.getX(),
+               offsety + this.bounds.getY(),
+               this.oWidth,
+               this.oHeight,
+               this.color.r,
+               this.color.g,
+               this.color.b,
+               this.renderAlpha,
+               null
+            );
+      }
    }
 
    /** pzopt: B623 (conditions pass), the rectangle's size and the place read once. */

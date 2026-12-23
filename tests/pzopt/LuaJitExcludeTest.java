@@ -1,7 +1,6 @@
 package pzopt;
 
 import se.krka.kahlua.luaj.compiler.LuaCompiler;
-import se.krka.kahlua.vm.ChunkOrigin;
 import se.krka.kahlua.vm.KahluaThread;
 import se.krka.kahlua.vm.LuaCallFrame;
 import se.krka.kahlua.vm.LuaClosure;
@@ -121,7 +120,17 @@ public class LuaJitExcludeTest {
    }
 
    static LuaClosure load(LuaVm vm, String file, String mod) throws Exception {
-      return LuaCompiler.loadstring(SRC, file, vm.env, new ChunkOrigin(file, file, mod));
+      // before Build 42.23 a function knows its file alone and the mod is the id in the mod.info above it
+      if (mod != null) {
+         java.nio.file.Path root = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"), "pzopt-exclude-test");
+         java.nio.file.Path info = root.resolve("mods/" + mod + "/42/mod.info");
+         java.nio.file.Files.createDirectories(info.getParent());
+         java.nio.file.Files.writeString(info, "name=x\nid=" + mod + "\n");
+         file = root + file.substring("/x".length());
+      }
+      org.luaj.kahluafork.compiler.FuncState.currentFile = file;
+      org.luaj.kahluafork.compiler.FuncState.currentfullFile = file;
+      return LuaCompiler.loadstring(SRC, file, vm.env);
    }
 
    static Prototype proto(LuaVm vm, String file, String mod) throws Exception {

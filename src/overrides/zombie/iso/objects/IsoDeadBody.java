@@ -45,6 +45,7 @@ import zombie.characters.animals.datas.AnimalBreed.Sound;
 import zombie.core.Color;
 import zombie.core.Colors;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
 import zombie.core.Translator;
 import zombie.core.math.PZMath;
@@ -521,11 +522,6 @@ public final class IsoDeadBody
       return this.animalSize;
    }
 
-   @Override
-   public boolean isSkinRemoved() {
-      return this.hasModData() && ((KahluaTableImpl)this.getModData()).rawgetBool("skinned");
-   }
-
    public List<AnimalGene> getAnimalGenome() {
       return this.animalGenome;
    }
@@ -753,11 +749,11 @@ public final class IsoDeadBody
    }
 
    private IsoSprite loadSprite(ByteBuffer input) {
-      GameWindow.ReadString(input);
-      input.getFloat();
-      input.getFloat();
-      input.getFloat();
-      input.getFloat();
+      String tex = GameWindow.ReadString(input);
+      float r = input.getFloat();
+      float g = input.getFloat();
+      float b = input.getFloat();
+      float a = input.getFloat();
       return null;
    }
 
@@ -1166,7 +1162,7 @@ public final class IsoDeadBody
          AnimationPlayerRecorder.updateDeadBodyHighlight(this);
          boolean highlighted = this.isHighlighted(playerIndex);
          if (ModelManager.instance.debugEnableModels && ModelManager.instance.isCreated()) {
-            if (DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue()) {
+            if (PerformanceSettings.fboRenderChunk && DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue()) {
                return;
             }
 
@@ -1189,8 +1185,11 @@ public final class IsoDeadBody
                this.sy = ssy;
                ssx = this.sx + globalOffsetX;
                ssy = this.sy + globalOffsetY;
-               ssx += IsoCamera.cameras[playerIndex].fixJigglyModelsX * IsoCamera.frameState.zoom;
-               ssy += IsoCamera.cameras[playerIndex].fixJigglyModelsY * IsoCamera.frameState.zoom;
+               if (PerformanceSettings.fboRenderChunk) {
+                  ssx += IsoCamera.cameras[playerIndex].fixJigglyModelsX * IsoCamera.frameState.zoom;
+                  ssy += IsoCamera.cameras[playerIndex].fixJigglyModelsY * IsoCamera.frameState.zoom;
+               }
+
                if (highlighted) {
                   inf.r = this.getHighlightColor(playerIndex).r;
                   inf.g = this.getHighlightColor(playerIndex).g;
@@ -1222,8 +1221,13 @@ public final class IsoDeadBody
 
                this.atlasTex.render(x, y, z, ssx, ssy, col.r, col.g, col.b, col.a);
                if (Core.debug && DebugOptions.instance.deadBodyAtlas.render.getValue()) {
-                  IndieGL.disableDepthTest();
-                  IndieGL.StartShader(0);
+                  if (PerformanceSettings.fboRenderChunk) {
+                     IndieGL.disableDepthTest();
+                     IndieGL.StartShader(0);
+                  } else {
+                     IndieGL.glBlendFunc(770, 771);
+                  }
+
                   LineDrawer.DrawIsoLine(x - 0.5F, y, z, x + 0.5F, y, z, 1.0F, 1.0F, 1.0F, 0.25F, 1);
                   LineDrawer.DrawIsoLine(x, y - 0.5F, z, x, y + 0.5F, z, 1.0F, 1.0F, 1.0F, 0.25F, 1);
                }
@@ -1307,7 +1311,7 @@ public final class IsoDeadBody
          && !this.isAnimal()
          && ModelManager.instance.debugEnableModels
          && ModelManager.instance.isCreated()
-         && !DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue()) {
+         && (!PerformanceSettings.fboRenderChunk || !DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue())) {
          shadowParams = this.atlasTex.getShadowParams();
       }
 
@@ -1329,21 +1333,25 @@ public final class IsoDeadBody
       float skeletonAlpha = this.isSkeleton() ? 0.5F : 1.0F;
       int playerIndex = IsoCamera.frameState.playerIndex;
       ColorInfo lightInfo = this.square.lighting[playerIndex].lightInfo();
-      FBORenderShadows.getInstance()
-         .addShadow(
-            this.getX(),
-            this.getY(),
-            this.getZ(),
-            forward,
-            w,
-            fm,
-            bm,
-            lightInfo.r,
-            lightInfo.g,
-            lightInfo.b,
-            this.getAlpha(playerIndex) * skeletonAlpha,
-            this.isAnimal()
-         );
+      if (PerformanceSettings.fboRenderChunk) {
+         FBORenderShadows.getInstance()
+            .addShadow(
+               this.getX(),
+               this.getY(),
+               this.getZ(),
+               forward,
+               w,
+               fm,
+               bm,
+               lightInfo.r,
+               lightInfo.g,
+               lightInfo.b,
+               this.getAlpha(playerIndex) * skeletonAlpha,
+               this.isAnimal()
+            );
+      } else {
+         renderShadow(this.getX(), this.getY(), this.getZ(), forward, w, fm, bm, lightInfo, this.getAlpha(playerIndex) * skeletonAlpha, this.isAnimal());
+      }
    }
 
    public static void renderShadow(float x, float y, float z, Vector3f forward, float w, float fm, float bm, ColorInfo lightInfo, float alpha) {
@@ -2141,7 +2149,7 @@ public final class IsoDeadBody
 
    private IsoAnimal reanimateAnimal() {
       AnimalDefinitions adef = AnimalDefinitions.getDef(this.getAnimalType());
-      IsoAnimal animal = new IsoAnimal(this.getCell(), this.getXi(), this.getYi(), this.getZi(), this.getAnimalType(), adef.getBreeds().getFirst());
+      IsoAnimal animal = new IsoAnimal(this.getCell(), this.getXi(), this.getYi(), this.getZi(), this.getAnimalType(), adef.getBreeds().get(0));
       animal.copyGenome(this.getAnimalGenome());
       animal.copyGeneticDisorder(this.getAnimalGeneticDisorder());
       animal.getAnimalVisual().copyFrom(this.getAnimalVisual());
@@ -2492,7 +2500,7 @@ public final class IsoDeadBody
    }
 
    public void invalidateCorpse() {
-      if (DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue()) {
+      if (PerformanceSettings.fboRenderChunk && DebugOptions.instance.fboRenderChunk.corpsesInChunkTexture.getValue()) {
          this.invalidateRenderChunkLevel(2L);
       } else {
          this.atlasTex = null;

@@ -21,6 +21,7 @@ import zombie.iso.IsoCell;
 import zombie.iso.IsoChunk;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoMetaCell;
+import zombie.iso.IsoMetaChunk;
 import zombie.iso.IsoMetaGrid;
 import zombie.iso.IsoObject;
 import zombie.iso.IsoWorld;
@@ -306,7 +307,7 @@ public class WorldGenChunk {
                this.genRandomTiles(cell, chunks, ch, x, y, this.getBiome(x, y), toBeDone, ccTileY, ccTileX, square, 0, rnd, 0);
             }
          } else {
-            StaticModule sm = tmpStaticModules.getFirst();
+            StaticModule sm = tmpStaticModules.get(0);
             if (sm.biome() != null) {
                this.genRandomTiles(cell, chunks, ch, x, y, sm.biome(), toBeDone, ccTileY, ccTileX, square, 0, rnd, 0);
             } else {
@@ -585,7 +586,7 @@ public class WorldGenChunk {
 
    public void replaceTiles(IsoCell cell, ChunksCache chunks, IsoChunk ch, int chunkX, int chunkY) {
       IsoMetaGrid metaGrid = IsoWorld.instance.getMetaGrid();
-      metaGrid.getChunkData(chunkX, chunkY);
+      IsoMetaChunk metaChunk = metaGrid.getChunkData(chunkX, chunkY);
       BiomeMap map = IsoWorld.instance.getBiomeMap();
       int minTileX = chunkX * 8;
       int minTileY = chunkY * 8;
@@ -605,6 +606,9 @@ public class WorldGenChunk {
       int z = 0;
       int tileX = x - minTileX;
       int tileY = y - minTileY;
+      int ccTileX = x - chunks.getMinTileX();
+      int ccTileY = y - chunks.getMinTileY();
+      int tileZ = 0;
       BiomeMapEntry lookup = map.getEntry(biomes[tileY * 8 + tileX]);
       if (lookup != null) {
          IBiome biome = this.getMapBiome(x, y, lookup.biome());
@@ -627,7 +631,7 @@ public class WorldGenChunk {
                            square.DeleteTileObject(object);
                            List<TileGroup> tileGroups = feature.tileGroups();
                            TileGroup tileGroup = tileGroups.get(rnd.nextInt(tileGroups.size()));
-                           String tile = (String)tileGroup.tiles().getFirst();
+                           String tile = (String)tileGroup.tiles().get(0);
                            this.wgTile.applyTile(tile, square, cell, x, y, 0, rnd);
                            IsoWorld.instance.getAttachmentsHandler().resetAttachments(ch);
                            ch.setAttachmentsPartial(new SquareCoord(x, y, 0));

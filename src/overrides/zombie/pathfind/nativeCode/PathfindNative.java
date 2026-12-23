@@ -15,9 +15,7 @@ import zombie.core.Core;
 import zombie.core.math.PZMath;
 import zombie.debug.DebugLog;
 import zombie.debug.DebugOptions;
-import zombie.debug.DebugType;
 import zombie.debug.LineDrawer;
-import zombie.debug.LogSeverity;
 import zombie.gameStates.DebugChunkState;
 import zombie.gameStates.IngameState;
 import zombie.input.GameKeyboard;
@@ -41,7 +39,6 @@ public class PathfindNative {
       pzopt.Overrides.onClassLoadedQuiet("zombie.pathfind.nativeCode.PathfindNative"); // pzopt
    }
 
-   private static final int LOG_SEVERITY_ERROR = 2;
    private static final IsoDirections[] DIRECTIONS = IsoDirections.values();
    public static final PathfindNative instance = new PathfindNative();
    public static boolean useNativeCode = true;
@@ -313,6 +310,8 @@ public class PathfindNative {
       if (state == null) {
          state = VehicleState.alloc();
          this.vehicleState.put(vehicle, state);
+      } else {
+         boolean task = true;
       }
 
       state.init(vehicle);
@@ -578,13 +577,5 @@ public class PathfindNative {
       if (GameWindow.states.current == DebugChunkState.instance) {
          this.updateMain();
       }
-   }
-
-   private static void writeToStdErr(String message) {
-      System.err.println(message);
-   }
-
-   private static void writeToLog(int severity, String message) {
-      DebugType.General.write(severity >= 2 ? LogSeverity.Error : LogSeverity.Warning, message);
    }
 }

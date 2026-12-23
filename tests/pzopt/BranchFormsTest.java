@@ -25,6 +25,7 @@ public final class BranchFormsTest {
    private static final int[] REACHED = {87, 94, 99, 102, 146, 152, 214, 284, 467, 247, 248, 220, 125, 619, 278, 419, 556, 72, 81, 84, 120, 128, 223, 281, 451, 599, 130, 132, 208, 210, 221, 227, 279, 302, 305, 311, 356, 395, 404, 427, 432, 454, 455, 482, 497, 527, 538, 548, 562, 569, 570, 584, 590, 623, 651};
 
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before Build 42.23 the constructor does not seed it
       if (args.length > 0) {
          Child.run(args[0]);
          return;
@@ -1407,11 +1408,9 @@ public final class BranchFormsTest {
                }
                down.set(null, keys);
                for (Object b : maps.values()) {
-                  for (int key : new int[] {0, 42, 54, 29, 157, 56, 184, 17}) {
-                     boolean v = core.invalidBindingShiftCtrl((zombie.core.Core.KeyBinding)b, key);
-                     mix(v ? 1 : 2);
-                     seen[v ? 1 : 0]++;
-                  }
+                  boolean v = core.invalidBindingShiftCtrl((zombie.core.Core.KeyBinding)b);
+                  mix(v ? 1 : 2);
+                  seen[v ? 1 : 0]++;
                }
             }
             down.set(null, null);

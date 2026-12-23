@@ -14,9 +14,8 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.util.Calendar;
+import java.util.ArrayList;
 import java.util.GregorianCalendar;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 import se.krka.kahlua.vm.KahluaTable;
 import zombie.AmbientStreamManager;
@@ -72,7 +71,6 @@ public final class GameTime {
     }
 
     public static final int NANOSECONDS_PER_SECOND = 1000000000;
-    public static final int MILLISECONDS_PER_MINUTE = 60000;
     public static final int MILLISECONDS_PER_SECOND = 1000;
     public static final float MinutesPerHour = 60.0f;
     public static final float SecondsPerHour = 3600.0f;
@@ -360,7 +358,7 @@ public final class GameTime {
             return;
         }
         for (int n = 0; n < IsoWorld.instance.currentCell.getZombieList().size(); ++n) {
-            IsoZombie zombie = IsoWorld.instance.currentCell.getZombieList().getFirst();
+            IsoZombie zombie = IsoWorld.instance.currentCell.getZombieList().get(0);
             ZombiePopulationManager.releaseZombie(zombie);
             zombie.persistentId = 0;
             IsoWorld.instance.currentCell.getZombieList().remove(n);
@@ -462,7 +460,7 @@ public final class GameTime {
                     AmbientStreamManager.instance.doGunEvent();
                 }
             }
-            if (this.nightsSurvived == this.helicopterDay1 && this.timeOfDay > (float)this.helicopterTime1Start && this.timeOfDay < (float)this.helicopterTime1End && !IsoWorld.instance.isHelicopterActive() && Rand.Next((int)((int)(800.0f * this.getInvMultiplier()))) == 0) {
+            if (this.nightsSurvived == this.helicopterDay1 && this.timeOfDay > (float)this.helicopterTime1Start && this.timeOfDay < (float)this.helicopterTime1End && !IsoWorld.instance.helicopter.isActive() && Rand.Next((int)(800.0f * this.getInvMultiplier())) == 0) {
                 this.helicopterTime1Start = (int)((float)this.helicopterTime1Start + 0.5f);
                 IsoWorld.instance.helicopter.pickRandomTarget();
             }
@@ -495,14 +493,14 @@ public final class GameTime {
                 }
             }
             if (GameServer.server) {
-                List<IsoPlayer> players = GameServer.getPlayers();
+                ArrayList<IsoPlayer> players = GameServer.getPlayers();
                 for (int i1 = 0; i1 < players.size(); ++i1) {
                     player = players.get(i1);
                     player.setHoursSurvived(player.getHoursSurvived() + (double)time);
                 }
             }
             if (GameClient.client) {
-                List<IsoPlayer> players = GameClient.instance.getPlayers();
+                ArrayList<IsoPlayer> players = GameClient.instance.getPlayers();
                 for (int i1 = 0; i1 < players.size(); ++i1) {
                     player = players.get(i1);
                     if (player == null || player.isDead() || player.isLocalPlayer()) continue;
@@ -747,6 +745,13 @@ public final class GameTime {
 
     public void setStartMonth(int startMonth) {
         this.startMonth = startMonth;
+    }
+
+    public float getNightTint() {
+        if (PerformanceSettings.fboRenderChunk) {
+            return 0.0f;
+        }
+        return ClimateManager.getInstance().getNightStrength();
     }
 
     private void setNightTint(float nightTint) {
@@ -1013,7 +1018,7 @@ public final class GameTime {
         output.writeByte(77);
         output.writeByte(84);
         output.writeByte(77);
-        output.writeInt(253);
+        output.writeInt(251);
         output.writeFloat(this.multiplier);
         output.writeInt(this.nightsSurvived);
         output.writeInt(this.targetZombies);
@@ -1062,7 +1067,7 @@ public final class GameTime {
     public void load(DataInputStream input) throws IOException {
         int worldVersion = IsoWorld.savedWorldVersion;
         if (worldVersion == -1) {
-            worldVersion = 253;
+            worldVersion = 251;
         }
         input.mark(0);
         byte b1 = input.readByte();
@@ -1103,7 +1108,7 @@ public final class GameTime {
     }
 
     public void load(ByteBufferReader input) throws IOException {
-        int worldVersion = 253;
+        int worldVersion = 251;
         this.multiplier = input.getFloat();
         this.nightsSurvived = input.getInt();
         this.targetZombies = input.getInt();
@@ -1119,7 +1124,7 @@ public final class GameTime {
             if (this.table == null) {
                 this.table = LuaManager.platform.newTable();
             }
-            this.table.load(input.bb, 253);
+            this.table.load(input.bb, 251);
         }
         this.setMinutesStamp();
     }

@@ -122,7 +122,7 @@ public final class Lod {
    }
 
    private static void openStore() {
-      String id = String.valueOf(Core.getInstance().getGameMode()) + "_" + Core.gameSaveWorld();
+      String id = String.valueOf(Core.getInstance().getGameMode()) + "_" + Core.gameSaveWorld;
       id = id.replaceAll("[^A-Za-z0-9._-]", "_");
       if (id.equals(saveId)) {
          return;

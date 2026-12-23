@@ -28,7 +28,6 @@ import org.lwjglx.opengl.Display;
 import org.lwjglx.opengl.DisplayMode;
 import org.lwjglx.opengl.OpenGLException;
 import zombie.GameProfiler.ProfileArea;
-import zombie.HiddenFromLua;
 import zombie.Lua.LuaEventManager;
 import zombie.Lua.LuaManager;
 import zombie.asset.AssetManagers;
@@ -58,6 +57,8 @@ import zombie.core.profiling.PerformanceProfileFrameProbe;
 import zombie.core.profiling.PerformanceProfileProbe;
 import zombie.core.raknet.RakNetPeerInterface;
 import zombie.core.raknet.VoiceManager;
+import zombie.core.random.RandLua;
+import zombie.core.random.RandStandard;
 import zombie.core.skinnedmodel.ModelManager;
 import zombie.core.skinnedmodel.model.IsoObjectAnimations;
 import zombie.core.skinnedmodel.population.BeardStyles;
@@ -142,6 +143,7 @@ import zombie.vehicles.Clipper;
 import zombie.vehicles.VirtualVehicleManager;
 import zombie.world.moddata.GlobalModData;
 import zombie.worldMap.WorldMapImages;
+import zombie.worldMap.WorldMapJNI;
 import zombie.worldMap.WorldMapVisited;
 
 @UsedFromLua
@@ -223,6 +225,8 @@ public final class GameWindow {
       OutfitManager.init();
       VoiceStyles.init();
       DoLoadingText("");
+      RandStandard.INSTANCE.init();
+      RandLua.INSTANCE.init();
       TexturePackPage.ignoreWorldItemTextures = false;
       TextureID.useCompression = TextureID.useCompressionOption;
       Mouse.initCustomCursor();
@@ -1175,11 +1179,6 @@ public final class GameWindow {
             MapCollisionData.instance.stop();
             AnimalPopulationManager.getInstance().stop();
             ZombiePopulationManager.instance.stop();
-         } catch (Exception ex) {
-            DebugType.General.printException(ex, LogSeverity.Error);
-         }
-
-         try {
             if (PathfindNative.useNativeCode) {
                PathfindNative.instance.stop();
             } else {
@@ -1327,6 +1326,7 @@ public final class GameWindow {
       PZSQLUtils.init();
       Clipper.init();
       PathfindNative.init();
+      WorldMapJNI.init();
       String path = ZomboidFileSystem.instance.getCacheDir() + File.separator;
       File file = new File(path);
       if (!file.exists()) {
@@ -1397,8 +1397,8 @@ public final class GameWindow {
                   FileOutputStream fos = new FileOutputStream(outFile);
                   DataOutputStream output = new DataOutputStream(fos);
                ) {
-                  output.writeInt(253);
-                  WriteString(output, Core.gameMap());
+                  output.writeInt(251);
+                  WriteString(output, Core.gameMap);
                }
 
                outFile = ZomboidFileSystem.instance.getFileInCurrentSave("map_sand.bin");
@@ -1518,7 +1518,6 @@ public final class GameWindow {
       return sb.toString();
    }
 
-   @HiddenFromLua
    public static ByteBuffer getEncodedBytesUTF(String str) {
       return stringUTF.get().getEncodedBytes(str);
    }

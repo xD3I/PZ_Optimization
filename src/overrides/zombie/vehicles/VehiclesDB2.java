@@ -121,6 +121,7 @@ public final class VehiclesDB2 {
 
    public void unloadChunk(IsoChunk chunk) {
       if (Thread.currentThread() != WorldStreamer.instance.worldStreamer) {
+         boolean var2 = true;
       }
 
       this.worldStreamer.unloadChunk(chunk);
@@ -390,8 +391,8 @@ public final class VehiclesDB2 {
             for (int i = 0; i < vehicles.size(); i++) {
                VehiclesDB2.VehicleBuffer vehicleBuffer = vehicles.get(i);
                vehicleBuffer.bb.rewind();
-               vehicleBuffer.bb.get();
-               vehicleBuffer.bb.getInt();
+               boolean serialize = vehicleBuffer.bb.get() != 0;
+               int hashCode = vehicleBuffer.bb.getInt();
                consumer.accept(chunk, vehicleBuffer);
             }
          }
@@ -405,8 +406,8 @@ public final class VehiclesDB2 {
             for (int i = 0; i < vehicles.size(); i++) {
                VehiclesDB2.VehicleBuffer vehicleBuffer = vehicles.get(i);
                vehicleBuffer.bb.rewind();
-               vehicleBuffer.bb.get();
-               vehicleBuffer.bb.getInt();
+               boolean serialize = vehicleBuffer.bb.get() != 0;
+               int hashCode = vehicleBuffer.bb.getInt();
                consumer.accept(vehicleBuffer);
             }
          }
@@ -857,7 +858,7 @@ public final class VehiclesDB2 {
             bb.rewind();
             pstmt.setBinaryStream(7, new ByteBufferBackedInputStream(bb), bb.remaining());
             pstmt.setInt(8, vehicleBuffer.id);
-            pstmt.executeUpdate();
+            int rowAffected = pstmt.executeUpdate();
             this.conn.commit();
          } catch (Exception ex) {
             this.rollback();
@@ -900,7 +901,7 @@ public final class VehiclesDB2 {
 
             try (PreparedStatement pstmt = this.conn.prepareStatement("DELETE FROM vehicles WHERE id=?")) {
                pstmt.setInt(1, sqlID);
-               pstmt.executeUpdate();
+               int rowAffected = pstmt.executeUpdate();
                this.conn.commit();
             } catch (Exception e1) {
                ExceptionLogger.logException(e1);

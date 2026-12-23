@@ -17,6 +17,7 @@ import zombie.asset.AssetType;
 import zombie.asset.Asset.State;
 import zombie.asset.AssetManager.AssetParams;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
 import zombie.core.math.PZMath;
 import zombie.core.opengl.PZGLUtil;
@@ -521,7 +522,9 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
          GL11.glTexParameteri(3553, 10241, 9728);
          GL11.glTexParameteri(3553, 10240, 9728);
       } else {
-         if (Core.getInstance().getOffscreenBuffer() != null && this == ((Texture)Core.getInstance().getOffscreenBuffer().getTexture()).dataid) {
+         if (PerformanceSettings.fboRenderChunk
+            && Core.getInstance().getOffscreenBuffer() != null
+            && this == ((Texture)Core.getInstance().getOffscreenBuffer().getTexture()).dataid) {
             this.glMinFilter = Core.getInstance().getScreenFilter();
             this.glMagFilter = this.glMinFilter;
          }
@@ -535,9 +538,9 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
             GL11.glTexParameteri(3553, 10240, 9728);
          }
 
-         if ((!DebugOptions.instance.fboRenderChunk.mipMaps.getValue() || FBORenderChunkManager.instance.renderThreadCurrent != null) && (this.flags & 64) != 0
-            )
-          {
+         if (PerformanceSettings.fboRenderChunk
+            && (!DebugOptions.instance.fboRenderChunk.mipMaps.getValue() || FBORenderChunkManager.instance.renderThreadCurrent != null)
+            && (this.flags & 64) != 0) {
             GL11.glTexParameteri(3553, 10241, 9728);
             GL11.glTexParameteri(3553, 10240, 9728);
          }
@@ -575,7 +578,7 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
       if (this.width == 1 && this.height == 1) { // pzopt
          min = mag = 9728; // pzopt
       } else { // pzopt
-         if (Core.getInstance().getOffscreenBuffer() != null // pzopt
+         if (PerformanceSettings.fboRenderChunk && Core.getInstance().getOffscreenBuffer() != null // pzopt
             && this == ((Texture)Core.getInstance().getOffscreenBuffer().getTexture()).dataid) { // pzopt
             this.glMinFilter = Core.getInstance().getScreenFilter(); // pzopt
             this.glMagFilter = this.glMinFilter; // pzopt
@@ -586,7 +589,8 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
          if ((this.flags & 64) != 0 && DebugOptions.instance.isoSprite.nearestMagFilterAtMinZoom.getValue() && this.isMinZoomLevel() && this.glMagFilter != 9728) { // pzopt
             mag = 9728; // pzopt
          } // pzopt
-         if ((!DebugOptions.instance.fboRenderChunk.mipMaps.getValue() || FBORenderChunkManager.instance.renderThreadCurrent != null) && (this.flags & 64) != 0) { // pzopt
+         if (PerformanceSettings.fboRenderChunk // pzopt
+            && (!DebugOptions.instance.fboRenderChunk.mipMaps.getValue() || FBORenderChunkManager.instance.renderThreadCurrent != null) && (this.flags & 64) != 0) { // pzopt
             min = mag = 9728; // pzopt
          } // pzopt
          if (DebugOptions.instance.isoSprite.forceLinearMagFilter.getValue() && this.glMagFilter != 9729) { // pzopt

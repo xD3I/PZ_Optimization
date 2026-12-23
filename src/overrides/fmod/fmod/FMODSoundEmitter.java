@@ -637,19 +637,6 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
       } // pzopt
    } // pzopt
 
-   public void updatePositionsOnly() {
-      for (int i = 0; i < this.instances.size(); i++) {
-         FMODSoundEmitter.Sound s = this.instances.get(i);
-         boolean isStarting = this.toStart.contains(s);
-         s.updatePositionOnly(isStarting);
-      }
-
-      for (int i = 0; i < this.stopped.size(); i++) {
-         FMODSoundEmitter.Sound s = this.stopped.get(i);
-         s.updatePositionOnly(false);
-      }
-   }
-
    public boolean hasSoundsToStart() {
       synchronized (this) { // pzopt: (the emitter lock as a block: the stock signature stays) entityUpdateParallel -- the emitter is mutated from a batch worker (this character updating) AND the game thread (an inline player fighting it mid-flight, possible since entityUpdatePipeline): run lou-pipe-clean2 hit BitSet.clear(-1) on a worker at f:15 and the corrupted sound list killed the game at f:366 through a NULL native handle; every list-touching entry point now holds the emitter lock, uncontended serially
          return !this.toStart.isEmpty();
@@ -1235,6 +1222,10 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
       @Override
       public boolean tickWhileStopped() {
          int state = javafmod.FMOD_Studio_GetPlaybackState(this.eventInstanceStopped);
+         if (state == FMOD_STUDIO_PLAYBACK_STATE.FMOD_STUDIO_PLAYBACK_STOPPING.index) {
+            boolean var2 = true;
+         }
+
          if (state == FMOD_STUDIO_PLAYBACK_STATE.FMOD_STUDIO_PLAYBACK_STOPPED.index) {
             if (pzopt.Sound3D.ENABLED) pzopt.Sound3D.gone(this.eventInstanceStopped); // pzopt: sound3d
             javafmod.FMOD_Studio_ReleaseEventInstance(this.eventInstanceStopped);
@@ -1242,23 +1233,6 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
             return true;
          } else {
             return false;
-         }
-      }
-
-      @Override
-      void updatePositionOnly(boolean isStarting) {
-         float x = this.pzoptX(); // pzopt: bugfix 407, the sound's own place or its emitter's
-         float y = this.pzoptY(); // pzopt
-         float z = this.pzoptZ(); // pzopt
-         boolean bPositionChanged = Float.compare(x, this.setX) != 0 // pzopt: bugfix 407
-            || Float.compare(y, this.setY) != 0 // pzopt: bugfix 407
-            || Float.compare(z, this.setZ) != 0; // pzopt: bugfix 407
-         if (bPositionChanged) {
-            this.setX = x; // pzopt: bugfix 407
-            this.setY = y; // pzopt: bugfix 407
-            this.setZ = z; // pzopt: bugfix 407
-            javafmod.FMOD_Studio_EventInstance3D(this.eventInstance, x, y, z * 3.0F); // pzopt: bugfix 407
-            if (pzopt.Sound3D.ENABLED) pzopt.Sound3D.moved(this.eventInstance, x, y, z); // pzopt: sound3d
          }
       }
 
@@ -1486,10 +1460,10 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
                   javafmod.FMOD_Channel_SetReverbProperties(this.channel, presetOffA, 0.0F);
                   javafmod.FMOD_Channel_SetReverbProperties(this.channel, presetOffB, 0.0F);
                   javafmod.FMOD_Channel_Set3DMinMaxDistance(this.channel, range, this.clip.distanceMax);
-                  sq = IsoWorld.instance.currentCell.getGridSquare(x, y, z);
+                  IsoGridSquare sqx = IsoWorld.instance.currentCell.getGridSquare(x, y, z);
                   float directOcclude = 0.0F;
                   float reverbOcclude = 0.0F;
-                  if (sq != null) {
+                  if (sqx != null) {
                      if (this.emitter.parent instanceof IsoWindow || this.emitter.parent instanceof IsoDoor) {
                         IsoRoom r = IsoPlayer.getInstance().getCurrentSquare().getRoom();
                         if (r != this.emitter.parent.square.getRoom()) {
@@ -1514,13 +1488,13 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
                               }
 
                               if (doorother != null) {
-                                 r = IsoPlayer.getInstance().getCurrentSquare().getRoom();
-                                 if (r != null || doorother.getRoom() == null) {
-                                    if (r == null || doorother.getRoom() == null || r.building != doorother.getBuilding()) {
+                                 IsoRoom var34 = IsoPlayer.getInstance().getCurrentSquare().getRoom();
+                                 if (var34 != null || doorother.getRoom() == null) {
+                                    if (var34 == null || doorother.getRoom() == null || var34.building != doorother.getBuilding()) {
                                        directOcclude = 0.33F;
                                        reverbOcclude = 0.33F;
-                                    } else if (r != doorother.getRoom()) {
-                                       if (r.def.level == doorother.getZ()) {
+                                    } else if (var34 != doorother.getRoom()) {
+                                       if (var34.def.level == doorother.getZ()) {
                                           directOcclude = 0.33F;
                                           reverbOcclude = 0.33F;
                                        } else {
@@ -1532,22 +1506,22 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
                               }
                            }
                         }
-                     } else if (sq.getRoom() != null) {
+                     } else if (sqx.getRoom() != null) {
                         IsoRoom r = IsoPlayer.getInstance().getCurrentSquare().getRoom();
                         if (r == null) {
                            directOcclude = 0.33F;
                            reverbOcclude = 0.23F;
-                        } else if (r != sq.getRoom()) {
+                        } else if (r != sqx.getRoom()) {
                            directOcclude = 0.24F;
                            reverbOcclude = 0.24F;
                         }
 
-                        if (r != null && sq.getRoom().getBuilding() != r.getBuilding()) {
+                        if (r != null && sqx.getRoom().getBuilding() != r.getBuilding()) {
                            directOcclude = 1.0F;
                            reverbOcclude = 0.8F;
                         }
 
-                        if (r != null && sq.getRoom().def.level != IsoPlayer.getInstance().getZi()) {
+                        if (r != null && sqx.getRoom().def.level != IsoPlayer.getInstance().getZi()) {
                            directOcclude = 0.6F;
                            reverbOcclude = 0.6F;
                         }
@@ -1559,7 +1533,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
                         }
                      }
 
-                     if (!sq.isCouldSee(IsoPlayer.getPlayerIndex()) && sq != IsoPlayer.getInstance().getCurrentSquare()) {
+                     if (!sqx.isCouldSee(IsoPlayer.getPlayerIndex()) && sqx != IsoPlayer.getInstance().getCurrentSquare()) {
                         directOcclude += 0.4F;
                      }
                   } else {
@@ -1576,7 +1550,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
                      }
                   }
 
-                  if (sq != null && IsoPlayer.getInstance().getZi() != sq.getZ()) {
+                  if (sqx != null && IsoPlayer.getInstance().getZi() != sqx.getZ()) {
                      directOcclude *= 1.3F;
                   }
 
@@ -1590,7 +1564,7 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
 
                   if (this.emitter.emitterType == EmitterType.Footstep
                      && z > IsoPlayer.getInstance().getZ()
-                     && sq.getBuilding() == IsoPlayer.getInstance().getBuilding()) {
+                     && sqx.getBuilding() == IsoPlayer.getInstance().getBuilding()) {
                      directOcclude = 0.0F;
                      reverbOcclude = 0.0F;
                   }
@@ -1619,23 +1593,6 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
       @Override
       public boolean tickWhileStopped() {
          return true;
-      }
-
-      @Override
-      void updatePositionOnly(boolean isStarting) {
-         float x = this.pzoptX(); // pzopt: bugfix 407
-         float y = this.pzoptY(); // pzopt: bugfix 407
-         float z = this.pzoptZ(); // pzopt: bugfix 407
-         if (!this.clip.gameSound.is3d || x == 0.0F && y == 0.0F) {
-            if ((x != 0.0F || y != 0.0F) && (isStarting || x != this.lx || y != this.ly) && this.is3d == 1) {
-               javafmod.FMOD_Channel_Set3DAttributes(this.channel, x, y, z * 3.0F, 0.0F, 0.0F, 0.0F);
-            }
-         } else {
-            this.lx = x;
-            this.ly = y;
-            this.lz = z;
-            javafmod.FMOD_Channel_Set3DAttributes(this.channel, x, y, z * 3.0F, x - this.lx, y - this.ly, z * 3.0F - this.lz * 3.0F);
-         }
       }
 
       @Override
@@ -1715,8 +1672,6 @@ public final class FMODSoundEmitter extends BaseSoundEmitter {
       abstract boolean tick(boolean var1);
 
       abstract boolean tickWhileStopped();
-
-      abstract void updatePositionOnly(boolean var1);
 
       public float getVolume() {
          this.clip = this.clip.checkReloaded();

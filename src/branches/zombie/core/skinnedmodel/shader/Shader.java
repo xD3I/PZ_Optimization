@@ -10,7 +10,9 @@ import org.lwjgl.util.vector.Matrix4f;
 import org.lwjgl.util.vector.Vector3f;
 import org.lwjglx.opengl.Display;
 import zombie.characters.IsoGameCharacter;
+import zombie.characters.IsoPlayer;
 import zombie.core.DefaultShader;
+import zombie.core.PerformanceSettings;
 import zombie.core.SceneShaderStore;
 import zombie.core.math.PZMath;
 import zombie.core.opengl.PZGLUtil;
@@ -274,7 +276,22 @@ public final class Shader {
       }
 
       this.setTexture(tex, "Texture", 0);
-      this.setTargetDepth(instData.modelInstance.parent != null ? instData.modelInstance.parent.targetDepth : instData.modelInstance.targetDepth);
+      if (instData.modelInstance.parent != null) {
+         float targetDepth = instData.modelInstance.parent.targetDepth;
+         if (!PerformanceSettings.fboRenderChunk) {
+            targetDepth = 0.5F;
+         }
+
+         this.setTargetDepth(targetDepth);
+      } else {
+         float targetDepth = instData.modelInstance.targetDepth;
+         if (!PerformanceSettings.fboRenderChunk) {
+            targetDepth = 0.5F;
+         }
+
+         this.setTargetDepth(targetDepth);
+      }
+
       this.setDepthBias(instData.depthBias / 50.0F);
       this.setAmbient(ambr, ambg, ambb);
       this.setLightingAmount(1.0F);
@@ -538,6 +555,10 @@ public final class Shader {
             this.doVector3(dir, -vec.x, vec.y, vec.z);
          } else {
             this.doVector3(dir, -vec.x, vec.y, vec.z);
+         }
+
+         if (instObject instanceof IsoPlayer) {
+            boolean var29 = false;
          }
 
          this.doVector3(col, r, g, b);

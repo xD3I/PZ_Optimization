@@ -3,6 +3,7 @@ package zombie.iso.sprite;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import zombie.UsedFromLua;
+import zombie.core.PerformanceSettings;
 import zombie.core.textures.ColorInfo;
 import zombie.core.textures.TextureDraw;
 import zombie.debug.DebugOptions;
@@ -163,7 +164,7 @@ public final class IsoSpriteInstance {
          obj.setAlphaAndTarget(1.0F);
       }
 
-      if (DebugOptions.instance.fboRenderChunk.forceAlphaToTarget.getValue()) {
+      if (PerformanceSettings.fboRenderChunk && DebugOptions.instance.fboRenderChunk.forceAlphaToTarget.getValue()) {
          if (obj != null && this.copyTargetAlpha) {
             this.targetAlpha = obj.getTargetAlpha(IsoCamera.frameState.playerIndex);
          }

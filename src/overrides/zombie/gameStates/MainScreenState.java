@@ -1,5 +1,6 @@
 package zombie.gameStates;
 
+import com.sun.management.OperatingSystemMXBean;
 import fmod.fmod.Audio;
 import java.io.BufferedReader;
 import java.io.File;
@@ -8,6 +9,7 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.lang.management.ManagementFactory;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -25,12 +27,12 @@ import oshi.hardware.CentralProcessor;
 import oshi.hardware.GraphicsCard;
 import oshi.hardware.HardwareAbstractionLayer;
 import oshi.hardware.CentralProcessor.ProcessorIdentifier;
-import zombie.Bootstrap;
 import zombie.DebugFileWatcher;
 import zombie.GameTime;
 import zombie.GameWindow;
 import zombie.HiddenFromLua;
 import zombie.IndieGL;
+import zombie.LocaleManager;
 import zombie.SoundManager;
 import zombie.UsedFromLua;
 import zombie.ZomboidFileSystem;
@@ -56,6 +58,8 @@ import zombie.core.physics.PhysicsShape;
 import zombie.core.physics.PhysicsShapeAssetManager;
 import zombie.core.raknet.VoiceManager;
 import zombie.core.random.Rand;
+import zombie.core.random.RandLua;
+import zombie.core.random.RandStandard;
 import zombie.core.skinnedmodel.advancedanimation.AnimNodeAsset;
 import zombie.core.skinnedmodel.advancedanimation.AnimNodeAssetManager;
 import zombie.core.skinnedmodel.model.AiSceneAsset;
@@ -122,6 +126,8 @@ public final class MainScreenState extends GameState {
    MainScreenState.ScreenElement logo;
    private ScreenFader screenFader;
    private VideoTexture videoTex;
+   private static final long MIN_MEM_VIDEO_EFFECTS = 8589934592L;
+   private static boolean mainHasRan;
    private static boolean versionWrittenWhilePending;
    public static MainScreenState instance;
    public boolean showLogo;
@@ -143,14 +149,20 @@ public final class MainScreenState extends GameState {
 
    @HiddenFromLua
    public static void main(String[] args) {
+      if (mainHasRan) {
+         throw new RuntimeException("main likes to be ran once.");
+      }
+
+      mainHasRan = true;
       // pzopt: bootRepair, before any game code: an install built for another game revision (its stock paths crash on
       // pzopt: the new jar) or one the uninstall helper left behind is removed / replaced, and the game started again
       if (pzopt.BootRepair.run(args)) { // pzopt: bootRepair
          System.exit(0); // pzopt: bootRepair (Restart's helper starts the game again once this process has ended)
       } // pzopt: bootRepair
 
-      Bootstrap.bootstrap();
+      System.setProperty("slf4j.provider", "zombie.core.logger.Slf4jBridge");
       Display.init();
+      LocaleManager.initialise();
       String consoleDotTxtSizeString = System.getProperty("zomboid.ConsoleDotTxtSizeKB");
       Core.getInstance().setConsoleDotTxtSizeKB(consoleDotTxtSizeString);
 
@@ -183,6 +195,8 @@ public final class MainScreenState extends GameState {
          DebugType.General.printException(e, LogSeverity.Error);
       }
 
+      RandStandard.INSTANCE.init();
+      RandLua.INSTANCE.init();
       DebugLog.getInstance().init();
       LoggerManager.init();
       IntegrityReport.collectInBackground(MainScreenState::rewriteVersionIfPending);
@@ -320,9 +334,9 @@ public final class MainScreenState extends GameState {
 
    private static synchronized void writeOutCurrentVersion() {
       versionWrittenWhilePending = IntegrityReport.current() == null;
-      String versionStr = "revision=%s pzbullet=%s".formatted("bda9fe80f6", Bullet.getPZBulletVersion());
+      String versionStr = "revision=%s pzbullet=%s".formatted("3d39148846", Bullet.getPZBulletVersion());
       DebugType.General.println("version=" + Core.getInstance().getVersion() + " demo=false");
-      if (!"bda9fe80f6".isEmpty()) {
+      if (!"3d39148846".isEmpty()) {
          DebugType.General.println(versionStr);
       }
 
@@ -330,7 +344,7 @@ public final class MainScreenState extends GameState {
          String versionFileName = ZomboidFileSystem.instance.getCacheDirSub("version.txt");
          FileWriter versionFileWriter = new FileWriter(versionFileName, false);
          versionFileWriter.write(Core.getInstance().getVersion() + "");
-         if (!"bda9fe80f6".isEmpty()) {
+         if (!"3d39148846".isEmpty()) {
             versionFileWriter.write(10);
             versionFileWriter.write(versionStr);
          }
@@ -368,6 +382,16 @@ public final class MainScreenState extends GameState {
 
    public void enter() {
       DebugType.ExitDebug.debugln("MainScreenState.enter 1");
+
+      try {
+         OperatingSystemMXBean os = (OperatingSystemMXBean)ManagementFactory.getOperatingSystemMXBean();
+         long physicalMemorySize = os.getTotalMemorySize();
+         if (physicalMemorySize < 8589934592L) {
+            Core.getInstance().setOptionDoVideoEffects(false);
+         }
+      } catch (Throwable var5) {
+      }
+
       GameClient.client = false;
       this.elements.clear();
       this.targetAlpha = 1.0F;
@@ -395,6 +419,8 @@ public final class MainScreenState extends GameState {
       TextureID.useFiltering = false;
       LuaEventManager.triggerEvent("OnMainMenuEnter");
       instance = this;
+      float testK = TextureID.totalMemUsed / 1024.0F;
+      float testM = testK / 1024.0F;
       DebugType.ExitDebug.debugln("MainScreenState.enter 2");
    }
 
@@ -474,6 +500,9 @@ public final class MainScreenState extends GameState {
 
       if (this.fadeAlpha > 0.0F) {
          UIManager.DrawTexture(UIManager.getBlack(), 0.0, 0.0, Core.getInstance().getScreenWidth(), Core.getInstance().getScreenHeight(), this.fadeAlpha);
+      }
+
+      if (Core.debug) {
       }
 
       ActiveMods.renderUI();
@@ -569,10 +598,12 @@ public final class MainScreenState extends GameState {
       }
 
       float a = 1.0F - this.lightningDelta * 0.6F;
-      this.renderVideo();
+      if (!Core.getInstance().getOptionDoVideoEffects() || !this.renderVideo()) {
+         this.renderOriginalBackground(a);
+      }
    }
 
-   private void renderVideo() {
+   private boolean renderVideo() {
       if (this.videoTex == null) {
          this.videoTex = VideoTexture.getOrCreate("title_screen_background.bik", 1920, 1080);
       }
@@ -587,6 +618,9 @@ public final class MainScreenState extends GameState {
          int xPos = (screenWidth - width) / 2;
          int yPos = (screenHeight - height) / 2;
          DrawTexture(this.videoTex, xPos, yPos, width, height, 1.0F);
+         return true;
+      } else {
+         return false;
       }
    }
 
@@ -608,6 +642,7 @@ public final class MainScreenState extends GameState {
       }
 
       float he1 = 1024.0F * he;
+      float he2 = 56.0F * he;
       DrawTexture(l, (int)bigger, 0, (int)wi, (int)he1, a);
       DrawTexture(l2, (int)bigger + (int)wi, 0, (int)wi, (int)he1, a);
       DrawTexture(l3, (int)bigger, (int)he1, (int)wi, (int)(l3.getHeight() * he), a);

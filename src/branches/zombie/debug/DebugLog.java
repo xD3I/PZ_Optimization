@@ -18,7 +18,6 @@ import pl.mjaron.tinyloki.StreamSet;
 import pl.mjaron.tinyloki.TinyLoki;
 import zombie.DebugFileWatcher;
 import zombie.GameTime;
-import zombie.HiddenFromLua;
 import zombie.PredicatedFileWatcher;
 import zombie.UsedFromLua;
 import zombie.ZomboidFileSystem;
@@ -29,6 +28,8 @@ import zombie.iso.IsoWorld;
 import zombie.network.GameClient;
 import zombie.network.GameServer;
 import zombie.network.statistics.StatisticManager;
+import zombie.scripting.ScriptManager;
+import zombie.scripting.ScriptType;
 import zombie.ui.UIDebugConsole;
 import zombie.util.StringUtils;
 import zombie.util.lambda.PZOptional;
@@ -95,14 +96,10 @@ public final class DebugLog {
       DebugType.DetailedInfo.println("log config path: " + getConfigFilePath());
       DebugType.General.println("Logs configuration:");
 
-      for (LogSeverity logSeverity : (LogSeverity[])PZArrayUtil.filtered(LogSeverity.values(), t -> t != LogSeverity.Off)) {
-         for (DebugType type : (DebugType[])PZArrayUtil.filtered(DebugType.values(), t -> t.getLogSeverity() == logSeverity)) {
-            DebugType.General.println("%12s: %s", new Object[]{type.name(), type.getLogSeverity()});
-            IDebugTypeCategory<?> subCategory = type.getSubCategory();
-            if (subCategory != null) {
-               for (Object subEntry : subCategory.enabledValues()) {
-                  DebugType.General.println("%12s.%s: %s", new Object[]{type.name(), subCategory.nameOfEntryObject(subEntry), type.getLogSeverity()});
-               }
+      for (LogSeverity logSeverity : LogSeverity.values()) {
+         if (logSeverity != LogSeverity.Off) {
+            for (DebugType type : PZArrayUtil.filtered(DebugType.values(), t -> t.getLogSeverity() == logSeverity)) {
+               DebugType.General.println("%12s: %s", type.name(), type.getLogSeverity());
             }
          }
       }
@@ -119,14 +116,11 @@ public final class DebugLog {
       return type.isEnabled(logSeverity);
    }
 
-   public String formatLogStringForConsole(DebugType debugType, LogSeverity logSeverity, String callerAffix, Object output) {
-      String outputStrRaw = String.valueOf(output);
-      String subTypeStr = this.getSubTypeStr(outputStrRaw);
-      String outputStr = subTypeStr != null ? outputStrRaw.substring(1 + subTypeStr.length() + 1) : outputStrRaw;
+   public String formatLogStringForConsole(DebugType debugType, LogSeverity logSeverity, String callerAffix, Object outputStr) {
       return String.format(
          "%s%s%s%s%s%s> %s",
          logSeverity.logPrefix,
-         StringUtils.leftJustify(getDebugTypeString(debugType, subTypeStr), 12),
+         StringUtils.leftJustify(PZOptional.ifPresent(debugType, DebugType.General.toString(), Enum::toString), 12),
          " f:" + IsoWorld.instance.getFrameNo(),
          this.shouldLogIncludeTimeMs() ? " t:" + generateCurrentTimeMillisStr() : "",
          this.shouldLogIncludeServerTime() ? " st:" + generateCurrentServerTimeMillisStr() : "",
@@ -135,14 +129,11 @@ public final class DebugLog {
       );
    }
 
-   public String formatLogStringForLogFile(DebugType debugType, LogSeverity logSeverity, String callerAffix, Object output) {
-      String outputStrRaw = String.valueOf(output);
-      String subTypeStr = this.getSubTypeStr(outputStrRaw);
-      String outputStr = subTypeStr != null ? outputStrRaw.substring(1 + subTypeStr.length() + 1) : outputStrRaw;
+   public String formatLogStringForLogFile(DebugType debugType, LogSeverity logSeverity, String callerAffix, Object outputStr) {
       return String.format(
          "%s%s%s%s%s%s> %s",
          logSeverity.logPrefix,
-         StringUtils.leftJustify(getDebugTypeString(debugType, subTypeStr), 12),
+         StringUtils.leftJustify(PZOptional.ifPresent(debugType, DebugType.General.toString(), Enum::toString), 12),
          " f:" + IsoWorld.instance.getFrameNo(),
          this.shouldLogIncludeTimeMs() ? " t:" + generateCurrentTimeMillisStr() : "",
          this.shouldLogIncludeServerTime() ? " st:" + generateCurrentServerTimeMillisStr() : "",
@@ -151,38 +142,17 @@ public final class DebugLog {
       );
    }
 
-   public String formatLogStringAnimationRecordingFile(DebugType debugType, LogSeverity logSeverity, String callerAffix, Object output) {
-      String outputStrRaw = String.valueOf(output).replace("\r\n", "\n").replace("\n", "%0A").replace("\"", "%22");
-      String subTypeStr = this.getSubTypeStr(outputStrRaw);
-      String outputStr = subTypeStr != null ? outputStrRaw.substring(1 + subTypeStr.length() + 1) : outputStrRaw;
+   public String formatLogStringAnimationRecordingFile(DebugType debugType, LogSeverity logSeverity, String callerAffix, Object outputStr) {
       return String.format(
-         "%s,%s,\"%s\",%s,%s,\"%s%s%s> %s\"",
+         "%s,%s,%s,\"%s%s%s> %s\"",
          IsoWorld.instance.getFrameNo(),
-         generateCurrentTimeMillisStr(),
-         generateCurrentServerTimeMillisStr(),
-         getDebugTypeString(debugType, subTypeStr),
+         Objects.requireNonNullElse(debugType, DebugType.General),
          logSeverity,
          logSeverity.logPrefix,
-         Objects.requireNonNullElse(debugType, DebugType.General),
+         StringUtils.leftJustify(Objects.requireNonNullElse(debugType, DebugType.General).toString(), 12),
          !StringUtils.isNullOrEmpty(callerAffix) ? " at " + callerAffix : "",
-         outputStr
+         String.valueOf(outputStr).replaceAll("\r\n", "\n").replaceAll("\n", "%0A").replaceAll("\"", "%22")
       );
-   }
-
-   private String getSubTypeStr(String outputStrRaw) {
-      if (outputStrRaw.startsWith("^")) {
-         int indexOfClose = outputStrRaw.indexOf(36);
-         if (indexOfClose > 1) {
-            return outputStrRaw.substring(1, indexOfClose);
-         }
-      }
-
-      return null;
-   }
-
-   private static String getDebugTypeString(DebugType debugType, String subTypeStr) {
-      String debugTypeStr = (String)PZOptional.ifPresent(debugType, DebugType.General.toString(), Enum::toString);
-      return subTypeStr != null ? debugTypeStr + "." + subTypeStr : debugTypeStr;
    }
 
    private static String generateCurrentTimeMillisStr() {
@@ -194,17 +164,10 @@ public final class DebugLog {
    }
 
    public void echoToLogFiles(DebugType debugType, LogSeverity logSeverity, String callerAffix, String rawOutString) {
-      boolean logToLogFiles = debugType == null || debugType.isLogToLogFilesEnabled(logSeverity);
-      boolean logToARF = debugType == null || debugType.isLogToARFEnabled(logSeverity);
       String logFileString = this.formatLogStringForLogFile(debugType, logSeverity, callerAffix, rawOutString);
-      if (logToLogFiles) {
-         this.echoToLogFile(logFileString);
-         this.echoToLoki(logSeverity, logFileString);
-      }
-
-      if (logToARF) {
-         this.echoToRecording(debugType, logSeverity, callerAffix, rawOutString);
-      }
+      this.echoToLogFile(logFileString);
+      this.echoToLoki(logSeverity, logFileString);
+      this.echoToRecording(debugType, logSeverity, callerAffix, rawOutString);
    }
 
    public void echoExceptionLineToLogFiles(DebugType debugType, LogSeverity logSeverity, String messageType, String outString) {
@@ -514,7 +477,6 @@ public final class DebugLog {
       }
    }
 
-   @HiddenFromLua
    public void loadDebugConfig(String filepath) {
       try {
          this.dbgCfgFile.setDefault();
@@ -631,19 +593,9 @@ public final class DebugLog {
          DebugType type;
          if (logTypeStr.contains(".")) {
             String[] split = logTypeStr.split("\\.");
-            String debugTypeStr = split[0];
-            String subTypeStr = split[1];
-            type = (DebugType)StringUtils.tryParseEnum(DebugType.class, debugTypeStr, DebugType.General);
-            IDebugTypeCategory<?> subCategory = type.getSubCategory();
-            if (subCategory == null) {
-               throw new IllegalArgumentException("Invalid log type: " + logTypeStr + ". DebugType." + debugTypeStr + " does not have any subTypes.");
-            }
-
-            if ("all".equals(subTypeStr)) {
-               subCategory.setLogsEnabled(var1x -> enable);
-            } else {
-               subCategory.setLogEnabled(IDebugTypeCategory::valueOf, subTypeStr, enable);
-            }
+            type = DebugType.valueOf(split[0]);
+            ScriptType scriptType = ScriptType.valueOf(split[1]);
+            ScriptManager.EnableDebug(scriptType, enable);
          } else {
             type = DebugType.valueOf(logTypeStr);
          }
@@ -682,9 +634,8 @@ public final class DebugLog {
    /** pzopt: B456, the line joined without String.format. */
    public String pzoptBr456_formatLogStringForConsole(DebugType debugType, LogSeverity logSeverity, String callerAffix, Object output) {
       String raw = String.valueOf(output);
-      String sub = this.getSubTypeStr(raw);
       StringBuilder b = new StringBuilder(raw.length() + 64);
-      b.append(logSeverity.logPrefix).append(StringUtils.leftJustify(getDebugTypeString(debugType, sub), 12)).append(" f:").append(IsoWorld.instance.getFrameNo());
+      b.append(logSeverity.logPrefix).append(StringUtils.leftJustify(PZOptional.ifPresent(debugType, DebugType.General.toString(), Enum::toString), 12)).append(" f:").append(IsoWorld.instance.getFrameNo());
       if (this.shouldLogIncludeTimeMs()) {
          b.append(" t:").append(generateCurrentTimeMillisStr());
       }
@@ -694,15 +645,14 @@ public final class DebugLog {
       if (!StringUtils.isNullOrEmpty(callerAffix)) {
          b.append(" at ").append(callerAffix);
       }
-      return b.append("> ").append(raw, sub != null ? sub.length() + 2 : 0, raw.length()).toString();
+      return b.append("> ").append(raw).toString();
    }
 
    /** pzopt: B456, the line joined without String.format. */
    public String pzoptBr456_formatLogStringForLogFile(DebugType debugType, LogSeverity logSeverity, String callerAffix, Object output) {
       String raw = String.valueOf(output);
-      String sub = this.getSubTypeStr(raw);
       StringBuilder b = new StringBuilder(raw.length() + 64);
-      b.append(logSeverity.logPrefix).append(StringUtils.leftJustify(getDebugTypeString(debugType, sub), 12)).append(" f:").append(IsoWorld.instance.getFrameNo());
+      b.append(logSeverity.logPrefix).append(StringUtils.leftJustify(PZOptional.ifPresent(debugType, DebugType.General.toString(), Enum::toString), 12)).append(" f:").append(IsoWorld.instance.getFrameNo());
       if (this.shouldLogIncludeTimeMs()) {
          b.append(" t:").append(generateCurrentTimeMillisStr());
       }
@@ -712,7 +662,7 @@ public final class DebugLog {
       if (!StringUtils.isNullOrEmpty(callerAffix)) {
          b.append(" at ").append(callerAffix);
       }
-      return b.append("> ").append(raw, sub != null ? sub.length() + 2 : 0, raw.length()).toString();
+      return b.append("> ").append(raw).toString();
    }
 
    /** pzopt: B456, check mode: our line is the game's, made just before or just after it (frame number and clock move). */

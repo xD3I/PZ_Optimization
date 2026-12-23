@@ -52,6 +52,7 @@ import zombie.characters.animals.datas.AnimalGrowStage;
 import zombie.characters.animals.datas.AnimalBreed.Sound;
 import zombie.characters.skills.PerkFactory.Perks;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.Translator;
 import zombie.core.math.PZMath;
 import zombie.core.properties.IsoPropertyType;
@@ -68,6 +69,7 @@ import zombie.core.skinnedmodel.animation.AnimationTrack;
 import zombie.core.skinnedmodel.model.Model;
 import zombie.core.skinnedmodel.model.ModelInstance;
 import zombie.core.skinnedmodel.model.ModelInstanceRenderData;
+import zombie.core.skinnedmodel.visual.AnimalVisual;
 import zombie.core.skinnedmodel.visual.IAnimalVisual;
 import zombie.core.textures.ColorInfo;
 import zombie.core.textures.Texture;
@@ -172,6 +174,7 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
    private WorldSound lastSoundRespondedTo;
    private float timeSinceFleeFromSound;
    public float stressLevel;
+   private final AnimalVisual animalVisual = new AnimalVisual(this);
    private AnimalZone animalZone;
    private boolean moveForwardOnZone;
    public int eggTimerInHutch;
@@ -351,6 +354,10 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
       return !this.isOnHook() && super.canUseCurrentPoseForCorpse();
    }
 
+   public AnimalVisual getAnimalVisual() {
+      return this.animalVisual;
+   }
+
    public void addToWorld() {
       super.addToWorld();
       if (this.isOnHook()) {
@@ -509,6 +516,7 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
       float damage = 0.0F;
       this.setHitDir(hitDir);
       this.setHitForce(speed * 0.15F);
+      int randSpeed = (int)(speed * 6.0F);
       this.setIsRoadKill(true);
       if (!this.isOnFloor() && this.getCurrentState() != AnimalOnGroundState.instance()) {
          damage = this.getHealth();
@@ -890,9 +898,12 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
       Model.boneToWorldCoords(chr, bone, tempVector3);
       float sx1 = IsoUtils.XToScreenExact(tempVector3.x, tempVector3.y, tempVector3.z, 0);
       float sy1 = IsoUtils.YToScreenExact(tempVector3.x, tempVector3.y, tempVector3.z, 0);
-      IndieGL.glBlendFunc(770, 771);
-      IndieGL.StartShader(0);
-      IndieGL.disableDepthTest();
+      if (PerformanceSettings.fboRenderChunk) {
+         IndieGL.glBlendFunc(770, 771);
+         IndieGL.StartShader(0);
+         IndieGL.disableDepthTest();
+      }
+
       LineDrawer.drawLine(sx0, sy0, sx1, sy1, r, g, b, 1.0F, 2);
    }
 
@@ -916,9 +927,12 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
       sy0 -= this.getAnimalSize();
       float sx1 = IsoUtils.XToScreenExact(sq.x, sq.y, 0.1F, 0);
       float sy1 = IsoUtils.YToScreenExact(sq.x, sq.y, 0.1F, 0);
-      IndieGL.glBlendFunc(770, 771);
-      IndieGL.StartShader(0);
-      IndieGL.disableDepthTest();
+      if (PerformanceSettings.fboRenderChunk) {
+         IndieGL.glBlendFunc(770, 771);
+         IndieGL.StartShader(0);
+         IndieGL.disableDepthTest();
+      }
+
       LineDrawer.drawLine(sx0, sy0, sx1, sy1, r, g, b, this.getAlpha(IsoCamera.frameState.playerIndex), 2);
    }
 
@@ -1042,21 +1056,36 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
             forward.set(forward2.x + 0.3F, forward2.y + 0.3F, 0.0F);
             float alpha = GameServer.server ? 1.0F : this.alpha[playerIndex];
             ColorInfo lightInfo = this.getHook().getSquare().lighting[playerIndex].lightInfo();
-            FBORenderShadows.getInstance()
-               .addShadow(
-                  this.getHook().getSquare().getX() + 0.35F,
-                  this.getHook().getSquare().getY() + 0.9F,
+            if (PerformanceSettings.fboRenderChunk) {
+               FBORenderShadows.getInstance()
+                  .addShadow(
+                     this.getHook().getSquare().getX() + 0.35F,
+                     this.getHook().getSquare().getY() + 0.9F,
+                     this.getHook().getSquare().getZ(),
+                     forward,
+                     0.5F,
+                     0.7F,
+                     0.6F,
+                     lightInfo.r,
+                     lightInfo.g,
+                     lightInfo.b,
+                     alpha,
+                     true
+                  );
+            } else {
+               IsoDeadBody.renderShadow(
+                  this.getHook().getSquare().getX(),
+                  this.getHook().getSquare().getY(),
                   this.getHook().getSquare().getZ(),
                   forward,
-                  0.5F,
                   0.7F,
-                  0.6F,
-                  lightInfo.r,
-                  lightInfo.g,
-                  lightInfo.b,
+                  0.8F,
+                  0.8F,
+                  lightInfo,
                   alpha,
                   true
                );
+            }
          } else {
             IsoGridSquare currentSquare = this.getCurrentSquare();
             if (currentSquare != null) {
@@ -1069,7 +1098,11 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
                float bm = this.adef.shadowbm * this.getData().getSize();
                float alpha = GameServer.server ? 1.0F : this.alpha[playerIndex];
                ColorInfo lightInfo = currentSquare.lighting[playerIndex].lightInfo();
-               FBORenderShadows.getInstance().addShadow(x, y, z, forward, w, fm, bm, lightInfo.r, lightInfo.g, lightInfo.b, alpha, true);
+               if (PerformanceSettings.fboRenderChunk) {
+                  FBORenderShadows.getInstance().addShadow(x, y, z, forward, w, fm, bm, lightInfo.r, lightInfo.g, lightInfo.b, alpha, true);
+               } else {
+                  IsoDeadBody.renderShadow(x, y, z, forward, w, fm, bm, lightInfo, alpha, true);
+               }
             }
          }
       }
@@ -1123,9 +1156,7 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
       }
 
       this.setDebugStress(this.getStress() + Rand.Next(20, 40));
-      if (GameServer.server && (wielder instanceof IsoPlayer || wielder instanceof IsoZombie) && this.adef.attackBack && (weapon == null || !weapon.isRanged())
-         )
-       {
+      if (GameServer.server && (wielder instanceof IsoPlayer || wielder instanceof IsoZombie) && this.adef.attackBack) {
          this.atkTarget = wielder;
          this.getBehavior().goAttack(wielder);
       }
@@ -1149,10 +1180,6 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
             AnimalSynchronizationManager.getInstance().setExtraUpdate(c, this.onlineId);
          }
       }
-   }
-
-   public void sendImmediateToClients() {
-      AnimalSynchronizationManager.getInstance().sendImmediateToClients(this);
    }
 
    public void killed(IsoPlayer chr) {
@@ -1503,7 +1530,7 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
    private void initTexture() {
       if (this.shouldBeSkeleton()) {
          this.getAnimalVisual().setSkinTextureName(this.adef.textureSkeleton);
-      } else if (!StringUtils.isNullOrEmpty(this.adef.textureSkinned) && this.isSkinRemoved()) {
+      } else if (!StringUtils.isNullOrEmpty(this.adef.textureSkinned) && ((KahluaTableImpl)this.getModData()).rawgetBool("skinned")) {
          this.getAnimalVisual().setSkinTextureName(this.adef.textureSkinned);
       } else {
          if (!StringUtils.isNullOrEmpty(this.getData().currentStage.nextStage) && !StringUtils.isNullOrEmpty(this.getBreed().textureBaby)) {
@@ -1556,11 +1583,6 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
 
    public float getAnimalSize() {
       return this.getData().getSize();
-   }
-
-   @Override
-   public boolean isSkinRemoved() {
-      return this.hasModData() && ((KahluaTableImpl)this.getModData()).rawgetBool("skinned");
    }
 
    public float getAnimalOriginalSize() {
@@ -1644,7 +1666,11 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
       long timeSinceLastUpdate2 = GameTime.getInstance().getCalender().getTimeInMillis();
       timeSinceLastUpdate2 -= hoursmilli;
       long delta = GameTime.getInstance().getCalender().getTimeInMillis() - timeSinceLastUpdate2;
+      int age = this.getData().getAge();
       int hours = (int)(delta / 3600000L);
+      int deltaAge = hours / 24;
+      deltaAge *= (int)this.getData().getAgeGrowModifier();
+      int newage = age + deltaAge;
       this.setHoursSurvived(this.getHoursSurvived() + hours);
       this.getData().lastHourCheck = GameTime.getInstance().getHour();
       Calendar cal = Calendar.getInstance();
@@ -1667,10 +1693,13 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
          DebugType.Animal.println("Animal %s wasn't seen for %d hours, updating stats".formatted(this.getFullName(), hours));
          this.zoneCheckTimer = 0.0F;
          this.checkZone();
-         double newHours = this.getHoursSurvived() + hours * this.getData().getAgeGrowModifier();
-         this.setHoursSurvived(newHours);
+         int age = this.getData().getAge();
+         int deltaAge = hours / 24;
+         deltaAge *= (int)this.getData().getAgeGrowModifier();
+         int newage = age + deltaAge;
+         this.setHoursSurvived(newage * 24);
          this.getData().lastHourCheck = GameTime.getInstance().getHour();
-         this.getData().setAge((int)(newHours / 24.0));
+         this.getData().setAge(newage);
          PZCalendar cal = PZCalendar.getInstance();
          cal.setTimeInMillis(this.timeSinceLastUpdate);
 
@@ -1866,8 +1895,8 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
                return true;
             } else {
                InventoryItem obj = vehicle.getSquare().AddWorldInventoryItem(egg, Rand.Next(0.0F, 0.5F), Rand.Next(0.0F, 0.5F), 0.0F);
-               obj.addToProcessItems();
-               egg.addToProcessItems();
+               IsoWorld.instance.getCell().addToProcessItems(obj);
+               IsoWorld.instance.getCell().addToProcessItems(egg);
                return true;
             }
          }
@@ -1884,8 +1913,8 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
 
          if (sq != null) {
             InventoryItem obj = this.getSquare().AddWorldInventoryItem(egg, Rand.Next(0.0F, 0.5F), Rand.Next(0.0F, 0.5F), 0.0F);
-            obj.addToProcessItems();
-            egg.addToProcessItems();
+            IsoWorld.instance.getCell().addToProcessItems(obj);
+            IsoWorld.instance.getCell().addToProcessItems(egg);
          }
 
          return true;
@@ -1996,7 +2025,7 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
       }
 
       if (cheat) {
-         dbgInfo = " ( " + this.getData().getDaysSurvived() + dbgInfo + ")(" + this.getHoursSurvived() + " hrs)";
+         dbgInfo = " ( " + this.getData().getDaysSurvived() + dbgInfo + ")";
       } else {
          dbgInfo = "";
       }
@@ -2430,6 +2459,8 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
    }
 
    public void feedFromHand(IsoPlayer chr, InventoryItem food) {
+      float hunger = 0.0F;
+      float thirst = 0.0F;
       this.getData().eatItem(food, false);
       if (GameServer.server) {
          GameServer.addXp(chr, Perks.Husbandry, Rand.Next(4, 10));
@@ -2556,6 +2587,7 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
 
    public void eatFromLured(IsoPlayer chr, InventoryItem item) {
       this.cancelLuring();
+      boolean removeItem = false;
       if (item != null) {
          this.getData().eatItem(item, false);
          this.setVariable("idleAction", "eat");
@@ -3296,6 +3328,7 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
 
    public void climbOverFence(IsoDirections dir) {
       if (this.current != null && !this.getVariableBoolean("ClimbFence")) {
+         IsoGridSquare oppositeSq = this.current.getAdjacentSquare(dir);
          AnimalClimbOverFenceState.instance().setParams(this, dir);
          this.setVariable("ClimbFence", true);
          if (GameClient.client && this.isLocalPlayer()) {
@@ -3546,20 +3579,9 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
 
    private void ensureCorrectSkin() {
       if (!StringUtils.isNullOrEmpty(AnimalDefinitions.getDef(this.getAnimalType()).textureSkinned)
-         && this.isSkinRemoved()
+         && ((KahluaTableImpl)this.getModData()).rawgetBool("skinned")
          && !this.getAnimalVisual().getSkinTexture().equalsIgnoreCase(AnimalDefinitions.getDef(this.getAnimalType()).textureSkinned)) {
          this.getAnimalVisual().setSkinTextureName(AnimalDefinitions.getDef(this.getAnimalType()).textureSkinned);
-         this.resetModel();
-         this.resetModelNextFrame();
-      }
-
-      if (this.isOnHook()
-         && this.hasModData()
-         && this.getModData().rawget("animalRotStage") instanceof Double rotStage
-         && rotStage != this.getAnimalVisual().animalRotStage
-         && rotStage.intValue() >= -1
-         && rotStage.intValue() <= 4) {
-         this.getAnimalVisual().animalRotStage = rotStage.intValue();
          this.resetModel();
          this.resetModelNextFrame();
       }
@@ -3590,6 +3612,7 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
    public void updateLOS() {
       float locX = this.getX();
       float locY = this.getY();
+      float locZ = this.getZ();
       this.spottedList.clear();
 
       // pzopt: animalLosFast. BaseAnimalBehavior.spotted with a zombie does nothing but its two first lines (spottedChr cleared,
@@ -3643,6 +3666,7 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
                   IsoGridSquare chrCurrentSquare = movingObject.getCurrentSquare();
                   if (chrCurrentSquare != null) {
                      IsoGameCharacter movingCharacter = (IsoGameCharacter)Type.tryCastTo(movingObject, IsoGameCharacter.class);
+                     IsoPlayer movingPlayer = (IsoPlayer)Type.tryCastTo(movingCharacter, IsoPlayer.class);
                      IsoZombie movingZombie = (IsoZombie)Type.tryCastTo(movingCharacter, IsoZombie.class);
                      if (movingZombie != null) {
                         this.getBehavior().spotted(movingZombie, false, distanceToMovingObject);

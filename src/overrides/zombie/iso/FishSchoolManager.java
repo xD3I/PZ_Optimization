@@ -24,6 +24,7 @@ import zombie.GameProfiler.ProfileArea;
 import zombie.Lua.LuaManager;
 import zombie.characters.IsoPlayer;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.logger.ExceptionLogger;
 import zombie.core.math.PZMath;
 import zombie.core.network.ByteBufferReader;
@@ -281,13 +282,13 @@ public final class FishSchoolManager {
                for (int cx = 0; cx < IsoChunkMap.chunkGridWidth; cx++) {
                   IsoChunk chunk = chunkMap.getChunk(cx, cy);
                   if (pzoptOne) { // pzopt: loops=L5
-                     if (chunk != null && 0 >= chunk.minLevel && 0 <= chunk.maxLevel && chunk.getNumberOfWaterTiles() != 0 && chunk.getRenderLevels(playerIndex).isOnScreen(0)) { // pzopt: loops=L5
+                     if (chunk != null && 0 >= chunk.minLevel && 0 <= chunk.maxLevel && chunk.getNumberOfWaterTiles() != 0 && (!PerformanceSettings.fboRenderChunk || chunk.getRenderLevels(playerIndex).isOnScreen(0)) && (PerformanceSettings.fboRenderChunk || chunk.IsOnScreen(true))) { // pzopt: loops=L5
                         this.pzoptChunkSplashes(chunk); // pzopt: loops=L5
                      } // pzopt: loops=L5
                      continue; // pzopt: loops=L5
                   } // pzopt: loops=L5
                   if (chunk != null && this.pzoptFirstVisit(chunk, pzoptStamp, pzoptPass)) { // pzopt: dsSplash
-                     if (0 >= chunk.minLevel && 0 <= chunk.maxLevel && chunk.getNumberOfWaterTiles() != 0 && chunk.getRenderLevels(playerIndex).isOnScreen(0)) {
+                     if (0 >= chunk.minLevel && 0 <= chunk.maxLevel && chunk.getNumberOfWaterTiles() != 0 && (!PerformanceSettings.fboRenderChunk || chunk.getRenderLevels(playerIndex).isOnScreen(0)) && (PerformanceSettings.fboRenderChunk || chunk.IsOnScreen(true))) {
                         if (pzoptPoints) { // pzopt: loops=L5
                            this.pzoptChunkSplashes(chunk); // pzopt: loops=L5
                            continue; // pzopt: loops=L5

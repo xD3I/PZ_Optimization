@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import zombie.characters.IsoPlayer;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.debug.DebugOptions;
 import zombie.iso.IsoCamera;
 import zombie.iso.IsoObject;
@@ -199,10 +200,14 @@ public final class FBORenderObjectHighlight {
    public boolean shouldRenderObjectHighlight(IsoObject object) {
       if (object == null) {
          return false;
+      } else {
+         int playerIndex = IsoCamera.frameState.playerIndex;
+         if (object.isHighlighted(playerIndex)) {
+            return !PerformanceSettings.fboRenderChunk ? true : this.isRendering() || this.isRenderedEveryFrame(playerIndex, object);
+         } else {
+            return false;
+         }
       }
-
-      int playerIndex = IsoCamera.frameState.playerIndex;
-      return !object.isHighlighted(playerIndex) ? false : this.isRendering() || this.isRenderedEveryFrame(playerIndex, object);
    }
 
    /** pzopt: B473, nothing registered: only what the game leaves behind after an empty pass. */

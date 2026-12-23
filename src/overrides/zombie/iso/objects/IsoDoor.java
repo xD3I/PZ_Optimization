@@ -24,6 +24,7 @@ import zombie.characters.ThumpDamageRender;
 import zombie.characters.animals.IsoAnimal;
 import zombie.characters.skills.PerkFactory.Perks;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.Translator;
 import zombie.core.math.PZMath;
 import zombie.core.network.ByteBufferReader;
@@ -34,6 +35,7 @@ import zombie.core.properties.IsoPropertyType;
 import zombie.core.properties.PropertyContainer;
 import zombie.core.raknet.UdpConnection;
 import zombie.core.random.Rand;
+import zombie.core.skinnedmodel.animation.AnimationPlayer;
 import zombie.core.skinnedmodel.model.IsoObjectAnimations;
 import zombie.core.skinnedmodel.model.IsoObjectModelDrawer;
 import zombie.core.skinnedmodel.model.IsoObjectModelDrawer.RenderStatus;
@@ -222,7 +224,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
       } else {
          this.initCurtainSprites();
          this.initCurtainColor();
-         if (this.getSpriteModel() != null) {
+         if (PerformanceSettings.fboRenderChunk && this.getSpriteModel() != null) {
             this.renderCurtainModel(this.isCurtainOpen() ? this.curtainNopen : this.curtainN, this.getX() + 0.5F, this.getY() + 0.5F, this.getZ(), curtainColor);
             super.render(x, y, z, col, bDoAttached, bWallLightingPass, shader);
          } else {
@@ -483,6 +485,10 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
    }
 
    private boolean renderCurtainModel(IsoSpriteInstance spriteInstance, float x, float y, float z, ColorInfo col) {
+      if (!PerformanceSettings.fboRenderChunk) {
+         return false;
+      }
+
       SpriteModel spriteModel = spriteInstance.getParentSprite().spriteModel;
       if (spriteModel == null) {
          return false;
@@ -545,6 +551,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
          y += edge.dy() * -0.07F;
       }
 
+      AnimationPlayer animationPlayer = IsoObjectAnimations.getInstance().getAnimationPlayer(this);
       float oldScale = spriteModel.scale;
       spriteModel.scale = 1.5F;
       String attachmentName = this.curtainInside ? "curtain1" : "curtain2";
@@ -571,7 +578,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
       BaseVehicle.releaseMatrix4f(xfrm);
       spriteModel.scale = oldScale;
       colOrig.a = a;
-      if (renderStatus == RenderStatus.Loading && FBORenderChunkManager.instance.isCaching()) {
+      if (renderStatus == RenderStatus.Loading && PerformanceSettings.fboRenderChunk && FBORenderChunkManager.instance.isCaching()) {
          FBORenderCell.instance.handleDelayedLoading(this);
          return true;
       } else {
@@ -1491,7 +1498,6 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
       b.putByte(this.square.getObjects().indexOf(this));
       b.putBoolean(true);
       b.putBoolean(false);
-      b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
       b.putBoolean(this.isOpen());
       b.putBoolean(this.locked);
       b.putBoolean(this.lockedByKey);
@@ -2256,20 +2262,6 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
    }
 
    @Override
-   public IsoSprite getCurtainSprite() {
-      if (!this.hasCurtain) {
-         return null;
-      } else {
-         this.initCurtainSprites();
-         if (this.isNorth()) {
-            return this.isCurtainOpen() ? this.curtainNopen.getParentSprite() : this.curtainN.getParentSprite();
-         } else {
-            return this.isCurtainOpen() ? this.curtainWopen.getParentSprite() : this.curtainW.getParentSprite();
-         }
-      }
-   }
-
-   @Override
    public boolean isCurtainOpen() {
       return this.hasCurtain && this.curtainOpen;
    }
@@ -2287,7 +2279,6 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
             if (this.square != null) {
                this.square.RecalcProperties();
                this.square.RecalcAllWithNeighbours(true);
-               this.invalidateVispolyChunkLevel();
             }
          }
       }
@@ -2593,6 +2584,7 @@ public class IsoDoor extends IsoObject implements BarricadeAble, Thumpable, IHas
       if (oneOfFourIndex != -1) {
          IsoDoor door = oneOfFour instanceof IsoDoor isoDoor ? isoDoor : null;
          IsoThumpable thumpable = oneOfFour instanceof IsoThumpable isoThumpable ? isoThumpable : null;
+         boolean north = door == null ? thumpable.north : door.north; // decompiler fix: the jar reads it
          boolean open = door == null ? thumpable.open : door.isOpen();
          IsoObject object1 = getDoubleDoorObject(oneOfFour, 1);
          IsoObject object2 = getDoubleDoorObject(oneOfFour, 2);

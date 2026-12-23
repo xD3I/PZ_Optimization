@@ -51,7 +51,6 @@ public final class CellLoader {
    public static final ObjectCache<IsoTree> isoTreeCache = new ObjectCache<>();
    private static final HashSet<String> missingTiles = new HashSet<>();
    public static final HashMap<IsoSprite, IsoSprite> glassRemovedWindowSpriteMap = new HashMap<>();
-   public static final HashMap<IsoSprite, IsoSprite> openWindowSpriteMap = new HashMap<>();
    public static final HashMap<IsoSprite, IsoSprite> smashedWindowSpriteMap = new HashMap<>();
 
    public static void DoTileObjectCreation(IsoSprite spr, IsoObjectType type, IsoGridSquare sq, IsoCell cell, int x, int y, int height, String name) throws NumberFormatException {
@@ -345,6 +344,7 @@ public final class CellLoader {
          if (obj != null) {
             obj.setTile(name);
             obj.createContainersFromSpriteProperties();
+            obj.createFluidContainersFromSpriteProperties();
             if (obj.sprite.getProperties().has(IsoFlagType.vegitation)) {
                obj.tintr = 0.7F + Rand.Next(30) / 100.0F;
                obj.tintg = 0.7F + Rand.Next(30) / 100.0F;

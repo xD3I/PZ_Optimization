@@ -158,7 +158,7 @@ public final class BuildingDef {
    }
 
    public RoomDef getFirstRoom() {
-      return this.rooms.getFirst();
+      return this.rooms.get(0);
    }
 
    public void setUserDefined(boolean b) {
@@ -767,7 +767,7 @@ public final class BuildingDef {
    }
 
    public boolean isBasement() {
-      return !this.getRooms().isEmpty() && this.getRooms().getFirst().level < 0;
+      return !this.getRooms().isEmpty() && this.getRooms().get(0).level < 0;
    }
 
    public void resetMinMaxLevel() {

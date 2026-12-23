@@ -29,6 +29,9 @@ public class ServerLOS {
    private static final int PD_SIZE_IN_SQUARES = 96;
    boolean wasSuspended;
 
+   private void noise(String str) {
+   }
+
    public static void init() {
       instance = new ServerLOS();
       instance.start();
@@ -92,6 +95,7 @@ public class ServerLOS {
 
             if (data.status == ServerLOS.UpdateStatus.ReadyInMain) {
                data.status = ServerLOS.UpdateStatus.WaitingInLOS;
+               this.noise("WaitingInLOS playerID=" + player.onlineId);
                synchronized (this.thread.notifier) {
                   this.thread.notifier.notify();
                }
@@ -104,6 +108,10 @@ public class ServerLOS {
       ServerLOS.PlayerData data = this.findData(player);
       if (data != null) {
          if (data.status == ServerLOS.UpdateStatus.ReadyInLOS || data.status == ServerLOS.UpdateStatus.ReadyInMain) {
+            if (data.status == ServerLOS.UpdateStatus.ReadyInLOS) {
+               this.noise("BusyInMain playerID=" + player.onlineId);
+            }
+
             data.status = ServerLOS.UpdateStatus.BusyInMain;
             player.updateLOS();
             data.status = ServerLOS.UpdateStatus.ReadyInMain;
@@ -134,12 +142,20 @@ public class ServerLOS {
          } catch (InterruptedException var2) {
          }
       }
+
+      if (!this.wasSuspended) {
+         this.noise("suspend **********");
+      }
    }
 
    public void resume() {
       this.mapLoading = false;
       synchronized (this.thread.notifier) {
          this.thread.notifier.notify();
+      }
+
+      if (!this.wasSuspended) {
+         this.noise("resume **********");
       }
    }
 
@@ -167,6 +183,7 @@ public class ServerLOS {
             ServerLOS.PlayerData data = ServerLOS.this.playersLos.get(i);
             if (data.status == ServerLOS.UpdateStatus.WaitingInLOS) {
                data.status = ServerLOS.UpdateStatus.BusyInLOS;
+               ServerLOS.this.noise("BusyInLOS playerID=" + data.player.onlineId);
                this.calcLOS(data);
                data.status = ServerLOS.UpdateStatus.ReadyInLOS;
             }

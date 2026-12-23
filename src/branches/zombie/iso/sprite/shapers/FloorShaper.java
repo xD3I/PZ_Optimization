@@ -2,6 +2,7 @@ package zombie.iso.sprite.shapers;
 
 import java.util.function.Consumer;
 import zombie.core.Color;
+import zombie.core.PerformanceSettings;
 import zombie.core.textures.TextureDraw;
 import zombie.debug.DebugOptions;
 import zombie.iso.sprite.shapers.SpritePadding.IsoPaddingSettings;
@@ -69,6 +70,10 @@ public class FloorShaper implements Consumer<TextureDraw> {
          ddraw.col1 = Color.tintABGR(ddraw.col1, this.colTint);
          ddraw.col2 = Color.tintABGR(ddraw.col2, this.colTint);
          ddraw.col3 = Color.tintABGR(ddraw.col3, this.colTint);
+      }
+
+      if (!PerformanceSettings.fboRenderChunk) {
+         SpritePadding.applyIsoPadding(ddraw, this.getIsoPaddingSettings());
       }
    }
 

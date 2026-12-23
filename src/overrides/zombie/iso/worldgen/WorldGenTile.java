@@ -311,7 +311,7 @@ public class WorldGenTile {
    ) {
       List<TileGroup> tileGroups = vein.getSingleFeatures();
       TileGroup tileGroup = tileGroups.get(rnd.nextInt(tileGroups.size()));
-      this.applyTile(tileGroup.tiles().getFirst(), square, cell, x, y, z, rnd);
+      this.applyTile(tileGroup.tiles().get(0), square, cell, x, y, z, rnd);
    }
 
    public void setTile(
@@ -319,7 +319,7 @@ public class WorldGenTile {
    ) {
       List<TileGroup> tileGroups = road.getSingleFeatures();
       TileGroup tileGroup = tileGroups.get(rnd.nextInt(tileGroups.size()));
-      this.applyTile(tileGroup.tiles().getFirst(), square, cell, x, y, z, rnd);
+      this.applyTile(tileGroup.tiles().get(0), square, cell, x, y, z, rnd);
    }
 
    public TileReplacementRetValue applyTile(String tile, IsoGridSquare square, IsoCell cell, int x, int y, int z, Random rnd) {

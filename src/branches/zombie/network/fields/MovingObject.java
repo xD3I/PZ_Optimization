@@ -161,12 +161,7 @@ public class MovingObject implements INetworkPacketField {
       return this.object;
    }
 
-   public boolean isSquareLoaded() {
-      return this.objectType != 1 && this.objectType != 7 && this.objectType != 6
-         ? true
-         : IsoWorld.instance.currentCell.getGridSquare(this.squareX, this.squareY, this.squareZ) != null;
-   }
-
+   @Override
    public void parse(ByteBufferReader b, IConnection connection) {
       this.objectType = b.getByte();
       this.objectId = b.getShort();

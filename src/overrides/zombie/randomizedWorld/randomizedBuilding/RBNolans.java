@@ -33,7 +33,7 @@ public final class RBNolans extends RandomizedBuildingBase {
 
       ArrayList<IsoZombie> zeds = this.addZombies(def, 1, "Nolan", 0, null);
       if (!zeds.isEmpty()) {
-         IsoZombie nolan = zeds.getFirst();
+         IsoZombie nolan = zeds.get(0);
          nolan.getHumanVisual().setSkinTextureIndex(1);
          SurvivorDesc desc = nolan.getDescriptor();
          if (desc != null) {

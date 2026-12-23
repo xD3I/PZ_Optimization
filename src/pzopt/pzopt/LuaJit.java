@@ -810,21 +810,18 @@ public final class LuaJit {
       if (ex.mods.length == 0 && ex.paths.length == 0) {
          return false;
       }
-      se.krka.kahlua.vm.ChunkOrigin o = p.origin;
-      if (o == null) {
+      String f = p.filename != null ? p.filename : p.file; // before Build 42.23 a prototype knows its file alone: the mod is the folder's
+      if (f == null) {
          return false;
       }
-      String mod = o.modId();
-      if (mod != null) {
+      String mod = ex.mods.length == 0 ? "" : LuaOrigin.of(f);
+      if (mod.startsWith("mod:")) {
+         mod = mod.substring(4);
          for (String m : ex.mods) {
             if (m.equals(mod)) {
                return true;
             }
          }
-      }
-      String f = o.filename() != null ? o.filename() : o.file();
-      if (f == null) {
-         return false;
       }
       f = f.replace('\\', '/');
       for (String s : ex.paths) {

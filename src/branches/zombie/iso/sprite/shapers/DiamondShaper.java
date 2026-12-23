@@ -1,6 +1,7 @@
 package zombie.iso.sprite.shapers;
 
 import java.util.function.Consumer;
+import zombie.core.PerformanceSettings;
 import zombie.core.textures.TextureDraw;
 import zombie.debug.DebugOptions;
 import zombie.iso.IsoCamera;
@@ -11,11 +12,18 @@ public class DiamondShaper implements Consumer<TextureDraw> {
 
    public void accept(TextureDraw ddraw) {
       if (DebugOptions.instance.terrain.renderTiles.isoGridSquare.meshCutDown.getValue()) {
-         int textureScale = FBORenderLevels.getTextureScale(IsoCamera.frameState.zoom);
-         float dx = textureScale;
-         float dy = textureScale;
-         float du = dx;
-         float dv = dy;
+         float dx = 0.5F;
+         float dy = 0.5F;
+         float du = 0.0F;
+         float dv = 0.0F;
+         if (PerformanceSettings.fboRenderChunk) {
+            int textureScale = FBORenderLevels.getTextureScale(IsoCamera.frameState.zoom);
+            dx = textureScale;
+            dy = textureScale;
+            du = dx;
+            dv = dy;
+         }
+
          float x0 = ddraw.x0 - dx;
          float y0 = ddraw.y0 - dy;
          float x1 = ddraw.x1 + dx;

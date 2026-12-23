@@ -35,7 +35,7 @@ import zombie.core.DevValidation;
 import zombie.debug.DebugType;
 
 public class LuaJavaClassExposer {
-   private static final Set<String> IGNORED_METHOD_NAMES = Set.of("wait", "notify", "notifyAll");
+   private static final Set<String> IGNORED_METHOD_NAMES = Set.of("wait", "notify", "notifyALl");
    private static final Set<Method> IGNORED_METHODS = Arrays.stream(Object.class.getMethods())
       .filter(m -> IGNORED_METHOD_NAMES.contains(m.getName()))
       .collect(Collectors.toUnmodifiableSet());

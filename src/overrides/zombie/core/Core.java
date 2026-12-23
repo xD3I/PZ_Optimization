@@ -159,9 +159,9 @@ public final class Core {
    public static boolean tutorial;
    public static int dirtyGlobalLightsCount;
    private static final boolean fakefullscreen = false;
-   private static final GameVersion gameVersion = new GameVersion(42, 23, 0, "");
-   private static final GameVersion breakModGameVersion = new GameVersion(42, 0, 0, "");
-   private static String gitRevision = "bda9fe80f6";
+   private static final GameVersion gameVersion = new GameVersion(42, 22, "");
+   private static final int buildVersion = 2;
+   private static String gitRevision = "3d39148846";
    public String steamServerVersion = "1.0.0.0";
    public static boolean altMoveMethod;
    private int consoleDotTxtSizeKb = 5120;
@@ -179,7 +179,7 @@ public final class Core {
    private final ArrayList<ConfigOption> fakeOptions = new ArrayList<>();
    private final HashMap<String, ConfigOption> fakeOptionByName = new HashMap<>();
    private String selectedMap;
-   private static String gitSha = "bda9fe80f6";
+   private static String gitSha = "3d39148846";
    private final int VERSION_BUILD_42 = 8;
    private final IntegerConfigOption optionReticleMode = this.newOption("reticleMode", 0, 1, 0);
    private final BooleanConfigOption optionShowAimTexture = this.newOption("showAimTexture", false);
@@ -285,6 +285,7 @@ public final class Core {
    private final DoubleConfigOption optionChatFadeTime = this.newOption("chatFadeTime", 0.0, 10.0, 0.0);
    private final BooleanConfigOption optionChatOpaqueOnFocus = this.newOption("chatOpaqueOnFocus", true);
    private final BooleanConfigOption optionTemperatureDisplayCelsius = this.newOption("temperatureDisplayCelsius", false);
+   private final BooleanConfigOption optionDoVideoEffects = this.newOption("doVideoEffects", true);
    private final BooleanConfigOption optionDoWindSpriteEffects = this.newOption("doWindSpriteEffects", false);
    private final BooleanConfigOption optionDoDoorSpriteEffects = this.newOption("doDoorSpriteEffects", true);
    private final BooleanConfigOption optionDoContainerOutline = this.newOption("doContainerOutline", true);
@@ -337,6 +338,7 @@ public final class Core {
    public static final int tileScale = 2;
    private boolean isSelectingAll;
    private final BooleanConfigOption showYourUsername = this.newOption("showYourUsername", true);
+   private final BooleanConfigOption populateServerListOnStart = this.newOption("populateServerListOnStart", false);
    private ColorInfo mpTextColor;
    private final ArrayConfigOption optionMpTextColor = this.newOption("mpTextColor", new DoubleConfigOption("element", 0.0, 1.0, 1.0), ",", "").setFixedSize(3);
    private boolean isAzerty;
@@ -429,8 +431,8 @@ public final class Core {
    private final IntegerConfigOption optionWaterQuality = this.newFakeOption("water", 0, 2, 0);
    private final BooleanConfigOption fullScreen = this.newOption("fullScreen", false);
    private final ArrayConfigOption autoZoom = this.newOption("autozoom", new BooleanConfigOption("element", false), ",", "").setFixedSize(4);
-   private static String gameMap = "DEFAULT";
-   private static String gameSaveWorld = "";
+   public static String gameMap = "DEFAULT";
+   public static String gameSaveWorld = "";
    public static boolean safeMode;
    public static boolean safeModeForced;
    public static boolean soundDisabled;
@@ -854,10 +856,6 @@ public final class Core {
    public void TakeFullScreenshot(String filename) {
       if (StringUtils.containsDoubleDot(filename)) {
          throw new IllegalArgumentException("Unable to save options to filename: %s".formatted(filename));
-      }
-
-      if (filename != null) {
-         ZomboidFileSystem.instance.validatePrefix(ZomboidFileSystem.instance.getScreenshotDir() + File.separator + filename);
       }
 
       RenderThread.invokeOnRenderContext(filename, lFilename -> {
@@ -1384,6 +1382,7 @@ public final class Core {
          fw.write("chatOpaqueOnFocus=" + this.optionChatOpaqueOnFocus.getValueAsString() + "\r\n");
          fw.write("contentTranslationsEnabled=" + this.optionEnableContentTranslations.getValueAsString() + "\r\n");
          fw.write("showYourUsername=" + this.showYourUsername.getValueAsString() + "\r\n");
+         fw.write("populateServerListOnStart=" + this.populateServerListOnStart.getValueAsString() + "\r\n");
          fw.write("rosewoodSpawnDone=" + this.optionRosewoodSpawnDone.getValueAsString() + "\r\n");
          if (this.mpTextColor != null) {
             fw.write("mpTextColor=" + this.optionMpTextColor.getValueAsString() + "\r\n");
@@ -1407,6 +1406,7 @@ public final class Core {
          fw.write("panCameraWhileAiming=" + this.optionPanCameraWhileAiming.getValueAsString() + "\r\n");
          fw.write("panCameraWhileDriving=" + this.optionPanCameraWhileDriving.getValueAsString() + "\r\n");
          fw.write("temperatureDisplayCelsius=" + this.optionTemperatureDisplayCelsius.getValueAsString() + "\r\n");
+         fw.write("doVideoEffects=" + this.optionDoVideoEffects.getValueAsString() + "\r\n");
          fw.write("doWindSpriteEffects=" + this.optionDoWindSpriteEffects.getValueAsString() + "\r\n");
          fw.write("doDoorSpriteEffects=" + this.optionDoDoorSpriteEffects.getValueAsString() + "\r\n");
          fw.write("updateSneakButton=" + this.optionUpdateSneakButton.getValueAsString() + "\r\n");
@@ -1554,43 +1554,6 @@ public final class Core {
       return t;
    }
 
-   @HiddenFromLua
-   public static void gameSaveWorld(String world) {
-      String trimmed = world.trim();
-      if (!trimmed.isEmpty()) {
-         requirePlainFolderName(trimmed, "game save world");
-      }
-
-      gameSaveWorld = trimmed;
-   }
-
-   public static String gameSaveWorld() {
-      return gameSaveWorld;
-   }
-
-   @HiddenFromLua
-   public static void gameMap(String map) {
-      String trimmed = map.trim();
-
-      for (String name : trimmed.split(";")) {
-         if (!ZomboidFileSystem.isPlainRelativePath(name.trim())) {
-            throw new IllegalArgumentException("Invalid game map: %s".formatted(name));
-         }
-      }
-
-      gameMap = trimmed;
-   }
-
-   public static String gameMap() {
-      return gameMap;
-   }
-
-   private static void requirePlainFolderName(String value, String what) {
-      if (!ZomboidFileSystem.isPlainFolderName(value)) {
-         throw new IllegalArgumentException("Invalid %s: %s".formatted(what, value));
-      }
-   }
-
    public static void setDisplayMode(int width, int height, boolean fullscreen) {
       RenderThread.invokeOnRenderContext(() -> setDisplayModeInternal(width, height, fullscreen));
    }
@@ -1674,7 +1637,6 @@ public final class Core {
                Display.setResizable(true);
             }
 
-            Display.processMessages();
             if (Display.isCreated()) {
                DebugLog.log(
                   "Display mode changed to "
@@ -1823,6 +1785,7 @@ public final class Core {
 
    public boolean supportRes(int width, int height) throws LWJGLException {
       DisplayMode[] modes = Display.getAvailableDisplayModes();
+      boolean bFound = false;
 
       for (int n = 0; n < modes.length; n++) {
          if (modes[n].getWidth() == width && modes[n].getHeight() == height && modes[n].isFullscreenCapable()) {
@@ -2259,7 +2222,8 @@ public final class Core {
       projection.setOrtho(-((float)screenWidth) / 2.0F, (float)screenWidth / 2.0F, -((float)screenHeight) / 2.0F, (float)screenHeight / 2.0F, -10.0F, 10.0F);
       this.projectionMatrixStack.push(projection);
       Matrix4f modelview = this.modelViewMatrixStack.alloc();
-      modelview.scaling(scale);
+      float scale = (float)(2.0 / Math.sqrt(2048.0));
+      modelview.scaling(Core.scale);
       modelview.scale(1.0F);
       modelview.rotate((float) (Math.PI / 6), 1.0F, 0.0F, 0.0F);
       modelview.rotate((float) (Math.PI * 3.0 / 4.0), 0.0F, 1.0F, 0.0F);
@@ -2307,7 +2271,8 @@ public final class Core {
       projection.setOrtho(-((float)screenWidth) / 2.0F, (float)screenWidth / 2.0F, -((float)screenHeight) / 2.0F, (float)screenHeight / 2.0F, -10.0F, 10.0F);
       this.projectionMatrixStack.push(projection);
       Matrix4f modelView = this.modelViewMatrixStack.alloc();
-      modelView.scaling(scale);
+      float scale = (float)(2.0 / Math.sqrt(2048.0));
+      modelView.scaling(Core.scale);
       modelView.scale(1.0F);
       modelView.rotate((float) (Math.PI / 6), 1.0F, 0.0F, 0.0F);
       modelView.rotate((float) (Math.PI * 3.0 / 4.0), 0.0F, 1.0F, 0.0F);
@@ -2443,10 +2408,10 @@ public final class Core {
       this.keyBindingByKeyValue.clear();
    }
 
-   public boolean invalidBindingShiftCtrl(Core.KeyBinding keyB, int testKey) {
-      boolean shiftDown = testKey == 42 || testKey == 54 || GameKeyboard.isKeyDownRaw(42) || GameKeyboard.isKeyDownRaw(54);
-      boolean ctrlDown = testKey == 29 || testKey == 157 || GameKeyboard.isKeyDownRaw(29) || GameKeyboard.isKeyDownRaw(157);
-      boolean altDown = testKey == 56 || testKey == 184 || GameKeyboard.isKeyDownRaw(56) || GameKeyboard.isKeyDownRaw(184);
+   public boolean invalidBindingShiftCtrl(Core.KeyBinding keyB) {
+      boolean shiftDown = GameKeyboard.isKeyDownRaw(42) || GameKeyboard.isKeyDownRaw(54);
+      boolean ctrlDown = GameKeyboard.isKeyDownRaw(29) || GameKeyboard.isKeyDownRaw(157);
+      boolean altDown = GameKeyboard.isKeyDownRaw(56) || GameKeyboard.isKeyDownRaw(184);
       if (keyB.altKey() >= 10000 && Mouse.isButtonDownUICheck(keyB.altKey() - 10000)) {
          return false;
       }
@@ -2502,13 +2467,9 @@ public final class Core {
       }
    }
 
-   public boolean invalidBindingShiftCtrl(Core.KeyBinding keyB) {
-      return this.invalidBindingShiftCtrl(keyB, 0);
-   }
-
    public boolean isKey(String keyName, Integer key) {
       Core.KeyBinding keyB = getInstance().getKeyBinding(keyName);
-      return this.invalidBindingShiftCtrl(keyB, key) ? false : keyB.keyValue() == key || keyB.altKey() == key;
+      return this.invalidBindingShiftCtrl(keyB) ? false : keyB.keyValue() == key || keyB.altKey() == key;
    }
 
    public boolean isKey(KeybindId keybindID, Integer key) {
@@ -2533,7 +2494,7 @@ public final class Core {
 
    public Core.KeyBinding getKeyBinding(int keyId) {
       Core.KeyBindingList bindingList = (Core.KeyBindingList)this.keyBindingByKeyValue.get(keyId);
-      return bindingList != null && !bindingList.isEmpty() ? bindingList.getFirst() : KEYBINDING_EMPTY;
+      return bindingList != null && !bindingList.isEmpty() ? bindingList.get(0) : KEYBINDING_EMPTY;
    }
 
    public void addKeyBinding(String keyName, int key, int altKey, boolean shift, boolean ctrl, boolean alt) {
@@ -2568,7 +2529,11 @@ public final class Core {
 
    public String getVersion() {
       String integrity = IntegrityReport.currentSummary();
-      return this.getVersionNumber() + " " + getGitRevisionString() + (integrity.isEmpty() ? "" : " " + integrity);
+      return this.getGameAndBuildVersion() + " " + getGitRevisionString() + (integrity.isEmpty() ? "" : " " + integrity);
+   }
+
+   public String getGameAndBuildVersion() {
+      return gameVersion + ".2";
    }
 
    public String getBulletVersion() {
@@ -2598,7 +2563,7 @@ public final class Core {
    }
 
    public GameVersion getBreakModGameVersion() {
-      return breakModGameVersion;
+      return new GameVersion(42, 0, "");
    }
 
    public String getSteamServerVersion() {
@@ -3789,6 +3754,14 @@ public final class Core {
       this.showYourUsername.setValue(showYourUsername);
    }
 
+   public boolean isPopulateServerListOnStart() {
+      return this.populateServerListOnStart.getValue();
+   }
+
+   public void setPopulateServerListOnStart(boolean populateServerListOnStart) {
+      this.populateServerListOnStart.setValue(populateServerListOnStart);
+   }
+
    public ColorInfo getMpTextColor() {
       if (this.mpTextColor == null) {
          this.mpTextColor = new ColorInfo((Rand.Next(135) + 120) / 255.0F, (Rand.Next(135) + 120) / 255.0F, (Rand.Next(135) + 120) / 255.0F, 1.0F);
@@ -3956,6 +3929,14 @@ public final class Core {
 
    public void setShowFirstTimeWeatherTutorial(boolean showFirstTimeWeatherTutorial) {
       this.showFirstTimeWeatherTutorial = showFirstTimeWeatherTutorial;
+   }
+
+   public boolean getOptionDoVideoEffects() {
+      return this.optionDoVideoEffects.getValue();
+   }
+
+   public void setOptionDoVideoEffects(boolean b) {
+      this.optionDoVideoEffects.setValue(b);
    }
 
    public boolean getOptionDoWindSpriteEffects() {
@@ -4454,13 +4435,12 @@ public final class Core {
       }
 
       System.out.println(sb);
-      File file = new File(ZomboidFileSystem.instance.getCacheDir(), category + "ItemsNotSpawning.txt");
-      ZomboidFileSystem.instance.validatePrefix(file.getPath());
-
-      try (FileWriter fw = new FileWriter(file)) {
-         fw.write(sb.toString());
-      }
-
+      File file = new File(category + "ItemsNotSpawning.txt");
+      file.createNewFile();
+      FileWriter fw = new FileWriter(file);
+      fw.write(sb.toString());
+      fw.flush();
+      fw.close();
       return sb.toString();
    }
 
@@ -4618,24 +4598,24 @@ public final class Core {
    }
 
    /** pzopt: B281, a key without modifier whose list has no other binding with different modifiers: no key state is needed. */
-   public boolean pzoptBr281p_invalidBindingShiftCtrl(KeyBinding b, int testKey) {
+   public boolean pzoptBr281p_invalidBindingShiftCtrl(KeyBinding b) {
       int kv = b.keyValue(), ak = b.altKey();
       if (kv == 0 || kv >= 10000 || ak >= 10000 || b.shift() | b.ctrl() | b.alt() || kv == 42 || kv == 54 || kv == 29 || kv == 157 || kv == 56 || kv == 184) {
-         return this.pzoptStock_invalidBindingShiftCtrl(b, testKey);
+         return this.pzoptStock_invalidBindingShiftCtrl(b);
       }
       Core.KeyBindingList list = this.keyBindingByKeyValue.get(kv);
       if (list != null) {
          for (int i = 0; i < list.size(); i++) {
             Core.KeyBinding o = list.get(i);
             if (o != b && o.shift() | o.ctrl() | o.alt()) {
-               return this.pzoptStock_invalidBindingShiftCtrl(b, testKey);
+               return this.pzoptStock_invalidBindingShiftCtrl(b);
             }
          }
       }
       return false;
    }
 
-   public boolean pzoptStock_invalidBindingShiftCtrl(KeyBinding b, int testKey) { // pzopt
+   public boolean pzoptStock_invalidBindingShiftCtrl(KeyBinding b) { // pzopt
       throw new IllegalStateException();
    }
 

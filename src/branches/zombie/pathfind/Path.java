@@ -4,6 +4,7 @@ import java.awt.geom.Line2D;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import zombie.core.math.PZMath;
+import zombie.debug.DebugOptions;
 import zombie.iso.IsoUtils;
 
 public final class Path {
@@ -12,6 +13,10 @@ public final class Path {
 
    public void clear() {
       for (int i = 0; i < this.nodes.size(); i++) {
+         if (DebugOptions.instance.checks.objectPoolContains.getValue() && this.nodePool.contains(this.nodes.get(i))) {
+            boolean var2 = true;
+         }
+
          this.nodePool.push(this.nodes.get(i));
       }
 
@@ -53,7 +58,7 @@ public final class Path {
    }
 
    PathNode getLastNode() {
-      return this.nodes.getLast();
+      return this.nodes.get(this.nodes.size() - 1);
    }
 
    public void copyFrom(Path other) {

@@ -3,6 +3,7 @@ package zombie.core.skinnedmodel.model;
 import org.joml.Matrix4f;
 import zombie.core.Core;
 import zombie.core.ImmutableColor;
+import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
 import zombie.core.math.PZMath;
 import zombie.core.properties.IsoPropertyType;
@@ -66,8 +67,8 @@ public final class WorldItemModelDrawer extends GenericDrawer {
          return RenderStatus.NoModel;
       }
 
-      WorldItemModelDrawer modelDrawer = (WorldItemModelDrawer)s_modelDrawerPool.alloc();
-      boolean bRenderToChunkTexture = FBORenderChunkManager.instance.isCaching();
+      WorldItemModelDrawer modelDrawer = s_modelDrawerPool.alloc();
+      boolean bRenderToChunkTexture = PerformanceSettings.fboRenderChunk && FBORenderChunkManager.instance.isCaching();
       if (!bIgnoreItemsInChunkTexture && !DebugOptions.instance.fboRenderChunk.itemsInChunkTexture.getValue()) {
          bRenderToChunkTexture = false;
       }
@@ -110,7 +111,7 @@ public final class WorldItemModelDrawer extends GenericDrawer {
       }
 
       boolean bUseAtlas = DebugOptions.instance.worldItemAtlas.enable.getValue();
-      boolean bRenderToChunkTexture = FBORenderChunkManager.instance.isCaching();
+      boolean bRenderToChunkTexture = PerformanceSettings.fboRenderChunk && FBORenderChunkManager.instance.isCaching();
       if (!bIgnoreItemsInChunkTexture && !DebugOptions.instance.fboRenderChunk.itemsInChunkTexture.getValue()) {
          bRenderToChunkTexture = false;
       }
@@ -170,7 +171,7 @@ public final class WorldItemModelDrawer extends GenericDrawer {
          sy += IsoSprite.globalOffsetY;
       }
 
-      if (!FBORenderChunkManager.instance.isCaching()) {
+      if (PerformanceSettings.fboRenderChunk && !FBORenderChunkManager.instance.isCaching()) {
          sx += IsoCamera.cameras[playerIndex].fixJigglyModelsX * zoom;
          sy += IsoCamera.cameras[playerIndex].fixJigglyModelsY * zoom;
       }
@@ -190,7 +191,7 @@ public final class WorldItemModelDrawer extends GenericDrawer {
          tempColorInfo.set(highlightColor.r, highlightColor.g, highlightColor.b, 1.0F);
       }
 
-      if (!FBORenderChunkManager.instance.isCaching()) {
+      if (PerformanceSettings.fboRenderChunk && !FBORenderChunkManager.instance.isCaching()) {
          TextureDraw.nextZ = IsoDepthHelper.getSquareDepthData(
                      PZMath.fastfloor(IsoCamera.frameState.camCharacterX),
                      PZMath.fastfloor(IsoCamera.frameState.camCharacterY),
@@ -204,12 +205,13 @@ public final class WorldItemModelDrawer extends GenericDrawer {
       }
 
       item.atlasTexture.render(x, y, adjustedZ, sx, sy, tempColorInfo.r, tempColorInfo.g, tempColorInfo.b, alpha);
+      WorldItemAtlas.instance.render();
       return item.atlasTexture.isRenderMainOK();
    }
 
    public void render() {
       FBORenderChunk renderChunk = FBORenderChunkManager.instance.renderThreadCurrent;
-      if (renderChunk != null) {
+      if (PerformanceSettings.fboRenderChunk && renderChunk != null) {
          FBORenderItems.getInstance().setCamera(renderChunk, this.renderer.x, this.renderer.y, this.renderer.z, this.renderer.angle);
          this.renderer.DoRender(FBORenderItems.getInstance().getCamera(), true, renderChunk.highRes);
       } else {
@@ -334,6 +336,7 @@ public final class WorldItemModelDrawer extends GenericDrawer {
       }
 
       item.atlasTexture.render(x, y, adjustedZ, sx, sy, tempColorInfo.r, tempColorInfo.g, tempColorInfo.b, alpha);
+      WorldItemAtlas.instance.render(); // pzopt: the game does this here before 42.23
       return item.atlasTexture.isRenderMainOK();
    }
 

@@ -5,7 +5,9 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.ArrayList;
+import javax.xml.bind.JAXBContext;
 import javax.xml.bind.JAXBException;
+import javax.xml.bind.Unmarshaller;
 import javax.xml.bind.annotation.XmlElement;
 import javax.xml.bind.annotation.XmlRootElement;
 import javax.xml.bind.annotation.XmlTransient;
@@ -16,7 +18,6 @@ import zombie.core.logger.ExceptionLogger;
 import zombie.debug.DebugType;
 import zombie.gameStates.ChooseGameInfo;
 import zombie.gameStates.ChooseGameInfo.Mod;
-import zombie.util.PZXmlUtil;
 
 @XmlRootElement(name = "hairStyles")
 @UsedFromLua
@@ -118,10 +119,10 @@ public class HairStyles {
    }
 
    public static HairStyles parse(String filename) throws JAXBException, IOException {
-      ZomboidFileSystem.instance.validatePrefix(filename);
-
       try (FileInputStream adrFile = new FileInputStream(filename)) {
-         return PZXmlUtil.unmarshal(HairStyles.class, adrFile);
+         JAXBContext ctx = JAXBContext.newInstance(HairStyles.class);
+         Unmarshaller um = ctx.createUnmarshaller();
+         return (HairStyles)um.unmarshal(adrFile);
       }
    }
 

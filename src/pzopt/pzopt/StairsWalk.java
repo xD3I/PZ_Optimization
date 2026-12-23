@@ -59,7 +59,7 @@ final class StairsWalk {
       cmdFile.delete();
       stateFile.delete(); // a previous run's state would be answered before this run writes its own
       p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true);
-      p.getCheats().set(zombie.characters.CheatType.INVISIBLE, true); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
+      p.setInvisible(true, true);
       level = levelOf(p);
       lowest = top = level;
       IsoGridSquare sq = p.getCurrentSquare();

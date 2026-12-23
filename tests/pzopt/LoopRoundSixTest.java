@@ -30,6 +30,7 @@ import zombie.iso.worldgen.zones.ZoneGenerator;
  */
 public class LoopRoundSixTest {
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before Build 42.23 the constructor does not seed it
       System.setProperty("pzopt.loops", "B2,G5,N1,D19,D20,D26");
       System.setProperty("pzopt.devLoopCheck", "true");
       System.setProperty("pzopt.devGtAlternate", "1000");

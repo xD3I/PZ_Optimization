@@ -40,6 +40,7 @@ public class LoopRoundNineTest {
    private static final List<String> failed = new ArrayList<>();
 
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before Build 42.23 the constructor does not seed it
       System.setProperty("pzopt.loops", "S3,S4,S5,B1649,B1582,B1590,B1578,B1588,B1173,B1558,B1131,B1640,B1072,B1437,B1441,B1634,B1631,B1046,B1418");
       System.setProperty("pzopt.devLoopCheck", "true");
       System.setProperty("pzopt.devGtAlternate", "1000");

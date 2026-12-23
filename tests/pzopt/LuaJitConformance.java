@@ -17,7 +17,6 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 import se.krka.kahlua.luaj.compiler.LuaCompiler;
-import se.krka.kahlua.vm.ChunkOrigin;
 import se.krka.kahlua.vm.JavaFunction;
 import se.krka.kahlua.vm.KahluaTable;
 import se.krka.kahlua.vm.KahluaTableIterator;
@@ -313,7 +312,9 @@ public class LuaJitConformance {
          LuaClosure c;
          try {
             String src = Files.readString(s.path(), StandardCharsets.UTF_8);
-            c = LuaCompiler.loadstring(src, s.rel(), vm.env, new ChunkOrigin(s.rel(), s.path().toString(), s.modId()));
+            org.luaj.kahluafork.compiler.FuncState.currentFile = s.rel(); // before Build 42.23 the compiler takes the file from here
+            org.luaj.kahluafork.compiler.FuncState.currentfullFile = s.path().toString();
+            c = LuaCompiler.loadstring(src, s.rel(), vm.env);
          } catch (Throwable e) {
             if (vm == b && counting) {
                comp(s.origin())[5]++;
@@ -405,8 +406,9 @@ public class LuaJitConformance {
                   }
                   LuaClosure c;
                   try {
-                     c = LuaCompiler.loadstring(Files.readString(s.path(), StandardCharsets.UTF_8), s.rel(), vm.env,
-                           new ChunkOrigin(s.rel(), s.path().toString(), s.modId()));
+                     org.luaj.kahluafork.compiler.FuncState.currentFile = s.rel();
+                     org.luaj.kahluafork.compiler.FuncState.currentfullFile = s.path().toString();
+                     c = LuaCompiler.loadstring(Files.readString(s.path(), StandardCharsets.UTF_8), s.rel(), vm.env);
                   } catch (Throwable e) {
                      if (vm == b && counting) {
                         comp(s.origin())[5]++;
@@ -558,14 +560,14 @@ public class LuaJitConformance {
    }
 
    static String originOf(LuaClosure c) {
-      ChunkOrigin o = c.prototype.origin;
-      if (o == null || o.file() == null) {
+      String f = c.prototype.file, mod = LuaOrigin.of(c.prototype.filename);
+      if (f == null) {
          return "?";
       }
-      if (o.modId() != null) {
-         return "mod:" + o.modId();
+      if (mod.startsWith("mod:")) {
+         return mod;
       }
-      return o.file().toLowerCase(Locale.ROOT).contains("/pzopt/") ? "pzopt" : o.file().startsWith("conf_") ? "prelude" : "game";
+      return f.toLowerCase(Locale.ROOT).contains("/pzopt/") ? "pzopt" : f.startsWith("conf_") ? "prelude" : "game";
    }
 
    static TreeMap<String, Object> strings(KahluaTable t) {

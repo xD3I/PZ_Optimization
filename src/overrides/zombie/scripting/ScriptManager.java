@@ -18,7 +18,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.Stack;
 import zombie.GameSounds;
-import zombie.HiddenFromLua;
 import zombie.SoundManager;
 import zombie.UsedFromLua;
 import zombie.ZomboidFileSystem;
@@ -104,6 +103,7 @@ public final class ScriptManager implements IScriptObjectStore {
    } // pzopt
 
    public static final ScriptManager instance = new ScriptManager();
+   private static final EnumSet<ScriptType> debugTypes = EnumSet.noneOf(ScriptType.class);
    public String currentFileName;
    private final ArrayList<String> loadFileNames = new ArrayList<>();
    public final HashMap<String, ScriptModule> moduleMap = new HashMap<>();
@@ -511,8 +511,22 @@ public final class ScriptManager implements IScriptObjectStore {
    private static String currentLoadFileName;
    public static final String VanillaID = "pz-vanilla";
 
+   public static void EnableDebug(ScriptType type, boolean enable) {
+      if (enable) {
+         debugTypes.add(type);
+      } else {
+         debugTypes.remove(type);
+      }
+   }
+
+   public static boolean isDebugEnabled(ScriptType type) {
+      return debugTypes.contains(type);
+   }
+
    public static void println(ScriptType type, String msg) {
-      type.println(msg);
+      if (debugTypes.contains(type)) {
+         DebugType.Script.println("[" + type.toString() + "] " + msg);
+      }
    }
 
    public static void println(BaseScriptObject scriptObject, String msg) {
@@ -764,6 +778,7 @@ public final class ScriptManager implements IScriptObjectStore {
    }
 
    public CraftRecipe getBuildableRecipe(String recipe) {
+      new ArrayList();
       ArrayList<GameEntityScript> entityScripts = instance.getAllGameEntities();
 
       for (int i = 0; i < entityScripts.size(); i++) {
@@ -1076,10 +1091,9 @@ public final class ScriptManager implements IScriptObjectStore {
    public void update() {
    }
 
-   @HiddenFromLua
-   public void LoadFile(ScriptLoadMode loadMode, String filename) throws FileNotFoundException {
+   public void LoadFile(ScriptLoadMode loadMode, String filename, boolean bLoadJar) throws FileNotFoundException {
       if (DebugLog.isEnabled(DebugType.Script)) {
-         DebugType.Script.debugln(filename);
+         DebugType.Script.debugln(filename + (bLoadJar ? " bLoadJar" : ""));
       }
 
       if (!GameServer.server) {
@@ -1089,20 +1103,21 @@ public final class ScriptManager implements IScriptObjectStore {
 
       if (filename.contains(".tmx")) {
          IsoWorld.mapPath = filename.substring(0, filename.lastIndexOf("/"));
-         DebugType.Script.debugln("  file is a .tmx (map) file. Set mapPath to " + IsoWorld.mapPath);
+         IsoWorld.mapUseJar = bLoadJar;
+         DebugType.Script.debugln("  file is a .tmx (map) file. Set mapPath to " + IsoWorld.mapPath + (IsoWorld.mapUseJar ? " mapUseJar" : ""));
       } else if (!filename.endsWith(".txt")) {
          DebugType.Script.warn(" file is not a .txt (script) file: " + filename);
       } else {
-         InputStreamReader isr = IndieFileLoader.getStreamReader(filename);
+         InputStreamReader isr = IndieFileLoader.getStreamReader(filename, !bLoadJar);
          BufferedReader br = new BufferedReader(isr);
          this.buf.setLength(0);
 
-         label87: {
+         label108: {
             try {
                while (true) {
                   String inputLine;
                   if ((inputLine = br.readLine()) == null) {
-                     break label87;
+                     break label108;
                   }
 
                   this.buf.append(inputLine);
@@ -1495,6 +1510,7 @@ public final class ScriptManager implements IScriptObjectStore {
                String modDir = mod.getCommonDir();
                if (modDir != null) {
                   File modDirFile = new File(modDir);
+                  URI modDirURI = modDirFile.toURI();
                   URI lowercaseURI = new File(modDirFile.getCanonicalFile().getPath().toLowerCase(Locale.ENGLISH)).toURI();
                   int firstFileInThisMod = modFiles.size();
                   File canonicalMedia = ZomboidFileSystem.instance.getCanonicalFile(modDirFile, "media");
@@ -1513,6 +1529,7 @@ public final class ScriptManager implements IScriptObjectStore {
                modDir = mod.getVersionDir();
                if (modDir != null) {
                   File modDirFile = new File(modDir);
+                  URI modDirURI = modDirFile.toURI();
                   URI lowercaseURI = new File(modDirFile.getCanonicalFile().getPath().toLowerCase(Locale.ENGLISH)).toURI();
                   int firstFileInThisMod = modFiles.size();
                   File canonicalMedia = ZomboidFileSystem.instance.getCanonicalFile(modDirFile, "media");
@@ -1558,7 +1575,7 @@ public final class ScriptManager implements IScriptObjectStore {
                currentLoadFileAbsPath = absPath;
                currentLoadFileName = FileName.getName(absPath);
                currentLoadFileMod = this.tempFileToModMap.get(absPath);
-               this.LoadFile(ScriptLoadMode.Init, s);
+               this.LoadFile(ScriptLoadMode.Init, s, false);
                if (GameClient.client || GameServer.server) {
                   NetChecksum.checksummer.addFile(s, absPath);
                }
@@ -1627,7 +1644,7 @@ public final class ScriptManager implements IScriptObjectStore {
                currentLoadFileAbsPath = absPath;
                currentLoadFileName = FileName.getName(absPath);
                currentLoadFileMod = this.tempFileToModMap.get(absPath);
-               this.LoadFile(ScriptLoadMode.Reload, loadFile);
+               this.LoadFile(ScriptLoadMode.Reload, loadFile, true);
             }
 
             for (ScriptBucketCollection<?> collection : this.bucketCollectionList) {
@@ -1747,8 +1764,19 @@ public final class ScriptManager implements IScriptObjectStore {
             DebugType.Script.warn("%s ReplaceOnUse instead of ReplaceOnDeplete", item.getFullName());
          }
 
+         if (item.isItemType(ItemType.WEAPON) && item.hitSound != null && !item.hitSound.equals(item.hitFloorSound)) {
+            boolean modelScript = true;
+         }
+
          if (!StringUtils.isNullOrEmpty(item.worldStaticModel)) {
-            this.getModelScript(item.worldStaticModel);
+            if (item.isItemType(ItemType.FOOD) && item.getStaticModel() == null) {
+               boolean var6 = true;
+            }
+
+            ModelScript modelScript = this.getModelScript(item.worldStaticModel);
+            if (modelScript != null && modelScript.getAttachmentById("world") != null) {
+               boolean var5 = true;
+            }
          }
       }
    }

@@ -810,16 +810,16 @@ public final class PolygonalMap2 {
                   HLGlobals.bottomOfLevelTransition,
                   bRender
                );
-         } catch (Throwable var19) {
+         } catch (Throwable var21) {
             if (startX != null) {
                try {
                   startX.close();
-               } catch (Throwable var18) {
-                  var19.addSuppressed(var18);
+               } catch (Throwable var20) {
+                  var21.addSuppressed(var20);
                }
             }
 
-            throw var19;
+            throw var21;
          }
 
          if (startX != null) {
@@ -860,7 +860,9 @@ public final class PolygonalMap2 {
       float targetX = request.targetX;
       float targetY = request.targetY;
       float targetZ = request.targetZ;
-      HLGlobals.astar.getLevelTransitionAt(PZMath.fastfloor(startX), PZMath.fastfloor(startY), PZMath.fastfloor(startZ + 32.0F));
+      int currentZ = PZMath.fastfloor(startZ + 32.0F);
+      boolean bStartOnStair = HLGlobals.astar.getLevelTransitionAt(PZMath.fastfloor(startX), PZMath.fastfloor(startY), PZMath.fastfloor(startZ + 32.0F))
+         != null;
       boolean bTargetOnStair = HLGlobals.astar.getLevelTransitionAt(PZMath.fastfloor(targetX), PZMath.fastfloor(targetY), PZMath.fastfloor(targetZ + 32.0F))
          != null;
 

@@ -385,7 +385,10 @@ public final class DeviceData implements Cloneable, IFMODParameterUpdater {
 
    public void setMicIsMuted(boolean b) {
       this.micIsMuted = b;
-      if (this.getParent() != null && this.getParent() instanceof Radio radio && radio.getEquipWornOrHotbarParent() instanceof IsoPlayer parent) {
+      if (this.getParent() != null
+         && this.getParent() instanceof Radio
+         && ((Radio)this.getParent()).getEquipParent() != null
+         && ((Radio)this.getParent()).getEquipParent() instanceof IsoPlayer parent) {
          parent.updateEquippedRadioFreq();
       }
    }
@@ -493,7 +496,10 @@ public final class DeviceData implements Cloneable, IFMODParameterUpdater {
          this.transmitDeviceDataState((short)0);
       }
 
-      if (this.getParent() != null && this.getParent() instanceof Radio radio && radio.getEquipWornOrHotbarParent() instanceof IsoPlayer parent) {
+      if (this.getParent() != null
+         && this.getParent() instanceof Radio
+         && ((Radio)this.getParent()).getEquipParent() != null
+         && ((Radio)this.getParent()).getEquipParent() instanceof IsoPlayer parent) {
          parent.updateEquippedRadioFreq();
       }
 
@@ -509,7 +515,10 @@ public final class DeviceData implements Cloneable, IFMODParameterUpdater {
 
    public void setTurnedOnRaw(boolean b) {
       this.setIsTurnedOnInternal(b);
-      if (this.getParent() != null && this.getParent() instanceof Radio radio && radio.getEquipWornOrHotbarParent() instanceof IsoPlayer parent) {
+      if (this.getParent() != null
+         && this.getParent() instanceof Radio
+         && ((Radio)this.getParent()).getEquipParent() != null
+         && ((Radio)this.getParent()).getEquipParent() instanceof IsoPlayer parent) {
          parent.updateEquippedRadioFreq();
       }
    }
@@ -997,7 +1006,7 @@ public final class DeviceData implements Cloneable, IFMODParameterUpdater {
       } else if (this.isInventoryDevice()) {
          Radio radio = (Radio)this.getParent();
          IsoPlayer player = null;
-         if (radio.getEquipWornOrHotbarParent() instanceof IsoPlayer isoPlayer) {
+         if (radio.getEquipParent() != null && radio.getEquipParent() instanceof IsoPlayer isoPlayer) {
             player = isoPlayer;
          } else if (radio.getContainer() != null && radio.getContainer().parent instanceof IsoPlayer isoPlayer) {
             player = isoPlayer;

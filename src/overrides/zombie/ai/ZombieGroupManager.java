@@ -55,6 +55,7 @@ public final class ZombieGroupManager {
             this.tickCount = 0.0f;
             pzopt.ZombieLadder.groupTick(); // pzopt: zombieGroupTick, the frame of this once-a-second tick
         }
+        int groupSize = SandboxOptions.instance.zombieConfig.rallyGroupSize.getValue();
         if (pzopt.Config.INSTRUMENT || pzopt.Config.DEV_ZOMBIE_GROUP_CENSUS) { // pzopt: f9-burst census (one run in 17 spent ~16 % of its game thread in ZombieGroup.update)
             pzopt.ZombieGroupCensus.sample(this.groups, this.freeGroups.size()); // pzopt
         } // pzopt

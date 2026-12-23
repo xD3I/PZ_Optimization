@@ -8,6 +8,7 @@ import zombie.UsedFromLua;
 import zombie.Lua.LuaEventManager;
 import zombie.characters.IsoGameCharacter;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.Translator;
 import zombie.core.logger.ExceptionLogger;
 import zombie.core.math.PZMath;
@@ -21,6 +22,7 @@ import zombie.core.skinnedmodel.model.WorldItemModelDrawer;
 import zombie.core.skinnedmodel.model.ItemModelRenderer.RenderStatus;
 import zombie.core.textures.ColorInfo;
 import zombie.core.textures.Texture;
+import zombie.debug.DebugOptions;
 import zombie.debug.LineDrawer;
 import zombie.entity.ComponentType;
 import zombie.entity.GameEntityFactory;
@@ -118,7 +120,7 @@ public class IsoWorldInventoryObject extends IsoObject implements IItemProvider 
                GameEntityFactory.TransferComponent(this, this.item, ComponentType.FluidContainer);
             }
 
-            this.getItem().removeFromProcessItems();
+            IsoWorld.instance.currentCell.addToProcessItemsRemove(this.getItem());
             ItemSoundManager.removeItem(this.getItem());
             this.getItem().setWorldItem(null);
             newItem.setID(this.getItem().getID());
@@ -144,7 +146,7 @@ public class IsoWorldInventoryObject extends IsoObject implements IItemProvider 
             IsoWorld.instance.currentCell.addToProcessWorldItems(this);
          }
 
-         newItem.addToProcessItems();
+         IsoWorld.instance.currentCell.addToProcessItems(newItem);
          this.updateSprite();
          LuaEventManager.triggerEvent("OnContainerUpdate");
          if (GameServer.server) {
@@ -172,7 +174,7 @@ public class IsoWorldInventoryObject extends IsoObject implements IItemProvider 
    public void loadChange(IsoObjectChange change, ByteBufferReader bb) {
       if (change == IsoObjectChange.SWAP_ITEM) {
          try {
-            InventoryItem newItem = InventoryItem.loadItem(bb.bb, 253);
+            InventoryItem newItem = InventoryItem.loadItem(bb.bb, 251);
             if (newItem != null) {
                this.swapItem(newItem);
             }
@@ -353,8 +355,9 @@ public class IsoWorldInventoryObject extends IsoObject implements IItemProvider 
    }
 
    public void update() {
-      if (!this.removeProcess && this.getItem() != null && this.getItem().shouldUpdateInWorld()) {
-         this.item.addToProcessItems();
+      IsoCell cell = IsoWorld.instance.getCell();
+      if (!this.removeProcess && this.item != null && this.item.shouldUpdateInWorld()) {
+         cell.addToProcessItems(this.item);
       }
    }
 
@@ -393,8 +396,8 @@ public class IsoWorldInventoryObject extends IsoObject implements IItemProvider 
       this.xoff = input.getFloat();
       this.yoff = input.getFloat();
       this.zoff = input.getFloat();
-      input.getFloat();
-      input.getFloat();
+      float offsetX = input.getFloat();
+      float offsetY = input.getFloat();
       this.sprite = IsoSprite.CreateSprite(IsoSpriteManager.instance);
       this.item = InventoryItem.loadItem(input, worldVersion);
       if (this.item == null) {
@@ -493,6 +496,18 @@ public class IsoWorldInventoryObject extends IsoObject implements IItemProvider 
       this.item.DoTooltip(tooltipUI);
    }
 
+   private void debugDrawLocation(float x, float y, float z) {
+      if (!PerformanceSettings.fboRenderChunk) {
+         if (Core.debug && DebugOptions.instance.model.render.axis.getValue()) {
+            x += this.xoff;
+            y += this.yoff;
+            z += this.zoff;
+            LineDrawer.DrawIsoLine(x - 0.25F, y, z, x + 0.25F, y, z, 1.0F, 1.0F, 1.0F, 0.5F, 1);
+            LineDrawer.DrawIsoLine(x, y - 0.25F, z, x, y + 0.25F, z, 1.0F, 1.0F, 1.0F, 0.5F, 1);
+         }
+      }
+   }
+
    private void debugHitTest() {
       int playerIndex = IsoCamera.frameState.playerIndex;
       float zoom = Core.getInstance().getZoom(playerIndex);
@@ -519,34 +534,35 @@ public class IsoWorldInventoryObject extends IsoObject implements IItemProvider 
          RenderStatus status = WorldItemModelDrawer.renderMain(
             this.getItem(), this.getSquare(), this.getRenderSquare(), this.getX() + this.xoff, this.getY() + this.yoff, this.getZ() + this.zoff, 0.0F
          );
-         if (status != RenderStatus.Loading && status != RenderStatus.Ready) {
-            if (!this.sprite.hasNoTextures()) {
-               Texture tex = this.sprite.getTextureForCurrentFrame(this.getForwardIsoDirection(), this);
-               if (tex != null) {
-                  float dx = tex.getWidthOrig() * this.sprite.def.getScaleX() / 2.0F;
-                  float dy = tex.getHeightOrig() * this.sprite.def.getScaleY() * 3.0F / 4.0F;
-                  int playerIndex = IsoCamera.frameState.playerIndex;
-                  float oldAlpha = this.getAlpha(playerIndex);
-                  float oldTargetAlpha = this.getTargetAlpha(playerIndex);
-                  float alpha = PZMath.min(getSurfaceAlpha(this.square, this.zoff), oldAlpha);
-                  this.setAlphaAndTarget(playerIndex, alpha);
-                  float r = col.r;
-                  float g = col.g;
-                  float b = col.b;
-                  float a = col.a;
-                  if (this.isHighlighted(playerIndex)) {
-                     ColorInfo highlightColor = Core.getInstance().getWorldItemHighlightColor();
-                     col.r = r * (1.0F - a) + highlightColor.r * a;
-                     col.g = g * (1.0F - a) + highlightColor.g * a;
-                     col.b = b * (1.0F - a) + highlightColor.b * a;
-                  }
-
-                  this.sprite
-                     .render(this, x + this.xoff, y + this.yoff, z + this.zoff, this.getForwardIsoDirection(), this.offsetX + dx, this.offsetY + dy, col, true);
-                  col.set(r, g, b, a);
-                  this.setAlpha(playerIndex, oldAlpha);
-                  this.setTargetAlpha(playerIndex, oldTargetAlpha);
+         if (status == RenderStatus.Loading || status == RenderStatus.Ready) {
+            this.debugDrawLocation(x, y, z);
+         } else if (!this.sprite.hasNoTextures()) {
+            Texture tex = this.sprite.getTextureForCurrentFrame(this.getForwardIsoDirection(), this);
+            if (tex != null) {
+               float dx = tex.getWidthOrig() * this.sprite.def.getScaleX() / 2.0F;
+               float dy = tex.getHeightOrig() * this.sprite.def.getScaleY() * 3.0F / 4.0F;
+               int playerIndex = IsoCamera.frameState.playerIndex;
+               float oldAlpha = this.getAlpha(playerIndex);
+               float oldTargetAlpha = this.getTargetAlpha(playerIndex);
+               float alpha = PZMath.min(getSurfaceAlpha(this.square, this.zoff), oldAlpha);
+               this.setAlphaAndTarget(playerIndex, alpha);
+               float r = col.r;
+               float g = col.g;
+               float b = col.b;
+               float a = col.a;
+               if (this.isHighlighted(playerIndex)) {
+                  ColorInfo highlightColor = Core.getInstance().getWorldItemHighlightColor();
+                  col.r = r * (1.0F - a) + highlightColor.r * a;
+                  col.g = g * (1.0F - a) + highlightColor.g * a;
+                  col.b = b * (1.0F - a) + highlightColor.b * a;
                }
+
+               this.sprite
+                  .render(this, x + this.xoff, y + this.yoff, z + this.zoff, this.getForwardIsoDirection(), this.offsetX + dx, this.offsetY + dy, col, true);
+               col.set(r, g, b, a);
+               this.setAlpha(playerIndex, oldAlpha);
+               this.setTargetAlpha(playerIndex, oldTargetAlpha);
+               this.debugDrawLocation(x, y, z);
             }
          }
       }
@@ -557,6 +573,8 @@ public class IsoWorldInventoryObject extends IsoObject implements IItemProvider 
          if (!this.sprite.hasNoTextures()) {
             Texture tex = this.sprite.getTextureForCurrentFrame(this.getForwardIsoDirection(), this);
             if (tex != null) {
+               float dx = tex.getWidthOrig() / 2;
+               float dy = tex.getHeightOrig();
                this.sprite.renderObjectPicker(this.sprite.def, this, this.getForwardIsoDirection());
             }
          }
@@ -568,8 +586,8 @@ public class IsoWorldInventoryObject extends IsoObject implements IItemProvider 
    }
 
    public void addToWorld() {
-      if (this.item != null && this.item.shouldUpdateInWorld()) {
-         IsoWorld.instance.currentCell.addToProcessWorldItems(this);
+      if (this.item != null && this.item.shouldUpdateInWorld() && !IsoWorld.instance.currentCell.getProcessWorldItems().contains(this)) {
+         IsoWorld.instance.currentCell.getProcessWorldItems().add(this);
       }
 
       if (this.item instanceof InventoryContainer inventoryContainer) {
@@ -586,7 +604,7 @@ public class IsoWorldInventoryObject extends IsoObject implements IItemProvider 
       this.removeProcess = true;
       IsoWorld.instance.getCell().getProcessWorldItems().remove(this);
       if (this.item != null) {
-         this.item.removeFromProcessItems();
+         IsoWorld.instance.currentCell.addToProcessItemsRemove(this.item);
          ItemSoundManager.removeItem(this.item);
          this.item.atlasTexture = null;
       }
@@ -717,7 +735,6 @@ public class IsoWorldInventoryObject extends IsoObject implements IItemProvider 
       b.putByte(this.square.getObjects().indexOf(this));
       b.putBoolean(true);
       b.putBoolean(true);
-      b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
       b.putFloat(this.xoff);
       b.putFloat(this.yoff);
       b.putFloat(this.zoff);

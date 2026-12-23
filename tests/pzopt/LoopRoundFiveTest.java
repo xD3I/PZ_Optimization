@@ -47,6 +47,7 @@ public class LoopRoundFiveTest {
    private static sun.misc.Unsafe unsafe;
 
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before Build 42.23 the constructor does not seed it
       System.setProperty("pzopt.loops", "B2,B16,C15,D11,D12,D13,D16,D17,D18,D25,F12,G3,G8,N3,N17");
       System.setProperty("pzopt.devLoopCheck", "true");
       System.setProperty("pzopt.devGtAlternate", "1000");

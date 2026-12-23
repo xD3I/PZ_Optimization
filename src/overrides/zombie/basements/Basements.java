@@ -248,7 +248,7 @@ public final class Basements {
 
    void writeSavefile(DataOutputStream out) throws IOException {
       out.write(FILE_MAGIC);
-      out.writeInt(253);
+      out.writeInt(251);
       out.writeInt(1);
       out.writeInt(this.basementPlacements.size());
 
@@ -369,7 +369,7 @@ public final class Basements {
             basementPlacement.name = basementDefinition.name;
             this.basementPlacements.add(basementPlacement);
             if (pzopt.LoopAb.A16) this.pzoptIndex = null; // pzopt: loops=A16
-            overlap.addBasement(basementDefinition.header.buildingDefList.getFirst(), basementPlacement.x, basementPlacement.y, basementPlacement.z);
+            overlap.addBasement(basementDefinition.header.buildingDefList.get(0), basementPlacement.x, basementPlacement.y, basementPlacement.z);
             if (basementSpawnLocation.access != null) {
                BasementDefinition basementAccessDefinition = this.basementAccessDefinitionByName.get(basementSpawnLocation.access);
                if (basementAccessDefinition != null && basementAccessDefinition.header != null) {
@@ -410,7 +410,7 @@ public final class Basements {
 
       return !this.isCellFromThisMap(mapID, basementSpawnLocation.x, basementSpawnLocation.y)
          ? false
-         : !overlap.checkOverlap(basementDefinition.header.buildingDefList.getFirst(), basementX, basementY, basementZ);
+         : !overlap.checkOverlap(basementDefinition.header.buildingDefList.get(0), basementX, basementY, basementZ);
    }
 
    boolean isCellFromThisMap(String mapID, int spawnX, int spawnY) {
@@ -515,7 +515,7 @@ public final class Basements {
                this.basementDefinitionByName.remove(basementDefinition.name);
             } else {
                basementDefinition.header = header;
-               BuildingDef buildingDef = header.buildingDefList.getFirst();
+               BuildingDef buildingDef = header.buildingDefList.get(0);
                basementDefinition.width = buildingDef.getW();
                basementDefinition.height = buildingDef.getH();
             }

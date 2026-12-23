@@ -97,7 +97,7 @@ public final class ZombieDressRaceTest {
    }
 
    public static void main(String[] args) throws Throwable {
-      zombie.core.random.RandStandard.INSTANCE.Next(1); // seeded before GameServer's class init draws from it
+      zombie.core.random.RandStandard.INSTANCE.init(); // seeded before GameServer's class init draws from it
       Field uf = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
       uf.setAccessible(true);
       unsafe = (sun.misc.Unsafe) uf.get(null);

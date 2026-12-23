@@ -27,8 +27,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Map.Entry;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.function.BiPredicate;
-import java.util.function.Predicate;
 import org.apache.commons.codec.binary.Base32;
 import org.joml.Vector3f;
 import se.krka.kahlua.j2se.KahluaTableImpl;
@@ -138,7 +136,6 @@ import zombie.radio.devices.DeviceData;
 import zombie.savefile.SavefileThumbnail;
 import zombie.util.AddCoopPlayer;
 import zombie.util.StringUtils;
-import zombie.util.list.PZArrayUtil;
 import zombie.vehicles.BaseVehicle;
 import zombie.vehicles.VehicleInterpolationData;
 import zombie.vehicles.VehicleManager;
@@ -166,6 +163,7 @@ public class GameClient {
    public static String localIP = "";
    public static String password = "testpass";
    public static String googleKey = "";
+   public static boolean allChatMuted;
    public static String username = "lemmy101";
    public static String serverPassword = "";
    public static boolean useSteamRelay;
@@ -181,6 +179,7 @@ public class GameClient {
    private boolean connectionLost;
    public static String checksum = "";
    public static boolean checksumValid;
+   public static List<Long> pingsList = new ArrayList<>();
    public static String gameMap;
    public static boolean fastForward;
    public static final ClientServerMap[] loadedCells = new ClientServerMap[4];
@@ -251,6 +250,7 @@ public class GameClient {
       ingame = false;
       IDToPlayerMap.clear();
       IDToZombieMap.clear();
+      pingsList.clear();
       this.itemsToSend.clear();
       this.itemsToSendRemove.clear();
       NetworkZombieSimulator.getInstance().reset();
@@ -359,7 +359,7 @@ public class GameClient {
 
       synchronized (this.delayedDisconnect) {
          while (!this.delayedDisconnect.isEmpty()) {
-            int packet = this.delayedDisconnect.removeFirst();
+            int packet = this.delayedDisconnect.remove(0);
             switch (packet) {
                case 17:
                   if (!SteamUtils.isSteamModeEnabled()) {
@@ -467,7 +467,6 @@ public class GameClient {
             this.timeSinceKeepAlive = this.timeSinceKeepAlive + GameTime.getInstance().getMultiplier();
             connection.checkReady();
             ChatManager.UpdateClient();
-            connection.logDroppedPackets(false);
             this.clientCycleLast = this.clientCycle;
             this.clientCycle = System.currentTimeMillis();
             long dif = this.clientCycle - this.clientCycleLast;
@@ -685,6 +684,67 @@ public class GameClient {
       ChatManager.getInstance().processJoinChatPacket(bb);
    }
 
+   public static void receiveInvMngRemoveItem(ByteBufferReader bb, short packetType) {
+      int itemId = bb.getInt();
+      InventoryItem item = IsoPlayer.getInstance().getInventory().getItemWithIDRecursiv(itemId);
+      if (item == null) {
+         DebugLog.log("ERROR: invMngRemoveItem can not find " + itemId + " item.");
+      } else {
+         IsoPlayer.getInstance().removeWornItem(item);
+         if (item.getCategory().equals("Clothing")) {
+            LuaEventManager.triggerEvent("OnClothingUpdated", IsoPlayer.getInstance());
+         }
+
+         if (item == IsoPlayer.getInstance().getPrimaryHandItem()) {
+            IsoPlayer.getInstance().setPrimaryHandItem(null);
+            LuaEventManager.triggerEvent("OnClothingUpdated", IsoPlayer.getInstance());
+         } else if (item == IsoPlayer.getInstance().getSecondaryHandItem()) {
+            IsoPlayer.getInstance().setSecondaryHandItem(null);
+            LuaEventManager.triggerEvent("OnClothingUpdated", IsoPlayer.getInstance());
+         }
+
+         boolean result = IsoPlayer.getInstance().getInventory().removeItemWithIDRecurse(itemId);
+         if (!result) {
+            DebugLog.log("ERROR: GameClient.invMngRemoveItem can not remove item " + itemId);
+         }
+      }
+   }
+
+   public static void invMngRequestItem(int itemId, String itemType, short playerID, String username) {
+      ByteBufferWriter b = connection.startPacket();
+      PacketType.InvMngReqItem.doPacket(b);
+      if (b.putBoolean(itemType != null)) {
+         b.putUTF(itemType);
+      } else {
+         b.putInt(itemId);
+      }
+
+      b.putShort(IsoPlayer.getInstance().getOnlineID());
+      b.putShort(playerID);
+      PacketType.InvMngReqItem.send(connection);
+   }
+
+   public static void invMngRequestRemoveItem(int itemId, short playerID, String username) {
+      ByteBufferWriter b = connection.startPacket();
+      PacketType.InvMngRemoveItem.doPacket(b);
+      b.putInt(itemId);
+      b.putShort(playerID);
+      PacketType.InvMngRemoveItem.send(connection);
+   }
+
+   public static void invMngRequestUpdateItem(InventoryItem item, short playerID) {
+      ByteBufferWriter b = connection.startPacket();
+      PacketType.InvMngUpdateItem.doPacket(b);
+      b.putShort(playerID);
+
+      try {
+         item.saveWithSize(b.bb, true);
+         PacketType.InvMngUpdateItem.send(connection);
+      } catch (Exception e) {
+         connection.cancelPacket();
+      }
+   }
+
    public static void receiveChangeTextColor(ByteBufferReader bb, short packetType) {
       short id = bb.getShort();
       IsoPlayer player = IDToPlayerMap.get(id);
@@ -756,7 +816,7 @@ public class GameClient {
    static void receiveZombieDescriptors(ByteBufferReader bb, short packetType) {
       try {
          Descriptor sharedDesc = new Descriptor();
-         sharedDesc.load(bb, 253);
+         sharedDesc.load(bb, 251);
          SharedDescriptors.registerPlayerZombieDescriptor(sharedDesc);
       } catch (Exception ex) {
          DebugType.General.printException(ex, LogSeverity.Error);
@@ -873,6 +933,7 @@ public class GameClient {
    static void receiveStartRain(ByteBufferReader bb, short packetType) {
       RainManager.setRandRainMin(bb.getInt());
       RainManager.setRandRainMax(bb.getInt());
+      RainManager.startRaining();
       RainManager.rainDesiredIntensity = bb.getFloat();
    }
 
@@ -1187,9 +1248,13 @@ public class GameClient {
       try {
          short zombieID = bb.getShort();
          byte type = bb.getByte();
+         if (Core.debug) {
+            DebugLog.log(DebugType.Multiplayer, String.format("ReceiveEatBody: zombie=%d type=%d", zombieID, type));
+         }
+
          IsoZombie zombie = IDToZombieMap.get(zombieID);
          if (zombie == null) {
-            DebugType.Multiplayer.debugln("zombie %d not found", zombieID);
+            DebugType.Multiplayer.error("ReceiveEatBody: zombie " + zombieID + " not found");
             return;
          }
 
@@ -1262,9 +1327,7 @@ public class GameClient {
    }
 
    public void sendWorldSound(WorldSound sound) {
-      if (!(sound.source instanceof IsoPlayer isoPlayer && !(isoPlayer instanceof IsoAnimal) && !isoPlayer.isLocalPlayer() && !isoPlayer.isNpc())) {
-         INetworkPacket.send(PacketType.WorldSoundPacket, sound);
-      }
+      INetworkPacket.send(PacketType.WorldSoundPacket, sound);
    }
 
    public void sendLoginQueueRequest() {
@@ -1293,10 +1356,28 @@ public class GameClient {
       PacketType.ChangeTextColor.send(connection);
    }
 
+   public void sendChangedPlayerStats(IsoPlayer otherPlayer) {
+      ByteBufferWriter b = connection.startPacket();
+      PacketType.ChangePlayerStats.doPacket(b);
+      otherPlayer.createPlayerStats(b, username);
+      PacketType.ChangePlayerStats.send(connection);
+   }
+
+   public static void receiveChangePlayerStats(ByteBufferReader bb, short packetType) {
+      short id = bb.getShort();
+      IsoPlayer player = IDToPlayerMap.get(id);
+      if (player != null) {
+         String adminUserName = bb.getUTF();
+         player.setPlayerStats(bb, adminUserName);
+         allChatMuted = player.isAllChatMuted();
+      }
+   }
+
    public void sendPlayerConnect(IsoPlayer player) {
       player.setOnlineID((short)-1);
       connection.setUserName(player.username);
       INetworkPacket.send(PacketType.PlayerConnect, player);
+      allChatMuted = player.isAllChatMuted();
       sendPerks(player);
       player.updateEquippedRadioFreq();
       this.playerConnectSent = true;
@@ -1334,6 +1415,10 @@ public class GameClient {
       return IDToZombieMap.get(id);
    }
 
+   public static void sendPlayerExtraInfo(IsoPlayer p) {
+      INetworkPacket.send(PacketType.ExtraInfo, p);
+   }
+
    public void setResetID(int resetId) {
       this.resetId = 0;
       this.loadResetID();
@@ -1359,9 +1444,9 @@ public class GameClient {
             }
          }
 
-         DebugLog.log("server was reset, deleting " + Core.getInstance().getGameMode() + File.separator + Core.gameSaveWorld());
-         GlobalObject.deleteSave(Core.getInstance().getGameMode() + File.separator + Core.gameSaveWorld());
-         GlobalObject.createWorld(Core.gameSaveWorld());
+         DebugLog.log("server was reset, deleting " + Core.getInstance().getGameMode() + File.separator + Core.gameSaveWorld);
+         GlobalObject.deleteSave(Core.getInstance().getGameMode() + File.separator + Core.gameSaveWorld);
+         GlobalObject.createWorld(Core.gameSaveWorld);
 
          for (int i = 0; i < preserveFiles.size(); i++) {
             try {
@@ -1432,7 +1517,7 @@ public class GameClient {
       }
    }
 
-   public List<IsoPlayer> getPlayers() {
+   public ArrayList<IsoPlayer> getPlayers() {
       if (!this.idMapDirty) {
          return this.players;
       }
@@ -1443,26 +1528,6 @@ public class GameClient {
       return this.players;
    }
 
-   public List<IsoPlayer> getPlayers(Predicate<IsoPlayer> filter) {
-      List<IsoPlayer> filteredList = new ArrayList<>();
-
-      for (IsoPlayer player : this.getPlayers()) {
-         if (player != null && filter.test(player)) {
-            filteredList.add(player);
-         }
-      }
-
-      return filteredList;
-   }
-
-   public List<IsoPlayer> getLocalPlayers(Predicate<IsoPlayer> filter) {
-      return this.getPlayers(filter.and(player -> player.isLocalPlayer()));
-   }
-
-   public <P1> IsoPlayer findPlayer(P1 searchParam, BiPredicate<IsoPlayer, P1> filter) {
-      return PZArrayUtil.find(this.getPlayers(), searchParam, filter);
-   }
-
    public static void receiveSyncIsoObject(ByteBufferReader bb, short packetType) {
       if (DebugOptions.instance.network.client.syncIsoObject.getValue()) {
          int x = bb.getInt();
@@ -1471,7 +1536,9 @@ public class GameClient {
          byte index = bb.getByte();
          byte exist = bb.getByte();
          byte state = bb.getByte();
-         byte classId = bb.getByte();
+         if (exist != 2) {
+         }
+
          if (exist == 1) {
             IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(x, y, z);
             if (sq == null) {
@@ -1479,13 +1546,7 @@ public class GameClient {
             }
 
             if (index >= 0 && index < sq.getObjects().size()) {
-               IsoObject object = sq.getObjects().get(index);
-               if (IsoObject.factoryGetClassID(object.getObjectName()) != classId) {
-                  DebugType.Multiplayer.error("SyncIsoObject: class id mismatch for object at %d %d %d with index %d", x, y, z, index);
-                  return;
-               }
-
-               object.syncIsoObject(true, state, null, bb);
+               sq.getObjects().get(index).syncIsoObject(true, state, null, bb);
             } else {
                DebugType.Network.warn("SyncIsoObject: index=" + index + " is invalid x,y,z=" + x + "," + y + "," + z);
             }
@@ -1651,16 +1712,13 @@ public class GameClient {
       DebugType.DetailedInfo
          .println("Connecting to server ip=%s port=%d username=\"%s\" steam=%b", ip, GameClient.port, username, SteamUtils.isSteamModeEnabled());
       instance.init();
-      Core.gameSaveWorld(ip + "_" + GameClient.port + "_" + ServerWorldDatabase.encrypt(user));
-      if (ZomboidFileSystem.isPlainFolderName(user)) {
-         this.convertGameSaveWorldDirectory(
-            ZomboidFileSystem.instance.getGameModeCacheDir() + File.separator + ip + "_" + GameClient.port + "_" + user,
-            ZomboidFileSystem.instance.getCurrentSaveDir()
-         );
-      }
-
+      Core.gameSaveWorld = ip + "_" + GameClient.port + "_" + ServerWorldDatabase.encrypt(user);
+      this.convertGameSaveWorldDirectory(
+         ZomboidFileSystem.instance.getGameModeCacheDir() + File.separator + ip + "_" + GameClient.port + "_" + user,
+         ZomboidFileSystem.instance.getCurrentSaveDir()
+      );
       if (CoopMaster.instance != null && CoopMaster.instance.isRunning()) {
-         Core.gameSaveWorld(CoopMaster.instance.getPlayerSaveFolder(CoopMaster.instance.getServerName()));
+         Core.gameSaveWorld = CoopMaster.instance.getPlayerSaveFolder(CoopMaster.instance.getServerName());
       }
    }
 
@@ -1674,7 +1732,7 @@ public class GameClient {
       DebugType.DetailedInfo.println("Connecting to coop server steamId=%s username=\"%s\"", serverSteamID, username);
       this.init();
       if (CoopMaster.instance != null && CoopMaster.instance.isRunning()) {
-         Core.gameSaveWorld(CoopMaster.instance.getPlayerSaveFolder(CoopMaster.instance.getServerName()));
+         Core.gameSaveWorld = CoopMaster.instance.getPlayerSaveFolder(CoopMaster.instance.getServerName());
       }
    }
 
@@ -1749,7 +1807,7 @@ public class GameClient {
    }
 
    public static void receiveBloodSplatter(ByteBufferReader bb, short packetType) {
-      bb.getUTF();
+      String weaponType = bb.getUTF();
       float x = bb.getFloat();
       float y = bb.getFloat();
       float z = bb.getFloat();
@@ -1860,6 +1918,7 @@ public class GameClient {
       DebugLog.log(DebugType.Sound, "sound: received " + sid + " for zombie " + id);
       IsoZombie zom = IDToZombieMap.get(id);
       if (zom != null && zom.getCurrentSquare() != null) {
+         float radius = sound.radius();
          switch (sound) {
             case Burned: {
                String t = zom.getDescriptor().getVoicePrefix() + "Death";
@@ -2021,9 +2080,14 @@ public class GameClient {
       }
    }
 
+   public static void sendRemoveItemFromContainer(ItemContainer container, InventoryItem item) {
+      INetworkPacket.send(PacketType.SyncItemDelete, container, item);
+   }
+
    public void sendItemStats(InventoryItem item) {
       if (item != null) {
          if (item.getWorldItem() != null && item.getWorldItem().getWorldObjectIndex() != -1) {
+            IsoObject o = item.getWorldItem();
             INetworkPacket.send(PacketType.ItemStats, item.getContainer(), item);
          } else if (item.getContainer() == null) {
             DebugLog.log("ERROR: sendItemStats(): item is neither in a container nor on the ground");
@@ -2105,6 +2169,7 @@ public class GameClient {
          ThreadGroups.Workers,
          () -> {
             String separator = System.getProperty("file.separator");
+            String classpath = System.getProperty("java.class.path");
             String path = System.getProperty("java.home") + separator + "bin" + separator + "java";
             ProcessBuilder processBuilder = new ProcessBuilder(
                path,
@@ -2125,6 +2190,7 @@ public class GameClient {
             }
 
             Reader reader = new InputStreamReader(process.getInputStream());
+            boolean bDone = false;
 
             try {
                while (!reader.ready()) {
@@ -2163,11 +2229,18 @@ public class GameClient {
    }
 
    public IsoPlayer getPlayerFromUsername(String username) {
-      return username != null ? this.findPlayer(username, GameClient::isPlayerUsername) : null;
-   }
+      if (username != null) {
+         ArrayList<IsoPlayer> players = this.getPlayers();
 
-   private static boolean isPlayerUsername(IsoPlayer player, String username) {
-      return StringUtils.equals(username, player.getUsername());
+         for (int i = 0; i < players.size(); i++) {
+            IsoPlayer player = players.get(i);
+            if (player.getUsername().equals(username)) {
+               return player;
+            }
+         }
+      }
+
+      return null;
    }
 
    public static void sendStopFire(IsoGridSquare sq) {
@@ -2446,7 +2519,7 @@ public class GameClient {
 
       try {
          for (int i = 0; i < itemCount; i++) {
-            InventoryItem item = InventoryItem.loadItem(bb.bb, 253);
+            InventoryItem item = InventoryItem.loadItem(bb.bb, 251);
             if (item != null) {
                items.add(item);
             }
@@ -2467,7 +2540,7 @@ public class GameClient {
       KahluaTable newReg = LuaManager.platform.newTable();
 
       try {
-         newReg.load(bb.bb, 253);
+         newReg.load(bb.bb, 251);
       } catch (Exception e) {
          DebugType.General.printException(e, LogSeverity.Error);
       }
@@ -2649,7 +2722,7 @@ public class GameClient {
       }
       Comparator<Server> comparator = switch (sortType) {
          case "player" -> Comparator.comparingInt(a -> Integer.parseInt(a.getPlayers()));
-         case "ping" -> comparingPing(sortedList);
+         case "ping" -> Comparator.comparingInt(a -> Integer.parseInt(a.getPing()));
          default -> Comparator.comparing(Server::getName);
       };
       sortedList.sort(sortDown ? comparator.reversed() : comparator);
@@ -2661,16 +2734,6 @@ public class GameClient {
       }
 
       return newTable;
-   }
-
-   private static Comparator<Server> comparingPing(List<Server> servers) {
-      Map<Server, Integer> pings = new HashMap<>(servers.size());
-
-      for (Server server : servers) {
-         pings.put(server, Integer.parseInt(server.getPing()));
-      }
-
-      return Comparator.comparingInt(pings::get);
    }
 
    public enum RequestState {

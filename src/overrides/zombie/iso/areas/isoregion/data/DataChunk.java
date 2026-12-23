@@ -425,7 +425,7 @@ public final class DataChunk {
       for (int y = 0; y < 8; y++) {
          for (int x = 0; x < 8; x++) {
             if (this.regionIds[this.getCoord1D(x, y, z)] == -1) {
-               this.floodFill(x, y, z);
+               IsoChunkRegion var6 = this.floodFill(x, y, z);
             }
          }
       }

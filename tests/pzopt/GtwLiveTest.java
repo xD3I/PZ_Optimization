@@ -11,6 +11,7 @@ import java.nio.file.Files;
  */
 public class GtwLiveTest {
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before Build 42.23 the constructor does not seed it
       File dir = Files.createTempDirectory("pzopt-gtwlive").toFile();
       System.setProperty("pzopt.userOptionsFile", new File(dir, "options.ini").getPath());
 

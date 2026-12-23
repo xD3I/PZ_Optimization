@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Stack;
 import java.util.function.BiConsumer;
-import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -157,7 +156,7 @@ public class PZArrayUtil {
       }
    }
 
-   public static <E, S> int indexOf(E[] collection, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> int indexOf(E[] collection, S containsItem, ICallback<E, S> predicate) {
       try {
          int i = 0;
 
@@ -174,7 +173,7 @@ public class PZArrayUtil {
       }
    }
 
-   public static <E, S> int indexOf(List<E> collection, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> int indexOf(List<E> collection, S containsItem, ICallback<E, S> predicate) {
       try {
          int foundIdx = -1;
 
@@ -231,7 +230,7 @@ public class PZArrayUtil {
       return contains(elements, predicate);
    }
 
-   public static <E, S> boolean any(E[] elements, S compareElement, BiPredicate<E, S> predicate) {
+   public static <E, S> boolean any(E[] elements, S compareElement, ICallback<E, S> predicate) {
       return contains(elements, compareElement, predicate);
    }
 
@@ -239,15 +238,15 @@ public class PZArrayUtil {
       return indexOf(collection, count, e) != -1;
    }
 
-   public static <E, S> boolean contains(E[] collection, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> boolean contains(E[] collection, S containsItem, ICallback<E, S> predicate) {
       return indexOf(collection, containsItem, predicate) > -1;
    }
 
-   public static <E, S> boolean contains(List<E> collection, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> boolean contains(List<E> collection, S containsItem, ICallback<E, S> predicate) {
       return indexOf(collection, containsItem, predicate) > -1;
    }
 
-   public static <E, S> boolean contains(Collection<E> it, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> boolean contains(Collection<E> it, S containsItem, ICallback<E, S> predicate) {
       if (it instanceof List<E> es) {
          return contains(es, containsItem, predicate);
       } else {
@@ -268,7 +267,7 @@ public class PZArrayUtil {
       }
    }
 
-   public static <E, S> boolean contains(Iterable<E> it, S containsItem, BiPredicate<E, S> predicate) {
+   public static <E, S> boolean contains(Iterable<E> it, S containsItem, ICallback<E, S> predicate) {
       if (it instanceof List<E> es) {
          return indexOf(es, containsItem, predicate) > -1;
       } else {
@@ -343,7 +342,7 @@ public class PZArrayUtil {
       return findOrDefault(collection, predicate, null);
    }
 
-   public static <E, S> E find(E[] collection, S comparisonItem, BiPredicate<E, S> predicate) {
+   public static <E, S> E find(E[] collection, S comparisonItem, ICallback<E, S> predicate) {
       return findOrDefault(collection, comparisonItem, predicate, null);
    }
 
@@ -352,12 +351,12 @@ public class PZArrayUtil {
       return indexOf > -1 ? collection[indexOf] : defaultItem;
    }
 
-   public static <E, S> E findOrDefault(E[] collection, S comparisonItem, BiPredicate<E, S> predicate, E defaultItem) {
+   public static <E, S> E findOrDefault(E[] collection, S comparisonItem, ICallback<E, S> predicate, E defaultItem) {
       int indexOf = indexOf(collection, comparisonItem, predicate);
       return indexOf > -1 ? collection[indexOf] : defaultItem;
    }
 
-   public static <E, S> E findOrDefault(Iterable<E> collection, S comparisonItem, BiPredicate<E, S> predicate, E defaultItem) {
+   public static <E, S> E findOrDefault(Iterable<E> collection, S comparisonItem, ICallback<E, S> predicate, E defaultItem) {
       E foundItem = find(collection, comparisonItem, predicate);
       return foundItem != null ? foundItem : defaultItem;
    }
@@ -385,12 +384,12 @@ public class PZArrayUtil {
       }
    }
 
-   public static <E, S> E find(List<E> collection, S comparisonItem, BiPredicate<E, S> predicate) {
+   public static <E, S> E find(List<E> collection, S comparisonItem, ICallback<E, S> predicate) {
       int indexOf = indexOf(collection, comparisonItem, predicate);
       return indexOf > -1 ? collection.get(indexOf) : null;
    }
 
-   public static <E, S> E find(Iterable<E> collection, S comparisonItem, BiPredicate<E, S> predicate) {
+   public static <E, S> E find(Iterable<E> collection, S comparisonItem, ICallback<E, S> predicate) {
       if (collection instanceof List<E> es) {
          return find(es, comparisonItem, predicate);
       } else {
@@ -941,7 +940,7 @@ public class PZArrayUtil {
          boolean isEmpty = true;
          Iterator var2 = it.iterator();
          if (var2.hasNext()) {
-            Object var3 = var2.next();
+            E e = (E)var2.next();
             isEmpty = false;
          }
 
@@ -1056,7 +1055,7 @@ public class PZArrayUtil {
 
    public static <E> E[] toArray(List<E> list) {
       if (list != null && !list.isEmpty()) {
-         E[] newArray = (E[])newInstance(list.getFirst().getClass(), list.size());
+         E[] newArray = (E[])newInstance(list.get(0).getClass(), list.size());
          arrayCopy(newArray, list);
          return newArray;
       } else {

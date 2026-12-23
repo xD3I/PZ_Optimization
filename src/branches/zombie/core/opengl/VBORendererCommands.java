@@ -91,8 +91,8 @@ public final class VBORendererCommands {
    }
 
    public <C> C getObject(Class<C> clazz) {
-      Object object = this.objects.removeFirst();
-      return (C)Type.tryCastTo(object, clazz);
+      Object object = this.objects.remove(0);
+      return Type.tryCastTo(object, clazz);
    }
 
    private void reserve(int numBytes) {

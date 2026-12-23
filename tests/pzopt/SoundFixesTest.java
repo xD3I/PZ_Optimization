@@ -44,6 +44,7 @@ public final class SoundFixesTest {
    private static int failed;
 
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before Build 42.23 the constructor does not seed it
       if (args.length == 0) {
          check("none".equals(Config.BUG_FIXES) && !BugFixes.SOUND_AT_OBJECT && !BugFixes.ALARM_INSTANCES, "every fix is off by default (" + Config.BUG_FIXES + ")");
          settings();
@@ -199,7 +200,6 @@ public final class SoundFixesTest {
       hands.tick();
       FmodRig.update(8);
       expect("12.5 20.0 3.0", "8.0 15.0 3.0", FmodRig.position(sound), "407: the character walks away from the door");
-      hands.updatePositionsOnly();
       hands.stopAll();
       IsoWindow window = FmodRig.bare(IsoWindow.class);
       window.square = square(5, 6, 0);
@@ -360,9 +360,6 @@ public final class SoundFixesTest {
 
       @Override
       public void tick() { this.extra.tick(); }
-
-      @Override
-      public void updatePositionsOnly() {}
 
       @Override
       public void set(float var1, float var2, float var3) {}

@@ -274,7 +274,6 @@ public final class RBTrashed extends RandomizedBuildingBase {
 
                            for (InventoryItem item : removedItems) {
                               obj.getContainer().DoRemoveItem(item);
-                              item.removeFromProcessItems();
                            }
                         }
 
@@ -305,7 +304,6 @@ public final class RBTrashed extends RandomizedBuildingBase {
 
                            for (InventoryItem item : removedItems) {
                               obj.getContainerByIndex(1).DoRemoveItem(item);
-                              item.removeFromProcessItems();
                            }
                         }
 
@@ -378,16 +376,16 @@ public final class RBTrashed extends RandomizedBuildingBase {
 
          boolean corpse = Rand.NextBool(2);
          ArrayList<IsoZombie> zombies = this.addZombiesOnSquare(1, zombieType, null, freeSQ);
-         if (zombies != null && zombies.getFirst() != null) {
+         if (zombies != null && zombies.get(0) != null) {
             String keyType = "Base.Key1";
             InventoryItem houseKey = InventoryItemFactory.CreateItem("Base.Key1");
             if (houseKey != null) {
                houseKey.setKeyId(def.getKeyId());
-               zombies.getFirst().addItemToSpawnAtDeath(houseKey);
+               zombies.get(0).addItemToSpawnAtDeath(houseKey);
             }
 
             if (corpse) {
-               freeSQ.createCorpse(zombies.getFirst());
+               freeSQ.createCorpse(zombies.get(0));
             }
          }
 
@@ -401,7 +399,7 @@ public final class RBTrashed extends RandomizedBuildingBase {
 
                zombies = this.addZombiesOnSquare(1, zombieType, null, square);
                if (corpse) {
-                  square.createCorpse(zombies.getFirst());
+                  square.createCorpse(zombies.get(0));
                }
             }
          }

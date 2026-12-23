@@ -273,14 +273,16 @@ public final class AlarmClock extends InventoryItem implements IAlarmClock {
       this.alarmSet = alarmSet;
       this.ringSound = -1L;
       if (alarmSet) {
-         this.addToProcessItems();
+         IsoWorld.instance.currentCell.addToProcessItems(this);
          IsoWorldInventoryObject worldInvObj = this.getWorldItem();
          if (worldInvObj != null && worldInvObj.getSquare() != null) {
             IsoCell cell = IsoWorld.instance.getCell();
-            cell.addToProcessWorldItems(worldInvObj);
+            if (!cell.getProcessWorldItems().contains(worldInvObj)) {
+               cell.getProcessWorldItems().add(worldInvObj);
+            }
          }
       } else {
-         this.removeFromProcessItems();
+         IsoWorld.instance.currentCell.addToProcessItemsRemove(this);
       }
    }
 

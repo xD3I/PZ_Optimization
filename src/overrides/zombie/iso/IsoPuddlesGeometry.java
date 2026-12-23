@@ -28,7 +28,8 @@ public final class IsoPuddlesGeometry {
       this.interiorCalc = false;
       IsoObject floor = square.getFloor();
       boolean bShore = IsoWater.getInstance().getShaderEnable() && square.getWater() != null && square.getWater().isbShore();
-      if (PerformanceSettings.puddlesQuality != 2
+      if (!PerformanceSettings.fboRenderChunk
+         || PerformanceSettings.puddlesQuality != 2
          || bShore
          || floor != null && floor.getProperties() != null && floor.getProperties().has(IsoFlagType.transparentFloor)) {
          this.x[0] = IsoUtils.XToScreen(square.x - square.z * 3, square.y - square.z * 3, square.z, square.z);

@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.Map.Entry;
-import java.util.function.BiPredicate;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
@@ -66,6 +65,7 @@ import zombie.characters.animals.IsoAnimal;
 import zombie.core.Color;
 import zombie.core.Core;
 import zombie.core.ImportantAreaManager;
+import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
 import zombie.core.Translator;
 import zombie.core.logger.ExceptionLogger;
@@ -476,7 +476,7 @@ public final class BaseVehicle
    private boolean disableSimulationDueToLackOfSurroundingChunks;
    private boolean desirePhysicsActive;
    public long networkUpdateTime = Long.MIN_VALUE;
-   private boolean attemptedKeyDrop;
+   private boolean attemptedKeyDrop = false;
    private BaseVehicle.PositionHistoryEntry[] positionHistory;
    private int positionHistoryIndex;
    private final UpdateLimit positionHistoryUpdateLimit = new UpdateLimit(500L);
@@ -1114,7 +1114,7 @@ public final class BaseVehicle
 
                IsoGridSquare sq = this.getCell().getGridSquare(this.getX(), this.getY(), this.getZ());
                if (sq != null) {
-                  this.addKeyToSquare(sq, crashed || this.isBurntOrSmashed());
+                  boolean var3 = this.addKeyToSquare(sq, crashed || this.isBurntOrSmashed());
                }
             }
          }
@@ -1929,14 +1929,14 @@ public final class BaseVehicle
 
          this.passengers[seat].character = chr;
          this.passengers[seat].offset.set(offset);
-         this.updateLastKnownDriver();
+         this.updateLastKnwnDriver();
          return true;
       } else {
          return false;
       }
    }
 
-   private void updateLastKnownDriver() {
+   private void updateLastKnwnDriver() {
       IsoGameCharacter currentDriver = this.getDriverRegardlessOfTow();
       if (currentDriver != null) {
          this.lastDrivenBy = currentDriver;
@@ -2399,6 +2399,10 @@ public final class BaseVehicle
       return bLeft;
    }
 
+   public int getBestSeat(IsoGameCharacter chr) {
+      return -1;
+   }
+
    public float getEnterSeatDistance(int seat, float x, float y) {
       Position posOutside = this.getPassengerPosition(seat, "outside");
       if (posOutside != null) {
@@ -2650,10 +2654,6 @@ public final class BaseVehicle
 
       Position position = this.getPassengerPosition(seat, "inside");
       if (position != null) {
-         if (this.getCharacter(seat) instanceof IsoGameCharacter passenger && passenger != chr) {
-            this.exitRSync(passenger);
-         }
-
          if (this.setPassenger(seat, chr, position.offset)) {
             chr.setVehicle(v);
             chr.setCollidable(false);
@@ -2917,9 +2917,9 @@ public final class BaseVehicle
          this.getVehicleEngine().load(isEngineRunning, engineLoudness, engineQuality, enginePower);
       }
 
-      input.getShort();
+      short vehicleId = input.getShort();
       if (worldVersion < 229) {
-         GameWindow.ReadString(input);
+         String count = GameWindow.ReadString(input);
       }
 
       this.mechanicalId = input.getInt();
@@ -3189,7 +3189,7 @@ public final class BaseVehicle
                      for (int i = 0; i < sq.getStaticMovingObjects().size(); i++) {
                         IsoMovingObject object = sq.getStaticMovingObjects().get(i);
                         if (object instanceof IsoDeadBody body) {
-                           this.testCollisionWithCorpse(body, true);
+                           int var13 = this.testCollisionWithCorpse(body, true);
                         }
                      }
                   }
@@ -3377,17 +3377,12 @@ public final class BaseVehicle
          if (!this.getCell().vehicles.contains(this)) {
             this.getCell().getRemoveList().add(this);
          } else {
-            if (!GameServer.server) {
-               if (this.chunk != null && this.chunk.refs.isEmpty()) {
-                  this.chunk = null;
-                  this.setCurrent(null);
-               }
-
-               if (this.chunk != null && !this.chunk.vehicles.contains(this)) {
+            if (this.chunk != null) {
+               if (!this.chunk.vehicles.contains(this)) {
                   if (GameClient.client) {
                      VehicleManager.instance.sendVehicleRequest(this.vehicleId, (short)2);
                   }
-               } else if (this.chunk == null && !this.isLocalPlayerInVehicle()) {
+               } else if (!GameServer.server && this.chunk.refs.isEmpty()) {
                   this.removeFromWorld();
                   return;
                }
@@ -3396,17 +3391,6 @@ public final class BaseVehicle
             super.update();
             if (this.timeSinceLastAuth > 0.0F) {
                this.timeSinceLastAuth--;
-            }
-
-            if (!GameClient.client && this.getDriver() == null && this.isEngineRunning()) {
-               double idleRPM = this.getScript().getEngineIdleSpeed();
-               double currentRPM = this.getEngineSpeed();
-               double rpmStep = 20.0 * GameTime.getInstance().getMultiplier() / 0.8;
-               if (currentRPM > idleRPM) {
-                  this.setEngineSpeed(Math.max(idleRPM, currentRPM - rpmStep));
-               } else if (currentRPM < idleRPM) {
-                  this.setEngineSpeed(Math.min(idleRPM, currentRPM + rpmStep));
-               }
             }
 
             if (!GameClient.client) {
@@ -3584,7 +3568,7 @@ public final class BaseVehicle
                }
 
                IsoGridSquare sq = this.getCell().getGridSquare(this.getX(), this.getY(), this.getZ());
-               if (sq == null && this.chunk != null && !this.chunk.refs.isEmpty()) {
+               if (sq == null && !this.chunk.refs.isEmpty()) {
                   float d = 5.0E-4F;
                   int minX = this.chunk.wx * 8;
                   int minY = this.chunk.wy * 8;
@@ -3606,16 +3590,17 @@ public final class BaseVehicle
                   this.current = this.getCell().getGridSquare(this.getX(), this.getY(), PZMath.floor(this.getZ()));
                }
 
-               if (this.current != null && this.current.chunk != null && this.current.getChunk() != this.chunk) {
-                  if (this.chunk != null) {
+               if (this.current != null && this.current.chunk != null) {
+                  if (this.current.getChunk() != this.chunk) {
                      assert this.chunk.vehicles.contains(this);
                      this.chunk.vehicles.remove(this);
+                     this.chunk = this.current.getChunk();
+                     assert !this.chunk.vehicles.contains(this);
+                     this.chunk.vehicles.add(this);
+                     IsoChunk.addFromCheckedVehicles(this);
                   }
-
-                  this.chunk = this.current.getChunk();
-                  assert !this.chunk.vehicles.contains(this);
-                  this.chunk.vehicles.add(this);
-                  IsoChunk.addFromCheckedVehicles(this);
+               } else {
+                  boolean var48 = false;
                }
 
                this.updateTransform();
@@ -3942,10 +3927,6 @@ public final class BaseVehicle
    }
 
    public boolean isInvalidChunkAround(boolean moveW, boolean moveE, boolean moveN, boolean moveS) {
-      if (this.chunk == null) {
-         return true;
-      }
-
       if (IsoChunkMap.chunkGridWidth > 7) {
          if (moveE && (this.isNullChunk(this.chunk.wx + 1, this.chunk.wy) || this.isNullChunk(this.chunk.wx + 2, this.chunk.wy))) {
             return true;
@@ -5830,6 +5811,7 @@ public final class BaseVehicle
             float dot = velocityNormal.dot(impulseX, 0.0F, impulseY);
             TL_vector3f_pool.get().release(velocityNormal);
             if (!(dot > 0.0F)) {
+               float vehicleMass = this.getFudgedMass();
                float characterMass = chr.getMass();
                float characterImpactScalar = chr.isProne() ? 0.2F : 0.8F;
                float impulseStrength = -dot * characterMass * characterImpactScalar * vehicleSpeed;
@@ -6856,30 +6838,50 @@ public final class BaseVehicle
                         this.getPoly();
                      }
 
-                     float shadowZ = PZMath.fastfloor(this.getZ());
-                     if (this.current != null && this.current.hasSlopedSurface()) {
-                        shadowZ = this.current.getApparentZ(this.getX() % 1.0F, this.getY() % 1.0F);
+                     if (PerformanceSettings.fboRenderChunk) {
+                        float shadowZ = PZMath.fastfloor(this.getZ());
+                        if (this.current != null && this.current.hasSlopedSurface()) {
+                           shadowZ = this.current.getApparentZ(this.getX() % 1.0F, this.getY() % 1.0F);
+                        }
+
+                        FBORenderShadows.getInstance()
+                           .addShadow(
+                              this.getX(),
+                              this.getY(),
+                              shadowZ,
+                              this.shadowCoord.x2,
+                              this.shadowCoord.y2,
+                              this.shadowCoord.x1,
+                              this.shadowCoord.y1,
+                              this.shadowCoord.x4,
+                              this.shadowCoord.y4,
+                              this.shadowCoord.x3,
+                              this.shadowCoord.y3,
+                              1.0F,
+                              1.0F,
+                              1.0F,
+                              0.8F * shadowAlpha,
+                              vehicleShadow,
+                              true
+                           );
+                        return;
                      }
 
-                     FBORenderShadows.getInstance()
-                        .addShadow(
-                           this.getX(),
-                           this.getY(),
-                           shadowZ,
-                           this.shadowCoord.x2,
-                           this.shadowCoord.y2,
-                           this.shadowCoord.x1,
-                           this.shadowCoord.y1,
-                           this.shadowCoord.x4,
-                           this.shadowCoord.y4,
-                           this.shadowCoord.x3,
-                           this.shadowCoord.y3,
-                           1.0F,
-                           1.0F,
-                           1.0F,
-                           0.8F * shadowAlpha,
+                     SpriteRenderer.instance
+                        .renderPoly(
                            vehicleShadow,
-                           true
+                           (int)IsoUtils.XToScreenExact(this.shadowCoord.x2, this.shadowCoord.y2, 0.0F, 0),
+                           (int)IsoUtils.YToScreenExact(this.shadowCoord.x2, this.shadowCoord.y2, 0.0F, 0),
+                           (int)IsoUtils.XToScreenExact(this.shadowCoord.x1, this.shadowCoord.y1, 0.0F, 0),
+                           (int)IsoUtils.YToScreenExact(this.shadowCoord.x1, this.shadowCoord.y1, 0.0F, 0),
+                           (int)IsoUtils.XToScreenExact(this.shadowCoord.x4, this.shadowCoord.y4, 0.0F, 0),
+                           (int)IsoUtils.YToScreenExact(this.shadowCoord.x4, this.shadowCoord.y4, 0.0F, 0),
+                           (int)IsoUtils.XToScreenExact(this.shadowCoord.x3, this.shadowCoord.y3, 0.0F, 0),
+                           (int)IsoUtils.YToScreenExact(this.shadowCoord.x3, this.shadowCoord.y3, 0.0F, 0),
+                           1.0F,
+                           1.0F,
+                           1.0F,
+                           0.8F * shadowAlpha
                         );
                   }
                }
@@ -6992,10 +6994,13 @@ public final class BaseVehicle
    }
 
    private void renderExits() {
-      IndieGL.enableBlend();
-      IndieGL.glBlendFunc(770, 771);
-      IndieGL.StartShader(0);
-      IndieGL.disableDepthTest();
+      if (PerformanceSettings.fboRenderChunk) {
+         IndieGL.enableBlend();
+         IndieGL.glBlendFunc(770, 771);
+         IndieGL.StartShader(0);
+         IndieGL.disableDepthTest();
+      }
+
       int scale = 2;
       Vector3f exitPos = TL_vector3f_pool.get().alloc();
       Vector3f seatedPos = TL_vector3f_pool.get().alloc();
@@ -7016,8 +7021,11 @@ public final class BaseVehicle
                for (int x = x1; x <= x2; x++) {
                   float sx = IsoUtils.XToScreenExact(x, y + 1, PZMath.fastfloor(this.getZ()), 0);
                   float sy = IsoUtils.YToScreenExact(x, y + 1, PZMath.fastfloor(this.getZ()), 0);
-                  sx += IsoCamera.cameras[IsoCamera.frameState.playerIndex].fixJigglyModelsX * IsoCamera.frameState.zoom;
-                  sy += IsoCamera.cameras[IsoCamera.frameState.playerIndex].fixJigglyModelsY * IsoCamera.frameState.zoom;
+                  if (PerformanceSettings.fboRenderChunk) {
+                     sx += IsoCamera.cameras[IsoCamera.frameState.playerIndex].fixJigglyModelsX * IsoCamera.frameState.zoom;
+                     sy += IsoCamera.cameras[IsoCamera.frameState.playerIndex].fixJigglyModelsY * IsoCamera.frameState.zoom;
+                  }
+
                   IndieGL.glBlendFunc(770, 771);
                   SpriteRenderer.instance.renderPoly(sx, sy, sx + 64.0F, sy - 32.0F, sx + 128.0F, sy, sx + 64.0F, sy + 32.0F, 1.0F, 1.0F, 1.0F, 0.5F);
                }
@@ -7411,10 +7419,13 @@ public final class BaseVehicle
             r = 1.0F;
       }
 
-      IndieGL.enableBlend();
-      IndieGL.glBlendFunc(770, 771);
-      IndieGL.StartShader(0);
-      IndieGL.disableDepthTest();
+      if (PerformanceSettings.fboRenderChunk) {
+         IndieGL.enableBlend();
+         IndieGL.glBlendFunc(770, 771);
+         IndieGL.StartShader(0);
+         IndieGL.disableDepthTest();
+      }
+
       LineDrawer.drawLine(
          IsoUtils.XToScreenExact(this.poly.x1, this.poly.y1, 0.0F, 0),
          IsoUtils.YToScreenExact(this.poly.x1, this.poly.y1, 0.0F, 0),
@@ -7555,6 +7566,15 @@ public final class BaseVehicle
          if (this.getAlpha(IsoPlayer.getPlayerIndex()) != 0.0F) {
             IsoPlayer chr = IsoPlayer.getInstance();
             VehiclePart part = this.getUseablePart(chr);
+            boolean bBestSeat = false;
+            if (part == null && this == chr.getUseableVehicle()) {
+               int seat = this.getBestSeat(chr);
+               if (seat != -1) {
+                  part = this.getPassengerDoor(seat);
+                  bBestSeat = true;
+               }
+            }
+
             if (part != null) {
                Area area = this.getScript().getAreaById(part.getArea());
                if (area != null) {
@@ -7567,6 +7587,12 @@ public final class BaseVehicle
                      float r = Core.getInstance().getGoodHighlitedColor().getR();
                      float g = Core.getInstance().getGoodHighlitedColor().getG();
                      float b = Core.getInstance().getGoodHighlitedColor().getB();
+                     if (bBestSeat) {
+                        r *= 0.6666667F;
+                        g *= 0.6666667F;
+                        b *= 0.6666667F;
+                     }
+
                      this.getController()
                         .drawRect(
                            forward, center.x - WorldSimulation.instance.offsetX, center.y - WorldSimulation.instance.offsetY, area.w, area.h / 2.0F, r, g, b
@@ -8281,97 +8307,88 @@ public final class BaseVehicle
       }
    }
 
-   public boolean anyPassenger(BiPredicate<BaseVehicle, BaseVehicle.Passenger> visitor) {
-      for (int i = 0; i < this.passengers.length; i++) {
-         if (visitor.test(this, this.getPassenger(i))) {
-            return true;
-         }
-      }
-
-      return false;
-   }
-
-   public boolean isPassengerLocalPlayer(BaseVehicle.Passenger passenger) {
-      return IsoPlayer.isLocalPlayer(passenger.character);
-   }
-
-   public boolean isLocalPlayerInVehicle() {
-      return this.anyPassenger(BaseVehicle::isPassengerLocalPlayer);
-   }
-
    @Override
    public void removeFromWorld() {
       this.breakConstraint(false, false);
       VehiclesDB2.instance.setVehicleUnloaded(this);
-      if (!this.isLocalPlayerInVehicle()) {
-         IsoChunk.removeFromCheckedVehicles(this);
-         DebugType.Vehicle.trace("BaseVehicle.removeFromWorld() %s id=%d", this, this.vehicleId);
-         if (!this.removedFromWorld) {
-            if (!this.addedToWorld) {
-               DebugType.Vehicle.debugln("ERROR: removing vehicle but addedToWorld=false %s id=%d", this, this.vehicleId);
-            }
 
-            if (Core.debug) {
-               this.setDebugPhysicsRender(false);
-            }
-
-            this.removedFromWorld = true;
-            this.addedToWorld = false;
-            this.parts.removeFromWorld();
-            this.removeVehicleSounds();
-            if (this.emitter != null) {
-               this.emitter.stopAll();
-               SoundManager.instance.unregisterEmitter(this.emitter);
-               this.emitter = null;
-            }
-
-            this.hitCharacterSounds.release();
-            this.runOverBodySounds.release();
-            if (this.createdModel) {
-               ModelManager.instance.Remove(this);
-               this.createdModel = false;
-            }
-
-            this.releaseAnimationPlayers();
-            if (this.getController() != null) {
-               if (!GameServer.server) {
-                  Bullet.removeVehicle(this.vehicleId);
+      for (int i = 0; i < this.passengers.length; i++) {
+         if (this.getPassenger(i).character != null) {
+            for (int k = 0; k < 4; k++) {
+               if (this.getPassenger(i).character == IsoPlayer.players[k]) {
+                  return;
                }
-
-               this.physics = null;
             }
-
-            if (GameServer.server) {
-               Manager.getInstance().removeVehicle(this);
-            }
-
-            if (GameServer.server || GameClient.client) {
-               VehicleManager.instance.removeFromWorld(this);
-            } else if (this.vehicleId != -1) {
-               VehicleIDMap.instance.remove(this.vehicleId);
-            }
-
-            IsoWorld.instance.currentCell.addVehicles.remove(this);
-            IsoWorld.instance.currentCell.vehicles.remove(this);
-            if (PathfindNative.useNativeCode) {
-               PathfindNative.instance.removeVehicle(this);
-            } else {
-               PolygonalMap2.instance.removeVehicleFromWorld(this);
-            }
-
-            if (GameClient.client && this.chunk != null) {
-               this.chunk.vehicles.remove(this);
-            }
-
-            this.surroundVehicle.reset();
-            this.removeWorldLights();
-
-            for (IsoAnimal a : this.animals) {
-               a.delete();
-            }
-
-            super.removeFromWorld();
          }
+      }
+
+      IsoChunk.removeFromCheckedVehicles(this);
+      DebugType.Vehicle.trace("BaseVehicle.removeFromWorld() %s id=%d", this, this.vehicleId);
+      if (!this.removedFromWorld) {
+         if (!this.addedToWorld) {
+            DebugType.Vehicle.debugln("ERROR: removing vehicle but addedToWorld=false %s id=%d", this, this.vehicleId);
+         }
+
+         if (Core.debug) {
+            this.setDebugPhysicsRender(false);
+         }
+
+         this.removedFromWorld = true;
+         this.addedToWorld = false;
+         this.parts.removeFromWorld();
+         this.removeVehicleSounds();
+         if (this.emitter != null) {
+            this.emitter.stopAll();
+            SoundManager.instance.unregisterEmitter(this.emitter);
+            this.emitter = null;
+         }
+
+         this.hitCharacterSounds.release();
+         this.runOverBodySounds.release();
+         if (this.createdModel) {
+            ModelManager.instance.Remove(this);
+            this.createdModel = false;
+         }
+
+         this.releaseAnimationPlayers();
+         if (this.getController() != null) {
+            if (!GameServer.server) {
+               Bullet.removeVehicle(this.vehicleId);
+            }
+
+            this.physics = null;
+         }
+
+         if (GameServer.server) {
+            Manager.getInstance().removeVehicle(this);
+         }
+
+         if (GameServer.server || GameClient.client) {
+            VehicleManager.instance.removeFromWorld(this);
+         } else if (this.vehicleId != -1) {
+            VehicleIDMap.instance.remove(this.vehicleId);
+         }
+
+         IsoWorld.instance.currentCell.addVehicles.remove(this);
+         IsoWorld.instance.currentCell.vehicles.remove(this);
+         if (PathfindNative.useNativeCode) {
+            PathfindNative.instance.removeVehicle(this);
+         } else {
+            PolygonalMap2.instance.removeVehicleFromWorld(this);
+         }
+
+         if (GameClient.client) {
+            this.chunk.vehicles.remove(this);
+         }
+
+         this.surroundVehicle.reset();
+         this.removeWorldLights();
+
+         for (IsoAnimal a : this.animals) {
+            a.delete();
+         }
+
+         super.removeFromWorld();
       }
    }
 
@@ -8439,12 +8456,6 @@ public final class BaseVehicle
          this.parts.removeFromWorld();
          if (this.addedToWorld) {
             this.parts.addToWorld();
-         }
-
-         for (BaseVehicle.ModelInfo modelInfo : this.models) {
-            if (modelInfo.part != null) {
-               modelInfo.part = this.parts.getPartById(modelInfo.part.getId());
-            }
          }
       }
    }
@@ -8646,6 +8657,8 @@ public final class BaseVehicle
             Vector3f localPos = this.getLocalPos(x, y, z, TL_vector3f_pool.get().alloc());
             float minX = Math.abs(area.x - area.w / 2.0F);
             float minY = Math.abs(area.y - area.h / 2.0F);
+            float maxX = Math.abs(area.x + area.w / 2.0F);
+            float maxY = Math.abs(area.y + area.h / 2.0F);
             float result = Math.abs(localPos.x + minX) + Math.abs(localPos.z + minY);
             TL_vector3f_pool.get().release(localPos);
             return result;
@@ -8950,7 +8963,7 @@ public final class BaseVehicle
    }
 
    public boolean isKeysInIgnition() {
-      return !this.ignitionSwitch.isEmpty();
+      return !this.ignitionSwitch.getItems().isEmpty();
    }
 
    public void setKeysInIgnition(boolean keysOnContact) {
@@ -8995,7 +9008,7 @@ public final class BaseVehicle
                      this.currentKey = this.createVehicleKey();
                   }
 
-                  InventoryItem key = this.ignitionSwitch.getItems().getFirst();
+                  InventoryItem key = this.ignitionSwitch.getItems().get(0);
                   ItemContainer container = this.getDriver().getInventory();
                   if (this.keysContainerId != -1) {
                      InventoryContainer keyRingContainer = (InventoryContainer)this.getDriver().getInventory().getItemWithID(this.keysContainerId);
@@ -9055,7 +9068,7 @@ public final class BaseVehicle
       if (GameServer.server) {
          if (this.isKeysInIgnition()) {
             this.keysInIgnition = false;
-            InventoryItem key = this.ignitionSwitch.getItems().getFirst();
+            InventoryItem key = this.ignitionSwitch.getItems().get(0);
             ItemContainer container = this.getDriver().getInventory();
             if (this.keysContainerId != -1) {
                InventoryContainer keyRingContainer = (InventoryContainer)this.getDriver().getInventory().getItemWithID(this.keysContainerId);
@@ -9993,7 +10006,7 @@ public final class BaseVehicle
    }
 
    public InventoryItem getCurrentKey() {
-      return this.ignitionSwitch.isEmpty() ? null : this.ignitionSwitch.getItems().getFirst();
+      return !this.ignitionSwitch.getItems().isEmpty() ? this.ignitionSwitch.getItems().get(0) : null;
    }
 
    public void setCurrentKey(InventoryItem currentKey) {
@@ -11083,7 +11096,7 @@ public final class BaseVehicle
             if (animal.isDead()) {
                IsoDeadBody body = new IsoDeadBody(newAnimal);
                if (newAnimal.getSquare() != null) {
-                  newAnimal.getSquare().addCorpse(body);
+                  newAnimal.getSquare().addCorpse(body, false);
                   body.invalidateCorpse();
                }
 

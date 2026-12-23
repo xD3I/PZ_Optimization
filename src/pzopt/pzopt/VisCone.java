@@ -708,7 +708,7 @@ public final class VisCone {
    public static volatile long cullQuads, cullKept;
 
    private static final class CullScratch {
-      boolean[] keep = new boolean[256];
+      boolean[] keep = new boolean[256], covers = new boolean[256];
       float[] lo = new float[256], hi = new float[256], dmin = new float[256], dmax = new float[256];
       long[] byMin = new long[256], byMax = new long[256];
       final long[] covered = new long[BINS / 64];
@@ -717,6 +717,7 @@ public final class VisCone {
          if (keep.length < n) {
             int c = Math.max(n, keep.length * 2);
             keep = new boolean[c];
+            covers = new boolean[c];
             lo = new float[c];
             hi = new float[c];
             dmin = new float[c];
@@ -737,19 +738,41 @@ public final class VisCone {
       return x >= 0F ? (y >= 0F ? r : 4F + r) : 2F - r;
    }
 
+   /** Squared distance of the player (the origin) to the segment a-b. */
+   private static float segmentDistance2(float ax, float ay, float bx, float by) {
+      float ex = bx - ax, ey = by - ay, ee = ex * ex + ey * ey;
+      float t = ee > 0F ? Math.max(0F, Math.min(1F, -(ax * ex + ay * ey) / ee)) : 0F;
+      float cx = ax + ex * t, cy = ay + ey * t;
+      return cx * cx + cy * cy;
+   }
+
+   /** How far the player's level reaches on screen: the largest distance, in squares, from the player to a corner of the view. */
+   public static float viewDistance(float px, float py, int pz) {
+      zombie.iso.IsoCamera.FrameState f = zombie.iso.IsoCamera.frameState;
+      float unit = 128F, far2 = 0F;
+      for (int c = 0; c < 4; c++) { // IsoUtils.XToIso / YToIso of the corner
+         float sx = f.offX + ((c & 1) == 0 ? 0F : f.offscreenWidth), sy = f.offY + ((c & 2) == 0 ? 0F : f.offscreenHeight);
+         float dx = (sx + 2F * sy) / unit + 3F * pz - px, dy = (sx - 2F * sy) / -unit + 3F * pz - py;
+         far2 = Math.max(far2, dx * dx + dy * dy);
+      }
+      return (float)Math.sqrt(far2) + 1F;
+   }
+
    /**
     * The walls ({@code q}: 4 floats each, the line the stock addLineShadow casts a shadow from) whose shadow adds something:
     * a wall is dropped when every angle of its wedge (seen from the player) is already covered, in 4096 angular bins, by
-    * walls wholly nearer than it (their largest squared distance below its smallest), so its shadow lies inside theirs (the
-    * far chords at the chunk map's circumscribed radius are off screen). Conservative: a bin counts as covered only when a
-    * nearer wedge spans all of it; a wall whose wedge is near half a turn (the stock picks its side from the player's
-    * position in the square) or that reaches the far radius is always kept and never covers.
+    * walls wholly nearer than it (their largest squared distance below its smallest), so its shadow lies inside theirs up to
+    * their far ends. Before Build 42.23 a shadow is one quad whose far corners lie 70 squares behind the wall's ends, so a wide or
+    * near wall's far side can cross the picture: a wall covers only when that side is farther away than {@code view}, the
+    * farthest square on screen. Conservative: a bin counts as covered only when a nearer wedge spans all of it; a wall whose
+    * wedge is near half a turn, or that comes within a tenth of a square of the player (its quad's sides are not radial there),
+    * is always kept and never covers.
     */
-   public static boolean[] cull(gnu.trove.list.array.TFloatArrayList q, int n, float px, float py, int radius) {
+   public static boolean[] cull(gnu.trove.list.array.TFloatArrayList q, int n, float px, float py, float view) {
       CullScratch s = SCRATCH.get();
       s.ensure(n);
       boolean[] keep = s.keep;
-      float far2 = radius * 0.9F * (radius * 0.9F);
+      float view2 = view * view;
       for (int i = 0; i < n; i++) {
          int o = i * 4;
          float ax = q.getQuick(o) - px, ay = q.getQuick(o + 1) - py, bx = q.getQuick(o + 2) - px, by = q.getQuick(o + 3) - py;
@@ -766,10 +789,12 @@ public final class VisCone {
          if (hi < lo) {
             hi += 4F;
          }
-         if (hi - lo > 1.9F || s.dmin[i] == 0F) { // near half a turn, or through the player: kept, never an occluder
+         if (hi - lo > 1.9F || s.dmin[i] < 0.01F) { // near half a turn, or through the player: kept, never an occluder
             s.dmax[i] = Float.MAX_VALUE;
             s.dmin[i] = 0F;
          }
+         float ka = 1F + 70F / (float)Math.sqrt(Math.max(0.01F, da)), kb = 1F + 70F / (float)Math.sqrt(Math.max(0.01F, db)); // the quad's far corners
+         s.covers[i] = segmentDistance2(ax * ka, ay * ka, bx * kb, by * kb) >= view2;
          s.lo[i] = lo * BIN_PER_PA;
          s.hi[i] = hi * BIN_PER_PA;
          s.byMin[i] = (long)Float.floatToIntBits(s.dmin[i]) << 32 | i; // squared distances are >= 0: their bits sort as they do
@@ -790,7 +815,7 @@ public final class VisCone {
                break;
             }
             act++;
-            if (keep[j] && s.dmax[j] < far2) {
+            if (keep[j] && s.covers[j]) {
                int b0 = (int)Math.ceil(s.lo[j]), b1 = (int)Math.floor(s.hi[j]) - 1;
                for (int b = b0; b <= b1; b++) {
                   int w = b & BINS - 1;
@@ -798,7 +823,7 @@ public final class VisCone {
                }
             }
          }
-         if (s.dmax[i] < far2) {
+         if (s.dmin[i] > 0F) {
             int b0 = (int)Math.floor(s.lo[i]), b1 = (int)Math.floor(s.hi[i]);
             boolean hidden = b1 - b0 < BINS;
             for (int b = b0; hidden && b <= b1; b++) {

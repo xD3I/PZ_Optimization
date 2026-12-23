@@ -69,6 +69,7 @@ import zombie.iso.IsoWorld;
 import zombie.iso.LightingJNI;
 import zombie.iso.RoomDef;
 import zombie.iso.WorldMarkers;
+import zombie.iso.IsoCell.PerPlayerRender;
 import zombie.iso.IsoCell.s_performance;
 import zombie.iso.IsoCell.s_performance.renderTiles;
 import zombie.iso.LightingJNI.VisibleRoom;
@@ -227,6 +228,17 @@ public final class FBORenderCell {
       }
 
       int playerZ = PZMath.fastfloor(IsoCamera.frameState.camCharacterZ);
+      if (!PerformanceSettings.newRoofHiding) {
+         if (this.cell.hideFloors[playerIndex] && this.cell.unhideFloorsCounter[playerIndex] > 0) {
+            this.cell.unhideFloorsCounter[playerIndex]--;
+         }
+
+         if (this.cell.unhideFloorsCounter[playerIndex] <= 0) {
+            this.cell.hideFloors[playerIndex] = false;
+            this.cell.unhideFloorsCounter[playerIndex] = 60;
+         }
+      }
+
       int x1 = 0;
       int y1 = 0;
       int x2 = 0 + IsoCamera.getOffscreenWidth(playerIndex);
@@ -235,11 +247,54 @@ public final class FBORenderCell {
       float topRightY = IsoUtils.YToIso(x2, 0.0F, 0.0F);
       float bottomRightX = IsoUtils.XToIso(x2, y2, 6.0F);
       float bottomLeftY = IsoUtils.YToIso(0.0F, y2, 6.0F);
+      this.cell.minY = (int)topRightY;
+      this.cell.maxY = (int)bottomLeftY;
+      this.cell.minX = (int)topLeftX;
+      this.cell.maxX = (int)bottomRightX;
       FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
-      perPlayerData1.occludedGridX1 = (int)topLeftX;
-      perPlayerData1.occludedGridY1 = (int)topRightY;
-      perPlayerData1.occludedGridX2 = (int)bottomRightX;
-      perPlayerData1.occludedGridY2 = (int)bottomLeftY;
+      perPlayerData1.occludedGridX1 = this.cell.minX;
+      perPlayerData1.occludedGridY1 = this.cell.minY;
+      perPlayerData1.occludedGridX2 = this.cell.maxX;
+      perPlayerData1.occludedGridY2 = this.cell.maxY;
+      this.cell.minX -= 2;
+      this.cell.minY -= 2;
+      this.cell.minX = this.cell.minX - this.cell.minX % 8;
+      this.cell.minY = this.cell.minY - this.cell.minY % 8;
+      this.cell.maxX = this.cell.maxX + (8 - this.cell.maxX % 8);
+      this.cell.maxY = this.cell.maxY + (8 - this.cell.maxY % 8);
+      this.cell.maxZ = IsoCell.maxHeight;
+      IsoGameCharacter isoGameCharacter = IsoCamera.getCameraCharacter();
+      if (isoGameCharacter == null) {
+         this.cell.maxZ = 1;
+      }
+
+      if (IsoPlayer.getInstance().getZ() < 0.0F) {
+         this.cell.maxZ = (int)Math.ceil(IsoPlayer.getInstance().getZ()) + 1;
+      }
+
+      if (this.cell.minX != this.cell.lastMinX || this.cell.minY != this.cell.lastMinY) {
+         this.cell.lightUpdateCount = 10;
+      }
+
+      if (!PerformanceSettings.newRoofHiding) {
+         IsoGridSquare currentSq = isoGameCharacter == null ? null : isoGameCharacter.getCurrentSquare();
+         if (currentSq != null) {
+            IsoGridSquare sq = this.cell.getGridSquare(Math.round(isoGameCharacter.getX()), Math.round(isoGameCharacter.getY()), playerZ);
+            if (sq != null && this.cell.IsBehindStuff(sq)) {
+               this.cell.hideFloors[playerIndex] = true;
+            }
+
+            if (!this.cell.hideFloors[playerIndex] && currentSq.getProperties().has(IsoFlagType.hidewalls)
+               || !currentSq.getProperties().has(IsoFlagType.exterior)) {
+               this.cell.hideFloors[playerIndex] = true;
+            }
+         }
+
+         if (this.cell.hideFloors[playerIndex]) {
+            this.cell.maxZ = playerZ + 1;
+         }
+      }
+
       if (pzopt.Config.DEV_STENCIL_PROBE) this.pzoptStencilProbe("a0-beforeMask"); // pzopt: devStencilProbe
       pzopt.DefaultProgram.beforeStencilMask(); // pzopt: stencilMaskProgram, the mask quad draws with the game's default program whatever ran before it
       this.cell.drawStencilMask();
@@ -265,7 +320,14 @@ public final class FBORenderCell {
          IsoPlayer.players[playerIndex].dirtyRecalcGridStack = true;
       }
 
+      if (isoGameCharacter != null
+         && isoGameCharacter.getCurrentSquare() != null
+         && isoGameCharacter.getCurrentSquare().getProperties().has(IsoFlagType.hidewalls)) {
+         this.cell.maxZ = playerZ + 1;
+      }
+
       this.callBeforeWorldRender(playerIndex);
+      this.cell.rendering = true;
 
       try {
          int maxHeight = playerZ < 0 ? playerZ : IsoCell.getInstance().chunkMap[playerIndex].maxHeight;
@@ -275,9 +337,11 @@ public final class FBORenderCell {
          this.RenderTiles(min, maxHeight);
          pzopt.GtAb.end(pzopt.GtAb.S_TILES_INTERNAL, pzoptRtT); // pzopt
       } catch (Exception ex) {
+         this.cell.rendering = false;
          ExceptionLogger.logException(ex);
       }
 
+      this.cell.rendering = false;
       if (IsoGridSquare.getRecalcLightTime() < 0.0F) {
          IsoGridSquare.setRecalcLightTime(60.0F);
       }
@@ -319,6 +383,8 @@ public final class FBORenderCell {
 
       IsoTree.checkChopTreeIndicators(playerIndex);
       IsoTree.renderChopTreeIndicators();
+      this.cell.lastMinX = this.cell.minX;
+      this.cell.lastMinY = this.cell.minY;
       this.cell.DoBuilding(playerIndex, true);
    }
 
@@ -406,7 +472,19 @@ public final class FBORenderCell {
          IsoPlayer player = IsoPlayer.players[playerIndex];
          FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
          player.dirtyRecalcGridStackTime = player.dirtyRecalcGridStackTime - GameTime.getInstance().getMultiplier() / 4.0F;
+         PerPlayerRender perPlayerRender = this.cell.getPerPlayerRenderAt(playerIndex);
+         perPlayerRender.setSize(this.cell.maxX - this.cell.minX + 1, this.cell.maxY - this.cell.minY + 1);
          this.currentTimeMillis = System.currentTimeMillis();
+         if (this.cell.minX != perPlayerRender.minX
+            || this.cell.minY != perPlayerRender.minY
+            || this.cell.maxX != perPlayerRender.maxX
+            || this.cell.maxY != perPlayerRender.maxY) {
+            perPlayerRender.minX = this.cell.minX;
+            perPlayerRender.minY = this.cell.minY;
+            perPlayerRender.maxX = this.cell.maxX;
+            perPlayerRender.maxY = this.cell.maxY;
+         }
+
          int currentZ = PZMath.fastfloor(IsoCamera.frameState.camCharacterZ);
          ProfileArea bForceCutawayUpdate = GameProfiler.getInstance().profile("updateWeatherMask");
 
@@ -488,7 +566,7 @@ public final class FBORenderCell {
             size.close();
          }
 
-         AbstractPerformanceProfileProbe var36g = renderTiles.recalculateAnyGridStacks.profile();
+         AbstractPerformanceProfileProbe var39 = renderTiles.recalculateAnyGridStacks.profile();
 
          try {
             if (checkFuture != null) {
@@ -496,20 +574,20 @@ public final class FBORenderCell {
             } else {
                var32 = var31 | this.recalculateGridStacks(player, playerIndex);
             }
-         } catch (Throwable var23) {
-            if (var36g != null) {
+         } catch (Throwable var26) {
+            if (var39 != null) {
                try {
-                  var36g.close();
-               } catch (Throwable var17) {
-                  var23.addSuppressed(var17);
+                  var39.close();
+               } catch (Throwable var19) {
+                  var26.addSuppressed(var19);
                }
             }
 
-            throw var23;
+            throw var26;
          }
 
-         if (var36g != null) {
-            var36g.close();
+         if (var39 != null) {
+            var39.close();
          }
 
          for (int z = 0; z < 8; z++) {
@@ -631,7 +709,7 @@ public final class FBORenderCell {
          try {
             pzopt.GpuSections.begin("tiles"); // pzopt: GPU section
             long pzoptTiles = pzopt.GtAb.begin(); // pzopt: devGtAlternate section timer
-            this.performRenderTiles(playerIndex, this.currentTimeMillis);
+            this.performRenderTiles(perPlayerRender, playerIndex, this.currentTimeMillis);
             pzopt.GtAb.end(pzopt.GtAb.S_TILES, pzoptTiles); // pzopt
             pzopt.GpuSections.end("tiles"); // pzopt: GPU section
          } catch (Throwable var24) {
@@ -675,6 +753,26 @@ public final class FBORenderCell {
 
          if (var45 != null) {
             var45.close();
+         }
+
+         AbstractPerformanceProfileProbe var46 = renderTiles.renderDebugLighting.profile();
+
+         try {
+            this.cell.renderDebugLighting(perPlayerRender, maxHeight);
+         } catch (Throwable var22) {
+            if (var46 != null) {
+               try {
+                  var46.close();
+               } catch (Throwable var14) {
+                  var22.addSuppressed(var14);
+               }
+            }
+
+            throw var22;
+         }
+
+         if (var46 != null) {
+            var46.close();
          }
 
          FMODAmbientWalls.getInstance().render();
@@ -1220,6 +1318,7 @@ public final class FBORenderCell {
    }
 
    private void checkSeamChunks(int playerIndex) {
+      IsoChunkMap chunkMap = this.cell.chunkMap[playerIndex];
       FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
 
       for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
@@ -1992,7 +2091,7 @@ public final class FBORenderCell {
       return bForceCutawaysUpdate;
    }
 
-   private void performRenderTiles(int playerIndex, long currentTimeMillis) {
+   private void performRenderTiles(PerPlayerRender perPlayerRender, int playerIndex, long currentTimeMillis) {
       pzopt.ChunkAo.tilesBegin(); // pzopt: aoContextParallel, this frame's bakes defer their AO masks to ChunkAo.flush's batch
       pzopt.Mirrors.beginFrame(playerIndex); // pzopt: mirrors, last frame's reflectors under this frame's camera
       pzopt.VisCensus.frame(); // pzopt: devVisCensus (mc-visible), the frame's phase and the census rows
@@ -2048,28 +2147,28 @@ public final class FBORenderCell {
       long pzoptLoopT = pzopt.GtAb.begin(); // pzopt: devGtAlternate section bakeLoop (gtw-record)
       for (int i = 0; i < perPlayerData1.onScreenChunks.size(); i++) {
          IsoChunk c = perPlayerData1.onScreenChunks.get(i);
-         AbstractPerformanceProfileProbe var9 = renderOneChunk.profile();
+         AbstractPerformanceProfileProbe var10 = renderOneChunk.profile();
 
          try {
             long pzoptCapT0 = pzopt.Config.BAKE_CAP_US > 0 || pzopt.Config.BAKE_SLACK_CAP ? System.nanoTime() : 0L; // pzopt: bakeCapUs / bakeSlackCap (tail6), the measured cost of a grant
             int pzoptCapG0 = this.pzoptBakesThisFrame; // pzopt
-            this.renderOneChunk(c, playerIndex, currentTimeMillis, floorRenderShader, wallRenderShader); // pzopt: (a per-chunk GPU section here cost 600 queries a frame; bake + composite cover it)
+            this.renderOneChunk(c, perPlayerRender, playerIndex, currentTimeMillis, floorRenderShader, wallRenderShader); // pzopt: (a per-chunk GPU section here cost 600 queries a frame; bake + composite cover it)
             pzopt.BakeRecord.chunkDone(c); // pzopt: bakeRecordParallel, the units that wait for this chunk's levels go on
             if (pzoptCapT0 != 0L && this.pzoptSchedNow && this.pzoptBakesThisFrame > pzoptCapG0) pzopt.BakeScheduler.get(playerIndex).grantCost(System.nanoTime() - pzoptCapT0, this.pzoptBakesThisFrame - pzoptCapG0); // pzopt: bakeCapUs
          } catch (Throwable var28) {
-            if (var9 != null) {
+            if (var10 != null) {
                try {
-                  var9.close();
-               } catch (Throwable var19) {
-                  var28.addSuppressed(var19);
+                  var10.close();
+               } catch (Throwable var20) {
+                  var28.addSuppressed(var20);
                }
             }
 
             throw var28;
          }
 
-         if (var9 != null) {
-            var9.close();
+         if (var10 != null) {
+            var10.close();
          }
       }
 
@@ -2175,26 +2274,26 @@ public final class FBORenderCell {
 
       pzopt.Glints.queue(playerIndex, this.perPlayerData[playerIndex].onScreenChunks); // pzopt: glints on frost, snow and wet asphalt, over the floor and under the puddles
       if (PerformanceSettings.puddlesQuality < 2) {
-         AbstractPerformanceProfileProbe var28 = puddles.profile();
+         AbstractPerformanceProfileProbe var29 = puddles.profile();
 
          try {
             pzopt.Ssr.devDump(playerIndex, "puddles", false); // pzopt: reflections, dev frame dump
             String pzoptSection = pzopt.Ripples.puddleSection(); /* pzopt: puddle ripples, the dev A/B names the section */ pzopt.GpuSections.begin(pzoptSection); /* pzopt: GPU section */ pzopt.VisCensus.begin(pzopt.VisCensus.P_PUDDLES); /* pzopt: devVisCensus */ this.renderPuddles(playerIndex); pzopt.VisCensus.end(pzopt.VisCensus.P_PUDDLES); pzopt.GpuSections.end(pzoptSection);
             pzopt.Ssr.devDump(playerIndex, "puddles", true); // pzopt: reflections, dev frame dump
          } catch (Throwable var27) {
-            if (var28 != null) {
+            if (var29 != null) {
                try {
-                  var28.close();
-               } catch (Throwable var18) {
-                  var27.addSuppressed(var18);
+                  var29.close();
+               } catch (Throwable var19) {
+                  var27.addSuppressed(var19);
                }
             }
 
             throw var27;
          }
 
-         if (var28 != null) {
-            var28.close();
+         if (var29 != null) {
+            var29.close();
          }
       }
 
@@ -2210,7 +2309,7 @@ public final class FBORenderCell {
       pzopt.Mirrors.afterMoving(); // pzopt: mirrors, the characters / vehicles through the reflectors' planes into the model layer
       SpriteRenderer.instance.endProfile(movingObjectsProbe);
       pzoptMapT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_water (water, attachments, flies, highlights)
-      AbstractPerformanceProfileProbe var29 = water.profile();
+      AbstractPerformanceProfileProbe var30 = water.profile();
 
       try {
          pzopt.Ssr.devDump(playerIndex, "water", false); // pzopt: reflections, dev frame dump
@@ -2228,19 +2327,19 @@ public final class FBORenderCell {
             pzopt.HdrGlint.queueOff(); // pzopt: HDR output
          }
       } catch (Throwable var26) {
-         if (var29 != null) {
+         if (var30 != null) {
             try {
-               var29.close();
-            } catch (Throwable var17) {
-               var26.addSuppressed(var17);
+               var30.close();
+            } catch (Throwable var18) {
+               var26.addSuppressed(var18);
             }
          }
 
          throw var26;
       }
 
-      if (var29 != null) {
-         var29.close();
+      if (var30 != null) {
+         var30.close();
       }
 
       pzopt.GpuSections.begin("attach"); // pzopt: GPU section
@@ -2257,47 +2356,47 @@ public final class FBORenderCell {
       pzopt.GpuSections.begin("zloop"); // pzopt: GPU section (per-level translucent / water / splashes / shadows)
       for (int z = chunkMap.minHeight; z <= chunkMap.maxHeight; z++) {
          SpriteRenderer.instance.beginProfile(translucentFloorObjectsProbe);
-         AbstractPerformanceProfileProbe var33 = translucentFloor.profile();
+         AbstractPerformanceProfileProbe var34 = translucentFloor.profile();
 
          try {
             if (!pzopt.ResumeShot.noTranslucent) { // pzopt: resumeShot capture (floors, buildings): no translucent objects (per-frame trees)
             pzopt.GpuSections.begin("translucentFloor"); /* pzopt: GPU section */ pzopt.VisCensus.begin(pzopt.VisCensus.P_TL_FLOOR); /* pzopt: devVisCensus */ this.renderTranslucentFloorObjects(playerIndex, z, floorRenderShader, wallRenderShader, currentTimeMillis); pzopt.VisCensus.end(pzopt.VisCensus.P_TL_FLOOR); pzopt.GpuSections.end("translucentFloor");
             }
          } catch (Throwable var25) {
-            if (var33 != null) {
+            if (var34 != null) {
                try {
-                  var33.close();
-               } catch (Throwable var16) {
-                  var25.addSuppressed(var16);
+                  var34.close();
+               } catch (Throwable var17) {
+                  var25.addSuppressed(var17);
                }
             }
 
             throw var25;
          }
 
-         if (var33 != null) {
-            var33.close();
+         if (var34 != null) {
+            var34.close();
          }
 
          SpriteRenderer.instance.endProfile(translucentFloorObjectsProbe);
-         var33 = puddles.profile();
+         var34 = puddles.profile();
 
          try {
             pzopt.GpuSections.begin("puddles"); /* pzopt: GPU section */ this.renderPuddlesTranslucentFloorsOnly(playerIndex, z); pzopt.GpuSections.end("puddles");
          } catch (Throwable var24) {
-            if (var33 != null) {
+            if (var34 != null) {
                try {
-                  var33.close();
-               } catch (Throwable var15) {
-                  var24.addSuppressed(var15);
+                  var34.close();
+               } catch (Throwable var16) {
+                  var24.addSuppressed(var16);
                }
             }
 
             throw var24;
          }
 
-         if (var33 != null) {
-            var33.close();
+         if (var34 != null) {
+            var34.close();
          }
 
          if (z == 0) {
@@ -2341,29 +2440,29 @@ public final class FBORenderCell {
 
          WorldMarkers.instance.renderGridSquareMarkers(z);
          this.renderTranslucentOnly = true;
-         IsoMarkers.instance.renderIsoMarkers(z, playerIndex);
+         IsoMarkers.instance.renderIsoMarkers(perPlayerRender, z, playerIndex);
          this.renderTranslucentOnly = false;
          SpriteRenderer.instance.beginProfile(translucentObjectsProbe);
-         var33 = translucentNonFloor.profile();
+         var34 = translucentNonFloor.profile();
 
          try {
             if (!pzopt.ResumeShot.noTranslucent) { // pzopt: resumeShot capture (floors, buildings): no translucent objects (per-frame trees)
             String pzoptTs = pzopt.Config.DEV_TREE_PASS_CYCLE.length == 0 ? "translucent" : "translucent.m" + FBORenderTrees.pzoptPassMaskNow(); pzopt.GpuSections.begin(pzoptTs); /* pzopt: GPU section (devTreePassCycle tags it with the pass mask) */ pzopt.VisCensus.begin(pzopt.VisCensus.P_TL); /* pzopt: devVisCensus */ this.renderTranslucentObjects(playerIndex, z, floorRenderShader, wallRenderShader, currentTimeMillis); pzopt.VisCensus.end(pzopt.VisCensus.P_TL); pzopt.GpuSections.end(pzoptTs);
             }
          } catch (Throwable var22) {
-            if (var33 != null) {
+            if (var34 != null) {
                try {
-                  var33.close();
-               } catch (Throwable var13) {
-                  var22.addSuppressed(var13);
+                  var34.close();
+               } catch (Throwable var14) {
+                  var22.addSuppressed(var14);
                }
             }
 
             throw var22;
          }
 
-         if (var33 != null) {
-            var33.close();
+         if (var34 != null) {
+            var34.close();
          }
 
          SpriteRenderer.instance.endProfile(translucentObjectsProbe);
@@ -2385,7 +2484,7 @@ public final class FBORenderCell {
          this.renderPuddleDebug(playerIndex);
       }
 
-      AbstractPerformanceProfileProbe var32 = fog.profile();
+      AbstractPerformanceProfileProbe var33 = fog.profile();
 
       try {
          pzopt.AmdSafe.shareBegin(); // pzopt: amdDepthCopy, one scene depth copy for the late group below
@@ -2394,20 +2493,20 @@ public final class FBORenderCell {
          pzopt.GodRays.queue(playerIndex); // pzopt: god rays, this frame's light, volume updates and screen mapping (the scene depth is complete here)
          this.renderFog(playerIndex);
          pzopt.AmdSafe.shareEnd(); // pzopt: amdDepthCopy, the group's copy is done
-      } catch (Throwable var20) {
-         if (var32 != null) {
+      } catch (Throwable var21) {
+         if (var33 != null) {
             try {
-               var32.close();
-            } catch (Throwable var12) {
-               var20.addSuppressed(var12);
+               var33.close();
+            } catch (Throwable var13) {
+               var21.addSuppressed(var13);
             }
          }
 
-         throw var20;
+         throw var21;
       }
 
-      if (var32 != null) {
-         var32.close();
+      if (var33 != null) {
+         var33.close();
       }
 
       FBORenderObjectOutline.getInstance().render(playerIndex);
@@ -2645,7 +2744,7 @@ public final class FBORenderCell {
    } // pzopt
 
    private void renderOneChunk(
-      IsoChunk c, int playerIndex, long currentTimeMillis, Shader floorRenderShader, Shader wallRenderShader
+      IsoChunk c, PerPlayerRender perPlayerRender, int playerIndex, long currentTimeMillis, Shader floorRenderShader, Shader wallRenderShader
    ) {
       if (c != null && c.IsOnScreen(true)) {
          if (!c.lightingNeverDone[playerIndex]) {
@@ -2654,28 +2753,28 @@ public final class FBORenderCell {
             renderLevels.prevMaxZ = c.maxLevel;
 
             for (int zza = c.minLevel; zza <= c.maxLevel; zza++) {
-               AbstractPerformanceProfileProbe var9 = renderOneChunkLevel.profile();
+               AbstractPerformanceProfileProbe var10 = renderOneChunkLevel.profile();
 
                try {
                   long pzoptBloodT0 = pzopt.BloodProbe.ON ? System.nanoTime() : 0L; // pzopt: blood probe, bake time by dirty flags
                   if (pzopt.BakeLog.ON) pzopt.BakeLog.levelBegin(); // pzopt: bake timing
-                  this.renderOneLevel(c, zza, playerIndex, currentTimeMillis, floorRenderShader, wallRenderShader);
+                  this.renderOneLevel(c, zza, perPlayerRender, playerIndex, currentTimeMillis, floorRenderShader, wallRenderShader);
                   if (pzopt.BakeLog.ON) pzopt.BakeLog.levelEnd(c, zza); // pzopt: bake timing
                   if (pzopt.BloodProbe.ON) pzopt.BloodProbe.levelDone(pzoptBloodT0); // pzopt: blood probe
                } catch (Throwable var14) {
-                  if (var9 != null) {
+                  if (var10 != null) {
                      try {
-                        var9.close();
-                     } catch (Throwable var12) {
-                        var14.addSuppressed(var12);
+                        var10.close();
+                     } catch (Throwable var13) {
+                        var14.addSuppressed(var13);
                      }
                   }
 
                   throw var14;
                }
 
-               if (var9 != null) {
-                  var9.close();
+               if (var10 != null) {
+                  var10.close();
                }
 
                if (DebugOptions.instance.fboRenderChunk.renderWallLines.getValue() && zza == PZMath.fastfloor(IsoCamera.frameState.camCharacterZ)) {
@@ -3467,7 +3566,7 @@ public final class FBORenderCell {
    } // pzopt
 
    private void renderOneLevel(
-      IsoChunk c, int level, int playerIndex, long currentTimeMillis, Shader floorRenderShader, Shader wallRenderShader
+      IsoChunk c, int level, PerPlayerRender perPlayerRender, int playerIndex, long currentTimeMillis, Shader floorRenderShader, Shader wallRenderShader
    ) {
       FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
       FBORenderLevels renderLevels = c.getRenderLevels(playerIndex);
@@ -3779,6 +3878,7 @@ public final class FBORenderCell {
             }
             if (pzopt.BakeLog.ON) pzopt.BakeLog.mark(1); // pzopt: bake timing
             if (pzopt.BakeSig.ON) pzopt.BakeSig.begin(); // pzopt: devBakeSig
+            boolean[][] flattenGrassEtc = perPlayerRender.flattenGrassEtc;
             pzopt.BakeRecord.Unit pzoptUnit = pzopt.BakeRecord.take(c, level); // pzopt: bakeRecordParallel, this level was prepared and recorded ahead of the chunk loop
             GameProfiler profiler = GameProfiler.getInstance();
             AbstractPerformanceProfileProbe var17 = null; // pzopt: the render-info pass is pzoptBakeInfo (stock body)
@@ -3879,16 +3979,16 @@ public final class FBORenderCell {
                   if (var65 != null) {
                      var65.close();
                   }
-               } catch (Throwable var51) {
+               } catch (Throwable var53) {
                   if (var17 != null) {
                      try {
                         var17.close();
-                     } catch (Throwable var32) {
-                        var51.addSuppressed(var32);
+                     } catch (Throwable var34) {
+                        var53.addSuppressed(var34);
                      }
                   }
 
-                  throw var51;
+                  throw var53;
                }
 
                if (var17 != null) {
@@ -3984,8 +4084,10 @@ public final class FBORenderCell {
       renderInfo.renderAlpha = 0.0F;
       renderInfo.cutawayOutline = false;
       renderInfo.cutaway = false;
-      if (renderInfo.targetAlpha < 1.0F && !(object instanceof IsoMannequin)) {
-         if (renderInfo.layer == ObjectRenderLayer.MinusFloor) {
+      if (renderInfo.targetAlpha < 1.0F) {
+         if (object instanceof IsoMannequin) {
+            boolean var5 = true;
+         } else if (renderInfo.layer == ObjectRenderLayer.MinusFloor) {
             renderInfo.layer = ObjectRenderLayer.Translucent;
          } else if (renderInfo.layer == ObjectRenderLayer.MinusFloorSE) {
             renderInfo.layer = ObjectRenderLayer.TranslucentSE;
@@ -6563,20 +6665,22 @@ public final class FBORenderCell {
       boolean cutawaySelf = square.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis) != 0;
       boolean cutawayS = squareS != null && squareS.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis) != 0;
       boolean cutawayE = squareE != null && squareE.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis) != 0;
-      if (IsoCamera.frameState.camCharacterSquare != null && IsoCamera.frameState.camCharacterSquare.getRoom() == square.getRoom()) {
-         return false;
+      if (IsoCamera.frameState.camCharacterSquare == null || IsoCamera.frameState.camCharacterSquare.getRoom() != square.getRoom()) {
+         boolean bCutaway = cutawaySelf;
+         if (square.has(IsoFlagType.cutN) && square.has(IsoFlagType.cutW)) {
+            bCutaway |= cutawayS | cutawayE;
+         } else if (square.has(IsoFlagType.cutW)) {
+            bCutaway |= cutawayS;
+         } else if (square.has(IsoFlagType.cutN)) {
+            bCutaway |= cutawayE;
+         }
+
+         if (bCutaway) {
+            return true;
+         }
       }
 
-      boolean bCutaway = cutawaySelf;
-      if (square.has(IsoFlagType.cutN) && square.has(IsoFlagType.cutW)) {
-         bCutaway |= cutawayS | cutawayE;
-      } else if (square.has(IsoFlagType.cutW)) {
-         bCutaway |= cutawayS;
-      } else if (square.has(IsoFlagType.cutN)) {
-         bCutaway |= cutawayE;
-      }
-
-      return bCutaway;
+      return false;
    }
 
    private boolean isTableTopObjectFadedOut(int playerIndex, IsoGridSquare square) {
@@ -9540,7 +9644,8 @@ public final class FBORenderCell {
          if (pzoptPrepared || this.shouldRenderSquare(square)) { // pzopt
             if (DebugOptions.instance.terrain.renderTiles.shadows.getValue()) { // pzopt
                IsoGameCharacter chr = isoMovingObject instanceof IsoGameCharacter pzoptBr57C ? pzoptBr57C : null; // pzopt: B57, Type.tryCastTo is Class.isInstance
-               if (chr != null && !pzoptShadowIsNoOp(chr)) { // pzopt: charDrawPrep, the culled atlas zombies' call returns before drawing
+               if (chr != null && chr.getCurrentSquare() != null && chr.getCurrentSquare().HasStairs() && chr.isRagdoll()) { // pzopt: the game's own exception before 42.23, no shadow and nothing else
+               } else if (chr != null && !pzoptShadowIsNoOp(chr)) { // pzopt: charDrawPrep, the culled atlas zombies' call returns before drawing
                   pzopt.CapsuleShadow.add(chr); // pzopt: sunShadows, this character's body in the frame's capsule shadow pass
                   long pzoptTs = pzopt.CharRecord.now(); // pzopt: devCharDrawTiming
                   int pzoptEs = pzopt.CharRecord.TIMING > 0 ? pzopt.CharRecord.entries() : 0; // pzopt: devCharDrawTiming
@@ -9589,7 +9694,9 @@ public final class FBORenderCell {
          if (pzoptPrepared || this.shouldRenderSquare(square)) {
             if (DebugOptions.instance.terrain.renderTiles.shadows.getValue()) {
                IsoGameCharacter chr = (IsoGameCharacter)Type.tryCastTo(isoMovingObject, IsoGameCharacter.class);
-               if (chr != null && !pzoptShadowIsNoOp(chr)) { // pzopt: charDrawPrep, the culled atlas zombies' call returns before drawing
+               if (chr != null && chr.getCurrentSquare() != null && chr.getCurrentSquare().HasStairs() && chr.isRagdoll()) {
+                  boolean vehicle = true;
+               } else if (chr != null && !pzoptShadowIsNoOp(chr)) { // pzopt: charDrawPrep, the culled atlas zombies' call returns before drawing
                   pzopt.CapsuleShadow.add(chr); // pzopt: sunShadows, this character's body in the frame's capsule shadow pass
                   long pzoptTs = pzopt.CharRecord.now(); // pzopt: devCharDrawTiming
                   int pzoptEs = pzopt.CharRecord.TIMING > 0 ? pzopt.CharRecord.entries() : 0; // pzopt: devCharDrawTiming
@@ -10049,6 +10156,7 @@ public final class FBORenderCell {
 
    private void renderRainSplashes(int playerIndex, int z) {
       FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
+      IsoChunkMap chunkMap = this.cell.chunkMap[playerIndex];
       this.waterSquares.clear();
       if (pzopt.VisCull.splashIdle()) return; // pzopt: visSplashIdle, no rain for 600 frames: no level has a splash to advance or draw
 
@@ -10244,7 +10352,7 @@ public final class FBORenderCell {
    }
 
    public void renderSeamFix1_Floor(IsoObject object, float x, float y, float z, ColorInfo stCol, Consumer<TextureDraw> texdModifier) {
-      if (DebugOptions.instance.fboRenderChunk.seamFix1.getValue()) {
+      if (PerformanceSettings.fboRenderChunk && DebugOptions.instance.fboRenderChunk.seamFix1.getValue()) {
          IsoGridSquare square = object.getSquare();
          IsoSprite sprite = object.getSprite();
          if (PZMath.coordmodulo(square.y, 8) == 7) {
@@ -10287,7 +10395,7 @@ public final class FBORenderCell {
 
    public void renderSeamFix2_Floor(IsoObject object, float x, float y, float z, ColorInfo stCol, Consumer<TextureDraw> texdModifier) {
       if (!pzoptTranslucentOnly()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
-         if (DebugOptions.instance.fboRenderChunk.seamFix2.getValue()) {
+         if (PerformanceSettings.fboRenderChunk && DebugOptions.instance.fboRenderChunk.seamFix2.getValue()) {
             IsoGridSquare square = object.getSquare();
             IsoSprite sprite = object.getSprite();
             IsoGridSquare squareS = square.getAdjacentSquare(IsoDirections.S);
@@ -10432,7 +10540,7 @@ public final class FBORenderCell {
    }
 
    public void renderSeamFix1_Wall(IsoObject object, float x, float y, float z, ColorInfo stCol, Consumer<TextureDraw> texdModifier) {
-      if (DebugOptions.instance.fboRenderChunk.seamFix1.getValue()) {
+      if (PerformanceSettings.fboRenderChunk && DebugOptions.instance.fboRenderChunk.seamFix1.getValue()) {
          IsoGridSquare square = object.getSquare();
          IsoSprite sprite = object.getSprite();
          if (sprite.getProperties().has(IsoFlagType.WallW) && PZMath.coordmodulo(square.y, 8) == 7) {
@@ -10475,7 +10583,7 @@ public final class FBORenderCell {
    }
 
    public void renderSeamFix2_Wall(IsoObject object, float x, float y, float z, ColorInfo stCol, Consumer<TextureDraw> texdModifier) {
-      if (DebugOptions.instance.fboRenderChunk.seamFix2.getValue()) {
+      if (PerformanceSettings.fboRenderChunk && DebugOptions.instance.fboRenderChunk.seamFix2.getValue()) {
          IsoGridSquare square = object.getSquare();
          IsoSprite sprite = object.getSprite();
          if (!sprite.getProperties().has(IsoFlagType.HoppableN) && !sprite.getProperties().has(IsoFlagType.HoppableW)) {
@@ -10773,6 +10881,10 @@ public final class FBORenderCell {
    }
 
    public boolean isBlackedOutBuildingSquare(IsoGridSquare square) {
+      if (!PerformanceSettings.fboRenderChunk) {
+         return false;
+      }
+
       if (!FBORenderCutaways.getInstance().isAnyBuildingCollapsed()) {
          return false;
       }

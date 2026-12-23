@@ -573,7 +573,7 @@ public final class SoundManager extends BaseSoundManager implements IFMODParamet
 
    public Audio PlayWorldSoundImpl(String name, boolean loop, int sx, int sy, int sz, float pitchVar, float radius, float maxGain, boolean ignoreOutside) {
       BaseSoundEmitter emitter = IsoWorld.instance.getFreeEmitter(sx + 0.5F, sy + 0.5F, sz);
-      emitter.playSoundImpl(name, (IsoObject)null);
+      long eventInstance = emitter.playSoundImpl(name, (IsoObject)null);
       return new FMODAudio(emitter);
    }
 
@@ -902,7 +902,10 @@ public final class SoundManager extends BaseSoundManager implements IFMODParamet
                eventInstCount = javafmodJNI.FMOD_Studio_EventDescription_GetInstanceList(this.eventDescList[j], this.eventInstList);
 
                for (int k = 0; k < eventInstCount; k++) {
-                  javafmod.FMOD_Studio_GetPlaybackState(this.eventInstList[k]);
+                  int state = javafmod.FMOD_Studio_GetPlaybackState(this.eventInstList[k]);
+                  if (eventPath.contains("LightBulb")) {
+                     boolean var11 = true;
+                  }
                }
 
                counts.put(eventPath, eventInstCount);

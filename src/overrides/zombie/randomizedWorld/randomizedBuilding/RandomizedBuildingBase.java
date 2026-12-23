@@ -115,6 +115,7 @@ public class RandomizedBuildingBase extends RandomizedWorldBase {
             && IsoPlayer.getInstance().getSquare() != null
             && IsoPlayer.getInstance().getSquare().getBuilding() != null
             && IsoPlayer.getInstance().getSquare().getBuilding().def == def) {
+            this.customizeStartingHouse(IsoPlayer.getInstance().getSquare().getBuilding().def);
             return false;
          }
       } else if (!force) {
@@ -160,6 +161,9 @@ public class RandomizedBuildingBase extends RandomizedWorldBase {
       return bedroom && bathroom && kitchen;
    }
 
+   private void customizeStartingHouse(BuildingDef def) {
+   }
+
    public int getMinimumDays() {
       return this.minimumDays;
    }
@@ -177,6 +181,7 @@ public class RandomizedBuildingBase extends RandomizedWorldBase {
    }
 
    public static void ChunkLoaded(IsoBuilding building) {
+      boolean debugSpam = false;
       if (!GameClient.client && building.def != null && !building.def.seen && building.def.isFullyStreamedIn()) {
          int roomCount = building.rooms.size();
          boolean tooManyRooms = roomCount > maximumRoomCount;

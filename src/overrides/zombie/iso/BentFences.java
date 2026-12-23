@@ -230,6 +230,10 @@ public class BentFences {
 
    private BentFences.Entry getEntryForObject(IsoObject obj, IsoDirections dir) {
       if (obj != null && obj.sprite != null && obj.sprite.name != null) {
+         if (!obj.getProperties().has(IsoFlagType.collideN) && !obj.getProperties().has(IsoFlagType.collideW)) {
+            boolean entries = true;
+         }
+
          ArrayList<BentFences.Entry> entries = this.fenceMap.get(obj.sprite.name);
          BentFences.Entry matched = null;
          if (entries != null) {

@@ -267,7 +267,7 @@ public final class MapObjects {
       for (MapObjects.Callback callback : onNew.values()) {
          for (int m = 0; m < callback.functions.size(); m++) {
             LuaClosure c = callback.functions.get(m);
-            if (c.prototype.origin.filename().equals(prototype.origin.filename()) && c.prototype.name.equals(prototype.name)) {
+            if (c.prototype.filename.equals(prototype.filename) && c.prototype.name.equals(prototype.name)) {
                callback.functions.set(m, luaClosure);
             }
          }

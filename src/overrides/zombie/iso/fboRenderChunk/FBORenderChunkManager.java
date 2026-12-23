@@ -221,7 +221,7 @@ public final class FBORenderChunkManager {
       ArrayList<FBORenderChunk> st = this.sizeChunkStore.get(h);
       boolean isNew = false;
       if (st != null && !st.isEmpty()) {
-         rc = st.removeLast();
+         rc = st.remove(st.size() - 1);
       } else {
          rc = new FBORenderChunk();
          isNew = true;

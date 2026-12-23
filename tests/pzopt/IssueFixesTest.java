@@ -67,7 +67,7 @@ public class IssueFixesTest {
 
    /** #89: a worker's Lua call replayed after the join gets the arguments it was made with, though its caller cleared the array. */
    static void luaArguments() throws Exception {
-      zombie.core.random.RandStandard.INSTANCE.Next(1);
+      zombie.core.random.RandStandard.INSTANCE.init();
       List<Object> seen = Collections.synchronizedList(new ArrayList<>());
       KahluaThread thread = new KahluaThread(new J2SEPlatform(), null) {
          @Override

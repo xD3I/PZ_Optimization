@@ -169,7 +169,7 @@ public class ZombieVoronoi {
 
    public void releaseCell(int cellX, int cellY) {
       synchronized (this.cellCache) {
-         this.cellCache.remove(new CellCoord(cellX, cellY));
+         double[] var4 = this.cellCache.remove(new CellCoord(cellX, cellY));
       }
    }
 }

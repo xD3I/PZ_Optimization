@@ -1985,11 +1985,11 @@ local SECTIONS = {
                   load = "The file threads always have a next task waiting, so none sits idle during the load.",
               } },
             { key = "textureBufferMb", label = "Decoded texture buffer (MB)",
-              choices = { "64", "100", "256" }, note = { ["64"] = "stock" },
-              tip = "Decoded texture bytes that may wait for the render thread before the decoders pause. 64 = stock (since Build 42.23; 50 before) and the default.",
+              choices = { "50", "100", "256" }, note = { ["50"] = "stock" },
+              tip = "Decoded texture bytes that may wait for the render thread before the decoders pause. 50 = stock and the default.",
               why = {
                   render = "Larger values pile uploads onto one frame: with 256 MB one frame a few seconds into the world took 5.05 s.",
-                  ram = "Up to this many MB of decoded textures wait in memory for their upload (256 instead of 64).",
+                  ram = "Up to this many MB of decoded textures wait in memory for their upload (256 instead of 50).",
                   load = "The decoders pause less often while the loading screen is up.",
               } },
             { key = "parallelDepthMaps", label = "Decode depth maps in parallel",
@@ -6240,7 +6240,7 @@ local function install()
                 -- MainOptions.keys row, plus mod binds it skips here). Unbuilt, keyText is empty at boot and stale in
                 -- game, and writing it wiped every binding from keysB42.ini (2026-10-06). The same entries, made
                 -- from the rows loadKeys just read, through stock's writeKey:
-                local fileOutput = GameFile.KEYS_B42:writer() -- 42.23.0-RC4: as stock's create writes it
+                local fileOutput = getFileWriter("keysB42.ini", true, false) -- as stock's create writes it (42.23: GameFile.KEYS_B42:writer())
                 fileOutput:write("VERSION=" .. tostring(MainOptions.KEYS_VERSION) .. "\r\n")
                 for _, v in ipairs(MainOptions.keys) do
                     if luautils.stringStarts(v.value, "[") then

@@ -41,6 +41,7 @@ import zombie.characters.ecs.ECSComponent;
 import zombie.characters.ecs.ECSEntity;
 import zombie.core.Color;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.ShaderHelper;
 import zombie.core.SpriteRenderer;
 import zombie.core.Translator;
@@ -161,7 +162,6 @@ import zombie.network.PacketTypes.PacketType;
 import zombie.network.packets.INetworkPacket;
 import zombie.scripting.ScriptManager;
 import zombie.scripting.objects.ClockScript;
-import zombie.scripting.objects.ItemKey;
 import zombie.scripting.objects.ItemTag;
 import zombie.scripting.objects.SoundKey;
 import zombie.scripting.objects.ClockScript.HandScript;
@@ -306,7 +306,6 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    private long isoEntityNetId = -1L;
    private int lastObjectIndex = -1;
    private final HashMap<Class<? extends ECSComponent>, ECSComponent> ecsComponentMap = new HashMap<>();
-   private boolean isUnplugged = false;
    private static IsoObject.IsoObjectFactory factoryIsoObject;
    private static IsoObject.IsoObjectFactory factoryVehicle;
    private static final Set<IsoFlagType> NORTH_FLAGS = Set.of(
@@ -403,7 +402,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    }
 
    public boolean isFloor() {
-      return this.hasProperty(IsoFlagType.solidfloor);
+      return this.getProperties() != null ? this.getProperties().has(IsoFlagType.solidfloor) : false;
    }
 
    public IsoObject(IsoGridSquare square, String tile, boolean bShareTilesWithMap) {
@@ -995,7 +994,6 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       bb.putByte(this.square.getObjects().indexOf(this));
       bb.putBoolean(true);
       bb.putBoolean(false);
-      bb.putByte(factoryGetClassID(this.getObjectName()));
       bb.putFloat(this.getReserveWaterAmount());
       this.syncFluidContainerSend(bb);
       Durability durability = (Durability)this.getComponent(ComponentType.Durability);
@@ -1013,10 +1011,6 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
 
       if (this.sheetRope) {
          bb.putFloat(this.sheetRopeHealth);
-      }
-
-      if (this.canUnplug()) {
-         bb.putBoolean(this.isUnplugged);
       }
    }
 
@@ -1057,15 +1051,6 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
                   break;
                }
             }
-         }
-      }
-
-      if (this.canUnplug()) {
-         boolean unplugged = bb.getBoolean();
-         if (!GameServer.server && this.isUnplugged != unplugged) {
-            this.isUnplugged = unplugged;
-            IsoGenerator.updateGenerator(this.getSquare());
-            LuaEventManager.triggerEvent("OnContainerUpdate");
          }
       }
    }
@@ -1418,7 +1403,6 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
                this.spriteModelName = GameWindow.ReadString(input);
             }
 
-            this.isUnplugged = bits.hasFlags(16384);
             bits.release();
          }
       }
@@ -1643,10 +1627,6 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
             GameWindow.WriteString(output, this.spriteModelName);
          }
 
-         if (this.isUnplugged()) {
-            bits.addFlags(16384);
-         }
-
          if (!bits.equals(0)) {
             header.addFlags(64);
             bits.write();
@@ -1704,7 +1684,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
          int numPlanks = 1;
 
          for (int i = 0; i < 1; i++) {
-            this.square.AddWorldInventoryItem("Base.Plank", Rand.Next(-1.0F, 1.0F), Rand.Next(-1.0F, 1.0F), 0.0F);
+            InventoryItem var5 = this.square.AddWorldInventoryItem("Base.Plank", Rand.Next(-1.0F, 1.0F), Rand.Next(-1.0F, 1.0F), 0.0F);
          }
       }
    }
@@ -1939,7 +1919,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
          }
 
          this.getAttachedAnimSprite().add(inst);
-         if (Thread.currentThread() == GameWindow.gameThread) {
+         if (PerformanceSettings.fboRenderChunk && Thread.currentThread() == GameWindow.gameThread) {
             this.invalidateRenderChunkLevel(256L);
          }
       }
@@ -2622,6 +2602,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       }
 
       double amount = -1.0;
+      boolean noSign = false;
       if (this.hasModData() && !this.getModData().isEmpty()) {
          Object v = this.getModData().rawget(IsoPropertyType.FUEL_AMOUNT.getName());
          if (v != null) {
@@ -2684,6 +2665,8 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
                if (doSign) {
                   String sign = "signs_one-off_07_8";
                   int last = 5;
+                  boolean g2g = Objects.equals(this.square.getZombiesType(), "Gas2Go");
+                  boolean fo = Objects.equals(this.square.getZombiesType(), "Fossoil");
                   if (Objects.equals(this.square.getZombiesType(), "Fossoil")) {
                      sign = "location_shop_fossoil_01_6";
                      last = 8;
@@ -3349,7 +3332,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       }
 
       if (replaceWith != null) {
-         item.getContainer().AddItem(InventoryItemFactory.CreateItem(replaceWith));
+         InventoryItem item2 = item.getContainer().AddItem(InventoryItemFactory.CreateItem(replaceWith));
          item.setUses(item.getUses() - 1);
          if (item.getUses() <= 0 && item.getContainer() != null) {
             item.getContainer().items.remove(item);
@@ -3437,7 +3420,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
          }
 
          this.attachedAnimSprite.clear();
-         if (Thread.currentThread() == GameWindow.gameThread) {
+         if (PerformanceSettings.fboRenderChunk && Thread.currentThread() == GameWindow.gameThread) {
             this.invalidateRenderChunkLevel(256L);
          }
       }
@@ -3449,7 +3432,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
             this.attachedAnimSprite.get(index).Dispose();
             IsoSpriteInstance inst = this.attachedAnimSprite.remove(index);
             IsoSpriteInstance.add(inst);
-            if (Thread.currentThread() == GameWindow.gameThread) {
+            if (PerformanceSettings.fboRenderChunk && Thread.currentThread() == GameWindow.gameThread) {
                this.invalidateRenderChunkLevel(256L);
             }
          }
@@ -3611,7 +3594,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    }
 
    public boolean isWall() {
-      return this.isWallN() || this.isWallW();
+      return this.sprite != null && this.isWallN() || this.isWallW();
    }
 
    public boolean isWallN() {
@@ -3676,14 +3659,61 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
                   this.sprite
                      .render(this, x, y, z, this.getForwardIsoDirection(), this.offsetX, this.offsetY + this.renderYOffset * 2.0F, stCol, !this.isBlink());
                   this.sprite.texture = oldTexture;
+                  if (!PerformanceSettings.fboRenderChunk
+                     && this.isOutlineHighlight(playerIndex)
+                     && !this.isOutlineHlAttached(playerIndex)
+                     && IsoObject.OutlineShader.instance.StartShader()) {
+                     int rgba = GameServer.server ? -1 : this.outlineHighlightCol[playerIndex];
+                     float r = Color.getRedChannelFromABGR(rgba);
+                     float g = Color.getGreenChannelFromABGR(rgba);
+                     float b = Color.getBlueChannelFromABGR(rgba);
+                     IsoObject.OutlineShader.instance.setOutlineColor(r, g, b, this.isOutlineHlBlink(playerIndex) ? Core.blinkAlpha : 1.0F);
+                     Texture texture = this.sprite.getTextureForCurrentFrame(this.getForwardIsoDirection(), this);
+                     if (texture != null) {
+                        IsoObject.OutlineShader.instance.setStepSize(this.outlineThickness, texture.getWidthHW(), texture.getHeightHW());
+                     }
+
+                     this.sprite
+                        .render(this, x, y, z, this.getForwardIsoDirection(), this.offsetX, this.offsetY + this.renderYOffset * 2.0F, stCol, !this.isBlink());
+                     IndieGL.EndShader();
+                  }
                }
 
                if (this.isSatChair()) {
                   bDoAttached = false;
                }
 
-               if (!this.hasAnimatedAttachments()) {
+               if (!this.hasAnimatedAttachments() || !PerformanceSettings.fboRenderChunk) {
                   this.renderAttachedAndOverlaySpritesInternal(this.getForwardIsoDirection(), x, y, z, col, bDoAttached, bWallLightingPass, shader, null);
+               }
+
+               if (!PerformanceSettings.fboRenderChunk
+                  && this.isOutlineHighlight(playerIndex)
+                  && this.isOutlineHlAttached(playerIndex)
+                  && IsoObject.OutlineShader.instance.StartShader()) {
+                  int rgba = GameServer.server ? -1 : this.outlineHighlightCol[playerIndex];
+                  float r = Color.getRedChannelFromABGR(rgba);
+                  float g = Color.getGreenChannelFromABGR(rgba);
+                  float b = Color.getBlueChannelFromABGR(rgba);
+                  IsoObject.OutlineShader.instance.setOutlineColor(r, g, b, this.isOutlineHlBlink(playerIndex) ? Core.blinkAlpha : 1.0F);
+                  Texture texture = this.sprite.getTextureForCurrentFrame(this.getForwardIsoDirection(), this);
+                  if (texture != null) {
+                     IsoObject.OutlineShader.instance.setStepSize(this.outlineThickness, texture.getWidthHW(), texture.getHeightHW());
+                  }
+
+                  if (this.getProperties().has(IsoFlagType.unlit)) {
+                     stCol.r = 1.0F;
+                     stCol.g = 1.0F;
+                     stCol.b = 1.0F;
+                  }
+
+                  if (this.shouldDrawMainSprite()) {
+                     this.sprite
+                        .render(this, x, y, z, this.getForwardIsoDirection(), this.offsetX, this.offsetY + this.renderYOffset * 2.0F, stCol, !this.isBlink());
+                  }
+
+                  this.renderAttachedAndOverlaySpritesInternal(this.getForwardIsoDirection(), x, y, z, col, bDoAttached, bWallLightingPass, shader, null);
+                  IndieGL.EndShader();
                }
 
                if (!this.alphaForced && this.isUpdateAlphaDuringRender()) {
@@ -3767,7 +3797,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
                FBORenderCell.instance.renderSeamFix2_Floor(this, x, y, z, stCol, texdModifier);
             }
 
-            if (this.square.getWater() != null && this.square.getWater().isbShore()) {
+            if (!PerformanceSettings.fboRenderChunk && this.square.getWater() != null && this.square.getWater().isbShore()) {
                IndieGL.glBlendFunc(770, 771);
             }
 
@@ -3808,6 +3838,76 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       } else if (!this.isSpriteInvisible()) {
          this.renderWallTileOnly(dir, x, y, z, col, shader, texdModifier);
          this.renderAttachedAndOverlaySpritesInternal(dir, x, y, z, col, bDoAttached, bWallLightingPass, shader, texdModifier);
+         int playerIndex = IsoCamera.frameState.playerIndex;
+         if (!PerformanceSettings.fboRenderChunk
+            && this.isOutlineHighlight(playerIndex)
+            && !this.isOutlineHlAttached(playerIndex)
+            && IsoObject.OutlineShader.instance.StartShader()) {
+            int rgba = GameServer.server ? -1 : this.outlineHighlightCol[playerIndex];
+            float r = Color.getRedChannelFromABGR(rgba);
+            float g = Color.getGreenChannelFromABGR(rgba);
+            float b = Color.getBlueChannelFromABGR(rgba);
+            IsoObject.OutlineShader.instance.setOutlineColor(r, g, b, this.isOutlineHlBlink(playerIndex) ? Core.blinkAlpha : 1.0F);
+            Texture texture = this.sprite.getTextureForCurrentFrame(this.getForwardIsoDirection(), this);
+            if (texture != null) {
+               IsoObject.OutlineShader.instance.setStepSize(this.outlineThickness, texture.getWidthHW(), texture.getHeightHW());
+            }
+
+            this.sprite.render(this, x, y, z, dir, this.offsetX, this.offsetY + this.renderYOffset * 2.0F, stCol, !this.isBlink());
+            IndieGL.EndShader();
+         }
+      }
+   }
+
+   public void renderWallTileDepth(
+      IsoDirections dir,
+      boolean cutawaySelf,
+      boolean cutawayE,
+      boolean cutawayS,
+      int cutawaySEX,
+      float x,
+      float y,
+      float z,
+      ColorInfo col,
+      Shader shader,
+      Consumer<TextureDraw> texdModifier
+   ) {
+      ColorInfo stCol = pzoptStCol(); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+      if (!this.isSpriteInvisible()) {
+         this.prepareToRender(col);
+         boolean bHighlighted = FBORenderObjectHighlight.getInstance().shouldRenderObjectHighlight(this);
+         WallShaper wallShaper = (WallShaper)Type.tryCastTo(texdModifier, WallShaper.class);
+         int playerIndex = IsoCamera.frameState.playerIndex;
+         if (wallShaper != null && bHighlighted && this.getHighlightColor(playerIndex) != null) {
+            ColorInfo ci = this.getHighlightColor(playerIndex);
+            float a = ci.a * (this.isBlink() ? Core.blinkAlpha : 1.0F);
+            int tintCol = Color.colorToABGR(ci.r, ci.g, ci.b, a);
+            wallShaper.setTintColor(tintCol);
+         }
+
+         if (this.shouldDrawMainSprite()) {
+            this.sprite
+               .renderDepth(
+                  this,
+                  dir,
+                  cutawaySelf,
+                  cutawayE,
+                  cutawayS,
+                  cutawaySEX,
+                  x,
+                  y,
+                  z,
+                  this.offsetX,
+                  this.offsetY + this.renderYOffset * 2.0F,
+                  stCol,
+                  !this.isBlink(),
+                  texdModifier
+               );
+         }
+
+         if (wallShaper != null) {
+            wallShaper.setTintColor(0);
+         }
       }
    }
 
@@ -3827,7 +3927,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
 
          if (this.shouldDrawMainSprite()) {
             if (shader != null) {
-               if (shader == IsoGridSquare.CircleStencilShader.instance) {
+               if (PerformanceSettings.fboRenderChunk && shader == IsoGridSquare.CircleStencilShader.instance) {
                   float farDepthZ = IsoDepthHelper.getSquareDepthData(
                         PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), x, y, z
                      )
@@ -3864,7 +3964,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
                }
             }
 
-            if (!FBORenderCell.pzoptTranslucentOnly() && shader != IsoGridSquare.CircleStencilShader.instance) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+            if (PerformanceSettings.fboRenderChunk && !FBORenderCell.pzoptTranslucentOnly() && shader != IsoGridSquare.CircleStencilShader.instance) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
                FBORenderCell.instance.renderSeamFix1_Wall(this, x, y, z, stCol, texdModifier);
                FBORenderCell.instance.renderSeamFix2_Wall(this, x, y, z, stCol, texdModifier);
             }
@@ -4013,6 +4113,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
             && (this.square.getX() > camCharacterX || this.square.getY() > camCharacterY)
             && PZMath.fastfloor(camCharacterZ) <= this.square.getZ()) {
             boolean bCut = false;
+            float reducedAlpha = 0.2F;
             boolean bIsCutWest = (this.sprite.cutW || this.sprite.getProperties().has(IsoFlagType.doorW)) && this.square.getX() > camCharacterX;
             boolean bIsCutNorth = (this.sprite.cutN || this.sprite.getProperties().has(IsoFlagType.doorN)) && this.square.getY() > camCharacterY;
             if (bIsCutWest && this.square.getProperties().has(IsoFlagType.WallSE) && this.square.getY() <= camCharacterY) {
@@ -4026,6 +4127,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
                boolean bIsValidOverhang = bIsRoof && PZMath.fastfloor(camCharacterZ) == this.square.getZ() && this.square.getBuilding() == null;
                if (bIsValidOverhang && IsoWorld.instance.currentCell.CanBuildingSquareOccludePlayer(this.square, playerIndex)) {
                   bCut = true;
+                  reducedAlpha = 0.05F;
                }
             } else {
                bCut = true;
@@ -4037,9 +4139,21 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
 
             if (bCut) {
                if (bIsCutNorth && this.sprite.getProperties().has(IsoFlagType.HoppableN)) {
+                  reducedAlpha = 0.25F;
                }
 
                if (bIsCutWest && this.sprite.getProperties().has(IsoFlagType.HoppableW)) {
+                  reducedAlpha = 0.25F;
+               }
+
+               if (!PerformanceSettings.fboRenderChunk) {
+                  if (this.alphaForced) {
+                     if (this.getTargetAlpha(playerIndex) == 1.0F) {
+                        this.setAlphaAndTarget(playerIndex, 0.99F);
+                     }
+                  } else {
+                     this.setTargetAlpha(playerIndex, reducedAlpha);
+                  }
                }
 
                if (!pzopt.DrawRecorder.recording || pzopt.DrawRecorder.currentRecorder() == null) lowLightingQualityHack = true; // pzopt: tileRecordParallel, a write-only flag
@@ -4141,7 +4255,10 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    private void renderOverlaySprites(float x, float y, float z, ColorInfo col, Shader shader, Consumer<TextureDraw> texdModifier) {
       ColorInfo stCol2 = pzoptStCol2(); // pzopt: tileRecordParallel, a recording thread uses its own scratch
       if (this.getOverlaySprite() != null && DebugOptions.instance.terrain.renderTiles.overlaySprites.getValue()) {
-         IndieGL.glDepthMask(true);
+         if (PerformanceSettings.fboRenderChunk) {
+            IndieGL.glDepthMask(true);
+         }
+
          ColorInfo newColor = stCol2;
          newColor.set(col);
          if (this.overlaySpriteColor != null) {
@@ -4178,15 +4295,20 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
                .render(this, x, y, z, this.getForwardIsoDirection(), this.offsetX, this.offsetY + this.renderYOffset * 2.0F, newColor, true, texdModifier);
          }
 
-         IndieGL.glDepthMask(true);
+         if (PerformanceSettings.fboRenderChunk) {
+            IndieGL.glDepthMask(true);
+         }
       }
    }
 
    private void renderAttachedSprites(
       IsoDirections dir, float x, float y, float z, ColorInfo col, boolean bWallLightingPass, Shader shader, Consumer<TextureDraw> texdModifier
    ) {
-      boolean bFloor = this.sprite != null && this.sprite.solidfloor;
-      IndieGL.glDepthMask(!bFloor);
+      if (PerformanceSettings.fboRenderChunk) {
+         boolean bFloor = this.sprite != null && this.sprite.solidfloor;
+         IndieGL.glDepthMask(!bFloor);
+      }
+
       if (this.attachedAnimSprite != null && DebugOptions.instance.terrain.renderTiles.attachedAnimSprites.getValue()) {
          int n = this.attachedAnimSprite.size();
 
@@ -4243,7 +4365,10 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
 
       if (this.wallBloodSplats != null && DebugOptions.instance.terrain.renderTiles.attachedWallBloodSplats.getValue()) {
          if (Core.getInstance().getOptionBloodDecals() == 0) {
-            IndieGL.glDepthMask(true);
+            if (PerformanceSettings.fboRenderChunk) {
+               IndieGL.glDepthMask(true);
+            }
+
             return;
          }
 
@@ -4275,7 +4400,9 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
          }
       }
 
-      IndieGL.glDepthMask(true);
+      if (PerformanceSettings.fboRenderChunk) {
+         IndieGL.glDepthMask(true);
+      }
    }
 
    public boolean isSpriteInvisible() {
@@ -4349,7 +4476,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    }
 
    public boolean isMaskClicked(int x, int y) {
-      return this.isMaskClicked(x, y, false);
+      return this.sprite == null ? false : this.sprite.isMaskClicked(this.getForwardIsoDirection(), x, y);
    }
 
    public boolean isMaskClicked(int x, int y, boolean flip) {
@@ -4388,7 +4515,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
 
    public void loadFromRemoteBuffer(ByteBufferReader b, boolean addToObjects) {
       try {
-         this.load(b.bb, 253);
+         this.load(b.bb, 251);
       } catch (IOException e) {
          DebugType.General.printException(e, LogSeverity.Error);
          return;
@@ -4521,8 +4648,11 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
 
       this.removeLightSourceFromWorld();
       this.clearOnOverlay();
-      FBORenderObjectHighlight.getInstance().unregisterObject(this);
-      FBORenderObjectOutline.getInstance().unregisterObject(this);
+      if (PerformanceSettings.fboRenderChunk) {
+         FBORenderObjectHighlight.getInstance().unregisterObject(this);
+         FBORenderObjectOutline.getInstance().unregisterObject(this);
+      }
+
       if (this.couldBePoweredByGenerator() && this.getChunk() != null) {
          this.getChunk().removeObjectPoweredByGenerator(this);
       }
@@ -4702,7 +4832,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
             container.sourceGrid = this.square;
 
             try {
-               container.load(bb.bb, 253);
+               container.load(bb.bb, 251);
                if (i == 0) {
                   if (this instanceof IsoDeadBody) {
                      container.capacity = 8;
@@ -4729,7 +4859,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
             int index = this.getObjectIndex();
             if (index >= 0) {
                IsoObject replace = factoryFromFileInput(this.getCell(), bb.bb);
-               replace.load(bb.bb, 253);
+               replace.load(bb.bb, 251);
                replace.setSquare(this.square);
                this.square.getObjects().set(index, replace);
                this.square.getSpecialObjects().remove(this);
@@ -4949,7 +5079,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
          this.overlaySpriteColor = null;
       }
 
-      if (!GameServer.server && Thread.currentThread() == GameWindow.gameThread) {
+      if (PerformanceSettings.fboRenderChunk && !GameServer.server && Thread.currentThread() == GameWindow.gameThread) {
          this.invalidateRenderChunkLevel(256L);
       }
 
@@ -5007,10 +5137,12 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
          this.ppfHighlightRenderOnce = 0;
       }
 
-      if ((this.ppfHighlighted & 15) != 0) {
-         FBORenderObjectHighlight.getInstance().registerObject(this);
-      } else {
-         FBORenderObjectHighlight.getInstance().unregisterObject(this);
+      if (PerformanceSettings.fboRenderChunk) {
+         if ((this.ppfHighlighted & 15) != 0) {
+            FBORenderObjectHighlight.getInstance().registerObject(this);
+         } else {
+            FBORenderObjectHighlight.getInstance().unregisterObject(this);
+         }
       }
    }
 
@@ -5041,10 +5173,12 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
          this.ppfHighlighted &= (byte)(~(1 << playerIndex));
       }
 
-      if ((this.ppfHighlighted & 15) != 0) {
-         FBORenderObjectHighlight.getInstance().registerObject(this);
-      } else {
-         FBORenderObjectHighlight.getInstance().unregisterObject(this);
+      if (PerformanceSettings.fboRenderChunk) {
+         if ((this.ppfHighlighted & 15) != 0) {
+            FBORenderObjectHighlight.getInstance().registerObject(this);
+         } else {
+            FBORenderObjectHighlight.getInstance().unregisterObject(this);
+         }
       }
 
       this.setHighlightRenderOnce(playerIndex, renderOnce);
@@ -5144,21 +5278,15 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    public float getGeneratorPowerConsumption() {
       if (this.getPipedFuelAmount() > 0) {
          return 0.03F;
-      }
-
-      if (!this.isUnplugged()) {
+      } else {
          boolean bFridge = this.getContainerByType("fridge") != null;
          boolean bFreezer = this.getContainerByType("freezer") != null;
          if (bFridge && bFreezer) {
             return 0.13F;
-         }
-
-         if (bFridge || bFreezer) {
-            return 0.08F;
+         } else {
+            return !bFridge && !bFreezer ? 0.0F : 0.08F;
          }
       }
-
-      return 0.0F;
    }
 
    public void checkHaveElectricity() {
@@ -5261,6 +5389,9 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       }
    }
 
+   public void createFluidContainersFromSpriteProperties() {
+   }
+
    public void createContainersFromSpriteProperties() {
       if (this.sprite != null) {
          if (this.container == null) {
@@ -5359,7 +5490,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
             master.objectRenderEffects = ObjectRenderEffects.getNew(this, type, reuseEqualType);
          }
 
-         if (master.objectRenderEffects != oldEffect) {
+         if (PerformanceSettings.fboRenderChunk && master.objectRenderEffects != oldEffect) {
             for (int i = 0; i < this.getRenderEffectObjectCount(); i++) {
                IsoObject object = this.getRenderEffectObjectByIndex(i);
                if (object != null) {
@@ -5374,11 +5505,12 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       IsoObject master = this.getRenderEffectMaster();
       if (master.objectRenderEffects != null && master.objectRenderEffects == o) {
          master.objectRenderEffects = null;
-
-         for (int i = 0; i < this.getRenderEffectObjectCount(); i++) {
-            IsoObject object = this.getRenderEffectObjectByIndex(i);
-            if (object != null) {
-               object.invalidateRenderChunkLevel(256L);
+         if (PerformanceSettings.fboRenderChunk) {
+            for (int i = 0; i < this.getRenderEffectObjectCount(); i++) {
+               IsoObject object = this.getRenderEffectObjectByIndex(i);
+               if (object != null) {
+                  object.invalidateRenderChunkLevel(256L);
+               }
             }
          }
       }
@@ -5543,16 +5675,18 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    public final void setOutlineHighlight(boolean isOutlineHighlight) {
       this.isOutlineHighlight = (byte)(isOutlineHighlight ? -1 : 0);
       if (isOutlineHighlight) {
-         long timeRender = UIManager.isRendering() ? UIManager.uiRenderTimeMS : 0L;
-         long timeUpdate = UIManager.isUpdating() ? UIManager.uiUpdateTimeMS : 0L;
+         if (PerformanceSettings.fboRenderChunk) {
+            long timeRender = UIManager.isRendering() ? UIManager.uiRenderTimeMS : 0L;
+            long timeUpdate = UIManager.isUpdating() ? UIManager.uiUpdateTimeMS : 0L;
 
-         for (int i = 0; i < 4; i++) {
-            FBORenderObjectOutline.getInstance().setDuringUIRenderTime(i, this, timeRender);
-            FBORenderObjectOutline.getInstance().setDuringUIUpdateTime(i, this, timeUpdate);
+            for (int i = 0; i < 4; i++) {
+               FBORenderObjectOutline.getInstance().setDuringUIRenderTime(i, this, timeRender);
+               FBORenderObjectOutline.getInstance().setDuringUIUpdateTime(i, this, timeUpdate);
+            }
+
+            FBORenderObjectOutline.getInstance().registerObject(this);
          }
-
-         FBORenderObjectOutline.getInstance().registerObject(this);
-      } else {
+      } else if (PerformanceSettings.fboRenderChunk) {
          for (int i = 0; i < 4; i++) {
             FBORenderObjectOutline.getInstance().setDuringUIRenderTime(i, this, 0L);
             FBORenderObjectOutline.getInstance().setDuringUIUpdateTime(i, this, 0L);
@@ -5566,17 +5700,19 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       byte old = this.isOutlineHighlight;
       if (isOutlineHighlight) {
          this.isOutlineHighlight |= (byte)(1 << playerIndex);
-         long timeRender = UIManager.isRendering() ? UIManager.uiRenderTimeMS : 0L;
-         long timeUpdate = UIManager.isUpdating() ? UIManager.uiUpdateTimeMS : 0L;
-         FBORenderObjectOutline.getInstance().setDuringUIRenderTime(playerIndex, this, timeRender);
-         FBORenderObjectOutline.getInstance().setDuringUIUpdateTime(playerIndex, this, timeUpdate);
+         if (PerformanceSettings.fboRenderChunk) {
+            long timeRender = UIManager.isRendering() ? UIManager.uiRenderTimeMS : 0L;
+            long timeUpdate = UIManager.isUpdating() ? UIManager.uiUpdateTimeMS : 0L;
+            FBORenderObjectOutline.getInstance().setDuringUIRenderTime(playerIndex, this, timeRender);
+            FBORenderObjectOutline.getInstance().setDuringUIUpdateTime(playerIndex, this, timeUpdate);
+         }
       } else {
          this.isOutlineHighlight &= (byte)(~(1 << playerIndex));
          FBORenderObjectOutline.getInstance().setDuringUIRenderTime(playerIndex, this, 0L);
          FBORenderObjectOutline.getInstance().setDuringUIUpdateTime(playerIndex, this, 0L);
       }
 
-      if (old != this.isOutlineHighlight) {
+      if (PerformanceSettings.fboRenderChunk && old != this.isOutlineHighlight) {
          if (this.isOutlineHighlight != 0) {
             FBORenderObjectOutline.getInstance().registerObject(this);
          } else {
@@ -5948,11 +6084,6 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       return checkForAdjacentCanStandSquare && !this.hasAdjacentCanStandSquare() ? null : this.addItemToObjectSurface(item, randomRotation, true);
    }
 
-   @UsedFromLua
-   public InventoryItem addItemToObjectSurface(ItemKey itemKey, boolean randomRotation) {
-      return this.addItemToObjectSurface(itemKey.toString(), randomRotation);
-   }
-
    public InventoryItem addItemToObjectSurface(String item) {
       return this.addItemToObjectSurface(item, false);
    }
@@ -6203,12 +6334,14 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
          float b = col.b;
          float alpha = col.a;
          col.a = this.getAlpha(IsoCamera.frameState.playerIndex);
-         col.a = this.getRenderInfo(IsoCamera.frameState.playerIndex).renderAlpha;
-         if (FBORenderCell.instance.isBlackedOutBuildingSquare(this.getSquare())) {
-            float fade = 1.0F - FBORenderCell.instance.getBlackedOutRoomFadeRatio(this.getSquare());
-            col.r *= fade;
-            col.g *= fade;
-            col.b *= fade;
+         if (PerformanceSettings.fboRenderChunk) {
+            col.a = this.getRenderInfo(IsoCamera.frameState.playerIndex).renderAlpha;
+            if (FBORenderCell.instance.isBlackedOutBuildingSquare(this.getSquare())) {
+               float fade = 1.0F - FBORenderCell.instance.getBlackedOutRoomFadeRatio(this.getSquare());
+               col.r *= fade;
+               col.g *= fade;
+               col.b *= fade;
+            }
          }
 
          if (clockScript.north) {
@@ -6218,6 +6351,8 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
             this.renderClockHand(x, y, z, col, clockScript, clockScript.minuteHand, 0.0F, 0.0F, ry, true);
          } else {
             float rx = 360.0F - hour / 12.0F * 360.0F;
+            float ry = 180.0F;
+            float rz = 0.0F;
             this.renderClockHand(x, y, z, col, clockScript, clockScript.hourHand, rx, 90.0F, 0.0F, false);
             rx = 360.0F - minute * 360.0F;
             this.renderClockHand(x, y, z, col, clockScript, clockScript.minuteHand, rx, 90.0F, 0.0F, false);
@@ -6302,6 +6437,9 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
 
    protected boolean renderModel(float x, float y, float z, ColorInfo col) {
       ColorInfo stCol = pzoptStCol(); // pzopt: tileRecordParallel, a recording thread uses its own scratch
+      if (!PerformanceSettings.fboRenderChunk) {
+         return false;
+      }
 
       SpriteModel spriteModel = this.getSpriteModel();
       if (spriteModel == null) {
@@ -6393,7 +6531,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       }
 
       colOrig.a = a;
-      if (renderStatus == IsoObjectModelDrawer.RenderStatus.Loading && FBORenderCell.pzoptCaching()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
+      if (renderStatus == RenderStatus.Loading && PerformanceSettings.fboRenderChunk && FBORenderCell.pzoptCaching()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
          FBORenderCell.instance.handleDelayedLoading(this);
          return true;
       } else {
@@ -6440,12 +6578,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
             this.sx = 0.0F;
          }
 
-         if (this instanceof IsoTree) {
-            this.sx = IsoUtils.XToScreen(x + 1.0F + inst.offX, y + 1.0F + inst.offY, z + inst.offZ, 0);
-            this.sy = IsoUtils.YToScreen(x + 1.0F + inst.offX, y + 1.0F + inst.offY, z + inst.offZ, 0);
-            this.sx = this.sx - tex.getWidthOrig() / 2.0F;
-            this.sy = this.sy - tex.getHeightOrig();
-         } else if (this.sx == 0.0F) {
+         if (this.sx == 0.0F) {
             this.sx = IsoUtils.XToScreen(x + inst.offX, y + inst.offY, z + inst.offZ, 0);
             this.sy = IsoUtils.YToScreen(x + inst.offX, y + inst.offY, z + inst.offZ, 0);
             this.sx = this.sx - this.offsetX;
@@ -6454,17 +6587,17 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
 
          int playerIndex = IsoCamera.frameState.playerIndex;
          ObjectRenderInfo renderInfo = this.getRenderInfo(playerIndex);
-         if (!FBORenderCell.pzoptHighlightRendering() && !FBORenderCell.pzoptOutlineRendering()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
-            if (FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
-               renderInfo.renderX = this.sx - IsoCamera.frameState.offX;
-               renderInfo.renderY = this.sy - IsoCamera.frameState.offY;
-            } else if (pzopt.BakeRecord.renderChunk().highRes) { // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
-               renderInfo.renderX = this.sx + pzopt.BakeRecord.xOffset() - pzopt.BakeRecord.renderChunk().w / 4.0F; // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
-               renderInfo.renderY = this.sy + pzopt.BakeRecord.yOffset(); // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
-            } else {
-               renderInfo.renderX = this.sx + pzopt.BakeRecord.xOffset(); // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
-               renderInfo.renderY = this.sy + pzopt.BakeRecord.yOffset(); // pzopt: tileRecordParallel / bakeRecordParallel, a recording thread sees its own render mode and target
-            }
+         if (FBORenderCell.pzoptHighlightRendering() || FBORenderCell.pzoptOutlineRendering()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+            boolean var13 = true;
+         } else if (FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
+            renderInfo.renderX = this.sx - IsoCamera.frameState.offX;
+            renderInfo.renderY = this.sy - IsoCamera.frameState.offY;
+         } else if (pzopt.BakeRecord.renderChunk().highRes) { // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
+            renderInfo.renderX = this.sx + pzopt.BakeRecord.xOffset() - pzopt.BakeRecord.renderChunk().w / 4.0F; // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
+            renderInfo.renderY = this.sy + pzopt.BakeRecord.yOffset(); // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
+         } else {
+            renderInfo.renderX = this.sx + pzopt.BakeRecord.xOffset(); // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
+            renderInfo.renderY = this.sy + pzopt.BakeRecord.yOffset(); // pzopt: bakeRecordParallel, a recording thread draws into its unit's texture
          }
 
          renderInfo.renderWidth = tex.getWidthOrig() * scaleX;
@@ -6829,10 +6962,6 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    }
 
    public boolean checkObjectPowered() {
-      if (this.isUnplugged()) {
-         return false;
-      }
-
       if (IngameState.instance == null) {
          return ItemContainer.isObjectPowered(this, true);
       }
@@ -6935,45 +7064,6 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       }
 
       return false;
-   }
-
-   public boolean isUnplugged() {
-      return this.isUnplugged;
-   }
-
-   @UsedFromLua
-   public void setIsUnplugged(boolean unplugged) {
-      this.isUnplugged = unplugged;
-      IsoGenerator.updateGenerator(this.getSquare());
-      if (IsoObjectUtils.isObjectMultiSquare(this)) {
-         ArrayList<IsoObject> objects = new ArrayList<>();
-         List<IsoGridSquare> squares = new ArrayList<>();
-         squares.add(this.getSquare());
-         IsoObjectUtils.getAllMultiTileObjects(this, objects);
-
-         for (IsoObject obj : objects) {
-            if (this != obj) {
-               obj.isUnplugged = unplugged;
-               IsoGridSquare sq = obj.square;
-               if (sq != null && !squares.contains(sq)) {
-                  IsoGenerator.updateGenerator(sq);
-                  squares.add(sq);
-               }
-
-               obj.sync();
-            }
-         }
-      }
-
-      this.sync();
-   }
-
-   public boolean canUnplug() {
-      return this.isFridgeOrFreezer();
-   }
-
-   public boolean isFridgeOrFreezer() {
-      return this.getContainerByType("fridge") != null || this.getContainerByType("freezer") != null;
    }
 
    static {

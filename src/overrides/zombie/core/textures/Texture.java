@@ -6,9 +6,8 @@ import java.io.Serializable;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
+import java.util.HashSet;
 import java.util.Map.Entry;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -19,9 +18,7 @@ import org.lwjgl.opengl.GL21;
 import org.lwjgl.stb.STBImage;
 import org.lwjgl.stb.STBImageWrite;
 import org.lwjgl.system.MemoryUtil;
-import zombie.FileRoot;
 import zombie.GameWindow;
-import zombie.HiddenFromLua;
 import zombie.IndieGL;
 import zombie.UsedFromLua;
 import zombie.ZomboidFileSystem;
@@ -79,11 +76,10 @@ public class Texture extends Asset implements IDestroyable, ITexture, Serializab
    private static Texture mipmap;
    public static int lastTextureID = -1;
    public static boolean warnFailFindTexture = true;
-   private static final Map<String, Texture> textures = new HashMap<>();
+   private static final HashMap<String, Texture> textures = new HashMap<>();
    private static final Map<String, Texture> s_sharedTextureTable = pzopt.Ds.SHARED_TEXTURES ? new pzopt.ds.NameMap<>(pzopt.Ds.F_SHARED_TEXTURES, -1, 4096) : new HashMap<>(); // pzopt: dsSharedTextures
    private static volatile boolean pzoptNullAndShared; // pzopt: dsSharedTextures, a name may be in both tables: the null one is asked first, as stock
-   private static final Map<Long, Texture> steamAvatarMap = new HashMap<>();
-   private static final Set<Long> steamAvatarMissingMap = new HashSet<>();
+   private static final HashMap<Long, Texture> steamAvatarMap = new HashMap<>();
    public boolean flip;
    public float offsetX;
    public float offsetY;
@@ -613,19 +609,16 @@ public class Texture extends Asset implements IDestroyable, ITexture, Serializab
    public static Texture getSteamAvatar(long steamID) {
       if (steamAvatarMap.containsKey(steamID)) {
          return steamAvatarMap.get(steamID);
-      } else if (steamAvatarMissingMap.contains(steamID)) {
-         return null;
-      } else {
-         TextureID textureID = TextureID.createSteamAvatar(steamID);
-         if (textureID == null) {
-            steamAvatarMissingMap.add(steamID);
-            return null;
-         } else {
-            Texture texture = new Texture(textureID, "SteamAvatar" + SteamUtils.convertSteamIDToString(steamID));
-            steamAvatarMap.put(steamID, texture);
-            return texture;
-         }
       }
+
+      TextureID textureID = TextureID.createSteamAvatar(steamID);
+      if (textureID == null) {
+         return null;
+      }
+
+      Texture texture = new Texture(textureID, "SteamAvatar" + SteamUtils.convertSteamIDToString(steamID));
+      steamAvatarMap.put(steamID, texture);
+      return texture;
    }
 
    public static void steamAvatarChanged(long steamID) {
@@ -633,8 +626,6 @@ public class Texture extends Asset implements IDestroyable, ITexture, Serializab
       if (texture != null) {
          steamAvatarMap.remove(steamID);
       }
-
-      steamAvatarMissingMap.remove(steamID);
    }
 
    public static void forgetTexture(String name) {
@@ -1306,16 +1297,23 @@ public class Texture extends Asset implements IDestroyable, ITexture, Serializab
    }
 
    public void saveToZomboidDirectory(String filename) {
-      String filename2 = FileRoot.SCREENSHOTS.resolve(filename);
+      if (StringUtils.containsDoubleDot(filename)) {
+         throw new IllegalArgumentException("Unable to save to %s".formatted(this.name));
+      }
+
+      String filename2 = ZomboidFileSystem.instance.getCacheDirSub(filename);
       RenderThread.invokeOnRenderContext(() -> this.saveOnRenderThread(filename2));
    }
 
    public void saveToCurrentSavefileDirectory(String filename) {
-      String filename2 = FileRoot.CURRENT_SAVE.resolve(filename);
+      if (StringUtils.containsDoubleDot(filename)) {
+         throw new IllegalArgumentException("Unable to save to %s".formatted(this.name));
+      }
+
+      String filename2 = ZomboidFileSystem.instance.getFileNameInCurrentSave(filename);
       RenderThread.invokeOnRenderContext(() -> this.saveOnRenderThread(filename2));
    }
 
-   @HiddenFromLua
    public void saveOnRenderThread(String filename) {
       if (this.getID() == -1) {
          throw new IllegalStateException("texture hasn't been uploaded to the GPU");

@@ -10,6 +10,7 @@ import zombie.Lua.LuaEventManager;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.math.PZMath;
 import zombie.core.network.ByteBufferReader;
 import zombie.core.network.ByteBufferWriter;
@@ -19,6 +20,7 @@ import zombie.core.raknet.UdpConnection;
 import zombie.core.textures.ColorInfo;
 import zombie.inventory.InventoryItem;
 import zombie.iso.ICurtain;
+import zombie.iso.IsoCamera;
 import zombie.iso.IsoCell;
 import zombie.iso.IsoDirections;
 import zombie.iso.IsoGridSquare;
@@ -279,6 +281,14 @@ public class IsoCurtain extends IsoObject implements ICurtain, GridSquareEdgeEle
 
    @Override
    public void render(float x, float y, float z, ColorInfo col, boolean bDoAttached, boolean bWallLightingPass, Shader shader) {
+      if (!PerformanceSettings.fboRenderChunk) {
+         int playerIndex = IsoCamera.frameState.playerIndex;
+         IsoObject attachedTo = this.getObjectAttachedTo();
+         if (attachedTo != null && this.getSquare().getTargetDarkMulti(playerIndex) <= attachedTo.getSquare().getTargetDarkMulti(playerIndex)) {
+            col = attachedTo.getSquare().lighting[playerIndex].lightInfo();
+            this.setTargetAlpha(playerIndex, attachedTo.getTargetAlpha(playerIndex));
+         }
+      }
       IsoDirections dir = switch (this.getType()) {
          case curtainN -> IsoDirections.N;
          case curtainS -> IsoDirections.S;
@@ -313,7 +323,7 @@ public class IsoCurtain extends IsoObject implements ICurtain, GridSquareEdgeEle
          }
       }
 
-      if (curtainOffset != null && this.getSpriteModel() != null) {
+      if (PerformanceSettings.fboRenderChunk && curtainOffset != null && this.getSpriteModel() != null) {
          float ox = curtainOffset.x();
          float oy = curtainOffset.z();
          float oz = curtainOffset.y() / 2.44949F;
@@ -358,7 +368,6 @@ public class IsoCurtain extends IsoObject implements ICurtain, GridSquareEdgeEle
       b.putByte(this.square.getObjects().indexOf(this));
       b.putBoolean(true);
       b.putBoolean(this.open);
-      b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
    }
 
    @Override
@@ -491,10 +500,5 @@ public class IsoCurtain extends IsoObject implements ICurtain, GridSquareEdgeEle
    @Override
    public boolean isCurtainOpen() {
       return this.IsOpen();
-   }
-
-   @Override
-   public IsoSprite getCurtainSprite() {
-      return this.getSprite();
    }
 }

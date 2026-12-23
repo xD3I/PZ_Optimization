@@ -518,7 +518,10 @@ public final class VirtualZombieManager {
 
    public boolean shouldSpawnZombiesOnLevel(int level) {
       if (GameServer.server) {
-         for (IsoPlayer player : GameServer.getPlayers()) {
+         ArrayList<IsoPlayer> players = GameServer.getPlayers();
+
+         for (int i = 0; i < players.size(); i++) {
+            IsoPlayer player = players.get(i);
             if (PZMath.abs(level - PZMath.fastfloor(player.getZ())) <= 1) {
                return true;
             }
@@ -530,8 +533,9 @@ public final class VirtualZombieManager {
             return false;
          }
 
-         for (IsoPlayer player : IsoPlayer.getPlayers()) {
-            if (PZMath.abs(level - PZMath.fastfloor(player.getZ())) <= 1) {
+         for (int playerIndex = 0; playerIndex < IsoPlayer.numPlayers; playerIndex++) {
+            IsoPlayer player = IsoPlayer.players[playerIndex];
+            if (player != null && PZMath.abs(level - PZMath.fastfloor(player.getZ())) <= 1) {
                return true;
             }
          }

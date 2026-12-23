@@ -648,7 +648,6 @@ public class IsoLightSwitch extends IsoObject {
       b.putByte(this.square.getObjects().indexOf(this));
       b.putBoolean(true);
       b.putBoolean(this.activated);
-      b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
    }
 
    public void syncIsoObject(boolean bRemote, byte val, UdpConnection source, ByteBufferReader bb) {
@@ -688,7 +687,6 @@ public class IsoLightSwitch extends IsoObject {
 
                   b.putBoolean(true);
                   b.putBoolean(this.activated);
-                  b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
                   PacketType.SyncIsoObject.send(connection);
                }
             }

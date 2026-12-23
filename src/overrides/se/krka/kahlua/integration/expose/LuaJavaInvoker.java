@@ -79,6 +79,7 @@ public class LuaJavaInvoker implements JavaFunction {
 
       for (int i = 0; i < this.parameterTypes.length; i++) {
          Object o = callFrame.get(luaArgCounter + i);
+         int parameterIndex = luaArgCounter + i - selfDecr;
          Class<?> parameterType = this.parameterTypes[i];
          Object obj = o;
          if (!parameterType.isInstance(o)) {
@@ -104,6 +105,7 @@ public class LuaJavaInvoker implements JavaFunction {
 
          for (int i = 0; i < numVarargs; i++) {
             Object o = callFrame.get(luaArgCounter + i);
+            int parameterIndex = luaArgCounter + i - selfDecr;
             Object obj = this.convert(o, this.varargType);
             varargs[i] = obj;
             if (o != null && obj == null) {

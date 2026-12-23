@@ -1,8 +1,6 @@
 package zombie.core.random;
 
 import java.util.Random;
-import org.uncommons.maths.random.CellularAutomatonRNG;
-import org.uncommons.maths.random.SeedException;
 
 public abstract class RandAbstract implements RandInterface {
    private int id;
@@ -11,13 +9,8 @@ public abstract class RandAbstract implements RandInterface {
    protected RandAbstract() {
    }
 
-   protected static Random newCellularAutomatonRandom() {
-      try {
-         return new CellularAutomatonRNG(new PZSeedGenerator());
-      } catch (SeedException e) {
-         throw new IllegalStateException("Could not seed the random number generator", e);
-      }
-   }
+   @Override
+   public abstract void init();
 
    protected int Next(int max, Random randomizer) {
       if (max <= 0) {

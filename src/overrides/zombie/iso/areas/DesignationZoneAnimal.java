@@ -171,6 +171,9 @@ public final class DesignationZoneAnimal extends DesignationZone {
       return result;
    }
 
+   public void createSurroundingFence() {
+   }
+
    public static boolean isItemFood(IsoWorldInventoryObject item) {
       InventoryItem checkItem = item.getItem();
       if (checkItem instanceof Food) {
@@ -354,9 +357,11 @@ public final class DesignationZoneAnimal extends DesignationZone {
          }
       }
 
-      for (IsoAnimal animal : isoAnimals) {
-         if (animal.isBaby()) {
-            animal.updateStatsAway(hours);
+      for (int i = 0; i < isoAnimals.size(); i++) {
+         for (IsoAnimal animal : isoAnimals) {
+            if (animal.isBaby()) {
+               animal.updateStatsAway(hours);
+            }
          }
       }
 

@@ -1,6 +1,8 @@
 package zombie.iso.weather.fx;
 
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
+import zombie.core.SpriteRenderer;
 import zombie.core.random.Rand;
 import zombie.core.textures.Texture;
 import zombie.iso.Vector2;
@@ -110,23 +112,43 @@ public class RainParticle extends WeatherParticle {
    public void render(float offsetx, float offsety) {
       double x = offsetx + this.bounds.getX();
       double y = offsety + this.bounds.getY();
-      IsoWeatherFX.instance
-         .getDrawer(this.parent.id)
-         .addParticle(
-            this.texture,
-            (float)(x + this.rp.getX(0)),
-            (float)(y + this.rp.getY(0)),
-            (float)(x + this.rp.getX(1)),
-            (float)(y + this.rp.getY(1)),
-            (float)(x + this.rp.getX(2)),
-            (float)(y + this.rp.getY(2)),
-            (float)(x + this.rp.getX(3)),
-            (float)(y + this.rp.getY(3)),
-            this.color.r,
-            this.color.g,
-            this.color.b,
-            this.renderAlpha
-         );
+      if (PerformanceSettings.fboRenderChunk) {
+         IsoWeatherFX.instance
+            .getDrawer(this.parent.id)
+            .addParticle(
+               this.texture,
+               (float)(x + this.rp.getX(0)),
+               (float)(y + this.rp.getY(0)),
+               (float)(x + this.rp.getX(1)),
+               (float)(y + this.rp.getY(1)),
+               (float)(x + this.rp.getX(2)),
+               (float)(y + this.rp.getY(2)),
+               (float)(x + this.rp.getX(3)),
+               (float)(y + this.rp.getY(3)),
+               this.color.r,
+               this.color.g,
+               this.color.b,
+               this.renderAlpha
+            );
+      } else {
+         SpriteRenderer.instance
+            .render(
+               this.texture,
+               x + this.rp.getX(0),
+               y + this.rp.getY(0),
+               x + this.rp.getX(1),
+               y + this.rp.getY(1),
+               x + this.rp.getX(2),
+               y + this.rp.getY(2),
+               x + this.rp.getX(3),
+               y + this.rp.getY(3),
+               this.color.r,
+               this.color.g,
+               this.color.b,
+               this.renderAlpha,
+               null
+            );
+      }
    }
 
    /** pzopt: B432, the weather asked once a particle: the same products in the same order. */

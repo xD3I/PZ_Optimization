@@ -3,6 +3,7 @@ package zombie.core.skinnedmodel.model;
 import java.util.ArrayList;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import zombie.core.PerformanceSettings;
 import zombie.core.math.PZMath;
 import zombie.core.skinnedmodel.ModelManager;
 import zombie.core.skinnedmodel.advancedanimation.AnimatedModel.AnimatedModelInstanceRenderData;
@@ -61,7 +62,9 @@ public final class ModelInstanceRenderData extends AnimatedModelInstanceRenderDa
 
    public void UpdateCharacter(Shader shader) {
       super.UpdateCharacter(shader);
-      if (this.modelInstance.parent != null) {
+      if (!PerformanceSettings.fboRenderChunk) {
+         this.properties.SetFloat("targetDepth", 0.5F);
+      } else if (this.modelInstance.parent != null) {
          this.properties.SetFloat("targetDepth", this.modelInstance.parent.targetDepth);
       }
 

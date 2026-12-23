@@ -144,12 +144,12 @@ public class AttachmentsHandler {
 
          List<String> materialsFound = materials.values().stream().distinct().toList();
          List<String> materialsFoundNotNull = materials.values().stream().distinct().filter(Objects::nonNull).toList();
-         if (!materialsFoundNotNull.isEmpty() && (materialsFoundNotNull.size() != 1 || !materialsFoundNotNull.getFirst().equals(floorMaterial))) {
+         if (!materialsFoundNotNull.isEmpty() && (materialsFoundNotNull.size() != 1 || !materialsFoundNotNull.get(0).equals(floorMaterial))) {
             List<Direction> validDirs = new ArrayList<>(Direction.rose());
             if (materialsFound.size() > 1) {
                for (Direction dir : Direction.diagonals()) {
                   List<String> mat = Stream.of(materials.get(dir), materials.get(dir.prev()), materials.get(dir.next())).distinct().toList();
-                  if ((mat.size() != 1 || mat.getFirst() != null) && mat.size() == 1 && !mat.getFirst().equals(floorMaterial)) {
+                  if ((mat.size() != 1 || mat.get(0) != null) && mat.size() == 1 && !mat.get(0).equals(floorMaterial)) {
                      validDirs.remove(dir);
                      validDirs.remove(dir.prev());
                      validDirs.remove(dir.next());
