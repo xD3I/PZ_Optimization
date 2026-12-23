@@ -57,7 +57,7 @@ import zombie.iso.IsoWorld;
  * <h2>Writing</h2>
  * Game thread: {@link #prim} (or {@link #wheel}, {@link #ellipse}, {@link #drag}) during {@link Ground#frameStart}; a
  * primitive is binned into the squares its box covers whose surface takes prints ({@link GroundTiles#surface}: grass, dirt,
- * sand, gravel, snow over any of them; cached per chunk 5 s), one compute work group a square (16 x 16 texels). The default
+ * sand, gravel, snow over any floor, a road's too; cached per chunk), one compute work group a square (16 x 16 texels). The default
  * sources turn {@link GroundMovers}' events into primitives (wheels: depth 0.10 sqrt(mass / 1400) at most 0.2, half width
  * 0.10 / 0.13 above 2,500 kg, deeper and wider with slip; feet: a 0.14 x 0.055 ellipse 0.09 beside the walked line, animals
  * 0.7 size; bodies 0.85 x 0.28 once; crawlers a 0.22 drag); {@link #SOURCES} switches and scales them.
@@ -442,7 +442,6 @@ public final class GroundState {
       }
       lastTickNs = t0;
       ticks++;
-      GroundMovers.dropPaved = SOURCES.on; // (the gather drops prints on known pavement: sources() would)
       pendEvery = Math.max(CHANGE_MS, rules.rebakeMs());
       Frame f = alloc();
       if (!sid.equals(saveId)) {
@@ -461,6 +460,7 @@ public final class GroundState {
          java.util.Arrays.fill(slotMirrored, false);
          java.util.Arrays.fill(slotFromLoad, false);
          java.util.Arrays.fill(slotMat, null);
+         java.util.Arrays.fill(slotSnowed, false);
          java.util.Arrays.fill(PEEK_KEY, NONE);
          LOADS.clear();
          wcx = Integer.MIN_VALUE;
@@ -476,6 +476,9 @@ public final class GroundState {
       long nowMs = System.currentTimeMillis();
       frameNowMs = nowMs;
       frameSnow = zombie.iso.fboRenderChunk.FBORenderSnow.getInstance().isSnowAnywhere();
+      // the gather drops prints on known pavement: sources() would. Not with snow about (2026-12-23): snow on the pavement
+      // takes prints, and a street whose every print the gather drops never has its surfaces read again to find the snow
+      GroundMovers.dropPaved = SOURCES.on && !frameSnow;
       if (nowMs - lastWeatherMs >= 1000L) {
          lastWeatherMs = nowMs;
          weather();
@@ -568,6 +571,7 @@ public final class GroundState {
       System.arraycopy(m, 0, d, 0, 64);
       slotMatMs[s] = frameNowMs;
       slotMatSnow[s] = false;
+      slotMatBake[s] = -1;
       surfBaked++;
       publishPeek(c.wx, c.wy, d);
    }
@@ -608,6 +612,10 @@ public final class GroundState {
       int s = slot(c.wx, c.wy);
       if (slotKey[s] == key(c.wx, c.wy)) {
          slotBaked[s] = true;
+         int snowTarget = IsoWorld.instance.getCell().getSnowTarget();
+         if (snowTarget > 0 && slotMatBake[s] != snowTarget) {
+            slotMatMs[s] = 0L; // (this bake draws the chunk's snow: a read from before it knew none, or another amount; 2026-12-23)
+         }
          java.util.Arrays.fill(slotFresh, s * FRESH_WORDS, s * FRESH_WORDS + FRESH_WORDS, 0L); // (the bake reads the map as the stamps queued so far leave it)
          java.util.function.IntPredicate h = bakedHook;
          slotMirrored[s] = h != null && h.test(s);
@@ -752,6 +760,7 @@ public final class GroundState {
             java.util.Arrays.fill(slotFresh, s * FRESH_WORDS, s * FRESH_WORDS + FRESH_WORDS, 0L);
             slotMirrored[s] = false;
             slotMat[s] = null;
+            slotSnowed[s] = false;
             PEEK_KEY[s] = NONE;
             if (Config.GROUND_TRACKS_PERSIST && saveId != null) {
                load(cx, cy);
@@ -775,14 +784,31 @@ public final class GroundState {
 
    // ------------------------------------------------------------------------------------------------ surfaces
 
-   /** The surface of each of a chunk's 64 squares at level 0 (GroundTiles.surface; cached 5 s: snow comes and goes). */
+   /**
+    * {@link #surfaces} for the after-snow pass of chunk (cx, cy)'s level-0 bake (2026-12-23): read again when the snow drawn
+    * right before it is not the snow of the cached read, so no print is drawn on asphalt the snow just left, or missing on
+    * snow just drawn. The chunk's snow only changes at its bakes, so such a read holds until the amount of snow changes.
+    */
+   static byte[] surfacesAtBake(int cx, int cy, long nowMs) {
+      int s = slot(cx, cy), target = IsoWorld.instance.getCell().getSnowTarget();
+      frameSnow = target > 0;
+      if ((frameSnow || slotMatSnow[s]) && slotMatBake[s] != target) {
+         slotMatMs[s] = 0L;
+      }
+      byte[] m = surfaces(cx, cy, nowMs);
+      slotMatBake[s] = target;
+      return m;
+   }
+
+   /** The surface of each of a chunk's 64 squares at level 0 (GroundTiles.surface; cached 5 s with snow about: it comes and goes). */
    static byte[] surfaces(int cx, int cy, long nowMs) {
       int s = slot(cx, cy);
       byte[] m = slotMat[s];
       boolean snowNow = frameSnow;
       // (snow comes and goes: 5 s while there is any; without snow a floor changes only by digging / building: 60 s, a
       // horde's binning re-read every touched chunk's 64 squares every 5 s, gtr-lou1: binning 8.55 us/frame)
-      long keep = snowNow || slotMatSnow[s] ? 5000L : 60000L;
+      // (read at the chunk's bake with the snow as it is now: that is the snow in the picture, 60 s again)
+      long keep = (snowNow || slotMatSnow[s]) && slotMatBake[s] != IsoWorld.instance.getCell().getSnowTarget() ? 5000L : 60000L;
       if (m != null && nowMs - slotMatMs[s] < keep && slotKey[s] == key(cx, cy)) {
          return m;
       }
@@ -790,6 +816,7 @@ public final class GroundState {
       if (m == null) {
          m = new byte[64];
       }
+      slotMatBake[s] = -1;
       if (testSurface != null) {
          for (int q = 0; q < 64; q++) {
             m[q] = (byte)testSurface.applyAsInt(cx * CS + (q & 7), cy * CS + (q >> 3));
@@ -824,6 +851,10 @@ public final class GroundState {
    }
 
    private static final boolean[] slotMatSnow = new boolean[SLOTS * SLOTS];
+   private static final int[] slotMatBake = new int[SLOTS * SLOTS]; // the snow target of a read at the chunk's bake (surfacesAtBake), -1 any other read
+   // Pressed while snow lay about, or loaded from disk (2026-12-23): its squares without a surface may hold tracks of snow
+   // that has since melted off a road. The decay clears those (gtDecay: no surface, no state), or the next snow would show them.
+   private static final boolean[] slotSnowed = new boolean[SLOTS * SLOTS];
    public static long surfReads, surfNs, surfBaked;
 
    /** Tests: the surface of world square (x, y) instead of the world's. */
@@ -842,6 +873,11 @@ public final class GroundState {
       f.ox = wcx * CS;
       f.oy = wcy * CS;
       return f;
+   }
+
+   /** Tests: the surfaces read again. */
+   static void testForgetSurfaces() {
+      java.util.Arrays.fill(slotMat, null);
    }
 
    /** Tests: chunk (cx, cy)'s surface squares into the frame's decay list with {@code dt}. */
@@ -1077,6 +1113,7 @@ public final class GroundState {
                   int s = slot(cx, cy);
                   slotLive[s] = true;
                   slotModified[s] = true;
+                  slotSnowed[s] |= mat == GroundTiles.SURF_SNOW;
                   pend(s);
                   slotFromLoad[s] = false;
                } else {
@@ -1158,8 +1195,13 @@ public final class GroundState {
       byte[] mats = surfaces(cx, cy, nowMs);
       int ox = wcx * CS, oy = wcy * CS;
       int dtBits = Float.floatToRawIntBits(dt);
+      int s = slot(cx, cy);
+      boolean clearBare = slotSnowed[s] && chunkLoaded(cx, cy); // (not loaded: every square reads as no surface)
+      if (clearBare && !frameSnow) {
+         slotSnowed[s] = false;
+      }
       for (int q = 0; q < 64; q++) {
-         if (mats[q] == GroundTiles.SURF_NONE || f.nDecay >= MAX_DECAY) {
+         if (mats[q] == GroundTiles.SURF_NONE && !clearBare || f.nDecay >= MAX_DECAY) {
             continue;
          }
          int sx = cx * CS + (q & 7), sy = cy * CS + (q >> 3);
@@ -1170,6 +1212,15 @@ public final class GroundState {
          f.decay[o + 3] = mats[q] << 24;
          f.nDecay++;
       }
+   }
+
+   private static boolean chunkLoaded(int cx, int cy) {
+      if (testSurface != null) {
+         return true;
+      }
+      IsoCell cell = IsoWorld.instance.getCell();
+      IsoChunk c = cell == null ? null : cell.getChunk(cx, cy);
+      return c != null && c.loaded;
    }
 
    private static void decay(Frame f, long nowMs) {
@@ -2008,6 +2059,7 @@ public final class GroundState {
          f.loadSlot[f.nLoad++] = s;
          slotLive[s] = true;
          slotModified[s] = false;
+         slotSnowed[s] = true;
          pend(s);
          slotFromLoad[s] = true;
          slotLoadedFrame[s] = frame;

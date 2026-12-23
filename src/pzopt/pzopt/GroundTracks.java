@@ -541,7 +541,7 @@ public final class GroundTracks {
       if (level != 0 || !on() || c == null || !GroundState.isLive(c.wx, c.wy)) {
          return; // (outside the map's window, or nothing pressed into this chunk)
       }
-      byte[] mats = GroundState.surfaces(c.wx, c.wy, System.currentTimeMillis());
+      byte[] mats = GroundState.surfacesAtBake(c.wx, c.wy, System.currentTimeMillis());
       FBORenderChunkManager m = FBORenderChunkManager.instance;
       if (m.renderChunk == null) {
          return;

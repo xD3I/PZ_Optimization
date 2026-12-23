@@ -19,6 +19,7 @@ public class GroundCommonTest {
       chunkSlots();
       packedTables();
       int n = shaders();
+      snowOnRoad();
       int g = stateGpu();
       System.out.println("GroundCommonTest ok (" + n + " variant programs linked, " + g + " GroundState GPU runs)");
    }
@@ -80,6 +81,17 @@ public class GroundCommonTest {
       Check.check(GroundTiles.material(road) == GroundTiles.NONE && !GroundTiles.natural(road) && GroundTiles.paved(road) == 1, "road is not ground, but road");
       Check.check(GroundTiles.paved(GroundTiles.classify("blends_street_01_70", null)) == 2, "street sidewalk row");
       Check.check(GroundTiles.paved(GroundTiles.classify("floors_exterior_street_01_16", null)) == 2, "pavement");
+      // snow drawn over a floor is what gets pressed, whatever lies under it (2026-12-23: prints stopped at the kerb)
+      int tarmac = GroundTiles.classify("blends_street_01_0", null), kerb = GroundTiles.classify("floors_exterior_street_01_16", null);
+      int turf = GroundTiles.classify("blends_natural_01_16", null), farm = GroundTiles.classify("vegetation_farm_01_1", null);
+      Check.check(GroundTiles.surfaceFrom(tarmac, null) == GroundTiles.SURF_NONE && GroundTiles.surfaceFrom(kerb, null) == GroundTiles.SURF_NONE,
+         "bare asphalt and pavement take no tracks");
+      Check.check(GroundTiles.underSnow(GroundTiles.SURF_NONE, tarmac, false) == GroundTiles.SURF_SNOW, "snow on a road takes tracks");
+      Check.check(GroundTiles.underSnow(GroundTiles.SURF_NONE, kerb, false) == GroundTiles.SURF_SNOW, "snow on a pavement takes tracks");
+      Check.check(GroundTiles.underSnow(GroundTiles.SURF_NONE, 0, false) == GroundTiles.SURF_SNOW, "snow on a built floor takes tracks");
+      Check.check(GroundTiles.underSnow(GroundTiles.surfaceFrom(turf, null), turf, false) == GroundTiles.SURF_SNOW, "snow on grass takes tracks");
+      Check.check(GroundTiles.underSnow(GroundTiles.SURF_NONE, farm, false) == GroundTiles.SURF_NONE, "farmland under snow: none");
+      Check.check(GroundTiles.underSnow(GroundTiles.SURF_NONE, kerb, true) == GroundTiles.SURF_NONE, "a raised floor under snow: none");
       Check.check(GroundTiles.paved(GroundTiles.classify("blends_street_01_53", null)) == 0, "street gravel is not paved");
       Check.check(GroundTiles.paved(GroundTiles.classify("floors_interior_tilesandwood_01_0", null)) == 0, "a built floor is not paved");
       Check.check((GroundTiles.toneByte(road) & 64) != 0 && GroundTiles.mapByte(road) == 0, "the class map: road in the tone byte, no material");
@@ -260,6 +272,40 @@ public class GroundCommonTest {
          return true;
       }
    };
+
+   /**
+    * Tracks in the snow of a road, then the thaw (2026-12-23): the road's square is binned while snow lies on it, and once it
+    * has no surface again the next decay clears its state (material 0 = gtDecay's rest), once; the squares of a road nobody
+    * walked in the snow are never in the decay list.
+    */
+   static void snowOnRoad() {
+      // a road along x == 1005, grass elsewhere; snow over everything, then gone
+      GroundState.testSurface = (x, y) -> GroundTiles.SURF_SNOW;
+      GroundState.Frame f = GroundState.testFrame(1000.5F, 2000.5F, () -> GroundState.ellipse(1005.5, 2000.5, 1F, 0F, 0.14F, 0.055F, 0.05F, 0.012F, 1F, 1F));
+      Check.check(f.nCells == 1 && f.cells[3] >>> 24 == GroundTiles.SURF_SNOW, "a print in the snow of a road is stamped as snow: " + f.nCells + " cells");
+      GroundState.testSurface = (x, y) -> x == 1005 ? GroundTiles.SURF_NONE : GroundTiles.SURF_GRASS;
+      GroundState.testForgetSurfaces();
+      int cx = 1005 >> 3, cy = 2000 >> 3;
+      GroundState.Frame d = GroundState.testFrame(1000.5F, 2000.5F, () -> { });
+      GroundState.testDecay(d, cx, cy, 0.5F);
+      Check.check(d.nDecay == 64 && bare(d) == 8, "the thaw: the road's squares are cleared with the chunk's decay: " + d.nDecay + ", bare " + bare(d));
+      d = GroundState.testFrame(1000.5F, 2000.5F, () -> { });
+      GroundState.testDecay(d, cx, cy, 0.5F);
+      Check.check(d.nDecay == 56 && bare(d) == 0, "cleared once: " + d.nDecay + ", bare " + bare(d));
+      d = GroundState.testFrame(1000.5F, 2000.5F, () -> { });
+      GroundState.testDecay(d, cx + 1, cy, 0.5F);
+      Check.check(bare(d) == 0, "a chunk without tracks in snow keeps its bare squares out of the decay");
+      GroundState.testSurface = null;
+      GroundState.testForgetSurfaces();
+   }
+
+   private static int bare(GroundState.Frame d) {
+      int n = 0;
+      for (int i = 0; i < d.nDecay; i++) {
+         n += d.decay[i * 4 + 3] >>> 24 == GroundTiles.SURF_NONE ? 1 : 0;
+      }
+      return n;
+   }
 
    /**
     * The game thread's binning (GroundState.testFrame: the window, the surfaces, the counting sort) run through the real

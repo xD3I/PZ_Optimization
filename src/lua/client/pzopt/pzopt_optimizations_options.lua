@@ -3419,7 +3419,7 @@ local ENHANCEMENT_SECTIONS = {
         title = "Ground and grass: tracks that stay",
         entries = {
             { key = "groundTracks", label = "Tracks that stay",
-              tip = "Cars leave tyre ruts in mud and snow, people leave footprints, a horde wears a path across a lawn. Grass flattens and recovers over a couple of game days, mud keeps its ruts, snow refills while it snows. The ground's relief lights them like the rest of the art.",
+              tip = "Cars leave tyre ruts in mud and snow, people leave footprints, a horde wears a path across a lawn. Grass flattens and recovers over a couple of game days, mud keeps its ruts, snow refills while it snows. A bare road or pavement takes no tracks; the snow lying on it does. The ground's relief lights them like the rest of the art.",
               why = {
                   cpu = "Stamping a car and a few hundred walkers into the ground map: a few microseconds a frame on the game thread.",
                   gpu = "The wheels and feet are pressed into the ground map on the graphics card (a microsecond or two a frame while something moves), the tracks are drawn into the ground when its chunk is redrawn, about 5 us a time; with Tracks: show at once the fresh ones also each frame until then.",
@@ -3431,7 +3431,7 @@ local ENHANCEMENT_SECTIONS = {
             { key = "groundTracksRealtime", label = "Tracks: show at once",
               tip = "A print or a rut shows the frame it is pressed: what changed since its chunk was last redrawn is drawn over the picture every frame until the redraw takes it over (Tracks: how they are drawn = bake). Off: tracks show when their chunk is next redrawn, a moment later (seconds under a horde). Trodden grass plants follow at the redraw either way.",
               why = {
-                  gpu = "Only the squares stamped since their chunk's last redraw are drawn again each frame: about 2 us a frame with a few people on a lawn, 15-25 us under a horde of 200 on bare earth, nothing on roads and once the chunks are redrawn.",
+                  gpu = "Only the squares stamped since their chunk's last redraw are drawn again each frame: about 2 us a frame with a few people on a lawn, 15-25 us under a horde of 200 on bare earth, nothing on bare roads and once the chunks are redrawn.",
               } },
             { key = "groundTracksWater", label = "Tracks: water in the ruts",
               choices = { "auto", "bake", "puddles", "off" }, note = { auto = "default" },

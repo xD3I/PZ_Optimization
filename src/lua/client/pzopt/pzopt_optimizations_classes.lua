@@ -424,6 +424,7 @@ PzoptOptionClasses = {
     devGroundTracksLog = { "pzopt.GroundTracks" },
     devGroundTracksRig = { "pzopt.GroundTracks" },
     devGroundTracksRigSeconds = { "pzopt.GroundTracks" },
+    devGroundTracksSnowRoads = { "pzopt.GroundTiles" },
     devGroundTracksTimeScale = { "pzopt.GroundTracks" },
     devGroundTracksView = { "pzopt.GroundTracks" },
     devGroundTracksWetPct = { "pzopt.GroundTracks" },

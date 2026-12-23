@@ -37,7 +37,7 @@ import zombie.vehicles.BaseVehicle;
  * ({@link #PLAYER}, {@link #ZOMBIE}, {@link #ANIMAL}, {@link #VEHICLE}), then
  * <ul>
  *   <li>FOOT: x, y (the print's centre), ux, uy (heading), side (+1 left / -1 right), size (1, animals 0.7), running 0/1,
- *   ground (1 natural as GroundState.peek knows it, 0 not known); none on known pavement while {@link #dropPaved};</li>
+ *   ground (1 natural as GroundState.peek knows it, 0 not known); none on known pavement while {@link #dropPaved} (no snow about);</li>
  *   <li>DRAG: x0, y0, x1, y1 (the dragged line), size;</li>
  *   <li>BODY: x, y, fx, fy (the body's facing), size;</li>
  *   <li>WHEEL: x0, y0, x1, y1 (the wheel's line since its last point), slip 0..1, mass (kg), wheel index.</li>

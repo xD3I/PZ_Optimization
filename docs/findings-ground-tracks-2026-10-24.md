@@ -130,6 +130,41 @@ Rigs: `devGroundCycle` variant `norealtime`; `devGroundTracksView=9` tints the p
 Three runs (gtr-rt-v9b, hand1e, hand0e) were submitted with `speed=0.001` on a one-square route (≈1000 s). They were
 cancelled and re-run with `speed=1`.
 
+## Snow on roads (2026-12-23)
+
+Discord report (sweetcitrone, synxte): footprints and car tracks stop on roads and yards although the picture shows one sheet of
+snow. No setting controlled it.
+
+**Cause.** `GroundTiles.surface` turned a square into snow only when its floor was natural ground (`s != SURF_NONE && snow ?
+SURF_SNOW : s`), so a snowed road, pavement or paved yard kept "no surface": nothing was stamped (`GroundState.bin`), the prints
+were skipped (`sources()`), and neither the bake nor the per-frame pass drew there. Cars and feet alike, since the feature's first version;
+the horde pass's pavement skips only reused the same answer. **Bare asphalt and pavement take no tracks by design** and still do.
+
+**Fix.**
+- `GroundTiles.underSnow`: a square with snow drawn on it (`FBORenderSnow.gridSquareIsSnow`) is snow whatever floor lies under
+  it. Except farmland (the furrows stand on the snow) and floors raised a third / two thirds of a level (their snow is drawn higher
+  than the tracks' plane).
+- The gather's worker drops prints on known pavement only while no snow lies anywhere. A street whose every print is dropped is
+  never read again, so prints would have stayed off after a snowfall.
+- The surface cache follows the snow: read again at a chunk's bake when the amount of snow changed (`surfacesAtBake`), expired at
+  any chunk's level-0 bake with other snow; such a read then holds 60 s instead of 5 s.
+- Thaw: the decay clears the state of a road's squares once their snow is gone (`slotSnowed`), else the next snow would show the
+  old prints.
+- A/B key `devGroundTracksSnowRoads=false` = the old rule. Harness flag `snow_at=S:N,...` (snow falling / melting in a run).
+
+| Run (flip, 1920x1080, in-game capture) | What | Result |
+|---|---|---|
+| trk-rig-before / trk-probe | the scripted car and three walkers across KY-60 and its verge, snow 100 | before: ruts cut off at the kerb, no print on the road; after: all complete |
+| trk-walk-before / trk-walk-after | the player on foot, road to lawn | before: prints on the lawn only (80 prints skipped as paved); after: one trail |
+| trk-car | a real car, 65 tiles at 25 km/h on the snowed road | two unbroken ruts |
+| trk-melt / trk-melt2 | walking on the road, snow 0 → 100 → 0 → 100 | bare asphalt none; prints within 0.5 s of the snow (5 s before the bake expiry); gone with the thaw, not back with the next snow |
+| trk-lou-before / trk-lou-after | Louisville horde, snow 100, uncapped | see below |
+
+Cost, Louisville horde in snow (`GroundState` / `GroundMovers` a frame, whole run): 17.2 / 5.2 µs before, 16.9 / 5.2 µs after (more
+stamping, fewer surface reads per frame). The per-frame pass on the GPU, last 25 s: 79-96 → 198-487 µs of a ~12 ms frame on the
+Radeon 890M, the price a horde already had on bare earth, now also on snowed streets. Without snow nothing changes. The two runs' frame
+rates (68.7 / 81.9 fps) are not comparable: the horde went different ways. One run each.
+
 ## Open
 
 1. Louisville stamping 10.3 µs a frame, over the 5 µs target (the dirt-field horde is 1.4): next step GroundState's game-side
@@ -146,5 +181,7 @@ cancelled and re-run with `speed=1`.
    drawn. Zoomed texture-scale variants share one mirror tile a chunk.
 9. Show at once costs 20-60 µs GPU in a horde on bare earth, over the ~10 µs aim set for the lawn walk and the drive. In
    Louisville it sits inside an idle GPU: the game thread is the limit there.
+10. Snow on roads: a chunk that has never been drawn has no snow grid yet, so a zombie crossing a snowed street there leaves no
+    prints (on a lawn it does). Ruts through thin snow on asphalt show the soil colour of a lawn's.
 
-Test: `GroundTracksShaderTest`. Agent notes: `~/pzopt-wt/ground-tracks/build/notes.txt`.
+Test: `GroundTracksShaderTest`, `GroundCommonTest` (snow on roads, the thaw). Agent notes: `~/pzopt-wt/ground-tracks/build/notes.txt`.
