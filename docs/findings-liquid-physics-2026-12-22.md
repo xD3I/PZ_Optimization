@@ -298,3 +298,46 @@ Limits, by design or not done:
   the victim falls (8 pieces, one burst). Should a splatter arrive just before the hit (`GameClient.receiveBloodSplatter`), `hit`
   leaves that one alone; the run did not take that branch. A victim in a car gets the stock blood only.
 - Rig: `harness/mp/pvp-mp.sh` (stock server, two clients, `pzopt.PvpRig`), harness/CLAUDE.md.
+
+# Next step (2026-12-23): washing, street streams, rivers and pools
+
+Three agents, one worktree each, merged in `liquid-next`. The edits of game classes and the rigs' flags are in `override-edits.md` and
+`harness/CLAUDE.md`. Runs named here are in the worktrees `liquid-wash`, `liquid-rivers`, `liquid-waters`.
+Last check of the merged tree, on the hair release be12b170: `lqn-final` in `liquid-next` (pond, clear and storm, water on / off / stock: the ground around it is the same).
+
+## Washing (`pzopt.LiquidWash`, part of `liquidBodies`)
+
+- It watches the game's own blood values of the player's body, garments, bags and held things ten times a second. When one falls, the patches
+  there fall by the same share. So Lua actions, washing machines, mods and server packets all count, and no Lua is touched.
+- A patch belongs to the outermost garment it fell on, or to the skin, and comes off and on with it. Saved so (`LiquidBodySave` version -2).
+- Where a patch lies and the game counts no blood, 1/255 is written there so that the game offers to wash it (single player only).
+- A washed part pushes its neighbours' patches off itself, or a washed face stays red from the jacket. Price: the jacket's upper chest gets lighter.
+- Cost: 0.5-0.6 us a frame on the game thread (desktop), 2.5-3.2 us (flip).
+- Cars: the liquid keeps no blood there, it writes the game's `setBloodIntensity`, which `ISWashVehicle` lowers (read, not run).
+- Not run: multiplayer, split screen, the washing machine. Runs lqwash3, lqwash4 (reload), lqwash5 (hood), lqwashf3 (AMD).
+
+## Street streams (`liquidStreams`, on, acts with `liquidGround`; `pzopt.LiquidRivers`, `LiquidStreets`)
+
+- The map is flat, so the fall is made up from a square's place and its tiles: a crowned road falls to its kerbs and south (world +y, the
+  maintainer: "for simplicity, the rivers should all flow south"; `SOUTH_X`, `SOUTH_Y`). An east-west street falls to its south kerb.
+- Drains are the grates and manholes of `street_decoration_01`. Past one, the stream starts again from the rain.
+- 0.21 squares a second at 8 mm, 0.32 at 18 mm; a thin line 90 s after the rain, almost nothing at 150 s. Blood on a dry road creeps the same way.
+- Lab: 0.2 % of the water lost a minute in a closed box. Off the street the dry picture is identical to the release.
+- Cost (5120x2160, on / off within a run): ground water draw 82 us against 63, game thread +1-2 us (`rvcost2`).
+- Known: the water's edge follows the squares in bends; the field ends 32 squares from the player, as before.
+- Not run: cars and feet in a stream, wind, snow, multiplayer, split screen, save.
+
+## Rivers, lakes, ponds, pools (`liquidWaters`, off by default, live; `pzopt.LiquidWaters*`)
+
+- Squares with the game's `water` flag (tiles `blends_natural_02_0, 5, 6, 7`) are deep cells of the puddles' field. The game's water pass still
+  draws them, with the field's waves and blood in its shader. Swimming pools use the same tiles.
+- Rivers run south at 0.5 squares a second (`LiquidWatersGlsl.CURRENT_X/Y`), the blood leaves at the south bank. Pools, ponds and lakes stand
+  still, blood fades 1 % a second as in puddles and is saved. `LiquidWaters.taint(x, y, z, litres)`; washing at the water tints it, at most 0.35 l.
+- Cost at a river (`wt-cost2`, 5120x2160, GPU us, stock / new): zoom 1 388 / 157, zoom 2.5 416 / 176, zoom 0.5 396 / 144, storm 426 / 255. The
+  field's step is about 37 us, 60 times a second. Game thread 8-14 us (desktop), 50-120 (flip).
+- Not done: fountains, wells, pumps, tanks, sewer tiles, baths, sinks, barrels, troughs.
+- Limits: one player on the screen, one level at a time, no puddles on piers over water, blood does not come out on the other side of a bridge,
+  a river's blood is not saved, macOS keeps the game's water. Not run: multiplayer, HDR, animals / zombies / cars in the water.
+- Traps: a current multiplies blood where the bed deepens unless the blood's share is carried, not its amount; at high frame rates small
+  amounts were lost to rounding; a river beside a bridge must be told from a pond by its whole surface, not by the piece in view.
+- Reading pictures: a "stock" step with `puddles=0.8` shows the game's puddles as a grey film over all grass; that is not the water.
