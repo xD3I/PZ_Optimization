@@ -57,5 +57,5 @@ printf '%s' "$version" > "$out/classes/version.txt"
 rm -f "$out/pzopt-launcher.jar"
 jar --create --file "$out/pzopt-launcher.jar" --main-class pzopt.launcher.MainKt -C "$out/classes" .
 cp "$here/pzopt-launcher.bash" "$out/"
-sed 's/$/\r/' "$here/pzopt-launcher.cmd" > "$out/pzopt-launcher.cmd"
+sed 's/\r*$/\r/' "$here/pzopt-launcher.cmd" > "$out/pzopt-launcher.cmd"
 echo "built $out/pzopt-launcher.jar ($(( $(wc -c < "$out/pzopt-launcher.jar") / 1024 )) KB)"
