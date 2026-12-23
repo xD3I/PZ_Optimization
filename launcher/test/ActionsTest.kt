@@ -4,7 +4,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.system.exitProcess
 
-/** What the launcher does to a game and its saves: settings, presets, backups, installing. A stand-in game, no real save (launcher/test.sh). */
+/** What the launcher does to a game and its saves: settings, backups, installing. A stand-in game, no real save (launcher/test.sh). */
 fun main() {
     val net = System.getenv("LAUNCHER_NET") == "1"
     val tmp = Files.createTempDirectory("actions-test").toFile()
@@ -40,41 +40,6 @@ fun main() {
     m.steam = false; m.backUpFirst = false; m.keepBackups = 3; m.closeOnStart = true; m.checkUpdates = false
     val again = model()
     check("they are kept", !again.steam && !again.backUpFirst && again.keepBackups == 3 && again.closeOnStart && !again.checkUpdates)
-
-    // --- presets
-    val names = Presets.builtIn.map { it.name }
-    check("the built-in presets are there", names.take(2) == listOf("Recommended", "Stock game") && names.any { it.startsWith("Low-end hardware") })
-    put("home/Zomboid/pzopt/options.ini", "# mine\nenabled=false\ndevOwn=7\nliquidBlood=true\n")
-    put("home/Zomboid/options.ini", "version=9\r\nframeRate=240\r\nvsync=false\r\nfullScreen=true\r\n")
-    put("home/Zomboid/pzopt/framecap.ini", "menuFps=60\ngameFps=300\n")
-    check("Stock game is recognised", m.preset()?.name == "Stock game")
-    m.applyPreset(Presets.builtIn[0])
-    check("Recommended: optimizations back to the default, the rest and what no menu shows stay", read("home/Zomboid/pzopt/options.ini") == "# mine\ndevOwn=7\nliquidBlood=true\n")
-    check("and it is the preset in use", m.preset()?.name == "Recommended")
-    m.applyPreset(Presets.builtIn.first { it.name == "Low-end hardware" })
-    val o = Presets.options(File(tmp, "home/Zomboid"))
-    check("Low-end hardware: its settings", o["chunkGridWidth"] == "9" && o["workers"] == "1" && m.preset()?.name == "Low-end hardware")
-    check("and the game's own Display options, the others untouched", read("home/Zomboid/options.ini")!!.let { "frameRate=60\r\n" in it && "vsync=true\r\n" in it && "fullScreen=true\r\n" in it && "240" !in it && it.startsWith("version=9\r\n") })
-    check("a frame limit above 244 does not win over it", read("home/Zomboid/pzopt/framecap.ini") == "menuFps=60\n")
-    put("home/Zomboid/Lua/pzopt-presets.ini", "[Night]\nhdr=true\nchunkGridWidth=11\n[Plain]\n")
-    check("the player's own presets", m.presets().filter { it.saved }.map { it.name + ": " + it.tip } == listOf("Night: 2 settings changed", "Plain: every setting at its default"))
-    m.applyPreset(m.presets().first { it.name == "Night" })
-    check("one of them: what it does not name goes back to the default", Presets.options(File(tmp, "home/Zomboid")) == mapOf("devOwn" to "7", "hdr" to "true", "chunkGridWidth" to "11"))
-    m.overlay = true
-    check("the overlay switches on", m.overlay && "overlay=true" in read("home/Zomboid/pzopt/options.ini")!!)
-    m.overlay = false
-    check("and off", !m.overlay && "overlay" !in read("home/Zomboid/pzopt/options.ini")!!)
-    m.testGames = listOf("/x/ProjectZomboid64")
-    m.applyPreset(Presets.builtIn[1])
-    check("not while the game runs", "enabled" !in read("home/Zomboid/pzopt/options.ini")!!)
-    m.testGames = emptyList()
-    // a worktree's game may leave a link where the launcher writes
-    put("outside/options.ini", "secret=1\n")
-    File(tmp, "bad").mkdirs(); Files.createSymbolicLink(File(tmp, "bad/pzopt").toPath(), File(tmp, "outside").toPath())
-    check("a link out of the Zomboid folder is not written through", runCatching { Presets.apply(Presets.builtIn[1], File(tmp, "bad")) }.isFailure && read("outside/options.ini") == "secret=1\n")
-    File(tmp, "bad2/pzopt").mkdirs(); Files.createSymbolicLink(File(tmp, "bad2/pzopt/options.ini").toPath(), File(tmp, "outside/options.ini").toPath())
-    Presets.apply(Presets.builtIn[1], File(tmp, "bad2"))
-    check("nor is a link in the file's place: it is replaced", read("outside/options.ini") == "secret=1\n" && read("bad2/pzopt/options.ini")!!.endsWith("enabled=false\n"))
 
     // --- backups
     val sv = "home/Zomboid/Saves/Sandbox/My town"

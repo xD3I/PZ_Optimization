@@ -14,6 +14,7 @@ class Screen(private val ui: Ui, private val model: Model) {
     private val thumbs = Thumbs(g)
     private val worktrees = WorktreesPage(ui, model, this)
     private val mods = ModsPage(ui, model, this, worktrees)
+    private val config = ConfigPage(ui, model, this, worktrees)
 
     private val mono = Face("/fonts/MartianMono-sWdRg.ttf")
     // Sizes are the cards' sizes at 630 px scaled to the window (x ~4/3).
@@ -42,35 +43,14 @@ class Screen(private val ui: Ui, private val model: Model) {
     internal val icCheck = Icon("check", 16f)
     val icons = listOf(icGithub, icDiscord, icSteam, icSteamPlay, icGithubSmall, icChevron, icCheck)
 
-    // the preset list: the in-game screen's, then the ones the player saved there (Presets)
-    private var presetOpen = false
-    private var presetScroll = 0
-    private var fieldX = 0f; private var fieldY = 0f; private var fieldW = 0f
-    private fun shortName(p: Preset) = p.name.replace("Low-end hardware + ", "Low-end + ").removeSuffix(" upscaling")
-    /** Presets and the overlay are settings of PZ Optimization: nothing to set without it. */
-    private val hasMod get() = model.state == "ready" || model.state == "stale"
-
-    // The in-game PZ OPTIMIZATION screen's tab row (pzopt_mainscreen_menu.lua TABS / TOP / SPLIT_TABS / MOVED_TABS,
-    // the tab layout of 2026-10-20), after the launcher's own HOME. `master`: the options.ini switch that dims the tab
-    // when off, as in the game.
-    private class Tab(val label: String, val short: String, val title: String, val blurb: String, val master: String? = null)
+    private class Tab(val label: String, val short: String, val title: String)
     private val tabList = listOf(
-        Tab("HOME", "HOME", "Home", ""),
-        Tab("VERSIONS", "VERSIONS", "Versions", ""),
-        Tab("WORKTREES", "WORKTREES", "Game worktrees", ""),
-        Tab("MODS", "MODS", "Mods", ""),
-        Tab("SAVES", "SAVES", "Saves", ""),
-        Tab("OPTIMIZATIONS", "OPTIMIZE", "Optimizations",
-            "Faster frames: chunks baked once, lighting, zombies on every core, driving. Each setting applies at the next launch.", "enabled"),
-        Tab("LOADING", "LOAD", "Loading", "Faster launches and loads: from launch to the menu, and from Continue to the world.", "catLoadEnabled"),
-        Tab("SYSTEM", "SYSTEM", "System", "The PC side: Java memory (heap size), cores and power, the audio mix.", "catSystemEnabled"),
-        Tab("ENHANCEMENTS", "ENHANCE", "Enhancements",
-            "Visuals the game never had: shadows, per-pixel light, reflections, HDR, upscaling. Each off by default.", "enhancementsEnabled"),
-        Tab("PROFILER", "PROFILER", "Profiler", "The performance overlay, the console log, what the game thread spends its time on.", "profilerEnabled"),
-        Tab("BENCHMARK", "BENCH", "Benchmark", "Scenes, passes, the stock comparison; past results, comparisons and reports."),
-        Tab("UPDATE", "UPDATE", "Update", "How new releases reach you: the offer in the main menu, the download in the background, where it comes from."),
-        Tab("MODS & MP", "MODS & MP", "Mods & MP", "How PZ Optimization meets other mods and servers: Java mods that patch the same code, mod Lua, multiplayer."),
-        Tab("HELP", "HELP", "Fix a problem", "Pick what goes wrong and get the settings to try, in order."),
+        Tab("HOME", "HOME", "Home"),
+        Tab("VERSIONS", "VERSIONS", "Versions"),
+        Tab("WORKTREES", "WORKTREES", "Game worktrees"),
+        Tab("MODS", "MODS", "Mods"),
+        Tab("SAVES", "SAVES", "Saves"),
+        Tab("MOD CONFIGURATION", "MOD CONFIG", "Mod configuration"),
     )
     private var tab = 0
     internal fun show(i: Int) { tab = i }
@@ -86,9 +66,10 @@ class Screen(private val ui: Ui, private val model: Model) {
     )
 
     fun draw(w: Float, h: Float, time: Float) {
-        ui.modal = presetOpen || reportOpen || worktrees.open || mods.open
+        ui.modal = reportOpen || worktrees.open || mods.open || config.open
         now = time
         model.tick()
+        model.menu.tick(tab == CONFIG)
         g.rect(0f, 0f, w, h, Theme.bg)
         val sideX = w - SIDE
         val x0 = STRIP + 44f
@@ -110,14 +91,14 @@ class Screen(private val ui: Ui, private val model: Model) {
         } else if (tab == SAVES) {
             savesPage(x0, x1, 134f, h)
         } else {
-            tabPage(x0, x1, 134f, h)
+            config.page(x0, x1, 134f, h, time)
         }
         sidebar(sideX, h)
         strip(h)      // its tooltips draw over the main section
-        if (presetOpen) presetMenu(h)   // last: over everything, the only thing taking the pointer
         if (reportOpen) reportDialog(w, h)
         worktrees.dialogs(w, h)
         mods.dialogs(w, h)
+        config.dialogs(w, h)
     }
 
     // --- navigation: breadcrumbs and the tab row, as in the game's screen --------------------------------------
@@ -141,8 +122,7 @@ class Screen(private val ui: Ui, private val model: Model) {
     /**
      * The tab row: full labels, else the short ones, else a window of whole tabs round the selected one with < > at its
      * ends (clickable here); a 2 px rule under the row; the selected tab a light fill and a 4 px underline; hover a fainter
-     * fill; a tab whose master switch is off in dim. The game colours each tab by its group; the brand is monochrome, so
-     * the selection is white.
+     * fill.
      */
     private fun tabs(x0: Float, x1: Float, y0: Float, h: Float) {
         val w = x1 - x0
@@ -184,8 +164,7 @@ class Screen(private val ui: Ui, private val model: Model) {
                 g.rect(x, y0 + h - 5f, ws[i], 4f, Theme.white.a(sel))
             }
             if (hov > 0.01f && i != tab) g.rect(x, y0, ws[i], h - 2f, Theme.raised.a(hov))
-            val off = tb.master != null && model.options()[tb.master] == "false"
-            val col = if (i == tab) Theme.white else if (off) Theme.dim else Theme.grey.mix(Theme.white, hov)
+            val col = if (i == tab) Theme.white else Theme.grey.mix(Theme.white, hov)
             t.draw(fCap, label(tb, short), x + pad, ty, col)
             if (click) tab = i
             x += ws[i]
@@ -197,22 +176,6 @@ class Screen(private val ui: Ui, private val model: Model) {
         }
         // keyboard: Ctrl+Tab / Ctrl+Shift+Tab, the game's LB / RB
         if (ui.tabStep != 0 && !ui.modal) tab = (tab + ui.tabStep + tabList.size) % tabList.size
-    }
-
-    /** A settings tab (prototype): its name, what it holds, its master switch's state; the settings come next. */
-    private fun tabPage(x0: Float, x1: Float, top: Float, h: Float) {
-        val tb = tabList[tab]
-        val w = x1 - x0
-        val state = tb.master?.let { if (model.options()[it] == "false") "OFF" else "ON" }
-        val adv = t.draw(fBig, tb.title, x0, top + 54f - 30f, Theme.white)
-        if (state != null) t.draw(fBig, " $state", x0 + adv, top + 54f - 30f, if (state == "ON") Theme.grey else Theme.dim)
-        var y = top + 54f
-        for (line in wrap(fLine, tb.blurb, w)) { t.draw(fLine, line, x0, y, Theme.white); y += 24f }
-        y += 28f
-        head(x0, y, w, "SETTINGS")
-        y += 11f + 30f
-        val note = "These settings are changed in the game: main menu, PZ OPTIMIZATION. Here the presets of the sidebar change them all at once."
-        for (line in wrap(fDesc, note, w)) { t.draw(fDesc, line, x0, y, Theme.dim); y += 18f }
     }
 
     internal fun wrap(f: Font, text: String, w: Float): List<String> {
@@ -721,21 +684,12 @@ class Screen(private val ui: Ui, private val model: Model) {
         y += 46f
 
         y = head(x, y, w, "OPTIONS")
-        y = settingRow(y, x, w, "Performance overlay", "from the start; F9") { ry ->
-            switch("t1", x + w - TOGGLE, ry + 15f, model.overlay, hasMod).let { if (it != model.overlay) model.overlay = it }
-        }
         y = settingRow(y, x, w, "Check for updates", "once when this opens") { ry ->
             switch("t2", x + w - TOGGLE, ry + 15f, model.checkUpdates).let { if (it != model.checkUpdates) model.checkUpdates = it }
         }
         y = settingRow(y, x, w, "Close on start", "when the game starts", last = true) { ry ->
             switch("t3", x + w - TOGGLE, ry + 15f, model.closeOnStart).let { if (it != model.closeOnStart) model.closeOnStart = it }
         }
-        y += 34f
-
-        y = head(x, y, w, "PRESET") + 16f
-        presetField(x, y, w, 40f)
-        val preset = model.preset()
-        t.draw(fDesc, t.fit(fDesc, if (!hasMod) "PZ Optimization is not installed" else if (preset == null) "your own mix of settings" else preset.tip + if (preset.saved) " · saved in the game" else "", w), x, y + 40f + 24f, Theme.dim)
 
         val ph = 96f
         val py = h - pad - ph
@@ -766,88 +720,6 @@ class Screen(private val ui: Ui, private val model: Model) {
         t.draw(fCap, t.fit(fCap, wt.name, w - adv), x + adv, y, Theme.white)
         if (hov > 0.01f) g.rect(x, y + 5f, w, 1f, Theme.rule.a(hov))
         if (click) tab = WORKTREES
-    }
-
-    /** The preset dropdown's closed field: the chosen preset, a chevron; a click opens the list. */
-    private fun presetField(x: Float, y: Float, w: Float, h: Float) {
-        fieldX = x; fieldY = y; fieldW = w
-        val (hov, click) = ui.interact("presetField", x, y, w, h, hasMod)
-        val open = ui.ease("preset.open", if (presetOpen) 1f else 0f, 20f)
-        g.rect(x, y, w, h, Theme.side.mix(Theme.raised, maxOf(hov, open)))
-        g.ring(x, y, w, h, Theme.rule.mix(Theme.caption, maxOf(hov, open)), 0f, 1f)
-        val cy = y + h / 2f
-        t.draw(fName, t.fit(fName, if (!hasMod) "—" else model.preset()?.let(::shortName) ?: "Your own", w - 56f), x + 14f, cy + fName.cap / 2f, if (hasMod) Theme.white else Theme.dim)
-        t.icon(icChevron, x + w - 14f - icChevron.size, cy - icChevron.size / 2f, Theme.caption.mix(Theme.white, hov))
-        if (click) {
-            presetScroll = 0
-            presetOpen = true
-        }
-    }
-
-    /** The open dropdown: BUILT IN, then SAVED IN THE GAME; scrolls by rows when it does not fit under the field. */
-    private fun presetMenu(h: Float) {
-        ui.inPopup = true
-        val x = fieldX; val w = fieldW
-        val top = fieldY + 40f + 4f
-        val rowH = 36f; val capH = 30f; val pad = 6f
-        // rows: null name = a caption
-        val rows = ArrayList<Pair<String?, Preset?>>()
-        rows += "BUILT IN" to null
-        val (saved, builtIn) = model.presets().partition { it.saved }
-        val preset = model.preset()
-        builtIn.forEach { rows += null to it }
-        rows += "SAVED IN THE GAME" to null
-        if (saved.isEmpty()) rows += "none yet: PZ OPTIMIZATION > Save preset" to null else saved.forEach { rows += null to it }
-        fun hOf(r: Pair<String?, Preset?>) = if (r.second == null) capH else rowH
-        val room = h - 16f - top - 2 * pad
-        // the first row shown so the list fits; the wheel moves it
-        var first = presetScroll.coerceIn(0, rows.size - 1)
-        var lastFit = rows.size
-        run {
-            var acc = 0f; var i = rows.size - 1
-            while (i >= 0 && acc + hOf(rows[i]) <= room) { acc += hOf(rows[i]); i-- }
-            val maxFirst = i + 1
-            if (ui.wheel != 0f) first = (first - ui.wheel.toInt().let { if (it == 0) (if (ui.wheel > 0) 1 else -1) else it }).coerceIn(0, maxFirst)
-            first = first.coerceIn(0, maxFirst)
-            presetScroll = first
-        }
-        var listH = 0f
-        for (i in first until rows.size) { if (listH + hOf(rows[i]) > room) { lastFit = i; break }; listH += hOf(rows[i]) }
-        val boxH = listH + 2 * pad
-        g.glow(x, top + 8f, w, boxH, Col(0f, 0f, 0f, 0.55f), 0f, 26f)
-        g.rect(x, top, w, boxH, Theme.raised)
-        g.ring(x, top, w, boxH, Theme.rule, 0f, 1f)
-        var y = top + pad
-        for (i in first until lastFit) {
-            val (cap, p) = rows[i]
-            if (p == null) {
-                if (i > first && cap == "SAVED IN THE GAME") g.rect(x + 14f, y + 2f, w - 28f, 1f, Theme.rule)
-                t.draw(fCap, t.fit(fCap, cap!!, w - 28f), x + 14f, y + capH - 10f, if (cap.startsWith("none")) Theme.dim else Theme.caption)
-                y += capH
-                continue
-            }
-            val (hov, click) = ui.interact("presetItem$i", x + 1f, y, w - 2f, rowH)
-            if (hov > 0.01f) g.rect(x + 1f, y, w - 2f, rowH, Theme.raisedHi.a(hov))
-            val chosen = p === preset
-            val rightText = if (p.saved) p.tip.removeSuffix(" changed").removePrefix("every setting at its ") else ""
-            val rightW = if (rightText.isEmpty()) 0f else t.width(fDesc, rightText) + 10f
-            t.draw(fName, t.fit(fName, shortName(p), w - 44f - rightW), x + 14f, y + rowH / 2f + fName.cap / 2f,
-                if (chosen) Theme.white else Theme.grey.mix(Theme.white, hov))
-            if (rightText.isNotEmpty()) t.right(fDesc, rightText, x + w - 30f, y + rowH / 2f + fDesc.cap / 2f, Theme.dim)
-            if (chosen) g.rect(x + w - 20f, y + rowH / 2f - 3f, 6f, 6f, Theme.white)
-            if (click) {
-                presetOpen = false
-                model.applyPreset(p)
-            }
-            y += rowH
-        }
-        if (first > 0) t.right(fDesc, "↑ more", x + w - 14f, top + pad + 18f, Theme.dim)
-        if (lastFit < rows.size) t.right(fDesc, "↓ more", x + w - 14f, top + boxH - 10f, Theme.dim)
-        // a press outside the list or on the field closes it, as does Escape
-        val inBox = ui.hit(x, top, w, boxH)
-        if (ui.escape || (ui.pressed && !inBox)) presetOpen = false
-        if (ui.pressed && !inBox) ui.pressed = false   // the press that closes the list does nothing else
-        ui.inPopup = false
     }
 
     private fun settingRow(y: Float, x: Float, w: Float, name: String, desc: String, last: Boolean = false,
@@ -1111,6 +983,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         const val WORKTREES = 2  // the WORKTREES tab
         const val MODS = 3
         const val SAVES = 4
+        const val CONFIG = 5
         const val SIDE = 360f    // the play sidebar
         const val TOGGLE = 82f   // an OFF | ON box
     }

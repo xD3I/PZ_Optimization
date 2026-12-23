@@ -262,9 +262,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         gameDir = if (w != null) w.game else mainGame
         zomboidDir = w?.zomboid ?: mainZomboid
         saveCache = null
-        optionsStamp = -2
-        savedStamp = -2
-        options = emptyMap()
+        menu.close()
         installs = null
         lastZip = null
     }
@@ -426,6 +424,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             return log("${r.commit} is for game revision ${r.revision}, this game is ${revision ?: "?"}: not installed", Tone.BAD)
         val dir = gameDir!!
         if (linksDry) return log("dry run: would install ${r.tag} into ${home(dir)}")
+        menu.close()
         installer.install(dir, r.tag, r.commit) { stale = true }
     }
 
@@ -434,6 +433,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         installerProblem()?.let { return log(it, Tone.BAD) }
         val dir = gameDir!!
         if (linksDry) return log("dry run: would remove PZ Optimization from ${home(dir)}")
+        menu.close()
         installer.uninstall(dir) { stale = true }
     }
 
@@ -538,55 +538,25 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         wake()
     }
 
-    // --- presets ---------------------------------------------------------------------------------------------
+    // --- settings ---------------------------------------------------------------------------------------------
 
     /** The Zomboid user folder (saves, Lua/, pzopt/) in use: ~/Zomboid on every OS, or the worktree's. */
     var zomboidDir = mainZomboid
         private set
 
-    private var options: Map<String, String> = emptyMap()
-    private var optionsStamp = -1L
-    private var savedStamp = -1L
-    private var saved: List<Preset> = emptyList()
+    /** The game's own PZ OPTIMIZATION screen, for MOD CONFIGURATION. */
+    val menu = Menu(this, wake)
 
-    /** The settings Zomboid/pzopt/options.ini saves (the game's PZ OPTIMIZATION screen); one that is not there = the build's default. */
-    fun options(): Map<String, String> {
-        val t = File(zomboidDir, "pzopt/options.ini").lastModified()
-        if (t != optionsStamp) { optionsStamp = t; options = Presets.options(zomboidDir) }
-        return options
-    }
+    fun optionsProblem(): String? = if (inUseRunning()) "quit the game first: it would write its own settings over these" else null
 
-    /** The built-in presets, then the ones the player saved in the game. */
-    fun presets(): List<Preset> {
-        val t = File(zomboidDir, "Lua/pzopt-presets.ini").lastModified()
-        if (t != savedStamp) { savedStamp = t; saved = Presets.saved(zomboidDir) }
-        return Presets.builtIn + saved
-    }
-
-    /** The preset the settings are at; null = the player's own mix. */
-    fun preset(): Preset? = options().let { o -> presets().firstOrNull { Presets.holds(it, o) } }
-
-    private fun optionsProblem(): String? = if (inUseRunning()) "quit the game first: it would write its own settings over these" else null
-
-    fun applyPreset(p: Preset) {
-        optionsProblem()?.let { return log(it, Tone.BAD) }
-        if (linksDry) return log("dry run: would apply the preset ${p.name}")
-        runCatching { Presets.apply(p, zomboidDir) }
-            .onSuccess { log("${p.name}: applied, from the next start on" + if (p.game.isEmpty()) "" else ". The game's Display options changed too", Tone.GOOD) }
-            .onFailure { log("cannot write the settings: ${it.message}", Tone.BAD) }
-        optionsStamp = -2
-    }
-
-    /** The performance overlay, on from the start of the game. */
-    var overlay: Boolean
-        get() = options()["overlay"] == "true"
-        set(on) {
-            optionsProblem()?.let { return log(it, Tone.BAD) }
-            if (linksDry) return log("dry run: would switch the overlay ${if (on) "on" else "off"}")
-            val set = if (on) mapOf("overlay" to "true", "profilerEnabled" to "") else mapOf("overlay" to "")
-            runCatching { Presets.change(File(zomboidDir, "pzopt/options.ini"), zomboidDir, set, null) }.onFailure { log("cannot write the settings: ${it.message}", Tone.BAD) }
-            optionsStamp = -2
+    /** Saves what that screen changed (any thread); false = nothing was written. */
+    fun saveSettings(zomboid: File, set: Map<String, String>, game: Map<String, String>, presets: String?, export: String?): Boolean {
+        if (linksDry) {
+            log("dry run: would save " + (set.map { "${it.key}=${it.value}" } + game.map { "the game's ${it.key}=${it.value}" } + listOfNotNull(presets?.let { "the presets" }, export?.let { "the export" })).joinToString(", "))
+            return true
         }
+        return runCatching { Settings.save(zomboid, set, game, presets, export) }.onFailure { log("cannot write the settings: ${it.message}", Tone.BAD) }.isSuccess
+    }
 
     // --- links and issue reports ---------------------------------------------------------------------------
 
@@ -933,6 +903,8 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     /** Set by Main: the window's clipboard. */
     var clipboard: (String) -> Unit = {}
+    /** What is in the clipboard. */
+    var pasted: () -> String = { "" }
 
     /**
      * The report text for GitHub (a blank issue or the form's boxes) and Discord: Markdown both render, short enough for one

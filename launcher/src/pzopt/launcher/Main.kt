@@ -36,6 +36,7 @@ fun main(argv: Array<String>) {
     var backups: File? = null
     var state: File? = null
     var type = ""
+    var alone = false
     var smoke = 0.0
     var i = 0
     while (i < argv.size) {
@@ -50,6 +51,7 @@ fun main(argv: Array<String>) {
             "--backups" -> backups = File(argv[++i])   // where save backups go (tests: a scratch folder)
             "--state" -> state = File(argv[++i])
             "--type" -> type = argv[++i]
+            "--no-games" -> alone = true               // as if no game runs (tests: a scratch game and home folder)
             "--smoke" -> smoke = argv[++i].toDouble()   // hidden window, real loop, quit after N s
             else -> { System.err.println("unknown arg: ${argv[i]}"); exitProcess(2) }
         }
@@ -60,6 +62,7 @@ fun main(argv: Array<String>) {
     val model = Model(game ?: Model.findGameDir(), offline, state) { glfwPostEmptyEvent() }
     model.worktrees.readOnly = shot != null
     model.testBackups = backups
+    if (alone) model.testGames = emptyList()
     model.start()
     if (shot == null && smoke == 0.0) Thread({ runCatching {
         val jar = File(org.lwjgl.Version::class.java.protectionDomain.codeSource.location.toURI())
@@ -84,6 +87,8 @@ fun main(argv: Array<String>) {
     glfwGetVideoMode(glfwGetPrimaryMonitor())?.let { model.display = "${it.width()}x${it.height()} @ ${it.refreshRate()} Hz" }
     if (shot != null) model.linksDry = true
     model.clipboard = if (shot != null) { s -> println("clipboard:\n$s") } else { s -> glfwSetClipboardString(win, s) }
+
+    if (shot == null) model.pasted = { glfwGetClipboardString(win) ?: "" }
 
     val gfx = Gfx()
     gfx.init()
@@ -139,6 +144,7 @@ fun main(argv: Array<String>) {
             if (clicks.isNotEmpty() && f == lastClick + 4) mouse?.let { ui.mx = it.first; ui.my = it.second }   // --mouse = where the pointer goes after the clicks
             if (f == lastClick + 6) ui.typed.append(type)
             if (f == lastClick + 10) while (model.verifying) Thread.sleep(20)   // let a clicked Verify finish
+            if (f > 90) while (model.menu.busy) Thread.sleep(5)
             render(fbW, fbH, scale, time, 1f / 60f); time += 1f / 60f
             if (f % 5 == 0) Thread.sleep(25)          // what workers read (mods, sizes) arrives
         }

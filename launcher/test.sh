@@ -11,4 +11,6 @@ rm -rf "$out/test"; mkdir -p "$out/test"
 "$KOTLINC" -jvm-target 17 -no-reflect -nowarn -cp "$out/pzopt-launcher.jar:$out/lwjgl-api" -d "$out/test" "$here"/test/*.kt
 java="$PZ_DIR/jre64/bin/java"
 [[ -x $java ]] || java="$PZ_DIR/projectzomboid/jre64/bin/java"   # pz-env.sh does not know Build 41's folder
+game=${PZ_MENU_GAME:-${java%/jre64/bin/java}}      # a game with PZ Optimization in it; only read
+"$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.MenuTestKt "$game" "$here/src"
 for t in WorktreesTestKt ModsTestKt ActionsTestKt; do "$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.$t; done
