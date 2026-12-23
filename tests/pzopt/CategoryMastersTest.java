@@ -30,7 +30,7 @@ public class CategoryMastersTest {
          "luaZombieMaxGapMs", "luaZombieLodNear", "luaZombieLodHz1", "luaZombieLodHz2", "luaZombieWriters", "luaZombieTimeComp",
          "luaZombieCaptureDue", "luaZombieCheapUs",
          "macGlTimerQueries", "chunkGridFollowView", "treeRebakeLingerMs", "treeCutawayReachPx", "treeBakeMaxChunksPerSec",
-         "treeBakeDirect", "glassTilesPerFrame", "floorDecalsPerFrame", "translucentGridsPerFrame", "translucentLightsPerFrame", "bakeFrameBudget",
+         "treeBakeDirect", "glassTilesPerFrame", "floorDecalsPerFrame", "translucentGridsPerFrame", "fogTilesPerFrame", "translucentLightsPerFrame", "bakeFrameBudget",
          "rebakeMaxFrames", "zoomEase", "zoomRebakeBudget", "zoomPlaceholder", "zoomFrameMs", "bloodSettleSec", "bloodAppendPlants",
          "bloodAppendVegetation", "persistentVboFrameSync", "lightingFlush", "lightingRebakeBudget", "lightingRebakeMaxFrames",
          "lightingStrongDelta", "lightingStrongBudget", "lightingStrongFrameMs", "lightingGlobalDeltaPct", "fogScalePct",

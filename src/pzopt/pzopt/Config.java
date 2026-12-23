@@ -116,6 +116,10 @@ import java.util.Properties;
  *                            multi-square sprite grid (picnic tables, large metal shelves, rugs) stay per frame as in
  *                            stock; baked, the ground showed through them in wedges along the seams between their pieces
  *                            (default true; 2026-10-25)
+ *   fogTilesPerFrame true/false  with translucentTilesInChunkTexture, every Translucent tile stays per frame while the
+ *                            weather's fog is drawn (pzopt.FogTiles), as in stock; baked, utility poles and wires wrote
+ *                            their own depth and stood black and sharp in fog that hides them in the game (default true;
+ *                            2026-12-23)
  *   translucentLightsPerFrame true/false  with translucentTilesInChunkTexture, Translucent light fixtures that have a lit
  *                            sprite (HasLightOnSprite: ceiling lights, lamps, lamp posts) stay per frame as in stock
  *                            (default true). Baked, the lit sprite is drawn by the animated-attachments pass pulled
@@ -614,6 +618,7 @@ public final class Config {
    public static final boolean FLOOR_DECALS_DRY = bool("floorDecalsDry", false); // floorDecalsPerFrame only while the game draws puddles: in dry weather the floor decals bake (pzopt.FloorDecals.weather, 2026-12-11, off until a run measured it)
    public static final boolean DEV_BAKE_SIG = bool("devBakeSig", false); // dev: per chunk bake, dirty squares by kind of light change and how much of the draw list differs from the texture's previous bake (pzopt.BakeSig)
    public static final boolean TRANSLUCENT_GRIDS_PER_FRAME = bool("translucentGridsPerFrame", true); // Translucent pieces of a multi-square sprite grid stay per frame: baked, the ground showed through picnic tables / shelves / rugs along their seams (2026-10-25)
+   public static final boolean FOG_TILES_PER_FRAME = bool("fogTilesPerFrame", true); // Translucent tiles stay per frame while there is fog: baked, poles and wires wrote their depth and the fog left them black and sharp (pzopt.FogTiles, 2026-12-23)
    public static final boolean TRANSLUCENT_LIGHTS_PER_FRAME = bool("translucentLightsPerFrame", true); // translucent light fixtures with a lit sprite stay per frame (gas canopy lights through the roof, 2026-09-28)
    public static final float CURTAIN_DEPTH_NUDGE = Math.max(0, integer("curtainDepthNudgePct", 5)) / 100.0F; // tiles; issue #4
    public static final int BAKE_BUDGET = integer("bakeBudget", 8);

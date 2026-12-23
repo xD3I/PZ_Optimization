@@ -11514,3 +11514,21 @@ beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribut
   - `AnimatedModel.DrawCharSingular`: those patches bound before the mesh draw, taken off after it.
   - `Model` (the four draw paths): `LiquidBody.bind` / `unbind` beside `EntityShadow`'s.
   - `ShaderUnit`: `LiquidBody.patchShader` round `EntityShadow.patchShader` (basicEffect, animalEffect, the horde batch's copies).
+
+## Translucent tiles in fog (2026-12-23, key `fogTilesPerFrame`, on)
+
+- **Report** (Discord, splashyax): "I turned off everything and where did my rain puddles go", a road in rain and fog. The puddles were the
+  game's (pinned at the same level, stock, the default settings and every enhancement switched off live draw the same ones, and they grow
+  as in stock); what the picture shows that the game does not is power lines standing black and sharp over the fog.
+- **Cause**: `translucentTilesInChunkTexture`. The game draws Translucent tiles per frame with depth writes off, so the fog's rows are tested
+  against the ground far behind a pole and cover it. A baked tile writes its own depth and the rows behind it are rejected. `fogPass=false`
+  changed nothing; `translucentTilesInChunkTexture=false` alone gave the stock picture.
+- **Edit** (`FBORenderCell`): `pzoptPerFrameTranslucentTile` answers true for every Translucent tile while `pzopt.FogTiles.perFrame()`; beside
+  the floor decals' weather check, `FogTiles.weather(playerIndex)` marks the player's chunk textures for a redraw when the fog comes (base
+  alpha from 0.02) or has gone (0.005 and below). The legacy fog (quality 2) has no depth and does not count.
+- **Runs** (flip, start 8116,11200, `weather=rain fog=0.5 puddles=0.7`): `r2-stock-fog` (stock), `r2-def-fog` (before), `b1-tl` / `b1-world` /
+  `b1-weather` (bisection), `fx-fog` (the fix), `fx-clear` / `r2-stock-clear` (no fog). Contrast over the pole and wires: stock 8.9, before 25.3,
+  the fix 9.1; without fog 13.9 stock, 13.6 the fix, and the tiles never leave the bake.
+- **Cost**, only while there is fog: walking at max zoom, uncapped, GPU-bound on the flip, key off 152.6 / 141.9 fps, on 136.3 / 137.2
+  (mean -7 %, two runs each, the off pair 7 % apart); p99 9.9 / 11.4 -> 11.0 / 12.7 ms, render thread 27 -> 36 % of a core (runs `fxc-*`).
+- Not run in the game: the fog going away mid-session (only `FogTilesTest`).

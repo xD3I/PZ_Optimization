@@ -444,6 +444,7 @@ public final class FBORenderCell {
          }
 
          if (pzopt.FloorDecals.weather(playerIndex)) this.pzoptRedrawAll(playerIndex); // pzopt: floorDecalsDry, the puddles came or dried up
+         if (pzopt.FogTiles.weather(playerIndex)) this.pzoptRedrawAll(playerIndex); // pzopt: fogTilesPerFrame, the fog came or went
          int puddlesValue1 = (int)Math.ceil(IsoPuddles.getInstance().getPuddlesSizeFinalValue() * 500.0F);
          int wetGround1 = (int)Math.ceil(IsoPuddles.getInstance().getWetGroundFinalValue() * 500.0F);
          if (PerformanceSettings.puddlesQuality == 2
@@ -4611,7 +4612,8 @@ public final class FBORenderCell {
     * z-fought with it in bands; stock draws it after the puddles (2026-10-05). Pieces of a multi-square sprite grid stay per
     * frame with translucentGridsPerFrame: baked, the ground showed through picnic tables (camping_01_8..11, 2 x 2 squares),
     * large metal shelves and rugs in wedges along the seams between their pieces; stock draws them in the translucent pass
-    * with LEQUAL and no depth writes (Discord "Broken textures for picnic tables", 2026-10-25).
+    * with LEQUAL and no depth writes (Discord "Broken textures for picnic tables", 2026-10-25). All of them stay per frame
+    * while there is fog (fogTilesPerFrame, pzopt.FogTiles): the fog is tested against the depth a baked tile wrote (2026-12-23).
     */
    private static boolean pzoptMultiSquareGrid(IsoSprite sprite) {
       zombie.iso.sprite.IsoSpriteGrid grid = sprite.getSpriteGrid();
@@ -4628,6 +4630,9 @@ public final class FBORenderCell {
       }
       if (!(pzopt.Config.TRANSLUCENT_TILES_IN_CHUNK_TEXTURE && pzopt.Overrides.enabled())) {
          return true;
+      }
+      if (pzopt.FogTiles.perFrame()) {
+         return true; // fogTilesPerFrame: baked poles and wires stood black and sharp in the fog (2026-12-23)
       }
       if (pzopt.Config.GLASS_TILES_PER_FRAME && pzopt.GlassTiles.isGlass(sprite)) {
          return true; // glassTilesPerFrame: baked glass hid the characters behind it (2026-10-01)
