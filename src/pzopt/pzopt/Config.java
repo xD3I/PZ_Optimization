@@ -2440,7 +2440,7 @@ public final class Config {
    public static volatile int LIQUID_FILM; // liquidFilm=stain|film|pipes|lbm: how it moves on floors and walls
    public static volatile int LIQUID_SURFACE; // liquidSurface=sprites|surface|metaballs|march (march: mpm only)
    public static final boolean DEV_LIQUID_PASSES = bool("devLiquidPasses", false); // dev: a GPU section (gpuSections=true) for each pass of the liquid, named by the pass before it
-   public static volatile int LIQUID_AMOUNT_PCT, LIQUID_WIND_PCT, LIQUID_SPACING_MM, LIQUID_DRY_S, LIQUID_WASH_PCT, LIQUID_SURFACE_SCALE;
+   public static volatile int LIQUID_AMOUNT_PCT, LIQUID_DISTANCE_PCT, LIQUID_WIND_PCT, LIQUID_SPACING_MM, LIQUID_DRY_S, LIQUID_WASH_PCT, LIQUID_SURFACE_SCALE;
    public static volatile int LIQUID_RAIN; // liquidRain=off|drops|splash|full: rain that falls in the world (pzopt.LiquidRainGlsl), crowns where it lands, runoff from the roofs
    public static volatile boolean LIQUID_STREAMS; // liquidStreams: with liquidGround, streets fall to their kerbs and to the south, the water and the blood on them run to the drains (pzopt.LiquidStreets)
    public static volatile boolean LIQUID_GROUND; // liquidGround: puddles are a shallow-water simulation (pzopt.LiquidGroundGlsl)
@@ -3362,6 +3362,7 @@ public final class Config {
       LIQUID_SURFACE = Math.max(0, java.util.List.of("sprites", "surface", "metaballs", "march", "aniso").indexOf(string("liquidSurface", "aniso").trim().toLowerCase(java.util.Locale.ROOT)));
       LIQUID_WIND_PCT = Math.max(0, Math.min(300, integer("liquidWindPct", 100)));
       LIQUID_AMOUNT_PCT = Math.max(10, Math.min(800, integer("liquidBloodPct", 100))); // 200 = the first releases' 100 (key liquidAmountPct; UserOptions.renamed)
+      LIQUID_DISTANCE_PCT = Math.max(10, Math.min(200, integer("liquidDistancePct", 100))); // how far from the wound blood lands, of what the blow gives it (LiquidSource.slower)
       LIQUID_SPACING_MM = Math.max(8, Math.min(40, integer("liquidSpacingMm", 10)));
       LIQUID_DRY_S = Math.max(5, integer("liquidDrySeconds", 120));
       LIQUID_WASH_PCT = Math.max(0, Math.min(1000, integer("liquidWashPct", 100)));

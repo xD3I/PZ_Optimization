@@ -36,11 +36,14 @@ final class LiquidGlsl {
          vec2 q = gustPlace(uAnchor.xy, p.xy) * 0.9; float n = textureLod(gusts, (q + uWind.w * vec2(1.3, -0.7)) / 32.0, 0.0).r - 0.5, m = textureLod(gusts, (q + vec2(11.3, 7.7) + p.z - uWind.w * vec2(0.9, 1.1)) / 32.0, 0.0).r - 0.5;
          return vec3(uWind.xy + vec2(-uWind.y, uWind.x) * n * 0.6, U * m * 0.35) * s;
       }
-      // what the air does to a drop of radius r in dt; open: 1 on its own, 0 inside the liquid
+      // What the air does to a drop of radius r in dt; open: 1 on its own, 0 inside the liquid. The wind takes it along harder than still air
+      // holds it back (uWind.z), towards the wind's own speed and never past it.
       vec3 blow(vec3 p, vec3 v, float r, float dt, float open) {
-         vec3 w = windAt(p); float k = 0.0004 / max(r, 0.002) * length(v - w) * dt * open;
-         return v / (1.0 + k) + w * (1.0 - 1.0 / (1.0 + k * uWind.z));
+         vec3 w = windAt(p), d = v - w; float s = length(d), k = 0.0004 / max(r, 0.002) * s * dt * open;
+         return w + d / (1.0 + k * mix(1.0, uWind.z, min(1.0, length(w) / max(s, 1e-3))));
       }
+      // liquidDistancePct: blood that is to land nearer also flies as heavier drops, which the air moves less
+      float airy(float kind) { return mod(kind, 2.0) < 0.5 ? uKern.w : 1.0; }
       """;
 
    /**
@@ -63,7 +66,7 @@ final class LiquidGlsl {
       uniform ivec4 uAnchor;   // the anchor square x, y; particles; step index
       uniform vec4 uStep;      // dt, time, gravity, particle spacing
       uniform vec4 uFluid;     // blood viscosity, water viscosity, blood tension, water tension
-      uniform vec4 uKern;      // support h, 1 / rest density, stiffness, -
+      uniform vec4 uKern;      // support h, 1 / rest density, stiffness, how much of the air blood feels (airy)
       const uint FLOOR = 1u, WALLN = 2u, WALLW = 4u, OPENN = 8u, OPENW = 16u, SOLID = 32u, SKY = 64u, VALID = 128u, PLANT = 67108864u, SNOW = 268435456u, BUSH = 4194304u;
       uint cellAt(ivec2 c, int l) { ivec2 a = c + uAnchor.xy; return W[(a.x & 63) | ((a.y & 63) << 6) | ((l & 7) << 12)]; }
       // The door or window on a square (behind the squares' own words): its skin 10 bits, GLASS a whole pane, ALT it stands open or
@@ -284,7 +287,7 @@ final class LiquidGlsl {
             P[i] = vec4(p.xyz, p.w); X[i] = x;
             return;
          }
-         v.xyz = blow(p.xyz, v.xyz, x.x, dt, 1.0);  // 0.5 rho_air Cd A / m of a liquid ball: 3/8 * 0.0012 * 0.5 / r
+         v.xyz = blow(p.xyz, v.xyz, x.x, dt, airy(v.w));  // 0.5 rho_air Cd A / m of a liquid ball: 3/8 * 0.0012 * 0.5 / r
          v.z -= uStep.z * dt;
          p.xyz += v.xyz * dt;
          vec3 v0 = v.xyz;
@@ -471,7 +474,7 @@ final class LiquidGlsl {
       void main() {
          uint i = gl_GlobalInvocationID.x;
          if (i >= uint(uAnchor.z) || P[i].w <= 0.0 || V[i].w > 1.5 || X[i].y > 0.0) return;
-         V[i].xyz = blow(P[i].xyz, V[i].xyz, X[i].x, uStep.x, 0.5); V[i].z -= uStep.z * uStep.x;
+         V[i].xyz = blow(P[i].xyz, V[i].xyz, X[i].x, uStep.x, 0.5 * airy(V[i].w)); V[i].z -= uStep.z * uStep.x;
          P[i].w -= uStep.x;
       }
       """;
@@ -619,7 +622,7 @@ final class LiquidGlsl {
          vec3 g = (P[i].xyz - uGrid0.xyz) * inv;
          if (!inGrid(g)) {
             if (uPass == 3) {  // outside the grid: free flight
-               vec3 p0 = P[i].xyz, p = p0, v = blow(p0, V[i].xyz, X[i].x, dt, 1.0); v.z -= uStep.z * dt; p += v * dt;
+               vec3 p0 = P[i].xyz, p = p0, v = blow(p0, V[i].xyz, X[i].x, dt, airy(V[i].w)); v.z -= uStep.z * dt; p += v * dt;
                int hit = collide(p0, p, v, 0.01, 0.0, 0.8);
                P[i] = vec4(p, P[i].w - dt); V[i].xyz = v; if (hit != 0) { X[i].y = dt; X[i].w = float(hit); }
                A[i * 3u] = A[i * 3u + 1u] = A[i * 3u + 2u] = vec4(0.0);
@@ -659,7 +662,7 @@ final class LiquidGlsl {
                vec3 gv = vec3(G[k], G[k + 1], G[k + 2]) / FX * ww;
                v += gv; B += outerProduct(gv, (vec3(o) - fx) * dx);
             }
-            B *= 4.0 * inv * inv; v = blow(P[i].xyz, v, X[i].x, dt, 1.0 - smoothstep(0.3, 1.2, X[i].w));
+            B *= 4.0 * inv * inv; v = blow(P[i].xyz, v, X[i].x, dt, airy(V[i].w) * (1.0 - smoothstep(0.3, 1.2, X[i].w)));
             vec3 p0 = P[i].xyz, p = p0 + v * dt; vec4 x = X[i];
             vec3 v0 = V[i].xyz; int hit = collide(p0, p, v, 0.75 * uGrid0.w, 0.0, 0.99);
             float rel = x.w;
@@ -754,7 +757,7 @@ final class LiquidGlsl {
                v = mix(pic, v + dl, blend); rel = float(G[idx(ivec3(g)) * 8 + 6]) / 6.0;
                if (blend > 0.0 && rel < 0.2) v = V[i].xyz + dl;
             } else { v.z -= uStep.z * dt; for (int a = 0; a < 3; a++) A[i * 3u + uint(a)] = vec4(0.0); }
-            v = blow(p0, v, x.x, dt, 1.0 - smoothstep(0.3, 1.2, rel)); p += v * dt;
+            v = blow(p0, v, x.x, dt, airy(V[i].w) * (1.0 - smoothstep(0.3, 1.2, rel))); p += v * dt;
             vec3 v0 = V[i].xyz; int hit = collide(p0, p, v, 0.75 * uGrid0.w, 0.0, 0.985);
             if (hit != 0) {
                float slow = 1.0 - smoothstep(0.3, 2.0, length(v)), alone = 1.0 - smoothstep(0.25, 0.8, rel), c = fract(x.z * 7.31) * 0.6 + 0.7;

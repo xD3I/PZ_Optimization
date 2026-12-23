@@ -70,6 +70,7 @@ final class LiquidGpu {
       float viscosity = 0.10F, waterViscosity = 0.015F, tension = 1F, waterTension = 1F;
       float absorb = 0.35F, splash = 0.5F, scale = 0.12F, relief = 5F;
       int substepHz = 120;        // the solvers' step
+      float reach = 1F;           // how far blood flies, of what the blow gives it (LiquidSource.reach)
       int shiftX, shiftY;         // squares the particles move by: the anchor changed
       // drawing
       int rainDrops, crown, rainZ;
@@ -421,7 +422,7 @@ final class LiquidGpu {
       i4("uAnchor", q.anchorX, q.anchorY, parts, stepIndex);
       u4("uStep", dt, (float)(q.time % 1000.0), Air.GRAVITY, q.spacing);
       u4("uFluid", q.viscosity, q.waterViscosity, q.tension, q.waterTension);
-      u4("uKern", h(q), 1F / rest, q.solver == MPM ? 14F : 9F, 0F);
+      u4("uKern", h(q), 1F / rest, q.solver == MPM ? 14F : 9F, (float)Math.sqrt(q.reach));
       int c = loc("uCarN");
       if (c >= 0) {
          GL20.glUniform1i(c, q.cars);
@@ -1922,6 +1923,18 @@ final class LiquidGpu {
          System.out.println(b);
       }
       return new int[] {alive, bad, c.get(0), c.get(3)};
+   }
+
+   /** Every particle's place + life left, velocity + kind, radius + contact (the lab's measurements): a stall. Returns how many of the ring were ever used. */
+   static int particles(FloatBuffer p, FloatBuffer v, FloatBuffer x) {
+      int[] b = {bP, bV, bX};
+      FloatBuffer[] f = {p, v, x};
+      for (int i = 0; i < 3; i++) {
+         f[i].clear().limit(top * 4);
+         GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, b[i]);
+         GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, f[i]);
+      }
+      return top;
    }
 
    /** Blood and stain on all pages, in millilitres (mm x square metres): what the tests check for losses. */

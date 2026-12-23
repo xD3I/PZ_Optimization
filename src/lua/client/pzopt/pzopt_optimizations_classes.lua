@@ -1148,6 +1148,7 @@ PzoptOptionClasses = {
     liquidBlood = { "pzopt.Liquid", "pzopt.LiquidBody", "pzopt.LiquidGpu", "pzopt.LiquidRig", "pzopt.LiquidWatersRig" },
     liquidBloodPct = { "pzopt.Liquid" },
     liquidBodies = { "pzopt.LiquidBody", "pzopt.PvpRig" },
+    liquidDistancePct = { "pzopt.Liquid", "pzopt.LiquidBody", "pzopt.LiquidRig" },
     liquidDrySeconds = { "pzopt.Liquid", "pzopt.LiquidBody", "pzopt.LiquidBodySave", "pzopt.LiquidWash" },
     liquidFilm = { "pzopt.Liquid", "pzopt.LiquidGpu", "pzopt.LiquidRig" },
     liquidGround = { "pzopt.Liquid", "pzopt.LiquidGpu", "pzopt.LiquidRig", "pzopt.LiquidRivers", "pzopt.LiquidWatersRig" },

@@ -9,14 +9,14 @@ import org.lwjgl.opengl.*;
 
 /**
  * pzopt.LiquidGpu without the game: a made-up room (a tiled floor, a north and a west wall, a counter) in a hidden window.
- *    java -cp build/lab:<jar> pzopt.LiquidLab <out prefix> solver=pbf film=film surface=surface scene=hit|pour|wall|rain|corpse
+ *    java -cp build/lab:<jar> pzopt.LiquidLab <out prefix> solver=pbf film=film surface=surface scene=hit|pour|wall|rain|corpse|reach
  *       [size=900] [zoom=0.5] [t=0.1,0.3,1,3] [fps=60] [video=1] [time=1]
  */
 public final class LiquidLab {
    static int W = 1000, H = 800;
    static float zoom = 0.5F;
    static float shower = -1F, stop = 1e9F, atX = 0F, atY = 4F, pourX = -1.5F, pourY = -2F, pourT = 1e9F;
-   static boolean drains = true;
+   static boolean drains = true, strike = false;
 
    /** scene=street: a street to the south, eight squares wide (x -4 .. 3), a grate at its west and one at its east kerb, a street from west to east across it (y 12 .. 19), pavements two squares wide, grass. */
    static int tiles(int x, int y) {
@@ -45,6 +45,9 @@ public final class LiquidLab {
             case "fps" -> fps = Integer.parseInt(k[1]);
             case "video" -> video = true;
             case "time" -> timing = true;
+            case "blow" -> LiquidLabReach.blow = k[1]; // scene=reach: which blows (LiquidLabReach)
+            case "distance" -> LiquidLabReach.reach = q.reach = Float.parseFloat(k[1]); // liquidDistancePct / 100
+            case "blows" -> LiquidLabReach.blows = Integer.parseInt(k[1]);
             case "much" -> much = Float.parseFloat(k[1]); // liquidBloodPct / 200
             case "reload" -> reload = Float.parseFloat(k[1]);
             case "dev" -> dev = Integer.parseInt(k[1]);
@@ -53,6 +56,7 @@ public final class LiquidLab {
             case "stop" -> stop = Float.parseFloat(k[1]);
             case "at" -> { String[] s = k[1].split(","); atX = Float.parseFloat(s[0]); atY = Float.parseFloat(s[1]); } // street: the middle of the picture
             case "pour" -> { String[] s = k[1].split(","); pourX = Float.parseFloat(s[0]); pourY = Float.parseFloat(s[1]); pourT = Float.parseFloat(s[2]); } // street: a jet of blood there, at that second
+            case "strike" -> strike = true; // street: a blow with a bat or a katana at pour's place, to the right in the picture
             case "closed" -> LiquidGpu.groundFill = 0F; // nothing comes or goes: the volumes have to stay
             case "drains" -> drains = !k[1].equals("0");
             case "wind" -> { float u = Float.parseFloat(k[1]); q.windX = 0.9F * u; q.windY = -0.43F * u; q.gust[2] = -(1.5F + 0.5F * Math.abs(u)) / 8F; q.gust[3] = q.gust[2] * 0.35F; }
@@ -118,7 +122,8 @@ public final class LiquidLab {
          world[32768 + (m[1] + q.anchorX & 63 | (m[2] + q.anchorY & 63) << 6)] = m[0] | m[3];
       }
       LiquidGpu.Skin box = new LiquidGpu.Skin(); box.layer = 1; box.rawTex = counter(); q.skins.add(box);
-      LiquidSource src = new LiquidSource(); int frames = (int)Math.ceil(shots[shots.length - 1] * fps) + 1, next = 0; double t = 0;
+      if (scene.equals("reach")) { LiquidLabReach.run(q, fps, much); GLFW.glfwTerminate(); System.exit(0); }
+      LiquidSource src = new LiquidSource(); src.reach = q.reach; int frames = (int)Math.ceil(shots[shots.length - 1] * fps) + 1, next = 0; double t = 0;
       int[] qr = new int[4]; GL15.glGenQueries(qr); long[] sum = new long[3]; int nq = 0; BufferedImage strip = new BufferedImage(W * shots.length, H, 1); int cx = 0;
       Process ff = null; LiquidKeep keep = null; java.nio.file.Path dir = null; boolean again = false; int after = 0;
       if (video) ff = new ProcessBuilder("ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", W + "x" + H, "-r", "" + fps, "-i", "-", "-c:v", "libx264", "-crf", "16", "-pix_fmt", "yuv420p", out + ".mp4").redirectError(ProcessBuilder.Redirect.INHERIT).start();
@@ -140,6 +145,7 @@ public final class LiquidLab {
          if (scene.equals("in") && f == 1) { src.jet(0, fl, q.spacing, 3.2F, 3.2F, 1.4F, 0.4F, 0.2F, -0.4F, 0.035F, 1.2F, 0F, 1F, 0.03F, 0.012F, 500F); src.wound(fl, q.spacing, 5.0F, 4.6F, 1.3F, -0.6F, -0.7F, 1F, 1.2F, much); }
          if (scene.equals("edge") && f == 1) src.jet(0, fl, q.spacing, 0.8F, 3.2F, 0.6F, 0F, 0F, -0.4F, 0.035F, 5F, 0F, 1F, 0.03F, 0.012F, 400F);
          if (street && t < pourT + 0.5F / fps && t >= pourT - 0.5F / fps) src.jet(0, fl, q.spacing, pourX, pourY, 0.9F, 0F, 0F, -0.5F, 0.04F, 3F, 0F, 1F, 0.03F, 0.012F, 700F * much);
+         if (street && strike && f == 1) for (int i = 0; i < 3; i++) src.wound(fl, q.spacing, pourX, pourY, 0.5F * 2.4494898F, 0.707F, -0.707F, 1.07F, i == 0 ? 1F : 0.35F, much);
          if (street) { gx = pourX; gy = pourY; }
          src.emit(q);
          q.gx = gx; q.gy = gy; q.gz = 0F;
