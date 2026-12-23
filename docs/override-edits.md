@@ -11670,4 +11670,6 @@ No game class changed: `PerformanceSettings.pzoptMenuWidest` (new method, for Lu
 option added, inserted or removed, and measured every name of the menu each time (N * N / 2 for N options). `MenuWidth` measures an option
 only when its table's write count (`KahluaTableImpl.pzoptWrites`) has moved, so the number is the game's at every call, also after a mod renamed,
 replaced or moved options; what it cannot read as the game does (a name that is a number, an option with a metatable) goes to the game's own function.
+The mod Tempo lays a `calcWidth` of its own over ours (same number, but a Lua walk over all options per call: 1.6 s at 4,000); its self-check calls ours,
+which then goes back on top, unless a third mod's wrapper is under or over Tempo's.
 `tests/pzopt/ContextMenuTest`: random menus over the game's own `ISContextMenu.lua`, both ways; rig: `--flag ctxmenu=` (`harness/CLAUDE.md`).

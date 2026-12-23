@@ -95,6 +95,10 @@ public class ContextMenuTest {
          }
          errors += game.split("error in ").length - 1;
       }
+      for (String where : new String[]{null, "under", "over"}) {
+         Object[] r = vm.run((LuaClosure)vm.env.rawget("OverUs"), where);
+         Check.check(r.length < 2 || r[1] == null, "another mod's calcWidth over ours, third mod " + where + ": " + (r.length < 2 ? "" : r[1]));
+      }
       // a big menu: every name measured once instead of N * N / 2 times, the same width
       LuaClosure fill = (LuaClosure)vm.env.rawget("Fill");
       StringBuilder times = new StringBuilder();

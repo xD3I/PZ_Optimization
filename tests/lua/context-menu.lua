@@ -185,6 +185,33 @@ function Fuzz(start, steps, fast)
 end
 
 -- n options, a submenu of five and ten options a "mod"; the caller counts the measurements
+-- A mod that lays its own calcWidth over the one in place and calls that for its first `checks` calls (as Tempo does): ours
+-- goes back on top, unless a third mod's wrapper is under or over it. Returns what is wrong, or nil.
+function OverUs(where)
+    local ours, snappy = PzoptContextMenu.fast, { checks = 0 }
+    ISContextMenu.calcWidth = ours
+    if where == "under" then ISContextMenu.calcWidth = function(self) return ours(self) + 7 end end
+    snappy._origCalcWidth = ISContextMenu.calcWidth
+    snappy._forwarder = function(self)
+        snappy.checks = snappy.checks + 1
+        return snappy._origCalcWidth(self)
+    end
+    ISContextMenu.calcWidth = snappy._forwarder
+    if where == "over" then ISContextMenu.calcWidth = function(self) return snappy._forwarder(self) + 7 end end
+    local top = ISContextMenu.calcWidth
+    Tempo = { MenuSnappy = snappy }
+    local menu = ISContextMenu.get(0, 10, 10)
+    for i = 1, 20 do menu:addOption("option " .. i, nil, nil) end
+    local width, after = menu.width, ISContextMenu.calcWidth
+    Tempo = nil
+    ISContextMenu.calcWidth = PzoptContextMenu.vanilla
+    local want = menu:calcWidth() + (where and 7 or 0)
+    if width ~= want then return "width " .. tostring(width) .. ", the game's " .. tostring(want) end
+    if where then return after ~= top and "a third mod's wrapper was taken out" or nil end
+    if after ~= ours then return "ours is not back on top" end
+    return snappy.checks ~= 1 and "the other one was called " .. snappy.checks .. " times" or nil
+end
+
 function Fill(n, fast)
     ISContextMenu.calcWidth = fast and PzoptContextMenu.fast or PzoptContextMenu.vanilla
     SINGLE, JoypadState.players, FONTOPTION = false, {}, "Medium"
