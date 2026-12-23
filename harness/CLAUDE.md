@@ -572,6 +572,14 @@ mode (the game does not even aim at a player in god mode). `PVP_SHOTS=4`, `PVP_K
 the run folder has `shooter-NN-{a,b,c}.png` / `victim-NN-*.png` (0.12, 0.5, 3 s after a hit) and `client2-console.txt`. The victim's
 rig stops with its death: the lethal hit is in the shooter's log and pictures only.
 
+Streams on streets (`liquidStreams`, 2026-12-23): `--flag "liquid_pour=x,y[,s[,litres]];..."` pours blood out at a place on the ground `s` seconds into
+the route, without the rest of `liquid_rig`; the log line `ground words` has the fall of the 13 squares round it (`pzopt.LiquidStreets.word`), the rain and
+the water's level, and the GPU sections carry `.streams` / `.still`, so `live_set=liquidStreams=false@S` compares both in one run (`liquid-cost.py`). A
+street with kerbs and grates: Muldraugh `start=10675,9391` (grates at x 10672, y 9366 / 9394 / 9419), its car park `10622,9280`, a road without kerbs
+`10590,9300`. Squares the player does not see have no liquid in the picture: `see_all=true`. Offline: `liquid-lab.sh <out> scene=street ground=24
+shower=0..1 [stop=S] [pour=x,y,s] [at=x,y] [closed=1 drains=0]` prints the litres and the blood in the water, depth and speed across the gutter
+(`closed`: nothing comes or goes, the streets' litres must stay); `liquid-lab-flip.sh` with `LAB_NAME=<own>` when several sessions use the laptop.
+
 ## Analysis scripts
 
 | Script | Reads | Gives |

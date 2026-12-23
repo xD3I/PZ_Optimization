@@ -29,6 +29,11 @@ final class LiquidGroundGlsl {
       return (gh(i, j) * (1F - f) + gh(i + 1, j) * f) * (1F - g) + (gh(i, j + 1) * (1F - f) + gh(i + 1, j + 1) * f) * g;
    }
 
+   /** The same on a street, which is that much smoother (LiquidStreets.rough): as large a puddle, less deep. */
+   static float depth(float level, float x, float y, float rough) {
+      return rough * depth(level, x, y);
+   }
+
    /** The water over a place at rest (mm), as BED's gbed has it; negative: dry. */
    static float depth(float level, float x, float y) {
       x = x % 4096F;
@@ -45,13 +50,25 @@ final class LiquidGroundGlsl {
       float gbed(vec2 w) { return 34.0 * gn(w * 0.23) + 16.0 * gn(w * 0.71 + 7.3) + 5.0 * gn(w * 2.3) + 1.2 * gn(w * 7.1); }
       """;
 
-   /** The ground under the window, once a new row of squares comes in: without the finest noise, and with it at the texel's middle. */
+   /** The words of the squares' ground by their number (after `layout(std430, binding = 3) readonly buffer B3 { uint W[]; }`). */
+   private static final String LAND = LiquidStreets.GLSL + """
+      uint land(ivec2 a) { return W[65536 + ((a.x & 63) | ((a.y & 63) << 6) | ((uWin.z & 7) << 12))]; }
+      """;
+
+   /** The ground under the window, once a new row of squares comes in: without the finest noise, and with it at the texel's middle; how rough it is there. */
    static final String BEDS = "#version 430\n" + """
-      layout(local_size_x = 8, local_size_y = 8) in; layout(rg32f, binding = 0) writeonly uniform image2D bd; uniform ivec4 uWin;
-      """ + BED + """
+      layout(local_size_x = 8, local_size_y = 8) in; layout(rgba32f, binding = 0) writeonly uniform image2D bd; uniform ivec4 uWin;
+      layout(std430, binding = 3) readonly buffer B3 { uint W[]; };
+      """ + BED + LAND + """
+      // a street is smoother, its gutters most of all; no step from one of its squares to the next (LiquidStreets.rough)
+      float roughAt(ivec2 a, vec2 f) {
+         uint g = land(a); if ((g & ROAD) == 0u) return 1.0; vec2 p = f - 0.5, q = abs(p); ivec2 d = ivec2(p.x < 0.0 ? -1 : 1, p.y < 0.0 ? -1 : 1); float sum = 0.0, all_ = 0.0;
+         for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); uint n = land(a + o * d); if ((n & ROAD) == 0u) continue; vec2 m = mix(1.0 - q, q, vec2(o)); sum += m.x * m.y * ROUGH[(n >> 19) & 3u]; all_ += m.x * m.y; }
+         return sum / all_;
+      }
       void main() {
          ivec2 t = ivec2(gl_GlobalInvocationID.xy), s = t / GR; ivec2 a = uWin.xy + ((s - (uWin.xy & 63)) & 63); vec2 w = vec2(a & 4095) + (vec2(t % GR) + 0.5) / float(GR);
-         float b = gbed(w); imageStore(bd, t, vec4(b - 1.2 * gn(w * 7.1), b, 0.0, 0.0));
+         float b = gbed(w), k = roughAt(a, w - vec2(a & 4095)); imageStore(bd, t, vec4((b - 1.2 * gn(w * 7.1)) * k, b * k, k, 0.0));
       }
       """;
 
@@ -80,34 +97,55 @@ final class LiquidGroundGlsl {
       layout(binding = 0) uniform sampler2D st; layout(binding = 1) uniform sampler2D fl; layout(binding = 2) uniform sampler2D bd;
       layout(std430, binding = 6) writeonly buffer B6 { uint WET[]; };  // the last step a square had water to draw
       uniform uint uStamp;
+      const float RUNOFF = 0.08;  // mm a second on a gutter's square in the heaviest rain
       layout(rgba16f, binding = 0) writeonly uniform image2D stOut; layout(rgba16f, binding = 1) writeonly uniform image2D flOut;
       uniform ivec4 uWin;     // the window's first square (absolute), floor level, pushes
       uniform ivec4 uAnchor;
-      uniform vec4 uGround;   // seconds, water level (mm on the bed's scale), filling a second, restart
-      """ + BED + LiquidGlsl.GUST + """
+      uniform vec4 uGround;   // seconds, water level (mm on the bed's scale), filling a second, rain
+      layout(r32ui, binding = 2) uniform uimage2D ink; uniform int uInk;  // blood the film gave up (LiquidFilmGlsl), 1 / 16777216 mm of this field; whether there may be some
+      """ + BED + LiquidGlsl.GUST + LAND + """
+      float dice(ivec2 p) { return gh(p + ivec2(int(uStamp & 1023u) * 53, int(uStamp & 511u) * 97)); }
+      // to a value a half float holds, up or down by chance: what a second of rain brings is less than one of its steps
+      float half_(float v, float r) { if (v < 1e-4) return v; float u = exp2(floor(log2(v)) - 10.0); return floor(v / u + r * 0.998) * u; }
       uint cell(ivec2 a) { return W[(a.x & 63) | ((a.y & 63) << 6) | ((uWin.z & 7) << 12)]; }
       bool open_(uint w) { return (w & 193u) == 193u; }  // known, floor, under the sky
       void main() {
          ivec2 t = ivec2(gl_GlobalInvocationID.xy), s = t / GR, w0 = uWin.xy & 63; ivec2 a = uWin.xy + ((s - w0) & 63); vec2 f = (vec2(t % GR) + 0.5) / float(GR);
          uint c = cell(a); vec4 S = texelFetch(st, t, 0); vec4 F = texelFetch(fl, t, 0); float dt = uGround.x;
-         if (ivec2(S.zw) != (a & 1023)) { S = vec4(0.0, 0.0, vec2(a & 1023)); F = vec4(0.0); if (open_(c)) S.x = max(0.0, uGround.y - texelFetch(bd, t, 0).y); }  // new here: as if it had always been
-         if (!open_(c)) { imageStore(stOut, t, vec4(0.0, 0.0, S.zw)); imageStore(flOut, t, vec4(0.0)); return; }
-         float bed = texelFetch(bd, t, 0).y; ivec2 D[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1)); float d = 1.0 / float(GR);
-         float dh = 0.0, db = 0.0, sum = 0.0, conc = S.x > 0.01 ? S.y / S.x : 0.0; float nh[4]; bool shut[4];
+         uint g = land(a); bool road = (g & ROAD) != 0u, gut = gutter(g); vec4 B = texelFetch(bd, t, 0); ivec2 id = (a & 1023) + ivec2(road ? 1024 : 0, 0);
+         if (ivec2(S.zw) != id) { S = vec4(0.0, 0.0, vec2(id)); F = vec4(0.0); if (open_(c)) S.x = max(0.0, uGround.y * B.z - B.y) + (gut ? 5.0 * uGround.w * (2.0 - uGround.w) : 0.0); }  // new here: as if it had always been
+         if (!open_(c) || (g & 4095u) != 0u) { imageStore(stOut, t, vec4(0.0, 0.0, S.zw)); imageStore(flOut, t, vec4(0.0)); return; }
+         float bed = B.y; ivec2 D[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1)); float d = 1.0 / float(GR);
+         float dh = 0.0, db = 0.0, sum = 0.0, conc = S.x > 0.01 ? S.y / S.x : 0.0; float nh[4]; bool shut[4], over[4]; vec2 sl = fallOf(g), fall4[4];
+         int sk = sinkOf(g); if (sk > 0 && sk < 5) { vec2 e = f - sinkAt(sk).xy; float r = length(e); sl = -e / max(r, 0.12) * 16.0 + vec2(-e.y, e.x) / max(r, 0.12) * 14.0 * exp(-r * r * 14.0); }  // into the grate, turning
          for (int k = 0; k < 4; k++) {
             ivec2 u = t + D[k], b = a + ivec2(floor((vec2(t % GR + D[k]) + 0.5) / float(GR))); u &= GN - 1; uint q = b == a ? c : cell(b);
             bool wall = b != a && (k == 0 ? (c & 4u) != 0u : k == 1 ? (q & 4u) != 0u : k == 2 ? (c & 2u) != 0u : (q & 2u) != 0u);
-            vec4 n = texelFetch(st, u, 0); shut[k] = wall || !open_(q) || ivec2(n.zw) != (b & 1023); nh[k] = shut[k] ? 0.0 : n.x + texelFetch(bd, u, 0).y;
+            uint gq = b == a ? g : land(b); vec4 n = texelFetch(st, u, 0); shut[k] = wall || !open_(q) || (ivec2(n.zw) & 1023) != (b & 1023); nh[k] = shut[k] ? 0.0 : n.x + texelFetch(bd, u, 0).y; fall4[k] = b == a ? sl : 0.5 * (sl + fallOf(gq));
+            // a kerb: down it goes what stands over the puddles' level, nothing goes up. A river or pond takes what comes.
+            bool kerb = b != a && ((gq & ROAD) != 0u) != road && (k == 0 ? (g & KERBW) != 0u : k == 1 ? (gq & KERBW) != 0u : k == 2 ? (g & KERBN) != 0u : (gq & KERBN) != 0u); over[k] = kerb && !shut[k];
+            if ((gq & 4095u) != 0u && !wall) { shut[k] = false; nh[k] = bed - 40.0; dh -= F[k]; db -= F[k] * conc; continue; }
             if (!shut[k]) { float in_ = texelFetch(fl, u, 0)[k ^ 1]; dh += in_; db += n.x > 0.01 ? in_ * n.y / n.x : 0.0; }
             dh -= shut[k] ? 0.0 : F[k]; db -= shut[k] ? 0.0 : F[k] * conc;
          }
          float h = max(S.x + dh, 0.0), blood = clamp(S.y + db, 0.0, h);
-         float want = max(0.0, uGround.y - bed); float back = (want - h) * min(1.0, uGround.z * dt); h += back; if (back < 0.0) blood *= h / max(h - back, 1e-3); blood *= 1.0 - 0.01 * dt;
+         float want = max(0.0, uGround.y * B.z - bed), rate = uGround.z, rain = uGround.w;
+         if (road) rate *= want > h ? min(1.0, 2.0 * rain) : (gut ? 2.0 * smoothstep(12.0, 40.0, h) : 0.0) + mix(0.3, gut ? 0.05 : 0.1, min(1.0, 8.0 * rain));  // (the slope drains it: only the rain fills it, little is lost on the way; a dead end does not fill up)
+         float back = (want - h) * min(1.0, rate * dt); h += back; if (back < 0.0) blood *= h / max(h - back, 1e-3); blood *= 1.0 - 0.01 * dt;
+         if (gut) h += rain * (2.0 - rain) * smoothstep(1.0, 6.0, uGround.y) * RUNOFF * dt;  // the rain of the lanes and the pavement
+         if (uInk != 0) { uint i = imageLoad(ink, t).x; if (i != 0u) { imageStore(ink, t, uvec4(0u)); float v = float(i) / 16777216.0; h += v; blood += v; } }
+         if (sk > 0) { float k = 1.0 - sinkIn(sk, f) * min(1.0, (sk < 5 ? 9.0 : 0.5) * dt); h *= k; blood *= k; }
+         if (road) { float r = dice(t); h = half_(h, r); blood = min(half_(blood, r), h); }
          float push = 0.0; vec2 r = vec2(a - uAnchor.xy) + f;
          for (int k = 0; k < uWin.w; k++) { vec4 p = I[k]; vec2 e = r - p.xy; if (p.z < 0.0) { blood = min(h, blood + p.w * dt * exp(-dot(e, e) / (p.z * p.z))); continue; } float q = dot(e, e) / (p.z * p.z); if (q < 6.0) push += p.w * (1.0 - q) * exp(-q); }  // away from the middle, up round it: the volume stays
          float eta = h + bed + push; vec2 wv = uWind.xy * gustAt(uAnchor.xy, r, 0.0); wv *= length(wv) * 0.06 / max(h, 3.0); float up[4] = float[4](-wv.x, wv.x, -wv.y, wv.y);  // the wind leans on it (mm a texel)
+         for (int k = 0; k < 4; k++) up[k] += dot(fall4[k], vec2(D[k])) * d;
+         // on a street the faster the harder it is held (Darcy-Weisbach): under twice the speed of its own waves it runs smoothly, over that it breaks into surges
+         float hold = road ? 1.0 / (1.0 + dt * 26.0 * length(vec2(F.y - F.x, F.w - F.z)) * 7.5 / max(h * h, 1.0)) : 1.0;
+         float brake = road ? 0.1 + 1.2 / max(h, 0.5) : 0.35 + 3.0 / max(h, 0.5);
          for (int k = 0; k < 4; k++) {
-            F[k] = shut[k] ? 0.0 : max(0.0, F[k] * exp(-dt * (0.35 + 3.0 / max(h, 0.5))) + dt * dt * 9.81 * (eta - nh[k] + up[k]) * min(h, 40.0) * 0.001 / (d * d)); sum += F[k];
+            if (over[k]) { if (road || h < want + 0.5) { F[k] = 0.0; continue; } nh[k] = bed + want; }
+            F[k] = shut[k] ? 0.0 : max(0.0, F[k] * exp(-dt * brake) + dt * dt * 9.81 * (eta - nh[k] + up[k]) * min(h, 40.0) * 0.001 / (d * d)) * hold; sum += F[k];
          }
          F *= sum > 1e-6 ? min(1.0, 0.8 * max(h * 0.99 - 0.02, 0.0) / sum) : 0.0;
          imageStore(stOut, t, vec4(h, blood, S.zw)); imageStore(flOut, t, F);
@@ -121,14 +159,42 @@ final class LiquidGroundGlsl {
       }
       """;
 
+   /** A grain that repeats every 128 texels, as slopes about 0.5: what running water is drawn with. */
+   static java.nio.ByteBuffer grain() {
+      final int n = 128;
+      float[] h = new float[n * n];
+      for (int o = 4, a = 8; o <= 32; o *= 2, a /= 2) {
+         for (int i = 0; i < n * n; i++) {
+            float x = (i % n) * o / (float)n, y = (i / n) * o / (float)n, f = x % 1F, g = y % 1F;
+            int p = (int)x, q = (int)y, p1 = (p + 1) % o, q1 = (q + 1) % o;
+            f = f * f * (3F - 2F * f);
+            g = g * g * (3F - 2F * g);
+            h[i] += a * ((gh(p + o * 71, q) * (1F - f) + gh(p1 + o * 71, q) * f) * (1F - g) + (gh(p + o * 71, q1) * (1F - f) + gh(p1 + o * 71, q1) * f) * g);
+         }
+      }
+      java.nio.ByteBuffer b = java.nio.ByteBuffer.allocateDirect(n * n * 2);
+      for (int i = 0; i < n * n; i++) {
+         int x = i % n, y = i / n;
+         for (int k = 0; k < 2; k++) {
+            float d = k == 0 ? h[y * n + (x + 1) % n] - h[y * n + (x + n - 1) % n] : h[(y + 1) % n * n + x] - h[(y + n - 1) % n * n + x];
+            b.put((byte)Math.max(0, Math.min(255, Math.round(127.5F + d * 40F))));
+         }
+      }
+      return b.flip();
+   }
+
    static final String DRAW_V = "#version 430\n" + LiquidDrawGlsl.VIEW + """
       layout(std430, binding = 3) readonly buffer B3 { uint W[]; };
       layout(std430, binding = 4) readonly buffer B4v { uint LGv[]; };
       layout(std430, binding = 6) readonly buffer B6 { uint WET[]; };
-      uniform ivec4 uAnchor; uniform ivec4 uWin; uniform uint uStamp; out vec2 vP; flat out float vLawn;
+      uniform ivec4 uAnchor; uniform ivec4 uWin; uniform uint uStamp; out vec2 vP; flat out float vLawn; flat out ivec2 vStreet; flat out vec2 vFall;
+      """ + LAND + """
       void main() {  // a quad a square, the open ones
          ivec2 q = uWin.xy + ivec2(gl_InstanceID & 63, gl_InstanceID >> 6); uint k = uint((q.x & 63) | ((q.y & 63) << 6) | ((uWin.z & 7) << 12)); vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
          gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vP = vec2(0.0); vLawn = (W[k] & 134217728u) != 0u ? 1.0 : 0.0; if ((W[k] & 193u) != 193u || (LGv[k] >> 24) < 26u || WET[k & 4095u] != uStamp) return;
+         // the sides along which a kerb or the water's edge of a street holds it (west, east, north, south); a street; its grate
+         uint g = land(q), e = land(q + ivec2(1, 0)), s = land(q + ivec2(0, 1)); bool rd = (g & ROAD) != 0u;
+         vStreet = ivec2(int((g & KERBW) != 0u) | int((e & KERBW) != 0u && ((e & ROAD) != 0u) != rd) << 1 | int((g & KERBN) != 0u) << 2 | int((s & KERBN) != 0u && ((s & ROAD) != 0u) != rd) << 3 | int(rd) << 4, sinkOf(g)); vFall = fallOf(g);
          vec3 p = vec3(vec2(q - uAnchor.xy) + c, float(uWin.z) * LEVEL); vP = p.xy; gl_Position = clip(toPx(p), toDepth(p, 0.03));
       }
       """;
@@ -138,7 +204,8 @@ final class LiquidGroundGlsl {
       return ssr ? DRAW_F.replaceFirst("#version 430\n", "#version 430 compatibility\n#define PZ_SSR_PPR\n#define MIRROR\n" + java.util.regex.Matcher.quoteReplacement(Ssr.WATER_GLSL.replace("vertColour", "vec4(1.0)")) + "\n") : DRAW_F;
    }
 
-   static final String DRAW_F = "#version 430\n" + LiquidDrawGlsl.VIEW + LiquidDrawGlsl.LIGHT + LiquidDrawGlsl.SHADE + BED + LiquidGlsl.GUST + """
+   static final String DRAW_F = "#version 430\n" + LiquidDrawGlsl.VIEW + LiquidDrawGlsl.LIGHT + LiquidDrawGlsl.SHADE + BED + LiquidGlsl.GUST + LiquidStreets.GLSL + """
+      layout(binding = 1) uniform sampler2D fl; layout(binding = 4) uniform sampler2D grain; flat in ivec2 vStreet; flat in vec2 vFall;
       layout(binding = 0) uniform sampler2D st; layout(binding = 2) uniform sampler2D bd; layout(binding = 3) uniform sampler2D rg; uniform ivec4 uWin; uniform vec4 uGround;  // time, rain, how far the wind has blown (squares, along x - y), dev view
       in vec2 vP; flat in float vLawn; layout(location = 0, index = 0) out vec4 oC; layout(location = 0, index = 1) out vec4 oT;
       // rings of the raindrops (RINGS): twice, the second turned and smaller
@@ -146,14 +213,27 @@ final class LiquidGroundGlsl {
          vec2 p = vec2(a & 7) + fract(vP), dx = dFdx(vP) * 0.25, dy = dFdy(vP) * 0.25; vec2 m = textureGrad(rg, vec2(p.y, -p.x) * 0.375 + 0.31, vec2(dx.y, -dx.x) * 1.5, vec2(dy.y, -dy.x) * 1.5).rg;
          return textureGrad(rg, p * 0.25, dx, dy).rg + vec2(-m.y, m.x);
       }
+      // streaks on running water: a grain carried along, two of them by turns so that neither is pulled out of shape, smeared the way it runs
+      vec2 streaks(vec2 w, vec2 v) {
+         float s = length(v); vec2 d = v / max(s, 1e-3) * 0.07, r = vec2(0.0), dx = dFdx(vP) * 1.3, dy = dFdy(vP) * 1.3;
+         const mat2 TURN = mat2(0.86, 0.51, -0.51, 0.86);  // (off the street's own direction, or the grain is seen to repeat along it)
+         for (int k = 0; k < 2; k++) { float c = uGround.x * 0.45 + float(k) * 0.5, p = fract(c), m = 1.0 - abs(2.0 * p - 1.0); m /= sqrt(m * m + (1.0 - m) * (1.0 - m)); vec2 q = w - v * (p - 0.5) * 2.2, at = vec2(0.37, 0.61) * mod(floor(c), 16.0) + float(k) * 0.29;
+            for (int i = -2; i < 3; i++) r += m * TURN * (textureGrad(grain, (q + d * float(i)) * TURN * 0.9 + at, dx * TURN, dy * TURN).rg - 0.5); }
+         return r * (0.3 + 1.7 * gn(w * vec2(0.83, 0.71) + 3.1)) * 0.75;  // (and here more, there less)
+      }
       void main() {
          ivec2 a = ivec2(floor(vP)) + uAnchor.xy; vec2 w = vec2(a & 4095) + fract(vP), x = (vec2(a & 63) + fract(vP)) * float(GR) - 0.5; ivec2 b = ivec2(floor(x)); vec2 f = x - vec2(b); vec4 s = vec4(0.0); vec2 e[2];
-         float h[4], ew = 0.0, es = 0.0, lo = 0.0; for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec4 c = texelFetch(st, (b + o) & (GN - 1), 0); vec2 m = mix(1.0 - f, f, vec2(o)); s += c * m.x * m.y; vec2 bb = texelFetch(bd, (b + o) & (GN - 1), 0).rg; lo += bb.x * m.x * m.y; h[k] = c.x + bb.y; float q = m.x * m.y * smoothstep(0.03, 0.3, c.x); ew += q; es += q * h[k]; }
+         float h[4], ew = 0.0, es = 0.0, lo = 0.0, ro = 0.0; vec2 run = vec2(0.0); bool street = (vStreet.x & 16) != 0; ivec2 s0 = (a & 63) * GR, s1 = s0 + GR - 1;
+         for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1), i = b + o;
+            if ((vStreet.x & 15) != 0) { if ((vStreet.x & 1) != 0) i.x = max(i.x, s0.x); if ((vStreet.x & 2) != 0) i.x = min(i.x, s1.x); if ((vStreet.x & 4) != 0) i.y = max(i.y, s0.y); if ((vStreet.x & 8) != 0) i.y = min(i.y, s1.y); }  // over a kerb it does not go
+            i &= GN - 1; vec4 c = texelFetch(st, i, 0); vec2 m = mix(1.0 - f, f, vec2(o)); s += c * m.x * m.y; vec4 bb = texelFetch(bd, i, 0); lo += bb.x * m.x * m.y; ro += bb.z * m.x * m.y; if (street) { vec4 q4 = texelFetch(fl, i, 0); run += vec2(q4.y - q4.x, q4.w - q4.z) / max(c.x, 1.0) * m.x * m.y; } h[k] = c.x + bb.y; float q = m.x * m.y * smoothstep(0.03, 0.3, c.x); ew += q; es += q * h[k]; }
          // the surface between the texels is flat, the ground under it is not: the shore follows the ground
-         float dep = ew < 0.02 ? 0.0 : min(es / ew - lo - 1.2 * gn(w * 7.1) + 0.2, s.x + 3.0); if (dep <= 0.02) discard;
+         float dep = ew < 0.02 ? 0.0 : min(es / ew - lo - 1.2 * ro * gn(w * 7.1) + 0.2, s.x + 3.0); if (dep <= 0.02) discard;
          float cov = smoothstep(0.0, 1.6, dep); vec2 sl = vec2(mix(h[1] - h[0], h[3] - h[2], f.y), mix(h[2] - h[0], h[3] - h[1], f.x)) * 0.008 * 5.0 * smoothstep(0.5, 3.0, s.x);
          sl += rings(a) * 0.16 * smoothstep(0.3, 2.0, dep); // ripples run downwind, and a gust draws a darker patch over the water as it draws a wave through the grass
          float gu = gustAt(uAnchor.xy, vP, 0.0), rough = 0.2 + length(uWind.xy) * gu * gu * 0.17; vec2 wd = vec2((w.x - w.y) * 3.1 - uGround.z * 2.2, (w.x + w.y) * 1.3 + uGround.x * 0.3); sl += (vec2(gn(wd), gn(wd * 0.83 + 31.7)) - 0.5) * 0.05 * rough;
+         if (street) { sl -= vFall * 0.005 * smoothstep(0.5, 3.0, s.x); run *= 7.5; float sp = length(run); if (sp > 0.03) sl += streaks(w, run * min(1.0, 1.2 / sp)) * smoothstep(0.03, 0.2, sp) * smoothstep(0.4, 2.5, dep); }
+         if (vStreet.y > 0 && vStreet.y < 5) { vec2 e = fract(vP) - sinkAt(vStreet.y).xy; float r = length(e); sl += e / max(r, 0.02) * (0.10 + 0.12 * sin(atan(e.y, e.x) * 2.0 - 14.0 * sqrt(r) + uGround.x * 7.0)) * exp(-r * r * 9.0) * smoothstep(0.2, 1.5, dep); }  // it turns as it goes down
          vec3 n = normalize(vec3(-sl, 1.0)); int l = uWin.z; vec4 li = lightAt(vP, l); float conc = clamp(s.y / max(s.x, 0.05), 0.0, 1.0);
          vec3 keep = mix(vec3(0.62, 0.63, 0.64), exp(-min(dep, 30.0) * vec3(0.012, 0.010, 0.012)) * vec3(0.52, 0.54, 0.56), smoothstep(0.5, 6.0, dep)) * bloodT(s.y * 1.1);
          vec3 c = li.rgb * vec3(0.20, 0.010, 0.009) * (1.0 - bloodT(s.y * 1.1).g) + gloss(n, li.rgb, 1.0, 0.10) * 1.25; 
