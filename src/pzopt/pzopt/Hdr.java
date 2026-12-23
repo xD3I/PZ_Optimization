@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.glfw.GLFW;
+import org.lwjgl.glfw.GLFWNativeEGL;
 import org.lwjgl.glfw.GLFWNativeWayland;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -357,8 +358,7 @@ public final class Hdr {
     * the NVIDIA module (iGPU only) it opened. False when the player asked for Wayland (zomboid.wayland=1) or X11 is absent.
     */
    public static boolean windowFailed() {
-      if (!wantsWayland() || "1".equals(System.getProperty("zomboid.wayland")) || GLFW.glfwGetPlatform() != GLFW.GLFW_PLATFORM_WAYLAND
-            || !GLFW.glfwPlatformSupported(GLFW.GLFW_PLATFORM_X11)) {
+      if (!wantsWayland() || !x11FallbackPossible()) {
          return false;
       }
       if (autoNote != null) {
@@ -368,6 +368,47 @@ public final class Hdr {
       windowFallback = "the Wayland FP16 window could not be created; X11 SDR window instead (hdr=" + Config.HDR + " hdrAuto=" + Config.HDR_AUTO + ")";
       Log.warn("hdr: " + windowFallback + "; re-initialising GLFW on X11");
       return true;
+   }
+
+   /** The Wayland HDR window exists and a context is current, but the back buffer is not FP16: Display replaces it with X11 SDR. */
+   private static boolean fallbackPending;
+
+   /** True once (clears the flag) when windowCreated found no FP16 back buffer and the caller must rebuild on X11 SDR. */
+   public static boolean fallbackToX11() {
+      if (!fallbackPending) {
+         return false;
+      }
+      fallbackPending = false;
+      return true;
+   }
+
+   /**
+    * Drops the Wayland EGL context from this thread before GLFW is re-initialised on X11. GLFW's own
+    * glfwMakeContextCurrent(NULL) fails on NVIDIA Wayland ("Failed to clear current context ... not a valid EGL
+    * display connection"), and the leftover current context makes the X11 GLXMakeCurrent fail with BadAccess.
+    * eglReleaseThread releases it; eglMakeCurrent(no context) is tried first (works on Mesa).
+    */
+   public static void clearEglCurrent() {
+      try {
+         org.lwjgl.system.SharedLibrary egl = org.lwjgl.system.APIUtil.apiCreateLibrary("libEGL.so.1");
+         long makeCurrent = egl.getFunctionAddress("eglMakeCurrent");
+         long dpy = GLFWNativeEGL.glfwGetEGLDisplay();
+         int ok = makeCurrent == 0L || dpy == 0L ? 0 : org.lwjgl.system.JNI.invokePPPPI(dpy, 0L, 0L, 0L, makeCurrent);
+         if (ok == 0) {
+            long releaseThread = egl.getFunctionAddress("eglReleaseThread");
+            if (releaseThread != 0L) {
+               org.lwjgl.system.JNI.invokeI(releaseThread);
+            }
+         }
+      } catch (Throwable t) {
+         Log.warn("hdr: egl clear failed: " + t);
+      }
+   }
+
+   /** The game's own X11 platform can take over when the user did not force Wayland (zomboid.wayland=1). */
+   private static boolean x11FallbackPossible() {
+      return !"1".equals(System.getProperty("zomboid.wayland")) && GLFW.glfwGetPlatform() == GLFW.GLFW_PLATFORM_WAYLAND
+            && GLFW.glfwPlatformSupported(GLFW.GLFW_PLATFORM_X11);
    }
 
    private static boolean devFailDone;
@@ -447,6 +488,12 @@ public final class Hdr {
          floatBackBuffer = type == GL11.GL_FLOAT && red >= 16;
          if (!floatBackBuffer) {
             state = "no FP16 back buffer (component type 0x" + Integer.toHexString(type) + ", red " + red + " bits)";
+            if (x11FallbackPossible()) {
+               fallbackPending = true;
+               windowFallback = "the Wayland HDR window has no FP16 back buffer; X11 SDR window instead (hdr=" + Config.HDR + " hdrAuto=" + Config.HDR_AUTO + ")";
+               Log.warn("hdr: " + state + "; " + windowFallback + "; re-initialising GLFW on X11");
+               return;
+            }
             Log.warn("hdr: " + state);
             return;
          }
