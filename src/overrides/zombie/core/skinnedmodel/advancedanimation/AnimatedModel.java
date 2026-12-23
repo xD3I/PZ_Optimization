@@ -143,6 +143,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
    private boolean showBip01;
    private ModelInstanceTextureCreator textureCreator;
    private int cullFace = 1028;
+   public int pzoptHairLevel; // pzopt: realHair, the hair's level of detail in this picture: 0 full (the UI), 1 lighter with cut edges (a kept picture), 2 the game's mesh
    private final AnimatedModel.StateInfo[] stateInfos = new AnimatedModel.StateInfo[3];
    private boolean ready;
    private static final ObjectPool<AnimatedModel.AnimatedModelInstanceRenderData> instDataPool = new ObjectPool(
@@ -586,6 +587,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          modelFileName = this.processModelFileName(modelFileName);
          ModelInstance inst = ModelManager.instance.newAdditionalModelInstance(modelFileName, textureName, null, this.modelInstance.animPlayer, null);
          if (inst != null) {
+            if (pzopt.RealHair.BOOT) inst.pzoptHair = pzopt.RealHair.style(modelFileName); // pzopt: realHair, portraits and dead bodies' pictures
             this.postProcessNewItemInstance(this.modelInstance, inst, tintColor);
          }
       }
@@ -869,6 +871,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
             pzoptData.transformToParent(pzoptParent); // pzopt
             return pzoptData; // pzopt
          }); // pzopt
+         if (pzopt.RealHair.BOOT) pzopt.RealHair.slot(stateInfo.instData, this.pzoptHairLevel, 0); // pzopt: realHair
       }
 
       stateInfo.modelInstance = this.modelInstance;
@@ -1083,6 +1086,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
 
                         GL11.glEnable(2884);
                         GL11.glCullFace(this.cullFace);
+                        if (instData.pzoptHair != null) GL11.glDisable(2884); // pzopt: realHair, a card has two sides
                         GL11.glEnable(2929);
                         GL11.glEnable(3008);
                         GL11.glDepthFunc(513);
@@ -1218,6 +1222,10 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
             );
          }
 
+         if (instData.pzoptHair != null) { // pzopt: realHair
+            effect.setTexture(pzopt.RealHair.texture(), "Texture", 0); // pzopt
+            pzopt.RealHair.bind(effect, this.pzoptHairLevel != 0); // pzopt
+         } // pzopt
          float targetDepth = inst.targetDepth;
          effect.setTargetDepth(targetDepth);
          effect.setDepthBias(inst.depthBias / 50.0F);
@@ -1241,7 +1249,12 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       }
 
       pzopt.LiquidBody.bindStill(effect); // pzopt: liquidBodies, a dead body's wet and blood
-      inst.model.mesh.Draw(effect);
+      if (instData.pzoptHair != null && effect != null) { // pzopt: realHair
+         instData.pzoptHair.Draw(effect); // pzopt
+         pzopt.RealHair.unbind(effect); // pzopt
+      } else { // pzopt
+         inst.model.mesh.Draw(effect);
+      } // pzopt
       pzopt.LiquidBody.unbind(effect); // pzopt: liquidBodies
       if (effect != null) {
          if (this.highResDepthMultiplier != 0.0F) {
@@ -1384,6 +1397,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
       public boolean ignoreLighting;
       public final ShaderPropertyBlock properties = new ShaderPropertyBlock();
       public AnimatedModel.AnimatedModelInstanceRenderData parent;
+      public VertexBufferObject pzoptHair; // pzopt: realHair, the cards drawn in place of the hair model's mesh (null: the mesh)
       public int pzoptPiece; // pzopt: ragdollLimbs, what this draw shows of the model (pzopt.LimbCut: 0 = the body, else a torn-off limb or a wound)
 
       public void pzoptBr401_initMatrixPalette() { // pzopt: B401, the instance and its player read once; a model without bones is done after the angle
@@ -1518,6 +1532,7 @@ public final class AnimatedModel extends AnimationVariableSource implements IAni
          this.parent = parentData;
          this.ignoreLighting = false;
          this.pzoptPiece = 0; // pzopt: ragdollLimbs
+         this.pzoptHair = null; // pzopt: realHair
          if (!modelInstance.model.isStatic && this.matrixPalette == null) {
             this.matrixPalette = BufferUtils.createFloatBuffer(960);
          }

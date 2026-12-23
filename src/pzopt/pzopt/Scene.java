@@ -82,7 +82,7 @@ public final class Scene {
    private static float timeOfDay = -1f;
    private static String weather = "";
    private static float fog = -1f;
-   private static float wind = -1f; // wind=0..1: the wind intensity pinned (foliage sway runs); -1 = the save's / the weather flag's
+   static float wind = -1f; // wind=0..1: the wind intensity pinned (foliage sway runs); -1 = the save's / the weather flag's
    private static float cloud = -1f; // cloud=0..1: with weather=, the cloud intensity it pins (a storm with the sun partly through: 0.8); -1 = the weather's own
    private static float windAngle = 0.7f; // wind_angle=-1..1: the climate's wind angle intensity (its sign is the downwind screen side)
    private static String torch = "";
@@ -725,6 +725,7 @@ public final class Scene {
       RagdollMeleeRig.tick(p, nowNs); // ragdoll_melee=N: rounds of zombies knocked down and killed by blows of four weapons (2026-12-17)
       RagdollStairsRig.tick(p, nowNs); // ragdoll_stairs=N: zombies shot, struck dead and knocked down on three flights of stairs (2026-12-17)
       AimRig.tick(p, nowNs); // aim_rig=<px/s>: a gun held up while the pointer sweeps the screen (the cursor under simRateHz, 2026-12-19)
+      HairRig.tick(p, nowNs); // hair_rig=m:Messy,...: one look after the other, the game's hair and realHair's (2026-12-22)
       LimbRig.tick(p, nowNs); // limb_rig=1,2,4,axe,away: rows of zombies killed on their limbs (ragdollLimbs, 2026-12-17)
       RagdollPileRig.tick(p, nowNs); // ragdoll_pile=N: zombies shot on one spot one after another (ragdollPile, 2026-12-17)
       RagdollDragRig.tick(p, nowNs); // ragdoll_drag=head-back,...: corpses picked up, dragged along a path and laid down (ragdollDrag, 2026-12-17)

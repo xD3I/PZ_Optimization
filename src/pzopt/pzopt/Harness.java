@@ -73,6 +73,7 @@ import zombie.vehicles.BaseVehicle;
  *                      flags, the floor above); with find_box=x0,y0,x1,y1 every object in that box on levels 0-2, with its
  *                      attached and overlay sprites (gas canopy lights, 2026-09-28)
  *   pvp_rig    shoot | victim  dev (multiplayer, pzopt.PvpRig, harness/mp/pvp-mp.sh): this client shoots the other player / stands there to be shot
+ *   hair_rig m:Messy,f:Long dev (realHair, pzopt.HairRig): the player's hair styles one after the other, the game's and the cards
  *   liquid_rig blood dev (liquidBlood, pzopt.LiquidRig): the same wounds at a wall once per variant (liquid_variants=solver:film:surface,...)
  *   glass_rig show|cost dev (glassShatter, pzopt.GlassRig): house windows broken by a shot, a crowbar, a zombie, a blast; cost: 0 / 1 / 20 at once, on / off in turn
  *   find     sundoor   dev (god rays through open doors, pzopt.DoorRig): the exterior door the key light comes in
@@ -807,6 +808,7 @@ public final class Harness {
                }
                Scene.routeStart(nowNs);
                LiquidRig.routeStart(p, nowNs); // liquid_rig=blood
+               HairRig.routeStart(nowNs); // hair_rig=...
                GlassRig.routeStart(p, nowNs); // glass_rig=show|cost
                BloodProbe.routeStart(nowNs);
                Showcase.routeStart(p); // showcase=horde: the HDR horde video scene
@@ -999,7 +1001,7 @@ public final class Harness {
             // teleport tools use); it also takes the player out of a vehicle,
             // which plain setX/setY does not survive
             boolean holding = leg >= legs.size() && holdSecs > 0f;
-            if (!holding && !Showcase.active() && !Explore.active() && !TreeWalk.active() && !LightWalk.active() && !RoomLightRig.active() && !CarSiege.active() && !BrawlRig.active() && !MeleeRig.active() && !RagdollRig.active() && !RagdollTouch.active() && !RagdollStairsRig.active() && !RagdollMeleeRig.active() && !RagdollMeleeWalk.active() && !RagdollDragRig.active() && !RagdollPileRig.active() && !LimbRig.active() && !AimRig.active() && !ExplosionRig.active() && !CarGlassRig.active() && !GlassRig.active() && !LiquidRig.active() && !PvpRig.active() && !LoopRigs.holdsPlayer() && ((int)x != p.getXi() || (int)y != p.getYi())) { // showcase=horde moves the player itself
+            if (!holding && !Showcase.active() && !Explore.active() && !TreeWalk.active() && !LightWalk.active() && !RoomLightRig.active() && !CarSiege.active() && !BrawlRig.active() && !MeleeRig.active() && !RagdollRig.active() && !RagdollTouch.active() && !RagdollStairsRig.active() && !RagdollMeleeRig.active() && !RagdollMeleeWalk.active() && !RagdollDragRig.active() && !RagdollPileRig.active() && !LimbRig.active() && !AimRig.active() && !ExplosionRig.active() && !CarGlassRig.active() && !GlassRig.active() && !LiquidRig.active() && !PvpRig.active() && !LoopRigs.holdsPlayer() && !HairRig.active() && ((int)x != p.getXi() || (int)y != p.getYi())) { // showcase=horde moves the player itself
                // no teleports during the hold: the player may walk away from the end square (manual tests)
                p.teleportTo((int)x, (int)y, routeZ);
             }
@@ -1222,6 +1224,7 @@ public final class Harness {
                 + "\ncam_cull=" + CamCull.describe()
                 + "\ngc_slack=" + GcSlack.describe()
                 + "\nripples=" + Ripples.stats()
+                + "\nreal_hair=" + RealHair.line()
                 + "\nbake_counters=" + zombie.iso.fboRenderChunk.FBORenderCell.pzoptBakeCounters()
                 + "\nloops=" + LoopAb.describe()
                 + "\nsway=" + Sway.stats()

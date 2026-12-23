@@ -93,7 +93,7 @@ public final class FrameCapture {
          Log.info("frame capture: " + frames + " frames " + w + "x" + h + " to " + dir());
          return;
       }
-      if (now - lastNs < (long)(1e9 / fps) - 2_000_000L) {
+      if (HairRig.active() && !HairRig.free() ? !HairRig.takeShot(now) : now - lastNs < (long)(1e9 / fps) - 2_000_000L) {
          return;
       }
       lastNs = now;

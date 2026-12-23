@@ -115,6 +115,7 @@ public class PopTemplateManager {
          modelFileName = this.processModelFileName(modelFileName);
          ModelInstance inst = ModelManager.instance.newAdditionalModelInstance(modelFileName, textureName, chr, modelSlot.model.animPlayer, null);
          if (inst != null) {
+            if (pzopt.RealHair.BOOT) inst.pzoptHair = pzopt.RealHair.style(modelFileName); // pzopt: realHair
             this.postProcessNewItemInstance(inst, modelSlot, tintColor);
          }
       }

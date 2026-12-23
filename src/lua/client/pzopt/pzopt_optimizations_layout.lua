@@ -175,6 +175,11 @@ PzoptSettingsLayout = {
                 { title = "Relief", sections = { "Relief" } },
                 { title = "Zombie outlines", sections = { "Occluded zombie outlines" } },
               } },
+            -- pzopt: the looks of people, players and zombies alike (2026-12-23, the maintainer: a category of its own)
+            { id = "character", master = "catCharacterEnabled", title = "Character model", blurb = "How people look, players, zombies and everyone else: hair and beards of single strands that move.",
+              subs = {
+                { title = "Realistic hair", sections = { "Realistic hair" } },
+              } },
             -- pzopt: ragdolls (2026-12-18, the maintainer: every ragdoll setting in a section of its own)
             { id = "ragdoll", master = "catRagdollEnabled", title = "Ragdolls and physics", blurb = "Falls from blows, shoves and shots, bodies that pile up and lose limbs, dragged corpses, steadier physics.",
               subs = {
@@ -400,7 +405,7 @@ PzoptSettingsLayout = {
         "upscaler", "upscalerQuality", "dynRes", "dynResFps", "spriteFilter", "hdrAuto", "hdr", "pixelLight", "voxelLight", "torchSource",
         "sunShadows", "sunShadowStrengthPct", "entityShadows", "moonShadows", "cloudShadows", "ambientOcclusion", "godRays", "godRaysStrengthPct",
         "reflections", "reflectionPuddles", "reflectionsFlow", "ripples", "ripplesStrengthPct", "ripplesRain", "ripplesWake", "mirrors", "mirrorsWindows", "mirrorsWallMirrors", "mirrorsProps", "carGlass", "carOccupant", "glassShatter", "bloodWet", "liquidBlood", "liquidRain", "liquidGround", "liquidBodies", "darknessFloorPct",
-        "memoryTint", "colorGrading", "foliageSway", "foliageSwayPct", "relief", "occludedZombieOutlines",
+        "memoryTint", "colorGrading", "foliageSway", "foliageSwayPct", "relief", "realHair", "realHairPhysics", "occludedZombieOutlines",
         "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "grassReal", "sound3d", "sound3dOutput",
         "overlaySampling", "overlay", "overlayFpsOnly", "overlayStats", "overlayGraph", "overlayMods", "overlayModsFunctions", "overlayModsFlame", "overlayRecordSeconds", "overlayCorner", "overlayFont", "overlayFpsColor", "consoleLog" },
 
