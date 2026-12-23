@@ -40,6 +40,8 @@ public final class LiquidBody {
       int n;
       final float[] at = new float[PATCHES * 3], run = new float[PATCHES * 3], out3 = new float[PATCHES * 4], r = new float[PATCHES], amount = new float[PATCHES], age = new float[PATCHES];
       final int[] bone = new int[PATCHES];
+      final int[] on = new int[PATCHES], part = new int[PATCHES]; // pzopt.LiquidWash, a player: the garment it lies on (item id, 0 the skin, -1 not asked yet), the BloodBodyPartType (-1 likewise)
+      State under; // a player: what is on the skin below the clothes
       float scale = 1F, level; // level: a held item's own blood as last seen
       long seen;
       private final float[][] out = new float[4][VEC4 * 4];
@@ -50,12 +52,12 @@ public final class LiquidBody {
        * Room for a patch of radius r at (x, y, z): one that lies there already takes it up (-1: done), else a free place, else
        * that of the faintest.
        */
-      int room(float x, float y, float z, float r, float add) {
+      int room(float x, float y, float z, float r, float add, int on) {
          int worst = 0;
          float least = Float.MAX_VALUE;
          for (int i = 0; i < this.n; i++) {
             float dx = this.at[i * 3] - x, dy = this.at[i * 3 + 1] - y, dz = this.at[i * 3 + 2] - z, near = 0.55F * Math.max(this.r[i], r);
-            if (dx * dx + dy * dy + dz * dz < near * near) {
+            if (this.on[i] == on && dx * dx + dy * dy + dz * dz < near * near) {
                float most = 0.2F / (UNIT * this.scale);
                this.r[i] = Math.max(this.r[i], Math.min(most, (float)Math.sqrt(this.r[i] * this.r[i] + 0.4F * r * r)));
                this.amount[i] = Math.min(1F, this.amount[i] + 0.6F * add);
@@ -69,6 +71,23 @@ public final class LiquidBody {
             }
          }
          return this.n < PATCHES ? this.n++ : worst;
+      }
+
+      /** Patch i is gone: the last one takes its place. */
+      void remove(int i) {
+         copy(this, --this.n, this, i);
+      }
+
+      static void copy(State a, int i, State b, int k) {
+         System.arraycopy(a.at, i * 3, b.at, k * 3, 3);
+         System.arraycopy(a.run, i * 3, b.run, k * 3, 3);
+         System.arraycopy(a.out3, i * 4, b.out3, k * 4, 4);
+         b.r[k] = a.r[i];
+         b.amount[k] = a.amount[i];
+         b.age[k] = a.age[i];
+         b.bone[k] = a.bone[i];
+         b.on[k] = a.on[i];
+         b.part[k] = a.part[i];
       }
 
       void publish() {
@@ -107,6 +126,7 @@ public final class LiquidBody {
       zombie.core.skinnedmodel.model.ModelInstance inst;
       zombie.inventory.InventoryItem item;
       State s = new State();
+      boolean tool; // an action's own thing in the hand
       float size = 1F; // a mesh unit in model units
 
       /** The ends in metres round the character. */
@@ -130,6 +150,7 @@ public final class LiquidBody {
       if (c.primaryHandModel == null && c.secondaryHandModel == null) {
          return null;
       }
+      boolean tool = !c.getCharacterActions().isEmpty() && c.getCharacterActions().firstElement().overrideHandModels; // soap and a cloth, a hammer: not the item the hand holds
       Held[] h = c.pzoptHeld instanceof Held[] q ? q : null;
       if (h == null) {
          c.pzoptHeld = h = new Held[2];
@@ -140,7 +161,7 @@ public final class LiquidBody {
             h[i] = null;
             continue;
          }
-         if (h[i] != null && h[i].inst == mi) {
+         if (h[i] != null && h[i].inst == mi && h[i].tool == tool) {
             continue;
          }
          zombie.core.skinnedmodel.model.ModelMesh mesh = mi.model == null ? null : mi.model.mesh;
@@ -150,13 +171,15 @@ public final class LiquidBody {
          }
          Held n = new Held();
          n.inst = mi;
-         n.item = i == 0 ? c.getPrimaryHandItem() : c.getSecondaryHandItem();
+         n.tool = tool;
+         n.item = tool ? null : i == 0 ? c.getPrimaryHandItem() : c.getSecondaryHandItem();
          if (n.item != null) {
             State s = ITEMS.get(n.item);
             if (s == null) {
                s = LiquidBodySave.item(n.item);
-               ITEMS.put(n.item, s = s == null ? new State() : s);
-               s.level = n.item instanceof zombie.inventory.types.HandWeapon w ? w.getBloodLevel() : 0F;
+               boolean was = s != null; // (what was seen on it when it was saved: washed since then, it comes clean)
+               ITEMS.put(n.item, s = was ? s : new State());
+               s.level = was ? s.level : Math.max(0F, LiquidWash.level(n.item));
             }
             n.s = s;
          }
@@ -239,7 +262,8 @@ public final class LiquidBody {
       }
       g.scale = s.scale * size;
       heldPatches++;
-      int i = g.room(x, y, z, r / (UNIT * g.scale), amount);
+      LiquidWash.markHeld(c, g);
+      int i = g.room(x, y, z, r / (UNIT * g.scale), amount, 0);
       if (i < 0) {
          return;
       }
@@ -277,6 +301,7 @@ public final class LiquidBody {
                c.pzoptLiquid = null;
             }
             wet.clear();
+            LiquidWash.off();
          }
          return;
       }
@@ -295,14 +320,21 @@ public final class LiquidBody {
             continue;
          }
          for (Held w : mine) {
-            if (w != null && w.drawn && w.item instanceof zombie.inventory.types.HandWeapon g) {
-               float now = g.getBloodLevel();
-               if (now > w.s.level + 0.001F) {
-                  struck(me, w, now - w.s.level);
-               }
-               w.s.level = now;
+            if (w == null || w.item == null) {
+               continue;
             }
+            float now = LiquidWash.level(w.item);
+            if (now > w.s.level + 0.001F && w.item instanceof zombie.inventory.types.HandWeapon) {
+               if (!w.drawn) {
+                  continue;
+               }
+               struck(me, w, now - w.s.level);
+            }
+            LiquidWash.level(w.s, now);
          }
+      }
+      if (dt > 0F) {
+         LiquidWash.update(time, dt);
       }
       if (!soaks && wet.isEmpty() || dt <= 0F) {
          return;
@@ -360,7 +392,7 @@ public final class LiquidBody {
          }
       }
       boolean heldWet = stepHeld(c, s, out ? rain : 0F, dt, close);
-      if (s.n > 0 || s.soak > 0F || heldWet) {
+      if (s.n > 0 || s.soak > 0F || heldWet || s.under != null) {
          s.publish();
          nowWet.add(c);
       } else {
@@ -374,16 +406,8 @@ public final class LiquidBody {
       for (int i = 0; i < s.n; i++) {
          s.age[i] += dt * (rain > 0F ? 0.3F : 1F);
          s.amount[i] -= dt * (wash / 45F + (s.age[i] > dry ? 0.5F / dry : 0F));
-         if (s.amount[i] < 0.03F) { // gone: the last one takes its place
-            int l = --s.n;
-            System.arraycopy(s.at, l * 3, s.at, i * 3, 3);
-            System.arraycopy(s.run, l * 3, s.run, i * 3, 3);
-            System.arraycopy(s.out3, l * 4, s.out3, i * 4, 4);
-            s.r[i] = s.r[l];
-            s.amount[i] = s.amount[l];
-            s.age[i] = s.age[l];
-            s.bone[i] = s.bone[l];
-            i--;
+         if (s.amount[i] < 0.03F) {
+            s.remove(i--);
             continue;
          }
          float a = Math.min(1F, s.amount[i]), wet = Math.max(0F, 1F - s.age[i] / (0.35F * dry)), v = 0.10F * a * a * wet * wet + 0.05F * wash * a; // m/s
@@ -402,7 +426,7 @@ public final class LiquidBody {
       return loose;
    }
 
-   private static AnimationPlayer player(IsoGameCharacter c) {
+   static AnimationPlayer player(IsoGameCharacter c) {
       AnimationPlayer p = c.getAnimationPlayer();
       return p != null && p.isReady() && p.getSkinningData() != null ? p : null;
    }
@@ -484,6 +508,32 @@ public final class LiquidBody {
          return false;
       }
       mul(p.getModelTransformAt(bone), sd.boneOffset.get(bone), o);
+      return true;
+   }
+
+   /** Where a limb is in the rest pose, from t0 to t1 of its way: both ends and how thick (0.6 of it). */
+   static boolean rest(AnimationPlayer p, int limb, float t0, float t1, float[] o) {
+      int[] x = index(p);
+      for (int e = 0; e < 2; e++) {
+         int bone = x[LIMBS[limb][e]];
+         if (!skin(p, bone, SKIN)) {
+            return false;
+         }
+         Matrix4f m = p.getModelTransformAt(bone);
+         HIT[0] = m.m03;
+         HIT[1] = m.m13;
+         HIT[2] = m.m23;
+         if (!solve(SKIN, HIT, HIT)) {
+            return false;
+         }
+         System.arraycopy(HIT, 0, o, e * 3, 3);
+      }
+      for (int j = 0; j < 3; j++) {
+         float a = o[j], d = o[3 + j] - a;
+         o[j] = a + d * t0;
+         o[3 + j] = a + d * t1;
+      }
+      o[6] = 0.6F * THICK[limb] / UNIT;
       return true;
    }
 
@@ -675,11 +725,19 @@ public final class LiquidBody {
       toModel(ang, s.scale, ax + rx * k, ay + ry * k, az + rz * k, HIT);
       solve(SKIN, HIT, HIT);
       float ox = HIT[0] - AXIS[0], oy = HIT[1] - AXIS[1], oz = HIT[2] - AXIS[2], ol = Math.max(1e-5F, (float)Math.sqrt(ox * ox + oy * oy + oz * oz));
-      int i = s.room(HIT[0], HIT[1], HIT[2], r / (UNIT * s.scale), amount);
+      int part = LiquidWash.part(limb, at, rx * c.getForwardDirectionX() + ry * c.getForwardDirectionY() < -0.35F * len), on = LiquidWash.top(c, part);
+      LiquidWash.mark(c, on, part);
+      int beside = r > 0.06F ? LiquidWash.beside(limb, at) : -1;
+      if (beside >= 0) {
+         LiquidWash.mark(c, LiquidWash.top(c, beside), beside);
+      }
+      int i = s.room(HIT[0], HIT[1], HIT[2], r / (UNIT * s.scale), amount, on);
       if (i < 0) {
          patches++;
          return true;
       }
+      s.on[i] = on;
+      s.part[i] = part;
       s.at[i * 3] = HIT[0];
       s.at[i * 3 + 1] = HIT[1];
       s.at[i * 3 + 2] = HIT[2];
@@ -726,6 +784,26 @@ public final class LiquidBody {
       float z = c.getZ();
       drips++;
       Liquid.drop(blood, c.getX() + PT[from * 3] + scatter(), c.getY() + PT[from * 3 + 1] + scatter(), z, Math.max(0.05F, PT[from * 3 + 2] - 0.06F), 0.003F + 0.0035F * RNG.f() * RNG.f());
+   }
+
+   /** pzopt.LiquidWash: what runs off a hand while it washes, blood or water. */
+   static void rinsed(IsoGameCharacter c, AnimationPlayer p, State s, int hand, boolean blood) {
+      points(p, index(p), s == null ? 1F : s.scale, PT);
+      int k = DRIP_FROM[hand] * 3;
+      if (!Float.isNaN(PT[k]) && PT[k + 2] > 0.3F) {
+         Liquid.drop(blood, c.getX() + PT[k] + 0.4F * scatter(), c.getY() + PT[k + 1] + 0.4F * scatter(), c.getZ(), PT[k + 2] - 0.05F, 0.0035F + 0.002F * RNG.f());
+      }
+   }
+
+   /** The limb a bone is the root of (LIMBS), or -1. */
+   static int limb(AnimationPlayer p, int bone) {
+      int[] x = index(p);
+      for (int i = LIMBS.length - 1; i >= 0; i--) {
+         if (x[i == 1 ? 2 : LIMBS[i][0]] == bone) {
+            return i;
+         }
+      }
+      return -1;
    }
 
    // ---- the dead: their picture is drawn once into the game's atlas and again when enough has dried or washed off
@@ -843,6 +921,7 @@ public final class LiquidBody {
       wet.clear();
       dead.clear();
       ITEMS.clear();
+      LiquidWash.clear();
       LiquidBodySave.load(was, time);
    }
 
@@ -851,7 +930,7 @@ public final class LiquidBody {
    }
 
    static String stats() {
-      return "bodies=" + bodies + " patches=" + patches + " drips=" + drips + " corpses=" + dead.size() + " redraws=" + redraws + " held patches=" + heldPatches + " held drips=" + heldDrips + " binds=" + binds;
+      return "bodies=" + bodies + " patches=" + patches + " drips=" + drips + " corpses=" + dead.size() + " redraws=" + redraws + " held patches=" + heldPatches + " held drips=" + heldDrips + " binds=" + binds + " " + LiquidWash.stats();
    }
 
    // ----------------------------------------------------------------------------------------------------- render thread

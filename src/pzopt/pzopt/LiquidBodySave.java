@@ -27,7 +27,8 @@ final class LiquidBodySave {
    private LiquidBodySave() {
    }
 
-   private static final int PLAYER = 0, ITEM = 1, ZOMBIE = 2, CORPSE = 3, ANIMAL = 4;
+   private static final int PLAYER = 0, ITEM = 1, ZOMBIE = 2, CORPSE = 3, ANIMAL = 4, GARMENT = 5;
+   private static final int VERSION = -2; // in place of the count: with what each patch lies on (pzopt.LiquidWash)
    private static final double SEARCH = 20.0; // seconds after the world's start in which who walks is looked for
 
    private static final class Rec {
@@ -35,6 +36,16 @@ final class LiquidBodySave {
       float x, y, z;
       double hours;
       LiquidBody.State s;
+      float[] seen; // a garment: the game's blood on each of its parts
+   }
+
+   static boolean bloody(float[] seen) {
+      for (float v : seen) {
+         if (v > 0F) {
+            return true;
+         }
+      }
+      return false;
    }
 
    private static final ArrayList<Rec> waiting = new ArrayList<>();
@@ -90,16 +101,15 @@ final class LiquidBodySave {
          if (amount < 0.03F) {
             continue;
          }
-         System.arraycopy(s.at, i * 3, s.at, n * 3, 3);
-         System.arraycopy(s.run, i * 3, s.run, n * 3, 3);
-         System.arraycopy(s.out3, i * 4, s.out3, n * 4, 4);
-         s.r[n] = s.r[i];
-         s.bone[n] = s.bone[i];
+         LiquidBody.State.copy(s, i, s, n);
          s.age[n] = age;
          s.amount[n++] = amount;
       }
       s.n = n;
-      return n > 0 || s.soak > 0.004F;
+      if (s.under != null && !dry(s.under, seconds)) {
+         s.under = null;
+      }
+      return n > 0 || s.soak > 0.004F || s.under != null;
    }
 
    static LiquidBody.State item(InventoryItem it) {
@@ -208,6 +218,11 @@ final class LiquidBodySave {
             all.add(rec(ITEM, it.getID(), 0F, 0F, 0F, s));
          }
       });
+      LiquidWash.COATS.forEach((id, c) -> {
+         Rec r = rec(GARMENT, id, 0F, 0F, 0F, c.s);
+         r.seen = c.seen;
+         all.add(r);
+      });
       waiting.removeIf(r -> !age(r));
       items.values().removeIf(r -> !age(r));
       all.addAll(waiting);
@@ -217,6 +232,7 @@ final class LiquidBodySave {
       }
       ByteArrayOutputStream o = new ByteArrayOutputStream();
       try (DataOutputStream out = new DataOutputStream(o)) {
+         out.writeInt(VERSION);
          out.writeInt(all.size());
          for (Rec r : all) {
             out.writeByte(r.kind);
@@ -226,6 +242,9 @@ final class LiquidBodySave {
             out.writeFloat(r.z);
             out.writeDouble(r.hours);
             write(out, r.s);
+            for (int i = 0; r.kind == GARMENT && i < LiquidWash.PARTS; i++) {
+               out.writeFloat(r.seen[i]);
+            }
          }
       } catch (IOException e) {
          throw new IllegalStateException(e);
@@ -242,7 +261,9 @@ final class LiquidBodySave {
          return;
       }
       try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(was))) {
-         for (int n = in.readInt(); n > 0; n--) {
+         int head = in.readInt();
+         boolean on = head == VERSION;
+         for (int n = on ? in.readInt() : head; n > 0; n--) {
             Rec r = new Rec();
             r.kind = in.readByte();
             r.id = in.readInt();
@@ -250,8 +271,18 @@ final class LiquidBodySave {
             r.y = in.readFloat();
             r.z = in.readFloat();
             r.hours = in.readDouble();
-            r.s = read(in);
-            if (r.kind == ITEM) {
+            r.s = read(in, on);
+            if (r.kind == GARMENT) {
+               LiquidWash.Coat c = new LiquidWash.Coat();
+               c.s = r.s;
+               for (int i = 0; i < LiquidWash.PARTS; i++) {
+                  c.seen[i] = in.readFloat();
+               }
+               if (age(r)) {
+                  LiquidWash.COATS.put(r.id, c);
+                  found++;
+               }
+            } else if (r.kind == ITEM) {
                items.put(r.id, r);
             } else {
                waiting.add(r);
@@ -279,10 +310,17 @@ final class LiquidBodySave {
          out.writeFloat(s.amount[i]);
          out.writeFloat(s.age[i]);
          out.writeInt(s.bone[i]);
+         out.writeInt(s.on[i]);
+         out.writeByte(s.part[i]);
+      }
+      out.writeBoolean(s.under != null);
+      if (s.under != null) {
+         write(out, s.under);
       }
    }
 
-   static LiquidBody.State read(DataInputStream in) throws IOException {
+   /** {@code on}: with what each patch lies on; without (saves of 2026-12-23's first release) it is found out. */
+   static LiquidBody.State read(DataInputStream in, boolean on) throws IOException {
       LiquidBody.State s = new LiquidBody.State();
       s.soak = in.readFloat();
       s.scale = in.readFloat();
@@ -304,7 +342,10 @@ final class LiquidBodySave {
          s.amount[i] = in.readFloat();
          s.age[i] = in.readFloat();
          s.bone[i] = in.readInt();
+         s.on[i] = on ? in.readInt() : LiquidWash.UNKNOWN;
+         s.part[i] = on ? in.readByte() : LiquidWash.UNKNOWN;
       }
+      s.under = on && in.readBoolean() ? read(in, true) : null;
       return s;
    }
 }
