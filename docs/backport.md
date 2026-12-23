@@ -34,3 +34,4 @@ ours. Tests: before 42.23 the game's random generators are empty until `init()`,
 In-game pass on the desktop (runs `bp4222-on2`, `bp4222-off` = the same install with `enabled=false`): menu, bench world, 270 squares south at the widest zoom, clean exit; 229 overrides active,
 no error line that the `enabled=false` run does not have, the same picture in the held frame.
 - `pzopt.EdgeFast` keeps `windowN` / `windowW` in its wall test: 42.23 changed `isWall` to `isWindowFrame` (`WindowN` / `WindowW`), older builds have `isWindow`. `EdgeFastTest` fails when a merge brings the other form.
+- `handoffPreSplit` (off by default): the vehicles a new chunk spawns between its two parts get their chunk (`IsoChunk.pzoptLoadPreB` resets `loadedPhysics`); without it `BaseVehicle.update` throws on builds before 42.23. Found by the 42.21 run in game.

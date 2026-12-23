@@ -4425,6 +4425,7 @@ public final class IsoChunk {
       pzopt.C2meCensus.mark(pzopt.C2meCensus.SURVIVOR); // pzopt: devC2meCensus
       pzopt.HandoffParts.mark(1); // pzopt: hand-off census, vehicles, zone stories, ranch animals, grass, horde survivor
       this.proceduralZombieSquares.clear();
+      this.loadedPhysics = false; // pzopt: handoffPreSplit, the chunk map updated this chunk between the two parts: the vehicles added since then need their chunk too (null: BaseVehicle.update throws)
       this.update();
       pzopt.C2meCensus.mark(pzopt.C2meCensus.CHUNK_UPDATE); // pzopt: devC2meCensus
       this.addRagdollControllers();
