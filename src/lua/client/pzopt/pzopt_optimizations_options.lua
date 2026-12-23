@@ -3237,6 +3237,9 @@ local ENHANCEMENT_SECTIONS = {
               why = {
                   gpu = "More drops in the air at once.",
               } },
+            { key = "liquidDistancePct", label = "Liquid blood: how far it flies (%)",
+              choices = { "10", "25", "50", "75", "100", "125", "150" }, note = { ["100"] = "default" },
+              tip = "How far from a wound its blood lands, on the ground, walls and people nearby. 50: half as far. 10: it falls at the feet. Lower also makes the wind carry it less. The amount of blood stays the same." },
             { key = "liquidDrySeconds", label = "Liquid blood: dries in (seconds)",
               choices = { "30", "60", "120", "300", "600" }, note = { ["120"] = "default" },
               tip = "How long a pool stays wet, in real seconds. A thin smear dries sooner." },
@@ -4533,6 +4536,7 @@ local EFFECTS = {
     ragdollPile = { cpu = 1 },
     liquidBlood = { cpu = 1, gpu = 1, vram = 1 },
     liquidBloodPct = { gpu = 1 },
+    liquidDistancePct = {},
     liquidDrySeconds = {},
     liquidWashPct = {},
     liquidPersist = { disk = 1 },

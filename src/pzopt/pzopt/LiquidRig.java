@@ -503,6 +503,9 @@ final class LiquidRig {
       if (k.length > 5) { // the sixth: how much of the wind (%)
          Config.LIQUID_WIND_PCT = Integer.parseInt(k[5]);
       }
+      if (k.length > 6) { // the seventh: how far the blood flies (%)
+         Config.LIQUID_DISTANCE_PCT = Integer.parseInt(k[6]);
+      }
       zombie.iso.weather.ClimateManager cm = zombie.iso.weather.ClimateManager.getInstance();
       Log.info(String.format(Locale.ROOT, "harness: liquid: wind %.0f km/h, intensity %.2f, angle %.2f, rain %.2f", cm.getWindspeedKph(), cm.getWindIntensity(), cm.getWindAngleIntensity(), cm.getPrecipitationIntensity()));
       if (!keep()) {
@@ -633,6 +636,14 @@ final class LiquidRig {
       Log.info("harness: liquid: blow " + n + " players " + IsoPlayer.numPlayers + " epoch_ms=" + System.currentTimeMillis());
       if (fences != null) {
          fenceBlow(cell, n);
+         return;
+      }
+      String one = HarnessFlags.get("liquid_blow", "").trim(); // vx,vy,pieces[,times]: that many times the same blow as the game throws it for a weapon (a bat or katana: about 1.6,0,3), nothing else
+      if (!one.isEmpty()) {
+         String[] a = one.split(",");
+         if (n < (a.length > 3 ? Integer.parseInt(a[3].trim()) : 1)) {
+            gore(cell, x, y, 0.5F, Float.parseFloat(a[0].trim()), Float.parseFloat(a[1].trim()), Integer.parseInt(a[2].trim()));
+         }
          return;
       }
       String body = HarnessFlags.get("liquid_body", "").trim(); // animal | player: the blows fall on the nearest one (pzopt.LiquidBody)

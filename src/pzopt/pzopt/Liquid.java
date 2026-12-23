@@ -88,6 +88,7 @@ public final class Liquid {
          }
          float base = (float)Math.floor(z) * LEVEL;
          float part = same ? 0.35F : 1F, much = much();
+         source.reach = Config.LIQUID_DISTANCE_PCT / 100F;
          source.wound(Config.LIQUID_SOLVER != LiquidGpu.DROPS, spacing(), x - anchorX, y - anchorY, base + h, dx, dy, Math.min(1.7F, 0.75F + 0.2F * v), part, much);
          wounds++;
          stain(x, y, h, dx, dy, part * much);
@@ -332,6 +333,7 @@ public final class Liquid {
             boxX1 += anchorX - nx;
             boxY0 += anchorY - ny;
             boxY1 += anchorY - ny;
+            source.shift(anchorX - nx, anchorY - ny); // (what bleeds on, too: its blood came out 24 squares away)
          } else {
             boxX0 = boxY0 = boxX1 = boxY1 = 0F;
          }
@@ -1849,6 +1851,7 @@ public final class Liquid {
          q.film = Config.LIQUID_FILM;
          q.surface = Config.LIQUID_SURFACE;
          q.spacing = spacing();
+         q.reach = Config.LIQUID_DISTANCE_PCT / 100F;
          q.dt = Math.min(dt, 0.05F);
          q.time = time;
          q.frame = frameIndex;
