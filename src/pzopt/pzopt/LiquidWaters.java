@@ -166,7 +166,7 @@ public final class LiquidWaters {
       }
    }
 
-   static final float SLOPES = 9F; // a wave's slope in the picture against the field's
+   static final float SLOPES = 20F; // a wave's slope in the picture against the field's
 
    /** The water program with the field in it, made anew when the game changes its own (the water quality). */
    private static void program() {
