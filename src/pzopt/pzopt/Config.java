@@ -2436,6 +2436,7 @@ public final class Config {
    public static volatile int LIQUID_AMOUNT_PCT, LIQUID_WIND_PCT, LIQUID_SPACING_MM, LIQUID_DRY_S, LIQUID_WASH_PCT, LIQUID_SURFACE_SCALE;
    public static volatile int LIQUID_RAIN; // liquidRain=off|drops|splash|full: rain that falls in the world (pzopt.LiquidRainGlsl), crowns where it lands, runoff from the roofs
    public static volatile boolean LIQUID_GROUND; // liquidGround: puddles are a shallow-water simulation (pzopt.LiquidGroundGlsl)
+   public static volatile boolean LIQUID_WATERS; // liquidWaters: rivers, ponds and pools in the same simulation, drawn by the game's water pass (pzopt.LiquidWaters)
    public static volatile int LIQUID_RAIN_DROPS, LIQUID_RAIN_CROWN;
    public static volatile int DEV_LIQUID_VIEW;
    public static volatile boolean GLASS_SHATTER; // breaking house windows throw their glass (pzopt.GlassShatter): looks only, live
@@ -3354,6 +3355,7 @@ public final class Config {
       LIQUID_SURFACE_SCALE = Math.max(1, Math.min(4, integer("liquidSurfaceScale", 1)));
       LIQUID_RAIN = Math.max(0, java.util.List.of("off", "drops", "splash", "full").indexOf(string("liquidRain", "off").trim().toLowerCase(java.util.Locale.ROOT)));
       LIQUID_GROUND = bool("liquidGround", false);
+      LIQUID_WATERS = bool("liquidWaters", false);
       LIQUID_RAIN_DROPS = Math.max(200, Math.min(60000, integer("liquidRainDrops", 9000)));
       LIQUID_RAIN_CROWN = Math.max(2, Math.min(12, integer("liquidRainCrown", 5)));
       DEV_LIQUID_VIEW = integer("devLiquidView", 0);
@@ -3654,7 +3656,7 @@ public final class Config {
       String[][] groups = {
          // the switch of each feature on the Enhancements tab; the rest of each section only tunes it
          {"enhancementsEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false",
-            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidBodies", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
+            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
             "memoryTint", "false", "colorGrading", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
             "torchSource", "false", "mirrors", "false", "voxelLight", "false",
             "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false",
@@ -3664,7 +3666,7 @@ public final class Config {
          // The Visuals categories: the same feature switches, by category (a key is off when either switch is off)
          {"catImageEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false"},
          {"catLightEnabled", "pixelLight", "false", "torchSource", "false", "sunShadows", "false", "ambientOcclusion", "false", "godRays", "false", "voxelLight", "false"},
-         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidBodies", "false"},
+         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false"},
          {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "foliageSway", "false", "relief", "false",
             "occludedZombieOutlines", "false"},
          {"catRagdollEnabled", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false"},

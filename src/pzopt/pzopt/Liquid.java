@@ -92,7 +92,7 @@ public final class Liquid {
          wounds++;
          stain(x, y, h, dx, dy, part * much);
          LiquidBody.blow(cell, x, y, (int)Math.floor(z), h, dx, dy, part, much);
-         if (groundShown) {
+         if (groundShown && !LiquidWaters.at(x + dx * 0.5F, y + dy * 0.5F, z)) { // (open water takes the drops themselves)
             ink(x + dx * 0.5F, y + dy * 0.5F, 0.5F, 2.5F * much);
          }
          liveFor = 6F;
@@ -169,7 +169,7 @@ public final class Liquid {
          source.jet(LiquidSource.BLOOD, fluid, spacing(), x - anchorX + r * (float)Math.cos(a), y - anchorY + r * (float)Math.sin(a), base + (lying ? 0.06F : 0.5F), 0.12F * (float)Math.cos(a), 0.12F * (float)Math.sin(a),
             lying ? 0.05F : -0.3F, 0.022F, (lying ? 5F : 0.6F) * much(), (float)Math.random() * 0.4F, 0.15F, 0.03F, 0.011F, lying ? 90F : 160F);
          bleeds++;
-         if (groundShown) {
+         if (groundShown && !LiquidWaters.at(x, y, z)) {
             ink(x, y, lying ? 6F : 1.5F, 0.8F * much());
          }
          liveFor = Math.max(liveFor, 8F);
@@ -350,6 +350,7 @@ public final class Liquid {
          keep.store.close();
       }
       keep = c == null || !persists() ? null : openKeep();
+      LiquidWaters.load(keep == null ? null : keep.store.state("waters"));
    }
 
    // ------------------------------------------------------------------------------------- what stays (pzopt.LiquidKeep)
@@ -468,6 +469,7 @@ public final class Liquid {
                k.flush(() -> zombie.core.opengl.RenderThread.invokeOnRenderContext(Render::flush));
             }
             k.store.state("bodies", LiquidBody.save());
+            k.store.state("waters", LiquidWaters.save());
             if (!groundBack) {
                k.store.state("ground", ground());
             }
@@ -756,6 +758,7 @@ public final class Liquid {
          winY = y;
          winZ = z;
          java.util.Arrays.fill(world, 0);
+         LiquidWaters.forget();
          java.util.Arrays.fill(light, 0);
          worldDirty = lightDirty = true;
          fill = WIN;
@@ -932,7 +935,7 @@ public final class Liquid {
                world[i + LiquidGpu.CELLS] = fit;
                worldDirty = true;
             }
-            int land = s == null ? 0 : LiquidWaters.ground(s, x, y, l) & LiquidWaters.BITS | LiquidRivers.ground(s, x, y, l) & LiquidRivers.BITS;
+            int land = LiquidWaters.ground(s, x, y, l) & LiquidWaters.BITS | (s == null ? 0 : LiquidRivers.ground(s, x, y, l) & LiquidRivers.BITS);
             if (world[i + 2 * LiquidGpu.CELLS] != land) {
                world[i + 2 * LiquidGpu.CELLS] = land;
                worldDirty = true;
@@ -1429,7 +1432,7 @@ public final class Liquid {
          this.tag = a.tag;
       }
 
-      final Step sim = new Step(this, 0), film = new Step(this, 1), parts = new Step(this, 2), rainStep = new Step(this, 3), groundStep = new Step(this, 4), fitStep = new Step(this, 5);
+      final Step sim = new Step(this, 0), film = new Step(this, 1), parts = new Step(this, 2), rainStep = new Step(this, 3), groundStep = new Step(this, 4), fitStep = new Step(this, 5), waterStep = new Step(this, 6);
    }
 
    static final class Step extends TextureDraw.GenericDrawer {
@@ -1574,7 +1577,7 @@ public final class Liquid {
    }
 
    /** The game's own measure of how wet it is, as a level on the ground's height scale (0..56 mm). */
-   private static float groundLevel(ClimateManager cm) {
+   static float groundLevel(ClimateManager cm) {
       zombie.iso.IsoPuddles p = zombie.iso.IsoPuddles.getInstance();
       return p == null || winZ > 0 && !anchored ? 0F : 40F * Math.min(1F, p.getPuddlesSizeFinalValue());
    }
@@ -1592,6 +1595,10 @@ public final class Liquid {
       for (zombie.vehicles.BaseVehicle v : cell.getVehicles()) {
          wade(q, v, ++i, true, dt);
       }
+      if (plungeNext != null && q.water != null && q.nPushes < 64) {
+         plunge(q, plungeNext[0], plungeNext[1]);
+         plungeNext = null;
+      }
       for (int k = 0; k < inks.length && q.nPushes < 64; k += 4) { // what bled into it
          if (inks[k + 2] > 0F) {
             inks[k + 2] -= dt;
@@ -1607,7 +1614,7 @@ public final class Liquid {
    private static final float[] inks = new float[64];
    private static int ink;
 
-   private static void ink(float x, float y, float seconds, float mmPerSecond) {
+   static void ink(float x, float y, float seconds, float mmPerSecond) {
       inks[ink] = x;
       inks[ink + 1] = y;
       inks[ink + 2] = seconds;
@@ -1617,7 +1624,15 @@ public final class Liquid {
 
    private static void wade(LiquidGpu.Params q, zombie.iso.IsoMovingObject o, int i, boolean car, float dt) {
       float dx = o.getX() - o.getLastX(), dy = o.getY() - o.getLastY(), v = dx * dx + dy * dy;
-      if (q.nPushes >= 64 || v < 1e-7F || v > 4F || o.getZ() > 0.3F || o.getZ() < 0F || Math.abs(o.getX() - winX - WIN / 2) > WIN / 2 || Math.abs(o.getY() - winY - WIN / 2) > WIN / 2) {
+      if (q.water != null && q.nPushes < 64 && LiquidWaters.fell(q, o)) {
+         plunge(q, o.getX(), o.getY());
+         return;
+      }
+      if (q.nPushes >= 64 || v < 1e-7F || v > 4F || o.getZ() > q.winZ + 0.3F || o.getZ() < q.winZ || Math.abs(o.getX() - winX - WIN / 2) > WIN / 2 || Math.abs(o.getY() - winY - WIN / 2) > WIN / 2) {
+         return;
+      }
+      float deep = q.water == null ? 0F : LiquidWaters.deep(o.getX(), o.getY());
+      if (deep <= 0F && !q.ground) {
          return;
       }
       int k = q.nPushes++ * 4;
@@ -1631,7 +1646,7 @@ public final class Liquid {
       if (car ? speed < 2F : (int)beat == (int)(beat - dt * (1.5 + speed) * 0.9)) {
          return;
       }
-      float depth = LiquidGroundGlsl.depth(q.groundLevel, x, y);
+      float depth = deep > 0F ? deep : LiquidGroundGlsl.depth(q.groundLevel, x, y), z = q.winZ * LEVEL;
       if (depth < 1.5F) {
          return;
       }
@@ -1640,13 +1655,27 @@ public final class Liquid {
       if (car) { // both sides, sheets thrown out and back
          for (int s = -1; s <= 1; s += 2) {
             float out = 1.2F + 0.16F * speed;
-            source.jet(LiquidSource.WATER, false, spacing(), x - anchorX - uy * s * 0.8F, y - anchorY + ux * s * 0.8F, 0.08F, -uy * s * out + ux * speed * 0.25F, ux * s * out + uy * speed * 0.25F, 1.2F + 0.10F * speed, 0.25F, Math.max(dt, 0.008F), 0F, 1F,
+            source.jet(LiquidSource.WATER, false, spacing(), x - anchorX - uy * s * 0.8F, y - anchorY + ux * s * 0.8F, z + 0.08F, -uy * s * out + ux * speed * 0.25F, ux * s * out + uy * speed * 0.25F, 1.2F + 0.10F * speed, 0.25F, Math.max(dt, 0.008F), 0F, 1F,
                0.55F, 0.009F, 5000F * some * Math.min(1F, speed / 12F));
          }
       } else {
-         source.jet(LiquidSource.WATER, false, spacing(), x - anchorX, y - anchorY, 0.03F, ux * speed * 0.35F, uy * speed * 0.35F, 0.9F + 0.25F * speed, 0.07F, 0.03F, 0F, 1F, 0.75F, 0.0065F, 1100F * some * Math.min(2F, 0.4F + 0.4F * speed));
+         source.jet(LiquidSource.WATER, false, spacing(), x - anchorX, y - anchorY, z + 0.03F, ux * speed * 0.35F, uy * speed * 0.35F, 0.9F + 0.25F * speed, 0.07F, 0.03F, 0F, 1F, 0.75F, 0.0065F, 1100F * some * Math.min(2F, 0.4F + 0.4F * speed));
       }
    }
+
+   static float[] plungeNext; // (the harness: where somebody falls in)
+
+   /** A body comes down into deep water: it goes under, the water closes over it, a crown goes up. */
+   private static void plunge(LiquidGpu.Params q, float x, float y) {
+      int k = q.nPushes++ * 4;
+      q.pushes[k] = x - anchorX;
+      q.pushes[k + 1] = y - anchorY;
+      q.pushes[k + 2] = 0.5F;
+      q.pushes[k + 3] = 45F;
+      liveFor = Math.max(liveFor, 2F);
+      source.jet(LiquidSource.WATER, false, spacing(), x - anchorX, y - anchorY, q.winZ * LEVEL + 0.05F, 0F, 0F, 2.6F, 0.28F, 0.06F, 0F, 1F, 0.8F, 0.009F, 6000F);
+   }
+
    private static float eavesOwed;
    private static final java.util.ArrayList<int[]> eaves = new java.util.ArrayList<>();
    private static int eavesFrame = -1000;
@@ -1719,7 +1748,7 @@ public final class Liquid {
       boolean raining = Config.LIQUID_RAIN > 0 && rainOn() && rainNow() > 0.01F;
       rainShown = raining;
       groundShown &= groundOn();
-      boolean wet = groundOn() && groundLevel(null) > 1F;
+      boolean waters = LiquidWaters.wanted(), wet = groundOn() && groundLevel(null) > 1F || waters;
       IsoCell c = IsoWorld.instance == null ? null : IsoWorld.instance.currentCell;
       if (c != cell && (on() || raining || wet)) {
          reset(c);
@@ -1837,11 +1866,13 @@ public final class Liquid {
          q.filmStep = filmFor > 0F || q.rain + q.snowfall > 0F;
          q.ground = groundOn() && groundLevel(cm) > 1F && cell.getSnowTarget() <= 0;
          groundShown = q.ground;
-         if (q.ground) {
+         q.water = null;
+         if (q.ground || waters) {
             q.winX = winX;
             q.winY = winY;
-            q.winZ = 0;
-            q.groundLevel = groundLevel(cm);
+            q.winZ = waters ? LiquidWaters.level(winZ, q.ground) : 0;
+            q.water = waters ? LiquidWaters.fill(cell, winX, winY, q.winZ, filmFor > 0F) : null;
+            q.groundLevel = q.ground ? groundLevel(cm) : -1000F; // (no rain has fallen: rivers and pools alone)
             q.rainNow = rain;
             pushes(q, dt);
          }
@@ -1899,6 +1930,9 @@ public final class Liquid {
       if (cur.q.ground) {
          SpriteRenderer.instance.drawGeneric(cur.groundStep);
       }
+      if (cur.q.water != null) {
+         SpriteRenderer.instance.drawGeneric(cur.waterStep);
+      }
       if (cur.q.filmLive) {
          SpriteRenderer.instance.drawGeneric(cur.film);
       }
@@ -1922,7 +1956,7 @@ public final class Liquid {
 
    public static String stats() {
       return String.format(Locale.ROOT, "liquid: %d wounds, %d bleeds, %d particles emitted, %d splats held, %d frames, game thread %.1f us a frame, %d solver steps%s", wounds, bleeds, source.emittedTotal,
-         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
+         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (Config.LIQUID_WATERS ? "\nliquid: " + LiquidWaters.describe() : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
    }
 
    // ------------------------------------------------------------------------------------------------- the render thread
@@ -2010,6 +2044,8 @@ public final class Liquid {
                   LiquidGpu.drawGround(q);
                   LiquidGpu.endPasses();
                   GpuSections.markNow("liquidGround" + f.tag, true);
+               } else if (what == 6) {
+                  LiquidWatersGpu.look(q); // (the game's water pass draws it, next)
                } else if (what == 3) {
                   GpuSections.markNow("liquidRain" + f.tag, false);
                   LiquidGpu.drawRain(q);

@@ -3272,6 +3272,12 @@ local ENHANCEMENT_SECTIONS = {
                   gpu = "The water's step 60 times a second and its picture, only while there is water on the ground.",
                   vram = "The water's height and flow on 64 x 64 squares: about 12 MB.",
               } },
+            { key = "liquidWaters", label = "Liquid rivers, ponds and pools",
+              tip = "Rivers, lakes, ponds and swimming pools, indoors too, are part of the simulated water: blood that falls in spreads and thins as in a puddle, a river carries it away (every river flows south), a pool or a pond keeps it until it has faded; wading, falling bodies and drops make waves. The picture is the game's own water with these waves and the blood in it. Not in split screen. Windows and Linux, OpenGL 4.3.",
+              why = {
+                  gpu = "The water's step 60 times a second, only while water is in the picture; the water's own picture gets a little cheaper.",
+                  vram = "Shared with Liquid water on the ground; the surface and what falls in: 4 MB more.",
+              } },
         },
     },
     {
@@ -4499,6 +4505,7 @@ local EFFECTS = {
     liquidWindPct = {},
     liquidRain = { gpu = 1 },
     liquidGround = { gpu = 1, vram = 1 },
+    liquidWaters = { gpu = 1, vram = 1 },
     liquidSolver = {},
     liquidFilm = {},
     liquidSurface = {},

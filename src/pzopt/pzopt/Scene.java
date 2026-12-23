@@ -1248,6 +1248,16 @@ public final class Scene {
       return out;
    }
 
+   /** liquid_rig=waters: another weather ({@code null}: as it is) or hour (-1: as it is) from now on. */
+   static void weather(String w, float hour) {
+      weather = w == null ? weather : w;
+      if (hour >= 0F) {
+         timeOfDay = hour;
+         GameTime.getInstance().setLastTimeOfDay(hour);
+         GameTime.getInstance().setTimeOfDay(hour);
+      }
+   }
+
    private static void assertWeather(ClimateManager cm) {
       // the values WeatherPeriod.update pins during STAGE_STORM with a strength-0.95 front (see the decompiled
       // zombie.iso.weather.WeatherPeriod, case 3): full rain and cloud, strong wind, dim desaturated light

@@ -75,6 +75,7 @@ final class LiquidGpu {
       int rainDrops, crown, rainZ;
       boolean open;               // a building stands open round the player
       boolean ground;             // the shallow water on the ground
+      LiquidWatersGpu.Water water; // rivers and pools in its field (LiquidWaters)
       int winX, winY, winZ;
       int mapX, mapY; // the first square of world / light
       float groundLevel, rainNow, snowfall;
@@ -125,7 +126,7 @@ final class LiquidGpu {
    private static int filmN = 1000; // film steps so far: the clock of the pages
    static boolean TILES = true, STILL = true, TOP = true; // (the lab compares)
    static java.util.function.Consumer<String> prof; // the lab: a pass ends here
-   private static void p(String pass) {
+   static void p(String pass) {
       if (prof != null) {
          prof.accept(pass);
       }
@@ -158,7 +159,7 @@ final class LiquidGpu {
 
    // ------------------------------------------------------------------------------------------------------- plumbing
 
-   private static int compute(String name, String src) {
+   static int compute(String name, String src) {
       Integer had = PROG.get("c " + name);
       if (had != null) {
          return had;
@@ -193,7 +194,7 @@ final class LiquidGpu {
       return p;
    }
 
-   private static void use(int p) {
+   static void use(int p) {
       prog = p;
       GL20.glUseProgram(p);
    }
@@ -214,11 +215,11 @@ final class LiquidGpu {
       GL20.glUniform4f(loc(n), a, b, c, d);
    }
 
-   private static void i4(String n, int a, int b, int c, int d) {
+   static void i4(String n, int a, int b, int c, int d) {
       GL20.glUniform4i(loc(n), a, b, c, d);
    }
 
-   private static int buffer(long bytes) {
+   static int buffer(long bytes) {
       int b = GL15.glGenBuffers();
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, b);
       GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, bytes, GL15.GL_DYNAMIC_COPY);
@@ -226,12 +227,12 @@ final class LiquidGpu {
       return b;
    }
 
-   private static void zero(int b) {
+   static void zero(int b) {
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, b);
       GL43.glClearBufferData(GL43.GL_SHADER_STORAGE_BUFFER, GL30.GL_R32UI, GL30.GL_RED_INTEGER, GL11.GL_UNSIGNED_INT, (ByteBuffer)null);
    }
 
-   private static void bind(int at, int b) {
+   static void bind(int at, int b) {
       GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, at, b);
    }
 
@@ -239,7 +240,7 @@ final class LiquidGpu {
       GL42.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT);
    }
 
-   private static int tex2(int internal, int w, int h) {
+   static int tex2(int internal, int w, int h) {
       int t = GL11.glGenTextures();
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, t);
       GL42.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, internal, w, h);
@@ -571,7 +572,7 @@ final class LiquidGpu {
          barrier();
          q.shiftX = q.shiftY = 0;
       }
-      if (q.ground) {
+      if (q.ground || q.water != null) {
          simGround(q);
       }
       keep();
@@ -843,10 +844,11 @@ final class LiquidGpu {
       relist--;
       stepped = true;
       bindFilm();
+      LiquidWatersGpu.bindTo(11);
       if (q.live) {
          use(compute("deposit", LiquidFilmGlsl.DEPOSIT));
          filmUniforms(q);
-         u4("uDep", q.scale, q.splash, 0F, 0F);
+         u4("uDep", q.scale, q.splash, q.water == null ? -99F : q.winZ, 0F);
          GL42.glBindImageTexture(0, depB, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
          GL42.glBindImageTexture(1, depW, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
          run(prog, q, dt, -1, top, 64);
@@ -1256,7 +1258,7 @@ final class LiquidGpu {
       done();
    }
 
-   private static int gState, gState2, gFlux, gFlux2, bI;
+   static int gState, gState2, gFlux, gFlux2, bI;
    private static float gAcc;
    private static final FloatBuffer PUSH = BufferUtils.createFloatBuffer(256);
 
@@ -1291,15 +1293,23 @@ final class LiquidGpu {
       PUSH.put(q.pushes, 0, 256).flip();
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, bI);
       GL15.glBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, PUSH);
+      if (q.winZ != gLevel) { // another floor's water
+         gLevel = q.winZ;
+         clear(gState, GL11.GL_TEXTURE_2D, GL30.GL_RGBA16F, false);
+         clear(gFlux, GL11.GL_TEXTURE_2D, GL30.GL_RGBA16F, false);
+      }
       long at = (long)q.winX << 32 ^ (q.winY & 0xFFFFFFFFL);
-      if (at != bedOf) {
+      if (LiquidWatersGpu.map(q) | at != bedOf) {
          bedOf = at;
          use(compute("groundBed", LiquidGroundGlsl.BEDS));
          i4("uWin", q.winX, q.winY, q.winZ, 0);
          GL42.glBindImageTexture(0, gBed, 0, false, 0, GL15.GL_WRITE_ONLY, GL30.GL_RG32F);
          GL43.glDispatchCompute(n / 8, n / 8, 1);
+         LiquidWatersGpu.dig(q);
       }
-      rings(q);
+      if (q.ground) {
+         rings(q);
+      }
       GL42.glMemoryBarrier(GL42.GL_TEXTURE_FETCH_BARRIER_BIT);
       p("ground bed, rings");
       use(compute("ground", LiquidGroundGlsl.STEP));
@@ -1311,7 +1321,7 @@ final class LiquidGpu {
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, gBed);
       i4("uWin", q.winX, q.winY, q.winZ, q.nPushes);
       i4("uAnchor", q.anchorX, q.anchorY, 0, 0);
-      u4("uGround", 1F / 60F, q.groundLevel, 0.12F, 0F);
+      u4("uGround", 1F / 60F, q.groundLevel, 0.12F, (float)(q.time % 4096.0));
       wind(q);
       bind(3, bW);
       bind(5, bI);
@@ -1323,7 +1333,7 @@ final class LiquidGpu {
          GL42.glBindImageTexture(0, gState2, 0, false, 0, GL15.GL_WRITE_ONLY, GL30.GL_RGBA16F);
          GL42.glBindImageTexture(1, gFlux2, 0, false, 0, GL15.GL_WRITE_ONLY, GL30.GL_RGBA16F);
          GL43.glDispatchCompute(n / 8, n / 8, 1);
-         GL42.glMemoryBarrier(GL42.GL_TEXTURE_FETCH_BARRIER_BIT | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+         GL42.glMemoryBarrier(GL42.GL_TEXTURE_FETCH_BARRIER_BIT | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
          int t = gState;
          gState = gState2;
          gState2 = t;
@@ -1333,6 +1343,7 @@ final class LiquidGpu {
       }
       GL42.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT);
       p("ground step");
+      LiquidWatersGpu.surface(q, gState, gBed);
       GL13.glActiveTexture(GL13.GL_TEXTURE2);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE1);
@@ -1344,7 +1355,7 @@ final class LiquidGpu {
       GL20.glUseProgram(0);
    }
 
-   private static int gBed, gRings, bWet, gStamp;
+   static int gBed, gRings, bWet, gStamp, gLevel;
    private static long bedOf;
 
    /** This moment's raindrop rings, with their smaller copies. */
@@ -1543,7 +1554,7 @@ final class LiquidGpu {
 
    /** Render thread, at world entry (shaderWarmup): what the settings will run, built before the first blood (20-260 ms in play). */
    static void warm() {
-      if (failed || !Overrides.enabled() || HdrMac.MAC || !Config.LIQUID_BLOOD && Config.LIQUID_RAIN == 0 && !Config.LIQUID_GROUND) {
+      if (failed || !Overrides.enabled() || HdrMac.MAC || !Config.LIQUID_BLOOD && Config.LIQUID_RAIN == 0 && !Config.LIQUID_GROUND && !Config.LIQUID_WATERS) {
          return;
       }
       try {
@@ -1563,8 +1574,15 @@ final class LiquidGpu {
             draw("rain", LiquidRainGlsl.FALL_V, LiquidRainGlsl.FALL_F);
             draw("crown", LiquidRainGlsl.CROWN_V, LiquidRainGlsl.CROWN_F);
          }
-         if (Config.LIQUID_GROUND) {
+         if (Config.LIQUID_GROUND || Config.LIQUID_WATERS) {
             compute("ground", LiquidGroundGlsl.STEP);
+            compute("groundBed", LiquidGroundGlsl.BEDS);
+         }
+         if (Config.LIQUID_WATERS) {
+            compute("watersBed", LiquidWatersGlsl.BED);
+            compute("watersSurface", LiquidWatersGlsl.SURFACE);
+         }
+         if (Config.LIQUID_GROUND) {
             draw("ground", LiquidGroundGlsl.DRAW_V, LiquidGroundGlsl.DRAW_F);
          }
          if (Config.LIQUID_BLOOD) {

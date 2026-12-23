@@ -65,6 +65,7 @@ public final class WaterShader extends Shader {
       texd.u3 = IsoPuddles.getInstance().getRainIntensity();
       texd.v0 = w.getShaderTime();
       texd.v1 = sb.getTextureShift();
+      texd.v2 = pzopt.LiquidWaters.drawing(); // pzopt: liquidWaters, these squares lie in the field
    }
 
    public void updateWaterParams(TextureDraw texd, int playerIndex) {
@@ -105,6 +106,7 @@ public final class WaterShader extends Shader {
       GL20.glUniform1f(this.waterParamRainIntensity, texd.u3);
       pzopt.HdrGlint.surfaceUniforms(); // pzopt: HDR output, sun / sky / lamp glints on the water (bound program)
       pzopt.Ssr.surfaceUniforms(); // pzopt: reflections, the world colour + depth and the camera mapping (bound program)
+      pzopt.LiquidWaters.uniforms(this, texd.v2); // pzopt: liquidWaters, the field's waves and blood
       pzopt.CloudShadow.waterUniforms(); // pzopt: cloudShadows, the cloud field and the camera mapping on the water (bound program)
    }
 }

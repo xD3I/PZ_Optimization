@@ -83,34 +83,39 @@ final class LiquidGroundGlsl {
       layout(rgba16f, binding = 0) writeonly uniform image2D stOut; layout(rgba16f, binding = 1) writeonly uniform image2D flOut;
       uniform ivec4 uWin;     // the window's first square (absolute), floor level, pushes
       uniform ivec4 uAnchor;
-      uniform vec4 uGround;   // seconds, water level (mm on the bed's scale), filling a second, restart
-      """ + BED + LiquidGlsl.GUST + """
-      uint cell(ivec2 a) { return W[(a.x & 63) | ((a.y & 63) << 6) | ((uWin.z & 7) << 12)]; }
+      uniform vec4 uGround;   // seconds, water level (mm on the bed's scale), filling a second, the time
+      """ + BED + LiquidGlsl.GUST + LiquidWatersGlsl.waters(11, true) + LiquidWatersGlsl.CARRY + """
+      uint cell(ivec2 a) { uint w = W[(a.x & 63) | ((a.y & 63) << 6) | ((uWin.z & 7) << 12)]; return (waterCode(a) & 16u) != 0u ? w | 193u : w; }  // (a pool in a room is open too)
       bool open_(uint w) { return (w & 193u) == 193u; }  // known, floor, under the sky
       void main() {
          ivec2 t = ivec2(gl_GlobalInvocationID.xy), s = t / GR, w0 = uWin.xy & 63; ivec2 a = uWin.xy + ((s - w0) & 63); vec2 f = (vec2(t % GR) + 0.5) / float(GR);
-         uint c = cell(a); vec4 S = texelFetch(st, t, 0); vec4 F = texelFetch(fl, t, 0); float dt = uGround.x;
-         if (ivec2(S.zw) != (a & 1023)) { S = vec4(0.0, 0.0, vec2(a & 1023)); F = vec4(0.0); if (open_(c)) S.x = max(0.0, uGround.y - texelFetch(bd, t, 0).y); }  // new here: as if it had always been
+         uint c = cell(a); vec4 S = texelFetch(st, t, 0); vec4 F = texelFetch(fl, t, 0); float dt = uGround.x, bed = texelFetch(bd, t, 0).y, lv = uGround.y; bool deep = bed < -0.5; vec2 own = vec2(a & 1023); if (deep) { lv = WLEVEL; own.x += 0.5; }  // (deep water is kept as the height over its rest: a half float is too coarse for the whole depth)
+         if (S.zw != own) { S = vec4(0.0, 0.0, own); F = vec4(0.0); if (deep) S.y = waterBlood(a); else if (open_(c)) S.x = max(0.0, lv - bed); }  // new here: as if it had always been
+         if (deep) S.x += WLEVEL - bed;
          if (!open_(c)) { imageStore(stOut, t, vec4(0.0, 0.0, S.zw)); imageStore(flOut, t, vec4(0.0)); return; }
-         float bed = texelFetch(bd, t, 0).y; ivec2 D[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1)); float d = 1.0 / float(GR);
-         float dh = 0.0, db = 0.0, sum = 0.0, conc = S.x > 0.01 ? S.y / S.x : 0.0; float nh[4]; bool shut[4];
+         uint wc = deep ? waterCode(a) : 0u; ivec2 D[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1)); float d = 1.0 / float(GR);
+         float dh = 0.0, db = 0.0, sum = 0.0, conc = S.x > 0.01 ? S.y / S.x : 0.0; float carried = 0.0, nh[4]; bool shut[4]; vec4 eddy = deep ? eddies(a, t % GR, uGround.w, wc) : vec4(0.0);
          for (int k = 0; k < 4; k++) {
             ivec2 u = t + D[k], b = a + ivec2(floor((vec2(t % GR + D[k]) + 0.5) / float(GR))); u &= GN - 1; uint q = b == a ? c : cell(b);
             bool wall = b != a && (k == 0 ? (c & 4u) != 0u : k == 1 ? (q & 4u) != 0u : k == 2 ? (c & 2u) != 0u : (q & 2u) != 0u);
-            vec4 n = texelFetch(st, u, 0); shut[k] = wall || !open_(q) || ivec2(n.zw) != (b & 1023); nh[k] = shut[k] ? 0.0 : n.x + texelFetch(bd, u, 0).y;
-            if (!shut[k]) { float in_ = texelFetch(fl, u, 0)[k ^ 1]; dh += in_; db += n.x > 0.01 ? in_ * n.y / n.x : 0.0; }
+            vec4 n = texelFetch(st, u, 0); shut[k] = wall || !open_(q) || ivec2(n.zw) != (b & 1023); float nb = texelFetch(bd, u, 0).y; if (nb < -0.5) n.x = (fract(n.z) > 0.25 ? n.x : 0.0) + WLEVEL - nb; nh[k] = shut[k] ? 0.0 : n.x + nb;
+            if (deep) { bool both = !shut[k] && nb < -0.5; carried += carry(k, both, wc, conc, both && n.x > 0.01 ? n.y / n.x : 0.0, S.x, n.x, eddy[k], dt); }
+            if (!shut[k]) { vec4 G = texelFetch(fl, u, 0); float in_ = G[k ^ 1]; dh += in_;
+               if (deep) { nh[k] += F[k] - G.x - G.y - G.z - G.w; for (int j = 0; j < 4; j++) if (j != (k ^ 1)) nh[k] += texelFetch(fl, (u + D[j]) & (GN - 1), 0)[j ^ 1]; }  // where the neighbour will stand: a deep wave needs both sides of the same moment, or it grows
+               db += n.x > 0.01 ? in_ * n.y / n.x : 0.0; }
             dh -= shut[k] ? 0.0 : F[k]; db -= shut[k] ? 0.0 : F[k] * conc;
          }
-         float h = max(S.x + dh, 0.0), blood = clamp(S.y + db, 0.0, h);
-         float want = max(0.0, uGround.y - bed); float back = (want - h) * min(1.0, uGround.z * dt); h += back; if (back < 0.0) blood *= h / max(h - back, 1e-3); blood *= 1.0 - 0.01 * dt;
+         float h = max(S.x + dh, 0.0), blood = clamp(S.y + db + carried, 0.0, h);
+         if (deep) { vec2 in_ = fellIn(t); blood = min(h, blood + in_.x); h += in_.y; }
+         float want = max(0.0, lv - bed); float back = (want - h) * min(1.0, uGround.z * dt); h += back; if (back < 0.0 && !deep) blood *= h / max(h - back, 1e-3); blood *= 1.0 - 0.01 * dt;
          float push = 0.0; vec2 r = vec2(a - uAnchor.xy) + f;
          for (int k = 0; k < uWin.w; k++) { vec4 p = I[k]; vec2 e = r - p.xy; if (p.z < 0.0) { blood = min(h, blood + p.w * dt * exp(-dot(e, e) / (p.z * p.z))); continue; } float q = dot(e, e) / (p.z * p.z); if (q < 6.0) push += p.w * (1.0 - q) * exp(-q); }  // away from the middle, up round it: the volume stays
-         float eta = h + bed + push; vec2 wv = uWind.xy * gustAt(uAnchor.xy, r, 0.0); wv *= length(wv) * 0.06 / max(h, 3.0); float up[4] = float[4](-wv.x, wv.x, -wv.y, wv.y);  // the wind leans on it (mm a texel)
+         float eta = h + bed + push; vec2 wv = uWind.xy * gustAt(uAnchor.xy, r, 0.0); wv *= (wc & 128u) != 0u ? 0.0 : length(wv) * 0.06 / max(h, 3.0); float up[4] = float[4](-wv.x, wv.x, -wv.y, wv.y);  // the wind leans on it (mm a texel)
          for (int k = 0; k < 4; k++) {
-            F[k] = shut[k] ? 0.0 : max(0.0, F[k] * exp(-dt * (0.35 + 3.0 / max(h, 0.5))) + dt * dt * 9.81 * (eta - nh[k] + up[k]) * min(h, 40.0) * 0.001 / (d * d)); sum += F[k];
+            F[k] = shut[k] ? 0.0 : max(0.0, F[k] * exp(-dt * (0.35 + 3.0 / max(h, 0.5))) + dt * dt * 9.81 * (eta - nh[k] + up[k]) * min(h, deep ? WDEEP : 40.0) * 0.001 / (d * d)); sum += F[k];
          }
          F *= sum > 1e-6 ? min(1.0, 0.8 * max(h * 0.99 - 0.02, 0.0) / sum) : 0.0;
-         imageStore(stOut, t, vec4(h, blood, S.zw)); imageStore(flOut, t, F);
+         imageStore(stOut, t, vec4(deep ? h + bed - WLEVEL : h, deep ? halfFloat(blood, gh(t + int(uStamp & 1023u) * 7)) : blood, S.zw)); imageStore(flOut, t, F);
          if (h > 0.02) {  // (the picture reads half a texel over the edge)
             ivec2 i = t % GR, e = ivec2(i.x == 0 ? -1 : i.x == GR - 1 ? 1 : 0, i.y == 0 ? -1 : i.y == GR - 1 ? 1 : 0);
             WET[s.x | s.y << 6] = uStamp;
@@ -128,7 +133,7 @@ final class LiquidGroundGlsl {
       uniform ivec4 uAnchor; uniform ivec4 uWin; uniform uint uStamp; out vec2 vP; flat out float vLawn;
       void main() {  // a quad a square, the open ones
          ivec2 q = uWin.xy + ivec2(gl_InstanceID & 63, gl_InstanceID >> 6); uint k = uint((q.x & 63) | ((q.y & 63) << 6) | ((uWin.z & 7) << 12)); vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-         gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vP = vec2(0.0); vLawn = (W[k] & 134217728u) != 0u ? 1.0 : 0.0; if ((W[k] & 193u) != 193u || (LGv[k] >> 24) < 26u || WET[k & 4095u] != uStamp) return;
+         gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vP = vec2(0.0); vLawn = (W[k] & 134217728u) != 0u ? 1.0 : 0.0; if ((W[k] & 193u) != 193u || (W[65536u + k] & 1u) != 0u || (LGv[k] >> 24) < 26u || WET[k & 4095u] != uStamp) return;
          vec3 p = vec3(vec2(q - uAnchor.xy) + c, float(uWin.z) * LEVEL); vP = p.xy; gl_Position = clip(toPx(p), toDepth(p, 0.03));
       }
       """;
@@ -148,7 +153,7 @@ final class LiquidGroundGlsl {
       }
       void main() {
          ivec2 a = ivec2(floor(vP)) + uAnchor.xy; vec2 w = vec2(a & 4095) + fract(vP), x = (vec2(a & 63) + fract(vP)) * float(GR) - 0.5; ivec2 b = ivec2(floor(x)); vec2 f = x - vec2(b); vec4 s = vec4(0.0); vec2 e[2];
-         float h[4], ew = 0.0, es = 0.0, lo = 0.0; for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec4 c = texelFetch(st, (b + o) & (GN - 1), 0); vec2 m = mix(1.0 - f, f, vec2(o)); s += c * m.x * m.y; vec2 bb = texelFetch(bd, (b + o) & (GN - 1), 0).rg; lo += bb.x * m.x * m.y; h[k] = c.x + bb.y; float q = m.x * m.y * smoothstep(0.03, 0.3, c.x); ew += q; es += q * h[k]; }
+         float h[4], ew = 0.0, es = 0.0, lo = 0.0; for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1); vec4 c = texelFetch(st, (b + o) & (GN - 1), 0); vec2 m = mix(1.0 - f, f, vec2(o)), bb = texelFetch(bd, (b + o) & (GN - 1), 0).rg; if (bb.y < -0.5) { bb = vec2(0.0); c = vec4(0.0); } /* (rivers and pools: the game's water pass) */ s += c * m.x * m.y; lo += bb.x * m.x * m.y; h[k] = c.x + bb.y; float q = m.x * m.y * smoothstep(0.03, 0.3, c.x); ew += q; es += q * h[k]; }
          // the surface between the texels is flat, the ground under it is not: the shore follows the ground
          float dep = ew < 0.02 ? 0.0 : min(es / ew - lo - 1.2 * gn(w * 7.1) + 0.2, s.x + 3.0); if (dep <= 0.02) discard;
          float cov = smoothstep(0.0, 1.6, dep); vec2 sl = vec2(mix(h[1] - h[0], h[3] - h[2], f.y), mix(h[2] - h[0], h[3] - h[1], f.x)) * 0.008 * 5.0 * smoothstep(0.5, 3.0, s.x);

@@ -46,6 +46,10 @@ final class LiquidRig {
       if (!active() || p == null) {
          return;
       }
+      if (mode.equals("waters")) {
+         LiquidWatersRig.routeStart(nowNs);
+         return;
+      }
       variants = HarnessFlags.get("liquid_variants", "stock,drops:film:sprites,sph:film:surface,pbf:film:surface,mpm:film:march,flip:film:surface").trim().split("[, ]+");
       step = Double.parseDouble(HarnessFlags.get("liquid_step", "12").trim());
       back = Double.parseDouble(HarnessFlags.get("liquid_back", "3.2").trim());
@@ -502,6 +506,7 @@ final class LiquidRig {
 
    static void tick(IsoPlayer p, long nowNs) {
       crowd(p, nowNs);
+      LiquidWatersRig.tick(p, nowNs); // liquid_rig=waters
       if (startNs == 0L || p == null || !active()) {
          return;
       }
@@ -705,6 +710,11 @@ final class LiquidRig {
       }
    }
 
+   static void gore(IsoCell cell, float x, float y, int level, float z, float vx, float vy, int n) {
+      wz = level;
+      gore(cell, x, y, z, vx, vy, n);
+   }
+
    private static void gore(IsoCell cell, float x, float y, float z, float vx, float vy, int n) {
       walls(sq((int)x, (int)y, wz), 3);
       for (int i = 0; i < n; i++) {
@@ -716,6 +726,7 @@ final class LiquidRig {
 
    static void end() {
       if (active()) {
+         LiquidWatersRig.end();
          Log.info(Liquid.stats());
          Log.info("liquid: bodies: " + LiquidBody.stats());
       }

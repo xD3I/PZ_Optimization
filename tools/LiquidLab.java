@@ -19,7 +19,7 @@ public final class LiquidLab {
    public static void main(String[] a) throws Exception {
       String out = a[0], solver = "pbf", film = "film", surface = "surface", scene = "hit";
       float[] shots = {0.08F, 0.25F, 0.6F, 2F}; float reload = 0F, much = 1F; // reload=T: at T seconds what lies there goes into a store on disk (pzopt.LiquidKeep), the GPU is wiped, and it comes back
-      int fps = 60; boolean video = false, timing = false; int dev = 0; boolean snow = false; float rain = 0F; int drops = 0; LiquidGpu.Params q = new LiquidGpu.Params();
+      int fps = 60; boolean video = false, timing = false; int dev = 0; boolean snow = false; float rain = 0F; int drops = 0; float fall = -1F; LiquidGpu.Params q = new LiquidGpu.Params();
       for (int i = 1; i < a.length; i++) {
          String[] k = a[i].split("=", 2);
          switch (k[0]) {
@@ -38,6 +38,10 @@ public final class LiquidLab {
             case "dev" -> dev = Integer.parseInt(k[1]);
             case "ground" -> { q.ground = true; q.groundLevel = Float.parseFloat(k[1]); }
             case "wind" -> { float u = Float.parseFloat(k[1]); q.windX = 0.9F * u; q.windY = -0.43F * u; q.gust[2] = -(1.5F + 0.5F * Math.abs(u)) / 8F; q.gust[3] = q.gust[2] * 0.35F; }
+            case "water" -> LiquidLabWater.kind = k[1]; // pool, room, river (runs along the picture), bank (its banks lie across the current)
+            case "stock" -> LiquidLabWater.stock = true;
+            case "night" -> LiquidLabWater.night = Float.parseFloat(k[1]);
+            case "fall" -> fall = Float.parseFloat(k[1]); // a body falls in at this second
             case "drops" -> drops = Integer.parseInt(k[1]);
             case "snow" -> snow = !k[1].equals("0");
             case "rain" -> rain = Float.parseFloat(k[1]);
@@ -71,12 +75,13 @@ public final class LiquidLab {
       q.anchorX = 10000; q.anchorY = 9000; q.mapX = q.anchorX - 26; q.mapY = q.anchorY - 26; q.devView = dev; q.rain = rain; q.filmLive = q.live = true;
       if (q.solver == LiquidGpu.DROPS) q.surface = 0;
       // the room: squares 0..7, walls at x = 0 (west) and y = 0 (north), a counter at (5, 1)
-      int[] world = new int[LiquidGpu.CELLS * 2], light = new int[LiquidGpu.CELLS];
+      int[] world = new int[LiquidGpu.CELLS * 3], light = new int[LiquidGpu.CELLS];
       for (int l = 0; l < 2; l++) for (int y = -20; y < 28; y++) for (int x = -20; x < 28; x++) {
          int i = ((x + q.anchorX) & 63) | ((y + q.anchorY) & 63) << 6 | l << 12, w = 128 | (l == 0 ? 1 : 0);
          if (y == 0 && x >= 0) w |= 2; if (x == 0 && y >= 0) w |= 4; if (x == 2 && y == 2 && l == 0) w |= 32 | 85 << 8 | 1 << 16; if (x >= 3 || rain > 0) w |= 64;
          if (snow) w |= 1 << 28; world[i] = w; light[i] = 0x9F000000 | 0xC8D2DC;
       }
+      if (LiquidLabWater.kind != null) { if (LiquidLabWater.night < 1F) for (int i = 0; i < light.length; i++) if (light[i] != 0) light[i] = 0x9F000000 | (int)(0xC8 * LiquidLabWater.night) * 0x10101; LiquidLabWater.world(q, world); }
       q.world = world; q.light = light;
       float ts = 2F, a32 = 32F * ts, a16 = 16F * ts, cu = 0F, cv = 3.4F;  // the middle of the picture: u = x - y, v = x + y
       q.vp[0] = 0; q.vp[1] = 0; q.vp[2] = W; q.vp[3] = H;
@@ -110,16 +115,19 @@ public final class LiquidLab {
          if (scene.equals("pour") && f == 1) src.jet(0, fl, q.spacing, 2.5F, 2.5F, 1.6F, 0.5F, 0.2F, -0.8F, 0.04F, 1.6F, 0F, 1F, 0.03F, 0.012F, 900F);
          if (scene.equals("water") && f == 1) src.jet(1, fl, q.spacing, 2.5F, 2.5F, 1.6F, 0.5F, 0.2F, -0.8F, 0.04F, 1.6F, 0F, 1F, 0.03F, 0.012F, 900F);
          if (scene.equals("corpse") && f == 1) src.jet(0, fl, q.spacing, 2.5F, 2.5F, 0.05F, 0.15F, 0F, 0F, 0.035F, 6F, 0F, 0.2F, 0.03F, 0.012F, 200F);
+         if (scene.equals("in") && f == 1) { src.jet(0, fl, q.spacing, 3.2F, 3.2F, 1.4F, 0.4F, 0.2F, -0.4F, 0.035F, 1.2F, 0F, 1F, 0.03F, 0.012F, 500F); src.wound(fl, q.spacing, 5.0F, 4.6F, 1.3F, -0.6F, -0.7F, 1F, 1.2F, much); }
+         if (scene.equals("edge") && f == 1) src.jet(0, fl, q.spacing, 0.8F, 3.2F, 0.6F, 0F, 0F, -0.4F, 0.035F, 5F, 0F, 1F, 0.03F, 0.012F, 400F);
          src.emit(q);
          q.gx = gx; q.gy = gy; q.gz = 0F;
          boolean tm = timing && f > 10 && f < 10 + fps;
          if (tm) GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[0]);
-         if (q.ground) { q.winX = q.anchorX - 25; q.winY = q.anchorY - 25; q.winZ = 0; q.rainNow = drops > 0 ? 0.6F : 0F; q.nPushes = 1; q.pushes[0] = 1F + (float)t * 1.4F; q.pushes[1] = 4F; q.pushes[2] = 0.22F; q.pushes[3] = 16F; }
+         if (q.water != null) { q.winX = q.anchorX - 26; q.winY = q.anchorY - 26; q.nPushes = 0; if (fall >= 0F && t >= fall && t < fall + 0.4F) { q.nPushes = 1; q.pushes[0] = 4F; q.pushes[1] = 3.5F; q.pushes[2] = 0.5F; q.pushes[3] = 45F; } q.water.sums = f % 30 == 0; }
+         else if (q.ground) { q.winX = q.anchorX - 25; q.winY = q.anchorY - 25; q.winZ = 0; q.rainNow = drops > 0 ? 0.6F : 0F; q.nPushes = 1; q.pushes[0] = 1F + (float)t * 1.4F; q.pushes[1] = 4F; q.pushes[2] = 0.22F; q.pushes[3] = 16F; }
          boolean pr = passes && f > 20; if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
          LiquidGpu.sim(q);
          LiquidGpu.prof = null;
          if (tm) GL33.glEndQuery(GL33.GL_TIME_ELAPSED);
-         q.world = null; q.light = null;
+         q.world = null; q.light = null; if (q.water != null) q.water.map = null;
          GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo); GL11.glViewport(0, 0, W, H);
          GL11.glDepthMask(true); GL11.glColorMask(true, true, true, true); GL11.glClearColor(0.05F, 0.06F, 0.07F, 1F); GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
          GL11.glEnable(GL11.GL_DEPTH_TEST); GL11.glDepthFunc(GL11.GL_LEQUAL); GL11.glDisable(GL11.GL_BLEND); GL11.glDisable(GL11.GL_ALPHA_TEST);
@@ -129,6 +137,7 @@ public final class LiquidLab {
          if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
          LiquidGpu.drawGround(q); LiquidGpu.prof = null; if (pr) stamp.accept("-");
          boolean own = LiquidGpu.ownDepth(); LiquidGpu.drawFilm(q, own ? 0 : dep, false); if (own) LiquidGpu.drawFilm(q, 0, true, true); LiquidGpu.drawFilm(q, 0, true); if (pr) stamp.accept("film draw");
+         if (q.water != null) { GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo); if (pr) stamp.accept("-"); LiquidLabWater.draw(q, t, drops > 0 ? 0.6F : 0F, Math.abs(q.windX) * 0.4F); if (pr) stamp.accept("water draw"); }
          if (tm) { GL33.glEndQuery(GL33.GL_TIME_ELAPSED); GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[2]); }
          if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
          LiquidGpu.drawParticles(q, fbo);
@@ -166,6 +175,7 @@ public final class LiquidLab {
             if (shot) {
                for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int o = (y * W + x) * 4; strip.setRGB(next * W + x, y, (row[o + 2] & 255) << 16 | (row[o + 1] & 255) << 8 | row[o] & 255); }
                int[] c = LiquidGpu.census(); double[] rs = LiquidGpu.residual(q); System.out.printf("residual t=%.2f mean %.3f max %.1f over %.0f cells%n", t, rs[0], rs[1], rs[2]);
+               if (q.water != null) System.out.println(LiquidLabWater.balance());
                System.out.println("   " + LiquidGpu.faces()); double[] v = LiquidGpu.volumes();
                System.out.printf("t=%.2f alive=%d nan=%d pages=%d awake=%d | film %.0f ml, blood %.0f, stain %.0f, deepest %.1f mm%n", t, c[0], c[1], c[2], c[3], v[0], v[1], v[2], v[3]); next++;
             }

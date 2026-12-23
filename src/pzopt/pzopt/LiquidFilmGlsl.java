@@ -15,7 +15,8 @@ final class LiquidFilmGlsl {
    static final String PAGES = """
       #define T 64
       #define NONE 0xffffffffu
-      #define SHUT 0xfffffffeu
+      #define POOL 0xfffffffeu  // a river, a pond, a pool (LiquidWaters)
+      #define SHUT 0xfffffffdu
       #define FLAT(f) ((f) == 0)  // 0 the floor, 1 / 2 a wall's north / west face
       #define SKIN(f) ((f) >= 3)  // furniture as the camera sees it: 3 the lower half of its tile, 4 the upper; 5, 6 a door or window shut, 7, 8 open
       #define LOWER(f) (((f) & 1) == 1)
@@ -59,11 +60,11 @@ final class LiquidFilmGlsl {
       """;
 
    /** Particles that touched a surface leave their liquid there: an impact stain by speed and angle, or a soft blob. */
-   static final String DEPOSIT = LiquidGlsl.COMMON + PAGES + ALLOC + """
+   static final String DEPOSIT = LiquidGlsl.COMMON + PAGES + ALLOC + LiquidWatersGlsl.waters(11, true) + """
       layout(local_size_x = 64) in;
       layout(r32ui, binding = 0) uniform uimage2D depB;
       layout(r32ui, binding = 1) uniform uimage2D depW;
-      uniform vec4 uDep;  // liquid scale, splash, -, -
+      uniform vec4 uDep;  // liquid scale, splash, the level that has rivers and pools (-99: none), -
       void main() {
          uint i = gl_GlobalInvocationID.x;
          if (i >= uint(uAnchor.z)) return;
@@ -111,6 +112,10 @@ final class LiquidFilmGlsl {
             }
             P[i].w = 0.0; return;
          }
+         if (hit == 1 && float(l) == uDep.z && ((groundAt(c, l) & 1u) != 0u || (waterCode(c + uAnchor.xy) & 32u) != 0u && dugAt(waterCode(c + uAnchor.xy), f) > 1.0)) {  // into the water
+            float mm = 4.18879 * x.x * x.x * x.x * uDep.x * 64000.0; for (int k = 0; k < 9; k++) { vec2 o = vec2(k % 3, k / 3) - 1.0, g = clamp(f + o * 0.125, vec2(0.0), vec2(0.999)); float w = mm * (o.x == 0.0 ? 0.5 : 0.25) * (o.y == 0.0 ? 0.5 : 0.25); intoWater(c + uAnchor.xy, g, kind < 0.5 ? w : 0.0, w); }
+            P[i].w = 0.0; return;
+         }
          if (hit == 1) { face = 0; uv = f; tv = v.xy; n = vec3(0.0, 0.0, 1.0); asp = vec2(1.0); }
          else { face = hit - 1; float h = clamp((p.z - float(l) * LEVEL) / LEVEL, 0.001, 0.999);
             uv = vec2(face == 1 ? f.x : f.y, 1.0 - h); tv = vec2(face == 1 ? v.x : v.y, -v.z); n = face == 1 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0); asp = vec2(1.0, LEVEL); }
@@ -138,7 +143,7 @@ final class LiquidFilmGlsl {
                if (bx != 0 && blockW(bx > 0 ? c + ivec2(1, 0) : c, l, hz)) continue;
                if (by != 0 && blockN(by > 0 ? c + ivec2(0, 1) : c, l, hz)) continue;
                sq += ivec2(bx, by);
-               if ((bx != 0 || by != 0) && ((cellAt(sq, l) & (FLOOR | VALID)) == VALID)) continue;
+               if ((bx != 0 || by != 0) && ((cellAt(sq, l) & (FLOOR | VALID)) == VALID || (groundAt(sq, l) & 1u) != 0u)) continue;
             } else {
                sq += face == 1 ? ivec2(bx, 0) : ivec2(0, bx);
                if (bx != 0 && ((cellAt(sq, l) & (face == 1 ? WALLN : WALLW)) == 0u || fenceAt(sq, l, face == 1 ? WALLN : WALLW))) continue;
@@ -207,6 +212,7 @@ final class LiquidFilmGlsl {
                bool b = k == 0 ? blockW(c, l, hz) : k == 1 ? blockW(c + ivec2(1, 0), l, hz) : k == 2 ? blockN(c, l, hz) : blockN(c + ivec2(0, 1), l, hz);
                uint w = cellAt(c + d[k], l);
                if (b || (w & (FLOOR | VALID)) != (FLOOR | VALID)) { PG[i].nb[k] = SHUT; continue; }
+               if ((groundAt(c + d[k], l) & 1u) != 0u) { PG[i].nb[k] = POOL; continue; }
                uint q = findPage(a + d[k], l, face);
                if (q == NONE && (e & (1u << k)) != 0u) q = pageFor(a + d[k], l, face);
                PG[i].nb[k] = q;
@@ -231,7 +237,7 @@ final class LiquidFilmGlsl {
       }
       """;
 
-   static final String STEP = LiquidGlsl.COMMON + LiquidGlsl.GUST + LiquidGlsl.WIND + PAGES + """
+   static final String STEP = LiquidGlsl.COMMON + LiquidGlsl.GUST + LiquidGlsl.WIND + PAGES + LiquidWatersGlsl.waters(11, true) + """
       layout(local_size_x = 8, local_size_y = 8) in;
       layout(binding = 0) uniform sampler2D film;
       layout(binding = 1) uniform sampler2DArray flow;
@@ -404,6 +410,10 @@ final class LiquidFilmGlsl {
                if (nb[k].x < 0.0) {
                   uint q = PG[pg].nb[k];
                   if (FLAT(face) && q == NONE && s.x > uFilm.z * 0.5) atomicOr(PG[pg].edge, 1u << k);
+                  if (FLAT(face) && q == POOL) {  // over the edge into the water
+                     float q3 = thin(s, vec4(0.0), s.x + 1.0, 0.0, 0.1, d, pin0);
+                     if (q3 > 0.0) { dh -= q3; db -= q3 * conc(s); moved = max(moved, q3); vec2 e = (vec2(t & (T - 1)) + 0.5) / float(T); if (k < 2) e.x = 1.0 - e.x; else e.y = 1.0 - e.y; intoWater(sq + D[k], e, q3 * conc(s) / 64.0, q3 / 64.0); }
+                  }
                   if (!FLAT(face) && k == 3 && t.y == T - 1) {  // off the wall's foot onto the floor
                      float q3 = thin(s, vec4(0.2, 0.0, 0.0, 0.0), s.x, 0.0, drive, d, 0.0);
                      if (q3 > 0.0) { dh -= q3; db -= q3 * conc(s); moved = max(moved, q3); atomicOr(PG[pg].edge, 8u);

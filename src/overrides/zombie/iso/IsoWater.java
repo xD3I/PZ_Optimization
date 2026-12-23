@@ -139,7 +139,7 @@ public final class IsoWater {
 
          int numSquares = threadData.numSquares - firstSquare;
          if (numSquares > 0) {
-            SpriteRenderer.instance.drawWater(this.effect, playerIndex, firstSquare, numSquares, false);
+            SpriteRenderer.instance.drawWater(pzopt.LiquidWaters.shader(this.effect, z), playerIndex, firstSquare, numSquares, false); // pzopt: liquidWaters
          }
       }
    }
@@ -163,7 +163,7 @@ public final class IsoWater {
 
          int numSquares = threadDataShore.numSquares - firstSquare;
          if (numSquares > 0) {
-            SpriteRenderer.instance.drawWater(this.effect, playerIndex, firstSquare, numSquares, true);
+            SpriteRenderer.instance.drawWater(pzopt.LiquidWaters.shader(this.effect, z), playerIndex, firstSquare, numSquares, true); // pzopt: liquidWaters
          }
       }
    }
@@ -372,6 +372,7 @@ public final class IsoWater {
          int n = this.numSquares * 4 * 8;
          if (pzopt.LoopAb.on(pzopt.LoopAb.I_L61)) { // pzopt: loops=L61
             this.pzoptFill(water, camera, playerIndex, jx, jy, n); // pzopt: loops=L61
+            pzopt.LiquidWaters.flow(water.square, this.data, n); // pzopt: liquidWaters, every river runs south, pools and ponds stand
             this.numSquares++; // pzopt: loops=L61
             this.squaresPerLevel[z + 32]++; // pzopt: loops=L61
             return; // pzopt: loops=L61
@@ -417,6 +418,7 @@ public final class IsoWater {
                n++;
             }
          }
+         pzopt.LiquidWaters.flow(water.square, this.data, n - 32); // pzopt: liquidWaters
 
          this.numSquares++;
          this.squaresPerLevel[z + 32]++;

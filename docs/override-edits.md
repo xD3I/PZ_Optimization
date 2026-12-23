@@ -11552,6 +11552,22 @@ beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribut
   chunk's texture, and the composite put that ground over it.
 - **Runs** (flip, start 8147,11507): `bu-off` (stock path), `bu-def` (before), `bu-tl` (tiles per frame), `bu-fix3` (the fix).
 
+### Rivers, lakes, ponds and pools as liquid (2026-12-23): `liquidWaters`
+
+Off by default, live, OpenGL 4.3 (macOS keeps the stock water), one player at the screen. The map's water squares (flag `water`, drawn
+by `IsoWater`; pools too) become deep cells of the field the simulated puddles live in (`pzopt.LiquidGroundGlsl`; `LiquidWaters` on the game
+thread, `LiquidWatersGpu` on the render thread, `LiquidWatersGlsl` the GLSL). The game's water pass stays: its squares, its shore, its sky and its
+colours; the field adds slopes and blood to it. One constant current for every river, towards world south
+(`LiquidWatersGlsl.CURRENT_X / CURRENT_Y`); a body of water that ends inside the window or whose map says speed 0 stands.
+
+- `IsoWater`: both draws ask `LiquidWaters.shader(effect, z)` for the program (the game's own while the key is off or the level is not the
+  field's), both vertex fills end with `LiquidWaters.flow(square, data, at)`: the flow angle and speed of the four vertices (off: returns at once).
+- `WaterShader`: `texd.v2` (unused by the water in stock) carries whether the squares drawn lie in the field; `LiquidWaters.uniforms`
+  beside the other passes' uniforms.
+- `ShaderUnit`: `LiquidWaters.patchShader`, the innermost of the chain, so reflections, HDR and cloud shadows patch the same text as before. It
+  changes `water.frag` / `water_hq.frag` only while `LiquidWaters` compiles its own second program; the game's program stays stock.
+- No other game class is edited: who wades or falls in is read from the cell's object list (`Liquid.wade`), as for the puddles.
+
 ### Liquid blood stays and is saved (2026-12-23): `liquidPersist`
 
 On by default, does something only with `liquidBlood` / `liquidGround` / `liquidBodies` on; single player; read when a world is loaded.
