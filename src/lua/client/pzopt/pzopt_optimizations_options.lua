@@ -3264,7 +3264,7 @@ local ENHANCEMENT_SECTIONS = {
                   render = "A zombie with blood on it is drawn on its own, not with the horde.",
               } },
             { key = "liquidCars", label = "Wet and bloody vehicles",
-              tip = "Blood lands on vehicles, runs down them and drips off, and rain wets them and washes it away. It runs over bonnet, doors and bumpers, is pushed back by the wind of driving, drips from the edges onto the road and dries dark; whoever is run over leaves blood on the front. Rain beads and runs on the paint, bursts on the roof, drips from the sills and washes the blood off; so does washing the vehicle. With Liquid blood or Liquid rain. Windows and Linux, OpenGL 4.3.",
+              tip = "Blood lands on vehicles, runs down them and drips off, and rain wets them and washes it away. It runs over bonnet, doors and bumpers, is pushed back by the wind of driving, drips from the edges onto the road and dries dark; whoever is run over leaves some blood on the roof and the windscreen. Rain beads and runs on the paint, bursts on the roof, drips from the sills and washes the blood off; so does washing the vehicle. With Liquid blood or Liquid rain. Windows and Linux, OpenGL 4.3.",
               why = {
                   render = "A wet or bloody vehicle's body is handed to the graphics card a second time.",
                   gpu = "A wet or bloody vehicle's body is drawn once more; the blood on it is stepped while it is wet. A dry, clean one costs nothing.",
