@@ -20,3 +20,4 @@ Decompiler fixes, marked `// decompiler fix` without our name so that the audit 
 - **`IsoChunk.pzoptLoadPreB`** (`handoffPreSplit`): `loadedPhysics` is cleared before the part's `update()`. The chunk map updates the chunk between the two parts, which used up the one pass that gives the vehicles their
   chunk, so the zone's cars created in the second part had none: `BaseVehicle.update` threw and the player was put out of the world (this build), or takes such a car out of the world (42.23, read from its code). Not of this port.
 - `harness/run.sh --game-home <dir>` (first argument): another game build with its own user folder, `<dir>/projectzomboid`, `<dir>/Zomboid`, started by `<dir>/game.sh`.
+- `pzopt.EdgeFast` keeps `windowN` / `windowW` in its wall test: 42.23 changed `isWall` to `isWindowFrame` (`WindowN` / `WindowW`). `EdgeFastTest` fails when a merge brings the other form.
