@@ -68,7 +68,7 @@ final class LiquidWash {
    static long washes, drops;
 
    static String stats() {
-      return "washes=" + washes + " wash drops=" + drops + " coats=" + COATS.size();
+      return "washes=" + washes + " wash drops=" + drops + " coats=" + COATS.size() + (frames > 0 ? String.format(java.util.Locale.ROOT, " wash us a frame=%.2f most=%.0f", spent / 1e3 / frames, longest / 1e3) : "");
    }
 
    static void clear() {
@@ -295,10 +295,17 @@ final class LiquidWash {
       return bits;
    }
 
-   /** The body parts a worn thing takes the blood of: a hat or glasses, a mesh of its own on a bone, show none (LiquidBody.put). */
+   /**
+    * The body parts a worn thing takes the blood of: a hat or glasses, a mesh of its own on a bone, show none (LiquidBody.put). A hood
+    * (what covers the chest as well as the head) leaves the face open: the head stays skin.
+    */
    private static int covers(InventoryItem it) {
       ClothingItem c = it == null ? null : it.getClothingItem();
-      return c == null || c.isStatic || c.attachBone != null && !c.attachBone.isEmpty() ? 0 : parts(it);
+      return c == null || c.isStatic || c.attachBone != null && !c.attachBone.isEmpty() ? 0 : open(parts(it));
+   }
+
+   static int open(int parts) {
+      return (parts >> CHEST & 1) != 0 ? parts & ~(1 << HEAD) : parts;
    }
 
    /** The garment a drop on this part falls on; SKIN also for all who are no players. */
@@ -384,6 +391,21 @@ final class LiquidWash {
    private static final float[] NOW = new float[PARTS];
 
    static void update(double time, float dt) {
+      if (!LiquidRig.active()) {
+         watch(time, dt);
+         return;
+      }
+      long t = System.nanoTime();
+      watch(time, dt);
+      t = System.nanoTime() - t;
+      spent += t;
+      longest = Math.max(longest, t);
+      frames++;
+   }
+
+   private static long spent, longest, frames; // the rig's
+
+   private static void watch(double time, float dt) {
       for (int i = 0; i < 4; i++) {
          if (IsoPlayer.players[i] != null) {
             act(IsoPlayer.players[i], i, dt);

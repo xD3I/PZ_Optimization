@@ -18,8 +18,7 @@ import zombie.iso.objects.IsoZombieGiblets;
  * after the other, each until its actions are done and {@code wash_wait} (1.5) s more:
  * {@code dress} (as above), {@code blood} (six blows, blood on the axe), {@code self:<litres>} (ISWashYourself; fewer litres than parts: only
  * those), {@code jacket trousers shoes shirt bag weapon} (ISWashClothing), {@code off:<thing>} / {@code on:<thing>} (undressed, dressed),
- * {@code hood} (ISClothingExtraAction), {@code show:<thing>} (into the hand / out of it), {@code car} (blood at the nearest car, its
- * count of it logged), {@code stay}, {@code blank} (the game's own blood set to 0 by hand where the liquid's is: a mod's washing). Each step logs what lies on the
+ * {@code hood} (ISClothingExtraAction), {@code show:<thing>} (into the hand / out of it), {@code stay}, {@code blank} (the game's own blood set to 0 by hand where the liquid's is: a mod's washing). Each step logs what lies on the
  * player before and after ({@code harness: wash: ... epoch_ms=}).
  */
 final class LiquidWashRig {
@@ -31,7 +30,6 @@ final class LiquidWashRig {
    private static int at = -1, blows;
    private static long until, nextBlow;
    private static double wait;
-   private static boolean car;
 
    static boolean active() {
       return "wash".equals(HarnessFlags.get("liquid_rig", "").trim());
@@ -127,8 +125,7 @@ final class LiquidWashRig {
             p.setSecondaryHandItem(null);
             p.resetEquippedHandsModels();
          }
-         case "hood" -> lua("local p, i = ...; ISTimedActionQueue.add(ISClothingExtraAction:new(p, i, 'Base.HoodieUP_WhiteTINT'))", p, it);
-         case "car" -> car(p);
+         case "hood" -> lua("local p, i = ...; ISTimedActionQueue.add(ISClothingExtraAction:new(p, i, 'Base.HoodieUP_WhiteTINT'))", p, find(p, "jacket"));
          case "blank" -> {
             for (int i = 0; i < LiquidWash.PARTS; i++) {
                p.getHumanVisual().setBlood(BloodBodyPartType.FromIndex(i), 0F);
@@ -198,28 +195,5 @@ final class LiquidWashRig {
       f.Empty();
       f.addFluid(zombie.entity.components.fluids.FluidType.Water, litres);
       return bucket;
-   }
-
-   private static void car(IsoPlayer p) {
-      zombie.vehicles.BaseVehicle best = null;
-      for (zombie.vehicles.BaseVehicle v : p.getCell().getVehicles()) {
-         best = best == null || v.DistToSquared(p) < best.DistToSquared(p) ? v : best;
-      }
-      if (best == null) {
-         Log.warn("harness: wash: no car");
-         return;
-      }
-      if (!car) { // blood flies at its side, then it is washed
-         car = true;
-         for (int i = 0; i < 8; i++) {
-            float dx = best.getX() - p.getX(), dy = best.getY() - p.getY(), l = Math.max(0.1F, (float)Math.hypot(dx, dy));
-            Liquid.giblet(p.getX() + 0.3F * dx / l, p.getY() + 0.3F * dy / l, p.getZi() + 0.4F, 2F * dx / l, 2F * dy / l);
-         }
-      }
-      List<String> b = new ArrayList<>();
-      for (String side : new String[] {"Front", "Rear", "Left", "Right"}) {
-         b.add(side + "=" + best.getBloodIntensity(side));
-      }
-      Log.info("harness: wash: car " + b + " epoch_ms=" + System.currentTimeMillis());
    }
 }

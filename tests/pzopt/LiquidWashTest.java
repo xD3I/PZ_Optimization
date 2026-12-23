@@ -47,6 +47,8 @@ public class LiquidWashTest {
       int[] ids = {SHIRT, TROUSERS, JACKET}, covers = {TOP, LEGS, TOP};
       Check.check(LiquidWash.top(CHEST, ids, covers) == JACKET && LiquidWash.top(THIGH, ids, covers) == TROUSERS && LiquidWash.top(HAND, ids, covers) == LiquidWash.SKIN && LiquidWash.top(-1, ids, covers) == LiquidWash.SKIN, "the outermost garment");
 
+      Check.check(LiquidWash.open(TOP | 1 << HEAD) == TOP && LiquidWash.open(1 << HEAD) == 1 << HEAD, "a hood leaves the face open, a balaclava does not");
+
       // hands and face washed: the jacket and the trousers keep theirs; part by part when the water runs out
       LiquidBody.State s = new LiquidBody.State();
       patch(s, LiquidWash.SKIN, HAND, 0.9F);

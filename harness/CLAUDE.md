@@ -574,7 +574,7 @@ rig stops with its death: the lethal hit is in the shooter's log and pictures on
 `harness/liquid-wash-run.sh <label> <seconds> <steps> [run.sh args]` (2026-12-23, `pzopt.LiquidWashRig`, flags `liquid_rig=wash`,
 `wash_steps=`, `wash_wait=1.5`): the player in white with a bag and an axe is bloodied and washes at a bucket of water through the game's
 real timed actions: `dress,blood,self:3,self:20,jacket,off:trousers,trousers,on:trousers,weapon,bag` (`self:<litres>`: the water runs
-out; also `shoes`, `shirt`, `hood`, `show:<thing>`, `car`, `stay`). `harness: wash:` lines give the liquid's patches by thing and body part and
+out; also `shoes`, `shirt`, `hood`, `show:<thing>`, `stay`, `blank`). `harness: wash:` lines give the liquid's patches by thing and body part and
 the game's own blood before and after each step, pictures come from `devCapture` (`harness/ppl/capture.py <run> --png`). Save and
 load: `--keep-save`, then `--resume-from <run>` with other steps. `MACHINE=flip CROP=...` for the laptop.
 

@@ -11562,6 +11562,7 @@ washing machine and the combo (Java), a mod's action, a server's packet.
 - A patch belongs to the outermost drawn garment over its body part, or to the skin (`State.on`, `State.part`). It leaves with the garment,
   comes back with it, and lies hidden while something is worn over it. A thing not worn or held is compared, when it is next, with the
   blood last seen on it, also over a save: washed in a machine it comes back clean.
+- A hood leaves the face open: the head stays skin under what also covers the chest (a balaclava is a layer of its own).
 - A patch is a ball and reddens what is beside it. A part that was washed pushes the patches of other things off itself (`push`): a washed
   face is clean above a bloody jacket.
 - Single player: where a patch lies and the game counts no blood, 1/255 is written there (`mark`), else the game would not offer to wash
