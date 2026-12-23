@@ -4,6 +4,7 @@ import java.nio.BufferOverflowException;
 import java.nio.ByteBuffer;
 import zombie.iso.IsoMetaGrid;
 import zombie.iso.IsoWorld;
+import zombie.iso.SliceY;
 import zombie.network.GameClient;
 
 /**
@@ -28,9 +29,11 @@ public final class HotsaveWarmup {
          return;
       }
       long t0 = System.nanoTime();
-      ByteBuffer scratch = ByteBuffer.allocate(16 << 20);
+      // Large maps can raise the game's save capacity. Keep the 16 MiB floor for smaller buffers.
+      int capacity = Math.max(16 << 20, SliceY.SliceBuffer.capacity());
       StringBuilder times = new StringBuilder();
       try {
+         ByteBuffer scratch = ByteBuffer.allocate(capacity);
          for (int i = 0; i < 3; i++) {
             long s = System.nanoTime();
             scratch.clear();
@@ -41,11 +44,11 @@ public final class HotsaveWarmup {
             mg.saveAnimalZones(scratch);
             times.append(i == 0 ? "" : " / ").append((System.nanoTime() - s) / 1000L);
          }
+         Log.info("hotsaveWarmup: map metadata serialised in " + times + " us (" + (System.nanoTime() - t0) / 1000L + " us in all, loader thread)");
       } catch (BufferOverflowException e) {
-         Log.warn("hotsaveWarmup: the map metadata is larger than the scratch buffer, stopped");
+         Log.warn("hotsaveWarmup: the map metadata is larger than the " + capacity + "-byte scratch buffer, stopped");
       } catch (Throwable t) {
          Log.warn("hotsaveWarmup: " + t);
       }
-      Log.info("hotsaveWarmup: map metadata serialised in " + times + " us (" + (System.nanoTime() - t0) / 1000L + " us in all, loader thread)");
    }
 }
