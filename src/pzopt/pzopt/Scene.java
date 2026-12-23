@@ -103,6 +103,7 @@ public final class Scene {
       if (snow < 0 || cell == null) {
          return;
       }
+      snowStep();
       if (snow > 0 && !zombie.core.Core.getInstance().isForceSnow()) {
          zombie.core.Core.getInstance().setForceSnow(true);
       }
@@ -111,6 +112,29 @@ public final class Scene {
       }
    }
 
+   /** snow_at=S:N,...: from S seconds after the first pinned frame on the pin is N (snow falling and melting inside a run, 2026-12-23). */
+   private static void snowStep() {
+      if (snowAt.isEmpty()) {
+         return;
+      }
+      long now = System.nanoTime();
+      if (snowAtNs == 0L) {
+         snowAtNs = now;
+      }
+      while (snowAtNext < snowAt.split(",").length) {
+         String[] e = snowAt.split(",")[snowAtNext].split(":");
+         if ((now - snowAtNs) / 1e9 < Double.parseDouble(e[0].trim())) {
+            return;
+         }
+         snow = Integer.parseInt(e[1].trim());
+         snowAtNext++;
+         Log.info("harness: snow_at: pinned " + snow + " epoch_ms " + System.currentTimeMillis());
+      }
+   }
+
+   private static String snowAt = "";
+   private static long snowAtNs;
+   private static int snowAtNext;
    private static int snowLogs;
    private static long snowLogNs;
    private static int snow = -1; // snow=0..100: the snow on the ground pinned (IsoCell snow target, the sandbox's snow-on-ground switch on; ground and grass scenes, 2026-10-24)
@@ -201,6 +225,7 @@ public final class Scene {
       puddles = Float.parseFloat(HarnessFlags.get("puddles", "-1").trim());
       puddleMud = Float.parseFloat(HarnessFlags.get("puddle_mud", "-1").trim());
       snow = Integer.parseInt(HarnessFlags.get("snow", "-1").trim());
+      snowAt = HarnessFlags.get("snow_at", "").trim();
       snowPin = snow >= 0;
       Showcase.apply(); // showcase=horde
       RoomLightRig.init(); // room_light=auto (PR #26 HDR rig)

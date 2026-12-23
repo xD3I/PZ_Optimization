@@ -278,11 +278,30 @@ public final class GroundTiles {
    /**
     * The square's surface at level 0 for tracks: its natural floor's material (grass; dirt, dark dirt and clay as dirt; sand;
     * gravel), else its floor's FloorMaterial / FootstepMaterial property (Grass, Dirt, Clay, Sand, Gravel: grass sheets the
-    * name rules do not know), {@link #SURF_SNOW} over any of them when {@code snow}; farmland, water and built floors none.
+    * name rules do not know); water, farmland and built floors (road, pavement, planks) none. Under drawn snow ({@code snow},
+    * FBORenderSnow.gridSquareIsSnow) see {@link #underSnow}.
     */
    public static int surface(IsoGridSquare sq, boolean snow) {
-      int s = surfaceFrom(square(sq), sq);
-      return s != SURF_NONE && snow ? SURF_SNOW : s;
+      int code = square(sq);
+      int s = surfaceFrom(code, sq);
+      return snow ? underSnow(s, code, s == SURF_NONE && raised(sq)) : s;
+   }
+
+   /**
+    * The surface of a square with snow drawn on it (2026-12-23): snow, whatever floor it lies on: a road, a pavement or a
+    * paved yard under snow takes tracks as a lawn does (before, prints stopped at the kerb although the picture shows one
+    * sheet of snow). Not farmland (its furrows stand on top of the snow), and not a built floor raised a third or two thirds
+    * of a level: its snow is drawn that much higher, the tracks' plane is the level's.
+    */
+   static int underSnow(int surface, int code, boolean raised) {
+      if (surface == SURF_NONE && ((code & F_EXCLUDED) != 0 || raised || !Config.DEV_GROUND_TRACKS_SNOW_ROADS)) {
+         return SURF_NONE;
+      }
+      return SURF_SNOW;
+   }
+
+   private static boolean raised(IsoGridSquare sq) {
+      return sq.getProperties().has(IsoFlagType.FloorHeightOneThird) || sq.getProperties().has(IsoFlagType.FloorHeightTwoThirds);
    }
 
    /** {@link #surface} without snow from a {@link #square} code already read (pzopt ground-tracks 2026-10-24: the bake's). */
