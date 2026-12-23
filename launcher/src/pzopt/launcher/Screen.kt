@@ -14,6 +14,7 @@ class Screen(private val ui: Ui, private val model: Model) {
     private val thumbs = Thumbs(g)
     private val worktrees = WorktreesPage(ui, model, this)
     private val mods = ModsPage(ui, model, this, worktrees)
+    internal val nav = Nav(ui, model, this)
     private val config = ConfigPage(ui, model, this, worktrees)
 
     private val mono = Face("/fonts/MartianMono-sWdRg.ttf")
@@ -54,6 +55,7 @@ class Screen(private val ui: Ui, private val model: Model) {
     )
     private var tab = 0
     internal fun show(i: Int) { tab = i }
+    internal fun newWorktree() { if (model.worktrees.job == null) worktrees.openNew(null) }
 
     private class Row(val name: String, val desc: String, val stock: String, val ours: String)
 
@@ -72,24 +74,25 @@ class Screen(private val ui: Ui, private val model: Model) {
         model.menu.tick(tab == CONFIG)
         g.rect(0f, 0f, w, h, Theme.bg)
         val sideX = w - SIDE
-        val x0 = STRIP + 44f
-        val x1 = sideX - 44f
+        val x0 = STRIP + 36f
+        val x1 = sideX - 36f
         crumbs(x0, x1, 40f)
         tabs(x0, x1, 54f, 40f)
         if (tab == 0) {
-            header(x0, x1, 134f)
-            hero(x0, 246f, x1 - x0, time)
-            table(x0, 398f, x1 - x0)
-            buttons(x0, 632f, x1 - x0)
-            activity(x0, 728f, x1 - x0)
+            val x = nav.draw("home", x0, 134f, h - 36f, nav.games())
+            header(x, x1, 134f)
+            hero(x, 246f, x1 - x, time)
+            table(x, 398f, x1 - x)
+            buttons(x, 632f, x1 - x)
+            activity(x, 728f, x1 - x)
         } else if (tab == 1) {
-            versionsPage(x0, x1, 134f, h)
+            versionsPage(nav.draw("versions", x0, 134f, h - 36f, nav.games()), x1, 134f, h)
         } else if (tab == WORKTREES) {
             worktrees.page(x0, x1, 134f, h)
         } else if (tab == MODS) {
             mods.page(x0, x1, 134f, h, time)
         } else if (tab == SAVES) {
-            savesPage(x0, x1, 134f, h)
+            savesPage(nav.draw("saves", x0, 134f, h - 36f, nav.games()), x1, 134f, h)
         } else {
             config.page(x0, x1, 134f, h, time)
         }
@@ -197,9 +200,10 @@ class Screen(private val ui: Ui, private val model: Model) {
     private fun versionsPage(x0: Float, x1: Float, top: Float, h: Float) {
         val w = x1 - x0
         // GAME: the folders found, the one in use marked; CHOOSE FOLDER adds one
-        var y = head(x0, top, w, "GAME")
+        var y = head(x0, top, w, "FOLDER OF THE MAIN GAME")
         if (secondary("chooseFolder", x1, top - fCap.cap / 2f, "CHOOSE FOLDER…")) model.chooseFolder()
-        val installs = model.gameInstalls().take(3)
+        val trees = model.worktreeList().mapNotNull { it.game }
+        val installs = model.gameInstalls().filter { it.dir !in trees }.take(3)      // the worktrees are in the sidebar
         val rowG = 40f
         if (installs.isEmpty()) {
             t.draw(fLine, "No Project Zomboid folder found: choose it.", x0, y + 26f, Theme.dim)
@@ -209,8 +213,8 @@ class Screen(private val ui: Ui, private val model: Model) {
             val cy = y + rowG / 2f
             val inUse = gi.dir == model.gameDir
             val adv = t.draw(fName, gi.build ?: "?", x0, cy + fName.cap / 2f, if (inUse) Theme.white else Theme.grey)
-            t.draw(fLog, (if (gi.dir == model.worktree?.game) "worktree" else if (gi.steam) "Steam" else "folder") + " · revision ${gi.revision ?: "?"}", x0 + maxOf(adv, 90f) + 10f, cy + fLog.cap / 2f, Theme.grey)
-            t.draw(fDesc, t.fit(fDesc, Model.home(gi.dir), w - 470f), x0 + 380f, cy + fDesc.cap / 2f, Theme.dim)
+            t.draw(fLog, (if (gi.steam) "Steam" else "folder") + " · revision ${gi.revision ?: "?"}", x0 + maxOf(adv, 90f) + 10f, cy + fLog.cap / 2f, Theme.grey)
+            if (w > 560f) t.draw(fDesc, t.fit(fDesc, Model.home(gi.dir), w - 440f), x0 + 350f, cy + fDesc.cap / 2f, Theme.dim)
             if (inUse) t.right(fCap, "IN USE", x1, cy + fCap.cap / 2f, Theme.white)
             else if (button("useGame$i", x1 - 72f, cy - 15f, 72f, 30f, "USE", font = fCap)) { model.selectGame(gi.dir); relScroll = 0 }
             if (i < installs.size - 1) g.rect(x0, y + rowG, w, 1f, Theme.rowLine)
@@ -231,8 +235,9 @@ class Screen(private val ui: Ui, private val model: Model) {
             else -> "${inst ?: "?"} · dev build · ${model.installedRevision ?: "?"}" to if (instFits) "FITS" else "OTHER GAME"
         }
         var ix = x0 + t.draw(fCap, "INSTALLED  ", x0, y, Theme.caption)
-        ix += t.draw(fLine, instLead + "  ", ix, y, Theme.grey)
-        t.draw(fLine, instWord, ix, y, if (instFits) Theme.white else Theme.caption)
+        val instFont = if (w > 600f) fLine else fLog
+        ix += t.draw(instFont, instLead + "  ", ix, y, Theme.grey)
+        t.draw(instFont, instWord, ix, y, if (instFits) Theme.white else Theme.caption)
         val option = model.steamOptionMac()
         if (option != null && secondary("macOption", x1, y - fCap.cap / 2f, "COPY STEAM LAUNCH OPTION")) {
             model.clipboard(option)
@@ -264,7 +269,8 @@ class Screen(private val ui: Ui, private val model: Model) {
         t.draw(fCap, "DATE", cDate, y - 11f, Theme.caption)
         t.draw(fCap, "FOR GAME", cGame, y - 11f, Theme.caption)
         t.draw(fCap, "FITS", cFits, y - 11f, Theme.caption)
-        t.draw(fCap, "NOTES", cNotes, y - 11f, Theme.caption)
+        val notes = x1 - actW - 16f - cNotes > 80f
+        if (notes) t.draw(fCap, "NOTES", cNotes, y - 11f, Theme.caption)
         val notesH = 150f
         val rowH = 36f
         val tableBottom = h - 36f - notesH - 26f
@@ -291,7 +297,7 @@ class Screen(private val ui: Ui, private val model: Model) {
             t.draw(fLog, day(r.published), cDate, base, Theme.grey)
             t.draw(fLog, r.build ?: r.revision ?: "?", cGame, base, main)
             if (fits) t.icon(icCheck, cFits + 4f, cy - icCheck.size / 2f, Theme.white) else t.draw(fLog, "×", cFits + 6f, base, Theme.dim)
-            t.draw(fDesc, t.fit(fDesc, r.summary.replace("**", ""), x1 - actW - 16f - cNotes), cNotes, cy + fDesc.cap / 2f, Theme.dim)
+            if (notes) t.draw(fDesc, t.fit(fDesc, r.summary.replace("**", ""), x1 - actW - 16f - cNotes), cNotes, cy + fDesc.cap / 2f, Theme.dim)
             // the last column: INSTALL on every release, so any version can be switched to; the one in place says so.
             // A release made for another game revision would only switch itself off (and boot repair removes it at
             // the next launch), so its button is dim and says why instead of installing.
@@ -350,28 +356,29 @@ class Screen(private val ui: Ui, private val model: Model) {
         val cy0 = y + 30f
         model.backUpFirst = switch("bbp", x0, cy0 - 11f, model.backUpFirst)
         t.draw(fName, "Back up before playing", x0 + TOGGLE + 14f, cy0 + fName.cap / 2f - 1f, Theme.white)
-        val kx = x0 + 380f
-        t.draw(fCap, "KEEP", kx, cy0 + fCap.cap / 2f, Theme.caption)
+        val tight = w < 690f
+        val kx = if (tight) x0 else x0 + 380f
+        val cyk = if (tight) cy0 + 34f else cy0
+        t.draw(fCap, "KEEP", kx, cyk + fCap.cap / 2f, Theme.caption)
         val keeps = (listOf(1, 3, 5, 10, 20) + model.keepBackups).distinct().sorted()
         val kw = 32f * keeps.size
         val kept = keeps.indexOf(model.keepBackups)
-        val kn = choice("keep", kx + 50f, cy0 - 11f, kw, 22f, keeps.map { "$it" }, kept)
+        val kn = choice("keep", kx + 50f, cyk - 11f, kw, 22f, keeps.map { "$it" }, kept)
         if (kn != kept) model.keepBackups = keeps[kn]
-        t.draw(fDesc, "per save", kx + 50f + kw + 14f, cy0 + fDesc.cap / 2f, Theme.dim)
+        t.draw(fDesc, "per save", kx + 50f + kw + 14f, cyk + fDesc.cap / 2f, Theme.dim)
         val (nb, bytes) = model.backupTotals()
         t.draw(fDesc, t.fit(fDesc, Model.home(model.backupRoot) + " · " +
-            if (nb == 0) "no backup yet" else "$nb backup${if (nb == 1) "" else "s"}, ${Model.mb(bytes)}", w), x0, cy0 + 34f, Theme.dim)
-        y = cy0 + 34f + 34f
+            if (nb == 0) "no backup yet" else "$nb backup${if (nb == 1) "" else "s"}, ${Model.mb(bytes)}", w), x0, cyk + 34f, Theme.dim)
+        y = cyk + 34f + 34f
 
         // SAVES: newest first; a click selects (its backups below), the wheel scrolls
         val saves = model.saveInfos() + model.lostSaves()      // the ones only their backups are left of, last
-        val less = maxOf(0f, 800f - w)      // a narrow window: the names give way
-        val cWhen = x0 + 370f - less; val cSize = x0 + 480f - less; val cMods = x0 + 570f - less; val cBack = x0 + 630f - less
         val actW = 100f
+        val cBack = x1 - actW - 76f; val cMods = cBack - 56f; val cSize = (if (tight) cBack else cMods) - 86f; val cWhen = cSize - 112f
         y = head(x0, y, w, "SAVE")
         t.draw(fCap, "LAST PLAYED", cWhen, y - 11f, Theme.caption)
         t.draw(fCap, "SIZE", cSize, y - 11f, Theme.caption)
-        t.draw(fCap, "MODS", cMods, y - 11f, Theme.caption)
+        if (!tight) t.draw(fCap, "MODS", cMods, y - 11f, Theme.caption)
         t.draw(fCap, "BACKUPS", cBack, y - 11f, Theme.caption)
         val detailH = 196f
         val rowH = 52f
@@ -397,11 +404,11 @@ class Screen(private val ui: Ui, private val model: Model) {
             if (!thumbs.draw(s.thumb, x0 + 10f, ry + 6f, ts, ts, Theme.white.a(0.9f))) g.ring(x0 + 10f, ry + 6f, ts, ts, Theme.rowLine, 0f, 1f)
             val nx = x0 + 10f + ts + 14f
             t.draw(fName, t.fit(fName, s.name, cWhen - nx - 16f), nx, cy - 2f, Theme.white)
-            t.draw(fDesc, s.mode, nx, cy + 15f, Theme.dim)
+            t.draw(fDesc, t.fit(fDesc, s.mode + if (tight && s.mods > 0) ", ${s.mods} mod${if (s.mods == 1) "" else "s"}" else "", cWhen - nx - 16f), nx, cy + 15f, Theme.dim)
             val gone = s.lastPlayed == 0L
             t.draw(fLog, if (gone) "gone" else ago(s.lastPlayed), cWhen, cy + fLog.cap / 2f, Theme.grey)
             t.draw(fLog, if (gone) "—" else model.folderSize(s.dir)?.let { Model.mb(it) } ?: "…", cSize, cy + fLog.cap / 2f, Theme.grey)
-            t.draw(fLog, if (s.mods == 0) "—" else "${s.mods}", cMods, cy + fLog.cap / 2f, Theme.grey)
+            if (!tight) t.draw(fLog, if (s.mods == 0) "—" else "${s.mods}", cMods, cy + fLog.cap / 2f, Theme.grey)
             val bs = model.backups(s)
             t.draw(fLog, if (bs.isEmpty()) "none" else "${bs.size}", cBack, cy + fLog.cap / 2f,
                 if (bs.isEmpty()) Theme.dim else Theme.white)
@@ -425,12 +432,12 @@ class Screen(private val ui: Ui, private val model: Model) {
         if (secondary("showSave", x1, dy - fCap.cap / 2f, "SHOW SAVE FOLDER")) model.reveal(s.dir)
         yy += 14f
         val big = detailH - 40f
-        g.rect(x0, yy, big, big, Theme.strip)
-        if (!thumbs.draw(s.thumb, x0, yy, big, big)) {
+        val picture = w > 620f
+        if (picture && !thumbs.draw(s.thumb, x0, yy, big, big)) {
             g.ring(x0, yy, big, big, Theme.rowLine, 0f, 1f)
             t.center(fDesc, "no picture", x0 + big / 2f, yy + big / 2f + fDesc.cap / 2f, Theme.dim)
         }
-        val lx = x0 + big + 24f
+        val lx = if (picture) x0 + big + 24f else x0
         val lw = x1 - lx
         val bs = model.backups(s)
         val brow = 32f
@@ -445,8 +452,8 @@ class Screen(private val ui: Ui, private val model: Model) {
             val cy = ry + brow / 2f
             t.draw(fName, b.time.format(java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", java.util.Locale.ENGLISH)),
                 lx, cy + fName.cap / 2f, if (i == 0) Theme.white else Theme.grey)
-            t.draw(fLog, Model.mb(b.size), lx + 170f, cy + fLog.cap / 2f, Theme.grey)
-            if (i == 0) t.draw(fDesc, "newest", lx + 270f, cy + fDesc.cap / 2f, Theme.dim)
+            t.draw(fLog, Model.mb(b.size), lx + 124f, cy + fLog.cap / 2f, Theme.grey)
+            if (i == 0 && lw > 540f) t.draw(fDesc, "newest", lx + 200f, cy + fDesc.cap / 2f, Theme.dim)
             val bx = x1 - 3 * 84f - 2 * 8f
             if (confirm("restore${b.file.path}", bx, cy - 13f, 84f, 26f, "RESTORE", fCap)) model.restore(s, b)
             if (button("showb${b.file.path}", bx + 92f, cy - 13f, 84f, 26f, "SHOW", font = fCap)) model.reveal(b.file)
@@ -475,6 +482,7 @@ class Screen(private val ui: Ui, private val model: Model) {
 
     private fun strip(h: Float) {
         g.rect(0f, 0f, STRIP, h, Theme.strip)
+        g.rect(STRIP - 1f, 0f, 1f, h, Theme.rowLine)
         val links = listOf(Triple(icGithub, "GitHub", Model.REPO), Triple(icDiscord, "Discord", Model.DISCORD),
             Triple(icSteam, "Steam Workshop", Model.WORKSHOP))
         val b = 52f
@@ -663,9 +671,9 @@ class Screen(private val ui: Ui, private val model: Model) {
     // --- the right sidebar: play settings, PLAY at the foot -----------------------------------------------
 
     private fun sidebar(sx: Float, h: Float) {
-        g.rect(sx, 0f, SIDE, h, Theme.side)
+        g.rect(sx, 0f, SIDE, h, Theme.bg)
         g.rect(sx, 0f, 1f, h, Theme.rowLine)
-        val pad = 30f
+        val pad = 22f
         val x = sx + pad
         val w = SIDE - 2 * pad
 
@@ -925,7 +933,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         y += 12f
         val boxBottom = py + ph - pad - footH - gapS
         val boxH = boxBottom - y
-        g.rect(x, y, cw, boxH, Theme.side)
+        g.rect(x, y, cw, boxH, Theme.bg)
         g.ring(x, y, cw, boxH, Theme.rowLine, 0f, 1f)
         val lines = text.lines().flatMap { if (it.isEmpty()) listOf("") else wrap(fLog, it, cw - 32f + 4 * t.width(fLog, "*")) }
         val fit = ((boxH - 24f) / 17f).toInt().coerceAtLeast(1)
@@ -984,7 +992,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         const val MODS = 3
         const val SAVES = 4
         const val CONFIG = 5
-        const val SIDE = 360f    // the play sidebar
+        const val SIDE = 320f    // the play sidebar
         const val TOGGLE = 82f   // an OFF | ON box
     }
 }

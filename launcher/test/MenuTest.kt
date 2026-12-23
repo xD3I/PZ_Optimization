@@ -20,13 +20,19 @@ fun main(args: Array<String>) {
     fun check(what: String, ok: Boolean) { println((if (ok) "ok    " else "FAIL  ") + what); if (!ok) failed++ }
     fun put(path: String, text: String) = File(tmp, path).apply { parentFile.mkdirs(); writeText(text) }
     fun read(path: String) = File(tmp, path).takeIf { it.isFile }?.readText()
-    fun link(name: String) { val to = File(tmp, "game/$name"); to.parentFile.mkdirs(); Files.createSymbolicLink(to.toPath(), File(real, name).toPath()) }
 
     val lua = "media/lua/client/pzopt"
-    File(tmp, "game").mkdirs()
-    for (f in real.list()!!) if (f != "media" && f != "ProjectZomboid64.json" && !f.startsWith("hs_err") && !f.startsWith("gc.log")) link(f)
-    File(tmp, "game/$lua").mkdirs()
-    for (f in File(real, lua).listFiles()!!) if (f.isFile) f.copyTo(File(tmp, "game/$lua/${f.name}"))
+    fun game(at: String) {
+        File(tmp, "$at/$lua").mkdirs()
+        for (f in real.list()!!) if (f != "media" && f != "ProjectZomboid64.json" && !f.startsWith("hs_err") && !f.startsWith("gc.log")) Files.createSymbolicLink(File(tmp, "$at/$f").toPath(), File(real, f).toPath())
+        for (f in File(real, lua).listFiles()!!) if (f.isFile) f.copyTo(File(tmp, "$at/$lua/${f.name}"))
+    }
+    game("game")
+    // an environment of its own beside it
+    val two = "home/PZWorktrees/Two"
+    game("$two/game")
+    put("$two/worktree.properties", "name=Two\nfrom=Main game\ncreated=2026-12-22T10:00:00\n")
+    put("$two/Zomboid/pzopt/options.ini", "enabled=false\n")
     val options = "home/Zomboid/pzopt/options.ini"
     val display = "version=9\r\nframeRate=240\r\nvsync=false\r\nfullScreen=true\r\n"
     put(options, "# mine\ndevOwn=7\n")
@@ -106,6 +112,20 @@ fun main(args: Array<String>) {
     check("Recommended: back to the defaults", read(options)!!.let { "chunkGridWidth" !in it && "devOwn=7" in it })
     menu.import(copied); settle()
     check("import: as it was", "chunkGridWidth=9" in read(options)!!)
+
+    // --- each game its own configuration
+    val mine = read(options); val mineSets = read("home/Zomboid/Lua/pzopt-presets.ini"); val mineGame = read("home/Zomboid/options.ini")
+    m.testGames = listOf(File(tmp, "game/ProjectZomboid64").path)      // the main game runs: that locks only its own
+    m.use(m.worktreeList().single { it.name == "Two" })
+    page("vis")
+    check("a worktree shows its own settings", menu.presetName == "Stock game" && !row(off).on)
+    menu.act(row(off), "toggle"); settle()
+    menu.save(); settle(); menu.entry = null; menu.typed("Only here"); settle()
+    check("a change goes into its files", read("$two/Zomboid/pzopt/options.ini") == "enabled=false\n$off=true\n" && "[Only here]" in read("$two/Zomboid/Lua/pzopt-presets.ini")!!)
+    check("and into no other game's", read(options) == mine && read("home/Zomboid/Lua/pzopt-presets.ini") == mineSets && read("home/Zomboid/options.ini") == mineGame)
+    m.testGames = emptyList()
+    m.use(null); page("vis")
+    check("back in the main game: its settings, its presets", menu.presetName != "Stock game" && menu.presets.none { it.label == "Only here" })
 
     // --- what must not happen
     val before = read(options)

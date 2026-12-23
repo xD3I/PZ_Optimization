@@ -136,16 +136,20 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         }
         if (wt != null) sandboxRow(wt, x, lx, y, w)
         y = top + 210f - 42f
-        val gap = 10f; val bw = (w - 3 * gap) / 4f
+        val gap = 8f; val bw = (w - 4 * gap) / 5f
         if (s.button("wtShow", x, y, bw, 38f, "SHOW FOLDER")) (wt?.dir ?: e.game)?.let { model.reveal(it) }
         if (s.button("wtFrom", x + bw + gap, y, bw, 38f, "NEW FROM THIS", enabled = wts.job == null && e.game != null)) openNew(e)
-        if (wt != null && s.button("wtDelete", x + 3 * (bw + gap), y, bw, 38f, "DELETE…", enabled = wts.job == null)) {
+        if (wt != null && s.button("wtDelete", x + 4 * (bw + gap), y, bw, 38f, "DELETE…", enabled = wts.job == null)) {
             doomed = wt
             ui.set("wtdel.open", 0f)
         }
         if (s.button("wtMods", x + 2 * (bw + gap), y, bw, 38f, "MODS", enabled = e.game != null)) {
             if (wt?.dir != model.worktree?.dir) model.use(wt)
             s.show(Screen.MODS)
+        }
+        if (s.button("wtConfig", x + 3 * (bw + gap), y, bw, 38f, "CONFIGURE", enabled = e.game != null)) {
+            if (wt?.dir != model.worktree?.dir) model.use(wt)
+            s.show(Screen.CONFIG)
         }
     }
 
@@ -232,7 +236,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
     private var share = true
 
     /** Opens the dialog, the source preset to [from] (else the game in use). */
-    private fun openNew(from: Model.EnvInfo?) {
+    internal fun openNew(from: Model.EnvInfo?) {
         wts.forgetMods()
         sources = model.worktreeSources()
         if (sources.isEmpty()) return model.log("no game folder to make a worktree from: choose one in VERSIONS", Tone.BAD)
@@ -434,7 +438,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         val lw = 80f
         val cy = y + h / 2f
         t.draw(s.fCap, "NAME", x, cy + s.fCap.cap / 2f, Theme.caption)
-        g.rect(x + lw, y, w - lw, h, Theme.side)
+        g.rect(x + lw, y, w - lw, h, Theme.bg)
         g.ring(x + lw, y, w - lw, h, Theme.rule, 0f, 1f)
         val tx = x + lw + 14f
         val base = cy + s.fName.cap / 2f

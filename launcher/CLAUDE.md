@@ -15,6 +15,7 @@ passes the Workshop validator (`scripts/workshop.sh:22`): one jar + `pzopt-launc
 | `Menu.kt` | asks the installed screen for them, on a worker: see "Mod configuration" |
 | `MenuHost.kt`, `menu.lua` | the process that runs the installed screen's Lua, and the stand-ins it runs with |
 | `Settings.kt` | the files that screen saves into (`pzopt/options.ini`, the presets, the export, the game's `options.ini`): replaced, never written through a link |
+| `Nav.kt` | the navigation sidebar of the pages: the games, then the page's sections: see "The look" |
 | `Installer.kt` | runs the project's own `install.sh` / `install.ps1` (in the jar) on the game in use: install a tag, uninstall |
 | `Worktrees.kt` | game worktrees, the engine (no drawing): see "Game worktrees" |
 | `Sandbox.kt` | the bubblewrap command a worktree's game runs in (Linux, Direct): see "The sandbox" |
@@ -45,6 +46,11 @@ The maintainer tried a version after Crossbar (one bar of sections, everything a
 control for choices: `Screen.choice` / `Screen.switch`, a box with a hairline ring, its parts divided by the same line, the chosen one raised with white text, the rest dim, the
 raised part sliding. **Every switch and every choice of a few is that box** (OFF | ON, NO | YES, STEAM | DIRECT, 1 | 3 | 5 | 10 | 20, NONE | ACTIVE | ALL); no knobs, no steppers.
 Ticks stay for picking many out of a list. What deletes or replaces something is a `Screen.confirm` button (SURE?, the second press within 4 s) or has a dialog.
+
+**Every surface is black** (`Theme.bg` = `strip` = #000: page, both side zones, dialogs, lists that open, fields); hairlines part them, and a lighter fill only marks what is chosen or
+under the pointer. **`Nav.kt` is the navigation sidebar** (200 px, a hairline at its right) of HOME, VERSIONS, MODS, SAVES and MOD CONFIGURATION: on top GAME, the main game and every
+worktree, then the page's own part (MODS: the list the switches change; MOD CONFIGURATION: the search, the screen's tabs, the categories and parts of the one shown, or the results).
+A click on a game is USE: it changes the game for the whole launcher, PLAY too. WORKTREES has no sidebar, it is that list. The pages have 516 px left at the smallest window (1240): check there.
 
 ## Game worktrees (2026-12-10)
 
@@ -80,7 +86,7 @@ into the game's `media/` by hand are copied as they are. Free-space checks on ZF
 
 ## Mods (2026-12-23)
 
-The MODS tab works on the game in use (the main game or a worktree). "ON FOR" picks the list: new games (`mods/default.txt`) or one save
+The MODS tab works on the game in use (the main game or a worktree). "MODS ON FOR" in the sidebar picks the list: new games (`mods/default.txt`) or one save
 (its `mods.txt`); a game the player Hosts has its own list in its server settings, set in the game. Switching a mod on switches on what it
 `require=`s, switching one off also those that need it. The main game's mods come from Steam, so there only the switches work.
 
@@ -165,6 +171,8 @@ The in-game updater finds no Workshop copy beside a worktree's game, so a worktr
 The in-game PZ OPTIMIZATION screen is the only source: **no setting's name, text, value, default or preset is written down in the launcher** (`MenuTest` fails when a
 key is). A setting added to the game's menu is here the moment that build is installed; a worktree shows its own version's.
 
+- **Each game has its own configuration**: the page shows the one of the game chosen in the sidebar (or by CONFIGURE in WORKTREES), read from its own game folder and
+  saved into its own `Zomboid/` (settings, own presets, frame rate caps). A running game locks only its own. `MenuTest` checks that nothing reaches another game's files.
 - `Menu` starts `MenuHost` on the game's Java (class path: launcher jar, game folder, game jar; working folder: the game's, where the Lua engine looks for `stdlib.lua`).
   It loads the installed `media/lua/client/pzopt/*.lua` unchanged into the game's Lua engine with the stand-ins of `menu.lua`, and asks the installed `pzopt.Config` for keys,
   defaults on this PC and pins. About 0.5 s to start, a page up to 27 ms, answers are JSON lines.

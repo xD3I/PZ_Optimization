@@ -10,9 +10,8 @@ import kotlin.math.exp
 object Theme {
     val strip = Col.hex(0x000000)
     val stripText = Col.hex(0xffffff)
-    val bg = Col.rgb(11, 11, 14)
+    val bg = Col.hex(0x000000)              // every surface is black: hairlines part them, a fill only marks what is chosen or pointed at
     val raised = Col.rgb(24, 24, 28)        // the highlighted row of the mods table
-    val side = Col.rgb(16, 16, 18)          // the play sidebar: the cards' padded-scene grey
     val raisedHi = Col.rgb(34, 34, 39)
     val white = Col.rgb(240, 240, 244)      // AFTER: ours, names, values
     val grey = Col.rgb(150, 150, 156)       // BEFORE: stock

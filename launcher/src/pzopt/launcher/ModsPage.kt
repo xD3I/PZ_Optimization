@@ -24,11 +24,16 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
     private var sure = 0f                // REMOVE was pressed: until then a second press does it
     private var time = 0f
 
-    fun page(x0: Float, x1: Float, top: Float, h: Float, now: Float) {
+    fun page(left: Float, x1: Float, top: Float, h: Float, now: Float) {
         time = now
-        val w = x1 - x0
         val src = model.modSource()
         if (of != model.zomboidDir.path) { of = model.zomboidDir.path; list = 0; query = ""; scroll = 0; sel = null }
+        // the game, and which of its lists the switches change
+        val lists = if (src == null) emptyList() else model.modLists()
+        list = list.coerceIn(0, maxOf(0, lists.size - 1))
+        val x0 = s.nav.draw("mods", left, top, h - 36f, s.nav.games() + (if (lists.isEmpty()) emptyList() else listOf(Nav.Item("lists", "MODS ON FOR"))) +
+            lists.mapIndexed { i, l -> Nav.Item("list$i", l.save?.name ?: "New games", on = i == list, end = l.save?.let { if (it.mode.length > 9) null else it.mode }) { list = i; scroll = 0 } })
+        val w = x1 - x0
         var y = s.head(x0, top, w, t.fit(s.fCap, "MODS OF ${(model.worktree?.name ?: "the main game")}", w - 200f))
         if (src == null) { t.draw(s.fLine, "No game folder: choose one in VERSIONS.", x0, y + 30f, Theme.dim); return }
         val all = model.worktrees.mods(src)
@@ -36,35 +41,27 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
         val job = model.worktrees.job
         val problem = tree?.let { mods.problem(it) }
 
-        // which list the switches change
-        val lists = model.modLists()
-        list = list.coerceIn(0, lists.size - 1)
         val target = lists[list]
         val on = mods.read(target.file)
         val onSet = on.mapTo(HashSet()) { it.lowercase() }
         val cy = y + 32f
-        t.draw(s.fCap, "ON FOR", x0, cy + s.fCap.cap / 2f, Theme.caption)
-        val sx = x0 + 84f; val sw = 330f
-        if (s.button("modList<", sx, cy - 16f, 32f, 32f, "<", font = s.fCap, enabled = list > 0)) { list--; scroll = 0 }
-        g.ring(sx + 40f, cy - 16f, sw - 80f, 32f, Theme.rule, 0f, 1f)
-        t.center(s.fLog, t.fit(s.fLog, target.save?.let { "${it.mode} / ${it.name}" } ?: "New games", sw - 100f), sx + sw / 2f, cy + s.fLog.cap / 2f, Theme.white)
-        if (s.button("modList>", sx + sw - 32f, cy - 16f, 32f, 32f, ">", font = s.fCap, enabled = list < lists.size - 1)) { list++; scroll = 0 }
         val bw = 170f
+        t.draw(s.fLine, t.fit(s.fLine, target.save?.let { "${it.mode} / ${it.name}" } ?: "New games", w - bw - 20f), x0, cy + s.fLine.cap / 2f, Theme.white)
         if (tree != null) {
             if (s.button("modAdd", x1 - bw, cy - 20f, bw, 40f, "ADD MODS", primary = problem == null, enabled = problem == null)) openAdd()
         } else if (s.button("modShop", x1 - bw, cy - 20f, bw, 40f, "WORKSHOP")) model.openUrl("steam://url/SteamWorkshopPage/108600")
         val about = when {
             target.save != null -> "This save's own list. Taking a mod away can cost what it added: back up first."
-            else -> "For new games. Each save has its own list (< >), a game you Host too (set in the game)."
+            else -> "For new games. Each save has its own list, a game you Host too (set in the game)."
         }
-        t.draw(s.fDesc, t.fit(s.fDesc, about, w), x0, cy + 40f, Theme.dim)
         val servers = when {
             tree == null -> "Servers: with Steam the game gets a server's Workshop mods itself."
             tree.workshopShared -> "Servers: Steam gets a server's mods itself; with Direct copy them in here."
             else -> "To join a server its mods must be here, on or off. ADD MODS takes its list."
         }
-        t.draw(s.fDesc, t.fit(s.fDesc, servers, w), x0, cy + 58f, Theme.dim)
-        y = cy + 82f
+        y = cy + 40f
+        for (l in s.wrap(s.fDesc, about, w) + s.wrap(s.fDesc, servers, w)) { t.draw(s.fDesc, l, x0, y, Theme.dim); y += 17f }
+        y += 7f
         if (job != null) y = wt.progress(job, x0, y + 4f, w)
         else y = wants(all ?: emptyList(), all != null, x0, y, w)
 
@@ -77,7 +74,7 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
         val newer = if (tree != null && all != null) model.modLibrary()?.let { mods.newer(tree, all, it) } ?: emptyMap() else emptyMap()
         val gone = if (all == null) emptyList() else on.filter { i -> all.none { it.id.equals(i, true) } }   // listed, not there
 
-        val cName = x0 + 6f + Screen.TOGGLE + 14f; val cVer = x0 + 440f; val cFrom = x0 + 540f
+        val cName = x0 + 6f + Screen.TOGGLE + 14f; val far = if (w > 760f) 264f else 180f; val cFrom = x1 - far; val cVer = cFrom - 88f
         y = s.head(x0, y, w, "ON")
         t.draw(s.fCap, "NAME", cName, y - 11f, Theme.caption)
         t.draw(s.fCap, "VERSION", cVer, y - 11f, Theme.caption)
@@ -93,7 +90,7 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
         scroll = scroll.coerceIn(0, maxOf(0, shown.size - fit))
         when {
             all == null -> t.draw(s.fLine, "Reading the mods…", x0, y + 30f, Theme.dim)
-            all.isEmpty() -> t.draw(s.fLine, if (tree != null) "No mods here: a vanilla game. ADD MODS copies some in." else "No mods: subscribe to some in the Workshop.", x0, y + 30f, Theme.dim)
+            all.isEmpty() -> t.draw(s.fLine, t.fit(s.fLine, if (tree != null) "No mods here yet. ADD MODS copies some in." else "No mods: subscribe to some in the Workshop.", w), x0, y + 30f, Theme.dim)
             shown.isEmpty() -> t.draw(s.fLine, "Nothing found for \"${t.fit(s.fLine, query, w - 260f)}\".", x0, y + 30f, Theme.dim)
         }
         if (shown.none { it.dir.path == sel }) sel = shown.firstOrNull()?.dir?.path
@@ -138,7 +135,7 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
         val tree = model.worktree
         val lib = if (tree != null) model.modLibrary() else null
         val got = lib?.filter { m -> want.any { it.equals(m.id, true) } }.orEmpty()
-        g.rect(x, y, w, 36f, Theme.raised)
+        g.ring(x, y, w, 36f, Theme.rule, 0f, 1f)
         g.rect(x, y, 3f, 36f, Theme.white)
         val names = want.take(3).joinToString(", ") + if (want.size > 3) " +${want.size - 3}" else ""
         val label = if (got.isNotEmpty()) "ADD ${if (got.size == 1) "IT" else "${got.size}"}" else "FIND IT"
@@ -301,7 +298,7 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
 
     private fun field(x: Float, y: Float, w: Float, h: Float, text: String, label: String, live: Boolean) {
         val cy = y + h / 2f
-        g.rect(x, y, w, h, Theme.side)
+        g.rect(x, y, w, h, Theme.bg)
         g.ring(x, y, w, h, Theme.rule, 0f, 1f)
         var tx = x + 14f
         if (text.isEmpty()) t.draw(s.fCap, label, tx + 8f, cy + s.fCap.cap / 2f, Theme.dim)

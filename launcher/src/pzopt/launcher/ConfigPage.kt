@@ -26,13 +26,14 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
     private var noteAt = -100f
     private var time = 0f
 
-    fun page(x0: Float, x1: Float, top: Float, h: Float, now: Float) {
+    fun page(left: Float, x1: Float, top: Float, h: Float, now: Float) {
         time = now
-        val w = x1 - x0
+        val foot = h - 36f
         absent()?.let { (line, more) ->
-            val y = s.head(x0, top, w, "MOD CONFIGURATION")
-            t.draw(s.fLine, line, x0, y + 34f, Theme.white)
-            for ((k, l) in s.wrap(s.fDesc, more, w).withIndex()) t.draw(s.fDesc, l, x0, y + 60f + k * 18f, Theme.dim)
+            val x0 = s.nav.draw("config", left, top, foot, s.nav.games())
+            val y = s.head(x0, top, x1 - x0, "MOD CONFIGURATION OF ${of()}")
+            for ((k, l) in s.wrap(s.fLine, line, x1 - x0).withIndex()) t.draw(s.fLine, l, x0, y + 34f + k * 22f, Theme.white)
+            for ((k, l) in s.wrap(s.fDesc, more, x1 - x0).withIndex()) t.draw(s.fDesc, l, x0, y + 84f + k * 18f, Theme.dim)
             return
         }
         if (menu.busy) ui.animating = true
@@ -42,29 +43,33 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         menu.go?.let { (node, key) -> menu.go = null; query = ""; sub = null; tab = node.substringBefore('/'); goal = node to key }
 
         val tabs = menu.tabs
-        if (tabs.isEmpty()) { t.draw(s.fLine, "Reading the game's PZ OPTIMIZATION screen…", x0, top + 20f, Theme.dim); return }
+        if (tabs.isEmpty()) {
+            val x0 = s.nav.draw("config", left, top, foot, s.nav.games())
+            t.draw(s.fLine, "Reading the game's PZ OPTIMIZATION screen…", x0, top + 20f, Theme.dim)
+            return
+        }
         if (tabs.none { it.id == tab }) tab = tabs[0].id
+        menu.page?.let { if (tabs.any { t -> t.id == it.id }) outlines[it.id] = it }
+        if (!open && !ui.modal) typing()
+        val x0 = s.nav.draw("config", left, top, foot, s.nav.games() + contents(tabs)) { x, y, w -> field(x, y, w, 32f, query, "SEARCH") }
         val at = tabs.first { it.id == tab }
 
-        var y = tabRow(tabs, x0, top - 12f, w)
-        if (!open && !ui.modal) typing()
+        val w = x1 - x0
+        var y = s.head(x0, top, w, t.fit(s.fCap, "${if (query.isNotBlank()) "SEARCH" else at.label} · ${of()}", w - 20f))
         y = bar(x0, y + 14f, w)
-        when {
-            query.isNotBlank() -> menu.open("search", query)
-            else -> menu.open(sub ?: tab)
-        }
-        y += 24f
+        menu.open(if (query.isNotBlank()) "search" else sub ?: tab, query.takeIf { it.isNotBlank() } ?: "")
+        y += 22f
         y = lead(at, x0, y, w)
 
         val page = menu.page ?: return
         val cardH = 178f
-        val bottom = h - 36f - cardH - 24f
-        val toc = if (page.id == tab && w >= 760f && page.rows.count { it.kind == "cat" } > 1) 172f else 0f
-        if (toc > 0f) contents(page, x0, y, toc - 22f, bottom)
-        list(page, x0 + toc, y, w - toc, bottom)
-        menu.card?.let { card(it, page, x0, h - 36f - cardH, w, cardH) }
+        list(page, x0, y, w, foot - cardH - 24f)
+        menu.card?.let { card(it, page, x0, foot - cardH, w, cardH) }
         if (drag != null && !ui.down) drag = null
     }
+
+    /** Whose settings these are. */
+    private fun of() = (model.worktree?.name ?: "Main game").uppercase()
 
     private fun absent(): Pair<String, String>? = when (model.state) {
         "nogame" -> "No game folder." to "Choose it in VERSIONS."
@@ -73,39 +78,16 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         else -> menu.problem?.let { "The PZ OPTIMIZATION screen of this game cannot be shown here." to "$it. Change the settings in the game, or install the newest release in VERSIONS." }
     }
 
-    // --- head: the screen's tabs, its preset box --------------------------------------------------------------------
+    // --- head: the preset box --------------------------------------------------------------------
 
-    private fun tabRow(tabs: List<Menu.Tab>, x0: Float, y: Float, w: Float): Float {
-        val hh = 34f
-        fun labels(short: Boolean) = tabs.map { if (short) it.short else it.label }
-        fun total(l: List<String>) = l.sumOf { t.width(s.fCap, it).toDouble() }.toFloat()
-        val names = labels(false).takeIf { total(it) + tabs.size * 20f <= w } ?: labels(true)
-        val pad = ((w - total(names)) / (2 * tabs.size)).coerceIn(4f, 14f)
-        g.rect(x0, y + hh - 1f, w, 1f, Theme.rule)
-        var x = x0
-        for ((i, tb) in tabs.withIndex()) {
-            val tw = t.width(s.fCap, names[i]) + 2 * pad
-            val (hov, click) = ui.interact("cfgtab${tb.id}", x, y, tw, hh)
-            val sel = ui.ease("cfgtab${tb.id}.sel", if (tb.id == tab && query.isBlank()) 1f else 0f, 20f)
-            if (sel > 0.01f) g.rect(x + pad, y + hh - 3f, tw - 2 * pad, 2f, Theme.white.a(sel))
-            t.draw(s.fCap, names[i], x + pad, y + hh / 2f + s.fCap.cap / 2f, (if (tb.off) Theme.dim else Theme.grey).mix(Theme.white, maxOf(hov, sel)))
-            if (click) { tab = tb.id; sub = null; query = ""; goal = null }
-            x += tw
-        }
-        return y + hh
-    }
-
-    /** The search, the preset in force and what can be done with the settings as a whole. */
+    /** The preset in force and what can be done with the settings as a whole. */
     private fun bar(x0: Float, y: Float, w: Float): Float {
         val hh = 34f
         val bw = 78f; val gap = 8f
-        val sw = (w * 0.34f).coerceAtLeast(190f)
-        field(x0, y, sw, hh, query, "SEARCH")
-        val fx = x0 + sw + gap
-        val fw = w - sw - gap - 3 * (bw + gap)
+        val fx = x0
+        val fw = w - 3 * (bw + gap)
         if (dropField("cfgpreset", fx, y, fw, hh, menu.presetName ?: "Your own settings", true, label = if (fw > 230f) "PRESET" else null)) {
-            val lw = maxOf(fw, 640f)
-            drop = Drop(minOf(fx, x0 + w - lw), y, lw, hh, menu.presets.map { p -> Item(p.head, p.label ?: "", p.note, p.current, p.danger, if (p.pick) ({ menu.pick(p) }) else null) })
+            drop = Drop(fx, y, w, hh, menu.presets.map { p -> Item(p.head, p.label ?: "", p.note, p.current, p.danger, if (p.pick) ({ menu.pick(p) }) else null) })
         }
         var x = fx + fw + gap
         if (s.button("cfgsave", x, y, bw, hh, "SAVE…", font = s.fCap)) menu.save()
@@ -151,30 +133,49 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
 
     // --- the list ---------------------------------------------------------------------------------------------------
 
-    /** The tab's categories, and the parts of the one at the top of the list; a click scrolls there. */
-    private fun contents(page: Menu.Page, x: Float, top: Float, w: Float, bottom: Float) {
-        val rows = page.rows
-        val first = scrolls[page.id] ?: 0
-        val now = rows.take(first + 2).lastOrNull { it.kind == "cat" }?.anchor
-        val part = rows.take(first + 2).lastOrNull { it.kind == "group" }?.anchor
-        var y = top
-        for (r in rows) {
-            val cat = r.kind == "cat"
-            if (!cat && !(r.kind == "group" && r.anchor?.substringBeforeLast('/') == now)) continue
-            val f = if (cat) s.fLog else s.fDesc
-            val ix = if (cat) x else x + 12f
-            val lines = s.wrap(f, r.label, w - (ix - x))
-            if (cat && y > top) y += 6f
-            val rh = lines.size * 16f + 6f
-            if (y + rh > bottom) break
-            val (hov, click) = ui.interact("cfgtoc${r.anchor}", x, y, w, rh)
-            val sel = if (cat) r.anchor == now else r.anchor == part
-            val c = (if (sel) Theme.white else if (cat) Theme.grey else Theme.dim).mix(Theme.white, hov)
-            for ((k, l) in lines.withIndex()) t.draw(f, l, ix, y + 11f + k * 16f + f.cap / 2f, c)
-            if (click) scrolls[page.id] = rows.indexOf(r)
-            y += rh
+    private val outlines = HashMap<String, Menu.Page>()      // every tab as last read, for the sidebar
+
+    /** The sidebar under the games: the screen's tabs; of the one shown its categories and the parts of the category at the top of the list. */
+    private fun contents(tabs: List<Menu.Tab>): List<Nav.Item> {
+        val out = arrayListOf(Nav.Item("find", "SETTINGS"))
+        val searching = query.isNotBlank()
+        if (searching) {
+            out += Nav.Item("search", "Results", on = true) { scrolls.remove("search") }
+            val rows = menu.page?.takeIf { it.id == "search" }?.rows.orEmpty()
+            for ((i, r) in rows.withIndex()) if (r.kind == "cat") out += Nav.Item("hit$i", r.label, 1) { scrolls["search"] = i }
         }
+        for (tb in tabs) {
+            val here = tb.id == tab && !searching
+            out += Nav.Item("tab${tb.id}", name(tb), on = here, dim = tb.off) { tab = tb.id; sub = null; query = ""; goal = null; scrolls.remove(tb.id) }
+            if (here) outlines[tb.id]?.let { out += parts(it) }
+        }
+        return out
     }
+
+    private fun parts(page: Menu.Page): List<Nav.Item> {
+        val rows = page.rows
+        val nodes = rows.filter { it.kind == "node" }
+        if (nodes.isNotEmpty()) return nodes.map { r ->
+            val opens = r.id.startsWith("problems/")
+            Nav.Item("at${r.id}", r.label, 1, on = if (opens) sub == r.id else menu.card?.id == r.id) { if (opens) { sub = r.id; scrolls.remove(r.id) } else menu.select(r) }
+        }
+        val cats = rows.filter { it.kind == "cat" }
+        val first = scrolls[page.id] ?: 0
+        val seen = rows.take(first + 2)
+        val now = seen.lastOrNull { it.kind == "cat" }?.anchor
+        val part = seen.lastOrNull { it.kind == "group" }?.anchor
+        val flat = cats.size < 2                                  // one category: its parts are the tab's
+        val out = ArrayList<Nav.Item>()
+        for ((i, r) in rows.withIndex()) {
+            if (r.kind == "cat" && !flat) out += Nav.Item("at${r.anchor}", r.label, 1, on = r.anchor == now) { scrolls[page.id] = i }
+            if (r.kind == "group" && (flat || r.anchor?.substringBeforeLast('/') == now)) out += Nav.Item("at${r.anchor}", r.label, if (flat) 1 else 2, on = r.anchor == part) { scrolls[page.id] = i }
+        }
+        return out
+    }
+
+    /** "OPTIMIZATIONS" as the sidebar writes it. */
+    private fun name(tb: Menu.Tab) = if (tb.label.length < 5 || '&' in tb.label) tb.label.split(' ').joinToString(" ") { if (it.length < 3) it else it.lowercase().replaceFirstChar(Char::uppercase) } else
+        tb.label.lowercase().replaceFirstChar(Char::uppercase)
 
     private fun list(page: Menu.Page, x: Float, top: Float, w: Float, bottom: Float) {
         val rows = page.rows
@@ -382,7 +383,9 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         fun link(id: String, label: String) = s.secondary(id, x + w - right, top - s.fCap.cap / 2f, label).also { right += t.width(s.fCap, label) + 28f }
         if (r != null && c.reset && link("cfgreset", "DEFAULT")) menu.act(r, "reset")
         if (r != null && page.id == "search" && c.key != null && link("cfgopen", "OPEN ITS PAGE")) menu.act(r, "open")
-        val from = listOfNotNull(c.key, c.released?.let { if (it.firstOrNull()?.isDigit() == true) "since $it" else it }).joinToString("  ·  ")
+        val room = w - right - t.width(s.fCap, c.title) - 30f       // what does not fit beside the title is left out
+        val since = c.released?.let { if (it.firstOrNull()?.isDigit() == true) "since $it" else it }
+        val from = listOf(listOfNotNull(c.key, since), listOfNotNull(c.key)).map { it.joinToString("  ·  ") }.firstOrNull { t.width(s.fDesc, it) <= room } ?: ""
         val fw = if (from.isEmpty()) 0f else t.width(s.fDesc, from) + 20f
         var y = s.head(x, top, w, t.fit(s.fCap, c.title, w - right - fw - 10f))
         if (from.isNotEmpty()) t.right(s.fDesc, from, x + w - right, top, Theme.dim)
@@ -497,7 +500,7 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
             if (ui.wheel != 0f) d.first -= steps()
             d.first = d.first.coerceIn(0, i + 1) }
         g.glow(d.x, top + 8f, d.w, room, Col(0f, 0f, 0f, 0.55f), 0f, 26f)
-        g.rect(d.x, top, d.w, room, Theme.raised)
+        g.rect(d.x, top, d.w, room, Theme.bg)
         g.ring(d.x, top, d.w, room, Theme.rule, 0f, 1f)
         var y = top + pad
         for (i in d.first until d.items.size) {
@@ -527,7 +530,7 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
     /** A closed list: its value and a chevron; true when pressed. */
     private fun dropField(id: String, x: Float, y: Float, w: Float, h: Float, value: String, enabled: Boolean, font: Font = s.fLog, lit: Boolean = false, label: String? = null): Boolean {
         val (hov, click) = ui.interact(id, x, y, w, h, enabled)
-        g.rect(x, y, w, h, Theme.side.mix(Theme.raisedHi, hov))
+        g.rect(x, y, w, h, Theme.bg.mix(Theme.raisedHi, hov))
         g.ring(x, y, w, h, if (lit && enabled) Theme.caption else Theme.rule.mix(Theme.caption, hov), 0f, 1f)
         val cy = y + h / 2f
         val ic = s.icChevron
@@ -546,7 +549,7 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
 
     private fun field(x: Float, y: Float, w: Float, h: Float, text: String, label: String, live: Boolean = !ui.modal) {
         val cy = y + h / 2f
-        g.rect(x, y, w, h, Theme.side)
+        g.rect(x, y, w, h, Theme.bg)
         g.ring(x, y, w, h, Theme.rule, 0f, 1f)
         var tx = x + 14f
         if (text.isEmpty()) t.draw(s.fCap, label, tx + 8f, cy + s.fCap.cap / 2f, Theme.dim)

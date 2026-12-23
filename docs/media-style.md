@@ -30,7 +30,7 @@ Monochrome. White means ours / enhanced, grey means stock; there is no green, am
 |---|---|---|
 | strip | 0, 0, 0 | the strip |
 | strip text | 255, 255, 255 | the strip label |
-| surface | 11, 11, 14 | the scene of a table or list card; the launcher's background |
+| surface | 11, 11, 14 | the scene of a table or list card (the launcher's surfaces are pure black since 2026-12-23) |
 | raised | 24, 24, 28 | a highlighted row (ours in the mods table), a hovered control |
 | raised high | 34, 34, 39 | a selected segment, a progress fill, a tooltip |
 | AFTER | 240, 240, 244 | ours / enhanced numbers, names, the big status words |
@@ -103,11 +103,12 @@ x 4/3 in logical pixels.
 - The strip: 108 px, label 56 px (44 when it would reach the links), reading top to bottom. Its foot holds the link
   icons (GitHub, Discord, Steam Workshop; Simple Icons marks, 24 px in 52 px squares with a row-line ring), with a
   tooltip to the right of the strip on hover.
-- The main section on the surface colour: caption line, a two-tone big line (the build in BEFORE, the state word in
+- Every surface is black (#000), dialogs and lists too; hairlines part the zones and a lighter fill only marks what is chosen or pointed at.
+- The main section: a navigation sidebar on its left (the games, then the page's sections), then a caption line, a two-tone big line (the build in BEFORE, the state word in
   AFTER), the README headline numbers, a table in the list-card layout, button rows under caption heads, an activity log.
-- A sidebar on the right (16, 16, 18) behind a row line: settings under caption heads, the primary action at its foot.
+- A sidebar on the right behind a row line: settings under caption heads, the primary action at its foot.
 - Controls: square buttons with a rule-coloured hairline ring (CAPTION on hover); the primary button is an AFTER block
-  with surface-coloured text (and, when launching through Steam, the Steam mark beside it); a switch (OFF | ON) and every
+  with near-black text (and, when launching through Steam, the Steam mark beside it); a switch (OFF | ON) and every
   choice of a few is one segmented box: a CAPTION-coloured hairline ring and dividers, capitals, the chosen part
   raised with AFTER text, the others in DIM; the raised part slides.
 
