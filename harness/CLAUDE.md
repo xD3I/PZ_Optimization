@@ -598,6 +598,11 @@ street with kerbs and grates: Muldraugh `start=10675,9391` (grates at x 10672, y
 shower=0..1 [stop=S] [pour=x,y,s] [at=x,y] [closed=1 drains=0]` prints the litres and the blood in the water, depth and speed across the gutter
 (`closed`: nothing leaves, after `stop` the streets' litres must stay); `liquid-lab-flip.sh` with `LAB_NAME=<own>` when several sessions use the laptop.
 
+Bloody tracks (`liquidTracks`, 2026-12-23): `--flag liquid_tracks=in|out|here` (`pzopt.LiquidTracksRig`; `liquid_tracks_litres=1.5`, `liquid_tracks_rain=S`, `liquid_tracks_dry=S`)
+pours a pool on the roomiest floor within 60 squares and lets two zombies walk through it; a horde: `crowd=N crowd_walk=3` beside it. `live_set=liquidTracks=false@S`: GPU sections
+`.tracks` / `.none` (`liquid-cost.py`), `harness: liquid tracks:` lines give each half's game thread. Lab: `liquid-lab.sh <out> scene=street pour=x,y,s walk=x0,y0,x1,y1,s,squares/s
+car=... drag=... wetfrom=S long=PCT`.
+
 ## Analysis scripts
 
 | Script | Reads | Gives |

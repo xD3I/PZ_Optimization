@@ -49,7 +49,7 @@ public class LiquidLinkTest {
       }
       String[][] physics = {{"emit", LiquidGlsl.EMIT}, {"fly", LiquidGlsl.BALLISTIC}, {"predict", LiquidGlsl.PREDICT}, {"writeback", LiquidGlsl.WRITEBACK}, {"pbf", LiquidGlsl.PBF},
          {"sph", LiquidGlsl.SPH}, {"mpm", LiquidGlsl.MPM}, {"flip", LiquidGlsl.FLIP}, {"aniso", LiquidGlsl.ANISO}, {"deposit", LiquidFilmGlsl.DEPOSIT}, {"list", LiquidFilmGlsl.LIST},
-         {"film step", LiquidFilmGlsl.STEP}, {"film copy", LiquidFilmGlsl.COPY}, {"take", LiquidFilmGlsl.TAKE}, {"give", LiquidFilmGlsl.GIVE}, {"drop", LiquidFilmGlsl.DROP}, {"ground bed", LiquidGroundGlsl.BEDS}, {"waters bed", LiquidWatersGlsl.BED}, {"waters surface", LiquidWatersGlsl.SURFACE}, {"waters sum", LiquidWatersGlsl.SUM}, {"ground rings", LiquidGroundGlsl.RINGS}, {"ground step", LiquidGroundGlsl.STEP}};
+         {"film step", LiquidFilmGlsl.STEP}, {"film copy", LiquidFilmGlsl.COPY}, {"take", LiquidFilmGlsl.TAKE}, {"give", LiquidFilmGlsl.GIVE}, {"drop", LiquidFilmGlsl.DROP}, {"tracks lift", LiquidTracksGlsl.LIFT}, {"tracks press", LiquidTracksGlsl.PRESS}, {"ground bed", LiquidGroundGlsl.BEDS}, {"waters bed", LiquidWatersGlsl.BED}, {"waters surface", LiquidWatersGlsl.SURFACE}, {"waters sum", LiquidWatersGlsl.SUM}, {"ground rings", LiquidGroundGlsl.RINGS}, {"ground step", LiquidGroundGlsl.STEP}};
       java.util.List<String> bad = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
       java.util.Arrays.stream(physics).parallel().forEach(p -> {
          try {

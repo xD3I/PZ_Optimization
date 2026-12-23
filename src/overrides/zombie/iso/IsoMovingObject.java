@@ -140,6 +140,7 @@ implements Mover {
     public int pzoptGmSeen; // pzopt: ground movers
     public double[] pzoptGmWheels; // pzopt: ground movers
     public float pzoptGmMarkX, pzoptGmMarkY; // pzopt: ground movers
+    public int pzoptCarry; // pzopt: liquidTracks, its place in pzopt.LiquidTracks (0: none)
 
     /** pzopt: postupdateParallel, the fields a postupdate writes, saved. */
     public void pzoptMoveSave(pzopt.PostupdateBatch.Snap s) {

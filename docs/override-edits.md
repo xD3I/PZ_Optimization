@@ -11655,3 +11655,15 @@ Every style is strips for everybody (players, zombies, mannequins, the dead) at 
 in the pack, whose byte is free now). Cost with 230 heads of strips on screen (400 zombies, zoom 1): +4 .. +12 +- 11 us a frame; 1,000 zombies at zoom 2.5: not measurable.
 
 A style whose vanilla `.x` has another CRC than the one the cards were made from (a mod's model, or a game update) keeps the game's mesh.
+
+## Bloody footprints and tyre tracks (2026-12-23, `liquidTracks`, off by default, live; `pzopt.LiquidTracks`, `LiquidTracksGlsl`)
+
+Whoever walks or drives through the liquid's wet blood carries it on and prints it. The game has no bloody footprints of its own (a bleeding character and a
+dragged corpse drip splats, which the liquid already holds back). `pzopt.GroundMovers`, which finds every stride and wheel for the ground tracks, tells
+`LiquidTracks` each footfall, up to 0.4 squares of a wheel's way or of a dragged body (`IsoMovingObject.pzoptCarry`: its place among 1,024 carriers of 8 contacts
+each), also on pavement and on upper floors, only while there is wet blood about. After the film's step two compute passes do the rest on the GPU, no readback:
+`LIFT` goes through each contact's marks in order, takes up wet blood under it, wears off what it carries (steps, squares of way; more on lawns, in rain, in water)
+and asks for film pages; `PRESS`, a film step later, prints a sole, a hoof, a tread or a smear. The prints are the film's: they dry, are lit, washed off by rain,
+cleaned and saved as all liquid blood. They never take the place of a page in use, and make no new pages above 640 of the 1,024.
+`liquidTracksPct` (25-400, 100): how long a trail gets. A second substance would need its own source in `LIFT` and its own ink in `PRESS`: `Carry.other` is free for it.
+Multiplayer: every client prints from what it sees, nothing is sent or saved. Split screen: all players print, within the film round the first. macOS: off with the liquid.

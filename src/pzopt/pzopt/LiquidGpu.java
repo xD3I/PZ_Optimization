@@ -201,7 +201,7 @@ final class LiquidGpu {
       GL20.glUseProgram(p);
    }
 
-   private static int loc(String n) {
+   static int loc(String n) {
       return LOC.computeIfAbsent((long)prog << 32 | n.hashCode() & 0xFFFFFFFFL, k -> GL20.glGetUniformLocation(prog, n));
    }
 
@@ -914,6 +914,39 @@ final class LiquidGpu {
       GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+   }
+
+   // ------------------------------------------------------------------------------------------ a pass of pzopt.LiquidTracks
+
+   static boolean waterOn(Params q) {
+      return q.ground && gState != 0;
+   }
+
+   /** For the program in use: the squares, the film to read and to write, what is to be laid on it wet, the ground's water. */
+   static void openFilm(Params q) {
+      bind(3, bW);
+      bindFilm();
+      filmUniforms(q);
+      i4("uAnchor", 0, 0, 0, 0); // (squares of the world)
+      GL13.glActiveTexture(GL13.GL_TEXTURE2);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, waterOn(q) ? gState : 0);
+      GL13.glActiveTexture(GL13.GL_TEXTURE0);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, filmA);
+      GL42.glBindImageTexture(0, filmA, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_RGBA16F);
+      GL42.glBindImageTexture(1, depB, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
+   }
+
+   static void closeFilm() {
+      GL42.glBindImageTexture(0, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+      GL42.glBindImageTexture(1, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+      GL13.glActiveTexture(GL13.GL_TEXTURE2);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+      GL13.glActiveTexture(GL13.GL_TEXTURE0);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+      for (int i = 0; i < 16; i++) {
+         bind(i, 0);
+      }
+      GL20.glUseProgram(0);
    }
 
    // ------------------------------------------------------------------------------- pages to the store and back (LiquidKeep)
@@ -1637,6 +1670,9 @@ final class LiquidGpu {
             compute("list", LiquidFilmGlsl.LIST);
             compute("film", LiquidFilmGlsl.STEP);
             compute("filmcopy", LiquidFilmGlsl.COPY);
+            if (Config.LIQUID_TRACKS) {
+               LiquidTracks.warm();
+            }
             if (Config.LIQUID_PERSIST) {
                compute("take", LiquidFilmGlsl.TAKE);
                compute("give", LiquidFilmGlsl.GIVE);

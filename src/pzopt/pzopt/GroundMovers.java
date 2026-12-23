@@ -409,6 +409,9 @@ public final class GroundMovers {
                continue; // keep the last point: a creeping car still joins up its line
             }
             if (d2 < 16.0) {
+               if (LiquidTracks.wanted) { // liquidTracks: blood on the tyres
+                  v.pzoptCarry = LiquidTracks.roll(v.pzoptCarry, w, (float)lx, (float)ly, (float)x, (float)y, v.getZ(), mass > 2500F ? 0.13F : 0.10F, 1F - Math.max(0F, Math.min(1F, v.wheelInfo[w].skidInfo)));
+               }
                int o = event(WHEEL, VEHICLE, v);
                if (o >= 0) {
                   EV[o] = (float)lx;
@@ -500,7 +503,8 @@ public final class GroundMovers {
    /** A character's strides since its last print: a footprint per stride beside the walked line, feet alternating. */
    private static void character(IsoGameCharacter c, int who, float size, Sink sink) {
       float[] EV = sink.ev; // (the sink's arrays: the frame's or the worker's)
-      if (c.getZ() >= 0.5F || c.getVehicle() != null) {
+      boolean carry = LiquidTracks.wanted, up = c.getZ() >= 0.5F; // liquidTracks: also on the floors above, for the blood alone
+      if (up && !carry || c.getVehicle() != null) {
          c.pzoptGmX = 0F;
          c.pzoptGmY = 0F;
          return;
@@ -510,7 +514,7 @@ public final class GroundMovers {
          if (!c.pzoptGmDead) {
             c.pzoptGmDead = true;
             float a = c.getAnimAngleRadians();
-            int o = sink.event(BODY, who, c);
+            int o = up ? -1 : sink.event(BODY, who, c);
             if (o >= 0) {
                EV[o] = x;
                EV[o + 1] = y;
@@ -520,6 +524,9 @@ public final class GroundMovers {
             }
          }
          return;
+      }
+      if (c.pzoptGmDead) {
+         c.pzoptCarry = 0;
       }
       c.pzoptGmDead = false; // (a pooled zombie comes back alive)
       float lx = c.pzoptGmX, ly = c.pzoptGmY;
@@ -533,6 +540,7 @@ public final class GroundMovers {
       if (lx == 0F && ly == 0F || d2 > 36F) { // (a jump: teleport, pooled reuse)
          c.pzoptGmX = x;
          c.pzoptGmY = y;
+         c.pzoptCarry = 0;
          return;
       }
       boolean running = c.isRunning() || c.isSprinting();
@@ -546,6 +554,14 @@ public final class GroundMovers {
       int steps = Math.min(crawl || more >= 1F ? 10 : (int)(10F / more), (int)(d / stride));
       for (int k = 1; k <= steps; k++) {
          float px = lx + ux * stride * k, py = ly + uy * stride * k;
+         if (carry) {
+            c.pzoptCarry = crawl || c instanceof IsoZombie z && z.isReanimatedForGrappleOnly() ? LiquidTracks.drag(c.pzoptCarry, px - ux * stride, py - uy * stride, px, py, c.getZ(), size)
+               : LiquidTracks.walk(c.pzoptCarry, who == ANIMAL, px - ux * stride, py - uy * stride, px, py, c.getZ(), ux, uy, c.pzoptGmFoot != 0 ? 1F : -1F, size, Math.max(1, Math.round(more)));
+         }
+         if (up) {
+            c.pzoptGmFoot ^= 1;
+            continue;
+         }
          if (crawl) {
             int o = sink.event(DRAG, who, c);
             if (o >= 0) {

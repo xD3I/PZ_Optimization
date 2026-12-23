@@ -1786,6 +1786,7 @@ public final class Liquid {
       synchronized (source) {
          keepFrame(ran);
       }
+      tracks();
       if (!on() && !raining && !wet) {
          lastNs = keep == null ? lastNs : System.nanoTime();
          walls();
@@ -1929,6 +1930,19 @@ public final class Liquid {
       gameFrames++;
    }
 
+   /** liquidTracks: whoever moves tells pzopt.LiquidTracks while blood may be wet, and as long as what they print dries before the film stops. */
+   private static void tracks() {
+      boolean may = Config.LIQUID_TRACKS && on() && !idle() && winX != Integer.MIN_VALUE;
+      if (may && LiquidTracks.used != 0 && rainNow() > 0.01F) { // (it wets dried blood again)
+         filmFor = Math.max(filmFor, 60F);
+      }
+      may &= filmFor > 45F;
+      LiquidTracks.frame(may, IsoCamera.frameState.camCharacterX, IsoCamera.frameState.camCharacterY, winZ);
+      if (may) {
+         GroundMovers.wantEvents();
+      }
+   }
+
    private static void view(Frame f, int playerIndex) {
       f.view.capture(playerIndex);
       zombie.iso.PlayerCamera cam = IsoCamera.cameras[playerIndex];
@@ -1985,7 +1999,7 @@ public final class Liquid {
 
    public static String stats() {
       return String.format(Locale.ROOT, "liquid: %d wounds, %d bleeds, %d particles emitted, %d splats held, %d frames, game thread %.1f us a frame, %d solver steps%s", wounds, bleeds, source.emittedTotal,
-         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (Config.LIQUID_WATERS ? "\nliquid: " + LiquidWaters.describe() : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
+         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (LiquidTracks.marks == 0 ? "" : "\nliquid: tracks: " + LiquidTracks.stats()) + (Config.LIQUID_WATERS ? "\nliquid: " + LiquidWaters.describe() : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
    }
 
    // ------------------------------------------------------------------------------------------------- the render thread
@@ -2025,8 +2039,12 @@ public final class Liquid {
                GpuSections.markNow("liquidSim" + f.tag, false);
                if (f.reset) {
                   LiquidGpu.clear();
+                  LiquidTracks.clear();
                }
                LiquidGpu.sim(q);
+               if (q.filmLive && !LiquidGpu.failed) {
+                  LiquidTracks.run(q);
+               }
                LiquidGpu.endPasses();
                GpuSections.markNow("liquidSim" + f.tag, true);
             } else {

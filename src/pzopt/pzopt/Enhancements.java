@@ -58,7 +58,7 @@ final class Enhancements {
          case "memoryTintPct" -> {
             // read every frame by the remembered-places pass
          }
-         case "liquidBlood", "liquidRain", "liquidGround", "liquidWaters", "liquidSolver", "liquidFilm", "liquidSurface" -> Liquid.reconfigure();
+         case "liquidBlood", "liquidTracks", "liquidRain", "liquidGround", "liquidWaters", "liquidSolver", "liquidFilm", "liquidSurface" -> Liquid.reconfigure();
          case "liquidBloodPct", "liquidWindPct", "liquidDrySeconds", "liquidWashPct", "liquidSpacingMm", "liquidSurfaceScale", "liquidRainDrops", "liquidRainCrown", "liquidStreams" -> {
             // read every frame (Liquid)
          }
