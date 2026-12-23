@@ -23,7 +23,7 @@ import zombie.iso.sprite.IsoSpriteInstance;
  * Trails and cut grass on the rendered lawn (Config {@code grassRealTrails}, {@code grassRealCut}): characters and cars stamp
  * where they walk and drive into a world-anchored trail map, a melee swing stamps the arc it cuts, and foliage sway's chunk
  * composite ({@code Sway.pzSwLawn}) lays those blades down, lightens them or shortens them, on the textures of the chunks that
- * hold a stamp ({@link #CHUNKS}). Also the small helpers the rendered grass shares: its shader compiling ({@link Shaders}), the
+ * hold a stamp ({@link #CHUNKS}). In single player they are saved with the game ({@link #save}, {@link GrassTrailFile}). Also the small helpers the rendered grass shares: its shader compiling ({@link Shaders}), the
  * squares that are grass ({@link #squareGrass}) and the harness's {@code find=lawn}.
  *
  * <p>Until 2026-12-22 this was part of pzopt.GrassBlades (grassBlades: blades drawn per frame round the player), removed when the
@@ -141,6 +141,10 @@ public final class GrassTrails extends TextureDraw.GenericDrawer {
          return;
       }
       float trailS = Math.max(1, Config.GRASS_REAL_TRAIL_SECONDS), regrowS = Math.max(1, Config.GRASS_REAL_REGROW_SECONDS);
+      if (IsoWorld.instance.currentCell != world) {
+         world = IsoWorld.instance.currentCell;
+         arrive(trailS, regrowS);
+      }
       gather();
       trailK = Config.GRASS_REAL_TRAILS ? 1F / trailS : 0F;
       cutK = Config.GRASS_REAL_CUT ? 1F / regrowS : 0F;
@@ -168,6 +172,102 @@ public final class GrassTrails extends TextureDraw.GenericDrawer {
       SpriteRenderer.instance.drawGeneric(d);
    }
 
+   // --------------------------------------------------------------------------------------------- in the save (2026-12-23)
+
+   private static IsoCell world; // the world the trails are of
+   private java.nio.FloatBuffer fresh; // the whole map, as another world begins
+
+   /** Single player: a server's world has no save of the player's own. */
+   private static java.nio.file.Path file() {
+      if (zombie.network.GameClient.client || zombie.network.GameServer.server) {
+         return null;
+      }
+      return java.nio.file.Path.of(zombie.ZomboidFileSystem.instance.getFileNameInCurrentSave("pzopt")).resolve("trails").resolve("grass.bin");
+   }
+
+   /** Another world: the last one's trails go, this one's come from its save, as old as they were then. */
+   private static void arrive(float trailS, float regrowS) {
+      CHUNKS.clear();
+      java.nio.FloatBuffer map = blank();
+      int n = 0;
+      try {
+         java.nio.file.Path f = file();
+         if (f != null) {
+            for (GrassTrailFile.Chunk c : GrassTrailFile.read(f)) {
+               boolean t = c.trodden >= 0F && c.trodden < trailS, k = c.cut >= 0F && c.cut < regrowS;
+               if (t || k) {
+                  GrassTrailFile.put(map, c, now);
+                  CHUNKS.put(key(c.wx, c.wy), new float[] {t ? now - c.trodden : -1e9F, k ? now - c.cut : -1e9F});
+                  n++;
+               }
+            }
+            if (n > 0) {
+               Log.info("rendered grass: trails and cut grass of " + n + " chunks back from the save");
+            }
+         }
+      } catch (java.io.IOException | RuntimeException e) {
+         Log.warn("rendered grass: the trails of this save are not readable: " + e);
+      }
+      GrassTrails d = new GrassTrails();
+      d.fresh = map;
+      SpriteRenderer.instance.drawGeneric(d);
+   }
+
+   /** GameWindow.save, game thread: the trails and the cut grass go into the save. */
+   public static void save() {
+      IsoCell cell = IsoWorld.instance == null ? null : IsoWorld.instance.currentCell;
+      if (cell == null || Thread.currentThread() != zombie.GameWindow.gameThread) {
+         return;
+      }
+      try {
+         java.nio.file.Path f = file();
+         if (f == null || !java.nio.file.Files.isDirectory(f.getParent().getParent().getParent())) {
+            return;
+         }
+         java.util.ArrayList<GrassTrailFile.Chunk> list = new java.util.ArrayList<>();
+         if (cell == world) { // (else no lawn was drawn in this world: what an older session left has stood up)
+            if (!ready()) {
+               return;
+            }
+            float trailS = trailK > 0F ? 1F / trailK : 0F, regrowS = cutK > 0F ? 1F / cutK : 0F;
+            CHUNKS.values().removeIf(c -> now - c[0] >= trailS && now - c[1] >= regrowS);
+            if (!CHUNKS.isEmpty()) {
+               java.nio.FloatBuffer map = BufferUtils.createFloatBuffer(256 * 256 * 4);
+               zombie.core.opengl.RenderThread.invokeOnRenderContext(() -> readMap(map));
+               for (java.util.Map.Entry<Long, float[]> e : CHUNKS.entrySet()) {
+                  long k = e.getKey();
+                  GrassTrailFile.Chunk c = GrassTrailFile.take(map, (int)(k >> 32), (int)k, now, trailS, regrowS);
+                  float t = now - e.getValue()[0], u = now - e.getValue()[1];
+                  c.trodden = t < trailS ? t : GrassTrailFile.NONE;
+                  c.cut = u < regrowS ? u : GrassTrailFile.NONE;
+                  list.add(c);
+               }
+            }
+         }
+         GrassTrailFile.write(f, list);
+         if (!list.isEmpty()) {
+            Log.info("rendered grass: trails and cut grass of " + list.size() + " chunks saved");
+         }
+      } catch (Throwable t) {
+         Log.warn("rendered grass: the trails are not saved: " + t);
+      }
+   }
+
+   /** Render thread. */
+   private static void readMap(java.nio.FloatBuffer map) {
+      try {
+         GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+         GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER, 0);
+         GL13.glActiveTexture(GL13.GL_TEXTURE0);
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
+         GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 4);
+         GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_FLOAT, map);
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+      } finally {
+         GroundState.afterGl();
+      }
+   }
+
    // ------------------------------------------------------------------------------------------ the trail map (render thread)
 
    @Override
@@ -180,7 +280,11 @@ public final class GrassTrails extends TextureDraw.GenericDrawer {
          GL13.glActiveTexture(GL13.GL_TEXTURE0);
          init();
       }
-      if (ready()) {
+      if (ready() && this.fresh != null) {
+         GL13.glActiveTexture(GL13.GL_TEXTURE0);
+         fill(this.fresh);
+         this.fresh = null;
+      } else if (ready()) {
          stampMap(this.stamps, this.nStamps, this.at);
       }
       GL20.glUseProgram(0);
@@ -216,20 +320,29 @@ public final class GrassTrails extends TextureDraw.GenericDrawer {
       GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
       GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
-      // every texel keyed to nowhere (-1): nothing trampled
-      java.nio.FloatBuffer z = BufferUtils.createFloatBuffer(256 * 256 * 4);
-      for (int i = 0; i < 256 * 256; i++) {
-         z.put(-1e9F).put(-1e9F).put(-1F).put(0F);
-      }
-      z.flip();
-      GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
-      GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 256, 256, GL11.GL_RGBA, GL11.GL_FLOAT, z);
-      GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+      fill(blank());
       stampBuf = GL15.glGenBuffers();
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, stampBuf);
       GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, (long)MAX_STAMPS * 16L, GL15.GL_DYNAMIC_DRAW);
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
       upload = BufferUtils.createFloatBuffer(MAX_STAMPS * 4);
+   }
+
+   /** Every texel keyed to nowhere (-1): nothing trampled. */
+   private static java.nio.FloatBuffer blank() {
+      java.nio.FloatBuffer z = BufferUtils.createFloatBuffer(256 * 256 * 4);
+      for (int i = 0; i < 256 * 256; i++) {
+         z.put(-1e9F).put(-1e9F).put(-1F).put(0F);
+      }
+      return z.flip();
+   }
+
+   private static void fill(java.nio.FloatBuffer map) {
+      GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+      GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
+      GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 256, 256, GL11.GL_RGBA, GL11.GL_FLOAT, map);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
    }
 
    private static void stampMap(float[] st, int count, float now) {

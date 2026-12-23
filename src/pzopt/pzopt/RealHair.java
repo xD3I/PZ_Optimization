@@ -41,7 +41,8 @@ import zombie.core.textures.TextureID;
  * AnimatedModel). Saves, multiplayer, hats, growth, dye and the hair of every character therefore work as before. The swap
  * follows the zoom: the full cards close up and in the UI, a lighter version farther out (from realHairNearPct on) and in dead
  * bodies' kept pictures, the vanilla mesh past realHairFarPct (the default is every zoom). Everybody has them: players, zombies, mannequins, the dead.
- * A style whose vanilla file was replaced by a mod (its CRC differs) or that has no cards keeps the vanilla mesh.
+ * A style whose vanilla file was replaced by a mod (its CRC differs) or that has no cards, and every hair a mod adds, keeps its own mesh and picture; with realHairMods (the default) that mesh swings
+ * too: a copy of it with new bone weights, made from what the game loaded (pzopt.HairMesh).
  *
  * <p>The shading is a branch in the game's basicEffect program (and the horde batch's copy), patched in only when the key is
  * on at launch: strand highlights along the cards (Kajiya-Kay), darker roots and depths, a sharpened soft edge.
@@ -53,7 +54,7 @@ public final class RealHair {
    /** As at launch: the model programs carry the hair branch and the draws may be swapped. */
    public static final boolean BOOT = Config.REAL_HAIR_BOOT && Overrides.enabled() && !HdrMac.MAC && !zombie.network.GameServer.server;
 
-   /** One vanilla style's cards. */
+   /** One style: the cards of a vanilla one, or a moving copy of a mod's own mesh. */
    public static final class Style {
       final String name;
       final int crc;
@@ -64,7 +65,9 @@ public final class RealHair {
       final int place; // in the pack: its lock map's number
       volatile int state; // 0 = not asked for, 1 = loading, 2 = ready, 3 = stays vanilla
       final VertexBufferObject[] lod = new VertexBufferObject[2];
-      HairPhysics.Rig rig; // realHairPhysics: its locks, null = nothing of it hangs free
+      volatile HairPhysics.Rig rig; // realHairPhysics: its locks, null = nothing of it hangs free
+      volatile boolean own; // no cards: its own mesh, moving (realHairMods)
+      volatile VertexBufferObject of; // own: the game's buffer it was made from
 
       Style(String name, int place, int crc, long offset, int packed, int size) {
          this.name = name;
@@ -82,11 +85,12 @@ public final class RealHair {
    private static volatile boolean textureAsked;
    private static final java.util.concurrent.atomic.LongAdder NEAR = new java.util.concurrent.atomic.LongAdder(), FAR = new java.util.concurrent.atomic.LongAdder(); // hairs given cards, for the run's summary
    private static ExecutorService loader;
-   private static volatile int loaded, vanilla;
+   private static volatile int loaded, vanilla, swinging, stiff; // styles with cards / without; hair that keeps its own mesh and moves / has nothing to move
+   private static final java.util.concurrent.atomic.LongAdder OWN = new java.util.concurrent.atomic.LongAdder();
 
    // ------------------------------------------------------------------------------------------------------- which style
 
-   /** Game thread, PopTemplateManager.addHeadHairItem: the cards of a hair / beard model, or null. */
+   /** Game thread, PopTemplateManager.addHeadHairItem: the style of a hair / beard model (its cards, or its own mesh to be moved), or null. */
    public static Style style(String model) {
       if (!BOOT || model == null) {
          return null;
@@ -94,7 +98,14 @@ public final class RealHair {
       if (styles == null) {
          styles = open();
       }
-      return styles.get(model.replace('\\', '/').toLowerCase(Locale.ENGLISH));
+      String name = model.replace('\\', '/').toLowerCase(Locale.ENGLISH);
+      Style s = styles.get(name);
+      if (s == null) {
+         s = new Style(name, -1, 0, 0L, 0, 0);
+         s.own = true;
+         styles.put(name, s);
+      }
+      return s;
    }
 
    private static HashMap<String, Style> open() {
@@ -147,7 +158,7 @@ public final class RealHair {
 
    @SuppressWarnings("unchecked")
    private static void slot0(ArrayList<? extends AnimatedModelInstanceRenderData> list, int level, int player) {
-      boolean on = Config.REAL_HAIR && patched && GtAb.on(GtAb.REAL_HAIR);
+      boolean on = Config.REAL_HAIR && GtAb.on(GtAb.REAL_HAIR);
       int lod = level;
       if (on && level < 0) {
          float zoom = Core.getInstance().getZoom(player) * 100.0F;
@@ -157,7 +168,20 @@ public final class RealHair {
       for (int i = 0; i < n; i++) {
          AnimatedModelInstanceRenderData d = list.get(i);
          d.pzoptHair = null;
-         if (on && lod < 2 && d.modelInstance != null && d.modelInstance.pzoptHair != null) {
+         if (on && lod < 2 && d.modelInstance != null && d.modelInstance.pzoptHair != null && d.modelInstance.pzoptHair.own) {
+            // a kept picture and hair that must not move are the game's own mesh as it is; no other place in the list: it is drawn as the game draws it
+            Style own = d.modelInstance.pzoptHair;
+            if (level <= 0 && Config.REAL_HAIR_MODS && Config.REAL_HAIR_PHYSICS && GtAb.on(GtAb.REAL_HAIR_PHYSICS)) {
+               VertexBufferObject vb = moving(own, d.modelInstance.model);
+               HairPhysics.Rig rig = own.rig;
+               if (vb != null && rig != null && HairPhysics.apply(d, rig, d.modelInstance.character, false, level < 0)) {
+                  d.pzoptHair = vb;
+                  d.pzoptHairOwn = true;
+                  OWN.increment();
+               }
+            }
+         } else if (on && patched && lod < 2 && d.modelInstance != null && d.modelInstance.pzoptHair != null) {
+            d.pzoptHairOwn = false;
             d.pzoptHair = cards(d.modelInstance.pzoptHair, d.modelInstance.model, lod);
             HairPhysics.Rig rig = d.pzoptHair == null ? null : d.modelInstance.pzoptHair.rig;
             if (rig != null && !HairPhysics.apply(d, rig, d.modelInstance.character, level > 0 || !Config.REAL_HAIR_PHYSICS || !GtAb.on(GtAb.REAL_HAIR_PHYSICS), level < 0)) { // (its joints are bones of this draw's palette)
@@ -191,15 +215,66 @@ public final class RealHair {
       return null;
    }
 
+   /** The moving copy of a mesh that has no cards; null: not made yet, or nothing of it moves. */
+   private static VertexBufferObject moving(Style s, Model model) {
+      if (model == null || !model.isReady() || model.mesh == null || model.mesh.vb == null) {
+         return null;
+      }
+      if ((s.state == 0 || s.state != 1 && s.of != model.mesh.vb) && model.tag instanceof SkinningData sk) { // (another buffer: the game has loaded it anew, for other mods)
+         synchronized (s) { // (the draws are prepared on several threads)
+            if (s.state == 0 || s.state != 1 && s.of != model.mesh.vb) {
+               s.state = 1;
+               s.of = model.mesh.vb;
+               read(s, model.mesh.vb, sk);
+            }
+         }
+      }
+      return s.state == 2 ? s.lod[0] : null;
+   }
+
+   private static void read(Style s, VertexBufferObject vb, SkinningData sk) {
+      HashMap<String, Integer> bones = new HashMap<>(sk.boneIndices);
+      java.util.List<org.lwjgl.util.vector.Matrix4f> offsets = new ArrayList<>(sk.boneOffset);
+      RenderThread.queueInvokeOnRenderContext(() -> {
+         Mesh in = null;
+         try {
+            in = Model.pzoptMeshRead(vb);
+         } catch (Exception e) {
+            Log.warn("real hair: " + s.name + " could not be read: " + e);
+         }
+         if (in == null) { // (a layout of its own)
+            s.state = 3;
+            stiff++;
+            return;
+         }
+         Mesh m = in;
+         loader().execute(() -> {
+            HairMesh.Made made = null;
+            try {
+               made = HairMesh.make(s.name, m.vertices(), m.elements(), bones, offsets);
+            } catch (Exception e) {
+               Log.warn("real hair: " + s.name + " does not move: " + e);
+            }
+            if (made == null) {
+               s.state = 3;
+               stiff++;
+               return;
+            }
+            HairMesh.Made k = made;
+            Log.info("real hair: " + s.name + " keeps its mesh and moves: " + k.rig().locks + " locks, " + m.vertices().numVertices + " -> " + k.mesh().vertices().numVertices + " vertices");
+            RenderThread.queueInvokeOnRenderContext(() -> {
+               s.lod[0] = new VertexBufferObject(k.mesh().vertices(), k.mesh().elements(), false);
+               s.rig = k.rig();
+               swinging++;
+               s.state = 2;
+            });
+         });
+      });
+   }
+
    // ----------------------------------------------------------------------------------------------------------- loading
 
-   private static synchronized void ask(Style s, SkinningData sk) {
-      if (s.state != 0) {
-         return;
-      }
-      s.state = 1;
-      s.file = vanillaFile(s.name);
-      HashMap<String, Integer> bones = sk.boneIndices;
+   private static synchronized ExecutorService loader() {
       if (loader == null) {
          loader = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "pzopt-hair");
@@ -208,11 +283,22 @@ public final class RealHair {
             return t;
          });
       }
+      return loader;
+   }
+
+   private static synchronized void ask(Style s, SkinningData sk) {
+      if (s.state != 0) {
+         return;
+      }
+      s.state = 1;
+      s.file = vanillaFile(s.name);
+      HashMap<String, Integer> bones = sk.boneIndices;
+      java.util.List<org.lwjgl.util.vector.Matrix4f> offsets = new ArrayList<>(sk.boneOffset);
       if (!textureAsked) {
          textureAsked = true;
-         loader.execute(RealHair::loadTexture);
+         loader().execute(RealHair::loadTexture);
       }
-      loader.execute(() -> load(s, bones));
+      loader().execute(() -> load(s, bones, offsets));
    }
 
    /** The file the game would load for this model name (fbx, glb, x in this order), null unless it is a .x. */
@@ -226,7 +312,7 @@ public final class RealHair {
       return fs.getString("media/models_X/" + name + ".x");
    }
 
-   private static void load(Style s, HashMap<String, Integer> bones) {
+   private static void load(Style s, HashMap<String, Integer> bones, java.util.List<org.lwjgl.util.vector.Matrix4f> offsets) {
       try {
          if (s.file == null || !new File(s.file).exists()) {
             throw new IllegalStateException("a mod brings its own model");
@@ -242,7 +328,7 @@ public final class RealHair {
             f.readFully(in);
          }
          Mesh[] m = meshes(inflate(in, s.size), bones, s.place);
-         s.rig = HairPhysics.rig(s.name, m, bones);
+         s.rig = HairPhysics.rig(s.name, m, bones, offsets);
          RenderThread.queueInvokeOnRenderContext(() -> {
             for (int i = 0; i < m.length; i++) {
                s.lod[i] = new VertexBufferObject(m[i].vertices, m[i].elements, false);
@@ -251,9 +337,11 @@ public final class RealHair {
             s.state = 2;
          });
       } catch (Exception e) {
-         s.state = 3;
          vanilla++;
-         Log.info("real hair: " + s.name + " stays as it is: " + e.getMessage());
+         Log.info("real hair: " + s.name + " keeps its own mesh: " + e.getMessage());
+         s.rig = null;
+         s.own = true; // (from the next frame on: moving)
+         s.state = 0;
       }
    }
 
@@ -272,7 +360,7 @@ public final class RealHair {
       return out;
    }
 
-   record Mesh(VertexBufferObject.VertexArray vertices, int[] elements) {
+   public record Mesh(VertexBufferObject.VertexArray vertices, int[] elements) {
    }
 
    /** A style's levels of detail as the game's skinned vertex layout (the one its own .x models load as). */
@@ -382,12 +470,16 @@ public final class RealHair {
    }
 
    /** Render thread, Model.DrawSolid: a character's hair, with the occluded outline's stencil codes when it has them. */
-   public static void draw(VertexBufferObject vb, Shader effect) {
-      bind(effect, false);
+   public static void draw(VertexBufferObject vb, boolean own, Shader effect) {
+      if (!own) {
+         bind(effect, false);
+      }
       if (!OccludedOutline.drawVb(vb, effect)) {
          vb.Draw(effect);
       }
-      unbind(effect);
+      if (!own) {
+         unbind(effect);
+      }
    }
 
    private static void set(Shader effect, float v) {
@@ -408,7 +500,7 @@ public final class RealHair {
    }
 
    public static String line() {
-      return BOOT ? loaded + " styles loaded, " + vanilla + " kept, drawn full " + NEAR.sum() + " lighter " + FAR.sum() : null;
+      return BOOT ? loaded + " styles loaded, " + vanilla + " kept, drawn full " + NEAR.sum() + " lighter " + FAR.sum() + "; own mesh: " + swinging + " styles move, " + stiff + " have nothing to move, drawn " + OWN.sum() : null;
    }
 
    // ---------------------------------------------------------------------------------------------------------- shaders

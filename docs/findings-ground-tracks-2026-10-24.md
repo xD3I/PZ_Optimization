@@ -10,7 +10,7 @@ field, stamped by `GroundMovers`, decayed, saved beside the save); the look is b
 - **Trodden grass:** the game's tall-grass sprites lie flat and go to straw over tracks; before, they hid the tracks completely.
 - **Water in ruts:** ruts fill with the game's own puddle water and its raindrop rings.
 - **Recovery:** grass in ~20 game hours, mud keeps its ruts for days, snow refills while it snows.
-- **Persistence:** saved and reloaded across sessions, keyed by the save (runs write only the bench copy's folder).
+- **Persistence:** saved with the game in the save's own folder and back after a load (2026-12-23, "Tracks and trails in the save" below).
 - **Light:** ruts are relit by the sun, and by the moon at night. When the key light moves, the chunks with tracks re-bake at
   low priority.
 
@@ -129,6 +129,24 @@ Handover check: walkers stamp a dirt patch for 6 s, camera still, persisted trac
 Rigs: `devGroundCycle` variant `norealtime`; `devGroundTracksView=9` tints the pass's pixels (red changed since the bake).
 Three runs (gtr-rt-v9b, hand1e, hand0e) were submitted with `speed=0.001` on a one-square route (≈1000 s). They were
 cancelled and re-run with `speed=1`.
+
+## Tracks and trails in the save (2026-12-23)
+
+Maintainer: "make trails also stay on the world after saving, and footsteps, including in the snow". Tracks were already written
+to disk (`groundTracksPersist`), but much of them did not come back:
+
+| What was lost | Cause | Now |
+|---|---|---|
+| everything pressed in the last ~30 s before leaving the game | the only writer was the 30 s read-back; `GroundState.flush()` had no caller, and the writing thread died with the game | `GroundState.save()` in `GameWindow.save`: reads back what is left, waits for the GPU and the files (5-6 ms on the flip) |
+| all saved tracks of a chunk somebody stepped in during its load | "the new stamps win": the file was dropped | what is pressed there before the file arrives (a few frames) is left out, the file wins; region files are cached, so a window's 256 chunks read at most 4 files |
+| prints and ruts in the snow of a road, at every load and whenever the chunk came back into the window | a chunk's snow is unknown until it is drawn (`FBORenderSnow`'s grid), the road read as bare and the catch-up decay cleared it | until the chunk is drawn such squares age as snow; with no snow left they are cleared as before |
+| tracks of a copied, moved or backed-up save | they lay in `Zomboid/pzopt/ground/<mode>/<save>/` | `<save>/pzopt/ground/`; the old folder is moved in when the save is first loaded. Multiplayer clients keep the old place |
+
+The rendered lawn's trodden trails and cut grass were never saved, and those of one save showed up in the next one loaded.
+`GrassTrails.save()` / `GrassTrailFile`: `<save>/pzopt/trails/grass.bin`, the ages of the trodden and cut half squares, so a trail goes on
+standing up from where it was (`grassRealTrailSeconds`, `grassRealRegrowSeconds`). Single player. No new setting.
+
+Rig: a walk with `--keep-save`, then `--resume-from <that run dir on the machine>` with the player standing still; runs `tp-*` (flip).
 
 ## Snow on roads (2026-12-23)
 

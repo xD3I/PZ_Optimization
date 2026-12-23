@@ -34,12 +34,12 @@ public final class HairPhysics {
 
    static final int MAX_LOCKS = 12;
    static final int SLOTS = 60; // MatrixPalette[60] of the game's character programs
-   private static final int STRIDE = 64; // a vertex of RealHair.meshes: place 0, normal 12, weights 24, bones 40, picture 56
+   private static final int STRIDE = 64; // a vertex of RealHair.meshes: place 0, normal 12, weights 24, bones 40, picture 56 (a mod's may have more pictures after it)
    private static final float UNIT = 1.5F; // a model unit in metres (squares)
    static final float G = Air.GRAVITY / UNIT;
-   private static final float EQUATOR = 0.905F; // the skull is widest here: below it the hair hangs
+   static final float EQUATOR = 0.905F; // the skull is widest here: below it the hair hangs
    private static final float STAND = 0.018F; // farther than this off the skull it is free above it too (a ponytail past its band)
-   private static final float SHORTEST = 0.035F; // a style whose free ends are shorter than this stays as it is
+   static final float SHORTEST = 0.035F; // a style whose free ends are shorter than this stays as it is
    private static final float STIFF = 0.09F; // under this length a strand holds itself more than its weight bends it
    private static final float DAMP = 0.30F; // of the critical damping
    static final float AIR = Air.DRAG / Air.LEAST_RADIUS * UNIT; // (a speed in units is UNIT times less, squared, an acceleration once)
@@ -60,6 +60,37 @@ public final class HairPhysics {
       {"Bip01_Spine1", -0.045F, 0.745F, 0.036F, "Bip01_Spine1", -0.040F, 0.620F, 0.016F, 0.060F},
    };
 
+   /**
+    * The bind matrices of BODY's bones in the game's own skeleton (rows; a place of the rest pose to a place seen from the bone). A model has them only for the bones that hold some of its vertices and
+    * the importer leaves the others the identity: without these a capsule on such a bone lay a head's height away from the body (the shoulders under most long hair).
+    */
+   static final java.util.Map<String, org.joml.Matrix4f> BIND = java.util.Map.of(
+      "Bip01_Head", bind(0F, 1F, 0F, -0.824644F, 1F, 0F, 0F, 0F, 0F, 0F, -1F, 0.029302F),
+      "Bip01_Neck", bind(0F, 0.968422F, -0.249316F, -0.757624F, 1F, 0F, 0F, 0F, 0F, -0.249316F, -0.968422F, 0.233975F),
+      "Bip01_L_UpperArm", bind(0.989156F, -0.109749F, 0.097599F, -0.021124F, 0.119042F, 0.988323F, -0.095118F, -0.767247F, -0.08602F, 0.105705F, 0.99067F, -0.109613F),
+      "Bip01_R_UpperArm", bind(-0.989156F, -0.109749F, 0.097596F, -0.021124F, 0.119042F, -0.988322F, 0.095118F, 0.767247F, 0.086017F, 0.105705F, 0.99067F, -0.109613F),
+      "Bip01_Spine1", bind(0F, 0.981764F, 0.190104F, -0.65424F, 1F, 0F, 0F, 0F, 0F, 0.190104F, -0.981764F, -0.10893F));
+
+   private static org.joml.Matrix4f bind(float a, float b, float c, float d, float e, float f, float g, float h, float i, float j, float k, float l) {
+      return new org.joml.Matrix4f(a, e, i, 0F, b, f, j, 0F, c, g, k, 0F, d, h, l, 1F);
+   }
+
+   /** A bone's bind matrix in a model (the importer's are for row vectors). */
+   private static org.joml.Matrix4f bind(List<org.lwjgl.util.vector.Matrix4f> offsets, int bone) {
+      org.lwjgl.util.vector.Matrix4f m = offsets.get(bone);
+      return new org.joml.Matrix4f(m.m00, m.m10, m.m20, m.m30, m.m01, m.m11, m.m21, m.m31, m.m02, m.m12, m.m22, m.m32, m.m03, m.m13, m.m23, m.m33);
+   }
+
+   /** From a model's own space (its author's axes and scale) to the game's rest pose, by where its head bone is; null: it has no head bone. */
+   static org.joml.Matrix4f space(HashMap<String, Integer> bones, List<org.lwjgl.util.vector.Matrix4f> offsets) {
+      Integer head = bones.get("Bip01_Head");
+      if (head == null || head >= offsets.size()) {
+         return null;
+      }
+      org.joml.Matrix4f o = bind(offsets, head), t = BIND.get("Bip01_Head").invert(new org.joml.Matrix4f()).mul(o);
+      return o.equals(new org.joml.Matrix4f(), 1e-6F) || !t.isFinite() || Math.abs(t.determinant()) < 1e-12F ? null : t;
+   }
+
    /** A style's locks. */
    public static final class Rig {
       int locks, joints; // joints a lock, the fixed one at its root included
@@ -76,6 +107,9 @@ public final class HairPhysics {
       int[] beside; // two a joint: the nearest joints of other locks (-1: none near)
       float[] hold; // how firmly they hold each other, 1/s2
       int[] body; // two bones a capsule
+      float[] ends; // BODY's capsules as this model's palette wants them: two places a capsule
+      final float[] up = {0F, 1F, 0F}; // the rest pose's up in the model's own space
+      float[] length; // a lock's, while the rig is made
       int top; // the palette's matrices the hair draw needs
       int need; // the skeleton's bones that must be in it
    }
@@ -124,13 +158,17 @@ public final class HairPhysics {
 
    // -------------------------------------------------------------------------------------------------------- the locks of a style
 
-   private static final class Strip {
+   static final class Strip {
       int[] v; // its vertices, root to tip
       float[] s; // how far past the free start each lies
       float free; // the free length
       float[] row, arc; // the middle line: xyz a row, its free length
       int[] rowV; // a vertex of each row
       float[] a, b, c; // the free start, its middle, the tip
+   }
+
+   static float capsule(float x, float y, float z, int body) {
+      return capsule(x, y, z, BODY[body]);
    }
 
    private static float capsule(float x, float y, float z, Object[] c) {
@@ -252,13 +290,13 @@ public final class HairPhysics {
       p[Math.max(a, b)] = Math.min(a, b);
    }
 
-   private static float dist(float[] a, int i, float[] b, int j) {
+   static float dist(float[] a, int i, float[] b, int j) {
       float x = a[i] - b[j], y = a[i + 1] - b[j + 1], z = a[i + 2] - b[j + 2];
       return (float)Math.sqrt(x * x + y * y + z * z);
    }
 
    /** The strip's middle line at a free length. */
-   private static float[] point(Strip s, float at) {
+   static float[] point(Strip s, float at) {
       int i = 1;
       while (i < s.arc.length - 1 && s.arc[i] < at) {
          i++;
@@ -280,13 +318,37 @@ public final class HairPhysics {
     * A style's locks from its strips, and the strips' vertices handed over to them in every level of detail. Null = nothing hangs free; the meshes are then untouched.
     * @param bones the skeleton's bones by name
     */
-   static Rig rig(String name, RealHair.Mesh[] m, HashMap<String, Integer> bones) {
-      String file = name.substring(name.lastIndexOf('/') + 1);
-      if (file.matches(".*(bun|mohawk|spike|flattop|buffont|greasedback).*")) { // held by pins, wax or grease
+   static Rig rig(String name, RealHair.Mesh[] m, HashMap<String, Integer> bones, List<org.lwjgl.util.vector.Matrix4f> offsets) {
+      if (held(name)) {
          return null;
       }
       boolean beard = name.contains("beards/");
       List<Strip> all = strips(m[0], beard);
+      Rig r = locks(m, bones, offsets, all, beard, 0F);
+      for (int l = 0; r != null && l < m.length; l++) {
+         for (Strip s : l == 0 ? all : strips(m[l], beard)) {
+            follow(r, r.length, m[l], s);
+         }
+         under(r, r.length, m[l], beard);
+      }
+      return r;
+   }
+
+   /** Held by pins, wax or grease. */
+   static boolean held(String name) {
+      return name.substring(name.lastIndexOf('/') + 1).matches(".*(bun|mohawk|spike|spiky|flattop|buffont|greasedback).*");
+   }
+
+   static int stride(RealHair.Mesh m) {
+      return m.vertices().buffer.capacity() / m.vertices().numVertices;
+   }
+
+   /**
+    * The locks of a style whose strips are known (rest pose, metres of the model); the vertices are not handed over yet. Null: nothing hangs free.
+    * @param offsets the model's bind matrices, null = the rest pose's (the tests)
+    * @param bundle locks nearer to each other than this all the way are one (a closed mesh would tear between them; strips may part)
+    */
+   static Rig locks(RealHair.Mesh[] m, HashMap<String, Integer> bones, List<org.lwjgl.util.vector.Matrix4f> offsets, List<Strip> all, boolean beard, float bundle) {
       float[] len = new float[all.size()];
       for (int i = 0; i < len.length; i++) {
          len[i] = all.get(i).free;
@@ -301,11 +363,14 @@ public final class HairPhysics {
       int need = 0;
       for (RealHair.Mesh q : m) {
          ByteBuffer b = q.vertices().buffer;
-         int stride = STRIDE;
+         int stride = stride(q);
          for (int i = 0; i < q.vertices().numVertices; i++) {
             for (int k = 0; k < 4; k++) {
                if (b.getFloat(i * stride + 24 + k * 4) > 0F) {
                   int bone = (int)b.getFloat(i * stride + 40 + k * 4);
+                  if (bone >= SLOTS) {
+                     return null;
+                  }
                   used[bone] = true;
                   need = Math.max(need, bone + 1);
                }
@@ -314,12 +379,25 @@ public final class HairPhysics {
       }
       Rig r = new Rig();
       r.body = new int[BODY.length * 2];
+      r.ends = new float[BODY.length * 6];
       for (int i = 0; i < r.body.length; i++) {
          Integer bone = bones.get((String)BODY[i / 2][(i & 1) * 4]);
          if (bone == null || bone >= SLOTS) {
             return null;
          }
          r.body[i] = bone;
+         Object[] c = BODY[i / 2];
+         org.joml.Vector3f e = new org.joml.Vector3f((Float)c[(i & 1) * 4 + 1], (Float)c[(i & 1) * 4 + 2], (Float)c[(i & 1) * 4 + 3]);
+         if (offsets != null) {
+            org.joml.Matrix4f own = bind(offsets, bone);
+            if (Math.abs(own.determinant()) < 1e-12F) {
+               return null;
+            }
+            own.invert().transformPosition(BIND.get((String)c[(i & 1) * 4]).transformPosition(e));
+         }
+         r.ends[i * 3] = e.x;
+         r.ends[i * 3 + 1] = e.y;
+         r.ends[i * 3 + 2] = e.z;
          used[bone] = true;
          need = Math.max(need, bone + 1);
       }
@@ -339,6 +417,7 @@ public final class HairPhysics {
       }
       int moving = p90 > 0.15F ? 4 : 3, locks = Math.max(1, Math.min(Math.min(MAX_LOCKS, free / moving), lead.size() / 5));
       int[] of = group(lead, locks);
+      locks = bundle > 0F ? bundles(lead, of, locks, bundle) : locks;
       r.locks = locks;
       r.joints = moving + 1;
       int n = locks * r.joints;
@@ -352,7 +431,7 @@ public final class HairPhysics {
       r.under = new float[n];
       r.hang = new float[n];
       r.firm = new float[n];
-      float[] length = new float[locks];
+      float[] length = r.length = new float[locks];
       int taken = 0;
       for (int g = 0; g < locks; g++) {
          List<Strip> own = new ArrayList<>();
@@ -421,13 +500,33 @@ public final class HairPhysics {
       for (int k = 0; k < n; k++) {
          r.top = Math.max(r.top, r.slot[k] + 1);
       }
-      for (int l = 0; l < m.length; l++) {
-         for (Strip s : l == 0 ? all : strips(m[l], beard)) {
-            follow(r, length, m[l], s);
-         }
-         under(r, length, m[l], beard);
-      }
       return r;
+   }
+
+   /** A place of a mod's hair goes with the two locks nearest to it, there where it lies beside them; near its own root (s: the way from it) less. */
+   static void follow(Rig r, ByteBuffer d, int v, float[] p, float s) {
+      float[] near = new float[r.locks], at = new float[r.locks];
+      Pair e = Pair.of(near, beside(r, r.length, p, near, at));
+      s = Math.min(s, at[e.one] * e.share + (e.two < 0 ? 0F : at[e.two] * (1F - e.share)));
+      if (s > 0F) {
+         bind(r, r.length, d, v, s, e);
+      }
+   }
+
+   /** The rig was made in the rest pose's space: from here on in the model's own. */
+   static void toModel(Rig r, org.joml.Matrix4f space) {
+      org.joml.Matrix4f back = space.invert(new org.joml.Matrix4f());
+      org.joml.Vector3f v = new org.joml.Vector3f();
+      for (int i = 0; i < r.rest.length; i += 3) {
+         back.transformPosition(v.set(r.rest[i], r.rest[i + 1], r.rest[i + 2]));
+         r.rest[i] = v.x;
+         r.rest[i + 1] = v.y;
+         r.rest[i + 2] = v.z;
+      }
+      back.transformDirection(v.set(0F, 1F, 0F));
+      r.up[0] = v.x;
+      r.up[1] = v.y;
+      r.up[2] = v.z;
    }
 
    /** k-means over where the strips leave the head and where they end, the first centres as far apart as possible. */
@@ -499,6 +598,56 @@ public final class HairPhysics {
       return of;
    }
 
+   /** Joins the groups whose hair lies within a bundle's width of each other: the shorter's longest strand all along beside the longer's. The nearest first; their new number. */
+   private static int bundles(List<Strip> s, int[] of, int k, float bundle) {
+      while (k > 1) {
+         Strip[] line = new Strip[k];
+         for (int i = 0; i < of.length; i++) {
+            line[of[i]] = line[of[i]] == null || s.get(i).free > line[of[i]].free ? s.get(i) : line[of[i]];
+         }
+         float best = bundle;
+         int one = -1, two = -1;
+         for (int g = 0; g < k; g++) {
+            for (int h = g + 1; h < k; h++) {
+               Strip a = line[g].free < line[h].free ? line[g] : line[h], b = a == line[g] ? line[h] : line[g];
+               float far = 0F;
+               for (int t = 0; t <= 4 && far < best; t++) {
+                  far = Math.max(far, off(point(a, a.free * t * 0.25F), b));
+               }
+               if (far < best) {
+                  best = far;
+                  one = g;
+                  two = h;
+               }
+            }
+         }
+         if (one < 0) {
+            break;
+         }
+         k--;
+         for (int i = 0; i < of.length; i++) {
+            of[i] = of[i] == two ? one : of[i] == k ? two : of[i];
+         }
+      }
+      return k;
+   }
+
+   /** How far a place is from a strand's free part. */
+   private static float off(float[] p, Strip s) {
+      float best = Float.MAX_VALUE;
+      float[] a = s.a;
+      for (int t = 1; t <= 6; t++) {
+         float[] b = point(s, s.free * t / 6F);
+         float x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], u = Math.max(0F, Math.min(1F, ((p[0] - a[0]) * x + (p[1] - a[1]) * y + (p[2] - a[2]) * z) / (x * x + y * y + z * z + 1e-12F)));
+         x = p[0] - a[0] - u * x;
+         y = p[1] - a[1] - u * y;
+         z = p[2] - a[2] - u * z;
+         best = Math.min(best, x * x + y * y + z * z);
+         a = b;
+      }
+      return (float)Math.sqrt(best);
+   }
+
    private static float sq(float[] p, float[] c, int at) {
       float x = p[0] - c[at], y = p[1] - c[at + 1], z = p[2] - c[at + 2];
       return x * x + y * y + z * z;
@@ -511,7 +660,7 @@ public final class HairPhysics {
          i++;
       }
       ByteBuffer b = m.vertices().buffer;
-      int v = s.rowV[i] * STRIDE;
+      int v = s.rowV[i] * stride(m);
       for (int k = 0; k < 4; k++) {
          w[(int)b.getFloat(v + 40 + k * 4)] += b.getFloat(v + 24 + k * 4);
       }
@@ -568,28 +717,34 @@ public final class HairPhysics {
          if (free <= 0F) {
             continue;
          }
-         int one = 0;
-         for (int g = 0; g < r.locks; g++) {
-            float best = Float.MAX_VALUE;
-            for (int j = 0; j < r.joints - 1; j++) {
-               int k = (g * r.joints + j) * 3;
-               float x = r.rest[k + 3] - r.rest[k], y = r.rest[k + 4] - r.rest[k + 1], z = r.rest[k + 5] - r.rest[k + 2];
-               float t = Math.max(0F, Math.min(1F, ((p[0] - r.rest[k]) * x + (p[1] - r.rest[k + 1]) * y + (p[2] - r.rest[k + 2]) * z) / (x * x + y * y + z * z + 1e-9F)));
-               float dx = p[0] - r.rest[k] - t * x, dy = p[1] - r.rest[k + 1] - t * y, dz = p[2] - r.rest[k + 2] - t * z, d = dx * dx + dy * dy + dz * dz;
-               if (d < best) {
-                  best = d;
-                  at[g] = (j + t) * length[g] / (r.joints - 1);
-               }
-            }
-            near[g] = 1F / (1e-5F + best);
-            one = near[g] > near[one] ? g : one;
-         }
+         int one = beside(r, length, p, near, at);
          Pair e = Pair.of(near, one);
          float s = (at[e.one] * e.share + (e.two < 0 ? 0F : at[e.two] * (1F - e.share))) * Math.min(1F, free);
          if (s > 0F) {
             bind(r, length, b, v * STRIDE, s, e);
          }
       }
+   }
+
+   /** For every lock how near a place is to it (one over the square) and how far along it; the nearest one. */
+   private static int beside(Rig r, float[] length, float[] p, float[] near, float[] at) {
+      int one = 0;
+      for (int g = 0; g < r.locks; g++) {
+         float best = Float.MAX_VALUE;
+         for (int j = 0; j < r.joints - 1; j++) {
+            int k = (g * r.joints + j) * 3;
+            float x = r.rest[k + 3] - r.rest[k], y = r.rest[k + 4] - r.rest[k + 1], z = r.rest[k + 5] - r.rest[k + 2];
+            float t = Math.max(0F, Math.min(1F, ((p[0] - r.rest[k]) * x + (p[1] - r.rest[k + 1]) * y + (p[2] - r.rest[k + 2]) * z) / (x * x + y * y + z * z + 1e-9F)));
+            float dx = p[0] - r.rest[k] - t * x, dy = p[1] - r.rest[k + 1] - t * y, dz = p[2] - r.rest[k + 2] - t * z, d = dx * dx + dy * dy + dz * dz;
+            if (d < best) {
+               best = d;
+               at[g] = (j + t) * length[g] / (r.joints - 1);
+            }
+         }
+         near[g] = 1F / (1e-5F + best);
+         one = near[g] > near[one] ? g : one;
+      }
+      return one;
    }
 
    /** The two nearest locks and the first one's share; it changes without a step where another becomes the second. */
@@ -890,7 +1045,8 @@ public final class HairPhysics {
       for (int c = 0; c < BODY.length; c++) {
          for (int e = 0; e < 2; e++) {
             int m = r.body[c * 2 + e] * 16;
-            float x = (Float)BODY[c][e * 4 + 1], y = (Float)BODY[c][e * 4 + 2], z = (Float)BODY[c][e * 4 + 3];
+            int o = (c * 2 + e) * 3;
+            float x = r.ends[o], y = r.ends[o + 1], z = r.ends[o + 2];
             float px = p.get(m) * x + p.get(m + 1) * y + p.get(m + 2) * z + p.get(m + 3), pz = p.get(m + 8) * x + p.get(m + 9) * y + p.get(m + 10) * z + p.get(m + 11);
             cap[c * 7 + e * 3] = -px * cos - pz * sin;
             cap[c * 7 + e * 3 + 1] = p.get(m + 4) * x + p.get(m + 5) * y + p.get(m + 6) * z + p.get(m + 7);
@@ -944,7 +1100,7 @@ public final class HairPhysics {
                   head[i + a] += push[i + a] * part;
                }
                // the weight that combed the style went down the head; what is felt is how far the head is from upright
-               float dn0 = base[b + 1], dn1 = base[b + 5], dn2 = base[b + 9]; // the animated up
+               float u0 = r.up[0], u1 = r.up[1], u2 = r.up[2], dn0 = base[b] * u0 + base[b + 1] * u1 + base[b + 2] * u2, dn1 = base[b + 4] * u0 + base[b + 5] * u1 + base[b + 6] * u2, dn2 = base[b + 8] * u0 + base[b + 9] * u1 + base[b + 10] * u2; // the animated up
                float gx = G * (-dn0 * cos - dn2 * sin), gy = G * (dn1 - 1F), gz = G * (-dn0 * sin + dn2 * cos);
                float vx = way[0] + head[i] + speed[i], vy = way[1] + head[i + 1] + speed[i + 1], vz = way[2] + head[i + 2] + speed[i + 2]; // LiquidGlsl.blow, for a lock
                float rx = ux - vx, ry = uy - vy, rz = uz - vz, air = take * h * (float)Math.sqrt(rx * rx + ry * ry + rz * rz), still = 1F / (1F + air) - 1F, along = 1F - 1F / (1F + air * Air.TAKE);

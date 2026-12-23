@@ -1586,6 +1586,7 @@ PzoptOptionClasses = {
     realHair = { "pzopt.HairRig", "pzopt.RealHair" },
     realHairCorpses = { "DeadBodyAtlas" },
     realHairFarPct = { "pzopt.RealHair" },
+    realHairMods = { "pzopt.RealHair" },
     realHairNearPct = { "pzopt.RealHair" },
     realHairPhysics = { "pzopt.RealHair" },
     rebakeBudget = { "FBORenderCell" },

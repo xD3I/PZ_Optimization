@@ -307,6 +307,32 @@ public final class Model extends Asset {
       return vb.handle.numElements; // pzopt
    } // pzopt
 
+   /** pzopt: realHairMods, render thread: a skinned mesh as the importer made it, read back from its buffer; null when it has another layout. */
+   public static pzopt.RealHair.Mesh pzoptMeshRead(VertexBufferObject vb) throws ReflectiveOperationException { // pzopt
+      if (!pzoptMeshDrawable(vb) || vb.elements == null) { // pzopt
+         return null; // pzopt
+      } // pzopt
+      java.lang.reflect.Field f = VertexBufferObject.class.getDeclaredField("vertexFormat"); // pzopt
+      f.setAccessible(true); // pzopt
+      VertexBufferObject.VertexFormat of = (VertexBufferObject.VertexFormat)f.get(vb); // pzopt
+      VertexBufferObject.VertexType[] want = {VertexBufferObject.VertexType.VertexArray, VertexBufferObject.VertexType.NormalArray, VertexBufferObject.VertexType.BlendWeightArray, // pzopt
+         VertexBufferObject.VertexType.BlendIndexArray, VertexBufferObject.VertexType.TextureCoordArray}; // pzopt
+      if (of.elements.length < want.length || vb.handle.vertexStride != of.stride) { // pzopt
+         return null; // pzopt
+      } // pzopt
+      for (int i = 0; i < of.elements.length; i++) { // pzopt
+         if (of.elements[i].type != want[Math.min(i, want.length - 1)]) { // pzopt
+            return null; // pzopt
+         } // pzopt
+      } // pzopt
+      org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER, vb.handle.vboId); // pzopt
+      int size = org.lwjgl.opengl.GL15.glGetBufferParameteri(org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER, org.lwjgl.opengl.GL15.GL_BUFFER_SIZE); // pzopt
+      VertexBufferObject.VertexArray v = new VertexBufferObject.VertexArray(of, size / of.stride); // pzopt
+      org.lwjgl.opengl.GL15.glGetBufferSubData(org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER, 0L, v.buffer); // pzopt
+      org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER, 0); // pzopt
+      return new pzopt.RealHair.Mesh(v, vb.elements.clone()); // pzopt
+   } // pzopt
+
    /**
     * pzopt: hordeBatch. VertexBufferObject.BeginDraw's buffer bindings, pointers and enables for a triangle draw, issued
     * into the vertex array object the caller has bound (the same switch over the format's element types).
@@ -462,7 +488,7 @@ public final class Model extends Asset {
 
             try {
                if (instData.pzoptHair != null && effect != null) { // pzopt: realHair, the cards in place of the mesh
-                  pzopt.RealHair.draw(instData.pzoptHair, effect); // pzopt
+                  pzopt.RealHair.draw(instData.pzoptHair, instData.pzoptHairOwn, effect); // pzopt
                } else // pzopt
                if (!pzopt.OccludedOutline.drawMesh(this.mesh, effect)) { // pzopt: occluded outlines, a character's stencil codes (its stock draw plus the hidden part)
                   this.mesh.Draw(effect);
@@ -502,9 +528,9 @@ public final class Model extends Asset {
                }
 
                if (instData.pzoptPiece != 0) instData.tex = pzopt.LimbDraw.texture(instData.pzoptPiece, instData.tex); // pzopt: ragdollLimbs, a wound has its own texture
-               boolean pzoptHair = instData.pzoptHair != null && !this.effect.isInstanced(); // pzopt: realHair, this hair as cards
+               if (this.effect.isInstanced()) instData.pzoptHair = null; // pzopt: realHair, an instanced effect keeps the mesh
+               boolean pzoptHair = instData.pzoptHair != null && !instData.pzoptHairOwn; // pzopt: realHair, this hair as cards (a mod's moving mesh is drawn as its own)
                if (pzoptHair) instData.tex = pzopt.RealHair.texture(); // pzopt
-               else instData.pzoptHair = null; // pzopt
                ModelScript modelScript = instData.modelInstance.modelScript;
                if (pzoptHair) GL11.glDisable(2884); // pzopt: realHair, a card has two sides
                else // pzopt
@@ -1008,7 +1034,7 @@ public final class Model extends Asset {
 
             try { // pzopt
                if (instData.pzoptHair != null && effect != null) { // pzopt: realHair, the cards in place of the mesh
-                  pzopt.RealHair.draw(instData.pzoptHair, effect); // pzopt
+                  pzopt.RealHair.draw(instData.pzoptHair, instData.pzoptHairOwn, effect); // pzopt
                } else // pzopt
                if (!pzopt.OccludedOutline.drawMesh(this.mesh, effect)) { // pzopt: occluded outlines, a character's stencil codes (its stock draw plus the hidden part)
                   this.mesh.Draw(effect); // pzopt

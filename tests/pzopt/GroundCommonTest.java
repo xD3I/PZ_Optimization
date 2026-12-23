@@ -132,6 +132,17 @@ public class GroundCommonTest {
       Check.check(GroundState.readChunk(d, -4, 17, at) != null, "its neighbour stays");
       Check.check(GroundState.readChunk(d, 40, 17, at) != null && at[0] == 20.0, "the other region written in the same call");
       Check.check(GroundState.regionFiles(d) == 2, "two region files");
+      // what an older version kept beside the saves goes into the save, once, and never into one that is gone
+      File save = Files.createTempDirectory("pzg-save").toFile(), in = new File(save, "pzopt" + File.separator + "ground");
+      GroundState.moveIn(d, in);
+      Check.check(GroundState.regionFiles(in) == 2 && GroundState.regionFiles(d) == 0, "moved into the save");
+      Check.check(GroundState.readChunk(in, -4, 17, at) != null && at[0] == 13.0, "read there");
+      GroundState.writeChunk(d, 1, 1, raw, 30.0);
+      GroundState.moveIn(d, in);
+      Check.check(GroundState.readChunk(in, 1, 1, at) == null && GroundState.regionFiles(d) == 1, "a save with tracks of its own takes none");
+      File gone = new File(save, "gone" + File.separator + "pzopt" + File.separator + "ground");
+      GroundState.moveIn(d, gone);
+      Check.check(!gone.exists() && GroundState.saveGone(gone) && !GroundState.saveGone(in), "no folder for a save that is gone");
       Check.check(GroundState.dir("Sandbox/../x y").getPath().endsWith("Sandbox" + File.separator + "_" + File.separator + "x_y"), "save id sanitised: " + GroundState.dir("Sandbox/../x y"));
    }
 
@@ -295,6 +306,17 @@ public class GroundCommonTest {
       d = GroundState.testFrame(1000.5F, 2000.5F, () -> { });
       GroundState.testDecay(d, cx + 1, cy, 0.5F);
       Check.check(bare(d) == 0, "a chunk without tracks in snow keeps its bare squares out of the decay");
+      // loaded with the save while snow lies about, not drawn yet: the snow on the road is not known, its prints stay
+      d = GroundState.testFrame(1000.5F, 2000.5F, () -> { });
+      GroundState.testDecay(d, cx, cy, 0.5F); // (the surfaces are read here, without a world's snow)
+      d = GroundState.testFrame(1000.5F, 2000.5F, () -> { });
+      GroundState.testSnow(true, cx, cy);
+      GroundState.testDecay(d, cx, cy, 0.5F);
+      Check.check(d.nDecay == 64 && bare(d) == 0, "snow not drawn yet: the road's prints age as in snow: " + d.nDecay + ", bare " + bare(d));
+      GroundState.testSnow(false, cx, cy);
+      d = GroundState.testFrame(1000.5F, 2000.5F, () -> { });
+      GroundState.testDecay(d, cx, cy, 0.5F);
+      Check.check(bare(d) == 8, "no snow any more: cleared, drawn or not");
       GroundState.testSurface = null;
       GroundState.testForgetSurfaces();
    }

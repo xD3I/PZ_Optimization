@@ -2430,6 +2430,7 @@ public final class Config {
    public static volatile int REAL_HAIR_NEAR_PCT; // realHair: up to this zoom (100 = the game's 1x, 25 = closest) the full strips
    public static volatile int REAL_HAIR_FAR_PCT; // realHair: up to this zoom the lighter strips, farther out the game's own mesh
    public static volatile boolean REAL_HAIR_PHYSICS; // realHair: the free ends of the strips swing with the head, the steps and the wind (pzopt.HairPhysics)
+   public static volatile boolean REAL_HAIR_MODS; // realHair: hair without strips of ours (other mods' styles, plaits) keeps its own mesh and picture and swings as well (pzopt.HairMesh)
    public static final boolean REAL_HAIR_CORPSES = bool("realHairCorpses", true); // realHair: dead bodies' kept pictures too (the lighter strips, once a picture)
    public static final boolean LIQUID_BODIES_BOOT = bool("liquidBodies", false); // as it was at launch: the model programs carry the wet look (pzopt.LiquidBody.patchShader)
    public static volatile boolean LIQUID_BODIES; // liquidBodies: people, zombies and animals get wet in the rain, keep the blood that hits them and drip (pzopt.LiquidBody)
@@ -2450,7 +2451,7 @@ public final class Config {
    public static volatile int GLASS_SHATTER_MAX; // shards alive at once, the oldest window's go first
    public static volatile boolean GLINTS; // frost, snow and wet asphalt glint under the sun and point lights
    public static volatile boolean GROUND_TRACKS; // tyre ruts, footprints and horde paths that stay on mud, snow and grass (pzopt.GroundState)
-   public static volatile boolean GROUND_TRACKS_PERSIST; // tracks: kept per save in Zomboid/pzopt/ground/ (never inside the save), back when you return
+   public static volatile boolean GROUND_TRACKS_PERSIST; // tracks: kept in the save (<save>/pzopt/ground/; multiplayer: Zomboid/pzopt/ground/), back when you return
    public static volatile int GROUND_TRACKS_DAYS; // tracks: game days a track takes to fade
    public static volatile boolean GRASS_REAL; // rendered grass: the painted grass floor tiles replaced by grass rendered from a blade field (pzopt.GrassReal), at every zoom
    public static volatile int DEV_GROUND_VIEW; // dev: ground views (GroundBake: 1 = the bake's world position as a checker, 2 = the class map, 3 = the ground state: ruts blue, berms red, wear green)
@@ -3355,6 +3356,7 @@ public final class Config {
       REAL_HAIR_NEAR_PCT = integer("realHairNearPct", 60);
       REAL_HAIR_FAR_PCT = integer("realHairFarPct", 250);
       REAL_HAIR_PHYSICS = bool("realHairPhysics", true);
+      REAL_HAIR_MODS = bool("realHairMods", true);
       LIQUID_SOLVER = Math.max(0, java.util.List.of("drops", "sph", "pbf", "mpm", "flip").indexOf(string("liquidSolver", "flip").trim().toLowerCase(java.util.Locale.ROOT)));
       LIQUID_FILM = Math.max(0, java.util.List.of("stain", "film", "pipes", "lbm").indexOf(string("liquidFilm", "film").trim().toLowerCase(java.util.Locale.ROOT)));
       LIQUID_SURFACE = Math.max(0, java.util.List.of("sprites", "surface", "metaballs", "march", "aniso").indexOf(string("liquidSurface", "aniso").trim().toLowerCase(java.util.Locale.ROOT)));

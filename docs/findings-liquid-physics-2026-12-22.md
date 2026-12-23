@@ -341,3 +341,8 @@ Last check of the merged tree, on the hair release be12b170: `lqn-final` in `liq
 - Traps: a current multiplies blood where the bed deepens unless the blood's share is carried, not its amount; at high frame rates small
   amounts were lost to rounding; a river beside a bridge must be told from a pond by its whole surface, not by the piece in view.
 - Reading pictures: a "stock" step with `puddles=0.8` shows the game's puddles as a grey film over all grass; that is not the water.
+- A square of straight waves round a pier (maintainer's clips, Riverside, 2026-12-23): the simulated window moves with the player, and for a
+  moment the rows of river it reached counted as water that is not simulated, which takes what comes: the river beside them ran out into it
+  and sent a straight wave through the picture for about 3 s, at every step. Deep water never drains there now (`LiquidGroundGlsl.STEP`).
+  Runs `pier-before2`, `pier-after` (lines) against `pier-fix2` (none), flip, `build/pier.sh`. The wind was suspected first and is not it: the field is empty at 0.8.
+- The picture's current also runs at one pace from bank to bank now; before, it slowed to nothing over the last two squares beside a pier.
