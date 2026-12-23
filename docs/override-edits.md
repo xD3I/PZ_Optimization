@@ -10030,6 +10030,8 @@ statements in the same order as before.
     `pzoptDoLoadGridsquare` the two are called separately with `LuaStream.deferPre(this)` between them: with the key on and the
     hand-off driven by LuaStream it returns true and LuaStream runs `pzoptLoadPreB` as the chunk's first step (phase `pre2`),
     so the recalc and the rest of the first part land in different frames; off, the same statements in the same order.
+    2026-12-24: `pzoptLoadPreB` sets `loadedPhysics = false` before the chunk's `update()`: when the chunk map had updated the chunk between the two parts,
+    the vehicles spawned in the second had no chunk, and 42.23 removes such a vehicle from the world (42.22.2 and older throw in `BaseVehicle.update`).
 - `zombie.iso.LightingJNI.pzoptUpdateBody`: with `devC2meCensus` a `System.nanoTime()` pair around `updateChunk` (the per-chunk
   upload to the lighting engine), summed as "never lit" (an arrival's lighting registration) or "lit" (`C2meCensus.light`,
   GtAb columns c2LightNew / c2LightOld, rows `light.newChunk` / `light.relit` in pzopt-c2me.out). Off: one static final test.
