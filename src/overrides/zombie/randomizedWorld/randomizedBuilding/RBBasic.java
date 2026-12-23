@@ -556,7 +556,6 @@ public final class RBBasic extends RandomizedBuildingBase {
             if (!microwave && obj.getContainer() != null && "microwave".equals(obj.getContainer().getType()) && Rand.NextBool(4)) {
                ItemContainer container = obj.getContainer();
                if (!container.isEmpty()) {
-                  container.removeItemsFromProcessItems();
                   container.removeAllItems();
                }
 
@@ -1169,6 +1168,7 @@ public final class RBBasic extends RandomizedBuildingBase {
 
       String outfit = prof.outfit;
       IsoDeadBody body = null;
+      ArrayList<IsoZombie> zombie = null;
       IsoZombie zomb = null;
       BaseVehicle profVehicle = null;
       IsoGridSquare sq = def.getFreeSquareInRoom();

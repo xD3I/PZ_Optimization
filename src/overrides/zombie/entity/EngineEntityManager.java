@@ -44,7 +44,7 @@ public final class EngineEntityManager {
             throw new IllegalArgumentException("Entity is scheduled for removal.");
          }
 
-         if (entity.isAddedOrScheduledForEngine()) {
+         if (entity.addedToEngine) {
             if (Core.debug) {
                throw new IllegalArgumentException("Entity has already been added to Engine.");
             }
@@ -52,6 +52,7 @@ public final class EngineEntityManager {
             return;
          }
 
+         entity.addedToEngine = true;
          entity.scheduledDelayedAddToEngine = true;
          EngineEntityManager.EntityOperation operation = this.entityOperationPool.obtain();
          operation.entity = entity;
@@ -61,32 +62,18 @@ public final class EngineEntityManager {
    }
 
    void removeEntity(GameEntity entity) {
-      if (entity.scheduledDelayedAddToEngine) {
-         assert !entity.addedToEngine;
-
-         for (int i = 0; i < this.pendingOperations.size; i++) {
-            EngineEntityManager.EntityOperation operation = this.pendingOperations.get(i);
-            if (operation.entity == entity) {
-               this.pendingOperations.removeIndex(i--);
-               this.entityOperationPool.free(operation);
-            }
-         }
-
-         entity.scheduledDelayedAddToEngine = false;
+      if (!this.delayed.value() && !this.bucketsUpdating.value()) {
+         this.removeEntityInternal(entity);
       } else {
-         if (!this.delayed.value() && !this.bucketsUpdating.value()) {
-            this.removeEntityInternal(entity);
-         } else {
-            if (entity.scheduledForEngineRemoval) {
-               return;
-            }
-
-            entity.scheduledForEngineRemoval = true;
-            EngineEntityManager.EntityOperation operation = this.entityOperationPool.obtain();
-            operation.entity = entity;
-            operation.type = EngineEntityManager.EntityOperation.Type.Remove;
-            this.pendingOperations.add(operation);
+         if (entity.scheduledForEngineRemoval) {
+            return;
          }
+
+         entity.scheduledForEngineRemoval = true;
+         EngineEntityManager.EntityOperation operation = this.entityOperationPool.obtain();
+         operation.entity = entity;
+         operation.type = EngineEntityManager.EntityOperation.Type.Remove;
+         this.pendingOperations.add(operation);
       }
    }
 
@@ -168,8 +155,8 @@ public final class EngineEntityManager {
 
    void removeEntityInternal(GameEntity entity) {
       boolean removed = this.entitySet.remove(entity);
-      entity.scheduledForEngineRemoval = false;
       if (removed) {
+         entity.scheduledForEngineRemoval = false;
          entity.removingFromEngine = true;
          if (pzopt.LoopAb.L44) entity.pzoptTakeOut(this.entities, 0); // pzopt: loops=L44
          else this.entities.removeValue(entity, true); // pzopt: loops=L44

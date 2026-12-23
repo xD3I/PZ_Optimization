@@ -3,7 +3,6 @@ package zombie.iso.objects;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.List;
 import zombie.GameTime;
 import zombie.GameWindow;
 import zombie.SandboxOptions;
@@ -502,11 +501,11 @@ public class IsoLightSwitch extends IsoObject {
    }
 
    private boolean hasFasciaAdjacentToBuildingSquare(IsoGridSquare square) {
-      List<IsoObject> objects = square.getObjects();
-      int size = objects.size();
+      IsoObject[] objects = square.getObjects().getElements();
+      int i = 0;
 
-      for (int i = 0; i < size; i++) {
-         IsoObject object = objects.get(i);
+      for (int n = square.getObjects().size(); i < n; i++) {
+         IsoObject object = objects[i];
          if (object.isFascia()) {
             IsoGridSquare square1 = object.getFasciaAttachedSquare();
             return this.isBuildingSquare(square1);
@@ -648,7 +647,6 @@ public class IsoLightSwitch extends IsoObject {
       b.putByte(this.square.getObjects().indexOf(this));
       b.putBoolean(true);
       b.putBoolean(this.activated);
-      b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
    }
 
    public void syncIsoObject(boolean bRemote, byte val, UdpConnection source, ByteBufferReader bb) {
@@ -688,7 +686,6 @@ public class IsoLightSwitch extends IsoObject {
 
                   b.putBoolean(true);
                   b.putBoolean(this.activated);
-                  b.putByte(IsoObject.factoryGetClassID(this.getObjectName()));
                   PacketType.SyncIsoObject.send(connection);
                }
             }
@@ -945,9 +942,5 @@ public class IsoLightSwitch extends IsoObject {
          return false;
       }
    }
-
-   public boolean pzoptBr481p_canSwitchLight() { // pzopt: B481, only the mains light needs the electricity question; one on batteries by its own flags
-      return this.bulbItem != null && (this.useBattery ? this.canBeModified && this.hasBattery && this.power > 0.0F : this.hasElectricityAround()); // pzopt
-   } // pzopt
 
 }

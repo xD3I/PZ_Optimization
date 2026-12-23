@@ -52,18 +52,18 @@ final class SoundMapScan {
          PropertyContainer p = o.getProperties();
          if (o instanceof IsoDoor d) {
             int m = d.isBarricaded() ? SoundMap.WALL_LIGHT : d.IsOpen() ? SoundMap.DOORWAY : leaf(p);
-            if (d.isNorth()) leafN = m; else leafW = m;
+            if (d.getNorth()) leafN = m; else leafW = m;
             continue;
          }
          if (o instanceof IsoWindow win) {
             boolean hole = win.IsOpen() || win.isSmashed() || win.isDestroyed() || win.isGlassRemoved();
             int m = win.isBarricaded() ? SoundMap.BOARDED : hole ? SoundMap.WINDOW_OPEN : SoundMap.GLASS;
-            if (win.isNorth()) paneN = m; else paneW = m;
+            if (win.getNorth()) paneN = m; else paneW = m;
             continue;
          }
          if (o instanceof IsoThumpable t && t.isDoor()) {
             int m = t.isBarricaded() ? SoundMap.WALL_LIGHT : t.IsOpen() ? SoundMap.DOORWAY : leaf(p);
-            if (t.isNorth()) leafN = m; else leafW = m;
+            if (t.getNorth()) leafN = m; else leafW = m;
             continue;
          }
          if (p == null) {

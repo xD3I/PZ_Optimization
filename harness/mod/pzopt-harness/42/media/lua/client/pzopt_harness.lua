@@ -568,7 +568,7 @@ local function spawnTick()
         local ss = ms.soloScreen
         local pick = nil
         for _, p in ipairs(ss.panels or {}) do
-            if p.data and p.data.mode == (c.sandbox and GameMode.SANDBOX or GameMode.APOCALYPSE):toString() then pick = p end
+            if p.data and p.data.mode == (c.sandbox and "Sandbox" or "Apocalypse") then pick = p end
         end
         if not pick then spawnLog("no game mode panel; done"); spawnCheck = false; PzoptHarnessQuit(); return end
         ss.selectedItem = pick

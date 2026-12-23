@@ -28,6 +28,7 @@ public class LoopReadOnlyTest {
    private static sun.misc.Unsafe unsafe;
 
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before 42.23 the random generators are empty until the game starts them
       System.setProperty("pzopt.loops", "D5,L32,L50,A2,F2");
       System.setProperty("pzopt.devLoopCheck", "true");
       Field f = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
@@ -260,7 +261,7 @@ public class LoopReadOnlyTest {
       Random r = new Random(5);
       for (int round = 0; round < 3000; round++) {
          IsoGridSquare square = (IsoGridSquare)unsafe.allocateInstance(IsoGridSquare.class);
-         ArrayList<IsoObject> objects = new ArrayList<>();
+         zombie.util.list.PZArrayList<IsoObject> objects = new zombie.util.list.PZArrayList<>(IsoObject.class, 4); // the field's type before 42.22
          boolean[] expected = new boolean[4];
          for (int i = r.nextInt(6); i > 0; i--) {
             IsoObjectType type = types[r.nextInt(types.length)];

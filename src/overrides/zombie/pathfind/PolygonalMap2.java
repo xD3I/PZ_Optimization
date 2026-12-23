@@ -860,7 +860,9 @@ public final class PolygonalMap2 {
       float targetX = request.targetX;
       float targetY = request.targetY;
       float targetZ = request.targetZ;
-      HLGlobals.astar.getLevelTransitionAt(PZMath.fastfloor(startX), PZMath.fastfloor(startY), PZMath.fastfloor(startZ + 32.0F));
+      int currentZ = PZMath.fastfloor(startZ + 32.0F);
+      boolean bStartOnStair = HLGlobals.astar.getLevelTransitionAt(PZMath.fastfloor(startX), PZMath.fastfloor(startY), PZMath.fastfloor(startZ + 32.0F))
+         != null;
       boolean bTargetOnStair = HLGlobals.astar.getLevelTransitionAt(PZMath.fastfloor(targetX), PZMath.fastfloor(targetY), PZMath.fastfloor(targetZ + 32.0F))
          != null;
 

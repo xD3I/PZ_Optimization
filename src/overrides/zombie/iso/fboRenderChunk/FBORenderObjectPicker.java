@@ -1,8 +1,6 @@
 package zombie.iso.fboRenderChunk;
 
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import org.joml.Vector2f;
 import zombie.characters.IsoPlayer;
 import zombie.core.Core;
@@ -10,6 +8,7 @@ import zombie.core.logger.ExceptionLogger;
 import zombie.core.math.PZMath;
 import zombie.core.textures.Texture;
 import zombie.debug.DebugOptions;
+import zombie.entity.util.TimSort;
 import zombie.iso.IsoCamera;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoMovingObject;
@@ -28,6 +27,7 @@ import zombie.iso.objects.IsoWindow;
 import zombie.iso.objects.IsoWindowFrame;
 import zombie.iso.sprite.IsoSprite;
 import zombie.popman.ObjectPool;
+import zombie.util.list.PZArrayList;
 
 public final class FBORenderObjectPicker {
    // pzopt: marker so the game log shows the loose class was loaded, not the jar's copy
@@ -38,8 +38,9 @@ public final class FBORenderObjectPicker {
    private static FBORenderObjectPicker instance;
    private final ObjectPool<ClickObject> clickObjectPool = new ObjectPool(ClickObject::new, "FBORenderObjectPicker.clickObjectPool");
    private final ArrayList<IsoObject> objects = new ArrayList<>();
-   private final List<ClickObject> clickObjects = new ArrayList<>(128);
-   private final List<ClickObject> choices = new ArrayList<>(32);
+   private final PZArrayList<ClickObject> clickObjects = new PZArrayList<>(ClickObject.class, 128);
+   private final PZArrayList<ClickObject> choices = new PZArrayList<>(ClickObject.class, 32);
+   private final TimSort timSort = new TimSort();
    private final int[] leftSideXy = new int[]{0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3};
    private final int[] rightSideXy = new int[]{0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3};
 
@@ -115,7 +116,7 @@ public final class FBORenderObjectPicker {
       }
 
       try {
-         this.choices.sort(IsoObjectPicker.comp);
+         this.timSort.doSort(this.choices.getElements(), IsoObjectPicker.comp, 0, this.choices.size());
       } catch (IllegalArgumentException ex) {
          if (Core.debug) {
             ExceptionLogger.logException(ex);
@@ -124,7 +125,7 @@ public final class FBORenderObjectPicker {
          return null;
       }
 
-      return this.choices.getLast();
+      return this.choices.get(this.choices.size() - 1);
    }
 
    private boolean shouldIgnoreWallLikeObject(IsoObject object, IsoSprite sprite, float targetAlpha) {
@@ -154,7 +155,7 @@ public final class FBORenderObjectPicker {
       }
    }
 
-   public void getClickObjects(int screenX, int screenY, List<ClickObject> clickObjects) {
+   public void getClickObjects(int screenX, int screenY, PZArrayList<ClickObject> clickObjects) {
       int playerIndex = 0;
       float zoom = Core.getInstance().getZoom(0);
       float x = screenX * zoom;
@@ -196,41 +197,18 @@ public final class FBORenderObjectPicker {
          }
       }
 
-      if (pzopt.Ds.sortsOn() && this.pzoptSorted(clickObjects)) return; // pzopt: dsSorts
-      clickObjects.sort(
-         Comparator.<ClickObject>comparingInt(o -> o.square.z)
-            .thenComparingInt(FBORenderObjectPicker::renderLayerIndex)
-            .thenComparingInt(o -> o.square.x + o.square.y * 100000)
-      );
+      this.timSort.doSort(clickObjects.getElements(), (java.util.Comparator<ClickObject>) (o1, o2) -> { // pzopt: decompiler fix (explicit lambda types)
+         int c = o1.square.z - o2.square.z;
+         if (c != 0) {
+            return c;
+         }
+
+         c = compareRenderLayer(o1, o2);
+         return c != 0 ? c : compareSquare(o1, o2);
+      }, 0, clickObjects.size());
    }
 
-   private final pzopt.ds.KeySort pzoptSort = pzopt.Ds.SORTS ? new pzopt.ds.KeySort() : null; // pzopt: dsSorts
-
-   /** pzopt: dsSorts, the order below by one long an object: level, layer, square, place in the list. False (nothing done) when one does not fit. */
-   private boolean pzoptSorted(List<ClickObject> l) { // pzopt
-      int n = l.size(); // pzopt
-      if (n >= 32768 || !(l instanceof ArrayList<ClickObject> list)) { // pzopt
-         return false; // pzopt
-      } // pzopt
-      long[] keys = this.pzoptSort.keys(n); // pzopt
-      for (int i = 0; i < n; i++) { // pzopt
-         ClickObject o = list.get(i); // pzopt
-         int z = o.square.z + 32; // pzopt
-         if (z < 0 || z > 63 || o.tile.getRenderInfo(0).layer == null) { // pzopt
-            return false; // pzopt
-         } // pzopt
-         long at = (long)(o.square.x + o.square.y * 100000) - Integer.MIN_VALUE; // pzopt
-         keys[i] = (long)z << 57 | (long)renderLayerIndex(o) << 47 | at << 15 | i; // pzopt
-      } // pzopt
-      ArrayList<ClickObject> stock = pzopt.ds.KeySort.stock( // pzopt: devDsCheck
-         list, Comparator.<ClickObject>comparingInt(o -> o.square.z).thenComparingInt(FBORenderObjectPicker::renderLayerIndex).thenComparingInt(o -> o.square.x + o.square.y * 100000) // pzopt
-      ); // pzopt
-      this.pzoptSort.apply(list, n, 32767); // pzopt
-      pzopt.ds.KeySort.same(stock, list, n, "click objects"); // pzopt
-      return true; // pzopt
-   } // pzopt
-
-   boolean handleWaterShader(IsoObject object, List<ClickObject> clickObjects) {
+   boolean handleWaterShader(IsoObject object, PZArrayList<ClickObject> clickObjects) {
       int playerIndex = 0;
       if (object.getRenderInfo(0).layer != ObjectRenderLayer.None) {
          return false;
@@ -241,8 +219,8 @@ public final class FBORenderObjectPicker {
          clickObject.square = square;
          clickObject.x = (int)(IsoUtils.XToScreen(square.x, square.y, square.z, 0) - IsoCamera.getOffX(0) - object.offsetX);
          clickObject.y = (int)(IsoUtils.YToScreen(square.x, square.y, square.z, 0) - IsoCamera.getOffY(0) - object.offsetY);
-         clickObject.width = 128;
-         clickObject.height = 256;
+         clickObject.width = 64 * Core.tileScale;
+         clickObject.height = 128 * Core.tileScale;
          clickObject.scaleX = 1.0F;
          clickObject.scaleY = 1.0F;
          clickObject.flip = false;
@@ -252,6 +230,10 @@ public final class FBORenderObjectPicker {
       } else {
          return false;
       }
+   }
+
+   static int compareRenderLayer(ClickObject o1, ClickObject o2) {
+      return renderLayerIndex(o1) - renderLayerIndex(o2);
    }
 
    static int renderLayerIndex(ClickObject o) {
@@ -265,6 +247,12 @@ public final class FBORenderObjectPicker {
          case MinusFloorSE, TranslucentSE -> 5;
          default -> throw new MatchException(null, null);
       };
+   }
+
+   static int compareSquare(ClickObject o1, ClickObject o2) {
+      int index1 = o1.square.x + o1.square.y * 100000;
+      int index2 = o2.square.x + o2.square.y * 100000;
+      return index1 - index2;
    }
 
    void getObjectsAt(int screenX, int screenY, ArrayList<IsoObject> objects) {
@@ -304,11 +292,11 @@ public final class FBORenderObjectPicker {
       IsoGridSquare square = IsoWorld.instance.currentCell.getGridSquare(worldX, worldY, z);
       if (square != null) {
          int playerIndex = 0;
-         List<IsoObject> objects1 = square.getObjects();
-         int numObjects = objects1.size();
+         IsoObject[] objects1 = square.getObjects().getElements();
+         int numObjects = square.getObjects().size();
 
          for (int i = 0; i < numObjects; i++) {
-            IsoObject object = objects1.get(i);
+            IsoObject object = objects1[i];
             ObjectRenderInfo renderInfo = object.getRenderInfo(0);
             if (renderInfo.layer != ObjectRenderLayer.None && renderInfo.targetAlpha != 0.0F) {
                if (!(renderInfo.renderWidth <= 0.0F) && !(renderInfo.renderHeight <= 0.0F)) {

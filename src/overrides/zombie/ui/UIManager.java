@@ -221,7 +221,7 @@ public final class UIManager {
       setLastPicked(null);
       rightDownObject = null;
       if (IsoPlayer.getInstance() != null) {
-         if (!GameClient.client) {
+         if (!Core.gameMode.equals("LastStand") && !GameClient.client) {
             getUI().add(getSpeedControls());
          }
 
@@ -233,7 +233,10 @@ public final class UIManager {
                setClock(new Clock(Core.getInstance().getOffscreenWidth(0) - 91, 10));
             }
 
-            getUI().add(getClock());
+            if (!Core.gameMode.equals("LastStand")) {
+               getUI().add(getClock());
+            }
+
             getUI().add(getToolTip());
             setDebugConsole(new UIDebugConsole(20, Core.getInstance().getScreenHeight() - 265));
             debugConsole.setY(Core.getInstance().getScreenHeight() - debugConsole.getHeight() - 20.0);
@@ -707,13 +710,13 @@ public final class UIManager {
             UIElementInterface ui = UI.get(i);
             if (ui.isBackMost()) {
                UIElementInterface rem = UI.remove(i);
-               UI.addFirst(rem);
+               UI.add(0, rem);
             }
          }
 
          for (int i = 0; i < tutorialStack.size(); i++) {
             UI.remove(tutorialStack.get(i));
-            UI.addFirst(tutorialStack.get(i));
+            UI.add(0, tutorialStack.get(i));
          }
          } // pzopt: loops=L24
 
@@ -1387,6 +1390,7 @@ public final class UIManager {
                UI.clear();
                suspend = false;
                setShowPausedMessage(false);
+               boolean bFinished = false;
                boolean[] bDebounce = new boolean[11];
                boolean bEscKeyDown = false;
 

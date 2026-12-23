@@ -14,9 +14,8 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.util.Calendar;
+import java.util.ArrayList;
 import java.util.GregorianCalendar;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 import se.krka.kahlua.vm.KahluaTable;
 import zombie.AmbientStreamManager;
@@ -72,7 +71,6 @@ public final class GameTime {
     }
 
     public static final int NANOSECONDS_PER_SECOND = 1000000000;
-    public static final int MILLISECONDS_PER_MINUTE = 60000;
     public static final int MILLISECONDS_PER_SECOND = 1000;
     public static final float MinutesPerHour = 60.0f;
     public static final float SecondsPerHour = 3600.0f;
@@ -319,9 +317,13 @@ public final class GameTime {
     }
 
     public String getGameModeText() {
-        String mode = StringUtils.isNullOrEmpty(Core.challengeId) ? Translator.getTextOrNull(Core.getInstance().getGameMode().getTitle(), new Object[0]) : Translator.getTextOrNull("Challenge_%s_name".formatted(Core.challengeId), new Object[0]);
-        Object s = Translator.getTextOrNull("IGUI_Gametime_GameMode", mode);
-        if (s == null) {
+        Object s;
+        String mode;
+        String string = mode = StringUtils.isNullOrEmpty(Core.challengeId) ? Translator.getTextOrNull("UI_NewGame_" + Core.gameMode, new Object[0]) : Translator.getTextOrNull("Challenge_%s_name".formatted(Core.challengeId), new Object[0]);
+        if (mode == null) {
+            mode = Core.gameMode;
+        }
+        if ((s = Translator.getTextOrNull("IGUI_Gametime_GameMode", mode)) == null) {
             s = "Game mode: " + mode;
         }
         if (Core.debug) {
@@ -360,7 +362,7 @@ public final class GameTime {
             return;
         }
         for (int n = 0; n < IsoWorld.instance.currentCell.getZombieList().size(); ++n) {
-            IsoZombie zombie = IsoWorld.instance.currentCell.getZombieList().getFirst();
+            IsoZombie zombie = IsoWorld.instance.currentCell.getZombieList().get(0);
             ZombiePopulationManager.releaseZombie(zombie);
             zombie.persistentId = 0;
             IsoWorld.instance.currentCell.getZombieList().remove(n);
@@ -462,7 +464,7 @@ public final class GameTime {
                     AmbientStreamManager.instance.doGunEvent();
                 }
             }
-            if (this.nightsSurvived == this.helicopterDay1 && this.timeOfDay > (float)this.helicopterTime1Start && this.timeOfDay < (float)this.helicopterTime1End && !IsoWorld.instance.isHelicopterActive() && Rand.Next((int)((int)(800.0f * this.getInvMultiplier()))) == 0) {
+            if (this.nightsSurvived == this.helicopterDay1 && this.timeOfDay > (float)this.helicopterTime1Start && this.timeOfDay < (float)this.helicopterTime1End && !IsoWorld.instance.helicopter.isActive() && Rand.Next((int)(800.0f * this.getInvMultiplier())) == 0) {
                 this.helicopterTime1Start = (int)((float)this.helicopterTime1Start + 0.5f);
                 IsoWorld.instance.helicopter.pickRandomTarget();
             }
@@ -483,6 +485,9 @@ public final class GameTime {
         if (!GameTime.isGamePaused()) {
             IsoPlayer player;
             float time = 1.0f / this.getMinutesPerDay() / 60.0f * this.getMultiplier() / 2.0f;
+            if (Core.lastStand) {
+                time = 1.0f / this.getMinutesPerDay() / 60.0f * this.getUnmoddedMultiplier() / 2.0f;
+            }
             if (DebugOptions.instance.freezeTimeOfDay.getValue()) {
                 time = 0.0f;
             }
@@ -495,14 +500,14 @@ public final class GameTime {
                 }
             }
             if (GameServer.server) {
-                List<IsoPlayer> players = GameServer.getPlayers();
+                ArrayList<IsoPlayer> players = GameServer.getPlayers();
                 for (int i1 = 0; i1 < players.size(); ++i1) {
                     player = players.get(i1);
                     player.setHoursSurvived(player.getHoursSurvived() + (double)time);
                 }
             }
             if (GameClient.client) {
-                List<IsoPlayer> players = GameClient.instance.getPlayers();
+                ArrayList<IsoPlayer> players = GameClient.instance.getPlayers();
                 for (int i1 = 0; i1 < players.size(); ++i1) {
                     player = players.get(i1);
                     if (player == null || player.isDead() || player.isLocalPlayer()) continue;
@@ -543,7 +548,6 @@ public final class GameTime {
             this.advanceOneDay();
             if (GameServer.server) {
                 serverSyncClock = true;
-                IsoWorld.instance.transmitWeather();
             }
         }
         if (!ClimateManager.getInstance().getThunderStorm().isModifyingNight()) {
@@ -637,8 +641,8 @@ public final class GameTime {
         return ClimateManager.getInstance().getAmbient();
     }
 
-    public int getSkyLightLevel(int playerIndex) {
-        RenderSettings.PlayerRenderSettings aa = RenderSettings.getInstance().getPlayerSettings(playerIndex);
+    public int getSkyLightLevel() {
+        RenderSettings.PlayerRenderSettings aa = RenderSettings.getInstance().getPlayerSettings(IsoPlayer.getPlayerIndex());
         float b = aa.getBmod();
         float g = aa.getGmod();
         float r = aa.getRmod();
@@ -653,7 +657,7 @@ public final class GameTime {
             a = 15000000;
         }
         if (a != this.lastSkyLight) {
-            LightingJNI.doInvalidateGlobalLights(playerIndex);
+            LightingJNI.doInvalidateGlobalLights(IsoPlayer.getPlayerIndex());
             this.lastSkyLight = a;
         }
         return a;
@@ -747,6 +751,13 @@ public final class GameTime {
 
     public void setStartMonth(int startMonth) {
         this.startMonth = startMonth;
+    }
+
+    public float getNightTint() {
+        if (PerformanceSettings.fboRenderChunk) {
+            return 0.0f;
+        }
+        return ClimateManager.getInstance().getNightStrength();
     }
 
     private void setNightTint(float nightTint) {
@@ -1013,7 +1024,7 @@ public final class GameTime {
         output.writeByte(77);
         output.writeByte(84);
         output.writeByte(77);
-        output.writeInt(253);
+        output.writeInt(249);
         output.writeFloat(this.multiplier);
         output.writeInt(this.nightsSurvived);
         output.writeInt(this.targetZombies);
@@ -1062,7 +1073,7 @@ public final class GameTime {
     public void load(DataInputStream input) throws IOException {
         int worldVersion = IsoWorld.savedWorldVersion;
         if (worldVersion == -1) {
-            worldVersion = 253;
+            worldVersion = 249;
         }
         input.mark(0);
         byte b1 = input.readByte();
@@ -1103,7 +1114,7 @@ public final class GameTime {
     }
 
     public void load(ByteBufferReader input) throws IOException {
-        int worldVersion = 253;
+        int worldVersion = 249;
         this.multiplier = input.getFloat();
         this.nightsSurvived = input.getInt();
         this.targetZombies = input.getInt();
@@ -1119,7 +1130,7 @@ public final class GameTime {
             if (this.table == null) {
                 this.table = LuaManager.platform.newTable();
             }
-            this.table.load(input.bb, 253);
+            this.table.load(input.bb, 249);
         }
         this.setMinutesStamp();
     }
@@ -1326,25 +1337,6 @@ public final class GameTime {
         float s = GameTime.getSlomoMultiplier(); // pzopt
         pzoptBr396Slomo = (long)(int)pzopt.FrameTick.frame() << 32 | Float.floatToRawIntBits(s) & 0xFFFFFFFFL; // pzopt
         return s; // pzopt
-    } // pzopt
-
-    private float pzoptBr396p_getMultiplier() { // pzopt
-        if (GameServer.server | GameClient.client) { // pzopt
-            return this.pzoptStock_getMultiplier(); // pzopt
-        } // pzopt
-        if (IsoPlayer.getInstance() != null && IsoPlayer.allPlayersAsleep()) { // pzopt
-            return 200.0f * (30.0f / (float)PerformanceSettings.getLockFPS()); // pzopt
-        } // pzopt
-        return this.multiplier * pzopt.LuaTickTime.fps(pzopt.ZombieLate.fps(this.fpsMultiplier)) * this.multiplierBias * pzopt.UpdateBatch.pom(this) * GameTime.pzoptBr396SlomoNow() * 0.8f; // pzopt
-    } // pzopt
-
-    private float pzoptStock_getMultiplier() { // pzopt
-        throw new IllegalStateException(); // pzopt
-    } // pzopt
-
-    private boolean pzoptBr396p_isZombieActivityPhase() { // pzopt
-        int when = SandboxOptions.instance.lore.activeOnly.getValue(); // pzopt
-        return when == 1 || (when == 2 ? this.isNight() : when == 3 && this.isDay()); // pzopt
     } // pzopt
 
 }

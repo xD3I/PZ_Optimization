@@ -777,6 +777,9 @@ public final class HordeBatch {
          r[24] = uv.x;
          r[25] = uv.y;
          float targetDepth = mi.parent != null ? mi.parent.targetDepth : mi.targetDepth;
+         if (!PerformanceSettings.fboRenderChunk) {
+            targetDepth = 0.5F;
+         }
          r[26] = targetDepth;
          r[28] = data.depthBias / 50.0F / 300.0F;
          r[34] = cards ? Float.intBitsToFloat(1) : 0.0F; // ibase.z: the program's hair branch

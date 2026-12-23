@@ -47,7 +47,7 @@ public class LuaStreamDispatchTest {
       p.code = code;
       p.numUpvalues = upvalues;
       p.lines = new int[]{1};
-      p.origin = new se.krka.kahlua.vm.ChunkOrigin("test.lua", "test.lua", null); // 42.23: ChunkOrigin
+      p.filename = "test.lua";
       LuaClosure c = new LuaClosure(p, table());
       for (int i = 0; i < upvalues; i++) {
          c.upvalues[i] = new UpValue(null, 0);

@@ -5,9 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
-import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.atomic.AtomicBoolean;
 import zombie.GameTime;
 import zombie.MapCollisionData;
 import zombie.ReanimatedPlayers;
@@ -68,7 +66,6 @@ public class ServerMap {
    public static final OnceEvery TIME_TICK = new OnceEvery(600.0F);
    public static final int CellSize = 64;
    public static final int ChunksPerCellWidth = 8;
-   public static final AtomicBoolean NEED_SAVE_META = new AtomicBoolean(false);
    public long lastSaved;
    private static boolean mapLoading;
    private static final long SAVE_CLIENT_PAUSE_THRESHOLD_MS = 600L;
@@ -376,60 +373,55 @@ public class ServerMap {
       this.saveQuitFlag = quit;
       this.saveClientPaused = false;
       this.saveStartTime = System.nanoTime();
+      this.SaveAll();
+      this.checkClientPause();
+      ServerPlayerDB.getInstance().save();
+      this.checkClientPause();
+      WorldMapVisitedServer.getInstance().save();
+      this.checkClientPause();
+      ServerMap.ServerCell.chunkLoader.saveLater(GameTime.instance);
+      this.checkClientPause();
+      ReanimatedPlayers.instance.saveReanimatedPlayers();
+      this.checkClientPause();
+      AnimalPopulationManager.getInstance().save();
+      this.checkClientPause();
+      MapCollisionData.instance.save();
+      this.checkClientPause();
+      SGlobalObjects.save();
+      this.checkClientPause();
+      WorldGenParams.INSTANCE.save();
+      this.checkClientPause();
+      InstanceTracker.save();
+      this.checkClientPause();
+      MetaTracker.save();
+      this.checkClientPause();
 
       try {
-         this.SaveAll();
-         this.checkClientPause();
-         ServerPlayerDB.getInstance().save();
-         this.checkClientPause();
-         WorldMapVisitedServer.getInstance().save();
-         this.checkClientPause();
-         ServerMap.ServerCell.chunkLoader.saveLater(GameTime.instance);
-         this.checkClientPause();
-         ReanimatedPlayers.instance.saveReanimatedPlayers();
-         this.checkClientPause();
-         AnimalPopulationManager.getInstance().save();
-         this.checkClientPause();
-         MapCollisionData.instance.save();
-         this.checkClientPause();
-         SGlobalObjects.save();
-         this.checkClientPause();
-         WorldGenParams.INSTANCE.save();
-         this.checkClientPause();
-         InstanceTracker.save();
-         this.checkClientPause();
-         MetaTracker.save();
-         this.checkClientPause();
-
-         try {
-            ZomboidRadio.getInstance().Save();
-         } catch (Exception ex) {
-            DebugType.General.printException(ex, LogSeverity.Error);
-         }
-
-         this.checkClientPause();
-
-         try {
-            GlobalModData.instance.save();
-         } catch (Exception ex) {
-            DebugType.General.printException(ex, LogSeverity.Error);
-         }
-
-         this.checkClientPause();
-         GameEntityManager.Save();
-         this.checkClientPause();
-         WorldMapServer.instance.writeSavefile();
-         this.checkClientPause();
-         HiddenAuthors.write();
-         if (quit) {
-            ServerPlayerDB.getInstance().saveFinishWait();
-         }
-      } finally {
-         if (this.saveClientPaused) {
-            INetworkPacket.sendToAll(PacketType.StopPause);
-         }
+         ZomboidRadio.getInstance().Save();
+      } catch (Exception ex) {
+         DebugType.General.printException(ex, LogSeverity.Error);
       }
 
+      this.checkClientPause();
+
+      try {
+         GlobalModData.instance.save();
+      } catch (Exception ex) {
+         DebugType.General.printException(ex, LogSeverity.Error);
+      }
+
+      this.checkClientPause();
+      GameEntityManager.Save();
+      this.checkClientPause();
+      WorldMapServer.instance.writeSavefile();
+      if (quit) {
+         ServerPlayerDB.getInstance().saveFinishWait();
+      } else if (this.saveClientPaused) {
+         INetworkPacket.sendToAll(PacketType.StopPause);
+      }
+
+      this.checkClientPause();
+      HiddenAuthors.write();
       System.out.println("Saving finish");
       DebugLog.log("Saving took " + (System.nanoTime() - this.saveStartTime) / 1000000.0 + " ms");
    }
@@ -506,28 +498,10 @@ public class ServerMap {
 
                for (int x = 0; x < ServerMap.ServerCell.loaded2.size(); x++) {
                   ServerMap.ServerCell cell = ServerMap.ServerCell.loaded2.get(x);
-
-                  try {
-                     cell.Load2();
-                  } catch (Exception e) {
-                     DebugType.General.printException(e, LogSeverity.Error, "Dropping cell %d,%d", cell.wx, cell.wy);
-                     int cx = cell.wx - this.getMinX();
-                     int cy = cell.wy - this.getMinY();
-
-                     try {
-                        cell.Unload();
-                     } catch (Exception ex) {
-                        DebugType.General.printException(ex, LogSeverity.Error);
-                     }
-
-                     this.cellMap[cy * this.width + cx] = null;
-                     this.loadedCells.remove(cell);
-                     this.releventNow.remove(cell);
+                  if (cell.Load2()) {
+                     x--;
+                     this.toLoad.remove(cell);
                   }
-
-                  this.toLoad.remove(cell);
-                  ServerMap.ServerCell.loaded2.remove(x--);
-                  ServerMap.ServerCell.chunkLoader.getRecalc(ServerMap.ServerCell.loaded2);
                }
             } finally {
                ServerLOS.instance.resume();
@@ -559,7 +533,7 @@ public class ServerMap {
          ServerMap.ServerCell.chunkLoader.saveLater(GameTime.instance);
       }
 
-      if (this.metaEntitySaveFrequency.Check() && NEED_SAVE_META.compareAndSet(true, false)) {
+      if (GameEntityManager.needSave && this.metaEntitySaveFrequency.Check()) {
          GameEntityManager.Save();
       }
    }
@@ -711,13 +685,6 @@ public class ServerMap {
       return cell != null && cell.isLoaded ? cell.chunks[chx][chy] : null;
    }
 
-   public boolean getChunkIsCorrupt(int wx, int wy) {
-      int cx = this.worldChunkToServerCellXY(wx) - this.getMinX();
-      int cy = this.worldChunkToServerCellXY(wy) - this.getMinY();
-      ServerMap.ServerCell cell = this.getCell(cx, cy);
-      return cell != null && cell.isLoaded ? !cell.corruptChunks.isEmpty() && cell.corruptChunks.contains((wx << 16) + wy) : false;
-   }
-
    public void setSoftResetChunk(IsoChunk chunk) {
       int cx = this.worldChunkToServerCellXY(chunk.wx) - this.getMinX();
       int cy = this.worldChunkToServerCellXY(chunk.wy) - this.getMinY();
@@ -839,21 +806,30 @@ public class ServerMap {
       private static final ArrayList<ServerMap.ServerCell> loaded2 = new ArrayList<>();
       private boolean doingRecalc;
       private final UpdateLimit hotSaveFrequency = new UpdateLimit(1000L);
-      public final List<Integer> corruptChunks = new ArrayList<>();
 
-      public void Load2() {
-         long start = System.nanoTime();
-         this.RecalcAll2();
-         if (ServerMap.mapLoading) {
-            DebugType.MapLoading.debugln("loaded2=" + loaded2);
+      public boolean Load2() {
+         chunkLoader.getRecalc(loaded2);
+
+         for (int i = 0; i < loaded2.size(); i++) {
+            if (loaded2.get(i) == this) {
+               long start = System.nanoTime();
+               this.RecalcAll2();
+               loaded2.remove(i);
+               if (ServerMap.mapLoading) {
+                  DebugType.MapLoading.debugln("loaded2=" + loaded2);
+               }
+
+               float time = (float)(System.nanoTime() - start) / 1000000.0F;
+               if (ServerMap.mapLoading) {
+                  DebugType.MapLoading.debugln("finish loading cell " + this.wx + "," + this.wy + " ms=" + time);
+               }
+
+               this.loadVehicles();
+               return true;
+            }
          }
 
-         float time = (float)(System.nanoTime() - start) / 1000000.0F;
-         if (ServerMap.mapLoading) {
-            DebugType.MapLoading.debugln("finish loading cell " + this.wx + "," + this.wy + " ms=" + time);
-         }
-
-         this.loadVehicles();
+         return false;
       }
 
       private void loadVehicles() {
@@ -1012,41 +988,43 @@ public class ServerMap {
       }
 
       public void Unload() {
-         if (ServerMap.mapLoading) {
-            DebugType.MapLoading
-               .debugln(
-                  "Unloading cell: "
-                     + this.wx
-                     + ", "
-                     + this.wy
-                     + " ("
-                     + ServerMap.instance.toWorldCellX(this.wx)
-                     + ", "
-                     + ServerMap.instance.toWorldCellY(this.wy)
-                     + ")"
-               );
-         }
+         if (this.isLoaded) {
+            if (ServerMap.mapLoading) {
+               DebugType.MapLoading
+                  .debugln(
+                     "Unloading cell: "
+                        + this.wx
+                        + ", "
+                        + this.wy
+                        + " ("
+                        + ServerMap.instance.toWorldCellX(this.wx)
+                        + ", "
+                        + ServerMap.instance.toWorldCellY(this.wy)
+                        + ")"
+                  );
+            }
 
-         for (int x = 0; x < 8; x++) {
-            for (int y = 0; y < 8; y++) {
-               IsoChunk chunk = this.chunks[x][y];
-               if (chunk != null) {
-                  chunk.removeFromWorld();
-                  chunk.loadVehiclesObject = null;
+            for (int x = 0; x < 8; x++) {
+               for (int y = 0; y < 8; y++) {
+                  IsoChunk chunk = this.chunks[x][y];
+                  if (chunk != null) {
+                     chunk.removeFromWorld();
+                     chunk.loadVehiclesObject = null;
 
-                  for (int i = 0; i < chunk.vehicles.size(); i++) {
-                     BaseVehicle vehicle = chunk.vehicles.get(i);
-                     VehiclesDB2.instance.updateVehicle(vehicle);
+                     for (int i = 0; i < chunk.vehicles.size(); i++) {
+                        BaseVehicle vehicle = chunk.vehicles.get(i);
+                        VehiclesDB2.instance.updateVehicle(vehicle);
+                     }
+
+                     chunkLoader.addSaveUnloadedJob(chunk);
+                     this.chunks[x][y] = null;
                   }
-
-                  chunkLoader.addSaveUnloadedJob(chunk);
-                  this.chunks[x][y] = null;
                }
             }
-         }
 
-         for (RoomDef def : this.unexploredRooms) {
-            def.indoorZombies--;
+            for (RoomDef def : this.unexploredRooms) {
+               def.indoorZombies--;
+            }
          }
       }
 
@@ -1102,7 +1080,7 @@ public class ServerMap {
       }
 
       public void update() {
-         boolean shouldProcessHotSaves = this.hotSaveFrequency.Check();
+         boolean shouldProcessHotSaves = !GameServer.server && this.hotSaveFrequency.Check();
 
          for (int x = 0; x < 8; x++) {
             for (int y = 0; y < 8; y++) {

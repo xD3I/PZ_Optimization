@@ -968,9 +968,9 @@ public final class Liquid {
          return d.isOpen() ? 1 : 0;
       }
       if (o instanceof zombie.iso.objects.IsoWindow w) {
-         return w.isOpen() || w.isSmashed() || w.isGlassRemoved() || w.isDestroyed() ? 1 : 2;
+         return w.IsOpen() || w.isSmashed() || w.isGlassRemoved() || w.isDestroyed() ? 1 : 2;
       }
-      return o instanceof zombie.iso.objects.IsoThumpable t && (t.isWindow() || t.isOpen()) ? 1 : 0;
+      return o instanceof zombie.iso.objects.IsoThumpable t && (t.isWindow() || t.IsOpen()) ? 1 : 0;
    }
 
    private static boolean pane(IsoObject o) {

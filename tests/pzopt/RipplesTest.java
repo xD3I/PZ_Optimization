@@ -37,7 +37,7 @@ public class RipplesTest {
       Check.check(Ripples.armed(100, 100) && Ripples.armed(102, 100) && !Ripples.armed(103, 100), "hook armed for two frames after a gather");
 
       // the shaders
-      File jar = new File(zombie.core.Core.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+      File jar = new File(zombie.core.Color.class.getProtectionDomain().getCodeSource().getLocation().toURI());
       Path shaders = jar.toPath().getParent().resolve("media/shaders");
       String unit = Files.readString(shaders.resolve("puddles_common.frag.glsl"));
       String patched = Ripples.patchText(unit);

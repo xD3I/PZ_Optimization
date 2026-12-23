@@ -3,10 +3,12 @@ package zombie.iso.weather.fx;
 import gnu.trove.map.hash.TLongObjectHashMap;
 import java.util.ArrayList;
 import org.joml.Vector2i;
+import org.joml.Vector3f;
 import zombie.GameProfiler;
 import zombie.IndieGL;
 import zombie.GameProfiler.ProfileArea;
 import zombie.Lua.LuaManager;
+import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
 import zombie.characters.IsoGameCharacter.TorchInfo;
 import zombie.core.Color;
@@ -66,8 +68,8 @@ public class WeatherFxMask {
    public static final int BIT_OBJECTS = 16;
    public static final int BIT_WALL_SE = 32;
    public static final int BIT_DOOR = 64;
-   public static float offsetX = 64.0F;
-   public static float offsetY = 192.0F;
+   public static float offsetX = 32 * Core.tileScale;
+   public static float offsetY = 96 * Core.tileScale;
    public static ColorInfo defColorInfo = new ColorInfo();
    private static int diamondRows = 1000;
    public int x;
@@ -84,6 +86,9 @@ public class WeatherFxMask {
    private static final Rasterize rasterize = new Rasterize();
    private static IsoChunkMap rasterizeChunkMap;
    private static int rasterizeZ;
+   private static final Vector3f tmpVec = new Vector3f();
+   private static final IsoGameCharacter.TorchInfo tmpTorch = new IsoGameCharacter.TorchInfo();
+   private static final ColorInfo tmpColInfo = new ColorInfo();
    private static final int[] test = new int[]{0, 1, 768, 769, 774, 775, 770, 771, 772, 773, 32769, 32770, 32771, 32772, 776, 35065, 35066, 34185, 35067};
    private static final String[] testNames = new String[]{
       "GL_ZERO",
@@ -240,12 +245,12 @@ public class WeatherFxMask {
       float sy = (int)IsoUtils.YToScreenInt(x, y, z, 0);
       sx -= (int)IsoCamera.frameState.offX;
       sy -= (int)IsoCamera.frameState.offY;
-      if (sx + 64.0F <= 0.0F) {
+      if (sx + 32 * Core.tileScale <= 0.0F) {
          return false;
-      } else if (sy + 64.0F <= 0.0F) {
+      } else if (sy + 32 * Core.tileScale <= 0.0F) {
          return false;
       } else {
-         return sx - 64.0F >= IsoCamera.frameState.offscreenWidth ? false : !(sy - 192.0F >= IsoCamera.frameState.offscreenHeight);
+         return sx - 32 * Core.tileScale >= IsoCamera.frameState.offscreenWidth ? false : !(sy - 96 * Core.tileScale >= IsoCamera.frameState.offscreenHeight);
       }
    }
 
@@ -466,6 +471,7 @@ public class WeatherFxMask {
          float bottomLeftY = IsoUtils.YToIso(0.0F, y2, 6.0F);
          float topRightX = IsoUtils.XToIso(x2, 0.0F, 0.0F);
          int minY = (int)topRightY;
+         int maxY = (int)bottomLeftY;
          int minX = (int)topLeftX;
          int maxX = (int)bottomRightX;
          diamondRows = (int)topRightX * 4;
@@ -1020,6 +1026,8 @@ public class WeatherFxMask {
    } // pzopt
 
    private static void drawFxLayered(int nPlayer, boolean doClouds, boolean doFog, boolean doPrecip) {
+      int ox = IsoCamera.getOffscreenLeft(nPlayer);
+      int oy = IsoCamera.getOffscreenTop(nPlayer);
       int ow = IsoCamera.getOffscreenWidth(nPlayer);
       int oh = IsoCamera.getOffscreenHeight(nPlayer);
       int sx = IsoCamera.getScreenLeft(nPlayer);
@@ -1310,7 +1318,7 @@ public class WeatherFxMask {
                   this.isoWorldRegionTemp.add(this.curIsoWorldRegion);
 
                   while (!this.isoWorldRegionTemp.isEmpty()) {
-                     IWorldRegion current = this.isoWorldRegionTemp.removeFirst();
+                     IWorldRegion current = this.isoWorldRegionTemp.remove(0);
                      this.curConnectedRegions.add(current);
                      if (!current.getNeighbors().isEmpty()) {
                         for (IsoWorldRegion neighbor : current.getNeighbors()) {

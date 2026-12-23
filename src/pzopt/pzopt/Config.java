@@ -228,7 +228,7 @@ import java.util.Properties;
  *   fileThreadsWait int          file pool width while the loader thread only waits for the file tasks (assetLock2, the
  *                            main thread idle too); back to fileThreads afterwards (default: cores)
  *   textureBufferMb int          decoded-texture bytes that may wait for the render thread before the decoders pause
- *                            (stock 64 since 42.23, 50 before; default = stock: 256 MB let ~200 MB of uploads pile up on the render thread and
+ *                            (stock 50, 64 since 42.23; default = stock: 256 MB let ~200 MB of uploads pile up on the render thread and
  *                            gave a 5 s frame a few seconds into the world, run load-s1-155507)
  *   parallelDepthMaps true/false  the 218 depth-map tilesets decode concurrently instead of one at a time under
  *                            one lock (default true)
@@ -903,7 +903,7 @@ public final class Config {
    public static final boolean DS_SCRIPT_NAMES = bool("dsScriptNames", false); // ds: full type -> script (ScriptBucketCollection) and clothing item -> item (ScriptManager) through a NameTable, one lookup in getScript
    public static final boolean DS_LOOKUP_MEMO = bool("dsLookupMemo", false); // ds: lookupMemo without its ConcurrentHashMaps and shared counters: lock-free flat tables; variant nocount keeps the maps and drops the counters
    public static final boolean DS_LISTENERS = bool("dsListeners", false); // ds: AnimationTrack calls a single listener directly, without the copied list
-   public static final boolean DS_SQUARE_OBJECTS = bool("dsSquareObjects", false); // ds: IsoObject.getObjectIndex scans by reference, EdgeFast reads the square s object list once
+   public static final boolean DS_SQUARE_OBJECTS = false; // Build 42.21: a square's objects are the game's PZArrayList, not an ArrayList, so there is nothing to gain; ds: IsoObject.getObjectIndex scans by reference, EdgeFast reads the square s object list once
    public static final boolean DS_CHUNK_SOUNDS = bool("dsChunkSounds", false); // ds: the dead-sound sweep leaves a chunk with an empty sound list before taking the lock
    public static final boolean DS_STATIC_NAMES = bool("dsStaticNames", false); // ds: bent fences by sprite name, translations, animal definitions: NameMap instead of HashMap
    public static final boolean DS_REPLAY = bool("dsReplay", false); // ds: the Lua event replay asks one flag a task instead of one list a task
@@ -1188,14 +1188,14 @@ public final class Config {
    public static final boolean DEV_OUTLINE_TIMING = bool("devOutlineTiming", false); // dev: occluded outlines, every 10 s the hidden mesh / atlas quad counts, the end pass's render-thread time and the frame time with it on / off
    public static final int DEV_OUTLINE_VIEW = integer("devOutlineView", 0); // dev: occluded outlines, 1 = paint the stencil codes instead of the contour (hidden red, seen zombie green, other characters blue)
    public static final int DEV_OUTLINE_ALTERNATE = integer("devOutlineAlternate", 0); // dev: ms; occluded outlines switch off and on every period (a within-run A/B, read with devOutlineTiming)
-   public static final String LOOPS = string("loops", "exact"); // loop pass (2026-12-17): the loop rewrites that are on, by item id ("none", "exact" = the 240 items compared with the old code without a difference, "all" = also the approximate X5, G17, E8 and the unreached G13, G15, or a list like "L6,L19,D1"; pzopt.LoopAb); alternated in a run through devGtAlternateKeys=loop:<id>
+   public static final String LOOPS = string("loops", "exact"); // loop pass (2026-12-17): the loop rewrites that are on, by item id ("none", "exact" = the 239 items compared with the old code without a difference, "all" = also the approximate X5, G17, E8 and the unreached G13, G15, or a list like "L6,L19,D1"; pzopt.LoopAb); alternated in a run through devGtAlternateKeys=loop:<id>
    /**
     * The conditions pass (2026-12-17, merge-all 2026-12-18): "off" or "checked" = the 120 ideas run in check mode without a difference
     * (pzoptagent.Settings.CHECKED). Applied by the Java agent at premain (pzoptagent.Branches, solo forms), which reads this key itself
     * from -Dpzopt.branches, pzopt.properties and the options file, under enabled and catZombiesEnabled, before this class exists: the
     * value here is for the menu and the settings line. -Dpzopt.branch (the dev modes) wins over it.
     */
-   public static final String BRANCHES = string("branches", "checked");
+   public static final String BRANCHES = "off"; // Build 42.21: the jar is not signed, no agent runs, so the forms cannot be put into the game's classes
    public static final boolean DEV_LOOP_CHECK = bool("devLoopCheck", false); // dev: the loop rewrites with state of their own compute the old answer too; "loop check" console line and the run summary count the differences (pzopt.LoopCheck)
    public static final String DEV_LOOP_ACTION_KEYS = string("devLoopActionKeys", ""); // dev (2026-12-18): the loop items (ids as in loops, or "all") that the harness's ui_script=loopab switches off and on per repeated UI action instead of by time (pzopt.LoopActionAb, rows in pzopt-loopab.out, harness/loopab.py); "" = none, every item keeps its constant
    public static final boolean DEV_PROCESS_ITEMS = bool("devProcessItems", false); // dev: lengths, adds and compares of IsoCell.processItems / processWorldItems per frame, a line every 10 s (pzopt.ProcessCount)
@@ -1779,7 +1779,7 @@ public final class Config {
    public static final boolean DEV_ELECTRICITY_CHECK = bool("devElectricityCheck", false); // dev: count the stock 64-level walk in the same call (instrumented runs)
    public static final int FILE_INFLIGHT_LOAD = Math.max(FILE_INFLIGHT, integer("fileInflightLoad", 128));
    public static final int FILE_THREADS_WAIT = Math.max(1, integer("fileThreadsWait", Runtime.getRuntime().availableProcessors()));
-   public static final int TEXTURE_BUFFER_MB = Math.max(1, integer("textureBufferMb", 64));
+   public static final int TEXTURE_BUFFER_MB = Math.max(1, integer("textureBufferMb", 50));
    public static final boolean PARALLEL_DEPTH_MAPS = bool("parallelDepthMaps", true);
    public static final boolean LOADER_CPU_FIXES = bool("loaderCpuFixes", true);
    public static final boolean SCRIPT_PARSER_FAST = bool("scriptParserFast", true);
@@ -2091,7 +2091,7 @@ public final class Config {
     */
    public static final boolean VIS_CONE_FAST = bool("visConeFast", true);
    /** With visConeFast: the vision cone's wall shadows wholly behind nearer ones are not drawn (pzopt.VisCone.cull; the same coverage). */
-   public static final boolean VIS_CONE_CULL = bool("visConeCull", true);
+   public static final boolean VIS_CONE_CULL = false; // needs the shadow fan of Build 42.23 (a 42.21 wall shadow ends 70 squares behind its wall, so a farther wall's shadow is never wholly inside a nearer one's)
    /** With visConeFast: the blur sums in one compute pass that also lists the screen tiles a shadow covers; the screen pass draws only those (pzopt.VisCone). */
    public static final boolean VIS_CONE_TILES = bool("visConeTiles", true);
    /** The lighting thread parks to its next update instead of LWJGL's sleep + yield-spin (pzopt.LightingSync). */
@@ -3719,7 +3719,7 @@ public final class Config {
             "lodBeyond", "false", "visSquareCull", "false", "visItemMinPx", "0", "visTreeCull", "0", "bakeAheadMs", "0",
             "exactFramebuffers", "false", "emptyLevelSkip", "false", "floorDecalsDry", "false"},
          {"catWeatherEnabled", "lightInfoChunkGate", "false", "lightInfoOncePerFrame", "false", "lightSwitchCheckFrames", "0",
-            "visBlurReduce", "false", "visConeFast", "false", "visConeCull", "false", "visConeTiles", "false", "lightingBudget", "0", "lightingRebakeMs", "0", "losLightPrefetch", "false", "cutawayFast", "false",
+            "visBlurReduce", "false", "visConeFast", "false", "visConeTiles", "false", "lightingBudget", "0", "lightingRebakeMs", "0", "losLightPrefetch", "false", "cutawayFast", "false",
             "roofHideDebounceFrames", "0", "cutawayRadius", "0", "cutawayVisitPrefilter", "false", "cutawayInvalidateChanged", "false",
             "gridStackInterval", "0", "occlusionSkipLightingOnly", "false", "visPolyAsync", "false", "translucentOrderCache", "false",
             "fogPass", "false", "weatherMaskIdleSkip", "false", "weatherFxScalePct", "100", "rainTiles", "false", "puddleCache", "false",
@@ -3756,16 +3756,16 @@ public final class Config {
             "dsMatrixStacks", "false", "dsStreamPools", "false", "dsKeyframes", "false", "dsStateParams", "false", "dsTileProperties", "false",
             "dsSharedTextures", "false", "dsActionTags", "false", "dsActionEvents", "false", "dsAnimEvents", "false", "dsTracks", "false",
             "dsAnimNodes", "false", "dsSharedChunks", "false", "dsMetaRooms", "false", "dsModules", "false", "dsSeparateWalk", "false",
-            "dsScriptNames", "false", "dsLookupMemo", "false", "dsListeners", "false", "dsSquareObjects", "false", "dsChunkSounds", "false",
+            "dsScriptNames", "false", "dsLookupMemo", "false", "dsListeners", "false", "dsChunkSounds", "false",
             "dsStaticNames", "false", "dsReplay", "false", "dsBoneMaps", "false", "dsMoodles", "false", "dsRagdollSquares", "false",
             "dsSorts", "false", "dsSubModels", "false", "dsLampWalk", "false",
-            "loops", "none", "branches", "off"},
+            "loops", "none"},
          {"catLoadEnabled", "noLoadingScreen", "false", "resumeShot", "false", "centerFirstLoad", "false", "noLoadFade", "false",
             "noIntroWait", "false", "noClickToStart", "false", "aotCache", "false", "fmodAsync", "false", "preloadAnimSets", "false",
             "bootPump", "false", "earlyModels", "false", "luaPrecompile", "false", "animClipCache", "false", "packIndex", "false",
             "scriptParserFast", "false", "itemParamSwitch", "false", "earlyTilePacks", "false", "parallelDepthMaps", "false",
             "loaderCpuFixes", "false", "shaderCache", "false", "shaderWarmup", "false", "mipmapArrays", "false", "tileDefPreload", "false",
-            "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "64",
+            "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "50",
             "bootSpecsAsync", "false", "bootParseAsync", "false"},
          {"catUiEnabled", "uiRetained", "false", "uiRetainedChildren", "false", "uiTickStagger", "false", "uiLuaFast", "false",
             "hotsaveWarmup", "false", "mapStreetCache", "false", "mapStreetMemo", "false", "mapVisitedFast", "false", "mapCellFast", "false", "luaIndexCache", "false",

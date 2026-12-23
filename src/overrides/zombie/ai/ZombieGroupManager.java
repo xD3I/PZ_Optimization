@@ -55,6 +55,7 @@ public final class ZombieGroupManager {
             this.tickCount = 0.0f;
             pzopt.ZombieLadder.groupTick(); // pzopt: zombieGroupTick, the frame of this once-a-second tick
         }
+        int groupSize = SandboxOptions.instance.zombieConfig.rallyGroupSize.getValue();
         if (pzopt.Config.INSTRUMENT || pzopt.Config.DEV_ZOMBIE_GROUP_CENSUS) { // pzopt: f9-burst census (one run in 17 spent ~16 % of its game thread in ZombieGroup.update)
             pzopt.ZombieGroupCensus.sample(this.groups, this.freeGroups.size()); // pzopt
         } // pzopt
@@ -309,17 +310,6 @@ public final class ZombieGroupManager {
         }
         return l;
     }
-
-    /** pzopt: B479, the zombie's own fields first, then the options, the list and the zone's name. */
-    public boolean pzoptBr479p_shouldBeInGroup(IsoZombie zombie) { // pzopt
-        if (zombie == null || zombie.target != null || zombie.isUseless() || zombie.getCurrentBuilding() != null) { // pzopt
-            return false; // pzopt
-        } // pzopt
-        if (zombie.isDead() || zombie.isFakeDead() || zombie.isSitAgainstWall() || zombie.isReanimatedForGrappleOnly()) { // pzopt
-            return false; // pzopt
-        } // pzopt
-        return this.pzoptBr479Rest(zombie); // pzopt
-    } // pzopt
 
     private boolean pzoptBr479Rest(IsoZombie zombie) { // pzopt: B479
         if (SandboxOptions.instance.zombieConfig.rallyGroupSize.getValue() <= 1 || !Core.getInstance().isZombieGroupSound() || VirtualZombieManager.instance.isReused(zombie)) { // pzopt

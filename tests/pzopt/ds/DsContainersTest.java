@@ -143,7 +143,7 @@ public class DsContainersTest {
    /** A solo map does not answer containsKey (NameMap): no class that holds one may call it, seen by the name in its constant pool. */
    static void soloUsers() throws Exception {
       for (String c : new String[]{"zombie/core/opengl/ShaderProgram", "zombie/core/rendering/ShaderPropertyBlock", "zombie/core/Core"}) {
-         try (java.io.InputStream in = DsContainersTest.class.getClassLoader().getResourceAsStream("pzopt/overrides/" + c + ".class")) {
+         try (java.io.InputStream in = DsContainersTest.class.getClassLoader().getResourceAsStream(c + ".class")) {
             String text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.ISO_8859_1);
             ok(text.contains("NameMap") && !text.contains("containsKey"), "solo user " + c);
          }

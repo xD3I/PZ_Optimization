@@ -235,6 +235,8 @@ public final class CharacterVariableCondition implements IActionCondition {
          if (this.op == CharacterVariableCondition.Operator.NotEqual) {
             return false;
          }
+
+         boolean lhsIsFloat = true;
       }
 
       if (lhsResolved != null && rhsResolved != null) {

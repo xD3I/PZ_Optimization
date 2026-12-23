@@ -344,7 +344,7 @@ public final class IsoWorldRegion implements IWorldRegion {
          throw new RuntimeException("isoChunkRegions is empty");
       }
 
-      IsoChunkRegion chunkRegion = this.isoChunkRegions.getFirst();
+      IsoChunkRegion chunkRegion = this.isoChunkRegions.get(0);
       return chunkRegion.getDataChunk().getCellX();
    }
 
@@ -353,7 +353,7 @@ public final class IsoWorldRegion implements IWorldRegion {
          throw new RuntimeException("isoChunkRegions is empty");
       }
 
-      IsoChunkRegion chunkRegion = this.isoChunkRegions.getFirst();
+      IsoChunkRegion chunkRegion = this.isoChunkRegions.get(0);
       return chunkRegion.getDataChunk().getCellY();
    }
 

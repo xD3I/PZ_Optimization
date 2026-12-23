@@ -37,6 +37,7 @@ public class LoopRoundEightTest {
    private static final int[] CHECKED = {LoopAb.I_B318, LoopAb.I_S1, LoopAb.I_B153, LoopAb.I_B1097, LoopAb.I_B1087, LoopAb.I_B1090, LoopAb.I_B1107, LoopAb.I_B1237, LoopAb.I_B1258, LoopAb.I_B521};
 
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before 42.23 the random generators are empty until the game starts them
       System.setProperty("pzopt.loops", "B317,B318,B521,B149,B153,B242,B1404,B1194,B215,B1237,B1097,B1087,B1102,B1107,B1090,B1258,S1");
       System.setProperty("pzopt.devLoopCheck", "true");
       System.setProperty("pzopt.devGtAlternate", "1000");

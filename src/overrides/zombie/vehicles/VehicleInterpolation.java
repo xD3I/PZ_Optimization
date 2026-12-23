@@ -189,27 +189,14 @@ public class VehicleInterpolation {
       this.buffer.add(d);
    }
 
-   private boolean isPositionOutdated(VehicleInterpolationData data, long currentTime) {
-      temp.time = currentTime - this.delay;
-      VehicleInterpolationData latest = this.buffer.higher(temp);
-      if (latest == null) {
-         latest = this.buffer.floor(temp);
-      }
-
-      return latest != null && data.time < latest.time;
-   }
-
    public void interpolationDataAdd(BaseVehicle vehicle, VehicleInterpolationData data, long currentTime) {
-      if (!this.isPositionOutdated(data, currentTime)) {
-         if (this.buffer.isEmpty()) {
-            this.interpolationDataCurrentAdd(vehicle);
-         }
-
-         VehicleInterpolationData d = pool.isEmpty() ? new VehicleInterpolationData() : pool.pop();
-         d.copy(data);
-         this.buffer.add(d);
+      if (this.buffer.isEmpty()) {
+         this.interpolationDataCurrentAdd(vehicle);
       }
 
+      VehicleInterpolationData d = pool.isEmpty() ? new VehicleInterpolationData() : pool.pop();
+      d.copy(data);
+      this.buffer.add(d);
       this.update(currentTime);
    }
 

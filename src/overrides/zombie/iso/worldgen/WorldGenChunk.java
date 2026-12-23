@@ -21,6 +21,7 @@ import zombie.iso.IsoCell;
 import zombie.iso.IsoChunk;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoMetaCell;
+import zombie.iso.IsoMetaChunk;
 import zombie.iso.IsoMetaGrid;
 import zombie.iso.IsoObject;
 import zombie.iso.IsoWorld;
@@ -54,6 +55,7 @@ import zombie.iso.worldgen.veins.OreVein;
 import zombie.iso.worldgen.veins.Veins;
 import zombie.iso.worldgen.zones.WorldGenZone;
 import zombie.randomizedWorld.RandomizedWorldBase;
+import zombie.util.list.PZArrayList;
 
 public class WorldGenChunk {
    // pzopt: marker so the game log shows the loose class was loaded, not the jar's copy
@@ -306,7 +308,7 @@ public class WorldGenChunk {
                this.genRandomTiles(cell, chunks, ch, x, y, this.getBiome(x, y), toBeDone, ccTileY, ccTileX, square, 0, rnd, 0);
             }
          } else {
-            StaticModule sm = tmpStaticModules.getFirst();
+            StaticModule sm = tmpStaticModules.get(0);
             if (sm.biome() != null) {
                this.genRandomTiles(cell, chunks, ch, x, y, sm.biome(), toBeDone, ccTileY, ccTileX, square, 0, rnd, 0);
             } else {
@@ -585,7 +587,7 @@ public class WorldGenChunk {
 
    public void replaceTiles(IsoCell cell, ChunksCache chunks, IsoChunk ch, int chunkX, int chunkY) {
       IsoMetaGrid metaGrid = IsoWorld.instance.getMetaGrid();
-      metaGrid.getChunkData(chunkX, chunkY);
+      IsoMetaChunk metaChunk = metaGrid.getChunkData(chunkX, chunkY);
       BiomeMap map = IsoWorld.instance.getBiomeMap();
       int minTileX = chunkX * 8;
       int minTileY = chunkY * 8;
@@ -605,6 +607,9 @@ public class WorldGenChunk {
       int z = 0;
       int tileX = x - minTileX;
       int tileY = y - minTileY;
+      int ccTileX = x - chunks.getMinTileX();
+      int ccTileY = y - chunks.getMinTileY();
+      int tileZ = 0;
       BiomeMapEntry lookup = map.getEntry(biomes[tileY * 8 + tileX]);
       if (lookup != null) {
          IBiome biome = this.getMapBiome(x, y, lookup.biome());
@@ -614,10 +619,9 @@ public class WorldGenChunk {
                IsoGridSquare square = ch.getGridSquare(tileX, tileY, 0);
                if (square != null) {
                   Random rnd = WorldGenParams.INSTANCE.getRandom(ch.wx * 8 + x, ch.wy * 8 + y);
-                  List<IsoObject> objects = square.getObjects();
-                  int size = objects.size();
+                  PZArrayList<IsoObject> objects = square.getObjects();
 
-                  for (int i = 0; i < size; i++) {
+                  for (int i = 0; i < objects.size(); i++) {
                      IsoObject object = objects.get(i);
                      if (replacements.containsKey(object.getSprite().getName())) {
                         List<Feature> features = replacements.get(object.getSprite().getName());
@@ -627,7 +631,7 @@ public class WorldGenChunk {
                            square.DeleteTileObject(object);
                            List<TileGroup> tileGroups = feature.tileGroups();
                            TileGroup tileGroup = tileGroups.get(rnd.nextInt(tileGroups.size()));
-                           String tile = (String)tileGroup.tiles().getFirst();
+                           String tile = (String)tileGroup.tiles().get(0);
                            this.wgTile.applyTile(tile, square, cell, x, y, 0, rnd);
                            IsoWorld.instance.getAttachmentsHandler().resetAttachments(ch);
                            ch.setAttachmentsPartial(new SquareCoord(x, y, 0));

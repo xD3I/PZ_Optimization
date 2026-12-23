@@ -207,23 +207,6 @@ public final class WeatherParticleDrawer extends GenericDrawer {
    private Texture pzoptBr308Last; // pzopt: B308
    private int pzoptBr308Index; // pzopt: B308
 
-   /** pzopt: B308, the texture of the last particle first, the place in the buffer asked once, the buffer doubled when full. */
-   public void pzoptBr308_addParticle(Texture texture, float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4, float r, float g, float b, float a) { // pzopt
-      ByteBuffer bb = this.particleBuffer; // pzopt
-      int at = bb.position(); // pzopt
-      if (bb.capacity() < at + 48) { // pzopt
-         bb = this.pzoptBr308Grow(bb); // pzopt
-      } // pzopt
-      int index = this.pzoptBr308Index; // pzopt
-      if (texture != this.pzoptBr308Last || index >= this.textures.size() || this.textures.get(index) != texture) { // pzopt
-         index = this.pzoptBr308Find(texture); // pzopt
-      } // pzopt
-      this.particlesByTexture[index].add(at); // pzopt
-      bb.putFloat(at, x1).putFloat(at + 4, y1).putFloat(at + 8, x2).putFloat(at + 12, y2).putFloat(at + 16, x3).putFloat(at + 20, y3); // pzopt
-      bb.putFloat(at + 24, x4).putFloat(at + 28, y4).putFloat(at + 32, r).putFloat(at + 36, g).putFloat(at + 40, b).putFloat(at + 44, a); // pzopt
-      bb.position(at + 48); // pzopt
-   } // pzopt
-
    private ByteBuffer pzoptBr308Grow(ByteBuffer old) { // pzopt: B308
       ByteBuffer bb = ByteBuffer.allocate(Math.max(old.capacity() * 2, old.position() + 6144)); // pzopt
       old.flip(); // pzopt

@@ -614,6 +614,10 @@ public final class ImagePyramid {
             if (pyramidTexture.z == this.maxZ) {
                required++;
             } else if (pyramidTexture.requiredThisFrame) {
+               if (!s_required.contains(pyramidTexture.key)) {
+                  boolean var9 = true;
+               }
+
                required++;
             } else if (oldest == null || oldest.requestNumber > pyramidTexture.requestNumber) {
                oldest = pyramidTexture;
@@ -631,6 +635,10 @@ public final class ImagePyramid {
             oldest.requiredThisFrame = true;
             oldest.state = ImagePyramid.TextureState.Init;
             this.textures.put(oldest.key, oldest);
+            if (!s_required.contains(oldest.key)) {
+               boolean var11 = true;
+            }
+
             this.pzoptPut(oldest); // pzopt: loops=B1640
             if (this.requestNumber >= maxRequestNumber) {
                this.resetRequestNumbers();
@@ -684,6 +692,7 @@ public final class ImagePyramid {
             while ((line = br.readLine()) != null) {
                if (line.startsWith("VERSION=")) {
                   line = line.substring("VERSION=".length());
+                  int ss = PZMath.tryParseInt(line, -1);
                } else if (line.startsWith("bounds=")) {
                   line = line.substring("bounds=".length());
                   String[] ss = line.split(" ");

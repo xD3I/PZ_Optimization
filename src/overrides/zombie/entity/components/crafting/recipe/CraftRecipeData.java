@@ -605,6 +605,7 @@ public class CraftRecipeData {
    private int getInputCraftCount(
       CraftRecipeData.InputScriptData inputData, List<InventoryItem> inputItems, List<InventoryItem> consumedItems, boolean limitItemsToAppliedItems
    ) {
+      float floatEpsilon = 1.0E-5F;
       InputScript inputScript = inputData.getInputScript();
       double inputFilledAmount = 0.0;
       int createToItemSlots = 0;
@@ -1959,7 +1960,7 @@ public class CraftRecipeData {
    }
 
    public InventoryItem getFirstCreatedItem() {
-      return !this.getAllCreatedItems().isEmpty() ? this.getAllCreatedItems().getFirst() : null;
+      return !this.getAllCreatedItems().isEmpty() ? this.getAllCreatedItems().get(0) : null;
    }
 
    public ArrayList<InventoryItem> getAllCreatedItems() {
@@ -2213,7 +2214,7 @@ public class CraftRecipeData {
       }
 
       public InventoryItem getFirstAppliedItem() {
-         return this.appliedItems.isEmpty() ? null : this.appliedItems.getFirst();
+         return this.appliedItems.isEmpty() ? null : this.appliedItems.get(0);
       }
 
       public void addAppliedItemsToList(ArrayList<InventoryItem> items) {
@@ -2280,7 +2281,7 @@ public class CraftRecipeData {
          FluidSample.Save(this.fluidSample, output);
          FluidConsume.Save(this.fluidConsume, output);
          if (this.appliedItems.size() == 1) {
-            CompressIdenticalItems.save(output, this.appliedItems.getFirst());
+            CompressIdenticalItems.save(output, this.appliedItems.get(0));
          } else {
             CompressIdenticalItems.save(output, this.appliedItems, null);
          }
@@ -2301,7 +2302,7 @@ public class CraftRecipeData {
          ArrayList<InventoryItem> mostRecentItemArray = new ArrayList<>();
          CompressIdenticalItems.load(input, worldVersion, mostRecentItemArray, null);
          if (!mostRecentItemArray.isEmpty()) {
-            this.mostRecentItem = mostRecentItemArray.getFirst();
+            this.mostRecentItem = mostRecentItemArray.get(0);
          }
 
          this.cachedCanConsume = input.get() != 0;
@@ -2390,11 +2391,11 @@ public class CraftRecipeData {
       }
 
       public InventoryItem getFirstInputItem() {
-         return !this.inputItems.isEmpty() ? this.inputItems.getFirst() : null;
+         return !this.inputItems.isEmpty() ? this.inputItems.get(0) : null;
       }
 
       public InventoryItem getLastInputItem() {
-         return !this.inputItems.isEmpty() ? this.inputItems.getLast() : null;
+         return !this.inputItems.isEmpty() ? this.inputItems.get(this.inputItems.size() - 1) : null;
       }
 
       public boolean isInputItemsSatisfied() {

@@ -219,44 +219,4 @@ public class ObjectPool<T> extends ObjectPoolCounter {
       T allocate();
    }
 
-   /** pzopt: B249, a list under one lock, the debug option and the room asked once. */
-   public synchronized void pzoptBr249_release(List<T> objs) {
-      if (!this.pzoptPlain || DebugOptions.instance.checks.objectPoolContains.getValue()) { // pzopt: B249 (merge fix: a pool class with its own release(T), CCObstacle / CCEdgeRing / Mesh / InventoryItemListPool, cleans each object there)
-         this.pzoptStock_release(objs);
-         return;
-      }
-      int room = this.maxSize - this.pzoptSize(); // pzopt: B249 (merge: the store dsObjectPools picked)
-      for (int i = 0; i < objs.size() && room > 0; i++) {
-         T obj = objs.get(i);
-         if (obj != null) {
-            this.pzoptAdd(obj); // pzopt: B249 (merge: the store dsObjectPools picked)
-            room--;
-         }
-      }
-   }
-
-   public synchronized void pzoptStock_release(List<T> objs) { // pzopt
-      throw new IllegalStateException();
-   }
-
-   /** pzopt: B249 */
-   public synchronized void pzoptBr249_releaseAll(List<T> objs) {
-      if (!this.pzoptPlain || DebugOptions.instance.checks.objectPoolContains.getValue()) { // pzopt: B249 (merge fix: a pool class with its own release(T), CCObstacle / CCEdgeRing / Mesh / InventoryItemListPool, cleans each object there)
-         this.pzoptStock_releaseAll(objs);
-         return;
-      }
-      int room = this.maxSize - this.pzoptSize(); // pzopt: B249 (merge: the store dsObjectPools picked)
-      for (int i = 0; i < objs.size() && room > 0; i++) {
-         T obj = objs.get(i);
-         if (obj != null) {
-            this.pzoptAdd(obj); // pzopt: B249 (merge: the store dsObjectPools picked)
-            room--;
-         }
-      }
-   }
-
-   public synchronized void pzoptStock_releaseAll(List<T> objs) { // pzopt
-      throw new IllegalStateException();
-   }
-
 }

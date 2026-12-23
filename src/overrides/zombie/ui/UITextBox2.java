@@ -354,7 +354,7 @@ public class UITextBox2 extends UIElement implements UITextEntryInterface {
             this.textEntryCursorPos = this.text.length();
          }
 
-         String text = this.lines.getFirst();
+         String text = this.lines.get(0);
          int textWid = TextManager.instance.MeasureStringX(this.font, text);
          int inset = this.getInset();
          int displayWid = this.getWidth().intValue() - inset * 2;
@@ -886,38 +886,38 @@ public class UITextBox2 extends UIElement implements UITextEntryInterface {
 
    public void onPressUp() {
       if (this.getTable() != null && UIManager.tableget(this.table, "onPressUp") != null) {
-         LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onPressUp"), this.getTable());
+         Object[] var1 = LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onPressUp"), this.getTable());
       }
    }
 
    public void onPressDown() {
       if (this.getTable() != null && UIManager.tableget(this.table, "onPressDown") != null) {
-         LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onPressDown"), this.getTable());
+         Object[] var1 = LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onPressDown"), this.getTable());
       }
    }
 
    public void onCommandEntered() {
       if (this.getTable() != null && UIManager.tableget(this.table, "onCommandEntered") != null) {
-         LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onCommandEntered"), this.getTable());
+         Object[] var1 = LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onCommandEntered"), this.getTable());
       }
    }
 
    public void onTextChange() {
       if (this.getTable() != null && UIManager.tableget(this.table, "onTextChange") != null) {
-         LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onTextChange"), this.getTable());
+         Object[] var1 = LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onTextChange"), this.getTable());
       }
    }
 
    @Override
    public void onOtherKey(int key) {
       if (this.getTable() != null && UIManager.tableget(this.table, "onOtherKey") != null) {
-         LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onOtherKey"), this.getTable(), key);
+         Object[] var2 = LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onOtherKey"), this.getTable(), key);
       }
    }
 
    public void onLostFocus() {
       if (this.getTable() != null && UIManager.tableget(this.table, "onLostFocus") != null) {
-         LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onLostFocus"), this.getTable());
+         Object[] var1 = LuaManager.caller.pcall(LuaManager.thread, UIManager.tableget(this.table, "onLostFocus"), this.getTable());
       }
    }
 

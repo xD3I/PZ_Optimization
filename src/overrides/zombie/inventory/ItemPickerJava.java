@@ -69,6 +69,7 @@ import zombie.scripting.objects.Newspaper;
 import zombie.scripting.objects.ResourceLocation;
 import zombie.util.StringUtils;
 import zombie.util.Type;
+import zombie.util.list.PZArrayList;
 import zombie.util.list.PZArrayUtil;
 import zombie.vehicles.BaseVehicle;
 
@@ -562,7 +563,7 @@ public final class ItemPickerJava {
    }
 
    private static void fillContainerInternal(ItemPickInfo pickInfo, ItemContainer container, IsoPlayer player) {
-      if (!GameClient.client && !Core.getInstance().isTutorial()) {
+      if (!GameClient.client && !"Tutorial".equals(Core.gameMode)) {
          if (container != null) {
             IsoGridSquare sq = container.getSourceGrid();
             if (sq != null) {
@@ -944,7 +945,7 @@ public final class ItemPickerJava {
       for (String name : map.keySet()) {
          int chance = map.get(name);
          currentChance += chance;
-         if (currentChance > rand) {
+         if (currentChance >= rand) {
             return name;
          }
       }
@@ -1481,6 +1482,7 @@ public final class ItemPickerJava {
                         rollContainerItemInternal(itemPickInfo, inventoryContainer, character, containerDist.bags);
                         LuaEventManager.triggerEvent("OnFillContainer", "Container", spawnItem.getType(), containerDist.bags);
                      } else if (containers.containsKey(spawnItem.getType())) {
+                        ItemPickerJava.ItemPickerContainer itemPickerContainer = containers.get(spawnItem.getType());
                         rollContainerItemInternal(itemPickInfo, inventoryContainer, character, containers.get(spawnItem.getType()));
                         if (containers.get(spawnItem.getType()).junk != null) {
                            rollContainerItemInternal(itemPickInfo, inventoryContainer, character, containers.get(spawnItem.getType()).junk, true);
@@ -1702,7 +1704,7 @@ public final class ItemPickerJava {
    public static void doOverlaySprite(IsoGridSquare sq) {
       if (!GameClient.client) {
          if (sq != null && sq.getRoom() != null && !sq.isOverlayDone()) {
-            List<IsoObject> objects = sq.getObjects();
+            PZArrayList<IsoObject> objects = sq.getObjects();
 
             for (int i = 0; i < objects.size(); i++) {
                IsoObject obj = objects.get(i);

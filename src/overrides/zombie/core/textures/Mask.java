@@ -151,6 +151,11 @@ public final class Mask implements Serializable, Cloneable {
    public Mask(ITexture texture, boolean[] mask) {
       this.width = texture.getWidth();
       this.height = texture.getHeight();
+      int t = texture.getWidthHW();
+      int xs = (int)(texture.getXStart() * t);
+      int xe = (int)(texture.getXEnd() * t);
+      int ys = (int)(texture.getYStart() * (t = texture.getHeightHW()));
+      int ye = (int)(texture.getYEnd() * t);
       texture.setMask(this);
       this.mask = new BooleanGrid(this.width, this.height);
 
@@ -207,6 +212,8 @@ public final class Mask implements Serializable, Cloneable {
                   } else {
                      if (alpha < 127) {
                         this.mask.setValue(x - xs, y - ys, true);
+                     } else {
+                        boolean var11 = false;
                      }
 
                      this.mask.setValue(x - xs, y - ys, true);

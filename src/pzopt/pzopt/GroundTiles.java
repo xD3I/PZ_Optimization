@@ -215,10 +215,10 @@ public final class GroundTiles {
             }
          }
       }
-      java.util.List<IsoObject> objs = sq.getObjects(); // 42.22: a List (PZArrayList is gone)
+      IsoObject[] objs = (IsoObject[])sq.getObjects().getElements();
       int n = sq.getObjects().size();
       for (int i = 0; i < n; i++) {
-         IsoObject o = objs.get(i);
+         IsoObject o = objs[i];
          if (o == null || o == floor) {
             continue;
          }

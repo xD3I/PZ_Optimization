@@ -173,7 +173,7 @@ public class CoopMaster {
 
       while (true) {
          try {
-            this.serverProcess.exitValue();
+            int e = this.serverProcess.exitValue();
             break;
          } catch (IllegalThreadStateException var5) {
             String line = null;
@@ -261,8 +261,8 @@ public class CoopMaster {
       String result = null;
       synchronized (this.incomingMessages) {
          if (!this.incomingMessages.isEmpty()) {
-            result = this.incomingMessages.getFirst();
-            this.incomingMessages.removeFirst();
+            result = this.incomingMessages.get(0);
+            this.incomingMessages.remove(0);
             if (!"ping@ping".equals(result)) {
                System.out.println("SERVER: " + result);
             }

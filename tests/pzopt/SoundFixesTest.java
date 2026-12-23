@@ -44,6 +44,7 @@ public final class SoundFixesTest {
    private static int failed;
 
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before 42.23 the random generators are empty until the game starts them
       if (args.length == 0) {
          check("none".equals(Config.BUG_FIXES) && !BugFixes.SOUND_AT_OBJECT && !BugFixes.ALARM_INSTANCES, "every fix is off by default (" + Config.BUG_FIXES + ")");
          settings();
@@ -199,7 +200,6 @@ public final class SoundFixesTest {
       hands.tick();
       FmodRig.update(8);
       expect("12.5 20.0 3.0", "8.0 15.0 3.0", FmodRig.position(sound), "407: the character walks away from the door");
-      hands.updatePositionsOnly();
       hands.stopAll();
       IsoWindow window = FmodRig.bare(IsoWindow.class);
       window.square = square(5, 6, 0);
@@ -267,10 +267,15 @@ public final class SoundFixesTest {
       if (!on) {
          return;
       }
+      int missing = 0; // Build 42.21's banks still have some of the events that 42.22 moved: nothing to repair there
       for (String[] e : SoundNames.EVENTS) {
-         check(FMODManager.instance.getEventDescription("event:/" + e[1]) == null, "still missing in the banks: " + e[1]);
+         if (FMODManager.instance.getEventDescription("event:/" + e[1]) == null) {
+            missing++;
+         }
          FmodRig.define(e[0], e[1]);
       }
+      check(missing > 1 && FMODManager.instance.getEventDescription("event:/Meta/RollDice") == null, "missing in the banks: " + missing);
+      System.out.println("404: " + missing + " of " + SoundNames.EVENTS.length + " events missing in the banks");
       FmodRig.define("DrinkingFromMug", "Character/Survival/Drink/FromMug");
       FmodRig.define("ToggleStove", "Object/Stove/Toggle");
       FmodRig.define("MailboxLargeTransferItem", "Object/LargeContainers/MailboxLarge/TransferItem");
@@ -279,7 +284,7 @@ public final class SoundFixesTest {
       FmodRig.define("ToggleMicrowave", "Object/Door/Open"); // a mod's
       GameSounds.getSound("ChatRollDice").clips.get(0).event = "Object/Door/Open"; // a mod changed this one, its event exists
       GameSounds.getSound("ChatRollDice").clips.get(0).eventDescription = FMODManager.instance.getEventDescription("event:/Object/Door/Open");
-      is(SoundNames.EVENTS.length - 1 + SoundNames.NAMES.length - 1, SoundNames.repair(), "404: repaired");
+      is(missing - 1 + SoundNames.NAMES.length - 1, SoundNames.repair(), "404: repaired");
       is(0, SoundNames.repair(), "404: the second time there is nothing to do");
       is("Object/Door/Open", GameSounds.getSound("ToggleMicrowave").clips.get(0).event, "404: a mod's name");
       is("Object/Door/Open", GameSounds.getSound("ChatRollDice").clips.get(0).event, "404: a mod's event");
@@ -360,9 +365,6 @@ public final class SoundFixesTest {
 
       @Override
       public void tick() { this.extra.tick(); }
-
-      @Override
-      public void updatePositionsOnly() {}
 
       @Override
       public void set(float var1, float var2, float var3) {}

@@ -311,7 +311,7 @@ public class WorldGenTile {
    ) {
       List<TileGroup> tileGroups = vein.getSingleFeatures();
       TileGroup tileGroup = tileGroups.get(rnd.nextInt(tileGroups.size()));
-      this.applyTile(tileGroup.tiles().getFirst(), square, cell, x, y, z, rnd);
+      this.applyTile(tileGroup.tiles().get(0), square, cell, x, y, z, rnd);
    }
 
    public void setTile(
@@ -319,7 +319,7 @@ public class WorldGenTile {
    ) {
       List<TileGroup> tileGroups = road.getSingleFeatures();
       TileGroup tileGroup = tileGroups.get(rnd.nextInt(tileGroups.size()));
-      this.applyTile(tileGroup.tiles().getFirst(), square, cell, x, y, z, rnd);
+      this.applyTile(tileGroup.tiles().get(0), square, cell, x, y, z, rnd);
    }
 
    public TileReplacementRetValue applyTile(String tile, IsoGridSquare square, IsoCell cell, int x, int y, int z, Random rnd) {
@@ -376,11 +376,8 @@ public class WorldGenTile {
 
    public void deleteTiles(IsoGridSquare sq) {
       List<IsoObject> toDelete = new ArrayList<>();
-      List<IsoObject> objects = sq.getObjects();
-      int size = objects.size();
 
-      for (int i = 0; i < size; i++) {
-         IsoObject element = objects.get(i);
+      for (IsoObject element : sq.getObjects().getElements()) {
          if (element != null && !element.isFloor()) {
             toDelete.add(element);
          }
@@ -391,13 +388,10 @@ public class WorldGenTile {
       }
    }
 
-   public void removeTiles(IsoGridSquare sq, List<String> toRemove) {
+   public void deleteTiles(IsoGridSquare sq, List<String> toRemove) {
       List<IsoObject> toDelete = new ArrayList<>();
-      List<IsoObject> objects = sq.getObjects();
-      int size = objects.size();
 
-      for (int i = 0; i < size; i++) {
-         IsoObject element = objects.get(i);
+      for (IsoObject element : sq.getObjects().getElements()) {
          if (element != null) {
             String tmpTile = element.getSprite().name;
             if (toRemove.contains(tmpTile)) {
@@ -407,7 +401,7 @@ public class WorldGenTile {
       }
 
       for (IsoObject element : toDelete) {
-         sq.RemoveTileObject(element);
+         sq.DeleteTileObject(element);
       }
    }
 }

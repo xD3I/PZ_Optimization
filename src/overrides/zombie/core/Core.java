@@ -12,6 +12,8 @@ import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -101,6 +103,7 @@ import zombie.debug.DebugOptions;
 import zombie.debug.DebugType;
 import zombie.debug.LogSeverity;
 import zombie.gameStates.ChooseGameInfo;
+import zombie.gameStates.DevMainScreenState;
 import zombie.gameStates.IngameState;
 import zombie.input.ControllerButtonStyle;
 import zombie.input.GameKeyboard;
@@ -115,6 +118,7 @@ import zombie.iso.IsoPuddles;
 import zombie.iso.IsoWater;
 import zombie.iso.PlayerCamera;
 import zombie.iso.TileOverlays;
+import zombie.modding.ActiveMods;
 import zombie.network.Account;
 import zombie.network.GameClient;
 import zombie.network.GameServer;
@@ -126,7 +130,6 @@ import zombie.scripting.objects.Item;
 import zombie.scripting.objects.ItemType;
 import zombie.scripting.objects.ModRegistries;
 import zombie.scripting.objects.RegistryReset;
-import zombie.scripting.objects.ResourceLocation;
 import zombie.seams.SeamManager;
 import zombie.seating.SeatingManager;
 import zombie.spriteModel.SpriteModelManager;
@@ -159,9 +162,9 @@ public final class Core {
    public static boolean tutorial;
    public static int dirtyGlobalLightsCount;
    private static final boolean fakefullscreen = false;
-   private static final GameVersion gameVersion = new GameVersion(42, 23, 0, "");
-   private static final GameVersion breakModGameVersion = new GameVersion(42, 0, 0, "");
-   private static String gitRevision = "bda9fe80f6";
+   private static final GameVersion gameVersion = new GameVersion(42, 21, "");
+   private static final int buildVersion = 0;
+   private String gitRevisionString;
    public String steamServerVersion = "1.0.0.0";
    public static boolean altMoveMethod;
    private int consoleDotTxtSizeKb = 5120;
@@ -179,7 +182,7 @@ public final class Core {
    private final ArrayList<ConfigOption> fakeOptions = new ArrayList<>();
    private final HashMap<String, ConfigOption> fakeOptionByName = new HashMap<>();
    private String selectedMap;
-   private static String gitSha = "bda9fe80f6";
+   private String gitSha;
    private final int VERSION_BUILD_42 = 8;
    private final IntegerConfigOption optionReticleMode = this.newOption("reticleMode", 0, 1, 0);
    private final BooleanConfigOption optionShowAimTexture = this.newOption("showAimTexture", false);
@@ -263,10 +266,12 @@ public final class Core {
    private final BooleanConfigOption optionLockCursorToWindow = this.newOption("lockCursorToWindow", false);
    private final BooleanConfigOption optionTextureCompression = this.newOption("textureCompression", false);
    private final BooleanConfigOption optionModelTextureMipmaps = this.newOption("modelTextureMipmaps", false);
+   private final BooleanConfigOption optionTexture2x = this.newOption("texture2x", true);
    private final BooleanConfigOption optionHighResPlacedItems = this.newOption("highResPlacedItems", true);
    private final IntegerConfigOption optionMaxTextureSize = this.newOption("maxTextureSize", 1, 4, 1);
    private final IntegerConfigOption optionMaxVehicleTextureSize = this.newOption("maxVehicleTextureSize", 1, 4, 2);
    private final StringConfigOption optionScreenFilter = this.newOption("screenFilter", "nearest", new String[]{"nearest", "linear"});
+   private final ArrayConfigOption optionZoomLevels1x = this.newOption("zoomLevels1x", new IntegerConfigOption("element", 25, 250, 100), ";", "");
    private final ArrayConfigOption optionZoomLevels2x = this.newOption("zoomLevels2x", new IntegerConfigOption("element", 25, 250, 100), ";", "");
    private final BooleanConfigOption optionEnableContentTranslations = this.newOption("contentTranslationsEnabled", true);
    private final BooleanConfigOption optionUiFbo = this.newOption("uiRenderOffscreen", true);
@@ -275,8 +280,6 @@ public final class Core {
    private final BooleanConfigOption optionReloadRadialInstant = this.newOption("reloadRadialInstant", false);
    private final BooleanConfigOption optionPanCameraWhileAiming = this.newOption("panCameraWhileAiming", true);
    private final BooleanConfigOption optionPanCameraWhileDriving = this.newOption("panCameraWhileDriving", false);
-   private final BooleanConfigOption optionShowConnectionInfo = this.newOption("showConnectionInfo", false);
-   private final BooleanConfigOption optionShowServerInfo = this.newOption("showServerInfo", false);
    private final BooleanConfigOption optionShowChatTimestamp = this.newOption("showChatTimestamp", false);
    private final BooleanConfigOption optionShowChatTitle = this.newOption("showChatTitle", false);
    private final StringConfigOption optionChatFontSize = this.newOption("chatFontSize", "medium", new String[]{"small", "medium", "large"});
@@ -285,6 +288,7 @@ public final class Core {
    private final DoubleConfigOption optionChatFadeTime = this.newOption("chatFadeTime", 0.0, 10.0, 0.0);
    private final BooleanConfigOption optionChatOpaqueOnFocus = this.newOption("chatOpaqueOnFocus", true);
    private final BooleanConfigOption optionTemperatureDisplayCelsius = this.newOption("temperatureDisplayCelsius", false);
+   private final BooleanConfigOption optionDoVideoEffects = this.newOption("doVideoEffects", true);
    private final BooleanConfigOption optionDoWindSpriteEffects = this.newOption("doWindSpriteEffects", false);
    private final BooleanConfigOption optionDoDoorSpriteEffects = this.newOption("doDoorSpriteEffects", true);
    private final BooleanConfigOption optionDoContainerOutline = this.newOption("doContainerOutline", true);
@@ -334,9 +338,10 @@ public final class Core {
    private String poisonousBerry;
    private String poisonousMushroom;
    private static String difficulty = "Hardcore";
-   public static final int tileScale = 2;
+   public static int tileScale = 2;
    private boolean isSelectingAll;
    private final BooleanConfigOption showYourUsername = this.newOption("showYourUsername", true);
+   private final BooleanConfigOption populateServerListOnStart = this.newOption("populateServerListOnStart", false);
    private ColorInfo mpTextColor;
    private final ArrayConfigOption optionMpTextColor = this.newOption("mpTextColor", new DoubleConfigOption("element", 0.0, 1.0, 1.0), ",", "").setFixedSize(3);
    private boolean isAzerty;
@@ -369,7 +374,7 @@ public final class Core {
    public static float initialHeight = 720.0F;
    public static int maxJukeBoxesActive = 10;
    public static int numJukeBoxesActive;
-   public GameMode gameMode = GameMode.SANDBOX;
+   public static String gameMode = "Sandbox";
    public static boolean addZombieOnCellLoad = true;
    public static String preset = "Apocalypse";
    private static String glVersion;
@@ -407,6 +412,7 @@ public final class Core {
    public int fileversion = 8;
    private final ArrayConfigOption optionActiveControllerGuids = this.newFakeOption("controller", new StringConfigOption("element", "", 256), ",", "")
       .setMultiLine(true);
+   private final BooleanConfigOption optionDoneNewSaveFolder = this.newFakeOption("doneNewSaveFolder", false);
    private final IntegerConfigOption optionFogQuality = this.newFakeOption("fogQuality", 0, 2, 0);
    private final IntegerConfigOption optionViewConeOpacity = this.newFakeOption("viewConeOpacity", 0, 5, 3);
    private final BooleanConfigOption optionGotNewBelt = this.newFakeOption("gotNewBelt", false);
@@ -429,8 +435,8 @@ public final class Core {
    private final IntegerConfigOption optionWaterQuality = this.newFakeOption("water", 0, 2, 0);
    private final BooleanConfigOption fullScreen = this.newOption("fullScreen", false);
    private final ArrayConfigOption autoZoom = this.newOption("autozoom", new BooleanConfigOption("element", false), ",", "").setFixedSize(4);
-   private static String gameMap = "DEFAULT";
-   private static String gameSaveWorld = "";
+   public static String gameMap = "DEFAULT";
+   public static String gameSaveWorld = "";
    public static boolean safeMode;
    public static boolean safeModeForced;
    public static boolean soundDisabled;
@@ -444,6 +450,7 @@ public final class Core {
    private static final float isoAngle = 62.65607F;
    public static final float ModelScale = 1.5F;
    public static final float scale = (float)(Math.sqrt(2.0) / 2.0 / 10.0) / 1.5F;
+   public static boolean lastStand;
    public static String challengeId;
    public static boolean exiting;
    private String delayResetLuaActiveMods;
@@ -739,17 +746,13 @@ public final class Core {
       return glVersion;
    }
 
-   public GameMode getGameMode() {
-      return this.gameMode;
+   public String getGameMode() {
+      return gameMode;
    }
 
    public void setGameMode(String gameMode) {
-      this.setGameMode(GameMode.get(ResourceLocation.of(gameMode)));
-   }
-
-   public void setGameMode(GameMode gameMode) {
-      this.gameMode = gameMode;
-      addZombieOnCellLoad = !this.isTutorial();
+      Core.gameMode = gameMode;
+      addZombieOnCellLoad = !Core.gameMode.equals("Tutorial") && !Core.gameMode.equals("LastStand");
    }
 
    public static Core getInstance() {
@@ -854,10 +857,6 @@ public final class Core {
    public void TakeFullScreenshot(String filename) {
       if (StringUtils.containsDoubleDot(filename)) {
          throw new IllegalArgumentException("Unable to save options to filename: %s".formatted(filename));
-      }
-
-      if (filename != null) {
-         ZomboidFileSystem.instance.validatePrefix(ZomboidFileSystem.instance.getScreenshotDir() + File.separator + filename);
       }
 
       RenderThread.invokeOnRenderContext(filename, lFilename -> {
@@ -1103,6 +1102,365 @@ public final class Core {
       }
    }
 
+   public boolean loadOptions_OLD() throws IOException {
+      this.loadedOptions = false;
+      File newFile = new File(ZomboidFileSystem.instance.getCacheDir() + File.separator + "options.ini");
+      if (!newFile.exists()) {
+         this.initOptionsINI();
+         return false;
+      }
+
+      this.loadedOptions = true;
+
+      for (int n = 0; n < 4; n++) {
+         this.setAutoZoom(n, false);
+      }
+
+      this.optionLanguageName.setValue("");
+      BufferedReader br = new BufferedReader(new FileReader(newFile));
+
+      try {
+         String line;
+         while ((line = br.readLine()) != null) {
+            if (line.startsWith("version=")) {
+               this.version = Integer.parseInt(line.replaceFirst("version=", ""));
+            } else if (line.startsWith("width=")) {
+               width = Integer.parseInt(line.replaceFirst("width=", ""));
+            } else if (line.startsWith("height=")) {
+               height = Integer.parseInt(line.replaceFirst("height=", ""));
+            } else if (line.startsWith("fullScreen=")) {
+               this.fullScreen.parse(line.replaceFirst("fullScreen=", ""));
+            } else if (line.startsWith("frameRate=")) {
+               PerformanceSettings.setLockFPS(Integer.parseInt(line.replaceFirst("frameRate=", "")));
+            } else if (line.startsWith("uncappedFPS=")) {
+               PerformanceSettings.instance.setFramerateUncapped(Boolean.parseBoolean(line.replaceFirst("uncappedFPS=", "")));
+            } else if (line.startsWith("iso_cursor=")) {
+               this.isoCursorVisibility.parse(line.replaceFirst("iso_cursor=", ""));
+            } else if (line.startsWith("showCursorWhileAiming=")) {
+               this.optionShowCursorWhileAiming.parse(line.replaceFirst("showCursorWhileAiming=", ""));
+            } else if (line.startsWith("water=")) {
+               PerformanceSettings.waterQuality = Integer.parseInt(line.replaceFirst("water=", ""));
+            } else if (line.startsWith("puddles=")) {
+               PerformanceSettings.puddlesQuality = Integer.parseInt(line.replaceFirst("puddles=", ""));
+            } else if (line.startsWith("lightFPS=")) {
+               PerformanceSettings.instance.setLightingFPS(Integer.parseInt(line.replaceFirst("lightFPS=", "")));
+            } else if (line.startsWith("perfSkybox=")) {
+               this.perfSkyboxNew.parse(line.replaceFirst("perfSkybox=", ""));
+               this.iPerfSkybox = this.perfSkyboxNew.getValue();
+            } else if (line.startsWith("perfPuddles=")) {
+               this.perfPuddlesNew.parse(line.replaceFirst("perfPuddles=", ""));
+               this.iPerfPuddles = this.perfPuddlesNew.getValue();
+            } else if (line.startsWith("bPerfReflections=")) {
+               this.perfReflectionsNew.parse(line.replaceFirst("bPerfReflections=", ""));
+               this.perfReflections = this.perfReflectionsNew.getValue();
+            } else if (line.startsWith("language=")) {
+               this.optionLanguageName.parse(line.replaceFirst("language=", "").trim());
+            } else if (line.startsWith("zoom=")) {
+               this.optionZoom.parse(line.replaceFirst("zoom=", ""));
+            } else if (line.startsWith("autozoom=")) {
+               this.autoZoom.parse(line.replaceFirst("autozoom=", "").trim());
+
+               for (int playerIndex = 0; playerIndex < 4; playerIndex++) {
+                  this.setAutoZoom(playerIndex, this.getAutoZoom(playerIndex));
+               }
+            } else if (line.startsWith("fontSize=")) {
+               this.setOptionFontSize(Integer.parseInt(line.replaceFirst("fontSize=", "").trim()));
+            } else if (line.startsWith("moodleSize=")) {
+               this.setOptionMoodleSize(Integer.parseInt(line.replaceFirst("moodleSize=", "").trim()));
+            } else if (line.startsWith("sidebarSize=")) {
+               this.setOptionSidebarSize(Integer.parseInt(line.replaceFirst("sidebarSize=", "").trim()));
+            } else if (line.startsWith("contextMenuFont=")) {
+               this.optionContextMenuFont.parse(line.replaceFirst("contextMenuFont=", "").trim());
+            } else if (line.startsWith("inventoryFont=")) {
+               this.optionInventoryFont.parse(line.replaceFirst("inventoryFont=", "").trim());
+            } else if (line.startsWith("inventoryContainerSize=")) {
+               this.optionInventoryContainerSize.parse(line.replaceFirst("inventoryContainerSize=", ""));
+            } else if (line.startsWith("tooltipFont=")) {
+               this.optionTooltipFont.parse(line.replaceFirst("tooltipFont=", "").trim());
+            } else if (line.startsWith("measurementsFormat=")) {
+               this.optionMeasurementFormat.parse(line.replaceFirst("measurementsFormat=", "").trim());
+            } else if (line.startsWith("clockFormat=")) {
+               this.optionClockFormat.parse(line.replaceFirst("clockFormat=", ""));
+            } else if (line.startsWith("clockSize=")) {
+               this.optionClockSize.parse(line.replaceFirst("clockSize=", ""));
+            } else if (line.startsWith("clock24Hour=")) {
+               this.optionClock24Hour.parse(line.replaceFirst("clock24Hour=", ""));
+            } else if (line.startsWith("vsync=")) {
+               this.optionVsync.parse(line.replaceFirst("vsync=", ""));
+            } else if (line.startsWith("voiceEnable=")) {
+               this.optionVoiceEnable.parse(line.replaceFirst("voiceEnable=", ""));
+            } else if (line.startsWith("voiceMode=")) {
+               this.optionVoiceMode.parse(line.replaceFirst("voiceMode=", ""));
+            } else if (line.startsWith("voiceVADMode=")) {
+               this.optionVoiceVadMode.parse(line.replaceFirst("voiceVADMode=", ""));
+            } else if (line.startsWith("voiceAGCMode=")) {
+               this.optionVoiceAgcMode.parse(line.replaceFirst("voiceAGCMode=", ""));
+            } else if (line.startsWith("voiceVolumeMic=")) {
+               this.optionVoiceVolumeMic.parse(line.replaceFirst("voiceVolumeMic=", ""));
+            } else if (line.startsWith("voiceVolumePlayers=")) {
+               this.optionVoiceVolumePlayers.parse(line.replaceFirst("voiceVolumePlayers=", ""));
+            } else if (line.startsWith("voiceRecordDeviceName=")) {
+               this.optionVoiceRecordDeviceName.parse(line.replaceFirst("voiceRecordDeviceName=", "").trim());
+            } else if (line.startsWith("soundVolume=")) {
+               this.optionSoundVolume.parse(line.replaceFirst("soundVolume=", ""));
+            } else if (line.startsWith("musicVolume=")) {
+               this.optionMusicVolume.parse(line.replaceFirst("musicVolume=", ""));
+            } else if (line.startsWith("ambientVolume=")) {
+               this.optionAmbientVolume.parse(line.replaceFirst("ambientVolume=", ""));
+            } else if (line.startsWith("jumpScareVolume=")) {
+               this.optionJumpScareVolume.parse(line.replaceFirst("jumpScareVolume=", ""));
+            } else if (line.startsWith("musicActionStyle=")) {
+               this.optionMusicActionStyle.parse(line.replaceFirst("musicActionStyle=", ""));
+            } else if (line.startsWith("musicLibrary=")) {
+               this.optionMusicLibrary.parse(line.replaceFirst("musicLibrary=", ""));
+            } else if (line.startsWith("vehicleEngineVolume=")) {
+               this.optionVehicleEngineVolume.parse(line.replaceFirst("vehicleEngineVolume=", ""));
+            } else if (line.startsWith("streamerMode=")) {
+               this.optionStreamerMode.parse(line.replaceFirst("streamerMode=", ""));
+            } else if (line.startsWith("reloadDifficulty=")) {
+               this.optionReloadDifficulty.parse(line.replaceFirst("reloadDifficulty=", ""));
+            } else if (line.startsWith("rackProgress=")) {
+               this.optionRackProgress.parse(line.replaceFirst("rackProgress=", ""));
+            } else if (line.startsWith("controller=")) {
+               String guid = line.replaceFirst("controller=", "");
+               if (!guid.isEmpty()) {
+                  JoypadManager.instance.setControllerActive(guid, true);
+               }
+            } else if (line.startsWith("tutorialDone=")) {
+               this.optionTutorialDone.parse(line.replaceFirst("tutorialDone=", ""));
+            } else if (line.startsWith("vehiclesWarningShow=")) {
+               this.optionVehiclesWarningShow.parse(line.replaceFirst("vehiclesWarningShow=", ""));
+            } else if (line.startsWith("bloodDecals=")) {
+               this.setOptionBloodDecals(Integer.parseInt(line.replaceFirst("bloodDecals=", "")));
+            } else if (line.startsWith("focusloss=")) {
+               this.optionFocusloss.parse(line.replaceFirst("focusloss=", ""));
+            } else if (line.startsWith("mapViewPause=")) {
+               this.optionMapViewPause.parse(line.replaceFirst("mapViewPause=", ""));
+            } else if (line.startsWith("borderless=")) {
+               this.optionBorderlessWindow.parse(line.replaceFirst("borderless=", ""));
+            } else if (line.startsWith("lockCursorToWindow=")) {
+               this.optionLockCursorToWindow.parse(line.replaceFirst("lockCursorToWindow=", ""));
+            } else if (line.startsWith("textureCompression=")) {
+               this.optionTextureCompression.parse(line.replaceFirst("textureCompression=", ""));
+            } else if (line.startsWith("modelTextureMipmaps=")) {
+               this.optionModelTextureMipmaps.parse(line.replaceFirst("modelTextureMipmaps=", ""));
+            } else if (line.startsWith("texture2x=")) {
+               this.optionTexture2x.parse(line.replaceFirst("texture2x=", ""));
+            } else if (line.startsWith("maxTextureSize=")) {
+               this.optionMaxTextureSize.parse(line.replaceFirst("maxTextureSize=", ""));
+            } else if (line.startsWith("maxVehicleTextureSize=")) {
+               this.optionMaxVehicleTextureSize.parse(line.replaceFirst("maxVehicleTextureSize=", ""));
+            } else if (line.startsWith("zoomLevels1x=")) {
+               this.optionZoomLevels1x.parse(line.replaceFirst("zoomLevels1x=", ""));
+            } else if (line.startsWith("zoomLevels2x=")) {
+               this.optionZoomLevels2x.parse(line.replaceFirst("zoomLevels2x=", ""));
+            } else if (line.startsWith("showChatTimestamp=")) {
+               this.optionShowChatTimestamp.parse(line.replaceFirst("showChatTimestamp=", ""));
+            } else if (line.startsWith("showChatTitle=")) {
+               this.optionShowChatTitle.parse(line.replaceFirst("showChatTitle=", ""));
+            } else if (line.startsWith("chatFontSize=")) {
+               this.optionChatFontSize.parse(line.replaceFirst("chatFontSize=", "").trim());
+            } else if (line.startsWith("minChatOpaque=")) {
+               this.optionMinChatOpaque.parse(line.replaceFirst("minChatOpaque=", ""));
+            } else if (line.startsWith("maxChatOpaque=")) {
+               this.optionMaxChatOpaque.parse(line.replaceFirst("maxChatOpaque=", ""));
+            } else if (line.startsWith("chatFadeTime=")) {
+               this.optionChatFadeTime.parse(line.replaceFirst("chatFadeTime=", ""));
+            } else if (line.startsWith("chatOpaqueOnFocus=")) {
+               this.optionChatOpaqueOnFocus.parse(line.replaceFirst("chatOpaqueOnFocus=", ""));
+            } else if (line.startsWith("doneNewSaveFolder=")) {
+               this.optionDoneNewSaveFolder.parse(line.replaceFirst("doneNewSaveFolder=", ""));
+            } else if (line.startsWith("contentTranslationsEnabled=")) {
+               this.optionEnableContentTranslations.parse(line.replaceFirst("contentTranslationsEnabled=", ""));
+            } else if (line.startsWith("showYourUsername=")) {
+               this.showYourUsername.parse(line.replaceFirst("showYourUsername=", ""));
+            } else if (line.startsWith("populateServerListOnStart=")) {
+               this.populateServerListOnStart.parse(line.replaceFirst("populateServerListOnStart=", ""));
+            } else if (line.startsWith("riversideDone=")) {
+               this.optionRiversideDone.parse(line.replaceFirst("riversideDone=", ""));
+            } else if (line.startsWith("rosewoodSpawnDone=")) {
+               this.optionRosewoodSpawnDone.parse(line.replaceFirst("rosewoodSpawnDone=", ""));
+            } else if (line.startsWith("gotNewBelt=")) {
+               this.optionGotNewBelt.parse(line.replaceFirst("gotNewBelt=", ""));
+            } else if (line.startsWith("mpTextColor=")) {
+               String colors = line.replaceFirst("mpTextColor=", "").trim();
+               this.optionMpTextColor.parse(colors);
+               float r = (float)((DoubleConfigOption)this.optionMpTextColor.getElement(0)).getValue();
+               float g = (float)((DoubleConfigOption)this.optionMpTextColor.getElement(1)).getValue();
+               float b = (float)((DoubleConfigOption)this.optionMpTextColor.getElement(2)).getValue();
+               this.mpTextColor = new ColorInfo(r, g, b, 1.0F);
+            } else if (line.startsWith("objHighlightColor=")) {
+               String colors = line.replaceFirst("objHighlightColor=", "").trim();
+               this.optionObjectHighlightColor.parse(colors);
+               float r = (float)((DoubleConfigOption)this.optionObjectHighlightColor.getElement(0)).getValue();
+               float g = (float)((DoubleConfigOption)this.optionObjectHighlightColor.getElement(1)).getValue();
+               float b = (float)((DoubleConfigOption)this.optionObjectHighlightColor.getElement(2)).getValue();
+               this.objectHighlitedColor.set(r, g, b, 1.0F);
+            } else if (line.startsWith("workstationHighlightColor=")) {
+               String colors = line.replaceFirst("workstationHighlightColor=", "").trim();
+               this.optionWorkstationHighlightColor.parse(colors);
+               float r = (float)((DoubleConfigOption)this.optionWorkstationHighlightColor.getElement(0)).getValue();
+               float g = (float)((DoubleConfigOption)this.optionWorkstationHighlightColor.getElement(1)).getValue();
+               float b = (float)((DoubleConfigOption)this.optionWorkstationHighlightColor.getElement(2)).getValue();
+               this.workstationHighlitedColor.set(r, g, b, 1.0F);
+            } else if (line.startsWith("goodHighlightColor=")) {
+               String colors = line.replaceFirst("goodHighlightColor=", "").trim();
+               this.optionGoodHighlightColor.parse(colors);
+               float r = (float)((DoubleConfigOption)this.optionGoodHighlightColor.getElement(0)).getValue();
+               float g = (float)((DoubleConfigOption)this.optionGoodHighlightColor.getElement(1)).getValue();
+               float b = (float)((DoubleConfigOption)this.optionGoodHighlightColor.getElement(2)).getValue();
+               this.goodHighlitedColor.set(r, g, b, 1.0F);
+            } else if (line.startsWith("badHighlightColor=")) {
+               String colors = line.replaceFirst("badHighlightColor=", "").trim();
+               this.optionBadHighlightColor.parse(colors);
+               float r = (float)((DoubleConfigOption)this.optionBadHighlightColor.getElement(0)).getValue();
+               float g = (float)((DoubleConfigOption)this.optionBadHighlightColor.getElement(1)).getValue();
+               float b = (float)((DoubleConfigOption)this.optionBadHighlightColor.getElement(2)).getValue();
+               this.badHighlitedColor.set(r, g, b, 1.0F);
+            } else if (line.startsWith("seenNews=")) {
+               this.setSeenUpdateText(line.replaceFirst("seenNews=", ""));
+            } else if (line.startsWith("toggleToAim=")) {
+               this.setToggleToAim(Boolean.parseBoolean(line.replaceFirst("toggleToAim=", "")));
+            } else if (line.startsWith("toggleToRun=")) {
+               this.setToggleToRun(Boolean.parseBoolean(line.replaceFirst("toggleToRun=", "")));
+            } else if (line.startsWith("toggleToSprint=")) {
+               this.setToggleToSprint(Boolean.parseBoolean(line.replaceFirst("toggleToSprint=", "")));
+            } else if (line.startsWith("celsius=")) {
+               this.setCelsius(Boolean.parseBoolean(line.replaceFirst("celsius=", "")));
+            } else if (!line.startsWith("mapOrder=")) {
+               if (line.startsWith("showFirstTimeSneakTutorial=")) {
+                  this.setShowFirstTimeSneakTutorial(Boolean.parseBoolean(line.replaceFirst("showFirstTimeSneakTutorial=", "")));
+               } else if (line.startsWith("showFirstTimeSearchTutorial=")) {
+                  this.setShowFirstTimeSearchTutorial(Boolean.parseBoolean(line.replaceFirst("showFirstTimeSearchTutorial=", "")));
+               } else if (line.startsWith("termsOfServiceVersion=")) {
+                  this.optionTermsOfServiceVersion.parse(line.replaceFirst("termsOfServiceVersion=", ""));
+               } else if (line.startsWith("uiRenderOffscreen=")) {
+                  this.optionUiFbo.parse(line.replaceFirst("uiRenderOffscreen=", ""));
+               } else if (line.startsWith("uiRenderFPS=")) {
+                  this.optionUiRenderFps.parse(line.replaceFirst("uiRenderFPS=", ""));
+               } else if (line.startsWith("radialMenuKeyToggle=")) {
+                  this.optionRadialMenuKeyToggle.parse(line.replaceFirst("radialMenuKeyToggle=", ""));
+               } else if (line.startsWith("reloadRadialInstant=")) {
+                  this.optionReloadRadialInstant.parse(line.replaceFirst("reloadRadialInstant=", ""));
+               } else if (line.startsWith("panCameraWhileAiming=")) {
+                  this.optionPanCameraWhileAiming.parse(line.replaceFirst("panCameraWhileAiming=", ""));
+               } else if (line.startsWith("panCameraWhileDriving=")) {
+                  this.optionPanCameraWhileDriving.parse(line.replaceFirst("panCameraWhileDriving=", ""));
+               } else if (line.startsWith("temperatureDisplayCelsius=")) {
+                  this.optionTemperatureDisplayCelsius.parse(line.replaceFirst("temperatureDisplayCelsius=", ""));
+               } else if (line.startsWith("doVideoEffects=")) {
+                  this.optionDoVideoEffects.parse(line.replaceFirst("doVideoEffects=", ""));
+               } else if (line.startsWith("doWindSpriteEffects=")) {
+                  this.optionDoWindSpriteEffects.parse(line.replaceFirst("doWindSpriteEffects=", ""));
+               } else if (line.startsWith("doDoorSpriteEffects=")) {
+                  this.optionDoDoorSpriteEffects.parse(line.replaceFirst("doDoorSpriteEffects=", ""));
+               } else if (line.startsWith("doContainerOutline=")) {
+                  this.optionDoContainerOutline.parse(line.replaceFirst("doContainerOutline=", ""));
+               } else if (line.startsWith("updateSneakButton2=")) {
+                  this.optionUpdateSneakButton.setValue(true);
+               } else if (line.startsWith("updateSneakButton=")) {
+                  this.optionUpdateSneakButton.parse(line.replaceFirst("updateSneakButton=", ""));
+               } else if (line.startsWith("dblTapJogToSprint=")) {
+                  this.optionDblTapJogToSprint.parse(line.replaceFirst("dblTapJogToSprint=", ""));
+               } else if (line.startsWith("meleeOutline=")) {
+                  this.optionMeleeOutline.parse(line.replaceFirst("meleeOutline=", ""));
+               } else if (line.startsWith("cycleContainerKey=")) {
+                  this.optionCycleContainerKey.parse(line.replaceFirst("cycleContainerKey=", "").trim());
+               } else if (line.startsWith("dropItemsOnSquareCenter=")) {
+                  this.optionDropItemsOnSquareCenter.parse(line.replaceFirst("dropItemsOnSquareCenter=", ""));
+               } else if (line.startsWith("timedActionGameSpeedReset=")) {
+                  this.optionTimedActionGameSpeedReset.parse(line.replaceFirst("timedActionGameSpeedReset=", ""));
+               } else if (line.startsWith("shoulderButtonContainerSwitch=")) {
+                  this.optionShoulderButtonContainerSwitch.parse(line.replaceFirst("shoulderButtonContainerSwitch=", ""));
+               } else if (line.startsWith("controllerButtonStyle=")) {
+                  this.optionControllerButtonStyle.parse(line.replaceFirst("controllerButtonStyle=", ""));
+               } else if (line.startsWith("gamepadBindingPreset=")) {
+                  this.optionGamepadBindingPreset.parse(line.replaceFirst("gamepadBindingPreset=", ""));
+               } else if (line.startsWith("singleContextMenu=")) {
+                  this.optionSingleContextMenu.parse(line.replaceFirst("singleContextMenu=", ""));
+               } else if (line.startsWith("renderPrecipIndoors=")) {
+                  this.optionRenderPrecipIndoors.parse(line.replaceFirst("renderPrecipIndoors=", ""));
+               } else if (line.startsWith("precipitationSpeedMultiplier=")) {
+                  this.setOptionPrecipitationSpeedMultiplier(Float.parseFloat(line.replaceFirst("precipitationSpeedMultiplier=", "")));
+               } else if (line.startsWith("autoProneAtk=")) {
+                  this.optionAutoProneAtk.parse(line.replaceFirst("autoProneAtk=", ""));
+               } else if (line.startsWith("3DGroundItem=")) {
+                  this.option3dGroundItem.parse(line.replaceFirst("3DGroundItem=", ""));
+               } else if (line.startsWith("tieredZombieUpdates=")) {
+                  this.setOptionTieredZombieUpdates(Boolean.parseBoolean(line.replaceFirst("tieredZombieUpdates=", "")));
+               } else if (line.startsWith("progressBar=")) {
+                  this.setOptionProgressBar(Boolean.parseBoolean(line.replaceFirst("progressBar=", "")));
+               } else if (line.startsWith("corpseShadows=")) {
+                  this.optionCorpseShadows.parse(line.replaceFirst("corpseShadows=", ""));
+               } else if (line.startsWith("simpleClothingTextures=")) {
+                  this.optionSimpleClothingTextures.parse(line.replaceFirst("simpleClothingTextures=", ""));
+               } else if (line.startsWith("simpleWeaponTextures=")) {
+                  this.optionSimpleWeaponTextures.parse(line.replaceFirst("simpleWeaponTextures=", ""));
+               } else if (line.startsWith("autoDrink=")) {
+                  this.optionAutoDrink.parse(line.replaceFirst("autoDrink=", ""));
+               } else if (line.startsWith("leaveKeyInIgnition=")) {
+                  this.optionLeaveKeyInIgnition.parse(line.replaceFirst("leaveKeyInIgnition=", ""));
+               } else if (line.startsWith("autoWalkContainer=")) {
+                  this.optionAutoWalkContainer.parse(line.replaceFirst("autoWalkContainer=", ""));
+               } else if (line.startsWith("searchModeOverlayEffect=")) {
+                  this.optionSearchModeOverlayEffect.parse(line.replaceFirst("searchModeOverlayEffect=", ""));
+               } else if (line.startsWith("ignoreProneZombieRange=")) {
+                  this.optionIgnoreProneZombieRange.parse(line.replaceFirst("ignoreProneZombieRange=", ""));
+               } else if (line.startsWith("fogQuality=")) {
+                  PerformanceSettings.fogQuality = Integer.parseInt(line.replaceFirst("fogQuality=", ""));
+               } else if (line.startsWith("viewConeOpacity=")) {
+                  PerformanceSettings.viewConeOpacity = Integer.parseInt(line.replaceFirst("viewConeOpacity=", ""));
+               } else if (line.startsWith("renderPrecipitation=")) {
+                  this.optionRenderPrecipitation.parse(line.replaceFirst("renderPrecipitation=", ""));
+               } else if (line.startsWith("showItemModInfo=")) {
+                  this.optionShowItemModInfo.parse(line.replaceFirst("showItemModInfo=", ""));
+               } else if (line.startsWith("showCraftingXP=")) {
+                  this.optionShowCraftingXp.parse(line.replaceFirst("showCraftingXP=", ""));
+               } else if (line.startsWith("showSurvivalGuide=")) {
+                  this.optionShowSurvivalGuide.parse(line.replaceFirst("showSurvivalGuide=", ""));
+               } else if (line.startsWith("showFirstAnimalZoneInfo=")) {
+                  this.optionShowFirstAnimalZoneInfo.parse(line.replaceFirst("showFirstAnimalZoneInfo=", ""));
+               } else if (line.startsWith("enableLeftJoystickRadialMenu=")) {
+                  this.optionEnableLeftJoystickRadialMenu.parse(line.replaceFirst("enableLeftJoystickRadialMenu=", ""));
+               } else if (line.startsWith("enableDyslexicFont=")) {
+                  this.optionEnableDyslexicFont.parse(line.replaceFirst("enableDyslexicFont=", ""));
+               }
+            } else {
+               if (this.version < 7) {
+                  line = "mapOrder=";
+               }
+
+               String[] order = line.replaceFirst("mapOrder=", "").split(";");
+
+               for (String map : order) {
+                  map = map.trim();
+                  if (!map.isEmpty()) {
+                     ActiveMods.getById("default").getMapOrder().add(map);
+                  }
+               }
+
+               ZomboidFileSystem.instance.saveModsFile();
+            }
+         }
+
+         if (this.optionLanguageName.getValue().isEmpty()) {
+            this.optionLanguageName.setValue(System.getProperty("user.language").toUpperCase());
+         }
+
+         if (!this.optionDoneNewSaveFolder.getValue()) {
+            this.handleNewSaveFolderFormat();
+            this.optionDoneNewSaveFolder.setValue(true);
+         }
+      } catch (Exception ex) {
+         ExceptionLogger.logException(ex);
+      } finally {
+         br.close();
+      }
+
+      this.saveOptions();
+      return true;
+   }
+
    public boolean loadOptions() throws IOException {
       this.loadedOptions = false;
       File newFile = new File(ZomboidFileSystem.instance.getCacheDirSub("options.ini"));
@@ -1187,6 +1545,11 @@ public final class Core {
          if (this.optionLanguageName.getValue().isEmpty()) {
             this.optionLanguageName.setValue(System.getProperty("user.language").toUpperCase());
          }
+
+         if (!this.optionDoneNewSaveFolder.getValue()) {
+            this.handleNewSaveFolderFormat();
+            this.optionDoneNewSaveFolder.setValue(true);
+         }
       } catch (Exception ex) {
          ExceptionLogger.logException(ex);
       }
@@ -1239,7 +1602,35 @@ public final class Core {
       }
 
       this.setOptionZoomLevels2x("50;75;125;150;175;200");
+      this.setOptionZoomLevels1x("50;75;125;150;175;200");
       this.saveOptions();
+   }
+
+   private void handleNewSaveFolderFormat() {
+      File newSaveFolder = new File(ZomboidFileSystem.instance.getSaveDir());
+      newSaveFolder.mkdir();
+      ArrayList<String> gameModes = new ArrayList<>();
+      gameModes.add("Beginner");
+      gameModes.add("Survival");
+      gameModes.add("A Really CD DA");
+      gameModes.add("LastStand");
+      gameModes.add("Opening Hours");
+      gameModes.add("Sandbox");
+      gameModes.add("Tutorial");
+      gameModes.add("Winter is Coming");
+      gameModes.add("You Have One Day");
+
+      try {
+         for (String path : gameModes) {
+            File previousSave = new File(ZomboidFileSystem.instance.getCacheDir() + File.separator + path);
+            File newSave = new File(ZomboidFileSystem.instance.getSaveDir() + File.separator + path);
+            if (previousSave.exists()) {
+               newSave.mkdir();
+               Files.move(previousSave.toPath(), newSave.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+         }
+      } catch (Exception var7) {
+      }
    }
 
    public boolean isDefaultOptions() {
@@ -1372,8 +1763,10 @@ public final class Core {
          fw.write("lockCursorToWindow=" + this.optionLockCursorToWindow.getValueAsString() + "\r\n");
          fw.write("textureCompression=" + this.optionTextureCompression.getValueAsString() + "\r\n");
          fw.write("modelTextureMipmaps=" + this.optionModelTextureMipmaps.getValueAsString() + "\r\n");
+         fw.write("texture2x=" + this.optionTexture2x.getValueAsString() + "\r\n");
          fw.write("maxTextureSize=" + this.optionMaxTextureSize.getValueAsString() + "\r\n");
          fw.write("maxVehicleTextureSize=" + this.optionMaxVehicleTextureSize.getValueAsString() + "\r\n");
+         fw.write("zoomLevels1x=" + this.optionZoomLevels1x.getValueAsString() + "\r\n");
          fw.write("zoomLevels2x=" + this.optionZoomLevels2x.getValueAsString() + "\r\n");
          fw.write("showChatTimestamp=" + this.optionShowChatTimestamp.getValueAsString() + "\r\n");
          fw.write("showChatTitle=" + this.optionShowChatTitle.getValueAsString() + "\r\n");
@@ -1382,8 +1775,10 @@ public final class Core {
          fw.write("maxChatOpaque=" + this.optionMaxChatOpaque.getValueAsString() + "\r\n");
          fw.write("chatFadeTime=" + this.optionChatFadeTime.getValueAsString() + "\r\n");
          fw.write("chatOpaqueOnFocus=" + this.optionChatOpaqueOnFocus.getValueAsString() + "\r\n");
+         fw.write("doneNewSaveFolder=" + this.optionDoneNewSaveFolder.getValueAsString() + "\r\n");
          fw.write("contentTranslationsEnabled=" + this.optionEnableContentTranslations.getValueAsString() + "\r\n");
          fw.write("showYourUsername=" + this.showYourUsername.getValueAsString() + "\r\n");
+         fw.write("populateServerListOnStart=" + this.populateServerListOnStart.getValueAsString() + "\r\n");
          fw.write("rosewoodSpawnDone=" + this.optionRosewoodSpawnDone.getValueAsString() + "\r\n");
          if (this.mpTextColor != null) {
             fw.write("mpTextColor=" + this.optionMpTextColor.getValueAsString() + "\r\n");
@@ -1407,6 +1802,7 @@ public final class Core {
          fw.write("panCameraWhileAiming=" + this.optionPanCameraWhileAiming.getValueAsString() + "\r\n");
          fw.write("panCameraWhileDriving=" + this.optionPanCameraWhileDriving.getValueAsString() + "\r\n");
          fw.write("temperatureDisplayCelsius=" + this.optionTemperatureDisplayCelsius.getValueAsString() + "\r\n");
+         fw.write("doVideoEffects=" + this.optionDoVideoEffects.getValueAsString() + "\r\n");
          fw.write("doWindSpriteEffects=" + this.optionDoWindSpriteEffects.getValueAsString() + "\r\n");
          fw.write("doDoorSpriteEffects=" + this.optionDoDoorSpriteEffects.getValueAsString() + "\r\n");
          fw.write("updateSneakButton=" + this.optionUpdateSneakButton.getValueAsString() + "\r\n");
@@ -1554,43 +1950,6 @@ public final class Core {
       return t;
    }
 
-   @HiddenFromLua
-   public static void gameSaveWorld(String world) {
-      String trimmed = world.trim();
-      if (!trimmed.isEmpty()) {
-         requirePlainFolderName(trimmed, "game save world");
-      }
-
-      gameSaveWorld = trimmed;
-   }
-
-   public static String gameSaveWorld() {
-      return gameSaveWorld;
-   }
-
-   @HiddenFromLua
-   public static void gameMap(String map) {
-      String trimmed = map.trim();
-
-      for (String name : trimmed.split(";")) {
-         if (!ZomboidFileSystem.isPlainRelativePath(name.trim())) {
-            throw new IllegalArgumentException("Invalid game map: %s".formatted(name));
-         }
-      }
-
-      gameMap = trimmed;
-   }
-
-   public static String gameMap() {
-      return gameMap;
-   }
-
-   private static void requirePlainFolderName(String value, String what) {
-      if (!ZomboidFileSystem.isPlainFolderName(value)) {
-         throw new IllegalArgumentException("Invalid %s: %s".formatted(what, value));
-      }
-   }
-
    public static void setDisplayMode(int width, int height, boolean fullscreen) {
       RenderThread.invokeOnRenderContext(() -> setDisplayModeInternal(width, height, fullscreen));
    }
@@ -1674,7 +2033,6 @@ public final class Core {
                Display.setResizable(true);
             }
 
-            Display.processMessages();
             if (Display.isCreated()) {
                DebugLog.log(
                   "Display mode changed to "
@@ -1823,6 +2181,7 @@ public final class Core {
 
    public boolean supportRes(int width, int height) throws LWJGLException {
       DisplayMode[] modes = Display.getAvailableDisplayModes();
+      boolean bFound = false;
 
       for (int n = 0; n < modes.length; n++) {
          if (modes[n].getWidth() == width && modes[n].getHeight() == height && modes[n].isFullscreenCapable()) {
@@ -1873,7 +2232,7 @@ public final class Core {
             return false;
          }
 
-         this.offscreenBuffer.setZoomLevelsFromOption(this.optionZoomLevels2x.getValueAsString());
+         this.offscreenBuffer.setZoomLevelsFromOption(tileScale == 2 ? this.optionZoomLevels2x.getValueAsString() : this.optionZoomLevels1x.getValueAsString());
          this.offscreenBuffer.create(Display.getWidth(), Display.getHeight());
          return true;
       } catch (Exception e) {
@@ -1914,7 +2273,8 @@ public final class Core {
             this.offscreenBuffer.destroy();
 
             try {
-               this.offscreenBuffer.setZoomLevelsFromOption(this.optionZoomLevels2x.getValueAsString());
+               this.offscreenBuffer
+                  .setZoomLevelsFromOption(tileScale == 2 ? this.optionZoomLevels2x.getValueAsString() : this.optionZoomLevels1x.getValueAsString());
                this.offscreenBuffer.create(width, height);
             } catch (Exception e) {
                DebugType.General.printException(e, LogSeverity.Error);
@@ -2259,8 +2619,9 @@ public final class Core {
       projection.setOrtho(-((float)screenWidth) / 2.0F, (float)screenWidth / 2.0F, -((float)screenHeight) / 2.0F, (float)screenHeight / 2.0F, -10.0F, 10.0F);
       this.projectionMatrixStack.push(projection);
       Matrix4f modelview = this.modelViewMatrixStack.alloc();
-      modelview.scaling(scale);
-      modelview.scale(1.0F);
+      float scale = (float)(2.0 / Math.sqrt(2048.0));
+      modelview.scaling(Core.scale);
+      modelview.scale(tileScale / 2.0F);
       modelview.rotate((float) (Math.PI / 6), 1.0F, 0.0F, 0.0F);
       modelview.rotate((float) (Math.PI * 3.0 / 4.0), 0.0F, 1.0F, 0.0F);
       double difX = ox - x;
@@ -2307,8 +2668,9 @@ public final class Core {
       projection.setOrtho(-((float)screenWidth) / 2.0F, (float)screenWidth / 2.0F, -((float)screenHeight) / 2.0F, (float)screenHeight / 2.0F, -10.0F, 10.0F);
       this.projectionMatrixStack.push(projection);
       Matrix4f modelView = this.modelViewMatrixStack.alloc();
-      modelView.scaling(scale);
-      modelView.scale(1.0F);
+      float scale = (float)(2.0 / Math.sqrt(2048.0));
+      modelView.scaling(Core.scale);
+      modelView.scale(tileScale / 2.0F);
       modelView.rotate((float) (Math.PI / 6), 1.0F, 0.0F, 0.0F);
       modelView.rotate((float) (Math.PI * 3.0 / 4.0), 0.0F, 1.0F, 0.0F);
       double difX = ox - x;
@@ -2443,10 +2805,10 @@ public final class Core {
       this.keyBindingByKeyValue.clear();
    }
 
-   public boolean invalidBindingShiftCtrl(Core.KeyBinding keyB, int testKey) {
-      boolean shiftDown = testKey == 42 || testKey == 54 || GameKeyboard.isKeyDownRaw(42) || GameKeyboard.isKeyDownRaw(54);
-      boolean ctrlDown = testKey == 29 || testKey == 157 || GameKeyboard.isKeyDownRaw(29) || GameKeyboard.isKeyDownRaw(157);
-      boolean altDown = testKey == 56 || testKey == 184 || GameKeyboard.isKeyDownRaw(56) || GameKeyboard.isKeyDownRaw(184);
+   public boolean invalidBindingShiftCtrl(Core.KeyBinding keyB) {
+      boolean shiftDown = GameKeyboard.isKeyDownRaw(42) || GameKeyboard.isKeyDownRaw(54);
+      boolean ctrlDown = GameKeyboard.isKeyDownRaw(29) || GameKeyboard.isKeyDownRaw(157);
+      boolean altDown = GameKeyboard.isKeyDownRaw(56) || GameKeyboard.isKeyDownRaw(184);
       if (keyB.altKey() >= 10000 && Mouse.isButtonDownUICheck(keyB.altKey() - 10000)) {
          return false;
       }
@@ -2502,13 +2864,9 @@ public final class Core {
       }
    }
 
-   public boolean invalidBindingShiftCtrl(Core.KeyBinding keyB) {
-      return this.invalidBindingShiftCtrl(keyB, 0);
-   }
-
    public boolean isKey(String keyName, Integer key) {
       Core.KeyBinding keyB = getInstance().getKeyBinding(keyName);
-      return this.invalidBindingShiftCtrl(keyB, key) ? false : keyB.keyValue() == key || keyB.altKey() == key;
+      return this.invalidBindingShiftCtrl(keyB) ? false : keyB.keyValue() == key || keyB.altKey() == key;
    }
 
    public boolean isKey(KeybindId keybindID, Integer key) {
@@ -2533,7 +2891,7 @@ public final class Core {
 
    public Core.KeyBinding getKeyBinding(int keyId) {
       Core.KeyBindingList bindingList = (Core.KeyBindingList)this.keyBindingByKeyValue.get(keyId);
-      return bindingList != null && !bindingList.isEmpty() ? bindingList.getFirst() : KEYBINDING_EMPTY;
+      return bindingList != null && !bindingList.isEmpty() ? bindingList.get(0) : KEYBINDING_EMPTY;
    }
 
    public void addKeyBinding(String keyName, int key, int altKey, boolean shift, boolean ctrl, boolean alt) {
@@ -2566,9 +2924,16 @@ public final class Core {
       return this.getAltKey(keybindID.getId());
    }
 
+   public static boolean isLastStand() {
+      return lastStand;
+   }
+
    public String getVersion() {
-      String integrity = IntegrityReport.currentSummary();
-      return this.getVersionNumber() + " " + getGitRevisionString() + (integrity.isEmpty() ? "" : " " + integrity);
+      return this.getGameAndBuildVersion() + " " + getGitRevisionString();
+   }
+
+   public String getGameAndBuildVersion() {
+      return gameVersion + ".0";
    }
 
    public String getBulletVersion() {
@@ -2577,20 +2942,27 @@ public final class Core {
 
    @UsedFromLua
    public String getGitSha() {
-      return gitSha;
+      if (this.gitSha == null) {
+         this.gitSha = IS_DEV ? DevMainScreenState.getDevSha() : "4a0e9546ec";
+      }
+
+      return this.gitSha;
    }
 
    public String getGitRevision() {
-      return gitRevision;
+      if (this.gitRevisionString == null) {
+         if (IS_DEV) {
+            this.gitRevisionString = DevMainScreenState.getDevVersion();
+         } else {
+            this.gitRevisionString = "4a0e9546ec".substring(0, Math.min("4a0e9546ec".length(), 20));
+         }
+      }
+
+      return this.gitRevisionString;
    }
 
    public static String getGitRevisionString() {
-      return gitRevision;
-   }
-
-   public static void setDevGitVersion(String sha, String revision) {
-      gitSha = sha;
-      gitRevision = revision;
+      return IS_DEV ? core.getGitRevision() : "4a0e9546ec";
    }
 
    public GameVersion getGameVersion() {
@@ -2598,7 +2970,7 @@ public final class Core {
    }
 
    public GameVersion getBreakModGameVersion() {
-      return breakModGameVersion;
+      return new GameVersion(42, 0, "");
    }
 
    public String getSteamServerVersion() {
@@ -2615,7 +2987,7 @@ public final class Core {
    }
 
    public float getZoom(int playerIndex) {
-      return this.offscreenBuffer != null ? this.offscreenBuffer.getDisplayZoom(playerIndex) * 1.0F : 1.0F;
+      return this.offscreenBuffer != null ? this.offscreenBuffer.getDisplayZoom(playerIndex) * (tileScale / 2.0F) : 1.0F;
    }
 
    public float getNextZoom(int playerIndex, int del) {
@@ -2623,11 +2995,11 @@ public final class Core {
    }
 
    public float getMinZoom() {
-      return this.offscreenBuffer != null ? this.offscreenBuffer.getMinZoom() * 1.0F : 1.0F;
+      return this.offscreenBuffer != null ? this.offscreenBuffer.getMinZoom() * (tileScale / 2.0F) : 1.0F;
    }
 
    public float getMaxZoom() {
-      return this.offscreenBuffer != null ? this.offscreenBuffer.getMaxZoom() * 1.0F : 1.0F;
+      return this.offscreenBuffer != null ? this.offscreenBuffer.getMaxZoom() * (tileScale / 2.0F) : 1.0F;
    }
 
    public void doZoomScroll(int playerIndex, int del) {
@@ -3137,6 +3509,15 @@ public final class Core {
       this.optionTextureCompression.setValue(b);
    }
 
+   public boolean getOptionTexture2x() {
+      return true;
+   }
+
+   public void setOptionTexture2x(boolean b) {
+      this.optionTexture2x.setValue(b);
+      DebugType.General.warn("1x textures are disabled.");
+   }
+
    public boolean getOptionHighResPlacedItems() {
       return this.optionHighResPlacedItems.getValue();
    }
@@ -3195,6 +3576,14 @@ public final class Core {
       this.optionModelTextureMipmaps.setValue(b);
    }
 
+   public String getOptionZoomLevels1x() {
+      return this.optionZoomLevels1x.getValueAsString();
+   }
+
+   public void setOptionZoomLevels1x(String levels) {
+      this.optionZoomLevels1x.parse(levels == null ? "" : levels);
+   }
+
    public String getOptionZoomLevels2x() {
       return this.optionZoomLevels2x.getValueAsString();
    }
@@ -3231,22 +3620,6 @@ public final class Core {
 
    public boolean getOptionActiveController(String guid) {
       return JoypadManager.instance.activeControllerGuids.contains(guid);
-   }
-
-   public boolean isOptionShowConnectionInfo() {
-      return this.optionShowConnectionInfo.getValue();
-   }
-
-   public void setOptionShowConnectionInfo(boolean optionShowConnectionInfo) {
-      this.optionShowConnectionInfo.setValue(optionShowConnectionInfo);
-   }
-
-   public boolean isOptionShowServerInfo() {
-      return this.optionShowServerInfo.getValue();
-   }
-
-   public void setOptionShowServerInfo(boolean optionShowServerInfo) {
-      this.optionShowServerInfo.setValue(optionShowServerInfo);
    }
 
    public boolean isOptionShowChatTimestamp() {
@@ -3706,10 +4079,6 @@ public final class Core {
       return this.optionTutorialDone.getValue();
    }
 
-   public boolean isTutorial() {
-      return GameMode.TUTORIAL == this.getGameMode();
-   }
-
    public void setTutorialDone(boolean done) {
       this.optionTutorialDone.setValue(done);
    }
@@ -3761,8 +4130,16 @@ public final class Core {
       this.poisonousMushroom = poisonousMushroom;
    }
 
+   public boolean isDoneNewSaveFolder() {
+      return this.optionDoneNewSaveFolder.getValue();
+   }
+
+   public void setDoneNewSaveFolder(boolean doneNewSaveFolder) {
+      this.optionDoneNewSaveFolder.setValue(doneNewSaveFolder);
+   }
+
    public static int getTileScale() {
-      return 2;
+      return tileScale;
    }
 
    public boolean isSelectingAll() {
@@ -3787,6 +4164,14 @@ public final class Core {
 
    public void setShowYourUsername(boolean showYourUsername) {
       this.showYourUsername.setValue(showYourUsername);
+   }
+
+   public boolean isPopulateServerListOnStart() {
+      return this.populateServerListOnStart.getValue();
+   }
+
+   public void setPopulateServerListOnStart(boolean populateServerListOnStart) {
+      this.populateServerListOnStart.setValue(populateServerListOnStart);
    }
 
    public ColorInfo getMpTextColor() {
@@ -3956,6 +4341,14 @@ public final class Core {
 
    public void setShowFirstTimeWeatherTutorial(boolean showFirstTimeWeatherTutorial) {
       this.showFirstTimeWeatherTutorial = showFirstTimeWeatherTutorial;
+   }
+
+   public boolean getOptionDoVideoEffects() {
+      return this.optionDoVideoEffects.getValue();
+   }
+
+   public void setOptionDoVideoEffects(boolean b) {
+      this.optionDoVideoEffects.setValue(b);
    }
 
    public boolean getOptionDoWindSpriteEffects() {
@@ -4454,13 +4847,12 @@ public final class Core {
       }
 
       System.out.println(sb);
-      File file = new File(ZomboidFileSystem.instance.getCacheDir(), category + "ItemsNotSpawning.txt");
-      ZomboidFileSystem.instance.validatePrefix(file.getPath());
-
-      try (FileWriter fw = new FileWriter(file)) {
-         fw.write(sb.toString());
-      }
-
+      File file = new File(category + "ItemsNotSpawning.txt");
+      file.createNewFile();
+      FileWriter fw = new FileWriter(file);
+      fw.write(sb.toString());
+      fw.flush();
+      fw.close();
       return sb.toString();
    }
 
@@ -4617,28 +5009,6 @@ public final class Core {
    public static final class KeyBindingList extends ArrayList<Core.KeyBinding> {
    }
 
-   /** pzopt: B281, a key without modifier whose list has no other binding with different modifiers: no key state is needed. */
-   public boolean pzoptBr281p_invalidBindingShiftCtrl(KeyBinding b, int testKey) {
-      int kv = b.keyValue(), ak = b.altKey();
-      if (kv == 0 || kv >= 10000 || ak >= 10000 || b.shift() | b.ctrl() | b.alt() || kv == 42 || kv == 54 || kv == 29 || kv == 157 || kv == 56 || kv == 184) {
-         return this.pzoptStock_invalidBindingShiftCtrl(b, testKey);
-      }
-      Core.KeyBindingList list = this.keyBindingByKeyValue.get(kv);
-      if (list != null) {
-         for (int i = 0; i < list.size(); i++) {
-            Core.KeyBinding o = list.get(i);
-            if (o != b && o.shift() | o.ctrl() | o.alt()) {
-               return this.pzoptStock_invalidBindingShiftCtrl(b, testKey);
-            }
-         }
-      }
-      return false;
-   }
-
-   public boolean pzoptStock_invalidBindingShiftCtrl(KeyBinding b, int testKey) { // pzopt
-      throw new IllegalStateException();
-   }
-
    private static Matrix4f pzoptBr335Turn; // pzopt: B335, the constant part of every object's matrix; made and read on the render thread
 
    private static Matrix4f pzoptBr335Make() { // pzopt
@@ -4648,62 +5018,6 @@ public final class Core {
       m.rotate((float) (Math.PI / 6), 1.0F, 0.0F, 0.0F);
       m.rotate((float) (Math.PI * 3.0 / 4.0), 0.0F, 1.0F, 0.0F);
       return pzoptBr335Turn = m;
-   }
-
-   public void pzoptBr335_DoPushIsoStuff(float ox, float oy, float oz, float useangle, boolean vehicle) {
-      float cx = getInstance().floatParamMap.get(0);
-      float cy = getInstance().floatParamMap.get(1);
-      float cz = getInstance().floatParamMap.get(2);
-      double x = cx;
-      double y = cy;
-      double z = cz;
-      SpriteRenderState renderState = SpriteRenderer.instance.getRenderingState();
-      int playerIndex = renderState.playerIndex;
-      PlayerCamera cam = renderState.playerCamera[playerIndex];
-      float rcx = cam.rightClickX;
-      float rcy = cam.rightClickY;
-      float tox = cam.getTOffX();
-      float toy = cam.getTOffY();
-      float defx = cam.deferedX;
-      float defy = cam.deferedY;
-      x -= cam.XToIso(-tox - rcx, -toy - rcy, 0.0F);
-      y -= cam.YToIso(-tox - rcx, -toy - rcy, 0.0F);
-      x += defx;
-      y += defy;
-      double screenWidth = cam.offscreenWidth / 1920.0F;
-      double screenHeight = cam.offscreenHeight / 1920.0F;
-      Matrix4f projection = this.projectionMatrixStack.alloc();
-      projection.setOrtho(-((float)screenWidth) / 2.0F, (float)screenWidth / 2.0F, -((float)screenHeight) / 2.0F, (float)screenHeight / 2.0F, -10.0F, 10.0F);
-      this.projectionMatrixStack.push(projection);
-      Matrix4f modelview = this.modelViewMatrixStack.alloc();
-      modelview.set(pzoptBr335Turn == null ? pzoptBr335Make() : pzoptBr335Turn); // pzopt: scale and both turns are the same every time
-      double difX = ox - x;
-      double difY = oy - y;
-      modelview.translate(-((float)difX), (float)(oz - z) * 2.44949F, -((float)difY));
-      if (vehicle) { // pzopt: asked once
-         modelview.scale(-1.0F, 1.0F, 1.0F);
-         modelview.rotate(useangle + (float) Math.PI, 0.0F, 1.0F, 0.0F);
-      } else {
-         modelview.scale(-1.5F, 1.5F, 1.5F);
-         modelview.rotate(useangle + (float) Math.PI, 0.0F, 1.0F, 0.0F);
-         modelview.translate(0.0F, -0.48F, 0.0F);
-      }
-
-      this.modelViewMatrixStack.push(modelview);
-      GL11.glDepthRange(-10.0, 10.0);
-   }
-
-   public void pzoptBr335c_DoPushIsoStuff(float ox, float oy, float oz, float useangle, boolean vehicle) { // pzopt: check, our two matrices against the game's
-      this.pzoptBr335_DoPushIsoStuff(ox, oy, oz, useangle, vehicle);
-      Matrix4f p = new Matrix4f(this.projectionMatrixStack.peek()), m = new Matrix4f(this.modelViewMatrixStack.peek());
-      this.projectionMatrixStack.pop();
-      this.modelViewMatrixStack.pop();
-      this.pzoptStock_DoPushIsoStuff(ox, oy, oz, useangle, vehicle);
-      pzopt.Br.check(335, p.equals(this.projectionMatrixStack.peek()) && m.equals(this.modelViewMatrixStack.peek()), true);
-   }
-
-   public void pzoptStock_DoPushIsoStuff(float ox, float oy, float oz, float useangle, boolean vehicle) { // pzopt
-      throw new IllegalStateException();
    }
 
 }

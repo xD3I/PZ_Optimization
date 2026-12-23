@@ -103,6 +103,11 @@ fi
 
 APPID=108600
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# --game-home <dir> (first argument; backport runs, 2026-12-23): another game build with its own user folder: <dir>/projectzomboid, <dir>/Zomboid,
+# started by <dir>/game.sh. Through the queue's remote jobs too, whose environment names the installed game.
+if [[ "${1:-}" == --game-home ]]; then
+  gh="${2/#\~/$HOME}"; export PZ_DIR="$gh/projectzomboid" ZOMBOID="$gh/Zomboid" NATIVE_ZOMBOID="$gh/Zomboid" GAME_WRAPPER="$gh/game.sh"; shift 2
+fi
 source "$REPO/scripts/pz-env.sh"   # PZ_DIR, ZOMBOID, PZ_LAYOUT, PZ_DIR_JVM
 LAYOUT="$PZ_LAYOUT"
 if [[ "$LAYOUT" == native ]]; then GAME_WRAPPER="${GAME_WRAPPER:-$PZ_DIR/../projectzomboid.sh}"; else GAME_WRAPPER="${GAME_WRAPPER:-$PZ_DIR/ProjectZomboid64.exe}"; fi

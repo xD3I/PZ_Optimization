@@ -1,8 +1,6 @@
 package zombie.iso.areas;
 
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.Set;
 import zombie.UsedFromLua;
 import zombie.characters.Position3D;
 import zombie.characters.animals.IsoAnimal;
@@ -41,7 +39,7 @@ public final class DesignationZoneAnimal extends DesignationZone {
    public static final float ZONE_SELECTED_COLOR_G = 0.8F;
    @UsedFromLua
    public static final float ZONE_SELECTED_COLOR_B = 0.9F;
-   private final Set<IsoAnimal> animals = new HashSet<>();
+   private final ArrayList<IsoAnimal> animals = new ArrayList<>();
    private final ArrayList<IsoDeadBody> corpses = new ArrayList<>();
    public final ArrayList<IsoFeedingTrough> troughs = new ArrayList<>();
    public final ArrayList<IsoHutch> hutchs = new ArrayList<>();
@@ -171,6 +169,9 @@ public final class DesignationZoneAnimal extends DesignationZone {
       return result;
    }
 
+   public void createSurroundingFence() {
+   }
+
    public static boolean isItemFood(IsoWorldInventoryObject item) {
       InventoryItem checkItem = item.getItem();
       if (checkItem instanceof Food) {
@@ -227,7 +228,8 @@ public final class DesignationZoneAnimal extends DesignationZone {
          if (IsoWorld.instance.currentCell == null) {
             lastUpdate = 0L;
          } else {
-            for (IsoAnimal animal : this.getAnimalsInZone()) {
+            for (int i = this.animals.size() - 1; i >= 0; i--) {
+               IsoAnimal animal = this.animals.get(i);
                animal.setDZone(null);
             }
 
@@ -321,13 +323,12 @@ public final class DesignationZoneAnimal extends DesignationZone {
    }
 
    private void reAttachAnimal() {
-      Set<IsoAnimal> isoAnimals = this.getAnimalsInZone();
       if (!this.troughs.isEmpty()) {
          for (int i = 0; i < this.troughs.size(); i++) {
             this.troughs.get(i).linkedAnimals.clear();
 
-            for (IsoAnimal animal : isoAnimals) {
-               this.troughs.get(i).addLinkedAnimal(animal);
+            for (int j = 0; j < this.animals.size(); j++) {
+               this.troughs.get(i).addLinkedAnimal(this.animals.get(j));
             }
          }
       }
@@ -336,8 +337,8 @@ public final class DesignationZoneAnimal extends DesignationZone {
          for (int i = 0; i < this.hutchs.size(); i++) {
             this.hutchs.get(i).animalOutside.clear();
 
-            for (IsoAnimal animal : isoAnimals) {
-               this.hutchs.get(i).animalOutside.add(animal);
+            for (int j = 0; j < this.animals.size(); j++) {
+               this.hutchs.get(i).animalOutside.add(this.animals.get(j));
             }
          }
       }
@@ -346,17 +347,18 @@ public final class DesignationZoneAnimal extends DesignationZone {
    @Override
    public void doMeta(int hours) {
       this.check();
-      Set<IsoAnimal> isoAnimals = this.getAnimalsInZone();
 
-      for (IsoAnimal animal : isoAnimals) {
+      for (int i = 0; i < this.animals.size(); i++) {
+         IsoAnimal animal = this.animals.get(i);
          if (!animal.isBaby()) {
-            animal.updateStatsAway(hours);
+            this.animals.get(i).updateStatsAway(hours);
          }
       }
 
-      for (IsoAnimal animal : isoAnimals) {
+      for (int i = 0; i < this.animals.size(); i++) {
+         IsoAnimal animal = this.animals.get(i);
          if (animal.isBaby()) {
-            animal.updateStatsAway(hours);
+            this.animals.get(i).updateStatsAway(hours);
          }
       }
 
@@ -364,7 +366,8 @@ public final class DesignationZoneAnimal extends DesignationZone {
          this.hutchs.get(i).doMeta(hours);
       }
 
-      for (IsoAnimal animal : isoAnimals) {
+      for (int i = 0; i < this.animals.size(); i++) {
+         IsoAnimal animal = this.animals.get(i);
          animal.forceWanderNow();
       }
    }
@@ -435,7 +438,9 @@ public final class DesignationZoneAnimal extends DesignationZone {
    }
 
    public void addAnimal(IsoAnimal animal) {
-      this.animals.add(animal);
+      if (!this.animals.contains(animal)) {
+         this.animals.add(animal);
+      }
    }
 
    public void removeAnimal(IsoAnimal animal) {
@@ -454,8 +459,8 @@ public final class DesignationZoneAnimal extends DesignationZone {
       }
    }
 
-   public Set<IsoAnimal> getAnimalsInZone() {
-      return new HashSet<>(this.animals);
+   public ArrayList<IsoAnimal> getAnimals() {
+      return this.animals;
    }
 
    public ArrayList<IsoDeadBody> getCorpses() {
@@ -501,7 +506,8 @@ public final class DesignationZoneAnimal extends DesignationZone {
       for (int i = 0; i < connectedZones.size(); i++) {
          DesignationZoneAnimal connectedZone = connectedZones.get(i);
 
-         for (IsoAnimal animal : connectedZone.getAnimalsInZone()) {
+         for (int j = 0; j < connectedZone.animals.size(); j++) {
+            IsoAnimal animal = connectedZone.animals.get(j);
             if (!animal.isOnHook() && !result.contains(animal)) {
                result.add(animal);
             }

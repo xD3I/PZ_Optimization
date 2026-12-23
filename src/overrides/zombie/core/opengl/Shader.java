@@ -75,12 +75,15 @@ public class Shader implements IShaderProgramListener {
    }
 
    public void startMainThread(TextureDraw texd, int playerIndex) {
+      int n = 0;
    }
 
    public void startRenderThread(TextureDraw tex) {
+      int n = 0;
    }
 
    public void postRender(TextureDraw texd) {
+      int n = 0;
    }
 
    public boolean isCompiled() {

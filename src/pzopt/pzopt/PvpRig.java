@@ -66,9 +66,8 @@ final class PvpRig {
       if (p.isGodMod() || p.isInvisible()) {
          for (CheatType c : new CheatType[] {CheatType.GOD_MODE, CheatType.INVISIBLE}) {
             p.getCheats().set(c, false);
-            p.setExtraInfoFlag(c, false);
          }
-         zombie.network.packets.INetworkPacket.send(zombie.network.PacketTypes.PacketType.Cheats, p);
+         zombie.network.GameClient.sendPlayerExtraInfo(p);
          Log.info("harness: pvp: god mode and invisibility off: " + !p.isGodMod() + " " + !p.isInvisible());
       }
       IsoPlayer q = other(p);

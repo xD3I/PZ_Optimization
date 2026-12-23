@@ -313,7 +313,7 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
    }
 
    public void addRandomAmbient(boolean force) {
-      if (!Core.getInstance().isTutorial()) {
+      if (!Core.gameMode.equals("LastStand") && !Core.gameMode.equals("Tutorial")) {
          ArrayList<IsoPlayer> players = new ArrayList<>();
 
          for (int i = 0; i < IsoPlayer.numPlayers; i++) {
@@ -470,16 +470,12 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
    }
 
    public void doAlarm(RoomDef room) {
-      this.doAlarm(room, false);
-   }
-
-   public void doAlarm(RoomDef room, boolean forced) {
-      if (room != null && room.building != null && (room.building.alarmed || forced)) {
+      if (room != null && room.building != null && room.building.alarmed) {
          DebugType.Sound.debugln("Elec shutoff = " + SandboxOptions.getInstance().getElecShutModifier());
          DebugType.Sound.debugln("alarm decay = " + room.building.alarmDecay);
          DebugType.Sound.debugln("nights survived = %.2f", new Object[]{GameTime.getInstance().getWorldAgeDaysSinceBegin()});
          IsoGridSquare sq = IsoWorld.instance.currentCell.getGridSquare(room.x, room.y, 0);
-         if (sq != null && (forced || sq.hasGridPower(room.building.alarmDecay))) {
+         if (sq != null && sq.hasGridPower(room.building.alarmDecay)) {
             this.alarmList.add(pzopt.HouseAlarm.create(room.x + room.getW() / 2, room.y + room.getH() / 2)); // pzopt: bugfix 409, an alarm with its own sound
          }
 
@@ -623,8 +619,6 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
             }
             this.pzoptPowerOff = this.electricityShutOffEvent == 0L ? 2.65F : 10.0F; // pzopt: bugfix 417, without the event after the server's 2.65 s, with it only if its time mark never comes
          }
-
-         LuaEventManager.triggerEvent("OnElectricityChanged");
       }
       if (pzopt.BugFixes.POWER_OFF && this.pzoptPowerOff >= 0.0F) { // pzopt: bugfix 417
          this.pzoptPowerOff -= GameTime.getInstance().getRealworldSecondsSinceLastUpdate(); // pzopt: bugfix 417
@@ -662,7 +656,7 @@ public final class AmbientStreamManager extends BaseAmbientStreamManager {
                      IsoGridSquare square = IsoWorld.instance.currentCell.getGridSquare(x, y, z);
                      if (square != null) {
                         for (int j = 0; j < square.getObjects().size(); j++) {
-                           IsoObject obj = square.getObjects().get(j);
+                           IsoObject obj = (IsoObject)square.getObjects().get(j);
                            obj.checkHaveElectricity();
                            pzoptVisited++; // pzopt
                         }

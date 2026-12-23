@@ -118,9 +118,6 @@ public final class VehicleManager {
                   vehicle.clearPassenger(i);
                   if (player.getVehicle() == vehicle) {
                      player.setVehicle(null);
-                     if (!IsoPlayer.isLocalPlayer(player)) {
-                        GameClient.receivePlayerTimeout(player.getOnlineID());
-                     }
                   }
                }
             }

@@ -69,11 +69,6 @@ public final class PathFindState extends State {
             }
 
             owner.set(TICK_COUNT, pzopt.AllocAb.boxing() ? pzopt.Boxes.ofLong(tickCount + 1L) : Long.valueOf(tickCount + 1L)); // pzopt: allocBoxing (mc-alloc) -- the same tick count from a shared box table instead of a new Long per update
-            if (isoZombie.isUseless()) {
-               return;
-            }
-
-            isoZombie.getNetworkCharacterAI().mindSync.zombieIdleUpdate();
          }
       }
    }
@@ -106,41 +101,5 @@ public final class PathFindState extends State {
    public boolean isMoving(IsoGameCharacter owner) {
       return owner.isMoving();
    }
-
-   /** pzopt: B555, the tick counter stops at 3 (it is only compared with 2). */
-   public void pzoptBr555_execute(IsoGameCharacter owner) {
-      BehaviorResult result = owner.getPathFindBehavior2().update(); // pzopt
-      if (result == BehaviorResult.Failed) { // pzopt
-         owner.setPathFindIndex(-1); // pzopt
-         owner.setVariable("bPathfind", false); // pzopt
-         owner.setVariable("bMoving", false); // pzopt
-      } else if (result == BehaviorResult.Succeeded) { // pzopt
-         int tx = PZMath.fastfloor(owner.getPathFindBehavior2().getTargetX()); // pzopt
-         int ty = PZMath.fastfloor(owner.getPathFindBehavior2().getTargetY()); // pzopt
-         IsoChunk chunk = GameServer.server ? ServerMap.instance.getChunk(tx / 8, ty / 8) : IsoWorld.instance.currentCell.getChunkForGridSquare(tx, ty, 0); // pzopt
-         if (chunk == null) { // pzopt
-            owner.setVariable("bPathfind", false); // pzopt
-            owner.setVariable("bMoving", true); // pzopt
-         } else { // pzopt
-            owner.setVariable("bPathfind", false); // pzopt
-            owner.setVariable("bMoving", false); // pzopt
-            owner.setPath2(null); // pzopt
-         } // pzopt
-      } else { // pzopt
-         if (owner instanceof IsoZombie isoZombie) { // pzopt
-            long tickCount = owner.get(TICK_COUNT); // pzopt
-            if (tickCount == 2L) { // pzopt
-               isoZombie.parameterZombieState.setState(zombie.audio.parameters.ParameterZombieState.State.Idle); // pzopt
-            } // pzopt
-
-            if (tickCount <= 2L) owner.set(TICK_COUNT, pzopt.AllocAb.boxing() ? pzopt.Boxes.ofLong(tickCount + 1L) : Long.valueOf(tickCount + 1L)); // pzopt: allocBoxing (mc-alloc) -- the same tick count from a shared box table instead of a new Long per update
-            if (isoZombie.isUseless()) { // pzopt
-               return; // pzopt
-            } // pzopt
-
-            isoZombie.getNetworkCharacterAI().mindSync.zombieIdleUpdate(); // pzopt
-         } // pzopt
-      } // pzopt
-   } // pzopt
 
 }

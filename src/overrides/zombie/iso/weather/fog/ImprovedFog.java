@@ -405,6 +405,7 @@ public class ImprovedFog {
          float topLeftY = IsoUtils.YToIso(0.0F, 0.0F, zLayer);
          float bottomRightX = IsoUtils.XToIso(x2, y2, zLayer);
          float bottomRightY = IsoUtils.YToIso(x2, y2, zLayer);
+         float bottomLeftY = IsoUtils.YToIso(0.0F, y2, zLayer);
          minY = PZMath.fastfloor(topLeftY);
          maxY = PZMath.fastfloor(bottomRightY);
          minX = PZMath.fastfloor(topLeftX);
@@ -749,12 +750,13 @@ public class ImprovedFog {
          float sx = IsoUtils.XToScreenExact(f.startX, f.startY, f.z, 0);
          float sy = IsoUtils.YToScreenExact(f.startX, f.startY, f.z, 0);
          float ex = IsoUtils.XToScreenExact(f.endX, f.endY, f.z, 0);
-         sx -= 64.0F;
-         sy -= 160.0F;
-         ex += 64.0F;
-         float height = 192.0F;
+         float ey = IsoUtils.YToScreenExact(f.endX, f.endY, f.z, 0);
+         sx -= 32.0F * Core.tileScale;
+         sy -= 80.0F * Core.tileScale;
+         ex += 32.0F * Core.tileScale;
+         float height = 96.0F * Core.tileScale;
          float segmentTileWidth = 6.0F;
-         float widthTiles = (ex - sx) / 128.0F;
+         float widthTiles = (ex - sx) / (64.0F * Core.tileScale);
          float offset = f.startX % 6.0F;
          float uvOffset = offset / 6.0F;
          float uvWidth = widthTiles / 6.0F;
@@ -766,120 +768,133 @@ public class ImprovedFog {
          IndieGL.glBlendFunc(770, 771);
          if (FogShader.instance.StartShader()) {
             FogShader.instance.setScreenInfo(screenWidth, screenHeight, zoom, zLayer > 0 ? secondLayerAlpha : 1.0F);
-            FogShader.instance.setTextureInfo(drawDebugColors ? 1.0F : 0.0F, octaves, alpha, 2.0F);
-            FogShader.instance.setRectangleInfo((int)sx, (int)sy, (int)(ex - sx), 192.0F);
+            FogShader.instance.setTextureInfo(drawDebugColors ? 1.0F : 0.0F, octaves, alpha, Core.tileScale);
+            FogShader.instance.setRectangleInfo((int)sx, (int)sy, (int)(ex - sx), (int)height);
             FogShader.instance.setWorldOffset(worldOffsetX, worldOffsetY, rightClickOffX, rightClickOffY);
             FogShader.instance.setScalingInfo(scalingX, scalingY, zLayer, highQuality ? 0.0F : 1.0F);
             FogShader.instance.setColorInfo(colorR, colorG, colorB, 1.0F);
             FogShader.instance.setParamInfo(topAlphaHeight, bottomAlphaHeight, alphaCircleAlpha, alphaCircleRad);
             FogShader.instance.setCameraInfo(cameraOffscreenLeft, cameraOffscreenTop, cameraZoom, offsets[Math.abs(row) % offsets.length]);
-            IndieGL.glDepthMask(false);
-            IndieGL.enableDepthTest();
-            IndieGL.glDepthFunc(513);
-            float x = fogRectangle.startX + (fogRectangle.endX - fogRectangle.startX) / 2.0F;
-            float y = fogRectangle.startY + (fogRectangle.endY - fogRectangle.startY) / 2.0F;
-            int z = fogRectangle.z;
-            float xm = PZMath.coordmodulof(x, 8) + 0.5F;
-            float ym = PZMath.coordmodulof(y, 8) + 0.5F;
-            float farDepthZ = IsoSprite.calculateDepth(xm - 1.0F, ym - 1.0F, z);
-            float frontDepthZ = IsoSprite.calculateDepth(xm, ym, z);
-            float farDepthZ2 = IsoSprite.calculateDepth(xm - 1.0F, ym - 1.0F, z + 1);
-            float frontDepthZ2 = IsoSprite.calculateDepth(xm, ym, z + 1);
-            float calcDepthZ = farDepthZ - frontDepthZ + frontDepthZ;
-            float calcDepthZ2 = farDepthZ2 - frontDepthZ2 + frontDepthZ2;
-            float calcDepth = calcDepthZ2 - calcDepthZ + calcDepthZ;
-            calcDepth += IsoDepthHelper.getChunkDepthData(
-                  PZMath.fastfloor(IsoPlayer.getInstance().getX() / 8.0F),
-                  PZMath.fastfloor(IsoPlayer.getInstance().getY() / 8.0F),
-                  PZMath.fastfloor(x / 8.0F),
-                  PZMath.fastfloor(y / 8.0F),
-                  PZMath.fastfloor(z)
-               )
-               .depthStart;
-            FogShader.instance.setTargetDepth(calcDepth);
+            if (PerformanceSettings.fboRenderChunk) {
+               IndieGL.glDepthMask(false);
+               IndieGL.enableDepthTest();
+               IndieGL.glDepthFunc(513);
+               float x = fogRectangle.startX + (fogRectangle.endX - fogRectangle.startX) / 2.0F;
+               float y = fogRectangle.startY + (fogRectangle.endY - fogRectangle.startY) / 2.0F;
+               int z = fogRectangle.z;
+               float xm = PZMath.coordmodulof(x, 8) + 0.5F;
+               float ym = PZMath.coordmodulof(y, 8) + 0.5F;
+               float farDepthZ = IsoSprite.calculateDepth(xm - 1.0F, ym - 1.0F, z);
+               float frontDepthZ = IsoSprite.calculateDepth(xm, ym, z);
+               float farDepthZ2 = IsoSprite.calculateDepth(xm - 1.0F, ym - 1.0F, z + 1);
+               float frontDepthZ2 = IsoSprite.calculateDepth(xm, ym, z + 1);
+               float calcDepthZ = farDepthZ - frontDepthZ + frontDepthZ;
+               float calcDepthZ2 = farDepthZ2 - frontDepthZ2 + frontDepthZ2;
+               float calcDepth = calcDepthZ2 - calcDepthZ + calcDepthZ;
+               calcDepth += IsoDepthHelper.getChunkDepthData(
+                     PZMath.fastfloor(IsoPlayer.getInstance().getX() / 8.0F),
+                     PZMath.fastfloor(IsoPlayer.getInstance().getY() / 8.0F),
+                     PZMath.fastfloor(x / 8.0F),
+                     PZMath.fastfloor(y / 8.0F),
+                     PZMath.fastfloor(z)
+                  )
+                  .depthStart;
+               FogShader.instance.setTargetDepth(calcDepth);
+            }
+
             SpriteRenderer.instance
-               .render(noiseTexture, (int)sx, (int)sy, (int)(ex - sx), 192.0F, 1.0F, 1.0F, 1.0F, alpha, u0, 0.0F, u1, 0.0F, u1, 1.0F, u0, 1.0F);
+               .render(noiseTexture, (int)sx, (int)sy, (int)(ex - sx), (int)height, 1.0F, 1.0F, 1.0F, alpha, u0, 0.0F, u1, 0.0F, u1, 1.0F, u0, 1.0F);
             IndieGL.EndShader();
          }
       }
    }
 
    private static void renderFogSegment() {
-      int row = fogRectangle.startX + fogRectangle.startY;
-      int row2 = fogRectangle.endX + fogRectangle.endY;
-      if (Core.debug && row != row2) {
-         DebugLog.log("ROWS NOT EQUAL");
-      }
+      if (!PerformanceSettings.fboRenderChunk) {
+         renderFogSegmentOld();
+      } else {
+         int row = fogRectangle.startX + fogRectangle.startY;
+         int row2 = fogRectangle.endX + fogRectangle.endY;
+         if (Core.debug && row != row2) {
+            DebugLog.log("ROWS NOT EQUAL");
+         }
 
-      if (renderOnlyOneRow) {
-         if (row != playerRow) {
+         if (renderOnlyOneRow) {
+            if (row != playerRow) {
+               return;
+            }
+         } else if (row % renderEveryXRow != 0) {
             return;
          }
-      } else if (row % renderEveryXRow != 0) {
-         return;
-      }
 
-      if (!Core.debug || renderXRowsFromCenter < 1 || row >= playerRow - renderXRowsFromCenter && row <= playerRow + renderXRowsFromCenter) {
-         ImprovedFog.FogRectangle f = fogRectangle;
-         float sx = IsoUtils.XToScreenExact(f.startX, f.startY, f.z, 0);
-         float sy = IsoUtils.YToScreenExact(f.startX, f.startY, f.z, 0);
-         float ex = IsoUtils.XToScreenExact(f.endX, f.endY, f.z, 0);
-         float ey = IsoUtils.YToScreenExact(f.endX, f.endY, f.z, 0);
-         sx -= 64.0F;
-         sy -= 160.0F;
-         ex += 64.0F;
-         float height = 192.0F;
-         float segmentTileWidth = 6.0F;
-         float widthTiles = (ex - sx) / 128.0F;
-         float offset = f.startX % 6.0F;
-         float uvOffset = offset / 6.0F;
-         float uvWidth = widthTiles / 6.0F;
-         float u0 = uvOffset;
-         float v0 = 0.0F;
-         float u1 = uvWidth + uvOffset;
-         float v1 = 1.0F;
-         int z = fogRectangle.z;
-         float x = IsoUtils.XToIso(sx + (ex - sx) / 2.0F, sy + (ey - sy) / 2.0F, z);
-         float y = IsoUtils.YToIso(sx + (ex - sx) / 2.0F, sy + (ey - sy) / 2.0F, z);
-         float xm = x + 1.5F;
-         float ym = y + 1.5F;
-         float farDepthZ = IsoDepthHelper.getSquareDepthData(
-               PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), xm - 1.0F, ym - 1.0F, z
-            )
-            .depthStart;
-         float frontDepthZ = IsoDepthHelper.getSquareDepthData(
-               PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), xm, ym, z
-            )
-            .depthStart;
-         float farDepthZ2 = IsoDepthHelper.getSquareDepthData(
-               PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), xm - 1.0F, ym - 1.0F, z + 1
-            )
-            .depthStart;
-         float frontDepthZ2 = IsoDepthHelper.getSquareDepthData(
-               PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), xm, ym, z + 1
-            )
-            .depthStart;
-         float calcDepthZ = farDepthZ - frontDepthZ + frontDepthZ;
-         float calcDepthZ2 = farDepthZ2 - frontDepthZ2 + frontDepthZ2;
-         float calcDepth = calcDepthZ2 - calcDepthZ + calcDepthZ;
-         float depthBottom = calcDepth;
-         float depthTop = depthBottom - (ey - sy) / 96.0F * 0.0028867084F * 0.6F;
-         ImprovedFogDrawer drawer = getDrawer();
-         drawer.addRectangle(
-            sx,
-            sy,
-            ex,
-            sy + 192.0F,
-            u0,
-            0.0F,
-            u1,
-            1.0F,
-            offsets[Math.abs(row) % offsets.length],
-            depthBottom,
-            depthTop,
-            zLayer > 0 ? secondLayerAlpha : 1.0F,
-            zLayer
-         );
+         if (!Core.debug || renderXRowsFromCenter < 1 || row >= playerRow - renderXRowsFromCenter && row <= playerRow + renderXRowsFromCenter) {
+            float alpha = baseAlpha;
+            ImprovedFog.FogRectangle f = fogRectangle;
+            float sx = IsoUtils.XToScreenExact(f.startX, f.startY, f.z, 0);
+            float sy = IsoUtils.YToScreenExact(f.startX, f.startY, f.z, 0);
+            float ex = IsoUtils.XToScreenExact(f.endX, f.endY, f.z, 0);
+            float ey = IsoUtils.YToScreenExact(f.endX, f.endY, f.z, 0);
+            sx -= 32.0F * Core.tileScale;
+            sy -= 80.0F * Core.tileScale;
+            ex += 32.0F * Core.tileScale;
+            float height = 96.0F * Core.tileScale;
+            float segmentTileWidth = 6.0F;
+            float widthTiles = (ex - sx) / (64.0F * Core.tileScale);
+            float offset = f.startX % 6.0F;
+            float uvOffset = offset / 6.0F;
+            float uvWidth = widthTiles / 6.0F;
+            float u0 = uvOffset;
+            float v0 = 0.0F;
+            float u1 = uvWidth + uvOffset;
+            float v1 = 1.0F;
+            float depthBottom = 0.0F;
+            float depthTop = 0.0F;
+            if (PerformanceSettings.fboRenderChunk) {
+               int z = fogRectangle.z;
+               float x = IsoUtils.XToIso(sx + (ex - sx) / 2.0F, sy + (ey - sy) / 2.0F, z);
+               float y = IsoUtils.YToIso(sx + (ex - sx) / 2.0F, sy + (ey - sy) / 2.0F, z);
+               float xm = x + 1.5F;
+               float ym = y + 1.5F;
+               float farDepthZ = IsoDepthHelper.getSquareDepthData(
+                     PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), xm - 1.0F, ym - 1.0F, z
+                  )
+                  .depthStart;
+               float frontDepthZ = IsoDepthHelper.getSquareDepthData(
+                     PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), xm, ym, z
+                  )
+                  .depthStart;
+               float farDepthZ2 = IsoDepthHelper.getSquareDepthData(
+                     PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), xm - 1.0F, ym - 1.0F, z + 1
+                  )
+                  .depthStart;
+               float frontDepthZ2 = IsoDepthHelper.getSquareDepthData(
+                     PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), xm, ym, z + 1
+                  )
+                  .depthStart;
+               float calcDepthZ = farDepthZ - frontDepthZ + frontDepthZ;
+               float calcDepthZ2 = farDepthZ2 - frontDepthZ2 + frontDepthZ2;
+               float calcDepth = calcDepthZ2 - calcDepthZ + calcDepthZ;
+               depthBottom = calcDepth;
+               depthTop = depthBottom - (ey - sy) / 96.0F * 0.0028867084F * 0.6F;
+            }
+
+            ImprovedFogDrawer drawer = getDrawer();
+            drawer.addRectangle(
+               sx,
+               sy,
+               ex,
+               sy + height,
+               u0,
+               0.0F,
+               u1,
+               1.0F,
+               offsets[Math.abs(row) % offsets.length],
+               depthBottom,
+               depthTop,
+               zLayer > 0 ? secondLayerAlpha : 1.0F,
+               zLayer
+            );
+         }
       }
    }
 
@@ -944,7 +959,7 @@ public class ImprovedFog {
       drawer.textureInfo1 = drawDebugColors ? 1.0F : 0.0F;
       drawer.textureInfo2 = octaves;
       drawer.textureInfo3 = baseAlpha;
-      drawer.textureInfo4 = 2.0F;
+      drawer.textureInfo4 = Core.tileScale;
       drawer.worldOffset1 = worldOffsetX;
       drawer.worldOffset2 = worldOffsetY;
       drawer.worldOffset3 = rightClickOffX;

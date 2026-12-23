@@ -810,21 +810,18 @@ public final class LuaJit {
       if (ex.mods.length == 0 && ex.paths.length == 0) {
          return false;
       }
-      se.krka.kahlua.vm.ChunkOrigin o = p.origin;
-      if (o == null) {
+      String f = p.filename != null ? p.filename : p.file;
+      if (f == null) {
          return false;
       }
-      String mod = o.modId();
+      String origin = ex.mods.length == 0 ? "" : LuaOrigin.of(p.filename);
+      String mod = origin.startsWith("mod:") ? origin.substring(4) : null;
       if (mod != null) {
          for (String m : ex.mods) {
             if (m.equals(mod)) {
                return true;
             }
          }
-      }
-      String f = o.filename() != null ? o.filename() : o.file();
-      if (f == null) {
-         return false;
       }
       f = f.replace('\\', '/');
       for (String s : ex.paths) {

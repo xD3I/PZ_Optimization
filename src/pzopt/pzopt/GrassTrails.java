@@ -422,7 +422,7 @@ public final class GrassTrails extends TextureDraw.GenericDrawer {
             r |= overlayBits(si == null ? null : si.parentSprite);
          }
       }
-      java.util.List<IsoObject> objs = sq.getObjects(); // 42.22: a List (PZArrayList is gone)
+      java.util.List<IsoObject> objs = sq.getObjects(); // a PZArrayList: by index only
       for (int i = 0, n = sq.getObjects().size(); i < n; i++) {
          IsoObject o = objs.get(i);
          if (o != null && o != floor) {

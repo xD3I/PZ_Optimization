@@ -11,7 +11,7 @@ import java.nio.file.Path;
  */
 public class SpriteFilterTest {
    public static void main(String[] args) throws Exception {
-      File jar = new File(zombie.core.Core.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+      File jar = new File(zombie.core.Color.class.getProtectionDomain().getCodeSource().getLocation().toURI());
       Path shaders = jar.toPath().getParent().resolve("media/shaders");
       String[] programs = {"chunkShader.frag", "tileWithDepth.frag", "opaqueWithDepth.frag"};
       boolean glslang = onPath("glslangValidator");

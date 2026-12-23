@@ -361,26 +361,4 @@ public final class GameProfiler {
       }
    }
 
-   /** pzopt: B356 (conditions pass), no thread has run the profiler: one test, no thread look-up (devWorldCensus off, a constant). */
-   private GameProfiler.ProfileArea pzoptBr356p_profile(String key) { // pzopt
-      return pzoptAnyRunning || pzopt.WorldCensus.ON ? this.pzoptStock_profile(key) : null; // pzopt
-   } // pzopt
-
-   private GameProfiler.ProfileArea pzoptStock_profile(String key) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   private static boolean pzoptBr356p_isRunning() { // pzopt
-      return pzoptAnyRunning && getInstance().isRunning; // pzopt
-   } // pzopt
-
-   private static boolean pzoptBr356p_isValidThread() { // pzopt
-      Thread t = Thread.currentThread(); // pzopt
-      return t == pzoptValidA || t == pzoptValidB || pzoptStock_isValidThread(); // pzopt
-   } // pzopt
-
-   private static boolean pzoptStock_isValidThread() { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
 }

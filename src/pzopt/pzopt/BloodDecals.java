@@ -1153,7 +1153,7 @@ public final class BloodDecals {
                return FOOT_UNSAFE;
             }
             boolean plants = false, other = false;
-            java.util.List<zombie.iso.IsoObject> objects = sq.getObjects();
+            zombie.util.list.PZArrayList<zombie.iso.IsoObject> objects = sq.getObjects();
             for (int i = 0; i < objects.size(); i++) {
                zombie.iso.IsoObject o = objects.get(i);
                zombie.iso.sprite.IsoSprite sp = o.sprite;

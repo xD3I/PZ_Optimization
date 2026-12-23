@@ -162,8 +162,8 @@ public final class FBORenderChunkManager {
       this.renderChunk = renderLevels.getOrCreateFBOForLevel(level, cameraZoom);
       int textureWidth = this.renderChunk.w;
       this.xoff = (float)textureWidth / 2.0f;
-      this.yoff = (this.renderChunk.getTopLevel() - this.renderChunk.getMinLevel() + 1) * 192;
-      this.yoff += (float)(this.renderChunk.getMinLevel() * 192);
+      this.yoff = (this.renderChunk.getTopLevel() - this.renderChunk.getMinLevel() + 1) * FBORenderChunk.PIXELS_PER_LEVEL;
+      this.yoff += (float)(this.renderChunk.getMinLevel() * FBORenderChunk.PIXELS_PER_LEVEL);
       this.yoff += (float)FBORenderLevels.extraHeightForJumboTrees(this.renderChunk.getMinLevel(), this.renderChunk.getTopLevel());
       if (renderLevels.isDirty(level, cameraZoom)) {
          if (level == this.renderChunk.getMinLevel()) {
@@ -221,7 +221,7 @@ public final class FBORenderChunkManager {
       ArrayList<FBORenderChunk> st = this.sizeChunkStore.get(h);
       boolean isNew = false;
       if (st != null && !st.isEmpty()) {
-         rc = st.removeLast();
+         rc = st.remove(st.size() - 1);
       } else {
          rc = new FBORenderChunk();
          isNew = true;

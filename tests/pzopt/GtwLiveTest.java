@@ -11,6 +11,7 @@ import java.nio.file.Files;
  */
 public class GtwLiveTest {
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before 42.23 the random generators are empty until the game starts them
       File dir = Files.createTempDirectory("pzopt-gtwlive").toFile();
       System.setProperty("pzopt.userOptionsFile", new File(dir, "options.ini").getPath());
 

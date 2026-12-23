@@ -82,24 +82,4 @@ public final class KeyboardState {
       return this.keyEventQueue;
    }
 
-   public void pzoptBr557_poll() { // pzopt: B557, whether the debug viewport has the keys is asked once, not per key
-      if (!this.isCreated || this.keyDownStates == null) { // pzopt
-         this.pzoptStock_poll(); // pzopt
-         return; // pzopt
-      } // pzopt
-      this.wasPolled = true; // pzopt
-      boolean[] keys = this.keyDownStates; // pzopt
-      if (Core.isUseGameViewport() && !DebugContext.instance.focusedGameViewport) { // pzopt
-         java.util.Arrays.fill(keys, false); // pzopt
-      } else { // pzopt
-         for (int i = 0; i < keys.length; i++) { // pzopt
-            keys[i] = Keyboard.isKeyDown(i); // pzopt
-         } // pzopt
-      } // pzopt
-   } // pzopt
-
-   public void pzoptStock_poll() { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
 }

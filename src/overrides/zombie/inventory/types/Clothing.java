@@ -27,6 +27,7 @@ import zombie.core.textures.ColorInfo;
 import zombie.debug.DebugOptions;
 import zombie.inventory.InventoryItem;
 import zombie.inventory.InventoryItemFactory;
+import zombie.iso.IsoWorld;
 import zombie.iso.objects.IsoClothingDryer;
 import zombie.iso.objects.IsoClothingWasher;
 import zombie.iso.objects.IsoCombinationWasherDryer;
@@ -131,7 +132,7 @@ public class Clothing extends InventoryItem {
                LuaEventManager.triggerEvent("OnContainerUpdate");
             }
 
-            this.removeFromProcessItems();
+            IsoWorld.instance.currentCell.addToProcessItemsRemove(this);
          }
       }
    }

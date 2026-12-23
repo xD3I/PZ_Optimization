@@ -60,24 +60,6 @@ public class ChunkRenderShader extends Shader {
       return pzoptBr359Hooks; // pzopt
    } // pzopt
 
-   private void pzoptBr359_startRenderThread(TextureDraw texd) { // pzopt
-      if (pzopt.CompositeTiming.ON) { // pzopt
-         this.pzoptStock_startRenderThread(texd); // pzopt
-         return; // pzopt
-      } // pzopt
-      this.getProgram().setValue("DEPTH", texd.tex1, 1); // pzopt
-      GL13.glActiveTexture(33984); // pzopt
-      SpriteRenderer.ringBuffer.restoreBoundTextures = true; // pzopt
-      Texture.lastTextureID = 0; // pzopt
-      SpriteRenderer.ringBuffer.shaderChangedTexture1(); // pzopt
-      this.getProgram().setValue("chunkDepth", texd.chunkDepth); // pzopt
-      int hooks = pzoptBr359Mask(); // pzopt
-      if (hooks != 0) { // pzopt
-         this.pzoptBr359Run(texd, hooks); // pzopt
-      } // pzopt
-      pzopt.SpriteFilter.afterChunkStart(); // pzopt
-   } // pzopt
-
    private void pzoptBr359Run(TextureDraw texd, int hooks) { // pzopt
       if ((hooks & 1) != 0) { // pzopt
          pzopt.PixelLight.chunkDraw(this, texd); // pzopt
@@ -97,15 +79,6 @@ public class ChunkRenderShader extends Shader {
       if ((hooks & 32) != 0) { // pzopt
          pzopt.Sway.chunkDraw(this, texd); // pzopt
       } // pzopt
-   } // pzopt
-
-   private void pzoptBr359c_startRenderThread(TextureDraw texd) { // pzopt: check, the hooks as they stand at this draw
-      pzopt.Br.check(359, pzopt.BrHooks.chunkHooks(), pzoptBr359Mask()); // pzopt
-      this.pzoptStock_startRenderThread(texd); // pzopt
-   } // pzopt
-
-   private void pzoptStock_startRenderThread(TextureDraw texd) { // pzopt
-      throw new IllegalStateException(); // pzopt
    } // pzopt
 
 }

@@ -130,35 +130,5 @@ public class BooleanGrid implements Serializable, Cloneable {
       }
    }
 
-   /** pzopt: B599, the range asked once. */
-   public boolean pzoptBr599p_getValue(int x, int y) {
-      int at = x >> 5;
-      return (x | y) >= 0 && x < this.bitWidth && y < this.height && at < this.width && (this.value[at + y * this.width] & 1 << x) != 0;
-   }
-
-   /** pzopt: B599 */
-   public void pzoptBr599_setValue(int x, int y, boolean newValue) {
-      int at = x >> 5;
-      if ((x | y) >= 0 && x < this.bitWidth && y < this.height && at < this.width) {
-         at += y * this.width;
-         this.value[at] = newValue ? this.value[at] | 1 << x : this.value[at] & ~(1 << x);
-      }
-   }
-
-   public void pzoptBr599c_setValue(int x, int y, boolean newValue) { // pzopt: check, the word the game leaves is the one ours would write
-      int at = x >> 5;
-      boolean in = (x | y) >= 0 && x < this.bitWidth && y < this.height && at < this.width;
-      at += y * this.width;
-      int ours = in ? newValue ? this.value[at] | 1 << x : this.value[at] & ~(1 << x) : 0;
-      this.pzoptStock_setValue(x, y, newValue);
-      if (in) {
-         pzopt.Br.check(599, ours, this.value[at]);
-      }
-   }
-
-   public void pzoptStock_setValue(int x, int y, boolean newValue) { // pzopt
-      throw new IllegalStateException();
-   }
-
 }
 

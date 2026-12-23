@@ -25,7 +25,6 @@ import zombie.characters.IsoPlayer;
 import zombie.characters.IsoSurvivor;
 import zombie.characters.IsoZombie;
 import zombie.characters.Stats;
-import zombie.characters.Moodles.MoodleStat;
 import zombie.characters.animals.IsoAnimal;
 import zombie.core.Core;
 import zombie.core.SpriteRenderer;
@@ -126,7 +125,6 @@ public final class BodyDamage {
    public static final float InfectionLevelToZombify = 0.001F;
    private boolean wasDraggingCorpse;
    private boolean startedDraggingCorpse;
-   private final float panickedDiscomfortCap = (MoodleStat.UNCOMFORTABLE.getLowestThreshold() - 1.0F) / 100.0F;
 
    public BodyDamage(IsoGameCharacter parentCharacter) {
       this.bodyParts.add(new BodyPart(BodyPartType.Hand_L, parentCharacter));
@@ -147,7 +145,7 @@ public final class BodyDamage {
       this.bodyParts.add(new BodyPart(BodyPartType.Foot_L, parentCharacter));
       this.bodyParts.add(new BodyPart(BodyPartType.Foot_R, parentCharacter));
 
-      for (BodyPart var3 : this.bodyParts) {
+      for (BodyPart part : this.bodyParts) {
          this.bodyPartsLastState.add(new BodyPartLast());
       }
 
@@ -429,7 +427,7 @@ public final class BodyDamage {
             monthSurvived = 5;
          }
 
-         delta += this.getPanicReductionValue() * monthSurvived * GameTime.getInstance().getThirtyFPSMultiplier();
+         delta += this.getPanicReductionValue() * monthSurvived;
          if (this.parentChar.isAsleep()) {
             delta *= 2.0F;
          }
@@ -634,7 +632,7 @@ public final class BodyDamage {
          }
       }
 
-      if (!Core.getInstance().isTutorial()) {
+      if (!"Tutorial".equals(Core.getInstance().getGameMode())) {
          if (!newFood.isCooked() && newFood.isbDangerousUncooked()) {
             this.setHealthFromFoodTimer(0.0F);
             int illnessChance = 75;
@@ -2670,7 +2668,7 @@ public final class BodyDamage {
 
    public void setIsFakeInfected(boolean isFakeInfected) {
       this.isFakeInfected = isFakeInfected;
-      this.getBodyParts().getFirst().SetFakeInfected(isFakeInfected);
+      this.getBodyParts().get(0).SetFakeInfected(isFakeInfected);
    }
 
    public float getOverallBodyHealth() {
@@ -3237,10 +3235,6 @@ public final class BodyDamage {
       discomfortMod += wetMod;
       discomfortMod += vehicleMod;
       discomfortMod *= drunkMod;
-      if (this.stats.get(CharacterStat.PANIC) >= MoodleStat.PANIC.getModerateThreshold()) {
-         discomfortMod = Math.min(this.panickedDiscomfortCap, discomfortMod);
-      }
-
       float discomfortTarget = PZMath.clamp(discomfortMod, 0.0F, 1.0F) * 100.0F;
       float discomfortStepRate = 0.005F * GameTime.instance.getMultiplier();
       if (discomfortTarget > this.stats.get(CharacterStat.DISCOMFORT)) {

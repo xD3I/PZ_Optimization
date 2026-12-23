@@ -103,30 +103,4 @@ public abstract class IOpenGLState<T extends IOpenGLState.Value> {
       return a.equals(b); // pzopt: the four-value types, set a few times a frame
    } // pzopt
 
-   /** pzopt: B227, set() with that compare. */
-   private void pzoptBr227_set(T value) { // pzopt
-      if (pzopt.DrawRecorder.recording && pzopt.DrawRecorder.glSet(this, value)) { // pzopt
-         return; // pzopt
-      } // pzopt
-      if (this.dirty || !pzoptBr227Same(value, this.currentValue)) { // pzopt
-         this.setCurrentValue(value); // pzopt
-         this.Set(value); // pzopt
-      } // pzopt
-   } // pzopt
-
-   private void pzoptBr227c_set(T value) { // pzopt: check, both compares
-      if (!pzopt.DrawRecorder.recording || pzopt.DrawRecorder.currentRecorder() == null) { // pzopt: a recording thread leaves set() before the compare (glSet), and currentValue is the game thread's
-         pzopt.Br.check(227, value.equals(this.currentValue), pzoptBr227Same(value, this.currentValue)); // pzopt
-      } // pzopt
-      this.pzoptStock_set(value); // pzopt
-   } // pzopt
-
-   private void pzoptStock_set(T value) { // pzopt: the agent puts the game's body here
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   private boolean pzoptBr227p_pzoptWouldEmit(IOpenGLState.Value value) { // pzopt: B227
-      return this.dirty || !pzoptBr227Same(value, this.currentValue); // pzopt
-   } // pzopt
-
 }

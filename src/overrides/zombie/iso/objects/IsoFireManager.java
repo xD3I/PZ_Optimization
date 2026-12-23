@@ -14,6 +14,7 @@ import zombie.audio.FMODParameterUtils;
 import zombie.audio.parameters.ParameterFireSize;
 import zombie.characters.IsoGameCharacter;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.network.ByteBufferWriter;
 import zombie.core.random.Rand;
 import zombie.core.textures.ColorInfo;
@@ -165,6 +166,10 @@ public class IsoFireManager {
       }
    }
 
+   @Deprecated
+   public static void MolotovSmash(IsoCell cell, IsoGridSquare gridSquare) {
+   }
+
    public static void Remove(IsoFire dyingFire) {
       if (!FireStack.contains(dyingFire)) {
          System.out.println("IsoFireManager.Remove unknown fire, ignoring");
@@ -213,7 +218,9 @@ public class IsoFireManager {
                   WorldSoundManager.instance.addSound(newFire, gridSquare.getX(), gridSquare.getY(), gridSquare.getZ(), 20, 20);
                }
 
-               gridSquare.invalidateRenderChunkLevel(64L);
+               if (PerformanceSettings.fboRenderChunk) {
+                  gridSquare.invalidateRenderChunkLevel(64L);
+               }
             }
          }
       }
@@ -238,7 +245,9 @@ public class IsoFireManager {
             IsoFire newFire = new IsoFire(cell, gridSquare, igniteOnAny, fireStartingEnergy, life, true);
             Add(newFire);
             gridSquare.getObjects().add(newFire);
-            gridSquare.invalidateRenderChunkLevel(64L);
+            if (PerformanceSettings.fboRenderChunk) {
+               gridSquare.invalidateRenderChunkLevel(64L);
+            }
          }
       }
    }

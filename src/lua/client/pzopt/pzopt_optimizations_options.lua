@@ -403,12 +403,6 @@ local SECTIONS = {
               why = {
                   gpu = "On the 120 km/h drive at 5K the vision cone went from about 0.39 to 0.23 ms of GPU time a frame (RTX 4090).",
               } },
-            { key = "visConeCull", label = "Skip wall shadows hidden behind nearer walls",
-              tip = "With the fast vision-cone shadows on: before the shadow quads are made, a wall whose shadow falls wholly inside the shadows of nearer walls (seen from you, in 4,096 directions) is left out. About 80 % of the walls while driving, over 90 % inside a house. Same picture.",
-              why = {
-                  gpu = "Fewer shadow triangles to draw: the shadow draw itself about 0.1 ms less a frame on the drive.",
-                  cores = "The vision polygon's worker sorts the walls by distance first: about 0.08 ms more of its time a polygon on the drive than the shadows it no longer builds save.",
-              } },
             { key = "visConeTiles", label = "Vision-cone darkening only where there is shadow",
               tip = "With the fast vision-cone shadows on (needs OpenGL 4.3): the soft-edge sums are made by one compute pass into a small texture that also lists the 32-pixel tiles holding any shadow, and the darkening pass draws only those tiles instead of the whole screen. The shadows go into their own depth-only coverage texture of the exact size. Same picture.",
               why = {
@@ -1985,11 +1979,11 @@ local SECTIONS = {
                   load = "The file threads always have a next task waiting, so none sits idle during the load.",
               } },
             { key = "textureBufferMb", label = "Decoded texture buffer (MB)",
-              choices = { "64", "100", "256" }, note = { ["64"] = "stock" },
-              tip = "Decoded texture bytes that may wait for the render thread before the decoders pause. 64 = stock (since Build 42.23; 50 before) and the default.",
+              choices = { "50", "100", "256" }, note = { ["50"] = "stock" },
+              tip = "Decoded texture bytes that may wait for the render thread before the decoders pause. 50 = stock and the default.",
               why = {
                   render = "Larger values pile uploads onto one frame: with 256 MB one frame a few seconds into the world took 5.05 s.",
-                  ram = "Up to this many MB of decoded textures wait in memory for their upload (256 instead of 64).",
+                  ram = "Up to this many MB of decoded textures wait in memory for their upload (256 instead of 50).",
                   load = "The decoders pause less often while the loading screen is up.",
               } },
             { key = "parallelDepthMaps", label = "Decode depth maps in parallel",
@@ -2516,8 +2510,6 @@ local SECTIONS = {
               tip = "The remembered clothing and animation name lookups use lock-free flat tables instead of concurrent hash maps and shared counters. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
             { key = "dsListeners", label = "Containers: single animation listener",
               tip = "An animation track with one listener calls it directly instead of copying the list first. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
-            { key = "dsSquareObjects", label = "Containers: an object's place on its square",
-              tip = "Finding an object's place on its square compares by reference, and the wall test reads the square's object list once. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
             { key = "dsChunkSounds", label = "Containers: finished-sound sweep",
               tip = "The sweep of finished sounds passes a chunk with no sounds before it takes the lock. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on.",
               why = {
@@ -2537,24 +2529,17 @@ local SECTIONS = {
             { key = "dsRagdollSquares", label = "Containers: ragdolls near closed doors",
               tip = "Closed doors of a chunk floor test a list of the ragdolls near it instead of the whole ragdoll pool. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
             { key = "dsSorts", label = "Containers: per-frame sorts",
-              tip = "Per-frame sorts (zombie voices, ambient sounds and walls, world items, click targets) sort packed number keys instead of calling a comparison for each pair. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
+              tip = "Per-frame sorts (zombie voices, ambient walls) sort packed number keys instead of calling a comparison for each pair. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
             { key = "dsSubModels", label = "Containers: hidden sub-models",
               tip = "Hiding a model no longer walks its sub-models to update a number nothing reads. Exact: the same answers as the game's own container (0 differences in the check runs). Also on while Faster containers (all) is on." },
             { key = "dsLampWalk", label = "Containers: lamp list",
               tip = "The lamp check reads the lamp list through one copy instead of a locked read per lamp. Not connected in this build: Faster loops rewrites the same lamp loop (its item L9), so this switch changes nothing yet." },
             { key = "loops", label = "Faster loops",
               choices = { "none", "exact", "all" },
-              note = { none = "off: the game's own loops", exact = "the 240 rewrites that gave the game's answers in every check", all = "also 5 approximate or never-reached ones: blob shadow corners within 0.0014 px, a sink sees a barrel above it a frame late, no path search past a 2-square detour" },
+              note = { none = "off: the game's own loops", exact = "the 239 rewrites that gave the game's answers in every check", all = "also 5 approximate or never-reached ones: blob shadow corners within 0.0014 px, a sink sees a barrel above it a frame late, no path search past a 2-square detour" },
               tip = "Loops the game runs every frame, and some it runs on a click, rewritten to do less work per step: indexes kept up to date, lookups moved out of the loop, early exits, no throwaway objects. Each rewrite ran beside the game's own code in the game and the answers were compared. Desktop, all on: game thread 9 % less on the town drive and 21 % less in the storm; the crafting window opens 38 % faster and the inventory weight with 300 items is worked out 62 % faster.",
               why = {
                   cpu = "Game thread 9 % less on the town drive and 21 % in the storm (desktop, whole runs); 9 to 15 % in the other scenes measured inside runs, 3 to 7 % on the flip laptop.",
-              } },
-            { key = "branches", label = "Faster conditions",
-              choices = { "off", "checked" },
-              note = { off = "off: the game's own methods", checked = "the 120 rewrites that gave the game's answers in every check" },
-              tip = "Methods whose tests and branches were rewritten to reach the same answer with less work: the cheap test first, a repeated question asked once, a case that cannot happen skipped. Only the 120 rewrites that ran beside the game's own code without a single different answer are used. They are put into the game's classes as it starts. With Faster containers and Faster loops, the game thread does 9 to 14 % less work (flip laptop: Louisville horde 52 to 60 fps).",
-              why = {
-                  cpu = "One rewrite saves 45 microseconds a frame on the spinning route, others 3 to 17 in a horde; with the containers and loops passes the game thread does 9 to 14 % less work (flip laptop).",
               } },
         },
     },
@@ -4220,7 +4205,6 @@ local EFFECTS = {
     lightingSyncPark = { cores = -1 },
     visBlurReduce = { gpu = -1 },
     visConeFast = { gpu = -1 },
-    visConeCull = { gpu = -1, cores = 1 },
     visConeTiles = { gpu = -1 },
     enabled = { cpu = -3, render = -3, gpu = -1, cores = 2, ram = 1, disk = 1, load = -3, chunks = -2 },
     -- chunk textures
@@ -4333,7 +4317,6 @@ local EFFECTS = {
     dsChunkSounds = { cpu = -1 },
     dsBoneMaps = { cpu = -1 },
     loops = { cpu = -2 },
-    branches = { cpu = -1 },
     animBonesParallel = { cpu = -1, cores = 1 },
     animBonesThreads = { cores = 1 },
     frameThreads = { cores = 1 },
@@ -6240,7 +6223,7 @@ local function install()
                 -- MainOptions.keys row, plus mod binds it skips here). Unbuilt, keyText is empty at boot and stale in
                 -- game, and writing it wiped every binding from keysB42.ini (2026-10-06). The same entries, made
                 -- from the rows loadKeys just read, through stock's writeKey:
-                local fileOutput = GameFile.KEYS_B42:writer() -- 42.23.0-RC4: as stock's create writes it
+                local fileOutput = getFileWriter("keysB42.ini", true, false) -- as stock's create writes it
                 fileOutput:write("VERSION=" .. tostring(MainOptions.KEYS_VERSION) .. "\r\n")
                 for _, v in ipairs(MainOptions.keys) do
                     if luautils.stringStarts(v.value, "[") then

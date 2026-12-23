@@ -229,8 +229,8 @@ public abstract class GameEntity {
       return this.getComponent(ComponentType.SpriteConfig);
    }
 
-   public final boolean isAddedOrScheduledForEngine() {
-      return this.addedToEngine || this.scheduledDelayedAddToEngine;
+   public final boolean isAddedToEngine() {
+      return this.addedToEngine;
    }
 
    public final boolean isRemovingFromEngine() {
@@ -470,7 +470,7 @@ public abstract class GameEntity {
    }
 
    public void reset() {
-      if (this.isAddedOrScheduledForEngine() || this.addedToEntityManager) {
+      if (this.addedToEngine || this.addedToEntityManager) {
          if (Core.debug) {
             throw new IllegalStateException("Entity should be removed from Engine and Manager at this point.");
          }
@@ -480,7 +480,6 @@ public abstract class GameEntity {
          }
 
          GameEntityManager.UnregisterEntity(this);
-         assert !this.addedToEngine;
       }
 
       this.pzoptUse(null); // pzopt: loops=L2

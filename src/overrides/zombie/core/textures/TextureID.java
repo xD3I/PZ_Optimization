@@ -17,6 +17,7 @@ import zombie.asset.AssetType;
 import zombie.asset.Asset.State;
 import zombie.asset.AssetManager.AssetParams;
 import zombie.core.Core;
+import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
 import zombie.core.math.PZMath;
 import zombie.core.opengl.PZGLUtil;
@@ -521,7 +522,9 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
          GL11.glTexParameteri(3553, 10241, 9728);
          GL11.glTexParameteri(3553, 10240, 9728);
       } else {
-         if (Core.getInstance().getOffscreenBuffer() != null && this == ((Texture)Core.getInstance().getOffscreenBuffer().getTexture()).dataid) {
+         if (PerformanceSettings.fboRenderChunk
+            && Core.getInstance().getOffscreenBuffer() != null
+            && this == ((Texture)Core.getInstance().getOffscreenBuffer().getTexture()).dataid) {
             this.glMinFilter = Core.getInstance().getScreenFilter();
             this.glMagFilter = this.glMinFilter;
          }
@@ -535,9 +538,9 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
             GL11.glTexParameteri(3553, 10240, 9728);
          }
 
-         if ((!DebugOptions.instance.fboRenderChunk.mipMaps.getValue() || FBORenderChunkManager.instance.renderThreadCurrent != null) && (this.flags & 64) != 0
-            )
-          {
+         if (PerformanceSettings.fboRenderChunk
+            && (!DebugOptions.instance.fboRenderChunk.mipMaps.getValue() || FBORenderChunkManager.instance.renderThreadCurrent != null)
+            && (this.flags & 64) != 0) {
             GL11.glTexParameteri(3553, 10241, 9728);
             GL11.glTexParameteri(3553, 10240, 9728);
          }
@@ -663,28 +666,6 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
       int flags = 0;
    }
 
-   /** pzopt: B69 (conditions pass), an id that exists asks only whether it is bound; the two -1 questions lie behind it. */
-   private boolean pzoptBr69_bind() { // pzopt
-      int id = this.id; // pzopt
-      if (id != -1) { // pzopt
-         this.debugBoundTexture(); // pzopt
-         return id != Texture.lastTextureID && this.bindalways(); // pzopt
-      } // pzopt
-      return this.pzoptStock_bind(); // pzopt
-   } // pzopt
-
-   private boolean pzoptStock_bind() { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   private boolean pzoptBr69c_bind() { // pzopt: check, the answer (bound now or not) told beforehand
-      int id = this.id; // pzopt
-      boolean ours = id == -1 || id != Texture.lastTextureID; // pzopt
-      boolean stock = this.pzoptStock_bind(); // pzopt
-      pzopt.Br.check(69, stock, ours); // pzopt
-      return stock; // pzopt
-   } // pzopt
-
    /** pzopt: B70, the seven debug options and the offscreen buffer's texture asked once a render frame. */
    private static int pzoptBr70Frame = -1; // pzopt
    private static boolean pzoptBr70Plain, pzoptBr70MinZoom; // pzopt
@@ -720,35 +701,6 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
          } // pzopt
       } // pzopt
       return this.glMinFilter << 16 | pzopt.SpriteFilter.magFilter(mag); // pzopt
-   } // pzopt
-
-   private void pzoptBr70_pzoptAssignFilteringCached() { // pzopt
-      int f = this.pzoptBr70Filters(); // pzopt
-      if (f == -1) { // pzopt
-         this.pzoptStock_pzoptAssignFilteringCached(); // pzopt
-         return; // pzopt
-      } // pzopt
-      int min = f >>> 16, mag = f & 65535; // pzopt
-      if (min != this.pzoptSentMin) { // pzopt
-         GL11.glTexParameteri(3553, 10241, min); // pzopt
-         this.pzoptSentMin = min; // pzopt
-      } // pzopt
-      if (mag != this.pzoptSentMag) { // pzopt
-         GL11.glTexParameteri(3553, 10240, mag); // pzopt
-         this.pzoptSentMag = mag; // pzopt
-      } // pzopt
-   } // pzopt
-
-   private void pzoptBr70c_pzoptAssignFilteringCached() { // pzopt: check, the filters the game's body sent
-      int f = this.pzoptBr70Filters(); // pzopt
-      this.pzoptStock_pzoptAssignFilteringCached(); // pzopt
-      if (f != -1) { // pzopt
-         pzopt.Br.check(70, this.pzoptSentMin << 16 | this.pzoptSentMag & 65535, f); // pzopt
-      } // pzopt
-   } // pzopt
-
-   private void pzoptStock_pzoptAssignFilteringCached() { // pzopt
-      throw new IllegalStateException(); // pzopt
    } // pzopt
 
 }

@@ -93,7 +93,7 @@ final class SoundScene {
       }
       door = way;
       float[] me = middle(mine), next = middle(beyond.getRoom());
-      p.teleportTo(me[0], me[1], 0.0F);
+      p.teleportTo(me[0], me[1], 0);
       IsoGridSquare corner = mine.getSquares().get(0);
       for (IsoGridSquare sq : mine.getSquares()) {
          if (sq.DistToProper((int) me[0], (int) me[1]) > corner.DistToProper((int) me[0], (int) me[1])) {

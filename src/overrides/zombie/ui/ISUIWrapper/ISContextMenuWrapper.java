@@ -129,7 +129,7 @@ public class ISContextMenuWrapper extends ISPanelWrapper {
    }
 
    public KahluaTable addOption(String name, Object target, Object onSelect, Object... params) {
-      if (Core.getInstance().isTutorial() && this.getOptionFromName(name) != null) {
+      if (Core.getInstance().getGameMode().equals("Tutorial") && this.getOptionFromName(name) != null) {
          return null;
       }
 

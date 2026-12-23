@@ -459,7 +459,7 @@ public final class IsoRoofFixer {
 
       ArrayList<IsoGridSquare> squares = workingRoom.getSquares();
       boolean hasRailing = false;
-      if (!squares.isEmpty() && sz > squares.getFirst().getZ()) {
+      if (!squares.isEmpty() && sz > squares.get(0).getZ()) {
          for (int i = 0; i < workingRoom.rects.size(); i++) {
             RoomRect rect = workingRoom.rects.get(i);
 

@@ -302,6 +302,10 @@ public final class TileDepthTexture {
             }
          }
 
+         if (this.empty) {
+            boolean var9 = true;
+         }
+
          pixels.flip();
          GL11.glTexImage2D(3553, 0, 6403, this.getWidth(), this.getHeight(), 0, 6403, 5121, pixels);
          MemoryUtil.memFree(pixels);
@@ -391,7 +395,7 @@ public final class TileDepthTexture {
             }
          }
 
-         this.getOrCreateFloorPolygon();
+         Geometry floorPolygon = this.getOrCreateFloorPolygon();
 
          for (int i = 0; i < geometries.size(); i++) {
             Geometry geometry = geometries.get(i);
@@ -424,7 +428,7 @@ public final class TileDepthTexture {
             }
          }
 
-         floorPolygon.rasterize((tileX, tileY) -> {
+         TileDepthTexture.floorPolygon.rasterize((tileX, tileY) -> {
             if (tileX >= 0 && tileX < 128 && tileY >= 0 && tileY < 256) {
                float pixelx = pixels[this.index(tileX, tileY)];
                if (pixelx == 2222.0F) {
@@ -523,14 +527,6 @@ public final class TileDepthTexture {
       return (byte)Math.max((int)Math.floor(PZMath.min(p, 1.0F) * 255.0F) & 0xFF, 1); // pzopt
    } // pzopt
 
-   private void pzoptBr132_updateGPUTexture() { // pzopt
-      if (this.texture == null) { // pzopt
-         this.texture = new Texture(this.width, this.height, "DEPTH_" + this.getName(), 0); // pzopt
-      } // pzopt
-
-      RenderThread.queueInvokeOnRenderContext(this::pzoptBr132Upload); // pzopt
-   } // pzopt
-
    private void pzoptBr132Upload() { // pzopt
       GL11.glBindTexture(3553, Texture.lastTextureID = this.texture.getID()); // pzopt
       GL11.glTexParameteri(3553, 10241, 9728); // pzopt
@@ -542,11 +538,6 @@ public final class TileDepthTexture {
       if (this.tileset != null && !this.tileset.isKeepPixels()) { // pzopt
          this.pixels = null; // pzopt
       } // pzopt
-   } // pzopt
-
-   private void pzoptBr132c_updateGPUTexture() { // pzopt: check, a byte at a time as the game does it, against the rows
-      RenderThread.queueInvokeOnRenderContext(this::pzoptBr132Compare); // pzopt
-      this.pzoptStock_updateGPUTexture(); // pzopt
    } // pzopt
 
    private void pzoptBr132Compare() { // pzopt
@@ -576,10 +567,6 @@ public final class TileDepthTexture {
       } // pzopt
       MemoryUtil.memFree(ours); // pzopt
       pzopt.Br.check(132, stockEmpty ? -1 : 0, bad != 0 ? bad : empty ? -1 : 0); // pzopt
-   } // pzopt
-
-   private void pzoptStock_updateGPUTexture() { // pzopt
-      throw new IllegalStateException(); // pzopt
    } // pzopt
 
 }

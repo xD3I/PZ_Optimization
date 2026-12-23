@@ -338,7 +338,11 @@ public final class VirtualZombieManager {
             zombie.setStateMachineLocked(false);
             zombie.setDoRender(true);
             zombie.clearDiedBody();
-            zombie.setDirectionAngle(Rand.Next(360));
+            Vector2 temp = zombie.getForwardIsoDirection().ToVector();
+            temp.x = temp.x + (Rand.Next(200) / 100.0F - 0.5F);
+            temp.y = temp.y + (Rand.Next(200) / 100.0F - 0.5F);
+            temp.normalize();
+            zombie.setForwardDirection(temp);
             IsoWorld.instance.currentCell.getObjectList().add(zombie);
             zombie.walkVariant = "ZombieWalk";
             zombie.speedType = -1;
@@ -518,7 +522,10 @@ public final class VirtualZombieManager {
 
    public boolean shouldSpawnZombiesOnLevel(int level) {
       if (GameServer.server) {
-         for (IsoPlayer player : GameServer.getPlayers()) {
+         ArrayList<IsoPlayer> players = GameServer.getPlayers();
+
+         for (int i = 0; i < players.size(); i++) {
+            IsoPlayer player = players.get(i);
             if (PZMath.abs(level - PZMath.fastfloor(player.getZ())) <= 1) {
                return true;
             }
@@ -530,8 +537,9 @@ public final class VirtualZombieManager {
             return false;
          }
 
-         for (IsoPlayer player : IsoPlayer.getPlayers()) {
-            if (PZMath.abs(level - PZMath.fastfloor(player.getZ())) <= 1) {
+         for (int playerIndex = 0; playerIndex < IsoPlayer.numPlayers; playerIndex++) {
+            IsoPlayer player = IsoPlayer.players[playerIndex];
+            if (player != null && PZMath.abs(level - PZMath.fastfloor(player.getZ())) <= 1) {
                return true;
             }
          }
@@ -546,7 +554,7 @@ public final class VirtualZombieManager {
 
    public ArrayList<IsoZombie> addZombiesToMap(int nSize, RoomDef room, boolean bAllowDead) {
       ArrayList<IsoZombie> result = new ArrayList<>();
-      if (Core.getInstance().isTutorial()) {
+      if ("Tutorial".equals(Core.gameMode)) {
          return result;
       }
 
@@ -820,6 +828,10 @@ public final class VirtualZombieManager {
       }
 
       if (GameClient.client) {
+         return 0;
+      }
+
+      if (Core.lastStand) {
          return 0;
       }
 

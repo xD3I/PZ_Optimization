@@ -189,16 +189,22 @@ public final class WorldRegionToMetaGrid {
       for (IsoWorldRegion worldRegion : this.worldRegions) {
          if (worldRegion.isEnclosed() && !(worldRegion.getRoofedPercentage() < 0.5F) && !done.contains(worldRegion)) {
             BuildingDef buildingDef = worldRegion.getBuildingDef();
-            if (buildingDef == null || !added.contains(buildingDef)) {
-               buildingDef = this.regionToBuildingDef(worldRegion, done, added);
-               int level = buildingDef.getMinLevel();
-               if (!buildingsByLevel.containsKey(level)) {
-                  buildingsByLevel.put(level, new ArrayList<>());
+            if (buildingDef != null) {
+               if (added.contains(buildingDef)) {
+                  continue;
                }
 
-               buildingsByLevel.get(level).add(buildingDef);
-               added.add(buildingDef);
+               boolean level = true;
             }
+
+            buildingDef = this.regionToBuildingDef(worldRegion, done, added);
+            int level = buildingDef.getMinLevel();
+            if (!buildingsByLevel.containsKey(level)) {
+               buildingsByLevel.put(level, new ArrayList<>());
+            }
+
+            buildingsByLevel.get(level).add(buildingDef);
+            added.add(buildingDef);
          }
       }
    }
@@ -282,6 +288,8 @@ public final class WorldRegionToMetaGrid {
       for (IsoChunkRegion chunkRegion : worldRegion.getDebugIsoChunkRegionCopy()) {
          if (z == Integer.MAX_VALUE) {
             z = chunkRegion.getzLayer();
+         } else if (z != chunkRegion.getzLayer()) {
+            boolean dataChunk = true;
          }
 
          DataChunk dataChunk = chunkRegion.getDataChunk();

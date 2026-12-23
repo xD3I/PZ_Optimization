@@ -786,8 +786,8 @@ public final class LuaEventManager implements JavaFunction {
       AddEvent("OnObjectRightMouseButtonDown");
       AddEvent("OnObjectRightMouseButtonUp");
       AddEvent("OnDoTileBuilding");
-      AddEvent("OnDoTileBuilding_Keyboard");
-      AddEvent("OnDoTileBuilding_Joypad");
+      AddEvent("OnDoTileBuilding2");
+      AddEvent("OnDoTileBuilding3");
       AddEvent("RenderOpaqueObjectsInWorld");
       AddEvent("OnConnectFailed");
       AddEvent("OnConnected");
@@ -991,7 +991,6 @@ public final class LuaEventManager implements JavaFunction {
       AddEvent("OnSteamRefreshInternetServers");
       AddEvent("OptionControllerButtonStyleChanged");
       AddEvent("OptionGamepadBindingPresetChanged");
-      AddEvent("OnElectricityChanged");
    }
 
    public static void clear() {
@@ -1010,7 +1009,7 @@ public final class LuaEventManager implements JavaFunction {
 
          for (int m = 0; m < e.callbacks.size(); m++) {
             LuaClosure c = e.callbacks.get(m);
-            if (c.prototype.origin.filename().equals(prototype.origin.filename()) && c.prototype.name.equals(prototype.name)) {
+            if (c.prototype.filename.equals(prototype.filename) && c.prototype.name.equals(prototype.name)) {
                e.callbacks.set(m, luaClosure);
             }
          }
@@ -1090,99 +1089,6 @@ public final class LuaEventManager implements JavaFunction {
             pzopt.Br.check(433, true, e != null && e == pzoptBr433Seen.get(event) && e.callbacks.isEmpty()); // pzopt
          } // pzopt
       } // pzopt
-   } // pzopt
-
-   public static void pzoptBr433_triggerEvent(String event) { // pzopt: B433
-      if (!pzoptBr433Idle(event)) { // pzopt
-         pzoptStock_triggerEvent(event); // pzopt
-      } // pzopt
-   } // pzopt
-
-   public static void pzoptBr433c_triggerEvent(String event) { // pzopt: check
-      pzoptBr433Check(event); // pzopt
-      pzoptStock_triggerEvent(event); // pzopt
-   } // pzopt
-
-   public static void pzoptStock_triggerEvent(String event) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public static void pzoptBr433_triggerEvent(String event, Object param1) { // pzopt: B433
-      if (!pzoptBr433Idle(event)) { // pzopt
-         pzoptStock_triggerEvent(event, param1); // pzopt
-      } // pzopt
-   } // pzopt
-
-   public static void pzoptBr433c_triggerEvent(String event, Object param1) { // pzopt: check
-      pzoptBr433Check(event); // pzopt
-      pzoptStock_triggerEvent(event, param1); // pzopt
-   } // pzopt
-
-   public static void pzoptStock_triggerEvent(String event, Object param1) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public static void pzoptBr433_triggerEvent(String event, Object param1, Object param2) { // pzopt: B433
-      if (!pzoptBr433Idle(event)) { // pzopt
-         pzoptStock_triggerEvent(event, param1, param2); // pzopt
-      } // pzopt
-   } // pzopt
-
-   public static void pzoptBr433c_triggerEvent(String event, Object param1, Object param2) { // pzopt: check
-      pzoptBr433Check(event); // pzopt
-      pzoptStock_triggerEvent(event, param1, param2); // pzopt
-   } // pzopt
-
-   public static void pzoptStock_triggerEvent(String event, Object param1, Object param2) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public static void pzoptBr433_triggerEvent(String event, Object param1, Object param2, Object param3) { // pzopt: B433
-      if (!pzoptBr433Idle(event)) { // pzopt
-         pzoptStock_triggerEvent(event, param1, param2, param3); // pzopt
-      } // pzopt
-   } // pzopt
-
-   public static void pzoptBr433c_triggerEvent(String event, Object param1, Object param2, Object param3) { // pzopt: check
-      pzoptBr433Check(event); // pzopt
-      pzoptStock_triggerEvent(event, param1, param2, param3); // pzopt
-   } // pzopt
-
-   public static void pzoptStock_triggerEvent(String event, Object param1, Object param2, Object param3) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public static void pzoptBr433_triggerEvent(String event, Object param1, Object param2, Object param3, Object param4) { // pzopt: B433
-      if (!pzoptBr433Idle(event)) { // pzopt
-         pzoptStock_triggerEvent(event, param1, param2, param3, param4); // pzopt
-      } // pzopt
-   } // pzopt
-
-   public static void pzoptBr433c_triggerEvent(String event, Object param1, Object param2, Object param3, Object param4) { // pzopt: check
-      pzoptBr433Check(event); // pzopt
-      pzoptStock_triggerEvent(event, param1, param2, param3, param4); // pzopt
-   } // pzopt
-
-   public static void pzoptStock_triggerEvent(String event, Object param1, Object param2, Object param3, Object param4) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public static void pzoptBr433k_Reset() { // pzopt: B433, the events are others from here on
-      pzoptStock_Reset(); // pzopt
-      pzoptBr433Seen = new java.util.concurrent.ConcurrentHashMap<>(); // pzopt
-   } // pzopt
-
-   public static void pzoptStock_Reset() { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
-
-   public static void pzoptBr433k_setEvents(ArrayList<Event> eventList, HashMap<String, Event> eventMap) { // pzopt: B433, the events are others from here on
-      pzoptStock_setEvents(eventList, eventMap); // pzopt
-      pzoptBr433Seen = new java.util.concurrent.ConcurrentHashMap<>(); // pzopt
-   } // pzopt
-
-   public static void pzoptStock_setEvents(ArrayList<Event> eventList, HashMap<String, Event> eventMap) { // pzopt
-      throw new IllegalStateException(); // pzopt
    } // pzopt
 
 }

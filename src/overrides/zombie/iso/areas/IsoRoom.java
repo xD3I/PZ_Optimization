@@ -4,7 +4,6 @@ import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.Vector;
-import zombie.AmbientStreamManager;
 import zombie.GameTime;
 import zombie.UsedFromLua;
 import zombie.VirtualZombieManager;
@@ -79,19 +78,19 @@ public final class IsoRoom {
          return this.rectsBounds;
       }
 
-      int x1 = Integer.MAX_VALUE;
-      int y1 = Integer.MAX_VALUE;
-      int x2 = Integer.MIN_VALUE;
-      int y2 = Integer.MIN_VALUE;
+      int x = Integer.MAX_VALUE;
+      int y = Integer.MAX_VALUE;
+      int w = Integer.MIN_VALUE;
+      int h = Integer.MIN_VALUE;
 
       for (RoomRect rect : this.rects) {
-         x1 = Math.min(x1, rect.getX());
-         y1 = Math.min(y1, rect.getY());
-         x2 = Math.max(x2, rect.getX2());
-         y2 = Math.max(y2, rect.getY2());
+         x = Math.min(x, rect.getX());
+         y = Math.min(y, rect.getY());
+         w = Math.max(w, rect.getW());
+         h = Math.max(h, rect.getH());
       }
 
-      this.rectsBounds = new Rectangle(x1, y1, x2 - x1, y2 - y1);
+      this.rectsBounds = new Rectangle(x, y, w, h);
       return this.rectsBounds;
    }
 
@@ -576,7 +575,6 @@ public final class IsoRoom {
       return this.def;
    }
 
-   @UsedFromLua
    public ArrayList<IsoLightSwitch> getLightSwitches() {
       return this.lightSwitches;
    }
@@ -597,6 +595,7 @@ public final class IsoRoom {
 
    public boolean spawnRandom2TileWorkstation() {
       boolean good = false;
+      String thing = null;
       if (Rand.NextBool(3)) {
          int tool = Rand.Next(2);
          switch (tool) {
@@ -719,12 +718,5 @@ public final class IsoRoom {
       this.roomLights.clear();
       this.squares.clear();
       if (this.pzoptSquares != null) this.pzoptSquares.emptied(); // pzopt: loops=G3
-   }
-
-   @UsedFromLua
-   public void forceAlarm() {
-      if (!GameClient.client) {
-         AmbientStreamManager.instance.doAlarm(this.getRoomDef(), true);
-      }
    }
 }

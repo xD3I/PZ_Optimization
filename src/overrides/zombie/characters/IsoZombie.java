@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Stack;
@@ -186,6 +185,7 @@ import zombie.ui.UIFont;
 import zombie.util.StringUtils;
 import zombie.util.Type;
 import zombie.util.lambda.PZOptional;
+import zombie.util.list.PZArrayList;
 import zombie.util.list.PZArrayUtil;
 import zombie.vehicles.AttackVehicleState;
 import zombie.vehicles.BaseVehicle;
@@ -301,203 +301,6 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    } // pzopt
 
    /** Worker or game thread: the separation of this zombie, read-only, recorded into the fields above. */
-
-   public void pzoptBr185_pzoptSeparateCompute() { // pzopt: B185, no square root for pairs clearly apart
-      this.pzoptSepFrame = pzopt.SeparateBatch.stamp(); // pzopt: separateAsync, the frame the result is for (FrameTick.frame() + 1 while the batch runs ahead of the frame tick)
-      this.pzoptSepDx = 0.0F; // pzopt
-      this.pzoptSepDy = 0.0F; // pzopt
-      this.pzoptSepWasSeparated = false; // pzopt
-      this.pzoptSepContact = null; // pzopt
-      this.pzoptSepCollideCount = 0; // pzopt
-      if (!pzopt.SeparateBatch.solid(this) || !this.isPushableForSeparate()) { // pzopt: separateMemo, the batch's per-frame answer
-         return; // pzopt
-      } // pzopt
-
-      IsoGridSquare current = this.getCurrentSquare(); // pzopt
-      if (current == null) { // pzopt
-         return; // pzopt
-      } // pzopt
-
-      IsoGridSquare[] nav = current.getSurroundingSquares(); // pzopt
-      float thisZ = this.getZ(); // pzopt
-      float curX = this.getNextX(); // pzopt
-      float curY = this.getNextY(); // pzopt
-      boolean camGate = GameServer.server || this.distToNearestCamCharacter() < 60.0F; // pzopt
-
-      for (int i = 0; i <= 8; i++) { // pzopt
-         IsoGridSquare sq = i == 8 ? current : nav[i]; // pzopt
-         if (sq == null) { // pzopt
-            continue; // pzopt
-         } // pzopt
-
-         java.util.ArrayList<IsoMovingObject> objects = sq.getMovingObjects(); // pzopt
-         int size = objects.size(); // pzopt
-         if (size == 0 || sq != current && pzopt.SeparateMask.blocked(current, sq, i)) { // pzopt
-            continue; // pzopt
-         } // pzopt
-
-         for (int n = 0; n < size; n++) { // pzopt
-            IsoMovingObject obj = objects.get(n); // pzopt
-            if (obj == this || !pzopt.SeparateBatch.solid(obj) || Math.abs(thisZ - obj.getZ()) > 0.3F) { // pzopt: separateMemo, once per neighbour per frame
-               continue; // pzopt
-            } // pzopt
-
-            boolean objIsCharacter = obj instanceof IsoGameCharacter; // pzopt
-            float twidth = this.width + obj.getWidth(); // pzopt
-            float dx = curX - obj.getNextX(); // pzopt
-            float dy = curY - obj.getNextY(); // pzopt
-            float pzoptBr185D = dx * dx + dy * dy; // pzopt: B185, the same float sum stock takes the root of
-            if (twidth >= 0.0F && pzoptBr185D > twidth * twidth * 1.001F) { // pzopt: B185, len >= twidth for sure
-               if (!objIsCharacter && !(obj instanceof BaseVehicle)) { // pzopt: B185, stock's non-character branch: no contact, leave the pass
-                  return; // pzopt: B185
-               } // pzopt: B185
-               continue; // pzopt: B185, stock's "len >= twidth" continue
-            } // pzopt: B185
-            float len = (float)Math.sqrt(pzoptBr185D); // pzopt: B185
-            if (!objIsCharacter && !(obj instanceof BaseVehicle)) { // pzopt
-               if (len < twidth) { // pzopt
-                  this.pzoptSepContact = obj; // pzopt
-               } // pzopt
-
-               return; // stock leaves the whole pass here, not just this object // pzopt
-            } // pzopt
-
-            if (!objIsCharacter || len >= twidth || !camGate) { // pzopt
-               continue; // pzopt
-            } // pzopt
-
-            this.pzoptSepWasSeparated = true; // pzopt
-            if (this.isPushedByForSeparate(obj)) { // pzopt
-               float pushLength = pzopt.ZombieLadder.separatePush(this, len - twidth); // pzopt: zombieSeparateScale (stock (len - twidth) / 8.0F, exact: x * 0.125F), devLadderCensus
-               float lengthSq = dx * dx + dy * dy; // pzopt
-               if (!PZMath.equal(lengthSq, 1.0F, 1.0E-5F)) { // Vector2.normalize() leaves an already-unit vector alone // pzopt
-                  if (lengthSq == 0.0F) { // pzopt
-                     dx = 0.0F; // pzopt
-                     dy = 0.0F; // pzopt
-                  } else { // pzopt
-                     float length = (float)Math.sqrt(lengthSq); // pzopt
-                     dx /= length; // pzopt
-                     dy /= length; // pzopt
-                  } // pzopt
-               } // pzopt
-
-               curX -= dx * pushLength; // pzopt
-               curY -= dy * pushLength; // pzopt
-               this.pzoptSepDx -= dx * pushLength; // pzopt
-               this.pzoptSepDy -= dy * pushLength; // pzopt
-            } // pzopt
-
-            if (this.pzoptSepCollide == null) { // pzopt
-               this.pzoptSepCollide = new IsoMovingObject[PZOPT_SEP_MAX_COLLIDE]; // pzopt
-            } // pzopt
-
-            if (this.pzoptSepCollideCount < PZOPT_SEP_MAX_COLLIDE) { // pzopt
-               this.pzoptSepCollide[this.pzoptSepCollideCount++] = obj; // pzopt
-            } else { // pzopt
-               pzopt.SeparateMask.collideSpills++; // more overlapping characters than the record holds: that one call is dropped // pzopt
-            } // pzopt
-         } // pzopt
-      } // pzopt
-   } // pzopt
-
-   public void pzoptBr185c_pzoptSeparateCompute() { // pzopt: B185, no square root for pairs clearly apart
-      this.pzoptSepFrame = pzopt.SeparateBatch.stamp(); // pzopt: separateAsync, the frame the result is for (FrameTick.frame() + 1 while the batch runs ahead of the frame tick)
-      this.pzoptSepDx = 0.0F; // pzopt
-      this.pzoptSepDy = 0.0F; // pzopt
-      this.pzoptSepWasSeparated = false; // pzopt
-      this.pzoptSepContact = null; // pzopt
-      this.pzoptSepCollideCount = 0; // pzopt
-      if (!pzopt.SeparateBatch.solid(this) || !this.isPushableForSeparate()) { // pzopt: separateMemo, the batch's per-frame answer
-         return; // pzopt
-      } // pzopt
-
-      IsoGridSquare current = this.getCurrentSquare(); // pzopt
-      if (current == null) { // pzopt
-         return; // pzopt
-      } // pzopt
-
-      IsoGridSquare[] nav = current.getSurroundingSquares(); // pzopt
-      float thisZ = this.getZ(); // pzopt
-      float curX = this.getNextX(); // pzopt
-      float curY = this.getNextY(); // pzopt
-      boolean camGate = GameServer.server || this.distToNearestCamCharacter() < 60.0F; // pzopt
-
-      for (int i = 0; i <= 8; i++) { // pzopt
-         IsoGridSquare sq = i == 8 ? current : nav[i]; // pzopt
-         if (sq == null) { // pzopt
-            continue; // pzopt
-         } // pzopt
-
-         java.util.ArrayList<IsoMovingObject> objects = sq.getMovingObjects(); // pzopt
-         int size = objects.size(); // pzopt
-         if (size == 0 || sq != current && pzopt.SeparateMask.blocked(current, sq, i)) { // pzopt
-            continue; // pzopt
-         } // pzopt
-
-         for (int n = 0; n < size; n++) { // pzopt
-            IsoMovingObject obj = objects.get(n); // pzopt
-            if (obj == this || !pzopt.SeparateBatch.solid(obj) || Math.abs(thisZ - obj.getZ()) > 0.3F) { // pzopt: separateMemo, once per neighbour per frame
-               continue; // pzopt
-            } // pzopt
-
-            boolean objIsCharacter = obj instanceof IsoGameCharacter; // pzopt
-            float twidth = this.width + obj.getWidth(); // pzopt
-            float dx = curX - obj.getNextX(); // pzopt
-            float dy = curY - obj.getNextY(); // pzopt
-            float pzoptBr185D = dx * dx + dy * dy; // pzopt: B185, the same float sum stock takes the root of
-            if (twidth >= 0.0F && pzoptBr185D > twidth * twidth * 1.001F) { // pzopt: B185, len >= twidth for sure
-               pzopt.Br.check(185, true, (float)Math.sqrt(pzoptBr185D) >= twidth); // pzopt: B185, check form: the skipped pair is apart by the stock length
-               if (!objIsCharacter && !(obj instanceof BaseVehicle)) { // pzopt: B185, stock's non-character branch: no contact, leave the pass
-                  return; // pzopt: B185
-               } // pzopt: B185
-               continue; // pzopt: B185, stock's "len >= twidth" continue
-            } // pzopt: B185
-            float len = (float)Math.sqrt(pzoptBr185D); // pzopt: B185
-            if (!objIsCharacter && !(obj instanceof BaseVehicle)) { // pzopt
-               if (len < twidth) { // pzopt
-                  this.pzoptSepContact = obj; // pzopt
-               } // pzopt
-
-               return; // stock leaves the whole pass here, not just this object // pzopt
-            } // pzopt
-
-            if (!objIsCharacter || len >= twidth || !camGate) { // pzopt
-               continue; // pzopt
-            } // pzopt
-
-            this.pzoptSepWasSeparated = true; // pzopt
-            if (this.isPushedByForSeparate(obj)) { // pzopt
-               float pushLength = pzopt.ZombieLadder.separatePush(this, len - twidth); // pzopt: zombieSeparateScale (stock (len - twidth) / 8.0F, exact: x * 0.125F), devLadderCensus
-               float lengthSq = dx * dx + dy * dy; // pzopt
-               if (!PZMath.equal(lengthSq, 1.0F, 1.0E-5F)) { // Vector2.normalize() leaves an already-unit vector alone // pzopt
-                  if (lengthSq == 0.0F) { // pzopt
-                     dx = 0.0F; // pzopt
-                     dy = 0.0F; // pzopt
-                  } else { // pzopt
-                     float length = (float)Math.sqrt(lengthSq); // pzopt
-                     dx /= length; // pzopt
-                     dy /= length; // pzopt
-                  } // pzopt
-               } // pzopt
-
-               curX -= dx * pushLength; // pzopt
-               curY -= dy * pushLength; // pzopt
-               this.pzoptSepDx -= dx * pushLength; // pzopt
-               this.pzoptSepDy -= dy * pushLength; // pzopt
-            } // pzopt
-
-            if (this.pzoptSepCollide == null) { // pzopt
-               this.pzoptSepCollide = new IsoMovingObject[PZOPT_SEP_MAX_COLLIDE]; // pzopt
-            } // pzopt
-
-            if (this.pzoptSepCollideCount < PZOPT_SEP_MAX_COLLIDE) { // pzopt
-               this.pzoptSepCollide[this.pzoptSepCollideCount++] = obj; // pzopt
-            } else { // pzopt
-               pzopt.SeparateMask.collideSpills++; // more overlapping characters than the record holds: that one call is dropped // pzopt
-            } // pzopt
-         } // pzopt
-      } // pzopt
-   } // pzopt
 
    public void pzoptSeparateCompute() {
       this.pzoptSepFrame = pzopt.SeparateBatch.stamp(); // pzopt: separateAsync, the frame the result is for (FrameTick.frame() + 1 while the batch runs ahead of the frame tick)
@@ -808,8 +611,6 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    private float eatSpeed = 1.0F;
    private boolean sitAgainstWall;
    private static final int CHECK_FOR_CORPSE_TIMER_MAX = 10000;
-   public static final int SHEET_ROPE_DAMAGE_MIN = 5;
-   public static final int SHEET_ROPE_DAMAGE_MAX = 15;
    private float checkForCorpseTimer = 10000.0F;
    public IsoDeadBody bodyToEat;
    public IsoMovingObject eatBodyTarget;
@@ -1661,11 +1462,6 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
                return false;
             }
 
-            if (isoGameCharacter.isInvisible()) {
-               this.setTarget(null);
-               return false;
-            }
-
             BaseVehicle vehicle = isoGameCharacter.getVehicle();
             if (vehicle != null) {
                return false;
@@ -2105,27 +1901,33 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
          pzopt.CharRecord.subBodyTexNs += System.nanoTime() - pzoptTb; // pzopt
          pzopt.CharRecord.subBodyTexN++; // pzopt
       } // pzopt
-      float sx = IsoUtils.XToScreen(x, y, this.getZ(), 0);
-      float sy = IsoUtils.YToScreen(x, y, this.getZ(), 0);
-      sx -= IsoCamera.getOffX();
-      sy -= IsoCamera.getOffY();
-      int playerIndex = IsoCamera.frameState.playerIndex;
-      IndieGL.enableDepthTest();
-      IndieGL.glBlendFunc(770, 771);
-      IndieGL.glDepthFunc(515);
-      IndieGL.StartShader(0);
-      TextureDraw.nextZ = IsoDepthHelper.getSquareDepthData(
-                  PZMath.fastfloor(IsoCamera.frameState.camCharacterX),
-                  PZMath.fastfloor(IsoCamera.frameState.camCharacterY),
-                  x + 0.3F,
-                  y + 0.3F,
-                  this.getZ() + 0.3F
-               )
-               .depthStart
-            * 2.0F
-         - 1.0F;
-      float pzoptLit = pzopt.ZombieLod.spriteLight(this); // pzopt: zombieLodSpriteLight, the flat sprite in the square's light instead of black (0 = stock; without zombieLodDynamic only a new zombie's, zombieFirstSightSprite)
-      tex.render(x, y, this.getZ(), sx, sy, pzoptLit > 0.0F ? inf.r * pzoptLit : 0.0F, pzoptLit > 0.0F ? inf.g * pzoptLit : 0.0F, pzoptLit > 0.0F ? inf.b * pzoptLit : 0.0F, this.getAlpha(playerIndex) * this.pzoptLodSpriteScale); // pzopt: zombieLodFadeMs, the sprite's share during a crossfade (1 otherwise)
+      if (tex != null) {
+         float sx = IsoUtils.XToScreen(x, y, this.getZ(), 0);
+         float sy = IsoUtils.YToScreen(x, y, this.getZ(), 0);
+         sx -= IsoCamera.getOffX();
+         sy -= IsoCamera.getOffY();
+         int playerIndex = IsoCamera.frameState.playerIndex;
+         if (PerformanceSettings.fboRenderChunk) {
+            IndieGL.enableDepthTest();
+            IndieGL.glBlendFunc(770, 771);
+            IndieGL.glDepthFunc(515);
+            IndieGL.StartShader(0);
+            TextureDraw.nextZ = IsoDepthHelper.getSquareDepthData(
+                        PZMath.fastfloor(IsoCamera.frameState.camCharacterX),
+                        PZMath.fastfloor(IsoCamera.frameState.camCharacterY),
+                        x + 0.3F,
+                        y + 0.3F,
+                        this.getZ() + 0.3F
+                     )
+                     .depthStart
+                  * 2.0F
+               - 1.0F;
+         }
+
+         float pzoptLit = pzopt.ZombieLod.spriteLight(this); // pzopt: zombieLodSpriteLight, the flat sprite in the square's light instead of black (0 = stock; without zombieLodDynamic only a new zombie's, zombieFirstSightSprite)
+         tex.render(x, y, this.getZ(), sx, sy, pzoptLit > 0.0F ? inf.r * pzoptLit : 0.0F, pzoptLit > 0.0F ? inf.g * pzoptLit : 0.0F, pzoptLit > 0.0F ? inf.b * pzoptLit : 0.0F, this.getAlpha(playerIndex) * this.pzoptLodSpriteScale); // pzopt: zombieLodFadeMs, the sprite's share during a crossfade (1 otherwise)
+      }
+
       if (DebugOptions.instance.character.debug.render.angle.getValue()) {
          tempo.set(this.getForwardIsoDirection().ToVector());
          this.drawDirectionLine(tempo, 1.2F, 0.0F, 1.0F, 0.0F);
@@ -2157,7 +1959,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
     * render. ~1,100 + ~480 of the 1,600 on-screen objects of the Louisville horde take this path.
     */
    public boolean pzoptRenderFlat(float x, float y, float z, ColorInfo col) {
-      if (!pzopt.Overrides.enabled() || !pzopt.Config.ZOMBIE_ATLAS_FAST || Core.debug) {
+      if (!pzopt.Overrides.enabled() || !pzopt.Config.ZOMBIE_ATLAS_FAST || Core.debug || !PerformanceSettings.fboRenderChunk) {
          return false;
       }
       if (this.attachedAnimSprite != null || !this.useParts || this.sprite == null || this.legsSprite == null) {
@@ -2293,7 +2095,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       float sy = IsoUtils.YToScreen(renderX, renderY, this.getZ(), 0);
       sx = sx - IsoCamera.getOffX() - this.offsetX;
       sy = sy - IsoCamera.getOffY() - this.offsetY;
-      sy -= 128.0F;
+      sy -= 128.0F / (2.0F / Core.tileScale);
       Texture tex = Texture.getSharedTexture(textureName);
       float zoom = Core.getInstance().getZoom(IsoCamera.frameState.playerIndex);
       zoom = Math.max(zoom, 1.0F);
@@ -2744,7 +2546,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    } // pzopt: loops=A7
 
    private static Float pzoptSneakCoeff(IsoGridSquare sq, int dir) { // pzopt: loops=A7
-      List<IsoObject> list = sq.getObjects(); // pzopt: loops=A7
+      java.util.List<IsoObject> list = sq.getObjects(); // pzopt: loops=A7
       for (int i = 0, n = list.size(); i < n; i++) { // pzopt: loops=A7
          IsoSprite sprite = list.get(i).getSprite(); // pzopt: loops=A7
          Float[] by = sprite == null ? null : pzoptSneak.get(sprite.getName()); // pzopt: loops=A7
@@ -2767,10 +2569,10 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
 
    private Float pzoptSneakStock(IsoGridSquare sq, IsoDirections dir) { // pzopt: loops=A7, the game's walk
 
-      List<IsoObject> list = sq.getObjects();
+      PZArrayList<IsoObject> list = sq.getObjects();
 
       for (int i = 0; i < list.size(); i++) {
-         IsoSprite sprite = list.get(i).getSprite();
+         IsoSprite sprite = ((IsoObject)list.get(i)).getSprite();
          if (sprite != null
             && sprite.getName() != null
             && temporaryMapCloseSneakBonusDir.containsKey(sprite.getName())
@@ -4165,487 +3967,6 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       return m; // pzopt
    } // pzopt
 
-   private void pzoptBr195_updateInternal() { // pzopt: B195, the state chains as one mask test each
-      if (Core.debug && this.getOutfitName() != null && this.getOutfitName().contains("Debug")) { // pzopt
-         String outfitName = this.getOutfitName(); // pzopt
-         if (outfitName.contains("Immortal")) { // pzopt
-            this.setImmortalTutorialZombie(true); // pzopt
-         } // pzopt
-
-         if (outfitName.contains("Useless")) { // pzopt
-            this.setUseless(true); // pzopt
-         } // pzopt
-      } // pzopt
-
-      this.updateActiveState(); // pzopt
-      if (this.persistentId != 0 && this.isDead()) { // pzopt
-         ZombiePopulationManager.releaseZombie(this); // pzopt
-         this.persistentId = 0; // pzopt
-      } // pzopt
-
-      if (GameServer.server || GameClient.client && !this.isRemoteZombie()) { // pzopt
-         GameStatistic.getInstance().zombiesUpdated.increase(); // pzopt
-         if (this.getCurrentState() == this.getDefaultState() && !this.isUseless()) { // pzopt
-            this.getNetworkCharacterAI().mindSync.zombieIdleUpdate(); // pzopt
-         } // pzopt
-      } // pzopt
-
-      if (this.crawling) { // pzopt
-         if (this.getActionContext().getGroup() != pzoptGroup(true)) { // pzopt
-            this.getAdvancedAnimator().OnAnimDataChanged(false); // pzopt
-            this.initializeStates(); // pzopt
-            this.getActionContext().setGroup(pzoptGroup(true)); // pzopt
-         } // pzopt
-      } else if (this.getActionContext().getGroup() != pzoptGroup(false)) { // pzopt
-         this.getAdvancedAnimator().OnAnimDataChanged(false); // pzopt
-         this.initializeStates(); // pzopt
-         this.getActionContext().setGroup(pzoptGroup(false)); // pzopt
-      } // pzopt
-
-      if (this.getThumpTimer() > 0) { // pzopt
-         this.thumpTimer--; // pzopt
-      } // pzopt
-
-      BaseVehicle nearVehicle = this.getNearVehicle(); // pzopt
-      if (nearVehicle != null) { // pzopt
-         if (this.target == null && nearVehicle.isSirening()) { // pzopt
-            VehiclePart part = nearVehicle.getUseablePart(this, false); // pzopt
-            if (part != null && part.getSquare().DistTo(this) < 0.7F) { // pzopt
-               this.setThumpTarget(nearVehicle); // pzopt
-            } // pzopt
-         } // pzopt
-
-         if (nearVehicle.isAlarmed() && !nearVehicle.isPreviouslyEntered() && Rand.Next(10000) < 1) { // pzopt
-            nearVehicle.triggerAlarm(); // pzopt
-         } // pzopt
-      } // pzopt
-
-      this.doDeferredMovement(); // pzopt
-      this.updateEmitter(); // pzopt
-      if (this.spotSoundDelay > 0) { // pzopt
-         this.spotSoundDelay--; // pzopt
-      } // pzopt
-
-      if (GameClient.client && this.isRemoteZombie()) { // pzopt
-         if (this.lastRemoteUpdate > 800 // pzopt
-            && this.legsSprite.hasAnimation() // pzopt
-            && ( // pzopt
-               this.legsSprite.currentAnim.name.equals("ZombieDeath") // pzopt
-                  || this.legsSprite.currentAnim.name.equals("ZombieStaggerBack") // pzopt
-                  || this.legsSprite.currentAnim.name.equals("ZombieGetUp") // pzopt
-            )) { // pzopt
-            DebugLog.log(DebugType.Zombie, "removing stale zombie 800 id=" + this.onlineId); // pzopt
-            VirtualZombieManager.instance.removeZombieFromWorld(this); // pzopt
-            return; // pzopt
-         } // pzopt
-
-         if (GameClient.fastForward) { // pzopt
-            VirtualZombieManager.instance.removeZombieFromWorld(this); // pzopt
-            return; // pzopt
-         } // pzopt
-      } // pzopt
-
-      if (GameClient.client && this.isRemoteZombie() && this.lastRemoteUpdate < 2000 && this.lastRemoteUpdate + 1000 / PerformanceSettings.getLockFPS() > 2000) { // pzopt
-         DebugLog.log(DebugType.Zombie, "lastRemoteUpdate 2000+ id=" + this.onlineId); // pzopt
-      } // pzopt
-
-      this.lastRemoteUpdate = (short)(this.lastRemoteUpdate + (short)(1000 / PerformanceSettings.getLockFPS())); // pzopt
-      if (!GameClient.client || !this.isRemoteZombie() || this.remote && this.lastRemoteUpdate <= 5000) { // pzopt
-         this.sprite = this.legsSprite; // pzopt
-         if (this.sprite != null) { // pzopt
-            this.updateCharacterTextureAnimTime(); // pzopt
-            if (GameServer.server && this.indoorZombie) { // pzopt
-               super.update(); // pzopt
-            } else { // pzopt
-               this.bonusSpotTime = PZMath.clamp(this.bonusSpotTime - GameTime.instance.getMultiplier(), 0.0F, Float.MAX_VALUE); // pzopt
-               this.timeSinceSeenFlesh = PZMath.clamp(this.timeSinceSeenFlesh + GameTime.instance.getMultiplier(), 0.0F, Float.MAX_VALUE); // pzopt
-               this.checkZombieEntersPlayerBuilding(); // pzopt
-               this.updateMovementStatistics(); // pzopt
-               this.setCollidable(true); // pzopt
-               pzopt.LuaZombie.update(this); // pzopt: luaZombieHz / luaZombieLod -- mod OnZombieUpdate handlers at a rate per zombie (every key off: the stock triggerEvent)
-               // pzopt: physicsDefer. The second Bullet escape from a batched entity's update, and the same
-               // hazard as the hitbox one: vehicleCollision reaches setRagdollBodyDynamics / // pzopt
-               // resetRagdollBodyDynamics with a STATIC parameter array and runs BaseVehicle.testTouchingVehicle // pzopt
-               // against a vehicle the game thread may be updating that instant. It needs a ragdolling zombie in // pzopt
-               // contact with a car, which is why it had not crashed yet. On a batch task the call is queued with // pzopt
-               // this vehicle (the field is nulled a few lines down, so the reference has to travel) and the game // pzopt
-               // thread makes it at the join, by when the vehicles have finished updating. // pzopt
-               if (this.isRagdoll() && !pzopt.UpdateBatch.deferRagdollVehicle(this, this.vehicle4testCollision)) { // pzopt: physicsDefer
-                  RagdollController ragdollController = this.getRagdollController(); // pzopt
-                  ragdollController.vehicleCollision(this, this.vehicle4testCollision); // pzopt
-               } // pzopt
-
-               if (!this.isLocal()) { // pzopt
-                  this.setVehicleCollision(this.vehicle4testCollision != null && this.vehicle4testCollision.updateNetworkHitByVehicle(this)); // pzopt
-               } else if (this.vehicle4testCollision != null && !pzopt.UpdateBatch.deferVehicleHit(this, this.vehicle4testCollision)) { // pzopt: vehicleHitDefer, on a batch task the hit test (hitCharacter -> onHitByVehicle -> slideAwayFromWalls -> CollideWithObstacles' shared scratch) runs on the game thread at the join
-                  HitVars hitVars = this.vehicle4testCollision.checkNetworkCollision(this); // pzopt
-                  this.setVehicleCollision(hitVars != null); // pzopt
-                  if (this.isVehicleCollision()) { // pzopt
-                     this.doNetworkHitByVehicle(this.vehicle4testCollision, hitVars); // pzopt
-                  } // pzopt
-               } // pzopt
-
-               this.vehicle4testCollision = null; // pzopt
-               if (this.bonusSpotTime > 0.0F && this.spottedLast != null && !((IsoGameCharacter)this.spottedLast).isDead()) { // pzopt
-                  this.spotted(this.spottedLast, true); // pzopt
-               } // pzopt
-
-               if (GameServer.server && this.getStateMachine().getCurrent() == BurntToDeath.instance()) { // pzopt
-                  DebugLog.log(DebugType.Zombie, "Zombie is burning " + this.onlineId); // pzopt
-               } // pzopt
-
-               super.update(); // pzopt
-               if (VirtualZombieManager.instance.isReused(this)) { // pzopt
-                  DebugLog.log(DebugType.Zombie, "Zombie added to ReusableZombies after super.update - RETURNING " + this); // pzopt
-               } else if ((pzoptBr195Mask(this.getStateMachine().getCurrent()) & 1) == 0) { // pzopt: B195
-                  this.ensureOnTile(); // pzopt
-                  State cur = this.getStateMachine().getCurrent(); // pzopt
-                  int pzoptBr195M = pzoptBr195Mask(cur); // pzopt: B195
-                  if ((pzoptBr195M & 2) == 0) { // pzopt: B195
-                     if (GameServer.server && this.onlineId == -1) { // pzopt
-                        this.onlineId = ServerMap.instance.getUniqueZombieId(); // pzopt
-                     } else if (cur == PathFindState.instance() && this.finder.progress == PathFindProgress.notyetfound) { // pzopt
-                        if (this.crawling) { // pzopt
-                           this.PlayAnim("ZombieCrawl"); // pzopt
-                           this.def.animFrameIncrease = 0.0F; // pzopt
-                        } else { // pzopt
-                           this.PlayAnim("ZombieIdle"); // pzopt
-                           this.def.animFrameIncrease = 0.08F + Rand.Next(1000) / 8000.0F; // pzopt
-                           this.def.animFrameIncrease *= 0.5F; // pzopt
-                        } // pzopt
-                     } else if ((pzoptBr195M & 4) == 0 // pzopt: B195
-                        && (this.getNextX() != this.getX() || this.getNextY() != this.getY())) { // pzopt
-                        if (this.walkVariantUse == null || (pzoptBr195M & 8) == 0) { // pzopt: B195
-                           this.walkVariantUse = this.walkVariant; // pzopt
-                        } // pzopt
-
-                        if (this.crawling) { // pzopt
-                           this.walkVariantUse = "ZombieCrawl"; // pzopt
-                        } // pzopt
-
-                        if ((pzoptBr195M & 16) == 0) { // pzopt: B195
-                           if (this.running) { // pzopt
-                              this.PlayAnim("Run"); // pzopt
-                              this.def.setFrameSpeedPerFrame(0.33F); // pzopt
-                           } else { // pzopt
-                              this.PlayAnim(this.walkVariantUse); // pzopt
-                              this.def.setFrameSpeedPerFrame(0.26F); // pzopt
-                              this.def.animFrameIncrease = this.def.animFrameIncrease * this.speedMod; // pzopt
-                           } // pzopt
-
-                           this.setShootable(true); // pzopt
-                        } // pzopt
-                     } // pzopt
-
-                     this.shootable = true; // pzopt
-                     this.solid = true; // pzopt
-                     if (pzopt.Config.ZOMBIE_CHECK_SPREAD <= 1 || !pzopt.Overrides.enabled() // pzopt
-                        || (pzopt.FrameTick.frame() + this.getID()) % pzopt.Config.ZOMBIE_CHECK_SPREAD == 1) { // pzopt
-                        this.tryThump(null); // pzopt: zombieCheckSpread, the "is something thumpable in front of me"
-                                             // grid probe spread over N frames (a thump starts at most N-1 frames late) // pzopt
-                     } // pzopt
-                     this.damageSheetRope(); // pzopt
-                     this.allowRepathDelay = PZMath.clamp(this.allowRepathDelay - GameTime.instance.getMultiplier(), 0.0F, Float.MAX_VALUE); // pzopt
-                     if (this.timeSinceSeenFlesh > this.memory && this.target != null) { // pzopt
-                        this.setTarget(null); // pzopt
-                     } // pzopt
-
-                     if (this.target instanceof IsoGameCharacter isoGameCharacter && isoGameCharacter.reanimatedCorpse != null) { // pzopt
-                        this.setTarget(null); // pzopt
-                     } // pzopt
-
-                     if (this.target != null) { // pzopt
-                        this.vectorToTarget.x = this.target.getX(); // pzopt
-                        this.vectorToTarget.y = this.target.getY(); // pzopt
-                        this.vectorToTarget.x = this.vectorToTarget.x - this.getX(); // pzopt
-                        this.vectorToTarget.y = this.vectorToTarget.y - this.getY(); // pzopt
-                        this.updateZombieTripping(); // pzopt
-                     } // pzopt
-
-                     if (this.getSquare() != null && this.getSquare().hasFarmingPlant()) { // pzopt
-                        int chance = (int)(100.0F / GameTime.getInstance().getTrueMultiplier()); // pzopt
-                        chance = Math.max(1, chance); // pzopt
-                        if (Rand.NextBool(chance)) { // pzopt
-                           this.getSquare().destroyFarmingPlant(); // pzopt
-                        } // pzopt
-                     } // pzopt
-
-                     if (this.getSquare() != null && this.getSquare().hasLitCampfire() && this.isMoving()) { // pzopt
-                        int chance = (int)(10000.0F / GameTime.getInstance().getTrueMultiplier()); // pzopt
-                        chance = Math.max(1, chance); // pzopt
-                        if (Rand.NextBool(chance)) { // pzopt
-                           this.getSquare().putOutCampfire(); // pzopt
-                        } // pzopt
-                     } // pzopt
-
-                     if ((pzoptBr195Mask(this.getCurrentState()) & 32) == 0) { // pzopt: B195
-                        this.setLastHeardSound(-1, -1, -1); // pzopt
-                     } // pzopt
-
-                     if (this.timeSinceSeenFlesh > 240.0F && this.timeSinceRespondToSound > 5.0F) { // pzopt
-                        this.RespondToSound(); // pzopt
-                     } // pzopt
-
-                     this.timeSinceRespondToSound = this.timeSinceRespondToSound + GameTime.getInstance().getThirtyFPSMultiplier(); // pzopt
-                     NetworkZombieAI networkAi = this.getNetworkCharacterAI(); // pzopt
-                     networkAi.wasSeparated = false; // pzopt
-                     this.separate(); // pzopt
-                     this.updateSearchForCorpse(); // pzopt
-                     if (this.timeSinceSeenFlesh > 2000.0F && this.timeSinceRespondToSound > 2000.0F) { // pzopt
-                        ZombieGroupManager.instance.update(this); // pzopt
-                     } // pzopt
-                  } // pzopt
-               } // pzopt
-            } // pzopt
-         } // pzopt
-      } else { // pzopt
-         DebugLog.log(DebugType.Zombie, "removing stale zombie 5000 id=" + this.onlineId); // pzopt
-         DebugLog.log("Zombie: removing stale zombie 5000 id=" + this.onlineId); // pzopt
-         VirtualZombieManager.instance.removeZombieFromWorld(this); // pzopt
-      } // pzopt
-   } // pzopt
-
-   private void pzoptBr195c_updateInternal() { // pzopt: B195, the state chains as one mask test each
-      if (Core.debug && this.getOutfitName() != null && this.getOutfitName().contains("Debug")) { // pzopt
-         String outfitName = this.getOutfitName(); // pzopt
-         if (outfitName.contains("Immortal")) { // pzopt
-            this.setImmortalTutorialZombie(true); // pzopt
-         } // pzopt
-
-         if (outfitName.contains("Useless")) { // pzopt
-            this.setUseless(true); // pzopt
-         } // pzopt
-      } // pzopt
-
-      this.updateActiveState(); // pzopt
-      if (this.persistentId != 0 && this.isDead()) { // pzopt
-         ZombiePopulationManager.releaseZombie(this); // pzopt
-         this.persistentId = 0; // pzopt
-      } // pzopt
-
-      if (GameServer.server || GameClient.client && !this.isRemoteZombie()) { // pzopt
-         GameStatistic.getInstance().zombiesUpdated.increase(); // pzopt
-         if (this.getCurrentState() == this.getDefaultState() && !this.isUseless()) { // pzopt
-            this.getNetworkCharacterAI().mindSync.zombieIdleUpdate(); // pzopt
-         } // pzopt
-      } // pzopt
-
-      if (this.crawling) { // pzopt
-         if (this.getActionContext().getGroup() != pzoptGroup(true)) { // pzopt
-            this.getAdvancedAnimator().OnAnimDataChanged(false); // pzopt
-            this.initializeStates(); // pzopt
-            this.getActionContext().setGroup(pzoptGroup(true)); // pzopt
-         } // pzopt
-      } else if (this.getActionContext().getGroup() != pzoptGroup(false)) { // pzopt
-         this.getAdvancedAnimator().OnAnimDataChanged(false); // pzopt
-         this.initializeStates(); // pzopt
-         this.getActionContext().setGroup(pzoptGroup(false)); // pzopt
-      } // pzopt
-
-      if (this.getThumpTimer() > 0) { // pzopt
-         this.thumpTimer--; // pzopt
-      } // pzopt
-
-      BaseVehicle nearVehicle = this.getNearVehicle(); // pzopt
-      if (nearVehicle != null) { // pzopt
-         if (this.target == null && nearVehicle.isSirening()) { // pzopt
-            VehiclePart part = nearVehicle.getUseablePart(this, false); // pzopt
-            if (part != null && part.getSquare().DistTo(this) < 0.7F) { // pzopt
-               this.setThumpTarget(nearVehicle); // pzopt
-            } // pzopt
-         } // pzopt
-
-         if (nearVehicle.isAlarmed() && !nearVehicle.isPreviouslyEntered() && Rand.Next(10000) < 1) { // pzopt
-            nearVehicle.triggerAlarm(); // pzopt
-         } // pzopt
-      } // pzopt
-
-      this.doDeferredMovement(); // pzopt
-      this.updateEmitter(); // pzopt
-      if (this.spotSoundDelay > 0) { // pzopt
-         this.spotSoundDelay--; // pzopt
-      } // pzopt
-
-      if (GameClient.client && this.isRemoteZombie()) { // pzopt
-         if (this.lastRemoteUpdate > 800 // pzopt
-            && this.legsSprite.hasAnimation() // pzopt
-            && ( // pzopt
-               this.legsSprite.currentAnim.name.equals("ZombieDeath") // pzopt
-                  || this.legsSprite.currentAnim.name.equals("ZombieStaggerBack") // pzopt
-                  || this.legsSprite.currentAnim.name.equals("ZombieGetUp") // pzopt
-            )) { // pzopt
-            DebugLog.log(DebugType.Zombie, "removing stale zombie 800 id=" + this.onlineId); // pzopt
-            VirtualZombieManager.instance.removeZombieFromWorld(this); // pzopt
-            return; // pzopt
-         } // pzopt
-
-         if (GameClient.fastForward) { // pzopt
-            VirtualZombieManager.instance.removeZombieFromWorld(this); // pzopt
-            return; // pzopt
-         } // pzopt
-      } // pzopt
-
-      if (GameClient.client && this.isRemoteZombie() && this.lastRemoteUpdate < 2000 && this.lastRemoteUpdate + 1000 / PerformanceSettings.getLockFPS() > 2000) { // pzopt
-         DebugLog.log(DebugType.Zombie, "lastRemoteUpdate 2000+ id=" + this.onlineId); // pzopt
-      } // pzopt
-
-      this.lastRemoteUpdate = (short)(this.lastRemoteUpdate + (short)(1000 / PerformanceSettings.getLockFPS())); // pzopt
-      if (!GameClient.client || !this.isRemoteZombie() || this.remote && this.lastRemoteUpdate <= 5000) { // pzopt
-         this.sprite = this.legsSprite; // pzopt
-         if (this.sprite != null) { // pzopt
-            this.updateCharacterTextureAnimTime(); // pzopt
-            if (GameServer.server && this.indoorZombie) { // pzopt
-               super.update(); // pzopt
-            } else { // pzopt
-               this.bonusSpotTime = PZMath.clamp(this.bonusSpotTime - GameTime.instance.getMultiplier(), 0.0F, Float.MAX_VALUE); // pzopt
-               this.timeSinceSeenFlesh = PZMath.clamp(this.timeSinceSeenFlesh + GameTime.instance.getMultiplier(), 0.0F, Float.MAX_VALUE); // pzopt
-               this.checkZombieEntersPlayerBuilding(); // pzopt
-               this.updateMovementStatistics(); // pzopt
-               this.setCollidable(true); // pzopt
-               pzopt.LuaZombie.update(this); // pzopt: luaZombieHz / luaZombieLod -- mod OnZombieUpdate handlers at a rate per zombie (every key off: the stock triggerEvent)
-               // pzopt: physicsDefer. The second Bullet escape from a batched entity's update, and the same
-               // hazard as the hitbox one: vehicleCollision reaches setRagdollBodyDynamics / // pzopt
-               // resetRagdollBodyDynamics with a STATIC parameter array and runs BaseVehicle.testTouchingVehicle // pzopt
-               // against a vehicle the game thread may be updating that instant. It needs a ragdolling zombie in // pzopt
-               // contact with a car, which is why it had not crashed yet. On a batch task the call is queued with // pzopt
-               // this vehicle (the field is nulled a few lines down, so the reference has to travel) and the game // pzopt
-               // thread makes it at the join, by when the vehicles have finished updating. // pzopt
-               if (this.isRagdoll() && !pzopt.UpdateBatch.deferRagdollVehicle(this, this.vehicle4testCollision)) { // pzopt: physicsDefer
-                  RagdollController ragdollController = this.getRagdollController(); // pzopt
-                  ragdollController.vehicleCollision(this, this.vehicle4testCollision); // pzopt
-               } // pzopt
-
-               if (!this.isLocal()) { // pzopt
-                  this.setVehicleCollision(this.vehicle4testCollision != null && this.vehicle4testCollision.updateNetworkHitByVehicle(this)); // pzopt
-               } else if (this.vehicle4testCollision != null && !pzopt.UpdateBatch.deferVehicleHit(this, this.vehicle4testCollision)) { // pzopt: vehicleHitDefer, on a batch task the hit test (hitCharacter -> onHitByVehicle -> slideAwayFromWalls -> CollideWithObstacles' shared scratch) runs on the game thread at the join
-                  HitVars hitVars = this.vehicle4testCollision.checkNetworkCollision(this); // pzopt
-                  this.setVehicleCollision(hitVars != null); // pzopt
-                  if (this.isVehicleCollision()) { // pzopt
-                     this.doNetworkHitByVehicle(this.vehicle4testCollision, hitVars); // pzopt
-                  } // pzopt
-               } // pzopt
-
-               this.vehicle4testCollision = null; // pzopt
-               if (this.bonusSpotTime > 0.0F && this.spottedLast != null && !((IsoGameCharacter)this.spottedLast).isDead()) { // pzopt
-                  this.spotted(this.spottedLast, true); // pzopt
-               } // pzopt
-
-               if (GameServer.server && this.getStateMachine().getCurrent() == BurntToDeath.instance()) { // pzopt
-                  DebugLog.log(DebugType.Zombie, "Zombie is burning " + this.onlineId); // pzopt
-               } // pzopt
-
-               super.update(); // pzopt
-               if (VirtualZombieManager.instance.isReused(this)) { // pzopt
-                  DebugLog.log(DebugType.Zombie, "Zombie added to ReusableZombies after super.update - RETURNING " + this); // pzopt
-               } else if ((pzoptBr195Mask(this.getStateMachine().getCurrent()) & 1) == 0) { // pzopt: B195
-                  this.ensureOnTile(); // pzopt
-                  State cur = this.getStateMachine().getCurrent(); // pzopt
-                  int pzoptBr195M = pzoptBr195Mask(cur); // pzopt: B195
-                  pzopt.Br.check(195, pzoptBr195Groups(cur), pzoptBr195M); // pzopt: B195, check form
-                  if ((pzoptBr195M & 2) == 0) { // pzopt: B195
-                     if (GameServer.server && this.onlineId == -1) { // pzopt
-                        this.onlineId = ServerMap.instance.getUniqueZombieId(); // pzopt
-                     } else if (cur == PathFindState.instance() && this.finder.progress == PathFindProgress.notyetfound) { // pzopt
-                        if (this.crawling) { // pzopt
-                           this.PlayAnim("ZombieCrawl"); // pzopt
-                           this.def.animFrameIncrease = 0.0F; // pzopt
-                        } else { // pzopt
-                           this.PlayAnim("ZombieIdle"); // pzopt
-                           this.def.animFrameIncrease = 0.08F + Rand.Next(1000) / 8000.0F; // pzopt
-                           this.def.animFrameIncrease *= 0.5F; // pzopt
-                        } // pzopt
-                     } else if ((pzoptBr195M & 4) == 0 // pzopt: B195
-                        && (this.getNextX() != this.getX() || this.getNextY() != this.getY())) { // pzopt
-                        if (this.walkVariantUse == null || (pzoptBr195M & 8) == 0) { // pzopt: B195
-                           this.walkVariantUse = this.walkVariant; // pzopt
-                        } // pzopt
-
-                        if (this.crawling) { // pzopt
-                           this.walkVariantUse = "ZombieCrawl"; // pzopt
-                        } // pzopt
-
-                        if ((pzoptBr195M & 16) == 0) { // pzopt: B195
-                           if (this.running) { // pzopt
-                              this.PlayAnim("Run"); // pzopt
-                              this.def.setFrameSpeedPerFrame(0.33F); // pzopt
-                           } else { // pzopt
-                              this.PlayAnim(this.walkVariantUse); // pzopt
-                              this.def.setFrameSpeedPerFrame(0.26F); // pzopt
-                              this.def.animFrameIncrease = this.def.animFrameIncrease * this.speedMod; // pzopt
-                           } // pzopt
-
-                           this.setShootable(true); // pzopt
-                        } // pzopt
-                     } // pzopt
-
-                     this.shootable = true; // pzopt
-                     this.solid = true; // pzopt
-                     if (pzopt.Config.ZOMBIE_CHECK_SPREAD <= 1 || !pzopt.Overrides.enabled() // pzopt
-                        || (pzopt.FrameTick.frame() + this.getID()) % pzopt.Config.ZOMBIE_CHECK_SPREAD == 1) { // pzopt
-                        this.tryThump(null); // pzopt: zombieCheckSpread, the "is something thumpable in front of me"
-                                             // grid probe spread over N frames (a thump starts at most N-1 frames late) // pzopt
-                     } // pzopt
-                     this.damageSheetRope(); // pzopt
-                     this.allowRepathDelay = PZMath.clamp(this.allowRepathDelay - GameTime.instance.getMultiplier(), 0.0F, Float.MAX_VALUE); // pzopt
-                     if (this.timeSinceSeenFlesh > this.memory && this.target != null) { // pzopt
-                        this.setTarget(null); // pzopt
-                     } // pzopt
-
-                     if (this.target instanceof IsoGameCharacter isoGameCharacter && isoGameCharacter.reanimatedCorpse != null) { // pzopt
-                        this.setTarget(null); // pzopt
-                     } // pzopt
-
-                     if (this.target != null) { // pzopt
-                        this.vectorToTarget.x = this.target.getX(); // pzopt
-                        this.vectorToTarget.y = this.target.getY(); // pzopt
-                        this.vectorToTarget.x = this.vectorToTarget.x - this.getX(); // pzopt
-                        this.vectorToTarget.y = this.vectorToTarget.y - this.getY(); // pzopt
-                        this.updateZombieTripping(); // pzopt
-                     } // pzopt
-
-                     if (this.getSquare() != null && this.getSquare().hasFarmingPlant()) { // pzopt
-                        int chance = (int)(100.0F / GameTime.getInstance().getTrueMultiplier()); // pzopt
-                        chance = Math.max(1, chance); // pzopt
-                        if (Rand.NextBool(chance)) { // pzopt
-                           this.getSquare().destroyFarmingPlant(); // pzopt
-                        } // pzopt
-                     } // pzopt
-
-                     if (this.getSquare() != null && this.getSquare().hasLitCampfire() && this.isMoving()) { // pzopt
-                        int chance = (int)(10000.0F / GameTime.getInstance().getTrueMultiplier()); // pzopt
-                        chance = Math.max(1, chance); // pzopt
-                        if (Rand.NextBool(chance)) { // pzopt
-                           this.getSquare().putOutCampfire(); // pzopt
-                        } // pzopt
-                     } // pzopt
-
-                     if ((pzoptBr195Mask(this.getCurrentState()) & 32) == 0) { // pzopt: B195
-                        this.setLastHeardSound(-1, -1, -1); // pzopt
-                     } // pzopt
-
-                     if (this.timeSinceSeenFlesh > 240.0F && this.timeSinceRespondToSound > 5.0F) { // pzopt
-                        this.RespondToSound(); // pzopt
-                     } // pzopt
-
-                     this.timeSinceRespondToSound = this.timeSinceRespondToSound + GameTime.getInstance().getThirtyFPSMultiplier(); // pzopt
-                     NetworkZombieAI networkAi = this.getNetworkCharacterAI(); // pzopt
-                     networkAi.wasSeparated = false; // pzopt
-                     this.separate(); // pzopt
-                     this.updateSearchForCorpse(); // pzopt
-                     if (this.timeSinceSeenFlesh > 2000.0F && this.timeSinceRespondToSound > 2000.0F) { // pzopt
-                        ZombieGroupManager.instance.update(this); // pzopt
-                     } // pzopt
-                  } // pzopt
-               } // pzopt
-            } // pzopt
-         } // pzopt
-      } else { // pzopt
-         DebugLog.log(DebugType.Zombie, "removing stale zombie 5000 id=" + this.onlineId); // pzopt
-         DebugLog.log("Zombie: removing stale zombie 5000 id=" + this.onlineId); // pzopt
-         VirtualZombieManager.instance.removeZombieFromWorld(this); // pzopt
-      } // pzopt
-   } // pzopt
-
    private void updateInternal() {
       if (Core.debug && this.getOutfitName() != null && this.getOutfitName().contains("Debug")) {
          String outfitName = this.getOutfitName();
@@ -4666,9 +3987,6 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
 
       if (GameServer.server || GameClient.client && !this.isRemoteZombie()) {
          GameStatistic.getInstance().zombiesUpdated.increase();
-         if (this.getCurrentState() == this.getDefaultState() && !this.isUseless()) {
-            this.getNetworkCharacterAI().mindSync.zombieIdleUpdate();
-         }
       }
 
       if (this.crawling) {
@@ -4744,149 +4062,170 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
                this.updateMovementStatistics();
                this.setCollidable(true);
                pzopt.LuaZombie.update(this); // pzopt: luaZombieHz / luaZombieLod -- mod OnZombieUpdate handlers at a rate per zombie (every key off: the stock triggerEvent)
-               // pzopt: physicsDefer. The second Bullet escape from a batched entity's update, and the same
-               // hazard as the hitbox one: vehicleCollision reaches setRagdollBodyDynamics /
-               // resetRagdollBodyDynamics with a STATIC parameter array and runs BaseVehicle.testTouchingVehicle
-               // against a vehicle the game thread may be updating that instant. It needs a ragdolling zombie in
-               // contact with a car, which is why it had not crashed yet. On a batch task the call is queued with
-               // this vehicle (the field is nulled a few lines down, so the reference has to travel) and the game
-               // thread makes it at the join, by when the vehicles have finished updating.
-               if (this.isRagdoll() && !pzopt.UpdateBatch.deferRagdollVehicle(this, this.vehicle4testCollision)) { // pzopt: physicsDefer
-                  RagdollController ragdollController = this.getRagdollController();
-                  ragdollController.vehicleCollision(this, this.vehicle4testCollision);
-               }
+               if (Core.lastStand
+                  && this.getStateMachine().getCurrent() != ThumpState.instance()
+                  && this.getStateMachine().getCurrent() != AttackState.instance()
+                  && this.timeSinceSeenFlesh > 120.0F
+                  && Rand.Next(36000) == 0) {
+                  IsoPlayer lowest = null;
+                  float lowestDst = 1000000.0F;
 
-               if (!this.isLocal()) {
-                  this.setVehicleCollision(this.vehicle4testCollision != null && this.vehicle4testCollision.updateNetworkHitByVehicle(this));
-               } else if (this.vehicle4testCollision != null && !pzopt.UpdateBatch.deferVehicleHit(this, this.vehicle4testCollision)) { // pzopt: vehicleHitDefer, on a batch task the hit test (hitCharacter -> onHitByVehicle -> slideAwayFromWalls -> CollideWithObstacles' shared scratch) runs on the game thread at the join
-                  HitVars hitVars = this.vehicle4testCollision.checkNetworkCollision(this);
-                  this.setVehicleCollision(hitVars != null);
-                  if (this.isVehicleCollision()) {
-                     this.doNetworkHitByVehicle(this.vehicle4testCollision, hitVars);
+                  for (int n = 0; n < IsoPlayer.numPlayers; n++) {
+                     if (IsoPlayer.players[n] != null && IsoPlayer.players[n].DistTo(this) < lowestDst && !IsoPlayer.players[n].isDead()) {
+                        lowestDst = IsoPlayer.players[n].DistTo(this);
+                        lowest = IsoPlayer.players[n];
+                     }
                   }
-               }
 
-               this.vehicle4testCollision = null;
-               if (this.bonusSpotTime > 0.0F && this.spottedLast != null && !((IsoGameCharacter)this.spottedLast).isDead()) {
-                  this.spotted(this.spottedLast, true);
-               }
+                  if (lowest != null) {
+                     this.allowRepathDelay = -1.0F;
+                     this.pathToCharacter(lowest);
+                  }
+               } else {
+                  // pzopt: physicsDefer. The second Bullet escape from a batched entity's update, and the same
+                  // hazard as the hitbox one: vehicleCollision reaches setRagdollBodyDynamics /
+                  // resetRagdollBodyDynamics with a STATIC parameter array and runs BaseVehicle.testTouchingVehicle
+                  // against a vehicle the game thread may be updating that instant. It needs a ragdolling zombie in
+                  // contact with a car, which is why it had not crashed yet. On a batch task the call is queued with
+                  // this vehicle (the field is nulled a few lines down, so the reference has to travel) and the game
+                  // thread makes it at the join, by when the vehicles have finished updating.
+                  if (this.isRagdoll() && !pzopt.UpdateBatch.deferRagdollVehicle(this, this.vehicle4testCollision)) { // pzopt: physicsDefer
+                     RagdollController ragdollController = this.getRagdollController();
+                     ragdollController.vehicleCollision(this, this.vehicle4testCollision);
+                  }
 
-               if (GameServer.server && this.getStateMachine().getCurrent() == BurntToDeath.instance()) {
-                  DebugLog.log(DebugType.Zombie, "Zombie is burning " + this.onlineId);
-               }
+                  if (!this.isLocal()) {
+                     this.setVehicleCollision(this.vehicle4testCollision != null && this.vehicle4testCollision.updateNetworkHitByVehicle(this));
+                  } else if (this.vehicle4testCollision != null && !pzopt.UpdateBatch.deferVehicleHit(this, this.vehicle4testCollision)) { // pzopt: vehicleHitDefer, on a batch task the hit test (hitCharacter -> onHitByVehicle -> slideAwayFromWalls -> CollideWithObstacles' shared scratch) runs on the game thread at the join
+                     HitVars hitVars = this.vehicle4testCollision.checkNetworkCollision(this);
+                     this.setVehicleCollision(hitVars != null);
+                     if (this.isVehicleCollision()) {
+                        this.doNetworkHitByVehicle(this.vehicle4testCollision, hitVars);
+                     }
+                  }
 
-               super.update();
-               if (VirtualZombieManager.instance.isReused(this)) {
-                  DebugLog.log(DebugType.Zombie, "Zombie added to ReusableZombies after super.update - RETURNING " + this);
-               } else if (this.getStateMachine().getCurrent() != ClimbThroughWindowState.instance()
-                  && this.getStateMachine().getCurrent() != ClimbOverFenceState.instance()
-                  && this.getStateMachine().getCurrent() != CrawlingZombieTurnState.instance()) {
-                  this.ensureOnTile();
-                  State cur = this.getStateMachine().getCurrent();
-                  if (cur != StaggerBackState.instance()
-                     && cur != BurntToDeath.instance()
-                     && cur != FakeDeadZombieState.instance()
-                     && cur != ZombieFallDownState.instance()
-                     && cur != ZombieOnGroundState.instance()
-                     && cur != ZombieHitReactionState.instance()
-                     && cur != ZombieGetUpState.instance()) {
-                     if (GameServer.server && this.onlineId == -1) {
-                        this.onlineId = ServerMap.instance.getUniqueZombieId();
-                     } else if (cur == PathFindState.instance() && this.finder.progress == PathFindProgress.notyetfound) {
-                        if (this.crawling) {
-                           this.PlayAnim("ZombieCrawl");
-                           this.def.animFrameIncrease = 0.0F;
-                        } else {
-                           this.PlayAnim("ZombieIdle");
-                           this.def.animFrameIncrease = 0.08F + Rand.Next(1000) / 8000.0F;
-                           this.def.animFrameIncrease *= 0.5F;
-                        }
-                     } else if (cur != AttackState.instance()
-                        && cur != AttackVehicleState.instance()
-                        && (this.getNextX() != this.getX() || this.getNextY() != this.getY())) {
-                        if (this.walkVariantUse == null || cur != LungeState.instance() && cur != LungeNetworkState.instance()) {
-                           this.walkVariantUse = this.walkVariant;
-                        }
+                  this.vehicle4testCollision = null;
+                  if (this.bonusSpotTime > 0.0F && this.spottedLast != null && !((IsoGameCharacter)this.spottedLast).isDead()) {
+                     this.spotted(this.spottedLast, true);
+                  }
 
-                        if (this.crawling) {
-                           this.walkVariantUse = "ZombieCrawl";
-                        }
+                  if (GameServer.server && this.getStateMachine().getCurrent() == BurntToDeath.instance()) {
+                     DebugLog.log(DebugType.Zombie, "Zombie is burning " + this.onlineId);
+                  }
 
-                        if (cur != ZombieIdleState.instance()
-                           && cur != StaggerBackState.instance()
-                           && cur != ThumpState.instance()
-                           && cur != FakeDeadZombieState.instance()) {
-                           if (this.running) {
-                              this.PlayAnim("Run");
-                              this.def.setFrameSpeedPerFrame(0.33F);
+                  super.update();
+                  if (VirtualZombieManager.instance.isReused(this)) {
+                     DebugLog.log(DebugType.Zombie, "Zombie added to ReusableZombies after super.update - RETURNING " + this);
+                  } else if (this.getStateMachine().getCurrent() != ClimbThroughWindowState.instance()
+                     && this.getStateMachine().getCurrent() != ClimbOverFenceState.instance()
+                     && this.getStateMachine().getCurrent() != CrawlingZombieTurnState.instance()) {
+                     this.ensureOnTile();
+                     State cur = this.getStateMachine().getCurrent();
+                     if (cur != StaggerBackState.instance()
+                        && cur != BurntToDeath.instance()
+                        && cur != FakeDeadZombieState.instance()
+                        && cur != ZombieFallDownState.instance()
+                        && cur != ZombieOnGroundState.instance()
+                        && cur != ZombieHitReactionState.instance()
+                        && cur != ZombieGetUpState.instance()) {
+                        if (GameServer.server && this.onlineId == -1) {
+                           this.onlineId = ServerMap.instance.getUniqueZombieId();
+                        } else if (cur == PathFindState.instance() && this.finder.progress == PathFindProgress.notyetfound) {
+                           if (this.crawling) {
+                              this.PlayAnim("ZombieCrawl");
+                              this.def.animFrameIncrease = 0.0F;
                            } else {
-                              this.PlayAnim(this.walkVariantUse);
-                              this.def.setFrameSpeedPerFrame(0.26F);
-                              this.def.animFrameIncrease = this.def.animFrameIncrease * this.speedMod;
+                              this.PlayAnim("ZombieIdle");
+                              this.def.animFrameIncrease = 0.08F + Rand.Next(1000) / 8000.0F;
+                              this.def.animFrameIncrease *= 0.5F;
+                           }
+                        } else if (cur != AttackState.instance()
+                           && cur != AttackVehicleState.instance()
+                           && (this.getNextX() != this.getX() || this.getNextY() != this.getY())) {
+                           if (this.walkVariantUse == null || cur != LungeState.instance() && cur != LungeNetworkState.instance()) {
+                              this.walkVariantUse = this.walkVariant;
                            }
 
-                           this.setShootable(true);
+                           if (this.crawling) {
+                              this.walkVariantUse = "ZombieCrawl";
+                           }
+
+                           if (cur != ZombieIdleState.instance()
+                              && cur != StaggerBackState.instance()
+                              && cur != ThumpState.instance()
+                              && cur != FakeDeadZombieState.instance()) {
+                              if (this.running) {
+                                 this.PlayAnim("Run");
+                                 this.def.setFrameSpeedPerFrame(0.33F);
+                              } else {
+                                 this.PlayAnim(this.walkVariantUse);
+                                 this.def.setFrameSpeedPerFrame(0.26F);
+                                 this.def.animFrameIncrease = this.def.animFrameIncrease * this.speedMod;
+                              }
+
+                              this.setShootable(true);
+                           }
                         }
-                     }
 
-                     this.shootable = true;
-                     this.solid = true;
-                     if (pzopt.Config.ZOMBIE_CHECK_SPREAD <= 1 || !pzopt.Overrides.enabled()
-                        || (pzopt.FrameTick.frame() + this.getID()) % pzopt.Config.ZOMBIE_CHECK_SPREAD == 1) {
-                        this.tryThump(null); // pzopt: zombieCheckSpread, the "is something thumpable in front of me"
-                                             // grid probe spread over N frames (a thump starts at most N-1 frames late)
-                     }
-                     this.damageSheetRope();
-                     this.allowRepathDelay = PZMath.clamp(this.allowRepathDelay - GameTime.instance.getMultiplier(), 0.0F, Float.MAX_VALUE);
-                     if (this.timeSinceSeenFlesh > this.memory && this.target != null) {
-                        this.setTarget(null);
-                     }
-
-                     if (this.target instanceof IsoGameCharacter isoGameCharacter && isoGameCharacter.reanimatedCorpse != null) {
-                        this.setTarget(null);
-                     }
-
-                     if (this.target != null) {
-                        this.vectorToTarget.x = this.target.getX();
-                        this.vectorToTarget.y = this.target.getY();
-                        this.vectorToTarget.x = this.vectorToTarget.x - this.getX();
-                        this.vectorToTarget.y = this.vectorToTarget.y - this.getY();
-                        this.updateZombieTripping();
-                     }
-
-                     if (this.getSquare() != null && this.getSquare().hasFarmingPlant()) {
-                        int chance = (int)(100.0F / GameTime.getInstance().getTrueMultiplier());
-                        chance = Math.max(1, chance);
-                        if (Rand.NextBool(chance)) {
-                           this.getSquare().destroyFarmingPlant();
+                        this.shootable = true;
+                        this.solid = true;
+                        if (pzopt.Config.ZOMBIE_CHECK_SPREAD <= 1 || !pzopt.Overrides.enabled()
+                           || (pzopt.FrameTick.frame() + this.getID()) % pzopt.Config.ZOMBIE_CHECK_SPREAD == 1) {
+                           this.tryThump(null); // pzopt: zombieCheckSpread, the "is something thumpable in front of me"
+                                                // grid probe spread over N frames (a thump starts at most N-1 frames late)
                         }
-                     }
-
-                     if (this.getSquare() != null && this.getSquare().hasLitCampfire() && this.isMoving()) {
-                        int chance = (int)(10000.0F / GameTime.getInstance().getTrueMultiplier());
-                        chance = Math.max(1, chance);
-                        if (Rand.NextBool(chance)) {
-                           this.getSquare().putOutCampfire();
+                        this.damageSheetRope();
+                        this.allowRepathDelay = PZMath.clamp(this.allowRepathDelay - GameTime.instance.getMultiplier(), 0.0F, Float.MAX_VALUE);
+                        if (this.timeSinceSeenFlesh > this.memory && this.target != null) {
+                           this.setTarget(null);
                         }
-                     }
 
-                     if (this.getCurrentState() != PathFindState.instance()
-                        && this.getCurrentState() != WalkTowardState.instance()
-                        && this.getCurrentState() != ClimbThroughWindowState.instance()) {
-                        this.setLastHeardSound(-1, -1, -1);
-                     }
+                        if (this.target instanceof IsoGameCharacter isoGameCharacter && isoGameCharacter.reanimatedCorpse != null) {
+                           this.setTarget(null);
+                        }
 
-                     if (this.timeSinceSeenFlesh > 240.0F && this.timeSinceRespondToSound > 5.0F) {
-                        this.RespondToSound();
-                     }
+                        if (this.target != null) {
+                           this.vectorToTarget.x = this.target.getX();
+                           this.vectorToTarget.y = this.target.getY();
+                           this.vectorToTarget.x = this.vectorToTarget.x - this.getX();
+                           this.vectorToTarget.y = this.vectorToTarget.y - this.getY();
+                           this.updateZombieTripping();
+                        }
 
-                     this.timeSinceRespondToSound = this.timeSinceRespondToSound + GameTime.getInstance().getThirtyFPSMultiplier();
-                     NetworkZombieAI networkAi = this.getNetworkCharacterAI();
-                     networkAi.wasSeparated = false;
-                     this.separate();
-                     this.updateSearchForCorpse();
-                     if (this.timeSinceSeenFlesh > 2000.0F && this.timeSinceRespondToSound > 2000.0F) {
-                        ZombieGroupManager.instance.update(this);
+                        if (this.getSquare() != null && this.getSquare().hasFarmingPlant()) {
+                           int chance = (int)(100.0F / GameTime.getInstance().getTrueMultiplier());
+                           chance = Math.max(1, chance);
+                           if (Rand.NextBool(chance)) {
+                              this.getSquare().destroyFarmingPlant();
+                           }
+                        }
+
+                        if (this.getSquare() != null && this.getSquare().hasLitCampfire() && this.isMoving()) {
+                           int chance = (int)(10000.0F / GameTime.getInstance().getTrueMultiplier());
+                           chance = Math.max(1, chance);
+                           if (Rand.NextBool(chance)) {
+                              this.getSquare().putOutCampfire();
+                           }
+                        }
+
+                        if (this.getCurrentState() != PathFindState.instance()
+                           && this.getCurrentState() != WalkTowardState.instance()
+                           && this.getCurrentState() != ClimbThroughWindowState.instance()) {
+                           this.setLastHeardSound(-1, -1, -1);
+                        }
+
+                        if (this.timeSinceSeenFlesh > 240.0F && this.timeSinceRespondToSound > 5.0F) {
+                           this.RespondToSound();
+                        }
+
+                        this.timeSinceRespondToSound = this.timeSinceRespondToSound + GameTime.getInstance().getThirtyFPSMultiplier();
+                        NetworkZombieAI networkAi = this.getNetworkCharacterAI();
+                        networkAi.wasSeparated = false;
+                        this.separate();
+                        this.updateSearchForCorpse();
+                        if (this.timeSinceSeenFlesh > 2000.0F && this.timeSinceRespondToSound > 2000.0F) {
+                           ZombieGroupManager.instance.update(this);
+                        }
                      }
                   }
                }
@@ -4978,24 +4317,6 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       };
       return part1 + part2 + "Bite" + part4;
    }
-
-   public void pzoptBr196_updateVocalProperties() { // pzopt: B196, the listener range last
-      if (!GameServer.server) { // pzopt
-         if (this.vocalEvent != 0L && !this.getEmitter().isPlaying(this.vocalEvent)) { // pzopt
-            this.vocalEvent = 0L; // pzopt
-         } // pzopt
-
-         boolean bHasFunctioningVoice = !this.isDead() && !this.isReanimatedForGrappleOnly(); // pzopt
-         if (bHasFunctioningVoice && !this.isFakeDead() && SoundManager.instance.isListenerInRange(this.getX(), this.getY(), 70.0F)) { // pzopt
-            ZombieVocalsManager.instance.addCharacter(this); // pzopt
-         } // pzopt
-
-         if (this.vocalEvent != 0L && bHasFunctioningVoice && this.isFakeDead() && this.getEmitter().isPlaying(this.vocalEvent)) { // pzopt
-            this.getEmitter().stopSoundLocal(this.vocalEvent); // pzopt
-            this.vocalEvent = 0L; // pzopt
-         } // pzopt
-      } // pzopt
-   } // pzopt
 
    public void updateVocalProperties() {
       if (!GameServer.server) {
@@ -5177,7 +4498,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
                return false;
             }
 
-            IsoDirections dir = this.getCardinalDirectionTo(door.getSquare(), door.isNorth());
+            IsoDirections dir = this.getCardinalDirectionTo(door.getSquare(), door.getNorth());
             this.climbOverFence(dir);
             return true;
          } else {
@@ -5254,7 +4575,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
                   return false;
                }
 
-               IsoDirections dir = this.getCardinalDirectionTo(thumpable.getSquare(), thumpable.isNorth());
+               IsoDirections dir = this.getCardinalDirectionTo(thumpable.getSquare(), thumpable.getNorth());
                this.climbOverFence(dir);
                return true;
             }
@@ -5546,6 +4867,10 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
                spn = 1;
             }
 
+            if (Core.lastStand) {
+               spn *= 3;
+            }
+
             switch (SandboxOptions.instance.bloodLevel.getValue()) {
                case 2:
                   spn /= 2;
@@ -5737,6 +5062,10 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       }
 
       if (this.isCrawling()) {
+         return false;
+      }
+
+      if (Core.lastStand) {
          return false;
       }
 
@@ -6443,7 +5772,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    }
 
    public void addRandomVisualBandages() {
-      if (!Core.getInstance().isTutorial()) {
+      if (!"Tutorial".equals(Core.getInstance().getGameMode())) {
          for (int i = 0; i < 5; i++) {
             if (OutfitRNG.Next(10) == 0) {
                BodyPartType bodyPart = BodyPartType.getRandom();
@@ -6893,46 +6222,6 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       ClimateManager cm = ClimateManager.getInstance(); // pzopt
       return new pzopt.BrFrame(pzopt.FrameTick.frame(), cm.getRainIntensity() * 2.5F, cm.getFogIntensity() * 7.0F, // pzopt
          (1.0F - Math.min(cm.getDayLightStrength(), cm.getAmbient())) * 5.0F); // pzopt
-   } // pzopt
-
-   private void pzoptBr201_updateVisionRadius() { // pzopt: B201, the climate penalties once a frame
-      pzopt.BrFrame f = pzoptBr201; // pzopt
-      if (f == null || f.frame != pzopt.FrameTick.frame()) { // pzopt
-         f = pzoptBr201Now(); // pzopt
-         pzoptBr201 = f; // pzopt
-      } // pzopt
-      IsoPlayer character = this.target instanceof IsoPlayer p ? p : null; // pzopt
-      float darknessPenalty; // pzopt
-      if (character != null && character.getCurrentSquare() != null) { // pzopt
-         darknessPenalty = (1.0F - this.target.getCurrentSquare().getLightLevel(character.getIndex())) * 5.0F; // pzopt
-      } else { // pzopt
-         darknessPenalty = f.c; // pzopt
-      } // pzopt
-
-      float visionRadiusAdjusted = this.getVisionRadiusAdjusted(darknessPenalty, f.a, f.b); // pzopt
-      this.visionRadiusResult = PZMath.clamp(visionRadiusAdjusted, 10.0F, 20.0F); // pzopt
-   } // pzopt
-
-   private void pzoptBr201c_updateVisionRadius() { // pzopt: B201, the climate penalties once a frame
-      pzopt.BrFrame f = pzoptBr201; // pzopt
-      if (f == null || f.frame != pzopt.FrameTick.frame()) { // pzopt
-         f = pzoptBr201Now(); // pzopt
-         pzoptBr201 = f; // pzopt
-      } // pzopt
-      pzopt.BrFrame pzoptBr201N = pzoptBr201Now(); // pzopt: B201, check form: the kept penalties against this call's own
-      pzopt.Br.check(201, pzoptBr201N.a, f.a); // pzopt
-      pzopt.Br.check(201, pzoptBr201N.b, f.b); // pzopt
-      pzopt.Br.check(201, pzoptBr201N.c, f.c); // pzopt
-      IsoPlayer character = this.target instanceof IsoPlayer p ? p : null; // pzopt
-      float darknessPenalty; // pzopt
-      if (character != null && character.getCurrentSquare() != null) { // pzopt
-         darknessPenalty = (1.0F - this.target.getCurrentSquare().getLightLevel(character.getIndex())) * 5.0F; // pzopt
-      } else { // pzopt
-         darknessPenalty = f.c; // pzopt
-      } // pzopt
-
-      float visionRadiusAdjusted = this.getVisionRadiusAdjusted(darknessPenalty, f.a, f.b); // pzopt
-      this.visionRadiusResult = PZMath.clamp(visionRadiusAdjusted, 10.0F, 20.0F); // pzopt
    } // pzopt
 
    private void updateVisionRadius() {
@@ -7525,20 +6814,6 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    // no initialiser on purpose: the IsoGameCharacter constructor already calls these accessors before this class's field
    // initialisers run, and an initialiser would wipe the cached value afterwards.
    private StateMachineComponent pzoptStateMachineComponent;
-
-   private StateMachineComponent pzoptBr205_pzoptStateMachineComponent() { // pzopt: B205, the field as filled at construction
-      return this.pzoptStateMachineComponent; // pzopt
-   } // pzopt
-
-   private StateMachineComponent pzoptBr205c_pzoptStateMachineComponent() { // pzopt: B205, check form
-      StateMachineComponent component = this.pzoptStateMachineComponent; // pzopt
-      pzopt.Br.check(205, this.getStateMachineComponent(), component); // pzopt
-      if (component == null) { // pzopt
-         component = this.getStateMachineComponent(); // pzopt
-         this.pzoptStateMachineComponent = component; // pzopt
-      } // pzopt
-      return component; // pzopt
-   } // pzopt
 
    private StateMachineComponent pzoptStateMachineComponent() {
       StateMachineComponent component = this.pzoptStateMachineComponent;

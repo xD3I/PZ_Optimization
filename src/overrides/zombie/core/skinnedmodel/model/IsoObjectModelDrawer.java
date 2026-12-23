@@ -9,6 +9,7 @@ import org.lwjglx.BufferUtils;
 import zombie.IndieGL;
 import zombie.core.Core;
 import zombie.core.ImmutableColor;
+import zombie.core.PerformanceSettings;
 import zombie.core.SpriteRenderer;
 import zombie.core.math.PZMath;
 import zombie.core.opengl.GLStateRenderThread;
@@ -229,12 +230,12 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
          }
 
          PlayerCamera camera = IsoCamera.cameras[IsoCamera.frameState.playerIndex];
-         if (!zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching()) { // pzopt: tileRecordModels, the calling thread's render mode
+         if (PerformanceSettings.fboRenderChunk && !zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching()) { // pzopt: tileRecordModels, the calling thread's render mode
             x1 += camera.fixJigglyModelsSquareX;
             y1 += camera.fixJigglyModelsSquareY;
          }
 
-         modelDrawer.renderToChunkTexture = !bOutline && zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching(); // pzopt: tileRecordModels
+         modelDrawer.renderToChunkTexture = !bOutline && PerformanceSettings.fboRenderChunk && zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching(); // pzopt: tileRecordModels
          Results results = IsoDepthHelper.getSquareDepthData(
             PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), x1, y1, z1
          );
@@ -351,7 +352,7 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
             modelDrawer.alpha = 1.0F;
          }
 
-         modelDrawer.renderToChunkTexture = zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching(); // pzopt: tileRecordModels
+         modelDrawer.renderToChunkTexture = PerformanceSettings.fboRenderChunk && zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching(); // pzopt: tileRecordModels
          float x1 = x;
          float y1 = y;
          float z1 = z;
@@ -471,7 +472,7 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
 
    public void render() {
       FBORenderChunk renderChunk = FBORenderChunkManager.instance.renderThreadCurrent;
-      if (renderChunk != null) {
+      if (PerformanceSettings.fboRenderChunk && renderChunk != null) {
          this.angle.y += 180.0F;
          FBORenderItems.getInstance().setCamera(renderChunk, this.x, this.y, this.z, this.angle);
          this.angle.y -= 180.0F;
@@ -605,7 +606,12 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
 
          effect.setDepthBias(0.0F);
          float depthBufferValue = VertexBufferObject.getDepthValueAt(0.0F, 0.0F, 0.0F);
-         effect.setTargetDepth(this.squareDepth - (depthBufferValue + 1.0F) / 2.0F + 0.5F);
+         float targetDepth = this.squareDepth - (depthBufferValue + 1.0F) / 2.0F + 0.5F;
+         if (!PerformanceSettings.fboRenderChunk) {
+            targetDepth = 0.5F;
+         }
+
+         effect.setTargetDepth(targetDepth);
          if (DebugOptions.instance.fboRenderChunk.nolighting.getValue()) {
             effect.setAmbient(1.0F, 1.0F, 1.0F);
          } else {
@@ -627,7 +633,7 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
             pos.y = 5.0F;
             pos.z = -2.0F;
             pos.rotateY(this.angle.y * (float) (Math.PI / 180.0));
-            float lightMul = 1.5F;
+            targetDepth = 1.5F;
             effect.setLight(
                4,
                pos.x,
@@ -740,8 +746,8 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
          float rcy = cam.rightClickY;
          float defx = cam.deferedX;
          float defy = cam.deferedY;
-         float tx = (rcx + 2.0F * rcy) / 128.0F;
-         float ty = (rcx - 2.0F * rcy) / -128.0F;
+         float tx = (rcx + 2.0F * rcy) / (64.0F * Core.tileScale);
+         float ty = (rcx - 2.0F * rcy) / (-64.0F * Core.tileScale);
          x += tx;
          y += ty;
          x += defx;
@@ -753,7 +759,7 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
          Core.getInstance().projectionMatrixStack.push(projection);
          Matrix4f modelView = Core.getInstance().modelViewMatrixStack.alloc();
          modelView.scaling(Core.scale);
-         modelView.scale(1.0F);
+         modelView.scale(Core.tileScale / 2.0F);
          modelView.rotate((float) (Math.PI / 6), 1.0F, 0.0F, 0.0F);
          modelView.rotate((float) (Math.PI * 3.0 / 4.0), 0.0F, 1.0F, 0.0F);
          double difX = this.x - x;
@@ -770,298 +776,5 @@ public final class IsoObjectModelDrawer extends GenericDrawer {
          Core.getInstance().modelViewMatrixStack.pop();
       }
    }
-
-   /** pzopt: B301 */
-   public static IsoObjectModelDrawer.RenderStatus pzoptBr301_renderMain( // pzopt
-      SpriteModel spriteModel, // pzopt
-      float x, // pzopt
-      float y, // pzopt
-      float z, // pzopt
-      ColorInfo colorInfo, // pzopt
-      float renderYOffset, // pzopt
-      SpriteModel parentSpriteModel, // pzopt
-      Matrix4f attachmentWorldXfrm, // pzopt
-      boolean bOutline, // pzopt
-      boolean bApplySurfaceAlpha // pzopt
-   ) { // pzopt
-      ModelScript modelScript = ScriptManager.instance.getModelScript(spriteModel.modelScriptName); // pzopt
-      if (modelScript == null) { // pzopt
-         return IsoObjectModelDrawer.RenderStatus.NoModel; // pzopt
-      } // pzopt
-
-      String meshName = modelScript.getMeshName(); // pzopt
-      String texName = modelScript.getTextureName(); // pzopt
-      String shaderName = modelScript.getShaderName(); // pzopt
-      ImmutableColor tint = ImmutableColor.white; // pzopt
-      float hue = 1.0F; // pzopt
-      boolean bStatic = modelScript.isStatic; // pzopt
-      Model model = ModelManager.instance.tryGetLoadedModel(modelScript, true); // pzopt
-      if (model == null && !bStatic && modelScript.animationsMesh != null) { // pzopt
-         AnimationsMesh animationsMesh = ScriptManager.instance.getAnimationsMesh(modelScript.animationsMesh); // pzopt
-         if (animationsMesh != null && animationsMesh.modelMesh != null) { // pzopt
-            model = ModelManager.instance.loadModel(meshName, texName, animationsMesh.modelMesh, shaderName); // pzopt
-         } // pzopt
-      } // pzopt
-
-      if (model == null) { // pzopt
-         ModelManager.instance.loadAdditionalModel(meshName, texName, bStatic, shaderName); // pzopt
-         model = ModelManager.instance.getLoadedModel(meshName, texName, bStatic, shaderName); // pzopt
-      } // pzopt
-
-      if (model == null) { // pzopt
-         return IsoObjectModelDrawer.RenderStatus.NoModel; // pzopt
-      } // pzopt
-
-      if (model.isFailure()) { // pzopt
-         return IsoObjectModelDrawer.RenderStatus.Failed; // pzopt
-      } // pzopt
-
-      if (model.isReady() && model.mesh != null && model.mesh.isReady()) { // pzopt
-         IsoObjectModelDrawer modelDrawer = pzoptAlloc(); // pzopt: tileRecordModels, the pool under a lock (recording threads draw models too)
-         modelDrawer.spriteModel = spriteModel; // pzopt
-         modelDrawer.model = model; // pzopt
-         modelDrawer.modelScript = modelScript; // pzopt
-         modelDrawer.texture = null; // pzopt
-         if (spriteModel.getTextureName() != null) { // pzopt
-            modelDrawer.texture = Texture.getSharedTexture(pzopt.BrNames.texturePath(spriteModel.getTextureName())); // pzopt: B301
-
-            IsoObjectModelDrawer.RenderStatus renderStatus = checkTextureStatus(modelDrawer.texture); // pzopt
-            if (renderStatus != IsoObjectModelDrawer.RenderStatus.Ready) { // pzopt
-               pzoptRelease(modelDrawer); // pzopt: tileRecordModels
-               return renderStatus; // pzopt
-            } // pzopt
-         } else if (model.tex != null) { // pzopt
-            IsoObjectModelDrawer.RenderStatus renderStatus = checkTextureStatus(model.tex); // pzopt
-            if (renderStatus != IsoObjectModelDrawer.RenderStatus.Ready) { // pzopt
-               pzoptRelease(modelDrawer); // pzopt: tileRecordModels
-               return renderStatus; // pzopt
-            } // pzopt
-         } // pzopt
-
-         modelDrawer.animationPlayer = null; // pzopt
-         modelDrawer.initMatrixPalette(); // pzopt
-         modelDrawer.x = x; // pzopt
-         modelDrawer.y = y; // pzopt
-         modelDrawer.z = z; // pzopt
-         modelDrawer.tintR = tint.r; // pzopt
-         modelDrawer.tintG = tint.g; // pzopt
-         modelDrawer.tintB = tint.b; // pzopt
-         modelDrawer.hue = 1.0F; // pzopt
-         modelDrawer.transform.identity(); // pzopt
-         float dy = renderYOffset / 96.0F * 2.44949F; // pzopt
-         if (parentSpriteModel != null) { // pzopt
-            modelDrawer.transform // pzopt
-               .translate(-parentSpriteModel.translate.x / 1.5F, (parentSpriteModel.translate.y + dy) / 1.5F, parentSpriteModel.translate.z / 1.5F); // pzopt
-            modelDrawer.transform // pzopt
-               .rotateXYZ( // pzopt
-                  parentSpriteModel.rotate.x * (float) (Math.PI / 180.0), // pzopt
-                  -parentSpriteModel.rotate.y * (float) (Math.PI / 180.0), // pzopt
-                  parentSpriteModel.rotate.z * (float) (Math.PI / 180.0) // pzopt
-               ); // pzopt
-            ModelScript modelScript1 = ScriptManager.instance.getModelScript(parentSpriteModel.modelScriptName); // pzopt
-            if (modelScript1.scale != 1.0F) { // pzopt
-               modelDrawer.transform.scale(modelScript1.scale); // pzopt
-            } // pzopt
-
-            if (parentSpriteModel.scale != 1.0F) { // pzopt
-               modelDrawer.transform.scale(parentSpriteModel.scale); // pzopt
-            } // pzopt
-
-            if (attachmentWorldXfrm != null) { // pzopt
-               modelDrawer.transform.mul(attachmentWorldXfrm); // pzopt
-               if (modelScript.scale * spriteModel.scale * 1.5F != 1.0F) { // pzopt
-                  modelDrawer.transform.scale(modelScript.scale * spriteModel.scale * 1.5F); // pzopt
-               } // pzopt
-            } // pzopt
-         } else { // pzopt
-            modelDrawer.transform.translate(-spriteModel.translate.x / 1.5F, (spriteModel.translate.y + dy) / 1.5F, spriteModel.translate.z / 1.5F); // pzopt
-            modelDrawer.transform // pzopt
-               .rotateXYZ( // pzopt
-                  spriteModel.rotate.x * (float) (Math.PI / 180.0), // pzopt
-                  -spriteModel.rotate.y * (float) (Math.PI / 180.0), // pzopt
-                  spriteModel.rotate.z * (float) (Math.PI / 180.0) // pzopt
-               ); // pzopt
-            if (modelScript.scale != 1.0F) { // pzopt
-               modelDrawer.transform.scale(modelScript.scale); // pzopt
-            } // pzopt
-
-            if (spriteModel.scale != 1.0F) { // pzopt
-               modelDrawer.transform.scale(spriteModel.scale); // pzopt
-            } // pzopt
-         } // pzopt
-
-         modelDrawer.angle.set(0.0F); // pzopt
-         ModelInstanceRenderData.postMultiplyMeshTransform(modelDrawer.transform, model.mesh); // pzopt
-         modelDrawer.ambientR = colorInfo.r; // pzopt
-         modelDrawer.ambientG = colorInfo.g; // pzopt
-         modelDrawer.ambientB = colorInfo.b; // pzopt
-         IsoGridSquare square = IsoWorld.instance.currentCell.getGridSquare(x, y, z); // pzopt
-         float zoff = PZMath.max(renderYOffset / 96.0F, z - PZMath.fastfloor(z)); // pzopt
-         modelDrawer.alpha = bApplySurfaceAlpha && square != null ? IsoWorldInventoryObject.getSurfaceAlpha(square, zoff, false) : 1.0F; // pzopt
-         modelDrawer.alpha = modelDrawer.alpha * colorInfo.a; // pzopt
-         if (DebugOptions.instance.fboRenderChunk.forceAlphaAndTargetOne.getValue()) { // pzopt
-            modelDrawer.alpha = 1.0F; // pzopt
-         } // pzopt
-
-         float x1 = x; // pzopt
-         float y1 = y; // pzopt
-         float z1 = z; // pzopt
-         if (!modelScript.isStatic) { // pzopt
-            x1 += spriteModel.translate.x; // pzopt
-            y1 += spriteModel.translate.z; // pzopt
-            z1 += spriteModel.translate.y / 2.44949F; // pzopt
-         } // pzopt
-
-         PlayerCamera camera = IsoCamera.cameras[IsoCamera.frameState.playerIndex]; // pzopt
-         if (!zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching()) { // pzopt: tileRecordModels, the calling thread's render mode
-            x1 += camera.fixJigglyModelsSquareX; // pzopt
-            y1 += camera.fixJigglyModelsSquareY; // pzopt
-         } // pzopt
-
-         modelDrawer.renderToChunkTexture = !bOutline && zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching(); // pzopt: tileRecordModels
-         Results results = IsoDepthHelper.getSquareDepthData( // pzopt
-            PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), x1, y1, z1 // pzopt
-         ); // pzopt
-         if (modelDrawer.renderToChunkTexture) { // pzopt
-            results.depthStart = results.depthStart // pzopt
-               - IsoDepthHelper.getChunkDepthData( // pzopt
-                     PZMath.fastfloor(IsoCamera.frameState.camCharacterX / 8.0F), // pzopt
-                     PZMath.fastfloor(IsoCamera.frameState.camCharacterY / 8.0F), // pzopt
-                     PZMath.fastfloor(x / 8.0F), // pzopt
-                     PZMath.fastfloor(y / 8.0F), // pzopt
-                     PZMath.fastfloor(z) // pzopt
-                  ) // pzopt
-                  .depthStart; // pzopt
-         } // pzopt
-
-         modelDrawer.squareDepth = results.depthStart; // pzopt
-         if (zombie.iso.fboRenderChunk.FBORenderCell.pzoptHighlightRendering()) { // pzopt: tileRecordModels, a recording thread is not in the highlight pass
-            modelDrawer.squareDepth -= 5.0E-5F; // pzopt
-         } // pzopt
-
-         modelDrawer.outline = bOutline; // pzopt
-         modelDrawer.outlineColor.set(colorInfo); // pzopt
-         modelDrawer.outlineBehindPlayer = x + y < IsoCamera.frameState.camCharacterX + IsoCamera.frameState.camCharacterY; // pzopt
-         SpriteRenderer.instance.drawGeneric(modelDrawer); // pzopt
-         return IsoObjectModelDrawer.RenderStatus.Ready; // pzopt
-      } else { // pzopt
-         return IsoObjectModelDrawer.RenderStatus.Loading; // pzopt
-      } // pzopt
-   } // pzopt
-
-   public static IsoObjectModelDrawer.RenderStatus pzoptBr301_renderMain(SpriteModel spriteModel, float x, float y, float z, ColorInfo colorInfo, float renderYOffset, AnimationPlayer animationPlayer // pzopt
-   ) { // pzopt
-      ModelScript modelScript = ScriptManager.instance.getModelScript(spriteModel.modelScriptName); // pzopt
-      if (modelScript == null) { // pzopt
-         return IsoObjectModelDrawer.RenderStatus.NoModel; // pzopt
-      } // pzopt
-
-      ImmutableColor tint = ImmutableColor.white; // pzopt
-      float hue = 1.0F; // pzopt
-      Model model = animationPlayer.getModel(); // pzopt
-      if (model == null) { // pzopt
-         return IsoObjectModelDrawer.RenderStatus.NoModel; // pzopt
-      } // pzopt
-
-      if (model.isFailure()) { // pzopt
-         return IsoObjectModelDrawer.RenderStatus.Failed; // pzopt
-      } // pzopt
-
-      if (model.isReady() && model.mesh != null && model.mesh.isReady()) { // pzopt
-         IsoObjectModelDrawer modelDrawer = pzoptAlloc(); // pzopt: tileRecordModels, the pool under a lock (recording threads draw models too)
-         modelDrawer.model = model; // pzopt
-         modelDrawer.modelScript = modelScript; // pzopt
-         modelDrawer.texture = null; // pzopt
-         if (spriteModel.getTextureName() != null) { // pzopt
-            modelDrawer.texture = Texture.getSharedTexture(pzopt.BrNames.texturePath(spriteModel.getTextureName())); // pzopt: B301
-
-            IsoObjectModelDrawer.RenderStatus renderStatus = checkTextureStatus(modelDrawer.texture); // pzopt
-            if (renderStatus != IsoObjectModelDrawer.RenderStatus.Ready) { // pzopt
-               pzoptRelease(modelDrawer); // pzopt: tileRecordModels
-               return renderStatus; // pzopt
-            } // pzopt
-         } else if (model.tex != null) { // pzopt
-            IsoObjectModelDrawer.RenderStatus renderStatus = checkTextureStatus(model.tex); // pzopt
-            if (renderStatus != IsoObjectModelDrawer.RenderStatus.Ready) { // pzopt
-               pzoptRelease(modelDrawer); // pzopt: tileRecordModels
-               return renderStatus; // pzopt
-            } // pzopt
-         } // pzopt
-
-         modelDrawer.animationPlayer = animationPlayer; // pzopt
-         modelDrawer.initMatrixPalette(); // pzopt
-         modelDrawer.x = x; // pzopt
-         modelDrawer.y = y; // pzopt
-         modelDrawer.z = z; // pzopt
-         modelDrawer.tintR = tint.r; // pzopt
-         modelDrawer.tintG = tint.g; // pzopt
-         modelDrawer.tintB = tint.b; // pzopt
-         modelDrawer.hue = 1.0F; // pzopt
-         modelDrawer.transform.identity(); // pzopt
-         float dy = renderYOffset / 96.0F * 2.44949F; // pzopt
-         modelDrawer.transform.translate(-spriteModel.translate.x / 1.5F, (spriteModel.translate.y + dy) / 1.5F, spriteModel.translate.z / 1.5F); // pzopt
-         modelDrawer.transform // pzopt
-            .rotateXYZ( // pzopt
-               spriteModel.rotate.x * (float) (Math.PI / 180.0), // pzopt
-               -spriteModel.rotate.y * (float) (Math.PI / 180.0), // pzopt
-               spriteModel.rotate.z * (float) (Math.PI / 180.0) // pzopt
-            ); // pzopt
-         if (modelScript.scale != 1.0F) { // pzopt
-            modelDrawer.transform.scale(modelScript.scale); // pzopt
-         } // pzopt
-
-         if (spriteModel.scale != 1.0F) { // pzopt
-            modelDrawer.transform.scale(spriteModel.scale); // pzopt
-         } // pzopt
-
-         modelDrawer.angle.set(0.0F); // pzopt
-         ModelInstanceRenderData.postMultiplyMeshTransform(modelDrawer.transform, model.mesh); // pzopt
-         modelDrawer.ambientR = colorInfo.r; // pzopt
-         modelDrawer.ambientG = colorInfo.g; // pzopt
-         modelDrawer.ambientB = colorInfo.b; // pzopt
-         if (Core.debug) { // pzopt
-         } // pzopt
-
-         IsoGridSquare square = IsoWorld.instance.currentCell.getGridSquare(x, y, z); // pzopt
-         float zoff = PZMath.max(renderYOffset / 96.0F, z - PZMath.fastfloor(z)); // pzopt
-         modelDrawer.alpha = square == null ? 1.0F : IsoWorldInventoryObject.getSurfaceAlpha(square, zoff, false); // pzopt
-         modelDrawer.alpha = modelDrawer.alpha * colorInfo.a; // pzopt
-         if (DebugOptions.instance.fboRenderChunk.forceAlphaAndTargetOne.getValue()) { // pzopt
-            modelDrawer.alpha = 1.0F; // pzopt
-         } // pzopt
-
-         modelDrawer.renderToChunkTexture = zombie.iso.fboRenderChunk.FBORenderCell.pzoptCaching(); // pzopt: tileRecordModels
-         float x1 = x; // pzopt
-         float y1 = y; // pzopt
-         float z1 = z; // pzopt
-         if (!modelScript.isStatic) { // pzopt
-            x1 += spriteModel.translate.x; // pzopt
-            y1 += spriteModel.translate.z; // pzopt
-            z1 += spriteModel.translate.y / 2.44949F; // pzopt
-         } // pzopt
-
-         Results results = IsoDepthHelper.getSquareDepthData( // pzopt
-            PZMath.fastfloor(IsoCamera.frameState.camCharacterX), PZMath.fastfloor(IsoCamera.frameState.camCharacterY), x1, y1, z1 // pzopt
-         ); // pzopt
-         if (modelDrawer.renderToChunkTexture) { // pzopt
-            results.depthStart = results.depthStart // pzopt
-               - IsoDepthHelper.getChunkDepthData( // pzopt
-                     PZMath.fastfloor(IsoCamera.frameState.camCharacterX / 8.0F), // pzopt
-                     PZMath.fastfloor(IsoCamera.frameState.camCharacterY / 8.0F), // pzopt
-                     PZMath.fastfloor(x / 8.0F), // pzopt
-                     PZMath.fastfloor(y / 8.0F), // pzopt
-                     PZMath.fastfloor(z) // pzopt
-                  ) // pzopt
-                  .depthStart; // pzopt
-         } // pzopt
-
-         modelDrawer.squareDepth = results.depthStart; // pzopt
-         modelDrawer.outline = false; // pzopt
-         SpriteRenderer.instance.drawGeneric(modelDrawer); // pzopt
-         return IsoObjectModelDrawer.RenderStatus.Ready; // pzopt
-      } else { // pzopt
-         return IsoObjectModelDrawer.RenderStatus.Loading; // pzopt
-      } // pzopt
-   } // pzopt
 
 }

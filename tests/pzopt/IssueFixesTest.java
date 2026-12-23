@@ -39,6 +39,7 @@ public class IssueFixesTest {
    }
 
    public static void main(String[] args) throws Exception {
+      zombie.core.random.RandStandard.INSTANCE.init(); // before 42.23 the random generators are empty until the game starts them
       leaves();
       luaArguments();
       // #95: no game state runs here, as on the loading screen before the world is entered

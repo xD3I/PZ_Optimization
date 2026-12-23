@@ -37,7 +37,7 @@ public final class RBJoanHartford extends RandomizedBuildingBase {
       RoomDef room = def.getRoom("joanstudio");
       ArrayList<IsoZombie> zeds = this.addZombies(def, 1, "Joan", 100, room);
       if (zeds != null && !zeds.isEmpty()) {
-         IsoZombie joan = zeds.getFirst();
+         IsoZombie joan = zeds.get(0);
          if (joan != null) {
             joan.getHumanVisual().setSkinTextureIndex(1);
             SurvivorDesc desc = joan.getDescriptor();

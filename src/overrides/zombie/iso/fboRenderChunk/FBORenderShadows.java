@@ -367,7 +367,7 @@ public final class FBORenderShadows {
       Matrix4f pzoptShared = this.pzoptShared; // pzopt: loops=D1
       if (pzoptBase || pzoptRun) { // pzopt: loops=D1
          pzoptShared.scaling(Core.scale); // pzopt: loops=D1
-         pzoptShared.scale(1.0F); // pzopt: loops=D1
+         pzoptShared.scale(Core.tileScale / 2.0F); // pzopt: loops=D1
          pzoptShared.rotate((float) (Math.PI / 6), 1.0F, 0.0F, 0.0F); // pzopt: loops=D1
          pzoptShared.rotate((float) (Math.PI * 3.0 / 4.0), 0.0F, 1.0F, 0.0F); // pzopt: loops=D1
       } // pzopt: loops=D1
@@ -390,14 +390,14 @@ public final class FBORenderShadows {
             modelView.set(pzoptShared); // pzopt: loops=D1
             if (pzopt.LoopCheck.ON) { // pzopt: devLoopCheck
                Matrix4f whole = new Matrix4f().scaling(Core.scale); // pzopt: devLoopCheck
-               whole.scale(1.0F); // pzopt: devLoopCheck
+               whole.scale(Core.tileScale / 2.0F); // pzopt: devLoopCheck
                whole.rotate((float) (Math.PI / 6), 1.0F, 0.0F, 0.0F); // pzopt: devLoopCheck
                whole.rotate((float) (Math.PI * 3.0 / 4.0), 0.0F, 1.0F, 0.0F); // pzopt: devLoopCheck
                pzopt.LoopCheck.count(pzopt.LoopAb.I_D1, whole.equals(modelView) && whole.properties() == modelView.properties()); // pzopt: devLoopCheck
             } // pzopt: devLoopCheck
          } else { // pzopt: loops=D1
          modelView.scaling(Core.scale);
-         modelView.scale(1.0F);
+         modelView.scale(Core.tileScale / 2.0F);
          modelView.rotate((float) (Math.PI / 6), 1.0F, 0.0F, 0.0F);
          modelView.rotate((float) (Math.PI * 3.0 / 4.0), 0.0F, 1.0F, 0.0F);
          } // pzopt: loops=D1
@@ -559,114 +559,5 @@ public final class FBORenderShadows {
       Texture texture;
       boolean vehicle;
    }
-
-   /** pzopt: B417, slope and player square asked once a shadow, not once a corner. */
-   public void pzoptBr417_addShadow( // pzopt
-      float ox, // pzopt
-      float oy, // pzopt
-      float oz, // pzopt
-      float x0, // pzopt
-      float y0, // pzopt
-      float x1, // pzopt
-      float y1, // pzopt
-      float x2, // pzopt
-      float y2, // pzopt
-      float x3, // pzopt
-      float y3, // pzopt
-      float r, // pzopt
-      float g, // pzopt
-      float b, // pzopt
-      float a, // pzopt
-      Texture texture, // pzopt
-      boolean bVehicle // pzopt
-   ) { // pzopt
-      a *= pzopt.CapsuleShadow.stockShadowScale(); // pzopt: sunShadows, the stock blob fades where the caster casts a real sun shadow (1 otherwise)
-      if (!(a <= 0.0F)) { // pzopt
-         FBORenderShadows.Shadow shadow = (FBORenderShadows.Shadow)this.shadowPool.alloc(); // pzopt
-         shadow.ox = ox; // pzopt
-         shadow.oy = oy; // pzopt
-         shadow.oz = oz; // pzopt
-         shadow.x0 = x0; // pzopt
-         shadow.y0 = y0; // pzopt
-         shadow.x1 = x1; // pzopt
-         shadow.y1 = y1; // pzopt
-         shadow.x2 = x2; // pzopt
-         shadow.y2 = y2; // pzopt
-         shadow.x3 = x3; // pzopt
-         shadow.y3 = y3; // pzopt
-         this.calculateSlopeAngles(shadow); // pzopt
-      boolean pzoptFlat = shadow.slopeAngleX == 0.0F && shadow.slopeAngleY == 0.0F; // pzopt: asked once, not per corner
-      int pzoptX = PZMath.fastfloor(IsoCamera.frameState.camCharacterX), pzoptY = PZMath.fastfloor(IsoCamera.frameState.camCharacterY); // pzopt
-         float playerX = IsoCamera.frameState.camCharacterX; // pzopt
-         float playerY = IsoCamera.frameState.camCharacterY; // pzopt
-         float spriteShadowOffset = 5.0E-5F; // pzopt
-         float depthAdjust = ox + oy < playerX + playerY ? -1.4E-4F : -1.4999999E-4F; // pzopt
-         shadow.depth0 = IsoDepthHelper.getSquareDepthData( // pzopt
-                  pzoptX, // pzopt
-                  pzoptY, // pzopt
-                  x0, // pzopt
-                  y0, // pzopt
-                  pzoptFlat ? oz : this.calculateApparentZ(shadow, x0, y0, oz) // pzopt
-               ) // pzopt
-               .depthStart // pzopt
-            + depthAdjust; // pzopt
-         shadow.depth1 = IsoDepthHelper.getSquareDepthData( // pzopt
-                  pzoptX, // pzopt
-                  pzoptY, // pzopt
-                  x1, // pzopt
-                  y1, // pzopt
-                  pzoptFlat ? oz : this.calculateApparentZ(shadow, x1, y1, oz) // pzopt
-               ) // pzopt
-               .depthStart // pzopt
-            + depthAdjust; // pzopt
-         shadow.depth2 = IsoDepthHelper.getSquareDepthData( // pzopt
-                  pzoptX, // pzopt
-                  pzoptY, // pzopt
-                  x2, // pzopt
-                  y2, // pzopt
-                  pzoptFlat ? oz : this.calculateApparentZ(shadow, x2, y2, oz) // pzopt
-               ) // pzopt
-               .depthStart // pzopt
-            + depthAdjust; // pzopt
-         shadow.depth3 = IsoDepthHelper.getSquareDepthData( // pzopt
-                  pzoptX, // pzopt
-                  pzoptY, // pzopt
-                  x3, // pzopt
-                  y3, // pzopt
-                  pzoptFlat ? oz : this.calculateApparentZ(shadow, x3, y3, oz) // pzopt
-               ) // pzopt
-               .depthStart // pzopt
-            + depthAdjust; // pzopt
-         shadow.r = r; // pzopt
-         shadow.g = g; // pzopt
-         shadow.b = b; // pzopt
-         shadow.a = a; // pzopt
-         shadow.texture = texture; // pzopt
-         shadow.vehicle = bVehicle; // pzopt
-         this.shadows.add(shadow); // pzopt
-      } // pzopt
-   } // pzopt
-
-   public void pzoptBr417c_addShadow(float ox, float oy, float oz, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, float r, float g, float b, float a, Texture texture, boolean bVehicle) { // pzopt: check, the four depths of the shadow the game adds against ours
-      int before = this.shadows.size(); // pzopt
-      this.pzoptBr417_addShadow(ox, oy, oz, x0, y0, x1, y1, x2, y2, x3, y3, r, g, b, a, texture, bVehicle); // pzopt
-      boolean added = this.shadows.size() > before; // pzopt
-      FBORenderShadows.Shadow s = added ? this.shadows.remove(before) : null; // pzopt
-      float d0 = added ? s.depth0 : 0.0F, d1 = added ? s.depth1 : 0.0F, d2 = added ? s.depth2 : 0.0F, d3 = added ? s.depth3 : 0.0F; // pzopt
-      if (added) { // pzopt
-         this.shadowPool.release(s); // pzopt
-      } // pzopt
-      this.pzoptStock_addShadow(ox, oy, oz, x0, y0, x1, y1, x2, y2, x3, y3, r, g, b, a, texture, bVehicle); // pzopt
-      boolean same = this.shadows.size() > before == added; // pzopt
-      if (same && added) { // pzopt
-         s = this.shadows.get(before); // pzopt
-         same = s.depth0 == d0 && s.depth1 == d1 && s.depth2 == d2 && s.depth3 == d3; // pzopt
-      } // pzopt
-      pzopt.Br.check(417, same, true); // pzopt
-   } // pzopt
-
-   public void pzoptStock_addShadow(float ox, float oy, float oz, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, float r, float g, float b, float a, Texture texture, boolean bVehicle) { // pzopt
-      throw new IllegalStateException(); // pzopt
-   } // pzopt
 
 }

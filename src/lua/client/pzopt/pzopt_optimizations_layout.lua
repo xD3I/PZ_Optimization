@@ -63,7 +63,7 @@ PzoptSettingsLayout = {
               } },
             { id = "weather", master = "catWeatherEnabled", title = "Lighting, cutaways and weather", blurb = "Light refreshes, see-through walls and roofs, fog, rain and puddles.",
               subs = {
-                { title = "Lighting", keys = { "lightInfoChunkGate", "lightInfoOncePerFrame", "lightSwitchCheckFrames", "visBlurReduce", "visConeFast", "visConeCull", "visConeTiles",
+                { title = "Lighting", keys = { "lightInfoChunkGate", "lightInfoOncePerFrame", "lightSwitchCheckFrames", "visBlurReduce", "visConeFast", "visConeTiles",
                     "lightingBudget", "lightingFlush", "lightingRebakeBudget", "lightingRebakeMaxFrames", "lightingRebakeMs",
                     "lightingStrongDelta", "lightingStrongBudget", "lightingStrongFrameMs", "lightingGlobalDeltaPct", "losLightPrefetch",
                     "lightingRelitFarBudget", "lightingRelitNearChunks", "checkLightsSet", "fireLampShare" } },
@@ -106,9 +106,9 @@ PzoptSettingsLayout = {
                     "dsKeyBindings", "dsScriptBucket", "dsObjectPools", "dsMatrixStacks", "dsStreamPools", "dsKeyframes", "dsStateParams",
                     "dsTileProperties", "dsSharedTextures", "dsActionTags", "dsActionEvents", "dsAnimEvents", "dsTracks", "dsAnimNodes",
                     "dsSharedChunks", "dsMetaRooms", "dsModules", "dsSeparateWalk", "dsScriptNames", "dsLookupMemo", "dsListeners",
-                    "dsSquareObjects", "dsChunkSounds", "dsStaticNames", "dsReplay", "dsBoneMaps", "dsMoodles", "dsRagdollSquares",
+                    "dsChunkSounds", "dsStaticNames", "dsReplay", "dsBoneMaps", "dsMoodles", "dsRagdollSquares",
                     "dsSorts", "dsSubModels", "dsLampWalk" } },
-                { title = "Faster loops and conditions", keys = { "loops", "branches" } },
+                { title = "Faster loops and conditions", keys = { "loops" } },
               } },
             { id = "load", master = "catLoadEnabled", title = "Boot and loading", blurb = "From launch to the menu, and from Continue to the world.",
               subs = {
@@ -310,9 +310,9 @@ PzoptSettingsLayout = {
         dsChunkLists = "", dsShaderById = "", dsKeyBindings = "", dsScriptBucket = "", dsObjectPools = "", dsMatrixStacks = "",
         dsStreamPools = "", dsKeyframes = "", dsStateParams = "", dsTileProperties = "", dsSharedTextures = "", dsActionTags = "",
         dsActionEvents = "", dsAnimEvents = "", dsTracks = "", dsAnimNodes = "", dsSharedChunks = "", dsMetaRooms = "", dsModules = "",
-        dsSeparateWalk = "", dsScriptNames = "", dsLookupMemo = "", dsListeners = "", dsSquareObjects = "", dsChunkSounds = "",
+        dsSeparateWalk = "", dsScriptNames = "", dsLookupMemo = "", dsListeners = "", dsChunkSounds = "",
         dsStaticNames = "", dsReplay = "", dsBoneMaps = "", dsMoodles = "", dsRagdollSquares = "", dsSorts = "", dsSubModels = "",
-        dsLampWalk = "", loops = "", branches = "",
+        dsLampWalk = "", loops = "",
     },
     -- (2026-12-06, maintainer: never a switch in a value; a value that also switches the setting on is split into the switch
     -- and its value) every number whose 0 (or "") means off is listed here: tests/lua/setting-leaves.lua fails on a choice
@@ -426,7 +426,7 @@ PzoptSettingsLayout = {
         "dsTileProps", "dsLuaFunction", "dsOwn", "dsChunkLists", "dsShaderById", "dsKeyBindings", "dsScriptBucket", "dsObjectPools",
         "dsMatrixStacks", "dsStreamPools", "dsKeyframes", "dsStateParams", "dsTileProperties", "dsSharedTextures", "dsActionTags",
         "dsActionEvents", "dsAnimEvents", "dsTracks", "dsAnimNodes", "dsSharedChunks", "dsMetaRooms", "dsModules", "dsSeparateWalk",
-        "dsScriptNames", "dsLookupMemo", "dsListeners", "dsSquareObjects", "dsChunkSounds", "dsStaticNames", "dsReplay", "dsBoneMaps",
+        "dsScriptNames", "dsLookupMemo", "dsListeners", "dsChunkSounds", "dsStaticNames", "dsReplay", "dsBoneMaps",
         "dsMoodles", "dsRagdollSquares", "dsSorts", "dsSubModels", "dsLampWalk" },
     expertPatterns = { "Budget$", "MaxFrames$", "Ms$", "Frames$", "Threads$", "Divisor$", "Hz$", "Kb$", "Mb$", "Slots$", "Delta$",
         "Interval", "Px$", "Steps$", "Tiles$", "Sec$", "Spread$", "PerSec$", "Min3d$", "MinBlend$", "UncappedFps$", "^dev" },

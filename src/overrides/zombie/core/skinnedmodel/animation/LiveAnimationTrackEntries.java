@@ -190,30 +190,4 @@ public class LiveAnimationTrackEntries {
       return this.liveAnimTrackEntries[trackIdx];
    }
 
-   /** pzopt: B499, the entries lie without a gap: the first empty place ends the pass. */
-   private static void pzoptBr499_clear(LiveAnimationTrackEntry[] array) {
-      for (int i = 0; i < array.length; i++) {
-         LiveAnimationTrackEntry e = array[i];
-         if (e == null) {
-            return;
-         }
-         Pool.tryRelease(e);
-         array[i] = null;
-      }
-   }
-
-   private static void pzoptBr499c_clear(LiveAnimationTrackEntry[] array) { // pzopt: check, nothing behind the first empty place
-      boolean open = false, gap = false;
-      for (int i = 0; i < array.length; i++) {
-         open |= array[i] == null;
-         gap |= open && array[i] != null;
-      }
-      pzopt.Br.check(499, false, gap);
-      pzoptStock_clear(array);
-   }
-
-   private static void pzoptStock_clear(LiveAnimationTrackEntry[] array) { // pzopt
-      throw new IllegalStateException();
-   }
-
 }

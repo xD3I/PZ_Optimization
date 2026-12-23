@@ -3,7 +3,6 @@ package zombie.iso.objects;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.List;
 import se.krka.kahlua.vm.KahluaTable;
 import zombie.GameTime;
 import zombie.SoundManager;
@@ -48,6 +47,7 @@ import zombie.network.GameClient;
 import zombie.network.GameServer;
 import zombie.network.PacketTypes.PacketType;
 import zombie.util.Type;
+import zombie.util.list.PZArrayList;
 
 @UsedFromLua
 public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
@@ -452,7 +452,7 @@ public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
 
    @Override
    public void Damage(float amount) {
-      if (!Core.getInstance().isTutorial()) {
+      if (!"Tutorial".equals(Core.gameMode)) {
          if (this.metalHealth > 0) {
             this.metalHealth = (int)(this.metalHealth - amount);
             if (this.metalHealth <= 0) {
@@ -504,8 +504,8 @@ public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
    }
 
    @Override
-   public void syncIsoObjectReceive(ByteBufferReader bb, UdpConnection source) {
-      super.syncIsoObjectReceive(bb, source);
+   public void syncIsoObjectReceive(ByteBufferReader bb) {
+      super.syncIsoObjectReceive(bb);
       this.metalHealth = bb.getInt();
       this.metalBarHealth = bb.getInt();
 
@@ -517,7 +517,7 @@ public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
    @Override
    public void syncIsoObject(boolean bRemote, byte val, UdpConnection source, ByteBufferReader bb) {
       if (GameClient.client && bRemote) {
-         this.syncIsoObjectReceive(bb, source);
+         this.syncIsoObjectReceive(bb);
       }
 
       if (GameServer.server) {
@@ -679,7 +679,7 @@ public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
          return null;
       }
 
-      List<IsoObject> specials = this.getSquare().getObjects();
+      PZArrayList<IsoObject> specials = this.getSquare().getObjects();
       if (this.getDir() != IsoDirections.W && this.getDir() != IsoDirections.N) {
          if (this.getDir() == IsoDirections.E || this.getDir() == IsoDirections.S) {
             boolean north = this.getDir() == IsoDirections.S;
@@ -691,7 +691,7 @@ public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
 
                for (int i = specials.size() - 1; i >= 0; i--) {
                   IsoObject obj = specials.get(i);
-                  if (obj instanceof BarricadeAble barricadeAble && north == barricadeAble.isNorth()) {
+                  if (obj instanceof BarricadeAble barricadeAble && north == barricadeAble.getNorth()) {
                      return barricadeAble;
                   }
                }
@@ -702,7 +702,7 @@ public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
 
          for (int i = index - 1; i >= 0; i--) {
             IsoObject obj = specials.get(i);
-            if (obj instanceof BarricadeAble barricadeAble && north == barricadeAble.isNorth()) {
+            if (obj instanceof BarricadeAble barricadeAble && north == barricadeAble.getNorth()) {
                return barricadeAble;
             }
          }
@@ -720,7 +720,7 @@ public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
          this.setTargetAlpha(
             playerIndex,
             FBORenderCell.instance
-               .calculateWindowTargetAlpha(playerIndex, (IsoObject)barricadeAble, barricadeAble.getOppositeSquare(), barricadeAble.isNorth())
+               .calculateWindowTargetAlpha(playerIndex, (IsoObject)barricadeAble, barricadeAble.getOppositeSquare(), barricadeAble.getNorth())
          );
       }
 
@@ -745,16 +745,16 @@ public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
    public static IsoBarricade GetBarricadeForCharacter(BarricadeAble obj, IsoGameCharacter chr) {
       if (obj != null && obj.getSquare() != null) {
          if (chr != null) {
-            if (obj.isNorth()) {
+            if (obj.getNorth()) {
                if (chr.getY() < obj.getSquare().getY()) {
-                  return GetBarricadeOnSquare(obj.getOppositeSquare(), obj.isNorth() ? IsoDirections.S : IsoDirections.E);
+                  return GetBarricadeOnSquare(obj.getOppositeSquare(), obj.getNorth() ? IsoDirections.S : IsoDirections.E);
                }
             } else if (chr.getX() < obj.getSquare().getX()) {
-               return GetBarricadeOnSquare(obj.getOppositeSquare(), obj.isNorth() ? IsoDirections.S : IsoDirections.E);
+               return GetBarricadeOnSquare(obj.getOppositeSquare(), obj.getNorth() ? IsoDirections.S : IsoDirections.E);
             }
          }
 
-         return GetBarricadeOnSquare(obj.getSquare(), obj.isNorth() ? IsoDirections.N : IsoDirections.W);
+         return GetBarricadeOnSquare(obj.getSquare(), obj.getNorth() ? IsoDirections.N : IsoDirections.W);
       } else {
          return null;
       }
@@ -763,16 +763,16 @@ public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
    public static IsoBarricade GetBarricadeOppositeCharacter(BarricadeAble obj, IsoGameCharacter chr) {
       if (obj != null && obj.getSquare() != null) {
          if (chr != null) {
-            if (obj.isNorth()) {
+            if (obj.getNorth()) {
                if (chr.getY() < obj.getSquare().getY()) {
-                  return GetBarricadeOnSquare(obj.getSquare(), obj.isNorth() ? IsoDirections.N : IsoDirections.W);
+                  return GetBarricadeOnSquare(obj.getSquare(), obj.getNorth() ? IsoDirections.N : IsoDirections.W);
                }
             } else if (chr.getX() < obj.getSquare().getX()) {
-               return GetBarricadeOnSquare(obj.getSquare(), obj.isNorth() ? IsoDirections.N : IsoDirections.W);
+               return GetBarricadeOnSquare(obj.getSquare(), obj.getNorth() ? IsoDirections.N : IsoDirections.W);
             }
          }
 
-         return GetBarricadeOnSquare(obj.getOppositeSquare(), obj.isNorth() ? IsoDirections.S : IsoDirections.E);
+         return GetBarricadeOnSquare(obj.getOppositeSquare(), obj.getNorth() ? IsoDirections.S : IsoDirections.E);
       } else {
          return null;
       }
@@ -781,7 +781,7 @@ public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
    public static IsoBarricade AddBarricadeToObject(BarricadeAble to, boolean addOpposite) {
       IsoGridSquare square = addOpposite ? to.getOppositeSquare() : to.getSquare();
       IsoDirections dir;
-      if (to.isNorth()) {
+      if (to.getNorth()) {
          dir = addOpposite ? IsoDirections.S : IsoDirections.N;
       } else {
          dir = addOpposite ? IsoDirections.E : IsoDirections.W;
@@ -812,7 +812,7 @@ public class IsoBarricade extends IsoObject implements Thumpable, IHasHealth {
    public static IsoBarricade AddBarricadeToObject(BarricadeAble to, IsoGameCharacter chr) {
       if (to == null || to.getSquare() == null || chr == null) {
          return null;
-      } else if (to.isNorth()) {
+      } else if (to.getNorth()) {
          boolean addOpposite = chr.getY() < to.getSquare().getY();
          return AddBarricadeToObject(to, addOpposite);
       } else {
