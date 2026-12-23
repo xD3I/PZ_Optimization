@@ -108,6 +108,8 @@ final class LiquidGroundGlsl {
       // to a value a half float holds, up or down by chance: what a second of rain brings is less than one of its steps
       float half_(float v, float r) { if (v < 1e-4) return v; float u = exp2(floor(log2(v)) - 10.0); return floor(v / u + r * 0.998) * u; }
       uint cell(ivec2 a) { uint w = W[(a.x & 63) | ((a.y & 63) << 6) | ((uWin.z & 7) << 12)]; return (waterCode(a) & 16u) != 0u ? w | 193u : w; }  // (a pool in a room is open too)
+      // a fence on an edge of a square (LiquidGlsl.fenceAt): over it into a river or a pond the water runs
+      bool rail(ivec2 a, uint w, uint m) { return (w & m << 2) != 0u && ((w & m) == 0u || W[32768 + ((a.x & 63) | ((a.y & 63) << 6) | ((uWin.z & 7) << 12))] >> 28 != 0u); }
       // water of the map that is not simulated (liquidWaters off): it takes what comes
       bool outlet(ivec2 a, uint g) { return (g & 4095u) != 0u && (waterCode(a) & 16u) == 0u; }
       bool open_(uint w) { return (w & 193u) == 193u; }  // known, floor, under the sky
@@ -125,6 +127,7 @@ final class LiquidGroundGlsl {
          for (int k = 0; k < 4; k++) {
             ivec2 u = t + D[k], b = a + ivec2(floor((vec2(t % GR + D[k]) + 0.5) / float(GR))); u &= GN - 1; uint q = b == a ? c : cell(b);
             bool wall = b != a && (k == 0 ? (c & 4u) != 0u : k == 1 ? (q & 4u) != 0u : k == 2 ? (c & 2u) != 0u : (q & 2u) != 0u);
+            if (wall && ((land(a) | land(b)) & 1u) != 0u && rail((k & 1) == 0 ? a : b, (k & 1) == 0 ? c : q, k < 2 ? 4u : 2u)) wall = false;
             uint gq = b == a ? g : land(b); vec4 n = texelFetch(st, u, 0); float nb = texelFetch(bd, u, 0).y; bool nd = nb < -0.5; if (nd) { n.x = (fract(n.z) > 0.25 ? n.x : 0.0) + WLEVEL - nb; gq = 0u; } shut[k] = wall || !open_(q) || (ivec2(n.zw) & 1023) != (b & 1023); nh[k] = shut[k] ? 0.0 : n.x + nb; fall4[k] = b == a ? sl : 0.5 * (sl + fallOf(gq));
             // a kerb: down it goes what stands over the puddles' level, nothing goes up. A river or pond takes what comes.
             bool kerb = b != a && !deep && !nd && ((gq & ROAD) != 0u) != road && (k == 0 ? (g & KERBW) != 0u : k == 1 ? (gq & KERBW) != 0u : k == 2 ? (g & KERBN) != 0u : (gq & KERBN) != 0u); over[k] = kerb && !shut[k];

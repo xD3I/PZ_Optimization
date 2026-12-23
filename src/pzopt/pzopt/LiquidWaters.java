@@ -228,6 +228,7 @@ public final class LiquidWaters {
       return any;
    }
 
+   private static final int BRIDGE = 14; // squares its road is wide, at the most
    private static final int[][] MAPS = new int[8][];
    private static int maps, mapX, mapY, mapZ = -99;
    private static long mapAt;
@@ -328,6 +329,23 @@ public final class LiquidWaters {
                   if (body[ai] == 0 && (code[base + ai] & (WATER | SHORE)) != 0) {
                      body[ai] = n;
                      queue[tail++] = b << 8 | a;
+                  }
+               }
+               for (int k = 0; k < 4 && (code[base + qi] & WATER) != 0; k++) { // on the other side of a bridge (the water beside one has no bank) it is the same river
+                  int dx = k == 0 ? -1 : k == 1 ? 1 : 0, dy = k == 2 ? -1 : k == 3 ? 1 : 0;
+                  for (int m = 1; m <= BRIDGE; m++) {
+                     int a = qx + dx * m, b = qy + dy * m;
+                     if (a < 0 || b < 0 || a >= WIN || b >= WIN) {
+                        break;
+                     }
+                     int ai = index(wx + a, wy + b, 0), c = code[base + ai];
+                     if ((c & (WATER | SHORE)) != 0) {
+                        if (m > 1 && (c & WATER) != 0 && body[ai] == 0) {
+                           body[ai] = n;
+                           queue[tail++] = b << 8 | a;
+                        }
+                        break;
+                     }
                   }
                }
             }

@@ -211,6 +211,7 @@ final class LiquidFilmGlsl {
             for (int k = 0; k < 4; k++) {
                bool b = k == 0 ? blockW(c, l, hz) : k == 1 ? blockW(c + ivec2(1, 0), l, hz) : k == 2 ? blockN(c, l, hz) : blockN(c + ivec2(0, 1), l, hz);
                uint w = cellAt(c + d[k], l);
+               if (b && (groundAt(c + d[k], l) & 1u) != 0u && fenceAt(k == 1 || k == 3 ? c + d[k] : c, l, k < 2 ? WALLW : WALLN)) b = false;  // under a bridge's rail into the water
                if (b || (w & (FLOOR | VALID)) != (FLOOR | VALID)) { PG[i].nb[k] = SHUT; continue; }
                if ((groundAt(c + d[k], l) & 1u) != 0u) { PG[i].nb[k] = POOL; continue; }
                uint q = findPage(a + d[k], l, face);
