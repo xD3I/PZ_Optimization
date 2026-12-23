@@ -21,7 +21,7 @@ public class GroundTracksShaderTest {
       }
       Path mesa = Path.of("/usr/share/glvnd/egl_vendor.d/50_mesa.json");
       int n = 0;
-      for (String v : new String[] {null, "full", "flat", "nopom", "noshadow", "noao", "colour"}) {
+      for (String v : new String[] {null, "full", "gravelcolour", "flat", "nopom", "noshadow", "noao", "colour"}) {
          String h = GroundTracks.header(v);
          Path vp = Files.writeString(Files.createTempFile("pzgt", ".vert"), GroundTracks.bakeVert(h));
          Path fp = Files.writeString(Files.createTempFile("pzgt", ".frag"), GroundTracks.bakeFrag(h));

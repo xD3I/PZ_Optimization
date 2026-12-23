@@ -225,6 +225,7 @@ public final class GroundBake {
       java.util.Map<Integer, String> owner = new java.util.HashMap<>();
       owner.put(CLASS_UNIT, "pzgClassTex");
       owner.put(STATE_UNIT, "pzgStateTex");
+      owner.put(GroundStrength.UNIT, "pzgKeepTex");
       java.util.List<String> out = new java.util.ArrayList<>();
       for (FloorPatch p : patches) {
          for (String[] sm : p.samplers()) {

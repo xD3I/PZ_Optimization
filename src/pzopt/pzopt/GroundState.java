@@ -650,6 +650,8 @@ public final class GroundState {
    /** Game thread, at a level-0 bake of slot s's chunk: true when the feature queued its copy of the slot's map region. */
    public static volatile java.util.function.IntPredicate bakedHook;
    public static long freshMarks;
+   /** Surfaces whose tracks are not drawn (a bit each, GroundTiles.SURF_*; GroundStrength): kept in the map, but their stamps ask for no re-bake. */
+   static volatile int hidden;
 
    /** Square (sx, sy) takes a primitive with box (x0, y0) .. (x1, y1): its half squares under the box, in every chunk near. */
    private static void fresh(int sx, int sy, double x0, double y0, double x1, double y1) {
@@ -1141,12 +1143,16 @@ public final class GroundState {
                   slotLive[s] = true;
                   slotModified[s] = true;
                   slotSnowed[s] |= mat == GroundTiles.SURF_SNOW;
-                  pend(s);
+                  if ((hidden >> mat & 1) == 0) {
+                     pend(s);
+                  }
                   slotFromLoad[s] = false;
                } else {
                   ci = cellOf[li];
                }
-               fresh(sx, sy, PB[b], PB[b + 1], PB[b + 2], PB[b + 3]);
+               if ((hidden >> mat & 1) == 0) {
+                  fresh(sx, sy, PB[b], PB[b + 1], PB[b + 2], PB[b + 3]);
+               }
                if (nPairs >= MAX_PAIRS) {
                   continue;
                }
