@@ -94,7 +94,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
 
     private fun wheelSteps() = (if (ui.wheel > 0) 1 else -1) * maxOf(1, abs(ui.wheel).toInt())
 
-    private fun progress(j: Job, x: Float, y: Float, w: Float): Float {
+    internal fun progress(j: Job, x: Float, y: Float, w: Float): Float {
         ui.animating = true
         val deleting = j.verb == "DELETING"
         val adv = t.draw(s.fCap, "${j.verb}  ", x, y + 4f, Theme.caption)
@@ -124,15 +124,27 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
             else -> ""
         })
         line("Saves, mods", Model.home(e.zomboid))
-        line("Workshop", if (wt == null || wt.workshopShared) "the subscribed mods show up in its mod list" else "only the mods copied into it")
+        if (wt == null) line("Workshop", "the subscribed mods are its mods")
+        else {
+            t.draw(s.fDesc, "Workshop", x, y, Theme.dim)
+            val v = s.switch("wtShop", lx, y - 15f, wt.workshopShared)
+            t.draw(s.fDesc, t.fit(s.fDesc, if (wt.workshopShared) "with Steam: the subscribed mods too, and those a server brings" else
+                "only its own mods; servers that use Workshop mods need this on", w - 130f - 54f), lx + 54f, y, if (wt.workshopShared) Theme.white else Theme.grey)
+            if (v != wt.workshopShared) model.shareWorkshop(wt, v)
+            y += 25f
+        }
         if (wt != null) sandboxRow(wt, x, lx, y, w)
         y = top + 210f - 42f
-        val bw = 180f; val gap = 10f
+        val gap = 10f; val bw = (w - 3 * gap) / 4f
         if (s.button("wtShow", x, y, bw, 38f, "SHOW FOLDER")) (wt?.dir ?: e.game)?.let { model.reveal(it) }
         if (s.button("wtFrom", x + bw + gap, y, bw, 38f, "NEW FROM THIS", enabled = wts.job == null && e.game != null)) openNew(e)
-        if (wt != null && s.button("wtDelete", x + 2 * (bw + gap), y, bw, 38f, "DELETE…", enabled = wts.job == null)) {
+        if (wt != null && s.button("wtDelete", x + 3 * (bw + gap), y, bw, 38f, "DELETE…", enabled = wts.job == null)) {
             doomed = wt
             ui.set("wtdel.open", 0f)
+        }
+        if (s.button("wtMods", x + 2 * (bw + gap), y, bw, 38f, "MODS", enabled = e.game != null)) {
+            if (wt?.dir != model.worktree?.dir) model.use(wt)
+            s.show(Screen.MODS)
         }
     }
 
@@ -162,7 +174,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         doomed?.let { deleteDialog(it, w, h) }
     }
 
-    private fun sheet(w: Float, h: Float, pw: Float, ph: Float, open: Float): Pair<Float, Float> {
+    internal fun sheet(w: Float, h: Float, pw: Float, ph: Float, open: Float): Pair<Float, Float> {
         g.rect(0f, 0f, w, h, Col(0f, 0f, 0f, 0.66f * open))
         val px = (w - pw) / 2f
         val py = (h - ph) / 2f + (1f - open) * 14f
@@ -438,7 +450,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         if (on) g.rect(x + 4f, cy - 4f, 8f, 8f, Theme.white)
     }
 
-    private fun tick(x: Float, cy: Float, on: Boolean, hov: Float) {
+    internal fun tick(x: Float, cy: Float, on: Boolean, hov: Float) {
         if (on) g.rect(x, cy - 8f, 16f, 16f, Theme.white)
         else g.ring(x, cy - 8f, 16f, 16f, Theme.rule.mix(Theme.caption, hov), 0f, 1f)
         if (on) t.icon(s.icCheck, x + 8f - s.icCheck.size / 2f, cy - s.icCheck.size / 2f, Theme.ink)

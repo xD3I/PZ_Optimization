@@ -10,4 +10,4 @@ rm -rf "$out/test"; mkdir -p "$out/test"
 "$KOTLINC" -jvm-target 17 -no-reflect -nowarn -cp "$out/pzopt-launcher.jar:$out/lwjgl-api" -d "$out/test" "$here"/test/*.kt
 java="$PZ_DIR/jre64/bin/java"
 [[ -x $java ]] || java="$PZ_DIR/projectzomboid/jre64/bin/java"   # pz-env.sh does not know Build 41's folder
-"$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.WorktreesTestKt
+for t in WorktreesTestKt ModsTestKt; do "$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.$t; done

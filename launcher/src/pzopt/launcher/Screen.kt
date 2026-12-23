@@ -13,6 +13,7 @@ class Screen(private val ui: Ui, private val model: Model) {
     private val t = ui.t
     private val thumbs = Thumbs(g)
     private val worktrees = WorktreesPage(ui, model, this)
+    private val mods = ModsPage(ui, model, this, worktrees)
 
     private val mono = Face("/fonts/MartianMono-sWdRg.ttf")
     // Sizes are the cards' sizes at 630 px scaled to the window (x ~4/3).
@@ -82,6 +83,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         Tab("HOME", "HOME", "Home", ""),
         Tab("VERSIONS", "VERSIONS", "Versions", ""),
         Tab("WORKTREES", "WORKTREES", "Game worktrees", ""),
+        Tab("MODS", "MODS", "Mods", ""),
         Tab("SAVES", "SAVES", "Saves", ""),
         Tab("OPTIMIZATIONS", "OPTIMIZE", "Optimizations",
             "Faster frames: chunks baked once, lighting, zombies on every core, driving. Each setting applies at the next launch.", "enabled"),
@@ -96,6 +98,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         Tab("HELP", "HELP", "Fix a problem", "Pick what goes wrong and get the settings to try, in order."),
     )
     private var tab = 0
+    internal fun show(i: Int) { tab = i }
 
     private class Row(val name: String, val desc: String, val stock: String, val ours: String)
 
@@ -108,7 +111,7 @@ class Screen(private val ui: Ui, private val model: Model) {
     )
 
     fun draw(w: Float, h: Float, time: Float) {
-        ui.modal = presetOpen || reportOpen || worktrees.open
+        ui.modal = presetOpen || reportOpen || worktrees.open || mods.open
         now = time
         g.rect(0f, 0f, w, h, Theme.bg)
         val sideX = w - SIDE
@@ -126,7 +129,9 @@ class Screen(private val ui: Ui, private val model: Model) {
             versionsPage(x0, x1, 134f, h)
         } else if (tab == WORKTREES) {
             worktrees.page(x0, x1, 134f, h)
-        } else if (tab == 3) {
+        } else if (tab == MODS) {
+            mods.page(x0, x1, 134f, h, time)
+        } else if (tab == SAVES) {
             savesPage(x0, x1, 134f, h)
         } else {
             tabPage(x0, x1, 134f, h)
@@ -136,6 +141,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         if (presetOpen) presetMenu(h)   // last: over everything, the only thing taking the pointer
         if (reportOpen) reportDialog(w, h)
         worktrees.dialogs(w, h)
+        mods.dialogs(w, h)
     }
 
     // --- navigation: breadcrumbs and the tab row, as in the game's screen --------------------------------------
@@ -709,6 +715,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         segmented(x, y, w, 36f)
         y += 36f + 24f
         t.draw(fDesc, when {
+            model.worktree?.workshopShared == false && steam -> "friends, servers without Workshop mods"
             model.worktree != null && steam -> "playtime, friends and servers"
             model.worktree != null -> "single player, non-Steam servers"
             steam -> "overlay, playtime and cloud saves"
@@ -1102,6 +1109,8 @@ class Screen(private val ui: Ui, private val model: Model) {
     companion object {
         const val STRIP = 108f   // 80 px of the 630 cards, scaled to the window
         const val WORKTREES = 2  // the WORKTREES tab
+        const val MODS = 3
+        const val SAVES = 4
         const val SIDE = 360f    // the play sidebar
     }
 }

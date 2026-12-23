@@ -126,6 +126,8 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         private set
     val worktrees = Worktrees(os, mainZomboid, stateFile ?: File(ownFolder(os), "launcher.properties"), ::steamLibraries, ::log, wake)
 
+    val mods = Mods(worktrees, os, ::log, wake)
+
     /** Why the sandbox cannot run on this PC; null = it can, or it is not known yet. */
     @Volatile var sandboxProblem: String? = null
         private set
@@ -137,6 +139,81 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         if (worktree?.dir == w.dir) worktrees.read(w.dir)?.let { worktree = it }
         if (key == "sandbox" && !on) log("${w.name} starts without a sandbox: its mods and servers can reach your files", Tone.BAD)
     }
+
+    /** Does Steam show [w]'s game the subscribed mods too (true), or does it only have its own copies? */
+    fun shareWorkshop(w: Worktree, on: Boolean) {
+        if (linksDry) return log("dry run: would ${if (on) "open" else "close"} the Workshop for ${w.name}")
+        worktrees.set(w, "workshop", if (on) "shared" else "isolated")
+        if (worktree?.dir == w.dir) worktrees.read(w.dir)?.let { worktree = it }
+        worktrees.rescanMods()
+        log(if (on) "${w.name}: with Steam its game has the subscribed mods too, and gets a server's Workshop mods" else "${w.name}: only its own mods")
+    }
+
+    // --- the mods of the game in use -----------------------------------------------------------------------------
+
+    /** The game in use, as a place mods are looked for in. */
+    fun modSource(): Source? = gameDir?.takeIf(::isGame)?.let { Source(worktree?.name ?: "Main game", it, zomboidDir, worktree, build) }
+
+    /** Where a worktree's new mods come from: the Workshop items on this PC and the main game's mods folder, as the game in use reads them. */
+    fun modLibrary(): List<ModFolder>? = gameDir?.let { worktrees.mods(Source("Main game", it, mainZomboid, null, build)) }
+
+    /** A mod list: the one for new games ([save] null) or a save's. */
+    class ModList(val file: File, val save: SaveInfo?)
+
+    fun modLists(): List<ModList> = listOf(ModList(modsFile, null)) + saveInfos().filter { it.mode != "Multiplayer" }.map { ModList(File(it.dir, "mods.txt"), it) }
+
+    private fun modsBusy(): String? = worktree?.let { mods.problem(it) } ?: if (worktree == null && gameRunning()) "quit the game first: it writes its own list over this one" else null
+
+    /** Switches [m] on or off in [list], with what goes with it. */
+    fun switchMod(list: ModList, all: List<ModFolder>, m: ModFolder, on: Boolean) {
+        modsBusy()?.let { return log(it, Tone.BAD) }
+        val c = mods.switch(mods.read(list.file), all, m.id, on)
+        if (linksDry) return log("dry run: would switch ${m.name} ${if (on) "on" else "off"} in ${home(list.file)}")
+        try {
+            list.file.parentFile.mkdirs()
+            mods.write(list.file, c.ids)
+            saveCache = null
+            envsAt = 0
+            log("${m.name} is ${if (on) "on" else "off"} for ${list.save?.name ?: "new games"}" + if (c.also.isEmpty()) "" else ", so ${if (c.also.size == 1) "is" else "are"} ${c.also.joinToString(", ")}")
+            if (c.missing.isNotEmpty()) log("${m.name} needs ${c.missing.joinToString(", ")}, which is not here: the game leaves it out", Tone.BAD)
+            if (on) m.incompatible.filter { i -> c.ids.any { it.equals(i, true) } }.takeIf { it.isNotEmpty() }?.let { log("${m.name} says it does not work with ${it.joinToString(", ")}", Tone.BAD) }
+        } catch (t: Throwable) {
+            log("cannot write ${home(list.file)}: ${t.message}", Tone.BAD)
+        }
+    }
+
+    /** Copies [picks] and what they need into the worktree in use, and switches them on in [list] (null: leaves them off). */
+    fun addMods(picks: List<ModFolder>, library: List<ModFolder>, have: List<ModFolder>, list: ModList?) {
+        val w = worktree ?: return log("the main game's mods come from the Workshop: subscribe there", Tone.BAD)
+        val (all, missing) = mods.closure(picks, library, have)
+        if (missing.isNotEmpty()) log("not on this PC, needed: ${missing.joinToString(", ")}. Subscribe to it in the Workshop, then add it here", Tone.BAD)
+        if (linksDry) return log("dry run: would copy ${all.size} mods into ${w.name}")
+        mods.add(w, all) { added ->
+            if (list != null) {
+                var ids = mods.read(list.file)
+                for (m in added) ids = mods.switch(ids, have + added, m.id, true).ids
+                mods.write(list.file, ids)
+                saveCache = null
+            }
+            envsAt = 0
+        }
+    }
+
+    fun updateMods(from: List<ModFolder>) {
+        val w = worktree ?: return
+        if (linksDry) return log("dry run: would update ${from.size} mods of ${w.name}")
+        mods.add(w, from, "UPDATING") { mods.forgetNewer(w) }
+    }
+
+    fun removeMod(m: ModFolder) {
+        val w = worktree ?: return
+        if (linksDry) return log("dry run: would remove ${m.name} from ${w.name}")
+        mods.remove(w, listOf(m)) { envsAt = 0 }
+    }
+
+    /** Workshop search for a mod that is not on this PC. */
+    fun findInWorkshop(text: String) =
+        openUrl("https://steamcommunity.com/workshop/browse/?appid=108600&searchtext=${URLEncoder.encode(text, Charsets.UTF_8)}")
 
     fun worktreeList(): List<Worktree> = worktrees.all(mainGame)
 
@@ -608,10 +685,10 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             val name = if (mode == "Multiplayer") Regex("^(.+)_(\\d+)_[0-9a-f]{32}(_crash)?$").find(d.name)
                 ?.let { "${it.groupValues[1]}:${it.groupValues[2]}${if (it.groupValues[3].isNotEmpty()) " (crash copy)" else ""}" } ?: d.name
                 else d.name
-            val mods = runCatching { File(d, "mods.txt").takeIf(Sandbox::plainFile)!!.readLines().count { Regex("^\\s*mod\\s*=").containsMatchIn(it) } }.getOrDefault(0)
+            val nMods = runCatching { File(d, "mods.txt").takeIf(Sandbox::plainFile)!!.readLines().count { Regex("^\\s*mod\\s*=").containsMatchIn(it) } }.getOrDefault(0)
             // the newest file inside: the folder's own time changes only when entries come and go
             val last = maxOf(d.lastModified(), File(d, "map_t.bin").lastModified(), File(d, "players.db").lastModified())
-            SaveInfo(d, mode, name, last, File(d, "thumb.png").takeIf(Sandbox::plainFile), mods)
+            SaveInfo(d, mode, name, last, File(d, "thumb.png").takeIf(Sandbox::plainFile), nMods)
         }.sortedByDescending { it.lastPlayed }.also { saveCache = it }
     }
 
@@ -670,6 +747,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
                 // the executable, not any command line that names it (a shell running pgrep would match)
                 val exe = p.info().command().orElse("").substringAfterLast('/').substringAfterLast('\\')
                 exe.startsWith("ProjectZomboid64") ||
+                    (exe == "JavaAppLauncher" && "Project Zomboid.app/" in p.info().command().orElse("")) ||   // macOS
                     (exe.startsWith("java") && p.info().commandLine().orElse("").contains("zombie.gameStates.MainScreenState"))
             }
         }

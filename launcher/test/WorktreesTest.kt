@@ -177,6 +177,19 @@ fun main() {
     fun boxed() = w.read(box)!!
     check("sandboxed without Steam by default, and only on Linux", w.sandboxed(boxed(), false) && !w.sandboxed(boxed(), true) &&
         !Worktrees("windows", z, state, { emptyList() }, { _, _ -> }, {}).sandboxed(boxed(), false))
+    // PZ Optimization's Java agent: Windows needs jre64\\bin on the PATH, a macOS app the argument in its Info.plist
+    val windows = Worktrees("windows", z, state, { emptyList() }, { _, _ -> }, {})
+    check("Windows: the game's Java is first on the PATH", windows.command(boxed(), false).environment()["PATH"]!!.startsWith(File(boxed().game!!, "jre64\\bin").path + ";"))
+    val mac = Worktrees("macos", z, state, { emptyList() }, { _, _ -> }, {})
+    val plist = put("app/PZ & Co.app/Contents/Info.plist", "<dict>\n\t<key>JVMOptions</key>\n\t<array>\n\t\t<string>-Xmx3072m</string>\n\t</array>\n</dict>\n")
+    val stock = plist.readText()
+    val inApp = File(plist.parentFile, "Java").apply { mkdirs() }
+    mac.agent(inApp); check("macOS: an app without PZ Optimization is left alone", plist.readText() == stock)
+    val jar = put("app/PZ & Co.app/Contents/Java/pzopt/agent/pzopt-agent.jar", "jar")
+    mac.agent(inApp); mac.agent(inApp)
+    val dom = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(plist).getElementsByTagName("string")
+    check("macOS: with it the app gets the agent, once", (0 until dom.length).map { dom.item(it).textContent } == listOf("-javaagent:${jar.path}", "-Xmx3072m"))
+    jar.delete(); mac.agent(inApp); check("macOS: and loses it with it", plist.readText() == stock)
     val secret = put("home/.ssh/id", "PRIVATE")
     val bz = File(box, "Zomboid")
     Files.createSymbolicLink(File(bz, "Saves/Sandbox/one/leak.txt").toPath(), secret.toPath())

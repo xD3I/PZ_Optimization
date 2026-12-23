@@ -81,6 +81,23 @@ class Store(private val root: File, private val os: String) {
         File(lists, name).bufferedWriter().use { w -> for ((n, k) in made) if ('\n' !in n && '\r' !in n) w.append("$k\t$n\n") }
     }
 
+    /** The worktree in folder [name] got what was given out since this store was opened, and lost the files [gone] names. */
+    fun amend(name: String, gone: (String) -> Boolean) {
+        val f = File(lists, name)
+        val keep = runCatching { f.readLines() }.getOrDefault(emptyList()).filter { l -> l.substringAfter('\t').let { !gone(it) && !made.containsKey(it) } }
+        if (keep.isEmpty() && made.isEmpty()) { f.delete(); return }
+        lists.mkdirs()
+        val part = File(root, "$NAME/.list-$name")
+        part.bufferedWriter().use { w ->
+            for (l in keep) w.append(l).append('\n')
+            for ((n, k) in made) if ('\n' !in n && '\r' !in n) w.append("$k\t$n\n")
+        }
+        Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    }
+
+    /** Bytes of the files the worktree in folder [name] shares. */
+    fun bytes(name: String): Long = runCatching { File(lists, name).useLines { ls -> ls.sumOf { at(it.substringBefore('\t')).toFile().length() } } }.getOrDefault(0L)
+
     /** A new worktree is made from the one in folder [name]: its files need no reading either, where they are still the store's. */
     fun from(name: String) {
         val at = rootPath.resolve(name)

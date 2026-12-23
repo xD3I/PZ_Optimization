@@ -17,7 +17,7 @@ if [[ -z $game ]]; then
     [[ -f $vdf ]] || continue
     while IFS= read -r p; do libs+=("$p/steamapps"); done < <(sed -n 's/^[[:space:]]*"path"[[:space:]]*"\(.*\)"/\1/p' "$vdf")
   done
-  for lib in "${libs[@]}"; do
+  for lib in ${libs[@]+"${libs[@]}"}; do
     for d in "$lib/common/ProjectZomboid/projectzomboid" "$lib/common/ProjectZomboid/Project Zomboid.app/Contents/Java"; do
       is_game "$d" && { game=$d; break 2; }
     done
@@ -32,9 +32,13 @@ lwjgl="$own/lwjgl.jar"
 [[ -f $lwjgl ]] || lwjgl="$game/projectzomboid.jar"
 [[ -f $lwjgl ]] || { echo "Build 41 alone cannot run the launcher: start the launcher once while the game is on Build 42.21 or newer" >&2; exit 1; }
 java="$game/jre64/bin/java"
-[[ -x $java ]] || java="$game/../PlugIns/jre.bundle/Contents/Home/bin/java"   # macOS app bundle (untested)
+if [[ $(uname) == Darwin ]]; then   # the app bundle brings a Java for each processor
+  for a in "$([[ $(uname -m) == arm64 ]] && echo aarch64 || echo x86_64)" x86_64; do
+    java="$game/../PlugIns/jre-$a/Contents/Home/bin/java"; [[ -x $java ]] && break
+  done
+fi
 [[ -x $java ]] || java=java
 extra=()
 [[ $(uname) == Darwin ]] && extra+=(-XstartOnFirstThread)   # GLFW needs the main thread on macOS
-exec "$java" "${extra[@]}" --enable-native-access=ALL-UNNAMED \
+exec "$java" ${extra[@]+"${extra[@]}"} --enable-native-access=ALL-UNNAMED \
   -cp "$jar:$lwjgl" pzopt.launcher.MainKt --game "$game" "$@"

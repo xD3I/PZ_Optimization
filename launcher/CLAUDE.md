@@ -10,11 +10,13 @@ passes the Workshop validator (`scripts/workshop.sh:22`): one jar + `pzopt-launc
 | `Gfx.kt` | one batched draw a frame: SDF rounded rects, hairline rings, glows, glyph quads (GLSL 1.50) |
 | `Fonts.kt` | stb_truetype atlas (rebuilt per monitor scale), text measure / draw, rotated text for the stripe |
 | `Ui.kt` | the README / Workshop card palette (monochrome: white = ours, grey = stock; `harness/efficiency-anim.py`), immediate-mode input and eased per-widget animation |
-| `Screen.kt` | the layout in the card template, three zones: the black strip (`PZ_Optimization` reading top to bottom; GitHub / Discord / Workshop icon links at its foot with tooltips), the main section (breadcrumbs and the in-game PZ OPTIMIZATION screen's tab row on top: HOME, VERSIONS, WORKTREES, SAVES + OPTIMIZATIONS, LOADING, SYSTEM, ENHANCEMENTS, PROFILER, BENCHMARK, UPDATE, MODS & MP, HELP, short labels then a window with < > when narrow, a tab dimmed when its master switch is off in `Zomboid/pzopt/options.ini`, Ctrl+Tab steps; HOME holds the status caption + two-tone big line, the README headline numbers, the Optimizations table, FILES buttons, activity log with a secondary REPORT ISSUE button on its head line that opens the report dialog (two steps to try first with a "still happens" tick each, the files to attach with OPEN / SHOW: `pzopt/options.ini`, `mods/default.txt`, the newest save with < > to pick another and ZIP A COPY into `Zomboid/pzopt/reports/`, `console.txt`; a Markdown template for GitHub or Discord with the ticks, versions, mods and system filled in, COPY to the clipboard; OPEN DISCORD and the prefilled GitHub form); VERSIONS: the game folders found (Steam's `libraryfolders.vdf`, CHOOSE FOLDER… = tinyfd's folder picker from the game jar, USE switches), what is installed (commit from the game folder's `pzopt/build-info.properties`) and whether it fits, then every GitHub release newest first with its date, the game build / revision it was made for (parsed from the release body), fits or not, its first note sentence and an INSTALL column (a button on every release to switch versions; INSTALLED on the one in place; dim with a "made for X, this game is Y" tooltip and refused for another game revision, since BootRepair would remove it), the wheel scrolls, a clicked row's full notes below with ON GITHUB; SAVES: backup settings (back up before playing, keep N per save, the folder: `Zomboid/pzopt/backups/<mode>/<save>/<yyyyMMdd-HHmmss>.zip` or CHOOSE FOLDER…), every save last played first with its monochrome thumbnail, mode, size, mods, backup count and a BACK UP button, the selected save's picture and backups with RESTORE / SHOW / DELETE, a warning while a game process runs; the other tabs show their name, master state and what they hold, no settings yet), the play sidebar on the right (Steam / Direct, options, the preset dropdown: the in-game screen's built-in presets, then the player's saved ones read from `Zomboid/Lua/pzopt-presets.ini`, scrolling when they do not fit; PLAY at its foot with the Steam mark when launching through Steam); square, hairline rules |
+| `Screen.kt` | the layout in the card template, three zones: the black strip (`PZ_Optimization` reading top to bottom; GitHub / Discord / Workshop icon links at its foot with tooltips), the main section (breadcrumbs and the in-game PZ OPTIMIZATION screen's tab row on top: HOME, VERSIONS, WORKTREES, MODS, SAVES + OPTIMIZATIONS, LOADING, SYSTEM, ENHANCEMENTS, PROFILER, BENCHMARK, UPDATE, MODS & MP, HELP, short labels then a window with < > when narrow, a tab dimmed when its master switch is off in `Zomboid/pzopt/options.ini`, Ctrl+Tab steps; HOME holds the status caption + two-tone big line, the README headline numbers, the Optimizations table, FILES buttons, activity log with a secondary REPORT ISSUE button on its head line that opens the report dialog (two steps to try first with a "still happens" tick each, the files to attach with OPEN / SHOW: `pzopt/options.ini`, `mods/default.txt`, the newest save with < > to pick another and ZIP A COPY into `Zomboid/pzopt/reports/`, `console.txt`; a Markdown template for GitHub or Discord with the ticks, versions, mods and system filled in, COPY to the clipboard; OPEN DISCORD and the prefilled GitHub form); VERSIONS: the game folders found (Steam's `libraryfolders.vdf`, CHOOSE FOLDER… = tinyfd's folder picker from the game jar, USE switches), what is installed (commit from the game folder's `pzopt/build-info.properties`) and whether it fits, then every GitHub release newest first with its date, the game build / revision it was made for (parsed from the release body), fits or not, its first note sentence and an INSTALL column (a button on every release to switch versions; INSTALLED on the one in place; dim with a "made for X, this game is Y" tooltip and refused for another game revision, since BootRepair would remove it), the wheel scrolls, a clicked row's full notes below with ON GITHUB; SAVES: backup settings (back up before playing, keep N per save, the folder: `Zomboid/pzopt/backups/<mode>/<save>/<yyyyMMdd-HHmmss>.zip` or CHOOSE FOLDER…), every save last played first with its monochrome thumbnail, mode, size, mods, backup count and a BACK UP button, the selected save's picture and backups with RESTORE / SHOW / DELETE, a warning while a game process runs; the other tabs show their name, master state and what they hold, no settings yet), the play sidebar on the right (Steam / Direct, options, the preset dropdown: the in-game screen's built-in presets, then the player's saved ones read from `Zomboid/Lua/pzopt-presets.ini`, scrolling when they do not fit; PLAY at its foot with the Steam mark when launching through Steam); square, hairline rules |
 | `Worktrees.kt` | game worktrees, the engine (no drawing): see "Game worktrees" |
 | `Sandbox.kt` | the bubblewrap command a worktree's game runs in (Linux, Direct): see "The sandbox" |
 | `Store.kt` | the files worktrees share, once per content (pnpm / bun style): see "The store" |
 | `WorktreesPage.kt` | the WORKTREES tab, the NEW WORKTREE and DELETE dialogs |
+| `Mods.kt` | the mods of a game folder, the engine (no drawing): see "Mods" |
+| `ModsPage.kt` | the MODS tab and the ADD MODS dialog |
 | `Icons.kt` | SVG path parser (M L H V C S Q T A Z, packed arc flags) + headless Java2D rasteriser: the marks go into the glyph atlas under the fonts |
 | `Json.kt` | a small JSON reader for the GitHub API |
 | `Thumbs.kt` | save thumbnails (`thumb.png`) as luminance in 16 slots of 256 px at the glyph atlas' foot (rows 3840+), drawn through the glyph path; re-uploaded after an atlas rebuild (`Gfx.atlasGen`) |
@@ -64,6 +66,22 @@ Build 42's `autozoom=false,...` (41 stops reading the file there: 1280x720, term
 are shown but cannot be ticked (`saveProblem`: `map_ver.bin` against `IsoWorld.WorldVersion`; 41.78 = 195). Files other mods put
 into the game's `media/` by hand are copied as they are. Free-space checks on ZFS: look at `avail`, `used` counts clones in full.
 
+## Mods (2026-12-23)
+
+The MODS tab works on the game in use (the main game or a worktree). "ON FOR" picks the list: new games (`mods/default.txt`) or one save
+(its `mods.txt`); a game the player Hosts has its own list in its server settings, set in the game. Switching a mod on switches on what it
+`require=`s, switching one off also those that need it. The main game's mods come from Steam, so there only the switches work.
+
+- A worktree holds **copies**: ADD MODS takes them from the Workshop items on this PC and `~/Zomboid/mods`, with what they need; REMOVE; UPDATE
+  when the source has changed (`<worktree>/mods.properties` remembers where each came from, outside `Zomboid/`). Staged in `.mods-new`, then
+  moved in; links out of the worktree are never followed.
+- The search takes a server's `Mods=` / `WorkshopItems=` line and names what this PC lacks. After a refused join the page says which mod the
+  server asked for (`required mod "X" not found` in `console.txt`; the game stops at the first).
+- **Servers**: the game joins only when each of the server's mods is in its mod folders, on or off. An isolated worktree does not see what Steam
+  downloads (`-modfolders mods`), so for Steam servers with Workshop mods switch "Workshop" on in its detail (WORKTREES); with Direct copy them in.
+- Host: the game starts the server itself with the worktree's `-cachedir` but without `-modfolders`; with Steam that server takes Steam's version of
+  a mod while the client takes the copy. With Direct both take the copy.
+
 ### The store (2026-12-17)
 
 `<root>/.store/files/ab/<sha256>[-x]` holds each shared file once, named by its content; a worktree's file is a **hard link** to it, as
@@ -112,14 +130,26 @@ Checked on the desktop (queue jobs 17217 and two after it): 42.23 loads a save, 
 spot, same picture, 448 fps in and 447 out; the process sees 2 processes (739 outside), 1 controller (no keyboard), no X11 socket. "Restart
 game" was only tested with a stand-in program.
 
+Multiplayer with the real game: `launcher/test/mp/mp.sh <out dir> [server refused join two host stop clean]` (Linux: as a queue `cmd` job; macOS: by hand
+over ssh while its queue is empty; `test/Rig.kt` drives the launcher's own classes). Passed on 2026-12-23 with 42.23 on the desktop
+(sandboxed; Wayland) and the Mac (M1 Pro), without Steam: a server refuses a worktree that lacks its mods and MODS names the first one; after ADD MODS (left switched off) it gets
+in with the server's mods; two worktrees on one server together; Host. Nothing written outside the worktrees on the Mac. Not tested: Steam servers and the Workshop
+switch with a real server, Host with Steam, friends over the internet, Windows.
+
+**macOS**: the app bundle holds `PlugIns/jre-aarch64` and `jre-x86_64`; a worktree is `game/Project Zomboid.app`, cloned in 6 s on APFS, started with
+`open -n -a ... --args`. No sandbox there. The main game gets PZ Optimization's agent from the player's Steam launch option (`JAVA_TOOL_OPTIONS`, README), a
+worktree does not: `Worktrees.agent` writes it into the worktree's own `Info.plist` before every start. Without it the overrides are off but their Lua files stay, and a
+server kicks the player after 60 s ("Lua incorrect checksum"; an admin account is exempt, so test with a normal one).
+
+**Windows**: the agent needs `jre64\bin` on the PATH or the game closes at once; `Worktrees.command` puts it there (as `pzopt-launch.cmd` does for Steam). Untested.
+
 Tests: `launcher/test.sh` (with a hostile stand-in game in the real sandbox; after `build.sh`; a fake game in a temporary folder). Checked once for real on 2026-12-10: cloned
 42.23-RC3, started to the menu with and without Steam (queue job 16870; 41.78: 16873, 42.21 beside it: 16871), wrote only inside the worktree except the agent's
-`~/Zomboid/pzopt/agent.log` (`src/agent/pzoptagent/Agent.java`: the default folder, unless the launch has `-cachedir=`). Windows and macOS starts are untested.
+`~/Zomboid/pzopt/agent.log` (`src/agent/pzoptagent/Agent.java`: the default folder, unless the launch has `-cachedir=`). Windows starts are untested.
 The in-game updater finds no Workshop copy beside a worktree's game, so a worktree keeps its PZ Optimization version.
 
 ## State
 
 PLAY of the main game / UPDATE / UNINSTALL, the VERSIONS install buttons and choosing a preset only log what they would do; VERIFY FILES really hashes every listed file; ZIP A COPY and BACK UP really zip the save on a worker (`<save>.zip.part`, renamed when complete; file times kept; BACK UP then prunes to KEEP; checked with a Kotlin harness on a 13.9 MB save: 827 files, `unzip -t` clean), screenshot mode: dry run; RESTORE / DELETE of a backup are dry runs; the links, OPEN / SHOW and the report
 dialog's buttons really open the browser / file manager (screenshot mode prints the URL instead: `link: ...`). The sidebar's choices
-(launch mode, options, preset) are not saved. Tested on Linux (NVIDIA, Wayland) only; the `.cmd` and the macOS paths of the `.bash` starter
-(`-XstartOnFirstThread`, the app bundle's JRE path) are untested.
+(launch mode, options, preset) are not saved. Tested on Linux (NVIDIA, Wayland) and macOS (M1 Pro: screenshots, worktrees; its window was not clicked through); the `.cmd` is untested.
