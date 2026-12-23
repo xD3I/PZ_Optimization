@@ -536,7 +536,8 @@ public final class LiquidBody {
     * Liquid.giblet: a wound opens at (x, y), h metres over the floor of level {@code l}, blood goes (dx, dy). Drops are
     * followed through the air in steps; the first body one meets keeps it.
     */
-   static void blow(zombie.iso.IsoCell cell, float x, float y, int l, float h, float dx, float dy, float amount) {
+   static void blow(zombie.iso.IsoCell cell, float x, float y, int l, float h, float dx, float dy, float part, float much) {
+      float few = (float)Math.sqrt(Math.min(1F, much)), amount = part * much / few; // less blood: fewer spots, and thinner ones
       if (cell == null || !on()) {
          return;
       }
@@ -563,11 +564,11 @@ public final class LiquidBody {
          return;
       }
       // round the wound itself, out of it with the blow, and a little back towards who struck
-      for (int k = 0; k < 4; k++) {
+      for (int k = 0; k < Math.round(4F * few); k++) {
          float a = (float)Math.atan2(dy, dx) + (k == 0 ? 0F : (RNG.f() - 0.5F) * (k == 3 ? 6F : 2.2F)), q = 0.12F;
          land(n, x + q * (float)Math.cos(a), y + q * (float)Math.sin(a), l, h + (RNG.f() - 0.6F) * q * 1.6F, 0.35F, (k == 0 ? 0.15F : 0.06F + 0.06F * RNG.f()), (k == 0 ? 1F : 0.35F + 0.4F * RNG.f()) * amount);
       }
-      int rays = 14;
+      int rays = Math.round(14F * few);
       for (int k = 0; k < rays; k++) {
          boolean back = k % 5 == 4;
          float side = (RNG.f() + RNG.f() - 1F) * 0.9F, v = (back ? 1.4F : 2F) + 3F * RNG.f(), s = back ? -v : v;

@@ -22,6 +22,17 @@ public class UserOptionsTest {
       Check.check(back.size() == 3 && "16".equals(back.getProperty("bakeBudget")), "round trip: " + back);
       Check.check(UserOptions.read(new File(dir, "missing.ini")).isEmpty(), "missing file reads empty");
 
+      // liquidAmountPct of the first releases: its 100 is liquidBloodPct's 200; a choice under the new name wins
+      Properties was = new Properties();
+      was.setProperty("liquidAmountPct", "150");
+      Check.check("300".equals(UserOptions.renamed(was).getProperty("liquidBloodPct")) && was.size() == 1, "amount of blood carried over: " + was);
+      was.setProperty("liquidAmountPct", "50");
+      Check.check("300".equals(UserOptions.renamed(was).getProperty("liquidBloodPct")) && was.size() == 1, "the new key wins: " + was);
+      was.clear();
+      was.setProperty("liquidAmountPct", "x");
+      Check.check(UserOptions.renamed(was).isEmpty(), "no number: the default");
+      Check.check(Config.knows("liquidBloodPct") && "100".equals(Config.defaultValue("liquidBloodPct")) && !Config.knows("liquidAmountPct"), "liquidBloodPct's default");
+
       // registry: every documented key is known, with its default recorded
       Check.check(Config.knows("enabled") && "true".equals(Config.defaultValue("enabled")) && Config.ENABLED, "master switch enabled by default");
       Check.check(Config.knows("bakeBudget") && "8".equals(Config.defaultValue("bakeBudget")), "bakeBudget default 8");

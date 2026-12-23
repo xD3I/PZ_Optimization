@@ -59,7 +59,7 @@ final class Enhancements {
             // read every frame by the remembered-places pass
          }
          case "liquidBlood", "liquidRain", "liquidGround", "liquidSolver", "liquidFilm", "liquidSurface" -> Liquid.reconfigure();
-         case "liquidAmountPct", "liquidWindPct", "liquidDrySeconds", "liquidWashPct", "liquidSpacingMm", "liquidSurfaceScale", "liquidRainDrops", "liquidRainCrown" -> {
+         case "liquidBloodPct", "liquidWindPct", "liquidDrySeconds", "liquidWashPct", "liquidSpacingMm", "liquidSurfaceScale", "liquidRainDrops", "liquidRainCrown" -> {
             // read every frame (Liquid)
          }
          case "pplTorchFeetGlow" -> {

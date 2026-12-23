@@ -18,7 +18,7 @@ public final class LiquidLab {
 
    public static void main(String[] a) throws Exception {
       String out = a[0], solver = "pbf", film = "film", surface = "surface", scene = "hit";
-      float[] shots = {0.08F, 0.25F, 0.6F, 2F}; float reload = 0F; // reload=T: at T seconds what lies there goes into a store on disk (pzopt.LiquidKeep), the GPU is wiped, and it comes back
+      float[] shots = {0.08F, 0.25F, 0.6F, 2F}; float reload = 0F, much = 1F; // reload=T: at T seconds what lies there goes into a store on disk (pzopt.LiquidKeep), the GPU is wiped, and it comes back
       int fps = 60; boolean video = false, timing = false; int dev = 0; boolean snow = false; float rain = 0F; int drops = 0; LiquidGpu.Params q = new LiquidGpu.Params();
       for (int i = 1; i < a.length; i++) {
          String[] k = a[i].split("=", 2);
@@ -33,6 +33,7 @@ public final class LiquidLab {
             case "fps" -> fps = Integer.parseInt(k[1]);
             case "video" -> video = true;
             case "time" -> timing = true;
+            case "much" -> much = Float.parseFloat(k[1]); // liquidBloodPct / 200
             case "reload" -> reload = Float.parseFloat(k[1]);
             case "dev" -> dev = Integer.parseInt(k[1]);
             case "ground" -> { q.ground = true; q.groundLevel = Float.parseFloat(k[1]); }
@@ -98,10 +99,10 @@ public final class LiquidLab {
          q.nEvents = 0; q.emitted = 0; q.frame = f; q.time = t; q.dt = 1F / fps; q.gust[0] = (float)(t * q.gust[2]); q.gust[1] = (float)(t * q.gust[3]); q.windGone = (float)(t * q.windX * 1.1);
          float gx = 2.5F, gy = 2.5F, gz = 1F;
          boolean fl = q.solver != 0;
-         if (scene.equals("hit") && f == 1) src.wound(fl, q.spacing, 3.4F, 3.2F, 1.3F, -0.35F, -0.94F, 1F, 1.2F);
-         if (scene.equals("head") && f == 1) { src.wound(fl, q.spacing, 3.4F, 3.2F, 1.7F, -0.8F, -0.6F, 1.5F, 2.4F); }
-         if (scene.equals("wall") && f == 1) { gx = 1.2F; src.wound(fl, q.spacing, 2.2F, 1.0F, 1.4F, -0.5F, -0.86F, 1.3F, 2F); src.wound(fl, q.spacing, 1.0F, 2.2F, 1.4F, -0.86F, -0.5F, 1.3F, 2F); }
-         if (scene.equals("table") && f == 1) { gx = 2.5F; gy = 2.8F; src.jet(0, fl, q.spacing, 2.6F, 2.55F, 1.9F, 0.1F, 0.1F, -0.5F, 0.035F, 1.2F, 0F, 1F, 0.03F, 0.012F, 500F); src.wound(fl, q.spacing, 3.2F, 4.1F, 1.0F, -0.5F, -0.86F, 1.0F, 1F); }
+         if (scene.equals("hit") && f == 1) src.wound(fl, q.spacing, 3.4F, 3.2F, 1.3F, -0.35F, -0.94F, 1F, 1.2F, much);
+         if (scene.equals("head") && f == 1) { src.wound(fl, q.spacing, 3.4F, 3.2F, 1.7F, -0.8F, -0.6F, 1.5F, 2.4F, much); }
+         if (scene.equals("wall") && f == 1) { gx = 1.2F; src.wound(fl, q.spacing, 2.2F, 1.0F, 1.4F, -0.5F, -0.86F, 1.3F, 2F, much); src.wound(fl, q.spacing, 1.0F, 2.2F, 1.4F, -0.86F, -0.5F, 1.3F, 2F, much); }
+         if (scene.equals("table") && f == 1) { gx = 2.5F; gy = 2.8F; src.jet(0, fl, q.spacing, 2.6F, 2.55F, 1.9F, 0.1F, 0.1F, -0.5F, 0.035F, 1.2F, 0F, 1F, 0.03F, 0.012F, 500F); src.wound(fl, q.spacing, 3.2F, 4.1F, 1.0F, -0.5F, -0.86F, 1.0F, 1F, much); }
          if (scene.equals("face") && f == 1) { gx = 2.5F; gy = 3.3F; src.jet(0, fl, q.spacing, 2.5F, 3.7F, 0.6F, 0.05F, -3F, 0.3F, 0.03F, 0.6F, 0F, 1F, 0.03F, 0.012F, 400F); src.jet(0, fl, q.spacing, 3.7F, 2.5F, 0.6F, -3F, 0.05F, 0.3F, 0.03F, 0.6F, 0F, 1F, 0.03F, 0.012F, 400F); }
          if (scene.equals("spill") && f == 1) { gx = 2.5F; gy = 2.8F; src.jet(0, fl, q.spacing, 2.5F, 2.82F, 1.3F, 0F, 0F, -0.5F, 0.035F, 2.5F, 0F, 1F, 0.03F, 0.012F, 500F); }
          if (scene.equals("fit") && f == 1) { gx = 2.5F; gy = 1.5F; float[][] J = {{1.35F, 1.2F, 1.3F, 0.1F, -3F}, {1.7F, -0.9F, 1.5F, 0F, 3F}, {3.5F, 1.2F, 1.3F, 0.1F, -3F}, {3.2F, 4.5F, 1.2F, -3F, 0.1F}};

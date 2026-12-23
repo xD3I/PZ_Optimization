@@ -87,19 +87,24 @@ public final class Liquid {
             h = 1.05F + 0.35F * (float)Math.abs(Math.sin(now * 1e-6));
          }
          float base = (float)Math.floor(z) * LEVEL;
-         float amount = (same ? 0.35F : 1F) * Config.LIQUID_AMOUNT_PCT / 100F;
-         source.wound(Config.LIQUID_SOLVER != LiquidGpu.DROPS, spacing(), x - anchorX, y - anchorY, base + h, dx, dy, Math.min(1.7F, 0.75F + 0.2F * v), amount);
+         float part = same ? 0.35F : 1F, much = much();
+         source.wound(Config.LIQUID_SOLVER != LiquidGpu.DROPS, spacing(), x - anchorX, y - anchorY, base + h, dx, dy, Math.min(1.7F, 0.75F + 0.2F * v), part, much);
          wounds++;
-         stain(x, y, h, dx, dy, amount);
-         LiquidBody.blow(cell, x, y, (int)Math.floor(z), h, dx, dy, amount);
+         stain(x, y, h, dx, dy, part * much);
+         LiquidBody.blow(cell, x, y, (int)Math.floor(z), h, dx, dy, part, much);
          if (groundShown) {
-            ink(x + dx * 0.5F, y + dy * 0.5F, 0.5F, 2.5F);
+            ink(x + dx * 0.5F, y + dy * 0.5F, 0.5F, 2.5F * much);
          }
          liveFor = 6F;
          filmFor = filmSeconds();
          touch(x, y, z);
       }
       return true;
+   }
+
+   /** liquidBloodPct as a factor: 1 is the amount every size here was chosen at, the menu's 200 %. */
+   private static float much() {
+      return Config.LIQUID_AMOUNT_PCT / 200F;
    }
 
    private static long lastHitNs; // the last wound that hit() made
@@ -162,10 +167,10 @@ public final class Liquid {
          float base = (float)Math.floor(z) * LEVEL, a = (float)(Math.random() * 6.2831853), r = (float)Math.random() * 0.18F;
          boolean fluid = Config.LIQUID_SOLVER != LiquidGpu.DROPS;
          source.jet(LiquidSource.BLOOD, fluid, spacing(), x - anchorX + r * (float)Math.cos(a), y - anchorY + r * (float)Math.sin(a), base + (lying ? 0.06F : 0.5F), 0.12F * (float)Math.cos(a), 0.12F * (float)Math.sin(a),
-            lying ? 0.05F : -0.3F, 0.022F, lying ? 5F : 0.6F, (float)Math.random() * 0.4F, 0.15F, 0.03F, 0.011F, lying ? 90F : 160F);
+            lying ? 0.05F : -0.3F, 0.022F, (lying ? 5F : 0.6F) * much(), (float)Math.random() * 0.4F, 0.15F, 0.03F, 0.011F, lying ? 90F : 160F);
          bleeds++;
          if (groundShown) {
-            ink(x, y, lying ? 6F : 1.5F, 0.8F);
+            ink(x, y, lying ? 6F : 1.5F, 0.8F * much());
          }
          liveFor = Math.max(liveFor, 8F);
          filmFor = filmSeconds();

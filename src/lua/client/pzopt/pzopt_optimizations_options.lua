@@ -3210,9 +3210,9 @@ local ENHANCEMENT_SECTIONS = {
                   gpu = "The liquid's steps and its picture, only while blood flies or is wet; nothing when there is none.",
                   vram = "The drops, the wet surfaces and the shapes of the furniture and plants they land on: about 210 MB, and 12 bytes a pixel of the screen (130 MB at 5K).",
               } },
-            { key = "liquidAmountPct", label = "Liquid blood: amount (%)",
-              choices = { "50", "100", "150", "200" }, note = { ["100"] = "default" },
-              tip = "How much blood a wound throws.",
+            { key = "liquidBloodPct", label = "Liquid blood: amount (%)",
+              choices = { "25", "50", "75", "100", "150", "200", "300", "400" }, note = { ["100"] = "default" },
+              tip = "How much blood a wound throws and how much runs out of it. 200: as much as the first versions of the liquid blood had.",
               why = {
                   gpu = "More drops in the air at once.",
               } },
@@ -4491,7 +4491,7 @@ local EFFECTS = {
     ragdollLimbsPct = {},
     ragdollPile = { cpu = 1 },
     liquidBlood = { cpu = 1, gpu = 1, vram = 1 },
-    liquidAmountPct = { gpu = 1 },
+    liquidBloodPct = { gpu = 1 },
     liquidDrySeconds = {},
     liquidWashPct = {},
     liquidPersist = { disk = 1 },
@@ -6060,6 +6060,11 @@ function API.importSettings(text)
     local values, keys = parseSettings(text)
     local p = perf()
     local listed, set, reset, pinned, invalid, seen = {}, 0, 0, {}, {}, {}
+    -- a key of an earlier version: its 100 is today's 200 (UserOptions.renamed does the same for the saved file)
+    if tonumber(values.liquidAmountPct) then
+        listed.liquidAmountPct = true
+        if not values.liquidBloodPct then values.liquidBloodPct = string.format("%d", tonumber(values.liquidAmountPct) * 2) end
+    end
     for page = 1, 3 do
         for _, key in ipairs(exportKeys(page)) do
             if not seen[key] then

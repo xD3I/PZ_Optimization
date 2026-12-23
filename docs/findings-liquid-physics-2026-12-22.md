@@ -259,6 +259,14 @@ Tried and taken out: testing whether a furniture pixel is seen before its nine f
 
 Rig: `liquid_keep=true`, steps `flood`, `walk`, `walkstock`; read with `harness/liquid-prof.py <run>`.
 
+## How much blood: `liquidBloodPct` (2026-12-23)
+
+The maintainer's choice: the default is half of what it was, 100 % now; the amount of the first releases is 200 %. `liquidBloodPct` takes the place of
+`liquidAmountPct`, whose 50 / 100 / 150 / 200 are 100 / 200 / 300 / 400 now; a saved or imported choice is carried over (`UserOptions.renamed`).
+Below 200 % a wound has fewer and shorter jets with exactly that share of the blood (`LiquidAmountTest`: 25 % gives 0.136 of 200 %, 100 % gives 0.505);
+the old formula never went below two jets. The bleeding onto the floor, which had no amount before, and the spots on bodies follow it as well.
+Same 22 wounds on the flip (`lqa-25`, `-100`, `-200`): 3,178, 11,304 and 24,792 particles. The costs above are all from the old default, today's 200 %.
+
 ## Flaws: what is known (2026-12-22)
 
 In the first release (31f2f4c0), fixed in the release of 2026-12-23: the two sections above.

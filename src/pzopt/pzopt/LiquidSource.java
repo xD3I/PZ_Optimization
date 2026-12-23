@@ -76,17 +76,27 @@ final class LiquidSource {
     * a hard blow; {@code amount}: how much of it.
     */
    void wound(boolean fluid, float spacing, float x, float y, float z, float dx, float dy, float power, float amount) {
-      int n = Math.max(2, Math.round(5F * amount + this.rng.f() * 2F));
+      this.wound(fluid, spacing, x, y, z, dx, dy, power, amount, 1F);
+   }
+
+   /** {@code much}: this times the blood. Below 1 fewer and shorter jets, together exactly that part of it. */
+   void wound(boolean fluid, float spacing, float x, float y, float z, float dx, float dy, float power, float amount, float much) {
+      if (much > 1F) {
+         amount *= much;
+         much = 1F;
+      }
+      int all = Math.max(2, Math.round(5F * amount + this.rng.f() * 2F)), n = Math.max(1, Math.round(all * (float)Math.sqrt(much)));
+      float length = all * much / n;
       for (int i = 0; i < n; i++) {
          float side = this.gauss() * 0.75F, up = 0.35F + this.gauss() * 0.7F, s = (1.6F + 3.4F * this.rng.f()) * power;
          float vx = (dx - dy * side) * s, vy = (dy + dx * side) * s, vz = up * s * 0.8F + 0.6F;
          float r = (fluid ? 0.012F + 0.015F * this.rng.f() : 0.02F);
-         this.jet(BLOOD, fluid, spacing, x + dx * 0.05F + this.gauss() * 0.05F, y + dy * 0.05F + this.gauss() * 0.05F, z + this.gauss() * 0.08F, vx, vy, vz, r, 0.05F + 0.11F * this.rng.f(), 0.035F * this.rng.f() * i, 0.35F, fluid ? 0.16F : 0.45F,
+         this.jet(BLOOD, fluid, spacing, x + dx * 0.05F + this.gauss() * 0.05F, y + dy * 0.05F + this.gauss() * 0.05F, z + this.gauss() * 0.08F, vx, vy, vz, r, (0.05F + 0.11F * this.rng.f()) * length, 0.035F * this.rng.f() * i, 0.35F, fluid ? 0.16F : 0.45F,
             0.0085F, 900F);
       }
       for (int i = 0; i < 2 + (int)(2 * amount); i++) { // the mist: small, fast, wide
          float s = (2.5F + 3.5F * this.rng.f()) * power, side = this.gauss() * 1.1F;
-         this.jet(BLOOD, false, spacing, x, y, z, (dx - dy * side) * s, (dy + dx * side) * s, s * (0.25F + 0.5F * this.gauss()) + 0.5F, 0.03F, 0.03F, 0F, 0.6F, 1.3F, 0.0042F, 1700F);
+         this.jet(BLOOD, false, spacing, x, y, z, (dx - dy * side) * s, (dy + dx * side) * s, s * (0.25F + 0.5F * this.gauss()) + 0.5F, 0.03F, 0.03F, 0F, 0.6F, 1.3F, 0.0042F, 1700F * much);
       }
    }
 

@@ -42,7 +42,7 @@ import java.util.TreeMap;
  */
 public final class UserOptions {
    static final String FILE_NAME = "options.ini";
-   private static final Properties live = read(file());
+   private static final Properties live = renamed(read(file()));
 
    private UserOptions() {
    }
@@ -204,6 +204,22 @@ public final class UserOptions {
    /** The values as they were at boot; {@link Config} reads through this object once. */
    static Properties load() {
       return live;
+   }
+
+   /**
+    * Keys of earlier releases under their present name. liquidAmountPct (until 2026-12-23) had its 100 where liquidBloodPct has
+    * 200: a saved choice keeps its amount of blood. The file is rewritten with the next change.
+    */
+   static Properties renamed(Properties p) {
+      String old = (String)p.remove("liquidAmountPct");
+      if (old != null && p.getProperty("liquidBloodPct") == null) {
+         try {
+            p.setProperty("liquidBloodPct", String.valueOf(Math.max(10, Math.min(400, Integer.parseInt(old.trim()))) * 2));
+         } catch (NumberFormatException e) {
+            // was no number: the default
+         }
+      }
+      return p;
    }
 
    static Properties read(File f) {

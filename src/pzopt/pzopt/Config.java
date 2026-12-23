@@ -3347,7 +3347,7 @@ public final class Config {
       LIQUID_FILM = Math.max(0, java.util.List.of("stain", "film", "pipes", "lbm").indexOf(string("liquidFilm", "film").trim().toLowerCase(java.util.Locale.ROOT)));
       LIQUID_SURFACE = Math.max(0, java.util.List.of("sprites", "surface", "metaballs", "march", "aniso").indexOf(string("liquidSurface", "aniso").trim().toLowerCase(java.util.Locale.ROOT)));
       LIQUID_WIND_PCT = Math.max(0, Math.min(300, integer("liquidWindPct", 100)));
-      LIQUID_AMOUNT_PCT = Math.max(10, Math.min(400, integer("liquidAmountPct", 100)));
+      LIQUID_AMOUNT_PCT = Math.max(10, Math.min(800, integer("liquidBloodPct", 100))); // 200 = the first releases' 100 (key liquidAmountPct; UserOptions.renamed)
       LIQUID_SPACING_MM = Math.max(8, Math.min(40, integer("liquidSpacingMm", 10)));
       LIQUID_DRY_S = Math.max(5, integer("liquidDrySeconds", 120));
       LIQUID_WASH_PCT = Math.max(0, Math.min(1000, integer("liquidWashPct", 100)));

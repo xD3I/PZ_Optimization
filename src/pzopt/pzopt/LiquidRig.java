@@ -493,7 +493,7 @@ final class LiquidRig {
       int n = 0;
       for (zombie.iso.IsoMovingObject o : p.getCell().getObjectList()) {
          if (o instanceof zombie.characters.IsoZombie z && z.DistToSquared(p) < 196F) {
-            LiquidBody.blow(p.getCell(), z.getX(), z.getY(), (int)Math.floor(z.getZ()), 1.2F, n % 2 == 0 ? 1F : -1F, n % 3 - 1F, 1F);
+            LiquidBody.blow(p.getCell(), z.getX(), z.getY(), (int)Math.floor(z.getZ()), 1.2F, n % 2 == 0 ? 1F : -1F, n % 3 - 1F, 1F, 1F);
             n++;
          }
       }
