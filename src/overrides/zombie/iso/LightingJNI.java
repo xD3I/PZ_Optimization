@@ -2008,6 +2008,20 @@ public final class LightingJNI {
          return this.pzoptWhite ? this.pzoptReal : this.lightInfo; // pzopt
       } // pzopt
 
+      // pzopt: voxelLightAmbientStrict. In sight, no lamp or torch on it, the fog of war's fade over and lit by the native at all
+      // (its own values, before the darkness floor: the floor gives black squares out of sight a light of their own).
+      public boolean pzoptOpenAmbient() { // pzopt
+         if ((this.vis & 2) == 0 || this.lightsCount != 0) { // pzopt
+            return false; // pzopt
+         } // pzopt
+         int[] raw = this.pzoptDarkRaw; // pzopt
+         if (raw != null) { // pzopt
+            return raw[8] != 0 && Float.intBitsToFloat(raw[9]) >= 0.999F; // pzopt
+         } // pzopt
+         ColorInfo li = this.pzoptInfo(); // pzopt
+         return this.cacheDarkMulti >= 0.999F && li.r + li.g + li.b > 0.0F; // pzopt
+      } // pzopt
+
       // pzopt: pixelLight. The light info object IsoGridSquare caches by reference turns white for the bake.
       public void pzoptWhiten() { // pzopt
          this.pzoptBake = true; // pzopt
