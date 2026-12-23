@@ -119,6 +119,22 @@ final class GrassTrailFile {
       return c;
    }
 
+   /** The map still holds something of chunk (wx, wy) or of one beside it (a trail blends half a square over the border). */
+   static boolean holds(java.nio.FloatBuffer map, int wx, int wy, float now, float treadLimit, float cutLimit) {
+      for (int y = wy - 1; y <= wy + 1; y++) {
+         for (int x = wx - 1; x <= wx + 1; x++) {
+            float key = key(x, y);
+            for (int i = 0; i < TEXELS; i++) {
+               int o = texel(x, y, i);
+               if (map.get(o + 2) == key && (now - map.get(o) < treadLimit || now - map.get(o + 1) < cutLimit)) {
+                  return true;
+               }
+            }
+         }
+      }
+      return false;
+   }
+
    static void put(java.nio.FloatBuffer map, Chunk c, float now) {
       float key = key(c.wx, c.wy);
       for (int i = 0; i < TEXELS; i++) {

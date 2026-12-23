@@ -53,6 +53,11 @@ public final class GroundMovers {
    public static final int EV_FLOATS = 10, MAX_EVENTS = 2048, MAX_NEAR = 128;
    public static final float STRIDE_WALK = 0.42F, STRIDE_RUN = 0.7F, ANIMAL_SIZE = 0.7F;
 
+   /** groundTracksFeetPct as the distance between two prints: 1 at 100 %, 4 at 25 % (a print every fourth stride, feet still alternating). */
+   static float strideScale() {
+      return 100F / Config.GROUND_TRACKS_FEET_PCT;
+   }
+
    /** This frame's events (game thread; valid from Ground.frameStart to the next). */
    public static final float[] EV = new float[MAX_EVENTS * EV_FLOATS];
    public static final IsoMovingObject[] EV_SRC = new IsoMovingObject[MAX_EVENTS];
@@ -520,7 +525,8 @@ public final class GroundMovers {
       float lx = c.pzoptGmX, ly = c.pzoptGmY;
       float dx = x - lx, dy = y - ly;
       float d2 = dx * dx + dy * dy;
-      float walk = STRIDE_WALK * size;
+      float more = strideScale();
+      float walk = STRIDE_WALK * size * Math.min(1F, more);
       if (d2 < walk * walk && (lx != 0F || ly != 0F)) {
          return; // not a stride yet (the common case)
       }
@@ -530,14 +536,14 @@ public final class GroundMovers {
          return;
       }
       boolean running = c.isRunning() || c.isSprinting();
-      float stride = (running ? STRIDE_RUN : STRIDE_WALK) * size;
+      boolean crawl = c.isCrawling();
+      float stride = (running ? STRIDE_RUN : STRIDE_WALK) * size * (crawl ? 1F : more); // (a crawler's marks join up whatever the amount: GroundState.sources thins them)
       if (d2 < stride * stride) {
          return;
       }
       float d = (float)Math.sqrt(d2);
       float ux = dx / d, uy = dy / d;
-      int steps = Math.min(10, (int)(d / stride));
-      boolean crawl = c.isCrawling();
+      int steps = Math.min(crawl || more >= 1F ? 10 : (int)(10F / more), (int)(d / stride));
       for (int k = 1; k <= steps; k++) {
          float px = lx + ux * stride * k, py = ly + uy * stride * k;
          if (crawl) {

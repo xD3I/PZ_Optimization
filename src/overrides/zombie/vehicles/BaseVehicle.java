@@ -5858,6 +5858,7 @@ public final class BaseVehicle
 
          float damageCausedToPedestrian = chr.onHitByVehicle(this, hitSpeed, vector2.set(-impulse.x, -impulse.z), impactPosOnVehicle);
          this.triggerMusicIntensityEventVehicleHitCharacter();
+         pzopt.LiquidCars.rammed(this, chr, hitSpeed); // pzopt: liquidCars, the blood of whom it hits
          Vector2ObjectPool.get().release(vector2);
          TL_vector3f_pool.get().release(impulse);
          this.onHitCharacterAddContact(chr);
@@ -6539,10 +6540,10 @@ public final class BaseVehicle
          Arrays.fill(inst.matrixBlood2Enables1, 0.0F);
          Arrays.fill(inst.matrixBlood2Enables2, 0.0F);
          if (Core.getInstance().getOptionBloodDecals() != 0) {
-            this.doBloodOverlayFront(inst.matrixBlood1Enables1, inst.matrixBlood1Enables2, this.getBloodIntensity("Front"));
-            this.doBloodOverlayRear(inst.matrixBlood1Enables1, inst.matrixBlood1Enables2, this.getBloodIntensity("Rear"));
-            this.doBloodOverlayLeft(inst.matrixBlood1Enables1, inst.matrixBlood1Enables2, this.getBloodIntensity("Left"));
-            this.doBloodOverlayRight(inst.matrixBlood1Enables1, inst.matrixBlood1Enables2, this.getBloodIntensity("Right"));
+            this.doBloodOverlayFront(inst.matrixBlood1Enables1, inst.matrixBlood1Enables2, pzopt.LiquidCars.shown(this, "Front")); // pzopt: liquidCars, without what its own film shows
+            this.doBloodOverlayRear(inst.matrixBlood1Enables1, inst.matrixBlood1Enables2, pzopt.LiquidCars.shown(this, "Rear")); // pzopt: liquidCars, without what its own film shows
+            this.doBloodOverlayLeft(inst.matrixBlood1Enables1, inst.matrixBlood1Enables2, pzopt.LiquidCars.shown(this, "Left")); // pzopt: liquidCars, without what its own film shows
+            this.doBloodOverlayRight(inst.matrixBlood1Enables1, inst.matrixBlood1Enables2, pzopt.LiquidCars.shown(this, "Right")); // pzopt: liquidCars, without what its own film shows
 
             for (Entry<String, Byte> entry : this.bloodIntensity.entrySet()) {
                Integer mask = s_PartToMaskMap.get(entry.getKey());

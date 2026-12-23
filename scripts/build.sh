@@ -156,6 +156,7 @@ if [[ -f "$sh/vehicle_multiuv.frag" ]]; then
   for v in vehicle vehicle_multiuv vehicle_norandom_multiuv vehicle_noreflect vehicle_multiuv_noreflect vehicle_norandom_multiuv_noreflect; do
     for f in "$v.frag" "$v.vert" "${v}_static.vert"; do
       [[ -f "$sh/$f" ]] && cp "$sh/$f" "$osh/pzopt_glass_$f"
+      [[ -f "$sh/$f" ]] && cp "$sh/$f" "$osh/pzopt_carwet_$f" # liquidCars: the program over a wet or bloody body (pzopt.LiquidCarsGpu)
     done
   done
 else

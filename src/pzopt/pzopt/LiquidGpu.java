@@ -70,9 +70,11 @@ final class LiquidGpu {
       float viscosity = 0.10F, waterViscosity = 0.015F, tension = 1F, waterTension = 1F;
       float absorb = 0.35F, splash = 0.5F, scale = 0.12F, relief = 5F;
       int substepHz = 120;        // the solvers' step
+      float reach = 1F;           // how far blood flies, of what the blow gives it (LiquidSource.reach)
       int shiftX, shiftY;         // squares the particles move by: the anchor changed
       // drawing
       int rainDrops, crown, rainZ;
+      boolean drips;              // water drips from a car (LiquidCars)
       boolean open;               // a building stands open round the player
       boolean ground;             // the shallow water on the ground
       LiquidWatersGpu.Water water; // rivers and pools in its field (LiquidWaters)
@@ -183,7 +185,7 @@ final class LiquidGpu {
       return p;
    }
 
-   private static int draw(String name, String vs, String fs) {
+   static int draw(String name, String vs, String fs) {
       Integer had = PROG.get("d " + name);
       if (had != null) {
          return had;
@@ -201,19 +203,19 @@ final class LiquidGpu {
       GL20.glUseProgram(p);
    }
 
-   private static int loc(String n) {
+   static int loc(String n) {
       return LOC.computeIfAbsent((long)prog << 32 | n.hashCode() & 0xFFFFFFFFL, k -> GL20.glGetUniformLocation(prog, n));
    }
 
-   private static void u1(String n, float a) {
+   static void u1(String n, float a) {
       GL20.glUniform1f(loc(n), a);
    }
 
-   private static void i1(String n, int a) {
+   static void i1(String n, int a) {
       GL20.glUniform1i(loc(n), a);
    }
 
-   private static void u4(String n, float a, float b, float c, float d) {
+   static void u4(String n, float a, float b, float c, float d) {
       GL20.glUniform4f(loc(n), a, b, c, d);
    }
 
@@ -416,12 +418,12 @@ final class LiquidGpu {
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
    }
 
-   private static void common(Params q, float dt) {
+   static void common(Params q, float dt) {
       wind(q);
       i4("uAnchor", q.anchorX, q.anchorY, parts, stepIndex);
       u4("uStep", dt, (float)(q.time % 1000.0), Air.GRAVITY, q.spacing);
       u4("uFluid", q.viscosity, q.waterViscosity, q.tension, q.waterTension);
-      u4("uKern", h(q), 1F / rest, q.solver == MPM ? 14F : 9F, 0F);
+      u4("uKern", h(q), 1F / rest, q.solver == MPM ? 14F : 9F, (float)Math.sqrt(q.reach));
       int c = loc("uCarN");
       if (c >= 0) {
          GL20.glUniform1i(c, q.cars);
@@ -429,6 +431,7 @@ final class LiquidGpu {
             GL20.glUniform4fv(loc("uCar"), q.car);
          }
       }
+      LiquidCarsGpu.uniforms();
       int h = loc("uHn");
       if (h >= 0) {
          GL30.glUniform1ui(h, hn);
@@ -539,6 +542,7 @@ final class LiquidGpu {
    }
 
    private static void bindSkins(boolean on) {
+      LiquidCarsGpu.bindShape(on);
       GL13.glActiveTexture(GL13.GL_TEXTURE7);
       GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, on ? skins : 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
@@ -581,7 +585,8 @@ final class LiquidGpu {
          simGround(q);
       }
       keep();
-      if (!q.live && !q.filmLive && q.nEvents == 0) {
+      LiquidCarsGpu.list(q);
+      if (!q.live && !q.filmLive && q.nEvents == 0 && !LiquidCarsGpu.busy()) {
          return;
       }
       simFrames++;
@@ -631,7 +636,7 @@ final class LiquidGpu {
          run(compute("aniso", LiquidGlsl.ANISO), q, 0F, -1, top, 64);
          p("aniso");
       }
-      if (q.filmLive && (q.filmStep || relist > 0) || q.live) {
+      if (q.filmLive && (q.filmStep || relist > 0) || q.live || LiquidCarsGpu.busy()) {
          filmAcc = Math.min(filmAcc + q.dt, 1F / 30F);
          if (q.live && n > 0 || filmAcc >= step * 0.999F || !SLOW) { // (between two steps nothing lands: the film can wait too)
             film(q, filmAcc);
@@ -833,11 +838,11 @@ final class LiquidGpu {
       return Math.round(v / dx) * dx;
    }
 
-   private static void filmUniforms(Params q) {
+   static void filmUniforms(Params q) {
       i4("uPages", pages, pagesRow, filmN, q.film);
    }
 
-   private static void bindFilm() {
+   static void bindFilm() {
       bind(12, bPT);
       bind(13, bPG);
       bind(14, bPC);
@@ -856,8 +861,10 @@ final class LiquidGpu {
          u4("uDep", q.scale, q.splash, q.water == null ? -99F : q.winZ, 0F);
          GL42.glBindImageTexture(0, depB, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
          GL42.glBindImageTexture(1, depW, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
+         LiquidCarsGpu.bindLand();
          run(prog, q, dt, -1, top, 64);
       }
+      LiquidCarsGpu.step(q, dt, depB, depW);
       GL42.glMemoryBarrier(GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
       use(compute("list", LiquidFilmGlsl.LIST));
       filmUniforms(q);
@@ -1166,7 +1173,7 @@ final class LiquidGpu {
 
    // --------------------------------------------------------------------------------------------------------- drawing
 
-   private static void view(Params q) {
+   static void view(Params q) {
       u4("uMapA", q.map[0], q.map[1], q.map[2], q.map[3]);
       u4("uMapB", q.map[4], q.map[5], 0F, 0F);
       u4("uVp", q.vp[0], q.vp[1], q.vp[2], q.vp[3]);
@@ -1186,7 +1193,20 @@ final class LiquidGpu {
       }
    }
 
-   private static void state() {
+   private static final float[] SUN = {0.4F, 0.3F, 0.86F, 0F}, SKY = {0.3F, 0.34F, 0.4F, 1F};
+
+   /** The sky for what is drawn outside the liquid's own passes (LiquidCarsGpu). */
+   static void sky(float[] sun, float[] sky) {
+      System.arraycopy(sun, 0, SUN, 0, 4);
+      System.arraycopy(sky, 0, SKY, 0, 4);
+   }
+
+   static void skyUniforms() {
+      u4("uSun", SUN[0], SUN[1], SUN[2], SUN[3]);
+      u4("uSky", SKY[0], SKY[1], SKY[2], SKY[3]);
+   }
+
+   static void state() {
       GL11.glDisable(GL11.GL_SCISSOR_TEST);
       GL11.glDisable(GL11.GL_STENCIL_TEST);
       GL11.glDisable(GL11.GL_CULL_FACE);
@@ -1200,7 +1220,7 @@ final class LiquidGpu {
       GL30.glBindVertexArray(vao);
    }
 
-   private static void done() {
+   static void done() {
       GL30.glBindVertexArray(0);
       GL20.glUseProgram(0);
       for (int i = 0; i < 16; i++) {
@@ -1475,20 +1495,23 @@ final class LiquidGpu {
 
    /** The falling rain and its crowns. */
    static void drawRain(Params q) {
-      if (!ready || failed || q.rainDrops <= 0) {
+      if (!ready || failed || q.rainDrops <= 0 && !q.drips) {
          return;
       }
       state();
       bind(3, bW);
       bind(4, bL);
-      use(draw("rain", LiquidRainGlsl.FALL_V, LiquidRainGlsl.FALL_F));
-      rainUniforms(q);
-      GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, q.rainDrops);
-      if (q.crown > 0) {
+      if (q.rainDrops > 0) {
+         use(draw("rain", LiquidRainGlsl.FALL_V, LiquidRainGlsl.FALL_F));
+         rainUniforms(q);
+         GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, q.rainDrops);
+      }
+      if (q.crown > 0 && q.rainDrops > 0) {
          use(draw("crown", LiquidRainGlsl.CROWN_V, LiquidRainGlsl.CROWN_F));
          rainUniforms(q);
          GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, q.rainDrops * q.crown);
       }
+      LiquidCarsGpu.drips(q);
       done();
    }
 
@@ -1635,6 +1658,7 @@ final class LiquidGpu {
             compute("skin", LiquidGlsl.SKIN);
             compute("deposit", LiquidFilmGlsl.DEPOSIT);
             compute("list", LiquidFilmGlsl.LIST);
+            LiquidCarsGpu.warm();
             compute("film", LiquidFilmGlsl.STEP);
             compute("filmcopy", LiquidFilmGlsl.COPY);
             if (Config.LIQUID_PERSIST) {
@@ -1922,6 +1946,18 @@ final class LiquidGpu {
          System.out.println(b);
       }
       return new int[] {alive, bad, c.get(0), c.get(3)};
+   }
+
+   /** Every particle's place + life left, velocity + kind, radius + contact (the lab's measurements): a stall. Returns how many of the ring were ever used. */
+   static int particles(FloatBuffer p, FloatBuffer v, FloatBuffer x) {
+      int[] b = {bP, bV, bX};
+      FloatBuffer[] f = {p, v, x};
+      for (int i = 0; i < 3; i++) {
+         f[i].clear().limit(top * 4);
+         GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, b[i]);
+         GL15.glGetBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, f[i]);
+      }
+      return top;
    }
 
    /** Blood and stain on all pages, in millilitres (mm x square metres): what the tests check for losses. */
