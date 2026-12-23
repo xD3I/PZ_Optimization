@@ -5941,7 +5941,7 @@ up to four times and was drawn per frame in three passes (120 km/h drive 500 -> 
 
 ### pzopt classes (no game class changed for these)
 
-- `pzopt.EdgeFast`: `edgeTestFast` / `devEdgeFastCheck`.
+- `pzopt.EdgeFast`: `edgeTestFast` / `devEdgeFastCheck`. Since 2026-12-24 its wall test follows 42.23's `isWall` (`isWindowFrame`: `WindowN` / `WindowW`); it still had the `windowN` / `windowW` of 42.22.2 and older, which the version branches keep. `EdgeFastTest` compares it with the loaded game's.
 - `pzopt.CutawayMask`: the marked box of each cutaway mask texture (PNG read once, alpha > 25/255, one-texel guard),
   placed on the frame's `IsoCell.StencilArea`s.
 - `pzopt.StencilProbe`: `devStencilProbe`'s reads.
@@ -10030,6 +10030,8 @@ statements in the same order as before.
     `pzoptDoLoadGridsquare` the two are called separately with `LuaStream.deferPre(this)` between them: with the key on and the
     hand-off driven by LuaStream it returns true and LuaStream runs `pzoptLoadPreB` as the chunk's first step (phase `pre2`),
     so the recalc and the rest of the first part land in different frames; off, the same statements in the same order.
+    2026-12-24: `pzoptLoadPreB` sets `loadedPhysics = false` before the chunk's `update()`: when the chunk map had updated the chunk between the two parts,
+    the vehicles spawned in the second had no chunk, and 42.23 removes such a vehicle from the world (42.22.2 and older throw in `BaseVehicle.update`).
 - `zombie.iso.LightingJNI.pzoptUpdateBody`: with `devC2meCensus` a `System.nanoTime()` pair around `updateChunk` (the per-chunk
   upload to the lighting engine), summed as "never lit" (an arrival's lighting registration) or "lit" (`C2meCensus.light`,
   GtAb columns c2LightNew / c2LightOld, rows `light.newChunk` / `light.relit` in pzopt-c2me.out). Off: one static final test.
@@ -11655,3 +11657,10 @@ Every style is strips for everybody (players, zombies, mannequins, the dead) at 
 in the pack, whose byte is free now). Cost with 230 heads of strips on screen (400 zombies, zoom 1): +4 .. +12 +- 11 us a frame; 1,000 zombies at zoom 2.5: not measurable.
 
 A style whose vanilla `.x` has another CRC than the one the cards were made from (a mod's model, or a game update) keeps the game's mesh.
+
+## Voxel light: the outdoor ambient from squares in sight only (2026-12-23)
+
+`LightingJNI.JNILighting.pzoptOpenAmbient()` (new helper, no stock line changed): true when the square is in sight, has no lamp or torch
+in its light list, its fade is over and the native lit it at all, by the native's own values from before the darkness floor.
+`PixelLight` samples the outdoor ambient only from those (`voxelLightAmbientStrict`, default on). `docs/findings-voxel-lighting-2026-10-18.md`,
+last section.

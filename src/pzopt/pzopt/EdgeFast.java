@@ -40,7 +40,7 @@ public final class EdgeFast {
    private static final AtomicLong GAME_NS = new AtomicLong();
    private static volatile long nextLogMs;
 
-   /** IsoGridSquare.isBlockedTo(other) of 42.21, for a, b that may be on any thread the caller may already use. */
+   /** IsoGridSquare.isBlockedTo(other), for a, b that may be on any thread the caller may already use. */
    public static boolean isBlockedTo(IsoGridSquare a, IsoGridSquare b) {
       if (Config.DEV_EDGE_FAST_CHECK) {
          long t0 = System.nanoTime();
@@ -91,7 +91,7 @@ public final class EdgeFast {
    private static boolean facing(int kind, IsoGridSquare sq, boolean north) {
       if (kind == WALL) {
          PropertyContainer p = sq.getProperties();
-         return north ? p.has(IsoFlagType.collideN) && !p.has(IsoFlagType.windowN) : p.has(IsoFlagType.collideW) && !p.has(IsoFlagType.windowW);
+         return north ? p.has(IsoFlagType.collideN) && !p.has(IsoFlagType.WindowN) : p.has(IsoFlagType.collideW) && !p.has(IsoFlagType.WindowW); // isWindowFrame since 42.23; isWindow (windowN / windowW) up to 42.22.2: EdgeFastTest
       }
       GridSquareEdgeFacingDirection dir = north ? GridSquareEdgeFacingDirection.NORTH_SOUTH : GridSquareEdgeFacingDirection.EAST_WEST;
       java.util.List<IsoObject> objects = sq.getObjects();
