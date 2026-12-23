@@ -551,6 +551,10 @@ public final class Liquid {
          anchor(x, y, 0F);
          source.jet(LiquidSource.BLOOD, false, spacing(), x - anchorX, y - anchorY, 0.9F, 0F, 0F, -0.5F, 0.04F, 3F, 0F, 1F, 0.03F, 0.012F, 700F * litres);
          liveFor = Math.max(liveFor, 8F);
+         filmFor = filmSeconds();
+         lastWoundX = x;
+         lastWoundY = y;
+         touch(x, y, 0F);
       }
    }
 

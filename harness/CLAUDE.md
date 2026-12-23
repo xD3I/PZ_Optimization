@@ -578,7 +578,7 @@ the water's level, and the GPU sections carry `.streams` / `.still`, so `live_se
 street with kerbs and grates: Muldraugh `start=10675,9391` (grates at x 10672, y 9366 / 9394 / 9419), its car park `10622,9280`, a road without kerbs
 `10590,9300`. Squares the player does not see have no liquid in the picture: `see_all=true`. Offline: `liquid-lab.sh <out> scene=street ground=24
 shower=0..1 [stop=S] [pour=x,y,s] [at=x,y] [closed=1 drains=0]` prints the litres and the blood in the water, depth and speed across the gutter
-(`closed`: nothing comes or goes, the streets' litres must stay); `liquid-lab-flip.sh` with `LAB_NAME=<own>` when several sessions use the laptop.
+(`closed`: nothing leaves, after `stop` the streets' litres must stay); `liquid-lab-flip.sh` with `LAB_NAME=<own>` when several sessions use the laptop.
 
 ## Analysis scripts
 

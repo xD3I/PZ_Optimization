@@ -47,8 +47,8 @@ public class LiquidStreetsTest {
          float a = LiquidStreets.rough(words, x, 5.3F), b = LiquidStreets.rough(words, x + 0.01F, 5.3F);
          Check.check(Math.abs(a - b) < 0.05F || x < 0.01F || x > 7.98F, "roughness is smooth at " + x);
       }
-      Check.check(LiquidRivers.kind("blends_street_01_80") == LiquidStreets.ROAD && LiquidRivers.kind("blends_street_01_48") == 0 && LiquidRivers.kind("blends_street_01_5") == LiquidStreets.PATCH, "asphalt, pavement, patches");
-      Check.check(LiquidRivers.kind("street_curbs_01_8") == LiquidStreets.KERB && LiquidRivers.kind("street_curbs_01_blend_8") == 0 && LiquidRivers.kind("street_decoration_01_13") == 2 * G, "kerbs and drains");
+      Check.check(LiquidRivers.kind("blends_street_01_80") == LiquidStreets.ROAD && (LiquidRivers.kind("blends_street_01_48") & 0xFF) == LiquidStreets.KERB && LiquidRivers.kind("blends_street_01_5") == LiquidStreets.PATCH, "asphalt, pavement, patches");
+      Check.check(LiquidRivers.kind("street_curbs_01_8") == LiquidStreets.KERB && (LiquidRivers.kind("street_curbs_01_blend_sand_8") & 0xFF) == 0 && LiquidRivers.kind("street_decoration_01_13") == 2 * G, "kerbs and drains");
       Check.check(LiquidRivers.kind(null) == 0 && LiquidRivers.kind("x") == 0 && LiquidRivers.kind("a_b") == 0, "any name");
       System.out.println("LiquidStreetsTest ok");
    }

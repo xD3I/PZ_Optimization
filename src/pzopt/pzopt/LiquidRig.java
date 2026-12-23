@@ -47,6 +47,8 @@ final class LiquidRig {
    private static boolean[] poured;
 
    /** {@code liquid_pour=x,y[,seconds into the route[,litres]];...}: blood is poured out there, without the rest of the rig (liquidStreams). */
+   private static long pourGameNs, pourFrames;
+
    private static void pour(long nowNs) {
       if (pourNs == 0L) {
          return;
@@ -65,7 +67,15 @@ final class LiquidRig {
             Log.info("harness: liquid: poured at " + x + "," + y + ", ground word " + Integer.toHexString(LiquidRivers.word((int)x, (int)y)) + " epoch_ms=" + System.currentTimeMillis());
          }
       }
-      Liquid.tag = Config.LIQUID_STREAMS ? ".streams" : ".still";
+      String half = Config.LIQUID_STREAMS ? ".streams" : ".still";
+      if (!half.equals(Liquid.tag)) { // (live_set=liquidStreams=...: the game thread's part of each half)
+         if (Liquid.gameFrames > pourFrames) {
+            Log.info(String.format(Locale.ROOT, "harness: liquid: up to here (%s): game thread %.1f us a frame", Liquid.tag, (Liquid.gameNs - pourGameNs) / 1e3 / (Liquid.gameFrames - pourFrames)));
+         }
+         pourGameNs = Liquid.gameNs;
+         pourFrames = Liquid.gameFrames;
+         Liquid.tag = half;
+      }
    }
 
    static void routeStart(IsoPlayer p, long nowNs) {
