@@ -76,6 +76,7 @@ final class LiquidGpu {
       boolean open;               // a building stands open round the player
       boolean ground;             // the shallow water on the ground
       LiquidWatersGpu.Water water; // rivers and pools in its field (LiquidWaters)
+      boolean land;               // the squares' ground words changed (LiquidGlsl.groundAt)
       int winX, winY, winZ;
       int mapX, mapY; // the first square of world / light
       float groundLevel, rainNow, snowfall;
@@ -559,6 +560,9 @@ final class LiquidGpu {
       }
       if (q.world != null) {
          put(bW, q.world);
+         if (q.land) {
+            bedOf = Long.MIN_VALUE; // a street lies smoother than open ground
+         }
       }
       if (q.light != null) {
          put(bL, q.light);
@@ -875,8 +879,14 @@ final class LiquidGpu {
       if (flowB != 0) {
          GL42.glBindImageTexture(3, flowB, 0, true, 0, GL15.GL_WRITE_ONLY, GL30.GL_RGBA16F);
       }
+      boolean water = q.ground && gInk != 0 && Config.LIQUID_STREAMS;
+      GL13.glActiveTexture(GL13.GL_TEXTURE2);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, water ? gState : 0);
+      GL13.glActiveTexture(GL13.GL_TEXTURE0);
+      GL42.glBindImageTexture(4, water ? gInk : 0, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
       use(compute("film", LiquidFilmGlsl.STEP));
       common(q, dt);
+      i1("uWater", water ? 1 : 0);
       filmUniforms(q);
       u4("uFilm", 0.045F / Math.max(0.2F, q.viscosity * 10F), 0.30F, 1.1F, q.dryS);
       u4("uFilm2", q.rain, q.setS, q.snowfall, 0.5F);
@@ -894,9 +904,11 @@ final class LiquidGpu {
       GL43.glDispatchComputeIndirect(4L);
       GL15.glBindBuffer(GL43.GL_DISPATCH_INDIRECT_BUFFER, 0);
       GL42.glMemoryBarrier(GL42.GL_TEXTURE_FETCH_BARRIER_BIT | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT | GL42.GL_COMMAND_BARRIER_BIT);
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < 5; i++) {
          GL42.glBindImageTexture(i, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
       }
+      GL13.glActiveTexture(GL13.GL_TEXTURE2);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE1);
       GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
@@ -1260,6 +1272,12 @@ final class LiquidGpu {
 
    static int gState, gState2, gFlux, gFlux2, bI;
    private static float gAcc;
+   static float groundFill = 0.12F; // (the lab: 0, nothing comes or goes)
+
+   static int words() {
+      return bW;
+   }
+
    private static final FloatBuffer PUSH = BufferUtils.createFloatBuffer(256);
 
    private static void simGround(Params q) {
@@ -1269,12 +1287,26 @@ final class LiquidGpu {
          gState2 = tex2(GL30.GL_RGBA16F, n, n);
          gFlux = tex2(GL30.GL_RGBA16F, n, n);
          gFlux2 = tex2(GL30.GL_RGBA16F, n, n);
-         gBed = tex2(GL30.GL_RG32F, n, n);
+         gBed = tex2(GL30.GL_RGBA32F, n, n);
+         gInk = tex2(GL30.GL_R32UI, n, n);
          bWet = buffer(4096 * 4L);
          zero(bWet);
          gRings = GL11.glGenTextures();
          GL11.glBindTexture(GL11.GL_TEXTURE_2D, gRings);
          GL42.glTexStorage2D(GL11.GL_TEXTURE_2D, LiquidGroundGlsl.RINGS_LEVELS, GL30.GL_RG16F, LiquidGroundGlsl.RINGS_N, LiquidGroundGlsl.RINGS_N);
+         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR);
+         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
+         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+         gGrain = GL11.glGenTextures();
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, gGrain);
+         GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+         GL42.glTexStorage2D(GL11.GL_TEXTURE_2D, 6, GL30.GL_RG8, 128, 128);
+         java.nio.ByteBuffer g = LiquidGroundGlsl.grain();
+         GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 128, 128, GL30.GL_RG, GL11.GL_UNSIGNED_BYTE, (ByteBuffer)BufferUtils.createByteBuffer(g.remaining()).put(g).flip());
+         GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+         GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
          GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR);
          GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
          GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
@@ -1304,7 +1336,8 @@ final class LiquidGpu {
          bedOf = at;
          use(compute("groundBed", LiquidGroundGlsl.BEDS));
          i4("uWin", q.winX, q.winY, q.winZ, 0);
-         GL42.glBindImageTexture(0, gBed, 0, false, 0, GL15.GL_WRITE_ONLY, GL30.GL_RG32F);
+         bind(3, bW);
+         GL42.glBindImageTexture(0, gBed, 0, false, 0, GL15.GL_WRITE_ONLY, GL30.GL_RGBA32F);
          GL43.glDispatchCompute(n / 8, n / 8, 1);
          LiquidWatersGpu.dig(q);
       }
@@ -1322,7 +1355,10 @@ final class LiquidGpu {
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, gBed);
       i4("uWin", q.winX, q.winY, q.winZ, q.nPushes);
       i4("uAnchor", q.anchorX, q.anchorY, 0, 0);
-      u4("uGround", 1F / 60F, q.groundLevel, 0.12F, (float)(q.time % 4096.0));
+      u4("uGround", 1F / 60F, q.groundLevel, groundFill, q.ground ? q.rainNow : 0F);
+      u1("uTime", (float)(q.time % 4096.0));
+      i1("uInk", q.ground && q.filmLive ? 1 : 0);
+      GL42.glBindImageTexture(2, gInk, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
       wind(q);
       bind(3, bW);
       bind(5, bI);
@@ -1353,10 +1389,12 @@ final class LiquidGpu {
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
       GL42.glBindImageTexture(0, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
       GL42.glBindImageTexture(1, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+      GL42.glBindImageTexture(2, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
       GL20.glUseProgram(0);
    }
 
-   static int gBed, gRings, bWet, gStamp, gLevel;
+   private static int gInk, gGrain;
+   static int gLevel, gBed, gRings, bWet, gStamp;
    private static long bedOf;
 
    /** This moment's raindrop rings, with their smaller copies. */
@@ -1392,6 +1430,10 @@ final class LiquidGpu {
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, gBed);
       GL13.glActiveTexture(GL13.GL_TEXTURE3);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, gRings);
+      GL13.glActiveTexture(GL13.GL_TEXTURE4);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, gGrain);
+      GL13.glActiveTexture(GL13.GL_TEXTURE1);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, gFlux);
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, gState);
       boolean ssr = q.winZ == 0 && Config.SSR_PUDDLES && Ssr.active() && Ssr.ppr();
@@ -1415,6 +1457,8 @@ final class LiquidGpu {
       GL30.glUniform1ui(loc("uStamp"), gStamp);
       GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, 4096);
       p("ground draw");
+      GL13.glActiveTexture(GL13.GL_TEXTURE4);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE3);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE2);
@@ -1900,6 +1944,54 @@ final class LiquidGpu {
       }
       double k = 1000.0 / (LiquidFilmGlsl.T * LiquidFilmGlsl.T);
       return String.format(java.util.Locale.ROOT, "floor %.0f, north walls %.0f, west walls %.0f, furniture %.0f, doors and windows %.0f shut, %.0f open ml", ml[0] * k, ml[1] * k, ml[2] * k, (ml[3] + ml[4]) * k, (ml[5] + ml[6]) * k, (ml[7] + ml[8]) * k);
+   }
+
+   /** The ground water (the lab): litres in it, blood in it (ml), the deepest place (mm), the fastest (squares a second), litres and blood (ml) on streets. */
+   static double[] groundVolumes() {
+      if (gState == 0) {
+         return new double[6];
+      }
+      int n = LiquidGroundGlsl.N;
+      FloatBuffer s = BufferUtils.createFloatBuffer(n * n * 4), f = BufferUtils.createFloatBuffer(n * n * 4);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, gState);
+      GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_FLOAT, s);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, gFlux);
+      GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_FLOAT, f);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+      double a = 0, b = 0, m = 0, v = 0, ra = 0, rb = 0;
+      for (int i = 0; i < n * n; i++) {
+         double h = s.get(i * 4);
+         a += h;
+         b += s.get(i * 4 + 1);
+         m = Math.max(m, h);
+         if (s.get(i * 4 + 2) >= 1024F) {
+            ra += h;
+            rb += s.get(i * 4 + 1);
+         }
+         if (h > 2) {
+            v = Math.max(v, Math.hypot(f.get(i * 4 + 1) - f.get(i * 4), f.get(i * 4 + 3) - f.get(i * 4 + 2)) / h * 7.5);
+         }
+      }
+      double k = 1.0 / (LiquidGroundGlsl.R * LiquidGroundGlsl.R);
+      return new double[] {a * k, b * k * 1000, m, v, ra * k, rb * k * 1000};
+   }
+
+   /** A row of the ground water (the lab): depth, blood (mm), speed along x and y (squares a second) of n texels from a square's west edge on. */
+   static String groundRow(int x, float y, int n) {
+      int w = LiquidGroundGlsl.N;
+      FloatBuffer s = BufferUtils.createFloatBuffer(w * w * 4), f = BufferUtils.createFloatBuffer(w * w * 4);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, gState);
+      GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_FLOAT, s);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, gFlux);
+      GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_FLOAT, f);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+      StringBuilder b = new StringBuilder();
+      for (int k = 0; k < n; k++) {
+         int i = (((int)Math.floor(y * 8F) & 511) * w + (x * 8 + k & 511)) * 4;
+         float h = s.get(i), m = 7.5F / Math.max(h, 0.05F);
+         b.append(String.format(java.util.Locale.ROOT, " %.1f/%.2f(%.2f,%.2f)", h, s.get(i + 1), (f.get(i + 1) - f.get(i)) * m, (f.get(i + 3) - f.get(i + 2)) * m));
+      }
+      return b.toString();
    }
 
    static double[] volumes() {

@@ -187,7 +187,7 @@ final class LiquidFilmGlsl {
       """;
 
    /** Pass 0 (one invocation): counters; pass 1: the neighbours of every page, pools running over an edge, the pages to step. */
-   static final String LIST = LiquidGlsl.COMMON + PAGES + ALLOC + """
+   static final String LIST = LiquidGlsl.COMMON + LiquidStreets.GLSL + PAGES + ALLOC + """
       layout(local_size_x = 64) in;
       uniform int uPass;
       uniform float uAwake;  // frames a page stays awake after the last change
@@ -214,6 +214,9 @@ final class LiquidFilmGlsl {
                if (b || (w & (FLOOR | VALID)) != (FLOOR | VALID)) { PG[i].nb[k] = SHUT; continue; }
                if ((groundAt(c + d[k], l) & 1u) != 0u) { PG[i].nb[k] = POOL; continue; }
                uint q = findPage(a + d[k], l, face);
+               if (q == NONE && l == 0) {  // over a kerb nothing runs up
+                  uint g = groundAt(c, 0), m = groundAt(c + d[k], 0); if (((g ^ m) & ROAD) != 0u && (g & ROAD) != 0u && ((k == 1 || k == 3 ? m : g) & (k < 2 ? KERBW : KERBN)) != 0u) q = SHUT;
+               }
                if (q == NONE && (e & (1u << k)) != 0u) q = pageFor(a + d[k], l, face);
                PG[i].nb[k] = q;
             }
@@ -237,8 +240,9 @@ final class LiquidFilmGlsl {
       }
       """;
 
-   static final String STEP = LiquidGlsl.COMMON + LiquidGlsl.GUST + LiquidGlsl.WIND + PAGES + LiquidWatersGlsl.waters(11, true) + """
+   static final String STEP = LiquidGlsl.COMMON + LiquidGlsl.GUST + LiquidGlsl.WIND + LiquidStreets.GLSL + PAGES + LiquidWatersGlsl.waters(11, true) + """
       layout(local_size_x = 8, local_size_y = 8) in;
+      layout(binding = 2) uniform sampler2D water; layout(r32ui, binding = 4) uniform uimage2D ink; uniform int uWater;  // the water on the ground: what the film gives up goes into it
       layout(binding = 0) uniform sampler2D film;
       layout(binding = 1) uniform sampler2DArray flow;
       layout(rgba16f, binding = 0) writeonly uniform image2D filmOut;
@@ -249,6 +253,7 @@ final class LiquidFilmGlsl {
       uniform vec4 uFilm2;  // rain (mm/s), seconds to set, how fast falling snow covers a stain on snow (a second), tension
       uint pg; ivec2 org; int face; float bedAmp;
       float h21(ivec2 p) { return float(hashu(uint(p.x) * 73856093u ^ uint(p.y) * 19349663u) >> 8) / 16777216.0; }
+      void toWater(ivec2 q, float mm) { if (uWater != 0) imageAtomicAdd(ink, q, uint(mm * 262144.0 + h21(ivec2(gl_GlobalInvocationID.xy) + int(uPages.z) * ivec2(37, 91)))); }  // (64 texels on one of the water's)
       float vnoise(vec2 p) { ivec2 i = ivec2(floor(p)); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
          return mix(mix(h21(i), h21(i + ivec2(1, 0)), f.x), mix(h21(i + ivec2(0, 1)), h21(i + ivec2(1, 1)), f.x), f.y); }
       // the ground's own unevenness (mm): what a pool follows
@@ -274,6 +279,7 @@ final class LiquidFilmGlsl {
       float pinAt(ivec2 t) { return gP[gi(t)]; }
       float conc(vec4 s) { return clamp(s.y / max(s.x, 1e-3), 0.0, 1.0); }
       // thin film: what runs from a (depth ha, surface pa) to b through one face in this step, mm
+      bool steep = false;  // this side lies on a street's fall
       float lim = 0.2;  // (with surface tension less: a pool deep enough to reach it kept a pattern of stripes)
       float thin(vec4 a, vec4 b, float pa, float pb, float drive, float dx, float pin) {
          float dp = pa - pb, g = dp / dx * 0.001 + drive; vec4 u = g > 0.0 ? a : b; float hb = g > 0.0 ? b.x : a.x;
@@ -283,7 +289,8 @@ final class LiquidFilmGlsl {
          if (hb < 0.08 && u.x < hc) return 0.0;  // the edge of the pool holds until it is deep enough
          // explicit step: the levelling part stays under the stable limit however deep the liquid is
          float k = mob * u.x * u.x * u.x * uStep.x / dx;
-         float q = min(k * 0.001 / dx, lim) * dp + k * drive, m = 0.2 * max(u.x - 0.02, 0.0);
+         float run = k * drive; if (steep) run /= 1.0 + abs(run) / (0.14 * u.x);  // (faster and it would go in combs)
+         float q = min(k * 0.001 / dx, lim) * dp + run, m = 0.2 * max((steep && q * g < 0.0 ? hb : u.x) - 0.02, 0.0);  // (the levelling held back, the drive may turn it round: then the other one gives)
          return clamp(q, -m, m);
       }
       // what runs off a wall's foot goes onto the floor under it
@@ -295,16 +302,31 @@ final class LiquidFilmGlsl {
       vec4 left_ = vec4(0.0);  // what the texel holds after the step
       shared uint sAny, sOcc, sWet, sMov, sChg;
       shared vec2 sW[5];  // the wind over the page: at the middle of its four edges (the same place, so the same wind, from both sides of one), and inside
+      const float FALL = 0.012;
+      shared vec2 sG[5]; shared float sK[4];  // the street's fall, as a slope (a pool on it must be seen to run: steeper than the water has it); the step at a kerb (mm)
       void winds() {
+         ivec2 c = pageSq(pg) - uAnchor.xy; int lv = pageLevel(pg); uint g = FLAT(face) && lv == 0 ? groundAt(c, 0) : 0u; vec2 f0 = fallOf(g) * FALL; ivec2 D[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
+         for (int k = 0; k < 5; k++) sG[k] = f0; for (int k = 0; k < 4; k++) sK[k] = 0.0;
+         if (FLAT(face) && lv == 0) for (int k = 0; k < 4; k++) { uint q = groundAt(c + D[k], 0); if (((q | g) & ROAD) == 0u) continue; sG[k] = 0.5 * (f0 + fallOf(q) * FALL); if (((q ^ g) & ROAD) != 0u && ((k == 1 || k == 3 ? q : g) & (k < 2 ? KERBW : KERBN)) != 0u) sK[k] = (g & ROAD) != 0u ? 90.0 : -90.0; }
          vec3 o = vec3(vec2(pageSq(pg) - uAnchor.xy), float(pageLevel(pg)) * LEVEL + (FLAT(face) ? 0.08 : 1.2));
          for (int k = 0; k < 5; k++) { vec2 e = k == 4 ? vec2(0.5) : k < 2 ? vec2(float(k), 0.5) : vec2(0.5, float(k - 2));
             if (face == 1) e = vec2(k < 2 ? float(k) : 0.5, 0.15); else if (face == 2) e = vec2(0.15, k < 2 ? float(k) : 0.5);
             sW[k] = windAt(o + vec3(e, 0.0)).xy; }
       }
       // the wind's pull on a film between two texels, as a slope (its shear over the weight of the film)
+      // the street's fall through a texel's face; a gutter is level right at its kerb, so that blood runs along it and does not pile up in a line
+      float fallAt(int k, int e, ivec2 t) {
+         if (!FLAT(face)) return 0.0; int a = k >> 1; float g = a == 0 ? sG[e].x : sG[e].y, x = float((a == 0 ? t.x : t.y) + (k & 1)) / float(T);
+         return g < 0.0 && sK[a * 2] > 0.0 ? g * smoothstep(0.0, 0.5, x) : g > 0.0 && sK[a * 2 + 1] > 0.0 ? g * smoothstep(0.0, 0.5, 1.0 - x) : g;
+      }
       float shear(int k, ivec2 t, float h) {
-         vec2 w = sW[k == 0 && t.x == 0 || k == 1 && t.x == T - 1 || k == 2 && t.y == 0 || k == 3 && t.y == T - 1 ? k : 4]; float a = FLAT(face) ? (k < 2 ? w.x : w.y) : k > 1 ? 0.0 : face == 1 ? w.x : w.y;
-         return ((k & 1) == 1 ? a : -a) * length(w) * 0.0008 / max(h, 0.3);
+         int e = k == 0 && t.x == 0 || k == 1 && t.x == T - 1 || k == 2 && t.y == 0 || k == 3 && t.y == T - 1 ? k : 4; vec2 w = sW[e]; float a = FLAT(face) ? (k < 2 ? w.x : w.y) : k > 1 ? 0.0 : face == 1 ? w.x : w.y;
+         a = a * length(w) * 0.0008 / max(h, 0.3) + fallAt(k, e, t); return (k & 1) == 1 ? a : -a;
+      }
+      // down a street the pool's edge gives way sooner: it runs out in a tongue
+      float slip(int k, ivec2 t) {
+         if (!FLAT(face)) return 1.0; int e = k == 0 && t.x == 0 || k == 1 && t.x == T - 1 || k == 2 && t.y == 0 || k == 3 && t.y == T - 1 ? k : 4;
+         return 1.0 - 0.75 * min(1.0, abs(k < 2 ? sG[e].x : sG[e].y) * 10.0);
       }
       void texel(); 
       bool moves(uint q, ivec2 b) { return q < SHUT && (PG[q].fresh != 0u || (PG[q].a[b.y >> 2] >> uint((b.y & 3) * 8 + b.x) & 1u) != 0u); }
@@ -386,6 +408,7 @@ final class LiquidFilmGlsl {
                for (int k = 0; k < 4; k++) {
                   float far_ = rd(t + D[k] * 2).x, a = k < 2 ? dg[k].x : dg[(k - 2) * 2].x, c = k < 2 ? dg[k + 2].x : dg[(k - 2) * 2 + 1].x;
                   pre[k] = nb[k].x + bed(t + D[k]) - ten * lap4(nb[k].x, s.x, far_, a, c);
+                  ivec2 n = t + D[k]; if (n.x < 0 || n.x >= T || n.y < 0 || n.y >= T) pre[k] += sK[k];
                }
             } else { ps = s.x * 0.15; for (int k = 0; k < 4; k++) pre[k] = nb[k].x * 0.15; }
             for (int k = 0; k < 4; k++) {
@@ -422,7 +445,8 @@ final class LiquidFilmGlsl {
                   }
                   continue;
                }
-               float q = thin(s, nb[k], ps, pre[k], drive, d, min(pin0, pinAt(t + D[k])));
+               float yield_ = slip(k, t); steep = yield_ < 1.0; lim = 0.2 / (1.0 + 8.0 * ten) * mix(0.35, 1.0, yield_);  // (what runs down a street alternates sooner)
+               float q = thin(s, nb[k], ps, pre[k], drive, d, min(pin0, pinAt(t + D[k])) * yield_);
                dh -= q; db -= q > 0.0 ? q * conc(s) : q * conc(nb[k]); moved = max(moved, abs(q));
             }
          } else if (model == 2 && wet > 0.02) {
@@ -486,6 +510,13 @@ final class LiquidFilmGlsl {
                for (int k = 0; k < 4; k++) { ivec2 n = t + D[k]; uint q = PG[pg].nb[k]; if ((n.x < 0 || n.x >= T || n.y < 0 || n.y >= T) && q < SHUT) PG[q].act = uint(uPages.z); } }
             return;
          }
+         uint land = FLAT(face) && l == 0 ? groundAt(sq - uAnchor.xy, 0) : 0u; ivec2 wt = ivec2((sq & 63) * 8 + t / 8); int sk = sinkOf(land);
+         if (sk > 0 && sk < 5 && h > 0.0) { float k = sinkIn(sk, (vec2(t) + 0.5) / float(T)) * min(1.0, 4.0 * dt); h -= h * k; b -= b * k; }  // it drips through the grate
+         if (uWater != 0 && (land & ROAD) != 0u && b + st > 2e-3) {  // running water takes it along
+            float d = texelFetch(water, wt, 0).x, k = min(1.0, smoothstep(0.3, 3.0, d) * 0.35 * dt), g = b * k; b -= g; h = max(b, h - g); toWater(wt, g);
+            if (((uint(uPages.z) + pg) & 15u) == 0u) { k = min(1.0, smoothstep(0.3, 3.0, d) * 0.05 * 16.0 * dt); st -= st * k; toWater(wt, st * k); if (st < 2e-3) st = 0.0; }
+            if (d > 0.3) { atomicOr(sMov, 1u); PG[pg].act = uint(uPages.z); }
+         }
          // rain: thins it, takes dried blood up again and carries it away
          float dd = ((uint(uPages.z) + pg) & 15u) == 0u ? 16.0 * dt : 0.0;  // (in steps a half float can hold)
          if (sky && uFilm2.x > 0.0 && b + st < 2e-3) { h = 0.0; b = 0.0; st = 0.0; gel = 0.0; }  // (clean water is the ground's own: LiquidGroundGlsl)
@@ -493,7 +524,7 @@ final class LiquidFilmGlsl {
             float dt = dd;
             float drops = 0.5 + 1.0 * h21(at + ivec2(uPages.z * 131, uPages.z * 71)); h += uFilm2.x * dt * drops;
             float up = st * min(1.0, uFilm2.x * 0.035 * dt); st -= up; b += up; gel = max(0.0, gel - dt * 0.05);
-            float out_ = min(h, (0.25 + h * 0.22) * uFilm2.x * dt); b -= b * out_ / max(h, 1e-3) * 0.6; h -= out_;
+            float out_ = min(h, (0.25 + h * 0.22) * uFilm2.x * dt); float g = b * out_ / max(h, 1e-3) * 0.6; b -= g; h -= out_; if ((land & ROAD) != 0u) toWater(wt, g);
          }
          // it sets and dries: thin parts first (the rim), the blood in it stays as a stain
          float dry = (h + 0.35) / uFilm.w * dd * (1.0 + 0.06 * length(sW[4])); if (uFilm2.x > 0.0 && sky) dry = 0.0;

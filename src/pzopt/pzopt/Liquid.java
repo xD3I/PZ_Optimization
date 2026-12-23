@@ -543,6 +543,23 @@ public final class Liquid {
    private static boolean resetGpu;
    static String tag = ""; // the rig: the variant's name in the GPU sections
 
+   static String rainState() {
+      return "rain " + streamRain + ", level " + groundLevel(null);
+   }
+
+   /** The rig (liquid_pour): about so many litres of blood poured out at a place on the ground, in three seconds. */
+   static void pour(float x, float y, float litres) {
+      synchronized (source) {
+         anchor(x, y, 0F);
+         source.jet(LiquidSource.BLOOD, false, spacing(), x - anchorX, y - anchorY, 0.9F, 0F, 0F, -0.5F, 0.04F, 3F, 0F, 1F, 0.03F, 0.012F, 700F * litres);
+         liveFor = Math.max(liveFor, 8F);
+         filmFor = filmSeconds();
+         lastWoundX = x;
+         lastWoundY = y;
+         touch(x, y, 0F);
+      }
+   }
+
    /** The rig: as if nothing had bled yet, the same chances again. */
    /** The map's words of a square (rig log). */
    static String words(int x, int y, int l) {
@@ -708,7 +725,7 @@ public final class Liquid {
 
    private static final int[] world = new int[LiquidGpu.CELLS * 3], light = new int[LiquidGpu.CELLS];
    private static float boxX0, boxY0, boxX1, boxY1; // where liquid may be, relative to the anchor
-   private static boolean worldDirty, lightDirty;
+   private static boolean worldDirty, lightDirty, landDirty;
    private static int row, lrow;
    static final int WIN = 60; // squares a side: the map kept round the camera (64 are there, by the square's number & 63)
    private static int winX = Integer.MIN_VALUE, winY, winZ;
@@ -938,7 +955,7 @@ public final class Liquid {
             int land = LiquidWaters.ground(s, x, y, l) & LiquidWaters.BITS | (s == null ? 0 : LiquidRivers.ground(s, x, y, l) & LiquidRivers.BITS);
             if (world[i + 2 * LiquidGpu.CELLS] != land) {
                world[i + 2 * LiquidGpu.CELLS] = land;
-               worldDirty = true;
+               worldDirty = landDirty = true;
             }
    }
 
@@ -1550,7 +1567,8 @@ public final class Liquid {
          poolOf = java.util.Arrays.copyOf(poolOf, n);
       }
       float level = groundLevel(null);
-      int key = Math.round(level) + 1 + (ch.wx * 31 + ch.wy) * 64;
+      boolean streams = LiquidRivers.on() && level > 1F, run = streams && streamRain > 0.05F; // streets are smoother and have water in their gutters while it rains
+      int key = Math.round(level) + 1 + (ch.wx * 31 + ch.wy) * 64 ^ (streams ? 1 << 30 : 0) ^ (run ? 1 << 29 : 0);
       boolean same = poolOf[slot] == ch;
       if (same && poolLevel[slot] == key || poolsLeft <= 0) {
          return same ? poolBits[slot] : 0L;
@@ -1563,8 +1581,14 @@ public final class Liquid {
             continue;
          }
          float x = ch.wx * 8 + (i & 7), y = ch.wy * 8 + (i >> 3);
+         int g = streams ? LiquidRivers.word((int)x, (int)y) : 0;
+         if (run && LiquidStreets.gutter(g)) {
+            bits |= 1L << i;
+            continue;
+         }
          for (int k = 0; k < 5; k++) {
-            if (LiquidGroundGlsl.depth(level, x + (k == 4 ? 0.5F : 0.12F + 0.76F * (k & 1)), y + (k == 4 ? 0.5F : 0.12F + 0.76F * (k >> 1))) > 0.5F) {
+            float px = x + (k == 4 ? 0.5F : 0.12F + 0.76F * (k & 1)), py = y + (k == 4 ? 0.5F : 0.12F + 0.76F * (k >> 1));
+            if (LiquidGroundGlsl.depth(level, px, py, g == 0 ? 1F : LiquidStreets.rough(LiquidRivers::word, px, py)) > 0.5F) {
                bits |= 1L << i;
                break;
             }
@@ -1620,6 +1644,7 @@ public final class Liquid {
       }
    }
 
+   private static float streamRain; // the rain that feeds the streams of the streets
    private static final float[] inks = new float[64];
    private static int ink;
 
@@ -1656,6 +1681,10 @@ public final class Liquid {
          return;
       }
       float depth = deep > 0F ? deep : LiquidGroundGlsl.depth(q.groundLevel, x, y), z = q.winZ * LEVEL;
+      if (deep <= 0F && LiquidRivers.on()) {
+         int g = LiquidRivers.word((int)Math.floor(x), (int)Math.floor(y));
+         depth = Math.max(depth * (g == 0 ? 1F : LiquidStreets.rough(LiquidRivers::word, x, y)), LiquidStreets.gutter(g) ? 9F * Math.min(1F, streamRain) : 0F);
+      }
       if (depth < 1.5F) {
          return;
       }
@@ -1836,7 +1865,8 @@ public final class Liquid {
          if (worldDirty) {
             System.arraycopy(world, 0, f.world, 0, world.length);
             q.world = f.world;
-            worldDirty = false;
+            q.land = landDirty;
+            worldDirty = landDirty = false;
          }
          if (lightDirty) {
             System.arraycopy(light, 0, f.light, 0, light.length);
@@ -1888,7 +1918,7 @@ public final class Liquid {
             q.winZ = waters ? LiquidWaters.level(winZ, q.ground) : 0;
             q.water = waters ? LiquidWaters.fill(cell, winX, winY, q.winZ, filmFor > 0F) : null;
             q.groundLevel = q.ground ? groundLevel(cm) : -1000F; // (no rain has fallen: rivers and pools alone)
-            q.rainNow = rain;
+            q.rainNow = streamRain = rain;
             pushes(q, dt);
          }
          f.tag = tag;

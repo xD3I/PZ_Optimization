@@ -15,6 +15,18 @@ import org.lwjgl.opengl.*;
 public final class LiquidLab {
    static int W = 1000, H = 800;
    static float zoom = 0.5F;
+   static float shower = -1F, stop = 1e9F, atX = 0F, atY = 4F, pourX = -1.5F, pourY = -2F, pourT = 1e9F;
+   static boolean drains = true;
+
+   /** scene=street: a street to the south, eight squares wide (x -4 .. 3), a grate at its west and one at its east kerb, a street from west to east across it (y 12 .. 19), pavements two squares wide, grass. */
+   static int tiles(int x, int y) {
+      boolean mouth = "mouth".equals(LiquidLabWater.kind), ns = x >= -4 && x < 4 && (!mouth || y < 9), ew = !mouth && y >= 12 && y < 20, lot = x >= 14 && x < 28 && y >= -8 && y < 8;
+      int t = LiquidStreets.KNOWN | (ns || ew || lot ? LiquidStreets.ROAD : 0);
+      if (!(ns || ew || lot)) {
+         t |= LiquidStreets.KERB;
+      }
+      return t | (!drains ? 0 : x == -4 && y == 4 ? 2 << LiquidStreets.SINK : x == 3 && y == 0 ? 4 << LiquidStreets.SINK : x == 9 && y == 19 ? 3 << LiquidStreets.SINK : 0);
+   }
 
    public static void main(String[] a) throws Exception {
       String out = a[0], solver = "pbf", film = "film", surface = "surface", scene = "hit";
@@ -37,8 +49,14 @@ public final class LiquidLab {
             case "reload" -> reload = Float.parseFloat(k[1]);
             case "dev" -> dev = Integer.parseInt(k[1]);
             case "ground" -> { q.ground = true; q.groundLevel = Float.parseFloat(k[1]); }
+            case "shower" -> shower = Float.parseFloat(k[1]); // the rain on the ground water (0 .. 1), until `stop` seconds
+            case "stop" -> stop = Float.parseFloat(k[1]);
+            case "at" -> { String[] s = k[1].split(","); atX = Float.parseFloat(s[0]); atY = Float.parseFloat(s[1]); } // street: the middle of the picture
+            case "pour" -> { String[] s = k[1].split(","); pourX = Float.parseFloat(s[0]); pourY = Float.parseFloat(s[1]); pourT = Float.parseFloat(s[2]); } // street: a jet of blood there, at that second
+            case "closed" -> LiquidGpu.groundFill = 0F; // nothing comes or goes: the volumes have to stay
+            case "drains" -> drains = !k[1].equals("0");
             case "wind" -> { float u = Float.parseFloat(k[1]); q.windX = 0.9F * u; q.windY = -0.43F * u; q.gust[2] = -(1.5F + 0.5F * Math.abs(u)) / 8F; q.gust[3] = q.gust[2] * 0.35F; }
-            case "water" -> LiquidLabWater.kind = k[1]; // pool, room, river (runs along the picture), bank (its banks lie across the current)
+            case "water" -> LiquidLabWater.kind = k[1]; // pool, room, river (runs along the picture), bank (its banks lie across the current), mouth (scene=street: the street ends in it)
             case "stock" -> LiquidLabWater.stock = true;
             case "night" -> LiquidLabWater.night = Float.parseFloat(k[1]);
             case "fall" -> fall = Float.parseFloat(k[1]); // a body falls in at this second
@@ -81,9 +99,13 @@ public final class LiquidLab {
          if (y == 0 && x >= 0) w |= 2; if (x == 0 && y >= 0) w |= 4; if (x == 2 && y == 2 && l == 0) w |= 32 | 85 << 8 | 1 << 16; if (x >= 3 || rain > 0) w |= 64;
          if (snow) w |= 1 << 28; world[i] = w; light[i] = 0x9F000000 | 0xC8D2DC;
       }
+      boolean street = scene.equals("street");
+      if (street) for (int y = -31; y < 32; y++) for (int x = -31; x < 32; x++) for (int l = 0; l < 2; l++) {
+         int i = ((x + q.anchorX) & 63) | ((y + q.anchorY) & 63) << 6 | l << 12; world[i] = 128 | 64 | (l == 0 ? 1 : 0); light[i] = 0x9F000000 | 0xC8D2DC; world[i + 65536] = l == 0 ? LiquidStreets.word(LiquidLab::tiles, x, y) : 0;
+      }
       if (LiquidLabWater.kind != null) { if (LiquidLabWater.night < 1F) for (int i = 0; i < light.length; i++) if (light[i] != 0) light[i] = 0x9F000000 | (int)(0xC8 * LiquidLabWater.night) * 0x10101; LiquidLabWater.world(q, world); }
-      q.world = world; q.light = light;
-      float ts = 2F, a32 = 32F * ts, a16 = 16F * ts, cu = 0F, cv = 3.4F;  // the middle of the picture: u = x - y, v = x + y
+      q.world = world; q.light = light; q.land = true;
+      float ts = 2F, a32 = 32F * ts, a16 = 16F * ts, cu = street ? atX - atY : 0F, cv = street ? atX + atY : 3.4F;  // the middle of the picture: u = x - y, v = x + y
       q.vp[0] = 0; q.vp[1] = 0; q.vp[2] = W; q.vp[3] = H;
       q.map[0] = zoom / a32; q.map[1] = cu - W * 0.5F * zoom / a32; q.map[2] = -zoom / a16; q.map[3] = cv + H * 0.5F * zoom / a16;
       // no flip: pictures are read bottom up below
@@ -117,14 +139,17 @@ public final class LiquidLab {
          if (scene.equals("corpse") && f == 1) src.jet(0, fl, q.spacing, 2.5F, 2.5F, 0.05F, 0.15F, 0F, 0F, 0.035F, 6F, 0F, 0.2F, 0.03F, 0.012F, 200F);
          if (scene.equals("in") && f == 1) { src.jet(0, fl, q.spacing, 3.2F, 3.2F, 1.4F, 0.4F, 0.2F, -0.4F, 0.035F, 1.2F, 0F, 1F, 0.03F, 0.012F, 500F); src.wound(fl, q.spacing, 5.0F, 4.6F, 1.3F, -0.6F, -0.7F, 1F, 1.2F, much); }
          if (scene.equals("edge") && f == 1) src.jet(0, fl, q.spacing, 0.8F, 3.2F, 0.6F, 0F, 0F, -0.4F, 0.035F, 5F, 0F, 1F, 0.03F, 0.012F, 400F);
+         if (street && t < pourT + 0.5F / fps && t >= pourT - 0.5F / fps) src.jet(0, fl, q.spacing, pourX, pourY, 0.9F, 0F, 0F, -0.5F, 0.04F, 3F, 0F, 1F, 0.03F, 0.012F, 700F * much);
+         if (street) { gx = pourX; gy = pourY; }
          src.emit(q);
          q.gx = gx; q.gy = gy; q.gz = 0F;
          boolean tm = timing && f > 10 && f < 10 + fps;
          if (tm) GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[0]);
-         if (q.water != null) { q.winX = q.anchorX - 26; q.winY = q.anchorY - 26; q.nPushes = 0; if (fall >= 0F && t >= fall && t < fall + 0.4F) { q.nPushes = 1; q.pushes[0] = 4F; q.pushes[1] = 3.5F; q.pushes[2] = 0.55F; q.pushes[3] = 60F; } q.water.sums = f % 30 == 0; }
-         else if (q.ground) { q.winX = q.anchorX - 25; q.winY = q.anchorY - 25; q.winZ = 0; q.rainNow = drops > 0 ? 0.6F : 0F; q.nPushes = 1; q.pushes[0] = 1F + (float)t * 1.4F; q.pushes[1] = 4F; q.pushes[2] = 0.22F; q.pushes[3] = 16F; }
+         if (q.water != null) { q.winX = q.anchorX - 26; q.winY = q.anchorY - 26; q.nPushes = 0; if (fall >= 0F && t >= fall && t < fall + 0.4F) { q.nPushes = 1; q.pushes[0] = 4F; q.pushes[1] = 3.5F; q.pushes[2] = 0.55F; q.pushes[3] = 60F; } q.water.sums = f % 30 == 0; if (street) q.rainNow = t < stop ? Math.max(0F, shower) : 0F; }
+         else if (q.ground) { q.winX = q.anchorX - 25; q.winY = q.anchorY - 25; q.winZ = 0; q.rainNow = drops > 0 ? 0.6F : 0F; q.nPushes = 1; q.pushes[0] = 1F + (float)t * 1.4F; q.pushes[1] = 4F; q.pushes[2] = 0.22F; q.pushes[3] = 16F; if (street) { q.nPushes = 0; q.winX = q.anchorX - 30; q.winY = q.anchorY - 30; q.rainNow = shower < 0F ? q.rainNow : t < stop ? shower : 0F; } }
          boolean pr = passes && f > 20; if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
          LiquidGpu.sim(q);
+         q.land = false;
          LiquidGpu.prof = null;
          if (tm) GL33.glEndQuery(GL33.GL_TIME_ELAPSED);
          q.world = null; q.light = null; if (q.water != null) q.water.map = null;
@@ -132,7 +157,8 @@ public final class LiquidLab {
          GL11.glDepthMask(true); GL11.glColorMask(true, true, true, true); GL11.glClearColor(0.05F, 0.06F, 0.07F, 1F); GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
          GL11.glEnable(GL11.GL_DEPTH_TEST); GL11.glDepthFunc(GL11.GL_LEQUAL); GL11.glDisable(GL11.GL_BLEND); GL11.glDisable(GL11.GL_ALPHA_TEST);
          GL20.glUseProgram(back); int vao = 1; GL20.glUniform4f(GL20.glGetUniformLocation(back, "uMapA"), q.map[0], q.map[1], q.map[2], q.map[3]); GL20.glUniform4f(GL20.glGetUniformLocation(back, "uMapB"), q.map[4], q.map[5], 0, 0); GL20.glUniform4f(GL20.glGetUniformLocation(back, "uVp"), 0, 0, W, H);
-         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 6 * 6);
+         GL20.glUniform1i(GL20.glGetUniformLocation(back, "uStreet"), street ? 1 : 0); GL20.glUniform2i(GL20.glGetUniformLocation(back, "uAnchor"), q.anchorX, q.anchorY); if (street) GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 3, LiquidGpu.words());
+         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, street ? 6 : 6 * 6);
          if (tm) GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[1]);
          if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
          LiquidGpu.drawGround(q); LiquidGpu.prof = null; if (pr) stamp.accept("-");
@@ -176,6 +202,7 @@ public final class LiquidLab {
                for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int o = (y * W + x) * 4; strip.setRGB(next * W + x, y, (row[o + 2] & 255) << 16 | (row[o + 1] & 255) << 8 | row[o] & 255); }
                int[] c = LiquidGpu.census(); double[] rs = LiquidGpu.residual(q); System.out.printf("residual t=%.2f mean %.3f max %.1f over %.0f cells%n", t, rs[0], rs[1], rs[2]);
                if (q.water != null) System.out.println(LiquidLabWater.balance());
+               if (q.ground) { double[] g = LiquidGpu.groundVolumes(); System.out.printf("ground t=%.1f: %.1f l, blood %.1f ml, deepest %.1f mm, fastest %.2f squares/s; on streets %.1f l, blood %.1f ml%n", t, g[0], g[1], g[2], g[3], g[4], g[5]); if (street) for (float ry : new float[] {-6.5F, 0.5F, 2.5F, 5.5F, 10.5F}) System.out.printf("   row y=%.1f from the west kerb:%s%n", ry, LiquidGpu.groundRow(q.anchorX - 4, q.anchorY + ry, 14)); }
                System.out.println("   " + LiquidGpu.faces()); double[] v = LiquidGpu.volumes();
                System.out.printf("t=%.2f alive=%d nan=%d pages=%d awake=%d | film %.0f ml, blood %.0f, stain %.0f, deepest %.1f mm%n", t, c[0], c[1], c[2], c[3], v[0], v[1], v[2], v[3]); next++;
             }
@@ -222,10 +249,10 @@ public final class LiquidLab {
    static int tex(int f) { int t = GL11.glGenTextures(); GL11.glBindTexture(GL11.GL_TEXTURE_2D, t); GL42.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, f, W, H); return t; }
 
    static final String ROOM_V = "#version 430\n#define LEVEL 2.4494898\n" + """
-      uniform vec4 uMapA, uMapB, uVp; out vec3 w; flat out int face;
+      uniform vec4 uMapA, uMapB, uVp; uniform int uStreet; out vec3 w; flat out int face;
       void main() {
          int q = gl_VertexID / 6, k = gl_VertexID % 6; vec2 c = vec2(k == 1 || k == 2 || k == 4, k == 2 || k == 4 || k == 5); vec3 p; face = q;
-         if (q == 0) p = vec3(c * 8.0, 0.0); else if (q == 1) p = vec3(c.x * 8.0, 0.0, c.y * LEVEL); else if (q == 2) p = vec3(0.0, c.x * 8.0, c.y * LEVEL);
+         if (q == 0) p = uStreet != 0 ? vec3(c * 62.0 - 31.0, 0.0) : vec3(c * 8.0, 0.0); else if (q == 1) p = vec3(c.x * 8.0, 0.0, c.y * LEVEL); else if (q == 2) p = vec3(0.0, c.x * 8.0, c.y * LEVEL);
          else if (q == 3) p = vec3(2.0 + c.x, 2.0 + c.y, LEVEL / 3.0); else if (q == 4) p = vec3(2.0 + c.x, 3.0, c.y * LEVEL / 3.0); else p = vec3(3.0, 2.0 + c.x, c.y * LEVEL / 3.0);
          w = p; float l = p.z / LEVEL; vec2 px = vec2((p.x - p.y - uMapA.y) / uMapA.x, (p.x + p.y - 6.0 * l - uMapA.w) / uMapA.z);
          gl_Position = vec4(px / uVp.zw * 2.0 - 1.0, (p.x + p.y + 2.0 * l - uMapB.y) / uMapB.x * 2.0 - 1.0, 1.0);
@@ -233,8 +260,15 @@ public final class LiquidLab {
       """;
    static final String ROOM_F = """
       #version 430
-      in vec3 w; flat in int face; out vec4 o;
-      void main() { vec2 f = fract(w.xy * 2.0); float g = step(0.03, min(f.x, f.y)); vec3 c = face == 0 ? mix(vec3(0.33, 0.33, 0.32), vec3(0.62, 0.61, 0.57), g) * (mod(floor(w.x * 2.0) + floor(w.y * 2.0), 2.0) < 0.5 ? 1.0 : 0.93)
+      in vec3 w; flat in int face; out vec4 o; uniform int uStreet; uniform ivec2 uAnchor; layout(std430, binding = 3) readonly buffer B3 { uint W[]; };
+      """ + LiquidStreets.GLSL + """
+      uint land(ivec2 c) { ivec2 a = c + uAnchor; return W[65536 + ((a.x & 63) | ((a.y & 63) << 6))]; }
+      void main() {
+         if (uStreet != 0) { ivec2 c = ivec2(floor(w.xy)); vec2 f = fract(w.xy); uint g = land(c); bool rd = (g & ROAD) != 0u; float grain = fract(sin(dot(floor(w.xy * 32.0), vec2(12.9, 78.2))) * 43758.5);
+            vec3 k = rd ? vec3(0.27, 0.27, 0.28) : vec3(0.52, 0.50, 0.45); k *= 0.9 + 0.2 * grain; if (min(f.x, f.y) < 0.02) k *= 0.93;
+            bool kb = (g & KERBW) != 0u && f.x < 0.1 && !rd || (g & KERBN) != 0u && f.y < 0.1 && !rd || (land(c + ivec2(1, 0)) & KERBW) != 0u && f.x > 0.9 && !rd || (land(c + ivec2(0, 1)) & KERBN) != 0u && f.y > 0.9 && !rd; if (kb) k = vec3(0.72, 0.71, 0.66);
+            int s = sinkOf(g); if (s > 0) { vec4 r = sinkAt(s); vec2 e = abs(f - r.xy); if (all(lessThan(e, r.zw))) k = fract((r.z > r.w ? f.x : f.y) * 14.0) < 0.5 ? vec3(0.05) : vec3(0.3); }
+            o = vec4(k * 0.85, 1.0); return; } vec2 f = fract(w.xy * 2.0); float g = step(0.03, min(f.x, f.y)); vec3 c = face == 0 ? mix(vec3(0.33, 0.33, 0.32), vec3(0.62, 0.61, 0.57), g) * (mod(floor(w.x * 2.0) + floor(w.y * 2.0), 2.0) < 0.5 ? 1.0 : 0.93)
          : face == 1 ? vec3(0.62, 0.64, 0.60) : face == 2 ? vec3(0.52, 0.54, 0.50) : face == 3 ? vec3(0.55, 0.42, 0.30) : vec3(0.42, 0.31, 0.22); o = vec4(c * 0.85, 1.0); }
       """;
 }

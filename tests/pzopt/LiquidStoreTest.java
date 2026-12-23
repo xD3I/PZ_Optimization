@@ -147,7 +147,7 @@ public class LiquidStoreTest {
       }
       ByteArrayOutputStream o = new ByteArrayOutputStream();
       LiquidBodySave.write(new DataOutputStream(o), a);
-      LiquidBody.State b = LiquidBodySave.read(new DataInputStream(new ByteArrayInputStream(o.toByteArray())));
+      LiquidBody.State b = LiquidBodySave.read(new DataInputStream(new ByteArrayInputStream(o.toByteArray())), true);
       Check.check(b.n == 3 && b.soak == 0.7F && b.at[6] == 2.5F && b.run[7] == 2F && b.out3[11] == 2F && b.bone[2] == 14 && b.amount[2] == 0.9F, "a body's wet and blood");
       Check.check(LiquidBodySave.dry(b, 10F) && b.n == 2 && b.bone[1] == 14 && b.at[3] == 2.5F, "the driest patch has gone, the rest moved up");
       Check.check(!LiquidBodySave.dry(b, 1e6F) && b.n == 0 && b.soak == 0F, "days later it is dry and clean");

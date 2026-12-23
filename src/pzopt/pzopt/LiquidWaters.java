@@ -70,6 +70,9 @@ public final class LiquidWaters {
             }
          }
       }
+      if (w == 0 && l == 0 && s != null && LiquidRivers.on() && s.has(IsoFlagType.water) && !covered(s)) {
+         w = 1; // not simulated: the streams of the streets end in it all the same
+      }
       int i = index(x, y, l);
       if (code[i] != c) {
          code[i] = c;

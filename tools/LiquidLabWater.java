@@ -11,11 +11,11 @@ final class LiquidLabWater {
    static final int[] CODE = new int[4096];
 
    static boolean water(int x, int y) {
-      return switch (kind) { case "pool", "room" -> x >= 1 && x < 7 && y >= 1 && y < 6; case "river" -> x >= 1 && x < 9; case "bank" -> y >= 1 && y < 8; default -> false; };
+      return switch (kind) { case "pool", "room" -> x >= 1 && x < 7 && y >= 1 && y < 6; case "river" -> x >= 1 && x < 9; case "bank" -> y >= 1 && y < 8; case "mouth" -> y >= 9 && y < 18; default -> false; };
    }
 
    static void world(LiquidGpu.Params q, int[] world) throws Exception {
-      int[] m = new int[LiquidWatersGlsl.SPLASH]; boolean river = kind.equals("river") || kind.equals("bank");
+      int[] m = new int[LiquidWatersGlsl.SPLASH]; boolean river = kind.equals("river") || kind.equals("bank") || kind.equals("mouth");
       for (int y = -26; y < 34; y++) for (int x = -26; x < 34; x++) {
          int i = (x + q.anchorX & 63) | (y + q.anchorY & 63) << 6, c = 0;
          if (water(x, y)) { c = 16 | (kind.equals("room") ? 128 : 0); world[2 * LiquidGpu.CELLS + i] = 1; }

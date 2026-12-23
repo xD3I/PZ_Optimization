@@ -3278,6 +3278,11 @@ local ENHANCEMENT_SECTIONS = {
                   gpu = "The water's step 60 times a second, only while water is in the picture; the water's own picture gets a little cheaper.",
                   vram = "Shared with Liquid water on the ground; the surface and what falls in: 4 MB more.",
               } },
+            { key = "liquidStreams", label = "Liquid water: streams along the streets",
+              tip = "With Liquid water on the ground: streets fall to their kerbs and to the south, so rain gathers in the gutters and runs along them into the drains, deeper and faster the harder it rains; blood on a street creeps down to the gutter, and in rain it is carried off as a red stream. Off: standing puddles only, as on the lawns and in the middle of car parks.",
+              why = {
+                  gpu = "The streaks of the running water; its step costs what the puddles' does.",
+              } },
         },
     },
     {
@@ -4506,6 +4511,7 @@ local EFFECTS = {
     liquidRain = { gpu = 1 },
     liquidGround = { gpu = 1, vram = 1 },
     liquidWaters = { gpu = 1, vram = 1 },
+    liquidStreams = { gpu = 1 },
     liquidSolver = {},
     liquidFilm = {},
     liquidSurface = {},

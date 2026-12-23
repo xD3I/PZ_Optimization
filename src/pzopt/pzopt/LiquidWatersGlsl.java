@@ -45,8 +45,6 @@ final class LiquidWatersGlsl {
    /** The ground's step: what fell in since the last one, and what the water carries through a side of a texel. */
    static final String CARRY = "#define TAKES " + TAKES + "\n" + """
       float waterBlood(ivec2 a) { return uintBitsToFloat(WA[((a.x & 63) | (a.y & 63) << 6) * 2 + 1]); }
-      // to a value a half float holds, up or down by chance (a plain store cuts: some per cent a second)
-      float halfFloat(float v, float r) { if (v < 1e-4) return v; float u = exp2(floor(log2(v)) - 10.0); return floor(v / u + r * 0.998) * u; }
       vec2 fellIn(ivec2 t) {
          int i = 8192 + (t.x | t.y << 9) * 2; uint b = WA[i], w = WA[i + 1]; if ((b | w) == 0u) return vec2(0.0);
          WA[i] = 0u; WA[i + 1] = 0u; return vec2(b, w) / 65536.0 * vec2(TAKES, 3.0);  // (the waves of what falls in are drawn larger than they are)
@@ -68,16 +66,16 @@ final class LiquidWatersGlsl {
       // still water keeps all of it, slow eddies stir it (more in the wind) and it spreads. both: the other side is water too
       float carry(int k, bool both, uint me, float c, float cn, float ha, float hn, float eddy, float dt) {
          float m = min(ha, hn), turn = both ? -(eddy > 0.0 ? eddy * c : eddy * cn) * 8.0 * dt * m : 0.0;
-         if ((me & 64u) != 0u) { float in_ = (k & 1) == 1 ? -WCURRENT[k >> 1] : WCURRENT[k >> 1]; return max(in_, 0.0) * dt * 8.0 * ((both ? cn : 0.0) - c) * ha + (both ? 0.012 * dt * 64.0 * (cn - c) * m : 0.0) + turn; }
+         if ((me & 64u) != 0u) { float in_ = (k & 1) == 1 ? -WCURRENT[k >> 1] : WCURRENT[k >> 1]; return max(in_, 0.0) * dt * 8.0 * ((both ? cn * hn : 0.0) - c * ha) + (both ? 0.012 * dt * 64.0 * (cn - c) * m : 0.0) + turn; }
          return both ? 0.006 * 64.0 * (cn - c) * dt * m + turn : 0.0;
       }
       """;
 
    /** After LiquidGroundGlsl.BEDS: the bed under the water. */
    static final String BED = "#version 430\n" + """
-      layout(local_size_x = 8, local_size_y = 8) in; layout(rg32f, binding = 0) writeonly uniform image2D bd;
+      layout(local_size_x = 8, local_size_y = 8) in; layout(rgba32f, binding = 0) writeonly uniform image2D bd;
       """ + waters(11, false) + """
-      void main() { ivec2 t = ivec2(gl_GlobalInvocationID.xy); float d = dugAt(waterCode(t / 8), (vec2(t % 8) + 0.5) / 8.0); if (d > 0.0) imageStore(bd, t, vec4(WLEVEL - d)); }
+      void main() { ivec2 t = ivec2(gl_GlobalInvocationID.xy); float d = dugAt(waterCode(t / 8), (vec2(t % 8) + 0.5) / 8.0); if (d > 0.0) imageStore(bd, t, vec4(WLEVEL - d, WLEVEL - d, 1.0, 0.0)); }
       """;
 
    /** What the picture reads: the surface's slopes (along x, y), the blood in it (mm), its height (mm); a texel of land beside the water as the water. */

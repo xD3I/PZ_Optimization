@@ -11566,7 +11566,31 @@ colours; the field adds slopes and blood to it. One constant current for every r
   beside the other passes' uniforms.
 - `ShaderUnit`: `LiquidWaters.patchShader`, the innermost of the chain, so reflections, HDR and cloud shadows patch the same text as before. It
   changes `water.frag` / `water_hq.frag` only while `LiquidWaters` compiles its own second program; the game's program stays stock.
+- With `liquidStreams` a street's gutter runs into this water, blood too (`LiquidGroundGlsl.STEP`: a deep texel is never a street and has no
+  kerb); with `liquidWaters` off the ground word still says water (bit 0) and those squares swallow what comes. Washing at a river or a
+  pool: `LiquidWash.act` calls `LiquidWaters.taint` at the square of the action's `sink`, 0.35 l at the most over a whole wash.
 - No other game class is edited: who wades or falls in is read from the cell's object list (`Liquid.wade`), as for the puddles.
+
+### Washing takes the liquid blood off (2026-12-23): `pzopt.LiquidWash`, no key, no override edited
+
+Part of `liquidBodies`. The game's own blood values are watched ten times a second for each player with something on him (18 body parts of
+the skin, the covered parts of each garment and bag, a weapon's level), and where one falls, the liquid's patches on that part of that
+thing fall by the same share, to nothing at 0. Only washing lowers these values, whoever does it: `ISWashYourself`, `ISWashClothing`, the
+washing machine and the combo (Java), a mod's action, a server's packet.
+
+- A patch belongs to the outermost drawn garment over its body part, or to the skin (`State.on`, `State.part`). It leaves with the garment,
+  comes back with it, and lies hidden while something is worn over it. A thing not worn or held is compared, when it is next, with the
+  blood last seen on it, also over a save: washed in a machine it comes back clean.
+- A hood leaves the face open: the head stays skin under what also covers the chest (a balaclava is a layer of its own).
+- A patch is a ball and reddens what is beside it. A part that was washed pushes the patches of other things off itself (`push`): a washed
+  face is clean above a bloody jacket.
+- Single player: where a patch lies and the game counts no blood, 1/255 is written there (`mark`), else the game would not offer to wash
+  it. In multiplayer the game's values are never written.
+- While the two actions run, their patches are wetted, run and thin in the action's order (as far as the water goes), and drops fall from
+  the hands. A tool the action puts into the hands (soap, a cloth) does not show the held weapon's blood.
+- A weapon or tool without a blood count (most tools) is rinsed when the body is washed.
+- Cars: the liquid keeps nothing on them, it writes the game's own `setBloodIntensity` (`Liquid.stain`), which `ISWashVehicle` clears.
+- Saved by `LiquidBodySave` (format -2: whose each patch is, what is hidden, garments that are off; older files are read).
 
 ### Liquid blood stays and is saved (2026-12-23): `liquidPersist`
 

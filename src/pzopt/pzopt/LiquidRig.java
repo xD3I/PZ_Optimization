@@ -42,12 +42,58 @@ final class LiquidRig {
       return !mode.isEmpty();
    }
 
+   private static long pourNs;
+   private static String[] pours;
+   private static boolean[] poured;
+
+   /** {@code liquid_pour=x,y[,seconds into the route[,litres]];...}: blood is poured out there, without the rest of the rig (liquidStreams). */
+   private static long pourGameNs, pourFrames;
+
+   private static void pour(long nowNs) {
+      if (pourNs == 0L) {
+         return;
+      }
+      for (int i = 0; i < pours.length; i++) {
+         String[] a = pours[i].split(",");
+         if (!poured[i] && a.length > 1 && (nowNs - pourNs) / 1e9 >= (a.length > 2 ? Double.parseDouble(a[2].trim()) : 1.0)) {
+            poured[i] = true;
+            float x = Float.parseFloat(a[0].trim()), y = Float.parseFloat(a[1].trim());
+            Liquid.pour(x, y, a.length > 3 ? Float.parseFloat(a[3].trim()) : 1F);
+            StringBuilder b = new StringBuilder("harness: liquid: ground words from 6 squares west to 6 east:");
+            for (int k = -6; k <= 6; k++) {
+               b.append(' ').append(Integer.toHexString(LiquidRivers.word((int)x + k, (int)y)));
+            }
+            Log.info(b.append(", ").append(Liquid.rainState()).toString());
+            Log.info("harness: liquid: poured at " + x + "," + y + ", ground word " + Integer.toHexString(LiquidRivers.word((int)x, (int)y)) + " epoch_ms=" + System.currentTimeMillis());
+         }
+      }
+      String half = Config.LIQUID_STREAMS ? ".streams" : ".still";
+      if (!half.equals(Liquid.tag)) { // (live_set=liquidStreams=...: the game thread's part of each half)
+         if (Liquid.gameFrames > pourFrames) {
+            Log.info(String.format(Locale.ROOT, "harness: liquid: up to here (%s): game thread %.1f us a frame", Liquid.tag, (Liquid.gameNs - pourGameNs) / 1e3 / (Liquid.gameFrames - pourFrames)));
+         }
+         pourGameNs = Liquid.gameNs;
+         pourFrames = Liquid.gameFrames;
+         Liquid.tag = half;
+      }
+   }
+
    static void routeStart(IsoPlayer p, long nowNs) {
+      String at = HarnessFlags.get("liquid_pour", "").trim();
+      if (!at.isEmpty()) {
+         pours = at.split(";");
+         poured = new boolean[pours.length];
+         pourNs = nowNs;
+      }
       if (!active() || p == null) {
          return;
       }
       if (mode.equals("waters")) {
          LiquidWatersRig.routeStart(nowNs);
+         return;
+      }
+      if (LiquidWashRig.active()) {
+         LiquidWashRig.start(nowNs);
          return;
       }
       variants = HarnessFlags.get("liquid_variants", "stock,drops:film:sprites,sph:film:surface,pbf:film:surface,mpm:film:march,flip:film:surface").trim().split("[, ]+");
@@ -506,7 +552,12 @@ final class LiquidRig {
 
    static void tick(IsoPlayer p, long nowNs) {
       crowd(p, nowNs);
+      pour(nowNs);
       LiquidWatersRig.tick(p, nowNs); // liquid_rig=waters
+      if (LiquidWashRig.active()) {
+         LiquidWashRig.tick(p, nowNs);
+         return;
+      }
       if (startNs == 0L || p == null || !active()) {
          return;
       }

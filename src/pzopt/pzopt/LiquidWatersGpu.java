@@ -53,7 +53,10 @@ final class LiquidWatersGpu {
          return;
       }
       bindTo(11);
-      mapped = true;
+      if (!mapped) {
+         mapped = true;
+         LiquidGpu.zero(buffer); // (the film may have run into water nobody was simulating)
+      }
       UP.clear();
       UP.put(m).flip();
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, buffer);
