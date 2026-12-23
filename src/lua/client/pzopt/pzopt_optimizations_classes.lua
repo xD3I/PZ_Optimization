@@ -672,6 +672,7 @@ PzoptOptionClasses = {
     devTorchSourceView = { "pzopt.TorchSource" },
     devTreePassAlternate = { "FBORenderTrees" },
     devTreePassCycle = { "FBORenderCell", "FBORenderTrees" },
+    devTreeShadeLeaves = { "pzopt.TreeLeaves" },
     devUiDiff = { "pzopt.UiProfile" },
     devUiRetainedCheck = { "pzopt.UiRetained" },
     devUiTruth = { "pzopt.UiRetained" },

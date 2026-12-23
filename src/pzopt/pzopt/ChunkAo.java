@@ -1582,6 +1582,7 @@ public final class ChunkAo {
       }
       java.util.Arrays.fill(job.farH, (byte)0);
       java.util.Arrays.fill(job.farT, (byte)0);
+      java.util.Arrays.fill(job.farL, (byte)-1);
       java.util.Arrays.fill(job.farP, (byte)0);
       job.farTrees = false;
       int x0 = c.wx * 8 - FAR_MARGIN, y0 = c.wy * 8 - FAR_MARGIN;
@@ -1674,10 +1675,12 @@ public final class ChunkAo {
 
    /**
     * sunShadowFarTrees: a chunk's trees on the texture's levels into the job's crown map (G of the far field): each tree's
-    * top (quarter levels above the texture's lowest level) over the squares within its crown's radius. Returns the tallest.
+    * top (quarter levels above the texture's lowest level) over the squares within its crown's radius, and the
+    * leaves it carries (A). Returns the tallest.
     */
    private static int farTrees(Job job, IsoChunk tc, int x0, int y0, int base, int minLevel) {
-      float[] t = (float[])chunkTreeEntry(tc)[1];
+      Object[] entry = chunkTreeEntry(tc);
+      float[] t = (float[])entry[1], leaves = (float[])entry[3];
       int max = 0;
       for (int k = 0; k + 3 < t.length; k += 4) {
          int z = (int)t[k + 2];
@@ -1701,6 +1704,7 @@ public final class ChunkAo {
                int o = gy * FAR_SIDE + gx;
                if (top > (job.farT[o] & 0xFF)) {
                   job.farT[o] = (byte)top;
+                  job.farL[o] = (byte)Math.round(leaves[k / 4] * 255F);
                }
             }
          }
@@ -1711,15 +1715,16 @@ public final class ChunkAo {
    }
 
    /**
-    * Game thread, right after farGrid: the far field's three planes interleaved as the texture takes them, so the render
+    * Game thread, right after farGrid: the far field's four planes interleaved as the texture takes them, so the render
     * thread uploads one block (it built them byte by byte per baked texture: ~3 % of the render thread, 2026-10-09).
     */
    private static boolean packFar(Job job) {
-      byte[] o = job.farRGB, h = job.farH, t = job.farT, p = job.farP;
-      for (int i = 0, k = 0; i < FAR_SIDE * FAR_SIDE; i++, k += 3) {
+      byte[] o = job.farRGBA, h = job.farH, t = job.farT, p = job.farP, l = job.farL;
+      for (int i = 0, k = 0; i < FAR_SIDE * FAR_SIDE; i++, k += 4) {
          o[k] = h[i];
          o[k + 1] = t[i];
          o[k + 2] = p[i];
+         o[k + 3] = l[i];
       }
       return true;
    }
@@ -1838,7 +1843,7 @@ public final class ChunkAo {
    /** sunShadowTrees / aoTreeCanopyPct: a compute sees the trees of the chunks this far around its own (shadows ~2 chunks long at a low sun). */
    private static final int TREE_CHUNK_REACH = 2;
    static final int MAX_TREES = 32;
-   private static final java.util.HashMap<Long, Object[]> CHUNK_TREES = new java.util.HashMap<>(); // chunk (wx, wy) -> {frame, float[] x, y, z, levels per tree, IsoTree[]}
+   private static final java.util.HashMap<Long, Object[]> CHUNK_TREES = new java.util.HashMap<>(); // chunk (wx, wy) -> chunkTreeEntry's array
 
    /**
     * The trees round the texture as crown proxies for the kernel (nearest first, at most MAX_TREES): treeA = (centre x, y
@@ -1877,6 +1882,7 @@ public final class ChunkAo {
             Object[] entry = chunkTreeEntry(nc);
             float[] t = (float[])entry[1];
             IsoTree[] trees = (IsoTree[])entry[2];
+            float[] leaves = (float[])entry[3];
             boolean near = Math.abs(dx) <= TREE_CHUNK_REACH && Math.abs(dy) <= TREE_CHUNK_REACH;
             for (int k = 0; k + 3 < t.length; k += 4) {
                int z = (int)t[k + 2];
@@ -1923,6 +1929,7 @@ public final class ChunkAo {
                job.treeA[at * 4 + 1] = (sum - lat) * 0.5F;
                job.treeA[at * 4 + 2] = foot + 0.6F * hSq;
                job.treeA[at * 4 + 3] = rh;
+               job.treeL[at] = leaves[k / 4];
                job.treeB[at * 4] = 0.4F * hSq;
                job.treeB[at * 4 + 1] = foot + hSq;
                job.treeB[at * 4 + 2] = foot;
@@ -1991,7 +1998,9 @@ public final class ChunkAo {
          return;
       }
       Object[] fresh = chunkTreeEntry(c);
-      if (java.util.Arrays.equals((float[])old[1], (float[])fresh[1])) {
+      // (a turned season too: the shade follows the leaves, TreeLeaves; and a change that a compute between the sprites'
+      // change and this bake has already read: the textures computed before it hold the old trees)
+      if (!(Boolean)old[4] && sameTrees(old, fresh)) {
          return;
       }
       int reach = Math.max(TREE_CHUNK_REACH, Config.SUN_SHADOW_TREE_CARDS ? Math.min(6, Config.SUN_SHADOW_TREE_REACH) : 0);
@@ -2006,17 +2015,26 @@ public final class ChunkAo {
       }
    }
 
-   /** chunkTrees with the trees themselves: {frame, float[] x, y, z, levels, IsoTree[] (one per four floats)}. */
+   private static boolean sameTrees(Object[] a, Object[] b) {
+      return java.util.Arrays.equals((float[])a[1], (float[])b[1]) && java.util.Arrays.equals((float[])a[3], (float[])b[3]);
+   }
+
+   /**
+    * chunkTrees with the trees themselves: {frame, float[] x, y, z, levels, IsoTree[] (one per four floats), float[] the leaves
+    * each carries (TreeLeaves), Boolean: differs from the entry it replaced (treesMaybeChanged)}.
+    */
    private static Object[] chunkTreeEntry(IsoChunk c) {
       long key = ((long)c.wx << 32) ^ (c.wy & 0xFFFFFFFFL);
+      Object[] e;
       synchronized (CHUNK_TREES) { // aoContextParallel: the mask tasks share this cache
-         Object[] e = CHUNK_TREES.get(key);
+         e = CHUNK_TREES.get(key);
          if (e != null && frames - (Long)e[0] < 600L) {
             return e;
          }
       }
       float[] out = new float[16];
       IsoTree[] objs = new IsoTree[4];
+      float[] leaves = new float[4];
       int n = 0;
       for (int z = c.minLevel; z <= c.maxLevel; z++) {
          for (int y = 0; y < 8; y++) {
@@ -2029,19 +2047,25 @@ public final class ChunkAo {
                if (n + 4 > out.length) {
                   out = java.util.Arrays.copyOf(out, out.length * 2);
                   objs = java.util.Arrays.copyOf(objs, objs.length * 2);
+                  leaves = java.util.Arrays.copyOf(leaves, leaves.length * 2);
                }
                out[n] = sq.x;
                out[n + 1] = sq.y;
                out[n + 2] = z;
                out[n + 3] = treeLevels(t);
                objs[n / 4] = t;
+               leaves[n / 4] = TreeLeaves.of(t);
                n += 4;
             }
          }
       }
       out = java.util.Arrays.copyOf(out, n);
       objs = java.util.Arrays.copyOf(objs, n / 4);
-      Object[] entry = new Object[] {frames, out, objs};
+      leaves = java.util.Arrays.copyOf(leaves, n / 4);
+      Object[] entry = new Object[] {frames, out, objs, leaves, Boolean.FALSE};
+      if (e != null && ((Boolean)e[4] || !sameTrees(e, entry))) {
+         entry[4] = Boolean.TRUE;
+      }
       synchronized (CHUNK_TREES) {
          if (CHUNK_TREES.size() > 4096) {
             CHUNK_TREES.clear();
@@ -2234,6 +2258,7 @@ public final class ChunkAo {
       boolean trees; // sunShadowTrees / aoTreeCanopyPct: crown proxies in reach (collectTrees)
       int nTrees;
       final float[] treeA = new float[MAX_TREES * 4], treeB = new float[MAX_TREES * 4];
+      final float[] treeL = new float[MAX_TREES]; // the leaves each crown carries, 0..1 of a full summer crown's optical depth (TreeLeaves)
       final float[] treeDist = new float[MAX_TREES]; // collectTrees' scratch
       IsoChunk maskChunk; // aoContextParallel: the chunk whose masks a task fills
       int maskMinLevel, maskTopLevel;
@@ -2255,9 +2280,10 @@ public final class ChunkAo {
       boolean far; // sunShadowFar: farH holds the column heights around the chunk
       final byte[] farH = new byte[FAR_SIDE * FAR_SIDE]; // column tops above the texture's lowest level, quarter levels, FAR_MARGIN squares before the chunk
       final byte[] farT = new byte[FAR_SIDE * FAR_SIDE]; // sunShadowFarTrees: crown tops the same way (0: no crown)
+      final byte[] farL = new byte[FAR_SIDE * FAR_SIDE]; // the leaves those crowns carry, 255 = full (also where none stands: the read is bilinear)
       final byte[] farP = new byte[FAR_SIDE * FAR_SIDE]; // bush tops the same way
       final byte[] farScratch = new byte[FAR_SIDE * FAR_SIDE];
-      final byte[] farRGB = new byte[FAR_SIDE * FAR_SIDE * 3]; // the three planes interleaved for the upload (packFar, game thread)
+      final byte[] farRGBA = new byte[FAR_SIDE * FAR_SIDE * 4]; // the four planes interleaved for the upload (packFar, game thread)
       boolean farTrees; // farT has a crown
       float farMaxH; // the tallest column, squares
       float sunTanElev; // tan of the sun's elevation (the march length)
@@ -2451,9 +2477,9 @@ public final class ChunkAo {
       private final HashMap<Integer, Integer> bareByColour = new HashMap<>();
       private int aoProgram;
       private int aoOnlyProgram; // AO_PASS: no sun code (its registers)
-      private final int[] uAoOnly = new int[30];
+      private final int[] uAoOnly = new int[31];
       private int joinProgram; // aoJoinDepth: the pre-pass (JOIN_PASS)
-      private final int[] uJoin = new int[30];
+      private final int[] uJoin = new int[31];
       private final float[] joinBox = new float[4];
       private int joinTex;
       private int joinFbo;
@@ -2476,7 +2502,7 @@ public final class ChunkAo {
       private int rawW;
       private int rawH;
       private final int[] viewport = new int[4];
-      private final int[] uAo = new int[30];
+      private final int[] uAo = new int[31];
       private final int[] uBlur = new int[4];
       private final int[] uMul = new int[5];
       private final int[] uRatio = new int[7];
@@ -2684,6 +2710,7 @@ public final class ChunkAo {
          if (job.trees) {
             GL20.glUniform4fv(u[15], job.treeA);
             GL20.glUniform4fv(u[16], job.treeB);
+            GL20.glUniform4fv(u[30], job.treeL);
             if (u[20] >= 0) {
                GL20.glUniform4fv(u[20], job.treeC);
                GL20.glUniform4fv(u[21], job.treeD);
@@ -3065,6 +3092,7 @@ public final class ChunkAo {
             sb.append("chunk=").append(job.dumpWhere).append('\n');
             sb.append("nTrees=").append(job.nTrees).append("\ntreeA=").append(java.util.Arrays.toString(job.treeA).replaceAll("[\\[\\] ]", ""))
                .append("\ntreeB=").append(java.util.Arrays.toString(job.treeB).replaceAll("[\\[\\] ]", ""))
+               .append("\ntreeL=").append(java.util.Arrays.toString(job.treeL).replaceAll("[\\[\\] ]", ""))
                .append("\nsunWorld=").append(job.sunWorld[0]).append(',').append(job.sunWorld[1]).append(',').append(job.sunWorld[2]).append('\n');
             sb.append("treeC=").append(java.util.Arrays.toString(job.treeC).replaceAll("[\\[\\] ]", ""))
                .append("\ntreeD=").append(java.util.Arrays.toString(job.treeD).replaceAll("[\\[\\] ]", ""))
@@ -3617,7 +3645,7 @@ public final class ChunkAo {
       }
 
       private int farTex;
-      private final ByteBuffer farBuf = BufferUtils.createByteBuffer(FAR_SIDE * FAR_SIDE * 3);
+      private final ByteBuffer farBuf = BufferUtils.createByteBuffer(FAR_SIDE * FAR_SIDE * 4);
 
       /** The job's column heights into the far-field texture on FAR_UNIT (R8, FAR_SIDE squares a side, bilinear). */
       private int farPrev = -1; // the texture FAR_UNIT held before a far-field compute (pixelLight's torch mask lives there)
@@ -3628,7 +3656,7 @@ public final class ChunkAo {
          if (this.farTex == 0) {
             this.farTex = GlNames.bakeTexture();
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, this.farTex);
-            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGB8, FAR_SIDE, FAR_SIDE, 0, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, (ByteBuffer)null);
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, FAR_SIDE, FAR_SIDE, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (ByteBuffer)null);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, 33071);
@@ -3637,10 +3665,10 @@ public final class ChunkAo {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, this.farTex);
          }
          this.farBuf.clear();
-         this.farBuf.put(job.farRGB); // R columns, G crowns, B bushes (interleaved by packFar on the game thread)
+         this.farBuf.put(job.farRGBA); // R columns, G crowns, B bushes, A the crowns' leaves (interleaved by packFar on the game thread)
          this.farBuf.flip();
          GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
-         GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, FAR_SIDE, FAR_SIDE, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, this.farBuf);
+         GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, FAR_SIDE, FAR_SIDE, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, this.farBuf);
          GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
          GL13.glActiveTexture(GL13.GL_TEXTURE0);
       }
@@ -3687,7 +3715,7 @@ public final class ChunkAo {
 
       /** A kernel variant's uniform locations, in uAo's order (and its sources on units 0..8). */
       private static void locate(int program, int[] u) {
-         String[] names = {"rect", "off", "geo", "params", "nSrc", "strength", "veg", "iso0", "iso1", "mode", "sunDir", "sunPerp", "sunPar", "ext", "sunTree", "treeA", "treeB", "sunWorld", "wallm", "farPar", "treeC", "treeD", "plantPar", "roofLv", "farTree", "devK", "blockm", "blockh", "joinR", "joinB"};
+         String[] names = {"rect", "off", "geo", "params", "nSrc", "strength", "veg", "iso0", "iso1", "mode", "sunDir", "sunPerp", "sunPar", "ext", "sunTree", "treeA", "treeB", "sunWorld", "wallm", "farPar", "treeC", "treeD", "plantPar", "roofLv", "farTree", "devK", "blockm", "blockh", "joinR", "joinB", "treeL"};
          for (int i = 0; i < names.length; i++) {
             u[i] = GL20.glGetUniformLocation(program, names[i]);
          }
@@ -3779,6 +3807,7 @@ public final class ChunkAo {
          this.uAo[27] = GL20.glGetUniformLocation(this.aoProgram, "blockh"); // aoJoinDepth
          this.uAo[28] = GL20.glGetUniformLocation(this.aoProgram, "joinR");
          this.uAo[29] = GL20.glGetUniformLocation(this.aoProgram, "joinB");
+         this.uAo[30] = GL20.glGetUniformLocation(this.aoProgram, "treeL");
          GL20.glUseProgram(this.aoProgram);
          GL20.glUniform1i(GL20.glGetUniformLocation(this.aoProgram, "farH"), FAR_UNIT);
          GL20.glUniform1i(GL20.glGetUniformLocation(this.aoProgram, "treeSil"), TREE_UNIT);
@@ -3866,6 +3895,7 @@ public final class ChunkAo {
       "uniform vec4 treeB[32];", // vertical radius, top, foot height, the card's x + y (heights in squares above the texture's lowest level)
       "uniform vec4 treeC[32];", // sunShadowTreeCards: the tree's foot x, y (squares from the chunk's corner), its height, the silhouette's layer (-1: the crown proxy)
       "uniform vec4 treeD[32];", // u per square along the card, v of the foot, v per square of height
+      "uniform vec4 treeL[8];", // the leaves each crown carries (four trees a vector): its optical depth relative to a summer crown's, a bare tree ~0.1
       "uniform sampler2DArray treeSil;", // TREE_UNIT: the trees' silhouettes (pzopt.TreeSilhouette)
       "uniform vec4 sunWorld;", // the direction to the sun in world squares (x east, y south, z up)
       "uniform vec4 sunTree;",
@@ -3963,7 +3993,7 @@ public final class ChunkAo {
       "   int n = int(sunTree.z + 0.5);",
       "   for (int i = 0; i < 32; i++) {",
       "      if (i >= n) break;",
-      "      len += crownChord(i, o, r);",
+      "      len += crownChord(i, o, r) * treeL[i >> 2][i & 3];",
       "   }",
       "   return len;",
       "}",
@@ -3982,7 +4012,7 @@ public final class ChunkAo {
       "   for (int i = 0; i < 32; i++) {",
       "      if (i >= n) break;",
       "      float layer = treeC[i].w;",
-      "      if (!cards || layer < 0.0 || i == own) { path += crownChord(i, P, sunWorld.xyz); continue; }",
+      "      if (!cards || layer < 0.0 || i == own) { path += crownChord(i, P, sunWorld.xyz) * treeL[i >> 2][i & 3]; continue; }",
       "      float dist = dot(treeC[i].xy - P.xy, nd);", // along the ground towards the sun, to the card
       "      if (dist <= 0.02) continue;",
       "      float wc = farTree.x > 0.5 ? 1.0 - smoothstep(farTree.y, farTree.z, dist) : 1.0;", // past the cards' reach the far crowns cast
@@ -4329,9 +4359,9 @@ public final class ChunkAo {
       "            for (int k = -1; k <= 1; k++) {",
       "               vec2 qk = q + side * float(k);",
       "               if (nw.x + nw.y > 0.5 && dot(qk, nw) - line < 0.5) continue;",
-      "               vec3 hv = texture(farH, (qk + " + FAR_MARGIN + ".0) / " + FAR_SIDE + ".0).rgb * (255.0 * 0.25 * 2.4494897);",
+      "               vec4 hv = texture(farH, (qk + " + FAR_MARGIN + ".0) / " + FAR_SIDE + ".0) * vec4(vec3(255.0 * 0.25 * 2.4494897), 1.0);",
       "               o += smoothstep(-pen, pen, hv.x - ray) * (k == 0 ? 0.5 : 0.25);",
-      "               if (hv.y > 0.0) oc += smoothstep(-pen, pen, hv.y - ray) * smoothstep(-pen, pen, ray - 0.3 * hv.y) * (k == 0 ? 0.5 : 0.25);",
+      "               if (hv.y > 0.0) oc += smoothstep(-pen, pen, hv.y - ray) * smoothstep(-pen, pen, ray - 0.3 * hv.y) * hv.a * (k == 0 ? 0.5 : 0.25);",
       "               if (hv.z > 0.0) ob += smoothstep(-pen, pen, hv.z - ray) * (k == 0 ? 0.5 : 0.25);",
       "            }",
       "            if (farTree.x > 0.5 && t > farPar.y) tau += farTree.w * dt * oc * fade * smoothstep(farTree.y, farTree.z, t);",

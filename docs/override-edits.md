@@ -11662,3 +11662,10 @@ A style whose vanilla `.x` has another CRC than the one the cards were made from
 in its light list, its fade is over and the native lit it at all, by the native's own values from before the darkness floor.
 `PixelLight` samples the outdoor ambient only from those (`voxelLightAmbientStrict`, default on). `docs/findings-voxel-lighting-2026-10-18.md`,
 last section.
+
+## Bare trees shade with the leaves they carry (2026-12-23; pzopt.TreeLeaves)
+
+### zombie.iso.fboRenderChunk.FBORenderTrees
+- `pzoptShadedQuad` (ours): the crown's optical depth of a tree drawn per frame is multiplied by `TreeLeaves.share` of its trunk's
+  and leaves' texture names (bare ~0.1, autumn and spring between, summer and evergreens 1), as the chunk kernel's crown proxies
+  are. No stock line changed.

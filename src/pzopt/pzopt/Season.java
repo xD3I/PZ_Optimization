@@ -24,7 +24,11 @@ import zombie.erosion.season.ErosionSeason;
  * tick: 70 % snow cover, snowy tree sprites, {@code ClimateManager.updateSnow}), pinned by {@link Scene} from world-ready
  * on (the climate's first update clears it: {@code updateSandboxOverrides} sees the sandbox climate cycle as changed), so
  * a winter pass draws the snow layer through its settle instead of only after a snowfall; with
- * {@code weather=rain|storm} the precipitation falls as snow. Unset: the save's own date. Nothing is written back: runs use a copied save.
+ * {@code weather=rain|storm} the precipitation falls as snow.
+ *
+ * <p>{@code season_at=S:autumn,T:winter} (2026-12-23) turns the season inside the run, S seconds after world-ready: the date
+ * moves the same way and the loaded chunks take it at once ({@code ErosionMain.DebugUpdateMapNow}, the path a multiplayer
+ * client takes at a midnight; alone, the game applies a new season to a chunk when it loads). Unset: the save's own date. Nothing is written back: runs use a copied save.
  */
 public final class Season {
    private Season() {
@@ -33,6 +37,8 @@ public final class Season {
    private static String name = "";
    private static int target = -1;
    private static String picked = "";
+   private static String at; // season_at= still to come
+   private static long atNs;
 
    /** IsoWorld.init, right after ErosionGlobals.Boot (game thread, world loading). */
    public static void afterErosionBoot() {
@@ -51,6 +57,10 @@ public final class Season {
          Log.warn("harness: season=" + v.trim() + ": erosion not started, the save's date stays");
          return;
       }
+      move(em, gt, v, season);
+   }
+
+   private static void move(ErosionMain em, GameTime gt, String v, int season) {
       int year = gt.getYear();
       int[] md = pick(em.getSeasons().clone(), season, year);
       if (md == null) {
@@ -72,6 +82,26 @@ public final class Season {
 
    /** Scene.apply (world-ready) and Scene.tick: season=winter keeps the snow on the ground. */
    static void tick() {
+      if (at == null) {
+         at = HarnessFlags.get("season_at", "").trim();
+         atNs = System.nanoTime();
+      }
+      while (!at.isEmpty()) {
+         int comma = at.indexOf(',');
+         String e = comma < 0 ? at : at.substring(0, comma);
+         int colon = e.indexOf(':');
+         if (colon < 0 || (System.nanoTime() - atNs) / 1e9 < Double.parseDouble(e.substring(0, colon).trim())) {
+            break;
+         }
+         at = comma < 0 ? "" : at.substring(comma + 1);
+         int season = parse(e.substring(colon + 1));
+         if (season >= 0) {
+            move(ErosionMain.getInstance(), GameTime.getInstance(), e.substring(colon + 1), season);
+            Core.getInstance().setForceSnow(season == ErosionSeason.SEASON_WINTER);
+            ErosionMain.getInstance().DebugUpdateMapNow();
+            Log.info("harness: season_at: " + e + " applied to the loaded chunks, epoch_ms=" + System.currentTimeMillis());
+         }
+      }
       if (target == ErosionSeason.SEASON_WINTER && !Core.getInstance().isForceSnow()) {
          Core.getInstance().setForceSnow(true);
       }
