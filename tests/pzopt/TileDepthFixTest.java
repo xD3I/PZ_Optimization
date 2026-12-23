@@ -146,6 +146,12 @@ public class TileDepthFixTest {
       }
       System.out.println("TileDepthFixTest: " + TileDepthFix.CANOPIES.length + " canopies (" + noSource + " without a depth texture), " + canopyMoved + " move the surface back or cover their sprite");
       Check.check(canopyMoved == TileDepthFix.CANOPIES.length, "every fitted canopy moves its surface back from the box");
+      // a bush's branches: the leaves' depth byte for byte where they have one (a tie the leaves win), the default elsewhere
+      for (int v = 0; v < 256; v++) {
+         float d = TileDepthFix.underTexel((byte)v, (byte)200), e = TileDepthFix.underTexel((byte)0, (byte)v);
+         Check.check(d >= 0F && (int)Math.floor(Math.min(d, 1F) * 255F) == (v == 0 ? 200 : v), "the leaves' byte again: " + v);
+         Check.check(v == 0 ? e < 0F : (int)Math.floor(Math.min(e, 1F) * 255F) == v, "the default's byte where there is no leaf: " + v);
+      }
       System.out.println("TileDepthFixTest: ok");
    }
 }

@@ -42,3 +42,26 @@ calls run on the batch's thread, results and exceptions returned). Bytecode audi
   at boot, so the Java side is complete; Lua-side checks run in game anyway.
 - `uiRetainedMods=false` costs the retained UI's gain on mod-drawn elements only; elements a mod merely extends with
   helpers keep it.
+
+## Wind Sway, Floppy Fabrics, Dead Canvas: Trauma (2026-12-23)
+
+Asked by splashyax on Discord. ZombieBuddy 2.3.4, Wind Sway 0.6.0 (3782670683), Floppy Fabrics 0.8.1 (3842366760), Dead Canvas:
+Trauma 0.1.0-beta15.1 (3836680166), Build 42.23, flip, direct launch with `run.sh --mod`. Each with our code on the stock path
+(`enabled=false`), with the defaults (`modProfile=performance`) and with `modProfile=compatibility`.
+
+| Mod | b111dddc | With the fix |
+|---|---|---|
+| Floppy Fabrics | flags, bunting and awnings stand still in both modes: a NullPointerException in its draw hook, the mod switches itself off for the session (`ff-perf`, `ff-compat`) | they move in both modes, 0 errors (`fx-ff-*`); 2.05 ms a frame, 12.5 on the stock path |
+| Wind Sway | works in both modes, but our `windSpriteSway` ran beside it and wrote the game's wind option back as "on" every frame | works, 8.7 ms a frame, 24.7 on the stock path (`fx-ws-*`, `ws-off`) |
+| Dead Canvas | works; on our threads five hooks stood aside (flying clouds, door, wall and stairs blood, falls) and the game drew its own | four of the five run; falls still stand aside for zombies updated on a worker (`fin-all`) |
+| all three | - | no error in either mode (`fx-all-perf`, `fx-all-compat`, `fin-all`) |
+
+- **Cause.** `tileRecordParallel` draws the per-frame tiles on worker threads. A mod's hook in that code was written for the game thread
+  (Floppy Fabrics keeps the tile being drawn in static fields). `modCompat=auto` did not help: it switches off the keys an edited method
+  *reads*, and this key moves whole methods, edited or not, to another thread.
+- **Fix.** `ModCompat.DRAW_CLASSES` / `drawPath`: a mod not on the tested list that patches a draw method of those classes switches
+  `tileRecordParallel` and `bakeRecordParallel` off, in report mode too. The player's own value for a key still wins.
+- **Wind Sway.** It answers `Core.getOptionDoWindSpriteEffects` with true always. `Sway.windHandoffBegin` stands aside when a mod patches that getter.
+- **Open.** Dead Canvas' `IsoGameCharacter.DoLand` hook on the entity update's workers. The third-party "PZ Optimization Preloader"
+  (3818209799), which splashyax loads us through, was not run.
+- **Shared code?** None found: no run of 30 tokens shared with Wind Sway or Dead Canvas; Floppy Fabrics shares two idioms (a wall flag test, an array listing).

@@ -80,6 +80,13 @@ public final class Sway {
    private static boolean windHandoff;
 
    /**
+    * A Java mod answers the game's option itself (Wind Sway 0.6.0 returns true always, to draw every plant per frame
+    * with its own shader). The option then says nothing about the player's choice: the handoff would sway the plants a
+    * second time and, writing "the player's value" back, turn the game's option on in options.ini.
+    */
+   private static final boolean WIND_OPTION_HOOKED = ModCompat.patchedByAny("zombie/core/Core.getOptionDoWindSpriteEffects");
+
+   /**
     * Game thread, at the top of the world render (FBORenderCell.renderInternal); issue #41. With the game's own "Wind
     * sprite effects" option on, stock takes every tree and every wind-moved sprite out of the chunk textures and draws
     * each one per frame with its top corners sheared: in a forest that undoes the tree bake and costs more than the rest
@@ -90,6 +97,10 @@ public final class Sway {
     * player's value. Returns whether the option was switched; pass it to {@link #windHandoffEnd}.
     */
    public static boolean windHandoffBegin() {
+      if (WIND_OPTION_HOOKED) {
+         windHandoff = false;
+         return false;
+      }
       Core core = Core.getInstance();
       boolean wind = core.getOptionDoWindSpriteEffects();
       windHandoff = wind && Config.WIND_SPRITE_SWAY && supported();

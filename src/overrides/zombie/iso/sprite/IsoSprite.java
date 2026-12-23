@@ -1028,6 +1028,12 @@ public final class IsoSprite {
                IndieGL.enableDepthTest();
             }
 
+            TileDepthTexture pzoptLeaves = this.pzoptAttachedDepth(obj); // pzopt: translucentTilesInChunkTexture, a bush's branches under its leaves
+            if (pzoptLeaves != null) { // pzopt
+               pzoptTdm().setupTileDepthTexture(this, pzoptLeaves); // pzopt: the start above stands, only the depth map changes
+               pzoptTdm().setSpriteScale(this.def.scaleX, this.def.scaleY); // pzopt
+            } // pzopt
+
             this.performRenderFrame(inst, obj, dir, (int)frame, spritePos.x, spritePos.y, spritePos.z, mod);
          } else {
             if (!(obj instanceof IsoTree tree && tree.useTreeShader)) {
@@ -1943,6 +1949,30 @@ public final class IsoSprite {
       SpriteRenderer.instance.render(texture, screenX, screenY, width, height, r, g, b, a, null);
       IndieGL.EndShader();
    }
+
+   /**
+    * pzopt: translucentTilesInChunkTexture. A bush is one object: bare branches (f_bushes_1_3, Translucent, no depth geometry) and its
+    * leaves attached (f_bushes_1_67, three cylinders). Stock draws both per frame and the branches write no depth. Baked, the branches
+    * wrote the default depth, the front of the square, and the leaves behind it failed the depth test: every bush showed its branches
+    * over its leaves. The depth map the baked branches take instead: the first attached sprite's own where it has any, the default
+    * elsewhere (pzopt.TileDepthFix.under); null = draw this tile as usual. (No depth at all, as stock, does not work in a bake: a twig
+    * over the next chunk's ground has no floor under it in this chunk's texture, and the composite put that ground over it.)
+    */
+   private TileDepthTexture pzoptAttachedDepth(IsoObject obj) { // pzopt
+      if ((this.depthFlags & 2) == 0 || obj == null || obj.sprite != this || obj.attachedAnimSprite == null || pzoptSeamFix2() != null // pzopt
+         || !FBORenderCell.pzoptCaching() || FBORenderCell.pzoptTranslucentOnly() || this.depthTexture != null && !this.depthTexture.isEmpty() // pzopt
+         || !(pzopt.Config.TRANSLUCENT_TILES_IN_CHUNK_TEXTURE && pzopt.Overrides.enabled())) { // pzopt
+         return null; // pzopt
+      } // pzopt
+      for (int i = 0; i < obj.attachedAnimSprite.size(); i++) { // pzopt
+         IsoSpriteInstance s = obj.attachedAnimSprite.get(i); // pzopt
+         TileDepthTexture d = s == null || s.parentSprite == null ? null : s.parentSprite.depthTexture; // pzopt
+         if (d != null && !d.isEmpty()) { // pzopt
+            return pzopt.TileDepthFix.under(d); // pzopt
+         } // pzopt
+      } // pzopt
+      return null; // pzopt
+   } // pzopt
 
    private TileDepthTexture getParentSpriteDepthTextureToUse(IsoObject obj) {
       if (obj == null) {

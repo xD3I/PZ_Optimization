@@ -272,6 +272,7 @@ public final class TileDepthFix {
     */
    public static synchronized int reapply() {
       try {
+         prepareUnder();
          boolean want = wanted();
          if (!built) {
             if (!want) {
@@ -443,6 +444,86 @@ public final class TileDepthFix {
       t.pzoptFilled();
       t.updateGPUTexture();
       return t;
+   }
+
+   // ------------------------------------------------------------------------------------------------ bushes (translucentTilesInChunkTexture)
+
+   private static final java.util.concurrent.ConcurrentHashMap<TileDepthTexture, TileDepthTexture> UNDER = new java.util.concurrent.ConcurrentHashMap<>();
+   private static final java.util.Set<TileDepthTexture> underAsked = java.util.Collections.newSetFromMap(new IdentityHashMap<>()); // guarded by the class
+   private static int underCount; // render thread: the names
+
+   /**
+    * The depth map of a tile without geometry of its own that carries {@code top} attached (a bush's bare branches under
+    * its leaves): top's depth where it has any, so top drawn next wins the tie, and the default depth the tile had
+    * elsewhere. Null when none was made (the tile then bakes with the default depth).
+    */
+   public static TileDepthTexture under(TileDepthTexture top) {
+      return UNDER.get(top);
+   }
+
+   /**
+    * After a depth assignment walk (the last one comes with the world's tile definitions, before anything bakes): the maps
+    * for the bush sheets' leaves (some 60). The game frees a map's pixels once they are uploaded, so the render thread
+    * reads both back, once.
+    */
+   private static void prepareUnder() {
+      if (!Config.TRANSLUCENT_TILES_IN_CHUNK_TEXTURE || !Overrides.enabled()) {
+         return;
+      }
+      TileDepthTexture base = TileDepthTextureManager.getInstance().getDefaultDepthTexture();
+      if (base == null || base.isEmpty()) {
+         return;
+      }
+      ArrayList<TileDepthTexture> tops = new ArrayList<>();
+      for (String sheet : new String[] {"f_bushes_1_", "f_bushes_2_"}) {
+         for (int i = 0; i < 256; i++) {
+            IsoSprite s = IsoSpriteManager.instance.namedMap.get(sheet + i);
+            TileDepthTexture d = s == null ? null : s.depthTexture;
+            if (d != null && !d.isEmpty() && d.getWidth() == base.getWidth() && d.getHeight() == base.getHeight() && underAsked.add(d)) {
+               tops.add(d);
+            }
+         }
+      }
+      if (tops.isEmpty()) {
+         return;
+      }
+      zombie.core.opengl.RenderThread.queueInvokeOnRenderContext(() -> {
+         long t0 = System.nanoTime();
+         int w = base.getWidth(), h = base.getHeight();
+         byte[] under = texels(base, w, h);
+         for (TileDepthTexture top : tops) {
+            byte[] over = texels(top, w, h);
+            float[] px = new float[w * h];
+            for (int i = 0; i < px.length; i++) {
+               px[i] = underTexel(over[i], under[i]);
+            }
+            TileDepthTexture t = texture(top.getTileset(), px, w, h, 50000 + underCount++);
+            zombie.core.opengl.RenderThread.queueInvokeOnRenderContext(() -> UNDER.put(top, t)); // after its upload
+         }
+         Log.info("tileDepthFix: depth maps for the branches under " + tops.size() + " bush leaves in " + (System.nanoTime() - t0) / 1_000_000L + " ms");
+      });
+   }
+
+   /** One texel: the attached map's where it has any (0 = none), as the depth whose upload gives the same byte again; -1 = none. */
+   static float underTexel(byte top, byte base) {
+      int v = (top != 0 ? top : base) & 0xFF;
+      return v == 0 ? -1.0F : (v + 0.5F) / 255.0F;
+   }
+
+   /** Render thread: an uploaded depth map's texels. */
+   private static byte[] texels(TileDepthTexture d, int w, int h) {
+      java.nio.ByteBuffer b = org.lwjgl.system.MemoryUtil.memAlloc(w * h);
+      try {
+         org.lwjgl.opengl.GL11.glBindTexture(3553, Texture.lastTextureID = d.getTexture().getID());
+         org.lwjgl.opengl.GL11.glPixelStorei(3333, 1); // GL_PACK_ALIGNMENT
+         org.lwjgl.opengl.GL11.glGetTexImage(3553, 0, 6403, 5121, b); // GL_RED, GL_UNSIGNED_BYTE
+         org.lwjgl.opengl.GL11.glPixelStorei(3333, 4);
+         byte[] out = new byte[w * h];
+         b.get(out);
+         return out;
+      } finally {
+         org.lwjgl.system.MemoryUtil.memFree(b);
+      }
    }
 
    /** The cabinets' source box (fixtures_counters_01_16) as the game draws it, for the unit test. */

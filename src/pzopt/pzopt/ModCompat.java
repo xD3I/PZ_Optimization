@@ -64,6 +64,30 @@ public final class ModCompat {
 
    static final String ZB_PATCH = "Lme/zed_0xff/zombie_buddy/Patch;";
 
+   /**
+    * Keys that run the game's per-tile draw code on worker threads. A mod's hook in that code was written for the game
+    * thread alone (Floppy Fabrics 0.8.1 keeps the tile being drawn in static fields: two workers in it at once were a
+    * NullPointerException, and the mod switched itself off for the session, runs ff-perf / ff-compat 2026-12-23), so a
+    * patch there switches these off in every modCompat mode but off, whether the method carries an edit of ours or not.
+    */
+   static final String[] DRAW_THREAD_KEYS = {"tileRecordParallel", "bakeRecordParallel"};
+
+   /** The classes whose draw methods those workers run (scanned for patches also where we ship no override). */
+   static final Set<String> DRAW_CLASSES = Set.of("zombie/iso/fboRenderChunk/FBORenderCell", "zombie/iso/sprite/IsoSprite",
+         "zombie/iso/sprite/IsoSpriteInstance", "zombie/iso/IsoObject", "zombie/iso/IsoGridSquare", "zombie/iso/objects/IsoDoor",
+         "zombie/iso/objects/IsoWindow", "zombie/iso/objects/IsoWindowFrame", "zombie/iso/objects/IsoCurtain", "zombie/iso/objects/IsoThumpable",
+         "zombie/iso/objects/IsoLightSwitch", "zombie/iso/objects/IsoBarricade", "zombie/iso/weather/fx/WeatherFxMask",
+         "zombie/core/IndieGL", "zombie/core/SpriteRenderer", "zombie/core/textures/Texture", "zombie/core/textures/TextureDraw",
+         "zombie/core/skinnedmodel/model/IsoObjectModelDrawer");
+
+   private static final java.util.regex.Pattern DRAW_METHOD = java.util.regex.Pattern.compile(
+         "(?i)(render|draw|performRender|calculateObjectRenderLayer|startTile|startShader|endShader|getSpriteModel|gl[A-Z]|doWall|doFloor|doCutaway).*");
+
+   /** Whether a hook on this method would run on the tile recorders' worker threads (a class-only hit counts). */
+   static boolean drawPath(Hit h) {
+      return DRAW_CLASSES.contains(h.cls) && (h.method == null || DRAW_METHOD.matcher(h.method).matches());
+   }
+
    /** One place a mod touches a class we ship. */
    static final class Hit {
       final String source; // mod id, or the agent jar's file name
@@ -294,7 +318,11 @@ public final class ModCompat {
          Set<String> stockHits = new LinkedHashSet<>();
          Set<String> classOnly = new LinkedHashSet<>();
          Set<String> keys = new LinkedHashSet<>();
+         Set<String> drawHits = new LinkedHashSet<>();
          for (Hit h : e.getValue()) {
+            if (drawPath(h)) {
+               drawHits.add(h.where());
+            }
             Map<String, String[]> methods = edited.get(h.cls);
             if (h.method == null) {
                classOnly.add(h.where());
@@ -346,6 +374,21 @@ public final class ModCompat {
             verdict = "report only (modCompat=" + mode + "), would switch off " + String.join(",", keys);
             status = "report";
          }
+         if (!drawHits.isEmpty() && !rule.equals("ok") && !rule.startsWith("off:")) {
+            for (String k : DRAW_THREAD_KEYS) {
+               out.setProperty(k, "false");
+               reasons.merge(k, source + " hooks the tile drawing (" + String.join(", ", drawHits) + "), which must stay on the game thread", (a, b) -> a + "; " + b);
+            }
+            verdict += "; its hooks in the tile drawing need the game thread, switched off: " + String.join(",", DRAW_THREAD_KEYS);
+            if (!switching) {
+               status = "off";
+               keys.clear(); // the menu lists what is off, not what modCompat=auto would add
+            }
+            for (String k : DRAW_THREAD_KEYS) {
+               keys.add(k);
+            }
+            switching = true;
+         }
          verdicts.put(source, status + "\t" + (rule.equals("ok") ? "" : String.join(",", keys)));
          line.append(" -> ").append(verdict);
          report.add(line.toString());
@@ -388,6 +431,7 @@ public final class ModCompat {
             }
          }
       }
+      s.addAll(DRAW_CLASSES);
       return s;
    }
 

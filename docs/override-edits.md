@@ -11533,3 +11533,17 @@ beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribut
   (mean -7 %, two runs each, the off pair 7 % apart); p99 9.9 / 11.4 -> 11.0 / 12.7 ms, render thread 27 -> 36 % of a core (runs `fxc-*`).
 - **Fog coming and lifting** (`rel-fogcycle`, harness flag `fog_at`): poles fade in and come back, no holes. The lift's redraw: worst frame 11 ms;
   the first second of fog has one 42 ms frame (the same redraw runs at the lift without it, so probably the fog shaders' first use; not traced).
+
+## Baked bushes: leaves over the branches (2026-12-23, no key; part of `translucentTilesInChunkTexture`)
+
+- **Seen** in the mod compatibility runs, without any mod: with the default settings every bush showed its bare branches over its leaves.
+  Not new: the build before 088f2e05 does it too (`bu-prelate`).
+- **Cause**: a bush is one object, the branches (`f_bushes_1_3`, Translucent, no depth geometry) with the leaves attached (`f_bushes_1_67`,
+  three cylinders). Stock draws both per frame and the branches write no depth. Baked, they wrote the default depth, the front of the square,
+  and the leaves behind it failed the depth test.
+- **Edit** (`IsoSprite.renderCurrentAnim_FBORender`, `pzoptAttachedDepth`): the baked branches take a depth map of the leaves' own depth where
+  there is any and the default elsewhere, so the leaves win the tie (`pzopt.TileDepthFix.under`). The maps (45) are made once at load on
+  the render thread, 33 ms on the flip, because the game frees a map's pixels after the upload.
+- **Did not work**: drawing the branches without depth, as stock. A twig or fern over the next chunk's ground has no floor under it in its own
+  chunk's texture, and the composite put that ground over it.
+- **Runs** (flip, start 8147,11507): `bu-off` (stock path), `bu-def` (before), `bu-tl` (tiles per frame), `bu-fix3` (the fix).

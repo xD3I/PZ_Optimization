@@ -85,6 +85,25 @@ public class ModCompatTest {
       Properties report = new Properties();
       ModCompat.applyForTest(all, edited, new HashMap<>(), report, "report");
       Check.check(report.isEmpty(), "modCompat=report switches nothing: " + report);
+      // a hook in the tile drawing keeps that drawing on the game thread, in report mode too; a tested mod is left alone
+      List<ModCompat.Hit> draw = new ArrayList<>();
+      draw.add(new ModCompat.Hit("FloppyFabrics", "zombie/core/textures/Texture", "render", "ZombieBuddy @Patch"));
+      draw.add(new ModCompat.Hit("ZBBetterFPS", "zombie/core/IndieGL", "glAlphaFunc", "ZombieBuddy @Patch"));
+      for (String m : new String[] {"report", "auto"}) {
+         Properties d = new Properties();
+         ModCompat.applyForTest(draw, edited, policy, d, m);
+         Check.check("false".equals(d.getProperty("tileRecordParallel")) && "false".equals(d.getProperty("bakeRecordParallel")) && d.size() == 2,
+               "a tile draw hook switches the draw workers off (" + m + "): " + d);
+         Check.check(ModCompat.reason("tileRecordParallel").contains("FloppyFabrics") && !ModCompat.reason("tileRecordParallel").contains("ZBBetterFPS"),
+               "the reason names the mod: " + ModCompat.reason("tileRecordParallel"));
+      }
+      draw.remove(0);
+      Properties okDraw = new Properties();
+      ModCompat.applyForTest(draw, edited, policy, okDraw, "report");
+      Check.check(okDraw.isEmpty(), "a tested mod's draw hook switches nothing: " + okDraw);
+      Check.check(!ModCompat.drawPath(new ModCompat.Hit("m", "zombie/iso/objects/IsoWindow", "smashWindow", "x"))
+            && !ModCompat.drawPath(new ModCompat.Hit("m", "zombie/iso/IsoGridSquare", "haveBlood", "x")), "a hook outside the drawing is no draw hook");
+
       Properties rule = new Properties();
       policy.put("modA", "off:luaSkipEmpty");
       ModCompat.applyForTest(all, edited, policy, rule, "auto");
