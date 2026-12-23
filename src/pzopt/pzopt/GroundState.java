@@ -138,7 +138,15 @@ public final class GroundState {
 
       /** The dt the decay pass gets for {@code gameHours} of game time. */
       default float decayDt(double gameHours) {
-         return (float)(gameHours * 2.0 / Math.max(1, Config.GROUND_TRACKS_DAYS));
+         return (float)(gameHours * 2.0 / Config.GROUND_TRACKS_DAYS);
+      }
+
+      /**
+       * What the snowfall of {@link #WEATHER} is times for the decay pass: new snow covers tracks as fast as it falls, however
+       * long {@link #decayDt} makes them last.
+       */
+      default float snowfallScale() {
+         return Config.GROUND_TRACKS_DAYS / 2F;
       }
 
       /** Game hours between decay passes. */
@@ -157,7 +165,7 @@ public final class GroundState {
 
       /** A chunk on disk older than this (game hours) is dropped instead of loaded. */
       default double maxAgeHours() {
-         return 24.0 * 32.0;
+         return 24.0 * Math.max(32.0, 16.0 * Config.GROUND_TRACKS_DAYS); // (32 days at the default 2 and below)
       }
    }
 
@@ -946,11 +954,14 @@ public final class GroundState {
       return SOURCES.strengthPct / 100F;
    }
 
-   /** A wheel's line this frame: half width, depth (before the surface's sink), berm height, slip 0..1. */
+   /** The deepest a wheel cuts (squares): the look's view ray ends there. */
+   private static final float MAX_CUT = 0.32F;
+
+   /** A wheel's line this frame: half width, depth (before the surface's sink), berm height, slip 0..1; groundTracksVehiclesPct on top. */
    public static void wheel(double x0, double y0, double x1, double y1, float half, float depth, float berm, float slip) {
-      float s = strength();
+      float k = Config.GROUND_TRACKS_VEHICLES_PCT / 100F, s = strength() * k;
       double m = half + 0.3 * (1.0 + slip);
-      prim(x0, y0, x1, y1, half, depth * s, berm * s, slip, 1F, 0.1F, 1F, 0F, true, Math.min(x0, x1) - m, Math.min(y0, y1) - m, Math.max(x0, x1) + m,
+      prim(x0, y0, x1, y1, half, k > 1F ? Math.max(depth * strength(), Math.min(MAX_CUT, depth * s)) : depth * s, berm * s, slip, k, 0.1F, 1F, 0F, true, Math.min(x0, x1) - m, Math.min(y0, y1) - m, Math.max(x0, x1) + m,
          Math.max(y0, y1) + m);
    }
 
@@ -961,11 +972,11 @@ public final class GroundState {
       prim(x, y, fx, fy, len, wid, depth * s, berm * s, wear, 0.06F, heelToe, 1F, false, x - m, y - m, x + m, y + m);
    }
 
-   /** A drag mark: a shallow wide line. */
-   public static void drag(double x0, double y0, double x1, double y1, float half) {
-      float s = strength();
+   /** A drag mark: a shallow wide line, {@code amount} times as strong (1). */
+   public static void drag(double x0, double y0, double x1, double y1, float half, float amount) {
+      float s = strength() * amount;
       double m = half + 0.2;
-      prim(x0, y0, x1, y1, half, 0.012F * s, 0.004F * s, 0F, 2.5F, 0.08F, 0F, 2F, true, Math.min(x0, x1) - m, Math.min(y0, y1) - m, Math.max(x0, x1) + m,
+      prim(x0, y0, x1, y1, half, 0.012F * s, 0.004F * s, 0F, 2.5F * amount, 0.08F, 0F, 2F, true, Math.min(x0, x1) - m, Math.min(y0, y1) - m, Math.max(x0, x1) + m,
          Math.max(y0, y1) + m);
    }
 
@@ -1005,7 +1016,7 @@ public final class GroundState {
             }
             case GroundMovers.DRAG:
                if (src.feet) {
-                  drag(ev[o], ev[o + 1], ev[o + 2], ev[o + 3], 0.22F);
+                  drag(ev[o], ev[o + 1], ev[o + 2], ev[o + 3], 0.22F, Config.GROUND_TRACKS_FEET_PCT / 100F);
                }
                break;
             case GroundMovers.BODY:
@@ -1042,6 +1053,7 @@ public final class GroundState {
          walkerState = new float[n * 3];
       }
       double t = System.nanoTime() / 1e9;
+      float stride = GroundMovers.STRIDE_WALK * GroundMovers.strideScale();
       for (int i = 0; i < n; i++) {
          double r = 3.0 + (i % 20) * 0.9;
          double a = t * (1.2 / r) * 1.4 + i * 2.399963;
@@ -1054,7 +1066,7 @@ public final class GroundState {
             walkerState[o + 1] = y;
             continue;
          }
-         if (d2 < GroundMovers.STRIDE_WALK * GroundMovers.STRIDE_WALK) {
+         if (d2 < stride * stride) {
             continue;
          }
          float d = (float)Math.sqrt(d2), ux = dx / d, uy = dy / d;
@@ -1197,6 +1209,12 @@ public final class GroundState {
       return v < 0F ? 0F : v > 1F ? 1F : v;
    }
 
+   /** The decay pass's weather in frame f. */
+   private static void weatherFor(Frame f, Rules r) {
+      System.arraycopy(WEATHER, 0, f.weather, 0, 4);
+      f.weather[1] *= r.snowfallScale();
+   }
+
    private static double worldHours() {
       try {
          return zombie.GameTime.getInstance().getWorldAgeHours();
@@ -1253,7 +1271,7 @@ public final class GroundState {
       }
       float dt = r.decayDt(hours - lastDecayHours);
       lastDecayHours = hours;
-      System.arraycopy(WEATHER, 0, f.weather, 0, 4);
+      weatherFor(f, r);
       int before = f.nDecay;
       for (int cy = wcy; cy < wcy + SLOTS; cy++) {
          for (int cx = wcx; cx < wcx + SLOTS; cx++) {
@@ -2175,7 +2193,7 @@ public final class GroundState {
          slotFromLoad[s] = true;
          slotLoadedFrame[s] = frame;
          if (age > 0.0) {
-            System.arraycopy(WEATHER, 0, f.weather, 0, 4);
+            weatherFor(f, r);
             decayChunk(f, cx, cy, r.decayDt(age), nowMs);
          }
          chunksLoaded++;
