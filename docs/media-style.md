@@ -105,7 +105,7 @@ x 4/3 in logical pixels.
   tooltip to the right of the strip on hover.
 - Every surface is black (#000), dialogs and lists too; hairlines part the zones and a lighter fill only marks what is chosen or pointed at.
 - The main section: a navigation sidebar on its left (the games, then the page's sections), then a caption line, a two-tone big line (the build in BEFORE, the state word in
-  AFTER), the README headline numbers, a table in the list-card layout, button rows under caption heads, an activity log.
+  AFTER), the last played character with the map and the skills, tables in the list-card layout, button rows under caption heads, an activity log.
 - A sidebar on the right behind a row line: settings under caption heads, the primary action at its foot.
 - Controls: square buttons with a rule-coloured hairline ring (CAPTION on hover); the primary button is an AFTER block
   with near-black text (and, when launching through Steam, the Steam mark beside it); a switch (OFF | ON) and every

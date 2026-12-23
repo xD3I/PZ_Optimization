@@ -44,7 +44,7 @@ enum class Tone { PLAIN, GOOD, BAD, QUIET }
  * The launcher's state. Everything is read from the game folder (no game class is loaded: the revision and
  * the build number come out of the jar's class files). What is slow runs on workers and says in the log how it went.
  */
-class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = null, private val wake: () -> Unit) {
+class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = null, internal val wake: () -> Unit) {
     val os: String = System.getProperty("os.name").lowercase().let {
         when {
             it.contains("win") -> "windows"

@@ -10,11 +10,14 @@ passes the Workshop validator (`scripts/workshop.sh:22`): one jar + `pzopt-launc
 | `Gfx.kt` | one batched draw a frame: SDF rounded rects, hairline rings, glows, glyph quads (GLSL 1.50) |
 | `Fonts.kt` | stb_truetype atlas (rebuilt per monitor scale), text measure / draw, rotated text for the stripe |
 | `Ui.kt` | the README / Workshop card palette (monochrome: white = ours, grey = stock; `harness/efficiency-anim.py`), immediate-mode input and eased per-widget animation |
-| `Screen.kt` | the layout in the card template, three zones: the black strip (`PZ_Optimization` reading top to bottom; GitHub / Discord / Workshop icon links at its foot with tooltips), the main section (breadcrumbs and the tab row on top: HOME, VERSIONS, WORKTREES, MODS, SAVES, MOD CONFIGURATION, Ctrl+Tab steps; HOME holds the status caption + two-tone big line, the README headline numbers, the Optimizations table, FILES buttons, activity log with a secondary REPORT ISSUE button on its head line that opens the report dialog (two steps to try first with a "still happens" tick each, the files to attach with OPEN / SHOW: `pzopt/options.ini`, `mods/default.txt`, the newest save with < > to pick another and ZIP A COPY into `Zomboid/pzopt/reports/`, `console.txt`; a Markdown template for GitHub or Discord with the ticks, versions, mods and system filled in, COPY to the clipboard; OPEN DISCORD and the prefilled GitHub form); VERSIONS: the game folders found (Steam's `libraryfolders.vdf`, CHOOSE FOLDER… = tinyfd's folder picker from the game jar, USE switches), what is installed (commit from the game folder's `pzopt/build-info.properties`) and whether it fits, then every GitHub release newest first with its date, the game build / revision it was made for (the release body names one, its `pzopt-<revision>-classes.zip` files say every one it fits: `Release.fits`), fits or not, its first note sentence and an INSTALL column (a button on every release to switch versions; INSTALLED on the one in place; dim with a "made for X, this game is Y" tooltip and refused for another game revision, since BootRepair would remove it), the wheel scrolls, a clicked row's full notes below with ON GITHUB; SAVES: backup settings (back up before playing, keep N per save, the folder: `Zomboid/pzopt/backups/<mode>/<save>/<yyyyMMdd-HHmmss>.zip` or CHOOSE FOLDER…), every save last played first with its monochrome thumbnail, mode, size, mods, backup count and a BACK UP button, the selected save's picture and backups with RESTORE / SHOW / DELETE, a warning while a game process runs), the play sidebar on the right (Steam / Direct, the launcher's own options; PLAY at its foot with the Steam mark when launching through Steam); square, hairline rules |
+| `Screen.kt` | the layout in the card template, three zones: the black strip (`PZ_Optimization` reading top to bottom; GitHub / Discord / Workshop icon links at its foot with tooltips), the main section (breadcrumbs and the tab row on top: HOME, VERSIONS, WORKTREES, MODS, SAVES, MOD CONFIGURATION, Ctrl+Tab steps; HOME = the save played last, see "Home"; the play sidebar holds the activity log with a secondary REPORT ISSUE button on its head line that opens the report dialog (two steps to try first with a "still happens" tick each, the files to attach with OPEN / SHOW: `pzopt/options.ini`, `mods/default.txt`, the newest save with < > to pick another and ZIP A COPY into `Zomboid/pzopt/reports/`, `console.txt`; a Markdown template for GitHub or Discord with the ticks, versions, mods and system filled in, COPY to the clipboard; OPEN DISCORD and the prefilled GitHub form); VERSIONS: the game folders found (Steam's `libraryfolders.vdf`, CHOOSE FOLDER… = tinyfd's folder picker from the game jar, USE switches), what is installed (commit from the game folder's `pzopt/build-info.properties`) and whether it fits, then every GitHub release newest first with its date, the game build / revision it was made for (the release body names one, its `pzopt-<revision>-classes.zip` files say every one it fits: `Release.fits`), fits or not, its first note sentence and an INSTALL column (a button on every release to switch versions; INSTALLED on the one in place; dim with a "made for X, this game is Y" tooltip and refused for another game revision, since BootRepair would remove it), the wheel scrolls, a clicked row's full notes below with ON GITHUB; SAVES: backup settings (back up before playing, keep N per save, the folder: `Zomboid/pzopt/backups/<mode>/<save>/<yyyyMMdd-HHmmss>.zip` or CHOOSE FOLDER…), every save last played first with its monochrome thumbnail, mode, size, mods, backup count and a BACK UP button, the selected save's picture and backups with RESTORE / SHOW / DELETE, a warning while a game process runs), the play sidebar on the right (Steam / Direct, the launcher's own options; PLAY at its foot with the Steam mark when launching through Steam); square, hairline rules |
 | `ConfigPage.kt` | the MOD CONFIGURATION tab: draws the rows of the game's own PZ OPTIMIZATION screen; knows kinds of rows, no setting |
 | `Menu.kt` | asks the installed screen for them, on a worker: see "Mod configuration" |
 | `MenuHost.kt`, `menu.lua` | the process that runs the installed screen's Lua, and the stand-ins it runs with |
 | `Settings.kt` | the files that screen saves into (`pzopt/options.ini`, the presets, the export, the game's `options.ini`): replaced, never written through a link |
+| `HomePage.kt` | the HOME tab: see "Home" |
+| `SaveFile.kt` | who is played in a save and how they are: `players.db` through a small SQLite reader, `map_t.bin` |
+| `GameMap.kt` | the game's world map round a place as a grey picture, streets, towns, "1.2 km south of ..."; `Words`: names from the game's own files |
 | `Nav.kt` | the navigation sidebar of the pages: the games, then the page's sections: see "The look" |
 | `Installer.kt` | runs the project's own `install.sh` / `install.ps1` (in the jar) on the game in use: install a tag, uninstall |
 | `Worktrees.kt` | game worktrees, the engine (no drawing): see "Game worktrees" |
@@ -51,6 +54,21 @@ Ticks stay for picking many out of a list. What deletes or replaces something is
 under the pointer. **`Nav.kt` is the navigation sidebar** (200 px, a hairline at its right) of HOME, VERSIONS, MODS, SAVES and MOD CONFIGURATION: on top GAME, the main game and every
 worktree, then the page's own part (MODS: the list the switches change; MOD CONFIGURATION: the search, the screen's tabs, the categories and parts of the one shown, or the results).
 A click on a game is USE: it changes the game for the whole launcher, PLAY too. WORKTREES has no sidebar, it is that list. The pages have 516 px left at the smallest window (1240): check there.
+
+## Home (2026-12-24)
+
+The save played last in the chosen game: the character's name (DEAD beside it), job, time survived, kills, the game's date; the game's map with the
+character in the middle (wheel or + / - zooms, street and place names), the skills above 0, CONDITION, TRAITS. INSTALL / UPDATE shows on top only when something
+is to do; VERIFY FILES and UNINSTALL are in VERSIONS, the activity log and REPORT ISSUE in the play sidebar (every page).
+
+- The newest folder of `Saves/` whose name does not start with `pzopt-` (the test rig's copies). Read on a worker, again when `players.db` or `map_t.bin` change. Never written.
+- Of several local characters the living one counts, else the last to die; without one the hosted game's (`networkPlayers`). A save from someone else's server has none: the page says so.
+- `SaveFile.Reader` follows `IsoPlayer.load` field by field (it cannot skip: only item stacks carry their length). **Checked on versions 244 to 253 (42.23).** A game update
+  that adds a field breaks it: a version it cannot read, or numbers no character has, gives only the name and the place. Compare `IsoGameCharacter.load`, `BodyDamage.load`,
+  `Stats.load`, `HumanVisual.load` after a port; `PZ_SAVES=<Saves folder>` with `SaveTestKt` prints what is read from each save.
+- The page does not tell what the game hides: a zombie infection is read past and never shown.
+- A row is white from where the game first shows a moodle for it.
+- The map is `media/maps/Muldraugh, KY/worldmap*.xml.bin`; a map mod's place and Build 41 have no picture.
 
 ## Game worktrees (2026-12-10)
 
@@ -201,7 +219,7 @@ Every button acts. In screenshot mode (`Model.linksDry`) the ones that leave the
 - MOD CONFIGURATION can be read but not changed while the game runs (it writes its options at the end).
 - macOS: a start by Steam needs the launch option (VERSIONS copies it); Direct brings the agent itself.
 
-Tests: `launcher/test.sh` (`ActionsTest`: a stand-in game in a temporary folder; `LAUNCHER_NET=1` also installs the newest GitHub release into it and removes it).
+Tests: `launcher/test.sh` (`SaveTest`: a save written in the game's order, 4,000 damaged ones; `ActionsTest`: a stand-in game in a temporary folder; `LAUNCHER_NET=1` also installs the newest GitHub release into it and removes it).
 Never try INSTALL, RESTORE or presets on the shared main game: use `--game` / a temporary home.
 
 Open: no packaging (release zip, Workshop, installer entry), Windows never run (`.cmd`, `install.ps1` from here, starts), servers with Steam.

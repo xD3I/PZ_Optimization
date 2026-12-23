@@ -35,6 +35,8 @@ class Gfx {
     private var vbo = 0
     private var uView = 0
     private var uTex = 0
+    private var uMap = 0
+    private var mapTex = 0
     var atlasTex = 0
     var atlasW = 1
     var atlasH = 1
@@ -47,6 +49,9 @@ class Gfx {
         prog = program(VERT, FRAG)
         uView = glGetUniformLocation(prog, "uView")
         uTex = glGetUniformLocation(prog, "uTex")
+        uMap = glGetUniformLocation(prog, "uMap")
+        mapTex = glGenTextures()
+        picture(ByteArray(1), 1, 1)
         vao = glGenVertexArrays()
         glBindVertexArray(vao)
         vbo = glGenBuffers()
@@ -110,12 +115,37 @@ class Gfx {
         v(dx, dy, u0, v1, c, 0f, 0f, 0f, 0f, 0f, 1f, 0f)
     }
 
+    /** The one grey picture beside the atlas (the map of HOME): [w] x [h] luminance. Drawn by [image]. */
+    fun picture(px: ByteArray, w: Int, h: Int) {
+        flush()                                   // what was queued shows the picture before
+        val buf = MemoryUtil.memAlloc(w * h)
+        buf.put(px, 0, w * h).flip()
+        glActiveTexture(GL_TEXTURE1)
+        glBindTexture(GL_TEXTURE_2D, mapTex)
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, buf)
+        for ((k, v) in listOf(GL_TEXTURE_MIN_FILTER to GL_LINEAR, GL_TEXTURE_MAG_FILTER to GL_LINEAR, GL_TEXTURE_WRAP_S to GL_CLAMP_TO_EDGE, GL_TEXTURE_WRAP_T to GL_CLAMP_TO_EDGE)) glTexParameteri(GL_TEXTURE_2D, k, v)
+        glActiveTexture(GL_TEXTURE0)
+        MemoryUtil.memFree(buf)
+    }
+
+    fun image(x: Float, y: Float, w: Float, h: Float) {
+        ensure(6)
+        val x0 = snap(x); val y0 = snap(y)
+        fun c(px: Float, py: Float, u: Float, w: Float) = v(px, py, u, w, Theme.white, 0f, 0f, 0f, 0f, 0f, 4f, 0f)
+        c(x0, y0, 0f, 0f); c(x0 + w, y0, 1f, 0f); c(x0 + w, y0 + h, 1f, 1f)
+        c(x0, y0, 0f, 0f); c(x0 + w, y0 + h, 1f, 1f); c(x0, y0 + h, 0f, 1f)
+    }
+
     fun flush() {
         if (verts == 0) return
         data.flip()
         glUseProgram(prog)
         glUniform2f(uView, viewW, viewH)
         glUniform1i(uTex, 0)
+        glUniform1i(uMap, 1)
+        glActiveTexture(GL_TEXTURE1)
+        glBindTexture(GL_TEXTURE_2D, mapTex)
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(GL_TEXTURE_2D, atlasTex)
         glBindVertexArray(vao)
@@ -156,6 +186,7 @@ void main() {
 }"""
         private const val FRAG = """#version 150
 uniform sampler2D uTex;
+uniform sampler2D uMap;
 in vec2 vUv; in vec4 vCol; in vec2 vLocal; flat in vec2 vHalf; flat in vec3 vMisc;
 out vec4 frag;
 float box(vec2 p, vec2 b, float r) {
@@ -164,6 +195,7 @@ float box(vec2 p, vec2 b, float r) {
 }
 void main() {
     float kind = vMisc.y;
+    if (kind > 3.5) { frag = vec4(vec3(texture(uMap, vUv).r), vCol.a); return; }
     float a;
     if (kind > 0.5 && kind < 1.5) {
         a = pow(texture(uTex, vUv).r, 0.82);           // light text on black reads thin at linear coverage

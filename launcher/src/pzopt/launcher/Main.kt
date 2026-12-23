@@ -151,7 +151,7 @@ fun main(argv: Array<String>) {
             }
             if (f == lastClick + 6) ui.typed.append(type)
             if (f == lastClick + 10) while (model.verifying) Thread.sleep(20)   // let a clicked Verify finish
-            if (f > 90) while (model.menu.busy) Thread.sleep(5)
+            if (f > 90) while (model.menu.busy || screen.home.busy) Thread.sleep(5)
             render(fbW, fbH, scale, time, 1f / 60f); time += 1f / 60f
             if (f % 5 == 0) Thread.sleep(25)          // what workers read (mods, sizes) arrives
         }

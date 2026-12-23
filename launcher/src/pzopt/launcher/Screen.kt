@@ -15,6 +15,7 @@ class Screen(private val ui: Ui, private val model: Model) {
     private val worktrees = WorktreesPage(ui, model, this)
     private val mods = ModsPage(ui, model, this, worktrees)
     internal val nav = Nav(ui, model, this)
+    internal val home = HomePage(ui, model, this)
     private val config = ConfigPage(ui, model, this, worktrees)
 
     private val mono = Face("/fonts/MartianMono-sWdRg.ttf")
@@ -22,18 +23,16 @@ class Screen(private val ui: Ui, private val model: Model) {
     private val fStrip = Font(mono, 56f)
     private val fStripSmall = Font(mono, 44f)
     internal val fBig = Font(mono, 40f)
-    private val fHero = Font(mono, 60f)
-    private val fHeroUnit = Font(mono, 24f)
+    internal val fMid = Font(mono, 27f)
     private val fPlay = Font(mono, 38f)
     internal val fLine = Font(mono, 16f)
     internal val fName = Font(mono, 16f)
-    private val fVal = Font(mono, 17f)
     internal val fCap = Font(mono, 13.5f)
     internal val fDesc = Font(mono, 12f)
     internal val fButton = Font(mono, 14f)
     internal val fLog = Font(mono, 12.5f)
     private val fBtnWait = Font(mono, 24f)
-    val fonts = listOf(fStrip, fStripSmall, fBig, fHero, fHeroUnit, fPlay, fLine, fName, fVal, fCap, fDesc, fButton, fLog, fBtnWait)
+    val fonts = listOf(fStrip, fStripSmall, fBig, fMid, fPlay, fLine, fName, fCap, fDesc, fButton, fLog, fBtnWait)
 
     private val icGithub = Icon("github", 24f)
     private val icDiscord = Icon("discord", 24f)
@@ -57,16 +56,6 @@ class Screen(private val ui: Ui, private val model: Model) {
     internal fun show(i: Int) { tab = i }
     internal fun newWorktree() { if (model.worktrees.job == null) worktrees.openNew(null) }
 
-    private class Row(val name: String, val desc: String, val stock: String, val ours: String)
-
-    // The README's "Optimizations" card (harness/feature-list-card.py ROWS_OPT, desktop, 2026-10-06 runs).
-    private val rows = listOf(
-        Row("Thunderstorms", "rain drawn once, puddles on the GPU", "63", "447 fps"),
-        Row("Hordes on every core", "~2,000 zombies on 8 cores", "24", "86 fps"),
-        Row("Boot and load", "launch to walking in the world", "17.7", "7.8 s"),
-        Row("Zoom", "worst frame zooming out", "375", "25 ms"),
-    )
-
     fun draw(w: Float, h: Float, time: Float) {
         ui.modal = reportOpen || worktrees.open || mods.open || config.open
         now = time
@@ -79,12 +68,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         crumbs(x0, x1, 40f)
         tabs(x0, x1, 54f, 40f)
         if (tab == 0) {
-            val x = nav.draw("home", x0, 134f, h - 36f, nav.games())
-            header(x, x1, 134f)
-            hero(x, 246f, x1 - x, time)
-            table(x, 398f, x1 - x)
-            buttons(x, 632f, x1 - x)
-            activity(x, 728f, x1 - x)
+            home.page(nav.draw("home", x0, 134f, h - 36f, nav.games()), x1, 134f, h)
         } else if (tab == 1) {
             versionsPage(nav.draw("versions", x0, 134f, h - 36f, nav.games()), x1, 134f, h)
         } else if (tab == WORKTREES) {
@@ -259,7 +243,12 @@ class Screen(private val ui: Ui, private val model: Model) {
             else -> "${newest.commit} (${day(newest.published)}) is the newest release for this game."
         }
         for (line in wrap(fDesc, hint, w).take(2)) { t.draw(fDesc, line, x0, y, if (newest == null && rels.isNotEmpty()) Theme.caption else Theme.dim); y += 17f }
-        y += 26f
+        val pct = (100f * model.verifyDone / maxOf(1, model.verifyTotal)).toInt()
+        val prog = if (model.verifying) model.verifyDone.toFloat() / maxOf(1, model.verifyTotal) else 0f
+        if (model.verifying || model.installer.job != null) ui.animating = true
+        if (button("verify", x0, y - 4f, 130f, 28f, if (model.verifying) "$pct %" else "VERIFY FILES", prog, fCap, enabled = model.manifest != null)) model.verify()
+        if (confirm("uninstall", x0 + 138f, y - 4f, 130f, 28f, "UNINSTALL", fCap, "AGAIN: REMOVE", model.installer.job == null && model.manifest != null)) model.uninstall()
+        y += 56f
 
         // RELEASES: newest first; a row's click shows its notes below; the wheel scrolls
         val cDate = x0 + 120f; val cGame = x0 + 250f; val cFits = x0 + 340f; val cNotes = x0 + 400f
@@ -515,78 +504,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         }
     }
 
-    // --- header: a caption line, the big two-tone status, one sentence ----------------------------------------
-
-    private fun header(x0: Float, x1: Float, top: Float) {
-        val where = model.gameDir?.let { Model.home(it) } ?: "game not found"
-        t.draw(fCap, t.fit(fCap, "revision ${model.revision ?: "?"} · $where", x1 - x0), x0, top, Theme.caption)
-        val (lead, word, sentence) = when (model.state) {
-            "ready" -> Triple("${model.build}", "READY", "PZ_Optimization is installed for this game build.")
-            "stale" -> Triple("${model.build}", "UPDATE", "Installed for ${model.installedRevision}: update before playing.")
-            "other" -> Triple("${model.build}", "STOCK GAME", "PZ_Optimization is for Build 42: this version plays without it.")
-            "missing" -> Triple("${model.build}", "NOT INSTALLED", "This game folder runs the stock game.")
-            else -> Triple("", "GAME NOT FOUND", "Start the launcher from the game's folder or pass --game.")
-        }
-        val adv = if (lead.isEmpty()) 0f else t.draw(fBig, lead, x0, top + 54f, Theme.grey) + t.width(fBig, " ")
-        t.draw(fBig, word, x0 + adv, top + 54f, Theme.white)
-        t.draw(fLine, t.fit(fLine, sentence, x1 - x0), x0, top + 84f, Theme.white)
-    }
-
-    // --- the headline numbers and the optimizations table --------------------------------------------------
-
-    /** The README headline (00-headline-stock-enhanced): stock grey on the left, ours white on the right. */
-    private fun hero(x: Float, y: Float, w: Float, time: Float) {
-        val k = easeOut(((time - 0.2f) / 1.1f).coerceIn(0f, 1f))
-        if (k < 1f) ui.animating = true
-        t.draw(fCap, "STOCK", x, y + 14f, Theme.caption)
-        t.center(fCap, "120 km/h drive", x + w / 2f, y + 14f, Theme.dim)
-        t.right(fCap, "ENHANCED", x + w, y + 14f, Theme.caption)
-        val base = y + 82f
-        val stock = "${(156 * k).toInt()}"
-        val ours = "${(512 * k).toInt()}"
-        val unitW = t.width(fHeroUnit, " fps")
-        val adv = t.draw(fHero, stock, x, base, Theme.grey)
-        t.draw(fHeroUnit, " fps", x + adv, base, Theme.grey)
-        t.draw(fHero, ours, x + w - unitW - t.width(fHero, ours), base, Theme.white)
-        t.right(fHeroUnit, " fps", x + w, base, Theme.white)
-        t.draw(fHeroUnit, "p99 16.5 ms", x, base + 34f, Theme.grey)
-        t.right(fHeroUnit, "p99 5.8 ms", x + w, base + 34f, Theme.white)
-    }
-
-    private fun table(x: Float, y0: Float, w: Float) {
-        val colStock = x + w - 130f
-        val colOurs = x + w
-        var y = head(x, y0, w, "OPTIMIZATION", listOf(colStock to "STOCK", colOurs to "OURS"))
-        val rowH = 42f
-        for ((i, r) in rows.withIndex()) {
-            val cy = y + rowH / 2f
-            t.draw(fName, r.name, x, cy - 1f, Theme.white)
-            t.draw(fDesc, t.fit(fDesc, r.desc, colStock - x - 90f), x, cy + 15f, Theme.dim)
-            t.right(fVal, r.stock, colStock, cy + 6f, Theme.grey)
-            t.right(fVal, r.ours, colOurs, cy + 6f, Theme.white)
-            if (i < rows.size - 1) g.rect(x, y + rowH, w, 1f, Theme.rowLine)
-            y += rowH
-        }
-        t.draw(fDesc, t.fit(fDesc, "Ryzen 7 9800X3D, RTX 4090, 5120x2160, Linux, uncapped", w), x, y + 24f, Theme.dim)
-    }
-
-    // --- files and issue reports --------------------------------------------------------------------------
-
-    private fun buttons(x: Float, y0: Float, w: Float) {
-        val gap = 10f
-        val bw = (w - 2 * gap) / 3f
-        val y = head(x, y0, w, "FILES") + 12f
-        val newer = model.fitting?.takeIf { it !== model.installedRelease }
-        val job = model.installer.job
-        if (job != null) ui.animating = true
-        if (button("update", x, y, bw, 42f, if (job != null) "WORKING…" else if (model.manifest == null) "INSTALL" else if (newer == null && model.installedRelease != null) "UP TO DATE" else "UPDATE",
-                enabled = job == null && newer != null)) model.installRelease(newer!!)
-        val pct = (100f * model.verifyDone / maxOf(1, model.verifyTotal)).toInt()
-        val prog = if (model.verifying) model.verifyDone.toFloat() / maxOf(1, model.verifyTotal) else 0f
-        if (button("verify", x + bw + gap, y, bw, 42f, if (model.verifying) "$pct %" else "VERIFY", prog)) model.verify()
-        if (confirm("uninstall", x + 2 * (bw + gap), y, bw, 42f, "UNINSTALL", fButton, "REMOVE IT? AGAIN", job == null && model.manifest != null)) model.uninstall()
-        if (model.verifying) ui.animating = true
-    }
+    // --- controls ------------------------------------------------------------------------------------------
 
     private var sure: String? = null
     private var sureAt = 0f
@@ -651,23 +569,6 @@ class Screen(private val ui: Ui, private val model: Model) {
         return click
     }
 
-    // --- activity -------------------------------------------------------------------------------------------
-
-    private fun activity(x: Float, y: Float, w: Float) {
-        val top = head(x, y, w, "ACTIVITY")
-        // Secondary action on the head line: the bug form on GitHub, prefilled with this machine's versions.
-        if (secondary("report", x + w, y - fCap.cap / 2f, "REPORT ISSUE", icGithubSmall)) openReport()
-        val lines = model.lastLines(4)
-        for ((i, l) in lines.withIndex()) {
-            val ly = top + 26f + i * 21f
-            val newest = i == lines.size - 1
-            t.draw(fLog, l.time, x, ly, Theme.dim)
-            val mark = when (l.tone) { Tone.GOOD -> "ok "; Tone.BAD -> "!  "; else -> "" }
-            t.draw(fLog, t.fit(fLog, mark + l.text, w - 120f), x + 110f, ly,
-                if (newest || l.tone == Tone.GOOD || l.tone == Tone.BAD) Theme.white else Theme.grey)
-        }
-    }
-
     // --- the right sidebar: play settings, PLAY at the foot -----------------------------------------------
 
     private fun sidebar(sx: Float, h: Float) {
@@ -701,6 +602,7 @@ class Screen(private val ui: Ui, private val model: Model) {
 
         val ph = 96f
         val py = h - pad - ph
+        activity(x, y + 40f, w, py - (if (model.worktree != null) 96f else 50f))
         val status = when {
             model.state == "nogame" -> "game not found"
             model.zipping != null && model.zipPurpose == "backup" -> "backing up the save first"
@@ -719,6 +621,20 @@ class Screen(private val ui: Ui, private val model: Model) {
             worktreeLine(wt, x, py - 64f, w)
         }
         play(x, py, w, ph)
+    }
+
+    /** What the launcher did, the newest first; REPORT ISSUE opens the bug report with this machine's versions filled in. */
+    private fun activity(x: Float, y0: Float, w: Float, bottom: Float) {
+        var y = head(x, y0, w, "ACTIVITY") + 24f
+        if (secondary("report", x + w, y0 - fCap.cap / 2f, "REPORT ISSUE", icGithubSmall)) openReport()
+        for ((i, l) in model.lastLines(12).reversed().withIndex()) {
+            val mark = when (l.tone) { Tone.GOOD -> "ok "; Tone.BAD -> "!  "; else -> "" }
+            val text = wrap(fDesc, mark + l.text, w).let { if (it.size > 3) it.take(2) + t.fit(fDesc, it.drop(2).joinToString(" "), w) else it }
+            if (y + 17f * text.size > bottom) break
+            t.draw(fDesc, l.time, x, y, Theme.dim)
+            for (line in text) { y += 17f; t.draw(fDesc, line, x, y, if (i == 0 || l.tone == Tone.BAD) Theme.white else Theme.grey) }
+            y += 25f
+        }
     }
 
     /** Which worktree PLAY starts; a click opens the WORKTREES tab. */
