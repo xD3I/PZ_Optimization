@@ -60,7 +60,7 @@ import org.json.JSONObject;
  */
 public final class Updater {
    public static final String REPO_SLUG = "xD3I/PZ_Optimization";
-   static final String API = "https://api.github.com/repos/" + REPO_SLUG + "/releases?per_page=100"; // an old game build: its releases lie far behind the current ones (30 are about a week)
+   static final String API = "https://api.github.com/repos/" + REPO_SLUG + "/releases?per_page=30";
    static final String RELEASES_PAGE = "https://github.com/" + REPO_SLUG + "/releases";
    static final String WEB_LATEST = "https://github.com/" + REPO_SLUG + "/releases/latest";
    static final String MANIFEST = "pzopt-installed.txt";
