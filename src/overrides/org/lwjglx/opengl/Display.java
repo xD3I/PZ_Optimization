@@ -251,6 +251,21 @@ public class Display {
       capabilities = pzopt.GlCensus.capabilities(pzopt.CoreGl.capabilities(GL.createCapabilities())); // pzopt: macGlCore, the shim's function table on a core context; devGlCensus, counting entry points (dev)
       pzopt.GlContext.created(); // pzopt: glNoError / shaderParallelCompile, what the context really is
       pzopt.Hdr.windowCreated(Display.Window.handle); // pzopt: HDR output, tag the surface with an HDR image description
+      if (pzopt.Hdr.fallbackToX11()) { // pzopt: the Wayland HDR window got no FP16 back buffer: the game's own X11 SDR window
+         pzopt.Hdr.clearEglCurrent(); // pzopt: GLFW's Wayland make-current(NULL) fails on NVIDIA, so drop the EGL context directly
+         GL.setCapabilities(null); // pzopt
+         GLFW.glfwDestroyWindow(Display.Window.handle); // pzopt
+         Display.Window.handle = 0L; // pzopt
+         GLFW.glfwTerminate(); // pzopt
+         GLFW.glfwInitHint(GLFW.GLFW_PLATFORM, GLFW.GLFW_PLATFORM_X11); // pzopt
+         if (!GLFW.glfwInit()) { // pzopt
+            throw new IllegalStateException("Unable to initialize GLFW"); // pzopt
+         } // pzopt
+         Keyboard.create(); // pzopt: the Wayland window had no X11 keyboard
+         monitor = GLFW.glfwGetPrimaryMonitor(); // pzopt: the old handle died with glfwTerminate
+         create(); // pzopt: hints and window again; Hdr asks for no FP16 hints on X11 and windowCreated logs the SDR fallback
+         return; // pzopt
+      } // pzopt
       GLFW.glfwSwapInterval(0);
       GL11.glClearColor(0.0F, 0.0F, 0.0F, 1.0F);
       GL11.glClear(16640);

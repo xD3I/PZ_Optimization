@@ -11662,3 +11662,24 @@ A style whose vanilla `.x` has another CRC than the one the cards were made from
 in its light list, its fade is over and the native lit it at all, by the native's own values from before the darkness floor.
 `PixelLight` samples the outdoor ambient only from those (`voxelLightAmbientStrict`, default on). `docs/findings-voxel-lighting-2026-10-18.md`,
 last section.
+
+## HDR without an FP16 back buffer falls back to X11 SDR (2026-12-23, `hdr` / `hdrAuto`): `pzopt.Hdr`, `org.lwjglx.opengl.Display`
+
+- **Seen**: on Linux/Wayland with HDR enabled (`hdrAuto`), the game window appeared, menu audio played, but the screen stayed
+  black. `Hdr.windowCreated` logged `hdr: no FP16 back buffer (component type 0x8c17, red 8 bits)` and returned with HDR
+  inactive, leaving the 8-bit Wayland window up. Report: RTX 4060 Laptop, NVIDIA 595.112.07, 42.23.0 bda9fe80f6.
+- **Cause**: the Wayland probe found HDR (`HDR screen found, HDR on`), but the created EGL window got an 8-bit back buffer.
+  `Hdr.windowFailed` only handled `glfwCreateWindow` returning no window, not a created window whose back buffer is not FP16.
+- **Edit** (`Hdr.windowCreated`): when the back buffer is not FP16 and X11 can take over (not `zomboid.wayland=1`, X11
+  supported), set `windowFallback` and `fallbackPending`, then return.
+- **Edit** (`Display.create`): on `Hdr.fallbackToX11()`, release the current EGL context (`Hdr.clearEglCurrent`: try
+  `eglMakeCurrent(display, NO_SURFACE, NO_SURFACE, NO_CONTEXT)`; when that returns false, as on NVIDIA Wayland,
+  `eglReleaseThread()`), drop LWJGL's GL capabilities, destroy the Wayland window, terminate GLFW, initialise it on X11,
+  `Keyboard.create()`, re-read `monitor` and call `create()` again: an SDR X11 window, with `Hdr.windowCreated` logging
+  `hdr: SDR output: the Wayland HDR window has no FP16 back buffer; X11 SDR window instead (...)`.
+- **Why `eglReleaseThread`**: GLFW's `glfwMakeContextCurrent(0)` fails on NVIDIA Wayland with `EGL: Failed to clear current
+  context ...`; the leftover current EGL context then makes the X11 `GLXMakeCurrent` fail with `X Error: BadAccess`.
+- **Verified** on 42.23.0 bda9fe80f6, NVIDIA GeForce RTX 4060 Laptop GPU, NVIDIA 595.112.07, in the Steam environment
+  (`__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia`): normal launch unchanged; forced `hdr=true, hdrAuto=false`
+  on the SDR desktop reproduces the warning, logs the fallback and renders the menu on X11 (`GraphicsCard: NVIDIA GeForce
+  RTX 4060 Laptop GPU`); Wayland HDR with FP16 available (AMD Radeon 780M / Mesa) still takes the HDR path.
