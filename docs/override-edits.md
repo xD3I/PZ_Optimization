@@ -11655,3 +11655,10 @@ Every style is strips for everybody (players, zombies, mannequins, the dead) at 
 in the pack, whose byte is free now). Cost with 230 heads of strips on screen (400 zombies, zoom 1): +4 .. +12 +- 11 us a frame; 1,000 zombies at zoom 2.5: not measurable.
 
 A style whose vanilla `.x` has another CRC than the one the cards were made from (a mod's model, or a game update) keeps the game's mesh.
+
+## Voxel light: the outdoor ambient from squares in sight only (2026-12-23)
+
+`LightingJNI.JNILighting.pzoptOpenAmbient()` (new helper, no stock line changed): true when the square is in sight, has no lamp or torch
+in its light list, its fade is over and the native lit it at all, by the native's own values from before the darkness floor.
+`PixelLight` samples the outdoor ambient only from those (`voxelLightAmbientStrict`, default on). `docs/findings-voxel-lighting-2026-10-18.md`,
+last section.
