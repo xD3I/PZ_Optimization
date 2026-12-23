@@ -704,7 +704,7 @@ public final class Liquid {
 
    // ------------------------------------------------------------------------------------------------- the map round it
 
-   private static final int[] world = new int[LiquidGpu.CELLS * 2], light = new int[LiquidGpu.CELLS];
+   private static final int[] world = new int[LiquidGpu.CELLS * 3], light = new int[LiquidGpu.CELLS];
    private static float boxX0, boxY0, boxX1, boxY1; // where liquid may be, relative to the anchor
    private static boolean worldDirty, lightDirty;
    private static int row, lrow;
@@ -930,6 +930,11 @@ public final class Liquid {
             }
             if (world[i + LiquidGpu.CELLS] != fit) {
                world[i + LiquidGpu.CELLS] = fit;
+               worldDirty = true;
+            }
+            int land = s == null ? 0 : LiquidWaters.ground(s, x, y, l) & LiquidWaters.BITS | LiquidRivers.ground(s, x, y, l) & LiquidRivers.BITS;
+            if (world[i + 2 * LiquidGpu.CELLS] != land) {
+               world[i + 2 * LiquidGpu.CELLS] = land;
                worldDirty = true;
             }
    }
@@ -1404,7 +1409,7 @@ public final class Liquid {
 
       Frame() {
          this.q = new LiquidGpu.Params();
-         this.world = new int[LiquidGpu.CELLS * 2];
+         this.world = new int[LiquidGpu.CELLS * 3];
          this.light = new int[LiquidGpu.CELLS];
       }
 

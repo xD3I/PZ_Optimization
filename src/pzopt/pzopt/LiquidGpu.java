@@ -273,7 +273,7 @@ final class LiquidGpu {
          bP = buffer(parts * 16L);
          bV = buffer(parts * 16L);
          bX = buffer(parts * 16L);
-         bW = buffer(CELLS * 8L);
+         bW = buffer(CELLS * 12L); // the squares' words, their fits, their ground (LiquidGlsl.groundAt)
          bL = buffer(CELLS * 4L);
          bE = buffer(MAX_EVENTS * EVENT * 4L);
          bPT = buffer(CELLS * 16L * 4L);
@@ -352,7 +352,7 @@ final class LiquidGpu {
    }
 
    private static final FloatBuffer EV = BufferUtils.createFloatBuffer(MAX_EVENTS * EVENT);
-   private static final IntBuffer CELL = BufferUtils.createIntBuffer(CELLS * 2);
+   private static final IntBuffer CELL = BufferUtils.createIntBuffer(CELLS * 3);
 
    private static void put(int b, int[] a) {
       CELL.clear();
@@ -1643,7 +1643,7 @@ final class LiquidGpu {
       q.spacing = Math.max(0.004F, Config.LIQUID_SPACING_MM / 1000F);
       q.live = q.filmLive = true;
       q.dt = 1F / 60F;
-      q.world = new int[CELLS * 2];
+      q.world = new int[CELLS * 3];
       q.light = new int[CELLS];
       for (int i = 0; i < CELLS; i++) {
          q.world[i] = 128 | (i >> 12 == 0 ? 1 : 0);

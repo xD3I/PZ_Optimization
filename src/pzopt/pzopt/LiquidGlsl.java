@@ -70,6 +70,8 @@ final class LiquidGlsl {
       // broken, HOLE there is one
       const uint GLASS = 1024u, ALT = 2048u, HOLE = 4096u;
       uint fitAt(ivec2 c, int l) { ivec2 a = c + uAnchor.xy; return W[32768 + ((a.x & 63) | ((a.y & 63) << 6) | ((l & 7) << 12))]; }
+      // The square's ground (behind the fits): bits 0-11 pzopt.LiquidWaters (rivers, ponds, pools), 12-31 pzopt.LiquidRivers (where rain runs)
+      uint groundAt(ivec2 c, int l) { ivec2 a = c + uAnchor.xy; return W[65536 + ((a.x & 63) | ((a.y & 63) << 6) | ((l & 7) << 12))]; }
       // A fence: closed up to a height (OPENN with WALLN, the height in the second word's top bits), or to be flown through (OPENN alone)
       bool gapAt(ivec2 c, int l, float hz) { uint h = fitAt(c, l) >> 28; return h != 0u ? hz > float(h) / 15.0 * LEVEL : hz > 0.33 * LEVEL && hz < 0.86 * LEVEL; }
       bool fenceAt(ivec2 c, int l, uint m) { uint w = cellAt(c, l); return (w & m << 2) != 0u && ((w & m) == 0u || fitAt(c, l) >> 28 != 0u); }
