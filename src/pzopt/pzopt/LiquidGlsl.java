@@ -43,9 +43,18 @@ final class LiquidGlsl {
       }
       """;
 
+   /**
+    * The alpha of a skin's texel: each of the frame's 2 x 2 px in it is empty, drawn (x), or shows the floor through the tile's painted
+    * shadow or through nearly nothing (y: the game writes a depth there all the same, LiquidDrawGlsl draws the floor's blood once more).
+    * Three states of four px, base 3 (0 .. 80), and 128 where any is drawn.
+    */
+   static final String TEXEL = """
+      uvec2 texelPx(float a) { uint v = uint(a * 255.0 + 0.5) & 127u; uvec2 m = uvec2(0u); for (int k = 0; k < 4; k++) { uint d = v % 3u; v /= 3u; if (d == 1u) m.x |= 1u << uint(k); else if (d == 2u) m.y |= 1u << uint(k); } return m; }
+      float texelAlpha(uvec2 m) { uint v = 0u; for (int k = 3; k >= 0; k--) v = v * 3u + ((m.x >> uint(k) & 1u) != 0u ? 1u : (m.y >> uint(k) & 1u) != 0u ? 2u : 0u); return float((m.x != 0u ? 128u : 0u) + v) / 255.0; }
+      """;
+
    /** Buffers, the world cells and the collision every pass shares. */
-   static final String COMMON = """
-      #version 430
+   static final String COMMON = "#version 430\n" + TEXEL + """
       #define LEVEL 2.4494898
       layout(std430, binding = 0) buffer B0 { vec4 P[]; };  // position, seconds left (<= 0: dead)
       layout(std430, binding = 1) buffer B1 { vec4 V[]; };  // velocity, kind (0 blood, 1 water; + 2: does not take part in the solver)
@@ -61,11 +70,15 @@ final class LiquidGlsl {
       // broken, HOLE there is one
       const uint GLASS = 1024u, ALT = 2048u, HOLE = 4096u;
       uint fitAt(ivec2 c, int l) { ivec2 a = c + uAnchor.xy; return W[32768 + ((a.x & 63) | ((a.y & 63) << 6) | ((l & 7) << 12))]; }
-      bool gapAt(float hz) { return hz > 0.33 * LEVEL && hz < 0.86 * LEVEL; }
-      bool blockN(ivec2 c, int l, float hz) { uint w = cellAt(c, l); return (w & WALLN) != 0u && !((w & OPENN) != 0u && gapAt(hz)); }
-      bool blockW(ivec2 c, int l, float hz) { uint w = cellAt(c, l); return (w & WALLW) != 0u && !((w & OPENW) != 0u && gapAt(hz)); }
+      // A fence: closed up to a height (OPENN with WALLN, the height in the second word's top bits), or to be flown through (OPENN alone)
+      bool gapAt(ivec2 c, int l, float hz) { uint h = fitAt(c, l) >> 28; return h != 0u ? hz > float(h) / 15.0 * LEVEL : hz > 0.33 * LEVEL && hz < 0.86 * LEVEL; }
+      bool fenceAt(ivec2 c, int l, uint m) { uint w = cellAt(c, l); return (w & m << 2) != 0u && ((w & m) == 0u || fitAt(c, l) >> 28 != 0u); }
+      bool wires(ivec2 c, int l, uint m) { return (cellAt(c, l) & (m | m << 2)) == m << 2; }
+      bool blockN(ivec2 c, int l, float hz) { uint w = cellAt(c, l); return (w & WALLN) != 0u && !((w & OPENN) != 0u && gapAt(c, l, hz)); }
+      bool blockW(ivec2 c, int l, float hz) { uint w = cellAt(c, l); return (w & WALLW) != 0u && !((w & OPENW) != 0u && gapAt(c, l, hz)); }
       // Furniture: the surface the camera sees, from the game's own depth maps. A layer has 64 x 128 texels over the tile's frame
-      // (128 x 256 px); r: the depth (1 = the square's far corner, 0 its near one), gb the normal's x, y, a: there is something.
+      // (128 x 256 px); r: the depth (1 = the square's far corner, 0 its near one), gb the normal's x, y, a: over a half: there is something;
+      // and what its four px are (TEXEL).
       // Tile units: a = x - y, b = x + y - 6 h, w = x + y + 2 h (h in levels): the map gives w, so every texel is a place.
       layout(binding = 7) uniform sampler2DArray skins;
       int skinOf(uint w) { return int(w >> 16) & 1023; }
@@ -73,12 +86,15 @@ final class LiquidGlsl {
       int layerOf(uint w, uint f, int face) { return face < 5 ? skinOf(w) : ((f & ALT) != 0u) == (face > 6) ? int(f & 1023u) : 0; }
       bool box(uint w) { return (w & SOLID) != 0u && skinOf(w) == 0; }
       vec4 skinAt(ivec2 t, int k) { return t.x < 0 || t.y < 0 || t.x > 63 || t.y > 127 ? vec4(0.0) : texelFetch(skins, ivec3(t, k), 0); }
+      // of a texel cut out by a picture: how much of it is drawn (its four pixels, in the alpha)
+      float drawn(vec4 k) { return float(bitCount(texelPx(k.a).x)) * 0.25; }
       ivec2 skinTexel(vec3 f) { float h = f.z / LEVEL; return ivec2(floor(vec2(32.0 + 32.0 * (f.x - f.y), 96.0 + 16.0 * (f.x + f.y) - 96.0 * h))); }
       vec3 skinPos(ivec2 t, float r) { float a = (float(t.x) + 0.5 - 32.0) / 32.0, b = (float(t.y) + 0.5 - 96.0) / 16.0, w = 4.0 * (1.0 - r), s = (3.0 * w + b) * 0.25; return vec3((s + a) * 0.5, (s - a) * 0.5, (w - b) * 0.125 * LEVEL); }
       vec3 skinNormal(vec4 k) { vec2 n = k.gb * 2.0 - 1.0; return normalize(vec3(n, sqrt(max(0.0, 1.0 - dot(n, n))))); }
       float topOf(uint w) { return float((w >> 8) & 255u) / 255.0 * LEVEL; }
       bool solidAt(ivec2 c, int l, float hz) { uint w = cellAt(c, l); return box(w) && hz < topOf(w) - 0.03; }
       uint hashu(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
+      float chance(vec3 p) { return float(hashu(floatBitsToUint(p.x) ^ floatBitsToUint(p.y) * 31337u ^ floatBitsToUint(p.z) * 7919u) >> 8) / 16777216.0; }
       float rnd(inout uint s) { s = hashu(s + 0x9E3779B9u); return float(s >> 8) * (1.0 / 16777216.0); }
       // the cars near the blood, three vectors each: x, y (from the anchor), forward | half length, half width, ground, roof | bonnet, cabin from .. to
       uniform int uCarN; uniform vec4 uCar[18];
@@ -136,7 +152,7 @@ final class LiquidGlsl {
             // leaves catch a part, the rest flies on between them
             if (s == 0 && (cellAt(c, l) & PLANT) != 0u && float(hashu(floatBitsToUint(p0.x) ^ floatBitsToUint(p0.z) * 7919u) >> 8) / 16777216.0 > ((ft & BUSH) != 0u ? 0.65 : 0.4)) continue;
             vec3 o = vec3(vec2(c), float(l) * LEVEL), f1 = p - o, f0 = p0 - o; vec4 s1 = skinAt(skinTexel(f1), k);
-            if (s1.a > 0.5) {
+            if (s1.a > 0.5 && (s == 0 || drawn(s1) > chance(p0))) {
                float w1 = f1.x + f1.y + 2.0 * f1.z / LEVEL, w0 = f0.x + f0.y + 2.0 * f0.z / LEVEL, in_ = 4.0 * (1.0 - s1.r) - w1; vec4 s0 = skinAt(skinTexel(f0), k);
                if (in_ > 0.0 && in_ < 0.12 + 1.6 * abs(w1 - w0) + 0.6 * length(p - p0) && (s0.a < 0.5 || w0 > 4.0 * (1.0 - s0.r) - 0.05)) {
                   p += in_ * vec3(0.375, 0.375, 0.125 * LEVEL); vec3 n = skinNormal(s1); float vn = dot(v, n);
@@ -144,6 +160,15 @@ final class LiquidGlsl {
                   hit = 5 + s;
                }
             }
+         }
+         // a fence: on its picture, never on the air over or in it; from behind onto what is to be seen of the wires
+         if ((hit == 2 || hit == 3) && fenceAt(c, l, uint(hit) * 2u - 2u)) hit = skinAt(skinTexel(p - vec3(vec2(c), float(l) * LEVEL)), int(ft & 1023u)).a > 0.5 ? 6 : 0;
+         if (hit == 0 && p.y > p0.y && c1.y > c0.y && wires(cm + ivec2(0, 1), l, WALLN)) {
+            vec3 q = mix(p0, p, (float(c0.y + 1) - p0.y) / (p.y - p0.y)); ivec2 ci = cm + ivec2(0, 1);
+            if (drawn(skinAt(skinTexel(q - vec3(vec2(ci), float(l) * LEVEL)), int(fitAt(ci, l) & 1023u))) > chance(p0)) { p = vec3(q.x, q.y - 0.002, q.z); v *= 0.1; hit = 7; }
+         } else if (hit == 0 && p.x > p0.x && c1.x > c0.x && wires(c0 + ivec2(1, 0), l, WALLW)) {
+            vec3 q = mix(p0, p, (float(c0.x + 1) - p0.x) / (p.x - p0.x)); ivec2 ci = c0 + ivec2(1, 0);
+            if (drawn(skinAt(skinTexel(q - vec3(vec2(ci), float(l) * LEVEL)), int(fitAt(ci, l) & 1023u))) > chance(p0)) { p = vec3(q.x - 0.002, q.yz); v *= 0.1; hit = 7; }
          }
          // a pane from behind: what lands there is seen through it
          if (hit == 4) { ivec2 ci = ivec2(floor(p.xy)); if (((fitAt(ci + ivec2(0, 1), l) | fitAt(ci + ivec2(1, 0), l)) & GLASS) != 0u) hit = 7; }
@@ -153,14 +178,13 @@ final class LiquidGlsl {
       """;
 
    /** The skins (see COMMON): pass 0 an empty layer, 1 a tile's depth map into it (the nearest wins), 2 the normals. */
-   static final String SKIN = """
-      #version 430
+   static final String SKIN = "#version 430\n" + TEXEL + """
       #define LEVEL 2.4494898
       layout(local_size_x = 8, local_size_y = 8) in;
       layout(rgba8, binding = 0) uniform image2DArray skin;
       layout(binding = 0) uniform sampler2D src;
       layout(binding = 1) uniform sampler2D art;  // a plant's picture: its map may be no more than the tile's
-      uniform vec4 uArt; uniform vec4 uArtOff;    // as uSrc, uOff; z: there is one
+      uniform vec4 uArt; uniform vec4 uArtOff;    // as uSrc, uOff; z: there is one, w: the least alpha
       uniform int uPass; uniform int uLayer;
       uniform vec4 uSrc;   // the map's rectangle in its texture (px)
       uniform vec4 uOff;   // the frame px of the rectangle's corner, the tile's lift (px), -
@@ -169,15 +193,19 @@ final class LiquidGlsl {
          ivec2 t = ivec2(gl_GlobalInvocationID.xy); ivec3 o = ivec3(t, uLayer);
          if (uPass == 0) { imageStore(skin, o, vec4(0.0)); return; }
          if (uPass == 1) {
-            float d = 2.0;
+            float d = 2.0, ds = 2.0; uint own = 0u, thin = 0u;
             for (int k = 0; k < 4; k++) {
                vec2 q = vec2(t * 2 + ivec2(k & 1, k >> 1)) + vec2(0.0, uOff.z) - uOff.xy;
                if (q.x < 0.0 || q.y < 0.0 || q.x >= uSrc.z || q.y >= uSrc.w) continue;
-               if (uArtOff.z > 0.5) { vec2 m = q + uOff.xy - uArtOff.xy; if (m.x < 0.0 || m.y < 0.0 || m.x >= uArt.z || m.y >= uArt.w || texelFetch(art, ivec2(uArt.xy + m), 0).a < 0.4) continue; }
-               float v = texelFetch(src, ivec2(uSrc.xy + q), 0).r; if (v > 0.002) d = min(d, v);
+               if (uArtOff.z > 0.5) { vec2 m = q + uOff.xy - uArtOff.xy; if (m.x < 0.0 || m.y < 0.0 || m.x >= uArt.z || m.y >= uArt.w ) continue;
+                  vec4 c = texelFetch(art, ivec2(uArt.xy + m), 0); if (c.a < uArtOff.w || c.a < 0.6 && max(c.r, max(c.g, c.b)) < 0.15) {  // (dark and see-through: its shadow)
+                     if (c.a > 0.0) { float e = texelFetch(src, ivec2(uSrc.xy + q), 0).r; if (e > 0.002) { ds = min(ds, e); if (4.0 * (1.0 - e) > (float(t.y * 2 + (k >> 1)) - 191.5) / 32.0 + 0.035) thin |= 1u << uint(k); } } continue; } }  // (before the floor's blood)
+               float v = texelFetch(src, ivec2(uSrc.xy + q), 0).r; if (v > 0.002) { d = min(d, v); own |= 1u << uint(k); }
             }
-            vec4 had = imageLoad(skin, o); if (had.a > 0.5) d = min(d, had.r);
-            if (d < 1.5) imageStore(skin, o, vec4(d, 0.5, 0.5, 1.0));
+            if (uArtOff.z < 0.5 && own != 0u) own = 15u;
+            vec4 had = imageLoad(skin, o); uvec2 m = texelPx(had.a); if (m.x != 0u) d = min(d, had.r); else if (m.y != 0u) ds = min(ds, had.r);
+            if (m.x == 0u) m.y |= thin; m.x |= own; m.y &= ~m.x;
+            if (m.x + m.y != 0u) imageStore(skin, o, vec4(m.x != 0u ? d : ds, 0.5, 0.5, texelAlpha(m)));
             return;
          }
          vec4 c = at(t); if (c.a < 0.5) return;
@@ -194,7 +222,7 @@ final class LiquidGlsl {
          float sy = (3.0 * gy + 1.0 / 32.0) * 0.125; vec3 ty = vec3(sy, sy, (gy - 1.0 / 32.0) * 0.125 * LEVEL);
          vec3 nn = normalize(cross(tx, ty)); if (dot(nn, vec3(3.0, 3.0, LEVEL)) < 0.0) nn = -nn;
          if (nn.z > 0.93) nn = vec3(0.0, 0.0, 1.0); else if (nn.z < 0.25) nn = normalize(vec3(nn.xy, 0.0));  // (the maps have 8 bits: a level top must be level)
-         imageStore(skin, o, vec4(c.r, nn.xy * 0.5 + 0.5, 1.0));
+         imageStore(skin, o, vec4(c.r, nn.xy * 0.5 + 0.5, c.a));
       }
       """;
 

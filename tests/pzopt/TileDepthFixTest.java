@@ -11,9 +11,31 @@ import javax.imageio.ImageIO;
  * of every distinct texture stays short (it runs during the load).
  */
 public class TileDepthFixTest {
+   /** How far the shipped map puts a wall before its tile's edge (liquid blood is drawn just before that). */
+   private static float stand(File dir, String set, int i) throws Exception {
+      BufferedImage img = ImageIO.read(new File(dir, "DEPTH_" + set + ".png"));
+      float[] px = new float[128 * 256];
+      for (int k = 0; k < px.length; k++) {
+         int x = i % (img.getWidth() / 128) * 128 + k % 128, y = i / (img.getWidth() / 128) * 256 + k / 128, argb = img.getRGB(x, y);
+         px[k] = argb >>> 24 == 0 ? -1.0F : (img.getRaster().getNumBands() == 2 ? img.getRaster().getSample(x, y, 0) : argb & 0xFF) / 255.0F; // (getRGB bends a grey picture's values)
+      }
+      return TileDepthFix.stand(px, 128, 256);
+   }
+
    public static void main(String[] args) throws Exception {
       int w = 128, h = 256;
       float[] stock = TileDepthFix.stockPixels(w, h);
+      File maps = new File(System.getenv().getOrDefault("PZ_DIR", "/games/steamapps/common/ProjectZomboid/projectzomboid"), "media/depthmaps");
+      if (maps.isDirectory()) {
+         for (int i = 80; i <= 82; i++) {
+            Check.check(Math.abs(stand(maps, "carpentry_02", i) - 0.36F) < 0.05F, "a log wall stands 0.34 .. 0.40 before its edge");
+         }
+         Check.check(Math.abs(stand(maps, "fixtures_bathroom_01", 41) - 0.26F) < 0.02F, "a toilet's partition 0.26");
+         for (int i = 4; i <= 6; i++) {
+            Check.check(stand(maps, "preset_depthmaps_01", i) == 0.0F, "an ordinary wall not");
+         }
+         Check.check(stand(maps, "walls_logs", 5) == 0.0F && stand(maps, "walls_logs", 19) == 0.0F, "a cabin's wall not");
+      }
 
       File png = new File(System.getenv().getOrDefault("PZ_DIR", "/games/steamapps/common/ProjectZomboid/projectzomboid"), "media/depthmaps/DEPTH_fixtures_counters_01.png");
       if (png.isFile()) {

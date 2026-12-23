@@ -13,7 +13,9 @@ import zombie.iso.objects.IsoZombieGiblets;
  * Harness rig {@code liquid_rig=blood} (2026-12-22, liquidBlood): the same blows, through the game's own gore calls, once per
  * variant. The player stands {@code liquid_back} (3.2) squares in front of the nearest long north wall ({@code liquid_where=out}:
  * a house's outside, {@code in}: a room; {@code door} / {@code window}: the nearest one in a room's north wall. The door is hit shut, opened,
- * hit open and shut again; the window is hit from inside and outside, broken, and hit once more). Every {@code liquid_step} (12) s the next of {@code liquid_variants} is put on:
+ * hit open and shut again; the window is hit from inside and outside, broken, and hit once more; {@code fence}: a row of two
+ * squares of each of {@code liquid_fences} is put up on open ground, a sprite of north edges ({@code liquid_side=W}: west) or
+ * {@code door:<sprite>} for a gate; each is hit low, high, from behind and bled at). Every {@code liquid_step} (12) s the next of {@code liquid_variants} is put on:
  * {@code stock} or {@code solver:film:surface}, separated by commas; the blood of the last one is taken away. Blows at 0.5 s
  * (body, towards the wall), 2.5 s (head, along it), 5 s (three at once), 7 s (it bleeds out on the floor). Lines {@code harness:
  * liquid: ... epoch_ms=}; the GPU sections carry the variant's name (liquidSim.<variant>...).
@@ -144,8 +146,95 @@ final class LiquidRig {
       return best > 0;
    }
 
+   private static String[] fences;
+   private static boolean fenceW, cut;
+   private static final double cutAt = Double.parseDouble(HarnessFlags.get("liquid_cut", "0").trim());
+
+   /** liquid_where=fence: open ground for the row of fences and the blows on both sides of it, then the fences. */
+   private static boolean putFences(IsoPlayer p) {
+      fenceW = HarnessFlags.get("liquid_side", "N").trim().equals("W");
+      fences = HarnessFlags.get("liquid_fences", fenceW
+         ? "fencing_01_16,fencing_01_26,fencing_01_4,fencing_01_11,fencing_01_34,construction_01_0,fencing_01_58,walls_exterior_house_01_0"
+         : "fencing_01_17,fencing_01_25,fencing_01_5,fencing_01_8,fencing_01_33,construction_01_1,fencing_01_57,walls_exterior_house_01_1").trim().split("[, ]+");
+      int cx = p.getXi(), cy = p.getYi(), z = p.getZi(), n = fences.length * 2;
+      double best = 1e9;
+      for (int y = cy - 60; y <= cy + 60; y++) {
+         for (int x = cx - 60; x <= cx + 60; x++) {
+            double d = Math.hypot(x - cx, y - cy);
+            boolean ok = d < best;
+            for (int a = -1; ok && a <= n; a++) {
+               for (int b = -3; ok && b < 5; b++) {
+                  IsoGridSquare s = fenceW ? sq(x + b, y + a, z) : sq(x + a, y + b, z);
+                  ok = s != null && s.TreatAsSolidFloor() && s.has(IsoFlagType.exterior) && !s.isSolid() && !s.isSolidTrans() && s.getTree() == null && s.getObjects().size() <= 2 && !s.has(IsoFlagType.collideN) && !s.has(IsoFlagType.collideW);
+               }
+            }
+            if (ok) {
+               best = d;
+               wx = x;
+               wy = y;
+               wz = z;
+            }
+         }
+      }
+      Log.info("harness: liquid: fences at " + wx + "," + wy + " side " + (fenceW ? "W " : "N ") + String.join(" ", fences));
+      if (best == 1e9) {
+         return false;
+      }
+      for (int i = 0; i < n; i++) {
+         IsoGridSquare s = fenceW ? sq(wx, wy + i, wz) : sq(wx + i, wy, wz);
+         String f = fences[i / 2];
+         if (f.startsWith("thump:")) { // as a player builds it (ISBuildIsoEntity.setInfo)
+            zombie.iso.objects.IsoThumpable t = new zombie.iso.objects.IsoThumpable(p.getCell(), s, f.substring(6), !fenceW, null);
+            var q = t.getProperties();
+            t.setCanPassThrough(false);
+            t.setHoppable(q.has(IsoFlagType.HoppableN) || q.has(IsoFlagType.HoppableW) || q.has(IsoFlagType.TallHoppableN) || q.has(IsoFlagType.TallHoppableW));
+            s.AddSpecialObject(t);
+            s.RecalcAllWithNeighbours(true);
+         } else if (f.startsWith("door:")) {
+            s.AddSpecialObject(new zombie.iso.objects.IsoDoor(p.getCell(), s, f.substring(5), !fenceW));
+            s.RecalcAllWithNeighbours(true);
+         } else {
+            s.addTileObject(f);
+         }
+      }
+      AT = new double[fences.length * 4];
+      for (int i = 0; i < AT.length; i++) {
+         AT[i] = 0.5 + 3.5 * (i / fences.length) + 0.25 * (i % fences.length);
+      }
+      if (variants[0].contains(":away") || variants[0].contains(":one")) {
+         AT = new double[] {0.5, 1.0, 1.5, 2.0};
+      }
+      return true;
+   }
+
+   private static void fenceBlow(IsoCell cell, int n) {
+      if (AT.length == 4) { // what fences cost: variants ending in :away (the blood falls before them) and :one (on the first one)
+         boolean away = variants[phase].contains(":away");
+         across(cell, away ? fences.length : 1F, away ? 3.2F : 1.3F, 0.3F, away ? 1.5F : -1.5F, 4);
+         return;
+      }
+      float a = n % fences.length * 2 + 1F;
+      switch (n / fences.length) {
+         case 0 -> across(cell, a, 1.3F, 0.3F, -1.5F, 4);
+         case 1 -> across(cell, a, 1.4F, 0.75F, -1.3F, 4);
+         case 2 -> across(cell, a, -1.2F, 0.35F, 1.5F, 4);
+         default -> {
+            for (int i = 0; i < 4; i++) {
+               Liquid.bleed(fenceW ? wx + 0.35F : wx + a - 0.3F + 0.2F * i, fenceW ? wy + a - 0.3F + 0.2F * i : wy + 0.35F, wz, true);
+            }
+         }
+      }
+   }
+
+   private static void across(IsoCell cell, float along, float off, float z, float v, int n) {
+      gore(cell, fenceW ? wx + off : wx + along, fenceW ? wy + along : wy + off, z, fenceW ? v : 0F, fenceW ? 0F : v, n);
+   }
+
    private static boolean find(IsoPlayer p) {
       String where = HarnessFlags.get("liquid_where", "out").trim();
+      if (where.equals("fence")) {
+         return putFences(p);
+      }
       if (where.equals("door") || where.equals("window")) {
          return findFitting(p, where.equals("window"));
       }
@@ -203,13 +292,20 @@ final class LiquidRig {
       if (target instanceof zombie.iso.objects.IsoDoor d && d.isOpen()) {
          d.ToggleDoorSilent();
       }
+      if (keep()) {
+         count("before " + v);
+      }
       for (int y = -8; y <= 12; y++) {
-         for (int x = -10; x <= 14; x++) {
+         for (int x = -10; x <= 14 && !keep(); x++) {
             IsoGridSquare s = sq(wx + x, wy + y, wz);
             if (s != null) {
                s.removeBlood(false, false);
             }
          }
+      }
+      Config.LIQUID_BLOOD &= keep();
+      if (!keep()) {
+         walls(sq(wx + 3, wy + 1, wz), 4);
       }
       String[] k = v.split(":");
       Config.LIQUID_BLOOD = !k[0].equals("stock");
@@ -230,7 +326,9 @@ final class LiquidRig {
       }
       zombie.iso.weather.ClimateManager cm = zombie.iso.weather.ClimateManager.getInstance();
       Log.info(String.format(Locale.ROOT, "harness: liquid: wind %.0f km/h, intensity %.2f, angle %.2f, rain %.2f", cm.getWindspeedKph(), cm.getWindIntensity(), cm.getWindAngleIntensity(), cm.getPrecipitationIntensity()));
-      Liquid.restart("." + v.replace(':', '-'));
+      if (!keep()) {
+         Liquid.restart("." + v.replace(':', '-'));
+      }
       Log.info(String.format(Locale.ROOT, "harness: liquid: variant %s at %d,%d,%d epoch_ms=%d", v, wx, wy, wz, System.currentTimeMillis()));
    }
 
@@ -288,9 +386,10 @@ final class LiquidRig {
             variants = new String[0];
             return;
          }
-         p.teleportTo(wx + 2.0F, (float)(wy + back), wz);
-         p.setX(wx + 2.0F);
-         p.setY((float)(wy + back));
+         float px = fences == null ? wx + 2F : fenceW ? wx + 4.5F : wx + fences.length, py = fences == null ? (float)(wy + back) : fenceW ? wy + fences.length : wy + 4.5F;
+         p.teleportTo(px, py, wz);
+         p.setX(px);
+         p.setY(py);
          p.setDir(zombie.iso.IsoDirections.valueOf(HarnessFlags.get("liquid_face", "N").trim())); // SE: towards the camera
          startNs = nowNs + 2_500_000_000L; // the camera and the light arrive
          if (Boolean.parseBoolean(HarnessFlags.get("liquid_split", "false").trim())) {
@@ -298,6 +397,10 @@ final class LiquidRig {
          }
       }
       double t = (nowNs - startNs) / 1e9;
+      if (keep() && nowNs >= countNs) {
+         countNs = nowNs + 1_000_000_000L;
+         count("each second");
+      }
       int i = (int)Math.floor(t / step);
       if (t < 0 || i >= variants.length) {
          return;
@@ -317,7 +420,18 @@ final class LiquidRig {
                b.append(' ').append(Liquid.words(wx + x, wy + y, wz));
             }
          }
+         for (int k = 0; fences != null && k < fences.length * 2; k++) {
+            b.append(k == 0 ? " | fences: " : " ").append(fenceW ? Liquid.words(wx, wy + k, wz) : Liquid.words(wx + k, wy, wz));
+         }
          Log.info(b.toString());
+      }
+      if (cutAt > 0.0 && fences != null) { // liquid_cut=S: S seconds into a step the player walks behind the row for 5 s: the game cuts the tall ones away
+         boolean behind = at >= cutAt && at < cutAt + 5.0;
+         if (behind != cut) {
+            cut = behind;
+            p.teleportTo(fenceW ? wx + (behind ? -1.5F : 4.5F) : p.getX(), fenceW ? p.getY() : wy + (behind ? -1.5F : 4.5F), wz);
+            Log.info("harness: liquid: the player " + (behind ? "behind" : "before") + " the fences epoch_ms=" + System.currentTimeMillis());
+         }
       }
       while (next < AT.length && at >= AT[next]) {
          blow(next++);
@@ -325,9 +439,14 @@ final class LiquidRig {
    }
 
    private static void blow(int n) {
-      float x = wx + 2.1F, y = wy + 1.7F;
+      String[] shift = HarnessFlags.get("liquid_shift", "0,0").split(","); // the place of the blows, in squares from where they fall else
+      float x = wx + 2.1F + Float.parseFloat(shift[0].trim()), y = wy + 1.7F + Float.parseFloat(shift[1].trim());
       IsoCell cell = IsoWorld.instance.currentCell;
       Log.info("harness: liquid: blow " + n + " players " + IsoPlayer.numPlayers + " epoch_ms=" + System.currentTimeMillis());
+      if (fences != null) {
+         fenceBlow(cell, n);
+         return;
+      }
       String body = HarnessFlags.get("liquid_body", "").trim(); // animal | player: the blows fall on the nearest one (pzopt.LiquidBody)
       if (!body.isEmpty()) {
          zombie.characters.IsoPlayer p = zombie.characters.IsoPlayer.getInstance();
@@ -406,7 +525,56 @@ final class LiquidRig {
       }
    }
 
+   private static long countNs;
+   private static final java.util.Map<Object, Boolean> OLD = new java.util.IdentityHashMap<>(); // laid while the liquid was off
+
+   /** liquid_keep=true: nothing is wiped between the variants, and the game's splats round the scene are counted every second. */
+   private static boolean keep() {
+      return Boolean.parseBoolean(HarnessFlags.get("liquid_keep", "false").trim());
+   }
+
+   private static void count(String when) {
+      int[] n = new int[8]; // wall, held; floor, held; the old ones: wall, held; floor, held
+      java.util.Set<IsoChunk> chunks = new java.util.HashSet<>();
+      for (int y = -8; y <= 12; y++) {
+         for (int x = -10; x <= 14; x++) {
+            IsoGridSquare s = sq(wx + x, wy + y, wz);
+            for (int i = 0; s != null && i < s.getObjects().size(); i++) {
+               if (s.getObjects().get(i).wallBloodSplats != null) {
+                  s.getObjects().get(i).wallBloodSplats.forEach(b -> tally(b, n, 0));
+               }
+            }
+            if (s != null && chunks.add(s.getChunk())) {
+               for (int i = 0; i < s.getChunk().floorBloodSplats.size(); i++) {
+                  tally(s.getChunk().floorBloodSplats.get(i), n, 2);
+               }
+            }
+         }
+      }
+      Log.info(String.format(Locale.ROOT, "harness: liquid: splats %s: on %b, wall %d (%d held), floor %d (%d held); of %d laid with it off: wall %d (%d held), floor %d (%d held) epoch_ms=%d", when, Liquid.on(), n[0], n[1], n[2], n[3],
+         OLD.size(), n[4], n[5], n[6], n[7], System.currentTimeMillis()));
+   }
+
+   private static void tally(Object b, int[] n, int k) {
+      if (!Liquid.on()) {
+         OLD.put(b, Boolean.TRUE);
+      }
+      int h = Liquid.holds(b) ? 1 : 0, o = OLD.containsKey(b) ? 1 : 0;
+      n[k]++;
+      n[k + 1] += h;
+      n[k + 4] += o;
+      n[k + 5] += o * h;
+   }
+
+   /** liquid_walls=true: the game's own splats on the walls too, laid ahead of the wound as CombatManager does; some more from before the liquid. */
+   private static void walls(IsoGridSquare s, int n) {
+      for (int i = 0; s != null && i < n && Boolean.parseBoolean(HarnessFlags.get("liquid_walls", "false").trim()); i++) {
+         s.splatBlood(3, 0.3F);
+      }
+   }
+
    private static void gore(IsoCell cell, float x, float y, float z, float vx, float vy, int n) {
+      walls(sq((int)x, (int)y, wz), 3);
       for (int i = 0; i < n; i++) {
          new IsoZombieGiblets(IsoZombieGiblets.GibletType.A, cell, x, y, wz + z, vx, vy);
       }

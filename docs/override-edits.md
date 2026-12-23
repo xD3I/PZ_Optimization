@@ -311,6 +311,12 @@ objects, chunks by lighting counter, translucent squares). Every fix is marked
    screen, alternating on / off pairs): the per-frame pass draws 100 instead of 56
    Translucent tiles; 1113.7 / 1111.4 vs 1120.1 / 1108.5 fps, p99 2.1 ms on both
    sides, i.e. ~1.4 us a frame against a 9 us spread between two runs of the same side.
+   Since 2026-12-22 the bake draws these tiles after all else on their level (`pzoptMinusFloor` / `pzoptMinusFloorSE`, the bodies of
+   stock's `renderMinusFloor(chunk, square, list)` / `renderMinusFloorSE(square)`, put them on a list that the object pass draws at its
+   end), as stock's translucent pass comes after the finished world. In its square's turn such a tile wrote its depth for every texel
+   with any alpha before the next squares were drawn: the faint grime in the first pixel column of an electricity meter
+   (`industry_02_177`, Rosewood 8134,11462) lies on the next square's wall, whose pixels then failed the depth test: a dashed black
+   line a tile high. Runs `lw-base2` (line), `lw-notrans2` (key off) and `lw-stock2` (none), `lw-fix1` (none).
 5. **Dev counters** (only with `instrument=true`): `renderTranslucent(IsoObject)`
    and `renderTranslucent(IsoGridSquare)` count what the per-frame pass draws
    by kind (window, door, tree, Translucent-flagged tile with a per-tileset
@@ -5597,6 +5603,9 @@ its sprite's alpha mask leaves empty. `tileDepthCeiling` (measured, off): the ge
   Measured: no visible change on the canopies; kept off.
 - New method `pzoptFilled`: clears the empty flag of a texture filled in memory, which stock only clears when a PNG loads or
   when the render thread uploads, so a fitted texture is used from the frame it is swapped in.
+- `load` (liquid blood): each map's distance from its tile's wall edge is read while its pixels are there (`pzopt.TileDepthFix.stand`,
+  ~3 us a map on the loader threads) into the new field `pzoptStand`, so that blood on a wall that stands out (log walls, a toilet's
+  partitions) is drawn before it and not behind.
 
 ### zombie.tileDepth.TileDepthTextures
 
@@ -11486,6 +11495,10 @@ beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribut
 - `IsoGameCharacter.splatBloodFloorBig`: one call to `pzopt.Liquid.bleed(...)` (a slow leak where the character stands or lies).
 - `IsoChunk.addBloodSplat`: the chunk texture is not marked for a re-bake for a splat the liquid shows (`Liquid.hold(this, b)`); the
   splat is stored in the chunk as in stock (it is saved, and drawn again when the liquid there is gone).
+- `IsoGridSquare.DoSplat` and `IsoObject.renderAttachedAndOverlaySprites...` (2026-12-22): the same for the game's splats on walls. DoSplat
+  asks `Liquid.holdWall(wall, splat, north)`: true, no re-bake and the splat is left out of the draw (`Liquid.holds`). The game lays wall
+  splats before the wound, so whether the liquid is there and its map knows that wall is decided at the next `Liquid.frameStart`; if
+  not, the level is marked and the splat drawn. The list, its saving and its cleaning are the stock ones.
 - `FBORenderCell`: `Liquid.frameStart` at the top of the cell's render (the physics), `queueFilm` after the puddles (blood on surfaces,
   ground water), `queueParticles` after what stands in the world (blood and rain in the air); the two floor-splat loops skip the
   splats of `Liquid.holds(b)`; the two puddle passes return early while the simulated water is drawn (`Liquid.replacesPuddles()`).

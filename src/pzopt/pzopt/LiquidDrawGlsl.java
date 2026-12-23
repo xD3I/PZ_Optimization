@@ -88,10 +88,12 @@ final class LiquidDrawGlsl {
                else { uint r = PG[n].m[k == 2 ? 1 : 0] >> uint(k == 2 ? 24 : 0) & 255u; if (r != 0u) { cols |= r; rows |= k == 2 ? 1u : 128u; } } }
             if (cols == 0u) return;
             if ((w & 67108864u) == 0u || face < 3 || face > 4) { vec2 a0 = vec2(findLSB(cols), findLSB(rows)) * 8.0 - 2.0, a1 = vec2(findMSB(cols), findMSB(rows)) * 8.0 + 10.0; c = clamp(mix(a0, a1, c) / 64.0, 0.0, 1.0); vUv = c; }
+            // the tiles paint a wall's foot 3 (west) or 4.5 (north) of a level's 192 px below its edge, over the floor and its blood: what the last row holds goes down there with it
+            if (!FLAT(face) && !SKIN(face) && c.y == 1.0 && (w & 1u) != 0u) { c.y += face == 1 ? 0.0234 : 0.0156; vUv.y = c.y; }
          }
          if (SKIN(face)) {
             int k = int(w >> 16) & 1023; if (face > 4) { uint ft = W[32768u + k0_]; k = ((ft & 2048u) != 0u) == (face > 6) ? int(ft & 1023u) : 0; vA = float(LGv[k0_] >> 24 & 31u) / 31.0; }
-            if (k == 0 || (face > 4) != (uLook.w > 0.5 && uLook.w < 1.5) || face < 5 && (uLook.z < 0.5 || uLook.z > 1.5)) return;  // (2: the scene is there, the furniture has its own pass)
+            if (k == 0 || (face > 4) != (uLook.w > 0.5 && abs(uLook.w - 2.0) > 0.5) || face < 5 && (uLook.z < 0.5 || uLook.z > 1.5)) return;  // (2: the scene is there, the furniture has its own pass)
             if (face < 5 && (w & 67108864u) != 0u) {  // it moves in the wind: a little wider than its tile
                uint ft = W[32768u + k0_]; vPl = vec4(float(ft >> 13 & 31u) / 31.0, float(ft >> 18 & 15u) / 16.0, float(ft >> 22 & 1u), float(ft >> 23 & 31u) * 8.0);
                vPw = vec2(float((a.x - a.y) & 255), float((a.x + a.y - 6 * l) & 255)); c.x = c.x * 1.25 - 0.125; vUv = c;
@@ -99,15 +101,17 @@ final class LiquidDrawGlsl {
             float a_ = c.x * 2.0 - 1.0, b_ = (c.y * 64.0 + (LOWER(face) ? 64.0 : 0.0) - 96.0) / 16.0; vF = ivec4(face, l, (w & 64u) != 0u ? 1 : 0, k); vW = vec2(q) + 0.5; vC = float(q.x + q.y) + uOrg.x + uOrg.y + 2.0 * (float(l) + uOrgZ);
             p = vec3(float(q.x) + (b_ + a_) * 0.5, float(q.y) + (b_ - a_) * 0.5, z); gl_Position = clip(toPx(p), toDepth(vec3(vec2(q), z), 4.3)); return;  // (before all of the tile: the fragment finds the surface itself)
          }
-         if (uLook.w > 0.5) return;
+         // the floor under a tile's painted shadow: the shadow is in the scene's depth, before the floor's blood (the fragment finds it in the skin)
+         int sh = FLAT(face) && uLook.w > 1.5 && (w & 67108864u) == 0u ? int(w >> 16) & 1023 : 0; if (uLook.w > 0.5 && sh == 0) return;
+         vC = float(q.x + q.y) + uOrg.x + uOrg.y + 2.0 * (float(l) + uOrgZ);
          if (FLAT(face)) p = vec3(vec2(q) + c, z);
          else { z += (1.0 - c.y) * LEVEL; p = face == 1 ? vec3(float(q.x) + c.x, float(q.y), z) : vec3(float(q.x), float(q.y) + c.x, z); if ((w & (face == 1 ? 2u : 4u)) == 0u || (LGv[k0_] >> 24 & (face == 1 ? 32u : 64u)) != 0u) return; }
-         vF = ivec4(face, l, ((w & 64u) != 0u ? 1 : 0) | (FLAT(face) && (w & 134217728u) != 0u ? 2 : 0) | (FLAT(face) && (w & 268435456u) != 0u ? 4 : 0), !FLAT(face) && (W[32768u + k0_] & 4096u) != 0u ? 1 : 0); vW = p.xy + (FLAT(face) ? vec2(0.0) : face == 1 ? vec2(0.0, 0.3) : vec2(0.3, 0.0));
-         gl_Position = clip(toPx(p), toDepth(p, FLAT(face) ? 0.035 : 0.25));  // (the depth maps put a wall's face 0.16 before its edge)
+         vF = ivec4(face, l, ((w & 64u) != 0u ? 1 : 0) | (FLAT(face) && (w & 134217728u) != 0u ? 2 : 0) | (FLAT(face) && (w & 268435456u) != 0u ? 4 : 0), FLAT(face) ? sh : (W[32768u + k0_] & 4096u) != 0u ? 1 : 0); vW = p.xy + (FLAT(face) ? vec2(0.0) : face == 1 ? vec2(0.0, 0.3) : vec2(0.3, 0.0));
+         gl_Position = clip(toPx(p), toDepth(p, FLAT(face) ? 0.035 : (w & 1073741824u) != 0u ? (w & 2147483648u) != 0u ? 0.52 : 0.37 : (w & 2147483648u) != 0u ? 0.33 : 0.25));  // (the depth maps put a wall's face 0.16 before its edge, and what hangs on it up to 0.17 before that)
       }
       """;
 
-   static final String FILM_F = "#version 430\n" + VIEW + LiquidFilmGlsl.PAGES + LIGHT + SHADE + """
+   static final String FILM_F = "#version 430\n" + VIEW + LiquidGlsl.TEXEL + LiquidFilmGlsl.PAGES + LIGHT + SHADE + """
       layout(binding = 0) uniform sampler2D film;
       layout(binding = 1) uniform sampler2D scene;
       layout(binding = 7) uniform sampler2DArray skins;
@@ -147,7 +151,17 @@ final class LiquidDrawGlsl {
          // quadratic B-spline over 3 x 3 texels: a smooth surface and its slope
          vec2 x = vUv * float(T);
          if (vPl.w > 0.0) { if (vPl.x > 0.0 && uSwWind.x > 0.0) x = unsway(x); if (x.x < 0.0 || x.x >= float(T)) discard; }
+         #ifdef FIT
+         if (SKIN(vF.x)) { ivec2 u = ivec2(fract(x) * 2.0); if ((texelPx(texelFetch(skins, ivec3(clamp(ivec2(x) + ivec2(0, LOWER(vF.x) ? 64 : 0), ivec2(0), ivec2(63, 127)), vF.w), 0).a).x >> uint(u.x + 2 * u.y) & 1u) == 0u) discard; }  // not on its picture (a wire is thinner than a texel)
+         #endif
          ivec2 b = ivec2(floor(x)); vec2 f = x - vec2(b) - 0.5;
+         #ifdef FIT
+         if (FLAT(vF.x)) {  // through a tile's painted shadow, where its map lies before the floor's blood; as deep as the map, so what stands before it hides it still
+            ivec2 p = ivec2(floor(vec2(64.0 + 64.0 * (vUv.x - vUv.y), 192.0 + 32.0 * (vUv.x + vUv.y)))); vec4 k = texelFetch(skins, ivec3(p >> 1, vF.w), 0); 
+            if ((texelPx(k.a).y >> uint((p.x & 1) | (p.y & 1) << 1) & 1u) == 0u) discard;
+            gl_FragDepth = (vC + 4.0 * (1.0 - k.r) + 0.05 - uMapB.y) / uMapB.x;
+         }
+         #endif
          vec2 w0 = 0.5 * (0.5 - f) * (0.5 - f), w1 = 0.75 - f * f, w2 = 0.5 * (0.5 + f) * (0.5 + f), d0 = f - 0.5, d1 = -2.0 * f, d2 = f + 0.5;
          vec4 s = vec4(0.0); vec2 g = vec2(0.0); bool in_ = all(greaterThan(b, ivec2(0))) && all(lessThan(b, ivec2(T - 1)));
          if (in_ && !(held(b - 1) || held(b + 1) || held(b + ivec2(-1, 1)) || held(b + ivec2(1, -1)))) discard;  // none of the blocks it reads holds anything
@@ -225,7 +239,8 @@ final class LiquidDrawGlsl {
          float thin_ = rp / sqrt(1.0 + len / (rp * 2.6)); thin_ = max(thin_, min(rp, uDraw.z));
          vec2 dir = len > 0.01 ? d / len : vec2(1.0, 0.0), nor = vec2(-dir.y, dir.x);
          vec2 m = (a + b) * 0.5, h = vec2(len * 0.5 + thin_ + 1.0, thin_ + 1.0);
-         vQ = c * h; vA = vec4(len * 0.5, thin_, mod(v.w, 2.0), fade); vL = li; vS = vec3(dir, r * 1000.0);
+         vQ = c * h; vA = vec4(len * 0.5, thin_, mod(v.w, 2.0), fade); vL = li;
+         vS = vec3(dir, r * 1000.0 * thin_ / rp * min(1.0, 1.3333 * rp * rp * rp / (thin_ * thin_ * (len + 1.3333 * thin_))));  // as deep as its water fills the streak
          gl_Position = clip(m + dir * vQ.x + nor * vQ.y, toDepth(p.xyz, 0.03 + r * 2.0));
       }
       """;
@@ -252,7 +267,7 @@ final class LiquidDrawGlsl {
          vec3 n = normalize(RD * s.x + UD * s.y + VD * (z + 0.05)); float mm = 2.0 * z * vS.z;
          vec3 g = gloss(n, vL.rgb, 1.0, 0.22);
          vec3 T_, c;
-         if (vA.z < 0.5) { T_ = bloodT(mm * 0.35); c = vL.rgb * vec3(0.34, 0.014, 0.011) * (0.7 + 0.5 * n.z) * (1.0 - T_.g) + g * 0.8; }
+         if (vA.z < 0.5) { T_ = bloodT(mm * 0.13); c = vL.rgb * vec3(0.34, 0.014, 0.011) * (0.7 + 0.5 * n.z) * (1.0 + 0.3 * T_.r) * (1.0 - T_.g) + g * 0.8; }
          else { T_ = vec3(0.90, 0.92, 0.93); float rim = 1.0 - z; c = vL.rgb * vec3(0.55, 0.62, 0.66) * (0.10 + 0.32 * rim * rim) + g * 1.3; }
          oC = vec4(c * cov, 0.0); oT = vec4(mix(vec3(1.0), T_, cov), 1.0);
       }
@@ -264,7 +279,7 @@ final class LiquidDrawGlsl {
       uniform vec4 uRect;   // the target's place in the window px, its size
       layout(std430, binding = 11) readonly buffer B11 { vec4 AN[]; };  // aniso: middle, xx | yy, zz, xy, xz ... two a particle
       layout(std430, binding = 12) buffer B12 { uint TM[]; }; uniform ivec4 uTile;  // tiles a row, rows, this frame's stamp (0: none)
-      out vec2 vQ; flat out vec4 vA; flat out vec2 vE;
+      out vec2 vQ; flat out vec4 vA; flat out vec2 vE; flat out float vT_;  // how much of its thickness counts as blood: a drop on its own is drawn wider than its liquid (0.62 of the spacing), and as long as its way
       void touch(vec2 px, vec2 h) {  // the target's tiles this drop covers
          if (gl_VertexID != 0 || uTile.z == 0) return; vec2 c = (px - uRect.xy) / uDraw.z; h = h / uDraw.z + 1.0;
          ivec2 a = max(ivec2(floor((c - h) / 16.0)), ivec2(0)), b = min(min(ivec2(floor((c + h) / 16.0)), uTile.xy - 1), a + 11);
@@ -272,7 +287,7 @@ final class LiquidDrawGlsl {
       }
       void main() {
          int i = gl_InstanceID; vec4 p = P[i], v = V[i]; vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
-         gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vQ = c; vA = vec4(0.0); vE = vec2(0.0);
+         gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vQ = c; vA = vec4(0.0); vE = vec2(0.0); vT_ = 1.0;
          if (p.w <= 0.0 || v.w > 1.5) return;
          vec4 x = X[i]; float crowd = x.y > 0.0 ? 1.0 : smoothstep(0.12, 0.65, x.w);  // a drop on its own is small, in the liquid they join
          float r = uDraw.x * mix(uDraw.y > 0.5 ? 0.8 : 0.5, 1.0, crowd) * (0.8 + 0.4 * x.z), k = 1.4142136 / abs(uMapA.x);
@@ -280,7 +295,7 @@ final class LiquidDrawGlsl {
             // the neighbours' spread as an ellipsoid (Yu and Turk 2013), its outline and front seen along the view
             vec4 m = AN[i * 2], s = AN[i * 2 + 1]; float yz = s.w, xx = m.w; mat3 C = mat3(xx, s.z, 0.0, s.z, s.x, 0.0, 0.0, 0.0, s.y); { vec2 o = unpackHalf2x16(floatBitsToUint(yz)); C[0][2] = C[2][0] = o.x; C[1][2] = C[2][1] = o.y; }
             vec2 o0 = toPx(m.xyz); vec3 rx, ry; { vec2 e = toPx(m.xyz + vec3(1.0, 0.0, 0.0)) - o0, f = toPx(m.xyz + vec3(0.0, 1.0, 0.0)) - o0, g = toPx(m.xyz + vec3(0.0, 0.0, 1.0)) - o0; rx = vec3(e.x, f.x, g.x); ry = vec3(e.y, f.y, g.y); }
-            { vec3 tr_ = v.xyz * uOrg.w / uDraw.x; C += outerProduct(tr_, tr_) * mix(1.2, 0.35, crowd); }
+            { vec3 tr_ = v.xyz * uOrg.w / uDraw.x; C += outerProduct(tr_, tr_) * mix(1.2, 0.35, crowd); vT_ = mix(max(0.19 / sqrt(1.0 + 1.2 * dot(tr_, tr_)), 0.06), 0.07, crowd); }
             vec3 cx = C * rx, cy = C * ry, cd = C * VD; float A = dot(rx, cx), B = dot(rx, cy), D = dot(ry, cy), dd = dot(VD, cd); vec2 bd = vec2(dot(rx, cd), dot(ry, cd));
             float tr = 0.5 * (A + D), di = sqrt(max(0.25 * (A - D) * (A - D) + B * B, 1e-12)), l1 = max(tr + di, 1e-6), l2 = max(tr - di, 1e-6);
             vec2 e1 = abs(B) > 1e-6 ? normalize(vec2(l1 - D, B)) : A >= D ? vec2(1.0, 0.0) : vec2(0.0, 1.0), e2 = vec2(-e1.y, e1.x); float R = uDraw.x * mix(0.8, 1.45, crowd), s1 = sqrt(l1), s2 = sqrt(l2);
@@ -300,13 +315,13 @@ final class LiquidDrawGlsl {
    static final String SPLAT_F = """
       #version 430
       uniform vec4 uDraw;
-      in vec2 vQ; flat in vec4 vA; flat in vec2 vE;
+      in vec2 vQ; flat in vec4 vA; flat in vec2 vE; flat in float vT_;
       layout(location = 0) out vec4 oD; layout(location = 1) out vec4 oT;
       void main() {
          float q = dot(vQ, vQ); if (q >= 1.0) discard;
          if (uDraw.y > 0.5) { float w = (1.0 - q) * (1.0 - q); oD = vec4(w * vA.x, 0.0, 0.0, 0.0); oT = vec4(w, vA.z < 0.5 ? w : 0.0, 0.0, 0.0); return; }
          float z = sqrt(1.0 - q);
-         oD = vec4(vA.x + dot(vE, vQ) + z * vA.y + 1000.0, 0.0, 0.0, 0.0); float t = 2.0 * z * vA.y * 1000.0 * 0.42; oT = vA.z < 0.5 ? vec4(t, t, 0.0, 0.0) : vec4(t, 0.0, 0.0, 0.0);
+         oD = vec4(vA.x + dot(vE, vQ) + z * vA.y + 1000.0, 0.0, 0.0, 0.0); float t = 2.0 * z * vA.y * 1000.0 * 0.42; oT = vA.z < 0.5 ? vec4(t, t * vT_, 0.0, 0.0) : vec4(t, 0.0, 0.0, 0.0);
       }
       """;
 
@@ -380,18 +395,20 @@ final class LiquidDrawGlsl {
             s = texture(dep, vT).x / th.x; float iso = 0.55; cov = smoothstep(iso - 0.12, iso + 0.12, th.x); if (cov < 0.01) discard;
             vec2 g = vec2(texture(thick, vT + vec2(e.x, 0.0)).x - texture(thick, vT - vec2(e.x, 0.0)).x, texture(thick, vT + vec2(0.0, e.y)).x - texture(thick, vT - vec2(0.0, e.y)).x) * 0.5;
             float hgt = sqrt(max(th.x - iso * 0.75, 0.02)); vec2 sl = -g / (2.0 * hgt) * uDraw.x / pxW * 0.55; n = normalize(RD * sl.x + UD * sl.y + VD);
-            mm = hgt * uDraw.x * 1400.0; frac = th.y / th.x; s += uDraw.x * hgt * 0.6;
+            frac = th.y / th.x; mm = hgt * uDraw.x * 1400.0 * frac; s += uDraw.x * hgt * 0.6;
          } else {
             float d = texelFetch(dep, t, 0).x; if (d <= 0.0) discard;
             float l = texelFetch(dep, t - ivec2(1, 0), 0).x, r = texelFetch(dep, t + ivec2(1, 0), 0).x, b = texelFetch(dep, t - ivec2(0, 1), 0).x, a = texelFetch(dep, t + ivec2(0, 1), 0).x;
             float dx0 = l > 0.0 ? d - l : 1e3, dx1 = r > 0.0 ? r - d : 1e3, dy0 = b > 0.0 ? d - b : 1e3, dy1 = a > 0.0 ? a - d : 1e3;
             float dx = abs(dx0) < abs(dx1) ? dx0 : dx1, dy = abs(dy0) < abs(dy1) ? dy0 : dy1; if (abs(dx) > 100.0) dx = 0.0; if (abs(dy) > 100.0) dy = 0.0;
-            n = normalize(RD * (-dx / pxW) + UD * (-dy / pxW) + VD); s = d - 1000.0; mm = th.x; frac = th.x > 0.01 ? th.y / th.x : 1.0;
+            n = normalize(RD * (-dx / pxW) + UD * (-dy / pxW) + VD); s = d - 1000.0; frac = th.x > 0.01 ? min(th.y / th.x * 16.0, 1.0) : 1.0;  // (water adds nothing to y)
+            vec2 o = e * uDraw.x / pxW * 1.2; float near_ = max(max(texture(thick, vT + o).x, texture(thick, vT - o).x), max(texture(thick, vT + vec2(o.x, -o.y)).x, texture(thick, vT + vec2(-o.x, o.y)).x));
+            mm = mix(th.y, th.x * frac, smoothstep(30.0, 90.0, near_));  // the outline of a stream is the stream's, only what flies on its own is thin
             cov = clamp(th.x / 5.0, 0.0, 1.0);
          }
          vec3 p = place(gl_FragCoord.xy, s); vec3 q = vec3(p.xy - uOrg.xy, p.z - uOrgZ * LEVEL); int l = int(floor(q.z / LEVEL + 0.02)); vec4 li = lightAt(q.xy, l); if (li.a < 0.1) li = lightAt(q.xy, l - 1); if (li.a < 0.1) discard;
          gl_FragDepth = clamp((p.x + p.y + 2.0 * p.z / LEVEL + 0.03 - uMapB.y) / uMapB.x, 0.0, 1.0);
-         vec3 g = gloss(n, li.rgb, 1.0, 0.16), Tb = bloodT(mm * frac * 0.45), c = li.rgb * vec3(0.34, 0.013, 0.010) * (0.65 + 0.5 * max(n.z, 0.0)) * (1.0 - Tb.g) * smoothstep(0.0, 0.3, frac);
+         vec3 g = gloss(n, li.rgb, 1.0, 0.16), Tb = bloodT(mm * 0.45), c = li.rgb * vec3(0.34, 0.013, 0.010) * (0.65 + 0.5 * max(n.z, 0.0)) * (1.0 + 0.3 * Tb.r) * (1.0 - Tb.g) * smoothstep(0.0, 0.3, frac);
          vec3 keep = Tb * mix(vec3(0.86, 0.90, 0.92), vec3(1.0), frac); float nv = max(dot(n, VD), 0.0);
          c += li.rgb * vec3(0.45, 0.52, 0.56) * (1.0 - frac) * (0.05 + 0.35 * pow(1.0 - nv, 2.0)); c += g * mix(1.3, 0.95, frac);
          if (uDraw.w > 0.5) { c = n * 0.5 + 0.5; keep = vec3(0.0); }

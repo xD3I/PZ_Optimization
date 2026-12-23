@@ -40,7 +40,8 @@ final class LiquidGpu {
       int layer, tries;
       final java.util.ArrayList<zombie.core.textures.Texture> maps = new java.util.ArrayList<>();
       final java.util.ArrayList<Float> lift = new java.util.ArrayList<>(); // px of the tile's frame
-      final java.util.ArrayList<zombie.core.textures.Texture> arts = new java.util.ArrayList<>(); // a plant's pictures, cut the maps out (empty: furniture)
+      final java.util.ArrayList<zombie.core.textures.Texture> arts = new java.util.ArrayList<>(); // the pictures that cut the maps out (null: the map alone)
+      float cut = 0.4F; // the alpha a picture has to have to count (furniture: anything drawn, glass too)
       int rawTex; // the lab's own map (128 x 256)
    }
 
@@ -474,7 +475,7 @@ final class LiquidGpu {
                GL11.glBindTexture(GL11.GL_TEXTURE_2D, art.getID());
                GL13.glActiveTexture(GL13.GL_TEXTURE0);
                u4("uArt", Math.round(art.getXStart() * art.getWidthHW()), Math.round(art.getYStart() * art.getHeightHW()), art.getWidth(), art.getHeight());
-               u4("uArtOff", art.offsetX, art.offsetY, 1F, 0F);
+               u4("uArtOff", art.offsetX, art.offsetY, 1F, s.cut);
             } else {
                u4("uArtOff", 0F, 0F, 0F, 0F);
             }
@@ -962,6 +963,7 @@ final class LiquidGpu {
       drawFilm(q, sceneDepth, fit, false);
    }
 
+   /** The floor's blood under the shadows painted on the tiles comes with the furniture's where that brings its own depth, else with the doors' (no pass more). */
    static void drawFilm(Params q, int sceneDepth, boolean fit, boolean furniture) {
       if (!ready || failed || !q.filmLive) {
          return;
@@ -970,7 +972,7 @@ final class LiquidGpu {
       use(fit ? draw("filmFit", LiquidDrawGlsl.FILM_V, LiquidDrawGlsl.FILM_F.replaceFirst("#version 430\n", "#version 430\n#define FIT\n")) : draw("film", LiquidDrawGlsl.FILM_V, LiquidDrawGlsl.FILM_F));
       view(q);
       filmUniforms(q);
-      u4("uLook", q.relief, q.devView, furniture ? 1F : sceneDepth == 0 ? 0F : ownDepth() ? 2F : 1F, furniture ? 2F : fit ? 1F : 0F);
+      u4("uLook", q.relief, q.devView, furniture ? 1F : sceneDepth == 0 ? 0F : ownDepth() ? 2F : 1F, furniture ? 2F : fit ? ownDepth() ? 1F : 3F : 0F);
       if (sceneDepth != 0) {
          GL13.glActiveTexture(GL13.GL_TEXTURE1);
          GL11.glBindTexture(GL11.GL_TEXTURE_2D, sceneDepth);

@@ -4255,6 +4255,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
 
          for (int i = 0; i < this.wallBloodSplats.size(); i++) {
             IsoWallBloodSplat splat = this.wallBloodSplats.get(i);
+            if (pzopt.Liquid.holds(splat)) { continue; } // pzopt: liquidBlood, the liquid shows it
             Consumer<TextureDraw> texdModifier1 = texdModifier;
             if (texdModifier == pzopt.RenderScratch.wsW()) { // pzopt: tileRecordParallel, the thread's own modifier (pzopt.RenderScratch)
                if (splat.isNorthSprite()) {

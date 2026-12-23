@@ -20,6 +20,7 @@ import zombie.iso.IsoChunk;
 import zombie.iso.IsoFloorBloodSplat;
 import zombie.iso.IsoGridSquare;
 import zombie.iso.IsoObject;
+import zombie.iso.IsoWallBloodSplat;
 import zombie.iso.IsoWorld;
 import zombie.iso.SpriteDetails.IsoFlagType;
 import zombie.iso.fboRenderChunk.FBORenderCutaways;
@@ -315,11 +316,15 @@ public final class Liquid {
    private static final class Held {
       IsoChunk chunk;
       IsoFloorBloodSplat splat;
+      IsoObject wall; // (or one of its wall splats)
+      IsoWallBloodSplat wallSplat;
+      boolean north;
       double until;
    }
 
-   private static final Map<IsoFloorBloodSplat, Boolean> held = Collections.synchronizedMap(new IdentityHashMap<>());
+   private static final Map<Object, Boolean> held = Collections.synchronizedMap(new IdentityHashMap<>());
    private static final ArrayDeque<Held> heldOrder = new ArrayDeque<>();
+   private static final ArrayDeque<Held> newWalls = new ArrayDeque<>(); // wall splats of this frame's blows
    private static volatile boolean holding;
 
    /** IsoChunk.addBloodSplat, a new splat of the running game: does the liquid show it? */
@@ -334,7 +339,7 @@ public final class Liquid {
       Held h = new Held();
       h.chunk = chunk;
       h.splat = b;
-      h.until = time + Config.LIQUID_DRY_S * 4F;
+      h.until = time + Math.max(Config.LIQUID_DRY_S * 4F, filmSeconds());
       held.put(b, Boolean.TRUE);
       synchronized (heldOrder) {
          heldOrder.add(h);
@@ -344,9 +349,65 @@ public final class Liquid {
       return true;
    }
 
-   /** The bakes: leave this splat out. */
-   public static boolean holds(IsoFloorBloodSplat b) {
+   /**
+    * IsoGridSquare.DoSplat, a new splat on a wall. The game lays it before it tells of the wound, so it is only left out for now:
+    * {@link #walls} decides at the frame's start. True: not to be drawn, no new bake.
+    */
+   public static boolean holdWall(IsoObject wall, IsoWallBloodSplat b, boolean north) {
+      if (!on() || Thread.currentThread() != zombie.GameWindow.gameThread) {
+         return false;
+      }
+      Held h = new Held();
+      h.wall = wall;
+      h.wallSplat = b;
+      h.north = north;
+      held.put(b, Boolean.TRUE);
+      newWalls.add(h);
+      holding = true;
+      return true;
+   }
+
+   /** The new wall splats: where the liquid is and knows the wall it shows the blow, elsewhere the game's splat is drawn. */
+   private static void walls() {
+      for (int n = newWalls.size(); n > 0; n--) {
+         Held h = newWalls.poll();
+         IsoGridSquare s = h.wall.getSquare();
+         boolean near = false, known = false;
+         if (s != null && on() && anchored && filmFor > 0F) {
+            int x = s.getX(), y = s.getY(), l = s.getZ();
+            float a = x + 0.5F - anchorX, b = y + 0.5F - anchorY;
+            near = a >= boxX0 - 3 && a <= boxX1 + 3 && b >= boxY0 - 3 && b <= boxY1 + 3 && x >= winX && x < winX + WIN && y >= winY && y < winY + WIN && l >= winZ - 1 && l <= winZ + 2;
+            known = near && (world[index(x, y, l)] & (h.north ? 2 | 8 : 4 | 16)) != 0; // (8, 16 alone: a fence of wire or bars)
+         }
+         if (known) {
+            held.put(h.wallSplat, Boolean.TRUE); // (the first wound in a world has emptied it)
+            h.until = time + Math.max(Config.LIQUID_DRY_S * 4F, filmSeconds());
+            synchronized (heldOrder) {
+               heldOrder.add(h);
+            }
+            heldSplats++;
+         } else if (near && fill > 0) {
+            newWalls.add(h); // the map is still coming in
+         } else {
+            held.remove(h.wallSplat);
+            if (s != null) {
+               s.invalidateRenderChunkLevel(1L);
+            }
+         }
+      }
+   }
+
+   /** The bakes: leave this splat (of a floor, of a wall) out. */
+   public static boolean holds(Object b) {
       return holding && held.containsKey(b);
+   }
+
+   /** No film is drawn any more: the game's splats are back, and what is on the pages does not return beside them with the next wound. */
+   private static void ended() {
+      if (holding) {
+         release(true);
+         resetGpu = true;
+      }
    }
 
    private static void release(boolean all) {
@@ -356,12 +417,16 @@ public final class Liquid {
       synchronized (heldOrder) {
          while (!heldOrder.isEmpty() && (all || heldOrder.peek().until < time)) {
             Held h = heldOrder.poll();
-            if (held.remove(h.splat) != null && h.chunk.pzoptBlood != null | h.chunk.floorBloodSplats.size() > 0) {
+            if (h.wall != null) {
+               if (held.remove(h.wallSplat) != null && h.wall.getSquare() != null) {
+                  h.wall.getSquare().invalidateRenderChunkLevel(1L);
+               }
+            } else if (held.remove(h.splat) != null && h.chunk.pzoptBlood != null | h.chunk.floorBloodSplats.size() > 0) {
                h.chunk.pzoptBloodVersion++;
                h.chunk.invalidateRenderChunkLevel((int)Math.floor(h.splat.z), 1L);
             }
          }
-         holding = !heldOrder.isEmpty();
+         holding = !heldOrder.isEmpty() || !newWalls.isEmpty();
       }
    }
 
@@ -459,6 +524,9 @@ public final class Liquid {
       }
    }
 
+   private static final int PLATED = 1 << 30; // a wall with a vent, a switch, a sign on it: LiquidDrawGlsl.FILM_V
+   private static final int PROUD = 1 << 31;  // a wall whose picture stands out from its edge (logs, a toilet's partition); with PLATED further
+   private static boolean plated;            // skin()'s square is one
    private static final int OPENED = 1 << 29; // a room whose roof (or the floor over it) is not drawn: LiquidRainGlsl.indoors
    private static int collapsed;
    private static boolean opened;
@@ -507,12 +575,29 @@ public final class Liquid {
                if (s.has(IsoFlagType.exterior)) {
                   w |= 64;
                }
+               IsoObject n = null, v = null;
                if (!s.getSpecialObjects().isEmpty()) {
-                  IsoObject n = s.getDoorOrWindow(true), v = s.getDoorOrWindow(false);
+                  n = s.getDoorOrWindow(true);
+                  v = s.getDoorOrWindow(false);
+               }
+               if ((w & 6) != 0 || n != null || v != null) {
+                  w = n == null ? w : hole(s, n, w, 2, 8, s.has(IsoFlagType.WallN) || s.has(IsoFlagType.WallNW));
+                  w = v == null ? w : hole(s, v, w, 4, 16, s.has(IsoFlagType.WallW) || s.has(IsoFlagType.WallNW));
+                  int open = w & 24;
+                  boolean rail = rails(s);
+                  w |= (w & 6) == 0 || stand == 0F ? 0 : stand < 0.31F ? PROUD : PROUD | PLATED;
+                  if (rail) {
+                     w = rail(w, railN, 2, 8, open);
+                     w = rail(w, railW, 4, 16, open);
+                     if (x - anchorX >= boxX0 && x - anchorX <= boxX1 && y - anchorY >= boxY0 && y - anchorY <= boxY1) {
+                        railsAt = time;
+                     }
+                  }
+                  if (rail || n != null || v != null) {
+                     fit = fitting(rail ? s : null, n, v) | ((w & ~open & 10) == 10 ? railN - 1 : 0) << 28;
+                     fit |= (w & ~open & 20) == 20 ? Math.max(fit >>> 28, railW - 1) << 28 : 0;
+                  }
                   if (n != null || v != null) {
-                     w = n == null ? w : hole(s, n, w, 2, 8, s.has(IsoFlagType.WallN) || s.has(IsoFlagType.WallNW));
-                     w = v == null ? w : hole(s, v, w, 4, 16, s.has(IsoFlagType.WallW) || s.has(IsoFlagType.WallNW));
-                     fit = fitting(n, v);
                      tops = true;
                      if (fits.size() < 4096) {
                         fits.add((long)(x & 0xFFFFF) | (long)(y & 0xFFFFF) << 20 | (long)(l + 64) << 40);
@@ -527,7 +612,11 @@ public final class Liquid {
                   w |= 1 << 28; // snow: it soaks in
                }
                plant = 0;
+               plated = false;
                int skin = s.getObjects().size() > 1 ? skin(s) : 0;
+               if (plated && (w & 6) != 0) {
+                  w |= PLATED;
+               }
                if (skin != 0) {
                   w |= skin << 16 | (plant != 0 ? 1 << 26 : 0);
                   fit |= plant;
@@ -585,19 +674,134 @@ public final class Liquid {
       return pane(o) ? w | wall | (open ? gap : 0) : open && !solid ? w & ~wall : w | wall;
    }
 
-   private static int fitting(IsoObject n, IsoObject v) {
-      int bits = 4096, k = 0;
+   // ---- fences: what stands on an edge of a square and is no wall. Their blood goes where a door's does, on the picture itself (the
+   // fit skins); the map says how high one closes its edge (OPENN / OPENW with the wall's bit: up to the fifteenths of a level in the
+   // second word's top four bits; without it: it lets through what misses its picture).
+   private static final int THROUGH = 1, WALL = 17; // of an edge: 0 nothing, 1 wire, bars, pickets, 2 .. 16 closed up to n - 1 fifteenths, 17 a wall
+   private static final java.util.IdentityHashMap<zombie.iso.sprite.IsoSprite, Integer> RAILS = new java.util.IdentityHashMap<>();
+   private static int railN, railW;
+   private static float stand; // how far the walls rails() saw stand before their edge (TileDepthFix.stand)
+   private static double railsAt = -9.0; // when one was last seen where blood may be
+
+   /** What each edge of the square is closed by; a fence among it? */
+   private static boolean rails(IsoGridSquare s) {
+      railN = railW = 0;
+      stand = 0F;
+      boolean any = false;
+      java.util.List<IsoObject> os = s.getObjects();
+      for (int i = 0; i < os.size(); i++) {
+         int f = rail(os.get(i));
+         railN = Math.max(railN, f & 31);
+         railW = Math.max(railW, f >> 5);
+         any |= fence(f);
+         if (((f & 31) == WALL || f >> 5 == WALL) && os.get(i).getSprite().depthTexture != null) {
+            stand = Math.max(stand, os.get(i).getSprite().depthTexture.pzoptStand);
+         }
+      }
+      return any;
+   }
+
+   private static boolean fence(int f) {
+      return (f & 31) % WALL != 0 || (f >> 5) % WALL != 0;
+   }
+
+   /** A fence's edge in the square's word; open: a broken window's gap has the height already. */
+   private static int rail(int w, int r, int wall, int gap, int open) {
+      return (w & wall) == 0 || r == 0 || r == WALL ? w : r == THROUGH || open != 0 ? w & ~wall | gap : w | gap;
+   }
+
+   /** THROUGH .. WALL of the object's north edge | of its west edge << 5; 0: it stands on neither. */
+   private static int rail(IsoObject o) {
+      zombie.iso.sprite.IsoSprite sp = o == null ? null : o.getSprite();
+      if (sp == null || sp.getProperties() == null || o instanceof zombie.iso.IsoMovingObject) {
+         return 0;
+      }
+      Integer had = RAILS.get(sp);
+      if (had == null) {
+         zombie.core.textures.Texture t = sp.getTextureForCurrentFrame(o.getDir(), o);
+         if (t != null && (!t.isReady() || t.getMask() == null)) { // (still loading)
+            return 0;
+         }
+         zombie.core.properties.PropertyContainer p = sp.getProperties();
+         String sound = p.get(zombie.core.properties.IsoPropertyType.DOOR_SOUND);
+         boolean gate = sound != null && sound.contains("Gate");
+         had = edge(p, t, true, gate) | edge(p, t, false, gate) << 5;
+         RAILS.put(sp, had);
+         if (fence(had) && LiquidRig.active()) {
+            Log.info("harness: liquid: fence " + sp.getName() + " N " + (had & 31) + " W " + (had >> 5));
+         }
+      }
+      // what a player built is a wall unless it is made as a fence
+      return had != 0 && o instanceof zombie.iso.objects.IsoThumpable t && !t.isDoor() && !t.isHoppable() && !low(sp.getProperties()) ? (had & 31) != 0 ? (had >> 5 != 0 ? WALL << 5 : 0) | WALL : WALL << 5 : had;
+   }
+
+   private static boolean low(zombie.core.properties.PropertyContainer p) {
+      return p.has(zombie.core.properties.IsoPropertyType.FENCE_TYPE_LOW) || p.has(zombie.core.properties.IsoPropertyType.FENCE_TYPE_HIGH) || p.has(IsoFlagType.HoppableN) || p.has(IsoFlagType.HoppableW)
+         || p.has(IsoFlagType.TallHoppableN) || p.has(IsoFlagType.TallHoppableW);
+   }
+
+   private static int edge(zombie.core.properties.PropertyContainer p, zombie.core.textures.Texture t, boolean north, boolean gate) {
+      boolean wall = p.has(north ? IsoFlagType.WallN : IsoFlagType.WallW) || p.has(IsoFlagType.WallNW);
+      if (p.has(north ? IsoFlagType.doorN : IsoFlagType.doorW)) {
+         return gate ? shape(t, north) : 0; // (Liquid.hole knows the doors)
+      }
+      if (!wall && !p.has(north ? IsoFlagType.collideN : IsoFlagType.collideW)) {
+         return 0;
+      }
+      if (p.has(north ? IsoFlagType.WindowN : IsoFlagType.WindowW) || p.has(north ? IsoFlagType.windowN : IsoFlagType.windowW) || p.has(north ? IsoFlagType.DoorWallN : IsoFlagType.DoorWallW)
+         || wall && !low(p)) {
+         return WALL;
+      }
+      return shape(t, north);
+   }
+
+   /** How high the picture closes the edge, from its columns between the tile's middle and its side. */
+   private static int shape(zombie.core.textures.Texture t, boolean north) {
+      if (t == null || t.getWidthOrig() != 64 * Core.tileScale) {
+         return WALL;
+      }
+      int half = 32 * Core.tileScale, level = 96 * Core.tileScale, n = 0, full = 0;
+      int[] tops = new int[half];
+      for (int k = 1; k < half - 1; k++) {
+         int x = north ? half + k : half - 1 - k, foot = level + k / 2, top = 0;
+         for (int h = 1; h <= level; h++) {
+            if (t.isMaskSet(x, foot - h)) {
+               top = h;
+               full++;
+            }
+         }
+         if (top > 0) {
+            tops[n++] = top;
+         }
+      }
+      if (n == 0) {
+         return THROUGH; // nothing to be seen: nothing to hang on
+      }
+      java.util.Arrays.sort(tops, 0, n);
+      int top = tops[n / 2];
+      return full < 0.8F * top * (half - 2) ? THROUGH : top > 0.93F * level ? WALL : 1 + Math.max(1, Math.min(15, Math.round(15F * top / level)));
+   }
+
+   /** The skin of the doors, windows and fences on a square's edges, and how the doors stand. s: it has fences; else null. */
+   private static int fitting(IsoGridSquare s, IsoObject n, IsoObject v) {
+      int bits = n != null || v != null ? 4096 : 0, k = 0;
+      for (int i = 0; s != null && i < s.getObjects().size() && k < standing.length - 2; i++) {
+         IsoObject o = s.getObjects().get(i);
+         if (o != n && o != v && fence(rail(o)) && depth(o) != null) {
+            standing[k++] = o;
+         }
+      }
       for (IsoObject o : new IsoObject[] {n, v}) {
          if (o == null) {
             continue;
          }
          int st = state(o);
          bits |= st == 1 ? 2048 : st == 2 ? 1024 : 0;
-         if ((st != 1 || !pane(o)) && o.getSprite() != null && o.getSprite().depthTexture != null && !o.getSprite().depthTexture.isEmpty()) {
+         if ((st != 1 || !pane(o)) && o.getSprite() != null && depth(o) != null) {
             standing[k++] = o;
          }
       }
-      return bits | layer(k);
+      return bits | layer(k, false);
    }
 
    /** Doors open and panes break: where blood is, their squares are looked at every frame (the map comes round once a second). */
@@ -615,10 +819,10 @@ public final class Liquid {
             IsoGridSquare s = cell.getGridSquare(x, y, l);
             IsoObject n = s == null ? null : s.getDoorOrWindow(true), v = s == null ? null : s.getDoorOrWindow(false);
             int i = index(x, y, l), had = world[i + LiquidGpu.CELLS];
-            if (n == null && v == null ? (had & 0x1FFF) != 0 : (had & 0x1FFF) != fitting(n, v)) {
+            if (n == null && v == null ? (had & 4096) != 0 : (had & 0x1FFF) != fitting(rails(s) ? s : null, n, v)) {
                again.add(k);
             } else if (light[i] != 0 && (n != null || v != null)) {
-               int w = light[i] & ~(31 << 24) | shown(n, v, playerIndex) << 24;
+               int w = light[i] & ~(31 << 24) | (cutFence(s, world[i], had, light[i] >> 29) ? 0 : shown(n, v, playerIndex)) << 24;
                if (w != light[i]) {
                   light[i] = w;
                   lightDirty = true;
@@ -638,6 +842,11 @@ public final class Liquid {
    private static int shown(IsoObject n, IsoObject v, int playerIndex) {
       float a = Math.min(n == null ? 1F : n.getAlpha(playerIndex), v == null ? 1F : v.getAlpha(playerIndex));
       return Math.max(0, Math.min(31, Math.round(a * 31F)));
+   }
+
+   /** A tall fence the cutaway took away before the player (what one sees through stays: IsoGridSquare.calculateWallAlphaAndCircleStencilEdge). */
+   private static boolean cutFence(IsoGridSquare s, int w, int fit, int cut) {
+      return (cut & 1) != 0 && (w & 8) != 0 && ((w & 2) == 0 || fit >>> 28 != 0) && !s.has(IsoFlagType.transparentN) || (cut & 2) != 0 && (w & 16) != 0 && ((w & 4) == 0 || fit >>> 28 != 0) && !s.has(IsoFlagType.transparentW);
    }
 
    private static final java.util.HashMap<Long, Integer> SKINS = new java.util.HashMap<>();
@@ -661,12 +870,13 @@ public final class Liquid {
             }
             continue;
          }
+         plated |= sp != null && plate(o, sp);
          if (sp == null || sp.depthTexture == null || sp.depthTexture.isEmpty() || sp.getProperties() == null || o instanceof zombie.iso.objects.IsoDoor || o instanceof zombie.iso.objects.IsoWindow
             || o instanceof zombie.iso.objects.IsoCurtain || o instanceof zombie.iso.objects.IsoTree || o instanceof zombie.iso.objects.IsoWorldInventoryObject || o instanceof zombie.iso.IsoMovingObject) {
             continue;
          }
          zombie.core.properties.PropertyContainer p = sp.getProperties();
-         if (sp.cutN || sp.cutW || p.has(IsoFlagType.solidfloor) || p.has(IsoFlagType.WallN) || p.has(IsoFlagType.WallW) || p.has(IsoFlagType.WallNW) || p.has(IsoFlagType.WallSE) || p.has(IsoFlagType.DoorWallN)
+         if (sp.cutN || sp.cutW || fence(rail(o)) || p.has(IsoFlagType.solidfloor) || p.has(IsoFlagType.WallN) || p.has(IsoFlagType.WallW) || p.has(IsoFlagType.WallNW) || p.has(IsoFlagType.WallSE) || p.has(IsoFlagType.DoorWallN)
             || p.has(IsoFlagType.DoorWallW) || p.has(IsoFlagType.WindowN) || p.has(IsoFlagType.WindowW) || p.has(IsoFlagType.water)
             // flat on a wall or on the floor (a switch's map is the whole wall's), and what grows: the wall or the floor under it catches the blood
             || p.has(IsoFlagType.attachedN) || p.has(IsoFlagType.attachedW) || p.has(IsoFlagType.attachedNW) || p.has(IsoFlagType.attachedFloor) || p.has(IsoFlagType.FloorOverlay)
@@ -675,7 +885,7 @@ public final class Liquid {
          }
          standing[n++] = o;
       }
-      return n != 0 ? layer(n) : grows != null ? plantLayer(s, grows) : 0;
+      return n != 0 ? layer(n, true) : grows != null ? plantLayer(s, grows) : 0;
    }
 
    private static int plant; // the square's plant, as the shaders read it (LiquidGlsl.fitAt, bits 13 ..); 0: what stands there is no plant
@@ -794,14 +1004,41 @@ public final class Liquid {
       return name != null && (name.startsWith("e_newgrass") || name.startsWith("d_") || name.startsWith("f_") || name.startsWith("blends_") || name.startsWith("brokenglass") || name.startsWith("walls_") || name.startsWith("floors_"));
    }
 
-   /** The skin of the first n of standing. */
-   private static int layer(int n) {
+   /** A small thing on a wall whose depth map is the whole wall's: the game lays its own blood on the wall by that map, a little before the wall. */
+   private static boolean plate(IsoObject o, zombie.iso.sprite.IsoSprite sp) {
+      if (sp.depthTexture == null || sp.depthTexture.isEmpty() || sp.cutN || sp.cutW || sp.solidfloor || o instanceof zombie.iso.objects.IsoDoor || o instanceof zombie.iso.objects.IsoWindow) {
+         return false;
+      }
+      zombie.core.textures.Texture map = sp.depthTexture.getTexture(), t = art(o);
+      return map != null && t != null && t.getWidth() * t.getHeight() * 2 < map.getWidth() * map.getHeight();
+   }
+
+   /** The picture that cuts out a tile's depth map; null: not a tile's size, the map alone. */
+   private static zombie.core.textures.Texture art(IsoObject o) {
+      zombie.core.textures.Texture t = o.getSprite().getTextureForCurrentFrame(o.getDir(), o);
+      return t == null || t.getWidthOrig() != 64 * Core.tileScale ? null : t;
+   }
+
+   /** An object's depth map; a fence without one of its own: a wall's. */
+   private static zombie.core.textures.Texture depth(IsoObject o) {
+      zombie.tileDepth.TileDepthTexture d = o.getSprite().depthTexture;
+      if (d != null && !d.isEmpty()) {
+         return d.getTexture();
+      }
+      int f = rail(o);
+      return !fence(f) ? null : zombie.tileDepth.TileDepthMapManager.instance.getTextureForPreset((f & 31) == 0 ? zombie.tileDepth.TileDepthMapManager.TileDepthPreset.WWall
+         : f >> 5 == 0 ? zombie.tileDepth.TileDepthMapManager.TileDepthPreset.NWall : zombie.tileDepth.TileDepthMapManager.TileDepthPreset.NWWall);
+   }
+
+   /** The skin of the first n of standing. cut: by their pictures (not doors and windows: a pane is see-through and still takes blood; fences and gates always). */
+   private static int layer(int n, boolean cut) {
       if (n == 0) {
          return 0;
       }
       long key = n;
       for (int i = 0; i < n; i++) {
-         key = key * 1000003L + System.identityHashCode(standing[i].getSprite().depthTexture) * 31L + Math.round(standing[i].getRenderYOffset() * 4F);
+         key = key * 1000003L + System.identityHashCode(depth(standing[i])) * 31L + Math.round(standing[i].getRenderYOffset() * 4F);
+         key = key * 31L + System.identityHashCode(cut || fence(rail(standing[i])) ? art(standing[i]) : null);
       }
       Integer had = SKINS.get(key);
       if (had == null) {
@@ -813,9 +1050,11 @@ public final class Liquid {
          LiquidGpu.Skin k = new LiquidGpu.Skin();
          k.layer = slot;
          for (int i = 0; i < n; i++) {
-            k.maps.add(standing[i].getSprite().depthTexture.getTexture());
+            k.maps.add(depth(standing[i]));
             k.lift.add(standing[i].getRenderYOffset() * Core.tileScale);
+            k.arts.add(cut || fence(rail(standing[i])) ? art(standing[i]) : null); // (a map can be wider than its picture: a hydrant's foot had a rim of blood on nothing)
          }
+         k.cut = 0.05F;
          newSkins.add(k);
          if (LiquidRig.active()) {
             StringBuilder b = new StringBuilder("harness: liquid: skin ").append(k.layer).append(':');
@@ -849,7 +1088,8 @@ public final class Liquid {
                if (c != null) {
                   int cut = s.getPlayerCutawayFlag(playerIndex, System.currentTimeMillis());
                   w = c8(c.r) | c8(c.g) << 8 | c8(c.b) << 16 | (128 | (cut & 3) << 5) << 24;
-                  if (world[index(x, y, l) + LiquidGpu.CELLS] != 0) {
+                  int k = index(x, y, l), fit = world[k + LiquidGpu.CELLS];
+                  if (fit != 0 && !cutFence(s, world[k], fit, cut)) {
                      w |= shown(s.getDoorOrWindow(true), s.getDoorOrWindow(false), playerIndex) << 24;
                   }
                }
@@ -874,7 +1114,7 @@ public final class Liquid {
       final int[] world, light;
       final Ssr.View view = new Ssr.View();
       float jx, jy, jd, bx0, by0, bx1, by1, bz1;
-      boolean reset, tops, holes;
+      boolean reset, tops, holes, fits;
       String tag = "";
 
       Frame() {
@@ -894,6 +1134,7 @@ public final class Liquid {
          this.by1 = a.by1;
          this.bz1 = a.bz1;
          this.tops = a.tops;
+         this.fits = a.fits;
          this.holes = a.holes;
          this.tag = a.tag;
       }
@@ -1195,9 +1436,12 @@ public final class Liquid {
       }
       LiquidBody.update(c, rainNow());
       if (!on() && !raining && !wet) {
+         walls();
          return;
       }
       if (liveFor <= 0F && filmFor <= 0F && !raining && !wet) {
+         walls();
+         ended();
          return;
       }
       long t0 = System.nanoTime();
@@ -1220,6 +1464,7 @@ public final class Liquid {
             anchor(IsoCamera.frameState.camCharacterX, IsoCamera.frameState.camCharacterY, IsoCamera.frameState.camCharacterZ);
          }
          window(playerIndex, dt);
+         walls();
          fittings(playerIndex);
          if (raining && Config.LIQUID_RAIN >= 3) {
             runoff(rainNow(), dt);
@@ -1303,6 +1548,7 @@ public final class Liquid {
          }
          f.tag = tag;
          f.tops = tops;
+         f.fits = !fits.isEmpty() || time < railsAt + 2.0;
          cars(q);
          f.holes = holes();
          f.reset = resetGpu;
@@ -1313,6 +1559,9 @@ public final class Liquid {
          f.by1 = boxY1;
          f.bz1 = 3.2F;
          release(false);
+         if (filmFor <= 0F) {
+            ended();
+         }
          framesLive++;
          cur = first = f;
          SpriteRenderer.instance.drawGeneric(f.sim);
@@ -1361,7 +1610,7 @@ public final class Liquid {
       if (cur == null) {
          return;
       }
-      if (cur.q.filmLive && !fits.isEmpty()) {
+      if (cur.q.filmLive && (cur.fits || cur.tops)) {
          SpriteRenderer.instance.drawGeneric(cur.fitStep);
       }
       if (cur.q.live) {
@@ -1431,6 +1680,8 @@ public final class Liquid {
                   }
                   LiquidGpu.endPasses();
                   GpuSections.markNow("liquidFilm" + f.tag, true);
+               } else if (what == 5 && !f.fits && LiquidGpu.ownDepth()) {
+                  // (the furniture's pass had the shadows)
                } else if (what == 5) {
                   GpuSections.markNow("liquidDoors" + f.tag, false);
                   LiquidGpu.drawFilm(q, 0, true);

@@ -24,6 +24,7 @@ public final class TileDepthTexture {
    private final int width;
    private final int height;
    private float[] pixels;
+   public volatile float pzoptStand; // pzopt: how far before the tile's edge the map puts a wall's face (pzopt.Liquid)
    private final String name;
    private Texture texture;
    private boolean empty = true;
@@ -172,6 +173,7 @@ public final class TileDepthTexture {
       } else {
          this.allocPixelsIfNeeded();
          System.arraycopy(pixels, 0, this.pixels, 0, this.pixels.length);
+         this.pzoptStand = pzopt.TileDepthFix.stand(this.pixels, this.getWidth(), this.getHeight()); // pzopt: read here, the pixels go with the upload
          if (TileDepthTextureManager.getInstance().isLoadingFinished()) {
             IsoSprite sprite = (IsoSprite)IsoSpriteManager.instance.namedMap.get(this.getName());
             if (sprite != null) {

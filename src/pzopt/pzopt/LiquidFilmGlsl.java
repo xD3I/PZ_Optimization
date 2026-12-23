@@ -78,8 +78,8 @@ final class LiquidFilmGlsl {
          if (hit >= 5) {
             uint ft = fitAt(c, l); int sk = hit == 5 ? skinOf(cellAt(c, l)) : int(ft & 1023u);
             if (hit == 7) {  // the far side of a pane: it belongs to the square before it
-               ivec2 c1 = c + ivec2(0, 1); ft = fitAt(c1, l); sk = int(ft & 1023u); bool ok = (ft & GLASS) != 0u && skinAt(skinTexel(vec3(p.xy - vec2(c1), p.z - float(l) * LEVEL)), sk).a > 0.5;
-               if (!ok) { c1 = c + ivec2(1, 0); ft = fitAt(c1, l); sk = int(ft & 1023u); ok = (ft & GLASS) != 0u && skinAt(skinTexel(vec3(p.xy - vec2(c1), p.z - float(l) * LEVEL)), sk).a > 0.5; }
+               ivec2 c1 = c + ivec2(0, 1); ft = fitAt(c1, l); sk = int(ft & 1023u); bool ok = ((ft & GLASS) != 0u || wires(c1, l, WALLN)) && skinAt(skinTexel(vec3(p.xy - vec2(c1), p.z - float(l) * LEVEL)), sk).a > 0.5;
+               if (!ok) { c1 = c + ivec2(1, 0); ft = fitAt(c1, l); sk = int(ft & 1023u); ok = ((ft & GLASS) != 0u || wires(c1, l, WALLW)) && skinAt(skinTexel(vec3(p.xy - vec2(c1), p.z - float(l) * LEVEL)), sk).a > 0.5; }
                if (!ok) { P[i].w = 0.0; return; }
                c = c1;
             }
@@ -140,7 +140,7 @@ final class LiquidFilmGlsl {
                if ((bx != 0 || by != 0) && ((cellAt(sq, l) & (FLOOR | VALID)) == VALID)) continue;
             } else {
                sq += face == 1 ? ivec2(bx, 0) : ivec2(0, bx);
-               if (bx != 0 && (cellAt(sq, l) & (face == 1 ? WALLN : WALLW)) == 0u) continue;
+               if (bx != 0 && ((cellAt(sq, l) & (face == 1 ? WALLN : WALLW)) == 0u || fenceAt(sq, l, face == 1 ? WALLN : WALLW))) continue;
             }
             uint pg = pageFor(sq + uAnchor.xy, l, face);
             if (pg == NONE) { if (bx == 0 && by == 0) later = true; continue; }
@@ -261,6 +261,7 @@ final class LiquidFilmGlsl {
       float pinAt(ivec2 t) { return gP[gi(t)]; }
       float conc(vec4 s) { return clamp(s.y / max(s.x, 1e-3), 0.0, 1.0); }
       // thin film: what runs from a (depth ha, surface pa) to b through one face in this step, mm
+      float lim = 0.2;  // (with surface tension less: a pool deep enough to reach it kept a pattern of stripes)
       float thin(vec4 a, vec4 b, float pa, float pb, float drive, float dx, float pin) {
          float dp = pa - pb, g = dp / dx * 0.001 + drive; vec4 u = g > 0.0 ? a : b; float hb = g > 0.0 ? b.x : a.x;
          if (u.x < 0.02) return 0.0;
@@ -269,7 +270,7 @@ final class LiquidFilmGlsl {
          if (hb < 0.08 && u.x < hc) return 0.0;  // the edge of the pool holds until it is deep enough
          // explicit step: the levelling part stays under the stable limit however deep the liquid is
          float k = mob * u.x * u.x * u.x * uStep.x / dx;
-         float q = min(k * 0.001 / dx, 0.2) * dp + k * drive, m = 0.2 * max(u.x - 0.02, 0.0);
+         float q = min(k * 0.001 / dx, lim) * dp + k * drive, m = 0.2 * max(u.x - 0.02, 0.0);
          return clamp(q, -m, m);
       }
       // what runs off a wall's foot goes onto the floor under it
@@ -364,6 +365,7 @@ final class LiquidFilmGlsl {
             // both sides of a face must see the same pressures and the same threshold, or liquid is made and lost
             float ten = uFilm2.w * 0.25, pre[4], ps = s.x; float pin0 = pinAt(t);
             if (FLAT(face)) {
+               lim = 0.2 / (1.0 + 8.0 * ten);  // neighbours that alternate by A push with 2 A (1 + 8 ten)
                vec4 dg[4]; dg[0] = rd(t + ivec2(-1, -1)); dg[1] = rd(t + ivec2(1, -1)); dg[2] = rd(t + ivec2(-1, 1)); dg[3] = rd(t + ivec2(1, 1));
                ps = s.x + z0 - ten * lap4(s.x, nb[0].x, nb[1].x, nb[2].x, nb[3].x);
                for (int k = 0; k < 4; k++) {

@@ -157,3 +157,71 @@ same scene -1 to +12 %, not told from the run's own drift.
 - Split screen: `cur` was the first player's only, the second saw no liquid while the game's own splats were held back. The liquid is
   stepped once and drawn in every view (`Frame(Frame)`, `Params.viewed`). The map stays round the first player: a wound outside it is
   left to the game. Rig: `--flag liquid_split=true`.
+
+## Three faults seen in the promo footage (after release 31f2f4c0)
+
+- **A ring of black and white pixels round a fire hydrant.** Furniture took blood wherever its depth map is, and a map can be
+  wider than the picture (the hydrant's foot and its painted shadow). `Liquid.layer(n, cut)` now cuts the map by the picture
+  as the plants' skins are cut: any alpha from 0.05 counts, except dark see-through pixels (a shadow). Doors and windows are
+  not cut, a pane is see-through and still takes blood.
+- **No blood under a wall vent.** A small thing on a wall can carry the whole wall's depth map; the game lays its own splats
+  on that wall square by that map, up to 0.17 before the wall's face, and hid ours. World bit 30 (`PLATED`) marks such
+  squares; there the wall's film is drawn 0.37 instead of 0.25 forward.
+- **Fine lines in deep pools.** The levelling step was limited to 0.2 of the pressure difference, which is stable only
+  without surface tension: with it a checkerboard (rows on the screen) is pushed 1 + 8 ten = 2 times as hard, a factor of 3.2
+  a step where 2 is the limit. The limit is now 0.2 / (1 + 8 ten). Striped share of the red picture after 29.5 s: 20 % before,
+  2.4 % after. Pools level a little slower, volumes are the same (lab: 334 ml against 335 after 26 s).
+
+Runs lqp-o3 (release), lqp-h1 .. h4, the scene of `harness/liquid-promo`.
+
+## Fences, walls and small drops (2026-12-22 night, released 2026-12-23)
+
+- **Fences counted as walls a storey high** (the maintainer's screenshot: blood standing in the air over a wire fence). The map took
+  `collideN` / `collideW` for a wall. Now each sprite is measured once from its mask (`Liquid.shape`): under 80 % filled it is
+  see-through (`OPENN` / `OPENW` without the wall's bit: drops, pools, wind and water pass), else closed up to its height (word 2, bits
+  28-31, fifteenths of a level), at full height a wall as before. The blood goes on the picture itself, through the doors' skins; a drop is
+  caught by as much of a texel as is drawn. Gates and player-built fences too. A tall fence the cutaway takes away takes its blood with it.
+- **Log walls showed almost no blood** (old): their face stands 0.34-0.40 before the edge, the film was drawn at 0.25. `TileDepthFix.stand`
+  measures each map when it loads; bit 31 (`PROUD`) draws the wall's film at 0.33, with `PLATED` at 0.52.
+- **A pale line along the foot of walls** (old): the tiles paint the foot 3 (west) to 4.5 px (north) below the edge. The wall's quad goes down there.
+- **A dashed black line on a wall in Rosewood**: not the liquid, `translucentTilesInChunkTexture` (on by default). The electricity meter
+  is a Translucent tile; baked in its square's turn it wrote depth for its faint first pixel column, and the next square's wall failed the
+  depth test there. The bake now draws a level's Translucent tiles last, as stock does (`FBORenderCell.pzoptLate`).
+- **The game's own splats on walls** under the liquid: only the floor's were held back. `IsoGridSquare.DoSplat` asks `Liquid.holdWall` now.
+  Blood from before stays (479 of 479 splats through the switch and four blows), saved ones are back after a reload. All come back when
+  the film ends (they stayed hidden up to a minute longer).
+- **Small flying drops nearly black**: a lone particle is drawn wider and longer than its liquid, and all of that depth counted as blood.
+  Now as deep as its volume; near a stream as before. Median (56,0,0) -> (153,6,4) by day. Clumps are 10 % (day) to 20 % (night)
+  brighter, mostly at the outline: `30.0, 90.0` in `SURF_F`.
+- **A clean rim beside a hydrant's foot**: the painted shadow writes depth before the floor's blood (4,344 of 11,302 sprites have such
+  pixels). The skins know those pixels, the floor's film is drawn there once more at the shadow's depth, in a pass that ran anyway.
+
+A skin's alpha holds three states of its four px (drawn, shadow, empty; base 3) and 128 where any is drawn: `LiquidGlsl.TEXEL`.
+
+Cost on the flip, all liquid passes: fences without blood nothing, one bloody solid fence +18 us, one wire fence +80 us (blood on both sides),
+14 bloody fence squares about +200 us. The merged tree: audit and the whole test suite pass; runs liqm-fence / liqm-hyd on the flip
+and on the 4090 with HDR and pixelLight; the cost of the merged tree was not measured. Pictures: `clips/fixes/`.
+
+Rigs: `liquid_where=fence` with `liquid_fences=` (`door:`, `thump:`), `liquid_side=W`, `liquid_cut=S`; `liquid_walls`, `liquid_keep`, `liquid_shift=dx,dy`.
+
+## Flaws: what is known (2026-12-22)
+
+In the first release (31f2f4c0), fixed in the release of 2026-12-23: the two sections above.
+
+Still open:
+
+- **A ragged half-built wooden wall and toilet partitions** take blood in their gaps / over their top edge: they count as full walls.
+- **A fight of more than 8 minutes**: a held splat comes back 480 s after it was laid, the film may still be there.
+- **Cleaning** takes the game's splats, not the liquid on the wall or floor.
+- A fence on the same square as a door or window shares its skin: its blood goes while that stands open or broken.
+- About one pale pixel can stay at a hydrant's foot; a painted shadow that reaches onto the next square still hides the blood.
+- Not tried: leaving and coming back in one session, real kills at a fence, split screen, fences on upper floors.
+
+Limits, by design or not done:
+
+- Trees and wall vines take no blood.
+- macOS keeps the game's blood and rain (no OpenGL 4.3); split screen keeps the game's rain and puddles, its blood is liquid
+  round the first player only.
+- Zombies far enough to be drawn as flat pictures stay dry.
+- Wetness and blood on bodies and weapons are not saved; the new blood on a weapon does not show on the back or on the ground.
+- Not tested on Windows. The cost of 60 bloody zombies on the flip is not told from its drift.

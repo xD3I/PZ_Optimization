@@ -3352,30 +3352,35 @@ public final class FBORenderCell {
             FBORenderTrees.current = FBORenderTrees.alloc();
             FBORenderTrees.current.init();
             } // pzopt
+            java.util.ArrayList<IsoObject> pzoptLate = new java.util.ArrayList<>(); // pzopt: the level's Translucent tiles, drawn after all else on it as stock does
             IsoGridSquare squareNW = c.getGridSquare(0, 0, level);
             IsoGridSquare squareN = squareNW == null ? null : squareNW.getAdjacentSquare(IsoDirections.N);
             if (squareNW != null && squareN != null) {
                squareN.cacheLightInfo(); // pzopt: (gtw-record) on a recording thread too
-               this.renderMinusFloor(c, squareN);
+               this.pzoptMinusFloor(c, squareN, squareN.getObjects(), pzoptLate); // pzopt: + the late ones
             }
 
             IsoGridSquare squareW = squareNW == null ? null : squareNW.getAdjacentSquare(IsoDirections.W);
             if (squareNW != null && squareW != null) {
                squareW.cacheLightInfo(); // pzopt: (gtw-record) on a recording thread too
-               this.renderMinusFloor(c, squareW);
+               this.pzoptMinusFloor(c, squareW, squareW.getObjects(), pzoptLate); // pzopt: + the late ones
             }
 
             for (int i = 0; i < minusFloorCharacters.size(); i++) {
                squareN = (IsoGridSquare)minusFloorCharacters.get(i);
                if (squareN.getLightInfo(playerIndex) != null) {
-                  this.renderMinusFloor(c, squareN);
+                  this.pzoptMinusFloor(c, squareN, squareN.getObjects(), pzoptLate); // pzopt: + the late ones
                   if (DebugOptions.instance.fboRenderChunk.itemsInChunkTexture.getValue()) {
                      if (!pzopt.BakeRecord.deferHere(pzopt.BakeRecord.DEFER_ITEMS, squareN, squareN)) this.renderWorldInventoryObjects(squareN, squareN, true); // pzopt
                   }
 
-                  this.renderMinusFloorSE(squareN);
+                  this.pzoptMinusFloorSE(squareN, pzoptLate); // pzopt: + the late ones
                }
             }
+
+            for (int i = 0; i < pzoptLate.size(); i++) { // pzopt
+               this.renderMinusFloor(pzoptLate.get(i)); // pzopt
+            } // pzopt
 
             if (!pzopt.BakeRecord.deferHere(pzopt.BakeRecord.DEFER_TREES_END, null, null)) { // pzopt
                this.pzoptBakeTreesEnd(); // pzopt: stock's end of the tree batch
@@ -5891,11 +5896,25 @@ public final class FBORenderCell {
       }
    }
 
+   /**
+    * pzopt: translucentTilesInChunkTexture. Stock draws a Translucent tile per frame, over the finished world and without writing
+    * depth. Baked in its square's turn it wrote its depth (tileWithDepth.frag: every texel with any alpha) before the squares after
+    * it were drawn: the faint grime in the first pixel column of an electricity meter lies on the next square's wall, whose pixels
+    * then failed the depth test, a dashed black line a tile high. So the bake draws these tiles last too.
+    */
+   private static boolean pzoptLate(IsoObject object) { // pzopt
+      return object.sprite != null && (object.sprite.depthFlags & 2) != 0; // pzopt
+   } // pzopt
+
    private void renderMinusFloor(IsoChunk chunk, IsoGridSquare square) {
       this.renderMinusFloor(chunk, square, square.getObjects());
    }
 
    private void renderMinusFloor(IsoChunk chunk, IsoGridSquare square, List<IsoObject> objectList) {
+      this.pzoptMinusFloor(chunk, square, objectList, null); // pzopt
+   }
+
+   private void pzoptMinusFloor(IsoChunk chunk, IsoGridSquare square, List<IsoObject> objectList, java.util.ArrayList<IsoObject> late) { // pzopt: stock's renderMinusFloor + the late ones (null: none)
       int playerIndex = IsoCamera.frameState.playerIndex;
       boolean bForceRender = FBORenderCutaways.getInstance().isForceRenderSquare(playerIndex, square);
       int numObjects = objectList.size();
@@ -5917,6 +5936,10 @@ public final class FBORenderCell {
                   }
                }
 
+               if (late != null && pzoptLate(object)) { // pzopt
+                  late.add(object); // pzopt
+                  continue; // pzopt
+               } // pzopt
                this.renderMinusFloor(object);
             }
          }
@@ -6558,6 +6581,10 @@ public final class FBORenderCell {
    }
 
    private void renderMinusFloorSE(IsoGridSquare square) {
+      this.pzoptMinusFloorSE(square, null); // pzopt
+   }
+
+   private void pzoptMinusFloorSE(IsoGridSquare square, java.util.ArrayList<IsoObject> late) { // pzopt: stock's renderMinusFloorSE + the late ones
       int playerIndex = IsoCamera.frameState.playerIndex;
       List<IsoObject> objects = square.getObjects();
       int size = objects.size();
@@ -6566,6 +6593,10 @@ public final class FBORenderCell {
          IsoObject object = objects.get(i);
          ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex);
          if (renderInfo.layer == ObjectRenderLayer.MinusFloorSE) {
+            if (late != null && pzoptLate(object)) { // pzopt
+               late.add(object); // pzopt
+               continue; // pzopt
+            } // pzopt
             this.renderMinusFloorSE(object);
          }
       }

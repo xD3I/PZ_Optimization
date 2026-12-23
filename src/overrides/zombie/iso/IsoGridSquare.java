@@ -5902,6 +5902,7 @@ public final class IsoGridSquare {
             IsoWallBloodSplat splat = new IsoWallBloodSplat((float)GameTime.getInstance().getWorldAgeHours(), spr);
             obj.wallBloodSplats.add(splat);
             if (Thread.currentThread() == GameWindow.gameThread) {
+               if (!pzopt.Liquid.holdWall(obj, splat, prop == IsoFlagType.cutN || prop == IsoFlagType.HoppableN)) // pzopt: liquidBlood, the liquid shows it for now
                this.invalidateRenderChunkLevel(1L);
             }
             break;
