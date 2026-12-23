@@ -121,7 +121,7 @@ public final class LiquidLab {
          q.gx = gx; q.gy = gy; q.gz = 0F;
          boolean tm = timing && f > 10 && f < 10 + fps;
          if (tm) GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[0]);
-         if (q.water != null) { q.winX = q.anchorX - 26; q.winY = q.anchorY - 26; q.nPushes = 0; if (fall >= 0F && t >= fall && t < fall + 0.4F) { q.nPushes = 1; q.pushes[0] = 4F; q.pushes[1] = 3.5F; q.pushes[2] = 0.5F; q.pushes[3] = 45F; } q.water.sums = f % 30 == 0; }
+         if (q.water != null) { q.winX = q.anchorX - 26; q.winY = q.anchorY - 26; q.nPushes = 0; if (fall >= 0F && t >= fall && t < fall + 0.4F) { q.nPushes = 1; q.pushes[0] = 4F; q.pushes[1] = 3.5F; q.pushes[2] = 0.55F; q.pushes[3] = 60F; } q.water.sums = f % 30 == 0; }
          else if (q.ground) { q.winX = q.anchorX - 25; q.winY = q.anchorY - 25; q.winZ = 0; q.rainNow = drops > 0 ? 0.6F : 0F; q.nPushes = 1; q.pushes[0] = 1F + (float)t * 1.4F; q.pushes[1] = 4F; q.pushes[2] = 0.22F; q.pushes[3] = 16F; }
          boolean pr = passes && f > 20; if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
          LiquidGpu.sim(q);

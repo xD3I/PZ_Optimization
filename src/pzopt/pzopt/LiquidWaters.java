@@ -163,7 +163,7 @@ public final class LiquidWaters {
       }
    }
 
-   static final float SLOPES = 6F; // a wave's slope in the picture against the field's
+   static final float SLOPES = 9F; // a wave's slope in the picture against the field's
 
    /** The water program with the field in it, made anew when the game changes its own (the water quality). */
    private static void program() {
@@ -395,7 +395,7 @@ public final class LiquidWaters {
 
    private static float aged(float[] had, double t) {
       double d = t - (had[1] * 4096.0 + had[2]);
-      return d < 0.0 || d > KEEPS * 2.0 ? 0F : had[0] * (float)Math.exp(-0.01 * d);
+      return d < -60.0 || d > KEEPS * 2.0 ? 0F : had[0] * (float)Math.exp(-0.01 * Math.max(0.0, d)); // (the numbers round: a moment ago may read as a moment ahead)
    }
 
    private static void remember(int wx, int wy, int z, double t) {

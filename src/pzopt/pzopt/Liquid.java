@@ -1604,8 +1604,8 @@ public final class Liquid {
             int e = q.nPushes++ * 4;
             q.pushes[e] = (float)(sunk[k] - anchorX);
             q.pushes[e + 1] = (float)(sunk[k + 1] - anchorY);
-            q.pushes[e + 2] = 0.5F;
-            q.pushes[e + 3] = 45F;
+            q.pushes[e + 2] = 0.55F;
+            q.pushes[e + 3] = 60F;
          }
       }
       for (int k = 0; k < inks.length && q.nPushes < 64; k += 4) { // what bled into it
@@ -1650,8 +1650,8 @@ public final class Liquid {
       float side = car ? 0F : 0.12F * ((int)beat % 2 == 0 ? 1F : -1F), x = o.getX() - uy * side, y = o.getY() + ux * side; // the feet alternate; a car's whole floor
       q.pushes[k] = x - anchorX;
       q.pushes[k + 1] = y - anchorY;
-      q.pushes[k + 2] = car ? 1.1F : 0.2F;
-      q.pushes[k + 3] = car ? 55F : 16F;
+      q.pushes[k + 2] = car ? 1.1F : deep > 0F ? 0.28F : 0.2F;
+      q.pushes[k + 3] = car ? 55F : deep > 0F ? Math.min(32F, 8F + deep * 0.5F) : 16F;
       if (car ? speed < 2F : (int)beat == (int)(beat - dt * (1.5 + speed) * 0.9)) {
          return;
       }
