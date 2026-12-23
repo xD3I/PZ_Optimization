@@ -1604,6 +1604,7 @@ PzoptOptionDates = {
     realHair = "2026-12-23",
     realHairCorpses = "2026-12-23",
     realHairFarPct = "2026-12-23",
+    realHairMods = "2026-12-23",
     realHairNearPct = "2026-12-23",
     realHairPhysics = "2026-12-23",
     rebakeBudget = "2026-09-20",
