@@ -97,7 +97,7 @@ public final class GroundTracks {
 
       @Override
       public float decayDt(double gameHours) {
-         return (float)(gameHours * Config.DEV_GROUND_TRACKS_TIME_SCALE * 2.0 / Math.max(1, Config.GROUND_TRACKS_DAYS));
+         return (float)(gameHours * Config.DEV_GROUND_TRACKS_TIME_SCALE * 2.0 / Config.GROUND_TRACKS_DAYS);
       }
 
       @Override
@@ -502,7 +502,7 @@ public final class GroundTracks {
          rigLast[w * 2] = x;
          rigLast[w * 2 + 1] = y;
       }
-      // three walkers 3, 4.5 and 6 squares south, west to east at walking pace, prints every 0.42
+      // three walkers 3, 4.5 and 6 squares south, west to east at walking pace, prints every 0.42 (groundTracksFeetPct)
       for (int k = 0; k < 3; k++) {
          double wx = rigX - 8.0 + Math.min(t * 2.2, 16.0), wy = rigY + 3.0 + 1.5 * k + 0.4 * Math.sin(t * 0.7 + k);
          float lx = rigWalk[k * 2], ly = rigWalk[k * 2 + 1];
@@ -512,7 +512,7 @@ public final class GroundTracks {
             continue;
          }
          double d = Math.hypot(wx - lx, wy - ly);
-         if (d >= 0.42) {
+         if (d >= 0.42 * GroundMovers.strideScale()) {
             float ux = (float)((wx - lx) / d), uy = (float)((wy - ly) / d);
             rigFoot[k] ^= 1;
             float sd = rigFoot[k] == 0 ? 0.09F : -0.09F;
@@ -528,7 +528,7 @@ public final class GroundTracks {
       }
       if (t > 1.0 && t < 4.0) {
          double a = (t - 1.0) / 3.0;
-         GroundState.drag(rigX - 9.0 + 4.0 * a, rigY + 8.0, rigX - 9.0 + 4.0 * a + 0.1, rigY + 8.0, 0.22F);
+         GroundState.drag(rigX - 9.0 + 4.0 * a, rigY + 8.0, rigX - 9.0 + 4.0 * a + 0.1, rigY + 8.0, 0.22F, Config.GROUND_TRACKS_FEET_PCT / 100F);
       }
    }
 

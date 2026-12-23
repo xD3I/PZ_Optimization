@@ -231,6 +231,8 @@ PzoptSettingsLayout = {
         treeRebakeLazy = "", treeRebakeLingerMs = "treeRebakeLazy", treeCutawayReach = "", treeCutawayReachPx = "treeCutawayReach",
         treeBakeMaxChunksPerSec = "",
         curtainDepthNudgePct = "windowsInChunkTexture",
+        groundTracksFeetPct = "groundTracksFeet", groundTracksVehiclesPct = "groundTracksVehicles", groundTracksDays = "groundTracks",
+        grassRealTrailSeconds = "grassRealTrails",
         bakeBudgetAdaptive = "bakeScheduler", bakeBudgetGpu = "bakeScheduler", occlusionGrantedOnly = "bakeScheduler",
         bakeMipLevels = "", renderChunkTopUp = "", bakeBudget = "", rebakeBudget = "", rebakeMaxFrames = "rebakeBudget",
         zoomEase = "", zoomEaseMs = "zoomEase", zoomRebakeBudget = "zoomRetain", zoomPlaceholder = "zoomRetain", zoomFrameMs = "zoomRetain",
@@ -406,7 +408,7 @@ PzoptSettingsLayout = {
         "sunShadows", "sunShadowStrengthPct", "entityShadows", "moonShadows", "cloudShadows", "ambientOcclusion", "godRays", "godRaysStrengthPct",
         "reflections", "reflectionPuddles", "reflectionsFlow", "ripples", "ripplesStrengthPct", "ripplesRain", "ripplesWake", "mirrors", "mirrorsWindows", "mirrorsWallMirrors", "mirrorsProps", "carGlass", "carOccupant", "glassShatter", "bloodWet", "liquidBlood", "liquidRain", "liquidGround", "liquidWaters", "liquidBodies", "liquidCars", "darknessFloorPct",
         "memoryTint", "colorGrading", "foliageSway", "foliageSwayPct", "relief", "realHair", "realHairPhysics", "realHairMods", "occludedZombieOutlines",
-        "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "grassReal", "sound3d", "sound3dOutput",
+        "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "groundTracksFeetPct", "groundTracksVehiclesPct", "groundTracksDays", "grassReal", "sound3d", "sound3dOutput",
         "overlaySampling", "overlay", "overlayFpsOnly", "overlayStats", "overlayGraph", "overlayMods", "overlayModsFunctions", "overlayModsFlame", "overlayRecordSeconds", "overlayCorner", "overlayFont", "overlayFpsColor", "consoleLog" },
 
     -- tuning numbers and thread counts (Everything view); names matching expertPatterns count too, on the Performance pages

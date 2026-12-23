@@ -43,6 +43,9 @@ public final class GrassTrailFileTest {
       Check.check(b.get(o + 1) == -1e9F, "not cut");
       Check.check(b.get(o + 4) == -1e9F && b.get(o + 5) == 3F - 40F, "stood up again, still cut");
       Check.check(b.get(o + 256 * 4) == 3F - 5F && b.get(o + 256 * 4 + 2) == a.get(o + 256 * 4 + 2), "a chunk that shares the texels keeps its own");
+      Check.check(GrassTrailFile.holds(a, wx, wy, 100F, 45F, 900F) && GrassTrailFile.holds(a, wx + 1, wy - 1, 100F, 45F, 900F), "a chunk with a trail, and the one beside it");
+      Check.check(!GrassTrailFile.holds(a, wx + 2, wy, 100F, 45F, 900F) && !GrassTrailFile.holds(a, wx + 32, wy, 100F, 45F, 900F), "nothing near; the same texels, another chunk's by now");
+      Check.check(!GrassTrailFile.holds(a, wx, wy, 1100F, 45F, 900F), "all stood up and grown back");
       GrassTrailFile.write(f, List.of());
       Check.check(!Files.exists(f) && GrassTrailFile.read(f).isEmpty(), "nothing to keep, no file");
       Files.write(f, new byte[] {1, 2, 3});

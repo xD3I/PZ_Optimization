@@ -2453,7 +2453,7 @@ public final class Config {
    public static volatile boolean GLINTS; // frost, snow and wet asphalt glint under the sun and point lights
    public static volatile boolean GROUND_TRACKS; // tyre ruts, footprints and horde paths that stay on mud, snow and grass (pzopt.GroundState)
    public static volatile boolean GROUND_TRACKS_PERSIST; // tracks: kept in the save (<save>/pzopt/ground/; multiplayer: Zomboid/pzopt/ground/), back when you return
-   public static volatile int GROUND_TRACKS_DAYS; // tracks: game days a track takes to fade
+   public static volatile float GROUND_TRACKS_DAYS; // tracks: game days a track takes to fade (0.25..30)
    public static volatile boolean GRASS_REAL; // rendered grass: the painted grass floor tiles replaced by grass rendered from a blade field (pzopt.GrassReal), at every zoom
    public static volatile int DEV_GROUND_VIEW; // dev: ground views (GroundBake: 1 = the bake's world position as a checker, 2 = the class map, 3 = the ground state: ruts blue, berms red, wear green)
    public static final int DEV_GROUND_ALTERNATE = integer("devGroundAlternate", 0); // dev: ms; the ground keys in devGroundAlternateKeys switch off and on every period (within-run A/B: harness/ground/ab.py), or devGroundCycle steps
@@ -2547,8 +2547,8 @@ public final class Config {
    public static final int DEV_SWAY_WIND = integer("devSwayWind", -1); // dev: pins the wind the sway sees (0..100), -1 = the climate's
    // rendered grass (pzopt.GrassReal, GrassRaster, GrassTrails); the blades drawn per frame round the player (grassBlades, released
    // 2026-11-01, off by default) were removed on 2026-12-22: saved grassBlade* keys are not read any more
-   public static final boolean GRASS_REAL_TRAILS = bool("grassRealTrails", true); // rendered grass: characters and cars flatten the blades they walk / drive through, the trail stands up again over grassRealTrailSeconds
-   public static final int GRASS_REAL_TRAIL_SECONDS = integer("grassRealTrailSeconds", 45); // rendered grass: how long a trail takes to stand up again (game-speed seconds)
+   public static volatile boolean GRASS_REAL_TRAILS; // grassRealTrails: rendered grass: characters and cars flatten the blades they walk / drive through, the trail stands up again over grassRealTrailSeconds
+   public static volatile int GRASS_REAL_TRAIL_SECONDS; // grassRealTrailSeconds: rendered grass: how long a trail takes to stand up again (game-speed seconds)
    public static final boolean GRASS_REAL_CUT = bool("grassRealCut", true); // rendered grass: a melee swing cuts the blades it sweeps; they grow back over grassRealRegrowSeconds
    public static final int GRASS_REAL_REGROW_SECONDS = integer("grassRealRegrowSeconds", 900); // rendered grass: how long cut grass takes to grow back
    public static final int GRASS_REAL_WAVES_PCT = integer("grassRealWavesPct", 100); // rendered grass: how strong the rolling wind waves are over foliage sway's gusts, %
@@ -2890,6 +2890,8 @@ public final class Config {
    public static volatile int GROUND_TRACKS_REBAKES_PER_SEC; // groundTracksRebakesPerSec: the stamping's chunk re-bakes a second at most (a horde over many chunks stretches the per-chunk interval instead; 0 no cap)
    public static volatile int GROUND_TRACKS_DECAY_MINUTES; // groundTracksDecayMinutes: game minutes between decay passes
    public static volatile boolean GROUND_TRACKS_VEHICLES, GROUND_TRACKS_FEET, GROUND_TRACKS_BODIES; // the stamp sources
+   public static volatile int GROUND_TRACKS_FEET_PCT; // groundTracksFeetPct: how many footprints: prints a distance walked, % (100: one each 0.42 squares walking, 0.7 running), people, zombies, animals; a crawler's drag mark is that much fainter / stronger
+   public static volatile int GROUND_TRACKS_VEHICLES_PCT; // groundTracksVehiclesPct: how strongly a wheel marks the ground, % (depth, edges, wear), under groundTracksStrengthPct
    public static volatile boolean GROUND_TRACKS_REALTIME; // groundTracksRealtime: what was stamped since a chunk's last bake drawn over the picture each frame, so tracks show at once; the bake stays the store
    public static volatile boolean GROUND_TRACKS_GRASS; // groundTracksGrass: the game's grass objects (erosion grass, overlays) fade and go to straw where trodden
    public static volatile int DEV_GROUND_TRACKS_VIEW; // devGroundTracksView: 1 the height field drawn as colour (blue ruts, red berms); 9 the realtime draw's pixels (red: changed since the bake, blue: tested, alike)
@@ -3381,8 +3383,10 @@ public final class Config {
       GLINTS = bool("glints", false);
       GROUND_TRACKS = bool("groundTracks", false);
       GROUND_TRACKS_PERSIST = bool("groundTracksPersist", true);
-      GROUND_TRACKS_DAYS = Math.max(1, Math.min(30, integer("groundTracksDays", 2)));
+      GROUND_TRACKS_DAYS = Math.max(0.25F, Math.min(30F, decimal("groundTracksDays", string("groundTracksDays", "2"), 2F)));
       GRASS_REAL = bool("grassReal", false);
+      GRASS_REAL_TRAILS = bool("grassRealTrails", true);
+      GRASS_REAL_TRAIL_SECONDS = Math.max(1, Math.min(3600, integer("grassRealTrailSeconds", 45)));
       GRASS_REAL_DENSITY = integer("grassRealDensity", 14);
       GRASS_REAL_HEIGHT_PCT = integer("grassRealHeightPct", 100);
       GRASS_REAL_WIDTH_PCT = integer("grassRealWidthPct", 100);
@@ -3531,6 +3535,8 @@ public final class Config {
       GROUND_TRACKS_DECAY_MINUTES = Math.max(1, integer("groundTracksDecayMinutes", 30));
       GROUND_TRACKS_VEHICLES = bool("groundTracksVehicles", true);
       GROUND_TRACKS_FEET = bool("groundTracksFeet", true);
+      GROUND_TRACKS_VEHICLES_PCT = Math.max(10, Math.min(300, integer("groundTracksVehiclesPct", 100)));
+      GROUND_TRACKS_FEET_PCT = Math.max(25, Math.min(300, integer("groundTracksFeetPct", 100))); // (under 25 a runner's stride passes the gather's jump cut)
       GROUND_TRACKS_BODIES = bool("groundTracksBodies", true);
       GROUND_TRACKS_GRASS = bool("groundTracksGrass", true);
       GROUND_TRACKS_REALTIME = bool("groundTracksRealtime", true);
@@ -3840,6 +3846,20 @@ public final class Config {
    private static String string(String key, String def) {
       String v = raw(key);
       return register(key, v == null ? def : v.trim(), def);
+   }
+
+   /** {@code v}, the value of {@code key}, as a number that may have a fraction. */
+   private static float decimal(String key, String v, float def) {
+      try {
+         float f = Float.parseFloat(v);
+         if (!Float.isNaN(f)) {
+            return f;
+         }
+      } catch (NumberFormatException e) {
+         // (below)
+      }
+      Log.warn("bad number for " + key + ": " + v + "; using " + def);
+      return def;
    }
 
    private static int parseInt(String key, String v, int def) {
