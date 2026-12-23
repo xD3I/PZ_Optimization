@@ -55,10 +55,10 @@ class Font(val face: Face, val size: Float) {
  * All fonts packed into one R8 texture with stb_truetype's packer (oversampled for the small sizes, so
  * horizontal sub-pixel positions stay sharp). Rebuilt when the window moves to a monitor of another scale.
  */
-class Atlas(private val gfx: Gfx, private val fonts: List<Font>) {
+class Atlas(private val gfx: Gfx, private val fonts: List<Font>, private val icons: List<Icon> = emptyList()) {
     private val w = 4096
     private val h = 4096
-    private val fontRows = 3840      // glyphs above, the save thumbnails below (Thumbs)
+    private val fontRows = 3584      // glyphs above, the icons' marks below
     private var builtScale = -1f
     private val charRanges = listOf(32..255, 0x2010..0x2027, 0x2190..0x2193, 0x2212..0x2212)
 
@@ -82,6 +82,18 @@ class Atlas(private val gfx: Gfx, private val fonts: List<Font>) {
         }
         stbtt_PackEnd(pc)
         pc.free()
+        // Icons: rasterised at the physical size they are drawn at, shelf-packed under the glyphs.
+        var ix = 2; var iy = fontRows + 2; var shelf = 0
+        for (ic in icons) {
+            val px = Math.round(ic.size * scale).coerceAtLeast(4)
+            if (ix + px + 2 > w) { ix = 2; iy += shelf + 2; shelf = 0 }
+            check(iy + px <= h) { "icon atlas full" }
+            val a = ic.raster(px)
+            for (y in 0 until px) for (x in 0 until px) bitmap.put((iy + y) * w + ix + x, a[y * px + x])
+            ic.u0 = ix.toFloat() / w; ic.v0 = iy.toFloat() / h
+            ic.u1 = (ix + px).toFloat() / w; ic.v1 = (iy + px).toFloat() / h
+            ix += px + 2; shelf = maxOf(shelf, px)
+        }
         if (gfx.atlasTex == 0) gfx.atlasTex = glGenTextures()
         glBindTexture(GL_TEXTURE_2D, gfx.atlasTex)
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
@@ -136,6 +148,12 @@ class Text(private val g: Gfx) {
             pen += p.xadvance() / sc + tracking
         }
         return pen - tracking
+    }
+
+    /** Draws [ic] with its top-left corner at (x, y), [ic].size logical pixels square. */
+    fun icon(ic: Icon, x: Float, y: Float, c: Col) {
+        val x0 = g.snap(x); val y0 = g.snap(y)
+        g.glyph(x0, y0, x0 + ic.size, y0, x0 + ic.size, y0 + ic.size, x0, y0 + ic.size, ic.u0, ic.v0, ic.u1, ic.v1, c)
     }
 
     fun right(f: Font, s: String, xr: Float, y: Float, c: Col, tracking: Float = 0f) =

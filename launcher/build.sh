@@ -33,6 +33,10 @@ done
 mkdir -p "$out/classes/fonts"
 cp "$here"/resources/fonts/*.ttf "$here"/resources/fonts/OFL* "$out/classes/fonts/"
 
+# The GitHub / Discord / Steam marks (Simple Icons, CC0), rasterised at run time.
+mkdir -p "$out/classes/icons"
+cp "$here"/resources/icons/*.svg "$here"/resources/icons/SOURCE.txt "$out/classes/icons/"
+
 # 5. The project's installers, and the built-in presets as data (from the in-game screen's own code).
 mkdir -p "$out/classes/installer"
 cp "$root/install.sh" "$root/install.ps1" "$out/classes/installer/"

@@ -9,7 +9,7 @@ import javax.imageio.ImageIO
 
 /**
  * Save thumbnails (the game's 256 x 256 thumb.png) in monochrome, the brand's only colour: each one's luminance goes into a
- * 256 px slot at the foot of the glyph atlas (rows 3840..4095) and draws through the glyph path, white
+ * 256 px slot at the foot of the glyph atlas (rows 3840..4095, under the icons) and draws through the glyph path, white
  * on black. 16 slots, least recently drawn reused; an atlas rebuild (monitor scale change) uploads them again.
  */
 class Thumbs(private val g: Gfx) {
