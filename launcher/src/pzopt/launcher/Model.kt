@@ -1025,9 +1025,10 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
                 verifyDone++
                 if (verifyDone % 64 == 0) wake()
             }
-            verifying = false
             if (bad.get() == 0 && missing.get() == 0) log("verified ${"%,d".format(m.files.size)} files: all match", Tone.GOOD)
             else log("verify: ${bad.get()} changed, ${missing.get()} missing of ${"%,d".format(m.files.size)}", Tone.BAD)
+            verifying = false        // after the result is in the log
+            wake()
         }, "verify").apply { isDaemon = true }.start()
     }
 

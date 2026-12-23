@@ -163,7 +163,7 @@ fun main() {
         n.installRelease(r); wait { n.installer.job == null }; n.tick()
         check("installed from GitHub: ${n.lastLines(3).joinToString(" | ") { it.text }}", n.state == "ready" && n.installedRelease === r && "pzopt-agent.jar" in read("game/ProjectZomboid64.json")!!)
         n.verify(); wait { !n.verifying }
-        check("its files are whole", "all match" in n.lastLines(1)[0].text)
+        check("its files are whole (${n.lastLines(1)[0].text})", "all match" in n.lastLines(1)[0].text)
         n.uninstall(); wait { n.installer.job == null }; n.tick()
         check("and removed again", n.state == "missing" && !File(game, "pzopt").exists() && "pzopt" !in read("game/ProjectZomboid64.json")!!)
     }
