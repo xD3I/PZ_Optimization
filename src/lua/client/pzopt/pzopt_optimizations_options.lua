@@ -3479,9 +3479,9 @@ local ENHANCEMENT_SECTIONS = {
             { key = "groundTracksRebakesPerSec", label = "Tracks: redraws a second under a crowd", choices = { "0", "6", "12", "24" }, note = { ["12"] = "default", ["0"] = "no limit" },
               tip = "A horde over many chunks redraws them at most this often a second in all: their tracks show a little later instead of costing frame time." },
             { key = "groundTracksPersist", label = "Tracks: keep them when you leave",
-              tip = "Tracks are kept per save in Zomboid/pzopt/ground/ (never inside the save itself) and are still there when you come back. Off: they are forgotten once you leave the area.",
+              tip = "Footprints and tyre tracks, those in snow too, are saved with the game (in the save's own folder, pzopt/ground/) and are still there when you load it. Off: they are forgotten once you leave the area.",
               why = {
-                  disk = "A small file per 16 x 16 chunks you left tracks in, written in the background every 30 seconds and when you move on.",
+                  disk = "A small file per 16 x 16 chunks you left tracks in, written in the background every 30 seconds, when you move on and when the game is saved.",
               } },
             { key = "groundTracksDays", label = "Tracks: days to fade",
               choices = { "1", "2", "4", "7", "14" }, note = { ["2"] = "default" },

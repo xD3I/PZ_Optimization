@@ -96,12 +96,13 @@ import zombie.iso.IsoWorld;
  * DIRTY_BLOOD: a floor decal changed). {@link #addListener}: told of each chunk that changed (same throttle).
  *
  * <h2>Persistence</h2>
- * {@code groundTracksPersist}: a slot leaving the window, every 30 s and at {@link #flush()} its chunk is read back on the
+ * {@code groundTracksPersist}: a slot leaving the window, and every 30 s its chunk is read back on the
  * GPU's time (glGetTextureSubImage into a pixel buffer, a fence polled without waiting on later frames; never a glGet, never
- * a stall) and written on one background thread to {@code <cache>/pzopt/ground/<mode>/<save>/r_<rx>_<ry>.gsr} (never inside
- * the save; one region file per 16 x 16 chunks, deflated chunk blobs with the game hour they were written). A chunk entering
- * the window is read on that thread, uploaded through a pixel buffer and decayed by its time away; a chunk stamped before
- * its file arrived keeps the new stamps and drops the file. What was stamped in the last 30 s before quitting is lost.
+ * a stall) and written on one background thread to {@code <save>/pzopt/ground/r_<rx>_<ry>.gsr} (until 2026-12-23, and
+ * in multiplayer still, {@code <cache>/pzopt/ground/<mode>/<save>/}; one region file per 16 x 16 chunks, deflated chunk blobs with the game hour they were written). A chunk entering
+ * the window is read on that thread, uploaded through a pixel buffer and decayed by its time away; what is
+ * pressed in a chunk before its file arrived (a few frames) is left out. When the game is saved {@link #save()} reads back and
+ * writes all that is left, and waits for it.
  *
  * <h2>Cost</h2>
  * Nothing without a user: {@link Ground#frameStart} returns before reaching it, no texture exists. On: the game thread bins
@@ -313,6 +314,9 @@ public final class GroundState {
    private static int frame;
    private static boolean activeNow, wasActive, windowMoved;
    private static String saveId;
+   private static IsoCell worldCell; // the world the slots are of
+   /** Its saved state is asked for and not here yet: what is pressed there meanwhile (a few frames) is left out, the saved tracks stay. */
+   private static final boolean[] slotLoading = new boolean[SLOTS * SLOTS];
    private static long lastSaveMs;
    private static double lastDecayHours = -1.0;
    private static final AtomicInteger inFlight = new AtomicInteger();
@@ -395,7 +399,7 @@ public final class GroundState {
             activeNow = false;
             BIND_ON = false;
             Frame f = alloc();
-            readbackModified(f, false);
+            readbackModified(f);
             submit(f);
          } else if (inFlight.get() > 0) {
             submit(alloc()); // the render thread polls the read-backs' fences
@@ -422,7 +426,7 @@ public final class GroundState {
       // pzopt ground-tracks 2026-10-24: the state's game-side work (window, loads, binning, decay, changes) runs at the stamp
       // rate (devGroundStateHz, 30 a second) instead of every frame; a frame between only turns its events into primitives
       // (kept for the next batch). The Louisville horde at 60 fps: every piece of it was cold-cache bound, ~12 us a frame
-      boolean tick = STAMP_PERIOD_NS == 0L || t0 - lastTickNs >= STAMP_PERIOD_NS || nP >= MAX_PRIMS / 2 || sid != saveId || !LOADS.isEmpty() && t0 - lastTickNs >= STAMP_PERIOD_NS / 4;
+      boolean tick = STAMP_PERIOD_NS == 0L || t0 - lastTickNs >= STAMP_PERIOD_NS || nP >= MAX_PRIMS / 2 || sid != saveId || cell != worldCell || !LOADS.isEmpty() && t0 - lastTickNs >= STAMP_PERIOD_NS / 4;
       if (!tick) {
          if (SOURCES.on) {
             GroundMovers.wantEvents();
@@ -444,10 +448,8 @@ public final class GroundState {
       ticks++;
       pendEvery = Math.max(CHANGE_MS, rules.rebakeMs());
       Frame f = alloc();
-      if (!sid.equals(saveId)) {
-         if (saveId != null) {
-            readbackModified(f, true); // the old save's chunks, then everything cleared
-         }
+      if (!sid.equals(saveId) || cell != worldCell) { // (the same save loaded again: from its files, as after a restart)
+         // (nothing of the old world is read back here: save() took it when the game was saved, and the hours are the new world's now)
          f.clearAll = true;
          java.util.Arrays.fill(slotKey, NONE);
          java.util.Arrays.fill(slotLive, false);
@@ -462,9 +464,13 @@ public final class GroundState {
          java.util.Arrays.fill(slotMat, null);
          java.util.Arrays.fill(slotSnowed, false);
          java.util.Arrays.fill(PEEK_KEY, NONE);
+         java.util.Arrays.fill(slotLoading, false);
          LOADS.clear();
+         IO.execute(REGIONS::clear);
+         nP = 0;
          wcx = Integer.MIN_VALUE;
          lastDecayHours = -1.0;
+         worldCell = cell;
          saveId = sid;
       }
       boolean inst = Config.INSTRUMENT;
@@ -530,7 +536,7 @@ public final class GroundState {
       }
       if (Config.GROUND_TRACKS_PERSIST && nowMs - lastSaveMs > 30_000L) {
          lastSaveMs = nowMs;
-         readbackModified(f, false);
+         readbackModified(f);
       }
       f.ox = wcx * CS;
       f.oy = wcy * CS;
@@ -762,15 +768,17 @@ public final class GroundState {
             slotMat[s] = null;
             slotSnowed[s] = false;
             PEEK_KEY[s] = NONE;
+            slotLoading[s] = false;
             if (Config.GROUND_TRACKS_PERSIST && saveId != null) {
+               slotLoading[s] = true;
                load(cx, cy);
             }
          }
       }
    }
 
-   /** Every modified live slot read back (and saved); with {@code all} the slots are forgotten too. */
-   private static void readbackModified(Frame f, boolean all) {
+   /** Every modified live slot read back (and saved). */
+   private static void readbackModified(Frame f) {
       if (!Config.GROUND_TRACKS_PERSIST || saveId == null) {
          return;
       }
@@ -808,7 +816,7 @@ public final class GroundState {
       // (snow comes and goes: 5 s while there is any; without snow a floor changes only by digging / building: 60 s, a
       // horde's binning re-read every touched chunk's 64 squares every 5 s, gtr-lou1: binning 8.55 us/frame)
       // (read at the chunk's bake with the snow as it is now: that is the snow in the picture, 60 s again)
-      long keep = (snowNow || slotMatSnow[s]) && slotMatBake[s] != IsoWorld.instance.getCell().getSnowTarget() ? 5000L : 60000L;
+      long keep = (snowNow || slotMatSnow[s]) && testSurface == null && slotMatBake[s] != IsoWorld.instance.getCell().getSnowTarget() ? 5000L : 60000L;
       if (m != null && nowMs - slotMatMs[s] < keep && slotKey[s] == key(cx, cy)) {
          return m;
       }
@@ -873,6 +881,13 @@ public final class GroundState {
       f.ox = wcx * CS;
       f.oy = wcy * CS;
       return f;
+   }
+
+   /** Tests: snow lies about; chunk (cx, cy) came with tracks from the disk. */
+   static void testSnow(boolean about, int cx, int cy) {
+      frameSnow = about;
+      slotSnowed[slot(cx, cy)] = true;
+      slotBaked[slot(cx, cy)] = false;
    }
 
    /** Tests: the surfaces read again. */
@@ -1093,7 +1108,7 @@ public final class GroundState {
                   lastMats = surfaces(cx, cy, nowMs);
                }
                int mat = lastMats[(sx & 7) + (sy & 7) * CS];
-               if (mat == GroundTiles.SURF_NONE) {
+               if (mat == GroundTiles.SURF_NONE || slotLoading[slot(cx, cy)]) {
                   continue;
                }
                int li = (sx - ox) + (sy - oy) * SQUARES;
@@ -1196,6 +1211,9 @@ public final class GroundState {
       int ox = wcx * CS, oy = wcy * CS;
       int dtBits = Float.floatToRawIntBits(dt);
       int s = slot(cx, cy);
+      // (a chunk's snow is only known once it is drawn, FBORenderSnow's grid: until then a road under snow reads as bare, and the
+      // prints that came with the save were cleared off it. Not drawn yet and snow about: they age as prints in snow. 2026-12-23)
+      boolean snowUnknown = frameSnow && !slotBaked[s] && slotSnowed[s];
       boolean clearBare = slotSnowed[s] && chunkLoaded(cx, cy); // (not loaded: every square reads as no surface)
       if (clearBare && !frameSnow) {
          slotSnowed[s] = false;
@@ -1209,7 +1227,7 @@ public final class GroundState {
          f.decay[o] = ((sx * TPS) & (TN - 1)) | (((sy * TPS) & (TN - 1)) << 16);
          f.decay[o + 1] = (sx - ox + 32768) | ((sy - oy + 32768) << 16);
          f.decay[o + 2] = dtBits;
-         f.decay[o + 3] = mats[q] << 24;
+         f.decay[o + 3] = (snowUnknown && mats[q] == GroundTiles.SURF_NONE ? GroundTiles.SURF_SNOW : mats[q]) << 24;
          f.nDecay++;
       }
    }
@@ -1868,7 +1886,9 @@ public final class GroundState {
                   xs[k] = keyX(keys[k]);
                   ys[k] = keyY(keys[k]);
                }
-               writeChunks(d, xs, ys, raws, hours);
+               if (!saveGone(d)) {
+                  writeChunks(d, xs, ys, raws, hours);
+               }
             } finally {
                inFlight.decrementAndGet();
             }
@@ -1980,28 +2000,109 @@ public final class GroundState {
 
    private static File saveDir(String sid) {
       if (!sid.equals(dirSid)) {
-         dirFile = dir(sid);
+         File old = dir(sid);
+         if (zombie.network.GameClient.client) {
+            dirFile = old; // (a server's world: no save of the player's own to go into)
+         } else {
+            final File d = dirFile = new File(zombie.ZomboidFileSystem.instance.getSaveDirSub(sid.replace('/', File.separatorChar)), "pzopt" + File.separator + "ground");
+            IO.execute(() -> moveIn(old, d));
+         }
          dirPath = dirFile.getPath();
          dirSid = sid;
       }
       return dirFile;
    }
 
+   /** Beside the saves: where the tracks were until 2026-12-23, and are in multiplayer. */
    static File dir(String sid) {
       String safe = sid.replaceAll("[^A-Za-z0-9._/-]", "_").replace("..", "_");
       return new File(zombie.ZomboidFileSystem.instance.getCacheDir(), "pzopt" + File.separator + "ground" + File.separator + safe.replace('/', File.separatorChar));
    }
 
-   /** Game thread: every modified chunk read back and saved (the next frames finish it). */
-   public static void flush() {
-      if (activeNow && Config.GROUND_TRACKS_PERSIST) {
-         Frame f = alloc();
-         readbackModified(f, false);
-         f.ox = wcx * CS;
-         f.oy = wcy * CS;
-         f.rules = rules;
-         submit(f);
+   /** IO thread: the tracks an earlier version kept beside the saves go into the save, once. */
+   static void moveIn(File old, File d) {
+      if (d.exists() || saveGone(d)) {
+         return;
       }
+      File[] fs = old.listFiles((x, n) -> n.endsWith(".gsr"));
+      if (fs == null || fs.length == 0) {
+         return;
+      }
+      int n = 0;
+      d.mkdirs();
+      for (File f : fs) {
+         try {
+            java.nio.file.Files.move(f.toPath(), new File(d, f.getName()).toPath());
+            n++;
+         } catch (java.io.IOException e) {
+            Log.warn("ground state: " + f + " stays where it is: " + e);
+         }
+      }
+      old.delete(); // (only when empty)
+      Log.info("ground state: " + n + " region files moved into the save");
+   }
+
+   /** The save this folder belongs in is not there (deleted meanwhile): not to be made again. */
+   static boolean saveGone(File d) {
+      return "ground".equals(d.getName()) && !d.getParentFile().getParentFile().isDirectory();
+   }
+
+   /**
+    * GameWindow.save, game thread: all tracks are in the save's folder when this returns. Before 2026-12-23 only the 30 s
+    * read-back wrote them, and leaving the game lost what had been pressed since.
+    */
+   public static void save() {
+      if (!Config.GROUND_TRACKS_PERSIST || saveId == null || failed || worldCell == null || IsoWorld.instance == null || IsoWorld.instance.currentCell != worldCell
+         || Thread.currentThread() != zombie.GameWindow.gameThread) {
+         return;
+      }
+      long t0 = System.nanoTime();
+      try {
+         Frame f = alloc();
+         readbackModified(f);
+         int n = f.nRead;
+         lastSaveMs = System.currentTimeMillis();
+         if (n > 0 || inFlight.get() > 0) {
+            zombie.core.opengl.RenderThread.invokeOnRenderContext(() -> readNow(f));
+         }
+         release(f);
+         IO.submit(() -> {
+         }).get(10L, java.util.concurrent.TimeUnit.SECONDS);
+         Log.info("ground state: saved in " + (System.nanoTime() - t0) / 1_000_000L + " ms (" + n + " chunks since the last write, " + chunksSaved + " written in all)");
+      } catch (Throwable t) {
+         Log.warn("ground state: not saved: " + t);
+      }
+   }
+
+   /** Render thread, for {@link #save}: the read-backs of {@code f} and those under way, waited for. */
+   private static void readNow(Frame f) {
+      if (tex == 0 || !canRead) {
+         return;
+      }
+      try {
+         if (f.nRead > 0) {
+            GL42.glMemoryBarrier(GL42.GL_TEXTURE_UPDATE_BARRIER_BIT | GL42.GL_PIXEL_BUFFER_BARRIER_BIT | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+            issueReadbacks(f, tex);
+         }
+         for (Pending p : PENDING) {
+            GL32.glClientWaitSync(p.fence, GL32.GL_SYNC_FLUSH_COMMANDS_BIT, 2_000_000_000L);
+         }
+         pollReadbacks();
+         if (!PENDING.isEmpty()) {
+            Log.warn("ground state: " + PENDING.size() + " read-backs did not finish, their tracks are not saved");
+         }
+      } finally {
+         afterGl();
+      }
+   }
+
+   /** Render thread: the game's own GL state again after work outside a frame. */
+   static void afterGl() {
+      zombie.core.opengl.GLStateRenderThread.restore();
+      zombie.core.ShaderHelper.forgetCurrentlyBound();
+      zombie.core.textures.Texture.lastTextureID = -1;
+      SpriteRenderer.ringBuffer.restoreVbos = true;
+      SpriteRenderer.ringBuffer.restoreBoundTextures = true;
    }
 
    private static void load(int cx, int cy) {
@@ -2009,19 +2110,23 @@ public final class GroundState {
       final String sid = saveId;
       IO.execute(() -> {
          double[] at = new double[1];
-         byte[] b = readChunk(d, cx, cy, at);
-         if (b != null) {
-            // pzopt ground-tracks 2026-10-24: copied into a direct buffer here, on the IO thread (the game thread's 64 KB put
-            // into the frame was most of "loads", ~6 us a chunk, in the Louisville horde walking over persisted tracks)
-            ByteBuffer bb = LOAD_POOL.poll();
-            if (bb != null) {
-               LOAD_POOL_N.decrementAndGet();
-            } else {
-               bb = BufferUtils.createByteBuffer(CHUNK_BYTES);
+         ByteBuffer bb = null;
+         try {
+            byte[] b = readChunk(d, cx, cy, at);
+            if (b != null) {
+               // pzopt ground-tracks 2026-10-24: copied into a direct buffer here, on the IO thread (the game thread's 64 KB put
+               // into the frame was most of "loads", ~6 us a chunk, in the Louisville horde walking over persisted tracks)
+               bb = LOAD_POOL.poll();
+               if (bb != null) {
+                  LOAD_POOL_N.decrementAndGet();
+               } else {
+                  bb = BufferUtils.createByteBuffer(CHUNK_BYTES);
+               }
+               bb.clear();
+               bb.put(b, 0, Math.min(b.length, CHUNK_BYTES)).flip();
             }
-            bb.clear();
-            bb.put(b, 0, Math.min(b.length, CHUNK_BYTES)).flip();
-            LOADS.add(new Object[] {sid, cx, cy, bb, at[0]});
+         } finally {
+            LOADS.add(new Object[] {sid, cx, cy, bb, at[0]}); // (no buffer: nothing is saved there, its slot takes prints from now on)
          }
       });
    }
@@ -2050,6 +2155,12 @@ public final class GroundState {
          ByteBuffer b = (ByteBuffer)l[3];
          double age = hours - (Double)l[4];
          int s = slot(cx, cy);
+         if (slotKey[s] == key(cx, cy)) {
+            slotLoading[s] = false;
+         }
+         if (b == null) {
+            continue;
+         }
          if (slotKey[s] != key(cx, cy) || slotLive[s] || age > r.maxAgeHours() || age < -1.0) {
             loadsDropped++; // left the window, stamped meanwhile (the new stamps win), or too old
             poolLoad(b);
@@ -2104,9 +2215,10 @@ public final class GroundState {
          try {
             d.mkdirs();
             File f = regionFile(d, cxs[i], cys[i]);
-            byte[][] blobs = new byte[REGION * REGION][];
-            double[] at = new double[REGION * REGION];
-            readRegion(f, blobs, at);
+            Region r = region(f);
+            REGIONS.remove(f.getPath()); // (back once it is written)
+            byte[][] blobs = r.blobs;
+            double[] at = r.at;
             for (int j = i; j < cxs.length; j++) {
                if (done[j] || Math.floorDiv(cxs[j], REGION) != rx || Math.floorDiv(cys[j], REGION) != ry) {
                   continue;
@@ -2136,6 +2248,7 @@ public final class GroundState {
                }
             }
             java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            REGIONS.put(f.getPath(), r);
          } catch (Throwable t) {
             Log.warn("ground state: could not save region " + rx + "," + ry + ": " + t);
          }
@@ -2144,15 +2257,9 @@ public final class GroundState {
 
    /** IO thread: the chunk's texels and (into {@code hoursOut[0]}) the game hour they were saved at; null when absent. */
    static byte[] readChunk(File d, int cx, int cy, double[] hoursOut) {
-      File f = regionFile(d, cx, cy);
-      if (!f.isFile()) {
-         return null;
-      }
-      byte[][] blobs = new byte[REGION * REGION][];
-      double[] at = new double[REGION * REGION];
-      if (!readRegion(f, blobs, at)) {
-         return null;
-      }
+      Region r = region(regionFile(d, cx, cy));
+      byte[][] blobs = r.blobs;
+      double[] at = r.at;
       int i = Math.floorMod(cy, REGION) * REGION + Math.floorMod(cx, REGION);
       if (blobs[i] == null) {
          return null;
@@ -2173,6 +2280,29 @@ public final class GroundState {
    static int regionFiles(File d) {
       File[] fs = d.listFiles((x, n) -> n.endsWith(".gsr"));
       return fs == null ? 0 : fs.length;
+   }
+
+   private static final class Region {
+      final byte[][] blobs = new byte[REGION * REGION][];
+      final double[] at = new double[REGION * REGION];
+   }
+
+   /** IO thread: the region files last used (a new window asks for 256 chunks of at most four: each one read its whole file). */
+   private static final java.util.LinkedHashMap<String, Region> REGIONS = new java.util.LinkedHashMap<>(16, 0.75F, true) {
+      @Override
+      protected boolean removeEldestEntry(java.util.Map.Entry<String, Region> e) {
+         return this.size() > 6;
+      }
+   };
+
+   private static Region region(File f) {
+      Region r = REGIONS.get(f.getPath());
+      if (r == null) {
+         r = new Region();
+         readRegion(f, r.blobs, r.at);
+         REGIONS.put(f.getPath(), r);
+      }
+      return r;
    }
 
    private static boolean readRegion(File f, byte[][] blobs, double[] at) {

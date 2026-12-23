@@ -11570,6 +11570,12 @@ packed), `LiquidBodySave`. None of the game's own save files change: a save open
 - The splats held back by `Liquid.hold` / `holdWall` are known by their `worldAge` (the game saves it exactly) and stay held as long as
   the liquid there does; they are drawn while their chunk is more than about 28 squares away.
 
+### Tracks and grass trails in the save (2026-12-23): `groundTracksPersist`, `grassRealTrails`, `grassRealCut`
+
+- `GameWindow.save`: after `Liquid.save(true)`, `GroundState.save()` and `GrassTrails.save()`: footprints, tyre tracks, trodden and cut
+  grass go into `<save>/pzopt/ground/` and `<save>/pzopt/trails/`, waited for. None of the game's own save files change.
+  `docs/findings-ground-tracks-2026-10-24.md` "Tracks and trails in the save".
+
 ## Realistic hair (2026-12-22, `realHair`, off by default): `pzopt.RealHair` and seven overrides
 
 The game's hair and beard styles drawn as strips of strands made offline from the game's own hair models (`harness/realhair`,

@@ -1455,6 +1455,8 @@ public final class GameWindow {
                      FishSchoolManager.getInstance().save();
                      GameEntityManager.Save();
                      pzopt.Liquid.save(true); // pzopt: liquidPersist, the blood and the water that lie in the world
+                     pzopt.GroundState.save(); // pzopt: groundTracksPersist, the footprints and tyre tracks pressed since the last write
+                     pzopt.GrassTrails.save(); // pzopt: grassRealTrails / grassRealCut, the trodden and the cut lawn
                      if (!GameClient.client && !GameServer.server) {
                         VirtualVehicleManager.getInstance().save();
                      }
