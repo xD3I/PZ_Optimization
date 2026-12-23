@@ -236,6 +236,9 @@ public final class GrassTrails extends TextureDraw.GenericDrawer {
                zombie.core.opengl.RenderThread.invokeOnRenderContext(() -> readMap(map));
                for (java.util.Map.Entry<Long, float[]> e : CHUNKS.entrySet()) {
                   long k = e.getKey();
+                  if (!GrassTrailFile.holds(map, (int)(k >> 32), (int)k, now, trailS, regrowS)) {
+                     continue; // (128 squares on its texels are another chunk's: a long grassRealTrailSeconds lists thousands of such chunks)
+                  }
                   GrassTrailFile.Chunk c = GrassTrailFile.take(map, (int)(k >> 32), (int)k, now, trailS, regrowS);
                   float t = now - e.getValue()[0], u = now - e.getValue()[1];
                   c.trodden = t < trailS ? t : GrassTrailFile.NONE;

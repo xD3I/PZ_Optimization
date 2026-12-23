@@ -2608,7 +2608,7 @@ public final class Sway {
    /** grassRealFarForward: lawn texels (GrassRaster marks the ground between the blades too) find the blade blown onto them. */
    static final boolean LAWN_FORWARD = Config.GRASS_REAL_FAR_FORWARD;
    /** Trails and cut grass on the rendered lawn of the whole screen (GrassTrails). */
-   static final boolean LAWN_TRAILS = LAWN_FORWARD && (Config.GRASS_REAL_TRAILS || Config.GRASS_REAL_CUT);
+   static final boolean LAWN_TRAILS = LAWN_FORWARD; // (always in the program: grassRealTrails switches live; without a stamp no chunk looks the map up)
    static final int TRAIL_UNIT = 59;
    /** The largest weight a lawn texel is searched for: 99 % of them are under 0.32 (devSwayView=4), the search is as long as this times the push. */
    private static final float LAWN_WMAX = Config.DEV_SWAY_LAWN_WMAX_PCT / 100F;
