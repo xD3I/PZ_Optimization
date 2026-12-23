@@ -1161,6 +1161,7 @@ PzoptOptionDates = {
     limiterSleep = "2026-09-24",
     limiterSpinUs = "2026-09-24",
     liquidBlood = "2026-12-22",
+    liquidBloodPct = "2026-12-23",
     liquidBodies = "2026-12-22",
     liquidDrySeconds = "2026-12-22",
     liquidFilm = "2026-12-22",

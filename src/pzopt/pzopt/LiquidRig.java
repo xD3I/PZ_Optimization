@@ -88,6 +88,10 @@ final class LiquidRig {
       if (!active() || p == null) {
          return;
       }
+      if (LiquidWashRig.active()) {
+         LiquidWashRig.start(nowNs);
+         return;
+      }
       variants = HarnessFlags.get("liquid_variants", "stock,drops:film:sprites,sph:film:surface,pbf:film:surface,mpm:film:march,flip:film:surface").trim().split("[, ]+");
       step = Double.parseDouble(HarnessFlags.get("liquid_step", "12").trim());
       back = Double.parseDouble(HarnessFlags.get("liquid_back", "3.2").trim());
@@ -545,6 +549,10 @@ final class LiquidRig {
    static void tick(IsoPlayer p, long nowNs) {
       crowd(p, nowNs);
       pour(nowNs);
+      if (LiquidWashRig.active()) {
+         LiquidWashRig.tick(p, nowNs);
+         return;
+      }
       if (startNs == 0L || p == null || !active()) {
          return;
       }

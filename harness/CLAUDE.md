@@ -571,6 +571,12 @@ mode (the game does not even aim at a player in god mode). `PVP_SHOTS=4`, `PVP_K
 2 with the game's own blood). Submit as `submit cmd --install opt`; `harness: pvp: blood` lines say what each client's liquid did, and
 the run folder has `shooter-NN-{a,b,c}.png` / `victim-NN-*.png` (0.12, 0.5, 3 s after a hit) and `client2-console.txt`. The victim's
 rig stops with its death: the lethal hit is in the shooter's log and pictures only.
+`harness/liquid-wash-run.sh <label> <seconds> <steps> [run.sh args]` (2026-12-23, `pzopt.LiquidWashRig`, flags `liquid_rig=wash`,
+`wash_steps=`, `wash_wait=1.5`): the player in white with a bag and an axe is bloodied and washes at a bucket of water through the game's
+real timed actions: `dress,blood,self:3,self:20,jacket,off:trousers,trousers,on:trousers,weapon,bag` (`self:<litres>`: the water runs
+out; also `shoes`, `shirt`, `hood`, `show:<thing>`, `stay`, `blank`). `harness: wash:` lines give the liquid's patches by thing and body part and
+the game's own blood before and after each step, pictures come from `devCapture` (`harness/ppl/capture.py <run> --png`). Save and
+load: `--keep-save`, then `--resume-from <run>` with other steps. `MACHINE=flip CROP=...` for the laptop.
 
 Streams on streets (`liquidStreams`, 2026-12-23): `--flag "liquid_pour=x,y[,s[,litres]];..."` pours blood out at a place on the ground `s` seconds into
 the route, without the rest of `liquid_rig`; the log line `ground words` has the fall of the 13 squares round it (`pzopt.LiquidStreets.word`), the rain and
