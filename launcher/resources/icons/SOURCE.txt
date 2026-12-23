@@ -1,3 +1,0 @@
-GitHub, Discord and Steam marks from Simple Icons (https://simpleicons.org, CC0 1.0).
-The marks are trademarks of their owners and are used only to link to their services.
-chevron.svg, check.svg: drawn for the launcher (a plain chevron, a tick).

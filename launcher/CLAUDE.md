@@ -1,4 +1,4 @@
-# launcher/ (prototype, 2026-12-06)
+# launcher/ (2026-12-06, redesigned after Crossbar 2026-12-23)
 
 A desktop launcher for PZ Optimization in Kotlin, drawn with the game's own LWJGL 3.4 (GLFW, OpenGL 3.2 core,
 stb_truetype from `projectzomboid.jar`, natives included for Windows / Linux / macOS). It ships no native file, so it
@@ -6,22 +6,22 @@ passes the Workshop validator (`scripts/workshop.sh:22`): one jar + `pzopt-launc
 
 | Path | What |
 |---|---|
-| `src/pzopt/launcher/Main.kt` | window, loop (idles at zero frames, capped at the monitor refresh while animating), `--screenshot` / `--smoke` / `--click` test modes |
+| `src/pzopt/launcher/Main.kt` | window, loop (draws only when something changed, moves, or once a second; capped at the monitor refresh while animating), keys, controllers (`Pad`: asked every 16 ms while focused), `--screenshot` / `--smoke` / `--keys` test modes |
 | `Gfx.kt` | one batched draw a frame: SDF rounded rects, hairline rings, glows, glyph quads (GLSL 1.50) |
 | `Fonts.kt` | stb_truetype atlas (rebuilt per monitor scale), text measure / draw, rotated text for the stripe |
-| `Ui.kt` | the README / Workshop card palette (monochrome: white = ours, grey = stock; `harness/efficiency-anim.py`), immediate-mode input and eased per-widget animation |
-| `Screen.kt` | the layout in the card template, three zones: the black strip (`PZ_Optimization` reading top to bottom; GitHub / Discord / Workshop icon links at its foot with tooltips), the main section (breadcrumbs and the in-game PZ OPTIMIZATION screen's tab row on top: HOME, VERSIONS, WORKTREES, MODS, SAVES + OPTIMIZATIONS, LOADING, SYSTEM, ENHANCEMENTS, PROFILER, BENCHMARK, UPDATE, MODS & MP, HELP, short labels then a window with < > when narrow, a tab dimmed when its master switch is off in `Zomboid/pzopt/options.ini`, Ctrl+Tab steps; HOME holds the status caption + two-tone big line, the README headline numbers, the Optimizations table, FILES buttons, activity log with a secondary REPORT ISSUE button on its head line that opens the report dialog (two steps to try first with a "still happens" tick each, the files to attach with OPEN / SHOW: `pzopt/options.ini`, `mods/default.txt`, the newest save with < > to pick another and ZIP A COPY into `Zomboid/pzopt/reports/`, `console.txt`; a Markdown template for GitHub or Discord with the ticks, versions, mods and system filled in, COPY to the clipboard; OPEN DISCORD and the prefilled GitHub form); VERSIONS: the game folders found (Steam's `libraryfolders.vdf`, CHOOSE FOLDER… = tinyfd's folder picker from the game jar, USE switches), what is installed (commit from the game folder's `pzopt/build-info.properties`) and whether it fits, then every GitHub release newest first with its date, the game build / revision it was made for (parsed from the release body), fits or not, its first note sentence and an INSTALL column (a button on every release to switch versions; INSTALLED on the one in place; dim with a "made for X, this game is Y" tooltip and refused for another game revision, since BootRepair would remove it), the wheel scrolls, a clicked row's full notes below with ON GITHUB; SAVES: backup settings (back up before playing, keep N per save, the folder: `Zomboid/pzopt/backups/<mode>/<save>/<yyyyMMdd-HHmmss>.zip` or CHOOSE FOLDER…), every save last played first with its monochrome thumbnail, mode, size, mods, backup count and a BACK UP button, the selected save's picture and backups with RESTORE / SHOW / DELETE, a warning while a game process runs; the other tabs show their name, master state and what they hold, no settings yet), the play sidebar on the right (Steam / Direct, options, the preset dropdown: the in-game screen's built-in presets, then the player's saved ones read from `Zomboid/Lua/pzopt-presets.ini`, scrolling when they do not fit; PLAY at its foot with the Steam mark when launching through Steam); square, hairline rules |
+| `Ui.kt` | the colours (`Theme`, the cards' roles) and the input of one frame (`Input`, `Key`) |
+| `Bar.kt` | the whole look and handling, see "The bar": `Page` / `Row` / `Choice` / `Field` are data, `Bar` draws and drives them. No launcher logic in it |
+| `Screen.kt` | the sections PLAY, SAVES, VERSIONS, SETTINGS, HELP as pages |
+| `ModPages.kt`, `WorktreePages.kt` | the sections MODS and WORKTREES |
+| `Presets.kt` | the presets: the in-game screen's own (`/presets.txt`, written at build time by `presets.lua`, which runs the game screen's Lua with stand-ins, so they never drift) and the player's (`Zomboid/Lua/pzopt-presets.ini`); reads and replaces `pzopt/options.ini` |
+| `Installer.kt` | runs the project's own `install.sh` / `install.ps1` (in the jar) on the game in use: install a tag, uninstall |
 | `Worktrees.kt` | game worktrees, the engine (no drawing): see "Game worktrees" |
 | `Sandbox.kt` | the bubblewrap command a worktree's game runs in (Linux, Direct): see "The sandbox" |
 | `Store.kt` | the files worktrees share, once per content (pnpm / bun style): see "The store" |
-| `WorktreesPage.kt` | the WORKTREES tab, the NEW WORKTREE and DELETE dialogs |
 | `Mods.kt` | the mods of a game folder, the engine (no drawing): see "Mods" |
-| `ModsPage.kt` | the MODS tab and the ADD MODS dialog |
-| `Icons.kt` | SVG path parser (M L H V C S Q T A Z, packed arc flags) + headless Java2D rasteriser: the marks go into the glyph atlas under the fonts |
 | `Json.kt` | a small JSON reader for the GitHub API |
 | `Thumbs.kt` | save thumbnails (`thumb.png`) as luminance in 16 slots of 256 px at the glyph atlas' foot (rows 3840+), drawn through the glyph path; re-uploaded after an atlas rebuild (`Gfx.atlasGen`) |
 | `Model.kt` | game folder (switchable), revision (`zombie/GitVersion.class`) and build (`new GameVersion(42, N)` in `Core.class`) read as data, `pzopt-installed.txt`, the GitHub release list (60 newest), the actions, links (xdg-open / open / rundll32) and issue reports: the repo's issue forms with `platform`, `game-version`, `pzopt-version` and `system` (CPU, GL renderer + driver, RAM, OS, display mode; no paths, no user name) prefilled |
-| `resources/icons/` | GitHub, Discord, Steam marks (Simple Icons, CC0; `SOURCE.txt`), the dropdown chevron |
 | `resources/fonts/` | Martian Mono semi-wide regular (`~/.local/share/fonts/specimens/MartianMono-sWdRg.ttf`, the cards' only face) + its OFL |
 
 Build: `launcher/build.sh` → `build/launcher/pzopt-launcher.jar` (~2 MB: classes, Kotlin stdlib, font) plus the
@@ -30,9 +30,24 @@ the game jar: the game jar also carries a Kotlin **1.4.10** stdlib, so the launc
 
 Run: `build/launcher/pzopt-launcher.bash [--offline]` (finds the game through Steam's `libraryfolders.vdf`; `PZ_GAME_DIR`
 overrides). Tests without a window on the shared desktop: `--screenshot out.png [--scale 2] [--mouse x,y] [--click x,y ...]`
-and `--smoke N` (hidden window, the real loop for N s). `--backups <dir>` points the save backups at another folder (tests). `--type text` types after the last click. `--click` repeats (12 frames apart; e.g. open the report dialog, then tick a box); `--mouse` is where the pointer moves after the
-last click (an opened dropdown with a hovered row). The "fits" states of VERSIONS need a game of a released revision: a fake folder
+and `--smoke N` (hidden window, the real loop for N s; prints the frames drawn). `--keys right,down,enter,text:abc,click:X:Y` are pressed one after
+another in a screenshot (`up down left right enter space esc back / pgup pgdn home end`), `--backups <dir>` points the save backups at another folder.
+**Always pass `--state <file>` in a test**: the real settings are in the launcher's own folder. The "fits" states of VERSIONS need a game of a released revision: a fake folder
 with a `projectzomboid.jar` holding `zombie/GitVersion.class` (the revision string) and `zombie/core/Core.class` (bytes `bb 00 01 59 10 2a 10 <minor>`), passed with `--game`. Screenshot mode prints COPY's text (`clipboard:`) instead of setting it.
+
+## The bar (2026-12-23)
+
+After Crossbar (the maintainer's own launcher for the flip, on the PS3's cross media bar): the strip names the section, the bar holds the sections,
+one band stays in place and the rows move through it. Everything is a row; there are no tables, dialogs, sidebars or icons.
+
+- The selected row (band, 92 px) shows its name, one line saying what it does, and its value or choice. A description must fit one line at 1000 px
+  wide (about 60 characters beside a choice), lower case, no closing full stop. Values are capitals.
+- `Row(page = ...)` opens to the right, `enter` acts, `choice` is a segmented switch that Enter / Space steps (with a page too: Space switches, Enter opens),
+  `field` takes text, `progress` draws a line under the row. `warn` = asks once more: the second Enter within 4 s does it. Everything that deletes or replaces has one.
+- A row's texts are functions, read each frame: they must be cheap (caches with a time in `Model`, sizes and scans on workers; null = not known yet).
+- Left / right = sections, up / down = rows, Esc = back, `/` searches the page (MODS: also a pasted `Mods=` / `WorkshopItems=` line), WASD / HJKL, wheel, drag, click.
+  Controller: A, B, X = search, Y = switch, bumpers = sections.
+- The foot shows the last line of the log; `Tone.QUIET` lines appear in HELP > What the launcher did only.
 
 ## Game worktrees (2026-12-10)
 
@@ -45,7 +60,7 @@ out, unless the worktree was made with "Steam Workshop"); `-nosteam` with Direct
   clone). The launcher's own state (root, the worktree in use) is `launcher.properties` in its own folder (`Model.ownFolder`: `~/.local/share/pzopt-launcher`,
   `%LOCALAPPDATA%\pzopt-launcher`, `~/Library/Application Support/pzopt-launcher`; `--state <file>` in tests).
 - USE points the whole launcher at it: `Model.gameDir` + `Model.zomboidDir` (SAVES, backups, the report, the presets). PLAY
-  **really starts** a worktree's game; the main game's PLAY is still a dry run.
+  starts it (the main game too: through `steam://rungameid/108600`, or `Worktrees.starter` with `-nosteam`).
 - Versions come from: the main game, another worktree, a chosen folder, a depot Steam's console downloaded
   (`steamapps/content/app_108600/`). Nothing is downloaded: for another version switch Steam's beta branch, make a worktree,
   switch back.
@@ -68,7 +83,7 @@ into the game's `media/` by hand are copied as they are. Free-space checks on ZF
 
 ## Mods (2026-12-23)
 
-The MODS tab works on the game in use (the main game or a worktree). "ON FOR" picks the list: new games (`mods/default.txt`) or one save
+The MODS tab works on the game in use (the main game or a worktree). "Mod list" picks the list: new games (`mods/default.txt`) or one save
 (its `mods.txt`); a game the player Hosts has its own list in its server settings, set in the game. Switching a mod on switches on what it
 `require=`s, switching one off also those that need it. The main game's mods come from Steam, so there only the switches work.
 
@@ -78,7 +93,7 @@ The MODS tab works on the game in use (the main game or a worktree). "ON FOR" pi
 - The search takes a server's `Mods=` / `WorkshopItems=` line and names what this PC lacks. After a refused join the page says which mod the
   server asked for (`required mod "X" not found` in `console.txt`; the game stops at the first).
 - **Servers**: the game joins only when each of the server's mods is in its mod folders, on or off. An isolated worktree does not see what Steam
-  downloads (`-modfolders mods`), so for Steam servers with Workshop mods switch "Workshop" on in its detail (WORKTREES); with Direct copy them in.
+  downloads (`-modfolders mods`), so for Steam servers with Workshop mods switch "Workshop's mods" on in its page (WORKTREES); with Direct copy them in.
 - Host: the game starts the server itself with the worktree's `-cachedir` but without `-modfolders`; with Steam that server takes Steam's version of
   a mod while the client takes the copy. With Direct both take the copy.
 
@@ -107,7 +122,7 @@ route from it with and without the sandbox: none of the 35,823 files changed. ex
 
 The game may run hostile code (a Java mod, a server's Lua: the 2026-08-26 chain ended in an arbitrary file write), so on Linux a
 worktree's game started with Direct runs in bubblewrap. On by default; `worktree.properties` holds `sandbox`, `network` (both on)
-and `x11` (off), switched in the detail of the WORKTREES tab. USE of a sandboxed worktree selects Direct; the line above PLAY says what
+and `x11` (off), switched on its page in WORKTREES. USE of a sandboxed worktree selects Direct; the line under Play says what
 protects the game. If bubblewrap is missing or refused, the game does **not** start: only the player switches the sandbox off.
 
 - Read only: `game/` (the game loads loose classes from it first: a writable one would keep an attack across starts) and
@@ -148,8 +163,19 @@ Tests: `launcher/test.sh` (with a hostile stand-in game in the real sandbox; aft
 `~/Zomboid/pzopt/agent.log` (`src/agent/pzoptagent/Agent.java`: the default folder, unless the launch has `-cachedir=`). Windows starts are untested.
 The in-game updater finds no Workshop copy beside a worktree's game, so a worktree keeps its PZ Optimization version.
 
-## State
+## Actions and settings (2026-12-23)
 
-PLAY of the main game / UPDATE / UNINSTALL, the VERSIONS install buttons and choosing a preset only log what they would do; VERIFY FILES really hashes every listed file; ZIP A COPY and BACK UP really zip the save on a worker (`<save>.zip.part`, renamed when complete; file times kept; BACK UP then prunes to KEEP; checked with a Kotlin harness on a 13.9 MB save: 827 files, `unzip -t` clean), screenshot mode: dry run; RESTORE / DELETE of a backup are dry runs; the links, OPEN / SHOW and the report
-dialog's buttons really open the browser / file manager (screenshot mode prints the URL instead: `link: ...`). The sidebar's choices
-(launch mode, options, preset) are not saved. Tested on Linux (NVIDIA, Wayland) and macOS (M1 Pro: screenshots, worktrees; its window was not clicked through); the `.cmd` is untested.
+Every button acts. In screenshot mode (`Model.linksDry`) the ones that leave the launcher log what they would do.
+
+- Settings live in `launcher.properties` (`Worktrees.setting` / `keep`): how each game starts, backups (first, how many, where), close on start, check for updates.
+- PLAY backs up the save played last when it changed since its last backup (on by default); if that fails the game does not start and the foot says why.
+- RESTORE makes a backup of the save as it is first, unpacks beside it, swaps the folders, and only then removes the old one; an entry that leads out of the save
+  refuses the whole zip. Not while a game runs. A save that is gone is still listed from its backups.
+- INSTALL / UPDATE / UNINSTALL refuse while that game runs (the installers would wait for it without a word) and for a release of another revision.
+- Presets and the overlay switch refuse while the game runs (it writes its options at the end).
+- macOS: a start by Steam needs the launch option (VERSIONS > Installed copies it); Direct brings the agent itself.
+
+Tests: `launcher/test.sh` (`ActionsTest`: a stand-in game in a temporary folder; `LAUNCHER_NET=1` also installs the newest GitHub release into it and removes it).
+Never try INSTALL, RESTORE or presets on the shared main game: use `--game` / a temporary home.
+
+Open: no packaging (release zip, Workshop, installer entry), Windows never run (`.cmd`, `install.ps1` from here, starts), servers with Steam.

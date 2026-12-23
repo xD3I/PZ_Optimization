@@ -97,18 +97,15 @@ Sizes at 630 (the k = 0.75 scale of the animation code, `round(px * k)`):
 
 ## Applications (the launcher)
 
-The launcher (`launcher/src/pzopt/launcher/Screen.kt`, `Ui.kt`) is a card that grew controls; the sizes are the card's
-x 4/3 in logical pixels.
+The launcher (`launcher/src/pzopt/launcher/Bar.kt`) follows Crossbar, the card template made into a program; sizes in logical pixels.
 
-- The strip: 108 px, label 56 px (44 when it would reach the links), reading top to bottom. Its foot holds the link
-  icons (GitHub, Discord, Steam Workshop; Simple Icons marks, 24 px in 52 px squares with a row-line ring), with a
-  tooltip to the right of the strip on hover.
-- The main section on the surface colour: caption line, a two-tone big line (the build in BEFORE, the state word in
-  AFTER), the README headline numbers, a table in the list-card layout, button rows under caption heads, an activity log.
-- A sidebar on the right (16, 16, 18) behind a row line: settings under caption heads, the primary action at its foot.
-- Controls: square buttons with a rule-coloured hairline ring (CAPTION on hover); the primary button is an AFTER block
-  with surface-coloured text (and, when launching through Steam, the Steam mark beside it); switches are square tracks
-  (row line off, AFTER on) with a square knob; segmented choices fill the chosen half in raised high.
+- The strip: 108 px, the section's name in mixed case, 56 px, reading top to bottom. Nothing else on it.
+- The bar of sections at 30 % of the height: capitals, 64 px apart, the one in focus in AFTER over a 2 px rule. It slides; the focus keeps its place.
+- One band in raised, 92 px, under the bar: the selected row, name 36 px, one line of description 15 px. The rows move through it; the others are 46 px
+  high, 22 px names, their value in capitals at the right, row lines between them. Rows that passed go above the bar. They fade out at both ends.
+- A choice is a segmented box with a hairline ring, the chosen part raised high. No buttons, tables, dialogs, sidebars or icons: every action is a row.
+- What cannot be undone asks in the description's place (AFTER) and wants Enter a second time.
+- Foot: the last thing that happened on the left, the keys on the right. Top right: which game, its build, its state.
 
 ## Encoding
 

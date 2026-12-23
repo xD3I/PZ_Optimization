@@ -91,10 +91,17 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
     private fun save() {
         if (readOnly) return
         runCatching {
-            stateFile.parentFile.mkdirs()
-            stateFile.outputStream().use { state.store(it, "PZ Optimization launcher") }
+            val to = stateFile.absoluteFile
+            to.parentFile.mkdirs()
+            val part = File(to.path + ".part")       // never a half written file
+            part.outputStream().use { state.store(it, "PZ Optimization launcher") }
+            Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }.onFailure { log("cannot save ${Model.home(stateFile)}: ${it.message}", Tone.BAD) }
     }
+
+    /** One of the launcher's settings; null = never changed. */
+    @Synchronized fun setting(key: String): String? = state.getProperty(key)
+    @Synchronized fun keep(key: String, value: String?) { if (value == null) state.remove(key) else state.setProperty(key, value); save() }
 
     /** The folder of the worktree in use; null = the main game. */
     var currentPath: String?
@@ -753,33 +760,43 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
     fun command(w: Worktree, steam: Boolean): ProcessBuilder {
         val game = w.game ?: throw IOException("no game in ${Model.home(w.copyRoot)}")
         val args = arguments(w, steam)
+        val pb = starter(game, args, w.launchLog)
+        if (os == "macos") pb.command(listOf("open", "-n", "-a", (macApp(game) ?: game).path, "--args") + args)
+        else if (sandboxed(w, steam)) {
+            val env = pb.environment().apply { clear(); putAll(System.getenv()) }   // the sandbox picks from the launcher's own
+            pb.command(Sandbox.command(w, game, File(game, "ProjectZomboid64"), args, libraries(game), PRELOAD, env))
+        }
+        // Steam's API reads the app id from here when Steam itself did not start the game
+        if (steam) { pb.environment()["SteamAppId"] = APPID; pb.environment()["SteamGameId"] = APPID }
+        else { pb.environment().remove("SteamAppId"); pb.environment().remove("SteamGameId") }
+        return pb
+    }
+
+    private fun libraries(game: File) = "$game/${if (File(game, "projectzomboid.jar").isFile) "natives" else "linux64"}:$game:$game/jre64/lib"
+
+    /** [game]'s own starter, with what Steam's start would give it; [log] takes what it prints. */
+    fun starter(game: File, args: List<String>, log: File): ProcessBuilder {
         val pb = when (os) {
             // The Java agent PZ Optimization loads through (Build 42.22 on) needs libraries of jre64\\bin, where Windows does not look:
             // without this the game closes at once (what pzopt-launch.cmd does for a start by Steam)
             "windows" -> ProcessBuilder(listOf(File(game, "ProjectZomboid64.exe").path) + args).apply {
                 environment()["PATH"] = File(game, "jre64\\bin").path + ";" + environment()["PATH"].orEmpty()
             }
-            "macos" -> ProcessBuilder(listOf("open", "-n", "-a", (macApp(game) ?: game).path, "--args") + args)
+            "macos" -> ProcessBuilder(listOf(File(macApp(game) ?: game, "Contents/MacOS/JavaAppLauncher").path) + args).apply {
+                val agent = File(game, "pzopt/agent/pzopt-agent.jar")   // else from the player's Steam launch option
+                if (agent.isFile) environment()["JAVA_TOOL_OPTIONS"] = "-javaagent:'${agent.path}'"
+            }
             else -> ProcessBuilder(listOf(File(game, "ProjectZomboid64").path) + args).apply {
                 // what the game's own projectzomboid.sh sets; its native libraries: natives/ in Build 42, linux64/ in 41
                 val env = environment()
-                val libraries = "$game/${if (File(game, "projectzomboid.jar").isFile) "natives" else "linux64"}:$game:$game/jre64/lib"
-                val preload = "libjsig.so:libPZXInitThreads64.so"
-                if (sandboxed(w, steam)) {
-                    command(Sandbox.command(w, game, File(game, "ProjectZomboid64"), args, libraries, preload, env))
-                    return@apply
-                }
                 fun prepend(k: String, v: String) { env[k] = env[k].let { if (it.isNullOrEmpty()) v else "$v:$it" } }
                 prepend("PATH", "$game/jre64/bin")
-                prepend("LD_LIBRARY_PATH", libraries)
-                prepend("LD_PRELOAD", preload)
+                prepend("LD_LIBRARY_PATH", libraries(game))
+                prepend("LD_PRELOAD", PRELOAD)
                 env.remove("XMODIFIERS")
             }
         }
-        // Steam's API reads the app id from here when Steam itself did not start the game
-        if (steam) { pb.environment()["SteamAppId"] = APPID; pb.environment()["SteamGameId"] = APPID }
-        else { pb.environment().remove("SteamAppId"); pb.environment().remove("SteamGameId") }
-        return pb.directory(game).redirectErrorStream(true).redirectOutput(w.launchLog)
+        return pb.directory(game).redirectErrorStream(true).redirectOutput(log)
     }
 
     /**
@@ -832,6 +849,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
     companion object {
         const val PROPS = "worktree.properties"
         const val APPID = "108600"
+        private const val PRELOAD = "libjsig.so:libPZXInitThreads64.so"
 
         /** Is [zomboid] a worktree's user folder, which its game may have filled with links that lead elsewhere? */
         fun untrusted(zomboid: File): Boolean = File(zomboid.absoluteFile.parentFile ?: zomboid, PROPS).isFile

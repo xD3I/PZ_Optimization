@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # The launcher's tests without a window (launcher/test/*.kt), against the jar build.sh made.
+# LAUNCHER_NET=1: also installs the newest release from GitHub into a stand-in game folder and removes it again.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
@@ -10,4 +11,4 @@ rm -rf "$out/test"; mkdir -p "$out/test"
 "$KOTLINC" -jvm-target 17 -no-reflect -nowarn -cp "$out/pzopt-launcher.jar:$out/lwjgl-api" -d "$out/test" "$here"/test/*.kt
 java="$PZ_DIR/jre64/bin/java"
 [[ -x $java ]] || java="$PZ_DIR/projectzomboid/jre64/bin/java"   # pz-env.sh does not know Build 41's folder
-for t in WorktreesTestKt ModsTestKt; do "$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.$t; done
+for t in WorktreesTestKt ModsTestKt ActionsTestKt; do "$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.$t; done

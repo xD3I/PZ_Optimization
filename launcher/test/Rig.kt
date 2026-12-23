@@ -40,6 +40,8 @@ fun main(argv: Array<String>) {
         "remove" -> { val m = use(a.removeFirst()); val id = a.removeFirst(); model.removeMod(m.first { it.id.equals(id, true) }); wait() }
         "set" -> wts.set(tree(a.removeFirst()), a.removeFirst(), a.removeFirst())
         "play" -> { val l = CountDownLatch(1); val t = tree(a.removeFirst()); wts.play(t, a.removeFirst() == "steam") { l.countDown() }; l.await(8, TimeUnit.SECONDS); Thread.sleep(1200); println("running: ${wts.running(t)}") }
+        // the main game itself, as PLAY starts it: play-main direct|steam
+        "play-main" -> { val l = CountDownLatch(1); model.steam = a.removeFirst() == "steam"; model.onStarted = { l.countDown() }; model.play(); println("up: ${l.await(100, TimeUnit.SECONDS)}"); println("running: ${model.mainRunning()}") }
         "status" -> model.worktreeList().forEach { println("${it.name}\trunning=${wts.running(it)}\tgame=${it.game}\tmissed=${model.mods.missed(it.zomboid)}") }
         "delete" -> { wts.delete(tree(a.removeFirst())); wait() }
     }
