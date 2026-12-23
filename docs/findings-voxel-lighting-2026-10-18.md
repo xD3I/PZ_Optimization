@@ -353,3 +353,24 @@ tree crops: 23.9 -> 4.6 and 3.8 -> 1.1 by day, 5.0 -> 0.2 and 2.5 -> 0.8 by nigh
 
 The 144 MB cache is not allocated. Not tested: AMD, gas pump canopies. Left in both modes: a dotted vertical line on the bathroom
 wall at a chunk edge.
+
+## The outside flickered seen from inside a room at night (2026-12-23)
+
+Maintainer's save `Sandbox/2026-12-23_18-31-21` (Riverside fire station, `start=6134,5258`), the maintainer's settings, among them
+`darknessFloorPct=10`. The sky term paints everything outdoors with one value, `PixelLight.ambientOutdoor()`: the most common light
+among the explored outdoor squares packed in that frame. The darkness floor gives squares out of sight, 0 in the native, a light of
+their own (24/26/29), so they counted. In a room few outdoor squares are packed a frame, now mostly those, now lit ones (48/48/48),
+and the three-frame hysteresis of 2026-10-18 did not hold it: 132 flips in about 45 s, the whole outdoors one step darker for 30-1000 ms.
+
+Fix `voxelLightAmbientStrict` (default on): only outdoor squares in sight, without a lamp or torch, their fade over and lit by the native
+(its values before the floor: `JNILighting.pzoptOpenAmbient`); 8 are enough, half of them alike. The fallback (the game's own ambient)
+takes the darkness floor too. Trace: `devAmbientTrace`.
+
+| walk in the fire station, 01:00, 30 s captured | flips of the ambient | frames with > 3 % of the picture blinking for one frame |
+|---|---|---|
+| before (`vamb-trace2`) | 132 | 6 of 878 (gaps up to 4 frames: 111) |
+| fixed (`vamb-fix1`) | 3, all in the first frames after loading | 0 of 912 (2) |
+| voxel lighting off (`vamb-voff`) | - | 0 of 850 (0) |
+| fixed, 14:00, darkness floor off (`vamb-day`) | 3, all while loading | 0 of 913 (0) |
+
+Not tested: AMD, multiplayer, split screen.

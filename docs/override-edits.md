@@ -11669,3 +11669,10 @@ Off by default, live; with `liquidBlood` or `liquidRain`. `pzopt.LiquidCars` (ga
   counts everything: washing the vehicle lowers it and the film with it; rain lowers our share; a car that loses its film shows the game's blood again.
 - `BaseVehicle.hitCharacter`: a liquid wound at whoever is hit, towards the car (`LiquidCars.rammed`).
 - `tests/pzopt/LiquidCarsTest` (the maps), `LiquidLinkTest` (the programs, NVIDIA and Mesa). Dev view `devLiquidView=9`: the maps and how far they miss the body.
+
+## Voxel light: the outdoor ambient from squares in sight only (2026-12-23)
+
+`LightingJNI.JNILighting.pzoptOpenAmbient()` (new helper, no stock line changed): true when the square is in sight, has no lamp or torch
+in its light list, its fade is over and the native lit it at all, by the native's own values from before the darkness floor.
+`PixelLight` samples the outdoor ambient only from those (`voxelLightAmbientStrict`, default on). `docs/findings-voxel-lighting-2026-10-18.md`,
+last section.
