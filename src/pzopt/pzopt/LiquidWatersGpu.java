@@ -27,7 +27,7 @@ final class LiquidWatersGpu {
    }
 
    private static int buffer, surface, sums, random, digFor;
-   private static boolean mapped;
+   private static boolean mapped, fresh, counting; // fresh: the bed must be dug anew; counting: the sums are asked for (most frames have no step to do it in)
    private static ByteBuffer read;
    private static final IntBuffer UP = BufferUtils.createIntBuffer(LiquidWatersGlsl.SPLASH);
 
@@ -39,24 +39,34 @@ final class LiquidWatersGpu {
       LiquidGpu.bind(at, buffer);
    }
 
-   /** The squares' words, when they changed. True: the bed has to be dug anew. */
-   static boolean map(LiquidGpu.Params q) {
-      bindTo(11);
+   /** Every frame, step or not: the squares' words, when they changed. */
+   static void take(LiquidGpu.Params q) {
+      counting |= q.water != null && q.water.sums;
       int[] m = q.water == null ? null : q.water.map;
       if (q.water == null && mapped) {
          mapped = false;
          LiquidGpu.zero(buffer);
-         return true;
+         fresh = true;
+         return;
       }
       if (m == null) {
-         return false;
+         return;
       }
+      bindTo(11);
       mapped = true;
       UP.clear();
       UP.put(m).flip();
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, buffer);
       GL15.glBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, UP);
-      return true;
+      fresh = true;
+   }
+
+   /** Before a step. True: the bed has to be dug anew. */
+   static boolean map() {
+      bindTo(11);
+      boolean was = fresh;
+      fresh = false;
+      return was;
    }
 
    static void dig(LiquidGpu.Params q) {
@@ -89,7 +99,8 @@ final class LiquidWatersGpu {
       GL43.glDispatchCompute(64, 64, 1);
       GL42.glMemoryBarrier(GL42.GL_TEXTURE_FETCH_BARRIER_BIT);
       LiquidGpu.p("waters surface");
-      if (q.water.sums) {
+      if (counting) {
+         counting = false;
          if (sums == 0) { // the game thread reads it as it stands: a square's two numbers name the square (no waiting for the GPU)
             sums = GL15.glGenBuffers();
             GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, sums);

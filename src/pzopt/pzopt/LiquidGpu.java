@@ -1283,6 +1283,7 @@ final class LiquidGpu {
          bedOf = Long.MIN_VALUE;
          bI = buffer(1024L);
       }
+      LiquidWatersGpu.take(q);
       gAcc = Math.min(gAcc + q.dt, 0.05F);
       int k = Math.min(3, (int)(gAcc * 60F));
       gAcc -= k / 60F;
@@ -1299,7 +1300,7 @@ final class LiquidGpu {
          clear(gFlux, GL11.GL_TEXTURE_2D, GL30.GL_RGBA16F, false);
       }
       long at = (long)q.winX << 32 ^ (q.winY & 0xFFFFFFFFL);
-      if (LiquidWatersGpu.map(q) | at != bedOf) {
+      if (LiquidWatersGpu.map() | at != bedOf) {
          bedOf = at;
          use(compute("groundBed", LiquidGroundGlsl.BEDS));
          i4("uWin", q.winX, q.winY, q.winZ, 0);

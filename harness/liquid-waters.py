@@ -19,7 +19,7 @@ if f.exists() and S:
             if ns + 1e9 < t < end: g[s] += u; c[s] += v; k[s] += 1
         fr = max(k.values(), default=1); want = [s for s in g if s.startswith("liquid") or s in ("water", "puddles", "chunks", "waterShore")]
         print(f"{n:2d} {w:26s} {fr / max(1e-9, (end - ns) / 1e9 - 1):5.0f} fps  water+liquid {sum(g[s] for s in g if s.startswith('liquid') or s == 'water') / fr:6.0f} us | " + "  ".join(f"{s} {g[s] / fr:.0f} ({c[s] / fr:.0f} cpu)" for s in sorted(want)))
-if A.png and S:
+if A.png and S and (A.run / "capture/index.txt").exists():
     import sys; sys.path.insert(0, str(Path(__file__).parent / "ppl"))
     from capture import load
     from PIL import Image

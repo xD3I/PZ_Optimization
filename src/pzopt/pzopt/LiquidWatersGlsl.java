@@ -133,7 +133,7 @@ final class LiquidWatersGlsl {
       "   if (k > 0.0) pzLq = pzLqCubic(p + pzLqOff.xy) * k;",
       "   pzLq.z = max(pzLq.z, 0.0) * waterDepth * waterDepth; // (the bank's shallows hold little of it)",
       "   // as in a puddle (LiquidDrawGlsl.bloodT): thin red, deep nearly black",
-      "   pzLqKeep = exp(-pzLq.z * 1.1 * vec3(1.05, 6.4, 6.9));",
+      "   pzLqKeep = exp(-pzLq.z * 1.5 * vec3(1.05, 6.4, 6.9));",
       "}",
       "float pzLqDepth() { return waterDepth > 0.995 || waterDepth < 0.005 ? waterDepth : clamp(waterDepth + pzLq.w * pzLqP.z, 0.0, 1.0); }",
       "// the shader's own noise from a table (a lattice point and its three neighbours a texel): it worked out four sines for each of its 54 reads a pixel",
@@ -144,19 +144,19 @@ final class LiquidWatersGlsl {
       "") + "\n";
 
    private static final String[][] EDITS = {
-      {"    fragColor = vec4(0.0);", "    fragColor = vec4(0.0); pzLqRead();"},
+      {"\nfragColor = vec4(0.0);", "\nfragColor = vec4(0.0); pzLqRead();"},
       {"vec3 rainWaves = getRain(uv);", "vec3 rainWaves = WParamRainIntensity > 0.0 ? getRain(uv) : vec3(0.0, 0.0, 1.0);"}, // (what it gives without rain)
-      {"float level = pow(waterDepth, 2.0);\n    float levelf =min", "float level = pow(pzLqDepth(), 2.0);\n    float levelf =min"},
+      {"float level = pow(waterDepth, 2.0);\nfloat levelf =min", "float level = pow(pzLqDepth(), 2.0);\n    float levelf =min"},
       {"gm = normalize(gm);", "gm = normalize(gm - length(gm) * pzLqP.y / (1.0 + 2.0 * pzLqP.y * length(pzLq.xy)) * vec3(pzLq.x - pzLq.y, 0.0, pzLq.x + pzLq.y) * 0.7071);"},
       {"fragColor.rgb += rainWaves.z*0.01;", "fragColor.rgb += rainWaves.z*0.01; fragColor.rgb *= pow(pzLqKeep, vec3(2.2));"},
-      {"vec3 texRef = mix(texRefB, texRefA, min(WReflectionParam, 1.0));", "vec3 texRef = mix(texRefB, texRefA, min(WReflectionParam, 1.0)) * mix(0.3, 1.0, pzLqKeep.g);"},
+      {"vec3 texRef = mix(texRefB, texRefA, min(WReflectionParam, 1.0));", "vec3 texRef = mix(texRefB, texRefA, min(WReflectionParam, 1.0)) * mix(vec3(0.34, 0.10, 0.10), vec3(1.0), pzLqKeep.g);"},
       {"texture2D(WaterGroundTex, uv*10.0+refTexCoord*0.1)*1.3", "texture2D(WaterGroundTex, uv*10.0+refTexCoord*0.1)*vec4(1.3 * pzLqKeep, 1.3)"},
-      {"fragColor *= vertColour;", "fragColor *= vertColour; fragColor.rgb += vertColour.rgb * vec3(0.20, 0.010, 0.009) * (1.0 - pzLqKeep.g);\n    if (pzLqP.w > 0.5) fragColor.rgb = vec3(pzLq.z, abs(pzLq.xy) * 5.0);"},
+      {"fragColor *= vertColour;", "fragColor *= vertColour; fragColor.rgb += vertColour.rgb * vec3(0.23, 0.008, 0.007) * (1.0 - pzLqKeep.g);\n    if (pzLqP.w > 0.5) fragColor.rgb = vec3(pzLq.z, abs(pzLq.xy) * 5.0);"},
    };
 
    /** The game's water fragment shader (water.frag, water_hq.frag) with the field in it; null: it is not what it was. */
    static String patchText(String code) {
-      code = code.replace("\r\n", "\n");
+      code = code.lines().map(String::strip).collect(java.util.stream.Collectors.joining("\n", "", "\n")); // (as ShaderUnit reads it)
       int fn = code.indexOf("vec2 SphereMap("), first = code.indexOf("float hash(");
       if (!code.startsWith("#version 120") || fn < 0 || first < 0 || fn < first) {
          return null;

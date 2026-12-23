@@ -1595,9 +1595,18 @@ public final class Liquid {
       for (zombie.vehicles.BaseVehicle v : cell.getVehicles()) {
          wade(q, v, ++i, true, dt);
       }
-      if (plungeNext != null && q.water != null && q.nPushes < 64) {
+      if (plungeNext != null && q.water != null) {
          plunge(q, plungeNext[0], plungeNext[1]);
          plungeNext = null;
+      }
+      for (int k = 0; k < sunk.length && q.nPushes < 64; k += 3) {
+         if (time < sunk[k + 2] && time > sunk[k + 2] - 1.0) {
+            int e = q.nPushes++ * 4;
+            q.pushes[e] = (float)(sunk[k] - anchorX);
+            q.pushes[e + 1] = (float)(sunk[k + 1] - anchorY);
+            q.pushes[e + 2] = 0.5F;
+            q.pushes[e + 3] = 45F;
+         }
       }
       for (int k = 0; k < inks.length && q.nPushes < 64; k += 4) { // what bled into it
          if (inks[k + 2] > 0F) {
@@ -1663,15 +1672,21 @@ public final class Liquid {
       }
    }
 
+   private static final double[] sunk = new double[24]; // x, y, until when
+   private static int sinks;
    static float[] plungeNext; // (the harness: where somebody falls in)
 
    /** A body comes down into deep water: it goes under, the water closes over it, a crown goes up. */
    private static void plunge(LiquidGpu.Params q, float x, float y) {
-      int k = q.nPushes++ * 4;
-      q.pushes[k] = x - anchorX;
-      q.pushes[k + 1] = y - anchorY;
-      q.pushes[k + 2] = 0.5F;
-      q.pushes[k + 3] = 45F;
+      for (int k = 0; k < sunk.length; k += 3) { // the same body, still sinking
+         if (Math.abs(time - sunk[k + 2]) < 0.8 && Math.hypot(x - sunk[k], y - sunk[k + 1]) < 0.7) {
+            return;
+         }
+      }
+      sunk[sinks] = x;
+      sunk[sinks + 1] = y;
+      sunk[sinks + 2] = time + 0.35; // (some steps of the field, however many frames that is)
+      sinks = (sinks + 3) % sunk.length;
       liveFor = Math.max(liveFor, 2F);
       source.jet(LiquidSource.WATER, false, spacing(), x - anchorX, y - anchorY, q.winZ * LEVEL + 0.05F, 0F, 0F, 2.6F, 0.28F, 0.06F, 0F, 1F, 0.8F, 0.009F, 6000F);
    }

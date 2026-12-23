@@ -11,7 +11,7 @@ import zombie.iso.SpriteDetails.IsoFlagType;
  * ({@code waters_stand=x,y,z}: there) and every {@code waters_step} (8) s the next of {@code waters_steps} (separated by commas) begins, a list of
  * words separated by colons: {@code on} / {@code off} (liquidWaters alone) / {@code stock} (no liquid at all), {@code z0.5} the zoom, {@code h22} the hour,
  * {@code rain} / {@code storm} / {@code nightrain} / {@code clear} the weather; {@code taint} (a litre of blood into the water, the same into the nearest deep
- * puddle), {@code blood} (wounds over the water and the puddle), {@code body} (somebody falls in), {@code wade} (the player crosses it), {@code away} (the player is
+ * puddle), {@code blood} (wounds over the water and the puddle), {@code body} (somebody falls in), {@code wade} (the player walks along the bank through the shallows), {@code away} (the player is
  * 150 squares off for this step). A line {@code harness: waters: step ... epoch_ms= ns=} each; harness/liquid-waters.py cuts the pictures and the GPU sections by them.
  */
 final class LiquidWatersRig {
@@ -135,9 +135,21 @@ final class LiquidWatersRig {
       }
       double at = t - i * step;
       if (has("wade")) {
-         float f = (float)Math.min(1.0, at / (step - 1.0)), dx = tx - sx, dy = ty - sy;
-         p.setX(sx + dx * 2F * f);
-         p.setY(sy + dy * 2F * f);
+         Nav.frame(p, nowNs);
+         if (Nav.status() != Nav.WALKING) {
+            float most = -1F, bx = sx, by = sy;
+            for (int y = (int)sy - 6; y <= (int)sy + 6; y++) {
+               for (int x = (int)sx - 6; x <= (int)sx + 6; x++) {
+                  float deep = LiquidWaters.deep(x + 0.5F, y + 0.5F), far = (float)Math.hypot(x + 0.5F - p.getX(), y + 0.5F - p.getY());
+                  if (!water(x, y) && far > 1.5F && Math.min(far, 5F) + (deep > 0F ? 9F : 0F) > most && Nav.canStandClear(x + 0.5F, y + 0.5F, z)) {
+                     most = Math.min(far, 5F) + (deep > 0F ? 9F : 0F);
+                     bx = x + 0.5F;
+                     by = y + 0.5F;
+                  }
+               }
+            }
+            Nav.go(p, bx, by, z, "waters");
+         }
       }
       if (done == 0 && at > 0.8) {
          done = 1;
@@ -174,6 +186,7 @@ final class LiquidWatersRig {
 
    private static void begin(String s, IsoPlayer p) {
       if (has("away") || has("wade")) {
+         Nav.cancel();
          stand(p);
       }
       words = s;
