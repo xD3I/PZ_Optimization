@@ -356,6 +356,10 @@ body and washes the blood off. With `liquidBlood` and / or `liquidRain`; not on 
 - A saloon in the lab with about 1 l on it: in rain it is nearly clean after 50 s; dry, the runs stop and stay as stains.
 - Checked offline on a saloon, a pickup (blood lies in its bed) and a covered pickup: `harness/liquid-lab.sh <out> scene=car [car=<fbx> skin=<png>] [speed=m/s] [soak=1 rain=0.15 drops=6000]`.
 - In game: `harness/liquid-car-run.sh`.
+- Cost in game (`lcars6r`, storm, six cars parked round the player, 5120x2160, RTX 4090, switched within the run, four stretches of 8 s): off 557 / 547 fps, on 550 / 544.
+  Game thread 4.9 us a frame, render thread 1.5 us a car. In game: `lcars3` (blood), `lcars4r` (storm, blood thins and runs), `lcars7` (120 zombies in a car's way at 50 km/h).
+- Open: whoever is run over leaves a long smear on the road and some blood on the roof and the windscreen, but next to none on the front (`lcars7`): the
+  wound opens where the body is when the game reports the hit, and by then the car is over it (not proven).
 - Limits: a car that loses its film (more than eight near) shows the game's own blood again; the film is not saved, the game's blood values are.
 - Traps: a mesh still loading draws nothing without an error, so its map stayed empty for good (the bake waits for `mesh.isReady()` now, and is
   done again when the mesh changes). The film's flow was limited in two parts, pressure and pull, each on its own: the sum could turn against
