@@ -232,7 +232,7 @@ public final class LiquidWaters {
    private static final int[][] MAPS = new int[8][];
    private static int maps, mapX, mapY, mapZ = -99;
    private static long mapAt;
-   private static final float[] pace = new float[4096]; // at each corner of the squares: how fast the picture's water runs there, 0..1
+   private static final float[] pace = new float[4096]; // at each corner of the squares: whether the picture's water runs there
    private static final byte[] shoreOff = new byte[4096]; // squares to the bank, up to 2
    private static final int[] body = new int[4096], queue = new int[4096]; // which water each square belongs to
    private static final Vector2f FLOW = new Vector2f();
@@ -366,12 +366,11 @@ public final class LiquidWaters {
       }
       for (int y = 1; y < WIN; y++) {
          for (int x = 1; x < WIN; x++) {
-            float sum = 0F;
+            boolean runs = false;
             for (int k = 0; k < 4; k++) {
-               int i = index(wx + x - (k & 1), wy + y - (k >> 1), 0);
-               sum += (out[i * 2] & RIVER) != 0 ? shoreOff[i] : 0F;
+               runs |= (out[index(wx + x - (k & 1), wy + y - (k >> 1), 0) * 2] & RIVER) != 0;
             }
-            pace[index(wx + x, wy + y, 0)] = sum / 8F;
+            pace[index(wx + x, wy + y, 0)] = runs ? 1F : 0F; // one pace from bank to bank: slower beside a pier, the pattern was pressed into lines along it
          }
       }
    }
@@ -385,11 +384,12 @@ public final class LiquidWaters {
       if (!Config.LIQUID_WATERS || s == null || mine == null || !on()) {
          return;
       }
+      boolean runs = out[at + 2] > 0.001F || out[at + 10] > 0.001F || out[at + 18] > 0.001F || out[at + 26] > 0.001F; // (the game's own stands still at the bank)
       for (int i = 0; i < 4; i++, at += 8) {
          int x = s.x + (i >> 1), y = s.y + (i == 1 || i == 2 ? 1 : 0);
          boolean known = active && s.z == mapZ && x > mapX && y > mapY && x < mapX + WIN && y < mapY + WIN;
          out[at + 1] = ANGLE;
-         out[at + 2] = SPEED * (known ? pace[index(x, y, 0)] : out[at + 2] > 0.001F ? 1F : 0F);
+         out[at + 2] = SPEED * (known ? pace[index(x, y, 0)] : runs ? 1F : 0F);
       }
    }
 

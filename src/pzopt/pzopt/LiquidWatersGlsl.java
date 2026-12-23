@@ -149,7 +149,7 @@ final class LiquidWatersGlsl {
       {"fragColor.rgb += rainWaves.z*0.01;", "fragColor.rgb += rainWaves.z*0.01; fragColor.rgb *= pow(pzLqKeep, vec3(2.2));"},
       {"vec3 texRef = mix(texRefB, texRefA, min(WReflectionParam, 1.0));", "vec3 texRef = mix(texRefB, texRefA, min(WReflectionParam, 1.0)) * mix(vec3(0.34, 0.10, 0.10), vec3(1.0), pzLqKeep.g);"},
       {"texture2D(WaterGroundTex, uv*10.0+refTexCoord*0.1)*1.3", "texture2D(WaterGroundTex, uv*10.0+refTexCoord*0.1)*vec4(1.3 * pzLqKeep, 1.3)"},
-      {"fragColor *= vertColour;", "fragColor *= vertColour; fragColor.rgb += vertColour.rgb * vec3(0.23, 0.008, 0.007) * (1.0 - pzLqKeep.g);\n    if (pzLqP.w > 0.5) fragColor.rgb = vec3(pzLq.z, abs(pzLq.xy) * 5.0);"},
+      {"fragColor *= vertColour;", "fragColor *= vertColour; fragColor.rgb += vertColour.rgb * vec3(0.23, 0.008, 0.007) * (1.0 - pzLqKeep.g);\n    if (pzLqP.w > 0.5) fragColor.rgb = vec3(pzLq.z, abs(pzLq.xy) * 60.0);"},
    };
 
    /** The game's water fragment shader (water.frag, water_hq.frag) with the field in it; null: it is not what it was. */

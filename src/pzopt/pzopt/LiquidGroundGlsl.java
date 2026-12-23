@@ -131,7 +131,8 @@ final class LiquidGroundGlsl {
             uint gq = b == a ? g : land(b); vec4 n = texelFetch(st, u, 0); float nb = texelFetch(bd, u, 0).y; bool nd = nb < -0.5; if (nd) { n.x = (fract(n.z) > 0.25 ? n.x : 0.0) + WLEVEL - nb; gq = 0u; } shut[k] = wall || !open_(q) || (ivec2(n.zw) & 1023) != (b & 1023); nh[k] = shut[k] ? 0.0 : n.x + nb; fall4[k] = b == a ? sl : 0.5 * (sl + fallOf(gq));
             // a kerb: down it goes what stands over the puddles' level, nothing goes up. A river or pond takes what comes.
             bool kerb = b != a && !deep && !nd && ((gq & ROAD) != 0u) != road && (k == 0 ? (g & KERBW) != 0u : k == 1 ? (gq & KERBW) != 0u : k == 2 ? (g & KERBN) != 0u : (gq & KERBN) != 0u); over[k] = kerb && !shut[k];
-            if (outlet(b, gq) && !wall) { shut[k] = false; nh[k] = bed - 40.0; dh -= F[k]; db -= F[k] * conc; continue; }
+            if (deep && outlet(b, gq)) { shut[k] = true; nh[k] = 0.0; }  // (a square of the river the window has just reached: draining into it sent a straight wave through the water at every step of the player)
+            if (!deep && outlet(b, gq) && !wall) { shut[k] = false; nh[k] = bed - 40.0; dh -= F[k]; db -= F[k] * conc; continue; }
             if (deep) { bool both = !shut[k] && nd; carried += carry(k, both, wc, conc, both && n.x > 0.01 ? n.y / n.x : 0.0, S.x, n.x, eddy[k], dt); }
             if (!shut[k]) { vec4 G = texelFetch(fl, u, 0); float in_ = G[k ^ 1]; dh += in_; db += n.x > 0.01 ? in_ * n.y / n.x : 0.0;
                if (deep) { nh[k] += F[k] - G.x - G.y - G.z - G.w; for (int j = 0; j < 4; j++) if (j != (k ^ 1)) nh[k] += texelFetch(fl, (u + D[j]) & (GN - 1), 0)[j ^ 1]; } }  // where the neighbour will stand: a deep wave needs both sides of the same moment, or it grows

@@ -10,7 +10,7 @@ import zombie.iso.SpriteDetails.IsoFlagType;
  * Harness rig {@code liquid_rig=waters} (2026-12-23, liquidWaters): the player stands at the water nearest to the run's {@code start=}
  * ({@code waters_stand=x,y,z}: there) and every {@code waters_step} (8) s the next of {@code waters_steps} (separated by commas) begins, a list of
  * words separated by colons: {@code on} / {@code off} (liquidWaters alone) / {@code stock} (no liquid at all), {@code z0.5} the zoom, {@code h22} the hour,
- * {@code rain} / {@code storm} / {@code nightrain} / {@code clear} the weather; {@code taint} (a litre of blood into the water, the same into the nearest deep
+ * {@code rain} / {@code storm} / {@code nightrain} / {@code clear} the weather; {@code w0.4} the game's wind, {@code air0} liquidWindPct, {@code v10} devLiquidView; {@code taint} (a litre of blood into the water, the same into the nearest deep
  * puddle), {@code blood} (wounds over the water and the puddle), {@code body} (somebody falls in), {@code wade} (the player walks along the bank through the shallows), {@code away} (the player is
  * 150 squares off for this step). A line {@code harness: waters: step ... epoch_ms= ns=} each; harness/liquid-waters.py cuts the pictures and the GPU sections by them.
  */
@@ -204,6 +204,13 @@ final class LiquidWatersRig {
             default -> {
                if (w.matches("z[0-9.]+")) {
                   zombie.core.Core.getInstance().offscreenBuffer.setZoomAndTargetZoom(p.getIndex(), Float.parseFloat(w.substring(1)));
+               } else if (w.matches("w[0-9.]+")) { // the game's wind, 0..1
+                  var cm = zombie.iso.weather.ClimateManager.getInstance();
+                  cm.getClimateFloat(zombie.iso.weather.ClimateManager.FLOAT_WIND_INTENSITY).setOverride(Float.parseFloat(w.substring(1)), 1F);
+               } else if (w.matches("air[0-9]+")) { // liquidWindPct
+                  Config.LIQUID_WIND_PCT = Integer.parseInt(w.substring(3));
+               } else if (w.matches("v[0-9]+")) { // devLiquidView (10: the field in the waters' picture)
+                  Config.DEV_LIQUID_VIEW = Integer.parseInt(w.substring(1));
                } else if (w.matches("h[0-9.]+")) {
                   Scene.weather(null, Float.parseFloat(w.substring(1)));
                }
