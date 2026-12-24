@@ -2894,6 +2894,8 @@ public final class Config {
    public static volatile boolean GROUND_TRACKS_VEHICLES, GROUND_TRACKS_FEET, GROUND_TRACKS_BODIES; // the stamp sources
    public static volatile int GROUND_TRACKS_FEET_PCT; // groundTracksFeetPct: how many footprints: prints a distance walked, % (100: one each 0.42 squares walking, 0.7 running), people, zombies, animals; a crawler's drag mark is that much fainter / stronger
    public static volatile int GROUND_TRACKS_VEHICLES_PCT; // groundTracksVehiclesPct: how strongly a wheel marks the ground, % (depth, edges, wear), under groundTracksStrengthPct
+   // groundTracksOnGrassPct ... OnSnowPct: how strong tracks look on that kind of ground, % of the look (0 not drawn), applied when they are drawn: those already there follow (GroundStrength)
+   public static volatile int GROUND_TRACKS_ON_GRASS_PCT, GROUND_TRACKS_ON_DIRT_PCT, GROUND_TRACKS_ON_SAND_PCT, GROUND_TRACKS_ON_GRAVEL_PCT, GROUND_TRACKS_ON_SNOW_PCT;
    public static volatile boolean GROUND_TRACKS_REALTIME; // groundTracksRealtime: what was stamped since a chunk's last bake drawn over the picture each frame, so tracks show at once; the bake stays the store
    public static volatile boolean GROUND_TRACKS_GRASS; // groundTracksGrass: the game's grass objects (erosion grass, overlays) fade and go to straw where trodden
    public static volatile int DEV_GROUND_TRACKS_VIEW; // devGroundTracksView: 1 the height field drawn as colour (blue ruts, red berms); 9 the realtime draw's pixels (red: changed since the bake, blue: tested, alike)
@@ -2901,6 +2903,7 @@ public final class Config {
    public static volatile int DEV_GROUND_TRACKS_WET_PCT; // devGroundTracksWetPct: the ground's wetness pinned (0..100; -1 = from the rain)
    public static volatile int DEV_GROUND_TRACKS_COMP_BIAS_PCT; // devGroundTracksCompBiasPct: the composite look's diamond, hundredths of a square of x + y toward the camera (the depth test against the floor)
    public static volatile boolean DEV_GROUND_TRACKS_SNOW_ROADS; // devGroundTracksSnowRoads: false = the old rule, no tracks in the snow on roads, pavement and other built floors (the A/B of 2026-12-23)
+   public static volatile boolean DEV_GROUND_TRACKS_GRAVEL; // devGroundTracksGravel: the worn-ground tint on gravel worked out from the gravel tiles' own colour instead of the dark dirt's, which turns a worn gravel path blue (the proposal of 2026-12-23)
    public static volatile int DEV_GROUND_TRACKS_RIG_SECONDS; // devGroundTracksRigSeconds: the look rig stamps for this many seconds, then stops (0: all the run)
    public static volatile int DEV_GROUND_TRACKS_RIG; // devGroundTracksRig: 1 a scripted scene round the player (a car pass with a skid, three walkers, a body, a drag), the look rig
    public static volatile boolean DEV_GROUND_TRACKS_LOG; // devGroundTracksLog: a stats line every 600 frames
@@ -3540,10 +3543,16 @@ public final class Config {
       GROUND_TRACKS_VEHICLES_PCT = Math.max(10, Math.min(300, integer("groundTracksVehiclesPct", 100)));
       GROUND_TRACKS_FEET_PCT = Math.max(25, Math.min(300, integer("groundTracksFeetPct", 100))); // (under 25 a runner's stride passes the gather's jump cut)
       GROUND_TRACKS_BODIES = bool("groundTracksBodies", true);
+      GROUND_TRACKS_ON_GRASS_PCT = Math.max(0, Math.min(GroundStrength.MAX_PCT, integer("groundTracksOnGrassPct", 100)));
+      GROUND_TRACKS_ON_DIRT_PCT = Math.max(0, Math.min(GroundStrength.MAX_PCT, integer("groundTracksOnDirtPct", 100)));
+      GROUND_TRACKS_ON_SAND_PCT = Math.max(0, Math.min(GroundStrength.MAX_PCT, integer("groundTracksOnSandPct", 100)));
+      GROUND_TRACKS_ON_GRAVEL_PCT = Math.max(0, Math.min(GroundStrength.MAX_PCT, integer("groundTracksOnGravelPct", 100)));
+      GROUND_TRACKS_ON_SNOW_PCT = Math.max(0, Math.min(GroundStrength.MAX_PCT, integer("groundTracksOnSnowPct", 100)));
       GROUND_TRACKS_GRASS = bool("groundTracksGrass", true);
       GROUND_TRACKS_REALTIME = bool("groundTracksRealtime", true);
       DEV_GROUND_TRACKS_VIEW = integer("devGroundTracksView", 0);
       DEV_GROUND_TRACKS_COMP_BIAS_PCT = integer("devGroundTracksCompBiasPct", 5);
+      DEV_GROUND_TRACKS_GRAVEL = bool("devGroundTracksGravel", false);
       DEV_GROUND_TRACKS_RIG_SECONDS = integer("devGroundTracksRigSeconds", 0);
       DEV_GROUND_TRACKS_LOG = bool("devGroundTracksLog", false);
       DEV_GROUND_TRACKS_SNOW_ROADS = bool("devGroundTracksSnowRoads", true);

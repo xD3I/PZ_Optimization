@@ -196,13 +196,14 @@ public final class GroundTracks {
       public String declarations() {
          String h = header(Ground.variant());
          h = h.substring(h.indexOf('\n') + 1); // (the floor program has its own #version)
-         return h + "uniform vec4 gtPLight;\nuniform vec4 gtPWeather;\nuniform vec3 gtPSky;\n" + GroundTracksGlsl.LOOK + "\n" + String.join("\n",
+         return h + "uniform vec4 gtPLight;\nuniform vec4 gtPWeather;\nuniform vec3 gtPSky;\nuniform float gtPGround[6];\n" + GroundTracksGlsl.LOOK + "\n" + String.join("\n",
             "vec4 gtS(vec2 p) { return pzgStateAt(p); }",
             "vec4 gtPatchColor(vec4 c) {",
             "   int m = pzgMaterial();", // GroundTiles: 1 grass .. 4 gravel, 8 clay, 9 dark dirt; snow is drawn after the floors
             "   m = (m == 8 || m == 9) ? 2 : m;",
             "   if (m < 1 || m > 4 || c.a <= 0.0) return c;",
             "   vec3 f = gtFactor(pzgW.xy, m, gtPLight.xyz, gtPLight.w, gtPWeather.x, gtPWeather.y, gtPSky);",
+            "   f = gtStrength(f, gtPGround[m]);",
             "   return vec4(min(c.rgb * f, vec3(c.a)), c.a);",
             "}",
             "");
@@ -219,6 +220,7 @@ public final class GroundTracks {
          GL20.glUniform4f(GL20.glGetUniformLocation(program, "gtPLight"), u[0], u[1], u[2], u[3]);
          GL20.glUniform4f(GL20.glGetUniformLocation(program, "gtPWeather"), u[4], u[5], 0F, 0F);
          GL20.glUniform3f(GL20.glGetUniformLocation(program, "gtPSky"), u[6], u[7], u[8]);
+         GL20.glUniform1fv(GL20.glGetUniformLocation(program, "gtPGround"), GroundStrength.now);
       }
    };
 
@@ -252,7 +254,7 @@ public final class GroundTracks {
 
       @Override
       public String declarations() {
-         return String.join("\n",
+         return GroundStrength.GLSL + String.join("\n",
             "float gtgCrush(vec4 s) { return clamp(max(-s.x, 0.0) * 25.0 + s.y * 1.2, 0.0, 1.0); }",
             "vec4 gtgGrass(vec4 c) {",
             "#if PZG_PIECE == 3",
@@ -261,6 +263,7 @@ public final class GroundTracks {
             "   if (abs(s1.x) < 0.002 && s1.y < 0.01) return c;",
             "   vec4 s0 = pzgStateAt(pzgW.xy), s2 = pzgStateAt(pzgW.xy + vec2(1.22474 * 0.34));",
             "   float cr = 0.4 * gtgCrush(s0) + 0.35 * gtgCrush(s1) + 0.25 * gtgCrush(s2);",
+            "   cr = min(cr * pzgKeep(pzgW.xy + vec2(1.22474 * 0.17)), 1.0);", // (groundTracksOn*Pct of the ground it stands on)
             "   float fr = 0.4 * s0.z + 0.35 * s1.z + 0.25 * s2.z;",
             "   if (cr < 0.01) return c;",
             "   vec3 rgb = c.rgb / c.a;",
@@ -283,6 +286,7 @@ public final class GroundTracks {
 
       @Override
       public void bakeStart(int program, zombie.iso.fboRenderChunk.FBORenderChunk rc) {
+         GroundStrength.apply(program);
       }
    };
 
@@ -336,6 +340,9 @@ public final class GroundTracks {
       src.feet = Config.GROUND_TRACKS_FEET;
       src.bodies = Config.GROUND_TRACKS_BODIES;
       src.strengthPct = Config.GROUND_TRACKS_STRENGTH_PCT;
+      if (GroundStrength.update()) {
+         rebakeLive("tracks strength", false); // (the shares are in the look: what lies there follows)
+      }
       wetness();
       puddleWet = wet;
       rebakeCadence(t0);
@@ -386,6 +393,11 @@ public final class GroundTracks {
          return;
       }
       lightSteps++;
+      rebakeLive("tracks light step", true);
+   }
+
+   /** The chunks holding tracks re-bake. */
+   private static void rebakeLive(String reason, boolean low) {
       int wx0 = GroundState.windowX(), wy0 = GroundState.windowY();
       if (wx0 == Integer.MIN_VALUE) {
          return;
@@ -393,7 +405,7 @@ public final class GroundTracks {
       for (int cy = wy0; cy < wy0 + GroundState.SLOTS; cy++) {
          for (int cx = wx0; cx < wx0 + GroundState.SLOTS; cx++) {
             if (GroundState.isLive(cx, cy)) {
-               GroundBake.rebakeChunk(cx, cy, "tracks light step", true);
+               GroundBake.rebakeChunk(cx, cy, reason, low);
             }
          }
       }
@@ -466,6 +478,9 @@ public final class GroundTracks {
 
    /** devGroundTracksRig: a scripted scene beside the player, the same every run (time from its first frame). */
    private static void rig(zombie.characters.IsoPlayer pl) {
+      if (!GroundFieldRig.laid && !HarnessFlags.get("ground_field", "").isBlank()) {
+         return;
+      }
       long now = System.currentTimeMillis();
       if (Double.isNaN(rigX) || Math.abs(pl.getX() - rigX) > 30.0 || Math.abs(pl.getY() - rigY) > 30.0) { // (a teleport starts it again)
          rigBody = false;
@@ -549,8 +564,10 @@ public final class GroundTracks {
       Bake b = Bake.alloc();
       java.util.Arrays.fill(b.mat, 0);
       for (int i = 0; i < 64; i++) {
-         b.mat[i >> 3] |= (mats[i] & 15) << ((i & 7) * 4);
+         b.mat[i >> 3] |= (GroundStrength.shown(mats[i]) & 15) << ((i & 7) * 4);
       }
+      GroundStrength.baked(c.wx, c.wy, mats);
+      b.ground = GroundStrength.now;
       b.goX = m.getXOffset();
       b.goY = m.getYOffset();
       b.ts = Core.tileScale;
@@ -604,6 +621,7 @@ public final class GroundTracks {
       final int[] mat = new int[8];
       float goX, goY, uvX, uvY, lx, ly, lz, share, wet, snowDepth, skyR, skyG, skyB;
       int ts, level;
+      float[] ground; // GroundStrength.now
 
       static Bake alloc() {
          synchronized (bpool) {
@@ -630,7 +648,7 @@ public final class GroundTracks {
 
    private static boolean ok;
    private static int bakeProg, vao;
-   private static int bMVP, bGo, bState, bUv, bMat, bLight, bWeather, bSky;
+   private static int bMVP, bGo, bState, bUv, bMat, bLight, bWeather, bSky, bGround;
    private static final java.nio.IntBuffer INTS = BufferUtils.createIntBuffer(8);
    private static final FloatBuffer MAT = BufferUtils.createFloatBuffer(16);
    private static final Matrix4f MVP = new Matrix4f();
@@ -651,7 +669,7 @@ public final class GroundTracks {
       boolean ao = Config.GROUND_TRACKS_AO && !"noao".equals(v) && !"colour".equals(v);
       return "#version 430\n#define GT_TPS " + TPS + ".0\n#define GT_TN " + TN + "\n#define GT_POM " + (pom ? 1 : 0) + "\n#define GT_SHADOW " + shadow
          + "\n#define GT_AO " + (ao ? 1 : 0) + "\n#define GT_RELIGHT " + ("colour".equals(v) ? 0 : 1) + "\n#define GT_WATER " + ("bake".equals(water(v)) ? 1 : 0)
-         + "\n";
+         + (Config.DEV_GROUND_TRACKS_GRAVEL || "gravelcolour".equals(v) ? "\n#define GT_GRAVEL vec3(0.626, 0.597, 0.517)" : "") + "\n";
    }
 
    static String bakeVert(String h) {
@@ -696,6 +714,7 @@ public final class GroundTracks {
       bLight = GL20.glGetUniformLocation(bakeProg, "uLight");
       bWeather = GL20.glGetUniformLocation(bakeProg, "uWeather");
       bSky = GL20.glGetUniformLocation(bakeProg, "uSky");
+      bGround = GL20.glGetUniformLocation(bakeProg, "uGround");
       if (vao == 0) {
          vao = GL30.glGenVertexArrays();
       }
@@ -755,6 +774,7 @@ public final class GroundTracks {
          GL20.glUniform4f(bLight, b.lx, b.ly, b.lz, b.share);
          GL20.glUniform4f(bWeather, b.wet, b.snowDepth, Config.DEV_GROUND_TRACKS_VIEW, 0F);
          GL20.glUniform3f(bSky, b.skyR, b.skyG, b.skyB);
+         GL20.glUniform1fv(bGround, b.ground);
          GL11.glDisable(GL11.GL_DEPTH_TEST);
          GL11.glDepthMask(false);
          GL11.glDisable(GL11.GL_STENCIL_TEST);
@@ -821,6 +841,7 @@ public final class GroundTracks {
       f.d0 = zombie.iso.IsoDepthHelper.getSquareDepthData(ox, oy, ox, oy, 0.0F).depthStart;
       Bake lb = f.light;
       light(lb);
+      lb.ground = GroundStrength.now;
       lb.wet = wet;
       lb.snowDepth = snowDepth();
       if (rt) {
@@ -887,8 +908,9 @@ public final class GroundTracks {
             java.util.Arrays.fill(m, 0);
             boolean any = false;
             for (int i = 0; i < 64; i++) {
-               m[i >> 3] |= (mats[i] & 15) << ((i & 7) * 4);
-               any |= mats[i] != 0;
+               int mat = GroundStrength.shown(mats[i]);
+               m[i >> 3] |= (mat & 15) << ((i & 7) * 4);
+               any |= mat != 0;
             }
             if (!any) {
                f.n--;
@@ -1084,7 +1106,7 @@ public final class GroundTracks {
 
    private static final java.util.HashMap<String, int[]> COMP_PROGRAMS = new java.util.HashMap<>();
    private static int compProg;
-   private static int cMapA, cVp, cC, cBias, cState, cUv, cMat, cLight, cWeather, cSky, cR, cBaked, cFresh, cReach, cMir;
+   private static int cMapA, cVp, cC, cBias, cState, cUv, cMat, cLight, cWeather, cSky, cGround, cR, cBaked, cFresh, cReach, cMir;
    private static final java.nio.IntBuffer FRESH_INTS = BufferUtils.createIntBuffer(16);
    private static int compFbo = -1, compFboLast = Integer.MIN_VALUE, compAge;
    private static final int[] VPI = new int[4];
@@ -1119,6 +1141,7 @@ public final class GroundTracks {
       cLight = GL20.glGetUniformLocation(compProg, "uLight");
       cWeather = GL20.glGetUniformLocation(compProg, "uWeather");
       cSky = GL20.glGetUniformLocation(compProg, "uSky");
+      cGround = GL20.glGetUniformLocation(compProg, "uGround");
       cR = GL20.glGetUniformLocation(compProg, "uR");
       cBaked = GL20.glGetUniformLocation(compProg, "uBaked");
       cFresh = GL20.glGetUniformLocation(compProg, "uFresh");
@@ -1169,6 +1192,7 @@ public final class GroundTracks {
          GL20.glUniform4f(cLight, l.lx, l.ly, l.lz, l.share);
          GL20.glUniform4f(cWeather, l.wet, l.snowDepth, Config.DEV_GROUND_TRACKS_VIEW, 0F);
          GL20.glUniform3f(cSky, l.skyR, l.skyG, l.skyB);
+         GL20.glUniform1fv(cGround, l.ground);
          GL11.glEnable(GL11.GL_DEPTH_TEST);
          GL11.glDepthFunc(GL11.GL_LEQUAL);
          GL11.glDepthMask(false);
@@ -1229,7 +1253,7 @@ public final class GroundTracks {
     * the ripples, the raindrop rings, the wakes and the reflections of the rest of the puddles.
     */
    public static String puddleGlsl() {
-      return GroundState.GLSL + String.join("\n",
+      return GroundState.GLSL + (HdrMac.MAC ? "" : GroundStrength.GLSL) + String.join("\n",
          "uniform vec4 pzGtW; // the world square of the view's px (0, 0) at level 0, 1 / (32 tile scale), on (0: off)",
          "uniform vec4 pzGtWet; // x the ground's wetness 0..1, y the water level below the rest (squares) at it",
          "float pzGtLevel(vec2 fc, float levelf) {",
@@ -1238,6 +1262,7 @@ public final class GroundTracks {
          "   vec2 w = pzGtW.xy + vec2(d.x * 0.5 + d.y, d.y - d.x * 0.5);",
          "   float depth = -pzgStateAt(w).x;",
          "   float a = smoothstep(pzGtWet.y, pzGtWet.y + 0.012, depth) * clamp(pzGtWet.x * 1.5, 0.0, 1.0);",
+         HdrMac.MAC ? "" : "   a *= min(pzgKeep(w), 1.0);", // (groundTracksOn*Pct; no tracks on macOS, whose programs have 16 samplers)
          "   return max(levelf, a * 0.36 / max(puddlesSize, 0.05)); // 0.35: the stock's full reflection",
          "}",
          "");
@@ -1263,6 +1288,7 @@ public final class GroundTracks {
          return;
       }
       GroundState.applyUniforms(prog);
+      GroundStrength.apply(prog);
       org.joml.Vector4f off = zombie.iso.IsoPuddles.getInstance().getShaderOffset();
       double a = off.x / (32.0 * Core.tileScale), b = off.y / (16.0 * Core.tileScale);
       GL20.glUniform4f(l[0], (float)((a + b) * 0.5), (float)((b - a) * 0.5), 1F / (32F * Core.tileScale), 1F);

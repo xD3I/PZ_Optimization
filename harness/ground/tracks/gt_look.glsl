@@ -60,8 +60,22 @@ vec3 gtTint(vec3 B, vec3 t, float amount, float value) {
 // z up, unit); sun: the direct-light share of the drawn colour (0 at night / indoors .. ~0.7 in full sun); wet: the ground's
 // wetness 0..1 (rain over the last hours); snowDepth: the snow cover (squares); sky: the sky's colour (the water in ruts).
 // (the mean colours of the game's own tiles: blends_natural_01_16 grass, _64 dirt, _0 sand, _80 gravel-ish, e_newsnow_ground_1_40)
-const vec3 GT_BASE[6] = vec3[6](vec3(0.5), vec3(0.31, 0.36, 0.115), vec3(0.36, 0.25, 0.085), vec3(0.785, 0.70, 0.53), vec3(0.31, 0.23, 0.08),
+#ifndef GT_GRAVEL
+#define GT_GRAVEL vec3(0.31, 0.23, 0.08) // (the dark dirt tile's; the gravel tiles' own mean is 0.626, 0.597, 0.517: devGroundTracksGravel)
+#endif
+const vec3 GT_BASE[6] = vec3[6](vec3(0.5), vec3(0.31, 0.36, 0.115), vec3(0.36, 0.25, 0.085), vec3(0.785, 0.70, 0.53), GT_GRAVEL,
    vec3(0.94, 0.97, 0.98));
+
+// The share of the look on this kind of ground (groundTracksOn*Pct, pzopt.GroundStrength) as the factor's exponent: 1 the look
+// as it is, toward 0 the untouched ground, 2 its light and dark laid on twice. Past 1 the hue stays the look's: the tint of a
+// rut on a lawn, doubled, came out as dried blood (tg-lawn).
+vec3 gtStrength(vec3 f, float k) {
+   if (k == 1.0) {
+      return f;
+   }
+   f = max(f, vec3(0.0));
+   return k < 1.0 ? pow(f, vec3(k)) : f * pow(gtLum(f), k - 1.0);
+}
 
 bool gtQuiet(vec4 s) {
    return abs(s.x) < 0.002 && s.y < 0.01 && s.z < 0.01;
