@@ -160,6 +160,17 @@ notes="$notes"$'\n\n'"Install with install.ps1 (Windows) or install.sh (Linux, m
 [[ -n "$others" ]] && notes="$notes"$'\n\n'"The same changes for older game versions (the installers and the in-game updater pick the zip of your game):$others"
 # uninstall.ps1 / uninstall.sh: the uninstall one-liners without arguments (irm .../uninstall.ps1 | iex): Steam turns a
 # URL followed by ")))" into a broken link, and players typed -Uninstall in the wrong place (2026-10-07)
-gh release create "$tag" "${zips[@]}" install.sh install.ps1 uninstall.sh uninstall.ps1 --target "$full" \
+# a draft first, then one zip after the other, public once all are there: four zips of 46 MB sent at once timed out (HTTP 408, 2026-12-24)
+gh release create "$tag" --draft install.sh install.ps1 uninstall.sh uninstall.ps1 --target "$full" \
   --title "Build $version ($rev) from $short" --notes "$notes"
+for z in "${zips[@]}"; do
+  for try in 1 2 3 4 5; do
+    gh release upload "$tag" "$z" --clobber && break
+    [[ $try -lt 5 ]] || { echo "not published: $z does not upload; $tag stays a draft on GitHub" >&2; exit 1; }
+    sleep 10
+  done
+done
+n=$(gh release view "$tag" --json assets -q '[.assets[] | select(.state == "uploaded")] | length')
+[[ "$n" == $((${#zips[@]} + 4)) ]] || { echo "not published: $n files uploaded of $((${#zips[@]} + 4)); $tag stays a draft on GitHub" >&2; exit 1; }
+gh release edit "$tag" --draft=false
 gh release view "$tag" --json url,assets -q '.url, (.assets[] | .name + " " + (.size|tostring))'
