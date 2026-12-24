@@ -117,12 +117,6 @@ if [[ -n "$for_commit" ]]; then
 fi
 [[ $publish -eq 1 ]] || exit 0
 
-# The launcher (launcher/pack.sh): pzopt-launcher.zip and its installers, assets of the release beside the classes, not of
-# the Workshop item. Players' launchers update themselves from the newest release that carries it.
-launcher/pack.sh
-mapfile -t launcher_assets < build/launcher/release/assets.txt
-[[ "${launcher_assets[0]}" == *'#PZ Optimization launcher 2'* ]] || { echo "the launcher has no version: commit launcher/, install.sh, install.ps1 first" >&2; exit 1; }
-
 short=$(git rev-parse --short HEAD)
 full=$(git rev-parse HEAD)
 version=$(versions | awk -v r="$rev" '$1 == "master" && $2 == r { print $3 }')
@@ -164,9 +158,8 @@ settings=$(python3 scripts/release-settings.py) || { echo "scripts/release-setti
 notes="$notes"$'\n\n'"Install with install.ps1 (Windows) or install.sh (Linux, macOS) from this release, or unpack the zip into the game folder by hand (README; $nfiles manifest entries). sha256 $sha"
 # after the Install line: discord-announce.py posts only what stands between Prebuilt and Install
 [[ -n "$others" ]] && notes="$notes"$'\n\n'"The same changes for older game versions (the installers and the in-game updater pick the zip of your game):$others"
-notes="$notes"$'\n\n'"The launcher (saves, mods, settings and separate game copies in one window): \`irm https://github.com/xD3I/PZ_Optimization/releases/latest/download/launcher.ps1 | iex\` in PowerShell, \`curl -fsSL https://github.com/xD3I/PZ_Optimization/releases/latest/download/launcher.sh | bash\` on Linux and macOS, or unpack pzopt-launcher.zip and start pzopt-launcher.cmd / pzopt-launcher.bash."
 # uninstall.ps1 / uninstall.sh: the uninstall one-liners without arguments (irm .../uninstall.ps1 | iex): Steam turns a
 # URL followed by ")))" into a broken link, and players typed -Uninstall in the wrong place (2026-10-07)
-gh release create "$tag" "${zips[@]}" install.sh install.ps1 uninstall.sh uninstall.ps1 "${launcher_assets[@]}" --target "$full" \
+gh release create "$tag" "${zips[@]}" install.sh install.ps1 uninstall.sh uninstall.ps1 --target "$full" \
   --title "Build $version ($rev) from $short" --notes "$notes"
 gh release view "$tag" --json url,assets -q '.url, (.assets[] | .name + " " + (.size|tostring))'

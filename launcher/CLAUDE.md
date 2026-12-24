@@ -1,8 +1,8 @@
 # launcher/ (2026-12-06)
 
-A desktop launcher for PZ Optimization in Kotlin, drawn with the game's own LWJGL 3.4 (GLFW, OpenGL 3.2 core,
-stb_truetype from `projectzomboid.jar`, natives included for Windows / Linux / macOS). It ships no native file, so it
-is one jar + `pzopt-launcher.cmd` / `pzopt-launcher.bash`. Given out through GitHub releases, not the Workshop: see "Distribution".
+A desktop launcher for PZ Optimization in Kotlin (LWJGL 3.4.1: GLFW, OpenGL 3.2 core, stb_truetype). **A program of its own, separate from the mod**
+(maintainer, 2026-12-24): one executable for each system with its own Java and LWJGL inside, its own version (`VERSION`) and its own GitHub releases; it needs
+no game to run and is not bound to a game's version. See "Distribution".
 
 | Path | What |
 |---|---|
@@ -10,7 +10,7 @@ is one jar + `pzopt-launcher.cmd` / `pzopt-launcher.bash`. Given out through Git
 | `Gfx.kt` | one batched draw a frame: SDF rounded rects, hairline rings, glows, glyph quads (GLSL 1.50) |
 | `Fonts.kt` | stb_truetype atlas (rebuilt per monitor scale), text measure / draw, rotated text for the stripe |
 | `Ui.kt` | the README / Workshop card palette (monochrome: white = ours, grey = stock; `harness/efficiency-anim.py`), immediate-mode input and eased per-widget animation |
-| `Screen.kt` | the layout in the card template, three zones: the black strip (`PZ_Optimization` reading top to bottom; GitHub / Discord / Workshop icon links at its foot with tooltips), the main section (breadcrumbs and the tab row on top: HOME, VERSIONS, WORKTREES, MODS, SAVES, MOD CONFIGURATION, Ctrl+Tab steps; HOME = the save played last, see "Home"; the play sidebar holds the activity log with a secondary REPORT ISSUE button on its head line that opens the report dialog (two steps to try first with a "still happens" tick each, the files to attach with OPEN / SHOW: `pzopt/options.ini`, `mods/default.txt`, the newest save with < > to pick another and ZIP A COPY into `Zomboid/pzopt/reports/`, `console.txt`; a Markdown template for GitHub or Discord with the ticks, versions, mods and system filled in, COPY to the clipboard; OPEN DISCORD and the prefilled GitHub form); VERSIONS: the game folders found (Steam's `libraryfolders.vdf`, CHOOSE FOLDER… = tinyfd's folder picker from the game jar, USE switches), what is installed (commit from the game folder's `pzopt/build-info.properties`) and whether it fits, then every GitHub release newest first with its date, the game build / revision it was made for (the release body names one, its `pzopt-<revision>-classes.zip` files say every one it fits: `Release.fits`), fits or not, its first note sentence and an INSTALL column (a button on every release to switch versions; INSTALLED on the one in place; dim with a "made for X, this game is Y" tooltip and refused for another game revision, since BootRepair would remove it), the wheel scrolls, a clicked row's full notes below with ON GITHUB; SAVES: backup settings (back up before playing, keep N per save, the folder: `Zomboid/pzopt/backups/<mode>/<save>/<yyyyMMdd-HHmmss>.zip` or CHOOSE FOLDER…), every save last played first with its monochrome thumbnail, mode, size, mods, backup count and a BACK UP button, the selected save's picture and backups with RESTORE / SHOW / DELETE, a warning while a game process runs), the play sidebar on the right (Steam / Direct, the launcher's own options; PLAY at its foot with the Steam mark when launching through Steam); square, hairline rules |
+| `Screen.kt` | the layout in the card template, three zones: the black strip (`PZ_Optimization` reading top to bottom; GitHub / Discord / Workshop icon links at its foot with tooltips), the main section (breadcrumbs and the tab row on top: HOME, VERSIONS, WORKTREES, MODS, SAVES, MOD CONFIGURATION, Ctrl+Tab steps; HOME = the save played last, see "Home"; the play sidebar holds the activity log with a secondary REPORT ISSUE button on its head line that opens the report dialog (two steps to try first with a "still happens" tick each, the files to attach with OPEN / SHOW: `pzopt/options.ini`, `mods/default.txt`, the newest save with < > to pick another and ZIP A COPY into `Zomboid/pzopt/reports/`, `console.txt`; a Markdown template for GitHub or Discord with the ticks, versions, mods and system filled in, COPY to the clipboard; OPEN DISCORD and the prefilled GitHub form); VERSIONS: the game folders found (Steam's `libraryfolders.vdf`, CHOOSE FOLDER… = tinyfd's folder picker, USE switches), what is installed (commit from the game folder's `pzopt/build-info.properties`) and whether it fits, then every GitHub release newest first with its date, the game build / revision it was made for (the release body names one, its `pzopt-<revision>-classes.zip` files say every one it fits: `Release.fits`), fits or not, its first note sentence and an INSTALL column (a button on every release to switch versions; INSTALLED on the one in place; dim with a "made for X, this game is Y" tooltip and refused for another game revision, since BootRepair would remove it), the wheel scrolls, a clicked row's full notes below with ON GITHUB; SAVES: backup settings (back up before playing, keep N per save, the folder: `Zomboid/pzopt/backups/<mode>/<save>/<yyyyMMdd-HHmmss>.zip` or CHOOSE FOLDER…), every save last played first with its monochrome thumbnail, mode, size, mods, backup count and a BACK UP button, the selected save's picture and backups with RESTORE / SHOW / DELETE, a warning while a game process runs), the play sidebar on the right (Steam / Direct, the launcher's own options; PLAY at its foot with the Steam mark when launching through Steam); square, hairline rules |
 | `ConfigPage.kt` | the MOD CONFIGURATION tab: draws the rows of the game's own PZ OPTIMIZATION screen; knows kinds of rows, no setting |
 | `Menu.kt` | asks the installed screen for them, on a worker: see "Mod configuration" |
 | `MenuHost.kt`, `menu.lua` | the process that runs the installed screen's Lua, and the stand-ins it runs with |
@@ -34,12 +34,10 @@ is one jar + `pzopt-launcher.cmd` / `pzopt-launcher.bash`. Given out through Git
 | `resources/icons/` | GitHub, Discord, Steam marks (Simple Icons, CC0; `SOURCE.txt`), the dropdown chevron |
 | `resources/fonts/` | Martian Mono semi-wide regular (`~/.local/share/fonts/specimens/MartianMono-sWdRg.ttf`, the cards' only face) + its OFL |
 
-Build: `launcher/build.sh` → `build/launcher/pzopt-launcher.jar` (~2 MB: classes, Kotlin stdlib, font) plus the
-starters. Needs `kotlinc` (2.5.0 lives in `~/.local/share/kotlinc`). It compiles against only the `org/lwjgl` classes of
-the game jar: the game jar also carries a Kotlin **1.4.10** stdlib, so the launcher jar goes first on the run classpath.
+Build: `launcher/build.sh` → `build/launcher/pzopt-launcher.jar` (~2 MB: classes, Kotlin stdlib, font), LWJGL for this system beside it in `lib/`.
+Needs `kotlinc` (2.5.0 lives in `~/.local/share/kotlinc`). The executables: `launcher/pack.sh [linux]` (go, zstd, mingw's windres).
 
-Run: `build/launcher/pzopt-launcher.bash [--offline]` (finds the game through Steam's `libraryfolders.vdf`; `PZ_GAME_DIR`
-overrides). Tests without a window on the shared desktop: `--screenshot out.png [--scale 2] [--mouse x,y] [--click x,y ...]`
+Run: `build/launcher/release/PZ-Optimization-Launcher-Linux [--offline] [--game <folder>]`. Tests without a window on the shared desktop: `--screenshot out.png [--scale 2] [--mouse x,y] [--click x,y ...]`
 and `--smoke N` (hidden window, the real loop for N s). `--backups <dir>` points the save backups at another folder (tests). `--type text` types after the last click. `--click` repeats (12 frames apart; e.g. open the report dialog, then tick a box); `--mouse` is where the pointer moves after the
 last click (an opened dropdown with a hovered row). **Always pass `--state <file>` in a test**: the real settings are in the launcher's own folder. The "fits" states of VERSIONS need a game of a released revision: a fake folder
 with a `projectzomboid.jar` holding `zombie/GitVersion.class` (the revision string) and `zombie/core/Core.class` (bytes `bb 00 01 59 10 2a 10 <minor>`), passed with `--game`. Screenshot mode prints COPY's text (`clipboard:`) instead of setting it.
@@ -58,22 +56,22 @@ A click on a game is USE: it changes the game for the whole launcher, PLAY too. 
 
 ## Distribution (2026-12-24)
 
-GitHub releases only (maintainer: "this goes outside of" the Workshop). `launcher/pack.sh` = build + `build/launcher/release/`: `pzopt-launcher.zip` (jar, starters, README,
-icons, both installers), `launcher.ps1`, `launcher.sh`, `assets.txt`; `scripts/release.sh` runs it and uploads them with every release, so `releases/latest/download/...` always works.
-Sources of all but the jar and the starters: `launcher/dist/`. Apart from `install.sh` / `install.ps1`, which put PZ Optimization into a game and are not touched by this.
+GitHub releases only (maintainer: "this goes outside of" the Workshop; "just have a single executable for the launcher that is not bound to game versions, the launcher
+should be a separate program to the mod"). `launcher/pack.sh`, on Linux for all systems, about 3 min, writes `build/launcher/release/`: `PZ-Optimization-Launcher.exe`,
+`-Linux`, `-Mac.zip` (Apple silicon), `-Mac-Intel.zip` (an .app with the one file in it), 23-29 MB each. `scripts/release.sh` (the mod) knows nothing of it.
 
-- The player runs one line (`irm .../launcher.ps1 | iex`, `curl ... launcher.sh | bash`) or unpacks the zip and starts the starter. It goes into `<own folder>/app/` with a Start menu
-  entry and an entry under Settings > Apps, a `.desktop` file, or `~/Applications/PZ Optimization.app`. No administrator rights. `--uninstall` / `-Uninstall` leaves `launcher.properties`.
-- The starters find the game: `PZ_GAME_DIR`, `game.txt` beside them (`--dir`), Steam's libraries (Windows: Steam's folder from the registry).
-- **Its version** (`version.txt` in the jar) is the last commit that changed `launcher/`, `install.sh` or `install.ps1`, not the release: a release of an unchanged launcher offers nobody an
-  update. The zip's label on GitHub carries it (`...launcher 20261224-0712-855a1a68 (...)`); no label = no offer. A changed tree builds `dev-...`, which never updates itself and which
-  `release.sh --publish` refuses. Pre-releases are never offered.
-- An update checks GitHub's sha256, replaces the starters, and leaves the jar as `pzopt-launcher.jar.new`; the starter puts it in place, waiting up to 15 s for the old window. On Windows
-  an open jar cannot be renamed or deleted **but can be written over** (Java opens it so), which would break the running launcher: always delete or move first.
-- `pzopt-launcher.cmd` needs CRLF (`build.sh` converts it).
-- Tests: `test/install-test.sh` (Linux, macOS; run by `test.sh` after `pack.sh`), `SelfUpdateTest`. Windows, by hand in Wine 11 with the Windows Java of an old copy of the game: the `.cmd` found the
-  game on D: (spaces, `&`), waited for an open launcher, swapped, drew the window. `launcher.ps1` ran in PowerShell 7 on Linux with stand-ins for the shortcut and the registry (PowerShell does
-  not run in this Wine). **Not tested: a real Windows, Windows PowerShell 5.1, the shortcut, the Apps entry, SmartScreen.**
+- The executable is `app/main.go` with a payload inside: a small Java (jlink from Eclipse Temurin's jmods, `MODULES` in `pack.sh`: a new `java.*` / `jdk.*` package may need a module
+  there), LWJGL and our jar. It unpacks once into `<own folder>/app/<payload id>/` (~100 MB, 0.15 s), removes versions not started for a week, and starts Java: `exec` on
+  Linux and macOS, a process of its own on Windows (so the .exe can be replaced). Downloads are pinned by sha256 in `deps.txt`, kept in `~/.cache/pzopt-launcher-build`.
+- The jar stays Java 17: `MenuHost` runs in the Java of the game it reads, with that game's classes. Nothing else of a game runs in or for the launcher.
+- The main game: `main-game` in `launcher.properties` (CHOOSE FOLDER), else the first in Steam's libraries, else "not found" and everything else still works.
+- **A release**: raise `VERSION` (`1.2.3` or `1.2.3-beta.4`), commit, push, `pack.sh`, `gh release create launcher-v<VERSION> <the four files> --latest=false` (and `--prerelease` for a beta).
+  **Never let one become "latest"**: the mod's installers download from `releases/latest`. The tag must not start with `b4` or `win-` (`release-settings.py`).
+- An update (`SelfUpdate.kt`) looks at the tags `launcher-v*`, takes the newest version (betas only for who has a beta), checks GitHub's sha256 and replaces the one file.
+- macOS: the app is signed ad hoc (`rcodesign`): without it a downloaded copy is "damaged". Not notarized (needs a paid Apple account): System Settings > Privacy & Security > Open Anyway.
+- Windows: the .exe is not signed: SmartScreen > More info > Run anyway.
+- Tests: `test/exe-test.sh` (the real file in an empty home folder, without a game and with every folder in `PZ_GAMES`), `SelfUpdateTest`. Checked 2026-12-24: Linux without a game and with 42.20.4,
+  42.21, 42.22.2, 42.23; the Mac (M1); Wine 11 (starts, draws). **Not tested: a real Windows, an Intel Mac, an update from a real release.**
 
 ## Home (2026-12-24)
 
@@ -114,9 +112,7 @@ out, unless the worktree was made with "Steam Workshop"); `-nosteam` with Direct
 - Built in `.creating-<name>` and renamed when complete. Delete asks first, refuses while that game runs, and never follows links.
 
 **Build 41 (checked on 41.78, 2026-12-10).** It has no `projectzomboid.jar` (classes lie loose: `Model.isGame` / `classBytes`), runs
-Java 17 and an LWJGL without stb, so the launcher is compiled for 17 and takes LWJGL from `lwjgl.jar` in its own folder
-(`Lwjgl.kt`: kept the first time the launcher runs on a game of 42.21 or newer; without that copy the starters refuse on 41, and
-the launcher crashes at start on 42.20 and older). On Java 17 `Files.copy` does not clone, so `Worktrees.run` uses `cp --reflink`. A 41 worktree leaves out what
+Java 17 and an LWJGL without stb: nothing to the launcher, which has its own of both. A 41 worktree leaves out what
 PZ Optimization's manifest lists (Steam does not remove it on a branch switch and its Lua would load), and its `options.ini` loses
 Build 42's `autozoom=false,...` (41 stops reading the file there: 1280x720, terms again). Saves a version cannot load
 are shown but cannot be ticked (`saveProblem`: `map_ver.bin` against `IsoWorld.WorldVersion`; 41.78 = 195). Files other mods put

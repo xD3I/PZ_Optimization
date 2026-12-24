@@ -13,9 +13,8 @@ import javax.imageio.ImageIO
 import kotlin.system.exitProcess
 
 /**
- * PZ Optimization launcher, prototype. Runs on the game's own JRE with the game's own LWJGL
- * (GLFW + OpenGL 3.2 core + stb_truetype from Build 42's projectzomboid.jar; on Build 41 from the copy Lwjgl.kt keeps): no native file of its own, so it can
- * ship as a jar plus a .cmd / .bash starter (GitHub releases: launcher/pack.sh).
+ * PZ Optimization launcher: a program of its own, one executable for each system with its own Java and LWJGL (GLFW, OpenGL 3.2 core,
+ * stb_truetype) inside; it needs no game to run and is not bound to a game's version (app/main.go, pack.sh).
  *
  * Arguments: --game <dir> (the Project Zomboid folder), --offline (no GitHub check),
  * --screenshot <png> (render offscreen to a PNG and quit), --size WxH, --scale S, --mouse x,y (screenshot hover),
@@ -77,16 +76,11 @@ private fun launcher(argv: Array<String>) {
     }
 
     check(glfwInit()) { "glfwInit failed" }
-    val model = Model(game ?: Model.findGameDir(), offline, state) { glfwPostEmptyEvent() }
+    val model = Model(game, offline, state) { glfwPostEmptyEvent() }
     model.worktrees.readOnly = shot != null
     model.testBackups = backups
     if (alone) model.testGames = emptyList()
     model.start()
-    if (shot == null && smoke == 0.0) Thread({ runCatching {
-        val jar = File(org.lwjgl.Version::class.java.protectionDomain.codeSource.location.toURI())
-        if (jar.name == "projectzomboid.jar") Lwjgl.keep(jar, File(Model.ownFolder(model.os), "lwjgl.jar"), model.os)
-    } }, "keep-lwjgl").apply { isDaemon = true }.start()
-
     glfwDefaultWindowHints()
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3)
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2)
@@ -95,7 +89,7 @@ private fun launcher(argv: Array<String>) {
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE)
     glfwWindowHint(GLFW_COCOA_RETINA_FRAMEBUFFER, GLFW_TRUE)
     glfwWindowHint(GLFW_VISIBLE, if (shot != null || smoke > 0) GLFW_FALSE else GLFW_TRUE)
-    // What the desktop knows the window by: launcher.sh's menu entry has the same name (StartupWMClass)
+    // What the desktop knows the window by: a menu entry's StartupWMClass
     glfwWindowHintString(GLFW_X11_CLASS_NAME, "pzopt-launcher")
     glfwWindowHintString(GLFW_X11_INSTANCE_NAME, "pzopt-launcher")
     glfwWindowHintString(GLFW_WAYLAND_APP_ID, "pzopt-launcher")
@@ -257,7 +251,7 @@ private fun launcher(argv: Array<String>) {
 /** The icon in the task bar and the window's corner; Wayland and macOS take it from the menu entry. */
 private fun windowIcon(win: Long) {
     runCatching {
-        val src = ImageIO.read(Model::class.java.getResource("/icons/app.png")!!)
+        val src = ImageIO.read(Model::class.java.getResource("/icons/icon.png")!!)
         val bufs = ArrayList<java.nio.ByteBuffer>()
         org.lwjgl.glfw.GLFWImage.malloc(2).use { imgs ->
             for ((k, n) in listOf(64, 24).withIndex()) {

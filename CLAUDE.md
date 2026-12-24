@@ -168,7 +168,7 @@ update) re-run `scripts/decompile.sh` and `scripts/regen-overrides.sh`.
 | `docs/` | plans, findings, override edit log, dashboard | `docs/CLAUDE.md` |
 | `tools/` | standalone Java probes (JFR dump, GLFW swap probe, static audit) | `tools/CLAUDE.md` |
 | `tests/` | JVM-only unit tests for pzopt classes (`scripts/test.sh`) | |
-| `launcher/` | desktop launcher prototype: Kotlin on the game's own LWJGL, given out with the GitHub releases (not the Workshop) | `launcher/CLAUDE.md` |
+| `launcher/` | desktop launcher, a program separate from the mod: one executable per system, its own version and GitHub releases (`launcher-v*`, never "latest") | `launcher/CLAUDE.md` |
 | `decompiled/` | CFR output, local only | |
 | `openspec/` | OpenSpec change proposals (opsx skills) | |
 

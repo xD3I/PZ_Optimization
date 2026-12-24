@@ -20,7 +20,7 @@ fun main(argv: Array<String>) {
     while (a.firstOrNull()?.startsWith("--") == true) when (a.removeFirst()) {
         "--state" -> state = File(a.removeFirst()); "--root" -> root = File(a.removeFirst()); "--game" -> game = File(a.removeFirst())
     }
-    val model = Model(game ?: Model.findGameDir(), true, state!!) {}
+    val model = Model(game, true, state!!) {}
     root?.let { model.worktrees.setRoot(it) }
     val wts = model.worktrees
     model.start()

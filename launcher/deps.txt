@@ -1,0 +1,34 @@
+# What the launcher is built with and carries: <sha256> <url>. LWJGL (BSD) from Maven Central; Java (Eclipse Temurin 25, GPLv2 with
+# the Classpath Exception): the Linux JDK makes the small runtimes of all systems out of their jmods. Kept in ~/.cache/pzopt-launcher-build.
+9b1c3a3a078c2377219ecb8a2662730b3dece07c10592cf1d12f957286037b69 https://repo1.maven.org/maven2/org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1.jar
+5dfee41aba83762229b27f969e0b567d68bc9cedda1edcaf82b91dc99fe34677 https://repo1.maven.org/maven2/org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1-natives-linux.jar
+96cfb1ac127a684a2c7ce3f0a2f1da206c2190f6a2e962c377f1835e549a3dcb https://repo1.maven.org/maven2/org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1-natives-macos-arm64.jar
+b658a7cebfc978552cf773a7016b0d97c66223febccff672091d1d7afe7b9ea2 https://repo1.maven.org/maven2/org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1-natives-macos.jar
+21872776b9be0a93c746d6f28797c12ac47a75e0f0188e5a4fad0c20c9a6a07e https://repo1.maven.org/maven2/org/lwjgl/lwjgl/3.4.1/lwjgl-3.4.1-natives-windows.jar
+c2d93964f0a8b2a846708c7fb1b0a095e7d79dce8ea4c543969ffef508027190 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-glfw/3.4.1/lwjgl-glfw-3.4.1.jar
+d73bb4d13d636ac7e5af1a9ba1067320ba7b529d46a08da86e5f6e96d7f5b4cb https://repo1.maven.org/maven2/org/lwjgl/lwjgl-glfw/3.4.1/lwjgl-glfw-3.4.1-natives-linux.jar
+3a07ecaf898077ddc12bd77d1ab681f1ea368a0cb28e8ac6dd12596dfafb96ac https://repo1.maven.org/maven2/org/lwjgl/lwjgl-glfw/3.4.1/lwjgl-glfw-3.4.1-natives-macos-arm64.jar
+c8f697e10633fcca4fe51c9d51365dd50f62b194b563376323e717e080f66f44 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-glfw/3.4.1/lwjgl-glfw-3.4.1-natives-macos.jar
+20adab06c8f5bf1e3515a7e64db261cd83ca8131d674dc5f0af93b514deedac8 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-glfw/3.4.1/lwjgl-glfw-3.4.1-natives-windows.jar
+a76b8fd9ff7428ae5e0f01b8f91a4e44debba87285048e965757742093418702 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-opengl/3.4.1/lwjgl-opengl-3.4.1.jar
+2eaca4892129653ca265625f640544ba10389d4d310cad036c41ef168be5c2b8 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-opengl/3.4.1/lwjgl-opengl-3.4.1-natives-linux.jar
+dcb250d5b270a9a8df2c82435bb8976fffc50f680c47f67063a3c8c07c6e43c6 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-opengl/3.4.1/lwjgl-opengl-3.4.1-natives-macos-arm64.jar
+fe0013c81bca2b7ba7833b6a1d932f2849764a01a4487f39ba14218b1cb52a81 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-opengl/3.4.1/lwjgl-opengl-3.4.1-natives-macos.jar
+e174a206709a91c89a840b5d935831bdb386f435ed224e570a0f15b063b4d9b4 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-opengl/3.4.1/lwjgl-opengl-3.4.1-natives-windows.jar
+3d77b0a242b8a52788934356560191db910ed242ab23c521d55f030b4e867970 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-stb/3.4.1/lwjgl-stb-3.4.1.jar
+3da990015c5f504cec78f269a5aacf365a64f7d510a2908f3fd9cb749535b10a https://repo1.maven.org/maven2/org/lwjgl/lwjgl-stb/3.4.1/lwjgl-stb-3.4.1-natives-linux.jar
+d7871dcb448edbf5862cffddc2975c505c126021cd2f7205d9a464e5ca8d1df4 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-stb/3.4.1/lwjgl-stb-3.4.1-natives-macos-arm64.jar
+0eccf839e53f3cf3844ae27ee22d5c9794abced90a24599e70561efc730b3dfb https://repo1.maven.org/maven2/org/lwjgl/lwjgl-stb/3.4.1/lwjgl-stb-3.4.1-natives-macos.jar
+f782d33034d90967e92d45633f4a5c11658802f083507d2323f78aede8752b04 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-stb/3.4.1/lwjgl-stb-3.4.1-natives-windows.jar
+3ffad01103b6cbc8c12c7156691fd87a96f063600a5ff5c9087d321c6736963a https://repo1.maven.org/maven2/org/lwjgl/lwjgl-tinyfd/3.4.1/lwjgl-tinyfd-3.4.1.jar
+2b92312a7f340ac6bb4f432e4f79be9ea046b3cbd93cdb3e4f12a0a4537f0d0f https://repo1.maven.org/maven2/org/lwjgl/lwjgl-tinyfd/3.4.1/lwjgl-tinyfd-3.4.1-natives-linux.jar
+20fa5ff7e7ba03e2ed464b28731b647e64bada2ee7a0bc77e10c9843c17704b0 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-tinyfd/3.4.1/lwjgl-tinyfd-3.4.1-natives-macos-arm64.jar
+55a44ac3872fc9458cfd1e1186a10fc486fd11ca7c3239ab91d4a7d7f6439842 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-tinyfd/3.4.1/lwjgl-tinyfd-3.4.1-natives-macos.jar
+1d459b70aa8b23d3a4f800e6eee5441792751112980df8f6c08572e7d21f15b6 https://repo1.maven.org/maven2/org/lwjgl/lwjgl-tinyfd/3.4.1/lwjgl-tinyfd-3.4.1-natives-windows.jar
+760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0 https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz
+27262773630249d4173336a35dd8c10636f18a167a648b1dede6380c07d0f39e https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jmods_x64_windows_hotspot_25.0.5.1_2.zip
+dc3ddb2debedd571473622a77e847dc6627959e7031f0a8ff17ad88b8f4f7f20 https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jmods_x64_linux_hotspot_25.0.5.1_2.tar.gz
+a0ed7960eb9c59bdbebfdb11597760ef76de4a2ac45487fa9cbeabf58ebe4e1a https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jmods_aarch64_mac_hotspot_25.0.5.1_2.tar.gz
+e6bed093f82af7f89f010e2845a7ebb12659cd795495be342a546eccf157d3b8 https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jmods_x64_mac_hotspot_25.0.5.1_2.tar.gz
+# signs the macOS app so that it opens (ad hoc: no Apple account)
+dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002 https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz

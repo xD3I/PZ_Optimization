@@ -6,39 +6,41 @@ import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** The launcher's own update: which release it takes, and that only a whole, right download changes anything. */
+/** The launcher's own update: which release it takes, and that only a whole, right download replaces the program. */
 fun main() {
     var failed = 0
     fun check(what: String, ok: Boolean) { println((if (ok) "ok    " else "FAIL  ") + what); if (!ok) failed++ }
-    val base = "https://github.com/xD3I/PZ_Optimization/releases/download/"
-    fun asset(v: String?, url: String = base + "t/pzopt-launcher.zip", name: String = "pzopt-launcher.zip") =
-        mapOf<String, Any?>("name" to name, "label" to v?.let { "PZ Optimization launcher $it (Windows, Linux, macOS)" }, "browser_download_url" to url, "digest" to "sha256:abc")
 
-    val o = SelfUpdate.offerOf(listOf(asset("20261224-0100-aaaaaaa", name = "install.sh"), asset("20261224-0712-855a1a68")))
-    check("a release's launcher is known by its label", o?.version == "20261224-0712-855a1a68" && o.sha256 == "abc")
-    check("no label, a build of a changed tree, another place: no offer", listOf(asset(null), asset("dev-x"), asset("20261224-0712-855a1a68", "https://example.com/pzopt-launcher.zip")).all { SelfUpdate.offerOf(listOf(it)) == null })
-    fun of(vararg v: String) = v.map { SelfUpdate.Offer(it, base, null) }
-    check("the newest wins, whatever release it came in", SelfUpdate.newest(of("20261220-0100-aaaaaaa", "20261225-0100-bbbbbbb", "20261224-0100-ccccccc"), "20261224-0712-855a1a68")?.version == "20261225-0100-bbbbbbb")
-    check("the same or an older one is no update", SelfUpdate.newest(of("20261224-0712-855a1a68", "20261220-0100-aaaaaaa"), "20261224-0712-855a1a68") == null)
-    check("a developer's build is left alone", SelfUpdate.newest(of("20991224-0712-855a1a68"), "dev-20261224-0712-855a1a68") == null)
+    fun newer(mine: String, vararg found: String) = SelfUpdate.newer(found.toList(), mine)
+    check("newer ones, the newest first, by number", newer("0.9.0", "0.9.1", "0.10.0", "0.9.0", "0.8.7") == listOf("0.10.0", "0.9.1"))
+    check("a beta is offered to a beta, and the finished version after it", newer("1.2.0-beta.2", "1.2.0-beta.10", "1.2.0", "1.2.0-beta.1") == listOf("1.2.0", "1.2.0-beta.10"))
+    check("a finished version is not offered a beta", newer("1.2.0", "1.3.0-beta.1") == emptyList<String>())
+    check("what is no version is left out", newer("1.0.0", "x", "2.0", "9.9.9-rc1", "99999999999.0.0") == emptyList<String>() && newer("0", "1.0.0").isEmpty())
 
-    fun zip(vararg e: Pair<String, String>) = ByteArrayOutputStream().also { b -> ZipOutputStream(b).use { z -> for ((n, t) in e) { z.putNextEntry(ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() } } }.toByteArray()
+    val base = "https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v1.0.0/"
+    val linux = SelfUpdate.asset("linux", "amd64")
+    fun release(url: String = base + linux, name: String = linux) = mapOf<String, Any?>("tag_name" to "launcher-v1.0.0",
+        "assets" to listOf(mapOf("name" to "other"), mapOf("name" to name, "browser_download_url" to url, "digest" to "sha256:abc")))
+    check("a release's file for this system", SelfUpdate.offerOf(release(), linux)?.let { it.version == "1.0.0" && it.sha256 == "abc" && it.url == base + linux } == true)
+    check("no file for this system, or one from another place: no offer", SelfUpdate.offerOf(release(name = "x"), linux) == null && SelfUpdate.offerOf(release("https://example.com/$linux"), linux) == null)
+
     fun sha(b: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
-    val tmp = Files.createTempDirectory("self-update").toFile()
-    val dir = File(tmp, "app").apply { mkdirs() }
-    for (n in listOf("pzopt-launcher.jar", "pzopt-launcher.cmd", "pzopt-launcher.bash", "README.txt")) File(dir, n).writeText("old")
-    File(dir, "game.txt").writeText("mine")
-    fun now() = dir.listFiles()!!.sortedBy { it.name }.joinToString { "${it.name}=${it.readText()}" }
-    val before = now()
-    val good = zip("pzopt-launcher/pzopt-launcher.jar" to "new", "pzopt-launcher/pzopt-launcher.cmd" to "new", "pzopt-launcher/pzopt-launcher.bash" to "new", "pzopt-launcher/README.txt" to "new",
-        "../evil" to "x", "pzopt-launcher/../../evil" to "x", "pzopt-launcher/game.txt" to "x")
-    check("a damaged download changes nothing", runCatching { SelfUpdate.apply(good, "00", dir) }.isFailure && runCatching { SelfUpdate.apply(good.copyOf(good.size / 2), null, dir) }.isFailure && now() == before)
-    check("a download without the launcher changes nothing", runCatching { SelfUpdate.apply(zip("pzopt-launcher/README.txt" to "new"), null, dir) }.isFailure && now() == before)
-    SelfUpdate.apply(good, sha(good), dir)
-    check("the files are new, the jar waits beside the one in use, the player's file stays",
-        now() == "README.txt=new, game.txt=mine, pzopt-launcher.bash=new, pzopt-launcher.cmd=new, pzopt-launcher.jar=old, pzopt-launcher.jar.new=new")
-    check("nothing outside the folder", tmp.listFiles()!!.map { it.name } == listOf("app") && File(dir, "pzopt-launcher.bash").canExecute())
-    tmp.deleteRecursively()
+    fun program(vararg head: Int) = ByteArray(100_000).also { b -> head.forEachIndexed { i, v -> b[i] = v.toByte() } }
+    fun zip(name: String, b: ByteArray) = ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z -> z.putNextEntry(ZipEntry("PZ Optimization.app/Contents/Info.plist")); z.closeEntry()
+        z.putNextEntry(ZipEntry(name)); z.write(b); z.closeEntry() } }.toByteArray()
+    val dir = Files.createTempDirectory("self-update").toFile()
+    val exe = File(dir, "launcher").apply { writeText("old") }
+    val elf = program(0x7f, 0x45, 0x4c, 0x46); val mac = program(0xcf, 0xfa, 0xed, 0xfe)
+    fun refused(b: ByteArray, sum: String?, z: Boolean = false) = runCatching { SelfUpdate.put(b, sum, z, exe) }.isFailure && exe.readText() == "old" && dir.list()!!.size == 1
+    check("a damaged download changes nothing", refused(elf, "00"))
+    check("a page instead of the program changes nothing", refused("<html>".toByteArray(), null) && refused(ByteArray(100_000), null))
+    check("a zip without the program changes nothing", refused(zip("readme", mac), null, true))
+    SelfUpdate.put(elf, sha(elf), false, exe)
+    check("the program is replaced and can be started", exe.readBytes().contentEquals(elf) && exe.canExecute() && dir.list()!!.size == 1)
+    val inApp = File(dir, "My.app/Contents/MacOS/x").apply { parentFile.mkdirs(); writeText("old") }
+    SelfUpdate.put(zip("PZ Optimization.app/Contents/MacOS/PZ Optimization", mac), null, true, inApp)
+    check("on a Mac it comes out of the app, with what is signed", inApp.readBytes().contentEquals(mac) && File(dir, "My.app/Contents/Info.plist").isFile)
+    dir.deleteRecursively()
     println(if (failed == 0) "all passed" else "$failed failed")
     if (failed > 0) kotlin.system.exitProcess(1)
 }

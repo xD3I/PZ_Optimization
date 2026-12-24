@@ -123,7 +123,8 @@ fun main() {
     // --- releases: one zip per game version, or one zip as before
     fun release(tag: String, day: Int, vararg zips: String) = """{"tag_name":"$tag","published_at":"2026-12-${day}T10:00:00Z","body":"Built from x for game revision aaaaaaaaaa (Build 42.23.0).\n\nNotes.","assets":[""" +
         (zips.map { "pzopt-$it-classes.zip" } + "install.sh" + "pzopt-dddddddddd-classes-test.zip").joinToString(",") { """{"name":"$it"}""" } + "]}"
-    val rs = m.parseReleases("[" + release("b42-1-new", 24, "bbbbbbbbbb", "aaaaaaaaaa") + "," + release("b42-1-old", 20, "aaaaaaaaaa") + "," + release("b42-1-none", 10) + "]")
+    val rs = m.parseReleases("[" + release("b42-1-new", 24, "bbbbbbbbbb", "aaaaaaaaaa") + "," + release("b42-1-old", 20, "aaaaaaaaaa") + "," + release("b42-1-none", 10) + """,{"tag_name":"launcher-v1.0.0","published_at":"2026-12-25T10:00:00Z","body":"Try it.","assets":[{"name":"PZ-Optimization-Launcher.exe"}]}]""")
+    check("a release of the launcher is not one for a game", rs.size == 3)
     check("a release with several zips fits each of its games", rs[0].fits("aaaaaaaaaa") && rs[0].fits("bbbbbbbbbb") && !rs[0].fits("cccccccccc") && !rs[0].fits("dddddddddd") && !rs[0].fits(null))
     check("one zip, or none listed: its own game only", rs.drop(1).all { it.fits("aaaaaaaaaa") && !it.fits("bbbbbbbbbb") } && rs[0].notes == "Notes.")
     if (net) {

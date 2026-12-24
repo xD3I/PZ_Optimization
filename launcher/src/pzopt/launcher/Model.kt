@@ -81,6 +81,12 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     fun lastLines(n: Int): List<LogLine> = synchronized(logLock) { lines.takeLast(n) }
 
     fun start() {
+        // the main game: the one chosen before, else the first in Steam's libraries
+        if (mainGame == null) {
+            mainGame = worktrees.setting("main-game")?.let(::File)?.takeIf(::isGame)
+                ?: steamLibraries().firstNotNullOfOrNull { gameIn(File(it, "steamapps/common/ProjectZomboid")) }
+            gameDir = mainGame
+        }
         worktrees.currentPath?.let { path ->
             val w = worktrees.read(File(path))?.takeIf { it.game != null }
             if (w != null) enter(w)
@@ -88,7 +94,10 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         }
         readGame()
         if (os == "linux") Thread({ sandboxProblem = Sandbox.problem(); wake() }, "sandbox-check").apply { isDaemon = true }.start()
-        if (!offline && checkUpdates) Thread({ checkRelease() }, "release-check").apply { isDaemon = true }.start()
+        if (!offline && checkUpdates) {
+            Thread({ checkRelease() }, "release-check").apply { isDaemon = true }.start()
+            Thread({ runCatching { self.look() } }, "launcher-check").apply { isDaemon = true }.start()
+        }
     }
 
     @Volatile private var stale = false
@@ -113,7 +122,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         val dir = gameDir
         revision = null; build = null; manifest = null; installedCommit = null
         if (dir == null || !isGame(dir)) {
-            log("no game folder found: pass --game <Project Zomboid folder>", Tone.BAD)
+            log("Project Zomboid was not found in Steam: choose its folder in VERSIONS", Tone.BAD)
             return
         }
         gameVersion(dir).let { revision = it.first; build = it.second }
@@ -400,7 +409,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         return libs.toList()
     }
 
-    /** CHOOSE FOLDER: the OS's folder picker (tinyfd, in the game jar); the folder joins the list and is used. */
+    /** CHOOSE FOLDER: the OS's folder picker (tinyfd); the folder joins the list and is used. */
     fun chooseFolder() {
         if (linksDry) return log("would open a folder picker")
         val picked = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_selectFolderDialog("Project Zomboid folder",
@@ -410,6 +419,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         chosen += dir
         installs = null
         selectGame(dir)
+        if (mainGame == dir) worktrees.keep("main-game", dir.path)
     }
 
     // --- PZ Optimization in the game in use -----------------------------------------------------------------------
@@ -525,6 +535,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             val m = Regex("for game revision ([0-9a-f]{10})(?: \\(Build ([\\d.]+)\\))?\\.\\s*").find(text)
             val zips = (r["assets"] as? List<*>).orEmpty().filterIsInstance<Map<String, Any?>>()
                 .mapNotNull { a -> (a["name"] as? String)?.let { Regex("pzopt-([0-9a-f]{10})-classes\\.zip").matchEntire(it) }?.groupValues?.get(1) }.toSet()
+            if (m == null && zips.isEmpty()) return@mapNotNull null       // the launcher's own release: nothing for a game
             val pub = (r["published_at"] as? String)?.let {
                 java.time.LocalDateTime.ofInstant(java.time.Instant.parse(it), java.time.ZoneId.systemDefault())
             } ?: java.time.LocalDateTime.MIN
@@ -532,14 +543,6 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
                 if (m != null) text.substring(m.range.last + 1).trim() else text.trim(),
                 r["html_url"] as? String ?: "$REPO/releases/tag/$tag", zips)
         }.sortedByDescending { it.published }
-    }
-
-    /** The launchers the releases carry; a pre-release is for the ones who were asked to try it. */
-    fun parseLaunchers(json: String): List<SelfUpdate.Offer> {
-        @Suppress("UNCHECKED_CAST")
-        val list = (Json.parse(json) as? List<Map<String, Any?>>).orEmpty()
-        @Suppress("UNCHECKED_CAST")
-        return list.filter { it["draft"] != true && it["prerelease"] != true }.mapNotNull { r -> SelfUpdate.offerOf((r["assets"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>() as List<Map<String, Any?>>) }
     }
 
     private fun checkRelease() {
@@ -551,7 +554,6 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
                 .timeout(Duration.ofSeconds(8)).build()
             val body = client.send(req, HttpResponse.BodyHandlers.ofString()).body()
             releases = parseReleases(body)
-            self.look(parseLaunchers(body))
             if (releases.isEmpty()) {
                 latestState = "no release found"
             } else {
@@ -1037,8 +1039,8 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         const val WORKSHOP = "https://steamcommunity.com/sharedfiles/filedetails/?id=3805285544"
 
         /**
-         * The launcher's own folder: its settings and the LWJGL it keeps (the starters look in the same place). Not in any
-         * Zomboid folder: a game writes there, and the launcher runs outside the sandbox.
+         * The launcher's own folder: its settings and, unpacked, what its executable carries (app/main.go looks in the same place).
+         * Not in any Zomboid folder: a game writes there, and the launcher runs outside the sandbox.
          */
         fun ownFolder(os: String): File {
             val h = System.getProperty("user.home")
@@ -1169,23 +1171,6 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             val h = System.getProperty("user.home")
             val s = p.toString()
             return if (s.startsWith(h)) "~" + s.substring(h.length) else s
-        }
-
-        /** The game folder: where LWJGL was loaded from, else the usual Steam paths. */
-        fun findGameDir(): File? {
-            try {
-                val loc = org.lwjgl.Version::class.java.protectionDomain.codeSource.location
-                val f = File(loc.toURI())
-                if (f.isFile && f.name == "projectzomboid.jar") return f.parentFile
-            } catch (_: Throwable) {
-            }
-            val h = System.getProperty("user.home")
-            return listOf(
-                "$h/.local/share/Steam/steamapps/common/ProjectZomboid/projectzomboid",
-                "$h/.steam/steam/steamapps/common/ProjectZomboid/projectzomboid",
-                "C:/Program Files (x86)/Steam/steamapps/common/ProjectZomboid",
-                "$h/Library/Application Support/Steam/steamapps/common/ProjectZomboid/Project Zomboid.app/Contents/Java",
-            ).map(::File).firstOrNull(::isGame)
         }
     }
 }
