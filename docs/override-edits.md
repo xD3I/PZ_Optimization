@@ -11678,3 +11678,14 @@ Off by default, live; with `liquidBlood` or `liquidRain`. `pzopt.LiquidCars` (ga
 in its light list, its fade is over and the native lit it at all, by the native's own values from before the darkness floor.
 `PixelLight` samples the outdoor ambient only from those (`voxelLightAmbientStrict`, default on). `docs/findings-voxel-lighting-2026-10-18.md`,
 last section.
+
+## Right-click menus with many options (2026-12-23, `contextMenuFast`)
+
+No game class changed: `PerformanceSettings.pzoptMenuWidest` (new method, for Lua) hands `ISContextMenu:calcWidth` of
+`src/lua/client/pzopt/pzopt_context_menu.lua` the widest option name, from `pzopt.MenuWidth`. The game's Lua calls `calcWidth` after every
+option added, inserted or removed, and measured every name of the menu each time (N * N / 2 for N options). `MenuWidth` measures an option
+only when its table's write count (`KahluaTableImpl.pzoptWrites`) has moved, so the number is the game's at every call, also after a mod renamed,
+replaced or moved options; what it cannot read as the game does (a name that is a number, an option with a metatable) goes to the game's own function.
+The mod Tempo lays a `calcWidth` of its own over ours (same number, but a Lua walk over all options per call: 1.6 s at 4,000); its self-check calls ours,
+which then goes back on top, unless a third mod's wrapper is under or over Tempo's.
+`tests/pzopt/ContextMenuTest`: random menus over the game's own `ISContextMenu.lua`, both ways; rig: `--flag ctxmenu=` (`harness/CLAUDE.md`).

@@ -121,7 +121,7 @@ PzoptSettingsLayout = {
               } },
             { id = "ui", master = "catUiEnabled", title = "Menus, inventory and map", blurb = "Windows that answer in the frame you click.",
               subs = {
-                { title = "Windows", keys = { "uiRetained", "uiRetainedChildren", "uiVerify", "uiAnimate", "uiSlack", "uiMoveReplay", "uiTickStagger", "uiLuaFast", "hotsaveWarmup" } },
+                { title = "Windows", keys = { "uiRetained", "uiRetainedChildren", "uiVerify", "uiAnimate", "uiSlack", "uiMoveReplay", "uiTickStagger", "uiLuaFast", "contextMenuFast", "hotsaveWarmup" } },
                 { title = "Map", keys = { "mapStreetCache", "mapStreetMemo", "mapVisitedFast", "mapCellFast" } },
                 { title = "Lua", keys = { "luaJit", "luaJitContain", "luaJavaFast", "luaFastTable", "luaPatternFast", "luaStringFast", "luaIndexCache", "luaInternConstants", "luaSkipEmpty" } },
               } },
