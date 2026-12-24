@@ -11689,4 +11689,6 @@ each), also on pavement and on upper floors, only while there is wet blood about
 and asks for film pages; `PRESS`, a film step later, prints a sole, a hoof, a tread or a smear. The prints are the film's: they dry, are lit, washed off by rain,
 cleaned and saved as all liquid blood. They never take the place of a page in use, and make no new pages above 640 of the 1,024.
 `liquidTracksPct` (25-400, 100): how long a trail gets. A second substance would need its own source in `LIFT` and its own ink in `PRESS`: `Carry.other` is free for it.
+`GroundMovers.run` (`pzoptGmRun`): who was last seen before the gathering paused starts anew where it stands; without it everyone near caught up in a straight line of up to ten steps
+as soon as blood lay about, through it if it was in the way.
 Multiplayer: every client prints from what it sees, nothing is sent or saved. Split screen: all players print, within the film round the first. macOS: off with the liquid.

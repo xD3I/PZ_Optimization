@@ -122,6 +122,10 @@ public final class GroundMovers {
       return dtGame;
    }
 
+   /** Which stretch of gathering this is: who was last seen in an earlier one starts anew where it stands (its way since then is not known). */
+   private static volatile int run;
+   private static boolean hadEvents;
+
    /** Ground.frameStart, game thread, once a frame (player 0). */
    static void frameStart() {
       frame++;
@@ -134,6 +138,10 @@ public final class GroundMovers {
       nNear = 0;
       boolean events = eventsWantedFrame >= frame - 2;
       boolean near = nearWantedFrame >= frame - 2;
+      if (events && !hadEvents) {
+         run++;
+      }
+      hadEvents = events;
       if (!events && !near) {
          return;
       }
@@ -392,7 +400,11 @@ public final class GroundMovers {
          return;
       }
       double[] last = v.pzoptGmWheels;
-      boolean had = last != null;
+      boolean had = last != null && v.pzoptGmRun == run;
+      if (!had) {
+         v.pzoptGmRun = run;
+         v.pzoptCarry = 0;
+      }
       if (last == null) {
          last = v.pzoptGmWheels = new double[16];
       }
@@ -529,6 +541,11 @@ public final class GroundMovers {
          c.pzoptCarry = 0;
       }
       c.pzoptGmDead = false; // (a pooled zombie comes back alive)
+      if (c.pzoptGmRun != run) {
+         c.pzoptGmRun = run;
+         c.pzoptGmX = 0F;
+         c.pzoptGmY = 0F;
+      }
       float lx = c.pzoptGmX, ly = c.pzoptGmY;
       float dx = x - lx, dy = y - ly;
       float d2 = dx * dx + dy * dy;
