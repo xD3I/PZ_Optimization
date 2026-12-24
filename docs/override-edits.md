@@ -5941,7 +5941,7 @@ up to four times and was drawn per frame in three passes (120 km/h drive 500 -> 
 
 ### pzopt classes (no game class changed for these)
 
-- `pzopt.EdgeFast`: `edgeTestFast` / `devEdgeFastCheck`.
+- `pzopt.EdgeFast`: `edgeTestFast` / `devEdgeFastCheck`. Since 2026-12-24 its wall test follows 42.23's `isWall` (`isWindowFrame`: `WindowN` / `WindowW`); it still had the `windowN` / `windowW` of 42.22.2 and older, which the version branches keep. `EdgeFastTest` compares it with the loaded game's.
 - `pzopt.CutawayMask`: the marked box of each cutaway mask texture (PNG read once, alpha > 25/255, one-texel guard),
   placed on the frame's `IsoCell.StencilArea`s.
 - `pzopt.StencilProbe`: `devStencilProbe`'s reads.
@@ -10030,6 +10030,8 @@ statements in the same order as before.
     `pzoptDoLoadGridsquare` the two are called separately with `LuaStream.deferPre(this)` between them: with the key on and the
     hand-off driven by LuaStream it returns true and LuaStream runs `pzoptLoadPreB` as the chunk's first step (phase `pre2`),
     so the recalc and the rest of the first part land in different frames; off, the same statements in the same order.
+    2026-12-24: `pzoptLoadPreB` sets `loadedPhysics = false` before the chunk's `update()`: when the chunk map had updated the chunk between the two parts,
+    the vehicles spawned in the second had no chunk, and 42.23 removes such a vehicle from the world (42.22.2 and older throw in `BaseVehicle.update`).
 - `zombie.iso.LightingJNI.pzoptUpdateBody`: with `devC2meCensus` a `System.nanoTime()` pair around `updateChunk` (the per-chunk
   upload to the lighting engine), summed as "never lit" (an arrival's lighting registration) or "lit" (`C2meCensus.light`,
   GtAb columns c2LightNew / c2LightOld, rows `light.newChunk` / `light.relit` in pzopt-c2me.out). Off: one static final test.
@@ -11655,3 +11657,24 @@ Every style is strips for everybody (players, zombies, mannequins, the dead) at 
 in the pack, whose byte is free now). Cost with 230 heads of strips on screen (400 zombies, zoom 1): +4 .. +12 +- 11 us a frame; 1,000 zombies at zoom 2.5: not measurable.
 
 A style whose vanilla `.x` has another CRC than the one the cards were made from (a mod's model, or a game update) keeps the game's mesh.
+
+### Vehicles in the liquid (2026-12-23): `liquidCars`
+
+Off by default, live; with `liquidBlood` or `liquidRain`. `pzopt.LiquidCars` (game thread), `LiquidCarsGpu` (render thread), `LiquidCarsGlsl` (shaders).
+- A body is five height maps seen square on (top, two sides, front, rear) in the chassis frame, baked from the car's own mesh at its first draw after it got one of the
+  eight films (the nearest cars). Each place belongs to the map its normal faces most. Blood particles collide with the maps, land on them as a film, which runs by the
+  weight, the car's own acceleration and the air against it, round the body's edges, off the sills onto the ground's film; it dries, sets and is washed as the ground's.
+- `Model.DrawVehicle` (and its frame-split copy): after the game's draw of the body and the glass, `pzoptDrawWet` draws the same mesh with a program of its own
+  (`build.sh` copies the vehicle shaders to `pzopt_carwet_*`, `ShaderUnit` calls `LiquidCarsGpu.patchShader` outermost): the film, and in rain the sheen, beads and streaks.
+  The game's vehicle programs are not touched.
+- `BaseVehicle.doBloodOverlay`: the four sides' stock blood without the share the film shows (`LiquidCars.shown`). The game's record (`bloodIntensity`, what saves keep) still
+  counts everything: washing the vehicle lowers it and the film with it; rain lowers our share; a car that loses its film shows the game's blood again.
+- `BaseVehicle.hitCharacter`: a liquid wound at whoever is hit, towards the car (`LiquidCars.rammed`).
+- `tests/pzopt/LiquidCarsTest` (the maps), `LiquidLinkTest` (the programs, NVIDIA and Mesa). Dev view `devLiquidView=9`: the maps and how far they miss the body.
+
+## Voxel light: the outdoor ambient from squares in sight only (2026-12-23)
+
+`LightingJNI.JNILighting.pzoptOpenAmbient()` (new helper, no stock line changed): true when the square is in sight, has no lamp or torch
+in its light list, its fade is over and the native lit it at all, by the native's own values from before the darkness floor.
+`PixelLight` samples the outdoor ambient only from those (`voxelLightAmbientStrict`, default on). `docs/findings-voxel-lighting-2026-10-18.md`,
+last section.

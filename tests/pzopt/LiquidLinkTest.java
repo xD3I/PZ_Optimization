@@ -15,12 +15,13 @@ public class LiquidLinkTest {
          System.out.println("LiquidLinkTest skipped (no /tmp/glslcheck)");
          return;
       }
+      CarGlass.noCompileCheck = true;
       String fit = LiquidDrawGlsl.FILM_F.replaceFirst("#version 430\n", "#version 430\n#define FIT\n");
       String[][] all = {{"film", LiquidDrawGlsl.FILM_V, LiquidDrawGlsl.FILM_F}, {"film on doors", LiquidDrawGlsl.FILM_V, fit},
          {"drops", LiquidDrawGlsl.DROP_V, LiquidDrawGlsl.DROP_F}, {"splat", LiquidDrawGlsl.SPLAT_V, LiquidDrawGlsl.SPLAT_F},
          {"surface", LiquidDrawGlsl.SURF_V, LiquidDrawGlsl.SURF_F}, {"surfaceTiles", LiquidDrawGlsl.SURF_V.replaceFirst("#version 430\n", "#version 430\n#define TILES\n"), LiquidDrawGlsl.SURF_F}, {"march", LiquidDrawGlsl.MARCH_V, LiquidDrawGlsl.MARCH_F},
          {"ground", LiquidGroundGlsl.DRAW_V, LiquidGroundGlsl.DRAW_F}, {"ground with reflections", LiquidGroundGlsl.DRAW_V, LiquidGroundGlsl.drawF(true)},
-         {"mark", LiquidDrawGlsl.MARK_V, LiquidDrawGlsl.MARK_F}, {"rain", LiquidRainGlsl.FALL_V, LiquidRainGlsl.FALL_F}, {"crown", LiquidRainGlsl.CROWN_V, LiquidRainGlsl.CROWN_F}};
+         {"mark", LiquidDrawGlsl.MARK_V, LiquidDrawGlsl.MARK_F}, {"rain", LiquidRainGlsl.FALL_V, LiquidRainGlsl.FALL_F}, {"crown", LiquidRainGlsl.CROWN_V, LiquidRainGlsl.CROWN_F}, {"car drips", LiquidCarsGlsl.DRIP_V, LiquidRainGlsl.CROWN_F}};
       Path media = Path.of(System.getProperty("pzopt.shaders", "/games/steamapps/common/ProjectZomboid/projectzomboid/media/shaders"));
       if (Files.exists(media.resolve("water.frag"))) { // the game's own water programs with the field in them
          all = java.util.Arrays.copyOf(all, all.length + 2);
@@ -28,6 +29,14 @@ public class LiquidLinkTest {
             String name = i == 0 ? "water" : "water_hq", f = LiquidWatersGlsl.patchText(Files.readString(media.resolve(name + ".frag")));
             Check.check(f != null, name + ".frag has changed: LiquidWatersGlsl.EDITS");
             all[all.length - 2 + i] = new String[] {name, Files.readString(media.resolve(name + ".vert")), f};
+         }
+      }
+      for (String name : new String[] {"vehicle", "vehicle_multiuv", "vehicle_norandom_multiuv", "vehicle_noreflect", "vehicle_multiuv_noreflect", "vehicle_norandom_multiuv_noreflect"}) { // the program over a wet or bloody car
+         for (String st : new String[] {"", "_static"}) {
+            if (Files.exists(media.resolve(name + st + ".vert"))) {
+               all = java.util.Arrays.copyOf(all, all.length + 1);
+               all[all.length - 1] = new String[] {"wet " + name + st, LiquidCarsGpu.patchVert(name, CarGlass.patchVert(name, Files.readString(media.resolve(name + st + ".vert")))), LiquidCarsGlsl.BODY_F};
+            }
          }
       }
       Path mesa = Path.of("/usr/share/glvnd/egl_vendor.d/50_mesa.json");
@@ -48,7 +57,7 @@ public class LiquidLinkTest {
          Files.delete(f);
       }
       String[][] physics = {{"emit", LiquidGlsl.EMIT}, {"fly", LiquidGlsl.BALLISTIC}, {"predict", LiquidGlsl.PREDICT}, {"writeback", LiquidGlsl.WRITEBACK}, {"pbf", LiquidGlsl.PBF},
-         {"sph", LiquidGlsl.SPH}, {"mpm", LiquidGlsl.MPM}, {"flip", LiquidGlsl.FLIP}, {"aniso", LiquidGlsl.ANISO}, {"deposit", LiquidFilmGlsl.DEPOSIT}, {"list", LiquidFilmGlsl.LIST},
+         {"sph", LiquidGlsl.SPH}, {"mpm", LiquidGlsl.MPM}, {"flip", LiquidGlsl.FLIP}, {"aniso", LiquidGlsl.ANISO}, {"deposit", LiquidFilmGlsl.DEPOSIT}, {"list", LiquidFilmGlsl.LIST}, {"car list", LiquidCarsGlsl.LIST}, {"car film", LiquidCarsGlsl.STEP}, {"car copy", LiquidCarsGlsl.COPY}, {"car clear", LiquidCarsGlsl.CLEAR},
          {"film step", LiquidFilmGlsl.STEP}, {"film copy", LiquidFilmGlsl.COPY}, {"take", LiquidFilmGlsl.TAKE}, {"give", LiquidFilmGlsl.GIVE}, {"drop", LiquidFilmGlsl.DROP}, {"ground bed", LiquidGroundGlsl.BEDS}, {"waters bed", LiquidWatersGlsl.BED}, {"waters surface", LiquidWatersGlsl.SURFACE}, {"waters sum", LiquidWatersGlsl.SUM}, {"ground rings", LiquidGroundGlsl.RINGS}, {"ground step", LiquidGroundGlsl.STEP}};
       java.util.List<String> bad = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
       java.util.Arrays.stream(physics).parallel().forEach(p -> {

@@ -5,8 +5,17 @@
 #   scripts/release.sh            # build + test + zip into build/pzopt-<rev>-classes.zip
 #   scripts/release.sh --publish  # ...and gh release create b<version>-<yyyymmdd>-<hhmm>-<commit> (UTC) with the zip +
 #                                 # install.sh/.ps1 + uninstall.sh/.ps1; GitHub lists releases by creation day, then by tag name
+#   scripts/release.sh --status   # each game version's branch: how far behind origin/master, and the newest commit a release can have
+#   scripts/release.sh --for <commit>   # on a version branch: build + test + zip for the release of that master commit
 #   scripts/release.sh --publish --notes "<summary>"      # the release's summary with some numbers (markdown, may be
 #                                                         # several lines: --notes "$(cat notes.md)")
+#
+# One release holds a zip for every game version in scripts/versions.conf (maintainer, 2026-12-24). Players' installers and
+# updaters pick the zip by their game's revision. master may be ahead: a release is made of the newest master commit that all
+# version branches contain (merge master into each, never the other way). Order, with M = that commit:
+#   in a checkout of each version branch (pushed):  PZ_DIR=<its install> scripts/release.sh --for M
+#   in a checkout of M:                             scripts/release.sh --publish --notes "..."
+# --for leaves its zip in ~/.cache/pzopt-release/<M>/; --publish refuses when one is missing or was not built from M.
 #
 # Release notes (maintainer, 2026-12-14): the Prebuilt line, then the --notes summary, then the settings this release adds
 # (scripts/release-settings.py: key - name in the menu - menu category - short description, against the previous release
@@ -25,16 +34,43 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
 
-publish=0; extra_notes=""
+publish=0; extra_notes=""; for_commit=""; status=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --publish) publish=1 ;;
+    --status) status=1 ;;
+    --for) for_commit="${2:?--for needs a master commit}"; shift ;;
     --notes) extra_notes="$2"; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
   shift
 done
+
+# scripts/versions.conf: "<branch> <revision> <version> <install>" per line
+versions() { grep -vE '^[[:space:]]*(#|$)' scripts/versions.conf; }
+
+if [[ $status -eq 1 ]]; then
+  git fetch -q origin
+  heads=(origin/master); missing=0
+  while read -r branch rev version _; do
+    if ! git rev-parse -q --verify "origin/$branch" >/dev/null; then echo "$branch: Build $version, $rev: not on GitHub"; missing=1; continue; fi
+    heads+=("origin/$branch")
+    printf '%-15s Build %-8s %s  %s commits behind master\n' "$branch" "$version" "$rev" "$(git rev-list --count "origin/$branch..origin/master")"
+  done < <(versions)
+  [[ $missing -eq 0 ]] || { echo "no release possible: a branch of scripts/versions.conf is missing" >&2; exit 1; }
+  m=$(git merge-base --octopus "${heads[@]}")
+  echo "newest master commit in every branch: $(git log -1 --format='%h %s' "$m")"
+  exit 0
+fi
+
+if [[ -n "$for_commit" ]]; then
+  [[ $publish -eq 0 ]] || { echo "--for builds a version branch's zip; --publish runs on the master commit" >&2; exit 2; }
+  full_for=$(git rev-parse -q --verify "$for_commit^{commit}") || { echo "no such commit: $for_commit" >&2; exit 1; }
+  git merge-base --is-ancestor "$full_for" HEAD || { echo "this branch does not contain $for_commit: merge master into it first" >&2; exit 1; }
+  [[ -z "$(git status --porcelain -- src scripts/build.sh)" ]] || { echo "uncommitted changes under src/ (or build.sh); commit first" >&2; exit 1; }
+  PZOPT_RELEASE_COMMIT=$(git rev-parse --short "$full_for"); export PZOPT_RELEASE_COMMIT
+fi
 
 if [[ $publish -eq 1 ]]; then
   command -v gh >/dev/null || { echo "gh not on PATH" >&2; exit 1; }
@@ -74,12 +110,40 @@ rev=$(sed -n 's/^revision=//p' build/classes/pzopt/build-info.properties)
 echo "wrote $zipname ($nfiles manifest entries, $(stat -c %s "$zipname") bytes)"
 echo "sha256 $sha"
 
+if [[ -n "$for_commit" ]]; then
+  mkdir -p "$HOME/.cache/pzopt-release/$PZOPT_RELEASE_COMMIT"
+  cp "$zipname" "$HOME/.cache/pzopt-release/$PZOPT_RELEASE_COMMIT/"
+  echo "ready for the release of $PZOPT_RELEASE_COMMIT: ~/.cache/pzopt-release/$PZOPT_RELEASE_COMMIT/$(basename "$zipname")"
+fi
 [[ $publish -eq 1 ]] || exit 0
 
 short=$(git rev-parse --short HEAD)
 full=$(git rev-parse HEAD)
-version=$(sed -n 's/.*Build \(42\.[0-9.]*\).*/\1/p' docs/windows-test.md | head -1)
-[[ -n "$version" ]] || { echo "no 'Build 42.x' target line in docs/windows-test.md" >&2; exit 1; }
+version=$(versions | awk -v r="$rev" '$1 == "master" && $2 == r { print $3 }')
+[[ -n "$version" ]] || { echo "scripts/versions.conf: master's row is not for game revision $rev" >&2; exit 1; }
+
+# the version branches' zips: each built by --for from exactly this commit, by a pushed state of its branch
+zips=("$zipname"); others=""; bad=0
+while read -r branch vrev vversion _; do
+  [[ "$branch" != master ]] || continue
+  z="$HOME/.cache/pzopt-release/$short/pzopt-$vrev-classes.zip"
+  if [[ ! -f "$z" ]]; then
+    behind="its branch contains $short: build it with release.sh --for $short"
+    git merge-base --is-ancestor "$full" "origin/$branch" 2>/dev/null || behind="$branch does not contain $short yet: merge master into it"
+    echo "Build $vversion: no zip ($behind)" >&2; bad=1; continue
+  fi
+  info=$(unzip -p "$z" pzopt/build-info.properties)
+  vcommit=$(sed -n 's/^commit=//p' <<< "$info"); vsource=$(sed -n 's/^source=//p' <<< "$info")
+  if [[ "$(sed -n 's/^revision=//p' <<< "$info")" != "$vrev" || "$vcommit" != "$short" ]]; then
+    echo "Build $vversion: $z was not built for revision $vrev and commit $short (commit=$vcommit)" >&2; bad=1; continue
+  fi
+  if ! git merge-base --is-ancestor "$vsource" "origin/$branch" 2>/dev/null; then
+    echo "Build $vversion: its source commit $vsource is not on origin/$branch; push the branch" >&2; bad=1; continue
+  fi
+  zips+=("$z")
+  others+=$'\n'"- Build $vversion: \`$(basename "$z")\`, from $vsource, sha256 $(sha256sum "$z" | cut -d' ' -f1)"
+done < <(versions)
+[[ $bad -eq 0 ]] || { echo "not published: a release holds every game version of scripts/versions.conf" >&2; exit 1; }
 # b + the game version, then the UTC time: within one creation day GitHub's list is by tag name, newest first,
 # except that names that parse as versions (42.20.4-...) rank above the rest; the b keeps every tag a plain name
 tag="b${version}-$(date -u +%Y%m%d-%H%M)-${short}"
@@ -92,8 +156,21 @@ notes="Prebuilt class overrides for Windows, Linux and macOS, built $(date -u +%
 settings=$(python3 scripts/release-settings.py) || { echo "scripts/release-settings.py failed" >&2; exit 1; }
 [[ -n "$settings" ]] && notes="$notes"$'\n\n'"$settings"
 notes="$notes"$'\n\n'"Install with install.ps1 (Windows) or install.sh (Linux, macOS) from this release, or unpack the zip into the game folder by hand (README; $nfiles manifest entries). sha256 $sha"
+# after the Install line: discord-announce.py posts only what stands between Prebuilt and Install
+[[ -n "$others" ]] && notes="$notes"$'\n\n'"The same changes for older game versions (the installers and the in-game updater pick the zip of your game):$others"
 # uninstall.ps1 / uninstall.sh: the uninstall one-liners without arguments (irm .../uninstall.ps1 | iex): Steam turns a
 # URL followed by ")))" into a broken link, and players typed -Uninstall in the wrong place (2026-10-07)
-gh release create "$tag" "$zipname" install.sh install.ps1 uninstall.sh uninstall.ps1 --target "$full" \
+# a draft first, then one zip after the other, public once all are there: four zips of 46 MB sent at once timed out (HTTP 408, 2026-12-24)
+gh release create "$tag" --draft install.sh install.ps1 uninstall.sh uninstall.ps1 --target "$full" \
   --title "Build $version ($rev) from $short" --notes "$notes"
+for z in "${zips[@]}"; do
+  for try in 1 2 3 4 5; do
+    gh release upload "$tag" "$z" --clobber && break
+    [[ $try -lt 5 ]] || { echo "not published: $z does not upload; $tag stays a draft on GitHub" >&2; exit 1; }
+    sleep 10
+  done
+done
+n=$(gh release view "$tag" --json assets -q '[.assets[] | select(.state == "uploaded")] | length')
+[[ "$n" == $((${#zips[@]} + 4)) ]] || { echo "not published: $n files uploaded of $((${#zips[@]} + 4)); $tag stays a draft on GitHub" >&2; exit 1; }
+gh release edit "$tag" --draft=false
 gh release view "$tag" --json url,assets -q '.url, (.assets[] | .name + " " + (.size|tostring))'
