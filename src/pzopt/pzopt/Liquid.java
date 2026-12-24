@@ -53,6 +53,8 @@ public final class Liquid {
    private static double time;
    private static boolean wasLive;
    private static float liveFor, filmFor; // seconds the particles / the film may still need
+   private static float dripFor, foldIn; // the same for single drops off a body; seconds until the ring's used part is only theirs
+   private static final int FOLD = 2048;  // particles
    private static boolean anchored;
    private static int shiftX, shiftY; // squares the particles have to be moved by
    static long wounds, bleeds, heldSplats, framesLive, gameNs, gameFrames;
@@ -187,11 +189,31 @@ public final class Liquid {
       synchronized (source) {
          anchor(x, y, z);
          source.jet(blood ? LiquidSource.BLOOD : LiquidSource.WATER, false, spacing(), x - anchorX, y - anchorY, (float)Math.floor(z) * LEVEL + h, 0F, 0F, -0.1F, 0.002F, 0.02F, 0F, 1F, 0.03F, r, 60F);
-         liveFor = Math.max(liveFor, 1.5F);
+         dripFor = Math.max(dripFor, 1.5F);
          if (blood) {
             filmFor = filmSeconds();
             touch(x, y, z);
          }
+      }
+   }
+
+   /**
+    * Somebody who drips keeps the ring in use for minutes, and the passes look at all of its used part, up to the whole ring for a handful of drops.
+    * While nothing but such drops is in the air they go round in its first FOLD places, and the rest is left out once the last drop there has landed.
+    */
+   private static void fold(float dt) {
+      if (liveFor > 0F) {
+         foldIn = 0F; // (a splash: it needs the ring)
+         return;
+      }
+      if (foldIn > 0F) {
+         foldIn -= dt;
+         if (foldIn <= 0F) {
+            source.top = source.slot;
+         }
+      } else if (source.slot > FOLD || source.top > 2 * FOLD) {
+         source.slot = 0;
+         foldIn = 1.6F; // (longer than a drop falls)
       }
    }
 
@@ -201,7 +223,7 @@ public final class Liquid {
    /** pzopt.LiquidBleeding: a drop falls off somebody; the squares round it are looked at once a second (touch), not for every drop. In frameStart. */
    static void drip(float x, float y, float z, float h, float r) {
       source.jet(LiquidSource.BLOOD, false, spacing(), x - anchorX, y - anchorY, (float)Math.floor(z) * LEVEL + h, 0F, 0F, -0.1F, 0.002F, 0.02F, 0F, 1F, 0.03F, r, 60F);
-      liveFor = Math.max(liveFor, 0.9F);
+      dripFor = Math.max(dripFor, 0.9F);
       if (time > nearAt || time < nearAt - 2.0 || Math.abs(x - nearX) + Math.abs(y - nearY) > 2F || filmFor <= 0F) {
          nearAt = time + 1.0;
          nearX = x;
@@ -275,7 +297,7 @@ public final class Liquid {
 
    /** No blood in the air or on anything. */
    static boolean idle() {
-      return liveFor <= 0F && filmFor <= 0F && (keep == null || !keep.present);
+      return liveFor <= 0F && dripFor <= 0F && filmFor <= 0F && (keep == null || !keep.present);
    }
 
    private static final org.joml.Vector3f CAR = new org.joml.Vector3f();
@@ -283,7 +305,7 @@ public final class Liquid {
    /** The cars round the last wounds (at most six), as a body and a cabin on it: the liquid runs down them. */
    private static void cars(LiquidGpu.Params q) {
       q.cars = 0;
-      if (liveFor <= 0F || cell == null) {
+      if (liveFor <= 0F && dripFor <= 0F || cell == null) {
          return;
       }
       int n = Math.min(spots, SPOTS.length / 2);
@@ -392,7 +414,7 @@ public final class Liquid {
       cell = c;
       source.clear();
       anchored = false;
-      liveFor = filmFor = 0F;
+      liveFor = filmFor = dripFor = foldIn = 0F;
       held.clear();
       resetGpu = true;
       LiquidGpu.errands.clear();
@@ -1175,7 +1197,7 @@ public final class Liquid {
          int x = (int)(k & 0xFFFFF), y = (int)(k >> 20 & 0xFFFFF), l = (int)(k >> 40) - 64;
          if (x < winX || x >= winX + WIN || y < winY || y >= winY + WIN || l < winZ - 1 || l > winZ + 2) {
             it.remove();
-         } else if (x - anchorX >= boxX0 && x - anchorX <= boxX1 && y - anchorY >= boxY0 && y - anchorY <= boxY1 && (filmFor > 0F || liveFor > 0F) || keep != null && keep.blood(x, y, l, 0x1E0, 0F)) {
+         } else if (x - anchorX >= boxX0 && x - anchorX <= boxX1 && y - anchorY >= boxY0 && y - anchorY <= boxY1 && (filmFor > 0F || liveFor > 0F || dripFor > 0F) || keep != null && keep.blood(x, y, l, 0x1E0, 0F)) {
             IsoGridSquare s = cell.getGridSquare(x, y, l);
             IsoObject n = s == null ? null : s.getDoorOrWindow(true), v = s == null ? null : s.getDoorOrWindow(false);
             int i = index(x, y, l), had = world[i + LiquidGpu.CELLS];
@@ -1872,8 +1894,9 @@ public final class Liquid {
          dt = zombie.GameTime.isGamePaused() ? 0F : dt * Math.min(4F, Math.max(0F, zombie.GameTime.getInstance().getTrueMultiplier()));
          time += dt;
          liveFor -= dt;
+         dripFor -= dt;
          filmFor -= dt;
-         if (source.active() > 0) {
+         if (source.pours()) {
             liveFor = Math.max(liveFor, 5F);
          }
          Frame f = FRAMES[frameIndex & 7];
@@ -1881,7 +1904,7 @@ public final class Liquid {
             f = FRAMES[frameIndex & 7] = new Frame();
          }
          frameIndex++;
-         if (raining || wet || drips || filmFor <= 0F && liveFor <= 0F || Math.abs(IsoCamera.frameState.camCharacterX - anchorX) > 32F || Math.abs(IsoCamera.frameState.camCharacterY - anchorY) > 32F) { // (gone far, or come back, while it was still wet)
+         if (raining || wet || drips || filmFor <= 0F && liveFor <= 0F && dripFor <= 0F || Math.abs(IsoCamera.frameState.camCharacterX - anchorX) > 32F || Math.abs(IsoCamera.frameState.camCharacterY - anchorY) > 32F) { // (gone far, or come back, while it was still wet)
             anchor(IsoCamera.frameState.camCharacterX, IsoCamera.frameState.camCharacterY, IsoCamera.frameState.camCharacterZ);
          }
          window(playerIndex, dt);
@@ -1906,12 +1929,14 @@ public final class Liquid {
          if (bleeds) {
             LiquidBleeding.frame(q, dt, groundShown);
          }
-         q.live = liveFor > 0F;
+         q.live = liveFor > 0F || dripFor > 0F;
          q.wipe = q.live && !wasLive;
          wasLive = q.live;
          if (q.wipe) { // nothing was in the air: the ring starts at its front again, and only its used part is stepped and drawn
             source.slot = source.top = 0;
+            foldIn = 0F;
          }
+         fold(dt);
          source.emit(q);
          q.top = source.top;
          q.filmLive = filmFor > 0F || keep != null && keep.present;

@@ -35,7 +35,7 @@ public final class LiquidBleeding {
       double hitAt;     // the last blow
       final LiquidSeep.Drip drip = new LiquidSeep.Drip();
       BodyPart worst;   // a player: the wound that bleeds most
-      double oozeAt, fallAt;
+      double oozeAt, fallAt, at; // at: looked at last
       float x, y;
    }
 
@@ -44,15 +44,19 @@ public final class LiquidBleeding {
       IsoMovingObject body;
       LiquidSeep.Pool pool;
       float x, y;
-      double inkAt;
+      double inkAt, at;
    }
+
+   private static final double EVERY = 0.03; // seconds between two looks at the same body
+   private static long frames, ns;
 
    private static final ArrayList<IsoGameCharacter> hurt = new ArrayList<>(), others = new ArrayList<>();
    private static final ArrayList<Dead> dead = new ArrayList<>();
    private static final IdentityHashMap<IsoGameCharacter, Boolean> listed = new IdentityHashMap<>();
-   private static double time, scanAt;
+   private static double time, scanAt, airAt; // airAt: until then no other zombie's drop falls, they are on the ground at once
    private static IsoCell cell;
    static long drops, falls, wells, left; // for the log
+   static boolean devRest;                // the rig: everybody holds his blood (what it costs, in one run)
    static float devLost = -1F;            // the rig: the share of health a player has lost (-1: his own)
 
    // ------------------------------------------------------------------------------------------------------- the hooks
@@ -187,7 +191,7 @@ public final class LiquidBleeding {
       for (int i = 0; i < others.size() && !GameClient.client; i++) {
          player((IsoPlayer)others.get(i));
       }
-      return !hurt.isEmpty() || !dead.isEmpty();
+      return !devRest && (!hurt.isEmpty() || !dead.isEmpty());
    }
 
    private static long scanNs;
@@ -294,6 +298,7 @@ public final class LiquidBleeding {
       if (dt <= 0F) {
          return;
       }
+      long t0 = System.nanoTime();
       time += dt;
       if (time > countAt) {
          countAt = time + 2.0;
@@ -314,13 +319,15 @@ public final class LiquidBleeding {
             TALL[i] = 1F / Math.max(1F, IsoCamera.getScreenHeight(i) * 0.75F * zoom / (16F * ts));
          }
       }
-      living(q, dt, water);
-      dead(q, dt, water);
+      living(q, water);
+      dead(q, water);
+      frames++;
+      ns += System.nanoTime() - t0;
    }
 
    private static final float[] TALL = new float[4];
 
-   private static void living(LiquidGpu.Params q, float dt, boolean water) {
+   private static void living(LiquidGpu.Params q, boolean water) {
       float sum = 0F;
       for (int i = hurt.size() - 1; i >= 0; i--) {
          IsoGameCharacter c = hurt.get(i);
@@ -337,10 +344,14 @@ public final class LiquidBleeding {
          sum += LiquidSeep.drops(now(c, w));
       }
       float few = Math.min(1F, 300F / Math.max(1F, sum));
-      int air = 0;
       for (int i = 0; i < hurt.size(); i++) {
          IsoGameCharacter c = hurt.get(i);
          Wound w = (Wound)c.pzoptBleed;
+         if (time - w.at < EVERY && time >= w.at) {
+            continue;
+         }
+         float dt = Math.min(0.1F, (float)Math.abs(time - w.at));
+         w.at = time;
          float x = c.getX(), y = c.getY(), z = c.getZ(), lost = now(c, w), vx = (x - w.x) / dt, vy = (y - w.y) / dt;
          w.x = x;
          w.y = y;
@@ -363,12 +374,12 @@ public final class LiquidBleeding {
          if (n == 0 || z - Math.floor(z) > 0.1F) {
             continue; // (on the stairs: the ground's film has none)
          }
-         boolean falls = near && air < 2 && !c.isOnFloor();
-         air += falls ? 1 : 0;
+         boolean falls = near && (c instanceof IsoPlayer || time > airAt) && !c.isOnFloor();
          for (; n > 0; n--) {
             float ml = LiquidSeep.Drip.ml(lost, few, much());
             if (falls && time > w.fallAt && LiquidBody.fall(c, limb & 15, LiquidSeep.radius(ml, q.scale))) {
                LiquidBleeding.falls++;
+               airAt = time + 0.08;
                w.fallAt = time + 0.15 + 0.2 * LiquidSeep.RNG.f(); // (enough of them to see it fall; the solver runs while one is in the air)
                continue;
             }
@@ -398,9 +409,14 @@ public final class LiquidBleeding {
       return w.lost;
    }
 
-   private static void dead(LiquidGpu.Params q, float dt, boolean water) {
+   private static void dead(LiquidGpu.Params q, boolean water) {
       for (int i = dead.size() - 1; i >= 0; i--) {
          Dead d = dead.get(i);
+         if (time - d.at < 2.0 * EVERY && time >= d.at) {
+            continue;
+         }
+         float dt = d.at == 0.0 || time < d.at ? 0.01F : (float)(time - d.at);
+         d.at = time;
          IsoMovingObject b = d.body;
          boolean there = b instanceof IsoDeadBody k ? k.getStaticMovingObjectIndex() >= 0 || k.getSquare() == null && d.pool.age < 0.5F : b.getCurrentSquare() != null;
          boolean over = d.pool.age > d.pool.all && (d.pool.done > 0.99F * d.pool.ml || d.pool.age > d.pool.all + 600F);
@@ -453,6 +469,6 @@ public final class LiquidBleeding {
    }
 
    static String describe() {
-      return String.format(Locale.ROOT, "bleeding: %d hurt, %d dead, %d drops, %d of them fell, %d welled up, %d squares, %d left out", hurt.size(), dead.size(), drops, falls, wells, stamped, left);
+      return String.format(Locale.ROOT, "bleeding: %d hurt, %d dead, %d drops, %d of them fell, %d welled up, %d squares, %d left out, %.1f us a frame", hurt.size(), dead.size(), drops, falls, wells, stamped, left, frames == 0L ? 0.0 : ns / 1e3 / frames);
    }
 }

@@ -16,7 +16,8 @@ import zombie.iso.objects.IsoDeadBody;
  * {@code hurt:N:R:lost} (N of them standing within R squares), {@code dead:N:R} (N that die there a second later), {@code kill} (all of the rig's),
  * {@code walk:lost:dx/dy} (the player has lost that share, a cut in the arm, and walks), {@code lost:x} (-1: his own health),
  * {@code cut} (a real wound in the arm and half his health, god mode off), {@code bandage}, {@code drag:dx/dy} (the nearest body is dragged there as the
- * game drags it, and let go), {@code on}, {@code off} (liquidBleeding; the GPU sections and the log carry the word), {@code log}.
+ * game drags it, and let go), {@code on}, {@code off} (liquidBleeding; the GPU sections and the log carry the word), {@code rest}, {@code go} (the same,
+ * but nobody is forgotten: what the bleeding of a horde costs, in one run), {@code log}.
  */
 final class LiquidBleedRig {
    private LiquidBleedRig() {
@@ -173,6 +174,11 @@ final class LiquidBleedRig {
             Config.LIQUID_BLEEDING = a[0].equals("on");
             Liquid.tag = "." + a[0];
          }
+         case "rest", "go" -> {
+            turn(nowNs);
+            LiquidBleeding.devRest = a[0].equals("rest");
+            Liquid.tag = "." + a[0];
+         }
          default -> {
             state(p, p.getBodyDamage().getBodyPart(BodyPartType.ForeArm_R));
             Log.info(Liquid.stats());
@@ -229,6 +235,10 @@ final class LiquidBleedRig {
       dragged = null;
       try {
          Object had = z.pzoptBleed;
+         if (had == null) { // (the game has laid it down by itself)
+            Log.info("harness: bleed: let go by the game, " + z.isDead() + ", " + LiquidBleeding.describe() + " near " + z.getX() + "," + z.getY());
+            return;
+         }
          var m = zombie.characters.IsoGameCharacter.class.getDeclaredMethod("becomeCorpse");
          m.setAccessible(true);
          IsoDeadBody b = had == null ? null : (IsoDeadBody)m.invoke(z);
