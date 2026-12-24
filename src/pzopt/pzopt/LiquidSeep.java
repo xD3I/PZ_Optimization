@@ -108,6 +108,7 @@ final class LiquidSeep {
       private float cx, cy;
       private final float ux, uy, a2, a3, a5, p2, p3, p5;
       private float wait, base; // base: what was out when it was moved last
+      private float wet;        // ml out, not laid down yet: it is dragged
 
       /** (ax, ay) to (bx, by): from its hips to its neck, or wherever the wound is, metres from the body's place. */
       Pool(float ax, float ay, float bx, float by, float ml, float all) {
@@ -149,6 +150,29 @@ final class LiquidSeep {
             }
          }
          return this.age < this.all;
+      }
+
+      /** It is dragged and came (dx, dy) in these dt seconds: a ragged streak along the way, single drops when little comes any more. */
+      void smear(LiquidGpu.Params q, float x, float y, float z, float dt, float dx, float dy) {
+         this.age += dt;
+         float due = Math.max(0F, this.ml * out(this.age, this.all) - this.done), l = (float)Math.sqrt(dx * dx + dy * dy);
+         this.done += due;
+         this.wet += due;
+         int n = Math.min(Math.max(1, Math.min(12, Math.round(l / 0.03F))), (int)(this.wet / 0.3F));
+         this.moved();
+         if (n == 0 || l < 1e-4F) {
+            return;
+         }
+         float each = this.wet / n;
+         this.wet = 0F;
+         for (int i = 0; i < n; i++) {
+            float t = RNG.f() * l, side = 0.13F * (RNG.f() + RNG.f() - 1F), much = 0.25F + 1.5F * RNG.f() * RNG.f(); // (1 on the whole, give or take)
+            float wide = 0.02F + 0.03F * RNG.f() * RNG.f(), far = (0.6F + 0.9F * RNG.f()) * wide;
+            for (int k = 0; k < 4; k++) { // the cloth draws every spot out
+               float g = (t + k * far) / l;
+               well(q, x - dx * g - dy / l * side, y - dy * g + dx / l * side, z, wide * (1F - 0.12F * k), each * much * (0.4F - 0.1F * k));
+            }
+         }
       }
 
       /** It lies somewhere else now: the next blood is the beginning of another puddle. */

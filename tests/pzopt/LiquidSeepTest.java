@@ -50,6 +50,17 @@ public class LiquidSeepTest {
       back.age = 200F; // it bled while nobody was there
       back.step(q, 0F, 0F, 0F, 0.02F, 0.15F);
       Check.check(q.nSeeps > 10 && Math.abs(volume(q) - 500F) < 2F, "all of it at once when one comes back: " + volume(q));
+      LiquidSeep.Pool drag = new LiquidSeep.Pool(0F, 0F, 0.4F, 0.2F, 500F, 60F);
+      float laid = 0F, side = 0F;
+      for (int f = 0; f < 1000; f++) { // dragged for a minute: all of it lies along the way
+         q.nSeeps = 0;
+         drag.smear(q, f * 0.054F, 0F, 0F, 0.06F, 0.054F, 0F);
+         laid += volume(q);
+         for (int i = 0; i < q.nSeeps; i++) {
+            side = Math.max(side, Math.abs(q.seeps[i * LiquidSeep.WORDS + 1]));
+         }
+      }
+      Check.check(laid > 350F && laid < 520F && side < 0.14F, "a streak: " + laid + " ml, " + side + " m to the side");
       q.nSeeps = 0;
       LiquidSeep.drop(q, 0F, 0F, 0F, 0F, 0F, 0.4F);
       LiquidSeep.well(q, 0F, 0F, 0F, 0.05F, 2F);

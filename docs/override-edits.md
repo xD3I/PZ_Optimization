@@ -11683,9 +11683,12 @@ Off by default, live; with `liquidBlood`. `pzopt.LiquidBleeding` (game thread), 
   known here, so a zombie's is added up from the blows and a player bleeds for a minute after one. `IsoZombie.resetForReuse` forgets the wound.
 - New fields `pzoptBleed` on `IsoGameCharacter` and `IsoDeadBody`.
 - The blood is laid straight on the ground's film: 1,024 slots on the GPU that the film's own deposit program reads as drops that have landed, each with its own volume. No particle, no
-  jet, no solver step; only the two nearest wounded let real drops fall. What is off the screen does not drip; a body there is paid in larger portions. Trails take at most 420 of
+  jet, no solver step; only the players and, 12 times a second at most, a zombie within 8 squares let a real drop fall. What is off the screen does not drip; a body there is paid in larger portions. Trails take at most 420 of
   the film's 1,024 squares, all wounded together at most 300 drops a second (fewer and bigger beyond).
-- `tests/pzopt/LiquidSeepTest`; offline `liquid-lab.sh <out> scene=bleed|bleedwalk [lost=0..1] [all=S] [bodies=N]`; rig `harness/liquid-bleed-run.sh`.
+- A dragged body leaves streaks along its way (`Pool.smear`) and begins another puddle where it is let go. Every body is looked at each 30 / 60 ms, not all in one frame.
+- `Liquid.fold`: single drops off a body (`Liquid.drop`, `drip`) had kept the particle passes going over the whole ring, for 5 s each. Now 1.5 s, and while nothing else is in the air
+  they go round in its first 2,048 places. This holds for the wet bodies' drops without `liquidBleeding` too; the picture is the same.
+- `tests/pzopt/LiquidSeepTest`; offline `liquid-lab.sh <out> scene=bleed|bleedwalk|bleeddrag [lost=0..1] [all=S] [bodies=N]`; rig `harness/liquid-bleed-run.sh`.
 
 ## Voxel light: the outdoor ambient from squares in sight only (2026-12-23)
 

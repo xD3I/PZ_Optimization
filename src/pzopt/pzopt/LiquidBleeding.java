@@ -433,15 +433,20 @@ public final class LiquidBleeding {
             d.pool.age += dt; // (owed: it lies there when one comes back)
             continue;
          }
-         if (Math.abs(x - d.x) + Math.abs(y - d.y) > 0.4F) { // dragged: another puddle begins here
-            d.x = x;
-            d.y = y;
-            d.pool.moved();
-         }
+         float gone = Math.abs(x - d.x) + Math.abs(y - d.y), gx = x - d.x, gy = y - d.y;
+         d.x = x;
+         d.y = y;
          boolean near = away(x, y) < 10.0;
          int was = q.nSeeps;
          float f = Liquid.seeps(x, y, z, FAR);
-         d.pool.step(q, FAR[0], FAR[1], f, dt, s == 0 ? 3F : near ? 0.2F : 0.7F);
+         if (gone > 0.15F * dt && gone < 1F) { // dragged: another puddle begins where it is let go
+            d.pool.smear(q, FAR[0], FAR[1], f, dt, gx, gy);
+         } else {
+            if (gone > 0.05F) {
+               d.pool.moved();
+            }
+            d.pool.step(q, FAR[0], FAR[1], f, dt, s == 0 ? 3F : near ? 0.2F : 0.7F);
+         }
          if (q.nSeeps > was) {
             wells += q.nSeeps - was;
             room(x, y, true);
