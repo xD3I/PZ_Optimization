@@ -1382,6 +1382,7 @@ public final class IsoGridSquare {
 
                for (int i = 0; i < obj.attachedAnimSprite.size(); i++) {
                   IsoSpriteInstance s = obj.attachedAnimSprite.get(i);
+                  if (pzopt.RealTrees.leftOut(obj, s.parentSprite, pzopt.RenderScratch.wallPart(texdModifier))) { continue; } // pzopt: realVines, they are models on a wall that stands
                   if (s.parentSprite != null && s.parentSprite.properties.has(IsoFlagType.NoWallLighting)) {
                      pzw.defColorInfo.a = s.alpha; // pzopt: tileRecordParallel, the thread's own wall scratch
                      s.render(
@@ -1403,6 +1404,7 @@ public final class IsoGridSquare {
             } else {
                for (int i = 0; i < obj.attachedAnimSprite.size(); i++) {
                   IsoSpriteInstance s = obj.attachedAnimSprite.get(i);
+                  if (pzopt.RealTrees.leftOut(obj, s.parentSprite, pzopt.RenderScratch.wallPart(texdModifier))) { continue; } // pzopt: realVines, they are models on a wall that stands
                   if (s.parentSprite != null && s.parentSprite.properties.has(IsoFlagType.NoWallLighting)) {
                      pzw.defColorInfo.a = s.alpha; // pzopt: tileRecordParallel, the thread's own wall scratch
                      s.render(

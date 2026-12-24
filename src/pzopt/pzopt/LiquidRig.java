@@ -171,6 +171,49 @@ final class LiquidRig {
    }
 
    /** A place among bushes or plants (liquid_where=bush|plants): the most of them where the blows land. */
+   /** liquid_where=plant liquid_plant=<begin of a sprite's name>: the nearest such (a tree, a crop, what hangs on a wall) with free ground south of it; the blows fly at it. */
+   private static boolean findPlant(IsoPlayer p, String name) {
+      int cx = p.getXi(), cy = p.getYi();
+      double best = 1e9;
+      String what = "none";
+      for (int y = cy - 60; y <= cy + 60; y++) {
+         for (int x = cx - 60; x <= cx + 60; x++) {
+            IsoGridSquare s = sq(x, y, 0);
+            double d = Math.hypot(x - cx, y - cy);
+            if (s == null || d >= best || !s.has(IsoFlagType.exterior)) {
+               continue;
+            }
+            if (name.equals("tree")) {
+               d = s.getTree() != null && RealTrees.has(s.getTree()) ? d : 1e9;
+            }
+            String has = null;
+            for (int k = 0; k < s.getObjects().size(); k++) {
+               zombie.iso.IsoObject o = s.getObjects().get(k);
+               String n = o.getSprite() == null ? null : o.getSprite().getName();
+               has = n != null && n.startsWith(name.equals("tree") ? "e_" : name) ? n : has;
+               for (int a = 0; o.attachedAnimSprite != null && a < o.attachedAnimSprite.size(); a++) {
+                  n = o.attachedAnimSprite.get(a).parentSprite == null ? null : o.attachedAnimSprite.get(a).parentSprite.getName();
+                  has = n != null && n.startsWith(name.equals("tree") ? "e_" : name) ? n : has;
+               }
+            }
+            boolean ok = has != null && d < best;
+            for (int j = 1; ok && j < 4; j++) {
+               IsoGridSquare q = sq(x, y + j, 0);
+               ok = q != null && q.getTree() == null && !q.isSolid() && !q.isSolidTrans() && !q.has(IsoFlagType.collideN);
+            }
+            if (ok) {
+               best = d;
+               what = has;
+               wx = x - 2;
+               wy = y;
+               wz = 0;
+            }
+         }
+      }
+      Log.info("harness: liquid: the plant " + what + " at " + (wx + 2) + "," + wy);
+      return best < 1e9;
+   }
+
    private static boolean findPlants(IsoPlayer p, boolean bush) {
       int cx = p.getXi(), cy = p.getYi(), z = p.getZi();
       double best = 0;
@@ -315,6 +358,9 @@ final class LiquidRig {
       }
       if (where.equals("grass")) {
          return findGrass(p);
+      }
+      if (where.equals("plant")) {
+         return findPlant(p, HarnessFlags.get("liquid_plant", "f_bushes").trim());
       }
       if (where.equals("bush") || where.equals("plants")) {
          return findPlants(p, where.equals("bush"));
@@ -558,6 +604,8 @@ final class LiquidRig {
       Log.info("harness: liquid: crowd wounds " + n + ", " + LiquidBody.stats());
    }
 
+   private static double rainStop = Double.parseDouble(HarnessFlags.get("liquid_rain_stop", "0").trim());
+
    static void tick(IsoPlayer p, long nowNs) {
       crowd(p, nowNs);
       pour(nowNs);
@@ -595,6 +643,11 @@ final class LiquidRig {
          }
       }
       double t = (nowNs - startNs) / 1e9;
+      if (rainStop > 0.0 && t >= rainStop) { // liquid_rain_stop=S: weather=rain ends S seconds in (what goes on falling off the leaves)
+         rainStop = 0.0;
+         Scene.weather("clear", -1F);
+         Log.info("harness: liquid: the rain stops");
+      }
       if (keep() && !walking && !busy && nowNs >= countNs) {
          countNs = nowNs + 1_000_000_000L;
          count("each second");

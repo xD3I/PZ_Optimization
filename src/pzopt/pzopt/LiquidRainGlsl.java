@@ -40,13 +40,16 @@ final class LiquidRainGlsl {
          }
          return false;
       }
+      """ + LiquidPlantsGlsl.CANOPY + """
+      uniform int uPlants;
       // drop i now: where it will land, seconds until then (negative: since), its seed
       void drop_(uint i, out vec3 hit, out float left, out uint s, out int what, out int lev) {
          s = hashu(i * 7919u + 17u); float H = uRain.w, T0 = H / uFall.z + 0.45, ph = rnd(s), n = uFall.w / T0 + ph; float cyc = floor(n);
          s = hashu(i * 7919u + uint(int(cyc)) * 104729u); vec2 q = vec2(rnd(s), rnd(s)) * uRain.z * 2.0;
          // the field is fixed in the world and repeats: it does not move with the camera
          vec2 w0 = uRain.xy - uRain.z; q = w0 + mod(q - w0 - vec2(uAnchor.xy % 4096), vec2(uRain.z * 2.0));
-         float g = ground(q, what, lev); hit = vec3(q, g); left = (H - g) / uFall.z - (n - cyc) * T0;
+         float g = ground(q, what, lev); if (uPlants > 0 && lev == 0 && what != 0) { float h = canopy(q, float(hashu(s ^ 0x5bd1e995u) >> 8) / 16777216.0); if (h > g) { g = h; what = 3; } }  // on a crown
+         hit = vec3(q, g); left = (H - g) / uFall.z - (n - cyc) * T0;
       }
       """;
 
@@ -83,7 +86,7 @@ final class LiquidRainGlsl {
          gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vQ = vec2(0.0); vA = vec4(0.0); vL = vec3(0.0);
          drop_(id / per, h, left, s, what, lev); float t = -left; if (t < 0.0 || t > 0.34 || what == 0 && lev > int(uRainS.z) + 1 || indoors(h)) return;
          uint k = id % per; vec4 li = lightAt(h.xy, what == 0 ? int(uRainS.z) : lev); if (li.a < 0.1) return; vL = li.rgb; float px = 1.4142136 / abs(uMapA.x);
-         s = hashu(s + k * 31u);
+         s = hashu(s + k * 31u); if (what == 3 && (k == 0u || k > 3u)) return;  // (leaves throw up little)
          if (k == 0u) {  // the ring on the ground
             if (what == 0) return; float r = 0.02 + 0.28 * t; vec3 p = h + vec3(c * (r + 0.02), 0.006); vQ = c * (r + 0.02) / r; vA = vec4(r, max(0.12, 1.2 / (r * px)), 1.0 - t / 0.34, 1.0);
             gl_Position = clip(toPx(p), toDepth(p, 0.04)); return;

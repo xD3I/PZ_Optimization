@@ -95,6 +95,7 @@ public final class Liquid {
          wounds++;
          stain(x, y, h, dx, dy, part * much);
          LiquidBody.blow(cell, x, y, (int)Math.floor(z), h, dx, dy, part, much);
+         LiquidPlants.jet(x, y, dx, dy, Math.min(1F, part * (0.5F + 0.12F * v)));
          if (groundShown && !LiquidWaters.at(x + dx * 0.5F, y + dy * 0.5F, z)) { // (open water takes the drops themselves)
             ink(x + dx * 0.5F, y + dy * 0.5F, 0.5F, 2.5F * much);
          }
@@ -410,6 +411,7 @@ public final class Liquid {
 
    private static void reset(IsoCell c) {
       LiquidBleeding.clear();
+      LiquidPlants.clear();
       fits.clear();
       cell = c;
       source.clear();
@@ -795,7 +797,7 @@ public final class Liquid {
 
    // ------------------------------------------------------------------------------------------------- the map round it
 
-   private static final int[] world = new int[LiquidGpu.CELLS * 3], light = new int[LiquidGpu.CELLS];
+   private static final int[] world = new int[LiquidGpu.WORLD], light = new int[LiquidGpu.CELLS];
    private static float boxX0, boxY0, boxX1, boxY1; // where liquid may be, relative to the anchor
    private static boolean worldDirty, lightDirty, landDirty;
    private static int row, lrow;
@@ -819,6 +821,10 @@ public final class Liquid {
       SPOTS[at * 2] = (int)x;
       SPOTS[at * 2 + 1] = (int)y;
       LiquidCars.near(x, y);
+      LiquidPlants.touched(x, y);
+      if (LiquidPlants.beside(x, y, world)) {
+         dripFor = Math.max(dripFor, 12F); // (it goes on falling off the leaves)
+      }
       holesAt = 0.0;
       float a = x - anchorX, b = y - anchorY;
       if (filmFor <= 0F || boxX1 <= boxX0) {
@@ -1029,6 +1035,9 @@ public final class Liquid {
             if (world[i + 2 * LiquidGpu.CELLS] != land) {
                world[i + 2 * LiquidGpu.CELLS] = land;
                worldDirty = landDirty = true;
+            }
+            if (l == 0 && LiquidPlants.square(s, x, y, world)) {
+               worldDirty = true;
             }
    }
 
@@ -1247,6 +1256,9 @@ public final class Liquid {
          IsoObject o = os.get(i);
          zombie.iso.sprite.IsoSprite sp = o == null ? null : o.getSprite();
          if (sp != null && plant(o, sp)) {
+            if (RealTrees.hasBush(o) || GrassReal.HIDE_TUFTS && GrassReal.hideObject(o)) {
+               continue; // (a model: LiquidPlants; a tuft the blades stand for: nothing of its picture is there to hold any)
+            }
             if (grows == null || sp.isBush && !grows.getSprite().isBush) {
                grows = o; // one a square: a bush before the grass under it
             }
@@ -1502,7 +1514,7 @@ public final class Liquid {
 
       Frame() {
          this.q = new LiquidGpu.Params();
-         this.world = new int[LiquidGpu.CELLS * 3];
+         this.world = new int[LiquidGpu.WORLD];
          this.light = new int[LiquidGpu.CELLS];
       }
 
@@ -1930,6 +1942,8 @@ public final class Liquid {
          if (bleeds) {
             LiquidBleeding.frame(q, dt, groundShown);
          }
+         q.plants = LiquidPlants.on();
+         q.plantStep = LiquidPlants.frame(dt, time, IsoCamera.frameState.camCharacterX, IsoCamera.frameState.camCharacterY, rainNow());
          q.live = liveFor > 0F || dripFor > 0F;
          q.wipe = q.live && !wasLive;
          wasLive = q.live;
@@ -1939,7 +1953,7 @@ public final class Liquid {
          }
          fold(dt);
          source.emit(q);
-         q.top = source.top;
+         q.top = source.top <= 0 ? 0 : Math.max(source.top, q.plantStep ? FOLD : 0); // (the drops off the leaves lie in the first so many)
          q.filmLive = filmFor > 0F || keep != null && keep.present;
          q.skins.addAll(newSkins);
          newSkins.clear();
@@ -2123,7 +2137,7 @@ public final class Liquid {
          try {
             if (what == 0) {
                if (f.reset && LiquidRig.active()) { // (it waits for the GPU: not in the section's time)
-                  Log.info("harness: liquid: before " + f.tag + ": " + LiquidGpu.faces());
+                  Log.info("harness: liquid: before " + f.tag + ": " + LiquidGpu.faces() + "; plants: " + LiquidPlantsGpu.describe());
                }
                LiquidGpu.tag = f.tag;
                GpuSections.markNow("liquidSim" + f.tag, false);

@@ -168,9 +168,10 @@ PzoptSettingsLayout = {
                 { title = "Wet blood", sections = { "Wet blood" } },
                 { title = "Liquid blood and rain", sections = { "Liquid blood and rain" } },
               } },
-            { id = "atmos", master = "catAtmosEnabled", title = "Atmosphere and detail", blurb = "Darkness and colour grading, foliage sway, relief, zombie outlines.",
+            { id = "atmos", master = "catAtmosEnabled", title = "Atmosphere and detail", blurb = "Darkness and colour grading, real trees and bushes, foliage sway, relief, zombie outlines.",
               subs = {
                 { title = "Darkness and grading", sections = { "Darkness, remembered places" } },
+                { title = "Real trees and bushes", sections = { "Real trees" } },
                 { title = "Foliage sway", sections = { "Foliage sway" } },
                 { title = "Relief", sections = { "Relief" } },
                 { title = "Zombie outlines", sections = { "Occluded zombie outlines" } },
@@ -416,7 +417,7 @@ PzoptSettingsLayout = {
         "upscaler", "upscalerQuality", "dynRes", "dynResFps", "spriteFilter", "hdrAuto", "hdr", "pixelLight", "voxelLight", "torchSource",
         "sunShadows", "sunShadowStrengthPct", "entityShadows", "moonShadows", "cloudShadows", "ambientOcclusion", "godRays", "godRaysStrengthPct",
         "reflections", "reflectionPuddles", "reflectionsFlow", "ripples", "ripplesStrengthPct", "ripplesRain", "ripplesWake", "mirrors", "mirrorsWindows", "mirrorsWallMirrors", "mirrorsProps", "carGlass", "carOccupant", "glassShatter", "bloodWet", "liquidBlood", "liquidRain", "liquidGround", "liquidWaters", "liquidBodies", "liquidCars", "liquidTracks", "liquidBleeding", "darknessFloorPct",
-        "memoryTint", "colorGrading", "brightHue", "foliageSway", "foliageSwayPct", "relief", "realHair", "realHairPhysics", "realHairMods", "occludedZombieOutlines",
+        "memoryTint", "colorGrading", "brightHue", "realTrees", "realBushes", "realCrops", "realPlants", "realGarden", "realVines", "foliageSway", "foliageSwayPct", "relief", "realHair", "realHairPhysics", "realHairMods", "occludedZombieOutlines",
         "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "groundTracksFeetPct", "groundTracksVehiclesPct", "groundTracksDays", "grassReal", "sound3d", "sound3dOutput",
         "overlaySampling", "overlay", "overlayFpsOnly", "overlayStats", "overlayGraph", "overlayMods", "overlayModsFunctions", "overlayModsFlame", "overlayRecordSeconds", "overlayCorner", "overlayFont", "overlayFpsColor", "consoleLog" },
 

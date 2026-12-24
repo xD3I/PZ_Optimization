@@ -11752,3 +11752,45 @@ on the driver and on Mesa (`tools/hdr/glslcheck.c`, `GLSLCHECK_EVAL`) against th
 Runs: `hue4-snow1630` (flip), `hue2-turn1730` (flip, turning), `hue4-snow1730m` (Mac, HDR on), night with lamps, a campfire and the weapon light
 `hue2-night` / `hue2-nightsnowm`, lightning `hue2-stormm`, headlights `hue4-headlights`: strong lights stay white, a channel gives up a tenth at most. Screen pass on the flip
 +16 .. 21 us of ~480 (`hue3-cost`), on the desktop +1.8 of 99.6 us, +0.7 with colour grading (`hue4-costdesk`). No muzzle flash was caught in a picture.
+
+## Real trees: the trees as 3D models (2026-12-24, `realTrees`, off by default, live)
+
+`pzopt.RealTrees` / `RealTreesGlsl` draw every tree the pack has a model for (`src/media/ui/pzopt/trees/`, made by `harness/realtrees`), instanced, once per view and frame. The IsoTree stays the game's.
+A tree out of sight (black), and the faint rest of one in the see-through round near the player, is one bending strip with the model's outline from a small texture array (made as needed, 224 kept).
+
+- `FBORenderCell`: `isTreeRenderedEveryFrame` says yes for a tree with a model, so no chunk texture holds it (every bake path asks there); `RealTrees.frameStart` after `Liquid.frameStart`
+  (the switch, loading, the rain on the trees); `RealTrees.begin` queues the view's drawer at the start of the translucent pass, filled until the frame is handed over; `RealTrees.end` after the last level queues what is see-through of them
+  (drawn with the solid ones it wrote depth, and boulders behind a faint tree, which the game draws later in that pass, went missing);
+  `pzoptCheckRealTrees` re-bakes level 0 of every chunk of the map when the trees switch (the game's own `checkWindEffectsOption` covers only those on screen).
+- `IsoTree.render`: hands the tree to `RealTrees.add` where it would add its pictures, after the game has stepped its fade and cutaway alpha; a highlighted tree is drawn tinted instead of the
+  indicator picture. `WeaponHitEffects` swings the stem away from the blow. New field `pzoptReal` (how it bends, which model; found again when the pooled object gets another square or sprite).
+
+Snow is `IsoObject.isUseSnowSprite()`, asked every frame: the game keeps the tree's sprite and swaps the snowy picture in as it draws.
+`realCrops` (2026-12-24): the fields' wheat, corn and soybeans (`vegetation_farm_01`), by the same hooks as `realBushes` below (`RealTrees.hasBush` / `isBush` / `bush` answer for both); no line of an override of its own.
+`realPlants` (ferns and wild flowers: `d_generic_1`, `d_plants_1`) and `realGarden` (hedges, clipped bushes, flowerbeds: `vegetation_ornamental_01`), 2026-12-24: the same hooks, no line of an override of their own.
+`TileRecord.deferReason` answers "may be recorded" for every plant that is a model for certain (`RealTrees.recordable`): wild flowers count as floor decals, and every decal on a square
+whose light was not read yet went back to the game thread (88 of 90 million objects in the first cost run).
+
+`realCrops` also covers the crops of the player's plots (`vegetation_farming_*`, `vegetation_gardening_*`; `RealTrees.farmNumber` / `farm`), by the same hooks. A plot's health is its sprite's sheet
+(`unhealthy_`, `dying_`, `dead_`): the model's season. Trampled plots keep the picture.
+
+`realVines` (2026-12-24, `f_wallvines_1`): a vine is an attached sprite of a wall, baked with it.
+
+- `FBORenderCell.renderMinusFloor_DoorOrWall`: `RealTrees.wallDrawn` notes which sides of the wall are not cut away as it is drawn. `IsoObject.renderAttachedSprites` and both loops of
+  `IsoGridSquare.renderAttachedSpritesWithNoWallLighting` skip the vine of a side that stands (`RealTrees.leftOut`); a side drawn with the cutaway modifier keeps the game's picture and loses its model, so the
+  picture on screen and the model always agree, whatever the live cutaway flag says.
+- `FBORenderCell`, both square-list builders: a square whose wall has a vine goes on the animated-attachments list; `renderAnimatedAttachments(IsoGridSquare)` hands the vines over each frame (`RealTrees.vines`), as
+  it does the wall mirrors.
+- `pzoptCheckRealTrees` marks every level of the chunks when a kind is switched, not only the ground: vines climb to the upper floors.
+- A vine on a window object is drawn by the window's own path and keeps its picture.
+
+
+`realBushes` (2026-12-24, a setting and a pack of its own, same renderer): the sixteen NatureBush bushes in both sizes, plain IsoObjects with their leaves and flowers as attached sprites.
+
+- `FBORenderCell.calculateObjectRenderLayer`: a bush with a model is `Translucent`, so no bake holds it, in fog neither; `renderTranslucent(IsoObject)` gives it to `RealTrees.bush` (`pzoptBush`: the target alpha,
+  the square's light and the highlight colour as the stock path takes them) before any sprite is drawn; the highlight pass skips it, its model is tinted already.
+  `RealTrees.prepare` before `TileRecord.startFrame`: the recording threads reach the bushes before the pass begins (without it they drew the pictures).
+- `IsoObject`: the field `pzoptReal` moved here from `IsoTree`; `pzoptPlantRendered` does what `render` does beside drawing (the mouse picker's box, the alpha's step).
+- `IsoMovingObject.getGlobalMovementMod`: `RealTrees.passed` notes who moves through a bush; the bush leans out of their way.
+
+A tree another mod adds, a stump and any `e_` sprite with an index past the seasons have no model and stay the game's. Off on a Mac without `macGlCore`.

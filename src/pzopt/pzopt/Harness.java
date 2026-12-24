@@ -1227,6 +1227,7 @@ public final class Harness {
                 + "\nreal_hair=" + RealHair.line()
                 + "\nbake_counters=" + zombie.iso.fboRenderChunk.FBORenderCell.pzoptBakeCounters()
                 + "\nloops=" + LoopAb.describe()
+                + "\n" + RealTrees.stats()
                 + "\nsway=" + Sway.stats()
                 + "\nground_cover=" + GroundCover.stats() + "\nglints=" + Glints.stats() + "\nwind_leaves=" + WindLeaves.stats()
                 + (ChunkAo.enabled() ? "\nao_latency=" + ChunkAo.latency() : "") // pzopt: chunk AO first-AO latency

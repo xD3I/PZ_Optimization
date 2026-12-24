@@ -75,6 +75,14 @@ final class Air {
       }
    }
 
+   /** The same field as the texture the shaders read: 32 x 32, one byte each. */
+   static void gustTexture(java.nio.ByteBuffer to) {
+      for (int i = 0; i < 1024; i++) {
+         to.put((byte)Math.round(FIELD[i] * 255F));
+      }
+      to.flip();
+   }
+
    private static float field(double u, double v) {
       int x = (int)Math.floor(u), y = (int)Math.floor(v);
       float fx = (float)(u - x), fy = (float)(v - y);

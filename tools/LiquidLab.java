@@ -130,7 +130,7 @@ public final class LiquidLab {
       q.anchorX = 10000; q.anchorY = 9000; q.mapX = q.anchorX - 26; q.mapY = q.anchorY - 26; q.devView = dev; q.rain = rain; q.filmLive = q.live = true;
       if (q.solver == LiquidGpu.DROPS) q.surface = 0;
       // the room: squares 0..7, walls at x = 0 (west) and y = 0 (north), a counter at (5, 1)
-      int[] world = new int[LiquidGpu.CELLS * 3], light = new int[LiquidGpu.CELLS];
+      int[] world = new int[LiquidGpu.WORLD], light = new int[LiquidGpu.CELLS];
       for (int l = 0; l < 2; l++) for (int y = -20; y < 28; y++) for (int x = -20; x < 28; x++) {
          int i = ((x + q.anchorX) & 63) | ((y + q.anchorY) & 63) << 6 | l << 12, w = 128 | (l == 0 ? 1 : 0);
          if (y == 0 && x >= 0) w |= 2; if (x == 0 && y >= 0) w |= 4; if (x == 2 && y == 2 && l == 0) w |= 32 | 85 << 8 | 1 << 16; if (x >= 3 || rain > 0 || wetFrom < 1e8F) w |= 64;

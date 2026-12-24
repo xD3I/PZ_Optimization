@@ -65,7 +65,7 @@ final class LiquidFilmGlsl {
       layout(r32ui, binding = 0) uniform uimage2D depB;
       layout(r32ui, binding = 1) uniform uimage2D depW;
       uniform vec4 uDep;  // liquid scale, splash, the level that has rivers and pools (-99: none), 1: x.y is a drop's share of its ball (LiquidSeep)
-      """ + LiquidCarsGlsl.BLOCKS + LiquidCarsGlsl.LAND + """
+      """ + LiquidCarsGlsl.BLOCKS + LiquidCarsGlsl.LAND + LiquidPlantsGlsl.LAND + """
       void main() {
          uint i = gl_GlobalInvocationID.x;
          if (i >= uint(uAnchor.z)) return;
@@ -75,6 +75,7 @@ final class LiquidFilmGlsl {
          int hit = int(x.w + 0.5);
          if (hit == 4) { P[i].w = 0.0; return; }
          float kind = mod(v.w, 2.0);
+         if (hit >= 96) { if (kind > 0.5 || uPlants == 0 || onPlant(p.xyz, v.xyz, x.x, v.w > 1.5, x.z)) P[i].w = 0.0; return; }  // leaves, a stem
          if (hit >= 16) { if ((hit - 16) / 8 < uShN) onCar((hit - 16) / 8, (hit - 16) & 7, p.xyz, v.xyz, x.x, v.w > 1.5, kind < 0.5, x.z); P[i].w = 0.0; return; }  // a car
          int l = int(floor(p.z / LEVEL + 1e-3));
          ivec2 c = ivec2(floor(p.xy)); vec2 f = p.xy - vec2(c);
