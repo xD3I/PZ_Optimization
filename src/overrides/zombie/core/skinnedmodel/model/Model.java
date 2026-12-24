@@ -830,6 +830,10 @@ public final class Model extends Asset {
                if (pzoptGlass != null) { // pzopt
                   this.pzoptDrawGlass(pzoptGlass, slotData, instData, pzoptVmi, ambientR, ambientG, ambientB, tintR, tintG, tintB, targetDepth); // pzopt
                } // pzopt
+               Shader pzoptWet = pzopt.LiquidCarsGpu.programFor(effect, slotData, instData, pzoptVmi); // pzopt: liquidCars, the rain and the blood on the body
+               if (pzoptWet != null) { // pzopt
+                  this.pzoptDrawWet(pzoptWet, slotData, instData, pzoptVmi, ambientR, ambientG, ambientB, targetDepth); // pzopt
+               } // pzopt
             }
 
             if (Core.debug && DebugOptions.instance.model.render.lights.getValue() && instData == slotData.modelData.getFirst()) {
@@ -909,6 +913,30 @@ public final class Model extends Asset {
       } // pzopt
       GL11.glDepthFunc(513);
       glass.End();
+   }
+
+   // pzopt: liquidCars (pzopt.LiquidCarsGpu): the car body's mesh drawn once more with the wet program over the game's draw; the first
+   // time also square on from five sides into the shape its liquid runs on
+   private void pzoptDrawWet(Shader wet, ModelSlotRenderData slotData, ModelInstanceRenderData instData, VehicleModelInstance vmi, float r, float g, float b, float targetDepth) {
+      wet.Start();
+      if (this.isStatic) {
+         wet.setTransformMatrix(IDENTITY, false);
+      } else {
+         wet.setMatrixPalette(instData.matrixPalette, true);
+      }
+      wet.setTargetDepth(targetDepth);
+      if (pzopt.LiquidCarsGpu.bakes(wet, vmi)) {
+         for (int k = 0; k < 5; k++) {
+            pzopt.LiquidCarsGpu.chart(k);
+            this.mesh.Draw(wet);
+         }
+         pzopt.LiquidCarsGpu.baked();
+      }
+      if (pzopt.LiquidCarsGpu.look(wet, slotData, vmi, r, g, b)) {
+         this.mesh.Draw(wet);
+         pzopt.LiquidCarsGpu.looked();
+      }
+      wet.End();
    }
 
    public static void debugDrawAxis(float x, float y, float z, boolean flipX, boolean flipY, boolean flipZ, float length, float thickness) {
@@ -1199,6 +1227,10 @@ public final class Model extends Asset {
                Shader pzoptGlass = pzopt.CarGlass.glassFor(effect, slotData, instData, pzoptVmi); // pzopt: car glass, the windows again with the glass program
                if (pzoptGlass != null) { // pzopt
                   this.pzoptDrawGlass(pzoptGlass, slotData, instData, pzoptVmi, ambientR, ambientG, ambientB, tintR, tintG, tintB, targetDepth); // pzopt
+               } // pzopt
+               Shader pzoptWet = pzopt.LiquidCarsGpu.programFor(effect, slotData, instData, pzoptVmi); // pzopt: liquidCars, the rain and the blood on the body
+               if (pzoptWet != null) { // pzopt
+                  this.pzoptDrawWet(pzoptWet, slotData, instData, pzoptVmi, ambientR, ambientG, ambientB, targetDepth); // pzopt
                } // pzopt
             } // pzopt
 

@@ -2432,6 +2432,7 @@ public final class Config {
    public static volatile boolean REAL_HAIR_PHYSICS; // realHair: the free ends of the strips swing with the head, the steps and the wind (pzopt.HairPhysics)
    public static volatile boolean REAL_HAIR_MODS; // realHair: hair without strips of ours (other mods' styles, plaits) keeps its own mesh and picture and swings as well (pzopt.HairMesh)
    public static final boolean REAL_HAIR_CORPSES = bool("realHairCorpses", true); // realHair: dead bodies' kept pictures too (the lighter strips, once a picture)
+   public static volatile boolean LIQUID_CARS; // liquidCars: blood lands on vehicles, runs down and drips from them; rain wets and washes them (pzopt.LiquidCars)
    public static final boolean LIQUID_BODIES_BOOT = bool("liquidBodies", false); // as it was at launch: the model programs carry the wet look (pzopt.LiquidBody.patchShader)
    public static volatile boolean LIQUID_BODIES; // liquidBodies: people, zombies and animals get wet in the rain, keep the blood that hits them and drip (pzopt.LiquidBody)
    public static volatile boolean LIQUID_BLOOD; // wounds bleed a simulated liquid (pzopt.Liquid): looks only, live
@@ -2442,7 +2443,7 @@ public final class Config {
    public static volatile int LIQUID_FILM; // liquidFilm=stain|film|pipes|lbm: how it moves on floors and walls
    public static volatile int LIQUID_SURFACE; // liquidSurface=sprites|surface|metaballs|march (march: mpm only)
    public static final boolean DEV_LIQUID_PASSES = bool("devLiquidPasses", false); // dev: a GPU section (gpuSections=true) for each pass of the liquid, named by the pass before it
-   public static volatile int LIQUID_AMOUNT_PCT, LIQUID_WIND_PCT, LIQUID_SPACING_MM, LIQUID_DRY_S, LIQUID_WASH_PCT, LIQUID_SURFACE_SCALE;
+   public static volatile int LIQUID_AMOUNT_PCT, LIQUID_DISTANCE_PCT, LIQUID_WIND_PCT, LIQUID_SPACING_MM, LIQUID_DRY_S, LIQUID_WASH_PCT, LIQUID_SURFACE_SCALE;
    public static volatile int LIQUID_RAIN; // liquidRain=off|drops|splash|full: rain that falls in the world (pzopt.LiquidRainGlsl), crowns where it lands, runoff from the roofs
    public static volatile boolean LIQUID_STREAMS; // liquidStreams: with liquidGround, streets fall to their kerbs and to the south, the water and the blood on them run to the drains (pzopt.LiquidStreets)
    public static volatile boolean LIQUID_GROUND; // liquidGround: puddles are a shallow-water simulation (pzopt.LiquidGroundGlsl)
@@ -2767,6 +2768,8 @@ public final class Config {
    public static final int VOXEL_LIGHT_SKY_DECAY_PCT = integer("voxelLightSkyDecayPct", 72); // sky flood: what is left of the sky light a square further from the open sky, %
    public static final int VOXEL_LIGHT_SKY_FLOOR_PCT = integer("voxelLightSkyFloorPct", 50); // sky flood: the least ambient a room keeps, % of the outdoor ambient (stock lights a room in sight at the full ambient; 20 until 2026-10-22: a deep room by day a fifth of stock, Discord report; in the menu since)
    public static final boolean VOXEL_LIGHT_FOG_OF_WAR = bool("voxelLightFogOfWar", true); // the voxel light x each square's darkMulti (stock's fog of war: 1 in sight, dimmer out of view, 0 never seen; the native's light is 0 there, lamps included); off, everything behind the player was drawn lit (2026-10-23)
+   public static final boolean VOXEL_LIGHT_AMBIENT_STRICT = bool("voxelLightAmbientStrict", true); // the outdoor ambient estimated from the outdoor squares in sight that no lamp lights, by the native's own values (off: every explored square, those out of sight at the darkness floor too: with darknessFloorPct on, the outside flickered seen from a room at night; 2026-12-23)
+   public static final boolean DEV_AMBIENT_TRACE = bool("devAmbientTrace", false); // dev: a console line whenever the outdoor ambient of the voxel light changes, with what it was estimated from (PixelLight.ambientTrace)
    public static final boolean VOXEL_LIGHT_AMBIENT_MODEL = bool("voxelLightAmbientModel", true); // the sky's outdoor ambient from the game's ambient x colour mods (scaled to the last seen outdoor squares) when no outdoor square was seen lately (off: the last seen value, unknown = no sky light: rooms black by day after loading inside; 2026-10-22)
    public static final boolean VOXEL_LIGHT_AMBIENT_ADD = bool("voxelLightAmbientAdd", false); // the lamps add to the sky's ambient (off: the brighter of the two, as the native)
    public static final boolean VOXEL_LIGHT_BOUNCE = bool("voxelLightBounce", true); // one bounce: the traced light's reflection, flooded through the occupancy (warm spill from lit windows, fill near lamp pools)
@@ -3356,6 +3359,7 @@ public final class Config {
       LIQUID_BLOOD = bool("liquidBlood", false);
       LIQUID_PERSIST = bool("liquidPersist", true);
       LIQUID_BODIES = bool("liquidBodies", false);
+      LIQUID_CARS = bool("liquidCars", false);
       LIQUID_TRACKS = bool("liquidTracks", false);
       LIQUID_TRACKS_PCT = Math.max(25, Math.min(400, integer("liquidTracksPct", 100)));
       REAL_HAIR = bool("realHair", false);
@@ -3368,6 +3372,7 @@ public final class Config {
       LIQUID_SURFACE = Math.max(0, java.util.List.of("sprites", "surface", "metaballs", "march", "aniso").indexOf(string("liquidSurface", "aniso").trim().toLowerCase(java.util.Locale.ROOT)));
       LIQUID_WIND_PCT = Math.max(0, Math.min(300, integer("liquidWindPct", 100)));
       LIQUID_AMOUNT_PCT = Math.max(10, Math.min(800, integer("liquidBloodPct", 100))); // 200 = the first releases' 100 (key liquidAmountPct; UserOptions.renamed)
+      LIQUID_DISTANCE_PCT = Math.max(10, Math.min(200, integer("liquidDistancePct", 100))); // how far from the wound blood lands, of what the blow gives it (LiquidSource.slower)
       LIQUID_SPACING_MM = Math.max(8, Math.min(40, integer("liquidSpacingMm", 10)));
       LIQUID_DRY_S = Math.max(5, integer("liquidDrySeconds", 120));
       LIQUID_WASH_PCT = Math.max(0, Math.min(1000, integer("liquidWashPct", 100)));
@@ -3680,7 +3685,7 @@ public final class Config {
       String[][] groups = {
          // the switch of each feature on the Enhancements tab; the rest of each section only tunes it
          {"enhancementsEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false",
-            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidTracks", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
+            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "liquidTracks", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
             "memoryTint", "false", "colorGrading", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
             "torchSource", "false", "mirrors", "false", "voxelLight", "false", "realHair", "false",
             "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false",
@@ -3690,7 +3695,7 @@ public final class Config {
          // The Visuals categories: the same feature switches, by category (a key is off when either switch is off)
          {"catImageEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false"},
          {"catLightEnabled", "pixelLight", "false", "torchSource", "false", "sunShadows", "false", "ambientOcclusion", "false", "godRays", "false", "voxelLight", "false"},
-         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidTracks", "false"},
+         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "liquidTracks", "false"},
          {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "foliageSway", "false", "relief", "false",
             "occludedZombieOutlines", "false"},
          {"catCharacterEnabled", "realHair", "false"},

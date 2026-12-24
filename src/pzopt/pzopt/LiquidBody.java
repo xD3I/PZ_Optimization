@@ -622,7 +622,10 @@ public final class LiquidBody {
       for (int k = 0; k < rays; k++) {
          boolean back = k % 5 == 4;
          float side = (RNG.f() + RNG.f() - 1F) * 0.9F, v = (back ? 1.4F : 2F) + 3F * RNG.f(), s = back ? -v : v;
-         float vx = (dx - dy * side) * s, vy = (dy + dx * side) * s, vz = 0.4F + (RNG.f() - 0.35F) * 2.4F, px = x + Math.signum(s) * dx * 0.22F, py = y + Math.signum(s) * dy * 0.22F, pz = h;
+         float vx = (dx - dy * side) * s, vy = (dy + dx * side) * s, vz = 0.4F + (RNG.f() - 0.35F) * 2.4F, slow = LiquidSource.slower(vz, h, Config.LIQUID_DISTANCE_PCT / 100F), px = x + Math.signum(s) * dx * 0.22F, py = y + Math.signum(s) * dy * 0.22F, pz = h;
+         vx *= slow; // (liquidDistancePct: as the drops in the air)
+         vy *= slow;
+         vz *= slow;
          for (int i = 0; i < 24; i++) {
             px += vx * 0.02F;
             py += vy * 0.02F;

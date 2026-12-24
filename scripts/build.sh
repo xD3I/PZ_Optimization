@@ -156,6 +156,7 @@ if [[ -f "$sh/vehicle_multiuv.frag" ]]; then
   for v in vehicle vehicle_multiuv vehicle_norandom_multiuv vehicle_noreflect vehicle_multiuv_noreflect vehicle_norandom_multiuv_noreflect; do
     for f in "$v.frag" "$v.vert" "${v}_static.vert"; do
       [[ -f "$sh/$f" ]] && cp "$sh/$f" "$osh/pzopt_glass_$f"
+      [[ -f "$sh/$f" ]] && cp "$sh/$f" "$osh/pzopt_carwet_$f" # liquidCars: the program over a wet or bloody body (pzopt.LiquidCarsGpu)
     done
   done
 else
@@ -344,8 +345,13 @@ jar_sha=$(sha256sum "$JAR" | cut -d' ' -f1)
   echo "jar.size=$(stat -c %s "$JAR")"
   echo "release=$RELEASE"
   # what this build is, for the in-game updater (pzopt.Updater): the short commit the release tag
-  # b<version>-<yyyymmdd>-<hhmm>-<commit> carries ("-dirty" when src/ has uncommitted changes) and the build time
-  echo "commit=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)$( [[ -n "$(git -C "$REPO" status --porcelain -- src scripts/build.sh 2>/dev/null)" ]] && echo -dirty )"
+  # b<version>-<yyyymmdd>-<hhmm>-<commit> carries ("-dirty" when src/ has uncommitted changes) and the build time. A version
+  # branch's zip (scripts/versions.conf) goes into the release of a master commit: release.sh --for passes that commit, so
+  # commit= equals the tag's and the updater does not offer the release it came from again; source= is the branch's own commit.
+  dirty=$( [[ -n "$(git -C "$REPO" status --porcelain -- src scripts/build.sh 2>/dev/null)" ]] && echo -dirty || true )
+  head=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)
+  echo "commit=${PZOPT_RELEASE_COMMIT:-$head}$dirty"
+  echo "source=$head$dirty"
   echo "built=$(date -u +%s)"
   echo "overrides=$(IFS=,; echo "${OVERRIDES[*]}")"
   # sha256 of each stock class we shadow, so a same-revision hotfix is caught too

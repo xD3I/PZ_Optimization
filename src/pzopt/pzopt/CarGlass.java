@@ -80,7 +80,7 @@ public final class CarGlass {
       return code;
    }
 
-   private static String patchVert(String fileName, String code) {
+   static String patchVert(String fileName, String code) {
       String anchor = "gl_Position = o;";
       int at = code.lastIndexOf(anchor);
       int main = code.indexOf("void main()");
@@ -1422,6 +1422,21 @@ public final class CarGlass {
       C[slot * 4 + 3] = w;
    }
 
+   /** The mesh's own space -> the chassis frame G (metres; y up, z forward). */
+   static void meshToG(VehicleScript script, VehicleModelInstance vmi, Matrix4f to) {
+      float s = script.getModelScale();
+      float s2 = vmi.scale != 1F ? vmi.scale : 1F;
+      float invX = vmi.modelScript != null && vmi.modelScript.invertX ? -1F : 1F;
+      Vector3f mo = script.getModel().getOffset();
+      Vector3f mr = script.getModel().getRotate();
+      Q.rotationXYZ(mr.x * 0.017453292F, mr.y * 0.017453292F, mr.z * 0.017453292F);
+      to.translationRotateScale(-mo.x, mo.y, mo.z, Q.x, Q.y, Q.z, Q.w, s * s2 * invX, s * s2, s * s2);
+      if (vmi.model != null && vmi.model.mesh != null && vmi.model.mesh.transform != null && vmi.model.mesh.isReady()) {
+         TMP.set(vmi.model.mesh.transform).transpose();
+         to.mul(TMP);
+      }
+   }
+
    private static void drawUniforms(Shader glass, ModelSlotRenderData slot, ModelInstanceRenderData inst, VehicleModelInstance vmi, float ambR, float ambG, float ambB,
          float tintR, float tintG, float tintB) {
       int prog = glass.getID();
@@ -1437,17 +1452,7 @@ public final class CarGlass {
       }
       VehicleScript script = v.getScript();
       // mesh -> G: BaseVehicle.updateTransform's model transform, then the mesh's own (ModelInstanceRenderData.postMultiplyMeshTransform)
-      float s = script.getModelScale();
-      float s2 = vmi.scale != 1F ? vmi.scale : 1F;
-      float invX = vmi.modelScript != null && vmi.modelScript.invertX ? -1F : 1F;
-      Vector3f mo = script.getModel().getOffset();
-      Vector3f mr = script.getModel().getRotate();
-      Q.rotationXYZ(mr.x * 0.017453292F, mr.y * 0.017453292F, mr.z * 0.017453292F);
-      MESH_TO_G.translationRotateScale(-mo.x, mo.y, mo.z, Q.x, Q.y, Q.z, Q.w, s * s2 * invX, s * s2, s * s2);
-      if (vmi.model != null && vmi.model.mesh != null && vmi.model.mesh.transform != null && vmi.model.mesh.isReady()) {
-         TMP.set(vmi.model.mesh.transform).transpose();
-         MESH_TO_G.mul(TMP);
-      }
+      meshToG(script, vmi, MESH_TO_G);
       MV.set(Core.getInstance().modelViewMatrixStack.peek());
       P.set(Core.getInstance().projectionMatrixStack.peek());
       TMP.set(MESH_TO_G).invert();

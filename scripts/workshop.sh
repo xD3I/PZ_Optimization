@@ -48,7 +48,12 @@ if [[ -n "$tag" ]]; then
   command -v gh >/dev/null || { echo "gh not on PATH" >&2; exit 1; }
   mkdir -p "build/workshop/$tag"
   gh release download "$tag" -p 'pzopt-*-classes.zip' -D "build/workshop/$tag" --clobber
-  zip=$(ls "build/workshop/$tag"/pzopt-*-classes.zip | head -1)
+  # a release holds one zip per game version (scripts/versions.conf); the Workshop item carries the one the tag names
+  zip=""
+  for z in "build/workshop/$tag"/pzopt-*-classes.zip; do
+    v=$(basename "$z" -classes.zip); v=$(awk -v r="${v#pzopt-}" '$2 == r { print $3 }' scripts/versions.conf)
+    [[ -z "$zip" || "$tag" == "b$v-"* ]] && zip="$z"
+  done
   commit="${commit:-${tag##*-}}"
 elif [[ -z "$zip" ]]; then
   scripts/release.sh
@@ -60,7 +65,7 @@ rev=$(unzip -p "$zip" pzopt/build-info.properties | sed -n 's/^revision=//p')
 # build-info has no commit; without --tag/--commit assume the zip is from HEAD (what release.sh tags)
 commit="${commit:-$(git rev-parse --short HEAD 2>/dev/null || true)}"
 [[ -n "$rev" ]] || { echo "$zip has no pzopt/build-info.properties" >&2; exit 1; }
-version=$(sed -n 's/.*Build \(42\.[0-9.]*\).*/\1/p' docs/windows-test.md | head -1)
+version=$(awk -v r="$rev" '$2 == r { print $3 }' scripts/versions.conf)
 # a tagged release names its own game build: the tag starts with it (b<version>-<yyyymmdd>-<hhmm>-<commit>)
 if [[ "$tag" =~ ^b(42\.[0-9.]+)- ]]; then
   version="${BASH_REMATCH[1]}"
