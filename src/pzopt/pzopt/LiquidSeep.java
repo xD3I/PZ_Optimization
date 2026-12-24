@@ -166,7 +166,7 @@ final class LiquidSeep {
          float each = this.wet / n;
          this.wet = 0F;
          for (int i = 0; i < n; i++) {
-            float t = RNG.f() * l, side = 0.13F * (RNG.f() + RNG.f() - 1F), much = 0.25F + 1.5F * RNG.f() * RNG.f(); // (1 on the whole, give or take)
+            float t = RNG.f() * l, side = 0.13F * (RNG.f() + RNG.f() - 1F), much = 0.25F + 3F * RNG.f() * RNG.f(); // (1 on the whole, give or take)
             float wide = 0.02F + 0.03F * RNG.f() * RNG.f(), far = (0.6F + 0.9F * RNG.f()) * wide;
             for (int k = 0; k < 4; k++) { // the cloth draws every spot out
                float g = (t + k * far) / l;

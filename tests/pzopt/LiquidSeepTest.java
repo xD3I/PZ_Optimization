@@ -60,7 +60,7 @@ public class LiquidSeepTest {
             side = Math.max(side, Math.abs(q.seeps[i * LiquidSeep.WORDS + 1]));
          }
       }
-      Check.check(laid > 350F && laid < 520F && side < 0.14F, "a streak: " + laid + " ml, " + side + " m to the side");
+      Check.check(laid > 400F && laid < 600F && side < 0.14F, "a streak: " + laid + " ml, " + side + " m to the side");
       q.nSeeps = 0;
       LiquidSeep.drop(q, 0F, 0F, 0F, 0F, 0F, 0.4F);
       LiquidSeep.well(q, 0F, 0F, 0F, 0.05F, 2F);
