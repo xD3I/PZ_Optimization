@@ -3256,7 +3256,7 @@ local ENHANCEMENT_SECTIONS = {
               } },
             { key = "liquidTracksPct", label = "Bloody tracks: length of a trail (%)",
               choices = { "25", "50", "100", "200", "400" }, note = { ["100"] = "default" },
-              tip = "How far blood is carried before soles and tyres are clean again. 100: about fifteen steps and twenty metres of driving after a good pool." },
+              tip = "How far blood is carried before soles and tyres are clean again. 100: about twenty steps and fifteen metres of driving after a good pool." },
             { key = "liquidWindPct", label = "Liquid blood and rain: wind (%)",
               choices = { "0", "50", "100", "150", "200" }, note = { ["100"] = "default" },
               tip = "How strongly the wind moves the liquid: it carries drops and spray along, slants the rain, pushes thin blood over the ground and along walls, ripples the puddles and dries blood sooner. It is the grass's wind, with the same gusts; none indoors, little behind a wall. Realistic hair moves in it too. 0: no wind." },

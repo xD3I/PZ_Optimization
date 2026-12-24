@@ -69,7 +69,7 @@ final class LiquidTracksGlsl {
             Mark m = M[k]; uint kind = m.kind & 15u, w = known(m.sq.xy) ? cellAt(m.sq.xy, m.sq.z) : 0u; float lay = 0.0;
             c.way += kind < TYRE ? 1.0 : m.e.x;
             if ((w & (FLOOR | VALID)) == (FLOOR | VALID)) {
-               float got = soak(m), was = c.mm, wear = m.way / ((kind == TYRE ? 7.0 : kind == DRAG ? 4.0 : 6.6) * uCarry.x);
+               float got = soak(m), was = c.mm, wear = m.way / ((kind == TYRE ? 7.0 : kind == DRAG ? 4.0 : 9.0) * uCarry.x);
                c.mm = max(c.mm, mix(c.mm, min(got * 1.5, FULL), 0.8));
                lay = was * GAIN; lay *= 1.0 - smoothstep(0.9, 1.6, got / max(lay, 1e-4));  // (in the pool itself it leaves nothing; the end of its own last print does not count)
                if ((w & LAWN) != 0u) wear *= 1.6;  // the blades wipe it off

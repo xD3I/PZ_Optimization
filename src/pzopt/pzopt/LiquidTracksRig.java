@@ -13,7 +13,7 @@ import zombie.iso.IsoWorld;
  * Harness rig {@code liquid_tracks=in|out|here} (2026-12-23, liquidTracks): a pool of blood ({@code liquid_tracks_litres}, 1.5) and zombies that walk
  * through it, on their own feet, along both axes and back. in: the roomiest floor within 60 squares of the player; out: the same outdoors;
  * here: where the player stands, {@code liquid_tracks_at=x,y[,z]}: there (the route holds the player where {@code start=} put him: start beside the pool). {@code liquid_tracks_rain=S}: it rains from S seconds into the route on ({@code liquid_tracks_dry=S}: until then).
- * With {@code live_set=liquidTracks=false@S} the GPU sections carry .tracks / .none, and the log says what each half cost the game thread.
+ * {@code liquid_tracks_crowd=N}: N zombies that keep walking across it. With {@code live_set=liquidTracks=false@S} the GPU sections carry .tracks / .none, and the log says what each half cost the game thread.
  */
 final class LiquidTracksRig {
    private LiquidTracksRig() {
@@ -107,8 +107,7 @@ final class LiquidTracksRig {
       ArrayList<IsoZombie> l = zombie.Lua.LuaManager.GlobalObject.addZombiesInOutfit(cx + dx * from, cy + dy * from, cz, 1, null, 50);
       if (l != null) {
          for (IsoZombie z : l) {
-            z.setUseless(true);
-            walkers.add(z);
+            walkers.add(z); // (not useless: such zombies do not walk; the player is invisible to them)
          }
       }
    }
@@ -143,6 +142,7 @@ final class LiquidTracksRig {
             walkers.get(i).pathToLocation(i == 0 ? cx + run[1] : cx, i == 0 ? cy : cy + run[3], cz);
          }
       }
+      crowd(t);
       double rain = flag("liquid_tracks_rain", -1.0), dry = flag("liquid_tracks_dry", -1.0);
       if (rain >= 0.0 && step == 3 && t > rain) {
          step = 4;
@@ -153,6 +153,41 @@ final class LiquidTracksRig {
          step = 5;
          Scene.weather("clear", -1F);
          Log.info("harness: liquid tracks: rain over epoch_ms=" + System.currentTimeMillis());
+      }
+   }
+
+   private static final List<IsoZombie> crowd = new ArrayList<>();
+   private static double crowdAt = 2.0, crowdSaid;
+   private static int crowdSent;
+
+   /** liquid_tracks_crowd=N: N zombies within 9 squares of the pool, each sent to the other side of it as soon as it stands (a new way before that is lost). */
+   private static void crowd(double t) {
+      int n = (int)flag("liquid_tracks_crowd", 0.0);
+      if (n == 0 || t < crowdAt) {
+         return;
+      }
+      crowdAt = t + 0.5;
+      java.util.Random rng = new java.util.Random(7 + crowd.size());
+      for (int i = 0; crowd.size() < n && i < n * 4; i++) {
+         double a = rng.nextDouble() * Math.PI * 2.0, r = 3.0 + rng.nextDouble() * 6.0;
+         int x = cx + (int)Math.round(Math.cos(a) * r), y = cy + (int)Math.round(Math.sin(a) * r);
+         IsoGridSquare s = IsoWorld.instance.currentCell.getGridSquare(x, y, cz);
+         ArrayList<IsoZombie> l = s == null || !s.isFree(false) ? null : zombie.Lua.LuaManager.GlobalObject.addZombiesInOutfit(x, y, cz, 1, null, 50);
+         if (l != null) {
+            crowd.addAll(l);
+         }
+      }
+      int sent = 0;
+      for (IsoZombie z : crowd) {
+         if (!z.isDead() && z.getCurrentSquare() != null && z.getCurrentState() == zombie.ai.states.ZombieIdleState.instance()) {
+            z.pathToLocation(Math.round(2 * cx - z.getX() + rng.nextFloat() * 2F - 1F), Math.round(2 * cy - z.getY() + rng.nextFloat() * 2F - 1F), cz);
+            sent++;
+         }
+      }
+      crowdSent += sent;
+      if (t > crowdSaid + 5.0) {
+         crowdSaid = t;
+         Log.info("harness: liquid tracks: crowd of " + crowd.size() + ", " + crowdSent + " times sent across the pool by " + String.format(Locale.ROOT, "%.1f", t) + " s");
       }
    }
 
