@@ -11,17 +11,18 @@ scripts/release.sh --publish              # ...then gh release create b<version>
 scripts/release.sh --publish --notes "Adds X and Y over the previous build."
 ```
 
-**A release holds a zip for every game version in `scripts/versions.conf`** (maintainer, 2026-12-24; CLAUDE.md "Releasing"). With M = the master
-commit `scripts/release.sh --status` names (the newest one every version branch contains):
+**A release is for the current game version only** (master; maintainer, 2026-12-24; CLAUDE.md "Releasing"): the commands above are all of it. Players of
+an older game keep the newest release that has a zip for their revision.
+
+Only when the maintainer asks for the older versions too (`scripts/versions.conf`), with M = the master commit `scripts/release.sh --status` names:
 
 1. For each `build-<version>` branch, in a checkout of its pushed head: `PZ_DIR=<install of versions.conf> scripts/release.sh --for M` (build + audit +
    tests + zip into `~/.cache/pzopt-release/M/`). Unpinned, through the queue as a `cmd` job.
-2. In a detached worktree of M: `scripts/release.sh --publish --notes "..."`. It checks every zip (revision, `commit=M`, source on the pushed branch) and
-   uploads them all to one release.
+2. In a detached worktree of M: `scripts/release.sh --publish --all-versions --notes "..."`. It checks every zip (revision, `commit=M`, source on the pushed
+   branch) and uploads them all to one release.
 
 `--for` writes M as the zip's `commit=` (the branch's own commit is `source=`): the in-game updater compares `commit=` with the tag, and a zip that named
-its branch commit would be offered as an update for ever. Installers, updater and boot repair pick the zip by the game's revision, so they need nothing new.
-The Workshop item carries only the zip of the version in the tag.
+its branch commit would be offered as an update for ever. The Workshop item carries only the zip of the version in the tag.
 
 What the script does, in order:
 
