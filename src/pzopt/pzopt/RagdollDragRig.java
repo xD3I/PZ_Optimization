@@ -240,6 +240,7 @@ final class RagdollDragRig {
       a.setAngleToTarget();
       corpse = new IsoDeadBody(z, false);
       corpse.setFallOnFront(front);
+      LiquidBleeding.died(z, corpse); // liquidBleeding: it was killed just now
       int cut = Integer.parseInt(HarnessFlags.get("ragdoll_drag_cut", "0").trim());
       if (cut != 0) { // ragdollLimbs: a corpse that has lost these parts (a bit each)
          corpse.getModData().rawset(RagdollLimbs.KEY, (double)cut);

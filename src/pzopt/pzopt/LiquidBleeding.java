@@ -35,7 +35,7 @@ public final class LiquidBleeding {
       double hitAt;     // the last blow
       final LiquidSeep.Drip drip = new LiquidSeep.Drip();
       BodyPart worst;   // a player: the wound that bleeds most
-      double oozeAt, fallAt, at; // at: looked at last
+      double oozeAt, fallAt, at, next; // at: looked at last; next: again then
       float x, y;
    }
 
@@ -44,7 +44,7 @@ public final class LiquidBleeding {
       IsoMovingObject body;
       LiquidSeep.Pool pool;
       float x, y;
-      double inkAt, at;
+      double inkAt, at, next;
    }
 
    private static final double EVERY = 0.03; // seconds between two looks at the same body
@@ -347,11 +347,12 @@ public final class LiquidBleeding {
       for (int i = 0; i < hurt.size(); i++) {
          IsoGameCharacter c = hurt.get(i);
          Wound w = (Wound)c.pzoptBleed;
-         if (time - w.at < EVERY && time >= w.at) {
+         if (time < w.next && w.next - time < 1.0) {
             continue;
          }
          float dt = Math.min(0.1F, (float)Math.abs(time - w.at));
          w.at = time;
+         w.next = time + EVERY * (0.7F + 0.6F * LiquidSeep.RNG.f()); // (not all of a horde in one frame)
          float x = c.getX(), y = c.getY(), z = c.getZ(), lost = now(c, w), vx = (x - w.x) / dt, vy = (y - w.y) / dt;
          w.x = x;
          w.y = y;
@@ -412,11 +413,12 @@ public final class LiquidBleeding {
    private static void dead(LiquidGpu.Params q, boolean water) {
       for (int i = dead.size() - 1; i >= 0; i--) {
          Dead d = dead.get(i);
-         if (time - d.at < 2.0 * EVERY && time >= d.at) {
+         if (time < d.next && d.next - time < 1.0) {
             continue;
          }
          float dt = d.at == 0.0 || time < d.at ? 0.01F : (float)(time - d.at);
          d.at = time;
+         d.next = time + 2.0 * EVERY * (0.7F + 0.6F * LiquidSeep.RNG.f());
          IsoMovingObject b = d.body;
          boolean there = b instanceof IsoDeadBody k ? k.getStaticMovingObjectIndex() >= 0 || k.getSquare() == null && d.pool.age < 0.5F : b.getCurrentSquare() != null;
          boolean over = d.pool.age > d.pool.all && (d.pool.done > 0.99F * d.pool.ml || d.pool.age > d.pool.all + 600F);
@@ -439,7 +441,7 @@ public final class LiquidBleeding {
          boolean near = away(x, y) < 10.0;
          int was = q.nSeeps;
          float f = Liquid.seeps(x, y, z, FAR);
-         d.pool.step(q, FAR[0], FAR[1], f, dt, s == 0 ? 3F : near ? 0.15F : 0.5F);
+         d.pool.step(q, FAR[0], FAR[1], f, dt, s == 0 ? 3F : near ? 0.2F : 0.7F);
          if (q.nSeeps > was) {
             wells += q.nSeeps - was;
             room(x, y, true);
