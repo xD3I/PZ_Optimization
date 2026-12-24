@@ -23,7 +23,7 @@ import java.util.Properties;
  *                            (Overlay needs only Overrides.buildMatches(), 2026-09-24)
  *   enhancementsEnabled true/false  the Enhancements tab's master switch (2026-09-28): false reads every enhancement's
  *                            own switch (upscaler, spriteFilter, hdr, hdrAuto, ambientOcclusion, sunShadows, reflections,
- *                            darknessFloorPct, memoryTint, colorGrading, pixelLight, godRays, foliageSway, relief) as off unless
+ *                            darknessFloorPct, memoryTint, colorGrading, brightHue, pixelLight, godRays, foliageSway, relief) as off unless
  *                            -D / pzopt.properties pins it; the tab's choices stay saved. Live, except what hdr / hdrAuto /
  *                            pixelLight / reflections pick at start-up (default true)
  *   profilerEnabled true/false  the Profiler tab's master switch: false reads overlaySampling, overlay and overlayLog as
@@ -3100,6 +3100,7 @@ public final class Config {
    public static final boolean DEV_VIS_CONE_COLOR_COV = bool("devVisConeColorCov", false); // dev: visConeTiles' own target also gets an R8 colour attachment the sums read (the 13:05 build's form) instead of sampling its depth texture (AMD decompresses a depth target it samples)
    public static final int DEV_VIS_CONE_ALTERNATE = integer("devVisConeAlternate", 0); // dev: every N frames the vision cone flips between visConeFast and the stock pass; GPU sections vispoly.fast / vispoly.stock
    public static final int DEV_DARK_ALTERNATE = integer("devDarkAlternate", 0); // dev: every N frames the render-side part (grade + remembered-places pass) flips on / off; GPU sections screen.on/off, vispoly.on/off
+   public static final int DEV_BRIGHT_HUE_ALTERNATE = integer("devBrightHueAlternate", 0); // dev: every N frames brightHue flips on / off; GPU sections screen.hue / screen.stock
    public static final boolean DEV_DARK_STATS = bool("devDarkStats", false); // dev: a darkness / grading stats line every 10 s
    public static final int DEV_SPRITE_FILTER_ALTERNATE = integer("devSpriteFilterAlternate", 0); // dev: every N frames the sprite filter flips on / off; GPU sections composite.on / composite.off
    public static final boolean DEV_SPRITE_FILTER_SHOT_AB = bool("devSpriteFilterShotAb", false); // dev: with --shot-at, stock until 3 s into the hold: shot-game.png stock, shot2-game.png with spriteFilter
@@ -3130,6 +3131,7 @@ public final class Config {
    public static volatile int MEMORY_TINT_PCT; // strength of the remembered look
    public static volatile int MEMORY_LIGHT_PCT; // light of remembered rooms the game fades to black, % of full light
    public static volatile boolean COLOR_GRADING; // time-of-day / weather LUT
+   public static volatile boolean BRIGHT_HUE; // the screen pass's contrast keeps the hue of what it pushes over 1 instead of cutting each channel (pzopt.HueKeep)
    public static volatile int COLOR_GRADING_PCT; // strength of the grade
    public static volatile int COLOR_GRADING_NIGHT_PCT; // strength of the night-vision (Purkinje) shift within it
    public static volatile boolean TORCH_SOURCE; // torchSource: a carried light shines from the drawn item's lens, not the holder's feet (pzopt.TorchSource)
@@ -3467,6 +3469,7 @@ public final class Config {
       MEMORY_TINT_PCT = integer("memoryTintPct", 70);
       MEMORY_LIGHT_PCT = integer("memoryLightPct", 10);
       COLOR_GRADING = bool("colorGrading", false);
+      BRIGHT_HUE = bool("brightHue", false);
       COLOR_GRADING_PCT = integer("colorGradingPct", 100);
       COLOR_GRADING_NIGHT_PCT = integer("colorGradingNightPct", 100);
       PPL_TORCH_FEET_GLOW = bool("pplTorchFeetGlow", true);
@@ -3683,7 +3686,7 @@ public final class Config {
          // the switch of each feature on the Enhancements tab; the rest of each section only tunes it
          {"enhancementsEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false",
             "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
-            "memoryTint", "false", "colorGrading", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
+            "memoryTint", "false", "colorGrading", "false", "brightHue", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
             "torchSource", "false", "mirrors", "false", "voxelLight", "false", "realHair", "false",
             "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false",
             "sound3d", "false"},
@@ -3693,7 +3696,7 @@ public final class Config {
          {"catImageEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false"},
          {"catLightEnabled", "pixelLight", "false", "torchSource", "false", "sunShadows", "false", "ambientOcclusion", "false", "godRays", "false", "voxelLight", "false"},
          {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false"},
-         {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "foliageSway", "false", "relief", "false",
+         {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "brightHue", "false", "foliageSway", "false", "relief", "false",
             "occludedZombieOutlines", "false"},
          {"catCharacterEnabled", "realHair", "false"},
          {"catRagdollEnabled", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false"},

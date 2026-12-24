@@ -3619,6 +3619,8 @@ local ENHANCEMENT_SECTIONS = {
             { key = "colorGradingNightPct", label = "Colour grading: night vision shift (%)",
               choices = { "0", "50", "100", "150" }, note = { ["100"] = "default" },
               tip = "How much dark places at night lose their colour and turn blue-green, like human night vision. 0 keeps the night's colours." },
+            { key = "brightHue", label = "Bright places keep their colour",
+              tip = "The game's screen filter raises the contrast and cuts red, green and blue off one by one where they get too bright. Under a coloured light a nearly white surface then changes its colour with its brightness: snow in the late afternoon turns pink inside your view cone, lilac outside it and white in patches. With this on, such a surface keeps the colour of the light and is only as bright as the screen allows. White stays white, and everything that is not over the limit looks as before. With colour grading and HDR too." },
         },
     },
     {
@@ -4174,6 +4176,7 @@ local function clipSides(clip)
     if string.sub(clip, 1, 2) == "ov" then return CLIP_SIDES.overlay end
     return CLIP_SIDES.default
 end
+local NO_CLIP = { brightHue = true } -- in a section with a clip that does not show this setting
 local KEY_CLIP = {
     memoryTint = "memory", memoryTintPct = "memory", memoryLightPct = "memory", colorGrading = "grade", colorGradingPct = "grade",
     fsrSharpnessPct = "fsrzoom", dlssWaterCurrent = "dlss", dlssWaterHistoryPct = "dlss", dlssPreset = "dlss", dlssOutputPct = "dlss", dlssOutputFilter = "dlsszoom", dlssSharpen = "dlsszoom",
@@ -5589,6 +5592,7 @@ function API.compatReason(key) return compatReason(key) end
 -- the clip a setting shows: its key's own, else its section's; nil = no visual comparison (a setting that does not change
 -- the picture)
 function API.clipOf(key, section)
+    if NO_CLIP[key] then return nil end
     return API.MASTER_CLIPS[key] or KEY_CLIP[key] or (section and section.clip) or nil
 end
 

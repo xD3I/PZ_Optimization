@@ -307,7 +307,7 @@ public final class MultiTextureFBO2 {
          if (pzoptWorld) pzopt.DynRes.queueDevLoad(); // pzopt: dynRes dev rig (devDynResLoad), synthetic per-pixel GPU work in the world image
          if (pzoptWorld) pzopt.Upscaler.queueResolve(); // pzopt: upscaler, the low-res world image is resolved to the screen size on the render thread before the quads below
          if (pzoptWorld) pzopt.Hdr.queueWorldStats(); // pzopt: HDR output, the world's average luminance for the composite's expansion
-         pzopt.GpuSections.begin(pzopt.Darkness.section("screen")); // pzopt: GPU section (the full-size screen-shader composite; devDarkAlternate splits it by the grade's state)
+         pzopt.GpuSections.begin(pzopt.HueKeep.section(pzopt.Darkness.section("screen"))); // pzopt: GPU section (the full-size screen-shader composite; devDarkAlternate splits it by the grade's state, devBrightHueAlternate by brightHue)
          if (pzoptWorld) pzopt.GodRays.screenBegin(); // pzopt: god rays, dev timing of the composite (devGodRaysTiming); godRaysLateDraw, the light volumes over the finished world
 
          for (int playerIndex = 0; playerIndex <= max; playerIndex++) {
@@ -344,7 +344,7 @@ public final class MultiTextureFBO2 {
 
          if (pzoptWorld) pzopt.Hdr.queueGainAlpha(); // pzopt: HDR output on 8-bit back buffers (macOS EDR bridge): the world gain into alpha
          if (pzoptWorld) pzopt.GodRays.screenEnd(); // pzopt: god rays, dev timing
-         pzopt.GpuSections.end(pzopt.Darkness.section("screen")); // pzopt: GPU section
+         pzopt.GpuSections.end(pzopt.HueKeep.section(pzopt.Darkness.section("screen"))); // pzopt: GPU section
          if (pzoptWorld) pzopt.Upscaler.queueCompositeFlush(); // pzopt: upscaler, dlssFlushAfterComposite
          IsoPlayer.forEachPlayer(MultiTextureFBO2::renderCursor);
       }

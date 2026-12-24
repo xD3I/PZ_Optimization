@@ -407,7 +407,7 @@ PzoptSettingsLayout = {
         "upscaler", "upscalerQuality", "dynRes", "dynResFps", "spriteFilter", "hdrAuto", "hdr", "pixelLight", "voxelLight", "torchSource",
         "sunShadows", "sunShadowStrengthPct", "entityShadows", "moonShadows", "cloudShadows", "ambientOcclusion", "godRays", "godRaysStrengthPct",
         "reflections", "reflectionPuddles", "reflectionsFlow", "ripples", "ripplesStrengthPct", "ripplesRain", "ripplesWake", "mirrors", "mirrorsWindows", "mirrorsWallMirrors", "mirrorsProps", "carGlass", "carOccupant", "glassShatter", "bloodWet", "liquidBlood", "liquidRain", "liquidGround", "liquidWaters", "liquidBodies", "liquidCars", "darknessFloorPct",
-        "memoryTint", "colorGrading", "foliageSway", "foliageSwayPct", "relief", "realHair", "realHairPhysics", "realHairMods", "occludedZombieOutlines",
+        "memoryTint", "colorGrading", "brightHue", "foliageSway", "foliageSwayPct", "relief", "realHair", "realHairPhysics", "realHairMods", "occludedZombieOutlines",
         "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "groundTracksFeetPct", "groundTracksVehiclesPct", "groundTracksDays", "grassReal", "sound3d", "sound3dOutput",
         "overlaySampling", "overlay", "overlayFpsOnly", "overlayStats", "overlayGraph", "overlayMods", "overlayModsFunctions", "overlayModsFlame", "overlayRecordSeconds", "overlayCorner", "overlayFont", "overlayFpsColor", "consoleLog" },
 
