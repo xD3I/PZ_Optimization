@@ -57,12 +57,12 @@ class SelfUpdate(private val os: String, private val log: (String, Tone) -> Unit
         Thread({
             try {
                 val r = client.send(request(o.url, Duration.ofMinutes(10)), HttpResponse.BodyHandlers.ofInputStream())
-                val got = r.body().use { check(r.statusCode() == 200) { "GitHub answered ${r.statusCode()}" }; it.readNBytes(MOST + 1) }
+                val got = r.body().use { check(r.statusCode() == 200) { tr("GitHub answered {0}", r.statusCode()) }; it.readNBytes(MOST + 1) }
                 put(got, o.sha256, o.url.endsWith(".zip"), to)
                 ready = true
-                log("the new launcher (${o.version}) is ready: it starts the next time", Tone.GOOD)
+                log(tr("the new launcher ({0}) is ready: it starts the next time", o.version), Tone.GOOD)
             } catch (t: Throwable) {
-                log("the launcher's update did not work: ${t.message ?: t.javaClass.simpleName}", Tone.BAD)
+                log(tr("the launcher's update did not work: {0}", t.message ?: t.javaClass.simpleName), Tone.BAD)
             } finally { busy = false; wake() }
         }, "self-update").apply { isDaemon = false }.start()
     }
@@ -70,7 +70,7 @@ class SelfUpdate(private val os: String, private val log: (String, Tone) -> Unit
     /** Starts the new version; the caller closes this one. */
     fun restart(): Boolean = runCatching {
         ProcessBuilder(exe!!.path).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()
-    }.onFailure { log("cannot start it again: ${it.message}", Tone.BAD) }.isSuccess
+    }.onFailure { log(tr("cannot start it again: {0}", it.message), Tone.BAD) }.isSuccess
 
     companion object {
         const val TAG = "launcher-v"
@@ -106,9 +106,9 @@ class SelfUpdate(private val os: String, private val log: (String, Tone) -> Unit
 
         /** Checks what was downloaded and puts it in the place of [exe]; [zip] = the macOS app. */
         fun put(got: ByteArray, sha256: String?, zip: Boolean, exe: File) {
-            check(got.size <= MOST) { "the download is too big" }
+            check(got.size <= MOST) { tr("the download is too big") }
             val sum = MessageDigest.getInstance("SHA-256").digest(got).joinToString("") { "%02x".format(it) }
-            check(sha256 == null || sha256.equals(sum, true)) { "the download is damaged" }
+            check(sha256 == null || sha256.equals(sum, true)) { tr("the download is damaged") }
             // the macOS app: its program, and beside it what its signature is about
             val app = HashMap<String, ByteArray>()
             if (zip) ZipInputStream(ByteArrayInputStream(got)).use { z ->
@@ -117,7 +117,7 @@ class SelfUpdate(private val os: String, private val log: (String, Tone) -> Unit
             val program = if (zip) app.remove(APP[0]) else got
             // a Windows, a Linux or a macOS program, not a page that says no
             fun starts(vararg b: Int) = program != null && program.size > 1 shl 16 && b.indices.all { program[it] == b[it].toByte() }
-            check(starts(0x4d, 0x5a) || starts(0x7f, 0x45, 0x4c, 0x46) || starts(0xcf, 0xfa, 0xed, 0xfe)) { "the download is not the launcher" }
+            check(starts(0x4d, 0x5a) || starts(0x7f, 0x45, 0x4c, 0x46) || starts(0xcf, 0xfa, 0xed, 0xfe)) { tr("the download is not the launcher") }
             fun replace(f: File, b: ByteArray) {
                 val part = File(f.path + ".new")
                 try {

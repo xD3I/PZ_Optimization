@@ -29,19 +29,19 @@ object Sandbox {
 
     /** Why this PC cannot run the sandbox, or null. Starts a small program in one, so call it from a worker. */
     fun problem(): String? {
-        val b = bwrap ?: return "bubblewrap is not installed (package bubblewrap)"
+        val b = bwrap ?: return tr("bubblewrap is not installed (package bubblewrap)")
         return try {
             val (exit, out) = output(listOf(b.path) + isolation() + system(false) + listOf("--", "/bin/sh", "-c", "exit 0"))
-            if (exit == 0) null else "bubblewrap does not work here: ${out.trim().lines().lastOrNull().orEmpty().ifEmpty { "exit $exit" }}"
+            if (exit == 0) null else tr("bubblewrap does not work here: {0}", out.trim().lines().lastOrNull().orEmpty().ifEmpty { "exit $exit" })
         } catch (t: Throwable) {
-            "bubblewrap does not start: ${t.message}"
+            tr("bubblewrap does not start: {0}", t.message)
         }
     }
 
     private fun output(cmd: List<String>): Pair<Int, String> {
         val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
         p.outputStream.close()
-        if (!p.waitFor(10, TimeUnit.SECONDS)) { p.destroyForcibly(); return -1 to "no answer" }
+        if (!p.waitFor(10, TimeUnit.SECONDS)) { p.destroyForcibly(); return -1 to tr("no answer") }
         return p.exitValue() to p.inputStream.readBytes().decodeToString()
     }
 

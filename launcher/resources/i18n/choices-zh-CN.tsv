@@ -1,0 +1,523 @@
+"at the cap" / "GPU bound" / "nothing saturated"	“达到上限”/“GPU 瓶颈”/“没有资源饱和”
++ GPU, thread, process and machine load, heap	+ GPU、线程、进程、整机负载和堆内存
++ p99 / p99.9 / max, 1%-low, jitter, spikes	+ p99 / p99.9 / 最大值、1% 低帧、抖动、卡顿
++ the two biggest game-thread sub-phases when it is the game thread	+ 当瓶颈为游戏线程时，显示占用最大的两个子阶段
+1 min	1 分钟
+1 ms a second, as at high caps	每秒 1 毫秒（高帧率上限相同）
+10 min	10 分钟
+10 s after a save is running	读档后 10 秒
+100 %	100％
+100 % (dlss: DLAA anti-aliasing only)	100%（DLSS：仅使用 DLAA 抗锯齿）
+104 tiles	104 格
+12 game hours	游戏内 12 小时
+12 px (default)	12 像素（默认）
+120 tiles	120 格
+125 %	125％
+128 pixels a side	边长 128 像素
+15 minutes	15 分钟
+15 times a second	每秒 15 次
+15 times a second, one frame behind: the earlier behaviour, a little lighter	每秒 15 次，晚一帧显示：旧版行为，负载略低
+150 %	150％
+152 tiles, vanilla at 1080p and above	152 格，1080p 及以上的原版值
+168 tiles, fills 4K	168 格，填满 4K 屏幕
+17 ms (60 steps a second, measured)	17 毫秒（每秒 60 步，实测值）
+184 tiles	184 格
+2 min	2 分钟
+2 minutes	2 分钟
+200 tiles, fills 5120x2160	200 格，填满 5120×2160 屏幕
+216 tiles	216 格
+248 tiles	248 格
+256 pixels a side (default)	边长 256 像素（默认）
+3 sub-phases per phase	每个阶段显示 3 个子阶段
+30 s	30 秒
+30 s after a save is running	读档后 30 秒
+30 times a second	每秒 30 次
+32 GB: Java's references double in size from here	32 GB 起 Java 引用占用翻倍
+33 %	33%
+33 ms (30 steps a second)	33 毫秒（每秒 30 步）
+4 (default)	4（默认）
+4 GB, 8 GB with 30 mods or more (default)	4 GB；30 个及以上模组时为 8 GB（默认）
+5 min	5 分钟
+5 minutes	5 分钟
+5 sub-phases per phase	每个阶段显示 5 个子阶段
+50 % (a quarter of the pixels)	50%（像素数为四分之一）
+512 pixels a side	边长 512 像素
+56 tiles	56 格
+58 %	58%
+6 game hours	游戏内 6 小时
+60 s after a save is running	读档后 60 秒
+60 times a second	每秒 60 次
+600 frames, until 2026-10-15	600 帧（截至 2026-10-15）
+67 % per axis (44 % of the pixels)	每轴 67%（像素数的 44%）
+72 tiles	72 格
+8 ms (120 steps a second)	8 毫秒（每秒 120 步）
+8 sub-phases per phase	每个阶段显示 8 个子阶段
+80 %	80％
+88 tiles	88 格
+AMD FSR 1.0: sharp, a size change can show	AMD FSR 1.0：锐利，但尺寸变化可能可见
+AMD FidelityFX Super Resolution 1.0, any GPU	AMD FSR 1.0，支持任意 GPU
+Apple silicon; needs fullscreen or borderless for the finer steps	Apple 芯片；需要全屏或无边框窗口以使用更细的刷新率档位
+CodeLarge	等宽大号
+CodeMedium	等宽中号
+CodeSmall	等宽小号
+DLSS writes 75 % of the screen, the finish below does the rest	DLSS 输出为屏幕的 75 % ，其余由下方输出处理完成
+FSR 1.0 EASU + RCAS: the sharpest, ~0.2 ms a frame at 4K	FSR 1.0 EASU + RCAS：最锐利，在 4K 下每帧约增加 0.2 毫秒
+G1 (default)	G1（默认）
+G1 on 4 cores or fewer, the game's own above	4 核及以下使用 G1，否则使用游戏原版
+G1's own (200 ms)	G1 自身设定（200 毫秒）
+Intel XeSS: not available yet, runs as fsr1	Intel XeSS：目前不可用，将按 FSR 1.0 运行
+Large	大号
+Linux: follows the display (the kernel's VRR_ENABLED); elsewhere off	Linux：跟随显示器状态（内核的 VRR_ENABLED）；其他平台关闭
+Medium	中号
+NVIDIA DLSS Super Resolution (RTX; needs the shim built from the repository under natives/, not in the release); else runs as fsr1	NVIDIA DLSS 超分辨率（RTX；需要自行从仓库 natives/ 构建适配层，发行版未包含）；否则按 FSR 1.0 运行
+NVIDIA's choice: the transformer models K / M / L	由 NVIDIA 选择：变换器模型 K / M / L
+On	开启
+Small	小号
+Threads of the per-frame zombie batches (bone math, transition evaluation, lighting reads; the game thread joins in); more than cores - 1 is clamped. Default 8, or on a CPU with fast and efficient cores and more than nine cores one per core besides the game thread's, at most 11 (a Ryzen AI 9 HX 370 handheld: 11 ran a horde frame about 5 % faster than 8).	逐帧僵尸批处理线程说明（最多为核心数减一）
+Threads of the zombie draw-data pool; the data has to be ready before the zombies are queued, so on a 16-core machine 14 keep the game thread from waiting. More than cores - 2 is clamped.	僵尸绘制数据线程说明（最多为核心数减二）
+a batch ends at the next sprite	批次在遇到下一个精灵时结束
+a dim moonlit floor	微弱的月光亮度下限
+a fixed time a frame	每帧固定时间
+a fixed ~1 GHz	固定约 1 GHz
+a jittered grid	抖动网格
+a mirror	镜面静止效果
+a quarter	边长缩至四分之一
+a time budget from the frame's headroom	使用本帧剩余时间预算
+adaptive, four samples	自适应，四采样
+adaptive, two samples (default)	自适应，双采样（默认）
+aimd	自适应预算
+all	全部
+all at once	一次全部创建
+all on screen, stock	屏幕内全部，原版
+all six squares in front	前方全部 6 格
+also 5 approximate or never-reached ones: blob shadow corners within 0.0014 px, a sink sees a barrel above it a frame late, no path search past a 2-square detour	另含 5 处结果近似或测试未覆盖的改写。简化阴影的角点偏差不超过 0.0014 像素，水槽会晚一帧识别上方的水桶，寻路时绕行超过 2 格便停止搜索
+also skip an evaluation while nothing it read changed (measured)	读取的值均未变化时还会跳过判断（实测方案）
+alu	ALU：区域计算
+always act as if the display runs variable refresh	始终按显示器启用可变刷新率处理
+always bake	始终烘焙
+always every frame	始终每帧运行
+an eighth	边长缩至八分之一
+an hour	1 小时
+as 2, watching every variable of the state	同第 2 档，同时监视当前状态的所有变量
+at every frame cap	每个帧率上限
+at once	立即
+at the rate	按设定频率运行
+auto	自动
+auto: 5 ms with the tuned settings below, else G1's own 200 ms	自动：配合调校设置为 5 毫秒，否则使用 G1 原生 200 毫秒
+background work on the efficient cores, the game and render threads there too while they keep the frame cap	后台任务使用能效核心；未触及帧率上限时，游戏与渲染线程也使用能效核心
+background work: the efficient cores first, gives way to other programs	后台任务优先使用能效核心，并会让位给其他程序
+bake	烘焙
+balanced	均衡
+below	下方
+bicubic	双三次插值
+bl	左下角
+blue	蓝色
+bluenoise	蓝噪声
+both	两者
+both together	同时使用纹素和网格
+box	暗色躯干模型
+br	右下角
+branches|checked	仅通过验证的改写
+branches|off	关闭
+budget	余量预算
+buildings	建筑
+by the estimate only (default)	仅按预计耗时判断（默认）
+by the screen's height	按屏幕高度自动调整
+cascades	级联
+cells	逐像素计算雨滴
+chunk	按区块
+column beside the statistics, 1400 px	统计信息旁的列，1400 像素
+column beside the statistics, 900 px	统计信息旁的列，900 像素
+compact	紧凑
+compatibility	兼容性
+composite	逐帧合成
+cones	锥形
+corePlacement|performance	性能核心
+costs ~0.12 ms at 5K	5K 分辨率下约增加 0.12 毫秒
+cpu	CPU
+custom (the sliders below)	自定义（使用下方滑块）
+cyan	青色
+darker than the base game	比原版更暗
+daylight as in the SDR game	与 SDR 游戏相同的日光
+default	默认
+default (a quarter of the pixels)	默认（四分之一像素）
+default (off)	默认（关闭）
+default strength when on	开启时的默认强度
+default: as the base game's darkest rooms	默认：与原版最暗房间一致
+default: ear filters	默认，使用耳机方向滤波
+default: fixed, as long as the longest	固定为最长值
+default: follow the recent frame times	跟随近期帧时间
+default: in the spare time, only while the held frame's swap is far enough away	默认：仅在距离下一次帧交换还有足够时间时利用空闲时间回收
+default: none unless they waited too long	默认：除非等待超时，否则不创建
+default: only the faces turned to the torch	默认，只绘制朝向手电的面
+default: the KEMAR dummy head, MIT	默认，麻省理工学院的 KEMAR 仿真人头
+default: walls from the mesh, the rest from the pictures	默认，墙体用网格，其余用区块图像
+default: where you look	默认：指向你看向的位置
+defer	延后绘制
+detailed	详细
+diamonds	菱形
+dlss	DLSS
+drawn between the last two physics steps (10 ms behind the simulation)	在最近两个物理步之间绘制（比模拟晚 10 毫秒）
+drawn shapes and the game's leaf and litter decals (default)	绘制形状与游戏自带落叶、垃圾贴花（默认）
+drawn shapes only	仅绘制形状
+driver	显卡驱动
+driver default	驱动默认值
+e	E
+each frame's time in equal steps (the step size follows the frame rate)	将每帧时间均分为多个物理步（步长随帧率变化）
+each variable read once	每个变量只读取一次
+ease	缓入缓出
+ease-in	缓入
+ease-in-out	缓入缓出
+ease-out	缓出
+edisc	跳过透明纹素
+efficient	能效核心
+empty cars	空车
+empty cells and see-through texels	跳过空白网格和透明纹素
+empty cells of the picture (measured)	跳过纹理中的空白网格（实测方案）
+errors	错误
+evenly spread, no clumps (default)	均匀分布，不会成团（默认）
+every 16th frame	每 16 帧一次
+every 2nd frame	每 2 帧一次
+every 4th frame (default)	每 4 帧一次（默认）
+every 8th frame	每 8 帧一次
+every cell as a whole box	每个单元绘制为完整盒子
+every cell as a whole box, one draw	一次绘制所有完整盒子
+every drain, stock	每次清空队列，原版
+every frame (one sprite per bar)	每帧（每条柱一个精灵）
+every frame after a change	检测到修改后每帧运行
+every frame after a write it made	修改后每帧运行
+every frame, stock	每帧，原版
+every frosty square in a light, pixel by pixel	对光照中的每个结霜方格逐像素绘制
+every heavy frame	每个高负载帧
+every other step	每两步留一个脚印
+every platform	所有平台
+every thread on the efficient cores	所有线程均使用能效核心
+every time, stock	每次输出，与原版一致
+every zoom, default	所有缩放级别，默认
+everything (startup, settings, periodic statistics)	全部内容（启动、设置、定期统计）
+exact	精确顺序
+exact one-pixel edges (default)	精确的一像素边缘（默认）
+extrap	外推
+f	F
+false	否
+fastest; zombies drawn after the other moving objects	最快：在其他移动物体后绘制僵尸
+field	绘制到场域纹理
+fill the screen at the widest zoom	在最远缩放下填满屏幕
+fixed	固定步长
+fixed budget	固定预算
+fixed rates	固定频率
+flipbook	循环动画（默认）
+flood	泛洪
+floor	单采样
+floors	地面
+follow the frame cap (the setting above)	跟随帧率上限（上方设置）
+follow the recent frame times (the earlier default)	跟随近期帧时间（旧默认值）
+format	按布局
+four samples, steadiest, softer	四采样，最稳定、较柔和
+fps	仅 FPS
+frame	按帧分步
+from its own thread inside a long hold	在较长的等待期间由独立线程执行
+from its own thread right after a held swap	等待结束并交换帧后，立即由独立线程执行
+fsr1	FSR 1.0
+full	完整统计
+full resolution	完整分辨率
+g1	G1
+game	游戏默认
+game and render threads on the fast cores, the rest on the efficient ones	游戏与渲染线程使用性能核心，其余线程使用能效核心
+glintPass|particles	粒子
+gpu	GPU
+gpu wherever the graphics driver has timestamps (default); off with the macOS Metal present	显卡驱动支持时间戳时使用 GPU（默认）；macOS Metal 下关闭
+gpu while variable refresh is on, off otherwise	启用可变刷新率时按 GPU 节奏，否则关闭
+gpufinish	等待 GPU 完成
+green	绿色
+half the side (default)	边长缩至二分之一（默认）
+hard pixels	硬像素
+hold	长时间等待期间
+hold each frame to a steady time after its game moment, measured at GPU completion	在 GPU 完成时测量，并在游戏时刻后保持每帧固定间隔
+hold everything	延后全部
+impostor	精细人物贴图
+integral control on the GPU time	对 GPU 耗时进行积分控制
+interp	插值
+item	物品方向
+j	J
+jitter	抖动网格
+k	K
+kelvin	开尔文 V 形尾流
+l	L
+last 240 frames	最近 240 帧
+last 240 frames (480 px)	最近 240 帧（480 像素）
+last 480 frames	最近 480 帧
+last 480 frames (960 px)	最近 480 帧（960 像素）
+last 960 frames (1920 px)	最近 960 帧（1920 像素）
+last 960 frames (fewer when the panel is narrower)	最近 960 帧，面板较窄时减少
+learn	学习
+learn from the first frame (round 11: the loading bursts set it to the longest)	从第一帧学习
+lime	亮绿色
+linear	线性
+liquidFilm|film	流动薄膜
+liquidFilm|lbm	格子玻尔兹曼法
+liquidFilm|pipes	惯性流动
+liquidFilm|stain	固定血迹
+liquidRain|drops	仅雨滴
+liquidRain|full	完整效果（含表面水流）
+liquidRain|off	关闭
+liquidRain|splash	雨滴和水花
+liquidSolver|drops	独立血滴
+liquidSolver|flip	FLIP（粒子与网格）
+liquidSolver|mpm	MPM（物质点法）
+liquidSolver|pbf	PBF（基于位置的流体）
+liquidSolver|sph	SPH（光滑粒子流体动力学）
+liquidSurface|aniso	拉伸液面
+liquidSurface|metaballs	元球
+liquidSurface|sprites	独立贴图
+liquidSurface|surface	圆滴液面
+look	视线方向
+loop	逐像素遍历全部波纹
+loops|all	全部
+loops|exact	仅精确匹配
+loops|none	关闭
+luaZombieWriters|full	始终逐帧
+m	M
+magenta	品红色
+mapped	映射缓冲区
+max compatibility	最高兼容性
+max performance	最高性能
+mdisc	跳过空白网格
+mdisc+edisc	跳过空白网格和透明纹素
+measured	实测值
+measured: no gain on the town drive	实测城镇驾驶时无收益
+measured: worse on the town drive	实测城镇驾驶时表现更差
+mesh	按网格
+min_sclk	最低着色器时钟
+mixed	混合
+model	模型预测
+native	原生
+nearest	最近邻
+never	从不
+next frame	下一帧
+no cap	不设上限
+no limit	不限制
+no shading on bushes, grass and flowers	灌木、草与花朵不产生遮蔽
+no shading on floors	地面无阴影
+no shading on objects	物体无阴影
+no shading on trees	树木不产生遮蔽
+no shading on trees, bushes and grass	植被无阴影
+no shading on walls	墙体无阴影
+none	无
+not recommended: three steps made the Louisville test scene unstable	不推荐：三级步进会使路易斯维尔测试场景不稳定
+nothing	无
+off	关闭
+off (the game's own darkness)	关闭（游戏原有黑暗效果）
+off (the water and puddle shaders stay stock)	关闭（水面与水洼着色器保持原版）
+off: all at once	关闭，一次全部处理
+off: every item drawn	关闭，绘制所有物品
+off: every rule evaluated	关闭，检查全部规则
+off: every tree baked	关闭，烘焙所有树木
+off: nearest where you stand first	关闭，距当前位置最近的区块优先
+off: no target, stock detail uncapped	关闭，不设目标，未锁帧时使用原版细节
+off: one light each (stock)	关闭，每个角色一个光源（原版）
+off: stock, one step every frame	关闭，按原版每帧模拟一步
+off: the SDR picture in an HDR container	关闭：HDR 容器中的 SDR 画面
+off: the flat time a frame	关闭，每帧使用固定时间预算
+off: the game's own loops	使用原版循环
+off: the game's own methods	使用原版方法
+off: the stock composite	关闭，使用原版合成方式
+older convolutional model	较旧的卷积模型
+older convolutional model: ~1.5 ms cheaper a frame at 4K, a little softer	较旧的卷积模型：4K 下每帧约快 1.5 毫秒，画面稍柔和
+on	开启
+one per layout (default)	每种布局一个（默认）
+one per mesh, made at its first draw	每个网格首次绘制时设置
+one per square (same picture)	每格一个光源（画面相同）
+one sample, sharpest	单采样，最锐利
+one step in four	每四步留一个脚印
+one texture bind before every draw	每次绘制前绑定一张纹理
+only errors	仅错误
+only the time budget above	仅使用上方时间预算
+only warnings and errors	仅警告和错误
+orange	橙色
+overlayFont|large	大号
+overlayFont|medium	中号
+overlayFont|small	小号
+overlayFont|xlarge	特大号
+particles	粒子波纹
+patch	地块绘制
+patches only	仅日照光斑
+pcf	PCF
+performance	性能
+phases only	仅阶段
+pi	PI 控制
+plant edges move too	植物边缘也会移动
+pplShadowCasters|hybrid	混合
+pplShadowCasters|mesh	网格
+pplShadowCellDraw|faces	仅朝光面
+pplShadowCellDraw|instanced	实例化
+pplShadowCellDraw|pull	单次绘制
+procedural	程序图形
+proxy	简化人物代理
+puddles	水洼
+purple	紫色
+quality	质量
+rcas	RCAS 锐化
+read every square every frame	每帧读取每个格子
+rebuild every frame (cache off)	每帧重建（关闭缓存）
+recommended	推荐
+recommended (default)	推荐（默认）
+recommended (default): every frame, the shadow moves with the character	推荐（默认）：每帧更新，阴影随角色动作移动
+recommended: DLSS anti-aliases at the render size (quality), the finish does the upscale	推荐：DLSS 按渲染尺寸进行抗锯齿（质量），再由输出处理放大
+recommended: FSR 1.0's sharpen at the DLSS size, then the bicubic	推荐：先在 DLSS 输出尺寸应用 FSR 1.0 锐化，再使用双三次过滤
+recommended: learns what the pixels cost and solves for the size	推荐：学习像素开销并求解合适尺寸
+recommended: the older convolutional model, half the cost of K and no trails in this game	推荐：旧版卷积模型，成本约为 K 的一半，且本游戏中不会产生拖影
+red	红色
+report	仅报告
+resumeShotDetail|full	全部细节
+rgss4	固定四采样
+rgssa	自适应四采样
+rgssa2	自适应双采样
+right	右侧
+right-wide	右侧（宽）
+rings	环形波纹
+same pixels	像素一致
+second column	第二列
+second column, wider	第二列，加宽显示
+see-through texels only	仅跳过透明纹素
+sharp	清晰
+short	简短
+sim	GPU 水面模拟
+slack	剩余时间
+soft	柔和
+sound3dEars|kemar	KEMAR
+sound3dEars|ku100	KU 100
+sound3dOutput|headphones	耳机
+sound3dOutput|speakers	扬声器
+sprites	游戏贴花
+square	按方格
+stagger	交错
+standard	标准
+step	阶梯控制
+still	静止
+stock	原版
+stock detail while uncapped	无帧率上限时使用原版细节
+stock frame pacing	原版帧节奏
+stock size	原版大小
+stock step	原版步进
+stock window	原版窗口模式
+stock: all 11	原版：全部 11 项
+stock: an instant switch	原版：瞬间切换
+stock: black silhouettes	原版：黑色剪影
+stock: each frame goes out the moment it is drawn	原版：每帧绘制完成后立即呈现
+stock: every frame	原版：每帧
+stock: every zombie at once	原版：所有僵尸一次生成
+stock: every zombie its own little scene	原版：每个僵尸独立场景
+stock: made when first needed	原版：首次需要时创建
+stock: rain flushes every 28 particles	原版：每 28 个粒子刷新雨效果
+stock: the driver's automatic clocks	原版：驱动自动调节时钟
+stock: the game's own 30 / 60 / 80 tile steps only	原版：仅使用游戏自身的 30 / 60 / 80 格步进
+stock: the graphics driver, inside each upload on the render thread	原版：渲染线程上传纹理时由显卡驱动压缩
+stock: the last whole 100 Hz step	原版：使用最近完成的 100 Hz 物理步
+stock: the nearest win every frame	原版：每帧最近者优先
+stock: the operating system decides	原版：由操作系统决定
+stock: the whole count	原版：使用完整数量
+stock: the world renders at the screen size	原版：世界按屏幕分辨率渲染
+stock: untouched (Linux default 50 us)	原版，不调整（Linux 默认 50 微秒）
+stock: up to 4 chunks a frame	原版：每帧最多 4 个区块
+stock: whole fixed steps, the rest carried to the next frame	原版：执行完整固定步长，余下时间留到下一帧
+subdata	驱动复制
+sunShadowRate|frame	每帧
+swap	帧交换后
+taau	时域上采样（TAAU）
+tails	尾部延迟统计
+temporal upsampling: gathers detail over frames like DLSS, any GPU	时间上采样：像 DLSS 一样跨帧累积细节，支持任意 GPU
+temporal: the steadiest picture while the size changes	时间方案：尺寸变化时画面最稳定
+texel-aware: crisp edges without shimmer	感知纹素：边缘清晰且不闪烁
+texels	纹素
+texture	从纹理读取雨滴
+the 12 heaviest mods	耗时最高的 12 个模组
+the 120 rewrites that gave the game's answers in every check	120 处改写，每次对照测试的结果都与原版一致
+the 16 heaviest mods	耗时最高的 16 个模组
+the 2 hottest functions	耗时最高的 2 个函数
+the 24 heaviest mods	耗时最高的 24 个模组
+the 240 rewrites that gave the game's answers in every check	240 处改写，每次对照测试的结果都与原版一致
+the 3 hottest functions	耗时最高的 3 个函数
+the 4 heaviest mods	耗时最高的 4 个模组
+the 5 hottest functions	耗时最高的 5 个函数
+the 8 heaviest mods	耗时最高的 8 个模组
+the 8 hottest functions	耗时最高的 8 个函数
+the GPU where it runs compute shaders (OpenGL 4.3), otherwise the file threads	支持计算着色器时由 GPU 压缩（OpenGL 4.3），否则由文件线程压缩
+the Neumann KU 100 dummy head, University of York	约克大学的 Neumann KU 100 仿真人头
+the budget halves when late, grows when on time	帧超时时预算减半，准时时逐渐增加
+the chunk pictures	区块图像
+the chunk pictures (default)	区块纹理（默认）
+the classic engine rule: drop at once, creep back up	经典引擎规则：立即降低，缓慢回升
+the current frame alone	仅当前帧
+the earlier rule	较早规则
+the file threads on the CPU, never the GPU	由 CPU 文件线程压缩，不使用 GPU
+the first three, then counted	前三次输出，之后只计数
+the fps line	FPS 行
+the game and render threads' own class	游戏与渲染线程使用自身优先级
+the game's colours	游戏原有色彩
+the game's decals only	仅使用游戏自带贴花
+the game's own (soft at 75 % zoom and when zoomed out)	原版（75 % 缩放及缩小时较柔和）
+the game's own blend	游戏原有混合
+the game's own panning to your speakers	保留游戏原有的扬声器声像定位
+the game's own: 3 GB	游戏原版：3 GB
+the game's own: ZGC	游戏原版：ZGC
+the glinting flakes alone, as tiny points (default)	仅绘制闪光薄片，以微小光点显示（默认）
+the hottest function	耗时最高的函数
+the last step carried forward (no delay; overshoots for one step when a car stops dead)	以前一步继续推算（无延迟；车辆急停时会有一个物理步的过冲）
+the lowest fixed clock whose frame time fits the cap, automatic clocks otherwise	满足帧率上限的最低固定时钟；其他情况使用自动时钟
+the lowest shader clock (~640 MHz)	最低着色器时钟（约 640 MHz）
+the rate most mods are written for	大多数模组按此频率编写
+the same brightness as the SDR game	与 SDR 游戏相同的亮度
+the same flakes, listed on the GPU first (needs OpenGL 4.3)	相同薄片，先由显卡整理（需要 OpenGL 4.3）
+the same, measured when the CPU finished the frame (less even: the GPU may still be drawing)	同上，但在 CPU 完成帧时测量（均匀性较差，GPU 可能仍在绘制）
+the screen size: full DLSS super resolution	屏幕尺寸：完整 DLSS 超分辨率
+the sharpest	最锐利
+the spare-time rule as without the queue	使用未开启帧队列时的空闲回收规则
+the stock filter	原版滤镜
+the stock screen filter, any GPU	原版屏幕滤镜，支持任意 GPU
+the stock screen shader's bicubic, free but soft	原版屏幕着色器的双三次过滤，免费但较柔和
+the world's walls, floors and roofs	场景中的墙壁、楼板和屋顶
+tiled	分块：从表格读取波形
+tl	左上角
+torches and lamps only	仅手电与灯具
+tr	右上角
+trail	连续轮胎尾流
+transformer	变换器
+transformer, best quality	变换器，画质最佳
+transformer, less ghosting, more flicker	变换器，拖影更少但闪烁更多
+transformer, the performance-mode default	变换器，性能模式默认值
+transformer, the ultra-performance default	变换器，超高性能模式默认值
+trilinear	三线性过滤
+true	是
+twice as many	脚印数量翻倍
+two groups where nothing overlaps (default)	无重叠区域分成两组（默认）
+ultra	超高性能
+under the frame graph, panel width	帧时间图下方，使用面板宽度
+under the game-thread tree	游戏线程树下方
+unlimited, stock	无限制，原版
+unsupported	不支持
+until 2026-10-15	截至 2026-10-15
+until the record key (F8) is pressed again	直到再次按下录制键（默认 F8）
+use the quality preset	使用质量预设
+user-initiated	用户发起
+user-interactive	用户交互
+utility	后台任务
+vanilla	原版
+wait for the GPU, then hold (evenest, but ~9 ms more delay)	等待 GPU 后再保持（最均匀，但延迟约增加 9 毫秒）
+warnings	警告
+watch	监视
+where the item points (follows your hand)	指向物品朝向（跟随手部移动）
+white	白色
+window	非重叠窗口
+within 1 square	1 格内共享
+within 2 squares	2 格内共享
+within 3 squares	3 格内共享
+work the player waits for: keeps its cores when other programs are busy	玩家等待的工作：其他程序繁忙时仍保留核心
+worker	工作线程
+world	世界
+xess	XeSS
+yellow	黄色
+your desktop's white (what the desktop reports)	桌面白点亮度（由桌面报告）
+your frame cap (default)	使用你的帧率上限（默认）
+your frame rate cap	你的帧率上限
+your screen's peak (what the desktop reports)	显示器峰值亮度（由桌面报告）

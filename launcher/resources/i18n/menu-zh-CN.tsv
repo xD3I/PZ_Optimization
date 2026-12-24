@@ -1,0 +1,1192 @@
+3D sound	3D 空间音效
+3D sound: ears	3D 空间音效：耳型
+3D sound: listening on	3D 空间音效：播放设备
+3D sound: reverb strength	3D 空间音效：混响强度
+3D sound: room reverb	3D 空间音效：房间混响
+3D sound: wall strength	3D 空间音效：隔音强度
+3D sound: walls and openings	3D 空间音效：墙体与门窗传声
+A borderless window does not count as fullscreen for the desktop, so G-SYNC / FreeSync stay off, and frames reach the screen as soon as they are ready. These make the window count as fullscreen, keep the frame rate inside the display's range and hand frames over at even steps (judder 3.1 to 0.95 ms).	无边框窗口不会被桌面视为全屏，因此 G-SYNC / FreeSync 无法启用；帧也会在准备好后立即到达屏幕。优化后让窗口按全屏方式参与可变刷新率，在显示器范围内限制帧率，并以均匀间隔提交帧。抖动约从 3.1 ms 降至 0.95 ms。
+A locked 60 fps on a 4-core CPU with an old GPU (Core i5-6300HQ / GTX 960M, 1920x1080, 2026-10-07): turns the master switch on, a render distance of 9 chunks (what the game itself picks for a small window: the native lighting thread, the chunk bakes and every arriving chunk's setup grow with it, and they were what broke 60 on four cores), no chunk worker pool (its threads took the game thread's core), trees baked only while walking, and on the Display page vsync on with the frame limit at 60, lighting updates 10/s, the UI redrawn 30 times a second and texture compression (keeps a 4 GB card from spilling into system memory).	面向四核 CPU 和较旧显卡的 60 帧预设：缩短渲染距离，关闭区块工作线程池，仅在步行时烘焙树木，并设置 60 帧上限、垂直同步、较低光照更新率、界面刷新率和纹理压缩。其余设置恢复当前版本默认值。
+A mod that patches the same game code can clash with an optimization.	修改相同游戏代码的模组可能与优化发生冲突。
+A run's report (the newest unless Past results opened another): scores per scene, charts, findings, the share code.	查看各场景得分、图表、分析结论和分享码。默认显示最近一次测试，也可从历史结果打开其他报告。
+AMD GPU clock level while playing (Linux)	游戏期间 AMD GPU 时钟等级（Linux）
+AMD GPU clock level while playing (Linux): Clock level	游戏期间 AMD GPU 时钟等级（Linux） · 频率等级
+Adaptive vsync (a late frame tears instead of waiting)	自适应垂直同步（迟到帧直接撕裂呈现）
+After	读档后等待时间
+All enhancements	全部视听增强
+All optimizations	全部性能优化
+Ambient occlusion	环境光遮蔽
+Ambient occlusion: detail (% of the chunk picture)	环境光遮蔽：细节（区块画面的 %）
+Ambient occlusion: reach (% of a tile)	环境光遮蔽：范围（地格的 %）
+Ambient occlusion: strength on bushes, grass and flowers (%)	环境光遮蔽：灌木、草与花朵的强度（%）
+Ambient occlusion: strength on floors (%)	环境光遮蔽：地面强度（%）
+Ambient occlusion: strength on objects (%)	环境光遮蔽：物体强度（%）
+Ambient occlusion: strength on trees (%)	环境光遮蔽：植被强度（%）
+Ambient occlusion: strength on walls (%)	环境光遮蔽：墙体强度（%）
+An open inventory took the Lua UI from 2 to 12 % of the game thread in stock. These redraw only what changed, the moment you act, and keep the map's labels while the view stays.	原版窗口每帧都会重绘，即使内容没有变化。优化后只在内容变化的瞬间重绘，并保留地图标签，让菜单和物品栏操作减少游戏线程开销。
+Animals look at one list of zombies and players a frame	动物共用每帧的僵尸和玩家列表
+Animals look at one list of zombies and players a frame: rebuilt when something moved	对象变化后重建动物视野列表
+Animals: skip far-zombie sight checks	动物：跳过远处僵尸的视线检测
+Ask the lighting engine about a chunk level first	先按区块层级查询光照引擎
+Ask the lighting engine once per square per frame	每个格子每帧仅查询一次光照引擎
+At 120 km/h about 50 new chunks a second reach the screen. Stock bakes each chunk's picture in the frame it arrives, and it draws the car and the camera at the last 100 Hz physics step, so the car rubber-bands against the street. These spread the bakes over frames, draw the car between its physics steps and keep trees in the bake. Rosewood town drive at the 240 cap: stock 153 fps (p99 36 ms), with these 235 fps (p99 8 ms).	每秒约有 50 个新区块在 120 km/h 时抵达屏幕。原版会在区块抵达的那一帧烘焙其画面，并让车辆和摄像机停留在最近一次 100 Hz 物理步进上，因此车辆会相对道路产生橡皮筋效果。启用这些优化后，烘焙工作会分摊到多帧，车辆在物理步进之间平滑绘制，树木也会保留在烘焙纹理中。罗斯伍德 城镇、240 帧上限：原版 153 FPS（P99 36 ms），优化后 235 FPS（P99 8 ms）。
+Atmosphere and detail	氛围与细节
+BENCH	基准测试
+BENCHMARK	基准测试
+Bake budgets	烘焙预算
+Bake order: from where you will be	区块烘焙：按预计位置排序
+Bake order: from where you will be is off: the value picked here is the one its switch turns on to.	“区块烘焙：按预计位置排序”已关闭。重新开启时会使用这里选定的值。
+Bake order: from where you will be: Look ahead (ms)	区块烘焙：按预计位置排序 · 向前预测（毫秒）
+Bake passes never wait for the graphics driver	区块烘焙通行不再等待图形驱动
+Bake translucent tiles	烘焙半透明地块
+Bake windows into chunk textures	将窗户烘焙到区块纹理
+Batch the far zombies' sprites	批量绘制远处僵尸精灵
+Batch the pool statistics of the workers	批量统计工作线程池
+Benchmark	基准测试
+Blood and flies	血迹与尸蝇
+Blood: draw new splats into finished textures	血迹：将新血迹绘入已完成的纹理
+Blood: draw new splats over grass too	血迹：新血迹也绘制在植被上方
+Blood: drop splats past a chunk's 1,000	血迹：移除超过区块 1000 个上限的血迹
+Blood: exact re-bake after new splats (s)	血迹：新血迹出现后精确重烘焙（秒）
+Blood: gather re-bakes for new splats on grass (ms)	血迹：合并草地新血迹的重烘焙（毫秒）
+Blood: how bakes draw the floor splats	血迹：地面血迹的烘焙方式
+Blood: how bakes draw the floor splats: Drawn by	血迹：地面血迹的烘焙方式 · 绘制方
+Blood: new splats under grass without a re-bake	血迹：草地下的新血迹无需重烘焙
+Bloody footprints and tyre tracks	血脚印与血车辙
+Bloody tracks: length of a trail (%)	血印：延伸距离（%）
+Bodies	身体
+Bone matrices copied in one go	一次性复制骨骼矩阵
+Bone worker: skin matrices of zombies	在骨骼线程预计算僵尸皮肤矩阵
+Bone worker: skin palettes for the shader	在骨骼线程预计算僵尸着色器调色板
+Bone worker: zombie shadow ellipses	在骨骼线程准备僵尸阴影椭圆
+Boot	启动
+Boot and load time	启动与加载时间
+Boot and loading	启动与加载
+Boot work runs one file at a time, and the loading screen waits for everything.	启动工作一次只处理一个文件，而加载画面会等待全部工作完成。
+Borderless never gets variable refresh, and frames reach the screen unevenly.	无边框窗口无法获得可变刷新率，帧也不均匀地到达屏幕。
+Borderless window counts as fullscreen (compositor VRR)	将无边框窗口视为全屏（合成器 VRR）
+Borderless window counts as fullscreen (compositor VRR): Where	将无边框窗口视为全屏（合成器 VRR） · 适用范围
+Breaking windows and glass doors	窗户和玻璃门破碎
+Breaking windows and glass doors throw their glass	窗户和玻璃门破碎时飞溅玻璃碎片
+Breaking windows and glass doors: pieces at once	窗户和玻璃门：同时显示的碎片上限
+Bright places keep their colour	保留高光色相
+Build shaders ahead of play	提前构建着色器
+Build tile definitions during boot	启动期间构建地块定义
+Built in	内置预设
+Burning characters share their light	让着火的角色共用光源
+Burning characters share their light is off: the value picked here is the one its switch turns on to.	“让着火的角色共用光源”已关闭。重新开启时会使用这里选定的值。
+Burning characters share their light: Sharing	让着火的角色共用光源 · 共享范围
+Busiest threads	最繁忙的线程
+CPU: game thread	CPU · 游戏线程
+CPU: other cores	CPU · 其他核心
+CPU: render thread	CPU · 渲染线程
+Cache animation clips	缓存动画片段
+Car glass	车辆玻璃
+Car glass: cabin light (%)	车辆玻璃：车厢亮度（%）
+Car glass: light on the people inside (%)	车辆玻璃：车内人员亮度（%）
+Car glass: people inside in real time	车窗玻璃：实时绘制车内乘员
+Car glass: raindrops (%)	车辆玻璃：雨滴（%）
+Car glass: reflection strength (%)	车辆玻璃：反射强度（%）
+Car glass: seats hide the people inside	车辆玻璃：座椅遮挡车内人员
+Car glass: sun and moon glint (%)	车辆玻璃：日光与月光高光（%）
+Car glass: the people inside	车辆玻璃：车内人员
+Car glass: the people inside: Drawn as	车辆玻璃：车内人员 · 显示方式
+Car smoothness	车辆平滑
+Carport roof hide/show settle time (frames)	车棚屋顶显示切换稳定时间（帧）
+Cars: zombies and hedges brake a car equally at any frame rate	车辆：统一不同帧率下僵尸和树篱的减速效果
+Character model	角色模型
+Character shadows and reflections: prepared on other cores	角色阴影与反射：在其他核心上预处理
+Cheap cleanup of expired noises	快速清理已过期的声音事件
+Cheap profiler thread check	快速检查性能分析线程
+Cheap state-machine lookups	快速状态机查询
+Cheap world sounds (alarms, helicopter, gunshots)	简化世界声音（警报、直升机、枪声）
+Cheap zombie relevance sort	快速排序僵尸相关性
+Cheaper checks	低成本检查
+Cheaper than (us a call)	单次耗时低于（微秒）
+Check 'everyone asleep' once per frame	每帧仅检查一次“所有人都睡着”
+Checking the DLSS files...	正在检查 DLSS 文件…
+Chunk arrival	区块到达速度
+Chunk composite	区块合成
+Chunk hand-off budget (queue divisor)	区块交接预算（队列除数）
+Chunk hand-off: its middle one step a frame	区块接入：分步处理中间阶段
+Chunk hand-off: its own random numbers	区块接入：使用独立随机数
+Chunk hand-off: split after the border recalc	区块接入：重算边界后分帧
+Chunk hand-off: the share's floor (us)	区块接入：最低预算（微秒）
+Chunk hand-off: time a frame as a share of the frame	区块接入：按帧耗时分配时间
+Chunk hand-off: time a frame as a share of the frame is off: the value picked here is the one its switch turns on to.	“区块接入：按帧耗时分配时间”已关闭。重新开启时会使用这里选定的值。
+Chunk hand-off: time a frame as a share of the frame: Share (%)	区块接入：按帧耗时分配时间 · 时间占比（%）
+Chunk joining in time slices	分时将区块接入世界
+Chunk joining in time slices: LoadChunk handlers one at a time	区块分时接入：逐个运行 LoadChunk 处理器
+Chunk joining in time slices: in the frame cap's spare time	区块分时接入：使用帧率上限的空闲时间
+Chunk joining in time slices: least time a frame (us)	区块分时接入：每帧最低时间（微秒）
+Chunk joining in time slices: nearest first	区块分时接入：优先最近区块
+Chunk joining: an overdue chunk joins in the next spare time	区块接入：超时区块使用下一帧剩余时间
+Chunk joining: border recalc without repeats	区块接入：边界重算时跳过重复计算
+Chunk joining: cost estimate	区块接入：成本估算方式
+Chunk joining: longest wait for spare time (frames)	区块接入：等待剩余时间的最长帧数
+Chunk joining: time a frame may spend on a backlog (us)	区块接入：每帧处理积压区块的预算（微秒）
+Chunk loading in parallel	并行加载区块
+Chunk pictures: drawn 16 at a time	每批合成 16 张区块图像
+Chunk pictures: skip their empty parts on screen	区块合成：跳过纹理中的空白区域
+Chunk pictures: skip their empty parts on screen is off: the value picked here is the one its switch turns on to.	“区块合成：跳过纹理中的空白区域”已关闭。重新开启时会使用这里选定的值。
+Chunk pictures: skip their empty parts on screen: Skip	区块合成：跳过纹理中的空白区域 · 跳过内容
+Chunk streaming	区块流式加载
+Chunk texture re-bakes per frame	每帧重烘焙的区块纹理数
+Chunk texture re-bakes: longest hold (frames)	最长重烘焙等待帧数
+Chunk textures baked per frame	每帧烘焙的区块纹理数
+Chunk textures made ahead of need	预先创建待用区块纹理
+Chunk worker threads	区块工作线程数
+Chunk worker threads while a world loads	世界加载时的区块工作线程数
+Chunks a pass	每轮区块数
+Chunks arrive faster than their pictures bake, and the car is drawn at its physics steps.	区块到达速度超过纹理烘焙速度，车辆则按物理步进绘制。
+Click-to-start as soon as a new game is loaded	新游戏加载完成后立即可点击开始
+Clock level	频率等级
+Cloud shadows	云阴影
+Cloud shadows: cloud size (%)	云阴影：云层大小（%）
+Cloud shadows: darkness (%)	云阴影：暗度（%）
+Cloud shadows: drift speed (%)	云阴影：漂移速度（%）
+Colour grading	色彩分级
+Colour grading: night vision shift (%)	色彩分级：夜视偏移（%）
+Colour grading: strength (%)	色彩分级：强度（%）
+Colour thresholds follow the framerate cap	跟随帧率上限
+Colour-coded values	按数值着色
+Colours	颜色
+Compare	对比
+Console log	控制台日志
+Containers: Lua event replay	数据容器：Lua 事件回放
+Containers: PZ Optimization's own maps	数据容器：PZ Optimization 内部映射表
+Containers: an object's place on its square	数据容器：物体在格内的位置
+Containers: animation blend entries	数据容器：动画混合条目
+Containers: animation event listeners	数据容器：动画事件监听器
+Containers: animation events seen	数据容器：动画事件发生检查
+Containers: animation keyframes	数据容器：动画关键帧
+Containers: animation state nodes	数据容器：动画状态节点
+Containers: animation state tags	数据容器：动画状态标签
+Containers: character component lookups	数据容器：角色组件查询
+Containers: character state parameters	数据容器：角色状态参数
+Containers: character stats	数据容器：角色状态数值
+Containers: character traits	数据容器：角色特质
+Containers: chunks shared between players	数据容器：玩家间共享的区块
+Containers: chunks with see-through objects	数据容器：含透明物体的区块
+Containers: cutaway data per floor	数据容器：各楼层的遮挡切割数据
+Containers: fences, translations and animals by name	数据容器：按名称查找围栏、译文和动物
+Containers: finished-sound sweep	数据容器：清理已播放完的声音
+Containers: fish splash counters	数据容器：鱼群水花计数
+Containers: hidden sub-models	数据容器：隐藏子模型
+Containers: item tags	数据容器：物品标签
+Containers: key bindings by name	数据容器：按名称查找按键绑定
+Containers: lamp list	数据容器：灯具列表
+Containers: lock-free remembered lookups	数据容器：无锁查询缓存
+Containers: matrix stacks	数据容器：矩阵栈
+Containers: moodles	数据容器：状态图标
+Containers: object pools in use	数据容器：对象池中的在用对象
+Containers: per-frame sorts	数据容器：逐帧排序
+Containers: per-sprite answers	数据容器：精灵属性缓存
+Containers: population object pools	数据容器：僵尸种群对象池
+Containers: ragdolls near closed doors	数据容器：关闭的门附近的布娃娃
+Containers: rooms and buildings by id	数据容器：按 ID 查找房间和建筑
+Containers: script modules	数据容器：脚本模块
+Containers: scripts and clothing by full name	数据容器：按全名查找脚本和服装
+Containers: scripts by name	数据容器：按名称查找脚本
+Containers: shader parameters	数据容器：着色器参数
+Containers: shader programs by id	数据容器：按 ID 查找着色器程序
+Containers: shader uniforms by name	数据容器：按名称查找着色器统一变量
+Containers: shaders by number	数据容器：按编号查找着色器
+Containers: shared bone maps	数据容器：共享骨骼映射
+Containers: shared textures by name	数据容器：按名称查找共享纹理
+Containers: single animation listener	数据容器：单个动画监听器
+Containers: sprite buffer commands	数据容器：精灵缓冲区指令
+Containers: stream buffer pools	数据容器：数据流缓冲池
+Containers: the world's object list	数据容器：世界对象列表
+Containers: tile property names	数据容器：图块属性名
+Containers: tile property values	数据容器：图块属性值
+Containers: timed-action queue size	数据容器：计时动作队列长度
+Containers: update scheduler buckets	数据容器：更新调度分组
+Containers: vehicle part Lua functions	数据容器：车辆部件的 Lua 函数
+Containers: who stands on a square	数据容器：格内角色检查
+Containers: zombie decision snapshots	数据容器：僵尸决策快照
+Containers: zombie reuse check	数据容器：僵尸复用检查
+Containers: zombie separation squares	数据容器：僵尸间距检查
+Containers: zombie voices	数据容器：僵尸语音
+Cores and power	核心与功耗
+Corpse flies: no re-bake when nothing moved	尸体苍蝇：无移动时不重复烘焙
+Corpses bleed for (seconds)	尸体流血时长（秒）
+Curtain depth nudge	窗帘深度微调（地块百分之一）
+Curtain depth nudge: Nudge (hundredths of a tile)	窗帘深度微调（地块百分之一） · 偏移量（百分之一格）
+Cutaway radius (chunks)	墙体剖切半径（区块）
+Cutaways	剖切
+Darkness and colour grading, foliage sway, relief, zombie outlines.	暗部与色彩分级、植被摇曳、浮雕纹理、僵尸轮廓。
+Darkness and grading	暗部与色彩分级
+Darkness floor (% of full light)	暗部亮度下限（占完整光照的百分比）
+Darkness floor (% of full light) is off: the value picked here is the one its switch turns on to.	“暗部亮度下限（占完整光照的百分比）”已关闭。重新开启时会使用这里选定的值。
+Darkness floor (% of full light): Floor	暗部亮度下限（占完整光照的百分比） · 最低亮度
+Darkness floor: also in basements	暗部亮度下限：地下室也生效
+Decode depth maps in parallel	并行解码深度图
+Decode textures during boot	启动期间解码纹理
+Decoded texture buffer (MB)	已解码纹理缓冲区（MB）
+Deferred work in the frame cap's spare time	在帧率上限的剩余时间延后处理工作
+Detail	详细程度
+Detail by distance	按距离调整细节
+Disk / caches	磁盘与缓存
+Distant zombies simulated less often (tiles)	降低远处僵尸的模拟频率（格）
+Distant zombies simulated less often: extra steps	额外降频层级数
+Downloads the two native files NVIDIA DLSS needs into the game's natives folder (the pzopt shim and NVIDIA's DLSS library; releases do not carry them) and checks each one's checksum. Linux or Windows with an NVIDIA RTX card; FSR 1.0 needs no files. Then pick "Upscaler": dlss and restart the game.	下载 NVIDIA DLSS 所需的两个本机文件（PZO 适配库和 NVIDIA DLSS 库），存入游戏的 natives 目录并逐一校验。发布包不附带这些文件。需使用 Linux 或 Windows 及 NVIDIA RTX 显卡。FSR 1.0 无需额外文件。完成后将超分辨率设为 DLSS 并重启游戏。
+Dragged corpses	拖动尸体
+Dragged corpses hang as ragdolls	拖动尸体时启用布娃娃物理
+Draw the 3D zombies in batches	批量绘制 3D 僵尸
+Draw the 3D zombies in batches: Order	批量绘制 3D 僵尸 · 顺序
+Draw the in-game cursor at the newest mouse position	以最新鼠标位置绘制游戏内光标
+Draw the overlay as one texture	将性能叠加层绘制为单张纹理
+Drawing on other cores	多核绘制
+Drawing the horde	尸群绘制
+Drawn as	显示方式
+Drawn by	绘制方
+Drawn zombies at a slower rate above a floor	在最低频率以上降低可见僵尸的更新频率
+Drawn zombies at a slower rate above a floor: lowest rate (Hz)	可见僵尸的最低更新频率（Hz）
+Driving	驾驶
+Driving camera placed after the car moved	车辆移动后再定位驾驶镜头
+Driving look-ahead in fractions of a pixel	驾驶前视距离使用亚像素平滑
+Dynamic resolution	动态分辨率
+Dynamic resolution: GPU budget (% of the frame time)	动态分辨率：GPU 预算（帧时间百分比）
+Dynamic resolution: controller	动态分辨率：控制方式
+Dynamic resolution: frame rate to hold	动态分辨率：目标帧率
+Dynamic resolution: highest render size (%)	动态分辨率：最高渲染尺寸（%）
+Dynamic resolution: lowest render size (%)	动态分辨率：最低渲染尺寸（%）
+Dynamic resolution: upscaler when the upscaler is off	动态分辨率：关闭超分辨率时的放大器
+ENHANCE	视听增强
+ENHANCEMENTS	视听增强
+Enhancements	视听增强
+Enhancements enabled	视听增强总开关
+Enter the world without click-to-start	加载完成后无需点击直接进入世界
+Entity updates: calm zombies only	实体更新：仅平静状态的僵尸
+Entity updates: overlap with the game thread	实体更新：与下一批次并行
+Entity updates: physics calls after the batch	实体更新：批次结束后调用物理引擎
+Entity updates: players and cars before the batch	物件更新：先更新玩家和车辆，再处理尸群
+Entity updates: sitting zombies too	物件更新：也并行更新坐下的僵尸
+Entity updates: sound ticks after the batch	实体更新：批次结束后处理声音更新
+Even frame delivery (present pacing)	均匀呈现帧（帧呈现节奏）
+Even frame delivery (present pacing): Timed by	均匀呈现帧（帧呈现节奏） · 计时依据
+Even frame delivery, variable refresh and input latency.	均匀帧输出、可变刷新率与输入延迟。
+Every enhancement on, but the experimental ones and remembered places.	开启全部画面增强，但跳过实验性项目和记忆区域着色。
+Every optimization on, the experimental ones too; enhancements at their defaults.	开启全部性能优化，包括实验性项目；视听增强恢复默认值。
+Every run on this PC with its score, the baseline, the results folder.	查看本机每次测试的分数、基准记录和结果目录。
+Every sound from where it is: measured ears on headphones, walls and openings, rooms that answer by their size.	戴耳机辨别声音方位，听出墙体遮挡、门窗传声和不同房间的混响。
+Every window redraws every frame, with or without a change.	每个窗口每帧都会重绘，无论内容是否变化。
+Every zombie's animation, decisions and drawing preparation run one after the other on the game thread, while the other cores idle. These run them on every core and skip checks that cannot change anything. The Louisville horde (about 2,000 zombies), same build with these off and on: 46 to 58 fps.	原版会在游戏线程上依次执行每个僵尸的动画、决策和绘制准备，其他核心处于空闲状态。优化后将工作分摊到所有核心，并跳过不会改变结果的检查。约 2000 只僵尸的 路易斯维尔 尸群场景中，同一版本关闭与开启优化约为 46 FPS 到 58 FPS。
+Falls from blows and shoves	近战击倒和推倒
+Falls from blows, shoves and shots, bodies that pile up and lose limbs, dragged corpses, steadier physics.	近战、推搡和枪击造成的倒地效果，尸体堆叠、肢体脱落、拖动尸体，以及更稳定的物理模拟。
+Far zoom	远景
+Far zoom: from zoom (x 100)	远景：起始缩放倍率（×100）
+Far zoom: most halvings	远景：最多缩减次数
+Far zoom: new picture sets a frame	远景：每帧新建纹理组数
+Far zoom: shrink the pictures already baked	远景：缩小已烘焙的纹理
+Far zoom: smaller chunk pictures	远景：缩小区块纹理
+Far zoom: texels lined up with the tiles	远景：让纹素与图块中心对齐
+Far zoom: tiles read at their full-size detail level	远景：按原尺寸的细节级别读取图块
+Far zoom: unused picture sets kept	远景：保留的空闲纹理组数
+Fast zombie-density noise	快速僵尸密度噪声
+Faster AI scratch lookups	更快的 AI 临时变量查询
+Faster conditions	条件判断加速
+Faster containers	数据容器加速
+Faster containers (all)	数据容器加速（全部）
+Faster launches and loads: from launch to the menu, and from Continue to the world.	缩短启动到主菜单，以及从继续游戏到进入世界的时间。
+Faster loops	循环加速
+Faster loops and conditions	循环和条件判断加速
+Faster loops: Rewrites	循环加速 · 改写范围
+Fewer allocations: PZ Optimization's own	减少分配：复用 PZ Optimization 的对象
+Fewer allocations: ingredient weights cached	减少分配：缓存食材重量
+Fewer allocations: loops instead of streams	减少分配：用普通循环替代流式处理
+Fewer allocations: no boxed numbers	减少分配：避免数字装箱
+Fewer allocations: no throwaway text	减少分配：避免临时字符串
+Fewer allocations: reused scratch objects	减少分配：复用临时对象
+File tasks in flight	同时处理的文件任务数
+File threads during boot	启动期间的文件线程数
+File threads in game	游戏内文件线程数
+Files and textures	文件与纹理
+Filter	过滤方式
+Find nearby cars from one map per frame	每帧用一张表查找附近车辆
+Fix a problem	解决问题
+Fixed simulation interval	固定模拟间隔
+Fixed simulation interval is off: the value picked here is the one its switch turns on to.	“固定模拟间隔”已关闭。重新开启时会使用这里选定的值。
+Fixed simulation interval: Interval	固定模拟间隔 · 模拟间隔
+Fixed simulation interval: exact step times	固定模拟间隔：使用精确步长
+Fixed simulation interval: smooth motion between steps	固定模拟间隔：平滑步间移动
+Fixed simulation interval: spread each step over the frames	固定模拟间隔：将每步计算分摊到多帧
+Fixed simulation interval: the game's frame lock follows the step rate	固定模拟间隔：模拟时按步频计算锁帧值
+Flat draw call for far zombies	远处僵尸使用单次平铺绘制调用
+Floor	最低亮度
+Floor decals stay per frame	地面贴花保持逐帧绘制
+Floor decals stay per frame: only while it rains	仅在有积水时逐帧绘制地面贴花
+Fog	雾
+Fog drawn in one pass (experimental)	单次绘制雾效（实验性）
+Fog pass: buffer size (% of screen)	雾效缓冲区大小（屏幕 %）
+Fog pass: square masks refresh (frames)	雾效方格遮罩刷新间隔（帧）
+Fold to stereo before the limiter on stereo devices	立体声设备：限幅前折叠为双声道
+Foliage sway	植被摇曳
+Foliage sway: quality	植被摇曳：质量
+Foliage sway: strength (%)	植被摇曳：强度（%）
+Frame limiter sleeps instead of spinning	帧率限制器等待时休眠而非忙等
+Frame pacing	帧节奏
+Frame queue at low caps: how fast the holding time falls (% of a frame per second)	低帧率上限：保持时间下降速度（每秒帧时长比例）
+Frame queue at low caps: safety margin (% of a frame)	低帧率上限：安全余量（帧时长比例）
+Frame queue at low caps: start from the shortest holding time (ms of steady frames)	低帧率上限：从最短保持时间开始学习（稳定帧毫秒数）
+Frame queue: count the GPU's drawing time	帧队列：计入 GPU 绘制时间
+Frame queue: every frame on the cap's beat (adds input delay)	帧队列：按帧率上限节奏呈现每帧（增加输入延迟）
+Frame queue: fixed holding time from (fps)	帧队列：从此帧率起使用固定保持时间
+Frame queue: longest holding time (% of a frame)	帧队列：最长保持时间（帧时长比例）
+Frame queue: shortest holding time (% of a frame)	帧队列：最短保持时间（帧时长比例）
+Frame queue: shortest holding time at low caps (% of a frame)	低帧率上限下的最短保持时间（帧时长比例）
+Frame rate governor	自动调节帧率
+Frame rate governor: target	自动调节帧率：目标帧率
+Frame statistics	帧统计
+Frame statistics: Detail	帧统计 · 详细程度
+Frame times, utilization, what the game thread does and what each mod costs, on screen.	在屏幕上查看帧耗时、资源占用、游戏线程活动和各模组的耗时。
+Frame-time graph	帧时间图表
+Frame-time graph redraws per second	每秒重绘帧时间图次数
+Frame-time graph: Frames shown	帧时间图表 · 显示帧数
+Frames allowed to queue for the GPU	GPU 队列最大帧数
+Frames between buildings-in-front scans	前方建筑扫描间隔（帧）
+Frames between light-switch power checks	灯具电力检查间隔（帧）
+Frames shown	显示帧数
+Free a world's lighting data when you quit to the menu	返回主菜单时释放世界光照数据
+Freezes with many mods or in big hordes	模组过多或大型尸群时卡死
+From launch to the menu, and from Continue to the world.	从启动到菜单，以及从继续游戏到进入世界。
+Functions listed	显示函数数
+Functions under each mod	各模组的高耗时函数
+Functions under each mod: Functions listed	各模组的高耗时函数 · 显示函数数
+G1 pause target	G1 暂停目标
+G1 tuned for steady frames	调校 G1 以保持稳定帧率
+Game profiler probes skipped while it is off	跳过未启用的游戏性能探针
+Game time on the display's refresh grid	游戏时间对齐显示器刷新网格
+Game-thread flame graph	游戏线程火焰图
+Game-thread flame graph is off: the value picked here is the one its switch turns on to.	“游戏线程火焰图”已关闭。重新开启时会使用这里选定的值。
+Game-thread flame graph rows	火焰图行数
+Game-thread flame graph: Placement	游戏线程火焰图 · 位置
+Game-thread stack samples per second	每秒游戏线程堆栈采样数
+Game-thread tree	游戏线程树
+Game-thread tree: Sub-phases	游戏线程树 · 子阶段
+Garbage collection in the frame cap's spare time	在帧率上限的剩余时间执行垃圾回收
+Garbage collector	垃圾回收器
+Get an offered update ready in the background	后台预取可用更新
+Glass tiles stay per frame	玻璃地块保持逐帧绘制
+Glints on frost, snow and wet asphalt	霜、积雪和湿润沥青上的闪光
+Glints: HDR highlights	闪光：HDR 高光（%）
+Glints: HDR highlights: Strength (%)	闪光：HDR 高光（%） · 强度（%）
+Glints: brightness (%)	闪光：亮度（%）
+Glints: how they are drawn	闪光：绘制方式
+Glints: worked out beside the game	闪光：在游戏线程之外计算
+Global light move that keeps the spread (%)	全局光照变化阈值（%）
+Go to section	转到分类
+God rays	丁达尔光束
+God rays: brightness (%)	丁达尔光束：亮度（%）
+God rays: door swing (ms)	光束：开门时光线变化时间（毫秒）
+God rays: dust glints	丁达尔光束：尘埃高光（%）
+God rays: dust glints: Strength (%)	丁达尔光束：尘埃高光（%） · 强度（%）
+God rays: dust in rooms (%)	丁达尔光束：室内尘埃（%）
+God rays: dust stirred by doors	光束：开门扬起的灰尘（%）
+God rays: dust stirred by doors: Strength (%)	光束：开门扬起的灰尘（%） · 强度（%）
+God rays: haze outdoors	丁达尔光束：室外雾气（%）
+God rays: haze outdoors: Strength (%)	丁达尔光束：室外雾气（%） · 强度（%）
+God rays: lamplight spilling out at night	光束：夜间灯光向外漫射
+God rays: light bounced off the sunlit floor	光束：阳光地面反弹光照（%）
+God rays: light bounced off the sunlit floor is off: the value picked here is the one its switch turns on to.	“光束：阳光地面反弹光照（%）”已关闭。重新开启时会使用这里选定的值。
+God rays: light bounced off the sunlit floor: Strength (%)	光束：阳光地面反弹光照（%） · 强度（%）
+God rays: open doors block the light	光束：打开的门遮挡光线
+God rays: people's shadows in the shafts	光束：人物在光束中的投影
+God rays: soft edges (%)	丁达尔光束：边缘柔和度（%）
+God rays: spill brightness (%)	光束：漫射亮度（%）
+God rays: sun under porch roofs	光束：门廊屋檐下的阳光
+God rays: sunlit patches (%)	丁达尔光束：日照光斑（%）
+God rays: torch and lamp glow (%)	丁达尔光束：手电与灯具光晕（%）
+God rays: torches, headlights and lamps	丁达尔光束：手电、车灯与灯具
+Graphics and sound the stock game does not have. Off by default; each card says what it costs.	为原版游戏增加画面和声音效果。默认关闭，每张卡片都会说明性能开销。
+Graphics driver	显卡驱动
+Graphics driver: compile shaders on all its threads	显卡驱动：并行编译着色器
+Graphics driver: keep linked shader programs on disk	显卡驱动：将链接后的着色器缓存到磁盘
+Graphics driver: skip its error checks	显卡驱动：跳过 OpenGL 错误检查
+Ground and grass	地面与草地
+Ground cover and glints	地表覆盖与闪光
+Ground cover by season	随季节变化的地面覆盖物
+Ground cover: amount (%)	地面覆盖物：数量（%）
+Ground cover: art	地面覆盖物：美术来源
+Ground cover: leaves in the wind	地面覆盖物：风吹落叶
+Ground cover: morning frost	地面覆盖物：清晨霜冻
+Ground cover: placement	地面覆盖物：分布方式
+Ground without the grid	消除地面网格感
+Ground without the tile grid	消除地面方格重复
+Ground without the tile grid, seasonal ground cover and glints, tracks that stay, grass with blades.	消除地面网格感，加入季节性地表覆盖、闪光、持久痕迹和逐根渲染的真实草地。
+Ground: grass grows over the dirt edge	地面：草覆盖泥土边缘
+Ground: large-scale colour drift	地面：大范围颜色变化（%）
+Ground: large-scale colour drift is off: the value picked here is the one its switch turns on to.	“地面：大范围颜色变化（%）”已关闭。重新开启时会使用这里选定的值。
+Ground: large-scale colour drift: Strength (%)	地面：大范围颜色变化（%） · 强度（%）
+HDR output	HDR 输出
+HDR output: always on	HDR 输出：始终启用
+HDR output: automatic	HDR 输出：自动启用
+HDR: bright pixels at night become highlights	HDR：夜间亮像素转为高光（%）
+HDR: bright pixels at night become highlights: Strength (%)	HDR：夜间亮像素转为高光（%） · 强度（%）
+HDR: brightest highlight (nits)	HDR：最亮高光（尼特）
+HDR: extra colour (%)	HDR：额外色彩（%）
+HDR: glow around bright light (%)	HDR：亮光周围的辉光（%）
+HDR: how bright light sources make things	HDR：光源亮度效果（%）
+HDR: how bright light sources make things: Strength (%)	HDR：光源亮度效果（%） · 强度（%）
+HDR: menu and HUD white (nits)	HDR：菜单与 HUD 白色（尼特）
+HDR: sparkle on water and puddles	HDR：水面与水洼闪光（%）
+HDR: sparkle on water and puddles: Strength (%)	HDR：水面与水洼闪光（%） · 强度（%）
+HDR: sunlight (%)	HDR：阳光（%）
+HDR: world brightness (% of the desktop's white)	HDR：世界亮度（桌面白点的 %）
+HELP	解决问题
+Heavy fog is drawn as about 190 screen-wide rows per level, and rain re-packs every particle and puddle every frame. These draw fog in one pass, rain as repeated tiles and keep the puddles on the GPU. 120 km/h drive in heavy fog: 220 to 389 fps; thunderstorm: 83 to 131 fps.	浓雾原版每层约绘制 190 条横跨屏幕的雾效行，雨水还会每帧重新整理粒子和水洼。优化后使用单次通行绘制雾效，以重复地块绘制雨水，并将水洼数据保留在 GPU 上。120 km/h 浓雾驾驶约从 220 FPS 提升到 389 FPS，雷暴约从 83 FPS 提升到 131 FPS。
+Horde first sight	尸群初次出现
+Horde first sight: 3D models given in a heavy frame (us)	尸群初现：高负载帧生成 3D 模型的预算（微秒）
+Horde first sight: 3D models given per frame (us)	尸群初现：每帧生成 3D 模型的预算（微秒）
+Horde first sight: 3D models only every Nth heavy frame	尸群初现：每隔多少个高负载帧生成一批 3D 模型
+Horde first sight: a frame after this much work is heavy (%)	尸群初现：判定下一帧为高负载帧的工作量（%）
+Horde first sight: a frame this late is heavy (us)	尸群初现：判为高负载帧的延迟阈值（微秒）
+Horde first sight: lighter work in heavy frames	尸群初现：高负载帧减少生成量
+Horde first sight: zombie creation in a heavy frame (us)	尸群初现：高负载帧创建僵尸的预算（微秒）
+How PZ Optimization meets other mods: Java mods that patch the same game code, windows mods draw in, mod Lua reached from helper threads.	处理与其他模组的兼容问题，包括修改同一段代码的 Java 模组、模组窗口及工作线程调用的 Lua 代码。
+How new releases reach you: the offer in the main menu, the download in the background, where it comes from.	设置主菜单更新提示、后台下载和更新来源。
+How often mods' per-frame Lua runs (OnTick, OnPlayerUpdate) and how their repeated errors are printed.	设置模组每帧 Lua 事件（OnTick、OnPlayerUpdate）的执行频率，以及重复错误的输出方式。
+How people look, players, zombies and everyone else: hair and beards of single strands that move.	调整玩家、僵尸等角色的外观，让头发和胡须呈现出会自然摆动的发丝。
+How strong (%)	强度（%）
+I play with other mods	我在使用其他模组
+Idle zombies keep their group moves when updated less often	降频时保留闲置僵尸的群体移动
+Ignore mods' requests for a full memory clean-up	忽略模组请求的完整内存清理
+Image quality	画面质量
+Index texture packs	索引纹理包
+Input feels laggy	输入感觉有延迟
+Input is read early and finished frames queue up for the GPU.	输入读取得太早，已完成的帧又排队等待 GPU。
+Input latency	输入延迟
+Interval	模拟间隔
+Item parameter switch	物品参数分派开关
+Items and corpses: skip squares outside the view	物品和尸体：跳过视野外的方格
+Java compiler: no speculative recompiles	Java 编译器：不进行推测性重新编译
+Java memory (heap size), cores and power, the audio mix.	Java 内存（堆大小）、处理器核心与功耗，以及音频混音。
+Java memory for the game (heap size)	游戏 Java 内存（堆大小）
+Java mods: switch off what they patch	Java 模组：关闭其修改的优化
+Java mods: switch off what they patch: Mode	Java 模组：关闭其修改的优化 · 模式
+Keep the occlusion grid when only lighting changed	仅光照变化时保留遮挡网格
+Keep the zombie action group	缓存僵尸动作组
+Keyboard read in the frame it was polled	使用最新键盘状态
+LOAD	加载优化
+LOADING	加载优化
+Laptop, Steam Deck or battery	笔记本、Steam Deck 或电池模式
+Last view detail	上次画面细节
+Leave out baked trees hidden behind trees	不烘焙被其他树木挡住的树
+Leave out baked trees hidden behind trees is off: the value picked here is the one its switch turns on to.	“不烘焙被其他树木挡住的树”已关闭。重新开启时会使用这里选定的值。
+Leave out baked trees hidden behind trees: Trees in front	不烘焙被其他树木挡住的树 · 前方树木数量
+Leave out tiny world items	不绘制过小的地面物品
+Leave out tiny world items is off: the value picked here is the one its switch turns on to.	“不绘制过小的地面物品”已关闭。重新开启时会使用这里选定的值。
+Leave out tiny world items: Smallest size (pixels)	不绘制过小的地面物品 · 最小尺寸（像素）
+Leave the pzopt Lua files out of the server file check	服务器文件检查中排除 PZOpt Lua 文件
+Less to draw	减少绘制量
+Level	复用级别
+Light fixtures stay per frame	灯具保持逐帧绘制
+Light from the torch itself	手电光源位置
+Light from the torch itself: beam direction	手电光源：光束方向
+Light from the torch itself: your body casts a shadow	手电光源：身体投下阴影
+Light refreshes, see-through walls and roofs, fog, rain and puddles.	光照刷新、墙体与屋顶剖切、雾、雨和水洼。
+Lighting	光照
+Lighting and shadows	光照与阴影
+Lighting reads on other cores	在其他 CPU 核心读取光照
+Lighting refreshes per frame (chunks)	每帧区块光照刷新数
+Lighting refreshes: flush the queue before a lighting pass	光照通行前清空待刷新光照
+Lighting thread sleeps between updates	光照线程在两次更新之间休眠
+Lighting, cutaways and weather	光照、剖切与天气
+Lighting-only re-bakes per frame	每帧仅光照重烘焙数
+Lighting-only re-bakes: longest hold (frames)	最长仅光照重烘焙等待帧数
+Lighting-only re-bakes: minimum ms between two	光照重烘焙最小间隔（毫秒）
+Lighting: far chunks re-sent a pass	光照：每轮重新提交的远处区块数
+Lighting: far chunks re-sent a pass is off: the value picked here is the one its switch turns on to.	“光照：每轮重新提交的远处区块数”已关闭。重新开启时会使用这里选定的值。
+Lighting: far chunks re-sent a pass: Chunks a pass	光照：每轮重新提交的远处区块数 · 每轮区块数
+Lighting: far chunks re-sent a pass: near square (chunks)	光照：立即重新提交的近区半径（区块）
+Lighting: the lamp check through a set	光照：用集合检查灯具
+Limbs	肢体
+Limiter ceiling	限幅器上限
+Limiter on the game's final mix	游戏最终混音启用限幅器
+Line/particle batch buffer (KB)	线条/粒子批处理缓冲区（KB）
+Linear script parser	线性脚本解析器
+Lines	日志内容
+Liquid blood	液态血液
+Liquid blood and rain	液态血液与雨水
+Liquid blood and rain: wind (%)	液态血液与雨水：风力影响（%）
+Liquid blood: amount (%)	液态血液：出血量（%）
+Liquid blood: drawn as	液态血液：飞溅渲染方式
+Liquid blood: dries in (seconds)	液态血液：干涸时间（秒）
+Liquid blood: drop size (mm)	液态血液：血滴大小（毫米）
+Liquid blood: how far it flies (%)	液态血液：飞溅距离（%）
+Liquid blood: motion	液态血液：运动算法
+Liquid blood: on surfaces	液态血液：表面流动方式
+Liquid blood: resolution (1 / n)	液态血液：渲染分辨率（1 / n）
+Liquid blood: stays in the world	液态血液：保留血迹
+Liquid blood: washed off by rain (%)	液态血液：雨水冲刷速度（%）
+Liquid rain	动态雨水
+Liquid rain is off: the value picked here is the one its switch turns on to.	“动态雨水”已关闭。重新开启时会使用这里选定的值。
+Liquid rain: Shows	动态雨水 · 雨水效果
+Liquid rain: droplets a splash	动态雨水：每次溅起的水滴数
+Liquid rain: drops at most	动态雨水：雨滴数量上限
+Liquid rivers, ponds and pools	动态河流、池塘与泳池
+Liquid water on the ground	动态地面积水
+Liquid water: streams along the streets	动态积水：街道排水
+Load the world from the centre outwards	从中心向外加载世界
+Load tile textures earlier in boot	在启动阶段更早加载地块纹理
+Loader thread algorithmic fixes	加载线程算法优化
+Loading	加载优化
+Loading screen	加载画面
+Log every presented frame	记录每个呈现帧
+Long boot and loading	启动和加载时间过长
+Look ahead (ms)	向前预测（毫秒）
+Look up animation keyframes only when used	仅在需要时查找动画关键帧
+Low fps in a big horde	尸群过大导致帧率低
+Low-end hardware	低配硬件
+Low-end hardware (4 cores or less)	低配硬件（4 核或更少）
+Low-end hardware + FSR 1.0 upscaling	低配硬件 + FSR 1.0 超分辨率
+Low-end hardware + best look at 60	低配硬件 + 60 帧最佳画质
+Low-latency boost: keep the GPU clocks up (NVIDIA)	低延迟增强：保持 GPU 高频（NVIDIA）
+Low-latency mode (Reflex-style pacing)	低延迟模式（类似 Reflex 的帧调度）
+Low-latency mode: cap just below the refresh	低延迟模式：限帧略低于刷新率
+Lua from helper threads runs on the game thread	辅助线程中的 Lua 转到游戏线程执行
+Lua: class lookups remembered	Lua：缓存类方法查找
+Lua: compact tables	Lua：紧凑表结构
+Lua: empty UI handlers not called	Lua：跳过空的界面处理函数
+Lua: faster text patterns	Lua：更快的文本模式匹配
+Lua: game functions called without reflection	Lua：调用游戏函数时不使用反射
+Lua: hot functions compiled to Java code	Lua：将热点函数编译为 Java 代码
+Lua: hot functions compiled to Java code: a failing one goes back to Lua	Lua：编译后的函数出错时退回解释执行
+Lua: shared text constants	Lua：共享文本常量
+Lua: text patterns without the shared pool	Lua：文本模式不使用共享对象池
+MODS & MP	模组与联机
+Map	地图
+Map object callbacks: only where one can run	地图对象回调：只检查可能运行的位置
+Map: explored-area texture built a row at a time	地图：逐行构建已探索区域纹理
+Map: explored-cell test reads the flags directly	地图：直接读取探索标记
+Map: street labels reused while the view stays	地图：视图不变时复用街道标签
+Map: street names laid out once per view	地图：每个视图只排版一次街道名称
+Memory (Java heap)	内存（Java 堆）
+Memory: animation keyframes shared	内存：共享动画关键帧数据
+Memory: one name per animation variable	内存：共享动画变量名称
+Menus and inventory are slow	菜单和物品栏运行缓慢
+Menus, inventory and map	菜单、物品栏与地图
+Method	方式
+Mipmap levels built after a bake	烘焙后生成的 Mipmap 层级数
+Mirror and window reflections	镜子与窗户反射
+Mirrors and windows	镜子与窗户
+Mirrors: glass prop reflection strength (%)	镜子：玻璃物件反射强度（%）
+Mirrors: glass, screens and steel reflect too	镜子：玻璃、屏幕和钢材也会反射
+Mirrors: how high you appear (%)	镜子：镜中垂直位置（%）
+Mirrors: people and cars in the reflection	镜子：反射中的人物与车辆
+Mirrors: steady walls by a room corner (ms)	镜子：房间转角墙面稳定时间（毫秒）
+Mirrors: the room behind the glass	镜子：玻璃后的房间
+Mirrors: wall mirrors reflect too	镜子：墙面镜也会反射
+Mirrors: where you appear along the glass (%)	镜子：镜中水平位置（%）
+Mirrors: window reflection strength (%)	镜子：窗户反射强度（%）
+Mirrors: windows reflect too	镜子：窗户也产生反射
+Mod Lua costs	模组 Lua 耗时
+Mod Lua costs: Mods listed	模组 Lua 耗时 · 显示模组数
+Mod Lua events	模组 Lua 事件
+Mod Lua flame graph	模组 Lua 火焰图
+Mod Lua samples per second	模组 Lua 每秒采样次数
+Mod Lua while chunks arrive	区块加载期间的模组 Lua
+Mod OnTick / OnPlayerUpdate rate	模组逐帧事件频率
+Mod OnTick / OnPlayerUpdate when the game is slow	游戏变慢时自适应降低模组逐帧事件频率
+Mod OnTick / OnPlayerUpdate when the game is slow is off: the value picked here is the one its switch turns on to.	“游戏变慢时自适应降低模组逐帧事件频率”已关闭。重新开启时会使用这里选定的值。
+Mod OnTick / OnPlayerUpdate when the game is slow: Method	游戏变慢时自适应降低模组逐帧事件频率 · 方式
+Mod errors repeated every frame	限制每帧重复的模组错误
+Mod events: empty handlers not called	模组事件：不调用空处理器
+Mod events: faster handler loop	模组事件：更快的处理器循环
+Mod key and mouse polls follow the rate too	模组键鼠轮询也遵循频率限制
+Mod scripts on every zombie	每只僵尸的模组脚本
+Mod scripts on zombies: batch event for mod authors	僵尸模组脚本：提供批量事件接口
+Mod scripts on zombies: cheap functions every frame	僵尸模组脚本：低开销函数逐帧运行（微秒）
+Mod scripts on zombies: cheap functions every frame is off: the value picked here is the one its switch turns on to.	“僵尸模组脚本：低开销函数逐帧运行（微秒）”已关闭。重新开启时会使用这里选定的值。
+Mod scripts on zombies: cheap functions every frame: Cheaper than (us a call)	僵尸模组脚本：低开销函数逐帧运行（微秒） · 单次耗时低于（微秒）
+Mod scripts on zombies: costly functions less often than cheap ones	僵尸模组脚本：高开销函数降低更多频率
+Mod scripts on zombies: every frame only near you	僵尸模组脚本：仅附近逐帧运行
+Mod scripts on zombies: fixed rate (without the near / far tiers)	僵尸模组脚本：固定频率（不使用远近层级）
+Mod scripts on zombies: functions that change zombies	僵尸模组脚本：会修改僵尸的函数
+Mod scripts on zombies: longest gap (ms)	僵尸模组脚本：最长调用间隔（毫秒）
+Mod scripts on zombies: near distance (squares)	僵尸模组脚本：附近距离（格）
+Mod scripts on zombies: no record when nothing is due	僵尸模组脚本：无函数到期时不记录
+Mod scripts on zombies: off-screen rate	僵尸模组脚本：屏幕外频率
+Mod scripts on zombies: on-screen rate	僵尸模组脚本：屏幕内频率
+Mod scripts on zombies: skip unchanged zombies (risky)	僵尸模组脚本：跳过未变化僵尸（有风险）
+Mod scripts on zombies: tell skipped time	僵尸模组脚本：补偿跳过的时间
+Mod scripts on zombies: time per frame (us)	僵尸模组脚本：每帧时间（微秒）
+Mod scripts: one collision event per pair a frame	模组脚本：每对对象每帧只触发一次碰撞事件
+Mod settings	模组设置
+Mode	模式
+Mods	模组
+Mods & multiplayer	模组与联机
+Mods listed	显示模组数
+Mods' square handlers: compare only what a handler reads	模组方格处理器：只比较处理器读取的内容
+Mods' square handlers: handler by handler	模组方格处理器：逐处理器批量执行
+Mods' square handlers: skip learned no-ops (risky)	模组方格处理器：跳过学习到的无操作调用（有风险）
+Mods' square handlers: skip the proven no-ops	模组方格处理器：跳过已证明无操作的调用
+Mods: max performance or max compatibility	模组：最高性能或最高兼容性
+Moon shadows	月亮阴影
+Moon shadows: strength (% of the sun's)	月亮阴影：强度（太阳强度的 %）
+More	更多
+Multi-tile furniture stays per frame	多格半透明家具保持逐帧绘制
+Multiplayer	多人游戏
+Multiplayer settings	多人游戏设置
+NVIDIA DLSS files	NVIDIA DLSS 文件
+New areas (first visit)	新区域（首次到访）
+New areas: biome noise ahead on a CPU thread	新区域：用 CPU 线程预计算生物群系噪声
+New areas: biome noise ahead on the GPU	新区域：用 GPU 预计算生物群系噪声
+New areas: biome noise once per block	新区域：每组只计算一次生物群系噪声
+New areas: faster simplex noise	新区域：加快单纯形噪声计算
+New areas: generate only the chunk asked for	新区域：只生成所需区块
+New areas: protected-area patterns compiled once	新区域：只编译一次保护区匹配规则
+No chunk pictures for empty levels	跳过空楼层的区块纹理
+No flashing car at night	消除夜间行车时的车身闪烁
+No loading screen	不显示加载画面
+No per-zombie Lua event when nothing listens	没有监听时跳过每只僵尸的 Lua 事件
+No per-zombie Lua event when nothing listens: on 42.23's update path too	在 42.23 的合并更新中跳过无人监听的僵尸 Lua 事件
+None yet: SAVE... beside the box saves the current settings.	暂无预设。点击旁边的“保存…”即可保存当前设置。
+Nudge (hundredths of a tile)	偏移量（百分之一格）
+OPTIMIZATIONS	性能优化
+OPTIMIZE	性能优化
+Occluded outlines: colour	被遮挡轮廓：颜色
+Occluded outlines: ignore grass and bushes	被遮挡轮廓：忽略草和灌木
+Occluded outlines: opacity (%)	被遮挡轮廓：不透明度（%）
+Occluded outlines: width (render pixels)	被遮挡轮廓：宽度（渲染像素）
+Off	关闭
+Off = every optimization in Boot and loading takes the stock game's code path from the next launch, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply. Worker thread counts other categories share, crash guards, mod compatibility and updates stay as set.	关闭此分类后，下次启动时将使用原版游戏逻辑，保留下方设置。重新开启后，下方设置再次生效。其他分类共用的工作线程数、崩溃防护、模组兼容和更新设置不受影响。
+Off = every optimization in Driving takes the stock game's code path from the next launch, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply. Worker thread counts other categories share, crash guards, mod compatibility and updates stay as set.	关闭此分类后，下次启动时将使用原版游戏逻辑，保留下方设置。重新开启后，下方设置再次生效。其他分类共用的工作线程数、崩溃防护、模组兼容和更新设置不受影响。
+Off = every optimization in Lighting, cutaways and weather takes the stock game's code path from the next launch, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply. Worker thread counts other categories share, crash guards, mod compatibility and updates stay as set.	关闭此分类后，下次启动时将使用原版游戏逻辑，保留下方设置。重新开启后，下方设置再次生效。其他分类共用的工作线程数、崩溃防护、模组兼容和更新设置不受影响。
+Off = every optimization in Menus, inventory and map takes the stock game's code path from the next launch, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply. Worker thread counts other categories share, crash guards, mod compatibility and updates stay as set.	关闭此分类后，下次启动时将使用原版游戏逻辑，保留下方设置。重新开启后，下方设置再次生效。其他分类共用的工作线程数、崩溃防护、模组兼容和更新设置不受影响。
+Off = every optimization in Smoothness and pacing takes the stock game's code path from the next launch, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply. Worker thread counts other categories share, crash guards, mod compatibility and updates stay as set.	关闭此分类后，下次启动时将使用原版游戏逻辑，保留下方设置。重新开启后，下方设置再次生效。其他分类共用的工作线程数、崩溃防护、模组兼容和更新设置不受影响。
+Off = every optimization in System, memory and sound takes the stock game's code path from the next launch, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply. Worker thread counts other categories share, crash guards, mod compatibility and updates stay as set.	关闭此分类后，下次启动时将使用原版游戏逻辑，保留下方设置。重新开启后，下方设置再次生效。其他分类共用的工作线程数、崩溃防护、模组兼容和更新设置不受影响。
+Off = every optimization in World drawing takes the stock game's code path from the next launch, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply. Worker thread counts other categories share, crash guards, mod compatibility and updates stay as set.	关闭此分类后，下次启动时将使用原版游戏逻辑，保留下方设置。重新开启后，下方设置再次生效。其他分类共用的工作线程数、崩溃防护、模组兼容和更新设置不受影响。
+Off = every optimization in Zombies and hordes takes the stock game's code path from the next launch, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply. Worker thread counts other categories share, crash guards, mod compatibility and updates stay as set.	关闭此分类后，下次启动时将使用原版游戏逻辑，保留下方设置。重新开启后，下方设置再次生效。其他分类共用的工作线程数、崩溃防护、模组兼容和更新设置不受影响。
+Off = everything in 3D sound is off, as in the stock game, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply, as long as the Enhancements master switch is on too. Applies at once; 3D sound switches on the next launch.	关闭此分类后，将恢复原版表现，保留下方设置。开启后还需打开视听增强总开关。除3D 空间音效需在下次启动时生效外，其他设置立即生效。
+Off = everything in Atmosphere and detail is off, as in the stock game, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply, as long as the Enhancements master switch is on too. Applies at once.	关闭此分类后，将恢复原版表现，保留下方设置。开启后还需打开视听增强总开关。更改立即生效。
+Off = everything in Character model is off, as in the stock game, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply, as long as the Enhancements master switch is on too. Applies at once; realistic hair switches on the next launch.	关闭此分类后，将恢复原版表现，保留下方设置。开启后还需打开视听增强总开关。除真实头发需在下次启动时生效外，其他设置立即生效。
+Off = everything in Ground and grass is off, as in the stock game, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply, as long as the Enhancements master switch is on too. Applies at once.	关闭此分类后，将恢复原版表现，保留下方设置。开启后还需打开视听增强总开关。更改立即生效。
+Off = everything in Image quality is off, as in the stock game, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply, as long as the Enhancements master switch is on too. Applies at once; HDR output switches on the next launch.	关闭此分类后，将恢复原版表现，保留下方设置。开启后还需打开视听增强总开关。除HDR 输出需在下次启动时生效外，其他设置立即生效。
+Off = everything in Lighting and shadows is off, as in the stock game, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply, as long as the Enhancements master switch is on too. Applies at once; per-pixel and voxel lighting switch on the next launch.	关闭此分类后，将恢复原版表现，保留下方设置。开启后还需打开视听增强总开关。除逐像素光照和体素光照需在下次启动时生效外，其他设置立即生效。
+Off = everything in Ragdolls and physics is off, as in the stock game, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply, as long as the Enhancements master switch is on too. Applies at once.	关闭此分类后，将恢复原版表现，保留下方设置。开启后还需打开视听增强总开关。更改立即生效。
+Off = everything in Reflections and glass is off, as in the stock game, whatever the settings below say (they are kept for when you switch it on again). On = the settings below apply, as long as the Enhancements master switch is on too. Applies at once; reflections, car glass and mirrors switch on the next launch.	关闭此分类后，将恢复原版表现，保留下方设置。开启后还需打开视听增强总开关。除反射、车窗玻璃和镜子需在下次启动时生效外，其他设置立即生效。
+Offer new releases in the main menu	在主菜单提示新版本
+On	开启
+On hybrid CPUs the game thread can end up on an efficient core; small GPUs spend frames at full resolution. These place the threads, hold the GPU clock steady, and render the world smaller when the GPU is the limit. The Low-end presets on the home page set them for you (4-core laptop, 120 km/h drive: 44 to 68 fps).	混合 CPU 上游戏线程可能落到能效核心；小型 GPU 还可能以完整分辨率渲染。优化后调整线程位置、保持 GPU 时钟稳定，并在 GPU 成为瓶颈时缩小世界渲染分辨率。主页的低端硬件预设会自动设置这些选项。
+On other cores	其他核心
+One budget: bakes per frame	统一预算：每帧烘焙数
+One budget: count the GPU's time too	统一预算：计入 GPU 耗时
+One budget: follow the frame time	统一预算：跟随帧时间调整
+One budget: occlusion only for the levels baked	统一预算：只遮蔽本帧已烘焙层级
+One model lock per character	每个角色使用独立模型锁
+One prioritized bake budget per frame	每帧统一优先级烘焙预算
+Optimizations	性能优化
+Optimizations enabled	性能优化总开关
+Order	顺序
+Outline the hidden parts of zombies you see	绘制可见僵尸的隐藏部分轮廓
+Overlap the zombie batches with the game thread	让僵尸批处理与游戏线程重叠执行
+Overlay	性能叠加层
+Overlay corner	性能叠加层角落位置
+Overlay refresh interval (ms)	性能叠加层刷新间隔（毫秒）
+Overlay text size	叠加层字号
+PROFILER	性能分析
+PZ Optimization lines in the console	控制台中的 PZ Optimization 日志
+PZ Optimization lines in the console: Lines	控制台中的 PZ Optimization 日志 · 日志内容
+PZ Optimization scans the Java mods of each launch and can switch off what they patch. Max performance keeps everything on and reports clashes; Max compatibility switches the affected settings off. The main menu's compatibility check lists what it found.	PZ Optimization 会在每次启动时扫描 Java 模组，并可关闭它们修改到的优化项。最高性能模式保持所有优化并报告冲突；最高兼容性模式会关闭受影响的设置。主菜单中的模组兼容性检查会列出扫描结果。
+Parse animation sets on a boot thread	在启动线程解析动画集
+Past results	历史结果
+Per-pixel light, the real sky's shadows, ambient occlusion and god rays.	逐像素光照、真实天空阴影、环境光遮蔽与丁达尔光束。
+Per-pixel lighting	逐像素光照
+Per-pixel lighting: how far light wraps around surfaces (%)	逐像素光照：光线绕过表面的程度（%）
+Per-pixel lighting: how torch shadow cells are drawn	逐像素光照：手电阴影单元绘制方式
+Per-pixel lighting: lamp and fire shapes	逐像素光照：灯具与火焰形状
+Per-pixel lighting: light map built on other cores	逐像素光照：在其他核心上构建光照贴图
+Per-pixel lighting: smooth between tiles	逐像素光照：地格间平滑过渡
+Per-pixel lighting: surfaces facing the light	逐像素光照：受光面的朝向
+Per-pixel lighting: torch glow at your feet	逐像素光照：脚下的手电光晕
+Per-pixel lighting: torch shadow edges	逐像素光照：手电阴影边缘
+Per-pixel lighting: torch shadow mesh piece size	逐像素光照：手电阴影网格分片大小
+Per-pixel lighting: torch shadow thickness only where needed	逐像素光照：按需计算手电阴影厚度
+Per-pixel lighting: torch shadows	逐像素光照：手电阴影
+Per-pixel lighting: torch test per chunk	逐像素光照：按区块检测手电照射
+Per-pixel lighting: torch, headlight, lamp and fire shapes	逐像素光照：手电、车灯、灯具与火焰形状
+Per-pixel lighting: wet glint strength (%)	逐像素光照：湿地反光强度（%）
+Per-pixel lighting: wet glints in the rain	逐像素光照：雨天湿地反光
+Per-pixel lighting: what casts torch shadows	逐像素光照：手电阴影投射源
+Performance overlay	性能叠加层
+Persistently mapped sprite buffers	持久映射精灵缓冲区
+Physics	物理
+Physics: steady ragdolls and cars	物理：减少布娃娃和车辆抖动
+Placement	位置
+Player sight: each zombie's checks on other cores	玩家视线：将每只僵尸的检查分配到其他核心
+Player sight: light read ahead on other cores	玩家视线：在其他核心预读光照
+Playing on a server.	连接服务器游玩时使用的设置。
+Point 1 time (x1)	控制点 1 时间（x1）
+Point 1 zoom (y1)	控制点 1 缩放（y1）
+Point 2 time (x2)	控制点 2 时间（x2）
+Point 2 zoom (y2)	控制点 2 缩放（y2）
+Power draw	显示功耗
+Precompile Lua on a pool	在线程池中预编译 Lua
+Prepare the far zombies' body sprites while you play	游戏进行时预热远处僵尸身体精灵
+Prepare the horde's drawing while the world loads	世界加载时预热尸群绘制
+Prepare the outline passes while the world loads	世界加载时预热轮廓通道
+Priority of the game's helper threads (Mac)	游戏辅助线程优先级（Mac）
+Profiler	性能分析
+Profiler enabled	性能分析总开关
+Puddle ripples	水洼涟漪
+Puddle ripples: car wakes	水洼涟漪：车辆尾流
+Puddle ripples: from car wheels	水洼涟漪：车辆车轮激起水波
+Puddle ripples: method	水洼涟漪：计算方式
+Puddle ripples: raindrop strength (%)	水洼涟漪：雨滴强度（%）
+Puddle ripples: raindrops	水洼涟漪：雨滴
+Puddle ripples: rings a second at most	水洼涟漪：每秒最多生成的波纹数
+Puddle ripples: strength (%)	水洼涟漪：强度（%）
+Puddles: cache packed vertices per chunk	缓存每个区块的水洼顶点
+Puddles: cache rebuild interval (frames)	水洼缓存重建间隔（帧）
+Puddles: early depth test in the shader	水洼着色器使用提前深度测试
+Puddles: keep batches on the GPU	将水洼批次保留在 GPU
+Push-apart for zombies: cheap pass	快速分开相互挤压的僵尸
+Push-apart for zombies: on other cores	在其他 CPU 核心计算僵尸分离
+Quality (steps)	质量（步数）
+RAM	内存
+Ragdolls and physics	布娃娃与物理
+Ragdolls from melee blows and shoves	近战击倒和推倒时启用布娃娃物理
+Ragdolls from the blow on: shoves and stumbles too	从命中时开始模拟推搡和踉跄
+Ragdolls on stairs	楼梯上的布娃娃物理
+Ragdolls with muscle tone	布娃娃：保留肌肉张力
+Ragdolls: bodies pile up	布娃娃：尸体堆叠
+Ragdolls: clear leftovers before quitting (game bug fix)	布娃娃：退出前清理残留（修复游戏问题）
+Ragdolls: force of a shove (%)	布娃娃：推搡力度（%）
+Ragdolls: force of a weapon blow (%)	布娃娃：近战武器打击力度（%）
+Ragdolls: force of the shot (%)	布娃娃：射击冲力（%）
+Ragdolls: how much a limb takes (%)	布娃娃：肢体承受冲击的阈值（%）
+Ragdolls: joints that fit the body	布娃娃：校正关节位置和活动范围
+Ragdolls: keep limbs out of walls and cars	布娃娃：防止四肢穿入墙体和车辆
+Ragdolls: limbs come off	布娃娃：肢体脱落
+Ragdolls: loot bodies as soon as they lie still	布娃娃：尸体静止后即可搜刮
+Ragdolls: none for corpses (game bug fix)	布娃娃：尸体不再生成（修复游戏问题）
+Ragdolls: pushed by the force of the shot	布娃娃：按射击动量施加冲力
+Rain and puddles	雨与水洼
+Rain and snow as repeated tiles	将雨雪绘制为重复地块
+Rain splashes without the game RNG	雨滴飞溅不使用游戏随机数
+Rain splashes: drawn as one batch	雨滴飞溅：合批绘制水花
+Rain splashes: skip those outside the view	雨滴飞溅：跳过视野外的水花
+Rain splashes: stop looking when it has not rained	雨滴飞溅：无雨时暂停查找水花
+Re-bake cutaway chunks only when a cutaway changed	仅在剖切状态改变时重烘焙区块
+Read more zombie rules on other cores	在其他 CPU 核心读取更多僵尸规则
+Read only the animation variables that need it	只读取需要的动画变量
+Read the newest input when a frame starts	在帧开始时锁定输入状态
+Realistic hair	真实头发
+Realistic hair: hair from other mods moves	真实头发：模组发型动态效果
+Realistic hair: hair moves	真实头发：动态发丝
+Realistic hair: up to this zoom (%)	真实头发：最大显示缩放比例（%）
+Recommended	推荐
+Recommended (every optimization on)	推荐（开启所有优化）
+Recording countdown (s)	录制倒计时（秒）
+Recording length	帧时间录制时长
+Reflections	反射
+Reflections and glass	反射与玻璃
+Reflections: follow the water	反射：随水流移动
+Reflections: in puddles	反射：水洼中显示倒影
+Reflections: strength (%)	反射：强度（%）
+Reflections: waves (%)	反射：波浪影响（%）
+Register models early	提前注册模型
+Relief	浮雕纹理
+Relief (parallax textures)	浮雕纹理（视差纹理）
+Relief: depth (%)	浮雕纹理：深度（%）
+Relief: grooves in torch shadow	浮雕纹理：手电阴影中的凹槽
+Relief: in sunlight and moonlight (%)	浮雕纹理：日光与月光强度（%）
+Remember bone lookups by name	按名称缓存骨骼查找结果
+Remember clothing and animation name lookups	记忆服装与动画名称查找
+Remember each character's body model	缓存每个角色的身体模型
+Remember spotted zombies in a set	用集合记录已发现的僵尸
+Remembered places	记忆区域
+Remembered places: light of remembered rooms (% of full light)	记忆区域：已探索房间亮度（完整光照的 %）
+Remembered places: strength (%)	记忆区域：强度（%）
+Render distance	渲染距离
+Render distance (chunk grid width)	渲染距离（区块网格宽度）
+Render distance follows the view upstairs	楼层视角时渲染距离跟随镜头
+Rendered grass	真实草地
+Rendered grass: blades per square side	真实草地：密度（每格单边草叶数）
+Rendered grass: full sway everywhere	真实草地：全屏自然摆幅
+Rendered grass: height (%)	真实草地：高度（%）
+Rendered grass: natural edges	真实草地：自然边缘
+Rendered grass: rolling waves everywhere	真实草地：全屏草浪
+Rendered grass: the painted grass's colours	真实草地：匹配原版颜色
+Rendered grass: trails, how long they stay (seconds)	真实草地：踩踏痕迹保留时间（秒）
+Rendered grass: trodden trails	真实草地：踩踏路径
+Rendered grass: tufts as blades	真实草地：逐根渲染草丛
+Rendered grass: wind everywhere	真实草地：全屏随风摇曳
+Replay cutaway masks	重放墙体剖切遮罩
+Report	报告
+Reserve the whole heap from the start	启动时预留全部堆内存
+Reuse ambient sound zone distances per square	复用每格的环境音区域距离
+Reuse model shaders	复用模型着色器
+Rewrites	改写范围
+Right-mouse hold before aiming	按住鼠标右键后进入瞄准的时间
+Row-based texture mipmaps	按行生成纹理 Mipmap
+SYSTEM	系统优化
+Sample frame times and utilization (needed for F9 / L3 + R3)	采样帧时间和利用率（F9 必需）
+Save the current settings as a preset: its name	将当前设置保存为预设，请输入名称
+Saved on this PC	本机保存的预设
+Scenes, passes, the stock comparison and the options of a run; Start is on this page.	在游戏内设置场景、轮次、原版对照和运行选项，并开始测试。
+Screen tears or judders	画面撕裂或抖动
+Screen-sized frame buffers	按屏幕尺寸创建帧缓冲区
+Seconds between hot saves	热存档间隔（秒）
+See-through objects: drawing order kept	透明物体：缓存绘制顺序
+See-through tiles recorded on other cores	在其他核心记录半透明图块
+Setup	测试设置
+Shadows and ambient occlusion: bake data on other cores	阴影与环境光遮蔽：在其他核心上准备烘焙数据
+Shadows from room ceiling lights	室内顶灯产生的阴影
+Shadows from street lamps, lamps and fires	路灯、灯具和火焰产生的阴影
+Shadows from torches and headlights	手电与车灯产生的阴影
+Shadows on characters and vehicles	角色与车辆阴影
+Shadows on characters: clouds	角色阴影：云层
+Shadows on characters: far zombies	角色阴影：远处僵尸
+Shadows on characters: from other characters and cars	角色阴影：受其他角色和车辆影响
+Shadows on characters: from the bodies next to them	角色阴影：邻近身体的遮蔽（%）
+Shadows on characters: from the bodies next to them: Strength (%)	角色阴影：邻近身体的遮蔽（%） · 强度（%）
+Shadows on characters: sunlit side (%)	角色阴影：向阳面亮度（%）
+Shadows on characters: their own shadow	角色阴影：自身投影
+Shadows on characters: torches and headlights	角色阴影：手电与车灯
+Share (%)	时间占比（%）
+Shared data, fewer allocations	共享数据与减少分配
+Sharing	共享范围
+Shots	枪击
+Show only the fps	仅显示 FPS
+Show the last view while loading	加载时显示上次画面
+Show the overlay from boot	启动时显示性能叠加层
+Shows	雨水效果
+Simulation rate	模拟频率
+Single-advance particle quads	粒子四边形单步写入
+Skip	跳过内容
+Skip cutaway walls that cannot cut	跳过无法触发剖切的墙体
+Skip far vehicles in the zombie line-of-sight test	在僵尸视线测试中跳过远处车辆
+Skip room-id consistency checks	跳过房间 ID 一致性检查
+Skip silent zombies' sound emitters	跳过静音僵尸的声音发射器
+Skip sound parameters for silent characters	跳过无声角色的音效参数
+Skip the empty per-character inventory walk	跳过空的角色物品栏遍历
+Skip the loading-screen fade	跳过加载画面淡出
+Skip the ragdoll question when nothing is a ragdoll	没有布娃娃时跳过相关检查
+Skip the spot roll for zombies that cannot see you	跳过看不见你时的僵尸发现判定
+Skip the weather mask while nothing is drawn	无天气效果时跳过天气遮罩
+Skip wall shadows hidden behind nearer walls	跳过被近墙遮挡的墙体阴影
+Slower zombies step apart as at full rate	降频时维持僵尸的正常分离速度
+Smallest size (pixels)	最小尺寸（像素）
+Smoother frames and faster loads. Nothing here changes how the game looks.	更平滑的帧率和更快的加载速度；此处不会改变游戏画面。
+Smoothness and pacing	流畅度与帧节奏
+Sound	声音
+Sound upkeep rate	声音维护频率
+Spare-time garbage collection under the frame queue	帧队列下使用剩余时间执行垃圾回收
+Spare-time garbage collection under the frame queue: When	帧队列下使用剩余时间执行垃圾回收 · 时机
+Spread the zombie thump probe (frames)	分散僵尸敲击检测（帧）
+Sprite buffers	精灵缓冲区
+Sprite buffers: one fence per frame	精灵缓冲区：每帧一个同步栅栏
+Sprite buffers: one shared index buffer	精灵缓冲区：共用索引缓冲区
+Sprite buffers: storage slots	精灵缓冲区：存储槽位数
+Sprite filtering	精灵滤镜
+Sprite filtering is off: the value picked here is the one its switch turns on to.	“精灵滤镜”已关闭。重新开启时会使用这里选定的值。
+Sprite filtering: Filter	精灵滤镜 · 过滤方式
+Sprite filtering: also the tiles drawn per frame	精灵滤镜：也用于每帧绘制的地块
+Sprite filtering: edge sharpness zoomed in (%)	精灵滤镜：放大时边缘锐度（%）
+Sprite filtering: zoomed out	精灵滤镜：缩小时
+Staged hot save	分阶段热存档
+Stand-ins for missing chunk pictures	用缓存图像填补缺失的区块纹理
+Stand-ins for missing chunks	缺失区块的替代图
+Stand-ins: beyond the loaded area	区块替代图：显示加载范围外的区域
+Stand-ins: copies made a frame	区块替代图：每帧生成数量
+Stand-ins: disk reads at once	区块替代图：并发读取数量
+Stand-ins: disk store size (MB)	区块替代图：磁盘空间上限（MB）
+Stand-ins: follow the time of day	区块替代图：根据时间调整亮度
+Stand-ins: kept in video memory	区块替代图：显存保留数量
+Stand-ins: kept on disk	区块替代图：保存到磁盘
+Stand-ins: read-backs for the disk a frame	区块替代图：每帧回读数量
+Stand-ins: size	区块替代图：尺寸
+Stand-ins: wait before writing (ms)	区块替代图：写入前等待时间（毫秒）
+Start a recording by itself	读档后自动录制
+Start a recording by itself is off: the value picked here is the one its switch turns on to.	“读档后自动录制”已关闭。重新开启时会使用这里选定的值。
+Start a recording by itself: After	读档后自动录制 · 读档后等待时间
+Start audio on a boot thread	在启动线程初始化音频
+Start each frame a measured time before the vblank	垂直同步：锁定刷新间隔
+Stock game	原版游戏
+Stock game (every optimization off)	原版游戏（关闭所有优化）
+Stock parses scripts, animations and textures on one thread at boot and shows a loading screen until the whole cell is ready. These do the boot work on several threads with caches, and enter the world from the centre outwards with the last view on screen meanwhile. Launch to menu 7.4 to 5.0 s, Continue to the world 6.5 to 4.0 s.	原版启动时在单个线程上解析脚本、动画和纹理，并一直显示加载画面直到整个区域准备完成。优化后使用多线程和缓存处理启动工作，同时从中心向外进入世界，并暂时显示上次视角。进入菜单约从 7.4 秒降至 5.0 秒，继续游戏进入世界约从 6.5 秒降至 4.0 秒。
+Stock reads the keyboard and mouse well before the frame they move is shown, and lets the driver queue frames. These read the newest input when a frame starts, keep the queue short and draw the cursor at the newest mouse position.	原版在画面显示前很早就读取键盘和鼠标输入，并允许驱动排队多个帧。优化后在帧开始时读取最新输入，缩短队列，并在绘制光标时使用最新鼠标位置。
+Stock redraws fog rows and every wet square each frame.	原版每帧重绘雾效行和所有潮湿地块。
+Stock runs the whole zombie simulation on the game thread.	原版会在游戏线程上运行完整的僵尸模拟。
+Storms, fog and rain are slow	暴雨、雾和雨天运行缓慢
+Strength (%)	强度（%）
+Strong light changes: amount that re-bakes at once (0-255)	立即重烘焙的光照变化（0-255）
+Strong light changes: budget per frame	每帧立即重烘焙的强光变化数
+Strong light changes: ease on slow frames	慢帧时降低强光重烘焙
+Stutter while driving	驾驶时卡顿
+Sub-phases	子阶段
+Sun shadows	太阳阴影
+Sun shadows: animals	太阳阴影：动物
+Sun shadows: characters	太阳阴影：角色
+Sun shadows: softness (%)	太阳阴影：柔和度（%）
+Sun shadows: strength (%)	太阳阴影：强度（%）
+Sun shadows: the game's round shadow under characters (fade, %)	太阳阴影：游戏原有角色圆形阴影淡出（%）
+Sun shadows: the true shape of characters, animals and vehicles	太阳阴影：使用角色、动物与车辆的真实形状
+Sun shadows: the true shape of trees	太阳阴影：使用树木的真实形状
+Sun shadows: update rate	太阳阴影：更新频率
+Sun shadows: vehicles	太阳阴影：车辆
+Sun, moon and clouds	太阳、月亮与云
+System	系统优化
+System specs read on their own thread	在独立线程读取系统配置
+System, memory and sound	系统、内存与声音
+Target (fps)	目标帧率（FPS）
+Texture compression: who compresses	纹理压缩：由谁压缩
+The Low-end hardware set above plus the Visuals that cost nothing on that laptop, measured one by one walking and driving at the locked 60, then together: sharp sprite filtering, colour grading, god rays, remembered places tinted, and mirrors and windows that reflect (town walk: 2.1 % of the screen's refreshes repeat a frame, 1.3 % without them).	在低配硬件预设基础上，开启测试中几乎不影响 60 帧稳定性的画面功能：锐利精灵过滤、色彩分级、上帝光、记忆区域着色及镜面反射。其他画面增强保持关闭；镜面功能下次启动生效。
+The Low-end hardware set above, plus the world rendered at 67 % of the screen per axis (44 % of the pixels) and scaled back up with AMD FidelityFX Super Resolution 1.0, which runs on any GPU; the interface, text and cursor stay at full resolution.	在低配硬件预设基础上，以屏幕宽高的 67% 渲染世界，再通过 AMD FSR 1.0 放大；界面、文字和光标仍保持原始分辨率。适合 CPU 和 GPU 都受限的设备，其余设置恢复当前版本默认值。
+The PC side: Java memory (heap size), cores and power, the audio mix.	电脑相关设置：Java 内存（堆大小）、处理器核心与功耗，以及音频混音。
+The car's stutter and rubber banding, and the world arriving at speed.	车辆卡顿与橡皮筋现象，以及高速移动时世界加载。
+The game runs out of Java memory and stops everything to clean it up.	Java 内存耗尽时，游戏会暂停所有工作以执行垃圾回收。
+The game ships with 3 GB of Java memory. In the Louisville horde (about 2,000 zombies) 3 GB ran 95 % full; with 132 Workshop mods 4 GB filled up and froze the game for 150-280 ms at a time, while 8 GB never did. Auto gives 4 GB, or 8 GB with 30 or more mods, never more than half your RAM; pick 6 or 8 GB yourself for a big mod list. Mods that call collectgarbage() froze the game for 120-140 ms per call; the second setting ignores those calls. Applies on the next launch.	游戏默认只有 3 GB Java 内存。在路易斯维尔尸群测试（约 2,000 只丧尸）中，3 GB 使用率达到 95%；启用 132 个创意工坊模组时，4 GB 会被占满，并导致每次 150–280 毫秒的卡顿，而 8 GB 未出现这种情况。“自动”会分配 4 GB；模组达到 30 个或更多时分配 8 GB，但不会超过物理内存的一半。大型模组列表也可手动选择 6 GB 或 8 GB。部分模组调用 collectgarbage() 时会造成每次 120–140 毫秒卡顿；第二项设置会忽略这些调用。下次启动生效。
+The game's threads land on slow cores and the GPU clock goes up and down.	游戏线程落在低速核心上，GPU 时钟也不断升降。
+The performance overlay (F9), its game-thread profiler and the console log.	性能叠加层（F9）、帧时间录制（F8）、游戏线程与模组分析及控制台日志。
+The zombie simulation spread over every core, cheaper checks, and faster containers, loops and conditions.	将僵尸模拟分配到各个核心，降低检查开销，加快数据容器访问、循环和条件判断。
+Threshold, capped: blue, at the cap (% of the cap)	蓝色：达到上限（上限的 %）
+Threshold, capped: green, at or above (% of the cap)	绿色：接近或达到上限（上限的 %）
+Threshold, capped: yellow, at or above (% of the cap)	黄色：接近或达到上限（上限的 %）
+Threshold, uncapped: blue, above (fps)	蓝色：高于此值（FPS，无上限）
+Threshold, uncapped: green, at or above (fps)	绿色：达到或高于此值（FPS，无上限）
+Threshold, uncapped: yellow, at or above (fps)	黄色：达到或高于此值（FPS，无上限）
+Tier colour 1: "at the cap"	达到帧率上限时的颜色
+Tier colour 2: "near the cap"	接近帧率上限时的颜色
+Tier colour 3: "well below"	明显低于帧率上限时的颜色
+Tier colour 4: "far below"	远低于帧率上限时的颜色
+Tile data parsed while the scripts load	加载脚本时并行解析图块数据
+Tile property lookups by id	按编号缓存地块属性查找
+Timed by	计时依据
+Touch the heap's memory at boot	启动时预触碰堆内存
+Tracks	持久痕迹
+Tracks that stay	持久地面痕迹
+Tracks: bodies	地面痕迹：尸体
+Tracks: depth	地面痕迹：深度
+Tracks: footprints	地面痕迹：脚印
+Tracks: footprints, how many (%)	地面痕迹：脚印密度（%）
+Tracks: from cars	地面痕迹：车辆
+Tracks: from cars, how strong (%)	地面痕迹：车辙强度（%）
+Tracks: how deep (%)	地面痕迹：压痕深度（%）
+Tracks: how long they stay (game days)	地面痕迹：保留时间（游戏天数）
+Tracks: how they are drawn	地面痕迹：绘制方式
+Tracks: keep them when you leave	地面痕迹：离开后保留
+Tracks: on dirt and mud	地面痕迹：泥土地
+Tracks: on dirt and mud: How strong (%)	地面痕迹：泥土地 · 强度（%）
+Tracks: on grass	地面痕迹：草地
+Tracks: on grass: How strong (%)	地面痕迹：草地 · 强度（%）
+Tracks: on gravel	地面痕迹：碎石地
+Tracks: on gravel: How strong (%)	地面痕迹：碎石地 · 强度（%）
+Tracks: on sand	地面痕迹：沙地
+Tracks: on sand: How strong (%)	地面痕迹：沙地 · 强度（%）
+Tracks: on snow	地面痕迹：雪地
+Tracks: on snow: How strong (%)	地面痕迹：雪地 · 强度（%）
+Tracks: redraws a second under a crowd	地面痕迹：人群下每秒重绘数
+Tracks: shade in the ruts	地面痕迹：凹槽阴影
+Tracks: shadows inside the ruts	地面痕迹：凹槽内部阴影
+Tracks: shadows inside the ruts: Quality (steps)	地面痕迹：凹槽内部阴影 · 质量（步数）
+Tracks: show at once	地面痕迹：立即显示
+Tracks: trodden grass	地面痕迹：被踩踏的草
+Tracks: water in the ruts	地面痕迹：车辙积水
+Tracks: water in the ruts: Drawn by	地面痕迹：车辙积水 · 绘制方
+Transfers: first save warmed up while loading	物品转移：加载时预热首次存档
+Translucent tiles stay per frame in fog	雾中逐帧绘制半透明地块
+Trees in front	前方树木数量
+Trees while driving	驾驶时的树木
+Trees: bake into chunk textures	将树烘焙到区块纹理
+Trees: bake only below this chunk rate (chunks/s)	树木烘焙最大区块速率（区块/秒）
+Trees: bake through the plain sprite path	逐棵烘焙树木
+Trees: crowns across textures, depth by height	树木绘制：完整树冠，按高度分层
+Trees: cutaway reach margin (pixels)	树木：剖切提前范围（像素）
+Trees: draw new ones into neighbour textures	将新树绘制到相邻纹理
+Trees: fewer re-bakes in the cutaway while driving	树木：驾驶时减少剖切重烘焙
+Trees: longest per-frame stay after the cutaway (ms)	树木：剖切结束后的最长逐帧绘制时间（毫秒）
+Trees: only trees reaching the cutaway leave the bake	树木：只有触及剖切范围的树木离开烘焙纹理
+Trees: see-through round your car while driving (Build 42.21)	树木：驾驶时车辆周围透视
+Turns the Optimizations master switch and every category switch of it on and puts every Optimizations setting back to the build's default on this machine.	开启性能优化总开关及全部分类开关，并将所有性能优化恢复为当前版本针对本机设定的默认值。不会更改画面和性能分析设置。需要重启的项目将在下次启动生效。
+Turns the Optimizations master switch off: the game runs its original code everywhere, as if the overrides were not installed.	关闭性能优化总开关，使游戏使用原版代码路径。各项设置会保留，重新开启后继续使用；性能分析器和性能叠加层不受影响。下次启动完全生效。
+Two runs side by side (the newest and the one before it on its scene unless a report picked them): frame time, fps, utilization, power, mods, setup.	并排对比两次测试的帧时间、帧率、利用率、功耗、模组和设置。默认对比同场景最近两次测试。
+Type	类型
+Type in the search box (L3 with a controller).	请在搜索框中输入关键词。
+Typed decision-rule variables	使用类型化决策规则变量
+UI: changes shown the frame they happen	界面：在变化发生的帧显示更新
+UI: dragged windows moved, not redrawn	界面：拖动窗口时移动保留画面
+UI: extra redraws only in the frame's spare time	界面：只在帧剩余时间重绘
+UI: inventory window shortcuts	用户界面：物品栏窗口快捷优化
+UI: movement drawn every frame	界面：每帧绘制移动效果
+UI: redraw only what changed, the moment you act	用户界面：仅重绘变化内容，并即时响应操作
+UI: reuse unchanged buttons and panels inside windows	用户界面：复用窗口内未变化的按钮和面板
+UI: reuse windows that mods draw in	用户界面：复用模组绘制的窗口
+UI: right-click menus without the freeze	界面：减少右键菜单卡顿
+UI: window updates spread over frames	用户界面：将窗口更新分散到各帧
+UPDATE	更新
+Update	更新
+Update from the Steam Workshop copy	从 Steam 创意工坊副本更新
+Update schedule computed on other cores	在其他核心上计算更新调度
+Update schedule: the whole sort on other cores	将完整更新排序放到其他核心
+Update settings	更新设置
+Updates	更新
+Upscaler	超分辨率方案
+Upscaler is off: the value picked here is the one its switch turns on to.	“超分辨率方案”已关闭。重新开启时会使用这里选定的值。
+Upscaler quality (render size)	超分辨率质量（渲染尺寸）
+Upscaler render scale of your own (%)	指定渲染比例（%）
+Upscaler, AMD FSR 1.0: sharpening (%)	FSR 1.0 锐化强度（%）
+Upscaler, NVIDIA DLSS: model preset	DLSS 模型预设
+Upscaler, NVIDIA DLSS: output finish	超分辨率，NVIDIA DLSS：输出处理
+Upscaler, NVIDIA DLSS: output size (%)	超分辨率，NVIDIA DLSS：输出尺寸（%）
+Upscaler, NVIDIA DLSS: sharpening	DLSS 锐化
+Upscaler, NVIDIA DLSS: water from the current frame	超分辨率，NVIDIA DLSS：使用当前帧的水面
+Upscaler, NVIDIA DLSS: water smoothing (%)	超分辨率，NVIDIA DLSS：水面平滑度（%）
+Upscaler, temporal: character and vehicle motion vectors	角色和车辆运动矢量（DLSS/XeSS）
+Upscaler: Type	超分辨率方案 · 类型
+Upscalers, dynamic resolution, sprite filtering and HDR output.	超分辨率、动态分辨率、精灵滤镜与 HDR 输出。
+Upscaling	超分辨率
+VRAM	显存
+Variable refresh	可变刷新率
+Variable refresh rate	可变刷新率
+Variable refresh rate: Mode	可变刷新率 · 模式
+Variable refresh: keep the frame rate inside the display's range	可变刷新率：将帧率保持在显示器范围内
+Vehicle physics steps per second	每秒车辆物理步数
+Vehicle physics: steps per frame	车辆物理：每帧步进方式
+Vehicles drawn between physics steps	车辆在物理步之间平滑绘制
+Vehicles drawn between physics steps: Method	车辆在物理步之间平滑绘制 · 方式
+Verdict line	性能判断行
+Verdict line: Detail	性能判断行 · 详细程度
+Video memory	显存
+Vision cone shape: computed on its own thread	视野锥体形状：在独立线程计算
+Vision-cone darkening only where there is shadow	仅暗化视野中有阴影的区域
+Vision-cone edge blur summed once per texel	视野锥边缘模糊按纹理像素汇总一次
+Vision-cone shadows drawn front to back	从近到远绘制视野阴影
+Voxel lighting (needs per-pixel lighting)	体素光照（需要逐像素光照）
+Voxel lighting: bounced light	体素光照：反弹光
+Voxel lighting: daylight indoors	体素光照：室内日光算法
+Voxel lighting: how far daylight reaches into rooms (%)	体素光照：日光进入室内的距离（%）
+Voxel lighting: least daylight deep inside rooms (%)	体素光照：房间深处最低日光（%）
+Voxel lighting: torch shadows	体素光照：手持光源投影
+Wait for room before reading input	读取输入前等待渲染线程空闲
+Wake the streamer on demand	按需唤醒流送线程
+Warm-start cache (Java AOT)	预热启动缓存（Java AOT）
+Warm-start cache: save it without lambda linking (makes it work)	预热缓存：不链接 lambda 调用并保存缓存
+Water and puddles	水面与水洼
+Water and puddles (reflections, ripples), mirrors and windows, car glass, breaking windows, wet blood.	水面与水洼的反射和涟漪、镜子与窗户、车窗玻璃、玻璃破碎、湿润血迹，以及会流动的血液和雨水。
+Weather effects buffer size (% of screen)	天气效果缓冲区尺寸（占屏幕的百分比）
+Wet and bloody vehicles	车身雨水与血迹
+Wet and dripping bodies	身体淋湿与滴水
+Wet blood	湿润血迹
+Wet blood: HDR glints (%)	湿润血迹：HDR 高光（%）
+Wet blood: reflection strength (%)	湿润血迹：反射强度（%）
+Wet blood: sheen (%)	湿润血迹：光泽（%）
+Wet blood: stays wet (game minutes)	湿润血迹：保持湿润时长（游戏分钟）
+What bakes	烘焙内容
+What the chunk pictures hold and how many are drawn in a frame.	区块纹理包含的内容，以及每帧绘制的数量。
+When	时机
+Where	适用范围
+Which cores the game's threads run on (hybrid CPUs)	游戏线程使用哪些 CPU 核心（大小核处理器）
+Which cores the game's threads run on (hybrid CPUs): Placement	游戏线程使用哪些 CPU 核心（大小核处理器） · 位置
+Wind sprite effects: sway the baked plants	风力精灵效果：让已烘焙植被随风摇曳
+Window focus from events, not asked every frame	通过窗口事件判断焦点
+Windows	窗口
+Windows that answer in the frame you click.	让窗口在点击的当帧响应。
+Worker batches: small ones on the game thread	在游戏线程处理小批量任务
+Worker batches: small ones on the game thread: always up to this many tasks	始终由游戏线程处理的任务数上限
+Worker batches: small ones on the game thread: early-started batches too	小批量任务也包括提前启动的批次
+Worker batches: small ones on the game thread: under (us)	小批量任务的耗时上限（微秒）
+Worker batches: timer slack of a short wait (ns)	工作线程短时等待的计时器容差（纳秒）
+Worker batches: wake each waiting step	工作线程完成单项任务时唤醒等待者
+Worker batches: wake the game thread the moment they end	批处理结束时立即唤醒游戏线程
+Worker batches: wake the workers two by two	成对唤醒工作线程
+Worker threads for the zombie batches	僵尸批处理工作线程数
+World drawing	世界绘制
+Wounds and corpses bleed	伤口与尸体持续流血
+Zombie animation bone math on other cores	在其他 CPU 核心计算僵尸动画骨骼
+Zombie animation decisions under the movement loop	在移动循环中处理僵尸动画决策
+Zombie animators on other cores	在其他 CPU 核心运行僵尸动画器
+Zombie batches: how the data reaches the GPU	僵尸批处理：数据上传 GPU 的方式
+Zombie batches: models and sprites in two groups	僵尸批处理：模型与精灵分成两组
+Zombie batches: one vertex setup per mesh layout	僵尸批处理：每种网格布局只设置一次顶点
+Zombie batches: palette compare in one step	僵尸批处理：一步完成调色板比较
+Zombie batches: textures bound 16 at a time	僵尸批处理：每次绑定 16 张纹理
+Zombie bone math alongside the rest of the frame	僵尸骨骼计算与本帧其他工作并行
+Zombie creation queue: longest wait (ms)	僵尸创建队列：最长等待时间（毫秒）
+Zombie creation queue: new zombies spread over frames	僵尸创建队列：将新僵尸分散到多帧
+Zombie creation queue: time a frame for zombies that waited too long (us)	僵尸创建队列：处理超时僵尸的每帧预算（微秒）
+Zombie creation queue: use the frame's spare time (us kept free)	僵尸创建队列：使用帧的剩余时间
+Zombie creation queue: zombies a heavy frame creates at least	僵尸创建队列：高负载帧至少创建的僵尸数
+Zombie crowding: each answer once per frame	僵尸推挤：每帧只计算一次邻居结果
+Zombie crowding: wall answers shared between cores	僵尸推挤：多核心共享墙体判断
+Zombie decision rules evaluated on other cores	在其他 CPU 核心计算僵尸决策规则
+Zombie decisions: reuse what did not change	僵尸决策：复用未变化的判断结果
+Zombie decisions: reuse what did not change is off: the value picked here is the one its switch turns on to.	“僵尸决策：复用未变化的判断结果”已关闭。重新开启时会使用这里选定的值。
+Zombie decisions: reuse what did not change: Level	僵尸决策：复用未变化的判断结果 · 复用级别
+Zombie detail follows the frame cap	僵尸细节跟随帧率上限
+Zombie detail: a fixed number of 3D zombies	僵尸细节：固定 3D 僵尸数量
+Zombie detail: clothing pictures per frame (count)	僵尸细节：每帧服装图数量上限
+Zombie detail: clothing pictures per frame (us)	僵尸细节：每帧服装图合成时间（微秒）
+Zombie detail: crossfade (ms)	僵尸细节：模型交叉淡入淡出时间（毫秒）
+Zombie detail: fewest 3D zombies	僵尸细节：最少 3D 僵尸数
+Zombie detail: fewest blending zombies	僵尸细节：最少动画混合僵尸数
+Zombie detail: flat zombies in the light	僵尸细节：为平面精灵应用光照
+Zombie detail: new zombies start as sprites	僵尸细节：新僵尸先以精灵显示
+Zombie detail: places a 3D zombie keeps its model	僵尸细节：3D 僵尸保留模型的名次范围
+Zombie detail: target while uncapped (fps)	僵尸细节：无帧率上限时的目标帧率（FPS）
+Zombie dice rolls: one random stream per core	僵尸随机判定：每个核心使用独立随机流
+Zombie draw data built on other cores	在其他 CPU 核心构建僵尸绘制数据
+Zombie draw data threads	僵尸绘制数据线程数
+Zombie hearing: fewer repeated lookups	僵尸听觉：减少重复查找
+Zombie movement loop skips finished zombies	僵尸移动循环跳过已完成的僵尸
+Zombie movement near cars on other cores	在其他核心处理车辆附近的僵尸移动
+Zombie movement on other cores	在其他核心上计算僵尸移动
+Zombie movement: eligibility checked on other cores	僵尸移动：在其他核心检查移动资格
+Zombie movement: skip square moves that change nothing	僵尸移动：跳过没有变化的方格移动
+Zombie outlines	僵尸轮廓
+Zombie rate changes without lost frames	切换僵尸更新频率时避免丢帧
+Zombie travel statistics once per frame	每帧汇总一次僵尸移动统计
+Zombie turning checks on other cores	在其他 CPU 核心检查僵尸转向
+Zombie update ladder	分级调整僵尸更新频率
+Zombie update ladder: most steps down	僵尸分级更新：最大降档数
+Zombie update ladder: near ring (tiles)	僵尸分级更新：近距离范围（格）
+Zombie update ladder: target when uncapped	僵尸分级更新：未锁帧时的目标帧率
+Zombie update ladder: target when uncapped is off: the value picked here is the one its switch turns on to.	“僵尸分级更新：未锁帧时的目标帧率”已关闭。重新开启时会使用这里选定的值。
+Zombie update ladder: target when uncapped: Target (fps)	僵尸分级更新：未锁帧时的目标帧率 · 目标帧率（FPS）
+Zombie updates on other cores	在其他核心上更新僵尸
+Zombie updates on other cores: burning zombies on the game thread	让游戏线程处理着火的僵尸
+Zombies and hordes	僵尸与尸群
+Zombies hidden by buildings: not drawn	不绘制被建筑完全遮挡的僵尸
+Zombies hidden by buildings: safety margin	建筑遮挡：安全边距
+Zombies hidden by buildings: textures checked a frame	建筑遮挡：每帧检查的纹理数
+Zombies off screen update less often	降低屏幕外僵尸的更新频率
+Zombies off screen update less often: how often	屏幕外僵尸的更新间隔
+Zombies out of sight update less often	降低视线外僵尸的更新频率
+Zombies out of sight update less often: how often	视线外僵尸的更新间隔
+Zombies out of sight: left out of the draw loop	视线外僵尸：跳过绘制循环
+Zombies out of sight: no bone math	视线外僵尸：跳过骨骼计算
+Zombies: fast wall / window / door test when they push apart	僵尸：推挤分离时快速检测墙、窗与门
+Zoom	缩放
+Zoom: keep chunk textures across changes	缩放时保留区块纹理
+Zoom: kept and new textures baked per frame	缩放变化每帧烘焙区块数
+Zoom: kept texture shown while the new one bakes	缩放烘焙时显示保留纹理
+Zoom: motion time (ms)	缩放动画时长（毫秒）
+Zoom: motion timing curve	缩放动画曲线
+Zoom: slow-frame limit for the bakes (ms)	缩放烘焙帧时长限制（毫秒）
+Zoomed in: camera in screen pixels	放大时：镜头按屏幕像素移动
+high	高
+idle	空闲
+low	低
+lowest	最低
+macOS (OpenGL 4.1): GPU timer queries	macOS（OpenGL 4.1）：GPU 时间查询
+macOS: OpenGL 4.1 (needed by the Enhancements)	macOS：OpenGL 4.1（增强效果所需）
+macOS: present through Metal (ProMotion timing)	macOS：通过 Metal 呈现（ProMotion 时序）
+max	最高
+mid	中
+new in this version	本版新增
+pixelLight|Per-pixel lighting	启用逐像素光照
+ultra	很高
+Every setting at its default.	所有设置均为默认值。
+every setting at its default.	所有设置均为默认值。
+No name given: nothing was saved.	未输入名称，未保存任何内容。
+The preset could not be written to Zomboid/Lua/pzopt-presets.ini: nothing was saved.	无法写入 Zomboid/Lua/pzopt-presets.ini，未保存预设。
+Stock game: Optimizations switched off: the next launch is the stock game's code.	已关闭性能优化，下次启动将使用原版游戏逻辑。
+Stock game: Optimizations already off.	性能优化已关闭。
+Every setting is at the build's default: the text says so.	全部设置均为当前版本默认值。
+No settings found in the text: nothing was changed. Paste the text Export settings copied (key=value lines, e.g. treesInChunkTexture=false).	未找到设置，原配置保持不变。请粘贴导出的文本，每行使用“键=值”格式。
+; Display options: UI 30 fps, frame limit 60, lighting 10/s, texture compression on (next launch), vsync on.	。界面每秒 30 帧，帧率上限 60，光照每秒更新 10 次，开启垂直同步。纹理压缩将在下次启动时开启。
+: every optimization at the build's default.	，所有性能优化均已恢复当前版本的默认值。
+.	。

@@ -127,6 +127,25 @@ fun main(args: Array<String>) {
     m.use(null); page("vis")
     check("back in the main game: its settings, its presets", menu.presetName != "Stock game" && menu.presets.none { it.label == "Only here" })
 
+    // A separate worker, reading the same menu in Chinese. Search must still return the original setting.
+    Language.select("zh-CN")
+    val cn = model(dry = true)
+    try {
+        cn.menu.open("vis"); settle(cn)
+        val translated = cn.menu.page!!.rows.firstOrNull { it.kind == "setting" && it.key != null && it.label.any { c -> c.code in 0x3400..0x9fff } }
+        check("an installed setting has a Chinese label", translated != null)
+        if (translated != null) {
+            for (term in listOf(translated.label, translated.key!!)) {
+                cn.menu.open("search", term); settle(cn)
+                check("lookup by $term keeps the original key", cn.menu.page!!.rows.any { it.key == translated.key })
+            }
+        }
+        check("looking it up leaves the settings alone", read(options) == mine)
+    } finally {
+        cn.menu.close()
+        Language.select("en")
+    }
+
     // --- what must not happen
     val before = read(options)
     m.testGames = listOf("/x/ProjectZomboid64")
@@ -147,6 +166,9 @@ fun main(args: Array<String>) {
 
     // --- the process
     fun hosts() = ProcessHandle.current().descendants().filter { it.isAlive }.count()
+    // close() queues the shutdown on each menu worker.
+    val until = System.currentTimeMillis() + 5000
+    while ((dry.menu.busy || cn.menu.busy) && System.currentTimeMillis() < until) Thread.sleep(10)
     check("one process reads the menu", hosts() == 1L)
     menu.tick(false); Thread.sleep(3200); menu.tick(false); Thread.sleep(1500)
     check("it ends when the page is left", hosts() == 0L)

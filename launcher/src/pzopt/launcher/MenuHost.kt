@@ -57,6 +57,7 @@ object MenuHost {
                     else -> lua.call(f[0], f.drop(1).map { it.toDoubleOrNull()?.takeIf { _ -> f[0] in NUMBERED && it === f[1] } ?: it })?.let { out["result"] = it }
                 }
                 lua.taken()
+                if (Language.chinese) MenuText.translate(f[0], out)
             } catch (t: Throwable) {
                 out["error"] = why(t)
             }
@@ -121,9 +122,14 @@ object MenuHost {
             val platform = J2SEPlatform()
             env = platform.newEnvironment()          // reads stdlib.lua of the working folder: the game's
             thread = KahluaThread(quiet, platform, env)
+            val search = if (Language.chinese) MenuSearch(platform) else null
             env.rawset("host", JavaFunction { f: LuaCallFrame, n: Int ->
                 fun arg(i: Int) = if (i < n) f.get(i) else null
-                f.push(host(arg(0) as String, arg(1), arg(2)))
+                f.push(when (val op = arg(0) as String) {
+                    "query" -> search?.query(arg(1) as String)
+                    "matches" -> search?.matches(arg(1) as KahluaTable, arg(2) as? KahluaTable)
+                    else -> host(op, arg(1), arg(2))
+                })
                 1
             })
             load(MenuHost::class.java.getResourceAsStream("/menu.lua")!!.use { it.reader().readText() }, "menu.lua")

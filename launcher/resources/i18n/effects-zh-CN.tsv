@@ -1,0 +1,759 @@
+1,419 Lua files compile on up to 14 threads during boot.	启动时使用最多 14 个线程编译 1,419 个 Lua 文件。
+10 microseconds less render-thread time a frame in the horde fight (flip laptop).	测试笔记本在尸群战斗中，渲染线程每帧耗时减少 10 微秒。
+11 microseconds less game-thread time a frame in the horde fight (flip laptop).	测试笔记本在尸群战斗中，游戏线程每帧耗时减少 11 微秒。
+11 microseconds less game-thread time a frame on the town drive, 7 in the horde fight (flip laptop).	测试笔记本上，游戏线程在城镇驾驶时每帧节省 11 微秒，在尸群战斗中节省 7 微秒。
+116.5 MB less Java memory in use.	Java 内存占用减少 116.5 MB。
+15 to 60 redraws a second into the panel texture replace the ~480 bar sprites the game thread queues every frame at 0 (the default); a lower rate is cheaper and the bars move in steps.	默认值 0 会让游戏线程每帧提交约 480 个柱条精灵。设为每秒 15–60 次后，图表会按指定频率重绘到面板纹理上。频率越低，开销越小，柱条移动的跳跃感也越明显。
+2 microseconds less render-thread time a frame in the horde fight (flip laptop).	测试笔记本在尸群战斗中，渲染线程每帧耗时减少 2 微秒。
+2.2 to 2.8 GB less video memory at the widest zoom.	镜头拉到最远时，显存占用减少 2.2～2.8 GB。
+25-35 fewer chunk pictures held on each of the desktop's routes, about 130 MB.	台式机各测试路线少保留 25～35 张区块纹理，节省约 130 MB 显存。
+28 microseconds less game-thread time a frame on the spinning route, 20 in the horde fight (flip laptop).	测试笔记本上，游戏线程在旋转视角路线中每帧节省 28 微秒，在尸群战斗中节省 20 微秒。
+4 microseconds less work a frame on the worker threads in the horde fight (flip laptop).	测试笔记本在尸群战斗中，工作线程每帧耗时减少 4 微秒。
+5 microseconds less work a frame on the worker threads in the horde fight (flip laptop).	测试笔记本在尸群战斗中，工作线程每帧耗时减少 5 微秒。
+7-12 us less GPU time a frame building the torch's shadow map on the desktop at 5K.	5K 测试中，生成手电阴影贴图的 GPU 耗时每帧减少 7 至 12 微秒。
+8 microseconds less game-thread time a frame in the horde fight (flip laptop).	测试笔记本在尸群战斗中，游戏线程每帧耗时减少 8 微秒。
+9 to 11 microseconds less game-thread time a frame in the storm and on the spinning route, 6 in the horde fight (flip laptop).	测试笔记本上，游戏线程在暴风雨和旋转视角路线中每帧节省 9 至 11 微秒，在尸群战斗中节省 6 微秒。
+9 to 17 microseconds less work a frame on the other threads on the town drive and the spinning route (flip laptop).	测试笔记本在城镇驾驶和旋转视角路线中，其他线程每帧耗时减少 9 至 17 微秒。
+A 2048 x 2048 depth atlas for the casters' shapes, the far-field height map and the sun term kept beside each chunk picture's shading.	需保存一张 2048×2048 的投影物深度图集、一张远景高度图，以及各区块遮蔽图旁的日照分量。
+A 2048 x 2048 depth map (16 MB) and an 8 MB list of the cells it draws.	一张 2048×2048 的深度贴图占用 16 MB，另需 8 MB 保存参与绘制的格子列表。
+A GPU timestamp query per frame, read back a few frames later, puts the GPU's drawing time into the holding time.	每帧查询一次 GPU 时间戳，几帧后再读取结果，将 GPU 绘制耗时计入等待时间。
+A background thread reads the running Lua stack 1,000 times a second while the overlay is shown: about 1 to 2 % of one core.	叠加层显示时，后台线程每秒读取 1,000 次 Lua 调用栈，约占一个 CPU 核心的 1％ 至 2％。
+A backlog no longer lands in one frame: such frames took over 4 ms of the game thread, now about 1.5 ms. Lower spreads it further, higher clears the queue sooner.	将积压任务分散到多帧后，游戏线程单帧用于接入区块的时间从超过 4 毫秒降至约 1.5 毫秒。预算越低，工作越分散。预算越高，队列清空越快。
+A bake no longer walks nine chunks' splat queues: blood per bake 122-131 to 35 us, its game-thread time 21 to 8.7 ms a second in a fight on the desktop (cpu mode: 66 us, 13.6 ms).	烘焙时不再遍历九个区块的血迹队列：每次烘焙处理血迹的时间由 122–131 微秒降至 35 微秒。台式机战斗测试中，血迹占用的游戏线程时间由每秒 21 毫秒降至 8.7 毫秒（CPU 模式为 66 微秒、13.6 毫秒）。
+A body that lost a limb is two more small model draws, four while the limb flies; afterwards the limb is one picture, like a corpse.	每个缺失肢体的身体会多出 2 次小型模型绘制，肢体飞行期间为 4 次。落地后，脱落的肢体像尸体一样用一张图片绘制。
+A burst of new zombies or new 3D models spent 8-20 ms a second of game thread in these lookups; a remembered name is one hash probe.	大量新增僵尸或 3D 模型时，这些查询每秒会占用游戏线程 8–20 毫秒。缓存名称后，每次只需查一次哈希表。
+A cache of about 127 MB is written at the end of the recording launch.	用于记录启动过程的那次运行结束时，会写入约 127 MB 的缓存。
+A chunk arriving next to baked ones no longer re-bakes their textures, so each arrival while driving costs less.	新区块载入时，已烘焙的相邻区块无需重新生成纹理，降低了行驶时载入每个区块的开销。
+A chunk joins within 6 frames instead of waiting up to 600 for spare time. Lower joins sooner, more often in a busy frame.	区块可在 6 帧内接入，此前可能要等 600 帧才有空闲时间。上限越低，区块接入越早，也越可能在繁忙帧中执行。
+A chunk may wait a few frames for spare time before it appears (at most "Chunk joining: longest wait", 6 frames by default).	区块可能要等待几帧，等到有空闲时间才显示。等待上限由区块接入的最长等待帧数控制，默认为 6 帧。
+A chunk no longer waits for the next 140 ms check: median chunk latency 166 to 20 ms on its own on the car-speed route, 8x.	区块无需等待下一次间隔为 140 毫秒的检查。单独启用此项，驾驶测试的区块延迟中位数就从 166 降至 20 毫秒，提速约 8 倍。
+A chunk redraw no longer gathers its neighbourhood's grass, tree, wall and roof masks itself; with the vision cone on its own thread, the laptop's tile drawing -0.41 ms a frame on a drive.	重绘区块时无需再自行收集附近的草木、墙壁和屋顶遮罩。配合独立线程计算视野锥，笔记本驾驶测试中每帧可节省 0.41 毫秒的图块绘制时间。
+A chunk's last slice no longer carries every LoadChunk handler at once.	区块接入的最后一个时间片无需再一次执行全部 LoadChunk 处理函数。
+A dragged window's kept picture is shifted to its new place instead of its Lua running every frame of the drag.	拖动窗口时，直接把缓存画面移至新位置，省去拖动期间每帧运行窗口 Lua 代码的开销。
+A fall on stairs is a ragdoll instead of an animation: its body is simulated until it lies still, a few microseconds a physics step; nothing while nobody falls there.	楼梯上的倒地改由布娃娃物理模拟，直至身体静止，每个物理步耗时几微秒。没有僵尸在楼梯上倒地时无开销。
+A few kB for each square metre with blood, in the save's folder.	每平方米带血迹的区域会在存档文件夹中占用几 KB 空间。
+A flash would otherwise count as a strong change on every exterior square and re-bake everything in one frame; lower spreads more such events, higher lets more land at once.	闪电可能使每个室外格子都被判为强光变化，导致所有纹理在同一帧重新烘焙。阈值越低，越多此类事件会分帧处理。阈值越高，同一帧处理的任务越多。
+A fresh chunk texture costs the render thread about 1 ms of GL allocation; made ahead, a burst of arrivals no longer pays it in one frame (210 of 210 on the Rosewood drive).	新建区块纹理约需 1 毫秒渲染线程时间用于 OpenGL 分配；提前创建后，大量区块同时到达时不再把这些开销集中在同一帧（罗斯伍德 驾驶测试 210/210 次均提前完成）。
+A head close up has about 2,500 triangles of hair instead of 130, farther out about 800.	每个头部的头发在近景约有 2,500 个三角形，远景约有 800 个，原版约有 130 个。
+A hidden inventory skips its 70-100 us button re-arrange ten times a second and the item list one pass: the HUD's element updates ~30 to ~20 us a frame.	隐藏物品栏时，跳过每秒 10 次、每次耗时 70–100 微秒的按钮重排，并少遍历一遍物品列表。HUD 元素更新从每帧约 30 降至约 20 微秒。
+A higher rate runs the off-screen zombies' mod functions more often.	频率越高，屏幕外僵尸的模组函数执行得越频繁。
+A higher rate runs the on-screen zombies' mod functions more often.	频率越高，屏幕内僵尸的模组函数执行得越频繁。
+A kept tree skips the re-bakes of its chunk and its neighbours; only its fade is stepped each frame, a few sums per tree.	保留在烘焙纹理中的树会跳过本区块及相邻区块的重新烘焙；每帧只需更新淡出进度，每棵树仅进行少量计算。
+A larger near distance runs more zombies' mod functions every frame.	近距离范围越大，每帧都要执行模组函数的僵尸越多。
+A light change only marks a small light grid dirty instead of re-baking chunk pictures, so moving torches, headlights and lightning stop causing re-bakes; packing the grid takes 9-29 us a frame.	光照变化只会将小型光照网格标记为待更新。手电、车灯移动或闪电出现时，无需重新烘焙区块图像。每帧整理网格数据需 9–29 微秒。
+A lightning strike dirtied every texture on screen at once: five 50-90 ms frames per strike. Spread at 8 a frame, the storm drive's p99.9 fell 57 to 12.5 ms.	一次闪电会使屏幕上所有纹理同时需要更新，原先每次都会产生 5 个耗时 50–90 毫秒的慢帧。限制为每帧 8 张后，雷暴驾驶测试的 P99.9 帧耗时从 57 降至 12.5 毫秒。
+A line test from each light to the squares the characters stand on, kept for about a second: at most 48 a frame.	从每个光源向角色所在的格子做直线检测，结果缓存约 1 秒。每帧最多检测 48 次。
+A long frame is followed by fewer bake preparations, so slow frames do not stack one on the next.	如果上一帧耗时过长，下一帧就会减少烘焙准备工作，避免连续出现慢帧。
+A longer gap lets the budget stretch further in a big horde, so less time per frame; a shorter one keeps mod functions closer to every frame.	间隔越长，越容易在大型尸群中摊开预算，降低每帧开销。间隔越短，模组函数的执行频率越接近每帧一次。
+A longer window spreads a flash's re-bakes thinner, for shorter frames, but leaves light stale longer; 30 frames is an eighth of a second at 240 fps.	时间窗口越长，闪电引起的重新烘焙越分散，单帧耗时越短，但光照更新也会更慢。在 240 FPS 下，30 帧相当于八分之一秒。
+A low-priority thread wakes twice a second for the game and render threads' CPU time and the GPU busy share; the slow Windows load counters are read only while the overlay is shown or logging.	低优先级线程每秒唤醒两次，读取游戏和渲染线程的 CPU 耗时及 GPU 忙碌占比。Windows 负载计数器读取较慢，仅在显示叠加层或记录日志时读取。
+A lower floor lets a heavy scene shed more pixels (50 % is a quarter of them); a higher one keeps the picture sharper and holds the cap less firmly.	下限越低，繁忙场景中可减少的像素越多。设为 50% 时，像素数可降至原来的四分之一。提高下限可保持画面清晰，但更难稳定在目标帧率。
+A lower percentage shades fewer world pixels (they fall with its square: 50 is a quarter) for a softer picture; 0 follows the quality preset.	百分比越低，需要着色的世界像素越少，画面也越柔和。像素数量按比例的平方变化，设为 50% 时仅为原来的四分之一。设为 0 则跟随质量预设。
+A lower share leaves the GPU more idle time each frame by rendering the world smaller; a higher one keeps more resolution and misses the cap more often.	目标占比越低，世界渲染分辨率越低，GPU 每帧的空闲时间越多。提高占比能保留更多画面细节，但更容易达不到目标帧率。
+A moving window runs its Lua every frame while it moves: scrolling a 200-item stack 8 to 15 % of the frame at 240 fps, taken from the frame's spare time.	窗口内有动态内容时，每帧运行其 Lua 代码。在 240 FPS 下滚动一组 200 件物品时，界面占每帧耗时的比例从 8% 增至 15%，额外开销使用该帧的空闲时间。
+A new chunk row at max zoom baked dozens of textures in one frame (26 % of slow frames); 8 a frame, with the lighting budget, took p99 13.8 to 8.3 ms on the desktop. Lower spreads more, new chunks fill in later.	视野最广时，新载入一排区块就会在同一帧烘焙数十张纹理，造成了 26% 的慢帧。每帧限制为 8 张并配合光照预算后，台式机的 P99 帧耗时从 13.8 降至 8.3 毫秒。预算越低，任务越分散，新区块也越晚显示完整。
+A quit to the menu frees what that world's chunk pictures kept: 280-380 MB each time, by calculation.	按区块纹理保留的数据量估算，每次返回主菜单可释放 280～380 MB 显存。
+A rate above your cap renders the world smaller and leaves the GPU idle time; a lower one lets the world use more of each frame at a larger size.	目标帧率高于游戏帧率上限时，世界渲染分辨率会降低，给 GPU 留出空闲时间。降低目标帧率可用更多时间以较高分辨率绘制每帧。
+A ringing house alarm adds its 600-tile sound every frame: 0.4 ms a frame in stock, 0.007 ms with this (242 to 290 fps in the desktop's alarm storm). At 2000 tiles stock took 4.4 ms a frame.	房屋警报响起时，每帧都要添加一次传播范围为 600 格的声音。耗时从每帧 0.4 降至 0.007 毫秒。台式机多警报测试从 242 提升至 290 FPS。传播范围为 2,000 格时，原版每帧需 4.4 毫秒。
+A row of chunks you cross is shorter, so each arrival is less work: at 9 most of the +11 ms that late drive frames spent on arriving chunks (bakes, square loading, new-chunk lighting) went.	每跨过一排区块，需要载入的区块更少。网格宽度设为 9 时，驾驶中慢帧用于区块烘焙、格子加载和新区块光照的额外 11 毫秒开销大部分都能省去。
+A run of zombies needs one shader and buffered per-draw records instead of a state save and restore, ~25 uniform writes and a palette upload per model.	连续绘制的一批僵尸共用一个着色器，每次绘制的参数存入缓冲区。原先每个模型都要保存和还原状态、写入约 25 个着色器参数，并上传一次骨骼矩阵组。
+A search of the skeleton's bone names per bone, per drawn character, per frame becomes a cache hit.	绘制角色时直接从缓存读取骨骼索引，省去每帧为每个角色的每根骨骼按名称搜索骨架的过程。
+A second uniform array per character draw: about 8 us a frame of render thread for 40 zombies standing close together (about 0.01 ms of frame time).	每次绘制角色时，多上传一组着色器参数数组。40 只僵尸挤在一起时，每帧约占用渲染线程 8 微秒，整帧约增加 0.01 毫秒。
+A small file per 16 x 16 chunks you left tracks in, written in the background every 30 seconds, when you move on and when the game is saved.	每片 16×16 区块的区域只要留有痕迹，就会生成一个小文件。后台每 30 秒写入一次，离开区域和保存游戏时也会写入。
+A small reflection probe per car is marched through the scene before the cars, then a separate glass program redraws only the window triangles: +10 us with a few cars in view, +54 us for 33 parked cars; nothing with no car on screen.	绘制车辆前先为每辆车追踪一个小型反射探针，再用独立的玻璃着色程序只重绘车窗三角面。视野中有少量汽车时增加 10 微秒，有 33 辆停放的汽车时增加 54 微秒。看不到汽车时没有额外开销。
+A splat quad drawn into a finished texture replaces a full floor re-bake: bake GPU time 68 to 53 us a frame in the same fight.	把血迹四边形直接绘制进已完成的纹理，可取代整层地板的重新烘焙。同一战斗中，烘焙 GPU 时间由 68 微秒/帧降至 53 微秒/帧。
+A target-less zombie's animation-state decision, and when nothing changes its animator, run on the workers while the movement loop is still going.	移动循环仍在运行时，工作线程会为没有目标的僵尸判断动画状态。状态未变化时，动画控制器也由工作线程处理。
+A visibility volume is traced towards the sun, the sunlit windows draw their light volumes and the haze is tapped inside the chunk composite: 10-14 us a frame on the desktop at 5K, ~7 us on a clear noon.	朝太阳方向追踪体积可见性，绘制阳光穿过窗户形成的光束，再在区块合成时采样薄雾。台式机 5K 下每帧需 10–14 微秒，晴朗正午约需 7 微秒。
+A wet body's pixels are shaded a little longer; a dry one's are not.	只有湿润身体表面的像素需要额外的着色计算，干燥时没有这部分开销。
+A wet or bloody vehicle's body is drawn once more; the blood on it is stepped while it is wet. A dry, clean one costs nothing.	淋湿或沾血的车身需额外绘制一次，湿血还需持续模拟。车身干净且干燥时没有额外开销。
+A wet or bloody vehicle's body is handed to the graphics card a second time.	车身淋湿或沾血时，需将车身模型再提交给显卡一次。
+A wider pool finishes a row of chunks sooner: p90 chunk latency 103 ms with 2 workers, 84 with 4; 8 bought nothing.	更多工作线程能更早完成整排区块的计算。使用 2 个线程时，区块延迟 P90 为 103 毫秒，4 个时为 84 毫秒，增至 8 个没有额外收益。
+A zombie updated on another core is not recorded and replayed on the game thread when none of its mod functions is due.	其他核心更新僵尸时，如果它的所有模组函数都还没到执行时间，就无需记录事件并交给游戏线程回放。
+A zombie with blood on it is drawn on its own, not with the horde.	身上有血迹的僵尸会单独绘制，无法与尸群一起批量渲染。
+A ~60 MB light volume round the camera plus a 144 MB cache of per-chunk light layers.	镜头周围的体积光照数据约占 60 MB，另需 144 MB 缓存各区块的光照层。
+About 0.2 s more at the end of loading, while the world appears.	在加载即将完成、世界开始显示时，额外耗时约 0.2 秒。
+About 0.9 ms a frame less game thread in the Louisville horde.	在路易斯维尔尸群场景中，游戏线程每帧节省约 0.9 毫秒。
+About 1,100 such zombies a frame in a Louisville horde, each now one flat call; part of the characters draw falling from 13 to under 5 % of the game thread.	路易斯维尔尸群测试中，每帧约有 1,100 只这类僵尸，现在每只只需一次直接调用。这项优化与其他改动一起，将角色绘制占游戏线程时间的比例从 13% 降至不足 5%。
+About 14 MB more Java memory in use, mostly the arrays the replacements keep.	Java 内存占用增加约 14 MB，主要用于保存这些优化所需的数组。
+About 18.5 us less game thread a frame in a storm.	暴雨时，游戏线程每帧约节省 18.5 微秒。
+About 2,000 statistics-map additions and achievement checks a frame in a horde become three: roughly -0.4 ms a frame in a steady horde on the desktop.	将尸群场景每帧约 2,000 次统计表累加和成就检查合并为 3 次。台式机稳定尸群测试中，每帧节省约 0.4 毫秒。
+About 2,500 zombie inventories a frame on the Louisville horde are no longer walked: 0.05 ms of the frame.	在路易斯维尔尸群测试中，每帧少遍历约 2,500 个僵尸物品栏，可节省约 0.05 毫秒。
+About 300 more zombies a frame leave the game thread's inline phase in downtown Louisville; most of that time is now spent waiting at the batch's join, so the update section gains only ~0.05 ms.	在路易斯维尔市中心，每帧约有 300 只额外的僵尸移出游戏线程的直接更新阶段。省下的时间大多花在等待批处理完成上，因此整个更新阶段只缩短了约 0.05 毫秒。
+About 480 zombies' draw data a frame are built on the pass's own thread pool (14 threads on a 16-core machine), overlapping the chunk bakes.	每帧约有 480 只僵尸的绘制数据交给专用线程池构建，可与区块烘焙同时进行。16 核设备使用 14 个线程。
+About 50 batches a frame instead of ~245, each with its own state push and pop: the horde's GPU time in the densest seconds of the Louisville route went from about 7 to 4 ms a frame.	每帧的批次从约 245 个减至约 50 个，每批只需保存和还原一次状态。在路易斯维尔路线尸群最密集的几秒内，尸群绘制的 GPU 耗时从每帧约 7 降至 4 毫秒。
+About 6 % more fps on the spin, the town drive and the Louisville horde on top of the other exact settings.	在其他不改变画面的优化基础上，旋转视角、城镇驾驶和路易斯维尔尸群场景的帧率再提高约 6%。
+About 6 MB for the strands' picture and 0.3 MB for every style on screen.	发丝贴图约占 6 MB 显存，画面中每种发型另需约 0.3 MB。
+About 60,000 questions a frame each looked up the body model: 1.2-2.2 % of the game thread in the Louisville horde, now close to 0; with the body model cache below, about 3 % more fps.	原先每帧约有 60,000 次检查需要查找身体模型。在路易斯维尔尸群测试中，这部分占游戏线程时间的比例从 1.2%–2.2% 降至接近 0。配合下方身体模型缓存，帧率约提高 3%。
+About 64 us less render thread a frame in a storm.	暴雨时，渲染线程每帧约节省 64 微秒。
+About 89 MB of clips (2,161 files) under Zomboid/pzopt/anims, written on the first boot.	首次启动时会在 Zomboid/pzopt/anims 下写入约 89 MB 的动画片段缓存（2,161 个文件）。
+About a fifth as many batch flushes for the render thread to set up.	渲染线程需要准备的批次提交次数降至原来的约五分之一。
+About a sixteenth as many texture binds to issue.	需要提交的纹理绑定次数降至原来的约十六分之一。
+Above 100 fps every frame runs its own physics step, so the game thread runs more steps a second than stock's fixed 100.	超过 100 FPS 时，每帧都会执行一次独立的物理模拟。游戏线程每秒执行的步数会超过原版固定的 100 步。
+Above the rate a new chunk texture bakes without trees and without the tree pass, so each arrival costs less while you drive fast.	区块载入速率超过上限时，新区块会跳过树木烘焙及相关扫描，降低高速行驶时每个新区块的载入开销。
+Above the rate the trees are drawn every frame, as in the stock game, so the GPU draws them again instead of reading them from the chunk texture.	超过速率上限后，树木恢复原版的逐帧绘制方式。GPU 需要重新绘制树木，无法直接从区块纹理中读取。
+Above the rate, frames skip a refresh the sound engine would not have applied. Together with "Skip silent zombies' sound emitters" the game thread's sound work fell from 5.3 % to 2.8 % in a horde with a storm and alarms.	帧率超过设定频率后，跳过声音引擎来不及应用的刷新。配合跳过无声僵尸的声音发射器，在同时有尸群、雷暴和警报的场景中，声音处理占游戏线程时间的比例从 5.3% 降至 2.8%。
+All pieces of all windows and doors are one draw, only for the few seconds they are there.	所有门窗的碎片合并为一次绘制，开销仅持续碎片可见的几秒钟。
+An animal's sight call for each zombie beyond 10 squares is folded into its exact bookkeeping: with 60 cows near a horde the animals' sight 2.62 to 1.74 ms a frame on the desktop.	对 10 格以外的僵尸，动物视线检查只保留必要的状态记录，判定结果不变。台式机在尸群附近有 60 头牛时，动物视线计算从每帧 2.62 降至 1.74 毫秒。
+An extra copy of every frame into a shared IOSurface, then a GPU upscale (MPS bilinear) from the game's resolution to the panel's native size.	每帧额外复制一次画面到共享的 IOSurface，再由 GPU 使用 MPS 双线性插值，将游戏画面放大至屏幕原生分辨率。
+An overdue chunk no longer waits on for a light frame, which in a busy scene may not come for a while.	超过等待时限的区块无需继续等待负载较轻的帧。在繁忙场景中，这类帧可能很久才会出现。
+Arrivals, cutaways and lighting no longer stack in one frame: a heavy frame used to prepare 12-120 level bakes on the game thread.	区块载入、遮挡剖切和光照更新的烘焙任务分散到多帧处理。过去在负载较高的一帧中，游戏线程要准备 12–120 个区块楼层的烘焙任务。
+At 1,000 splats a chunk blood doubled the cost of every chunk bake, so arrivals hitched longer; the worst second's blood time fell 33 to 6.4 ms.	当一个区块达到 1,000 个血迹时，原版会使每次区块烘焙成本翻倍并延长到达卡顿。最差一秒中的血迹处理时间由 33 毫秒降至 6.4 毫秒。
+At 60 about 4 batches a frame are rebuilt as a backstop on a storm route; a lower number rebuilds more often (1 = every batch every frame, the stock cost), a higher one less.	设为 60 时，暴雨测试路线中每帧约有 4 批积水数据会定期重建，以防遗漏更新。数值越低，重建越频繁。设为 1 时每帧重建全部批次，开销与原版相同。
+At most 32 small leaves in one draw: ~0.007 ms of GPU a frame on the desktop while they fly, nothing otherwise.	一次绘制最多 32 片小落叶。台式机上，落叶飞舞时每帧占用 GPU 约 0.007 毫秒，其余时间无开销。
+At the horde's first sight on the Louisville route the clothing pictures a frame drop from 29-34 (13-17 ms of render thread) to 9-10 (about 3 ms).	路易斯维尔路线中，尸群首次进入视野时，每帧生成的服装图像从 29–34 张减至 9–10 张，渲染线程耗时从 13–17 降至约 3 毫秒。
+At ~300 fps (a 55-mod list, 60 a second = a call every 5 frames) the mods' tick handlers fell from 0.28 to 0.16 ms a frame and the frame time 3 to 8 %; on a 650-mod list with the cap at 4 frames a call, mod OnTick fell from 30.6 to 8.2 ms a frame.	在 55 个模组、约 300 FPS 下，限制为每秒 60 次相当于每 5 帧调用一次。模组每帧更新耗时从 0.28 降至 0.16 毫秒，整帧耗时缩短 3%–8%。在 650 个模组下，限制为每 4 帧调用一次时，模组 OnTick 耗时从每帧 30.6 降至 8.2 毫秒。
+Bakes are mostly GPU work (about 0.2 ms each on the desktop); after a slow frame half as many are queued, so the GPU's bursts stay smaller.	烘焙主要占用 GPU 时间，台式机上每次约 0.2 毫秒。出现慢帧后，下一帧排队的烘焙任务减半，有助于降低 GPU 负载峰值。
+Baking a short-lived texture's trees, their copies in the neighbours and the 5x5-chunk scan cost the game thread more than drawing them: a 4-core laptop at 120 km/h ran 42.7 fps with trees per frame, 19.5 baked.	高速移动时，纹理很快就会离开视野。烘焙树木和相邻区块中的树冠副本、扫描周围 5×5 个区块，比直接绘制更占用游戏线程。四核笔记本以 120 km/h 行驶时，逐帧绘制为 42.7 FPS，烘焙为 19.5 FPS。
+Below 100 the world never renders at full size, so the GPU shades fewer pixels even in light scenes, for a softer picture all the time.	上限低于 100% 时，世界画面始终以较低分辨率渲染。即使场景负载较轻，GPU 处理的像素也更少，画面会一直偏柔和。
+Big saving in GPU time, clear saving in render-thread time, small saving in game-thread time; costs a little more VRAM.	大幅减少GPU 时间，明显减少渲染线程时间，略微减少游戏线程时间，略微增加显存占用。
+Big saving in GPU time, clear saving in render-thread time.	大幅减少GPU 时间，明显减少渲染线程时间。
+Big saving in GPU time; costs a little more VRAM.	大幅减少GPU 时间，略微增加显存占用。
+Big saving in game-thread time and render-thread time, clear saving in GPU time.	大幅减少游戏线程时间及渲染线程时间，明显减少GPU 时间。
+Big saving in game-thread time and render-thread time.	大幅减少游戏线程时间及渲染线程时间。
+Big saving in game-thread time, clear saving in GPU time, small saving in render-thread time; costs a little more work per chunk arrival.	大幅减少游戏线程时间，明显减少GPU 时间，略微减少渲染线程时间，略微增加每次区块到达的工作量。
+Big saving in game-thread time, clear saving in render-thread time, small saving in GPU time.	大幅减少游戏线程时间，明显减少渲染线程时间，略微减少GPU 时间。
+Big saving in game-thread time, render-thread time and load time, clear saving in work per chunk arrival, small saving in GPU time; puts idle cores to work; costs a little more RAM and disk use.	大幅减少游戏线程时间、渲染线程时间及加载时间，明显减少每次区块到达的工作量，略微减少GPU 时间，利用空闲核心承担工作，略微增加内存占用及磁盘占用。
+Big saving in game-thread time, small saving in worker-thread time; costs a little more GPU time.	大幅减少游戏线程时间，略微减少工作线程时间，略微增加GPU 时间。
+Big saving in game-thread time.	大幅减少游戏线程时间。
+Big saving in game-thread time; costs a little more RAM.	大幅减少游戏线程时间，略微增加内存占用。
+Big saving in load time, small saving in render-thread time.	大幅减少加载时间，略微减少渲染线程时间。
+Big saving in render-thread time, clear saving in GPU time; costs a little more VRAM.	大幅减少渲染线程时间，明显减少GPU 时间，略微增加显存占用。
+Big saving in render-thread time, small saving in load time; puts idle cores to work; costs a little more GPU time.	大幅减少渲染线程时间，略微减少加载时间，利用空闲核心承担工作，略微增加GPU 时间。
+Big saving in render-thread time.	大幅减少渲染线程时间。
+Big saving in work per chunk arrival.	大幅减少每次区块到达的工作量。
+Big saving in work per chunk arrival; puts idle cores to work; costs a little more RAM.	大幅减少每次区块到达的工作量，利用空闲核心承担工作，略微增加内存占用。
+Boot 6.04 to 5.58 s on the desktop; at Continue the server Lua (0.9 s of compiling) and the map zones come from the cache.	台式机启动时间从 6.04 缩短至 5.58 秒。点击“继续”时，服务器端 Lua 和地图区域数据直接从缓存读取，省去其中 0.9 秒的 Lua 编译时间。
+Boot caches (precompiled Lua, animation clips, texture pack indexes) are written under Zomboid/pzopt the first time.	首次运行时会在 Zomboid/pzopt 下写入启动缓存，包括预编译 Lua、动画片段和纹理包索引。
+Boot decoding finishes sooner. Too many slow the boot's Lua: with 16 threads all busy the boot took 7.55 s instead of about 6.	增加线程可让解码更早完成，但线程过多会拖慢启动时的 Lua 处理。16 个线程全部繁忙时，启动耗时从约 6 秒增加到 7.55 秒。
+Building 3 levels instead of 11 after every bake: 0.062 to 0.020 ms, a whole bake 0.20 to 0.16 ms of GPU on the desktop. More levels cost more for nothing visible.	每次烘焙后生成的多级纹理从 11 级减至 3 级，生成时间从 0.062 降至 0.020 毫秒。台式机上，整次烘焙的 GPU 耗时从 0.20 降至 0.16 毫秒。更多层级会增加开销，画面没有可见改善。
+Building each model's draw data copies the bone palette in one bulk copy instead of storing 16 numbers per bone.	构建模型绘制数据时，一次批量复制整组骨骼矩阵，省去逐根骨骼写入 16 个数值的操作。
+Building the torch's shadow map on the desktop at 5K: Texels 144 us a frame, Hybrid (the default) 116, Both 155, Mesh 21 (202 for Texels before December 21); the bar is Hybrid against Texels. On a Radeon 890M laptop the December 21 defaults cut it from 1.27 to 0.93 ms.	5K 测试中，手电阴影贴图每帧耗时为纹素 144、混合 116、两者 155、网格 21 微秒。图表对比混合和纹素模式。Radeon 890M 上，新默认设置将耗时从 1.27 降至 0.93 毫秒。
+Bullet runs more vehicle steps a second on the game thread (120-240 instead of 100), each a full physics step.	Bullet 物理引擎在游戏线程上每秒执行的车辆物理步数从 100 增至 120–240，每一步都要进行完整的物理模拟。
+By a road most splats land near grass: blood-only re-bakes fell 441 to 38 in a 15 s fight on the desktop, 146 of 383 splats appended under plants.	路边战斗中，多数血迹落在草地附近。台式机 15 秒战斗测试中，383 处血迹有 146 处直接追加在植被下方，仅因血迹触发的重新烘焙从 441 次降至 38 次。
+Caps how much bake work lands on one frame. Lower keeps frames shorter but leaves levels waiting longer; on the Rosewood drive a ceiling of 4 was no better than 8.	限制每帧可执行的烘焙任务量。上限越低，单帧耗时越短，但各楼层等待更新的时间也越长。罗斯伍德驾驶测试中，上限设为 4 并不比 8 更快。
+Caps the zoom's bakes in one frame; lower spreads the fill over more frames (old images or gaps for longer), higher fills faster with longer frames.	限制单帧内的缩放烘焙数量。较低数值会把填充工作分散到更多帧，但旧图像或空白会保留更久；较高数值填充更快，但单帧耗时更长。
+Cheaper joinings fit a frame's spare time sooner, so waiting chunks join earlier.	单个区块的接入开销降低后，更容易利用一帧内的空闲时间提前接入排队中的区块。
+Chunk bakes, arriving chunks and the world's update scale with the grid's area; on 4-core machines it is the one lever (the low-end preset uses 9).	区块烘焙、区块载入和世界更新的开销都随网格面积增加。在四核设备上，缩小网格是最有效的调节方式，低端预设使用的宽度为 9。
+Chunk textures' puddle vertices, the lighting and sprite caches and the worker threads' scratch memory stay in the Java heap.	区块纹理的水坑顶点、光照与精灵缓存，以及工作线程的临时内存都会保留在 Java 堆中。
+Chunks are ready to draw sooner, as none waits behind the stock pace: queued to drawable p99 0.9 s to 0.3 s on the spin, 0.3 to 0.1 s on the drive.	区块无需再按原版速度排队，可以更早开始绘制。从排队到可绘制的时间 P99 在旋转视角测试中从 0.9 降至 0.3 秒，在驾驶测试中从 0.3 降至 0.1 秒。
+Chunks no longer wait behind one heavy chunk's estimate (up to 600 frames before).	不再因某个负载较高的区块预估耗时过长而阻塞后面的区块。此前最长可能等待 600 帧。
+Chunks of a big row wait a few frames longer to appear. A higher divisor spreads them further and makes them wait longer.	一大排区块同时载入时，部分区块要多等几帧才会出现。除数越大，任务分布越分散，等待时间也越长。
+Clear saving in GPU time, small saving in VRAM.	明显减少GPU 时间，略微减少显存占用。
+Clear saving in GPU time, small saving in game-thread time.	明显减少GPU 时间，略微减少游戏线程时间。
+Clear saving in GPU time, small saving in render-thread time.	明显减少GPU 时间，略微减少渲染线程时间。
+Clear saving in GPU time.	明显减少GPU 时间。
+Clear saving in GPU time; costs a little more VRAM.	明显减少GPU 时间，略微增加显存占用。
+Clear saving in VRAM, small saving in GPU time.	明显减少显存占用，略微减少GPU 时间。
+Clear saving in game-thread time and GPU time, small saving in render-thread time.	明显减少游戏线程时间及GPU 时间，略微减少渲染线程时间。
+Clear saving in game-thread time and GPU time, small saving in work per chunk arrival.	明显减少游戏线程时间及GPU 时间，略微减少每次区块到达的工作量。
+Clear saving in game-thread time and disk use.	明显减少游戏线程时间及磁盘占用。
+Clear saving in game-thread time and render-thread time, small saving in GPU time.	明显减少游戏线程时间及渲染线程时间，略微减少GPU 时间。
+Clear saving in game-thread time and work per chunk arrival.	明显减少游戏线程时间及每次区块到达的工作量。
+Clear saving in game-thread time, render-thread time and work per chunk arrival, small saving in GPU time.	明显减少游戏线程时间、渲染线程时间及每次区块到达的工作量，略微减少GPU 时间。
+Clear saving in game-thread time, small saving in GPU time.	明显减少游戏线程时间，略微减少GPU 时间。
+Clear saving in game-thread time, small saving in GPU time; costs a little more VRAM.	明显减少游戏线程时间，略微减少GPU 时间，略微增加显存占用。
+Clear saving in game-thread time, small saving in worker-thread time, GPU time, VRAM, RAM, load time and work per chunk arrival.	明显减少游戏线程时间，略微减少工作线程时间、GPU 时间、显存占用、内存占用、加载时间及每次区块到达的工作量。
+Clear saving in game-thread time, small saving in worker-thread time.	明显减少游戏线程时间，略微减少工作线程时间。
+Clear saving in game-thread time.	明显减少游戏线程时间。
+Clear saving in game-thread time; puts idle cores to work.	明显减少游戏线程时间，利用空闲核心承担工作。
+Clear saving in load time, small saving in RAM.	明显减少加载时间，略微减少内存占用。
+Clear saving in load time, small saving in work per chunk arrival.	明显减少加载时间，略微减少每次区块到达的工作量。
+Clear saving in load time, small saving in worker-thread time.	明显减少加载时间，略微减少工作线程时间。
+Clear saving in load time.	明显减少加载时间。
+Clear saving in load time; costs a little more disk use.	明显减少加载时间，略微增加磁盘占用。
+Clear saving in load time; puts idle cores to work.	明显减少加载时间，利用空闲核心承担工作。
+Clear saving in load time; puts idle cores to work; costs a little more RAM.	明显减少加载时间，利用空闲核心承担工作，略微增加内存占用。
+Clear saving in render-thread time.	明显减少渲染线程时间。
+Clear saving in render-thread time; costs a little more VRAM.	明显减少渲染线程时间，略微增加显存占用。
+Clear saving in worker-thread time and load time; costs more disk use.	明显减少工作线程时间及加载时间，增加磁盘占用。
+Clear saving in worker-thread time.	明显减少工作线程时间。
+Collision data 0.52 to 0.13 s and the map-zone phase 1.52 to 1.29 s of the world load on the desktop.	台式机加载世界时，碰撞数据处理从 0.52 降至 0.13 秒，地图区域处理从 1.52 降至 1.29 秒。
+Compiled field reads find a key's slot by one identity compare and array-like tables are read by index: the Lua VM benchmark 140 to 117 us (geomean) with the compiler on.	编译后的字段读取只需比较一次对象标识，即可找到键的槽位。类似数组的表直接按索引读取。开启编译器后，Lua 虚拟机基准测试的几何平均耗时从 140 降至 117 微秒。
+Compute traces the lamps and floods the sky only where something changed and relights those chunk layers: a still scene costs about what per-pixel lighting alone does, a 120 km/h night drive +31 us a frame (1.7 %) at 5K.	计算着色器只在发生变化的区域追踪灯光、扩散天光并更新区块光照层。静止场景的开销与仅启用逐像素光照时相近。5K 下夜间以 120 公里/小时行驶时，每帧增加 31 微秒（1.7%）。
+Computed once when a chunk's picture is drawn (~25-35 us a picture) and kept, so a still or moving camera pays nothing more: ~1.3 % of the GPU's time in the worst streaming, ~0.1 ms a frame on a town drive.	每次绘制区块纹理时计算并保存一次阴影，每张约需 25–35 微秒。无论镜头静止还是移动，都不需要额外计算。区块流送最繁忙时约占 GPU 时间的 1.3%，城镇驾驶测试中每帧约需 0.1 毫秒。
+Continue to world 2.64 to 2.02 s and launch to main menu about 0.6 s shorter on the desktop.	台式机从点击“继续”到进入世界的时间从 2.64 降至 2.02 秒，从启动游戏到进入主菜单也缩短约 0.6 秒。
+Continue to world 4.89 to 4.02 s on the desktop once the cache is warm.	缓存就绪后，台式机从点击“继续”到进入世界的时间从 4.89 缩短至 4.02 秒。
+Costs a little more GPU time and VRAM.	略微增加GPU 时间及显存占用。
+Costs a little more GPU time.	略微增加GPU 时间。
+Costs a little more RAM and load time.	略微增加内存占用及加载时间。
+Costs a little more RAM.	略微增加内存占用。
+Costs a little more VRAM and disk use.	略微增加显存占用及磁盘占用。
+Costs a little more VRAM.	略微增加显存占用。
+Costs a little more disk use.	略微增加磁盘占用。
+Costs a little more game-thread time and GPU time.	略微增加游戏线程时间及GPU 时间。
+Costs a little more game-thread time and render-thread time.	略微增加游戏线程时间及渲染线程时间。
+Costs a little more game-thread time, GPU time and VRAM.	略微增加游戏线程时间、GPU 时间及显存占用。
+Costs a little more game-thread time, render-thread time and GPU time.	略微增加游戏线程时间、渲染线程时间及GPU 时间。
+Costs a little more game-thread time.	略微增加游戏线程时间。
+Costs a little more load time.	略微增加加载时间。
+Costs a little more render-thread time and GPU time.	略微增加渲染线程时间及GPU 时间。
+Costs a little more render-thread time, GPU time and VRAM.	略微增加渲染线程时间、GPU 时间及显存占用。
+Costs a little more render-thread time.	略微增加渲染线程时间。
+Costs more GPU time, a little more VRAM.	增加GPU 时间，略微增加显存占用。
+Costs more GPU time, a little more game-thread time.	增加GPU 时间，略微增加游戏线程时间。
+Costs more GPU time, a little more render-thread time and VRAM.	增加GPU 时间，略微增加渲染线程时间及显存占用。
+Costs more GPU time.	增加GPU 时间。
+Costs more VRAM, a little more GPU time.	增加显存占用，略微增加GPU 时间。
+Counting the calls and naming the event takes well under a microsecond a call; the stack itself is read from another thread without stopping the game.	每次调用的计数和事件识别耗时远低于 1 微秒。另一线程读取调用栈，不会暂停游戏。
+Creating the player in the world load fell from 0.35 to 0.05 s: Continue to world 5.11 to 4.54 s on the desktop.	世界加载期间，创建玩家的耗时从 0.35 降至 0.05 秒。台式机从点击“继续”到进入世界的时间从 5.11 缩短至 4.54 秒。
+DLSS costs time per pixel it writes, not per pixel it reads: in a heavy storm with fog at 5K on an RTX 4090, DLSS E at quality gained 22 % over no upscaler with a 67 % output, 17 % at 75 %, 10 % at the full size.	DLSS 耗时主要取决于输出像素数。RTX 4090 在 5K 浓雾暴雨场景中使用 DLSS 预设 E 和质量模式时，输出比例为 67%、75%、100% 相比关闭超分辨率分别提速 22%、17%、10%。
+Daylight drift dirties chunk levels nearly every frame, and stock rebuilt the whole occlusion grid each time: with the chunk hand-off budget of the same step, 442 to 454 fps uncapped on the desktop.	日光变化几乎每帧都会触发区块楼层更新，原版每次都重建整个遮挡网格。配合同批次的区块移交预算后，台式机不限帧测试从 442 提升至 454 FPS。
+Daylight drift moves every square a step at a time, which dirtied every texture on screen; holding them 250 ms bakes far fewer. Longer saves more but the light catches up later (1,000 measured no better).	日光漂移会逐格更新，并使屏幕上的所有纹理变脏；延迟 250 毫秒后合并烘焙可大幅减少次数。延迟越长越节省开销，但光照更新也越晚；测试中 1,000 毫秒没有进一步收益。
+Decoded textures and animations are in memory from boot on, earlier than in stock.	纹理和动画解码后就会常驻内存，因此比原版更早开始占用内存。
+Downtown Louisville has hundreds of parked cars; the exact test (two matrix multiplies per car per zombie) was 6 % of the game thread there, 0.7 % with this.	路易斯维尔市中心停着数百辆车。精确检测需要为每只僵尸与每辆车计算两次矩阵乘法，原先占游戏线程时间的 6%，优化后降至 0.7%。
+Downtown most of those 16 chunk lookups found an empty car list: 2.4 % of the game thread in the Louisville horde, now one rectangle query on the frame's table.	市中心的 16 次区块查询大多只能查到空车辆列表，在路易斯维尔尸群测试中占游戏线程时间的 2.4%。现在只需在当帧的车辆表中进行一次矩形范围查询。
+Drawn into the chunk textures when they are made. The sway over the whole screen costs about 0.4 ms a frame at 5K on an RTX 4090.	生成区块贴图时绘入草叶。RTX 4090 在 5K 分辨率下绘制全屏草地摇曳，每帧约需 0.4 毫秒。
+Dressing and animating dozens of new zombies no longer lands in one frame of several milliseconds; the same work is spread over the next frames within a small budget a frame.	将数十只新僵尸的服装和动画准备工作分散到后续多帧，每帧只使用少量预算，避免在同一帧集中耗费数毫秒。
+Each bake is about 0.03 ms of render-thread submit; spread over frames, the render thread's heavy frames are no longer piled with dozens of them.	渲染线程每提交一次烘焙约需 0.03 毫秒。分帧处理可避免数十次提交集中在同一个繁忙帧中。
+Each bake scans the 5x5 chunks around it for crowns that reach in and draws copies of them, and a changed tree re-bakes the neighbours holding its copy (bakes +9 % on the spinning route).	每次烘焙都会扫描周围 5×5 个区块，将伸入本区块的树冠也绘制进来。树木发生变化时，含有树冠副本的相邻区块也需重新烘焙。旋转视角测试中，烘焙次数增加了 9%。
+Each calm zombie's move (push, wall and fence slides, stairs, landing square) is no longer computed in the game thread's movement loop: the postupdate section 2.44 to 2.08 ms a frame in the horde.	游戏线程的移动循环无需再计算每只平静僵尸的推挤、沿墙或围栏滑动、上下楼梯及落脚格。尸群场景中，后续更新从每帧 2.44 降至 2.08 毫秒。
+Each car's glass is one more draw with its own settings: about 3 us of render thread a car (~0.1 ms for a ring of 33 cars).	每辆车的玻璃使用独立参数再绘制一次，每辆车约占用渲染线程 3 微秒。33 辆车围成一圈时共约 0.1 毫秒。
+Each caster's pose is drawn from the sun into its own tile and the shadow pass filters it softly: ~50 us a frame for 40 zombies, 8 animals and a car on the desktop, against ~30 for the rounded shapes.	从太阳方向将每个投影物的姿势绘制到各自的图块，再对阴影进行柔化。台式机绘制 40 只僵尸、8 只动物和 1 辆汽车时，每帧约需 50 微秒，使用简化圆形投影约需 30 微秒。
+Each changed piece of the light map is packed in its own task on the frame workers.	光照贴图中每块发生变化的区域，都由帧工作线程作为独立任务打包。
+Each character's sun share and water proximity are worked out on the frame workers while the game thread draws the ground.	游戏线程绘制地面时，帧工作线程同时计算每个角色受到的日照和与水面的距离。
+Each chunk level's tiles are recorded on a frame worker while the game thread goes on.	工作线程分别记录各区块楼层的图块，游戏线程可同时执行其他任务。
+Each chunk picture is encoded once after it bakes (~27 us a bake) and the sun and moon relit four pictures at a time when they move a step (~100 us); a 120 km/h drive adds ~67 us a frame to the bakes.	每张区块图像在烘焙后编码一次，约需 27 微秒。太阳或月亮每移动一步，就会分批更新光照，每批 4 张图像，约需 100 微秒。以 120 公里/小时行驶时，每帧的烘焙耗时约增加 67 微秒。
+Each chunk picture keeps a plant attribute texture: 104 MB at zoom 1, 272 MB zoomed out; those not drawn for 3 s are freed while streaming (142-180 MB).	每张区块图像都保留一张植物属性纹理。缩放为 1 时占用 104 MB，拉远后为 272 MB。沿途加载区块时，连续 3 秒未绘制的纹理会被释放，占用约为 142–180 MB。
+Each chunk picture keeps its shading as a one-byte image beside it, at the AO resolution (half its size per axis by default).	每张区块纹理旁会保留一张环境光遮蔽图，每像素占 1 字节。默认宽高各为区块纹理的一半。
+Each far zombie was its own short sprite batch, about 1.3 ms of GPU a frame in the horde seconds; drawn in runs, far fewer state changes separate them.	过去每只远处的僵尸都单独占用一个小型精灵批次，尸群密集时每帧约需 1.3 毫秒 GPU 时间。连续绘制可大幅减少批次间的状态切换。
+Each fence check is a round trip to NVIDIA's driver thread (~1 ms under load), even for a long-signalled fence; one fence a frame removes nearly all of them.	即使同步栅栏早已就绪，每次检查仍要与 NVIDIA 驱动线程往返通信一次，负载高时约需 1 毫秒。每帧只用一个栅栏后，几乎可以省去全部此类往返。
+Each frame is handed from OpenGL to Metal by Java calls into the Objective-C runtime, and the render thread waits for a free Metal drawable.	每帧会通过 Java 调用 Objective-C 运行时，把画面从 OpenGL 交给 Metal；渲染线程需要等待可用的 Metal 绘制缓冲区。
+Each full-screen buffer at the screen's size: 0.6-0.75 GB less on the desktop at 5120x2160.	全屏缓冲区按屏幕实际尺寸分配，台式机在 5120×2160 分辨率下可节省 0.6～0.75 GB 显存。
+Each further step halves the update rate of the zombies past it once more; three steps made the Louisville test scene unstable.	每增加一级，超过该距离的僵尸更新频率就再减半。使用三级时，路易斯维尔测试场景出现不稳定现象。
+Each joining rolls the chunk's loot and erosion on the game thread; fewer per frame means no frame carries a whole row of them.	每接入一个区块，游戏线程都要计算该区块的战利品生成和自然侵蚀。限制每帧接入数量，可避免同一帧处理整排区块。
+Each kept window's read set (Lua fields, game getters, the mouse) is re-checked every frame and changed windows drawn at once: e.g. the inventory with a 200-item stack 1.8 to 2.3 % of the frame at 240 fps.	每帧重新检查缓存窗口依赖的 Lua 字段、游戏取值和鼠标状态，数据变化后立即重绘。在 240 FPS 下，物品栏中有一组 200 件物品时，界面占每帧耗时的比例从 1.8% 增至 2.3%。
+Each lit room's ceiling light by an open door or window draws its glow clipped to the opening, only in fog or rain: the night light pass 21.5 to 27.6 us on the desktop at 5K.	只在雾天或雨天绘制。亮灯房间的顶灯靠近敞开的门窗时，光晕会按开口形状裁剪。台式机 5K 下，夜间灯光绘制耗时从 21.5 微秒增至 27.6 微秒。
+Each loaded chunk level keeps its baked texture in GPU memory; fewer chunks, fewer textures.	每个已加载的区块楼层都会在显存中保留烘焙纹理。区块越少，需要保留的纹理就越少。
+Each neighbour re-bake was about 300 us of GPU, 2.9 a frame on the 120 km/h desktop drive; drawing only the new trees into the finished texture removes about half of them.	相邻区块每次重新烘焙约占用 GPU 300 微秒。台式机以 120 km/h 行驶时，平均每帧触发 2.9 次。只往现有纹理中补画新增树木，可省去约一半的重新烘焙。
+Each new chunk texture also bakes its trees, so an arrival costs more; on a 4-core laptop at 120 km/h that was more than drawing them (see Trees: bake only below this chunk rate).	每张新区块纹理还要烘焙树木，区块载入开销随之增加。四核笔记本以 120 km/h 行驶时，烘焙比逐帧绘制更耗时，可用树木烘焙的区块载入速率上限控制。
+Each object's update rate (its simulation level) is computed on the frame workers; the game thread only files the results.	帧工作线程计算每个对象的更新频率，即模拟级别。游戏线程只负责整理结果。
+Each presented frame gets a timestamp and a ring entry, and its draw commands are bracketed by a GL timer query (not on a Mac, where Apple's timer queries are slow).	每个呈现帧都会记录时间戳并写入环形缓冲区。绘制前后还会用 OpenGL 计时查询测量耗时。由于苹果的计时查询较慢，Mac 上会跳过这一步。
+Each question to NVIDIA's threaded driver made the render thread wait for every bake queued before it: in the Louisville horde with every Enhancement on, the bake time per frame p99 8.3 to 1.9 ms, worst 25 to 9 ms.	使用 NVIDIA 多线程驱动时，每次查询驱动状态都要等先前排队的烘焙全部完成。开启全部画面增强后，路易斯维尔尸群测试的每帧烘焙耗时 P99 从 8.3 降至 1.9 毫秒，峰值从 25 降至 9 毫秒。
+Each queued chunk level is read on a frame worker; the native lighting reads are pure reads, so the levels do not interfere.	帧工作线程分别读取排队的各个区块楼层。对原生光照库的访问只读不写，各楼层互不干扰。
+Each quit writes a 1920-pixel-wide JPEG and its position file into the save folder.	每次退出时，在存档目录写入一张宽 1,920 像素的 JPEG 截图及对应的位置文件。
+Each read went through the component map, a class-keyed map and a new capturing lambda; now one probe. The state-param maps were 0.9 % of the game thread in the Louisville horde.	原先每次读取都要查询组件表和以类为键的映射表，还要新建一个捕获外部变量的 lambda 函数。现在只需查表一次。路易斯维尔尸群测试中，状态参数表原先占游戏线程时间的 0.9%。
+Each redraw of an occupant's picture is a model draw on the render thread (~30 us warm, 150-200 us cold); drawn only when they move, that is about 3 us a frame parked.	每次更新乘员图像都要在渲染线程绘制一次模型。缓存就绪时约需 30 微秒，首次绘制时为 150–200 微秒。只有乘员移动才重绘，因此停车时平均每帧约需 3 微秒。
+Each refresh sorts the window's frame times, merges the stack tree and lays out the panel on the game thread: a longer interval does it less often (250 ms: four times a second), at the price of slower numbers.	每次刷新时，游戏线程会对统计窗口内的帧时间排序，合并调用栈树并重新排列面板内容。间隔越长，处理次数越少，数值更新也越慢。间隔为 250 毫秒时，每秒刷新 4 次。
+Each renewed pose is one more model draw on the render thread (about 25 us on a laptop), up to 32 a frame instead of 12 in bursts.	更新一次姿势，渲染线程就多绘制一次模型，笔记本上约需 25 微秒。集中更新时，每帧最多绘制的模型从 12 个增至 32 个。
+Each sample stops the game thread at its next safepoint for a stack walk: about 0.15 ms a sample on a MacBook, so 100 a second takes ~1.5 % of its time and 25 about a quarter of that.	每次采样都会让游戏线程在下一个安全点暂停，以便遍历调用栈。MacBook 上每次约需 0.15 毫秒，每秒采样 100 次约占游戏线程时间的 1.5%，每秒 25 次的开销约为前者的四分之一。
+Each sprite buffer keeps this many storage slots instead of one: at 4, four times the ring's buffer memory.	每个精灵缓冲区都会保留指定数量的存储槽位。设为 4 时，环形缓冲区的显存占用为单槽时的 4 倍。
+Each square is read from the native lighting library at most once a frame; part of the 374 to 442 fps step on the desktop's uncapped spinning Rosewood route (with two other changes).	每帧最多从原生光照库读取每个格子一次。配合另外两项优化，台式机在罗斯伍德不限帧旋转视角测试中，从 374 提升至 442 FPS。
+Each step looks for blood under it and prints what the sole carries, only while there is wet blood about.	仅在附近有湿血时检查脚下的血液，再按鞋底沾血量绘制血印。
+Each step takes work off the game thread while the frame rate is short: a target of 240 fps gave 304 fps with all three zombie and simulation steps on.	帧率不足时，每一级调节都会减轻游戏线程负担。以 240 FPS 为目标，启用前 3 项僵尸和模拟调节后，实测达到 304 FPS。
+Each step upwind is one more lookup per plant pixel in the composite: taps 1 (the default) +13..17 us, taps 3 +46 us at 5K on the desktop.	每向上风方向多采样一步，合成时每个植物像素就要多查一次纹理。台式机 5K 下，默认 1 次采样每帧增加 13–17 微秒，3 次采样增加 46 微秒。
+Each such call froze the game thread for 120-140 ms in a vanilla game (more with a bigger heap); Java's concurrent mode was worse, 270-320 ms, because the game thread waits for the whole cycle.	原版中，每次此类调用都会让游戏线程停顿 120–140 毫秒，堆越大停顿越久。Java 并发回收模式下，游戏线程要等待完整的回收周期，停顿反而达到 270–320 毫秒。
+Each sunlit patch adds one box that lights the surfaces round it as a disk light: +17 us a frame at the 60 fps capture cap.	每处阳光照亮的区域会增加一个包围盒，按圆盘光源计算对周围表面的照明。录制限帧为 60 FPS 时，每帧增加 17 微秒。
+Each texture row is built in an array and copied at once instead of four checked writes per pixel: the first map open's long frame 97 to 67 ms.	在数组中生成整行纹理数据并一次复制，省去每个像素 4 次带检查的写入。首次打开地图时，最慢一帧从 97 降至 67 毫秒。
+Each toggle forced an immediate re-bake next to the car, prepared on the game thread: 430+ of them on the 120 km/h Rosewood drive, now none.	每次切换都会强制立即重新烘焙车辆附近的纹理，由游戏线程准备任务。以 120 km/h 穿过罗斯伍德时，此类烘焙从 430 多次降至 0 次。
+Each torch-lit pixel follows the light a few texels across the relief: +124 us a frame in the composite with 4 steps, on the desktop at 5K.	手电照到的每个像素都要沿光线在浮雕表面追踪几个纹素。台式机 5K 下，追踪 4 步时每帧的合成耗时增加 124 微秒。
+Each tree passed re-dirtied its chunk and about 7 neighbour textures up to four times; with the reach rule, bakes fell 31k to 21k on the desktop's drive (320 to 430 fps, GPU-bound).	经过一棵树时，它所在的区块和约 7 张相邻纹理最多会被标记为需要重绘 4 次。只处理树冠触及剖切区域的树后，台式机驾驶测试的烘焙次数从 31,000 降至 21,000。GPU 受限时，帧率从 320 提升至 430 FPS。
+Each wall answer is worked out once a frame and kept on the square for all workers; before, every worker asked the grid again.	每帧只需计算一次各格子的墙体判定，结果保存在格子上，供所有工作线程共享。原先每个线程都会重新查询地图网格。
+Each wall mirror on screen is drawn every frame instead of in the chunk picture, marched into its tile with its rebuilt room and composited with the other panes; off they bake as in the game.	可见的壁镜每帧单独绘制。系统利用重建的房间几何信息追踪其反射，写入图集后与其他镜面一起合成。关闭时，壁镜按原版方式烘焙在区块纹理中。
+Each worker is a thread recalculating chunks. On 4 cores or fewer they took time from the game thread (a 4-core laptop's drive ran at half the frame rate), hence 1 there.	每个工作线程负责重新计算区块。核心数不超过 4 时，多个工作线程会挤占游戏线程的 CPU 时间。四核笔记本驾驶测试中帧率曾减半，因此这类设备默认只用 1 个工作线程。
+Each worker keeps its own square getter, and finished chunks wait in memory until it is their turn to be handed over.	每个工作线程保留独立的格子读取对象。已处理完的区块会暂存在内存中，等待依次交给游戏线程。
+Each wounded body near the camera is looked at once a frame.	每帧检查一次镜头附近的每个受伤角色和尸体。
+Each zombie's animator is a task on the frame workers; about 15 of ~800 zombies a frame fall back to the game thread.	每只僵尸的动画控制器都作为一个任务交给帧工作线程。每帧约 800 只僵尸中，约有 15 只仍需回到游戏线程处理。
+Each zombie's door-and-window grid test runs on one frame in N instead of every frame; part of the set that took the zombies from 1.9 to 0.85 ms a frame in the Louisville horde.	每只僵尸每隔 N 帧才检查一次门窗所在的格子。这项优化与其他设置一起，将路易斯维尔尸群测试中僵尸的处理时间从每帧 1.9 降至 0.85 毫秒。
+Each zombie's mod functions run at most this often a second instead of every frame; it only helps while the frame rate is above the rate.	每只僵尸的模组函数每秒最多执行指定次数。只有帧率高于这一频率时，限制才会减少开销。
+Each zombie's score is computed once instead of twice per comparison of the sort: the sort was 1.4 % of the game thread in a Louisville horde.	排序时每只僵尸只计算一次分数，省去每次比较时重新计算双方分数的开销。路易斯维尔尸群测试中，排序原先占游戏线程时间的 1.4%。
+Every caster is drawn a second time by the render thread, at most 32 a frame: about 25 us a model on a laptop.	渲染线程为每个投影物额外绘制一次模型，每帧最多 32 个。笔记本上每个模型约需 25 微秒。
+Every character, animal and car is drawn once more from the sun, and the far-field heights are uploaded for each baked picture: about 25 us a model on a laptop's render thread.	每个角色、动物和车辆都要从太阳的方向再绘制一次。每张烘焙纹理还要上传远处的高度数据。笔记本上每个模型约占用渲染线程 25 微秒。
+Every chunk picture a lamp or fire reaches needs the lit program instead of the light-free one; off, only pictures near torches and headlights pay for per-pixel light.	灯具或火焰照到的每张区块图像都要使用带光照的着色器。关闭后，只有手电和车灯附近的区块图像需要计算逐像素光照。
+Every chunk picture writes itself where its mirror image lands as it is drawn, and the water reads one value: nothing with no water on screen, +11-15 us at a river, +27-30 us in rain with puddles at 5K.	区块纹理绘制时会同时写入对应的镜像位置，水面着色器只需读取一次。屏幕上没有水时无额外开销。5K 下，河边每帧增加 11–15 微秒，下雨且有积水时增加 27–30 微秒。
+Every chunk picture's shading is kept at this size: 100 holds four times what 50 does, 25 a quarter. The GPU time hardly changes, it follows the number of pictures, not their texels.	每个区块的遮蔽图都按此比例保存。以 50% 的显存占用为基准，设为 100% 时占用为其 4 倍，25% 时为其四分之一。GPU 耗时主要取决于图像数量，随分辨率变化很小。
+Every mirrored character or car is submitted again through the mirror's plane: a flush of ~20 us plus ~3 us a model on the frames the layer is redrawn (at most 120 a second).	更新反射层时，每个映入镜面的角色和车辆都要按镜面平面再次提交绘制。每次提交约需 20 微秒，另加每个模型约 3 微秒。反射层每秒最多更新 120 次。
+Every occupied car on screen (4 at most) is drawn once more each frame: about 5 to 20 microseconds a car on a Ryzen desktop; off, only when someone moves.	每帧为屏幕内每辆载人车辆额外绘制一次，最多 4 辆。Ryzen 台式机上每辆约需 5～20 微秒。关闭时只在乘员移动时重绘。
+Every page of the heap is backed by real memory from boot, not only once the game first uses it.	从启动起就为堆的每个内存页分配物理内存，省去首次访问时的分配过程。
+Every pose is drawn again each frame: with 40 characters on screen about 0.09 ms a frame on an RTX 4090, against 0.03 ms at 15 a second.	每帧都重绘所有姿势。RTX 4090 在屏幕上有 40 个角色时，每帧约需 0.09 毫秒。若每秒更新 15 次，每帧约需 0.03 毫秒。
+Every re-bake saved is a floor texture the GPU does not redraw (about 0.2 ms of GPU a bake on the desktop).	每省去一次重新烘焙，GPU 就少重绘一张地面纹理。台式机上每次烘焙约占用 GPU 0.2 毫秒。
+Every re-bake skipped is a chunk-level texture the graphics card does not redraw.	每跳过一次重新烘焙，显卡就少重绘一张区块楼层纹理。
+Every see-through tree is drawn each frame in three passes and its chunk re-bakes: the rule added 0.37 ms of per-frame trees and 0.18 ms of bakes a frame on the desktop's drive (514 to ~430 fps).	每棵半透明树每帧要绘制三遍，所在区块也要重新烘焙。台式机驾驶测试中，逐帧绘制树木和烘焙分别增加了 0.37 和 0.18 毫秒的单帧耗时，帧率从 514 降至约 430 FPS。
+Every step near the camera is noted, only while there is wet blood about.	仅在附近有湿血时记录镜头附近的脚步。
+Every tree went through the per-frame translucent pass, 35 % of the game thread at max zoom; baked, it is no longer walked and prepared each frame (frame mean 6.2 to 5.2 ms on the desktop's max-zoom route).	原版每帧都要在半透明绘制阶段处理每棵树，视野最广时占用游戏线程 35% 的时间。烘焙后无需逐帧遍历并准备树木，台式机在该路线上的平均帧耗时从 6.2 降至 5.2 毫秒。
+Every zombie you knock down or kill in melee is simulated until it lies still, about 0.05 ms of the game thread a physics step each on a laptop (Ryzen AI 9), for the second or two until it lies; nothing while nobody falls.	近战击倒或击杀的每只僵尸都会模拟到身体静止，持续约一两秒。在搭载 Ryzen AI 9 的笔记本上，每只僵尸每个物理步约占用游戏线程 0.05 毫秒。没有僵尸倒地时无开销。
+FMOD's start-up (about 1.6 s) runs on a boot thread; the main thread waited 0 s for it.	FMOD 约 1.6 秒的初始化在启动工作线程中进行。测试中主线程为此等待了 0 秒。
+Far fewer chunk textures are re-baked while you move: with the sound-zone and light-info changes of the same step, 374 to 442 fps on the desktop's uncapped spinning Rosewood route.	移动时需要重新烘焙的区块纹理大幅减少。与同批次的声音区域和光照信息优化一起启用后，台式机在罗斯伍德不限帧旋转视角测试中，从 374 提升至 442 FPS。
+Far fewer sprites are handed to the GL each frame: render thread 35 to 32 % busy on the same route (the persistent sprite buffer had already taken most of its load).	每帧提交给 OpenGL 的精灵大幅减少。同一路线上，渲染线程占用率从 35% 降至 32%。此前持久化精灵缓冲区已消除了大部分开销。
+Farther out a horde has hundreds of heads on screen, each with about 800 triangles of strips instead of 130.	镜头拉远时，画面中可能同时出现数百只僵尸。每个头部的发丝约有 800 个三角形，原版约有 130 个。
+Fewer 3D models to draw: in the Louisville horde with a floor of 32 models, the GPU-bound seconds (6 ms of 3D zombie draws) went and uncapped play rose from 141 to 172 fps.	减少需要绘制的 3D 模型。路易斯维尔尸群测试中，模型数量下限设为 32 后，不再出现仅绘制 3D 僵尸就耗时 6 毫秒的 GPU 受限时段，不限帧时从 141 提升至 172 FPS。
+Fewer bake preparations a frame on the game thread while you turn among tall buildings.	在高楼之间转动视角时，游戏线程每帧需要准备的烘焙任务更少。
+Fewer chunk levels to bake into textures and draw.	需要烘焙为纹理并绘制的区块楼层更少。
+Fewer chunks to load and light before the world appears (vanilla's 19 x 19 grid is 361).	进入世界前，需要加载并计算光照的区块减少。原版 19×19 的网格共有 361 个区块。
+Fewer chunks to walk in each cutaway visit, which runs almost every frame while you move through a town: with the scan interval below, about 8 fps more at about 200 fps on the desktop's Rosewood route. A smaller radius walks less.	在城镇中移动时，几乎每帧都要检查墙体剖切。半径越小，需要遍历的区块越少。配合下方的扫描间隔设置，台式机在罗斯伍德路线约 200 FPS 时可再提高约 8 FPS。
+Fewer chunks, squares and objects held in memory.	内存中保留的区块、格子和物体更少。
+Fewer model draws for the render thread to issue.	渲染线程需要提交的模型绘制调用减少。
+Fewer pixels to fill in the weather buffers. At 5K the full-size pass was about 11 % of the uncapped frame, but 50 % measured no faster on the desktop's spinning route, so the gain is small.	天气缓冲区需要填充的像素减少。5K 分辨率下，全尺寸天气绘制约占不限帧时每帧耗时的 11%。台式机旋转视角测试中，缩至 50% 没有测出明显提速，实际收益较小。
+Fewer re-bakes means fewer bake preparations on the game thread: neighbour re-bakes 20k to 7k on the desktop's 120 km/h drive with Trees: only trees reaching the cutaway.	重新烘焙次数减少后，游戏线程需要准备的烘焙任务也会减少。在台式机 120 公里/小时驾驶测试中，仅让会进入遮挡切割范围的树触发处理，可将相邻纹理重新烘焙次数由 20,000 次降至 7,000 次。
+Fewer shadow triangles to draw: the shadow draw itself about 0.1 ms less a frame on the drive.	需要绘制的阴影三角形更少。驾驶测试中，每帧绘制阴影约节省 0.1 毫秒。
+Fewer signatures to learn and hash per handler, so more skips and less bookkeeping.	每个处理函数需要学习和计算哈希的特征更少，因此可以跳过更多无效调用，减少状态记录开销。
+Fewer texture switches stall the graphics card between draws: the bind before every draw had cost about 0.9 ms of GPU a frame in the Louisville horde seconds.	减少纹理切换，可缩短显卡在两次绘制之间的等待时间。在路易斯维尔尸群密集时段，逐次绘制前绑定纹理原先每帧约占用 GPU 0.9 毫秒。
+Fewer world pixels to shade: performance draws a quarter of them, quality 44 %. DLSS's own cost follows its output size instead, so with dlss the levels move the frame rate by about 10 % only.	性能模式只需为原本四分之一的世界像素着色，质量模式为 44%。DLSS 自身的开销主要取决于输出分辨率，因此切换这些档位时帧率差异仅约 10%。
+Fewer zombie updates a frame: with 8 tiles, two steps and the thump spread the zombies' game-thread time went from 1.9 to 0.85 ms a frame in the Louisville horde. A closer distance saves more.	每帧需要更新的僵尸减少。距离设为 8 格，使用两级降频并分散撞门检查后，路易斯维尔尸群测试中僵尸占用的游戏线程时间从每帧 1.9 降至 0.85 毫秒。距离越近，节省越多。
+Fewer zombies get model draw data and animation blending each frame.	每帧需要准备模型绘制数据和进行动画混合的僵尸更少。
+Fog is drawn into a quarter-size buffer in one pass, puddles skip hidden pixels and chunk textures re-bake less often.	雾效只需一次绘制到四分之一尺寸的缓冲区，水坑会跳过隐藏像素，区块纹理的重新烘焙次数也会减少。
+Fog work scales with the buffer's area (50 a quarter, 25 a sixteenth): on the 5K desktop about 0.8 ms a frame at 100, 0.39 ms at 50, 0.18 ms at 25.	雾效开销取决于缓冲区面积。缩放为 50% 时面积为原来的四分之一，25% 时为十六分之一。台式机在 5K 下，缩放为 100%、50%、25% 时每帧分别约需 0.8、0.39、0.18 毫秒。
+Four vertices, four indices and one position advance are written in one step instead of four checked calls; part of the storm's 8.7 to 6.1 ms submission with the larger batch.	一次写入 4 个顶点和 4 个索引，只推进一次写入位置，省去 4 次带检查的调用。配合更大的批次，雷暴场景每帧提交耗时从 8.7 降至 6.1 毫秒。
+Game thread 4.0 % less in the Louisville horde (0.67 ms a frame), 2.65 % on the town drive, 2.5 % on the spinning route, 1.9 % in the storm (flip laptop).	测试笔记本上，游戏线程在路易斯维尔尸群场景中耗时减少 4.0%（每帧 0.67 毫秒），城镇驾驶时减少 2.65%，旋转视角路线中减少 2.5%，暴风雨中减少 1.9%。
+Game thread 9 % less on the town drive and 21 % in the storm (desktop, whole runs); 9 to 15 % in the other scenes measured inside runs, 3 to 7 % on the flip laptop.	台式机全程测试中，游戏线程在城镇驾驶时耗时减少 9%，暴风雨中减少 21%。其他场景的分段测量显示耗时减少 9% 至 15%，测试笔记本上减少 3% 至 7%。
+Getting a character's animation player went from 1.6 to 0.2 % of the game thread in the Louisville horde, and working out its body model from 0.7 to 0 %.	路易斯维尔尸群测试中，获取角色动画播放器占游戏线程时间的比例从 1.6% 降至 0.2%，确定身体模型的占比从 0.7% 降至 0%。
+Half the size is eight times the particles for the same blood.	血量相同时，将粒子尺寸减半会使粒子数量增至 8 倍。
+Handing the squares out and waiting for the batch costs more than the sight check's own reads (~130 ns a square): the check +0.12 to 0.14 ms a frame.	分派格子和等待批处理完成，比视线检查自行读取光照数据（每格约 130 纳秒）更耗时。开启后检查时间每帧增加 0.12–0.14 毫秒。
+Handing those characters over for drawing again: about 11 microseconds a frame on a Ryzen desktop with one occupied car.	每帧重新提交乘员绘制数据。在 Ryzen 台式机上，1 辆载人车辆约增加 11 微秒的开销。
+Handlers that do nothing on most squares cost nothing there: LoadGridsquare time 21 % lower on the 54-mod drive, 47 % on a 650-mod list (29.0 to 15.3 ms a frame).	对大多数格子不做任何处理的函数，在这些格子上可以直接跳过。LoadGridsquare 耗时在 54 个模组的驾驶测试中下降 21%，在 650 个模组的测试中下降 47%，从每帧 29.0 降至 15.3 毫秒。
+Importing the 2,209 .X animation files cost the file threads 14-17 thread-seconds a boot; reading the cache costs 2.9.	启动时导入 2,209 个 .X 动画文件，文件处理线程累计需要 14–17 秒。读取缓存只需 2.9 秒。
+In a GPU-bound scene the world renders smaller until the GPU fits the cap: on the desktop under a heavy per-pixel load late frames fell from 28 % to 3-8 % at about 60 % size.	当 GPU 成为瓶颈时，逐步降低世界渲染分辨率，直至 GPU 能跟上目标帧率。台式机在逐像素负载较高时，渲染尺寸降到约 60%，超时帧占比从 28% 降至 3%–8%。
+In a horde ZGC's 3 GB ran 95 % full and fell behind: the game thread stalled up to 12.8 ms waiting for it, 66 fps against 72-90 with G1; uncapped on the spinning route ZGC was 3 % slower too.	尸群场景中，3 GB 的堆已用满 95%，ZGC 回收速度跟不上，游戏线程最长等待 12.8 毫秒。ZGC 为 66 FPS，G1 为 72–90 FPS。不限帧旋转视角测试中，ZGC 也慢了 3%。
+In a run of late frames the zombie creation and model building get the smaller heavy-frame budgets below, so that work lands in the lighter frames after them instead of on the late ones.	连续多帧超时时，创建僵尸和构建模型会改用下方较小的繁忙帧预算，将部分工作推迟到负载较轻的帧。
+In a slow frame the out-of-sight fade moves further and marks more levels strong; halving their bakes keeps that GPU work from growing frame after frame.	慢帧期间，视野外的光照淡出幅度更大，更多楼层会被判为强光变化。将这类烘焙次数减半，可以避免 GPU 负载逐帧攀升。
+In a street the windows are most of the panes: each adds its tile to the march and its pixels to the composite (29 windows on screen: +13..34 us a frame on the desktop at 5K).	在街道上，大部分反射面都是窗户。每扇窗都需要追踪对应图块并合成其像素。台式机 5K 下，屏幕上有 29 扇窗时每帧增加 13–34 微秒。
+In dry weather the decals cost nothing a frame once baked; the desktop's spin route showed no difference.	干燥天气下，贴花烘焙完成后不再产生逐帧绘制开销。台式机旋转视角测试未测得差异。
+It needs the game thread's stack samples (each a brief pause); with "Draw the overlay as one texture" off every box and label is a sprite every frame, the overlay's heaviest element.	火焰图需要采集游戏线程调用栈，每次采样都会短暂停顿。关闭“将性能叠加层绘制为单张纹理”后，每个色块和标签每帧都要单独绘制成精灵，是叠加层中开销最大的部分。
+It runs inside each zombie's decision-rule task on the frame workers.	这一步并入每只僵尸的决策规则任务，由帧工作线程执行。
+Its last step lowers the render resolution while the frame rate is still short.	如果帧率仍未达标，最后一级调节会降低渲染分辨率。
+Joining work moves into time the frame waits anyway: with it off on the drive frames over twice the median went 26 to 56.	将区块接入安排在帧内原有的等待时间。关闭此项时，驾驶测试中耗时超过中位数两倍的帧从 26 帧增至 56 帧。
+Joinings of 1-50 ms each downtown and far loot rolls move into time the frame would wait anyway: the chunk map's p99 a frame fell from 2.8 to 0.2 ms in the Louisville horde.	将市中心每次耗时 1–50 毫秒的区块接入和远处战利品生成移到帧内空闲时间。路易斯维尔尸群测试中，区块地图处理的每帧耗时 P99 从 2.8 降至 0.2 毫秒。
+Kept textures that come back unchanged need no bake, and the rest reach the GPU a few per frame instead of all at once.	重新进入视野时，保留的纹理若没有变化就无需再烘焙。其余烘焙任务会分批提交给 GPU，每帧只处理少量纹理。
+Kept windows are replayed instead of running their Lua: at 240 fps the UI's share of the frame 4 to 0.9 % with the HUD, 9.8 to 1.4 % with the inventory open, 16.6 to 2.2 % with crafting, 40 to 4 % with the map.	直接重放已缓存的窗口画面，省去运行窗口 Lua 代码的开销。在 240 FPS 下，界面占每帧耗时的比例仅显示 HUD 时从 4% 降至 0.9%，打开物品栏时从 9.8% 降至 1.4%，打开制作界面时从 16.6% 降至 2.2%，打开地图时从 40% 降至 4%。
+LWJGL's timer slept in 1 ms steps and then spun the last millisecond of every wait on a core; the lighting thread now stays asleep until its next update.	LWJGL 计时器原本以 1 毫秒为步长休眠，并在每次等待的最后 1 毫秒占用一个核心忙等；现在光照线程会持续休眠到下一次更新。
+Larger values pile uploads onto one frame: with 256 MB one frame a few seconds into the world took 5.05 s.	数值较大时，大量纹理可能集中在一帧上传。设为 256 MB 的测试中，进入世界几秒后曾出现耗时 5.05 秒的一帧。
+Launch to main menu 6.57 to 5.20 s on the desktop.	台式机从启动游戏到进入主菜单的时间从 6.57 缩短至 5.20 秒。
+Less is left to decode at Continue: the world load's wait for its files fell from 0.85 to 0.36 s, and to none with "Register models early".	点击“继续”时，需要解码的内容更少。加载世界时等待文件的时间从 0.85 降至 0.36 秒，配合提前注册模型可消除这段等待。
+Longer keeps more splats wet at once, so more films are drawn each frame; shorter dries them sooner (from ~9 us in a fight to ~13 us with every chunk on screen wet, desktop at 5K).	持续时间越长，同时保持湿润的血迹越多，每帧要绘制的血膜也越多。台式机 5K 下，战斗时约需 9 微秒，屏幕上所有区块都有湿血迹时约需 13 微秒。缩短时间会让血迹更早干燥。
+Louisville horde: 0.39 ms less game-thread time a frame, about 60 % of what all container replacements save together (flip laptop).	测试笔记本在路易斯维尔尸群场景中，游戏线程每帧节省 0.39 毫秒，约占全部数据容器优化节省时间的 60%。
+Louisville horde: 0.4 ms less work a frame on the other threads, which ask the same lookups for the zombies.	其他线程也会为僵尸查询这些组件，在路易斯维尔尸群场景中每帧共节省 0.4 毫秒。
+Louisville horde: 13 microseconds less game-thread time a frame (flip laptop).	测试笔记本在路易斯维尔尸群场景中，游戏线程每帧耗时减少 13 微秒。
+Louisville horde: 59 microseconds less game-thread time a frame; horde fight 14 (flip laptop).	测试笔记本上，游戏线程在路易斯维尔尸群场景中每帧节省 59 微秒，在尸群战斗中每帧节省 14 微秒。
+Lua registers stay in Java locals and numbers unboxed instead of every instruction writing the shared Lua stack: the Lua VM benchmark's kernels 4.4 times faster (geomean, 513 to 117 us), a mod LoadGridsquare handler 5.4 times, an OnTick handler 7.7 times.	Lua 寄存器保存在 Java 局部变量中，数字无需装箱，也省去每条指令写入共享 Lua 栈的操作。Lua 虚拟机基准测试的几何平均耗时从 513 降至 117 微秒，提速 4.4 倍。模组的 LoadGridsquare 和 OnTick 处理函数分别提速 5.4 倍和 7.7 倍。
+Measured 11 microseconds more game-thread time a frame in the horde fight (flip laptop).	测试笔记本在尸群战斗中，游戏线程实测每帧耗时增加 11 微秒。
+Measured 25 microseconds more work a frame on the other threads in the horde fight (flip laptop).	测试笔记本在尸群战斗中，其他线程实测每帧耗时增加 25 微秒。
+Measured 4 microseconds more game-thread time a frame in the horde fight (flip laptop).	测试笔记本在尸群战斗中，游戏线程实测每帧耗时增加 4 微秒。
+Measured 5 microseconds more render-thread time a frame in the horde fight (flip laptop).	测试笔记本在尸群战斗中，渲染线程实测每帧耗时增加 5 微秒。
+Measured on the desktop at 5K with every outdoor square frosty in full sun: particles ~0.012 ms of GPU a frame, compact ~0.019 ms, diamonds ~0.10 ms. Nothing at all without frost, snow or a wet road in a light.	台式机 5K 下，所有室外格子都结霜且阳光充足时，粒子模式每帧占用 GPU 约 0.012 毫秒，紧凑模式约 0.019 毫秒，菱形模式约 0.10 毫秒。没有受光的霜、积雪或湿路面时无开销。
+Mod functions are not run on a zombie whose watched state did not change since their last call.	若模组关注的僵尸状态自上次调用以来没有变化，就跳过相应模组函数。
+Mod-drawn windows are replayed like the game's own instead of running their Lua 60 times a second.	模组绘制的窗口也能像游戏自带窗口一样复用缓存画面，省去每秒 60 次运行窗口 Lua 代码的开销。
+Model and clothing builds past the budget move to the next frames instead of piling into one 4 ms frame: in the Louisville horde frames over 12 ms halved (4.7 to 2.4 %). Lower spreads more, higher gives models sooner.	超出预算的模型和服装生成工作会延至后续帧，避免在同一帧耗费 4 毫秒。路易斯维尔尸群测试中，超过 12 毫秒的帧占比从 4.7% 降至 2.4%。预算越低，任务越分散。预算越高，模型越早显示。
+More drops in the air at once.	出血量越大，空中同时存在的血滴越多。
+More files can be read and decoded at the same time, each holding its buffers.	允许同时读取和解码更多文件，每个文件都要占用相应的缓冲区。
+More handlers skipped than the proven skipping can.	与仅跳过已证明无操作的调用相比，根据运行记录推断可以跳过更多处理函数。
+More pieces in the one draw when many windows break together; a single pane has at most 80.	多扇窗户同时破碎时，同一次绘制需要处理更多碎片。单块玻璃最多产生 80 片碎片。
+More threads decode textures and animations at once during boot (10 by default on 16 threads).	启动时由更多线程同时解码纹理和动画。具有 16 个逻辑线程的设备默认使用 10 个。
+More threads finish the ~480 zombies' draw data sooner, so the game thread does not wait for it; on a 16-core machine 14 keep it from waiting.	增加线程可更快完成约 480 只僵尸的绘制数据准备，缩短游戏线程的等待时间。16 核设备使用 14 个线程时，游戏线程无需等待。
+More threads split each batch finer: on a Ryzen AI 9 HX 370 handheld 11 ran a horde frame about 5 % faster than 8; on the 16-core desktop 12 was no faster than 8.	线程越多，每批任务划分得越细。在搭载 Ryzen AI 9 HX 370 的掌机上，11 个线程处理尸群场景的一帧比 8 个快约 5%。在 16 核台式机上，12 个线程与 8 个没有明显差别。
+Most of a horde cannot see you, so their spot test stops at the first zero; with the spotted-list change above the player's sight pass went from 16 to 3.7 % of the game thread in Louisville.	尸群中大多数僵尸都看不到你，因此发现判定一旦算出概率为零就会提前结束。配合上方的已发现列表优化，路易斯维尔测试中玩家视线计算占游戏线程时间的比例从 16% 降至 3.7%。
+Most of the 60 keyframe searches per track per frame are never made: a far-sprite zombie reads one or two bones, and a modelled zombie's searches happen in the bone batch on the workers.	每条动画轨道每帧原本要查找 60 次关键帧，现在大部分查找都能省去。远处使用精灵显示的僵尸只读取一两根骨骼，使用模型的僵尸则由工作线程在骨骼批处理中完成查找。
+Most of the game's GPU work waits on memory, not on the clock: a Radeon 890M held its 120 fps cap at 640 MHz instead of bursts at 2.7-2.9 GHz, 1.2 W less at 1 GHz. Each frame's GPU work takes a little longer (3.4 to 4.2 ms at 1 GHz).	游戏中的 GPU 工作大多受内存访问限制。Radeon 890M 在 640 MHz 即可保持 120 FPS，无需短时升至 2.7–2.9 GHz。设为 1 GHz 时，功耗降低 1.2 W，每帧 GPU 耗时从 3.4 增至 4.2 毫秒。
+Most of the stock cost was per-draw state and uniform traffic, not pixels: in a 450-zombie horde the zombies' GPU time drops from about 6.5 to 1.2 ms a frame.	原版的主要开销来自逐次绘制时的状态切换和着色器参数传输。在 450 只僵尸的场景中，僵尸绘制的 GPU 耗时从每帧约 6.5 降至 1.2 毫秒。
+Most see-through trees never reach a marked pixel yet left the bake and were drawn every frame in three passes; kept baked they cost neither (with the lazy re-bakes 320 to 430 fps on the desktop's drive).	多数半透明树并不会覆盖被标记的像素，却仍会离开烘焙纹理并以三个通道逐帧绘制。保持烘焙后两项开销都可消除；配合延迟重新烘焙，台式机驾驶测试由 320 FPS 提升至 430 FPS。
+Most walls on screen cannot cut, so their square lookups are skipped: 454 to 466 fps on the desktop's uncapped spinning Rosewood route.	屏幕上大部分墙体不需要剖切，可跳过对应的格子查询。台式机在罗斯伍德不限帧旋转视角测试中，从 454 提升至 466 FPS。
+New chunks are read, decoded and baked on workers and under a per-frame budget, so they appear sooner without a hitch while you move.	新区块会在工作线程上读取、解码并烘焙，再按每帧预算提交；移动时能更快显示，同时避免卡顿。
+No 10-11 ms render-thread frame at the first outline (measured on the Louisville route).	路易斯维尔测试中，首次显示轮廓时不再出现耗时 10–11 毫秒的渲染线程帧。
+No backlog builds up, so no frame later has to join many waiting chunks at once (such frames took over 4 ms).	避免区块积压，后续帧就无需一次接入多个等待中的区块。此前这类帧的处理耗时超过 4 毫秒。
+No bake for a picture that would stay empty.	无需烘焙内容始终为空的纹理。
+No empty event is recorded and replayed for each zombie of the combined update: about 1,700 a frame fewer in the Louisville horde.	合并更新无需为每只僵尸记录并回放空事件，在路易斯维尔尸群场景中每帧可少处理约 1,700 次事件。
+No empty event is recorded on the workers and replayed on the game thread for every batched zombie: the replay about 0.04 ms a frame shorter in the Louisville horde.	工作线程无需为每只批量更新的僵尸记录空事件，游戏线程也无需再回放它们。路易斯维尔尸群测试中，每帧回放时间缩短约 0.04 毫秒。
+No frame carries a whole chunk's mod handlers: on the 54-mod list's spinning route frames over twice the median fell from 118-147 to 40-43 (those by LoadGridsquare / LoadChunk 46-70 to 5-6), p99 17.3-20.6 to 13.1-14.8 ms.	将一个区块的模组处理函数分散到多帧。在 54 个模组的旋转视角测试中，耗时超过中位数两倍的帧从 118–147 帧减至 40–43 帧。其中由 LoadGridsquare 或 LoadChunk 导致的从 46–70 帧减至 5–6 帧。P99 帧耗时从 17.3–20.6 降至 13.1–14.8 毫秒。
+No locked pool per position object: the same benchmark on the stock matcher 9.5 to 4.4 us.	位置对象无需再访问带锁的对象池。使用原版匹配器执行相同的字符串测试时，耗时从 9.5 降至 4.4 微秒。
+No new vertex setup per mesh: each had made the render thread wait about 1 ms for the driver, the 5-26 ms render-thread spikes when the horde came into view.	无需为每个网格重新设置顶点。过去每次设置都会让渲染线程等待驱动约 1 毫秒，尸群进入视野时会出现 5–26 毫秒的渲染线程耗时峰值。
+No position object per matching step: the string benchmark of the patterns mods run every frame (a per-mod gsub, a list gmatch, item-type matches) 9.5 to 3.2 us.	匹配时每一步都省去了创建位置对象的开销。对模组每帧常用的字符串操作（按模组执行 gsub、用 gmatch 遍历列表、匹配物品类型）进行测试，耗时从 9.5 微秒降至 3.2 微秒。
+No reflective invoke and no pooled argument objects per call: with the compiler on, the benchmark's LoadGridsquare kernel 899 to 351 us.	每次调用都省去反射调用和从对象池获取参数对象的操作。开启编译器后，基准测试中的 LoadGridsquare 耗时从 899 降至 351 微秒。
+No round trip to the X server on the render thread each frame: it took 28 us on average, with single frames up to 2.5 ms.	渲染线程省去每帧与 X 服务器的一次往返通信，平均节省 28 微秒，个别帧可节省 2.5 毫秒。
+No skinned model is drawn for a hidden zombie; the depth reduction reads each new chunk texture once.	被遮挡的僵尸无需绘制蒙皮模型。提取深度时，每张新区块纹理只读取一次。
+No text formatting and parsing per rule test, across the thousands of rule tests a horde makes each frame.	尸群场景每帧会进行数千次规则判断。现在每次判断都可省去文本格式化和解析。
+No wait for your click once the world is ready: you are in as soon as it is loaded.	世界加载完成后立即进入，无需再点击确认。
+Nothing while no limb is off; the drawing data of a body that lost one is made a second time while the limb flies.	没有肢体脱落时无开销。肢体在空中飞行时，需额外生成一次对应身体的绘制数据。
+On Linux HDR runs in a native Wayland window, where NVIDIA's GL driver has no worker thread of its own: its work lands on the render thread (38 to 90 % of a core on the desktop's town drive).	Linux 下，HDR 使用原生 Wayland 窗口。NVIDIA 的 OpenGL 驱动在此模式下没有独立工作线程，相关工作由渲染线程承担。台式机城镇驾驶测试中，渲染线程的单核占用率从 38% 增至 90%。
+On a laptop whose loading-screen frame took 220 ms, 73 animal models waited 16.5 s of a 31 s load; now only the first model per shader waits.	一台加载界面每帧耗时 220 毫秒的笔记本，原先在 31 秒的加载过程中，仅 73 个动物模型就等待了 16.5 秒。现在每个着色器只有首个使用它的模型需要等待。
+On an HDR screen the world is drawn into a 16-bit float picture and encoded for it at the end of each frame: about 0.25 ms a frame at 5K (none on KDE, which takes the picture as it is). Nothing on an SDR screen.	在 HDR 屏幕上，世界画面先绘制到 16 位浮点图像中，每帧结束时再编码为 HDR。5K 下每帧约需 0.25 毫秒。KDE 可直接接收原图，无需额外编码。SDR 屏幕没有这项开销。
+On the 120 km/h desktop drive 60 % of all bakes were these neighbour re-bakes, each a full bake prepared on the game thread; now only the new trees' quads are listed.	在台式机 120 km/h 驾驶测试中，60% 的烘焙都是相邻区块的重新烘焙，每次都要由游戏线程完整准备。现在只需列出新增树木的绘制四边形。
+On the 120 km/h drive at 5K the vision cone went from about 0.39 to 0.23 ms of GPU time a frame (RTX 4090).	RTX 4090 在 5K 分辨率下以时速 120 公里行驶时，视野阴影的 GPU 耗时从每帧约 0.39 毫秒降至 0.23 毫秒。
+On the 120 km/h drive at 5K: 590 to 610 fps (+3-4 %), p99 3.3 to 2.9 ms; spinning in Rosewood about 9 % less frame time (RTX 4090). No change measured on the Radeon 890M laptop, which is held back by the game thread.	RTX 4090 在 5K、时速 120 公里下由 590 提升至 610 FPS，P99 帧耗时从 3.3 降至 2.9 毫秒。在罗斯伍德旋转镜头时，帧耗时减少约 9％。受游戏线程限制的 Radeon 890M 笔记本上未测出变化。
+On the desktop the stock option costs about 370 us of GPU a frame at zoom 1; the sway shader that bends the baked plants costs about 20 us.	台式机上，原版选项在缩放 1 时约消耗 370 微秒 GPU 时间/帧；让已烘焙植物摇曳的着色器约消耗 20 微秒/帧。
+One CSV row a frame to Zomboid/pzopt-overlay.out through a 64 KB buffer, plus pzopt-gamethread.out each second and pzopt-power.out twice a second.	通过 64 KB 缓冲区将每帧数据以一行 CSV 写入 Zomboid/pzopt-overlay.out。另外，每秒写入 1 次 pzopt-gamethread.out、2 次 pzopt-power.out。
+One call instead of 64 per unchanged chunk level, each a call into the native lighting library: 466 to 500 fps on the desktop's uncapped spinning Rosewood route.	每个未变化的区块楼层只需调用一次原生光照库，原先需要 64 次。台式机在罗斯伍德不限帧旋转视角测试中，从 466 提升至 500 FPS。
+One chunk composite replaces thousands of overlapping tree sprites drawn every frame: GPU busy 84 to 61 % on the desktop's max-zoom route.	每帧合成区块纹理即可显示数千个相互遮叠的树木精灵。台式机在最广视野路线上的 GPU 占用率从 84% 降至 61%。
+One copy of the art read a few times costs less than the game's blend of two: with the default two adaptive samples the 5K composite is 59 us cheaper at zoom 1.75 and 147 us at 2.5; four adaptive samples cost about what the game's blend does.	对一张纹理多次采样比混合两张纹理开销更低。默认使用两次自适应采样时，5K 画面合成在缩放 1.75 倍时节省 59 微秒，2.5 倍时节省 147 微秒。四次自适应采样的开销与原版混合相近。
+One draw call for every fog row (their values sent as vertex data) instead of about 190 draw calls a frame, each with three uniform updates.	所有雾带合并为一次绘制调用，参数随顶点数据传入。原先每帧约有 190 次绘制调用，每次还需更新 3 个着色器参数。
+One extra re-bake per floor that took appended blood, this long after its first splat; shorter shows the exact order sooner, 0 skips the re-bake.	某层首次追加血迹后，经过此时间会额外重新烘焙一次；时间越短，越早恢复原版的精确绘制顺序。设为 0 会跳过重新烘焙。
+One instanced draw per chunk replaces a state change and a quad per splat: bake GPU time 76 to 68 us a frame in that fight.	每个区块只提交一次实例化绘制，取代每个血迹一次状态切换和一个四边形。同一战斗中，烘焙的 GPU 时间由 76 微秒/帧降至 68 微秒/帧。
+One instanced pass after the world shades the ground round each character: ~10 us of GPU for 70 characters on the desktop, 125-200 us for 16 on a laptop's integrated GPU.	世界绘制完成后，通过一次实例化绘制为每个角色周围的地面添加阴影。台式机绘制 70 个角色约需 10 微秒 GPU 时间，笔记本集成显卡绘制 16 个角色需 125–200 微秒。
+One list search per zombie per frame is skipped for zombies that stayed on their square: the movement loop about 0.06 ms a frame shorter in the Louisville horde.	僵尸留在原地时，每帧可省去一次列表搜索。路易斯维尔尸群测试中，移动循环每帧缩短约 0.06 毫秒。
+One more pass each frame mixes the water pixels of the frame just drawn into DLSS's picture, masked to the water (rivers, lakes) on screen.	每帧增加一道混合处理，将刚绘制的水面像素合入 DLSS 图像。遮罩将处理范围限制在屏幕可见的河流和湖泊。
+One more shadow area per character in a lit room, the same as a lamp's: at most two lights each.	在开灯的房间里，每个角色会增加相应的阴影区域，开销与灯具投影相同。每个角色最多考虑两个光源。
+One more shadow area per lit character, at most two lights each: the same cost as a torch's shadow for each.	每个被照亮的角色会增加相应的阴影区域，最多考虑两个光源，每个光源的阴影开销与手电筒相同。
+One persistent vertex buffer and a run of draws instead of a full sprite-batch setup per far zombie.	多只远处僵尸共用一个持久化顶点缓冲区并连续绘制，省去为每只僵尸单独建立精灵批次的开销。
+One quad instead of thousands of small blended sprites every frame.	GPU 每帧只需绘制一个四边形，省去数千个小精灵的混合绘制。
+One ragdoll while you drag a corpse: about 0.1 ms a frame on a laptop (Ryzen AI 9), nothing otherwise.	拖动尸体时模拟一个布娃娃，在搭载 Ryzen AI 9 的笔记本上每帧约耗时 0.1 毫秒。未拖动时无开销。
+One reach test per 8x8 chunk replaces 64 square tests where no torch reaches; measured together with the light map on other cores (above).	手电筒照不到的 8×8 区块只需做一次范围检查，省去逐格进行的 64 次检查。性能数据与上方并行打包光照贴图的选项合并测量。
+One read per row of a cell instead of 100 lookups that each re-derive the map width: the test 6.6 times faster (2.8 to 0.43 ms for 25,600 cells), on a large map zoomed out it was 40 % of the render thread.	每行只读一次标记，省去 100 次重复计算地图宽度的查询。检查 25,600 个区域从 2.8 毫秒降至 0.43 毫秒，快约 6.6 倍。大地图拉远时，这项检查曾占用渲染线程 40% 的时间。
+One rewrite saves 45 microseconds a frame on the spinning route, others 3 to 17 in a horde; with the containers and loops passes the game thread does 9 to 14 % less work (flip laptop).	测试笔记本上，其中一处改写在旋转视角路线中每帧节省 45 微秒，其他改写在尸群场景中每帧节省 3 至 17 微秒。配合数据容器和循环优化，游戏线程的工作量减少 9% 至 14%。
+One table lookup per pixel replaces the stock screen shader's colour maths and its 3D-noise grain: the screen pass costs 72 instead of 100 us at 5K on the desktop.	每个像素只查一次表，省去原版屏幕着色器的色彩计算和三维噪声颗粒处理。台式机 5K 下，屏幕渲染耗时从 100 微秒降至 72 微秒。
+One vertex buffer per chunk level with puddles, kept while the chunk is loaded.	每个有积水的区块楼层占用一个顶点缓冲区，保留至该区块卸载。
+Only the flakes that catch a light are drawn, as tiny points: ~0.005 ms a frame on a frosty morning on the desktop at 5K, ~0.012 ms with every outdoor square frosty in full sun, nothing at all without frost, snow or a wet road in a light.	只把反光的晶面绘制成细小亮点。台式机 5K 下，霜冻清晨每帧约需 0.005 毫秒，所有室外格子都结霜且阳光充足时约需 0.012 毫秒。没有受光的霜、积雪或湿路面时无开销。
+Only the squares stamped since their chunk's last redraw are drawn again each frame: about 2 us a frame with a few people on a lawn, 15-25 us under a horde of 200 on bare earth, nothing on bare roads and once the chunks are redrawn.	每帧只重绘区块上次刷新后新增痕迹的格子。几个人走在草坪上时每帧约需 2 微秒，200 只僵尸走在裸地上时约需 15 至 25 微秒。没有积雪的路面不产生这项开销。区块重绘后，也无需再逐帧绘制这些痕迹。
+Only the zombies near you run every mod function every frame: with the 26 mods that listen, in the Louisville horde (2,400 zombies) the mod functions took 84 ms a frame in stock and 6.5 ms with the 2 ms budget below.	只有附近的僵尸每帧都运行全部模组函数。在 2,400 只僵尸、26 个监听相关事件的模组下，路易斯维尔尸群测试的模组函数原先每帧耗时 84 毫秒。将下方预算设为 2 毫秒后，降至 6.5 毫秒。
+Only this many 3D models are drawn instead of the game's 510; the rest are flat sprites, which cost far less to draw.	将原版最多绘制 510 个 3D 模型的上限改为此处设定的数量。其余僵尸用绘制开销更低的二维精灵显示。
+Only while bodies fall near others: a few microseconds a frame on average, up to half a millisecond in the frame a blast throws fifty on one spot. Nothing once they lie.	仅在身体倒向其他身体附近时产生开销，平均每帧几微秒。爆炸将 50 个身体抛向同一处的那一帧，耗时最高约 0.5 毫秒。身体静止后无开销。
+Only while the game thread is the limit: the mods' heaviest per-frame handlers run every second to fourth frame.	仅在游戏线程成为瓶颈时，开销最大的模组逐帧处理函数才会改为每 2–4 帧执行一次。
+Optional redraws are granted only from the frame's spare time (uncapped a fifth of it), so they never push the game thread past the cap: 240 fps held in every UI scene measured.	仅利用每帧的空闲时间执行可选重绘，不限帧时使用其中的五分之一，避免游戏线程因重绘超过帧时间预算。测试过的所有界面场景都能保持 240 FPS。
+Panes are marched when new or every 30 frames and composited once a frame: +13..34 us a frame with ~30 windows on screen on the desktop at 5K (about 1 % of a 240 fps frame), nothing without one on screen.	镜面首次出现时及之后每 30 帧重新追踪反射，每帧合成一次。台式机 5K 下，屏幕上约有 30 扇窗时每帧增加 13–34 微秒，约占 240 FPS 时一帧的 1%。看不到镜面时没有额外开销。
+Parsing the tile-definition files and building ~61k sprites runs on a boot thread.	启动工作线程负责解析图块定义文件并构建约 61,000 个精灵。
+People near a lit window or doorway become two capsules each that the light volume tests: +2 us with you in a doorway's shaft, +4 us with 6 people at windows, on the desktop at 5K.	每个靠近亮窗或门口的人物都用两个胶囊体近似，供体积光计算遮挡。台式机 5K 下，玩家站在门口光束中时每帧增加 2 微秒，6 人站在窗边时增加 4 微秒。
+Performance keeps every optimisation in the methods Java mods patch and reuses the windows mods draw in; Compatibility switches those off, so the game thread does the stock work there.	“最高性能”会保留 Java 模组所修改方法中的所有优化，并复用模组绘制的窗口。“最高兼容性”会关闭这些优化，游戏线程对相应部分执行原版逻辑。
+Props join the mirrors' composite and model passes, their reflection worked out once a prop and kept: +107..129 us a frame in prop-dense rooms and shops on a laptop (Radeon 890M, 1080p), 0.7 % of a 60 fps frame.	道具也参与镜面合成和模型绘制，每件道具的反射只计算一次并缓存。笔记本使用 Radeon 890M、1080p 时，道具密集的房间和商店每帧增加 107–129 微秒，约占 60 FPS 时一帧的 0.7%。
+Puts idle cores to work.	利用空闲核心承担工作。
+Puts idle cores to work; costs a little more GPU time.	利用空闲核心承担工作，略微增加GPU 时间。
+Puts idle cores to work; costs a little more game-thread time and render-thread time.	利用空闲核心承担工作，略微增加游戏线程时间及渲染线程时间。
+Puts idle cores to work; costs a little more game-thread time, render-thread time and disk use.	利用空闲核心承担工作，略微增加游戏线程时间、渲染线程时间及磁盘占用。
+Puts idle cores to work; costs a little more game-thread time.	利用空闲核心承担工作，略微增加游戏线程时间。
+Puts idle cores to work; costs a little more render-thread time and GPU time.	利用空闲核心承担工作，略微增加渲染线程时间及GPU 时间。
+Puts idle cores to work; costs a little more render-thread time, GPU time and VRAM.	利用空闲核心承担工作，略微增加渲染线程时间、GPU 时间及显存占用。
+Puts idle cores to work; costs a little more render-thread time.	利用空闲核心承担工作，略微增加渲染线程时间。
+Rain, puddles and sprites are packed once and sent in large batches, so the render thread issues far fewer draw calls (in a stock thunderstorm the rain alone is 73 % of the render thread).	雨水、水坑和精灵只打包一次并批量提交，使渲染线程大幅减少绘制调用；原版暴雨中，仅雨水就占渲染线程负载的 73%。
+Re-bakes past the budget wait a few frames instead of piling onto one; lower holds more stale images, higher allows longer frames.	超出预算的重新烘焙任务会延后几帧。预算较低时，旧画面会保留更久。预算较高时，单帧耗时可能增加。
+Reading the masks instead of the squares: the fog row walk went from 215 to about 35 us per level a frame on a laptop. A higher number refreshes the masks less often; 0 walks every square.	读取遮罩后，笔记本上每帧每层遍历雾带的耗时从 215 降至约 35 微秒。数值越高，遮罩更新越少。设为 0 时恢复逐格遍历。
+Reads each falling body before every physics step and pushes its joints: a few microseconds a ragdoll and step; nothing while nobody falls.	每个物理步开始前都会读取正在倒下的身体状态并对关节施力。每个布娃娃每步耗时几微秒。没有身体倒下时无开销。
+Refreshing the light info of a new chunk row was 12 % of the slow frames' game thread; 8 a frame, with the bake budget, took p99 13.8 to 8.3 ms on the desktop's max-zoom route.	更新新载入的一排区块的光照信息，原先占慢帧中游戏线程时间的 12%。限制为每帧 8 个区块并配合烘焙预算后，台式机最广视野测试的 P99 帧耗时从 13.8 降至 8.3 毫秒。
+Removes the 0.2-0.6 s wait for tile textures at the end of a warm world load.	缓存就绪后，加载世界的最后阶段可省去等待图块纹理的 0.2–0.6 秒。
+Render thread 0.22 ms less a frame in the Louisville horde, 0.14 in the storm and on the spinning route, 0.07 on the town drive (flip laptop).	测试笔记本上，渲染线程在路易斯维尔尸群场景中每帧节省 0.22 毫秒，在暴风雨和旋转视角路线中均节省 0.14 毫秒，在城镇驾驶时节省 0.07 毫秒。
+Seven ambient parameters each scanned the zones of an 80x80 area every frame; part of the 374 to 442 fps step on the desktop's uncapped Rosewood route (with two other changes).	原先 7 个环境音参数每帧都要各自扫描 80×80 格内的区域。配合另外两项优化，台式机在罗斯伍德不限帧测试中，从 374 提升至 442 FPS。
+Seven small index files under Zomboid/pzopt/packs, written on the first boot.	首次启动时会在 Zomboid/pzopt/packs 下写入 7 个小型索引文件。
+Shared with Liquid water on the ground; the surface and what falls in: 4 MB more.	与“动态地面积水”共用显存，水面和落入水中的物体另需约 4 MB。
+Showing it starts the background samplers: CPU / GPU load and power twice a second, and the game thread's stack 25 times a second for the tree and the verdict.	显示叠加层后会启动后台采样。每秒读取 2 次 CPU、GPU 的负载和功耗，并采集 25 次游戏线程调用栈，供调用树和性能判断使用。
+Skipping straight to the next square that splashes replaces a random roll for every idle square on screen each frame: about 2.6 % of the frame on a laptop in a storm.	直接跳到下一个会溅起水花的格子，省去每帧为屏幕上所有暂时没有水花的格子逐个生成随机数的开销。笔记本在暴雨中，这部分约占一帧耗时的 2.6%。
+Small saving in GPU time and VRAM.	略微减少GPU 时间及显存占用。
+Small saving in GPU time.	略微减少GPU 时间。
+Small saving in GPU time; costs a little more VRAM.	略微减少GPU 时间，略微增加显存占用。
+Small saving in GPU time; puts idle cores to work.	略微减少GPU 时间，利用空闲核心承担工作。
+Small saving in RAM.	略微减少内存占用。
+Small saving in VRAM.	略微减少显存占用。
+Small saving in game-thread time and GPU time.	略微减少游戏线程时间及GPU 时间。
+Small saving in game-thread time and render-thread time.	略微减少游戏线程时间及渲染线程时间。
+Small saving in game-thread time and work per chunk arrival.	略微减少游戏线程时间及每次区块到达的工作量。
+Small saving in game-thread time and work per chunk arrival; costs a little more GPU time.	略微减少游戏线程时间及每次区块到达的工作量，略微增加GPU 时间。
+Small saving in game-thread time and worker-thread time.	略微减少游戏线程时间及工作线程时间。
+Small saving in game-thread time, render-thread time and GPU time.	略微减少游戏线程时间、渲染线程时间及GPU 时间。
+Small saving in game-thread time.	略微减少游戏线程时间。
+Small saving in game-thread time; costs a little more GPU time and VRAM.	略微减少游戏线程时间，略微增加GPU 时间及显存占用。
+Small saving in game-thread time; costs a little more RAM.	略微减少游戏线程时间，略微增加内存占用。
+Small saving in game-thread time; costs a little more load time.	略微减少游戏线程时间，略微增加加载时间。
+Small saving in game-thread time; costs a little more work per chunk arrival.	略微减少游戏线程时间，略微增加每次区块到达的工作量。
+Small saving in game-thread time; puts idle cores to work.	略微减少游戏线程时间，利用空闲核心承担工作。
+Small saving in load time.	略微减少加载时间。
+Small saving in load time; costs a little more RAM.	略微减少加载时间，略微增加内存占用。
+Small saving in load time; costs a little more disk use.	略微减少加载时间，略微增加磁盘占用。
+Small saving in load time; costs more render-thread time and RAM.	略微减少加载时间，增加渲染线程时间及内存占用。
+Small saving in load time; puts idle cores to work.	略微减少加载时间，利用空闲核心承担工作。
+Small saving in render-thread time and GPU time.	略微减少渲染线程时间及GPU 时间。
+Small saving in render-thread time.	略微减少渲染线程时间。
+Small saving in render-thread time; costs a little more VRAM.	略微减少渲染线程时间，略微增加显存占用。
+Small saving in render-thread time; costs a little more load time.	略微减少渲染线程时间，略微增加加载时间。
+Small saving in work per chunk arrival.	略微减少每次区块到达的工作量。
+Small saving in work per chunk arrival; puts idle cores to work.	略微减少每次区块到达的工作量，利用空闲核心承担工作。
+Small saving in worker-thread time and load time.	略微减少工作线程时间及加载时间。
+Small saving in worker-thread time.	略微减少工作线程时间。
+Smaller buffers to clear and fill: a few percent more frames in the desktop's runs.	需要清空和填充的缓冲区更小，台式机测试中的帧率提高了几个百分点。
+Soft reads the shadow map 8 times a pixel instead of once where the beam falls: about +0.07 ms a frame on the desktop at 5K, zoomed in.	柔和模式下，光束照到的每个像素要读取 8 次阴影贴图，锐利边缘只需 1 次。台式机 5K 下拉近镜头时，每帧约增加 0.07 毫秒。
+Stamping a car and a few hundred walkers into the ground map: a few microseconds a frame on the game thread.	在地面贴图中记录一辆车和数百只步行僵尸的痕迹，游戏线程每帧只需几微秒。
+Stock bakes every level a zoom-out reveals in the frame it appears, hundreds for a full spin; here they are spread 4-12 a frame over the next 20-40 frames.	原版会在缩小画面显示某个层级的当帧立即烘焙，完整旋转一次可能触发数百次；现在会在后续 20–40 帧中分散处理，每帧 4–12 次。
+Stock checked every zombie's three emitters every frame: 2.8 % of the game thread in a horde of 2,000, 0.7 % with the skip.	原版每帧检查每只僵尸的 3 个声音发射器。在 2,000 只僵尸的场景中，跳过空闲发射器后，这部分占游戏线程时间的比例从 2.8% 降至 0.7%。
+Stock orphaned and re-mapped a GL buffer for every 64 KB of sprites, ~25 % of the render thread at max zoom: its busy time 63 to 35 % on the max-zoom route, about 2.7x the uncapped frame rate there.	原版每处理 64 KB 精灵数据就要丢弃并重新映射一次 OpenGL 缓冲区，视野最广时约占渲染线程时间的 25%。优化后，该路线的渲染线程占用率从 63% 降至 35%，不限帧时的帧率约为原来的 2.7 倍。
+Stock rasterised the whole view every frame, testing each outdoor square for an interior: the weather pass went from 2.6 to 0.5 % of the game thread outdoors and from 6.6 to 2.4 % on the spinning Rosewood route.	原版每帧都把整个视野栅格化，逐格检查室外区域是否涉及室内遮挡。优化后，天气处理占游戏线程时间的比例在室外从 2.6% 降至 0.5%，在罗斯伍德旋转视角测试中从 6.6% 降至 2.4%。
+Stock re-packed every wet square of every chunk level on screen each frame: 4.5 ms of a 13 ms thunderstorm frame at max zoom on the desktop, now 0.96 ms (70 to 109 fps with the profiler on).	原版每帧都重新打包屏幕上各区块、各楼层的所有积水格。台式机在最广视野的雷暴场景中，每帧共 13 毫秒，其中这一步占 4.5 毫秒，优化后降至 0.96 毫秒。开启性能分析器时，帧率从 70 提升至 109 FPS。
+Stock rewrote the multi-MB script text once per comment and copied the rest of it once per token; those throwaway copies are gone.	原版会为每条注释重写一次数 MB 的脚本文本，并为每个标记复制其余文本；这些临时副本现已消除。
+Stock saved after every drained chunk-save queue, a 2-5 ms game-thread stall about twice a second while driving; at 30 s it is rare. Higher saves less often.	原版每次清空区块保存队列后都会保存一次。驾驶时约每秒触发两次，每次使游戏线程停顿 2–5 毫秒。间隔设为 30 秒后，这类停顿很少出现。数值越高，保存越不频繁。
+Stock shades each pixel with up to 12 screen-wide rows (7 noise reads each, depth written per pixel, so nothing is rejected early): 1.5 ms a frame at 5K. The pass costs about 0.3 ms.	原版每个像素最多叠加 12 条横跨屏幕的雾带，每条读取 7 次噪声纹理。因逐像素写入深度，无法提前剔除。5K 分辨率下，雾效每帧耗时从 1.5 降至约 0.3 毫秒。
+Stock swept every loaded chunk's list each frame and shifted the list once per expired entry: 0.35 % of the game thread with alarms, thumps and gunfire, now 0.17 %.	原版每帧都会遍历所有已加载区块的列表，并为每个过期条目移动一次列表。存在警报、撞击声和枪声时，该项占游戏线程时间的 0.35%，现在降至 0.17%。
+Stock uploaded and drew every 28 quads, 73 % of the render thread in a thunderstorm at 5K; with 1024 KB and single-advance quads the storm's submission 8.7 to 6.1 ms a frame.	原版每 28 个四边形就上传并绘制一次，在 5K 雷暴场景中占渲染线程时间的 73%。批次设为 1,024 KB 并启用四边形单次写入后，每帧提交耗时从 8.7 降至 6.1 毫秒。
+Storing the palette is added to each zombie's bone task on the frame workers.	骨骼矩阵组的写入工作并入每只僵尸的骨骼任务，由帧工作线程执行。
+Storm: 67 microseconds less work a frame on the other threads, spinning route 42 (flip laptop).	测试笔记本上，其他线程在暴风雨中每帧节省 67 微秒，在旋转视角路线中节省 42 微秒。
+Street lengths and translated names are worked out once per view and language, and the sort uses one index pass: the map's UI 6.4 to 3.8 ms a redraw.	对同一视图和语言，街道长度及译名只计算一次，排序只扫描一次索引。地图界面每次重绘从 6.4 降至 3.8 毫秒。
+Strong changes skip the hold, so a moving torch or headlight re-bakes the few levels in its beam each frame; a lower threshold marks more of them.	强光变化会跳过等待时间，移动的手电筒或车灯每帧都会触发光束范围内少数楼层的重新烘焙。阈值越低，触发更新的楼层越多。
+Taller blades reach further over the squares in front of them: the ground pictures take a little longer to make.	草叶越高，覆盖前方地格的范围越大，生成地面贴图的时间也会略有增加。
+Texture, model and depth-map decoding spread over more threads (8 on the desktop's 16).	使用更多线程分担纹理、模型和深度图的解码。测试台式机共有 16 个逻辑线程，其中 8 个用于解码。
+Textures off screen stay in GPU memory while their chunk is inside the widest zoom's view: at most what stock itself holds at the widest zoom.	只要区块仍在最广视野的范围内，它的纹理即使暂时离开屏幕也会保留在显存中。显存占用最多相当于原版在最广视野下的用量。
+That step leaves the game thread's postupdate loop: about 0.1 ms a frame less in the Louisville horde.	这一步移出游戏线程的后续更新循环后，路易斯维尔尸群测试中每帧可节省约 0.1 毫秒。
+The 1.1 s parse runs on a boot thread.	耗时 1.1 秒的解析工作交给启动工作线程执行。
+The 16-bit float frame buffers at the screen's size.	需要分配屏幕分辨率的 16 位浮点帧缓冲区。
+The 2048 x 2048 32-bit depth atlas the casters' 128 x 128 tiles live in (16 MB).	投影物在 2048×2048 的 32 位深度图集中各占一个 128×128 的图块，图集共占 16 MB 显存。
+The 25 texture reads per pixel (about 340 million a frame at the widest zoom) become one: about 0.13 ms less GPU time a frame on a laptop. The pass's full-screen blend itself stays.	每个像素的纹理读取次数从 25 次降至 1 次。最广视野下，原先每帧约需读取 3.4 亿次。笔记本上每帧可节省约 0.13 毫秒的 GPU 时间，仍保留全屏混合步骤。
+The 30-130 windows and doors a frame leave the per-frame pass; on the desktop's max-zoom route that stayed within the run-to-run noise.	每帧少处理 30–130 扇门窗。台式机在最广视野路线上的性能差异处于多次测试的正常波动范围内。
+The 32-54 zombies a frame that come near Louisville's parked cars no longer fall back to the game thread's stock movement.	在路易斯维尔，每帧有 32–54 只僵尸接近停放的汽车。它们无需再退回游戏线程执行原版移动逻辑。
+The GPU draws only the frames the display can show inside its range instead of every frame it can.	GPU 只绘制显示器在可变刷新率范围内能够显示的帧，省去超出范围的工作。
+The GPU draws those few percent fewer frames too.	GPU 每秒需要绘制的帧数也相应减少几个百分点。
+The GPU draws those frames only, not the ones above the display's range.	GPU 无需再绘制超出显示器刷新率范围的帧。
+The animals' sight checks went from 0.35 to 0.14 ms a frame in the Louisville horde.	在路易斯维尔尸群场景中，动物视野检查的每帧耗时从 0.35 毫秒降至 0.14 毫秒。
+The animations are imported by the main menu, so the world load no longer waits for them (its file wait 0.36 to 0.01 s).	到达主菜单时，动画就已导入完毕，加载世界时无需再等。文件等待时间从 0.36 降至 0.01 秒。
+The animator tasks on the workers run side by side instead of one at a time: each had run 2.4x slower in parallel, and the workers' animator time went from 5.3 to 2.7 ms a frame.	工作线程上的动画任务可以真正并行执行。此前并行时单项任务反而慢了 2.4 倍。改进后，工作线程的动画处理时间从每帧 5.3 降至 2.7 毫秒。
+The animators were 12 % of the game thread in a horde. With the bone batch and pipeline settings the zombies' postupdate fell from about 3.0 to 0.6 ms a frame in the Louisville horde (90 to 105 fps).	尸群场景中，动画控制器原先占游戏线程时间的 12%。配合骨骼批处理和流水线设置后，路易斯维尔尸群测试中僵尸的后续更新从每帧约 3.0 降至 0.6 毫秒，帧率从 90 提升至 105 FPS。
+The background thread's load grows with the rate: about 1 to 2 % of one core at 1,000 a second.	采样越频繁，后台线程负载越高。每秒采样 1,000 次时约占一个 CPU 核心的 1％ 至 2％。
+The background threads keep sampling the load, the power counters and the stacks for the files while the overlay is hidden.	即使隐藏叠加层，后台线程仍会为日志持续采集负载、功耗计数器和调用栈数据。
+The background threads run on the efficient cores, which cost a fraction of the power for the same work (one busy thread: 9.2 W on a Zen 5 core, 2.2 W on a Zen 5c). Ayaneo Flip at a 120 fps cap: 37 to about 30 W, same frame rate.	将后台线程分配到能效核，可用更低的功耗完成相同工作。一个满载线程在 Zen 5 核心上消耗 9.2 W，在 Zen 5c 上为 2.2 W。Ayaneo Flip 限制为 120 FPS 时，功耗从 37 降至约 30 W，帧率不变。
+The bakes were the GPU's burst (3.5 ms mean in heavy frames, about 0.2 ms a bake); spread out, GPU busy fell 61 to 47 % on the Rosewood drive with the rest of the set.	烘焙曾造成 GPU 负载突增，繁忙帧平均耗时 3.5 毫秒，每次烘焙约 0.2 毫秒。分帧处理并配合其他相关设置后，罗斯伍德驾驶测试的 GPU 占用率从 61% 降至 47%。
+The batch finishes sooner, so the game thread waits less at its join: 0.59 to 0.46 ms a frame.	批处理更早结束，游戏线程在同步点的等待时间从每帧 0.59 降至 0.46 毫秒。
+The batch's vertex and index buffers are created at this size (up to 1.5 MB) instead of 4 KB.	每批的顶点和索引缓冲区按此大小创建，最大可达 1.5 MB，原版为 4 KB。
+The blending of every zombie's bones is split across the frame worker threads (8 by default).	每只僵尸的骨骼混合计算分配给帧工作线程并行处理，默认使用 8 个线程。
+The bone batch keeps running on the workers while the game thread goes on, until the game's own animation join point.	游戏线程继续执行时，工作线程仍在处理骨骼任务，直到游戏原有的动画同步点才会合。
+The bone math was 9 % of the game thread in the Louisville horde; the game thread now does only its share of the batch.	路易斯维尔尸群测试中，骨骼计算原先占游戏线程时间的 9%。现在游戏线程只处理分配给自己的那部分任务。
+The boot loads sound, animations and scripts on parallel threads and reads the caches: launch to menu 7.4 to 5.0 s, Continue to the world 6.5 to 4.0 s on the desktop.	启动时会用并行线程加载声音、动画和脚本，并读取缓存。台式机从启动到菜单由 7.4 秒缩短至 5.0 秒，从“继续游戏”到进入世界由 6.5 秒缩短至 4.0 秒。
+The border pass is about half of a chunk's joining time on the game thread: 207-299 us a chunk instead of 416-459 us in the Louisville horde.	边界处理约占游戏线程接入一个区块所需时间的一半。路易斯维尔尸群测试中，每个区块的耗时从 416–459 降至 207–299 微秒。
+The bright parts are blurred in smaller copies and added back each frame (skipped at 0): 0.065 ms at 4K on its own, ~0.1 ms of the HDR set on the desktop's town drive at 5K.	每帧在缩小的图像副本上模糊高亮区域，再叠加回原画面。设为 0 时跳过。4K 下单独启用约需 0.065 毫秒，台式机 5K 城镇驾驶测试中与其他 HDR 效果一起启用时约需 0.1 毫秒。
+The builds happen in the loading screen instead of mid-play, where the first burnt car's vehicle program took the render thread 428 ms and a foliage-sway variant 144 ms.	在加载界面预先构建着色器，避免游玩时临时编译。原先首次遇到烧毁的汽车时，车辆着色程序占用渲染线程 428 毫秒，一个植被摇曳变体也要 144 毫秒。
+The byte-by-byte scan of 526 MB of packs is gone from every later boot (the pack headers were 0.64 s of the boot's main thread).	后续启动无需再逐字节扫描 526 MB 的资源包。原先仅处理包头就要占用启动主线程 0.64 秒。
+The calm zombies' updates run on the eight frame workers: about 2.3 ms more process CPU a frame in a steady horde, spread over cores that were idle.	平静状态的僵尸交给 8 个帧工作线程更新。在稳定尸群场景中，进程每帧多消耗约 2.3 毫秒的 CPU 时间，分散在原本空闲的核心上。
+The character and car shaders look up the shade where each part stands: about 27 us of GPU for 40 zombies and 3 cars across a shadow's edge on the desktop, ~0 on a drive.	角色和车辆着色器会查询各部位所在位置的阴影。台式机绘制跨越阴影边界的 40 只僵尸和 3 辆汽车时，GPU 约需 27 微秒。驾驶时开销接近 0。
+The characters draw went from 13 % of the game thread to under 5 % in the Louisville horde; the game thread keeps the visibility test and the per-square light refresh.	路易斯维尔尸群测试中，角色绘制占游戏线程时间的比例从 13% 降至不足 5%。可见性检查和逐格光照刷新仍由游戏线程负责。
+The chunk composite moves each plant pixel by the wind as it draws: +19..21 us a frame on the desktop at 5K (1.7 % uncapped), where the game's own wind option costs +348 us.	合成区块图像时，植物像素会随风偏移。台式机 5K 下每帧增加 19–21 微秒，不限帧时开销为 1.7%。作为对照，原版风效每帧增加 348 微秒。
+The chunk composite multiplies each pixel by the interpolated light and draws torch and headlight cones per pixel: +50..190 us a frame over the stock program on a laptop (Radeon 890M, 1080p).	合成区块图像时，每个像素都要乘以插值后的光照值，并逐像素绘制手电和车灯的光锥。笔记本使用 Radeon 890M、1080p 时，每帧比原版增加 50–190 微秒。
+The chunks ahead of you join before the ones behind or far to the side.	前方的区块会优先于身后和侧面远处的区块接入世界。
+The chunks still queued are refreshed in the frame the lighting pass lands, so that frame carries the rest of the budget's work.	在光照计算结果到达的那一帧，所有仍在排队的区块都会立即刷新。因此，这一帧还需承担预算中未完成的工作。
+The colour table is baked on a low-priority worker (about 24 ms) only when the hour or the weather moves the look, then uploaded in ~30 us.	只有时间或天气变化影响到画面色调时，低优先级工作线程才会重建颜色查找表，约需 24 毫秒。随后上传约需 30 微秒。
+The comparison chain was about 0.9 s of the boot's main thread.	原先逐项比较参数的过程在启动时占用主线程约 0.9 秒。
+The compiler threads stop recompiling thrown-away code: a 100 s walk threw it away ~2,000 times and compiled 16,600 times; the compiler fell from 0.83 to 0.43 cores on the Ayaneo Flip, 1.4-2.1 W less.	编译线程无需反复编译已失效的代码。原先 100 秒步行测试中代码约失效 2,000 次，共编译 16,600 次。优化后，Ayaneo Flip 上编译器占用从 0.83 降至 0.43 个核心，功耗降低 1.4–2.1 W。
+The composite went from 757 to 628 us a frame in the Louisville horde; the town drive ran 6 % faster with this alone.	路易斯维尔尸群场景中，合成耗时从每帧 757 微秒降至 628 微秒。单独开启这项设置后，城镇驾驶测试快了 6%。
+The cone's shape is no longer built on the game thread; with the shading data on other cores, the laptop's tile drawing -0.41 ms a frame on a 120 km/h drive.	视野锥形状移出游戏线程计算。配合在其他核心上准备着色数据，笔记本在 120 km/h 驾驶测试中每帧可节省 0.41 毫秒的图块绘制时间。
+The copies and the extra neighbour re-bakes are GPU work in the bakes (about 0.2-0.3 ms per bake on the desktop); the frame rate stayed within noise (280 vs 281.5 fps).	绘制树冠副本和重新烘焙相邻区块会增加 GPU 工作量。台式机每次烘焙约需 0.2–0.3 毫秒，帧率差异处于正常波动范围内（280 与 281.5 FPS）。
+The decision rules and the animators run on the workers alone, overlapping the game thread's apply loop.	决策规则和动画控制器全部由工作线程处理，可与游戏线程应用结果的循环同时执行。
+The decoders pause less often while the loading screen is up.	加载期间，解码线程因等待上传而暂停的次数减少。
+The decodes spread over the file threads instead of queuing behind one lock.	深度图解码由多个文件处理线程分担，无需排队等待同一把锁。
+The default flipbook is two texture reads a pixel instead of the stock rings' maths: the 5K puddle pass 19-33 us cheaper than stock on an RTX 4090 (cells costs ~0.2 ms more than stock).	默认的序列帧动画每像素读取两次纹理，省去原版的圆环计算。RTX 4090 在 5K 下绘制积水时，比原版每帧节省 19–33 微秒。改用网格模式则比原版多约 0.2 毫秒。
+The depth maps are ready earlier in the world load.	加载世界时，深度图能更早就绪。
+The drops and their crowns are drawn once a frame, and wet surfaces are stepped with full.	每帧绘制一次雨滴和溅起的水花。选用完整效果时还要模拟表面的水流。
+The drops, the wet surfaces and the shapes of the furniture and plants they land on: about 210 MB, and 12 bytes a pixel of the screen (130 MB at 5K).	血滴、湿润表面及接触到的家具和植物形状约占 210 MB 显存，另需为屏幕每个像素分配 12 字节，5K 下这部分约为 130 MB。
+The eight rules are read in the zombies' tasks on the frame workers; only the rare case comes back to the game thread.	帧工作线程在各只僵尸的任务中读取这 8 条规则，只有少数特殊情况需要交回游戏线程。
+The eligibility test runs at the start of each zombie's own movement task on a worker.	工作线程在每只僵尸的移动任务开始时，先检查其是否符合并行处理条件。
+The evaluations run on the frame worker threads, a share each.	各帧工作线程分担规则判断任务。
+The fade from black played in full before the world appeared (0.36 s of renders and sleeps); now it is skipped.	跳过世界显示前从黑屏渐显的完整过渡，省去约 0.36 秒的渲染和等待时间。
+The few-millisecond pause moves into time the frame would spend waiting for the cap anyway: on the Louisville horde at 120 fps a scheduled collection cost the frames 1-3 ms instead of 10-14.	将几毫秒的回收停顿安排在本来就要等待帧率上限的空闲时间。路易斯维尔尸群测试限制为 120 FPS 时，一次计划内回收给帧耗时带来的额外开销从 10–14 降至 1–3 毫秒。
+The file threads always have a next task waiting, so none sits idle during the load.	让文件处理线程完成当前任务后就能接手下一项，减少加载期间的空闲时间。
+The file threads build mip levels with bulk row copies instead of byte-by-byte buffer access, a few percent faster (a 2048 x 2048 texture's first level 13.5 ms instead of 14.3).	文件线程通过整行批量复制生成多级纹理，省去逐字节访问缓冲区的开销，提速几个百分点。生成一张 2048×2048 纹理的第一级时，耗时从 14.3 降至 13.5 毫秒。
+The file threads copy each texture into a 128 MB staging buffer (Auto), or compress it on the CPU (Worker: about 46 s of file-thread time a boot on the Ayaneo Flip).	自动模式由文件线程把纹理复制到 128 MB 的暂存缓冲区。工作线程模式改由 CPU 压缩，在 Ayaneo Flip 上每次启动累计占用文件线程约 46 秒。
+The file threads decode during boot instead of sitting idle for its first 4 s.	文件处理线程会在启动期间开始解码，充分利用原先空闲的前 4 秒。
+The first chunks are ready sooner. More than half the cores bought nothing: with 15 workers each chunk took longer, as the threads contend until Java has compiled the code.	首批区块能更快就绪。工作线程数超过核心数的一半后，没有进一步收益。使用 15 个线程时，Java 完成代码编译前的线程竞争反而增加了每个区块的处理时间。
+The first chunks load and light nearest you first instead of in no particular order (stock lit them in rows, so the world appeared in diagonal bands).	优先加载玩家附近的区块并计算光照。原版按行计算光照，世界会以斜条带的形式陆续出现。
+The first save pass after a transfer runs warm code: its map records 16.5 to 5.8 ms, the one-off stutter gone.	转移后的首次保存会使用已预热的代码。地图记录处理时间从 16.5 降至 5.8 毫秒，消除了这次短暂卡顿。
+The flash's re-bakes reach the GPU a few per frame instead of all in one frame.	闪电触发的重新烘焙会分批提交给 GPU，每帧只处理几张纹理。
+The floor is applied as the game thread reads each square's light: 17-26 us a frame on a streaming route. Changing it re-reads every loaded square and re-bakes the chunk pictures on screen once.	游戏线程读取每格光照时会应用亮度下限。沿途加载区块时，每帧需 17–26 微秒。修改此值会重新读取所有已加载格子的光照，并重新烘焙一次屏幕上的区块图像。
+The fog buffers shrink with the area too: a sixteenth of the screen at 25.	雾效缓冲区的显存占用也随面积缩小。缩放设为 25% 时，面积仅为全屏的十六分之一。
+The footstep material walk and the room lookup per zombie per frame were 1.6 % of the game thread in the Louisville horde.	原版每帧都要为每只僵尸查找脚步声对应的地面材质及所在房间。路易斯维尔尸群测试中，这部分占游戏线程时间的 1.6%。
+The frame's shadow bricks and casters are gathered on a worker while the world draws: 63-85 us of it in a Louisville horde, 2.4 us left on the game thread.	绘制世界的同时，由工作线程收集本帧所需的阴影数据块和投影物。路易斯维尔尸群测试中，工作线程耗时 63–85 微秒，游戏线程只剩 2.4 微秒。
+The full-screen blend becomes a blend over the shadowed tiles: on the drive the vision cone falls to about 0.11 ms of GPU time a frame, from 0.36 ms stock. With all three on, the 120 km/h drive at 5K runs at 698 fps instead of 586 (RTX 4090).	驾驶时，视野处理的 GPU 耗时从原版每帧 0.36 毫秒降至约 0.11 毫秒。三项优化全开后，RTX 4090 在 5K、时速 120 公里下由 586 提升至 698 FPS。
+The game may take 4 GB instead of 3 (8 GB with 30+ mods), never more than half your RAM. It grows into what it gets: the horde settles at 3.6-3.9 GB, 132 mods used 4.2-6.2 GB of an 8 GB heap.	堆上限从 3 GB 调至 4 GB，启用 30 个及以上模组时为 8 GB，且不超过物理内存的一半。实际用量按需增加，尸群测试稳定在 3.6–3.9 GB，启用 132 个模组时，8 GB 的堆用了 4.2–6.2 GB。
+The game thread collects the wet splats on screen, rebuilt only when chunks, visible squares or the camera's chunk change, or every 100 ms: +0.6 % of its time in a fight, 2.3 % with every chunk on screen wet.	游戏线程收集屏幕上未干的血迹。区块、可见格子或镜头所在区块变化时会重建列表，平时每 100 毫秒刷新一次。战斗时约占游戏线程时间的 0.6%，屏幕上所有区块都有湿血迹时为 2.3%。
+The game thread fills the schedule from arrays the workers wrote, without touching each object (a cache miss each before): the scheduler's start 0.43 to 0.32 ms a frame in the Louisville horde.	游戏线程直接使用工作线程写入的数组填充调度表，省去逐个访问对象造成的缓存未命中。路易斯维尔尸群测试中，调度器启动耗时从每帧 0.43 降至 0.32 毫秒。
+The game thread hands over each wound and, about once a second, the squares round the camera: 13-27 us a frame.	游戏线程会提交每次受伤的信息，约每秒更新一次镜头周围的地格。每帧约需 13 至 27 微秒。
+The game thread no longer reads these eight values for every zombie before a batch, and every zombie animation state can now be evaluated on the workers.	批处理开始前，游戏线程无需再逐个读取每只僵尸的 8 个值。所有僵尸动画状态都可在工作线程上求值。
+The game thread no longer scans every zombie before the batch (its first touch of each zombie's animation player, a cache miss each): about -0.08 ms a frame in the Louisville horde.	游戏线程无需在批处理前扫描每只僵尸，避免首次访问各自动画播放器时的缓存未命中。路易斯维尔尸群测试中，每帧节省约 0.08 毫秒。
+The game thread no longer waits after its loop for these zombies' decisions and animators: the postupdate 1.97 to 1.60 ms a frame in the Louisville horde.	移动循环结束后，游戏线程无需等待这些僵尸完成决策和动画计算。路易斯维尔尸群测试中，后续更新从每帧 1.97 降至 1.60 毫秒。
+The game thread no longer waits at its per-frame joins for helpers that lost their cores: Louisville horde on an M1 Pro with four busy cores beside the game, 20.5 ms a frame instead of 34.7 (55 fps instead of 35).	辅助线程被其他程序抢占时，游戏线程在每帧同步点的等待会缩短。M1 Pro 上另有 4 个核心繁忙时，路易斯维尔尸群测试的帧耗时从 34.7 降至 20.5 毫秒，帧率从 35 提升至 55 FPS。
+The game thread no longer waits for the whole batch before applying: it starts with the first finished zombie and runs an unstarted task itself while it waits.	游戏线程可以从第一只处理完毕的僵尸开始应用结果，无需等待整批任务完成。等待结果时，还能自行处理一个尚未开始的任务。
+The game thread no longer walks every square on screen per level to place the fog rows; it reads per-chunk fog masks instead: about 0.4 to 0.1 ms a frame on a laptop.	游戏线程直接读取每个区块的雾效遮罩，无需按楼层逐格遍历屏幕来放置雾带。笔记本上每帧耗时约从 0.4 降至 0.1 毫秒。
+The game thread queues one quad a frame instead of thousands of glyph and box sprites: drawn as sprites they cost 12 % of the frame rate on a game-thread-bound laptop.	游戏线程每帧只需提交一个四边形。若将数千个字符和方框分别作为精灵绘制，在受游戏线程限制的笔记本上，帧率会降低 12%。
+The game thread records the walls, windows, doorways, roofs and crowns of each chunk (11 us a chunk, at most 400 us a frame while chunks arrive), then 2-6 us a frame for the window prisms and the lights.	游戏线程记录每个区块的墙壁、窗户、门洞、屋顶和树冠。每个区块需 11 微秒，区块载入时每帧最多 400 微秒。之后每帧还需 2–6 微秒处理窗户棱柱和光源。
+The game thread sleeps through its wait instead of spinning: about half a core less at a 120 fps cap (VRR test: the game's CPU 406 to 340 % of a core, busiest core 46 to 36 %).	游戏线程等待限帧时进入休眠。限制为 120 FPS 时，可节省约半个核心的算力。VRR 测试中，以单核占用率为 100% 计，游戏总占用率从 406% 降至 340%，最忙核心从 46% 降至 36%。
+The game thread stops oversleeping at each batch join: 0.03 to 0.10 ms a frame in the horde sections.	游戏线程在每批任务结束时不再额外休眠，尸群场景中每帧可节省 0.03～0.10 毫秒。
+The game thread stops waiting for the bone batch at the end of the loop: on its own this took the zombies' postupdate from 18 to 10 % of the game thread in the Louisville horde.	游戏线程在循环结束时无需再等待骨骼批处理完成。仅这一项就使路易斯维尔尸群测试中僵尸后续更新占游戏线程时间的比例从 18% 降至 10%。
+The game thread walked the 1,024-particle cell once per screen cell (13x7 cells at 5K, max zoom), now once: the weather draw went from 1.76 to 0.10 ms a frame in a desktop thunderstorm (111 to 188 fps).	原版游戏线程会为每个屏幕区域遍历一次包含 1,024 个粒子的单元（5K、最大缩放下为 13×7 个区域），现在整帧只遍历一次。台式机暴雨场景中的天气绘制由 1.76 毫秒/帧降至 0.10 毫秒/帧（111 FPS 提升至 188 FPS）。
+The game thread's collection pauses went from 7-12 ms to typically 3-5 ms at the same heap size.	堆大小相同时，游戏线程因垃圾回收产生的停顿从 7–12 毫秒缩短至通常的 3–5 毫秒。
+The game thread, which applies the animator results and takes part in the batch, waits less for it.	游戏线程既应用动画控制器的结果，也参与批处理。减少锁竞争后，它等待批处理的时间更短。
+The graphics card had been starving on the streamed puddle data; drawn from its own buffers with one draw per chunk level, puddles went from 1.3 to 0.29 ms a frame on the same drive.	显卡原先需要等待积水数据传输。改为从显卡自己的缓冲区读取、每个区块楼层绘制一次后，同一驾驶测试中的积水绘制耗时从每帧 1.3 降至 0.29 毫秒。
+The ground map round the player: 16 MB.	玩家周围的地面痕迹贴图占用 16 MB 显存。
+The ground pictures along a lawn's edge take a little longer to make.	生成草地边缘的地面贴图会稍慢一些。
+The ground pictures take a little longer to make with more blades.	草叶越多，生成地面贴图所需的时间越长。
+The helper threads hold their cores against other programs' work: under that load the game used 4.4-4.8 cores instead of 3.2. Quiet, the horde also ran a little faster (59.5 fps instead of 55.5).	其他程序繁忙时，辅助线程也能保有足够的 CPU 时间。上述负载下，游戏占用从 3.2 个核心增加到 4.4–4.8 个。没有其他负载时，尸群测试也从 55.5 略升至 59.5 FPS。
+The hidden zombies' draw data (lights, model set-up, camera record) is skipped; the test itself is a few cell compares per zombie on the walk's worker thread.	跳过被遮挡僵尸的光照、模型设置和镜头记录等绘制准备。负责遍历的工作线程只需为每只僵尸比较少量网格。
+The hidden-level pass skips the levels still waiting: on the Rosewood 120 km/h drive p99.9 17.0 to 15.9 ms and the worst frame 45 to 27 ms.	隐藏楼层检查会跳过仍在等待烘焙的楼层。在罗斯伍德 120 km/h 驾驶测试中，P99.9 帧耗时从 17.0 降至 15.9 毫秒，最慢一帧从 45 降至 27 毫秒。
+The horde's first sight no longer makes them: on the Louisville route that frame had taken 27 ms and the first clothing picture 12-17 ms (now 2.1-3.3 ms).	提前创建资源，避免尸群首次进入视野时集中处理。路易斯维尔测试中，原先那一帧耗时 27 毫秒，首次生成服装图像需 12–17 毫秒，现在只需 2.1–3.3 毫秒。
+The initial chunk recalculation spreads over more threads only during the load (about 5.4 thread-seconds on 8 workers on the desktop).	仅在加载世界时增加线程数，分担初始区块的重新计算。台式机使用 8 个工作线程时，各线程累计工作约 5.4 秒。
+The label layout is not redone while the view, streets, options, style and language stay the same: the map's UI 3.8 to 1.4 ms a redraw.	视图、街道、选项、样式和语言都未变化时，直接复用街名布局。地图界面每次重绘从 3.8 降至 1.4 毫秒。
+The late part of the batch waits fell from 63 to 7 us a frame; little is left once the batch wake above is on.	批处理等待超时从每帧 63 微秒降至 7 微秒。启用批处理结束时立即唤醒后，额外收益很小。
+The level-by-level merge and sort runs only when a level changes: the laptop's tile drawing -0.30 ms a frame on a 120 km/h drive.	仅当楼层内容变化时，才重新合并并排序该层的半透明图块。笔记本在 120 km/h 驾驶测试中，每帧节省 0.30 毫秒的图块绘制时间。
+The light refresh of the sight squares runs on the frame workers ahead of the check.	在视线检查开始前，帧工作线程会提前刷新相关格子的光照。
+The light-map packing leaves the game thread: with the torch test per chunk, its preparation 0.56 to 0.17 ms a frame in Louisville on the desktop, 1.04 to 0.35 ms on the laptop's drive.	光照贴图打包移出游戏线程。配合按区块检查手电筒照射范围，台式机路易斯维尔测试中准备时间从每帧 0.56 降至 0.17 毫秒，笔记本驾驶测试中从 1.04 降至 0.35 毫秒。
+The lighting asks every light source's switch for power every frame (grid, generators, the 3x3x2 squares around it): 2.3 % of the game thread on the Rosewood route, 0.3 % with the default 15.	原版每帧都要检查每个光源开关的供电状态，涉及电网、发电机和周围 3×3×2 个格子。罗斯伍德测试中，这部分占游戏线程时间的 2.3%。按默认间隔每 15 帧检查一次后，降至 0.3%。
+The liquid's steps and its picture, only while blood flies or is wet; nothing when there is none.	仅在血液飞溅或尚未干涸时模拟和绘制血液。没有血液时不产生这部分开销。
+The lit rooms near the camera are listed every frame, and a line test from the light to each character in the room, kept for about a second.	每帧列出镜头附近开灯的房间，从灯具向房间内每个角色做直线检测，结果缓存约 1 秒。
+The load takes as long, but you see the place you left from its first frame instead of a loading screen.	实际加载时间不变，但从加载的第一帧起就能看到上次离开时的场景。
+The loader thread stops repeating work: vehicle zones checked once (11 checks over 9,690 zones were 0.6 s), lot headers looked up per cell instead of per chunk, rooms indexed instead of searched.	加载线程只检查一次车辆区域，原先对 9,690 个区域重复检查 11 遍需 0.6 秒。地块头信息改为按地图单元查询，省去按区块重复查找的工作。房间直接通过索引定位。
+The loading screen's 350 ms fade and the main menu's 250 ms fade are skipped: leaving the menu takes 0.15 s instead of 0.51.	跳过加载画面的 350 毫秒淡出和主菜单的 250 毫秒淡出，离开菜单的耗时从 0.51 降至 0.15 秒。
+The log keeps the game-thread stack sampler running even with the overlay hidden: each sample pauses the game thread briefly (25 a second by default).	开启日志后，即使隐藏叠加层，也会继续采集游戏线程调用栈。每次采样都会让游戏线程短暂停顿，默认每秒采样 25 次。
+The main menu runs at 60 fps from 4 s after boot instead of 25-34 fps for 10-16 s.	启动 4 秒后主菜单即可达到 60 FPS。原先会有 10–16 秒只能维持在 25–34 FPS。
+The map loaders finish in 0.7 s instead of 1.5 s, so the world load no longer waits for them.	地图加载线程的耗时从 1.5 降至 0.7 秒，加载世界时无需再等它们完成。
+The map of which squares lamps, torches and fires light is built on its own worker thread (about 0.2 ms a frame), not on the game thread.	灯具、手电筒和火焰照亮哪些格子，由独立工作线程生成对应的光照分布图，每帧约需 0.2 毫秒，不占用游戏线程。
+The mask and particle buffers shrink with the square of the percentage: 50 % is a quarter of the memory.	遮罩和粒子缓冲区的显存占用与缩放比例的平方成正比。缩至 50% 时只占原来的四分之一。
+The masks of all the chunks a frame redraws are gathered in one batch on the frame workers.	本帧所有要重绘的区块所需的遮罩，交给帧工作线程统一批量收集。
+The masks take about 37 MB.	蒙版约占用 37 MB 显存。
+The models are drawn a second time into the reflection layer, only those at panes you can see: with 24 zombies at a shop front ~11 us a frame on the desktop at 5K.	只有出现在可见镜面中的模型才会再次绘制到反射层。台式机 5K 下，店面前有 24 只僵尸时每帧约需 11 微秒。
+The mods' jars are read at launch to find the methods they patch: 24 ms with no Java mod, 163 ms with ZombieBuddy and Ultimate ZBetterFPS. Off skips the scan.	启动时读取模组的 JAR 文件，查找它们修改的方法。没有 Java 模组时耗时 24 毫秒，启用 ZombieBuddy 和 Ultimate ZBetterFPS 时耗时 163 毫秒。关闭此项可跳过扫描。
+The mods' key and mouse pollers run at the rate above instead of every frame, plus the frames where input changed.	模组按上方设定的频率轮询键盘和鼠标。输入状态发生变化时，当帧会额外执行一次。
+The movement loop passes over a clean zombie without reading it: the loop 0.76 to 0.32 ms a frame in the Louisville horde.	移动循环可直接跳过已处理完毕的僵尸，无需读取其数据。路易斯维尔尸群测试中，循环耗时从每帧 0.76 降至 0.32 毫秒。
+The moves are computed in one task per zombie on the frame workers.	每只僵尸的移动计算都作为单独的任务交给帧工作线程。
+The multiplications run in each zombie's bone task on the frame workers.	每只僵尸的蒙皮矩阵乘法并入其骨骼任务，由帧工作线程执行。
+The name lookups were 0.8 % of the game thread in the Louisville horde and 10 % of a chunk's joining, and run while tiles are drawn too.	路易斯维尔尸群测试中，按名称查询占游戏线程时间的 0.8%，占单个区块接入耗时的 10%。绘制图块时也会执行这类查询。
+The native lighting thread lights every loaded chunk: at 13 it used 44 % of a core instead of 70 %.	原生光照线程为每个已加载区块计算光照。网格宽度设为 13 时，该线程的单核占用率从 70% 降至 44%。
+The nearest capsules that can reach each body are tested in its shader: about 0.02 ms a frame on an RTX 4090 in a dense crowd at a shadow's edge, little with few characters.	着色器会检测距离最近、可能影响当前角色的胶囊体。RTX 4090 在阴影边缘人群密集时每帧约需 0.02 毫秒，角色较少时开销很小。
+The network runs on the GPU every frame: at 5120x2160 on an RTX 4090 preset E takes 0.64-0.74 ms, the transformer K 1.54 ms (the 120 km/h drive at 327 fps with E, 249 with K). At 1440p and below a third or less.	DLSS 网络每帧都在 GPU 上运行。RTX 4090、5120×2160 下，预设 E 耗时 0.64–0.74 毫秒，Transformer K 模型耗时 1.54 毫秒；120 公里/小时驾驶测试中，E 为 327 FPS，K 为 249 FPS。在 1440p 及以下分辨率，两者开销约为上述数值的三分之一或更低。
+The noise was 89 % of the eight map-loader threads' work.	生成噪声原先占 8 个地图加载线程工作量的 89%。
+The occupancy grid (256 x 256 squares x 16 levels round the camera) and the visibility and haze volumes at the screen's size.	需要保存镜头周围 256×256 格、共 16 层的占用网格，以及与屏幕尺寸对应的可见性和薄雾体积数据。
+The off-screen zombies' tasks on the frame workers run less often too: about 5 ms less process CPU a frame in Louisville.	工作线程也会减少处理屏幕外僵尸的次数，在路易斯维尔场景中整个进程每帧少用约 5 毫秒的 CPU 时间。
+The option's path is one draw call and its uniforms per plant sprite every frame; with the plants baked the render thread issues the chunk composite instead.	原版路径每帧会为每个植物精灵提交一次绘制调用和对应的 uniform 变量；保持植物烘焙后，渲染线程只需提交区块合成结果。
+The overlay's background thread reads every Java thread's CPU time every two seconds.	叠加层的后台线程每两秒读取一次所有 Java 线程的 CPU 耗时。
+The packed puddle vertices (32 numbers per wet square) are kept on each loaded chunk.	每个已加载区块都会保留打包后的积水顶点数据，每个积水格需要存储 32 个数值。
+The panes' atlases (2048 x 2048 reflection colour, depth and glass masks) stay allocated while the game runs.	游戏运行期间会持续占用镜面图集所需的显存，包含 2048×2048 的反射颜色、深度和玻璃遮罩纹理。
+The parsing overlaps the script load instead of following it.	图块数据解析与脚本加载同时进行，无需等待脚本加载完成。
+The per-frame pass drew 1,500-3,600 such tiles a frame at max zoom, now 50-120: frame mean 5.0 to 4.5 ms, p99 16.4 to 13.8 ms on the desktop's max-zoom route.	在最广视野下，每帧单独绘制的此类图块从 1,500–3,600 个降至 50–120 个。台式机测试的平均帧耗时从 5.0 降至 4.5 毫秒，P99 从 16.4 降至 13.8 毫秒。
+The per-frame snapshot was 7.6 % of the game thread in the Louisville horde; it now visits only the handful of variables with side effects.	在路易斯维尔尸群测试中，逐帧生成快照原先占游戏线程时间的 7.6%。现在只访问少数读取时会产生副作用的变量。
+The per-object decisions leave the game thread: the scheduler's start 0.28 to 0.17 ms a frame in a steady horde on the desktop, -0.34 ms on a Mac.	将逐个对象的判断移出游戏线程后，台式机稳定尸群测试中调度器的启动耗时从每帧 0.28 降至 0.17 毫秒。Mac 上每帧节省 0.34 毫秒。
+The per-splat shader, depth-test and blend changes are gone: the blood's render-thread time 74-79 to 17 us a frame in the same fight (cpu mode: 43 us).	取消每个血迹各自的着色器、深度测试和混合状态切换。同一战斗中，血迹占用的渲染线程时间由 74–79 微秒/帧降至 17 微秒/帧（CPU 模式为 43 微秒/帧）。
+The per-square light grid round the camera lives on the GPU as texture arrays, about 12 MB.	镜头周围逐格记录的光照网格以纹理数组形式存放在 GPU 中，约占 12 MB 显存。
+The per-square occluder test only runs for chunk levels that changed; an unchanged level copies its stored mask, a few bit operations instead of 64 square tests a level each frame.	仅在区块某一层发生变化时逐格检查遮挡。未变化的楼层直接复制已保存的遮罩，只需少量位运算，省去每帧每层 64 次检查。
+The pieces' whole flight is worked out once when the window or door breaks; after that a frame only passes their age and the light round the window. Nothing runs while no glass is in the air.	门窗破碎时一次算出碎片的完整飞行轨迹，之后每帧只传入已过时间和窗边光照。空中没有玻璃碎片时无开销。
+The plants are drawn once more into a small layer instead of the whole floor re-baking; that pass is below the profiler's resolution.	只需在一个小图层上补画一次植被，省去整层地面的重新烘焙。补画耗时短到性能分析器无法测出。
+The player list was walked tens of thousands of times a frame for this answer: 0.7 % of the game thread in the Louisville horde.	为得出同一个睡眠状态判断，原先每帧要遍历玩家列表数万次。在路易斯维尔尸群测试中，这部分占游戏线程时间的 0.7%。
+The player's sight pass was 16 % of the game thread in the Louisville horde, 12 of it this search; with the spot early-out below it fell to 3.7 %.	路易斯维尔尸群测试中，玩家视线计算原先占游戏线程时间的 16%，其中这项搜索占 12 个百分点。配合下方的提前结束发现判定选项后，视线计算占比降至 3.7%。
+The player's sight pass went from about 1.1 to 0.4 ms a frame in the Louisville horde on a laptop (74-80 to 82-84 fps over whole runs).	笔记本在路易斯维尔尸群测试中，玩家视线计算从每帧约 1.1 降至 0.4 毫秒。多轮完整测试的帧率从 74–80 提升至 82–84 FPS。
+The puddle shader reads only the rings sorted into its part of the screen: about 9 us a frame at 5K with 40 walkers in puddles everywhere (19 us on a laptop's iGPU), nothing when it is dry.	积水着色器只读取当前屏幕区域内的涟漪。5K 下，40 个角色在遍布积水的地面行走时，每帧约需 9 微秒，笔记本集成显卡约需 19 微秒。地面干燥时没有额外开销。
+The puddles and trails are stepped while they are wet; nothing when nobody bleeds.	血泊和血痕未干时需要持续模拟，无人流血时没有这项开销。
+The push-apart computes run on the frame workers at the top of the update.	每次更新开始时，由帧工作线程并行计算僵尸相互推挤后的分离位置。
+The push-apart pass was 3.2 % of the game thread in the Louisville horde; zombies on a few hundred squares recomputed the same wall answers three to eight times a frame.	路易斯维尔尸群测试中，僵尸相互推挤的分离计算占游戏线程时间的 3.2%。数百个格子里的僵尸每帧都会重复计算相同的墙体判定 3–8 次。
+The pushed-out list only grows (6,800 splats in a test fight) and every bake of the chunk and its neighbours walks it; dropping them keeps the walk short.	被挤出队列的旧血迹会不断累积，测试战斗中曾达到 6,800 处。每次烘焙本区块或相邻区块都要遍历这份列表，及时移除旧血迹就能缩短遍历时间。
+The ragdoll runs a little longer for each fall (from the blow instead of from the stumble's end): a few hundredths of a millisecond a physics step a body, only while it falls.	模拟从受击瞬间开始，比等到踉跄结束再开始的时间稍长。仅在倒地过程中产生开销，每个身体每个物理步耗时约零点零几毫秒。
+The reads run in chunks of 64 objects on the frame workers: about 2.4 ms more CPU time a frame across the workers on the desktop.	读取任务按每组 64 个对象分配给帧工作线程。台式机上，所有工作线程合计每帧多用约 2.4 毫秒的 CPU 时间。
+The rebuilt rooms are drawn into their own geometry atlas (colour and depth, ~32 MB), only for a pane due for its march, and kept while the room stands.	仅在镜面需要重新追踪反射时，才把重建的房间绘制到独立的几何图集。颜色和深度数据约占 32 MB，房间存在期间会保留这些数据。
+The recalculation, about 71 % of the streamer's work, runs on up to 4 workers, at about 0.4 ms more CPU per chunk (the workers share the caches).	重新计算区块约占流送线程工作量的 71%。这部分可分配给最多 4 个工作线程。由于线程共享缓存，每个区块额外消耗约 0.4 毫秒的 CPU 时间。
+The reduced-size fog buffer and its depth textures (a quarter of the screen per axis by default).	需为缩小后的雾效缓冲区及深度纹理分配显存，默认宽高各为屏幕的四分之一。
+The render pass on the game thread no longer multiplies the skin matrices: 3 % of the game thread in a horde.	游戏线程的渲染阶段无需再计算蒙皮矩阵乘法。这部分原先占尸群场景游戏线程时间的 3%。
+The render thread builds each shader once instead of once per model.	渲染线程只需构建每个着色器一次，使用相同着色器的模型可以复用它。
+The render thread draws one textured quad a frame and repaints the graph's rectangle only at this rate, instead of every bar every frame.	渲染线程每帧只绘制一个带纹理的四边形，按指定频率更新图表区域，无需逐帧重绘每根柱条。
+The render thread draws one textured quad instead of thousands of sprites and repaints the texture only at each refresh.	渲染线程每帧只绘制一个带纹理的四边形，省去数千个精灵的绘制。纹理只在叠加层刷新时重绘。
+The render thread draws the panel texture (redrawn at each refresh) and the live frame bars every frame, on top of the sampling's timer queries.	除计时采样外，渲染线程每帧还需绘制面板纹理和实时帧时间柱。面板纹理在每次刷新时重绘。
+The render thread draws those bar sprites every frame.	渲染线程每帧都要绘制这些柱条精灵。
+The render thread formats and writes each frame's row a few frames late, once that frame's GPU timer has resolved.	渲染线程要等到 GPU 返回该帧的计时结果后，才会整理并写入对应的日志行，因此会延迟几帧。
+The render thread holds every capped frame's swap until its slot plus the holding time: parked, then spinning the last millisecond.	启用限帧时，渲染线程将缓冲区交换推迟到每帧的预定时刻再加上设定的等待时间。先休眠，最后 1 毫秒忙等。
+The render thread issues each pane's march into its atlas tile (9-17 us a call, at most every 4th frame), one composite a frame (4-8 us) and the mirrored models' flush (~20 us plus ~3 us a model).	渲染线程为每块镜面在图集中追踪反射，每次调用需 9–17 微秒，最多每 4 帧一次。每帧合成一次需 4–8 微秒，提交镜像模型还需约 20 微秒，另加每个模型约 3 微秒。
+The render thread issues the patched chunk and water programs and the characters' mirror pass: its load went 38 to 67 % on the desktop's town drive.	渲染线程需要提交修改后的区块和水面着色程序，以及角色的镜像绘制任务。台式机城镇驾驶测试中，渲染线程占用率从 38% 增至 67%。
+The render thread no longer compresses inside each upload: about 26 s a boot on a Radeon 890M in stock, about 0.1 s with Auto.	渲染线程上传纹理时无需再逐张压缩。在 Radeon 890M 上，每次启动时这部分的累计耗时从原版约 26 秒降至自动模式下约 0.1 秒。
+The render thread no longer streams every wet square through the sprite buffer each frame: 93 to 38 % busy on the desktop's 120 km/h storm drive (232 to 325 fps).	渲染线程无需每帧通过精灵缓冲区传输每个积水格的数据。台式机在暴雨中以 120 km/h 行驶时，渲染线程占用率从 93% 降至 38%，帧率从 232 提升至 325 FPS。
+The render thread submits no model for a hidden zombie; reducing a re-baked chunk texture's depth to cells is one small compute dispatch.	渲染线程无需提交被遮挡的僵尸模型。每张重新烘焙的区块纹理只需一次小型计算着色器调用，就能将深度汇总到网格中。
+The render thread uploads the cell once and issues one draw per screen cell instead of sending about 100,000 rain quads: its submission went from 5.5 to 2.9 ms a frame in the same storm.	渲染线程只上传一次粒子单元，并为每个屏幕区域提交一次绘制，不再发送约 100,000 个雨滴四边形。同一暴雨场景中的提交时间由 5.5 毫秒/帧降至 2.9 毫秒/帧。
+The render thread waits out each frame's hold before the swap (parked, the last part spun) and reads back a GPU timestamp query per frame, a few frames later.	渲染线程在交换缓冲区之前先休眠，接近提交时间时再短暂忙等。每帧还会查询一次 GPU 时间戳，在几帧后读取结果。
+The repeated lookups were 0.33 % of the game thread in the sound test scene (horde, storm, alarms, gunfire), now 0.10 %.	在包含尸群、雷暴、警报和枪声的音效测试中，重复查询占游戏线程时间的比例从 0.33% 降至 0.10%。
+The rest of a backlog joins over the next frames instead of all in one.	剩余积压区块会分散到后续几帧陆续接入。
+The rest of a clean zombie's postupdate (attack variables, balance, sight flag) is finished in its movement task on a worker.	工作线程在移动任务中完成这些僵尸剩余的后续更新，包括攻击变量、平衡状态和视线标记。
+The rings are sorted into screen tiles on a worker thread each frame (~8 us for ~190 rings), not on the game thread.	每帧由工作线程将涟漪圆环按屏幕区域分组。处理约 190 个圆环需约 8 微秒，不占用游戏线程。
+The rule tests were 7-10 % of the game thread in the Louisville horde; it now only applies the results.	路易斯维尔尸群测试中，规则判断原先占游戏线程时间的 7%–10%。现在游戏线程只负责应用判断结果。
+The same extra drawing: about 21 to 25 microseconds a frame on an RTX 4090 at 5120x2160 with one occupied car, 63 with four; about 6 with the simulation at 60 Hz.	在 RTX 4090、5120×2160 分辨率下，额外绘制 1 辆载人车辆的乘员每帧约耗时 21～25 微秒，4 辆约 63 微秒。模拟频率为 60 Hz 时约为 6 微秒。
+The sampler thread keeps the last 5 s of folded stacks for the graph.	采样线程保留最近 5 秒的调用栈汇总数据，用于绘制火焰图。
+The sampler thread walks and folds each stack (~80 us a sample), so its load grows with the rate.	采样线程会遍历并汇总每个调用栈，每次约需 80 微秒。采样频率越高，负载越大。
+The sampler thread walks each stack and folds it into phases, sub-phases and hot methods (~80 us a sample).	采样线程遍历每个调用栈，按阶段、子阶段和热点方法汇总，每次采样约需 80 微秒。
+The save's serialisation, a 2-5 ms game-thread stall while driving, is split over nine streamer updates, so no single frame carries all of it.	驾驶时，保存数据的序列化曾导致游戏线程停顿 2–5 毫秒。现在分 9 次流送更新完成，避免把全部工作集中在一帧。
+The separation batch, which the game thread shares and waits for, finishes sooner: the wall test was 39 % of its time.	游戏线程既参与分离计算，也要等待整批任务完成。墙体检查原先占该批次耗时的 39%，优化后能更早完成。
+The shadow map is built on the GPU only when the torch or the world round it changes (~0.2 ms at 5K on the desktop, zoomed in), kept while you stand; reading it adds ~0.05 ms (sharp edges) to ~0.1 ms (soft) a frame where the beam falls.	仅在手电或周围环境发生变化时由 GPU 重建阴影贴图，静止时沿用已有贴图。台式机 5K 下拉近镜头时，重建约需 0.2 毫秒。光束范围内读取贴图每帧增加约 0.05 毫秒（锐利边缘）至 0.1 毫秒（柔和边缘）。
+The shape is built on a thread of its own from the start of the tile drawing, while the game thread draws the ground.	从开始绘制图块起，独立线程就会构建视野锥形状，与游戏线程绘制地面的过程同时进行。
+The shapes of eight vehicles and the blood on them: about 45 MB, from the first vehicle on.	从第一辆车出现起，就会为 8 辆车的外形和血迹分配约 45 MB 显存。
+The sitting and default-state zombies run the idle zombies' generic update on the frame workers.	坐着和处于默认状态的僵尸由帧工作线程处理，采用与空闲僵尸相同的通用更新流程。
+The six walks over every building and room cost about 0.37 s of CPU per world load.	原先每次加载世界都要遍历所有建筑和房间 6 次，约消耗 0.37 秒的 CPU 时间。
+The slow compare cost about 0.6 ms of render thread a frame when a horde first came into view.	尸群刚进入视野时，较慢的比较操作原先每帧要占用渲染线程约 0.6 毫秒。
+The smaller world picture and the upscaler's own images sit beside the screen-sized one; taau and DLSS also keep a history picture at the output size.	除全屏图像外，还需存放较低分辨率的世界画面和超分辨率算法使用的图像。TAAU 和 DLSS 还会保留一张输出分辨率的历史图像。
+The spare textures sit in GPU memory ready for use, 32 by default at the current zoom's texture size.	备用纹理会预先占用显存，默认保留 32 张，尺寸取决于当前缩放级别。
+The specs no longer hold up the boot: up to 0.44 s on Linux.	读取系统配置不再阻塞启动流程，在 Linux 上最多可省去 0.44 秒的等待。
+The splats of one hit share a re-bake: 413 to 199 re-bakes in a 15 s fight on the desktop. Longer gathers more but shows the new blood later.	同一次命中产生的血迹可以合并到一次烘焙中。台式机 15 秒战斗测试中，重新烘焙次数从 413 降至 199。等待时间越长，可合并的血迹越多，但新血迹也会更晚显示。
+The square test and every per-object read the fill needs are made in the workers' classification tasks.	填充调度表所需的格子检查和每个对象的数据读取，都在工作线程的分类任务中完成。
+The static shadows are baked into the chunk pictures with the AO (a picture a frame re-shaded when the sun moves); characters and cars are shaded every frame. The dearest Visual: +0.7 ms GPU on the desktop's town drive at 5K.	静态阴影随环境光遮蔽一起烘焙到区块纹理。太阳移动时每帧更新一张，角色和车辆的阴影每帧更新。这是开销最大的画面增强项，在台式机 5K 城镇驾驶测试中，每帧增加约 0.7 毫秒 GPU 时间。
+The stock option takes every plant out of the bake and the game thread prepares each one per frame, sheared, with a lighting query per tree; kept baked, that walk is gone.	原版选项会把每株植物移出烘焙纹理，游戏线程每帧都要准备其倾斜效果，并为每棵树查询光照。保持烘焙后，这些遍历不再发生。
+The stock passes cost 1.8 s of boot (1.56 s of it stripping comments): boot 7.35 to 6.57 s on the desktop.	原版解析步骤在启动时耗费 1.8 秒，其中 1.56 秒用于去除注释。优化后，台式机启动时间从 7.35 缩短至 6.57 秒。
+The streaks of the running water; its step costs what the puddles' does.	额外开销来自绘制流动的水纹，水流模拟本身与水洼模拟的开销相同。
+The strips of a head are one draw like the game's hair, with 7 to 20 times its triangles, and the hair is drawn after the clothes.	每个角色的发丝在衣物之后绘制。与原版一样，每个头部只需一次绘制调用，三角形数量为原版的 7 至 20 倍。
+The three screen-sized outline framebuffers take their video memory from the start of the session instead of from the first outline.	3 个全屏大小的轮廓帧缓冲区从进入游戏起就占用显存，原先要到首次显示轮廓时才分配。
+The three warm-up passes add about 36 ms to the loading screen.	3 轮预热共增加约 36 毫秒的加载时间。
+The tile pass on the game thread went from 0.80 to 0.33 ms a frame in the Louisville horde.	在路易斯维尔尸群场景中，游戏线程每帧处理图块的耗时从 0.80 毫秒降至 0.33 毫秒。
+The tile-definition step of the world load fell from 0.76 to about 0.2 s.	加载世界时，处理图块定义的时间从 0.76 缩短至约 0.2 秒。
+The tiles come with the chunk composite instead of one quad each: GPU busy 62 to 59 %.	这些图块随区块纹理一起合成，无需逐个绘制四边形。GPU 占用率从 62% 降至 59%。
+The time to open a menu grows with its entries, no longer with their square: 1,000 entries 190 to 26 ms, 4,000 entries 2.8 to 0.1 s on a laptop. A menu of the plain game opens as before.	打开菜单的耗时随选项数线性增长。作者在笔记本上测试，1,000 项从 190 毫秒降至 26 毫秒，4,000 项从 2.8 秒降至 0.1 秒。原版短菜单的打开速度基本不变。
+The torch's shadow map on the desktop at 5K: 169 to 125 us a frame with a turning torch (-26 %), 159 to 137 us with a still one.	5K 测试中，转动手电时，阴影贴图每帧耗时从 169 降至 125 微秒，减少约 26％。手电静止时从 159 降至 137 微秒。
+The tree needs the game thread's stack sampled (25 a second by default): each sample stops it at its next safepoint for a stack walk of tens of microseconds.	调用树需要采集游戏线程的调用栈，默认每秒 25 次。每次采样都会让游戏线程在下一个安全点暂停几十微秒，以便遍历调用栈。
+The tyre trail is stamped into a world map by a small compute pass the puddles read: about 13 us of GPU at 5K while a car drives through water, nothing otherwise.	计算着色器将轮胎水迹写入世界坐标下的纹理，供积水着色器读取。5K 下车辆涉水时，GPU 每帧约需 13 微秒。其余时间没有额外开销。
+The update loop is the only part of the frame that grows with the whole zombie population; the calm zombies leave it: -0.9 ms a frame in a steady horde on the desktop, -2 to -4 ms on the Louisville horde.	更新循环是每帧唯一随全地图僵尸总数增加而变慢的部分。将平静状态的僵尸移出此循环后，台式机稳定尸群场景每帧节省约 0.9 毫秒，路易斯维尔尸群场景节省 2–4 毫秒。
+The updates no longer land in one frame: the worst UI-update frame 711 to 435 us with the inventory, 1.34 to 1.14 ms with crafting; the average is the same.	将界面更新错开到不同帧后，最慢一帧的更新耗时在物品栏中从 711 降至 435 微秒，在制作界面中从 1.34 降至 1.14 毫秒。平均耗时不变。
+The vision polygon's worker sorts the walls by distance first: about 0.08 ms more of its time a polygon on the drive than the shadows it no longer builds save.	工作线程先按距离排列墙体。扣除省下的阴影构建时间后，驾驶时每个视野多边形仍多耗时约 0.08 毫秒。
+The water's height and flow on 64 x 64 squares: about 12 MB.	记录 64 × 64 格范围内的水位和流向约需 12 MB 显存。
+The water's step 60 times a second and its picture, only while there is water on the ground.	仅在地面有积水时，每秒模拟 60 次水流并绘制水面。
+The water's step 60 times a second, only while water is in the picture; the water's own picture gets a little cheaper.	仅当画面中有水时，每秒模拟 60 次。原版水面本身的绘制开销略有下降。
+The ways through the walls and the ear filters are worked out beside the game: about a tenth of a core in a fight, more with a hundred sounds at once.	后台线程计算声音传播路径并处理耳机滤波。战斗时约占用一个 CPU 核心的 10％，上百个声音同时播放时开销更高。
+The wet film is drawn over the floor once a frame, like the puddles: 8.5-9 us in a realistic fight (up to 285 splats), 12-13 us with 4,096 wet splats on screen, on the desktop at 5K.	与积水类似，每帧在地面上绘制一次湿润血膜。台式机 5K 下，普通战斗场景最多 285 处血迹时需 8.5–9 微秒，屏幕上有 4,096 处湿血迹时需 12–13 微秒。
+The wheels and feet are pressed into the ground map on the graphics card (a microsecond or two a frame while something moves), the tracks are drawn into the ground when its chunk is redrawn, about 5 us a time; with Tracks: show at once the fresh ones also each frame until then.	GPU 将车辙和脚印写入地面贴图，有物体移动时每帧需一两微秒。区块重绘时会将痕迹绘制到地面，每次约需 5 微秒。开启“地面痕迹：立即显示”后，重绘前还会逐帧绘制新增的痕迹。
+The whole heap is taken from the system at boot: 4,096 MB from the start, where a growing 4 GB heap held 2.9-3.6 GB on the spinning route and in the horde.	启动时一次性向系统申请整个堆的内存。例如 4 GB 的堆从一开始就占用 4,096 MB。按需增长时，旋转视角和尸群测试中仅占用 2.9–3.6 GB。
+The work moves to a thread of its own: ~0.06 ms a frame there in the same scene, nothing without frost, snow or a wet road in a light.	闪光计算移至独立线程，同一场景下该线程每帧约需 0.06 毫秒。没有受光的霜、积雪或湿路面时无开销。
+The worker that gathers the shadows also picks up to 3 neighbours' capsules for each character: ~22 us of its time in that crowd.	负责收集阴影的工作线程还会为每个角色选出至多 3 个相邻角色的胶囊体。上述尸群场景中，这部分耗时约 22 微秒。
+The workers no longer queue at the one locked generator (about 7 % of the batch's samples): the batch's worker CPU 4.95 to 3.81 ms a frame in the Louisville horde.	工作线程无需排队争用带锁的同一个随机数生成器。此前这部分约占批处理采样的 7%。路易斯维尔尸群测试中，批处理占用的工作线程 CPU 时间从每帧 4.95 降至 3.81 毫秒。
+The workers stop retrying the same shared counter update against each other (a compare-and-set loop per pooled object), so the batches scale across the cores.	工作线程不再争抢同一个共享计数器，省去每个池化对象反复比较并交换的操作。增加核心数时，批处理能更有效地提速。
+The world is baked into chunk textures instead of drawn tile by tile, and the lighting, cutaway, rain and zombie work is trimmed or cached: on the desktop's spinning route 336 to 472 fps uncapped.	世界会预先烘焙进区块纹理，不再逐图块绘制；同时精简或缓存光照、遮挡切割、雨水和僵尸处理。台式机旋转测试路线在不限帧时由 336 FPS 提升至 472 FPS。
+The world is drawn into a 16-bit float picture and encoded for the HDR screen at the end of each frame: about 0.25 ms a frame at 5K (none on KDE, which takes the picture as it is).	世界画面先绘制到 16 位浮点图像中，每帧结束时再为 HDR 屏幕编码。5K 下每帧约需 0.25 毫秒。KDE 可直接接收原图，无需额外编码。
+The world load no longer waits for decoded files (3.5 s in stock). Many more threads slowed the game's own map loaders (1.5 to 4.0 s beside 14 file threads), hence half the cores.	加载世界时无需再等待文件解码，原版为此等待 3.5 秒。文件线程过多会拖慢游戏自带的地图加载器，使用 14 个文件线程时，地图加载耗时从 1.5 增至 4.0 秒。因此默认只用一半的核心。
+The world picture is sampled by a variant of the same program, picked once a frame for the zoom: nothing measurable zoomed in, cheaper zoomed out; up to ~0.07 ms a frame on the desktop's town drive at 5K.	每帧根据缩放级别选择同一着色程序的不同采样方式。拉近视角时没有可测量的差异，拉远时开销较低。台式机在 5K 城镇驾驶测试中每帧最多节省约 0.07 毫秒。
+The world update runs at most this often a second instead of every frame: Louisville horde 212 to 368 fps with the other gtw settings, and then the GPU is the limit.	世界更新频率受此设置限制。搭配其他游戏线程优化，路易斯维尔尸群场景从 212 FPS 提升到 368 FPS，此时瓶颈转到显卡。
+The world's per-pixel work (fog, rain, water, lights) follows the render size: in a static storm with the stock fog at 5K, FSR 1.0 at quality ran 54 % faster than off, bicubic 73 %. On a fast drive the gain is small: chunk bakes do not shrink.	雾、雨、水和光照的逐像素处理量取决于渲染分辨率。在 5K 分辨率、原版雾效的静止暴雨场景中，FSR 1.0 质量模式比关闭超分辨率快 54%，双三次插值快 73%。高速行驶时，区块烘焙开销不随分辨率降低，因此收益较小。
+The written-out test skips the predicate calls: 154 instead of 181 ns a call, under 1 % of the game thread in the Louisville horde.	将判断条件直接展开，省去谓词函数调用，单次耗时从 181 降至 154 纳秒。在路易斯维尔尸群测试中，这部分占游戏线程时间不到 1%。
+The zombie batch goes to the workers before the game thread updates the animals, vehicles and busy zombies, so the workers run while the game thread works instead of waiting for it to reach the batch.	游戏线程更新动物、车辆和正在执行动作的僵尸之前，先把批量更新任务交给工作线程。双方可以同时处理各自的任务。
+The zombie batches on the frame workers run once a step, not once a frame.	工作线程每个模拟步只处理一次僵尸批任务，无需每帧处理。
+The zombie mod functions' time per frame stays near this however big the horde: Louisville horde with 26 such mods, game-thread frame 106 to 20 ms (p99 151 to 97 ms) at 2 ms.	无论尸群规模多大，僵尸相关模组函数每帧的总耗时都会尽量控制在此预算附近。路易斯维尔尸群测试启用 26 个此类模组时，设为 2 毫秒可使游戏线程每帧耗时从 106 降至 20 毫秒，P99 从 151 降至 97 毫秒。
+The zombies' bone math, action checks, lighting reads, character draw preparation and the boot's loading run on worker threads, beside the game thread.	僵尸骨骼计算、动作检查、光照读取、角色绘制准备和启动加载会转移到工作线程，与游戏线程并行执行。
+The zombies' own draws mark what they cover, then one pass draws the contour where they are hidden: ~12 us at 5K, skipped on frames where no zombie can be hidden.	绘制僵尸时先标记其覆盖区域，再用一道绘制过程勾出被遮挡部分的轮廓。5K 下约需 12 微秒，当帧没有可能被遮挡的僵尸时会跳过。
+Their car collision (the game's own resolveCollision, under its lock) runs in their movement task on the workers.	工作线程在僵尸移动任务中处理车辆碰撞，使用游戏自带的 resolveCollision 函数，并保留原有的锁保护。
+These lookups run many times per zombie per frame: 5 % of the game thread in the Louisville horde before.	每帧每只僵尸都会执行多次这类查询。在路易斯维尔尸群测试中，原先占游戏线程时间的 5%。
+These reads were 12 % of the game thread in the Louisville horde; it now takes one share and runs the room hooks.	路易斯维尔尸群测试中，这些读取原先占游戏线程时间的 12%。现在游戏线程只分担其中一部分，并执行房间相关的回调。
+They run in the zombie's bone task on the frame workers.	这些变换和投影并入每只僵尸的骨骼任务，由帧工作线程执行。
+Those files are rewritten every 30 s at most instead of about twice a second while driving.	驾驶时，这些文件从约每秒重写两次改为每 30 秒最多重写一次。
+Those forced re-bakes were about 0.2 ms of GPU each and never waited for the bake budget.	这些强制重烘焙每次约占用 GPU 0.2 毫秒，且不受每帧烘焙预算约束。
+Those immediate re-bakes are GPU work (about 0.2 ms each); in a horde, turning can mark nearly every exterior level strong, which the budget below caps.	每次立即重新烘焙约占用 GPU 0.2 毫秒。在尸群场景中转动视角，几乎所有室外楼层都可能被判定为光照变化强烈。下方的预算可限制这类烘焙的数量。
+Those old splats are no longer drawn into each re-bake of the floor.	重新烘焙地面时，GPU 无需再绘制这些旧血迹。
+Those splats no longer re-bake their floor at all; the remaining re-bakes of a fight go too.	这些血迹也可以直接追加，战斗中剩余的血迹重烘焙开销随之消失。
+Thousands fewer sprites a frame to submit: render thread 31 to 19 % busy on the same route.	每帧少提交数千个精灵。同一路线上，渲染线程占用率从 31% 降至 19%。
+Three IOSurface textures at the game's resolution plus Metal drawables at the panel's native size (3024x1898 on the 14-inch MacBook Pro).	需要 3 张游戏分辨率的 IOSurface 纹理，以及按屏幕原生分辨率分配的 Metal 绘制缓冲区。14 英寸 MacBook Pro 的原生分辨率为 3024×1898。
+Three bone-to-world transforms and three ground projections per zombie leave the game thread's render pass.	游戏线程在渲染阶段为每只僵尸少做 3 次骨骼到世界坐标的变换和 3 次地面投影计算。
+Trees leaving and rejoining the bake add re-bakes prepared on the game thread: 17.4k to 21.6k bakes on the desktop's 120 km/h drive, with every tree fix on.	树木移出和重新加入烘焙纹理时，游戏线程要额外准备重绘任务。启用全部树木修复后，台式机 120 km/h 驾驶测试中的烘焙次数从 17,400 增至 21,600。
+Two 32-bit images at the world picture's size hold the mirrored pixels (alternating frames), plus a small tile map.	需要两张与世界画面同尺寸的 32 位图像，交替保存相邻帧的反射像素，另需一张小型图块映射表。
+Two bytes for every texel of every chunk picture (the relief code and the baked light factor, ~2 MB a 1024 x 1024 picture), up to a 512 MB budget while streaming.	区块图像的每个纹素占 2 字节，分别保存浮雕编码和烘焙光照系数。一张 1024×1024 的图像约占 2 MB，沿途加载区块时最多占用 512 MB。
+Two lower-cased copies of the group name and two map probes per zombie per frame are gone.	每帧为每只僵尸省去两次组名小写转换和两次映射表查询。
+Two more uniform uploads per model draw: about 15 us a frame of render thread for that crowd.	每次绘制模型多上传两组着色器参数。在上述尸群场景中，渲染线程每帧约增加 15 微秒开销。
+Two scans of a list of names per probe, and the zombie update and postupdate each have a probe: 0.7 % of the game thread in the Louisville horde.	每次性能采样都要扫描两遍名称列表，僵尸更新和后续更新各有一个采样点。路易斯维尔尸群测试中，这部分占游戏线程时间的 0.7%。
+Two textures at the output size, made the first time water is on screen, hold the mixed picture and the last frame's water.	水面首次进入视野时，会创建两张输出分辨率的纹理，分别保存混合后的图像和上一帧的水面。
+Two world walks per on-screen character leave the game thread's character draw: 0.57 to 0.22 ms a frame in Louisville on the desktop.	游戏线程绘制角色时，每个可见角色可省去两次世界遍历。台式机在路易斯维尔测试中，每帧耗时从 0.57 降至 0.22 毫秒。
+Uncapped, the game thread prepares only the frames the display can show (157 a second at 165 Hz) instead of as many as it can.	即使游戏设为不限帧，游戏线程也只准备显示器能显示的帧。例如显示器为 165 Hz 时，每秒准备 157 帧。
+Unchanged buttons and panels are replayed instead of redrawn: the map's share of the frame 6.4 to 4.1 % (its symbol buttons).	未变化的按钮和面板可直接重放缓存画面。以地图标记按钮为例，地图界面占每帧耗时的比例从 6.4% 降至 4.1%。
+Up to 1 GB on disk over every save, about 75 KiB a chunk level at 256 pixels; the oldest are deleted past it.	所有存档合计最多占用 1 GB 磁盘空间。边长为 256 像素时，每个区块楼层约占 75 KiB，超出上限后删除最旧的图像。
+Up to 33 s less before you can start a new game.	开始新游戏前最多可少等 33 秒。
+Up to 512 stand-ins kept in video memory, 256 KiB each at 256 pixels: 128 MB.	显存中最多保留 512 张替代图。边长为 256 像素时每张占 256 KiB，合计约 128 MB。
+Up to 8 nearby lights each draw one screen-blended quad over their reach with the closed-form glow; only at night, in rooms or in fog and rain: ~10 us a frame for all god rays at night on the desktop at 5K.	最多处理附近 8 个光源。每个光源在照射范围内绘制一个四边形，直接计算辉光并以滤色方式混合。只在夜间、室内或雾雨天气生效。台式机 5K 下，夜间所有光束合计每帧约需 10 微秒。
+Up to this many MB of decoded textures wait in memory for their upload (256 instead of 64).	已解码、等待上传的纹理最多可占用指定大小的内存，例如从 64 MB 增至 256 MB。
+Upstairs the grid loads the chunks under the ground the camera shows, so the ones at the top screen corners are there instead of missing (at level 4 the corners lay 7 tiles outside the grid before).	在楼上时，网格会覆盖镜头中可见的地面，避免屏幕上方两角缺少区块。原先在第 4 层时，两个角落会超出网格 7 格。
+Water and puddles are drawn once more into a glint target and car bodies write their speculars beside their colour (skipped at 0): ~0.07 and ~0.1 ms a frame on the desktop's town drive at 5K.	河湖和积水会额外绘制到高光缓冲区，车身绘制时也会同时输出颜色和镜面高光。设为 0 时跳过。台式机 5K 城镇驾驶测试中，两项每帧分别约需 0.07 和 0.1 毫秒。
+Wet town road at night with two cars' lights and the street lamps, zoom 2.5, on the desktop: ~0.004 ms of the game thread a frame on, ~0.06-0.07 ms off.	台式机实测，夜间两辆车的车灯和路灯照亮湿润的城镇道路，缩放为 2.5 时，开启后游戏线程每帧约需 0.004 毫秒，关闭时约需 0.06–0.07 毫秒。
+Where a lawn is on screen, each of its pixels looks a few pixels upwind for the blade the wind has bent over it.	绘制草地时，每个像素都要向上风方向查找几个像素，判断是否有草叶弯到此处。
+While a zombie crossfades, both its 3D model and its sprite are drawn.	僵尸在两种显示方式之间淡入淡出时，3D 模型和二维精灵会同时绘制。
+While it records, the background thread reads the loads and the power twice a second, as with the overlay shown.	录制期间，后台线程每秒读取两次负载和功耗，与显示叠加层时相同。
+While shown the game thread recomputes the statistics and lays out the panel every 250 ms, queues the frame-graph bars every frame, and pauses briefly for each stack sample the tree and verdict take.	显示叠加层时，游戏线程每 250 毫秒重新计算统计数据并排列面板内容，每帧提交帧时间图的柱条。每次为调用树和性能判断采集调用栈时，游戏线程会短暂停顿。
+While you stand in one square facing one way, the points-of-interest, collapsing-building and hidden-floor scans run one frame in 8 (the default) instead of every frame. A higher number skips more.	站在同一格且朝向不变时，兴趣点、建筑剖切和隐藏楼层的扫描默认每 8 帧执行一次。数值越大，跳过的扫描越多。
+With 20 new splats a second, blood-only re-bakes fell 465 to 30 in 15 s on the desktop, and the blood's game-thread time 8.7 to 2.1 ms a second.	每秒新增 20 个血迹时，台式机 15 秒测试中的血迹专用重新烘焙次数由 465 次降至 30 次，血迹占用的游戏线程时间由每秒 8.7 毫秒降至 2.1 毫秒。
+With Auto, compute shaders build each texture's mip levels and its BC3 compression on the GPU while the textures load.	自动模式下，纹理加载期间由 GPU 的计算着色器生成多级纹理，并执行 BC3 压缩。
+With it the zombies' share of the game thread went from 16 to 12 % in the Louisville horde.	路易斯维尔尸群测试中，僵尸处理占游戏线程时间的比例从 16% 降至 12%。
+With more slots a wrap of the 128-buffer ring rarely meets a batch the GPU still reads, so the render thread waits on a fence less often (within the run noise on the town drive).	增加存储槽位后，轮流使用 128 个缓冲区时，很少会遇到 GPU 仍在读取的批次，渲染线程等待栅栏的次数随之减少。城镇驾驶测试中的差异处于正常波动范围内。
+With nothing to cut, the mask's draw into its screen-sized buffer is skipped as well.	没有需要遮挡的区域时，也会跳过向全屏缓冲区绘制天气遮罩的步骤。
+With room to spare Java never has to stop the game for a full clean-up: 3 GB ran 95 % full in the Louisville horde (2 GB froze it for 205 ms), and with 132 mods 4 GB froze it for 150-280 ms at a time where 8 GB never did.	预留足够的 Java 堆空间，可以避免全面垃圾回收造成的停顿。路易斯维尔尸群测试中，3 GB 的堆已用满 95%，2 GB 时曾停顿 205 毫秒。启用 132 个模组时，4 GB 会出现 150–280 毫秒的停顿，8 GB 时未出现。
+With the clocks held up each frame's GPU work finishes sooner: 3.9 to 1.3 ms at a 60 fps cap on an RTX 4090, for about 28 W more power.	保持较高频率可让 GPU 更快完成每帧工作。RTX 4090 限制在 60 FPS 时，每帧 GPU 耗时从 3.9 降至 1.3 毫秒，功耗增加约 28 W。
+With the game thread freed the frame rate climbs until the graphics card is the limit (93 % busy in Louisville at 319 fps).	游戏线程负担减轻后，帧率会上升到显卡的处理极限。路易斯维尔场景在 319 FPS 时，GPU 忙碌时间占比为 93%。
+With the graph's redraw rate at 0 (the default) the game thread queues one sprite per bar every frame, plus the GPU time bars: about 480 for the last 240 frames.	图表重绘频率设为默认值 0 时，游戏线程每帧为每根柱条提交一个精灵。算上 GPU 耗时柱，最近 240 帧共需约 480 个精灵。
+With the per-square guess chunks waited, the queue grew, and a few frames a run then joined the backlog at once, each over 4 ms; the whole-chunk mean keeps them flowing into spare time.	按格子估算开销时，区块会越积越多，每轮总有几帧要集中处理积压，耗时超过 4 毫秒。改用整块平均耗时后，可以持续利用空闲时间接入区块。
+With the streamer's wake-up, the median chunk is ready in 9.3 ms instead of 20 and p90 in 84 ms instead of 184 on the car-speed route (stock: 166 / 310 ms).	配合按需唤醒流送线程，驾驶测试的区块就绪时间中位数从 20 降至 9.3 毫秒，P90 从 184 降至 84 毫秒。原版分别为 166 和 310 毫秒。
+With the upscaler off the temporal upscaler (taau) keeps a 16-bit history picture at the screen size.	未启用其他超分辨率方案时，时域超分辨率算法 TAAU 会保留一张屏幕分辨率的 16 位历史图像。
+With vsync the game makes a few percent fewer frames than the refresh (157 instead of 165 at 165 Hz), so the game thread prepares fewer frames a second.	开启垂直同步时，帧率会略低于显示器刷新率。例如在 165 Hz 下，从每秒 165 帧降至 157 帧，游戏线程每秒需要准备的帧数随之减少。
+With your cap Uncapped or above the display's maximum, the game caps itself just inside the range (157 fps at 165 Hz), so the game thread prepares fewer frames a second.	帧率设为不限或上限超过显示器最高刷新率时，游戏会把上限调到可变刷新率范围内，例如 165 Hz 下限制为 157 FPS。游戏线程每秒需要准备的帧数随之减少。
+With ~800 mod handler calls a frame the loop's own cost fell from 0.17 to 0.10 ms a frame (650-mod list).	在包含 650 个模组、每帧调用约 800 次模组事件处理函数的测试中，分发循环自身的耗时从每帧 0.17 降至 0.10 毫秒。
+Without a cap, turning in downtown Louisville baked 100+ tall chunk textures a frame: 10.8 fps with the GPU 97 % busy; a cap of 8 ended that.	没有上限时，在路易斯维尔市中心转动视角会一帧烘焙 100 多张高层区块纹理，帧率降至 10.8 FPS，GPU 占用 97%。把上限设为 8 可消除这类峰值。
+Without a per-pixel depth write the graphics card rejects hidden puddle pixels before the ~200-step shader: puddles 0.29 to 0.10 ms a frame on the desktop's 120 km/h storm drive (357 to 390 fps).	取消逐像素写入深度后，显卡可以在执行约 200 步的着色器之前剔除被遮挡的积水像素。台式机在暴雨中以 120 km/h 行驶时，积水绘制从每帧 0.29 降至 0.10 毫秒，帧率从 357 提升至 390 FPS。
+Worked out again when buildings change: flood ~32 us of compute for the whole window, cascades ~0.9 ms and cones ~2 ms (17 rays a cell) on the desktop at 5K.	建筑变化时需要重新计算天光。台式机 5K 下，处理整个区域时，泛洪算法约需 32 微秒，级联算法约需 0.9 毫秒，锥形算法约需 2 毫秒（每格 17 条射线）。
+World pixels under a cloud read the drifting cloud field and the picture's kept sun share (a clear sky reads nothing): within the noise of the 5K composite alone, ~0.07 ms in the full set on the desktop's town drive.	云层下方的像素会读取移动的云场及区块纹理中保存的日照分量，晴空时跳过。5K 下单独测量画面合成时，差异在正常波动范围内。台式机城镇驾驶测试中，启用整套效果后此项约需 0.07 毫秒。
+Writing every page of the heap takes a moment at boot, longer with a bigger heap (not measured on its own).	启动时要写入堆的每一个内存页，堆越大，耗时越长。此项尚未单独计时。
+You enter once the chunks within 3 of you are loaded and lit instead of all of them: the world shows 3.02 s after Continue instead of 3.51 on the desktop.	周围 3 个区块范围内加载和光照计算完成后，即可进入世界。台式机从点击“继续”到显示世界的时间从 3.51 降至 3.02 秒。
+ZGC's collector threads run alongside the game all the time; on a 4-core laptop they took cycles straight from the game thread (with G1, no allocation stalls there).	ZGC 的垃圾回收线程会持续与游戏并行运行，在四核笔记本上会挤占游戏线程的 CPU 时间。同一设备使用 G1 时未出现内存分配停顿。
+Zombies with something in front of them are drawn once more into the mark: +0.02-0.06 ms a frame in a crowd of 60, +0.08 ms in a 300-zombie horde.	有物体遮挡的僵尸需额外绘制一次以生成标记。60 只僵尸时每帧增加 0.02–0.06 毫秒，300 只时增加 0.08 毫秒。
+rcas is one small sharpen pass at the DLSS output's size (the stock-fog scene ~3 % slower than the plain bicubic finish); fsr1 adds a full-screen EASU pass, about 0.2 ms a frame at 4K; bicubic is free.	RCAS 会在 DLSS 输出尺寸下增加一次轻量锐化；在原版雾效场景中，比普通双三次收尾慢约 3%。FSR 1 会增加一次全屏 EASU 通道，4K 下约消耗 0.2 毫秒/帧；双三次收尾几乎没有额外开销。

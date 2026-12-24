@@ -56,7 +56,8 @@ class GameMap private constructor(private val shapes: List<Shape>, private val s
             if (d < 600f) l.text else {
                 val a = Math.toDegrees(kotlin.math.atan2((y - l.y).toDouble(), (x - l.x).toDouble()))
                 val dir = listOf("east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east")[Math.floorMod(Math.round(a / 45).toInt(), 8)]
-                (if (d < 1000f) "${(d / 50).toInt() * 50} m" else "%.1f km".format(java.util.Locale.ENGLISH, d / 1000f)) + " $dir of ${l.text}"
+                val dist = if (d < 1000f) "${(d / 50).toInt() * 50} m" else "%.1f km".format(java.util.Locale.ENGLISH, d / 1000f)
+                tr("{0} {1} of {2}", dist, tr(dir), l.text)
             }
         }
         return listOfNotNull(street, town).joinToString(", ")
@@ -170,14 +171,19 @@ class GameMap private constructor(private val shapes: List<Shape>, private val s
     }
 }
 
-/** The game's English texts and the names behind its ids. */
+/** The game's localised texts and the names behind its ids. */
 object Words {
     private val ENTRY = Regex("\"?([A-Za-z_][\\w.]*)\"?\\s*[:=]\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
 
     /** One translation file: NAME.json, on older builds NAME_EN.txt. */
     fun read(game: File, name: String): Map<String, String> {
-        val dir = File(game, "media/lua/shared/Translate/EN")
-        val f = listOf("$name.json", "${name}_EN.txt").map { File(dir, it) }.firstOrNull { it.isFile && it.length() < (16 shl 20) } ?: return emptyMap()
+        val english = readLanguage(game, name, "EN")
+        return if (Language.chinese) english + readLanguage(game, name, "CN") else english
+    }
+
+    private fun readLanguage(game: File, name: String, lang: String): Map<String, String> {
+        val dir = File(game, "media/lua/shared/Translate/$lang")
+        val f = listOf("$name.json", "${name}_$lang.txt").map { File(dir, it) }.firstOrNull { it.isFile && it.length() < (16 shl 20) } ?: return emptyMap()
         return ENTRY.findAll(f.readText()).associate { it.groupValues[1] to it.groupValues[2].replace("\\\"", "\"") }
     }
 

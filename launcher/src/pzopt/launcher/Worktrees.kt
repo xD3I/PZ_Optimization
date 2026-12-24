@@ -69,6 +69,7 @@ class NewWorktree(val name: String, val source: Source, val mods: ModChoice, val
 
 /** A running creation or deletion. */
 class Job(val verb: String, val name: String) {
+    val action: String get() = tr(verb).lowercase()
     @Volatile var stage = ""
     @Volatile var total = 1L
     val done = AtomicLong()
@@ -96,7 +97,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
             val part = File(to.path + ".part")       // never a half written file
             part.outputStream().use { state.store(it, "PZ Optimization launcher") }
             Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }.onFailure { log("cannot save ${Model.home(stateFile)}: ${it.message}", Tone.BAD) }
+        }.onFailure { log(tr("cannot save {0}: {1}", Model.home(stateFile), it.message), Tone.BAD) }
     }
 
     /** One of the launcher's settings; null = never changed. */
@@ -168,22 +169,27 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
             val part = File(w.dir, "$PROPS.part")
             part.outputStream().use { p.store(it, "PZ Optimization launcher: a game worktree") }
             Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }.onFailure { log("cannot change ${w.name}: ${it.message}", Tone.BAD) }
+        }.onFailure { log(tr("cannot change {0}: {1}", w.name, it.message), Tone.BAD) }
         refresh()
     }
 
     // --- names -------------------------------------------------------------------------------------------------
 
     /** The folder for a worktree called [name]: plain ASCII, since the game's native starter gets it as an argument. */
-    fun slug(name: String): String = name.trim().replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('-', '.').take(40).trimEnd('-', '.')
+    fun slug(name: String): String {
+        val ascii = name.trim().replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('-', '.').take(40).trimEnd('-', '.')
+        if (ascii.isNotEmpty() || name.none { it.code in 0x3400..0x9fff }) return ascii
+        // Keep the display name and give Han-only names a stable ASCII folder, too.
+        return "pz-" + name.trim().hashCode().toUInt().toString(16).padStart(8, '0')
+    }
 
     /** Why [name] cannot be used, or null. */
     fun nameProblem(name: String, game: File?): String? {
         val s = slug(name)
         return when {
-            s.isEmpty() -> "Give it a name: letters or digits."
-            Regex("(?i)(con|prn|aux|nul|com\\d|lpt\\d)(\\..*)?").matches(s) -> "Windows keeps that name for itself."
-            File(root(game), s).exists() || all(game).any { it.name.equals(name.trim(), true) } -> "There is a worktree called ${name.trim()} already."
+            s.isEmpty() -> tr("Give it a name: letters or digits.")
+            Regex("(?i)(con|prn|aux|nul|com\\d|lpt\\d)(\\..*)?").matches(s) -> tr("Windows keeps that name for itself.")
+            File(root(game), s).exists() || all(game).any { it.name.equals(name.trim(), true) } -> tr("There is a worktree called {0} already.", name.trim())
             else -> null
         }
     }
@@ -299,8 +305,8 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         val gv = gameWorld(game)
         return when {
             sv == 0 || gv == 0 -> null
-            sv > gv -> if (gv <= WORLD_41) "a Build 42 save" else "from a newer build"
-            sv <= WORLD_41 && gv > WORLD_41 -> "a Build 41 save"
+            sv > gv -> if (gv <= WORLD_41) tr("a Build 42 save") else tr("from a newer build")
+            sv <= WORLD_41 && gv > WORLD_41 -> tr("a Build 41 save")
             else -> null
         }
     }
@@ -385,11 +391,11 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
 
     /** Runs [what] on a worker as the one job there can be; [failed] says what did not happen. */
     internal fun work(j: Job, failed: String, what: () -> Unit) {
-        if (job != null) return log("wait: ${job!!.verb.lowercase()} ${job!!.name}", Tone.BAD)
+        if (job != null) return log(tr("wait: {0} {1}", job!!.action, job!!.name), Tone.BAD)
         job = j
         worker("worktree-${j.verb.lowercase()}") {
             try { what() }
-            catch (_: CancellationException) { log("${j.verb.lowercase()} ${j.name}: cancelled", Tone.PLAIN) }
+            catch (_: CancellationException) { log(tr("{0} {1}: cancelled", j.action, j.name), Tone.PLAIN) }
             catch (t: Throwable) { log("$failed: ${t.message ?: t.javaClass.simpleName}", Tone.BAD) }
             finally {
                 rescanMods()
@@ -401,7 +407,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
     }
 
     fun create(n: NewWorktree) {
-        if (job != null) return log("wait: ${job!!.verb.lowercase()} ${job!!.name}", Tone.BAD)
+        if (job != null) return log(tr("wait: {0} {1}", job!!.action, job!!.name), Tone.BAD)
         nameProblem(n.name, n.source.game)?.let { return log(it, Tone.BAD) }
         val j = Job("CREATING", n.name.trim())
         job = j
@@ -409,11 +415,11 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
             try {
                 val made = make(n, j)
                 lastMade = made.path
-                log("worktree ${j.name} is ready: ${Model.home(made)}" + if (j.shared > 0) ", ${Model.mb(j.shared)} of it shared" else "", Tone.GOOD)
+                log(tr("worktree {0} is ready: {1}", j.name, Model.home(made)) + if (j.shared > 0) tr(", {0} of it shared", Model.mb(j.shared)) else "", Tone.GOOD)
             } catch (_: CancellationException) {
-                log("worktree ${j.name}: cancelled, its files removed", Tone.PLAIN)
+                log(tr("worktree {0}: cancelled, its files removed", j.name), Tone.PLAIN)
             } catch (t: Throwable) {
-                log("worktree ${j.name} not made: ${t.message ?: t.javaClass.simpleName}", Tone.BAD)
+                log(tr("worktree {0} not made: {1}", j.name, t.message ?: t.javaClass.simpleName), Tone.BAD)
             } finally {
                 job = null
                 refresh()
@@ -425,14 +431,14 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
     /** Builds the worktree in a hidden folder and renames it when complete, so the list never shows half of one. */
     fun make(n: NewWorktree, j: Job): File {
         val exe = when (os) { "linux" -> "ProjectZomboid64"; "windows" -> "ProjectZomboid64.exe"; else -> null }
-        if (exe != null && !File(n.source.game, exe).isFile) throw IOException("${Model.home(n.source.game)} is not a whole game: no $exe in it")
-        if (n.source.worktree != null && running(n.source.worktree)) throw IOException("quit the game of ${n.source.worktree.name} first")
+        if (exe != null && !File(n.source.game, exe).isFile) throw IOException(tr("{0} is not a whole game: no {1} in it", Model.home(n.source.game), exe))
+        if (n.source.worktree != null && running(n.source.worktree)) throw IOException(tr("quit the game of {0} first", n.source.worktree.name))
         val root = root(n.source.game)
         val out = File(root, slug(n.name))
         val part = File(root, ".creating-${out.name}")
         j.stage = "reading"
         if (part.exists()) removeTree(part.toPath(), null)   // a launcher that died half way
-        if (!part.mkdirs()) throw IOException("cannot write to ${Model.home(root)}")
+        if (!part.mkdirs()) throw IOException(tr("cannot write to {0}", Model.home(root)))
         try {
             val clones = probeClone(n.source.game, root)
             val store = if (n.share && canShare(root)) Store(root, os) else null
@@ -442,7 +448,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
             val here = HashMap<Path, Boolean>()   // a folder -> on the store's disk?
             val need = plan.files.filter { f -> !(f.share && (store!!.has(f.src) || f.take && here.getOrPut(f.src.parent) { sameDisk(f.src.parent.toFile(), root) })) }.sumOf { it.size }
             if (need > part.usableSpace && !clones)
-                throw IOException("needs ${Model.mb(need)}, ${Model.mb(part.usableSpace)} free in ${Model.home(root)}")
+                throw IOException(tr("needs {0}, {1} free in {2}", Model.mb(need), Model.mb(part.usableSpace), Model.home(root)))
             run(plan, j, Runtime.version().feature() < 20 && clones, store) { part.toPath().relativize(it).toString() }
             j.stage = "finishing"
             finish(n, part, store?.given?.get() ?: 0L)
@@ -597,7 +603,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
                 } catch (_: NoSuchFileException) {
                     // a log or a temporary file that went away since the folder was read; a game file that did would have
                     // been noticed there
-                    if (Files.exists(f.src)) fail.compareAndSet(null, IOException("cannot copy ${f.src}"))
+                    if (Files.exists(f.src)) fail.compareAndSet(null, IOException(tr("cannot copy {0}", f.src)))
                 } catch (t: Throwable) {
                     fail.compareAndSet(null, t)
                 }
@@ -637,7 +643,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         for (f in File(z, "mods").listFiles() ?: emptyArray()) if (ok(f) && f.name.startsWith("reset-mods-")) f.copyTo(File(mods, f.name), true)
         // CONTINUE loads the newest save that came along
         n.saves.maxByOrNull { it.lastModified() }?.let { File(dz, "latestSave.ini").writeText("${it.name}\r\n${it.parentFile.name}\r\n") }
-        val game = Model.gameIn(File(part, "game")) ?: throw IOException("the copy is not a game")
+        val game = Model.gameIn(File(part, "game")) ?: throw IOException(tr("the copy is not a game"))
         // Build 41 stops reading options.ini at Build 42's autozoom=false,... (it wants player numbers there): the resolution, the
         // language and the accepted terms come after it
         if (n.source.build41) File(part, "Zomboid/options.ini").takeIf { it.isFile }?.let { f ->
@@ -660,7 +666,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
             if (from.renameTo(to)) return
             Thread.sleep(250)   // Windows: a virus scanner still holds one of the new files
         }
-        throw IOException("cannot rename ${from.name} to ${to.name}")
+        throw IOException(tr("cannot rename {0} to {1}", from.name, to.name))
     }
 
     /** The .app a macOS game folder (Project Zomboid.app/Contents/Java) is in. */
@@ -669,10 +675,10 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
     // --- delete ------------------------------------------------------------------------------------------------
 
     fun delete(w: Worktree) {
-        if (job != null) return log("wait: ${job!!.verb.lowercase()} ${job!!.name}", Tone.BAD)
-        if (running(w)) return log("quit the game of ${w.name} first", Tone.BAD)
+        if (job != null) return log(tr("wait: {0} {1}", job!!.action, job!!.name), Tone.BAD)
+        if (running(w)) return log(tr("quit the game of {0} first", w.name), Tone.BAD)
         // only ever a folder this launcher made, found where it makes them
-        if (!File(w.dir, PROPS).isFile || w.dir.parentFile !in listed) return log("not a worktree folder: ${Model.home(w.dir)}", Tone.BAD)
+        if (!File(w.dir, PROPS).isFile || w.dir.parentFile !in listed) return log(tr("not a worktree folder: {0}", Model.home(w.dir)), Tone.BAD)
         val j = Job("DELETING", w.name)
         job = j
         worker("worktree-delete") {
@@ -682,9 +688,9 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
                 refresh()
                 removeTree(gone.toPath(), j)
                 runCatching { Store(gone.parentFile, os).prune() }   // what only it had
-                log("deleted the worktree ${w.name}", Tone.GOOD)
+                log(tr("deleted the worktree {0}", w.name), Tone.GOOD)
             } catch (t: Throwable) {
-                log("could not delete all of ${w.name}: ${t.message}", Tone.BAD)
+                log(tr("could not delete all of {0}: {1}", w.name, t.message), Tone.BAD)
             } finally {
                 job = null
                 refresh()
@@ -731,10 +737,10 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
 
     /** What stands between [w]'s game and the player's files, for the line above PLAY. */
     fun protection(w: Worktree, steam: Boolean): String = when {
-        sandboxed(w, steam) -> "sandboxed" + if (w.network) "" else ", no network"
-        os != "linux" -> "not sandboxed: Linux only so far"
-        !w.sandbox -> "not sandboxed: switched off"
-        else -> "not sandboxed: Steam"
+        sandboxed(w, steam) -> tr("sandboxed") + if (w.network) "" else tr(", no network")
+        os != "linux" -> tr("not sandboxed: Linux only so far")
+        !w.sandbox -> tr("not sandboxed: switched off")
+        else -> tr("not sandboxed: Steam")
     }
 
     /**
@@ -758,7 +764,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
 
     /** The starter of a worktree's game, ready to run. */
     fun command(w: Worktree, steam: Boolean): ProcessBuilder {
-        val game = w.game ?: throw IOException("no game in ${Model.home(w.copyRoot)}")
+        val game = w.game ?: throw IOException(tr("no game in {0}", Model.home(w.copyRoot)))
         val args = arguments(w, steam)
         val pb = starter(game, args, w.launchLog)
         if (os == "macos") pb.command(listOf("open", "-n", "-a", (macApp(game) ?: game).path, "--args") + args)
@@ -804,21 +810,21 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
      * sandboxed and cannot be does not start: the player switches the sandbox off, the launcher never does.
      */
     fun play(w: Worktree, steam: Boolean, started: () -> Unit) {
-        if (running(w)) return log("${w.name} is running already", Tone.BAD)
+        if (running(w)) return log(tr("{0} is running already", w.name), Tone.BAD)
         worker("play") {
             try {
                 w.zomboid.mkdirs()
                 if (os == "macos") w.game?.let { agent(it) }
                 if (sandboxed(w, steam)) Sandbox.problem()?.let {
-                    return@worker log("${w.name} not started, no sandbox: $it. Fix that, or switch SANDBOX off in WORKTREES", Tone.BAD)
+                    return@worker log(tr("{0} not started, no sandbox: {1}. Fix that, or switch SANDBOX off in WORKTREES", w.name, it), Tone.BAD)
                 }
                 val p = command(w, steam).start()
-                log("started ${w.name} (${if (steam) "Steam" else "no Steam"}, ${protection(w, steam)})", if (sandboxed(w, steam)) Tone.GOOD else Tone.PLAIN)
+                log(tr("started {0} ({1}, {2})", w.name, if (steam) "Steam" else tr("no Steam"), protection(w, steam)), if (sandboxed(w, steam)) Tone.GOOD else Tone.PLAIN)
                 val ended = p.waitFor(3, TimeUnit.SECONDS)
-                if (ended && (os != "macos" || p.exitValue() != 0)) log("${w.name} ended at once (exit ${p.exitValue()}): see ${Model.home(w.launchLog)}", Tone.BAD)
+                if (ended && (os != "macos" || p.exitValue() != 0)) log(tr("{0} ended at once (exit {1}): see {2}", w.name, p.exitValue(), Model.home(w.launchLog)), Tone.BAD)
                 else started()
             } catch (t: Throwable) {
-                log("cannot start ${w.name}: ${t.message}", Tone.BAD)
+                log(tr("cannot start {0}: {1}", w.name, t.message), Tone.BAD)
             }
         }
     }

@@ -42,6 +42,7 @@ cp "$here"/resources/icons/*.svg "$here"/resources/icons/SOURCE.txt "$out/classe
 mkdir -p "$out/classes/installer"
 cp "$root/install.sh" "$root/install.ps1" "$out/classes/installer/"
 cp "$here/menu.lua" "$out/classes/"
+cp -R "$here/resources/i18n" "$out/classes/"
 
 cp "$here/app/icon.png" "$out/classes/icons/"
 
