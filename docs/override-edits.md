@@ -11672,6 +11672,21 @@ Off by default, live; with `liquidBlood` or `liquidRain`. `pzopt.LiquidCars` (ga
 - `BaseVehicle.hitCharacter`: a liquid wound at whoever is hit, towards the car (`LiquidCars.rammed`).
 - `tests/pzopt/LiquidCarsTest` (the maps), `LiquidLinkTest` (the programs, NVIDIA and Mesa). Dev view `devLiquidView=9`: the maps and how far they miss the body.
 
+### Wounds and corpses that bleed (2026-12-24): `liquidBleeding`
+
+Off by default, live; with `liquidBlood`. `pzopt.LiquidBleeding` (game thread), `pzopt.LiquidSeep` (how much, and the way onto the film). Reads health and wounds, writes neither.
+- `IsoGameCharacter.applyDamage`: `LiquidBleeding.hurt` before the health is taken off. A zombie's loss is measured from its health before the first blow, so a weak fresh one does
+  not bleed; fire is left out. A player's comes from `BodyDamage` each frame: the health lost, only while a part bleeds (a bandage ends that), so hunger and illness do not count.
+- `IsoGameCharacter.becomeCorpse`: `LiquidBleeding.died`; only deaths in play come by there, not the map's bodies nor a save's. Skeletons, burning bodies and animals are left out.
+- `IsoDeadBody.reanimateZombieForGrapple`: `LiquidBleeding.dragged`, the bleeding goes with the body while it is a character, and back at the next `becomeCorpse`.
+- `IsoZombie.hitConsequences`, `IsoGameCharacter.splatBloodFloorBig`: `LiquidBleeding.struck`, multiplayer clients only: the health of another machine's zombie or player is not
+  known here, so a zombie's is added up from the blows and a player bleeds for a minute after one. `IsoZombie.resetForReuse` forgets the wound.
+- New fields `pzoptBleed` on `IsoGameCharacter` and `IsoDeadBody`.
+- The blood is laid straight on the ground's film: 1,024 slots on the GPU that the film's own deposit program reads as drops that have landed, each with its own volume. No particle, no
+  jet, no solver step; only the two nearest wounded let real drops fall. What is off the screen does not drip; a body there is paid in larger portions. Trails take at most 420 of
+  the film's 1,024 squares, all wounded together at most 300 drops a second (fewer and bigger beyond).
+- `tests/pzopt/LiquidSeepTest`; offline `liquid-lab.sh <out> scene=bleed|bleedwalk [lost=0..1] [all=S] [bodies=N]`; rig `harness/liquid-bleed-run.sh`.
+
 ## Voxel light: the outdoor ambient from squares in sight only (2026-12-23)
 
 `LightingJNI.JNILighting.pzoptOpenAmbient()` (new helper, no stock line changed): true when the square is in sight, has no lamp or torch

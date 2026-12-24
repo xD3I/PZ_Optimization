@@ -393,6 +393,7 @@ public abstract class IsoGameCharacter
    // shadow pass, read when its model draw is queued): the frame stamp, the tile, its centre (world, z metric), half size
    public Object pzoptHeld; // pzopt: liquidBodies, what the hands hold (pzopt.LiquidBody.Held[])
    public Object pzoptLiquid; // pzopt: liquidBodies, what is wet on this body (pzopt.LiquidBody.State); null: dry
+   public Object pzoptBleed; // pzopt: liquidBleeding, how much the blows took from this one (pzopt.LiquidBleeding); null: unhurt
    public long pzoptShadowStamp; // pzopt
    public double pzoptBrakeNext; // pzopt: hitBrakingFix, when this character may brake a car again (pzopt.HitBraking)
    public int pzoptBrakeCar = -1; // pzopt: hitBrakingFix, the car it last braked
@@ -4949,6 +4950,7 @@ public abstract class IsoGameCharacter
    public void splatBloodFloorBig() {
       if (this.getCurrentSquare() != null && this.getCurrentSquare().getChunk() != null) {
          pzopt.Liquid.bleed(this.getX(), this.getY(), this.getZ(), this.isDead() || this.isOnFloor()); // pzopt: liquidBlood
+         pzopt.LiquidBleeding.struck(this, 0.0F); // pzopt: liquidBleeding, another machine's player is hurt
          this.getCurrentSquare().getChunk().addBloodSplat(this.getX(), this.getY(), this.getZ(), Rand.Next(20));
       }
    }
@@ -15679,6 +15681,7 @@ public abstract class IsoGameCharacter
       if (this.diedBody == null) {
          this.diedBody = new IsoDeadBody(this);
          pzopt.LiquidBody.died(this, this.diedBody); // pzopt: liquidBodies, the body keeps what was on it
+         pzopt.LiquidBleeding.died(this, this.diedBody); // pzopt: liquidBleeding, it bleeds out where it lies
          this.invokeOnDiedListeners(this.diedBody);
       }
 
@@ -17041,6 +17044,7 @@ public abstract class IsoGameCharacter
    }
 
    public void applyDamage(float damageAmount) {
+      pzopt.LiquidBleeding.hurt(this, damageAmount); // pzopt: liquidBleeding, the health before the blow
       this.health -= damageAmount;
       if (this.health < 0.0F) {
          this.health = 0.0F;

@@ -590,6 +590,11 @@ out; also `shoes`, `shirt`, `hood`, `show:<thing>`, `stay`, `blank`). `harness: 
 the game's own blood before and after each step, pictures come from `devCapture` (`harness/ppl/capture.py <run> --png`). Save and
 load: `--keep-save`, then `--resume-from <run>` with other steps. `MACHINE=flip CROP=...` for the laptop.
 
+`harness/liquid-bleed-run.sh <label> <seconds> <steps> [run.sh args]` (2026-12-24, `liquidBleeding`, `pzopt.LiquidBleedRig`, flags `liquid_rig=bleed`, `bleed_steps=<what>[:args]@<s>,...`):
+`row:0.15/0.4/0.7/0.95` (zombies that have lost those shares of their health), `hurt:N:R:lost`, `dead:N:R`, `kill`, `walk:lost:dx/dy` (the player), `cut[:health]` / `bandage` (a real wound,
+god mode off), `drag:dx/dy` (the nearest corpse, through the game's own switch), `on` / `off` (GPU sections `.on` / `.off` and the game thread's us per turn: `liquid-cost.py`), `log`.
+`-Ddebug=true` is in it: without it 42.23 ignores god mode. Pictures: `--prop devCapture=...`. `MACHINE=flip START=x,y`.
+
 Streams on streets (`liquidStreams`, 2026-12-23): `--flag "liquid_pour=x,y[,s[,litres]];..."` pours blood out at a place on the ground `s` seconds into
 the route, without the rest of `liquid_rig`; the log line `ground words` has the fall of the 13 squares round it (`pzopt.LiquidStreets.word`), the rain and
 the water's level, and the GPU sections carry `.streams` / `.still`, so `live_set=liquidStreams=false@S` compares both in one run (`liquid-cost.py`). A

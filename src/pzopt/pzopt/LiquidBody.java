@@ -582,6 +582,82 @@ public final class LiquidBody {
       }
    }
 
+   /** liquidBleeding: hips and neck of a body that lies there, metres from its place. */
+   static boolean trunk(IsoGameCharacter c, float[] o) {
+      AnimationPlayer p = player(c);
+      if (p == null) {
+         return false;
+      }
+      points(p, index(p), 1F, PT);
+      if (Float.isNaN(PT[0]) || Float.isNaN(PT[3])) {
+         return false;
+      }
+      o[0] = PT[0];
+      o[1] = PT[1];
+      o[2] = PT[3];
+      o[3] = PT[4];
+      return true;
+   }
+
+   /** liquidBleeding: a drop falls from the wound (limb of LIMBS; 15: from where there is blood on him). False: he lies, or has no bones. */
+   static boolean fall(IsoGameCharacter c, int limb, float r) {
+      AnimationPlayer p = player(c);
+      if (p == null) {
+         return false;
+      }
+      int[] idx = index(p);
+      points(p, idx, 1F, PT);
+      int from = limb < LIMBS.length ? LIMBS[limb][1] : DRIP_FROM[(int)(RNG.f() * 9.99F)];
+      if (limb >= LIMBS.length && c.pzoptLiquid instanceof State s && s.n > 0) {
+         int i = (int)(RNG.f() * s.n * 0.999F);
+         for (int[] e : LIMBS) {
+            from = idx[e[0]] == s.bone[i] ? e[1] : from;
+         }
+      }
+      if (from == 1 || from == 2) { // off the trunk it falls beside him
+         from = RNG.f() < 0.5F ? 0 : from;
+      }
+      if (Float.isNaN(PT[from * 3]) || PT[from * 3 + 2] < 0.12F) {
+         return false;
+      }
+      Liquid.drip(c.getX() + PT[from * 3] + scatter(), c.getY() + PT[from * 3 + 1] + scatter(), c.getZ(), Math.max(0.05F, PT[from * 3 + 2] - 0.05F), r);
+      return true;
+   }
+
+   /** liquidBleeding: more blood on a body: out of a player's wound (limb, at of its way), for a zombie where it is wet with it already. */
+   static void ooze(IsoGameCharacter c, int limb, float at, float lost) {
+      if (!on() || c.isOnFloor()) {
+         return;
+      }
+      if (limb >= LIMBS.length) {
+         if (c.pzoptLiquid instanceof State s && s.n > 0) {
+            int k = 0;
+            for (int i = 1; i < s.n; i++) {
+               k = s.amount[i] * s.r[i] > s.amount[k] * s.r[k] ? i : k;
+            }
+            s.amount[k] = Math.min(1F, s.amount[k] + 0.25F * lost);
+            s.age[k] *= 1F - 0.6F * lost;
+         }
+         return;
+      }
+      AnimationPlayer p = player(c);
+      if (p == null) {
+         return;
+      }
+      Near.CAND[0] = p;
+      Near.CHR[0] = c;
+      CIDX[0] = index(p);
+      points(p, CIDX[0], 1F, CPT[0]);
+      int a = LIMBS[limb][0] * 3, b = LIMBS[limb][1] * 3;
+      float[] o = CPT[0];
+      if (!Float.isNaN(o[a]) && !Float.isNaN(o[b])) {
+         float z = c.getZ() - (float)Math.floor(c.getZ()), out = 0.7F * THICK[limb], fx = c.getForwardDirectionX(), fy = c.getForwardDirectionY();
+         land(1, c.getX() + o[a] + (o[b] - o[a]) * at + fx * out, c.getY() + o[a + 1] + (o[b + 1] - o[a + 1]) * at + fy * out, (int)Math.floor(c.getZ()), o[a + 2] + (o[b + 2] - o[a + 2]) * at + z * LEVEL, 0.05F, 0.03F + 0.05F * lost, 0.2F + 0.5F * lost);
+      }
+      Near.CAND[0] = null;
+      Near.CHR[0] = null;
+   }
+
    /**
     * Liquid.giblet: a wound opens at (x, y), h metres over the floor of level {@code l}, blood goes (dx, dy). Drops are
     * followed through the air in steps; the first body one meets keeps it.

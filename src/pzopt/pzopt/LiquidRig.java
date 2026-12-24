@@ -96,6 +96,10 @@ final class LiquidRig {
          LiquidWashRig.start(nowNs);
          return;
       }
+      if (LiquidBleedRig.active()) {
+         LiquidBleedRig.start(nowNs);
+         return;
+      }
       variants = HarnessFlags.get("liquid_variants", "stock,drops:film:sprites,sph:film:surface,pbf:film:surface,mpm:film:march,flip:film:surface").trim().split("[, ]+");
       step = Double.parseDouble(HarnessFlags.get("liquid_step", "12").trim());
       back = Double.parseDouble(HarnessFlags.get("liquid_back", "3.2").trim());
@@ -561,6 +565,10 @@ final class LiquidRig {
          LiquidWashRig.tick(p, nowNs);
          return;
       }
+      if (LiquidBleedRig.active()) {
+         LiquidBleedRig.tick(p, nowNs);
+         return;
+      }
       if (startNs == 0L || p == null || !active()) {
          return;
       }
@@ -789,6 +797,7 @@ final class LiquidRig {
    static void end() {
       if (active()) {
          LiquidWatersRig.end();
+         LiquidBleedRig.end();
          Log.info(Liquid.stats());
          Log.info("liquid: bodies: " + LiquidBody.stats());
       }

@@ -195,6 +195,49 @@ public final class Liquid {
       }
    }
 
+   private static double nearAt;
+   private static float nearX, nearY;
+
+   /** pzopt.LiquidBleeding: a drop falls off somebody; the squares round it are looked at once a second (touch), not for every drop. In frameStart. */
+   static void drip(float x, float y, float z, float h, float r) {
+      source.jet(LiquidSource.BLOOD, false, spacing(), x - anchorX, y - anchorY, (float)Math.floor(z) * LEVEL + h, 0F, 0F, -0.1F, 0.002F, 0.02F, 0F, 1F, 0.03F, r, 60F);
+      liveFor = Math.max(liveFor, 0.9F);
+      if (time > nearAt || time < nearAt - 2.0 || Math.abs(x - nearX) + Math.abs(y - nearY) > 2F || filmFor <= 0F) {
+         nearAt = time + 1.0;
+         nearX = x;
+         nearY = y;
+         touch(x, y, z);
+      }
+      filmFor = filmSeconds();
+   }
+
+   /** pzopt.LiquidBleeding: blood comes onto the ground at (x, y): {@code o} its place from the anchor; returns the floor's height. In frameStart. */
+   static float seeps(float x, float y, float z, float[] o) {
+      o[0] = x - anchorX;
+      o[1] = y - anchorY;
+      if (filmFor <= 0F || boxX1 <= boxX0) {
+         touch(x, y, z);
+      } else {
+         boxX0 = Math.max(-31, Math.min(boxX0, o[0] - 4));
+         boxX1 = Math.min(31, Math.max(boxX1, o[0] + 4));
+         boxY0 = Math.max(-31, Math.min(boxY0, o[1] - 4));
+         boxY1 = Math.min(31, Math.max(boxY1, o[1] + 4));
+      }
+      filmFor = filmSeconds();
+      return (float)Math.floor(z) * LEVEL;
+   }
+
+   /** The map round the camera has that place. */
+   static boolean maps(float x, float y, float z) {
+      return winX != Integer.MIN_VALUE && x > winX + 1 && y > winY + 1 && x < winX + WIN - 1 && y < winY + WIN - 1 && z >= winZ - 1 && z < winZ + 3 && Math.abs(x - anchorX) < 31F && Math.abs(y - anchorY) < 31F;
+   }
+
+   static void inkAt(float x, float y, float z, float seconds, float mmPerSecond) {
+      if (groundShown && !LiquidWaters.at(x, y, z)) {
+         ink(x, y, seconds, mmPerSecond);
+      }
+   }
+
    private static final int[] SPOTS = new int[96]; // where it bled last: x, y of each
    private static int spots;
    private static boolean holesNear;
@@ -344,6 +387,7 @@ public final class Liquid {
    }
 
    private static void reset(IsoCell c) {
+      LiquidBleeding.clear();
       fits.clear();
       cell = c;
       source.clear();
@@ -1805,7 +1849,7 @@ public final class Liquid {
       }
       LiquidBody.update(c, rainNow());
       LiquidCars.frame(c, rainNow());
-      boolean drips = rainOn() && LiquidCars.drips();
+      boolean drips = rainOn() && LiquidCars.drips(), bleeds = LiquidBleeding.busy(c);
       float ran = keep == null || lastNs == 0L || zombie.GameTime.isGamePaused() ? 0F : Math.min(0.1F, (System.nanoTime() - lastNs) * 1e-9F) * Math.min(4F, Math.max(0F, zombie.GameTime.getInstance().getTrueMultiplier()));
       synchronized (source) {
          keepFrame(ran);
@@ -1815,7 +1859,7 @@ public final class Liquid {
          walls();
          return;
       }
-      if (idle() && !raining && !wet && !drips && !LiquidCars.busy() && LiquidGpu.errands.isEmpty()) {
+      if (idle() && !raining && !wet && !drips && !bleeds && !LiquidCars.busy() && LiquidGpu.errands.isEmpty()) {
          lastNs = keep == null ? lastNs : System.nanoTime();
          walls();
          ended();
@@ -1859,6 +1903,9 @@ public final class Liquid {
          q.anchorY = anchorY;
          q.mapX = winX;
          q.mapY = winY;
+         if (bleeds) {
+            LiquidBleeding.frame(q, dt, groundShown);
+         }
          q.live = liveFor > 0F;
          q.wipe = q.live && !wasLive;
          wasLive = q.live;
@@ -2003,7 +2050,7 @@ public final class Liquid {
 
    public static String stats() {
       return String.format(Locale.ROOT, "liquid: %d wounds, %d bleeds, %d particles emitted, %d splats held, %d frames, game thread %.1f us a frame, %d solver steps%s", wounds, bleeds, source.emittedTotal,
-         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (Config.LIQUID_CARS ? "\nliquid: " + LiquidCars.describe() : "") + (Config.LIQUID_WATERS ? "\nliquid: " + LiquidWaters.describe() : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
+         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (Config.LIQUID_CARS ? "\nliquid: " + LiquidCars.describe() : "") + (Config.LIQUID_BLEEDING ? "\nliquid: " + LiquidBleeding.describe() : "") + (Config.LIQUID_WATERS ? "\nliquid: " + LiquidWaters.describe() : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
    }
 
    // ------------------------------------------------------------------------------------------------- the render thread
