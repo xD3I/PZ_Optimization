@@ -5642,6 +5642,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    public void hitConsequences(HandWeapon weapon, IsoGameCharacter wielder, boolean bIgnoreDamage, float damage, boolean bRemote) {
       if (!this.isOnlyJawStab() || this.isCloseKilled()) {
          super.hitConsequences(weapon, wielder, bIgnoreDamage || GameClient.client && this.isRemoteZombie(), damage, bRemote);
+         pzopt.LiquidBleeding.struck(this, bIgnoreDamage ? 0.0F : damage); // pzopt: liquidBleeding, a zombie whose health another machine keeps
          if (Core.debug) {
             boolean isCriticalHit = wielder.isCriticalHit();
             String hitType = isCriticalHit ? "got critically hit for" : "got hit for";
@@ -5814,6 +5815,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    public void resetForReuse() {
       pzopt.ZombieLate.touch(this, pzopt.ZombieLate.R_REUSE); // pzopt: f8-streamfix, a held zombie (left the world in the bucket loop) is applied before it is reset
       pzopt.ActionEval.settle(this, pzopt.ActionEval.S_REUSE); // pzopt: f8-streamfix, its evaluation task (if one is out) finishes before the reset (setGroup cleared the container it evaluates)
+      this.pzoptBleed = null; // pzopt: liquidBleeding, a zombie made anew is unhurt
       this.pzoptLuaZ = null; // pzopt: luaZombieHz, a reused zombie is a new zombie to the mod Lua schedule (its first update runs every handler)
       this.setCrawler(false);
       this.initializeStates();

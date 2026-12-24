@@ -64,7 +64,7 @@ final class LiquidFilmGlsl {
       layout(local_size_x = 64) in;
       layout(r32ui, binding = 0) uniform uimage2D depB;
       layout(r32ui, binding = 1) uniform uimage2D depW;
-      uniform vec4 uDep;  // liquid scale, splash, the level that has rivers and pools (-99: none), -
+      uniform vec4 uDep;  // liquid scale, splash, the level that has rivers and pools (-99: none), 1: x.y is a drop's share of its ball (LiquidSeep)
       """ + LiquidCarsGlsl.BLOCKS + LiquidCarsGlsl.LAND + """
       void main() {
          uint i = gl_GlobalInvocationID.x;
@@ -115,7 +115,7 @@ final class LiquidFilmGlsl {
             P[i].w = 0.0; return;
          }
          if (hit == 1 && float(l) == uDep.z && ((groundAt(c, l) & 1u) != 0u || (waterCode(c + uAnchor.xy) & 32u) != 0u && dugAt(waterCode(c + uAnchor.xy), f) > 1.0)) {  // into the water
-            float mm = 4.18879 * x.x * x.x * x.x * uDep.x * 64000.0; for (int k = 0; k < 9; k++) { vec2 o = vec2(k % 3, k / 3) - 1.0, g = clamp(f + o * 0.125, vec2(0.0), vec2(0.999)); float w = mm * (o.x == 0.0 ? 0.5 : 0.25) * (o.y == 0.0 ? 0.5 : 0.25); intoWater(c + uAnchor.xy, g, kind < 0.5 ? w : 0.0, w); }
+            float mm = 4.18879 * x.x * x.x * x.x * uDep.x * 64000.0 * (uDep.w > 0.5 ? x.y : 1.0); for (int k = 0; k < 9; k++) { vec2 o = vec2(k % 3, k / 3) - 1.0, g = clamp(f + o * 0.125, vec2(0.0), vec2(0.999)); float w = mm * (o.x == 0.0 ? 0.5 : 0.25) * (o.y == 0.0 ? 0.5 : 0.25); intoWater(c + uAnchor.xy, g, kind < 0.5 ? w : 0.0, w); }
             P[i].w = 0.0; return;
          }
          if (hit == 1) { face = 0; uv = f; tv = v.xy; n = vec3(0.0, 0.0, 1.0); asp = vec2(1.0); }
@@ -123,7 +123,7 @@ final class LiquidFilmGlsl {
             uv = vec2(face == 1 ? f.x : f.y, 1.0 - h); tv = vec2(face == 1 ? v.x : v.y, -v.z); n = face == 1 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0); asp = vec2(1.0, LEVEL); }
          float sp = length(v.xyz), sina = clamp(abs(dot(v.xyz, n)) / max(sp, 1e-3), 0.22, 1.0);
          bool loose = v.w > 1.5;
-         float r = x.x, vol = 4.18879 * r * r * r * uDep.x;
+         float r = x.x, vol = 4.18879 * r * r * r * uDep.x * (uDep.w > 0.5 ? x.y : 1.0);
          float R = loose ? r * (1.5 + min(0.32 * sp, 2.6)) : r * 1.9;
          float tl = length(tv); vec2 dir = tl > 1e-3 ? tv / tl : vec2(1.0, 0.0);
          float el = loose ? 1.0 / sina : 1.0;

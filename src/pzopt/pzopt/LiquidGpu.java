@@ -58,6 +58,8 @@ final class LiquidGpu {
       int anchorX, anchorY;
       float[] events = new float[MAX_EVENTS * EVENT];
       int nEvents, emitted;       // events, their particles
+      final float[] seeps = new float[LiquidSeep.MOST * LiquidSeep.WORDS]; // slow bleeding, straight onto the film (LiquidSeep)
+      int nSeeps;
       int top;                    // the ring's used part (0: all of it)
       boolean wipe;               // the ring starts anew: what is left in it is gone
       boolean live;               // particles may be alive
@@ -580,7 +582,9 @@ final class LiquidGpu {
          GL43.glDispatchCompute((top + 63) / 64, 1, 1);
          barrier();
          q.shiftX = q.shiftY = 0;
+         LiquidSeep.clear();
       }
+      LiquidSeep.take(q);
       if (q.ground || q.water != null) {
          simGround(q);
       }
@@ -863,6 +867,18 @@ final class LiquidGpu {
          GL42.glBindImageTexture(1, depW, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
          LiquidCarsGpu.bindLand();
          run(prog, q, dt, -1, top, 64);
+      }
+      if (LiquidSeep.any()) {
+         use(compute("deposit", LiquidFilmGlsl.DEPOSIT));
+         filmUniforms(q);
+         u4("uDep", q.scale, 0F, q.water == null ? -99F : q.winZ, 1F);
+         GL42.glBindImageTexture(0, depB, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
+         GL42.glBindImageTexture(1, depW, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
+         LiquidCarsGpu.bindLand();
+         LiquidSeep.bind();
+         run(prog, q, dt, -1, LiquidSeep.RING, 64);
+         bindParticles();
+         p("seep");
       }
       LiquidCarsGpu.step(q, dt, depB, depW);
       GL42.glMemoryBarrier(GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
@@ -1922,6 +1938,7 @@ final class LiquidGpu {
          zero(bPT);
          zero(bPG);
          zero(bPC);
+         LiquidSeep.clear();
          clear(filmA, GL11.GL_TEXTURE_2D, GL30.GL_RGBA16F, false);
          stepped = true;
       }

@@ -145,6 +145,7 @@ public final class IsoDeadBody
 
    private static final ArrayList<IIdentifiable> tempBodies = new ArrayList<>();
    public Object pzoptLiquid; // pzopt: liquidBodies, what is wet on it (pzopt.LiquidBody.Corpse)
+   public Object pzoptBleed; // pzopt: liquidBleeding, it bleeds out (pzopt.LiquidBleeding)
    public int pzoptOutfit() { return this.persistentOutfitId; } // pzopt: liquidPersist, by which a body of a save is found again
    private static final java.util.function.Consumer<IIdentifiable> PZOPT_TEMP_ADD = tempBodies::add; // pzopt: loops=J9, one object for every call
    private final ObjectID id = ObjectIDManager.createObjectID(ObjectIDType.DeadBody);
@@ -1986,6 +1987,7 @@ public final class IsoDeadBody
          } else {
             reanimatedCorpse.setName("ReanimatedCorpse_" + this);
             reanimatedCorpse.setReanimatedForGrappleOnly(true);
+            pzopt.LiquidBleeding.dragged(this, reanimatedCorpse); // pzopt: liquidBleeding, it bleeds on where it is dragged
             reanimatedCorpse.addFootstepParametersIfNeeded();
             reanimatedCorpse.setFakeDead(false);
             reanimatedCorpse.setCrawler(false);
