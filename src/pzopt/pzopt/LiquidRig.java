@@ -68,7 +68,7 @@ final class LiquidRig {
          }
       }
       String half = Config.LIQUID_STREAMS ? ".streams" : ".still";
-      if (!half.equals(Liquid.tag)) { // (live_set=liquidStreams=...: the game thread's part of each half)
+      if (HarnessFlags.get("liquid_tracks", "").isEmpty() && !half.equals(Liquid.tag)) { // (live_set=liquidStreams=...: the game thread's part of each half)
          if (Liquid.gameFrames > pourFrames) {
             Log.info(String.format(Locale.ROOT, "harness: liquid: up to here (%s): game thread %.1f us a frame", Liquid.tag, (Liquid.gameNs - pourGameNs) / 1e3 / (Liquid.gameFrames - pourFrames)));
          }
@@ -85,6 +85,7 @@ final class LiquidRig {
          poured = new boolean[pours.length];
          pourNs = nowNs;
       }
+      LiquidTracksRig.routeStart(nowNs);
       if (!active() || p == null) {
          return;
       }
@@ -556,6 +557,7 @@ final class LiquidRig {
    static void tick(IsoPlayer p, long nowNs) {
       crowd(p, nowNs);
       pour(nowNs);
+      LiquidTracksRig.tick(p, nowNs); // liquid_tracks=
       LiquidWatersRig.tick(p, nowNs); // liquid_rig=waters
       if (LiquidWashRig.active()) {
          LiquidWashRig.tick(p, nowNs);
@@ -787,6 +789,7 @@ final class LiquidRig {
    }
 
    static void end() {
+      LiquidTracksRig.end();
       if (active()) {
          LiquidWatersRig.end();
          Log.info(Liquid.stats());

@@ -11689,3 +11689,17 @@ replaced or moved options; what it cannot read as the game does (a name that is 
 The mod Tempo lays a `calcWidth` of its own over ours (same number, but a Lua walk over all options per call: 1.6 s at 4,000); its self-check calls ours,
 which then goes back on top, unless a third mod's wrapper is under or over Tempo's.
 `tests/pzopt/ContextMenuTest`: random menus over the game's own `ISContextMenu.lua`, both ways; rig: `--flag ctxmenu=` (`harness/CLAUDE.md`).
+
+## Bloody footprints and tyre tracks (2026-12-23, `liquidTracks`, off by default, live; `pzopt.LiquidTracks`, `LiquidTracksGlsl`)
+
+Whoever walks or drives through the liquid's wet blood carries it on and prints it. The game has no bloody footprints of its own (a bleeding character and a
+dragged corpse drip splats, which the liquid already holds back). `pzopt.GroundMovers`, which finds every stride and wheel for the ground tracks, tells
+`LiquidTracks` each footfall, up to 0.4 squares of a wheel's way or of a dragged body (`IsoMovingObject.pzoptCarry`: its place among 1,024 carriers of 8 contacts
+each), also on pavement and on upper floors, only while there is wet blood about. After the film's step two compute passes do the rest on the GPU, no readback:
+`LIFT` goes through each contact's marks in order, takes up wet blood under it, wears off what it carries (steps, squares of way; more on lawns, in rain, in water)
+and asks for film pages; `PRESS`, a film step later, prints a sole, a hoof, a tread or a smear. The prints are the film's: they dry, are lit, washed off by rain,
+cleaned and saved as all liquid blood. They never take the place of a page in use, and make no new pages above 640 of the 1,024.
+`liquidTracksPct` (25-400, 100): how long a trail gets. A second substance would need its own source in `LIFT` and its own ink in `PRESS`: `Carry.other` is free for it.
+`GroundMovers.run` (`pzoptGmRun`): who was last seen before the gathering paused starts anew where it stands; without it everyone near caught up in a straight line of up to ten steps
+as soon as blood lay about, through it if it was in the way.
+Multiplayer: every client prints from what it sees, nothing is sent or saved. Split screen: all players print, within the film round the first. macOS: off with the liquid.

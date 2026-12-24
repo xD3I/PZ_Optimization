@@ -391,6 +391,7 @@ final class LiquidKeep implements LiquidGpu.Keeper {
       for (int i = 0; i < n; i++) {
          used += t.pages[i * k + 6] != 0 ? 1 : 0;
       }
+      LiquidTracks.used = used;
       boolean full = used > FULL;
       if (full && this.reach > 8) {
          this.reach -= 4;
