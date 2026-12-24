@@ -2910,7 +2910,7 @@ public final class Config {
    public static volatile int DEV_GROUND_TRACKS_WET_PCT; // devGroundTracksWetPct: the ground's wetness pinned (0..100; -1 = from the rain)
    public static volatile int DEV_GROUND_TRACKS_COMP_BIAS_PCT; // devGroundTracksCompBiasPct: the composite look's diamond, hundredths of a square of x + y toward the camera (the depth test against the floor)
    public static volatile boolean DEV_GROUND_TRACKS_SNOW_ROADS; // devGroundTracksSnowRoads: false = the old rule, no tracks in the snow on roads, pavement and other built floors (the A/B of 2026-12-23)
-   public static volatile boolean DEV_GROUND_TRACKS_GRAVEL; // devGroundTracksGravel: the worn-ground tint on gravel worked out from the gravel tiles' own colour instead of the dark dirt's, which turns a worn gravel path blue (the proposal of 2026-12-23)
+   public static volatile boolean DEV_GROUND_TRACKS_GRAVEL; // devGroundTracksGravel: the worn-ground tint on gravel worked out from the gravel tiles' own colour instead of the dark dirt's, which turns a worn gravel path blue (on since 2026-12-24, the maintainer's choice; false = the old tint)
    public static volatile int DEV_GROUND_TRACKS_RIG_SECONDS; // devGroundTracksRigSeconds: the look rig stamps for this many seconds, then stops (0: all the run)
    public static volatile int DEV_GROUND_TRACKS_RIG; // devGroundTracksRig: 1 a scripted scene round the player (a car pass with a skid, three walkers, a body, a drag), the look rig
    public static volatile boolean DEV_GROUND_TRACKS_LOG; // devGroundTracksLog: a stats line every 600 frames
@@ -3566,7 +3566,7 @@ public final class Config {
       GROUND_TRACKS_REALTIME = bool("groundTracksRealtime", true);
       DEV_GROUND_TRACKS_VIEW = integer("devGroundTracksView", 0);
       DEV_GROUND_TRACKS_COMP_BIAS_PCT = integer("devGroundTracksCompBiasPct", 5);
-      DEV_GROUND_TRACKS_GRAVEL = bool("devGroundTracksGravel", false);
+      DEV_GROUND_TRACKS_GRAVEL = bool("devGroundTracksGravel", true);
       DEV_GROUND_TRACKS_RIG_SECONDS = integer("devGroundTracksRigSeconds", 0);
       DEV_GROUND_TRACKS_LOG = bool("devGroundTracksLog", false);
       DEV_GROUND_TRACKS_SNOW_ROADS = bool("devGroundTracksSnowRoads", true);
