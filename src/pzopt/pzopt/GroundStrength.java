@@ -46,6 +46,9 @@ final class GroundStrength {
 
    /** Game thread, once a frame with the tracks on: the keys as they are now; true when they changed since the last frame. */
    static boolean update() {
+      if ("half".equals(Ground.variant()) && !Ground.offHalf()) {
+         return update(50, 50, 50, 50, 50); // (dev: devGroundAlternate + devGroundCycle=half, the cost of a share against none in one run)
+      }
       return update(Config.GROUND_TRACKS_ON_GRASS_PCT, Config.GROUND_TRACKS_ON_DIRT_PCT, Config.GROUND_TRACKS_ON_SAND_PCT, Config.GROUND_TRACKS_ON_GRAVEL_PCT,
          Config.GROUND_TRACKS_ON_SNOW_PCT);
    }
