@@ -11703,3 +11703,34 @@ cleaned and saved as all liquid blood. They never take the place of a page in us
 `GroundMovers.run` (`pzoptGmRun`): who was last seen before the gathering paused starts anew where it stands; without it everyone near caught up in a straight line of up to ten steps
 as soon as blood lay about, through it if it was in the way.
 Multiplayer: every client prints from what it sees, nothing is sent or saved. Split screen: all players print, within the film round the first. macOS: off with the liquid.
+
+## Bare trees shade with the leaves they carry (2026-12-23; pzopt.TreeLeaves)
+
+### zombie.iso.fboRenderChunk.FBORenderTrees
+- `pzoptShadedQuad` (ours): the crown's optical depth of a tree drawn per frame is multiplied by `TreeLeaves.share` of its trunk's
+  and leaves' texture names (bare ~0.1, autumn and spring between, summer and evergreens 1), as the chunk kernel's crown proxies
+  are. No stock line changed.
+
+## Bright places keep their colour (2026-12-24; `brightHue`, pzopt.HueKeep, off by default, live)
+
+A fault of the game: `screen.frag`'s last step raises the contrast by 1.2 round 0.4 and leaves everything over 1 to the
+screen, which cuts red, green and blue one by one. A nearly white surface under a coloured light changes its hue with its
+brightness: snow at 16:30 / 17:30 in winter is pink in the view cone, lilac outside it, white in patches. With the key on,
+a colour over 1 is divided by its largest channel.
+- `SceneShaderStore.weatherShader` (not overridden): `HueKeep.frame`, once a frame from `Darkness.frame`, puts a second
+  `WeatherShader("screen")` there while the key is on and the game's own back when it is off. It is compiled on the render
+  thread the first time it is wanted.
+### zombie.core.opengl.ShaderUnit
+- `compile`: `HueKeep.patchShader` between the god rays' and the grade's patches. It adds one line to `screenWorld` only while
+  that second program is being compiled; the game's program gets its text untouched, so off costs nothing.
+### zombie.core.textures.MultiTextureFBO2
+- the GPU section's name carries `.hue` / `.stock` with `devBrightHueAlternate=N` (the key flips every N frames).
+
+The same step in `GradeMath.bakeFusedPacked` (before the look; the look's own cut at 1 stays per channel, or evening snow turns salmon),
+in the grade's fused lookup (`HueKeep.fusedPatch`) and
+in HDR's bloom and gain passes (`HueKeep.hdr`, a second program each); the HDR expansion reads the screen pass's result.
+Night vision has a path of its own and is left alone. `tests/pzopt/HueKeepTest` runs the game's screen.frag with the step in it
+on the driver and on Mesa (`tools/hdr/glslcheck.c`, `GLSLCHECK_EVAL`) against the Java copy, and links the macOS translation.
+Runs: `hue4-snow1630` (flip), `hue2-turn1730` (flip, turning), `hue4-snow1730m` (Mac, HDR on), night with lamps, a campfire and the weapon light
+`hue2-night` / `hue2-nightsnowm`, lightning `hue2-stormm`, headlights `hue4-headlights`: strong lights stay white, a channel gives up a tenth at most. Screen pass on the flip
++16 .. 21 us of ~480 (`hue3-cost`), on the desktop +1.8 of 99.6 us, +0.7 with colour grading (`hue4-costdesk`). No muzzle flash was caught in a picture.

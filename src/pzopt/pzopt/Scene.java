@@ -1036,7 +1036,7 @@ public final class Scene {
                   zombie.core.textures.Texture t = s == null ? null : s.getTextureForCurrentFrame(o.getDir(), o);
                   String tn = t == null ? "" : String.valueOf(t.getName());
                   String l = (sn + " " + tn).toLowerCase(java.util.Locale.ROOT);
-                  if (!l.contains("tree") && !l.contains("vegetation") && !l.contains("jumbo") || l.contains("street")) {
+                  if (!(o instanceof zombie.iso.objects.IsoTree) && !l.contains("tree") && !l.contains("vegetation") && !l.contains("jumbo") || l.contains("street")) {
                      continue;
                   }
                   StringBuilder att = new StringBuilder();

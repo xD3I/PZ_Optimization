@@ -984,6 +984,7 @@ public final class Hdr {
    private static final int BLOOM_LEVELS = 6; // 1/2 .. 1/64 of the world rect
    private static final int[] bloomTex = new int[BLOOM_LEVELS], bloomFbo = new int[BLOOM_LEVELS], bloomW = new int[BLOOM_LEVELS], bloomH = new int[BLOOM_LEVELS];
    private static int brightProgram, downProgram, upProgram;
+   private static boolean brightHue, gainHue; // the programs carry brightHue's step (pzopt.HueKeep); a change makes them anew
    private static int[] brightU; // src, rect, stats, A, B, C, D
    private static boolean bloomReady;
 
@@ -1169,10 +1170,17 @@ public final class Hdr {
 
    /** Bright pass into level 0 (half the world rect), 13-tap downsample to 1/64, tent upsample added back up. */
    private static boolean bloom(int worldTex, int rw, int rh) {
+      if (brightProgram != 0 && brightHue != HueKeep.wanted()) {
+         GL20.glDeleteProgram(brightProgram);
+         brightProgram = 0;
+      }
       if (brightProgram == 0) {
-         brightProgram = Shaders.program("hdr bloom bright", FULLSCREEN_VERT, BRIGHT_FRAG);
-         downProgram = Shaders.program("hdr bloom down", FULLSCREEN_VERT, DOWN_FRAG);
-         upProgram = Shaders.program("hdr bloom up", FULLSCREEN_VERT, UP_FRAG);
+         brightHue = HueKeep.wanted();
+         brightProgram = Shaders.program("hdr bloom bright", FULLSCREEN_VERT, brightHue ? HueKeep.hdr(BRIGHT_FRAG) : BRIGHT_FRAG);
+         if (downProgram == 0) {
+            downProgram = Shaders.program("hdr bloom down", FULLSCREEN_VERT, DOWN_FRAG);
+            upProgram = Shaders.program("hdr bloom up", FULLSCREEN_VERT, UP_FRAG);
+         }
          if (brightProgram == 0 || downProgram == 0 || upProgram == 0) {
             tune.bloom = 0F;
             return false;
@@ -1346,8 +1354,13 @@ public final class Hdr {
       if (world == null || world.getTexture() == null) {
          return;
       }
+      if (gainProgram != 0 && gainHue != HueKeep.wanted()) {
+         GL20.glDeleteProgram(gainProgram);
+         gainProgram = 0;
+      }
       if (gainProgram == 0) {
-         gainProgram = Shaders.program("hdr gain alpha", QUAD120_VERT, GAIN_ALPHA_FRAG);
+         gainHue = HueKeep.wanted();
+         gainProgram = Shaders.program("hdr gain alpha", QUAD120_VERT, gainHue ? HueKeep.hdr(GAIN_ALPHA_FRAG) : GAIN_ALPHA_FRAG);
          if (gainProgram == 0) {
             throw new IllegalStateException("gain shader failed");
          }

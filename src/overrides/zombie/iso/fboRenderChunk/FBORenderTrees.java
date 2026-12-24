@@ -390,14 +390,15 @@ public final class FBORenderTrees extends GenericDrawer {
       float height = unitsY * 0.8164967F;
       float rh = pzopt.TreeShade.crownRadius(unitsX);
       int n = pzopt.TreeShade.STRIPS;
+      float leaves = pzopt.TreeLeaves.share(tree.texture == null ? null : tree.texture.getName(), tree.texture2 == null ? null : tree.texture2.getName()); // pzopt: a bare tree's own shade is its branches'
       float u0 = tex.getXStart(), u1 = tex.getXEnd();
       for (int i = 0; i < n; i++) {
          float ta = (float)i / n, tb = (float)(i + 1) / n;
          float xla = xTL + (xBL - xTL) * ta, yla = yTL + (yBL - yTL) * ta, xra = xTR + (xBR - xTR) * ta, yra = yTR + (yBR - yTR) * ta;
          float xlb = xTL + (xBL - xTL) * tb, ylb = yTL + (yBL - yTL) * tb, xrb = xTR + (xBR - xTR) * tb, yrb = yTR + (yBR - yTR) * tb;
          float va = vTop + (vBottom - vTop) * ta, vb = vTop + (vBottom - vTop) * tb;
-         float sla = pzopt.TreeShade.shade(xla, yla * 0.8164967F, height, rh), sra = pzopt.TreeShade.shade(xra, yra * 0.8164967F, height, rh);
-         float slb = pzopt.TreeShade.shade(xlb, ylb * 0.8164967F, height, rh), srb = pzopt.TreeShade.shade(xrb, yrb * 0.8164967F, height, rh);
+         float sla = pzopt.TreeShade.shade(xla, yla * 0.8164967F, height, rh, leaves), sra = pzopt.TreeShade.shade(xra, yra * 0.8164967F, height, rh, leaves);
+         float slb = pzopt.TreeShade.shade(xlb, ylb * 0.8164967F, height, rh, leaves), srb = pzopt.TreeShade.shade(xrb, yrb * 0.8164967F, height, rh, leaves);
          vbor.reserve(4);
          vbor.addElement(xla, yla * 0.8164967F, 0.0F, u0, va, tree.r * sla, tree.g * sla, tree.b * sla, tree.a);
          vbor.addElement(xra, yra * 0.8164967F, 0.0F, u1, va, tree.r * sra, tree.g * sra, tree.b * sra, tree.a);

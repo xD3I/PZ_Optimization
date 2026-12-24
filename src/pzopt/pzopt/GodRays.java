@@ -839,9 +839,11 @@ public final class GodRays {
 
    private static final java.util.HashMap<Long, float[]> TREES = new java.util.HashMap<>();
 
-   /** A chunk's trees (x, y, z, height in levels), cached with its build. */
+   private static final int TREE_FLOATS = 5;
+
+   /** A chunk's trees (x, y, z, height in levels, the leaves they carry: TreeLeaves), cached with its build. */
    private static float[] trees(IsoChunk c) {
-      float[] out = new float[16];
+      float[] out = new float[4 * TREE_FLOATS];
       int n = 0;
       for (int z = c.minLevel; z <= c.maxLevel; z++) {
          for (int y = 0; y < 8; y++) {
@@ -851,14 +853,15 @@ public final class GodRays {
                if (t == null) {
                   continue;
                }
-               if (n + 4 > out.length) {
+               if (n + TREE_FLOATS > out.length) {
                   out = java.util.Arrays.copyOf(out, out.length * 2);
                }
                out[n] = sq.x;
                out[n + 1] = sq.y;
                out[n + 2] = z;
                out[n + 3] = treeLevels(t);
-               n += 4;
+               out[n + 4] = TreeLeaves.of(t);
+               n += TREE_FLOATS;
             }
          }
       }
@@ -866,7 +869,17 @@ public final class GodRays {
       if (TREES.size() > 4096) {
          TREES.clear();
       }
-      TREES.put(key(c.wx, c.wy), out);
+      float[] old = TREES.put(key(c.wx, c.wy), out);
+      if (old != null && !java.util.Arrays.equals(old, out)) { // felled, planted, or the season turned: these crowns reach into the chunks round it
+         for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+               long k = key(c.wx + dx, c.wy + dy);
+               if ((dx != 0 || dy != 0) && slotOwner[(c.wy + dy & OCC_CHUNKS - 1) * OCC_CHUNKS + (c.wx + dx & OCC_CHUNKS - 1)] == k) {
+                  dirtyChunks.add(k);
+               }
+            }
+         }
+      }
       return out;
    }
 
@@ -880,7 +893,7 @@ public final class GodRays {
    /**
     * The crowns of the trees of this chunk and its neighbours as foliage density (bits 8-11) in this chunk's texels: the
     * crown ellipsoid of ChunkAo's proxies (centre on the tree card at the square's south-east corner, 0.6 of the sprite's
-    * height up, 0.4 of it tall), density falling to the rim.
+    * height up, 0.4 of it tall), density falling to the rim, thinner with fewer leaves.
     */
    private static void crowns(IsoCell cell, IsoChunk c, int[] out) {
       int x0 = c.wx * 8, y0 = c.wy * 8;
@@ -891,7 +904,7 @@ public final class GodRays {
                continue;
             }
             float[] t = dx == 0 && dy == 0 ? trees(nc) : TREES.containsKey(key(nc.wx, nc.wy)) ? TREES.get(key(nc.wx, nc.wy)) : trees(nc);
-            for (int k = 0; k + 3 < t.length; k += 4) {
+            for (int k = 0; k + TREE_FLOATS <= t.length; k += TREE_FLOATS) {
                float levels = t[k + 3];
                float rh = levels >= 4.5F ? 3.3F : levels >= 3.5F ? 2.4F : levels >= 2F ? 1.5F : 0.9F;
                float cx = t[k] + 1F, cy = t[k + 1] + 1F;
@@ -912,6 +925,9 @@ public final class GodRays {
                            continue;
                         }
                         int d = Math.min(15, Math.round(15F * (1F - r * r)));
+                        if (d > 0) {
+                           d = Math.max(1, Math.round(d * t[k + 4])); // (1: still a crown, voxel lighting lights its branches as leaves)
+                        }
                         int idx = (lz * 8 + (sy - y0)) * 8 + (sx - x0);
                         int cur = out[idx] >> 8 & 15;
                         if (d > cur) {

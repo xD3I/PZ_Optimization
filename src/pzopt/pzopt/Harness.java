@@ -2441,7 +2441,8 @@ public final class Harness {
 
    /**
     * place_tile=sprite@x,y[,z]/... (2026-10-01): adds each tile object to its square of the run's save copy
-    * (IsoGridSquare.addTileObject, which invalidates the chunk level), e.g. a glass balustrade for the glassTilesPerFrame A/B.
+    * (IsoGridSquare.addTileObject, which invalidates the chunk level), e.g. a glass balustrade for the glassTilesPerFrame A/B;
+    * {@code tree:sprite@x,y} a tree.
     */
    private static void placeTiles(String spec) {
       zombie.iso.IsoCell cell = zombie.iso.IsoWorld.instance.currentCell;
@@ -2458,12 +2459,22 @@ public final class Harness {
          if (floor) {
             name = name.substring(6);
          }
+         boolean tree = name.startsWith("tree:"); // tree:<sprite> (2026-12-23): a real IsoTree (its shade, its shadow), e.g. an evergreen among leaf trees
+         if (tree) {
+            name = name.substring(5);
+         }
          zombie.iso.IsoGridSquare sq = floor ? cell.getOrCreateGridSquare(x, y, z) : cell.getGridSquare(x, y, z);
          if (sq == null) {
             Log.info("harness: place_tile: no square at " + x + "," + y + "," + z);
             continue;
          }
-         zombie.iso.IsoObject o = floor ? sq.addFloor(name) : sq.addTileObject(name);
+         zombie.iso.IsoObject o;
+         if (tree) {
+            o = new zombie.iso.objects.IsoTree(sq, zombie.iso.sprite.IsoSpriteManager.instance.getSprite(name));
+            sq.AddTileObject(o);
+         } else {
+            o = floor ? sq.addFloor(name) : sq.addTileObject(name);
+         }
          if (floor) {
             zombie.iso.IsoGridSquare below = cell.getGridSquare(x, y, 0);
             Log.info("harness: place_tile: floor " + name + " at " + x + "," + y + "," + z + "; ground below outside="

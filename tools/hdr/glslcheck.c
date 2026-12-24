@@ -3,6 +3,8 @@
 //   cc -O2 -o /tmp/glslcheck tools/hdr/glslcheck.c -lEGL -lGL && /tmp/glslcheck vert.glsl frag1.glsl [frag2.glsl...]
 //   /tmp/glslcheck unit.comp: a compute unit alone (a first argument ending in .comp; pzopt.GroundTracks, 2026-10-24)
 //   a later argument ending in .geom is a geometry unit (pzopt.TorchShadowMap's cells, 2026-10-26)
+//   GLSLCHECK_EVAL=colours.txt (lines "r g b"): after the link, each colour goes through the program as a 1x1 DIFFUSE texture
+//   into a float target, every other uniform 0; prints "eval r g b" a line (tests/pzopt/HueKeepTest, 2026-12-24)
 #include <string.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -30,6 +32,43 @@ static GLuint unit(GLenum type, const char *path) {
    glGetShaderInfoLog(s, sizeof log, NULL, log);
    printf("%s: compile %s\n%s", path, ok ? "ok" : "FAILED", log);
    return s;
+}
+
+static void eval(GLuint p, const char *path) {
+   FILE *f = fopen(path, "r");
+   if (!f) { perror(path); exit(2); }
+   GLuint tex[2], fbo, vao, vb;
+   glGenTextures(2, tex);
+   for (int i = 0; i < 2; i++) {
+      glBindTexture(GL_TEXTURE_2D, tex[i]);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, 1, 1, 0, GL_RGBA, GL_FLOAT, NULL);
+   }
+   glGenFramebuffers(1, &fbo);
+   glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[1], 0);
+   glViewport(0, 0, 1, 1);
+   glBindTexture(GL_TEXTURE_2D, tex[0]);
+   static const float tri[] = {-1, -1, 0, 0, 3, -1, 2, 0, -1, 3, 0, 2}, one[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+   glGenVertexArrays(1, &vao); glBindVertexArray(vao);
+   glGenBuffers(1, &vb); glBindBuffer(GL_ARRAY_BUFFER, vb);
+   glBufferData(GL_ARRAY_BUFFER, sizeof tri, tri, GL_STATIC_DRAW);
+   glVertexAttribPointer(0, 2, GL_FLOAT, 0, 16, (void *)0); glEnableVertexAttribArray(0);
+   glVertexAttribPointer(1, 2, GL_FLOAT, 0, 16, (void *)8); glEnableVertexAttribArray(1);
+   glUseProgram(p);
+   glUniformMatrix4fv(glGetUniformLocation(p, "ModelViewProjection"), 1, 0, one);
+   glUniform1f(glGetUniformLocation(p, "bgl_RenderedTextureWidth"), 1);
+   glUniform1f(glGetUniformLocation(p, "bgl_RenderedTextureHeight"), 1);
+   glUniform2f(glGetUniformLocation(p, "TextureSize"), 1, 1);
+   float c[4] = {0, 0, 0, 1}, o[4];
+   while (fscanf(f, "%f %f %f", c, c + 1, c + 2) == 3) {
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 1, 1, GL_RGBA, GL_FLOAT, c);
+      glDrawArrays(GL_TRIANGLES, 0, 3);
+      glReadPixels(0, 0, 1, 1, GL_RGBA, GL_FLOAT, o);
+      printf("eval %.6f %.6f %.6f\n", o[0], o[1], o[2]);
+   }
+   fclose(f);
 }
 
 int main(int argc, char **argv) {
@@ -89,5 +128,6 @@ int main(int argc, char **argv) {
    glGetProgramiv(p, GL_VALIDATE_STATUS, &ok);
    glGetProgramInfoLog(p, sizeof log, NULL, log);
    printf("validate %s\n%s", ok ? "ok" : "FAILED", log);
+   if (getenv("GLSLCHECK_EVAL")) eval(p, getenv("GLSLCHECK_EVAL"));
    return ok ? 0 : 1;
 }

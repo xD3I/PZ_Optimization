@@ -391,12 +391,27 @@ public final class GradeMath {
       c[2] = (b - 0.4F) * 1.2F + 0.4F;
    }
 
+   /** brightHue (pzopt.HueKeep, the Java copy of its shader line): over 1 all three are divided by the largest. */
+   static void keepHue(float[] c) {
+      float m = Math.max(Math.max(c[0], c[1]), c[2]);
+      if (m > 1F) {
+         c[0] /= m;
+         c[1] /= m;
+         c[2] /= m;
+      }
+   }
+
    /**
     * The fused table: for a world pixel already desaturated by the stock DesaturationVal, the stock tail then the look
     * then the .cube overlays, on a plain (unshaped) NF³ lattice, packed RGB10_A2 (GL_UNSIGNED_INT_2_10_10_10_REV, r
     * lowest). A plain lattice represents the affine stock tail exactly.
     */
    public static int[] bakeFusedPacked(Look look, Cube[] cubes, float[] cubeWeights) {
+      return bakeFusedPacked(look, cubes, cubeWeights, false);
+   }
+
+   /** @param keep brightHue: the look starts from the stock tail with its hue kept. The look's own cut at 1 stays per channel: kept there too, evening snow came out salmon (252, 208, 208) for (252, 224, 224) */
+   static int[] bakeFusedPacked(Look look, Cube[] cubes, float[] cubeWeights, boolean keep) {
       Prepared p = new Prepared(look);
       int n = NF;
       int[] t = new int[n * n * n];
@@ -410,10 +425,13 @@ public final class GradeMath {
                c[2] = bz / (float)(n - 1);
                stockTail(c);
                if (p.identity && cubes == null) {
-                  o[0] = c[0]; // the stock values as they are (below 0 / above 1 too: the HDR expansion reads them)
+                  o[0] = c[0]; // the stock values as they are (below 0 / above 1 too: the HDR expansion reads them; brightHue divides them after the lookup)
                   o[1] = c[1];
                   o[2] = c[2];
                } else {
+                  if (keep) {
+                     keepHue(c);
+                  }
                   apply(p, Math.max(0F, Math.min(1F, c[0])), Math.max(0F, Math.min(1F, c[1])), Math.max(0F, Math.min(1F, c[2])), o);
                   overlay(cubes, cubeWeights, o, q);
                }
