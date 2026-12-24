@@ -60,7 +60,8 @@ class GameMap private constructor(private val shapes: List<Shape>, private val s
                 tr("{0} {1} of {2}", dist, tr(dir), l.text)
             }
         }
-        return listOfNotNull(street, town).joinToString(", ")
+        return if (Language.chinese) listOfNotNull(town, street).joinToString("，")
+            else listOfNotNull(street, town).joinToString(", ")
     }
 
     /** The streets in view with where their name goes: the middle of their longest straight part, across or down. */
@@ -119,8 +120,9 @@ class GameMap private constructor(private val shapes: List<Shape>, private val s
             val towns = text("regions.lua").lineSequence().filter { !it.trimStart().startsWith("--") && "type = \"Region\"" in it }.mapNotNull { l ->
                 fun n(k: String) = Regex("\\b$k\\s*=\\s*(-?\\d+)").find(l)?.groupValues?.get(1)?.toFloat()
                 val name = l.substringAfter("name = \"").substringBefore('"')
-                if (name == "Jefferson" || name.none { it.isLowerCase() }) null       // a county, an army area
-                else Town(name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " "), n("x") ?: return@mapNotNull null, n("y") ?: return@mapNotNull null, n("width") ?: return@mapNotNull null, n("height") ?: return@mapNotNull null)
+                if (name == "Jefferson" || name.none { it.isLowerCase() }) return@mapNotNull null  // a county, an army area
+                val local = if (Language.chinese) names["MapLabel_$name"]?.takeIf { it.isNotBlank() } else null
+                Town(local ?: name.replace(Regex("(?<=[a-z])(?=[A-Z])"), " "), n("x") ?: return@mapNotNull null, n("y") ?: return@mapNotNull null, n("width") ?: return@mapNotNull null, n("height") ?: return@mapNotNull null)
             }.toList()
             return GameMap(shapes, streets, labels, towns)
         }
@@ -185,6 +187,28 @@ object Words {
         val dir = File(game, "media/lua/shared/Translate/$lang")
         val f = listOf("$name.json", "${name}_$lang.txt").map { File(dir, it) }.firstOrNull { it.isFile && it.length() < (16 shl 20) } ?: return emptyMap()
         return ENTRY.findAll(f.readText()).associate { it.groupValues[1] to it.groupValues[2].replace("\\\"", "\"") }
+    }
+
+    /** Display fields supplied by the mod. Look in the chosen build first, then common, never a newer build. */
+    fun modText(dir: File, version: File): Map<String, String> {
+        if (!Language.chinese) return emptyMap()
+        val labels = mutableMapOf<String, String>()
+        val roots = if (version == dir || version.name == "common") listOf(version) else listOf(version, File(dir, "common"))
+        for (root in roots) for (name in listOf("Mod.json", "Mod_CN.txt")) {
+            val file = File(root, "media/lua/shared/Translate/CN/$name")
+            if (!Sandbox.plainFile(file) || file.length() !in 1..(1L shl 20) || !Sandbox.inside(file, dir)) continue
+            val fields = runCatching {
+                val text = file.readText().removePrefix("\uFEFF")
+                if (name == "Mod.json") Json.parse(text) as? Map<*, *>
+                else ENTRY.findAll(text).associate { it.groupValues[1] to it.groupValues[2].replace("\\\"", "\"") }
+            }.getOrNull() ?: continue
+            for (key in listOf("name", "description")) {
+                val value = (fields[key] as? String)?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+                if (value.isNotEmpty()) labels.putIfAbsent(key, value)
+            }
+            if (labels.size == 2) return labels
+        }
+        return labels
     }
 
     /** `base:fireofficer` → UI_prof_fireoff, from the game's scripts. */

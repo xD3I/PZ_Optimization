@@ -60,7 +60,8 @@ class Source(val label: String, val game: File, val zomboid: File, val worktree:
 
 /** A mod on disk: the folder the game lists (holding common/ and 42/), its Workshop item, and what its mod.info says. */
 class ModFolder(val id: String, val dir: File, val item: String?, val requires: List<String>, val name: String = id,
-                val version: String? = null, val about: String = "", val incompatible: List<String> = emptyList())
+                val version: String? = null, val about: String = "", val incompatible: List<String> = emptyList(),
+                val originalName: String = name)
 
 enum class ModChoice { NONE, ACTIVE, ALL, WORKSHOP }
 
@@ -250,9 +251,11 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         fun value(k: String) = lines.firstOrNull { it.substringBefore('=').trim().equals(k, true) && '=' in it }?.substringAfter('=')?.trim()?.ifEmpty { null }
         fun ids(k: String) = value(k).orEmpty().split(',').map(::bareId).filter { it.isNotEmpty() }
         val id = value("id")?.let(::bareId)?.ifEmpty { null } ?: return null
-        val about = lines.filter { it.substringBefore('=').trim().equals("description", true) && '=' in it }.joinToString(" ") { it.substringAfter('=').trim() }
-        return ModFolder(id, dir, item, ids("require"), value("name") ?: id, value("modversion"),
-            about.replace(Regex("<[^<>]{1,60}>"), " ").replace(Regex("\\s+"), " ").trim(), ids("incompatible"))
+        val originalName = value("name") ?: id
+        val labels = Words.modText(dir, info.parentFile)
+        val about = labels["description"] ?: lines.filter { it.substringBefore('=').trim().equals("description", true) && '=' in it }.joinToString(" ") { it.substringAfter('=').trim() }
+        return ModFolder(id, dir, item, ids("require"), labels["name"] ?: originalName, value("modversion"),
+            about.replace(Regex("<[^<>]{1,60}>"), " ").replace(Regex("\\s+"), " ").trim(), ids("incompatible"), originalName)
     }
 
     /** "42" and "42.13" as numbers that compare; null for a folder that is no version. */

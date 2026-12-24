@@ -43,8 +43,8 @@ object Language {
     private val labels by lazy { catalogue("zh-CN") }
     private val slot = Regex("\\{([0-9]+)}")
 
-    internal fun format(english: String, args: Array<out Any?>): String {
-        val label = if (chinese) labels[english] ?: english else english
+    internal fun format(english: String, args: Array<out Any?>, localize: Boolean = chinese): String {
+        val label = if (localize) labels[english] ?: english else english
         if (args.isEmpty()) return label
         // Replace once. A path or player name containing braces is literal data.
         return slot.replace(label) { args[it.groupValues[1].toInt()].toString() }

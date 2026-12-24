@@ -70,7 +70,7 @@ object MenuHost {
     private val NUMBERED = setOf("detail", "act", "pick")
 
     private fun why(t: Throwable): String = generateSequence(t) { it.cause }.last().let {
-        if (it is ClassNotFoundException || it is NoClassDefFoundError) "${it.message} is not in this game folder" else it.message ?: it.javaClass.simpleName
+        if (it is ClassNotFoundException || it is NoClassDefFoundError) tr("{0} is not in this game folder", it.message) else it.message ?: it.javaClass.simpleName
     }
 
     /** The installed build's settings: every key with its default here, and what pins one (pzopt.properties, a -Dpzopt. of the game's launch). */
@@ -137,7 +137,7 @@ object MenuHost {
             val dir = File(game, "media/lua/client/pzopt")
             for (f in FILES) {
                 val file = File(dir, f)
-                if (!file.isFile) if (f in NEEDED) error("$f is not in this game folder") else continue
+                if (!file.isFile) if (f in NEEDED) error(tr("{0} is not in this game folder", f)) else continue
                 load(file.readText() + if (f == SCREEN) api.rawget("TAIL") as String else "", f)
             }
             (call("start", emptyList()) as? String)?.takeIf { it.isNotEmpty() }?.let { error(it) }
@@ -151,7 +151,7 @@ object MenuHost {
             return r.getOrNull(1)
         }
 
-        fun call(fn: String, args: List<Any?>): Any? = plain(run(api.rawget(fn) ?: error("no $fn"), args.toTypedArray(), fn))
+        fun call(fn: String, args: List<Any?>): Any? = plain(run(api.rawget(fn) ?: error(tr("no {0}", fn)), args.toTypedArray(), fn))
 
         /** What the screen wants said, asked or opened since the last request. */
         fun taken() {

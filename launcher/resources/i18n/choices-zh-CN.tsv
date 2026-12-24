@@ -11,14 +11,18 @@
 104 tiles	104 格
 12 game hours	游戏内 12 小时
 12 px (default)	12 像素（默认）
+120 fps	每秒 120 帧
 120 tiles	120 格
 125 %	125％
 128 pixels a side	边长 128 像素
+144 fps	每秒 144 帧
 15 minutes	15 分钟
 15 times a second	每秒 15 次
 15 times a second, one frame behind: the earlier behaviour, a little lighter	每秒 15 次，晚一帧显示：旧版行为，负载略低
 150 %	150％
 152 tiles, vanilla at 1080p and above	152 格，1080p 及以上的原版值
+16 px	16 像素
+165 fps	每秒 165 帧
 168 tiles, fills 4K	168 格，填满 4K 屏幕
 17 ms (60 steps a second, measured)	17 毫秒（每秒 60 步，实测值）
 184 tiles	184 格
@@ -26,6 +30,8 @@
 2 minutes	2 分钟
 200 tiles, fills 5120x2160	200 格，填满 5120×2160 屏幕
 216 tiles	216 格
+24 px	24 像素
+240 fps	每秒 240 帧
 248 tiles	248 格
 256 pixels a side (default)	边长 256 像素（默认）
 3 sub-phases per phase	每个阶段显示 3 个子阶段
@@ -45,12 +51,14 @@
 56 tiles	56 格
 58 %	58%
 6 game hours	游戏内 6 小时
+60 fps	每秒 60 帧
 60 s after a save is running	读档后 60 秒
 60 times a second	每秒 60 次
 600 frames, until 2026-10-15	600 帧（截至 2026-10-15）
 67 % per axis (44 % of the pixels)	每轴 67%（像素数的 44%）
 72 tiles	72 格
 8 ms (120 steps a second)	8 毫秒（每秒 120 步）
+8 px	8 像素
 8 sub-phases per phase	每个阶段显示 8 个子阶段
 80 %	80％
 88 tiles	88 格
@@ -135,6 +143,7 @@ cones	锥形
 corePlacement|performance	性能核心
 costs ~0.12 ms at 5K	5K 分辨率下约增加 0.12 毫秒
 cpu	CPU
+custom	自定义
 custom (the sliders below)	自定义（使用下方滑块）
 cyan	青色
 darker than the base game	比原版更暗
@@ -165,7 +174,7 @@ driver default	驱动默认值
 e	E
 each frame's time in equal steps (the step size follows the frame rate)	将每帧时间均分为多个物理步（步长随帧率变化）
 each variable read once	每个变量只读取一次
-ease	缓入缓出
+ease	标准缓动
 ease-in	缓入
 ease-in-out	缓入缓出
 ease-out	缓出

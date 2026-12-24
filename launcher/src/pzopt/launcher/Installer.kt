@@ -42,11 +42,16 @@ class Installer(private val os: String, private val own: File, private val log: 
                 p.outputStream.close()                       // nobody answers a question here
                 var why = ""
                 p.inputStream.bufferedReader().forEachLine { l ->
-                    if (l.isNotBlank()) { line = l.trim(); if (line.startsWith("error:")) why = line.removePrefix("error:").trim(); wake() }
+                    if (l.isBlank()) return@forEachLine
+                    val raw = l.trim()
+                    // Parse the script's original error marker, independent of the display language.
+                    if (raw.startsWith("error:")) why = raw.removePrefix("error:").trim()
+                    line = InstallerText.display(raw)
+                    wake()
                 }
                 val code = p.waitFor()
                 if (code == 0) log(well, Tone.GOOD)
-                else log(tr("{0} did not work: {1}", what, why.ifEmpty { line.ifEmpty { "exit $code" } }), Tone.BAD)
+                else log(tr("{0} did not work: {1}", what, InstallerText.display(why).ifEmpty { line.ifEmpty { tr("exit {0}", code) } }), Tone.BAD)
             } catch (t: Throwable) {
                 log(tr("{0} did not work: {1}", what, t.message), Tone.BAD)
             } finally {

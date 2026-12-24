@@ -616,6 +616,7 @@ Mod scripts: one collision event per pair a frame	模组脚本：每对对象每
 Mod settings	模组设置
 Mode	模式
 Mods	模组
+Mods & MP	模组与联机
 Mods & multiplayer	模组与联机
 Mods listed	显示模组数
 Mods' square handlers: compare only what a handler reads	模组方格处理器：只比较处理器读取的内容
@@ -1177,6 +1178,7 @@ macOS: present through Metal (ProMotion timing)	macOS：通过 Metal 呈现（Pr
 max	最高
 mid	中
 new in this version	本版新增
+read by pzopt.Config only	仅由 pzopt.Config 读取
 pixelLight|Per-pixel lighting	启用逐像素光照
 ultra	很高
 Every setting at its default.	所有设置均为默认值。
@@ -1185,6 +1187,7 @@ No name given: nothing was saved.	未输入名称，未保存任何内容。
 The preset could not be written to Zomboid/Lua/pzopt-presets.ini: nothing was saved.	无法写入 Zomboid/Lua/pzopt-presets.ini，未保存预设。
 Stock game: Optimizations switched off: the next launch is the stock game's code.	已关闭性能优化，下次启动将使用原版游戏逻辑。
 Stock game: Optimizations already off.	性能优化已关闭。
+Stock game: Optimizations were already off.	性能优化已经关闭，无需更改。
 Every setting is at the build's default: the text says so.	全部设置均为当前版本默认值。
 No settings found in the text: nothing was changed. Paste the text Export settings copied (key=value lines, e.g. treesInChunkTexture=false).	未找到设置，原配置保持不变。请粘贴导出的文本，每行使用“键=值”格式。
 ; Display options: UI 30 fps, frame limit 60, lighting 10/s, texture compression on (next launch), vsync on.	。界面每秒 30 帧，帧率上限 60，光照每秒更新 10 次，开启垂直同步。纹理压缩将在下次启动时开启。

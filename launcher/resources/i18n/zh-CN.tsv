@@ -192,7 +192,7 @@ the game is running already	游戏已在运行
 dry run: would start {0}	模拟操作，拟启动 {0}
 asked Steam to start the game	已通知 Steam 启动游戏
 started the main game without Steam	已直接启动主游戏，未使用 Steam
-the game ended at once: see console.txt in HELP	游戏启动后立即退出，请在“帮助”中查看 console.txt
+the game ended at once: see console.txt in HELP	游戏启动后立即退出，请在“反馈问题”中查看 console.txt
 the game did not start: see {0}	游戏未能启动，请查看 {0}
 cannot start the game: {0}	无法启动游戏，{0}
 nothing to verify: no pzopt-installed.txt	未找到 pzopt-installed.txt，无文件可供校验
@@ -401,7 +401,7 @@ A single-player save, not a server: a server brings its own mods and settings.	�
 FILES TO ATTACH	需要附上的文件
 OPEN	打开
 Settings	设置
-{0} changed	已改动 {0} 项
+{0} changed	已改动 {0}
 all defaults, no file	全部为默认值，尚未生成文件
 Mod list	模组列表
 {0} mod{1} on	已启用 {0} 个模组
@@ -613,3 +613,121 @@ another game	其他游戏版本
 Measuring…	正在估算占用空间…
 missing	缺失
 newest	最新
+{0} settings ({1} changed)	{0} 项（已更改 {1} 项）
+{0}: {1} settings back to the default.	“{0}”中有 {1} 项设置已恢复默认值。
+Sandbox mode	沙盒模式
+Apocalypse	启示录
+Survivor	幸存者
+Builder	建筑师
+Outbreak	爆发
+Rising	复兴
+Extinction	绝灭
+Multiplayer	多人游戏
+Survival	生存模式
+Beginner	新手模式
+Tutorial	教程模式
+LastStand	背水一战
+You Have One Day	最后时刻
+Winter is Coming	凛冬将至
+A Storm is Coming	暴风骤雨
+The Descending Fog	迷雾降临
+A Really CD DA	真大灾变
+Kingsmouth	王口岛
+Studio	影棚
+28 Minutes Later	惊变28分
+Top Of The World	世界之巅
+The Bunker	末日地堡
+Opening Hours	营业时间
+In The Woods	荒野迷失
+Custom Start Location Challenge	自选出生点挑战
+Skyscraper Challenge!	摩天大楼挑战！
+ (crash copy)	（崩溃时的副本）
+Id	模组 ID
+Build {0} ·\s	版本 {0} ·\s
+sandbox	沙盒
+x11	X11
+open	开启
+close	关闭
+{0} is there already	目标已存在，{0}
+cannot read {0}	无法读取 {0}
+exit {0}	退出代码 {0}
+{0} is not in this game folder	当前游戏目录中缺少 {0}
+no {0}	找不到菜单函数 {0}
+{0} threads	{0} 个线程
+yes, still happens	是，仍能复现
+not tested	尚未测试
+installed for {0}	适用于修订版 {0}
+ +{0} more	，另有 {0} 个
+**What happens:**\s	**实际情况**
+**What I expected:**\s	**预期结果**
+**Steps:** 1.\s	**复现步骤**　1.\s
+**Only PZ Optimization enabled:** {0}	**仅启用 PZ Optimization**　{0}
+**Single player:** {0}	**单人游戏**　{0}
+**Game:** {0} (revision {1}) · **PZ Optimization:** {2}	**游戏版本**　{0}（修订号 {1}） · **PZ Optimization**　{2}
+**Mods:** {0}	**已启用的模组**　{0}
+**System:** {0}	**系统信息**　{0}
+**Attached:** options.ini, default.txt, console.txt, save zip	**附件**　options.ini、default.txt、console.txt、存档压缩包
+COPY IN ENGLISH	复制英文模板
+CHINESE PREVIEW	中文预览
+error: {0}	出错了，{0}
+installer|game folder not found; pass -Dir <folder containing projectzomboid.jar>	找不到游戏目录，请用 -Dir 指定包含 projectzomboid.jar 的文件夹
+installer|game folder not found; pass --dir <folder containing projectzomboid.jar>	找不到游戏目录，请用 --dir 指定包含 projectzomboid.jar 的文件夹
+installer|no projectzomboid.jar in {0}	在 {0} 中找不到 projectzomboid.jar
+installer|the game is running from {0}: quit it (QUIT in the main menu); this goes on once it has closed (Ctrl+C cancels)	游戏正从 {0} 运行。请从主菜单退出游戏，退出后将自动继续。按 Ctrl+C 可取消。
+installer|skipping {0}: Steam is still updating it	Steam 仍在更新 {0}，已跳过
+installer|launcher: the PZ Optimization agent removed	已从启动参数中移除 PZ Optimization 的 Java 代理
+installer|launcher: the PZ Optimization agent added (signed game jar)	游戏 JAR 已签名，已将 PZ Optimization 的 Java 代理加入启动参数
+installer|launcher: AOT-cache form put back to the loose classes	已从 AOT 缓存切回单独加载类文件
+installer|launcher: restored {0}	已还原启动配置 {0}
+installer|launcher: pzopt's G1 switch / JIT flags / heap size undone (back to the launcher's own)	已还原启动器原有的 G1、JIT 和堆内存设置
+installer|no list of installed files in {0} (an install that stopped early, or files copied by hand): removing the {1} files that are PZ Optimization's	{0} 中没有安装清单，可能是上次安装中断或手动复制了文件。正在移除属于 PZ Optimization 的 {1} 个文件。
+installer|removed {0} files; projectzomboid.jar was never modified	已移除 {0} 个文件，projectzomboid.jar 保持原样
+installer|PZ Optimization is not installed in {0} (nothing of it found there)	未在 {0} 中找到 PZ Optimization 的安装文件
+installer|PZ Optimization is uninstalled: the next launch is the stock game. You can unsubscribe from the Workshop item now.	已卸载 PZ Optimization。下次将启动原版游戏，现在可以取消订阅创意工坊项目。
+installer|If you set the Steam launch option for pzopt-launch.cmd, clear it now (Steam > Project Zomboid > Properties >	如果在 Steam 中设置了 pzopt-launch.cmd，请清除《僵尸毁灭工程》属性中的这条启动选项。
+installer|General > Launch Options): the file is gone and Steam cannot start the game through it.	请在“通用”中的“启动选项”里清除这条命令。文件已移除，Steam 无法再通过它启动游戏。
+installer|caches under {0} (anims, packs, framecap.ini, options.ini) can be deleted by hand	可手动删除 {0} 下的缓存和设置文件（anims、packs、framecap.ini、options.ini）
+installer|could not read the game revision from {0}	无法从 {0} 读取游戏修订号
+installer|replacing the installed build (for game revision unknown; this game is {0})	正在替换已安装的版本。旧版适用的游戏修订号未知，当前为 {0}。
+installer|replacing the installed build (for game revision {0}; this game is {1})	正在替换已安装的版本。旧版适用于游戏修订号 {0}，当前为 {1}。
+installer|{0} does not list "." before projectzomboid.jar on the classpath; loose classes would never load (found: {1})	{0} 的类路径中，“.” 未排在 projectzomboid.jar 前，无法加载独立类文件。当前顺序为 {1}
+installer|{0} does not list "." before projectzomboid.jar on the classpath; loose classes would never load	{0} 的类路径中，“.” 未排在 projectzomboid.jar 前，无法加载独立类文件
+installer|{0} classpath does not put "." before projectzomboid.jar	{0} 的类路径中，“.” 未排在 projectzomboid.jar 前
+installer|found the Steam Workshop copy for revision {0}	已在 Steam 创意工坊中找到适用于修订号 {0} 的版本
+installer|{0} is not an unpacked PZ_Optimization release (no pzopt\build-info.properties)	{0} 中缺少 pzopt\build-info.properties，无法作为已解压的 PZ_Optimization 发布包使用
+installer|{0} is not an unpacked PZ_Optimization release (no pzopt/build-info.properties)	{0} 中缺少 pzopt/build-info.properties，无法作为已解压的 PZ_Optimization 发布包使用
+installer|installing from folder {0}	正在从文件夹 {0} 安装
+installer|no release has {0} (your game revision {1} is a build these classes were not built for)	未找到包含 {0} 的发布版本，当前游戏修订号为 {1}，没有匹配的类文件
+installer|no release for game revision {0} (your game is a build these classes were not built for)	未找到适用于游戏修订号 {0} 的发布版本
+installer|downloading {0} from release {1}	正在从版本 {1} 下载 {0}
+installer|gh release download failed	使用 GitHub CLI 下载发布包失败
+installer|need curl (or the gh CLI) to download; or pass --zip	下载需要 curl 或 GitHub CLI，也可用 --zip 指定本地压缩包
+installer|could not list releases of {0}	无法获取 {0} 的发布版本列表
+installer|zip not found: {0}	找不到压缩包 {0}
+installer|{0} is not a PZ_Optimization release zip	无法将 {0} 识别为 PZ_Optimization 发布包
+installer|{0} was built for game revision {1} but this game is {2}; the classes would disable themselves. Get the build for {3}	{0} 适用于游戏修订号 {1}，当前为 {2}，这些类会自动停用。请下载适用于 {3} 的版本。
+installer|{0} game classes this release replaces are already in {1} and are not PZ Optimization's, e.g. {2}.	在 {1} 中发现 {0} 个与本版本冲突的其他模组类文件，例如 {2}。
+installer|Another Java mod put them there (Better Vehicle Dynamics ships zombie/iso/IsoChunkMap.class, for one); two mods cannot both replace the same class. Remove that mod's files, or run the installer again with {0}: they are moved to {1} first.	两个 Java 模组不能同时替换同一个类，例如 Better Vehicle Dynamics 也会提供 zombie/iso/IsoChunkMap.class。请移除冲突模组的文件，或带 {0} 参数重新安装，安装程序会先将冲突文件移至 {1}。
+installer|moved {0} files that were not PZ Optimization's to {1}	已将不属于 PZ Optimization 的 {0} 个文件移至 {1}
+installer|replacing {0} files an unfinished install left behind (e.g. {1})	正在替换上次安装中断后留下的 {0} 个文件，例如 {1}
+installer|replacing {0} files an unfinished install left behind	正在替换上次安装中断后留下的 {0} 个文件
+installer|the install stopped at {0} ({1} of {2} files written): {3}	安装在写入 {0} 时中断，已写入 {1}/{2} 个文件。错误详情为 {3}
+installer|An antivirus may have blocked the file. Run the installer again (it replaces the unfinished install) or run it with -Uninstall.	安全软件可能拦截了文件。可重新运行安装程序覆盖未完成的安装，或用 -Uninstall 卸载。
+installer|the install stopped before the end; run the installer again (it replaces the unfinished install) or with --uninstall	安装中断。可重新运行安装程序覆盖未完成的安装，或用 --uninstall 卸载。
+installer|projectzomboid.jar changed during install (this should be impossible)	安装过程中检测到 projectzomboid.jar 发生了意外变化
+installer|installed {0} files into {1} for game revision {2}; projectzomboid.jar untouched	已将适用于游戏修订号 {2} 的 {0} 个文件安装到 {1}，projectzomboid.jar 保持原样
+installer|launch from Steam; {0} shows one '[pzopt] loaded override ... active' line per class	从 Steam 启动后，可在 {0} 中查看各个类的 “[pzopt] loaded override ... active” 记录
+installer|settings: Options > PZ Optimization in the game, or {0}	可在游戏的“选项 → PZ Optimization”或 {0} 中调整设置
+installer|to remove it: Options > PZ Optimization > Uninstall PZ Optimization, or double-click {0}	可在游戏的“选项 → PZ Optimization”中卸载，也可双击 {0}
+installer|to remove it: Options > PZ Optimization > Uninstall PZ Optimization, or: bash "{0}"	可在游戏的“选项 → PZ Optimization”中卸载，也可执行 bash "{0}"
+installer|ONE MORE STEP, or the game will not start from Steam:	还需设置一项启动参数，才能从 Steam 启动游戏。
+installer|Steam > right-click Project Zomboid > Properties > General > Launch Options, paste this line	在 Steam 中右键单击《僵尸毁灭工程》，打开“属性 → 通用 → 启动选项”，粘贴下面这行命令。
+installer|(it is on your clipboard) and add any options you already had, such as -cachedir=..., at its end, after %command%:	命令已复制到剪贴板。请将 -cachedir=... 等原有参数追加到末尾的 %command% 之后。
+installer|(it is on your clipboard - copy it from here) and add any options you already had, such as -cachedir=..., at its end, after %command%:	请手动复制下方命令，并将 -cachedir=... 等原有参数追加到末尾的 %command% 之后。
+installer|macOS: one more step. The game's jar is signed, so PZ Optimization loads through a Java agent, and the Mac app	macOS 还需一步。游戏 JAR 已签名，PZ Optimization 需要通过 Java 代理加载。
+installer|has no launcher file to add it to. In Steam: right-click Project Zomboid > Properties > General > Launch Options,	Mac 应用没有可添加代理的启动文件。请在 Steam 中右键单击《僵尸毁灭工程》，打开“属性 → 通用 → 启动选项”。
+installer|paste this line (one line), close the window, start the game:	将下方整行命令粘贴进去，关闭窗口，再启动游戏。
+installer|Without it the game runs stock. Before you uninstall PZ Optimization, clear that Launch Options box again:	未设置此参数时将启动原版游戏。卸载 PZ Optimization 前，请清除这条启动选项。
+installer|with the line still there and the files gone, the game does not start.	如果文件已移除但仍保留这条命令，游戏将无法启动。
+installer|macOS: clear Project Zomboid's Launch Options in Steam (the JAVA_TOOL_OPTIONS line), or the game does not start.	macOS 用户请在 Steam 中清除《僵尸毁灭工程》启动选项中的 JAVA_TOOL_OPTIONS 命令，否则游戏将无法启动。
+installer|this is the Windows version of Project Zomboid, which Steam runs through Proton:	这是通过 Steam 的 Proton 运行的 Windows 版《僵尸毁灭工程》，安装程序需要 Linux 版。

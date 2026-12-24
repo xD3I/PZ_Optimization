@@ -71,8 +71,11 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
             if (isSel) g.rect(x0, ry, 3f, rowH, Theme.white)
             if (click) sel = path
             t.draw(s.fName, t.fit(s.fName, e.name, cGame - x0 - 28f), x0 + 14f, cy - 2f, if (inUse) Theme.white else Theme.grey.mix(Theme.white, hov))
-            val under = if (e.worktree == null) tr("Steam keeps it up to date") else tr("from {0}", e.worktree.from) +
-                (e.worktree.created?.let { ", ${s.day(it)}" } ?: "")
+            val under = if (e.worktree == null) tr("Steam keeps it up to date") else {
+                val from = e.worktree.from
+                val builtIn = from in setOf("Main game", "Steam download", "Folder") && envs.none { it.worktree?.name == from }
+                tr("from {0}", if (builtIn) tr(from) else from) + (e.worktree.created?.let { ", ${s.day(it)}" } ?: "")
+            }
             t.draw(s.fDesc, t.fit(s.fDesc, under, cGame - x0 - 28f), x0 + 14f, cy + 15f, Theme.dim)
             val base = cy + s.fLog.cap / 2f
             t.draw(s.fLog, e.build ?: "?", cGame, base, if (inUse) Theme.white else Theme.grey)
@@ -206,8 +209,8 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         val text = if (running) tr("Its game is running: quit it first.") else
             tr("Its game, mods, settings and save backups are deleted") + (when (saves.size) {
                 0 -> tr("; it holds no save.")
-                1 -> tr(", with its save {0}.", saves[0].name)
-                else -> tr(", with its {0} saves: {1}{2}.", saves.size, saves.take(3).joinToString(", ") { it.name }, if (saves.size > 3) "…" else "")
+                1 -> tr(", with its save {0}.", saveDisplayName(saves[0]))
+                else -> tr(", with its {0} saves: {1}{2}.", saves.size, saves.take(3).joinToString(", ", transform = ::saveDisplayName), if (saves.size > 3) "…" else "")
             }) + tr(" This cannot be undone. The main game and the other worktrees are not touched.")
         var y = py + pad + 70f
         for (l in s.wrap(s.fDesc, text, cw).take(4)) { t.draw(s.fDesc, l, x, y, Theme.grey); y += 19f }
@@ -361,9 +364,9 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
             val (hov, click) = ui.interact("wtSave${sv.path}", x, ry, cw, rowV, no == null)
             if (hov > 0.01f) g.rect(x, ry, cw, rowV, Theme.raised.a(hov))
             if (no == null) tick(x + 2f, cy, on, hov)
-            t.draw(s.fLog, t.fit(s.fLog, sv.name, 400f), x + 30f, cy + s.fLog.cap / 2f,
+            t.draw(s.fLog, t.fit(s.fLog, saveDisplayName(sv), 400f), x + 30f, cy + s.fLog.cap / 2f,
                 if (no != null) Theme.dim.mix(Theme.rule, 0.5f) else if (on) Theme.white else Theme.grey.mix(Theme.white, hov))
-            t.draw(s.fDesc, sv.parentFile.name, x + 450f, cy + s.fDesc.cap / 2f, Theme.dim)
+            t.draw(s.fDesc, t.fit(s.fDesc, saveModeLabel(sv.parentFile.name), 140f), x + 450f, cy + s.fDesc.cap / 2f, Theme.dim)
             t.draw(s.fDesc, s.ago(sv.lastModified()), x + 600f, cy + s.fDesc.cap / 2f, Theme.dim)
             t.right(s.fDesc, no ?: wts.size(listOf(sv))?.let { Model.mb(it) } ?: "…", x + cw, cy + s.fDesc.cap / 2f, Theme.dim)
             if (click) { if (on) picked -= sv.path else picked += sv.path }
@@ -418,7 +421,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         val ok = problem == null
         val create = s.button("wtCreate", x + cw - bw, fy, bw, 42f, tr("CREATE"), primary = ok, enabled = ok) || (ok && ui.enter)
         if (create) {
-            if (model.linksDry) model.log(tr("dry run: would make {0} from {1}: {2} mods, {3} saves", File(root, wts.slug(name)).path, source.label, folders.size, picked.size))
+            if (model.linksDry) model.log(tr("dry run: would make {0} from {1}: {2} mods, {3} saves", File(root, wts.slug(name)).path, if (source.worktree == null) tr(source.label) else source.label, folders.size, picked.size))
             else wts.create(NewWorktree(name, source, mods, pickedSaves, settings, share))
             close = true
         }

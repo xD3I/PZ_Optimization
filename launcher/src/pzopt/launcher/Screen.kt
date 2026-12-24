@@ -279,7 +279,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         y += 22f
         val newest = fitting.firstOrNull()
         val hint = when {
-            model.installer.job != null -> "${model.installer.job}: ${model.installer.line}"
+            model.installer.job != null -> tr("{0}: {1}", model.installer.job.orEmpty(), model.installer.line)
             model.latestState == "checking" -> tr("Reading the releases on GitHub…")
             model.otherGame -> tr("PZ Optimization is for Build 42: Build {0} plays without it.", model.build)
             rels.isEmpty() -> tr("No release list: {0}.", tr(model.latestState))
@@ -317,7 +317,10 @@ class Screen(private val ui: Ui, private val model: Model) {
         if (ui.wheel != 0f && !ui.modal && ui.hit(x0, y, w, fit * rowH))
             relScroll = (relScroll - (if (ui.wheel > 0) 1 else -1) * maxOf(1, kotlin.math.abs(ui.wheel).toInt())).coerceIn(0, maxScroll)
         relScroll = relScroll.coerceIn(0, maxScroll)
-        if (relSel == null || rels.none { it.tag == relSel }) relSel = (newest ?: rels.firstOrNull())?.tag
+        if (relSel == null || rels.none { it.tag == relSel }) {
+            relSel = (newest ?: rels.firstOrNull())?.tag
+            originalNotes = false
+        }
         for ((k, r) in rels.drop(relScroll).take(fit).withIndex()) {
             val ry = y + k * rowH
             val cy = ry + rowH / 2f
@@ -328,7 +331,7 @@ class Screen(private val ui: Ui, private val model: Model) {
             if (sel) g.rect(x0, ry, w, rowH, Theme.raised)
             else if (hov > 0.01f) g.rect(x0, ry, w, rowH, Theme.raised.a(hov * 0.6f))
             if (sel) g.rect(x0, ry, 3f, rowH, Theme.white)
-            if (click) relSel = r.tag
+            if (click && !sel) { relSel = r.tag; originalNotes = false }
             val main = if (fits) Theme.white else Theme.grey
             val base = cy + fLog.cap / 2f
             t.draw(fName, r.commit, x0 + 12f, cy + fName.cap / 2f, main)
@@ -449,7 +452,7 @@ class Screen(private val ui: Ui, private val model: Model) {
             if (!thumbs.draw(s.thumb, x0 + 10f, ry + 6f, ts, ts, Theme.white.a(0.9f))) g.ring(x0 + 10f, ry + 6f, ts, ts, Theme.rowLine, 0f, 1f)
             val nx = x0 + 10f + ts + 14f
             t.draw(fName, t.fit(fName, s.name, cWhen - nx - 16f), nx, cy - 2f, Theme.white)
-            t.draw(fDesc, t.fit(fDesc, s.mode + if (tight && s.mods > 0) tr(", {0} mod{1}", s.mods, if (s.mods == 1) "" else "s") else "", cWhen - nx - 16f), nx, cy + 15f, Theme.dim)
+            t.draw(fDesc, t.fit(fDesc, s.modeLabel + if (tight && s.mods > 0) tr(", {0} mod{1}", s.mods, if (s.mods == 1) "" else "s") else "", cWhen - nx - 16f), nx, cy + 15f, Theme.dim)
             val gone = s.lastPlayed == 0L
             t.draw(fLog, if (gone) tr("gone") else ago(s.lastPlayed), cWhen, cy + fLog.cap / 2f, Theme.grey)
             t.draw(fLog, if (gone) "—" else model.folderSize(s.dir)?.let { Model.mb(it) } ?: "…", cSize, cy + fLog.cap / 2f, Theme.grey)
@@ -473,7 +476,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         // the selected save: its picture and its backups
         val s = saves.firstOrNull { it.dir.path == saveSel } ?: return
         val dy = h - 36f - detailH
-        var yy = head(x0, dy, w, t.fit(fCap, tr("BACKUPS · {0} / {1}", s.mode, s.name), w - 220f))
+        var yy = head(x0, dy, w, t.fit(fCap, tr("BACKUPS · {0} / {1}", s.modeLabel, s.name), w - 220f))
         if (secondary("showSave", x1, dy - fCap.cap / 2f, tr("SHOW SAVE FOLDER"))) model.reveal(s.dir)
         yy += 14f
         val big = detailH - 40f
@@ -517,7 +520,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         return when (d.toLocalDate()) {
             today -> tr("today ") + d.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
             today.minusDays(1) -> tr("yesterday")
-            else -> day(d) + if (d.year != today.year) " ${d.year}" else ""
+            else -> if (d.year == today.year) day(d) else if (Language.chinese) "${d.year}年${day(d)}" else "${day(d)} ${d.year}"
         }
     }
 
@@ -662,7 +665,7 @@ class Screen(private val ui: Ui, private val model: Model) {
         val status = when {
             model.state == "nogame" -> tr("game not found")
             model.zipping != null && model.zipPurpose == "backup" -> tr("backing up the save first")
-            else -> "Build ${model.build} · " + when {
+            else -> tr("Build {0} · ", model.build ?: "?") + when {
                 model.inUseRunning() -> tr("running")
                 model.state == "ready" -> tr("ready")
                 model.state == "stale" -> tr("update first")
@@ -771,6 +774,7 @@ class Screen(private val ui: Ui, private val model: Model) {
     // --- the report dialog: what to try first, the files to attach, a template for GitHub / Discord -----------
 
     private var reportOpen = false
+    private var originalReport = false
     private var onlyMod = false
     private var singlePlayer = false
     private var saveList: List<File> = emptyList()
@@ -781,6 +785,7 @@ class Screen(private val ui: Ui, private val model: Model) {
     private fun openReport() {
         saveList = model.saves()
         saveIdx = 0
+        originalReport = false
         reportOpen = true
         ui.set("report.open", 0f)
     }
@@ -858,7 +863,7 @@ class Screen(private val ui: Ui, private val model: Model) {
                 val (hl, cl) = ui.interact("save<", colPath - 6f, cy - 14f, aw, 28f, saveIdx > 0)
                 t.draw(fLog, "<", colPath, cy + fLog.cap / 2f, if (saveIdx > 0) Theme.grey.mix(Theme.white, hl) else Theme.rowLine)
                 if (cl) saveIdx--
-                val label = "${save.parentFile.name} / ${save.name}"
+                val label = "${saveModeLabel(save.parentFile.name)} / ${saveDisplayName(save)}"
                 val lw = colInfo - colPath - infoW - 10f - 2 * aw
                 val shown = t.fit(fLog, label, lw)
                 t.draw(fLog, shown, colPath + aw, cy + fLog.cap / 2f, Theme.white)
@@ -893,12 +898,16 @@ class Screen(private val ui: Ui, private val model: Model) {
         y += 2 * noteH + gapS
 
         // 3. the template, copied with its ticks and this machine's versions filled in
-        val text = model.reportTemplate(onlyMod, singlePlayer)
         val copied = now - copiedAt < 2f
         if (copied) ui.animating = true
         y = head(x, y, cw, tr("TEMPLATE FOR GITHUB OR DISCORD"))
-        if (secondary("reportCopy", x + cw, y - 11f - fCap.cap / 2f, if (copied) tr("COPIED") else tr("COPY"))) {
-            model.clipboard(text)
+        val copyLabel = if (copied) tr("COPIED") else if (Language.chinese) tr("COPY IN ENGLISH") else tr("COPY")
+        val cy = y - 11f - fCap.cap / 2f
+        if (Language.chinese && secondary("reportLanguage", x + cw - t.width(fCap, copyLabel) - 32f, cy,
+                if (originalReport) tr("CHINESE PREVIEW") else tr("ORIGINAL"))) originalReport = !originalReport
+        val text = model.reportTemplate(onlyMod, singlePlayer, preview = !originalReport)
+        if (secondary("reportCopy", x + cw, cy, copyLabel)) {
+            model.clipboard(model.reportTemplate(onlyMod, singlePlayer))
             copiedAt = now
             model.log(tr("report template copied to the clipboard"), Tone.GOOD)
         }

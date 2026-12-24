@@ -36,6 +36,27 @@ class Release(val tag: String, val published: java.time.LocalDateTime, val revis
 /** A Project Zomboid folder and what its classes say. */
 class GameInstall(val dir: File, val revision: String?, val build: String?, val steam: Boolean)
 
+/** Mode directories are also backup paths. Translate only known display names, never a custom mode or save name. */
+fun saveModeLabel(mode: String): String = when (mode) {
+    "Sandbox" -> if (Language.chinese) tr("Sandbox mode") else mode
+    "Apocalypse", "Survivor", "Builder", "Outbreak", "Rising", "Extinction", "Multiplayer",
+    "Survival", "Beginner", "Tutorial", "LastStand", "You Have One Day", "Winter is Coming",
+    "A Storm is Coming", "The Descending Fog", "A Really CD DA", "Kingsmouth", "Studio",
+    "28 Minutes Later", "Top Of The World", "The Bunker", "Opening Hours", "In The Woods",
+    "Custom Start Location Challenge", "Skyscraper Challenge!" -> tr(mode)
+    else -> mode
+}
+
+private val multiplayerSave = Regex("""(.+)_(\d+)_[0-9a-f]{32}(_crash)?""")
+
+/** Keep folder names intact for all disk operations, even when displaying a server and port. */
+fun saveDisplayName(dir: File): String {
+    if (dir.parentFile?.name != "Multiplayer") return dir.name
+    val match = multiplayerSave.matchEntire(dir.name) ?: return dir.name
+    val (server, port, crash) = match.destructured
+    return "$server:$port" + if (crash.isEmpty()) "" else tr(" (crash copy)")
+}
+
 class LogLine(val time: String, val text: String, val tone: Tone)
 
 /** QUIET: for the log in HELP only, not for the foot of the window. */
@@ -186,7 +207,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     /** Changes a worktree's sandbox setting (sandbox, network, x11) for its next start. */
     fun setWorktree(w: Worktree, key: String, on: Boolean) {
-        if (linksDry) return log(tr("dry run: would set {0} {1} for {2}", key, if (on) "on" else "off", w.name))
+        if (linksDry) return log(tr("dry run: would set {0} {1} for {2}", tr(key), if (on) tr("on") else tr("off"), w.name))
         worktrees.set(w, key, on)
         if (worktree?.dir == w.dir) worktrees.read(w.dir)?.let { worktree = it }
         if (key == "sandbox" && !on) log(tr("{0} starts without a sandbox: its mods and servers can reach your files", w.name), Tone.BAD)
@@ -194,7 +215,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     /** Does Steam show [w]'s game the subscribed mods too (true), or does it only have its own copies? */
     fun shareWorkshop(w: Worktree, on: Boolean) {
-        if (linksDry) return log(tr("dry run: would {0} the Workshop for {1}", if (on) "open" else "close", w.name))
+        if (linksDry) return log(tr("dry run: would {0} the Workshop for {1}", if (on) tr("open") else tr("close"), w.name))
         worktrees.set(w, "workshop", if (on) "shared" else "isolated")
         if (worktree?.dir == w.dir) worktrees.read(w.dir)?.let { worktree = it }
         worktrees.rescanMods()
@@ -595,7 +616,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     var display = ""
 
     /** The bug form's System field: hardware and software only (no user name, no paths). */
-    fun systemInfo(): String {
+    fun systemInfo(localized: Boolean = false): String {
         val cpu = when (os) {
             "linux" -> runCatching {
                 File("/proc/cpuinfo").useLines { l -> l.firstOrNull { it.startsWith("model name") }?.substringAfter(':')?.trim() }
@@ -607,7 +628,9 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             val b = (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize
             "%.0f GB".format(b / 1e9)
         }.getOrDefault("?")
-        return "CPU: $cpu (${Runtime.getRuntime().availableProcessors()} threads)\nGPU / driver: $gpu\nRAM: $ram\n" +
+        val count = Runtime.getRuntime().availableProcessors()
+        val threads = if (localized) tr("{0} threads", count) else "$count threads"
+        return "CPU: $cpu ($threads)\nGPU / driver: $gpu\nRAM: $ram\n" +
             "OS: ${System.getProperty("os.name")} ${System.getProperty("os.version")} ${System.getProperty("os.arch")}\n" +
             "Resolution / refresh: $display\n(filled in by the launcher)"
     }
@@ -740,7 +763,9 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     // --- SAVES: the player's saves and their backups ------------------------------------------------------------
 
-    class SaveInfo(val dir: File, val mode: String, val name: String, val lastPlayed: Long, val thumb: File?, val mods: Int)
+    class SaveInfo(val dir: File, val mode: String, val name: String, val lastPlayed: Long, val thumb: File?, val mods: Int) {
+        val modeLabel: String get() = saveModeLabel(mode)
+    }
     class Backup(val file: File, val time: java.time.LocalDateTime, val size: Long)
 
     /** Where backups go unless the player chose a folder: Zomboid/pzopt/backups; a worktree's beside its Zomboid, out of its game's reach. */
@@ -761,9 +786,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         saveCacheAt = now
         return saves().map { d ->
             val mode = d.parentFile.name
-            val name = if (mode == "Multiplayer") Regex("^(.+)_(\\d+)_[0-9a-f]{32}(_crash)?$").find(d.name)
-                ?.let { "${it.groupValues[1]}:${it.groupValues[2]}${if (it.groupValues[3].isNotEmpty()) " (crash copy)" else ""}" } ?: d.name
-                else d.name
+            val name = saveDisplayName(d)
             val nMods = runCatching { File(d, "mods.txt").takeIf(Sandbox::plainFile)!!.readLines().count { Regex("^\\s*mod\\s*=").containsMatchIn(it) } }.getOrDefault(0)
             // the newest file inside: the folder's own time changes only when entries come and go
             val last = maxOf(d.lastModified(), File(d, "map_t.bin").lastModified(), File(d, "players.db").lastModified())
@@ -798,7 +821,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     fun lostSaves(): List<SaveInfo> {
         val there = saveInfos().mapTo(HashSet()) { "${it.mode}/${it.dir.name}" }
         return (backupRoot.listFiles() ?: emptyArray()).filter { it.isDirectory }.flatMap { m -> (m.listFiles() ?: emptyArray()).filter { it.isDirectory && "${m.name}/${it.name}" !in there } }
-            .map { SaveInfo(File(zomboidDir, "Saves/${it.parentFile.name}/${it.name}"), it.parentFile.name, it.name, 0L, null, 0) }
+            .map { SaveInfo(File(zomboidDir, "Saves/${it.parentFile.name}/${it.name}"), it.parentFile.name, saveDisplayName(it), 0L, null, 0) }
             .filter { backups(it).isNotEmpty() }
     }
 
@@ -828,7 +851,8 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             if (s.dir.exists()) check(s.dir.renameTo(old)) { tr("cannot move the save aside") }
             if (!part.renameTo(s.dir)) { old.renameTo(s.dir); error(tr("cannot move the backup in; the save is as it was")) }
             if (old.exists()) worktrees.removeTree(old.toPath(), null)
-            log(tr("{0} is back as it was on {1}", s.name, b.time.format(DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))), Tone.GOOD)
+            val format = DateTimeFormatter.ofPattern(if (Language.chinese) "M月d日 HH:mm" else "d MMM, HH:mm", java.util.Locale.ENGLISH)
+            log(tr("{0} is back as it was on {1}", s.name, b.time.format(format)), Tone.GOOD)
         } catch (t: Throwable) {
             runCatching { if (part.exists()) worktrees.removeTree(part.toPath(), null) }
             log(tr("cannot restore {0}: {1}", s.name, t.message), Tone.BAD)
@@ -940,21 +964,28 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
      * The report text for GitHub (a blank issue or the form's boxes) and Discord: Markdown both render, short enough for one
      * Discord message (2,000 characters). Hardware and versions only: no paths, no user name.
      */
-    fun reportTemplate(onlyMod: Boolean, singlePlayer: Boolean): String {
+    fun reportTemplate(onlyMod: Boolean, singlePlayer: Boolean, preview: Boolean = false): String {
+        // Translate the preview only. Keep the clipboard and GitHub form in the maintainers' language.
+        val localized = preview && Language.chinese
+        fun field(source: String, vararg args: Any?) = Language.format(source, args, localized)
+        fun outcome(checked: Boolean) = if (checked) field("yes, still happens") else field("not tested")
         val mods = modList()
-        val installed = manifest?.let { m -> m.header["release"] ?: m.header["tag"] ?: "installed for ${m.header["revision"] ?: "?"}" }
-            ?: "not installed"
+        val installed = manifest?.let { m -> m.header["release"] ?: m.header["tag"] ?: field("installed for {0}", m.header["revision"] ?: "?") }
+            ?: field("not installed")
+        val enabled = if (mods.isEmpty()) field("none") else mods.take(12).joinToString(", ") +
+            if (mods.size > 12) field(" +{0} more", mods.size - 12) else ""
+        val system = systemInfo(localized).lines().filter { ':' in it }.joinToString(" · ") { it.substringAfter(':').trim() }
         return listOf(
-            "**What happens:** ",
-            "**What I expected:** ",
-            "**Steps:** 1. ",
+            field("**What happens:** "),
+            field("**What I expected:** "),
+            field("**Steps:** 1. "),
             "",
-            "**Only PZ Optimization enabled:** ${if (onlyMod) "yes, still happens" else "not tested"}",
-            "**Single player:** ${if (singlePlayer) "yes, still happens" else "not tested"}",
-            "**Game:** ${build ?: "?"} (revision ${revision ?: "?"}) · **PZ Optimization:** $installed",
-            "**Mods:** " + if (mods.isEmpty()) "none" else mods.take(12).joinToString(", ") + if (mods.size > 12) " +${mods.size - 12} more" else "",
-            "**System:** " + systemInfo().lines().filter { ':' in it }.joinToString(" · ") { it.substringAfter(':').trim() },
-            "**Attached:** options.ini, default.txt, console.txt, save zip",
+            field("**Only PZ Optimization enabled:** {0}", outcome(onlyMod)),
+            field("**Single player:** {0}", outcome(singlePlayer)),
+            field("**Game:** {0} (revision {1}) · **PZ Optimization:** {2}", build ?: "?", revision ?: "?", installed),
+            field("**Mods:** {0}", enabled),
+            field("**System:** {0}", system),
+            field("**Attached:** options.ini, default.txt, console.txt, save zip"),
         ).joinToString("\n")
     }
 

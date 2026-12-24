@@ -8,11 +8,11 @@ source "$root/scripts/pz-env.sh"
 KOTLINC=${KOTLINC:-$(command -v kotlinc || echo "$HOME/.local/share/kotlinc/bin/kotlinc")}
 out="$root/build/launcher"
 rm -rf "$out/test"; mkdir -p "$out/test"
-"$KOTLINC" -jvm-target 17 -no-reflect -nowarn -cp "$out/pzopt-launcher.jar:$(printf '%s:' "$out"/lib/*.jar)" -d "$out/test" "$here"/test/*.kt
+"$KOTLINC" -jvm-target 17 -no-reflect -nowarn -Xfriend-paths="$out/pzopt-launcher.jar" -cp "$out/pzopt-launcher.jar:$(printf '%s:' "$out"/lib/*.jar)" -d "$out/test" "$here"/test/*.kt
 java="$PZ_DIR/jre64/bin/java"
 [[ -x $java ]] || java="$PZ_DIR/projectzomboid/jre64/bin/java"   # pz-env.sh does not know Build 41's folder
 game=${PZ_MENU_GAME:-${java%/jre64/bin/java}}      # a game with PZ Optimization in it; only read
-"$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.LanguageTestKt
+for t in LanguageTestKt MenuTextTestKt DisplayTextTestKt InstallerTextTestKt; do "$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.$t; done
 "$java" -Dpzopt.launcher.lang=en -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.MenuTestKt "$game" "$here/src"
 "$java" -Dpzopt.launcher.lang=en -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.SaveTestKt "$game"
 for t in WorktreesTestKt ModsTestKt SelfUpdateTestKt ActionsTestKt; do "$java" -Dpzopt.launcher.lang=en -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.$t; done

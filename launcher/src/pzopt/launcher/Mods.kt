@@ -101,7 +101,7 @@ class Mods(private val wts: Worktrees, private val os: String, private val log: 
             return all.filter { it.id.lowercase() in ids || it.item in ids }
         }
         val words = q.split(' ').filter { it.isNotEmpty() }
-        return all.filter { m -> words.all { it in m.name.lowercase() || it in m.id.lowercase() || it == m.item } }
+        return all.filter { m -> words.all { it in m.name.lowercase() || it in m.originalName.lowercase() || it in m.id.lowercase() || it == m.item } }
     }
 
     private fun line(text: String): List<String> =

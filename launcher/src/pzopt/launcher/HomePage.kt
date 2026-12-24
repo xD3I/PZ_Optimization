@@ -55,7 +55,7 @@ class HomePage(private val ui: Ui, private val model: Model, private val s: Scre
         s.head(x0, y, w, tr("LAST PLAYED {0}", s.ago(save.lastPlayed).uppercase()))
         if (s.secondary("homeSaves", x1, y - s.fCap.cap / 2f, tr("ALL SAVES"))) s.show(Screen.SAVES)
         val l = loaded?.takeIf { it.key == asked }
-        val mode = listOfNotNull(save.mode, save.name, if (save.mods > 0) tr("{0} mod{1}", save.mods, if (save.mods == 1) "" else "s") else null,
+        val mode = listOfNotNull(save.modeLabel, save.name, if (save.mods > 0) tr("{0} mod{1}", save.mods, if (save.mods == 1) "" else "s") else null,
             l?.clock?.let { if (Language.chinese) "%d年%d月%d日 %02d:%02d".format(it.year, it.month, it.day, it.hour, it.minute)
                 else "%d %s %d, %02d:%02d".format(it.day, MONTHS[it.month - 1], it.year, it.hour, it.minute) }).joinToString(" · ")
         if (l == null) { t.draw(s.fDesc, t.fit(s.fDesc, mode, w), x0, y + 84f, Theme.dim); return }

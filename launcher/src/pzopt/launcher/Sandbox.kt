@@ -32,7 +32,7 @@ object Sandbox {
         val b = bwrap ?: return tr("bubblewrap is not installed (package bubblewrap)")
         return try {
             val (exit, out) = output(listOf(b.path) + isolation() + system(false) + listOf("--", "/bin/sh", "-c", "exit 0"))
-            if (exit == 0) null else tr("bubblewrap does not work here: {0}", out.trim().lines().lastOrNull().orEmpty().ifEmpty { "exit $exit" })
+            if (exit == 0) null else tr("bubblewrap does not work here: {0}", out.trim().lines().lastOrNull().orEmpty().ifEmpty { tr("exit {0}", exit) })
         } catch (t: Throwable) {
             tr("bubblewrap does not start: {0}", t.message)
         }

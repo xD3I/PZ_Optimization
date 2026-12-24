@@ -32,7 +32,7 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
         val lists = if (src == null) emptyList() else model.modLists()
         list = list.coerceIn(0, maxOf(0, lists.size - 1))
         val x0 = s.nav.draw("mods", left, top, h - 36f, s.nav.games() + (if (lists.isEmpty()) emptyList() else listOf(Nav.Item("lists", tr("MODS ON FOR")))) +
-            lists.mapIndexed { i, l -> Nav.Item("list$i", l.save?.name ?: tr("New games"), on = i == list, end = l.save?.let { if (it.mode.length > 9) null else it.mode }) { list = i; scroll = 0 } })
+            lists.mapIndexed { i, l -> Nav.Item("list$i", l.save?.name ?: tr("New games"), on = i == list, end = l.save?.modeLabel?.takeIf { it.length <= 9 }) { list = i; scroll = 0 } })
         val w = x1 - x0
         var y = s.head(x0, top, w, t.fit(s.fCap, tr("MODS OF {0}", model.worktree?.name ?: tr("the main game")), w - 200f))
         if (src == null) { t.draw(s.fLine, tr("No game folder: choose one in VERSIONS."), x0, y + 30f, Theme.dim); return }
@@ -46,7 +46,7 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
         val onSet = on.mapTo(HashSet()) { it.lowercase() }
         val cy = y + 32f
         val bw = 170f
-        t.draw(s.fLine, t.fit(s.fLine, target.save?.let { "${it.mode} / ${it.name}" } ?: tr("New games"), w - bw - 20f), x0, cy + s.fLine.cap / 2f, Theme.white)
+        t.draw(s.fLine, t.fit(s.fLine, target.save?.let { "${it.modeLabel} / ${it.name}" } ?: tr("New games"), w - bw - 20f), x0, cy + s.fLine.cap / 2f, Theme.white)
         if (tree != null) {
             if (s.button("modAdd", x1 - bw, cy - 20f, bw, 40f, tr("ADD MODS"), primary = problem == null, enabled = problem == null)) openAdd()
         } else if (s.button("modShop", x1 - bw, cy - 20f, bw, 40f, tr("WORKSHOP"))) model.openUrl("steam://url/SteamWorkshopPage/108600")
@@ -153,7 +153,7 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
             t.draw(s.fDesc, t.fit(s.fDesc, v, w - 90f), x + 90f, y, Theme.grey)
             y += 19f
         }
-        line("Id", m.id + (m.version?.let { " · $it" } ?: ""))
+        line(tr("Id"), m.id + (m.version?.let { " · $it" } ?: ""))
         line(tr("Needs"), if (m.requires.isEmpty()) tr("nothing") else m.requires.joinToString(", ") { r -> all.firstOrNull { it.id.equals(r, true) }?.name ?: tr("{0} (not here)", r) })
         line(tr("Folder"), Model.home(m.dir))
         if (m.about.isNotEmpty()) line(tr("About"), m.about)
