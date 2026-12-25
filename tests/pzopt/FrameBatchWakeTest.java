@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (sleeps and wakes worker threads against the clock)
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /**

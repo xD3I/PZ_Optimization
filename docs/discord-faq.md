@@ -12,7 +12,7 @@ That depends on your machine and the scene. Some measured examples, stock → op
 Every number comes from automated benchmark runs, and they are all public: <https://pzo.diegov.dev>
 
 **Which game version does it need?**
-**Build 42.21**, the default Steam branch. On any other version it switches itself off and the game runs as vanilla. When the game updates, a matching release is posted here.
+**Build 42.23.0**, the default Steam branch. On any other version it switches itself off and the game runs as vanilla. When the game updates, a matching release is posted here.
 
 **Windows, Linux, Mac, Steam Deck?**
 It works on all three Steam versions (they ship the same jar). The Steam Deck runs the Linux version, so use the Linux command from Desktop Mode.
@@ -22,13 +22,14 @@ It works on all three Steam versions (they ship the same jar). The Steam Deck ru
 # 📥 Install
 
 **How do I install it?** Close the game first.
-**Steam Workshop (easiest):** subscribe to <https://steamcommunity.com/sharedfiles/filedetails/?id=3805285544>, then:
-1. Enable PZ_Optimization in the game's Mods list.
-2. The main menu shows an install command with a **Copy** button.
-3. Paste it into PowerShell (Windows) or a terminal (Linux / Mac), then quit the game. The installer finishes once the game has closed.
-4. Start the game again and disable the mod in the Mods list. It was only there to show that window.
+**The launcher (easiest):** download it from <https://github.com/xD3I/PZ_Optimization#install>, then:
+1. Open it. The system asks once, because the file is not signed: Windows "More info > Run anyway", Mac "System Settings > Privacy & Security > Open Anyway", Linux `chmod +x`.
+2. Press **INSTALL**.
+3. Windows and Mac: paste the Steam launch option (Windows: it is on your clipboard after INSTALL; Mac: VERSIONS > COPY STEAM LAUNCH OPTION) into Steam > Project Zomboid > Properties > Launch Options.
+4. Press **PLAY**.
+It is a first test version: on Windows it has never run on a real PC yet. If it does not work, use the command below and tell us.
 
-**Without the Workshop:**
+**Without the launcher** (the launch option is needed here too):
 Windows (PowerShell):
 ```
 irm https://github.com/xD3I/PZ_Optimization/releases/latest/download/install.ps1 | iex
@@ -38,8 +39,8 @@ Linux / macOS (Terminal):
 curl -fsSL https://github.com/xD3I/PZ_Optimization/releases/latest/download/install.sh | bash
 ```
 
-**Why do I have to run a command? Other mods just work.**
-The Workshop can only put files in the mods folder, but Java classes only load from the game's own folder, next to the jar. The command copies them there and records every file, so the uninstall removes exactly what it added.
+**Why a launcher or a command? Other mods just work.**
+Mods live in the mods folder, but Java classes only load from the game's own folder, next to the jar. The installer copies them there and records every file, so the uninstall removes exactly what it added.
 
 **How do I know it's working?**
 Options gets an **Optimizations** tab and Display gets an **Uncapped** frame-rate entry. F9 (L3 + R3 on a controller) opens the in-game performance overlay.
@@ -53,7 +54,7 @@ The main menu has a **PZ OPTIMIZATION** item; when a newer build is out it says 
 
 **How do I uninstall?**
 In the main menu: **PZ OPTIMIZATION > Uninstall PZ Optimization** (its home page)
-⚠️ Do this **before** unsubscribing from the Workshop item. Unsubscribing removes the Workshop copy, not the files installed in the game folder.
+Or in the launcher: **VERSIONS > UNINSTALL**. Windows and Mac: clear the Steam launch option too.
 From a terminal instead:
 Windows: `& ([scriptblock]::Create((irm https://github.com/xD3I/PZ_Optimization/releases/latest/download/install.ps1))) -Uninstall`
 Linux / macOS: `curl -fsSL https://github.com/xD3I/PZ_Optimization/releases/latest/download/install.sh | bash -s -- --uninstall`

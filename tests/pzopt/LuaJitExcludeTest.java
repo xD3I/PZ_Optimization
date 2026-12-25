@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (waits a fixed time for the background compiler)
 import se.krka.kahlua.luaj.compiler.LuaCompiler;
 import se.krka.kahlua.vm.ChunkOrigin;
 import se.krka.kahlua.vm.KahluaThread;

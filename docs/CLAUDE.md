@@ -105,3 +105,4 @@ sections rather than re-deriving.
 | `findings-liquid-physics-2026-12-22.md` | liquid blood and rain (`liquidBlood`, `liquidRain`, `liquidGround`, off by default): the solvers and looks built, what each costs, how it was made fast, traps on AMD, the rigs |
 | `findings-sound3d-2026-12-19.md` | 3D sound (`sound3d`, off by default, Enhancements > 3D sound): how a sound finds its way through walls and openings, the measured ear filters, reverb by room size; offline pass marks, cost in the game on the Mac, who may touch FMOD's units and when |
 | `findings-audio-bugs-2026-12-19.md` | 19 bugs of the game's own sound code (radios cut off at 16 squares, silent names, doors heard at the character, one event for all house alarms); 17 fixed behind `bugFixes=sound`, off by default |
+| `plan-queue-builders.md` | builds and tests as queue jobs on the Mac and the flip (`queue.sh submit build`, 2026-12-25): status, measured times, what differs from the plan |

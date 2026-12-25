@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (the worker threads must get a share of a short batch)
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /** pzopt.FrameBatch: every index runs exactly once, on more than one thread, the join is complete, an exception is reported. */

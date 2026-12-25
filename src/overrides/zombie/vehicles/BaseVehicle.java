@@ -8447,6 +8447,8 @@ public final class BaseVehicle
                modelInfo.part = this.parts.getPartById(modelInfo.part.getId());
             }
          }
+
+         if (pzopt.LoopAb.F5) this.pzoptModelsRev++; // pzopt: loops=F5, the same models hold other parts now (issues #161, #173)
       }
    }
 

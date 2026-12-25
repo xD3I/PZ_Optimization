@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (the inline decision is an estimate from measured times)
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
 /**
@@ -46,21 +47,25 @@ public class FrameBatchInlineTest {
       Check.check(FrameBatch.inlined == 1, "no expensive batch ran inline: " + FrameBatch.inlined);
 
       // 3. a cheap site with 32 tasks: the first batch has no estimate (fans out), later ones run inline by the estimate
-      long before = FrameBatch.inlined;
-      int[] sum = new int[1];
-      int rounds = 400; // the first batches run cold (interpreted): the estimate settles once the code is warm
-      for (int round = 0; round < rounds; round++) {
-         int n = 32;
-         AtomicIntegerArray hits = new AtomicIntegerArray(n);
-         t = FrameBatch.run(n, i -> hits.incrementAndGet(i));
-         Check.check(t == null, "no failure (cheap)");
-         for (int i = 0; i < n; i++) {
-            Check.check(hits.get(i) == 1, "cheap index " + i + " ran once in round " + round);
-            sum[0] += hits.get(i);
+      // until the code is warm the estimate stays high: up to 20 times 400 batches (the flip needs more than the desktop)
+      int rounds = 400, sum = 0, tries = 0;
+      long went = 0;
+      while (went < rounds / 2 && tries++ < 20) {
+         long before = FrameBatch.inlined;
+         for (int round = 0; round < rounds; round++) {
+            int n = 32;
+            AtomicIntegerArray hits = new AtomicIntegerArray(n);
+            t = FrameBatch.run(n, i -> hits.incrementAndGet(i));
+            Check.check(t == null, "no failure (cheap)");
+            for (int i = 0; i < n; i++) {
+               Check.check(hits.get(i) == 1, "cheap index " + i + " ran once in round " + round);
+               sum += hits.get(i);
+            }
          }
+         went = FrameBatch.inlined - before;
       }
-      Check.check(sum[0] == 32 * rounds, "every cheap task ran");
-      Check.check(FrameBatch.inlined - before >= rounds / 2, "the cheap site went inline by its estimate: " + (FrameBatch.inlined - before) + " of " + rounds);
+      Check.check(sum == 32 * rounds * tries, "every cheap task ran");
+      Check.check(went >= rounds / 2, "the cheap site went inline by its estimate: " + went + " of " + rounds + " in try " + tries);
 
       // 4. a failure inside an inline batch is returned and every other index still runs
       AtomicIntegerArray hits = new AtomicIntegerArray(3);

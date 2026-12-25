@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (compares sampled with measured times)
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

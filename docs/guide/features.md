@@ -2,7 +2,7 @@
 
 [Back to the README](../../README.md) · [Optimizations](#optimizations) · [Enhancements](#enhancements)
 
-Every card as it was published on the [Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=3805285544)
+Every card as it was published on the Workshop page
 when the feature shipped, with its date: the numbers on a card are those of its day (the current ones are in
 [Benchmarks](benchmarks.md)). The animated cards are GIFs and AVIFs, a few MB each.
 

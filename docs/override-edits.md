@@ -10515,7 +10515,10 @@ items that the worklist did not name.
 
 - `BaseVehicle` (new override; X1, F5): a vehicle's body, part and wheel matrices are kept with the exact values they were made from
   (`pzopt.VehicleXf`) and multiplied again only when one of them changed; parts placed on another part's model are worked out every
-  time. The models of a part are found through a map that is rebuilt when the vehicle's model list changes. Two decompiler fixes:
+  time. The models of a part are found through a map that is rebuilt when the vehicle's model list changes, and (2026-12-25, issues
+  #161 and #173) when `adoptParts` gives the same models other parts: a vehicle left with its engine, siren or alarm on is simulated
+  off screen (`VirtualVehicle`) and hands those parts to the vehicle loaded again. The map kept the old parts, `getModelInfoForPart`
+  answered null and `updateAnimationPlayer` stopped the game (`VehicleAdoptPartsTest`). Two decompiler fixes:
   the four low-rider levels are read once per step, the blocked exit's two colours are set together, as in the jar.
 - `PolyPolyIntersect` (new override, L21): the corners of both polygons are read once per test, the same projections and compares.
 - `FBORenderCutaways` (D2): the points of interest are resolved once per check and kept as bit sets of the wall lines they cut
@@ -10533,6 +10536,9 @@ items that the worklist did not name.
 - `IsoGridSquare` (L59, with the tree part of L4): a square's object lists know which kinds of objects they hold (`pzopt.ObjectList`,
   an ArrayList that counts its changes), so the first tree, and the absence of doors, windows, window frames and thumpables, are
   answered without a walk. With the item off the lists are plain ones.
+  2026-12-24: a change is counted once more after it is finished, behind a memory fence. On ARM (Apple silicon) the game thread could see
+  the new count before the new object and keep a wrong answer for good (a window put on a square by the loader was not known); found by the
+  first test run on the Mac, 57 million stress rounds there: about 1.2 million wrong before, none after. x86 processors keep the order of writes, so PCs should not be affected (not measured).
 - `FBORenderCell` (L10): a ground level whose trees all stood baked and opaque at their last check, and which no see-through rule can
   reach from where the player stands, is skipped as a whole; one player only. (X4): the stock of idle chunk textures is not asked
   again while both sizes are known to be full.

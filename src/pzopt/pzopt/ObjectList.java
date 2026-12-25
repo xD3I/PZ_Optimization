@@ -1,5 +1,6 @@
 package pzopt;
 
+import java.lang.invoke.VarHandle;
 import java.util.ArrayList;
 import zombie.GameWindow;
 import zombie.iso.IsoObject;
@@ -14,6 +15,9 @@ import zombie.iso.objects.IsoWindowFrame;
  * answer stays true until the list itself changes, and ArrayList counts every change of its own in modCount (add, remove,
  * clear, sort, through an iterator or a sub-list); only set() does not, so it is counted here. The kinds are worked out at the first
  * question after a change. Only the game thread keeps the answer: another thread that asks in between works it out for itself.
+ * The changes the chunk loader and the reuse thread make are counted once more when they are finished, behind a fence: on ARM (Apple
+ * silicon) the game thread can otherwise see the new count and the new length before the new object, and keep the old answer for
+ * ever (LoopLifetimeTest on the Mac, 2026-12-24: a window put in with set() was not seen).
  */
 public final class ObjectList extends ArrayList<IsoObject> {
    public static final int TREE = 1, WINDOW = 2, DOOR = 4, THUMPABLE = 8, WINDOW_FRAME = 16;
@@ -31,8 +35,47 @@ public final class ObjectList extends ArrayList<IsoObject> {
    @Override
    public IsoObject set(int index, IsoObject o) {
       IsoObject old = super.set(index, o);
-      this.sets++; // after the change: an answer made in between does not last
+      this.changed();
       return old;
+   }
+
+   @Override
+   public boolean add(IsoObject o) {
+      super.add(o);
+      this.changed();
+      return true;
+   }
+
+   @Override
+   public void add(int index, IsoObject o) {
+      super.add(index, o);
+      this.changed();
+   }
+
+   @Override
+   public IsoObject remove(int index) {
+      IsoObject old = super.remove(index);
+      this.changed();
+      return old;
+   }
+
+   @Override
+   public boolean remove(Object o) {
+      boolean removed = super.remove(o);
+      this.changed();
+      return removed;
+   }
+
+   @Override
+   public void clear() {
+      super.clear();
+      this.changed();
+   }
+
+   /** After a change: an answer made in between does not last. */
+   private void changed() {
+      VarHandle.releaseFence(); // whoever sees the count sees the change
+      this.sets++;
    }
 
    /** The kinds in the list, the bits above. */
@@ -63,6 +106,7 @@ public final class ObjectList extends ArrayList<IsoObject> {
    }
 
    private int look(int v) {
+      VarHandle.acquireFence(); // v was read before the objects are
       int kinds = 0, at = 0, n = this.size();
       for (int i = 0; i < n && i < this.size(); i++) {
          IsoObject o = this.get(i);

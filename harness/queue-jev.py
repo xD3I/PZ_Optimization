@@ -48,7 +48,8 @@ POLICY = (
     "normally go before another session's second or third job of a batch (spread the machine between sessions); "
     "(5) keep a session's own jobs in the order it submitted them unless its intent says otherwise (an A/B pair "
     "belongs together); (6) jobs whose intent blocks other work (a release, a build other runs depend on, a "
-    "regression check) are urgent. Facts are measured by the queue; intent and progress are the sessions' own words."
+    "regression check) are urgent; (7) a job of kind build (compile + unit tests, no game) can run on several machines: on a "
+    "laptop a pending game run goes before it, unless the build has waited more than 10 minutes. Facts are measured by the queue; intent and progress are the sessions' own words."
 )
 
 

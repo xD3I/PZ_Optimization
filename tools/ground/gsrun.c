@@ -20,6 +20,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+// GL 4.5: Homebrew's libGL (macOS) does not export it by name
+static PFNGLGETTEXTURESUBIMAGEPROC getTextureSubImage(void) { return (PFNGLGETTEXTURESUBIMAGEPROC)eglGetProcAddress("glGetTextureSubImage"); }
 
 static void *slurp(const char *p, long *len) {
    FILE *f = fopen(p, "rb");
@@ -161,7 +163,7 @@ int main(int argc, char **argv) {
       glReadPixels(rx, ry, rw, rh, GL_RGBA, GL_UNSIGNED_BYTE, (void *)0);
       glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
    } else {
-      glGetTextureSubImage(tex, 0, rx, ry, 0, rw, rh, 1, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)bytes, (void *)0);
+      getTextureSubImage()(tex, 0, rx, ry, 0, rw, rh, 1, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)bytes, (void *)0);
    }
    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
    GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
