@@ -11685,12 +11685,13 @@ On by default, acting only with `liquidRain=full` (houses) and with `liquidCars`
 - Every pane in view has a tile of 128 x 256 texels in one texture (72 tiles): the height of the water that sits on it, the wet way behind a run, where there is glass; a second one holds the
   running drops, up to 32 a pane, moved by a compute pass 60 times a second. A drop runs once it is bigger than what its place can hold, is slowed by dirt, follows wet ways, takes up what it
   meets, leaves a wet line and beads, crosses a glazing bar, gathers at the sill and falls. Nothing is scrolled or repeated.
-- `FBORenderCell.renderTranslucent(IsoObject)`: `LiquidGlass.begin` / `end` round a window's or a closed glass door's own drawing, `TextureDraw.Create` hands it the quads (as for `mirrors`). The glass is the
-  sprite's see-through texels. No tile for an open, smashed or removed window, one barricaded or curtained on the camera's side. `TileRecord` leaves these objects to the game thread.
+- `FBORenderCell.renderTranslucent(IsoObject)`: `LiquidGlass.begin` / `end` round a window's or a closed glass door's own drawing, the last `TextureDraw.Create` hands it the quads (as for `mirrors`). The glass is the
+  sprite's see-through texels, less what a drawn-back curtain on the camera's side covers. A door baked into the chunk texture is not caught: its panes stay dry. No tile for an open, smashed or removed window, one barricaded or curtained on the camera's side. `TileRecord` leaves these objects to the game thread.
 - `FBORenderCell`, after the last level: `Liquid.queueGlass`, one instanced draw of all panes, tested against the depth buffer at the plane of the wall.
-- How much rain: the pane's outer square (`isOutside`, no `haveRoof`, no floor above it) and the wind of `pzopt.Air` against it (10 % in the lee, 34 % in still air). Snow: none.
+- How much rain: the pane's outer square (`isOutside`, no `haveRoof`, no floor above it) and the wind of `pzopt.Air` against it (30 % at least in the lee, 62 % in still air). Snow: none.
 - Vehicles: four panes (windscreen, rear, each side) in the chassis frame from `CarGlass`' window triangles and glass map, which are now also made without `carGlass`; pulled by the car's weight, its
   acceleration and the air along the pane. Drawn by the wet body's own program (`LiquidCarsGlsl.BODY_F`), so no game program changed; `carGlass` leaves its procedural drops out on such a car.
+  `LiquidCarsGpu.programFor` puts the program's `sampler2D` units back: `ShaderProgram.onCompileSuccess` numbers all but the first anew, whatever `layout(binding=)` says.
 - `tests/pzopt/LiquidLinkTest`; offline `liquid-lab.sh <out> scene=glass|car hard=0..1`; dev view `devLiquidView=12` (height, wet way, glass).
 
 ### Wounds and corpses that bleed (2026-12-24): `liquidBleeding`

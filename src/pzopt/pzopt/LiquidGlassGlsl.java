@@ -223,7 +223,7 @@ final class LiquidGlassGlsl {
       bool glassOn(float cls, vec3 fn, vec3 n, vec3 g, vec3 lit, float sky, inout vec3 col, inout vec3 keep) {
          if (uGlI.x < 0.5 || cls > 7.5 || cls < 6.5 && (int(uGlI.y) >> int(cls - 0.5) & 1) != 0) return false; int p = abs(fn.x) > 0.62 ? (fn.x > 0.0 ? 2 : 3) : fn.z >= 0.0 ? 0 : 1; vec4 U = uGl[p * 3], V = uGl[p * 3 + 1], T = uGl[p * 3 + 2]; if (T.x < 0.0 || fn.y > 0.95) return false;
          vec2 x = vec2(dot(g, V.xyz) - V.w, dot(g, U.xyz) - U.w) * T.zw, sl; if (any(lessThan(x, vec2(0.0))) || any(greaterThan(x, vec2(TW, TH)))) return false; float way, h = glassWater(x, ivec2(T.xy), length(fwidth(x)), sl, way); if (h < 0.02 && uGlI.z < 0.5) return true;
-         vec2 s = sl * T.zw * 0.001; vec3 N = normalize(carBack(0, normalize(n - V.xyz * s.x - U.xyz * s.y))), c, k; glassLook(h * 1.3, way * 1.25, s.y * 1.3, s.x * 1.3, N, lit * 1.5, lit * 0.3, sky, c, k);  // (the game's car windows are a pale grey, brighter than their light)
+         vec2 s = sl * T.zw * 0.001; vec3 N = normalize(carBack(0, normalize(n - V.xyz * s.x - U.xyz * s.y))), c, k; float pale = uWet.w > 1.5 ? 1.0 : 0.0; glassLook(h * 1.3, way * mix(0.85, 1.25, pale), s.y * 1.3, s.x * 1.3, N, lit * mix(1.05, 1.5, pale), lit * 0.3, sky, c, k);  // (without carGlass the car's windows are a pale grey, brighter than their light)
          if (uGlI.z > 0.5) { c = vec3(h * 0.12, way, 0.2 + 0.6 * texelFetch(glMap, ivec2(T.xy) + ivec2(x), 0).z); k = vec3(0.0); } col = col * k + c; keep *= k; return true;
       }
       """;

@@ -702,6 +702,7 @@ public final class Scene {
          }
       }
       Season.tick(); // season=winter: the snow on the ground stays pinned
+      weatherAt();
       if (hideUi) {
          // what the hide-UI key does (ISUIHandler.setVisibleAllUI): every visible element hidden (the clock, the car's
          // dashboard: Lua UI the Java switch alone leaves on), then the switch; every tick (entering a car shows the dashboard)
@@ -1277,6 +1278,27 @@ public final class Scene {
          timeOfDay = hour;
          GameTime.getInstance().setLastTimeOfDay(hour);
          GameTime.getInstance().setTimeOfDay(hour);
+      }
+   }
+
+   private static String weatherSteps; // weather_at= still to come
+   private static long weatherStart;
+
+   /** {@code weather_at=S:clear,T:storm}: another weather S seconds after the first tick of the scene. */
+   private static void weatherAt() {
+      if (weatherSteps == null) {
+         weatherSteps = HarnessFlags.get("weather_at", "").trim();
+         weatherStart = System.nanoTime();
+      }
+      while (!weatherSteps.isEmpty()) {
+         int comma = weatherSteps.indexOf(','), colon = weatherSteps.indexOf(':');
+         if (colon < 0 || (System.nanoTime() - weatherStart) / 1e9 < Double.parseDouble(weatherSteps.substring(0, colon).trim())) {
+            return;
+         }
+         String w = comma < 0 ? weatherSteps.substring(colon + 1) : weatherSteps.substring(colon + 1, comma);
+         weatherSteps = comma < 0 ? "" : weatherSteps.substring(comma + 1);
+         weather(w.trim(), -1F);
+         Log.info("harness: weather_at: " + w + ", epoch_ms=" + System.currentTimeMillis());
       }
    }
 
