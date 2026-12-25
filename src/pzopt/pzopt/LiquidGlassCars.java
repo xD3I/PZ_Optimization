@@ -69,7 +69,7 @@ final class LiquidGlassCars {
             // (whichever way round its corners go: out is away from the middle)
             float cx = (g[o] + g[o + 3] + g[o + 6]) / 3F - mid, cz = (g[o + 2] + g[o + 5] + g[o + 8]) / 3F - midZ;
             boolean side = Math.abs(a.x) > 0.62F;
-            of[t] = side ? cx > 0F ? 2 : 3 : a.y * a.z > 0F ? 0 : a.y * a.z < 0F ? 1 : cz > 0F ? 0 : 1;
+            of[t] = side ? cx > 0F ? 2 : 3 : Math.abs(a.y) < 0.2F ? cz > 0F ? 0 : 1 : a.y * a.z > 0F ? 0 : a.y * a.z < 0F ? 1 : cz > 0F ? 0 : 1;
             if (of[t] != k) {
                continue;
             }

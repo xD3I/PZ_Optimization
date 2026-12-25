@@ -242,6 +242,9 @@ public final class LiquidGlass {
       f.fade = 1F - Math.max(0F, Math.min(1F, (Core.getInstance().getZoom(0) - 2F) / 0.6F));
       ns += System.nanoTime() - t0;
       frames++;
+      if (Config.INSTRUMENT && frames % 3000 == 0) {
+         Log.info(stats());
+      }
       return cur = f;
    }
 
