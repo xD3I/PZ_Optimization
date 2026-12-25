@@ -116,6 +116,8 @@ changes the settings without starting the game, and keeps copies of the game in 
 > Not needed when the launcher starts the game itself (LAUNCH: **DIRECT**), but then there is no Steam: no overlay, no
 > friends, no Workshop mods.
 >
+> **ZombieBuddy too?** Its part goes last in the same box: [the lines for both](docs/guide/install.md#with-zombiebuddy-too).
+>
 > **Before or right after uninstalling, clear that box again**: with the line there and the files gone, the game does
 > not start. ([Install guide](docs/guide/install.md#windows-the-launch-option))
 

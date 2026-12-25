@@ -4,7 +4,7 @@
 
 ## Known limitations
 
-- **Version pin.** One exact game build (42.22.2, `3d39148846`). Every Build 42 patch needs a new build of these
+- **Version pin.** One exact game build (42.23.0, `bda9fe80f6`). Every Build 42 patch needs a new build of these
   classes; until then the agent loads none of them and the game runs stock.
 - **Other Java mods.** Only one mod can replace a given class: anything that also ships one of the
   [shadowed classes](how-it-works.md#how-the-install-works-without-touching-the-jar) conflicts, and whichever file is
@@ -17,7 +17,8 @@
   launch option (`-javaagent:ZombieBuddy.jar --`) comes after it. If ZombieBuddy's agent starts first (its Windows installer
   can write `-agentlib:zbNative` into the JSON), it has already loaded four Lua classes we replace (`KahluaThread`,
   `LuaCaller`, `KahluaConverterManager`); then the game runs stock and `Zomboid/pzopt/agent.log` says so. Re-running our
-  installer puts ours first again. Windows with `zbNative` is not tested.
+  installer puts ours first again. With the game's Windows Java in Wine both load when ours is first (2026-12-25); a real
+  Windows PC is not tested. The launch options for both: [install guide](install.md#with-zombiebuddy-too).
 - **macOS needs a Steam launch option** since 42.22 (the jar is signed and the Mac app has no launcher file for the agent):
   [install guide](install.md#macos-the-launch-option). Without it the game runs stock. Not yet tested on a Mac.
 - **Dedicated servers** do not get the agent and run stock. A game you host from the main menu (Host) does: its server is
