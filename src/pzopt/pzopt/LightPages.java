@@ -50,7 +50,7 @@ public final class LightPages {
 
    /** LightingJNI, after stateBeginUpdate: a state that was just created gives its empty pages back. */
    public static void begun(int player, int gridWidth) {
-      if (!Config.LIGHT_TABLES_TRIM || states < 0L || player < 0 || player > 3) {
+      if (!Config.LIGHT_TABLES_TRIM && !Config.DEV_LIGHT_TABLES_LOG || states < 0L || player < 0 || player > 3) {
          return;
       }
       if (states == 0L) {
@@ -69,7 +69,12 @@ public final class LightPages {
       }
       done[player] = state;
       try {
-         trim(player, state, gridWidth * 8);
+         if (Config.DEV_LIGHT_TABLES_LOG) {
+            watch(state, gridWidth * 8);
+         }
+         if (Config.LIGHT_TABLES_TRIM) {
+            trim(player, state, gridWidth * 8);
+         }
       } catch (Throwable t) {
          states = -1L;
          Log.warn("lightTablesTrim: " + t + "; off");
@@ -99,6 +104,56 @@ public final class LightPages {
       Log.info("lightTablesTrim: player " + player + ": " + (freed >> 20) + " of " + (all >> 20) + " MB of empty light tables given back in "
             + (System.nanoTime() - t0) / 1_000_000L + " ms");
       return freed;
+   }
+
+   /** devLightTablesLog: every 5 s how much of the tables is in memory (the big arrays, the small ones), per level those that are. */
+   private static void watch(long state, int squares) {
+      long n = (long) squares * squares;
+      long[][] at = new long[2 * LEVELS][ARRAYS.length];
+      for (int l = 0; l < at.length; l++) {
+         for (int a = 0; a < ARRAYS.length; a++) {
+            at[l][a] = MEM.get(ValueLayout.JAVA_LONG, state + SETS[l / LEVELS] + l % LEVELS * LEVEL_SIZE + ARRAYS[a][0]);
+         }
+      }
+      Thread t = new Thread(() -> {
+         try (java.io.RandomAccessFile map = new java.io.RandomAccessFile("/proc/self/pagemap", "r")) {
+            while (true) {
+               long big = 0L, small = 0L, swapped = 0L;
+               StringBuilder levels = new StringBuilder();
+               for (int l = 0; l < at.length; l++) {
+                  long level = 0L;
+                  for (int a = 0; a < ARRAYS.length; a++) {
+                     long first = at[l][a] + PAGE - 1L >> 12, pages = (at[l][a] + n * ARRAYS[a][1] >> 12) - first;
+                     byte[] b = new byte[(int) pages * 8];
+                     map.seek(first * 8L);
+                     map.readFully(b);
+                     long in = 0L;
+                     for (int i = 7; i < b.length; i += 8) { // little endian: bit 63 present, 62 swapped
+                        in += b[i] >>> 7 & 1;
+                        swapped += b[i] >>> 6 & 1;
+                     }
+                     if (a < 2) {
+                        big += in;
+                     } else {
+                        small += in;
+                     }
+                     level += in;
+                  }
+                  if (level >= 256L) {
+                     levels.append(' ').append(l / LEVELS).append(':').append(l % LEVELS - 32).append('=').append(level >> 8);
+                  }
+               }
+               String huge = Files.readAllLines(Path.of("/proc/self/smaps_rollup")).stream().filter(x -> x.startsWith("AnonHuge")).findFirst().orElse("");
+               Log.info("light tables in memory: big " + (big >> 8) + " small " + (small >> 8) + " swapped " + (swapped >> 8) + " MB, " + huge.replaceAll("\\s+", " ")
+                     + " epoch_ms=" + System.currentTimeMillis() + " MB by set:level" + levels);
+               Thread.sleep(5000L);
+            }
+         } catch (Throwable e) {
+            Log.warn("devLightTablesLog: " + e);
+         }
+      }, "pzopt-light-tables-log");
+      t.setDaemon(true);
+      t.start();
    }
 
    /** Gives the whole pages inside [address, address + bytes) that hold only zeros back; the bytes released. */

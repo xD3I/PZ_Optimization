@@ -465,6 +465,7 @@ PzoptOptionClasses = {
     devLeakCensus = { "pzopt.LeakCensus" },
     devLeakWatch = { "pzopt.LeakCensus" },
     devLightingReadCheck = { "FBORenderCell", "pzopt.LightingBatch" },
+    devLightTablesLog = { "pzopt.LightPages" },
     devLiquidPasses = { "pzopt.LiquidGpu" },
     devLiquidView = { "pzopt.Liquid", "pzopt.LiquidCarsGpu", "pzopt.LiquidWaters", "pzopt.LiquidWatersRig" },
     devLodCensus = { "pzopt.LodCensus" },
