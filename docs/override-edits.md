@@ -11800,3 +11800,11 @@ whose light was not read yet went back to the game thread (88 of 90 million obje
 - `IsoMovingObject.getGlobalMovementMod`: `RealTrees.passed` notes who moves through a bush; the bush leans out of their way.
 
 A tree another mod adds, a stump and any `e_` sprite with an index past the seasons have no model and stay the game's. Off on a Mac without `macGlCore`.
+
+## Low-end presets: 11 chunks instead of 9 (2026-12-25)
+
+No game class changed. The three Low-end hardware presets (`pzopt_optimizations_options.lua`, `LOW_END_VALUES`) save `chunkGridWidth=11`: with 9 a
+car stays under 90 km/h on any machine (Dell 84, MacBook 85 km/h on the 120 km/h drive; 11 -> 120). `pzopt.UserOptions.boot` converts a file that
+holds the preset's four values (`chunkGridWidth=9 workers=1 loadWorkers=2 treeBakeMaxChunksPerSec=24`) once and saves it; the line
+`lowEndGridConverted=true` marks a file that has been looked at, so a 9 chosen by hand afterwards stays. Tests: `UserOptionsTest`. Numbers:
+`docs/findings-low-end-mode-2026-10-07.md`.

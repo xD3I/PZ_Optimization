@@ -121,6 +121,10 @@ the home page's **Low-end hardware** preset (2026-10-07,
 [`findings-low-end-mode-2026-10-07.md`](../findings-low-end-mode-2026-10-07.md)). "Repeats" = the share of display
 refreshes that showed the previous frame again (0 % = a locked 60).
 
+The table is from the preset as it was then, with a render distance of 9 chunks. Since 2026-12-25 it uses 11, because a
+car stays under 90 km/h with 9: the walk is the same (59.4 fps, about 1 % repeats), the 60 km/h drive 54 fps with about
+10 % repeats.
+
 | Scene | Stock | Low-end hardware | + best look at 60 (5 Visuals) |
 |---|---|---|---|
 | Town walk, 150 s | 29.9 % repeats (42 fps, p99 72 ms) | **1.3 %** (59.2 fps, p99 26 ms) | 2.1 % |
@@ -129,7 +133,7 @@ refreshes that showed the previous frame again (0 % = a locked 60).
 | 60 km/h drive, full path | 36.8 % (38 fps, p99 73 ms) | **6.3-6.8 %** (56 fps, p99 32 ms) | 6.7-8.3 % |
 | 120 km/h drive | | 5.6 % | 6.7 % |
 
-Machine load in the locked walk: CPU 59 %, GPU 34 %, game thread 55 % of a core. Render distance 9 (`chunkGridWidth`) is
+Machine load in the locked walk: CPU 59 %, GPU 34 %, game thread 55 % of a core. Render distance (`chunkGridWidth`) is
 the one lever on four cores: the native lighting thread, every chunk bake and every arriving chunk scale with the grid's
 area. Louisville (2,000 zombies) is out of reach for a 4-core i5 (9 → 19 fps above). With dynamic resolution held to
 60 fps the 120 km/h highway drive goes 29 → 42 fps, p99 93 → 50 ms (runs `dell-delllow-*`, 2026-10-06).
