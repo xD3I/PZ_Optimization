@@ -1,22 +1,14 @@
 package pzopt;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.lwjgl.util.vector.Quaternion;
-import org.lwjgl.util.vector.Vector3f;
 import zombie.core.skinnedmodel.animation.AnimationClip;
-import zombie.core.skinnedmodel.animation.Keyframe;
 import zombie.core.skinnedmodel.model.jassimp.JAssImpImporter;
 
 /**
@@ -26,7 +18,7 @@ import zombie.core.skinnedmodel.model.jassimp.JAssImpImporter;
  * (~17 thread-seconds), and all that survives of each import is a map of
  * AnimationClip: name, duration, two flags and a list of keyframes (bone
  * index, bone name, time, position, rotation, scale). This class writes that
- * map to one small binary file per animation after a stock import and reads
+ * map to one small binary file per animation (pzopt.AnimClipFormat) after a stock import and reads
  * it back on later boots; the clips are rebuilt through the same
  * AnimationClip constructor, so the per-bone tables come out identical.
  *
@@ -42,8 +34,6 @@ import zombie.core.skinnedmodel.model.jassimp.JAssImpImporter;
  * waits on disk.
  */
 public final class AnimClipCache {
-   private static final int VERSION = 1;
-   private static final int MAGIC = 0x505A4143; // "PZAC"
    private static final AtomicInteger hits = new AtomicInteger();
    private static final AtomicInteger misses = new AtomicInteger();
    private static final AtomicInteger written = new AtomicInteger();
@@ -75,7 +65,7 @@ public final class AnimClipCache {
          if (!src.isFile()) {
             return null;
          }
-         String key = src.getCanonicalPath() + "|" + src.length() + "|" + src.lastModified() + "|" + meshKey + "|v" + VERSION + "|" + CacheDir.BUILD_KEY;
+         String key = src.getCanonicalPath() + "|" + src.length() + "|" + src.lastModified() + "|" + meshKey + "|v" + AnimClipFormat.VERSION + "|" + CacheDir.BUILD_KEY;
          MessageDigest md = MessageDigest.getInstance("SHA-1");
          byte[] h = md.digest(key.getBytes("UTF-8"));
          StringBuilder sb = new StringBuilder(40);
@@ -95,57 +85,19 @@ public final class AnimClipCache {
          return null;
       }
       try {
-         byte[] bytes = Files.readAllBytes(f.toPath());
-         DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
-         if (in.readInt() != MAGIC || in.readInt() != VERSION) {
-            bad.incrementAndGet();
-            return null;
-         }
-         int nClips = in.readInt();
-         HashMap<String, AnimationClip> clips = new HashMap<>(nClips * 2);
-         KeyframeShare share = KeyframeShare.ON ? new KeyframeShare() : null; // mc-ferrite ferriteKeyframeShare: one table per file
-         for (int c = 0; c < nClips; c++) {
-            String mapKey = in.readUTF();
-            String name = in.readUTF();
-            float duration = in.readFloat();
-            boolean keepLast = in.readBoolean();
-            boolean ragdoll = in.readBoolean();
-            int nk = in.readInt();
-            ArrayList<Keyframe> frames = new ArrayList<>(nk);
-            for (int k = 0; k < nk; k++) {
-               Keyframe kf = new Keyframe();
-               kf.bone = in.readInt();
-               String bone = in.readUTF();
-               kf.boneName = JAssImpImporter.getSharedString(bone, "Keyframe.BoneName");
-               if (kf.boneName == null) {
-                  kf.boneName = bone;
-               }
-               kf.time = in.readFloat();
-               if (share != null && !ragdoll) {
-                  float px = in.readFloat(), py = in.readFloat(), pz = in.readFloat();
-                  float qx = in.readFloat(), qy = in.readFloat(), qz = in.readFloat(), qw = in.readFloat();
-                  float sx = in.readFloat(), sy = in.readFloat(), sz = in.readFloat();
-                  kf.position = share.vec(px, py, pz);
-                  kf.rotation = share.quat(qx, qy, qz, qw);
-                  kf.scale = share.vec(sx, sy, sz);
-               } else {
-                  kf.position = new Vector3f(in.readFloat(), in.readFloat(), in.readFloat());
-                  kf.rotation = new Quaternion(in.readFloat(), in.readFloat(), in.readFloat(), in.readFloat());
-                  kf.scale = new Vector3f(in.readFloat(), in.readFloat(), in.readFloat());
-               }
-               frames.add(kf);
-            }
-            clips.put(mapKey, new AnimationClip(duration, frames, name, keepLast, ragdoll));
-         }
-         if (share != null) {
-            share.done();
-         }
-         hits.incrementAndGet();
+         HashMap<String, AnimationClip> clips = AnimClipFormat.read(Files.readAllBytes(f.toPath()), AnimClipCache::sharedBoneName);
+         (clips == null ? bad : hits).incrementAndGet();
          return clips;
       } catch (Exception e) {
          bad.incrementAndGet();
          return null;
       }
+   }
+
+   /** The game's one String of a bone name. */
+   private static String sharedBoneName(String bone) {
+      String shared = JAssImpImporter.getSharedString(bone, "Keyframe.BoneName");
+      return shared == null ? bone : shared;
    }
 
    /** Queue the clips for writing; the map is copied now, the file is written on the cache thread. */
@@ -176,42 +128,8 @@ public final class AnimClipCache {
 
    private static void write(File f, Map<String, AnimationClip> clips) {
       try {
-         ByteArrayOutputStream bos = new ByteArrayOutputStream(64 * 1024);
-         DataOutputStream out = new DataOutputStream(bos);
-         out.writeInt(MAGIC);
-         out.writeInt(VERSION);
-         out.writeInt(clips.size());
-         for (Map.Entry<String, AnimationClip> e : clips.entrySet()) {
-            AnimationClip clip = e.getValue();
-            out.writeUTF(e.getKey());
-            out.writeUTF(clip.name == null ? "" : clip.name);
-            out.writeFloat(clip.getDuration());
-            out.writeBoolean(clip.keepLastFrame);
-            out.writeBoolean(clip.isRagdoll);
-            Keyframe[] frames = clip.getKeyframes();
-            out.writeInt(frames.length);
-            for (Keyframe kf : frames) {
-               out.writeInt(kf.bone);
-               out.writeUTF(kf.boneName == null ? "" : kf.boneName);
-               out.writeFloat(kf.time);
-               Vector3f p = kf.position;
-               out.writeFloat(p.x);
-               out.writeFloat(p.y);
-               out.writeFloat(p.z);
-               Quaternion q = kf.rotation;
-               out.writeFloat(q.x);
-               out.writeFloat(q.y);
-               out.writeFloat(q.z);
-               out.writeFloat(q.w);
-               Vector3f s = kf.scale;
-               out.writeFloat(s.x);
-               out.writeFloat(s.y);
-               out.writeFloat(s.z);
-            }
-         }
-         out.flush();
          File tmp = new File(f.getPath() + ".tmp");
-         Files.write(tmp.toPath(), bos.toByteArray());
+         Files.write(tmp.toPath(), AnimClipFormat.write(clips));
          Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
          written.incrementAndGet();
       } catch (Exception e) {

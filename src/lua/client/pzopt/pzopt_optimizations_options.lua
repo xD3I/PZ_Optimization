@@ -2259,7 +2259,7 @@ local SECTIONS = {
         title = "Memory: shared data and fewer allocations",
         entries = {
             { key = "ferriteKeyframeShare", label = "Memory: animation keyframes shared",
-              tip = "Animation clips share their identical keyframe positions, rotations and scales within a file instead of keeping a copy each (FerriteCore's idea in Minecraft). The clips never change after loading.",
+              tip = "Animation clips share their identical keyframe positions, rotations and scales within a file instead of keeping a copy each (FerriteCore's idea in Minecraft). The clips never change after loading. Clips read from the animation clip cache always do this; the option adds the ones imported on the first start after an update.",
               why = {
                   ram = "116.5 MB less Java memory in use.",
               } },

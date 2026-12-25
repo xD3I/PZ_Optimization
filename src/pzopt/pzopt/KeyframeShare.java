@@ -9,7 +9,7 @@ import org.lwjgl.util.vector.Vector3f;
  * clips are 355 MB of the 1.77 GB live heap at the end of the Louisville route (3.1 M Keyframe, each with its own
  * position, rotation and scale objects), and most of those vectors repeat (a bone that does not move keeps one position
  * for the whole clip; scale is 1,1,1 nearly everywhere). One instance per bit-identical value is handed out instead,
- * within one cache file (one table per {@link AnimClipCache#read} call, dropped when the file is read: nothing is retained
+ * within one imported file (one table per {@link #shareClips} call, dropped afterwards: nothing is retained
  * and no lock is shared between the file-pool threads).
  *
  * Safe because clip keyframes are read-only after load: the game samples them through {@code Keyframe.get} /

@@ -690,7 +690,7 @@ public final class Config {
    public static final boolean BOOT_PARSE_ASYNC = bool("bootParseAsync", false); // pzopt.BootParse: tileGeometry / tileDepthTextureAssignments / seams / seating .txt parsed on a thread while the item scripts load
    public static final String DEV_HEAP_DUMP = string("devHeapDump", ""); // dev (mc-ferrite): <point>=<absolute path>: a live-object heap dump at that route point (several GB)
    // mc-ferrite (2026-12-05, FerriteCore's ideas: share identical immutable data), all off by default
-   public static final boolean FERRITE_KEYFRAME_SHARE = bool("ferriteKeyframeShare", false); // mc-ferrite: animation clips read from pzopt.AnimClipCache share bit-identical keyframe position / rotation / scale vectors within a file (pzopt.KeyframeShare); the clips are read-only after load
+   public static final boolean FERRITE_KEYFRAME_SHARE = bool("ferriteKeyframeShare", false); // mc-ferrite: freshly imported animation clips share bit-identical keyframe position / rotation / scale vectors within a file (pzopt.KeyframeShare); clips read from pzopt.AnimClipCache always do (pzopt.AnimClipFormat, 2026-12-25); the clips are read-only after load
    public static final boolean FERRITE_SLOT_KEYS = bool("ferriteSlotKeys", false); // mc-ferrite: an animation variable slot's lower-cased key is one shared String per text instead of a copy per character (AnimationVariableSlot override, pzopt.StringShare)
    public static final boolean DEV_PROFILE_LOG_OFF = bool("devProfileLogOff", false); // dev: harness runs sample the game-thread stack only while the overlay is shown (baseline for the overlay cost)
    public static final boolean DEV_CUTAWAY_LOG = bool("devCutawayLog", false); // dev: roof hide/show decisions per frame in the log

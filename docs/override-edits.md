@@ -796,6 +796,11 @@ branch does after `onLoadedX`), and the `ProcessedAiScene` branch ends with
 thread-seconds) per boot for data that is a map of keyframes; the cache
 (one file per source, keyed by path, size, mtime and skinning mesh) replaces
 them with 2.9 thread-seconds of reading.
+2026-12-25, second file format (`pzopt.AnimClipFormat`): bone names, distinct positions / scales and distinct rotations once,
+a keyframe = its time and four ints; 184 -> 115 MB. Clip task time summed over the loader threads, median of three boots each
+(old / new, same build): Mac 3.4 / 1.7 s, Dell (4 cores) 11.2 / 3.1 s. First log line -> menu: Mac 10.1 / 10.1 s, Dell 28.0 / 20.2 s
+(old 23.1-29.3, new 20.1-22.8); Continue -> world: no difference outside the spread on either. Apache Fory was measured first and not
+taken: its start-up (0.22 s) cancels what it saves, and this format reads as fast without a library.
 2026-10-11: the key's mesh part was the skinning mesh's asset path only (`Skinned/MaleBody`), which stays the same
 when a mod replaces the mesh. Tomb's Player Body (Workshop 3429790870) ships a MaleBody with another bone order and
 ten extra `...Nub` bones, so the cache served clips with the vanilla bone indices and every character came out
@@ -9994,8 +9999,8 @@ bit 47; `allocNoop` is the placebo). Measured in `docs/findings-mc-alloc-2026-12
 - `AnimationAssetManager.loadCallback` (`ferriteKeyframeShare`): after a stock import (the `.x` / FBX / glTF path, i.e. a
   miss of pzopt's animation clip cache, the first boot of a build) and before the asset is reported loaded, the clips'
   keyframes are passed to `pzopt.KeyframeShare.shareClips`, which replaces each keyframe's position, rotation and scale
-  object by one shared object per bit-identical value within that file. The cache-hit path does the same while reading
-  (`pzopt.AnimClipCache.read`, pzopt code). Ragdoll clips are skipped. Clip keyframes are read-only after load (the
+  object by one shared object per bit-identical value within that file. Clips read from the cache always share since
+  2026-12-25, whatever the key says (`pzopt.AnimClipFormat`, pzopt code). Ragdoll clips are skipped. Clip keyframes are read-only after load (the
   game samples them into scratch keyframes); the per-character ragdoll clip and the static scratch keys, which are
   written, are built elsewhere and never pass through either path.
 - `AnimationVariableSlot` (new override, `ferriteSlotKeys`): the constructor's lower-cased, trimmed key comes from
