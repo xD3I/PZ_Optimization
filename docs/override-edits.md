@@ -11809,6 +11809,7 @@ installed. Then read `ResultLevel::init`, the `LightingState` constructor and `D
 Measured on the desktop (2026-12-25, Rosewood south drive, uncapped, debug mode for god mode, three drives each, memory incl. swap, route mean): off 5,953 / 6,050 / 5,808 MB, on 4,949 / 5,150 / 5,030 MB
 (-894 MB); fps off 597 / 629 / 603, on 596 / 593 / 603; p99 off 7.0-7.2, on 6.9-7.3 ms. One pass of 106-114 ms while the world loads. Louisville, one run each: 6,318 -> 5,865 MB, glibc memory
 2,142 -> 1,191 MB; at most 25 of the 1,030 MB ever held anything but zeros.
+Off by default since the same evening: on the flip the game was 1.2 GB smaller at the start of the drive and only 0.1 GB at its end (one drive each); the cause is not known yet.
 
 ## Low-end presets: 11 chunks instead of 9 (2026-12-25)
 

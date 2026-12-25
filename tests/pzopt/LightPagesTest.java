@@ -23,6 +23,7 @@ public class LightPagesTest {
          System.out.println("LightPagesTest: Linux x86-64 only, skipped");
          return;
       }
+      System.setProperty("pzopt.lightTablesTrim", "true");
       Linker l = Linker.nativeLinker();
       MethodHandle malloc = l.downcallHandle(l.defaultLookup().find("malloc").orElseThrow(), FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
       int pages = 4096;

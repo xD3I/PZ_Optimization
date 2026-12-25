@@ -2358,9 +2358,9 @@ local SECTIONS = {
                   vram = "A quit to the menu frees what that world's chunk pictures kept: 280-380 MB each time, by calculation.",
               } },
             { key = "lightTablesTrim", label = "Light tables: give back the empty memory (Linux)",
-              tip = "The game's lighting library reserves about 1 GB when a world loads: room for 64 floors over the whole loaded map, twice, for each player. Most of it stays empty. With this on the empty part goes back to the system right after it was reserved, and comes back by itself where light is stored. Same light, same picture. Linux only; no effect on Windows and macOS.",
+              tip = "The game's lighting library reserves about 1 GB when a world loads: room for 64 floors over the whole loaded map, twice, for each player. Most of it stays empty. With this on the empty part goes back to the system right after it was reserved, and comes back by itself where light is stored. Same light, same picture. Off by default: on a laptop with AMD graphics the memory filled up again during a drive. Linux only; no effect on Windows and macOS.",
               why = {
-                  ram = "About 0.9 GB less on the 120 km/h drive through Rosewood: 5.0 instead of 5.9 GB for the whole game, mean of three drives each, same frame rate within the spread of the runs.",
+                  ram = "On a desktop about 0.9 GB less on the 120 km/h drive through Rosewood (5.0 instead of 5.9 GB for the whole game, mean of three drives each). On a laptop with AMD graphics nearly nothing was left of it after 40 seconds.",
               } },
             { key = "unseenNoBones", label = "Zombies out of sight: no bone math",
               tip = "Single player: a zombie that keeps its 3D model while no player sees it takes the animation update without the bone math; the first reader after it (its draw when it comes into sight) poses it as its animation stands. Few zombies qualify (15-17 a frame in the horde)." },
