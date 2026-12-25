@@ -290,6 +290,13 @@ public final class LiquidCarsGpu {
             if (g == null || g.getID() == 0 || GL20.glGetUniformLocation(g.getID(), "uMode") < 0) {
                Log.warn("liquid: no program for a wet car: " + key + (g == null || g.getID() == 0 ? "" : ": " + GL20.glGetProgramInfoLog(g.getID(), 2048)));
                g = null;
+            } else { // (ShaderProgram.onCompileSuccess numbers a program's plain 2D samplers anew, all but the first)
+               for (int i = 0; i < 2; i++) {
+                  int l = GL20.glGetUniformLocation(g.getID(), i == 0 ? "carWindows" : "glMap");
+                  if (l >= 0) {
+                     org.lwjgl.opengl.GL41.glProgramUniform1i(g.getID(), l, i == 0 ? 12 : 9);
+                  }
+               }
             }
          } catch (Throwable t) {
             Log.warn("liquid: the program for a wet car, " + key + ": " + t);
