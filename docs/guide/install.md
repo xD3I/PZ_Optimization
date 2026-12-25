@@ -53,7 +53,11 @@ runs the same installer as Method B for you and starts the game.
 in Wine, never on a real PC, and it has never run on an Intel Mac. If it does not work for you, use Method B and tell us
 (REPORT ISSUE in the launcher, or [Discord](https://discord.gg/wD7T4a53e7)).
 
-![The launcher's HOME page: PZ Optimization is not in this game, INSTALL; LAUNCH by Steam or DIRECT; PLAY](../media/launcher-install.png)
+![The install: press INSTALL in the launcher, set the Steam launch option on Windows and Mac, press PLAY (animated)](../media/launcher-install.gif)
+
+<sub><i>A real install, filmed on Linux, the download shown faster; the page with the launch options is drawn. The lines to copy:
+[Windows](#windows-the-launch-option), [Mac](#macos-the-launch-option). You use ZombieBuddy too?
+[Its own version is below](#with-zombiebuddy-too).</i></sub>
 
 1. Close the game, open the launcher. The files are not signed with a paid certificate, so the system asks once.
    Windows: "Windows protected your PC" > More info > Run anyway. Mac: unzip, move the app to Applications, open it once,
@@ -167,6 +171,48 @@ there and `pzopt-agent.jar` gone, Java stops at start (`Error opening zip file o
 already happened, clearing the box is the whole fix. A game update leaves the line harmless: an agent built for
 another revision loads nothing and the game runs stock until a matching release is installed. Not yet tested on a Mac
 (the same quoted form was checked against the game's own Java on Linux).
+
+## With ZombieBuddy too
+
+[ZombieBuddy](https://github.com/zed-0xff/ZombieBuddy) (the loader many Java mods need) starts through a Java agent as well. Both
+work together when **PZ Optimization's agent comes first**. The other way round ZombieBuddy has already loaded classes we
+replace: the game then runs without PZ Optimization, and `Zomboid/pzopt/agent.log` says so.
+
+![The same install with ZombieBuddy: its part goes after PZ Optimization's in the Steam launch option (animated)](../media/launcher-install-zombiebuddy.gif)
+
+1. Install ZombieBuddy [the way its guide says](https://github.com/zed-0xff/ZombieBuddy/blob/master/doc/Installation.md), so that its files are in the game folder.
+   Its Windows installer asks what to change: pick **Normal Launch**, then **Steam launch options**.
+2. Install PZ Optimization (INSTALL in the launcher).
+3. Set the Steam launch option to one of these lines, whole, in place of what is there. The `--` at the end belongs to it; the game's own
+   options (`-debug`, `-cachedir=...`) go after it.
+
+   Windows, with your own game folder:
+
+   ```
+   "C:\Windows\System32\conhost.exe" --headless "C:\Program Files (x86)\Steam\steamapps\common\ProjectZomboid\pzopt-launch.cmd" %command% -agentlib:zbNative --
+   ```
+
+   Mac, with your own user name:
+
+   ```
+   JAVA_TOOL_OPTIONS="-javaagent:'/Users/<you>/Library/Application Support/Steam/steamapps/common/ProjectZomboid/Project Zomboid.app/Contents/Java/pzopt/agent/pzopt-agent.jar'" %command% -javaagent:ZombieBuddy.jar --
+   ```
+
+   Linux (PZ Optimization itself needs none there):
+
+   ```
+   -javaagent:ZombieBuddy.jar --
+   ```
+
+If ZombieBuddy's installer wrote itself into `ProjectZomboid64.json` instead, it stands first there: press INSTALL in our launcher
+again (or run the install command again), which puts PZ Optimization in front, and leave ZombieBuddy's part out of the launch option.
+
+What was tested (2026-12-25, Build 42.23.0, ZombieBuddy 2.3.4): that both agents load, and in which order, with the game's own starter on
+Linux, with the game's Windows Java and `zbNative.dll` in Wine, and with the Mac line's form on Linux. Whole game sessions with both
+only on Linux (Build 42.22.2). **Not tested: a real Windows PC, a Mac, or these lines typed into Steam.** Tell us on
+[Discord](https://discord.gg/wD7T4a53e7) how it goes.
+
+## Options of the install scripts
 
 Both scripts take the same options: `-Status` / `--status` (installed for which revision,
 any `MISSING` / `MODIFIED` file, the contents of `pzopt.properties` if present),
