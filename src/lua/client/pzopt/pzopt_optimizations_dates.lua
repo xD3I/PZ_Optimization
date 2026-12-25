@@ -1171,6 +1171,7 @@ PzoptOptionDates = {
     lightingSyncPark = "2026-09-24",
     lightingVisionParallel = "2026-09-22",
     lightSwitchCheckFrames = "2026-09-20",
+    lightTablesTrim = "2026-12-26",
     limiterCatchUp = "2026-10-14",
     limiterSleep = "2026-09-24",
     limiterSpinUs = "2026-09-24",
