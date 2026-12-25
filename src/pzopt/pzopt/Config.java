@@ -683,6 +683,7 @@ public final class Config {
    public static final boolean DEV_WORLD_SOUND_TIMING = bool("devWorldSoundTiming", false); // dev: per-section nanoTime totals of WorldSoundManager.addSound (pzoptTiming())
    public static final String DEV_HEAP_CENSUS = string("devHeapCensus", ""); // dev (mc-ferrite): route points (preworld,worldready,routestart,routeend or all) at which pzopt.HeapCensus writes pzopt-heap-<point>.out (memory pools after a full GC, world counts, class histogram) and pzopt-heapfields-<point>.out; forces a full GC, never in a timed run
    // longrun (2026-12-11): long sessions, boot
+   public static final boolean LIGHT_TABLES_TRIM = bool("lightTablesTrim", false); // pzopt.LightPages (2026-12-25, Linux): the lighting library's result tables (64 levels, twice, 1,044 MB a player, zero-filled at world load) give the pages that hold only zeros back to the system right after they are made. Off: on the flip the memory was back within 40 s of driving
    public static final boolean WORLD_EXIT_CLEAN = bool("worldExitClean", true); // pzopt.WorldExit: quitting a game to the menu drops what pzopt kept for that world (the AO / sun-shadow terms of its destroyed chunk textures, ~0.66 MB of video memory each, were kept until 8,192 of them); false = keep them, for an A/B
    public static final int DEV_LEAK_CENSUS = Math.max(0, integer("devLeakCensus", 0)); // dev: seconds between lines of pzopt-leak.out (pzopt.LeakCensus: heap after the last GC, resident memory, direct buffers, the sizes of every suspect collection); 0 = off
    public static final String DEV_LEAK_WATCH = string("devLeakWatch", ""); // dev: more fields for it, comma-separated (zombie.X.staticField.field or pzopt.X.staticField)
@@ -690,7 +691,7 @@ public final class Config {
    public static final boolean BOOT_PARSE_ASYNC = bool("bootParseAsync", false); // pzopt.BootParse: tileGeometry / tileDepthTextureAssignments / seams / seating .txt parsed on a thread while the item scripts load
    public static final String DEV_HEAP_DUMP = string("devHeapDump", ""); // dev (mc-ferrite): <point>=<absolute path>: a live-object heap dump at that route point (several GB)
    // mc-ferrite (2026-12-05, FerriteCore's ideas: share identical immutable data), all off by default
-   public static final boolean FERRITE_KEYFRAME_SHARE = bool("ferriteKeyframeShare", false); // mc-ferrite: animation clips read from pzopt.AnimClipCache share bit-identical keyframe position / rotation / scale vectors within a file (pzopt.KeyframeShare); the clips are read-only after load
+   public static final boolean FERRITE_KEYFRAME_SHARE = bool("ferriteKeyframeShare", false); // mc-ferrite: freshly imported animation clips share bit-identical keyframe position / rotation / scale vectors within a file (pzopt.KeyframeShare); clips read from pzopt.AnimClipCache always do (pzopt.AnimClipFormat, 2026-12-25); the clips are read-only after load
    public static final boolean FERRITE_SLOT_KEYS = bool("ferriteSlotKeys", false); // mc-ferrite: an animation variable slot's lower-cased key is one shared String per text instead of a copy per character (AnimationVariableSlot override, pzopt.StringShare)
    public static final boolean DEV_PROFILE_LOG_OFF = bool("devProfileLogOff", false); // dev: harness runs sample the game-thread stack only while the overlay is shown (baseline for the overlay cost)
    public static final boolean DEV_CUTAWAY_LOG = bool("devCutawayLog", false); // dev: roof hide/show decisions per frame in the log
@@ -3828,7 +3829,7 @@ public final class Config {
             "workerQosMac", "utility",
             "luaEventDispatchFast", "false", "luaEventSkipEmpty", "false", "luaTickHz", "0", "luaTickAdaptive", "off", "luaTickInputWake", "false", "luaErrorThrottle", "0",
             "ferriteKeyframeShare", "false", "ferriteSlotKeys", "false", "allocStreams", "false", "allocBoxing", "false", "allocStrings", "false",
-            "allocScratch", "false", "allocItemWeight", "false", "allocOwn", "false"},
+            "allocScratch", "false", "allocItemWeight", "false", "allocOwn", "false", "lightTablesTrim", "false"},
       };
       // key -> {value while a master is off, its masters...}
       for (String[] g : groups) {

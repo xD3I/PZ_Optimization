@@ -796,6 +796,11 @@ branch does after `onLoadedX`), and the `ProcessedAiScene` branch ends with
 thread-seconds) per boot for data that is a map of keyframes; the cache
 (one file per source, keyed by path, size, mtime and skinning mesh) replaces
 them with 2.9 thread-seconds of reading.
+2026-12-25, second file format (`pzopt.AnimClipFormat`): bone names, distinct positions / scales and distinct rotations once,
+a keyframe = its time and four ints; 184 -> 115 MB. Clip task time summed over the loader threads, median of three boots each
+(old / new, same build): Mac 3.4 / 1.7 s, Dell (4 cores) 11.2 / 3.1 s. First log line -> menu: Mac 10.1 / 10.1 s, Dell 28.0 / 20.2 s
+(old 23.1-29.3, new 20.1-22.8); Continue -> world: no difference outside the spread on either. Apache Fory was measured first and not
+taken: its start-up (0.22 s) cancels what it saves, and this format reads as fast without a library.
 2026-10-11: the key's mesh part was the skinning mesh's asset path only (`Skinned/MaleBody`), which stays the same
 when a mod replaces the mesh. Tomb's Player Body (Workshop 3429790870) ships a MaleBody with another bone order and
 ten extra `...Nub` bones, so the cache served clips with the vanilla bone indices and every character came out
@@ -9994,8 +9999,8 @@ bit 47; `allocNoop` is the placebo). Measured in `docs/findings-mc-alloc-2026-12
 - `AnimationAssetManager.loadCallback` (`ferriteKeyframeShare`): after a stock import (the `.x` / FBX / glTF path, i.e. a
   miss of pzopt's animation clip cache, the first boot of a build) and before the asset is reported loaded, the clips'
   keyframes are passed to `pzopt.KeyframeShare.shareClips`, which replaces each keyframe's position, rotation and scale
-  object by one shared object per bit-identical value within that file. The cache-hit path does the same while reading
-  (`pzopt.AnimClipCache.read`, pzopt code). Ragdoll clips are skipped. Clip keyframes are read-only after load (the
+  object by one shared object per bit-identical value within that file. Clips read from the cache always share since
+  2026-12-25, whatever the key says (`pzopt.AnimClipFormat`, pzopt code). Ragdoll clips are skipped. Clip keyframes are read-only after load (the
   game samples them into scratch keyframes); the per-character ragdoll clip and the static scratch keys, which are
   written, are built elsewhere and never pass through either path.
 - `AnimationVariableSlot` (new override, `ferriteSlotKeys`): the constructor's lower-cased, trimmed key comes from
@@ -11801,7 +11806,7 @@ whose light was not read yet went back to the game thread (88 of 90 million obje
 
 A tree another mod adds, a stump and any `e_` sprite with an index past the seasons have no model and stay the game's. Off on a Mac without `macGlCore`.
 
-## Path finder: floors out of reach (`pathReach`, 2026-12-25, off by default)
+## Path finder: `pathReach` (2026-12-25) and `pathAnswerMs` (2026-12-26), both off by default
 
 `docs/findings-union-find-2026-12-25.md`. With the key and `devPathReach` off, the calls below are not made.
 
@@ -11809,3 +11814,21 @@ A tree another mod adds, a stump and any `e_` sprite with an index past the seas
 - `PathfindNativeThread.findPath`: a goal in another set than the start is answered "no path" without the library (`pzoptSearch`); `devPathReach` times, checks or records the searches. `PathfindNative.requestBb` is package-visible for the recorder.
 
 `pathAnswerMs` (2026-12-26, off by default, same document): `PathfindNativeThread.updateThread` answers path requests until N ms of its 50 ms loop are used, two at least, instead of two.
+
+`lightTablesTrim` (2026-12-25, Linux x86-64, `pzopt.LightPages`): `LightingJNI`, after each of the three `stateBeginUpdate` calls one call, `LightPages.begun`.
+The lighting library makes 128 result tables a player (64 levels, twice) of 370 bytes a square over the 152 x 152 grid, 1,044 MB, and fills most of them with zeros. A set made just now gives its all-zero
+pages back (`madvise MADV_DONTNEED`); they read as zeros again. The library's update thread leaves a state alone until the first update that brings the player has ended (`stateEndUpdate` sets byte 0xe9 of the state), so nobody writes meanwhile.
+The offsets are read from one file: `LightPages.SHA256`. After a game update with another `libLighting64.so` the setting does nothing and says so in the console; `LightPagesTest` fails where that library is
+installed. Then read `ResultLevel::init`, the `LightingState` constructor and `DATA` again (`objdump -dC`) before changing the hash.
+Measured on the desktop (2026-12-25, Rosewood south drive, uncapped, debug mode for god mode, three drives each, memory incl. swap, route mean): off 5,953 / 6,050 / 5,808 MB, on 4,949 / 5,150 / 5,030 MB
+(-894 MB); fps off 597 / 629 / 603, on 596 / 593 / 603; p99 off 7.0-7.2, on 6.9-7.3 ms. One pass of 106-114 ms while the world loads. Louisville, one run each: 6,318 -> 5,865 MB, glibc memory
+2,142 -> 1,191 MB; at most 25 of the 1,030 MB ever held anything but zeros.
+Off by default since the same evening: on the flip the game was 1.2 GB smaller at the start of the drive and only 0.1 GB at its end (one drive each); the cause is not known yet.
+
+## Low-end presets: 11 chunks instead of 9 (2026-12-25)
+
+No game class changed. The three Low-end hardware presets (`pzopt_optimizations_options.lua`, `LOW_END_VALUES`) save `chunkGridWidth=11`: with 9 a
+car stays under 90 km/h on any machine (Dell 84, MacBook 85 km/h on the 120 km/h drive; 11 -> 120). `pzopt.UserOptions.boot` converts a file that
+holds the preset's four values (`chunkGridWidth=9 workers=1 loadWorkers=2 treeBakeMaxChunksPerSec=24`) once and saves it; the line
+`lowEndGridConverted=true` marks a file that has been looked at, so a 9 chosen by hand afterwards stays. Tests: `UserOptionsTest`. Numbers:
+`docs/findings-low-end-mode-2026-10-07.md`.

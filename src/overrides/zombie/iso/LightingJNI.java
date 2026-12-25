@@ -1095,6 +1095,7 @@ public final class LightingJNI {
                // beam at 120 km/h, 2026-09-21) // pzopt
                zombie.iso.fboRenderChunk.FBORenderCell.pzoptFlushPendingLighting(playerIndex); // pzopt
                stateBeginUpdate(playerIndex, cm.getWorldXMin(), cm.getWorldYMin(), IsoChunkMap.chunkGridWidth, IsoChunkMap.chunkGridWidth); // pzopt
+               pzopt.LightPages.begun(playerIndex, IsoChunkMap.chunkGridWidth); // pzopt: lightTablesTrim, a state created just now gives its empty pages back
 
                try { // pzopt
                   updatePlayer(playerIndex); // pzopt
@@ -1299,6 +1300,7 @@ public final class LightingJNI {
                // beam at 120 km/h, 2026-09-21) // pzopt
                zombie.iso.fboRenderChunk.FBORenderCell.pzoptFlushPendingLighting(playerIndex); // pzopt
                stateBeginUpdate(playerIndex, cm.getWorldXMin(), cm.getWorldYMin(), IsoChunkMap.chunkGridWidth, IsoChunkMap.chunkGridWidth); // pzopt
+               pzopt.LightPages.begun(playerIndex, IsoChunkMap.chunkGridWidth); // pzopt: lightTablesTrim, a state created just now gives its empty pages back
 
                try { // pzopt
                   updatePlayer(playerIndex); // pzopt
@@ -1505,6 +1507,7 @@ public final class LightingJNI {
                // beam at 120 km/h, 2026-09-21)
                zombie.iso.fboRenderChunk.FBORenderCell.pzoptFlushPendingLighting(playerIndex);
                stateBeginUpdate(playerIndex, cm.getWorldXMin(), cm.getWorldYMin(), IsoChunkMap.chunkGridWidth, IsoChunkMap.chunkGridWidth);
+               pzopt.LightPages.begun(playerIndex, IsoChunkMap.chunkGridWidth); // pzopt: lightTablesTrim, a state created just now gives its empty pages back
 
                try {
                   updatePlayer(playerIndex);

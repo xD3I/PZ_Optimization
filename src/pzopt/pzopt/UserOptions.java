@@ -42,7 +42,7 @@ import java.util.TreeMap;
  */
 public final class UserOptions {
    static final String FILE_NAME = "options.ini";
-   private static final Properties live = renamed(read(file()));
+   private static final Properties live = boot(file());
 
    private UserOptions() {
    }
@@ -220,6 +220,42 @@ public final class UserOptions {
          }
       }
       return p;
+   }
+
+   /** The file at boot: read, renamed, and the low-end presets' render distance converted once (then the file is rewritten at once). */
+   static Properties boot(File f) {
+      Properties p = renamed(read(f));
+      if (lowEndGrid(p)) {
+         try {
+            write(f, p);
+            Log.info("options: chunkGridWidth 9 of the Low-end hardware preset is 11 now (cars topped out at about 85 km/h with 9)");
+         } catch (IOException e) {
+            Log.warn("options: could not write " + f.getAbsolutePath() + ": " + e); // 11 is in force all the same, tried again at the next launch
+         }
+      }
+      return p;
+   }
+
+   /** In the file once the conversion below has been looked at: a 9 chosen after that is the player's own. No setting, no menu entry. */
+   static final String LOW_END_GRID_DONE = "lowEndGridConverted";
+
+   /**
+    * The Low-end hardware presets of 2026-10-07 to 2026-12-25 saved chunkGridWidth=9, with which a car stays under 90 km/h on any machine;
+    * they save 11 now. A file that still holds the preset's four values gets the 11, once; true when it did.
+    */
+   static boolean lowEndGrid(Properties p) {
+      if (p.setProperty(LOW_END_GRID_DONE, "true") != null) {
+         return false;
+      }
+      if (is(p, "chunkGridWidth", "9") && is(p, "workers", "1") && is(p, "loadWorkers", "2") && is(p, "treeBakeMaxChunksPerSec", "24")) {
+         p.setProperty("chunkGridWidth", "11");
+         return true;
+      }
+      return false;
+   }
+
+   private static boolean is(Properties p, String key, String value) {
+      return value.equals(p.getProperty(key, "").trim());
    }
 
    static Properties read(File f) {

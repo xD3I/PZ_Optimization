@@ -1189,7 +1189,7 @@ local SECTIONS = {
               tip = "The game moves idle zombies as groups (gather round a leader, spread out) on one frame a second. A zombie updated every Nth frame mostly missed that frame, so it took its group step once every N seconds instead of every second; this is a stock 42.23 bug that the zombies the game itself slows down have too. With this on such a zombie takes the group step if it fell in the frames its update covers. Pair it with the setting above. Applies at once; no restart needed." },
             { key = "pathAnswerMs", label = "Zombies wait less for a path",
               choices = { "0", "10", "25", "40" }, note = { ["0"] = "off: stock, two paths a round", ["25"] = "measured" },
-              tip = "The game finds at most 40 paths a second. When hundreds of zombies hear a noise, most of them wait seconds before they set off. With this on, the path finder goes on for as long as the search time under it allows, 20 rounds a second. Measured in the Louisville horde with gunfire: the average wait fell from about 3 seconds to 0.12. This changes how the game plays: big hordes react sooner. Applies at the next launch.",
+              tip = "Zombies in big hordes set off sooner: the path finder searches for as long as the search time under it allows, 20 rounds a second, instead of stopping after two paths. The game finds at most 40 paths a second, so when hundreds of zombies hear a noise most of them wait seconds before they set off. Measured in the Louisville horde with gunfire: the average wait fell from about 3 seconds to 0.12. This changes how the game plays: big hordes react sooner. Applies at the next launch.",
               why = {
                   cores = "The path finder's own thread does the waiting searches at once instead of pausing between them: 25 % of a core instead of 15 in the Louisville horde.",
               } },
@@ -1742,13 +1742,13 @@ local SECTIONS = {
         entries = {
             { key = "chunkGridWidth", label = "Render distance (chunk grid width)",
               choices = { "0", "auto", "7", "9", "11", "13", "15", "19", "21", "23", "25", "27", "31" },
-              note = { ["0"] = "vanilla", ["auto"] = "fill the screen at the widest zoom", ["7"] = "56 tiles", ["9"] = "72 tiles",
+              note = { ["0"] = "vanilla", ["auto"] = "fill the screen at the widest zoom", ["7"] = "56 tiles", ["9"] = "72 tiles, cars stay under 90 km/h",
                        ["11"] = "88 tiles", ["13"] = "104 tiles", ["15"] = "120 tiles", ["19"] = "152 tiles, vanilla at 1080p and above",
                        ["21"] = "168 tiles, fills 4K", ["23"] = "184 tiles", ["25"] = "200 tiles, fills 5120x2160", ["27"] = "216 tiles",
                        ["31"] = "248 tiles" },
               tip = "How many chunks (8 tiles each) per side are loaded, simulated, lit and drawn around you. Vanilla picks it from the screen size but stops at 19 (152 tiles), sized for 1080p: on a 4K or ultrawide screen the world ends before the screen corners at the widest zooms. Auto picks the smallest grid that fills your screen at the widest zoom, never less than vanilla (21 at 3840x2160, 25 at 5120x2160, vanilla at 1080p). Smaller than vanilla helps CPU-limited setups (4 cores, heavy mod lists, NPC mods), with the world ending nearer the screen edge. Larger simulates zombies, vehicles and sounds further out and moves every resource below the other way. Only the grid size changes; zombie AI, streaming and culling are untouched.",
               why = {
-                  cpu = "Chunk bakes, arriving chunks and the world's update scale with the grid's area; on 4-core machines it is the one lever (the low-end preset uses 9).",
+                  cpu = "Chunk bakes, arriving chunks and the world's update scale with the grid's area; on 4-core machines it is the one lever (the low-end presets use 11).",
                   cores = "The native lighting thread lights every loaded chunk: at 13 it used 44 % of a core instead of 70 %.",
                   gpu = "Fewer chunk levels to bake into textures and draw.",
                   vram = "Each loaded chunk level keeps its baked texture in GPU memory; fewer chunks, fewer textures.",
@@ -2265,7 +2265,7 @@ local SECTIONS = {
         title = "Memory: shared data and fewer allocations",
         entries = {
             { key = "ferriteKeyframeShare", label = "Memory: animation keyframes shared",
-              tip = "Animation clips share their identical keyframe positions, rotations and scales within a file instead of keeping a copy each (FerriteCore's idea in Minecraft). The clips never change after loading.",
+              tip = "Animation clips share their identical keyframe positions, rotations and scales within a file instead of keeping a copy each (FerriteCore's idea in Minecraft). The clips never change after loading. Clips read from the animation clip cache always do this; the option adds the ones imported on the first start after an update.",
               why = {
                   ram = "116.5 MB less Java memory in use.",
               } },
@@ -2362,6 +2362,11 @@ local SECTIONS = {
               tip = "Quitting a game to the main menu drops the ambient occlusion and sun-shadow data PZ Optimization kept for that world's chunk pictures (about 0.66 MB of video memory each, kept for up to 8,192 of them). Off: every quit to the menu and new load kept 280-380 MB more.",
               why = {
                   vram = "A quit to the menu frees what that world's chunk pictures kept: 280-380 MB each time, by calculation.",
+              } },
+            { key = "lightTablesTrim", label = "Light tables: give back the empty memory (Linux)",
+              tip = "The game's lighting library reserves about 1 GB when a world loads: room for 64 floors over the whole loaded map, twice, for each player. Most of it stays empty. With this on the empty part goes back to the system right after it was reserved, and comes back by itself where light is stored. Same light, same picture. Off by default: on a laptop with AMD graphics the memory filled up again during a drive. Linux only; no effect on Windows and macOS.",
+              why = {
+                  ram = "On a desktop about 0.9 GB less on the 120 km/h drive through Rosewood (5.0 instead of 5.9 GB for the whole game, mean of three drives each). On a laptop with AMD graphics nearly nothing was left of it after 40 seconds.",
               } },
             { key = "unseenNoBones", label = "Zombies out of sight: no bone math",
               tip = "Single player: a zombie that keeps its 3D model while no player sees it takes the animation update without the bone math; the first reader after it (its draw when it comes into sight) poses it as its animation stands. Few zombies qualify (15-17 a frame in the horde)." },
@@ -4521,6 +4526,7 @@ local EFFECTS = {
     bootSpecsAsync = { load = -1 },
     bootParseAsync = { load = -1 },
     worldExitClean = { vram = -1 },
+    lightTablesTrim = { ram = -2 },
     renderLastFast = { cpu = -1 },
     actionSnapshotFilter = { cpu = -2 },
     emitterParamSkip = { cpu = -1 },
@@ -5392,11 +5398,11 @@ end
 -- core on four cores), trees baked into chunk textures only while walking, and on the Display page lighting
 -- updates 10/s and the UI redrawn 30/s. The stock Display-page combos go by GameOption name -> combo index
 -- (MainOptions.lua lists): lightingFPS {5, 10, 15, 20, 25, 30, 45, 60}, UIRenderFPS {120, 60, 30, 25, 20, 15, 10}.
--- The locked-60 pass (2026-10-07, same laptop, docs/findings-low-end-mode-2026-10-07.md) added a 9-chunk render distance:
+-- The locked-60 pass (2026-10-07, same laptop, docs/findings-low-end-mode-2026-10-07.md) added a small render distance (9 chunks
+-- until 2026-12-25; 11 since: with 9 a car stays under 90 km/h on any machine, pzopt.UserOptions.lowEndGrid converts saved sets):
 -- the native lighting thread, the chunk bakes and every chunk hand-off scale with the grid's area, and they were what
--- broke 60 on four cores (a 9-chunk grid is what vanilla itself picks for a ~960x540 window and still covers a 1080p
--- screen at the widest zoom).
-local LOW_END_VALUES = { workers = "1", loadWorkers = "2", treeBakeMaxChunksPerSec = "24", chunkGridWidth = "9" }
+-- broke 60 on four cores (11 chunks still cover a 1080p screen at the widest zoom).
+local LOW_END_VALUES = { workers = "1", loadWorkers = "2", treeBakeMaxChunksPerSec = "24", chunkGridWidth = "11" }
 -- Plus texture compression (2026-09-23, same laptop: with uncompressed textures the 4 GB card was full, 4034 MiB, the
 -- driver spilled into system RAM and the machine swapped 34k pages in a 40 s walk; compressed, 2372 MiB and 1.2k swap-ins,
 -- 51 -> 54 fps, frames over 50 ms 34 -> 22 a minute, worst frame 292 -> 120 ms). Tick boxes go by name -> true / false.
@@ -5422,14 +5428,14 @@ end
 local PROFILES = {
     {
         button = "Low-end hardware (4 cores or less)",
-        tip = "A locked 60 fps on a 4-core CPU with an old GPU (Core i5-6300HQ / GTX 960M, 1920x1080, 2026-10-07): turns the "
-           .. "master switch on, a render distance of 9 chunks (what the game itself picks for a small window: the native "
+        tip = "60 fps walking on a 4-core CPU with an old GPU (Core i5-6300HQ / GTX 960M, 1920x1080, 2026-12-25): turns the "
+           .. "master switch on, a render distance of 11 chunks (the native "
            .. "lighting thread, the chunk bakes and every arriving chunk's setup grow with it, and they were what broke 60 on "
            .. "four cores), no chunk worker pool (its threads took the game thread's core), trees baked only while walking, and "
            .. "on the Display page vsync on with the frame limit at 60, lighting updates 10/s, the UI redrawn 30 times a second "
            .. "and texture compression (keeps a 4 GB card from spilling into system memory). Everything else goes back to the "
-           .. "build's default. Walking through town 1.3 % of the screen's refreshes repeat a frame (stock 29.9 %), a 60 km/h "
-           .. "drive 6.3-6.8 % (stock 36.8 %). Zombies, cars and sounds are simulated 36 tiles around you instead of 76. "
+           .. "build's default. Walking through town about 1 % of the screen's refreshes repeat a frame (stock 29.9 %), a 60 km/h "
+           .. "drive about 10 % (54 fps; stock 36.8 %, 38 fps). Zombies, cars and sounds are simulated 44 tiles around you instead of 76. "
            .. "See docs/findings-low-end-mode-2026-10-07.md.",
         values = LOW_END_VALUES,
         stock = LOW_END_STOCK,
@@ -5439,8 +5445,8 @@ local PROFILES = {
         button = "Low-end hardware + best look at 60",
         tip = "The Low-end hardware set above plus the Visuals that cost nothing on that laptop, measured one by one walking "
            .. "and driving at the locked 60, then together: sharp sprite filtering, colour grading, god rays, remembered places "
-           .. "tinted, and mirrors and windows that reflect (town walk: 2.1 % of the screen's refreshes repeat a frame, 1.3 % "
-           .. "without them). Every other Visuals setting goes back to off: ambient occlusion doubled the missed frames while "
+           .. "tinted, and mirrors and windows that reflect (town walk, measured with 9 chunks: 2.1 % of the screen's refreshes repeat a frame, "
+           .. "1.3 % without them). Every other Visuals setting goes back to off: ambient occlusion doubled the missed frames while "
            .. "driving (it is baked into every arriving chunk), water reflections cost the render thread while driving, sun "
            .. "shadows, per-pixel light and zombie outlines cost the lock while walking. Mirrors apply on the next launch. "
            .. "See docs/findings-low-end-mode-2026-10-07.md.",
