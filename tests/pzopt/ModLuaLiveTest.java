@@ -32,11 +32,13 @@ public class ModLuaLiveTest {
       ModLuaProfile.modName = id -> id.equals("BusyMod") ? "Busy Mod" : id.equals("SpikyMod") ? "汽车模组" : null;
       Check.check(ModLuaProfileTest.run(ModLuaProfileTest.thread, env, gamePath, ""
             + "function GamePanelRender() local s = 0 for i = 1, 9000 do s = s + i % 7 end return s end\n"), "the game file loads");
+      env.rawset("longText", "ab".repeat(100000));
       Check.check(ModLuaProfileTest.run(ModLuaProfileTest.thread, env, busyPath, ""
             + "local function work(n) local s = 0 for i = 1, n do s = s + (i * 3) % 11 end return s end\n"
             + "function BusyTick() return work(12000) end\n"
             + "function BusyWrap() GamePanelRender() return work(3000) end\n"
-            + "function BusyJava() local t = {} for i = 1, 400 do t[i] = string.format('%d', i) end return t end\n"), "the busy mod loads");
+            // string.reverse: one Java call long enough for the sampler to meet (400 short ones were at times missed altogether on the flip)
+            + "function BusyJava() local t = {} for i = 1, 400 do t[i] = string.format('%d', i) end t[1] = string.reverse(longText) return t end\n"), "the busy mod loads");
       Check.check(ModLuaProfileTest.run(ModLuaProfileTest.thread, env, spikyPath, ""
             + "function SpikyTick() return 1 end\nfunction SpikyBurst() local s = 0 for i = 1, 400000 do s = s + i % 5 end return s end\n"), "the spiky mod loads");
       Object tick = env.rawget("BusyTick"), wrap = env.rawget("BusyWrap"), java = env.rawget("BusyJava"), vanilla = env.rawget("GamePanelRender");
@@ -50,13 +52,15 @@ public class ModLuaLiveTest {
       Check.check(ModLuaLive.view() == null && !ModLuaProfile.on, "nothing runs before it is wanted");
       ModLuaLive.want(true);
       Check.check(ModLuaProfile.on, "the hooks are on");
-      long start = System.nanoTime(), tBusy = 0, tVanilla = 0, tBurst = 0;
+      long start = System.nanoTime(), tBusy = 0, tVanilla = 0, tBurst = 0, tJava = 0;
       int frames = 0;
       while (System.nanoTime() - start < 5_300_000_000L) {
          ModLuaLive.frame(System.nanoTime());
          long a = System.nanoTime();
          ModLuaProfileTest.callOn(tick, "OnTick");
+         long j0 = System.nanoTime();
          ModLuaProfileTest.callOn(java, "OnPlayerUpdate");
+         tJava += System.nanoTime() - j0;
          ModLuaProfileTest.callOn(wrap, "OnRenderTick");
          long b = System.nanoTime();
          ModLuaProfileTest.thread.pcall(vanilla, new Object[0]); // what the wrapped part costs, outside any mod
@@ -79,9 +83,12 @@ public class ModLuaLiveTest {
       double withMs = tBusy / 1e6 / frames, vanillaMs = tVanilla / 1e6 / frames, ownMs = withMs - vanillaMs;
       System.out.printf("ModLuaLiveTest: busy own %.3f (measured %.3f), with game %.3f (%.3f), game %.3f (%.3f), spiky %.3f (%.3f), slow %.2f, worst %.1f ms, %d frames of %.2f ms%n",
             busy.own, ownMs, busy.with, withMs, game.own, 2 * vanillaMs, sp.own, tBurst / 1e6 / frames, sp.slow, sp.max, v.frames, v.frameMs);
-      near(busy.own, ownMs, 0.2, "own time");
       near(busy.with, withMs, 0.2, "with the game's code");
-      near(game.own, 2 * vanillaMs, 0.25, "the game's own Lua: in the wrapper and outside it");
+      near(busy.own + game.own, withMs + vanillaMs, 0.2, "the mod's and the game's own time together");
+      // the split is checked loosely: the measured one takes the game's function to cost the same in the wrapper as outside it, which on
+      // the flip was off by up to 34 % (the sums were right); time put to the wrong side would halve the game's
+      near(busy.own, ownMs, 0.4, "own time");
+      near(game.own, 2 * vanillaMs, 0.4, "the game's own Lua: in the wrapper and outside it");
       Check.check(busy.name.equals("Busy Mod") && sp.name.equals("SpikyMod"), "a name, or the id when the face cannot write it: " + sp.name);
       Check.check(v.origins.get(0) == busy && !v.origins.get(v.origins.size() - 1).mod, "mods first, biggest first");
       Check.check(Math.abs(busy.calls - 3) < 0.2, "three handlers a frame: " + busy.calls);
@@ -89,6 +96,11 @@ public class ModLuaLiveTest {
       Check.check(f.name.equals("work") && f.file.equals("Busy.lua:1") && f.event.equals("OnTick"), "the hottest function, its place and event: " + f.name + " " + f.file + " " + f.event);
       Check.check(sp.max > 5 * sp.own && sp.slow > 3 * sp.own, "the stutter shows: " + sp.slow + " " + sp.max + " of " + sp.own);
 
+      double javaShare = 0;
+      for (ProfPanel.Box x : v.flame) {
+         javaShare += x.tone == ProfPanel.T_JAVA ? x.x1 - x.x0 : 0;
+      }
+      System.out.printf("ModLuaLiveTest: Java call handler %.4f ms a frame, Java boxes %.4f of the flame graph (%.3f ms)%n", tJava / 1e6 / frames, javaShare, v.flameMs);
       boolean javaBox = false, gameBox = false, fnBox = false;
       for (ProfPanel.Box b : v.flame) {
          javaBox |= b.tone == ProfPanel.T_JAVA;
