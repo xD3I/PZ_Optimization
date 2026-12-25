@@ -257,7 +257,7 @@ public final class LiquidGlass {
          p.share = p.front || open(o) ? 1F : 0F;
          if (p.share > 0F) {
             float side = p.front ? -1F : 1F, into = side * (p.north ? Air.windY : Air.windX); // (blown against it, m/s)
-            p.share = Math.max(0.10F, Math.min(1F, 0.34F + 0.13F * into));
+            p.share = Math.max(0.15F, Math.min(1.2F, 0.62F + 0.14F * into));
          }
       }
       p.rain = fall * p.share;

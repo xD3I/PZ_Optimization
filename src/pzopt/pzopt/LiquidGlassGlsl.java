@@ -196,7 +196,7 @@ final class LiquidGlassGlsl {
       void main() {
          vec2 x = vQ * vDens.zw; ivec2 b = ivec2(floor(x)); if (any(lessThan(b, ivec2(0))) || any(greaterThanEqual(b, ivec2(TW, TH)))) discard; float g = texture(glMap, (vec2(vOrg) + clamp(x, vec2(0.5), vec2(TW, TH) - 0.5)) / vec2(textureSize(glMap, 0))).z; if (g < 0.05) discard;
          vec2 sl; float way, h = glassWater(x, vOrg, length(dFdx(x)), sl, way); if (h < 0.02) discard;
-         vec2 s = sl * vDens.zw * 0.001 * uGl.x; vec3 n = normalize(vKind == 0 ? vec3(-s.x, 1.0, s.y) : vec3(1.0, -s.x, s.y)), col, keep; glassLook(h, way, s.x, s.y, n, vLit, vIn, vSky, col, keep);
+         vec2 s = sl * vDens.zw * 0.001 * uGl.x; vec3 n = normalize(vKind == 0 ? vec3(-s.x, 1.0, s.y) : vec3(1.0, -s.x, s.y)), col, keep; glassLook(h * 1.35, way * 1.35, s.x * 1.3, s.y * 1.3, n, vLit * 1.4, vIn, vSky, col, keep);
          float k = g * uGl.y * vK; if (uGl.z > 0.5) { col = vec3(h * 0.12, way, g * 0.3); keep = vec3(0.0); k = 1.0; }
          oC = vec4(col * k, 0.0); oT = vec4(mix(vec3(1.0), keep, k), 1.0);
       }
