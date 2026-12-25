@@ -94,6 +94,12 @@ class SquareUpdateTask implements IPathfindTask {
          this.slopedSurfaceHeightMin,
          this.slopedSurfaceHeightMax
       );
+      if (pzopt.PathReach.RECORD) pzopt.PathReach.trace(3, null, this.loadId, this.x, this.y, this.z, (int)(this.bits >>> 32), (int)this.bits, this.cost, this.slopedSurfaceDirection == null ? 8 : this.slopedSurfaceDirection.ordinal(), Float.floatToRawIntBits(this.slopedSurfaceHeightMin), Float.floatToRawIntBits(this.slopedSurfaceHeightMax)); // pzopt: devPathReach
+      if (pzopt.PathReach.FED) { // pzopt: pathReach, the sets get what the library gets
+         long pzoptT0 = pzopt.PathReach.TIMED ? System.nanoTime() : 0L; // pzopt: devPathReach
+         pzopt.PathReach.world.square(this.loadId, this.x, this.y, this.z, this.bits, this.slopedSurfaceDirection == null ? 8 : this.slopedSurfaceDirection.ordinal()); // pzopt: pathReach
+         if (pzopt.PathReach.TIMED) pzopt.PathReach.fed(System.nanoTime() - pzoptT0); // pzopt: devPathReach
+      } // pzopt: pathReach
    }
 
    public static long getBits(IsoGridSquare sq) {

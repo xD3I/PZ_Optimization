@@ -1187,6 +1187,12 @@ local SECTIONS = {
               tip = "How often an off-screen zombie updates. On 42.23 a zombie at every 16th frame covers about half the ground it covers at full rate (stock's own culled zombies too); every 4th saves about as much and keeps their pace. Never below the zombie's own minimum rate. Applies at once; no restart needed." },
             { key = "zombieGroupTick", label = "Idle zombies keep their group moves when updated less often", live = true,
               tip = "The game moves idle zombies as groups (gather round a leader, spread out) on one frame a second. A zombie updated every Nth frame mostly missed that frame, so it took its group step once every N seconds instead of every second; this is a stock 42.23 bug that the zombies the game itself slows down have too. With this on such a zombie takes the group step if it fell in the frames its update covers. Pair it with the setting above. Applies at once; no restart needed." },
+            { key = "pathAnswerMs", label = "Zombies wait less for a path",
+              choices = { "0", "10", "25", "40" }, note = { ["0"] = "off: stock, two paths a round", ["25"] = "measured" },
+              tip = "The game finds at most 40 paths a second. When hundreds of zombies hear a noise, most of them wait seconds before they set off. With this on, the path finder goes on for as long as the search time under it allows, 20 rounds a second. Measured in the Louisville horde with gunfire: the average wait fell from about 3 seconds to 0.12. This changes how the game plays: big hordes react sooner. Applies at the next launch.",
+              why = {
+                  cores = "The path finder's own thread does the waiting searches at once instead of pausing between them: 25 % of a core instead of 15 in the Louisville horde.",
+              } },
             { key = "simRateHz", label = "Fixed simulation interval", live = true,
               choices = { "0", "30", "60", "120" }, note = { ["0"] = "off: stock, one step every frame", ["30"] = "33 ms (30 steps a second)", ["60"] = "17 ms (60 steps a second, measured)", ["120"] = "8 ms (120 steps a second)" },
               tip = "On, the game simulates the world (zombies, vehicles, physics, Lua ticks) at a fixed interval (the Interval under it) instead of every frame, once a frame at most, while every frame still draws, updates the UI and sound and presents. Each step is the one a stock game locked at that frame rate takes, so the game plays as it does there; Lua tick events fire per step. Single player only; inert while paused and when the frame rate is at or below the cap. Without the smooth-motion setting the picture moves at the step rate. Applies at once; no restart needed.",
@@ -4414,6 +4420,7 @@ local EFFECTS = {
     luaSilentCombined = { cpu = -1 },
     zombieOffscreenMin = { cpu = -2, cores = -1 },
     simRateHz = { cpu = -3, cores = -1, gpu = 1 },
+    pathAnswerMs = { cores = 1 },
     simSlice = {}, -- evens the frames out; no resource is used less
     -- the Minecraft-mod techniques pass (2026-12-05): only the measured ones move a row
     compositeCull = { gpu = -1, vram = 1 },
@@ -5954,6 +5961,8 @@ local ALL_SKIP = {
     losLightPrefetch = true, vsyncAdaptive = true, macPresent = true, limiterSleep = true, uiRetainedMods = true,
     -- the fixed simulation interval changes how the game plays (steps at 60 a second): the player's own choice (2026-12-06)
     simRateHz = true,
+    -- zombies set off sooner than in the stock game: the player's own choice (2026-12-25)
+    pathAnswerMs = true,
     -- the Minecraft-mod pass (2026-12-06): these change the picture or the error reporting, or measured worse
     visItemMinPx = true, visTreeCull = true, glNoError = true, handoffBudgetPct = true,
     -- the vid-* pass (2026-12-14): the governor turns on the fixed interval (a gameplay change, like simRateHz); dry-weather

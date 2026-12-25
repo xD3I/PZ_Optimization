@@ -1218,6 +1218,7 @@ public final class Harness {
                 + "\nzombie_batches=" + AnimBatch.describe() + " | " + ZombieLate.describe() + " | " + ActionEval.describe() + " | " + AnimParallel.describe() + " | " + LightingBatch.describe() + " | " + FrameBatch.describe() + " | " + UpdateBatch.describe() + " | " + LuaGate.describe() + " | " + PostupdateBatch.describe() + " | " + ReuseSpread.describe() + " | " + VehicleNear.describe() + " | " + SeparateMask.describe() + " | " + RagdollGate.describe() + " | " + BodyModelCache.describe() + " | " + UpdateBatch.describeStream() // pzopt: entityUpdateParallel, its batch, Lua-suppression and deferral counters; luaWorkerGate
                 + "\ngt_offload=" + GtOffload.describe()
                 + "\nent_cull=" + EntCull.describe()
+                + "\npath_reach=" + PathReach.describe()
                 + "\nds_check=" + Ds.describe()
                 + "\nbr_check=" + Br.describe()
                 + "\ngovernor=" + Governor.describe() + "\nfire_lamps=added " + FireLamps.added + " (burning characters' lamps, share " + Config.FIRE_LAMP_SHARE + ")"

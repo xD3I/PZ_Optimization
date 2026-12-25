@@ -95,6 +95,7 @@ PzoptSettingsLayout = {
                     "zombieOffscreenMin", "zombieOffscreenTier", "zombieGroupTick", "zombieUnseenMin", "zombieUnseenTier",
                     "zombieLadder", "zombieLadderTargetFps", "zombieLadderNear", "zombieLadderMaxDrop", "zombieTierLatch", "zombieRateFloor",
                     "zombieRateFloorHz", "zombieSeparateScale" } },
+                { title = "Finding paths", keys = { "pathAnswerMs" } },
                 { title = "Horde first sight", keys = { "zombieSpawnSpread", "zombieModelAddBudgetUs", "burstGovernor", "burstLateUs", "burstWorkPct", "zombieSpawnBurstUs", "zombieModelAddBurstUs",
                     "zombieModelAddHeavyEvery", "zombieSpawnSlackBudgetUs", "zombieSpawnHeavyMin", "zombieSpawnMaxAgeMs", "zombieSpawnAgedCapUs" } },
                 -- merge-all (2026-12-18): the three code passes. Faster containers (all) turns every family on whatever its own
@@ -322,7 +323,7 @@ PzoptSettingsLayout = {
     -- (2026-12-06, maintainer: never a switch in a value; a value that also switches the setting on is split into the switch
     -- and its value) every number whose 0 (or "") means off is listed here: tests/lua/setting-leaves.lua fails on a choice
     -- whose note calls a value "off" when that value is not the setting's off value
-    offValues = { liquidRain = "off", spriteFilter = "stock", darknessFloorPct = "0", simRateHz = "0",
+    offValues = { liquidRain = "off", spriteFilter = "stock", darknessFloorPct = "0", simRateHz = "0", pathAnswerMs = "0",
         curtainDepthNudgePct = "0", luaZombieCheapUs = "0", reflexCapFps = "0", hdrLightPct = "0", hdrGlintPct = "0", hdrItmPct = "0",
         entityShadowAoPct = "0", godRaysGlintPct = "0", godRaysHazePct = "0", godRaysDoorDustPct = "0", godRaysBouncePct = "0",
         groundMacroPct = "0", glintHdrPct = "0", groundTracksShadowSteps = "0",
@@ -330,7 +331,7 @@ PzoptSettingsLayout = {
         compositeCull = "", bakeAheadMs = "0", visItemMinPx = "0", visTreeCull = "0", handoffBudgetPct = "0",
         lightingRelitFarBudget = "0", actionEvalChange = "0", zombieLadderTargetFps = "0", fireLampShare = "0" , loops = "none",
         overlayRecordAuto = "0" },
-    onValues = { liquidRain = "full", upscaler = "fsr1", simRateHz = "60", luaZombieCheapUs = "2", godRaysBouncePct = "100", groundMacroPct = "100",
+    onValues = { liquidRain = "full", upscaler = "fsr1", simRateHz = "60", pathAnswerMs = "25", luaZombieCheapUs = "2", godRaysBouncePct = "100", groundMacroPct = "100",
         groundTracksOnGravelPct = "100", groundTracksOnDirtPct = "100", groundTracksOnSandPct = "100", groundTracksOnGrassPct = "100", groundTracksOnSnowPct = "100",
         compositeCull = "mdisc", bakeAheadMs = "750", visItemMinPx = "4", visTreeCull = "6", handoffBudgetPct = "10",
         lightingRelitFarBudget = "2", actionEvalChange = "2", zombieLadderTargetFps = "120", fireLampShare = "1" , loops = "exact",
@@ -368,6 +369,7 @@ PzoptSettingsLayout = {
         overlayModsFunctions = { label = "Functions listed", tip = "How many of a mod's functions are listed under it, hottest first." },
         overlayFlame = { label = "Placement", tip = "Where the flame graph sits and how wide it is." },
         consoleLog = { label = "Lines", tip = "Which PZ Optimization lines reach the console." },
+        pathAnswerMs = { label = "Search time per round (ms)", tip = "How long the path finder may search in each of its 20 rounds a second. More time means shorter waits when very many zombies ask at once." },
         simRateHz = { label = "Interval", tip = "How often the world is simulated while the fixed interval is on: one step every 33, 17 or 8 ms (30, 60 or 120 steps a second). Every frame still draws." },
         curtainDepthNudgePct = { label = "Nudge (hundredths of a tile)", tip = "How much nearer the camera closed curtains are drawn than their tile geometry says." },
         luaZombieCheapUs = { label = "Cheaper than (us a call)", tip = "A mod function that takes less than this per call on average keeps running every frame." },

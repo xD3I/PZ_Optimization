@@ -11800,3 +11800,12 @@ whose light was not read yet went back to the game thread (88 of 90 million obje
 - `IsoMovingObject.getGlobalMovementMod`: `RealTrees.passed` notes who moves through a bush; the bush leans out of their way.
 
 A tree another mod adds, a stump and any `e_` sprite with an index past the seasons have no model and stay the game's. Off on a Mac without `macGlCore`.
+
+## Path finder: floors out of reach (`pathReach`, 2026-12-25, off by default)
+
+`docs/findings-union-find-2026-12-25.md`. With the key and `devPathReach` off, the calls below are not made.
+
+- `ChunkUpdateTask`, `SquareUpdateTask`, `PathfindNativeThread` (chunk removal), `PathfindNative.addVehicle` / `updateVehicle`: what the library is told goes to `pzopt.PathReach` too.
+- `PathfindNativeThread.findPath`: a goal in another set than the start is answered "no path" without the library (`pzoptSearch`); `devPathReach` times, checks or records the searches. `PathfindNative.requestBb` is package-visible for the recorder.
+
+`pathAnswerMs` (2026-12-26, off by default, same document): `PathfindNativeThread.updateThread` answers path requests until N ms of its 50 ms loop are used, two at least, instead of two.
