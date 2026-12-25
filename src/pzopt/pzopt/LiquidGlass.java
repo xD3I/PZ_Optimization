@@ -247,7 +247,7 @@ public final class LiquidGlass {
       if (Config.INSTRUMENT && frames % 2000 == 0) {
          StringBuilder o = new StringBuilder(stats());
          for (Pane p : TILE) {
-            if (p != null && (p.side == 0 || !(p.of instanceof LiquidCars.Car)) && o.length() < 700) {
+            if (p != null && (p.of instanceof LiquidCars.Car || p.tile < 6) && o.length() < 1200) {
                o.append(String.format(java.util.Locale.ROOT, " | %s tile %d rain %.2f wet %.2f pull %.2f %.2f air %.1f light %.2f", p.of instanceof LiquidCars.Car ? "car" : "house", p.tile, p.at[6], p.at[10], p.at[4], p.at[5], p.at[11], p.light));
             }
          }
@@ -283,7 +283,7 @@ public final class LiquidGlass {
          p.share = p.front || open(o) ? 1F : 0F;
          if (p.share > 0F) {
             float side = p.front ? -1F : 1F, into = side * (p.north ? Air.windY : Air.windX); // (blown against it, m/s)
-            p.share = Math.max(0.15F, Math.min(1.2F, 0.62F + 0.14F * into));
+            p.share = Math.max(0.30F, Math.min(1.2F, 0.62F + (into < 0F ? 0.04F : 0.14F) * into)); // (in the lee the air that turns round the house still brings some)
          }
       }
       p.rain = fall * p.share;
@@ -347,7 +347,7 @@ public final class LiquidGlass {
       a[11] = v;
       a[15] = 2F;
       float into = -(ax * d.n[0] + ay * d.n[1] + az * d.n[2]);
-      p.rain = s.rain > 0.01F ? fall * Math.max(0.08F, Math.min(1.5F, 0.60F + 0.5F * Math.max(0F, d.n[1]) + 0.07F * into)) : 0F;
+      p.rain = s.rain > 0.01F ? fall * Math.max(0.25F, Math.min(1.5F, 0.60F + 0.5F * Math.max(0F, d.n[1]) + (into < 0F ? 0.02F : 0.07F) * into)) : 0F;
    }
 
    static void lost(LiquidCars.Car car) {
