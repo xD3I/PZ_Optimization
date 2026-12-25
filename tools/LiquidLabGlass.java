@@ -29,7 +29,7 @@ final class LiquidLabGlass {
       for (int i = 0; i < n; i++) {
          boolean north = i < NORTH.length; int t = i * 5 % LiquidGlassGpu.TILES; tiles[i] = t; int o = t * LiquidGlassGpu.PANE * 4; float[] p = f.pane; float cx = north ? i : 0F, cy = north ? 0F : i - NORTH.length;
          p[o] = 1F; p[o + 1] = 2.4494898F; p[o + 2] = LiquidGlassGpu.TW; p[o + 3] = LiquidGlassGpu.TH / 2.4494898F; p[o + 4] = 0F; p[o + 5] = 1F; p[o + 6] = rain; p[o + 7] = 100 + i * 37; p[o + 8] = 2.44F; p[o + 10] = wet;
-         p[o + 12] = cx; p[o + 13] = cy; p[o + 14] = 0F; p[o + 15] = north ? 0F : 1F; p[o + 16] = p[o + 17] = p[o + 18] = 0F; p[o + 19] = 1F;
+         p[o + 12] = cx; p[o + 13] = cy; p[o + 14] = 0F; p[o + 15] = north ? 0F : 1F; p[o + 16] = p[o + 17] = p[o + 18] = 0F; p[o + 19] = p[o + 20] = 1F;
          // the whole picture: 128 x 256 px, the corner at (64, 192)
          float[] r = {-1F, -6F, 1F, 2F}; System.arraycopy(r, 0, iso, i * 4, 4);
          LiquidGlassGpu.Fresh h = new LiquidGlassGpu.Fresh(); h.tile = t; h.tex = tex(north ? NORTH[i] : WEST[i - NORTH.length]); System.arraycopy(r, 0, h.iso, 0, 4); h.uv[0] = h.uv[1] = 0F; h.uv[2] = h.uv[3] = 1F; f.fresh.add(h); f.step[f.nStep++] = t;
@@ -37,14 +37,14 @@ final class LiquidLabGlass {
       for (int i = 0; i < q.light.length; i++) q.light[i] = 0x9F000000 | (int)(255 * lit) * 0x10101;
       for (int l = 0; l < 2; l++) for (int k = -1; k < 20; k++) { q.light[(k + q.anchorX & 63) | (q.anchorY - 1 & 63) << 6 | l << 12] = 0x9F000000 | (int)(255 * inner) * 0x10101; q.light[(q.anchorX - 1 & 63) | (k + q.anchorY & 63) << 6 | l << 12] = 0x9F000000 | (int)(255 * inner) * 0x10101; }
       q.nEvents = 0; q.live = false; q.filmLive = true;
-      f.dirty = true; BufferedImage strip = new BufferedImage(W * shots.length, H, 1); double t = 0; int[] qr = new int[2]; GL15.glGenQueries(qr); long[] sum = new long[2]; int nq = 0;
+      BufferedImage strip = new BufferedImage(W * shots.length, H, 1); double t = 0; int[] qr = new int[2]; GL15.glGenQueries(qr); long[] sum = new long[2]; int nq = 0;
       Process ff = !video ? null : new ProcessBuilder("ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", W + "x" + H, "-r", "" + fps, "-i", "-", "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", out + ".mp4").redirectError(ProcessBuilder.Redirect.INHERIT).start();
       for (int k = 0; k < frames; k++) {
          q.frame = k; q.time = t; q.dt = 1F / fps; LiquidGpu.sim(q); q.world = null; q.light = null; q.land = false;
          f.dt = 1F / fps; f.nWarm = 0; if (k < 12) { f.nWarm = f.nStep; System.arraycopy(f.step, 0, f.warm, 0, f.nStep); }
-         if (t >= stop && f.pane[tiles[0] * LiquidGlassGpu.PANE * 4 + 6] > 0F) { for (int i : tiles) f.pane[i * LiquidGlassGpu.PANE * 4 + 6] = 0F; f.dirty = true; }
+         if (t >= stop && f.pane[tiles[0] * LiquidGlassGpu.PANE * 4 + 6] > 0F) { for (int i : tiles) f.pane[i * LiquidGlassGpu.PANE * 4 + 6] = 0F; }
          boolean tm = k > 20 && k < 200; if (tm) GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[0]);
-         LiquidGlassGpu.sim(f); if (tm) GL33.glEndQuery(GL33.GL_TIME_ELAPSED); f.fresh.clear(); f.dirty = false;
+         LiquidGlassGpu.sim(f); if (tm) GL33.glEndQuery(GL33.GL_TIME_ELAPSED); f.fresh.clear();
          GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo); GL11.glViewport(0, 0, W, H); GL11.glDepthMask(true); GL11.glColorMask(true, true, true, true); GL11.glClearColor(0.21F * lit, 0.22F * lit, 0.20F * lit, 1F); GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
          GL11.glDisable(GL11.GL_DEPTH_TEST); GL11.glDisable(GL11.GL_ALPHA_TEST); GL11.glEnable(GL11.GL_BLEND); GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA); GL20.glUseProgram(prog); GL13.glActiveTexture(GL13.GL_TEXTURE0);
          GL20.glUniform4f(GL20.glGetUniformLocation(prog, "uMapA"), q.map[0], q.map[1], q.map[2], q.map[3]); GL20.glUniform2f(GL20.glGetUniformLocation(prog, "uVp"), W, H);
@@ -54,7 +54,7 @@ final class LiquidLabGlass {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex(pass == 0 ? "walls_exterior_house_01_0" : pass == 1 ? north ? "walls_exterior_house_01_9" : "walls_exterior_house_01_8" : s)); GL30.glBindVertexArray(VAO == 0 ? VAO = GL30.glGenVertexArrays() : VAO); GL11.glDrawArrays(GL11.GL_TRIANGLE_STRIP, 0, 4);
          }
          if (tm) GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[1]);
-         LiquidGlassGpu.draw(q, tiles, iso, n, true, dev); if (tm) { GL33.glEndQuery(GL33.GL_TIME_ELAPSED); sum[0] += GL33.glGetQueryObjecti64(qr[0], GL15.GL_QUERY_RESULT); sum[1] += GL33.glGetQueryObjecti64(qr[1], GL15.GL_QUERY_RESULT); nq++; }
+         LiquidGlassGpu.draw(q, tiles, iso, n, true, 1F, dev); if (tm) { GL33.glEndQuery(GL33.GL_TIME_ELAPSED); sum[0] += GL33.glGetQueryObjecti64(qr[0], GL15.GL_QUERY_RESULT); sum[1] += GL33.glGetQueryObjecti64(qr[1], GL15.GL_QUERY_RESULT); nq++; }
          t += 1.0 / fps; int e; while ((e = GL11.glGetError()) != 0) { System.out.println("GL error 0x" + Integer.toHexString(e) + " frame " + k); if (k > 4) System.exit(1); }
          boolean shot = next < shots.length && t >= shots[next]; if (!shot && !video) continue;
          ByteBuffer b = BufferUtils.createByteBuffer(W * H * 4); GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo); GL11.glReadPixels(0, 0, W, H, GL12.GL_BGRA, GL11.GL_UNSIGNED_BYTE, b); byte[] row = new byte[W * H * 4]; for (int y = 0; y < H; y++) { b.position((H - 1 - y) * W * 4); b.get(row, y * W * 4, W * 4); }

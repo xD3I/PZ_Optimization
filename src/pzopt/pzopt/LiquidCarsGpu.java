@@ -27,6 +27,7 @@ public final class LiquidCarsGpu {
 
    private static final int SLOTS = LiquidCarsGlsl.SLOTS, VEC = LiquidCarsGlsl.VEC, W = LiquidCarsGlsl.W, H = LiquidCarsGlsl.H;
    static volatile boolean failed;
+   static volatile long frameNo; // counted as the cars' data arrives
    private static int shape, filmA, filmB, carB, carW, blocks, fbo, depth;
    private static final int[] CLEARED = new int[SLOTS];
    private static final float[][] LIT = new float[SLOTS][3], WASH = new float[SLOTS][4];
@@ -51,6 +52,7 @@ public final class LiquidCarsGpu {
       @Override
       public void render() {
          cur = this.f;
+         frameNo++;
          for (int i = 0; i < this.f.n && filmA != 0; i++) {
             LiquidCars.Shot s = this.f.shots[i];
             if (s.slot >= 0) {
@@ -359,6 +361,12 @@ public final class LiquidCarsGpu {
       }
    }
 
+   /** This car's glass has liquidGlass' water on it. */
+   static boolean glassed(BaseVehicle v) {
+      LiquidCars.Frame f = cur;
+      return f != null && LiquidGlass.cars() && LiquidGlassCars.has(f.by.get(v));
+   }
+
    static void lab(LiquidCars.Shot s) {
       shot = s;
    }
@@ -502,9 +510,17 @@ public final class LiquidCarsGpu {
 
    /** The program's data for this car, and the blending; false: nothing to be seen on it. */
    public static boolean look(Shader wet, ModelSlotRenderData slot, VehicleModelInstance vmi, float r, float g, float b) {
-      CarGlass.GlassMap gm = Config.CAR_GLASS && CarGlass.active() ? CarGlass.glassMap(vmi) : null;
+      boolean glass = LiquidGlass.cars(), own = Config.CAR_GLASS && CarGlass.active();
+      CarGlass.GlassMap gm = own || glass ? CarGlass.glassMap(vmi) : null;
+      windowsOnly = gm != null && !own;
+      if (glass && gm != null && shot.car.glass == null && vmi.model != null) {
+         matrix(shot, vmi);
+         shot.car.glass = LiquidGlassCars.of(vmi, vmi.model.mesh, shot.car.v.getScriptName(), M);
+      }
       return look(wet.getID(), vmi, slot.effectLights, gm == null ? 0 : gm.tex, slot.alpha, r, g, b);
    }
+
+   private static boolean windowsOnly; // the window map is there for liquidGlass alone: without its water the body's drops go over the windows as before
 
    static boolean look(int wet, VehicleModelInstance vmi, ModelInstance.EffectLight[] lights, int windows, float alpha, float r, float g, float b) {
       LiquidCars.Shot s = shot;
@@ -520,7 +536,9 @@ public final class LiquidCarsGpu {
       meshMatrix();
       one(s);
       LiquidGpu.i1("uMode", Config.DEV_LIQUID_VIEW == 9 && shaped(s) ? 3 : film ? 2 : 0);
-      LiquidGpu.u4("uWet", s.soak, s.rain, (float)(f.time % 1000.0), windows != 0 ? 1F : 0F);
+      LiquidGpu.u4("uWet", s.soak, s.rain, (float)(f.time % 1000.0), windows == 0 ? 0F : windowsOnly ? 2F : 1F);
+      LiquidGlassCars.uniforms(s, vmi, windows != 0);
+      s.car.drawn = frameNo;
       LiquidGpu.u4("uRun", s.back, s.run, 0F, 5F);
       LiquidGpu.u4("uLit", r, g, b, alpha);
       LiquidGpu.sky(f.sun, f.sky);
@@ -581,6 +599,7 @@ public final class LiquidCarsGpu {
          GL13.glActiveTexture(GL13.GL_TEXTURE10);
          GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0);
       }
+      LiquidGlassGpu.textures(false);
       GL13.glActiveTexture(GL13.GL_TEXTURE12);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE0);

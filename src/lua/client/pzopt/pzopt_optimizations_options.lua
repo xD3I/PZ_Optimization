@@ -3314,6 +3314,12 @@ local ENHANCEMENT_SECTIONS = {
               why = {
                   gpu = "The drops and their crowns are drawn once a frame, and wet surfaces are stepped with full.",
               } },
+            { key = "liquidGlass", label = "Rain on windows",
+              tip = "Drops of the rain sit on window panes and glass doors, run down them and drip off the sill; with Wet and bloody vehicles also on a vehicle's windows, where the wind of a fast drive pushes them back and up the windscreen. Panes out of the wind get less, panes under a roof none; after the rain they dry within about a minute. Works while Liquid rain is on Drops, splashes and runoff. Not in split screen. Windows and Linux, OpenGL 4.3.",
+              why = {
+                  gpu = "The water on each pane in the picture, 60 steps a second, only while it rains or a pane is wet.",
+                  vram = "72 panes of 128 x 256: about 28 MB, made with the first wet pane.",
+              } },
             { key = "liquidRainDrops", label = "Liquid rain: drops at most",
               choices = { "3000", "6000", "9000", "18000" }, note = { ["9000"] = "default" },
               tip = "The drops in the air in the heaviest rain." },
@@ -4652,6 +4658,7 @@ local EFFECTS = {
     liquidGround = { gpu = 1, vram = 1 },
     liquidWaters = { gpu = 1, vram = 1 },
     liquidStreams = { gpu = 1 },
+    liquidGlass = { gpu = 1, vram = 1 },
     liquidSolver = {},
     liquidFilm = {},
     liquidSurface = {},

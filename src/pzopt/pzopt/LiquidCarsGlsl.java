@@ -236,7 +236,7 @@ final class LiquidCarsGlsl {
       uniform vec4 uLp[5], uLc[5];
       layout(location = 0, index = 0) out vec4 oC;
       layout(location = 0, index = 1) out vec4 oT;
-      """ + LiquidDrawGlsl.SHADE + """
+      """ + LiquidDrawGlsl.SHADE + LiquidGlassGlsl.CAR + """
       float h1(vec2 p) { return bh(ivec2(floor(p))); }
       vec4 filmAt(ivec2 t, ivec4 r, int la) { return texelFetch(carFilm, ivec3(clamp(t, r.xy, r.xy + r.zw - 1), la), 0); }
       bool held(ivec2 t, int la) { t = clamp(t, ivec2(0), ivec2(CAR_W - 1, CAR_H - 1)); return CB[CB_OCC + blockOf(la, t)] != 0u; }
@@ -269,7 +269,8 @@ final class LiquidCarsGlsl {
          vec3 lit = uLit.rgb; for (int i = 0; i < 5; i++) if (uLp[i].w > 0.0) lit += uLc[i].rgb * clamp(1.0 - distance(g, uLp[i].xyz) / uLp[i].w, 0.0, 1.0) * 0.6; lit = min(lit, vec3(1.0));
          float sky = uSh[7].w; vec3 col = vec3(0.0), keep = vec3(1.0);
          if (uWet.x > 0.01) {
-            float win = uWet.w > 0.5 ? step(0.5 / 255.0, texture(carWindows, texCoords).r) : 0.0, wet = uWet.x * (1.0 - win);
+            float cls = uWet.w > 0.5 ? texture(carWindows, texCoords).r * 255.0 : 0.0, win = uWet.w > 1.5 && uGlI.x < 0.5 ? 0.0 : step(0.5, cls), wet = uWet.x * (1.0 - win);
+            if (win > 0.5) { vec3 q = normalize(cross(dFdx(g), dFdy(g))); q *= sign(dot(q, n) + 1e-6); glassOn(cls, q, n, g, lit, sky, col, keep); }
             if (wet > 0.01) {
                float px = length(fwidth(g)); vec3 fn = normalize(cross(dFdx(g), dFdy(g))); fn *= sign(dot(fn, n) + 1e-6);  // the face itself: the smoothed normals of a roof can lean like a side's
                bool up = fn.y > 0.55, side = abs(fn.x) > abs(fn.z); vec2 p = up ? vec2(g.x, -g.z) : side ? vec2(g.z, -g.y) : vec2(g.x, -g.y); p += 3.7;

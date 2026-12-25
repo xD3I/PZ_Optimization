@@ -1858,6 +1858,7 @@ public final class TextureDraw {
       }
 
       Create(texd, tex, x0, y0, x1, y1, x2, y2, x3, y3, col0, col0, col0, col0, u0, v0, u1, v1, u2, v2, u3, v3, texdModifier);
+      if (pzopt.LiquidGlass.capturing && !pzopt.DrawRecorder.onRecordingThread()) pzopt.LiquidGlass.caught(texd); // pzopt: liquidGlass, a window's quad
       pzoptTakeDepth(texd); // pzopt: tileRecordParallel, a recording thread's depth comes from its own scratch
       pzopt.TileBatch.stamp(texd); // pzopt: tileVertexDepth, a tile drawn under the merged tile-depth start carries its depth pair
       return texd;

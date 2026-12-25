@@ -2457,6 +2457,7 @@ public final class Config {
    public static final boolean DEV_LIQUID_PASSES = bool("devLiquidPasses", false); // dev: a GPU section (gpuSections=true) for each pass of the liquid, named by the pass before it
    public static volatile int LIQUID_AMOUNT_PCT, LIQUID_DISTANCE_PCT, LIQUID_WIND_PCT, LIQUID_SPACING_MM, LIQUID_DRY_S, LIQUID_WASH_PCT, LIQUID_SURFACE_SCALE;
    public static volatile int LIQUID_RAIN; // liquidRain=off|drops|splash|full: rain that falls in the world (pzopt.LiquidRainGlsl), crowns where it lands, runoff from the roofs
+   public static volatile boolean LIQUID_GLASS; // liquidGlass: with liquidRain=full the rain runs down windows and glass doors, with liquidCars down a vehicle's windows (pzopt.LiquidGlass)
    public static volatile boolean LIQUID_STREAMS; // liquidStreams: with liquidGround, streets fall to their kerbs and to the south, the water and the blood on them run to the drains (pzopt.LiquidStreets)
    public static volatile boolean LIQUID_GROUND; // liquidGround: puddles are a shallow-water simulation (pzopt.LiquidGroundGlsl)
    public static volatile boolean LIQUID_WATERS; // liquidWaters: rivers, ponds and pools in the same simulation, drawn by the game's water pass (pzopt.LiquidWaters)
@@ -3407,6 +3408,7 @@ public final class Config {
       LIQUID_GROUND = bool("liquidGround", false);
       LIQUID_WATERS = bool("liquidWaters", false);
       LIQUID_STREAMS = bool("liquidStreams", true);
+      LIQUID_GLASS = bool("liquidGlass", true);
       LIQUID_RAIN_DROPS = Math.max(200, Math.min(60000, integer("liquidRainDrops", 9000)));
       LIQUID_RAIN_CROWN = Math.max(2, Math.min(12, integer("liquidRainCrown", 5)));
       DEV_LIQUID_VIEW = integer("devLiquidView", 0);

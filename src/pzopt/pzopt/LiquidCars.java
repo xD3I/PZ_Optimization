@@ -31,6 +31,9 @@ public final class LiquidCars {
       int slot = -1, gen;            // its film's layer; counts who had it
       volatile int shaped = -1;      // render thread: the gen its body's shape was baked for
       Object mesh;                   // render thread: the mesh that shape was baked from
+      volatile LiquidGlassCars.Info glass; // liquidGlass: its windows, once they are known
+      volatile long drawn = -100;    // LiquidCarsGpu.frameNo when its water was last drawn
+      final LiquidGlass.Pane[] panes = new LiquidGlass.Pane[4];
       float soak, back, run;         // how wet by the rain (0..1), the water's way on it (m)
       double bloodUntil = -1.0;      // its film moves or may take blood till then
       boolean bloody;                // blood may be on it
@@ -54,6 +57,8 @@ public final class LiquidCars {
       boolean bloody, steps;
       double wx, wy;                 // its origin in the world
       float soak, rain, back, run;
+      LiquidGlassCars.Info info;     // liquidGlass: its windows and their tiles
+      final int[] glass = {-1, -1, -1, -1};
       final float[] m = new float[LiquidCarsGlsl.VEC * 4];
    }
 
@@ -295,6 +300,7 @@ public final class LiquidCars {
 
    /** Its film goes to another car: what was on it is the game's blood again. */
    private static void lose(Car car) {
+      LiquidGlass.lost(car);
       if (car.slot >= 0) {
          SLOT[car.slot] = null;
          car.slot = -1;
@@ -333,6 +339,8 @@ public final class LiquidCars {
    private static void shot(Shot s, Car car, float rain) {
       BaseVehicle v = car.v;
       s.car = car;
+      s.info = null;
+      java.util.Arrays.fill(s.glass, -1);
       s.slot = car.slot;
       s.gen = car.gen;
       s.bloody = car.bloody;

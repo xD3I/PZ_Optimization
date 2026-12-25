@@ -20,19 +20,23 @@ final class LiquidGlassGpu {
    /** A pane that gets a tile this frame: where its glass is comes from its picture. */
    static final class Fresh {
       int tile, tex;
+      zombie.core.textures.Texture of; // its texture (the lab: tex)
+      byte[] mask;                     // or, a car's: the glass itself
       final float[] iso = new float[4], uv = new float[4];
    }
 
    static final class Frame {
       final float[] pane = new float[TILES * PANE * 4];
-      boolean dirty;                     // pane has changed
       final java.util.ArrayList<Fresh> fresh = new java.util.ArrayList<>();
       final int[] step = new int[TILES]; // the tiles to step
       int nStep;
       float dt;                          // seconds
       final int[] warm = new int[TILES]; // those that came just now: a few steps more
       int nWarm;
-      float dry = 0.03F;
+      float dry = 0.05F, fade = 1F;
+      final int[] tiles = new int[TILES]; // those to draw, with each picture's rectangle: filled while the windows draw
+      final float[] iso = new float[TILES * 4];
+      int n;
    }
 
    static int map, heads;
@@ -84,12 +88,13 @@ final class LiquidGlassGpu {
       if (failed || !init()) {
          return;
       }
-      if (f.dirty) {
-         PF.clear();
-         PF.put(f.pane).flip();
-         GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, bP);
-         GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, PF, GL15.GL_STREAM_DRAW);
+      if (f.nStep == 0 && f.fresh.isEmpty()) {
+         return;
       }
+      PF.clear();
+      PF.put(f.pane).flip();
+      GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, bP);
+      GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, PF, GL15.GL_STREAM_DRAW);
       LiquidGpu.bind(8, bP);
       LiquidGpu.bind(9, bM);
       images();
@@ -97,7 +102,8 @@ final class LiquidGlassGpu {
          LiquidGpu.use(LiquidGpu.compute("glassMask", LiquidGlassGlsl.MASK));
          GL13.glActiveTexture(GL13.GL_TEXTURE0);
          for (Fresh n : f.fresh) {
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, n.tex);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, n.mask != null ? mask(n.mask) : n.of != null ? n.of.getID() : n.tex);
+            LiquidGpu.i1("uCar", n.mask != null ? 1 : 0);
             LiquidGpu.i1("uTile", n.tile);
             LiquidGpu.u4("uIso", n.iso[0], n.iso[1], n.iso[2], n.iso[3]);
             LiquidGpu.u4("uTex", n.uv[0], n.uv[1], n.uv[2], n.uv[3]);
@@ -127,7 +133,7 @@ final class LiquidGlassGpu {
       }
       if (f.nWarm > 0 && f.dt > 0F) {
          list(f.warm, f.nWarm);
-         for (int i = 0; i < 8; i++) {
+         for (int i = 0; i < Math.max(1, Math.min(8, 40 / f.nWarm)); i++) {
             step(f, f.nWarm, h, true);
          }
       }
@@ -138,6 +144,21 @@ final class LiquidGlassGpu {
          LiquidGpu.bind(i, 0);
       }
       GL20.glUseProgram(0);
+   }
+
+   private static int maskTex;
+
+   private static int mask(byte[] m) {
+      if (maskTex == 0) {
+         maskTex = LiquidGpu.tex2(GL30.GL_R8, TW, TH);
+      }
+      java.nio.ByteBuffer b = org.lwjgl.BufferUtils.createByteBuffer(m.length);
+      b.put(m).flip();
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, maskTex);
+      GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+      GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, TW, TH, GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, b);
+      GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+      return maskTex;
    }
 
    private static void step(Frame f, int n, float h, boolean warm) {
@@ -154,7 +175,7 @@ final class LiquidGlassGpu {
    }
 
    /** The water on the panes of houses, within LiquidGpu.state's blending: the tiles in list with each picture's rectangle. */
-   static void draw(LiquidGpu.Params q, int[] tiles, float[] iso, int n, boolean drips, int dev) {
+   static void draw(LiquidGpu.Params q, int[] tiles, float[] iso, int n, boolean drips, float fade, int dev) {
       if (failed || map == 0 || n == 0) {
          return;
       }
@@ -166,7 +187,7 @@ final class LiquidGlassGpu {
       LiquidGpu.use(LiquidGpu.draw("glass", LiquidGlassGlsl.DRAW_V, LiquidGlassGlsl.DRAW_F));
       LiquidGpu.view(q);
       GL20.glUniform4fv(LiquidGpu.loc("uIso"), iso);
-      LiquidGpu.u4("uGl", 1F, 1F, dev, 0F);
+      LiquidGpu.u4("uGl", 1F, fade, dev, 0F);
       textures(true);
       GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, n);
       textures(false);

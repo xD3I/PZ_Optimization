@@ -1721,6 +1721,9 @@ final class LiquidGpu {
             compute("deposit", LiquidFilmGlsl.DEPOSIT);
             compute("list", LiquidFilmGlsl.LIST);
             LiquidCarsGpu.warm();
+            if (Config.LIQUID_GLASS && Config.LIQUID_RAIN >= 3) {
+               LiquidGlassGpu.warm();
+            }
             LiquidPlantsGpu.warm();
             compute("film", LiquidFilmGlsl.STEP);
             compute("filmcopy", LiquidFilmGlsl.COPY);

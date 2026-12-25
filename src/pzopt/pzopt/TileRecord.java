@@ -245,7 +245,7 @@ public final class TileRecord {
       if (Config.DEV_TILE_RECORD_DEFER_ALL) {
          return 0;
       }
-      if (Config.MIRRORS && Mirrors.capturable(o)) {
+      if (Config.MIRRORS && Mirrors.capturable(o) || LiquidGlass.capturable(o)) {
          return 12; // mirrors capture a window / mirror / reflective prop's quad as it draws (game-thread state)
       }
       if (o.square != null && !o.square.pzoptWaterReady()) {

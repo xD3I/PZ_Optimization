@@ -1511,6 +1511,8 @@ public final class Liquid {
       float jx, jy, jd, bx0, by0, bx1, by1, bz1;
       boolean reset, tops, holes, fits;
       String tag = "";
+      LiquidGlassGpu.Frame glass;
+      final Step glassSim = new Step(this, 7), glassDraw = new Step(this, 8);
 
       Frame() {
          this.q = new LiquidGpu.Params();
@@ -1883,7 +1885,7 @@ public final class Liquid {
       }
       LiquidBody.update(c, rainNow());
       LiquidCars.frame(c, rainNow());
-      boolean drips = rainOn() && LiquidCars.drips(), bleeds = LiquidBleeding.busy(c);
+      boolean drips = rainOn() && (LiquidGlass.frame(c, rainNow(), glassDt()) | LiquidCars.drips()), bleeds = LiquidBleeding.busy(c);
       float ran = keep == null || lastNs == 0L || zombie.GameTime.isGamePaused() ? 0F : Math.min(0.1F, (System.nanoTime() - lastNs) * 1e-9F) * Math.min(4F, Math.max(0F, zombie.GameTime.getInstance().getTrueMultiplier()));
       synchronized (source) {
          keepFrame(ran);
@@ -2029,6 +2031,10 @@ public final class Liquid {
          framesLive++;
          cur = first = f;
          SpriteRenderer.instance.drawGeneric(f.sim);
+         f.glass = LiquidGlass.queue(rainNow(), dt, anchorX, anchorY);
+         if (f.glass != null) {
+            SpriteRenderer.instance.drawGeneric(f.glassSim);
+         }
       }
       gameNs += System.nanoTime() - t0;
       gameFrames++;
@@ -2085,6 +2091,17 @@ public final class Liquid {
       }
    }
 
+   private static float glassDt() {
+      return lastNs == 0L || zombie.GameTime.isGamePaused() ? 0F : Math.min(0.1F, (System.nanoTime() - lastNs) * 1e-9F) * Math.min(4F, Math.max(0F, zombie.GameTime.getInstance().getTrueMultiplier()));
+   }
+
+   /** After the windows of every level: the rain on them (liquidGlass). */
+   public static void queueGlass(int playerIndex) {
+      if (playerIndex == 0 && cur != null && cur.glass != null && cur.glass.n > 0) {
+         SpriteRenderer.instance.drawGeneric(cur.glassDraw);
+      }
+   }
+
    /** After the characters and the walls. */
    public static void queueParticles(int playerIndex) {
       if (cur == null) {
@@ -2103,7 +2120,7 @@ public final class Liquid {
 
    public static String stats() {
       return String.format(Locale.ROOT, "liquid: %d wounds, %d bleeds, %d particles emitted, %d splats held, %d frames, game thread %.1f us a frame, %d solver steps%s", wounds, bleeds, source.emittedTotal,
-         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (LiquidTracks.marks == 0 ? "" : "\nliquid: tracks: " + LiquidTracks.stats()) + (Config.LIQUID_CARS ? "\nliquid: " + LiquidCars.describe() : "") + (Config.LIQUID_BLEEDING ? "\nliquid: " + LiquidBleeding.describe() : "") + (Config.LIQUID_WATERS ? "\nliquid: " + LiquidWaters.describe() : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
+         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (LiquidTracks.marks == 0 ? "" : "\nliquid: tracks: " + LiquidTracks.stats()) + (Config.LIQUID_GLASS ? "\nliquid: " + LiquidGlass.stats() : "") + (Config.LIQUID_CARS ? "\nliquid: " + LiquidCars.describe() : "") + (Config.LIQUID_BLEEDING ? "\nliquid: " + LiquidBleeding.describe() : "") + (Config.LIQUID_WATERS ? "\nliquid: " + LiquidWaters.describe() : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
    }
 
    // ------------------------------------------------------------------------------------------------- the render thread
@@ -2151,6 +2168,10 @@ public final class Liquid {
                }
                LiquidGpu.endPasses();
                GpuSections.markNow("liquidSim" + f.tag, true);
+            } else if (what == 7) {
+               GpuSections.markNow("glassSim" + f.tag, false);
+               LiquidGlassGpu.sim(f.glass);
+               GpuSections.markNow("glassSim" + f.tag, true);
             } else {
                // (no glGet a frame on the render thread: NVIDIA's threaded driver syncs on it)
                long key = ((long)Core.getInstance().getOffscreenWidth(0) << 32 | Core.getInstance().getOffscreenHeight(0)) * 31L + Float.floatToIntBits(RenderScale.scaleX()) * 7L
@@ -2190,6 +2211,10 @@ public final class Liquid {
                   LiquidGpu.drawFilm(q, 0, true);
                   LiquidGpu.endPasses();
                   GpuSections.markNow("liquidDoors" + f.tag, true);
+               } else if (what == 8) {
+                  GpuSections.markNow("glassDraw" + f.tag, false);
+                  LiquidGlassGpu.draw(q, f.glass.tiles, f.glass.iso, f.glass.n, Config.LIQUID_RAIN >= 2, f.glass.fade, Config.DEV_LIQUID_VIEW == 12 ? 1 : 0);
+                  GpuSections.markNow("glassDraw" + f.tag, true);
                } else if (what == 4) {
                   GpuSections.markNow("liquidGround" + f.tag, false);
                   LiquidGpu.drawGround(q);

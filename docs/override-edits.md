@@ -11672,6 +11672,21 @@ Off by default, live; with `liquidBlood` or `liquidRain`. `pzopt.LiquidCars` (ga
 - `BaseVehicle.hitCharacter`: a liquid wound at whoever is hit, towards the car (`LiquidCars.rammed`).
 - `tests/pzopt/LiquidCarsTest` (the maps), `LiquidLinkTest` (the programs, NVIDIA and Mesa). Dev view `devLiquidView=9`: the maps and how far they miss the body.
 
+### Rain on glass (2026-12-25): `liquidGlass`
+
+On by default, acting only with `liquidRain=full` (houses) and with `liquidCars` too (vehicles); live. `pzopt.LiquidGlass` (game thread), `LiquidGlassGpu` (render thread), `LiquidGlassGlsl` (shaders),
+`LiquidGlassCars` (a vehicle's panes).
+- Every pane in view has a tile of 128 x 256 texels in one texture (72 tiles): the height of the water that sits on it, the wet way behind a run, where there is glass; a second one holds the
+  running drops, up to 32 a pane, moved by a compute pass 60 times a second. A drop runs once it is bigger than what its place can hold, is slowed by dirt, follows wet ways, takes up what it
+  meets, leaves a wet line and beads, crosses a glazing bar, gathers at the sill and falls. Nothing is scrolled or repeated.
+- `FBORenderCell.renderTranslucent(IsoObject)`: `LiquidGlass.begin` / `end` round a window's or a closed glass door's own drawing, `TextureDraw.Create` hands it the quads (as for `mirrors`). The glass is the
+  sprite's see-through texels. No tile for an open, smashed or removed window, one barricaded or curtained on the camera's side. `TileRecord` leaves these objects to the game thread.
+- `FBORenderCell`, after the last level: `Liquid.queueGlass`, one instanced draw of all panes, tested against the depth buffer at the plane of the wall.
+- How much rain: the pane's outer square (`isOutside`, no `haveRoof`, no floor above it) and the wind of `pzopt.Air` against it (10 % in the lee, 34 % in still air). Snow: none.
+- Vehicles: four panes (windscreen, rear, each side) in the chassis frame from `CarGlass`' window triangles and glass map, which are now also made without `carGlass`; pulled by the car's weight, its
+  acceleration and the air along the pane. Drawn by the wet body's own program (`LiquidCarsGlsl.BODY_F`), so no game program changed; `carGlass` leaves its procedural drops out on such a car.
+- `tests/pzopt/LiquidLinkTest`; offline `liquid-lab.sh <out> scene=glass|car hard=0..1`; dev view `devLiquidView=12` (height, wet way, glass).
+
 ### Wounds and corpses that bleed (2026-12-24): `liquidBleeding`
 
 Off by default, live; with `liquidBlood`. `pzopt.LiquidBleeding` (game thread), `pzopt.LiquidSeep` (how much, and the way onto the film). Reads health and wounds, writes neither.
