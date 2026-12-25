@@ -13,7 +13,7 @@ description: Add a new overridden game class or change an existing one in src/ov
    and keep the override diff to hooks and a `Config` flag defaulting to the safe value.
 4. Describe the edit in words in `docs/override-edits.md` (class, method, what changed, why,
    which Config key). No code, no diff, no quoted game lines.
-5. `scripts/build.sh && scripts/test.sh`, then the `build-install` skill, then a run via
+5. `harness/queue.sh submit build --label <name> --wait ...` (build + tests on a laptop; `run-queue` skill, section 3), then the `build-install` skill, then a run via
    `bench-run` (parity gate if the change touches recalc/streaming).
 6. Confirm `git status` shows nothing under `decompiled/` or `src/overrides/`.
 

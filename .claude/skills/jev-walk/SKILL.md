@@ -36,7 +36,7 @@ harness/queue.sh submit run --install opt --name <session> --intent "..." --prog
   --prop devMirrorsLog=true --prop devMirrorsRectsEvery=24 --prop devCapture=0,125,6,100,crop=1660:530:1800:1100,ram
 ```
 
-(`--install opt` ships this checkout's build: build first with `PZOPT_DLSS=0 scripts/build.sh`, never piped.)
+(`--install opt` ships this checkout's build: build first with `harness/queue.sh submit build --tests none --wait ...`, `stale=no`.)
 
 | flag | effect |
 |---|---|

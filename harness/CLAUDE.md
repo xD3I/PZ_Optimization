@@ -486,7 +486,8 @@ first, the desktop only when no laptop is connected or it would be done 10 min e
   bindless textures outside the desktop). Exit 1 = build failed, 3 = tests failed.
 - `cancel` ends the remote build; a lost connection ends it too and the job runs once more.
 - New machine: the JDK in `~/.local/share/pzopt-jdk/current`, then `builder=true` and `build_secs=` in `machines.conf`.
-- A worker started from a checkout older than this does not know the kind: `submit build` refuses such a machine (`queue.sh start` from master after its worker ended).
+- A worker started from a checkout older than this does not know the kind: `submit build` refuses such a machine. `harness/queue.sh restart <m>` in the main
+  checkout (master up to date) swaps it between two jobs; `stop`, even without `--now`, cuts the laptops' ssh and with it their running jobs.
 - A queue in another `PZQ_DIR` has its own systemd unit names, so its `stop` cannot end the real workers.
 
 **Constant connection + notifications**: `pzq-monitor` keeps an ssh master per remote machine

@@ -1,14 +1,16 @@
 ---
 name: build-install
-description: Compile the class overrides and install or remove them in the Project Zomboid game directory, then run the parity gate or unit tests. Use after any change under src/ or when switching between stock and optimized for a run.
+description: Compile the class overrides and run the unit tests (as a queue job on the Mac or the flip), install or remove them in the Project Zomboid game directory, run the parity gate. Use after any change under src/ or when switching between stock and optimized for a run.
 ---
 
 # Build and install
 
 ```bash
+# the normal way: build + tests on the Mac or the flip, whichever is done first; the classes land in this checkout's build/classes
+harness/queue.sh submit build --label <name> --intent "..." --progress "..." --wait     # --tests none | "<Test> ..." ; ~5 min, ~1.5 min without tests
+# by hand, only when no game run is going on the desktop (46 s and 105 s):
 scripts/build.sh                    # javac --release <game JRE> -> build/classes/
 scripts/test.sh                     # JVM-only tests in tests/, several at once (--jobs N); names = only those
-harness/queue.sh submit build --label <name> --intent "..." --progress "..." --wait   # both, on the Mac or the flip, whichever is free first
 pgrep -fa '[P]rojectZomboid64'; pgrep -fa '[h]arness/run.sh'   # nobody mid-run (peers included)
 scripts/pzopt.sh reinstall          # uninstall exactly what was written, then install
 scripts/pzopt.sh status
@@ -17,8 +19,12 @@ Parity gate (recalc output must equal stock byte for byte):
 ```bash
 scripts/accept.sh --prop workers=4      # build + install + harness/parity-gate.sh
 ```
-- Prefer `submit build` when other sessions are running: the desktop's queue stays free for runs, and the classes land in this checkout's
-  `build/classes` as after a local build (`run-queue` skill). Release builds (`release.sh`) stay on the desktop.
+- `submit build` in detail (what the result means, `stale=`, checks a laptop cannot do): `run-queue` skill, section 3. The class files are the same as
+  from a local build. Release builds (`release.sh`) and `accept.sh` stay on the desktop.
+- In the queue nothing is installed by hand: `submit run --install opt` installs `build/classes` for its run, after the build job is done.
+- A new test: one `*Test` class with a `main` under `tests/`; it must pass on the desktop, the flip and the Mac. No fixed paths in `/tmp` (tests run beside
+  each other, each has its own temp folder); a test that compares times carries a line `// test.sh: alone (<why>)`; a check a machine cannot do
+  prints a line with `skipped`, which the build job lists.
 - Announce a reinstall to peer sessions; a reinstall seconds before their launch changes what
   their run measures.
 - Stock measurement = `scripts/pzopt.sh uninstall`; put the classes back afterwards.

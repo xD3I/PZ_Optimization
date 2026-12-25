@@ -34,6 +34,7 @@
 #   harness/queue.sh status|wait|result|log [-f]|cancel <id|label>
 #   harness/queue.sh start [machine...] | stop [--now] | worker --machine <m> | monitor
 #   harness/queue.sh pause <machine> [reason] | resume <machine>   hold one machine's worker (no job, no idle reinstall)
+#   harness/queue.sh restart <machine>...   its worker on this checkout's code, after the current job (run it in the main checkout)
 #
 # Session affinity: the session id is $PZQ_SESSION, else $CLAUDE_CODE_SESSION_ID (every Claude Code tool
 # shell has it), else user+parent pid. The first submit (or `bind`) records sessions/<sid>/machine and every
@@ -331,6 +332,29 @@ stop_cmd() {
 
 # --- submit ------------------------------------------------------------------------------------------
 
+restart_cmd() { # <machine>...: its worker again, on this checkout's code; between two jobs, nothing is interrupted (stop would cut the laptops' ssh)
+  local m pid paused i quiet
+  (( $# )) || die "restart <machine>..."
+  for m in "$@"; do is_machine "$m" || die "unknown machine $m"; done
+  for m in "$@"; do
+    if worker_alive "$m"; then
+      pid=$(cat "$Q/worker-$m.pid"); paused=1
+      [[ -f "$Q/pause-$m" ]] || { paused=0; echo "$(ts) the worker restarts after its current job" > "$Q/pause-$m"; }
+      quiet=0   # a paused worker between jobs does nothing but `sleep 10`; twice in a row, 2 s apart
+      for ((i = 0; i < 1200 && quiet < 2; i++)); do
+        kill -0 "$pid" 2>/dev/null || break
+        if [[ "$(ps -o args= --ppid "$pid")" == "sleep 10" ]]; then quiet=$((quiet + 1)); else quiet=0; (( i == 1 )) && say "$m: waiting for its current job"; fi
+        sleep 2
+      done
+      if (( quiet < 2 )) && kill -0 "$pid" 2>/dev/null; then (( paused )) || rm -f "$Q/pause-$m"; die "$m: still busy after 40 min, left as it was"; fi
+      kill -TERM "$pid" 2>/dev/null
+      for ((i = 0; i < 40; i++)); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+      start_worker "$m"
+      (( paused )) || rm -f "$Q/pause-$m"
+    else start_worker "$m"; fi
+  done
+}
+
 sanitize() { printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_'; }
 
 submit() {
@@ -379,7 +403,7 @@ submit() {
     [[ -z "$machine" ]] || on="$machine"
     if [[ "$on" == auto ]]; then machine=$(build_pick)
     else machine="$on"; [[ "$on" == desktop || "$(mcfg "$on" builder)" == true ]] || die "--on $on: auto, desktop or a machine with builder=true ($MACHINES_CONF)"; fi
-    build_ready "$machine" || die "the worker of $machine was started from an older checkout and does not know build jobs; 'queue.sh stop', then 'queue.sh start' from an up-to-date master (running jobs finish first)"
+    build_ready "$machine" || die "the worker of $machine was started from an older checkout and does not know build jobs; run 'harness/queue.sh restart $machine' in the main checkout, on an up-to-date master (waits for the current job)"
   elif [[ "$kind" != run ]]; then
     [[ -z "$machine" || "$machine" == desktop ]] || die "$kind jobs run on the desktop only (stock server, Steam upload, recordings and NVENC, local commands)"
     machine=desktop
@@ -1214,6 +1238,7 @@ case "${1:-}" in
   log) [[ -n "${2:-}" ]] || die "log <id|label> [-f]"; d=$(find_job "$2"); if [[ "${3:-}" == -f ]]; then tail -f "$d/output.log"; else cat "$d/output.log"; fi ;;
   cancel) [[ -n "${2:-}" ]] || die "cancel <id|label>"; cancel "$2" ;;
   start) shift; start_cmd "$@" ;;
+  restart) shift; restart_cmd "$@" ;;
   stop) stop_cmd "${2:-}" ;;
   pause) [[ -n "${2:-}" ]] && is_machine "$2" || die "pause <machine> [reason]"
     echo "$(date '+%F %T') ${3:-paused by $USER}" > "$Q/pause-$2"; echo "$2 paused: its worker starts no job until 'harness/queue.sh resume $2' (a running job finishes)" ;;

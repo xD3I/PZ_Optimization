@@ -7,6 +7,8 @@ description: Launch a hands-off Project Zomboid measurement run (bench, drive, p
 
 ## 0. Use the queue (preferred, 2026-09-21; the `run-queue` skill has the full workflow)
 
+Your change has to be built first: `harness/queue.sh submit build --label <name> --wait ...` (on a laptop; `run-queue` skill, section 3), then
+`submit run --install opt`. Every submit also needs `--intent`, `--progress` (`--name` once per session), a run `--resource`; left out below.
 ```bash
 harness/queue.sh submit run --wait -- --label <name> --mode bench --flag zoom=max --prop instrument=true --no-dashboard
 harness/queue.sh submit run -- --label <name> --preset storm --prop instrument=true --no-dashboard   # then: harness/queue.sh wait <name>
@@ -23,12 +25,16 @@ out, run there through the machine's conf entry (`harness/queue/machines.conf`) 
 `harness/runs/<machine>-<label>-*`. A disconnected laptop's jobs wait and the session is told the moment
 the monitor sees the drop.
 The worker does the preflight below itself (waits while a game / run.sh outside the queue / a locked
-desktop holds the machine), runs jobs one at a time in submit order and writes
+desktop holds the machine), runs jobs one at a time in the order Jev picks and writes
 `~/.local/state/pzopt-queue/jobs/<id>-<label>/result.txt` (run dir, validity lines, analyze.py output, and
 Jev's `verdict=` line from `judge.py`: without `--goal` it judges the run as a stand-alone measurement, with
 `--goal`/`--against` it judges the uplift; `--parity-against` adds `parity-judge.py`'s `parity=` line).
 `--wait` prints it and exits with the job's status; otherwise `Monitor` the job's `status` file. Still
-announce to the user that a run is queued. Steps 1-3 below are for a run outside the queue only.
+announce to the user that a run is queued. Steps 1-3 below are for a run outside the queue only; their run.sh arguments go after `--` of a submit.
+
+**Every run is uncapped** (maintainer, 2026-11-28), also where an example below still shows a cap: on the desktop
+`--prop uncappedFps=true --prop vrr=off --option vsync=false --no-mangohud`; the console then says `frame cap: game uncapped`. Stock runs take
+`--option frameRate=244 --option uncappedFPS=false` (the game turns its own saved uncapped option into a 60 fps lock).
 
 ## 1. Preflight (every time, when not using the queue)
 

@@ -1,6 +1,6 @@
 ---
 name: run-queue
-description: Schedule any game run (bench, drive, preset, verify, multiplayer, Workshop upload, showcase recording) or media encode / stitch through harness/queue.sh on the desktop or one of the laptops (flip, dell, mac) and read its result file. Use whenever a run has to happen - instead of launching run.sh, mp/run.sh, ui-drive.py or an ssh wrapper by hand - and for every ffmpeg / encode-av1-hdr.sh / stitch-*.sh job (they must never overlap a run); also when asked what the queue, a machine or a session is doing.
+description: Schedule any game run (bench, drive, preset, verify, multiplayer, Workshop upload, showcase recording), any build + unit tests (submit build, on the Mac or the flip) or media encode / stitch through harness/queue.sh on the desktop or one of the laptops (flip, dell, mac) and read its result file. Use whenever a run or a build has to happen - instead of launching run.sh, build.sh, test.sh, mp/run.sh, ui-drive.py or an ssh wrapper by hand - and for every ffmpeg / encode-av1-hdr.sh / stitch-*.sh job (they must never overlap a run); also when asked what the queue, a machine or a session is doing.
 ---
 
 # The run queue
@@ -10,7 +10,16 @@ machine is free; the result lands in a file; you get an event when it ends or wh
 disconnects. Never launch `harness/run.sh`, `harness/mp/run.sh`, `harness/showcase-record.sh`,
 an ssh wrapper, or an encode (`ffmpeg`, `harness/encode-av1-hdr.sh`,
 `harness/stitch-*.sh`) yourself while the queue exists: an encode running beside a benchmark corrupts
-its readings and the benchmark stretches the encode.
+its readings and the benchmark stretches the encode. A build or the unit tests do the same to a run: they are queue jobs too
+(`submit build`, section 3), and they run on a laptop so that the desktop stays free.
+
+| I want to | Kind | Runs on |
+|---|---|---|
+| measure or check something in the game | `run` | the session's machine |
+| compile and / or run the unit tests | `build` | the Mac or the flip, whichever is done first; else the desktop |
+| the multiplayer drive, the Workshop upload | `mp`, `workshop` | desktop |
+| encode, stitch, GIF | `media` | desktop |
+| anything else that needs the desktop to itself | `cmd` | desktop |
 
 ## 1. Where am I, what is going on
 
@@ -64,7 +73,7 @@ touched: a wrapper that calls run.sh must pass `--launcher direct` itself.
 Keep your progress current between submits with `harness/queue.sh session --progress "..."` (Jev reads the
 session's latest). `submit` prints Jev's current place and ETA for the job; `harness/queue.sh next [machine]`
 prints the whole plan. When a job starts, the desktop shows a notification (label, session, estimate, intent).
-If your job runs past its estimate you get an `overrun: job ...` event (see §3) — look at `log <id> -f`, cancel it
+If your job runs past its estimate you get an `overrun: job ...` event (see §4) — look at `log <id> -f`, cancel it
 if it hangs. Then:
 
 ```bash
@@ -87,10 +96,8 @@ harness/queue.sh submit run --machine mac  -- --label <name> --mode drive --flag
 # stock comparison on the desktop: uninstall for the job, reinstalled once the desktop queue drains
 harness/queue.sh submit run --install stock -- --label <name>-stock ...      # or keep the classes and pass --prop enabled=false
 
-# build + unit tests of this checkout, on the Mac or the flip (the desktop when neither is free); not bound to the session's machine
-harness/queue.sh submit build --label <name> [--on auto|mac|flip|desktop] [--tests all|none|"<Test> ..."] [--wait]
-#   the source is copied at submit; the classes come back into build/classes unless it changed since (`stale=yes`).
-#   A run that needs them (`--install opt`) is submitted after the build job has ended.
+# build + unit tests of this checkout: section 3
+harness/queue.sh submit build --label <name> --wait
 
 # desktop-only kinds
 harness/queue.sh submit mp -- <label> [stock]                                   # 120 km/h drive against the stock dedicated server
@@ -109,13 +116,39 @@ in the command that the job wrote is probed.
 
 Options before `--`: `--machine`, `--rebind`, `--install opt|stock|keep|<repo>`, `--goal "..."`,
 `--against <run|baseline.json>` (repeatable), `--parity-against <recorded run>`, `--cap N`, `--wait`,
-`--notes` (workshop), `--label` (cmd, media), `--out <file>` (media, repeatable), `--size <secs>` (the expected
+`--notes` (workshop), `--on` and `--tests` (build), `--label` (cmd, media, build), `--out <file>` (media, repeatable), `--size <secs>` (the expected
 duration when the estimate is off). `submit` prints the job id, its order tier and size estimate, its dir, the
 `result.txt` path and how many jobs go before it on that machine; it starts the worker and the connection monitor when they are not
 running. A disconnected laptop still accepts the job; it waits (`blocked: <m> disconnected`) and runs
 when the machine is back.
 
-## 3. Wait for it without polling
+## 3. Build and test (`submit build`)
+
+```bash
+harness/queue.sh submit build --label <name> --intent "..." --progress "..." --wait                    # build.sh + all of test.sh, ~5 min on a laptop
+harness/queue.sh submit build --label <name> --tests none --wait ...                                   # compile and audit only, ~1.5 min
+harness/queue.sh submit build --label <name> --tests "SkyTest FogTilesTest" --wait ...            # build + the named tests
+harness/queue.sh submit build --label <name> --on mac|flip|desktop ...                                 # one machine; the default `auto` picks
+```
+
+- It builds **the checkout whose `queue.sh` you call** (call the worktree's own). The worktree needs master of 2026-12-25 or newer.
+- It is not bound to the session's machine and does not bind it: a desktop session's build goes to a laptop, its runs stay where they were.
+- The source is copied at submit, uncommitted and new files included. You may go on editing: the job builds what was there at submit. (Not on the
+  desktop: there it builds in the checkout itself when the job starts, without a `stale=` line; do not edit until it is done.)
+- **Before a run with your change:** wait until the build job is done and its result says `stale=no`, then `submit run --install opt`. A run takes
+  `build/classes` as they are when it starts, so one submitted beside the build can measure the old classes.
+- `stale=yes`: the source changed after the submit. The tests count for the copied version, `build/classes` are still the old ones: submit again.
+- `result.txt`: `build=0 (85 s)`, `tests=0 (193 s)`, `stale=`, the `test.sh:` line, `FAILED: <test>` with its exception, and `not checked on <machine>` =
+  what that machine cannot do. Say so in the report when your change touches it, and run it on the desktop (`--on desktop --tests "<Test>"`):
+  FMOD tests and GLFW focus events do not run on the Mac, bindless textures only on the desktop's driver.
+- Exit 0 = fine, 1 = the build failed, 3 = the build is good (and its classes are in place) but a test failed, 143 = cancelled.
+- A lost connection needs nothing from you: the job runs once more by itself. `cancel` ends the build on the laptop too.
+- Still on the desktop: `release.sh`, `accept.sh` and anything that needs the DLSS / Jolt natives (a laptop build leaves the natives your checkout already has).
+- One failed test that has nothing to do with your change: submit `--tests "<Test>"` again before you look for a bug. The desktop has shown one-off
+  read errors (checksum error in a good file); a test that measures time carries `// test.sh: alone (<why>)`.
+- `the worker of <m> was started from an older checkout`: section 7, `restart`.
+
+## 4. Wait for it without polling
 
 Pick one:
 
@@ -129,7 +162,7 @@ Pick one:
 Never `sleep`-poll `list` in a loop; never touch `~/Zomboid`, the game dir or the laptops while a job
 of yours is `running`.
 
-## 4. Read the result
+## 5. Read the result
 
 ```bash
 harness/queue.sh result <id|label>       # result.txt
@@ -158,7 +191,7 @@ primaries= hdr_av1_ok=yes|no`; a `WARNING` under any video that is not AV1 10-bi
 that file under `docs/media/`, re-encode it with `harness/encode-av1-hdr.sh` (queued) first. Afterwards
 `analyze-run` as usual (compare.py, dashboard).
 
-## 5. Events: a machine dropped or came back
+## 6. Events: a machine dropped or came back
 
 An event line `<ts> <machine>: disconnected (...)` reaches every session bound to the machine or with a
 job queued there (and `notify-send` on the desktop). What to do: tell the user which machine dropped and
@@ -167,12 +200,14 @@ resume on `connected again`. A job that was running when the link dropped is `fa
 resubmit it once the machine is back. Detection is ~2 s for a closed connection, ≤ 15 s for a silent
 loss (ssh keepalive 5 s × 2).
 
-## 6. Control
+## 7. Control
 
 ```bash
 harness/queue.sh cancel <id|label>       # pending: dropped; running: SIGTERM to its process group (run.sh restores latestSave.ini)
 harness/queue.sh start [machine...]      # monitor + workers (transient user units pzq-monitor, pzq-<m>); submit does this itself
-harness/queue.sh stop [--now]            # after the current jobs / interrupt them; use only when the user asks
+harness/queue.sh restart <machine>...    # the machine's worker on this checkout's code, after its current job: nothing is interrupted. Run it in the
+                                         #   main checkout with an up-to-date master; for new queue code, or when submit build refuses an old worker
+harness/queue.sh stop [--now]            # only when the user asks: it cuts the laptops' ssh, so jobs running there fail even without --now
 harness/queue.sh pause <m> [reason]      # one machine starts no job (no idle reinstall) until `resume <m>`; `list` shows PAUSED + reason;
 harness/queue.sh resume <m>              #   for a maintainer using the machine themselves (only when the user asks; jobs wait, not dropped)
 ```
@@ -180,10 +215,12 @@ harness/queue.sh resume <m>              #   for a maintainer using the machine 
 State lives outside the repo in `~/.local/state/pzopt-queue/` (`jobs/`, `machines/<m>/state`,
 `sessions/<sid>/`, `events.log`, `worker-<m>.log`, `monitor.log`). Machines are defined in
 `harness/queue/machines.conf` (host, key, checkout, PZ_ROOT, run_args, display env, inhibit, installer);
-edit it when a laptop's address or path changes. Details: `harness/CLAUDE.md` "Run queue".
+edit it when a laptop's address or path changes. The workers run the code of the checkout that started them: a change to
+`queue.sh` goes live with `restart`. Details: `harness/CLAUDE.md` "Run queue".
 
 ## Do not
 
+- Run `scripts/build.sh` or `scripts/test.sh` on the desktop while a run is going, or as a `cmd` job out of habit: `submit build`.
 - Run `harness/run.sh` (or an ssh wrapper to a laptop) directly while the queue exists, or launch behind a
   running job. The old preflight (`pgrep`, peer messages) is for the queue's own worker now.
 - Start an `ffmpeg` / stitch / GIF encode outside the queue: a benchmark may be running or about to start
