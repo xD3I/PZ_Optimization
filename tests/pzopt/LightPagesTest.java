@@ -26,7 +26,7 @@ public class LightPagesTest {
       System.setProperty("pzopt.lightTablesTrim", "true");
       Linker l = Linker.nativeLinker();
       MethodHandle malloc = l.downcallHandle(l.defaultLookup().find("malloc").orElseThrow(), FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
-      int pages = 4096;
+      int pages = 65536; // 256 MB: rss() is the whole process, the JVM's own few MB more or less must not decide (16 MB failed once, 2026-12-26)
       long bytes = pages * 4096L + 100L;
       long p = (long) malloc.invokeExact(bytes);
       MEM.asSlice(p, bytes).fill((byte) 0);
