@@ -10515,7 +10515,10 @@ items that the worklist did not name.
 
 - `BaseVehicle` (new override; X1, F5): a vehicle's body, part and wheel matrices are kept with the exact values they were made from
   (`pzopt.VehicleXf`) and multiplied again only when one of them changed; parts placed on another part's model are worked out every
-  time. The models of a part are found through a map that is rebuilt when the vehicle's model list changes. Two decompiler fixes:
+  time. The models of a part are found through a map that is rebuilt when the vehicle's model list changes, and (2026-12-25, issues
+  #161 and #173) when `adoptParts` gives the same models other parts: a vehicle left with its engine, siren or alarm on is simulated
+  off screen (`VirtualVehicle`) and hands those parts to the vehicle loaded again. The map kept the old parts, `getModelInfoForPart`
+  answered null and `updateAnimationPlayer` stopped the game (`VehicleAdoptPartsTest`). Two decompiler fixes:
   the four low-rider levels are read once per step, the blocked exit's two colours are set together, as in the jar.
 - `PolyPolyIntersect` (new override, L21): the corners of both polygons are read once per test, the same projections and compares.
 - `FBORenderCutaways` (D2): the points of interest are resolved once per check and kept as bit sets of the wall lines they cut
