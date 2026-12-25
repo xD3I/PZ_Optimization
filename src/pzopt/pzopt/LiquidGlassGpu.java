@@ -22,6 +22,8 @@ final class LiquidGlassGpu {
       int tile, tex;
       zombie.core.textures.Texture of; // its texture (the lab: tex)
       byte[] mask;                     // or, a car's: the glass itself
+      zombie.core.textures.Texture cover; // a curtain that hangs before it
+      final float[] coverIso = new float[4], coverUv = new float[4];
       final float[] iso = new float[4], uv = new float[4];
    }
 
@@ -109,6 +111,17 @@ final class LiquidGlassGpu {
             LiquidGpu.u4("uTex", n.uv[0], n.uv[1], n.uv[2], n.uv[3]);
             GL43.glDispatchCompute(TW / 8, TH / 8, 1);
          }
+         GL42.glMemoryBarrier(WET);
+         for (Fresh n : f.fresh) {
+            if (n.cover != null) {
+               GL11.glBindTexture(GL11.GL_TEXTURE_2D, n.cover.getID());
+               LiquidGpu.i1("uCar", 2);
+               LiquidGpu.i1("uTile", n.tile);
+               LiquidGpu.u4("uIso", n.coverIso[0], n.coverIso[1], n.coverIso[2], n.coverIso[3]);
+               LiquidGpu.u4("uTex", n.coverUv[0], n.coverUv[1], n.coverUv[2], n.coverUv[3]);
+               GL43.glDispatchCompute(TW / 8, TH / 8, 1);
+            }
+         }
          GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
          GL42.glMemoryBarrier(WET);
       }
@@ -147,6 +160,7 @@ final class LiquidGlassGpu {
    }
 
    private static int maskTex;
+   private static boolean told;
 
    private static int mask(byte[] m) {
       if (maskTex == 0) {
@@ -155,6 +169,15 @@ final class LiquidGlassGpu {
       java.nio.ByteBuffer b = org.lwjgl.BufferUtils.createByteBuffer(m.length);
       b.put(m).flip();
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, maskTex);
+      if (Config.INSTRUMENT && !told) {
+         told = true;
+         Log.info("rain on glass: unpack state before the first mask: row " + GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH) + " skip " + GL11.glGetInteger(GL11.GL_UNPACK_SKIP_PIXELS) + "," + GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS)
+            + " align " + GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT) + " buffer " + GL11.glGetInteger(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER_BINDING));
+      }
+      GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER, 0); // (whatever was left there would garble it)
+      GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+      GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+      GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
       GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
       GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, TW, TH, GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, b);
       GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);

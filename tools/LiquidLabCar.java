@@ -93,6 +93,7 @@ final class LiquidLabCar {
          GLASS.nStep = GLASS.nWarm = 0; GLASS.dt = dt; for (int k = 0; k < 4; k++) if (PANES[k] != null) { LiquidGlass.Pane p = PANES[k]; LiquidGlass.lay(s, info.side[k], k, s.rain > 0F ? LiquidLabGlass.rain : 0F, p); p.at[6] = p.rain; p.at[10] = soak; p.at[7] = 77 + k * 91; System.arraycopy(p.at, 0, GLASS.pane, p.tile * LiquidGlassGpu.PANE * 4, LiquidGlassGpu.PANE * 4); GLASS.step[GLASS.nStep++] = p.tile; if (glassFrames < 12) GLASS.warm[GLASS.nWarm++] = p.tile; s.glass[k] = p.tile; }
          glassFrames++; LiquidGlassGpu.sim(GLASS); GLASS.fresh.clear();
       }
+      if (f % 60 == 5 && PANES[0] != null) System.out.printf("car t %.1f drops %d s.rain %.2f pane rain %.2f pull %.2f %.2f%n", t, drops, s.rain, PANES[0].at[6], PANES[0].at[4], PANES[0].at[5]);
       LiquidCarsGpu.begin(FRAME).render(); LiquidCarsGpu.lab(s);
    }
 

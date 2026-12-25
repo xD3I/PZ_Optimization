@@ -73,7 +73,7 @@ final class LiquidGlassGlsl {
          uint s = hashu(uint(int(uT.y)) * 7919u + uint(k0 + me) * 104729u + uint(int(B.w)));
          vec4 a = MV[i], b = MV[i + 1]; float rc = uD.x, pull = length(B.xy), rain = B.z * (1.0 - C.y); vec2 down = pull > 1e-4 ? B.xy / pull : vec2(0.0, 1.0), side = vec2(-down.y, down.x);
          // the rain on this share of the pane: beads
-         float hits = rain * size.x * size.y * 65.0 * dt / float(MOVERS); int nh = int(hits) + (rnd(s) < fract(hits) ? 1 : 0);
+         float hits = rain * size.x * size.y * 130.0 * dt / float(MOVERS); int nh = int(hits) + (rnd(s) < fract(hits) ? 1 : 0);
          for (int j = 0; j < min(nh, 3); j++) { vec2 p = vec2(rnd(s), rnd(s)) * size; float r = 0.0045 + 0.0085 * pow(rnd(s), 3.0); if (at(p).z > 0.5) swap_(p, max(r, 0.8 / dm), 0.0, r * CAP * 1000.0 * min(1.0, r * dm / 0.8)); }
          if (a.w < 0.5) {  // none: does one let go somewhere?
             for (int j = 0; j < 5; j++) {
@@ -125,7 +125,7 @@ final class LiquidGlassGlsl {
    static final String AGE = "#version 430\nlayout(local_size_x = 8, local_size_y = 8) in;\n" + PANES + STATE + """
       layout(rgba16f, binding = 0) uniform image2D map; uniform vec4 uT, uD;
       void main() { ivec2 t = ivec2(gl_GlobalInvocationID.xy); int k = LS[gl_WorkGroupID.z]; ivec2 at = tileOrg(k) + t; vec4 m = imageLoad(map, at); if (m.x + m.y <= 0.0) return;
-         bool rains = PN[k * PANE + 1].z > 0.01; float air = PN[k * PANE + 2].w; m.x = max(0.0, m.x - (rains ? 0.0 : uD.y * (1.0 + 0.15 * air) * (0.6 + 0.8 * h21(t))) * uT.x); m.y *= exp(-uT.x / (rains ? 7.0 : 4.0)); if (m.y < 0.02) m.y = 0.0; imageStore(map, at, m); }
+         bool rains = PN[k * PANE + 1].z > 0.01; float air = PN[k * PANE + 2].w; m.x = max(0.0, m.x - (rains ? 0.0 : uD.y * (1.0 + 0.15 * air) * (0.6 + 0.8 * h21(t))) * uT.x); m.y *= exp(-uT.x / (rains ? 11.0 : 4.0)); if (m.y < 0.02) m.y = 0.0; imageStore(map, at, m); }
       """;
 
    /** A pane comes into view: where its glass is, and the beads a rain has left there by now. */
@@ -141,11 +141,14 @@ final class LiquidGlassGlsl {
    static final String MASK = "#version 430\nlayout(local_size_x = 8, local_size_y = 8) in;\n" + PANES + STATE + BEADS + """
       layout(rgba16f, binding = 0) uniform image2D map; layout(r32ui, binding = 1) uniform uimage2D heads;
       layout(binding = 0) uniform sampler2D sprite; uniform int uTile, uCar; uniform vec4 uIso, uTex;  // the picture's rectangle: u = x - y, v = x + y - 6 levels, from the pane's corner | in its texture
-      float alpha(vec2 q) { if (uCar != 0) return any(lessThan(q, vec2(0.0))) || any(greaterThan(q, PN[uTile * PANE].xy)) ? 0.0 : textureLod(sprite, q / PN[uTile * PANE].xy, 0.0).r; float k = PN[uTile * PANE + 3].w, up = (2.4494898 - q.y) / 2.4494898; vec2 w = k < 0.5 ? vec2(q.x, q.x) : vec2(-q.x, q.x); vec2 i = vec2(w.x, w.y - 6.0 * up), f = (i - uIso.xy) / (uIso.zw - uIso.xy);
+      float alpha(vec2 q) { if (uCar == 1) return any(lessThan(q, vec2(0.0))) || any(greaterThan(q, PN[uTile * PANE].xy)) ? 0.0 : textureLod(sprite, q / PN[uTile * PANE].xy, 0.0).r; float k = PN[uTile * PANE + 3].w, up = (2.4494898 - q.y) / 2.4494898; vec2 w = k < 0.5 ? vec2(q.x, q.x) : vec2(-q.x, q.x); vec2 i = vec2(w.x, w.y - 6.0 * up), f = (i - uIso.xy) / (uIso.zw - uIso.xy);
          return any(lessThan(f, vec2(0.0))) || any(greaterThan(f, vec2(1.0))) ? 0.0 : textureLod(sprite, mix(uTex.xy, uTex.zw, f), 0.0).a; }
       void main() {
          ivec2 t = ivec2(gl_GlobalInvocationID.xy); vec4 A = PN[uTile * PANE], B = PN[uTile * PANE + 1], C = PN[uTile * PANE + 2]; vec2 q = (vec2(t) + 0.5) / A.zw; float g = alpha(q), e = 0.018;
-         float lo = min(min(alpha(q + vec2(e, 0.0)), alpha(q - vec2(e, 0.0))), min(alpha(q + vec2(0.0, e)), alpha(q - vec2(0.0, e)))); g = uCar != 0 ? step(0.5, g) : smoothstep(0.08, 0.16, g) * (1.0 - smoothstep(0.86, 0.95, g)) * step(0.08, lo);
+         if (uCar == 2) {  // a drawn-back curtain on our side of the pane: no water where it hangs before the glass
+            e = 0.012; g = max(max(max(alpha(q + vec2(e, 0.0)), alpha(q - vec2(e, 0.0))), max(alpha(q + vec2(0.0, e)), alpha(q - vec2(0.0, e)))), g);
+            if (g > 0.4) imageStore(map, tileOrg(uTile) + t, vec4(0.0)); return; }
+         float lo = min(min(alpha(q + vec2(e, 0.0)), alpha(q - vec2(e, 0.0))), min(alpha(q + vec2(0.0, e)), alpha(q - vec2(0.0, e)))); g = uCar == 1 ? step(0.5, g) : smoothstep(0.08, 0.16, g) * (1.0 - smoothstep(0.86, 0.95, g)) * step(0.08, lo);
          imageStore(map, tileOrg(uTile) + t, vec4(g > 0.5 && C.z > 0.0 ? beads(q, B.w, C.z) : 0.0, 0.0, g, 0.0)); imageStore(heads, tileOrg(uTile) + t, uvec4(0u));
          if (t.y == 0 && t.x < MOVERS) for (int j = 0; j < 3; j++) MV[(uTile * MOVERS + t.x) * 3 + j] = vec4(0.0);
       }
@@ -219,9 +222,9 @@ final class LiquidGlassGlsl {
       uniform vec4 uGlI, uGl[12];  // there are panes, the windows taken out (bits), dev | a pane: along it, its start | down it, its start | its tile's corner, texels a metre down and along
       bool glassOn(float cls, vec3 fn, vec3 n, vec3 g, vec3 lit, float sky, inout vec3 col, inout vec3 keep) {
          if (uGlI.x < 0.5 || cls > 7.5 || cls < 6.5 && (int(uGlI.y) >> int(cls - 0.5) & 1) != 0) return false; int p = abs(fn.x) > 0.62 ? (fn.x > 0.0 ? 2 : 3) : fn.z >= 0.0 ? 0 : 1; vec4 U = uGl[p * 3], V = uGl[p * 3 + 1], T = uGl[p * 3 + 2]; if (T.x < 0.0 || fn.y > 0.95) return false;
-         vec2 x = vec2(dot(g, V.xyz) - V.w, dot(g, U.xyz) - U.w) * T.zw, sl; if (any(lessThan(x, vec2(0.0))) || any(greaterThan(x, vec2(TW, TH)))) return false; float way, h = glassWater(x, ivec2(T.xy), length(fwidth(x)), sl, way); if (h < 0.02) return true;
+         vec2 x = vec2(dot(g, V.xyz) - V.w, dot(g, U.xyz) - U.w) * T.zw, sl; if (any(lessThan(x, vec2(0.0))) || any(greaterThan(x, vec2(TW, TH)))) return false; float way, h = glassWater(x, ivec2(T.xy), length(fwidth(x)), sl, way); if (h < 0.02 && uGlI.z < 0.5) return true;
          vec2 s = sl * T.zw * 0.001; vec3 N = normalize(carBack(0, normalize(n - V.xyz * s.x - U.xyz * s.y))), c, k; glassLook(h * 1.3, way * 1.25, s.y * 1.3, s.x * 1.3, N, lit * 1.5, lit * 0.3, sky, c, k);  // (the game's car windows are a pale grey, brighter than their light)
-         if (uGlI.z > 0.5) { c = vec3(h * 0.12, way, 0.2); k = vec3(0.0); } col = col * k + c; keep *= k; return true;
+         if (uGlI.z > 0.5) { c = vec3(h * 0.12, way, 0.2 + 0.6 * texelFetch(glMap, ivec2(T.xy) + ivec2(x), 0).z); k = vec3(0.0); } col = col * k + c; keep *= k; return true;
       }
       """;
 }

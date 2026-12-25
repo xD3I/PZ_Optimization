@@ -40,6 +40,7 @@ public final class LiquidGlass {
       float r, g, b, alpha, light;
       final float[] iso = new float[4], uv = new float[4];
       Texture tex;
+      IsoCurtain drape;        // drawn back, on our side of the glass
       int x, y, z;
       byte[] mask;
       final float[] at = new float[PANE * 4];
@@ -185,6 +186,7 @@ public final class LiquidGlass {
                   n.of = p.tex;
                   System.arraycopy(p.iso, 0, n.iso, 0, 4);
                   System.arraycopy(p.uv, 0, n.uv, 0, 4);
+                  cover(p, n);
                   f.fresh.add(n);
                }
             }
@@ -242,10 +244,34 @@ public final class LiquidGlass {
       f.fade = 1F - Math.max(0F, Math.min(1F, (Core.getInstance().getZoom(0) - 2F) / 0.6F));
       ns += System.nanoTime() - t0;
       frames++;
-      if (Config.INSTRUMENT && frames % 3000 == 0) {
-         Log.info(stats());
+      if (Config.INSTRUMENT && frames % 2000 == 0) {
+         StringBuilder o = new StringBuilder(stats());
+         for (Pane p : TILE) {
+            if (p != null && (p.side == 0 || !(p.of instanceof LiquidCars.Car)) && o.length() < 700) {
+               o.append(String.format(java.util.Locale.ROOT, " | %s tile %d rain %.2f wet %.2f pull %.2f %.2f air %.1f light %.2f", p.of instanceof LiquidCars.Car ? "car" : "house", p.tile, p.at[6], p.at[10], p.at[4], p.at[5], p.at[11], p.light));
+            }
+         }
+         Log.info(o.toString());
       }
       return cur = f;
+   }
+
+   /** The curtain's picture hangs in the same frame as the window's: where it is on the pane. */
+   private static void cover(Pane p, LiquidGlassGpu.Fresh n) {
+      Texture t = p.drape == null || p.drape.getSprite() == null ? null : p.drape.getSprite().getTextureForCurrentFrame(p.drape.getDir()), w = p.tex;
+      if (t == null || w == null || w.getWidth() <= 0 || w.getHeight() <= 0) {
+         return;
+      }
+      float ku = (p.iso[2] - p.iso[0]) / w.getWidth(), kv = (p.iso[3] - p.iso[1]) / w.getHeight();
+      n.cover = t;
+      n.coverIso[0] = p.iso[0] + (t.getOffsetX() - w.getOffsetX()) * ku;
+      n.coverIso[1] = p.iso[1] + (t.getOffsetY() - w.getOffsetY()) * kv;
+      n.coverIso[2] = n.coverIso[0] + t.getWidth() * ku;
+      n.coverIso[3] = n.coverIso[1] + t.getHeight() * kv;
+      n.coverUv[0] = t.getXStart();
+      n.coverUv[1] = t.getYStart();
+      n.coverUv[2] = t.getXEnd();
+      n.coverUv[3] = t.getYEnd();
    }
 
    /** What of the rain reaches a house's pane: which side of it is outdoors, how the wind stands. */
@@ -373,8 +399,17 @@ public final class LiquidGlass {
          return false;
       }
       Pane p = HOUSE.get(o);
+      IsoCurtain drape = o instanceof IsoWindow w ? w.HasCurtains() : null;
+      if (drape != null && drape.square != o.square) {
+         drape = null;
+      }
+      if (p != null && p.tile >= 0 && p.drape != drape) {
+         free(p); // (hung up or taken down)
+         p = null;
+      }
       if (p == null) {
          p = new Pane();
+         p.drape = drape;
          p.of = o;
          p.x = o.square.x;
          p.y = o.square.y;
