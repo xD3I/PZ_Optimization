@@ -11800,3 +11800,12 @@ whose light was not read yet went back to the game thread (88 of 90 million obje
 - `IsoMovingObject.getGlobalMovementMod`: `RealTrees.passed` notes who moves through a bush; the bush leans out of their way.
 
 A tree another mod adds, a stump and any `e_` sprite with an index past the seasons have no model and stay the game's. Off on a Mac without `macGlCore`.
+
+`lightTablesTrim` (2026-12-25, Linux x86-64, `pzopt.LightPages`): `LightingJNI`, after each of the three `stateBeginUpdate` calls one call, `LightPages.begun`.
+The lighting library makes 128 result tables a player (64 levels, twice) of 370 bytes a square over the 152 x 152 grid, 1,044 MB, and fills most of them with zeros. A set made just now gives its all-zero
+pages back (`madvise MADV_DONTNEED`); they read as zeros again. The library's update thread leaves a state alone until the first update that brings the player has ended (`stateEndUpdate` sets byte 0xe9 of the state), so nobody writes meanwhile.
+The offsets are read from one file: `LightPages.SHA256`. After a game update with another `libLighting64.so` the setting does nothing and says so in the console; `LightPagesTest` fails where that library is
+installed. Then read `ResultLevel::init`, the `LightingState` constructor and `DATA` again (`objdump -dC`) before changing the hash.
+Measured on the desktop (2026-12-25, Rosewood south drive, uncapped, debug mode for god mode, three drives each, memory incl. swap, route mean): off 5,953 / 6,050 / 5,808 MB, on 4,949 / 5,150 / 5,030 MB
+(-894 MB); fps off 597 / 629 / 603, on 596 / 593 / 603; p99 off 7.0-7.2, on 6.9-7.3 ms. One pass of 106-114 ms while the world loads. Louisville, one run each: 6,318 -> 5,865 MB, glibc memory
+2,142 -> 1,191 MB; at most 25 of the 1,030 MB ever held anything but zeros.

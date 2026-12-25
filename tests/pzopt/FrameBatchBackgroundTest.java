@@ -5,6 +5,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicIntegerArray;
 
+// test.sh: alone (the lane goes off when a task takes longer than 200 ms: eight tests at once on a laptop do that)
 /**
  * FrameBatch's background lane (zombieDrawLate, zombie redesign round 3, 2026-10-13, f8-zomb3): the bone batch runs beside
  * the foreground batches through the render. Checked here without the game:

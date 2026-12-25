@@ -1155,6 +1155,7 @@ PzoptOptionClasses = {
     lightingSyncPark = { "pzopt.LightingSync" },
     lightingVisionParallel = { "pzopt.VisionBatch" },
     lightSwitchCheckFrames = { "IsoLightSwitch" },
+    lightTablesTrim = { "pzopt.LightPages" },
     limiterCatchUp = { "pzopt.Pacing" },
     limiterSleep = { "GameWindow" },
     limiterSpinUs = { "pzopt.Pacing" },
