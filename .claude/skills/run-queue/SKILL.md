@@ -87,6 +87,11 @@ harness/queue.sh submit run --machine mac  -- --label <name> --mode drive --flag
 # stock comparison on the desktop: uninstall for the job, reinstalled once the desktop queue drains
 harness/queue.sh submit run --install stock -- --label <name>-stock ...      # or keep the classes and pass --prop enabled=false
 
+# build + unit tests of this checkout, on the Mac or the flip (the desktop when neither is free); not bound to the session's machine
+harness/queue.sh submit build --label <name> [--on auto|mac|flip|desktop] [--tests all|none|"<Test> ..."] [--wait]
+#   the source is copied at submit; the classes come back into build/classes unless it changed since (`stale=yes`).
+#   A run that needs them (`--install opt`) is submitted after the build job has ended.
+
 # desktop-only kinds
 harness/queue.sh submit mp -- <label> [stock]                                   # 120 km/h drive against the stock dedicated server
 harness/queue.sh submit workshop --notes "Release <commit> (Build <version>, game revision <rev>). ..." -- --tag b<version>-<yyyymmdd>-<hhmm>-<commit>

@@ -40,7 +40,7 @@ saturated" is itself a finding. Chunk-latency wins are done; do not spend more o
   Before a launch or a reinstall check both `pgrep -f '[P]rojectZomboid64'` and
   `pgrep -f '[h]arness/run.sh'` (excluding your own). Message busy peers (ListAgents /
   SendMessage) before reinstalling or starting a batch. See `.claude/skills/bench-run`.
-  **Preferred since 2026-09-21: submit through the run queue** (`harness/queue.sh submit run|mp|workshop|cmd
+  **Preferred since 2026-09-21: submit through the run queue** (`harness/queue.sh submit run|mp|workshop|cmd|build
   [--machine desktop|flip|dell|mac] ... -- <args>`, `harness/CLAUDE.md` "Run queue"): one worker per machine
   runs its jobs in the order Jev picks (2026-09-22 evening: every submit carries `--intent`, `--progress`, and `--name` once per session; a run also `--resource` and optionally `--bench <name>|auto` from `harness/queue/benches.json`, Jev suggests the bench for the intent; Jev weighs them with waits, session age and the size estimate; `next` shows the plan; job start = desktop notification; a job past its estimate sends an `overrun:` event), waits for a game or run.sh outside the queue, routes laptop jobs over a monitored ssh
   connection, keeps a session on the machine it first used, notifies sessions (`watch`, `events`) when a
@@ -389,8 +389,8 @@ no chart, maintainer 2026-10-18) and,
   over a per-frame list of the vehicles near the player) → player 3.7 %, +3 fps on the same tree. Dead ends, both
   recorded in `docs/override-edits.md`: a per-frame "not dirty" memo in `JNILighting` (sound, 0 misses, but the native
   says dirty for 99 % of the visible squares every frame — that is what the 8 % "lighting jni" is), and `getChunkDirty`
-  outside `LightingJNI.update` (throws; zombies vanish). Builds go through `queue.sh submit cmd -- scripts/build.sh`
-  when peers are running. The peer session's §3.1 losParallel plan is dropped (nothing left to parallelise).
+  outside `LightingJNI.update` (throws; zombies vanish). Builds go through `queue.sh submit build --label <x>`
+  when peers are running (2026-12-25: on the Mac or the flip, `harness/CLAUDE.md` "Build jobs"). The peer session's §3.1 losParallel plan is dropped (nothing left to parallelise).
 - Camera zoom (2026-09-22, `docs/archive/2026-09-24/results.md` "Camera zoom changes", `docs/override-edits.md`): stock frees a chunk level's
   textures the frame it leaves the screen and bakes every level a zoom-out reveals in the frame it appears (the bake budget
   never caught them: DIRTY_CREATE is set after the deferral decision); a 0.25 → 2.5 wheel spin was an 80-375 ms frame, a

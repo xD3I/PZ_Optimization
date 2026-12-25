@@ -414,6 +414,7 @@ harness/queue.sh submit run      [--machine desktop|flip|dell|mac] [--install op
 harness/queue.sh submit mp       [--goal ...] [--against ...] [--wait] -- <label> [stock]   # desktop only
 harness/queue.sh submit workshop [--wait] --notes "<change notes>" -- --tag b<version>-<yyyymmdd>-<hhmm>-<commit>   # desktop only
 harness/queue.sh submit cmd      [--install ...] [--wait] --label <name> -- <showcase-record.sh ...>   # desktop only
+harness/queue.sh submit build    [--on auto|mac|flip|desktop] [--tests all|none|"<Test> ..."] [--wait] --label <name>   # build.sh + test.sh of this checkout
 harness/queue.sh submit media    [--out <file>]... [--wait] --label <name> -- <encode-av1-hdr.sh | stitch-*.sh | ffmpeg ...>   # desktop only
 harness/queue.sh session [--name N] [--intent T] [--progress T]   # this session's context for Jev
 harness/queue.sh list | machines | next [machine] | bind <machine> | unbind | watch [--exit-on disconnect|job|overrun|any] | events [N]
@@ -463,7 +464,22 @@ environ, unlocks + inhibits sleep (Dell), shuts Steam down (Dell), runs `harness
 
 **Session affinity**: the session id is `$CLAUDE_CODE_SESSION_ID` (every tool shell has it; `PZQ_SESSION`
 overrides). The first `submit` (or `bind <m>`) records `sessions/<sid>/machine`; every later submit goes there,
-`--machine` elsewhere is refused unless `--rebind`. mp / workshop / cmd jobs are desktop-only.
+`--machine` elsewhere is refused unless `--rebind`. mp / workshop / cmd jobs are desktop-only. A `build`
+job is not bound to the session's machine.
+
+**Build jobs** (2026-12-25, `harness/queue/build.sh`, plan and numbers in `docs/plan-queue-builders.md`): `scripts/build.sh` + `scripts/test.sh` of the
+calling checkout on the Mac, the flip or the desktop, one job in that machine's normal lane. `--on auto` (default) takes the laptop that would finish
+first, the desktop only when no laptop is connected or it would be done 10 min earlier. The class files are the same on every machine (one JDK release,
+`scripts/toolchain.sh`; only the build time in `build-info.properties` differs).
+- The source is copied at submit: later edits do not reach a queued job. When the checkout changed meanwhile the result says `stale=yes` and its old
+  `build/classes` stay; else the new ones (checked by sha256) replace them in one rename, never while a desktop job of that checkout runs.
+- Laptops build in `~/pzopt-build/<checkout>/` against `~/pzopt-build/ref/<jar sha256>/`, never against their own game folder.
+- `result.txt`: `build=`, `tests=`, `stale=`, `FAILED:` lines, and `not checked on <machine>` = the checks that machine cannot do (FMOD tests on the Mac,
+  bindless textures outside the desktop). Exit 1 = build failed, 3 = tests failed.
+- `cancel` ends the remote build; a lost connection ends it too and the job runs once more.
+- New machine: the JDK in `~/.local/share/pzopt-jdk/current`, then `builder=true` and `build_secs=` in `machines.conf`.
+- A worker started from a checkout older than this does not know the kind: `submit build` refuses such a machine (`queue.sh start` from master after its worker ended).
+- A queue in another `PZQ_DIR` has its own systemd unit names, so its `stop` cannot end the real workers.
 
 **Constant connection + notifications**: `pzq-monitor` keeps an ssh master per remote machine
 (ControlMaster socket under `machines/<m>/`, ServerAliveInterval 5 s × 2 = the heartbeat) and probes it every

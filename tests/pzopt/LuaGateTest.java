@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (the worker threads must get a share of a short batch)
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** pzopt.LuaGate: a worker's call runs on the thread that drives the batch (the game thread's role) and returns its result. */

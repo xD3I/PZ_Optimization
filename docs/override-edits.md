@@ -10533,6 +10533,9 @@ items that the worklist did not name.
 - `IsoGridSquare` (L59, with the tree part of L4): a square's object lists know which kinds of objects they hold (`pzopt.ObjectList`,
   an ArrayList that counts its changes), so the first tree, and the absence of doors, windows, window frames and thumpables, are
   answered without a walk. With the item off the lists are plain ones.
+  2026-12-24: a change is counted once more after it is finished, behind a memory fence. On ARM (Apple silicon) the game thread could see
+  the new count before the new object and keep a wrong answer for good (a window put on a square by the loader was not known); found by the
+  first test run on the Mac, 57 million stress rounds there: about 1.2 million wrong before, none after. x86 processors keep the order of writes, so PCs should not be affected (not measured).
 - `FBORenderCell` (L10): a ground level whose trees all stood baked and opaque at their last check, and which no see-through rule can
   reach from where the player stands, is skipped as a whole; one player only. (X4): the stock of idle chunk textures is not asked
   again while both sizes are known to be full.

@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (measures short waits)
 /**
  * devWaitStats + waitTimerSlackNs (gtw-fanout follow-up): ShortWait slices are booked to their call site with what they
  * asked and what they slept, the hand-off timing books a wait and its wake latency, and on Linux the slack key sets the

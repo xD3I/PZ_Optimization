@@ -15,6 +15,8 @@
 #   harness/queue.sh submit mp       [--goal ...] [--against ...] [--wait] -- <label> [stock]   # desktop only
 #   harness/queue.sh submit workshop [--wait] --notes "<change notes>" -- --tag b<version>-<yyyymmdd>-<hhmm>-<commit> | --zip <zip>   # desktop only
 #   harness/queue.sh submit cmd      [--install ...] [--wait] --label <name> -- <command>          # desktop only
+#   harness/queue.sh submit build    [--on auto|mac|flip|desktop] [--tests all|none|"<Test> ..."] [--wait] --label <name>
+#                                    # build.sh + test.sh of this checkout on whichever machine is free first; harness/queue/build.sh
 #   harness/queue.sh submit media    [--out <file>]... [--wait] --label <name> -- <encode / stitch command>   # desktop only
 #   harness/queue.sh session [--name N] [--intent T] [--progress T]   # this session's context (Jev reads it); no args = show
 #   harness/queue.sh suggest --intent "..." [--resource r1,r2] [-- <run.sh args>]   # Jev's bench for an intent (+ fit of your args)
@@ -37,7 +39,7 @@
 # shell has it), else user+parent pid. The first submit (or `bind`) records sessions/<sid>/machine and every
 # later submit of that session goes to the same machine; `--machine` for another one is refused unless
 # `--rebind`. mp, workshop, cmd and media jobs always run on the desktop (the stock server, the Steam upload,
-# the recordings and NVENC are here).
+# the recordings and NVENC are here). A build goes to any builder (machines.conf `builder=true`): its output is the same everywhere.
 #
 # Order (2026-09-22 evening): Jev is the only sorter. Whenever a worker is free it hands every pending job of
 # its machine to harness/queue-jev.py, which asks Jev (TypeSafe) one choice question over the facts: each job's
@@ -88,6 +90,9 @@ set -uo pipefail
 
 Q="${PZQ_DIR:-$HOME/.local/state/pzopt-queue}"
 JOBS="$Q/jobs"
+# systemd unit names are the user's, not the queue folder's: a queue in another PZQ_DIR (a trial) has its own, or its `stop` would end the
+# real workers (2026-12-24: it did, the flip and Mac lanes and the monitor were down for 11 minutes)
+UNIT=pzq; [[ "$(realpath -m "$Q")" == "$(realpath -m "$HOME/.local/state/pzopt-queue")" ]] || UNIT="pzq-$(printf '%s' "$(realpath -m "$Q")" | md5sum | cut -c1-6)"
 mkdir -p "$JOBS" "$Q/machines" "$Q/sessions"
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -106,6 +111,7 @@ JEV_FALLBACK=${PZQ_JEV_FALLBACK:-block}   # Jev unreachable: block (retry every 
 OVERRUN_REPEAT_MIN=300                     # an overrunning job re-notifies every max(estimate, this) seconds
 
 die() { echo "queue: $*" >&2; exit 2; }
+. "$REPO/harness/queue/build.sh"
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
 say() { echo "[queue $(date '+%H:%M:%S')] $*"; }
 
@@ -138,6 +144,7 @@ argv_of() { mapfile -d '' ARGV < "$1/argv" 2>/dev/null || ARGV=(); }   # sets AR
 job_sig() { # <job dir>: kind + the arguments that decide the duration (no label, no props / options / env)
   local d="$1" kind sig="" i; kind=$(jget "$d" kind); argv_of "$d"
   case "$kind" in
+    build) sig="$(jget "$d" machine) $(jget "$d" tests)" ;;
     run|cmd|media|mp)
       for ((i = 0; i < ${#ARGV[@]}; i++)); do
         case "${ARGV[i]}" in --label|--prop|--option|--env|--vmarg|--out) i=$((i+1)); continue ;; esac
@@ -165,6 +172,7 @@ default_size() { # <job dir>: an estimate from the arguments alone
     mp) echo 240 ;;
     workshop) echo 20 ;;
     cmd) echo 60 ;;
+    build) build_secs "$(jget "$d" machine)" ;;
     media) echo 120 ;;
     *) echo 120 ;;
   esac
@@ -287,8 +295,8 @@ start_unit() { # <unit> <pidfile> <log> <queue.sh args...>: transient user unit 
   for i in 1 2 3 4 5 6 7 8 9 10; do alive "$pidfile" "queue.sh" && break; sleep 0.5; done
   if alive "$pidfile" "queue.sh"; then say "$unit started ($how, pid $(cat "$pidfile"), log $log)"; else say "$unit did not start; see $log" >&2; return 1; fi
 }
-start_worker() { local m="$1"; worker_alive "$m" && return 0; rm -f "$Q/stop"; start_unit "pzq-$m" "$Q/worker-$m.pid" "$Q/worker-$m.log" worker --machine "$m"; }
-start_monitor() { monitor_alive && return 0; rm -f "$Q/stop-monitor"; start_unit pzq-monitor "$Q/monitor.pid" "$Q/monitor.log" monitor; }
+start_worker() { local m="$1"; worker_alive "$m" && return 0; rm -f "$Q/stop"; start_unit "$UNIT-$m" "$Q/worker-$m.pid" "$Q/worker-$m.log" worker --machine "$m"; }
+start_monitor() { monitor_alive && return 0; rm -f "$Q/stop-monitor"; start_unit "$UNIT-monitor" "$Q/monitor.pid" "$Q/monitor.log" monitor; }
 
 start_cmd() {
   local m; start_monitor
@@ -308,10 +316,10 @@ stop_cmd() {
   touch "$Q/stop-monitor"
   for m in $(machines); do
     worker_alive "$m" || continue; pid=$(cat "$Q/worker-$m.pid")
-    if [[ "$now" == --now ]]; then kill -TERM "$pid" 2>/dev/null; systemctl --user stop "pzq-$m.service" 2>/dev/null; echo "worker $m ($pid) stopped"
+    if [[ "$now" == --now ]]; then kill -TERM "$pid" 2>/dev/null; systemctl --user stop "$UNIT-$m.service" 2>/dev/null; echo "worker $m ($pid) stopped"
     else echo "worker $m ($pid) stops after its current job"; fi
   done
-  if monitor_alive; then pid=$(cat "$Q/monitor.pid"); kill -TERM "$pid" 2>/dev/null; systemctl --user stop pzq-monitor.service 2>/dev/null; rm -f "$Q/stop-monitor"; echo "monitor ($pid) stopped"; fi
+  if monitor_alive; then pid=$(cat "$Q/monitor.pid"); kill -TERM "$pid" 2>/dev/null; systemctl --user stop "$UNIT-monitor.service" 2>/dev/null; rm -f "$Q/stop-monitor"; echo "monitor ($pid) stopped"; fi
   for m in $(machines); do is_local "$m" || { ssh_args "$m"; ssh "${SSH_ARGS[@]}" -O exit "$(mcfg "$m" host)" >/dev/null 2>&1; }; done
   if [[ "$now" == --now ]]; then
     sleep 1
@@ -327,9 +335,9 @@ sanitize() { printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_'; }
 
 submit() {
   local kind="${1:-}"; shift || true
-  [[ "$kind" =~ ^(run|mp|workshop|cmd|media)$ ]] || die "submit run|mp|workshop|cmd|media [options] -- <arguments>"
+  [[ "$kind" =~ ^(run|mp|workshop|cmd|media|build)$ ]] || die "submit run|mp|workshop|cmd|media|build [options] -- <arguments>"
   local install=keep wait=0 start=1 notes="" label="" goal="" against=() parity_against="" cap="" machine="" rebind=0 outs=() size=""
-  local sname="${PZQ_SESSION_NAME:-}" intent="" progress="" resource="" bench="" sugg=""
+  local sname="${PZQ_SESSION_NAME:-}" intent="" progress="" resource="" bench="" sugg="" on=auto tests=all
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --name) sname="$2"; shift 2 ;;
@@ -337,6 +345,8 @@ submit() {
       --progress) progress="$2"; shift 2 ;;
       --machine) machine="$2"; shift 2 ;;
       --rebind) rebind=1; shift ;;
+      --on) on="$2"; shift 2 ;;
+      --tests) tests="$2"; shift 2 ;;
       --install) install="$2"; shift 2 ;;
       --goal) goal="$2"; shift 2 ;;
       --against) against+=("$2"); shift 2 ;;
@@ -365,7 +375,12 @@ submit() {
   [[ -n "$sname" ]] && session_set "$sid" name "$(oneline "$sname")"
   session_set "$sid" intent "$(oneline "$intent")"; session_set "$sid" progress "$(oneline "$progress")"
   # affinity: mp / workshop / cmd are desktop-only; otherwise the session's machine, bound on first use
-  if [[ "$kind" != run ]]; then
+  if [[ "$kind" == build ]]; then
+    [[ -z "$machine" ]] || on="$machine"
+    if [[ "$on" == auto ]]; then machine=$(build_pick)
+    else machine="$on"; [[ "$on" == desktop || "$(mcfg "$on" builder)" == true ]] || die "--on $on: auto, desktop or a machine with builder=true ($MACHINES_CONF)"; fi
+    build_ready "$machine" || die "the worker of $machine was started from an older checkout and does not know build jobs; 'queue.sh stop', then 'queue.sh start' from an up-to-date master (running jobs finish first)"
+  elif [[ "$kind" != run ]]; then
     [[ -z "$machine" || "$machine" == desktop ]] || die "$kind jobs run on the desktop only (stock server, Steam upload, recordings and NVENC, local commands)"
     machine=desktop
   else
@@ -422,6 +437,11 @@ submit() {
     cmd)
       [[ -n "$label" ]] || die "cmd needs --label <name>"
       [[ ${#argv[@]} -gt 0 ]] || die "cmd needs the command after --" ;;
+    build)
+      [[ -n "$label" ]] || die "build needs --label <name>"
+      [[ "$tests" =~ ^[A-Za-z0-9_.\ -]+$ ]] || die "--tests all, none or test names"
+      [[ "$install" == keep ]] || die "--install does not apply to a build (submit the run with --install opt)"
+      [[ ${#argv[@]} -eq 0 ]] || die "a build takes no command (--tests, --on)" ;;
     media)
       [[ -n "$label" ]] || die "media needs --label <name>"
       [[ ${#argv[@]} -gt 0 ]] || die "media needs the encode / stitch command after -- (harness/encode-av1-hdr.sh in out [width], harness/stitch-*.sh, ffmpeg ...)"
@@ -441,6 +461,10 @@ submit() {
   local id dir
   id=$(next_id); dir="$JOBS/$id-$label"; mkdir -p "$dir"
   printf '%s\0' "${argv[@]}" > "$dir/argv"
+  if [[ "$kind" == build ]]; then
+    : > "$dir/argv"
+    build_freeze "$REPO" "$dir" || { rm -rf "$dir"; die "could not copy the source of $REPO"; }
+  fi
   {
     echo "id=$id"; echo "kind=$kind"; echo "label=$label"; echo "machine=$machine"; echo "session=$sid"
     echo "session_name=$(session_name "$sid")"; echo "intent=$(oneline "$intent")"; echo "progress=$(oneline "$progress")"
@@ -448,6 +472,7 @@ submit() {
     echo "install=$install"; echo "notes=$(oneline "$notes")"; echo "goal=$(oneline "$goal")"; echo "against=${against[*]:-}"
     echo "parity_against=$parity_against"; echo "cap=$cap"; echo "outs=${outs[*]:-}"; echo "args=$(oneline "${argv[*]}")"
     echo "resource=$resource"; echo "bench=$bench"
+    [[ "$kind" == build ]] && { echo "tests=$tests"; echo "on=$on"; }
     [[ -n "$sugg" ]] && echo "suggested=$(sed -n 's/^bench=//p' <<<"$sugg") fits=$(sed -n 's/^fits=//p' <<<"$sugg") matches=$(sed -n 's/^matches_suggestion=//p' <<<"$sugg")"
     echo "sig=$(job_sig "$dir")"
     if [[ -n "$size" ]]; then echo "size=$size"; echo "size_from=arg"; fi
@@ -588,13 +613,13 @@ wait_job() {
 cancel() {
   local d; d=$(find_job "$1")
   case "$(status_of "$d")" in
-    pending) set_status "$d" cancelled; echo "cancelled=$(ts)" >> "$d/job"; rm -f "$d/blocked"; notify_session "$(jget "$d" session)" "job $(job_id "$d") $(jget "$d" label) cancelled"; echo "job $(job_id "$d") cancelled" ;;
+    pending) set_status "$d" cancelled; echo "cancelled=$(ts)" >> "$d/job"; rm -rf "$d/blocked" "$d/src"; notify_session "$(jget "$d" session)" "job $(job_id "$d") $(jget "$d" label) cancelled"; echo "job $(job_id "$d") cancelled" ;;
     running)
       local pid; pid=$(cat "$d/pid" 2>/dev/null || true)
       [[ -n "$pid" ]] || die "job $(job_id "$d") is running but has no pid yet (blocked in preflight?); try again"
       touch "$d/cancel"
       local m; m=$(jget "$d" machine)
-      if [[ -n "$m" ]] && ! is_local "$m"; then
+      if [[ -n "$m" && "$(jget "$d" kind)" != build ]] && ! is_local "$m"; then   # a build ends by itself when its stdin closes; a game there is not ours
         # killing only the local ssh left the laptop's run.sh and its game running (2026-09-22: the next six jobs failed
         # with "game is running"). Stop them first, while the worker still counts this job as running (once the local
         # side dies the worker starts the next job at once, and a later pkill would hit that job's game). run.sh's
@@ -1059,6 +1084,7 @@ run_job() {
         mp) launch "$d" "$cwd" harness/mp/run.sh "${argv[@]}"; rc=$? ;;
         cmd) launch "$d" "$cwd" "${argv[@]}"; rc=$? ;;
         media) launch "$d" "$cwd" "${argv[@]}"; rc=$? ;;
+        build) launch "$d" "$cwd" "$SELF" build-local "$d"; rc=$? ;;
         workshop) workshop_job "$d" "$cwd" "$notes" "${argv[@]}"; rc=$? ;;
       esac
     fi
@@ -1066,10 +1092,17 @@ run_job() {
   else
     if ! wait_until_connected "$d" "$m"; then kill "$owpid" 2>/dev/null; set_status "$d" pending; rm -f "$d/started" "$d/blocked"; return 1; fi
     launched=$(date +%s); echo "$launched" > "$d/launched"; announce_start "$d" "$m"
-    remote_job "$d" "$m" "$cwd" "$label" "$install" "${argv[@]}"; rc=$?
-    run="$REMOTE_RUN_DIR"
+    if [[ "$kind" == build ]]; then launch "$d" "$cwd" "$SELF" build-run "$d"; rc=$?
+    else remote_job "$d" "$m" "$cwd" "$label" "$install" "${argv[@]}"; rc=$?; run="$REMOTE_RUN_DIR"; fi
   fi
   kill "$owpid" 2>/dev/null
+  if [[ "$kind" == build && $rc == 70 && ! -f "$d/again" && ! -f "$d/cancel" ]]; then   # connection lost: once more, where a builder is free
+    touch "$d/again"; set_mstate "$m" disconnected
+    if [[ "$(jget "$d" on)" == auto ]]; then label=$(build_pick); sed -i "s/^machine=.*/machine=$label/" "$d/job"; else label=$m; fi
+    set_status "$d" pending; rm -f "$d/started" "$d/launched"; start_worker "$label"
+    say "job $(job_id "$d"): connection to $m lost, queued again on $label"; notify_session "$(jget "$d" session)" "job $(job_id "$d") lost $m, queued again on $label"
+    return 0
+  fi
   echo $(( $(date +%s) - since )) > "$d/took"; echo $(( $(date +%s) - launched )) > "$d/ran"; echo "$rc" > "$d/exit"
   {
     result_header "$d" "$rc"
@@ -1080,12 +1113,14 @@ run_job() {
       workshop) result_workshop "$d" "$rc" "$cwd" ;;
       cmd) result_cmd "$d" "$rc" "$cwd" "$run" ;;
       media) result_media "$d" "$rc" "$cwd" "$since" ;;
+      build) result_build "$d" "$rc" ;;
     esac
     [[ -f "$Q/left-stock" ]] && echo "note: the game is stock now (--install stock); reinstalled from $(cat "$Q/left-stock") when the desktop queue drains"
   } > "$d/result.txt" 2>&1
   if [[ -f "$d/cancel" ]]; then set_status "$d" cancelled; rm -f "$d/cancel"
   elif (( rc == 0 )); then set_status "$d" done
   else set_status "$d" failed; fi
+  [[ "$kind" == build ]] && rm -rf "$d/src" "$d/src.list" "$d/src.sha" "$d/classes.sha" "$d/hold"
   local verdict; verdict=$(sed -n 's/^verdict=\([a-z_]*\).*/\1/p' "$d/result.txt" | head -1)
   say "job $(job_id "$d") $(status_of "$d") (exit $rc, $(cat "$d/took") s${verdict:+, $verdict}): $d/result.txt"
   notify_session "$(jget "$d" session)" "job $(job_id "$d") $label $(status_of "$d") on $m (exit $rc${verdict:+, verdict $verdict}): $d/result.txt"
@@ -1114,6 +1149,7 @@ worker() { # --machine <m>
   ( flock 9; if worker_alive "$m"; then echo "queue: a worker for $m is already running (pid $(cat "$pidfile"))" >&2; exit 1; fi; echo $$ > "$pidfile" ) 9>"$Q/worker.lock" || exit 1
   trap "rm -f '$pidfile'" EXIT
   trap 'say "worker $m ($$) terminated"; exit 143' TERM INT
+  echo "$$ build" > "$Q/worker-$m.kinds"   # which extra job kinds this worker's code knows (build_ready)
   say "worker $m ($$) up, queue dir $Q"
   local d rc
   while :; do
@@ -1168,6 +1204,8 @@ case "${1:-}" in
   suggest) shift; suggest_cmd "$@" ;;
   bind) bind_cmd "${2:-}" ;;
   unbind) unbind_cmd ;;
+  build-run) build_run "$2"; exit $? ;;     # used by the worker
+  build-local) build_local "$2"; exit $? ;;
   watch) shift; watch_cmd "$@" ;;
   events) events_cmd "${2:-}" ;;
   status) [[ -n "${2:-}" ]] || die "status <id|label>"; status_cmd "$2" ;;

@@ -14,6 +14,7 @@
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/pz-env.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/toolchain.sh"
 JAR="$PZ_DIR/projectzomboid.jar"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$REPO/src"
@@ -348,8 +349,10 @@ jar_sha=$(sha256sum "$JAR" | cut -d' ' -f1)
   # b<version>-<yyyymmdd>-<hhmm>-<commit> carries ("-dirty" when src/ has uncommitted changes) and the build time. A version
   # branch's zip (scripts/versions.conf) goes into the release of a master commit: release.sh --for passes that commit, so
   # commit= equals the tag's and the updater does not offer the release it came from again; source= is the branch's own commit.
+  # A build on a laptop (harness/queue.sh submit build) has no git: the desktop passes both (PZOPT_GIT_HEAD, PZOPT_GIT_DIRTY).
   dirty=$( [[ -n "$(git -C "$REPO" status --porcelain -- src scripts/build.sh 2>/dev/null)" ]] && echo -dirty || true )
   head=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)
+  if [[ -n "${PZOPT_GIT_HEAD:-}" ]]; then head="$PZOPT_GIT_HEAD"; dirty="${PZOPT_GIT_DIRTY:-}"; fi
   echo "commit=${PZOPT_RELEASE_COMMIT:-$head}$dirty"
   echo "source=$head$dirty"
   echo "built=$(date -u +%s)"
@@ -386,7 +389,8 @@ if unzip -Z1 "$JAR" 'META-INF/*' 2>/dev/null | grep -E '^META-INF/[^/]+\.SF$' >/
   rm -rf "$BUILD/agent"; mkdir -p "$BUILD/agent/classes" "$OUT/pzopt/agent"
   javac --release "$RELEASE" -nowarn -Xlint:-options -g -d "$BUILD/agent/classes" "$SRC"/agent/pzoptagent/*.java
   printf 'Premain-Class: pzoptagent.Agent\n' > "$BUILD/agent/manifest.txt"
-  jar cfm "$OUT/pzopt/agent/pzopt-agent.jar" "$BUILD/agent/manifest.txt" -C "$BUILD/agent/classes" .
+  # the same bytes on every machine and in every build of the same classes: one date, not compressed
+  jar --create --file "$OUT/pzopt/agent/pzopt-agent.jar" --manifest "$BUILD/agent/manifest.txt" --no-compress --date=2026-01-01T00:00:00Z -C "$BUILD/agent/classes" .
   # The conditions pass (2026-12-17): src/branches holds the new methods for game classes we do not replace. Only their pzoptBr members are ever used: the
   # agent puts them into the jar's own class when -Dpzopt.branch asks for it. The tool builds and verifies every form and lists the sizes.
   if [[ -d "$SRC/branches" ]]; then

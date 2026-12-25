@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (has a limit on the build time of the textures)
 import java.awt.image.BufferedImage;
 import java.io.File;
 import javax.imageio.ImageIO;

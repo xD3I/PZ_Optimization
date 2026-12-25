@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (compares sampled with measured times)
 import java.io.File;
 import java.nio.file.Files;
 import java.util.HashMap;

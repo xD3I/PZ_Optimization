@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (has a limit on the time of a stack sample)
 import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadInfo;
 import java.lang.management.ThreadMXBean;

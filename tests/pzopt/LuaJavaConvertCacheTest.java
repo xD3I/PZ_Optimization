@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (the background compiler must finish within the test's short run)
 import se.krka.kahlua.converter.JavaToLuaConverter;
 import se.krka.kahlua.vm.KahluaTable;
 import se.krka.kahlua.vm.LuaClosure;
