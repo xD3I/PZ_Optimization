@@ -1,0 +1,216 @@
+package pzopt;
+
+/**
+ * Rain on glass (liquidGlass, pzopt.LiquidGlass). Every pane in view has a tile of one texture: the water that sits on it as a height (mm), the
+ * wet way behind a run, where there is glass. Drops of the rain land on it as beads; one that has grown heavy enough lets go, runs, takes up
+ * what it meets, leaves a wet line and small beads behind, stops when it has lost too much, gathers at the sill and drips off. The running drops are a few
+ * a pane (MOVERS), stepped here; the ones that sit are only in the texture. Sizes are drawn about one and a half times what they are in nature: at
+ * zoom 1 a house's window is 40 pixels wide.
+ */
+final class LiquidGlassGlsl {
+   private LiquidGlassGlsl() {
+   }
+
+   static final int TW = 128, TH = 256, COLS = 12, ROWS = 6, TILES = COLS * ROWS, MOVERS = 32, PANE = 6;
+
+   static final String PANES = "#define TW " + TW + "\n#define TH " + TH + "\n#define COLS " + COLS + "\n#define MOVERS " + MOVERS + "\n#define PANE " + PANE + "\n" + """
+      // a pane, by its tile: size (m) along the tile's two sides, texels a metre | what pulls (1 = the weight), the rain on it, its number |
+      // the falling water's floor (m, 0: none is to be seen), 1: it stands in the dry, how wet it was when it came, the air along it |
+      // its lower left corner in the world, what it is (0 on a north edge, 1 on a west edge, 2 on a car) | light | -
+      layout(std430, binding = 8) readonly buffer B8 { vec4 PN[]; };
+      ivec2 tileOrg(int t) { return ivec2(t % COLS * TW, t / COLS * TH); }
+      """;
+
+   private static final String STATE = """
+      layout(std430, binding = 9) buffer B9 { vec4 MV[]; };  // a mover: place (m), radius (m), what it does | speed, way left to the next bead, wandering | as it was a step ago
+      layout(std430, binding = 10) readonly buffer B10 { int LS[]; };  // the tiles to step
+      uint hashu(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; return x ^ (x >> 16); }
+      float rnd(inout uint s) { s = hashu(s + 0x9e3779b9u); return float(s >> 8) / 16777216.0; }
+      float h21(ivec2 p) { return float(hashu(uint(p.x) * 73856093u ^ uint(p.y) * 19349663u) >> 8) / 16777216.0; }
+      float vnoise(vec2 p) { ivec2 i = ivec2(floor(p)); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + ivec2(1, 0)), f.x), mix(h21(i + ivec2(0, 1)), h21(i + ivec2(1, 1)), f.x), f.y); }
+      """;
+
+   static final String STEP = "#version 430\nlayout(local_size_x = " + MOVERS + ") in;\n" + PANES + STATE + """
+      layout(rgba16f, binding = 0) uniform image2D map;      // water that sits (mm), wet way, glass, -
+      layout(r32ui, binding = 1) uniform uimage2D heads;     // the running drops' own height (1/4096 mm)
+      uniform vec4 uT;   // seconds of this step, its number, 0 clears / 1 steps, warming up
+      uniform vec4 uD;   // the radius (m) from which a drop runs, mm of water a second that dries, -, -
+      const float CAP = 0.40;        // a drop is this high, of its radius
+      const float VOL = 1.5708 * CAP; // its volume, of radius^3
+      int tile; ivec2 org; vec2 size, dens;
+      vec4 at(vec2 p) { ivec2 t = ivec2(p * dens); if (any(lessThan(p, vec2(0.0))) || any(greaterThanEqual(t, ivec2(TW, TH)))) return vec4(0.0); return imageLoad(map, org + t); }
+      // every texel round a place: what lies there times take goes, and is given back in m3; a cap of radius r with this much height is laid down
+      float swap_(vec2 p, float R, float take, float lay) {
+         ivec2 a = max(ivec2(floor((p - R) * dens)), ivec2(0)), b = min(ivec2(floor((p + R) * dens)), min(ivec2(TW, TH), ivec2(size * dens)) - 1); float got = 0.0;
+         for (int y = a.y; y <= b.y; y++) for (int x = a.x; x <= b.x; x++) {
+            vec2 d = ((vec2(x, y) + 0.5) / dens - p) / R; float q = dot(d, d); if (q >= 1.0) continue; ivec2 t = org + ivec2(x, y); vec4 m = imageLoad(map, t); if (m.z < 0.02) continue;
+            float g = m.x * take * smoothstep(1.0, 0.7, q); got += g; m.x = min(m.x - g + lay * (1.0 - q), 9.0); imageStore(map, t, m);
+         }
+         return got * 0.001 / (dens.x * dens.y);
+      }
+      // the wet way from one place to the next
+      void wetWay(vec2 p0, vec2 p1, float w) {
+         vec2 lo = min(p0, p1) - w, hi = max(p0, p1) + w; ivec2 a = max(ivec2(floor(lo * dens)), ivec2(0)), b = min(ivec2(floor(hi * dens)), min(ivec2(TW, TH), ivec2(size * dens)) - 1); b = min(b, a + 24); vec2 s = p1 - p0; float l = max(dot(s, s), 1e-9);
+         for (int y = a.y; y <= b.y; y++) for (int x = a.x; x <= b.x; x++) {
+            vec2 c = (vec2(x, y) + 0.5) / dens; float k = clamp(dot(c - p0, s) / l, 0.0, 1.0), d = length(c - p0 - s * k) / w; if (d >= 1.0) continue; ivec2 t = org + ivec2(x, y); vec4 m = imageLoad(map, t); if (m.z < 0.02) continue;
+            m.y = max(m.y, 1.0 - d * d); imageStore(map, t, m);
+         }
+      }
+      // the drop itself: a cap, drawn out behind by its speed
+      void stamp(vec2 p, vec2 v, float r, bool lay) {
+         float sp = length(v), tail = min(sp * 9.0, 1.6); vec2 u = sp > 1e-4 ? v / sp : vec2(0.0, 1.0); float R = r * (1.0 + tail) + 1.0 / dens.x;
+         ivec2 a = max(ivec2(floor((p - R) * dens)), ivec2(0)), b = min(ivec2(floor((p + R) * dens)), min(ivec2(TW, TH), ivec2(size * dens)) - 1);
+         for (int y = a.y; y <= b.y; y++) for (int x = a.x; x <= b.x; x++) {
+            ivec2 t = org + ivec2(x, y); if (!lay) { imageStore(heads, t, uvec4(0u)); continue; }
+            vec2 d = ((vec2(x, y) + 0.5) / dens - p) / r; float al = dot(d, u), ac = dot(d, vec2(-u.y, u.x)), k = al < 0.0 ? 1.0 + tail : 1.0; float w = al < 0.0 ? mix(1.0, 0.45, clamp(-al / k, 0.0, 1.0)) : 1.0;
+            float q = al * al / (k * k) + ac * ac / (w * w); if (q < 1.0) imageAtomicMax(heads, t, uint((1.0 - q) * r * CAP * 1000.0 * 4096.0));
+         }
+      }
+      void main() {
+         tile = LS[gl_WorkGroupID.x]; org = tileOrg(tile); vec4 A = PN[tile * PANE], B = PN[tile * PANE + 1], C = PN[tile * PANE + 2]; size = A.xy; dens = A.zw;
+         int k0 = tile * MOVERS, me = int(gl_LocalInvocationID.x), i = (k0 + me) * 3; float dt = uT.x;
+         if (uT.z < 0.5) { vec4 o = MV[i + 2]; if (o.z > 0.0) stamp(o.xy, MV[i + 1].xy, o.z, false); MV[i + 2] = vec4(MV[i].xy, MV[i].w > 0.5 && MV[i].w < 2.5 ? MV[i].z : 0.0, MV[i].w); return; }
+         uint s = hashu(uint(int(uT.y)) * 7919u + uint(k0 + me) * 104729u + uint(int(B.w)));
+         vec4 a = MV[i], b = MV[i + 1]; float rc = uD.x, pull = length(B.xy), rain = B.z * (1.0 - C.y); vec2 down = pull > 1e-4 ? B.xy / pull : vec2(0.0, 1.0), side = vec2(-down.y, down.x);
+         // the rain on this share of the pane: beads
+         float hits = rain * size.x * size.y * 50.0 * dt / float(MOVERS); int nh = int(hits) + (rnd(s) < fract(hits) ? 1 : 0);
+         for (int j = 0; j < min(nh, 3); j++) { vec2 p = vec2(rnd(s), rnd(s)) * size; float r = 0.0045 + 0.0085 * pow(rnd(s), 3.0); if (at(p).z > 0.5) swap_(p, max(r, 0.8 / dens.x), 0.0, r * CAP * 1000.0 * min(1.0, r * dens.x / 0.8)); }
+         if (a.w < 0.5) {  // none: does one let go somewhere?
+            for (int j = 0; j < 5; j++) {
+               vec2 p = vec2(rnd(s), rnd(s)) * size; vec4 m = at(p); if (m.z < 0.5 || m.x < rc * CAP * 1000.0 * mix(0.8, 1.3, rnd(s))) continue;
+               a = vec4(p, rc * 0.75, 1.0); b = vec4(0.0, 0.0, 0.02, rnd(s) - 0.5); break;
+            }
+            if (a.w < 0.5 && uT.w > 0.5 && rnd(s) < 0.02 * rain) { vec2 p = vec2(rnd(s), rnd(s)) * size; if (at(p).z > 0.5) { a = vec4(p, rc * (1.0 + 0.5 * rnd(s)), 1.0); b = vec4(0.0, 0.0, 0.03, rnd(s) - 0.5); } }
+         }
+         if (a.w > 0.5 && a.w < 2.5) {
+            float r = a.z, V = VOL * r * r * r; bool gone = false;
+            // two that touch are one: the bigger (or the first) has both
+            for (int j = 0; j < MOVERS; j++) { if (j == me) continue; vec4 o = MV[(k0 + j) * 3 + 2]; if (o.w < 0.5 || o.w > 2.5 || o.z <= 0.0) continue; if (distance(o.xy, MV[i + 2].xy) > (o.z + MV[i + 2].z) * 0.75) continue;
+               if (MV[i + 2].z <= 0.0) break; if (o.z > MV[i + 2].z || o.z == MV[i + 2].z && j < me) { gone = true; break; } V += VOL * o.z * o.z * o.z; }
+            if (gone) { MV[i] = vec4(0.0); MV[i + 1] = vec4(0.0); return; }
+            V += rain * r * r * dt * 0.003;
+            vec4 m = at(a.xy); float dirt = vnoise(a.xy * vec2(31.0, 23.0) + B.w * 7.3), film = at(a.xy + down * r * 1.4).y, hold = rc / sqrt(clamp(pull, 0.12, 4.0)) * mix(0.70, 1.32, dirt) * mix(1.0, 0.78, film);
+            if (a.w < 1.5) {
+               float over = max(0.0, r - hold), want = min(26.0 * over * sqrt(pull), 0.9) * (0.45 + 1.1 * vnoise(a.xy * vec2(57.0, 41.0) + B.w));
+               float l = at(a.xy + down * r * 1.5 + side * r * 1.5).x + at(a.xy + down * r * 1.5 + side * r * 1.5).y * 1.5, q = at(a.xy + down * r * 1.5 - side * r * 1.5).x + at(a.xy + down * r * 1.5 - side * r * 1.5).y * 1.5;
+               b.w += -b.w * 2.2 * dt + (rnd(s) + rnd(s) - 1.0) * sqrt(dt) * 3.4; vec2 dir = normalize(down + side * (0.55 * b.w * clamp(pull, 0.0, 1.0) + clamp((l - q) * 0.35, -0.8, 0.8)));
+               b.xy = mix(b.xy, dir * want, 1.0 - exp(-dt * 9.0)); if (want <= 0.0 && length(b.xy) < 0.004) b.xy = vec2(0.0);
+               vec2 p0 = a.xy, p1 = a.xy + b.xy * dt; vec4 n = at(p1 + normalize(down) * r * 0.5);
+               if (n.z < 0.5) {  // the frame: along it, over a bar, or it is the sill
+                  float nx = at(p0 + down * r * 0.5).z; if (nx > 0.5) { b.xy -= side * dot(b.xy, side); b.w *= -0.3; p1 = p0 + b.xy * dt; }
+                  else { float jump = 0.0; for (float d = r * 0.5; d < 0.10; d += 0.008) if (at(p0 + down * d).z > 0.5) { jump = d; break; } if (jump > 0.0) { p1 = p0 + down * max(0.10, length(b.xy)) * dt; } else { a.w = 2.0; b = vec4(0.0, 0.0, 0.6 + 2.2 * rnd(s), 0.0); p1 = p0; } }
+               }
+               float ds = distance(p0, p1); a.xy = p1;
+               V += swap_(a.xy, r * 1.05, 1.0 - exp(-dt * 26.0), 0.0);
+               if (ds > 1e-6) {
+                  wetWay(p0 - normalize(b.xy + down * 1e-4) * r * 0.4, p1 - normalize(b.xy + down * 1e-4) * r * 0.4, max(r * 0.62, 0.9 / dens.x)); V -= ds * r * r * 0.022 * mix(1.0, 0.3, film); b.z -= ds;
+                  if (b.z <= 0.0 && a.w < 1.5) { float rb = r * mix(0.22, 0.50, rnd(s) * rnd(s)); swap_(p0 - normalize(b.xy + down * 1e-4) * r * 1.25 + side * (rnd(s) - 0.5) * r * 0.5, max(rb, 0.8 / dens.x), 0.0, rb * CAP * 1000.0 * min(1.0, rb * dens.x / 0.8)); V -= VOL * rb * rb * rb; b.z = r * (0.9 + 4.5 * rnd(s) * rnd(s)); }
+               } else { b.z -= dt * 0.004; if (r < hold && rnd(s) < dt * 0.5) gone = true; }
+               r = pow(max(V, 0.0) / VOL, 1.0 / 3.0);
+               if (r < rc * 0.42) gone = true;
+               if (gone && r > 0.002) swap_(a.xy, max(r, 0.8 / dens.x), 0.0, r * CAP * 1000.0);  // it sits again
+               if (r > rc * 2.3) r = rc * 2.3;
+               if (gone) { a = vec4(0.0); b = vec4(0.0); } else { a.z = r; if (length(b.xy) > 0.0) stamp(a.xy, b.xy, r, true); else stamp(a.xy, vec2(0.0), r, true); }
+            } else {  // it hangs at the sill till it is heavy
+               V += swap_(a.xy, r * 1.3, 1.0 - exp(-dt * 6.0), 0.0); r = min(pow(V / VOL, 1.0 / 3.0), rc * 1.8); b.z -= dt; a.z = r; if (b.z < 0.0 || r > rc * 1.6) { a.w = C.x > 0.0 ? 3.0 : 0.0; a.z = min(r, rc * 1.1) * 0.75; b = vec4(0.0); } else stamp(a.xy, vec2(0.0), r, true);
+            }
+         } else if (a.w > 2.5) {  // it falls
+            b.xy += down * 9.81 * dt; a.xy += b.xy * dt; if (a.y > C.x) { a = vec4(0.0); b = vec4(0.0); }
+         }
+         MV[i] = a; MV[i + 1] = b;
+      }
+      """;
+
+   /** Now and then over a whole tile: it dries, the wet ways draw together. */
+   static final String AGE = "#version 430\nlayout(local_size_x = 8, local_size_y = 8) in;\n" + PANES + STATE + """
+      layout(rgba16f, binding = 0) uniform image2D map; uniform vec4 uT, uD;
+      void main() { ivec2 t = ivec2(gl_GlobalInvocationID.xy); int k = LS[gl_WorkGroupID.z]; ivec2 at = tileOrg(k) + t; vec4 m = imageLoad(map, at); if (m.x + m.y <= 0.0) return;
+         bool rains = PN[k * PANE + 1].z > 0.01; float air = PN[k * PANE + 2].w; m.x = max(0.0, m.x - (rains ? 0.0 : uD.y * (1.0 + 0.15 * air) * (0.6 + 0.8 * h21(t))) * uT.x); m.y *= exp(-uT.x / (rains ? 7.0 : 4.0)); if (m.y < 0.02) m.y = 0.0; imageStore(map, at, m); }
+      """;
+
+   /** A pane comes into view: where its glass is, and the beads a rain has left there by now. */
+   static final String BEADS = """
+      float beads(vec2 p, float seed, float wet) {
+         float h = 0.0; for (int l = 0; l < 2; l++) { float cell = l == 0 ? 0.045 : 0.026; vec2 q = p / cell; ivec2 c = ivec2(floor(q));
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { ivec2 i = c + ivec2(x, y); uint s = hashu(uint(i.x + 512) * 73856093u ^ uint(i.y + 512) * 19349663u ^ uint(int(seed) * 31 + l)); if (rnd(s) > wet * 0.8) continue;
+               vec2 o = vec2(i) + vec2(rnd(s), rnd(s)); float r = (l == 0 ? 0.006 + 0.008 * rnd(s) : 0.004 + 0.004 * rnd(s)), d = distance(q, o) * cell / r; if (d < 1.0) h = max(h, (1.0 - d * d) * r * 400.0); } }
+         return h;
+      }
+      """;
+
+   static final String MASK = "#version 430\nlayout(local_size_x = 8, local_size_y = 8) in;\n" + PANES + STATE + BEADS + """
+      layout(rgba16f, binding = 0) uniform image2D map; layout(r32ui, binding = 1) uniform uimage2D heads;
+      layout(binding = 0) uniform sampler2D sprite; uniform int uTile; uniform vec4 uIso, uTex;  // the picture's rectangle: u = x - y, v = x + y - 6 levels, from the pane's corner | in its texture
+      float alpha(vec2 q) { float k = PN[uTile * PANE + 3].w, up = (2.4494898 - q.y) / 2.4494898; vec2 w = k < 0.5 ? vec2(q.x, q.x) : vec2(-q.x, q.x); vec2 i = vec2(w.x, w.y - 6.0 * up), f = (i - uIso.xy) / (uIso.zw - uIso.xy);
+         return any(lessThan(f, vec2(0.0))) || any(greaterThan(f, vec2(1.0))) ? 0.0 : textureLod(sprite, mix(uTex.xy, uTex.zw, f), 0.0).a; }
+      void main() {
+         ivec2 t = ivec2(gl_GlobalInvocationID.xy); vec4 A = PN[uTile * PANE], B = PN[uTile * PANE + 1], C = PN[uTile * PANE + 2]; vec2 q = (vec2(t) + 0.5) / A.zw; float g = alpha(q), e = 0.018;
+         float lo = min(min(alpha(q + vec2(e, 0.0)), alpha(q - vec2(e, 0.0))), min(alpha(q + vec2(0.0, e)), alpha(q - vec2(0.0, e)))); g = smoothstep(0.08, 0.16, g) * (1.0 - smoothstep(0.86, 0.95, g)) * step(0.08, lo);
+         imageStore(map, tileOrg(uTile) + t, vec4(g > 0.5 && C.z > 0.0 ? beads(q, B.w, C.z) : 0.0, 0.0, g, 0.0)); imageStore(heads, tileOrg(uTile) + t, uvec4(0u));
+         if (t.y == 0 && t.x < MOVERS) for (int j = 0; j < 3; j++) MV[(uTile * MOVERS + t.x) * 3 + j] = vec4(0.0);
+      }
+      """;
+
+   // ------------------------------------------------------------------------------------------------------ the drawing
+
+   /** The water's height at a place of a tile (texels), smooth, and its slope (mm a texel); w: how much of the wet way is there. */
+   static final String LOOK = """
+      layout(binding = 9) uniform sampler2D glMap; layout(binding = 11) uniform usampler2D glHeads;
+      float glassWater(vec2 x, ivec2 org, float wide, out vec2 sl, out float way) {
+         ivec2 b = ivec2(floor(x)); vec2 f = x - vec2(b) - 0.5; float s = 0.0; sl = vec2(0.0); way = 0.0;
+         vec2 w0 = 0.5 * (0.5 - f) * (0.5 - f), w1 = 0.75 - f * f, w2 = 0.5 * (0.5 + f) * (0.5 + f), d0 = f - 0.5, d1 = -2.0 * f, d2 = f + 0.5; int st = wide > 1.5 ? 2 : 1;
+         for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) {
+            ivec2 t = org + clamp(b + ivec2(i - 1, j - 1) * st, ivec2(0), ivec2(TW - 1, TH - 1)); vec2 m = texelFetch(glMap, t, 0).xy; float h = m.x + float(texelFetch(glHeads, t, 0).r) / 4096.0;
+            float wx = i == 0 ? w0.x : i == 1 ? w1.x : w2.x, wy = j == 0 ? w0.y : j == 1 ? w1.y : w2.y, dx = i == 0 ? d0.x : i == 1 ? d1.x : d2.x, dy = j == 0 ? d0.y : j == 1 ? d1.y : d2.y;
+            h += m.y * 0.9; s += h * wx * wy; way += m.y * wx * wy; sl += h * vec2(dx * wy, wx * dy);
+         }
+         return s;
+      }
+      // what a drop on glass does to what is behind it: it is a lens that shows the scene upside down, so it is bright below, dark above, and shines where it turns to the light
+      // sx, sy: the slopes to the right and downwards on the pane (tangents); n: the drop's normal in the world
+      void glassLook(float h, float way, float sx, float sy, vec3 n, vec3 lit, vec3 inner, float sky, inout vec3 col, inout vec3 keep) {
+         float on = smoothstep(0.5, 3.2, h), run = smoothstep(0.12, 0.7, way) * (1.0 - on), lens = clamp(sy * 0.9, -1.0, 1.0), rim = clamp(length(vec2(sx, sy)), 0.0, 1.0);
+         vec3 day = mix(lit * 0.55, uSky.rgb * 0.9 + lit * 0.25, sky);
+         col = (day * (0.10 + 0.30 * max(-lens, 0.0) + 0.10 * rim) + inner * 0.10 + gloss(n, lit, sky, 0.16) * 0.8) * on; keep = vec3(1.0) - on * (0.16 + 0.34 * max(lens, 0.0) + 0.12 * rim);
+         // the wet way: a thin sheet, bright along one side, a little dark along the other
+         float edge = clamp(sx * 2.2, -1.0, 1.0); col += day * run * (0.13 + 0.16 * max(edge, 0.0)); keep -= run * (0.10 + 0.22 * max(-edge, 0.0));
+      }
+      """;
+
+   static final String DRAW_V = "#version 430\n" + LiquidDrawGlsl.VIEW + LiquidDrawGlsl.LIGHT + PANES + """
+      layout(std430, binding = 10) readonly buffer B10 { int LS[]; };
+      uniform vec4 uIso[""" + TILES + """
+      ];  // the picture's rectangle on the pane, from its corner
+      flat out ivec2 vOrg; flat out vec4 vDens; flat out vec3 vLit; flat out vec3 vIn; flat out float vSky; flat out int vKind; out vec2 vQ;
+      void main() {
+         int t = LS[gl_InstanceID]; vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); vec4 w = PN[t * PANE + 3], L = PN[t * PANE + 4], I = uIso[gl_InstanceID]; vOrg = tileOrg(t); vDens = PN[t * PANE]; vKind = int(w.w);
+         vec2 i = mix(I.xy, I.zw, c); vec3 p = vKind == 0 ? vec3(i.x, 0.0, (i.x - i.y) / 6.0 * LEVEL) : vec3(0.0, -i.x, (-i.x - i.y) / 6.0 * LEVEL); vQ = vec2(vKind == 0 ? p.x : p.y, LEVEL - p.z); p += w.xyz;
+         int l = int(floor(w.z / LEVEL + 0.01)); vec2 o = vKind == 0 ? vec2(0.5, L.w > 0.5 ? 0.3 : -0.3) : vec2(L.w > 0.5 ? 0.3 : -0.3, 0.5); vec2 far_ = vKind == 0 ? vec2(0.5, -0.6 * sign(o.y)) : vec2(-0.6 * sign(o.x), 0.5);
+         vec4 a = lightAt(w.xy + o, l), b = lightAt(w.xy + far_, l); vLit = max(a.rgb, L.rgb); vIn = b.a > 0.0 ? b.rgb : vec3(0.0); vSky = PN[t * PANE + 2].y > 0.5 ? 0.3 : 1.0; gl_Position = clip(toPx(p), toDepth(p, 0.06));
+      }
+      """;
+
+   static final String DRAW_F = "#version 430\n" + LiquidDrawGlsl.VIEW + LiquidDrawGlsl.SHADE + PANES + LOOK + """
+      flat in ivec2 vOrg; flat in vec4 vDens; flat in vec3 vLit; flat in vec3 vIn; flat in float vSky; flat in int vKind; in vec2 vQ; uniform vec4 uGl;  // relief, how strong, dev, -
+      layout(location = 0, index = 0) out vec4 oC; layout(location = 0, index = 1) out vec4 oT;
+      void main() {
+         vec2 x = vQ * vDens.zw; ivec2 b = ivec2(floor(x)); if (any(lessThan(b, ivec2(0))) || any(greaterThanEqual(b, ivec2(TW, TH)))) discard; float g = texture(glMap, (vec2(vOrg) + clamp(x, vec2(0.5), vec2(TW, TH) - 0.5)) / vec2(textureSize(glMap, 0))).z; if (g < 0.05) discard;
+         vec2 sl; float way, h = glassWater(x, vOrg, length(dFdx(x)), sl, way); if (h < 0.02) discard;
+         vec2 s = sl * vDens.zw * 0.001 * uGl.x; vec3 n = normalize(vKind == 0 ? vec3(-s.x, 1.0, s.y) : vec3(1.0, -s.x, s.y)), col, keep; glassLook(h, way, s.x, s.y, n, vLit, vIn, vSky, col, keep);
+         float k = g * uGl.y; if (uGl.z > 0.5) { col = vec3(h * 0.12, way, g * 0.3); keep = vec3(0.0); k = 1.0; }
+         oC = vec4(col * k, 0.0); oT = vec4(mix(vec3(1.0), keep, k), 1.0);
+      }
+      """;
+
+   /** What drips off the sills. */
+   static final String DRIP_V = "#version 430\n" + LiquidDrawGlsl.VIEW + LiquidDrawGlsl.LIGHT + PANES + """
+      layout(std430, binding = 9) readonly buffer B9 { vec4 MV[]; }; layout(std430, binding = 10) readonly buffer B10 { int LS[]; };
+      out vec2 vQ; flat out vec4 vA; flat out vec3 vL;
+      void main() {
+         int t = LS[gl_InstanceID / MOVERS], i = (t * MOVERS + gl_InstanceID % MOVERS) * 3; vec4 a = MV[i], b = MV[i + 1]; gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vQ = vec2(0.0); vA = vec4(0.0); vL = vec3(0.0); vec4 w = PN[t * PANE + 3]; if (a.w < 2.5 || w.w > 1.5) return;
+         vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; vec3 p = w.xyz + (w.w < 0.5 ? vec3(a.x, 0.09, LEVEL - a.y) : vec3(0.09, a.x, LEVEL - a.y)); vec4 li = lightAt(p.xy + 0.2, int(floor(w.z / LEVEL + 0.01))); vL = li.rgb;
+         float px = 1.4142136 / abs(uMapA.x), r = a.z * 0.5 * px, fade = 1.0; if (r < 0.7) { fade = r / 0.7; r = 0.7; } vec2 A = toPx(p), E = toPx(p + vec3(0.0, 0.0, b.y * uOrg.w)), d = A - E; float len = length(d); vec2 dir = len > 1e-3 ? d / len : vec2(0.0, 1.0), nor = vec2(-dir.y, dir.x), hs = vec2(len * 0.5 + r + 1.0, r + 1.0);
+         vQ = c * hs; vA = vec4(len * 0.5, r, fade * 1.5, 0.0); gl_Position = clip((A + E) * 0.5 + dir * vQ.x + nor * vQ.y, toDepth(p, 0.12));
+      }
+      """;
+}

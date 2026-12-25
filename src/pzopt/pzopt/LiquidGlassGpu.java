@@ -1,0 +1,194 @@
+package pzopt;
+
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL31;
+import org.lwjgl.opengl.GL42;
+import org.lwjgl.opengl.GL43;
+
+/** Render thread's side of pzopt.LiquidGlass: the tiles with the water on each pane, its steps, and the drawing on the panes of houses. */
+final class LiquidGlassGpu {
+   private LiquidGlassGpu() {
+   }
+
+   static final int TILES = LiquidGlassGlsl.TILES, PANE = LiquidGlassGlsl.PANE, MOVERS = LiquidGlassGlsl.MOVERS, TW = LiquidGlassGlsl.TW, TH = LiquidGlassGlsl.TH;
+   static volatile boolean failed;
+
+   /** A pane that gets a tile this frame: where its glass is comes from its picture. */
+   static final class Fresh {
+      int tile, tex;
+      final float[] iso = new float[4], uv = new float[4];
+   }
+
+   static final class Frame {
+      final float[] pane = new float[TILES * PANE * 4];
+      boolean dirty;                     // pane has changed
+      final java.util.ArrayList<Fresh> fresh = new java.util.ArrayList<>();
+      final int[] step = new int[TILES]; // the tiles to step
+      int nStep;
+      float dt;                          // seconds
+      final int[] warm = new int[TILES]; // those that came just now: a few steps more
+      int nWarm;
+      float dry = 0.03F;
+   }
+
+   static int map, heads;
+   private static int bP, bM, bL, number;
+   private static float acc, age;
+   static long steps, stepped, drawn;
+
+   private static boolean init() {
+      if (map != 0) {
+         return true;
+      }
+      map = LiquidGpu.tex2(GL30.GL_RGBA16F, LiquidGlassGlsl.COLS * TW, LiquidGlassGlsl.ROWS * TH);
+      heads = LiquidGpu.tex2(GL30.GL_R32UI, LiquidGlassGlsl.COLS * TW, LiquidGlassGlsl.ROWS * TH);
+      bP = LiquidGpu.buffer(TILES * PANE * 16L);
+      bM = LiquidGpu.buffer(TILES * MOVERS * 3L * 16L);
+      bL = LiquidGpu.buffer(TILES * 4L);
+      GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
+      return true;
+   }
+
+   static void warm() {
+      LiquidGpu.compute("glassStep", LiquidGlassGlsl.STEP);
+      LiquidGpu.compute("glassAge", LiquidGlassGlsl.AGE);
+      LiquidGpu.compute("glassMask", LiquidGlassGlsl.MASK);
+      LiquidGpu.draw("glass", LiquidGlassGlsl.DRAW_V, LiquidGlassGlsl.DRAW_F);
+      LiquidGpu.draw("glassDrips", LiquidGlassGlsl.DRIP_V, LiquidRainGlsl.CROWN_F);
+   }
+
+   private static final java.nio.FloatBuffer PF = org.lwjgl.BufferUtils.createFloatBuffer(TILES * PANE * 4);
+   private static final java.nio.IntBuffer PI = org.lwjgl.BufferUtils.createIntBuffer(TILES);
+
+   private static void list(int[] a, int n) {
+      PI.clear();
+      PI.put(a, 0, n).flip();
+      GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, bL);
+      GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, PI, GL15.GL_STREAM_DRAW); // (a new one each time: nothing waits for the last)
+      LiquidGpu.bind(10, bL);
+   }
+
+   private static void images() {
+      GL42.glBindImageTexture(0, map, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_RGBA16F);
+      GL42.glBindImageTexture(1, heads, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
+   }
+
+   private static final int WET = GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT;
+
+   /** At the frame's start, before anything is drawn. */
+   static void sim(Frame f) {
+      if (failed || !init()) {
+         return;
+      }
+      if (f.dirty) {
+         PF.clear();
+         PF.put(f.pane).flip();
+         GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, bP);
+         GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, PF, GL15.GL_STREAM_DRAW);
+      }
+      LiquidGpu.bind(8, bP);
+      LiquidGpu.bind(9, bM);
+      images();
+      if (!f.fresh.isEmpty()) {
+         LiquidGpu.use(LiquidGpu.compute("glassMask", LiquidGlassGlsl.MASK));
+         GL13.glActiveTexture(GL13.GL_TEXTURE0);
+         for (Fresh n : f.fresh) {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, n.tex);
+            LiquidGpu.i1("uTile", n.tile);
+            LiquidGpu.u4("uIso", n.iso[0], n.iso[1], n.iso[2], n.iso[3]);
+            LiquidGpu.u4("uTex", n.uv[0], n.uv[1], n.uv[2], n.uv[3]);
+            GL43.glDispatchCompute(TW / 8, TH / 8, 1);
+         }
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+         GL42.glMemoryBarrier(WET);
+      }
+      final float h = 1F / 60F;
+      acc = Math.min(acc + f.dt, 2.2F * h);
+      int n = (int)(acc / h);
+      acc -= n * h;
+      if (n > 0 && f.nStep > 0) {
+         list(f.step, f.nStep);
+         for (int i = 0; i < n; i++) {
+            step(f, f.nStep, h, false);
+         }
+         age += n * h;
+         if (age > 0.13F) { // (all tiles 7 times a second)
+            LiquidGpu.use(LiquidGpu.compute("glassAge", LiquidGlassGlsl.AGE));
+            LiquidGpu.u4("uT", age, number, 0F, 0F);
+            LiquidGpu.u4("uD", 0F, f.dry, 0F, 0F);
+            GL43.glDispatchCompute(TW / 8, TH / 8, f.nStep);
+            GL42.glMemoryBarrier(WET);
+            age = 0F;
+         }
+      }
+      if (f.nWarm > 0 && f.dt > 0F) {
+         list(f.warm, f.nWarm);
+         for (int i = 0; i < 8; i++) {
+            step(f, f.nWarm, h, true);
+         }
+      }
+      GL42.glMemoryBarrier(WET | GL42.GL_TEXTURE_FETCH_BARRIER_BIT);
+      GL42.glBindImageTexture(0, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+      GL42.glBindImageTexture(1, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+      for (int i = 8; i < 11; i++) {
+         LiquidGpu.bind(i, 0);
+      }
+      GL20.glUseProgram(0);
+   }
+
+   private static void step(Frame f, int n, float h, boolean warm) {
+      LiquidGpu.use(LiquidGpu.compute("glassStep", LiquidGlassGlsl.STEP));
+      number = number + 1 & 0xFFFFF;
+      LiquidGpu.u4("uD", 0.0125F, f.dry, 0F, 0F);
+      for (int k = 0; k < 2; k++) {
+         LiquidGpu.u4("uT", h, number, k, warm ? 1F : 0F);
+         GL43.glDispatchCompute(n, 1, 1);
+         GL42.glMemoryBarrier(WET);
+      }
+      steps++;
+      stepped += n;
+   }
+
+   /** The water on the panes of houses, within LiquidGpu.state's blending: the tiles in list with each picture's rectangle. */
+   static void draw(LiquidGpu.Params q, int[] tiles, float[] iso, int n, boolean drips, int dev) {
+      if (failed || map == 0 || n == 0) {
+         return;
+      }
+      LiquidGpu.state();
+      LiquidGpu.bind(4, LiquidGpu.lights());
+      LiquidGpu.bind(8, bP);
+      LiquidGpu.bind(9, bM);
+      list(tiles, n);
+      LiquidGpu.use(LiquidGpu.draw("glass", LiquidGlassGlsl.DRAW_V, LiquidGlassGlsl.DRAW_F));
+      LiquidGpu.view(q);
+      GL20.glUniform4fv(LiquidGpu.loc("uIso"), iso);
+      LiquidGpu.u4("uGl", 1F, 1F, dev, 0F);
+      textures(true);
+      GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, n);
+      textures(false);
+      if (drips) {
+         LiquidGpu.use(LiquidGpu.draw("glassDrips", LiquidGlassGlsl.DRIP_V, LiquidRainGlsl.CROWN_F));
+         LiquidGpu.view(q);
+         LiquidGpu.u4("uRainS", 0.0075F, 1F, 0F, 0F);
+         GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, n * MOVERS);
+      }
+      LiquidGpu.done();
+      drawn += n;
+   }
+
+   static void textures(boolean on) {
+      GL13.glActiveTexture(GL13.GL_TEXTURE9);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, on ? map : 0);
+      GL13.glActiveTexture(GL13.GL_TEXTURE11);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, on ? heads : 0);
+      GL13.glActiveTexture(GL13.GL_TEXTURE0);
+   }
+
+   static String describe() {
+      return String.format(java.util.Locale.ROOT, "%d steps, %.1f panes each, %d drawn%s", steps, steps == 0 ? 0.0 : (double)stepped / steps, drawn, failed ? " (failed)" : "");
+   }
+}

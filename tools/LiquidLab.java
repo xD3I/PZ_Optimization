@@ -90,6 +90,10 @@ public final class LiquidLab {
             case "bodies" -> LiquidLabBleed.bodies = Integer.parseInt(k[1]);
             case "ml" -> LiquidLabBleed.ml = Float.parseFloat(k[1]);
             case "strike" -> strike = true; // street: a blow with a bat or a katana at pour's place, to the right in the picture
+            case "sprites" -> LiquidLabGlass.dir = k[1]; // scene=glass: the wall and window pictures (LiquidLabGlass)
+            case "hard" -> LiquidLabGlass.rain = Float.parseFloat(k[1]); // how hard it rains on the panes (0 .. 1), until `stop`
+            case "wet" -> LiquidLabGlass.wet = Float.parseFloat(k[1]); // how wet they are at first
+            case "inner" -> LiquidLabGlass.inner = Float.parseFloat(k[1]); // the light in the rooms
             case "closed" -> LiquidGpu.groundFill = 0F; // nothing comes or goes: the volumes have to stay
             case "drains" -> drains = !k[1].equals("0");
             case "wind" -> { float u = Float.parseFloat(k[1]); q.windX = 0.9F * u; q.windY = -0.43F * u; q.gust[2] = -(1.5F + 0.5F * Math.abs(u)) / 8F; q.gust[3] = q.gust[2] * 0.35F; }
@@ -145,7 +149,7 @@ public final class LiquidLab {
       }
       if (LiquidLabWater.kind != null) { if (LiquidLabWater.night < 1F) for (int i = 0; i < light.length; i++) if (light[i] != 0) light[i] = 0x9F000000 | (int)(0xC8 * LiquidLabWater.night) * 0x10101; LiquidLabWater.world(q, world); }
       q.world = world; q.light = light; q.land = true;
-      float ts = 2F, a32 = 32F * ts, a16 = 16F * ts, cu = street || car || scene.startsWith("bleed") ? atX - atY : 0F, cv = street || car || scene.startsWith("bleed") ? atX + atY - (car ? 1.6F : 0F) : 3.4F;  // the middle of the picture: u = x - y, v = x + y
+      float ts = 2F, a32 = 32F * ts, a16 = 16F * ts, cu = street || car || scene.startsWith("bleed") ? atX - atY : 0F, cv = street || car || scene.startsWith("bleed") ? atX + atY - (car ? 1.6F : 0F) : 3.4F; if (scene.equals("glass")) { cu = atX; cv = atY; }  // the middle of the picture: u = x - y, v = x + y
       q.vp[0] = 0; q.vp[1] = 0; q.vp[2] = W; q.vp[3] = H;
       q.map[0] = zoom / a32; q.map[1] = cu - W * 0.5F * zoom / a32; q.map[2] = -zoom / a16; q.map[3] = cv + H * 0.5F * zoom / a16;
       // no flip: pictures are read bottom up below
@@ -160,6 +164,7 @@ public final class LiquidLab {
       }
       LiquidGpu.Skin box = new LiquidGpu.Skin(); box.layer = 1; box.rawTex = counter(); q.skins.add(box);
       if (scene.equals("reach")) { LiquidLabReach.run(q, fps, much); GLFW.glfwTerminate(); System.exit(0); }
+      if (scene.equals("glass")) { LiquidLabGlass.stop = stop; LiquidLabGlass.lit = LiquidLabCar.lit * 0.8F; LiquidLabGlass.run(q, fbo, W, H, fps, shots, out, video, dev); GLFW.glfwTerminate(); System.exit(0); }
       LiquidSource src = new LiquidSource(); src.reach = q.reach; int frames = (int)Math.ceil(shots[shots.length - 1] * fps) + 1, next = 0; double t = 0;
       int[] qr = new int[4]; GL15.glGenQueries(qr); long[] sum = new long[3]; int nq = 0; BufferedImage strip = new BufferedImage(W * shots.length, H, 1); int cx = 0;
       Process ff = null; LiquidKeep keep = null; java.nio.file.Path dir = null; boolean again = false; int after = 0;

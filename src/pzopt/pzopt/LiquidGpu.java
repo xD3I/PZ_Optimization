@@ -1352,6 +1352,10 @@ final class LiquidGpu {
    private static float gAcc;
    static float groundFill = 0.12F; // (the lab: 0, nothing comes or goes)
 
+   static int lights() {
+      return bL;
+   }
+
    static int words() {
       return bW;
    }
