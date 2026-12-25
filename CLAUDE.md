@@ -93,14 +93,12 @@ saturated" is itself a finding. Chunk-latency wins are done; do not spend more o
 
 ## Releasing (GitHub + Steam Workshop), 2026-09-21
 
-**One release, every game version (maintainer, 2026-12-24).** `scripts/versions.conf` lists the game versions the mod is released for, one
-long-lived GitHub branch each: `master` = the newest, `build-42.22.2`, `build-42.21`, `build-42.20.4`. A release holds one zip per version with the same
-changes. The version branches are never merged back into master; master is merged into them, and they are kept up to date. master may move ahead
-meanwhile: a release is made of the newest master commit M that every branch contains (`scripts/release.sh --status` names it). So after a change on master:
-merge it into each branch and resolve it against that version's jar (`docs/backport.md` there, a file only the version branches have: `docs/override-edits.md` stays as on master, so merges do not conflict), build + audit + tests with
-`PZ_DIR=<install>`, push the branch. Release: `scripts/release.sh --for M` in a checkout of each branch, then the order below in a checkout of M;
-`--publish` refuses while a version's zip is missing, was built for another commit, or its branch is not pushed. A game update: master's version gets its
-own `build-<version>` branch and row before master is ported (keep the old install in `/games/pz-<version>/`: Steam keeps no old build).
+**A release is for the current game version only (maintainer, 2026-12-24).** That is `master` and its row in `scripts/versions.conf`; do not merge
+into the version branches, build or test them for a release. The older versions have a long-lived GitHub branch each (`build-42.22.2`, `build-42.21`,
+`build-42.20.4`) and are only brought up to date and released when the maintainer asks for it. Then: master is merged into each branch, never back; conflicts
+are resolved against that version's jar (`docs/backport.md` there, a file only the version branches have); build + audit + tests with `PZ_DIR=<install>`; push the branch;
+`scripts/release.sh --for M` in a checkout of each, M = the master commit `--status` names; and `--publish --all-versions` in a checkout of M. A game update:
+master's version gets its own `build-<version>` branch and row before master is ported (keep the old install in `/games/pz-<version>/`: Steam keeps no old build).
 
 Order, all hands-off except the login: commit + push → `scripts/release.sh --publish --notes "<summary with numbers>"`
 (the notes then list every setting the release adds: key - name in the menu - menu category - short description, from

@@ -10515,7 +10515,10 @@ items that the worklist did not name.
 
 - `BaseVehicle` (new override; X1, F5): a vehicle's body, part and wheel matrices are kept with the exact values they were made from
   (`pzopt.VehicleXf`) and multiplied again only when one of them changed; parts placed on another part's model are worked out every
-  time. The models of a part are found through a map that is rebuilt when the vehicle's model list changes. Two decompiler fixes:
+  time. The models of a part are found through a map that is rebuilt when the vehicle's model list changes, and (2026-12-25, issues
+  #161 and #173) when `adoptParts` gives the same models other parts: a vehicle left with its engine, siren or alarm on is simulated
+  off screen (`VirtualVehicle`) and hands those parts to the vehicle loaded again. The map kept the old parts, `getModelInfoForPart`
+  answered null and `updateAnimationPlayer` stopped the game (`VehicleAdoptPartsTest`). Two decompiler fixes:
   the four low-rider levels are read once per step, the blocked exit's two colours are set together, as in the jar.
 - `PolyPolyIntersect` (new override, L21): the corners of both polygons are read once per test, the same projections and compares.
 - `FBORenderCutaways` (D2): the points of interest are resolved once per check and kept as bit sets of the wall lines they cut
@@ -11675,9 +11678,125 @@ Off by default, live; with `liquidBlood` or `liquidRain`. `pzopt.LiquidCars` (ga
 - `BaseVehicle.hitCharacter`: a liquid wound at whoever is hit, towards the car (`LiquidCars.rammed`).
 - `tests/pzopt/LiquidCarsTest` (the maps), `LiquidLinkTest` (the programs, NVIDIA and Mesa). Dev view `devLiquidView=9`: the maps and how far they miss the body.
 
+### Wounds and corpses that bleed (2026-12-24): `liquidBleeding`
+
+Off by default, live; with `liquidBlood`. `pzopt.LiquidBleeding` (game thread), `pzopt.LiquidSeep` (how much, and the way onto the film). Reads health and wounds, writes neither.
+- `IsoGameCharacter.applyDamage`: `LiquidBleeding.hurt` before the health is taken off. A zombie's loss is measured from its health before the first blow, so a weak fresh one does
+  not bleed; fire is left out. A player's comes from `BodyDamage` each frame: the health lost, only while a part bleeds (a bandage ends that), so hunger and illness do not count.
+- `IsoGameCharacter.becomeCorpse`: `LiquidBleeding.died`; only deaths in play come by there, not the map's bodies nor a save's. Skeletons, burning bodies and animals are left out.
+- `IsoDeadBody.reanimateZombieForGrapple`: `LiquidBleeding.dragged`, the bleeding goes with the body while it is a character, and back at the next `becomeCorpse`.
+- `IsoZombie.hitConsequences`, `IsoGameCharacter.splatBloodFloorBig`: `LiquidBleeding.struck`, multiplayer clients only: the health of another machine's zombie or player is not
+  known here, so a zombie's is added up from the blows and a player bleeds for a minute after one. `IsoZombie.resetForReuse` forgets the wound.
+- New fields `pzoptBleed` on `IsoGameCharacter` and `IsoDeadBody`.
+- The blood is laid straight on the ground's film: 1,024 slots on the GPU that the film's own deposit program reads as drops that have landed, each with its own volume. No particle, no
+  jet, no solver step; only the players and, 12 times a second at most, a zombie within 8 squares let a real drop fall. What is off the screen does not drip; a body there is paid in larger portions. Trails take at most 420 of
+  the film's 1,024 squares, all wounded together at most 300 drops a second (fewer and bigger beyond).
+- A dragged body leaves streaks along its way (`Pool.smear`) and begins another puddle where it is let go. Every body is looked at each 30 / 60 ms, not all in one frame.
+- `Liquid.fold`: single drops off a body (`Liquid.drop`, `drip`) had kept the particle passes going over the whole ring, for 5 s each. Now 1.5 s, and while nothing else is in the air
+  they go round in its first 2,048 places. This holds for the wet bodies' drops without `liquidBleeding` too; the picture is the same.
+- `tests/pzopt/LiquidSeepTest`; offline `liquid-lab.sh <out> scene=bleed|bleedwalk|bleeddrag [lost=0..1] [all=S] [bodies=N]`; rig `harness/liquid-bleed-run.sh`.
+
 ## Voxel light: the outdoor ambient from squares in sight only (2026-12-23)
 
 `LightingJNI.JNILighting.pzoptOpenAmbient()` (new helper, no stock line changed): true when the square is in sight, has no lamp or torch
 in its light list, its fade is over and the native lit it at all, by the native's own values from before the darkness floor.
 `PixelLight` samples the outdoor ambient only from those (`voxelLightAmbientStrict`, default on). `docs/findings-voxel-lighting-2026-10-18.md`,
 last section.
+
+## Right-click menus with many options (2026-12-23, `contextMenuFast`)
+
+No game class changed: `PerformanceSettings.pzoptMenuWidest` (new method, for Lua) hands `ISContextMenu:calcWidth` of
+`src/lua/client/pzopt/pzopt_context_menu.lua` the widest option name, from `pzopt.MenuWidth`. The game's Lua calls `calcWidth` after every
+option added, inserted or removed, and measured every name of the menu each time (N * N / 2 for N options). `MenuWidth` measures an option
+only when its table's write count (`KahluaTableImpl.pzoptWrites`) has moved, so the number is the game's at every call, also after a mod renamed,
+replaced or moved options; what it cannot read as the game does (a name that is a number, an option with a metatable) goes to the game's own function.
+The mod Tempo lays a `calcWidth` of its own over ours (same number, but a Lua walk over all options per call: 1.6 s at 4,000); its self-check calls ours,
+which then goes back on top, unless a third mod's wrapper is under or over Tempo's.
+`tests/pzopt/ContextMenuTest`: random menus over the game's own `ISContextMenu.lua`, both ways; rig: `--flag ctxmenu=` (`harness/CLAUDE.md`).
+
+## Bloody footprints and tyre tracks (2026-12-23, `liquidTracks`, off by default, live; `pzopt.LiquidTracks`, `LiquidTracksGlsl`)
+
+Whoever walks or drives through the liquid's wet blood carries it on and prints it. The game has no bloody footprints of its own (a bleeding character and a
+dragged corpse drip splats, which the liquid already holds back). `pzopt.GroundMovers`, which finds every stride and wheel for the ground tracks, tells
+`LiquidTracks` each footfall, up to 0.4 squares of a wheel's way or of a dragged body (`IsoMovingObject.pzoptCarry`: its place among 1,024 carriers of 8 contacts
+each), also on pavement and on upper floors, only while there is wet blood about. After the film's step two compute passes do the rest on the GPU, no readback:
+`LIFT` goes through each contact's marks in order, takes up wet blood under it, wears off what it carries (steps, squares of way; more on lawns, in rain, in water)
+and asks for film pages; `PRESS`, a film step later, prints a sole, a hoof, a tread or a smear. The prints are the film's: they dry, are lit, washed off by rain,
+cleaned and saved as all liquid blood. They never take the place of a page in use, and make no new pages above 640 of the 1,024.
+`liquidTracksPct` (25-400, 100): how long a trail gets. A second substance would need its own source in `LIFT` and its own ink in `PRESS`: `Carry.other` is free for it.
+`GroundMovers.run` (`pzoptGmRun`): who was last seen before the gathering paused starts anew where it stands; without it everyone near caught up in a straight line of up to ten steps
+as soon as blood lay about, through it if it was in the way.
+Multiplayer: every client prints from what it sees, nothing is sent or saved. Split screen: all players print, within the film round the first. macOS: off with the liquid.
+
+## Bare trees shade with the leaves they carry (2026-12-23; pzopt.TreeLeaves)
+
+### zombie.iso.fboRenderChunk.FBORenderTrees
+- `pzoptShadedQuad` (ours): the crown's optical depth of a tree drawn per frame is multiplied by `TreeLeaves.share` of its trunk's
+  and leaves' texture names (bare ~0.1, autumn and spring between, summer and evergreens 1), as the chunk kernel's crown proxies
+  are. No stock line changed.
+
+## Bright places keep their colour (2026-12-24; `brightHue`, pzopt.HueKeep, off by default, live)
+
+A fault of the game: `screen.frag`'s last step raises the contrast by 1.2 round 0.4 and leaves everything over 1 to the
+screen, which cuts red, green and blue one by one. A nearly white surface under a coloured light changes its hue with its
+brightness: snow at 16:30 / 17:30 in winter is pink in the view cone, lilac outside it, white in patches. With the key on,
+a colour over 1 is divided by its largest channel.
+- `SceneShaderStore.weatherShader` (not overridden): `HueKeep.frame`, once a frame from `Darkness.frame`, puts a second
+  `WeatherShader("screen")` there while the key is on and the game's own back when it is off. It is compiled on the render
+  thread the first time it is wanted.
+### zombie.core.opengl.ShaderUnit
+- `compile`: `HueKeep.patchShader` between the god rays' and the grade's patches. It adds one line to `screenWorld` only while
+  that second program is being compiled; the game's program gets its text untouched, so off costs nothing.
+### zombie.core.textures.MultiTextureFBO2
+- the GPU section's name carries `.hue` / `.stock` with `devBrightHueAlternate=N` (the key flips every N frames).
+
+The same step in `GradeMath.bakeFusedPacked` (before the look; the look's own cut at 1 stays per channel, or evening snow turns salmon),
+in the grade's fused lookup (`HueKeep.fusedPatch`) and
+in HDR's bloom and gain passes (`HueKeep.hdr`, a second program each); the HDR expansion reads the screen pass's result.
+Night vision has a path of its own and is left alone. `tests/pzopt/HueKeepTest` runs the game's screen.frag with the step in it
+on the driver and on Mesa (`tools/hdr/glslcheck.c`, `GLSLCHECK_EVAL`) against the Java copy, and links the macOS translation.
+Runs: `hue4-snow1630` (flip), `hue2-turn1730` (flip, turning), `hue4-snow1730m` (Mac, HDR on), night with lamps, a campfire and the weapon light
+`hue2-night` / `hue2-nightsnowm`, lightning `hue2-stormm`, headlights `hue4-headlights`: strong lights stay white, a channel gives up a tenth at most. Screen pass on the flip
++16 .. 21 us of ~480 (`hue3-cost`), on the desktop +1.8 of 99.6 us, +0.7 with colour grading (`hue4-costdesk`). No muzzle flash was caught in a picture.
+
+## Real trees: the trees as 3D models (2026-12-24, `realTrees`, off by default, live)
+
+`pzopt.RealTrees` / `RealTreesGlsl` draw every tree the pack has a model for (`src/media/ui/pzopt/trees/`, made by `harness/realtrees`), instanced, once per view and frame. The IsoTree stays the game's.
+A tree out of sight (black), and the faint rest of one in the see-through round near the player, is one bending strip with the model's outline from a small texture array (made as needed, 224 kept).
+
+- `FBORenderCell`: `isTreeRenderedEveryFrame` says yes for a tree with a model, so no chunk texture holds it (every bake path asks there); `RealTrees.frameStart` after `Liquid.frameStart`
+  (the switch, loading, the rain on the trees); `RealTrees.begin` queues the view's drawer at the start of the translucent pass, filled until the frame is handed over; `RealTrees.end` after the last level queues what is see-through of them
+  (drawn with the solid ones it wrote depth, and boulders behind a faint tree, which the game draws later in that pass, went missing);
+  `pzoptCheckRealTrees` re-bakes level 0 of every chunk of the map when the trees switch (the game's own `checkWindEffectsOption` covers only those on screen).
+- `IsoTree.render`: hands the tree to `RealTrees.add` where it would add its pictures, after the game has stepped its fade and cutaway alpha; a highlighted tree is drawn tinted instead of the
+  indicator picture. `WeaponHitEffects` swings the stem away from the blow. New field `pzoptReal` (how it bends, which model; found again when the pooled object gets another square or sprite).
+
+Snow is `IsoObject.isUseSnowSprite()`, asked every frame: the game keeps the tree's sprite and swaps the snowy picture in as it draws.
+`realCrops` (2026-12-24): the fields' wheat, corn and soybeans (`vegetation_farm_01`), by the same hooks as `realBushes` below (`RealTrees.hasBush` / `isBush` / `bush` answer for both); no line of an override of its own.
+`realPlants` (ferns and wild flowers: `d_generic_1`, `d_plants_1`) and `realGarden` (hedges, clipped bushes, flowerbeds: `vegetation_ornamental_01`), 2026-12-24: the same hooks, no line of an override of their own.
+`TileRecord.deferReason` answers "may be recorded" for every plant that is a model for certain (`RealTrees.recordable`): wild flowers count as floor decals, and every decal on a square
+whose light was not read yet went back to the game thread (88 of 90 million objects in the first cost run).
+
+`realCrops` also covers the crops of the player's plots (`vegetation_farming_*`, `vegetation_gardening_*`; `RealTrees.farmNumber` / `farm`), by the same hooks. A plot's health is its sprite's sheet
+(`unhealthy_`, `dying_`, `dead_`): the model's season. Trampled plots keep the picture.
+
+`realVines` (2026-12-24, `f_wallvines_1`): a vine is an attached sprite of a wall, baked with it.
+
+- `FBORenderCell.renderMinusFloor_DoorOrWall`: `RealTrees.wallDrawn` notes which sides of the wall are not cut away as it is drawn. `IsoObject.renderAttachedSprites` and both loops of
+  `IsoGridSquare.renderAttachedSpritesWithNoWallLighting` skip the vine of a side that stands (`RealTrees.leftOut`); a side drawn with the cutaway modifier keeps the game's picture and loses its model, so the
+  picture on screen and the model always agree, whatever the live cutaway flag says.
+- `FBORenderCell`, both square-list builders: a square whose wall has a vine goes on the animated-attachments list; `renderAnimatedAttachments(IsoGridSquare)` hands the vines over each frame (`RealTrees.vines`), as
+  it does the wall mirrors.
+- `pzoptCheckRealTrees` marks every level of the chunks when a kind is switched, not only the ground: vines climb to the upper floors.
+- A vine on a window object is drawn by the window's own path and keeps its picture.
+
+
+`realBushes` (2026-12-24, a setting and a pack of its own, same renderer): the sixteen NatureBush bushes in both sizes, plain IsoObjects with their leaves and flowers as attached sprites.
+
+- `FBORenderCell.calculateObjectRenderLayer`: a bush with a model is `Translucent`, so no bake holds it, in fog neither; `renderTranslucent(IsoObject)` gives it to `RealTrees.bush` (`pzoptBush`: the target alpha,
+  the square's light and the highlight colour as the stock path takes them) before any sprite is drawn; the highlight pass skips it, its model is tinted already.
+  `RealTrees.prepare` before `TileRecord.startFrame`: the recording threads reach the bushes before the pass begins (without it they drew the pictures).
+- `IsoObject`: the field `pzoptReal` moved here from `IsoTree`; `pzoptPlantRendered` does what `render` does beside drawing (the mouse picker's box, the alpha's step).
+- `IsoMovingObject.getGlobalMovementMod`: `RealTrees.passed` notes who moves through a bush; the bush leans out of their way.
+
+A tree another mod adds, a stump and any `e_` sprite with an index past the seasons have no model and stay the game's. Off on a Mac without `macGlCore`.

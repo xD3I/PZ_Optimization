@@ -256,6 +256,7 @@ public final class Darkness {
       if (Config.DEV_DARK_ALTERNATE > 0 && frames % Config.DEV_DARK_ALTERNATE == 0) {
          alternateOn = !alternateOn;
       }
+      HueKeep.frame();
       Grade.frame();
       boolean grade = Grade.enabled() && frameOn();
       boolean memory = memoryEnabled() && frameOn();

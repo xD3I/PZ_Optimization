@@ -1356,6 +1356,11 @@ local SECTIONS = {
               why = {
                   cpu = "A hidden inventory skips its 70-100 us button re-arrange ten times a second and the item list one pass: the HUD's element updates ~30 to ~20 us a frame.",
               } },
+            { key = "contextMenuFast", label = "UI: right-click menus without the freeze",
+              tip = "With many mods the right-click menu can hold hundreds or thousands of entries, and the game measured every entry again each time one more was added: a freeze that grew with the square of the menu. Each entry is now measured once. The menu looks and works the same.",
+              why = {
+                  cpu = "The time to open a menu grows with its entries, no longer with their square: 1,000 entries 190 to 26 ms, 4,000 entries 2.8 to 0.1 s on a laptop. A menu of the plain game opens as before.",
+              } },
             { key = "hotsaveWarmup", label = "Transfers: first save warmed up while loading",
               tip = "Dropping or looting items makes the game save the map's building, room and zone records on the next save pass, on the game thread. The first time in a session that code ran cold: a stutter a moment after the first transfer. It is now run three times into a scratch buffer on the loading screen, so that first save runs warm.",
               why = {
@@ -3251,6 +3256,15 @@ local ENHANCEMENT_SECTIONS = {
               why = {
                   disk = "A few kB for each square metre with blood, in the save's folder.",
               } },
+            { key = "liquidTracks", label = "Bloody footprints and tyre tracks",
+              tip = "Whoever steps in liquid blood that is still wet carries it on: soles, animals' feet and tyres leave prints behind them, strong at first and fainter with every step and turn of the wheel, on roads, floors and carpets too. A body dragged through blood leaves a smear. A pool gives a long trail, a drop hardly any; dry blood none. The prints dry, are washed off by rain and stay in the world like all liquid blood. With Liquid blood.",
+              why = {
+                  cpu = "Every step near the camera is noted, only while there is wet blood about.",
+                  gpu = "Each step looks for blood under it and prints what the sole carries, only while there is wet blood about.",
+              } },
+            { key = "liquidTracksPct", label = "Bloody tracks: length of a trail (%)",
+              choices = { "25", "50", "100", "200", "400" }, note = { ["100"] = "default" },
+              tip = "How far blood is carried before soles and tyres are clean again. 100: about twenty steps and fifteen metres of driving after a good pool." },
             { key = "liquidWindPct", label = "Liquid blood and rain: wind (%)",
               choices = { "0", "50", "100", "150", "200" }, note = { ["100"] = "default" },
               tip = "How strongly the wind moves the liquid: it carries drops and spray along, slants the rain, pushes thin blood over the ground and along walls, ripples the puddles and dries blood sooner. It is the grass's wind, with the same gusts; none indoors, little behind a wall. Realistic hair moves in it too. 0: no wind." },
@@ -3285,6 +3299,15 @@ local ENHANCEMENT_SECTIONS = {
                   gpu = "A wet or bloody vehicle's body is drawn once more; the blood on it is stepped while it is wet. A dry, clean one costs nothing.",
                   vram = "The shapes of eight vehicles and the blood on them: about 45 MB, from the first vehicle on.",
               } },
+            { key = "liquidBleeding", label = "Wounds and corpses bleed",
+              tip = "Whoever is wounded goes on bleeding: a drop now and then after a scratch, a steady trail near death. Zombies bleed after a blow, your character while a wound is open; a bandage stops it. A corpse bleeds where it fell, fast at first, then less, into a puddle that grows beneath it. The blood runs, dries and is washed away like the rest. A look only: health, wounds and cleaning stay the game's. With Liquid blood. Windows and Linux, OpenGL 4.3.",
+              why = {
+                  cpu = "Each wounded body near the camera is looked at once a frame.",
+                  gpu = "The puddles and trails are stepped while they are wet; nothing when nobody bleeds.",
+              } },
+            { key = "liquidBleedingSeconds", label = "Corpses bleed for (seconds)",
+              choices = { "30", "60", "120", "300", "600" }, note = { ["120"] = "default" },
+              tip = "About how long a corpse bleeds, in real seconds. The puddle grows to the same size, only faster or slower." },
             { key = "liquidRain", label = "Liquid rain",
               choices = { "off", "drops", "splash", "full" }, note = { ["off"] = "default" },
               tip = "Rain as single drops that fall in the world with the wind, in place of the game's rain picture. drops: the falling drops. splash: and the crowns they throw up on the ground. full: and the water that runs down walls and furniture. Not in split screen. Windows and Linux, OpenGL 4.3.",
@@ -3381,6 +3404,55 @@ local ENHANCEMENT_SECTIONS = {
               } },
             { key = "godRaysRoofExact", label = "God rays: sun under porch roofs",
               tip = "Off (the default): a window or doorway under a porch roof or a floor above lets no light in. On: the sun comes in under the roof's edge as its height allows, so a low morning or evening sun reaches in under a porch and a high midday one does not. Applies on the next launch." },
+        },
+    },
+    {
+        title = "Real trees, bushes, fields and flowers (3D plants that move with the wind)",
+        entries = {
+            { key = "realTrees", label = "Real trees",
+              tip = "Every tree is a 3D model with its own branches and leaves instead of a flat picture: all eleven kinds of the game in all eight sizes, with their spring blossom, summer green, autumn colours, bare winter branches and snow. They move by the same rules as the liquid blood and rain, real grass and realistic hair: the same wind with its gusts, little of it behind a wall. Tall trees sway slowly and saplings fast, leaves flutter, bare trees catch less wind, and rain and snow make branches heavy. A tree swings when you chop it or push past it. Only the look changes: chopping, growing, wood and saves are the game's, and trees that other mods add keep their pictures. Applies at once. Off (default): the game's pictures.",
+              why = {
+                  cpu = "Every tree in view is moved by the wind and handed to the graphics card each frame.",
+                  render = "The trees are drawn every frame instead of once into the ground's pictures.",
+                  gpu = "A big tree close up has about 13,000 triangles, farther out 1,300 to 5,000; a tree out of the player's sight is only its outline. In dense wood that was +0.5 ms a frame on an RTX 4090 at 5K and +1 ms on a laptop's built-in graphics.",
+                  vram = "About 55 MB: all the models, their bark and leaf pictures, and the outlines of the trees in view.",
+              } },
+            { key = "realBushes", label = "Real bushes",
+              tip = "The game's bushes are 3D models with their own twigs and leaves instead of flat pictures: all sixteen of them in both sizes, with their spring leaves, summer colours, flowers and berries, autumn leaves, bare winter twigs and snow. They move in the same wind as real trees, real grass, realistic hair and the liquid blood and rain, and whoever walks or drives through one bends it aside until they are past. Only the look changes: hiding in them, being slowed by them, foraging, clearing them and saves are the game's. Garden hedges and bushes that other mods add keep their pictures. Works with or without real trees. Applies at once. Off (default): the game's pictures.",
+              why = {
+                  cpu = "Every bush in view is moved by the wind and handed to the graphics card each frame.",
+                  render = "The bushes are drawn every frame instead of once into the ground's pictures.",
+                  gpu = "A bush has 600 to 1,900 triangles close up, 300 to 950 at normal zoom and about 200 zoomed out. In a wood full of them that was +0.04 ms a frame on an RTX 4090 at 5K (+0.09 fully zoomed out) and +0.3 ms on a laptop's built-in graphics.",
+                  vram = "About 17 MB: all the models and their twig, leaf and flower pictures.",
+              } },
+            { key = "realCrops", label = "Real crops",
+              tip = "The crops are 3D models with their own stalks, leaves and fruit instead of flat pictures: the farm fields' wheat, dead corn and dead soybeans, and everything you can plant yourself, all 55 kinds at every stage. A plot shows how it is doing by the same colours as the game's pictures: unhealthy, dying or dead. They move in the same wind as real trees and bushes, real grass, realistic hair and the liquid blood and rain: gusts run over the field, and whoever walks or drives through bends the plants aside until they are past. Only the look changes: hiding in a field, being slowed by it, fire and saves are the game's. Hay, straw and trampled plots keep their pictures. Works with or without real trees and bushes. Applies at once. Off (default): the game's pictures.",
+              why = {
+                  cpu = "Every plant in view is moved by the wind and handed to the graphics card each frame; a big field has one on every square.",
+                  render = "The plants are drawn every frame instead of once into the ground's pictures.",
+                  gpu = "A plant has 250 to 850 triangles, fewer zoomed out. In the middle of a big corn field that was +0.18 ms a frame on an RTX 4090 at 5K, about +0.65 ms on a laptop's built-in graphics and +0.3 ms on a MacBook; in a garden of 340 plots +0.03, +0.5 and +0.25 to +0.45 ms.",
+              } },
+            { key = "realPlants", label = "Real ferns and wild flowers",
+              tip = "The ferns and the wild flowers are 3D models with their own fronds, stems, leaves and petals instead of flat pictures: the sixteen ferns and all 24 flower plants, with spring's shoots, their blooms in summer, what is left of them in autumn, and snow. They move in the same wind as real trees and bushes, real grass, realistic hair and the liquid blood and rain, and whoever walks or drives through one bends it aside until they are past. Only the look changes: foraging, clearing them and saves are the game's. Grass, twigs, stones and flower beds keep their pictures. Works with or without the other real plants. Applies at once. Off (default): the game's pictures.",
+              why = {
+                  cpu = "Every fern and flower in view is moved by the wind and handed to the graphics card each frame.",
+                  render = "The plants are drawn every frame instead of once into the ground's pictures.",
+                  gpu = "A plant has 100 to 1,300 triangles, 15 to 290 zoomed out. Where the map has the most flowers that was +0.12 ms a frame on an RTX 4090 at 5K, +0.15 to +0.19 ms zoomed all the way out, and about +0.3 ms on a laptop's built-in graphics and on a MacBook.",
+              } },
+            { key = "realGarden", label = "Real hedges and flowerbeds",
+              tip = "The garden plants are 3D models with their own leaves, flowers and stones instead of flat pictures: the tall and the low hedges with their corners, the clipped cones and domes, and the flowerbeds in summer and autumn. The flowers move in the same wind as real trees and bushes, real grass, realistic hair and the liquid blood and rain; a clipped hedge hardly gives, only its leaves stir. Only the look changes: hiding behind a hedge, digging one up and saves are the game's. Garden gnomes, flamingos and hedges that other mods add keep their pictures. Works with or without the other real plants. Applies at once. Off (default): the game's pictures.",
+              why = {
+                  cpu = "Every garden plant in view is moved by the wind and handed to the graphics card each frame.",
+                  render = "The plants are drawn every frame instead of once into the ground's pictures.",
+                  gpu = "A piece of hedge has 550 to 1,000 triangles at normal zoom and 120 to 200 zoomed out, a flowerbed 240 to 540 and 100 to 310. In a garden with hedges, zoomed all the way out with nearly 1,000 of them in view, that was at most +0.04 ms a frame on an RTX 4090 at 5K.",
+              } },
+            { key = "realVines", label = "Real wall vines",
+              tip = "The vines that climb the walls over the years are 3D models: branches and leaves that stand out from the wall instead of a flat picture on it, in all four stages of growth, green in summer, yellow in autumn and bare in winter. The leaves stir in the same wind as real trees and bushes, real grass, realistic hair and the liquid blood and rain; the branches hold on to the wall. A wall that is cut away near you keeps the game's picture of what is left. Only the look changes: how vines grow, removing them and saves are the game's. Works with or without the other real plants. Applies at once. Off (default): the game's pictures.",
+              why = {
+                  cpu = "The vines on every wall in view are handed to the graphics card each frame.",
+                  render = "The vines are drawn every frame instead of once into the walls' pictures.",
+                  gpu = "The vines of one piece of wall have 80 to 1,900 triangles at normal zoom and 40 to 400 zoomed out. At the house with the most vines on the map that made no measurable difference on an RTX 4090 at 5K.",
+              } },
         },
     },
     {
@@ -3495,6 +3567,21 @@ local ENHANCEMENT_SECTIONS = {
             { key = "groundTracksStrengthPct", label = "Tracks: how deep (%)",
               choices = { "50", "100", "150", "200" }, note = { ["100"] = "default" },
               tip = "How deep feet, bodies and wheels all press into the ground." },
+            { key = "groundTracksOnGravelPct", label = "Tracks: on gravel",
+              choices = { "0", "25", "50", "75", "100", "150", "200" }, note = { ["0"] = "off", ["100"] = "default" },
+              tip = "How strongly footprints, tyre tracks and the marks of bodies show on gravel: gravel roads, drives and yards. Tracks that are already there change with it at once. Off: none are drawn there, but they are remembered and come back when you switch it on again." },
+            { key = "groundTracksOnDirtPct", label = "Tracks: on dirt and mud",
+              choices = { "0", "25", "50", "75", "100", "150", "200" }, note = { ["0"] = "off", ["100"] = "default" },
+              tip = "How strongly footprints, tyre tracks and the marks of bodies show on bare earth, dry or muddy: dirt roads, tracks and trodden yards. Tracks that are already there change with it at once. Off: none are drawn there, but they are remembered and come back when you switch it on again." },
+            { key = "groundTracksOnSandPct", label = "Tracks: on sand",
+              choices = { "0", "25", "50", "75", "100", "150", "200" }, note = { ["0"] = "off", ["100"] = "default" },
+              tip = "How strongly footprints, tyre tracks and the marks of bodies show on sand. Tracks that are already there change with it at once. Off: none are drawn there, but they are remembered and come back when you switch it on again." },
+            { key = "groundTracksOnGrassPct", label = "Tracks: on grass",
+              choices = { "0", "25", "50", "75", "100", "150", "200" }, note = { ["0"] = "off", ["100"] = "default" },
+              tip = "How strongly footprints, tyre tracks and the marks of bodies show on grass, the tall grass and plants standing on it included. Tracks that are already there change with it at once. Off: none are drawn there, but they are remembered and come back when you switch it on again." },
+            { key = "groundTracksOnSnowPct", label = "Tracks: on snow",
+              choices = { "0", "25", "50", "75", "100", "150", "200" }, note = { ["0"] = "off", ["100"] = "default" },
+              tip = "How strongly footprints, tyre tracks and the marks of bodies show on snow, whatever lies under it, roads too. Tracks that are already there change with it at once. Off: none are drawn there, but they are remembered and come back when you switch it on again." },
             { key = "groundTracksLook", label = "Tracks: how they are drawn",
               choices = { "bake", "patch", "composite" }, note = { bake = "default" },
               tip = "bake: drawn into the ground's textures when a chunk is redrawn, over the snow too (with Tracks: show at once, the fresh ones also each frame until then). patch: inside the ground tiles' own drawing (no extra draw, but snow covers the tracks). composite: drawn over the picture every frame (fresh tracks show at once, costs a little every frame where tracks are on screen)." },
@@ -3619,6 +3706,8 @@ local ENHANCEMENT_SECTIONS = {
             { key = "colorGradingNightPct", label = "Colour grading: night vision shift (%)",
               choices = { "0", "50", "100", "150" }, note = { ["100"] = "default" },
               tip = "How much dark places at night lose their colour and turn blue-green, like human night vision. 0 keeps the night's colours." },
+            { key = "brightHue", label = "Bright places keep their colour",
+              tip = "The game's screen filter raises the contrast and cuts red, green and blue off one by one where they get too bright. Under a coloured light a nearly white surface then changes its colour with its brightness: snow in the late afternoon turns pink inside your view cone, lilac outside it and white in patches. With this on, such a surface keeps the colour of the light and is only as bright as the screen allows. White stays white, and everything that is not over the limit looks as before. With colour grading and HDR too." },
         },
     },
     {
@@ -4174,6 +4263,7 @@ local function clipSides(clip)
     if string.sub(clip, 1, 2) == "ov" then return CLIP_SIDES.overlay end
     return CLIP_SIDES.default
 end
+local NO_CLIP = { brightHue = true } -- in a section with a clip that does not show this setting
 local KEY_CLIP = {
     memoryTint = "memory", memoryTintPct = "memory", memoryLightPct = "memory", colorGrading = "grade", colorGradingPct = "grade",
     fsrSharpnessPct = "fsrzoom", dlssWaterCurrent = "dlss", dlssWaterHistoryPct = "dlss", dlssPreset = "dlss", dlssOutputPct = "dlss", dlssOutputFilter = "dlsszoom", dlssSharpen = "dlsszoom",
@@ -4553,6 +4643,10 @@ local EFFECTS = {
     liquidPersist = { disk = 1 },
     liquidBodies = { render = 1, gpu = 1 },
     liquidCars = { render = 1, gpu = 1, vram = 1 },
+    liquidTracks = { cpu = 1, gpu = 1 },
+    liquidTracksPct = {},
+    liquidBleeding = { cpu = 1, gpu = 1 },
+    liquidBleedingSeconds = {},
     liquidWindPct = {},
     liquidRain = { gpu = 1 },
     liquidGround = { gpu = 1, vram = 1 },
@@ -4575,6 +4669,12 @@ local EFFECTS = {
     godRaysCharShadows = { gpu = 1 },
     godRaysSpill = { gpu = 1 },
     godRaysBouncePct = { gpu = 1 },
+    realTrees = { cpu = 1, render = 1, gpu = 2, vram = 1 },
+    realBushes = { cpu = 1, render = 1, gpu = 1, vram = 1 },
+    realCrops = { cpu = 1, render = 1, gpu = 2 },
+    realPlants = { cpu = 1, render = 1, gpu = 1 },
+    realGarden = { cpu = 1, render = 1, gpu = 1 },
+    realVines = { cpu = 1, render = 1, gpu = 1 },
     foliageSway = { gpu = 1, vram = 1 },
     groundHexTiling = {},
     groundMacroPct = {},
@@ -4603,6 +4703,11 @@ local EFFECTS = {
     groundTracksFeet = {},
     groundTracksVehiclesPct = {},
     groundTracksFeetPct = {},
+    groundTracksOnGravelPct = {},
+    groundTracksOnDirtPct = {},
+    groundTracksOnSandPct = {},
+    groundTracksOnGrassPct = {},
+    groundTracksOnSnowPct = {},
     groundTracksBodies = {},
     groundTracksGrass = {},
     groundTracksRebakesPerSec = {},
@@ -4698,6 +4803,7 @@ local EFFECTS = {
     uiMoveReplay = { cpu = -1 },
     uiTickStagger = { cpu = -1 },
     uiLuaFast = { cpu = -1 },
+    contextMenuFast = { cpu = -1 },
     modProfile = { cpu = -1 },
     modCompat = { load = 1 },
     uiRetainedMods = { cpu = -1 },
@@ -5589,6 +5695,7 @@ function API.compatReason(key) return compatReason(key) end
 -- the clip a setting shows: its key's own, else its section's; nil = no visual comparison (a setting that does not change
 -- the picture)
 function API.clipOf(key, section)
+    if NO_CLIP[key] then return nil end
     return API.MASTER_CLIPS[key] or KEY_CLIP[key] or (section and section.clip) or nil
 end
 

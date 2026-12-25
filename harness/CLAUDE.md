@@ -142,6 +142,12 @@ Modes:
   [inventory_transfer=transfer_all]` (harness Lua mod `pzopt_harness_inventory.lua`, 2026-09-30: pins the inventory / loot windows
   open or hides both, fills the inventory, expands every stack, presses Transfer all; `[pzopt-inv]` counts and times the window
   rebuilds every 2 s; without the flag the inventory is open or collapsed depending on where the desktop's mouse pointer sits),
+  `ctxmenu=100,400,1600 [ctxmenu_ab=true] [ctxmenu_check=true] [ctxmenu_reps=5] [ctxmenu_max_ms=12000] [ctxmenu_delay=4]` (harness Lua mod
+  `pzopt_harness_ctxmenu.lua`, 2026-12-23): the world menu and the inventory menu opened with that many options added by event handlers (ten options,
+  two tooltips and a submenu of five a handler). Console `[pzopt-ctx] open ... us=` per opening and `parts ...` (where the time goes: the game's
+  builder, the handlers, calcWidth, submenus, tooltips, the draw); `ctxmenu_ab` does each with the game's `calcWidth` and with ours,
+  `ctxmenu_check` builds 21 kinds of menu both ways and compares every number and option (`parity ... same|DIFFERENT`). Standing run:
+  `--mode bench --flag route=S:1 --flag speed=1 --flag hold=60 --route-seconds 1`.
   `ui_script=loopab` (harness Lua mod `pzopt_harness_loopab.lua` + `pzopt.LoopActionAb`, 2026-12-18, the loop pass's per-action
   timing): every action (craft_open, craft_search, craft_select, build_open, ctx_item, ctx_world, map_open, text_box, inv_weight,
   model_reset, model_reset_zombies; `loopab_actions=a,b` picks some) runs once warm, then `loopab_reps` (12) times with its loop
@@ -357,13 +363,15 @@ Prop reflections rig (2026-10-08, `mirrorsProps`): `--flag find=props [--flag fi
 
 Fog coming and lifting inside a run (2026-12-23): `--flag fog=0 --flag fog_at=6:0.5,16:0` (`fog=` must be set; the game eases to the new value over a few seconds).
 
+The season turning inside a run (2026-12-23): `--flag season=summer --flag "season_at=20:autumn,32:winter"`: S seconds after world-ready the date moves into that season and the loaded chunks take its tree and plant sprites at once (`harness: season_at: ... epoch_ms=`); before / after of a season-dependent picture from one still camera. `place_tile=tree:<sprite>@x,y[/...]` adds a real tree (an evergreen, `e_canadianhemlockJUMBO_1_0`, among leaf trees; it takes the snow but gets no season leaves).
+
 Snow falling and melting inside a run (2026-12-23): `--flag season=winter --flag snow=0 --flag "snow_at=6:100,18:0,26:100"`: `snow=` pins the snow on the ground, `snow_at=S:N,...` changes the pin S seconds after the first pinned frame (`harness: snow_at: pinned N epoch_ms ...`). Road beside a lawn for both: `--flag start=8050,11200` (KY-60: asphalt y 11196-11211, grass y 11185-11195 and from 11216). `docs/findings-ground-tracks-2026-10-24.md` "Snow on roads".
 
 Waters rig (2026-12-23, `liquidWaters`): `harness/liquid-waters.sh <label> <start=x,y> <steps>` (`--flag liquid_rig=waters`, `pzopt.LiquidWatersRig`) puts the player at the water nearest to the start and runs `waters_steps`, commas between steps, colons between words: `on|off|stock`, `z0.5` (zoom), `h22` (hour), `rain|storm|nightrain|clear`, `taint` (a litre into the water and into the nearest puddle), `blood`, `body` (somebody falls in), `wade` (walks along the bank), `away`. Report, GPU sections per step and pictures: `harness/liquid-waters.py <run> --png DIR --at 1.5,6`. Places: river `12450,4700`, outdoor pool `5768,6477` (`--flag puddles=0.8` for a puddle beside it), indoor pool `6209,5207`, ponds `5795,6400`. Raise the frame rate question first when something is missing: the field steps 60 times a second, at 2,400 fps most frames have none (2026-12-23: a map handed over on such a frame was lost). A bridge whose road ends in water on the ground level: `12912,6900` (`--flag liquid_pour=12912,6900.5,2,1`); washing at a river: `liquid_rig=wash --flag wash_river=true`, start `12452,4700`. Lab: `harness/liquid-lab.sh scene=street water=mouth ground=24 shower=0.6 pour=-3.6,6,20 at=-3,10` (a street that ends in a river), `scene=in water=pool|room|river|bank [stock=1] [fall=S]`.
 
 Point walk rig (2026-10-02, the lost-shadow report): `--flag explore=walk --flag "walk=x1,y1;x2,y2"` (with `--flag start=x1,y1`) walks the player back and forth between the points on foot (movement keys, straight legs: pick points with a clear line), logging `harness: explore: walk reached point N` per leg; `walk=probe` logs a 49x49 map of the squares round the player (walls, fences, rooms, trees as a digit = their height in levels, the crown proxy's size; 2026-10-11) and one of the floor sprites (letters, names) to pick the points from. `place_tile=floor:<sprite>@x,y,z` (2026-10-11) lays a floor through the game's own `addFloor` on a square it creates when the level has none (open air): a test canopy / roof over open ground, the squares under it lose the exterior flag (`harness: place_tile: floor ... ground below outside= haveRoof=`); e.g. a gas-station canopy `floor:roofs_04_55@x,y,2` per square (docs/findings-tree-sky-under-roof-2026-10-11.md). `--prop devCasterTrace=N` adds the player's sun shadow area per frame (`capsule shadows: dev caster px <n> frame <f> epoch_ms <ms> ...`) to line up with a `devCapture`.
 
-Ground field rig (2026-10-24, ground-tiling): `--flag ground_field=R[,zones|dirt|sand|grass|dark]` (`pzopt.GroundFieldRig`) lays bare natural ground of radius R squares round the start, in material zones or one material, with the map's own `blends_natural` edge pieces, because real natural ground near the bench spots is mostly under grass overlays and trees and hides the floor (trees on squares flagged solid are left standing). Tiling's dev cycle (`--prop devGroundCycle=a,b,...` with `devGroundAlternate=<ms>`, `harness/ground/ab.py`) takes `<mode>[+b][+m]` tokens: mode `hpb` (default), `hex`, `two`, `bomb`, `voronoi`, `lap`, plus `ident` (the stock texel through the floor variant), `pass` (the variant with a no-op patch), `lookup` (the sprite lookup only) and `grid` (shows the tile grid); `+b` adds the height blend, `+m` the macro drift. `docs/findings-ground-tiling-2026-10-24.md`.
+Ground field rig (2026-10-24, ground-tiling): `--flag ground_field=R[,zones|dirt|sand|grass|dark|gravel|bands]` (`pzopt.GroundFieldRig`) lays bare natural ground of radius R squares round the start, in material zones, one material, or four-square columns of grass / gravel / dirt / sand (`bands`, 2026-12-23: with `devGroundTracksRig=1` every kind of track crosses every ground), with the map's own `blends_natural` edge pieces, because real natural ground near the bench spots is mostly under grass overlays and trees and hides the floor (trees on squares flagged solid are left standing). Tiling's dev cycle (`--prop devGroundCycle=a,b,...` with `devGroundAlternate=<ms>`, `harness/ground/ab.py`) takes `<mode>[+b][+m]` tokens: mode `hpb` (default), `hex`, `two`, `bomb`, `voronoi`, `lap`, plus `ident` (the stock texel through the floor variant), `pass` (the variant with a no-op patch), `lookup` (the sprite lookup only) and `grid` (shows the tile grid); `+b` adds the height blend, `+m` the macro drift. `docs/findings-ground-tiling-2026-10-24.md`.
 
 Stairs walk flicker rig (2026-09-25, the flip report "with every new lighting setting on the walls flicker going up to the
 top floor and down to the basement"): `--mode bench --launcher direct --source-save Sandbox/2026-09-25_21-32-32 --flag
@@ -606,6 +614,11 @@ out; also `shoes`, `shirt`, `hood`, `show:<thing>`, `stay`, `blank`). `harness: 
 the game's own blood before and after each step, pictures come from `devCapture` (`harness/ppl/capture.py <run> --png`). Save and
 load: `--keep-save`, then `--resume-from <run>` with other steps. `MACHINE=flip CROP=...` for the laptop.
 
+`harness/liquid-bleed-run.sh <label> <seconds> <steps> [run.sh args]` (2026-12-24, `liquidBleeding`, `pzopt.LiquidBleedRig`, flags `liquid_rig=bleed`, `bleed_steps=<what>[:args]@<s>,...`):
+`row:0.15/0.4/0.7/0.95` (zombies that have lost those shares of their health), `hurt:N:R:lost`, `dead:N:R`, `kill`, `walk:lost:dx/dy` (the player), `cut[:health]` / `bandage` (a real wound,
+god mode off), `drag:dx/dy` (the nearest corpse, through the game's own switch), `on` / `off` (GPU sections `.on` / `.off` and the game thread's us per turn: `liquid-cost.py`), `rest` / `go` (likewise, but the wounded are kept), `log`.
+`-Ddebug=true` is in it: without it 42.23 ignores god mode. Pictures: `--prop devCapture=...`. `MACHINE=flip START=x,y`.
+
 Streams on streets (`liquidStreams`, 2026-12-23): `--flag "liquid_pour=x,y[,s[,litres]];..."` pours blood out at a place on the ground `s` seconds into
 the route, without the rest of `liquid_rig`; the log line `ground words` has the fall of the 13 squares round it (`pzopt.LiquidStreets.word`), the rain and
 the water's level, and the GPU sections carry `.streams` / `.still`, so `live_set=liquidStreams=false@S` compares both in one run (`liquid-cost.py`). A
@@ -613,6 +626,11 @@ street with kerbs and grates: Muldraugh `start=10675,9391` (grates at x 10672, y
 `10590,9300`. Squares the player does not see have no liquid in the picture: `see_all=true`. Offline: `liquid-lab.sh <out> scene=street ground=24
 shower=0..1 [stop=S] [pour=x,y,s] [at=x,y] [closed=1 drains=0]` prints the litres and the blood in the water, depth and speed across the gutter
 (`closed`: nothing leaves, after `stop` the streets' litres must stay); `liquid-lab-flip.sh` with `LAB_NAME=<own>` when several sessions use the laptop.
+
+Bloody tracks (`liquidTracks`, 2026-12-23): `--flag liquid_tracks=in|out|here` (`pzopt.LiquidTracksRig`; `liquid_tracks_litres=1.5`, `liquid_tracks_rain=S`, `liquid_tracks_dry=S`)
+pours a pool on the roomiest floor within 60 squares and lets two zombies walk through it; `liquid_tracks_at=x,y`: there; `liquid_tracks_floor=<part of a tile name>`; a horde: `liquid_tracks_crowd=N` (`crowd_walk=` zombies are useless and stand still on 42.23). The route holds the player at `start=`: start beside the pool. `--vmarg -Ddebug=true`: without it 42.23 ignores the invisible and god-mode cheats and the walkers eat the player. In `--mode drive`: `liquid_pour=` within ~25 squares of the car. `live_set=liquidTracks=false@S`: GPU sections
+`.tracks` / `.none` (`liquid-cost.py`), `harness: liquid tracks:` lines give each half's game thread. Lab: `liquid-lab.sh <out> scene=street pour=x,y,s walk=x0,y0,x1,y1,s,squares/s
+drive=... drag=... wetfrom=S long=PCT`.
 
 ## Analysis scripts
 

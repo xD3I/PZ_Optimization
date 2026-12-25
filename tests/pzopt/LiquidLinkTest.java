@@ -21,7 +21,8 @@ public class LiquidLinkTest {
          {"drops", LiquidDrawGlsl.DROP_V, LiquidDrawGlsl.DROP_F}, {"splat", LiquidDrawGlsl.SPLAT_V, LiquidDrawGlsl.SPLAT_F},
          {"surface", LiquidDrawGlsl.SURF_V, LiquidDrawGlsl.SURF_F}, {"surfaceTiles", LiquidDrawGlsl.SURF_V.replaceFirst("#version 430\n", "#version 430\n#define TILES\n"), LiquidDrawGlsl.SURF_F}, {"march", LiquidDrawGlsl.MARCH_V, LiquidDrawGlsl.MARCH_F},
          {"ground", LiquidGroundGlsl.DRAW_V, LiquidGroundGlsl.DRAW_F}, {"ground with reflections", LiquidGroundGlsl.DRAW_V, LiquidGroundGlsl.drawF(true)},
-         {"mark", LiquidDrawGlsl.MARK_V, LiquidDrawGlsl.MARK_F}, {"rain", LiquidRainGlsl.FALL_V, LiquidRainGlsl.FALL_F}, {"crown", LiquidRainGlsl.CROWN_V, LiquidRainGlsl.CROWN_F}, {"car drips", LiquidCarsGlsl.DRIP_V, LiquidRainGlsl.CROWN_F}};
+         {"mark", LiquidDrawGlsl.MARK_V, LiquidDrawGlsl.MARK_F}, {"rain", LiquidRainGlsl.FALL_V, LiquidRainGlsl.FALL_F}, {"crown", LiquidRainGlsl.CROWN_V, LiquidRainGlsl.CROWN_F}, {"car drips", LiquidCarsGlsl.DRIP_V, LiquidRainGlsl.CROWN_F}, {"leaves' drops", LiquidPlantsGlsl.DRIP_V, LiquidPlantsGlsl.DRIP_F},
+         {"tree with blood", RealTrees.withBlood(RealTrees.vertexSource()), RealTrees.withBlood(RealTrees.fragmentSource())}, {"crop with blood", RealTrees.withBlood(RealTrees.cropVertexSource()), RealTrees.withBlood(RealTrees.cropFragmentSource())}};
       Path media = Path.of(System.getProperty("pzopt.shaders", "/games/steamapps/common/ProjectZomboid/projectzomboid/media/shaders"));
       if (Files.exists(media.resolve("water.frag"))) { // the game's own water programs with the field in them
          all = java.util.Arrays.copyOf(all, all.length + 2);
@@ -58,7 +59,7 @@ public class LiquidLinkTest {
       }
       String[][] physics = {{"emit", LiquidGlsl.EMIT}, {"fly", LiquidGlsl.BALLISTIC}, {"predict", LiquidGlsl.PREDICT}, {"writeback", LiquidGlsl.WRITEBACK}, {"pbf", LiquidGlsl.PBF},
          {"sph", LiquidGlsl.SPH}, {"mpm", LiquidGlsl.MPM}, {"flip", LiquidGlsl.FLIP}, {"aniso", LiquidGlsl.ANISO}, {"deposit", LiquidFilmGlsl.DEPOSIT}, {"list", LiquidFilmGlsl.LIST}, {"car list", LiquidCarsGlsl.LIST}, {"car film", LiquidCarsGlsl.STEP}, {"car copy", LiquidCarsGlsl.COPY}, {"car clear", LiquidCarsGlsl.CLEAR},
-         {"film step", LiquidFilmGlsl.STEP}, {"film copy", LiquidFilmGlsl.COPY}, {"take", LiquidFilmGlsl.TAKE}, {"give", LiquidFilmGlsl.GIVE}, {"drop", LiquidFilmGlsl.DROP}, {"ground bed", LiquidGroundGlsl.BEDS}, {"waters bed", LiquidWatersGlsl.BED}, {"waters surface", LiquidWatersGlsl.SURFACE}, {"waters sum", LiquidWatersGlsl.SUM}, {"ground rings", LiquidGroundGlsl.RINGS}, {"ground step", LiquidGroundGlsl.STEP}};
+         {"film step", LiquidFilmGlsl.STEP}, {"film copy", LiquidFilmGlsl.COPY}, {"plant list", LiquidPlantsGlsl.LIST}, {"plant step", LiquidPlantsGlsl.STEP}, {"take", LiquidFilmGlsl.TAKE}, {"give", LiquidFilmGlsl.GIVE}, {"drop", LiquidFilmGlsl.DROP}, {"tracks lift", LiquidTracksGlsl.LIFT}, {"tracks press", LiquidTracksGlsl.PRESS}, {"ground bed", LiquidGroundGlsl.BEDS}, {"waters bed", LiquidWatersGlsl.BED}, {"waters surface", LiquidWatersGlsl.SURFACE}, {"waters sum", LiquidWatersGlsl.SUM}, {"ground rings", LiquidGroundGlsl.RINGS}, {"ground step", LiquidGroundGlsl.STEP}};
       java.util.List<String> bad = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
       java.util.Arrays.stream(physics).parallel().forEach(p -> {
          try {

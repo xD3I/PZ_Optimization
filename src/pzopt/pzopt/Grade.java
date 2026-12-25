@@ -270,11 +270,12 @@ public final class Grade {
          final GradeMath.Look look = target.copy();
          final GradeMath.Cube[] cs = cubes;
          final float[] cw = cubeWeights(strength);
+         final boolean keep = HueKeep.wanted(); // brightHue; a change calls reconfigure(), which bakes again
          WORKER.execute(() -> {
             try {
                long t0 = System.nanoTime();
                int[] t = GradeMath.pack(GradeMath.bake(look, cs, cw));
-               int[] f = Config.COLOR_GRADING_FUSED ? GradeMath.bakeFusedPacked(look, cs, cw) : null;
+               int[] f = Config.COLOR_GRADING_FUSED ? GradeMath.bakeFusedPacked(look, cs, cw, keep) : null;
                bakeNsTotal += System.nanoTime() - t0;
                bakesDone++;
                if (!Pbo.fill(t, f)) { // no free mapped slot (or none at all): the render thread copies the arrays
@@ -565,7 +566,7 @@ public final class Grade {
 
    // ------------------------------------------------------------------------------------------------ composite patch
 
-   private static final String GLSL = String.join("\n",
+   static final String GLSL = String.join("\n",
       "",
       "// pzopt: colour grading (pzopt.Grade): the time-of-day / weather LUT and a triangular dither, before the HDR expansion",
       "layout(binding = " + LUT_UNIT + ") uniform sampler3D pzGradeLut;",
@@ -602,6 +603,13 @@ public final class Grade {
       "}",
       "");
 
+   /** The composite's text with the grade behind it (its own main in front of the stock one). */
+   static String append(String code, String glsl) {
+      int eol = code.indexOf('\n');
+      return code.substring(0, eol + 1) + "#extension GL_ARB_shading_language_420pack : enable\n" // a #version 330 shader needs it for layout(binding) even on a GL 4.6 driver
+         + code.substring(eol + 1).replace("void main()", "void pzGradeStockMain()") + glsl;
+   }
+
    /** ShaderUnit hook (before Hdr's): the world composite gets the grade appended; any other shader passes through. */
    public static String patchShader(String fileName, String code) {
       if (!Overrides.enabled() || !PLATFORM || code == null || fileName == null) {
@@ -619,11 +627,7 @@ public final class Grade {
             Log.info("color grading: " + state);
             return code;
          }
-         int eol = code.indexOf('\n');
-         String head = code.substring(0, eol + 1);
-         String rest = code.substring(eol + 1);
-         String patched = head + "#extension GL_ARB_shading_language_420pack : enable\n" // a #version 330 shader needs it for layout(binding) even on a GL 4.6 driver
-            + rest.replace("void main()", "void pzGradeStockMain()") + GLSL;
+         String patched = append(code, HueKeep.fused(GLSL)); // brightHue's program divides the table's colour too
          int test = GL20.glCreateShader(GL20.GL_FRAGMENT_SHADER);
          GL20.glShaderSource(test, patched);
          GL20.glCompileShader(test);

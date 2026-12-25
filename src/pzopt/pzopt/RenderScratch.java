@@ -74,6 +74,19 @@ public final class RenderScratch {
       return s == null ? CutawayAttachedModifier.instance : s.cam;
    }
 
+   /** realVines: which part of a wall a draw's modifier is for: 1 the north side, 2 the west side, 3 all of it; + 4: cut away. */
+   public static int wallPart(Object modifier) {
+      if (modifier == null) {
+         return 3;
+      }
+      RenderScratch s = current();
+      if (modifier == (s == null ? CutawayAttachedModifier.instance : s.cam)) {
+         CutawayAttachedModifier c = (CutawayAttachedModifier)modifier;
+         return 4 | (c.isDir(zombie.iso.IsoDirections.N) ? 1 : c.isDir(zombie.iso.IsoDirections.W) ? 2 : 3);
+      }
+      return modifier == wsN() ? 1 : modifier == wsW() ? 2 : 3;
+   }
+
    public static WallShaperWhole wsWhole() {
       RenderScratch s = current();
       return s == null ? WallShaperWhole.instance : s.wsWhole;

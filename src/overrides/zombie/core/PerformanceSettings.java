@@ -92,6 +92,11 @@ public final class PerformanceSettings {
       return pzopt.Config.knows(key);
    }
 
+   /** contextMenuFast: the widest option name of a right-click menu, -1 = measure it the game's way (pzopt.MenuWidth). */
+   public double pzoptMenuWidest(Object font, Object options) {
+      return pzopt.MenuWidth.widest(font, options);
+   }
+
    /** Harness UI rig: a microsecond clock (System.nanoTime / 1000) for timing Lua handlers. */
    public double pzoptMicros() {
       return System.nanoTime() / 1000.0;

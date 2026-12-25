@@ -23,7 +23,7 @@ import java.util.Properties;
  *                            (Overlay needs only Overrides.buildMatches(), 2026-09-24)
  *   enhancementsEnabled true/false  the Enhancements tab's master switch (2026-09-28): false reads every enhancement's
  *                            own switch (upscaler, spriteFilter, hdr, hdrAuto, ambientOcclusion, sunShadows, reflections,
- *                            darknessFloorPct, memoryTint, colorGrading, pixelLight, godRays, foliageSway, relief) as off unless
+ *                            darknessFloorPct, memoryTint, colorGrading, brightHue, pixelLight, godRays, foliageSway, relief) as off unless
  *                            -D / pzopt.properties pins it; the tab's choices stay saved. Live, except what hdr / hdrAuto /
  *                            pixelLight / reflections pick at start-up (default true)
  *   profilerEnabled true/false  the Profiler tab's master switch: false reads overlaySampling, overlay and overlayLog as
@@ -1534,6 +1534,8 @@ public final class Config {
    public static final boolean DEV_LUA_JIT_DUAL_GETTERS = bool("devLuaJitDualGetters", true);
    /** media/lua/client/pzopt/pzopt_ui_fast.lua: vanilla-identical fast paths for the inventory windows (only while their functions are vanilla). */
    public static final boolean UI_LUA_FAST = bool("uiLuaFast", true);
+   /** pzopt.MenuWidth, media/lua/client/pzopt/pzopt_context_menu.lua (2026-12-23): right-click menus measure an option once, not all of them again for each option added. */
+   public static final boolean CONTEXT_MENU_FAST = bool("contextMenuFast", true);
    /** pzopt.UiTicks: every top-level UI element's 100 ms Lua update on its own phase instead of all in one frame. */
    public static final boolean UI_TICK_STAGGER = bool("uiTickStagger", true);
    /**
@@ -2319,6 +2321,7 @@ public final class Config {
    public static final int SUN_SHADOW_THICKNESS_PCT = integer("sunShadowThicknessPct", 100); // how deep a caster is assumed to be behind what the depth shows, % of a square
    public static final boolean SUN_SHADOW_TREES = bool("sunShadowTrees", true); // sunShadows: trees take part as crown proxies (an ellipsoid per tree from its sprite, pzopt.ChunkAo): a crown shades what the sun ray crosses it to (the ground, walls, its own trunk and lower crown, its far side); the flat tree card no longer casts (a line or nothing, depending on the sun) nor takes striped shade; off: trees neither cast nor take sun shadows (before 2026-09-25)
    public static final int AO_TREE_CANOPY_PCT = integer("aoTreeCanopyPct", 25); // chunk AO: the sky the crowns hide, optical depth % per square of crown straight above (times the vegetation AO strength, wherever it lands): a tree's trunk and lower crown, the ground under a tree; 0 = none (before 2026-09-25)
+   public static final boolean TREE_SHADE_LEAVES = bool("devTreeShadeLeaves", true); // dev, for A/B: false = every tree shades as in full summer leaf (before 2026-12-23), whatever its sprites show (pzopt.TreeLeaves)
    public static final int SUN_SHADOW_CANOPY_PCT = integer("sunShadowCanopyPct", 35); // sunShadowTrees: foliage optical depth of a crown for the sun, % per square of crown the ray crosses (a big crown is ~6 squares through)
    public static final boolean SUN_SHADOW_BARE_FAR = bool("sunShadowBareFar", true); // sunShadows: a texture with only floor in its 3 x 3 chunks still takes the sun term when a wall, solid object, upper floor, roof or tree stands within the far field's reach (4 chunks): a low sun's long shadow across open ground no longer stops on a bare chunk's edge; off: bare by the 3 x 3 chunks alone (before 2026-09-27)
    public static volatile boolean SUN_SHADOW_TREE_CARDS; // sunShadowTrees: a tree casts the shadow of its own sprite (trunk, branches and leaves as drawn, one continuous shadow from the foot) on a card turned to face the sun (pzopt.TreeSilhouette), softened by distance through the silhouette's mipmaps; the crown proxy stays for the tree's own shading and the sky under it; off: the crown proxies cast (2026-09-25) (live)
@@ -2425,6 +2428,13 @@ public final class Config {
    public static volatile boolean GROUND_HEIGHT_BLEND_SOFT; // height blend: the art's height read smoothed (mip 2) and a wider ramp: the grass / dirt line is a graded edge instead of a per-texel dither, which zoomed in (4 px a texel at zoom 0.25) drew a saw-toothed border (2026-10-31, art-edges); off = the 2026-10-24 per-texel line
    public static volatile boolean GROUND_SCATTER; // seasonal ground cover baked into the floor pass: leaves, flowers, litter, frost
    public static volatile int GROUND_SCATTER_DENSITY_PCT; // ground cover: how much of it, %
+   public static volatile boolean REAL_TREES; // realTrees: the trees as 3D models that sway by the liquid blood's, the rain's and the hair's wind (pzopt.RealTrees)
+   public static volatile boolean REAL_VINES; // realVines: the vines on the walls as 3D models, by the same rules (pzopt.RealTrees)
+   public static volatile boolean REAL_GARDEN; // realGarden: the hedges, the clipped bushes and the flowerbeds as 3D models, by the same rules (pzopt.RealTrees)
+   public static volatile boolean REAL_PLANTS; // realPlants: the ferns and the wild flowers as 3D models, by the same rules (pzopt.RealTrees)
+   public static volatile boolean REAL_CROPS; // realCrops: the fields' wheat, corn and soybeans as 3D models, by the same rules (pzopt.RealTrees)
+   public static volatile boolean REAL_BUSHES; // realBushes: the bushes as 3D models, by the same rules (pzopt.RealTrees)
+   public static volatile int DEV_REAL_TREES; // dev: what a part of realTrees costs, that part left out: 1 the leaves, 2 the trees out of sight (black), 3 the see-through passes, 4 every pixel (the vertices stay), 5 all but the lightest level; 6 no outlines, the models everywhere; 100: the plants are no part of the liquid (pzopt.LiquidPlants)
    public static final boolean REAL_HAIR_BOOT = bool("realHair", false); // as it was at launch: the model programs carry the hair branch (pzopt.RealHair.patchShader)
    public static volatile boolean REAL_HAIR; // realHair: hair and beards drawn as strips of strands made from the game's own hair models instead of a smooth helmet (pzopt.RealHair)
    public static volatile int REAL_HAIR_NEAR_PCT; // realHair: up to this zoom (100 = the game's 1x, 25 = closest) the full strips
@@ -2432,11 +2442,15 @@ public final class Config {
    public static volatile boolean REAL_HAIR_PHYSICS; // realHair: the free ends of the strips swing with the head, the steps and the wind (pzopt.HairPhysics)
    public static volatile boolean REAL_HAIR_MODS; // realHair: hair without strips of ours (other mods' styles, plaits) keeps its own mesh and picture and swings as well (pzopt.HairMesh)
    public static final boolean REAL_HAIR_CORPSES = bool("realHairCorpses", true); // realHair: dead bodies' kept pictures too (the lighter strips, once a picture)
+   public static volatile boolean LIQUID_BLEEDING; // liquidBleeding: the hurt go on bleeding, the more the less health they have; the dead bleed out into a puddle (pzopt.LiquidBleeding)
+   public static volatile int LIQUID_BLEEDING_S; // liquidBleedingSeconds: how long a dead body bleeds, about
    public static volatile boolean LIQUID_CARS; // liquidCars: blood lands on vehicles, runs down and drips from them; rain wets and washes them (pzopt.LiquidCars)
    public static final boolean LIQUID_BODIES_BOOT = bool("liquidBodies", false); // as it was at launch: the model programs carry the wet look (pzopt.LiquidBody.patchShader)
    public static volatile boolean LIQUID_BODIES; // liquidBodies: people, zombies and animals get wet in the rain, keep the blood that hits them and drip (pzopt.LiquidBody)
    public static volatile boolean LIQUID_BLOOD; // wounds bleed a simulated liquid (pzopt.Liquid): looks only, live
    public static volatile boolean LIQUID_PERSIST; // liquidPersist: the liquid's blood stays where it dried, goes into the save and comes back with it (pzopt.LiquidKeep); from the next world on
+   public static volatile boolean LIQUID_TRACKS; // liquidTracks: soles, tyres and dragged bodies carry the liquid's blood on and print it on the floor (pzopt.LiquidTracks)
+   public static volatile int LIQUID_TRACKS_PCT; // liquidTracksPct: how long such a trail gets
    public static volatile int LIQUID_SOLVER; // liquidSolver=drops|sph|pbf|mpm|flip: how the liquid in the air moves
    public static volatile int LIQUID_FILM; // liquidFilm=stain|film|pipes|lbm: how it moves on floors and walls
    public static volatile int LIQUID_SURFACE; // liquidSurface=sprites|surface|metaballs|march (march: mpm only)
@@ -2894,6 +2908,8 @@ public final class Config {
    public static volatile boolean GROUND_TRACKS_VEHICLES, GROUND_TRACKS_FEET, GROUND_TRACKS_BODIES; // the stamp sources
    public static volatile int GROUND_TRACKS_FEET_PCT; // groundTracksFeetPct: how many footprints: prints a distance walked, % (100: one each 0.42 squares walking, 0.7 running), people, zombies, animals; a crawler's drag mark is that much fainter / stronger
    public static volatile int GROUND_TRACKS_VEHICLES_PCT; // groundTracksVehiclesPct: how strongly a wheel marks the ground, % (depth, edges, wear), under groundTracksStrengthPct
+   // groundTracksOnGrassPct ... OnSnowPct: how strong tracks look on that kind of ground, % of the look (0 not drawn), applied when they are drawn: those already there follow (GroundStrength)
+   public static volatile int GROUND_TRACKS_ON_GRASS_PCT, GROUND_TRACKS_ON_DIRT_PCT, GROUND_TRACKS_ON_SAND_PCT, GROUND_TRACKS_ON_GRAVEL_PCT, GROUND_TRACKS_ON_SNOW_PCT;
    public static volatile boolean GROUND_TRACKS_REALTIME; // groundTracksRealtime: what was stamped since a chunk's last bake drawn over the picture each frame, so tracks show at once; the bake stays the store
    public static volatile boolean GROUND_TRACKS_GRASS; // groundTracksGrass: the game's grass objects (erosion grass, overlays) fade and go to straw where trodden
    public static volatile int DEV_GROUND_TRACKS_VIEW; // devGroundTracksView: 1 the height field drawn as colour (blue ruts, red berms); 9 the realtime draw's pixels (red: changed since the bake, blue: tested, alike)
@@ -2901,6 +2917,7 @@ public final class Config {
    public static volatile int DEV_GROUND_TRACKS_WET_PCT; // devGroundTracksWetPct: the ground's wetness pinned (0..100; -1 = from the rain)
    public static volatile int DEV_GROUND_TRACKS_COMP_BIAS_PCT; // devGroundTracksCompBiasPct: the composite look's diamond, hundredths of a square of x + y toward the camera (the depth test against the floor)
    public static volatile boolean DEV_GROUND_TRACKS_SNOW_ROADS; // devGroundTracksSnowRoads: false = the old rule, no tracks in the snow on roads, pavement and other built floors (the A/B of 2026-12-23)
+   public static volatile boolean DEV_GROUND_TRACKS_GRAVEL; // devGroundTracksGravel: the worn-ground tint on gravel worked out from the gravel tiles' own colour instead of the dark dirt's, which turns a worn gravel path blue (on since 2026-12-24, the maintainer's choice; false = the old tint)
    public static volatile int DEV_GROUND_TRACKS_RIG_SECONDS; // devGroundTracksRigSeconds: the look rig stamps for this many seconds, then stops (0: all the run)
    public static volatile int DEV_GROUND_TRACKS_RIG; // devGroundTracksRig: 1 a scripted scene round the player (a car pass with a skid, three walkers, a body, a drag), the look rig
    public static volatile boolean DEV_GROUND_TRACKS_LOG; // devGroundTracksLog: a stats line every 600 frames
@@ -3099,6 +3116,7 @@ public final class Config {
    public static final boolean DEV_VIS_CONE_COLOR_COV = bool("devVisConeColorCov", false); // dev: visConeTiles' own target also gets an R8 colour attachment the sums read (the 13:05 build's form) instead of sampling its depth texture (AMD decompresses a depth target it samples)
    public static final int DEV_VIS_CONE_ALTERNATE = integer("devVisConeAlternate", 0); // dev: every N frames the vision cone flips between visConeFast and the stock pass; GPU sections vispoly.fast / vispoly.stock
    public static final int DEV_DARK_ALTERNATE = integer("devDarkAlternate", 0); // dev: every N frames the render-side part (grade + remembered-places pass) flips on / off; GPU sections screen.on/off, vispoly.on/off
+   public static final int DEV_BRIGHT_HUE_ALTERNATE = integer("devBrightHueAlternate", 0); // dev: every N frames brightHue flips on / off; GPU sections screen.hue / screen.stock
    public static final boolean DEV_DARK_STATS = bool("devDarkStats", false); // dev: a darkness / grading stats line every 10 s
    public static final int DEV_SPRITE_FILTER_ALTERNATE = integer("devSpriteFilterAlternate", 0); // dev: every N frames the sprite filter flips on / off; GPU sections composite.on / composite.off
    public static final boolean DEV_SPRITE_FILTER_SHOT_AB = bool("devSpriteFilterShotAb", false); // dev: with --shot-at, stock until 3 s into the hold: shot-game.png stock, shot2-game.png with spriteFilter
@@ -3129,6 +3147,7 @@ public final class Config {
    public static volatile int MEMORY_TINT_PCT; // strength of the remembered look
    public static volatile int MEMORY_LIGHT_PCT; // light of remembered rooms the game fades to black, % of full light
    public static volatile boolean COLOR_GRADING; // time-of-day / weather LUT
+   public static volatile boolean BRIGHT_HUE; // the screen pass's contrast keeps the hue of what it pushes over 1 instead of cutting each channel (pzopt.HueKeep)
    public static volatile int COLOR_GRADING_PCT; // strength of the grade
    public static volatile int COLOR_GRADING_NIGHT_PCT; // strength of the night-vision (Purkinje) shift within it
    public static volatile boolean TORCH_SOURCE; // torchSource: a carried light shines from the drawn item's lens, not the holder's feet (pzopt.TorchSource)
@@ -3358,6 +3377,17 @@ public final class Config {
       LIQUID_PERSIST = bool("liquidPersist", true);
       LIQUID_BODIES = bool("liquidBodies", false);
       LIQUID_CARS = bool("liquidCars", false);
+      LIQUID_TRACKS = bool("liquidTracks", false);
+      LIQUID_TRACKS_PCT = Math.max(25, Math.min(400, integer("liquidTracksPct", 100)));
+      LIQUID_BLEEDING = bool("liquidBleeding", false);
+      LIQUID_BLEEDING_S = Math.max(10, Math.min(1800, integer("liquidBleedingSeconds", 120)));
+      REAL_TREES = bool("realTrees", false);
+      REAL_CROPS = bool("realCrops", false);
+      REAL_PLANTS = bool("realPlants", false);
+      REAL_GARDEN = bool("realGarden", false);
+      REAL_VINES = bool("realVines", false);
+      REAL_BUSHES = bool("realBushes", false);
+      DEV_REAL_TREES = integer("devRealTrees", 0);
       REAL_HAIR = bool("realHair", false);
       REAL_HAIR_NEAR_PCT = integer("realHairNearPct", 60);
       REAL_HAIR_FAR_PCT = integer("realHairFarPct", 250);
@@ -3466,6 +3496,7 @@ public final class Config {
       MEMORY_TINT_PCT = integer("memoryTintPct", 70);
       MEMORY_LIGHT_PCT = integer("memoryLightPct", 10);
       COLOR_GRADING = bool("colorGrading", false);
+      BRIGHT_HUE = bool("brightHue", false);
       COLOR_GRADING_PCT = integer("colorGradingPct", 100);
       COLOR_GRADING_NIGHT_PCT = integer("colorGradingNightPct", 100);
       PPL_TORCH_FEET_GLOW = bool("pplTorchFeetGlow", true);
@@ -3540,10 +3571,16 @@ public final class Config {
       GROUND_TRACKS_VEHICLES_PCT = Math.max(10, Math.min(300, integer("groundTracksVehiclesPct", 100)));
       GROUND_TRACKS_FEET_PCT = Math.max(25, Math.min(300, integer("groundTracksFeetPct", 100))); // (under 25 a runner's stride passes the gather's jump cut)
       GROUND_TRACKS_BODIES = bool("groundTracksBodies", true);
+      GROUND_TRACKS_ON_GRASS_PCT = Math.max(0, Math.min(GroundStrength.MAX_PCT, integer("groundTracksOnGrassPct", 100)));
+      GROUND_TRACKS_ON_DIRT_PCT = Math.max(0, Math.min(GroundStrength.MAX_PCT, integer("groundTracksOnDirtPct", 100)));
+      GROUND_TRACKS_ON_SAND_PCT = Math.max(0, Math.min(GroundStrength.MAX_PCT, integer("groundTracksOnSandPct", 100)));
+      GROUND_TRACKS_ON_GRAVEL_PCT = Math.max(0, Math.min(GroundStrength.MAX_PCT, integer("groundTracksOnGravelPct", 100)));
+      GROUND_TRACKS_ON_SNOW_PCT = Math.max(0, Math.min(GroundStrength.MAX_PCT, integer("groundTracksOnSnowPct", 100)));
       GROUND_TRACKS_GRASS = bool("groundTracksGrass", true);
       GROUND_TRACKS_REALTIME = bool("groundTracksRealtime", true);
       DEV_GROUND_TRACKS_VIEW = integer("devGroundTracksView", 0);
       DEV_GROUND_TRACKS_COMP_BIAS_PCT = integer("devGroundTracksCompBiasPct", 5);
+      DEV_GROUND_TRACKS_GRAVEL = bool("devGroundTracksGravel", true);
       DEV_GROUND_TRACKS_RIG_SECONDS = integer("devGroundTracksRigSeconds", 0);
       DEV_GROUND_TRACKS_LOG = bool("devGroundTracksLog", false);
       DEV_GROUND_TRACKS_SNOW_ROADS = bool("devGroundTracksSnowRoads", true);
@@ -3681,9 +3718,9 @@ public final class Config {
       String[][] groups = {
          // the switch of each feature on the Enhancements tab; the rest of each section only tunes it
          {"enhancementsEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false",
-            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
-            "memoryTint", "false", "colorGrading", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
-            "torchSource", "false", "mirrors", "false", "voxelLight", "false", "realHair", "false",
+            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "liquidTracks", "false", "liquidBleeding", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
+            "memoryTint", "false", "colorGrading", "false", "brightHue", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
+            "torchSource", "false", "mirrors", "false", "voxelLight", "false", "realHair", "false", "realTrees", "false", "realBushes", "false", "realCrops", "false", "realPlants", "false", "realGarden", "false", "realVines", "false",
             "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false",
             "sound3d", "false"},
          // everything that makes the overlay measure or show (Overlay.configure; harness runs still measure)
@@ -3691,9 +3728,9 @@ public final class Config {
          // The Visuals categories: the same feature switches, by category (a key is off when either switch is off)
          {"catImageEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false"},
          {"catLightEnabled", "pixelLight", "false", "torchSource", "false", "sunShadows", "false", "ambientOcclusion", "false", "godRays", "false", "voxelLight", "false"},
-         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false"},
-         {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "foliageSway", "false", "relief", "false",
-            "occludedZombieOutlines", "false"},
+         {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "liquidTracks", "false", "liquidBleeding", "false"},
+         {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "brightHue", "false", "foliageSway", "false", "relief", "false",
+            "occludedZombieOutlines", "false", "realTrees", "false", "realBushes", "false", "realCrops", "false", "realPlants", "false", "realGarden", "false", "realVines", "false"},
          {"catCharacterEnabled", "realHair", "false"},
          {"catRagdollEnabled", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false"},
          {"catGroundEnabled", "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false"},
@@ -3778,7 +3815,7 @@ public final class Config {
             "loaderCpuFixes", "false", "shaderCache", "false", "shaderWarmup", "false", "mipmapArrays", "false", "tileDefPreload", "false",
             "skipIdChecks", "false", "voronoiFast", "false", "texCompress", "driver", "textureBufferMb", "64",
             "bootSpecsAsync", "false", "bootParseAsync", "false"},
-         {"catUiEnabled", "uiRetained", "false", "uiRetainedChildren", "false", "uiTickStagger", "false", "uiLuaFast", "false",
+         {"catUiEnabled", "uiRetained", "false", "uiRetainedChildren", "false", "uiTickStagger", "false", "uiLuaFast", "false", "contextMenuFast", "false",
             "hotsaveWarmup", "false", "mapStreetCache", "false", "mapStreetMemo", "false", "mapVisitedFast", "false", "mapCellFast", "false", "luaIndexCache", "false",
             "luaInternConstants", "false", "luaSkipEmpty", "false", "luaJit", "false", "luaJavaFast", "false", "luaFastTable", "false",
             "luaPatternFast", "false", "luaStringFast", "false"},

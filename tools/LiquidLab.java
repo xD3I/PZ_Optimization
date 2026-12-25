@@ -17,6 +17,25 @@ public final class LiquidLab {
    static float zoom = 0.5F;
    static float shower = -1F, stop = 1e9F, atX = 0F, atY = 4F, pourX = -1.5F, pourY = -2F, pourT = 1e9F;
    static boolean drains = true, strike = false;
+   static final java.util.ArrayList<Object[]> MOVERS = new java.util.ArrayList<>();
+   static float wetFrom = 1e9F;
+
+   /** Who walks, drives, is dragged through the picture. */
+   static void movers(LiquidGpu.Params q, double t) {
+      if (MOVERS.isEmpty()) return;
+      LiquidTracks.frame(true, q.anchorX, q.anchorY, 0);
+      for (Object[] o : MOVERS) {
+         float[] m = (float[])o[0]; int[] h = (int[])o[1]; double[] last = (double[])o[2]; float dx = m[2] - m[0], dy = m[3] - m[1], d = (float)Math.hypot(dx, dy), ux = dx / d, uy = dy / d;
+         double way = (t - m[4]) * m[5]; if (way < 0.0) continue; way = Math.min(way, d);
+         float x0 = q.anchorX + m[0], y0 = q.anchorY + m[1], was = (float)last[0];
+         if (m[6] == 0F) for (; way - last[0] >= 0.42; last[0] += 0.42, last[1] = 1 - last[1]) h[0] = LiquidTracks.walk(h[0], false, x0 + ux * (float)last[0], y0 + uy * (float)last[0], x0 + ux * (float)(last[0] + 0.42), y0 + uy * (float)(last[0] + 0.42), 0F, ux, uy, last[1] > 0.5 ? 1F : -1F, 1F, 1);
+         else if (way - last[0] > (m[6] == 2F ? 0.42 : 0.05)) {
+            float now = (float)way; last[0] = way;
+            if (m[6] == 2F) h[0] = LiquidTracks.drag(h[0], x0 + ux * was, y0 + uy * was, x0 + ux * now, y0 + uy * now, 0F, 1F);
+            else for (int w = 0; w < 4; w++) { float a = w < 2 ? 1.3F : -1.3F, b = (w & 1) == 0 ? 0.75F : -0.75F, ox = ux * a - uy * b, oy = uy * a + ux * b; h[0] = LiquidTracks.roll(h[0], w, x0 + ux * was + ox, y0 + uy * was + oy, x0 + ux * now + ox, y0 + uy * now + oy, 0F, 0.1F, 0F); }
+         }
+      }
+   }
 
    /** scene=street: a street to the south, eight squares wide (x -4 .. 3), a grate at its west and one at its east kerb, a street from west to east across it (y 12 .. 19), pavements two squares wide, grass. */
    static int tiles(int x, int y) {
@@ -63,6 +82,13 @@ public final class LiquidLab {
             case "stop" -> stop = Float.parseFloat(k[1]);
             case "at" -> { String[] s = k[1].split(","); atX = Float.parseFloat(s[0]); atY = Float.parseFloat(s[1]); } // street: the middle of the picture
             case "pour" -> { String[] s = k[1].split(","); pourX = Float.parseFloat(s[0]); pourY = Float.parseFloat(s[1]); pourT = Float.parseFloat(s[2]); } // street: a jet of blood there, at that second
+            case "walk", "drive", "drag" -> { String[] s = k[1].split(","); float[] m = new float[8]; for (int j = 0; j < 6; j++) m[j] = Float.parseFloat(s[j]); m[6] = k[0].equals("walk") ? 0 : k[0].equals("drive") ? 1 : 2; MOVERS.add(new Object[] {m, new int[1], new double[9]}); } // x0,y0,x1,y1,from second,squares a second (pzopt.LiquidTracks)
+            case "long" -> LiquidTracks.lengthPct = Float.parseFloat(k[1]);
+            case "wetfrom" -> wetFrom = Float.parseFloat(k[1]); // it rains from this second on
+            case "lost" -> LiquidLabBleed.lost = Float.parseFloat(k[1]); // scene=bleed, bleedwalk: the share of his health the walker has lost
+            case "all" -> LiquidLabBleed.all = Float.parseFloat(k[1]); // how long a body bleeds (liquidBleedingSeconds)
+            case "bodies" -> LiquidLabBleed.bodies = Integer.parseInt(k[1]);
+            case "ml" -> LiquidLabBleed.ml = Float.parseFloat(k[1]);
             case "strike" -> strike = true; // street: a blow with a bat or a katana at pour's place, to the right in the picture
             case "closed" -> LiquidGpu.groundFill = 0F; // nothing comes or goes: the volumes have to stay
             case "drains" -> drains = !k[1].equals("0");
@@ -104,21 +130,22 @@ public final class LiquidLab {
       q.anchorX = 10000; q.anchorY = 9000; q.mapX = q.anchorX - 26; q.mapY = q.anchorY - 26; q.devView = dev; q.rain = rain; q.filmLive = q.live = true;
       if (q.solver == LiquidGpu.DROPS) q.surface = 0;
       // the room: squares 0..7, walls at x = 0 (west) and y = 0 (north), a counter at (5, 1)
-      int[] world = new int[LiquidGpu.CELLS * 3], light = new int[LiquidGpu.CELLS];
+      int[] world = new int[LiquidGpu.WORLD], light = new int[LiquidGpu.CELLS];
       for (int l = 0; l < 2; l++) for (int y = -20; y < 28; y++) for (int x = -20; x < 28; x++) {
          int i = ((x + q.anchorX) & 63) | ((y + q.anchorY) & 63) << 6 | l << 12, w = 128 | (l == 0 ? 1 : 0);
-         if (y == 0 && x >= 0) w |= 2; if (x == 0 && y >= 0) w |= 4; if (x == 2 && y == 2 && l == 0) w |= 32 | 85 << 8 | 1 << 16; if (x >= 3 || rain > 0) w |= 64;
+         if (y == 0 && x >= 0) w |= 2; if (x == 0 && y >= 0) w |= 4; if (x == 2 && y == 2 && l == 0) w |= 32 | 85 << 8 | 1 << 16; if (x >= 3 || rain > 0 || wetFrom < 1e8F) w |= 64;
          if (snow) w |= 1 << 28; world[i] = w; light[i] = 0x9F000000 | 0xC8D2DC;
       }
       boolean street = scene.equals("street"), car = scene.equals("car");
       if (car) for (int y = -20; y < 28; y++) for (int x = -20; x < 28; x++) for (int l = 0; l < 2; l++) world[((x + q.anchorX) & 63) | ((y + q.anchorY) & 63) << 6 | l << 12] = 128 | 64 | (l == 0 ? 1 : 0);
       if (car) { atX = atY = 3.6F; }
+      if (scene.startsWith("bleed") && atX == 0F) { atX = 5F; atY = 5F; }
       if (street) for (int y = -31; y < 32; y++) for (int x = -31; x < 32; x++) for (int l = 0; l < 2; l++) {
          int i = ((x + q.anchorX) & 63) | ((y + q.anchorY) & 63) << 6 | l << 12; world[i] = 128 | 64 | (l == 0 ? 1 : 0); light[i] = 0x9F000000 | 0xC8D2DC; world[i + 65536] = l == 0 ? LiquidStreets.word(LiquidLab::tiles, x, y) : 0;
       }
       if (LiquidLabWater.kind != null) { if (LiquidLabWater.night < 1F) for (int i = 0; i < light.length; i++) if (light[i] != 0) light[i] = 0x9F000000 | (int)(0xC8 * LiquidLabWater.night) * 0x10101; LiquidLabWater.world(q, world); }
       q.world = world; q.light = light; q.land = true;
-      float ts = 2F, a32 = 32F * ts, a16 = 16F * ts, cu = street || car ? atX - atY : 0F, cv = street || car ? atX + atY - (car ? 1.6F : 0F) : 3.4F;  // the middle of the picture: u = x - y, v = x + y
+      float ts = 2F, a32 = 32F * ts, a16 = 16F * ts, cu = street || car || scene.startsWith("bleed") ? atX - atY : 0F, cv = street || car || scene.startsWith("bleed") ? atX + atY - (car ? 1.6F : 0F) : 3.4F;  // the middle of the picture: u = x - y, v = x + y
       q.vp[0] = 0; q.vp[1] = 0; q.vp[2] = W; q.vp[3] = H;
       q.map[0] = zoom / a32; q.map[1] = cu - W * 0.5F * zoom / a32; q.map[2] = -zoom / a16; q.map[3] = cv + H * 0.5F * zoom / a16;
       // no flip: pictures are read bottom up below
@@ -160,13 +187,17 @@ public final class LiquidLab {
          if (car && f == 3) LiquidLabCar.wounds(src, fl, q, much);
          if (car) { gx = 3.6F; gy = 3.6F; LiquidLabCar.frame(q, t, q.dt, f, rain, drops); }
          src.emit(q);
+         if (scene.startsWith("bleed") || LiquidLabBleed.bodies > 0) LiquidLabBleed.frame(q, scene, t, 1F / fps, much * 2F, street ? pourX : LiquidLabBleed.bodies > 1 ? 2.2F : 5F, street ? pourY : LiquidLabBleed.bodies > 1 ? 3.2F : 5F);
          q.gx = gx; q.gy = gy; q.gz = 0F;
          boolean tm = timing && f > 10 && f < 10 + fps;
          if (tm) GL33.glBeginQuery(GL33.GL_TIME_ELAPSED, qr[0]);
          if (q.water != null) { q.winX = q.anchorX - 26; q.winY = q.anchorY - 26; q.nPushes = 0; if (fall >= 0F && t >= fall && t < fall + 0.4F) { q.nPushes = 1; q.pushes[0] = 4F; q.pushes[1] = 3.5F; q.pushes[2] = 0.55F; q.pushes[3] = 60F; } q.water.sums = f % 30 == 0; if (street) q.rainNow = t < stop ? Math.max(0F, shower) : 0F; }
          else if (q.ground) { q.winX = q.anchorX - 25; q.winY = q.anchorY - 25; q.winZ = 0; q.rainNow = drops > 0 ? 0.6F : 0F; q.nPushes = 1; q.pushes[0] = 1F + (float)t * 1.4F; q.pushes[1] = 4F; q.pushes[2] = 0.22F; q.pushes[3] = 16F; if (street) { q.nPushes = 0; q.winX = q.anchorX - 30; q.winY = q.anchorY - 30; q.rainNow = shower < 0F ? q.rainNow : t < stop ? shower : 0F; } }
          boolean pr = passes && f > 20; if (pr) { LiquidGpu.prof = stamp; stamp.accept("-"); }
+         if (t >= wetFrom) q.rain = 0.25F;
+         movers(q, t);
          LiquidGpu.sim(q);
+         LiquidTracks.run(q);
          q.land = false;
          LiquidGpu.prof = null;
          if (tm) GL33.glEndQuery(GL33.GL_TIME_ELAPSED);

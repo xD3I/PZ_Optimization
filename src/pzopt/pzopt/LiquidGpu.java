@@ -33,7 +33,7 @@ final class LiquidGpu {
    static final int DROPS = 0, SPH = 1, PBF = 2, MPM = 3, FLIP = 4;
    static final int STAIN = 0, FILM = 1, PIPES = 2, LBM = 3;
    static final int SPRITES = 0, SURFACE = 1, METABALLS = 2, MARCH = 3, ANISO = 4;
-   static final int CELLS = 64 * 64 * 8, EVENT = 16, MAX_EVENTS = 256;
+   static final int CELLS = 64 * 64 * 8, WORLD = CELLS * 3 + 64 * 64, EVENT = 16, MAX_EVENTS = 256;
    static final int HN = 32768;
 
    /** The surface of what stands on a square: the depth maps of its tiles, one over the other, make a layer of the skins. */
@@ -58,6 +58,8 @@ final class LiquidGpu {
       int anchorX, anchorY;
       float[] events = new float[MAX_EVENTS * EVENT];
       int nEvents, emitted;       // events, their particles
+      final float[] seeps = new float[LiquidSeep.MOST * LiquidSeep.WORDS]; // slow bleeding, straight onto the film (LiquidSeep)
+      int nSeeps;
       int top;                    // the ring's used part (0: all of it)
       boolean wipe;               // the ring starts anew: what is left in it is gone
       boolean live;               // particles may be alive
@@ -75,6 +77,7 @@ final class LiquidGpu {
       // drawing
       int rainDrops, crown, rainZ;
       boolean drips;              // water drips from a car (LiquidCars)
+      boolean plants, plantStep;  // 3D plants stand there (LiquidPlants); something may move on them
       boolean open;               // a building stands open round the player
       boolean ground;             // the shallow water on the ground
       LiquidWatersGpu.Water water; // rivers and pools in its field (LiquidWaters)
@@ -278,7 +281,7 @@ final class LiquidGpu {
          bP = buffer(parts * 16L);
          bV = buffer(parts * 16L);
          bX = buffer(parts * 16L);
-         bW = buffer(CELLS * 12L); // the squares' words, their fits, their ground (LiquidGlsl.groundAt)
+         bW = buffer(WORLD * 4L); // the squares' words, their fits, their ground (LiquidGlsl.groundAt), the plants of the ground floor (LiquidPlantsGlsl.WORDS)
          bL = buffer(CELLS * 4L);
          bE = buffer(MAX_EVENTS * EVENT * 4L);
          bPT = buffer(CELLS * 16L * 4L);
@@ -357,7 +360,7 @@ final class LiquidGpu {
    }
 
    private static final FloatBuffer EV = BufferUtils.createFloatBuffer(MAX_EVENTS * EVENT);
-   private static final IntBuffer CELL = BufferUtils.createIntBuffer(CELLS * 3);
+   private static final IntBuffer CELL = BufferUtils.createIntBuffer(WORLD);
 
    private static void put(int b, int[] a) {
       CELL.clear();
@@ -432,6 +435,10 @@ final class LiquidGpu {
          }
       }
       LiquidCarsGpu.uniforms();
+      int pl = loc("uPlants");
+      if (pl >= 0) {
+         GL20.glUniform1i(pl, q.plants ? 1 : 0);
+      }
       int h = loc("uHn");
       if (h >= 0) {
          GL30.glUniform1ui(h, hn);
@@ -580,7 +587,9 @@ final class LiquidGpu {
          GL43.glDispatchCompute((top + 63) / 64, 1, 1);
          barrier();
          q.shiftX = q.shiftY = 0;
+         LiquidSeep.clear();
       }
+      LiquidSeep.take(q);
       if (q.ground || q.water != null) {
          simGround(q);
       }
@@ -862,9 +871,24 @@ final class LiquidGpu {
          GL42.glBindImageTexture(0, depB, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
          GL42.glBindImageTexture(1, depW, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
          LiquidCarsGpu.bindLand();
+         LiquidPlantsGpu.bindLand(q);
          run(prog, q, dt, -1, top, 64);
       }
+      if (LiquidSeep.any()) {
+         use(compute("deposit", LiquidFilmGlsl.DEPOSIT));
+         filmUniforms(q);
+         u4("uDep", q.scale, 0F, q.water == null ? -99F : q.winZ, 1F);
+         GL42.glBindImageTexture(0, depB, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
+         GL42.glBindImageTexture(1, depW, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
+         LiquidCarsGpu.bindLand();
+         LiquidPlantsGpu.bindLand(q);
+         LiquidSeep.bind();
+         run(prog, q, dt, -1, LiquidSeep.RING, 64);
+         bindParticles();
+         p("seep");
+      }
       LiquidCarsGpu.step(q, dt, depB, depW);
+      LiquidPlantsGpu.step(q, dt, filmN);
       GL42.glMemoryBarrier(GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
       use(compute("list", LiquidFilmGlsl.LIST));
       filmUniforms(q);
@@ -912,7 +936,7 @@ final class LiquidGpu {
       GL43.glDispatchComputeIndirect(4L);
       GL15.glBindBuffer(GL43.GL_DISPATCH_INDIRECT_BUFFER, 0);
       GL42.glMemoryBarrier(GL42.GL_TEXTURE_FETCH_BARRIER_BIT | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT | GL42.GL_COMMAND_BARRIER_BIT);
-      for (int i = 0; i < 5; i++) {
+      for (int i = 0; i < 6; i++) {
          GL42.glBindImageTexture(i, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
       }
       GL13.glActiveTexture(GL13.GL_TEXTURE2);
@@ -921,6 +945,39 @@ final class LiquidGpu {
       GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+   }
+
+   // ------------------------------------------------------------------------------------------ a pass of pzopt.LiquidTracks
+
+   static boolean waterOn(Params q) {
+      return q.ground && gState != 0;
+   }
+
+   /** For the program in use: the squares, the film to read and to write, what is to be laid on it wet, the ground's water. */
+   static void openFilm(Params q) {
+      bind(3, bW);
+      bindFilm();
+      filmUniforms(q);
+      i4("uAnchor", 0, 0, 0, 0); // (squares of the world)
+      GL13.glActiveTexture(GL13.GL_TEXTURE2);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, waterOn(q) ? gState : 0);
+      GL13.glActiveTexture(GL13.GL_TEXTURE0);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, filmA);
+      GL42.glBindImageTexture(0, filmA, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_RGBA16F);
+      GL42.glBindImageTexture(1, depB, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
+   }
+
+   static void closeFilm() {
+      GL42.glBindImageTexture(0, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+      GL42.glBindImageTexture(1, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+      GL13.glActiveTexture(GL13.GL_TEXTURE2);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+      GL13.glActiveTexture(GL13.GL_TEXTURE0);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+      for (int i = 0; i < 16; i++) {
+         bind(i, 0);
+      }
+      GL20.glUseProgram(0);
    }
 
    // ------------------------------------------------------------------------------- pages to the store and back (LiquidKeep)
@@ -1523,6 +1580,7 @@ final class LiquidGpu {
       wind(q);
       u4("uRainS", 0.0075F, 1F, q.rainZ, Math.max(2, q.crown));
       i1("uOpen", q.open ? 1 : 0);
+      i1("uPlants", q.plants ? 1 : 0);
       u4("uOrg", q.orgX, q.orgY, 0F, 1F / 45F);
    }
 
@@ -1659,8 +1717,12 @@ final class LiquidGpu {
             compute("deposit", LiquidFilmGlsl.DEPOSIT);
             compute("list", LiquidFilmGlsl.LIST);
             LiquidCarsGpu.warm();
+            LiquidPlantsGpu.warm();
             compute("film", LiquidFilmGlsl.STEP);
             compute("filmcopy", LiquidFilmGlsl.COPY);
+            if (Config.LIQUID_TRACKS) {
+               LiquidTracks.warm();
+            }
             if (Config.LIQUID_PERSIST) {
                compute("take", LiquidFilmGlsl.TAKE);
                compute("give", LiquidFilmGlsl.GIVE);
@@ -1731,7 +1793,7 @@ final class LiquidGpu {
       q.spacing = Math.max(0.004F, Config.LIQUID_SPACING_MM / 1000F);
       q.live = q.filmLive = true;
       q.dt = 1F / 60F;
-      q.world = new int[CELLS * 3];
+      q.world = new int[WORLD];
       q.light = new int[CELLS];
       for (int i = 0; i < CELLS; i++) {
          q.world[i] = 128 | (i >> 12 == 0 ? 1 : 0);
@@ -1886,6 +1948,8 @@ final class LiquidGpu {
          zero(bPT);
          zero(bPG);
          zero(bPC);
+         LiquidSeep.clear();
+         LiquidPlantsGpu.clear();
          clear(filmA, GL11.GL_TEXTURE_2D, GL30.GL_RGBA16F, false);
          stepped = true;
       }

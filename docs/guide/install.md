@@ -2,8 +2,8 @@
 
 [Back to the README](../../README.md)
 
-Four ways to get the same files into the game folder. A and B are the ones to use; C is
-copying them by hand, no command; D is for changing the code. The game reads the files at start,
+Four ways to get the same files into the game folder. A, the launcher, is the one to use; B is one
+command; C is copying them by hand; D is for changing the code. The game reads the files at start,
 so **close the game first** whichever method you pick.
 
 > **Turn off Steam's in-game performance monitor** (Settings > In Game > "In-game
@@ -15,14 +15,15 @@ so **close the game first** whichever method you pick.
 
 ## Requirements
 
-- Project Zomboid on Steam on **Build 42.22.2** (revision `3d39148846`, the default branch since 2026-11-11; right-click
+- Project Zomboid on Steam on **Build 42.23.0** (revision `bda9fe80f6`, the default branch since 2026-12-14; right-click
   the game, Properties, Betas: none). The Windows, Linux and macOS depots all work; the jar is the same. **Windows and
   macOS need one Steam launch option** on top of the install: [Windows](#windows-the-launch-option),
   [macOS](#macos-the-launch-option).
 - Windows: Windows PowerShell 5.1 or newer (built in). Linux and macOS: `bash`, `curl` or
   the `gh` CLI, and `unzip` (or `python3`); a stock Mac has all of them, no Xcode or Homebrew
   needed. No JDK anywhere.
-- Nothing is compiled; nothing is written outside the game folder and `Zomboid/pzopt/`.
+- Nothing is compiled; nothing is written outside the game folder and `Zomboid/pzopt/`. The launcher keeps its own files
+  in one folder of its own ([below](#method-a-the-launcher)).
 
 Every installer below does the same thing: locate the game through Steam's library list
 (or `-Dir` / `--dir <folder>` / `PZ_DIR`), read the game revision from the jar, check that
@@ -36,36 +37,46 @@ copy, so an install that stopped half-way (an antivirus blocking a file, a close
 replaced by the next run or removed by the uninstall; files of ours that an older unfinished
 install left without a list are replaced too.
 
-## Method A: Steam Workshop
+## Method A: the launcher
 
-Subscribe to [PZ_Optimization on the Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3805285544)
-and let Steam download it. The Workshop cannot write into the game folder, so the item
-carries the files and the installer, and one command finishes the install.
+A program of its own: one file with everything it needs inside, not bound to a version of the game. It finds the game,
+runs the same installer as Method B for you and starts the game.
 
-![The script install: subscribe, enable the mod, copy the command, paste it, quit, play (animated)](../media/install-script.gif)
+| System | Download |
+|---|---|
+| Windows 10 / 11 | [PZ-Optimization-Launcher.exe](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher.exe) |
+| Linux (x64) | [PZ-Optimization-Launcher-Linux](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher-Linux) |
+| Mac with Apple silicon | [PZ-Optimization-Launcher-Mac.zip](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher-Mac.zip) |
+| Mac with an Intel processor | [PZ-Optimization-Launcher-Mac-Intel.zip](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher-Mac-Intel.zip) |
 
-**Easiest**, about two minutes:
+**It is a first test version** (0.1.0 beta 1): tested on Linux and on a Mac with Apple silicon; on Windows it has only run
+in Wine, never on a real PC, and it has never run on an Intel Mac. If it does not work for you, use Method B and tell us
+(REPORT ISSUE in the launcher, or [Discord](https://discord.gg/wD7T4a53e7)).
 
-1. Subscribe, let Steam download it.
-2. In the game's main menu, **MODS**: tick **PZ_Optimization**, Accept. The main menu now shows the install command
-   for your computer, with the item's real folder in it.
-3. Press **Copy the command**.
-4. Paste it into PowerShell (Windows) or a terminal (Linux, macOS), Enter. It waits while the game runs.
-5. Quit the game (QUIT); the installer then copies the files.
-6. Start the game: the main menu has a **PZ OPTIMIZATION** item. Disable the mod again: it only carries that window.
+![The launcher's HOME page: PZ Optimization is not in this game, INSTALL; LAUNCH by Steam or DIRECT; PLAY](../media/launcher-install.png)
 
-**The command by hand** (Windows, PowerShell; adjust the drive if your Steam library is elsewhere):
+1. Close the game, open the launcher. The files are not signed with a paid certificate, so the system asks once.
+   Windows: "Windows protected your PC" > More info > Run anyway. Mac: unzip, move the app to Applications, open it once,
+   then System Settings > Privacy & Security > Open Anyway. Linux: `chmod +x PZ-Optimization-Launcher-Linux`, then run it.
+2. HOME says "PZ Optimization is not in this game": press **INSTALL**. The launcher looks in Steam's libraries; for a game
+   elsewhere use VERSIONS > CHOOSE FOLDER.
+3. Windows and Mac: set the Steam launch option once ([Windows](#windows-the-launch-option), INSTALL puts the line on the
+   clipboard; [Mac](#macos-the-launch-option), VERSIONS > COPY STEAM LAUNCH OPTION).
+4. Press **PLAY**. The main menu has a **PZ OPTIMIZATION** item ([check that it loaded](#check-that-it-loaded)).
 
-```powershell
-powershell -ExecutionPolicy Bypass -File "C:\Program Files (x86)\Steam\steamapps\workshop\content\108600\3805285544\mods\PZ_Optimization\42\install.ps1"
-```
+**STEAM or DIRECT** (LAUNCH, at the right): STEAM starts the game through Steam, with overlay, friends and Workshop mods.
+DIRECT starts it without Steam and needs no launch option, but Workshop mods are not there.
 
-**Linux** (the Linux version of the game; the installer stops if Steam runs the Windows version through Proton and says how
-to switch):
+**Another release**: VERSIONS lists them all with the game version each is for; INSTALL on a row switches to it. VERIFY FILES
+checks the installed files, UNINSTALL removes them. All of these wait until the game is closed.
 
-```sh
-bash ~/.local/share/Steam/steamapps/workshop/content/108600/3805285544/mods/PZ_Optimization/42/install.bash
-```
+![The launcher's VERSIONS page: the game found, every release, whether it fits, INSTALL](../media/launcher-versions.png)
+
+The launcher updates itself from GitHub. To remove it, delete the file and its folder: `%LOCALAPPDATA%\pzopt-launcher`
+(Windows), `~/.local/share/pzopt-launcher` (Linux), `~/Library/Application Support/pzopt-launcher` (Mac). The game, your
+saves and PZ Optimization itself stay.
+
+**Linux: the launcher and the installer need the Linux version of the game**; they stop if Steam runs the Windows version through Proton.
 
 > [!IMPORTANT]
 > **Switching from Proton to the Linux version: copy your saves yourself.** The two versions keep them in different
@@ -78,22 +89,10 @@ bash ~/.local/share/Steam/steamapps/workshop/content/108600/3805285544/mods/PZ_O
 > Properties > Compatibility, untick "Force the use of a specific Steam Play compatibility tool", let Steam download the
 > Linux version, start it once and quit, copy the saves, then run the installer.
 
-**macOS** (Terminal):
-
-```sh
-bash ~/Library/Application\ Support/Steam/steamapps/workshop/content/108600/3805285544/mods/PZ_Optimization/42/install.bash
-```
-
-The script finds the unpacked `pzopt-classes/` folder next to itself and installs from it,
-no download. Updates: the main menu's PZ OPTIMIZATION UPDATE item copies a newer Workshop
-download over the installed files, no installer run needed. Item layout and upload procedure:
-[`docs/workshop.md`](../workshop.md).
-
 ## Method B: installer script from the GitHub release
 
-One line, no path to type. The script uses the Steam Workshop copy when it finds one in the
-Steam library that holds the game; otherwise it downloads `pzopt-<revision>-classes.zip` for
-your game's revision from the matching release. A running game is waited for. Run over an
+One line, no path to type. The script downloads `pzopt-<revision>-classes.zip` for your game's revision from the matching
+release (a copy left by the old Steam Workshop item is used when it fits the game). A running game is waited for. Run over an
 existing install (an older build, or a build for the game before its last update), it replaces it.
 
 **Windows** (Start menu, type `powershell`):
@@ -176,19 +175,14 @@ install a zip you already have, `-From` / `--from <folder>` to install an unpack
 
 ## Method C: copy the files by hand
 
-No command at all. The files are the same in the Workshop download and in the release zip.
+No command at all.
 
-![The manual install: subscribe, find the mod's files, copy them, paste them into the game folder, play (animated)](../media/install-manual.gif)
-
-**From the Workshop download** (subscribed, nothing to download):
-
-1. Find the mod's files. In Steam, right-click Project Zomboid, **Manage > Browse local files**: that opens the game
+1. Download `pzopt-bda9fe80f6-classes.zip` (about 64 MB) from the
+   [release page](https://github.com/xD3I/PZ_Optimization/releases/latest) and unpack it into a folder of its own.
+2. In Steam, right-click Project Zomboid, **Manage > Browse local files**: that opens the game
    folder (`...\steamapps\common\ProjectZomboid`). If an older version of PZ Optimization is installed there, double-click
    `Uninstall-PZ-Optimization.cmd` in that folder first: copying over it keeps its old files, and the new build can fail beside them.
-   Go up to **steamapps**, then
-   `workshop\content\108600\3805285544\mods\PZ_Optimization\42\pzopt-classes`.
-2. Copy everything in `pzopt-classes` (Ctrl+A, Ctrl+C).
-3. Open the game folder again (Browse local files) and paste it there, beside `projectzomboid.jar` (Ctrl+V). Skip any
+3. Copy everything you unpacked into the game folder, beside `projectzomboid.jar`. Skip any
    file that already exists. (Linux: the jar is one folder down, in `ProjectZomboid/projectzomboid`. macOS: see below.)
 4. **Add the agent to the launcher file** (Build 42.22 and later; without it the game runs stock). Open
    `ProjectZomboid64.json`, the file beside `projectzomboid.jar`, in a text editor (Notepad: right-click, Open with) and
@@ -210,18 +204,11 @@ No command at all. The files are the same in the Workshop download and in the re
    `%UserProfile%\Zomboid\console.txt`) has `[pzopt] loaded override ... active` lines ([check that it
    loaded](#check-that-it-loaded)).
 
-**From the release zip:** download `pzopt-3d39148846-classes.zip` (about 36 MB) from the
-[release page](https://github.com/xD3I/PZ_Optimization/releases/latest) and unpack it into
-the folder that holds `projectzomboid.jar`, without overwriting anything (`Expand-Archive`
-without `-Force`, or `unzip -n`).
-
 On macOS the game folder is inside the app bundle: in
 `~/Library/Application Support/Steam/steamapps/common/ProjectZomboid`, right-click
-`Project Zomboid.app`, Show Package Contents, `Contents/Java`. Both carry `pzopt-files.txt`, the list of everything
-they add, and `Uninstall-PZ-Optimization.cmd` / `uninstall-pz-optimization.bash`. The revision in the zip's name must
-match your game (42.22.2 is `3d39148846`); a build for another revision loads nothing and the game runs stock. Then
-add the agent line to `ProjectZomboid64.json` as in step 4 above and, on Windows, the [launch option](#windows-the-launch-option)
-(macOS: only the [launch option](#macos-the-launch-option)). An older version installed? Uninstall it first, as in step 1.
+`Project Zomboid.app`, Show Package Contents, `Contents/Java`. The zip carries `pzopt-files.txt`, the list of everything
+it adds, and `Uninstall-PZ-Optimization.cmd` / `uninstall-pz-optimization.bash`. The revision in the zip's name must
+match your game (42.23.0 is `bda9fe80f6`); a build for another revision loads nothing and the game runs stock.
 
 To remove a hand-copied install, run the uninstaller beside `projectzomboid.jar` (it also takes the agent line out of
 `ProjectZomboid64.json`), or run either installer's uninstall. Removing it by hand instead: **first** delete the
@@ -250,8 +237,8 @@ scripts/pzopt.sh status   # must say installed: yes, agent: in ProjectZomboid64.
 
 If the game is not in `/games/steamapps/common/ProjectZomboid`, export `PZ_ROOT` first
 (the folder that contains `projectzomboid/` with the jar and `ProjectZomboid64.json`):
-`export PZ_ROOT="$HOME/.local/share/Steam/steamapps/common/ProjectZomboid"`. On 42.22.2 `build.sh` ends
-with `built N class files into build/classes for game revision 3d39148846` and then
+`export PZ_ROOT="$HOME/.local/share/Steam/steamapps/common/ProjectZomboid"`. On 42.23.0 `build.sh` ends
+with `built N class files into build/classes for game revision bda9fe80f6` and then
 `projectzomboid.jar is signed: the overrides load through the agent`: the game's classes move to
 `build/classes/pzopt/overrides/` and the agent jar is built beside them. It fails loudly on a revision,
 signature or bytecode-parity mismatch. `pzopt.sh status` prints `agent: MISSING from ProjectZomboid64.json vmArgs`
@@ -284,7 +271,7 @@ grep -c '\[pzopt\] loaded override' ~/Zomboid/console.txt
 |---|---|
 | dozens of lines | the overrides are active. the main menu has a **PZ OPTIMIZATION** item and Options > Display has the **Uncapped** entry. Done. |
 | `0` | the class files did not load. Check that `<game>\pzopt\agent\pzopt-agent.jar` exists, that `ProjectZomboid64.json` has `-javaagent:pzopt/agent/pzopt-agent.jar` under `vmArgs` (macOS: the [launch option](#macos-the-launch-option)) and lists `"."` before `"projectzomboid.jar"` under `classpath`. Steam's "Verify integrity of game files" puts the stock JSON back: run the installer again. |
-| `[pzopt-agent] the overrides were built for revision ...` | your game is not 42.22.2 / `3d39148846`; the game runs as stock. Switch Steam to that branch or wait for a matching release. |
+| `[pzopt-agent] the overrides were built for revision ...` | your game is not 42.23.0 / `bda9fe80f6`; the game runs as stock. Switch Steam to that branch or wait for a matching release. |
 | Windows: the game closes at once, no `console.txt` written, no `agent.log` | the [Steam launch option](#windows-the-launch-option) is missing. Set it, or take the `-javaagent` line out of `ProjectZomboid64.json` to get the stock game back. (`agent.log` is always under `%USERPROFILE%\Zomboid\pzopt\`, even when your Zomboid folder is elsewhere.) |
 | the game stops before the main menu after updating to 42.22 | an install from before 42.22 (loose game classes beside the now signed jar). Run the install command again, or the uninstall command. |
 | the game stops at start with `NoClassDefFoundError: pzopt/...` | an unfinished install: some override classes are in the game folder without the `pzopt` folder they call. Run the installer again (it replaces what is there), or run it with `-Uninstall` / `--uninstall`. |
@@ -292,12 +279,14 @@ grep -c '\[pzopt\] loaded override' ~/Zomboid/console.txt
 
 ## Uninstall
 
+**In the launcher:** VERSIONS > **UNINSTALL**.
+
 **In the game:** main menu > PZ OPTIMIZATION > **Uninstall PZ Optimization**. The
 game closes; once it has, a helper removes every file the installer or the updater recorded,
 the DLSS files the Visuals page fetched and the AOT cache, and the launcher settings it
 changed are put back (log: `Zomboid/pzopt/uninstall.log`). If the files are still there at the
 next start, the game removes them then and restarts stock (`Zomboid/pzopt/boot-repair.log`).
-Unsubscribing from the Workshop item and Steam's "Verify integrity of game files" leave the
+Unsubscribing from the old Workshop item and Steam's "Verify integrity of game files" leave the
 installed files in the game folder. **Windows: clear the Steam launch option** that names `pzopt-launch.cmd` afterwards
 (every uninstall removes that file).
 
@@ -326,15 +315,14 @@ PZ Optimization's files: paths with `pzopt` in them, classes that call the `pzop
 files identical to the Workshop copy's. Another Java mod's class in the way of an install is
 refused by name; `-Force` / `--force` moves it to `Zomboid/pzopt/replaced-files/` first.
 
-A local copy works the same (`install.ps1 -Uninstall`, `install.sh --uninstall`, the Workshop
-item's `install.bash --uninstall`). The jar was never modified, so no Steam file verification
+A local copy works the same (`install.ps1 -Uninstall`, `install.sh --uninstall`). The jar was never modified, so no Steam file verification
 is needed. Each removes exactly the files it recorded and the empty folders they leave. The caches and
 settings under `Zomboid/pzopt/` (`options.ini`, `framecap.ini`, `anims/`, `packs/`) can be
 deleted by hand; without the overrides the game uses whatever its own `options.ini` holds.
 
 ## Updating the mod
 
-Once installed by either script (Workshop copy or release download), the game updates it
+Once installed by the launcher or the script, the game updates it
 by itself: the main menu has an **PZ OPTIMIZATION UPDATE** item between CREDITS and QUIT,
 styled like the stock ones, greyed out while your build is current. Once per boot the menu
 checks the GitHub releases and, when a newer build for your game revision exists, the item
@@ -359,18 +347,14 @@ when the API's hourly limit is used up) and can be switched off in PZ OPTIMIZATI
 Updates (`updateCheck=false`). A copy unpacked by hand (Method C, no `pzopt-installed.txt`) only
 gets a link to the release page from the item.
 
-Workshop subscribers do not need GitHub for it: Steam already downloads every release with
-the Workshop item (the same files as the release zip). The check looks at that copy first,
-in the Steam library that holds the game, and offers it at once when it is newer than your
-build; **Update now** then copies it from the disk. GitHub is still asked afterwards and only
-replaces the offer with a newer release, so where GitHub is slow or blocked the item still
-lights up, and otherwise it goes grey ("up to date") instead of failing. Switch:
-PZ OPTIMIZATION > Optimizations > System, sound and mods > Updates, `updateFromWorkshop` (default on).
+The check also looks at a copy the old Steam Workshop item may have left in the Steam library, and offers it when it is
+newer than your build. Switch: PZ OPTIMIZATION > Optimizations > System, sound and mods > Updates, `updateFromWorkshop`
+(default on).
 
 ## After a game update
 
 Since 42.22.2: the agent loads the classes only for the revision they were built for; after an update the game runs
-stock until you run the install command again for a matching release. The rest of this section is about installs from
+stock until you install a matching release (INSTALL in the launcher, or the install command). The rest of this section is about installs from
 before 42.22.
 
 The classes are compiled against one exact jar. They switch their own changes off on another
@@ -380,7 +364,7 @@ update that removes or changes what those old copies call stops the game at star
 in-game updater nor the Uninstall button can be reached. Run the install command again (above)
 once a release for the new revision is out: it replaces the old build (since the 42.21 release;
 older installers asked for `-Uninstall` / `--uninstall` first). The uninstall command alone
-gives back the vanilla game at any time. The Workshop item is updated at the same time. From source, on an unchanged revision (a Steam re-verify, for example) just
+gives back the vanilla game at any time. From source, on an unchanged revision (a Steam re-verify, for example) just
 `scripts/pzopt.sh uninstall && scripts/build.sh && scripts/pzopt.sh install`; if
 `build.sh` reports a mismatch the game changed and the overrides need porting
 (`scripts/regen-overrides.sh`, `.claude/skills/game-update`).

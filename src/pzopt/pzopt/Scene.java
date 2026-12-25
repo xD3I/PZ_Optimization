@@ -753,7 +753,7 @@ public final class Scene {
       crowdTick(p, nowNs); // crowd=N: a crowd around the player (the capsule shadow rig)
       animalsTick(p, nowNs); // animals=N[:type]: animals around the player (the animal line-of-sight rig; mixed kinds: the detailed shadow rig)
       LoopRigs.tick(p, nowNs); // loop pass rigs: sneak=1, mechanics=1, car_doors=1, sink=1, unexplored=1, animals_noflee=true
-      if (zombiesOff) {
+      if (zombiesOff && !LiquidBleedRig.begun()) { // (liquid_rig=bleed brings its own)
          removeZombies();
       }
       if (soundRadius > 0) {
@@ -1036,7 +1036,7 @@ public final class Scene {
                   zombie.core.textures.Texture t = s == null ? null : s.getTextureForCurrentFrame(o.getDir(), o);
                   String tn = t == null ? "" : String.valueOf(t.getName());
                   String l = (sn + " " + tn).toLowerCase(java.util.Locale.ROOT);
-                  if (!l.contains("tree") && !l.contains("vegetation") && !l.contains("jumbo") || l.contains("street")) {
+                  if (!(o instanceof zombie.iso.objects.IsoTree) && !l.contains("tree") && !l.contains("vegetation") && !l.contains("jumbo") || l.contains("street")) {
                      continue;
                   }
                   StringBuilder att = new StringBuilder();

@@ -251,6 +251,9 @@ public final class TileRecord {
       if (o.square != null && !o.square.pzoptWaterReady()) {
          return 15; // (gtw-record) the square's water geometry is not made yet (IsoGridSquare.getWater's lazy init, single-threaded): the game thread draws it
       }
+      if (!bake && RealTrees.recordable(o)) {
+         return -1; // realBushes and the like: a model, none of its pictures are drawn; it asks for its square's light itself (wild flowers count as floor decals: they were all sent back by the next rule)
+      }
       if (!bake && o.sprite != null && FloorDecals.onFloor(o.sprite) && decalLightUnread(o)) {
          return 14; // (gtw-record) a floor decal reads its square's light unrefreshed (getLightInfo): a square not read in this pass may be refreshed before it in stock order by a draw this recording does not see (another unit's, a deferred one's at the splice)
       }

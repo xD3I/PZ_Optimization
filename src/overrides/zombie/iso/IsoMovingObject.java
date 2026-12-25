@@ -140,6 +140,8 @@ implements Mover {
     public int pzoptGmSeen; // pzopt: ground movers
     public double[] pzoptGmWheels; // pzopt: ground movers
     public float pzoptGmMarkX, pzoptGmMarkY; // pzopt: ground movers
+    public int pzoptGmRun; // pzopt: ground movers
+    public int pzoptCarry; // pzopt: liquidTracks, its place in pzopt.LiquidTracks (0: none)
 
     /** pzopt: postupdateParallel, the fields a postupdate writes, saved. */
     public void pzoptMoveSave(pzopt.PostupdateBatch.Snap s) {
@@ -841,6 +843,7 @@ implements Mover {
     }
 
     public float getGlobalMovementMod(boolean bDoNoises) {
+        pzopt.RealTrees.passed(this); // pzopt: realBushes, somebody walks through a bush
         boolean pzoptPush = pzopt.Sway.frameOn && pzopt.Sway.moved(this); // pzopt: foliage sway, this character bends the plants it walks through (instead of stock's rustle re-bakes)
         if (this.current != null && this.getZ() - (float)PZMath.fastfloor(this.getZ()) < 0.5f) {
             IsoGridSquare feeler;

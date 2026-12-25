@@ -220,6 +220,7 @@ public final class FBORenderCell {
       pzopt.EntityShadow.frameStart(playerIndex); // pzopt: entity shadows, the frame's light and probe bricks (its compute first in the frame: the pipeline has drained at the swap)
       pzopt.GlassShatter.beginFrame(playerIndex); // pzopt: glassShatter, windows broken since the last frame, the tiles' hand-over (before the bakes)
       pzopt.Liquid.frameStart(playerIndex); // pzopt: liquidBlood, the liquid's physics first in the frame
+      pzopt.RealTrees.frameStart(playerIndex); // pzopt: realTrees, the switch and the weather on them (after the liquid's: its call moves the shared wind on)
       pzopt.Ripples.frameStart(playerIndex); // pzopt: rain rings / car wakes, last frame's compute passes first in this frame
       pzopt.Ground.frameStart(playerIndex); // pzopt: ground and grass, the frame's switches, the floor variant, the ground state's stamps and uploads
       if (pzopt.CharDraw.enabled()) {
@@ -719,6 +720,7 @@ public final class FBORenderCell {
       GameProfiler profiler = GameProfiler.getInstance();
       this.checkWaterQualityOption(playerIndex);
       this.checkWindEffectsOption(playerIndex);
+      this.pzoptCheckRealTrees(playerIndex); // pzopt: realTrees
       ProfileArea var4 = profiler.profile("Newly");
 
       boolean result;
@@ -1623,6 +1625,25 @@ public final class FBORenderCell {
       }
    }
 
+   // pzopt: realTrees, the trees switched between pictures and models: every kept chunk texture (zoomRetain: also those out of sight) holds too many or too few
+   private final int[] pzoptRealEpoch = new int[4]; // pzopt
+
+   private void pzoptCheckRealTrees(int playerIndex) { // pzopt
+      if (this.pzoptRealEpoch[playerIndex] == pzopt.RealTrees.epoch()) { // pzopt
+         return; // pzopt
+      } // pzopt
+      this.pzoptRealEpoch[playerIndex] = pzopt.RealTrees.epoch(); // pzopt
+      IsoChunkMap chunkMap = IsoWorld.instance.currentCell.chunkMap[playerIndex]; // pzopt
+      for (int cy = 0; cy < IsoChunkMap.chunkGridWidth; cy++) { // pzopt
+         for (int cx = 0; cx < IsoChunkMap.chunkGridWidth; cx++) { // pzopt
+            IsoChunk c = chunkMap.getChunk(cx, cy); // pzopt
+            for (int z = c == null ? 1 : c.minLevel; c != null && z <= c.maxLevel; z++) { // pzopt: (vines climb to the upper floors)
+               c.getRenderLevels(playerIndex).invalidateLevel(z, 4096L); // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+   } // pzopt
+
    private void checkWindEffectsOption(int playerIndex) {
       if (this.windEffects != Core.getInstance().getOptionDoWindSpriteEffects()) {
          this.windEffects = Core.getInstance().getOptionDoWindSpriteEffects();
@@ -2135,6 +2156,7 @@ public final class FBORenderCell {
       if (!pzopt.ResumeShot.noTranslucent && DebugOptions.instance.fboRenderChunk.renderTranslucentNonFloor.getValue()) { // pzopt: tileRecordAsync, every level's translucent units to the workers while the frame goes on
          IsoChunkMap pzoptCm = IsoWorld.instance.currentCell.getChunkMap(playerIndex); // pzopt
          if (pzopt.LoopAb.B53) pzopt.TranslucentIndex.build(this, perPlayerData1.chunksWithTranslucentNonFloor, perPlayerData1.chunksWithTranslucentFloor, playerIndex); // pzopt: loops=B53
+         pzopt.RealTrees.prepare(playerIndex); // pzopt: realBushes, the recording threads hand the bushes over
          pzopt.TileRecord.startFrame(this, perPlayerData1.chunksWithTranslucentNonFloor, perPlayerData1.chunksWithTranslucentFloor, playerIndex, pzoptCm.minHeight, pzoptCm.maxHeight, floorRenderShader, wallRenderShader, currentTimeMillis); // pzopt
       } // pzopt
       pzopt.GtAb.end(pzopt.GtAb.S_X_COMPOSITE, pzoptMapT); // pzopt
@@ -2376,6 +2398,7 @@ public final class FBORenderCell {
       if (pzopt.LoopAb.B53) pzopt.TranslucentIndex.end(); // pzopt: loops=B53
       FBORenderShadows.getInstance().endRender();
       pzopt.Mirrors.afterLevels(); // pzopt: mirrors, mirrorsCompositeOnce: every level's panes in one composite
+      pzopt.RealTrees.end(playerIndex); // pzopt: realTrees, the see-through parts of the trees over all that stands behind them
       pzopt.Liquid.queueParticles(playerIndex); // pzopt: liquidBlood, what is in the air
       pzopt.GlassShatter.draw(playerIndex); // pzopt: glassShatter, the flying pieces of the windows that broke
       pzopt.GpuSections.end("zloop"); // pzopt: GPU section
@@ -2791,6 +2814,7 @@ public final class FBORenderCell {
                      } // pzopt
 
                      bHasAnimatedAttachments |= object.hasAnimatedAttachments(); // pzopt
+                     bHasAnimatedAttachments |= pzopt.RealTrees.hasVine(object); // pzopt: realVines, a wall's vines are models, handed over in the animated-attachments pass
                      bHasAnimatedAttachments |= pzopt.Mirrors.attachedMirror(object) != null; // pzopt: mirrors, a wall's mirror overlay is captured in the animated-attachments pass
                      if (pzoptBr17Items) { // pzopt: B17
                         bHasItems |= object instanceof IsoWorldInventoryObject; // pzopt
@@ -3034,6 +3058,7 @@ public final class FBORenderCell {
                      }
 
                      bHasAnimatedAttachments |= object.hasAnimatedAttachments();
+                     bHasAnimatedAttachments |= pzopt.RealTrees.hasVine(object); // pzopt: realVines, a wall's vines are models, handed over in the animated-attachments pass
                      bHasAnimatedAttachments |= pzopt.Mirrors.attachedMirror(object) != null; // pzopt: mirrors, a wall's mirror overlay is captured in the animated-attachments pass
                      if (!DebugOptions.instance.fboRenderChunk.itemsInChunkTexture.getValue()) {
                         bHasItems |= object instanceof IsoWorldInventoryObject;
@@ -4124,6 +4149,7 @@ public final class FBORenderCell {
             return pzoptGlass == 1 ? ObjectRenderLayer.None : ObjectRenderLayer.Translucent; // pzopt
          } // pzopt
       } // pzopt
+      if (pzopt.RealTrees.hasBush(object) && object.getDoRender()) return ObjectRenderLayer.Translucent; // pzopt: realBushes, a model is drawn each frame
       if (pzopt.LoopAb.on(pzopt.LoopAb.I_X6) && !(pzopt.LoopCheck.ON && pzoptStockLayer.get()[0])) { // pzopt: loops=X6
          ObjectRenderLayer layer = this.pzoptRenderLayer(object); // pzopt: loops=X6
          if (pzopt.LoopCheck.ON) { // pzopt: loops=X6
@@ -4701,6 +4727,7 @@ public final class FBORenderCell {
    }
 
    public boolean isTreeRenderedEveryFrame(IsoObject object) {
+      if (object instanceof IsoTree pzoptReal && pzopt.RealTrees.has(pzoptReal)) return true; // pzopt: realTrees, a model is drawn each frame
       // pzopt: with treesInChunkTexture a tree is only drawn per frame while it is translucent (player under it),
       // fading, or wind-animated; the rest bake into the chunk texture (checkTreeTranslucency handles the transitions)
       if (pzopt.Config.TREES_IN_CHUNK_TEXTURE && pzopt.Overrides.enabled() && !this.pzoptTreesPerFrameNow) {
@@ -6019,6 +6046,7 @@ public final class FBORenderCell {
       int cutawayS = squareS == null ? 0 : squareS.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis);
       int cutawayW = squareW == null ? 0 : squareW.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis);
       int cutawayE = squareE == null ? 0 : squareE.getPlayerCutawayFlag(playerIndex, this.currentTimeMillis);
+      pzopt.RealTrees.wallDrawn(object, cutawaySelf, playerIndex); // pzopt: realVines, the sides that stand are drawn without their vines
       pzopt.Mirrors.wallDrawn(object, cutawaySelf); // pzopt: mirrors, the cut a wall mirror's wall is drawn (baked) with
       IsoObjectType t = IsoObjectType.MAX;
       if (object.sprite != null) {
@@ -7421,6 +7449,7 @@ public final class FBORenderCell {
       if (pzopt.DrawRecorder.recording && pzopt.TileRecord.deferObject(object)) { // pzopt: tileRecordParallel, an object the recording thread may not draw: the game thread draws it at splice time
          return; // pzopt
       } // pzopt
+      if (pzopt.RealTrees.isBush(object) && this.pzoptBush(object)) return; // pzopt: realBushes, its model instead of its pictures
       if (pzopt.LightTrace.CHECK && pzopt.LightTrace.on) pzopt.LightTrace.object(object); // pzopt: devDrawListCheck, the square of each stock re-run draw (devDrawListTrace: the light this draw reads)
       if (pzopt.Config.INSTRUMENT && (pzoptTlFrames & 15) == 0 && !pzopt.DrawRecorder.recording) pzoptCountTranslucent(object); // pzopt: dev counter, one frame in 16 (it was 1.7 % of a harness run's game thread); not while units record (its tileset map is not thread-safe)
       boolean pzoptMirror = !pzopt.DrawRecorder.onRecordingThread() && pzopt.Mirrors.beginCapture(object); // pzopt: mirrors, a window / mirror tile: its quad is captured as it draws (on the game thread: a recorder defers those objects)
@@ -7434,6 +7463,18 @@ public final class FBORenderCell {
          if (pzoptMirror) pzopt.Mirrors.endCapture(); // pzopt
          if (pzoptDepth) IndieGL.glDepthMask(false); // pzopt
       } // pzopt
+   } // pzopt
+
+   private boolean pzoptBush(IsoObject object) { // pzopt: realBushes, as pzoptRenderTranslucent + IsoObject.render do it for a plain object
+      int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
+      if (pzoptHighlightRendering()) return true; // pzopt: (its highlight is on the model already)
+      ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex); // pzopt
+      renderInfo.targetAlpha = this.calculateObjectTargetAlpha_NotDoorOrWall(object); // pzopt
+      object.setTargetAlpha(playerIndex, renderInfo.targetAlpha); // pzopt
+      ColorInfo lightInfo = this.sanitizeLightInfo(playerIndex, object.square); // pzopt
+      if (!pzopt.RealTrees.bush(object, lightInfo, object.getAlpha(playerIndex), object.isHighlighted(playerIndex) ? object.getHighlightColor(playerIndex) : null)) return false; // pzopt
+      object.pzoptPlantRendered(playerIndex, lightInfo); // pzopt
+      return true; // pzopt
    } // pzopt
 
    private static int pzoptBr44Now(IsoSprite s) { // pzopt: B44, the sprite tests of pzoptRenderTranslucent in its order
@@ -7685,6 +7726,7 @@ public final class FBORenderCell {
          }
          if (renderLayer != ObjectRenderLayer.None) { // pzopt: mirrors
             this.pzoptCaptureAttachedMirror(object); // pzopt
+            pzopt.RealTrees.vines(object, playerIndex, object.square == null ? null : object.square.getLightInfo(playerIndex), object.getAlpha(playerIndex)); // pzopt: realVines
          } else if (pzopt.Config.DEV_MIRRORS_LOG) { // pzopt: mirrors, dev
             pzopt.Mirrors.devAttached(object, "render layer None"); // pzopt
          } // pzopt
@@ -9026,6 +9068,7 @@ public final class FBORenderCell {
          FBORenderTrees.current.init();
          FBORenderCell.PerPlayerData perPlayerData1 = this.perPlayerData[playerIndex];
 
+         pzopt.RealTrees.begin(playerIndex); // pzopt: realTrees, the view's trees are drawn here (its first level's call)
          long pzoptTl = pzopt.GtAb.begin(); // pzopt: tileRecordParallel, section tl_pass
          if (pzopt.TileRecord.active()) { // pzopt: tileRecordParallel, each chunk recorded into its own list, spliced in this order
             pzopt.TileRecord.translucentPass(this, perPlayerData1.chunksWithTranslucentNonFloor, playerIndex, z, floorRenderShader, wallRenderShader, currentTimeMillis); // pzopt

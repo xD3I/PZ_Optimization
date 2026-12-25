@@ -31,6 +31,16 @@ final class LiquidSource {
       return this.jets.size();
    }
 
+   /** Something still pours; single drops (Liquid.drop) do not count. */
+   boolean pours() {
+      for (int i = this.jets.size() - 1; i >= 0; i--) {
+         if (this.jets.get(i).time > 0.021F) {
+            return true;
+         }
+      }
+      return false;
+   }
+
    void reseed() {
       this.rng = new GlassShards.Rng(0x5EED);
       this.slot = 0;

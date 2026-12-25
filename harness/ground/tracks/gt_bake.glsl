@@ -22,6 +22,7 @@ uniform ivec4 uMat[2]; // the 64 squares' materials, 4 bits each (8 a word)
 uniform vec4 uLight;   // the key light (world x east, y south, z up), w the direct-light share
 uniform vec4 uWeather; // x wet, y snow depth (squares), z dev view
 uniform vec3 uSky;
+uniform float uGround[6]; // the share of the look per material (gtStrength)
 in vec2 vP;
 out vec4 fragColor;
 vec4 gtS(vec2 p) {
@@ -38,6 +39,7 @@ void main() {
       discard;
    }
    vec3 f = gtFactor(vP, m, uLight.xyz, uLight.w, uWeather.x, uWeather.y, uSky);
+   f = gtStrength(f, uGround[m]);
    if (uWeather.z == 1.0) {
       // dev: the height (blue ruts, red berms)
       float h = gtS(vP).x;

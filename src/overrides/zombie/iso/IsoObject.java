@@ -242,6 +242,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    public boolean neverDoneAlpha = true;
    public boolean alphaForced;
    public ArrayList<IsoSpriteInstance> attachedAnimSprite;
+   public Object pzoptReal; // pzopt: realTrees / realBushes, pzopt.RealTrees' state of this tree or bush
    public ArrayList<IsoWallBloodSplat> wallBloodSplats;
    public ItemContainer container;
    private IsoDirections dir = IsoDirections.N;
@@ -4080,6 +4081,12 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       return true;
    }
 
+   /** pzopt: realBushes, what render does to a bush beside drawing it: its alpha moves on, the mouse finds it */
+   public final void pzoptPlantRendered(int playerIndex, ColorInfo col) { // pzopt
+      this.updateRenderInfoForObjectPicker(this.square.x, this.square.y, this.square.z, col); // pzopt
+      if (!this.alphaForced && this.isUpdateAlphaDuringRender()) this.updateAlpha(playerIndex); // pzopt
+   } // pzopt
+
    protected boolean isUpdateAlphaDuringRender() {
       return true;
    }
@@ -4192,6 +4199,7 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
 
          for (int i = 0; i < n; i++) {
             IsoSpriteInstance s = this.attachedAnimSprite.get(i);
+            if (pzopt.RealTrees.leftOut(this, s.parentSprite, pzopt.RenderScratch.wallPart(texdModifier))) { continue; } // pzopt: realVines, they are models on a wall that stands
             if (!bWallLightingPass || !s.parentSprite.properties.has(IsoFlagType.NoWallLighting)) {
                float fa = col.a;
                IndieGL.shaderSetValue(shader, "floorLayer", 1);

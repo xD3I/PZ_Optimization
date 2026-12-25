@@ -32,7 +32,7 @@ final class Enhancements {
    static boolean owns(String key) {
       return key.startsWith("occluded") || key.equals("carOccupantRealtime") || key.equals("ragdollJoints") || key.equals("ragdollMuscles") || key.equals("ragdollSolid") || key.equals("ragdollSettle") || key.equals("hitBrakingFix") || key.equals("ragdollStairs") || key.equals("ragdollMelee") || key.equals("ragdollMeleeAtBlow") || key.equals("ragdollShoveForcePct") || key.equals("ragdollMeleeForcePct") || key.equals("ragdollDrag") || key.equals("ragdollPile") || key.startsWith("ragdollLimbs") || key.startsWith("ragdollForce") || key.startsWith("upscaler") || key.startsWith("dlss") || key.startsWith("fsr") || key.startsWith("dynRes") || key.startsWith("taau") || key.startsWith("hdr")
          || key.equals("ambientOcclusion") || key.startsWith("ao") || key.startsWith("sunShadow") || key.startsWith("reflection")
-         || key.startsWith("darknessFloor") || key.startsWith("memory") || key.startsWith("colorGrading")
+         || key.startsWith("darknessFloor") || key.startsWith("memory") || key.startsWith("colorGrading") || key.equals("brightHue")
          || key.startsWith("moonShadow") || key.startsWith("cloud") || key.equals("pplTorchFeetGlow")
          || key.startsWith("ripples") || key.startsWith("liquid") || key.equals("bloodWet") || key.equals("bloodWetMinutes") || key.equals("bloodReflectPct") || key.equals("bloodSheenPct") || key.equals("bloodGlintPct");
    }
@@ -58,8 +58,8 @@ final class Enhancements {
          case "memoryTintPct" -> {
             // read every frame by the remembered-places pass
          }
-         case "liquidBlood", "liquidRain", "liquidGround", "liquidWaters", "liquidSolver", "liquidFilm", "liquidSurface" -> Liquid.reconfigure();
-         case "liquidBloodPct", "liquidDistancePct", "liquidWindPct", "liquidDrySeconds", "liquidWashPct", "liquidSpacingMm", "liquidSurfaceScale", "liquidRainDrops", "liquidRainCrown", "liquidStreams" -> {
+         case "liquidBlood", "liquidTracks", "liquidRain", "liquidGround", "liquidWaters", "liquidSolver", "liquidFilm", "liquidSurface" -> Liquid.reconfigure();
+         case "liquidBloodPct", "liquidDistancePct", "liquidWindPct", "liquidDrySeconds", "liquidWashPct", "liquidSpacingMm", "liquidSurfaceScale", "liquidRainDrops", "liquidRainCrown", "liquidStreams", "liquidBleeding", "liquidBleedingSeconds" -> {
             // read every frame (Liquid)
          }
          case "pplTorchFeetGlow" -> {
@@ -68,6 +68,7 @@ final class Enhancements {
          case "torchSource", "torchSourceAim", "torchSourceHold", "torchSourceFresh", "torchSourceWallClamp", "torchSourceVehicles", "torchSourcePitch" -> {
             // read every frame by TorchInfo.set and the light gatherers (pzopt.TorchSource)
          }
+         case "brightHue" -> HueKeep.reconfigure();
          case "colorGrading", "colorGradingPct", "colorGradingNightPct" -> Grade.reconfigure();
          case "sunShadowStrengthPct", "sunShadowSoftnessPct", "sunShadowCharacters", "sunShadowVehicles", "sunShadowTorches", "sunShadowStaticLights", "sunShadowRoomLights",
                "sunShadowMeshes", "sunShadowAnimals", "sunShadowStockFadePct", "sunShadowRate",

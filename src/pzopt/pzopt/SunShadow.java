@@ -473,7 +473,7 @@ public final class SunShadow {
             if (why != null) why.append(" solid@").append(sx).append(',').append(sy);
          }
          if (sq.getTree() != null && above > 0.3F * LEVEL) {
-            vis *= 0.45F; // a crown lets some light through
+            vis *= 1F - 0.55F * TreeLeaves.of(sq.getTree()); // a crown lets some light through, a bare one most
             if (why != null) why.append(" tree@").append(sx).append(',').append(sy).append(String.format(java.util.Locale.ROOT, " h %.2f", above));
          }
          if (vis < 0.05F) {

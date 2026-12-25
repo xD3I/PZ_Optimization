@@ -1,0 +1,65 @@
+Real trees and plants (settings realTrees, realBushes, realCrops, realPlants, realGarden, realVines): where these files come from
+==========================================================================================================
+
+trees.bin    88 tree models: the game's eleven kinds in its eight sizes, three levels of detail each, with the colour and fullness of the leaves in every season
+treeart.bin  26 pictures of 256 x 256 with their smaller copies: the bark, the leaf sprays and the blossom sprays of each kind, grey, coloured in the game
+bushes.bin   32 bush models: the game's sixteen bushes in its two sizes, three levels of detail each, with their colours and fullness in every season
+bushart.bin  44 pictures of 256 x 256 with their smaller copies: bark, leaf sprays, the few leaves of spring and autumn, flowers and berries, grey, coloured in the game
+crops.bin    22 crop models: the game's six wheat, eight dead corn and eight dead soybean plants, three levels of detail each. Made entirely by this project's own script
+             (packcrop.py), without pictures and without anything of ProcThreeTree, whose crops are crossed pictures
+
+1. TreeGen (ProcThreeTree), "threejs-tree-gen" 2.24.0
+   Source   https://github.com/SamG-Coder/ProcThreeTree, commit ffd1b960
+   Licence  MIT, text below.
+   Used     Run offline: it grew the trunks, the branches and the places of the leaves, and drew the bark, leaves and flowers. None of its code is in these files or in the mod.
+   Species  American Holly, Eastern Hemlock (the game's Canadian Hemlock), Virginia Pine, River Birch, Flowering Dogwood, Eastern Redbud, Red Maple and American Basswood (the
+            game's American Linden) are its own. It has no Cockspur Hawthorn, Carolina Silverbell or Yellowwood: those were grown from its Midland Hawthorn, American Basswood and
+            White Ash with changed leaves and flowers.
+   Bushes   Bark and leaves of its Northern Spicebush, Common Ninebark, American Beautyberry, Highbush Blueberry, New Jersey Tea, Satsuki Azalea, Bigleaf Hydrangea, Arrowwood
+            Viburnum, Blackberry Bramble and Black Chokeberry; where the game's bush has no such plant, the nearest relative's.
+   Changed  Fewer branches with fewer sides; heights, outlines and trunks stretched to the game's trees; single leaves gathered into sprays. The pine's boughs, the tiers of the
+            hemlock and the holly and their needled twigs are laid out and drawn by this project's own scripts.
+            Bushes: the twigs, the places of the leaf sprays, the flowers and the berries are made by this project's own scripts; the leaves were gathered into sprays.
+
+2. The game's own tree pictures
+   Source   Project Zomboid (The Indie Stone), Build 42: the e_<kind> tree sprites, the bushes (f_bushes_1), the fields (vegetation_farm_01), the wild flowers and
+            ferns (d_plants_1, d_generic_1), the garden plants (vegetation_ornamental_01) the wall vines (f_wallvines_1) and the
+            crops of the player's plots (vegetation_farming_*, vegetation_gardening_*).
+   Licence  The Indie Stone's terms for the game and its modding policy; for use in the game only, free of charge.
+   Used     Measured only: each plant's height, outline and trunk, how full its crown is in each season, and its mean colours; of the flowers, flowerbeds and vines also where a bloom,
+            a stone, a leaf or a branch is. No part of the pictures is in these files.
+
+Made with harness/realtrees (sprites.py, bushes.py, grow.mjs, pack.py, packbush.py, packcrop.py, packplants.py, packgarden.py, packvines.py, packfarm.py) of https://github.com/xD3I/PZ_Optimization.
+No other models, textures or generated content went into these files.
+
+plants.bin (56 models): the wild flowers and spring shoots (d_plants_1) and the ferns (d_generic_1), harness/realtrees/packplants.py.
+garden.bin (36 models): the hedges, the clipped bushes and the flowerbeds (vegetation_ornamental_01), harness/realtrees/packgarden.py.
+vines.bin (48 models): the vines on walls (f_wallvines_1), harness/realtrees/packvines.py.
+farm.bin (397 models): the crops of the player's plots in every stage (vegetation_farming_01, _01b, _02, vegetation_gardening_01) and dug earth, harness/realtrees/packfarm.py.
+These four are made by those scripts alone, nothing of ProcThreeTree is in them. Sizes, places and colours are fitted to the game's own pictures; the vines' branches
+follow the lines of the bare vines in those pictures; the crops' leaves, stalks and mounds stand where the pictures have them, each corner in the one colour measured there. No picture of the game is in any of the files.
+
+----------------------------------------------------------------------------------------------------------------------
+ProcThreeTree
+----------------------------------------------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 SamG-Coder and contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.

@@ -34,9 +34,10 @@ public final class TreeShade {
 
    /**
     * The shade factor at a point of a tree's card: {@code u} squares along the card from its centre, {@code h} squares above
-    * the foot; {@code height} the sprite's height in squares, {@code rh} the crown's half width.
+    * the foot; {@code height} the sprite's height in squares, {@code rh} the crown's half width,
+    * {@code leaves} the share of a full crown it carries (TreeLeaves).
     */
-   public static float shade(float u, float h, float height, float rh) {
+   public static float shade(float u, float h, float height, float rh, float leaves) {
       float zc = 0.6F * height, rv = 0.4F * height;
       float f = 1F;
       if (sunOn()) {
@@ -47,12 +48,12 @@ public final class TreeShade {
          float across = (w[0] + w[1]) * 0.70710678F;
          float along = (float)Math.sqrt(Math.max(0F, lh * lh - across * across));
          float c = 0.5F * (chord(u, 0F, h - zc, along, across, w[2], rh, rv) + chord(u, 0F, h - zc, -along, across, w[2], rh, rv));
-         f *= 1F - SunShadow.dir[3] * (1F - (float)Math.exp(-Config.SUN_SHADOW_CANOPY_PCT / 100F * c));
+         f *= 1F - SunShadow.dir[3] * (1F - (float)Math.exp(-Config.SUN_SHADOW_CANOPY_PCT / 100F * leaves * c));
       }
       if (skyOn()) {
          float c = chord(u, 0F, h - zc, 0F, 0F, 1F, rh, rv);
          float veg = Math.max(0, Config.AO_STRENGTH_VEGETATION_PCT) / 100F;
-         f *= 1F - 0.5F * veg * (1F - (float)Math.exp(-Config.AO_TREE_CANOPY_PCT / 100F * c));
+         f *= 1F - 0.5F * veg * (1F - (float)Math.exp(-Config.AO_TREE_CANOPY_PCT / 100F * leaves * c));
       }
       return f;
    }

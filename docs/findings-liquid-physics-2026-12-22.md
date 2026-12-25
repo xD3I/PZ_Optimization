@@ -15,7 +15,7 @@ choices below are the defaults that go with it.
 | Water on the ground | off / on | shallow water, 8 texels a square over 64 x 64 squares |
 
 Blood lands on floors, walls, furniture, doors (open and shut keep their own), windows (seen through the glass), bushes, low plants
-and cars. Trees and vines on walls are not included. Furniture, doors and plants take their shape from the game's depth maps.
+and cars. Trees and vines on walls take it where they are drawn as models (`docs/findings-real-trees-2026-12-24.md`), their pictures do not. Furniture, doors and plants take their shape from the game's depth maps.
 
 ## Cost (GPU us a frame, while blood is thrown)
 
@@ -281,7 +281,7 @@ Still open:
 
 Limits, by design or not done:
 
-- Trees and wall vines take no blood.
+- The pictures of trees and wall vines take no blood; as models (`realTrees`, `realVines`) they do, on the ground floor.
 - macOS keeps the game's blood and rain (no OpenGL 4.3); split screen keeps the game's rain and puddles, its blood is liquid
   round the first player only.
 - Zombies far enough to be drawn as flat pictures stay dry.

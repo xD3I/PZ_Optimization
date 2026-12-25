@@ -210,6 +210,7 @@ public class IsoTree extends IsoObject implements IHasHealth {
 
       WorldSoundManager.instance.addSound(null, this.square.getX(), this.square.getY(), this.square.getZ(), 20, 20, false, 4.0F, 15.0F);
       this.setRenderEffect(RenderEffectType.Hit_Tree_Shudder, true);
+      pzopt.RealTrees.hit(this, owner); // pzopt: realTrees, the stem swings away from the blow
    }
 
    @Override
@@ -276,7 +277,7 @@ public class IsoTree extends IsoObject implements IHasHealth {
    @Override
    public void render(float x, float y, float z, ColorInfo col, boolean bDoAttached, boolean bWallLightingPass, Shader shader) {
       if (this.isHighlighted()) {
-         if (this.square != null) {
+         if (this.square != null && !pzopt.RealTrees.add(this, x, y, z, col, false, 1.0F, 1.0F, this.getHighlightColor(IsoCamera.frameState.playerIndex))) { // pzopt: realTrees, the highlighted model
             chopTreeHighlighted = this;
          }
       } else {
@@ -436,6 +437,8 @@ public class IsoTree extends IsoObject implements IHasHealth {
             }
          }
 
+         if (pzopt.RealTrees.add(this, x, y, z, col, bUseStencil, this.fadeAlpha, this.cutawayAlpha, null)) { // pzopt: realTrees, its model instead of its pictures
+         } else // pzopt
          if (transparent && this.cutawayAlpha != 1.0F && IsoTreeJumbo.Jumbos.get(this.sprite.name) != null) {
             TreeDescription treeDescription = IsoTreeJumbo.Jumbos.get(this.sprite.name);
             TreeDescription attachedDescription = this.attachedAnimSprite != null && !this.attachedAnimSprite.isEmpty()
