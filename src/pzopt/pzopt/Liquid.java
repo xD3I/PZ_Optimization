@@ -2169,9 +2169,9 @@ public final class Liquid {
                LiquidGpu.endPasses();
                GpuSections.markNow("liquidSim" + f.tag, true);
             } else if (what == 7) {
-               GpuSections.markNow("glassSim" + f.tag, false);
+               GpuSections.markNow("liquidGlassSim" + f.tag, false);
                LiquidGlassGpu.sim(f.glass);
-               GpuSections.markNow("glassSim" + f.tag, true);
+               GpuSections.markNow("liquidGlassSim" + f.tag, true);
             } else {
                // (no glGet a frame on the render thread: NVIDIA's threaded driver syncs on it)
                long key = ((long)Core.getInstance().getOffscreenWidth(0) << 32 | Core.getInstance().getOffscreenHeight(0)) * 31L + Float.floatToIntBits(RenderScale.scaleX()) * 7L
@@ -2212,9 +2212,9 @@ public final class Liquid {
                   LiquidGpu.endPasses();
                   GpuSections.markNow("liquidDoors" + f.tag, true);
                } else if (what == 8) {
-                  GpuSections.markNow("glassDraw" + f.tag, false);
+                  GpuSections.markNow("liquidGlassDraw" + f.tag, false);
                   LiquidGlassGpu.draw(q, f.glass.tiles, f.glass.iso, f.glass.n, Config.LIQUID_RAIN >= 2, f.glass.fade, Config.DEV_LIQUID_VIEW == 12 ? 1 : 0);
-                  GpuSections.markNow("glassDraw" + f.tag, true);
+                  GpuSections.markNow("liquidGlassDraw" + f.tag, true);
                } else if (what == 4) {
                   GpuSections.markNow("liquidGround" + f.tag, false);
                   LiquidGpu.drawGround(q);

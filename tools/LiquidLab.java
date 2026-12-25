@@ -90,6 +90,7 @@ public final class LiquidLab {
             case "bodies" -> LiquidLabBleed.bodies = Integer.parseInt(k[1]);
             case "ml" -> LiquidLabBleed.ml = Float.parseFloat(k[1]);
             case "strike" -> strike = true; // street: a blow with a bat or a katana at pour's place, to the right in the picture
+            case "dim" -> LiquidLabCar.dim = Float.parseFloat(k[1]);
             case "sprites" -> LiquidLabGlass.dir = k[1]; // scene=glass: the wall and window pictures (LiquidLabGlass)
             case "hard" -> LiquidLabGlass.rain = Float.parseFloat(k[1]); // how hard it rains on the panes (0 .. 1), until `stop`
             case "wet" -> LiquidLabGlass.wet = Float.parseFloat(k[1]); // how wet they are at first

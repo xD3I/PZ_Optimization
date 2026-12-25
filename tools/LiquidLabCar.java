@@ -12,7 +12,7 @@ import org.lwjgl.opengl.*;
 /** LiquidLab scene=car (liquidCars): one of the game's own vehicle bodies on open ground: hit by blood, rained on, as if it drove. */
 final class LiquidLabCar {
    static String name = "Vehicles_CarNormal";
-   static float heading = 90F, speed = 0F, soak = 0F, lit = 1F;
+   static float heading = 90F, speed = 0F, soak = 0F, lit = 1F, dim = 1F; // dim: the light and the sky the water gets, of the paint's
    static final Vector3f EXT = new Vector3f(1.62F, 1.18F, 4.74F), COM = new Vector3f(0F, 0.55F, 0F);
    private static final LiquidCars.Car CAR = new LiquidCars.Car(null);
    private static final LiquidCars.Frame FRAME = new LiquidCars.Frame();
@@ -88,7 +88,7 @@ final class LiquidLabCar {
       s.wx = q.anchorX + 3.6; s.wy = q.anchorY + 3.6;
       LiquidCars.fill(s.m, s.slot, new float[] {-n, c, 0F, 0F, 0F, 1F, c, n, 0F}, EXT, COM, 0.289F, 0F, vel, new Vector3f(), speed > 1.5F, true);
       s.m[20] = s.m[21] = 0F; for (int i = 32; i < 36; i++) s.m[i] = 1F;
-      FRAME.n = 1; FRAME.time = t; FRAME.dt = dt; FRAME.rainNow = s.rain; System.arraycopy(q.sun, 0, FRAME.sun, 0, 4); System.arraycopy(q.sky, 0, FRAME.sky, 0, 4);
+      FRAME.n = 1; FRAME.time = t; FRAME.dt = dt; FRAME.rainNow = s.rain; System.arraycopy(q.sun, 0, FRAME.sun, 0, 4); System.arraycopy(q.sky, 0, FRAME.sky, 0, 4); for (int i = 0; i < 3; i++) FRAME.sky[i] *= dim;
       java.util.Arrays.fill(s.glass, -1); s.info = info; if (info != null && soak > 0F) {
          GLASS.nStep = GLASS.nWarm = 0; GLASS.dt = dt; for (int k = 0; k < 4; k++) if (PANES[k] != null) { LiquidGlass.Pane p = PANES[k]; LiquidGlass.lay(s, info.side[k], k, s.rain > 0F ? LiquidLabGlass.rain : 0F, p); p.at[6] = p.rain; p.at[10] = soak; p.at[7] = 77 + k * 91; System.arraycopy(p.at, 0, GLASS.pane, p.tile * LiquidGlassGpu.PANE * 4, LiquidGlassGpu.PANE * 4); GLASS.step[GLASS.nStep++] = p.tile; if (glassFrames < 12) GLASS.warm[GLASS.nWarm++] = p.tile; s.glass[k] = p.tile; }
          glassFrames++; LiquidGlassGpu.sim(GLASS); GLASS.fresh.clear();
@@ -106,7 +106,7 @@ final class LiquidLabCar {
       GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, count);
       GL20.glUseProgram(wet); matrices(wet, v);
       if (LiquidCarsGpu.bakes(wet, null)) { for (int k = 0; k < 5; k++) { LiquidCarsGpu.chart(k); GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, count); } LiquidCarsGpu.baked(); }
-      if (LiquidCarsGpu.look(wet, null, null, windows, 1F, lit, lit, lit)) { GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, count); LiquidCarsGpu.looked(); }
+      if (LiquidCarsGpu.look(wet, null, null, windows, 1F, lit * dim, lit * dim, lit * dim)) { GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, count); LiquidCarsGpu.looked(); }
       GL11.glDisable(GL11.GL_ALPHA_TEST); GL20.glUseProgram(0); GL30.glBindVertexArray(0);
    }
 

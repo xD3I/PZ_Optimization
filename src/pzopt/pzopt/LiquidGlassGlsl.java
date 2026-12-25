@@ -170,10 +170,10 @@ final class LiquidGlassGlsl {
       // sx, sy: the slopes to the right and downwards on the pane (tangents); n: the drop's normal in the world
       void glassLook(float h, float way, float sx, float sy, vec3 n, vec3 lit, vec3 inner, float sky, inout vec3 col, inout vec3 keep) {
          float on = smoothstep(0.5, 3.2, h), run = smoothstep(0.12, 0.7, way) * (1.0 - on), lens = clamp(sy * 0.9, -1.0, 1.0), rim = clamp(length(vec2(sx, sy)), 0.0, 1.0);
-         vec3 day = mix(lit * 0.55, uSky.rgb * 0.9 + lit * 0.25, sky);
-         col = (day * (0.10 + 0.30 * max(-lens, 0.0) + 0.10 * rim) + inner * 0.10 + gloss(n, lit, sky, 0.16) * 0.8) * on; keep = vec3(1.0) - on * (0.16 + 0.34 * max(lens, 0.0) + 0.12 * rim);
+         vec3 day = mix(lit * 0.8, max(uSky.rgb * 0.8 + lit * 0.45, lit * 1.05), sky); day = min(day * 2.0, day * 0.4 + 0.6);  // (glass shows the sky, which even in a storm is brighter than what it lights)
+         col = (day * (0.10 + 0.72 * max(-lens, 0.0) + 0.12 * rim) + inner * 0.10 + gloss(n, lit, sky, 0.16) * 0.8) * on; keep = vec3(1.0) - on * (0.14 + 0.52 * max(lens, 0.0) + 0.14 * rim);
          // the wet way: a thin sheet, bright along one side, a little dark along the other
-         float edge = clamp(sx * 2.2, -1.0, 1.0); col += day * run * (0.13 + 0.16 * max(edge, 0.0)); keep -= run * (0.10 + 0.22 * max(-edge, 0.0));
+         float edge = clamp(sx * 2.2, -1.0, 1.0); col += day * run * (0.13 + 0.34 * max(edge, 0.0)); keep -= run * (0.14 + 0.34 * max(-edge, 0.0));
       }
       """;
 
@@ -220,7 +220,7 @@ final class LiquidGlassGlsl {
       bool glassOn(float cls, vec3 fn, vec3 n, vec3 g, vec3 lit, float sky, inout vec3 col, inout vec3 keep) {
          if (uGlI.x < 0.5 || cls > 7.5 || cls < 6.5 && (int(uGlI.y) >> int(cls - 0.5) & 1) != 0) return false; int p = abs(fn.x) > 0.62 ? (fn.x > 0.0 ? 2 : 3) : fn.z >= 0.0 ? 0 : 1; vec4 U = uGl[p * 3], V = uGl[p * 3 + 1], T = uGl[p * 3 + 2]; if (T.x < 0.0 || fn.y > 0.95) return false;
          vec2 x = vec2(dot(g, V.xyz) - V.w, dot(g, U.xyz) - U.w) * T.zw, sl; if (any(lessThan(x, vec2(0.0))) || any(greaterThan(x, vec2(TW, TH)))) return false; float way, h = glassWater(x, ivec2(T.xy), length(fwidth(x)), sl, way); if (h < 0.02) return true;
-         vec2 s = sl * T.zw * 0.001; vec3 N = normalize(carBack(0, normalize(n - V.xyz * s.x - U.xyz * s.y))), c, k; glassLook(h, way, s.y, s.x, N, lit, lit * 0.25, sky, c, k);
+         vec2 s = sl * T.zw * 0.001; vec3 N = normalize(carBack(0, normalize(n - V.xyz * s.x - U.xyz * s.y))), c, k; glassLook(h * 1.3, way * 1.25, s.y * 1.3, s.x * 1.3, N, lit * 1.5, lit * 0.3, sky, c, k);  // (the game's car windows are a pale grey, brighter than their light)
          if (uGlI.z > 0.5) { c = vec3(h * 0.12, way, 0.2); k = vec3(0.0); } col = col * k + c; keep *= k; return true;
       }
       """;

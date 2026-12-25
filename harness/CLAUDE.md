@@ -603,7 +603,7 @@ load: `--keep-save`, then `--resume-from <run>` with other steps. `MACHINE=flip 
 god mode off), `drag:dx/dy` (the nearest corpse, through the game's own switch), `on` / `off` (GPU sections `.on` / `.off` and the game thread's us per turn: `liquid-cost.py`), `rest` / `go` (likewise, but the wounded are kept), `log`.
 `-Ddebug=true` is in it: without it 42.23 ignores god mode. Pictures: `--prop devCapture=...`. `MACHINE=flip START=x,y`.
 
-Rain on glass (`liquidGlass`, 2026-12-25): `--flag find=window --flag find_side=out|in --flag weather=storm --prop liquidRain=full` (vehicles: `car_rig=N`, `liquidCars=true`); GPU sections `glassSim`, `glassDraw`,
+Rain on glass (`liquidGlass`, 2026-12-25): `--flag find=window --flag find_side=out|in --flag weather=storm --prop liquidRain=full` (vehicles: `car_rig=N`, `liquidCars=true`); GPU sections `liquidGlassSim`, `liquidGlassDraw`,
 `live_set=liquidGlass=false@S` for on / off in one run; `window_states=` opens and breaks the pane; `devLiquidView=12`. Offline: `liquid-lab.sh <out> scene=glass sprites=<dir> [hard=0..1] [stop=S] [wet=0..1] [lit=] [inner=] at=u,v`
 (PNGs of the wall and window sprites by name) and `scene=car soak=1 rain=0.7 speed=<m/s>`.
 

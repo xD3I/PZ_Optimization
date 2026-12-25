@@ -310,14 +310,15 @@ public final class LiquidGlass {
       a[1] = d.lenU;
       a[2] = LiquidGlassGlsl.TW / d.lenV;
       a[3] = LiquidGlassGlsl.TH / d.lenU;
-      a[4] = (m[24] + drag * ax) * d.v[0] + (m[25] + drag * ay) * d.v[1] + (m[26] + drag * az) * d.v[2];
-      a[5] = (m[24] + drag * ax) * d.u[0] + (m[25] + drag * ay) * d.u[1] + (m[26] + drag * az) * d.u[2];
+      // (a car's body trembles, and its glass is smooth: drops let go sooner than on a house)
+      a[4] = 1.6F * ((m[24] + drag * ax) * d.v[0] + (m[25] + drag * ay) * d.v[1] + (m[26] + drag * az) * d.v[2]);
+      a[5] = 1.6F * ((m[24] + drag * ax) * d.u[0] + (m[25] + drag * ay) * d.u[1] + (m[26] + drag * az) * d.u[2]);
       a[7] = (System.identityHashCode(s.car) + k * 977) & 4095;
       a[8] = 0F;
       a[11] = v;
       a[15] = 2F;
       float into = -(ax * d.n[0] + ay * d.n[1] + az * d.n[2]);
-      p.rain = s.rain > 0.01F ? fall * Math.max(0.06F, Math.min(1.3F, 0.34F + 0.5F * Math.max(0F, d.n[1]) + 0.07F * into)) : 0F;
+      p.rain = s.rain > 0.01F ? fall * Math.max(0.08F, Math.min(1.5F, 0.60F + 0.5F * Math.max(0F, d.n[1]) + 0.07F * into)) : 0F;
    }
 
    static void lost(LiquidCars.Car car) {
