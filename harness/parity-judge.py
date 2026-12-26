@@ -3,7 +3,7 @@
 after a fix)? Code measures, TypeSafe (Jev) classifies the measurements.
 
   harness/parity-judge.py <run-or-mp4 A> <run-or-mp4 B> [--seconds 20 | --window START END]
-                          [--scale 1280] [--shots a.png b.png] [--context "<what changed>"] [--json out.json]
+                          [--scale 1280] [--shots a.png b.png] [--context "<what changed>"] [--json out.json] [--measure-only]
                           [--window-a START END] [--window-b START END]   # a fixed window for one side only (the other keeps the rule)
 
 Jev is text-only (it never sees a frame), so every visual property is a number computed here,
@@ -150,6 +150,8 @@ def ratio(x, y):
 
 def main(argv):
     specs, window, scale, shots, context, out_json, seconds = [], None, 1280, [], "", None, 20.0
+    measure_only = "--measure-only" in argv   # the numbers alone (the run queue): nothing is asked
+    argv = [a for a in argv if a != "--measure-only"]
     windows = [None, None]  # per-side override: the auto window slides when the desktop stays busy after the quit (2026-09-22)
     i = 0
     while i < len(argv):
@@ -206,6 +208,11 @@ def main(argv):
         state["screenshot_pair"] = shot_diff(shots[0], shots[1], scale)
         print(f"shots: {state['screenshot_pair']['differing_px_pct_outside_hud_corners']}% of world px differ, "
               f"{state['screenshot_pair']['differing_px_pct_all']}% overall")
+    if measure_only:
+        print("b / a: " + ", ".join(f"{k} {v}" for k, v in state["b_over_a"].items()))
+        if out_json:
+            Path(out_json).write_text(json.dumps({"state": state}, indent=1))
+        return 0
     questions = {
         "kind": choice({"question": "Compare recording `b` with reference `a` (same route, same window, metrics computed the same way). "
                                     "What best describes the visual relationship?",

@@ -6,7 +6,7 @@
 # the machine that session is bound to. A session submits a job and reads the job's result.txt (or is
 # woken by `watch`) instead of pgrep-ing, messaging peers and running ssh wrappers by hand.
 #
-#   Every submit carries the session's context for Jev (required):
+#   Every submit carries the session's context for the job order (required):
 #     --name "<session name, once per session; the ListAgents name>"  --intent "<why this job, what it decides>"
 #     --progress "<where the session's task stands: 3/5 A/B runs, last check before a commit, ...>"
 #   harness/queue.sh submit run      [--machine desktop|flip|dell|mac] [--install opt|stock|keep|<repo>]
@@ -18,16 +18,16 @@
 #   harness/queue.sh submit build    [--on auto|mac|flip|desktop] [--tests all|none|"<Test> ..."] [--wait] --label <name>
 #                                    # build.sh + test.sh of this checkout on whichever machine is free first; harness/queue/build.sh
 #   harness/queue.sh submit media    [--out <file>]... [--wait] --label <name> -- <encode / stitch command>   # desktop only
-#   harness/queue.sh session [--name N] [--intent T] [--progress T]   # this session's context (Jev reads it); no args = show
-#   harness/queue.sh suggest --intent "..." [--resource r1,r2] [-- <run.sh args>]   # Jev's bench for an intent (+ fit of your args)
+#   harness/queue.sh session [--name N] [--intent T] [--progress T]   # this session's context (the job order reads it); no args = show
+#   harness/queue.sh suggest --intent "..." [--resource r1,r2] [-- <run.sh args>]   # the catalog's bench for an intent
 #   harness/queue.sh resources                 # the resource vocabulary of harness/queue/benches.json
 #   A `run` submit must name the resources it tests (--resource gpu,render-thread; `resources` lists them) and may take
-#   its arguments from the catalog: --bench <name> (harness/queue/benches.json) or --bench auto (Jev picks from the
+#   its arguments from the catalog: --bench <name> (harness/queue/benches.json) or --bench auto (picked from the
 #   intent + resources); the arguments after -- are appended (--label, A/B --prop keys, --record ...). A run with its
-#   own arguments gets Jev's suggestion printed beside it (fits= / matches_suggestion=), never overridden.
+#   own arguments gets the suggestion printed beside it (matches_suggestion=), never overridden.
 #   harness/queue.sh list                      # every job (machine, status, size estimate, verdict) and the workers
 #   harness/queue.sh machines                  # connection state of every machine, queue depth, bound sessions
-#   harness/queue.sh next [machine]            # Jev's current plan for a machine: order, estimates, ETAs (one Jev request)
+#   harness/queue.sh next [machine]            # the current plan for a machine: order, estimates, ETAs, who chose
 #   harness/queue.sh bind <machine> | unbind   # this session's affinity (submit binds on first use, default desktop)
 #   harness/queue.sh watch [--exit-on disconnect|job|any]   # this session's events as they happen (blocking)
 #   harness/queue.sh events [N]                # the last N events of this session
@@ -42,15 +42,11 @@
 # `--rebind`. mp, workshop, cmd and media jobs always run on the desktop (the stock server, the Steam upload,
 # the recordings and NVENC are here). A build goes to any builder (machines.conf `builder=true`): its output is the same everywhere.
 #
-# Order (2026-09-22 evening): Jev is the only sorter. Whenever a worker is free it hands every pending job of
-# its machine to harness/queue-jev.py, which asks Jev (TypeSafe) one choice question over the facts: each job's
-# intent, the session's task progress, name and age (from its Claude Code transcript), how long the job and the
-# session have waited, the job's size estimate and where it came from, its place in the session's batch, what
-# is running now. Jev's probabilities over the candidates are the whole order; the pick runs, the order is the
-# plan (machines/<m>/plan, `next`), with an ETA per job from the estimates. No tier or FIFO rule in code: the
-# policy (fairness between sessions, short jobs first when equal, wrap-up / media / release work unblocked,
-# no starvation) is text Jev weighs. When Jev cannot be asked the pending jobs show `blocked: waiting for Jev`
-# and the worker retries every 30 s; PZQ_JEV_FALLBACK=fifo lets it take the oldest instead.
+# Order (2026-12-26): whenever a worker is free, harness/queue/order.py orders the pending jobs of its machine: rules in
+# code where something is clear (waited over 45 min; urgent or a session's last step, read from the job's intent and the
+# session's progress), else Laya, a small model fine-tuned on the queue's own job texts that runs on the desktop's processor
+# (harness/queue/laya.sh). The rules alone while a desktop job runs or Laya is down; the queue never waits for a model.
+# The pick runs, the order is the plan (machines/<m>/plan, `next`), with an ETA per job from the estimates.
 # Every job gets a size estimate in seconds at submit time: `--size <secs>` when given, else the median
 # duration of the finished jobs with the same signature (kind + arguments without --label / --prop /
 # --option / --env, i.e. the same route, preset, mode and recording flags; the duration counted from the
@@ -82,8 +78,8 @@
 #   jobs/<id>-<label>/  job (kind, label, machine, session, session_name, intent, progress, cwd, install, goal, against, size, size_from, sig, ...),
 #                       argv (NUL-separated), status (pending|running|done|failed|cancelled), blocked (reason,
 #                       while waiting), pid, output.log, took (s, whole job), ran (s, from the launch: the history
-#                       for the size estimates), result.txt (exit, run_dir, analyze.py, verdict= from Jev, parity=, ...), failure.png
-#   machines/<m>/       state (connected|disconnected|unknown), since, ssh.sock (the master), plan (Jev's last order)
+#                       for the size estimates), result.txt (exit, run_dir, analyze.py, verdict= and measurements, ...), failure.png
+#   machines/<m>/       state (connected|disconnected|unknown), since, ssh.sock (the master), plan (the last order)
 #   sessions/<sid>/     machine (affinity), name, intent, progress, progress_at, first_seen,
 #                       events (append-only: job done/failed/overrun, machine connect/disconnect)
 #   events.log          every event; worker-<m>.pid / .log, monitor.pid / .log
@@ -108,7 +104,6 @@ GAME_PATTERN='^([^ ]*/)?ProjectZomboid64( |$)'
 BUSY_PATTERN='^(([^ ]*/)?(bash|sh|zsh) )?([^ ]*/)?harness/(mp/run|run|showcase-record)\.sh( |$)'
 ENCODE_PATTERN='^([^ ]*/)?(ffmpeg|gpu-screen-recorder|av1an|x265|SvtAv1EncApp)( |$)'   # an encode outside the queue skews a run, a run skews an encode's time
 MONITOR_PERIOD=${PZQ_MONITOR_PERIOD:-5}
-JEV_FALLBACK=${PZQ_JEV_FALLBACK:-block}   # Jev unreachable: block (retry every 30 s) or fifo (oldest pending job)
 OVERRUN_REPEAT_MIN=300                     # an overrunning job re-notifies every max(estimate, this) seconds
 
 die() { echo "queue: $*" >&2; exit 2; }
@@ -169,7 +164,7 @@ default_size() { # <job dir>: an estimate from the arguments alone
       elif [[ -n "$quit" ]]; then secs=$quit
       elif [[ -n "$preset" ]]; then secs=45     # preset = bench on the spinning route (25 s) + settle / population
       else case "$mode" in drive) secs=90 ;; bench) secs=100 ;; *) secs=60 ;; esac; fi   # run.sh's route_seconds defaults; verify quits on its own
-      echo $(( 40 + secs )) ;;                     # launch → world, quit, analyze.py + Jev
+      echo $(( 40 + secs )) ;;                     # launch → world, quit, analyze.py
     mp) echo 240 ;;
     workshop) echo 20 ;;
     cmd) echo 60 ;;
@@ -203,23 +198,17 @@ pending_on() { # <machine>: the pending job dirs there, id order
   done
 }
 
-# Jev's order of a machine's pending jobs: "<dir>\t<p>\t<eta s>" lines, pick first; also writes machines/<m>/plan.
-# Exit 1 = nothing pending, 3 = Jev could not be asked.
-jev_py() { (cd "$REPO" && timeout 90 python3 harness/queue-jev.py "$@" 2>>"$Q/jev.log"); }
-jev_rank() { (cd "$REPO" && timeout 120 python3 harness/queue-jev.py rank --q "$Q" --machine "$1" 2>>"$Q/jev.log"); }
+# The order of a machine's pending jobs: "<dir>\t<p>\t<eta s>" lines, pick first; also writes machines/<m>/plan. Exit 1 = nothing pending.
+order_py() { (cd "$REPO" && timeout 90 python3 harness/queue/order.py "$@" 2>>"$Q/order.log"); }
+rank() { order_py rank --q "$Q" --machine "$1"; }
 
-next_pending() { # <machine>: the job Jev picks (fallback per PZQ_JEV_FALLBACK); 1 = none, 3 = Jev unreachable and blocking
-  local m="$1" out rc d
-  out=$(jev_rank "$m"); rc=$?
-  if (( rc == 0 )); then
-    for d in $(cut -f1 <<<"$out"); do grep -q '^waiting for Jev' "$d/blocked" 2>/dev/null && rm -f "$d/blocked"; done
-    head -1 <<<"$out" | cut -f1; return 0
-  fi
-  (( rc == 1 )) && return 1
-  [[ -n "$(pending_on "$m")" ]] || return 1
-  if [[ "$JEV_FALLBACK" == fifo ]]; then say "Jev unreachable (rc $rc, $Q/jev.log); fifo fallback" >&2; pending_on "$m" | head -1; return 0; fi
-  while read -r d; do [[ -n "$d" ]] && blocked_note "$d" "waiting for Jev to order the queue (unreachable: $Q/jev.log; PZQ_JEV_FALLBACK=fifo overrides)" >&2; done <<<"$(pending_on "$m")"
-  return 3
+next_pending() { # <machine>: the job that runs next; 1 = none. The oldest one if order.py itself fails.
+  local m="$1" out rc
+  out=$(rank "$m"); rc=$?
+  (( rc == 0 )) && { head -1 <<<"$out" | cut -f1; return 0; }
+  (( rc == 1 )) && [[ -z "$(pending_on "$m")" ]] && return 1
+  out=$(pending_on "$m" | head -1); [[ -n "$out" ]] || return 1
+  say "order.py failed (rc $rc, $Q/order.log); the oldest job goes" >&2; echo "$out"
 }
 
 # --- sessions and events ---------------------------------------------------------------------------
@@ -284,7 +273,7 @@ monitor_alive() { alive "$Q/monitor.pid" "queue.sh monitor"; }
 start_unit() { # <unit> <pidfile> <log> <queue.sh args...>: transient user unit with the desktop env, else setsid
   local unit="$1" pidfile="$2" log="$3"; shift 3
   local envs=() v i how=setsid q
-  for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR XDG_SESSION_TYPE XDG_CURRENT_DESKTOP PATH HOME USER LOGNAME LANG PZ_DIR ZOMBOID PZQ_DIR PZQ_MACHINES PZQ_MONITOR_PERIOD TYPESAFE_API_KEY SSH_AUTH_SOCK; do
+  for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR XDG_SESSION_TYPE XDG_CURRENT_DESKTOP PATH HOME USER LOGNAME LANG PZ_DIR ZOMBOID PZQ_DIR PZQ_MACHINES PZQ_MONITOR_PERIOD SSH_AUTH_SOCK; do
     [[ -n "${!v:-}" ]] && envs+=(-E "$v=${!v}")
   done
   printf -v q '%q ' "$SELF" "$@"
@@ -390,12 +379,12 @@ submit() {
   done
   local argv=("$@") i sid bound
   sid=$(session_id); bound=$(session_machine "$sid")
-  # Jev orders the queue from what the sessions tell it: refuse a job without it
+  # the queue is ordered by what the sessions tell it: refuse a job without it
   local missing=()
   [[ -n "$sname" || -f "$Q/sessions/$sid/name" ]] || missing+=('--name "<this session'"'"'s ListAgents name>" (once per session)')
   [[ -n "$intent" ]] || missing+=('--intent "<why this job, what it decides>"')
   [[ -n "$progress" ]] || missing+=('--progress "<where your task stands, e.g. 3/5 A/B runs, last check before a commit>"')
-  (( ${#missing[@]} == 0 )) || die "Jev orders the queue from each session's context; add $(printf '%s, ' "${missing[@]}" | sed 's/, $//') before --"
+  (( ${#missing[@]} == 0 )) || die "the queue is ordered by each session's context; add $(printf '%s, ' "${missing[@]}" | sed 's/, $//') before --"
   [[ -n "$sname" ]] && session_set "$sid" name "$(oneline "$sname")"
   session_set "$sid" intent "$(oneline "$intent")"; session_set "$sid" progress "$(oneline "$progress")"
   # affinity: mp / workshop / cmd are desktop-only; otherwise the session's machine, bound on first use
@@ -420,23 +409,23 @@ submit() {
   fi
   case "$kind" in
     run)
-      [[ -n "$resource" ]] || die "a run must name the resources it tests: --resource <r1,r2> (one of: $(jev_py resources | awk '{print $1}' | tr '\n' ' '))"
-      local rbad; rbad=$(tr ',' '\n' <<<"$resource" | while read -r r; do [[ -z "$r" ]] || jev_py resources | awk '{print $1}' | grep -qx "$r" || echo "$r"; done)
+      [[ -n "$resource" ]] || die "a run must name the resources it tests: --resource <r1,r2> (one of: $(order_py resources | awk '{print $1}' | tr '\n' ' '))"
+      local rbad; rbad=$(tr ',' '\n' <<<"$resource" | while read -r r; do [[ -z "$r" ]] || order_py resources | awk '{print $1}' | grep -qx "$r" || echo "$r"; done)
       [[ -z "$rbad" ]] || die "unknown resource(s): $(echo $rbad) (harness/queue.sh resources)"
       if [[ -n "$bench" ]]; then   # the catalog's arguments first, the session's after them (later options win in run.sh)
         local bname="$bench" bargs
         if [[ "$bench" == auto ]]; then
-          sugg=$(jev_py suggest --intent "$intent" --resource "$resource") || die "Jev could not suggest a bench: $(sed -n 's/^error=//p' <<<"$sugg")"
+          sugg=$(order_py suggest --intent "$intent" --resource "$resource") || die "no bench suggestion: $(sed -n 's/^error=//p' <<<"$sugg")"
           bname=$(sed -n 's/^bench=//p' <<<"$sugg")
-          [[ "$bname" != none && -n "$bname" ]] || die "Jev finds no standard bench for this intent and these resources (alternatives: $(sed -n 's/^alternatives=//p' <<<"$sugg")); give the run.sh arguments yourself"
-          echo "Jev picked bench $bname ($(sed -n 's/^confidence=//p' <<<"$sugg")) for: $intent"
+          [[ "$bname" != none && -n "$bname" ]] || die "no standard bench fits the words of this intent (these test the resources: $(sed -n 's/^alternatives=//p' <<<"$sugg")); give the run.sh arguments yourself"
+          echo "bench $bname for: $intent"
         fi
         bargs=$(python3 -c 'import json,sys; b={x["name"]:x for x in json.load(open(sys.argv[1]))["benches"]}; print(b[sys.argv[2]]["args"]) if sys.argv[2] in b else sys.exit(1)' "$REPO/harness/queue/benches.json" "$bname") \
           || die "no bench $bname in harness/queue/benches.json (harness/queue.sh suggest, or --bench auto)"
         read -r -a barr <<<"$bargs"; argv=("${barr[@]}" "${argv[@]}"); bench="$bname"
       else
         [[ ${#argv[@]} -gt 0 ]] || die "run needs the harness/run.sh arguments after -- (or --bench <name>|auto)"
-        sugg=$(jev_py suggest --intent "$intent" --resource "$resource" --args "${argv[*]}") || sugg=""
+        sugg=$(order_py suggest --intent "$intent" --resource "$resource" --args "${argv[*]}") || sugg=""
       fi
       for ((i = 0; i < ${#argv[@]}; i++)); do [[ "${argv[i]}" == --label ]] && label="${argv[i+1]:-}"; done
       [[ -n "$label" ]] || die "run.sh needs --label"
@@ -497,7 +486,7 @@ submit() {
     echo "parity_against=$parity_against"; echo "cap=$cap"; echo "outs=${outs[*]:-}"; echo "args=$(oneline "${argv[*]}")"
     echo "resource=$resource"; echo "bench=$bench"
     [[ "$kind" == build ]] && { echo "tests=$tests"; echo "on=$on"; }
-    [[ -n "$sugg" ]] && echo "suggested=$(sed -n 's/^bench=//p' <<<"$sugg") fits=$(sed -n 's/^fits=//p' <<<"$sugg") matches=$(sed -n 's/^matches_suggestion=//p' <<<"$sugg")"
+    [[ -n "$sugg" ]] && echo "suggested=$(sed -n 's/^bench=//p' <<<"$sugg") matches=$(sed -n 's/^matches_suggestion=//p' <<<"$sugg")"
     echo "sig=$(job_sig "$dir")"
     if [[ -n "$size" ]]; then echo "size=$size"; echo "size_from=arg"; fi
   } > "$dir/job"
@@ -509,10 +498,9 @@ submit() {
   echo "job $id queued on $machine: $kind $label (session $(session_name "$sid"), ~$size s estimate from $(jget "$dir" size_from); --size <secs> corrects it)"
   if [[ "$kind" == run && -z "$bench" && -n "$sugg" ]]; then
     local sb; sb=$(sed -n 's/^bench=//p' <<<"$sugg")
-    if [[ "$sb" == none ]]; then echo "  bench:  Jev: no standard bench fits this intent; your own arguments (fit $(sed -n 's/^fits=//p' <<<"$sugg"))"
-    else
-      echo "  bench:  Jev suggests '$sb' for this intent + $resource (confidence $(sed -n 's/^confidence=//p' <<<"$sugg")); your arguments $( [[ "$(sed -n 's/^matches_suggestion=//p' <<<"$sugg")" == yes ]] && echo "contain it" || echo "differ from it"), fit $(sed -n 's/^fits=//p' <<<"$sugg")"
-      [[ "$(sed -n 's/^matches_suggestion=//p' <<<"$sugg")" == yes ]] || echo "          $sb = $(sed -n 's/^args=//p' <<<"$sugg")   (--bench $sb; cancel and resubmit if that is what you meant)"
+    if [[ "$sb" != none && "$(sed -n 's/^matches_suggestion=//p' <<<"$sugg")" != yes ]]; then
+      echo "  bench:  '$sb' is the standard bench for this intent; your arguments differ from it (--bench $sb; cancel and resubmit if that is what you meant)"
+      echo "          $sb = $(sed -n 's/^args=//p' <<<"$sugg")"
     fi
   fi
   echo "  dir:    $dir"
@@ -520,13 +508,13 @@ submit() {
   echo "  result: $dir/result.txt"
   echo "  events: $Q/sessions/$sid/events   (harness/queue.sh watch --exit-on any: job ended, overrun, disconnect)"
   local plan rc line pos eta
-  plan=$(jev_rank "$machine"); rc=$?
+  plan=$(rank "$machine"); rc=$?
   if (( rc == 0 )); then
     line=$(grep -n -F "$dir"$'\t' <<<"$plan" | head -1)
     pos=${line%%:*}; eta=$(cut -f3 <<<"${line#*:}")
-    echo "  order:  Jev puts it #$pos of $(wc -l <<<"$plan") pending on $machine, starts in ~$(( (eta + 59) / 60 )) min by the estimates (Jev re-decides at every pick; harness/queue.sh next $machine)"
+    echo "  order:  #$pos of $(wc -l <<<"$plan") pending on $machine, starts in ~$(( (eta + 59) / 60 )) min by the estimates (decided again at every pick; harness/queue.sh next $machine)"
   else
-    echo "  order:  Jev decides when the worker is free (no plan now: $( (( rc == 3 )) && echo "Jev unreachable, $Q/jev.log" || echo "rank rc $rc"))"
+    echo "  order:  decided when the worker is free (no plan now: $Q/order.log)"
   fi
   if ! is_local "$machine" && [[ "$(mstate "$machine")" == disconnected ]]; then echo "  note:   $machine is disconnected (since $(cat "$Q/machines/$machine/since" 2>/dev/null)); the job waits for it" >&2; fi
   if (( start )); then start_worker "$machine"; is_local "$machine" || start_monitor; fi
@@ -544,17 +532,17 @@ unbind_cmd() { local sid; sid=$(session_id); rm -f "$Q/sessions/$sid/machine"; e
 
 # --- list / machines / status / wait / cancel / watch -------------------------------------------------
 
-next_cmd() { # <machine>: Jev's order of the pending jobs there right now (one request), with ETAs
+next_cmd() { # <machine>: the order of the pending jobs there right now, with ETAs
   local m="$1" rc; is_machine "$m" || die "no machine $m"
-  jev_rank "$m" >/dev/null; rc=$?
+  rank "$m" >/dev/null; rc=$?
   case "$rc" in
     0) cat "$Q/machines/$m/plan" ;;
     1) echo "nothing pending on $m" ;;
-    *) echo "Jev could not be asked (rc $rc, $Q/jev.log)$( [[ -f "$Q/machines/$m/plan" ]] && echo "; its last plan:")"; cat "$Q/machines/$m/plan" 2>/dev/null ;;
+    *) echo "order.py failed (rc $rc, $Q/order.log)$( [[ -f "$Q/machines/$m/plan" ]] && echo "; its last plan:")"; cat "$Q/machines/$m/plan" 2>/dev/null ;;
   esac
 }
 
-session_cmd() { # [--name N] [--intent T] [--progress T]: set this session's context for Jev; always prints it
+session_cmd() { # [--name N] [--intent T] [--progress T]: set this session's context for the job order; always prints it
   local sid s f; sid=$(session_id); s="$Q/sessions/$sid"
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -569,11 +557,11 @@ session_cmd() { # [--name N] [--intent T] [--progress T]: set this session's con
     printf '  job %s %-8s %-8s %s\n' "$(job_id "$d")" "$(status_of "$d")" "$(jget "$d" machine)" "$(jget "$d" label)"; done
 }
 
-suggest_cmd() { # --intent T [--resource r1,r2] [-- run.sh args]: Jev's bench from the catalog, and the fit of your own arguments
+suggest_cmd() { # --intent T [--resource r1,r2] [-- run.sh args]: the catalog's bench for an intent
   local intent="" resource="" rest=()
   while [[ $# -gt 0 ]]; do case "$1" in --intent) intent="$2"; shift 2 ;; --resource) resource="$2"; shift 2 ;; --) shift; rest=("$@"); break ;; *) die "suggest --intent \"...\" [--resource r1,r2] [-- <run.sh args>]" ;; esac; done
   [[ -n "$intent" ]] || die "suggest needs --intent"
-  jev_py suggest --intent "$intent" --resource "$resource" ${rest[*]:+--args "${rest[*]}"}
+  order_py suggest --intent "$intent" --resource "$resource" ${rest[*]:+--args "${rest[*]}"}
 }
 
 order_of() { echo "~$(job_size "$1")s"; }
@@ -888,52 +876,25 @@ remote_job() { # sync -> wrapper -> run in the ssh foreground -> collect; sets R
   return $rc
 }
 
-# --- results (analyze + Jev) ---------------------------------------------------------------------------
+# --- results (analyze.py + checks in code) ---------------------------------------------------------------------------
 
-DEFAULT_GOAL="A valid measurement run on its own (no comparison run is needed): the logs a benchmark needs are present and, by the objective, the hardware is either at the cap or saturated; flag headroom left on the table."
-
-judge_run() { # Jev's verdict on the run: harness/judge.py over analyze.py's card, the --against deltas and the goal
-  local d="$1" cwd="$2" run="$3" goal against cap a args=() rc_n crashed
-  goal=$(jget "$d" goal); [[ -n "$goal" ]] || goal="$DEFAULT_GOAL"
-  against=$(jget "$d" against); cap=$(jget "$d" cap)
-  # facts the card cannot carry, stated for Jev: did the route finish, did the game crash, which machine
-  rc_n=$(awk '/route (complete|done)/{n++} END{print n+0}' "$run/console.txt" 2>/dev/null)
-  crashed=$(sed -n 's/^crashed=//p' "$run/run.opts" 2>/dev/null | head -1)
-  goal="$goal Facts from the run's console: route complete lines = ${rc_n:-0}$( [[ "${rc_n:-0}" == 0 ]] && echo ' (the route did not report completion: a drive that left the road, a crash or a mode without a route)'); crashed = ${crashed:-?}; machine = $(jget "$d" machine)."
-  for a in $against; do args+=(--against "$a"); done
-  [[ -n "$cap" ]] && args+=(--cap "$cap")
-  echo "--- judge.py (Jev)  goal: $goal"
-  (cd "$cwd" && timeout 600 python3 harness/judge.py "$run" "${args[@]}" --goal "$goal" 2>&1) || true
-  if [[ -f "$run/judge.json" ]]; then
-    python3 - "$run/judge.json" <<'PY'
-import json, sys
-a = json.load(open(sys.argv[1]))["answers"]
-v = a["verdict"]
-print(f"verdict={v['choice']} confidence={v['confidence']:.2f} goal_met={a['goal_met']['noul']:.2f} tail_regressed={a['tail_regressed']['noul']:.2f} setup_matches_goal={a['setup_matches_goal']['noul']:.2f} headroom_finding={a['hardware_headroom_finding']['noul']:.2f}")
-PY
-  else
-    echo "verdict=(judge.py produced no judge.json; see above)"
-  fi
+check_run() { # valid or not, what moved against the --against runs: harness/queue/check.py, all in code
+  local d="$1" cwd="$2" run="$3" cap a args=()
+  for a in $(jget "$d" against); do args+=(--against "$a"); done
+  cap=$(jget "$d" cap); [[ -n "$cap" ]] && args+=(--cap "$cap")
+  echo "--- check.py"
+  (cd "$cwd" && timeout 600 python3 "$REPO/harness/queue/check.py" "$run" "${args[@]}" --goal "$(jget "$d" goal)" 2>&1) || echo "verdict=none (check.py failed, see above)"
 }
 
-parity_run() { # Jev's visual-parity verdict between the --parity-against recording and this run's
-  local d="$1" cwd="$2" run="$3" other goal
+parity_run() { # the measured picture differences between the --parity-against recording and this run's
+  local d="$1" cwd="$2" run="$3" other
   other=$(jget "$d" parity_against); [[ -n "$other" ]] || return 0
-  goal=$(jget "$d" goal)
   if [[ ! -f "$run/recording.mp4" ]]; then echo "parity=(no recording.mp4 in the run; --parity-against needs --record)"; return 0; fi
-  echo "--- parity-judge.py (Jev)  against $other"
-  (cd "$cwd" && timeout 900 python3 harness/parity-judge.py "$other" "$run" ${goal:+--context "$goal"} --json "$run/parity-judge.json" 2>&1) || true
-  if [[ -f "$run/parity-judge.json" ]]; then
-    python3 - "$run/parity-judge.json" <<'PY'
-import json, sys
-a = json.load(open(sys.argv[1])).get("answers", {})
-k = a.get("kind", {})
-print(f"parity={k.get('choice', '?')} confidence={k.get('confidence', 0):.2f} parity_maintained={a.get('parity_maintained', {}).get('noul', 0):.2f} look_needed={a.get('look_needed', {}).get('noul', 0):.2f}")
-PY
-  fi
+  echo "--- picture measurements against $other (look at the recordings yourself)"
+  (cd "$cwd" && timeout 900 python3 "$REPO/harness/parity-judge.py" "$other" "$run" --measure-only --json "$run/parity-judge.json" 2>&1) || true
 }
 
-audio_run() { # Jev's audio verdict (harness/audio-judge.py) for a run recorded with --record-audio game
+audio_run() { # the measured sound faults (cutoffs, gaps, dropouts, clicks, clipping) of a run recorded with --record-audio game
   local d="$1" cwd="$2" run="$3" ref="" a
   grep -q '^record_audio=game' "$run/run.opts" 2>/dev/null && [[ -f "$run/recording.mp4" ]] || return 0
   # the reference: the --parity-against run, else the first --against run, when it has game audio too
@@ -941,8 +902,8 @@ audio_run() { # Jev's audio verdict (harness/audio-judge.py) for a run recorded 
     [[ -d "$a" ]] || a="$cwd/$a"
     if grep -q '^record_audio=game' "$a/run.opts" 2>/dev/null; then ref="$a"; break; fi
   done
-  echo "--- audio-judge.py (Jev)${ref:+  against $ref}"
-  (cd "$cwd" && timeout 900 python3 harness/audio-judge.py "$run" ${ref:+--against "$ref"} 2>&1 | grep -v '^jev:\|^  ') || true
+  echo "--- sound measurements${ref:+ against $ref}"
+  (cd "$cwd" && timeout 900 python3 "$REPO/harness/audio-judge.py" "$run" --measure-only ${ref:+--against "$ref"} 2>&1) || true
 }
 
 result_header() {
@@ -969,7 +930,7 @@ result_run() { # <job> <rc> <cwd> <run dir or empty>
   (cd "$cwd" && timeout 300 python3 harness/analyze.py "$run" 2>&1) || echo "(analyze.py failed; verify/play runs have no route window)"
   echo "--- console errors"
   grep -a -iE 'exception|error' "$run/console.txt" 2>/dev/null | grep -a -v 'ERROR: 0:0\|GL_' | head -8
-  judge_run "$d" "$cwd" "$run"
+  check_run "$d" "$cwd" "$run"
   parity_run "$d" "$cwd" "$run"
   audio_run "$d" "$cwd" "$run"
 }
@@ -980,7 +941,7 @@ result_mp() {
   echo "--- harness/mp/run.sh"; grep -v '^\[queue' "$d/output.log" | tail -20
   if [[ -n "$run" ]]; then
     echo "--- window.py (27 s route window)"; (cd "$cwd" && python3 harness/mp/window.py "$run:27" 2>&1) || true
-    judge_run "$d" "$cwd" "$run"
+    check_run "$d" "$cwd" "$run"
   else echo "verdict=invalid (no run)"; fi
 }
 
@@ -1069,7 +1030,7 @@ announce_start() { # <job> <machine>: the desktop notification when a job really
   desktop_notify "pzopt queue: $(jget "$d" label) started on $m" \
     "Session: $(job_sname "$d")
 Estimate: ~$(mins "$(job_size "$d")") ($(jget "$d" size_from))
-Intent: $(i=$(jget "$d" intent); echo "${i:-(not given; queued before the Jev queue)}")"
+Intent: $(i=$(jget "$d" intent); echo "${i:-(not given)}")"
 }
 
 overrun_watch() { # <job> <machine> <worker pid>, background: tell the session when the job runs past its estimate
@@ -1149,7 +1110,7 @@ run_job() {
   say "job $(job_id "$d") $(status_of "$d") (exit $rc, $(cat "$d/took") s${verdict:+, $verdict}): $d/result.txt"
   notify_session "$(jget "$d" session)" "job $(job_id "$d") $label $(status_of "$d") on $m (exit $rc${verdict:+, verdict $verdict}): $d/result.txt"
   if [[ "$kind" == mp ]]; then   # a stock dedicated server ticking its world would skew the next single-player run
-    local nxt="" p; for p in $(pending_on desktop); do [[ "$(jget "$p" kind)" == mp ]] && nxt=$p; done   # no Jev request just for this
+    local nxt="" p; for p in $(pending_on desktop); do [[ "$(jget "$p" kind)" == mp ]] && nxt=$p; done
     if [[ -z "$nxt" ]]; then (cd "$cwd" && harness/mp/server.sh stop) >> "$d/output.log" 2>&1 && say "dedicated server stopped"; fi
   fi
   return 0
@@ -1183,7 +1144,6 @@ worker() { # --machine <m>
     d=$(next_pending "$m"); rc=$?
     case "$rc" in
       0) run_job "$d" "$m" ;;
-      3) sleep 30 ;;                                   # Jev unreachable: the pending jobs say so in blocked
       *) is_local "$m" && idle; sleep 5 ;;
     esac
   done
@@ -1224,7 +1184,7 @@ case "${1:-}" in
   machines) machines_cmd ;;
   next) next_cmd "${2:-desktop}" ;;
   session) shift; session_cmd "$@" ;;
-  resources) jev_py resources ;;
+  resources) order_py resources ;;
   suggest) shift; suggest_cmd "$@" ;;
   bind) bind_cmd "${2:-}" ;;
   unbind) unbind_cmd ;;

@@ -233,7 +233,7 @@ On Windows and Mac, clear the Launch Options line in Steam too (above).
 | [Settings](docs/guide/settings.md) | the PZ OPTIMIZATION screen, frame caps, upscaling and DLSS, the performance overlay, `pzopt.properties` |
 | [How it works](docs/guide/how-it-works.md) | what each optimization changes in the game, the install without touching the jar, what was measured and dropped |
 | [Limitations and roadmap](docs/guide/limitations.md) | what is not tested, known issues, what is next |
-| [Benchmark harness](docs/guide/harness.md) | the hands-off run rig, the run queue, Jev's verdicts, the repository layout |
+| [Benchmark harness](docs/guide/harness.md) | the hands-off run rig, the run queue, its checks and verdicts, the repository layout |
 | [Every run, in order](docs/results.md) | the run log since 2026-09-24 ([earlier runs](docs/archive/2026-09-24/)); [every edit to a game class](docs/override-edits.md) in prose |
 
 <sub>Build 42.23.0, game revision <code>bda9fe80f6</code> (the jar is signed: the overrides load through a Java agent, one

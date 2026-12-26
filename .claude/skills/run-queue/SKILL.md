@@ -26,9 +26,9 @@ its readings and the benchmark stretches the encode. A build or the unit tests d
 ```bash
 harness/queue.sh machines        # every machine: connected / disconnected / local, queue depth, running job, bound sessions,
                                  # and "this session: <id> -> <machine>" (your affinity)
-harness/queue.sh list            # every job: machine, status, order (media / first / ~85s), label, note (blocked reason / exit + Jev verdict)
-harness/queue.sh next [machine]  # Jev's plan for a machine: order, estimates, ETAs, each job's intent
-harness/queue.sh session         # your session's name / intent / progress as Jev sees them, your pending jobs
+harness/queue.sh list            # every job: machine, status, order (media / first / ~85s), label, note (blocked reason / exit + verdict)
+harness/queue.sh next [machine]  # the plan for a machine: order, estimates, ETAs, each job's intent, who chose
+harness/queue.sh session         # your session's name / intent / progress as the queue sees them, your pending jobs
 harness/queue.sh events          # the last 20 events for this session (jobs ended, machine dropped / came back)
 ```
 
@@ -38,11 +38,11 @@ machine (default `desktop`); after that **every run of this session goes to that
 
 ## 2. Submit
 
-Always say in the message that a run is queued and on which machine. **Jev is the only sorter**
-(2026-09-22 evening): when a worker is free, Jev picks the next job from every pending one on that machine,
-reading each job's intent, your session's progress and name, how long the job and your session have waited,
-your session's age and the job's size estimate (history of the same arguments, else the route / quit-after
-seconds; `--size <secs>` corrects it). There is no FIFO or tier rule: tell Jev the truth, it is how it decides.
+Always say in the message that a run is queued and on which machine. The queue orders the
+jobs of a machine itself (2026-12-26, `harness/queue/order.py`): rules where something is clear in your words (a job that waited over 45 min;
+urgent: "release of master", "others wait for this", "hotfix"; your last step: "last check", "7/7"), else Laya, a small local model that reads
+intents, progress, waits and size estimates (history of the same arguments, else the route / quit-after seconds; `--size <secs>` corrects it).
+So say it when others wait for your job or it is your last step, and only when it is true; "not urgent" works too.
 Every submit **must** carry:
 
 - `--name "<your ListAgents session name>"` — once per session (the name peers message you by);
@@ -55,14 +55,13 @@ frame-pacing, visual-parity). Take the arguments from the bench catalog (`harnes
 names the resources it tests) instead of writing them by hand:
 
 ```bash
-harness/queue.sh suggest --intent "does puddleVbo cut the storm frame time" --resource gpu      # Jev: bench=storm, its args
+harness/queue.sh suggest --intent "does puddleVbo cut the storm frame time" --resource gpu      # bench=storm, its args
 harness/queue.sh submit run --intent "..." --progress "..." --resource gpu --bench auto -- --label <name> --prop puddleVbo=false
 harness/queue.sh submit run --intent "..." --progress "..." --resource vram --bench zoom-cycle -- --label <name>
 ```
-`--bench auto` lets Jev pick from the intent + resources; `--bench <name>` takes that entry; the arguments after `--`
+`--bench auto` picks by the scene words of the intent, then the resources; `--bench <name>` takes that entry; the arguments after `--`
 are appended (label, A/B `--prop` keys, `--record`; later options win in run.sh). A run with its own arguments still
-goes in, and `submit` prints Jev's suggestion beside it (`bench: Jev suggests 'louisville' ... your arguments differ,
-fit 0.15`): read it, and cancel + resubmit when the catalog run is what you meant. When a one-off rig becomes a
+goes in, and `submit` prints the standard bench when it differs: read it, and cancel + resubmit when the catalog run is what you meant. When a one-off rig becomes a
 standard, add it to `benches.json` with honest `resources`.
 
 **No Steam by default** (maintainer, 2026-10-07): a `run` whose arguments carry no `--launcher` gets
@@ -70,8 +69,8 @@ standard, add it to `benches.json` with honest `resources`.
 that really needs Steam (Proton, a Steam overlay / input check) passes `--launcher steam`. `cmd` jobs are not
 touched: a wrapper that calls run.sh must pass `--launcher direct` itself.
 
-Keep your progress current between submits with `harness/queue.sh session --progress "..."` (Jev reads the
-session's latest). `submit` prints Jev's current place and ETA for the job; `harness/queue.sh next [machine]`
+Keep your progress current between submits with `harness/queue.sh session --progress "..."` (the order uses the
+session's latest). `submit` prints the current place and ETA for the job; `harness/queue.sh next [machine]`
 prints the whole plan. When a job starts, the desktop shows a notification (label, session, estimate, intent).
 If your job runs past its estimate you get an `overrun: job ...` event (see §4) — look at `log <id> -f`, cancel it
 if it hangs. Then:
@@ -84,7 +83,7 @@ harness/queue.sh submit run --name pz-optimization-b9 --intent "baseline of the 
 harness/queue.sh submit run -- --label <name> --preset storm --prop instrument=true --no-dashboard
 harness/queue.sh submit run -- --label <name> --bench drive-60 --record   # the path drives: drive-60, drive-120, drive-120-south
 
-# with a goal for Jev (uplift verdict against earlier runs / a baseline json) and visual parity
+# with a goal (printed in the result), what moved against earlier runs / a baseline json, and picture measurements
 harness/queue.sh submit run --goal "puddleVbo halves storm frame time" --against storm-stock-1 --parity-against storm-stock-1 \
     -- --label <name> --preset storm --record --prop instrument=true --no-dashboard
 
@@ -173,19 +172,20 @@ harness/queue.sh status <id|label>       # the job spec, blocked reason, pid, ex
 `result.txt` for a `run`: `status= exit=`, `run_dir=` (a laptop run is collected to
 `harness/runs/<machine>-<label>-<ts>/`), `route_complete=` (must be ≥ 1 for bench / drive),
 resolution / OpenGL lines, `bench:` (`zoom=2.5` on bench), `opts:` (crashed, launcher, machine), the
-whole `analyze.py` output, console errors, then Jev's `judge.py` block ending in
+whole `analyze.py` output, console errors, then `check.py` (all in code):
 
 ```
-verdict=achieved|partial|no_change|regressed|invalid confidence= goal_met= tail_regressed= setup_matches_goal= headroom_finding=
-parity=<kind> confidence= parity_maintained= look_needed=      # only with --parity-against
+vs <run>: <what moved beyond noise>                            # one line per --against
+verdict=valid|invalid|none tail_regressed=yes|no|- headroom_finding=yes|no reason=...
+b / a: <ratios of the picture measurements>                     # only with --parity-against
 ```
 
-Report the verdict line plus the frame-tail and utilization numbers (the objective: consistent frame
-time, hardware saturated unless pegged at the cap). `invalid` with a `run_dir` means the setup or logs
-do not answer the goal (read the judge block); `invalid (no run)` means run.sh never produced a run dir
+Report the numbers: frame tail and utilization (the objective: consistent frame time, hardware saturated unless pegged at the cap), and
+decide yourself whether the goal was reached; look at the recordings for parity. `invalid` with a `run_dir`: the reason is in the line
+(route not completed, crash, missing logs, unclean drive); `none` = a verify / play run has no route; `invalid (no run)` means run.sh never produced a run dir
 (read `log`). `exit=70` = the connection to the laptop was lost mid-run. For `mp`: the mp summary,
-`window.py <run>:27` and the same verdict. For `workshop`: the `workshop_log.txt` tail (`Upload
-finished ... : OK`), the change-notes page's newest entry, the Jev-judged UI steps; a failure has
+`window.py <run>:27` and the same check. For `workshop`: the `workshop_log.txt` tail (`Upload
+finished ... : OK`), the change-notes page's newest entry; a failure has
 `failure.png`. For `media`: an `output=` line per file with size, duration, `codec= pix_fmt= transfer=
 primaries= hdr_av1_ok=yes|no`; a `WARNING` under any video that is not AV1 10-bit PQ/BT.2020 — never publish
 that file under `docs/media/`, re-encode it with `harness/encode-av1-hdr.sh` (queued) first. Afterwards
