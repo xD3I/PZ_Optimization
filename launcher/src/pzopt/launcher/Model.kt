@@ -155,7 +155,9 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     /** The worktree in use; null = the main game. */
     var worktree: Worktree? = null
         private set
-    val worktrees = Worktrees(os, mainZomboid, stateFile ?: File(ownFolder(os), "launcher.properties"), ::steamLibraries, ::log, wake)
+    val worktrees = Worktrees(os, mainZomboid, stateFile ?: File(ownFolder(os), "launcher.properties"), ::steamLibraries, ::log, wake).also { w ->
+        w.buildOf = { classBytes(it, "zombie/core/Core.class")?.let(::buildFromCore) }
+    }
 
     val mods = Mods(worktrees, os, ::log, wake)
 
@@ -189,6 +191,21 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         worktrees.set(w, key, on)
         if (worktree?.dir == w.dir) worktrees.read(w.dir)?.let { worktree = it }
         if (key == "sandbox" && !on) log("${w.name} starts without a sandbox: its mods and servers can reach your files", Tone.BAD)
+    }
+
+    /** Which of [w]'s two games PLAY starts: its native image (true) or Java. */
+    fun useImage(w: Worktree, on: Boolean) {
+        if (linksDry) return log("dry run: would start ${w.name} ${if (on) "as its native image" else "with Java"}")
+        setWorktree(w, "image", on)
+        worktrees.native.died.remove(w.dir.path)
+        log("${w.name} starts ${if (on) "as its native image" else "with Java"}")
+    }
+
+    fun convert(w: Worktree) { if (linksDry) log("dry run: would convert ${w.name}") else worktrees.native.convert(w) }
+    fun deleteImage(w: Worktree) {
+        if (linksDry) return log("dry run: would delete the native image of ${w.name}")
+        worktrees.native.delete(w)
+        if (worktree?.dir == w.dir) worktrees.read(w.dir)?.let { worktree = it }
     }
 
     /** Does Steam show [w]'s game the subscribed mods too (true), or does it only have its own copies? */
@@ -982,7 +999,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     private fun start(dir: File) {
         val s = steam
-        worktree?.let { return worktrees.play(it, s, onStarted) }
+        worktree?.let { w -> return worktrees.play(worktrees.read(w.dir) ?: w, s, started = onStarted) }
         starting = true
         Thread({
             try {

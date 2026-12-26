@@ -1,0 +1,10 @@
+# PZ Optimization's settings an image has to do with (the launcher itself names none)
+# compiled in: a change makes the image out of date
+built branches
+built enabled
+built catZombiesEnabled
+# off in every image: they make classes while the game runs, or would fetch an update the image does not contain
+off luaJit
+off luaJavaFast
+off aotCache
+off updateCheck

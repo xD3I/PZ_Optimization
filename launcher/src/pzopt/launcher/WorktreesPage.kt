@@ -13,10 +13,12 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
     private val wts get() = model.worktrees
 
     /** A dialog is open: it takes the pointer. */
-    val open: Boolean get() = creating || doomed != null
+    val open: Boolean get() = creating || doomed != null || image.open
 
     private var sel: String? = null     // the selected row: a worktree's folder, null = the main game
     private var scroll = 0
+
+    private val image = NativePage(ui, model, s, this)
 
     // --- the tab -----------------------------------------------------------------------------------------------
 
@@ -53,7 +55,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         t.draw(s.fCap, "MODS ON", cMods, y - 11f, Theme.caption)
         t.draw(s.fCap, "SAVES", cSaves, y - 11f, Theme.caption)
         t.draw(s.fCap, "PLAYED", cPlayed, y - 11f, Theme.caption)
-        val detailH = 210f
+        val detailH = DETAIL
         val rowH = 52f
         val fit = ((h - 36f - detailH - 40f - y) / rowH).toInt().coerceAtLeast(1)
         val maxScroll = maxOf(0, envs.size - fit)
@@ -134,8 +136,9 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
             if (v != wt.workshopShared) model.shareWorkshop(wt, v)
             y += 25f
         }
-        if (wt != null) sandboxRow(wt, x, lx, y, w)
-        y = top + 210f - 42f
+        if (wt != null) { sandboxRow(wt, x, lx, y, w); y += 25f }
+        image.row(wt, x, lx, y, w)
+        y = top + DETAIL - 42f
         val gap = 8f; val bw = (w - 4 * gap) / 5f
         if (s.button("wtShow", x, y, bw, 38f, "SHOW FOLDER")) (wt?.dir ?: e.game)?.let { model.reveal(it) }
         if (s.button("wtFrom", x + bw + gap, y, bw, 38f, "NEW FROM THIS", enabled = wts.job == null && e.game != null)) openNew(e)
@@ -177,7 +180,11 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
     fun dialogs(w: Float, h: Float) {
         if (creating) newDialog(w, h)
         doomed?.let { deleteDialog(it, w, h) }
+        if (!creating && doomed == null) image.dialog(w, h)
     }
+
+    /** Test runs: the dialog of the worktree in use. */
+    internal fun showImage() { model.worktree?.let { image.show(it) } }
 
     internal fun sheet(w: Float, h: Float, pw: Float, ph: Float, open: Float): Pair<Float, Float> {
         g.rect(0f, 0f, w, h, Col(0f, 0f, 0f, 0.66f * open))
@@ -467,4 +474,6 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         g.ring(xr - tw, yb - 28f, tw, 26f, Theme.rule, 0f, 1f)
         t.draw(s.fDesc, text, xr - tw + 12f, yb - 15f + s.fDesc.cap / 2f, Theme.white)
     }
+
+    private companion object { const val DETAIL = 236f }
 }

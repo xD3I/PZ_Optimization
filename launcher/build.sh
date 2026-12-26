@@ -43,6 +43,11 @@ mkdir -p "$out/classes/installer"
 cp "$root/install.sh" "$root/install.ps1" "$out/classes/installer/"
 cp "$here/menu.lua" "$out/classes/"
 
+# What makes a native image of a worktree (Native.kt): Java source, compiled on the player's PC.
+mkdir -p "$out/classes/native"
+cp -r "$here"/resources/native/. "$out/classes/native/"
+(cd "$here/resources/native" && find . -type f ! -name PROVENANCE.txt | sed 's|^\./||' | LC_ALL=C sort) > "$out/classes/native/index.txt"
+
 cp "$here/app/icon.png" "$out/classes/icons/"
 
 # 6. Its version (SelfUpdate.kt)

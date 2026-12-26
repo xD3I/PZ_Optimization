@@ -23,12 +23,14 @@ import java.util.concurrent.atomic.AtomicReference
  * A game worktree: one folder holding its own copy of the game (any version), its own mods and its own saves.
  *
  *     <root>/<name>/worktree.properties    name, created, from, shared=<bytes in the store>, workshop=isolated|shared,
- *                                          sandbox=on|off, network=on|off, x11=on|off (see Sandbox)
+ *                                          sandbox=on|off, network=on|off, x11=on|off (see Sandbox),
+ *                                          image=on|off, image-mods=on|off (see Native)
  *     <root>/<name>/mods.properties        where each copied mod came from: <its folder>=<Workshop item> (see Mods)
  *     <root>/<name>/game/                  the game folder (macOS: game/Project Zomboid.app)
  *     <root>/<name>/Zomboid/               the user folder (Saves, mods, Lua, options.ini, console.txt, pzopt/)
  *     <root>/<name>/backups/, reports/     the launcher's zips of its saves, where its game cannot reach them
  *     <root>/<name>/cache/                 the sandboxed game's ~/.cache
+ *     <root>/<name>/native/, native-logs/  its native image, if it was converted (see Native); not part of a copy of it
  *     <root>/.store/                       the files worktrees share (see Store), where the disk cannot clone
  *
  * The game runs from game/ with `-cachedir=<...>/Zomboid`, which moves everything it reads and writes under ~/Zomboid, and
@@ -47,6 +49,9 @@ class Worktree(val dir: File, p: Properties) {
     val sandbox = p.getProperty("sandbox") != "off"
     val network = p.getProperty("network") != "off"
     val x11 = p.getProperty("x11") == "on"
+    /** PLAY starts its native image, and an image takes the Java mods in (see Native). */
+    val image = p.getProperty("image") == "on"
+    val imageMods = p.getProperty("image-mods") != "off"
     val copyRoot = File(dir, "game")
     val game: File? = Model.gameIn(copyRoot)
     val zomboid = File(dir, "Zomboid")
@@ -67,7 +72,7 @@ enum class ModChoice { NONE, ACTIVE, ALL, WORKSHOP }
 class NewWorktree(val name: String, val source: Source, val mods: ModChoice, val saves: List<File>,
                   val settings: Boolean, val share: Boolean)
 
-/** A running creation or deletion. */
+/** A running creation, deletion or conversion. */
 class Job(val verb: String, val name: String) {
     @Volatile var stage = ""
     @Volatile var total = 1L
@@ -85,6 +90,10 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
     private val state = Properties()
     /** Screenshot / test runs read the state but never write it. */
     var readOnly = false
+
+    /** The build of a game folder ("42.23"); Model reads it. */
+    internal var buildOf: (File) -> String? = { null }
+    val native = Native(this, os, stateFile.absoluteFile.parentFile, { buildOf(it) }, log, wake)
 
     init { runCatching { stateFile.inputStream().use { state.load(it) } } }
 
@@ -237,8 +246,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
      * (Build 42), in the folder itself (Build 41). null: that game does not list it.
      */
     internal fun modFolder(dir: File, item: String?, build: String?): ModFolder? {
-        val info = (if (build?.startsWith("41.") == true) listOf(dir) else dirs(dir).mapNotNull { d -> number(d.name)?.let { it to d } }
-            .filter { (n, _) -> build == null || n <= (number(build) ?: Int.MAX_VALUE) }.sortedByDescending { it.first }.map { it.second } + File(dir, "common"))
+        val info = (if (build?.startsWith("41.") == true) listOf(dir) else versionDirs(dir, build) + File(dir, "common"))
             .map { File(it, "mod.info") }.firstOrNull { it.isFile && it.length() < 1 shl 20 } ?: return null
         val lines = runCatching { info.readText().lines() }.getOrDefault(emptyList())
         fun value(k: String) = lines.firstOrNull { it.substringBefore('=').trim().equals(k, true) && '=' in it }?.substringAfter('=')?.trim()?.ifEmpty { null }
@@ -248,6 +256,10 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         return ModFolder(id, dir, item, ids("require"), value("name") ?: id, value("modversion"),
             about.replace(Regex("<[^<>]{1,60}>"), " ").replace(Regex("\\s+"), " ").trim(), ids("incompatible"))
     }
+
+    /** A mod's 42.x folders the game ([build]) may read, the newest first. */
+    internal fun versionDirs(dir: File, build: String?): List<File> = dirs(dir).mapNotNull { d -> number(d.name)?.let { it to d } }
+        .filter { (n, _) -> build == null || n <= (number(build) ?: Int.MAX_VALUE) }.sortedByDescending { it.first }.map { it.second }
 
     /** "42" and "42.13" as numbers that compare; null for a folder that is no version. */
     private fun number(v: String): Int? = Regex("^(\\d{2,3})(?:\\.(\\d{1,4}))?").find(v)?.takeIf { it.range.last == v.length - 1 || v[it.range.last + 1] == '.' }
@@ -756,20 +768,41 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         Files.move(part.toPath(), plist.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
     }
 
-    /** The starter of a worktree's game, ready to run. */
-    fun command(w: Worktree, steam: Boolean): ProcessBuilder {
+    /** The starter of a worktree's game, ready to run: Java, or its native [image]. */
+    fun command(w: Worktree, steam: Boolean, image: Boolean = false): ProcessBuilder {
         val game = w.game ?: throw IOException("no game in ${Model.home(w.copyRoot)}")
-        val args = arguments(w, steam)
-        val pb = starter(game, args, w.launchLog)
-        if (os == "macos") pb.command(listOf("open", "-n", "-a", (macApp(game) ?: game).path, "--args") + args)
+        val exe = if (image) native.exe(w) else File(game, "ProjectZomboid64")
+        val args = (if (image) native.arguments(w) else zombieBuddy(w)) + arguments(w, steam)
+        val pb = if (image) image(game, exe, args, w.launchLog) else starter(game, args, w.launchLog)
+        if (os == "macos") { if (!image) pb.command(listOf("open", "-n", "-a", (macApp(game) ?: game).path, "--args") + args) }
         else if (sandboxed(w, steam)) {
             val env = pb.environment().apply { clear(); putAll(System.getenv()) }   // the sandbox picks from the launcher's own
-            pb.command(Sandbox.command(w, game, File(game, "ProjectZomboid64"), args, libraries(game), PRELOAD, env))
+            pb.command(Sandbox.command(w, game, exe, args, libraries(game), if (image) PRELOAD_IMAGE else PRELOAD, env))
         }
         // Steam's API reads the app id from here when Steam itself did not start the game
         if (steam) { pb.environment()["SteamAppId"] = APPID; pb.environment()["SteamGameId"] = APPID }
         else { pb.environment().remove("SteamAppId"); pb.environment().remove("SteamGameId") }
         return pb
+    }
+
+    /** ZombieBuddy's Java agent, when the worktree has it switched on: it loads the Java mods, and only a start can add it. */
+    private fun zombieBuddy(w: Worktree): List<String> {
+        if (os == "macos") return emptyList()              // its app takes no Java options from a start
+        val zb = native.javaMods(w).loader ?: return emptyList()
+        return listOf("-javaagent:${zb.jar.path}=config_dir=${native.zombieBuddy(w).path}", "--")
+    }
+
+    /** A native image, started in [game] as the game's own starter would be. */
+    private fun image(game: File, exe: File, args: List<String>, log: File): ProcessBuilder {
+        val pb = ProcessBuilder(listOf(exe.path) + args)
+        val env = pb.environment()
+        fun prepend(k: String, v: String, sep: String = ":") { env[k] = env[k].let { if (it.isNullOrEmpty()) v else "$v$sep$it" } }
+        when (os) {
+            "windows" -> prepend("PATH", File(game, "jre64\\bin").path, ";")     // the C++ runtime the game's libraries want
+            "macos" -> {}
+            else -> { prepend("LD_LIBRARY_PATH", libraries(game)); prepend("LD_PRELOAD", PRELOAD_IMAGE); env.remove("XMODIFIERS") }
+        }
+        return pb.directory(game).redirectErrorStream(true).redirectOutput(log)
     }
 
     private fun libraries(game: File) = "$game/${if (File(game, "projectzomboid.jar").isFile) "natives" else "linux64"}:$game:$game/jre64/lib"
@@ -803,7 +836,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
      * Starts the worktree's game; [started] runs (on a worker) once it has stayed up for three seconds. A game that should be
      * sandboxed and cannot be does not start: the player switches the sandbox off, the launcher never does.
      */
-    fun play(w: Worktree, steam: Boolean, started: () -> Unit) {
+    fun play(w: Worktree, steam: Boolean, java: Boolean = false, started: () -> Unit) {
         if (running(w)) return log("${w.name} is running already", Tone.BAD)
         worker("play") {
             try {
@@ -812,10 +845,14 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
                 if (sandboxed(w, steam)) Sandbox.problem()?.let {
                     return@worker log("${w.name} not started, no sandbox: $it. Fix that, or switch SANDBOX off in WORKTREES", Tone.BAD)
                 }
-                val p = command(w, steam).start()
-                log("started ${w.name} (${if (steam) "Steam" else "no Steam"}, ${protection(w, steam)})", if (sandboxed(w, steam)) Tone.GOOD else Tone.PLAIN)
-                val ended = p.waitFor(3, TimeUnit.SECONDS)
-                if (ended && (os != "macos" || p.exitValue() != 0)) log("${w.name} ended at once (exit ${p.exitValue()}): see ${Model.home(w.launchLog)}", Tone.BAD)
+                val image = !java && native.plays(w)
+                native.died.remove(w.dir.path)
+                val p = command(w, steam, image).start()
+                log("started ${w.name} (${if (image) "native image, " else ""}${if (steam) "Steam" else "no Steam"}, ${protection(w, steam)})", if (sandboxed(w, steam)) Tone.GOOD else Tone.PLAIN)
+                val ended = p.waitFor(if (image) 15 else 3, TimeUnit.SECONDS)      // what an image lacks shows while the game loads
+                if (image) native.noted(w, if (ended) p.exitValue() else null)
+                if (ended && image) { if (p.exitValue() == 0) started() }
+                else if (ended && (os != "macos" || p.exitValue() != 0)) log("${w.name} ended at once (exit ${p.exitValue()}): see ${Model.home(w.launchLog)}", Tone.BAD)
                 else started()
             } catch (t: Throwable) {
                 log("cannot start ${w.name}: ${t.message}", Tone.BAD)
@@ -833,8 +870,8 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
             procsAt = now
             procs = ProcessHandle.allProcesses().map { it.info().command().orElse("") }.filter { it.isNotEmpty() }.toList()
         }
-        val inside = runCatching { w.copyRoot.canonicalPath }.getOrDefault(w.copyRoot.path) + File.separator
-        return procs.any { it.startsWith(inside) }
+        val inside = listOf(w.copyRoot, native.dir(w)).map { d -> runCatching { d.canonicalPath }.getOrDefault(d.path) + File.separator }
+        return procs.any { p -> inside.any { p.startsWith(it) } }
     }
 
     // --- game folders to make one from --------------------------------------------------------------------------
@@ -850,6 +887,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         const val PROPS = "worktree.properties"
         const val APPID = "108600"
         private const val PRELOAD = "libjsig.so:libPZXInitThreads64.so"
+        private const val PRELOAD_IMAGE = "libPZXInitThreads64.so"      // no Java whose signal handlers want guarding
 
         /** Is [zomboid] a worktree's user folder, which its game may have filled with links that lead elsewhere? */
         fun untrusted(zomboid: File): Boolean = File(zomboid.absoluteFile.parentFile ?: zomboid, PROPS).isFile

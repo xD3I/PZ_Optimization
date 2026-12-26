@@ -53,6 +53,7 @@ private fun launcher(argv: Array<String>) {
     var drag: Pair<Float, Float>? = null
     var alone = false
     var smoke = 0.0
+    var live = 0
     var i = 0
     while (i < argv.size) {
         when (argv[i]) {
@@ -69,6 +70,7 @@ private fun launcher(argv: Array<String>) {
             "--keys" -> keys = argv[++i].split(',')    // up, down, left, right, enter, one after another after the clicks
             "--drag" -> argv[++i].split(',').let { drag = it[0].toFloat() to it[1].toFloat() }   // the last click is held and moved here
             "--no-games" -> alone = true               // as if no game runs (tests: a scratch game and home folder)
+            "--live" -> live = argv[++i].toInt()       // with --screenshot: the clicks really act, and the picture is taken after so many seconds
             "--smoke" -> smoke = argv[++i].toDouble()   // hidden window, real loop, quit after N s
             else -> { System.err.println("unknown arg: ${argv[i]}"); exitProcess(2) }
         }
@@ -101,7 +103,7 @@ private fun launcher(argv: Array<String>) {
     GL.createCapabilities()
     model.gpu = "${glGetString(GL_RENDERER)} / OpenGL ${glGetString(GL_VERSION)}"
     glfwGetVideoMode(glfwGetPrimaryMonitor())?.let { model.display = "${it.width()}x${it.height()} @ ${it.refreshRate()} Hz" }
-    if (shot != null) model.linksDry = true
+    if (shot != null && live == 0) model.linksDry = true
     model.clipboard = if (shot != null) { s -> println("clipboard:\n$s") } else { s -> glfwSetClipboardString(win, s) }
 
     if (shot == null) model.pasted = { glfwGetClipboardString(win) ?: "" }
@@ -156,6 +158,7 @@ private fun launcher(argv: Array<String>) {
         repeat(lastClick + 50 + 6 * keys.size) { f ->
             for ((k, c) in clicks.withIndex()) {
                 val at = 100 + 12 * k
+                if (f == at && live > 0) Thread.sleep(2000)          // what the page before it looks up is there
                 if (f == at) { ui.mx = c.first; ui.my = c.second; ui.pressed = true; ui.down = true }
                 if (f == at + 2) if (drag != null && k == clicks.size - 1) { ui.mx = drag!!.first; ui.my = drag!!.second } else { ui.released = true; ui.down = false }
             }
@@ -169,6 +172,7 @@ private fun launcher(argv: Array<String>) {
             render(fbW, fbH, scale, time, 1f / 60f); time += 1f / 60f
             if (f % 5 == 0) Thread.sleep(25)          // what workers read (mods, sizes) arrives
         }
+        repeat(live * 20) { render(fbW, fbH, scale, time, 0.05f); time += 0.05f; Thread.sleep(50) }
         val px = MemoryUtil.memAlloc(fbW * fbH * 4)
         glReadPixels(0, 0, fbW, fbH, GL_RGBA, GL_UNSIGNED_BYTE, px)
         val img = BufferedImage(fbW, fbH, BufferedImage.TYPE_INT_RGB)

@@ -23,6 +23,9 @@ no game to run and is not bound to a game's version. See "Distribution".
 | `Installer.kt` | runs the project's own `install.sh` / `install.ps1` (in the jar) on the game in use: install a tag, uninstall |
 | `Worktrees.kt` | game worktrees, the engine (no drawing): see "Game worktrees" |
 | `Sandbox.kt` | the bubblewrap command a worktree's game runs in (Linux, Direct): see "The sandbox" |
+| `Native.kt` | a worktree as a GraalVM native image, the engine (no drawing): see "Native images" |
+| `NativePage.kt` | its row in the WORKTREES detail and the NATIVE IMAGE dialog |
+| `resources/native/` | the image builder's own Java sources, compiled on the player's PC by the GraalVM there; a recorded list of names; the optimization profile |
 | `Store.kt` | the files worktrees share, once per content (pnpm / bun style): see "The store" |
 | `WorktreesPage.kt` | the WORKTREES tab, the NEW WORKTREE and DELETE dialogs |
 | `Mods.kt` | the mods of a game folder, the engine (no drawing): see "Mods" |
@@ -199,6 +202,55 @@ Tests: `launcher/test.sh` (with a hostile stand-in game in the real sandbox; aft
 42.23-RC3, started to the menu with and without Steam (queue job 16870; 41.78: 16873, 42.21 beside it: 16871), wrote only inside the worktree except the agent's
 `~/Zomboid/pzopt/agent.log` (`src/agent/pzoptagent/Agent.java`: the default folder, unless the launch has `-cachedir=`). Windows starts are untested.
 The in-game updater finds no Workshop copy beside a worktree's game, so a worktree keeps its PZ Optimization version.
+
+### Native images (2026-12-26)
+
+An isolated worktree can be converted: its game, PZ Optimization and its Java mods become one program (`<worktree>/native/ProjectZomboid64[.exe]`), compiled
+ahead of time by Oracle GraalVM 25.0.3 on the player's PC. The Java game stays as it is; `image=on|off` in `worktree.properties` says which one PLAY starts.
+It is for slow PCs with few cores (the numbers in the dialog are measured: `docs` of the 2026-12-26 native image study); never offer it as a general speed-up.
+
+- **Steps** (`Native.build`, all in `<worktree>/.native-work`, output in `<worktree>/native-logs/build.log`): GraalVM (found, or Oracle's archive with the sha256
+  in `DOWNLOADS`, unpacked into the launcher's own data folder) → `Base`: the game's jar + our overrides + the agent's branch forms → `Bake`: ZombieBuddy
+  itself applies every patch in a throwaway Java, the changed classes are written down → `Finish`: one jar, with stand-ins for what makes classes at run time
+  (`image-zb/`) → `Meta`: everything the image must find by name, worked out from the classes and native libraries for the system → `native-image`.
+- **Nothing is traced on the player's PC.** `Meta` reads: what Lua gets, JNI (native methods, and class names that stand as text in the .so / .dll), XML-bound classes, the
+  foreign calls (`Ffm`), a mod's reflection by its strings. `recorded.json.gz` adds names one run on Linux asked for. A gap shows as
+  `Missing...RegistrationError` in `launch.log` (the image runs with `-XX:MissingRegistrationReportingMode=Warn`): fix the rule in `Meta`, not a list.
+- **A mod's library must not come along whole.** Registering all constructors of a mod's jar pulled 3,800 Vulkan classes and ByteBuddy in and filled the 7.5 GB heap
+  (the build then only collects until `GCTimeLimit` or `Slim` stops it). Only a mod that makes objects by reflection gets constructors.
+- **Memory** (`Native.size`): the builder's heap is what is free less 1.9 GB (1.4 for the builder beside its heap, 0.5 for the desktop), at least 3.8 GB (5.3 with Java mods), at most
+  7.5, or 10 on PCs with more than 24 GB of which 16 are free. Below 6 GB: serial collector, 400 MB for new objects, at most 4 threads. The image is the same (-O3, profile, G1). On Linux in
+  a systemd scope of heap + 1.4 GB without swap, first in line for the OOM killer, idle priority; elsewhere only the heap is bounded.
+  An 8 GB laptop (i5-6300HQ, 4 cores, 6.4 GB available) converted a game without Java mods in 17:40 with 4.2 GB of heap, 5.5 GB in all.
+- **What the builder's memory was** (full collections forced every few seconds, GraalVM 25.0.3): 1.6 GB in use for most of the build, but 4.8 to 6.0 at the end of the analysis and 4.4 while writing the image. Two causes,
+  both off for every PC now (3.4 GB at the worst moment, `LEAST` comes from that):
+  - it runs static initialisers itself to have their results in the image, and wrote loops out to 2,000 steps each, nested, before giving up on them: `SimulateClassInitializerMaxLoopIterations=100`
+    (it cannot be switched off: the build fails);
+  - with a profile it keeps a source line for every machine instruction until the end (1.3 GB), which only debug information reads, and refuses `-H:-TrackNodeSourcePosition`. `resources/native/slim/Slim.java`,
+    a `Feature` in the builder, empties a method's list once it is compiled. It uses the builder's inner classes by name: with another GraalVM it may print `pzni.slim: off`, and the build needs the 1.3 GB again.
+    `Slim` also ends a build that spends 85 % of two minutes cleaning up a full heap (the serial collector has no such limit itself).
+  About half of the analysis goes into fields registered for reflection (30,000, the builder walks all unsafe accesses again for each): time, not memory, and Lua may read any of them.
+- Viewpoint + ZombieBuddy: 4.8 GB in use at the worst moment, so 7.2 GB free; an 8 GB PC converts only without its Java mods (LEAVE OUT).
+- **The crash at the end on Wayland** (Dell, Intel + NVIDIA, 7 of 7 runs, one with an image from before the memory work): the game's `Display.destroy` frees its GLFW error callback and then closes the
+  window; where closing reports an EGL error, GLFW calls what was freed. `Base.callbacks` unhooks it first, in the image only. The Java game makes the same call after the free and survived
+  every time so far; the same line belongs into the mod's `Display`. To look at such an end: `SegfaultHandler` in `launch.log` (the harness and the queue call that run fine).
+- **Open**: on the same laptop, on Wayland, every image run stands still once for 1.2 to 2.8 s about 1.5 s after the bench route starts; a thread of the graphics driver works meanwhile. Not with Java, not
+  on X11, not on the desktop, and the same with images from before the memory work. X11 is no way out: 42 fps there against 72.
+- PZ Optimization's settings that are compiled in or cannot work are listed in `resources/native/settings.txt` (no setting is named in the Kotlin, `MenuTest`).
+- **Out of date** (`fingerprint` / `changes`): the game's jar, PZ Optimization's files, the settings that are compiled in, each Java mod's jar, the builder's sources.
+  An image out of date is never started; PLAY says why and starts Java.
+- **Collector**: G1 exists only in images for Linux, the others get Serial with `SERIAL`'s options and the policy `BySpaceAndTime` (measured on Linux with
+  `PZOPT_NATIVE_GC=serial`, bench route at full speed): as native-image sets it, a full collection of 1.2 s in 35 s and 262 ms in between (522 fps), with a smaller young size four of 0.8 s;
+  with 64 MB of new objects and 98 % of the time in small collections 20-70 ms once or twice a second (755 fps, G1 750-780), and 1.1 s when the heap is full
+  (after 100 s with 3 GB: so at least 4 GB, 6 on PCs with more than 24, 3 on PCs with 8 to 12). No setting shortens that long one: the serial collector walks every live object.
+- **macOS**: native-image has no AWT there, so `ImageIO` throws: `CutawayMask`, `Props`, `Mirrors`' masks, `GifTextures`, `GroundTileArt`, `ResumeShot` do without.
+  Built and played on one M1 Pro with 16 GB (8 minutes, 6.4 GB, 170 MB). Oracle has no GraalVM 25.0.3 for Intel Macs.
+- **`profile.iprof.gz`** (`launcher/profile.py` makes it from GraalVM's own recordings): without it the image was a third slower. Class and method names, call and
+  branch counts; no code. After big changes to the overrides record again.
+- The mods' code runs while converting (`Bake`): on Linux in the worktree's sandbox without network. On Windows and macOS as freely as in the game.
+- Off in an image: the updater inside the game, the Lua compiler (`luaJit`, `luaJavaFast`), `aotCache`, everything that needs an agent.
+- To try things: `PZOPT_KEEP_NATIVE_WORK=1`, `PZOPT_NATIVE_GC=serial`, `PZOPT_NATIVE_HEAP=<MB>`, `PZOPT_NATIVE_OPTIONS` (for native-image), `PZOPT_NATIVE_ARGUMENTS` (for the image);
+  `test/Rig.kt` `native | convert | image | play`; `--screenshot <file> --live <s> --click x,y …` works the real pages without a window (without `--live` it is a dry run). The Windows paths are tested with made-up folders only (`test/NativeTest.kt`); nobody has made an image on Windows yet. An 8 GB Windows PC gets the same small build, with nothing but the heap to bound it (page file instead of compressed swap): not tried.
 
 ## Mod configuration (2026-12-23)
 
