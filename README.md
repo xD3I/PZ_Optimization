@@ -59,10 +59,10 @@ One file, nothing to set up: the PZ Optimization launcher finds your game, insta
 
 | System | Download |
 |---|---|
-| Windows 10 / 11 | [PZ-Optimization-Launcher.exe](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher.exe) |
-| Linux (x64) | [PZ-Optimization-Launcher-Linux](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher-Linux) |
-| Mac with Apple silicon | [PZ-Optimization-Launcher-Mac.zip](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher-Mac.zip) |
-| Mac with an Intel processor | [PZ-Optimization-Launcher-Mac-Intel.zip](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher-Mac-Intel.zip) |
+| Windows 10 / 11 | [PZ-Optimization-Launcher.exe](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.2/PZ-Optimization-Launcher.exe) |
+| Linux (x64) | [PZ-Optimization-Launcher-Linux](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.2/PZ-Optimization-Launcher-Linux) |
+| Mac with Apple silicon | [PZ-Optimization-Launcher-Mac.zip](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.2/PZ-Optimization-Launcher-Mac.zip) |
+| Mac with an Intel processor | [PZ-Optimization-Launcher-Mac-Intel.zip](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.2/PZ-Optimization-Launcher-Mac-Intel.zip) |
 
 <p align="center">
 <img src="docs/media/launcher-install.png" width="49%" alt="The launcher's HOME page: PZ Optimization is not in this game, INSTALL; at the right LAUNCH by Steam or DIRECT, and PLAY">
