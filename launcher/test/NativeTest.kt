@@ -160,7 +160,8 @@ fun main() {
     pc.disk = 100_000_000_000; pc.answer = { cmd -> if (cmd[0] == "gcc") -1 to "No such file" else 0 to "" }; r = lin.native.ready(one())
     check("no compiler on Ubuntu: ${says(r, "C tools")}", "apt install build-essential" in says(r, "C tools"))
     pc.files["/etc/os-release"] = "ID=steamos\nID_LIKE=arch\n"
-    check("on SteamOS: ${lin.native.toolchain().text}", "not possible" in lin.native.toolchain().text)
+    pc.answer = { cmd -> if (cmd[0] == "gcc") 1 to "t.c:2:10: fatal error: zlib.h: No such file or directory" else 0 to "" }
+    check("on SteamOS: ${lin.native.toolchain().text}", lin.native.toolchain().let { it.ok == false && "glibc linux-api-headers zlib" in it.text && "zlib.h" in it.text && it.link != null })
     pc.files["/etc/os-release"] = "ID=fedora\n"; pc.answer = { 1 to "x\nld: cannot find -lz: No such file\ncollect2: error: ld returned 1 exit status" }
     check("no zlib on Fedora: ${lin.native.toolchain().text}", lin.native.toolchain().let { it.ok == false && "dnf" in it.text && "ld returned" in it.text })
     pc.answer = { 0 to "" }; pc.files["/proc/cpuinfo"] = "flags : fpu sse4_2 avx"; r = lin.native.ready(one())

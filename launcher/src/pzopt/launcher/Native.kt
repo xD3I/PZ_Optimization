@@ -268,14 +268,20 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         }
         "macos" -> if (pc.run(listOf("xcode-select", "-p")).first != 0) Check("C tools", false, "install Apple's: open Terminal, type xcode-select --install")
             else tryCompile(null)?.let { Check("C tools", false, "Apple's do not work: $it") } ?: Check("C tools", true, "Apple's command line tools")
-        else -> tryCompile(null)?.let { Check("C tools", false, install() + if (it == "gcc is missing") "" else " ($it)") } ?: Check("C tools", true, "gcc, zlib and libstdc++")
+        else -> tryCompile(null)?.let { Check("C tools", false, install() + if (it == "gcc is missing") "" else " ($it)", if (steamOs()) STEAMOS_TOOLS else null) } ?: Check("C tools", true, "gcc, zlib and libstdc++")
     }
 
-    private fun install(): String {
+    /** The Linux here and those it is made from, with spaces around: " steamos arch ". */
+    private fun like(): String {
         val r = pc.read("/etc/os-release").orEmpty().lines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=').trim('"') }
-        val like = " ${r["ID"]} ${r["ID_LIKE"]} "
+        return " ${r["ID"]} ${r["ID_LIKE"]} "
+    }
+    private fun steamOs() = " steamos " in like()
+
+    private fun install(): String {
+        val like = like()
         return when {
-            " steamos " in like -> "SteamOS has no compiler and its system cannot take one: not possible here"
+            " steamos " in like -> "SteamOS comes without them, GET IT shows how. All four are needed: gcc glibc linux-api-headers zlib"   // its image has no /usr/include: gcc alone does not bring it back
             " debian " in like || " ubuntu " in like -> "install them: sudo apt install build-essential zlib1g-dev"
             " fedora " in like || " rhel " in like -> "install them: sudo dnf install gcc-c++ glibc-devel zlib-devel"
             " arch " in like -> "install them: sudo pacman -S base-devel"
@@ -761,6 +767,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         private const val WORK_DISK = 4_000_000_000L
         private const val GRAAL_DISK = 1_800_000_000L
         const val LICENCE = "https://www.oracle.com/downloads/licenses/graal-free-license.html"
+        const val STEAMOS_TOOLS = "https://github.com/xD3I/PZ_Optimization/blob/master/docs/guide/install.md#c-tools-on-a-steam-deck"
         const val BUILD_TOOLS = "https://visualstudio.microsoft.com/visual-cpp-build-tools/"
         private const val ORACLE = "https://download.oracle.com/graalvm/25/archive"
         /** GraalVM 25.0.3, the sums Oracle publishes beside the files (2026-12-26). There is none for Intel Macs. */
