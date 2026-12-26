@@ -314,10 +314,16 @@ done < <(cd "$BUILD/stock" && find . -name '*.class' | sed 's|^\./||' | sort)
 # otherwise fail this check as "stock members missing or changed" on a clean tree (reported on PR #35, where
 # all 20 FMODSoundEmitter members showed as SIGNATURE MISMATCH on Linux). The locked sets themselves are
 # pinned at the bytecode level by EmitterDeferTest and StatisticsLockTest.
+# ACC_NATIVE is not part of the linkage either: LightingJNI's native methods are plain methods in our build that
+# dispatch to the library's or to pzopt.LightEngine (lightEngine, 2026-12-26). Only for that class.
 sig() { javap -J-XX:-UsePerfData -J-Xlog:disable -p -cp "$1" "$2" 2>/dev/null | grep -vE '^\s*(private|Compiled from|})' | grep -v 'lambda\$' | sed -E 's/ synchronized / /' | sort; }
 for c in "${OVERRIDES[@]}"; do
   cls="${c//\//.}"
-  missing_members=$(comm -23 <(sig "$BUILD/stock" "$cls") <(sig "$OUT" "$cls"))
+  if [[ "$c" == zombie/iso/LightingJNI ]]; then
+    missing_members=$(comm -23 <(sig "$BUILD/stock" "$cls" | sed 's/ native / /' | sort) <(sig "$OUT" "$cls" | sed 's/ native / /' | sort))
+  else
+    missing_members=$(comm -23 <(sig "$BUILD/stock" "$cls") <(sig "$OUT" "$cls"))
+  fi
   if [[ -n "$missing_members" ]]; then
     echo "SIGNATURE MISMATCH in $cls — stock members missing or changed in build:" >&2
     echo "$missing_members" | head -20 >&2

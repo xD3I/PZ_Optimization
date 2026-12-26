@@ -1630,6 +1630,13 @@ local SECTIONS = {
               why = {
                   cores = "LWJGL's timer slept in 1 ms steps and then spun the last millisecond of every wait on a core; the lighting thread now stays asleep until its next update.",
               } },
+            { key = "lightEngine", label = "Light engine",
+              choices = { "native", "java", "check" },
+              note = { native = "stock: the game's own lighting library", java = "PZ Optimization's engine, recomputes only what changed (experimental)", check = "for testing: both run and every value is compared, slower" },
+              tip = "Which code computes the light on every square: the game's lighting library, or a Java engine written to give the same values. The library recomputes the whole loaded map in every update, also when nothing changed. Experimental, off by default. Applies on the next launch.",
+              why = {
+                  cores = "120 km/h drive, lighting thread: 0.03 instead of 0.25 of a core on a 16-core desktop, 0.10 instead of 0.83 on the Ayaneo Flip, 0.16 instead of 0.70 on a 4-core Dell, where the same drive went from 25 to 29 fps; no change in fps on the other two.",
+              } },
         },
     },
     {
@@ -4527,6 +4534,7 @@ local EFFECTS = {
     bootParseAsync = { load = -1 },
     worldExitClean = { vram = -1 },
     lightTablesTrim = { ram = -2 },
+    lightEngine = { cores = -1 },
     renderLastFast = { cpu = -1 },
     actionSnapshotFilter = { cpu = -2 },
     emitterParamSkip = { cpu = -1 },

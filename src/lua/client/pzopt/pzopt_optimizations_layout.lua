@@ -135,7 +135,7 @@ PzoptSettingsLayout = {
                 -- pzopt: mc-ferrite, mc-alloc (2026-12-05)
                 { title = "Shared data, fewer allocations", keys = { "ferriteKeyframeShare", "ferriteSlotKeys", "allocStreams", "allocBoxing",
                     "allocStrings", "allocScratch", "allocItemWeight", "allocOwn" } },
-                { title = "Cores and power", keys = { "corePlacement", "workerQosMac", "gpuPstate", "jitSteady", "lightingSyncPark" } },
+                { title = "Cores and power", keys = { "corePlacement", "workerQosMac", "gpuPstate", "jitSteady", "lightingSyncPark", "lightEngine" } },
                 { title = "Sound", keys = { "audioLimiter", "audioLimiterCeilingDb", "audioLimiterStereoFold", "soundTickHz",
                     "emitterIdleSkip", "worldSoundCleanupFast", "hearingHoist", "soundZoneCache", "worldSoundFast" } },
                 { title = "Mods and multiplayer", keys = { "modProfile", "modCompat", "uiRetainedMods", "luaWorkerGate", "luaChecksumExempt" } },
@@ -308,7 +308,7 @@ PzoptSettingsLayout = {
         allocItemWeight = "", allocOwn = "",
         focusEvents = "", governor = "", governorFps = "governor", floorDecalsDry = "floorDecalsPerFrame",
         exactFramebuffers = "", emptyLevelSkip = "", fireLampShare = "", fireIgniteGuard = "entityUpdateParallel",
-        bootSpecsAsync = "", bootParseAsync = "", worldExitClean = "", lightTablesTrim = "",
+        bootSpecsAsync = "", bootParseAsync = "", worldExitClean = "", lightTablesTrim = "", lightEngine = "",
         -- merge-all (2026-12-18): every container family its own setting beside "Faster containers (all)" (an or, not a modifier)
         dsFast = "", dsSnapshot = "", dsEcs = "", dsReused = "", dsMoveMember = "", dsActionStack = "", dsPool = "", dsTraits = "",
         dsStats = "", dsObjectList = "", dsLevelData = "", dsVocals = "", dsItemTags = "", dsProgramId = "", dsRingOps = "", dsSplash = "",

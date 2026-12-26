@@ -1671,6 +1671,8 @@ public final class Config {
    public static final String JIT_MODE = string("jitMode", "auto"); // pzopt.JitGovernor: tiered (stock) | c1play (C2 excluded from world start on) | c2idle (C2 threads at SCHED_IDLE from world start, Linux; no measured gain) | auto (default: c1play on jitC1Cores cores or fewer, there with the C2 threads at SCHED_IDLE for what they had already taken; stock above)
    public static final int JIT_C1_CORES = integer("jitC1Cores", 4);
    public static final boolean LIGHTING_VISION_PARALLEL = bool("lightingVisionParallel", false); // pzopt.VisionBatch (off: on the CPU-bound 4-core Dell the workers got no core and the game thread did the batch itself, no fps change): the vision tests of every dirty chunk level on the FrameBatch workers before LightingJNI.updateChunk
+   public static final String LIGHT_ENGINE = string("lightEngine", "native"); // which engine computes the light: native = the game's library, java = pzopt.JavaLight, check = both, compared square by square (pzopt.LightEngine)
+   public static final int DEV_LIGHT_RECORD = integer("devLightRecord", 0); // dev: MB of the lighting library's calls to record into <cachedir>/pzopt-light.rec.gz (harness/lighting replays them)
    public static final boolean DEV_VISION_CHECK = bool("devVisionCheck", false); // dev: recompute each precomputed vision value on the game thread and count mismatches (log line)
    public static final int RENDER_CHUNK_PREWARM = integer("renderChunkPrewarm", -1); // render chunks (texture + depth + FBO) created when the world loads, so first bakes in play find the pool filled (0 = off, -1 = auto: the most render chunks in use at once in the previous session + 5 %, kept in Zomboid/pzopt/renderchunk-pool.txt; 96 on the first run; a Dell walk used 114)
    public static final int RENDER_CHUNK_TOP_UP = integer("renderChunkTopUp", 32); // keep this many free render chunks for the current zoom's texture size, made a few a frame ahead of need (0 = off)
@@ -3832,7 +3834,7 @@ public final class Config {
             "workerQosMac", "utility",
             "luaEventDispatchFast", "false", "luaEventSkipEmpty", "false", "luaTickHz", "0", "luaTickAdaptive", "off", "luaTickInputWake", "false", "luaErrorThrottle", "0",
             "ferriteKeyframeShare", "false", "ferriteSlotKeys", "false", "allocStreams", "false", "allocBoxing", "false", "allocStrings", "false",
-            "allocScratch", "false", "allocItemWeight", "false", "allocOwn", "false", "lightTablesTrim", "false"},
+            "allocScratch", "false", "allocItemWeight", "false", "allocOwn", "false", "lightTablesTrim", "false", "lightEngine", "native"},
       };
       // key -> {value while a master is off, its masters...}
       for (String[] g : groups) {

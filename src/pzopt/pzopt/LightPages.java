@@ -50,7 +50,7 @@ public final class LightPages {
 
    /** LightingJNI, after stateBeginUpdate: a state that was just created gives its empty pages back. */
    public static void begun(int player, int gridWidth) {
-      if (!Config.LIGHT_TABLES_TRIM && !Config.DEV_LIGHT_TABLES_LOG || states < 0L || player < 0 || player > 3) {
+      if (LightEngine.JAVA || !Config.LIGHT_TABLES_TRIM && !Config.DEV_LIGHT_TABLES_LOG || states < 0L || player < 0 || player > 3) {
          return;
       }
       if (states == 0L) {
