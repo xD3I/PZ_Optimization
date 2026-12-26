@@ -167,6 +167,7 @@ public final class Replay {
       final long[][] hist = new long[64][4];
       int printed;
       final int[] x1 = new int[64], x2 = new int[64];
+      long extraChunks, extraSquares;
       final long[] r1 = new long[4096], r2 = new long[4096];
 
       void done(Engine a, Engine b, int wx, int wy, int w, int n) {
@@ -187,12 +188,13 @@ public final class Replay {
                for (int cx = 0; cx < w; cx++) {
                   boolean cd = a.getChunkDirty(p, wx + cx, wy + cy, z), cd2 = b.getChunkDirty(p, wx + cx, wy + cy, z);
                   if (cd != cd2 && javaEngine && !pzopt.JavaLight.existsAny(p, wx + cx, wy + cy, z)) emptyChunk++;
+                  else if (cd2 && !cd) extraChunks++; // a flag of the second engine alone only makes the game read once more
                   else if (cd != cd2) { if (!quiet) chunkBad++; fail("chunk dirty", n, cx, cy, z, cd ? 1 : 0, cd2 ? 1 : 0); }
                   for (int i = 0; i < 64; i++) {
                      int x = (wx + cx) * 8 + (i & 7), y = (wy + cy) * 8 + (i >> 3);
                      if (javaEngine && !pzopt.JavaLight.exists(p, x, y, z)) continue; // the library keeps old values where no square is
                      boolean d = a.getSquareDirty(p, x, y, z), d2 = b.getSquareDirty(p, x, y, z);
-                     if (d != d2) { if (!quiet) dirtyBad++; fail("square dirty", n, x, y, z, d ? 1 : 0, d2 ? 1 : 0); }
+                     if (d2 && !d) extraSquares++; else if (d != d2) { if (!quiet) dirtyBad++; fail("square dirty", n, x, y, z, d ? 1 : 0, d2 ? 1 : 0); }
                      if (!all && (x * 7 + y * 13 + c * 31 & 3) == 0) continue;
                      boolean g = a.getSquareLighting(p, x, y, z, x1), g2 = b.getSquareLighting(p, x, y, z, x2);
                      seen++;
@@ -230,6 +232,7 @@ public final class Replay {
       }
 
       void print() {
+         System.out.printf("flags of the second engine alone: %d squares, %d chunk levels%n", extraSquares, extraChunks);
          if (midAir > 0) System.out.printf("%d updates with no square under the player, counted apart: %d differences%n", midAir, apart);
          System.out.printf("compared %d squares present in both (%d with lamps or torches): %d differences, %d square dirty, %d chunk dirty, %d room lists; %d chunk levels without a square marked dirty by one of them%n", read, lit, bad, dirtyBad, chunkBad, roomBad, emptyChunk);
          String[] nm = {"vis bits", "info rgb", "darkMulti", "targetDarkMulti", "lightLevel"};

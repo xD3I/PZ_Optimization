@@ -81,7 +81,46 @@ public class JavaLightTest {
       }
       if (lit < 1000) throw new AssertionError("only " + lit + " squares with lamps");
       if (inSight < 300) throw new AssertionError("only " + inSight + " squares in sight");
+      int swapped = lampSwap();
       JavaLight.destroy();
-      System.out.println("JavaLightTest: " + squares + " squares, " + lit + " with lamps, " + inSight + " in sight, same light step by step and at once");
+      System.out.println("JavaLightTest: " + squares + " squares, " + lit + " with lamps, " + inSight + " in sight, same light step by step and at once; " + swapped + " squares flagged for another lamp with the same light");
+   }
+
+   /** One lamp put in the place of another just like it: no colour changes, but the game must read the squares again, characters are lit from the list. */
+   static int lampSwap() {
+      JavaLight.destroy();
+      int[][][] open = new int[LEVELS][W * 8][W * 8];
+      for (int[][] a : open) for (int[] b : a) java.util.Arrays.fill(b, 255);
+      begin(0);
+      for (int c = 0; c < W * W; c++) push(c % W, c / W, open);
+      int lx = WX * 8 + 30, ly = WY * 8 + 30;
+      JavaLight.addLight(7, lx, ly, Z, 6, 1f, 0.5f, 0.25f, -1, true);
+      float x = WX * 8 + 28.5f, y = WY * 8 + 28.5f;
+      end(x, y, Z, true);
+      for (int k = 0; k < 80; k++) { begin(0); end(x, y, Z, false); }
+      int[] was = new int[49], is = new int[49];
+      for (int sy = 0; sy < W * 8; sy++) for (int sx = 0; sx < W * 8; sx++) JavaLight.getSquareLighting(0, WX * 8 + sx, WY * 8 + sy, Z, was); // clears the flags
+      JavaLight.getSquareLighting(0, lx + 1, ly, Z, was);
+      if (was[13] != 1 || was[14] != 7) throw new AssertionError("lamp 7 should light its neighbour, list of " + was[13]);
+      if (JavaLight.getSquareDirty(0, lx + 1, ly, Z)) throw new AssertionError("still flagged after the read");
+      begin(0);
+      JavaLight.removeLight(7);
+      JavaLight.addLight(8, lx, ly, Z, 6, 1f, 0.5f, 0.25f, -1, true);
+      end(x, y, Z, true);
+      begin(0);
+      end(x, y, Z, false); // the results of an update can be read after the next one begins
+      int n = 0;
+      for (int sy = -8; sy <= 8; sy++) for (int sx = -8; sx <= 8; sx++) {
+         boolean flagged = JavaLight.getSquareDirty(0, lx + sx, ly + sy, Z);
+         JavaLight.getSquareLighting(0, lx + sx, ly + sy, Z, is);
+         if (is[13] == 0) continue;
+         if (is[14] != 8) throw new AssertionError("lamp " + is[14] + " at " + sx + "," + sy + ", not the new one");
+         if (!flagged) throw new AssertionError("square " + sx + "," + sy + " has another lamp but no changed flag");
+         n++;
+      }
+      JavaLight.getSquareLighting(0, lx + 1, ly, Z, is);
+      for (int k = 0; k < 13; k++) if (is[k] != was[k]) throw new AssertionError("value " + k + " changed, the test needs two lamps that light alike");
+      if (n < 50) throw new AssertionError("only " + n + " squares with the lamp");
+      return n;
    }
 }

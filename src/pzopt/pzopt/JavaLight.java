@@ -1292,8 +1292,27 @@ public final class JavaLight {
                lit |= lampCount[i] + torchCount[i] > 0;
             }
             back.out[s] = o;
-            back.lamps[s] = lit ? merged(b) : null;
+            int[] fresh = lit ? merged(b) : null;
+            long other = otherLamps(back.lamps[s], fresh) & ex[b];
+            if (other != 0) { newDirty[s] |= other; chunkDirtyNew[s / size][s % size] = true; }
+            back.lamps[s] = fresh;
          }
+      }
+
+      /**
+       * The squares whose list of lamps and torches is not the one handed out last. Characters are lit from that list. The library does not count
+       * it as a change of the square; there the game sees the new list anyway most of the time, because the library repeats its flags.
+       */
+      static long otherLamps(int[] a, int[] b) {
+         long other = 0;
+         if (a == null && b == null) return 0;
+         for (int c = 0, at = 0; c < 64; c++, at += 1 + 5 * LAMP) {
+            int n = b == null ? 0 : b[at];
+            boolean same = n == (a == null ? 0 : a[at]);
+            for (int k = 0, e = at + 1; same && k < n; k++, e += LAMP) same = Arrays.equals(a, e, e + 6, b, e, e + 6); // not the distance, the game does not get it
+            if (!same) other |= 1L << c;
+         }
+         return other;
       }
 
       /** Per square the lamps and the torches in one list of five: count, then id, x, y, z, radius, rgb, distance. */
