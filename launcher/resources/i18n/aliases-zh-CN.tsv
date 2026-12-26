@@ -6,6 +6,7 @@ Containers: character stats	人物属性 角色属性 人物数值 角色数值 
 Corpses bleed for (seconds)	尸体流血时间 尸体出血时长 尸体出血时间 尸体流血持续时间 流血时长 流血秒数 出血时间 尸体滴血时间
 Faster containers (all)	快速容器 容器优化 容器加速
 Foliage sway	植物摇摆 植被摆动 树木摇曳 风吹草动
+Light tables: give back the empty memory (Linux)	光照内存 Linux内存 Linux 内存 光照表 光照优化 内存回收 回收内存 释放内存 节省内存 空闲内存 灯光内存 照明内存
 Liquid blood	动态血液 液体血液 血迹 血效 喷血 溅血 流血 血浆 血泊 鲜血 血液模拟
 Liquid blood: amount (%)	血量 喷血量 溅血量 流血量 滴血量 血液量 出血倍率 出血比例 出血多少 血量倍率
 Liquid blood: dries in (seconds)	血迹消失 血迹干燥
@@ -17,6 +18,12 @@ Liquid rivers, ponds and pools	动态水体 液态河流 河流水面 河水血�
 Liquid water on the ground	动态积水 地面水洼 水流 液态水 地表积水 积水模拟
 Liquid water: streams along the streets	街道排水 路面排水 街道水流 排水沟 下水道 路边积水 雨水径流 道路水流 街道雨水
 Per-pixel lighting	像素光照 像素光源
+Real bushes	3D灌木 立体灌木 三维灌木 灌木丛 矮树丛 浆果丛 灌丛 动态灌木 灌木摆动
+Real crops	3D作物 3D农作物 三维作物 立体作物 真实作物 农田 田地 种植 庄稼 玉米地 麦田 菜地 作物模型 农作物摆动
+Real ferns and wild flowers	3D野花 3D蕨类 立体野花 三维野花 蕨类植物 蕨草 野花丛 花草 野生花卉 动态花草
+Real hedges and flowerbeds	3D花坛 3D树篱 立体树篱 三维花坛 绿篱 花圃 花园 园艺植物 园林绿化 修剪灌木 花床
+Real trees	3D树木 3D树 立体树木 三维树木 真实树 立体森林 动态树木 树木模型 树叶 树冠 树枝 砍树摇晃 树木摆动 树木积雪 3D植被 三维植被
+Real wall vines	3D墙藤 3D藤蔓 立体藤蔓 三维藤蔓 墙壁藤蔓 墙面藤蔓 爬墙藤蔓 爬山虎 藤条 常春藤 攀援植物 墙上藤蔓
 Realistic hair	真实毛发 真实发丝 真实发型 真实胡须 真实胡子 发丝渲染 发型渲染 毛发渲染 头发效果 头发开关 胡子 胡须 发色 染发 理发
 Realistic hair: hair from other mods moves	模组头发 第三方头发 第三方发型 模组发型物理 发型模组 动态辫子 模组头发物理 MOD头发 发型兼容 模组胡须 辫子摆动
 Realistic hair: hair moves	头发物理 发丝物理 毛发物理 物理头发 动态头发 动态毛发 动态胡须 胡须物理 胡子物理 头发摆动 头发飘动 飘发 马尾摆动 长发飘动 湿发 湿头发 头发滴水 发梢滴水 风吹头发
@@ -47,3 +54,4 @@ Wet and bloody vehicles	车辆血迹 车身沾血 车身血迹 汽车血迹 车�
 Wet and dripping bodies	湿身 身体湿润 淋雨 湿衣服 血液附着 武器滴血 身体滴水
 Wet blood	湿血迹 湿血 湿润血液
 Wounds and corpses bleed	持续流血 持续出血 尸体流血 伤口流血 尸体出血 伤口出血 流血效果 滴血 僵尸流血 血泊 尸体血池 伤口滴血
+Zombies wait less for a path	僵尸寻路 寻路时间 尸群寻路 寻路加速 僵尸找路 僵尸反应 尸群反应 寻路延迟 寻路等待 路径搜索 路径规划 每轮寻路时间 寻路耗时

@@ -268,7 +268,7 @@ Even frame delivery (present pacing)	均匀呈现帧（帧呈现节奏）
 Even frame delivery (present pacing): Timed by	均匀呈现帧（帧呈现节奏） · 计时依据
 Even frame delivery, variable refresh and input latency.	均匀帧输出、可变刷新率与输入延迟。
 Every enhancement on, but the experimental ones and remembered places.	开启全部画面增强，但跳过实验性项目和记忆区域着色。
-Every optimization on, the experimental ones too; enhancements at their defaults.	开启全部性能优化，包括实验性项目；视听增强恢复默认值。
+Every optimization on, the experimental ones too; enhancements at their defaults.	开启各类性能优化，包括实验性项目，视听增强恢复默认值。如果有“缩短僵尸寻路等待时间”选项，仍需单独开启。
 Every run on this PC with its score, the baseline, the results folder.	查看本机每次测试的分数、基准记录和结果目录。
 Every sound from where it is: measured ears on headphones, walls and openings, rooms that answer by their size.	戴耳机辨别声音方位，听出墙体遮挡、门窗传声和不同房间的混响。
 Every window redraws every frame, with or without a change.	每个窗口每帧都会重绘，无论内容是否变化。
@@ -1193,3 +1193,18 @@ No settings found in the text: nothing was changed. Paste the text Export settin
 ; Display options: UI 30 fps, frame limit 60, lighting 10/s, texture compression on (next launch), vsync on.	。界面每秒 30 帧，帧率上限 60，光照每秒更新 10 次，开启垂直同步。纹理压缩将在下次启动时开启。
 : every optimization at the build's default.	，所有性能优化均已恢复当前版本的默认值。
 .	。
+60 fps walking on a 4-core CPU with an old GPU (Core i5-6300HQ / GTX 960M, 1920x1080, 2026-12-25): turns the master switch on, a render distance of 11 chunks (the native lighting thread, the chunk bakes and every arriving chunk's setup grow with it, and they were what broke 60 on four cores), no chunk worker pool (its threads took the game thread's core), trees baked only while walking, and on the Display page vsync on with the frame limit at 60, lighting updates 10/s, the UI redrawn 30 times a second and texture compression (keeps a 4 GB card from spilling into system memory).	适合四核 CPU 和较旧的显卡。开启优化总开关，区块网格宽度设为 11，僵尸、车辆和声音的模拟半径从 76 格缩至 44 格。关闭区块工作线程池，仅在步行时烘焙树木。开启垂直同步和纹理压缩，帧率上限为 60，光照每秒更新 10 次，界面每秒重绘 30 次。其余设置恢复默认。作者用 i5-6300HQ 和 GTX 960M 在 1080p 下测试，城镇步行约 60 帧，以 60 公里/小时行驶约 54 帧，原版行驶约 38 帧。
+Darkness and colour grading, real trees and bushes, foliage sway, relief, zombie outlines.	暗部与色彩分级、真实树木与灌木、植被摇曳、浮雕纹理、僵尸轮廓。
+Finding paths	寻路
+Light tables: give back the empty memory (Linux)	释放光照表空闲内存（Linux）
+Real bushes	真实灌木
+Real crops	真实农作物
+Real ferns and wild flowers	真实蕨类与野花
+Real hedges and flowerbeds	真实树篱与花坛
+Real trees	真实树木
+Real trees and bushes	真实树木与灌木
+Real wall vines	真实墙藤
+Search time per round (ms)	每轮寻路时间（毫秒）
+The Low-end hardware set above plus the Visuals that cost nothing on that laptop, measured one by one walking and driving at the locked 60, then together: sharp sprite filtering, colour grading, god rays, remembered places tinted, and mirrors and windows that reflect (town walk, measured with 9 chunks: 2.1 % of the screen's refreshes repeat a frame, 1.3 % without them).	在 11 个区块宽的低配硬件预设上开启锐利精灵过滤、色彩分级、丁达尔光束、记忆区域着色及镜窗反射。作者用旧版 9 个区块的网格在城镇步行测试，开启这些效果后重复显示上一帧的比例从 1.3% 升至 2.1%。其他画面增强均关闭。镜面反射在下次启动时生效。
+Zombies wait less for a path	缩短僵尸寻路等待时间
+Zombies wait less for a path: Search time per round (ms)	缩短僵尸寻路等待时间 · 每轮寻路时间（毫秒）

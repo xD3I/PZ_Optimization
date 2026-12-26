@@ -57,6 +57,7 @@
 600 frames, until 2026-10-15	600 帧（截至 2026-10-15）
 67 % per axis (44 % of the pixels)	每轴 67%（像素数的 44%）
 72 tiles	72 格
+72 tiles, cars stay under 90 km/h	72 格，车速达不到 90 公里/小时
 8 ms (120 steps a second)	8 毫秒（每秒 120 步）
 8 px	8 像素
 8 sub-phases per phase	每个阶段显示 8 个子阶段
@@ -326,6 +327,7 @@ off: nearest where you stand first	关闭，距当前位置最近的区块优先
 off: no target, stock detail uncapped	关闭，不设目标，未锁帧时使用原版细节
 off: one light each (stock)	关闭，每个角色一个光源（原版）
 off: stock, one step every frame	关闭，按原版每帧模拟一步
+off: stock, two paths a round	关闭，沿用原版每轮最多 2 条路径的限制
 off: the SDR picture in an HDR container	关闭：HDR 容器中的 SDR 画面
 off: the flat time a frame	关闭，每帧使用固定时间预算
 off: the game's own loops	使用原版循环

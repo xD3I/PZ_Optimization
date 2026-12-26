@@ -106,12 +106,15 @@ fun main(args: Array<String>) {
     menu.entry = null; menu.typed("Night"); settle()
     check("it is in the file the game reads, and in the list", "[Night]" in read("home/Zomboid/Lua/pzopt-presets.ini")!! && menu.presets.any { it.label == "Night" && it.current })
     menu.export(); settle()
-    check("export: the clipboard and the file", "chunkGridWidth=9" in copied && read("home/Zomboid/pzopt/settings-export.ini") == copied)
+    // Older installed menus use 9 chunks. Newer ones use 11 to allow full vehicle speed.
+    val lowEndGrid = read(options)!!.lineSequence().single { it.startsWith("chunkGridWidth=") }
+    check("export: the clipboard and the file", lowEndGrid in setOf("chunkGridWidth=9", "chunkGridWidth=11") &&
+        lowEndGrid in copied.lineSequence() && read("home/Zomboid/pzopt/settings-export.ini") == copied)
     menu.pick(preset("Recommended")); settle()
     if (menu.ask != null) { menu.ask = null; menu.answer(true); settle() }
     check("Recommended: back to the defaults", read(options)!!.let { "chunkGridWidth" !in it && "devOwn=7" in it })
     menu.import(copied); settle()
-    check("import: as it was", "chunkGridWidth=9" in read(options)!!)
+    check("import: as it was", lowEndGrid in read(options)!!.lineSequence())
 
     // --- each game its own configuration
     val mine = read(options); val mineSets = read("home/Zomboid/Lua/pzopt-presets.ini"); val mineGame = read("home/Zomboid/options.ini")
