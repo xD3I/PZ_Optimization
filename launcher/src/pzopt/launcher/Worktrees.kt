@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference
  *
  *     <root>/<name>/worktree.properties    name, created, from, shared=<bytes in the store>, workshop=isolated|shared,
  *                                          sandbox=on|off, network=on|off, x11=on|off (see Sandbox),
- *                                          image=on|off, image-mods=on|off (see Native)
+ *                                          image=on|off, image-mods=on|off (see Native), shortcut=<its icon on the desktop> (see Shortcuts)
  *     <root>/<name>/mods.properties        where each copied mod came from: <its folder>=<Workshop item> (see Mods)
  *     <root>/<name>/game/                  the game folder (macOS: game/Project Zomboid.app)
  *     <root>/<name>/Zomboid/               the user folder (Saves, mods, Lua, options.ini, console.txt, pzopt/)
@@ -52,6 +52,8 @@ class Worktree(val dir: File, p: Properties) {
     /** PLAY starts its native image, and an image takes the Java mods in (see Native). */
     val image = p.getProperty("image") == "on"
     val imageMods = p.getProperty("image-mods") != "off"
+    /** Its icon on the desktop, if one was made; the player may have deleted it since. */
+    val shortcut: File? = p.getProperty("shortcut")?.takeIf { it.isNotEmpty() }?.let(::File)
     val copyRoot = File(dir, "game")
     val game: File? = Model.gameIn(copyRoot)
     val zomboid = File(dir, "Zomboid")
@@ -237,7 +239,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         fun add(dir: File, item: String?) { modFolder(dir, item, src.build)?.let { out.putIfAbsent(it.id.lowercase(), it) } }
         if (src.worktree == null || src.worktree.workshopShared) for (lib in steamLibraries())
             for (item in dirs(File(lib, "steamapps/workshop/content/108600"))) for (d in dirs(File(item, "mods"))) add(d, item.name)
-        for (d in dirs(File(src.zomboid, "mods"))) add(d, null)
+        for (d in dirs(File(src.zomboid, "mods"))) if (d.name != Bench.MOD && !File(d, ".pzopt-run-copy").exists()) add(d, null)
         return out.values.toList()
     }
 
@@ -276,7 +278,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         val byId = all.associateBy { it.id.lowercase() }
         val out = LinkedHashMap<String, ModFolder>()
         val missing = ArrayList<String>()
-        val todo = ArrayDeque(Model.modIds(File(zomboid, "mods/default.txt")) + saves.flatMap { Model.modIds(File(it, "mods.txt")) })
+        val todo = ArrayDeque((Model.modIds(File(zomboid, "mods/default.txt")) + saves.flatMap { Model.modIds(File(it, "mods.txt")) }).filter { bareId(it) != Bench.MOD })
         while (todo.isNotEmpty()) {
             val id = bareId(todo.removeFirst())
             val k = id.lowercase()
@@ -494,9 +496,10 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         val shareGame = shares(game)
         val stale = leftovers(game)
         val ours = Model.installedPaths(File(game, "pzopt-installed.txt")).map { game.toPath().resolve(it).normalize() }.toHashSet()
-        tree(p, from, to, "game files", skip = { it in stale || (it.parent == game.toPath() && JUNK.matches(it.fileName.toString())) },
+        tree(p, from, to, "game files", skip = { it in stale || Bench.skips(it, game.toPath(), n.source.zomboid) || (it.parent == game.toPath() && JUNK.matches(it.fileName.toString())) },
             share = { f -> shareGame && f.startsWith(game.toPath()) && game.toPath().relativize(f).let { if (it.nameCount == 1) it.toString().endsWith(".jar") else SHARED_DIRS.matches(it.getName(0).toString()) } &&
                 f.normalize() !in ours }, take = true)
+        for (name in Bench.SWAPPED) File(game, "$name${Bench.ORIG}").let { if (it.isFile) one(p, it, to.resolve(from.relativize(game.toPath().resolve(name))).toFile(), "game files") }
         // 2. the user folder: mods, saves, settings
         val z = n.source.zomboid
         val dz = File(part, "Zomboid")
@@ -520,9 +523,10 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         for (s in n.saves) if (ok(s)) tree(p, s.toPath(), File(dz, "Saves/${s.parentFile.name}/${s.name}").toPath(), "saves", own = own)
         if (n.settings) {
             for (name in SETTINGS) File(z, name).let { if (!ok(it)) return@let
-                if (it.isDirectory) tree(p, it.toPath(), File(dz, name).toPath(), "settings", own = own)
-                else if (it.isFile) one(p, it, File(dz, name), "settings") }
-            for (f in File(z, "pzopt").listFiles() ?: emptyArray()) if (f.isFile && ok(f) && f.name.endsWith(".ini")) one(p, f, File(dz, "pzopt/${f.name}"), "settings")
+                if (it.isDirectory) tree(p, it.toPath(), File(dz, name).toPath(), "settings", skip = Bench::flag, own = own)
+                else if (it.isFile) one(p, Bench.players(it).takeIf(::ok) ?: it, File(dz, name), "settings") }
+            for (f in File(z, "pzopt").listFiles() ?: emptyArray()) if (f.isFile && ok(f) && f.name.endsWith(".ini"))
+                one(p, Bench.players(f).takeIf(::ok) ?: f, File(dz, "pzopt/${f.name}"), "settings")
         }
         return p
     }
@@ -644,6 +648,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         // The mods switched on, as in the source. The game empties default.txt at the first start of a release unless its
         // reset-mods-<version>.txt is there.
         if (n.mods != ModChoice.NONE) File(z, "mods/default.txt").let { if (ok(it)) it.copyTo(File(mods, "default.txt"), true) }
+        for (l in listOf(File(mods, "default.txt")) + n.saves.map { File(dz, "Saves/${it.parentFile.name}/${it.name}/mods.txt") }) Bench.unlist(l)
         if (n.mods != ModChoice.NONE) for (v in listOf("41_51", "42_00"))   // Build 41.78's and 42's, whichever this game is
             File(mods, "reset-mods-$v.txt").writeText("If this file does not exist, default.txt will be reset to empty (no mods active).")
         for (f in File(z, "mods").listFiles() ?: emptyArray()) if (ok(f) && f.name.startsWith("reset-mods-")) f.copyTo(File(mods, f.name), true)
@@ -680,7 +685,8 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
 
     // --- delete ------------------------------------------------------------------------------------------------
 
-    fun delete(w: Worktree) {
+    /** [gone] runs (on the worker) when it is out of the list. */
+    fun delete(w: Worktree, gone: () -> Unit = {}) {
         if (job != null) return log("wait: ${job!!.verb.lowercase()} ${job!!.name}", Tone.BAD)
         if (running(w)) return log("quit the game of ${w.name} first", Tone.BAD)
         // only ever a folder this launcher made, found where it makes them
@@ -689,11 +695,12 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         job = j
         worker("worktree-delete") {
             try {
-                val gone = File(w.dir.parentFile, ".deleting-${w.dir.name}")
-                rename(w.dir, gone)   // out of the list first
+                val old = File(w.dir.parentFile, ".deleting-${w.dir.name}")
+                rename(w.dir, old)   // out of the list first
                 refresh()
-                removeTree(gone.toPath(), j)
-                runCatching { Store(gone.parentFile, os).prune() }   // what only it had
+                gone()
+                removeTree(old.toPath(), j)
+                runCatching { Store(old.parentFile, os).prune() }   // what only it had
                 log("deleted the worktree ${w.name}", Tone.GOOD)
             } catch (t: Throwable) {
                 log("could not delete all of ${w.name}: ${t.message}", Tone.BAD)
@@ -838,27 +845,37 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
      */
     fun play(w: Worktree, steam: Boolean, java: Boolean = false, started: () -> Unit) {
         if (running(w)) return log("${w.name} is running already", Tone.BAD)
-        worker("play") {
-            try {
-                w.zomboid.mkdirs()
-                if (os == "macos") w.game?.let { agent(it) }
-                if (sandboxed(w, steam)) Sandbox.problem()?.let {
-                    return@worker log("${w.name} not started, no sandbox: $it. Fix that, or switch SANDBOX off in WORKTREES", Tone.BAD)
-                }
-                val image = !java && native.plays(w)
-                native.died.remove(w.dir.path)
-                val p = command(w, steam, image).start()
-                log("started ${w.name} (${if (image) "native image, " else ""}${if (steam) "Steam" else "no Steam"}, ${protection(w, steam)})", if (sandboxed(w, steam)) Tone.GOOD else Tone.PLAIN)
-                val ended = p.waitFor(if (image) 15 else 3, TimeUnit.SECONDS)      // what an image lacks shows while the game loads
-                if (image) native.noted(w, if (ended) p.exitValue() else null)
-                if (ended && image) { if (p.exitValue() == 0) started() }
-                else if (ended && (os != "macos" || p.exitValue() != 0)) log("${w.name} ended at once (exit ${p.exitValue()}): see ${Model.home(w.launchLog)}", Tone.BAD)
-                else started()
-            } catch (t: Throwable) {
-                log("cannot start ${w.name}: ${t.message}", Tone.BAD)
-            }
+        worker("play") { if (startNow(w, steam, java) == null) started() }
+    }
+
+    /** [play] on this thread: returns when the game has stayed up, or why it did not (which is in the log too). */
+    fun startNow(w: Worktree, steam: Boolean, java: Boolean = false): String? {
+        fun no(why: String): String { log(why, Tone.BAD); return why }
+        try {
+            w.zomboid.mkdirs()
+            if (os == "macos") w.game?.let { agent(it) }
+            if (sandboxed(w, steam)) Sandbox.problem()?.let { return no("${w.name} not started, no sandbox: $it. Fix that, or switch SANDBOX off in WORKTREES") }
+            val image = !java && native.plays(w)
+            native.died.remove(w.dir.path)
+            val p = command(w, steam, image).start()
+            log("started ${w.name} (${if (image) "native image, " else ""}${if (steam) "Steam" else "no Steam"}, ${protection(w, steam)})", if (sandboxed(w, steam)) Tone.GOOD else Tone.PLAIN)
+            val ended = p.waitFor(if (image) 15 else 3, TimeUnit.SECONDS)      // what an image lacks shows while the game loads
+            if (image) native.noted(w, if (ended) p.exitValue() else null)
+            if (ended && image) return if (p.exitValue() == 0) null else "The native image of ${w.name} ended while it started. Start it from the launcher once: it offers Java instead"
+            if (ended && (os != "macos" || p.exitValue() != 0)) return no("${w.name} ended at once (exit ${p.exitValue()}): see ${Model.home(w.launchLog)}")
+            return null
+        } catch (t: Throwable) {
+            return no("cannot start ${w.name}: ${t.message}")
         }
     }
+
+    /** The processes of [w]'s game: those whose program is inside the worktree. */
+    fun processes(w: Worktree): List<ProcessHandle> {
+        val inside = insides(w)
+        return ProcessHandle.allProcesses().filter { h -> h.info().command().orElse("").let { p -> inside.any { p.startsWith(it) } } }.toList()
+    }
+
+    private fun insides(w: Worktree) = listOf(w.copyRoot, native.dir(w)).map { d -> runCatching { d.canonicalPath }.getOrDefault(d.path) + File.separator }
 
     private var procs: List<String> = emptyList()
     private var procsAt = 0L
@@ -870,7 +887,7 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
             procsAt = now
             procs = ProcessHandle.allProcesses().map { it.info().command().orElse("") }.filter { it.isNotEmpty() }.toList()
         }
-        val inside = listOf(w.copyRoot, native.dir(w)).map { d -> runCatching { d.canonicalPath }.getOrDefault(d.path) + File.separator }
+        val inside = insides(w)
         return procs.any { p -> inside.any { p.startsWith(it) } }
     }
 
@@ -909,5 +926,35 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
         private val JUNK = Regex("gc\\.log.*|hs_err_pid.*|replay_pid.*|.*\\.jfr")
         /** Of the user folder: what the player set up in the game (saves and mods have their own choice, caches and logs stay). */
         private val SETTINGS = listOf("options.ini", "Lua", "InputBindings", "joypads", "Sandbox Presets")
+    }
+}
+
+/**
+ * This project's own benchmark runs (harness/run.sh) borrow the main game: a mod that presses CONTINUE and drives the player along a
+ * route, the file that tells it which, and settings of their own with the player's kept beside them as *.pzopt-orig. A worktree made
+ * meanwhile takes the player's: with the run's it starts that benchmark, in the player's save, whenever it is played (2026-12-26).
+ */
+internal object Bench {
+    const val MOD = "pzopt-harness"
+    const val ORIG = ".pzopt-orig"
+    /** The files of a game folder a run replaces. */
+    val SWAPPED = listOf("ProjectZomboid64.json", "pzopt.properties")
+    private val FLAGS = Regex("pzopt-(harness|pad-ready|inputlag-ready).*")
+
+    fun flag(f: Path) = FLAGS.matches(f.fileName.toString())
+    fun players(f: File) = File(f.path + ORIG).takeIf { it.isFile } ?: f
+
+    fun skips(f: Path, game: Path, zomboid: File): Boolean {
+        val name = f.fileName.toString()
+        if (name == "pzopt_harness_continue.lua") return true
+        if (f.parent != game) return false
+        return name == MOD || name.endsWith(ORIG) || (name in SWAPPED && Files.exists(f.resolveSibling(name + ORIG))) ||
+            (name == "pzopt.properties" && File(zomboid, "Lua/pzopt-harness.txt").exists())     // the player has none, else it were kept
+    }
+
+    /** Takes the mod out of a list of mods. */
+    fun unlist(f: File) {
+        if (!f.isFile || MOD !in Model.modIds(f)) return
+        f.writeText(f.readText().replace(Regex("(?m)^[ \\t]*mod[ \\t]*=[ \\t]*\\\\?$MOD[ \\t]*,?[ \\t]*(\\r?\\n|$)"), ""))
     }
 }

@@ -20,6 +20,7 @@ import kotlin.system.exitProcess
  * --screenshot <png> (render offscreen to a PNG and quit), --size WxH, --scale S, --mouse x,y (screenshot hover),
  * --click x,y (screenshot: click there at frame 100; repeat it for more clicks, 12 frames apart),
  * --type text (screenshot: typed after the clicks), --state <file> (the launcher's own settings, e.g. the worktree in use),
+ * --play <worktree folder> (no window: starts its game and ends with it; what a shortcut runs, see Shortcuts),
  * --smoke N (hidden window, the real event loop for N seconds).
  */
 fun main(argv: Array<String>) {
@@ -29,11 +30,14 @@ fun main(argv: Array<String>) {
         val os = System.getProperty("os.name").lowercase()
         val f = File(Model.ownFolder(if (os.contains("win")) "windows" else if (os.contains("mac")) "macos" else "linux"), "crash.log")
         runCatching { f.parentFile.mkdirs(); f.writeText("$os ${System.getProperty("os.arch")}, Java ${System.getProperty("java.version")}\n${t.stackTraceToString()}") }
-        if ("--screenshot" !in argv && "--smoke" !in argv) runCatching {
-            org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_messageBox("PZ Optimization", "The launcher cannot start: ${t.message ?: t.javaClass.simpleName}\nDetails: ${f.path}".replace(Regex("[\"'`$]"), " "), "ok", "error", 1)
-        }
+        if ("--screenshot" !in argv && "--smoke" !in argv) say("The launcher cannot start: ${t.message ?: t.javaClass.simpleName}\nDetails: ${f.path}")
         exitProcess(1)
     }
+}
+
+/** A message of its own window. */
+private fun say(text: String) {
+    runCatching { org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_messageBox("PZ Optimization", text.replace(Regex("[\"'`$]"), " "), "ok", "error", 1) }
 }
 
 private fun launcher(argv: Array<String>) {
@@ -54,6 +58,7 @@ private fun launcher(argv: Array<String>) {
     var alone = false
     var smoke = 0.0
     var live = 0
+    var play: File? = null
     var i = 0
     while (i < argv.size) {
         when (argv[i]) {
@@ -71,10 +76,21 @@ private fun launcher(argv: Array<String>) {
             "--drag" -> argv[++i].split(',').let { drag = it[0].toFloat() to it[1].toFloat() }   // the last click is held and moved here
             "--no-games" -> alone = true               // as if no game runs (tests: a scratch game and home folder)
             "--live" -> live = argv[++i].toInt()       // with --screenshot: the clicks really act, and the picture is taken after so many seconds
+            "--play" -> play = File(argv[++i].let { System.getenv("PZOPT_LAUNCHER_PLAY") ?: it })     // app/main.go
             "--smoke" -> smoke = argv[++i].toDouble()   // hidden window, real loop, quit after N s
             else -> { System.err.println("unknown arg: ${argv[i]}"); exitProcess(2) }
         }
         i++
+    }
+
+    if (play != null) {
+        val model = Model(null, true, state) {}
+        model.worktrees.readOnly = true
+        model.testBackups = backups
+        val why = model.playAndWait(play) ?: exitProcess(0)
+        System.err.println(why)
+        say(why)
+        exitProcess(1)
     }
 
     check(glfwInit()) { "glfwInit failed" }
@@ -168,7 +184,7 @@ private fun launcher(argv: Array<String>) {
             }
             if (f == lastClick + 6) ui.typed.append(type)
             if (f == lastClick + 10) while (model.verifying) Thread.sleep(20)   // let a clicked Verify finish
-            if (f > 90) while (model.menu.busy || screen.home.busy) Thread.sleep(5)
+            if (f > 90) while (model.menu.busy || screen.busy) Thread.sleep(5)
             render(fbW, fbH, scale, time, 1f / 60f); time += 1f / 60f
             if (f % 5 == 0) Thread.sleep(25)          // what workers read (mods, sizes) arrives
         }

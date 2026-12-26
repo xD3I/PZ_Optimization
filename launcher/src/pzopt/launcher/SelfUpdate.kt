@@ -21,7 +21,7 @@ class SelfUpdate(private val os: String, private val log: (String, Tone) -> Unit
 
     val version: String = SelfUpdate::class.java.getResource("/version.txt")?.readText()?.trim() ?: "0"
     /** The executable this was started from; null = not from one (a developer's build). */
-    private val exe: File? = System.getProperty("pzopt.launcher.exe")?.let(::File)?.takeIf { it.isFile }
+    val exe: File? = (System.getenv("PZOPT_LAUNCHER_EXE") ?: System.getProperty("pzopt.launcher.exe"))?.let(::File)?.takeIf { it.isFile }
     @Volatile var offer: Offer? = null
         private set
     @Volatile var busy = false

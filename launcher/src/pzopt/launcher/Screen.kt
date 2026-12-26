@@ -11,7 +11,8 @@ import kotlin.math.pow
 class Screen(private val ui: Ui, private val model: Model) {
     private val g = ui.g
     private val t = ui.t
-    private val thumbs = Thumbs(g)
+    internal val thumbs = Thumbs(g)
+    internal val cards = SaveCards(model)
     private val worktrees = WorktreesPage(ui, model, this)
     private val mods = ModsPage(ui, model, this, worktrees)
     internal val nav = Nav(ui, model, this)
@@ -53,6 +54,8 @@ class Screen(private val ui: Ui, private val model: Model) {
         Tab("MOD CONFIGURATION", "MOD CONFIG", "Mod configuration"),
     )
     private var tab = 0
+    /** Something is still being read (screenshots wait for it). */
+    internal val busy get() = home.busy || cards.busy
     internal fun show(i: Int) { tab = i }
     internal fun newWorktree() { if (model.worktrees.job == null) worktrees.openNew(null) }
 

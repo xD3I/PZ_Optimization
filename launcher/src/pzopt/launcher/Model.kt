@@ -93,6 +93,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             else { log("the worktree in use is gone: ${home(path)}; back to the main game", Tone.BAD); worktrees.currentPath = null }
         }
         readGame()
+        if (!worktrees.readOnly) Thread({ shortcuts.refresh() }, "shortcuts").apply { isDaemon = true }.start()
         if (os == "linux") Thread({ sandboxProblem = Sandbox.problem(); wake() }, "sandbox-check").apply { isDaemon = true }.start()
         if (!offline && checkUpdates) {
             Thread({ checkRelease() }, "release-check").apply { isDaemon = true }.start()
@@ -309,7 +310,13 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         if (linksDry) return log("dry run: would delete ${home(w.dir)}")
         if (worktrees.running(w)) return log("quit the game of ${w.name} first", Tone.BAD)
         if (w.dir == worktree?.dir) use(null)
-        worktrees.delete(w)
+        worktrees.delete(w) { shortcuts.forget(w) }
+    }
+
+    /** An icon on the desktop, or an entry in Steam's library, that starts [w]. */
+    fun shortcut(w: Worktree, steam: Boolean, on: Boolean) {
+        if (linksDry) return log("dry run: would ${if (on) "put" else "take"} ${w.name} ${if (on) "" else "off "}${if (steam) "in Steam" else "on the desktop"}")
+        if (steam) shortcuts.steam(w, on) else shortcuts.desktop(w, on)
     }
 
     /** What a new worktree can be made from: the main game, every worktree, downloaded depots, chosen folders. */
@@ -413,10 +420,14 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         }.getOrNull()
     }
 
-    private fun steamLibraries(): List<File> {
+    private fun steamRoots(): List<File> {
         val h = System.getProperty("user.home")
-        val roots = (listOf("$h/.local/share/Steam", "$h/.steam/steam", "$h/.var/app/com.valvesoftware.Steam/.local/share/Steam", "C:/Program Files (x86)/Steam",
+        return (listOf("$h/.local/share/Steam", "$h/.steam/steam", "$h/.var/app/com.valvesoftware.Steam/.local/share/Steam", "C:/Program Files (x86)/Steam",
             "$h/Library/Application Support/Steam") + listOfNotNull(windowsSteam)).map(::File)
+    }
+
+    private fun steamLibraries(): List<File> {
+        val roots = steamRoots()
         val libs = LinkedHashSet<File>(roots.filter { it.isDirectory })
         for (r in roots) {
             val vdf = File(r, "steamapps/libraryfolders.vdf")
@@ -442,6 +453,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     // --- PZ Optimization in the game in use -----------------------------------------------------------------------
 
     val self = SelfUpdate(os, ::log, wake)
+    val shortcuts = Shortcuts(worktrees, os, (stateFile ?: File(ownFolder(os), "x")).absoluteFile.parentFile, self.exe, self.version, ::steamRoots, ::log, wake)
     /** Closes the window. */
     var quit: () -> Unit = {}
     val installer = Installer(os, ownFolder(os), ::log, wake)
@@ -775,16 +787,19 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         val now = System.currentTimeMillis()
         saveCache?.let { if (now - saveCacheAt < 5000) return it }
         saveCacheAt = now
-        return saves().map { d ->
-            val mode = d.parentFile.name
-            val name = if (mode == "Multiplayer") Regex("^(.+)_(\\d+)_[0-9a-f]{32}(_crash)?$").find(d.name)
-                ?.let { "${it.groupValues[1]}:${it.groupValues[2]}${if (it.groupValues[3].isNotEmpty()) " (crash copy)" else ""}" } ?: d.name
-                else d.name
-            val nMods = runCatching { File(d, "mods.txt").takeIf(Sandbox::plainFile)!!.readLines().count { Regex("^\\s*mod\\s*=").containsMatchIn(it) } }.getOrDefault(0)
-            // the newest file inside: the folder's own time changes only when entries come and go
-            val last = maxOf(d.lastModified(), File(d, "map_t.bin").lastModified(), File(d, "players.db").lastModified())
-            SaveInfo(d, mode, name, last, File(d, "thumb.png").takeIf(Sandbox::plainFile), nMods)
-        }.sortedByDescending { it.lastPlayed }.also { saveCache = it }
+        return saves().map(::saveInfo).sortedByDescending { it.lastPlayed }.also { saveCache = it }
+    }
+
+    /** What the folder of a save says, of whichever game it is. */
+    fun saveInfo(d: File): SaveInfo {
+        val mode = d.parentFile.name
+        val name = if (mode == "Multiplayer") Regex("^(.+)_(\\d+)_[0-9a-f]{32}(_crash)?$").find(d.name)
+            ?.let { "${it.groupValues[1]}:${it.groupValues[2]}${if (it.groupValues[3].isNotEmpty()) " (crash copy)" else ""}" } ?: d.name
+            else d.name
+        val nMods = runCatching { File(d, "mods.txt").takeIf(Sandbox::plainFile)!!.readLines().count { Regex("^\\s*mod\\s*=").containsMatchIn(it) } }.getOrDefault(0)
+        // the newest file inside: the folder's own time is when entries came and went, in a copy when it was made
+        val last = maxOf(File(d, "map_t.bin").lastModified(), File(d, "players.db").lastModified()).takeIf { it > 0 } ?: d.lastModified()
+        return SaveInfo(d, mode, name, last, File(d, "thumb.png").takeIf(Sandbox::plainFile), nMods)
     }
 
     private fun backupDir(s: SaveInfo) = File(backupRoot, "${s.mode}/${s.dir.name}")
@@ -992,9 +1007,47 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             installer.job != null -> return log("wait: ${installer.job}", Tone.BAD)
         }
         if (linksDry) return log("dry run: would start ${worktree?.name ?: home(dir)}")
-        val s = if (backUpFirst) saveInfos().firstOrNull() else null
-        if (s == null || (backups(s).firstOrNull()?.file?.lastModified() ?: 0L) >= s.lastPlayed) return start(dir)
+        val s = toBackUp() ?: return start(dir)
         backUp(s) { start(dir) }       // without the backup the game does not start: the log says why
+    }
+
+    /** The save the game's CONTINUE loads, else the one played last. */
+    internal fun nextSave(): SaveInfo? {
+        val says = runCatching { File(zomboidDir, "latestSave.ini").readLines().map { it.trim() } }.getOrDefault(emptyList())
+        return saveInfos().let { all -> all.firstOrNull { it.dir.name == says.getOrNull(0) && it.mode == says.getOrNull(1) } ?: all.firstOrNull() }
+    }
+
+    /** [nextSave], when a backup of it is wanted before playing and it changed since its last one. */
+    private fun toBackUp(): SaveInfo? = (if (backUpFirst) nextSave() else null)
+        ?.takeIf { s -> (backups(s).firstOrNull()?.file?.lastModified() ?: 0L) < s.lastPlayed }
+
+    /**
+     * A shortcut was started (Shortcuts): PLAY for the worktree in [dir], in a launcher without a window. Returns when its game has
+     * ended, since Steam counts the time, or why it did not start. It changes none of the launcher's settings.
+     */
+    fun playAndWait(dir: File): String? {
+        val w = worktrees.read(dir)?.takeIf { it.game != null } ?: return "There is no game worktree in ${home(dir)} any more. This shortcut can be deleted."
+        java.nio.channels.FileChannel.open(File(w.dir, ".playing").toPath(), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE).use { return playLocked(w, it) }
+    }
+
+    private fun playLocked(w: Worktree, lock: java.nio.channels.FileChannel): String? {
+        // a second press while the first still backs up, or plays
+        if (lock.tryLock() == null || worktrees.running(w)) return "${w.name} is starting or running already."
+        enter(w)
+        toBackUp()?.let { s ->
+            var done = false
+            backUp(s) { done = true }
+            while (zipping != null) Thread.sleep(50)
+            if (!done) return "Not started, since its save could not be backed up first: ${synchronized(logLock) { lines.lastOrNull { it.tone == Tone.BAD }?.text }}"
+        }
+        worktrees.startNow(w, steam)?.let { return it }
+        val until = System.currentTimeMillis() + 60_000
+        while (os == "macos" && worktrees.processes(w).isEmpty() && System.currentTimeMillis() < until) Thread.sleep(500)   // `open` does not wait for it
+        while (true) {
+            var p = worktrees.processes(w).firstOrNull()
+            if (p == null) { Thread.sleep(2000); p = worktrees.processes(w).firstOrNull() }     // "Restart game" starts the next one itself
+            (p ?: return null).onExit().join()
+        }
     }
 
     private fun start(dir: File) {

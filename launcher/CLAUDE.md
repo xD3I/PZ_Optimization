@@ -28,6 +28,8 @@ no game to run and is not bound to a game's version. See "Distribution".
 | `resources/native/` | the image builder's own Java sources, compiled on the player's PC by the GraalVM there; a recorded list of names; the optimization profile |
 | `Store.kt` | the files worktrees share, once per content (pnpm / bun style): see "The store" |
 | `WorktreesPage.kt` | the WORKTREES tab, the NEW WORKTREE and DELETE dialogs |
+| `Shortcuts.kt` | a worktree on the desktop and in Steam's library: see "Shortcuts"; `Vdf`: Steam's binary list |
+| `SaveCards.kt` | who is played in a save and its date, read on a worker for the rows in view (NEW WORKTREE dialog, `Nav`'s saves) |
 | `Mods.kt` | the mods of a game folder, the engine (no drawing): see "Mods" |
 | `ModsPage.kt` | the MODS tab and the ADD MODS dialog |
 | `Icons.kt` | SVG path parser (M L H V C S Q T A Z, packed arc flags) + headless Java2D rasteriser: the marks go into the glyph atlas under the fonts |
@@ -112,6 +114,8 @@ out, unless the worktree was made with "Steam Workshop"); `-nosteam` with Direct
   updates on Linux), so a shared file keeps its old content.
 - Mods "Active" = `mods/default.txt` + the ticked saves' `mods.txt` + everything they `require=`. `reset-mods-*.txt` is copied
   too: without it the game empties `default.txt` at its first start.
+- A benchmark run (`harness/run.sh`) borrows the main game. A worktree made meanwhile leaves out the harness mod, its flag file and `pzopt_harness_continue.lua`, and takes the
+  player's files that the run keeps as `*.pzopt-orig` (`Bench`): the first one made here started the Louisville bench in the player's save copy at each PLAY (2026-12-26).
 - Built in `.creating-<name>` and renamed when complete. Delete asks first, refuses while that game runs, and never follows links.
 
 **Build 41 (checked on 41.78, 2026-12-10).** It has no `projectzomboid.jar` (classes lie loose: `Model.isGame` / `classBytes`), runs
@@ -123,7 +127,7 @@ into the game's `media/` by hand are copied as they are. Free-space checks on ZF
 
 ## Mods (2026-12-23)
 
-The MODS tab works on the game in use (the main game or a worktree). "MODS ON FOR" in the sidebar picks the list: new games (`mods/default.txt`) or one save
+The MODS tab works on the game in use (the main game or a worktree). "SAVES" in the sidebar picks the list: new games (`mods/default.txt`) or one save
 (its `mods.txt`); a game the player Hosts has its own list in its server settings, set in the game. Switching a mod on switches on what it
 `require=`s, switching one off also those that need it. The main game's mods come from Steam, so there only the switches work.
 
@@ -136,6 +140,21 @@ The MODS tab works on the game in use (the main game or a worktree). "MODS ON FO
   downloads (`-modfolders mods`), so for Steam servers with Workshop mods switch "Workshop" on in its detail (WORKTREES); with Direct copy them in.
 - Host: the game starts the server itself with the worktree's `-cachedir` but without `-modfolders`; with Steam that server takes Steam's version of
   a mod while the client takes the copy. With Direct both take the copy.
+
+### Shortcuts (2026-12-26)
+
+The "Shortcuts" row of a worktree's detail: OFF | ON "on the desktop" and OFF | ON "in Steam". Both start `<own folder>/play/<copy of the launcher> --play "<worktree>"`;
+the copy is there because the player may move the download, and a newer launcher replaces it at its start (`Shortcuts.refresh`; never by an older one).
+
+- `--play` (`Model.playAndWait`) is PLAY without a window: backup, sandbox, native image or Java as set for the worktree. It waits until the game ends (Steam then counts the
+  time; ~70 MB), shows a message box when it cannot start, changes no launcher setting, and a second press while the game runs is refused (`<worktree>/.playing`).
+- Linux: a `.desktop` file (the Exec line is escaped twice; GNOME also wants `metadata::trusted`). Windows: the .exe itself makes the `.lnk` (`--make-shortcut <name> <dir>`,
+  `app/start_windows.go`). macOS: a small .app around a script. The path is kept as `shortcut=` in `worktree.properties`; deleting the worktree removes both shortcuts.
+- Windows hands Java its arguments in the PC's code page, so letters outside it arrive as "?": the stub passes the paths as `PZOPT_LAUNCHER_EXE` / `PZOPT_LAUNCHER_PLAY`.
+- Steam: `userdata/<account used last>/config/shortcuts.vdf`, read by Steam only when it starts ("restart Steam" in the row until then). A file that would not come back byte for
+  byte is refused; the one before is kept as `shortcuts.vdf.pzopt-backup`. The game's own pictures are copied to `grid/`. Steam from Flatpak cannot start it: the row says so.
+- Tests: `ShortcutsTest`. Checked 2026-12-26 with a stand-in game: the packed Linux file, the Mac (M1, `open` on the .app), Wine 11 (the .lnk, also with a Cyrillic path).
+  **Not tested: a real Steam reading the list, a real Windows.** Under Wine, link its user folders out of the real home first: it writes to `~/Desktop` and `~/.local/share`.
 
 ### The store (2026-12-17)
 
