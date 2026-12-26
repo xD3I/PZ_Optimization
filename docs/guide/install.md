@@ -94,7 +94,7 @@ and an earlier version was 28 % faster after five minutes.
 
 - **Memory**: about 6 GB must be free, so close other programs on a PC with 8 GB; about 7.5 GB with Java mods such as Viewpoint.
 - **Also needed**: a C compiler (gcc on Linux, Apple's command line tools on a Mac, the Visual Studio Build Tools on Windows,
-  about 4 GB). GraalVM (0.4 GB) is downloaded from Oracle the first time.
+  about 4 GB; [on a Steam Deck](#c-tools-on-a-steam-deck)). GraalVM (0.4 GB) is downloaded from Oracle the first time.
 - After an update of the game, of PZ Optimization or of a Java mod, press CONVERT again; until then Java starts the game.
 - **Known problem**: on the laptop we tested, the game stopped once for 1 to 3 seconds shortly after the start of each run.
 - **Windows: never tried yet.** Mac with Apple silicon: tried on one, as fast as Java there. Not possible on a Mac with an Intel
@@ -116,6 +116,23 @@ saves and PZ Optimization itself stay.
 > Copy, do not move, and keep the old folder until your worlds load. To switch: Steam > right-click Project Zomboid >
 > Properties > Compatibility, untick "Force the use of a specific Steam Play compatibility tool", let Steam download the
 > Linux version, start it once and quit, copy the saves, then run the installer.
+
+#### C tools on a Steam Deck
+
+SteamOS comes without a compiler and without the C header files, also those of the packages it has. So `gcc` alone, or `base-devel`,
+is not enough (`fatal error: zlib.h`). In Desktop Mode, in Konsole (set a password with `passwd` first if you never did):
+
+```bash
+sudo steamos-readonly disable
+sudo pacman-key --init
+sudo pacman-key --populate archlinux holo
+sudo pacman -Sy gcc glibc linux-api-headers zlib
+sudo steamos-readonly enable
+```
+
+Then open CONVERT… again. This changes the system partition (about 230 MB), and the next SteamOS update removes it again: an image you
+already made should keep working, for a new one repeat the commands. Checked with the system files of SteamOS 3.9.8 on a PC; nobody has reported a whole
+conversion on a Deck yet.
 
 ## Method B: installer script from the GitHub release
 
