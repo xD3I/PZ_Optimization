@@ -5503,7 +5503,7 @@ runs `w41h-*`).
   `IsoObject.getObjectRenderEffectsToApply` (no wind shear on a baked plant), `ObjectRenderEffects` on a rustling plant,
   `FBORenderObjectHighlight.isRenderedEveryFrame`. The options screen, `Core.saveOptions` (never called during the
   render), Lua and the wind effects' own update see the player's value. `pzopt.Sway.wanted()` is `foliageSway || handoff`,
-  so sway moves the plants that stay baked. Sway is not supported on macOS (GL 2.1): there the option keeps the stock
+  so sway moves the plants that stay baked. On macOS sway needs the 4.1 core context (`macGlCore`, the default since 2026-10-01); on Apple's legacy GL 2.1 the option keeps the stock
   per-frame path.
 - Dead end, not kept: a per-frame identity cache for `ShaderUniformSetter`'s uniform-by-name lookups (four per sprite in
   `IsoSprite.startTileDepthShader`, ~4.5 % of the game thread in the sampler with the stock per-frame path). Same run,

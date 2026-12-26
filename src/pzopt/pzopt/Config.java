@@ -94,8 +94,8 @@ import java.util.Properties;
  *   windSpriteSway true/false with the game's own "Wind sprite effects" display option on, plants stay baked in the chunk
  *                            textures and foliage sway (pzopt.Sway) moves them, instead of the option's per-frame draw of
  *                            every tree, bush and grass tuft; the option reads off inside the world render only
- *                            (pzopt.Sway.windHandoffBegin), menus and options.ini keep the player's choice. Not on macOS
- *                            (no sway there). Live (default true, issue #41)
+ *                            (pzopt.Sway.windHandoffBegin), menus and options.ini keep the player's choice. Not on
+ *                            macOS with macGlCore=false (GL 2.1: no sway there). Live (default true, issue #41)
  *   devRedrawFrame N          dev: force a full redraw of on-screen chunk levels N frames after the first render
  *   devCutawayLog true/false  dev: log every change of the buildings-to-collapse list and every orphan-structure
  *                            (carport / pergola roof) hide-show flip with the frame number (first 400 lines)
