@@ -76,6 +76,30 @@ checks the installed files, UNINSTALL removes them. All of these wait until the 
 
 ![The launcher's VERSIONS page: the game found, every release, whether it fits, INSTALL](../media/launcher-versions.png)
 
+### For a slow PC: a native image
+
+The launcher can compile the game, with PZ Optimization and its Java mods, into one program that needs no Java. **It is for slow
+PCs with few cores; a fast PC gains nothing.** On a laptop with 4 cores (Linux) the game ran about twice as fast in short tests,
+and an earlier version was 28 % faster after five minutes.
+
+![Making a native image: WORKTREES, NEW FROM THIS, CREATE, USE, CONVERT, PLAY (animated)](../media/launcher-native-image.avif)
+
+<sub><i>A real conversion, filmed on Linux on a fast PC; the wait is shown 43 times faster.</i></sub>
+
+1. **WORKTREES > NEW FROM THIS > CREATE**: a copy of your game. Your main game stays as it is.
+2. **USE** on the new row: PLAY now starts this copy.
+3. **CONVERT…** in its row "Native image". The launcher checks your PC and says what is missing; then press **CONVERT**.
+   It takes 3 to 20 minutes.
+4. **PLAY** starts the image. The switch in the row "Native image" goes back to Java at any time.
+
+- **Memory**: about 6 GB must be free, so close other programs on a PC with 8 GB; about 7.5 GB with Java mods such as Viewpoint.
+- **Also needed**: a C compiler (gcc on Linux, Apple's command line tools on a Mac, the Visual Studio Build Tools on Windows,
+  about 4 GB). GraalVM (0.4 GB) is downloaded from Oracle the first time.
+- After an update of the game, of PZ Optimization or of a Java mod, press CONVERT again; until then Java starts the game.
+- **Known problem**: on the laptop we tested, the game stopped once for 1 to 3 seconds shortly after the start of each run.
+- **Windows: never tried yet.** Mac with Apple silicon: tried on one, as fast as Java there. Not possible on a Mac with an Intel
+  processor. Back up saves you care about first.
+
 The launcher updates itself from GitHub. To remove it, delete the file and its folder: `%LOCALAPPDATA%\pzopt-launcher`
 (Windows), `~/.local/share/pzopt-launcher` (Linux), `~/Library/Application Support/pzopt-launcher` (Mac). The game, your
 saves and PZ Optimization itself stay.
