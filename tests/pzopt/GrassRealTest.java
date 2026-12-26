@@ -18,6 +18,17 @@ public class GrassRealTest {
       java.util.List<String> clash = GroundBake.unitClashes(java.util.List.of(GrassReal.CARPET, GrassRaster.PATCH,
          GroundTilingPatch.INSTANCE, GroundTracks.PATCH, GroundTracks.GRASS));
       Check.check(clash.isEmpty(), "floor patch sampler units: " + clash);
+      // the colour that tells grass art from the rest (means of the game's 2x art, 42.23): the three grass tones and a
+      // darker edge piece pass; sand, cream paving (blends_street_01_16..27, 48..59), dirt, road do not
+      float[][] grass = {{0.308F, 0.360F, 0.115F}, {0.370F, 0.374F, 0.137F}, {0.434F, 0.391F, 0.160F}, {0.426F, 0.383F, 0.156F}};
+      float[][] other = {{0.785F, 0.697F, 0.532F}, {0.578F, 0.549F, 0.465F}, {0.422F, 0.401F, 0.343F}, {0.626F, 0.597F, 0.517F},
+         {0.356F, 0.246F, 0.078F}, {0.403F, 0.291F, 0.199F}, {0.516F, 0.506F, 0.471F}, {0.491F, 0.491F, 0.491F}};
+      for (float[] c : grass) {
+         Check.check(GrassReal.grassArt(c[0], c[1], c[2]), "grass art is grass: " + java.util.Arrays.toString(c));
+      }
+      for (float[] c : other) {
+         Check.check(!GrassReal.grassArt(c[0], c[1], c[2]), "not grass: " + java.util.Arrays.toString(c));
+      }
       int n = 0;
       Path check = Path.of("build/glslcheck");
       if (!Files.exists(check)) {

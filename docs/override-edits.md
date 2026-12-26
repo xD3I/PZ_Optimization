@@ -11527,6 +11527,13 @@ What lies on the lawn (2026-12-22): a floor-layer object that is not the square'
 floor, rails, graves) draws with its own floor program (`GroundBake` piece 4) and is never painted over; before, the lawn covered it whole. Bare ground
 beside a lawn (concrete, a road) carries weight 1, phase 15 in the sway attribute: a trail neither moves nor lightens it.
 
+Cream paving and sand (2026-12-26, Discord "Incorrectly rendered grass bug", 10610,10484): the floor programs do not know the sprite of a piece lying on
+a floor and tell grass by its colour. The limit, green > 1.08 x blue, let every pixel of the cream paving (`blends_street_01_16..27`, green / blue 1.18) and
+99 % of the sand's edge pieces (1.31) through. With `grassRealEdges=false` (the reporter's PC: mod compatibility switches it off for Wind Sway and Floppy
+Fabrics) or `grassRealFar=carpet`: grass triangles and rims along paving. With the defaults: sand edge pieces left out on floors that are not grass, hard
+zigzag borders (10604,10589). `GrassReal.ART` asks for 1.5: over all pixels of the 2x art the grass
+pieces pass as before (97-100 %), sand and paving 0 %. `GrassRealTest` holds the colours.
+
 ### Liquid blood and rain (2026-12-22): six classes, `IsoZombieGiblets` new
 
 `liquidBlood`, `liquidRain`, `liquidGround` (all off by default, live, Windows / Linux with OpenGL 4.3; `pzopt.Liquid`, findings in
