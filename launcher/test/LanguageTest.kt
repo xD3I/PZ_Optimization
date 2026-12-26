@@ -22,7 +22,7 @@ fun main() {
     check(listOf(0, 9, 10, 13, 127, 0xd800, 0x10000).none(Language::accepts))
     check(MenuHost.unescape(MenuHost.escape("$text\t\\\n")) == "$text\t\\\n")
     val slot = Regex("\\{[0-9]+}")
-    for (file in listOf("zh-CN", "menu-zh-CN", "choices-zh-CN", "tips-zh-CN", "effects-zh-CN", "aliases-zh-CN", "releases-zh-CN")) {
+    for (file in listOf("zh-CN", "menu-zh-CN", "choices-zh-CN", "tips-zh-CN", "effects-zh-CN", "aliases-zh-CN", "releases-zh-CN", "streets-zh-CN", "traits-zh-CN")) {
         val seen = HashSet<String>()
         val stream = checkNotNull(Language::class.java.getResourceAsStream("/i18n/$file.tsv")) { file }
         stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
@@ -34,6 +34,13 @@ fun main() {
         }
         check(seen.isNotEmpty())
     }
+    check(GameMap.streetLabel("Pattern St") == "帕特恩街")
+    check(GameMap.streetLabel("E Maple St") == "东枫树街")
+    check(GameMap.streetLabel("Dewey St") == "杜威街")
+    check(GameMap.streetLabel("Custom St") == "Custom St")
+    Language.select("en")
+    check(GameMap.streetLabel("Pattern St") == "Pattern St")
+    Language.select("zh-CN")
     val release = Release("unknown", java.time.LocalDateTime.MIN, null, null, "New release. Details.", "", emptySet())
     check(release.translatedNotes == null && release.summary == "New release.")
     val temp = Files.createTempDirectory("launcher-language").toFile()

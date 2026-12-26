@@ -169,15 +169,25 @@ class HomePage(private val ui: Ui, private val model: Model, private val s: Scre
     /** Towns and places, then streets where there is room; a name that would touch another or the character is left out. */
     private fun names(m: GameMap, c: SaveFile.Character, scale: Float, x: Float, y: Float, w: Float, h: Float) {
         val taken = arrayListOf(floatArrayOf(x + w / 2f - 16f, y + h / 2f - 16f, 32f, 32f), floatArrayOf(x + w - 36f, y, 36f, 64f))
-        fun put(text: String, f: Font, sx: Float, sy: Float, down: Boolean, col: Col) {
-            val tw = t.width(f, text) + 8f; val th = f.cap + 8f
+        fun put(text: String, f: Font, sx: Float, sy: Float, down: Boolean, col: Col, roadLength: Float = Float.MAX_VALUE) {
+            // Chinese street signs read down the road with upright glyphs, including on HiDPI displays.
+            val chinese = Language.chinese && text.any { it in '\u3400'..'\u9fff' }
+            val vertical = down && chinese
+            val advance = f.size + 1f
+            val tw = (if (vertical) advance * text.length else t.width(f, text)) + 8f
+            if (tw + 4f >= roadLength) return
+            val th = (if (chinese) f.size else f.cap) + 8f
             val bw = if (down) th else tw; val bh = if (down) tw else th
             val bx = sx - bw / 2f; val by = sy - bh / 2f
             if (bx < x + 2f || by < y + 2f || bx + bw > x + w - 2f || by + bh > y + h - 2f) return
             if (taken.any { bx < it[0] + it[2] && it[0] < bx + bw && by < it[1] + it[3] && it[1] < by + bh }) return
             taken += floatArrayOf(bx, by, bw, bh)
             g.rect(bx, by, bw, bh, Theme.bg.a(0.72f))
-            if (down) t.draw(f, text, bx + 4f, by + 4f, col, rot = -1) else t.draw(f, text, bx + 4f, by + bh - 4f, col)
+            if (vertical) {
+                val baseline = by + 4f + (advance + f.cap) / 2f
+                for (i in text.indices) t.center(f, text[i].toString(), sx, baseline + i * advance, col)
+            } else if (down) t.draw(f, text, bx + 4f, by + 4f, col, rot = -1)
+            else t.draw(f, text, bx + 4f, sy + f.cap / 2f, col)
         }
         for (l in m.labels.sortedByDescending { it.town }) {
             if (!l.town && scale < 0.3f) continue
@@ -185,8 +195,8 @@ class HomePage(private val ui: Ui, private val model: Model, private val s: Scre
         }
         if (scale < 0.5f) return
         val rx = w / 2f / scale; val ry = h / 2f / scale
-        for (n in m.streetNames(c.x - rx, c.y - ry, c.x + rx, c.y + ry)) if (n.length * scale > t.width(s.fDesc, n.text) + 12f)
-            put(n.text, s.fDesc, x + w / 2f + (n.x - c.x) * scale, y + h / 2f + (n.y - c.y) * scale, n.down, Theme.grey)
+        for (n in m.streetNames(c.x - rx, c.y - ry, c.x + rx, c.y + ry))
+            put(n.text, s.fDesc, x + w / 2f + (n.x - c.x) * scale, y + h / 2f + (n.y - c.y) * scale, n.down, Theme.grey, n.length * scale)
     }
 
     // --- skills, condition --------------------------------------------------------------------------------------------
@@ -253,7 +263,7 @@ class HomePage(private val ui: Ui, private val model: Model, private val s: Scre
         val game = model.gameDir
         if (asked.startsWith("${save.dir.path}|${game?.path}|") && now - askedAt < 1000) return
         askedAt = now
-        val key = "${save.dir.path}|${game?.path}|${File(save.dir, "players.db").lastModified()}|${File(save.dir, "map_t.bin").lastModified()}"
+        val key = "${save.dir.path}|${game?.path}|${File(save.dir, "players.db").lastModified()}|${File(save.dir, "map_t.bin").lastModified()}|${File(save.dir, "mods.txt").lastModified()}"
         if (key == asked) return
         if (!asked.startsWith(save.dir.path + "|")) skillScroll = 0
         asked = key
@@ -262,17 +272,21 @@ class HomePage(private val ui: Ui, private val model: Model, private val s: Scre
             l.clock = SaveFile.clock(save.dir)
             try { l.who = if (File(save.dir, "players.db").exists()) SaveFile.character(save.dir) else null }
             catch (e: Exception) { l.problem = tr("The character of this save cannot be read.") }
-            l.who?.let { c -> if (game != null) fill(l, c, game) }
+            l.who?.let { c -> if (game != null) fill(l, c, game, save.dir) }
             loaded = l
         }
     }
 
-    private fun fill(l: Loaded, c: SaveFile.Character, game: File) {
+    private fun fill(l: Loaded, c: SaveFile.Character, game: File, save: File) {
         val ui = Words.read(game, "UI"); val ig = Words.read(game, "IG_UI")
-        fun name(ids: Map<String, String>, id: String) = ids[id]?.let { ui[it] } ?: Words.plain(id)
-        l.job = if (c.job.isEmpty()) "" else name(Words.ids(game, "character_professions.txt"), c.job)
+        val professions = Words.ids(game, "character_professions.txt")
         val traits = Words.ids(game, "character_traits.txt")
-        l.traits = c.traits.map { name(traits, it) }.sorted().joinToString(", ")
+        val modNames = if (!Language.chinese) emptyMap() else runCatching {
+            TraitNames.resolve(model, save, c.job.takeUnless { it in professions }.orEmpty(), c.traits.filterNot { it in traits })
+        }.getOrDefault(emptyMap())
+        fun name(ids: Map<String, String>, id: String) = ids[id]?.let { ui[it] } ?: modNames[id] ?: Words.plain(id)
+        l.job = if (c.job.isEmpty()) "" else name(professions, c.job)
+        l.traits = c.traits.map { name(traits, it) }.sorted().joinToString(if (Language.chinese) "、" else ", ")
         l.skills = c.skills.filter { it.value > 0 }.map { (id, n) -> Skill(ig["IGUI_perks_${SKILL_TEXT[id] ?: id}"] ?: Words.plain(id), n) }.sortedWith(compareBy({ -it.level }, { it.name }))
         l.wounds = c.wounds.groupBy { tr(it.what) }.entries.joinToString(", ") { (what, all) -> if (all.size == 1) "$what, ${ig["IGUI_health_${PARTS[all[0].part]}"]?.lowercase() ?: ""}".trimEnd(',', ' ') else "${all.size} x $what" }
         runCatching { GameMap.read(game, c.x, c.y) }.getOrNull()?.let { l.map = it; l.where = it.where(c.x, c.y) }

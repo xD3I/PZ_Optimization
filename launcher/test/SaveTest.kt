@@ -140,6 +140,16 @@ c.commit()"""
         val greys = px.groupBy { it.toInt() and 255 }.mapValues { it.value.size }
         check("a picture with land, water, roads and houses", px.size == 300 * 280 && listOf(0, 50, 104, 176).all { (greys[it] ?: 0) > 200 })
         check("streets in view have names", m.streetNames(6010f, 5150f, 6520f, 5610f).any { it.text == "Kennedy St" })
+        Language.select("zh-CN")
+        val zh = GameMap.read(game, 10897f, 10051f)!!
+        check("Chinese street in the address", zh.where(10897f, 10051f).endsWith("，帕特恩街"))
+        val signs = zh.streetNames(10800f, 9950f, 10990f, 10155f)
+        check("Chinese vertical streets", signs.filter { it.down }.map { it.text }.containsAll(listOf("杜威街", "东枫树街", "帕特恩街")))
+        Language.select("en")
+        val en = GameMap.read(game, 10897f, 10051f)!!
+        check("English street in the address", en.where(10897f, 10051f) == "Pattern St, Muldraugh")
+        check("Translation leaves geometry intact", en.draw(10897f, 10051f, 3f, 306, 320)
+            .contentEquals(zh.draw(10897f, 10051f, 3f, 306, 320)))
         check("a place off the map", GameMap.read(game, -5000f, 90000f)!!.draw(-5000f, 90000f, 1f, 50, 50).all { it.toInt() == 0 })
     }
     tmp.deleteRecursively()

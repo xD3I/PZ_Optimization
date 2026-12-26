@@ -243,10 +243,13 @@ open class Worktrees(private val os: String, private val mainZomboid: File, priv
      * A mod folder as the game reads it: mod.info in the newest 42.x/ that is not newer than the game ([build]) or in common/
      * (Build 42), in the folder itself (Build 41). null: that game does not list it.
      */
-    internal fun modFolder(dir: File, item: String?, build: String?): ModFolder? {
-        val info = (if (build?.startsWith("41.") == true) listOf(dir) else dirs(dir).mapNotNull { d -> number(d.name)?.let { it to d } }
+    internal fun selectedModInfo(dir: File, build: String?): File? =
+        (if (build?.startsWith("41.") == true) listOf(dir) else dirs(dir).mapNotNull { d -> number(d.name)?.let { it to d } }
             .filter { (n, _) -> build == null || n <= (number(build) ?: Int.MAX_VALUE) }.sortedByDescending { it.first }.map { it.second } + File(dir, "common"))
-            .map { File(it, "mod.info") }.firstOrNull { it.isFile && it.length() < 1 shl 20 } ?: return null
+            .map { File(it, "mod.info") }.firstOrNull { it.isFile && it.length() < 1 shl 20 }
+
+    internal fun modFolder(dir: File, item: String?, build: String?): ModFolder? {
+        val info = selectedModInfo(dir, build) ?: return null
         val lines = runCatching { info.readText().lines() }.getOrDefault(emptyList())
         fun value(k: String) = lines.firstOrNull { it.substringBefore('=').trim().equals(k, true) && '=' in it }?.substringAfter('=')?.trim()?.ifEmpty { null }
         fun ids(k: String) = value(k).orEmpty().split(',').map(::bareId).filter { it.isNotEmpty() }

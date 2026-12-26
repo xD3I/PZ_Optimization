@@ -12,7 +12,7 @@ rm -rf "$out/test"; mkdir -p "$out/test"
 java="$PZ_DIR/jre64/bin/java"
 [[ -x $java ]] || java="$PZ_DIR/projectzomboid/jre64/bin/java"   # pz-env.sh does not know Build 41's folder
 game=${PZ_MENU_GAME:-${java%/jre64/bin/java}}      # a game with PZ Optimization in it; only read
-for t in LanguageTestKt MenuTextTestKt DisplayTextTestKt InstallerTextTestKt; do "$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.$t; done
+for t in LanguageTestKt MenuTextTestKt DisplayTextTestKt InstallerTextTestKt TraitNamesTestKt; do "$java" -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.$t; done
 "$java" -Dpzopt.launcher.lang=en -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.MenuTestKt "$game" "$here/src"
 "$java" -Dpzopt.launcher.lang=en -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.SaveTestKt "$game"
 for t in WorktreesTestKt ModsTestKt SelfUpdateTestKt ActionsTestKt; do "$java" -Dpzopt.launcher.lang=en -cp "$out/test:$out/pzopt-launcher.jar" pzopt.launcher.$t; done

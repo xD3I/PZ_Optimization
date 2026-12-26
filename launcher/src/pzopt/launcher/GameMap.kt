@@ -88,6 +88,11 @@ class GameMap private constructor(private val shapes: List<Shape>, private val s
         /** How far round the place the map is read, in tiles. */
         const val REACH = 2600f
         private val GREY = arrayOf(26, 50, 58, 74, 84, 104, 134, 176).map { Color(it, it, it) }
+        private val streetLabels by lazy { Language.catalogue("streets-zh-CN") }
+
+        // Translate a whole name once. The address and every zoom level use the same Street.
+        internal fun streetLabel(name: String): String =
+            if (Language.chinese) streetLabels[name] ?: name else name
 
         private fun distance(x: Float, y: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
             val dx = bx - ax; val dy = by - ay
@@ -108,7 +113,7 @@ class GameMap private constructor(private val shapes: List<Shape>, private val s
                 val p = point.findAll(s).map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.toList()
                 val name = s.substringAfter("name=\"", "").substringBefore('"')
                 if (name.isEmpty() || p.none { abs(it.first - x) < REACH && abs(it.second - y) < REACH }) null
-                else Street(name.replace("&apos;", "'").replace("&amp;", "&"), FloatArray(p.size) { p[it].first }, FloatArray(p.size) { p[it].second })
+                else Street(streetLabel(name.replace("&apos;", "'").replace("&amp;", "&")), FloatArray(p.size) { p[it].first }, FloatArray(p.size) { p[it].second })
             }
             val names = Words.read(game, "MapLabel")
             val labels = Regex("addUntranslatedText\\(\"([^\"]*)\", \"text-([a-z-]+)\", (-?\\d+), (-?\\d+)").findAll(text("worldmap-annotations.lua")).map { m ->
