@@ -106,12 +106,15 @@ fun main(args: Array<String>) {
     menu.entry = null; menu.typed("Night"); settle()
     check("it is in the file the game reads, and in the list", "[Night]" in read("home/Zomboid/Lua/pzopt-presets.ini")!! && menu.presets.any { it.label == "Night" && it.current })
     menu.export(); settle()
-    check("export: the clipboard and the file", "chunkGridWidth=9" in copied && read("home/Zomboid/pzopt/settings-export.ini") == copied)
+    // Older installed menus use 9 chunks. Newer ones use 11 to allow full vehicle speed.
+    val lowEndGrid = read(options)!!.lineSequence().single { it.startsWith("chunkGridWidth=") }
+    check("export: the clipboard and the file", lowEndGrid in setOf("chunkGridWidth=9", "chunkGridWidth=11") &&
+        lowEndGrid in copied.lineSequence() && read("home/Zomboid/pzopt/settings-export.ini") == copied)
     menu.pick(preset("Recommended")); settle()
     if (menu.ask != null) { menu.ask = null; menu.answer(true); settle() }
     check("Recommended: back to the defaults", read(options)!!.let { "chunkGridWidth" !in it && "devOwn=7" in it })
     menu.import(copied); settle()
-    check("import: as it was", "chunkGridWidth=9" in read(options)!!)
+    check("import: as it was", lowEndGrid in read(options)!!.lineSequence())
 
     // --- each game its own configuration
     val mine = read(options); val mineSets = read("home/Zomboid/Lua/pzopt-presets.ini"); val mineGame = read("home/Zomboid/options.ini")
@@ -126,6 +129,25 @@ fun main(args: Array<String>) {
     m.testGames = emptyList()
     m.use(null); page("vis")
     check("back in the main game: its settings, its presets", menu.presetName != "Stock game" && menu.presets.none { it.label == "Only here" })
+
+    // A separate worker, reading the same menu in Chinese. Search must still return the original setting.
+    Language.select("zh-CN")
+    val cn = model(dry = true)
+    try {
+        cn.menu.open("vis"); settle(cn)
+        val translated = cn.menu.page!!.rows.firstOrNull { it.kind == "setting" && it.key != null && it.label.any { c -> c.code in 0x3400..0x9fff } }
+        check("an installed setting has a Chinese label", translated != null)
+        if (translated != null) {
+            for (term in listOf(translated.label, translated.key!!)) {
+                cn.menu.open("search", term); settle(cn)
+                check("lookup by $term keeps the original key", cn.menu.page!!.rows.any { it.key == translated.key })
+            }
+        }
+        check("looking it up leaves the settings alone", read(options) == mine)
+    } finally {
+        cn.menu.close()
+        Language.select("en")
+    }
 
     // --- what must not happen
     val before = read(options)
@@ -147,6 +169,9 @@ fun main(args: Array<String>) {
 
     // --- the process
     fun hosts() = ProcessHandle.current().descendants().filter { it.isAlive }.count()
+    // close() queues the shutdown on each menu worker.
+    val until = System.currentTimeMillis() + 5000
+    while ((dry.menu.busy || cn.menu.busy) && System.currentTimeMillis() < until) Thread.sleep(10)
     check("one process reads the menu", hosts() == 1L)
     menu.tick(false); Thread.sleep(3200); menu.tick(false); Thread.sleep(1500)
     check("it ends when the page is left", hosts() == 0L)

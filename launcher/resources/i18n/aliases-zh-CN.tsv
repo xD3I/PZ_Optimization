@@ -1,0 +1,57 @@
+3D sound	三维音效 立体声 空间音频 立体音效 3D音效
+Bloody footprints and tyre tracks	血脚印 带血脚印 血足迹 血鞋印 血车辙 血轮胎印 带血轮胎 带血车辙 血迹拖痕 拖尸血迹 踩血
+Bloody tracks: length of a trail (%)	血印长度 血脚印长度 血车辙长度 血脚印距离 血迹长度 带血距离 血迹拖行距离
+Bright places keep their colour	雪地偏色 粉色雪 雪地发粉 积雪发紫 雪地颜色 高光保色 亮部保色 亮部色相 过曝偏色 雪地白斑 雪地色差
+Containers: character stats	人物属性 角色属性 人物数值 角色数值 耐力 饥饿 疲劳 口渴
+Corpses bleed for (seconds)	尸体流血时间 尸体出血时长 尸体出血时间 尸体流血持续时间 流血时长 流血秒数 出血时间 尸体滴血时间
+Faster containers (all)	快速容器 容器优化 容器加速
+Foliage sway	植物摇摆 植被摆动 树木摇曳 风吹草动
+Light tables: give back the empty memory (Linux)	光照内存 Linux内存 Linux 内存 光照表 光照优化 内存回收 回收内存 释放内存 节省内存 空闲内存 灯光内存 照明内存
+Liquid blood	动态血液 液体血液 血迹 血效 喷血 溅血 流血 血浆 血泊 鲜血 血液模拟
+Liquid blood: amount (%)	血量 喷血量 溅血量 流血量 滴血量 血液量 出血倍率 出血比例 出血多少 血量倍率
+Liquid blood: dries in (seconds)	血迹消失 血迹干燥
+Liquid blood: how far it flies (%)	喷血距离 血液距离 血液飞溅 喷溅范围 血迹范围 血液射程 溅血距离 血滴距离
+Liquid blood: stays in the world	血迹存档 保存血迹 血迹保存 保留血迹 血迹保留 血迹持久化 血液持久化 液态血液持久化 血迹持久 持久血迹 血液存档 保存血液 血迹不消失 血迹不消退 血迹永久保留 积水存档 保存积水 血迹清洗 清洗血迹
+Liquid blood: washed off by rain (%)	雨水清洗 冲掉血迹
+Liquid rain	液态雨水 液体雨水 真实雨水 下雨 雨滴 雨效 雨水效果 雨水模拟
+Liquid rivers, ponds and pools	动态水体 液态河流 河流水面 河水血迹 水中血迹 湖泊 水池 游泳池 池塘波纹 涉水波浪 河流模拟
+Liquid water on the ground	动态积水 地面水洼 水流 液态水 地表积水 积水模拟
+Liquid water: streams along the streets	街道排水 路面排水 街道水流 排水沟 下水道 路边积水 雨水径流 道路水流 街道雨水
+Per-pixel lighting	像素光照 像素光源
+Real bushes	3D灌木 立体灌木 三维灌木 灌木丛 矮树丛 浆果丛 灌丛 动态灌木 灌木摆动
+Real crops	3D作物 3D农作物 三维作物 立体作物 真实作物 农田 田地 种植 庄稼 玉米地 麦田 菜地 作物模型 农作物摆动
+Real ferns and wild flowers	3D野花 3D蕨类 立体野花 三维野花 蕨类植物 蕨草 野花丛 花草 野生花卉 动态花草
+Real hedges and flowerbeds	3D花坛 3D树篱 立体树篱 三维花坛 绿篱 花圃 花园 园艺植物 园林绿化 修剪灌木 花床
+Real trees	3D树木 3D树 立体树木 三维树木 真实树 立体森林 动态树木 树木模型 树叶 树冠 树枝 砍树摇晃 树木摆动 树木积雪 3D植被 三维植被
+Real wall vines	3D墙藤 3D藤蔓 立体藤蔓 三维藤蔓 墙壁藤蔓 墙面藤蔓 爬墙藤蔓 爬山虎 藤条 常春藤 攀援植物 墙上藤蔓
+Realistic hair	真实毛发 真实发丝 真实发型 真实胡须 真实胡子 发丝渲染 发型渲染 毛发渲染 头发效果 头发开关 胡子 胡须 发色 染发 理发
+Realistic hair: hair from other mods moves	模组头发 第三方头发 第三方发型 模组发型物理 发型模组 动态辫子 模组头发物理 MOD头发 发型兼容 模组胡须 辫子摆动
+Realistic hair: hair moves	头发物理 发丝物理 毛发物理 物理头发 动态头发 动态毛发 动态胡须 胡须物理 胡子物理 头发摆动 头发飘动 飘发 马尾摆动 长发飘动 湿发 湿头发 头发滴水 发梢滴水 风吹头发
+Realistic hair: up to this zoom (%)	头发视距 发丝视距 毛发视距 头发距离 发丝距离 头发显示距离 头发显示范围 头发缩放 发丝缩放 头发缩放上限 远景头发 头发性能 尸群头发
+Reflections: in puddles	水洼反射 积水反射 水面倒影
+Rendered grass	动态草地 立体草叶 草丛 草坪 草叶渲染 草皮 踩踏 压痕 割草
+Rendered grass: blades per square side	草叶密度 草地密度 草量
+Rendered grass: height (%)	草高 草叶高度
+Rendered grass: rolling waves everywhere	风浪 草地波浪
+Rendered grass: trails, how long they stay (seconds)	草地恢复时间 草地踩踏时间 倒伏时间 草叶恢复 草地痕迹时长 踩踏持续时间 压草时间 草地路径时间
+Rendered grass: trodden trails	踩踏路径 草地踩踏 草地倒伏 压草 草丛踩踏 草地压痕 踩草痕迹 草地轨迹 草叶倒伏
+Rendered grass: tufts as blades	高草 草簇
+Rendered grass: wind everywhere	草地风力 风吹草地
+Show the overlay from boot	性能监控 帧率显示 显示帧率 性能面板
+Sun shadows	阳光阴影 日光阴影 太阳光影
+Tracks that stay	雪地脚印 雪地车辙 雪地轮胎印 雪地足迹 雪地痕迹 积雪公路 道路积雪 雪天脚印 雪天车辙 雪地胎印 雪地路面 公路脚印 公路车辙
+Tracks: footprints, how many (%)	脚印密度 脚印数量 脚印频率 脚步间距 足迹密度 脚印间距 爬行拖痕
+Tracks: from cars, how strong (%)	车辙强度 轮胎印深度 车辙深度 轮迹强度 车轮压痕 轮胎痕迹强度
+Tracks: on dirt and mud	泥地痕迹 泥地脚印 泥地车辙 泥泞路面 土路痕迹 泥地强度
+Tracks: on grass	草地痕迹 草地脚印 草地车辙 草坪痕迹 草地强度
+Tracks: on gravel	碎石路痕迹 砾石路 砂石地 碎石脚印 碎石车辙
+Tracks: on sand	沙滩痕迹 沙子脚印 沙地脚印 沙地车辙 沙地强度
+Tracks: on snow	雪地痕迹 雪地强度 雪地脚印强度 雪地车辙强度 积雪压痕 雪地深浅
+Translucent tiles stay per frame in fog	雾天电线杆 雾中电线杆 雾天电线 雾中电线 雾天栏杆 雾中栏杆 雾天逐帧绘制 雾气遮挡 电线穿雾 电杆 电缆 雾天半透明
+UI: right-click menus without the freeze	右键卡顿 右键菜单优化 右键延迟 右键加速 右键卡死 上下文菜单 右键菜单卡顿 菜单冻结 右键菜单加速
+Upscaler	超分辨率 放大 缩放 超采样
+Wet and bloody vehicles	车辆血迹 车身沾血 车身血迹 汽车血迹 车辆淋雨 湿车 车身雨滴 车身滴水 车辆雨水 洗车 挡风玻璃血迹
+Wet and dripping bodies	湿身 身体湿润 淋雨 湿衣服 血液附着 武器滴血 身体滴水
+Wet blood	湿血迹 湿血 湿润血液
+Wounds and corpses bleed	持续流血 持续出血 尸体流血 伤口流血 尸体出血 伤口出血 流血效果 滴血 僵尸流血 血泊 尸体血池 伤口滴血
+Zombies wait less for a path	僵尸寻路 寻路时间 尸群寻路 寻路加速 僵尸找路 僵尸反应 尸群反应 寻路延迟 寻路等待 路径搜索 路径规划 每轮寻路时间 寻路耗时

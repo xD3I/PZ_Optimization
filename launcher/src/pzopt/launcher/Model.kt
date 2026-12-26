@@ -25,15 +25,37 @@ class Release(val tag: String, val published: java.time.LocalDateTime, val revis
               val notes: String, val url: String, val zips: Set<String>) {
     fun fits(game: String?) = game != null && if (zips.isEmpty()) game == revision else game in zips
     val commit: String get() = tag.substringAfterLast('-')
+    val translatedNotes by lazy { Language.release(tag, notes) }
     /** The notes' first sentence, for the table. */
-    val summary: String get() = notes.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.removePrefix("- ")?.let {
-        val dot = Regex("\\.(\\s|$)").find(it)
+    val summary: String get() = (translatedNotes ?: notes).lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.removePrefix("- ")?.let {
+        val dot = Regex("\\.(\\s|$)|。").find(it)
         if (dot != null) it.substring(0, dot.range.first + 1) else it
     } ?: ""
 }
 
 /** A Project Zomboid folder and what its classes say. */
 class GameInstall(val dir: File, val revision: String?, val build: String?, val steam: Boolean)
+
+/** Mode directories are also backup paths. Translate only known display names, never a custom mode or save name. */
+fun saveModeLabel(mode: String): String = when (mode) {
+    "Sandbox" -> if (Language.chinese) tr("Sandbox mode") else mode
+    "Apocalypse", "Survivor", "Builder", "Outbreak", "Rising", "Extinction", "Multiplayer",
+    "Survival", "Beginner", "Tutorial", "LastStand", "You Have One Day", "Winter is Coming",
+    "A Storm is Coming", "The Descending Fog", "A Really CD DA", "Kingsmouth", "Studio",
+    "28 Minutes Later", "Top Of The World", "The Bunker", "Opening Hours", "In The Woods",
+    "Custom Start Location Challenge", "Skyscraper Challenge!" -> tr(mode)
+    else -> mode
+}
+
+private val multiplayerSave = Regex("""(.+)_(\d+)_[0-9a-f]{32}(_crash)?""")
+
+/** Keep folder names intact for all disk operations, even when displaying a server and port. */
+fun saveDisplayName(dir: File): String {
+    if (dir.parentFile?.name != "Multiplayer") return dir.name
+    val match = multiplayerSave.matchEntire(dir.name) ?: return dir.name
+    val (server, port, crash) = match.destructured
+    return "$server:$port" + if (crash.isEmpty()) "" else tr(" (crash copy)")
+}
 
 class LogLine(val time: String, val text: String, val tone: Tone)
 
@@ -90,7 +112,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         worktrees.currentPath?.let { path ->
             val w = worktrees.read(File(path))?.takeIf { it.game != null }
             if (w != null) enter(w)
-            else { log("the worktree in use is gone: ${home(path)}; back to the main game", Tone.BAD); worktrees.currentPath = null }
+            else { log(tr("the worktree in use is gone: {0}; back to the main game", home(path)), Tone.BAD); worktrees.currentPath = null }
         }
         readGame()
         if (os == "linux") Thread({ sandboxProblem = Sandbox.problem(); wake() }, "sandbox-check").apply { isDaemon = true }.start()
@@ -122,18 +144,18 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         val dir = gameDir
         revision = null; build = null; manifest = null; installedCommit = null
         if (dir == null || !isGame(dir)) {
-            log("Project Zomboid was not found in Steam: choose its folder in VERSIONS", Tone.BAD)
+            log(tr("Project Zomboid was not found in Steam: choose its folder in VERSIONS"), Tone.BAD)
             return
         }
         gameVersion(dir).let { revision = it.first; build = it.second }
         // Steam leaves PZ Optimization's files behind when it switches the game to Build 41, which has no use for them
         manifest = if (otherGame) null else readManifest(File(dir, "pzopt-installed.txt"))
         installedCommit = if (otherGame) null else pzoptCommit(dir)
-        log("game: ${home(dir)} · build ${build ?: "?"} · revision ${revision ?: "?"}", Tone.QUIET)
+        log(tr("game: {0} · build {1} · revision {2}", home(dir), build ?: "?", revision ?: "?"), Tone.QUIET)
         val m = manifest
-        if (otherGame) log("PZ Optimization is for Build 42: this is the stock game", Tone.QUIET)
-        else if (m == null) log("PZ Optimization is not installed in this folder", Tone.QUIET)
-        else log("PZ Optimization: ${"%,d".format(m.files.size)} files listed in pzopt-installed.txt (${m.writer})", Tone.QUIET)
+        if (otherGame) log(tr("PZ Optimization is for Build 42: this is the stock game"), Tone.QUIET)
+        else if (m == null) log(tr("PZ Optimization is not installed in this folder"), Tone.QUIET)
+        else log(tr("PZ Optimization: {0} files listed in pzopt-installed.txt ({1})", "%,d".format(m.files.size), tr(m.writer)), Tone.QUIET)
     }
 
     /** Switches the launcher to another game folder (VERSIONS > GAME); a worktree's comes with its mods and saves. */
@@ -185,19 +207,19 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     /** Changes a worktree's sandbox setting (sandbox, network, x11) for its next start. */
     fun setWorktree(w: Worktree, key: String, on: Boolean) {
-        if (linksDry) return log("dry run: would set $key ${if (on) "on" else "off"} for ${w.name}")
+        if (linksDry) return log(tr("dry run: would set {0} {1} for {2}", tr(key), if (on) tr("on") else tr("off"), w.name))
         worktrees.set(w, key, on)
         if (worktree?.dir == w.dir) worktrees.read(w.dir)?.let { worktree = it }
-        if (key == "sandbox" && !on) log("${w.name} starts without a sandbox: its mods and servers can reach your files", Tone.BAD)
+        if (key == "sandbox" && !on) log(tr("{0} starts without a sandbox: its mods and servers can reach your files", w.name), Tone.BAD)
     }
 
     /** Does Steam show [w]'s game the subscribed mods too (true), or does it only have its own copies? */
     fun shareWorkshop(w: Worktree, on: Boolean) {
-        if (linksDry) return log("dry run: would ${if (on) "open" else "close"} the Workshop for ${w.name}")
+        if (linksDry) return log(tr("dry run: would {0} the Workshop for {1}", if (on) tr("open") else tr("close"), w.name))
         worktrees.set(w, "workshop", if (on) "shared" else "isolated")
         if (worktree?.dir == w.dir) worktrees.read(w.dir)?.let { worktree = it }
         worktrees.rescanMods()
-        log(if (on) "${w.name}: with Steam its game has the subscribed mods too, and gets a server's Workshop mods" else "${w.name}: only its own mods")
+        log(if (on) tr("{0}: with Steam its game has the subscribed mods too, and gets a server's Workshop mods", w.name) else tr("{0}: only its own mods", w.name))
     }
 
     // --- the mods of the game in use -----------------------------------------------------------------------------
@@ -213,32 +235,32 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     fun modLists(): List<ModList> = listOf(ModList(modsFile, null)) + saveInfos().filter { it.mode != "Multiplayer" }.map { ModList(File(it.dir, "mods.txt"), it) }
 
-    private fun modsBusy(): String? = worktree?.let { mods.problem(it) } ?: if (worktree == null && mainRunning()) "quit the game first: it writes its own list over this one" else null
+    private fun modsBusy(): String? = worktree?.let { mods.problem(it) } ?: if (worktree == null && mainRunning()) tr("quit the game first: it writes its own list over this one") else null
 
     /** Switches [m] on or off in [list], with what goes with it. */
     fun switchMod(list: ModList, all: List<ModFolder>, m: ModFolder, on: Boolean) {
         modsBusy()?.let { return log(it, Tone.BAD) }
         val c = mods.switch(mods.read(list.file), all, m.id, on)
-        if (linksDry) return log("dry run: would switch ${m.name} ${if (on) "on" else "off"} in ${home(list.file)}")
+        if (linksDry) return log(tr("dry run: would switch {0} {1} in {2}", m.name, if (on) tr("on") else tr("off"), home(list.file)))
         try {
             list.file.parentFile.mkdirs()
             mods.write(list.file, c.ids)
             saveCache = null
             envsAt = 0
-            log("${m.name} is ${if (on) "on" else "off"} for ${list.save?.name ?: "new games"}" + if (c.also.isEmpty()) "" else ", so ${if (c.also.size == 1) "is" else "are"} ${c.also.joinToString(", ")}")
-            if (c.missing.isNotEmpty()) log("${m.name} needs ${c.missing.joinToString(", ")}, which is not here: the game leaves it out", Tone.BAD)
-            if (on) m.incompatible.filter { i -> c.ids.any { it.equals(i, true) } }.takeIf { it.isNotEmpty() }?.let { log("${m.name} says it does not work with ${it.joinToString(", ")}", Tone.BAD) }
+            log(tr("{0} is {1} for {2}", m.name, if (on) tr("on") else tr("off"), list.save?.name ?: tr("new games")) + if (c.also.isEmpty()) "" else tr(", so {0} {1}", if (c.also.size == 1) "is" else "are", c.also.joinToString(", ")))
+            if (c.missing.isNotEmpty()) log(tr("{0} needs {1}, which is not here: the game leaves it out", m.name, c.missing.joinToString(", ")), Tone.BAD)
+            if (on) m.incompatible.filter { i -> c.ids.any { it.equals(i, true) } }.takeIf { it.isNotEmpty() }?.let { log(tr("{0} says it does not work with {1}", m.name, it.joinToString(", ")), Tone.BAD) }
         } catch (t: Throwable) {
-            log("cannot write ${home(list.file)}: ${t.message}", Tone.BAD)
+            log(tr("cannot write {0}: {1}", home(list.file), t.message), Tone.BAD)
         }
     }
 
     /** Copies [picks] and what they need into the worktree in use, and switches them on in [list] (null: leaves them off). */
     fun addMods(picks: List<ModFolder>, library: List<ModFolder>, have: List<ModFolder>, list: ModList?) {
-        val w = worktree ?: return log("the main game's mods come from the Workshop: subscribe there", Tone.BAD)
+        val w = worktree ?: return log(tr("the main game's mods come from the Workshop: subscribe there"), Tone.BAD)
         val (all, missing) = mods.closure(picks, library, have)
-        if (missing.isNotEmpty()) log("not on this PC, needed: ${missing.joinToString(", ")}. Subscribe to it in the Workshop, then add it here", Tone.BAD)
-        if (linksDry) return log("dry run: would copy ${all.size} mods into ${w.name}")
+        if (missing.isNotEmpty()) log(tr("not on this PC, needed: {0}. Subscribe to it in the Workshop, then add it here", missing.joinToString(", ")), Tone.BAD)
+        if (linksDry) return log(tr("dry run: would copy {0} mods into {1}", all.size, w.name))
         mods.add(w, all) { added ->
             if (list != null) {
                 var ids = mods.read(list.file)
@@ -252,13 +274,13 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     fun updateMods(from: List<ModFolder>) {
         val w = worktree ?: return
-        if (linksDry) return log("dry run: would update ${from.size} mods of ${w.name}")
+        if (linksDry) return log(tr("dry run: would update {0} mods of {1}", from.size, w.name))
         mods.add(w, from, "UPDATING") { mods.forgetNewer(w) }
     }
 
     fun removeMod(m: ModFolder) {
         val w = worktree ?: return
-        if (linksDry) return log("dry run: would remove ${m.name} from ${w.name}")
+        if (linksDry) return log(tr("dry run: would remove {0} from {1}", m.name, w.name))
         mods.remove(w, listOf(m)) { envsAt = 0 }
     }
 
@@ -280,17 +302,17 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     /** Every tab and PLAY turn to this worktree (null: the main game), now and the next time the launcher opens. */
     fun use(w: Worktree?) {
-        if (w != null && w.game == null) return log("${w.name} has no game in ${home(w.copyRoot)}", Tone.BAD)
+        if (w != null && w.game == null) return log(tr("{0} has no game in {1}", w.name, home(w.copyRoot)), Tone.BAD)
         enter(w)
         worktrees.currentPath = w?.dir?.path
-        log(if (w == null) "in use: the main game" else "in use: the worktree ${w.name}")
+        log(if (w == null) tr("in use: the main game") else tr("in use: the worktree {0}", w.name))
         readGame()
     }
 
     /** Deletes a worktree with its saves (the page asked first); the one in use gives way to the main game. */
     fun deleteWorktree(w: Worktree) {
-        if (linksDry) return log("dry run: would delete ${home(w.dir)}")
-        if (worktrees.running(w)) return log("quit the game of ${w.name} first", Tone.BAD)
+        if (linksDry) return log(tr("dry run: would delete {0}", home(w.dir)))
+        if (worktrees.running(w)) return log(tr("quit the game of {0} first", w.name), Tone.BAD)
         if (w.dir == worktree?.dir) use(null)
         worktrees.delete(w)
     }
@@ -312,20 +334,20 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     /** The folder picker for where new worktrees go. */
     fun chooseWorktreeRoot() {
-        if (linksDry) return log("would open a folder picker")
-        val picked = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_selectFolderDialog("Folder for game worktrees",
+        if (linksDry) return log(tr("would open a folder picker"))
+        val picked = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_selectFolderDialog(tr("Folder for game worktrees"),
             worktrees.root(mainGame).path) ?: return
         worktrees.setRoot(File(picked))
-        log("new worktrees go to ${home(picked)}")
+        log(tr("new worktrees go to {0}", home(picked)))
     }
 
     /** Adds a game folder (any version) to make a worktree from; the launcher stays on the one in use. */
     fun addGameFolder(): File? {
-        if (linksDry) { log("would open a folder picker"); return null }
-        val picked = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_selectFolderDialog("Project Zomboid folder",
+        if (linksDry) { log(tr("would open a folder picker")); return null }
+        val picked = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_selectFolderDialog(tr("Project Zomboid folder"),
             gameDir?.path ?: System.getProperty("user.home")) ?: return null
         val dir = gameIn(File(picked))
-        if (dir == null) { log("no Project Zomboid in ${home(picked)}", Tone.BAD); return null }
+        if (dir == null) { log(tr("no Project Zomboid in {0}", home(picked)), Tone.BAD); return null }
         chosen += dir
         installs = null
         return dir
@@ -358,7 +380,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             val game = if (w == null) mainGame else w.game
             val z = w?.zomboid ?: mainZomboid
             val (rev, b) = game?.let(::gameVersion) ?: (null to null)
-            EnvInfo(w, w?.name ?: "Main game", game, z, b, rev, game?.takeIf { b?.startsWith("41.") != true }?.let(::pzoptCommit), modIds(File(z, "mods/default.txt")).size,
+            EnvInfo(w, w?.name ?: tr("Main game"), game, z, b, rev, game?.takeIf { b?.startsWith("41.") != true }?.let(::pzoptCommit), modIds(File(z, "mods/default.txt")).size,
                 saves(z).size, File(z, "console.txt").lastModified())
         }
         return envs
@@ -411,11 +433,11 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     /** CHOOSE FOLDER: the OS's folder picker (tinyfd); the folder joins the list and is used. */
     fun chooseFolder() {
-        if (linksDry) return log("would open a folder picker")
-        val picked = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_selectFolderDialog("Project Zomboid folder",
+        if (linksDry) return log(tr("would open a folder picker"))
+        val picked = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_selectFolderDialog(tr("Project Zomboid folder"),
             gameDir?.path ?: System.getProperty("user.home")) ?: return
         val dir = gameIn(File(picked))
-        if (dir == null) return log("no Project Zomboid in ${home(picked)}", Tone.BAD)
+        if (dir == null) return log(tr("no Project Zomboid in {0}", home(picked)), Tone.BAD)
         chosen += dir
         installs = null
         selectGame(dir)
@@ -434,10 +456,10 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     val installedRelease: Release? get() = installedCommit?.let { c -> releases.firstOrNull { it.commit.startsWith(c) || c.startsWith(it.commit) } }
 
     private fun installerProblem(): String? = when {
-        gameDir == null -> "no game folder"
-        installer.job != null -> "wait: ${installer.job}"
-        worktrees.job != null -> "wait: ${worktrees.job!!.verb.lowercase()} ${worktrees.job!!.name}"
-        inUseRunning() -> "quit the game first: its files cannot change while it runs"
+        gameDir == null -> tr("no game folder")
+        installer.job != null -> tr("wait: {0}", installer.job)
+        worktrees.job != null -> tr("wait: {0} {1}", worktrees.job!!.action, worktrees.job!!.name)
+        inUseRunning() -> tr("quit the game first: its files cannot change while it runs")
         else -> null
     }
 
@@ -445,18 +467,18 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     fun installRelease(r: Release) {
         installerProblem()?.let { return log(it, Tone.BAD) }
         if (!r.fits(revision))
-            return log("${r.commit} is for game revision ${r.zips.ifEmpty { setOf(r.revision ?: "?") }.joinToString(", ")}, this game is ${revision ?: "?"}: not installed", Tone.BAD)
+            return log(tr("{0} is for game revision {1}, this game is {2}: not installed", r.commit, r.zips.ifEmpty { setOf(r.revision ?: "?") }.joinToString(", "), revision ?: "?"), Tone.BAD)
         val dir = gameDir!!
-        if (linksDry) return log("dry run: would install ${r.tag} into ${home(dir)}")
+        if (linksDry) return log(tr("dry run: would install {0} into {1}", r.tag, home(dir)))
         menu.close()
         installer.install(dir, r.tag, r.commit) { stale = true }
     }
 
     fun uninstall() {
-        if (manifest == null) return log("PZ Optimization is not in this game", Tone.BAD)
+        if (manifest == null) return log(tr("PZ Optimization is not in this game"), Tone.BAD)
         installerProblem()?.let { return log(it, Tone.BAD) }
         val dir = gameDir!!
-        if (linksDry) return log("dry run: would remove PZ Optimization from ${home(dir)}")
+        if (linksDry) return log(tr("dry run: would remove PZ Optimization from {0}", home(dir)))
         menu.close()
         installer.uninstall(dir) { stale = true }
     }
@@ -490,7 +512,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             ?: File(dir, "SVNRevision.txt").takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
         rev to classBytes(dir, "zombie/core/Core.class")?.let(::buildFromCore)
     } catch (t: Throwable) {
-        log("cannot read the game in ${home(dir)}: ${t.message}", Tone.BAD)
+        log(tr("cannot read the game in {0}: {1}", home(dir), t.message), Tone.BAD)
         null to null
     }
 
@@ -558,11 +580,11 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
                 latestState = "no release found"
             } else {
                 latestState = "ok"
-                log("GitHub: ${releases.size} releases, the latest ${latest!!.tag}", Tone.QUIET)
+                log(tr("GitHub: {0} releases, the latest {1}", releases.size, latest!!.tag), Tone.QUIET)
             }
         } catch (t: Throwable) {
             latestState = "offline"
-            log("release check failed: ${t.javaClass.simpleName}", Tone.BAD)
+            log(tr("release check failed: {0}", t.javaClass.simpleName), Tone.BAD)
         }
         wake()
     }
@@ -576,15 +598,15 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     /** The game's own PZ OPTIMIZATION screen, for MOD CONFIGURATION. */
     val menu = Menu(this, wake)
 
-    fun optionsProblem(): String? = if (inUseRunning()) "quit the game first: it would write its own settings over these" else null
+    fun optionsProblem(): String? = if (inUseRunning()) tr("quit the game first: it would write its own settings over these") else null
 
     /** Saves what that screen changed (any thread); false = nothing was written. */
     fun saveSettings(zomboid: File, set: Map<String, String>, game: Map<String, String>, presets: String?, export: String?): Boolean {
         if (linksDry) {
-            log("dry run: would save " + (set.map { "${it.key}=${it.value}" } + game.map { "the game's ${it.key}=${it.value}" } + listOfNotNull(presets?.let { "the presets" }, export?.let { "the export" })).joinToString(", "))
+            log(tr("dry run: would save ") + (set.map { "${it.key}=${it.value}" } + game.map { tr("the game's {0}={1}", it.key, it.value) } + listOfNotNull(presets?.let { tr("the presets") }, export?.let { tr("the export") })).joinToString(", "))
             return true
         }
-        return runCatching { Settings.save(zomboid, set, game, presets, export) }.onFailure { log("cannot write the settings: ${it.message}", Tone.BAD) }.isSuccess
+        return runCatching { Settings.save(zomboid, set, game, presets, export) }.onFailure { log(tr("cannot write the settings: {0}", it.message), Tone.BAD) }.isSuccess
     }
 
     // --- links and issue reports ---------------------------------------------------------------------------
@@ -594,7 +616,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     var display = ""
 
     /** The bug form's System field: hardware and software only (no user name, no paths). */
-    fun systemInfo(): String {
+    fun systemInfo(localized: Boolean = false): String {
         val cpu = when (os) {
             "linux" -> runCatching {
                 File("/proc/cpuinfo").useLines { l -> l.firstOrNull { it.startsWith("model name") }?.substringAfter(':')?.trim() }
@@ -606,7 +628,9 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             val b = (java.lang.management.ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean).totalMemorySize
             "%.0f GB".format(b / 1e9)
         }.getOrDefault("?")
-        return "CPU: $cpu (${Runtime.getRuntime().availableProcessors()} threads)\nGPU / driver: $gpu\nRAM: $ram\n" +
+        val count = Runtime.getRuntime().availableProcessors()
+        val threads = if (localized) tr("{0} threads", count) else "$count threads"
+        return "CPU: $cpu ($threads)\nGPU / driver: $gpu\nRAM: $ram\n" +
             "OS: ${System.getProperty("os.name")} ${System.getProperty("os.version")} ${System.getProperty("os.arch")}\n" +
             "Resolution / refresh: $display\n(filled in by the launcher)"
     }
@@ -615,7 +639,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     var linksDry = false
 
     fun openUrl(url: String) {
-        if (linksDry) { println("link: $url"); return log("would open ${url.take(90)}") }
+        if (linksDry) { println(tr("link: {0}", url)); return log(tr("would open {0}", url.take(90))) }
         val cmd = when (os) {
             "windows" -> listOf("rundll32", "url.dll,FileProtocolHandler", url)
             "macos" -> listOf("open", url)
@@ -623,9 +647,9 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         }
         try {
             ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
-            log("opened ${url.substringBefore('?')}")
+            log(tr("opened {0}", url.substringBefore('?')))
         } catch (t: Throwable) {
-            log("cannot open a browser: ${t.message}", Tone.BAD)
+            log(tr("cannot open a browser: {0}", t.message), Tone.BAD)
         }
     }
 
@@ -694,7 +718,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             java.time.LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")) + ".zip")
         zipFolder(save, out, "report") {
             lastZip = it
-            log("save copied to ${home(it)} (${mb(it.length())})", Tone.GOOD)
+            log(tr("save copied to {0} ({1})", home(it), mb(it.length())), Tone.GOOD)
             reveal(it)
         }
     }
@@ -710,10 +734,10 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
      * out: hostile code in the game could have pointed one at the player's private files, and these zips are posted in public.
      */
     private fun zipFolder(save: File, out: File, purpose: String, done: (File) -> Unit) {
-        if (zipping != null) return log("another copy is running: wait for it", Tone.BAD)
-        if (linksDry) return log("dry run: would zip ${home(save)} to ${home(out)}")
+        if (zipping != null) return log(tr("another copy is running: wait for it"), Tone.BAD)
+        if (linksDry) return log(tr("dry run: would zip {0} to {1}", home(save), home(out)))
         val w = worktree
-        if (w != null && worktrees.running(w)) return log("quit the game of ${w.name} first", Tone.BAD)
+        if (w != null && worktrees.running(w)) return log(tr("quit the game of {0} first", w.name), Tone.BAD)
         zipping = save
         zipPurpose = purpose
         zipDone = 0
@@ -721,15 +745,15 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         Thread({
             val part = File(out.path + ".part")
             try {
-                check(w == null || Sandbox.inside(save, w.zomboid)) { "it is a link out of the worktree" }
+                check(w == null || Sandbox.inside(save, w.zomboid)) { tr("it is a link out of the worktree") }
                 out.parentFile.mkdirs()
                 val links = zipTree(save, part) { zipDone += it; wake() }
-                if (links > 0) log("left $links link${if (links == 1) "" else "s"} out of the zip of ${save.name}")
-                check(part.renameTo(out)) { "cannot rename ${part.name}" }
+                if (links > 0) log(tr("left {0} link{1} out of the zip of {2}", links, if (links == 1) "" else "s", save.name))
+                check(part.renameTo(out)) { tr("cannot rename {0}", part.name) }
                 done(out)
             } catch (t: Throwable) {
                 part.delete()
-                log("cannot zip ${save.name}: ${t.message}", Tone.BAD)
+                log(tr("cannot zip {0}: {1}", save.name, t.message), Tone.BAD)
             } finally {
                 zipping = null
                 wake()
@@ -739,7 +763,9 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     // --- SAVES: the player's saves and their backups ------------------------------------------------------------
 
-    class SaveInfo(val dir: File, val mode: String, val name: String, val lastPlayed: Long, val thumb: File?, val mods: Int)
+    class SaveInfo(val dir: File, val mode: String, val name: String, val lastPlayed: Long, val thumb: File?, val mods: Int) {
+        val modeLabel: String get() = saveModeLabel(mode)
+    }
     class Backup(val file: File, val time: java.time.LocalDateTime, val size: Long)
 
     /** Where backups go unless the player chose a folder: Zomboid/pzopt/backups; a worktree's beside its Zomboid, out of its game's reach. */
@@ -760,9 +786,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         saveCacheAt = now
         return saves().map { d ->
             val mode = d.parentFile.name
-            val name = if (mode == "Multiplayer") Regex("^(.+)_(\\d+)_[0-9a-f]{32}(_crash)?$").find(d.name)
-                ?.let { "${it.groupValues[1]}:${it.groupValues[2]}${if (it.groupValues[3].isNotEmpty()) " (crash copy)" else ""}" } ?: d.name
-                else d.name
+            val name = saveDisplayName(d)
             val nMods = runCatching { File(d, "mods.txt").takeIf(Sandbox::plainFile)!!.readLines().count { Regex("^\\s*mod\\s*=").containsMatchIn(it) } }.getOrDefault(0)
             // the newest file inside: the folder's own time changes only when entries come and go
             val last = maxOf(d.lastModified(), File(d, "map_t.bin").lastModified(), File(d, "players.db").lastModified())
@@ -783,10 +807,10 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     /** Zips the save into its backup folder, then keeps the newest [keepBackups]; [then] runs on the worker when that is done. */
     fun backUp(s: SaveInfo, then: () -> Unit = {}) {
         zipFolder(s.dir, newBackup(s), "backup") {
-            log("backed up ${s.name} (${mb(it.length())})", Tone.GOOD)
+            log(tr("backed up {0} ({1})", s.name, mb(it.length())), Tone.GOOD)
             val old = backups(s).drop(keepBackups)
             old.forEach { b -> b.file.delete() }
-            if (old.isNotEmpty()) log("backed up ${s.name}, ${old.size} older backup${if (old.size == 1) "" else "s"} removed (keeping $keepBackups)", Tone.GOOD)
+            if (old.isNotEmpty()) log(tr("backed up {0}, {1} older backup{2} removed (keeping {3})", s.name, old.size, if (old.size == 1) "" else "s", keepBackups), Tone.GOOD)
             then()
         }
     }
@@ -797,7 +821,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     fun lostSaves(): List<SaveInfo> {
         val there = saveInfos().mapTo(HashSet()) { "${it.mode}/${it.dir.name}" }
         return (backupRoot.listFiles() ?: emptyArray()).filter { it.isDirectory }.flatMap { m -> (m.listFiles() ?: emptyArray()).filter { it.isDirectory && "${m.name}/${it.name}" !in there } }
-            .map { SaveInfo(File(zomboidDir, "Saves/${it.parentFile.name}/${it.name}"), it.parentFile.name, it.name, 0L, null, 0) }
+            .map { SaveInfo(File(zomboidDir, "Saves/${it.parentFile.name}/${it.name}"), it.parentFile.name, saveDisplayName(it), 0L, null, 0) }
             .filter { backups(it).isNotEmpty() }
     }
 
@@ -807,9 +831,9 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
      */
     fun restore(s: SaveInfo, b: Backup) {
         val running = if (worktree == null) mainRunning() else inUseRunning()
-        if (running) return log("quit the game first: it may have ${s.name} open", Tone.BAD)
-        if (linksDry) return log("dry run: would put the backup ${b.file.name} in the place of ${s.name}")
-        if (zipping != null) return log("another copy is running: wait for it", Tone.BAD)
+        if (running) return log(tr("quit the game first: it may have {0} open", s.name), Tone.BAD)
+        if (linksDry) return log(tr("dry run: would put the backup {0} in the place of {1}", b.file.name, s.name))
+        if (zipping != null) return log(tr("another copy is running: wait for it"), Tone.BAD)
         if (!s.dir.exists()) Thread({ unpack(s, b) }, "restore").start()
         else zipFolder(s.dir, newBackup(s), "backup") { unpack(s, b) }
     }
@@ -821,16 +845,17 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         zipping = s.dir; zipPurpose = "restore"; zipDone = 0; zipTotal = 1
         try {
             saves.mkdirs()
-            check(Sandbox.inside(saves, zomboidDir) && (!s.dir.exists() || Sandbox.inside(s.dir, zomboidDir))) { "${home(s.dir)} is a link out of its folder" }
+            check(Sandbox.inside(saves, zomboidDir) && (!s.dir.exists() || Sandbox.inside(s.dir, zomboidDir))) { tr("{0} is a link out of its folder", home(s.dir)) }
             for (d in listOf(part, old)) if (java.nio.file.Files.exists(d.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) worktrees.removeTree(d.toPath(), null)
             unzipTree(b.file, "${s.mode}/${s.dir.name}/", part) { done, all -> zipDone = done; zipTotal = all; wake() }
-            if (s.dir.exists()) check(s.dir.renameTo(old)) { "cannot move the save aside" }
-            if (!part.renameTo(s.dir)) { old.renameTo(s.dir); error("cannot move the backup in; the save is as it was") }
+            if (s.dir.exists()) check(s.dir.renameTo(old)) { tr("cannot move the save aside") }
+            if (!part.renameTo(s.dir)) { old.renameTo(s.dir); error(tr("cannot move the backup in; the save is as it was")) }
             if (old.exists()) worktrees.removeTree(old.toPath(), null)
-            log("${s.name} is back as it was on ${b.time.format(DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))}", Tone.GOOD)
+            val format = DateTimeFormatter.ofPattern(if (Language.chinese) "M月d日 HH:mm" else "d MMM, HH:mm", java.util.Locale.ENGLISH)
+            log(tr("{0} is back as it was on {1}", s.name, b.time.format(format)), Tone.GOOD)
         } catch (t: Throwable) {
             runCatching { if (part.exists()) worktrees.removeTree(part.toPath(), null) }
-            log("cannot restore ${s.name}: ${t.message}", Tone.BAD)
+            log(tr("cannot restore {0}: {1}", s.name, t.message), Tone.BAD)
         } finally {
             zipping = null
             saveCache = null
@@ -840,9 +865,9 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     }
 
     fun deleteBackup(b: Backup) {
-        if (linksDry) return log("dry run: would delete ${home(b.file)}")
-        if (b.file.delete()) log("deleted the backup of ${b.time.format(DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))}")
-        else log("cannot delete ${home(b.file)}", Tone.BAD)
+        if (linksDry) return log(tr("dry run: would delete {0}", home(b.file)))
+        if (b.file.delete()) log(tr("deleted the backup of {0}", b.time.format(DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.ENGLISH))))
+        else log(tr("cannot delete {0}", home(b.file)), Tone.BAD)
     }
 
     /** All backups: count and bytes (for the head line). */
@@ -852,10 +877,10 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     }
 
     fun chooseBackupFolder() {
-        if (linksDry) return log("would open a folder picker")
-        val picked = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_selectFolderDialog("Folder for save backups", backupRoot.path) ?: return
+        if (linksDry) return log(tr("would open a folder picker"))
+        val picked = org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_selectFolderDialog(tr("Folder for save backups"), backupRoot.path) ?: return
         worktrees.keep("backups", picked)
-        log("save backups go to ${home(backupRoot)}")
+        log(tr("save backups go to {0}", home(backupRoot)))
     }
 
     private var runningAt = 0L
@@ -893,32 +918,32 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     private fun leadsOut(f: File): Boolean {
         val z = worktree?.zomboid ?: return false
         if (!f.path.startsWith(z.path + File.separator) || Sandbox.inside(f, z)) return false
-        log("${home(f)} is a link out of the worktree: not opened", Tone.BAD)
+        log(tr("{0} is a link out of the worktree: not opened", home(f)), Tone.BAD)
         return true
     }
 
     /** Opens [f] with its default app (a text editor for the .ini / .txt files). */
     fun openFile(f: File) {
-        if (!f.exists()) return log("not there yet: ${home(f)}", Tone.BAD)
+        if (!f.exists()) return log(tr("not there yet: {0}", home(f)), Tone.BAD)
         if (leadsOut(f)) return
-        if (linksDry) return log("would open ${home(f)}")
+        if (linksDry) return log(tr("would open {0}", home(f)))
         run(when (os) {
             "windows" -> listOf("cmd", "/c", "start", "", f.path)
             "macos" -> listOf("open", f.path)
             else -> listOf("xdg-open", f.path)
-        }, "opened ${home(f)}")
+        }, tr("opened {0}", home(f)))
     }
 
     /** Shows [f] in the file manager (selected where the OS can). */
     fun reveal(f: File) {
         val target = if (f.exists()) f else f.parentFile
         if (leadsOut(target)) return
-        if (linksDry) return log("would show ${home(target)}")
+        if (linksDry) return log(tr("would show {0}", home(target)))
         run(when (os) {
             "windows" -> listOf("explorer", "/select,", target.path)
             "macos" -> listOf("open", "-R", target.path)
             else -> listOf("xdg-open", (if (target.isDirectory) target else target.parentFile).path)
-        }, "showed ${home(target)}")
+        }, tr("showed {0}", home(target)))
     }
 
     private fun run(cmd: List<String>, done: String) {
@@ -926,7 +951,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             ProcessBuilder(cmd).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
             log(done)
         } catch (t: Throwable) {
-            log("cannot start ${cmd[0]}: ${t.message}", Tone.BAD)
+            log(tr("cannot start {0}: {1}", cmd[0], t.message), Tone.BAD)
         }
     }
 
@@ -939,21 +964,28 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
      * The report text for GitHub (a blank issue or the form's boxes) and Discord: Markdown both render, short enough for one
      * Discord message (2,000 characters). Hardware and versions only: no paths, no user name.
      */
-    fun reportTemplate(onlyMod: Boolean, singlePlayer: Boolean): String {
+    fun reportTemplate(onlyMod: Boolean, singlePlayer: Boolean, preview: Boolean = false): String {
+        // Translate the preview only. Keep the clipboard and GitHub form in the maintainers' language.
+        val localized = preview && Language.chinese
+        fun field(source: String, vararg args: Any?) = Language.format(source, args, localized)
+        fun outcome(checked: Boolean) = if (checked) field("yes, still happens") else field("not tested")
         val mods = modList()
-        val installed = manifest?.let { m -> m.header["release"] ?: m.header["tag"] ?: "installed for ${m.header["revision"] ?: "?"}" }
-            ?: "not installed"
+        val installed = manifest?.let { m -> m.header["release"] ?: m.header["tag"] ?: field("installed for {0}", m.header["revision"] ?: "?") }
+            ?: field("not installed")
+        val enabled = if (mods.isEmpty()) field("none") else mods.take(12).joinToString(", ") +
+            if (mods.size > 12) field(" +{0} more", mods.size - 12) else ""
+        val system = systemInfo(localized).lines().filter { ':' in it }.joinToString(" · ") { it.substringAfter(':').trim() }
         return listOf(
-            "**What happens:** ",
-            "**What I expected:** ",
-            "**Steps:** 1. ",
+            field("**What happens:** "),
+            field("**What I expected:** "),
+            field("**Steps:** 1. "),
             "",
-            "**Only PZ Optimization enabled:** ${if (onlyMod) "yes, still happens" else "not tested"}",
-            "**Single player:** ${if (singlePlayer) "yes, still happens" else "not tested"}",
-            "**Game:** ${build ?: "?"} (revision ${revision ?: "?"}) · **PZ Optimization:** $installed",
-            "**Mods:** " + if (mods.isEmpty()) "none" else mods.take(12).joinToString(", ") + if (mods.size > 12) " +${mods.size - 12} more" else "",
-            "**System:** " + systemInfo().lines().filter { ':' in it }.joinToString(" · ") { it.substringAfter(':').trim() },
-            "**Attached:** options.ini, default.txt, console.txt, save zip",
+            field("**Only PZ Optimization enabled:** {0}", outcome(onlyMod)),
+            field("**Single player:** {0}", outcome(singlePlayer)),
+            field("**Game:** {0} (revision {1}) · **PZ Optimization:** {2}", build ?: "?", revision ?: "?", installed),
+            field("**Mods:** {0}", enabled),
+            field("**System:** {0}", system),
+            field("**Attached:** options.ini, default.txt, console.txt, save zip"),
         ).joinToString("\n")
     }
 
@@ -968,13 +1000,13 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
 
     /** PLAY: backs up the save Continue loads when that is wanted and it changed since its last backup, then starts the game in use. */
     fun play() {
-        val dir = gameDir ?: return log("no game folder", Tone.BAD)
+        val dir = gameDir ?: return log(tr("no game folder"), Tone.BAD)
         when {
             starting -> return
-            inUseRunning() -> return log("the game is running already", Tone.BAD)
-            installer.job != null -> return log("wait: ${installer.job}", Tone.BAD)
+            inUseRunning() -> return log(tr("the game is running already"), Tone.BAD)
+            installer.job != null -> return log(tr("wait: {0}", installer.job), Tone.BAD)
         }
-        if (linksDry) return log("dry run: would start ${worktree?.name ?: home(dir)}")
+        if (linksDry) return log(tr("dry run: would start {0}", worktree?.name ?: home(dir)))
         val s = if (backUpFirst) saveInfos().firstOrNull() else null
         if (s == null || (backups(s).firstOrNull()?.file?.lastModified() ?: 0L) >= s.lastPlayed) return start(dir)
         backUp(s) { start(dir) }       // without the backup the game does not start: the log says why
@@ -986,17 +1018,17 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         starting = true
         Thread({
             try {
-                if (s) { openUrl("steam://rungameid/108600"); log("asked Steam to start the game") }
+                if (s) { openUrl("steam://rungameid/108600"); log(tr("asked Steam to start the game")) }
                 else {
                     worktrees.starter(dir, listOf("-nosteam"), File(ownFolder(os), "launch.log").apply { parentFile.mkdirs() }).start()
-                    log("started the main game without Steam")
+                    log(tr("started the main game without Steam"))
                 }
                 val until = System.currentTimeMillis() + 90_000    // Steam may update it or ask something first
                 while (System.currentTimeMillis() < until && !mainRunning()) Thread.sleep(500)
-                if (mainRunning()) { Thread.sleep(3000); if (mainRunning()) onStarted() else log("the game ended at once: see console.txt in HELP", Tone.BAD) }
-                else if (!s) log("the game did not start: see ${home(File(ownFolder(os), "launch.log"))}", Tone.BAD)
+                if (mainRunning()) { Thread.sleep(3000); if (mainRunning()) onStarted() else log(tr("the game ended at once: see console.txt in HELP"), Tone.BAD) }
+                else if (!s) log(tr("the game did not start: see {0}", home(File(ownFolder(os), "launch.log"))), Tone.BAD)
             } catch (t: Throwable) {
-                log("cannot start the game: ${t.message}", Tone.BAD)
+                log(tr("cannot start the game: {0}", t.message), Tone.BAD)
             } finally {
                 starting = false
                 wake()
@@ -1007,7 +1039,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     /** Read-only: hashes every listed file against the manifest. */
     fun verify() {
         val dir = gameDir ?: return
-        val m = manifest ?: return log("nothing to verify: no pzopt-installed.txt", Tone.BAD)
+        val m = manifest ?: return log(tr("nothing to verify: no pzopt-installed.txt"), Tone.BAD)
         if (verifying) return
         verifying = true
         verifyTotal = m.files.size
@@ -1026,8 +1058,8 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
                 verifyDone++
                 if (verifyDone % 64 == 0) wake()
             }
-            if (bad.get() == 0 && missing.get() == 0) log("verified ${"%,d".format(m.files.size)} files: all match", Tone.GOOD)
-            else log("verify: ${bad.get()} changed, ${missing.get()} missing of ${"%,d".format(m.files.size)}", Tone.BAD)
+            if (bad.get() == 0 && missing.get() == 0) log(tr("verified {0} files: all match", "%,d".format(m.files.size)), Tone.GOOD)
+            else log(tr("verify: {0} changed, {1} missing of {2}", bad.get(), missing.get(), "%,d".format(m.files.size)), Tone.BAD)
             verifying = false        // after the result is in the log
             wake()
         }, "verify").apply { isDaemon = true }.start()
@@ -1080,14 +1112,14 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         fun unzipTree(zip: File, prefix: String, to: File, progress: (Long, Long) -> Unit = { _, _ -> }) {
             java.util.zip.ZipFile(zip).use { z ->
                 val list = z.entries().toList().filter { it.name.startsWith(prefix) && !it.isDirectory }
-                check(list.isNotEmpty()) { "${zip.name} does not hold this save" }
+                check(list.isNotEmpty()) { tr("{0} does not hold this save", zip.name) }
                 val all = maxOf(1L, list.sumOf { it.size })
                 val root = to.toPath().toAbsolutePath().normalize()
                 java.nio.file.Files.createDirectories(root)
                 var done = 0L
                 for (e in list) {
                     val out = root.resolve(e.name.removePrefix(prefix)).normalize()
-                    check(out.startsWith(root) && out != root) { "${zip.name} has a file that leads out of the save" }
+                    check(out.startsWith(root) && out != root) { tr("{0} has a file that leads out of the save", zip.name) }
                     java.nio.file.Files.createDirectories(out.parent)
                     z.getInputStream(e).use { java.nio.file.Files.copy(it, out) }
                     if (e.time >= 0) out.toFile().setLastModified(e.time)

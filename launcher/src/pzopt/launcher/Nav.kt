@@ -18,12 +18,12 @@ class Nav(private val ui: Ui, private val model: Model, private val s: Screen) {
     /** The games to choose from. */
     fun games(): List<Item> {
         val here = model.worktree?.dir?.path
-        val out = arrayListOf(Item("games", "GAME"))
+        val out = arrayListOf(Item("games", tr("GAME")))
         for (e in model.envInfos()) {
             val path = e.worktree?.dir?.path
             out += Item("game$path", e.name, on = path == here, end = e.build, dim = e.game == null) { if (path != here) model.use(e.worktree) }
         }
-        out += Item("game+", "New worktree…", dim = true) { s.show(Screen.WORKTREES); s.newWorktree() }
+        out += Item("game+", tr("New worktree…"), dim = true) { s.show(Screen.WORKTREES); s.newWorktree() }
         return out
     }
 

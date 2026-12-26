@@ -173,13 +173,35 @@ local function rowOf(it, i)
     return r
 end
 
+-- Keep the installed screen's grouping, selection and actions. Only supply its search with extra matches.
+-- Some versions gate queries on %w (ASCII only). Use a nonempty marker for those while the host holds the real query.
+local function searchPage(query)
+    local api = PzoptSettings
+    local ascii = H("query", query)
+    self.query = query
+    if not ascii or type(api.search) ~= "function" then return X.pages.search(self) end
+    local native = api.search
+    if ascii == "" and query ~= "" then self.query = "CN" end
+    api.search = function(index, q)
+        if type(index.rows) ~= "table" then return native(index, q) end
+        local hits = ascii ~= "" and native(index, ascii) or nil
+        return H("matches", index.rows, hits)
+    end
+    local ok, page = pcall(X.pages.search, self)
+    api.search, self.query = native, query
+    if not ok then error(page) end
+    if page.count == 0 and page.items[1] and self.query ~= "" then
+        page.items[1].label = 'Nothing matches "' .. query .. '".'
+    end
+    return page
+end
+
 -- a tab's page, "problems/<n>", or "search" with the words: { rows, head }
 function L.page(id, query)
     local p
     self.selected = id
     if id == "search" then
-        self.query = query or ""
-        p = X.pages.search(self)
+        p = searchPage(query or "")
     elseif string.sub(id, 1, 9) == "problems/" then
         p = X.problem(self, tonumber(string.sub(id, 10)))
     elseif X.groups[id] then

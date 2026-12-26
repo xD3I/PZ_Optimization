@@ -16,7 +16,7 @@ import kotlin.system.exitProcess
  * PZ Optimization launcher: a program of its own, one executable for each system with its own Java and LWJGL (GLFW, OpenGL 3.2 core,
  * stb_truetype) inside; it needs no game to run and is not bound to a game's version (app/main.go, pack.sh).
  *
- * Arguments: --game <dir> (the Project Zomboid folder), --offline (no GitHub check),
+ * Arguments: --lang <en|zh-CN> (default: system language), --game <dir> (the Project Zomboid folder), --offline (no GitHub check),
  * --screenshot <png> (render offscreen to a PNG and quit), --size WxH, --scale S, --mouse x,y (screenshot hover),
  * --click x,y (screenshot: click there at frame 100; repeat it for more clicks, 12 frames apart),
  * --type text (screenshot: typed after the clicks), --state <file> (the launcher's own settings, e.g. the worktree in use),
@@ -30,14 +30,14 @@ fun main(argv: Array<String>) {
         val f = File(Model.ownFolder(if (os.contains("win")) "windows" else if (os.contains("mac")) "macos" else "linux"), "crash.log")
         runCatching { f.parentFile.mkdirs(); f.writeText("$os ${System.getProperty("os.arch")}, Java ${System.getProperty("java.version")}\n${t.stackTraceToString()}") }
         if ("--screenshot" !in argv && "--smoke" !in argv) runCatching {
-            org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_messageBox("PZ Optimization", "The launcher cannot start: ${t.message ?: t.javaClass.simpleName}\nDetails: ${f.path}".replace(Regex("[\"'`$]"), " "), "ok", "error", 1)
+            org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_messageBox("PZ Optimization", tr("The launcher cannot start: {0}\nDetails: {1}", t.message ?: t.javaClass.simpleName, f.path).replace(Regex("[\"'`$]"), " "), "ok", "error", 1)
         }
         exitProcess(1)
     }
 }
 
 private fun launcher(argv: Array<String>) {
-    System.setProperty("java.awt.headless", "true")   // Java2D only rasterises the marks; GLFW owns the window
+    System.setProperty("java.awt.headless", "true")   // Java2D rasterises icons and fallback glyphs; GLFW owns the window
     var game: File? = null
     var shot: File? = null
     var w = 1360
@@ -56,6 +56,7 @@ private fun launcher(argv: Array<String>) {
     var i = 0
     while (i < argv.size) {
         when (argv[i]) {
+            "--lang" -> Language.select(argv[++i])
             "--game" -> game = File(argv[++i])
             "--screenshot" -> shot = File(argv[++i])
             "--size" -> argv[++i].split('x').let { w = it[0].toInt(); h = it[1].toInt() }
@@ -70,12 +71,16 @@ private fun launcher(argv: Array<String>) {
             "--drag" -> argv[++i].split(',').let { drag = it[0].toFloat() to it[1].toFloat() }   // the last click is held and moved here
             "--no-games" -> alone = true               // as if no game runs (tests: a scratch game and home folder)
             "--smoke" -> smoke = argv[++i].toDouble()   // hidden window, real loop, quit after N s
-            else -> { System.err.println("unknown arg: ${argv[i]}"); exitProcess(2) }
+            else -> { System.err.println(tr("unknown arg: {0}", argv[i])); exitProcess(2) }
         }
         i++
     }
 
-    check(glfwInit()) { "glfwInit failed" }
+    if (Language.chinese && SystemGlyphs.face == null) {
+        System.err.println("No Simplified Chinese font found, falling back to English.")
+        Language.select("en")
+    }
+    check(glfwInit()) { tr("glfwInit failed") }
     val model = Model(game, offline, state) { glfwPostEmptyEvent() }
     model.worktrees.readOnly = shot != null
     model.testBackups = backups
@@ -94,7 +99,7 @@ private fun launcher(argv: Array<String>) {
     glfwWindowHintString(GLFW_X11_INSTANCE_NAME, "pzopt-launcher")
     glfwWindowHintString(GLFW_WAYLAND_APP_ID, "pzopt-launcher")
     val win = glfwCreateWindow(w, h, "PZ Optimization", NULL, NULL)
-    check(win != NULL) { "glfwCreateWindow failed (OpenGL 3.2 core needed)" }
+    check(win != NULL) { tr("glfwCreateWindow failed (OpenGL 3.2 core needed)") }
     glfwSetWindowSizeLimits(win, 1240, 860, GLFW_DONT_CARE, GLFW_DONT_CARE)
     glfwMakeContextCurrent(win)
     glfwSwapInterval(1)
@@ -210,11 +215,11 @@ private fun launcher(argv: Array<String>) {
             GLFW_KEY_DOWN -> ui.stepY++
         }
         if (action != GLFW_RELEASE && key == GLFW_KEY_V && mods and (GLFW_MOD_CONTROL or GLFW_MOD_SUPER) != 0)
-            glfwGetClipboardString(win)?.lineSequence()?.firstOrNull()?.filter { it.code in 32..126 }?.let { ui.typed.append(it) }
+            glfwGetClipboardString(win)?.lineSequence()?.firstOrNull()?.filter { Language.accepts(it.code) }?.let { ui.typed.append(it) }
         if (action != GLFW_RELEASE && key == GLFW_KEY_TAB && mods and GLFW_MOD_CONTROL != 0)
             ui.tabStep = if (mods and GLFW_MOD_SHIFT != 0) -1 else 1
     }
-    glfwSetCharCallback(win) { _, cp -> if (cp in 32..126) ui.typed.append(cp.toChar()) }
+    glfwSetCharCallback(win) { _, cp -> if (Language.accepts(cp)) ui.typed.append(cp.toChar()) }
     model.quit = { glfwSetWindowShouldClose(win, true); glfwPostEmptyEvent() }
     model.onStarted = { if (model.closeOnStart) glfwSetWindowShouldClose(win, true); glfwPostEmptyEvent() }
     val hand = glfwCreateStandardCursor(GLFW_HAND_CURSOR)

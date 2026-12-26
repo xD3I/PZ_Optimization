@@ -62,7 +62,7 @@ object Settings {
      */
     private fun replace(f: File, zomboid: File, text: String) {
         f.parentFile.mkdirs()
-        check(Sandbox.inside(f.parentFile, zomboid)) { "${Model.home(f.parentFile)} is a link out of its folder" }
+        check(Sandbox.inside(f.parentFile, zomboid)) { tr("{0} is a link out of its folder", Model.home(f.parentFile)) }
         val part = File(f.path + ".part")
         Files.deleteIfExists(part.toPath())
         Files.write(part.toPath(), text.toByteArray(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)

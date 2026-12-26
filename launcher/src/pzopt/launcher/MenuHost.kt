@@ -57,6 +57,7 @@ object MenuHost {
                     else -> lua.call(f[0], f.drop(1).map { it.toDoubleOrNull()?.takeIf { _ -> f[0] in NUMBERED && it === f[1] } ?: it })?.let { out["result"] = it }
                 }
                 lua.taken()
+                if (Language.chinese) MenuText.translate(f[0], out)
             } catch (t: Throwable) {
                 out["error"] = why(t)
             }
@@ -69,7 +70,7 @@ object MenuHost {
     private val NUMBERED = setOf("detail", "act", "pick")
 
     private fun why(t: Throwable): String = generateSequence(t) { it.cause }.last().let {
-        if (it is ClassNotFoundException || it is NoClassDefFoundError) "${it.message} is not in this game folder" else it.message ?: it.javaClass.simpleName
+        if (it is ClassNotFoundException || it is NoClassDefFoundError) tr("{0} is not in this game folder", it.message) else it.message ?: it.javaClass.simpleName
     }
 
     /** The installed build's settings: every key with its default here, and what pins one (pzopt.properties, a -Dpzopt. of the game's launch). */
@@ -121,9 +122,14 @@ object MenuHost {
             val platform = J2SEPlatform()
             env = platform.newEnvironment()          // reads stdlib.lua of the working folder: the game's
             thread = KahluaThread(quiet, platform, env)
+            val search = if (Language.chinese) MenuSearch(platform) else null
             env.rawset("host", JavaFunction { f: LuaCallFrame, n: Int ->
                 fun arg(i: Int) = if (i < n) f.get(i) else null
-                f.push(host(arg(0) as String, arg(1), arg(2)))
+                f.push(when (val op = arg(0) as String) {
+                    "query" -> search?.query(arg(1) as String)
+                    "matches" -> search?.matches(arg(1) as KahluaTable, arg(2) as? KahluaTable)
+                    else -> host(op, arg(1), arg(2))
+                })
                 1
             })
             load(MenuHost::class.java.getResourceAsStream("/menu.lua")!!.use { it.reader().readText() }, "menu.lua")
@@ -131,7 +137,7 @@ object MenuHost {
             val dir = File(game, "media/lua/client/pzopt")
             for (f in FILES) {
                 val file = File(dir, f)
-                if (!file.isFile) if (f in NEEDED) error("$f is not in this game folder") else continue
+                if (!file.isFile) if (f in NEEDED) error(tr("{0} is not in this game folder", f)) else continue
                 load(file.readText() + if (f == SCREEN) api.rawget("TAIL") as String else "", f)
             }
             (call("start", emptyList()) as? String)?.takeIf { it.isNotEmpty() }?.let { error(it) }
@@ -145,7 +151,7 @@ object MenuHost {
             return r.getOrNull(1)
         }
 
-        fun call(fn: String, args: List<Any?>): Any? = plain(run(api.rawget(fn) ?: error("no $fn"), args.toTypedArray(), fn))
+        fun call(fn: String, args: List<Any?>): Any? = plain(run(api.rawget(fn) ?: error(tr("no {0}", fn)), args.toTypedArray(), fn))
 
         /** What the screen wants said, asked or opened since the last request. */
         fun taken() {

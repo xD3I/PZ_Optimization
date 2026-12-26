@@ -65,7 +65,7 @@ class Store(private val root: File, private val os: String) {
         try {
             Files.createLink(dst, blob)
         } catch (_: java.nio.file.FileAlreadyExistsException) {
-            throw IOException("$dst is there already")
+            throw IOException(tr("{0} is there already", dst))
         } catch (_: IOException) {
             return false   // NTFS: 1,024 names a file, ext4: 65,000
         }
@@ -113,7 +113,7 @@ class Store(private val root: File, private val os: String) {
         try {
             val linked = take && runCatching { Files.createLink(part, src) }.isSuccess
             if (!linked) Files.copy(src, part, StandardCopyOption.COPY_ATTRIBUTES)
-            val before = attributes(part) ?: throw IOException("cannot read $src")
+            val before = attributes(part) ?: throw IOException(tr("cannot read {0}", src))
             val hash = hash(part)   // of what the store keeps, so its name is always right
             val key = hash + x
             synchronized(lock(key)) {

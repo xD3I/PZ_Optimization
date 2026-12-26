@@ -49,9 +49,9 @@ object SaveFile {
         fun num(k: String) = (r[k] as? Number)?.toFloat() ?: 0f
         val c = Character(text(r["name"]?.toString() ?: "?"), num("x"), num("y"), num("z"), truth(r["isDead"]), num("worldversion").toInt())
         val data = r["data"] as? ByteArray
-        if (data == null || c.version < OLDEST) { c.unread = "The save is from an older version of the game: only the name and the place can be read."; return c }
+        if (data == null || c.version < OLDEST) { c.unread = tr("The save is from an older version of the game: only the name and the place can be read."); return c }
         try { Reader(data, c.version).into(c) } catch (e: Exception) {
-            return Character(c.name, c.x, c.y, c.z, c.dead, c.version).also { it.unread = "This version of the save cannot be read here: only the name and the place." }
+            return Character(c.name, c.x, c.y, c.z, c.dead, c.version).also { it.unread = tr("This version of the save cannot be read here: only the name and the place.") }
         }
         return c
     }
@@ -60,7 +60,7 @@ object SaveFile {
     private fun text(s: String) = s.filter { it.code >= 32 }.take(80)
 
     private fun bytes(f: File, most: Int): ByteArray {
-        check(Sandbox.plainFile(f) && f.length() <= most) { "not a file to read: ${f.name}" }
+        check(Sandbox.plainFile(f) && f.length() <= most) { tr("not a file to read: {0}", f.name) }
         return f.inputStream().use { it.readNBytes(most) }
     }
 

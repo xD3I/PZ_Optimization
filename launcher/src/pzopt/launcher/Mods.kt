@@ -101,7 +101,7 @@ class Mods(private val wts: Worktrees, private val os: String, private val log: 
             return all.filter { it.id.lowercase() in ids || it.item in ids }
         }
         val words = q.split(' ').filter { it.isNotEmpty() }
-        return all.filter { m -> words.all { it in m.name.lowercase() || it in m.id.lowercase() || it == m.item } }
+        return all.filter { m -> words.all { it in m.name.lowercase() || it in m.originalName.lowercase() || it in m.id.lowercase() || it == m.item } }
     }
 
     private fun line(text: String): List<String> =
@@ -144,9 +144,9 @@ class Mods(private val wts: Worktrees, private val os: String, private val log: 
 
     /** Why the mods of [w] cannot be changed now, or null. */
     fun problem(w: Worktree): String? = when {
-        wts.job != null -> "wait: ${wts.job!!.verb.lowercase()} ${wts.job!!.name}"
-        wts.running(w) -> "quit the game of ${w.name} first"
-        !Sandbox.inside(File(w.zomboid, "mods").apply { if (!exists()) mkdirs() }, w.zomboid) -> "its mods folder is a link out of the worktree"
+        wts.job != null -> tr("wait: {0} {1}", wts.job!!.action, wts.job!!.name)
+        wts.running(w) -> tr("quit the game of {0} first", w.name)
+        !Sandbox.inside(File(w.zomboid, "mods").apply { if (!exists()) mkdirs() }, w.zomboid) -> tr("its mods folder is a link out of the worktree")
         else -> null
     }
 
@@ -157,11 +157,12 @@ class Mods(private val wts: Worktrees, private val os: String, private val log: 
     fun add(w: Worktree, mods: List<ModFolder>, verb: String = "ADDING", done: (List<ModFolder>) -> Unit = {}) {
         problem(w)?.let { return log(it, Tone.BAD) }
         if (mods.isEmpty()) return
-        val j = Job(verb, if (mods.size == 1) mods[0].name else "${mods.size} mods")
-        wts.work(j, "${j.name} not added to ${w.name}") {
+        val j = Job(verb, if (mods.size == 1) mods[0].name else tr("{0} mods", mods.size))
+        wts.work(j, tr("{0} not added to {1}", j.name, w.name)) {
             place(w, mods, j)
             done(mods)
-            log("${w.name}: ${if (verb == "UPDATING") "updated" else "added"} ${mods.take(3).joinToString(", ") { it.name }}${if (mods.size > 3) " and ${mods.size - 3} more" else ""}", Tone.GOOD)
+            val names = mods.take(3).joinToString(", ") { it.name } + if (mods.size > 3) tr(" and {0} more", mods.size - 3) else ""
+            log(tr(if (verb == "UPDATING") "{0}: updated {1}" else "{0}: added {1}", w.name, names), Tone.GOOD)
         }
     }
 
@@ -170,7 +171,7 @@ class Mods(private val wts: Worktrees, private val os: String, private val log: 
         val into = File(w.zomboid, "mods")
         val stage = File(w.dir, STAGE)
         clear(stage)
-        if (!stage.mkdirs()) throw IOException("cannot write to ${Model.home(w.dir)}")
+        if (!stage.mkdirs()) throw IOException(tr("cannot write to {0}", Model.home(w.dir)))
         try {
             j.stage = "reading"
             val have = into.listFiles().orEmpty().filter { it.isDirectory }.mapNotNull { d -> wts.modFolder(d, null, build(w))?.let { it.id.lowercase() to d } }.toMap()
@@ -182,7 +183,7 @@ class Mods(private val wts: Worktrees, private val os: String, private val log: 
             for (m in mods) {
                 val old = have[m.id.lowercase()]
                 val name = old?.name ?: listOf(m.dir.name, "${m.dir.name}-${m.item ?: m.id}").map { it.filter { c -> c.code >= 32 && c !in "/\\:*?\"<>|" } }
-                    .firstOrNull { it.isNotEmpty() && !it.startsWith(".") && taken.add(it.lowercase()) } ?: throw IOException("two folders called ${m.dir.name}")
+                    .firstOrNull { it.isNotEmpty() && !it.startsWith(".") && taken.add(it.lowercase()) } ?: throw IOException(tr("two folders called {0}", m.dir.name))
                 names[name] = old
                 if (m.item != null) origin.setProperty(name, m.item) else origin.remove(name)
                 wts.tree(plan, m.dir.toPath(), File(stage, name).toPath(), "mods",
@@ -191,7 +192,7 @@ class Mods(private val wts: Worktrees, private val os: String, private val log: 
             j.total = plan.files.sumOf { it.size } + plan.files.size
             val clones = mods.all { wts.sameDisk(it.dir, root) } && plan.files.firstOrNull()?.let { wts.probeFile(it.src.toFile(), root) } == true
             val need = plan.files.filter { !(it.share && store!!.has(it.src)) }.sumOf { it.size }
-            if (!clones && need > stage.usableSpace) throw IOException("needs ${Model.mb(need)}, ${Model.mb(stage.usableSpace)} free in ${Model.home(root)}")
+            if (!clones && need > stage.usableSpace) throw IOException(tr("needs {0}, {1} free in {2}", Model.mb(need), Model.mb(stage.usableSpace), Model.home(root)))
             wts.run(plan, j, Runtime.version().feature() < 20 && clones, store) { "Zomboid/mods/" + stage.toPath().relativize(it).toString().replace('\\', '/') }
             j.stage = "finishing"
             val old = File(stage, ".old").apply { mkdirs() }
@@ -216,12 +217,12 @@ class Mods(private val wts: Worktrees, private val os: String, private val log: 
     fun remove(w: Worktree, mods: List<ModFolder>, done: () -> Unit = {}) {
         problem(w)?.let { return log(it, Tone.BAD) }
         val own = mods.filter { it.dir.parentFile == File(w.zomboid, "mods") }
-        if (own.isEmpty()) return log("not a copy of this worktree: ${mods.firstOrNull()?.name}", Tone.BAD)
-        val j = Job("REMOVING", if (own.size == 1) own[0].name else "${own.size} mods")
-        wts.work(j, "${j.name} not removed from ${w.name}") {
+        if (own.isEmpty()) return log(tr("not a copy of this worktree: {0}", mods.firstOrNull()?.name), Tone.BAD)
+        val j = Job("REMOVING", if (own.size == 1) own[0].name else tr("{0} mods", own.size))
+        wts.work(j, tr("{0} not removed from {1}", j.name, w.name)) {
             take(w, own)
             done()
-            log("${w.name}: removed ${own.joinToString(", ") { it.name }}", Tone.GOOD)
+            log(tr("{0}: removed {1}", w.name, own.joinToString(", ") { it.name }), Tone.GOOD)
         }
     }
 
