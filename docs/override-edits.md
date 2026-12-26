@@ -2950,6 +2950,15 @@ cores (118-120 vs 149-195 fps tiered, two runs each), so the threshold stays at 
 (C2 threads at SCHED_IDLE, via `ThreadNice.addRule`) is kept as an option: one 6-core run looked like a big win (215 fps,
 nothing over 100 ms) but its repeat with identical settings measured 152 fps, and on 12 / 16 cores it equalled tiered.
 
+C2 busy after the exclusion (2026-12-26, Dell, 42.23): the directive declines new requests only. In 2 of 6 launches one C2
+thread kept ~0.8 of a core until the game closed, 45-50 s into play (spin 21.5 -> 13.8 fps, drive 27.0 -> 17.9), and with a Leyden
+cache in 6 of 6. `jitMode=auto` now also puts the C2 threads at SCHED_IDLE at that moment (Linux; `c1play` alone keeps the
+old behaviour for an A/B).
+The compile was `IsoWorld.LoadTileDefinitions` (6,318 bytes, runs once a launch): C1 gives up on it ("out of virtual registers in
+LIR generator"), and in 4 of 17 Dell launches its loop at bytecode 949 then went to C2, which needs 70-100 s of CPU for it.
+`JitGovernor.onBoot` (called from `GameWindow`, every platform and core count, not with `jitMode=tiered`) excludes that one
+method from C2. Found with `-XX:+PrintCompilation -XX:+PrintCompilation2 -XX:+LogVMOutput -XX:LogFile=`.
+
 ### zombie.iso.WorldStreamer (`threadNice`)
 
 The static block that logs the settings also starts `pzopt.ThreadNice` (off unless `threadNice` has rules): nice

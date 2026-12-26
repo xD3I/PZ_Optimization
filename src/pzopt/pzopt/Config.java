@@ -1666,7 +1666,7 @@ public final class Config {
    public static final boolean LUA_GC_NOOP = bool("luaGcNoop", true); // src/lua/shared/pzopt/pzopt_lua_gc.lua: Lua collectgarbage("collect"/"step") returns at once instead of System.gc() (a ~280 ms Full GC per call)
    public static final boolean GC_HEAP_FIXED = bool("gcHeapFixed", false); // pzopt.GcChoice: -Xms = -Xmx (the heap is never resized)
    public static final boolean GC_PRE_TOUCH = bool("gcPreTouch", false); // pzopt.GcChoice: -XX:+AlwaysPreTouch (heap pages committed at boot)
-   public static final String JIT_MODE = string("jitMode", "auto"); // pzopt.JitGovernor: tiered (stock) | c1play (C2 excluded from world start on) | c2idle (C2 threads at SCHED_IDLE from world start, Linux; no measured gain) | auto (default: c1play on jitC1Cores cores or fewer, stock above)
+   public static final String JIT_MODE = string("jitMode", "auto"); // pzopt.JitGovernor: tiered (stock) | c1play (C2 excluded from world start on) | c2idle (C2 threads at SCHED_IDLE from world start, Linux; no measured gain) | auto (default: c1play on jitC1Cores cores or fewer, there with the C2 threads at SCHED_IDLE for what they had already taken; stock above)
    public static final int JIT_C1_CORES = integer("jitC1Cores", 4);
    public static final boolean LIGHTING_VISION_PARALLEL = bool("lightingVisionParallel", false); // pzopt.VisionBatch (off: on the CPU-bound 4-core Dell the workers got no core and the game thread did the batch itself, no fps change): the vision tests of every dirty chunk level on the FrameBatch workers before LightingJNI.updateChunk
    public static final boolean DEV_VISION_CHECK = bool("devVisionCheck", false); // dev: recompute each precomputed vision value on the game thread and count mismatches (log line)
