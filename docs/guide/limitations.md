@@ -70,7 +70,7 @@ its remaining cost is broad: chunk texture bakes ~20 %, the world update ~23 % (
 update and animation the largest part, and everything in the Louisville horde), the Lua UI
 ~13 %, chunk streaming hand-off. No single hot spot is left worth a class override; what
 moves the needle now is structural. Chunk-streamer latency is done (4 to 5 ms median).
-Dates are not promised. Since then the zombie simulation moved onto the frame workers (Louisville 44 → 222 fps with
+Dates are not promised. Since then the zombie simulation moved onto the frame workers (Louisville 35 → 407 fps with
 every optimization, [benchmarks](benchmarks.md)); what is left in a horde is the update itself on the game thread.
 
 Open plans, each with its measured gate: [`plan-drive-game-thread.md`](../plan-drive-game-thread.md) (late frames while

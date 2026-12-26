@@ -30,26 +30,25 @@ HDR and upscaling. The stock car waits for chunks; its side shows where it passe
 
 ## Latest numbers
 
-The daily re-measure of the newest release against the game as it ships, on the same desktop and routes
+The 2026-12-24 release against the game as it ships, on the same desktop and routes
 ([every scene and machine](docs/guide/benchmarks.md)):
 
-| Desktop, uncapped | Stock | Optimized | Faster | Optimized: GPU / game thread |
+| Desktop, uncapped | Stock | Optimized, the defaults | Every optimization on | Defaults: GPU / game thread |
 |---|---|---|---|---|
-| 120 km/h drive | 107 fps · p99 21.5 ms | **663 fps** · p99 3.3 ms | 6.2x | 97 / 70 % |
-| 120 km/h drive, thunderstorm + heavy fog | 53 fps · p99 58.8 ms | **504 fps** · p99 4.4 ms | 9.5x | 96 / 85 % |
-| Spinning walk through Rosewood, thunderstorm + heavy fog | 31 fps · p99 95.6 ms | **293 fps** · p99 9.0 ms | 9.3x | 82 / 95 % |
-| Horde shootout on the Riverside pier (150 zombies) | 144 fps · p99 15.3 ms | **333 fps** · p99 6.4 ms | 2.3x | 92 / 83 % |
-| Downtown Louisville horde (~2,000 zombies) | 44 fps · p99 55.1 ms | **133 fps** · p99 16.9 ms | 3.0x | 40 / 96 % |
+| 120 km/h drive | 146 fps · p99 16.7 ms | **714 fps** · 3.2 ms (4.9x) | 817 fps · 3.2 ms (5.6x) | 95 / 64 % |
+| 120 km/h drive, thunderstorm + heavy fog | 55 fps · p99 79.2 ms | **494 fps** · 5.4 ms (9.0x) | 543 fps · 5.8 ms (9.9x) | 96 / 86 % |
+| Spinning walk through Rosewood, thunderstorm + heavy fog | 30 fps · p99 110 ms | **251 fps** · 10.3 ms (8.3x) | 264 fps · 10.6 ms (8.7x) | 92 / 92 % |
+| Horde shootout on the Riverside pier (150 zombies) | 156 fps · p99 15.4 ms | **339 fps** · 6.1 ms (2.2x) | 365 fps · 4.8 ms (2.3x) | 91 / 81 % |
+| Downtown Louisville horde (~2,600 zombies) | 35 fps · p99 93.5 ms | **224 fps** · 14.5 ms (6.4x) | 407 fps · 12.1 ms (11.6x) | 58 / 97 % |
 
-<sub><i>Ryzen 7 9800X3D, RTX 4090, 5120x2160, Linux, Build 42.21, max zoom (the shootout at zoom 1), Enhancements off.
-Stock: the game as it ships; its 240 fps cap is never reached. Optimized: release a0cc7a4a (2026-10-15) at its defaults.
-Mean of two runs a side; stock 2026-10-02/04, Louisville stock 2026-10-15 (one run). With the experimental optimizations
-on too, Louisville runs at 222 fps (5.0x, below).</i>
-Runs: <a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=daily-stock4221-1-20261002-204027&var-runs=daily-1015-1-20261016-005020&var-base=daily-stock4221-1-20261002-204027">drive</a> ·
-<a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=dstorm-stock4221-1-20261002-204156&var-runs=dstorm-1015-1-20261016-005141&var-base=dstorm-stock4221-1-20261002-204156">storm drive</a> ·
-<a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=dspin-stock4221-2-20261002-205102&var-runs=dspin-1015-1-20261016-005301&var-base=dspin-stock4221-2-20261002-205102">storm walk</a> ·
-<a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=dhorde-stock4221-5-20261004-174358&var-runs=dhorde-1015-1-20261016-005530&var-base=dhorde-stock4221-5-20261004-174358">shootout</a> ·
-<a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=lourace-stock1-20261015-215851&var-runs=dlou-1015-1-20261016-005408&var-base=lourace-stock1-20261015-215851">Louisville</a></sub>
+<sub><i>Ryzen 7 9800X3D, RTX 4090, 5120x2160, Linux, Build 42.23.0, max zoom (the shootout at zoom 1), Enhancements off,
+release 36d8518f, measured 2026-12-25/26, means of two to four runs a side. "Every optimization on" adds the experimental
+ones and a 60 Hz simulation with smoothed motion.</i>
+Runs: <a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=daily-stock4223-31-20261226-092105&var-runs=daily-1224-31-20261226-094829&var-runs=daily-all1224-31-20261226-101529&var-base=daily-stock4223-31-20261226-092105">drive</a> ·
+<a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=dstorm-stock4223-31-20261226-105059&var-runs=dstorm-1224-31-20261226-105319&var-runs=dstorm-all1224-32-20261226-105716&var-base=dstorm-stock4223-31-20261226-105059">storm drive</a> ·
+<a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=dspin-stock4223-31-20261226-111356&var-runs=dspin-1224-31-20261226-111609&var-runs=dspin-all1224-31-20261226-111758&var-base=dspin-stock4223-31-20261226-111356">storm walk</a> ·
+<a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=horde-stock4223-11-20261225-213120&var-runs=horde-1224-11-20261225-214543&var-runs=horde-all1224-2-20261225-215130&var-base=horde-stock4223-11-20261225-213120">shootout</a> ·
+<a href="https://pzo.diegov.dev/d/pzopt-compare/compare?var-runs=dlou-stock4223-33-20261226-173548&var-runs=dlou-1224-31-20261226-142039&var-runs=dlou-all1224-31-20261226-142245&var-base=dlou-stock4223-33-20261226-173548">Louisville</a></sub>
 
 <a id="install"></a>
 
@@ -158,7 +157,7 @@ Lighting and shadows > Per-pixel lighting.
 
 <p align="center">
 <img src="docs/workshop/images/87-new-louisville-race.avif" width="49%" alt="5x faster Louisville: stock 63 fps against optimized 281 fps on the recorded race">
-<img src="docs/workshop/images/88-new-louisville-devices.png" width="49%" alt="Louisville horde on four devices: desktop 44 to 222 fps, Ayaneo Flip 32 to 82, MacBook Pro 29 to 56, Dell laptop 9 to 19">
+<img src="docs/workshop/images/88-new-louisville-devices.png" width="49%" alt="Louisville horde on four devices, October 2026: desktop 44 to 222 fps, Ayaneo Flip 32 to 82, MacBook Pro 29 to 56, Dell laptop 9 to 19">
 </p>
 
 <sub><i>Downtown Louisville, population maxed (~2,000 zombies), uncapped, Enhancements off. Stock: the game as it ships.
