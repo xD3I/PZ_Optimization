@@ -696,6 +696,8 @@ public final class Config {
    public static final boolean FERRITE_SLOT_KEYS = bool("ferriteSlotKeys", false); // mc-ferrite: an animation variable slot's lower-cased key is one shared String per text instead of a copy per character (AnimationVariableSlot override, pzopt.StringShare)
    public static final boolean DEV_PROFILE_LOG_OFF = bool("devProfileLogOff", false); // dev: harness runs sample the game-thread stack only while the overlay is shown (baseline for the overlay cost)
    public static final boolean DEV_CUTAWAY_LOG = bool("devCutawayLog", false); // dev: roof hide/show decisions per frame in the log
+   public static final boolean DEV_ZOOM_LOSE_LEVELS = bool("devZoomLoseLevels", false); // dev: zoomRetain A/B, a waiting level that was never prepared stays so and is dropped as occluded (missing roofs, before 2026-12-26)
+   public static final boolean DEV_LOST_LEVELS = bool("devLostLevels", false); // dev: on-screen chunk levels that stay clean without a texture, or were baked with square flags that no longer hold, although they have squares to draw (Discord roof report)
    public static final boolean DEV_ZOOM_STALE_FLAGS = bool("devZoomStaleFlags", false); // dev: zoomRetain A/B, a granted level bakes with the square flags of its last preparation (the pre-2026-10-18 behaviour; lateFlagFixes still counted)
    public static final boolean GPU_SECTIONS = bool("gpuSections", false); // measurement only: GPU time per frame section in the log
    public static final boolean DEV_WEATHER_FX_OFF = bool("devWeatherFxOff", false); // measurement only: skip the weather FX pass

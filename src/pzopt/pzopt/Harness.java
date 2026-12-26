@@ -2727,7 +2727,7 @@ public final class Harness {
             StringBuilder z = new StringBuilder("harness: zoom step " + zoomSteps + " retain: returned=" + (ZoomRetain.returned - zoomTraceReturned)
                   + " rebakes=" + (ZoomRetain.rebakes - zoomTraceRebakes) + " creations=" + (ZoomRetain.creations - zoomTraceCreations)
                   + " urgent=" + (ZoomRetain.urgent - zoomTraceUrgent) + " flood frames=" + (ZoomRetain.floodFrames - zoomTraceFlood) + " placeholders=" + (ZoomRetain.placeholders - zoomTracePlaceholders)
-                  + " late prepared (total)=" + ZoomRetain.latePrepared + " late flag fixes (total)=" + ZoomRetain.lateFlagFixes + " urgent flags:");
+                  + " first prepared (total)=" + ZoomRetain.firstPrepared + " late prepared (total)=" + ZoomRetain.latePrepared + " late flag fixes (total)=" + ZoomRetain.lateFlagFixes + " urgent flags:");
             for (int b = 0; b < 16; b++) {
                if (ZoomRetain.urgentFlags[b] != zoomTraceUrgentFlags[b]) z.append(' ').append(1L << b).append('=').append(ZoomRetain.urgentFlags[b] - zoomTraceUrgentFlags[b]);
             }

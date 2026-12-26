@@ -2094,6 +2094,7 @@ public final class FBORenderCell {
          }
       }
 
+      if (pzopt.Config.DEV_LOST_LEVELS) this.pzoptLostScan(playerIndex); // pzopt: devLostLevels
       pzopt.GpuSections.end(pzopt.Sway.section("chunks")); // pzopt: GPU section; foliage sway's alternation splits it
       pzopt.BakeRecord.endFrame(); // pzopt: bakeRecordParallel, the batch joined, units not taken dropped
       pzopt.GtAb.end(pzopt.GtAb.S_BAKE_LOOP, pzoptLoopT); // pzopt
@@ -3518,9 +3519,11 @@ public final class FBORenderCell {
 
             if (renderLevels.getRenderedSquaresCount(level) == 0) {
                if (pzopt.EmptyLevels.ON) c.pzoptEmptyLevels[playerIndex] &= ~pzopt.EmptyLevels.bit(level); // pzopt: emptyLevelSkip, the dirt dropped below may have been its first object: asked again when it shows
+               if (pzopt.Config.DEV_LOST_LEVELS && level == renderLevels.getMinLevel(level) && renderLevels.isDirty(level, zoom)) this.pzoptLostDrop(c, renderLevels, level, playerIndex, zoom); // pzopt: devLostLevels
                if (pzoptZoomRetain) {
                   c.pzoptZoomReturned[playerIndex] &= ~(1L << (renderLevels.getMinLevel(level) + 32)); // pzopt: zoomRetain, nothing pending for a culled level
                   c.pzoptZoomAllowed[playerIndex] &= ~(1L << (renderLevels.getMinLevel(level) + 32));
+                  if (!pzopt.Config.DEV_ZOOM_LOSE_LEVELS) c.pzoptZoomUnprepared[playerIndex] &= ~(1L << (renderLevels.getMinLevel(level) + 32)); // pzopt: its next wait prepares it anew
                }
                if (level == renderLevels.getMaxLevel(level) && !(pzopt.Config.OCCLUSION_RETAIN && pzopt.Overrides.enabled())) { // pzopt: occlusionRetain keeps the texture and its dirt
                   renderLevels.clearDirty(level, zoom);
@@ -8770,6 +8773,15 @@ public final class FBORenderCell {
                // was draining (Discord bug report, 2026-10-09, ismaello). A cutaway / collapse change (2048 / 16384) is
                // prepared at once, as the bakeScheduler's held levels are below: the occlusion grid reads the flags too.
                if (pzoptZoomRetain && pzopt.ZoomRetain.waiting(c, playerIndex, z) && (pzopt.Config.DEV_ZOOM_STALE_FLAGS || !renderLevels.isDirty(z, 2048L | 16384L, zoom))) {
+                  // pzopt: a level without a texture at either scale may never have been prepared: its flags are all 0, renderOneLevel took it
+                  // for occluded, dropped its dirt and its place in the plan, and nothing baked it until something else touched the chunk
+                  // (roofs missing after a zoom-out until the player walked in and out, Discord, 2026-10-09 / 12-26). Prepared once, in
+                  // its first waiting frame, so its count is real; again when the plan lets it bake (the Unprepared bit).
+                  if ((c.pzoptZoomUnprepared[playerIndex] & 1L << (z + 32)) == 0L && !pzopt.Config.DEV_ZOOM_LOSE_LEVELS // pzopt
+                        && renderLevels.getFBOForLevel(z, 0.5F) == null && renderLevels.getFBOForLevel(z, 1.0F) == null) { // pzopt
+                     this.prepareChunkForUpdating(playerIndex, c, z); // pzopt
+                     pzopt.ZoomRetain.firstPrepared++; // pzopt
+                  } // pzopt
                   c.pzoptZoomUnprepared[playerIndex] |= 1L << (z + 32); // pzopt
                   continue; // pzopt
                }
@@ -8794,6 +8806,63 @@ public final class FBORenderCell {
          }
       }
    }
+
+   // pzopt: devLostLevels (Discord roof report, 2026-12-26). The drop: a dirty level whose stored square flags count 0 squares is
+   // taken for occluded and its dirt cleared; how many squares would it draw with flags made now? The scan: on-screen levels
+   // that have been clean for 30 scans although their texture is missing or was baked with other flags than now.
+   private static long pzoptLostDrops, pzoptLostDropsReal; // pzopt: new
+   private static int pzoptLostLines; // pzopt: new
+   private final java.util.HashMap<Long, Integer> pzoptLostSeen = new java.util.HashMap<>(); // pzopt: new
+
+   private int[] pzoptLostCount(IsoChunk c, FBORenderLevels rl, int level, int playerIndex) { // pzopt: new, {fresh visible squares, squares whose stored flag differs, squares without light info}
+      int fresh = 0, differ = 0, noLight = 0; // pzopt: new
+      for (int z = Math.max(c.minLevel, rl.getMinLevel(level)); z <= Math.min(c.maxLevel, rl.getMaxLevel(level)); z++) { // pzopt: new
+         byte[] flags = c.getCutawayDataForLevel(z).squareFlags[playerIndex]; // pzopt: new
+         for (int i = 0; i < 64; i++) { // pzopt: new
+            IsoGridSquare sq = c.getGridSquare(i & 7, i >> 3, z); // pzopt: new
+            if (sq == null || sq.getObjects().isEmpty()) continue; // pzopt: new
+            if (sq.getLightInfo(playerIndex) == null) noLight++; // pzopt: new
+            boolean now = this.shouldRenderSquare(sq); // pzopt: new
+            if (now != ((flags[i] & 1) != 0)) differ++; // pzopt: new
+            if (now && !pzoptIsOccluded(sq.x, sq.y, z)) fresh++; // pzopt: new
+         } // pzopt: new
+      } // pzopt: new
+      return new int[]{fresh, differ, noLight}; // pzopt: new
+   } // pzopt: new
+
+   private void pzoptLostDrop(IsoChunk c, FBORenderLevels rl, int level, int playerIndex, float zoom) { // pzopt: new
+      pzoptLostDrops++; // pzopt: new
+      int[] n = this.pzoptLostCount(c, rl, level, playerIndex); // pzopt: new
+      if (n[1] == 0 && n[2] == 0) return; // pzopt: new, the flags were right: really hidden
+      pzoptLostDropsReal++; // pzopt: new
+      if (pzoptLostLines++ < 600) pzopt.Log.info("lost level DROP f" + IsoWorld.instance.getFrameNo() + " chunk " + c.wx + "," + c.wy + " level " + level + " fresh=" + n[0] + " differ=" + n[1] + " noLight=" + n[2] // pzopt: new
+         + " flood=" + this.pzoptZoomFlood + " returned=" + ((c.pzoptZoomReturned[playerIndex] >>> (level + 32)) & 1L) + " unprepared=" + ((c.pzoptZoomUnprepared[playerIndex] >>> (level + 32)) & 1L) + " occlusionChanged=" + this.perPlayerData[playerIndex].occlusionChanged // pzopt: new
+         + " sched=" + this.pzoptSchedNow + " fbo=" + (rl.getFBOForLevel(level, zoom) != null) + " zoom=" + zoom); // pzopt: new
+   } // pzopt: new
+
+   private void pzoptLostScan(int playerIndex) { // pzopt: new
+      if (IsoWorld.instance.getFrameNo() % 10 != 0) return; // pzopt: new
+      float zoom = Core.getInstance().getZoom(playerIndex); // pzopt: new
+      ArrayList<IsoChunk> chunks = this.perPlayerData[playerIndex].onScreenChunks; // pzopt: new
+      java.util.HashSet<Long> now = new java.util.HashSet<>(); // pzopt: new
+      for (int i = 0; i < chunks.size(); i++) { // pzopt: new
+         IsoChunk c = chunks.get(i); // pzopt: new
+         FBORenderLevels rl = c.getRenderLevels(playerIndex); // pzopt: new
+         for (int z = c.minLevel; z <= c.maxLevel; z++) { // pzopt: new
+            if (z != rl.getMinLevel(z) || !rl.isOnScreen(z)) continue; // pzopt: new
+            boolean noTex = rl.getFBOForLevel(z, zoom) == null, dirty = rl.isDirty(z, zoom); // pzopt: new
+            int[] n = this.pzoptLostCount(c, rl, z, playerIndex); // pzopt: new
+            if (n[1] == 0 && !(noTex && !dirty && n[0] + n[2] > 0)) continue; // pzopt: new
+            long key = ((long)c.wx << 40) ^ ((long)c.wy << 16) ^ (z + 32); // pzopt: new
+            now.add(key); // pzopt: new
+            int seen = this.pzoptLostSeen.merge(key, 1, Integer::sum); // pzopt: new
+            if (seen == 30 && pzoptLostLines++ < 600) pzopt.Log.info("lost level STAYS f" + IsoWorld.instance.getFrameNo() + " chunk " + c.wx + "," + c.wy + " level " + z + " fresh=" + n[0] + " differ=" + n[1] + " noLight=" + n[2] // pzopt: new
+               + " noTex=" + noTex + " dirty=" + dirty + " count=" + rl.getRenderedSquaresCount(z) + " returned=" + ((c.pzoptZoomReturned[playerIndex] >>> (z + 32)) & 1L) + " unprepared=" + ((c.pzoptZoomUnprepared[playerIndex] >>> (z + 32)) & 1L) + " zoom=" + zoom); // pzopt: new
+         } // pzopt: new
+      } // pzopt: new
+      this.pzoptLostSeen.keySet().retainAll(now); // pzopt: new
+      if (IsoWorld.instance.getFrameNo() % 300 == 0) pzopt.Log.info("lost levels f" + IsoWorld.instance.getFrameNo() + ": drops=" + pzoptLostDrops + " with wrong flags=" + pzoptLostDropsReal + " standing now=" + this.pzoptLostSeen.values().stream().filter(v -> v >= 30).count()); // pzopt: new
+   } // pzopt: new
 
    // pzopt: zoomRetain, a level the zoom plan lets bake whose preparation waited with it (prepareChunksForUpdating): prepared
    // here, before its bake reads the square flags. ZoomRetain.lateFlagFixes counts the squares whose flag the preparation
@@ -11171,6 +11240,15 @@ public final class FBORenderCell {
                // was draining (Discord bug report, 2026-10-09, ismaello). A cutaway / collapse change (2048 / 16384) is // pzopt
                // prepared at once, as the bakeScheduler's held levels are below: the occlusion grid reads the flags too. // pzopt
                if (pzoptZoomRetain && pzopt.ZoomRetain.waiting(c, playerIndex, z) && (pzopt.Config.DEV_ZOOM_STALE_FLAGS || !renderLevels.isDirty(z, 2048L | 16384L, zoom))) { // pzopt
+                  // pzopt: a level without a texture at either scale may never have been prepared: its flags are all 0, renderOneLevel took it
+                  // for occluded, dropped its dirt and its place in the plan, and nothing baked it until something else touched the chunk
+                  // (roofs missing after a zoom-out until the player walked in and out, Discord, 2026-10-09 / 12-26). Prepared once, in
+                  // its first waiting frame, so its count is real; again when the plan lets it bake (the Unprepared bit).
+                  if ((c.pzoptZoomUnprepared[playerIndex] & 1L << (z + 32)) == 0L && !pzopt.Config.DEV_ZOOM_LOSE_LEVELS // pzopt
+                        && renderLevels.getFBOForLevel(z, 0.5F) == null && renderLevels.getFBOForLevel(z, 1.0F) == null) { // pzopt
+                     this.prepareChunkForUpdating(playerIndex, c, z); // pzopt
+                     pzopt.ZoomRetain.firstPrepared++; // pzopt
+                  } // pzopt
                   c.pzoptZoomUnprepared[playerIndex] |= 1L << (z + 32); // pzopt
                   continue; // pzopt
                } // pzopt

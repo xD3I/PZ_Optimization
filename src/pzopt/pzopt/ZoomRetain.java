@@ -79,6 +79,7 @@ public final class ZoomRetain {
       long bit = 1L << (renderLevels.getMinLevel(level) + 32);
       c.pzoptZoomReturned[playerIndex] &= ~bit; // off screen: nothing pending for it (a stale bit would wait for a plan forever)
       c.pzoptZoomAllowed[playerIndex] &= ~bit;
+      if (!Config.DEV_ZOOM_LOSE_LEVELS) c.pzoptZoomUnprepared[playerIndex] &= ~bit;
       if (!keepNormal(c, playerIndex)) {
          renderLevels.freeFBOsForLevel(level);
          return false;
@@ -105,6 +106,8 @@ public final class ZoomRetain {
    public static long dropped;
    /** Granted levels whose bake preparation waited with them and ran at the grant, and the square flags it changed (FBORenderCell.pzoptPrepareZoomGranted). */
    public static long latePrepared, lateFlagFixes;
+   /** Waiting levels without a texture prepared in their first waiting frame, so their rendered-squares count is real (FBORenderCell.prepareChunksForUpdating). */
+   public static long firstPrepared;
    /** Dirty flags (bit index) of the returned levels that baked outside the zoom budget. */
    public static final int[] urgentFlags = new int[16];
    /** Dev tally: bakes in the frame the zoom changed, and their dirt / origin (Harness zoom trace). */

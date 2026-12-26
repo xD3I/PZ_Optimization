@@ -8575,6 +8575,27 @@ decision) from the level's last preparation, whatever had changed since.
   Jev `same_in_all` 0.99, the fix matches stock 0.89. Standing on the porch square 6292,5462 hides the whole upper house in stock too.
   Shipped as a safety change (maintainer, 2026-10-18).
 
+## zoomRetain: a waiting level that was never prepared is prepared once, not dropped as occluded (2026-12-26, the same Discord report, reproduced)
+
+The reporter's video of 2026-12-26 (build 921f72e9, Riverside, driving zoomed in along y 5282 to 6465,5281, then zooming out): roofs
+missing for as long as the car stands. The change of 2026-10-18 above did not reach it, because these levels never got a grant.
+A roof level that comes on screen for the first time in a zoom-out, above ground that was on screen already, waits for the zoom plan,
+so `prepareChunksForUpdating` skipped it: its square flags were all 0 and its squares had no light info. The occlusion count
+therefore found 0 squares, and `renderOneLevel` took the level for fully occluded: dirt cleared, place in the plan dropped. Nothing
+baked it until something else dirtied the chunk (walking into the house and out). Without the flags the roof did not occlude
+either, so the rooms below were drawn. The bakeScheduler path had a guard for this (run td-combo6r), the zoom path did not.
+
+- `FBORenderCell.prepareChunksForUpdating` (and the `pzoptBr48_` copy): a waiting level without a texture at either scale is prepared
+  in its first waiting frame (`ZoomRetain.firstPrepared`), and again at its grant as before.
+- `renderOneLevel` (0 squares counted) and `ZoomRetain.releaseOffScreen` clear the level's `pzoptZoomUnprepared` bit with the others.
+- Rigs: `devLostLevels` logs `lost level DROP` / `STAYS` / `lost levels f...` (levels dropped with wrong flags, levels clean without a
+  texture for 300 frames); `devZoomLoseLevels` = the old behaviour.
+- Runs `rz-ab-before` / `-after` / `-stock` (`start=6240,5282 route=E:225 speed=15 turn=120 hold=14 zoom=0.5 zoom_cycle=5 zoom_span=9`,
+  the reporter's options): wrong drops 206 -> 0, levels missing at the end 20 -> 0; the roof of the corner building at 6464,5264 is open
+  before, as in the video, and as in stock after. Cost, uncapped 0.25 <-> 2.5 zoom jumps, two runs each: 630.0 / 621.6 fps before,
+  619.8 / 620.1 after, p99 6.8 / 7.2 and 7.4 / 7.1 ms, worst frame 34.8 / 45.5 and 44.8 / 34.4 ms (inside the spread).
+- Not explained by this: the report's second part, roofs that rarely stay up after walking in.
+
 ### Built-in benchmark (2026-10-18, docs/plan-builtin-benchmark.md): PerformanceSettings, no other override
 
 - `PerformanceSettings.pzoptBenchmark(cmd, arg)`: the one Lua entry point of `media/lua/client/pzopt/pzopt_benchmark.lua`
