@@ -11881,4 +11881,5 @@ If an update throws, the engine keeps the light it has and says so in the consol
 Measured (2026-12-26, drive-120-south, two runs a side, uncapped; lighting thread in cores, native / java): desktop 0.257, 0.244 / 0.030, 0.030; flip 0.824, 0.828 / 0.102, 0.104; Dell (4 cores, three runs a side on 2506dfba) 0.71, 0.70, 0.68 /
 0.16, 0.16, 0.16. Fps native / java: desktop 563, 594 / 598, 581; flip 196, 195 / 202, 188; Dell 25.6, 25.4, 23.7 / 29.0, 28.1, 30.3. In-game check: 3.62 M squares read on the drive, 0.81 M at night with lamps and a torch, none
 differ; 45,375 squares only the library flagged as changed held the same values as before. Not the same as the library: a dead player, or one standing where no square is, keeps the last sight values
-(the library hands out older ones; the two agree again from the next update with a square under the player); coloured light through sides is not reproducible in the library itself.
+(the library hands out older ones; the two agree again from the next update with a square under the player); coloured light through sides is not reproducible in the library itself. Changed flags: the Java engine
+also flags a square whose list of lamps or torches is another than the one handed out last (characters are lit from it); the library repeats its flags instead.

@@ -30,14 +30,23 @@ out again only what a push, a move, a lamp or a torch touched. One thread, 20-37
 | Offline, 8 randomly disturbed replays | 65.0 M | 0, except one update each in two of them |
 | In game, drive, `jl-check-drive2-20261226-124406` | 3.62 M read by the game | 0 |
 | In game, night with lamps and torch, `jl-check-night-20261226-123352` | 0.81 M read | 0 |
+| In game, macOS, drive, `mac-jl-mac2-check-drive-20261226-200557` | 1.60 M read | 0 |
+| In game, macOS, night with lamps and torch, final code, `mac-jl-mac8-check-night-20261226-204236` | 0.91 M read | 0 |
 
-The in-game checks ran before the last edit of `JavaLight.java` (12:50); the repeated offline replays and the last Dell runs are the final code.
+The offline runs and the first two in-game checks are from before the lamp-list fix below; replayed offline with it: night 7.08 M and drive 9.88 M squares, 0 differ.
+
+**Found on macOS and fixed: the lamp list.** Each square carries the lamps and torches that reach it; characters are lit from that list. When only the
+list changed (a torch fading, a lamp replaced by another) and not the colours, the Java engine raised no "changed" flag. The library does not either, but it repeats
+its flags, so the game saw the new list most of the time. In one night run 582 of 922,555 squares read had another list than the one handed over last, none another
+drawn value. Now the engine flags a changed list: about 19 more squares an update at night, 0.3 on the drive (offline), and 0 such squares in the run above.
+An earlier night run had 2 squares whose lists differed between the engines; most likely a torch that changed between the two updates, not seen again in two runs.
+`JavaLightTest` fails without the fix.
 
 Not the same as the library:
 - No square under the player, or a dead player: Java keeps the last sight values, the library hands out older ones (the two exceptions above).
 - Coloured light through walls or windows, or a sky that is not grey: the library does not reproduce its own result there.
-- "Changed" flags per chunk level: offline 6 (drive) and 83 (night) differ; in game on the drive 1,494 missing and 1,105 extra of 252,416. Not traced.
-  A missing one could delay a chunk's redraw.
+- "Changed" flags per chunk level: offline 6 (drive) and 83 (night) differ; in game on the drive 1,494 missing and 1,105 extra of 252,416. Harmless: no
+  square flag is missing offline, and when only the chunk is flagged the game asks its squares, finds none changed and does nothing.
 - "Changed" flags per square: the library flags some that Java does not; on the drive the 45,375 of them the game read held unchanged values.
 
 ## Library against Java, `drive-120-south`
@@ -49,6 +58,9 @@ Uncapped, god mode, no Steam. Lighting thread in cores.
 | Desktop | 2 | 0.26, 0.24 -> 0.03, 0.03 | 563, 594 -> 598, 581 | 7.8, 7.4 -> 6.8, 6.9 | 14.0, 12.8 -> 12.2, 12.2 |
 | Flip | 2 | 0.82, 0.83 -> 0.10, 0.10 | 196, 195 -> 202, 188 | 23.3, 23.5 -> 22.4, 24.8 | 34.8, 35.3 -> 34.3, 36.2 |
 | **Dell** | 3 | 0.71, 0.70, 0.68 -> 0.16, 0.16, 0.16 | 25.6, 25.4, 23.7 -> 29.0, 28.1, 30.3 | 136, 134, 154 -> 105, 126, 108 | 200, 201, 253 -> 171, 158, 162 |
+| Mac (M1 Pro) | 2 | 0.27, 0.26 -> 0.05, 0.05 | 104, 106 -> 108, 108 | 25.8, 24.8 -> 24.9, 24.2 | 34.8, 36.0 -> 40.1, 33.7 |
+
+Mac, night with lamps and torch, one run a side, final code: thread 0.29 -> 0.10, 94.8 -> 95.8 fps, p99 24.6 -> 23.4 ms. The drive once more with the final code: 107 fps, thread 0.05.
 
 Both engines in one desktop run (`check`): 20.4 ms an update against 2.7 on the drive, 17.3 against 3.2 at night. Lamp changes are Java's slowest case.
 
@@ -93,16 +105,15 @@ Runs `dell-jl-n1..n12`, `dell-jl-p1..p8`, `dell-jl-q1..q6` in the worktree; imag
 - `harness/lighting/replay.sh <recording> native java`: plays a recorded session into both engines in a plain JVM, no game needed.
 - `LightingJNI`: all 50 native calls go through the switch, **also with `lightEngine=native`** (each native is bound through an overload with
   one extra unread argument). `scripts/build.sh`'s signature check ignores the `native` modifier for this class only.
-- Build, audit and 262 tests pass on the 2506dfba base (job `jl-c2fix`).
+- Build, audit and 262 tests pass on the Mac (job `jl-mac-build3`).
 - Outside the repository, `~/pzopt-wt/java-light-data/`: notes (`ENGINE.md`), recordings, disassembly, scripts. The engine is written from
   notes on how the library behaves.
 
 ## Open
 
-1. The wrapper on Windows and macOS, first of all with the setting off, because it is in everybody's path.
+1. The wrapper on Windows, first of all with the setting off, because it is in everybody's path. macOS: done, no error in any run.
 2. Go back to the library when a Java update throws. Now the light freezes until the world is loaded again.
-3. Trace the chunk flag differences.
-4. `lightEngine=check` through a long session, a death, a second world, split screen, multiplayer, a horde. Pictures: none were taken.
-5. Then on by default for machines with few cores.
+3. `lightEngine=check` through a long session, a death, a second world, split screen, multiplayer, a horde. Pictures: none were taken.
+4. Then on by default for machines with few cores.
 
 Expected, not measured: Windows and macOS would also save the ~1 GB of tables the library reserves (`lightTablesTrim` gives it back on Linux only).
