@@ -157,7 +157,7 @@ Lighting and shadows > Per-pixel lighting.
 
 <p align="center">
 <img src="docs/workshop/images/87-new-louisville-race.avif" width="49%" alt="5x faster Louisville: stock 63 fps against optimized 281 fps on the recorded race">
-<img src="docs/workshop/images/88-new-louisville-devices.png" width="49%" alt="Louisville horde on four devices, October 2026: desktop 44 to 222 fps, Ayaneo Flip 32 to 82, MacBook Pro 29 to 56, Dell laptop 9 to 19">
+<img src="docs/workshop/images/88-new-louisville-devices.png" width="49%" alt="Louisville horde on four devices: desktop 35 to 407 fps, Ayaneo Flip 23 to 122, MacBook Pro 28 to 79, Dell laptop 6.7 to 26 with a test build that is not released yet">
 </p>
 
 <sub><i>Downtown Louisville, population maxed (~2,000 zombies), uncapped, Enhancements off. Stock: the game as it ships.

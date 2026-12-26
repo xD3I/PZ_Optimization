@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The still under the Louisville New! card's race AVIF (efficiency-anim.py louisville-fps), in the ripples / props still's
 layout (harness/ripples-changes.py: the AVIFs' strip and label, Martian Mono, grey stock / white optimized): every test
-device on the Louisville horde bench, uncapped, Enhancements off, stock against round 10 with every optimization on.
-Numbers as harness/slowframes/goal.py computes them (route window of pzopt-overlay.out: frames over their summed frame time,
+device on the Louisville horde bench, uncapped, Enhancements off, stock against every optimization on (the Dell: a native
+image with the Java light engine).
+Numbers as harness/slowframes/goal.py computes them (route window of pzopt-overlay.out: frames over the window's seconds,
 p99 = the frame at 99 % of the sorted list), each side the mean of its runs.
 
     python3 harness/louisville-devices-card.py [--size 630] [--out build/anim/louisville-devices.png] [--print]
@@ -23,34 +24,32 @@ ent = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ent)
 
 HOME = os.path.expanduser('~')
-MAIN = f'{HOME}/Documents/ZedProjects/PZ_Optimization/harness/runs'
-R8 = f'{HOME}/pzopt-wt/integ-r8/harness/runs'
-R10 = f'{HOME}/pzopt-wt/integ-r10/harness/runs'
-# name, hardware line, stock runs, round 10 runs (2026-10-15)
+R = f'{HOME}/pzopt-wt/daily-1224/harness/runs'
+N = f'{HOME}/pzopt-wt/n1225-jl/harness/runs'  # the Dell's native image (branch java-light on 2506dfba)
+# name, hardware line, stock runs, optimized runs: Build 42.23.0, release 36d8518f, 2026-12-25/26 (docs/guide/benchmarks.md)
 DEVICES = [
     ('Desktop, 5120x2160', 'Ryzen 7 9800X3D, RTX 4090',
-     [f'{R10}/lourace-stock1-20261015-215851'], [f'{R10}/lourace-opt1-20261015-220030']),
-    ('Ayaneo Flip, 1080p', 'Ryzen AI 9 HX 370, Radeon 890M',
-     [f'{MAIN}/flip-stock-d1-20261015-151542', f'{MAIN}/flip-stock-d2-20261015-151923'],
-     [f'{R10}/flip-r10-now1-20261015-215402', f'{R10}/flip-r10-now2-20261015-215532']),
-    # stock on the game's own OpenGL 2.1 context (--prop macGlCore=false: enabled=false keeps our 4.1 core context; the
-    # maintainer's mac-n-stock1/2 ran on it, 29.2 / 28.3 fps, the same as these); round 10 now1 / now2 failed (ssh dropped,
-    # then a stale options backup), now3 / now4 replace them
-    ('MacBook Pro 14', 'M1 Pro, 1512x982',
-     [f'{R10}/mac-stock21-1-20261015-221731', f'{R10}/mac-stock21-2-20261015-222046'],
-     # round 10 on the quiet Mac (f10-mac, 23:06 / 23:08): now3 / now4 ran beside a Colima VM's x86 docker build (3.7 cores
-     # of outside load, 38.5 / 43.5 fps); stock was not slowed by it (stock21 28.9 / 29.1 = the quiet 18:16 pair)
-     [f'{HOME}/pzopt-wt/f10-mac/harness/runs/mac-f10-r10-b-20261015-230624',
-      f'{HOME}/pzopt-wt/f10-mac/harness/runs/mac-f10-r10-c-20261015-230835']),
-    ('Dell laptop, 1080p', 'Core i5-6300HQ, GTX 960M',
-     [f'{R8}/dell-pf-stock1-20261015-175310', f'{R8}/dell-pf-stock2-20261015-180454'],
-     [f'{R10}/dell-r10-now1-20261015-215500', f'{R10}/dell-r10-now2-20261015-220018']),
+     [f'{R}/dlou-stock4223-32-20261226-142858', f'{R}/dlou-stock4223-33-20261226-173548'],
+     [f'{R}/dlou-all1224-31-20261226-142245', f'{R}/dlou-all1224-32-20261226-142449']),
+    ('Ayaneo Flip, 15 W', '1080p, Ryzen AI 9 HX 370, 890M',
+     [f'{R}/flip-dlou-stock4223-11-20261225-173639', f'{R}/flip-dlou-stock4223-12-20261225-175319'],
+     [f'{R}/flip-dlou-all1224-31-20261225-210010', f'{R}/flip-dlou-all1224-32-20261225-210912']),
+    # every optimization but reflexSleep, which costs a third of the frames on the Mac's drive
+    ('MacBook Pro 14', 'M1 Pro, 1920x1200',
+     [f'{R}/mac-dlou-stock4223-4-20261225-174451', f'{R}/mac-dlou-stock4223-5-20261225-175446'],
+     [f'{R}/mac-dlou-all1224-91-20261225-202851', f'{R}/mac-dlou-all1224-92-20261225-203837']),
+    # stock with the display options the game ships with; optimized (the maintainer, 2026-12-26) = the default settings in a
+    # GraalVM native image with lightEngine=java, a test build: the release at its defaults is 18.3 fps, p99 108 ms
+    ('Dell laptop, 1080p *', 'Core i5-6300HQ, GTX 960M',
+     [f'{R}/dell-dlou-shipstock4223-1-20261225-233954', f'{R}/dell-dlou-shipstock4223-2-20261225-235749'],
+     [f'{N}/dell-jlou-r1-img-java-20261226-203117', f'{N}/dell-jlou-ij2-20261226-203642',
+      f'{N}/dell-jlou-ij3-20261226-203924', f'{N}/dell-jlou-ij4-20261226-204209']),
 ]
-INTRO = ('Downtown Louisville with the population maxed (~2,000 zombies), the 25 s bench route, every device uncapped, '
-         'Enhancements off')
-FOOT = ('Route average of the presented frames (the in-game frame log), mean of two runs per side (desktop: the recorded '
-        'race above, one run per side). Stock: the game as it ships, its highest frame cap (240) never reached. Optimized: '
-        'every optimization on, the experimental ones included.')
+INTRO = ('Downtown Louisville with the population maxed (over 2,000 zombies), '
+         'the 25 s bench route, uncapped, Enhancements off')
+FOOT = ('Build 42.23.0, December 2026. Route average, 2 runs per side (Dell optimized: 4). Stock: the game as it '
+        'ships. Optimized: every optimization on, the experimental ones included. * Dell: a test build, not released '
+        'yet: default settings, native image, new lighting engine. The release: 18 fps.')
 
 
 def numbers(d):
@@ -69,7 +68,7 @@ def numbers(d):
         if a <= e <= b:
             ft.append(f)
     ft.sort()
-    return 1000.0 * len(ft) / sum(ft), ft[min(len(ft) - 1, int(0.99 * len(ft)))]
+    return 1000.0 * len(ft) / (b - a), ft[min(len(ft) - 1, int(0.99 * len(ft)))]
 
 
 def side(runs):
@@ -117,7 +116,7 @@ def main():
     d = ImageDraw.Draw(scene)
     x0, x1 = pad, sw - pad
     c_ratio = x1
-    c_now = x1 - round(84 * s)
+    c_now = x1 - round(100 * s)
     c_stock = c_now - round(96 * s)
     y = pad
     for line in intro:
@@ -132,12 +131,12 @@ def main():
     d.line((x0, y, x1, y), fill=(60, 60, 66), width=1)
 
     def fps_cell(x, v, col):
-        num = f'{v["fps"]:.0f}'
+        num = f'{v["fps"]:.0f}' if v['fps'] >= 10 else f'{v["fps"]:.1f}'
         gap = round(4 * s)
         wu = d.textlength('fps', font=unit)
         d.text((x - wu - gap, base), num, font=big, fill=col, anchor='rs')
         d.text((x, base), 'fps', font=unit, fill=col, anchor='rs')
-        d.text((x, base + round(16 * s)), f'p99 {v["p99"]:.0f} ms' if v['p99'] >= 20 else f'p99 {v["p99"]:.1f} ms',
+        d.text((x, base + round(16 * s)), f'p99 {int(v["p99"] + 0.5)} ms' if v['p99'] >= 20 else f'p99 {v["p99"]:.1f} ms',
                font=small, fill=col, anchor='rs')
     for i, (n, hw, st, op) in enumerate(rows):
         base = y + row_h // 2 + round(1 * s)

@@ -56,17 +56,20 @@ time limit instead of with the horde dead. The shootouts had up to 3.7 cores of 
 ## Louisville horde on four devices
 
 The same Louisville route on every test machine, uncapped, Enhancements off, Build 42.23.0, release `36d8518f`, 2026-12-25
-and 26; stock against the fastest setup for that machine: every optimization on (the experimental ones included), on the
-Dell the low-end hardware preset, which also lowers the picture quality. Means of two or three runs a side.
+and 26; stock against every optimization on (the experimental ones included), on the Dell against the defaults, which are faster
+there, and against a test build. 2,000 to 2,800 zombies loaded; means of two runs a side, four of the test build.
 
 | Device | Stock | Optimized | Faster |
 |---|---|---|---|
 | Desktop, 5120x2160 (Ryzen 7 9800X3D, RTX 4090) | 35 fps · p99 93.5 ms | **407 fps** · p99 12.1 ms | 11.6x |
 | Ayaneo Flip at 15 W, 1080p (Ryzen AI 9 HX 370, Radeon 890M) | 23 fps · p99 104 ms | **122 fps** · p99 23.3 ms | 5.3x |
-| MacBook Pro 14 (M1 Pro, 1920x1200) | 29 fps · p99 114 ms | **79 fps** · p99 34.3 ms | 2.7x |
-| Dell laptop, 1080p (Core i5-6300HQ, GTX 960M), low-end preset | 6.7 fps · p99 799 ms | **30 fps** · p99 77.6 ms | 4.5x |
+| MacBook Pro 14 (M1 Pro, 1920x1200) | 28 fps · p99 114 ms | **79 fps** · p99 34.3 ms | 2.8x |
+| Dell laptop, 1080p (Core i5-6300HQ, GTX 960M), the defaults | 6.7 fps · p99 798 ms | **18 fps** · p99 108 ms | 2.7x |
+| The same Dell, test build: native image + new lighting engine, not released yet | 6.7 fps · p99 798 ms | **26 fps** · p99 97.4 ms | 3.9x |
 
-The picture shows the October measurement (2026-10-15, Build 42.21):
+The test build is the default settings compiled ahead of time with GraalVM (the launcher's beta can make such a native image)
+with the game's lighting library rewritten in Java, which no release has yet. Runs `dell-jlou-r1-img-java`,
+`dell-jlou-ij2..4`, 2026-12-26. The picture shows this row for the Dell.
 
 ![Louisville horde on four devices](../workshop/images/88-new-louisville-devices.png)
 
@@ -103,10 +106,10 @@ compression, on here.
 
 | Route | Stock | Optimized, the defaults | Every optimization on |
 |---|---|---|---|
-| 120 km/h drive | 125 fps · p99 18.5 ms | **184 fps** · 13.4 ms (1.5x) | 194 fps · 11.5 ms |
+| 120 km/h drive | 125 fps · p99 18.5 ms | **184 fps** · 13.4 ms (1.5x) | 196 fps · 11.3 ms |
 | 120 km/h drive, thunderstorm + heavy fog | 62 fps · 63.8 ms | **126 fps** · 16.6 ms (2.0x) | 138 fps · 16.2 ms |
-| Spinning walk, thunderstorm + heavy fog | 43 fps · 88.8 ms | **86 fps** · 26.4 ms (2.0x) | 91 fps · 25.1 ms |
-| Louisville horde | 29 fps · 114 ms | **64 fps** · 43.5 ms (2.2x) | 79 fps · 34.3 ms |
+| Spinning walk, thunderstorm + heavy fog | 42 fps · 90.0 ms | **86 fps** · 26.6 ms (2.0x) | 91 fps · 25.1 ms |
+| Louisville horde | 28 fps · 114 ms | **63 fps** · 43.7 ms (2.2x) | 79 fps · 34.3 ms |
 
 "Every optimization on" leaves out `reflexSleep` on the Mac.
 
@@ -147,7 +150,10 @@ game ships with; means of two runs. The preset is the one below with the render 
 | 120 km/h drive | 26 fps · p99 140 ms | 36 fps · 58.8 ms (1.4x) | **50 fps** · 39.3 ms (1.9x) |
 | 120 km/h drive, thunderstorm + heavy fog | 18 fps · 207 ms | 31 fps · 61.5 ms (1.7x) | **42 fps** · 44.2 ms (2.3x) |
 | Spinning walk, thunderstorm + heavy fog | 9.9 fps · 306 ms | 22 fps · 98.3 ms (2.2x) | **29 fps** · 69.0 ms (3.0x) |
-| Louisville horde | 6.7 fps · 799 ms | 18 fps · 108 ms (2.7x) | **30 fps** · 77.6 ms (4.5x) |
+| Louisville horde | 6.7 fps · 798 ms | 18 fps · 108 ms (2.7x) | **30 fps** · 77.6 ms (4.5x) |
+
+The preset also loads a smaller area, so its Louisville has about 740 zombies against 2,700 for stock and 2,100 for the
+defaults: its 30 fps there are not the same scene.
 
 "Every optimization on" is not for this machine: it was slower than the defaults on the drives and in Louisville (29, 25
 and 13 fps, with a wide spread) and level on the spinning walk; the cause is not known.
@@ -171,7 +177,7 @@ car stays under 90 km/h with 9: the walk is the same (59.4 fps, about 1 % repeat
 
 Machine load in the locked walk: CPU 59 %, GPU 34 %, game thread 55 % of a core. Render distance (`chunkGridWidth`) is
 the one lever on four cores: the native lighting thread, every chunk bake and every arriving chunk scale with the grid's
-area. Louisville (2,000 zombies) is out of reach for a 4-core i5 (6.7 → 30 fps above, with the preset). With dynamic resolution held to
+area. Louisville (2,000 zombies) is out of reach for a 4-core i5 (6.7 → 18 fps above). With dynamic resolution held to
 60 fps the 120 km/h highway drive goes 29 → 42 fps, p99 93 → 50 ms (runs `dell-delllow-*`, 2026-10-06).
 
 ## Boot and load
