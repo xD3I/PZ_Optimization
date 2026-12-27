@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const S = JSON.parse($("state").textContent);
-let skew = S.now - Date.now(), view = null, showAll = false, only = "", ws, retry = 0, lastWord = Date.now();
+let skew = S.now - Date.now(), view = null, only = "", ws, retry = 0, lastWord = Date.now();
 const now = () => (Date.now() + skew) / 1000;
 
 // ---- small helpers: text only ever goes in as text ----
@@ -76,9 +76,10 @@ const title = (m) => m[0].toUpperCase() + m.slice(1);
 function machineTabs() {
   const n = (m) => m.run.length + m.next.length;
   keyed($("tabs-queue"), [{ key: "", text: "All", n: S.machines.reduce((t, m) => t + n(m), 0), on: !only, cls: "" },
-    ...S.machines.map((m) => ({ key: m.name, text: title(m.name), n: n(m), on: only === m.name, cls: m.state !== "connected" ? "mark asleep" : "" }))], (x) => x.key, tab);
+    ...S.machines.map((m) => ({ key: m.name, text: title(m.name), n: n(m), on: only === m.name, cls: m.state !== "connected" ? "mark asleep" : "" })),
+    { key: "/done", text: "Finished", on: only === "/done", cls: "pin" }], (x) => x.key, tab);
 }
-function pick(m) { only = m; showAll = false; drawQueue(); centre($("tabs-queue"), true); if (!matchMedia("(min-width:1000px)").matches) scrollTo(0, 0); }
+function pick(m) { only = m; drawQueue(); centre($("tabs-queue"), true); if (!matchMedia("(min-width:1000px)").matches) scrollTo(0, 0); }
 
 function drawSessions() {
   sessionTabs();
@@ -137,20 +138,21 @@ function doneRow(j) {
   a.href = "#job/" + j.id; return a;
 }
 function drawQueue() {
-  if (only && !S.machines.some((m) => m.name === only)) only = "";
+  const box = $("queue"), done = only === "/done";
+  if (only && !done && !S.machines.some((m) => m.name === only)) only = "";
   machineTabs();
-  const machines = S.machines.filter((m) => !only || m.name === only), done = S.done.filter((j) => !only || j.machine === only);
-  const box = $("queue");
-  if (!box._m) {
-    box._more = el("button", "more"); box._more.type = "button"; box._more.onclick = () => { showAll = true; drawQueue(); };
-    box.append(box._head = el("h1", "big"), box._m = el("div"), el("h2", "sub", "Finished"), box._d = el("div"), box._more);
+  if (!box._m) box.append(box._head = el("h1", "big"), box._m = el("div"), box._d = el("div"));
+  box._m.hidden = done; box._d.hidden = !done;
+  if (done) {
+    const n = S.done.filter(bad).length;
+    box._head.replaceChildren(el("span", "", `last ${count(S.done.length, "job")}`), n ? `${n} went wrong` : "none went wrong");
+    if (S.done.length) keyed(box._d, S.done, (j) => j.id, doneRow);
+    else { box._d._rows = null; box._d.replaceChildren(el("p", "empty", "No finished job is on record.")); }
+    return;
   }
-  const run = machines.reduce((t, m) => t + m.run.length, 0), wait = machines.reduce((t, m) => t + m.next.length, 0);
+  const machines = S.machines.filter((m) => !only || m.name === only), run = machines.reduce((t, m) => t + m.run.length, 0), wait = machines.reduce((t, m) => t + m.next.length, 0);
   box._head.replaceChildren(el("span", "", `${wait} waiting`), `${run} running`);
   keyed(box._m, machines, (m) => m.name, machineBox);
-  if (done.length) keyed(box._d, showAll ? done : done.slice(0, 12), (j) => j.id, doneRow);
-  else { box._d._rows = null; box._d.replaceChildren(el("p", "empty", only ? `None of the last ${S.done.length} finished jobs ran on ${title(only)}.` : "No finished job is on record.")); }
-  box._more.hidden = showAll || done.length <= 12; box._more.textContent = `Show ${done.length - 12} more`;
 }
 
 // ---- one job or one session ----
