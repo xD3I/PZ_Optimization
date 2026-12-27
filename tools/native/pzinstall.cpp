@@ -247,7 +247,7 @@ static bool put(const string& path, const string& data, mode_t mode) {
 }
 static bool mac_kind(const string& rel) {
     if (rel.size() >= 15 && !rel.compare(rel.size() - 15, 15, "pzopt-agent.jar")) return true;
-    for (const char* e : {".class", ".properties", ".lua", ".txt", ".frag", ".vert", ".glsl", ".h", ".gif", ".png", ".bin"})
+    for (const char* e : {".class", ".properties", ".lua", ".txt", ".frag", ".vert", ".glsl", ".h", ".gif", ".png", ".bin", ".patch", ".avif", ".ttf"})
         if (rel.size() > strlen(e) && !rel.compare(rel.size() - strlen(e), string::npos, e)) return true;
     return false;
 }
