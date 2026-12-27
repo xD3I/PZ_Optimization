@@ -80,7 +80,7 @@ The launcher also updates or removes PZ Optimization, switches between releases,
 changes the settings without starting the game, and keeps copies of the game in other versions beside your main one.
 
 > [!NOTE]
-> **The launcher is a test version** (0.1.0 beta 4). It was tested on Linux and on a Mac with Apple silicon; on Windows it
+> **The launcher is a test version** (0.1.0 beta 5). It was tested on Linux and on a Mac with Apple silicon; on Windows it
 > has only run in Wine, never on a real PC, and it has never run on an Intel Mac. Back up saves you care about. Problems:
 > REPORT ISSUE in the launcher, or [Discord](https://discord.gg/wD7T4a53e7). If it does not work for you, use the
 > [install command](#without-the-launcher).
