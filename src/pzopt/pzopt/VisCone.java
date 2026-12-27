@@ -231,7 +231,7 @@ public final class VisCone {
             GL20.glUniformMatrix4fv(polyMvp, false, mvp.get(stack.mallocFloat(16)));
          }
          GL11.glDepthFunc(GL11.GL_LESS);
-         ownTarget = Config.VIS_CONE_TILES && tilesOk && bindOwnTarget(fboW, fboH);
+         ownTarget = Config.VIS_CONE_TILES && tilesOk && !tilesBroken && bindOwnTarget(fboW, fboH); // (tilesBroken: nothing reads the own target; the screen kept the first frame's cone, every Mac until 2026-12-28)
          if (!ownTarget && memory()) {
             polygonsEnd();
             planeValid = false;
