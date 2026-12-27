@@ -7,9 +7,9 @@ description: Compile the class overrides and run the unit tests (as a queue job 
 
 ```bash
 # the normal way: build + tests on the Mac or the flip, whichever is done first; the classes land in this checkout's build/classes
-harness/queue.sh submit build --label <name> --intent "..." --progress "..." --wait     # --tests none | "<Test> ..." ; ~5 min, ~1.5 min without tests
-# by hand, only when no game run is going on the desktop (46 s and 105 s):
-scripts/build.sh                    # javac --release <game JRE> -> build/classes/
+harness/queue.sh submit build --label <name> --intent "..." --progress "..." --wait     # --tests none | "<Test> ..." ; ~5 min, seconds without tests
+# by hand, only when no game run is going on the desktop (1 to 9 s and 105 s):
+scripts/build.sh                    # javac --release <game JRE> -> build/classes/, only what changed (--full: everything)
 scripts/test.sh                     # JVM-only tests in tests/, several at once (--jobs N); names = only those
 pgrep -fa '[P]rojectZomboid64'; pgrep -fa '[h]arness/run.sh'   # nobody mid-run (peers included)
 scripts/pzopt.sh reinstall          # uninstall exactly what was written, then install

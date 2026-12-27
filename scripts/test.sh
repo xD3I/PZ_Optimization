@@ -34,7 +34,8 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 # class from the signed jar first (a class loaded from it would be refused).
 AGENT="$REPO/build/classes/pzopt/agent/pzopt-agent.jar"
 JVM_AGENT=(); [[ -f "$AGENT" ]] && JVM_AGENT=("-javaagent:$AGENT")
-javac --release 25 -nowarn -cp "$REPO/build/classes:$REPO/build/classes/pzopt/overrides:$JAR" -d "$OUT" $(find "$REPO/tests" -name '*.java')
+# Only the tests that changed, or that a change of build/classes can reach, are compiled again (tools/build/PzBuild.java)
+pzbuild tests --repo "$REPO" --jar "$JAR" $( [[ "${PZOPT_BUILD_FULL:-0}" == 1 ]] && echo --full )
 
 # The headless GL helpers, before the tests: several tests share one, and two of them compiling it at the same moment would
 # run a half-written file. A test skips its GL part when its helper is missing (macOS has no EGL).

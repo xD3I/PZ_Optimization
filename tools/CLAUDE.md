@@ -11,6 +11,7 @@ Standalone Java programs, compiled ad hoc (not part of `scripts/build.sh`).
 | `GlfwSwapProbe.java` | tests overlay hooks (MangoHud preload, swap hand-off) in seconds using the game's own LWJGL, without launching the game. MangoHud ignores processes named `java`, so run it under a copied JDK launcher (`/tmp/pjdk/bin/pzprobe` pattern) |
 | `ShaderRegs.java` | compiles a vertex + fragment shader pair in a hidden GLFW window (compile only) and prints the fragment program's register use from NVIDIA's program binary (`TEMP R0..Rn` of its assembly): `java -cp "<game>/*" tools/ShaderRegs.java <vert> <frag>... [--dump dir]`; pairs with `devSwayDumpDir` (foliage sway's twins) |
 | `StaticAudit.java` | static-state audit of the recalc classes (`docs/recalc-static-audit.md`) |
+| `build/` | `PzBuild.java`: the Java part of `scripts/build.sh` and `test.sh` in one JVM, with the incremental compile (its rule is in the head of the file); `check.sh history <range>` / `check.sh edits <count> [seed]` + `IncrCheck.java`: every incremental result against a full javac's, over git history and made-up edits. Run it after a change of the rule. |
 | `native/` | asm and C++ behind the slow Python tools (2026-12-20), see below |
 
 ## tools/native/ (2026-12-20, run analysis 2026-12-27)
@@ -31,10 +32,8 @@ compiler, on another CPU (asm: x86-64 with AVX2, so never on the Mac; the C++ on
 
 The run queue's native client is `harness/queue/pzq.cpp` with its own build (`harness/queue/native.sh`: no Python on the way to it); see `harness/CLAUDE.md` "Run queue".
 
-A rule lives twice (Python and native): change both, then `tests/native/parity.py [px] [audit] [methods] [map] [sections] [queue]`
-
 `pzrun.cpp` only answers for plain input: ASCII, decimal numbers of at most 18 digits, rows as the header says. Anything else
 (a cut-off or damaged file) returns None and the tool's own Python reads the file, so its errors stay the same too.
 
-A rule lives twice (Python and native): change both, then `tests/native/parity.py [px] [audit] [methods] [map] [sections] [runs]`
+A rule lives twice (Python and native): change both, then `tests/native/parity.py [px] [audit] [methods] [map] [sections] [install] [queue] [runs]`
 compares their outputs (parts are independent; `--class-dir`, `--cells`, `--run` give it real data).

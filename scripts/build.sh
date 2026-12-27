@@ -11,6 +11,13 @@
 #
 # Compiles with --release <game JRE version> so the bytecode the game's bundled
 # JRE loads is never newer than it can read.
+#
+#   scripts/build.sh [--full]
+#
+# The Java work (javac, the jar's own classes into build/stock, the signature check, the agent, the condition forms) runs in one JVM,
+# tools/build/PzBuild.java; the rest runs beside it. Only sources that changed, or that a change can reach, are compiled again: the
+# class files are those of a full compile byte for byte (the rule: the head of PzBuild.java; the check: tools/build/check.sh).
+# --full or PZOPT_BUILD_FULL=1 compiles everything (release.sh does). PZOPT_BUILD_TIMES=1 prints when each step ended.
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/pz-env.sh"
@@ -20,6 +27,13 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$REPO/src"
 BUILD="$REPO/build"
 OUT="$BUILD/classes"
+INCR="$BUILD/incr"      # kept results; build/incr can be deleted at any time
+FULL=(); [[ "${PZOPT_BUILD_FULL:-0}" == 1 ]] && FULL=(--full)
+case "${1:-}" in
+  "") ;;
+  --full) FULL=(--full) ;;
+  *) echo "build.sh: unknown argument $1" >&2; exit 2 ;;
+esac
 RELEASE="${RELEASE:-25}"   # java.class.version 69 in the shipped jar
 
 # Game classes we shadow. Every inner class of these is shadowed too.
@@ -30,64 +44,90 @@ OVERRIDES=(zombie/network/statistics/data/PerformanceStatistic zombie/core/skinn
 
 [[ -f "$JAR" ]] || { echo "jar not found: $JAR" >&2; exit 1; }
 command -v javac >/dev/null || { echo "javac not on PATH" >&2; exit 1; }
+rm -rf "$OUT"
+mkdir -p "$OUT/pzopt" "$INCR"
+rm -f "$INCR/info.txt"
 
-rm -rf "$OUT" "$BUILD/stock"
-mkdir -p "$OUT" "$BUILD/stock"
+# Everything that does not need the class files runs beside the compiler, each lane with its output in build/incr/<lane>.log until it
+# is waited for. The first one that fails ends the build.
+declare -A LANE=()
+trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+lane() { "lane_$1" > "$INCR/$1.log" 2>&1 & LANE[$1]=$!; }
+join() {
+  local rc=0
+  wait "${LANE[$1]}" || rc=$?
+  if (( rc )); then cat "$INCR/$1.log" >&2; exit 1; fi
+  cat "$INCR/$1.log"
+}
 
-echo "compiling src/ against $JAR (--release $RELEASE)"
-# src/vendor: third-party pure-Java libraries (javif, the menu clips' AV1 / AVIF decoder, MPL-2.0: src/vendor/javif)
-mapfile -t sources < <(find "$SRC/overrides" "$SRC/shims" "$SRC/pzopt" "$SRC/vendor" -name '*.java' | sort)
-javac --release "$RELEASE" -nowarn -Xlint:-options -parameters -g \
-  -cp "$JAR" -d "$OUT" "${sources[@]}"
-
-# Experiment: the C++ LOS pass (Config playerLosNative). Only with PZOPT_NATIVE=1, so the shipped build never
-# carries a native library; lands under natives/ like the game's own .so files.
-if [[ "${PZOPT_NATIVE:-0}" == "1" && -f "$SRC/native/pzopt_los.cpp" ]]; then
-  command -v g++ >/dev/null || { echo "PZOPT_NATIVE=1 but no g++" >&2; exit 1; }
-  mkdir -p "$OUT/natives" "$BUILD/native"
-  g++ -O2 -shared -fPIC -o "$BUILD/native/libpzopt_los64.so" "$SRC/native/pzopt_los.cpp"
-  cp "$BUILD/native/libpzopt_los64.so" "$OUT/natives/"
-  echo "built natives/libpzopt_los64.so (playerLosNative experiment; copy kept in build/native/)"
-fi
-
-# The DLSS shim (Config upscaler=dlss; src/native/pzopt_ngx.cpp, docs/plan-upscalers.md): Vulkan + NGX on the GL
-# context's GPU, images shared with GL. Built when the DLSS SDK checkout is present (PZOPT_DLSS_SDK, default
-# ~/.local/share/nvidia-dlss-sdk: git clone --depth 1 https://github.com/NVIDIA/DLSS) and g++ + the Vulkan headers
-# are installed; PZOPT_DLSS=0 skips it. The DLSS library itself (lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.*) is
-# copied next to the shim under natives/, where the shim tells NGX to look. Without either the key falls back to fsr1.
-DLSS_SDK="${PZOPT_DLSS_SDK:-$HOME/.local/share/nvidia-dlss-sdk}"
-if [[ "${PZOPT_DLSS:-1}" == "1" && -f "$SRC/native/pzopt_ngx.cpp" && -f "$DLSS_SDK/lib/Linux_x86_64/libnvsdk_ngx.a" ]] \
-   && command -v g++ >/dev/null && [[ -f /usr/include/vulkan/vulkan.h ]]; then
-  mkdir -p "$OUT/natives" "$BUILD/native"
-  if [[ ! -f "$BUILD/native/libpzopt_ngx64.so" || "$SRC/native/pzopt_ngx.cpp" -nt "$BUILD/native/libpzopt_ngx64.so" ]]; then
-    g++ -O2 -shared -fPIC -std=c++17 -fvisibility=hidden -I"$DLSS_SDK/include" -o "$BUILD/native/libpzopt_ngx64.so" \
-      "$SRC/native/pzopt_ngx.cpp" "$DLSS_SDK/lib/Linux_x86_64/libnvsdk_ngx.a" -ldl -lpthread 2>&1 | grep -v -i "deprecated\|SR_DEPRECATED\|note:\|^\s*[0-9]* |\|^\s*|" || true
-    [[ -f "$BUILD/native/libpzopt_ngx64.so" ]] || { echo "the DLSS shim did not build" >&2; exit 1; }
+lane_natives() {
+  # Experiment: the C++ LOS pass (Config playerLosNative). Only with PZOPT_NATIVE=1, so the shipped build never
+  # carries a native library; lands under natives/ like the game's own .so files.
+  if [[ "${PZOPT_NATIVE:-0}" == "1" && -f "$SRC/native/pzopt_los.cpp" ]]; then
+    command -v g++ >/dev/null || { echo "PZOPT_NATIVE=1 but no g++" >&2; exit 1; }
+    mkdir -p "$OUT/natives" "$BUILD/native"
+    g++ -O2 -shared -fPIC -o "$BUILD/native/libpzopt_los64.so" "$SRC/native/pzopt_los.cpp"
+    cp "$BUILD/native/libpzopt_los64.so" "$OUT/natives/"
+    echo "built natives/libpzopt_los64.so (playerLosNative experiment; copy kept in build/native/)"
   fi
-  cp "$BUILD/native/libpzopt_ngx64.so" "$OUT/natives/"
-  dlss_lib=$(ls "$DLSS_SDK"/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.* 2>/dev/null | head -1)
-  if [[ -n "$dlss_lib" ]]; then
-    cp "$dlss_lib" "$OUT/natives/"
-    echo "built natives/libpzopt_ngx64.so with $(basename "$dlss_lib") (upscaler=dlss)"
-  else
-    echo "built natives/libpzopt_ngx64.so; no DLSS library in $DLSS_SDK/lib/Linux_x86_64/rel (upscaler=dlss needs it under natives/)"
+
+  # The DLSS shim (Config upscaler=dlss; src/native/pzopt_ngx.cpp, docs/plan-upscalers.md): Vulkan + NGX on the GL
+  # context's GPU, images shared with GL. Built when the DLSS SDK checkout is present (PZOPT_DLSS_SDK, default
+  # ~/.local/share/nvidia-dlss-sdk: git clone --depth 1 https://github.com/NVIDIA/DLSS) and g++ + the Vulkan headers
+  # are installed; PZOPT_DLSS=0 skips it. The DLSS library itself (lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.*) is
+  # copied next to the shim under natives/, where the shim tells NGX to look. Without either the key falls back to fsr1.
+  DLSS_SDK="${PZOPT_DLSS_SDK:-$HOME/.local/share/nvidia-dlss-sdk}"
+  if [[ "${PZOPT_DLSS:-1}" == "1" && -f "$SRC/native/pzopt_ngx.cpp" && -f "$DLSS_SDK/lib/Linux_x86_64/libnvsdk_ngx.a" ]] \
+     && command -v g++ >/dev/null && [[ -f /usr/include/vulkan/vulkan.h ]]; then
+    mkdir -p "$OUT/natives" "$BUILD/native"
+    if [[ ! -f "$BUILD/native/libpzopt_ngx64.so" || "$SRC/native/pzopt_ngx.cpp" -nt "$BUILD/native/libpzopt_ngx64.so" ]]; then
+      g++ -O2 -shared -fPIC -std=c++17 -fvisibility=hidden -I"$DLSS_SDK/include" -o "$BUILD/native/libpzopt_ngx64.so" \
+        "$SRC/native/pzopt_ngx.cpp" "$DLSS_SDK/lib/Linux_x86_64/libnvsdk_ngx.a" -ldl -lpthread 2>&1 | grep -v -i "deprecated\|SR_DEPRECATED\|note:\|^\s*[0-9]* |\|^\s*|" || true
+      [[ -f "$BUILD/native/libpzopt_ngx64.so" ]] || { echo "the DLSS shim did not build" >&2; exit 1; }
+    fi
+    cp "$BUILD/native/libpzopt_ngx64.so" "$OUT/natives/"
+    dlss_lib=$(ls "$DLSS_SDK"/lib/Linux_x86_64/rel/libnvidia-ngx-dlss.so.* 2>/dev/null | head -1)
+    if [[ -n "$dlss_lib" ]]; then
+      cp "$dlss_lib" "$OUT/natives/"
+      echo "built natives/libpzopt_ngx64.so with $(basename "$dlss_lib") (upscaler=dlss)"
+    else
+      echo "built natives/libpzopt_ngx64.so; no DLSS library in $DLSS_SDK/lib/Linux_x86_64/rel (upscaler=dlss needs it under natives/)"
+    fi
   fi
-fi
+}
 
 # Loose Lua under src/lua/ ships next to the classes: install copies build/classes/ onto the
 # game dir, so build/classes/media/lua/client/pzopt/*.lua lands in media/lua/client/pzopt/.
-if [[ -d "$SRC/lua" ]]; then
+lua_debug() {
+  local key jar lua_files kept="$INCR/lua-debug" dir tmp
+  mapfile -t lua_files < <(find "$SRC/lua" -name '*.lua' | sort)
+  jar=$(sha256sum < "$JAR" | cut -d' ' -f1)
+  key=$( { echo "$jar"; cat "$REPO/scripts/LuaDebugCompile.java"; sha256sum "${lua_files[@]}"; } | sha256sum | cut -d' ' -f1)
+  if [[ ! -f "$kept" || "$(head -1 "$kept")" != "$key" ]]; then
+    dir="$PZBUILD_CACHE/lua-$( { echo "$jar"; cat "$REPO/scripts/LuaDebugCompile.java"; jdk_id; } | sha256sum | cut -c1-16)"
+    if [[ ! -f "$dir/LuaDebugCompile.class" ]]; then
+      tmp=$(mktemp -d "$BUILD/incr/lua.XXXXXX")
+      javac -nowarn -cp "$JAR" -d "$tmp" "$REPO/scripts/LuaDebugCompile.java" || return 1
+      mkdir -p "$PZBUILD_CACHE" && mv -T "$tmp" "$dir" 2>/dev/null || dir="$tmp"
+    fi
+    java -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -cp "$JAR:$dir" LuaDebugCompile "${lua_files[@]}" > "$kept.new" || { cat "$kept.new"; return 1; }
+    { echo "$key"; cat "$kept.new"; } > "$kept"; rm -f "$kept.new"
+  fi
+  tail -n +2 "$kept"
+}
+lane_lua() {
+  local lua_bin a b
+  [[ -d "$SRC/lua" ]] || return 0
   # the PZ OPTIMIZATION screen's search index of which Java classes read each Config key
-  python3 "$REPO/scripts/option-classes.py"
+  python3 "$REPO/scripts/option-classes.py" & a=$!
   # ...and the release date of each key (the "Release date" sort), from the release tags
-  python3 "$REPO/scripts/option-dates.py"
+  python3 "$REPO/scripts/option-dates.py" & b=$!
+  wait $a; wait $b
   mkdir -p "$OUT/media/lua"
   cp -r "$SRC/lua/." "$OUT/media/lua/"
   # Every file must compile the way a game launched with -debug compiles it: there a function declaring more than
   # 200 locals throws and the whole file is skipped (issue #58, 2026-10-04: the options tab vanished for -debug players).
-  mapfile -t lua_files < <(find "$SRC/lua" -name '*.lua' | sort)
-  java -cp "$JAR" "$REPO/scripts/LuaDebugCompile.java" "${lua_files[@]}" \
-    || { echo "LUA DEBUG COMPILE FAILED: split the function named above (scripts/LuaDebugCompile.java)" >&2; exit 1; }
+  lua_debug & a=$!
   # Every resource a setting's impact chart moves (EFFECTS) needs its reason in the entry's `why`, and none without one.
   lua_bin=$(command -v luajit || command -v lua5.1 || command -v lua || true)
   if [[ -n "$lua_bin" ]]; then
@@ -97,81 +137,84 @@ if [[ -d "$SRC/lua" ]]; then
     (cd "$REPO" && "$lua_bin" tests/lua/setting-leaves.lua) \
       || { echo "SETTING LEAVES FAILED: name each leaf above in PzoptSettingsLayout.leaves (tests/lua/setting-leaves.lua)" >&2; exit 1; }
   fi
-fi
-# Other loose media (src/media/ui/pzopt/compare/*.gif and *.avif: the PZ OPTIMIZATION screen's stock-vs-optimized clips,
-# harness/menu-gifs.py) lands under the game dir's media/ the same way.
-if [[ -d "$SRC/media" ]]; then
-  mkdir -p "$OUT/media"
-  cp -r "$SRC/media/." "$OUT/media/"
-fi
-# The licence of every vendored library ships beside the classes (src/vendor/<name>/LICENSE -> pzopt/licenses/<name>/)
-for lic in "$SRC"/vendor/*/LICENSE; do
-  [[ -f "$lic" ]] || continue
-  name=$(basename "$(dirname "$lic")")
-  mkdir -p "$OUT/pzopt/licenses/$name"
-  cp "$lic" "$(dirname "$lic")/README.md" "$OUT/pzopt/licenses/$name/" 2>/dev/null || cp "$lic" "$OUT/pzopt/licenses/$name/"
-done
-# The uninstallers that stay in the game folder (2026-10-07, docs/findings-uninstall-2026-10-07.md): this release's own
-# installers under pzopt/uninstall/ (.bash: the Workshop uploader bans .sh) and the wrappers at the top of the folder
-# (Uninstall-PZ-Optimization.cmd to double-click, uninstall-pz-optimization.bash). They are release files like the
-# classes, so every installer, the updater and the boot repair list them and every uninstall removes them.
-mkdir -p "$OUT/pzopt/uninstall"
-cp "$REPO/install.ps1" "$OUT/pzopt/uninstall/install.ps1"
-cp "$REPO/install.sh" "$OUT/pzopt/uninstall/install.bash"
-cp "$SRC/uninstall/Uninstall-PZ-Optimization.cmd" "$SRC/uninstall/uninstall-pz-optimization.bash" "$OUT/"
-# Puddle shader variants for Config.puddleEarlyZ (media/shaders/pzopt_puddles_*), derived from the installed game's
-# puddle shaders so a game update is picked up: the entry files with the include renamed, the .h prototype stubs
-# copied, and the two shader units changed in one place each. The vertex unit also writes the depth attribute to
-# gl_Position.z; the fragment unit loses its gl_FragDepth writes. Any assignment to gl_FragDepth in a fragment
-# program, even in a function never called, makes the depth shader-written and switches the early depth test off.
-sh="$(dirname "$JAR")/media/shaders"
-if [[ -f "$sh/puddles_common.frag.glsl" && -f "$sh/puddles_common.vert.glsl" ]]; then
-  osh="$OUT/media/shaders"
-  mkdir -p "$osh"
-  for q in hq mq lq; do
-    sed 's/#include "puddles_common\.vert"/#include "pzopt_puddles_common.vert"/' "$sh/puddles_$q.vert" > "$osh/pzopt_puddles_$q.vert"
-    sed 's/#include "puddles_common\.frag"/#include "pzopt_puddles_common.frag"/' "$sh/puddles_$q.frag" > "$osh/pzopt_puddles_$q.frag"
-    grep -q pzopt_puddles_common "$osh/pzopt_puddles_$q.vert" && grep -q pzopt_puddles_common "$osh/pzopt_puddles_$q.frag" \
-      || { echo "puddles_$q shader entry has no puddles_common include; puddleEarlyZ shaders not generated" >&2; exit 1; }
+  wait $a || { echo "LUA DEBUG COMPILE FAILED: split the function named above (scripts/LuaDebugCompile.java)" >&2; exit 1; }
+}
+
+lane_media() {
+  # Other loose media (src/media/ui/pzopt/compare/*.gif and *.avif: the PZ OPTIMIZATION screen's stock-vs-optimized clips,
+  # harness/menu-gifs.py) lands under the game dir's media/ the same way.
+  if [[ -d "$SRC/media" ]]; then
+    mkdir -p "$OUT/media"
+    cp -r "$SRC/media/." "$OUT/media/"
+  fi
+  # The licence of every vendored library ships beside the classes (src/vendor/<name>/LICENSE -> pzopt/licenses/<name>/)
+  for lic in "$SRC"/vendor/*/LICENSE; do
+    [[ -f "$lic" ]] || continue
+    name=$(basename "$(dirname "$lic")")
+    mkdir -p "$OUT/pzopt/licenses/$name"
+    cp "$lic" "$(dirname "$lic")/README.md" "$OUT/pzopt/licenses/$name/" 2>/dev/null || cp "$lic" "$OUT/pzopt/licenses/$name/"
   done
-  cp "$sh/puddles_common.vert.h" "$osh/pzopt_puddles_common.vert.h"
-  cp "$sh/puddles_common.frag.h" "$osh/pzopt_puddles_common.frag.h"
-  # pzoptDepthShift: the camera jiggle's share of the depth for puddleVbo batches packed without it (PuddleVbo; 0 otherwise)
-  sed -e 's/^\(\s*\)vDepth = aFragDepth;/\1vDepth = aFragDepth + pzoptDepthShift;\n\1gl_Position.z = (vDepth * 2.0 - 1.0) * gl_Position.w; \/\/ pzopt: depth from the vertex (puddleEarlyZ, drawn with GL_DEPTH_CLAMP)/' \
-      -e 's/^uniform mat4 ModelViewProjection;/uniform mat4 ModelViewProjection;\nuniform float pzoptDepthShift;/' \
-    "$sh/puddles_common.vert.glsl" > "$osh/pzopt_puddles_common.vert.glsl"
-  grep -v 'gl_FragDepth = vDepth;' "$sh/puddles_common.frag.glsl" > "$osh/pzopt_puddles_common.frag.glsl"
-  grep -q 'gl_Position.z = (vDepth' "$osh/pzopt_puddles_common.vert.glsl" && grep -q '^uniform float pzoptDepthShift;' "$osh/pzopt_puddles_common.vert.glsl" \
-    && ! grep -q 'gl_FragDepth' "$osh/pzopt_puddles_common.frag.glsl" \
-    || { echo "puddles_common shader units changed shape; puddleEarlyZ shaders not generated" >&2; exit 1; }
-else
-  echo "puddle shaders not found next to the jar; the puddleEarlyZ shaders are not generated" >&2
-fi
-# Car glass programs for Config.carGlass (media/shaders/pzopt_glass_*): plain copies of the installed game's vehicle
-# shaders, so the stock vehicle programs stay exactly the game's (the glass code inflates a program's registers and cut
-# every car fragment's speed to a quarter when it lived in them, 2026-10-01) and only these copies get the glass patch at
-# load time (pzopt.CarGlass.patchShader); Model.drawVehicle draws them over the windows after the stock draw.
-if [[ -f "$sh/vehicle_multiuv.frag" ]]; then
-  osh="$OUT/media/shaders"
-  mkdir -p "$osh"
-  for v in vehicle vehicle_multiuv vehicle_norandom_multiuv vehicle_noreflect vehicle_multiuv_noreflect vehicle_norandom_multiuv_noreflect; do
-    for f in "$v.frag" "$v.vert" "${v}_static.vert"; do
-      [[ -f "$sh/$f" ]] && cp "$sh/$f" "$osh/pzopt_glass_$f"
-      [[ -f "$sh/$f" ]] && cp "$sh/$f" "$osh/pzopt_carwet_$f" # liquidCars: the program over a wet or bloody body (pzopt.LiquidCarsGpu)
+  # The uninstallers that stay in the game folder (2026-10-07, docs/findings-uninstall-2026-10-07.md): this release's own
+  # installers under pzopt/uninstall/ (.bash: the Workshop uploader bans .sh) and the wrappers at the top of the folder
+  # (Uninstall-PZ-Optimization.cmd to double-click, uninstall-pz-optimization.bash). They are release files like the
+  # classes, so every installer, the updater and the boot repair list them and every uninstall removes them.
+  mkdir -p "$OUT/pzopt/uninstall"
+  cp "$REPO/install.ps1" "$OUT/pzopt/uninstall/install.ps1"
+  cp "$REPO/install.sh" "$OUT/pzopt/uninstall/install.bash"
+  cp "$SRC/uninstall/Uninstall-PZ-Optimization.cmd" "$SRC/uninstall/uninstall-pz-optimization.bash" "$OUT/"
+  # Puddle shader variants for Config.puddleEarlyZ (media/shaders/pzopt_puddles_*), derived from the installed game's
+  # puddle shaders so a game update is picked up: the entry files with the include renamed, the .h prototype stubs
+  # copied, and the two shader units changed in one place each. The vertex unit also writes the depth attribute to
+  # gl_Position.z; the fragment unit loses its gl_FragDepth writes. Any assignment to gl_FragDepth in a fragment
+  # program, even in a function never called, makes the depth shader-written and switches the early depth test off.
+  sh="$(dirname "$JAR")/media/shaders"
+  if [[ -f "$sh/puddles_common.frag.glsl" && -f "$sh/puddles_common.vert.glsl" ]]; then
+    osh="$OUT/media/shaders"
+    mkdir -p "$osh"
+    for q in hq mq lq; do
+      sed 's/#include "puddles_common\.vert"/#include "pzopt_puddles_common.vert"/' "$sh/puddles_$q.vert" > "$osh/pzopt_puddles_$q.vert"
+      sed 's/#include "puddles_common\.frag"/#include "pzopt_puddles_common.frag"/' "$sh/puddles_$q.frag" > "$osh/pzopt_puddles_$q.frag"
+      grep -q pzopt_puddles_common "$osh/pzopt_puddles_$q.vert" && grep -q pzopt_puddles_common "$osh/pzopt_puddles_$q.frag" \
+        || { echo "puddles_$q shader entry has no puddles_common include; puddleEarlyZ shaders not generated" >&2; exit 1; }
     done
-  done
-else
-  echo "vehicle shaders not found next to the jar; the car glass programs are not generated" >&2
-fi
-# Vision-cone blur split for Config.visBlurReduce (media/shaders/pzopt_visBlurReduce.*, pzopt_visibilityBlur.*), derived
-# from the installed game's visibilityBlur shader: its 25-tap sum depends only on the blur-texture texel a screen pixel
-# maps to, so pzopt_visBlurReduce runs the stock loop once per blur texel into a float texture and pzopt_visibilityBlur is
-# the stock screen pass with the loop replaced by one texelFetch of that sum. The loop is copied verbatim; the build
-# fails if the stock shader no longer has it.
-if [[ -f "$sh/visibilityBlur.frag" && -f "$sh/visibilityBlur.vert" ]]; then
-  osh="$OUT/media/shaders"
-  mkdir -p "$osh"
-  python3 - "$sh/visibilityBlur.frag" "$osh" <<'PY' || { echo "visibilityBlur shader changed shape; visBlurReduce shaders not generated" >&2; exit 1; }
+    cp "$sh/puddles_common.vert.h" "$osh/pzopt_puddles_common.vert.h"
+    cp "$sh/puddles_common.frag.h" "$osh/pzopt_puddles_common.frag.h"
+    # pzoptDepthShift: the camera jiggle's share of the depth for puddleVbo batches packed without it (PuddleVbo; 0 otherwise)
+    sed -e 's/^\(\s*\)vDepth = aFragDepth;/\1vDepth = aFragDepth + pzoptDepthShift;\n\1gl_Position.z = (vDepth * 2.0 - 1.0) * gl_Position.w; \/\/ pzopt: depth from the vertex (puddleEarlyZ, drawn with GL_DEPTH_CLAMP)/' \
+        -e 's/^uniform mat4 ModelViewProjection;/uniform mat4 ModelViewProjection;\nuniform float pzoptDepthShift;/' \
+      "$sh/puddles_common.vert.glsl" > "$osh/pzopt_puddles_common.vert.glsl"
+    grep -v 'gl_FragDepth = vDepth;' "$sh/puddles_common.frag.glsl" > "$osh/pzopt_puddles_common.frag.glsl"
+    grep -q 'gl_Position.z = (vDepth' "$osh/pzopt_puddles_common.vert.glsl" && grep -q '^uniform float pzoptDepthShift;' "$osh/pzopt_puddles_common.vert.glsl" \
+      && ! grep -q 'gl_FragDepth' "$osh/pzopt_puddles_common.frag.glsl" \
+      || { echo "puddles_common shader units changed shape; puddleEarlyZ shaders not generated" >&2; exit 1; }
+  else
+    echo "puddle shaders not found next to the jar; the puddleEarlyZ shaders are not generated" >&2
+  fi
+  # Car glass programs for Config.carGlass (media/shaders/pzopt_glass_*): plain copies of the installed game's vehicle
+  # shaders, so the stock vehicle programs stay exactly the game's (the glass code inflates a program's registers and cut
+  # every car fragment's speed to a quarter when it lived in them, 2026-10-01) and only these copies get the glass patch at
+  # load time (pzopt.CarGlass.patchShader); Model.drawVehicle draws them over the windows after the stock draw.
+  if [[ -f "$sh/vehicle_multiuv.frag" ]]; then
+    osh="$OUT/media/shaders"
+    mkdir -p "$osh"
+    for v in vehicle vehicle_multiuv vehicle_norandom_multiuv vehicle_noreflect vehicle_multiuv_noreflect vehicle_norandom_multiuv_noreflect; do
+      for f in "$v.frag" "$v.vert" "${v}_static.vert"; do
+        [[ -f "$sh/$f" ]] && cp "$sh/$f" "$osh/pzopt_glass_$f"
+        [[ -f "$sh/$f" ]] && cp "$sh/$f" "$osh/pzopt_carwet_$f" # liquidCars: the program over a wet or bloody body (pzopt.LiquidCarsGpu)
+      done
+    done
+  else
+    echo "vehicle shaders not found next to the jar; the car glass programs are not generated" >&2
+  fi
+  # Vision-cone blur split for Config.visBlurReduce (media/shaders/pzopt_visBlurReduce.*, pzopt_visibilityBlur.*), derived
+  # from the installed game's visibilityBlur shader: its 25-tap sum depends only on the blur-texture texel a screen pixel
+  # maps to, so pzopt_visBlurReduce runs the stock loop once per blur texel into a float texture and pzopt_visibilityBlur is
+  # the stock screen pass with the loop replaced by one texelFetch of that sum. The loop is copied verbatim; the build
+  # fails if the stock shader no longer has it.
+  if [[ -f "$sh/visibilityBlur.frag" && -f "$sh/visibilityBlur.vert" ]]; then
+    osh="$OUT/media/shaders"
+    mkdir -p "$osh"
+    python3 - "$sh/visibilityBlur.frag" "$osh" <<'PY' || { echo "visibilityBlur shader changed shape; visBlurReduce shaders not generated" >&2; exit 1; }
 import re, sys
 src = open(sys.argv[1]).read()
 out = sys.argv[2]
@@ -196,18 +239,18 @@ screen = src.replace("uniform sampler2D depth;", "uniform sampler2D depth;\nunif
 screen = screen.replace(loop.group(1), "    alpha = texelFetch(reduced, clamp(pixel, ivec2(0), ivec2(texSize) - 1), 0).r; // pzopt: visBlurReduce, the 25-tap sum from pzopt_visBlurReduce", 1)
 open(out + "/pzopt_visibilityBlur.frag", "w").write(screen)
 PY
-  cp "$sh/visibilityBlur.vert" "$osh/pzopt_visBlurReduce.vert"
-  cp "$sh/visibilityBlur.vert" "$osh/pzopt_visibilityBlur.vert"
-fi
-# Horde model draws for Config.hordeBatch (media/shaders/pzopt_horde.*, 2026-10-13): the installed game's basicEffect
-# character program with every per-draw uniform turned into a global filled from a draw record in a shader storage
-# buffer (and the bone palette read from a second one), so a run of character draws needs one integer uniform each
-# instead of ~25 uniforms and a 60-matrix palette. The main() bodies are the game's, verbatim; the build fails if a
-# uniform appears that the loader does not fill.
-if [[ -f "$sh/basicEffect.vert" && -f "$sh/basicEffect.frag" && -f "$sh/basicEffect_static.vert" ]]; then
-  osh="$OUT/media/shaders"
-  mkdir -p "$osh"
-  python3 - "$sh/basicEffect.vert" "$sh/basicEffect.frag" "$osh" "$sh/basicEffect_static.vert" <<'PY' || { echo "basicEffect shader changed shape; hordeBatch shaders not generated" >&2; exit 1; }
+    cp "$sh/visibilityBlur.vert" "$osh/pzopt_visBlurReduce.vert"
+    cp "$sh/visibilityBlur.vert" "$osh/pzopt_visibilityBlur.vert"
+  fi
+  # Horde model draws for Config.hordeBatch (media/shaders/pzopt_horde.*, 2026-10-13): the installed game's basicEffect
+  # character program with every per-draw uniform turned into a global filled from a draw record in a shader storage
+  # buffer (and the bone palette read from a second one), so a run of character draws needs one integer uniform each
+  # instead of ~25 uniforms and a 60-matrix palette. The main() bodies are the game's, verbatim; the build fails if a
+  # uniform appears that the loader does not fill.
+  if [[ -f "$sh/basicEffect.vert" && -f "$sh/basicEffect.frag" && -f "$sh/basicEffect_static.vert" ]]; then
+    osh="$OUT/media/shaders"
+    mkdir -p "$osh"
+    python3 - "$sh/basicEffect.vert" "$sh/basicEffect.frag" "$osh" "$sh/basicEffect_static.vert" <<'PY' || { echo "basicEffect shader changed shape; hordeBatch shaders not generated" >&2; exit 1; }
 import re, sys
 vsrc, fsrc, out = open(sys.argv[1]).read(), open(sys.argv[2]).read(), sys.argv[3]
 ssrc = open(sys.argv[4]).read()
@@ -288,67 +331,51 @@ open(out + "/pzopt_hordeu_static.vert", "w").write(sv)
 open(out + "/pzopt_hordeu.vert", "w").write(v)
 open(out + "/pzopt_hordeu.frag", "w").write(fu)
 PY
-else
-  echo "basicEffect shaders not found next to the jar; the hordeBatch shaders are not generated" >&2
-fi
-
-# Extract the stock copies of the overridden classes for comparison.
-patterns=()
-for c in "${OVERRIDES[@]}"; do patterns+=("$c.class" "$c\$*.class"); done
-( cd "$BUILD/stock" && for pat in "${patterns[@]}"; do unzip -q -o "$JAR" "$pat" || [[ $? -eq 11 ]]; done )  # 11 = pattern matched nothing (a class without inner classes)
-
-# Every class file the jar has for an override must exist in our output too,
-# otherwise the loose top-level class would load against the jar's inner class.
-missing=0
-while IFS= read -r f; do
-  [[ -f "$OUT/$f" ]] || { echo "MISSING from build: $f" >&2; missing=1; }
-done < <(cd "$BUILD/stock" && find . -name '*.class' | sed 's|^\./||' | sort)
-[[ $missing -eq 0 ]]
-
-# Structural check: every member other game classes can link against
-# (everything but private) must still exist with the same descriptor in our
-# build. Added members are fine; removed or changed ones would break linking.
-# (-UsePerfData: a JVM warning about a locked /tmp/hsperfdata file goes to stdout and read as a changed member)
-# `synchronized` is an implementation attribute (ACC_SYNCHRONIZED), not part of a member's linkage, so javap
-# printing it must not read as a changed signature: the locked FMODSoundEmitter and StatisticsManager methods
-# otherwise fail this check as "stock members missing or changed" on a clean tree (reported on PR #35, where
-# all 20 FMODSoundEmitter members showed as SIGNATURE MISMATCH on Linux). The locked sets themselves are
-# pinned at the bytecode level by EmitterDeferTest and StatisticsLockTest.
-# ACC_NATIVE is not part of the linkage either: LightingJNI's native methods are plain methods in our build that
-# dispatch to the library's or to pzopt.LightEngine (lightEngine, 2026-12-26). Only for that class.
-sig() { javap -J-XX:-UsePerfData -J-Xlog:disable -p -cp "$1" "$2" 2>/dev/null | grep -vE '^\s*(private|Compiled from|})' | grep -v 'lambda\$' | sed -E 's/ synchronized / /' | sort; }
-for c in "${OVERRIDES[@]}"; do
-  cls="${c//\//.}"
-  if [[ "$c" == zombie/iso/LightingJNI ]]; then
-    missing_members=$(comm -23 <(sig "$BUILD/stock" "$cls" | sed 's/ native / /' | sort) <(sig "$OUT" "$cls" | sed 's/ native / /' | sort))
   else
-    missing_members=$(comm -23 <(sig "$BUILD/stock" "$cls") <(sig "$OUT" "$cls"))
+    echo "basicEffect shaders not found next to the jar; the hordeBatch shaders are not generated" >&2
   fi
-  if [[ -n "$missing_members" ]]; then
-    echo "SIGNATURE MISMATCH in $cls — stock members missing or changed in build:" >&2
-    echo "$missing_members" | head -20 >&2
-    exit 1
-  fi
-done
+}
 
 # Bytecode parity (2026-09-23): every override method without a pzopt edit must compile to what the jar has.
 # Vineflower mis-renders compile fine (the parking-lot loop that spawned one row of cars, a float divide for a
 # double one); scripts/bytecode-audit.py catches them. A mismatch is a decompiler bug to fix in src/overrides,
 # or an unmarked edit that needs its `// pzopt:` marker.
-python3 "$REPO/scripts/bytecode-audit.py" --classes "$OUT" --stock "$BUILD/stock" --src "$SRC/overrides" \
-  || { echo "BYTECODE AUDIT FAILED: see the MISMATCH lines above (scripts/CLAUDE.md, bytecode-audit.py)" >&2; exit 1; }
+lane_audit() {
+  python3 "$REPO/scripts/bytecode-audit.py" --classes "$GAME" --stock "$BUILD/stock" --src "$SRC/overrides" \
+    || { echo "BYTECODE AUDIT FAILED: see the MISMATCH lines above (scripts/CLAUDE.md, bytecode-audit.py)" >&2; exit 1; }
+}
+# the edited override methods and the switches each reads, for pzopt.ModCompat (Java mods patching our classes)
+lane_methods() { python3 "$REPO/scripts/override-methods.py" "$OUT/pzopt"; }
+
+lane natives; lane lua; lane media; lane methods
+
+# The classes: src/overrides, src/shims, src/pzopt and src/vendor (third-party pure-Java libraries: javif, the menu clips' AV1 / AVIF
+# decoder, MPL-2.0: src/vendor/javif), checked against the jar's: every class file it has for an override exists in ours, every member
+# other game classes can link against too, the integrity report still starts. On a signed jar (42.22.1 on) unsigned classes in its
+# packages stop the game before main, so ours are under pzopt/overrides/ and src/agent's Java agent supplies them when the jar's classes
+# load, together with the conditions pass (2026-12-17, src/branches: new methods for game classes we do not replace, of which only the
+# pzoptBr members are ever used: the agent puts them into the jar's own class when -Dpzopt.branch asks for it).
+echo "compiling src/ against $JAR (--release $RELEASE)"
+printf '%s\n' "${OVERRIDES[@]}" > "$INCR/overrides.txt"
+GAME=""; rc=""
+while IFS= read -r line <&3; do
+  case "$line" in
+    "@classes "*) GAME="${line#@classes }"; lane audit ;;
+    "@exit "*) rc="${line#@exit }" ;;
+    *) printf '%s\n' "$line" ;;
+  esac
+done 3< <(r=0; pzbuild build --repo "$REPO" --jar "$JAR" --release "$RELEASE" --overrides "$INCR/overrides.txt" ${FULL[@]+"${FULL[@]}"} || r=$?; echo "@exit $r")
+[[ "$rc" == 0 ]] || { [[ "$rc" == 1 ]] || echo "PzBuild ended with ${rc:-no exit code}" >&2; exit 1; }
+join audit; join methods; join media; join lua; join natives
 
 # Record what we built against. The overrides read this at runtime and
 # disable themselves if the loaded game's revision differs.
-# the edited override methods and the switches each reads, for pzopt.ModCompat (Java mods patching our classes)
-python3 "$REPO/scripts/override-methods.py" "$OUT/pzopt"
-revision=$(javap -constants -cp "$JAR" zombie.GitVersion | sed -n 's/.*REVISION = "\([^"]*\)".*/\1/p')
-[[ -n "$revision" ]] || { echo "could not read zombie.GitVersion.REVISION from jar" >&2; exit 1; }
-jar_sha=$(sha256sum "$JAR" | cut -d' ' -f1)
+info() { sed -n "s/^$1=//p" "$INCR/info.txt"; }
+revision=$(info revision)
 {
   echo "# generated by scripts/build.sh $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "revision=$revision"
-  echo "jar.sha256=$jar_sha"
+  echo "jar.sha256=$(info jar.sha256)"
   echo "jar.size=$(stat -c %s "$JAR")"
   echo "release=$RELEASE"
   # what this build is, for the in-game updater (pzopt.Updater): the short commit the release tag
@@ -364,50 +391,11 @@ jar_sha=$(sha256sum "$JAR" | cut -d' ' -f1)
   echo "built=$(date -u +%s)"
   echo "overrides=$(IFS=,; echo "${OVERRIDES[*]}")"
   # sha256 of each stock class we shadow, so a same-revision hotfix is caught too
-  while IFS= read -r f; do
-    echo "stock.$(echo "$f" | tr '/$' '._' | sed 's/\.class$//')=$(sha256sum "$BUILD/stock/$f" | cut -d' ' -f1)"
-  done < <(cd "$BUILD/stock" && find . -name '*.class' | sed 's|^\./||' | sort)
+  grep $'\t' "$INCR/info.txt" | sort -t $'\t' -k1,1 | cut -f2
 } > "$OUT/pzopt/build-info.properties"
 
-n=$(find "$OUT" -name '*.class' | wc -l)
-echo "built $n class files into build/classes for game revision $revision"
-
-# The game's integrity report must keep running (42.22.1 on, docs/findings-signed-jar-2026-11-04.md). MainScreenState's main
-# carries pzopt edits, so the bytecode audit skips it: this is the check that the merge kept the report's start.
-if unzip -Z1 "$JAR" zombie/core/IntegrityReport.class >/dev/null 2>&1; then
-  for c in "${OVERRIDES[@]}"; do
-    [[ "$c" != zombie/core/IntegrityReport* ]] || { echo "$c must not be overridden: it is the game's integrity report" >&2; exit 1; }
-  done
-  javap -J-XX:-UsePerfData -J-Xlog:disable -p -c -cp "$OUT:$JAR" zombie.gameStates.MainScreenState | grep 'zombie/core/IntegrityReport.collectInBackground' >/dev/null \
-    || { echo "the MainScreenState override does not start the game's IntegrityReport as the jar does" >&2; exit 1; }
-  [[ ! -f "$OUT/zombie/core/IntegrityReport.class" ]] || { echo "build/classes holds a zombie/core/IntegrityReport.class" >&2; exit 1; }
-fi
-
-# A signed jar (42.22.1 on): unsigned classes in its packages stop the game before main, so ours leave the class path root
-# for pzopt/overrides/ and src/agent's Java agent supplies them when the jar's classes load. An unsigned jar builds as before.
-if unzip -Z1 "$JAR" 'META-INF/*' 2>/dev/null | grep -E '^META-INF/[^/]+\.SF$' >/dev/null; then
-  echo "projectzomboid.jar is signed: the overrides load through the agent"
-  ( cd "$OUT" && find . -name '*.class' -not -path './pzopt/*' -not -path './media/*' | sed 's|^\./||' ) | while IFS= read -r f; do
-    mkdir -p "$OUT/pzopt/overrides/$(dirname "$f")"
-    mv "$OUT/$f" "$OUT/pzopt/overrides/$f"
-  done
-  find "$OUT" -mindepth 1 -type d -empty -not -path "$OUT/pzopt/*" -delete
-  rm -rf "$BUILD/agent"; mkdir -p "$BUILD/agent/classes" "$OUT/pzopt/agent"
-  javac --release "$RELEASE" -nowarn -Xlint:-options -g -d "$BUILD/agent/classes" "$SRC"/agent/pzoptagent/*.java
-  printf 'Premain-Class: pzoptagent.Agent\n' > "$BUILD/agent/manifest.txt"
-  # the same bytes on every machine and in every build of the same classes: one date, not compressed
-  jar --create --file "$OUT/pzopt/agent/pzopt-agent.jar" --manifest "$BUILD/agent/manifest.txt" --no-compress --date=2026-01-01T00:00:00Z -C "$BUILD/agent/classes" .
-  # The conditions pass (2026-12-17): src/branches holds the new methods for game classes we do not replace. Only their pzoptBr members are ever used: the
-  # agent puts them into the jar's own class when -Dpzopt.branch asks for it. The tool builds and verifies every form and lists the sizes.
-  if [[ -d "$SRC/branches" ]]; then
-    mkdir -p "$OUT/pzopt/branches"
-    mapfile -t branch_sources < <(find "$SRC/branches" -name '*.java' | sort)
-    javac --release "$RELEASE" -nowarn -Xlint:-options -parameters -g -cp "$OUT:$OUT/pzopt/overrides:$JAR" -d "$OUT/pzopt/branches" "${branch_sources[@]}"
-    java -cp "$BUILD/agent/classes:$OUT:$OUT/pzopt/overrides:$JAR" pzoptagent.Branches "$OUT/pzopt" "$JAR" > "$BUILD/branch-forms.tsv" \
-      || { grep '^ERROR' "$BUILD/branch-forms.tsv" | head -40 >&2; echo "BRANCH FORMS FAILED" >&2; exit 1; }
-    tail -1 "$BUILD/branch-forms.tsv"
-    find "$OUT/pzopt/branches" -name '*.class' | while IFS= read -r f; do grep -q pzoptBr "$f" || rm -f "$f"; done
-  fi
+echo "built $(info classes) class files into build/classes for game revision $revision"
+if [[ "$(info signed)" == true ]]; then
   # Windows: Steam starts ProjectZomboid64.exe from the game folder, where Windows does not find java.dll / jli.dll for the
   # agent's instrument.dll, and the JVM exits before console.txt. pzopt-launch.cmd (tieeeeen1994's fix, src/launch/) puts
   # jre64\bin on PATH for one launch; the player sets it as the Steam launch option. A release file like the uninstallers.

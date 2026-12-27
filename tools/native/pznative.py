@@ -7,7 +7,8 @@
 Both return None when the machine cannot have it (another CPU, no compiler, a failed compile, PZOPT_NO_NATIVE=1); the
 caller then runs its Python path, which computes the same result (tests/native/parity.py compares the two). The
 outputs live in build/native-tools/, named by the hash of the sources and flags, so a changed source is rebuilt and
-two sessions building at once each finish a file of their own and rename it into place.
+two sessions building at once each finish a file of their own and rename it into place. A copy stays in
+~/.cache/pzopt-build/native-tools/ (PZOPT_BUILD_CACHE moves the folder), so a new checkout does not compile them again.
 """
 import ctypes
 import hashlib
@@ -17,10 +18,27 @@ from pathlib import Path  # the rest (subprocess, shutil, tempfile: 14 ms) only 
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent.parent / "build" / "native-tools"
+SHARED = Path(os.environ.get("PZOPT_BUILD_CACHE") or Path.home() / ".cache/pzopt-build") / "native-tools"
 LIBS = {"px": ["px_kernels.S", "px_driver.c"], "pzrun": ["pzrun.cpp"]}
 EXTRA = {"pzrun": ["-O3", "-ffp-contract=off"]}  # sums and percentiles to the last digit as in Python, on arm64 too
 CFLAGS = ["-O2", "-Wall", "-Wextra"]
 _cache = {}
+
+
+def _copy(src, dst):
+    """src as dst, whole or not at all."""
+    import shutil
+    tmp = f"{dst}.{os.getpid()}.new"
+    try:
+        if not src.exists():
+            return False
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dst)
+        return True
+    except OSError:
+        Path(tmp).unlink(missing_ok=True)
+        return False
 
 
 def _build(name, sources, shared):
@@ -32,7 +50,7 @@ def _build(name, sources, shared):
     for s in sources:
         h.update((HERE / s).read_bytes())
     out = OUT / f"{name}-{h.hexdigest()[:16]}{'.so' if shared else ''}"
-    if out.exists():
+    if out.exists() or _copy(SHARED / out.name, out):
         return out
     import shutil
     import subprocess
@@ -61,6 +79,7 @@ def _build(name, sources, shared):
     for old in OUT.glob(f"{name}-*"):  # builds of older sources
         if old != out:
             old.unlink(missing_ok=True)
+    _copy(out, SHARED / out.name)
     return out
 
 
