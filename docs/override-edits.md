@@ -8870,6 +8870,10 @@ The two events (OnCharacterCollide for two characters, OnObjectCollide otherwise
 the same calls; with `luaCollideDedupe` an (object, other) pair already reported in the frame fires no second time. Off, the
 method is stock (it only counts the reports for pzopt-luazombie.out).
 
+2026-12-27: with `luaCollideDedupe` on the game could hang for ever. The pair table was written for the game thread, but the zombie updates on the frame
+workers (`entityUpdateParallel`) reach it through `IsoZombie.separate`; two of them growing it at once left it full, and every later look-up went round without
+end. `LuaCollide.seen` now holds a lock for the look-up (`LuaCollideTest`: eight threads report the same pairs). Off by default; the off path is unchanged.
+
 ### MethodCaller.call: the write barrier of luaZombieWriters=watch
 
 Kahlua's MethodCaller (every Lua -> Java method call) keeps one more final flag, set in the constructor from the method's
