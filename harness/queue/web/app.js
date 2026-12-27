@@ -267,6 +267,37 @@ addEventListener("click", (e) => { const a = e.target.closest?.('a[href^="#"]');
 addEventListener("popstate", go);
 matchMedia("(min-width:1000px)").addEventListener("change", go);
 
+// ---- a swipe goes to the tab beside; the page follows the finger ----
+{
+  const page = document.querySelector("main"), calm = matchMedia("(prefers-reduced-motion:reduce)"), EDGE = 22;   // px at the sides: the phone's own back gesture
+  let g = null;
+  const move = (x) => (page.style.transform = x && !calm.matches ? `translateX(${x}px)` : "");
+  const sideways = (e) => { for (; e && e !== page; e = e.parentElement) if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)) return true; return false; };
+  const settle = (from) => { move(0); if (from && !calm.matches) page.animate([{ transform: `translateX(${from}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.16,1,.3,1)" }); };
+  page.addEventListener("touchstart", (e) => {
+    if (g) { settle(g.on ? g.dx : 0); g = null; }
+    const t = e.touches[0], bar = $(e.target.closest("#queue") || $("tabs-sessions").hidden ? "tabs-queue" : "tabs-sessions");   // below a short list the target is the page
+    if (e.touches.length > 1 || bar.hidden || t.clientX < EDGE || t.clientX > innerWidth - EDGE || !getSelection().isCollapsed || sideways(e.target)) return;
+    const tabs = [...bar.children], i = tabs.findIndex((x) => x.hasAttribute("aria-current"));
+    g = { x: t.clientX, y: t.clientY, at: e.timeStamp, dx: 0, on: false, prev: i > 0 ? tabs[i - 1] : null, next: tabs[i + 1] };
+  }, { passive: true });
+  page.addEventListener("touchmove", (e) => {
+    if (!g) return;
+    const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (e.touches.length > 1) { settle(g.on ? g.dx : 0); g = null; return; }
+    if (!g.on) { if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { g = null; return; } if (Math.abs(dx) < 10 || Math.abs(dx) < 1.5 * Math.abs(dy)) return; g.on = true; }
+    if (e.cancelable) e.preventDefault();
+    g.raw = dx; g.dx = (dx < 0 ? g.next : g.prev) ? dx : dx / 5; move(g.dx);   // no tab on that side: it only gives a little
+  }, { passive: false });
+  page.addEventListener("touchend", (e) => {
+    const s = g; g = null; if (!s?.on) return;
+    const to = s.raw < 0 ? s.next : s.prev, far = Math.abs(s.raw), quick = far / Math.max(1, e.timeStamp - s.at) > .3;
+    if (!to?.isConnected || !(far > innerWidth * .28 || (quick && far > 36))) return settle(s.dx);
+    to.click(); settle(-Math.sign(s.raw) * innerWidth * .35);
+  });
+  page.addEventListener("touchcancel", () => { if (g) settle(g.on ? g.dx : 0); g = null; });
+}
+
 // ---- the connection: open only while the page is on screen ----
 function word(text) { const p = $("link"); p.hidden = !text; if (text) p.textContent = text; }
 function connect() {
