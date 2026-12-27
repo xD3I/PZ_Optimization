@@ -20,7 +20,12 @@ public class VisConeShaderTest {
          {"screen-420", VisCone.screenVert(), VisCone.screenFrag(true)},
          {"screen-330", VisCone.screenVert(), VisCone.screenFrag(false)},
          {"tile-420", VisCone.TILE_VERT, VisCone.screenFrag(true, true)},
-         {"tile-330", VisCone.TILE_VERT, VisCone.screenFrag(false, true)}};
+         {"tile-330", VisCone.TILE_VERT, VisCone.screenFrag(false, true)},
+         {"memory-pre", Darkness.VERT, Darkness.PRE_FRAG_PACKED},
+         {"memory-tile-420", VisCone.TILE_VERT, VisCone.memoryFrag(Darkness.TILE_BODY, true)},
+         {"memory-tile-ring", VisCone.TILE_VERT, VisCone.memoryFrag(Darkness.TILE_BODY_RING, true)},
+         {"memory-tile-330", VisCone.TILE_VERT, VisCone.memoryFrag(Darkness.TILE_BODY, false)}};
+      Check.check(Darkness.PRE_FRAG_PACKED.contains("usampler2D") && Darkness.PRE_FRAG_PACKED.split("& 127u").length == 3, "the packed pre-pass reads the packed sums");
       int n = 0;
       for (String[] p : programs) {
          Path vp = Files.writeString(Path.of("/tmp/pzviscone_" + p[0] + ".vert"), p[1]);
@@ -29,6 +34,8 @@ public class VisConeShaderTest {
       }
       Path cp = Files.writeString(Path.of("/tmp/pzviscone_reduce.comp"), VisCone.REDUCE_COMP);
       n += run(check, "reduce", cp.toString());
+      Path sp = Files.writeString(Path.of("/tmp/pzviscone_share.comp"), Darkness.SHARE_COMP);
+      n += run(check, "memory-share", sp.toString());
       System.out.println("VisConeShaderTest ok (" + n + " programs)");
    }
 

@@ -147,7 +147,9 @@ public final class IsoChunk {
    public final long[] pzoptOccluderMask = new long[64];
    public long pzoptOccluderMaskSet;
    public long pzoptQueuedNs; // pzopt: f8-handoff census, when the chunk was queued for its hand-off (loadGridSquare)
+   public int pzoptTlGen; // pzopt: plantHold, counts the bakes that made this chunk's square lists anew
    public Object[] pzoptTlOrder; // pzopt: translucentOrderCache, per player and level the kept translucent square order
+   public long[][] pzoptSettle; // pzopt: rebakeSettleMs, per player since when each level waits for its neighbours
    public pzopt.BakeScheduler.Grant[] pzoptGrants; // pzopt: dsOwn, this chunk's bake grants, one per planning player
    public int[] pzoptListAt; // pzopt: dsChunkLists, the fills of the renderer's chunk lists that hold this chunk
    public int pzoptSplashPass; // pzopt: dsSplash, the last FishSchoolManager splash pass that visited this chunk
@@ -3914,6 +3916,7 @@ public final class IsoChunk {
          java.util.Arrays.fill(this.pzoptZoomAllowed, 0L);
          java.util.Arrays.fill(this.pzoptZoomUnprepared, 0L); // pzopt: zoomRetain
          java.util.Arrays.fill(this.pzoptEmptyLevels, 0L); // pzopt: emptyLevelSkip
+         this.pzoptSettle = null; // pzopt: rebakeSettleMs
          this.cutawayData.removeFromWorld();
          this.getVispolyData().removeFromWorld();
          if (this.corpseData != null) {

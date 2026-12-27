@@ -306,7 +306,7 @@ public final class Darkness {
       return Overrides.enabled() && Config.MEMORY_TINT && !memoryBroken && !CoreGl.legacyMac();
    }
 
-   private static final String VERT = String.join("\n",
+   static final String VERT = String.join("\n",
       "#version 330",
       "layout (location = 0) in vec3 position;",
       "layout (location = 1) in vec2 texcoord;",
@@ -412,9 +412,95 @@ public final class Darkness {
       "}",
       "");
 
+   // visConeMemory: the pre-pass from the compute pass's packed sums, the screen pass over its tiles
+   static final String PRE_FRAG_PACKED = PRE_FRAG.replace("#version 330", "#version 430").replace("uniform sampler2D reduced;", "uniform usampler2D reduced; // 4 x the 25-tap sum, bit 7 = covered")
+      .replace("texelFetch(reduced, clamp(pixel, ivec2(0), lim), 0).r", "float(texelFetch(reduced, clamp(pixel, ivec2(0), lim), 0).r & 127u) * 0.25")
+      .replace("texelFetch(reduced, clamp(pixel + ivec2(round(d)), ivec2(0), lim), 0).r", "float(texelFetch(reduced, clamp(pixel + ivec2(round(d)), ivec2(0), lim), 0).r & 127u) * 0.25");
+   static final String TILE_BODY = tileBody(true), TILE_BODY_RING = tileBody(false);
+
+   private static String tileBody(boolean faded) {
+      return String.join("\n",
+      "uniform sampler2D world;",
+      "uniform vec4 pzMem;",
+      "uniform vec3 pzMemTint;",
+      "uniform sampler2D reduced; // the soft alpha, per vision texel (faded: of the pre-pass)",
+      faded ? "float share(vec2 uv) { return textureLod(reduced, uv, 0.0).r * pzMem.x; }"
+         : "uniform vec2 texSize;\nfloat share(vec2 uv) { return texelFetch(reduced, ivec2(uv * texSize), 0).r; }",
+      "vec3 look() {",
+      "  vec3 c = texelFetch(world, ivec2(gl_FragCoord.xy), 0).rgb;",
+      "  float y = dot(c, vec3(0.2126, 0.7152, 0.0722));",
+      "  return mix(c, vec3(y), pzMem.y) * pzMem.z * pzMemTint;",
+      "}");
+   }
+   /** frag(1)'s share, which hangs on nothing but the vision texel, worked out once per texel instead of once per pixel (a quarter of them). */
+   static final String SHARE_COMP = String.join("\n",
+      "#version 430",
+      "layout (local_size_x = 16, local_size_y = 16) in;",
+      "layout (r16f, binding = 0) writeonly uniform image2D shareImg;",
+      "uniform usampler2D packedSums; // 4 x the 25-tap sum, bit 7 = covered",
+      "uniform ivec2 size;",
+      "uniform float pzMemR;",
+      "uniform vec2 pzMem; // strength, softness",
+      "const float BLUR_SAMPLES = 25.0;",
+      "void main() {",
+      "  ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);",
+      "  if (any(greaterThanEqual(pixel, size))) return;",
+      "  uint v = texelFetch(packedSums, pixel, 0).r;",
+      "  float a = 0.0;",
+      "  if (v >= 128u) {",
+      "    float sum = float(v & 127u) * 0.25;",
+      "    float hard = clamp((sum - BLUR_SAMPLES * 0.5) * 2.0 / BLUR_SAMPLES, 0.0, 1.0);",
+      "    float ring = sum;",
+      "    for (int k = 0; k < 8; k++) {",
+      "      ivec2 p = pixel + ivec2(round(vec2(cos(float(k) * 0.785398), sin(float(k) * 0.785398)) * pzMemR));",
+      "      ring += float(texelFetch(packedSums, clamp(p, ivec2(0), size - 1), 0).r & 127u) * 0.25;",
+      "    }",
+      "    a = mix(hard, smoothstep(0.5, 1.0, ring / (9.0 * BLUR_SAMPLES)), pzMem.y) * pzMem.x;",
+      "  }",
+      "  imageStore(shareImg, pixel, vec4(a));",
+      "}",
+      "");
+   private static int tileProgram, shareProgram, shareTex, shareW, shareH;
+   private static int[] tileU, shareU;
+
+   /** Render thread: {@link #SHARE_COMP} into shareTex (bound on unit 3 afterwards); the packed sums are on unit 1. */
+   private static void sharePass(int w, int h) {
+      if (shareProgram == 0) {
+         shareProgram = VisCone.linkCompute(SHARE_COMP);
+         if (shareProgram == 0) {
+            throw new IllegalStateException("the share program did not link");
+         }
+         shareU = new int[] {GL20.glGetUniformLocation(shareProgram, "packedSums"), GL20.glGetUniformLocation(shareProgram, "size"), GL20.glGetUniformLocation(shareProgram, "pzMemR"),
+            GL20.glGetUniformLocation(shareProgram, "pzMem")};
+      }
+      GL13.glActiveTexture(GL13.GL_TEXTURE0 + 3);
+      if (shareTex == 0 || w != shareW || h != shareH) {
+         if (shareTex != 0) {
+            GL11.glDeleteTextures(shareTex);
+         }
+         shareTex = GL11.glGenTextures();
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, shareTex);
+         org.lwjgl.opengl.GL42.glTexStorage2D(GL11.GL_TEXTURE_2D, 1, org.lwjgl.opengl.GL30.GL_R16F, w, h);
+         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+         shareW = w;
+         shareH = h;
+      }
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, shareTex);
+      GL20.glUseProgram(shareProgram);
+      GL20.glUniform1i(shareU[0], 1);
+      GL20.glUniform2i(shareU[1], w, h);
+      GL20.glUniform1f(shareU[2], MEMORY_RING);
+      GL20.glUniform2f(shareU[3], Math.max(0, Math.min(100, Config.MEMORY_TINT_PCT)) / 100F, MEMORY_SOFT);
+      org.lwjgl.opengl.GL42.glBindImageTexture(0, shareTex, 0, false, 0, org.lwjgl.opengl.GL15.GL_WRITE_ONLY, org.lwjgl.opengl.GL30.GL_R16F);
+      org.lwjgl.opengl.GL43.glDispatchCompute((w + 15) / 16, (h + 15) / 16, 1);
+      org.lwjgl.opengl.GL42.glMemoryBarrier(org.lwjgl.opengl.GL42.GL_TEXTURE_FETCH_BARRIER_BIT);
+      org.lwjgl.opengl.GL42.glBindImageTexture(0, 0, 0, false, 0, org.lwjgl.opengl.GL15.GL_WRITE_ONLY, org.lwjgl.opengl.GL30.GL_R16F);
+   }
+
    // pre-pass state (render thread)
-   private static int preProgram;
-   private static int[] preU;
+   private static final int[] preProgram = new int[2]; // from the sums' texture, from the packed ones
+   private static final int[][] preU = new int[2][];
    private static final int[] histTex = new int[2];
    private static int histFbo, histW, histH, histCur;
    private static boolean histValid;
@@ -423,25 +509,27 @@ public final class Darkness {
    static long prePasses;
 
    /** Render thread: the faded alpha into histTex[histCur]; false when it could not run (mode 1 then). */
-   private static boolean prePass(Texture reducedTex, int vw, int vh, int playerIndex, float originX, float originY, float screenW, float screenH) {
+   private static boolean prePass(Texture reducedTex /* null: the packed sums */, int vw, int vh, int playerIndex, float originX, float originY, float screenW, float screenH) {
       int q = Math.max(1, Config.MEMORY_FADE_SCALE);
       int w = Math.max(1, (vw + q - 1) / q), h = Math.max(1, (vh + q - 1) / q);
-      if (preProgram == 0) {
-         preProgram = AmbientOcclusion.link(VERT, PRE_FRAG);
-         if (preProgram == 0) {
+      int which = reducedTex == null ? 1 : 0;
+      if (preProgram[which] == 0) {
+         preProgram[which] = AmbientOcclusion.link(VERT, which == 0 ? PRE_FRAG : PRE_FRAG_PACKED);
+         if (preProgram[which] == 0) {
             Log.warn("remembered places: fade pre-pass did not link; no fade");
-            preProgram = -1;
+            preProgram[which] = -1;
             return false;
          }
          String[] names = {"texSize", "reduced", "prev", "pzMemR", "fade", "outSize"};
-         preU = new int[names.length];
+         preU[which] = new int[names.length];
          for (int i = 0; i < names.length; i++) {
-            preU[i] = GL20.glGetUniformLocation(preProgram, names[i]);
+            preU[which][i] = GL20.glGetUniformLocation(preProgram[which], names[i]);
          }
       }
-      if (preProgram < 0) {
+      if (preProgram[which] < 0) {
          return false;
       }
+      int[] preU = Darkness.preU[which];
       if (histFbo == 0 || w != histW || h != histH) {
          if (histFbo == 0) {
             histFbo = org.lwjgl.opengl.GL30.glGenFramebuffers();
@@ -485,12 +573,16 @@ public final class Darkness {
       GL11.glDisable(GL11.GL_BLEND);
       GL11.glDisable(GL11.GL_DEPTH_TEST);
       GL11.glViewport(0, 0, w, h);
-      GL13.glActiveTexture(GL13.GL_TEXTURE0 + 3);
-      GL11.glBindTexture(GL11.GL_TEXTURE_2D, reducedTex.getID());
+      if (reducedTex == null) {
+         VisCone.bindSums(3);
+      } else {
+         GL13.glActiveTexture(GL13.GL_TEXTURE0 + 3);
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, reducedTex.getID());
+      }
       GL13.glActiveTexture(GL13.GL_TEXTURE0 + 5);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, histTex[prev]);
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
-      GL20.glUseProgram(preProgram);
+      GL20.glUseProgram(preProgram[which]);
       GL20.glUniform2f(preU[0], vw, vh);
       GL20.glUniform2f(preU[5], w, h);
       GL20.glUniform1i(preU[1], 3);
@@ -531,6 +623,15 @@ public final class Darkness {
          TextureFBO world = Core.getInstance().getOffscreenBuffer();
          if (world == null || !(world.getTexture() instanceof Texture wt)) {
             return false;
+         }
+         int tiles = VisCone.memoryTiles();
+         VisCone.renderedFast = tiles == 1; // (devCapture's stamp)
+         if (tiles != 0) {
+            if (tiles == 1 && (Config.MEMORY_FADE_MS <= 0 || prePass(null, blurTex.getWidth(), blurTex.getHeight(), playerIndex, originX, originY, screenW, screenH))) {
+               tilePass(blurTex, blurDepthTex, wt, screenW, screenH, originX, originY, displayW, displayH);
+            }
+            VisCone.memoryDone();
+            return true;
          }
          Texture reducedTex = useReduced ? VisBlur.sums() : null;
          int v = reducedTex == null ? 0 : Config.MEMORY_FADE_MS > 0 && prePass(reducedTex, blurTex.getWidth(), blurTex.getHeight(), playerIndex, originX, originY, screenW, screenH) ? 2 : 1;
@@ -599,6 +700,53 @@ public final class Darkness {
          zombie.core.ShaderHelper.forgetCurrentlyBound();
          return false;
       }
+   }
+
+   /** visConeMemory: the same look as the full-screen pass below the shadows' tiles only, the vision depth from the floor's plane (VisCone). */
+   private static void tilePass(Texture blurTex, Texture blurDepthTex, Texture wt, float screenW, float screenH, float originX, float originY, float displayW, float displayH) {
+      if (tileProgram == 0) {
+         tileProgram = VisCone.memoryProgram(Config.MEMORY_FADE_MS > 0 ? TILE_BODY : TILE_BODY_RING);
+         if (tileProgram == 0) {
+            throw new IllegalStateException("the tile program did not link");
+         }
+         String[] names = {"screenSize", "displayOrigin", "displaySize", "depthSize", "plane", "viewport", "packedSums", "reduced", "world", "pzMem", "pzMemTint", "texSize"};
+         tileU = new int[names.length];
+         for (int i = 0; i < names.length; i++) {
+            tileU[i] = GL20.glGetUniformLocation(tileProgram, names[i]);
+         }
+         Log.info("remembered places: from the vision cone's tiles (visConeMemory)");
+      }
+      if (barrierKind == 1) {
+         GL45.glTextureBarrier();
+      } else {
+         org.lwjgl.opengl.NVTextureBarrier.glTextureBarrierNV();
+      }
+      VisCone.bindSums(1);
+      if (Config.MEMORY_FADE_MS > 0) {
+         GL13.glActiveTexture(GL13.GL_TEXTURE0 + 3);
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, histTex[histCur]);
+      } else {
+         sharePass(blurTex.getWidth(), blurTex.getHeight());
+      }
+      GL13.glActiveTexture(GL13.GL_TEXTURE0 + 4);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, wt.getID());
+      GL13.glActiveTexture(GL13.GL_TEXTURE0);
+      int[] u = tileU;
+      GL20.glUseProgram(tileProgram);
+      GL20.glUniform1i(u[6], 1);
+      GL20.glUniform1i(u[7], 3);
+      GL20.glUniform1i(u[8], 4);
+      GL20.glUniform4f(u[9], Math.max(0, Math.min(100, Config.MEMORY_TINT_PCT)) / 100F, MEMORY_DESATURATION, MEMORY_DIM, MEMORY_SOFT);
+      GL20.glUniform3f(u[10], MEMORY_TINT[0], MEMORY_TINT[1], MEMORY_TINT[2]);
+      GL20.glUniform2f(u[11], blurTex.getWidth(), blurTex.getHeight());
+      GpuSections.markNow("vp.screen", false);
+      VisCone.memoryDraw(u, screenW, screenH, originX, originY, displayW, displayH, blurDepthTex.getWidthHW(), blurDepthTex.getHeightHW());
+      GpuSections.markNow("vp.screen", true);
+      GL20.glUseProgram(0);
+      zombie.core.ShaderHelper.forgetCurrentlyBound();
+      SpriteRenderer.ringBuffer.restoreBoundTextures = true;
+      memoryPasses++;
+      memoryState = "on, tiles";
    }
 
    /** The remembered look (tunable by -D for dev rigs). */

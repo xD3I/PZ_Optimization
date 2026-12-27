@@ -58,6 +58,7 @@ public class CategoryMastersTest {
          // guard, and the tuning of a gated switch (farLod's, lodImpostors', the hand-off share's, the far relight budget's,
          // the unseen tier's, the ladder's, the rate floor's, animalLosSnapshot's, the fixed simulation interval's)
          "waitWake", "batchInline", "batchInlineUs", "batchInlineTasks", "batchInlineAsync", "batchWakeDirect", "luaJitContain",
+         "chunkShrinkDepth", "chunkShrinkPerFrame", "chunkShrinkGrowPerFrame", "chunkShrinkPool", // chunkShrink's tuning
          "farLodZoomPct", "farLodMaxShift", "farLodMakePerFrame", "farLodLodBias", "farLodTexelCentre", "farLodPoolMax",
          "lodImpostorPx", "lodMemMax", "lodCapturePerFrame", "lodLoadsInFlight", "lodDisk", "lodDiskMb", "lodWriteDelayMs",
          "lodWritesPerFrame", "lodRelight", "handoffBudgetMinUs", "lightingRelitNearChunks", "zombieUnseenTier",

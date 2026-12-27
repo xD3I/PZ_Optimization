@@ -324,7 +324,7 @@ Last check of the merged tree, on the hair release be12b170: `lqn-final` in `liq
 - 0.21 squares a second at 8 mm, 0.32 at 18 mm; a thin line 90 s after the rain, almost nothing at 150 s. Blood on a dry road creeps the same way.
 - Lab: 0.2 % of the water lost a minute in a closed box. Off the street the dry picture is identical to the release.
 - Cost (5120x2160, on / off within a run): ground water draw 82 us against 63, game thread +1-2 us (`rvcost2`).
-- Known: the water's edge follows the squares in bends; the field ends 32 squares from the player, as before.
+- The water goes on over a square with a slanting kerb up to the kerb itself (2026-12-27; it ended along the squares, a saw in every bend). The field ends 32 squares from the player, faded out over its last four.
 - Not run: cars and feet in a stream, wind, snow, multiplayer, split screen, save.
 
 ## Rivers, lakes, ponds, pools (`liquidWaters`, off by default, live; `pzopt.LiquidWaters*`)

@@ -55,7 +55,12 @@ public final class GpuSections {
    private static final HashMap<String, Long> openCpu = new HashMap<>();
 
    /** One queued timestamp; render() runs on the render thread. */
-   private static final class Marker extends TextureDraw.GenericDrawer {
+   private static final class Marker extends TextureDraw.GenericDrawer implements BakeSame.Ignored, Sway.OneTarget {
+      @Override
+      public boolean draws() {
+         return false;
+      }
+
       String name;
       boolean isEnd;
       int id;
@@ -120,6 +125,11 @@ public final class GpuSections {
 
    public static boolean enabled() {
       return Config.GPU_SECTIONS && Overrides.enabled();
+   }
+
+   /** Is this queued drawer one of our timer marks (it draws nothing)? */
+   static boolean isMark(TextureDraw.GenericDrawer d) {
+      return d instanceof Marker;
    }
 
    public static void begin(String name) {

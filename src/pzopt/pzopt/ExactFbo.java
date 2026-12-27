@@ -49,6 +49,15 @@ public final class ExactFbo {
       return sceneW != 0 && (flags & FBO_FLAG) != 0 && w == sceneW && h == sceneH;
    }
 
+   /**
+    * The width or height the world buffer would have as stock, for the one reader that scales by it: the vision cone's pass finds the
+    * depth of a shadow at pixel / this size in a half-size depth texture the game still rounds up, so both sides have to be rounded.
+    * With the exact size it read 0.8 instead of 0.5 texels a pixel at 5120x2160: no darkening out of sight, or in the wrong place.
+    */
+   public static int visionSize(int worldSize) {
+      return sceneW != 0 && (worldSize == sceneW || worldSize == sceneH) ? pow2(worldSize) : worldSize;
+   }
+
    static int pow2(int n) {
       int p = 1;
       while (p < n) {

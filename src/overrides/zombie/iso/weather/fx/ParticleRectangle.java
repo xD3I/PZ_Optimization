@@ -90,6 +90,15 @@ public class ParticleRectangle {
 
       int baseX = -gridOffsetX;
       int baseY = -gridOffsetY;
+      if (this.id == IsoWeatherFX.cloudId && this.particles.length <= 64 && !IsoWeatherFX.debugBounds && pzopt.CloudLayer.on()) { // pzopt: cloudFlatten, the clouds as one layer
+         pzopt.CloudLayer.Frame f = pzopt.CloudLayer.begin(baseX, baseY, this.width, this.height); // pzopt
+         for (int i = 0; i < this.particles.length; i++) { // pzopt
+            WeatherParticle p = this.particles[i]; // pzopt
+            if (p.renderAlpha > 0.0F) f.add(p.texture, p.bounds.getX(), p.bounds.getY(), p.oWidth, p.oHeight, p.color.r, p.color.g, p.color.b, p.renderAlpha); // pzopt
+         } // pzopt
+         pzopt.CloudLayer.queue(f); // pzopt
+         return; // pzopt
+      } // pzopt
       SpriteRenderer.instance.StartShader(0, player);
       if (pzopt.RainTiles.enabled() && !IsoWeatherFX.debugBounds) { // pzopt: template once, one origin per cell
          WeatherParticleDrawer drawer = IsoWeatherFX.instance.getDrawer(this.id);

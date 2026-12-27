@@ -624,7 +624,7 @@ public final class BloodDecals {
    }
 
    /** One chunk level's instanced splats into the bound chunk texture (a bake, or an append on top of a finished one). */
-   public static final class Drawer extends TextureDraw.GenericDrawer {
+   public static final class Drawer extends TextureDraw.GenericDrawer implements Sway.OneTarget {
       private static final ArrayList<Drawer> pool = new ArrayList<>();
       int row, from, to;
       float[] data;
@@ -712,6 +712,37 @@ public final class BloodDecals {
       @Override
       public void render() {
          Gpu.draw(this);
+      }
+
+      /** BakeSame: everything the draw reads. The splats' age (they fade over 72 game hours) counts in steps of six game minutes, a quarter of a colour step. */
+      boolean key(java.util.function.LongConsumer exact, BakeSame.Floats near) {
+         if (this.append || this.expect != null) {
+            return false;
+         }
+         exact.accept(this.serial);
+         exact.accept((long)this.from << 32 | this.to);
+         exact.accept((long)this.mask << 32 | this.tileScale << 1 | (this.plants ? 1 : 0));
+         exact.accept((long)(this.worldAge * 10F));
+         exact.accept(this.runs);
+         for (int i = 0; i < this.runs; i++) {
+            exact.accept(this.texIds[i]);
+            exact.accept((long)this.runFrom[i] << 32 | this.runTo[i]);
+         }
+         for (int i = 0; i < 256; i++) {
+            near.put(this.sq[i]);
+         }
+         for (int i = 0; i < TYPES * 4; i++) {
+            exact.accept((long)Float.floatToIntBits(this.uv[i]) << 32 | Float.floatToIntBits(this.geom[i]) & 0xFFFFFFFFL);
+         }
+         near.put(this.minX);
+         near.put(this.minY);
+         near.put(this.maxX);
+         near.put(this.maxY);
+         near.put(this.cx - this.bx);
+         near.put(this.cy - this.by);
+         near.put(this.goX);
+         near.put(this.goY);
+         return true;
       }
 
       @Override
@@ -1014,6 +1045,7 @@ public final class BloodDecals {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
             Texture.lastTextureID = -1;
             GLStateRenderThread.restore();
+            Sway.afterColorMask(); // (restore sets every draw buffer's mask)
             zombie.core.ShaderHelper.forgetCurrentlyBound();
             SpriteRenderer.ringBuffer.restoreVbos = true;
             SpriteRenderer.ringBuffer.restoreBoundTextures = true;
@@ -1228,7 +1260,7 @@ public final class BloodDecals {
             if (rc == null || levels.isDirty(a.level, zoom)) {
                continue; // its next bake draws the splat from the queue
             }
-            if (!typesOk || !useGpu() || rc.tex == null || !levels.isOnScreen(a.level) || !mgr.toRenderThisFrame.contains(rc) || a.level < rc.getMinLevel()
+            if (!typesOk || !useGpu() || rc.tex == null || FarLod.SHRINK && FarLod.small(rc) || !levels.isOnScreen(a.level) || !mgr.toRenderThisFrame.contains(rc) || a.level < rc.getMinLevel()
                   || a.level > rc.getTopLevel()) {
                levels.invalidateLevel(a.level, 1L);
                appendsFellBack++;

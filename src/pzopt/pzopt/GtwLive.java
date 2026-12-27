@@ -25,7 +25,7 @@ package pzopt;
  *   <li>animalLosSnapshot, animalLosSnapshotExact: read per frame (AnimalLosSnapshot.ensure); the cell's counting object set
  *       is installed whatever the keys (CellObjectSet.install).</li>
  *   <li>tileRecordParallel: read per frame by TileRecord; {@link TileRecord#keyChanged} keeps the TextureDraw clean-up on.</li>
- *   <li>simRateHz, simLockFps, simStepNominal, simInterp: read per frame at SimCap.frameStart / per step; a rate of 0 ends
+ *   <li>simRateHz, simLockFps, simStepNominal, simInterp, extraFrames: read per frame at SimCap.frameStart / per step; a rate of 0 ends
  *       the cap at the next frame start (the frame steps as stock), SimInterp drops its tracks.
  *       simSlice: read when a step begins; a step already spread goes on to its end with its own values
  *       ({@link StepFiber#frame}, {@link StepFiber#finish}).</li>
@@ -46,7 +46,7 @@ final class GtwLive {
          "zombieLadder", "zombieLadderTargetFps", "zombieLadderNear", "zombieLadderMaxDrop", "zombieOffscreenMin",
          "zombieOffscreenTier", "zombieTierLatch", "zombieRateFloor", "zombieRateFloorHz", "zombieSeparateScale", "zombieGroupTick",
          "animalLosSnapshot", "animalLosSnapshotExact", "tileRecordParallel",
-         "simRateHz", "simLockFps", "simStepNominal", "simInterp", "simSlice");
+         "simRateHz", "simLockFps", "simStepNominal", "simInterp", "simSlice", "extraFrames");
 
    static boolean owns(String key) {
       return KEYS.contains(key);

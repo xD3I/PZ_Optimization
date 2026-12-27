@@ -395,6 +395,39 @@ public final class Lod {
          return;
       }
       items.sort((a, b) -> a.wx + a.wy != b.wx + b.wy ? Integer.compare(a.wx + a.wy, b.wx + b.wy) : Integer.compare(a.set, b.set));
+      if (!UNDER) {
+         draw(playerIndex, zoom, offX, offY, sw, sh);
+      }
+   }
+
+   /** With keepPicture the impostors come after the composite, only where it left nothing: the kept picture never holds one. */
+   static final boolean UNDER = ON && Config.KEEP_PICTURE && (Config.DEV_KEEP_WITHOUT & 4) == 0;
+
+   /** Game thread, once a frame per player, right after the chunk composite. */
+   public static void afterComposite(int playerIndex) {
+      if (UNDER && playerIndex == 0 && !items.isEmpty()) {
+         draw(playerIndex, IsoCamera.frameState.zoom, IsoCamera.getOffX(), IsoCamera.getOffY(), IsoCamera.getScreenWidth(playerIndex), IsoCamera.getScreenHeight(playerIndex));
+         items.clear();
+      }
+   }
+
+   /** Render thread: what is drawn stands farther than anything (and passes only where nothing is), or as usual again. */
+   private static final class Farthest extends zombie.core.textures.TextureDraw.GenericDrawer {
+      private final boolean on;
+
+      Farthest(boolean on) {
+         this.on = on;
+      }
+
+      @Override
+      public void render() {
+         GL11.glDepthRange(this.on ? 1.0 : 0.0, 1.0);
+      }
+   }
+
+   private static final Farthest FARTHEST = new Farthest(true), USUAL = new Farthest(false);
+
+   private static void draw(int playerIndex, float zoom, float offX, float offY, int sw, int sh) {
       int offscreenW = Core.getInstance().getOffscreenWidth(playerIndex);
       int offscreenH = Core.getInstance().getOffscreenHeight(playerIndex);
       float lightNow = lightNow();
@@ -403,7 +436,13 @@ public final class Lod {
       SpriteRenderer.instance.glDoEndFrame();
       SpriteRenderer.instance.glDoStartFrameNoZoom(offscreenW, offscreenH, Core.getInstance().getCurrentPlayerZoom(), playerIndex);
       IndieGL.EndShader();
-      IndieGL.disableDepthTest();
+      if (UNDER) {
+         IndieGL.enableDepthTest();
+         IndieGL.glDepthFunc(GL11.GL_LEQUAL);
+         SpriteRenderer.instance.drawGeneric(FARTHEST);
+      } else {
+         IndieGL.disableDepthTest();
+      }
       IndieGL.glDepthMask(false);
       IndieGL.glBlendFuncSeparate(1, 771, 773, 1);
       int n = 0;
@@ -426,6 +465,10 @@ public final class Lod {
          if (LodCensus.ON) {
             px += LodPolicy.clipArea(x, y, w, h, 0.0F, 0.0F, sw, sh);
          }
+      }
+      if (UNDER) {
+         SpriteRenderer.instance.drawGeneric(USUAL);
+         IndieGL.glDepthFunc(GL11.GL_ALWAYS);
       }
       IndieGL.glDepthMask(true);
       IndieGL.enableDepthTest();

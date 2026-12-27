@@ -118,7 +118,7 @@ final class LiquidGroundGlsl {
          uint c = cell(a); vec4 S = texelFetch(st, t, 0); vec4 F = texelFetch(fl, t, 0); float dt = uGround.x;
          uint g = land(a); vec4 B = texelFetch(bd, t, 0); bool deep = B.y < -0.5; if (deep) g = 0u; bool road = (g & ROAD) != 0u, gut = gutter(g);
          vec2 id = vec2(a & 1023) + vec2(deep ? 0.5 : road ? 1024.0 : 0.0, 0.0);  // whose water it is, and what of: a half off is deep water, kept as the height over its rest (a half float is too coarse for the whole depth); 1024 more is a street
-         if (S.zw != id) { S = vec4(0.0, 0.0, id); F = vec4(0.0); if (deep) S.y = waterBlood(a); else if (open_(c)) S.x = max(0.0, uGround.y * B.z - B.y) + (gut ? 5.0 * uGround.w * (2.0 - uGround.w) : 0.0); }  // new here: as if it had always been
+         if (S.zw != id) { S = vec4(0.0, 0.0, id); F = vec4(0.0); if (deep) S.y = waterBlood(a); else if (open_(c)) S.x = max(0.0, uGround.y * B.z - B.y) + (road ? 6.0 * smoothstep(0.35, 1.0, (0.4 - B.z) * 5.0) * uGround.w * (2.0 - uGround.w) : 0.0); }  // new here: as if it had always been (B.z: 0.2 in a gutter, 0.4 beside it, no step between: a gutter filled by the square lay there as a row of dark tiles)
          if (deep) S.x += WLEVEL - B.y;
          if (!open_(c) || outlet(a, g)) { imageStore(stOut, t, vec4(0.0, 0.0, S.zw)); imageStore(flOut, t, vec4(0.0)); return; }
          float bed = B.y; uint wc = deep ? waterCode(a) : 0u; vec4 eddy = deep ? eddies(a, t % GR, uTime, wc) : vec4(0.0); float carried = 0.0; ivec2 D[4] = ivec2[4](ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1)); float d = 1.0 / float(GR);
@@ -198,14 +198,21 @@ final class LiquidGroundGlsl {
       layout(std430, binding = 3) readonly buffer B3 { uint W[]; };
       layout(std430, binding = 4) readonly buffer B4v { uint LGv[]; };
       layout(std430, binding = 6) readonly buffer B6 { uint WET[]; };
-      uniform ivec4 uAnchor; uniform ivec4 uWin; uniform uint uStamp; out vec2 vP; flat out float vLawn; flat out ivec2 vStreet; flat out vec2 vFall;
+      uniform ivec4 uAnchor; uniform ivec4 uWin; uniform uint uStamp; out vec2 vP; flat out float vLawn; flat out ivec2 vStreet; flat out vec2 vFall; flat out ivec3 vBend;
       """ + LAND + """
+      // the sides along which a kerb or the water's edge of a street holds a square's water (west, east, north, south); 16: a street
+      int sides(ivec2 q, uint g) { uint e = land(q + ivec2(1, 0)), s = land(q + ivec2(0, 1)); bool rd = (g & ROAD) != 0u;
+         return int((g & KERBW) != 0u) | int((e & KERBW) != 0u && ((e & ROAD) != 0u) != rd) << 1 | int((g & KERBN) != 0u) << 2 | int((s & KERBN) != 0u && ((s & ROAD) != 0u) != rd) << 3 | int(rd) << 4; }
+      bool wetAt(ivec2 q) { return WET[uint((q.x & 63) | ((q.y & 63) << 6))] == uStamp; }
       void main() {  // a quad a square, the open ones
          ivec2 q = uWin.xy + ivec2(gl_InstanceID & 63, gl_InstanceID >> 6); uint k = uint((q.x & 63) | ((q.y & 63) << 6) | ((uWin.z & 7) << 12)); vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-         gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vP = vec2(0.0); vLawn = (W[k] & 134217728u) != 0u ? 1.0 : 0.0; if ((W[k] & 193u) != 193u || (W[65536u + k] & 1u) != 0u || (LGv[k] >> 24) < 26u || WET[k & 4095u] != uStamp) return;
-         // the sides along which a kerb or the water's edge of a street holds it (west, east, north, south); a street; its grate
-         uint g = land(q), e = land(q + ivec2(1, 0)), s = land(q + ivec2(0, 1)); bool rd = (g & ROAD) != 0u;
-         vStreet = ivec2(int((g & KERBW) != 0u) | int((e & KERBW) != 0u && ((e & ROAD) != 0u) != rd) << 1 | int((g & KERBN) != 0u) << 2 | int((s & KERBN) != 0u && ((s & ROAD) != 0u) != rd) << 3 | int(rd) << 4, sinkOf(g)); vFall = fallOf(g);
+         gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vP = vec2(0.0); vLawn = (W[k] & 134217728u) != 0u ? 1.0 : 0.0; vStreet = ivec2(0); vFall = vec2(0.0); vBend = ivec3(0); if ((W[k] & 193u) != 193u || (W[65536u + k] & 1u) != 0u || (LGv[k] >> 24) < 26u) return;
+         uint g = land(q), bend = uWin.z == 0 ? bendOf(g) : 0u; ivec2 qh = q + ivec2(bend == 2u || bend == 5u && cos(float((g >> 19) & 31u) * 0.19634954) < 0.0 ? 1 : -1, 0), qv = q + ivec2(0, bend == 4u || bend == 5u && sin(float((g >> 19) & 31u) * 0.19634954) < 0.0 ? 1 : -1);
+         bool byH = bend == 1u || bend == 2u || bend == 5u, byV = bend > 2u;
+         if (byH && ((qh.x - uWin.x) & ~63) != 0 || byV && ((qv.y - uWin.y) & ~63) != 0) { bend = 0u; byH = byV = false; }  // the road there is out of the field
+         if (!wetAt(q) && !(byH && wetAt(qh)) && !(byV && wetAt(qv))) return;
+         vStreet = ivec2(sides(q, g), sinkOf(g)); vFall = fallOf(byH ? land(qh) : byV ? land(qv) : g);
+         if (bend != 0u) vBend = ivec3(int(g), byH ? sides(qh, land(qh)) : 0, byV ? sides(qv, land(qv)) : 0);  // the road beside a slanting kerb
          vec3 p = vec3(vec2(q - uAnchor.xy) + c, float(uWin.z) * LEVEL); vP = p.xy; gl_Position = clip(toPx(p), toDepth(p, 0.03));
       }
       """;
@@ -216,7 +223,7 @@ final class LiquidGroundGlsl {
    }
 
    static final String DRAW_F = "#version 430\n" + LiquidDrawGlsl.VIEW + LiquidDrawGlsl.LIGHT + LiquidDrawGlsl.SHADE + BED + LiquidGlsl.GUST + LiquidStreets.GLSL + """
-      layout(binding = 1) uniform sampler2D fl; layout(binding = 4) uniform sampler2D grain; flat in ivec2 vStreet; flat in vec2 vFall;
+      layout(binding = 1) uniform sampler2D fl; layout(binding = 4) uniform sampler2D grain; flat in ivec2 vStreet; flat in vec2 vFall; flat in ivec3 vBend;
       layout(binding = 0) uniform sampler2D st; layout(binding = 2) uniform sampler2D bd; layout(binding = 3) uniform sampler2D rg; uniform ivec4 uWin; uniform vec4 uGround;  // time, rain, how far the wind has blown (squares, along x - y), dev view
       in vec2 vP; flat in float vLawn; layout(location = 0, index = 0) out vec4 oC; layout(location = 0, index = 1) out vec4 oT;
       // rings of the raindrops (RINGS): twice, the second turned and smaller
@@ -233,10 +240,20 @@ final class LiquidGroundGlsl {
          return r * (0.3 + 1.7 * gn(w * vec2(0.83, 0.71) + 3.1)) * 0.75;  // (and here more, there less)
       }
       void main() {
-         ivec2 a = ivec2(floor(vP)) + uAnchor.xy; vec2 w = vec2(a & 4095) + fract(vP), x = (vec2(a & 63) + fract(vP)) * float(GR) - 0.5; ivec2 b = ivec2(floor(x)); vec2 f = x - vec2(b); vec4 s = vec4(0.0); vec2 e[2];
-         float h[4], ew = 0.0, es = 0.0, lo = 0.0, ro = 0.0; vec2 run = vec2(0.0); bool street = (vStreet.x & 16) != 0; ivec2 s0 = (a & 63) * GR, s1 = s0 + GR - 1;
+         ivec2 a = ivec2(floor(vP)) + uAnchor.xy, t = a; vec2 w = vec2(a & 4095) + fract(vP), u = fract(vP); int side = vStreet.x; float lawn = vLawn; vec2 rim = vP + vec2(uAnchor.xy - uWin.xy); rim = min(rim, 64.0 - rim); float shore = smoothstep(0.0, 4.0, min(rim.x, rim.y));  // the field's end: a puddle was cut off there
+         if (vBend.x != 0) {  // a slanting kerb runs through the square: up to it lies the road's water, as deep as at the square's border, behind it the square's own
+            uint g = uint(vBend.x), to = bendOf(g); vec3 kerb = bendLine(g); float d = dot(kerb.xy, u - 0.5) - kerb.z;
+            if (d < 0.0) {
+               shore *= smoothstep(0.0, 0.05, -d); lawn = 0.0; const float LAST = 1.0 - 0.5 / float(GR); bool h = to < 3u;
+               if (to == 5u) { vec2 far = (u - vec2(lessThan(kerb.xy, vec2(0.0)))) / kerb.xy; h = far.x < far.y; u = clamp(u - kerb.xy * min(far.x, far.y), 0.0, 1.0); }  // straight away from the kerb to the border it meets first
+               bool less = to == 5u ? (h ? kerb.x : kerb.y) > 0.0 : (to & 1u) == 1u;  // the road is to the west or north
+               if (h) { t.x += less ? -1 : 1; u.x = less ? LAST : 1.0 - LAST; side = vBend.y; } else { t.y += less ? -1 : 1; u.y = less ? LAST : 1.0 - LAST; side = vBend.z; }
+            }
+         }
+         vec2 x = (vec2(t & 63) + u) * float(GR) - 0.5; ivec2 b = ivec2(floor(x)); vec2 f = x - vec2(b); vec4 s = vec4(0.0); vec2 e[2];
+         float h[4], ew = 0.0, es = 0.0, lo = 0.0, ro = 0.0; vec2 run = vec2(0.0); bool street = (side & 16) != 0; ivec2 s0 = (t & 63) * GR, s1 = s0 + GR - 1;
          for (int k = 0; k < 4; k++) { ivec2 o = ivec2(k & 1, k >> 1), i = b + o;
-            if ((vStreet.x & 15) != 0) { if ((vStreet.x & 1) != 0) i.x = max(i.x, s0.x); if ((vStreet.x & 2) != 0) i.x = min(i.x, s1.x); if ((vStreet.x & 4) != 0) i.y = max(i.y, s0.y); if ((vStreet.x & 8) != 0) i.y = min(i.y, s1.y); }  // over a kerb it does not go
+            if ((side & 15) != 0) { if ((side & 1) != 0) i.x = max(i.x, s0.x); if ((side & 2) != 0) i.x = min(i.x, s1.x); if ((side & 4) != 0) i.y = max(i.y, s0.y); if ((side & 8) != 0) i.y = min(i.y, s1.y); }  // over a kerb it does not go
             i &= GN - 1; vec4 c = texelFetch(st, i, 0), bb = texelFetch(bd, i, 0); vec2 m = mix(1.0 - f, f, vec2(o)); if (bb.y < -0.5) { bb = vec4(0.0, 0.0, 1.0, 0.0); c = vec4(0.0); } /* (rivers and pools: the game's water pass) */ s += c * m.x * m.y; lo += bb.x * m.x * m.y; ro += bb.z * m.x * m.y; if (street) { vec4 q4 = texelFetch(fl, i, 0); run += vec2(q4.y - q4.x, q4.w - q4.z) / max(c.x, 1.0) * m.x * m.y; } h[k] = c.x + bb.y; float q = m.x * m.y * smoothstep(0.03, 0.3, c.x); ew += q; es += q * h[k]; }
          // the surface between the texels is flat, the ground under it is not: the shore follows the ground
          float dep = ew < 0.02 ? 0.0 : min(es / ew - lo - 1.2 * ro * gn(w * 7.1) + 0.2, s.x + 3.0); if (dep <= 0.02) discard;
@@ -254,8 +271,8 @@ final class LiquidGroundGlsl {
          mk = clamp(mk * 0.45, 0.0, 0.7) * smoothstep(0.6, 4.0, dep); c = mix(c, mi, mk); keep *= 1.0 - mk;
       #endif
          if (uGround.w > 0.5) { c = vec3(dep * 0.03, s.x * 0.03, conc); keep = vec3(0.0); }
-         if (vLawn > 0.5 && uGround.w < 0.5) cov *= 0.12 + 0.88 * smoothstep(-10.0, 5.0, dep - 42.0 * blades(vec2(a & 1023) + fract(vP)));  // the blades stand out of it
-         oC = vec4(c * cov, 0.0); oT = vec4(mix(vec3(mix(1.0, 0.80, smoothstep(0.02, 0.4, dep))), keep, cov), 1.0);
+         if (lawn > 0.5 && uGround.w < 0.5) cov *= 0.12 + 0.88 * smoothstep(-10.0, 5.0, dep - 42.0 * blades(vec2(a & 1023) + fract(vP)));  // the blades stand out of it
+         oC = vec4(c * cov * shore, 0.0); oT = vec4(mix(vec3(1.0), mix(vec3(mix(1.0, 0.80, smoothstep(0.02, 0.4, dep))), keep, cov), shore), 1.0);
       }
       """;
 }

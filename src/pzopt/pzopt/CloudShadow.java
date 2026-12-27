@@ -756,9 +756,66 @@ public final class CloudShadow {
       return true;
    }
 
+   // ---- keepEffects (pzopt.KeepFx): the chunk programs without clouds, the clouds over the kept picture
+
+   private static final java.util.HashMap<Integer, Integer> STILL = new java.util.HashMap<>(); // program -> the serial it was switched off for
+
+   /** Render thread: KeepFx.still changed: every program gets its uniforms again. */
+   static void keepSwitch() {
+      serial++;
+   }
+
+   private static void still(int prog) {
+      Integer s = STILL.get(prog);
+      if (s != null && s == serial) {
+         return;
+      }
+      STILL.put(prog, serial);
+      int[] l = LOCATIONS.get(prog);
+      if (l == null) {
+         l = new int[UNIFORMS.length];
+         for (int i = 0; i < l.length; i++) {
+            l[i] = GL20.glGetUniformLocation(prog, UNIFORMS[i]);
+         }
+         LOCATIONS.put(prog, l);
+      }
+      if (l[2] >= 0) {
+         GL20.glUniform4f(l[2], 0F, 0F, 0F, 0F);
+      }
+      if (l[7] >= 0) {
+         GL20.glUniform4f(l[7], 0F, 0F, 0F, 0F);
+         double[] lf = LAST_FADE.get(prog);
+         if (lf != null) {
+            lf[0] = 0.0;
+         }
+      }
+   }
+
+   /** Render thread: clouds shade this frame's composite. */
+   static boolean keepOn() {
+      Frame f = renderFrame;
+      return patched && !failed && f != null && f.strength > 0F && Config.DEV_CLOUD_VIEW == 0 && ensureField();
+   }
+
+   /** Render thread: this frame's cloud uniforms (U, V, P, D) on the bound program, the field on texture unit {@code unit}. */
+   static boolean keepUniforms(int[] at, int unit, int w, int h) {
+      Frame f = renderFrame;
+      VP[0] = 0F;
+      VP[1] = 0F;
+      VP[2] = w;
+      VP[3] = h;
+      f.view.mapping(VP, MAP);
+      uniforms(f, new int[] {at[0], at[1], at[2], at[3], -1, -1, -1}, unit);
+      return true;
+   }
+
    /** ChunkRenderShader.startRenderThread, every chunk texture drawn by the composite (after pixelLight and the scatter). */
    public static void chunkDraw(TextureDraw texd) {
       if (!patched || failed) {
+         return;
+      }
+      if (KeepFx.still) {
+         still(Ssr.boundProgram());
          return;
       }
       Frame f = renderFrame;

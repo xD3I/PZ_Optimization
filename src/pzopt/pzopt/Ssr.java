@@ -1066,6 +1066,12 @@ public final class Ssr {
     * program per frame, from the viewport as drawn.
     */
    /** The scatter switch of a chunk texture's draws: 1 water within reach, 0.5 only puddles (half resolution), 0 none. */
+   /** Render thread (KeepFx): some chunk texture of this composite writes reflections. */
+   static boolean scatters() {
+      Frame f = renderFrame;
+      return scatterPatched && f != null && f.view.on && active() && !f.nearWater.isEmpty();
+   }
+
    private static float switchOf(Frame f, Object tex) {
       Boolean b = f.nearWater.get(tex);
       return b == null ? 0F : b ? 1F : 0.5F;

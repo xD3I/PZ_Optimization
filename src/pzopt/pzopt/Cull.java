@@ -507,6 +507,7 @@ public final class Cull {
 
    /** Render thread, TextureDraw FBORenderChunkEnd (after the chunk's FBO is unbound): this texture's mask is stale. */
    public static void chunkEnd(FBORenderChunk rc) {
+      KeepPicture.chunkEnd(rc);
       if (!ON) {
          return;
       }

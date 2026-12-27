@@ -675,7 +675,7 @@ public final class LightingJNI {
 
       cone *= player.getWornItemsVisionMultiplier();
       cone = PZMath.clamp(cone, 18.0F, 360.0F);
-      if (!PZMath.equal(visionConeLerp, cone, 0.033F)) {
+      if (!PZMath.equal(visionConeLerp, cone, 0.033F) && !pzopt.SimCap.skipStep()) { // pzopt: simRateHz, the cone eases in frames with a step and holds between them
          visionConeLerp = PZMath.lerp(visionConeLerp, cone, 0.033F);
       }
 
@@ -2104,7 +2104,7 @@ public final class LightingJNI {
       }
 
       public int lightverts(int i) {
-         return this.pzoptWhite ? -1 : this.cacheVertLight[i]; // pzopt: pixelLight, white while the chunk bakes
+         return this.pzoptWhite || this.pzoptBake && pzopt.Config.PPL_UNSEEN_AMBIENT && (this.cacheVertLight[i] & 0xFFFFFF) != 0 ? -1 : this.cacheVertLight[i]; // pzopt: pixelLight, white while the chunk bakes; on a never seen square white at the corners the native lights, black at the others (the composite brings the light itself: with the corner's own it came twice, dark squares in one-tile steps)
       }
 
       // pzopt: pixelLight. The corner colours as lit, whatever the bake state (pzopt.PixelLight packs them into its lattice).
@@ -2138,7 +2138,7 @@ public final class LightingJNI {
       // pzopt: pixelLight. The light info object IsoGridSquare caches by reference turns white for the bake.
       public void pzoptWhiten() { // pzopt
          this.pzoptBake = true; // pzopt
-         if (!this.pzoptWhite && !(pzopt.Config.PPL_UNSEEN_AMBIENT && (this.vis & 7) == 0)) { // pzopt: pplUnseenAmbient, a never seen square keeps its own (black) light
+         if (!this.pzoptWhite && !(pzopt.Config.PPL_UNSEEN_AMBIENT && (this.vis & 7) == 0 && this.lightInfo.r + this.lightInfo.g + this.lightInfo.b == 0.0F)) { // pzopt: pplUnseenAmbient, a never seen square keeps its own (black) light; one the native lights (its fade, a moment before it counts as seen) is white like the seen
             this.pzoptReal.set(this.lightInfo); // pzopt
             this.lightInfo.set(1.0F, 1.0F, 1.0F, this.lightInfo.a); // pzopt
             this.pzoptWhite = true; // pzopt
@@ -2653,6 +2653,11 @@ public final class LightingJNI {
                               && pzopt.PixelLight.visRebake(this.square, pzoptWasVis, this.vis)) { // pzopt: pplVisRebakeFilter, only a square whose bake reads the bits
                               boolean pzoptFirstSight = pzopt.Config.PPL_UNSEEN_AMBIENT && (pzoptWasVis & 7) == 0 && (this.vis & 7) != 0; // pzopt: pplUnseenAmbient, it baked black until now
                               this.pzoptInvalidate(pzoptDefer, renderLevels, pzoptFirstSight ? 32L | pzopt.BakeScheduler.DIRTY_FIRST_SIGHT : 32L); // pzopt
+                           } else if (pzopt.Config.PPL_UNSEEN_AMBIENT && ((pzoptWasVis | this.vis) & 7) == 0 && !DebugOptions.instance.fboRenderChunk.nolighting.getValue() // pzopt: a never seen square bakes which of its corners the native lights: a corner lit or gone dark since
+                              && (pzopt.PixelLight.lit(wasVertLight1, wasVertLight2, wasVertLight3, wasVertLight4) != pzopt.PixelLight.lit(isVertLight1, isVertLight2, isVertLight3, isVertLight4) // pzopt
+                                 || pzopt.PixelLight.lit(wasVertLight5, wasVertLight6, wasVertLight7, wasVertLight8) != pzopt.PixelLight.lit(isVertLight5, isVertLight6, isVertLight7, isVertLight8) // pzopt
+                                 || wasLightInfoR + wasLightInfoG + wasLightInfoB == 0 != (isLightInfoR + isLightInfoG + isLightInfoB == 0))) { // pzopt
+                              this.pzoptInvalidate(pzoptDefer, renderLevels, 32L | pzopt.BakeScheduler.DIRTY_FIRST_SIGHT); // pzopt
                            } // pzopt
                         } else // pzopt
                         if (isDarkMulti == wasDarkMulti

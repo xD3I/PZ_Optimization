@@ -689,7 +689,7 @@ public final class GroundBake {
    private static final byte[] BAKED_SURF = new byte[64]; // (game thread: the baking chunk's GroundTiles surfaces, no snow)
 
    /** Render-thread upload of one chunk's classes (10 x 10 squares: the chunk and a border of one). */
-   private static final class ClassPatch extends TextureDraw.GenericDrawer {
+   private static final class ClassPatch extends TextureDraw.GenericDrawer implements BakeSame.Runs {
       final byte[] b = new byte[400]; // 10 x 10 squares, RGBA: GroundTiles.mapByte, tone + flags (toneByte), the grass pieces' shapes, whole + tone << 1 (GroundTiles.grassPieces; grassRealEdges, squares whose floor is not grass)
       int x0, y0; // world square of b[0]
 
@@ -775,6 +775,35 @@ public final class GroundBake {
          SpriteRenderer.instance.drawGeneric(p);
       }
       GrassRaster.bakeBegin(c); // rendered grass (grassRealFar=raster): the chunk's blades drawn for its floors, after the classes they read
+   }
+
+   /**
+    * bakeSkipSame (game thread, a level-0 bake recorded): all that the ground's programs read beside the draws themselves: the state map and the class map
+    * round the chunk, the floor variant and its frame values. Light, sky and wetness drift all the time and are taken to a 32nd: what a bake a moment later
+    * or earlier would have had.
+    */
+   static void bakeKey(IsoChunk c, java.util.function.LongConsumer h) {
+      if (!CLASS_ON) {
+         h.accept(1L);
+         return;
+      }
+      Variant v = current;
+      h.accept(v == null ? 0L : (long)System.identityHashCode(v) << 32 | v.state);
+      h.accept(GroundState.version(c.wx, c.wy));
+      float[] u = GrassReal.fieldUniforms;
+      h.accept((GrassRaster.PATCH_ON ? 1L : 0L) | (GrassReal.CARPET_SWAY ? 2L : 0L) | (long)GrassReal.Palette.tex << 32 | (long)GroundTileArt.artTex << 2);
+      for (float x : u) h.accept(Float.floatToIntBits(x));
+      for (float x : GroundTilingPatch.frameValues()) h.accept(Float.floatToIntBits(x));
+      for (float x : GroundStrength.now) h.accept(Float.floatToIntBits(x));
+      for (float x : GroundTracks.frameValues()) h.accept(Math.round(x * 32F));
+      int mb = GrassRaster.PATCH_ON ? GrassRaster.marginBack(u[6]) : 1, n = 8 + mb + (GrassRaster.PATCH_ON ? GrassRaster.marginFront(u[6]) : 1);
+      for (int y = 0; y < n; y++) {
+         int row = Math.floorMod(c.wy * 8 - mb + y, CLASS_N) * CLASS_N;
+         for (int x = 0; x < n; x++) {
+            int o = (row + Math.floorMod(c.wx * 8 - mb + x, CLASS_N)) * 4;
+            h.accept((CLASS_SHADOW[o] & 255) | (CLASS_SHADOW[o + 1] & 255) << 8 | (CLASS_SHADOW[o + 2] & 255) << 16 | (CLASS_SHADOW[o + 3] & 255) << 24);
+         }
+      }
    }
 
    /**

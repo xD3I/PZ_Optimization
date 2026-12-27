@@ -598,9 +598,10 @@ public final class TextureDraw {
             IndieGL.glTexParameteriActual(this.a, this.b, this.c); // pzopt
             break; // pzopt
          case StartShader: // pzopt
-            int pzoptProgram = pzopt.PixelLight.remap(pzopt.Sway.remap(pzopt.SpriteFilter.remap(this.a), this), this); // pzopt: pplRemap, pixelLight's variant for this chunk bound in place of the full program // pzopt: sprite filter, the chunk composite runs this frame's zoom variant; foliage sway, its variant for a texture with swaying plants
+            int pzoptProgram = pzopt.FinishPass.swap(pzopt.PixelLight.remap(pzopt.Sway.remap(pzopt.SpriteFilter.remap(this.a), this), this)); // pzopt: screenLean; pzopt: pplRemap, pixelLight's variant for this chunk bound in place of the full program // pzopt: sprite filter, the chunk composite runs this frame's zoom variant; foliage sway, its variant for a texture with swaying plants
             if (pzopt.DrawStats.ON) pzopt.DrawStats.shaderStart(pzoptProgram); // pzopt: instrumented runs, draw-call census
             ShaderHelper.glUseProgramObjectARB(pzoptProgram); // pzopt: sprite filter
+            pzopt.FinishPass.onProgram(pzoptProgram); // pzopt: screenLean
             pzopt.Sway.onProgram(pzoptProgram, this); // pzopt: foliage sway, both draw buffers while a patched program bakes into a texture with sway attributes
             boolean pzoptSame = pzopt.UniformCache.ON && pzopt.UniformCache.startProgram(pzoptProgram); // pzopt: uniformCache
             if (Shader.ShaderMap.containsKey(pzoptProgram)) { // pzopt: sprite filter
@@ -974,9 +975,10 @@ public final class TextureDraw {
             IndieGL.glTexParameteriActual(this.a, this.b, this.c); // pzopt
             break; // pzopt
          case StartShader: // pzopt
-            int pzoptProgram = pzopt.PixelLight.remap(pzopt.Sway.remap(pzopt.SpriteFilter.remap(this.a), this), this); // pzopt: pplRemap, pixelLight's variant for this chunk bound in place of the full program // pzopt: sprite filter, the chunk composite runs this frame's zoom variant; foliage sway, its variant for a texture with swaying plants
+            int pzoptProgram = pzopt.FinishPass.swap(pzopt.PixelLight.remap(pzopt.Sway.remap(pzopt.SpriteFilter.remap(this.a), this), this)); // pzopt: screenLean; pzopt: pplRemap, pixelLight's variant for this chunk bound in place of the full program // pzopt: sprite filter, the chunk composite runs this frame's zoom variant; foliage sway, its variant for a texture with swaying plants
             if (pzopt.DrawStats.ON) pzopt.DrawStats.shaderStart(pzoptProgram); // pzopt: instrumented runs, draw-call census
             ShaderHelper.glUseProgramObjectARB(pzoptProgram); // pzopt: sprite filter
+            pzopt.FinishPass.onProgram(pzoptProgram); // pzopt: screenLean
             pzopt.Sway.onProgram(pzoptProgram, this); // pzopt: foliage sway, both draw buffers while a patched program bakes into a texture with sway attributes
             boolean pzoptSame = pzopt.UniformCache.ON && pzopt.UniformCache.startProgram(pzoptProgram); // pzopt: uniformCache
             Shader pzoptShader = (Shader)Shader.ShaderMap.get(pzoptProgram); // pzopt: B358
@@ -1350,9 +1352,10 @@ public final class TextureDraw {
             IndieGL.glTexParameteriActual(this.a, this.b, this.c);
             break;
          case StartShader:
-            int pzoptProgram = pzopt.PixelLight.remap(pzopt.Sway.remap(pzopt.SpriteFilter.remap(this.a), this), this); // pzopt: pplRemap, pixelLight's variant for this chunk bound in place of the full program // pzopt: sprite filter, the chunk composite runs this frame's zoom variant; foliage sway, its variant for a texture with swaying plants
+            int pzoptProgram = pzopt.FinishPass.swap(pzopt.PixelLight.remap(pzopt.Sway.remap(pzopt.SpriteFilter.remap(this.a), this), this)); // pzopt: screenLean; pzopt: pplRemap, pixelLight's variant for this chunk bound in place of the full program // pzopt: sprite filter, the chunk composite runs this frame's zoom variant; foliage sway, its variant for a texture with swaying plants
             if (pzopt.DrawStats.ON) pzopt.DrawStats.shaderStart(pzoptProgram); // pzopt: instrumented runs, draw-call census
             ShaderHelper.glUseProgramObjectARB(pzoptProgram); // pzopt: sprite filter
+            pzopt.FinishPass.onProgram(pzoptProgram); // pzopt: screenLean
             pzopt.Sway.onProgram(pzoptProgram, this); // pzopt: foliage sway, both draw buffers while a patched program bakes into a texture with sway attributes
             boolean pzoptSame = pzopt.UniformCache.ON && pzopt.UniformCache.startProgram(pzoptProgram); // pzopt: uniformCache
             Shader pzoptShader = Shader.ShaderMap instanceof pzopt.ds.IntKeyMap<Shader> pzoptIds && pzopt.Ds.shaderByIdOn() ? pzoptIds.at(pzoptProgram) // pzopt: dsShaderById, one read instead of containsKey + get (no null is ever stored)

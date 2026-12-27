@@ -151,7 +151,12 @@ public final class BakeLog {
    private static final java.util.ArrayList<RtMarker> rtPool = new java.util.ArrayList<>();
    private static long rtT0;
 
-   private static final class RtMarker extends zombie.core.textures.TextureDraw.GenericDrawer {
+   private static final class RtMarker extends zombie.core.textures.TextureDraw.GenericDrawer implements BakeSame.Ignored, Sway.OneTarget {
+      @Override
+      public boolean draws() {
+         return false;
+      }
+
       boolean end;
       int frameNo, kind, wx, wy, level;
 

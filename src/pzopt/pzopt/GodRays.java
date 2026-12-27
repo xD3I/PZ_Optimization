@@ -5105,6 +5105,29 @@ public final class GodRays {
    /** ChunkRenderShader.startRenderThread, every chunk texture the composite draws: the haze uniforms once per program per frame. */
    private static int chunkLastProg = -1, chunkLastSerial = -1;
 
+   /** Render thread (keepEffects): KeepFx.still changed: every program gets its uniforms again. */
+   static void keepSwitch() {
+      chunkSerial++;
+   }
+
+   /** Render thread (keepEffects): the composite adds the haze this frame. */
+   static boolean keepOn() {
+      return chunkPatched && chunkHazeNow;
+   }
+
+   /** Render thread (keepEffects): the haze's uniforms (X, Y, Z, C) on the bound program, its volume on texture unit {@code unit}. */
+   static boolean keepUniforms(int[] at, int unit) {
+      if (Gl.fTex == 0) {
+         return false;
+      }
+      GL20.glUniform4f(at[0], cX[0], cX[1], cX[2], cX[3]);
+      GL20.glUniform4f(at[1], cY[0], cY[1], cY[2], cY[3]);
+      GL20.glUniform4f(at[2], cZ[0], cZ[1], cZ[2], cZ[3]);
+      GL20.glUniform4f(at[3], cC[0], cC[1], cC[2], cC[3]);
+      org.lwjgl.opengl.GL45.glBindTextureUnit(unit, Gl.fTex);
+      return true;
+   }
+
    public static void chunkDraw() {
       if (!chunkPatched) {
          return;
@@ -5130,7 +5153,7 @@ public final class GodRays {
       }
       CHUNK_APPLIED.put(prog, chunkSerial);
       GL20.glUniform1i(l[0], HAZE_UNIT); // (also with the haze off: a sampler3D left on a sampler2D's unit fails the draw on Mesa)
-      if (!chunkHazeNow) {
+      if (!chunkHazeNow || KeepFx.still) {
          GL20.glUniform4f(l[4], 0F, 0F, 0F, 0F);
          return;
       }

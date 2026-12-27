@@ -4084,7 +4084,8 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
    /** pzopt: realBushes, what render does to a bush beside drawing it: its alpha moves on, the mouse finds it */
    public final void pzoptPlantRendered(int playerIndex, ColorInfo col) { // pzopt
       this.updateRenderInfoForObjectPicker(this.square.x, this.square.y, this.square.z, col); // pzopt
-      if (!this.alphaForced && this.isUpdateAlphaDuringRender()) this.updateAlpha(playerIndex); // pzopt
+      float pzoptK = pzopt.RealTrees.catchUp(); // pzopt: plantHold, the frames since the plants were last gone through
+      if (!this.alphaForced && this.isUpdateAlphaDuringRender()) this.updateAlpha(playerIndex, this.getAlphaUpdateRateMul() * pzoptK, this.getAlphaUpdateRateDiv() / pzoptK); // pzopt
    } // pzopt
 
    protected boolean isUpdateAlphaDuringRender() {

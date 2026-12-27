@@ -10303,6 +10303,10 @@ Not run in a game yet: built, audited and unit-tested only.
 `exactFramebuffers` (`pzopt.ExactFbo`). The game rounds a framebuffer's sides up to a power of two, so at 5120x2160 the world
 buffer, the offscreen UI, the rain mask pair and the outline buffers are 8192x4096 each. Not the outline buffers here: their
 shader's radius would change (ExactFbo's comment).
+Until 2026-12-27 the vision cone was wrong with it: `VisibilityPolygon2.renderToScreen` scales by the world buffer's size, its half-size depth
+texture is still rounded up, so the depth of a shadow came from another place (0.8 instead of 0.5 texels a pixel at 5120x2160). With
+`memoryTint` nothing out of sight was darkened any more. `ExactFbo.visionSize` gives that pass the rounded size. Found in the films of the
+"All optimizations" preset, the only place that switches the key on; `ExactFboTest`.
 
 - **MultiTextureFBO2.create**: the two power-of-two roundings are skipped when `ExactFbo.scene(xres, yres)` says so (key on, no
   supersampling: `dynResMaxPct` above 100 draws into the spare part). Off, the same two calls as before.
@@ -11870,6 +11874,32 @@ Released off by default (`81bf3427`, bb78212f) because the first pair on the fli
 7,585 / 6,716, 7,316 / 6,697, 7,528 / 6,604 (mean -624); fps off 99 / 101 / 95 / 99, on 91 / 107 / 99 / 98. `devLightTablesLog` (every 5 s how much of the tables is in memory) in the last three pairs and in
 one drive on the desktop: the tables do not fill up again, 155-180 MB at the end with it on, 868-897 MB off. What grew in the first pair is not known (the log was not in it). On by default again.
 
+## Neighbour re-bakes wait and land together: `rebakeSettleMs` (2026-12-26, off by default, next launch)
+
+On the uncapped 120 km/h drive a chunk level is baked 4.3 times: once when it arrives, then for the trees of every neighbour that arrives after it, for its
+seams and for its light settling. `pzopt.BakeScheduler` had a budget of 8 a frame and waits counted in frames, so without a cap all of it was baked in the frame it got
+dirty, on top of the frame that hands the next row of chunks over. With `rebakeSettleMs=N` a level whose only dirt is light (32), a seam (1024 or the low seam
+bit) or a neighbour's trees keeps its texture N ms; then it is offered in a class of its own (`settled`, after all others). A frame takes none of them if its step already ran
+long or fewer than four are ready, else four or as many as empty the queue in N / 2 ms. Nothing waits past 3 N. First bakes, changed objects, cutaways and
+see-through trees are not held, strong light only on a level whose first bake is less than a second old.
+
+- `FBORenderCell.pzoptSchedulePlan` (and its `pzoptBr48_` copy): `settle(...)` before each `offer(...)`.
+- `FBORenderCell.pzoptInvalidateTreeHolder` takes the dirty bits: with the key on, a neighbour's trees mark `BakeScheduler.DIRTY_NEIGHBOUR_TREES` (1 << 25, ours alone) instead
+  of the game's 4096, which stays for a tree that was cut or turned see-through.
+- `FBORenderCell.pzoptQueueTreeAppend` / `pzoptFlushTreeAppends`: a held texture still takes the crowns of a newly arrived neighbour at once (`treeAppend`); dropped if the texture was baked in between.
+- `IsoChunk.pzoptSettle`: since when each level waits and when it was first baked, per player; cleared when the chunk object is reused.
+
+Measured without debug mode (uncapped, 5120x2160, 120 km/h east drive, three drives a side, interleaved; on = `rebakeSettleMs=60` + `randWorkerAhead` + `animalPreload`, off / on): bakes 16.4k / 14.1k,
+frames with eight or more bakes 950 / 338, p99 2.63-2.88 / 2.47-2.53 ms, p99.9 5.8-6.3 / 5.3-5.4 ms, frames over 4.17 ms 68-92 / 48-53, fps 696-723 / 711-734 (no difference past the spread),
+where the car is when a chunk is first drawn: 91.1 / 91.2 squares away. With `-Ddebug=true` the off side is worse (p99 2.84-3.27), so the same change looks bigger there.
+Town route (south through Rosewood, off three drives, on two): bakes 24.1k / 20.5k, p99 6.0-6.7 / 6.1-6.2 ms, fps 601-613 / 598-605: no gain past the spread.
+
+`randWorkerAhead` (same day; on by default since 2026-12-27, needs `randPerWorker`): no game class changed. With `randPerWorker` each frame worker made its own random generator at its first draw, about 10 ms in the
+constructor, inside a batch the game thread waits for: up to eight frames of +10 ms in the first seconds of a session. `pzopt.WorkerRand.buildAhead` makes them on a background thread while the world loads.
+
+Harness only: `Harness.hideDebugConsole` takes the game's debug console out of the UI. `-Ddebug=true` (god mode needs it since 42.23) builds it, and it lays its whole text out
+again for every console line, 2-6 ms on the game thread.
+
 ## Low-end presets: 11 chunks instead of 9 (2026-12-25)
 
 No game class changed. The three Low-end hardware presets (`pzopt_optimizations_options.lua`, `LOW_END_VALUES`) save `chunkGridWidth=11`: with 9 a
@@ -11896,6 +11926,225 @@ Measured (2026-12-26, drive-120-south, two runs a side, uncapped; lighting threa
 differ; 45,375 squares only the library flagged as changed held the same values as before. Not the same as the library: a dead player, or one standing where no square is, keeps the last sight values
 (the library hands out older ones; the two agree again from the next update with a square under the player); coloured light through sides is not reproducible in the library itself. Changed flags: the Java engine
 also flags a square whose list of lamps or torches is another than the one handed out last (characters are lit from it); the library repeats its flags instead.
+
+## The end of the frame: `cloudFlatten` and `screenLean` (2026-12-26)
+
+`docs/findings-finish-pass-2026-12-26.md`. Both on by default, in the `catWeatherEnabled` gate list.
+
+- `ParticleRectangle.render`: the cloud rectangle (`IsoWeatherFX.cloudId`) hands its particles to `pzopt.CloudLayer` instead of the drawer. `WeatherFxMask.drawFxLayered` marks the masked path
+  (under a roof), which stays stock.
+- `MultiTextureFBO2.render`: before anything is queued, `CloudLayer.endOfWorld` looks through the commands since the clouds; when none draws, the screen pass applies the cloud tile.
+  Before each player's `StartShader(weatherShader)`, `FinishPass.queueScreen` arms our program in the plain case.
+- `TextureDraw`, the three copies of `StartShader`: `FinishPass.swap` returns our program for the armed command, `FinishPass.onProgram` sets its uniforms after the bind. The game's own quad and matrix are
+  used: with the "nearest" screen filter the four taps of `textureBicubic` sit on texel edges, and a quad of our own rounded them to the other neighbour (a third of the picture 2 steps or more off).
+- `Core`: GPU section marks only (`ui.draw`, `ui.quad`, `clear.screen`, `clear.world`).
+- `screen.frag` is recognised by its hash (`Config.SCREEN_FRAG_HASH`): after a game update that changes the file the setting does nothing and says so in the console. Then read `screenWorld` and `main` again,
+  and set the new hash.
+
+## The finished ground kept from frame to frame: `keepPicture` and `cameraWholePixels` (2026-12-26)
+
+`docs/findings-keep-picture-2026-12-26.md`. Both off by default; `keepPicture` implies the camera of `cameraWholePixels` and needs `compositeMdi` on (macOS, which has no multi-draw: the setting on is enough). Gates: `catWorldEnabled` / `catDriveEnabled`.
+
+- `FBORenderCell.pzoptCompositeMdi`'s batch (`pzopt.GlModern`) asks `pzopt.KeepPicture` first: the composite is kept in a picture of the screen's size (RGBA8, depth 32F) that wraps around, so a camera
+  step is an offset. A frame draws again only the strips the camera uncovered and the rectangles of textures that were baked, appended to, came, went or moved, then one pass copies colour and depth into the
+  world buffer. The picture reaches 64 px past the screen on each side, so a strip is drawn once every 64 px of way. A zoom step, a camera off the pixel grid, another framebuffer (thumbnail) or an error draws the batch as before. In `FBORenderCell` itself: section names and two dev probe calls.
+- `pzopt.Cull.chunkEnd` (already called at the end of every `FBORenderChunk` render, in stream order) counts the texture's version up: anything new that writes into a chunk texture outside
+  `FBORenderChunk.beginMainThread / endMainThread` must call `KeepPicture.chunkEnd` too, or the change shows only when the texture scrolls in again.
+- `PlayerCamera`: `pzoptWholePixels` at the end of `center` and `update` and before the model matrices moves `offX / offY` to a multiple of the zoom and puts the step into `deferedX / Y`, which every model
+  camera adds to the character's place, so models move with the ground. `calculateFixForJigglyModels` then moves the model camera onto the ground instead of the ground onto the models (stock's fix shifts the
+  chunk textures by a fraction of a pixel).
+- `pzopt.KeepDraw` (2026-12-27) does the drawing in GL 3.3 on every machine. On macOS (4.1 core) it also draws the frames that are not kept; `FBORenderCell` then records the composite for it
+  (`GlModern.mdiNow`) although `compositeMdi` itself cannot run there. An error puts the frame's viewport, scissor and program back and leaves the session with the full composite.
+- After the composite `compositeMdi` put back the recorded GL state, in which the alpha test could still say ALWAYS (UI and cell drawing ask for it; `Core.DoStartFrameStuff` sets GREATER 0 behind the recorder's
+  back): invisible sprite pixels of the later drawing could then write depth. `GlModern.restoreState` puts GREATER 0 back as the frame's start did (2026-12-27).
+- The kept picture's redraw sets that state itself before it draws (2026-12-27): it leaves the empty texels to the alpha test, and one redraw with the test at ALWAYS
+  would keep their depth until the texture is baked again. `devKeepCheck` logs a stream that arrives with another state (`keepCheck: state before a redraw`).
+- `KeepPicture.plan` holds the whole decision (which strips, which textures) without GL; `KeepPictureTest` runs it over a made-up world of 120 overlapping textures that change,
+  hide, come back and are handed to other places, 48,000 frames, against a full composite.
+- `devKeepRefresh` (240): every 16th frame draws one more band of the picture again (a thin band every frame cost the M1 Pro 6 %), so a spot that went wrong for a reason not foreseen
+  is gone after that many frames (0: never, for looking for such a reason with `devKeepCheck`).
+- Rigs: `devKeepModes=kept,stock,...` (`full`, `skip` = no ground, `frozen` = the copy alone; `devKeepModeMs` each, `harness/finish/keepmodes.py`), `devKeepFail=N` (throws in the Nth kept frame), `devKeepPlain` (as on
+  macOS), `devKeepGuardPx`; on macOS `devKeepCheck` reads both pictures back instead of a compute pass; `devFinishAlternate=-N` turns cloudFlatten + screenLean over every N ms.
+- Rigs: `devKeepCheck=N` (every N frames the same batch in full, compared by a compute pass, colour and depth, `keepCheck:` lines), `devKeepAlternate=N` (old / new composite in turn, GPU sections `composite` /
+  `composite.old`, `devCapture` stamps), `devKeepProbe` (what the copy pass costs in its variants).
+
+## Extra frames between game steps: `extraFrames` (2026-12-27)
+
+Off by default, live, gate `catSmoothEnabled`. The existing step cap (`pzopt.SimCap`, `GameWindow`) at 240 steps a second (or the player's `simRateHz`) with `simInterp` on; every other frame is only drawn.
+
+- `VisibilityPolygon2.Drawer`: on a step's frame `pzoptEmitCulled` also keeps the walls that were left after the culling. On a frame without a step `pzoptFromStep` casts the shadows of those walls from the
+  place the frame draws the player at, and the chunks are not walked again. The full calculation runs as before when the player moved over half a tile, or the look angle, the cone, the obstacle counter, the
+  level or the zoom changed, and in split screen. Dev: `devExtraFull=true` (always the full calculation), `devExtraCheck=N` (every Nth such frame does both and counts the walls that differ).
+- No override edit: `pzopt.VehicleSmooth` draws the vehicles, the people in them and the camera at the frame's own time between the 100 Hz physics steps, also on foot (camera on the drawn player); `pzopt.SimInterp`
+  leaves the vehicles and the camera to it then.
+
+## Half-size chunk pictures while zoomed out: `chunkShrink` (2026-12-27)
+
+`pzopt.FarLod`, off by default, in the `catWorldEnabled` gate list beside `farLod`. From zoom 2 on the chunk composite reads mip level 1 and up of a chunk texture (trilinear, `texture(..., 0.0)`), never
+level 0. With the key a bake draws at full size into one shared target per texture size, and the picture keeps that target halved: colour the mean of four texels (= level 1), one mip level under it (= level 2),
+depth one of the four (`chunkShrinkDepth=half`) or all of them (`full`, a second draw). It is halved by a draw, not by `glCopyImageSubData` or framebuffer blits: a bake
+costs the GPU 74 us that way against 132 with blits (mean, east drive, 5120x2160, RTX 4090; one run each), and the composite of copied pictures was slower too (616 us copied, 572 blitted, 556 drawn). The likely
+reason is the driver's texture compression; that was not checked. `devChunkShrinkBlit=true` is the blit form.
+
+- `FBORenderChunkManager.renderThreadChunkStart` / `renderThreadChunkEnd`: `FarLod.beginRenderThread` binds the shared target for a small picture's clearing bake, `FarLod.endRenderThread` halves it into the picture.
+  For every other picture `endRenderThread` builds the mipmaps of the texture that was drawn into, not of `rc.tex`, which the game thread may already have changed for a later frame (farLod had that hazard).
+- `FBORenderChunkManager.getFullRenderChunk`: a stored render chunk whose textures were given back gets new `Texture` objects.
+- `FBORenderCell.renderOneLevel` → `FarLod.beforeBake` (farLod's hook): the set of the size this zoom reads. `FarLod.frame`: full pictures left from before a zoom-out shrink (`chunkShrinkPerFrame` new sets a frame, 400 ms
+  after the zoom passed 2); zooming in under 2 marks the small pictures on screen `DIRTY_LOD`, nearest to the player first, `chunkShrinkGrowPerFrame` in line at once (3: ~4 ms frames for ~0.3 s at 5120x2160; 8: ~9 ms frames, no sooner sharp).
+- `FBORenderCell.pzoptCompositeMdi`, `pzoptCompositeOne`: a small picture's mag filter is linear (at zoom 2 it is one texel a pixel). `pzoptTopUpRenderChunks` rests while the pictures are small.
+- `treeAppend` draws into a small picture directly (half viewport, a linear sampler on unit 0: each texel gets the mean of the four). `BloodDecals` appends fall back to a re-bake.
+- Off with everything `FarLod.blocked` lists (passes that read chunk textures texel by texel), compositeCull / Masked / Mesh, `glNoSync`, `bakeMipLevels=1`, and without GL 4.5 (macOS).
+- Rig: `devChunkShrinkAlternate=N` (composite from the small or the kept full pictures every N frames, GPU section `composite.full`), `harness/shrink/capcmp.py`.
+
+## The finished jobs together: `keepPicture`, `extraFrames`, `chunkShrink`, `rebakeSettleMs` (2026-12-27)
+
+What the join changed beside the four entries (each key alone does what it did):
+
+- `FarLod.Shrink` (a full picture left from before a zoom-out, halved outside `FBORenderChunkManager`'s bake) calls `KeepPicture.chunkEnd`: the kept picture draws that place again. A bake into a small picture
+  already ends in `Cull.chunkEnd`; a new texture, depth texture or filter of a chunk counts as changed by itself.
+- `FBORenderCell.renderOneLevel`: a level that is dirty through a neighbour's trees (`DIRTY_NEIGHBOUR_TREES`, with `rebakeSettleMs`) may wait for the zoom plan like stock's own bit 4096; without that every such level baked at once in
+  the frame the zoom changed.
+- Counted in steps of the game, no longer in drawn frames: `roofHideDebounceFrames` (`FBORenderCutaways.checkOrphanStructures`) and `bakeLevelChangeFrames` (`BakeScheduler.plan`). At 1,400 frames and 240 steps a second eight
+  frames were one or two steps. The same as before while every frame steps.
+- `IsoWorld.getFrameNo()` counts steps, so `bakeMaxWait*`, `rebakeMaxFrames`, `lightingRebakeMaxFrames`, `gridStackInterval`, `fogMaskFrames`, `lightSwitchCheckFrames` keep their milliseconds; the budgets (`bakeFrameBudget`,
+  `bakeArrivalQuota`, `lightingRebakeBudget`, `chunkShrinkPerFrame`, `chunkShrinkGrowPerFrame`) are per drawn frame.
+
+- `LightingJNI.calculateVisionCone` eases the vision cone in frames with a step only (`SimCap.skipStep`); `SimCap` no longer keeps and puts back its value. With every step spread over two frames (`simSliceStep`; always so
+  with `extraFrames`; `simRateHz` alone had it wherever the frame rate is high enough) the easing was undone each time: the cone never arrived and its edge jumped between frames, by up to a few degrees. Without either key nothing changes.
+- `FarLod.give` / `fit` call `BakeSame.relit`: a pooled texture set can come back to a render chunk with another chunk's picture in it, and `bakeSkipSame` would have taken it for the chunk's own.
+- `BakeSame.ALLOWED` holds `DIRTY_NEIGHBOUR_TREES` too: `rebakeSettleMs` gives the neighbours' trees that bit instead of 4096.
+- `chunkShrink` stays off while an enhancement that works on the chunk textures is on (`FarLod.blocked`), so with `keepEffects` it does nothing in most settings.
+
+### The visual enhancements in the kept picture: `keepEffects` (2026-12-27)
+
+`docs/findings-cheap-effects-2026-12-27.md`. Off by default, on top of `keepPicture`; gate `catWorldEnabled`. No game class changed for it: `GlModern.mdiNow` also records the batch while enhancements patch
+the chunk programs (`Batch.fx`), and `pzopt.KeepFx` draws it.
+
+- What stands still is kept: the rectangles that changed are drawn by the enhancements' own programs (`KeepFx.world`: the stock StartShader line's program choice, `startRenderThread`, one draw a texture) into
+  the world buffer inside window rectangles (`GL_EXT_window_rectangles`, else rectangle by rectangle with the scissor) and copied into the picture. Without pixel light and sprite filter the chunk texture's own
+  colour is kept, drawn as `keepPicture` does.
+- What moves is laid over the picture once a pixel by the pass that copies it back (`KeepFx.resolve`): sway (the moved pixel is read from the finished picture), the easing of a sun step, cloud shadows, the god
+  rays' haze. For it the picture keeps the share of direct sun with a sun step's old / new ratio (RG16F) and the plants' sway attribute (RG8). `KeepFx.still` tells `CloudShadow`, `GodRays` and `Sway` to leave
+  their part out of the kept draws.
+- The moved plant pixel: zoomed out a Catmull-Rom across (three linear taps; plain linear softened moving leaves by 9-17 %), at 1:1 and closer the magnification filter the composite uses (`SpriteFilter.linear`).
+- Changed light: `PixelLight`'s uploaded squares compared with the last ones (`KeepFx.block`), a number for the lamps and torches that light each texture (`PixelLight.keepLight`). A torch with its shadow mask
+  makes its textures draw every frame.
+- `KeepPicture.touch(index)`: anything of ours that writes into a chunk texture, or into what the composite reads beside it, outside a bake must call it (`ChunkAo` compute / staged / bare, `ReliefAux`).
+- The usual composite (`KeepFx.full` draws the recorded batch with the enhancements' programs) stays for: HDR, upscaling, voxel light, reflections in sight, relief lit in the composite, two players, `pplEaseMs`, macOS.
+- Rigs: `devKeepCheck` compares with `KeepFx.full`; `devKeepDump=N` writes every N-th compared pair (`harness/finish/keepdiff.py`); `devKeepNoWindows=true` the way without window rectangles.
+
+### A chunk texture's redraw that changes nothing: `bakeSkipSame` (2026-12-27)
+
+`docs/findings-cheap-effects-2026-12-27.md`. Off by default; gate `catWorldEnabled`. `pzopt.BakeSame`.
+
+- `FBORenderCell.renderOneLevel`: `BakeSame.begin` before `beginRenderChunkLevel` of a dirty texture's lowest level, `BakeSame.end` after its top level's trees and before the ambient occlusion, relief and the closing
+  entries. `end` compares the recorded entries with those the texture was last drawn from; equal, it takes them out of the frame's list and the method closes the level without drawing (flags cleared, `caching` off).
+- Candidates are bakes asked for by light, trees or cutaways only (flags 32, 2048, 4096, 8192, 16384); with ambient occlusion or sun shadows by light only (32): the others compute that term anew with the neighbours that arrived.
+- `ChunkAo` calls `BakeSame.relit` when it applies a term outside a bake (new / old as a ratio, which ends at 2 and works on 8 bits): the next bake of that texture runs.
+- `SpriteRenderer.FBORenderChunkStart`: `BakeSame.drawnInto` drops what is known of a texture whenever something draws into it. Anything new that changes a chunk texture's tiles must go through that call (all do today).
+- An entry type or drawer `BakeSame.add` does not know makes the bake count as different. A new drawer inside a bake: give it a key there, or mark it `BakeSame.Ignored` when it draws nothing.
+- `ShaderUniformSetter`: `pzoptKey / pzoptFloats / pzoptFloat`, one setter's values.
+- Rig: `devBakeSameCheck=N` lets every Nth such bake run and compares the texture before and after (`bakeSame check:` lines); the counters are the `bakeSkipSame:` lines of an instrumented run.
+
+### The kept picture's GL 3.3 form joined with the rest (2026-12-27)
+
+`docs/findings-final-2026-12-27.md`. `pzopt.KeepDraw` now draws the kept picture beside `extraFrames`, `chunkShrink`, `keepEffects` and `rebakeSettleMs`; no game class changed for it beyond the entry above.
+
+- `KeepPicture` has one bookkeeping (`plan`) for both ways of drawing. `keepEffects` keeps its own (`pzopt.KeepFx`, GL 4.6): its light is drawn in the world buffer, which ends at the window, so its picture
+  has no 64 px past the screen (`G` = 0) and its strips are drawn every frame, as before. The picture is made anew when `keepEffects` goes on or off; `made` counts the pictures, because GL gives the number of a deleted texture to the next one.
+- `KeepPicture.worldRects` tells the upper / lower strip (whole width) from the left / right one (beside it) by its width: `strips()` cuts the corner the other way round than the old code.
+- The band of `devKeepRefresh` goes into the list of changed textures with `keepEffects`, in the next frame that has none, for its light must not be blended over a place twice.
+- `keepEffects` switches itself off without `ARB_shader_viewport_layer_array` (NVIDIA before Maxwell 2) and on macOS; `chunkShrink` on macOS (`FarLod.blocked`). `keepPicture` stays on in both cases.
+- Mesa refuses `glCopyImageSubData` from the world buffer (its colour texture has the unsized format `GL_RGBA`), so on AMD under Linux the kept picture stayed black with `keepEffects`. `KeepFx.tryCopy` tries one texel
+  when the picture is made and asks for the error; `KeepFx.store` then uses framebuffer blits (`devKeepBlit` asks for them anywhere).
+- `KeepFx.full` ends in `GlModern.restoreState` too, and `KeepFx.back` undoes its window rectangles and blend state after an error.
+
+`keepEffects` steps aside by itself (`KeepPicture.worth` / `aside`, 2026-12-27): on a small screen in a windy forest nearly every frame changed most of the window (vision cone light, 82-86 % of it),
+and the kept picture then costs the usual composite plus its own passes (two flip walks a side read 9 % slower, but within one walk, changing sides every few frames, it was 0.4 +- 1.3 ms: not proven). The share of the window `plan()` wants redrawn is averaged over some 32 frames; above 80 %
+the frames go the usual way (`KeepFx.full`), while `plan()` goes on without drawing so that the share stays known; after a second under 60 % the picture is started again. At most one change of side a second.
+`devKeepAlways=true` switches the rule off; the 10 s `keepPicture:` line counts `stepped aside in N frames, N changes of side`. Without `keepEffects` nothing changes.
+A lit handheld torch with a shadow marked every texture it reaches as changed in every frame (`PixelLight.keepLight` took the frame's number), so at close zoom the picture was redrawn whole all the time. With
+`pplShadowMode=map` it now takes `TorchShadowMap.builds`: the map is kept while the torch, its casters and their textures stay as they are (`cacheCheck`), so a texture counts as changed only with a new map.
+With `keepHold`: while a frame steps aside `KeepHold.resolve` is not reached, and the return starts the picture whole, which makes `keepHold`'s own picture new too.
+`KeepHold` and `PlantLayer` call OpenGL 4.5: both stay off under `CoreGl.active` (macOS) and `KeepHold` without `OpenGL45`; everything else that `keepEffects` needs asks for 4.6 anyway.
+`BakeSame` and never-seen squares (`pplUnseenAmbient`): a change of the lit corners comes with `DIRTY_FIRST_SIGHT`, which is not in `BakeSame.ALLOWED`, so that bake always runs; the corner colours are in the comparison as well.
+
+### Rendered grass and `lodImpostors` in the kept picture (2026-12-27)
+
+No key of their own: `keepEffects` and `keepPicture` no longer step aside for them. `devKeepWithout` (1 rendered grass, 4 `lodImpostors`) brings the old fallback back, for comparisons.
+
+- `Sway.keepLawnGlsl` / `pzSwKeepLawn`: what the released composite does to a lawn pixel, over the kept picture's plant attributes (`KeepFx`, `plantAt`) instead of one chunk texture's; same wind, waves and weights. With
+  `swayIterations` 1 (the default) that is not what `pzSwLawn`'s comment says: `patchComposite`'s one-step branch moves the pixel by its own displacement like any plant's (`pzSwD`) and drops the search's place; only the colour
+  the search mixes in (`pzSwFr` of `pzSwT2`) stays. Taking the found blade itself instead doubled the lean and tore the lawn in gusts. At 1:1 and closer it steps from logical pixel to logical pixel, zoomed out (one plant a window
+  pixel in the picture) by window pixels. Trails lie where they did (the trail map asked by the world's half squares).
+- `Lod.UNDER`: with the kept picture the stand-ins are drawn after it, behind everything (depth range 1..1, LEQUAL: only where nothing was drawn), from `Lod.afterComposite`, instead of before the composite.
+
+### Trees and plants gone through 60 times a second: `plantHold` (2026-12-27)
+
+Off by default, gate `catWorldEnabled`; does nothing at or below 60 fps, with two players, or without `realTrees` / `realBushes`. At max zoom in the woods the translucent pass walked ~2,600 squares and ~1,000 trees a frame, nine
+of them anything but plants: 31-41 % of the game thread.
+
+- `RealTrees.prepare` decides a frame: a *walk* (all plants gone through, the batch built, as before) or a *hold* (the last batch drawn again by `RealTrees.Again` with this frame's camera, depth and wind clock). Walks come 60
+  times a second, preferably in a frame without a game step; the list reaches `HOLD_REACH` px past the screen's edge. `Batch.users` counts who still draws from a batch.
+- `FBORenderCell.pzoptBush`, `IsoTree.render`: return early while holding. `renderOneLevel_Translucent` goes through `TranslucentOrder.rest` then, the squares of that chunk level with something other than plants (remembered while
+  `IsoChunk.pzoptTlGen`, new field, bumped where a bake starts, and the lists' sizes stay).
+- Fading (`IsoObject.pzoptPlantRendered`, `IsoTree.render`'s alpha step) is stepped by the frames since the last walk (`RealTrees.catchUp`).
+
+### Fewer draw target switches in a bake: `swayOneTarget` (2026-12-27, from the swaying grass work of 2026-12-24)
+
+Off by default. With foliage sway a bake draws into two pictures; every drawer of ours in between took the second one off and put it back (`Sway.beforeOp`). A drawer marked `Sway.OneTarget` (`GpuSections`' and `BakeLog`'s marks and
+`Sway`'s reset draw nothing; `BloodDecals` and `GroundCover` draw colours only) leaves both and only masks the second.
+
+### The kept picture's last step held: `keepHold` (2026-12-27, with `keepEffects`)
+
+No game class. `KeepFx.resolve` moves the plants and lays clouds and haze over the kept picture for every pixel of the screen, every frame. `pzopt.KeepHold`, called in its place from `KeepPicture`, does that into a colour + depth picture of its own 120 times a second. The frames between show that picture moved by the camera's whole pixels (depth shifted by the two frames' difference), and then run the resolve in scissor boxes for the strip the camera uncovered and for every rectangle redrawn since the picture was made, 8 pixels wider for plants that lean out of them. A full redraw, a zoom step, more than 128 px of camera movement, more than 32 rectangles or 30 % of the screen changed make a new picture at once. Used from 2.5 frames a picture on average, off again below 2.
+Highway drive with every Enhancement but voxel light and HDR, 60 steps, three drives a side: 612 to 659 fps, p99 5.8 to 5.7 ms. `devKeepHoldHz=N` changes the 120, for checks at a low frame rate.
+
+### The held plants as a picture: `plantLayer` (2026-12-27, with `plantHold`)
+
+No override touched. `RealTrees.Batch.draw` in three parts (`SOLIDS`, `REST`, `EVERY`): `pzopt.PlantLayer` draws the solid plants of a walk once into a colour + depth picture 96 px larger on every side, and puts it into the
+world each frame, moved by the camera's whole pixels, `gl_FragDepth` = its depth + the change of the walk origin's depth. Used while one walk is shown at least 2.5 times on average (off again below 2), drawn anew past the margin,
+direct in a frame whose camera is not a whole pixel away. See-through trees and drops stay per frame. `devPlantLayerCheck=N` compares the moved picture with the plants drawn from the camera's place.
+
+### The graded screen pass: `screenLeanGraded` (2026-12-27)
+
+`FinishPass.lean` excludes `colorGrading`, so the clouds kept their own full-screen blend and the pass its four taps. `FinishPass.graded` puts `pzLeanWorld` into Grade's fused path (one filtered read, the cloud tile, then
+`pzGodRays`); `gradedUniforms` from `Grade.worldUniforms`. Only when the last pass really used the fused table (`Grade.fusedNow`) and with one player.
+
+### `bakeSkipSame` with rendered grass and ground tracks (2026-12-27)
+
+With both on no light bake was a candidate: `GroundTracks.MirrorCopy`, `GrassRaster.Pass` and `GroundCover.Drawer` had no key (a 42 s highway drive: 19,000 of 30,000 bakes not compared).
+
+- `GroundBake.bakeKey`: all that the ground's programs read beside the draws: the floor variant, the uniforms (`frameValues()` of each patch; light, sky and wetness to a 32nd), the class map round the chunk as far as the
+  grass pass reaches, and `GroundState.version(cx, cy)`, a count per map slot that goes up when a stamp, an ageing, a load or a new chunk changes the slot or a neighbour (`touched`). Anything new the ground's programs read
+  belongs in there.
+- `BakeSame.Runs`: a drawer that uploads what other draws read as well (`GroundBake.ClassPatch`): a bake with it always runs, but the texture is known afterwards.
+
+### The remembered places from the vision cone's tiles: `visConeMemory` (2026-12-27)
+
+Off by default, gate `catWorldEnabled`. `memoryTint` had switched `visConeFast` / `visConeTiles` off, its pass reads the vision depth texture. Now `Darkness.memoryPass` asks `VisCone.memoryTiles()`: the soft share comes from the
+compute pass's packed sums, once per vision texel (`SHARE_COMP`; with `memoryFadeMs` the pre-pass, `PRE_FRAG_PACKED`), the look is drawn over the listed tiles (`tilePass`), the vision depth from the floor's plane as `screenFrag` has it. The first frame takes the old way and asks whether the tiles fit.
+`devVisConeAlternate=N` flips between the two (GPU sections `vispoly.fast` / `.stock`).
+
+### "All optimizations" preset: the new settings and the 60 Hz simulation (2026-12-27, the maintainer)
+
+Menu only, no game class changed. The preset reads the menu's entries, so the new switches (`keepPicture`, `keepEffects`, `bakeSkipSame`, `extraFrames`, `chunkShrink`, `rebakeSettleMs=60`, `randWorkerAhead`, `keepHold`, `plantHold`, `plantLayer`, `swayOneTarget`, `visConeMemory`, `screenLeanGraded`) join by themselves. Changed by hand:
+`simRateHz` left `ALL_SKIP` (the preset sets 60; the preset's text says what that means for the player); `animalPreload` got a menu row (Boot) and a gate in its category, it had none, so no preset could reach it; `lodImpostors` joined `ALL_SKIP`,
+because it saves nothing beside the kept picture. (Until this change the kept picture was never used while it was on; now both work together: highway drive at 60 steps, 592 and 609 fps with it against 596, 623 and 618 without, p99 6.6 / 6.1 against 6.2 / 5.5 / 5.8 ms.) `pathAnswerMs` (zombies set off sooner) stays the player's own choice.
+
+## Two picture faults of trees (2026-12-27; no override changed, `pzopt.PixelLight` and `pzopt.Sway` only)
+
+Half a tree crown black beside a building (`pixelLight`): the game keeps a rim of empty squares (no object in them) round every upper floor. Out of sight they are black, whatever the ground below them looks like, and a crown of
+two or three floors' height is lit by the squares it reaches over: black over the rim, right beside it, with a straight edge between. `pplAirFill` lent the ground's light only to columns with no square at all. Now an empty square
+above the ground shows the light of the outdoor square below it when the player sees that one better (`PixelLight.airLender`), and a missing square looks through empty ones the same way. A square with anything in it, one in sight
+and one over a room keep their own light. `devPplAirEmptyOld=true` is the old look.
+
+Vertical slits in swaying trees (`foliageSway`): two chunk textures that lie side by side on the screen touch without overlapping. Where a tree across that edge sways from one over into the other, the pixel belongs to the second
+texture's quad and its texel to the first: nobody drew it, a slit as wide as the sway. The sway programs' quad now reaches past an edge a tree stands at by as much as that tree can lean at that moment (`Sway.patchVertex`,
+`Sway.pad`, uniform `pzSwPad`) and draws there the tree texels that lean out; a tree pixel whose texel lies past its own texture's side edge is left to it. Where the tree has swung away from such a pixel the neighbour draws what it has behind the tree, 0.8 squares further back
+(`pzSwBack`), so it shows only in the gap.
+Textures without a tree at the edge keep their quad. `devSwaySeamOld=true` is the old look, `devSwayView=1` tints the drawn-over tree pixels yellow and the fill-in cyan. Rig: `harness/trees/seam-slits.py`.
+Cost: composite pass GPU time unchanged (east drive with every Enhancement 1,394 / 1,394 and 1,377 / 1,370 us before / after, windy forest 1,227 / 1,212); filling pixelLight's tables about 3 % dearer (~0.2 of 6 us a block). Without `pixelLight` and `foliageSway` neither path runs.
 
 ## Zombie decisions with less memory, frame workers on few cores (x3d anim, 2026-12-26): `conditionDirect`, `frameWorkersFewCores`, both on by default since 2026-12-27
 
@@ -11970,3 +12219,15 @@ updates a zombie that never had a 3D model at its distance's tier, at high frame
 - Measured and left out: the same three walks (scene cull, voices, group sweep) read by the frame workers into one byte a zombie (`zombieRows`): 44.7 million answers checked, 0 different, the loops 0.36 -> 0.26 ms, nothing
   measurable on the whole game thread.
 - Dev: `devCalmCensus` (why each zombie is not calm, a `calm log:` line a second), harness flag `population_x=N` (with `population=max`: the native population multipliers past the sandbox limit of 4).
+
+## Saw-toothed dark edges on wet ground (2026-12-27, no key): LightingJNI (`pplUnseenAmbient`, `pplUnseenBlend`)
+
+- A square the player has never seen baked with the corner colours the native gives it, and the composite multiplied by the per-pixel light again: the light came twice. In full daylight nobody saw it (0.9 x 0.9); in a storm
+  (0.5-0.75) such a square stood dark among its neighbours, with hard edges in one-tile steps, wherever the native lights squares before (or without) counting them as seen: along the edge of what the player looks at.
+- `JNILighting.lightverts`: during a bake a never seen square is white at the corners the native lights and black at the others (which corners, not how bright). `pzoptWhiten`: white as a whole when the native lights the
+  square itself. `JNILighting.update`: under pixelLight a never seen square whose lit corners changed (`PixelLight.lit`) bakes again, in the class of a first sight; how bright they are never does.
+- pzopt only: `PixelLight.pack` gives such a square the light between its lit corners (`litMean`, stock draws its floor from the corners) instead of its own dimmer one; bit 6 of the connectivity's g says "the native lights it or a corner of it", and `pplUnseenW` reads that bit instead of "seen": the light holds over the whole square (the texture fades itself) and
+  runs out over the next one, which is black. With "seen" the ambient came in at every faintly lit corner, and the edge of the
+  explored ground was a row of points; it is stock's soft wave now. Tried and dropped: lending a dark square the
+  light of its neighbours (no better to look at, and up to 32 more corner reads for it).
+- Not an override: the water of `liquidGround` at slanting kerbs, in new gutters and at the field's end (`LiquidStreets.bend`, `LiquidGroundGlsl`).

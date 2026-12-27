@@ -29,6 +29,12 @@ public final class GlState {
    private GlState() {
    }
 
+   /** ShaderHelper's record of the bound program, 0 (its name for the default one) when it has none; never asks the driver. */
+   static int recordedProgram() {
+      int v = BOUND == null ? 0 : (int)BOUND.get();
+      return v > 0 ? v : 0;
+   }
+
    /** GL_CURRENT_PROGRAM, from ShaderHelper's record when it has one. Render thread. */
    public static int currentProgram() {
       return currentProgram(Config.WEATHER_NO_GLGET);

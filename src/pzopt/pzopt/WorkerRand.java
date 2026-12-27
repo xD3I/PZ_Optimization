@@ -58,6 +58,7 @@ public final class WorkerRand extends Random {
          field.set(zombie.core.random.RandStandard.INSTANCE, new WorkerRand((Random) cur));
          wrappedOf = cur;
          installs++;
+         buildAhead();
          Log.info("randPerWorker: the frame workers draw from their own generators (" + cur.getClass().getSimpleName() + " wrapped)");
       } catch (ReflectiveOperationException | RuntimeException e) {
          Log.warn("randPerWorker: could not wrap the game's generator, off: " + e);
@@ -71,7 +72,11 @@ public final class WorkerRand extends Random {
       if (Config.RAND_PER_WORKER && Thread.currentThread() instanceof FrameBatch.Worker w && ZombAb.on(ZombAb.RAND_WORKER)) {
          Random r = w.rng;
          if (r == null) {
-            r = seeded();
+            r = ahead.poll(); // randWorkerAhead: built on the background thread
+            if (r == null) {
+               r = seeded();
+               lateBuilds++;
+            }
             w.rng = r;
          }
          return r.nextInt() >>> (32 - bits);
@@ -93,8 +98,39 @@ public final class WorkerRand extends Random {
       return this.main.nextInt() >>> (32 - bits);
    }
 
+   private static final java.util.concurrent.ConcurrentLinkedQueue<Random> ahead = new java.util.concurrent.ConcurrentLinkedQueue<>();
+   public static volatile long lateBuilds; // generators a worker had to build itself
+
+   /**
+    * randWorkerAhead: CellularAutomatonRNG's constructor evolves its automaton for ~10 ms before the first number. Each frame
+    * worker built its generator at its first draw, inside a batch the game thread waits for: one 10 ms frame per worker (8 in
+    * the first seconds after the first zombies update). A background thread builds one per worker when the generator is wrapped.
+    */
+   private static void buildAhead() {
+      if (!Config.RAND_WORKER_AHEAD || !Config.RAND_PER_WORKER || !ahead.isEmpty()) {
+         return;
+      }
+      final int n = FrameBatch.workers();
+      final int[] seeds = new int[n];
+      java.util.SplittableRandom sr = new java.util.SplittableRandom(); // the game's own stream is not advanced
+      for (int i = 0; i < n; i++) {
+         seeds[i] = sr.nextInt();
+      }
+      Thread t = new Thread(() -> {
+         for (int s : seeds) {
+            ahead.add(generator(s));
+         }
+      }, "pzopt-rand-ahead");
+      t.setDaemon(true);
+      t.setPriority(Thread.MIN_PRIORITY);
+      t.start();
+   }
+
    private Random seeded() {
-      int s = this.main.nextInt() ^ (int) System.nanoTime();
+      return generator(this.main.nextInt() ^ (int) System.nanoTime());
+   }
+
+   private static Random generator(int s) {
       return new CellularAutomatonRNG(new byte[]{(byte) (s >>> 24), (byte) (s >>> 16), (byte) (s >>> 8), (byte) s});
    }
 

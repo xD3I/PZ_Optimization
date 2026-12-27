@@ -1791,6 +1791,7 @@ public final class FBORenderCell {
       if (low <= 0 || !pzopt.Overrides.enabled()) {
          return;
       }
+      if (pzopt.FarLod.SHRINK && pzopt.FarLod.shrinking()) return; // pzopt: chunkShrink, the full-size sets the shrunk pictures leave are the stock
       FBORenderChunkManager m = FBORenderChunkManager.instance;
       boolean pzoptKeep = pzopt.LoopAb.on(pzopt.LoopAb.I_X4); // pzopt: loops=X4
       if (pzoptKeep && zoom == pzoptTopUpZoom && m.pzoptStoreRev == pzoptTopUpRev && pzoptTopUpLists[0].size() >= low && pzoptTopUpLists[1].size() >= low) { // pzopt: loops=X4, both sizes are stocked: no texture size worked out, no map asked
@@ -2144,8 +2145,11 @@ public final class FBORenderCell {
       } // pzopt
       if (pzopt.CamCull.ON) pzopt.CamCull.composite(playerIndex); // pzopt: zombieCameraCull, this frame's textures stamped, grids read back, the next walk's occluders, new depth reductions queued
       long pzoptCullT = pzopt.Cull.gtBegin(); // pzopt: compositeCull, the composite's game-thread time per entry
-      pzopt.GpuSections.begin(pzopt.Cull.section(pzopt.GlModern.section(pzopt.Relief.section(pzopt.Sway.section(pzopt.SpriteFilter.section("composite"))), false))); /* pzopt: GPU section: chunk textures into the combined FBO and onto the screen; foliage sway's and relief's alternations split it, devGlAlternate by compositeMdi, devCullAlternate by compositeCull */
-      if (pzoptMdi) { // pzopt: compositeMdi, the chunk-level textures in multi-draw batches
+      pzopt.GpuSections.begin(pzopt.Cull.section(pzopt.GlModern.section(pzopt.Relief.section(pzopt.Sway.section(pzopt.SpriteFilter.section(pzopt.KeepPicture.section(pzopt.FarLod.phase("composite"))))), false))); /* pzopt: GPU section: chunk textures into the combined FBO and onto the screen; foliage sway's and relief's alternations split it, devGlAlternate by compositeMdi, devCullAlternate by compositeCull */
+      if (pzopt.KeepPicture.skipNow()) { // pzopt: devKeepModes, no ground at all (what the composite costs)
+         FBORenderChunkManager.instance.submitCachesForFrame(); // pzopt
+         SpriteRenderer.instance.releaseFBORenderChunkLock(); // pzopt
+      } else if (pzoptMdi) { // pzopt: compositeMdi, the chunk-level textures in multi-draw batches
          this.pzoptCompositeMdi(); // pzopt
       } else if (pzoptCull) { // pzopt: compositeCull, the chunk-level textures through pzopt.Cull
          this.pzoptCompositeCull(); // pzopt
@@ -2155,8 +2159,10 @@ public final class FBORenderCell {
       } else { // pzopt
          FBORenderChunkManager.instance.endFrame();
       } // pzopt
-      pzopt.GpuSections.end(pzopt.Cull.section(pzopt.GlModern.section(pzopt.Relief.section(pzopt.Sway.section(pzopt.SpriteFilter.section("composite"))), false))); // pzopt: sprite filter, devSpriteFilterAlternate splits the section; foliage sway, devSwayAlternate too; compositeCull's cycle
+      pzopt.GpuSections.end(pzopt.Cull.section(pzopt.GlModern.section(pzopt.Relief.section(pzopt.Sway.section(pzopt.SpriteFilter.section(pzopt.KeepPicture.section(pzopt.FarLod.phase("composite"))))), false))); // pzopt: sprite filter, devSpriteFilterAlternate splits the section; foliage sway, devSwayAlternate too; compositeCull's cycle
       pzopt.Cull.gtEnd(pzoptCullT); // pzopt: compositeCull
+      pzopt.Lod.afterComposite(playerIndex); // pzopt: lodImpostors with keepPicture, the impostors where the composite left a hole
+      pzopt.KeepPicture.afterComposite(playerIndex); // pzopt: keepPicture, dev probe
       if (pzopt.LodCensus.ON) pzopt.LodCensus.frame(playerIndex, FBORenderOcclusion.getInstance().enabled, pzoptBakesCumulative); // pzopt: devLodCensus, this frame's textures and holes
       if (!pzopt.ResumeShot.noTranslucent && DebugOptions.instance.fboRenderChunk.renderTranslucentNonFloor.getValue()) { // pzopt: tileRecordAsync, every level's translucent units to the workers while the frame goes on
          IsoChunkMap pzoptCm = IsoWorld.instance.currentCell.getChunkMap(playerIndex); // pzopt
@@ -2407,6 +2413,7 @@ public final class FBORenderCell {
       pzopt.Liquid.queueParticles(playerIndex); // pzopt: liquidBlood, what is in the air
       pzopt.GlassShatter.draw(playerIndex); // pzopt: glassShatter, the flying pieces of the windows that broke
       pzopt.GpuSections.end("zloop"); // pzopt: GPU section
+      pzopt.KeepPicture.afterWorld(); // pzopt: keepPicture, dev probe
       pzopt.GtAb.end(pzopt.GtAb.S_X_ZLOOP, pzoptMapT); // pzopt
       pzoptMapT = pzopt.GtAb.begin(); // pzopt: devFrameSections, x_tail (fog, outlines, the rest of the tile render)
       if (DebugOptions.instance.weather.showUsablePuddles.getValue()) {
@@ -2735,10 +2742,10 @@ public final class FBORenderCell {
       try { // pzopt
          if (level == renderLevels.getMinLevel(level)) { // pzopt
             renderLevels.clearCachedSquares(level); // pzopt
-            pzopt.PuddleCache.invalidate(c, level); // pzopt: the puddle square list is rebuilt below
+            pzopt.PuddleCache.invalidate(c, level); c.pzoptTlGen++; // pzopt: the puddle square list is rebuilt below
          } else if (pzoptKeepPerFrameLists()) { // pzopt: an upper level rebuilt without its group's lower level
             pzoptDropLevelSquares(renderLevels, level); // pzopt: drops its own entries first (see pzoptDropLevelSquares)
-            pzopt.PuddleCache.invalidate(c, level); // pzopt
+            pzopt.PuddleCache.invalidate(c, level); c.pzoptTlGen++; // pzopt
          } // pzopt
 
          if (level == 0) { // pzopt
@@ -2979,10 +2986,10 @@ public final class FBORenderCell {
       try {
          if (level == renderLevels.getMinLevel(level)) {
             renderLevels.clearCachedSquares(level);
-            pzopt.PuddleCache.invalidate(c, level); // pzopt: the puddle square list is rebuilt below
+            pzopt.PuddleCache.invalidate(c, level); c.pzoptTlGen++; // pzopt: the puddle square list is rebuilt below
          } else if (pzoptKeepPerFrameLists()) { // pzopt: an upper level rebuilt without its group's lower level
             pzoptDropLevelSquares(renderLevels, level); // pzopt: drops its own entries first (see pzoptDropLevelSquares)
-            pzopt.PuddleCache.invalidate(c, level); // pzopt
+            pzopt.PuddleCache.invalidate(c, level); c.pzoptTlGen++; // pzopt
          }
 
          if (level == 0) {
@@ -3484,7 +3491,7 @@ public final class FBORenderCell {
          c.pzoptZoomUnprepared[playerIndex] &= pending; // pzopt
       } // pzopt
       renderLevels.clearCachedSquares(level); // pzopt: the bake's first step
-      pzopt.PuddleCache.invalidate(c, level); // pzopt
+      pzopt.PuddleCache.invalidate(c, level); c.pzoptTlGen++; // pzopt
       pzopt.LightDirt.baked(c, renderLevels.getMinLevel(level), IsoWorld.instance.getFrameNo()); // pzopt
       if (this.pzoptSchedNow) pzopt.BakeScheduler.get(playerIndex).baked(c, renderLevels.getMinLevel(level)); // pzopt
       if (renderLevels.getFBOForLevel(level, 0.25F) != null || renderLevels.getFBOForLevel(level, 2.5F) != null) { // pzopt: it held something before
@@ -3598,7 +3605,7 @@ public final class FBORenderCell {
                   long pzoptBit = 1L << (level + 32);
                   boolean pzoptPending = (c.pzoptZoomReturned[playerIndex] & pzoptBit) != 0L;
                   boolean pzoptAllowed = pzoptPending && (c.pzoptZoomAllowed[playerIndex] & pzoptBit) != 0L;
-                  boolean pzoptHoldable = pzoptRc == null || pzoptCreate || !renderLevels.isDirty(level, ~(32L | 1024L | 2048L | 4096L | 16384L), zoom);
+                  boolean pzoptHoldable = pzoptRc == null || pzoptCreate || !renderLevels.isDirty(level, ~(32L | 1024L | 2048L | 4096L | 16384L | (pzopt.BakeScheduler.SETTLE ? pzopt.BakeScheduler.DIRTY_NEIGHBOUR_TREES : 0L)), zoom); // pzopt: rebakeSettleMs, a neighbour's trees wait like stock's own 4096
                   if (!pzoptPending && this.pzoptZoomFlood && (pzoptRc == null || pzoptCreate)) {
                      // first sight during a flood: a spare credit of the plan, else it joins the pending set for the next plan
                      pzoptPending = true;
@@ -3757,6 +3764,10 @@ public final class FBORenderCell {
          if (pzopt.BloodProbe.ON && pzoptWasDirty) pzopt.BloodProbe.bake(renderLevels, level, zoom); // pzopt: blood probe
          if (pzopt.BakeSig.ON) pzopt.BakeSig.why(renderLevels, level, zoom); // pzopt: devBakeSig
          if (pzopt.CamCull.ON && pzoptWasDirty) pzopt.CamCull.lightingOnly(!renderLevels.isDirty(level, ~32L, zoom)); // pzopt: zombieCameraCull, a lighting-only re-bake keeps its depth grid
+         if (pzopt.BakeSame.ON && pzoptWasDirty && level == renderLevels.getMinLevel(level)) { // pzopt: bakeSkipSame, the texture's bake starts here
+            pzopt.BakeSame.begin(renderLevels, level, zoom); // pzopt
+            if (pzopt.Config.DEV_BAKE_SAME_CHECK > 0) pzopt.BakeSame.checkBefore(renderLevels.getFBOForLevel(level, zoom)); // pzopt: devBakeSameCheck
+         } // pzopt
          boolean isDirty = FBORenderChunkManager.instance.beginRenderChunkLevel(c, level, zoom, canRender, true);
          if (pzopt.CamCull.ON) pzopt.CamCull.lightingOnly(false); // pzopt: zombieCameraCull
          if (pzopt.BakeLog.ON && isDirty && !pzoptWasDirty) pzopt.BakeLog.hidden(c, level); // pzopt: a texture made here without prior dirt (bypasses every budget)
@@ -3935,6 +3946,15 @@ public final class FBORenderCell {
                   this.pzoptBakeTrees(c, playerIndex, zoom);
                   pzopt.GpuSections.end(pzoptBt); // pzopt: GPU sub-section
                }
+               if (pzopt.BakeSame.ON && FBORenderChunkManager.instance.renderChunk != null && FBORenderChunkManager.instance.renderChunk.isTopLevel(level) // pzopt: bakeSkipSame, the
+                     && pzopt.BakeSame.end(FBORenderChunkManager.instance.renderChunk, c, renderLevels)) { // pzopt: texture holds these very draws (they are out of the frame's list again): nothing to draw,
+                  renderLevels.clearDirty(level, zoom); // pzopt: its light terms stay on it
+                  FBORenderChunkManager.instance.caching = false; // pzopt
+                  FBORenderChunkManager.instance.endRenderChunkLevel(c, level, zoom, false); // pzopt
+                  pzopt.PixelLight.bakeEnd(); // pzopt
+                  pzopt.SpriteFilter.bakeSkipped(); // pzopt
+                  return; // pzopt
+               } // pzopt
                if ((pzopt.Config.GOD_RAYS || pzopt.EntityShadow.wantsOccupancy() || pzopt.VoxelLight.wantsOccupancy()) && renderLevels.isDirty(level, FBORenderChunk.DIRTY_OBJECT_ADD | FBORenderChunk.DIRTY_OBJECT_REMOVE | FBORenderChunk.DIRTY_OBJECT_MODIFY, zoom)) pzopt.GodRays.chunkChanged(c); // pzopt: god rays, a door / window / wall changed: the chunk's occupancy again
                if (pzopt.ChunkAo.enabled() && FBORenderChunkManager.instance.renderChunk != null && FBORenderChunkManager.instance.renderChunk.isTopLevel(level)) { // pzopt: ambient occlusion baked into the texture
                   pzopt.ChunkAo.bakeEnd(FBORenderChunkManager.instance.renderChunk, c, playerIndex, zoom, pzopt.ChunkAo.geometryDirty(renderLevels, level, zoom)); // pzopt
@@ -3945,6 +3965,7 @@ public final class FBORenderCell {
                FBORenderChunk pzoptLodRc = pzopt.Lod.ON ? pzopt.Lod.beforeEnd(FBORenderChunkManager.instance.renderChunk, renderLevels, level, zoom) : null; // pzopt: lodImpostors, the texture whose bake ends here (its content flags kept)
                pzopt.GpuSections.begin(pzopt.FarLod.endSection(pzoptBakeSection)); // pzopt: GPU sub-section (unbind, mipmaps of the top level); farLod tags a reduced texture's
                FBORenderChunkManager.instance.endRenderChunkLevel(c, level, zoom, true); pzopt.PixelLight.bakeEnd(); pzopt.SpriteFilter.bakeEnd(); // pzopt: pixelLight; sprite filter, the finished texture gets its sharp level 1
+               if (pzopt.Config.DEV_BAKE_SAME_CHECK > 0) pzopt.BakeSame.checkAfter(); // pzopt: devBakeSameCheck
                if (pzoptLodRc != null) pzopt.Lod.baked(pzoptLodRc, c); // pzopt: lodImpostors, the finished texture's impostor copy
                pzopt.GpuSections.end(pzopt.FarLod.endSection(pzoptBakeSection)); // pzopt: GPU sub-section
                pzopt.GpuSections.end(pzoptBakeSection); // pzopt: GPU section
@@ -4836,10 +4857,10 @@ public final class FBORenderCell {
    }
 
    /** Re-bakes chunk n's texture for the level group at minLevel if it exists; a texture not yet baked pulls the trees itself. */
-   private static void pzoptInvalidateTreeHolder(IsoChunk n, int minLevel, int playerIndex, float zoom) {
+   private static void pzoptInvalidateTreeHolder(IsoChunk n, int minLevel, int playerIndex, float zoom, long dirt) { // pzopt: dirt, rebakeSettleMs
       FBORenderLevels renderLevels = n.getRenderLevels(playerIndex);
       if (renderLevels.getFBOForLevel(minLevel, zoom) != null) {
-         renderLevels.invalidateLevel(minLevel, 4096L);
+         renderLevels.invalidateLevel(minLevel, dirt); // pzopt
          pzopt.TreeBake.neighboursInvalidated++;
       }
    }
@@ -4868,7 +4889,7 @@ public final class FBORenderCell {
             }
             IsoChunk n = this.cell.getChunk(c.wx + dwx, c.wy + dwy);
             if (n != null && pzoptChunkTextureRect(n, c, minLevel, zoom, goX, yoff, other) && pzopt.TreeBake.needsCopy(sprite, other, own)) {
-               pzoptInvalidateTreeHolder(n, minLevel, playerIndex, zoom);
+               pzoptInvalidateTreeHolder(n, minLevel, playerIndex, zoom, 4096L); // pzopt
             }
          }
       }
@@ -5030,7 +5051,7 @@ public final class FBORenderCell {
                      && this.pzoptQueueTreeAppend(c, e, minLevel, topLevel, playerIndex, zoom, aiming, camX, camY, tileScale)) {
                   continue;
                }
-               pzoptInvalidateTreeHolder(e, minLevel, playerIndex, zoom);
+               pzoptInvalidateTreeHolder(e, minLevel, playerIndex, zoom, pzopt.BakeScheduler.SETTLE ? pzopt.BakeScheduler.DIRTY_NEIGHBOUR_TREES : 4096L); // pzopt: rebakeSettleMs
             }
          }
       }
@@ -5056,7 +5077,9 @@ public final class FBORenderCell {
       if (rcE == null) {
          return true; // no texture: its first bake pulls the trees itself (the invalidation would do nothing either)
       }
-      if (levelsE.isDirty(minLevel, zoom) || !levelsE.isOnScreen(minLevel) || rcE.tex == null || rcE.getMinLevel() != minLevel) {
+      boolean pzoptHeldE = pzopt.BakeScheduler.SETTLE && levelsE.isDirty(minLevel, zoom); // pzopt: rebakeSettleMs, a texture that only waits for its light / seam / tree re-bake still takes the quads now
+      if ((pzoptHeldE ? levelsE.isDirty(minLevel, ~pzopt.BakeScheduler.SETTLE_DIRT, zoom) : levelsE.isDirty(minLevel, zoom)) || !levelsE.isOnScreen(minLevel) || rcE.tex == null || rcE.getMinLevel() != minLevel
+            || pzopt.FarLod.SHRINK && !pzopt.FarLod.takesTrees(rcE)) { // pzopt: chunkShrink
          return false;
       }
       float scaleE = rcE.highRes ? 2.0F : 1.0F;
@@ -5124,7 +5147,7 @@ public final class FBORenderCell {
          return true; // nothing reaches that texture after all
       }
       drawer.expectTexture(rcE.tex);
-      this.pzoptTreeAppends.add(new Object[] {rcE, e, drawer});
+      this.pzoptTreeAppends.add(new Object[] {rcE, e, drawer, pzoptHeldE});
       pzopt.TreeBake.appendsQueued++;
       return true;
    }
@@ -5146,10 +5169,15 @@ public final class FBORenderCell {
          IsoChunk e = (IsoChunk)entry[1];
          pzopt.TreeBake.Drawer drawer = (pzopt.TreeBake.Drawer)entry[2];
          FBORenderLevels levelsE = e.getRenderLevels(playerIndex);
+         boolean pzoptHeldE = (Boolean)entry[3]; // pzopt: rebakeSettleMs
+         if (pzoptHeldE && !levelsE.isDirty(rcE.getMinLevel(), zoom)) { // pzopt: re-baked since it was listed, which drew these trees too
+            drawer.postRender(); // pzopt: back to the pool
+            continue; // pzopt
+         } // pzopt
          if (!FBORenderChunkManager.instance.toRenderThisFrame.contains(rcE) || levelsE.getFBOForLevel(rcE.getMinLevel(), zoom) != rcE
-               || levelsE.isDirty(rcE.getMinLevel(), zoom)) {
+               || (pzoptHeldE ? levelsE.isDirty(rcE.getMinLevel(), ~pzopt.BakeScheduler.SETTLE_DIRT, zoom) : levelsE.isDirty(rcE.getMinLevel(), zoom))) { // pzopt
             drawer.postRender(); // back to the pool
-            pzoptInvalidateTreeHolder(e, rcE.getMinLevel(), playerIndex, zoom);
+            pzoptInvalidateTreeHolder(e, rcE.getMinLevel(), playerIndex, zoom, pzopt.BakeScheduler.SETTLE ? pzopt.BakeScheduler.DIRTY_NEIGHBOUR_TREES : 4096L); // pzopt: rebakeSettleMs
             pzopt.TreeBake.appendsFellBack++;
             continue;
          }
@@ -6964,14 +6992,14 @@ public final class FBORenderCell {
             x += camera.fixJigglyModelsX; // pzopt
             y += camera.fixJigglyModelsY; // pzopt
             boolean mip = mipOption && !rc.highRes; // pzopt
-            boolean magLinear = zoom == 0.75F; // pzopt
+            boolean magLinear = zoom == 0.75F || pzopt.FarLod.SHRINK && pzopt.FarLod.small(rc); // pzopt: chunkShrink, a half-size picture is at one texel a pixel at zoom 2: read as the full one's level 1 is
             if (rc.tex.getTextureId() != null) { // pzopt: the stock path's filter records (a later stock bind sends them as before)
                rc.tex.getTextureId().setMinFilter(mip ? 9987 : 9728); // pzopt
                rc.tex.getTextureId().setMagFilter(magLinear ? 9729 : 9728); // pzopt
             } // pzopt
-            Texture tex = rc.getTexture(); // pzopt
+            Texture tex = pzopt.FarLod.SHRINK ? pzopt.FarLod.colour(rc) : rc.getTexture(); // pzopt: chunkShrink (devChunkShrinkAlternate shows the kept full-size one in turn)
             if (tex != null && tex.isReady()) { // pzopt: SpriteRenderer.render's own skip
-               pzopt.GlModern.add(x, y, w, h, tex, rc.depth, chunkDepth, mip, magLinear, rc.index); // pzopt: devMdiMask (mc-integ) reads pzopt.Cull's mask of this pool slot
+               pzopt.GlModern.add(x, y, w, h, tex, pzopt.FarLod.SHRINK ? pzopt.FarLod.depth(rc) : rc.depth, chunkDepth, mip, magLinear, rc.index); // pzopt: devMdiMask (mc-integ) reads pzopt.Cull's mask of this pool slot
             } // pzopt
             rc.renderX = x; // pzopt
             rc.renderY = y; // pzopt
@@ -7098,7 +7126,7 @@ public final class FBORenderCell {
       if (rc.tex.getTextureId() != null) {
          boolean bMipMaps = DebugOptions.instance.fboRenderChunk.mipMaps.getValue() && !rc.highRes;
          rc.tex.getTextureId().setMinFilter(bMipMaps ? 9987 : 9728);
-         rc.tex.getTextureId().setMagFilter(IsoCamera.frameState.zoom == 0.75F ? 9729 : 9728);
+         rc.tex.getTextureId().setMagFilter(IsoCamera.frameState.zoom == 0.75F || pzopt.FarLod.SHRINK && pzopt.FarLod.small(rc) ? 9729 : 9728); // pzopt: chunkShrink
       }
       IndieGL.glDepthFunc(515);
       IndieGL.glDepthMask(true);
@@ -7179,6 +7207,9 @@ public final class FBORenderCell {
                }
                klass = pzopt.BakeScheduler.LIGHT;
             }
+            if (pzopt.BakeScheduler.SETTLE && s.settle(c, playerIndex, z, klass, !rl.isDirty(z, ~pzopt.BakeScheduler.SETTLE_DIRT, zoom), Math.max(Math.abs(c.wx - pcx), Math.abs(c.wy - pcy)))) { // pzopt: rebakeSettleMs
+               continue; // pzopt: waits for its neighbours, or offered as settled
+            } // pzopt
             s.offer(c, z, klass, Math.max(Math.abs(c.wx - pcx), Math.abs(c.wy - pcy)));
          }
       }
@@ -7480,6 +7511,7 @@ public final class FBORenderCell {
    } // pzopt
 
    private boolean pzoptBush(IsoObject object) { // pzopt: realBushes, as pzoptRenderTranslucent + IsoObject.render do it for a plain object
+      if (pzopt.RealTrees.holding() && pzopt.RealTrees.onlyModel(object)) return true; // pzopt: plantHold, the last walk's model is drawn again
       int playerIndex = IsoCamera.frameState.playerIndex; // pzopt
       if (pzoptHighlightRendering()) return true; // pzopt: (its highlight is on the model already)
       ObjectRenderInfo renderInfo = object.getRenderInfo(playerIndex); // pzopt
@@ -9358,6 +9390,9 @@ public final class FBORenderCell {
             FBORenderCell.PzoptCellScratch pzoptCs = this.pzoptCellScratch(); // pzopt: tileRecordParallel, a recording thread sorts in its own list
             ArrayList<IsoGridSquare> sorted = pzoptCs == null ? this.tempSquares : pzoptCs.tempSquares; // pzopt
             boolean pzoptOrder = pzopt.TranslucentOrder.enabled(); // pzopt: translucentOrderCache
+            boolean pzoptHeld = pzopt.RealTrees.holding(); // pzopt: plantHold, squares with nothing but plants on them are left out
+            if (pzoptHeld && pzopt.TranslucentOrder.rest(c, playerIndex, level, squaresItems, squaresCutawayOutlines, squaresObjects, sorted)) { // pzopt: plantHold
+            } else // pzopt
             if (!pzoptOrder || !pzopt.TranslucentOrder.reuse(c, playerIndex, level, squaresItems, squaresCutawayOutlines, squaresObjects, sorted)) { // pzopt: the kept order when the three lists are unchanged
             sorted.clear();
             ProfileArea i = GameProfiler.getInstance().profile("Sort");
@@ -9400,6 +9435,7 @@ public final class FBORenderCell {
                pzopt.TranslucentOrder.store(c, playerIndex, level, squaresItems, squaresCutawayOutlines, squaresObjects, sorted); // pzopt
             } // pzopt
             } // pzopt: translucentOrderCache
+            if (pzoptHeld) pzopt.TranslucentOrder.keepRest(c, playerIndex, level, squaresItems, squaresCutawayOutlines, squaresObjects, sorted); // pzopt: plantHold
 
             if (pzopt.VisCensus.SCAN) pzopt.VisCensus.count(pzopt.VisCensus.C_TL_LISTED, sorted.size()); // pzopt: devVisCensus
             for (int ix = 0; ix < sorted.size(); ix++) {
@@ -11346,6 +11382,9 @@ public final class FBORenderCell {
                   continue; // held like before: the drift shows at the next re-bake // pzopt
                } // pzopt
                klass = pzopt.BakeScheduler.LIGHT; // pzopt
+            } // pzopt
+            if (pzopt.BakeScheduler.SETTLE && s.settle(c, playerIndex, z, klass, !rl.isDirty(z, ~pzopt.BakeScheduler.SETTLE_DIRT, zoom), Math.max(Math.abs(c.wx - pcx), Math.abs(c.wy - pcy)))) { // pzopt: rebakeSettleMs
+               continue; // pzopt: waits for its neighbours, or offered as settled
             } // pzopt
             s.offer(c, z, klass, Math.max(Math.abs(c.wx - pcx), Math.abs(c.wy - pcy))); // pzopt
          } // pzopt

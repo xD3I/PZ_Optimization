@@ -48,6 +48,7 @@ second), then a black end card with each side's route-mean fps and the ratio. `-
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 
@@ -130,6 +131,13 @@ RACES['louisville-fps'] = dict(kind='fps', label='{x} faster Louisville', cap=('
                                      (12.0, 2350, 980, 1700), (17.0, 2450, 980, 1700), (18.5, 2400, 900, 1700), (20.0, 2300, 1330, 1500),
                                      (21.0, 2250, 1345, 1450), (23.0, 2800, 1000, 1500), (24.75, 2750, 1080, 1500)],
                                path_sigma=0.5, path_ymax=2070, avoid=[(11.4, 16.4, 2640, 1850, 3110, 2160)])
+# the 1,000 fps release (2026-12-27, for the Discord post): the 120 km/h drive east of Rosewood, uncapped, the build's default settings against
+# the menu's "All optimizations" preset, without Enhancements and with every one but voxel light, HDR and upscaling. The live counters are the
+# filmed drives'; num: the results card shows the mean of the three drives a side that were not filmed.
+for _n, _label, _cap, _num, _words in (
+        ('drive120-no-enhancements', 'No Enhancements', ('co-film-def', 'co-film-opt'), ('co-rl-def', 'co-rl-opt'), ('DEFAULTS', 'ALL OPTIMIZATIONS')),
+        ('drive120-with-enhancements', 'With Enhancements', ('co-film-vis', 'co-film-visopt'), ('co-rl-vis', 'co-rl-visopt'), ('DEFAULTS', 'ALL OPTIMIZATIONS'))):
+    RACES[_n] = dict(kind='fps', label=_label, cap=_cap, num=_num, words=_words, t0=12.0, len=10.0, end_hold=3.0, crop='1120:20:1440')
 FPS_WINDOW, FPS_TICK = 0.5, 4      # fps race: the live counter's window (s) and its updates per second
 THIRDS_HOLD = 2.6                  # triple: seconds the three panes stand side by side
 THEMES = {  # strip, strip text
@@ -836,7 +844,15 @@ def fps_race(a, name, cw, strip, label_px, k):
     sh -= sh % 2
     caps = [run_dir(l) for l in c['cap']]
     runs = [fps_run(d) for d in caps]
-    ratio = runs[1]['fps'] / runs[0]['fps']
+    card = runs
+    if 'num' in c:   # the results card from the drives that were not filmed: every run <label><n>, averaged
+        card = []
+        for l in c['num']:
+            ds = sorted(d for d in os.listdir('harness/runs') if re.match(re.escape(l) + r'\d-2', d))
+            rs = [fps_run(f'harness/runs/{d}') for d in ds]
+            card.append({q: float(np.mean([x[q] for x in rs])) for q in ('fps', 'p99')})
+            print(f'   {l}: ' + ', '.join(f"{x['fps']:.0f} / {x['p99']:.1f}" for x in rs))
+    ratio = card[1]['fps'] / card[0]['fps']
     label = a.label or c['label'].format(x=f'{ratio:.1f}'.removesuffix('.0') + 'x')  # '5x', not '5.0x' (maintainer, 2026-10-15)
     top = round(26 * k)
     while label_px > 20 and ImageFont.truetype(FONT, label_px).getlength(label) > sh - 2 * top:
@@ -871,7 +887,7 @@ def fps_race(a, name, cw, strip, label_px, k):
             cache.clear()
             cache[vals] = fps_overlay(vals, sw, sh, k, words)
         return compose(base, np.hstack([fr[0], blank]), np.hstack([blank, fr[1]]), cache[vals], pw, strip)
-    end = fps_end(base, runs, ratio, sw, sh, k, words, strip)
+    end = fps_end(base, card, ratio, sw, sh, k, words, strip)
     if a.still:   # --at t,t,...: one still per route second (stem-<t>.png), else the clip's middle
         stem, ext = os.path.splitext(a.still)
         ats = [float(x) for x in a.at.split(',')] if a.at else [t0 + secs / 2]

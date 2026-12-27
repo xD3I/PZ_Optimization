@@ -230,7 +230,38 @@ public final class SimInterp {
          camPrevStamp = camStamp;
          camCX = cam.offX;
          camCY = cam.offY;
+         panPX = panCX;
+         panPY = panCY;
+         panCX = cam.rightClickX;
+         panCY = cam.rightClickY;
+         follows = false;
+         IsoPlayer p = IsoPlayer.players[0];
+         if (p != null && SimCap.extra()) { // is the step's camera the one PlayerCamera.center gives?
+            float z = IsoCamera.frameState.calculateCameraZ(p);
+            float ex = IsoUtils.XToScreen(p.getX(), p.getY(), z, 0) - IsoCamera.getOffscreenWidth(0) / 2.0F + IsoCamera.playerOffsetX;
+            float ey = IsoUtils.YToScreen(p.getX(), p.getY(), z, 0) - IsoCamera.getOffscreenHeight(0) / 2.0F - p.getOffsetY() * 1.5F + IsoCamera.playerOffsetY;
+            follows = p.getVehicle() != null || Math.abs(ex - cam.offX) < 16F && Math.abs(ey - cam.offY) < 16F;
+         }
          camStamp = stamp;
+      }
+   }
+
+   private static float panPX, panPY, panCX, panCY;
+   private static boolean follows;
+
+   /** extraFrames: the last step left the camera on the player (a rig, a mod or a cut scene may hold it elsewhere). */
+   static boolean cameraFollows() {
+      return follows && camStamp == stamp && recorded;
+   }
+
+   /** extraFrames: the camera's pan (aiming, looking ahead while driving) between the last two steps, like the player. */
+   static void pan(PlayerCamera cam) {
+      if (lastAlpha >= 0f && camPrevStamp == stamp - 1L && cam.rightClickX == panCX && cam.rightClickY == panCY) {
+         float dx = panCX - panPX, dy = panCY - panPY;
+         if (dx * dx + dy * dy <= CAM_JUMP * CAM_JUMP) {
+            cam.rightClickX = panPX + dx * lastAlpha;
+            cam.rightClickY = panPY + dy * lastAlpha;
+         }
       }
    }
 
@@ -319,6 +350,7 @@ public final class SimInterp {
       }
       float a = alpha(frameStartNs - (long)late, prevStepNs, lastStepNs, SimCap.intervalNs());
       lastAlpha = a;
+      boolean carried = SimCap.extra() && VehicleSmooth.enabled() && VehicleSmooth.MODE != VehicleSmooth.OFF;
       try {
          for (Map.Entry<IsoMovingObject, Track> e : TRACKS.entrySet()) {
             Track t = e.getValue();
@@ -344,6 +376,9 @@ public final class SimInterp {
                continue;
             }
             if (o instanceof BaseVehicle v) {
+               if (carried) {
+                  continue; // extraFrames: VehicleSmooth draws the cars at the frame's own time
+               }
                if (!vehicleHandle() || (t.corg.equals(t.porg) && t.crot.equals(t.prot))) {
                   continue; // a parked car stays as it is
                }
@@ -389,7 +424,7 @@ public final class SimInterp {
             }
          }
          PlayerCamera cam = IsoCamera.cameras[0];
-         if (cam != null && camStamp == stamp && camPrevStamp == stamp - 1L && IsoPlayer.numPlayers <= 1 && cam.offX == camCX && cam.offY == camCY) {
+         if (cam != null && !carried && camStamp == stamp && camPrevStamp == stamp - 1L && IsoPlayer.numPlayers <= 1 && cam.offX == camCX && cam.offY == camCY) {
             float dx = camCX - camPX, dy = camCY - camPY;
             if (dx * dx + dy * dy <= CAM_JUMP * CAM_JUMP) {
                camSavedX = cam.offX;

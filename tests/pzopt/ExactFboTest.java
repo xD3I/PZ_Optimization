@@ -24,7 +24,16 @@ public class ExactFboTest {
       check(!ExactFbo.matches(16, 1280, 540) && !ExactFbo.matches(16, 5120, 2160), "another size (a scaled rain mask) keeps the rounding and spends the call");
       ExactFbo.next();
       check(!ExactFbo.matches(0, 5120, 2160), "not a framebuffer");
+      // the vision cone's pass: pixel / visionSize x the depth texture's rounded size = half a texel a pixel, as with the rounded world buffer
+      int[][] screens = {{5120, 2160}, {1920, 1080}, {2560, 1440}, {1366, 768}, {2048, 1024}};
+      for (int[] s : screens) {
+         ExactFbo.sceneW = s[0];
+         ExactFbo.sceneH = s[1];
+         check(ExactFbo.pow2(s[0] / 2) * 2 == ExactFbo.visionSize(s[0]) && ExactFbo.pow2(s[1] / 2) * 2 == ExactFbo.visionSize(s[1]),
+            "two pixels a texel of the cone's depth at " + s[0] + "x" + s[1]);
+      }
       ExactFbo.sceneW = ExactFbo.sceneH = 0;
+      check(ExactFbo.visionSize(8192) == 8192 && ExactFbo.visionSize(1000) == 1000, "with the key off the size stays what the game says");
 
       double worst = 0;
       int[][] sizes = {{1920, 1080}, {1280, 800}, {2560, 1440}, {2880, 1800}, {3440, 1440}, {3840, 2160}, {5120, 2160}, {1366, 768}, {2560, 1600}};

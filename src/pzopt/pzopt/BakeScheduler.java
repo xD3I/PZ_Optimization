@@ -30,7 +30,7 @@ import java.util.IdentityHashMap;
  */
 public final class BakeScheduler {
    public static final boolean ON = Config.BAKE_SCHEDULER && Overrides.enabled();
-   public static final int MUST = 0, CUTAWAY = 1, ARRIVAL = 2, STRONG = 3, REDRAW = 4, LIGHT = 5, CLASSES = 6;
+   public static final int MUST = 0, CUTAWAY = 1, ARRIVAL = 2, STRONG = 3, REDRAW = 4, LIGHT = 5, SETTLED = 6, CLASSES = 7;
    /**
     * seamDirections: the redraw a neighbour loading on a side no seam of the level reads (north, west, the diagonals) sets
     * this pzopt dirty bit instead of DIRTY_REDRAW; stock never looks at it, the scheduler bakes it with lighting drift.
@@ -41,7 +41,17 @@ public final class BakeScheduler {
     * now; its level re-bakes in the strong lighting class (a few frames), not with the lighting drift (up to bakeMaxWaitLight).
     */
    public static final long DIRTY_FIRST_SIGHT = 1L << 21;
-   private static final String[] NAMES = {"must", "cutaway", "arrival", "strong", "redraw", "light"};
+   /**
+    * rebakeSettleMs: a neighbour chunk's set of trees reaching into this texture changed (found by the neighbour's own bake).
+    * Stock's DIRTY_TREES stays for a tree that turned see-through or was cut (its copy must go at once).
+    */
+   public static final long DIRTY_NEIGHBOUR_TREES = 1L << 25;
+   /** rebakeSettleMs: the dirt that may wait for its neighbours: light, redraw, seam, a neighbour's trees. */
+   public static final long SETTLE_DIRT = 32L | 1024L | DIRTY_SEAM_LOW | DIRTY_NEIGHBOUR_TREES;
+   public static final boolean SETTLE = ON && Config.REBAKE_SETTLE_MS > 0;
+   private static final long SETTLE_NS = Config.REBAKE_SETTLE_MS * 1_000_000L;
+   private static final long RECENT_NS = 1_000_000_000L; // a chunk level first baked this long ago is still arriving: its strong light waits too
+   private static final String[] NAMES = {"must", "cutaway", "arrival", "strong", "redraw", "light", "settled"};
    private static final BakeScheduler[] players = new BakeScheduler[4];
 
    private Object[] chunk = new Object[256]; // IsoChunk, compared by identity
@@ -85,6 +95,14 @@ public final class BakeScheduler {
    public void begin(int frameNo) {
       this.frame = frameNo;
       this.n = 0;
+      if (SETTLE) {
+         this.settleNow = System.nanoTime();
+         long step = this.settleNow - this.settleLastPlan;
+         if (this.settleLastPlan != 0L && step < 200_000_000L) {
+            this.settleStepNs += 0.05 * (step - this.settleStepNs);
+         }
+         this.settleLastPlan = this.settleNow;
+      }
       // Chunk objects the streamer threads reused since the last frame leave the tables here, on the game thread: the
       // maps are plain IdentityHashMaps read and written by the plan, and a remove from WorldReuserThread / WorldStreamer
       // while the prune below iterated them was a ConcurrentModificationException out of the cell render (one frame
@@ -219,6 +237,82 @@ public final class BakeScheduler {
       this.offered[klass]++;
    }
 
+   // rebakeSettleMs: IsoChunk.pzoptSettle[player], [li] = since when the level waits (0 = it does not), [64 + li] = its last arrival offer
+   private long settleNow, settleLastPlan;
+   private double settleStepNs = 4_000_000.0, settleElapsed = 1_000_000.0;
+   private long settleHeld, settleBusy;
+
+   private static long[] settleOf(zombie.iso.IsoChunk c, int player) {
+      long[][] a = c.pzoptSettle;
+      if (a == null) {
+         a = c.pzoptSettle = new long[4][];
+      }
+      long[] t = a[player];
+      return t != null ? t : (a[player] = new long[128]);
+   }
+
+   /**
+    * rebakeSettleMs, before a level is offered in {@code klass}: true when it was dealt with here (it waits, or its wait is over
+    * and it is offered as SETTLED). {@code dirt}: the level has only SETTLE_DIRT.
+    */
+   public boolean settle(zombie.iso.IsoChunk c, int player, int lvl, int klass, boolean dirt, int distance) {
+      int li = lvl + 32;
+      if (li < 0 || li >= 64) {
+         return false;
+      }
+      long[] t = settleOf(c, player);
+      if (klass == ARRIVAL) {
+         t[64 + li] = this.settleNow;
+      }
+      if (!dirt || klass < STRONG || klass == STRONG && this.settleNow - t[64 + li] > RECENT_NS) {
+         t[li] = 0L; // baked in its own class: nothing left waiting
+         return false;
+      }
+      if (t[li] == 0L) {
+         t[li] = this.settleNow;
+      }
+      if (this.settleNow - t[li] < SETTLE_NS) {
+         this.settleHeld++;
+         return true;
+      }
+      offer(c, lvl, SETTLED, distance);
+      this.wait[this.n - 1] = (int)Math.min(0xFFFF, (this.settleNow - t[li]) / 1_000_000L); // ms, not frames
+      return true;
+   }
+
+   private static final int SETTLE_BATCH = 4;
+
+   /**
+    * rebakeSettleMs: how many levels bake this frame when any of the {@code ripe} ones do, 0 = none now. A frame that bakes
+    * anything costs the GPU ~0.17 ms on top of ~0.09 ms a level (uncapped 5120x2160 drive), so they go in batches of 4, more
+    * when that would not drain them within half the settle time (a low frame rate), and not in a step that already ran long.
+    */
+   private int settleQuota(int ripe, int oldestMs) {
+      if (ripe == 0) {
+         return 0;
+      }
+      long elapsed = System.nanoTime() - Pacing.stepStartNs();
+      boolean busy = elapsed > this.settleElapsed * 1.25 + 150_000.0;
+      this.settleElapsed += 0.05 * (Math.min(elapsed, 4.0 * this.settleElapsed) - this.settleElapsed);
+      if (busy && oldestMs < 3 * Config.REBAKE_SETTLE_MS) {
+         this.settleBusy++;
+         return 0;
+      }
+      if (ripe < SETTLE_BATCH && oldestMs < 2 * Config.REBAKE_SETTLE_MS) {
+         return 0; // a batch is still gathering
+      }
+      return Math.max(SETTLE_BATCH, (int)Math.ceil(ripe * this.settleStepNs / (0.5 * SETTLE_NS)));
+   }
+
+   private int player() {
+      for (int p = 0; p < players.length; p++) {
+         if (players[p] == this) {
+            return p;
+         }
+      }
+      return 0;
+   }
+
    private static int maxWait(int klass) {
       return switch (klass) {
          case CUTAWAY -> Config.BAKE_MAX_WAIT_CUTAWAY;
@@ -310,7 +404,9 @@ public final class BakeScheduler {
       }
       boolean burst = this.burstLeft > 0;
       if (burst) {
-         this.burstLeft--;
+         if (!SimCap.skipStep()) {
+            this.burstLeft--; // counted in steps: the new floor's dirt arrives with them, not with the frames drawn in between (extraFrames)
+         }
          this.burstFrames++;
       }
       int given = 0;
@@ -322,10 +418,17 @@ public final class BakeScheduler {
       }
       // sort keys: tier (0 must, 1 arrival quota, 2 overdue, 3 normal), then within overdue the longest wait, else class then
       // distance (bakeSmooth: the frames left before the level's longest wait first, then class, then distance)
+      int ripe = 0, ripeOldest = 0;
       for (int i = 0; i < this.n; i++) {
          int k = this.cls[i];
          long tier;
          long sub;
+         if (k == SETTLED) { // rebakeSettleMs: after everything else, the longest wait first
+            ripe++;
+            ripeOldest = Math.max(ripeOldest, this.wait[i]);
+            this.key[i] = 4L << 48 | (long)(0xFFFF - this.wait[i]) << 16 | i;
+            continue;
+         }
          if (k == MUST || burst && (k == CUTAWAY || k == ARRIVAL) && (Config.BAKE_LEVEL_CHANGE_RADIUS < 0 || this.dist[i] <= Config.BAKE_LEVEL_CHANGE_RADIUS)) {
             tier = 0;
             sub = this.dist[i];
@@ -373,10 +476,19 @@ public final class BakeScheduler {
       }
       int slack = this.slackCap(); // bakeSlackCap: grants (all tiers but must) that still fit this step, MAX_VALUE when off
       int musts = 0;
+      int settled = SETTLE ? settleQuota(ripe, ripeOldest) : 0;
+      int settledLeft = -1;
       for (int j = 0; j < this.n; j++) {
          int i = (int)(this.key[j] & 0xFFFF);
          long tier = this.key[j] >>> 48;
          boolean grant = tier == 0 || tier == 1 && arrivals < Config.BAKE_ARRIVAL_QUOTA || tier == 2 && given < hard || tier == 3 && given < budget;
+         if (tier == 4) { // rebakeSettleMs: a frame that already bakes other levels takes fewer of these
+            if (settledLeft < 0) {
+               settledLeft = settled <= 0 ? 0 : Math.max(ripeOldest >= 3 * Config.REBAKE_SETTLE_MS ? 1 : 0, settled - (given + arrivals + musts));
+            }
+            grant = settledLeft > 0;
+            settledLeft--;
+         }
          if (grant && tier != 0 && given + arrivals >= cap) {
             grant = false; // bakeCapUs: this frame's bake time is spent; the rest keeps its order for the next plan
             this.capped++;
@@ -401,9 +513,12 @@ public final class BakeScheduler {
             given++;
          }
          if (GtAb.TIMING && this == players[0]) {
-            GtAb.add(GtAb.C_BAKE_T0 + (int)tier, 1L); // Louisville 120 item 3 census: grants by tier
+            GtAb.add(GtAb.C_BAKE_T0 + (int)Math.min(tier, 3L), 1L); // Louisville 120 item 3 census: grants by tier
          }
          int k = this.cls[i];
+         if (k == SETTLED) {
+            settleOf((zombie.iso.IsoChunk)this.chunk[i], this.player())[this.level[i] + 32] = 0L;
+         }
          this.grantedN[k]++;
          if (tier == 2) {
             this.overdue[k]++;
@@ -565,6 +680,11 @@ public final class BakeScheduler {
             .append(" cap avg=").append(this.slackCapFrames == 0 ? "-" : String.format(java.util.Locale.ROOT, "%.1f", this.slackCapSum / (double)this.slackCapFrames))
             .append(" held=").append(this.slackHeld);
          this.slackHeld = this.slackCapSum = this.slackCapFrames = 0L;
+      }
+      if (SETTLE) {
+         sb.append(" settle: held level-frames=").append(this.settleHeld).append(" busy frames=").append(this.settleBusy)
+            .append(" step us=").append(Math.round(this.settleStepNs / 1000.0)).append(" elapsed us=").append(Math.round(this.settleElapsed / 1000.0));
+         this.settleHeld = this.settleBusy = 0L;
       }
       for (int k = 0; k < CLASSES; k++) {
          if (this.offered[k] == 0) {

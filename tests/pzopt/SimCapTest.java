@@ -12,6 +12,26 @@ package pzopt;
  * </ol>
  */
 public final class SimCapTest {
+   private static void drawnClock() {
+         java.util.Random r = new java.util.Random(7);
+         long iv = 1_000_000_000L / 240, now = 1_000_000_000L, lastStep = now, at = 0L, world = 0L, debt = 0L;
+         double drawn = -1.0;
+         for (int i = 0; i < 20_000; i++) {
+            now += 500_000L + r.nextInt(400_000) + (r.nextInt(60) == 0 ? r.nextInt(6_000_000) : 0);
+            if (now - lastStep + debt >= iv) {
+               long gap = now - lastStep;
+               debt = Math.min(iv, debt + gap - iv);
+               long dt = SimCap.nominalStep(gap, iv) ? iv : gap;
+               world += dt;
+               lastStep = now;
+               at = SimCap.simAtNext(at, now, dt, iv);
+            }
+            double d = world + (double)Math.max(-iv / 4L, Math.min(iv * 3L / 2L, now - at));
+            Check.check(i < 20 || d >= drawn - 1.0, "drawn time goes back by " + (drawn - d) + " ns at frame " + i);
+            drawn = d;
+         }
+   }
+
    public static void main(String[] args) {
       long iv60 = 1_000_000_000L / 60;
 
@@ -130,6 +150,8 @@ public final class SimCapTest {
       Check.check(!SimCap.nominalStep(25_000_000L, iv60) && !SimCap.nominalStep(0L, iv60), "a long gap: measured");
       // 9. the input poll's seconds: off the cap the frame's own (the aim hold under the cap gets the step's, checked in game)
       Check.check(SimCap.inputSeconds(0.0017F) == 0.0017F, "no cap: the frame's own seconds");
+      // extraFrames: over late and early steps the drawn time (what the world reached + time since) never goes back
+      drawnClock();
       System.out.println("SimCapTest OK");
    }
 }

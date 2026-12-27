@@ -158,6 +158,15 @@ public final class FrameCapture {
       if (Config.DEV_VIS_CONE_ALTERNATE > 0) {
          stamp = System.currentTimeMillis() + " " + swaps + " viscone=" + (VisCone.renderedFast ? "fast" : "stock"); // devVisConeAlternate: the frame's vision-cone path
       }
+      if (Config.DEV_FINISH_ALTERNATE > 0) {
+         stamp = System.currentTimeMillis() + " " + swaps + " viscone=" + (FinishPass.renderedNew ? "fast" : "stock"); // devFinishAlternate, in harness/vispoly/parity.py's words
+      }
+      if (Config.DEV_KEEP_ALTERNATE > 0 || !Config.DEV_KEEP_MODES.isBlank()) {
+         stamp = System.currentTimeMillis() + " " + swaps + " viscone=" + (KeepPicture.kept ? "fast" : "stock"); // devKeepAlternate
+      }
+      if (Config.DEV_CHUNK_SHRINK_ALTERNATE > 0) {
+         stamp = System.currentTimeMillis() + " " + swaps + " viscone=" + (FarLod.renderedSmall ? "fast" : "stock"); // devChunkShrinkAlternate
+      }
       if (!QUEUE.offer(new Object[] {b, stamp})) {
          frames--; // the writer fell behind: the frame is dropped (its stamp too)
       }

@@ -749,11 +749,11 @@ public class WeatherFxMask {
       if (pzopt.Config.DEV_WEATHER_FX_OFF && pzopt.Overrides.enabled()) { // pzopt: measurement switch, whole pass off
          return;
       }
-      pzopt.GpuSections.begin("fx"); // pzopt: GPU section (whole weather pass)
+      pzopt.GpuSections.begin(pzopt.FinishPass.section("fx")); // pzopt: GPU section (whole weather pass)
       try {
          pzoptRenderFxMask(nPlayer);
       } finally {
-         pzopt.GpuSections.end("fx");
+         pzopt.GpuSections.end(pzopt.FinishPass.section("fx"));
       }
    }
 
@@ -1042,7 +1042,9 @@ public class WeatherFxMask {
          SpriteRenderer.glBlendfuncEnabled = true;
          IndieGL.glBlendFuncSeparate(scrParticles, dstParticles, 1, 771);
          SpriteRenderer.glBlendfuncEnabled = false;
+         pzopt.CloudLayer.layered = true; // pzopt: cloudFlatten, the masked buffer's clouds stay stock
          IsoWorld.instance.getCell().getWeatherFX().renderLayered(doClouds, doFog, doPrecip);
+         pzopt.CloudLayer.layered = false; // pzopt
          SpriteRenderer.glBlendfuncEnabled = true;
       }
 

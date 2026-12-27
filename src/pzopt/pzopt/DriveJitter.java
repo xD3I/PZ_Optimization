@@ -91,6 +91,7 @@ public final class DriveJitter {
    /** GameWindow.frameStep, after the frame's update and before its render. */
    public static void beforeRender(long frameStartNs) {
       RunOverRig.shown();
+      SimInterp.logFrame(frameStartNs); // devSimMotionLog, after VehicleSmooth: the camera as the frame draws it
       if (!ON || failed) {
          return;
       }

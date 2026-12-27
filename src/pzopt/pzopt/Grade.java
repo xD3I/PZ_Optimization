@@ -332,6 +332,7 @@ public final class Grade {
    private static int program, uP, uD, uF;
    /** The grade applies this frame (render thread; set in stream order by Darkness's frame state). */
    static volatile boolean renderOn;
+   static volatile boolean fusedNow; // the last screen pass took its colours from the fused table (screenLeanGraded)
 
    /**
     * Render thread, WeatherShader.startRenderThread (the composite program {@code prog} is bound): uploads a fresh
@@ -347,6 +348,7 @@ public final class Grade {
          uD = GL20.glGetUniformLocation(prog, "pzGradeD");
          uF = GL20.glGetUniformLocation(prog, "pzGradeF");
       }
+      FinishPass.gradedUniforms(prog);
       if (uP < 0) {
          return;
       }
@@ -374,7 +376,9 @@ public final class Grade {
             GL20.glUniform4f(uD, Config.DEV_GRADE_ABLATE, 0F, 0F, 0F);
          }
          state = fused ? "on (fused)" : "on";
+         fusedNow = fused;
       } else {
+         fusedNow = false;
          GL20.glUniform4f(uP, 0F, 0F, 1F, 0F);
       }
    }
@@ -606,6 +610,9 @@ public final class Grade {
    /** The composite's text with the grade behind it (its own main in front of the stock one). */
    static String append(String code, String glsl) {
       int eol = code.indexOf('\n');
+      if (Config.SCREEN_LEAN_GRADED) {
+         glsl = FinishPass.graded(glsl, code.contains("vec3 pzGodRays("));
+      }
       return code.substring(0, eol + 1) + "#extension GL_ARB_shading_language_420pack : enable\n" // a #version 330 shader needs it for layout(binding) even on a GL 4.6 driver
          + code.substring(eol + 1).replace("void main()", "void pzGradeStockMain()") + glsl;
    }

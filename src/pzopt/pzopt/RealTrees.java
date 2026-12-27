@@ -147,6 +147,7 @@ public final class RealTrees {
    /** FBORenderCell, the frame's start: the switch, the loading, the weather. */
    public static void frameStart(int playerIndex) {
       current = null;
+      holding = false;
       if (playerIndex != 0) {
          return;
       }
@@ -247,6 +248,7 @@ public final class RealTrees {
    public static void prepare(int playerIndex) {
       if (!TREES.shown && !lowShown() && !VINES.shown) {
          current = null;
+         holding = false;
          return;
       }
       int frame = IsoWorld.instance.getFrameNo();
@@ -255,6 +257,15 @@ public final class RealTrees {
       }
       batchFrame = frame;
       batchPlayer = playerIndex;
+      again = null;
+      holding = false;
+      if (Config.PLANT_HOLD && holds(playerIndex)) {
+         again = new Again(kept, playerIndex);
+         holding = true;
+         current = kept;
+         heldFrames++;
+         return;
+      }
       Batch b;
       synchronized (FREE) {
          b = FREE.isEmpty() ? new Batch() : FREE.remove(FREE.size() - 1);
@@ -263,16 +274,126 @@ public final class RealTrees {
       b.serial = ++batches;
       current = b;
       frames++;
+      if (Config.PLANT_HOLD) {
+         b.users.set(1); // (ours)
+         if (kept != null) {
+            kept.leave();
+         }
+         kept = b;
+         keptEpoch = epoch;
+         keptNs = System.nanoTime();
+      }
+   }
+
+   // ------------------------------------------------------------------------------------- plantHold: the list kept between two walks
+
+   private static final long HOLD_NS = 1_000_000_000L / 60, HOLD_TOLERANCE_NS = 2_000_000L;
+   static final float HOLD_REACH = 96F; // how far beyond the screen's edge a kept list goes (before the zoom: 16 ms at 120 km/h are 50)
+   private static Batch kept; // the last walk's plants
+   private static int keptEpoch;
+   private static long keptNs;
+   private static volatile boolean holding; // this frame draws them again
+   private static Again again;
+   private static double gone; // GameTime's multiplier summed since the last walk
+   private static volatile float catchUp = 1F;
+   private static long heldFrames;
+
+   /**
+    * plantHold: may this frame draw the plants of the last walk again, from where the camera is now? The walk (every see-through square of the view: light,
+    * fading, the stems' motion, one row each) runs 60 times a second, in a frame without a game step where there is one; what the picture needs every frame,
+    * the camera, the wind's clock and the trembling leaves, are the shaders' own. Anything that is not a plant is still drawn every frame.
+    */
+   private static boolean holds(int playerIndex) {
+      float now = zombie.GameTime.getInstance().getMultiplier();
+      gone += now;
+      long age = System.nanoTime() - keptNs;
+      Batch k = kept;
+      boolean ok = k != null && zombie.characters.IsoPlayer.numPlayers == 1 && keptEpoch == epoch && age < HOLD_NS * 2 - HOLD_TOLERANCE_NS
+         && (age < HOLD_NS - HOLD_TOLERANCE_NS || SimCap.stepNow() && ExtraFrame.keepsStepState())
+         && k.zoom0 == Core.getInstance().getZoom(playerIndex) && k.screenW == IsoCamera.getScreenWidth(playerIndex) && k.screenH == IsoCamera.getScreenHeight(playerIndex)
+         && Math.abs(k.offX0 - IsoCamera.getOffX()) < HOLD_REACH - 24F && Math.abs(k.offY0 - IsoCamera.getOffY()) < HOLD_REACH - 24F;
+      if (!ok) {
+         catchUp = now > 0F ? (float)Math.max(1.0, Math.min(16.0, gone / now)) : 1F;
+         gone = 0.0;
+      }
+      return ok;
+   }
+
+   /** plantHold: this frame's plants are the last walk's (FBORenderCell leaves out what is nothing but plants, and asks for no other). */
+   public static boolean holding() {
+      return holding;
+   }
+
+   /** plantHold: how many frames' worth of fading this walk makes up for. */
+   public static float catchUp() {
+      return Config.PLANT_HOLD ? catchUp : 1F;
+   }
+
+   /** plantHold: does this object need nothing but its model (it is a plant, and it is one now)? */
+   public static boolean onlyModel(IsoObject o) {
+      if (o instanceof IsoTree t) {
+         return has(t);
+      }
+      return o.getClass() == IsoObject.class && o.pzoptReal instanceof State s && s.look >= 0 && s.same(o) && MODELS[s.look / 6] != null && MODELS[s.look / 6].kind.shown;
+   }
+
+   /** The last walk's plants from where the camera is in this frame. */
+   private static final class Again extends TextureDraw.GenericDrawer {
+      private final Batch batch;
+      private final float offX, offY, d0, windX, windY, clock, gustU, gustV;
+      boolean queued, late;
+
+      Again(Batch b, int playerIndex) {
+         this.batch = b;
+         this.offX = IsoCamera.getOffX();
+         this.offY = IsoCamera.getOffY();
+         this.d0 = IsoDepthHelper.getSquareDepthData((int)Math.floor(IsoCamera.frameState.camCharacterX), (int)Math.floor(IsoCamera.frameState.camCharacterY), b.ox, b.oy, 0F).depthStart;
+         this.windX = Air.windX;
+         this.windY = Air.windY;
+         this.clock = (float)(Air.time % 512.0);
+         this.gustU = Air.gust[0];
+         this.gustV = Air.gust[1];
+      }
+
+      @Override
+      public void render() {
+         Batch b = this.batch;
+         b.offX = this.offX;
+         b.offY = this.offY;
+         b.d0 = this.d0;
+         b.windX = this.windX;
+         b.windY = this.windY;
+         b.clock = this.clock;
+         b.gust[0] = this.gustU;
+         b.gust[1] = this.gustV;
+         b.render(false);
+      }
+
+      @Override
+      public void postRender() {
+         this.batch.leave();
+      }
    }
 
    /** FBORenderCell, before a view's see-through objects: the trees and bushes of the view are drawn here, whatever is added until the frame ends. */
    public static void begin(int playerIndex) {
       prepare(playerIndex);
       Batch b = current;
+      if (holding) {
+         if (!again.queued) {
+            again.queued = true;
+            b.users.incrementAndGet();
+            GpuSections.begin("realTrees");
+            SpriteRenderer.instance.drawGeneric(again);
+            GpuSections.end("realTrees");
+         }
+         return;
+      }
       if (b == null || b.queued) {
          return;
       }
       b.queued = true;
+      b.users.incrementAndGet();
       GpuSections.begin("realTrees");
       SpriteRenderer.instance.drawGeneric(b);
       GpuSections.end("realTrees");
@@ -281,10 +402,21 @@ public final class RealTrees {
    /** FBORenderCell, after a view's last level: what is see-through of its trees, over everything that stands behind them (and hiding none of it). */
    public static void end(int playerIndex) {
       Batch b = current;
+      if (holding) {
+         if (again.queued && !again.late && b.see) {
+            again.late = true;
+            b.users.incrementAndGet();
+            GpuSections.begin("realTreesFaded");
+            SpriteRenderer.instance.drawGeneric(new Late(b));
+            GpuSections.end("realTreesFaded");
+         }
+         return;
+      }
       if (b == null || !b.queued || playerIndex != batchPlayer || b.late != null || batchFrame != IsoWorld.instance.getFrameNo()) {
          return;
       }
       b.late = new Late(b);
+      b.users.incrementAndGet();
       GpuSections.begin("realTreesFaded");
       SpriteRenderer.instance.drawGeneric(b.late);
       GpuSections.end("realTreesFaded");
@@ -303,6 +435,9 @@ public final class RealTrees {
       State s = state(t);
       if (s.look < 0) {
          return false;
+      }
+      if (holding) {
+         return true;
       }
       Model m = MODELS[s.look / 6];
       int season = s.look % 6;
@@ -416,6 +551,9 @@ public final class RealTrees {
       Model m = MODELS[s.look / 6];
       if (m == null || !m.kind.shown) {
          return false;
+      }
+      if (holding) {
+         return true;
       }
       boolean crop = m.kind == CROPS, solid = m.kind.art == null;
       IsoGridSquare q = o.square;
@@ -704,7 +842,7 @@ public final class RealTrees {
       ArrayList<zombie.iso.sprite.IsoSpriteInstance> on = wall.attachedAnimSprite;
       prepare(playerIndex);
       Batch b = current;
-      if (on == null || b == null) {
+      if (on == null || b == null || holding) {
          return;
       }
       for (int j = 0, all = on.size() * 2; j < all; j++) {
@@ -1539,7 +1677,7 @@ public final class RealTrees {
 
       @Override
       public void postRender() {
-         this.batch.free();
+         this.batch.leave();
       }
    }
 
@@ -1560,8 +1698,12 @@ public final class RealTrees {
          this.zoom = Core.getInstance().getZoom(playerIndex);
          this.screenW = IsoCamera.getScreenWidth(playerIndex);
          this.screenH = IsoCamera.getScreenHeight(playerIndex);
-         this.offX = IsoCamera.getOffX();
-         this.offY = IsoCamera.getOffY();
+         this.offX = this.offX0 = IsoCamera.getOffX();
+         this.offY = this.offY0 = IsoCamera.getOffY();
+         this.zoom0 = this.zoom;
+         this.see = false;
+         this.built = false;
+         this.users.set(0);
          this.d0 = IsoDepthHelper.getSquareDepthData(this.ox, this.oy, this.ox, this.oy, 0F).depthStart;
          this.windX = Air.windX;
          this.windY = Air.windY;
@@ -1580,7 +1722,7 @@ public final class RealTrees {
       private int[] round; // the boxes of the see-through round on the screen; null: not known
 
       boolean outside(Model m, float x, float y, float z) {
-         return !this.within(m, x, y, z, 32F, 0F, 0F, this.screenW * this.zoom, this.screenH * this.zoom);
+         return !this.within(m, x, y, z, Config.PLANT_HOLD ? HOLD_REACH + 32F : 32F, 0F, 0F, this.screenW * this.zoom, this.screenH * this.zoom);
       }
 
       boolean nearRound(Model m, float x, float y, float z) {
@@ -1588,7 +1730,7 @@ public final class RealTrees {
             return true;
          }
          for (int i = 0; i < this.round.length; i += 4) {
-            if (this.within(m, x, y, z, 16F, this.round[i], this.round[i + 1], this.round[i + 2], this.round[i + 3])) {
+            if (this.within(m, x, y, z, Config.PLANT_HOLD ? HOLD_REACH + 16F : 16F, this.round[i], this.round[i + 1], this.round[i + 2], this.round[i + 3])) {
                return true;
             }
          }
@@ -1600,6 +1742,9 @@ public final class RealTrees {
       private final java.util.concurrent.atomic.AtomicInteger taken = new java.util.concurrent.atomic.AtomicInteger();
 
       void add(Item i) {
+         if (i.stencil || i.clear) {
+            this.see = true;
+         }
          int k = this.taken.getAndIncrement();
          if (k < this.slots.length) {
             this.slots[k] = i;
@@ -1619,6 +1764,9 @@ public final class RealTrees {
          }
       }
 
+      float offX0, offY0, zoom0; // plantHold: where the walk's camera was (offX.. are the render thread's: the drawn frame's)
+      volatile boolean see; // something of it may be see-through
+      private boolean built;
       boolean queued; // the sprite renderer has it
       long serial;
       Late late; // what draws its see-through part
@@ -1629,13 +1777,16 @@ public final class RealTrees {
       }
 
       void render(boolean faded) {
-         this.gather();
+         if (!this.built) {
+            this.gather();
+         }
          if (this.items.isEmpty() || broken) {
             return;
          }
          try {
-            if (!faded) {
+            if (!faded && !this.built) {
                this.build();
+               this.built = Config.PLANT_HOLD; // (plantHold: its rows stay as they are for the frames that show them again)
             }
             this.draw(faded);
          } catch (Throwable e) {
@@ -1646,12 +1797,18 @@ public final class RealTrees {
 
       @Override
       public void postRender() {
-         if (this.late == null) {
+         this.leave();
+      }
+
+      final java.util.concurrent.atomic.AtomicInteger users = new java.util.concurrent.atomic.AtomicInteger(); // the drawers that will still show it, and the game thread while it may draw it again
+
+      void leave() {
+         if (this.users.decrementAndGet() == 0) {
             this.free();
          }
       }
 
-      void free() {
+      private void free() {
          this.items.clear();
          this.draws.clear();
          synchronized (FREE) {
@@ -1778,6 +1935,51 @@ public final class RealTrees {
       }
 
       private void draw(boolean faded) {
+         if (faded || !PlantLayer.use(this.serial, this.offX, this.offY, this.zoom, this.screenW, this.screenH)) {
+            this.draw(faded, EVERY, this.screenW, this.screenH);
+            return;
+         }
+         if (PlantLayer.stale(this.serial, this.offX, this.offY, this.zoom)) {
+            PlantLayer.begin(this.serial, this.offX, this.offY, this.d0);
+            this.draw(false, SOLIDS, PlantLayer.width(), PlantLayer.height());
+            PlantLayer.end();
+            this.clock0 = this.clock;
+            this.gustU0 = this.gust[0];
+            this.gustV0 = this.gust[1];
+            this.windX0 = this.windX;
+            this.windY0 = this.windY;
+         }
+         PlantLayer.show(this.d0);
+         if (PlantLayer.checkNow()) {
+            this.check();
+         }
+         this.draw(false, REST, this.screenW, this.screenH);
+      }
+
+      private float clock0, gustU0, gustV0, windX0, windY0; // plantLayer: the air its picture was drawn with
+
+      /** Dev: the solid plants again from where the camera is now, in the picture's air. */
+      private void check() {
+         float c = this.clock, u = this.gust[0], v = this.gust[1], x = this.windX, y = this.windY;
+         this.clock = this.clock0;
+         this.gust[0] = this.gustU0;
+         this.gust[1] = this.gustV0;
+         this.windX = this.windX0;
+         this.windY = this.windY0;
+         PlantLayer.checkBegin();
+         this.draw(false, SOLIDS, PlantLayer.width(), PlantLayer.height());
+         PlantLayer.checkEnd(this.d0);
+         this.clock = c;
+         this.gust[0] = u;
+         this.gust[1] = v;
+         this.windX = x;
+         this.windY = y;
+      }
+
+      private static final int EVERY = 0, SOLIDS = 1, REST = 2; // plantLayer: what a pass draws of the plants that hide what is behind them
+
+      /** {@code viewW} x {@code viewH}: the target's size, the screen or the larger picture of plantLayer with the screen in its middle. */
+      private void draw(boolean faded, int part, float viewW, float viewH) {
          boolean any = !faded; // (the first part always: it puts the sprite renderer's state back after build)
          for (int[] d : this.draws) {
             any |= faded(d[0]) == faded;
@@ -1785,8 +1987,8 @@ public final class RealTrees {
          if (!any) {
             return;
          }
-         float sx = 128F / (this.zoom * this.screenW), sy = 128F / (this.zoom * this.screenH);
-         float cx = (float)(((this.ox - this.oy) * 64.0 - this.offX) * 2.0 / (this.zoom * this.screenW) - 1.0), cy = (float)(1.0 - ((this.ox + this.oy) * 32.0 - this.offY) * 2.0 / (this.zoom * this.screenH));
+         float sx = 128F / (this.zoom * viewW), sy = 128F / (this.zoom * viewH);
+         float cx = (float)(((this.ox - this.oy) * 64.0 - this.offX) * 2.0 / (this.zoom * viewW) - this.screenW / viewW), cy = (float)(this.screenH / viewH - ((this.ox + this.oy) * 32.0 - this.offY) * 2.0 / (this.zoom * viewH));
          float dxy = -(float)PixelLight.DEPTH_PER_XY, dz = -0.8164966F * (float)PixelLight.DEPTH_PER_XY;
          GL20.glUseProgram(outlineProgram);
          GL20.glUniform4f(ou[0], sx, -sy, cx, cy);
@@ -1829,7 +2031,7 @@ public final class RealTrees {
          Kind kind = null; // whose buffers and pictures are bound
          boolean on = false; // the programs with the blood are the ones in use
          for (int[] d : this.draws) {
-            if (faded(d[0]) != faded) {
+            if (faded(d[0]) != faded || part != EVERY && (d[0] == SOLID) != (part == SOLIDS)) {
                continue;
             }
             if (d[0] != state) {
@@ -1878,7 +2080,7 @@ public final class RealTrees {
          if (blood) {
             LiquidPlantsGpu.look(false);
          }
-         if (!faded && this.falling > 0) {
+         if (!faded && part != SOLIDS && this.falling > 0) {
             LiquidPlantsGpu.drawDrips(this.falls, this.falling, new float[] {sx, -sy, cx, cy}, new float[] {this.d0, dxy, dz}, this.windX, this.windY, this.clock, 64F / this.zoom);
          }
          // back to the sprite renderer's state

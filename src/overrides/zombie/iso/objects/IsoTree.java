@@ -276,6 +276,7 @@ public class IsoTree extends IsoObject implements IHasHealth {
 
    @Override
    public void render(float x, float y, float z, ColorInfo col, boolean bDoAttached, boolean bWallLightingPass, Shader shader) {
+      if (pzopt.RealTrees.holding() && pzopt.RealTrees.has(this)) return; // pzopt: plantHold, the last walk's model is drawn again
       if (this.isHighlighted()) {
          if (this.square != null && !pzopt.RealTrees.add(this, x, y, z, col, false, 1.0F, 1.0F, this.getHighlightColor(IsoCamera.frameState.playerIndex))) { // pzopt: realTrees, the highlighted model
             chopTreeHighlighted = this;
@@ -403,6 +404,7 @@ public class IsoTree extends IsoObject implements IHasHealth {
          float alphaStep = player != null && player.getVehicle() != null
             ? 0.089999996F * GameTime.getInstance().getThirtyFPSMultiplier()
             : 0.044999998F * GameTime.getInstance().getThirtyFPSMultiplier();
+         if (pzopt.Config.PLANT_HOLD && pzopt.RealTrees.has(this)) alphaStep *= pzopt.RealTrees.catchUp(); // pzopt: plantHold, the frames since the trees were last gone through
          boolean bPlayerInside = IsoCamera.frameState.camCharacterSquare != null && !IsoCamera.frameState.camCharacterSquare.has(IsoFlagType.exterior);
          float minAlpha = DebugOptions.instance.terrain.renderTiles.forceFullAlpha.getValue() ? 1.0F : (bPlayerInside ? 0.05F : 0.05F);
          if (bUseStencil) {

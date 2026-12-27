@@ -87,13 +87,15 @@ public final class VehicleSmooth {
    private static final float[] ff = new float[8192];
    private static int stamp; // bumped once per frame that stepped
    private static float alpha;
+   private static long alphaAtNs; // extraFrames: the step that left this remainder, on SimCap's drawing clock
    private static final ArrayList<Shown> shown = new ArrayList<>();
    private static final ArrayList<Shown> pool = new ArrayList<>();
    private static final zombie.core.physics.Transform tmp = new zombie.core.physics.Transform();
    private static final Quaternionf qa = new Quaternionf(), qb = new Quaternionf();
    private static final Vector3f seat = new Vector3f();
    private static float camOffX, camOffY, camTOffX, camTOffY;
-   private static boolean camSaved;
+   private static boolean camSaved, camPan; // extraFrames: the pan and the rounding's share too
+   private static float camPanX, camPanY, camDefX, camDefY;
    private static MethodHandle updateTransform, getTOffX, setTOffX, getTOffY, setTOffY;
    private static boolean broken;
 
@@ -115,6 +117,7 @@ public final class VehicleSmooth {
          read(curr);
       }
       alpha = Math.max(0f, Math.min(1f, localTime / step));
+      alphaAtNs = SimCap.simAtNs();
       DriveJitter.alpha = alpha;
    }
 
@@ -218,6 +221,12 @@ public final class VehicleSmooth {
          return;
       }
       float t = MODE == EXTRAP ? 1f + alpha : alpha;
+      boolean extra = SimCap.extra();
+      if (extra && MODE != OFF) {
+         // extraFrames: time went on since the step that carried `alpha`. The states known reach 10 ms past the one shown, less
+         // the remainder, so most of the way is still between two known steps and the rest at most 4 ms past the last one
+         t = Math.max(0f, Math.min(MODE == EXTRAP ? 2.5f : 1.5f, t + (float)(SimCap.sinceNs(alphaAtNs) / 1e9) * STEP_HZ));
+      }
       WorldSimulation ws = WorldSimulation.instance;
       boolean moved = false;
       try {
@@ -287,8 +296,8 @@ public final class VehicleSmooth {
             }
             moved = true;
          }
-         RagdollTension.draw(MODE == OFF ? 1F : t);
-         if (moved || CAMERA_LATE) {
+         RagdollTension.draw(MODE == OFF ? 1F : Math.min(t, 1F));
+         if (moved || CAMERA_LATE || extra) {
             recentre();
          }
       } catch (Throwable e) {
@@ -302,10 +311,21 @@ public final class VehicleSmooth {
    /** The camera follows the driver: centre it on the shown driver (PlayerCamera.center), keep the sim's values. */
    private static void recentre() throws Throwable {
       IsoPlayer p = IsoPlayer.players[0];
-      if (p == null || p.getVehicle() == null || IsoPlayer.numPlayers > 1) {
+      if (p == null || p.getVehicle() == null && !SimCap.extra() || IsoPlayer.numPlayers > 1) {
          return;
       }
       PlayerCamera cam = IsoCamera.cameras[0];
+      if (SimCap.extra()) {
+         if (!SimInterp.cameraFollows()) {
+            return; // the last step's camera stands elsewhere than on the player: it is drawn where the step put it
+         }
+         camPanX = cam.rightClickX;
+         camPanY = cam.rightClickY;
+         camDefX = cam.deferedX;
+         camDefY = cam.deferedY;
+         camPan = true;
+         SimInterp.pan(cam);
+      }
       camOffX = cam.offX;
       camOffY = cam.offY;
       camTOffX = (float)getTOffX.invokeExact(cam);
@@ -368,6 +388,13 @@ public final class VehicleSmooth {
          PlayerCamera cam = IsoCamera.cameras[0];
          cam.offX = camOffX;
          cam.offY = camOffY;
+         if (camPan) {
+            camPan = false;
+            cam.rightClickX = camPanX;
+            cam.rightClickY = camPanY;
+            cam.deferedX = camDefX;
+            cam.deferedY = camDefY;
+         }
          try {
             setTOffX.invokeExact(cam, camTOffX);
             setTOffY.invokeExact(cam, camTOffY);

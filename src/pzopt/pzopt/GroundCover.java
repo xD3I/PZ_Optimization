@@ -1713,7 +1713,7 @@ public final class GroundCover {
    }
 
    /** One chunk level's cover drawn into the bound chunk texture (render thread). */
-   static final class Drawer extends TextureDraw.GenericDrawer {
+   static final class Drawer extends TextureDraw.GenericDrawer implements Sway.OneTarget {
       private static final ArrayList<Drawer> pool = new ArrayList<>();
       float[] data = new float[64 * FLOATS];
       int n;
@@ -1782,6 +1782,21 @@ public final class GroundCover {
          this.goX = goX;
          this.goY = goY;
          this.ts = Core.tileScale;
+      }
+
+      /** bakeSkipSame: all that this draws (the state map it reads as well is in GroundBake.bakeKey). */
+      void key(java.util.function.LongConsumer exact) {
+         exact.accept((long)this.n << 32 | this.runs << 8 | this.ts);
+         for (int i = 0; i < this.runs; i++) {
+            exact.accept(this.runTex[i]);
+            exact.accept((long)this.runFrom[i] << 32 | this.runTo[i]);
+         }
+         exact.accept((long)Math.round((this.cx - this.bx) * 64F) << 32 | Math.round((this.cy - this.by) * 64F) & 0xFFFFFFFFL);
+         exact.accept((long)Float.floatToIntBits(this.goX) << 32 | Float.floatToIntBits(this.goY) & 0xFFFFFFFFL);
+         float[] d = this.data;
+         for (int i = 0, m = this.n * FLOATS; i < m; i += 2) {
+            exact.accept((long)Float.floatToIntBits(d[i]) << 32 | Float.floatToIntBits(d[i + 1]) & 0xFFFFFFFFL);
+         }
       }
 
       @Override
@@ -2097,6 +2112,7 @@ public final class GroundCover {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
             Texture.lastTextureID = -1;
             GLStateRenderThread.restore();
+            Sway.afterColorMask(); // (restore sets every draw buffer's mask)
             zombie.core.ShaderHelper.forgetCurrentlyBound();
             SpriteRenderer.ringBuffer.restoreVbos = true;
             SpriteRenderer.ringBuffer.restoreBoundTextures = true;

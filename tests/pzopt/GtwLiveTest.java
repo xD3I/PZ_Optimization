@@ -20,7 +20,7 @@ public class GtwLiveTest {
          Check.check(Config.isLive(k), k + " live");
          Check.check(GtwLive.owns(k) && !Enhancements.owns(k), k + " routed to GtwLive");
       }
-      Check.check(GtwLive.KEYS.size() == 30, "30 keys: " + GtwLive.KEYS.size());
+      Check.check(GtwLive.KEYS.size() == 31, "31 keys: " + GtwLive.KEYS.size());
       Check.check(!GtwLive.owns("catZombiesEnabled") && !Config.isLive("catZombiesEnabled") && !Config.isLive("catSmoothEnabled"),
             "the Performance category switches stay next-launch");
 
@@ -48,6 +48,16 @@ public class GtwLiveTest {
       System.clearProperty("pzopt.simRateHz");
       UserOptions.set("simRateHz", "");
       Check.check(Config.SIM_RATE_HZ == 0, "unpinned: default 0");
+
+      // extraFrames brings its own step rate and the motion between steps; a rate of the player's own stays
+      Check.check(!Config.EXTRA_FRAMES && !Config.SIM_INTERP, "extraFrames off by default");
+      UserOptions.set("extraFrames", "true");
+      Check.check(Config.EXTRA_FRAMES && Config.SIM_RATE_HZ == Config.EXTRA_FRAMES_HZ && Config.SIM_INTERP, "extraFrames: " + Config.SIM_RATE_HZ + " steps, motion between them");
+      UserOptions.set("simRateHz", "120");
+      Check.check(Config.SIM_RATE_HZ == 120 && Config.SIM_INTERP, "extraFrames with the player's own rate: " + Config.SIM_RATE_HZ);
+      UserOptions.set("simRateHz", "");
+      UserOptions.set("extraFrames", "");
+      Check.check(Config.SIM_RATE_HZ == 0 && !Config.SIM_INTERP, "extraFrames off again: stock steps");
 
       // a Performance category switch acts on the next launch, also for its live keys; their own changes stay live under it
       UserOptions.set("zombieOffscreenMin", "true");

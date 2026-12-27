@@ -87,7 +87,78 @@ public final class VisCone {
    }
 
    private static boolean usable() {
-      return !broken && !CoreGl.legacyMac() && zombie.characters.IsoPlayer.numPlayers == 1 && !(Darkness.memoryOn && Darkness.memoryEnabled());
+      return !broken && !CoreGl.legacyMac() && zombie.characters.IsoPlayer.numPlayers == 1 && (!memory() || MEMORY && !tilesBroken);
+   }
+
+   // visConeMemory: the remembered places (Darkness.memoryPass) from the coverage target, the compute pass's sums and its tiles
+   private static final boolean MEMORY = Config.VIS_CONE_MEMORY && Config.VIS_CONE_TILES;
+
+   private static boolean memory() {
+      return Darkness.memoryOn && Darkness.memoryEnabled();
+   }
+
+   /** Render thread, Darkness.memoryPass: 0 the vision texture holds the shadows, 1 the tiles do, 2 nothing can be read this frame (a resize): no darkening. */
+   static int memoryTiles() {
+      return !ownTarget ? 0 : tilesThisFrame && planeValid ? 1 : 2;
+   }
+
+   /** Render thread: the remembered look over the tiles that hold a covered texel; {@code program} from {@link #memoryProgram}, in use. */
+   static void memoryDraw(int[] u, float screenW, float screenH, float originX, float originY, float displayW, float displayH, int dw, int dh) {
+      GL20.glUniform2f(u[0], screenW, screenH);
+      GL20.glUniform2f(u[1], originX, originY);
+      GL20.glUniform2f(u[2], displayW, displayH);
+      GL20.glUniform2f(u[3], dw, dh);
+      GL20.glUniform4f(u[4], plane[0], plane[1], plane[2], 0.5F * (Math.abs(plane[0]) + Math.abs(plane[1])) + 1.0F / 65535.0F + 4.0e-6F);
+      GL20.glUniform4f(u[5], originX, originY, screenW, screenH);
+      GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 7, tileBuf);
+      GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, tileBuf);
+      GL30.glBindVertexArray(emptyVao);
+      GL11.glDisable(GL11.GL_CULL_FACE);
+      GL11.glEnable(GL32.GL_DEPTH_CLAMP);
+      GL40.glDrawArraysIndirect(GL11.GL_TRIANGLE_STRIP, 0L);
+      GL11.glDisable(GL32.GL_DEPTH_CLAMP);
+      GL30.glBindVertexArray(0);
+      GL15.glBindBuffer(GL40.GL_DRAW_INDIRECT_BUFFER, 0);
+      GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, 7, 0);
+   }
+
+   static void memoryDone() {
+      planeValid = tilesThisFrame = ownTarget = skipScreen = false;
+   }
+
+   /** The packed sums on texture unit {@code unit}. */
+   static void bindSums(int unit) {
+      GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, packedTex);
+   }
+
+   static int memoryProgram(String frag) {
+      initConservative();
+      return link(TILE_VERT, memoryFrag(frag, conservative));
+   }
+
+   /** {@code body}: from the soft share {@code pixel} to the colour (Darkness). */
+   static String memoryFrag(String body, boolean conservativeDepth) {
+      return String.join("\n",
+         "#version 430",
+         conservativeDepth ? "layout (depth_greater) out float gl_FragDepth;" : "",
+         "uniform vec2 screenSize;",
+         "uniform vec2 displayOrigin;",
+         "uniform vec2 displaySize;",
+         "uniform vec2 depthSize;",
+         "uniform usampler2D packedSums; // 4 x the 25-tap sum, bit 7 = covered",
+         "uniform vec4 plane;",
+         "out vec4 colour;",
+         body,
+         "void main() {",
+         "  ivec2 t = ivec2(floor((gl_FragCoord.xy - displayOrigin.xy) / displaySize * depthSize));",
+         "  if (texelFetch(packedSums, t, 0).r < 128u) discard; // (the vision depth is the clear there: behind everything)",
+         "  float a = share(gl_FragCoord.xy / screenSize);",
+         "  if (a <= 0.002) discard;",
+         "  gl_FragDepth = floor(clamp(dot(plane.xy, vec2(t) + 0.5) + plane.z, 0.0, 1.0) * 65535.0 + 0.5) / 65535.0;",
+         "  colour = vec4(look(), a);",
+         "}",
+         "");
    }
 
    // ------------------------------------------------------------------------------------------------ (1) shadow polygons
@@ -116,7 +187,7 @@ public final class VisCone {
     * coordinates, {@code d} the depth the stock shader would write there). False = draw the stock way.
     */
    public static boolean polygonsBegin(boolean frameFast, float[] cx, float[] cy, float[] d, int fboW, int fboH) {
-      if (!frameFast || !usable() || !VisBlur.ON) { // the screen pass needs the reduce pass's sums
+      if (!frameFast || !usable() || !VisBlur.ON || memory() && !tilesOk) { // the screen pass needs the reduce pass's sums, the remembered places the tiles
          return false;
       }
       try {
@@ -161,6 +232,11 @@ public final class VisCone {
          }
          GL11.glDepthFunc(GL11.GL_LESS);
          ownTarget = Config.VIS_CONE_TILES && tilesOk && bindOwnTarget(fboW, fboH);
+         if (!ownTarget && memory()) {
+            polygonsEnd();
+            planeValid = false;
+            return false;
+         }
          fastPolys++;
          return true;
       } catch (Throwable t) {
@@ -352,7 +428,8 @@ public final class VisCone {
    public static boolean reduceTiles(boolean frameFast, Texture blurTex, Texture blurDepthTex, float screenW, float screenH, float originX, float originY,
          float displayW, float displayH) {
       tilesThisFrame = false;
-      if (!frameFast || !planeValid || tilesBroken || !Config.VIS_CONE_TILES || !usable()) {
+      boolean wait = frameFast && !planeValid && memory() && usable(); // (visConeMemory: the first frame asks whether the tiles fit, the shadows were drawn the stock way)
+      if (!frameFast || !planeValid && !wait || tilesBroken || !Config.VIS_CONE_TILES || !usable()) {
          return false;
       }
       int w = blurTex.getWidth(), h = blurTex.getHeight();
@@ -362,6 +439,9 @@ public final class VisCone {
       boolean aligned = originX == 0 && originY == 0 && displayW == 2.0F * hw && displayH == 2.0F * hh && screenW == 2.0F * w && screenH == 2.0F * h
          && blurDepthTex.getWidthHW() == hw && blurDepthTex.getHeightHW() == hh;
       tilesOk = aligned; // the next frame's shadows may go to the own target
+      if (wait) {
+         return false;
+      }
       if (!aligned) {
          skipScreen = ownTarget; // the shadows went to the own target: no pass can read them this frame (a resize); no darkening for it
          if (!filterLogged) {
@@ -849,7 +929,7 @@ public final class VisCone {
       }
    }
 
-   private static int linkCompute(String comp) {
+   static int linkCompute(String comp) {
       int cs = compile(GL43.GL_COMPUTE_SHADER, comp);
       if (cs == 0) {
          return 0;

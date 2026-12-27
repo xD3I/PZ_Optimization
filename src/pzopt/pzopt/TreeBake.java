@@ -272,6 +272,23 @@ public final class TreeBake {
          return this.count == 0;
       }
 
+      /** BakeSame: the quads, their images and colours exactly, places and depths as floats; false when an image is not loaded. */
+      boolean key(java.util.function.LongConsumer exact, BakeSame.Floats near) {
+         exact.accept(this.count);
+         for (int n = 0; n < this.count; n++) {
+            Texture t = this.textures[n];
+            if (t == null || t.getTextureId() == null || !t.isReady()) {
+               return false;
+            }
+            exact.accept(System.identityHashCode(t));
+            exact.accept(t.getID());
+            for (int k = n * STRIDE; k < (n + 1) * STRIDE; k++) {
+               near.put(this.v[k]);
+            }
+         }
+         return true;
+      }
+
       @Override
       public void render() {
          if (this.count == 0) {

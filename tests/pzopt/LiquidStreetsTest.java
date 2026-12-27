@@ -13,6 +13,79 @@ public class LiquidStreetsTest {
       return new double[] {Math.cos(a) * m, Math.sin(a) * m};
    }
 
+   /** A slanting kerb: its square is no road, but its word says where the kerb runs and on which side the road goes on up to it (or its water ends in one-tile steps). */
+   private static void bends() {
+      for (int p = 0; p < LiquidStreets.PICTURES; p++) {
+         int kind = LiquidRivers.kind("street_curbs_01_blend_dirt_" + p), bend = kind >>> LiquidStreets.BEND;
+         Check.check(bend == p + 1 && bend == LiquidRivers.kind("street_curbs_01_blend_medium_grass_" + p) >>> LiquidStreets.BEND, "the picture of a slanting kerb, the same for every ground: " + p);
+         for (int s = 0; s < 4; s++) { // the road on one side of the square, wide enough to be one; then on two
+            for (int two = 0; two < 2; two++) {
+               int side = s;
+               boolean both = two == 1;
+               LiquidStreets.Tiles t = (x, y) -> {
+                  boolean w = x < 0, e = x > 0, n = y < 0, so = y > 0;
+                  boolean road = side == 0 ? w || both && n : side == 1 ? e || both && so : side == 2 ? n || both && e : so || both && w;
+                  return x == 0 && y == 0 ? tile(false, true) | bend << LiquidStreets.BEND : tile(road, !road);
+               };
+               int w = LiquidStreets.word(t, 0, 0), to = w >>> LiquidStreets.W_BEND;
+               Check.check((w & LiquidStreets.W_ROAD) == 0 && !LiquidStreets.gutter(w) && LiquidStreets.rough((x, y) -> w, 0.5F, 0.5F) == 1F, "still no road");
+               if (to == 0) {
+                  continue; // the road is behind this kerb: nothing to go on
+               }
+               boolean west = to == LiquidStreets.WEST, east = to == LiquidStreets.EAST, north = to == LiquidStreets.NORTH, south = to == LiquidStreets.SOUTH;
+               Check.check(!west || t.road(-1, 0) == 2, "a road to the west");
+               Check.check(!east || t.road(1, 0) == 2, "a road to the east");
+               Check.check(!north || t.road(0, -1) == 2, "a road to the north");
+               Check.check(!south || t.road(0, 1) == 2, "a road to the south");
+               Check.check(to <= LiquidStreets.BOTH, "one of the sides");
+               if (!both && to != LiquidStreets.BOTH) { // the kerb faces away from the road: nearer to it is less far behind the kerb
+                  float at = LiquidStreets.behind(w, 0.5F, 0.5F), nearer = LiquidStreets.behind(w, west ? 0.4F : east ? 0.6F : 0.5F, north ? 0.4F : south ? 0.6F : 0.5F);
+                  Check.check(nearer < at, "the road's side of kerb " + p);
+               }
+            }
+         }
+      }
+      // two pictures that belong together (a slant of one square in two): the kerb goes on from one square to the next
+      int[][] pairs = {{4, 5}, {7, 6}, {16, 17}, {23, 22}, {0, 1}, {3, 2}, {18, 19}, {21, 20}};
+      for (int[] q : pairs) {
+         float best = 9F;
+         for (int side = 0; side < 4; side++) { // where the kerb leaves the one square and enters the other
+            best = Math.min(best, Math.abs(cross(word(q[0]), side) - cross(word(q[1]), side ^ 1)));
+         }
+         Check.check(best < 0.12F, "kerbs " + q[0] + " and " + q[1] + " join: " + best);
+      }
+      // a kerb that faces north and slants, two squares along for one down, the road south of it: no gutter, as along any north kerb; one that faces west has it without a gap
+      LiquidStreets.Tiles north = (x, y) -> {
+         int edge = Math.floorDiv(x, 2) + 10, in = Math.floorMod(x, 2); // the square with the kerb in this column
+         return y == edge ? tile(false, true) | (in == 0 ? 16 : 17) + 1 << LiquidStreets.BEND : tile(y > edge, y < edge);
+      }, west = (x, y) -> north.at(y, x) == 0 ? 0 : x == Math.floorDiv(y, 2) + 10 ? tile(false, true) | (Math.floorMod(y, 2) == 0 ? 7 : 6) + 1 << LiquidStreets.BEND : tile(x > Math.floorDiv(y, 2) + 10, x < Math.floorDiv(y, 2) + 10);
+      for (int k = 0; k < 12; k++) {
+         int e = Math.floorDiv(k, 2) + 10;
+         Check.check((LiquidStreets.word(north, k, e + 1) & LiquidStreets.W_ROAD) != 0 && !LiquidStreets.gutter(LiquidStreets.word(north, k, e + 1)), "no gutter at a step of a slanting north kerb");
+         Check.check(LiquidStreets.word(north, k, e) >>> LiquidStreets.W_BEND == LiquidStreets.SOUTH, "its road lies to the south");
+         Check.check(LiquidStreets.gutter(LiquidStreets.word(west, e + 1, k)), "a gutter all along a slanting west kerb");
+         Check.check(LiquidStreets.word(west, e, k) >>> LiquidStreets.W_BEND == LiquidStreets.EAST, "its road lies to the east");
+      }
+      Check.check((LiquidRivers.kind("street_decoration_01_31") & (LiquidRivers.kind("street_curbs_01_blend_sand_8") | LiquidRivers.kind("blends_natural_01_24"))) == 0, "a south grate is no slanting kerb");
+      Check.check(LiquidRivers.kind("street_curbs_01_blend_sand_" + LiquidStreets.PICTURES) >>> LiquidStreets.BEND == 0, "no picture known");
+   }
+
+   private static int word(int picture) { // road all round but behind the kerb
+      LiquidStreets.Tiles t = (x, y) -> x == 0 && y == 0 ? tile(false, true) | picture + 1 << LiquidStreets.BEND : tile(true, false);
+      return LiquidStreets.word(t, 0, 0);
+   }
+
+   /** Where the kerb of a word crosses a side of its square (0 west, 1 east, 2 north, 3 south), 9 if it does not. */
+   private static float cross(int w, int side) {
+      for (float k = 0F; k < 1F; k += 0.01F) {
+         float x = side == 0 ? 0F : side == 1 ? 1F : k, y = side == 2 ? 0F : side == 3 ? 1F : k, l = 0.01F;
+         if (LiquidStreets.behind(w, x, y) < 0F != LiquidStreets.behind(w, side < 2 ? x : x + l, side < 2 ? y + l : y) < 0F) {
+            return k;
+         }
+      }
+      return side * 100F + 9F;
+   }
+
    public static void main(String[] args) {
       // a street to the south (x 0..7), one from west to east (y 40..47), both with kerbs; a country road without (x 100..105); a car park (x 200..229, y 0..29)
       LiquidStreets.Tiles t = (x, y) -> {
@@ -50,6 +123,7 @@ public class LiquidStreetsTest {
       Check.check(LiquidRivers.kind("blends_street_01_80") == LiquidStreets.ROAD && (LiquidRivers.kind("blends_street_01_48") & 0xFF) == LiquidStreets.KERB && LiquidRivers.kind("blends_street_01_5") == LiquidStreets.PATCH, "asphalt, pavement, patches");
       Check.check(LiquidRivers.kind("street_curbs_01_8") == LiquidStreets.KERB && (LiquidRivers.kind("street_curbs_01_blend_sand_8") & 0xFF) == 0 && LiquidRivers.kind("street_decoration_01_13") == 2 * G, "kerbs and drains");
       Check.check(LiquidRivers.kind(null) == 0 && LiquidRivers.kind("x") == 0 && LiquidRivers.kind("a_b") == 0, "any name");
+      bends();
       System.out.println("LiquidStreetsTest ok");
    }
 }
