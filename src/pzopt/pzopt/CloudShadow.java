@@ -802,11 +802,15 @@ public final class CloudShadow {
                   LAST_HANDLE.put(prog, new long[] {dummyHandle});
                }
             } else {
+               if (GlQuery.ON) {
+                  GlQuery.viewport(VP); // glViewportMemo
+               } else {
                GL11.glGetIntegerv(GL11.GL_VIEWPORT, VPI);
                VP[0] = VPI[0];
                VP[1] = VPI[1];
                VP[2] = VPI[2];
                VP[3] = VPI[3];
+               }
                f.view.mapping(VP, MAP);
                uniforms(f, l);
                if (bindless && hasTerm(l) && !LAST_HANDLE.containsKey(prog) && dummy()) {

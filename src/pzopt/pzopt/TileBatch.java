@@ -620,12 +620,11 @@ public final class TileBatch {
     * bakeRecordParallel, game thread: a recorded tile start is next. True when start() at this point of the frame's stream
     * would have merged it into the open start (or folded the state since its last draw): the caller drops the entry.
     */
-   static boolean spliceStart(GenericSpriteRenderState real, int program) {
+   static boolean spliceStart(GenericSpriteRenderState real, int program, int key) {
       if (track) {
-         return spliceStartTracked(real, program);
+         return spliceStartTracked(real, program, key);
       }
       Pending p = PENDING.get();
-      int key = Sway.startKey();
       int n = real.numSprites;
       boolean reuse = p.state == real && p.bound && p.program == program && p.swayKey == key && p.lastDraw >= 0 && p.lastDraw < n
          && real.sprite[p.lastDraw].type == TextureDraw.Type.glDraw && real.sprite[p.lastDraw].pzoptVD && onlyState(real, p.lastDraw + 1, n);
@@ -643,10 +642,10 @@ public final class TileBatch {
       return true;
    }
 
-   private static boolean spliceStartTracked(GenericSpriteRenderState real, int program) {
+   private static boolean spliceStartTracked(GenericSpriteRenderState real, int program, int key) {
       Pending p = splicePending;
       int n = real.numSprites;
-      if (p.state != real || !p.bound || p.program != program || p.lastDraw < 0 || p.lastDraw >= n || p.swayKey != Sway.startKey()) {
+      if (p.state != real || !p.bound || p.program != program || p.lastDraw < 0 || p.lastDraw >= n || p.swayKey != key) {
          return false;
       }
       trackTo(real, n);
@@ -723,7 +722,7 @@ public final class TileBatch {
    }
 
    /** bakeRecordParallel: the recorded tile start moved to slot n (it opened a start of its own). */
-   static void spliceStarted(GenericSpriteRenderState real, int program, int n) {
+   static void spliceStarted(GenericSpriteRenderState real, int program, int key, int n) {
       if (track) {
          trackTo(real, n);
          brk = n;
@@ -732,15 +731,15 @@ public final class TileBatch {
          spliceScanTo(real, n);
       }
       spliceScan = n + 1;
-      spliceStarted(real, program);
+      spliceStarted(real, program, key);
    }
 
    /** bakeRecordParallel: the recorded tile start was copied (it opened a start of its own). */
-   static void spliceStarted(GenericSpriteRenderState real, int program) {
+   static void spliceStarted(GenericSpriteRenderState real, int program, int key) {
       Pending p = track ? splicePending : PENDING.get();
       p.state = real;
       p.program = program;
-      p.swayKey = Sway.startKey();
+      p.swayKey = key;
       p.lastDraw = -1;
       starts++;
       p.bound = true;

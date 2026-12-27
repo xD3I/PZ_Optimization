@@ -278,7 +278,11 @@ public final class Scene {
          cfg.populationStartMultiplier.setValue(population);
          cfg.populationPeakMultiplier.setValue(population);
          zombie.popman.ZombiePopulationManager.instance.onConfigReloaded();
-         Log.info("harness: zombie population multipliers forced to " + population + " (start/peak too); zombies loaded now: " + zombiesLoaded());
+         float past = Float.parseFloat(HarnessFlags.get("population_x", "0").trim()); // population_x=N (with population=max): past the sandbox limit of 4, to find the largest crowd the game can load
+         if (past > 0f) {
+            zombie.popman.ZombiePopulationManager.pzoptPopulation(past);
+         }
+         Log.info("harness: zombie population multipliers forced to " + (past > 0f ? past : population) + " (start/peak too); zombies loaded now: " + zombiesLoaded());
       }
       if (carSpawn > 0) {
          zombie.SandboxOptions.instance.carSpawnRate.setValue(carSpawn); // read per chunk in IsoChunk.AddVehicles

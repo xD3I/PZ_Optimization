@@ -3861,6 +3861,14 @@ public class IsoAnimal extends IsoPlayer implements IAnimalVisual {
     */
    private void pzoptSpottedTicks(zombie.characters.animals.behavior.BaseAnimalBehavior b, int n) { // pzopt
       this.spottedChr = null; // pzopt
+      if (pzopt.Calm.view) { // pzopt: calmZombies, the frame's multiplier read once (the same steps)
+         float m = GameTime.getInstance().getMultiplier(); // pzopt
+         float left = b.lastAlerted; // pzopt
+         for (int i = 0; i < n && left > 0.0F; i++) left -= m; // pzopt
+         if (left < 0.0F) left = 0.0F; // pzopt
+         b.lastAlerted = left; // pzopt
+         return; // pzopt
+      } // pzopt
       for (int i = 0; i < n && b.lastAlerted > 0.0F; i++) { // pzopt: once it is 0 the rest of the calls change nothing
          b.lastAlerted = b.lastAlerted - GameTime.getInstance().getMultiplier(); // pzopt
          if (b.lastAlerted < 0.0F) { // pzopt

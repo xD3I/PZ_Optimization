@@ -277,7 +277,14 @@ public final class Sway {
    private static boolean floorOn;
 
    public static boolean floorBegin() {
-      if (!frameOn || floorOn) {
+      if (!frameOn) {
+         return false;
+      }
+      DrawRecorder r = DrawRecorder.current(); // a floor a frame worker records: its own flag (floorOn is the game thread's, which bakes floors and walls meanwhile)
+      if (r != null) {
+         return !r.swayFloor && (r.swayFloor = true);
+      }
+      if (floorOn) {
          return false;
       }
       floorOn = true;
@@ -285,7 +292,52 @@ public final class Sway {
    }
 
    public static void floorEnd() {
-      floorOn = false;
+      DrawRecorder r = DrawRecorder.current();
+      if (r != null) {
+         r.swayFloor = false;
+      } else {
+         floorOn = false;
+      }
+   }
+
+   /**
+    * A recorded start of a patched program is moving into the frame's list (tileRecordBatchSim's splice, game thread):
+    * its sway uniform as {@link #startShader} would have set it at this place of the stream. The recorder left the kind
+    * only: which uniform is needed depends on the starts before it.
+    */
+   static void splicedStart(TextureDraw texd, int program, boolean floor) {
+      ShaderUniformSetter a;
+      Integer l1 = OBJ_LOC.get(program); // (the recorder looked it up)
+      if (floor) {
+         CLEAN.remove(program);
+         a = ShaderUniformSetter.uniform4f(l1, 0F, 0F, 0F, 0F);
+         floorDraws++;
+      } else if (CLEAN.contains(program)) {
+         return;
+      } else {
+         CLEAN.add(program);
+         a = ShaderUniformSetter.uniform4f(l1, 0F, 0F, 0F, 2F);
+         rigidDraws++;
+      }
+      if (texd.drawer instanceof ShaderUniformSetter tail) {
+         while (tail.pzoptNext() != null) {
+            tail = tail.pzoptNext();
+         }
+         tail.setNext(a);
+      } else {
+         texd.drawer = a;
+      }
+   }
+
+   /** devDrawListCheck: which programs say "rigid", kept across a stock pass that is rolled back. */
+   static Object cleanSnapshot() {
+      return new java.util.ArrayList<>(CLEAN);
+   }
+
+   @SuppressWarnings("unchecked")
+   static void cleanRestore(Object o) {
+      CLEAN.clear();
+      CLEAN.addAll((java.util.List<Integer>)o);
    }
 
    public static void end() {
@@ -363,7 +415,20 @@ public final class Sway {
       if (!frameOn) {
          return uniforms;
       }
-      if (DrawRecorder.onRecordingThread()) {
+      DrawRecorder rec = DrawRecorder.current();
+      if (rec != null && rec.batchSim) {
+         // spliced start by start: the recorder says what the draw is (TextureDraw.d, unused by a start), the splice gives
+         // the uniform in stream order (splicedStart). Until 2026-12-27 a recorded floor got the rigid uniform of below
+         Shader shader = Shader.ShaderMap.get(program);
+         boolean patched = shader != null && isPatchedShader(shader) && objLoc(shader, OBJ_LOC, "pzSwObj") >= 0 && objLoc(shader, OBJ2_LOC, "pzSwObj2") >= 0;
+         boolean floor = rec.swayFloor && Config.SWAY_FLOOR_EXACT;
+         texd.d = !patched ? 0 : floor ? 2 : 1;
+         if (patched && floor && GrassReal.CARPET_SWAY) {
+            texd.c = TAG;
+         }
+         return uniforms;
+      }
+      if (rec != null) {
          // tileRecordVisuals: a per-frame tile recorded on a frame worker. Nothing bakes there, so the object's start is the
          // rigid one; written every time (the "already rigid" shortcut tracks the program's state in stream order, which
          // the parallel recording does not have) and without the game thread's lookup cache

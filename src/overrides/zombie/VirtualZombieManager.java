@@ -185,6 +185,16 @@ public final class VirtualZombieManager {
       }
 
       if (!GameClient.client && !GameServer.server) {
+         java.util.ArrayList<IsoZombie> pzoptFull = pzopt.Calm.sweepAll() ? null : pzopt.Calm.zombies(); // pzopt: calmZombies, the full zombies; everybody every 64th frame
+         if (pzoptFull != null) { // pzopt
+            for (int f = 0; f < pzoptFull.size(); f++) { // pzopt
+               IsoZombie z = pzoptFull.get(f); // pzopt
+               if (!z.keepItReal && z.getCurrentSquare() == null && IsoWorld.instance.currentCell.getZombieList().contains(z)) { // pzopt
+                  z.removeFromWorld(); // pzopt
+                  z.removeFromSquare(); // pzopt
+               } // pzopt
+            } // pzopt
+         } else // pzopt
          for (int f = 0; f < IsoWorld.instance.currentCell.getZombieList().size(); f++) {
             IsoZombie z = (IsoZombie)IsoWorld.instance.currentCell.getZombieList().get(f);
             if (!z.keepItReal && z.getCurrentSquare() == null) {

@@ -33,7 +33,7 @@ public final class LightingBatch {
    private LightingBatch() {
    }
 
-   public static final boolean ENABLED = Config.LIGHTING_READ_PARALLEL && Config.effectiveWorkers() > 1;
+   public static final boolean ENABLED = Config.LIGHTING_READ_PARALLEL && Config.frameWorkersOn();
 
    /** What a task defers to the game thread: the squares whose seen state needs the room / meta hooks. */
    public static final class Effects {

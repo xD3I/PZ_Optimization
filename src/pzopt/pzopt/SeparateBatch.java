@@ -152,7 +152,7 @@ public final class SeparateBatch {
 
    /** True while the scheduler should hand this frame's zombies over. */
    public static boolean enabled() {
-      return Config.SEPARATE_PARALLEL && Config.SEPARATE_FAST && !failed && Config.effectiveWorkers() > 1 && Overrides.enabled();
+      return Config.SEPARATE_PARALLEL && Config.SEPARATE_FAST && !failed && Config.frameWorkersOn() && Overrides.enabled();
    }
 
    /** Game thread, from startFrame: this object updates this frame and its separation can be precomputed. */

@@ -68,6 +68,7 @@ public final class GtAb {
    public static final long CORE_ISOLATE = 1L << 52; // coreIsolate (f8-resid 2026-10-15: the reserved cores against none, CorePlacement polls the phase; named in parse())
    public static final long VISION_BATCH = 1L << 50; // lightingVisionParallel (chunk pass f8-chunk 2026-10-13; bits 50-55, named in parse())
 
+   static final long TILE_X3D = 1L << 47; // tileRecordMirrors + tileRecordDecals (x3d-draw, 2026-12-26), on the shared bit; named in parse()
    static final long REAL_HAIR = 1L << 47; // realHair (2026-12-22), on the shared bit; named in parse()
    static final long REAL_HAIR_PHYSICS = 1L << 46; // realHairPhysics (2026-12-23), on the shared bit; named in parse()
    private static final String[] NAMES = {"renderPrepParallel", "pplPackParallel", "schedulerClassifyParallel", "animalLosFast",
@@ -112,8 +113,10 @@ public final class GtAb {
          m |= LodAb.bit(k); // mc-lod (2026-12-05): its keys on bit 47
          m |= EntityAb.bit(k); // mc-entity (2026-12-05): its keys on bit 47
          m |= AllocAb.bit(k); // mc-alloc (2026-12-05): its keys on bit 47
+         m |= AnimAb.bit(k); // x3d anim package (2026-12-26): its keys on bit 47
          m |= Ds.bit(k); // data-structure pass (2026-12-17): its keys on bit 47
          if (k.equals("floorDecalsDry")) m |= 1L << 47; // vid-bake (2026-12-11): pzopt.FloorDecals reads the phase itself
+         if (k.equals("tileRecordMirrors") || k.equals("tileRecordDecals")) m |= TILE_X3D; // 2026-12-26: both keys share the phase
          if (k.equals("realHair")) m |= REAL_HAIR; // 2026-12-22: the hair cards against the game's hair (pzopt.RealHair.slot)
          if (k.equals("realHairPhysics")) m |= REAL_HAIR_PHYSICS; // 2026-12-23: the swinging locks against the hair as combed (pzopt.RealHair.slot)
          m |= LoopAb.bit(k); // loop pass (2026-12-17): loop:<id> on bit 47

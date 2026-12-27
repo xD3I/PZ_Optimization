@@ -334,7 +334,11 @@ public final class FBORenderCell {
       } // pzopt: loops=B9
       boolean chat = zombie.chat.ChatElement.pzoptAnyChat(); // pzopt: loops=B9
       int playerIndex = IsoCamera.frameState.playerIndex; // pzopt: loops=B9
-      for (IsoMovingObject obj : this.cell.getObjectList()) { // pzopt: loops=B9
+      pzopt.Calm.sync(); // pzopt: calmZombies
+      IsoMovingObject[] pzoptAct = pzopt.Calm.view ? pzopt.Calm.act : null; // pzopt: calmZombies, the objects that are not calm
+      java.util.Iterator<IsoMovingObject> pzoptIt = pzoptAct == null ? this.cell.getObjectList().iterator() : null; // pzopt
+      for (int pzoptI = 0; pzoptAct != null ? pzoptI < pzopt.Calm.actN : pzoptIt.hasNext(); pzoptI++) { // pzopt: loops=B9
+         IsoMovingObject obj = pzoptAct != null ? pzoptAct[pzoptI] : pzoptIt.next(); // pzopt: loops=B9
          Class<?> type = obj.getClass(); // pzopt: loops=B9
          if (type == zombie.characters.IsoZombie.class) { // pzopt: loops=B9
             if ((obj.sx != 0.0F || obj.def == null) && !obj.isOutlineHighlight(playerIndex) // pzopt: loops=B9
@@ -5760,6 +5764,12 @@ public final class FBORenderCell {
                int col1 = square.getVertLight(1, playerIndex);
                int col2 = square.getVertLight(2, playerIndex);
                int col3 = square.getVertLight(3, playerIndex);
+               if (pzopt.Config.TILE_RECORD_DECALS && pzopt.DrawRecorder.recording) { // pzopt: tileRecordDecals, the copy a recorded floor decal is drawn with
+                  col0 = pzopt.TileRecord.vertLight(square, 0, col0); // pzopt
+                  col1 = pzopt.TileRecord.vertLight(square, 1, col1); // pzopt
+                  col2 = pzopt.TileRecord.vertLight(square, 2, col2); // pzopt
+                  col3 = pzopt.TileRecord.vertLight(square, 3, col3); // pzopt
+               } // pzopt
                if (this.isBlackedOutBuildingSquare(square)) {
                   float fade = instance.getBlackedOutRoomFadeRatio(square);
                   col0 = Color.lerpABGR(col0, -16777216, fade);
@@ -7465,6 +7475,7 @@ public final class FBORenderCell {
          if (pzoptX) pzopt.ExtractCheck.objEnd(); // pzopt
          if (pzoptMirror) pzopt.Mirrors.endCapture(); // pzopt
          if (pzoptDepth) IndieGL.glDepthMask(false); // pzopt
+         if (pzopt.DrawRecorder.recording) pzopt.TileRecord.endObject(); // pzopt: tileRecordMirrors / tileRecordDecals
       } // pzopt
    } // pzopt
 
@@ -10278,6 +10289,7 @@ public final class FBORenderCell {
 
    private ColorInfo sanitizeLightInfo(int playerIndex, IsoGridSquare square) {
       ColorInfo lightInfo = square.getLightInfo(playerIndex);
+      if (pzopt.Config.TILE_RECORD_DECALS && pzopt.DrawRecorder.recording) lightInfo = pzopt.TileRecord.light(square, lightInfo); // pzopt: tileRecordDecals, the copy a recorded decal is drawn with
       if (lightInfo == null) {
          lightInfo = this.defColorInfo;
       }

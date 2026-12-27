@@ -98,6 +98,36 @@ public final class AnimalLosSnapshot {
          obj = new IsoMovingObject[cap];
       }
 
+      if (Calm.view) { // calmZombies: the full objects, then the calm zombies' rows, without touching those zombies
+         Calm.sync();
+         int k = 0;
+         IsoMovingObject[] act = Calm.act;
+         for (int i = 0, end = Calm.actN; i < end; i++) {
+            IsoMovingObject o = act[i];
+            if (o instanceof IsoZombie zombie) {
+               if (!zombie.isReanimatedForGrappleOnly() && zombie.getCurrentSquare() != null) {
+                  kind[k] = ZOMBIE;
+                  x[k] = zombie.getX();
+                  y[k] = zombie.getY();
+                  z[k] = zombie.getZ();
+                  obj[k++] = zombie;
+               }
+            } else if (o instanceof IsoPlayer) {
+               kind[k] = o instanceof IsoAnimal ? ANIMAL : PLAYER;
+               obj[k++] = o;
+            }
+         }
+         int rows = Calm.rows();
+         Calm.places(x, y, z, obj, k);
+         java.util.Arrays.fill(kind, k, k + rows, ZOMBIE);
+         k += rows;
+         for (int i = k; i < n; i++) {
+            obj[i] = null;
+         }
+         n = k;
+         return;
+      }
+
       if (ObjectKinds.of(set)) { // loops=L3: the set's order and the kinds as arrays
          int k = 0;
          IsoMovingObject[] all = ObjectKinds.all;

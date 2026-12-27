@@ -13,7 +13,7 @@ import zombie.iso.IsoMovingObject;
  * Louisville horde: ~2,600 entries, 5 % of the game thread). {@link pzopt.AnimalLosWalk} keeps the set's iteration order
  * in an array and reuses it while the set is unchanged. This subclass is the set the cell gets instead, swapped in while it
  * is still empty (the cell's constructor, from {@code IsoChunkMap}'s), so its table grows exactly like the stock set's and
- * iterates in the same order. Only {@link #add} is overridden: {@code version} counts successful adds; any removal
+ * iterates in the same order. Only {@link #add} (and {@link #remove}, for calmZombies' change list) is overridden: {@code version} counts successful adds; any removal
  * (remove, clear, an iterator's remove, removeIf / removeAll / retainAll, which all go through them) lowers the size, so
  * {@code (version, size)} differs after every structural change and is the same only when the set is unchanged.
  * With {@code dsObjectList} the cell gets {@link CellObjectSetOrdered}, which also overrides the walks; that class is loaded only then.
@@ -27,8 +27,16 @@ public class CellObjectSet extends HashSet<IsoMovingObject> {
       boolean added = super.add(e);
       if (added) {
          version++;
+         if (Calm.ON) Calm.changed(e, true); // calmZombies
       }
       return added;
+   }
+
+   @Override
+   public boolean remove(Object o) {
+      boolean removed = super.remove(o);
+      if (removed && Calm.ON) Calm.changed((IsoMovingObject)o, false); // calmZombies
+      return removed;
    }
 
    private static Field field;

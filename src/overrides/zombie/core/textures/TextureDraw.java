@@ -495,6 +495,7 @@ public final class TextureDraw {
 
    public void pzoptBr64_run() { // pzopt: B64, the constant chains as int switches
       if (pzopt.UniformCache.ON && this.type != TextureDraw.Type.StartShader) pzopt.UniformCache.reset(); // pzopt: uniformCache, any other command may touch uniforms
+      if (pzopt.GlQuery.ON) pzopt.GlQuery.op(this); // pzopt: glViewportMemo
       if (pzopt.MovingProf.active) pzopt.MovingProf.op(this); // pzopt: devMovingProf, the moving pass per command category (dev rig)
       if (pzopt.AtlasBatch.pending != 0) pzopt.AtlasBatch.beforeOp(this); // pzopt: atlasBatch, a run of atlas quads ends here unless this is one of them or a StartShader(0)
       if (pzopt.HordeBatch.pending != 0) pzopt.HordeBatch.beforeOp(this); // pzopt: hordeBatch, a run of zombie draws ends here unless this is one of them
@@ -860,6 +861,7 @@ public final class TextureDraw {
 
    public void pzoptBr358_run() { // pzopt: B358, one map lookup for the program's shader (the map holds no null values)
       if (pzopt.UniformCache.ON && this.type != TextureDraw.Type.StartShader) pzopt.UniformCache.reset(); // pzopt: uniformCache, any other command may touch uniforms
+      if (pzopt.GlQuery.ON) pzopt.GlQuery.op(this); // pzopt: glViewportMemo
       if (pzopt.MovingProf.active) pzopt.MovingProf.op(this); // pzopt: devMovingProf, the moving pass per command category (dev rig)
       if (pzopt.AtlasBatch.pending != 0) pzopt.AtlasBatch.beforeOp(this); // pzopt: atlasBatch, a run of atlas quads ends here unless this is one of them or a StartShader(0)
       if (pzopt.HordeBatch.pending != 0) pzopt.HordeBatch.beforeOp(this); // pzopt: hordeBatch, a run of zombie draws ends here unless this is one of them
@@ -1235,6 +1237,7 @@ public final class TextureDraw {
 
    public void run() {
       if (pzopt.UniformCache.ON && this.type != TextureDraw.Type.StartShader) pzopt.UniformCache.reset(); // pzopt: uniformCache, any other command may touch uniforms
+      if (pzopt.GlQuery.ON) pzopt.GlQuery.op(this); // pzopt: glViewportMemo
       if (pzopt.MovingProf.active) pzopt.MovingProf.op(this); // pzopt: devMovingProf, the moving pass per command category (dev rig)
       if (pzopt.AtlasBatch.pending != 0) pzopt.AtlasBatch.beforeOp(this); // pzopt: atlasBatch, a run of atlas quads ends here unless this is one of them or a StartShader(0)
       if (pzopt.HordeBatch.pending != 0) pzopt.HordeBatch.beforeOp(this); // pzopt: hordeBatch, a run of zombie draws ends here unless this is one of them

@@ -29,7 +29,7 @@ public final class AnimBatch {
    private AnimBatch() {
    }
 
-   private static final boolean ENABLED = Config.ANIM_BONES_PARALLEL && Config.effectiveWorkers() > 1;
+   private static final boolean ENABLED = Config.ANIM_BONES_PARALLEL && Config.frameWorkersOn();
 
    private static boolean active; // game thread only: submissions accepted
    private static AnimationPlayer[] players = new AnimationPlayer[1024];

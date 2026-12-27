@@ -3368,6 +3368,7 @@ public abstract class IsoGameCharacter
    }
 
    public void setHealth(float health) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       if (health != 0.0F || !this.isInvulnerable()) {
          this.health = health;
       }
@@ -6084,6 +6085,7 @@ public abstract class IsoGameCharacter
    }
 
    public void changeState(State state) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       this.getStateMachine().changeState(state, null, false);
    }
 
@@ -6386,6 +6388,7 @@ public abstract class IsoGameCharacter
    }
 
    protected void pathToAux(float x, float y, float z) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       boolean bLineClear = true;
       if (PZMath.fastfloor(z) == PZMath.fastfloor(this.getZ()) && IsoUtils.DistanceManhatten(x, y, this.getX(), this.getY()) <= 30.0F) {
          int chunkX = PZMath.fastfloor(x) / 8;
@@ -8164,6 +8167,7 @@ public abstract class IsoGameCharacter
    }
 
    public void SetOnFire() {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       if (!this.onFire) {
          this.setOnFire(true);
          float scale = 1.0F;
@@ -13251,6 +13255,7 @@ public abstract class IsoGameCharacter
 
    public void setVariable(IAnimationVariableSlot var) {
       if (!GameServer.server || !(this instanceof IsoZombie)) {
+         if (this instanceof IsoZombie pzoptZ && pzoptZ.pzoptVarOps) { pzoptZ.pzoptVarOps = false; pzopt.VarOps.replaced(); } // pzopt: conditionDirect (x3d anim), a slot registered after the constructor: the slots decide from here on
          this.getGameVariablesInternal().setVariable(var);
       }
    }
@@ -13733,6 +13738,7 @@ public abstract class IsoGameCharacter
    }
 
    public void setHitReaction(String hitReaction) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       if (!StringUtils.equals(this.hitReaction, hitReaction)) {
          this.hitReaction = hitReaction;
       }
@@ -14151,6 +14157,7 @@ public abstract class IsoGameCharacter
    }
 
    public void setBumpType(String bumpType) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       if (StringUtils.equalsIgnoreCase(this.bumpType, bumpType)) {
          this.bumpType = bumpType;
       } else {
@@ -15554,6 +15561,7 @@ public abstract class IsoGameCharacter
    }
 
    public void setKnockedDown(boolean knockedDown) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       this.knockedDown = knockedDown;
    }
 

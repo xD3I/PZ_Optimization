@@ -44,6 +44,7 @@ public final class RingStats {
          buildNs += dt;
          runNs += nestedRunNs;
          frames++;
+         if (GlQuery.ON) GlQuery.frame(dt);
          Ds.ringFrame(dt); // dsRingOps alternating
          if (RingIndex.ALT) {
             long per = RingIndex.period;

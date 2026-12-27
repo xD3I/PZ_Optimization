@@ -536,6 +536,97 @@ public final class Mirrors {
       }
    }
 
+   // ---- tileRecordMirrors: a reflector drawn by a recording thread, its quads taken at the splice ----
+
+   static long recordChecks, recordWrong; // devDrawListCheck: the quads against the ones the stock re-run of the pass captured
+
+   /** Recording thread, before the object's draw: beginCapture's light question (the square's lazy refresh), which stock asks before the draw. */
+   static void beforeRecorded(IsoObject o) {
+      if (o instanceof IsoWindow w) {
+         IsoCurtain curtain = w.HasCurtains();
+         if (curtain != null && !curtain.IsOpen() && curtain.square == o.square) {
+            return;
+         }
+      }
+      o.square.isSeen(IsoCamera.frameState.playerIndex);
+   }
+
+   /** Game thread, the splice: entries [from, to) are what {@code o} drew, at its place in the stream. */
+   static void captureRecorded(IsoObject o, TextureDraw[] entries, int from, int to) {
+      if (Config.DEV_DRAW_LIST_CHECK > 0) {
+         note(o, "splice " + from + ".." + to + (from < to ? " " + entries[from].type : "") + " frame on " + frameOn + " captured already " + curKey.containsKey(o));
+      }
+      if (beginCapture(o)) {
+         for (int k = from; k < to; k++) {
+            TextureDraw e = entries[k];
+            if (e.type == TextureDraw.Type.glDraw) {
+               captured(e);
+            }
+         }
+         endCapture();
+      }
+   }
+
+   private static final ArrayList<Refl> stockRun = new ArrayList<>();
+   private static final java.util.Map<Object, String> path = java.util.Collections.synchronizedMap(new IdentityHashMap<>()); // devDrawListCheck: how the recorded pass drew each reflector this frame
+
+   /** devDrawListCheck: one step of a reflector's way through the recorded pass, for the log line of a capture that differs. */
+   static void note(Object o, String what) {
+      if (Config.DEV_DRAW_LIST_CHECK > 0 && o instanceof IsoObject i && (path.containsKey(o) || capturable(i))) {
+         path.merge(o, what, (a, b) -> a.length() > 400 ? a : a + " > " + b);
+      }
+   }
+
+   /** devDrawListCheck: the stock re-run of a level is over: what it captured (from index {@code from} on) is set aside, the recorded pass captures for the frame. */
+   static void stockRunDone(int from) {
+      stockRun.clear();
+      while (cur.size() > from) {
+         Refl r = cur.remove(cur.size() - 1);
+         curKey.remove(r.key);
+         stockRun.add(r);
+      }
+   }
+
+   static int captureCount() {
+      return cur.size();
+   }
+
+   /** devDrawListCheck, after the level's splice: the same objects captured, with the same values (recorded and deferred ones). */
+   static void stockRunCompare(int from) {
+      recordChecks += stockRun.size();
+      int missing = 0;
+      for (Refl a : stockRun) {
+         Refl r = curKey.get(a.key);
+         if (r == null) {
+            missing++;
+         }
+         if (!same(a, r)) {
+            wrong(a.key, a, r);
+         }
+      }
+      if (cur.size() - from != stockRun.size() - missing) {
+         wrong(null, null, null); // more captured than stock did
+      }
+      stockRun.clear();
+   }
+
+   private static void wrong(Object key, Refl stock, Refl r) {
+      if (recordWrong++ < 20) {
+         Log.info("mirrors: recorded capture differs: " + (key instanceof IsoObject o ? o.getClass().getSimpleName() + " " + (o.sprite == null ? "-" : o.sprite.name) : "(one stock has not)") + " stock " + text(stock) + " recorded " + text(r) + " way: " + path.get(key));
+      }
+   }
+
+   private static String text(Refl r) {
+      return r == null ? "none" : r.area + " a" + r.alpha + " l" + r.light + " seen " + r.seen + " uv " + r.u0 + "," + r.v0 + "," + r.u1 + "," + r.v1 + " st " + r.s0 + "," + r.t0 + "," + r.s1 + "," + r.t1 + " m " + r.m0x + ","
+            + r.m0y + "," + r.m1x + "," + r.m1y + " tex " + (r.tex == null ? "-" : r.tex.getName()) + " axis " + r.axis + " c " + r.c + " prop " + r.prop + (r.flip ? " flip" : "") + " z " + r.z + " mirror " + r.mirror + " room " + r.room + " pa " + r.propAlpha + " top " + r.topC;
+   }
+
+   private static boolean same(Refl a, Refl b) {
+      return b != null && a.axis == b.axis && a.c == b.c && a.z == b.z && a.area == b.area && a.alpha == b.alpha && a.u0 == b.u0 && a.v0 == b.v0 && a.u1 == b.u1 && a.v1 == b.v1 && a.s0 == b.s0 && a.t0 == b.t0
+            && a.s1 == b.s1 && a.t1 == b.t1 && a.m0x == b.m0x && a.m0y == b.m0y && a.m1x == b.m1x && a.m1y == b.m1y && a.mirror == b.mirror && a.tex == b.tex && a.room == b.room && a.light == b.light && a.seen == b.seen
+            && a.prop == b.prop && (a.prop == 0 || a.propAlpha == b.propAlpha && a.flip == b.flip && a.sx == b.sx && a.sy == b.sy && a.outside == b.outside) && Float.compare(a.topC, b.topC) == 0;
+   }
+
    private static float channelMax(int c) {
       return Math.max(Math.max(c & 0xFF, (c >>> 8) & 0xFF), (c >>> 16) & 0xFF) / 255F;
    }
@@ -710,6 +801,9 @@ public final class Mirrors {
       prev = cur;
       cur = t;
       IdentityHashMap<Object, Refl> tk = prevKey;
+      if (Config.DEV_DRAW_LIST_CHECK > 0) {
+         path.clear();
+      }
       prevKey = curKey;
       curKey = tk;
       curKey.clear();

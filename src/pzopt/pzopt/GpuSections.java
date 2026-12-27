@@ -126,6 +126,7 @@ public final class GpuSections {
       if (enabled()) {
          queue(name, false);
       }
+      if (DrawCensus.ON) DrawCensus.section(name, false);
       AmdSafe.section(name, false); // amdTrace: the section's name in the GL trace
    }
 
@@ -133,6 +134,7 @@ public final class GpuSections {
       if (enabled()) {
          queue(name, true);
       }
+      if (DrawCensus.ON) DrawCensus.section(name, true);
       AmdSafe.section(name, true);
    }
 

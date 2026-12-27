@@ -775,6 +775,7 @@ public final class SpriteRenderer {
          }
 
          waitTime = System.nanoTime() - startTime;
+         if (pzopt.DrawCensus.ON) pzopt.DrawCensus.frame(this.states.getPopulating()); // pzopt: devDrawCensus
          this.states.movePopulatingToReady();
          this.notifyRenderStateQueue();
       }

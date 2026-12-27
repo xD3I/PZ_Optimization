@@ -2750,6 +2750,8 @@ A door that opens mid-frame is seen on the next one. `pzopt.FrameTick` (bumped o
 asks for the multiplier several times per update, so the player array was walked tens of thousands of times a frame
 for an answer that cannot change inside a frame. Memoised on `FrameTick`.
 
+2026-12-27: the frame and the answer are one `long` (`pzoptAsleepMemo`). As two fields a frame worker could read this frame's number beside the last frame's answer (found by the race probe of the `simAhead` study).
+
 ### zombie.characters.IsoZombie (`stateParamMemo`)
 
 Every `State.Param` read (an AI state's per-character scratch) goes through `getStateMachineParams(state class)`:
@@ -6610,7 +6612,7 @@ change them.
 - `ChunkRenderShader.startRenderThread`: `devCompositeTiming` stamps (dev).
 - `LightingJNI` (pixelLight's visibility branch): `PixelLight.visRebake` gate (`pplVisRebakeFilter`, off: wrong, the bake
   also takes the squares' fog-of-war fade).
-- `FBORenderCell.renderTranslucent`: the mirrors' capture only off recording threads (`tileRecordVisuals`, off).
+- `FBORenderCell.renderTranslucent`: the mirrors' capture only off recording threads (`tileRecordVisuals`, off until 2026-12-27).
 - pzopt only: `CutawayMask` decodes on a worker at the main menu; `ModelShaders.warmup` (model shaders during the world
   load), `Sway.warmTwin`, `GodRays.Gl.warm`, `BloodWet.Gpu.warm` (`shaderWarmup`); `Sway.patchShader` without its test
   compile / link; `ChunkAo.packFar` (the far field interleaved on the game thread, one bulk upload);
@@ -11894,3 +11896,77 @@ Measured (2026-12-26, drive-120-south, two runs a side, uncapped; lighting threa
 differ; 45,375 squares only the library flagged as changed held the same values as before. Not the same as the library: a dead player, or one standing where no square is, keeps the last sight values
 (the library hands out older ones; the two agree again from the next update with a square under the player); coloured light through sides is not reproducible in the library itself. Changed flags: the Java engine
 also flags a square whose list of lamps or torches is another than the one handed out last (characters are lit from it); the library repeats its flags instead.
+
+## Zombie decisions with less memory, frame workers on few cores (x3d anim, 2026-12-26): `conditionDirect`, `frameWorkersFewCores`, both on by default since 2026-12-27
+
+`conditionDirect` (`pzopt.VarOps`; `CharacterVariableCondition`, `ActionContext`, `IsoZombie`, `IsoGameCharacter` overrides). A condition's operand that names one of 24 audited pure callbacks calls the zombie's
+getter through a switch instead of context -> container -> state -> slot array -> slot -> lambda. Only inside `ActionContext.pzoptEvaluateInner`, for a container without state variables, and while
+`IsoZombie.pzoptVarOps` is set: `IsoGameCharacter.setVariable(slot)` clears it when a slot is registered after the constructor. `devConditionDirectCheck` reads both (`condition_direct=`).
+
+`frameWorkersFewCores` (`Config.frameWorkersOn`). `ActionEval`, `AnimBatch`, `AnimParallel`, `CharDraw`, `LightingBatch`, `PlayerLosBatch`, `SchedulerClassify`, `SeparateBatch` and `UpdateBatch` asked `effectiveWorkers() > 1`, the
+width of the chunk pool, which is 1 with four or fewer logical CPUs and in the low-end presets: every zombie batch was off there while `FrameBatch`'s own threads waited. With the key they ask for more than one frame worker.
+
+Measured and left out: the bones as float arrays (`flatBones`, bit-exact over 100 million bones). A character's bone math fell from 11.7 to 8.2 us, all of it on the workers, with no measurable frame time; not worth ~400
+lines in `AnimationPlayer`.
+
+## Bench character with 10x health (2026-12-27, no key; does nothing on an ordinary save)
+
+`BodyDamage.AddDamage` (twice), `BodyDamage.ReduceGeneralHealth` and `CombatManager.applyDamage` lower a body part through `pzopt.ToughHealth.reduce`. A part at 100 or less takes the game's own `ReduceHealth`; a part above
+100, which only the save made by `harness/tough-save.py` has, keeps its surplus instead of being cut to 100 by the first hit. Damage applied straight to a part (car hits, falls) still goes through the game's cap.
+
+## Recorded translucent pass with the Enhancements on: mirrors' quads, floor decals; the viewport kept (2026-12-26, worktree `x3d-draw`)
+
+`tileRecordParallel` only acts with mirrors, pixelLight or foliage sway on when `tileRecordVisuals=true` (2026-10-09, on by default since 2026-12-27, maintainer). `tileRecordMirrors`, `tileRecordDecals` and `glViewportMemo` are off by default.
+
+- `tileRecordMirrors` (`FBORenderCell.renderTranslucent(IsoObject)`, one line at its end; `pzopt.Mirrors.captureRecorded`, `DrawRecorder.EV_CAPTURE`): a window, mirror or reflective prop went back to the
+  game thread because the mirrors take its quad while it draws. A recording thread draws it now, and at its place in the splice the mirrors are given the recorded quads in the order they were made. `beginCapture` asks
+  `isSeen` (the square's lazy light refresh) before the draw: the recording thread asks it at the same place (`Mirrors.beforeRecorded`).
+- `tileRecordDecals` (`FBORenderCell.sanitizeLightInfo`, `FBORenderCell.pzoptRenderFloor`; `DrawRecorder.EV_GUESS`): a floor decal reads its square's light without refreshing it, so one on a square not read in this
+  lighting pass went back to the game thread (2026-12-04, the black decal). It is recorded with a private copy of the light now (the four corner lights for a decal drawn as a floor). The splice compares the copy with the light
+  the square has at that place of the stream: the same = the entries are used, another = they are dropped and the game thread draws the decal as before. Only plain `IsoObject` decals at full alpha on squares that are not cut
+  away. A later object of the same square is still left to the game thread (it would refresh the light before the comparison).
+- Foliage sway fix inside `tileRecordVisuals` (`Sway.floorBegin` / `floorEnd` / `startShader` / `splicedStart`, `DrawRecorder.swayFloor`, `TileBatch.spliceStart`; found by `devDrawListCheck` with the Enhancements on, 18,497
+  different entries in 562,465): a recorded floor object got the uniform of a rigid tile instead of the floor's (its exact depth), and a recording thread switched the game thread's "a floor is being drawn" flag while that baked
+  chunks. The recorder now leaves only the kind of each start; the game thread gives the uniform at the splice, in stream order, as the stock path does.
+- `glViewportMemo` (`TextureDraw.run`, one line in each of its three forms; `pzopt.GlQuery`): with pixelLight on every chunk picture asked the driver for the viewport, and the reflections asked once a frame which framebuffer is
+  bound. The viewport is kept per command that may move it (with its arguments, the framebuffer and the screen size) and asked again every 120 frames; with the upscaler on it is asked after every such command.
+- Checks: `devDrawListCheck=N` compares the recorded pass with the stock pass of the same frame, now with the mirrors' captures too, as the whole set of a level (a capture the recorded pass lacks counts as wrong; the log line says which way the object took) (`mirror captures=... checked=... wrong=...` in the recorder's line, `decals kept=... redone=...`);
+  `devGlQueryCheck` asks the driver as well. `devDrawCensus=N` (dev, `pzopt.DrawCensus`; a line in `SpriteRenderer.pushFrameDown`) compares the draw lists of two consecutive frames entry by entry, per part of the frame.
+
+## Calm zombies (2026-12-26, `calmZombies`, off by default)
+
+`calmZombies` (behaviour change, single player with one player, `pzopt.Calm`): a zombie whose square the player could not see, with no target, alpha 0 and no 3D model, standing (ZombieIdleState) or wandering
+(WalkTowardState / PathFindState), farther than 12 squares from the player and with nothing going on (`IsoZombie.pzoptCalmBusy`), leaves the per-frame loops and becomes a row of a few packed arrays. It stays in the
+cell's list and set, on its square and in its group: a mod, the map or a bullet finds a valid zombie. A standing one is updated about once a second, a walking one every 16th frame (stock's slowest tier; stock itself
+updates a zombie that never had a 3D model at its distance's tier, at high frame rates nearly every frame, because only the cull pass marks one as culled). The time no update covers is added to its timers
+(`pzoptCalmOut`).
+- Loops that walk `Calm.act` (the objects that are not calm) instead of the cell's set: `SchedulerClassify`, `PlayerLosBatch`, `CharDraw`, `FBORenderCell.pzoptRenderLast`, `IsoWorld.sceneCullZombies`,
+  `IsoCell.updateZombieVocals` (the 20 nearest calm ones once a round), `VirtualZombieManager` (everybody every 64th frame); groups are swept every 8th frame. `CellObjectSet` logs adds and removes.
+- Wakes, looked at once a frame on the frame workers (riding on the player's line-of-sight batch): its update is due, the player within 10 squares, a vehicle faster than 4 km/h within 18, a sound within its reach times
+  the best hearing (`WorldSoundManager.addSound`), the lighting engine says the square could be seen (asked once a lighting pass, `LightingJNI.getCouldSee`; `getSquareLighting` must not be used: it takes the square's
+  changed flag and the floor stays drawn with the old light).
+- Wakes in the setters an outside event goes through (`Calm.touch`): `IsoZombie` spotted, setTarget, addAggro, setVehicle4TestCollision, setFakeDead, setStaggerBack, setReanimatedForGrappleOnly, hitConsequences, Hit;
+  `IsoGameCharacter` pathToAux, changeState, setHealth, SetOnFire, setHitReaction, setBumpType, setKnockedDown; `IsoMovingObject` setThumpTarget; `ZombieVocalsManager.Slot.playSound`. A woken zombie is updated at the
+  full tier from the next frame on. Something that changes a zombie without any of these (a mod's `setX`) is noticed at its next update, a second later at most.
+- Everything is off, and every zombie a full one at once, with several players, in multiplayer, asleep, at a faster game speed, and with "see everyone".
+- The animals of the cell are a kept list while the key is on (`Calm.animals`: `IsoCell.ProcessObjects`, `IsoWorld.sceneCullAnimals`; the copy of the whole set per frame was 10 % of the game thread at 26,000 zombies),
+  the animals' line of sight takes the calm zombies' places from the rows (`AnimalLosSnapshot`, `AnimalLosSkip`), `IsoAnimal.pzoptSpottedTicks` reads the frame's multiplier once.
+- Measured on the desktop (uncapped, on / off; runs `x3d-row-*` of 2026-12-27). Louisville route with 2,600 zombies: game thread 3.0 / 4.2 ms, frame 3.2 / 4.5 ms (c3; pairs -0.82 +- 0.79 ms); with the
+  existing `zombieOffscreenMin` + `zombieUnseenMin` at 1/16 on both sides 3.06 / 3.71 (t1): half of the gain is the slower tier, half is leaving the loops. A minute standing there, nothing happening: 577 / 374-389 fps
+  (s2on, s1off, s2off). 23,000-30,000 zombies (`population_x=14`, `-Xmx9g`): frame 13.4-13.6 / 35.9-36.0 ms, game thread 12.4-12.6 / 34.7 (p3, twice). A parking lot crowd woken by a sound: 4.8 / 5.8 ms (l1on, l1off).
+- What changes in the crowd: wandering zombies cover about 10 % more ground a second (0.61 against 0.55 squares over all of them), a third fewer stand in the path-finding state, and they end their walks sooner;
+  a woken crowd reached the player in the same numbers (772 against 694 within 10 squares after 50 s).
+- Horde fight of the benchmark, `simRateHz=0` on both sides, three clean fights each: 36.7-39.6-40.0 s with the key, 36.7-37.5-44.2 s without, no hits, frame 4.5-4.6 / 4.6-5.1 ms (runs `x3d-row-hg-*`). With
+  `simRateHz=60 simInterp=true` (the desktop's own settings) on both sides, three clean fights each: 42.0-46.1-49.1 s with the key, 40.2-43.4-45.4 s without, no hits, 200-228 / 216-223 fps (runs `x3d-row-sf-*`; 13-20 calm
+  zombies of ~230: a fight has nearly nobody calm, so it only shows that nothing breaks).
+- With `simRateHz` (2026-12-27) the key counts simulation steps, not drawn frames: `Calm.frame` runs in the head of a step, where the scheduler's frame count, the multiplier and the average fps are the step's. A due
+  zombie more than `simSliceNear` squares from the player is held for a later part of the same step like any other. What reaches a row on a frame without a step (a setter's touch, a sound) is looked at in the next step.
+  `SimInterp` (no override) records only the objects that are not calm and drops the tracks of the others; a woken zombie is an object new in the last step: drawn where the simulation has it until it moves again, at alpha 0.
+- Measured with `simRateHz=60 simInterp=true zombieOffscreenMin=true zombieUnseenMin=true` on both sides at the 240 cap, Louisville, 2,600 zombies, ~1,900 of them rows. Five runs with the key alternated inside the run
+  (`x3d-row-sa1..5`, periods of 1 s and 300 ms): one whole step (all its parts and the interpolation of its frames) 3.0-3.4 / 4.0-4.4 ms in four of them, paired -0.70 +- 0.18, -1.01 +- 0.17, -0.99 +- 0.21, -1.00 +- 0.20 (sa4,
+  whose first 5 s ran at 60 fps, 4.2 / 5.8); of it the interpolation 0.12-0.14 / 0.42-0.51. The frame that starts a step -0.05 +- 0.09 to -0.32 +- 0.09 ms. Late frames (over 5 ms) -2.3 +- 0.9 points over the five runs.
+  Plain runs: late 3.60 / 3.17 / 2.70 % with the key (sp1on, sp4on, sp6on), 3.90 / 5.75 % without (sp3off, sp5off; sp2off, 11.2 %, had a 60 fps start as sa4 did and is left out), p99 7.7 / 8.0 / 7.5 against 8.4 / 8.6 ms.
+- Parking lot crowd woken by a sound with `simRateHz=60 simInterp=true` (sl1on, sl1off): 727 / 696 zombies within 10 squares and 769 / 728 with a target after 50 s, health 18 / 9 of 1000, uncapped 503 / 386 fps, a step 6.7 / 8.2 ms.
+- Measured and left out: the same three walks (scene cull, voices, group sweep) read by the frame workers into one byte a zombie (`zombieRows`): 44.7 million answers checked, 0 different, the loops 0.36 -> 0.26 ms, nothing
+  measurable on the whole game thread.
+- Dev: `devCalmCensus` (why each zombie is not calm, a `calm log:` line a second), harness flag `population_x=N` (with `population=max`: the native population multipliers past the sandbox limit of 4).

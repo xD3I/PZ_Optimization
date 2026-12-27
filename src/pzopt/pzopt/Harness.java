@@ -1036,6 +1036,9 @@ public final class Harness {
                      } catch (Exception e) {
                         Log.warn("harness: burst screenshot failed: " + e);
                      }
+                     if (Config.DEV_GT_ALTERNATE > 0) {
+                        Log.info("harness: burst shot " + burstTaken + " epoch_ms=" + System.currentTimeMillis() + " tile recording on=" + GtAb.on(GtAb.TILE_RECORD) + " its new keys on=" + GtAb.on(GtAb.TILE_X3D));
+                     }
                      burstTaken++;
                      if (burstTaken == shotBurst) {
                         Log.info("harness: " + shotBurst + " burst screenshots written (Screenshots/pzopt-burst-NN.png)");
@@ -1193,6 +1196,7 @@ public final class Harness {
           float zoom = core.getZoom(playerIndex);
           w.write("mode=" + HarnessFlags.get("mode") + "\nroute=" + HarnessFlags.get("route", DEFAULT_ROUTE) + "\nspeed=" + speed + "\nstart=" + (int)startX + "," + (int)startY
                 + "\nroute_status=" + (rejected ? "rejected" : routeStatus)
+                + "\nplayer_health=" + (IsoPlayer.players[0] == null ? "-" : Float.toString(IsoPlayer.players[0].getBodyDamage().getOverallBodyHealth())) // 100 on a stock character, 1000 at the start of a run on harness/tough-save.py's copy
                 + "\nroute_reason=" + (routeReason.isEmpty() ? HarnessFlags.get("reject_reason", "") : routeReason)
                  + "\nvehicle=" + (vehicle == null ? "none" : vehicle.getScriptName()) + "\nvehicle_spawned=" + vehicleSpawned
                 + "\nmovement_source=" + (driving ? "vehicle-controller" : "teleport-control")
@@ -1217,6 +1221,7 @@ public final class Harness {
                 + "\nragdoll_heap=" + RagdollHeap.stats()
                 + "\nzombie_batches=" + AnimBatch.describe() + " | " + ZombieLate.describe() + " | " + ActionEval.describe() + " | " + AnimParallel.describe() + " | " + LightingBatch.describe() + " | " + FrameBatch.describe() + " | " + UpdateBatch.describe() + " | " + LuaGate.describe() + " | " + PostupdateBatch.describe() + " | " + ReuseSpread.describe() + " | " + VehicleNear.describe() + " | " + SeparateMask.describe() + " | " + RagdollGate.describe() + " | " + BodyModelCache.describe() + " | " + UpdateBatch.describeStream() // pzopt: entityUpdateParallel, its batch, Lua-suppression and deferral counters; luaWorkerGate
                 + "\ngt_offload=" + GtOffload.describe()
+                + "\ncondition_direct=" + VarOps.report()
                 + "\nent_cull=" + EntCull.describe()
                 + "\npath_reach=" + PathReach.describe()
                 + "\nds_check=" + Ds.describe()

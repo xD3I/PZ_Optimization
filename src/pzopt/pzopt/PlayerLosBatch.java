@@ -85,7 +85,7 @@ public final class PlayerLosBatch {
    /** Game thread, updateLOS: this frame's pass may take the parallel path. */
    public static boolean enabled() {
       return Config.PLAYER_LOS_PARALLEL && !failed && Overrides.enabled() && ZombAb.on(ZombAb.LOS_PARALLEL) && !GameServer.server
-            && !GameClient.client && Config.effectiveWorkers() > 1 && !FrameBatch.hasPending()
+            && !GameClient.client && Config.frameWorkersOn() && !FrameBatch.hasPending()
             && !UpdateBatch.hasPendingBatch() && !FrameBatch.gameThreadInTask() && !(Thread.currentThread() instanceof FrameBatch.Worker);
    }
 
@@ -109,7 +109,11 @@ public final class PlayerLosBatch {
       locY = y;
       earlyAlpha = !seeEveryone;
       int k = 0;
-      if (ObjectKinds.of(set)) { // loops=L3: the set's order as an array
+      Calm.sync();
+      if (Calm.view) { // calmZombies: the objects that are not calm (a calm zombie's target alpha is 0 and stays it)
+         k = Calm.actN;
+         System.arraycopy(Calm.act, 0, objs, 0, k);
+      } else if (ObjectKinds.of(set)) { // loops=L3: the set's order as an array
          k = ObjectKinds.n;
          System.arraycopy(ObjectKinds.all, 0, objs, 0, k);
       } else {
@@ -120,7 +124,18 @@ public final class PlayerLosBatch {
       n = k;
       // the whole walk first, then every chunk at once: a stream (chunks published during the walk) kept eleven workers
       // spinning for unpublished chunks through the walk, +3-7 ms of CPU a frame on the power-limited flip
-      FrameBatch.runAsync((k + PER_TASK - 1) / PER_TASK, PlayerLosBatch::task, PlayerLosBatch::joined);
+      final int own = (k + PER_TASK - 1) / PER_TASK;
+      final int calm = Calm.begin(); // calmZombies: the rows' poll rides on this batch
+      if (calm > 0) {
+         FrameBatch.runAsync(own + calm, t -> {
+            if (t < own) task(t);
+            else Calm.poll(t - own);
+         }, e -> {
+            Calm.landed();
+            joined(e);
+         });
+      } else
+      FrameBatch.runAsync(own, PlayerLosBatch::task, PlayerLosBatch::joined);
       token = FrameBatch.pendingBatch();
       frames++;
       objects += k;

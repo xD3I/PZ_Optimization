@@ -759,7 +759,7 @@ public final class UpdateBatch {
 
    /** True while a bucket should hand its scheduled entities over instead of walking them itself. */
    public static boolean enabled() {
-      return Config.ENTITY_UPDATE_PARALLEL && !failed && Config.effectiveWorkers() > 1
+      return Config.ENTITY_UPDATE_PARALLEL && !failed && Config.frameWorkersOn()
             && !GameClient.client && !GameServer.server && Overrides.enabled() && GtAb.on(GtAb.ZOMBIE_UPDATE); // devGtAlternate: the within-run A/B
    }
 

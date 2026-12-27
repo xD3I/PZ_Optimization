@@ -94,6 +94,56 @@ public final class TileRecord {
       return deferReason(o) < 0;
    }
 
+   private static boolean mirrorsOn, decalsOn; // this frame's tileRecordMirrors / tileRecordDecals
+
+   /** tileRecordDecals: a plain, opaque, settled decal: only its square's light can change what it draws between the recording and the splice. */
+   private static boolean guessable(DrawRecorder r, IsoObject o) {
+      if (r == null || !decalsOn || !r.batchSim || o.getClass() != IsoObject.class || o.neverDoneAlpha) {
+         return false;
+      }
+      int p = zombie.iso.IsoCamera.frameState.playerIndex;
+      if (o.getAlpha(p) != 1.0F || o.getTargetAlpha(p) != 1.0F || o.square.getPlayerCutawayFlag(p, 0L) != 0) {
+         return false; // (a cut-away square: its alpha rule asks isCanSee, the square's light refresh)
+      }
+      zombie.core.properties.PropertyContainer props = o.sprite.getProperties();
+      if (props.has(IsoFlagType.transparentFloor) ? !floorsOn : o.sprite.solidfloor || guessSquare(o, p).getLightInfo(p) == null) {
+         return false;
+      }
+      r.wantGuess = true;
+      return true;
+   }
+
+   /** The square whose light FBORenderCell.renderMinusFloor_NotDoorOrWall draws {@code o} with. */
+   private static IsoGridSquare guessSquare(IsoObject o, int p) {
+      if (zombie.iso.fboRenderChunk.FBORenderCutaways.getInstance().isForceRenderSquare(p, o.square)) {
+         IsoGridSquare below = zombie.iso.IsoWorld.instance.currentCell.getGridSquare(o.square.x, o.square.y, o.square.z - 1);
+         if (below != null) {
+            return below;
+         }
+      }
+      return o.square;
+   }
+
+   /** FBORenderCell.sanitizeLightInfo on a recording thread: the copy the object being drawn is recorded with, else {@code live}. */
+   public static zombie.core.textures.ColorInfo light(IsoGridSquare sq, zombie.core.textures.ColorInfo live) {
+      DrawRecorder r = DrawRecorder.current();
+      return r != null && r.guess != null && !r.guess.floor && r.guess.sq == sq ? r.guess.light : live;
+   }
+
+   /** FBORenderCell.renderFloor on a recording thread: the same for a corner light. */
+   public static int vertLight(IsoGridSquare sq, int corner, int live) {
+      DrawRecorder r = DrawRecorder.current();
+      return r != null && r.guess != null && r.guess.floor && r.guess.sq == sq ? r.guess.vert[corner] : live;
+   }
+
+   /** FBORenderCell.renderTranslucent(IsoObject), after the object drew. */
+   public static void endObject() {
+      DrawRecorder r = DrawRecorder.current();
+      if (r != null) {
+         r.endObject();
+      }
+   }
+
    private static boolean modelsOn; // this frame's translucent units may draw 3D sprite models (tileRecordModels, GtAb)
 
    /**
@@ -245,8 +295,16 @@ public final class TileRecord {
       if (Config.DEV_TILE_RECORD_DEFER_ALL) {
          return 0;
       }
+      DrawRecorder rec = bake ? null : DrawRecorder.current();
+      if (rec != null) {
+         rec.wantCapture = false;
+         rec.wantGuess = false;
+      }
       if (Config.MIRRORS && Mirrors.capturable(o)) {
-         return 12; // mirrors capture a window / mirror / reflective prop's quad as it draws (game-thread state)
+         if (rec == null || !mirrorsOn || !rec.batchSim) {
+            return 12; // mirrors capture a window / mirror / reflective prop's quad as it draws (game-thread state)
+         }
+         rec.wantCapture = true; // tileRecordMirrors: recorded, its quads go to the mirrors at the splice
       }
       if (o.square != null && !o.square.pzoptWaterReady()) {
          return 15; // (gtw-record) the square's water geometry is not made yet (IsoGridSquare.getWater's lazy init, single-threaded): the game thread draws it
@@ -254,10 +312,10 @@ public final class TileRecord {
       if (!bake && RealTrees.recordable(o)) {
          return -1; // realBushes and the like: a model, none of its pictures are drawn; it asks for its square's light itself (wild flowers count as floor decals: they were all sent back by the next rule)
       }
-      if (!bake && o.sprite != null && FloorDecals.onFloor(o.sprite) && decalLightUnread(o)) {
+      if (!bake && o.sprite != null && FloorDecals.onFloor(o.sprite) && decalLightUnread(o) && !guessable(rec, o)) {
          return 14; // (gtw-record) a floor decal reads its square's light unrefreshed (getLightInfo): a square not read in this pass may be refreshed before it in stock order by a draw this recording does not see (another unit's, a deferred one's at the splice)
       }
-      if (lightTainted(o)) {
+      if (!(rec != null && rec.wantGuess) && lightTainted(o)) { // (tileRecordDecals: the splice compares the light itself)
          return 14; // tileRecordLightOrder: an object deferred before it in its unit may refresh its square's light at the splice (gtw-record: a bake unit's too)
       }
       if (!bake && floorsOn && o.sprite != null && o.sprite.getProperties().has(IsoFlagType.transparentFloor)) {
@@ -460,10 +518,24 @@ public final class TileRecord {
          return false;
       }
       int why = deferReason(o);
+      if (Config.DEV_DRAW_LIST_CHECK > 0) {
+         Mirrors.note(o, (why < 0 ? "recorded" : "deferred " + why) + " unit " + r.unitWx + "," + r.unitWy + "," + r.unitZ + (r.unitFloor ? " floor" : "") + " wantCapture " + r.wantCapture);
+      }
       if (why < 0) {
          r.drawn++;
          if (Config.DEV_DRAW_LIST_CHECK > 0 && LightTrace.on && !r.bakeUnit && o.sprite != null && FloorDecals.onFloor(o.sprite)) {
             watchDraw(o, r); // (gtw-record) devDrawListCheck: who refreshes the light of a square a recorded draw read unrefreshed
+         }
+         if (r.wantGuess) {
+            int p = zombie.iso.IsoCamera.frameState.playerIndex;
+            boolean floorDraw = o.sprite.getProperties().has(IsoFlagType.transparentFloor);
+            IsoGridSquare sq = floorDraw ? o.square : guessSquare(o, p);
+            r.beginGuess(o, sq, sq.getLightInfo(p), floorDraw);
+            taint(r, o.square); // a later object of the square would refresh its light on this thread, before the splice compares it: that one is deferred
+         }
+         if (r.wantCapture) { // (RealTrees.isBush says nothing here: an object the game made from a former bush keeps the bush's state, stock's plant test then says no and the mirrors ask; no plant's picture is a reflector)
+            Mirrors.beforeRecorded(o);
+            r.beginCapture(o);
          }
          return false;
       }
@@ -510,6 +582,9 @@ public final class TileRecord {
       taint(r, sq); // tileRecordLightOrder (if drawn at the splice, its stock code may refresh the square)
       if (TileBatch.noteOn) {
          deferWhy.put(o, "roofLayer");
+      }
+      if (Config.DEV_DRAW_LIST_CHECK > 0) {
+         Mirrors.note(o, "roof layer deferral");
       }
       r.defer(DEFER_OBJECT, o, new LayerIf(layer, r.windowFrameOutline));
       return true;
@@ -570,6 +645,8 @@ public final class TileRecord {
       GenericSpriteRenderState real = DrawRecorder.real();
       passes++;
       modelsOn = Config.TILE_RECORD_MODELS && GtAb.on(GtAb.TILE_MODELS);
+      mirrorsOn = Config.TILE_RECORD_MIRRORS && TileBatch.ON && GtAb.on(GtAb.TILE_X3D);
+      decalsOn = Config.TILE_RECORD_DECALS && TileBatch.ON && GtAb.on(GtAb.TILE_X3D);
       boolean check = Config.DEV_DRAW_LIST_CHECK > 0 && zombie.iso.IsoCamera.frameState.frameCount % Config.DEV_DRAW_LIST_CHECK == 0;
       Check snap = null;
       if (check) {
@@ -976,6 +1053,8 @@ public final class TileRecord {
       }
       boolean floors = Config.TILE_RECORD_FLOORS && floorChunks != null && GtAb.on(GtAb.TILE_FLOORS);
       modelsOn = Config.TILE_RECORD_MODELS && GtAb.on(GtAb.TILE_MODELS);
+      mirrorsOn = Config.TILE_RECORD_MIRRORS && TileBatch.ON && GtAb.on(GtAb.TILE_X3D);
+      decalsOn = Config.TILE_RECORD_DECALS && TileBatch.ON && GtAb.on(GtAb.TILE_X3D);
       long t0 = System.nanoTime();
       int levels = maxZ - minZ + 1;
       if (levels <= 0 || levels > 64) {
@@ -1509,6 +1588,9 @@ public final class TileRecord {
                o.sprite.getRoofProperties(); // the sprite's lazy roof init, here on the game thread (a window or wall never reaches it on its own path), so the next frame can record it
             }
             boolean outline = b == Boolean.TRUE;
+            if (Config.DEV_DRAW_LIST_CHECK > 0) {
+               Mirrors.note(o, "drawn at the splice" + (b instanceof LayerIf ? " if its layer holds" : ""));
+            }
             if (b instanceof LayerIf li) { // (gtw-record) deferRoofIf: stock's layer test, now
                if (o.getRenderInfo(zombie.iso.IsoCamera.frameState.playerIndex).layer != li.layer()) {
                   return;
@@ -1550,6 +1632,7 @@ public final class TileRecord {
          + " recorded us/pass=" + (passes == 0 ? 0 : (recordNanos + spliceNanos) / 1000L / passes) + " passes=" + passes + " units=" + units + " drawn=" + drawn + " defers=" + defers + " conds=" + conds + " kept=" + condsKept
          + " record ms=" + recordNanos / 1_000_000L + " splice ms=" + spliceNanos / 1_000_000L + " floor passes=" + floorPasses + " floor splice ms=" + floorSpliceNanos / 1_000_000L + " weather spliced=" + weatherSpliced + " dropped=" + weatherDropped + " weather ms=" + weatherNanos / 1_000_000L + " model kept: tex=" + modelWhy[0] + " hl=" + modelWhy[1] + " script=" + modelWhy[2] + " load=" + modelWhy[3] + " anim=" + modelWhy[4]
          + (checks > 0 ? " check passes=" + checks + " entries=" + checkEntries + " mismatches=" + checkMismatches + " stock ms=" + stockNanos / 1_000_000L + " tree flushes=" + DrawRecorder.flushes + " that moved the GL cache=" + DrawRecorder.flushStateChanges + " unconverged instance reads=" + unconverged + " lamp alpha writes while recording=" + lampAlphaWrites : "") + " units redone stock=" + FAIL.redone + " failed frames=" + FAIL.failedFrames + " water not ready=" + DrawRecorder.waterNotReady + " light watch refreshes=" + watchRefreshed + " roof layer defers=" + roofLayerDefers + " stale start drawers=" + TileBatch.staleDrawers + " (recorder entries " + TileBatch.staleRecorder + ")"
+         + " decals kept=" + DrawRecorder.guessKept + " redone=" + DrawRecorder.guessRedone + " mirror captures=" + DrawRecorder.captures + (checks > 0 ? " checked=" + Mirrors.recordChecks + " wrong=" + Mirrors.recordWrong : "")
          + " lightOrder defers=" + lightOrderDefers + (checks > 0 ? " check late-light differences=" + checkLate : "") + LightTrace.describeTotals();
       if (Config.INSTRUMENT) {
          s += " defer reasons:";
@@ -1583,6 +1666,7 @@ public final class TileRecord {
    static final class Check {
       int n0;
       int postRender0;
+      int mirrors0 = -1; // the reflectors captured before the stock re-run (-1: a check without one)
       int traceFrom, traceTo; // devDrawListTrace: this stock re-run's events
       int sFrom, sTo; // LightTrace: this stock re-run's object draws
       final ArrayList<Entry> stock = new ArrayList<>();
@@ -1631,6 +1715,9 @@ public final class TileRecord {
          float ncd = TextureDraw.nextChunkDepth;
          zombie.iso.fboRenderChunk.FBORenderTrees trees = cell.pzoptTreesSnapshot();
          int treeCount = cell.pzoptTreesCount();
+         Object tb = TileBatch.snapshot(); // the open tile start and the programs known to say "rigid" (Sway): the rolled-back pass moved both
+         Object clean = Sway.cleanSnapshot();
+         c.mirrors0 = Mirrors.captureCount();
          long t0 = System.nanoTime();
          c.traceFrom = LightTrace.mark();
          c.sFrom = LightTrace.sMark();
@@ -1670,6 +1757,9 @@ public final class TileRecord {
             c.glStates[i].pzoptRestore(c.glValues[i], c.glDirty[i]);
          }
          cell.pzoptTreesRestore(trees, treeCount);
+         TileBatch.restore(tb);
+         Sway.cleanRestore(clean);
+         Mirrors.stockRunDone(c.mirrors0);
          TextureDraw.nextZ = nz;
          TextureDraw.nextChunkDepth = ncd;
          for (int i = 0; i < c.objects.size(); i++) {
@@ -1760,6 +1850,9 @@ public final class TileRecord {
 
       void compare(GenericSpriteRenderState real) {
          checks++;
+         if (this.mirrors0 >= 0) {
+            Mirrors.stockRunCompare(this.mirrors0);
+         }
          int n = real.numSprites - this.n0;
          checkEntries += this.stock.size();
          int bad = 0, late = 0;

@@ -2593,7 +2593,7 @@ public final class PixelLight {
 
       /** window px -> (x - y, x + y - 6z) and depth -> x + y + 2z relative to the origin square: mapA = (kA, cA, kB, cB), mapC.xy = (kC, cC) */
       private void mapping(float[] out) {
-         GL11.glGetFloatv(GL11.GL_VIEWPORT, this.viewportF);
+         GlQuery.viewport(this.viewportF); // glViewportMemo; the driver's answer when off
          double vx = this.viewportF[0], vy = this.viewportF[1], vwF = this.viewportF[2], vhF = this.viewportF[3];
          double sxPerPx = this.screenW / vwF, syPerPx = this.screenH / vhF;
          double a32 = 32.0 * this.ts, a16 = 16.0 * this.ts;

@@ -78,7 +78,7 @@ public final class CharDraw {
    private CharDraw() {
    }
 
-   private static final boolean ENABLED = Config.CHAR_DRAW_PREP && Config.effectiveWorkers() > 1;
+   private static final boolean ENABLED = Config.CHAR_DRAW_PREP && Config.frameWorkersOn();
    /** Build threads: the key, clamped to cores - 2 (the game and render threads keep theirs); the walk uses one of them too. */
    static final int THREADS = Math.max(1, Math.min(Config.CHAR_DRAW_THREADS, Config.CPUS - 2));
    private static ExecutorService pool; // game thread creates it on first use
@@ -125,7 +125,9 @@ public final class CharDraw {
       final int camWalk = CamCull.ON ? CamCull.walkId() : 0;
       walking = true;
       walkPending.set(1);
-      pool().execute(() -> runWalk(objects, stockOnly, alphaForced, noDraw, cam, camWalk, playerIndex));
+      Calm.sync();
+      final Iterable<IsoMovingObject> list = Calm.view && !alphaForced ? Calm.snapshot() : objects; // calmZombies: a calm zombie draws nothing
+      pool().execute(() -> runWalk(list, stockOnly, alphaForced, noDraw, cam, camWalk, playerIndex));
    }
 
    /** The pass's own daemon threads ({@code pzopt-chardraw-N}): the game's slot-init executor has eight, and the batch must finish inside the bakes. */
@@ -148,7 +150,7 @@ public final class CharDraw {
    }
 
    /** Executor thread: the on-screen objects in the set's order, and the zombies whose model tests pass so far. */
-   private static void runWalk(Set<IsoMovingObject> objects, boolean stockOnly, boolean alphaForced, boolean noDraw, CamCull.Snapshot cam, int camWalk,
+   private static void runWalk(Iterable<IsoMovingObject> objects, boolean stockOnly, boolean alphaForced, boolean noDraw, CamCull.Snapshot cam, int camWalk,
       int playerIndex) {
       CorePlacement.frameCritical(); // f11-mac: workerQosMac alternation
       long t0 = System.nanoTime();
