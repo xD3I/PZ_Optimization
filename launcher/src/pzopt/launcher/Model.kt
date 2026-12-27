@@ -116,7 +116,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     fun refreshReleases() {
         if (linksDry || latestState == "checking") return
         latestState = "checking"
-        Thread({ checkRelease() }, "release-check").apply { isDaemon = true }.start()
+        Thread({ checkRelease(true) }, "release-check").apply { isDaemon = true }.start()
     }
 
     private fun readGame() {
@@ -555,9 +555,12 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     // --- GitHub ---------------------------------------------------------------------------------------------
 
     /** GitHub's release list, newest first. */
-    fun parseReleases(json: String): List<Release> {
-        @Suppress("UNCHECKED_CAST")
-        val list = (Json.parse(json) as? List<Map<String, Any?>>).orEmpty()
+    fun parseReleases(json: String): List<Release> = releasesOf(releaseMaps(json))
+
+    @Suppress("UNCHECKED_CAST")
+    private fun releaseMaps(json: String) = (Json.parse(json) as? List<Map<String, Any?>>).orEmpty()
+
+    private fun releasesOf(list: List<Map<String, Any?>>): List<Release> {
         return list.filter { it["draft"] != true }.mapNotNull { r ->
             val tag = r["tag_name"] as? String ?: return@mapNotNull null
             val text = (r["body"] as? String ?: "").replace("\r", "")
@@ -574,26 +577,71 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         }.sortedByDescending { it.published }
     }
 
-    private fun checkRelease() {
+    /**
+     * The releases GitHub named before. GitHub answers 60 requests an hour from one connection and the whole list is three of them:
+     * with this file a start asks for the newest page only, and the list is there without a connection too.
+     */
+    private val releaseFile = File((stateFile ?: File(ownFolder(os), "x")).absoluteFile.parentFile, "releases.json")
+
+    private fun keepReleases(list: Collection<Map<String, Any?>>, whole: Long) {
+        fun q(v: Any?) = "\"" + v.toString().map { c -> if (c == '"' || c == '\\' || c < ' ') "\\u%04x".format(c.code) else c.toString() }.joinToString("") + "\""
+        val text = list.joinToString(",\n", "{\"whole\":\"$whole\",\"releases\":[", "]}") { r ->
+            listOf("tag_name", "published_at", "body", "html_url").filter { r[it] != null }.joinToString(",", "{", "") { q(it) + ":" + q(r[it]) } +
+                ",\"assets\":[" + (r["assets"] as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.get("name") }.joinToString(",") { "{\"name\":${q(it)}}" } + "]}"
+        }
+        runCatching {
+            releaseFile.parentFile.mkdirs()
+            val part = File(releaseFile.path + ".part")
+            part.writeText(text)
+            java.nio.file.Files.move(part.toPath(), releaseFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    /** Reads page after page through [ask] (a page's status, text and minutes until GitHub answers again); [all]: also what is known already. */
+    internal fun readReleases(all: Boolean, ask: (Int) -> Triple<Int, String, Long?>) {
+        val seen = LinkedHashMap<String, Map<String, Any?>>()
+        val kept = runCatching { Json.parse(releaseFile.readText()) as Map<*, *> }.getOrNull()
+        @Suppress("UNCHECKED_CAST")
+        val known = (kept?.get("releases") as? List<Map<String, Any?>>).orEmpty().filter { it["tag_name"] is String }
+        val whole = (kept?.get("whole") as? String)?.toLongOrNull() ?: 0L
+        fun show(l: Collection<Map<String, Any?>>) { releases = releasesOf(l.toList()); wake() }
+        if (known.isNotEmpty()) show(known)
+        val now = System.currentTimeMillis()
+        val trust = !all && now - whole in 0..7 * 86_400_000L     // a release withdrawn from GitHub leaves the list within a week
+        fun merged() = (seen.values + known).distinctBy { it["tag_name"] }
+        var state = "ok"
         try {
-            val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6)).build()
-            val req = HttpRequest.newBuilder(URI("https://api.github.com/repos/xD3I/PZ_Optimization/releases?per_page=60"))
+            for (page in 1..20) {
+                val (status, body, minutes) = ask(page)
+                if (status != 200) {
+                    state = if (status == 403 || status == 429) "GitHub answers 60 requests an hour from one connection and they are used up" + (minutes?.let { ", again in $it min" } ?: "") else "GitHub answered with error $status"
+                    break
+                }
+                val list = releaseMaps(body)
+                for (r in list) (r["tag_name"] as? String)?.let { if (r["draft"] != true) seen[it] = r }
+                if (list.size < 100) { keepReleases(seen.values, now); show(seen.values); break }        // the whole list
+                if (trust && known.any { it["tag_name"] in seen }) { keepReleases(merged(), whole); show(merged()); break }
+                show(merged())     // the newest show at once
+            }
+        } catch (t: Exception) { state = "offline" }
+        if (releases.isEmpty() && state == "ok") state = "no release found"
+        latestState = state
+        if (state == "ok") log("GitHub: ${releases.size} releases, the latest ${latest!!.tag}", Tone.QUIET)
+        else log("release check: $state" + if (releases.isEmpty()) "" else "; the list may lack releases", Tone.BAD)
+        wake()
+    }
+
+    private fun checkRelease(all: Boolean = false) {
+        val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6)).build()
+        readReleases(all) { page ->
+            val req = HttpRequest.newBuilder(URI("https://api.github.com/repos/xD3I/PZ_Optimization/releases?per_page=100&page=$page"))
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "pzopt-launcher")
-                .timeout(Duration.ofSeconds(8)).build()
-            val body = client.send(req, HttpResponse.BodyHandlers.ofString()).body()
-            releases = parseReleases(body)
-            if (releases.isEmpty()) {
-                latestState = "no release found"
-            } else {
-                latestState = "ok"
-                log("GitHub: ${releases.size} releases, the latest ${latest!!.tag}", Tone.QUIET)
-            }
-        } catch (t: Throwable) {
-            latestState = "offline"
-            log("release check failed: ${t.javaClass.simpleName}", Tone.BAD)
+                .timeout(Duration.ofSeconds(20)).build()
+            val r = client.send(req, HttpResponse.BodyHandlers.ofString())
+            Triple(r.statusCode(), r.body(), r.headers().firstValue("x-ratelimit-reset").orElse(null)?.toLongOrNull()
+                ?.let { maxOf(1L, (it - System.currentTimeMillis() / 1000 + 59) / 60) })
         }
-        wake()
     }
 
     // --- settings ---------------------------------------------------------------------------------------------

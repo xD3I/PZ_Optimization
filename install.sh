@@ -441,13 +441,6 @@ if windows_copy && [[ $proton -eq 0 ]]; then refuse_proton; fi
 
 wait_game_closed
 [[ -n "$REV" ]] || die "could not read the game revision from $JAR"
-if [[ -f "$MANIFEST" || -f "$dir/pzopt-files.txt" ]]; then
-  old_rev=$(sed -n 's/^# revision=\([^ ]*\).*/\1/p' "$MANIFEST" 2>/dev/null)
-  echo "replacing the installed build (for game revision ${old_rev:-unknown}; this game is $REV)"
-  remove_install
-fi
-
-reset_aot
 # the launcher must search "." before the jar or loose classes never load
 if [[ ! -f "$JSON" && -x "$MAC_LAUNCHER" ]]; then
   : # macOS: JavaAppLauncher builds -Djava.class.path=<Contents/Java>/ and appends the jars after it (verified 42.20.4)
@@ -480,22 +473,45 @@ elif [[ -z "$zip" ]]; then
     if [[ -z "$tag" ]]; then
       # newest published release that carries this revision's zip (the API's own order is by the tagged commit, not by
       # publish date). Match the asset, never the tag: tags are b<version>-<date>-<time>-<commit> and hold no revision.
-      tag=$(gh api "repos/$REPO_SLUG/releases?per_page=50" \
+      # All pages: an older game's newest release is far down the list (286 releases in December 2026).
+      tag=$(gh api --paginate "repos/$REPO_SLUG/releases?per_page=100" \
         --jq "sort_by(.published_at) | reverse | .[] | select(any(.assets[]; .name == \"$pattern\")) | .tag_name" | head -1 || true)
       [[ -n "$tag" ]] || die "no release for game revision $REV (your game is a build these classes were not built for)"
     fi
     echo "downloading $pattern from release $tag"
     gh release download "$tag" -R "$REPO_SLUG" -p "$pattern" -D "$tmp"
+    zip="$tmp/$pattern"
   else
     command -v curl >/dev/null || die "need curl (or the gh CLI) to download; or pass --zip"
+    # A release's files have fixed addresses. Only the list behind them is limited (GitHub answers 60 requests an hour from one
+    # connection), so it is asked only when the newest release has nothing for this game.
+    fetch() {
+      local c
+      c=$(curl -sSL -w '%{http_code}' -o "$tmp/$pattern" "https://github.com/$REPO_SLUG/releases/$1/$pattern") || c="$c, cut short"
+      echo "$c"
+    }
+    if [[ -n "$tag" ]]; then echo "downloading $pattern from release $tag"; code=$(fetch "download/$tag")
+    else echo "downloading $pattern"; code=$(fetch latest/download); fi
+    case "$code" in
+      200) zip="$tmp/$pattern" ;;
+      404) [[ -z "$tag" ]] || die "release $tag has no $pattern (your game revision is $REV)" ;;
+      *) die "could not download $pattern from GitHub (answer ${code:-none}); nothing was changed, run the installer again" ;;
+    esac
+  fi
+  if [[ -z "$zip" ]]; then
     auth=(); [[ -n "${GITHUB_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
     api="https://api.github.com/repos/$REPO_SLUG/releases"
     # ${auth[@]+...}: bash 3.2 (macOS) treats an empty array as unbound under set -u
-    # the list's order is by the tagged commit's date, not by publish date: /releases/latest first, then the
-    # list sorted by published_at (the no-python3 scanner takes the list as it comes)
-    latest=$(curl -fsSL ${auth[@]+"${auth[@]}"} -H "Accept: application/vnd.github+json" "$api/latest" 2>/dev/null || true)
-    rels=$(curl -fsSL ${auth[@]+"${auth[@]}"} -H "Accept: application/vnd.github+json" "$api?per_page=50") || die "could not list releases of $REPO_SLUG"
-    [[ -n "$latest" ]] && rels="[$latest,${rels#[}"
+    ask() { curl -fsSL ${auth[@]+"${auth[@]}"} -H "Accept: application/vnd.github+json" "$1"; }
+    # The list, page by page until one has a zip for this game: an older game's newest release is far down (286 releases in
+    # December 2026). Its order is by the tagged commit's date, not by publish date: sorted by published_at below (the
+    # no-python3 scanner takes the list as it comes)
+    rels="[]"
+    for ((page = 1; page <= 20; page++)); do
+      case "$rels" in *"\"$pattern\""*) break ;; esac
+      rels=$(ask "$api?per_page=100&page=$page") || die "could not list releases of $REPO_SLUG (GitHub answers 60 requests an hour from one connection; the installed build is as it was)"
+      case "$rels" in *'"tag_name"'*) ;; *) break ;; esac
+    done
     if command -v python3 >/dev/null; then
       found=$(printf '%s' "$rels" | python3 -c '
 import json, sys
@@ -503,7 +519,7 @@ rels = json.load(sys.stdin)
 pattern, tag = sys.argv[1], sys.argv[2]
 if not isinstance(rels, list) or not rels:
     sys.exit(1)
-rels = [rels[0]] + sorted(rels[1:], key=lambda r: r.get("published_at") or "", reverse=True)
+rels = sorted(rels, key=lambda r: r.get("published_at") or "", reverse=True)
 for r in rels:
     if tag and r.get("tag_name") != tag:
         continue
@@ -523,8 +539,8 @@ sys.exit(1)
     tag=${found%% *}; url=${found#* }
     echo "downloading $pattern from release $tag"
     curl -fsSL ${auth[@]+"${auth[@]}"} -H "Accept: application/octet-stream" -o "$tmp/$pattern" "$url"
+    zip="$tmp/$pattern"
   fi
-  zip="$tmp/$pattern"
 fi
 [[ -n "$from" || -f "$zip" ]] || die "zip not found: $zip"
 
@@ -569,6 +585,14 @@ fi
 if [[ "$zip_rev" != "$REV" ]]; then
   die "$src was built for game revision $zip_rev but this game is $REV; the classes would disable themselves. Get the build for $REV"
 fi
+# Only now, with the new files here and made for this game: a release that has none, or a download that fails, leaves the
+# installed build as it is.
+if [[ -f "$MANIFEST" || -f "$dir/pzopt-files.txt" ]]; then
+  old_rev=$(sed -n 's/^# revision=\([^ ]*\).*/\1/p' "$MANIFEST" 2>/dev/null)
+  echo "replacing the installed build (for game revision ${old_rev:-unknown}; this game is $REV)"
+  remove_install
+fi
+reset_aot
 # No manifest is left at this point, so a release file already in the folder is either the remains of an install that
 # stopped before writing one (the game keeps its own classes in the jar), replaced (refusing left no way out: --uninstall
 # found nothing to remove, and the game crashed on an override whose pzopt classes were missing), or another Java mod's

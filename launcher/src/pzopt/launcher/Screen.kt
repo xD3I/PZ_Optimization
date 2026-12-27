@@ -218,8 +218,8 @@ class Screen(private val ui: Ui, private val model: Model) {
 
         // what is installed in the folder in use, and whether it fits the game
         y += 22f
-        val rels = model.releases
         val rev = model.revision
+        val rels = model.releases.sortedByDescending { it.fits(rev) }       // this game's first, each part newest first
         val inst = model.installedCommit
         val instRel = inst?.let { c -> rels.firstOrNull { it.commit.startsWith(c.take(7)) || c.startsWith(it.commit) } }
         val fitting = rels.filter { it.fits(rev) }
@@ -323,10 +323,10 @@ class Screen(private val ui: Ui, private val model: Model) {
             }
             g.rect(x0, ry + rowH - 1f, w, 1f, Theme.rowLine)
         }
-        if (relScroll > 0) t.right(fDesc, "↑ ${relScroll} newer", x1, y - 24f, Theme.dim)
+        if (relScroll > 0) t.right(fDesc, "↑ ${relScroll} above", x1, y - 24f, Theme.dim)
         val below = rels.size - relScroll - fit
         t.draw(fDesc, "${fitting.size} of ${rels.size} fit this game", x0, y + fit * rowH + 16f, Theme.dim)
-        if (below > 0) t.right(fDesc, "↓ $below older", x1, y + fit * rowH + 16f, Theme.dim)
+        if (below > 0) t.right(fDesc, "↓ $below below", x1, y + fit * rowH + 16f, Theme.dim)
 
         // NOTES of the selected release
         val r = rels.firstOrNull { it.tag == relSel } ?: return
