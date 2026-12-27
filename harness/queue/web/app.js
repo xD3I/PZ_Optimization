@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const S = JSON.parse($("state").textContent);
-let skew = S.now - Date.now(), view = null, showAll = false, ws, retry = 0, lastWord = Date.now();
+let skew = S.now - Date.now(), view = null, showAll = false, only = "", ws, retry = 0, lastWord = Date.now();
 const now = () => (Date.now() + skew) / 1000;
 
 // ---- small helpers: text only ever goes in as text ----
@@ -56,7 +56,32 @@ function sessionRow(s) {
   const x = extras(s); if (x) a.append(el("div", "dim", x));
   return a;
 }
+// ---- the tabs on top: every session, every machine ----
+function tab(x) {
+  const e = el(x.href ? "a" : "button", x.cls, el("span", "one", x.text), x.n ? el("i", "", x.n) : null);
+  if (x.href) e.href = x.href; else { e.type = "button"; e.onclick = () => pick(x.key); }
+  if (x.on) e.setAttribute("aria-current", x.href ? "page" : "true");
+  return e;
+}
+function centre(box, soft) { const e = box.querySelector("[aria-current]"); if (e) box.scrollTo({ left: e.offsetLeft - (box.clientWidth - e.offsetWidth) / 2, behavior: soft ? "smooth" : "instant" }); }
+let order = [];   // the sessions' tabs keep their places while you look at one; they are sorted again on the overview
+function sessionTabs() {
+  const r = route(), at = r.p === "session" ? r.id : "", sorted = [...S.sessions].sort((a, b) => rank(a) - rank(b) || b.since - a.since).map((s) => s.sid);
+  order = at ? [...order.filter((x) => sorted.includes(x)), ...sorted.filter((x) => !order.includes(x))] : sorted;
+  const by = new Map(S.sessions.map((s) => [s.sid, s]));
+  keyed($("tabs-sessions"), [{ key: "all", href: "#sessions", text: "All", n: order.length, on: !at, cls: "" },
+    ...order.map((k) => { const s = by.get(k); return { key: k, href: "#session/" + k, text: s.name, on: k === at, cls: "mark" + (yours(s) ? " you" : s.status === "asleep" ? " asleep" : "") }; })], (x) => x.key, tab);
+}
+const title = (m) => m[0].toUpperCase() + m.slice(1);
+function machineTabs() {
+  const n = (m) => m.run.length + m.next.length;
+  keyed($("tabs-queue"), [{ key: "", text: "All", n: S.machines.reduce((t, m) => t + n(m), 0), on: !only, cls: "" },
+    ...S.machines.map((m) => ({ key: m.name, text: title(m.name), n: n(m), on: only === m.name, cls: m.state !== "connected" ? "mark asleep" : "" }))], (x) => x.key, tab);
+}
+function pick(m) { only = m; showAll = false; drawQueue(); centre($("tabs-queue"), true); if (!matchMedia("(min-width:1000px)").matches) scrollTo(0, 0); }
+
 function drawSessions() {
+  sessionTabs();
   const list = [...S.sessions].sort((a, b) => rank(a) - rank(b) || b.since - a.since);
   const you = list.filter(yours).length, work = list.filter((s) => rank(s) === 1).length;
   const box = $("sessions");
@@ -64,6 +89,7 @@ function drawSessions() {
   box._head.replaceChildren(el("span", "", `${work} working`), you ? `${you} ${you === 1 ? "needs" : "need"} you` : "none need you");
   if (list.length) keyed(box._list, list, (s) => s.sid, sessionRow);
   else { box._list._rows = null; box._list.replaceChildren(el("p", "empty", "No Claude session is open on the desktop.")); }
+  $("badge").hidden = !you; $("badge").textContent = you;
   document.title = you ? `(${you}) PZ queue` : "PZ queue";
 }
 
@@ -93,7 +119,7 @@ function machineState(m) {
   return m.run.length || m.next.length ? `${span(s)} of work` : "free";
 }
 function machineBox(m) {
-  const b = el("div", "machine", el("div", "top", el("h2", "", m.name[0].toUpperCase() + m.name.slice(1)), live("span", m.state !== "connected" || !m.worker || m.paused ? "white" : "", () => machineState(m))));
+  const b = el("div", "machine", el("div", "top", el("h2", "", title(m.name)), live("span", m.state !== "connected" || !m.worker || m.paused ? "white" : "", () => machineState(m))));
   for (const j of m.run) b.append(runRow(j));
   let ahead = 0; for (const j of m.next) { b.append(waitRow({ j, m, ahead })); ahead += j.size; }
   return b;
@@ -111,17 +137,20 @@ function doneRow(j) {
   a.href = "#job/" + j.id; return a;
 }
 function drawQueue() {
+  if (only && !S.machines.some((m) => m.name === only)) only = "";
+  machineTabs();
+  const machines = S.machines.filter((m) => !only || m.name === only), done = S.done.filter((j) => !only || j.machine === only);
   const box = $("queue");
   if (!box._m) {
     box._more = el("button", "more"); box._more.type = "button"; box._more.onclick = () => { showAll = true; drawQueue(); };
     box.append(box._head = el("h1", "big"), box._m = el("div"), el("h2", "sub", "Finished"), box._d = el("div"), box._more);
   }
-  const run = S.machines.reduce((t, m) => t + m.run.length, 0), wait = S.machines.reduce((t, m) => t + m.next.length, 0);
+  const run = machines.reduce((t, m) => t + m.run.length, 0), wait = machines.reduce((t, m) => t + m.next.length, 0);
   box._head.replaceChildren(el("span", "", `${wait} waiting`), `${run} running`);
-  keyed(box._m, S.machines, (m) => m.name, machineBox);
-  if (S.done.length) keyed(box._d, showAll ? S.done : S.done.slice(0, 12), (j) => j.id, doneRow);
-  else { box._d._rows = null; box._d.replaceChildren(el("p", "empty", "No finished job is on record.")); }
-  box._more.hidden = showAll || S.done.length <= 12; box._more.textContent = `Show ${S.done.length - 12} more`;
+  keyed(box._m, machines, (m) => m.name, machineBox);
+  if (done.length) keyed(box._d, showAll ? done : done.slice(0, 12), (j) => j.id, doneRow);
+  else { box._d._rows = null; box._d.replaceChildren(el("p", "empty", only ? `None of the last ${S.done.length} finished jobs ran on ${title(only)}.` : "No finished job is on record.")); }
+  box._more.hidden = showAll || done.length <= 12; box._more.textContent = `Show ${done.length - 12} more`;
 }
 
 // ---- one job or one session ----
@@ -160,8 +189,9 @@ function feedRow(g) {
   return b;
 }
 function header(title, back, state, cls) {
+  if (back !== "queue") return el("div", "dhead" + (cls || ""), state);   // a session: its tab has the name and is the way back
   const b = el("button", "back"); b.type = "button";
-  b.innerHTML = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M9 2 4 7l5 5"/></svg>'; b.append(back === "queue" ? "Queue" : "Sessions");
+  b.innerHTML = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M9 2 4 7l5 5"/></svg>'; b.append("Queue");
   b.onclick = () => { if (history.state?.in) history.back(); else location.replace("#" + back); };
   return el("div", "dhead" + (cls || ""), b, el("h1", "", title), state);
 }
@@ -196,7 +226,7 @@ function drawSession(box, d, fresh) {
     if (jobs.length) { dl.append(el("dt", "", "Jobs in the queue"), ...jobs.map((j) => el("dd", "", linkTo("#job/" + j.id, j.label), j.status === "running" ? ` running on ${j.machine}` : ` for ${j.machine}`))); }
     pair(dl, "Model", s.model.replace("claude-", "")); pair(dl, "Folder", s.dir); pair(dl, "Open since", clock(s.started));
     box._head?.remove(); box._head = header(s.name, "sessions", live("div", "state", () => stateText(s)), yours(s) ? " you" : "");
-    box.prepend(box._head); box._top.replaceChildren(dl);
+    box.prepend(box._head); box._top.replaceChildren(el("h1", "name full", s.name), dl);
   }
   const groups = [];
   for (const x of d.items) { const g = groups[groups.length - 1]; if (x.k !== "tool") groups.push(x); else if (g?.k === "tools") g.l.push(x); else groups.push({ k: "tools", at: x.at, l: [x] }); }
@@ -208,14 +238,21 @@ function gone(box, back, text) { box._feed = null; box.replaceChildren(header("N
 
 // ---- pages ----
 const route = () => { const [p, id] = location.hash.slice(1).split("/"); return { p: p || "sessions", id }; };
-const scrolls = {}; let shown = "";
+history.scrollRestoration = "manual";   // go() does it
+const scrolls = {}; let shown = "", last = "#sessions";   // last: the sessions tab you come back to from the queue
 function go() {
   const r = route(), box = $("detail"), deep = !!r.id, page = deep ? (r.p === "job" ? "queue" : "sessions") : r.p === "queue" ? "queue" : "sessions";
   const wide = matchMedia("(min-width:1000px)").matches, here = location.hash;
   if (shown !== here) { box.replaceChildren(); box._feed = box._key = box._head = null; view = null; }
-  for (const a of $("strip").children) a.hash === "#" + page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+  if (page === "sessions") last = here || "#sessions";
+  for (const a of $("bar").children) {
+    a.dataset.page === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+    if (a.dataset.page === "sessions") a.href = page === "sessions" ? "#sessions" : last;
+  }
+  $("tabs-sessions").hidden = r.p === "job" || (page !== "sessions" && !wide); $("tabs-queue").hidden = deep || (page !== "queue" && !wide);
+  document.body.className = (r.p === "job" ? "" : "tabbed") + (deep ? "" : " both");
+  sessionTabs(); if (shown !== here) for (const t of document.querySelectorAll(".tabs")) centre(t, !!shown);
   $("sessions").hidden = deep || (!wide && page !== "sessions"); $("queue").hidden = deep || (!wide && page !== "queue"); box.hidden = !deep;
-  document.querySelector("main").classList.toggle("both", !deep);
   if (shown !== here) { shown = here; scrollTo(0, deep ? 0 : scrolls[page] || 0); }
   if (deep && !view) box.replaceChildren(header("…", page, el("div", "state", "reading")));
   if (ws?.readyState === 1) ws.send(deep ? `${r.p}/${r.id}` : "none");
@@ -223,7 +260,8 @@ function go() {
 addEventListener("scroll", () => { const r = route(); if (!r.id && shown === location.hash) scrolls[r.p] = scrollY; }, { passive: true });
 addEventListener("hashchange", go);
 addEventListener("click", (e) => { const a = e.target.closest?.('a[href^="#"]'); if (!a) return; e.preventDefault(); if (a.hash === location.hash) return scrollTo({ top: 0, behavior: "smooth" });
-  const top = a.parentNode.id === "strip"; history[top && !route().id ? "replaceState" : "pushState"]({ in: true }, "", a.hash); go(); });
+  const from = route(), to = a.hash.slice(1).split("/"), tabs = a.closest("nav") && (from.id ? from.p === "session" && to[0].startsWith("session") : !to[1]);   // tab to tab: no step back
+  history[tabs ? "replaceState" : "pushState"]({ in: true }, "", a.hash); go(); });
 addEventListener("popstate", go);
 matchMedia("(min-width:1000px)").addEventListener("change", go);
 

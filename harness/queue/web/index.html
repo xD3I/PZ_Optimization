@@ -16,12 +16,17 @@
 <style>/*css*/</style>
 </head>
 <body>
-<nav id="strip" aria-label="Pages"><a href="#sessions">Sessions</a><a href="#queue">Queue</a></nav>
+<nav id="tabs-sessions" class="tabs" aria-label="Sessions"></nav>
+<nav id="tabs-queue" class="tabs" aria-label="Machines"></nav>
 <main>
 <section id="sessions"></section>
 <section id="queue"></section>
 <section id="detail" hidden></section>
 </main>
+<nav id="bar" aria-label="Pages">
+<a href="#sessions" data-page="sessions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5h17v12H11l-4.5 4v-4h-3z"/><path d="M7.5 8.8h9M7.5 12.2h5.5"/></svg><b id="badge" hidden></b><span>Sessions</span></a>
+<a href="#queue" data-page="queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="full" d="M3.5 4.5h17v5h-17z"/><path d="M3.5 14h17M3.5 19h17"/></svg><span>Queue</span></a>
+</nav>
 <p id="link" role="status" hidden></p>
 <noscript>This page needs JavaScript.</noscript>
 <script type="application/json" id="state"><!--state--></script>
