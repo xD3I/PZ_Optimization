@@ -307,8 +307,11 @@ native_tool() {
 # A failed check must leave the old install in place, its launcher argument included: reset_aot takes it out, and without it
 # a signed game runs stock although the files are there.
 checked_reset() {
+  local rc
   reset_aot
-  (check >/dev/null) || { add_agent; exit 1; }
+  # a process of its own, not `check || ...`: bash ignores a failing command inside a function that is called that way
+  set +e; PZOPT_CLASSES="$CLASSES" bash "$REPO/scripts/pzopt.sh" check >/dev/null; rc=$?; set -e
+  if (( rc )); then trap '' PIPE; add_agent || true; exit 1; fi
 }
 
 reinstall_overrides() {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The native tools (tools/native/) against the Python they replace: every output must be identical.
 
-    tests/native/parity.py [px] [audit] [methods] [map] [sections]      default: all; the parts are independent, run them in parallel
+    tests/native/parity.py [px] [audit] [methods] [map] [sections] [install]      default: all; the parts are independent, run them in parallel
 
     audit     --class-dir DIR...   class trees to fingerprint both ways (default build/stock and build/classes)
     map       --cells N            map cells compared, spread over the map by file size (default 48; needs the game's map files)
@@ -206,9 +206,70 @@ def sections(a):
     return f"{len(cases)} files"
 
 
+def install(_):
+    """scripts/pzopt.sh reinstall, native and shell loops, on two made-up game dirs (the real jar, a small made-up build)."""
+    import hashlib, json, re, shutil
+    env = subprocess.run(["bash", "-c", '. scripts/pz-env.sh >/dev/null 2>&1; echo "$PZ_DIR"'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    jar = Path(env) / "projectzomboid.jar"
+    if not jar.is_file() or not shutil.which("g++") or not shutil.which("javap"):
+        return "skipped: needs the game's jar, g++ and javap"
+    rev = re.search(r'REVISION = "?([0-9a-f]+)', subprocess.run(["javap", "-constants", "-cp", jar, "zombie.GitVersion"], capture_output=True, text=True).stdout)[1]
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+
+        def build(name, files, revision=rev):
+            for rel, data in {**files, "pzopt/build-info.properties": f"revision={revision}\n".encode()}.items():
+                f = t / name / rel
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(data)
+            return t / name
+
+        rnd = random.Random(7)
+        one = {f"zombie/a{i % 5}/C{i}.class": rnd.randbytes(rnd.choice((0, 1, 55, 56, 64, 5000))) for i in range(40)} | {"pzopt/agent/pzopt-agent.jar": b"agent"}
+        two = {k: v + b"x" * (n % 3 == 0) for n, (k, v) in enumerate(one.items()) if n % 4} | {"media/new/deep/x.lua": b"new"}
+        A, B, C, D = build("A", one), build("B", two), build("C", one, "0000000000"), build("D", one | {"foreign.txt": b"ours"})
+        for g in ("native", "shell"):
+            (t / g / "media").mkdir(parents=True)
+            (t / g / "projectzomboid.jar").symlink_to(jar)
+            (t / g / "media/vanilla.lua").write_text("keep")
+            (t / g / "foreign.txt").write_text("the player's")
+            (t / g / "ProjectZomboid64.json").write_text(json.dumps({"classpath": [".", "projectzomboid.jar"], "vmArgs": ["-Xmx4g"]}, indent="\t"))
+
+        def run(g, classes):
+            e = os.environ | {"PZ_DIR": str(t / g), "ZOMBOID": str(t), "PZOPT_CLASSES": str(classes), "PZOPT_NO_NATIVE": "1" if g == "shell" else ""}
+            return subprocess.run([ROOT / "scripts/pzopt.sh", "reinstall"], env=e, capture_output=True, text=True)
+
+        def tree(g):
+            out = []
+            for f in sorted((t / g).rglob("*")):
+                rel = f.relative_to(t / g)
+                if f.name == "pzopt-installed.txt":
+                    out += sorted(ln for ln in f.read_text().splitlines() if not ln.startswith("#"))
+                elif f.name != "projectzomboid.jar":
+                    out.append(f"{rel} {'dir' if f.is_dir() else hashlib.sha256(f.read_bytes()).hexdigest()} {f.stat().st_mode & 0o777:o}")
+            return "\n".join(out)
+
+        steps = [("first", A, 0), ("again", A, 0), ("another build", B, 0), ("back", A, 0), ("damaged", A, 0)]
+        for name, classes, rc in steps:
+            for g in ("shell", "native"):
+                if name == "damaged":
+                    (t / g / "zombie/a1/C1.class").write_bytes(b"?")
+                    (t / g / "zombie/a2/C2.class").unlink()
+                    (t / g / "pzopt/.pzinstall-999999999-1").write_bytes(b"") if g == "native" else None
+                r = run(g, classes)
+                check(f"install, {name}: {g} exit code ({r.stderr.strip()[:200]})", rc, r.returncode)
+            check(f"install, {name}", tree("shell"), tree("native"))
+        refused = [("another game revision", C), ("a file that is not ours", D), ("no build", t / "none")]
+        for name, classes in refused:   # refused with an error, and nothing changed (the shell loops remove first: native only)
+            before = tree("native")
+            check(f"install, {name}: refused", 1, run("native", classes).returncode)
+            check(f"install, {name}: untouched", before, tree("native"))
+    return f"{len(steps)} installs, {len(refused)} refusals"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parts = {"px": px, "audit": audit, "methods": methods, "map": map_, "sections": sections}
+    parts = {"px": px, "audit": audit, "methods": methods, "map": map_, "sections": sections, "install": install}
     ap.add_argument("part", nargs="*", choices=[*parts, []], default=[])
     ap.add_argument("--class-dir", action="append", default=[])
     ap.add_argument("--cells", type=int, default=48)

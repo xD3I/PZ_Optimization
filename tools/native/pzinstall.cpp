@@ -15,6 +15,7 @@
 // old manifest is not ours: refused before anything is touched. Build: g++ -O2 -std=c++20 -pthread pzinstall.cpp -lz
 #include <zlib.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #if defined(__x86_64__)
@@ -295,6 +296,16 @@ static int sync(const string& classes, const string& game, bool mac) {
     for (auto& x : f) { body += x.rel + " " + x.sha + "\n"; built[x.rel] = true; }
     std::vector<string> gone;
     for (auto& [rel, sha] : old) if (!built.count(rel)) { gone.push_back(rel); both += rel + " " + sha + "\n"; }
+    {   // temporary files of an install that was killed
+        std::map<string, bool> dirs;
+        for (auto& x : f) { size_t k = x.rel.rfind('/'); dirs[k == string::npos ? "" : x.rel.substr(0, k)] = true; }
+        for (auto& [d, _] : dirs)
+            for (auto it = fs::directory_iterator(game + "/" + d, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+                string n = it->path().filename().string();
+                int pid = n.rfind(".pzinstall-", 0) == 0 ? atoi(n.c_str() + 11) : 0;
+                if (pid > 0 && kill(pid, 0) && errno == ESRCH) unlink(it->path().c_str());
+            }
+    }
     std::vector<size_t> todo;
     for (size_t i = 0; i < f.size(); i++) if (!f[i].same) todo.push_back(i);
     mode_t um = umask(022); umask(um);
