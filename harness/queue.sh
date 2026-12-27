@@ -115,6 +115,9 @@ say() { echo "[queue $(date '+%H:%M:%S')] $*"; }
 
 jget() { sed -n "s/^$2=//p" "$1/job" 2>/dev/null | head -1; }
 status_of() { cat "$1/status" 2>/dev/null || echo unknown; }
+with_status() { # <status regex>: the job dirs with that status, id order. One grep over all records: a cat + sed per record took 7-30 s with 3,800
+  grep -rlxE --include=status -- "$1" "$JOBS" 2>/dev/null | sed 's#/status$##' | sort -V
+}
 set_status() { printf '%s\n' "$2" > "$1/status.tmp" && mv -f "$1/status.tmp" "$1/status"; }
 job_id() { basename "$1" | cut -d- -f1; }
 
@@ -176,9 +179,10 @@ default_size() { # <job dir>: an estimate from the arguments alone
 
 history_size() { # <job dir>: median duration (ran, else took) of the finished jobs with the same signature
   local d="$1" sig o vals; sig=$(jget "$d" sig); [[ -n "$sig" ]] || sig=$(job_sig "$d")
-  vals=$(for o in "$JOBS"/*/; do o=${o%/}
-    [[ "$o" != "$d" && -f "$o/job" && "$(status_of "$o")" == done ]] || continue
-    [[ "$(jget "$o" sig)" == "$sig" ]] || { [[ -z "$(jget "$o" sig)" && "$(job_sig "$o")" == "$sig" ]] || continue; }
+  vals=$({ grep -rlxF --include=job -- "sig=$sig" "$JOBS"
+           grep -rL --include=job '^sig=' "$JOBS" | while read -r o; do [[ "$(job_sig "${o%/job}")" == "$sig" ]] && echo "$o"; done   # records from before the sig field
+         } 2>/dev/null | while read -r o; do o=${o%/job}
+    [[ "$o" != "$d" && "$(status_of "$o")" == done ]] || continue
     cat "$o/ran" 2>/dev/null || cat "$o/took" 2>/dev/null; done | sort -n)
   [[ -n "$vals" ]] || return 1
   awk '{ a[NR] = $1 } END { if (NR % 2) print a[(NR + 1) / 2]; else print int((a[NR / 2] + a[NR / 2 + 1]) / 2) }' <<<"$vals"
@@ -193,8 +197,8 @@ estimate_size() { # <job dir>: prints "<seconds> <source>" (arg, history, defaul
 job_size() { local s; s=$(jget "$1" size); [[ -n "$s" ]] || s=$(default_size "$1"); echo "$s"; }   # jobs queued before the size field: a default
 
 pending_on() { # <machine>: the pending job dirs there, id order
-  local d; for d in "$JOBS"/*/; do d=${d%/}
-    [[ -f "$d/job" && "$(status_of "$d")" == pending && "$(jget "$d" machine)" == "$1" ]] && echo "$d"
+  local d; for d in $(with_status pending); do
+    [[ -f "$d/job" && "$(jget "$d" machine)" == "$1" ]] && echo "$d"
   done
 }
 
@@ -230,8 +234,8 @@ event() { # <machine> <line>: every session bound to it or with a job queued the
   local m="$1" line="$2" s d sids=""
   echo "$(ts) $m: $line" >> "$Q/events.log"
   for s in "$Q/sessions"/*/; do s=${s%/}; [[ -d "$s" ]] || continue; [[ "$(session_machine "$(basename "$s")")" == "$m" ]] && sids+=" $(basename "$s")"; done
-  for d in "$JOBS"/*/; do d=${d%/}; [[ -f "$d/job" ]] || continue
-    [[ "$(jget "$d" machine)" == "$m" && "$(status_of "$d")" =~ ^(pending|running)$ ]] && sids+=" $(jget "$d" session)"; done
+  for d in $(with_status 'pending|running'); do
+    [[ "$(jget "$d" machine)" == "$m" ]] && sids+=" $(jget "$d" session)"; done
   for s in $(tr ' ' '\n' <<<"$sids" | sort -u); do [[ -n "$s" ]] && notify_session "$s" "$m: $line"; done
   command -v notify-send >/dev/null && notify-send -a pzopt-queue "pzopt queue: $m" "$line" >/dev/null 2>&1 || true
 }
@@ -553,7 +557,7 @@ session_cmd() { # [--name N] [--intent T] [--progress T]: set this session's con
   done
   echo "session $sid"
   for f in name machine intent progress progress_at first_seen; do printf '  %-12s %s\n' "$f" "$(cat "$s/$f" 2>/dev/null || echo -)"; done
-  local d; for d in "$JOBS"/*/; do d=${d%/}; [[ -f "$d/job" && "$(jget "$d" session)" == "$sid" && "$(status_of "$d")" =~ ^(pending|running)$ ]] || continue
+  local d; for d in $(with_status 'pending|running'); do [[ "$(jget "$d" session)" == "$sid" ]] || continue
     printf '  job %s %-8s %-8s %s\n' "$(job_id "$d")" "$(status_of "$d")" "$(jget "$d" machine)" "$(jget "$d" label)"; done
 }
 
@@ -564,21 +568,9 @@ suggest_cmd() { # --intent T [--resource r1,r2] [-- run.sh args]: the catalog's 
   order_py suggest --intent "$intent" --resource "$resource" ${rest[*]:+--args "${rest[*]}"}
 }
 
-order_of() { echo "~$(job_size "$1")s"; }
-
 list() {
-  local d st note m
-  printf '%-5s %-9s %-8s %-9s %-7s %-30s %-12s %s\n' id status machine kind est label submitted note
-  for d in "$JOBS"/*/; do
-    d=${d%/}; [[ -f "$d/job" ]] || continue
-    st=$(status_of "$d"); note=""
-    case "$st" in
-      running) note="since $(cut -c12-16 "$d/started" 2>/dev/null), pid $(cat "$d/pid" 2>/dev/null || echo -)$( [[ -f "$d/overran" ]] && echo ", OVERRUN $(cat "$d/overran") s")"; [[ -f "$d/blocked" ]] && note="blocked: $(cat "$d/blocked")" ;;
-      pending) note="$(session_name "$(jget "$d" session)"): $(jget "$d" intent | cut -c1-60)"; [[ -f "$d/blocked" ]] && note="blocked: $(cat "$d/blocked")" ;;
-      done|failed) note="exit $(cat "$d/exit" 2>/dev/null || echo ?), $(cat "$d/took" 2>/dev/null || echo ?) s$( [[ -f "$d/result.txt" ]] && sed -n 's/^verdict=\([a-z_]*\).*/, \1/p' "$d/result.txt" | head -1)" ;;
-    esac
-    printf '%-5s %-9s %-8s %-9s %-6s %-30s %-12s %s\n' "$(job_id "$d")" "$st" "$(jget "$d" machine)" "$(jget "$d" kind)" "$(order_of "$d")" "$(jget "$d" label | cut -c1-30)" "$(jget "$d" submitted | cut -c6-16)" "$note"
-  done
+  local m
+  python3 "$REPO/harness/queue/list.py" "$Q"
   for m in $(machines); do
     worker_alive "$m" && echo "worker $m: running (pid $(cat "$Q/worker-$m.pid"))$( [[ -f "$Q/stop" ]] && echo ', stopping after the current job')$( [[ -f "$Q/pause-$m" ]] && echo ", PAUSED: $(cat "$Q/pause-$m")")"
   done
@@ -591,7 +583,7 @@ machines_cmd() {
   for m in $(machines); do
     if is_local "$m"; then st=local; since=""; else st=$(mstate "$m"); since=$(cut -c6-16 "$Q/machines/$m/since" 2>/dev/null); fi
     depth=0; running=""
-    for d in "$JOBS"/*/; do d=${d%/}; [[ -f "$d/job" && "$(jget "$d" machine)" == "$m" ]] || continue
+    for d in $(with_status 'pending|running'); do [[ "$(jget "$d" machine)" == "$m" ]] || continue
       case "$(status_of "$d")" in pending) depth=$((depth+1)) ;; running) running=$(job_id "$d") ;; esac; done
     sids=""; for s in "$Q/sessions"/*/; do s=${s%/}; [[ -d "$s" && "$(session_machine "$(basename "$s")")" == "$m" ]] && sids+="${sids:+,}$(basename "$s" | cut -c1-8)"; done
     printf '%-8s %-13s %-12s %-6s %-8s %-22s %s\n' "$m" "$st" "${since:-}" "$depth" "${running:--}" "$(worker_alive "$m" && echo "running (pid $(cat "$Q/worker-$m.pid"))" || echo -)" "${sids:--}"

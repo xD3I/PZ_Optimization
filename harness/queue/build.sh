@@ -55,8 +55,8 @@ build_pick() { # the builder that would finish first; the desktop only without a
       [[ "$(mcfg "$m" builder)" == true && ! -f "$Q/pause-$m" ]] && build_ready "$m" || continue
       [[ "$(mstate "$m")" == connected ]] || { monitor_alive && continue; probe "$m" || continue; }
     fi
-    for d in "$JOBS"/*/; do d=${d%/}
-      [[ -f "$d/job" && "$(jget "$d" machine)" == "$m" ]] || continue
+    for d in $(with_status 'pending|running'); do
+      [[ "$(jget "$d" machine)" == "$m" ]] || continue
       case "$(status_of "$d")" in
         pending) s=$((s + $(job_size "$d"))) ;;
         running) left=$(( $(job_size "$d") - $(date +%s) + $(cat "$d/launched" 2>/dev/null || date +%s) )); (( left > 0 )) && s=$((s + left)) ;;
@@ -155,8 +155,8 @@ build_fetch() { # <job> <machine> <checkout> <remote build folder>: the classes 
   echo "pzq: stale=no ($(wc -l < "$d/classes.sha") files in $cwd/build/classes)"
 }
 build_users() { # <checkout>: the first other running job whose files or install come from it
-  local d; for d in "$JOBS"/*/; do d=${d%/}
-    [[ -f "$d/job" && "$(status_of "$d")" == running && "$(jget "$d" kind)" != build ]] || continue
+  local d; for d in $(with_status running); do
+    [[ "$(jget "$d" kind)" != build ]] || continue
     [[ "$(jget "$d" cwd)" == "$1" || "$(jget "$d" install)" == "$1" ]] && { job_id "$d"; return; }
   done
 }

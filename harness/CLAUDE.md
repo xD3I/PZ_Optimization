@@ -431,6 +431,10 @@ harness/queue.sh start [machine...] | stop [--now]   # monitor + workers (transi
 harness/queue.sh pause <m> [reason] | resume <m>     # hold one machine (2026-10-02): its worker stays up but starts no job and no idle reinstall; a submit cannot undo it
 ```
 
+**On a phone** (2026-12-27): `harness/queue/web.sh up|down|status|url|newkey|log`, a read-only web page of the queue and the Claude sessions for the
+same network (`harness/queue/web/`: plain HTML / CSS / JS, `server.js` on Bun; user unit `pzq-web`, port 8788). `url` prints the address with its key as a
+QR code. It reads the job folders itself, nothing while no page is open; after a change to the files run `web.sh up` again.
+
 **Machines** (`harness/queue/machines.conf`: desktop = local; flip, dell, mac = ssh host, key, checkout,
 `PZ_ROOT`, `run_args`, display-env source, inhibit / steam_shutdown flags, installer, `runner=`). One worker
 unit per machine runs that machine's jobs. **Order: rules in code + Laya** (maintainer, 2026-12-26): whenever a
