@@ -14,13 +14,19 @@ a{color:inherit;text-decoration:none}
 h1,h2,h3{font-weight:400;font-size:inherit;color:var(--after);text-wrap:balance;overflow-wrap:anywhere}
 
 /* the pages at the bottom, under the thumb; what is on a page as tabs on top */
-#bar{position:fixed;inset:auto 0 0 0;z-index:2;display:flex;background:var(--strip);border-top:1px solid var(--row);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+/* the page never scrolls, only main does; so nothing here is pinned to the window */
+html{height:100%;overflow:hidden}
+body{height:100dvh;overflow:hidden;display:flex;flex-direction:column;background:var(--surface)}
+main{flex:1;min-width:0;min-height:0;overflow:hidden auto;position:relative;padding:0 env(safe-area-inset-right) 24px env(safe-area-inset-left);touch-action:pan-y pinch-zoom}
+body>*{flex:none}body>main{flex:1}
+#link{order:1}#say{order:2}#bar{order:3}
+#bar{display:flex;background:var(--strip);border-top:1px solid var(--row);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 #bar a{position:relative;flex:1;height:var(--bar);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:10.5px;line-height:1;color:var(--dim);transition:color .2s var(--ease)}
 #bar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5}
 #bar [aria-current]{color:#fff}
 #bar [aria-current] .full{fill:currentColor}
 #badge{position:absolute;top:5px;left:calc(50% + 7px);min-width:17px;height:17px;padding:0 4px;background:var(--after);color:var(--strip);box-shadow:0 0 0 2px var(--strip);font-weight:400;font-size:10.5px;line-height:17px;text-align:center}
-.tabs{position:fixed;inset:0 0 auto 0;z-index:2;display:flex;background:var(--strip);border-bottom:1px solid var(--rule);padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+.tabs{display:flex;background:var(--strip);border-bottom:1px solid var(--rule);padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
 .tabs::-webkit-scrollbar{display:none}
 .tabs>*{appearance:none;border:0;background:none;font:inherit;cursor:pointer;flex:none;display:flex;align-items:center;gap:8px;height:var(--tabs);max-width:62vw;padding:0 10px;color:var(--dim);box-shadow:inset 0 0 0 0 #fff;transition:color .2s var(--ease),box-shadow .2s var(--ease)}
 .tabs>:first-child{padding-left:var(--pad)}
@@ -32,8 +38,6 @@ h1,h2,h3{font-weight:400;font-size:inherit;color:var(--after);text-wrap:balance;
 .mark::before{content:"";flex:none;width:8px;height:8px;background:var(--rule)}
 .mark.you::before{background:var(--after)}
 .mark.asleep::before{background:none;box-shadow:inset 0 0 0 1px var(--before)}
-main{padding:calc(var(--tabs) + env(safe-area-inset-top)) env(safe-area-inset-right) calc(var(--bar) + 24px + env(safe-area-inset-bottom)) env(safe-area-inset-left);min-width:0;min-height:100dvh;touch-action:pan-y pinch-zoom}
-html,body{overflow-x:clip}   /* both: with body alone the browser moves it to the window, and a dragged page widens the bars */
 html{overscroll-behavior-x:none}
 [hidden]{display:none!important}
 
@@ -68,10 +72,10 @@ a.row:active{background:var(--raised)}
 .back:active{background:var(--raised)}
 .empty{padding:14px var(--pad);border-top:1px solid var(--row);color:var(--dim)}
 
-.dhead{position:sticky;top:0;z-index:1;background:var(--surface);border-bottom:1px solid var(--rule);padding-top:env(safe-area-inset-top);margin-top:calc(-1*(var(--tabs) + env(safe-area-inset-top)))}
+.dhead{position:sticky;top:0;z-index:1;background:var(--surface);border-bottom:1px solid var(--rule);padding-top:env(safe-area-inset-top)}
 .back{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 var(--pad);width:100%}
 .back svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5}
-.tabbed .dhead{top:calc(var(--tabs) + env(safe-area-inset-top));margin-top:0;padding-top:0}
+.tabbed .dhead{padding-top:0}
 .tabbed .dhead .state{padding:9px var(--pad) 10px;margin:0}
 .full{padding:14px var(--pad) 0}
 .dhead h1{font-size:17px;line-height:1.35;padding:0 var(--pad)}
@@ -105,7 +109,7 @@ summary b{font-weight:400;color:var(--before);flex:none}
 details p{padding:0 var(--pad) 8px;overflow-wrap:anywhere}
 details p b{font-weight:400;color:var(--before)}
 
-/* writing to a session: over the bar, over the keyboard while it is open */
+/* writing to a session */
 .pics{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-inline:calc(-1*var(--pad));padding-inline:var(--pad)}
 .pics::-webkit-scrollbar{display:none}
 .pics button,#pics button{appearance:none;border:0;padding:0;background:var(--high);flex:none;cursor:pointer;min-width:72px}
@@ -118,7 +122,7 @@ details p b{font-weight:400;color:var(--before)}
 #view img{max-width:100%;max-height:100dvh;object-fit:contain}
 #view button{appearance:none;position:absolute;top:env(safe-area-inset-top);right:0;width:52px;height:52px;border:0;background:#000;color:#fff;display:grid;place-items:center;cursor:pointer}
 #view svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75}
-#say{position:fixed;inset:auto 0 calc(var(--bar) + env(safe-area-inset-bottom) + var(--kb,0px)) 0;z-index:2;display:grid;grid-template-columns:auto minmax(0,1fr) auto;background:var(--strip);border-top:1px solid var(--rule)}
+#say{display:grid;grid-template-columns:auto minmax(0,1fr) auto;background:var(--strip);border-top:1px solid var(--rule)}
 #say textarea{appearance:none;border:0;border-radius:0;background:none;color:var(--after);font:inherit;font-size:16px;line-height:1.45;padding:12px 0;height:48px;resize:none;outline:0;overflow-y:auto}   /* 16 px: below it iOS zooms in */
 #say textarea::placeholder{color:var(--dim)}
 #say button{appearance:none;border:0;background:none;color:var(--after);width:56px;height:48px;align-self:end;display:grid;place-items:center;cursor:pointer}
@@ -135,10 +139,7 @@ details p b{font-weight:400;color:var(--before)}
 #say #cannot{display:none}
 #say.off #cannot{display:block;padding-bottom:12px;color:var(--caption)}
 #say.off :is(textarea,button,#pics){display:none}
-.typing{--bar:0px}
 .typing #bar{display:none}
-.typing #say{bottom:var(--kb,0px)}
-main{padding-bottom:calc(var(--bar) + var(--say,0px) + 24px + env(safe-area-inset-bottom))}
 .msg.wait{color:var(--before)}
 .undo{appearance:none;border:0;background:none;font:inherit;font-size:11px;color:var(--after);text-decoration:underline;text-decoration-color:var(--before);text-underline-offset:4px;padding:10px 0 4px;cursor:pointer}
 .ask .opt{display:block;width:100%;text-align:left;background:var(--raised);color:var(--after);border:0;font:inherit;padding:12px}
@@ -182,16 +183,17 @@ figcaption{padding:0 var(--pad);font-size:12.5px;color:var(--after)}
 .tbl.pad a{text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:4px}
 .here td{color:#fff}
 
-#link{position:fixed;inset:auto 0 calc(var(--bar) + var(--say,0px) + env(safe-area-inset-bottom)) 0;z-index:3;background:var(--after);color:var(--surface);padding:11px var(--pad);font-size:11.5px}
+#link{background:var(--after);color:var(--surface);padding:11px var(--pad);font-size:11.5px}
 
 @media(min-width:1000px){   /* both pages side by side, so no bar */
-  :root{--bar:0px;--pad:24px}
+  :root{--pad:24px}
   #bar{display:none}
   .tabs>*{max-width:32ch}
+  body.both{display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,2fr) minmax(0,3fr)}
+  .both>:not(.tabs){grid-column:1/-1}
   .both main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start}
-  .both #tabs-sessions{right:60%}
-  .both #tabs-queue{left:40%;border-left:1px solid var(--row)}
-  .both #queue{border-left:1px solid var(--row);min-height:100dvh}
+  .both #tabs-queue{border-left:1px solid var(--row)}
+  .both #queue{border-left:1px solid var(--row);min-height:100%}
   #detail{max-width:900px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

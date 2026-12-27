@@ -1,5 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
+const page = document.querySelector("main");   // the only thing that scrolls: were it the window, the browser's own bars would slide and carry the box along
+const bottom = () => page.scrollTo(0, page.scrollHeight), atEnd = () => page.scrollHeight - page.scrollTop - page.clientHeight < 80;
 const S = JSON.parse($("state").textContent);
 let skew = S.now - Date.now(), view = null, only = "", ws, retry = 0, lastWord = Date.now();
 const now = () => (Date.now() + skew) / 1000;
@@ -79,7 +81,7 @@ function machineTabs() {
     ...S.machines.map((m) => ({ key: m.name, text: title(m.name), n: n(m), on: only === m.name, cls: m.state !== "connected" ? "mark asleep" : "" })),
     { key: "/done", text: "Finished", on: only === "/done", cls: "pin" }], (x) => x.key, tab);
 }
-function pick(m) { only = m; drawQueue(); centre($("tabs-queue"), true); if (!matchMedia("(min-width:1000px)").matches) scrollTo(0, 0); }
+function pick(m) { only = m; drawQueue(); centre($("tabs-queue"), true); if (!matchMedia("(min-width:1000px)").matches) page.scrollTo(0, 0); }
 
 function drawSessions() {
   sessionTabs();
@@ -250,8 +252,7 @@ async function attach(files) {
 $("add").onclick = () => $("file").click();
 $("file").onchange = () => { const f = [...$("file").files]; $("file").value = ""; attach(f); };
 box.addEventListener("paste", (e) => { const f = [...e.clipboardData.files].filter((x) => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); attach(f); } });
-const grow = () => { box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight + 2, innerHeight * .4) + "px"; $("send").disabled = !!going || album().some((x) => !x.name) || !(box.value.trim() || album().length); room(); };
-const room = () => document.documentElement.style.setProperty("--say", say.hidden ? "0px" : say.offsetHeight + "px");
+const grow = () => { box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight + 2, innerHeight * .4) + "px"; $("send").disabled = !!going || album().some((x) => !x.name) || !(box.value.trim() || album().length); };
 function put(t, more) { box.value = more && box.value.trim() ? `${box.value.trim()}\n${t}` : t; drafts[route().id] = box.value; grow(); }
 function pickAnswer(all, q, label) {    // one line a question; a second tap changes the line, or adds to it where several may be chosen
   const head = all.length > 1 ? `${q.h || q.q}: ` : "", L = box.value.split("\n").filter((x) => x.trim()), i = all.length > 1 ? L.findIndex((x) => x.startsWith(head)) : L.length ? 0 : -1;
@@ -262,13 +263,13 @@ function pickAnswer(all, q, label) {    // one line a question; a second tap cha
 function drawSay() {
   const r = route(), s = r.p === "session" && r.id ? S.sessions.find((x) => x.sid === r.id) : null, was = say.dataset.sid || "";
   if (was !== (s?.sid || "")) { if (was) drafts[was] = box.value; say.dataset.sid = s?.sid || ""; box.value = drafts[s?.sid] || ""; note(""); drawPics(); }
-  say.hidden = !s; if (!s) return room();
+  say.hidden = !s; if (!s) return;
   const can = !!s.chat; say.classList.toggle("off", !can);
   $("cannot").textContent = can ? "" : s.status === "asleep" ? "This session has stopped. Open it on the desktop to answer." : "This session was open before chat was set up. Type /reload-plugins in it once on the desktop.";
   box.placeholder = s.status === "waiting" || s.status === "idle" || s.needs ? "Answer" : "Message";
   grow();
 }
-function note(t) { $("note").textContent = t; $("note").hidden = !t; room(); }
+function note(t) { $("note").textContent = t; $("note").hidden = !t; }
 function send() {
   const text = box.value.trim(), sid = say.dataset.sid, pics = album().map((x) => x.name), key = JSON.stringify([sid, text, pics]); if ($("send").disabled) return;
   if (ws?.readyState !== 1) return note("No connection to the desktop. Your text is still here.");
@@ -280,7 +281,7 @@ function send() {
 function sent(m) {
   if (!going || m.sent !== going.id) return;
   clearTimeout(going.timer); const g = going; going = null; if (m.no) note(m.no); else tried = null;
-  if (!m.no) { drafts[g.sid] = ""; for (const x of albums[g.sid]?.splice(0) || []) URL.revokeObjectURL(x.url); drawPics(); if (say.dataset.sid === g.sid && box.value.trim() === g.text) box.value = ""; scrollTo(0, document.documentElement.scrollHeight); }
+  if (!m.no) { drafts[g.sid] = ""; for (const x of albums[g.sid]?.splice(0) || []) URL.revokeObjectURL(x.url); drawPics(); if (say.dataset.sid === g.sid && box.value.trim() === g.text) box.value = ""; bottom(); }
   grow();
 }
 function outRow(o) {
@@ -294,17 +295,21 @@ function outRow(o) {
 say.addEventListener("submit", (e) => { e.preventDefault(); send(); });
 box.addEventListener("input", () => { drafts[say.dataset.sid] = box.value; grow(); });
 box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(hover:hover) and (pointer:fine)").matches) { e.preventDefault(); send(); } });   // a phone's Enter is a new line
-if (window.visualViewport) {            // the keyboard: iOS lays it over the page, so the box is moved above it
-  const vv = visualViewport, set = (k) => document.documentElement.style.setProperty("--kb", k + "px");
+if (window.visualViewport) {            // the keyboard: Chrome makes the page shorter by itself; iOS lays the keyboard over it, so the page is made to fit above
+  const vv = visualViewport, body = document.body.style; let low = Infinity;
   const fit = () => {
-    const k = vv.scale > 1.01 ? 0 : Math.max(0, innerHeight - vv.height - vv.offsetTop), open = k >= 80; set(open ? k : 0);
-    if (!document.body.classList.contains("typing") || say.hidden || vv.scale > 1.01) return;
-    const off = say.getBoundingClientRect().bottom - (vv.offsetTop + vv.height);   // where it really is: a browser's own bars can be in one number and not in the other
-    if (Math.abs(off) > 1 && Math.abs(off) < 200) set((open ? k : 0) + off);
+    if (vv.scale > 1.01) return;        // zoomed in with two fingers
+    const k = innerHeight - vv.height - vv.offsetTop, over = k + vv.offsetTop >= 80;
+    body.height = over ? vv.height + "px" : ""; body.transform = over && vv.offsetTop ? `translateY(${vv.offsetTop}px)` : "";
+    if (!document.body.classList.contains("typing")) low = Infinity; else low = Math.min(low, vv.height);
+    if (vv.height > low + 120) { low = Infinity; box.blur(); typing(false); }   // the keyboard was closed with the phone's back button
   };
-  vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); box.addEventListener("focus", () => setTimeout(fit, 400)); box.addEventListener("input", fit);
+  vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit);
 }
-const typing = (on) => { const end = innerHeight + scrollY > document.documentElement.scrollHeight - 120; document.body.classList.toggle("typing", on); if (end) setTimeout(() => scrollTo(0, document.documentElement.scrollHeight), 250); };
+const typing = (on) => document.body.classList.toggle("typing", on);
+let end = false, tall = 0;                        // the last message stays in sight when the keyboard or a longer text takes room
+page.addEventListener("scroll", () => { if (page.clientHeight === tall) end = atEnd(); }, { passive: true });   // not while its height is changing
+new ResizeObserver(() => { tall = page.clientHeight; if (end && route().p === "session" && route().id) bottom(); }).observe(page);
 box.addEventListener("focus", () => typing(true)); box.addEventListener("blur", () => typing(false));
 
 // ---- what a run measured ----
@@ -369,7 +374,7 @@ function drawJob(box, d) {
 }
 function drawSession(box, d, fresh) {
   const s = S.sessions.find((x) => x.sid === route().id); if (!s) return gone(box, "sessions", "This session is closed.");
-  const end = fresh || innerHeight + scrollY > document.documentElement.scrollHeight - 80;
+  const stay = fresh || atEnd();
   if (!box._feed) { box._top = el("div"); box._feed = el("div"); box.replaceChildren(box._top, box._feed); }
   const key = JSON.stringify(s);
   if (box._key !== key || fresh) {
@@ -384,7 +389,7 @@ function drawSession(box, d, fresh) {
   const list = [...d.items.map((g) => ({ ...g, i: g.at + "/" + g.k + "/" + (g.t || g.id || "").slice(0, 40) })), ...d.out.map((o) => ({ ...o, k: "out", i: o.id, late: now() - o.at > 6 }))];
   if (list.length) keyed(box._feed, list, (g) => g.i, (g) => (g.k === "out" ? outRow(g) : feedRow(g)));
   else { box._feed._rows = null; box._feed.replaceChildren(el("p", "empty", "Nothing has been said in this session yet.")); }
-  if (end) scrollTo(0, document.documentElement.scrollHeight);
+  if (stay) { bottom(); end = true; }
 }
 function gone(box, back, text) { box._feed = null; box.replaceChildren(header("Not here any more", back, el("div", "state", text))); }
 
@@ -393,26 +398,26 @@ const route = () => { const [p, id] = location.hash.slice(1).split("/"); return 
 history.scrollRestoration = "manual";   // go() does it
 const scrolls = {}; let shown = "", last = "#sessions";   // last: the sessions tab you come back to from the queue
 function go() {
-  const r = route(), box = $("detail"), deep = !!r.id, page = deep ? (r.p === "job" ? "queue" : "sessions") : r.p === "queue" ? "queue" : "sessions";
+  const r = route(), box = $("detail"), deep = !!r.id, at = deep ? (r.p === "job" ? "queue" : "sessions") : r.p === "queue" ? "queue" : "sessions";
   const wide = matchMedia("(min-width:1000px)").matches, here = location.hash;
   if (shown !== here) { box.replaceChildren(); box._feed = box._key = box._head = null; view = null; }
-  if (page === "sessions") last = here || "#sessions";
+  if (at === "sessions") last = here || "#sessions";
   for (const a of $("bar").children) {
-    a.dataset.page === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
-    if (a.dataset.page === "sessions") a.href = page === "sessions" ? "#sessions" : last;
+    a.dataset.page === at ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+    if (a.dataset.page === "sessions") a.href = at === "sessions" ? "#sessions" : last;
   }
-  $("tabs-sessions").hidden = r.p === "job" || (page !== "sessions" && !wide); $("tabs-queue").hidden = deep || (page !== "queue" && !wide);
-  document.body.className = (r.p === "job" ? "" : "tabbed") + (deep ? "" : " both");
+  $("tabs-sessions").hidden = r.p === "job" || (at !== "sessions" && !wide); $("tabs-queue").hidden = deep || (at !== "queue" && !wide);
+  document.body.classList.toggle("tabbed", r.p !== "job"); document.body.classList.toggle("both", !deep);
   sessionTabs(); if (shown !== here) for (const t of document.querySelectorAll(".tabs")) centre(t, !!shown);
   drawSay();
-  $("sessions").hidden = deep || (!wide && page !== "sessions"); $("queue").hidden = deep || (!wide && page !== "queue"); box.hidden = !deep;
-  if (shown !== here) { shown = here; scrollTo(0, deep ? 0 : scrolls[page] || 0); }
-  if (deep && !view) box.replaceChildren(header("…", page, el("div", "state", "reading")));
+  $("sessions").hidden = deep || (!wide && at !== "sessions"); $("queue").hidden = deep || (!wide && at !== "queue"); box.hidden = !deep;
+  if (shown !== here) { shown = here; page.scrollTo(0, deep ? 0 : scrolls[at] || 0); }
+  if (deep && !view) box.replaceChildren(header("…", at, el("div", "state", "reading")));
   if (ws?.readyState === 1) ws.send(deep ? `${r.p}/${r.id}` : "none");
 }
-addEventListener("scroll", () => { const r = route(); if (!r.id && shown === location.hash) scrolls[r.p] = scrollY; }, { passive: true });
+page.addEventListener("scroll", () => { const r = route(); if (!r.id && shown === location.hash) scrolls[r.p] = page.scrollTop; }, { passive: true });
 addEventListener("hashchange", go);
-addEventListener("click", (e) => { const a = e.target.closest?.('a[href^="#"]'); if (!a) return; e.preventDefault(); if (a.hash === location.hash) return scrollTo({ top: 0, behavior: "smooth" });
+addEventListener("click", (e) => { const a = e.target.closest?.('a[href^="#"]'); if (!a) return; e.preventDefault(); if (a.hash === location.hash) return page.scrollTo({ top: 0, behavior: "smooth" });
   const from = route(), to = a.hash.slice(1).split("/"), tabs = a.closest("nav") && (from.id ? from.p === "session" && to[0].startsWith("session") : !to[1]);   // tab to tab: no step back
   history[tabs ? "replaceState" : "pushState"]({ in: true }, "", a.hash); go(); });
 addEventListener("popstate", go);
@@ -420,7 +425,7 @@ matchMedia("(min-width:1000px)").addEventListener("change", go);
 
 // ---- a swipe goes to the tab beside; the page follows the finger ----
 {
-  const page = document.querySelector("main"), calm = matchMedia("(prefers-reduced-motion:reduce)"), EDGE = 22;   // px at the sides: the phone's own back gesture
+  const calm = matchMedia("(prefers-reduced-motion:reduce)"), EDGE = 22;   // px at the sides: the phone's own back gesture
   let g = null;
   const move = (x) => (page.style.transform = x && !calm.matches ? `translateX(${x}px)` : "");
   const sideways = (e) => { for (; e && e !== page; e = e.parentElement) if (e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)) return true; return false; };
