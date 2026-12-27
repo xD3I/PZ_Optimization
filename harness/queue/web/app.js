@@ -129,11 +129,13 @@ function outcome(j) {
   if (j.status === "failed") return "failed";
   if (j.status === "cancelled") return "cancelled";
   if (j.verdict && j.verdict !== "valid") return j.verdict.replace(/_/g, " ");
-  return j.fps ? `${Math.round(j.fps)} fps` : "done";
+  return j.fps ? `${nice(j.fps)} fps` : "done";
 }
+const nice = (v) => (v >= 100 ? String(Math.round(v)) : String(+v.toFixed(v < 10 ? 2 : 1)));
 const bad = (j) => j.status === "failed" || (j.verdict && j.verdict !== "valid");
 function doneRow(j) {
-  const a = el("a", "row", el("div", "top", el("span", "", j.label), el("span", bad(j) ? "white" : "", outcome(j))),
+  const a = el("a", "row", el("div", "top", el("span", "", j.label), el("span", bad(j) || j.fps ? "white" : "", outcome(j))),
+    j.fps ? el("div", "nums", ...[["1 % low", j.low, ""], ["p99", j.p99, " ms"], ["GPU", j.gpu, " %"]].filter((x) => x[1] != null).map(([k, v, u]) => el("span", "", k + " ", el("b", "", nice(v) + u)))) : null,
     live("div", "dim one", () => `${j.machine}, ${span(now() - j.end)} ago, ${j.who}`));
   a.href = "#job/" + j.id; return a;
 }
@@ -183,12 +185,161 @@ function markdown(text, box) {
 }
 function feedRow(g) {
   if (g.k === "tools") {
-    const last = g.l[g.l.length - 1], d = el("details", "", el("summary", "", el("b", "", count(g.l.length, "step")), el("span", "one", last.t || last.n)));
+    const last = g.l[g.l.length - 1], d = el("details", "", el("summary", "", el("b", "", count(g.n, "step")), el("span", "one", last.t || last.n)));
+    if (g.n > g.l.length) d.append(el("p", "", `the last ${g.l.length}:`));
     for (const x of g.l) d.append(el("p", "", el("b", "", x.n), " " + x.t)); return d;
   }
+  if (g.k === "ask") return askRow(g);
+  if (g.k === "pics") return el("div", "msg seen", el("div", "when", `Claude looked at ${count(g.l.length, "picture")}`), picRow(g.l));
   const b = el("div", "msg" + (g.k === "you" ? " mine" : ""), el("div", "when", `${g.k === "you" ? "You" : "Claude"}, ${clock(g.at)}`));
-  if (g.k === "you") b.append(el("div", "", g.t)); else markdown(g.t, b);
+  if (g.k === "you") g.t && b.append(el("div", "", g.t)); else markdown(g.t, b);
+  if (g.p?.length) b.append(picRow(g.p));
   return b;
+}
+function picRow(keys) {        // fixed height, so nothing moves when they arrive
+  const urls = keys.map((k) => "/pic/" + k);
+  return el("div", "pics", ...urls.map((u, i) => { const m = el("img"), b = el("button", "", m); b.type = "button"; b.setAttribute("aria-label", `Open picture ${i + 1} of ${urls.length}`);
+    m.loading = "lazy"; m.decoding = "async"; m.alt = ""; m.onerror = () => b.replaceWith(el("span", "dim", "This picture is gone.")); m.src = u; b.onclick = () => look(urls, i); return b; }));
+}
+function look(urls, i) {       // the whole screen; sideways to the next one, two fingers to zoom
+  const v = $("view"), strip = v.firstChild;
+  strip.replaceChildren(...urls.map((u) => { const m = el("img"); m.src = u; m.alt = ""; return el("div", "", m); }));
+  v.showModal(); strip.scrollLeft = strip.clientWidth * i;
+}
+$("view").addEventListener("click", () => $("view").close());
+$("view").addEventListener("close", () => $("view").firstChild.replaceChildren());
+function askRow(g) {           // a question of the session; while it is open, a tap puts the answer in the box
+  const b = el("div", "msg ask", el("div", "when", `Claude asks, ${clock(g.at)}`));
+  for (const q of g.q) {
+    b.append(el("h3", "", q.q));
+    for (const o of q.o) {
+      const e = el(g.open ? "button" : "div", "opt", el("span", "", o.l), o.d ? el("small", "", o.d) : null);
+      if (g.open) { e.type = "button"; e.onclick = () => pickAnswer(g.q, q, o.l); }
+      b.append(e);
+    }
+  }
+  return b;
+}
+
+// ---- writing to a session ----
+const say = $("say"), box = $("text"), drafts = {}; let going = null, tried = null;
+const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
+const albums = {}, album = () => (albums[say.dataset.sid] ||= []);   // the pictures of each message being written: { id, url, name: "" until it is on the desktop }
+function drawPics() {
+  const p = $("pics"), a = album(); p.hidden = !a.length;
+  p.replaceChildren(...a.map((x) => { const m = el("img"), b = el("button", x.name ? "" : "up", m); m.src = x.url; m.alt = ""; b.type = "button"; b.setAttribute("aria-label", "Remove this picture");
+    b.onclick = () => { a.splice(a.indexOf(x), 1); drawPics(); }; return b; }));
+  grow();
+}
+async function smaller(file) { // at most 2000 px, which is all a session sees; made new, so where a photo was taken stays on the phone
+  const url = URL.createObjectURL(file), m = new Image(); m.src = url; await m.decode();
+  const k = Math.min(1, 2000 / Math.max(m.naturalWidth, m.naturalHeight)), c = document.createElement("canvas"); c.width = Math.round(m.naturalWidth * k); c.height = Math.round(m.naturalHeight * k);
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(m, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no()), "image/jpeg", .9));
+}
+async function attach(files) {
+  const sid = say.dataset.sid, a = album(); note("");
+  for (const f of files) {
+    if (a.length >= 10) { note("Ten pictures at most."); break; }
+    let x; try { const b = await smaller(f); x = { id: newId(), url: URL.createObjectURL(b), name: "" }; a.push(x); drawPics();
+      const r = await fetch(`/up?s=${sid}&id=${x.id}`, { method: "POST", body: b }), t = await r.text(); if (!r.ok) throw t; x.name = t; }
+    catch (e) { if (x) a.splice(a.indexOf(x), 1); note(typeof e === "string" ? e : x ? "The picture did not reach the desktop. Attach it again." : `${f.name} can not be opened as a picture.`); }
+    drawPics();
+  }
+}
+$("add").onclick = () => $("file").click();
+$("file").onchange = () => { const f = [...$("file").files]; $("file").value = ""; attach(f); };
+box.addEventListener("paste", (e) => { const f = [...e.clipboardData.files].filter((x) => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); attach(f); } });
+const grow = () => { box.style.height = "auto"; box.style.height = Math.min(box.scrollHeight + 2, innerHeight * .4) + "px"; $("send").disabled = !!going || album().some((x) => !x.name) || !(box.value.trim() || album().length); room(); };
+const room = () => document.documentElement.style.setProperty("--say", say.hidden ? "0px" : say.offsetHeight + "px");
+function put(t, more) { box.value = more && box.value.trim() ? `${box.value.trim()}\n${t}` : t; drafts[route().id] = box.value; grow(); }
+function pickAnswer(all, q, label) {    // one line a question; a second tap changes the line, or adds to it where several may be chosen
+  const head = all.length > 1 ? `${q.h || q.q}: ` : "", L = box.value.split("\n").filter((x) => x.trim()), i = all.length > 1 ? L.findIndex((x) => x.startsWith(head)) : L.length ? 0 : -1;
+  const had = i >= 0 && q.many ? L[i].slice(head.length).split(", ").filter((x) => q.o.some((o) => o.l === x)) : [];
+  const line = head + (had.includes(label) ? had.filter((x) => x !== label) : [...had, label]).join(", ");
+  if (all.length === 1) put(line); else { i < 0 ? L.push(line) : (L[i] = line); put(L.join("\n")); }
+}
+function drawSay() {
+  const r = route(), s = r.p === "session" && r.id ? S.sessions.find((x) => x.sid === r.id) : null, was = say.dataset.sid || "";
+  if (was !== (s?.sid || "")) { if (was) drafts[was] = box.value; say.dataset.sid = s?.sid || ""; box.value = drafts[s?.sid] || ""; note(""); drawPics(); }
+  say.hidden = !s; if (!s) return room();
+  const can = !!s.chat; say.classList.toggle("off", !can);
+  $("cannot").textContent = can ? "" : s.status === "asleep" ? "This session has stopped. Open it on the desktop to answer." : "This session was open before chat was set up. Type /reload-plugins in it once on the desktop.";
+  box.placeholder = s.status === "waiting" || s.status === "idle" || s.needs ? "Answer" : "Message";
+  grow();
+}
+function note(t) { $("note").textContent = t; $("note").hidden = !t; room(); }
+function send() {
+  const text = box.value.trim(), sid = say.dataset.sid, pics = album().map((x) => x.name), key = JSON.stringify([sid, text, pics]); if ($("send").disabled) return;
+  if (ws?.readyState !== 1) return note("No connection to the desktop. Your text is still here.");
+  if (tried?.key !== key) tried = { id: newId(), text, sid, key };   // the same text again after a lost answer keeps its id: it can not go in twice
+  going = tried; note(""); grow();
+  ws.send(JSON.stringify({ say: sid, id: going.id, text, pics }));
+  going.timer = setTimeout(() => { if (going) { going = null; note("The desktop did not answer. Your text is still here."); grow(); } }, 8000);
+}
+function sent(m) {
+  if (!going || m.sent !== going.id) return;
+  clearTimeout(going.timer); const g = going; going = null; if (m.no) note(m.no); else tried = null;
+  if (!m.no) { drafts[g.sid] = ""; for (const x of albums[g.sid]?.splice(0) || []) URL.revokeObjectURL(x.url); drawPics(); if (say.dataset.sid === g.sid && box.value.trim() === g.text) box.value = ""; scrollTo(0, document.documentElement.scrollHeight); }
+  grow();
+}
+function outRow(o) {
+  const b = el("div", "msg mine" + (o.s === "no" ? "" : " wait"), el("div", "when", o.s === "no" ? `Did not go in: ${o.why}` : o.s === "sent" ? "You, goes in after its current step" : "You, sending"), o.t ? el("div", "", o.t) : null, o.pics.length ? picRow(o.pics) : null);
+  if (o.s === "no" || (o.s === "msg" && now() - o.at > 6)) {
+    const x = el("button", "undo", o.s === "no" ? "Take it back" : "Not picked up yet. Take it back"); x.type = "button";
+    x.onclick = () => { ws?.readyState === 1 && ws.send(JSON.stringify({ drop: route().id, id: o.id })); if (o.t) put(o.t, true); album().push(...o.names.map((n, i) => ({ id: n, url: "/pic/" + o.pics[i], name: n }))); drawPics(); }; b.append(x);
+  }
+  return b;
+}
+say.addEventListener("submit", (e) => { e.preventDefault(); send(); });
+box.addEventListener("input", () => { drafts[say.dataset.sid] = box.value; grow(); });
+box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && matchMedia("(hover:hover) and (pointer:fine)").matches) { e.preventDefault(); send(); } });   // a phone's Enter is a new line
+if (window.visualViewport) {            // the keyboard: iOS lays it over the page, so the box is moved above it
+  const vv = visualViewport, set = (k) => document.documentElement.style.setProperty("--kb", k + "px");
+  const fit = () => {
+    const k = vv.scale > 1.01 ? 0 : Math.max(0, innerHeight - vv.height - vv.offsetTop), open = k >= 80; set(open ? k : 0);
+    if (!document.body.classList.contains("typing") || say.hidden || vv.scale > 1.01) return;
+    const off = say.getBoundingClientRect().bottom - (vv.offsetTop + vv.height);   // where it really is: a browser's own bars can be in one number and not in the other
+    if (Math.abs(off) > 1 && Math.abs(off) < 200) set((open ? k : 0) + off);
+  };
+  vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); box.addEventListener("focus", () => setTimeout(fit, 400)); box.addEventListener("input", fit);
+}
+const typing = (on) => { const end = innerHeight + scrollY > document.documentElement.scrollHeight - 120; document.body.classList.toggle("typing", on); if (end) setTimeout(() => scrollTo(0, document.documentElement.scrollHeight), 250); };
+box.addEventListener("focus", () => typing(true)); box.addEventListener("blur", () => typing(false));
+
+// ---- what a run measured ----
+const SVG = "http://www.w3.org/2000/svg";
+function svg(tag, at, ...kids) { const e = document.createElementNS(SVG, tag); for (const k in at) e.setAttribute(k, at[k]); e.append(...kids); return e; }
+function chart(c) {                    // grey bars: the longest frame of each slice; white line: the average
+  const W = 320, H = 96, n = c.d.length, w = W / n, all = c.d.filter(Boolean), peak = Math.max(...all.map((x) => x[1]));
+  const step = [.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((x) => peak / x <= 3.2) || 10000, top = Math.max(peak, step), y = (v) => H - v / top * (H - 4);
+  const g = svg("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", "aria-hidden": "true" });
+  for (let v = step; v <= top; v += step) g.append(svg("path", { class: "grid", d: `M0 ${y(v)}H${W}` }));
+  let bars = "", line = "", pen = "M";
+  c.d.forEach((x, i) => { if (!x) { pen = "M"; return; } bars += `M${(i * w + w * .15).toFixed(2)} ${H}V${y(x[1]).toFixed(2)}h${(w * .7).toFixed(2)}V${H}z`; line += `${pen}${(i * w + w / 2).toFixed(2)} ${y(x[0]).toFixed(2)}`; pen = "L"; });
+  const at = svg("path", { class: "at", d: "" });
+  g.append(svg("path", { class: "bars", d: bars }), svg("path", { class: "line", d: line }), at);
+  const still = [el("span", "key max", "longest frame"), el("span", "key avg", "average")], read = el("div", "legend", ...still);
+  const plot = el("div", "plot", g); for (let v = step; v <= top; v += step) { const l = el("i", "", `${v} ms`); l.style.top = `${y(v) / H * 100}%`; plot.append(l); }
+  const show = (e) => { const b = plot.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.floor((e.clientX - b.left) / b.width * n))), x = c.d[i]; if (!x) return;
+    at.setAttribute("d", `M${(i * w + w / 2).toFixed(2)} 0V${H}`); read.replaceChildren(el("span", "", `at ${Math.round((i + .5) / n * c.secs)} s`), el("span", "key max", `${nice(x[1])} ms`), el("span", "key avg", `${nice(x[0])} ms`)); };
+  const off = () => { at.setAttribute("d", ""); read.replaceChildren(...still); };
+  plot.addEventListener("pointerdown", show); plot.addEventListener("pointermove", show); plot.addEventListener("pointerleave", off); plot.addEventListener("pointercancel", off);
+  const f = el("figure", "", el("figcaption", "", "Frame time along the route"), read, plot, el("div", "axis", el("span", "", "0 s"), el("span", "", `${c.secs} s`)));
+  f.setAttribute("aria-label", `Frame time along the route of ${c.secs} s, the longest frame ${nice(peak)} ms`); return f;
+}
+function perfBox(d, id) {
+  const p = d.perf[0], out = [], unit = (v, u) => el("span", "", nice(v), el("small", "", " " + u));
+  out.push(el("div", "hero", el("div", "fps", unit(p.fps, "fps")), el("div", "", ...[["1 % low", p.low, "fps"], ["p99", p.p99, "ms"], ["p99.9", p.p999, "ms"]].filter((x) => x[1] != null).map(([k, v, u]) => el("div", "", el("small", "", k), unit(v, u))))));
+  if (d.chart) out.push(chart(d.chart));
+  const cells = [["Average frame", p.mean, "ms"], ["Longest frame", p.max, "ms"], ["Jitter", p.jitter, "ms"], [p.cap ? `Under ${nice(p.cap)} fps` : "", p.under, "% of frames"], ["GPU load", p.gpu, "%"], ["CPU load", p.cpu, "%"],
+    ["Game thread", p.game, "% of a core"], ["Render thread", p.render, "% of a core"], ["Power", p.watt, "W"], ["GPU power", p.gpuWatt, "W"]].filter((x) => x[0] && x[1] != null);
+  if (cells.length) out.push(el("div", "cells", ...cells.map(([k, v, u]) => el("div", "", el("small", "", k), unit(v, u)))));
+  const table = (rows, name) => { const t = el("table", "", el("tr", "", ...[name, "fps", "1 % low", "p99 ms"].map((x) => el("th", "", x))));
+    for (const x of rows) t.append(el("tr", x.id === id ? "here" : "", el("td", "", x.id && x.id !== id ? linkTo("#job/" + x.id, x.label) : x.label || x.name, x.verdict && bad(x) ? el("small", "", " " + outcome(x)) : null), ...[x.fps, x.low, x.p99].map((v) => el("td", "", v == null ? "" : nice(v))))); return el("div", "tbl pad", t); };
+  if (d.perf.length > 1) out.push(el("h2", "sub", "All measurements"), table(d.perf, "Name"));
+  if (d.like.length > 1) out.push(el("h2", "sub", d.job.kind === "run" ? "Runs on this route" : "This session's runs"), table(d.like, "Newest first"));
+  return out;
 }
 function header(title, back, state, cls) {
   if (back !== "queue") return el("div", "dhead" + (cls || ""), state);   // a session: its tab has the name and is the way back
@@ -202,15 +353,15 @@ const linkTo = (href, text) => { const a = el("a", "", text); a.href = href; ret
 function drawJob(box, d) {
   const j = d.job, s = S.sessions.find((x) => x.sid.slice(0, 8) === j.sid.slice(0, 8));
   const st = j.status === "running" ? live("div", "state", () => (j.start ? `running for ${span(now() - j.start)} of about ${span(j.size)}` : "about to start"))
-    : el("div", "state", j.status === "pending" ? "waiting" : `${outcome(j)}${j.p99 ? `, p99 ${j.p99} ms` : ""}, took ${span(j.ran)}`);
+    : el("div", "state", j.status === "pending" ? "waiting" : j.fps ? `${bad(j) ? outcome(j) : j.verdict || "done"}, ${j.machine}, ${clock(j.end)}` : `${outcome(j)}, took ${span(j.ran)}`);
   const dl = el("dl");
   pair(dl, "Why", j.intent); pair(dl, "Where the task stands", d.progress); pair(dl, "Goal", d.goal);
   pair(dl, "Session", s ? linkTo("#session/" + s.sid, j.who === s.name ? s.name : `${j.who} (${s.name})`) : j.who);
   pair(dl, "Machine", `${j.machine}, ${j.kind}`); pair(dl, "Submitted", clock(j.at)); if (j.end) pair(dl, "Finished", clock(j.end));
-  pair(dl, "Held back by", j.blocked); pair(dl, "Tests", d.resource); pair(dl, "Folder", d.cwd);
-  const parts = [header(j.label, "queue", st, bad(j) ? " you" : ""), dl];
+  if (d.perf.length) pair(dl, "Took", span(j.ran)); pair(dl, "Held back by", j.blocked); pair(dl, "Tests", d.resource); pair(dl, "Folder", d.cwd);
+  const parts = [header(j.label, "queue", st, bad(j) ? " you" : ""), ...(d.perf.length ? perfBox(d, j.id) : []), dl];
   if (d.log && j.status === "running") parts.push(el("h2", "sub", "Output now"), el("pre", "wrap", d.log));
-  if (d.result) parts.push(el("h2", "sub", "Result"), el("pre", "", d.result));
+  if (d.result) parts.push(el("h2", "sub", d.perf.length ? "Full report" : "Result"), el("pre", "", d.result));
   if (d.log && j.status !== "running") parts.push(el("h2", "sub", "Last output"), el("pre", "wrap", d.log));
   if (d.args) parts.push(el("h2", "sub", "Arguments"), el("pre", "wrap", d.args));
   const at = [...box.querySelectorAll("pre")].map((p) => p.scrollLeft);
@@ -230,9 +381,8 @@ function drawSession(box, d, fresh) {
     box._head?.remove(); box._head = header(s.name, "sessions", live("div", "state", () => stateText(s)), yours(s) ? " you" : "");
     box.prepend(box._head); box._top.replaceChildren(el("h1", "name full", s.name), dl);
   }
-  const groups = [];
-  for (const x of d.items) { const g = groups[groups.length - 1]; if (x.k !== "tool") groups.push(x); else if (g?.k === "tools") g.l.push(x); else groups.push({ k: "tools", at: x.at, l: [x] }); }
-  if (groups.length) keyed(box._feed, groups.map((g, i) => ({ ...g, i: g.at + "/" + g.k + "/" + (g.t || "").slice(0, 40) + (g.l ? g.l[0].t : "") })), (g) => g.i, feedRow);
+  const list = [...d.items.map((g) => ({ ...g, i: g.at + "/" + g.k + "/" + (g.t || g.id || "").slice(0, 40) })), ...d.out.map((o) => ({ ...o, k: "out", i: o.id, late: now() - o.at > 6 }))];
+  if (list.length) keyed(box._feed, list, (g) => g.i, (g) => (g.k === "out" ? outRow(g) : feedRow(g)));
   else { box._feed._rows = null; box._feed.replaceChildren(el("p", "empty", "Nothing has been said in this session yet.")); }
   if (end) scrollTo(0, document.documentElement.scrollHeight);
 }
@@ -254,6 +404,7 @@ function go() {
   $("tabs-sessions").hidden = r.p === "job" || (page !== "sessions" && !wide); $("tabs-queue").hidden = deep || (page !== "queue" && !wide);
   document.body.className = (r.p === "job" ? "" : "tabbed") + (deep ? "" : " both");
   sessionTabs(); if (shown !== here) for (const t of document.querySelectorAll(".tabs")) centre(t, !!shown);
+  drawSay();
   $("sessions").hidden = deep || (!wide && page !== "sessions"); $("queue").hidden = deep || (!wide && page !== "queue"); box.hidden = !deep;
   if (shown !== here) { shown = here; scrollTo(0, deep ? 0 : scrolls[page] || 0); }
   if (deep && !view) box.replaceChildren(header("…", page, el("div", "state", "reading")));
@@ -308,6 +459,7 @@ function connect() {
   w.onmessage = (e) => {
     lastWord = Date.now(); const m = JSON.parse(e.data);
     if (m.now) skew = m.now - Date.now();
+    if (m.sent) return sent(m);
     if ("view" in m) {
       const r = route(); if (m.view !== `${r.p}/${r.id}`) return;
       const fresh = !view, box = $("detail"); view = m;
@@ -315,10 +467,10 @@ function connect() {
       return r.p === "job" ? drawJob(box, m.data) : drawSession(box, m.data, fresh);
     }
     for (const k of ["machines", "done", "sessions"]) if (m[k]) S[k] = m[k];
-    if (m.sessions) drawSessions(); if (m.machines || m.done) drawQueue();
+    if (m.sessions) { drawSessions(); drawSay(); } if (m.machines || m.done) drawQueue();
     if (view?.data && route().p === "session" && (m.sessions || m.machines)) drawSession($("detail"), view.data);
   };
-  w.onclose = () => { clearTimeout(slow); if (ws !== w) return; ws = null; if (document.hidden) return;
+  w.onclose = () => { clearTimeout(slow); if (going) { clearTimeout(going.timer); going = null; note("The connection was lost while sending. Your text is still here."); grow(); } if (ws !== w) return; ws = null; if (document.hidden) return;
     if (++retry > 1) word(`No connection to the desktop. This is from ${clock(lastWord / 1000 + skew / 1000)}.`);
     setTimeout(connect, Math.min(5000, 400 * retry)); };
 }

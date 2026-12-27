@@ -1,6 +1,8 @@
 #!/bin/bash
-# web.sh up|down|status|url|newkey|log: the run queue and the Claude sessions as a web page for a phone in the same network
-# (harness/queue/web/, read-only). User unit pzq-web, port 8788 (PZQ_WEB_PORT), on CPUs 6,7,14,15 at low priority so it never
+# web.sh up|down|status|url|newkey|log|chat on|chat off: the run queue and the Claude sessions as a web page for a phone in the
+# same network (harness/queue/web/). `chat on` adds a Claude Code mod (web/chat-mod) for this user, with which every session started
+# from then on takes messages from the page (an open one after /reload-plugins): whoever has the key can then tell the sessions what
+# to do. Without it the page only reads. User unit pzq-web, port 8788 (PZQ_WEB_PORT), on CPUs 6,7,14,15 at low priority so it never
 # disturbs a run; it reads nothing while no page is open. The key (~/.config/pzopt/queue-web-key) is part of the address that
 # `url` prints as a QR code; newkey makes a new one, which signs every phone out.
 set -euo pipefail
@@ -29,7 +31,11 @@ EOF
   down) systemctl --user disable --now "$U" ;;
   url) url; command -v qrencode >/dev/null && qrencode -t ANSIUTF8 -m 1 "$(url)" ;;
   newkey) key; systemctl --user restart "$U"; "$0" url ;;
+  chat) case ${2:-} in
+      on) claude plugin marketplace add "$H/web" && claude plugin install phone-chat@pzq-phone --scope user && echo "sessions that are open now: type /reload-plugins in each once" ;;
+      off) claude plugin uninstall phone-chat@pzq-phone --scope user; claude plugin marketplace remove pzq-phone ;;
+      *) claude plugin list | grep -A4 phone-chat || echo "chat is off" ;; esac ;;
   log) journalctl --user -u "$U" -n 40 --no-pager ;;
   status) systemctl --user is-active "$U" || true; systemctl --user show "$U" -p MemoryCurrent -p CPUUsageNSec ;;
-  *) sed -n 2,5p "$0"; exit 2 ;;
+  *) sed -n 2,8p "$0"; exit 2 ;;
 esac

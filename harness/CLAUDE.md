@@ -441,9 +441,15 @@ first command; until then, without a compiler, on macOS or with `PZOPT_NO_NATIVE
   (`--queue-dir <snapshot>` adds real records; never the live folder).
 - `queue.sh` is read by the running workers: replace it by a rename only (git does), never edit it in place in the main checkout.
 
-**On a phone** (2026-12-27): `harness/queue/web.sh up|down|status|url|newkey|log`, a read-only web page of the queue and the Claude sessions for the
+**On a phone** (2026-12-27): `harness/queue/web.sh up|down|status|url|newkey|log|chat on|chat off`, a web page of the queue and the Claude sessions for the
 same network (`harness/queue/web/`: plain HTML / CSS / JS, `server.js` on Bun; user unit `pzq-web`, port 8788). `url` prints the address with its key as a
-QR code. It reads the job folders itself, nothing while no page is open; after a change to the files run `web.sh up` again.
+QR code. It reads the job folders itself, nothing while no page is open; after a change to the files run `web.sh up` again. A finished job shows
+what it measured (`perf.js`: analyze.py's lines, or `<name>: complete fps N  1% low N  p50 N  p99 N ...` printed by a command), the frame time along the
+route from `pzopt-overlay.out`, and the runs on the same route (the queue's `sig=`). `chat on` installs the mod `web/chat-mod` for the user: a message
+typed on the page is a file in `~/.local/state/pzopt-chat/<session>/` that the session's own mod submits (busy: after the current step; an open
+question: as its answer; other dialogs still need the desktop). Sessions opened before it need `/reload-plugins` once. Pictures (`pics.js`): attached ones are made
+smaller on the phone, kept in the session's folder there (`pics/`) and named in the message for the session to open with Read; the page shows the pictures
+in the transcript and picture files a reply names.
 
 **Machines** (`harness/queue/machines.conf`: desktop = local; flip, dell, mac = ssh host, key, checkout,
 `PZ_ROOT`, `run_args`, display-env source, inhibit / steam_shutdown flags, installer, `runner=`). One worker
