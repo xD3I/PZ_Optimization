@@ -1,22 +1,31 @@
 #!/usr/bin/env python3
 """The native tools (tools/native/) against the Python they replace: every output must be identical.
 
-    tests/native/parity.py [px] [audit] [methods] [map] [sections] [install]      default: all; the parts are independent, run them in parallel
+    tests/native/parity.py [px] [audit] [methods] [map] [sections] [install] [queue]      default: all; the parts are independent, run them in parallel
 
     audit     --class-dir DIR...   class trees to fingerprint both ways (default build/stock and build/classes)
     map       --cells N            map cells compared, spread over the map by file size (default 48; needs the game's map files)
+    queue     --queue-dir DIR      a snapshot of a run queue (never the live one) besides the made-up queue; it is copied, --queues N random plans (300)
     sections  --run DIR...         runs with pzopt-gpusections.out and pzopt-pacing.out, besides the made-up data
 Exit 0 = identical (a part without its input says "skipped"), 1 = a difference.
 """
 import argparse
+import contextlib
 import collections
 import difflib
+import http.server
 import importlib.util
+import io
+import json
 import os
 import random
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -265,15 +274,347 @@ def install(_):
             check(f"install, {name}: refused", 1, run("native", classes).returncode)
             check(f"install, {name}: untouched", before, tree("native"))
     return f"{len(steps)} installs, {len(refused)} refusals"
+class Laya(http.server.BaseHTTPRequestHandler):
+    """Stands in for the model: an answer that depends on the question alone, and the questions kept for a comparison."""
+    asked, fail, log_message = [], 0, lambda *a: None
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        Laya.asked.append((self.path, body))
+        names = json.loads(body)["questions"]["next"]["criteria"]
+        rnd = random.Random(body)
+        out = json.dumps({"probabilities": {k: rnd.choice([rnd.random(), 0.25, 1e-7]) for k in names}}).encode()
+        self.send_response(Laya.fail or 200)
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+
+NOW = 1798370000.25  # the clock of both sides: PZQ_NOW for pzq, a patched time module and a `date` of our own for the scripts
+PHRASES = ["release of master", "hot-fix", "not urgent", "urgent", "others wait for it", "3/5 A/B runs", "7/7", "last check before the commit", "wrap up", "wrapping-up", "is waiting for", "may go last",
+           "runs of others sessions need", "horde", "in Louisville", "storm", "fog", "zoomed", "blinking", "drive-120", "120 km/h", "players can't", "publishes ", "release.sh", "release 36d8518f at its defaults",
+           "baseline", "A/B of the new key", "Über", "– then", "→ 5 ms", "nach dem Test", "x" * 70, "x" * 230, "\u00a0", "  ", "unblocks", "UNBLOCKSx", "rain and puddles", "thunder", "a crowd of zombies", "cutaway spinning", "2 of 2", "Load times", "start-up", "e\u0301", "\U0001F600", "spin", "church", "12/12", "a \"quoted\" one", "back\\slash"]
+
+
+def stamp(back):
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(NOW - back))
+
+
+def put(p, text, age=None):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(text if isinstance(text, bytes) else text.encode())
+    if age is not None:
+        os.utime(p, (NOW - age, NOW - age))
+
+
+def random_queue(q, rnd, machine, n):
+    """Pending jobs (and sometimes running, priority ones) with texts that hit the rules, umlauts, missing fields."""
+    sids = [f"{rnd.randrange(16**8):08x}-s{k}" for k in range(rnd.randrange(1, n + 1))]
+    for s in sids:
+        if rnd.random() < .8:
+            put(q / "sessions" / s / "name", rnd.choice(["finish-pass", "Grafana Übersicht und sehr langer Name", "a", "same name"]) + "\n")
+        if rnd.random() < .5:
+            put(q / "sessions" / s / "progress", " ".join(rnd.sample(PHRASES, 2)) + "\n")
+        if rnd.random() < .08:
+            put(q / "sessions" / s / "priority", "")
+    state = rnd.random()
+    phrases = PHRASES if rnd.random() < .5 else [p for p in PHRASES if p[0].isupper() or not p.isascii() or p[0] in "x abd"]   # half of them quiet: Laya's
+    for k in range(n + 3):
+        st = "pending" if k < n else rnd.choice(["done", "running", "failed"]) if state < .6 else "cancelled"
+        s, text = rnd.choice(sids), " ".join(rnd.sample(phrases, rnd.choice([0, 1, 2, 3, 3, 12])))
+        i = 9990 + k * 7
+        f = {"id": f"{i:04d}", "kind": rnd.choice(["run", "run", "cmd", "build", "media"]), "label": rnd.choice(["fe-warm", "x" * 40, "ü-label"]) + str(k),
+             "machine": machine if rnd.random() < .85 else "mac", "session": s, "intent": ("MAINTAINER PRIORITY " if rnd.random() < .04 else "") + text,
+             "progress": rnd.choice(["", " ".join(rnd.sample(phrases, 2))]), "submitted": rnd.choice([stamp(rnd.randrange(0, 9000 if state < .5 else 2600)), stamp(rnd.randrange(0, 900)), stamp(rnd.choice([2700, 2706, 600, 594])), ""]),
+             "size": rnd.choice(["", "20", "98", "98", "3600", "0"]), "resource": "gpu"}
+        d = q / "jobs" / f"{f['id']}-{f['label']}"
+        put(d / "job", "".join(f"{a}={b}\n" for a, b in f.items()))
+        put(d / "status", st + "\n")
+        if st != "pending" and rnd.random() < .9:
+            put(d / "started", stamp(rnd.randrange(0, 5000)) + "\n")
+
+
+def real_queue(q, rnd, machine, n, src):
+    """Real records of a snapshot, pending again: the texts sessions really write."""
+    for d in rnd.sample(src, n):
+        job = re.sub(r"(?m)^submitted=.*", lambda m: "submitted=" + stamp(rnd.randrange(0, 2700)), (d / "job").read_text(errors="replace"))
+        put(q / "jobs" / d.name / "job", re.sub(r"(?m)^machine=.*", f"machine={machine}", job))
+        put(q / "jobs" / d.name / "status", "pending\n")
+
+
+def replay(d):
+    """The submit of a real record, or None."""
+    f = {}
+    for ln in (d / "job").read_text(errors="replace").splitlines():
+        k, eq, v = ln.partition("=")
+        f.setdefault(k, v)
+    argv = (d / "argv").read_bytes().decode(errors="replace").split("\0")[:-1] if (d / "argv").exists() else []
+    if f.get("kind") not in ("run", "cmd", "media", "mp") or not argv or not f.get("intent") or not f.get("label") or (f["kind"] == "run" and not f.get("resource")):
+        return None
+    cmd = ["submit", f["kind"], "--no-start", "--intent", f["intent"], "--progress", f.get("progress") or "-", "--name", f.get("session_name") or "-", "--label", f["label"]]
+    for k in ("goal", "resource"):
+        cmd += [f"--{k}", f[k]] if f.get(k) else []
+    if f["kind"] == "run":
+        cmd += ["--machine", f["machine"], "--rebind"]
+    return [*cmd, "--", *argv]
+
+
+def odd_queue(q, pid, mpid):
+    """The states a real queue has been seen in, one job each."""
+    long = "Ob die Ähre über dem Straßenrand flackert – ein Vergleich, der weit über sechzig Zeichen lang ist → ja"
+    base = {"kind": "run", "machine": "desktop", "session": "aaaaaaaa-1", "intent": long, "progress": "2/5 läuft", "submitted": stamp(700), "size": "98", "sig": "0"}
+
+    def job(i, label, status, age=100, files={}, **kv):
+        d = q / "jobs" / f"{i}-{label}"
+        f = {"id": i, "label": label, **base, **kv}
+        put(d / "job", "".join(f"{a}={b}\n" for a, b in f.items() if b is not None))
+        if status is not None:
+            put(d / "status", status + "\n")
+        for n, t in files.items():
+            put(d / n, t)
+        os.utime(d, (NOW - age, NOW - age))
+        return d
+    job("0007", "old", "done", files={"exit": "0\n", "took": "81\n", "ran": "70\n", "result.txt": "job 0007\nverdict=valid tail_regressed=no\nverdict=invalid\n", "argv": "--preset\0storm\0--label\0old\0"}, sig=None)
+    job("0008", "same", "done", age=60, files={"exit": "0\n", "took": "91\n", "result.txt": "\xe4 no utf-8\n verdict=no\n".encode("latin-1"), "argv": "--preset\0storm\0--prop\0a=1\0--label\0same\0"}, sig=None)
+    job("0009", "same", "failed", age=50, files={"exit": "1\n", "took": "3\n", "result.txt": "x\r\nverdict=\r\n"})
+    job("0010", "nofiles", "done")
+    job("0011", "nostatus", None)
+    job("0012", "nosize", "pending", size=None, sig=None)
+    job("0013", "cancelled", "cancelled")
+    job("0099", "blocked", "pending", files={"blocked": "flip disconnected (since now)\n"}, machine="flip")
+    job("0100", "overrun", "running", files={"started": stamp(400), "launched": "1", "pid": "4711\n", "overran": "333\n"}, session="bbbbbbbb-2")
+    job("0101", "runblocked", "running", files={"started": stamp(30) + "\n", "blocked": "game is running\n"}, machine="dell", size="")
+    job("0102", "second.v2", "pending", session="bbbbbbbb-2", intent="release of the build others wait for", submitted=stamp(3000))
+    job("0103", "badbytes", "pending", session="cccccccc-3", intent="x")
+    p = q / "jobs/0103-badbytes/job"
+    p.write_bytes(p.read_bytes() + b"goal=\xff\xfe \xe2\x82 end\x0bnot=a line\xc2\x85machine=mac\nintent=second one does not count\n")
+    job("1000", "vtab" + "x" * 40, "pending", intent="one\u2028two", machine="flip", session="")
+    job("10001", "five-digits", "pending", machine="flip", submitted="", progress="")
+    put(q / "jobs/0104-nojob/status", "pending\n")
+    put(q / "jobs/README", "a file, not a job\n")
+    (q / "jobs/0105-empty").mkdir()
+    put(q / "sessions/aaaaaaaa-1/name", "Grüße an die Queue, lang genug\n")
+    for f, t in {"intent": "i\n", "progress": "p\n", "progress_at": stamp(5) + "\n", "first_seen": stamp(99999) + "\n", "machine": "desktop\n",
+                 "events": "".join(f"{stamp(k)} line {k}\n" for k in range(30, 0, -1)) + "no newline at the end"}.items():
+        put(q / "sessions/aaaaaaaa-1" / f, t)
+    put(q / "sessions/bbbbbbbb-2/machine", "desktop\n")
+    put(q / "sessions/cccccccc-3/machine", "mac")
+    put(q / "sessions/_x.y/machine", "mac\n")
+    put(q / "sessions/Zeta/machine", "mac\n")
+    put(q / "sessions/prio/machine", "")
+    for m, st in {"flip": "disconnected", "mac": "connected"}.items():
+        put(q / "machines" / m / "state", st + "\n")
+        put(q / "machines" / m / "since", stamp(5000) + "\n")
+    put(q / "worker-desktop.pid", f"{pid}\n")
+    put(q / "worker-dell.pid", "1\n")
+    put(q / "worker-flip.pid", f"{mpid}\n")
+    put(q / "monitor.pid", f"{mpid}\n")
+    put(q / "pause-desktop", "2026-12-27 10:00:00 paused by a test\n")
+    put(q / "stop", "")
+    put(q / "next-id", "10002\n")
+
+
+def copy_queue(src, q):
+    """The job records as hard links (no command changes a file of an old job), the rest as copies."""
+    same = os.stat(src).st_dev == os.stat(Path(q).parent).st_dev
+    shutil.copytree(src, q, symlinks=True, copy_function=lambda a, b: (os.link if same and "/jobs/" in a and not str(src).endswith("odd") else shutil.copy2)(a, b),
+                    ignore=lambda d, names: [n for n in names if not os.path.isfile(os.path.join(d, n)) and not os.path.isdir(os.path.join(d, n))])
+
+
+def tree(q):
+    """Every file of a queue folder with its content, but the logs' tracebacks."""
+    return "".join(f"{p.relative_to(q)}{' (empty)' if p.is_file() and not p.stat().st_size else ''}\n" + "".join(f"    {ln}\n" for ln in p.read_bytes().decode(errors="backslashreplace").split("\n"))
+                   for p in sorted(q.rglob("*")) if p.is_file() and p.stat().st_size < 10**6)
+
+
+def queue(a):
+    sh, qdir = ROOT / "harness/queue.sh", ROOT / "harness/queue"
+    r = subprocess.run([qdir / "native.sh"], capture_output=True, text=True)
+    r2 = subprocess.run([qdir / "native.sh", "--check"], capture_output=True, text=True)
+    if r2.returncode:
+        if "changed and pzq.cpp did not follow" not in r2.stdout:
+            return "skipped: " + (r.stdout + r.stderr).strip()[:300]
+        check("pzq.cpp mirrors order.py, list.py and queue.sh", "", r2.stdout)
+        return ""
+    pzq = str(ROOT / "build/native-tools/pzq")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Laya)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}"
+    t = Path(tempfile.mkdtemp(prefix="pzq-parity-"))
+    procs = []
+    n = declined = 0
+    try:
+        # the character classes, all of Unicode: what pzq does not know it declines
+        for ln in subprocess.run([pzq, sh, "chars"], capture_output=True, text=True).stdout.splitlines():
+            c, w = ln.split()
+            ch = chr(int(c, 16))
+            if (ch.isalnum() or ch == "_") != (w == "1") or (ord(ch) > 127 and (re.fullmatch(r"\d", ch) or re.match("[a-z]", ch, re.I))):
+                check(f"character {c}", ch.isalnum(), w)
+        # rank and suggest against the modules, on random queues and texts
+        order = load("harness/queue/order.py")
+        order.time.time, keep = (lambda: NOW), order.time.time
+        real_strftime = time.strftime
+        order.time.strftime = lambda f, x=None: real_strftime(f, x or time.localtime(NOW))
+        order.LAYA_URL = url
+        env = {**os.environ, "PZQ_NOW": repr(NOW), "PZQ_LAYA_URL": url}
+        for k in ("PZQ_ORDER", "PZOPT_NO_NATIVE", "PZQ_NATIVE", "PZQ_DIR", "PZQ_MACHINES", "http_proxy", "HTTP_PROXY", "CDPATH", "PZQ_SESSION_NAME"):
+            env.pop(k, None)
+        os.environ.pop("PZQ_ORDER", None)
+        rnd = random.Random(a.seed)
+        how = collections.Counter()
+        real = [d for d in sorted((Path(a.queue_dir) / "jobs").iterdir()) if (d / "job").exists()] if a.queue_dir else []
+        for k in range(a.queues):
+            q, m = t / f"r{k}", rnd.choice(["desktop", "flip"])
+            if real and k % 2:
+                real_queue(q, rnd, m, rnd.randrange(2, 15), real)
+            else:
+                random_queue(q, rnd, m, rnd.randrange(1, 15))
+            Laya.fail = 500 if k % 40 == 7 else 0
+            order.LAYA_URL = env["PZQ_LAYA_URL"] = "http://127.0.0.1:9" if k % 40 == 9 else url
+            got = []
+            for native in (0, 1):
+                Laya.asked.clear()
+                (q / "machines" / m / "plan").unlink(missing_ok=True)
+                if native:
+                    r = subprocess.run([pzq, sh, "rank", "--q", q, "--machine", m], capture_output=True, text=True, env=env)
+                    res = (r.returncode, r.stdout, r.stderr)
+                else:
+                    o, e = io.StringIO(), io.StringIO()
+                    with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
+                        rc = order.rank(argparse.Namespace(q=str(q), machine=m, why=False))
+                    res = (rc, o.getvalue(), e.getvalue())
+                plan = q / "machines" / m / "plan"
+                got.append((*res, plan.read_text() if plan.exists() else "none", list(Laya.asked)))
+            if got[1][0] == 97:
+                declined += 1
+            else:
+                for what, x, y in zip(("exit", "order", "stderr", "plan", "questions to Laya"), *got):
+                    check(f"rank, queue {k} seed {a.seed}: {what}", x, y)
+                how[re.sub(r"\d+", "N", got[0][3].split("\n")[0].partition(" (")[2]).split(";")[-1 if "take turns" in got[0][3] else 0].strip(" )")] += 1
+            shutil.rmtree(q)
+            n += 1
+        Laya.fail, env["PZQ_LAYA_URL"] = 0, url
+        print(f"  {n} plans, {declined} left to order.py:", dict(how.most_common()))
+        cat = order.load_catalog()
+        env["PZQ_DIR"] = str(t / "suggest")
+        for k in range(a.queues):
+            intent = " ".join(rnd.sample(PHRASES + [b["name"] for b in cat["benches"]], rnd.randrange(1, 6))).strip() or "x"
+            res = ",".join(rnd.sample([*cat["resources"], *(["nonsense", " gpu "] if k % 9 == 0 else [])], rnd.randrange(0, 4)))
+            args = rnd.choice(["", rnd.choice(cat["benches"])["args"], "--mode bench --flag turn=90 --flag zoom=max", "x"])
+            o = io.StringIO()
+            with contextlib.redirect_stdout(o):
+                rc = order.suggest(argparse.Namespace(intent=intent, resource=res, args=args))
+            r = subprocess.run([pzq, sh, "suggest", "--intent", intent, "--resource", res, *(["--", *args.split(" ")] if args else [])], capture_output=True, text=True, env={**env, "PZQ_NATIVE": "only"})
+            if r.returncode == 97:
+                declined += 1
+            else:
+                check(f"suggest {intent!r} {res!r} {args[:30]!r}", (rc, o.getvalue()), (r.returncode, r.stdout))
+            n += 1
+        print(f"  left to order.py with {a.queues} suggestions: {declined}")
+        order.time.time, order.time.strftime = keep, real_strftime
+
+        # whole commands through queue.sh, both ways, each on its own copy of the same queue: output, exit code and every file afterwards
+        # nothing of a test queue may ever start or reach a machine (its jobs are real commands): stand-ins for every way out, and hosts that do not exist
+        fakes = ("setsid", "systemd-run", "systemctl", "ssh", "rsync", "notify-send")
+        for c in fakes:
+            put(t / "bin" / c, f'#!/bin/sh\necho "{c} $*" >> "$PZQ_DIR/way-out"\nexit 1\n')
+            (t / "bin" / c).chmod(0o755)
+        put(t / "machines.conf", re.sub(r"(?m)^key=.*", "key=/nonexistent", re.sub(r"(?m)^host=.*", "host=nobody@pzq-test.invalid", (qdir / "machines.conf").read_text())))
+        path = f"{t / 'bin'}:{os.environ['PATH']}"
+        for c in fakes:
+            if shutil.which(c, path=path) != str(t / "bin" / c) or ".invalid" not in (t / "machines.conf").read_text():
+                raise SystemExit(f"parity queue: the stand-in for {c} is not in front; not going on")
+        for d, text in {"bin/date": f"#!/usr/bin/env bash\nexec /usr/bin/date -d @{int(NOW)} \"$@\"\n",
+                        "py/sitecustomize.py": f"import time\n_s = time.strftime\ntime.time = lambda: {NOW!r}\ntime.strftime = lambda f, x=None: _s(f, x or time.localtime({NOW!r}))\n"}.items():
+            put(t / d, text)
+            (t / d).chmod(0o755)
+        for words in ("x/queue.sh worker --machine desktop", "x/queue.sh monitor"):
+            procs.append(subprocess.Popen(["bash", "-c", 'exec -a "$1" sleep 1000', "-", words]))
+        time.sleep(.3)
+        odd_queue(t / "odd", procs[0].pid, procs[1].pid)
+        sources = [("odd", t / "odd")] + ([("snapshot", Path(a.queue_dir))] if a.queue_dir else [])
+        R = ["--resource", "gpu", "--no-start"]
+        C = ["--intent", "Zoom im Sturm – A/B", "--progress", "1/2 läuft"]
+        N = ["--name", "Prüfer"]
+        sess = {"aaaaaaaa-1": "a session with everything", "new one/ü": "a new session"}
+        reads = [["list"], ["ls"], ["machines"], ["next"], ["next", "flip"], ["next", "mac"], ["next", "dell"], ["resources"], ["session"], ["events"], ["events", "3"], ["events", "0"], ["events", "99"],
+                 ["status", "7"], ["status", "0100"], ["status", "same"], ["status", "blocked"], ["result", "same"], ["result", "7"], ["result", "nosize"], ["suggest", "--intent", "louisville horde", "--", "--preset", "louisville"]]
+        asks = [["next", "nowhere"], ["status", "nothing"], ["status", "99999"], ["status", "nojob"], ["status"], ["result", "nothing"], ["events", "-3"], ["session", "--name", ""], ["session", "--bad"], ["suggest"],
+                ["suggest", "--intent", "ſtorm"], ["suggest", "--intent", "--x"], ["submit"], ["submit", "run", *R, "--", "--label", "x"], ["submit", "run", *C, *N, "--no-start", "--", "--label", "x"],
+                ["submit", "run", *C, *N, "--resource", "gpu,bad", "--no-start", "--", "--label", "x"], ["submit", "run", *C, *N, *R, "--", "--mode", "bench"], ["submit", "run", *C, *N, *R],
+                ["submit", "run", *C, *N, *R, "--size", "0", "--", "--label", "x"], ["submit", "run", *C, *N, *R, "--machine", "nowhere", "--", "--label", "x"], ["submit", "run", *C, *N, *R, "--install", "/nowhere", "--", "--label", "x"],
+                ["submit", "run", *C, *N, *R, "--bench", "nope", "--", "--label", "x"], ["submit", "cmd", *C, *N, "--no-start", "--", "true"], ["submit", "cmd", *C, *N, "--machine", "flip", "--no-start", "--label", "x", "--", "true"],
+                ["submit", "run", *C, *N, *R, "--what", "--", "--label", "x"], ["submit", "media", *C, *N, "--install", "opt", "--no-start", "--label", "x", "--", "true"]]
+        writes = [["session", "--progress", "zwei\nZeilen", "--intent", "x "], ["session", "--name", "Neu", "--session", "other"],
+                  ["submit", "run", *C, *N, *R, "--", "--label", "old", "--preset", "storm"], ["submit", "run", *C, *N, *R, "--size", "77", "--goal", "g\nh", "--against", "a", "--against", "b c", "--cap", "240", "--", "--label", "ü x", "--route-seconds", "33", "--launcher", "steam"],
+                  ["submit", "run", *C, *N, *R, "--machine", "mac", "--rebind", "--", "--label", "m", "--mode", "drive"], ["submit", "run", *C, *N, *R, "--machine", "flip", "--rebind", "--install", "opt", "--", "--label", "f", "--quit-after", "25"],
+                  ["submit", "run", *C, *N, *R, "--bench", "spin", "--", "--label", "b"], ["submit", "run", "--intent", "fog and storm", "--progress", "p", *N, *R, "--bench", "auto", "--", "--label", "b"],
+                  ["submit", "run", *C, *N, *R, "--resource", "gpu, vram ,", "--", "--label", "x", "--env", "a=\n--launcher\n", "--flag", "a b", ""], ["submit", "cmd", *C, *N, "--no-start", "--label", "c", "--", "echo", "a  b", "--label", "z"],
+                  ["submit", "media", *C, *N, "--no-start", "--label", "v", "--", "ffmpeg", "-i", "in.mp4", "out put.gif"], ["submit", "media", *C, *N, "--no-start", "--out", "a", "--out", "b", "--label", "v", "--", "ffmpeg", "in.mp4"],
+                  ["submit", "mp", *C, *N, "--no-start", "--", "lab", "stock"], ["submit", "cmd", *C, *N, "--no-start", "--label", "c", "--", "x", "--prop", "a", "--option", "b", "--env", "c", "--vmarg", "d", "--out", "e", "--flag", "f", "--out"], ["submit", "run", *C, *N, *R, "--wait", "--", "--label", "w"],
+                  ["submit", "cmd", *C, *N, "--label", "worker-is-there", "--", "true"], ["submit", "run", *C, *N, "--resource", "gpu", "--machine", "mac", "--rebind", "--", "--label", "worker-is-not"]]
+        for name, src in sources:
+            if name == "snapshot":   # its own jobs by id and label, and real submits once more
+                some = rnd.sample(real, 40)
+                reads = [c for c in reads if c[0] not in ("status", "result")] + [[c, k] for d in some[:20] for c, k in (("status", d.name.split("-")[0]), ("result", d.name.split("-", 1)[1]))]
+                writes = [c for c in map(replay, some) if c]
+            for cmd in reads + asks + writes:
+                for sid in sess if cmd in writes or cmd[0] in ("session", "events") else list(sess)[:1]:
+                    changes = cmd in writes or cmd in asks
+                    got = []
+                    for native in (0, 1):
+                        q = t / "q"   # the same path for both: it is in the output
+                        if changes:
+                            shutil.rmtree(q, ignore_errors=True)
+                        if not q.exists():
+                            copy_queue(src, q)
+                        e = {**env, "PZQ_DIR": str(q), "PZQ_SESSION": sid, "HOME": str(t / "home"), "PATH": path, "PZQ_MACHINES": str(t / "machines.conf"), "PYTHONPATH": str(t / "py"),
+                             "PZQ_NATIVE" if native else "PZOPT_NO_NATIVE": ("" if cmd in asks else "only") if native else "1"}
+                        waiter = None
+                        if "--wait" in cmd:   # the worker's part: finish the job once it is there
+                            waiter = threading.Thread(target=finish, args=(q,))
+                            waiter.start()
+                        r = subprocess.run([sh, *cmd], capture_output=True, cwd=ROOT, env=e)
+                        if waiter:
+                            waiter.join()
+                        text = lambda b: b.decode(errors="backslashreplace")
+                        files = "" if not changes else tree(q) if name == "odd" else "".join(tree(d) for d in [*sorted((q / "jobs").iterdir())[-2:], q / "sessions" / re.sub("[^A-Za-z0-9._-]", "_", sid), q / "machines"])
+                        got.append((r.returncode, text(r.stdout), re.sub(r"(?m)^(.*queue\.sh: line )\d+", r"\1N", text(r.stderr)), files))
+                        if changes:
+                            shutil.rmtree(q)
+                    for what, x, y in zip(("exit code", "stdout", "stderr", "files"), *got):
+                        check(f"{name}: queue.sh {' '.join(cmd)[:90]!r} ({sess[sid]}): {what}", x, y)
+                    n += 1
+            shutil.rmtree(t / "q", ignore_errors=True)
+    finally:
+        for p in procs:
+            p.kill()
+        srv.shutdown()
+        shutil.rmtree(t, ignore_errors=True)
+    return f"{n} cases"
+
+
+def finish(q):
+    for _ in range(200):
+        time.sleep(.1)
+        new = [d for d in (q / "jobs").iterdir() if d.name.endswith("-w") and (d / "status").exists()]
+        if new:
+            time.sleep(1.5)
+            put(new[0] / "result.txt", "exit 0\nverdict=valid\n")
+            put(new[0] / "status", "done\n")
+            return
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parts = {"px": px, "audit": audit, "methods": methods, "map": map_, "sections": sections, "install": install}
+    parts = {"px": px, "audit": audit, "methods": methods, "map": map_, "sections": sections, "install": install, "queue": queue}
     ap.add_argument("part", nargs="*", choices=[*parts, []], default=[])
     ap.add_argument("--class-dir", action="append", default=[])
     ap.add_argument("--cells", type=int, default=48)
     ap.add_argument("--run", action="append", default=[])
+    ap.add_argument("--queue-dir")
+    ap.add_argument("--queues", type=int, default=300)
+    ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
     for p in a.part or parts:
         before = failures

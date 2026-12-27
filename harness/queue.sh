@@ -85,6 +85,20 @@
 #   events.log          every event; worker-<m>.pid / .log, monitor.pid / .log
 set -uo pipefail
 
+# The fast path (2026-12-27): harness/queue/pzq.cpp, C++, does these commands in a few ms, with the same output. It comes back here (PZQ_NATIVE=off)
+# with whatever it does not take; without a binary of these very files the script does the work and native.sh builds one in the background.
+PZQ_HERE="${BASH_SOURCE[0]%/*}"; [[ "$PZQ_HERE" != "${BASH_SOURCE[0]}" ]] || PZQ_HERE=.
+PZQ_BIN="$PZQ_HERE/../build/native-tools/pzq"; PZQ_NATIVE="${PZQ_NATIVE:-}"
+if [[ "${PZOPT_NO_NATIVE:-}" != 1 && "$PZQ_NATIVE" != off && "$OSTYPE" == linux* ]]; then
+  case "${1:-}" in list|ls|machines|next|session|resources|suggest|submit|status|result|events)
+    shopt -s execfail
+    [[ "$PZQ_NATIVE" != stale && -x "$PZQ_BIN" && -s "$PZQ_BIN" ]] && exec "$PZQ_BIN" "${BASH_SOURCE[0]}" "$@"
+    shopt -u execfail
+    [[ "$PZQ_NATIVE" == only ]] || setsid -f nice -n 19 "$PZQ_HERE/queue/native.sh" </dev/null >/dev/null 2>&1 ;;
+  esac
+else PZQ_BIN=""; fi
+unset PZQ_NATIVE
+
 Q="${PZQ_DIR:-$HOME/.local/state/pzopt-queue}"
 JOBS="$Q/jobs"
 # systemd unit names are the user's, not the queue folder's: a queue in another PZQ_DIR (a trial) has its own, or its `stop` would end the
@@ -94,6 +108,7 @@ mkdir -p "$JOBS" "$Q/machines" "$Q/sessions"
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NATIVE_SRC="$REPO/tools/native/pzinstall.cpp"
+[[ -z "$PZQ_BIN" ]] || PZQ_BIN="$REPO/build/native-tools/pzq"
 MACHINES_CONF="${PZQ_MACHINES:-$REPO/harness/queue/machines.conf}"
 STEAM_LOGS="$HOME/.local/share/Steam/logs"
 WORKSHOP_ID=3805285544
@@ -205,7 +220,12 @@ pending_on() { # <machine>: the pending job dirs there, id order
 
 # The order of a machine's pending jobs: "<dir>\t<p>\t<eta s>" lines, pick first; also writes machines/<m>/plan. Exit 1 = nothing pending.
 order_py() { (cd "$REPO" && timeout 90 python3 harness/queue/order.py "$@" 2>>"$Q/order.log"); }
-rank() { order_py rank --q "$Q" --machine "$1"; }
+rank() { # pzq's answer, order.py's when there is no pzq or it declines (97)
+  local rc=97
+  [[ -n "$PZQ_BIN" && -x "$PZQ_BIN" ]] && { timeout 90 "$PZQ_BIN" "$SELF" rank --q "$Q" --machine "$1" 2>>"$Q/order.log"; rc=$?; }
+  (( rc == 0 || rc == 1 )) || { order_py rank --q "$Q" --machine "$1"; rc=$?; }
+  return "$rc"
+}
 
 next_pending() { # <machine>: the job that runs next; 1 = none. The oldest one if order.py itself fails.
   local m="$1" out rc
@@ -512,16 +532,23 @@ submit() {
   echo "  status: $dir/status"
   echo "  result: $dir/result.txt"
   echo "  events: $Q/sessions/$sid/events   (harness/queue.sh watch --exit-on any: job ended, overrun, disconnect)"
-  local plan rc line pos eta
-  plan=$(rank "$machine"); rc=$?
-  if (( rc == 0 )); then
-    line=$(grep -n -F "$dir"$'\t' <<<"$plan" | head -1)
-    pos=${line%%:*}; eta=$(cut -f3 <<<"${line#*:}")
-    echo "  order:  #$pos of $(wc -l <<<"$plan") pending on $machine, starts in ~$(( (eta + 59) / 60 )) min by the estimates (decided again at every pick; harness/queue.sh next $machine)"
-  else
-    echo "  order:  decided when the worker is free (no plan now: $Q/order.log)"
+  submit_tail "$dir" "$machine" "$start" "$wait"
+}
+
+submit_tail() { # <dir> <machine> <start 0|1> <wait 0|1> [ordered]: the place in the plan (pzq said it already: ordered), the worker, the wait
+  local dir="$1" machine="$2" start="$3" wait="$4"
+  if [[ "${5:-}" != ordered ]]; then
+    local plan rc line pos eta
+    plan=$(rank "$machine"); rc=$?
+    if (( rc == 0 )); then
+      line=$(grep -n -F "$dir"$'\t' <<<"$plan" | head -1)
+      pos=${line%%:*}; eta=$(cut -f3 <<<"${line#*:}")
+      echo "  order:  #$pos of $(wc -l <<<"$plan") pending on $machine, starts in ~$(( (eta + 59) / 60 )) min by the estimates (decided again at every pick; harness/queue.sh next $machine)"
+    else
+      echo "  order:  decided when the worker is free (no plan now: $Q/order.log)"
+    fi
+    if ! is_local "$machine" && [[ "$(mstate "$machine")" == disconnected ]]; then echo "  note:   $machine is disconnected (since $(cat "$Q/machines/$machine/since" 2>/dev/null)); the job waits for it" >&2; fi
   fi
-  if ! is_local "$machine" && [[ "$(mstate "$machine")" == disconnected ]]; then echo "  note:   $machine is disconnected (since $(cat "$Q/machines/$machine/since" 2>/dev/null)); the job waits for it" >&2; fi
   if (( start )); then start_worker "$machine"; is_local "$machine" || start_monitor; fi
   if (( wait )); then wait_job "$dir"; return $?; fi
   return 0
@@ -1192,6 +1219,7 @@ monitor() {
 
 case "${1:-}" in
   submit) shift; submit "$@" ;;
+  submit-tail) shift; submit_tail "$@" ;;   # used by pzq
   list|ls) list ;;
   machines) machines_cmd ;;
   next) next_cmd "${2:-desktop}" ;;

@@ -431,6 +431,16 @@ harness/queue.sh start [machine...] | stop [--now]   # monitor + workers (transi
 harness/queue.sh pause <m> [reason] | resume <m>     # hold one machine (2026-10-02): its worker stays up but starts no job and no idle reinstall; a submit cannot undo it
 ```
 
+**Native client** (2026-12-27, `harness/queue/pzq.cpp`): `list`, `machines`, `next`, `session`, `resources`, `suggest`, `status`, `result`, `events`,
+`submit run|mp|cmd|media` and the worker's choice of the next job are one C++ program that prints and writes exactly what the scripts do; `queue.sh` hands over
+to it in its first lines. It declines whatever is unusual (a wrong argument, an unknown job, a damaged record) before it writes anything and the script does it, so error
+texts and `submit build|workshop` exist once, in the script. Built per checkout into `build/native-tools/pzq` by `harness/queue/native.sh`, in the background at the
+first command; until then, without a compiler, on macOS or with `PZOPT_NO_NATIVE=1` the scripts do everything.
+- **`order.py`, `list.py` and the mirrored functions of `queue.sh` live twice.** After a change to one of them the program is not built any more (`native.sh --check` says
+  so) and the scripts decide alone. To get it back: the same change in `pzq.cpp`, `native.sh --sum` into its `mirrors:` line, `tests/native/parity.py queue`
+  (`--queue-dir <snapshot>` adds real records; never the live folder).
+- `queue.sh` is read by the running workers: replace it by a rename only (git does), never edit it in place in the main checkout.
+
 **On a phone** (2026-12-27): `harness/queue/web.sh up|down|status|url|newkey|log`, a read-only web page of the queue and the Claude sessions for the
 same network (`harness/queue/web/`: plain HTML / CSS / JS, `server.js` on Bun; user unit `pzq-web`, port 8788). `url` prints the address with its key as a
 QR code. It reads the job folders itself, nothing while no page is open; after a change to the files run `web.sh up` again.
