@@ -7,7 +7,7 @@
 //   pzq <path of queue.sh> rank --q <dir> --machine <m> for the worker: exit 97 = declined, order.py decides
 // native.sh builds it and puts the size and time of the files it depends on into PZQ_DEPS: when one of them changed, it declines everything.
 // After a change to a rule in order.py, list.py or queue.sh: the same change here, `tests/native/parity.py queue`, then the new sum below.
-// mirrors: 694b2600f2247dcd
+// mirrors: a293a10aaf137919
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -769,7 +769,7 @@ static const char *URGENT =
 static const char *NOT_URGENT = "\\bnot urgent\\b|\\bno hurry\\b|\\bmay go (behind|after|last)\\b|\\bcan go (behind|after|last)\\b";
 static const char *LAST_STEP =
     "\\blast (step|check|run)\\b|\\bfinal (verification|check|run|encode)\\b|\\bbefore (the|a|my) (commit|merge|release)\\b|"
-    "\\bthen commit\\b|\\bwrap(ping)?[- ]?up\\b|\\b([2-9]|\\d\\d)(/| of )\\3\\b";
+    "\\bthen commit\\b|\\bwrap(ping)?[- ]?up\\b|\\b([2-9]|\\d\\d)(/| of )\\6\\b";
 static const char *LAYA_RULES =
     "Pick the job the shared machine runs next. A job that waited over 45 minutes goes first. Then urgent work: a release, a build or check others wait for, "
     "a session on its last step. Then a session's first job before another session's second. Else the longer wait and the shorter job. "

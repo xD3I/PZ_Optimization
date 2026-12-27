@@ -193,7 +193,7 @@ URGENT = re.compile(
     r"\b(runs|jobs|sessions)( of others?( sessions)?)? (depend on|need|wait for)\b|\b(is|are) waiting for\b|\bdepends? on (this|it)\b|\bothers? (need|depend|wait)|\bplayers? (wait|cannot|can't|report)|(?<!not )\burgent\b", re.I)
 NOT_URGENT = re.compile(r"\bnot urgent\b|\bno hurry\b|\bmay go (behind|after|last)\b|\bcan go (behind|after|last)\b", re.I)
 LAST_STEP = re.compile(r"\blast (step|check|run)\b|\bfinal (verification|check|run|encode)\b|\bbefore (the|a|my) (commit|merge|release)\b|"
-                       r"\bthen commit\b|\bwrap(ping)?[- ]?up\b|\b([2-9]|\d\d)(/| of )\3\b", re.I)
+                       r"\bthen commit\b|\bwrap(ping)?[- ]?up\b|\b([2-9]|\d\d)(/| of )\6\b", re.I)   # 7/7, 2 of 2
 
 
 def rules_rank(machine, cands):

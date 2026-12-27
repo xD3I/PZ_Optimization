@@ -455,6 +455,8 @@ def queue(a):
                 check(f"character {c}", ch.isalnum(), w)
         # rank and suggest against the modules, on random queues and texts
         order = load("harness/queue/order.py")
+        for text, last in (("7/7 desktop", True), ("2 of 2", True), ("12/12", True), ("3/5", False), ("1/1", False), ("17/7", False), ("7/77", False)):
+            check(f"last step: {text}", last, bool(order.LAST_STEP.search(text)))
         order.time.time, keep = (lambda: NOW), order.time.time
         real_strftime = time.strftime
         order.time.strftime = lambda f, x=None: real_strftime(f, x or time.localtime(NOW))
