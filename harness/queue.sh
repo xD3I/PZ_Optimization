@@ -93,6 +93,7 @@ UNIT=pzq; [[ "$(realpath -m "$Q")" == "$(realpath -m "$HOME/.local/state/pzopt-q
 mkdir -p "$JOBS" "$Q/machines" "$Q/sessions"
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+NATIVE_SRC="$REPO/tools/native/pzinstall.cpp"
 MACHINES_CONF="${PZQ_MACHINES:-$REPO/harness/queue/machines.conf}"
 STEAM_LOGS="$HOME/.local/share/Steam/logs"
 WORKSHOP_ID=3805285544
@@ -725,9 +726,7 @@ apply_install() { # local --install handling; leaves $Q/left-stock when the game
       # click-to-start forever (job 0204 vp0-torch, 2026-09-22): put the job's own build back first.
       [[ "$kind" =~ ^(run|mp)$ ]] || return 0
       [[ -f "$Q/left-stock" ]] && return 0
-      # grep without -q: -q exits at the first match, pzopt.sh status then dies of SIGPIPE on its file list and
-      # pipefail fails the whole check on an installed game (jobs 0997 / 1000 / 1001, 2026-09-22)
-      (cd "$cwd" && scripts/pzopt.sh status 2>/dev/null | grep '^installed: *yes' >/dev/null) && return 0
+      "$REPO/scripts/pzopt.sh" installed && return 0
       echo "[$(ts)] --install keep, but the game is stock and no --install stock job left it so; reinstalling from $cwd" >> "$d/output.log"
       repo="$cwd" ;;
     opt) repo="$cwd" ;;
@@ -737,7 +736,13 @@ apply_install() { # local --install handling; leaves $Q/left-stock when the game
       echo "$cwd" > "$Q/left-stock"; return 0 ;;
     *) repo="$install" ;;
   esac
-  echo "[$(ts)] --install $install: $repo/scripts/pzopt.sh reinstall" >> "$d/output.log"
+  echo "[$(ts)] --install $install: $repo/build/classes" >> "$d/output.log"
+  # with this checkout's pzopt.sh (native, 0.1-0.7 s; the checkouts' own copies took 21 s), unless the other one is from
+  # before the agent and installs differently
+  if [[ -f "$repo/build/classes/pzopt/build-info.properties" ]] && grep -q '^add_agent()' "$repo/scripts/pzopt.sh"; then
+    PZOPT_CLASSES="$repo/build/classes" "$REPO/scripts/pzopt.sh" reinstall >> "$d/output.log" 2>&1 || { echo "[$(ts)] reinstall failed" >> "$d/output.log"; return 1; }
+    rm -f "$Q/left-stock"; return 0
+  fi
   (cd "$repo" && scripts/pzopt.sh reinstall) >> "$d/output.log" 2>&1 || { echo "[$(ts)] reinstall failed (is build/classes built?)" >> "$d/output.log"; return 1; }
   (cd "$repo" && scripts/pzopt.sh status | head -3) >> "$d/output.log" 2>&1
   rm -f "$Q/left-stock"
@@ -761,6 +766,16 @@ newest_run_dir() { # the run dir this job produced: newest <cwd>/harness/runs/<l
 
 # --- remote jobs -----------------------------------------------------------------------------------------
 
+# The start of an `if` in a remote job's script: the install by tools/native/pzinstall.cpp, sent along and built on that machine
+# the first time; what follows (the machine's own installer, then `fi`) runs when that cannot be used.
+native_install() { # <game dir as the remote shell reads it> <ProjectZomboid64.json|-> [mac]
+  echo "g=$1"; echo "h=$(md5sum < "$NATIVE_SRC" | cut -c1-16)"; [[ "$2" == - ]] && echo 'j=-' || echo "j=\"\$g/$2\""; echo "k=${3:-}"
+  cat <<'R'
+n="$HOME/.cache/pzopt-native/pzinstall-$h"
+[ -x "$n" ] || { mkdir -p "${n%/*}"; g++ -O2 -std=c++20 -pthread -o "$n.$$" /tmp/pzinstall.cpp -lz 2>/dev/null && mv -f "$n.$$" "$n"; }
+if [ -x "$n" ] && "$n" ready build/classes "$g" "$j" && "$n" sync build/classes "$g" $k; then echo "queue: installed by pzinstall"; else
+R
+}
 remote_wrapper() { # <job> <machine> <install> <argv...> -> $job/remote-job.sh (bash 3.2-safe) + pzq-inhibit.py
   local d="$1" m="$2" install="$3"; shift 3
   local os repo pz_root game_dir denv q
@@ -787,8 +802,10 @@ remote_wrapper() { # <job> <machine> <install> <argv...> -> $job/remote-job.sh (
       if [[ "$install" == opt ]]; then
         case "$(mcfg "$m" install install.sh)" in
           pzopt.sh) echo 'scripts/pzopt.sh reinstall || exit 1' ;;
-          *) echo "./install.sh --uninstall --dir $game_dir >/dev/null || exit 1"   # install.sh refuses over an install; --uninstall is a no-op without one
-             echo "./install.sh --from build/classes --dir $game_dir || exit 1" ;;
+          *) native_install "$game_dir" ProjectZomboid64.json
+             echo "./install.sh --uninstall --dir $game_dir >/dev/null || exit 1"   # install.sh refuses over an install; --uninstall is a no-op without one
+             echo "./install.sh --from build/classes --dir $game_dir || exit 1"
+             echo fi ;;
         esac
       fi
       echo "$(mcfg "$m" runner harness/run.sh) $q$(mcfg "$m" run_args)"
@@ -799,7 +816,10 @@ remote_wrapper() { # <job> <machine> <install> <argv...> -> $job/remote-job.sh (
       # run-mac.sh install refuses over an install (as install.sh does); uninstall is a no-op without one. Before this,
       # sessions uninstalled by hand over ssh before an --install opt job and removed the files under a running one
       # (jobs 1117 / 1118, 2026-09-23: ClassNotFoundException mid-boot, then a run with nothing installed)
-      [[ "$install" == opt ]] && echo 'harness/run-mac.sh uninstall >/dev/null || exit 1; harness/run-mac.sh install build/classes || exit 1'
+      if [[ "$install" == opt ]]; then
+        native_install '"${PZ_APP:-$HOME/Library/Application Support/Steam/steamapps/common/ProjectZomboid/Project Zomboid.app}/Contents/Java"' - mac
+        echo 'harness/run-mac.sh uninstall >/dev/null || exit 1; harness/run-mac.sh install build/classes || exit 1'; echo fi
+      fi
       # --install keep on a Mac left stock (a manual uninstall) launched a game with no pzopt.Harness, which sits at
       # click-to-start until the 900 s timeout (job 1133, 2026-09-23): reinstall the classes last synced to the Mac, or
       # fail at once when there are none.
@@ -844,7 +864,7 @@ remote_job() { # sync -> wrapper -> run in the ssh foreground -> collect; sets R
     mrsync "$m" --delete "$cwd/build/classes/" "$host:$repo/build/classes/" >> "$d/output.log" 2>&1 || { echo "[$(ts)] rsync build/classes failed" >> "$d/output.log"; return 70; }
   fi
   remote_wrapper "$d" "$m" "$install" "$@"
-  mrsync "$m" "$d/remote-job.sh" "$d/pzq-inhibit.py" "$host:/tmp/" >> "$d/output.log" 2>&1 || return 70
+  mrsync "$m" "$d/remote-job.sh" "$d/pzq-inhibit.py" "$NATIVE_SRC" "$host:/tmp/" >> "$d/output.log" 2>&1 || return 70
   echo "[$(ts)] \$ ssh $m bash /tmp/remote-job.sh   ($(sed -n '$p' "$d/remote-job.sh" | cut -c1-160))" >> "$d/output.log"
   ssh_args "$m"
   PZQ_JOB="$d" setsid ssh "${SSH_ARGS[@]}" "$host" bash /tmp/remote-job.sh >> "$d/output.log" 2>&1 &

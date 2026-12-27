@@ -26,6 +26,7 @@ compiler, on another CPU (asm: x86-64 with AVX2, so never on the Mac) or with `P
 | `pzmethods.cpp` | `scripts/override-methods.py` | see `scripts/CLAUDE.md` |
 | `pzmap.cpp` | `harness/props/findtile.py`, `harness/roofs/area.py find`, `covered.py`, `census.py` | whole-map `findtile.py` 14.6 -> 0.08 s; a census of all 4,065 cells 1.2 s in 60 MB |
 | `pzsections.cpp` | `harness/frame-causes.py` | 1.2 -> 0.25 s |
+| `pzinstall.cpp` (needs zlib) | `scripts/pzopt.sh reinstall`, the queue's installs on every machine (`native_install` in `harness/queue.sh`: built there on first use) | before every run: desktop 17-30 -> 0.1-0.7 s, Mac 85 -> 0.1-0.8 s |
 
 A rule lives twice (Python and native): change both, then `tests/native/parity.py [px] [audit] [methods] [map] [sections]`
 compares their outputs (parts are independent; `--class-dir`, `--cells`, `--run` give it real data).

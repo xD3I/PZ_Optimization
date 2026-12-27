@@ -6,6 +6,7 @@
 #   scripts/pzopt.sh reinstall   uninstall then install (after a rebuild); refuses before touching anything when nothing is built
 #   scripts/pzopt.sh status      report installed/not, file list, target build
 #   scripts/pzopt.sh check       run the preflight checks only
+#   scripts/pzopt.sh installed   exit 0 when something is installed (no output)
 #
 # The game's launcher config (ProjectZomboid64.json) puts "." ahead of
 # projectzomboid.jar on the classpath, so loose .class files under the install
@@ -18,7 +19,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/pz-env.sh"
 JAR="$PZ_DIR/projectzomboid.jar"
 LAUNCHER_JSON="${LAUNCHER_JSON:-$PZ_DIR/ProjectZomboid64.json}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-CLASSES="$REPO/build/classes"
+CLASSES="${PZOPT_CLASSES:-$REPO/build/classes}"   # the queue installs another checkout's build with this script
 MANIFEST="$PZ_DIR/pzopt-installed.txt"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -290,11 +291,45 @@ status() {
   fi
 }
 
+# The file work in native code (tools/native/pzinstall.cpp): only what changed is written, 0.1 s instead of 20. Built on first
+# use into build/native-tools/, named by the source's hash; without a compiler or zlib, or with PZOPT_NO_NATIVE=1, the loops above.
+native_tool() {
+  local src="$REPO/tools/native/pzinstall.cpp" out dir="$REPO/build/native-tools" h
+  [[ "${PZOPT_NO_NATIVE:-}" != 1 && -f "$src" ]] && command -v md5sum >/dev/null || return 1
+  h=$(md5sum < "$src"); out="$dir/pzinstall-${h:0:16}"
+  if [[ ! -x "$out" ]]; then
+    command -v g++ >/dev/null && mkdir -p "$dir" || return 1
+    g++ -O2 -std=c++20 -pthread -o "$out.$$" "$src" -lz 2>/dev/null && mv -f "$out.$$" "$out" || { rm -f "$out.$$"; return 1; }
+  fi
+  echo "$out"
+}
+
+# A failed check must leave the old install in place, its launcher argument included: reset_aot takes it out, and without it
+# a signed game runs stock although the files are there.
+checked_reset() {
+  reset_aot
+  (check >/dev/null) || { add_agent; exit 1; }
+}
+
+reinstall_overrides() {
+  local t agent=0
+  if t=$(native_tool); then
+    if ! "$t" ready "$CLASSES" "$PZ_DIR" "$LAUNCHER_JSON"; then   # the launcher JSON needs work, or something is wrong: the checks above say what
+      checked_reset; reset_gc "$PZ_DIR/ProjectZomboid64.json"; agent=1
+    fi
+    "$t" sync "$CLASSES" "$PZ_DIR" || exit 1
+    (( agent )) && add_agent
+    return 0
+  fi
+  checked_reset; uninstall_overrides; install_overrides
+}
+
 case "${1:-}" in
   install)   install_overrides ;;
   uninstall) uninstall_overrides ;;
-  reinstall) reset_aot; check >/dev/null; uninstall_overrides; install_overrides ;;  # check first: a failed check must leave the old install in place
+  reinstall) reinstall_overrides ;;
+  installed) [[ -f "$MANIFEST" ]] ;;
   status)    status ;;
   check)     check ;;
-  *) echo "usage: $0 install|uninstall|reinstall|status|check" >&2; exit 2 ;;
+  *) echo "usage: $0 install|uninstall|reinstall|status|check|installed" >&2; exit 2 ;;
 esac
