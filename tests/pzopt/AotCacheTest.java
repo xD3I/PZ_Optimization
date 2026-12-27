@@ -59,7 +59,10 @@ public class AotCacheTest {
       // switch itself off after one launch); an uninstall or an update does
       Path agentJar = game.resolve("pzopt/agent/pzopt-agent.jar");
       Files.createDirectories(agentJar.getParent());
-      Files.writeString(agentJar, "agent");
+      Files.writeString(agentJar, "half a jar");
+      AotCache.onInstallChanged(game);
+      Check.check(!Files.readString(game.resolve("ProjectZomboid64.json")).contains(AotCache.OPT_AGENT), "no argument for a broken agent jar: the game would not start");
+      UpdaterTest.agentJar(agentJar, "one");
       AotCache.onInstallChanged(game);
       AotCache.onInstallChanged(game);
       String agentForm = Files.readString(game.resolve("ProjectZomboid64.json"));

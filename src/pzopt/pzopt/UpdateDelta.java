@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -445,9 +446,19 @@ final class UpdateDelta {
          Map<String, String> previousHashes, ExecutorService pool) throws Exception {
       List<String> sorted = new ArrayList<>(names);
       sorted.sort(null);
+      // the agent's jar alone and before anything else: the one file the running game holds (Windows), so if it cannot be written the
+      // install is still the old one, whole
+      byte[] agent = names.contains(AGENT_JAR) ? changed.get(AGENT_JAR) : null;
+      if (agent != null) {
+         write(dir, AGENT_JAR, agent);
+      }
       List<Future<String>> hashes = new ArrayList<>(sorted.size());
       for (String rel : sorted) {
-         byte[] b = changed.get(rel);
+         byte[] b = rel.equals(AGENT_JAR) ? null : changed.get(rel);
+         if (rel.equals(AGENT_JAR) && agent != null) {
+            hashes.add(java.util.concurrent.CompletableFuture.completedFuture(sha256(agent)));
+            continue;
+         }
          String old = previousHashes.get(rel);
          hashes.add(pool.submit(() -> {
             if (b != null) {
@@ -466,7 +477,12 @@ final class UpdateDelta {
       }
       for (String rel : previous) {
          if (!installed.containsKey(rel)) {
-            Files.deleteIfExists(dir.resolve(rel));
+            try {
+               Files.deleteIfExists(dir.resolve(rel));
+            } catch (FileSystemException e) { // held by a program: a leftover, no reason to fail the whole update
+               Log.warn("update: " + rel + " is no longer needed and could not be deleted (" + e + ")");
+               continue;
+            }
             Updater.removeEmptyParents(dir, dir.resolve(rel).getParent());
          }
       }
@@ -480,11 +496,80 @@ final class UpdateDelta {
       }
       Files.createDirectories(dst.getParent());
       Path tmp = dst.resolveSibling(dst.getFileName() + ".pzopt-new");
-      Files.write(tmp, b);
       try {
-         Files.move(tmp, dst, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-      } catch (AtomicMoveNotSupportedException e) {
-         Files.move(tmp, dst, StandardCopyOption.REPLACE_EXISTING);
+         Files.write(tmp, b);
+         try {
+            mover.move(tmp, dst, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+         } catch (AtomicMoveNotSupportedException e) {
+            mover.move(tmp, dst, StandardCopyOption.REPLACE_EXISTING);
+         }
+      } catch (FileSystemException e) {
+         if (!Files.isRegularFile(tmp) || !Files.isRegularFile(dst)) {
+            throw e;
+         }
+         inPlace(dst, rel, b, e);
+      } finally {
+         Files.deleteIfExists(tmp);
+      }
+   }
+
+   static final String AGENT_JAR = "pzopt/agent/pzopt-agent.jar";
+
+   interface Mover {
+      Path move(Path from, Path to, java.nio.file.CopyOption... how) throws IOException;
+   }
+
+   static Mover mover = Files::move; // UpdaterTest refuses here what Windows refuses
+
+   /**
+    * Windows refuses a rename over a file another handle holds without sharing delete: Java opens every jar that way, so the running game
+    * holds its own agent's jar (issue #162, AccessDeniedException on every update that changed the agent). Writing into the file is allowed.
+    * Java has the jar's table of contents in memory and would read a class it has not loaded yet from the wrong place: all of the
+    * jar's classes are loaded first.
+    */
+   private static void inPlace(Path dst, String rel, byte[] b, IOException refused) throws IOException {
+      byte[] old = Files.readAllBytes(dst);
+      if (rel.equals(AGENT_JAR)) {
+         loadAll(old);
+      }
+      try {
+         overwrite(dst, b);
+      } catch (IOException e) {
+         e.addSuppressed(refused);
+         try {
+            if (!java.util.Arrays.equals(old, Files.readAllBytes(dst))) {
+               overwrite(dst, old);
+            }
+         } catch (IOException again) {
+            e.addSuppressed(again);
+         }
+         throw e;
+      }
+      Log.info("update: " + rel + " is in use, written in place (" + refused.getClass().getSimpleName() + ")");
+   }
+
+   private static void overwrite(Path f, byte[] b) throws IOException {
+      try (java.nio.channels.FileChannel ch = java.nio.channels.FileChannel.open(f, java.nio.file.StandardOpenOption.WRITE)) {
+         java.nio.ByteBuffer w = java.nio.ByteBuffer.wrap(b);
+         while (w.hasRemaining()) {
+            ch.write(w, w.position());
+         }
+         ch.truncate(b.length);
+         ch.force(true);
+      }
+   }
+
+   /** The classes of the jar [b] that this process can see, loaded now (the agent is on the system class path). */
+   private static void loadAll(byte[] b) throws IOException {
+      try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(b))) {
+         for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null;) {
+            if (e.getName().endsWith(".class")) {
+               try {
+                  Class.forName(e.getName().substring(0, e.getName().length() - 6).replace('/', '.'), false, ClassLoader.getSystemClassLoader());
+               } catch (ClassNotFoundException | LinkageError notInThisProcess) {
+               }
+            }
+         }
       }
    }
 

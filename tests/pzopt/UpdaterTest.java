@@ -31,6 +31,7 @@ public class UpdaterTest {
       pick();
       newer();
       swap();
+      locked();
       workshop();
       delta();
       if (failures > 0) {
@@ -160,6 +161,70 @@ public class UpdaterTest {
       }
       check(escaped, "zip slip entry refused");
       check(!Files.exists(tmp.resolve("escape.txt")), "no file escaped the stage");
+   }
+
+   static void agentJar(Path f, String what) throws Exception {
+      java.util.jar.Manifest m = new java.util.jar.Manifest();
+      m.getMainAttributes().putValue("Manifest-Version", "1.0");
+      m.getMainAttributes().putValue("Premain-Class", "a.Agent");
+      Files.createDirectories(f.getParent());
+      try (var z = new java.util.jar.JarOutputStream(Files.newOutputStream(f), m)) {
+         z.putNextEntry(new java.util.zip.ZipEntry("a/Agent.class"));
+         z.write(what.getBytes());
+      }
+   }
+
+   /** Issue #162: Windows refuses the rename over the agent's jar while the game runs. */
+   static void locked() throws Exception {
+      Path tmp = Files.createTempDirectory("pzopt-updater-locked"), game = tmp.resolve("game"), jar = game.resolve(UpdateDelta.AGENT_JAR), json = game.resolve("ProjectZomboid64.json");
+      agentJar(jar, "the old agent, longer than the new one");
+      agentJar(tmp.resolve("new.jar"), "new");
+      byte[] old = Files.readAllBytes(jar), next = Files.readAllBytes(tmp.resolve("new.jar"));
+      Files.createDirectories(game.resolve("zombie"));
+      Files.writeString(game.resolve("zombie/A.class"), "old a");
+      Files.writeString(game.resolve("pzopt/build-info.properties"), "revision=aaaa\ncommit=1111111\n");
+      Files.writeString(game.resolve(Updater.MANIFEST), "# x\n# revision=aaaa installed=x\npzopt/agent/pzopt-agent.jar 00\npzopt/build-info.properties 00\nzombie/A.class 00\n");
+      String launcher = "{\"mainClass\":\"m\",\"classpath\":[\".\",\"projectzomboid.jar\"],\"vmArgs\":[\"" + AotCache.OPT_AGENT + "\",\"-Xmx3072m\"]}";
+      Files.writeString(json, launcher);
+      Map<String, byte[]> changed = Map.of(UpdateDelta.AGENT_JAR, next, "zombie/A.class", "new a".getBytes(), "pzopt/build-info.properties", "revision=aaaa\ncommit=2222222\n".getBytes());
+      Updater.Prepared p = new Updater.Prepared(null, List.of(UpdateDelta.AGENT_JAR, "pzopt/build-info.properties", "zombie/A.class"), changed, "zip", true);
+      UpdateDelta.Mover real = UpdateDelta.mover;
+      try {
+         // refused, and the file cannot be written either: the old install stays whole, with its launcher argument
+         UpdateDelta.mover = (from, to, how) -> {
+            if (to.endsWith("pzopt-agent.jar")) {
+               Files.delete(from);
+               throw new java.nio.file.AccessDeniedException(from.toString(), to.toString(), null);
+            }
+            return real.move(from, to, how);
+         };
+         boolean failed = false;
+         try {
+            Updater.applyPrepared(p, game, "aaaa", "the zip");
+         } catch (java.nio.file.AccessDeniedException e) {
+            failed = true;
+         }
+         check(failed, "an update that cannot write the agent says so");
+         check(java.util.Arrays.equals(old, Files.readAllBytes(jar)) && "old a".equals(Files.readString(game.resolve("zombie/A.class"))), "a failed update changes nothing");
+         check(Files.readString(json).contains(AotCache.OPT_AGENT), "a failed update leaves the agent's argument in the launcher");
+
+         // refused the way Windows does it: written in place
+         UpdateDelta.mover = (from, to, how) -> {
+            if (to.endsWith("pzopt-agent.jar")) {
+               throw new java.nio.file.AccessDeniedException(from.toString(), to.toString(), null);
+            }
+            return real.move(from, to, how);
+         };
+         Map<String, String> done = Updater.applyPrepared(p, game, "aaaa", "the zip");
+         check(java.util.Arrays.equals(next, Files.readAllBytes(jar)), "the held jar holds the new agent, no old end behind it");
+         check("new a".equals(Files.readString(game.resolve("zombie/A.class"))) && done.size() == 3, "the other files are in");
+         check(done.get(UpdateDelta.AGENT_JAR).equals(Updater.sha256(jar)), "the list of files has the new jar's hash");
+         String after = Files.readString(json);
+         check(after.contains(AotCache.OPT_AGENT) && after.contains("-Xmx3072m"), "the launcher starts with the agent");
+         check(noTemp(game), "no .pzopt-new left");
+      } finally {
+         UpdateDelta.mover = real;
+      }
    }
 
    /** A Workshop copy of commit {@code commit} built at {@code built} for {@code rev} under {@code steamapps}. */

@@ -179,6 +179,8 @@ function Remove-AgentArg {
   }
 }
 function Add-AgentArg {
+  # left by an in-game update before 2026-12-27 that Windows refused (issue #162)
+  Remove-Item -LiteralPath (Join-Path $Dir 'pzopt\agent\pzopt-agent.jar.pzopt-new') -Force -ErrorAction SilentlyContinue
   if (-not (Test-Path -LiteralPath (Join-Path $Dir 'pzopt\agent\pzopt-agent.jar'))) { return }
   $j = Get-Content -LiteralPath $Json -Raw | ConvertFrom-Json
   if (@($j.vmArgs) -notcontains $AgentArg) {

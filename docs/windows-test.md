@@ -512,6 +512,11 @@ the candidates, and the 500-cap-vs-240-cap comparison is the first thing to run.
 
 ## Open on Windows (consolidated 2026-10-10)
 
+- **2026-12-27, issue #162, `AccessDeniedException` on `pzopt-agent.jar` in the in-game update:** fixed in the updater and checked with Windows Java under Wine
+  (rename refused as reported, jar written in place, next start loads it); not yet on a real Windows PC. Every update that changed the agent's jar failed: between
+  all releases before bb78212f (2026-12-25), and from those to any later one; all releases from bb78212f to 1c310e58 have the same jar. An installed build updates with
+  its own old updater, so a release that changes `src/agent` must come after one that has this fix.
+
 Everything still unverified or broken on Windows, in one place: one Windows session can work down this list. The older
 notes it collects stay where they are (each item links its source). Nothing here runs on the Linux machines, the Dell
 included; player console.txt files are the only Windows evidence so far.
