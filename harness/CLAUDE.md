@@ -903,7 +903,7 @@ with the variables filled in: the test after editing `dashboards.py` (0 errors e
   `runs` row with analyze.py's route-window summary + chunk latency + Jev's verdict. Each sample has `t` (wall clock), `rel_s` (seconds since route start) and `rt` (route time = 2000-01-01 UTC +
   rel_s: the x axis of the Run / Compare dashboards, 00:00:00 = route start).
 - **Follower**: imports every run dir under `harness/runs/` of this checkout and all its git worktrees ~20 s after its
-  files go quiet (re-imports when `judge.json` etc. change), laptop runs once the queue rsyncs them back; and tails
+  files go quiet (re-imports when `judge.json` etc. change; a change inside an old run dir that adds no file is seen within 5 min, `RunIndex`), laptop runs once the queue rsyncs them back; and tails
   `~/Zomboid/pzopt-overlay.out`, `pzopt-frames.out`, `pzopt-gamethread.out`, `pzopt-stacks.out`, `pzopt-input.out`, `pzopt-power.out` plus the
   running run's `sysmon.csv` into the `live_*` tables (desktop only, pruned after 6 h; unreferenced stack definitions hourly). Runs named with a timestamp before `harness/grafana/since` are skipped
   by the follower and `--all`; `ingest.py <run>` imports any run on purpose. `journalctl --user -u pzopt-grafana-follow`.

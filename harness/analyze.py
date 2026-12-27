@@ -8,10 +8,22 @@ samples from the first --skip-seconds (default 20) are dropped: they cover the
 initial world load, which is not what the benchmark measures.
 """
 import json
+import math
 import re
-import statistics
 import sys
+from array import array
+from bisect import bisect_left, bisect_right
+from itertools import islice
+from operator import gt
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import runio  # noqa: E402
+
+
+def fmean(vals):
+    """statistics.fmean of a non-empty list (that import alone was a tenth of this tool's time)."""
+    return math.fsum(vals) / len(vals)
 
 
 def pct(sorted_vals, p):
@@ -64,30 +76,32 @@ def summarize(run, skip_seconds=20):
         out["chunks"] = {
             "count": len(chunks),
             "threads": threads,
-            "load_us": {"mean": statistics.fmean(load), "p50": pct(load, 50), "p90": pct(load, 90), "p99": pct(load, 99), "max": load[-1], "total_s": total_load_s},
-            "recalc_us": {"mean": statistics.fmean(recalc), "p50": pct(recalc, 50), "p90": pct(recalc, 90), "p99": pct(recalc, 99), "max": recalc[-1], "total_s": total_recalc_s},
-            "queue_wait_us": {"mean": statistics.fmean(wait), "p50": pct(wait, 50), "p90": pct(wait, 90), "p99": pct(wait, 99), "max": wait[-1]},
-            "recalc_wait_us": {"mean": statistics.fmean(rwait), "p50": pct(rwait, 50), "p99": pct(rwait, 99), "max": rwait[-1]},
+            "load_us": {"mean": fmean(load), "p50": pct(load, 50), "p90": pct(load, 90), "p99": pct(load, 99), "max": load[-1], "total_s": total_load_s},
+            "recalc_us": {"mean": fmean(recalc), "p50": pct(recalc, 50), "p90": pct(recalc, 90), "p99": pct(recalc, 99), "max": recalc[-1], "total_s": total_recalc_s},
+            "queue_wait_us": {"mean": fmean(wait), "p50": pct(wait, 50), "p90": pct(wait, 90), "p99": pct(wait, 99), "max": wait[-1]},
+            "recalc_wait_us": {"mean": fmean(rwait), "p50": pct(rwait, 50), "p99": pct(rwait, 99), "max": rwait[-1]},
             "recalc_share_of_streamer_time": total_recalc_s / (total_load_s + total_recalc_s) if (total_load_s + total_recalc_s) else 0,
         }
     frames = []
     p = run / "pzopt-frames.out"
     in_route = None  # None = no markers, keep all; else only frames between the markers
     if p.exists():
-        for line in p.read_text().splitlines():
-            if line.startswith("#"):
-                label = line.split()[1]
-                if label == "route-start":
-                    frames = []
-                    in_route = True
-                    skip_seconds = 0
-                elif label == "route-end":
-                    in_route = False
-                continue
-            if in_route is False:
-                continue
-            if line.strip():
-                frames.append(int(line))
+        lines = p.read_text().splitlines()
+        # the frame times between one # line and the next in one go
+        at = 0
+        for mark in [i for i, line in enumerate(lines) if line[:1] == "#"] + [len(lines)]:
+            if in_route is not False:
+                frames.extend(map(int, filter(str.strip, lines[at:mark])))
+            at = mark + 1
+            if mark == len(lines):
+                break
+            label = lines[mark].split()[1]
+            if label == "route-start":
+                frames = []
+                in_route = True
+                skip_seconds = 0
+            elif label == "route-end":
+                in_route = False
     if frames:
         skip = 0 if in_route is not None else skip_seconds
         # drop the first N seconds of samples (initial load)
@@ -102,7 +116,7 @@ def summarize(run, skip_seconds=20):
                 "count": len(used),
                 "seconds": total_s,
                 "fps_mean": len(used) / total_s if total_s else 0,
-                "us": {"mean": statistics.fmean(used), "p50": pct(used, 50), "p90": pct(used, 90), "p99": pct(used, 99), "p99_9": pct(used, 99.9), "max": used[-1]},
+                "us": {"mean": fmean(used), "p50": pct(used, 50), "p90": pct(used, 90), "p99": pct(used, 99), "p99_9": pct(used, 99.9), "max": used[-1]},
                 "over_33ms": sum(1 for x in used if x > 33333),
                 "over_50ms": sum(1 for x in used if x > 50000),
                 "over_100ms": sum(1 for x in used if x > 100000),
@@ -173,9 +187,104 @@ FPS_TARGET = 240.0
 FRAME_BUDGET_US = 1e6 / FPS_TARGET
 
 
+UTIL_COLUMNS = ("cpu_load", "gpu_load", "game_load", "render_load", "gpu_ms", "gpu_core_clock", "gpu_mem_clock", "cpu_mhz", "gpu_power", "cpu_power",
+                "gpu_temp", "cpu_temp", "gpu_vram_used", "ram_used", "process_rss")
+
+
+def pstdev(vals):
+    import statistics
+    return statistics.pstdev(vals)
+
+
+def log_start(mh, name_file):
+    """A MangoHud log's start, from its file name (to the second): ProjectZomboid64_YYYY-MM-DD_HH-MM-SS.csv; None without."""
+    import datetime
+    name = name_file.read_text().strip() if name_file.exists() else mh.name
+    m = re.search(r"(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})", name)
+    if not m:
+        return None
+    return datetime.datetime.strptime(f"{m.group(1)} {m.group(2)}:{m.group(3)}:{m.group(4)}", "%Y-%m-%d %H:%M:%S").timestamp()
+
+
+def route_in_log(bench, t_start):
+    """The route window in seconds since t_start, None without one."""
+    if not bench.exists():
+        return None
+    kv = dict(l.split("=", 1) for l in bench.read_text().splitlines() if "=" in l)
+    if "route_start_epoch_ms" not in kv:
+        return None
+    return int(kv["route_start_epoch_ms"]) / 1000 - t_start, int(kv["route_end_epoch_ms"]) / 1000 - t_start
+
+
+def mangohud_table(mh, name_file, bench):
+    """mangohud_summary on the native reader: the same dict ({} = nothing to report), or None = use the Python there."""
+    t = runio.table(mh, "fps,", ",", least=-1)
+    if t is None or not t.rows:
+        return None
+    hdr = t.header.split(",")
+    if "frametime" not in hdr or "elapsed" not in hdr:
+        return None
+    (ft, miss_ft, _), (el, miss_el, _) = t.col(hdr.index("frametime")), t.col(hdr.index("elapsed"))
+    if miss_ft or miss_el:
+        return None  # rows to leave out: rare (a repeated header), and the columns would have to be cut alike
+    at = array("d", [v / 1e9 for v in el])
+    if "epoch_ms" in hdr:
+        epoch, miss, _ = t.col(hdr.index("epoch_ms"))
+        if miss:
+            return None
+        t_start = epoch[0] / 1000 - at[0]
+    else:
+        t_start = log_start(mh, name_file)
+    lo, hi = 0, t.rows
+    w = route_in_log(bench, t_start) if t_start is not None else None
+    if w:
+        if any(map(gt, at, islice(at, 1, None))):
+            return None  # a log whose clock steps back: no single range of rows
+        lo, hi = bisect_left(at, w[0]), bisect_right(at, w[1])
+    if lo >= hi:
+        return {}
+    n = hi - lo
+    used = runio.sorted_values(ft, lo, hi, 1000)
+    sums, steps = runio.exact_sums(ft, lo, hi, 1000, squares=True), runio.exact_sums(ft, lo, hi, 1000, diff=True)
+    if sums is None or steps is None or sys.version_info < (3, 11):
+        return None
+    total = runio.fsum(sums[0])
+    p99 = pct(used, 99)
+
+    def over(limit):
+        return n - bisect_right(used, limit)
+    out = {
+        "count": n,
+        "seconds": sum(used) / 1e6,  # sum(), which is not fsum()
+        "us": {"mean": total / n, "p50": pct(used, 50), "p90": pct(used, 90), "p99": p99, "p99_9": pct(used, 99.9), "max": used[-1]},
+        "over_33ms": over(33333),
+        "windowed": w is not None,
+        "stdev_us": runio.pstdev(n, *sums),
+        "jitter_us": runio.fsum(steps[0]) / (n - 1) if n > 1 else 0,
+        "under_cap_share": over(FRAME_BUDGET_US * 1.1) / n,
+        "fps_1pct_low": 1e6 / p99 if p99 else 0,
+    }
+    util = {}
+    for k in UTIL_COLUMNS:
+        if k not in hdr:
+            continue
+        col, _, _ = t.col(hdr.index(k))
+        vs = runio.sorted_values(col, lo, hi)
+        if vs and vs[-1] > 0:
+            s = runio.exact_sums(vs, 0, len(vs))
+            mean = runio.fsum(s[0]) / len(vs) if s else fmean(vs)
+            util[k] = {"mean": mean, "p10": pct(vs, 10), "p90": pct(vs, 90), "max": vs[-1]}
+    if util:
+        out["util"] = util
+    return out
+
+
 def mangohud_summary(mh, name_file, bench):
     """Frame-time distribution AND utilization from the MangoHud CSV, restricted to
     the route window using the wall-clock stamps pzopt-bench.out records."""
+    fast = mangohud_table(mh, name_file, bench)
+    if fast is not None:
+        return fast or None
     lines = mh.read_text().splitlines()
     hdr_i = next((i for i, l in enumerate(lines) if l.startswith("fps,")), None)
     if hdr_i is None:
@@ -196,19 +305,12 @@ def mangohud_summary(mh, name_file, bench):
         # the overlay log stamps every row: the log start is the first row's epoch minus its elapsed
         t_start = float(rows[0][2][cols["epoch_ms"]]) / 1000 - rows[0][0]
     else:
-        # file name carries the log start time to the second: ProjectZomboid64_YYYY-MM-DD_HH-MM-SS.csv
-        import datetime, re
-        name = name_file.read_text().strip() if name_file.exists() else mh.name
-        m = re.search(r"(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})", name)
-        if m:
-            t_start = datetime.datetime.strptime(f"{m.group(1)} {m.group(2)}:{m.group(3)}:{m.group(4)}", "%Y-%m-%d %H:%M:%S").timestamp()
+        t_start = log_start(mh, name_file)
     sel = rows
-    if t_start is not None and bench.exists():
-        kv = dict(l.split("=", 1) for l in bench.read_text().splitlines() if "=" in l)
-        if "route_start_epoch_ms" in kv:
-            a = int(kv["route_start_epoch_ms"]) / 1000 - t_start
-            b = int(kv["route_end_epoch_ms"]) / 1000 - t_start
-            sel = [r for r in rows if a <= r[0] <= b]
+    if t_start is not None:
+        w = route_in_log(bench, t_start)
+        if w:
+            sel = [r for r in rows if w[0] <= r[0] <= w[1]]
     if not sel:
         return None
     ft_seq = [r[1] * 1000 for r in sel]  # microseconds, in time order
@@ -216,19 +318,19 @@ def mangohud_summary(mh, name_file, bench):
     out = {
         "count": len(ft),
         "seconds": sum(ft) / 1e6,
-        "us": {"mean": statistics.fmean(ft), "p50": pct(ft, 50), "p90": pct(ft, 90), "p99": pct(ft, 99), "p99_9": pct(ft, 99.9), "max": ft[-1]},
+        "us": {"mean": fmean(ft), "p50": pct(ft, 50), "p90": pct(ft, 90), "p99": pct(ft, 99), "p99_9": pct(ft, 99.9), "max": ft[-1]},
         "over_33ms": sum(1 for x in ft if x > 33333),
         "windowed": sel is not rows,
         # consistency: how far the frame-to-frame time moves, and how much of the
         # route ran below the 240 fps cap (a frame at the cap is ~4.2 ms)
-        "stdev_us": statistics.pstdev(ft),
-        "jitter_us": statistics.fmean(abs(b - a) for a, b in zip(ft_seq, ft_seq[1:])) if len(ft_seq) > 1 else 0,
+        "stdev_us": pstdev(ft),
+        "jitter_us": fmean([abs(b - a) for a, b in zip(ft_seq, ft_seq[1:])]) if len(ft_seq) > 1 else 0,
         "under_cap_share": sum(1 for x in ft if x > FRAME_BUDGET_US * 1.1) / len(ft),
         "fps_1pct_low": 1e6 / pct(ft, 99) if pct(ft, 99) else 0,
     }
     # utilization columns, when the profile logged them
     util = {}
-    for k in ("cpu_load", "gpu_load", "game_load", "render_load", "gpu_ms", "gpu_core_clock", "gpu_mem_clock", "cpu_mhz", "gpu_power", "cpu_power", "gpu_temp", "cpu_temp", "gpu_vram_used", "ram_used", "process_rss"):
+    for k in UTIL_COLUMNS:
         if k not in cols:
             continue
         vals = []
@@ -241,7 +343,7 @@ def mangohud_summary(mh, name_file, bench):
         # a column that never moves is dropped rather than reported as "0 %"; sysmon.csv is the GPU source
         if vals and max(vals) > 0:
             vs = sorted(vals)
-            util[k] = {"mean": statistics.fmean(vals), "p10": pct(vs, 10), "p90": pct(vs, 90), "max": vs[-1]}
+            util[k] = {"mean": fmean(vals), "p10": pct(vs, 10), "p90": pct(vs, 90), "max": vs[-1]}
     if util:
         out["util"] = util
     return out
@@ -337,7 +439,7 @@ def sysmon_summary(path, bench):
     for k, vals in cols.items():
         if vals:
             vs = sorted(vals)
-            out[k] = {"mean": statistics.fmean(vals), "p10": pct(vs, 10), "p90": pct(vs, 90), "max": vs[-1], "n": len(vals)}
+            out[k] = {"mean": fmean(vals), "p10": pct(vs, 10), "p90": pct(vs, 90), "max": vs[-1], "n": len(vals)}
     return out or None
 
 

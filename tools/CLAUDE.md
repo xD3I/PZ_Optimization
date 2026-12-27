@@ -13,11 +13,11 @@ Standalone Java programs, compiled ad hoc (not part of `scripts/build.sh`).
 | `StaticAudit.java` | static-state audit of the recalc classes (`docs/recalc-static-audit.md`) |
 | `native/` | asm and C++ behind the slow Python tools (2026-12-20), see below |
 
-## tools/native/ (2026-12-20)
+## tools/native/ (2026-12-20, run analysis 2026-12-27)
 
 The heavy loops of the Python tools. The Python scripts stay the commands to run: they build the source on first use
 (`pznative.py`, into `build/native-tools/`, named by the source's hash) and fall back to their own Python when there is no
-compiler, on another CPU (asm: x86-64 with AVX2, so never on the Mac) or with `PZOPT_NO_NATIVE=1`.
+compiler, on another CPU (asm: x86-64 with AVX2, so never on the Mac; the C++ ones build on any CPU) or with `PZOPT_NO_NATIVE=1`.
 
 | Source | Used by | Measured on the desktop, old -> new |
 |---|---|---|
@@ -27,8 +27,14 @@ compiler, on another CPU (asm: x86-64 with AVX2, so never on the Mac) or with `P
 | `pzmap.cpp` | `harness/props/findtile.py`, `harness/roofs/area.py find`, `covered.py`, `census.py` | whole-map `findtile.py` 14.6 -> 0.08 s; a census of all 4,065 cells 1.2 s in 60 MB |
 | `pzsections.cpp` | `harness/frame-causes.py` | 1.2 -> 0.25 s |
 | `pzinstall.cpp` (needs zlib) | `scripts/pzopt.sh reinstall`, the queue's installs on every machine (`native_install` in `harness/queue.sh`: built there on first use) | before every run: desktop 17-30 -> 0.1-0.7 s, Mac 85 -> 0.1-0.8 s |
+| `pzrun.cpp` | `harness/runio.py` (tables of numbers, exact sums, GPU sections, captured frames): analyze, gtabsec, slowframes, liquid-cost, sway + relief `sections.py`, `ppl/capture.py`, `grafana/ingest.py`; `queue/check.py` through analyze | CPU: a run into the Grafana DB (parse) 2.1 -> 0.47 s, `slowframes.py` 8.2 -> 0.26 s, `ppl/capture.py` on 600 MB 7.8 s / 4.1 GB -> 0.75 s / 0.65 GB, `liquid-cost.py` 1.37 -> 0.17 s, `analyze.py` 0.15 -> 0.08 s, `check.py` 0.20 -> 0.06 s (most of it the lazy SDK import) |
 
 The run queue's native client is `harness/queue/pzq.cpp` with its own build (`harness/queue/native.sh`: no Python on the way to it); see `harness/CLAUDE.md` "Run queue".
 
 A rule lives twice (Python and native): change both, then `tests/native/parity.py [px] [audit] [methods] [map] [sections] [queue]`
+
+`pzrun.cpp` only answers for plain input: ASCII, decimal numbers of at most 18 digits, rows as the header says. Anything else
+(a cut-off or damaged file) returns None and the tool's own Python reads the file, so its errors stay the same too.
+
+A rule lives twice (Python and native): change both, then `tests/native/parity.py [px] [audit] [methods] [map] [sections] [runs]`
 compares their outputs (parts are independent; `--class-dir`, `--cells`, `--run` give it real data).

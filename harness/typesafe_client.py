@@ -19,8 +19,6 @@ import json
 import os
 import sys
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 ENDPOINT = "https://api.typesafe.ai/v1/systemone"
@@ -47,17 +45,24 @@ def choice(instructions, criteria):
     return {"type": "choice", "instructions": instructions, "criteria": criteria}
 
 
-try:
-    import typesafe_sdk as _sdk
-except ImportError:  # laptops / Dell / Mac: the urllib path below
-    _sdk = None
 _client = None
+
+
+def _load_sdk():
+    """The SDK, or None (laptops / Dell / Mac: the urllib path). Imported at the first question: it takes 0.1 s, and the
+    measure-only callers (queue/check.py after every run) never ask one."""
+    try:
+        import typesafe_sdk
+    except ImportError:
+        return None
+    return typesafe_sdk
 
 
 def ask(state, questions, model=None, retries=4, timeout=60, log=None):
     """One request, all questions answered in parallel over the same state.
     Returns the `answers` map (plain dicts, the HTTP shape). Retries 429/529 with backoff."""
     global _client
+    _sdk = _load_sdk()
     if _sdk is not None:
         if _client is None:
             _client = _sdk.TypeSafeClient(api_key=api_key(), model=model or MODEL, timeout=timeout,
@@ -69,6 +74,8 @@ def ask(state, questions, model=None, retries=4, timeout=60, log=None):
         if log is not None:
             log.append({"ms": round((time.time() - t0) * 1000), "model": reply.get("model"), "questions": list(questions), "via": "sdk"})
         return reply["answers"]
+    import urllib.error
+    import urllib.request
     body = json.dumps({"state": state, "model": model or MODEL, "questions": questions}).encode()
     req = urllib.request.Request(ENDPOINT, data=body, method="POST", headers={
         "Authorization": f"Bearer {api_key()}", "Content-Type": "application/json"})

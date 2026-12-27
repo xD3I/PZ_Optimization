@@ -1,6 +1,7 @@
 """Builds and finds the native tools of this directory (asm and C++), on first use, per machine.
 
     lib("px")        ctypes library of px_kernels.S + px_driver.c (x86-64 with AVX2 only)
+    lib("pzrun")     ctypes library of pzrun.cpp (any Linux or macOS machine; its caller is harness/runio.py)
     tool("pzmap")    path of the compiled pzmap.cpp
 
 Both return None when the machine cannot have it (another CPU, no compiler, a failed compile, PZOPT_NO_NATIVE=1); the
@@ -11,16 +12,13 @@ two sessions building at once each finish a file of their own and rename it into
 import ctypes
 import hashlib
 import os
-import platform
-import shutil
-import subprocess
 import sys
-import tempfile
-from pathlib import Path
+from pathlib import Path  # the rest (subprocess, shutil, tempfile: 14 ms) only when something has to be built
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parent.parent / "build" / "native-tools"
-LIBS = {"px": ["px_kernels.S", "px_driver.c"]}
+LIBS = {"px": ["px_kernels.S", "px_driver.c"], "pzrun": ["pzrun.cpp"]}
+EXTRA = {"pzrun": ["-O3", "-ffp-contract=off"]}  # sums and percentiles to the last digit as in Python, on arm64 too
 CFLAGS = ["-O2", "-Wall", "-Wextra"]
 _cache = {}
 
@@ -29,14 +27,17 @@ def _build(name, sources, shared):
     if os.environ.get("PZOPT_NO_NATIVE") == "1" or os.name == "nt":
         return None
     cxx = any(s.endswith(".cpp") for s in sources)
-    cc = shutil.which("g++" if cxx else "gcc") or shutil.which("clang++" if cxx else "clang")
-    flags = CFLAGS + (["-std=c++20"] if cxx else []) + (["-shared", "-fPIC"] if shared else []) + ["-pthread"]
-    h = hashlib.sha256(" ".join(flags + [platform.machine()]).encode())
+    flags = CFLAGS + (["-std=c++20"] if cxx else []) + (["-shared", "-fPIC"] if shared else []) + EXTRA.get(name, []) + ["-pthread"]
+    h = hashlib.sha256(" ".join(flags + [os.uname().machine]).encode())
     for s in sources:
         h.update((HERE / s).read_bytes())
     out = OUT / f"{name}-{h.hexdigest()[:16]}{'.so' if shared else ''}"
     if out.exists():
         return out
+    import shutil
+    import subprocess
+    import tempfile
+    cc = shutil.which("g++" if cxx else "gcc") or shutil.which("clang++" if cxx else "clang")
     if not cc:
         return None
     tmp = None
@@ -72,7 +73,8 @@ def tool(name):
 def lib(name):
     if name not in _cache:
         so = None
-        if sys.platform.startswith("linux") and platform.machine() == "x86_64":
+        asm = any(s.endswith(".S") for s in LIBS[name])
+        if os.name != "nt" and (not asm or (sys.platform.startswith("linux") and os.uname().machine == "x86_64")):
             so = _build(name, LIBS[name], True)
         _cache[name] = ctypes.CDLL(str(so)) if so else None
     return _cache[name]

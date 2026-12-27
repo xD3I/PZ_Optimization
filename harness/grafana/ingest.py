@@ -34,10 +34,13 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
+from array import array
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+import runio  # noqa: E402
 from analyze import power_watts, summarize  # noqa: E402
 from compare import latency  # noqa: E402
 from derived import HERO_COLS, hero_refresh_sql  # noqa: E402
@@ -86,6 +89,32 @@ def copy_block(table, cols, rows):
     return "".join(out)
 
 
+def timed_block(table, cols, name, origin, rows):
+    """copy_block of a run's samples: cols without the leading run, t, rel_s, rt; rows (t in epoch seconds, *values). The
+    text is formatted natively (runio.copy_rows), here where that cannot be."""
+    rows = rows if isinstance(rows, list) else list(rows)
+    cols = ["run", "t", "rel_s", "rt", *cols]
+    c = runio.columns(rows) if rows and runio.lib() else None
+    if c and c[0][0] == "d":
+        body = timed_rows(name, origin, c[1][0], c[0][1:], c[1][1:], c[2])
+        if body is not None:
+            return copy_text(table, cols, body)
+    return copy_block(table, cols, ((name, *times_of(r[0], origin), *r[1:]) for r in rows))
+
+
+def timed_rows(name, origin, t, spec, cols, texts=()):
+    return runio.copy_rows(cell(name) + "\t", t, origin, ROUTE_ORIGIN, spec, cols, [[cell(v) for v in x] for x in texts])
+
+
+def copy_text(table, cols, body):
+    return f"COPY {table} ({', '.join(cols)}) FROM STDIN;\n{body}\\.\n"
+
+
+def times_of(t, origin):
+    rel = t - origin
+    return ts(t), rel, ts(ROUTE_ORIGIN + rel)
+
+
 def num(v):
     try:
         f = float(v)
@@ -114,7 +143,7 @@ def since_epoch():
     return datetime.datetime.fromisoformat(txt).timestamp() if txt else 0.0
 
 
-def run_roots():
+def run_roots(checked=True):
     roots = [REPO / "harness" / "runs"]
     try:
         out = subprocess.run(["git", "-C", str(REPO), "worktree", "list", "--porcelain"], capture_output=True, text=True, timeout=10).stdout
@@ -125,7 +154,7 @@ def run_roots():
                     roots.append(r)
     except (OSError, subprocess.SubprocessError):
         pass
-    return [r for r in roots if r.is_dir()]
+    return [r for r in roots if r.is_dir()] if checked else roots
 
 
 def psql_run(script, env=None):
@@ -313,6 +342,79 @@ def parse_overlay(p, start_offset=0, state=None):
     return rows, start_offset
 
 
+def overlay_columns(p):
+    """parse_overlay of a whole file by column, natively: (epoch seconds, [the seven values]), or None."""
+    t = runio.table(p, "fps,", ",", least=9, keep=9)
+    if t is None or not t.rows or t.notes():
+        return None
+    cols = [t.col(i) for i in range(7)]
+    elapsed, epoch_ms = t.ints(7), t.ints(8)
+    if elapsed is None or epoch_ms is None or any(missing for _, missing, _ in cols):
+        return None
+    cols = [c for c, _, _ in cols]
+    if t.cut:  # a line without its end is not a row yet
+        for c in (elapsed, epoch_ms, *cols):
+            c.pop()
+        if not elapsed:
+            return None
+    origin = epoch_ms[0] / 1e3 - elapsed[0] / 1e9
+    return array("d", [origin + e / 1e9 for e in elapsed]), cols
+
+
+def pacing_columns(p):
+    """parse_pacing by column, natively: (epoch seconds, [the six values, NaN = none]), or None."""
+    t = runio.table(p, least=8, keep=8)
+    if t is None or not t.rows:
+        return None
+    cols = [t.ints(i) for i in range(8)]
+    if any(c is None for c in cols) or min(cols[0]) < 0:
+        return None
+    at, sims, acqs, calls, rets, waits, gpus, shows = cols
+    none = runio.NAN
+    steps, prev = array("d"), 0
+    for sim in sims:
+        steps.append((sim - prev) / 1e6 if prev and sim > prev else none)
+        if sim:
+            prev = sim
+    return array("d", [a / 1e3 for a in at]), [
+        steps, array("d", [(a - s) / 1e6 if s and a > s else none for s, a in zip(sims, acqs)]),
+        array("d", [(b - a) / 1e6 if b > a > 0 else none for a, b in zip(calls, rets)]), array("d", [w / 1e6 if w else none for w in waits]),
+        array("d", [(g - b) / 1e6 if g > b > 0 else none for g, b in zip(gpus, rets)]),
+        array("d", [(x - b) / 1e6 if x > b > 0 else none for x, b in zip(shows, rets)])]
+
+
+def present_columns(p):
+    """parse_present by column, natively: (epoch seconds, [the intervals]), or None."""
+    t = runio.table(p, least=4, keep=4)
+    if t is None or not t.rows:
+        return None
+    offs = [(n, line.split()) for n, line in t.notes()]
+    offs = [(n, f) for n, f in offs if len(f) >= 3 and f[1] == "mono_to_epoch_us"]
+    usts, modes = t.ints(0), t.ints(3)
+    if usts is None or modes is None or len(offs) != 1 or offs[0][0] or not offs[0][1][2].isdigit():
+        return None
+    off, last, at, step = int(offs[0][1][2]), None, array("d"), array("d")
+    for ust, mode in zip(usts, modes):
+        if mode == 2:
+            continue
+        if last is None:
+            last = ust
+        elif ust > last:
+            at.append((ust + off) / 1e6)
+            step.append((ust - last) / 1000.0)
+            last = ust
+    return (at, [step]) if at else None
+
+
+def file_block(table, cols, name, origin, columns, rows):
+    """timed_block of a big file: its columns where they could be read natively, else rows() of the Python parser."""
+    if columns:
+        body = timed_rows(name, origin, columns[0], "d" * len(columns[1]), columns[1])
+        if body is not None:
+            return copy_text(table, ["run", "t", "rel_s", "rt", *cols], body)
+    return timed_block(table, cols, name, origin, rows())
+
+
 SYSMON_COLS = ["cpu_pct", "busiest_core_pct", "gpu_pct", "gpu_sm_mhz", "gpu_mem_mhz", "gpu_w", "gpu_c", "vram_mib", "game_cpu_pct", "bat_w",
                "cpu_w", "soc_w", "total_w"]
 SYSMON_SRC = {"cpu_busiest_core_pct": "busiest_core_pct"}
@@ -395,6 +497,26 @@ def luaprof_display(oid):
     return {"game": "Project Zomboid (game Lua)", "pzopt": "PZ Optimization"}.get(oid, "unknown origin")
 
 
+def csv_columns(p):
+    """(header, columns of floats, None where a cell is missing or no number) of a comma-separated file."""
+    t = runio.table(p, "frame,", ",")
+    if t is not None and t.rows and not t.skipped and not t.notes():
+        out = []
+        for i in range(t.ncol):
+            c, missing, _ = t.col(i)
+            out.append([v if v == v else None for v in c] if missing else c.tolist())
+        return t.header.split(","), out
+    lines = p.read_text(errors="replace").splitlines()
+    if not lines:
+        return [], []
+    head = lines[0].split(",")
+    rows = []
+    for line in lines[1:]:
+        c = line.split(",")
+        rows.append([num(c[i]) if i < len(c) else None for i in range(len(head))])
+    return head, [list(c) for c in zip(*rows)]
+
+
 def parse_luaprof(run):
     """pzopt-luaprof.out + pzopt-luaprof-frames.out (pzopt.HarnessModLua; the in-game benchmark's <base>-luaprof.properties /
     .csv): the summary, the table rows and panel 65's series exactly as pzopt.ModLuaDash answers the in-game report."""
@@ -434,30 +556,20 @@ def parse_luaprof(run):
     csvp = run / "pzopt-luaprof-frames.out"
     if not csvp.exists():
         return out
-    lines = csvp.read_text(errors="replace").splitlines()
-    if not lines:
+    head, table = csv_columns(csvp)
+    if "t_s" not in head or not table:
         return out
-    head = lines[0].split(",")
-    rows = []
-    for line in lines[1:]:
-        c = line.split(",")
-        rows.append([num(c[i]) if i < len(c) else None for i in range(len(head))])
-    if "t_s" not in head or not rows:
-        return out
-    col = {h: i for i, h in enumerate(head)}
+    col = dict(zip(head, table))
     tcol = col["t_s"]
     mod_cols = [h for h in head if h.startswith("mod:")]
-    for r in rows:
-        mods = sum(r[col[h]] or 0.0 for h in mod_cols)
-        out["frames"].append((r[col["frame"]], r[tcol], r[col["frame_ms"]], r[col["lua_ms"]], mods,
-                              r[col["game"]] if "game" in col else 0.0))
+    mods = [sum(v or 0.0 for v in r) for r in zip(*(col[h] for h in mod_cols))] if mod_cols else [0] * len(tcol)
+    out["frames"] = list(zip(col["frame"], tcol, col["frame_ms"], col["lua_ms"], mods, col["game"] if "game" in col else [0.0] * len(tcol)))
     # panel 65 (ModLuaDash.series): bucket means per frame, mods in the mods table's order, the first 8 own series
-    end = rows[-1][tcol] or 0.0
+    end = tcol[-1] or 0.0
     nb = max(1, int(end // LUAPROF_BUCKET_S) + 1)
     frames_in = [0] * nb
     bucket = []
-    for r in rows:
-        x = r[tcol]
+    for x in tcol:
         b = -1 if x is None else min(nb - 1, max(0, int(x // LUAPROF_BUCKET_S)))
         bucket.append(b)
         if b >= 0:
@@ -465,12 +577,11 @@ def parse_luaprof(run):
 
     def sums(h):
         s = [0.0] * nb
-        i = col.get(h)
-        if i is None:
+        if h not in col:
             return s
-        for r, b in zip(rows, bucket):
-            if b >= 0 and r[i] is not None:
-                s[b] += r[i]
+        for v, b in zip(col[h], bucket):
+            if b >= 0 and v is not None:
+                s[b] += v
         return s
 
     order = [cellf(o, 0) for o in origins if cellf(o, 0) in mod_cols]
@@ -494,7 +605,7 @@ def parse_luaprof(run):
     return out
 
 
-def luaprof_blocks(run, q, times, origin):
+def luaprof_blocks(run, q, origin):
     """DELETE + COPY of the luaprof tables (the DELETEs also when the run has no profile: a re-import clears it)."""
     out = [f"DELETE FROM {tbl} WHERE run = '{q}';\n" for tbl in LUAPROF_TABLES]
     name = run.name
@@ -514,10 +625,9 @@ def luaprof_blocks(run, q, times, origin):
     # t_s 0 = the route start (HarnessModLua starts the profile on the route's first frame, a few ms after run.sh's stamp), so
     # the route-time axis shows the in-game report's x values exactly; without a route stamp, the profile's own start
     t0 = origin if origin else (sm["start_epoch_ms"] / 1e3 if sm.get("start_epoch_ms") else 0.0)
-    out.append(copy_block("luaprof_frames", ["run", "t", "rel_s", "rt", "frame", "frame_ms", "lua_ms", "mods_ms", "game_ms"],
-                          ((name, *times(t0 + f[1]), int(f[0]) if f[0] is not None else None, *f[2:]) for f in lp["frames"] if f[1] is not None)))
-    out.append(copy_block("luaprof_series", ["run", "t", "rel_s", "rt", "ord", "name", "ms"],
-                          ((name, *times(t0 + x[0]), *x[1:]) for x in lp["series"])))
+    out.append(timed_block("luaprof_frames", ["frame", "frame_ms", "lua_ms", "mods_ms", "game_ms"], name, origin,
+                           [(t0 + f[1], int(f[0]) if f[0] is not None else None, *f[2:]) for f in lp["frames"] if f[1] is not None]))
+    out.append(timed_block("luaprof_series", ["ord", "name", "ms"], name, origin, [(t0 + x[0], *x[1:]) for x in lp["series"]]))
     return "".join(out)
 
 
@@ -857,7 +967,7 @@ def run_inputs(run, opts):
     return rows
 
 
-def stack_blocks(agg, name, times):
+def stack_blocks(agg, name, origin):
     """COPY blocks for an aggregated stack set: new definitions via a temp table (ON CONFLICT), then the samples."""
     out = ["CREATE TEMP TABLE IF NOT EXISTS stack_defs_in (id bigint, frames text[]);\nTRUNCATE stack_defs_in;\n"]
     out.append(copy_block("stack_defs_in", ["id", "frames"], ((sid, "{" + ",".join(pg_array_item(f) for f in fr) + "}") for fr, sid in agg.defs.items())))
@@ -865,8 +975,8 @@ def stack_blocks(agg, name, times):
     if name is None:
         out.append(copy_block("live_stacks", ["t", "stack_id", "samples"], ((ts(sec), sid, n) for (sec, _, _, sid), n in agg.rows.items())))
     else:
-        out.append(copy_block("stacks", ["run", "t", "rel_s", "rt", "source", "thread", "stack_id", "samples"],
-                              ((name, *times(sec), src, th, sid, n) for (sec, src, th, sid), n in agg.rows.items())))
+        out.append(timed_block("stacks", ["source", "thread", "stack_id", "samples"], name, origin,
+                               [(sec, src, th, sid, n) for (sec, src, th, sid), n in agg.rows.items()]))
     return "".join(out)
 
 
@@ -1040,16 +1150,13 @@ def build_script(run, with_luaprof=True, parts=None):
     r0 = num(sc.get("route_start_epoch_ms")) or num(sched.get("route_start_epoch_ms"))
     r1 = num(sc.get("route_end_epoch_ms"))
     frames, marks, t0 = parse_frames(run / "pzopt-frames.out") if (run / "pzopt-frames.out").exists() else ([], [], None)
-    overlay = parse_overlay(run / "pzopt-overlay.out")[0] if (run / "pzopt-overlay.out").exists() else []
+    ov = overlay_columns(run / "pzopt-overlay.out") if (run / "pzopt-overlay.out").exists() else None
+    overlay = parse_overlay(run / "pzopt-overlay.out")[0] if ov is None and (run / "pzopt-overlay.out").exists() else []
     if not r0:  # no route: the first sample is the origin
-        first = [x[0] for x in (frames[:1] + overlay[:1])]
+        first = [x[0] for x in (frames[:1] + overlay[:1])] + (list(ov[0][:1]) if ov else [])
         r0 = min(first) * 1e3 if first else None
     origin = r0 / 1e3 if r0 else 0.0
     end = r1 / 1e3 if r1 else None
-
-    def times(t):
-        rel = t - origin
-        return ts(t), rel, ts(ROUTE_ORIGIN + rel)
 
     row = run_row(run, s, lat, judge, (origin if r0 else None, end))
     loadtrace = parse_loadtrace(run / "pzopt-loadtrace.out") if (run / "pzopt-loadtrace.out").exists() else []
@@ -1060,41 +1167,38 @@ def build_script(run, with_luaprof=True, parts=None):
                 "stacks", "sched", "events", "inputs", "run_inputs", "pacing"):
         out.append(f"DELETE FROM {tbl} WHERE run = '{q}';\n")
     out.append(copy_block("runs", list(row) + ["files_mtime"], [list(row.values()) + [newest_mtime(run)]]))
-    out.append(copy_block("frames", ["run", "t", "rel_s", "rt", "ms", "in_route"],
-                          ((name, *times(t), m, (t >= origin and (end is None or t <= end)) if r0 else None) for t, m in frames)))
-    out.append(copy_block("overlay", ["run", "t", "rel_s", "rt", "fps", "ms", "gpu_ms", "cpu_load", "gpu_load", "game_load", "render_load"],
-                          ((name, *times(r[0]), *r[1:]) for r in overlay)))
+    out.append(timed_block("frames", ["ms", "in_route"], name, origin,
+                           [(t, m, (t >= origin and (end is None or t <= end)) if r0 else None) for t, m in frames]))
+    out.append(file_block("overlay", ["fps", "ms", "gpu_ms", "cpu_load", "gpu_load", "game_load", "render_load"], name, origin, ov,
+                          lambda: parse_overlay(run / "pzopt-overlay.out")[0] if ov else overlay))
     if (run / "sysmon.csv").exists():
         lines = (run / "sysmon.csv").read_text(errors="replace").splitlines()
         rows = parse_sysmon_lines(lines, lines[0].split(",")) if lines else []
-        out.append(copy_block("sysmon", ["run", "t", "rel_s", "rt", *SYSMON_COLS], ((name, *times(r[0]), *r[1:]) for r in rows)))
+        out.append(timed_block("sysmon", SYSMON_COLS, name, origin, rows))
     for fname, source in (("pzopt-power.out", "game"), ("power.csv", "mac")):
         if (run / fname).exists():
             lines = (run / fname).read_text(errors="replace").splitlines()
             rows = parse_power_lines(lines, lines[0].split(","), source) if lines else []
-            out.append(copy_block("power", ["run", "t", "rel_s", "rt", "source", *POWER_COLS], ((name, *times(r[0]), source, *r[1:]) for r in rows)))
+            out.append(timed_block("power", ["source", *POWER_COLS], name, origin, [(r[0], source, *r[1:]) for r in rows]))
     if (run / "pzopt-gamethread.out").exists():
         rows = parse_gamethread_lines((run / "pzopt-gamethread.out").read_text(errors="replace").splitlines())
-        out.append(copy_block("gamethread", ["run", "t", "rel_s", "rt", "kind", "name", "samples", "share"],
-                              ((name, *times(r[0]), *r[1:]) for r in rows)))
+        out.append(timed_block("gamethread", ["kind", "name", "samples", "share"], name, origin, rows))
     if (run / "pzopt-chunks.out").exists() and t0 is not None:
         rows = parse_chunks(run / "pzopt-chunks.out", t0)
-        out.append(copy_block("chunks", ["run", "t", "rel_s", "rt", "wx", "wy", "min_level", "max_level", "job", "thread",
-                                         "queue_wait_ms", "load_ms", "recalc_wait_ms", "recalc_ms", "publish_wait_ms", "total_ms"],
-                              ((name, *times(r[0]), *r[1:]) for r in rows)))
+        out.append(timed_block("chunks", ["wx", "wy", "min_level", "max_level", "job", "thread", "queue_wait_ms", "load_ms", "recalc_wait_ms",
+                                          "recalc_ms", "publish_wait_ms", "total_ms"], name, origin, rows))
     if (run / "gc.log").exists():
-        out.append(copy_block("gc", ["run", "t", "rel_s", "rt", "gc_id", "kind", "pause_ms", "heap_before_mb", "heap_after_mb"],
-                              ((name, *times(r[0]), *r[1:]) for r in parse_gc(run / "gc.log"))))
+        out.append(timed_block("gc", ["gc_id", "kind", "pause_ms", "heap_before_mb", "heap_after_mb"], name, origin, parse_gc(run / "gc.log")))
     if (run / "present.txt").exists():
-        out.append(copy_block("present", ["run", "t", "rel_s", "rt", "interval_ms"],
-                              ((name, *times(r[0]), r[1]) for r in parse_present(run / "present.txt"))))
+        out.append(file_block("present", ["interval_ms"], name, origin, present_columns(run / "present.txt"),
+                              lambda: parse_present(run / "present.txt")))
     series_extra = []
     series = [(t, "mark", label, 1.0) for t, label in marks]
     if (run / "vrr.txt").exists():
         series += [(t, "vrr", k, v) for t, k, v in parse_vrr(run / "vrr.txt")]
     if (run / "pzopt-drive.out").exists():
         series += [(origin + rel, "drive", k, v) for rel, k, v in parse_drive(run / "pzopt-drive.out")]
-    out.append(copy_block("series", ["run", "t", "rel_s", "rt", "source", "key", "value"], ((name, *times(r[0]), *r[1:]) for r in series)))
+    out.append(timed_block("series", ["source", "key", "value"], name, origin, series))
     if (run / "pzopt-threads.out").exists():
         out.append(copy_block("threads", ["run", "thread", "cpu_ms", "share"], ((name, *r) for r in parse_threads(run / "pzopt-threads.out"))))
     out.append(copy_block("counters", ["run", "grp", "key", "value"], ((name, *r) for r in parse_counters(sc, s))))
@@ -1110,24 +1214,23 @@ def build_script(run, with_luaprof=True, parts=None):
             except (subprocess.SubprocessError, OSError) as e:
                 print(f"{name}: {fname} skipped: {e}", file=sys.stderr)
     if agg.rows:
-        out.append(stack_blocks(agg, name, times))
+        out.append(stack_blocks(agg, name, origin))
     if (run / "schedmon.txt").exists():
         rows, more = parse_schedmon(run / "schedmon.txt")
-        out.append(copy_block("sched", ["run", "t", "rel_s", "rt", "thread", "cpu_pct", "runq_pct", "majflt"], ((name, *times(r[0]), *r[1:]) for r in rows)))
+        out.append(timed_block("sched", ["thread", "cpu_pct", "runq_pct", "majflt"], name, origin, rows))
         series_extra.extend(more)
     if (run / "pzopt-pacing.out").exists():
-        out.append(copy_block("pacing", ["run", "t", "rel_s", "rt", "sim_step_ms", "acquire_lag_ms", "swap_ms", "hold_ms", "gpu_after_swap_ms",
-                                         "shown_after_swap_ms"], ((name, *times(r[0]), *r[1:]) for r in parse_pacing(run / "pzopt-pacing.out"))))
+        out.append(file_block("pacing", ["sim_step_ms", "acquire_lag_ms", "swap_ms", "hold_ms", "gpu_after_swap_ms", "shown_after_swap_ms"],
+                              name, origin, pacing_columns(run / "pzopt-pacing.out"), lambda: parse_pacing(run / "pzopt-pacing.out")))
     if series_extra:
-        out.append(copy_block("series", ["run", "t", "rel_s", "rt", "source", "key", "value"], ((name, *times(r[0]), *r[1:]) for r in series_extra)))
+        out.append(timed_block("series", ["source", "key", "value"], name, origin, series_extra))
     if loadtrace:
-        out.append(copy_block("events", ["run", "t", "rel_s", "rt", "source", "level", "category", "text"],
-                              ((name, *times(r[0]), "console", *r[1:]) for r in loadtrace)))
+        out.append(timed_block("events", ["source", "level", "category", "text"], name, origin, [(r[0], "console", *r[1:]) for r in loadtrace]))
     if (run / "pzopt-input.out").exists():
-        out.append(copy_block("inputs", ["run", "t", "rel_s", "rt", "device", "control", "value"],
-                              ((name, *times(r[0]), *r[1:]) for r in parse_inputs_lines((run / "pzopt-input.out").read_text(errors="replace").splitlines()))))
+        out.append(timed_block("inputs", ["device", "control", "value"], name, origin,
+                               parse_inputs_lines((run / "pzopt-input.out").read_text(errors="replace").splitlines())))
     out.append(copy_block("run_inputs", ["run", "kind", "key", "value"], ((name, *r) for r in run_inputs(run, s.get("opts", {})))))
-    lua = luaprof_blocks(run, q, times, origin)
+    lua = luaprof_blocks(run, q, origin)
     base = "".join(out)
     if not with_luaprof:
         return base + "COMMIT;\n", row
@@ -1187,6 +1290,95 @@ def pending_runs(known, since, quiet=QUIET_S):
             yield d, m
 
 
+class RunIndex:
+    """The run dirs of every checkout for the follower, which asks once a second beside a running benchmark: listing 3,600 dirs,
+    stating their files and one `git worktree list` a question held it at 9 % of a core. Lists are kept until a runs/ dir's
+    mtime moves, and old runs are looked at in turns:
+      live()     the run whose sysmon.csv grows. Runs of the last hour every time, a tenth of the others (one that is written
+                 again after an hour is found within 10 s)
+      pending()  pending_runs. A run whose dir and judge.json are as they were, and whose files were quiet, counts as unchanged
+                 for 5 min (a file added or a run re-judged shows at once, another file rewritten in place within those 5 min)"""
+    RECENT_S, FULL_S = 3600, 300
+
+    def __init__(self):
+        self.roots, self.roots_key, self.roots_at, self.git_dir = [], None, 0.0, None
+        self.lists, self.sysmon, self.looks, self.turn = {}, {}, {}, 0
+
+    def run_roots(self):
+        if self.git_dir is None:
+            try:
+                self.git_dir = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                              capture_output=True, text=True, timeout=10).stdout.strip()
+            except (OSError, subprocess.SubprocessError):
+                self.git_dir = ""
+        key = self.mtime(self.git_dir + "/worktrees") if self.git_dir else None
+        now = time.time()
+        if key != self.roots_key or now - self.roots_at > 60 or key and now - key < 2:
+            self.roots, self.roots_key, self.roots_at = run_roots(checked=False), key, now
+        return self.roots
+
+    @staticmethod
+    def mtime(path):
+        try:
+            return os.stat(path).st_mtime
+        except OSError:
+            return None
+
+    def dirs(self):
+        """[(path, name)] of everything under the runs/ dirs."""
+        out, now = [], time.time()
+        for root in map(str, self.run_roots()):
+            m = self.mtime(root)
+            if m is None:
+                self.lists.pop(root, None)
+                continue
+            kept = self.lists.get(root)
+            if kept is None or kept[0] != m:
+                try:
+                    kept = (m if now - m > 2 else None, [(f"{root}/{n}", n) for n in os.listdir(root)])  # just changed: list again next time
+                except OSError:
+                    continue
+                self.lists[root] = kept
+            out += kept[1]
+        return out
+
+    def live(self):
+        now, best = time.time(), None
+        self.turn += 1
+        for i, (path, _) in enumerate(self.dirs()):
+            seen = self.sysmon.get(path)
+            if seen is not None and now - seen > self.RECENT_S and (i + self.turn) % 10:
+                continue
+            m = self.mtime(path + "/sysmon.csv")
+            # no sysmon.csv yet: as old as the dir, whose mtime moves when the file comes
+            self.sysmon[path] = m if m is not None else self.mtime(path) or 0.0
+            if m is not None and now - m < 5 and (best is None or m > best[0]):
+                best = (m, path)
+        return Path(best[1]) if best else None
+
+    def pending(self, known, since, quiet=QUIET_S):
+        now = time.time()
+        for path, name in self.dirs():
+            look = self.looks.get(path)
+            if look is None:
+                st = run_started(name)
+                look = self.looks[path] = (st is None or st < since, None, 0.0, 0.0)
+            skip, stamp, m, at = look
+            if skip:
+                continue
+            new = (self.mtime(path), self.mtime(path + "/judge.json"))
+            if new != stamp or now - at > self.FULL_S or m > at - 120:
+                d = Path(path)
+                if not is_run(d):
+                    continue
+                m = newest_mtime(d)
+                # the first looks of a whole tree fall due spread over the five minutes
+                self.looks[path] = (False, new, m, now if stamp else now - zlib.crc32(name.encode()) % self.FULL_S)
+            if now - m < quiet or known.get(name, -1.0) >= m - 0.001:
+                continue
+            yield Path(path), m
+
+
 # ------------------------------------------------------------------ live follower
 
 class Tail:
@@ -1217,7 +1409,8 @@ class Tail:
 
 
 class Live:
-    def __init__(self):
+    def __init__(self, index=None):
+        self.index = index or RunIndex()
         self.proc = None
         self.overlay = Tail(ZOMBOID / "pzopt-overlay.out")
         self.frames = Tail(ZOMBOID / "pzopt-frames.out")
@@ -1241,19 +1434,6 @@ class Live:
             self.proc.stdin.flush()
         except BrokenPipeError:
             self.proc = None
-
-    def current_run_dir(self):
-        best = None
-        for root in run_roots():
-            for d in root.iterdir():
-                p = d / "sysmon.csv"
-                try:
-                    m = p.stat().st_mtime
-                except OSError:
-                    continue
-                if time.time() - m < 5 and (best is None or m > best[0]):
-                    best = (m, d)
-        return best[1] if best else None
 
     def tick(self):
         out = []
@@ -1312,7 +1492,7 @@ class Live:
             rows = [(ts(r[0]), *r[1:]) for r in parse_power_lines(lines, self.power_hdr, "game")]
             if rows:
                 out.append(copy_block("live_power", ["t", *POWER_COLS], rows))
-        d = self.current_run_dir()
+        d = self.index.live()
         if d is not None and d != self.run:
             self.run, self.sysmon, self.sysmon_hdr = d, Tail(d / "sysmon.csv"), None
             out.append("INSERT INTO live_state (k, v, t) VALUES ('run', '%s', now()) ON CONFLICT (k) DO UPDATE SET v = EXCLUDED.v, t = now();\n"
@@ -1347,7 +1527,8 @@ def workshop_snapshot():
 
 
 def follow():
-    live, since = Live(), since_epoch()
+    index, since = RunIndex(), since_epoch()
+    live = Live(index)
     known = {r[0]: float(r[1]) for r in psql_query("SELECT run, coalesce(files_mtime, 0) FROM runs")}
     failed = {}
     last_scan = last_prune = last_spool = last_workshop = 0.0
@@ -1362,7 +1543,7 @@ def follow():
         if now - last_scan > 10:
             last_scan = now
             imported = False
-            for d, m in list(pending_runs(known, since)):
+            for d, m in list(index.pending(known, since)):
                 if failed.get(d.name) == m:
                     continue
                 try:

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """The native tools (tools/native/) against the Python they replace: every output must be identical.
 
-    tests/native/parity.py [px] [audit] [methods] [map] [sections] [install] [queue]      default: all; the parts are independent, run them in parallel
+    tests/native/parity.py [px] [audit] [methods] [map] [sections] [install] [queue] [runs]      default: all; the parts are independent, run them in parallel
 
     audit     --class-dir DIR...   class trees to fingerprint both ways (default build/stock and build/classes)
     map       --cells N            map cells compared, spread over the map by file size (default 48; needs the game's map files)
     queue     --queue-dir DIR      a snapshot of a run queue (never the live one) besides the made-up queue; it is copied, --queues N random plans (300)
     sections  --run DIR...         runs with pzopt-gpusections.out and pzopt-pacing.out, besides the made-up data
+    runs      --run DIR...         finished runs for the run-analysis tools (default: the newest 20 of harness/runs), and broken copies
 Exit 0 = identical (a part without its input says "skipped"), 1 = a difference.
 """
 import argparse
@@ -274,6 +275,8 @@ def install(_):
             check(f"install, {name}: refused", 1, run("native", classes).returncode)
             check(f"install, {name}: untouched", before, tree("native"))
     return f"{len(steps)} installs, {len(refused)} refusals"
+
+
 class Laya(http.server.BaseHTTPRequestHandler):
     """Stands in for the model: an answer that depends on the question alone, and the questions kept for a comparison."""
     asked, fail, log_message = [], 0, lambda *a: None
@@ -605,9 +608,169 @@ def finish(q):
             return
 
 
+def damaged(rnd, name, b):
+    """What a crash, a full disk or a copy from Windows leaves of a text file."""
+    lines = b.split(b"\n")
+    half = len(lines) // 2
+    yield "cut", b[:rnd.randrange(len(b) // 2, len(b))] if len(b) > 2 else b
+    yield "empty", b""
+    yield "nul", b[:len(b) * 2 // 3] + b"\0" * 99
+    yield "crlf", b.replace(b"\n", b"\r\n")
+    yield "header twice", b"\n".join([*lines[:half], lines[0], *lines[half:]])
+    yield "blank line", b"\n".join([*lines[:half], b"", b" ", *lines[half:]])
+    yield "nan", b"\n".join([*lines[:half], b"nan,nan,nan,nan,nan,nan,nan,nan,nan nan nan nan nan nan nan nan", *lines[half:]])
+    yield "not ascii", b"\n".join([*lines[:half], "\u2028\u00df".encode() + b"\xff", *lines[half:]])
+    yield "two lines", b"\n".join(lines[:2])
+    yield "steps back", b"\n".join([*lines[:9], *lines[9:12][::-1], *lines[12:]])
+
+
+def runs(a):
+    import shutil
+    import struct
+    os.environ["PZOPT_NO_REMOTE"] = "1"
+    for d in ("harness/grafana", "harness/ppl"):
+        sys.path.insert(0, str(ROOT / d))
+    import runio
+    if not runio.lib():
+        return "skipped: no compiler"
+    native = runio._so
+    import analyze
+    import ingest
+    rnd = random.Random(11)
+
+    def both(what, f):
+        """f() with and without the library: the same value, or the same kind of failure."""
+        got = []
+        for so in (False, native):
+            runio._so = so
+            try:
+                got.append(f())
+            except Exception as e:  # noqa: BLE001
+                got.append(f"{type(e).__name__}: {e}")
+        runio._so = native
+        return check(what, *got)
+
+    # repr(float), and the sums
+    bits = [struct.unpack("d", struct.pack("Q", rnd.getrandbits(64)))[0] for _ in range(60000)]
+    nums = [x for x in bits if x == x and abs(x) != float("inf")] + [2.0 ** k for k in range(-1074, 1024)] + [rnd.uniform(-1e4, 1e4) for _ in range(60000)]
+    nums += [round(rnd.uniform(0, 1e5), k % 7) for k in range(60000)] + [10.0 ** k for k in range(-20, 25)] + [0.0, -0.0, 1.8e15 + 0.25]
+    v = runio.array("d", nums)
+    import ctypes
+    size = ctypes.c_int64()
+    check("repr", [repr(x) for x in nums], runio._take(native.pzr_repr(runio._addr(v), len(v), ctypes.byref(size)), size).decode().split("\n")[:-1])
+    import math
+    import statistics
+    for k in range(200):
+        x = runio.array("d", [round(rnd.expovariate(1 / 5000), rnd.choice((0, 3, 4))) for _ in range(rnd.choice((1, 2, 3, 50, 2000)))])
+        total, squares = runio.exact_sums(x, 0, len(x), squares=True)
+        check("fsum", math.fsum(x), runio.fsum(total))
+        if sys.version_info >= (3, 11):
+            check("pstdev", statistics.pstdev(x), runio.pstdev(len(x), total, squares))
+        t = runio.Times(runio.array("q", [rnd.randrange(10 ** 7) for _ in x]))
+        check("mean, median", (statistics.mean(t.us), statistics.median(t.us)), (t.mean(), t.median()))
+    dirs = [Path(d) for d in a.run]
+    if not dirs and (ROOT / "harness/runs").is_dir():
+        dirs = sorted((d for d in (ROOT / "harness/runs").iterdir() if d.is_dir()), key=lambda d: d.name[-15:])[-20:]
+    films = 0
+    with tempfile.TemporaryDirectory() as t:
+        cases = []
+        for k, d in enumerate(dirs):  # copies of the text files: the tools write into a run
+            files = [f for f in d.iterdir() if f.is_file() and f.suffix in (".out", ".txt", ".csv", ".log", ".opts", ".name", ".properties") and f.stat().st_size < 3e7]
+            c = Path(t) / d.name
+            c.mkdir(exist_ok=True)
+            for f in files:
+                shutil.copy2(f, c / f.name)
+            cases.append(c)
+            whole = {f.name: f.read_bytes() for f in files if f.name in (
+                "pzopt-overlay.out", "mangohud.csv", "pzopt-pacing.out", "present.txt", "pzopt-frames.out", "pzopt-luaprof-frames.out",
+                "pzopt-gpusections.out", "pzopt-gtab.out") and f.stat().st_size < 4e6}
+            names = [n for n, _ in damaged(rnd, "", b"x\ny")]
+            for n in rnd.sample(names, 3):
+                c = Path(t) / f"{n.replace(' ', '_')}-{d.name}"
+                c.mkdir(exist_ok=True)
+                for f in files:
+                    b = dict(damaged(rnd, f.name, whole[f.name]))[n] if f.name in whole else f.read_bytes()
+                    (c / f.name).write_bytes(b)
+                cases.append(c)
+        for k in range(6):  # GPU sections with every tag the tools look for
+            c = Path(t) / f"made-{k}"
+            c.mkdir()
+            rows = [f"{10 ** 14 + i} {rnd.choice(['liquidSim', 'liquidFilm', 'composite', 'chunks'])}{rnd.choice(['', '.swon', '.swoff', '.rlon', '.rloff'])} "
+                    f"{rnd.randrange(10 ** rnd.randrange(1, 8))} {rnd.randrange(10 ** 5)}" for i in range(rnd.choice([1, 7, 900]))]
+            (c / "pzopt-gpusections.out").write_text("# head\n" + "\n".join(rows) + rnd.choice(["\n", "", "\n12 liquidSim 1"]))
+            cases.append(c)
+        for c in cases:
+            both(f"analyze {c.name}", lambda: repr(analyze.summarize(c)))
+            both(f"ingest {c.name}", lambda: ingest.build_script(c)[0])
+            for tool, needs in (("liquid-cost.py", "pzopt-gpusections.out"), ("sway/sections.py", "pzopt-gpusections.out"),
+                                ("relief/sections.py", "pzopt-gpusections.out"), ("gtabsec.py", "pzopt-gtab.out")):
+                if (c / needs).exists():
+                    got = []
+                    for off in ("1", "0"):
+                        p = subprocess.run([sys.executable, ROOT / "harness" / tool, c], capture_output=True, text=True, env={**os.environ, "PZOPT_NO_NATIVE": off})
+                        got.append(f"{p.stdout}{p.stderr.splitlines()[-1:]} exit {p.returncode}")
+                    check(f"{tool} {c.name}", *got)
+        # films, the crop at the edges and in the middle
+        try:
+            import capture
+            import numpy as np
+        except ImportError:
+            np = None
+        if np is not None:
+            rng = np.random.default_rng(3)
+            for k in range(60):
+                w, h, n = int(rng.integers(1, 70)), int(rng.integers(1, 50)), int(rng.integers(2, 12))
+                x = (rng.integers(0, 256, (n, h, w, 4), np.uint8) // (1 + 39 * (k % 2))).astype(np.uint8)
+                x0, y0 = int(rng.integers(0, w)), int(rng.integers(0, h))
+                x1, y1 = int(rng.integers(x0 + 1, w + 1)), int(rng.integers(y0 + 1, h + 1))
+                x.tofile(Path(t) / "film")
+                d = np.abs(np.diff(capture.lum(x[:, ::-1, :, :3][:, y0:y1, x0:x1].astype(np.float32)), axis=0))
+                j, total = runio.jumps(Path(t) / "film", n, w, h, x0, y0, x1 - x0, y1 - y0)
+                check("capture jumps", (d > 24).reshape(len(d), -1).sum(1).tolist(), list(j))
+                check("capture sum", float(d.sum()), total)
+                films += 1
+        follower(ingest, Path(t) / "follow")
+    return f"{len(dirs)} runs, {len(cases) - len(dirs)} broken or made up, {films} films"
+
+
+def follower(ingest, t):
+    """RunIndex must answer as the plain walk over every run dir does, whatever changes between two questions."""
+    import time
+    roots = [t / "a/harness/runs", t / "b/harness/runs"]
+    for x in roots:
+        x.mkdir(parents=True)
+    plain, ingest.run_roots = ingest.run_roots, lambda checked=True: [x for x in roots if x.is_dir()] if checked else roots
+    old = time.time() - 9000
+
+    def run(root, name, *files, at=old):
+        d = root / name
+        d.mkdir(exist_ok=True)
+        for f in files:
+            (d / f).write_text("x")
+            os.utime(d / f, (at, at))
+        return d
+    try:
+        index, known = ingest.RunIndex(), {}
+        stamp = "20260101-0000%02d"
+        for k in range(12):
+            run(roots[k % 2], f"r{k}-" + stamp % k, "pzopt-overlay.out", "sysmon.csv", "console.txt")
+        steps = [lambda: None, lambda: run(roots[0], "new-" + stamp % 20, "pzopt-overlay.out", at=old), lambda: run(roots[1], "r1-" + stamp % 1, "judge.json", at=old + 500),
+                 lambda: run(roots[0], "r2-" + stamp % 2, "added.txt", at=old + 700), lambda: run(roots[0], "live-" + stamp % 21, "pzopt-overlay.out", "sysmon.csv", at=time.time()),
+                 lambda: run(roots[1], "unnamed", "pzopt-overlay.out"), lambda: run(roots[1], "empty-" + stamp % 22), lambda: (roots[1] / ("r3-" + stamp % 3)).rename(t / "gone"),
+                 lambda: run(roots[1], "r1-" + stamp % 1, "judge.json", at=old + 900)]
+        for k, step in enumerate(steps):
+            step()
+            want = sorted((str(d), m) for d, m in ingest.pending_runs(known, 0.0))
+            check(f"follower: pending after step {k}", want, sorted((str(d), m) for d, m in index.pending(known, 0.0)))
+            known.update({Path(d).name: m for d, m in want})
+            check(f"follower: live run after step {k}", roots[0] / ("live-" + stamp % 21) if k >= 4 else None, index.live())
+    finally:
+        ingest.run_roots = plain
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parts = {"px": px, "audit": audit, "methods": methods, "map": map_, "sections": sections, "install": install, "queue": queue}
+    parts = {"px": px, "audit": audit, "methods": methods, "map": map_, "sections": sections, "install": install, "queue": queue, "runs": runs}
     ap.add_argument("part", nargs="*", choices=[*parts, []], default=[])
     ap.add_argument("--class-dir", action="append", default=[])
     ap.add_argument("--cells", type=int, default=48)
