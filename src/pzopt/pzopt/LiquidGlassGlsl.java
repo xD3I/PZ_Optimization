@@ -269,8 +269,15 @@ final class LiquidGlassGlsl {
       float glClean = 0.0;  // how much of the blood on the pane is not to be seen here: a run has taken it, a drop lies over it
       bool glassOn(float cls, vec3 fn, vec3 n, vec3 g, vec3 lit, float sky, inout vec3 col, inout vec3 keep) {
          if (uGlI.x < 0.5 || cls > 7.5 || cls < 6.5 && (int(uGlI.y) >> int(cls - 0.5) & 1) != 0) return false; int p = abs(fn.x) > 0.62 ? (fn.x > 0.0 ? 2 : 3) : fn.z >= 0.0 ? 0 : 1; vec4 U = uGl[p * 3], V = uGl[p * 3 + 1], T = uGl[p * 3 + 2]; if (T.x < 0.0 || fn.y > 0.95) return false;
-         vec2 x = vec2(dot(g, V.xyz) - V.w, dot(g, U.xyz) - U.w) * T.zw, sl; if (any(lessThan(x, vec2(0.0))) || any(greaterThan(x, vec2(TW, TH)))) return false; float way, red, h = glassWater(x, ivec2(T.xy), length(fwidth(x)), sl, way, red); glClean = clamp(smoothstep(0.10, 0.60, way) * 0.75 + smoothstep(0.5, 3.0, h) * 0.45, 0.0, 0.85); if (h < 0.02 && uGlI.z < 0.5) return true;
-         vec2 s = sl * T.zw * 0.001; vec3 N = normalize(carBack(0, normalize(n - V.xyz * s.x - U.xyz * s.y))), c, k; float pale = uWet.w > 1.5 ? 1.0 : 0.0; glassLook(h * 1.3, way * mix(0.85, 1.25, pale), red, s.y * 1.3, s.x * 1.3, N, lit * mix(1.05, 1.5, pale), lit * 0.3, sky, c, k);  // (without carGlass the car's windows are a pale grey, brighter than their light)
+         vec2 x = vec2(dot(g, V.xyz) - V.w, dot(g, U.xyz) - U.w) * T.zw, sl; if (any(lessThan(x, vec2(0.0))) || any(greaterThan(x, vec2(TW, TH)))) return false; float way, red, h = 0.0;
+         // a raked window squeezes several texels into a pixel, one way more than the other: as many looks along that way, or single drops sparkle
+         vec2 X = dFdx(x), Y = dFdy(x); bool lx = dot(X, X) > dot(Y, Y); vec2 L = lx ? X : Y; float ll = length(L); int m = clamp(int(ceil(ll / 1.5)), 1, 4); float wide = max(length(lx ? Y : X), ll / float(m)), any_ = 0.0;
+         float pale = uWet.w > 1.5 ? 1.0 : 0.0; vec3 cs = vec3(0.0), ks = vec3(0.0), c, k;
+         for (int i = 0; i < m; i++) {
+         h = glassWater(x + L * ((float(i) + 0.5) / float(m) - 0.5), ivec2(T.xy), wide, sl, way, red); glClean += clamp(smoothstep(0.10, 0.60, way) * 0.75 + smoothstep(0.5, 3.0, h) * 0.45, 0.0, 0.85) / float(m); if (h < 0.02 && uGlI.z < 0.5) { ks += 1.0; continue; }
+         any_ = 1.0; vec2 s = sl * T.zw * 0.001; vec3 N = normalize(carBack(0, normalize(n - V.xyz * s.x - U.xyz * s.y))); glassLook(h * 1.3, way * mix(0.85, 1.25, pale), red, s.y * 1.3, s.x * 1.3, N, lit * mix(1.05, 1.5, pale), lit * 0.3, sky, c, k);  // (without carGlass the car's windows are a pale grey, brighter than their light)
+         cs += c; ks += k; }
+         if (any_ < 0.5) return true; c = cs / float(m); k = ks / float(m);
          if (uGlI.z > 0.5) { c = vec3(h * 0.12, way, 0.2 + 0.6 * texelFetch(glMap, ivec2(T.xy) + ivec2(x), 0).z); k = vec3(0.0); } col = col * k + c; keep *= k; return true;
       }
       """;

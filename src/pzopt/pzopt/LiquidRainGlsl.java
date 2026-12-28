@@ -40,15 +40,15 @@ final class LiquidRainGlsl {
          }
          return false;
       }
-      // outside, behind the solid lower third of a room's wall: a wall of windows is one see-through picture with no depth of its own,
+      // outside, behind the solid lower third or the head of a room's wall: a wall of windows is one see-through picture with no depth of its own,
       // and what falls behind it would be drawn over its panel. The look goes from p towards the camera: 3 squares a level up.
       bool behind(vec3 p) {
          float z = p.z / LEVEL - uRainS.z; if (z < -0.05) return false;
          vec2 e = 1.0 - fract(p.xy); ivec2 c = ivec2(floor(p.xy));
-         for (int k = 0; k < 3; k++) {
-            bool w = e.x < e.y; float d = w ? e.x : e.y; if (z + d / 3.0 > 0.34) return false;
+         for (int k = 0; k < 7; k++) {
+            bool w = e.x < e.y; float d = w ? e.x : e.y; float up = z + d / 3.0; if (up > 1.0) return false;
             if (w) { c.x++; e.x += 1.0; } else { c.y++; e.y += 1.0; }
-            uint s = cell(c, int(uRainS.z)); if ((s & 65u) == 1u && (s & (w ? 4u : 2u)) != 0u && (s & (w ? 16u : 8u)) == 0u) return true;
+            uint s = cell(c, int(uRainS.z)); if ((s & 65u) == 1u && (s & (w ? 4u : 2u)) != 0u && (s & (w ? 16u : 8u)) == 0u) return up < 0.34 || up > 0.87;
          }
          return false;
       }
