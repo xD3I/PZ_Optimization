@@ -2491,6 +2491,13 @@ local SECTIONS = {
               why = {
                   ram = "120 km/h drive through Rosewood, whole game: about 0.9 GB less on a desktop (5.0 instead of 5.9 GB). On a laptop with AMD graphics 0.6 to 0.9 GB less in three of four comparisons, 0.1 GB in the other. Same frame rate within the spread of the runs.",
               } },
+            { key = "textureKeepAlive", label = "No freeze after 10 minutes (NVIDIA)",
+              tip = "NVIDIA's driver moves pictures nobody used for some minutes from the graphics card to main memory, all at once: the game stands still for about half a second, 10 minutes after the start and again after 15. With this on every picture is read briefly once in two minutes, so none counts as unused. It pauses while less than about 1.5 GB of graphics memory is free. Measured on Linux; no effect on AMD, Intel and macOS.",
+              why = {
+                  render = "RTX 4090, Linux: the longest frame around 10 minutes after the start 853 to 27 ms. The reading costs 3-8 ms of the render thread in two minutes, spread over many frames.",
+                  vram = "The pictures stay on the graphics card: 2.3 GB more in use after 10 minutes than without it on the desktop at 5120x2160.",
+                  ram = "What stays on the graphics card is not copied to main memory: up to 2.3 GB less there after 10 minutes on the desktop.",
+              } },
             { key = "unseenNoBones", label = "Zombies out of sight: no bone math",
               tip = "Single player: a zombie that keeps its 3D model while no player sees it takes the animation update without the bone math; the first reader after it (its draw when it comes into sight) poses it as its animation stands. Few zombies qualify (15-17 a frame in the horde)." },
             { key = "zombieUnseenMin", label = "Zombies out of sight update less often",
@@ -4668,6 +4675,7 @@ local EFFECTS = {
     bootParseAsync = { load = -1 },
     worldExitClean = { vram = -1 },
     lightTablesTrim = { ram = -2 },
+    textureKeepAlive = { render = -1, vram = 1, ram = -1 },
     lightEngine = { cores = -1 },
     renderLastFast = { cpu = -1 },
     actionSnapshotFilter = { cpu = -2 },

@@ -2123,6 +2123,10 @@ public final class Config {
     * availableProcessors() follows the calling thread's mask, so a pool sized later from the game thread got 8 of 24).
     */
    public static final int CPUS = Runtime.getRuntime().availableProcessors();
+   /** NVIDIA: textures and depth buffers are read now and then, so that the driver does not move the unused ones out of graphics memory in one long frame, 10 and 15 minutes after the start (pzopt.TextureKeepAlive). */
+   public static final boolean TEXTURE_KEEP_ALIVE = bool("textureKeepAlive", true);
+   public static final int TEXTURE_KEEP_ALIVE_SEC = Math.max(10, Math.min(600, integer("textureKeepAliveSec", 120))); // textureKeepAlive: each of them once in this many seconds
+   public static final int DEV_GPU_CENSUS_SEC = integer("devGpuCensusSec", 0); // dev: what lies in graphics memory that long after the start
    /**
     * AMD GPUs on Linux: the GPU clock level while a world is on screen (pzopt.GpuPstate): off | auto (the lowest fixed
     * level whose GPU time per frame fits the frame cap, automatic clocks otherwise) | standard | min_sclk | min_mclk | peak.
@@ -3921,7 +3925,7 @@ public final class Config {
             "workerQosMac", "utility",
             "luaEventDispatchFast", "false", "luaEventSkipEmpty", "false", "luaTickHz", "0", "luaTickAdaptive", "off", "luaTickInputWake", "false", "luaErrorThrottle", "0",
             "ferriteKeyframeShare", "false", "ferriteSlotKeys", "false", "allocStreams", "false", "allocBoxing", "false", "allocStrings", "false",
-            "allocScratch", "false", "allocItemWeight", "false", "allocOwn", "false", "lightTablesTrim", "false", "lightEngine", "native"},
+            "allocScratch", "false", "allocItemWeight", "false", "allocOwn", "false", "lightTablesTrim", "false", "textureKeepAlive", "false", "lightEngine", "native"},
       };
       // key -> {value while a master is off, its masters...}
       for (String[] g : groups) {

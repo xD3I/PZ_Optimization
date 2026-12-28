@@ -302,6 +302,7 @@ public class RenderThread {
             pzopt.SpriteFilter.afterSwap(); // pzopt: sprite filter, the configured variants compiled when the settings change, outside the world
             pzopt.TexCompress.pollStaging(); // pzopt: texCompress, staging ranges the GPU has finished reading go back to the workers
             pzopt.GenGpu.afterSwap(); // pzopt: genNoiseGpu (mc-gen), finished noise batches collected, the next one dispatched
+            pzopt.TextureKeepAlive.afterSwap(); // pzopt: textureKeepAliveSec, eight idle textures read when their turn comes
             checkControllers();
          } catch (Throwable var7) {
             if (var10 != null) {
