@@ -11753,6 +11753,13 @@ On by default, acting only with `liquidRain=full` (houses) and with `liquidCars`
 - Vehicles: four panes (windscreen, rear, each side) in the chassis frame from `CarGlass`' window triangles and glass map, which are now also made without `carGlass`; pulled by the car's weight, its
   acceleration and the air along the pane. Drawn by the wet body's own program (`LiquidCarsGlsl.BODY_F`), so no game program changed; `carGlass` leaves its procedural drops out on such a car.
   `LiquidCarsGpu.programFor` puts the program's `sampler2D` units back: `ShaderProgram.onCompileSuccess` numbers all but the first anew, whatever `layout(binding=)` says.
+- Blood on the glass (2026-12-28): it stays in the film that already holds it (the vehicle's film, the film pages of a house wall). Each step the film writes how much lies on a pane into a third
+  texture (`stain`), the running drops take some along and are drawn red by what they carry, and the film loses it under their tracks (`CAR_WASH`, `HOUSE_WASH`, `LiquidGlassGpu.washHouses`). Only the
+  rained-on side is washed: blood on the inside of a window stays.
+- A raked windscreen squeezes several texels into a pixel along one way only: `glassWater` is looked up at 1 to 4 places along that way and averaged (single drops sparkled).
+- Falling drops and splashes outside, behind a room's wall of windows, are not drawn over the solid lower third or the head of that wall (`behind` in `LiquidRainGlsl.DROP`).
+- Cost on the flip (run `lgb-cost`, three cars in a storm, switched within the run): 72 us GPU a frame in the later window (`liquidGlassSim` 58, `liquidGlassDraw` 14), 201 us in the first one, about 20 us on
+  the render thread. The GPU clock rose during the run, so only neighbouring windows compare.
 - `tests/pzopt/LiquidLinkTest`; offline `liquid-lab.sh <out> scene=glass|car hard=0..1`; dev view `devLiquidView=12` (height, wet way, glass).
 
 ### Wounds and corpses that bleed (2026-12-24): `liquidBleeding`

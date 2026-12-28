@@ -163,10 +163,10 @@ final class CarGlassRig {
 
    /**
     * car_rig_spin=D: the player's car turns D degrees a second about the vertical (every heading in one run);
-    * car_rig_heading=D: it is held at that heading (180: the windscreen towards the camera).
+    * car_rig_heading=D: it is held at that heading (0: the windscreen towards the camera, 180: away from it).
     */
    private static void spin(long nowNs) {
-      String face = HarnessFlags.get("car_rig_face", ""); // car_rig_face=D: car i stands at D + 40 i degrees (180: the windscreen towards the camera), held there for 4 s: the physics has its own heading at first
+      String face = HarnessFlags.get("car_rig_face", ""); // car_rig_face=D: car i stands at D + 40 i degrees (0: the windscreen towards the camera, 180: away from it), held there for 4 s: the physics has its own heading at first
       if (!face.isEmpty() && nowNs - atNs < 4_000_000_000L) {
          for (int i = 0; i < RING.size(); i++) {
             RING.get(i).setAngles(0F, Float.parseFloat(face) + 40F * i, 0F);
