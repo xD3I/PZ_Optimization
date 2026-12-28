@@ -11661,11 +11661,20 @@ packed), `LiquidBodySave`. None of the game's own save files change: a save open
 - `GameWindow.save`: after the game's own files, `Liquid.save(true)` reads what changed off the GPU (it waits for it) and writes the store.
 - `ChunkSaveWorker.HotsaveAncilliarySystems`: `Liquid.save(false)`, what the store has at that moment (nothing is read back, the files are
   written on the store's thread).
-- `IsoGridSquare.haveBlood`, `haveBloodWall`, `haveBloodFloor`: also true where the liquid's blood lies, so the clean-up entry of the
-  menu appears for it (after the stock test of the blood decals option).
+- `IsoGridSquare.haveBlood`, `haveBloodWall`, `haveBloodFloor`: also true where the liquid's blood is to be seen on the square's floor,
+  walls, furniture, doors, windows or fences, so the clean-up entry of the menu appears for it (since 2026-12-28 before the stock test of
+  the blood decals option: the liquid is drawn with the splats switched off too). The game's own splats that the liquid stands for
+  (`Liquid.hold` / `holdWall`) are not drawn, so they are no longer an offer by themselves.
 - `IsoGridSquare.removeBlood`: with `onlyWall` false it also wipes the liquid (`Liquid.clean`): the floor of the 3 x 3 squares the stock
   method clears, and the walls, furniture, doors and windows of the square. Not with `onlyWall`: the game calls it so for a smashed window.
-- `IsoObject.cleanWallBlood` (a wall painted or plastered): the liquid on the square's walls goes too.
+- `IsoObject.cleanWallBlood` (a wall painted or papered; the game does not call it for plaster): the liquid on the square's walls, doors,
+  windows and fences goes too, the floor and the furniture keep theirs.
+- What counts as blood to be seen (2026-12-28, `LiquidPage.seen`): one texel of 0.06 mm, not half a millilitre in all: small stains were
+  drawn and could not be cleaned. And it is known within about 1.5 s: `LiquidKeep` used to read a new page only once nothing moved on it
+  for 40 steps, which blood running down a wall does not do for a minute or more; until then the wall was not offered at all. Such a page
+  is read once while it runs, and again when it has come to rest.
+- Without a store (multiplayer, `liquidPersist` off) `pzopt.LiquidLook` asks the GPU once a second, while the film moves, which faces have
+  blood, and a cleaned face is dropped there. In multiplayer every client near does it when the server's `RemoveBlood` packet comes.
 - `IsoDeadBody.pzoptOutfit()`: reads the private `persistentOutfitId`, by which a corpse of a save is found again.
 - The splats held back by `Liquid.hold` / `holdWall` are known by their `worldAge` (the game saves it exactly) and stay held as long as
   the liquid there does; they are drawn while their chunk is more than about 28 squares away.

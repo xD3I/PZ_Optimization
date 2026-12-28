@@ -634,6 +634,13 @@ out; also `shoes`, `shirt`, `hood`, `show:<thing>`, `stay`, `blank`). `harness: 
 the game's own blood before and after each step, pictures come from `devCapture` (`harness/ppl/capture.py <run> --png`). Save and
 load: `--keep-save`, then `--resume-from <run>` with other steps. `MACHINE=flip CROP=...` for the laptop.
 
+`harness/liquid-clean-run.sh <label> <seconds> <steps> [run.sh args]` (2026-12-28, `pzopt.LiquidCleanRig`, flags `liquid_rig=clean`,
+`clean_steps=<step>,...`): a corner of walls with a door, a window, a fridge and a wall the player built (squares count from its north-west
+corner, x 0..7, y 0..5), bloodied, then cleaned with the game's own menu entry, cursor and timed action. Steps: `blood`, `drops` (small
+stains), `see` / `see:all` (per square: what the GPU's film holds against what the menu would offer; `MISSED` = to be seen, not offered),
+`menu:x:y`, `wall:x:y` (`cleanWallBlood`), `paint:x:y`, `door`, `all` (every square offered, one after another), `away`, `back`, `stay`.
+Pictures by the `epoch_ms` of a step from `devCapture`. A Lua error stops a run with `-Ddebug=true` in the game's debugger: run it without.
+
 `harness/liquid-bleed-run.sh <label> <seconds> <steps> [run.sh args]` (2026-12-24, `liquidBleeding`, `pzopt.LiquidBleedRig`, flags `liquid_rig=bleed`, `bleed_steps=<what>[:args]@<s>,...`):
 `row:0.15/0.4/0.7/0.95` (zombies that have lost those shares of their health), `hurt:N:R:lost`, `dead:N:R`, `kill`, `walk:lost:dx/dy` (the player), `cut[:health]` / `bandage` (a real wound,
 god mode off), `drag:dx/dy` (the nearest corpse, through the game's own switch), `on` / `off` (GPU sections `.on` / `.off` and the game thread's us per turn: `liquid-cost.py`), `rest` / `go` (likewise, but the wounded are kept), `log`.

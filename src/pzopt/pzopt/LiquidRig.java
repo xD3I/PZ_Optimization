@@ -97,6 +97,10 @@ final class LiquidRig {
          LiquidWashRig.start(nowNs);
          return;
       }
+      if (LiquidCleanRig.active()) {
+         LiquidCleanRig.start(nowNs);
+         return;
+      }
       if (LiquidBleedRig.active()) {
          LiquidBleedRig.start(nowNs);
          return;
@@ -613,6 +617,10 @@ final class LiquidRig {
       LiquidWatersRig.tick(p, nowNs); // liquid_rig=waters
       if (LiquidWashRig.active()) {
          LiquidWashRig.tick(p, nowNs);
+         return;
+      }
+      if (LiquidCleanRig.active()) {
+         LiquidCleanRig.tick(p, nowNs);
          return;
       }
       if (LiquidBleedRig.active()) {
