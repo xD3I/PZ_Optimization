@@ -296,6 +296,7 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
          }
 
          pzopt.GlModern.textureDestroyed(this.id); // pzopt: compositeMdi's bindless measuring variant (devMdiCycle kall), the texture's handles die with it
+         pzopt.TextureKeepAlive.destroyed(this.id); // pzopt: textureKeepAliveSec
          deleteTextureIDS.put(this.id);
          this.id = -1;
       }
@@ -417,6 +418,7 @@ public final class TextureID extends Asset implements IDestroyable, Serializable
       float pzoptMem0 = totalMemUsed; // pzopt: devTexLoadStats, its bytes in the game's own accounting
       pzopt.TexCompress.pollStagingIfLow(); // pzopt: texCompress, releases GPU staging ranges whose fence signalled (tail pass: only when the staging buffer runs low; once a frame after the swap otherwise)
       this.id = pzopt.GlNames.texture(); // pzopt: glNoSync, a pooled name instead of a driver round trip
+      pzopt.TextureKeepAlive.created(this.id); // pzopt: textureKeepAliveSec, a name to read now and then
       this.pzoptSentMin = this.pzoptSentMag = -1; // pzopt: texParamCache, a new name has the GL defaults
       Texture.totalTextureID++;
       if (pzopt.Config.DEV_TEX_CENSUS) { // pzopt: devTexCensus (tail pass), which textures are created during play

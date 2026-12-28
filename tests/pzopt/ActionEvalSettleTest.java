@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (the worker threads must get a share of a short batch)
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.List;

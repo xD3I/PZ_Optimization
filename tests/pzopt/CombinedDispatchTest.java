@@ -1,5 +1,6 @@
 package pzopt;
 
+// test.sh: alone (the worker threads must get a share of a short batch)
 import zombie.iso.IsoMovingObject;
 
 /**

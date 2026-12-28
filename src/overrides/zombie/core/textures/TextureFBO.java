@@ -174,6 +174,7 @@ public final class TextureFBO {
             PZGLUtil.checkGLErrorThrow("glGenRenderbuffers", new Object[0]);
             funcs.glBindRenderbuffer(funcs.GL_RENDERBUFFER(), this.depth);
             PZGLUtil.checkGLErrorThrow("glBindRenderbuffer depth: %d", new Object[]{this.depth});
+            pzopt.TextureKeepAlive.depthCreated(this.depth, bStencilBuffer); // pzopt: textureKeepAliveSec, a depth buffer to read now and then
          }
 
          if (bStencilBuffer) {
@@ -245,6 +246,7 @@ public final class TextureFBO {
          pzopt.GlNames.complete(mainTexture.getWidthHW(), mainTexture.getHeightHW(), pzoptDepthW, pzoptDepthH, depthTex != null, bStencilBuffer); // pzopt: glNoSync
       } catch (Exception ex) {
          funcs.glDeleteFramebuffers(this.id);
+         pzopt.TextureKeepAlive.depthDestroyed(this.depth); // pzopt: textureKeepAliveSec
          funcs.glDeleteRenderbuffers(this.depth);
          this.id = 0;
          this.depth = 0;
@@ -307,6 +309,7 @@ public final class TextureFBO {
          }
 
          if (this.depth != 0) {
+            pzopt.TextureKeepAlive.depthDestroyed(this.depth); // pzopt: textureKeepAliveSec
             funcs.glDeleteRenderbuffers(this.depth);
             this.depth = 0;
          }
@@ -324,6 +327,7 @@ public final class TextureFBO {
          }
 
          if (this.depth != 0) {
+            pzopt.TextureKeepAlive.depthDestroyed(this.depth); // pzopt: textureKeepAliveSec
             funcs.glDeleteRenderbuffers(this.depth);
             this.depth = 0;
          }

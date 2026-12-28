@@ -12280,6 +12280,16 @@ updates a zombie that never had a 3D model at its distance's tier, at high frame
 - macOS and Windows (gain in the back buffer's alpha): with HDR asked for all of these step aside as before.
 - Dev: `before=1|2|3` in an `hdrTune` file's `[sweep]` set: the passes as they were / and the ground not kept / only the ground not kept, dumped with the new picture in one held view.
 
+### The freeze 600 s after the start on NVIDIA (`textureKeepAlive`, 2026-12-28, on by default, period `textureKeepAliveSec` 120)
+
+NVIDIA's driver (620.85.02, Linux) moves textures and depth buffers nobody used for minutes out of graphics memory, all in one frame on the render thread, about 600 s
+and again 900 s after the start: 428 ms with the mod off, 680-853 ms with it. AMD (Mesa) does not. `pzopt.TextureKeepAlive` reads each of them once per period, eight textures per
+compute dispatch, one pixel of every depth buffer per round; only on NVIDIA, a round is skipped while under 1.5 GB of graphics memory is free.
+- `TextureID`: `generateHwId` / `destroy` report the name. `TextureFBO`: the same for its own depth renderbuffer (creation, failure, both destroys).
+- `RenderThread.lockStepRenderStep`: `TextureKeepAlive.afterSwap()` after the swap.
+- Same build, 5120x2160, mod on Java: off 853 ms (2.3 GB moved), textures only 134 / 143 ms (0.46 GB), with the depth buffers 27 ms (nothing). At 900 s 13 ms. Cost 3-8 ms of the
+  render thread per 120 s round of ~9,400 textures. One or two runs each; Windows not measured. Dev: `devGpuCensusSec=N` lists what else lies in graphics memory.
+
 ## Bodies leave their shape in the snow (2026-12-28, `groundTracksBodies` with `groundTracks`): AnimationPlayer, IsoMovingObject, IsoDeadBody, DeadBodyAtlas
 
 `groundTracksBodies` pressed one flat oval where somebody died, at the place and facing he stood in. On snow it is the body itself now (`pzopt.SnowBodies`): 15 tapered capsules

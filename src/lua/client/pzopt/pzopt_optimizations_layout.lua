@@ -133,7 +133,7 @@ PzoptSettingsLayout = {
                 -- prototype menu-impeccable (2026-10-19): the heap had no subcategory (it fell into "More", Advanced view only;
                 -- players found it only by searching "memory")
                 { title = "Memory (Java heap)", keys = { "gcHeap", "luaGcNoop", "gcMode", "gcHeapFixed", "gcPreTouch", "gcPauseMs",
-                    "gcG1Tuned", "gcSlack", "gcSlackQueue", "worldExitClean", "lightTablesTrim" } },
+                    "gcG1Tuned", "gcSlack", "gcSlackQueue", "worldExitClean", "lightTablesTrim", "textureKeepAlive" } },
                 -- pzopt: mc-ferrite, mc-alloc (2026-12-05)
                 { title = "Shared data, fewer allocations", keys = { "ferriteKeyframeShare", "ferriteSlotKeys", "allocStreams", "allocBoxing",
                     "allocStrings", "allocScratch", "allocItemWeight", "allocOwn" } },
@@ -312,7 +312,7 @@ PzoptSettingsLayout = {
         allocItemWeight = "", allocOwn = "",
         focusEvents = "", governor = "", governorFps = "governor", floorDecalsDry = "floorDecalsPerFrame",
         exactFramebuffers = "", emptyLevelSkip = "", fireLampShare = "", fireIgniteGuard = "entityUpdateParallel",
-        animalPreload = "", bootSpecsAsync = "", bootParseAsync = "", worldExitClean = "", lightTablesTrim = "", lightEngine = "",
+        animalPreload = "", bootSpecsAsync = "", bootParseAsync = "", worldExitClean = "", lightTablesTrim = "", textureKeepAlive = "", lightEngine = "",
         -- merge-all (2026-12-18): every container family its own setting beside "Faster containers (all)" (an or, not a modifier)
         dsFast = "", dsSnapshot = "", dsEcs = "", dsReused = "", dsMoveMember = "", dsActionStack = "", dsPool = "", dsTraits = "",
         dsStats = "", dsObjectList = "", dsLevelData = "", dsVocals = "", dsItemTags = "", dsProgramId = "", dsRingOps = "", dsSplash = "",
