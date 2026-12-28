@@ -694,8 +694,19 @@ cancel() {
   case "$(status_of "$d")" in
     pending) set_status "$d" cancelled; echo "cancelled=$(ts)" >> "$d/job"; rm -rf "$d/blocked" "$d/src"; notify_session "$(jget "$d" session)" "job $(job_id "$d") $(jget "$d" label) cancelled"; echo "job $(job_id "$d") cancelled" ;;
     running)
-      local pid i; for i in $(seq 40); do pid=$(cat "$d/pid" 2>/dev/null || true); [[ -z "$pid" && "$(status_of "$d")" == running ]] || break; sleep 0.5; done   # it is being started
-      [[ -n "$pid" ]] || die "job $(job_id "$d") is running but has no pid yet (blocked in preflight?); try again"
+      local pid i; for i in $(seq 40); do pid=$(cat "$d/pid" 2>/dev/null || true); [[ -z "$pid" && ! -f "$d/blocked" && "$(status_of "$d")" == running ]] || break; sleep 0.5; done   # it is being started
+      if [[ -z "$pid" && -f "$d/blocked" ]]; then   # it waits for its machine and nothing of it runs yet: its worker looks for this mark every 10 to 20 s
+        touch "$d/cancel"; echo "job $(job_id "$d") waits ($(cat "$d/blocked" 2>/dev/null)): asking its worker to drop it"
+        for i in $(seq 70); do pid=$(cat "$d/pid" 2>/dev/null || true); [[ -z "$pid" && "$(status_of "$d")" == running ]] || break; sleep 0.5; done
+        if [[ -z "$pid" ]]; then
+          case "$(status_of "$d")" in
+            cancelled) echo "job $(job_id "$d") cancelled"; return 0 ;;
+            running) rm -f "$d/cancel"; die "job $(job_id "$d") still waits: its worker did not answer (does it run an older queue.sh?)" ;;
+            *) rm -f "$d/cancel"; die "job $(job_id "$d") is $(status_of "$d") now; try again" ;;
+          esac
+        fi   # it started meanwhile: ended like any running job
+      fi
+      [[ -n "$pid" ]] || die "job $(job_id "$d") is running but has no pid yet; try again"
       touch "$d/cancel"
       local m; m=$(jget "$d" machine)
       if [[ -n "$m" && "$(jget "$d" kind)" != build ]] && ! is_local "$m"; then   # a build ends by itself when its stdin closes; a game there is not ours
@@ -753,11 +764,11 @@ blocked_note() { # <job> <reason>: the blocked file, one log line per change
 
 foreign_encode() { pgrep -f "$ENCODE_PATTERN" >/dev/null; }
 
-wait_until_free() { # <job> [media]: nothing else uses this computer; 1 when the worker was asked to stop meanwhile
+wait_until_free() { # <job> [media]: nothing else uses this computer; 1 when the worker was asked to stop or the job was cancelled meanwhile
   local d="$1" kind="${2:-}" reason
   [[ "$kind" == workshop ]] && { rm -f "$d/blocked"; return 0; }   # a Steam API call: no game, no display
   while :; do
-    [[ -f "$Q/stop" ]] && return 1
+    [[ -f "$Q/stop" || -f "$d/cancel" ]] && return 1
     reason=""
     if game_running; then reason="the game is running outside the queue (pid $(pgrep -f "$GAME_PATTERN" | head -1))"
     elif foreign_run; then reason="a run outside the queue is going: $(pgrep -fa "$BUSY_PATTERN" | head -1 | cut -c1-120)"
@@ -768,10 +779,19 @@ wait_until_free() { # <job> [media]: nothing else uses this computer; 1 when the
   done
 }
 
+not_started() { # <job> <pid of its overrun watch>: its wait ended without a start: cancelled, or back in the line because the worker stops
+  local d="$1"
+  kill "$2" 2>/dev/null; rm -rf "$d/started" "$d/blocked"
+  if [[ -f "$d/cancel" ]]; then
+    set_status "$d" cancelled; echo "cancelled=$(ts)" >> "$d/job"; rm -rf "$d/cancel" "$d/src"
+    say "job $(job_id "$d") cancelled while it waited"; notify_session "$(jget "$d" session)" "job $(job_id "$d") $(jget "$d" label) cancelled"
+  else set_status "$d" pending; fi
+}
+
 wait_until_connected() { # the monitor keeps the state; probe ourselves when it is not running
   local d="$1" m="$2"
   while :; do
-    [[ -f "$Q/stop" ]] && return 1
+    [[ -f "$Q/stop" || -f "$d/cancel" ]] && return 1
     monitor_alive || { if probe "$m"; then set_mstate "$m" connected; else set_mstate "$m" disconnected; fi; }
     if connected "$m"; then rm -f "$d/blocked"; return 0; fi
     blocked_note "$d" "$m disconnected (since $(cat "$Q/machines/$m/since" 2>/dev/null))"; sleep 10
@@ -1146,7 +1166,7 @@ run_job() {
   rm -f "$d/launched" "$d/overran"
   overrun_watch "$d" "$m" "$wpid" & owpid=$!
   if is_local "$m"; then
-    if ! wait_until_free "$d" "$kind"; then kill "$owpid" 2>/dev/null; set_status "$d" pending; rm -f "$d/started" "$d/blocked"; return 1; fi
+    if ! wait_until_free "$d" "$kind"; then not_started "$d" "$owpid"; return 1; fi
     launched=$(date +%s); rc=0; echo "$launched" > "$d/launched"; announce_start "$d" "$m"
     if [[ "$kind" == workshop ]] && ! ensure_steam "$d"; then rc=1; fi
     if (( rc == 0 )) && ! apply_install "$d" "$install" "$cwd" "$kind"; then rc=1; fi
@@ -1162,7 +1182,7 @@ run_job() {
     fi
     [[ "$kind" =~ ^(run|mp|cmd)$ ]] && run=$(newest_run_dir "$cwd" "$label" "$since")
   else
-    if ! wait_until_connected "$d" "$m"; then kill "$owpid" 2>/dev/null; set_status "$d" pending; rm -f "$d/started" "$d/blocked"; return 1; fi
+    if ! wait_until_connected "$d" "$m"; then not_started "$d" "$owpid"; return 1; fi
     launched=$(date +%s); echo "$launched" > "$d/launched"; announce_start "$d" "$m"
     if [[ "$kind" == build ]]; then launch "$d" "$cwd" "$SELF" build-run "$d"; rc=$?
     else remote_job "$d" "$m" "$cwd" "$label" "$install" "${argv[@]}"; rc=$?; run="$REMOTE_RUN_DIR"; fi

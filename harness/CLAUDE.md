@@ -564,7 +564,8 @@ removing anything).
   PQ/BT.2020 (the publishing rule).
 
 `cancel` drops a pending job or SIGTERMs a running one's process group (run.sh's EXIT trap restores
-`latestSave.ini`; a remote job's ssh is cut). Logs: `$PZQ_DIR/worker-<m>.log`, `monitor.log`;
+`latestSave.ini`; a remote job's ssh is cut). A job that is up but still waits (`blocked: flip disconnected`, the game running outside the
+queue) is dropped by its worker within about 20 s (2026-12-28; before, `cancel` refused it and it started when the laptop came back). Logs: `$PZQ_DIR/worker-<m>.log`, `monitor.log`;
 `systemctl --user status pzq-monitor pzq-desktop`. Built 2026-09-21 and tested against a throw-away sshd
 (connect / hard disconnect / reconnect, blocked job resuming) — the first real laptop job is the smoke test
 of each machine's conf entry.
