@@ -785,7 +785,7 @@ final class LiquidRig {
          }
          return;
       }
-      if (target instanceof zombie.iso.objects.IsoWindow w) {
+      if (target instanceof zombie.iso.objects.IsoWindow w && !"windowout".equals(HarnessFlags.get("liquid_where", ""))) { // (from the street it stays shut: the rain washes it)
          float e = wx + 2.5F;
          switch (n) {
             case 0 -> gore(cell, e - 0.15F, wy + 1.5F, 0.5F, 0.1F, -1.6F, 4);
