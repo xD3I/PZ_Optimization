@@ -39,7 +39,7 @@ final class KeepFx {
    /** Game thread: the composite goes through the recorded batch although enhancements patch its program (GlModern.mdiNow). */
    static boolean now() {
       return Config.KEEP_EFFECTS && Config.KEEP_PICTURE && Overrides.enabled() && !failed && zombie.characters.IsoPlayer.numPlayers == 1
-         && !Hdr.REQUESTED && !RenderScale.active() && !CoreGl.active && (!Lod.ON || Lod.UNDER) && !VoxelLight.ACTIVE && !(Config.GRASS_REAL && (!Sway.LAWN_FORWARD || (Config.DEV_KEEP_WITHOUT & 1) != 0)) && Config.PPL_EASE_MS <= 0
+         && Hdr.keeps() && !RenderScale.active() && !CoreGl.active && (!Lod.ON || Lod.UNDER) && !VoxelLight.ACTIVE && !(Config.GRASS_REAL && (!Sway.LAWN_FORWARD || (Config.DEV_KEEP_WITHOUT & 1) != 0)) && Config.PPL_EASE_MS <= 0
          && !(Config.RELIEF && "composite".equals(Config.RELIEF_SUN_MODE)) && PixelLight.costMask == 0 && KeepPicture.usable();
    }
 

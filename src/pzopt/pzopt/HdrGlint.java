@@ -310,13 +310,8 @@ public final class HdrGlint {
       needClear = true;
       if (ok) {
          TextureFBO world = Core.getInstance().getOffscreenBuffer();
-         int prevActive = GL11.glGetInteger(org.lwjgl.opengl.GL13.GL_ACTIVE_TEXTURE);
-         org.lwjgl.opengl.GL13.glActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0 + GLINT_UNIT);
-         GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
-         org.lwjgl.opengl.GL13.glActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0 + WORLD_UNIT);
-         GL11.glBindTexture(GL11.GL_TEXTURE_2D, world != null && world.getTexture() != null ? ((Texture)world.getTexture()).getID() : 0);
-         org.lwjgl.opengl.GL13.glActiveTexture(prevActive);
-         Texture.lastTextureID = -1;
+         Hdr.bindUnit(GLINT_UNIT, tex);
+         Hdr.bindUnit(WORLD_UNIT, world != null && world.getTexture() != null ? ((Texture)world.getTexture()).getID() : 0);
       }
       return ok;
    }

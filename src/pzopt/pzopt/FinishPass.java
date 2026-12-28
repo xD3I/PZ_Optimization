@@ -108,8 +108,8 @@ public final class FinishPass {
    private static Boolean stockShader;
    private static boolean leanBroken;
    private static int leanProgram, linear;
-   private static final int[] programs = new int[2];
-   private static final int[][] uniforms = new int[2][];
+   private static final int[] programs = new int[4]; // 1: one tap, 2: with the HDR expansion
+   private static final int[][] uniforms = new int[4][];
    private static int[] lu;
 
    private static boolean stockShader() {
@@ -134,7 +134,7 @@ public final class FinishPass {
    }
 
    private static boolean plain(int player) {
-      if (!Config.SCREEN_LEAN || !Overrides.enabled() || leanBroken || CoreGl.legacyMac() || !side() || Hdr.REQUESTED || Hdr.active || RenderScale.active() || zombie.core.SceneShaderStore.weatherShader == null
+      if (!Config.SCREEN_LEAN || !Overrides.enabled() || leanBroken || CoreGl.legacyMac() || !side() || !Hdr.lean() || RenderScale.active() || zombie.core.SceneShaderStore.weatherShader == null
          || !zombie.debug.DebugOptions.instance.fboRenderChunk.useWeatherShader.getValue() || !stockShader()) {
          return false;
       }
@@ -146,7 +146,7 @@ public final class FinishPass {
    private static final class Screen extends TextureDraw.GenericDrawer {
       private int frame, sizeW, sizeH;
       private float desaturation;
-      private boolean oneTap, graded;
+      private boolean oneTap, graded, hdr;
       private CloudLayer.Frame clouds;
 
       @Override
@@ -181,6 +181,7 @@ public final class FinishPass {
       s.oneTap = Core.getInstance().getScreenFilter() == GL11.GL_NEAREST && s.sizeW == world.getWidthHW() && s.sizeH == world.getHeightHW();
       s.frame = IsoCamera.frameState.frameCount;
       s.graded = graded;
+      s.hdr = Hdr.active;
       if (graded && !s.oneTap) {
          return;
       }
@@ -201,7 +202,7 @@ public final class FinishPass {
       if (armed.graded) {
          return program;
       }
-      return screenProgram(armed.oneTap ? 1 : 0) ? leanProgram : program;
+      return screenProgram((armed.oneTap ? 1 : 0) + (armed.hdr ? 2 : 0)) ? leanProgram : program;
    }
 
    /** Render thread, right after the command's program was bound. */
@@ -243,6 +244,15 @@ public final class FinishPass {
     */
    static String screenFrag(boolean oneTap) {
       return SCREEN_FRAG.replace("#version 330", oneTap ? "#version 330\n#define ONE_TAP" : "#version 330");
+   }
+
+   /** The same with the HDR expansion of the game's patched program ({@link Hdr#patchShader}) behind it. */
+   static String screenFragHdr(boolean oneTap) {
+      String s = screenFrag(oneTap), from = "void main() {", to = "  colour = vec4(tail * vec4(c, 1.0) + g * 0.0015 * i * i, 1.0);";
+      if (!s.contains(from) || !s.contains(to)) {
+         throw new IllegalStateException("screenLean: no place for the HDR expansion");
+      }
+      return s.replace(from, Hdr.expansion() + from).replace(to, "  colour = vec4(pzHdrWorld(tail * vec4(c, 1.0) + g * 0.0015 * i * i), 1.0);");
    }
 
    private static final String SCREEN_FRAG = String.join("\n",
@@ -319,7 +329,7 @@ public final class FinishPass {
 
    private static boolean screenProgram(int kind) {
       if (programs[kind] == 0 && !leanBroken) {
-         int p = Shaders.program("screenLean", SCREEN_VERT, screenFrag(kind == 1));
+         int p = Shaders.program("screenLean", SCREEN_VERT, (kind & 2) != 0 ? screenFragHdr((kind & 1) != 0) : screenFrag((kind & 1) != 0));
          if (p == 0) {
             leanBroken = true;
             return false;
@@ -333,7 +343,7 @@ public final class FinishPass {
             linear = linearSampler();
          }
          programs[kind] = p;
-         Log.info("screenLean: ready (" + (kind == 1 ? "one tap" : "four taps") + ")");
+         Log.info("screenLean: ready (" + ((kind & 1) != 0 ? "one tap" : "four taps") + ((kind & 2) != 0 ? ", HDR)" : ")"));
       }
       leanProgram = programs[kind];
       lu = uniforms[kind];
@@ -352,7 +362,8 @@ public final class FinishPass {
       }
       GL20.glUniformMatrix4fv(lu[0], false, MVP.get(M16));
       GL20.glUniform1i(lu[2], 0);
-      GL20.glUniform1i(lu[3], CLOUD_UNIT);
+      int cloudUnit = s.hdr ? CLOUD_UNIT_HDR : CLOUD_UNIT;
+      GL20.glUniform1i(lu[3], cloudUnit);
       GL20.glUniform2f(lu[4], s.sizeW, s.sizeH);
       tail(s.desaturation, TAIL);
       org.lwjgl.opengl.GL21.glUniformMatrix4x3fv(lu[5], false, TAIL);
@@ -360,11 +371,14 @@ public final class FinishPass {
       if (clouds) {
          float[] u = s.clouds.uv;
          GL20.glUniform4f(lu[1], u[0], u[1], u[2], u[3]);
-         GL13.glActiveTexture(GL13.GL_TEXTURE0 + CLOUD_UNIT);
+         GL13.glActiveTexture(GL13.GL_TEXTURE0 + cloudUnit);
          GL11.glBindTexture(GL11.GL_TEXTURE_2D, CloudLayer.tileTexture());
          GL13.glActiveTexture(GL13.GL_TEXTURE0);
       }
       GL20.glUniform3f(lu[6], clouds ? 1F : 0F, s.frame * 5.588238F % 1000F, s.frame * 3.1231F % 1000F);
+      if (s.hdr) {
+         Hdr.compositeUniforms(leanProgram, s.clouds);
+      }
       if (s.oneTap) {
          GL33.glBindSampler(0, linear);
       }
@@ -373,6 +387,7 @@ public final class FinishPass {
    }
 
    private static final int CLOUD_UNIT = 6;
+   static final int CLOUD_UNIT_HDR = 7; // (6 is the bloom's; 7 was the frame statistics', which no shader reads any more)
 
    // ------------------------------------------------------------------------------------------------ screenLeanGraded: the same two savings in the graded screen pass
 
@@ -409,6 +424,12 @@ public final class FinishPass {
       return glsl.substring(0, main) + world + glsl.substring(main).replace(read, "desaturate(pzLeanC.x > 0.0 ? pzLeanWorld() : textureBicubic(DIFFUSE, vUV.st).xyz, DesaturationVal);");
    }
 
+   /** Render thread, the graded screen pass whose program was just bound: the clouds it takes, or null. */
+   static CloudLayer.Frame gradedClouds() {
+      Screen s = gradedNow;
+      return s != null && s.oneTap ? s.clouds : null;
+   }
+
    /** Render thread, Grade.worldUniforms (the program is bound). */
    static void gradedUniforms(int program) {
       if (!gradedText) {
@@ -425,7 +446,8 @@ public final class FinishPass {
       if (gu[0] < 0) {
          return;
       }
-      GL20.glUniform1i(gu[2], CLOUD_UNIT);
+      int cloudUnit = Hdr.REQUESTED ? CLOUD_UNIT_HDR : CLOUD_UNIT;
+      GL20.glUniform1i(gu[2], cloudUnit);
       if (s == null || !s.oneTap) {
          GL20.glUniform4f(gu[0], 0F, 0F, 0F, 0F);
          return;
@@ -435,7 +457,7 @@ public final class FinishPass {
          float[] u = s.clouds.uv;
          float w = Core.width, h = Core.height;
          GL20.glUniform4f(gu[1], u[0] * 2F / w, u[1] * 2F / h, u[2] - u[0], u[3] - u[1]);
-         GL13.glActiveTexture(GL13.GL_TEXTURE0 + CLOUD_UNIT);
+         GL13.glActiveTexture(GL13.GL_TEXTURE0 + cloudUnit);
          GL11.glBindTexture(GL11.GL_TEXTURE_2D, CloudLayer.tileTexture());
          GL13.glActiveTexture(GL13.GL_TEXTURE0);
       }

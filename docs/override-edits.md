@@ -12231,3 +12231,16 @@ updates a zombie that never had a 3D model at its distance's tier, at high frame
   explored ground was a row of points; it is stock's soft wave now. Tried and dropped: lending a dark square the
   light of its neighbours (no better to look at, and up to 32 more corner reads for it).
 - Not an override: the water of `liquidGround` at slanting kerbs, in new gutters and at the field's end (`LiquidStreets.bend`, `LiquidGroundGlsl`).
+
+## HDR output with the kept ground and the lean screen pass (2026-12-27, no key): WeatherShader
+
+- `WeatherShader.startRenderThread` hands its own program number to `Hdr.worldUniforms` (it asked the driver for the bound program before). No other game class changed.
+- `keepPicture`, `keepEffects`, `screenLean` and `screenLeanGraded` stepped aside whenever HDR was asked for. The ground does not depend on HDR: the expansion happens in the last screen pass, the glints
+  go into a second attachment of the world's framebuffer that is cleared after the ground is there. So the two gates are gone (`Hdr.keeps`).
+- `FinishPass` has two more programs: the lean fragment with `Hdr.expansion()` (the world GLSL without main and debug views) behind it. The graded text already sits inside the stock main, which the HDR patch wraps.
+- The world texture has no clouds in it when the screen pass applies them, so the two readers of that texture blend them in themselves (`pzHdrCl`): the glint's colour match and the bloom's bright pass.
+- By day, without lightning and without a lamp-lit square in the light map, every gain the bloom's bright pass looks at is exactly 1: no bloom passes, no read of the light maps (`Hdr.blooms`, `lampLit`).
+- `HdrLight`: at most one map every 8 ms (the worker filled a core at any frame rate); by day the local reference is full daylight, so its median over 9 x 9 squares is not worked out.
+- Uniform places are asked once a program (`Hdr.locs`, forgotten when `Shaders.program` or the game's loader makes one), textures bound without asking the driver for the active unit where it has GL 4.5.
+- macOS and Windows (gain in the back buffer's alpha): with HDR asked for all of these step aside as before.
+- Dev: `before=1|2|3` in an `hdrTune` file's `[sweep]` set: the passes as they were / and the ground not kept / only the ground not kept, dumped with the new picture in one held view.

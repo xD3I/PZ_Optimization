@@ -8,6 +8,7 @@ final class Shaders {
    }
 
    static int program(String name, String vertexSource, String fragmentSource) {
+      Hdr.forgetPrograms();
       long t0 = ShaderCensus.now();
       int cached = ProgramCache.loadPair(vertexSource, fragmentSource); // programCache: the linked binary of these sources
       if (cached > 0) {

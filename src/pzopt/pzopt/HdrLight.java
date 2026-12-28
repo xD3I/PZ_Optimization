@@ -112,6 +112,8 @@ public final class HdrLight {
    static int mapZ, mapW, mapH;
    /** devHdrFrameLog (render thread): maps uploaded so far, the last one's mean sun exposure and squares read */
    static int uploads, uploadCounted;
+   /** Render thread: the uploaded map's largest excess, 0..255 (0 = no square is lamp-lit: the light gain is 1 everywhere). */
+   static int mapExcess = 255;
    static float uploadSunMean;
    /** Worker thread: the share of the map's squares the last kept build read, consecutive short builds, short builds dropped. */
    private static float goodFrac;
@@ -130,6 +132,8 @@ public final class HdrLight {
    });
 
    // the map the render thread holds (or holds once the queued upload has run): its region, re-projected on frames without a new one
+   private static final long BUILD_NS = 8_000_000L; // the game's own lighting is worked out less often; without it the worker filled a whole core at any frame rate
+   private static long lastBuildNs;
    private static int heldX0, heldY0, heldW, heldH, heldStep, heldZ;
    private static final Projection[] PROJECTIONS = new Projection[16];
    private static int projectionNext;
@@ -248,8 +252,9 @@ public final class HdrLight {
 
       // 2. this frame's region -> a free frame on the worker
       Frame f = null;
+      boolean due = t0 - lastBuildNs >= BUILD_NS;
       for (Frame c : RING) {
-         if (c.state.compareAndSet(Frame.FREE, Frame.BUILDING)) {
+         if (due && c.state.compareAndSet(Frame.FREE, Frame.BUILDING)) {
             f = c;
             break;
          }
@@ -281,6 +286,7 @@ public final class HdrLight {
             f.step = step;
             f.z = z;
             Frame job = f;
+            lastBuildNs = t0;
             WORKER.execute(() -> build(job, cell));
          }
       }
@@ -296,7 +302,9 @@ public final class HdrLight {
          float nightCap = Hdr.nightCap();
          float daylightFloor = 1F - nightCap;
          Hdr.Tune tune = Hdr.tune;
-         LOCAL_AMBIENT.prepare(cell, x0, y0, w, h, step, z, tune.gamma);
+         // by day the reference is full daylight whatever the squares hold, and the night key the luminance is for is capped at 0
+         boolean dark = nightCap > 0F || Config.DEV_HDR_TRACE_MS > 0;
+         if (dark) LOCAL_AMBIENT.prepare(cell, x0, y0, w, h, step, z, tune.gamma);
          f.aux.clear();
          // Missing squares must not enable night gain. Keep unused sun exposure at zero.
          for (int i = 0; i < w * h; i++) {
@@ -367,9 +375,9 @@ public final class HdrLight {
                      }
                      int t = ((y - y0) / step) * w + (x - x0) / step;
                      int o = t * 4;
-                     f.localAmbient[t] = LOCAL_AMBIENT.at(x, y, daylightFloor);
+                     f.localAmbient[t] = dark ? LOCAL_AMBIENT.at(x, y, daylightFloor) : 1F;
                      ambientSum += f.localAmbient[t];
-                     float luminance = LOCAL_AMBIENT.meanLuminance;
+                     float luminance = dark ? LOCAL_AMBIENT.meanLuminance : 1F;
                      f.aux.put(t * 2 + 1, luminance);
                      float night = HdrExposure.night(luminance, tune.nightLo, tune.nightHi, nightCap);
                      nightMin = Math.min(nightMin, night);
@@ -534,11 +542,7 @@ public final class HdrLight {
          return false;
       }
       // Chunk AO also uses this unit; a floor change can leave no new map to upload and restore its binding.
-      int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-      GL13.glActiveTexture(GL13.GL_TEXTURE0 + Hdr.LIGHT_UNIT);
-      GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex);
-      GL13.glActiveTexture(prevActive);
-      Texture.lastTextureID = -1;
+      Hdr.bindUnit(Hdr.LIGHT_UNIT, tex);
       return true;
    }
 
@@ -547,11 +551,7 @@ public final class HdrLight {
       if (auxTex == 0 || !ready || !HdrExposure.matchesFloor(mapZ)) {
          return false;
       }
-      int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
-      GL13.glActiveTexture(GL13.GL_TEXTURE0 + AUX_UNIT);
-      GL11.glBindTexture(GL11.GL_TEXTURE_2D, auxTex);
-      GL13.glActiveTexture(prevActive);
-      Texture.lastTextureID = -1;
+      Hdr.bindUnit(AUX_UNIT, auxTex);
       return true;
    }
 
@@ -596,6 +596,7 @@ public final class HdrLight {
       uploads++;
       uploadSunMean = f.sunMean;
       uploadCounted = f.counted;
+      mapExcess = f.maxExcess;
       mapW = f.w;
       mapH = f.h;
       publish(f.m, f.w, f.h);

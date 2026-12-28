@@ -2145,11 +2145,11 @@ public final class Config {
    public static final boolean VIS_CONE_MEMORY = bool("visConeMemory", false);
    /** The game's 16 cloud pictures blended once into a small tile and laid over the world in one layer (pzopt.CloudLayer; the same picture within a rounding step). */
    public static final boolean CLOUD_FLATTEN = bool("cloudFlatten", true);
-   /** The plain screen pass without screen.frag's 3D noise; grain of the same strength from a hash (pzopt.FinishPass). */
+   /** The plain screen pass without screen.frag's 3D noise; grain of the same strength from a hash; with HDR output on Linux a program of its own with the expansion behind it (pzopt.FinishPass). */
    public static final boolean SCREEN_LEAN = bool("screenLean", true);
    /** With screenLean and cloudFlatten: the graded screen pass (colorGrading, with the god rays and brightHue) reads the world once and takes the clouds as well (pzopt.FinishPass). */
    public static final boolean SCREEN_LEAN_GRADED = bool("screenLeanGraded", false);
-   /** The ground and buildings kept as a finished picture from frame to frame: the camera's step scrolls it, only the new strip and the chunk textures that changed are drawn again (pzopt.KeepPicture; the camera then moves as with cameraWholePixels). */
+   /** The ground and buildings kept as a finished picture from frame to frame: the camera's step scrolls it, only the new strip and the chunk textures that changed are drawn again (pzopt.KeepPicture; the camera then moves as with cameraWholePixels). Also under HDR output on Linux; macOS and Windows with HDR asked for draw every frame in full. */
    public static final boolean KEEP_PICTURE = bool("keepPicture", false);
    /** keepPicture with the visual enhancements on: their light and shadows stay in the kept picture, what moves (cloud shadows, haze, sway) is laid over it once a pixel (pzopt.KeepFx). */
    public static final boolean KEEP_EFFECTS = bool("keepEffects", false);

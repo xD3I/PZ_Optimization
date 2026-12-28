@@ -121,7 +121,7 @@ public final class KeepPicture {
    /** Game thread, the composite's batch is complete: may this frame use the kept picture? The camera for the render thread. */
    static void attach(GlModern.Batch b) {
       b.keep = Config.KEEP_PICTURE && Overrides.enabled() && !failed && side() && zombie.characters.IsoPlayer.numPlayers == 1 && IsoCamera.frameState.playerIndex == 0
-         && (!Lod.ON || Lod.UNDER) && !Hdr.REQUESTED && !RenderScale.active();
+         && (!Lod.ON || Lod.UNDER) && Hdr.keeps() && !RenderScale.active();
       if (!b.keep) {
          return;
       }

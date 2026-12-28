@@ -158,6 +158,11 @@ public final class CloudLayer {
       }
    }
 
+   /** Game thread: the clouds a screen pass of ours will take ({@link #takeFold}); {@link Frame#ready} tells the render thread whether it did. */
+   static Frame foldable() {
+      return foldable;
+   }
+
    /** Game thread, the screen pass is ours: its clouds, whose own blend is then skipped; null = none, or blended already. */
    static Frame takeFold() {
       Frame f = foldable;
