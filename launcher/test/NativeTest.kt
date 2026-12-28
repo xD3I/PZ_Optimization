@@ -174,7 +174,8 @@ fun main() {
         little.filter { !it.startsWith("-J") && !it.startsWith("--parallelism") } == o.filter { !it.startsWith("-J") && !it.startsWith("--parallelism") })
     pc.mem = 32_000_000_000L to 20_000_000_000L
     check("a PC with 32 GB gives it more", "-J-Xmx10000m" in lin.native.options(File(tmp, "w"), File(tmp, "w/image")))
-    check("Linux: G1, a fixed heap, this processor's extras", "--gc=G1" in o && "-J-Xmx7500m" in o && "-H:CPUFeatures=AES,CLMUL,ERMS,AMD_3DNOW_PREFETCH" in o && o.last() == "pzni.Start")
+    check("Linux: the frame collector, G1 on request, a fixed heap, this processor's extras", "--macro:frame-gc" in o && "-J-Dpzgc.c=true" in o && o.none { it.startsWith("--gc=") } &&
+        lin.native.options(File(tmp, "w"), File(tmp, "w/image"), gc = "G1").let { "--gc=G1" in it && "--macro:frame-gc" !in it } && "-J-Xmx7500m" in o && "-H:CPUFeatures=AES,CLMUL,ERMS,AMD_3DNOW_PREFETCH" in o && o.last() == "pzni.Start")
 
     // --- GraalVM that is there
     fun graal(at: String, version: String, by: String, edition: Boolean = true, bin: String = "native-image") {
@@ -209,7 +210,14 @@ fun main() {
     graal("home/x/graalvm-jdk-25", "25.0.3", "Oracle Corporation", bin = "native-image.cmd"); wp.env["JAVA_HOME"] = "$tmp/home/x/graalvm-jdk-25"
     check("or takes the one JAVA_HOME names", win.native.ready(one(win)).graal != null)
     check("Windows on ARM: no GraalVM", !win.native.also { it.pc = Fake("windows", "aarch64") }.ready(one(win)).ok); win.native.pc = wp
-    val wo = win.native.options(File(tmp, "w"), File(tmp, "w/image"))
+    check("the frame collector with the GraalVM it is for, else G1 on Linux and serial on Windows", win.native.collector("25.0.3") == "frame" && win.native.collector("25.0.3+9.1") == "frame" && win.native.collector("25.0.4") == "serial" && lin.native.collector("25.0.3") == "frame" && lin.native.collector("25.0.4") == "G1")
+    check("it is told where", win.native.options(File(tmp, "w"), File(tmp, "w/image")).let { it[it.indexOf("--configurations-path") + 1].replace('\\', '/').endsWith("w/src/gc") && Native::class.java.getResource("/native/gc/macros/frame-gc/native-image.properties") != null && "--macro:frame-gc" in it })
+    check("Linux: the frame collector with its C part and small cards", lin.native.options(File(tmp, "w"), File(tmp, "w/image"), gc = "frame").let { "--macro:frame-gc" in it && "-J-Dpzgc.c=true" in it && "-J-Dpzgc.card=256" in it && it.any { a -> a.startsWith("-H:CLibraryPath=") && a.replace('\\', '/').endsWith("src/gc/linux-x64") } && it.none { a -> a.startsWith("--gc=") } })
+    check("its threads wait awake only with processors to spare", "-XX:-FrameNaps" in lin.native.frame(16) && lin.native.frame(8).none { "Naps" in it || "WakeSpin" in it || "GCThreads" in it })
+    check("the VarHandle tables are filled first", lin.native.options(File(tmp, "w"), File(tmp, "w/image")).let { "--features=pzni.slim.Slim,pzfix.VarForms" in it && "-J--add-opens=java.base/java.lang.invoke=ALL-UNNAMED" in it })
+    check("a file that is no image: not checked", ImageCheck.hits(File(tmp, "home")) == null && ImageCheck.hits(File("/bin/true")) == null)
+    System.getenv("PZOPT_IMAGES")?.split(':')?.forEach { println("  look at $it: ${ImageCheck.hits(File(it))}") }      // real images, by hand
+    val wo = win.native.options(File(tmp, "w"), File(tmp, "w/image"), gc = "serial")
     check("Windows: serial, no console window, no Linux linker words", "--gc=serial" in wo && "-H:InitialCollectionPolicy=BySpaceAndTime" in wo && "-H:NativeLinkerOption=/SUBSYSTEM:WINDOWS" in wo && wo.none { "-B" in it || "CPUFeatures" in it || "G1" in it })
     image(win)
     check("the image is an .exe", win.native.exe(one(win)).path.endsWith("native/ProjectZomboid64.exe"))
@@ -234,7 +242,8 @@ fun main() {
     check("an Intel Mac: ${mac.native.also { it.pc = Fake("macos") }.ready(mw).checks.first { it.ok == false }.text}", !mac.native.ready(mw).ok)
     mac.native.pc = mp
     check("its Java options come from the app", mac.native.vmArgs(mw.game!!) == listOf("-Xmx3072m", "-Djava.library.path=${mw.copyRoot}/Project Zomboid.app/Contents/Java", "-XstartOnFirstThread"))
-    check("Mac: serial, no x86", mac.native.options(File(tmp, "w"), File(tmp, "w/image")).let { "--gc=serial" in it && it.none { a -> "march" in a || "/SUBSYSTEM" in a } })
+    check("Mac: the frame collector, no x86", mac.native.options(File(tmp, "w"), File(tmp, "w/image")).let { "--macro:frame-gc" in it && it.none { a -> a.startsWith("--gc=") } && it.none { a -> "march" in a || "/SUBSYSTEM" in a } })
+    check("Mac: without the C part, which is not in its images", mac.native.frame(8).let { "-XX:-FrameNaps" in it && it.none { a -> "FrameInC" in a || "GCThreads" in a } })
 
     // --- a failure in words
     check("killed for memory", "not enough memory" in lin.native.why(137, listOf("[2/8] Performing analysis")))

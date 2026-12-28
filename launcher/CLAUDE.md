@@ -247,6 +247,9 @@ It is for slow PCs with few cores (the numbers in the dialog are measured: `docs
     (it cannot be switched off: the build fails);
   - with a profile it keeps a source line for every machine instruction until the end (1.3 GB), which only debug information reads, and refuses `-H:-TrackNodeSourcePosition`. `resources/native/slim/Slim.java`,
     a `Feature` in the builder, empties a method's list once it is compiled. It uses the builder's inner classes by name: with another GraalVM it may print `pzni.slim: off`, and the build needs the 1.3 GB again.
+  - now and then (1 of 13 images with the builder as it is; byte fields, which hardly matter, in every one) a whole kind of `VarHandle` stays unresolved: the builder copied the JDK's table of its methods (`VarForm.memberName_table`) before it was filled. With
+    `IsoMovingObject.pzoptSnapshotFrame` hit, every `getX` of a zombie allocates, 137 instead of 200 fps (2026-12-28). `resources/native/slim/pzfix/VarForms.java` (a second `Feature`) fills all tables first;
+    `src/ImageCheck.kt` looks at the finished image (5 s at most, Linux on x86-64 only) and `Native.build` compiles once more when it is hit. `PZOPT_IMAGES=<image>:… ` prints the look in `test/NativeTest.kt`.
     `Slim` also ends a build that spends 85 % of two minutes cleaning up a full heap (the serial collector has no such limit itself).
   About half of the analysis goes into fields registered for reflection (30,000, the builder walks all unsafe accesses again for each): time, not memory, and Lua may read any of them.
 - Viewpoint + ZombieBuddy: 4.8 GB in use at the worst moment, so 7.2 GB free; an 8 GB PC converts only without its Java mods (LEAVE OUT).
@@ -258,7 +261,10 @@ It is for slow PCs with few cores (the numbers in the dialog are measured: `docs
 - PZ Optimization's settings that are compiled in or cannot work are listed in `resources/native/settings.txt` (no setting is named in the Kotlin, `MenuTest`).
 - **Out of date** (`fingerprint` / `changes`): the game's jar, PZ Optimization's files, the settings that are compiled in, each Java mod's jar, the builder's sources.
   An image out of date is never started; PLAY says why and starts Java.
-- **Collector**: G1 exists only in images for Linux, the others get Serial with `SERIAL`'s options and the policy `BySpaceAndTime` (measured on Linux with
+- **Collector** (since 2026-12-28): the project's own, `resources/native/gc` (`Native.collector`; source and licence: `PROVENANCE.txt` there), on all three systems when GraalVM is `FRAME_FOR`; Windows not measured.
+  Otherwise G1 on Linux and Serial elsewhere; `PZOPT_NATIVE_GC=frame|G1|serial` chooses. Desktop against G1: fps +4 %, 1 % low +13 %, typical pause -71 %. Dell (4 cores, 2 runs each): drive 105 / 99 fps,
+  longest frame 43 / 97 ms; Louisville level (17.7 / 17.9 fps, 1 % low 3.6 / 3.9). M1 Pro: longest frame 59 ms against 0.9-1.0 s with Serial. What follows is about those two fallbacks:
+- G1 exists only in images for Linux, the others get Serial with `SERIAL`'s options and the policy `BySpaceAndTime` (measured on Linux with
   `PZOPT_NATIVE_GC=serial`, bench route at full speed): as native-image sets it, a full collection of 1.2 s in 35 s and 262 ms in between (522 fps), with a smaller young size four of 0.8 s;
   with 64 MB of new objects and 98 % of the time in small collections 20-70 ms once or twice a second (755 fps, G1 750-780), and 1.1 s when the heap is full
   (after 100 s with 3 GB: so at least 4 GB, 6 on PCs with more than 24, 3 on PCs with 8 to 12). No setting shortens that long one: the serial collector walks every live object.

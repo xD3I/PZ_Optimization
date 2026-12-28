@@ -1,6 +1,8 @@
 PZ Optimization launcher: https://github.com/xD3I/PZ_Optimization (launcher/). It carries these programs of others:
 
 Java: Eclipse Temurin 25.0.5.1+2, GNU GPL version 2 with the Classpath Exception; licences in runtime/legal, source: https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2
+FrameGC, the garbage collector for native images (in the jar, native/gc): made from GraalVM Community's serial collector, Copyright (c) Oracle and/or its affiliates,
+  GNU GPL version 2 with the Classpath Exception; licence in native/gc/LICENSE, source: https://github.com/xD3I/PZ_Optimization/tree/launcher-v0.1.0-beta.6/launcher/collector
 Kotlin standard library: Apache License 2.0, https://github.com/JetBrains/kotlin/blob/master/license/LICENSE.txt
 Martian Mono: SIL Open Font License 1.1 (in the jar). GitHub, Discord and Steam marks: Simple Icons, CC0
 

@@ -1,0 +1,7 @@
+macros/frame-gc: "FrameGC", the project's own garbage collector for native images (package pzgc), compiled for GraalVM 25.0.3
+(round 4 of 2026-12-28, the state all published measurements are of).
+linux-x64: the inner loop of its short pauses in C (fgpause.c, the source of libfgpause.a: clang -O3 -march=x86-64-v3, cards of 256 bytes).
+Derived from GraalVM Community's serial collector (com.oracle.svm.core.genscavenge, tag graal-25.0.3), Copyright (c) Oracle and/or its
+affiliates, GNU General Public License version 2 with the Classpath Exception. The sources of what is in pzgc.jar have to be published
+with every release that carries it: launcher/collector in https://github.com/xD3I/PZ_Optimization. Nothing in it comes from Oracle GraalVM, which is used unmodified.
+../profile.iprof.gz: the game's recorded profile with a call count for each of the collector's methods (they cannot be recorded).

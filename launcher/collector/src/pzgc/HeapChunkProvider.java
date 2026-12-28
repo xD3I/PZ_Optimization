@@ -1,0 +1,386 @@
+/*
+ * Copyright (c) 2015, 2017, Oracle and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ *
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Oracle designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA
+ * or visit www.oracle.com if you need additional information or have any
+ * questions.
+ */
+package pzgc; // changed by the PZ Optimization project, 2026: see README.md
+
+import static com.oracle.svm.core.Uninterruptible.CALLED_FROM_UNINTERRUPTIBLE_CODE;
+
+import org.graalvm.nativeimage.Platform;
+import org.graalvm.nativeimage.Platforms;
+import org.graalvm.word.Pointer;
+import org.graalvm.word.UnsignedWord;
+import org.graalvm.word.WordBase;
+
+import com.oracle.svm.core.FrameAccess;
+import com.oracle.svm.core.Uninterruptible;
+import pzgc.AlignedHeapChunk.AlignedHeader;
+import pzgc.HeapChunk.Header;
+import pzgc.UnalignedHeapChunk.UnalignedHeader;
+import com.oracle.svm.core.jdk.UninterruptibleUtils;
+import com.oracle.svm.core.jdk.UninterruptibleUtils.AtomicUnsigned;
+import com.oracle.svm.core.log.Log;
+import com.oracle.svm.core.os.ChunkBasedCommittedMemoryProvider;
+import com.oracle.svm.core.thread.VMOperation;
+import com.oracle.svm.core.thread.VMThreads;
+import com.oracle.svm.core.util.UnsignedUtils;
+
+import jdk.graal.compiler.word.Word;
+
+/**
+ * Allocates and frees the memory for aligned and unaligned heap chunks. The methods are
+ * thread-safe, so no locking is necessary when calling them.
+ *
+ * Memory for aligned chunks is not immediately released to the OS. Chunks with a total of up to
+ * {@link CollectionPolicy#getMaximumFreeAlignedChunksSize()} bytes are saved in an unused chunk
+ * list. Memory for unaligned chunks is released immediately.
+ */
+final class HeapChunkProvider {
+    private static final int MAX_CHUNKS_TO_FREE = 16;
+
+    /**
+     * The head of the linked list of unused aligned chunks. Chunks are chained using
+     * {@link HeapChunk#getNext}.
+     */
+    private final UninterruptibleUtils.AtomicPointer<AlignedHeader> unusedAlignedChunks = new UninterruptibleUtils.AtomicPointer<>();
+    /** The same for the old generation: its chunks have a range of addresses of their own (see {@link FrameBarrier}). */
+    private final UninterruptibleUtils.AtomicPointer<AlignedHeader> unusedOldChunks = new UninterruptibleUtils.AtomicPointer<>();
+    private final AtomicUnsigned numUnusedOldChunks = new AtomicUnsigned();
+
+    /**
+     * The number of chunks in the {@link #unusedAlignedChunks} list.
+     *
+     * The value is not updated atomically with respect to the {@link #unusedAlignedChunks list
+     * head}, but this is OK because we only need the number of chunks for policy code (to avoid
+     * running down the list and counting the number of chunks).
+     */
+    private final AtomicUnsigned numUnusedAlignedChunks = new AtomicUnsigned();
+
+    @Platforms(Platform.HOSTED_ONLY.class)
+    HeapChunkProvider() {
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    public UnsignedWord getBytesInUnusedChunks() {
+        return numUnusedAlignedChunks.get().add(numUnusedOldChunks.get()).multiply(HeapParameters.getAlignedHeapChunkSize()).add(FrameReserve.bytes());
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    private static AddressRangeCommittedMemoryProvider memory() {
+        return (AddressRangeCommittedMemoryProvider) ChunkBasedCommittedMemoryProvider.get();
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    private UninterruptibleUtils.AtomicPointer<AlignedHeader> pool(boolean young) {
+        return young ? unusedAlignedChunks : unusedOldChunks;
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    private AtomicUnsigned poolSize(boolean young) {
+        return young ? numUnusedAlignedChunks : numUnusedOldChunks;
+    }
+
+    /** Acquire a new AlignedHeapChunk, either from the free list or from the operating system. */
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    AlignedHeader produceAlignedChunk(boolean young) {
+        UnsignedWord chunkSize = HeapParameters.getAlignedHeapChunkSize();
+        AlignedHeader result = popUnusedAlignedChunk(young);
+        if (result.isNull()) {
+            /* Unused list was empty, need to allocate memory. */
+            result = (AlignedHeader) memory().allocateAlignedChunk(chunkSize, HeapParameters.getAlignedHeapChunkAlignment(), young);
+            AlignedHeapChunk.initialize(result, chunkSize);
+        }
+        assert HeapChunk.getTopOffset(result).equal(AlignedHeapChunk.getObjectsStartOffset());
+        assert HeapChunk.getEndOffset(result).equal(chunkSize);
+
+        if (HeapParameters.getZapProducedHeapChunks()) {
+            zap(result, HeapParameters.getProducedHeapChunkZapWord());
+        }
+        return result;
+    }
+
+    void freeExcessAlignedChunks() {
+        assert VMOperation.isGCInProgress();
+        consumeAlignedChunks(Word.nullPointer(), false);
+    }
+
+    /**
+     * Releases a list of AlignedHeapChunks, either to the free list or back to the operating
+     * system. This method may only be called after the chunks were already removed from the spaces.
+     */
+    void consumeAlignedChunks(AlignedHeader firstChunk, boolean keepAll) {
+        assert VMOperation.isGCInProgress();
+        assert firstChunk.isNull() || HeapChunk.getPrevious(firstChunk).isNull() : "prev must be null";
+        long size = HeapParameters.getAlignedHeapChunkSize().rawValue();
+        long keep = GCImpl.getPolicy().getMaximumFreeAlignedChunksSize().rawValue();
+        long maxHeapFree = SerialGCOptions.FrameMaxHeapFree.getValue();
+        if (maxHeapFree > 0) {
+            keep = Math.min(keep, maxHeapFree);
+        }
+        /* The next eden and the survivors come from the one pool, the promoted objects from the other. */
+        long keepOld = FrameBarrier.youngAddress == 0 ? 0 : keep / 4 / size;
+        long keepYoung = keep / size - keepOld;
+
+        /* The first eden came chunk by chunk: give it back once, the next one is made of blocks. */
+        boolean first = !blocksMade && !keepAll && FrameGCOptions.FrameBlocks.getValue();
+        blocksMade |= first;
+
+        // Potentially keep some chunks in the free lists for quicker allocation, free the rest
+        AlignedHeader cur = firstChunk;
+        while (cur.isNonNull()) {
+            AlignedHeader next = HeapChunk.getNext(cur);
+            boolean young = isYoung(cur);
+            if (!first && (keepAll || poolSize(young).get().belowThan(Word.unsigned(young ? keepYoung : keepOld)))) {
+                FrameMark.noteFree(cur);
+                cleanAlignedChunk(cur);
+                pushUnusedAlignedChunk(cur, young);
+            } else {
+                giveBack(cur);
+            }
+            cur = next;
+        }
+        if (!keepAll) {
+            /* Giving memory back takes time: a few chunks in each pause. */
+            freeUnusedAlignedChunksAtSafepoint(true, keepYoung);
+            freeUnusedAlignedChunksAtSafepoint(false, keepOld);
+            topUp(true, Math.min(keepYoung, FramePolicy.edenSize().rawValue() / size), first || FrameHint.loading && FrameGCOptions.FrameLoadEden.getValue() > 0 ? 1024 : 8);
+            topUp(false, Math.min(keepOld, FrameScan.bornChunks == 0 ? 8 : FrameScan.bornChunks + 8), FrameScan.bornChunks == 0 ? 2 : 6);
+        }
+    }
+
+    private static final int BLOCK = 2 << 20;
+    private boolean blocksMade;
+
+    /**
+     * Fresh memory comes in blocks of 2 MB when it can: Linux gives such a block one huge page when it is touched first, while
+     * a chunk alone would get 128 small ones, and the program then misses the TLB all over the eden.
+     */
+    private void topUp(boolean young, long wanted, int most) {
+        UnsignedWord size = HeapParameters.getAlignedHeapChunkSize();
+        int chunks = (int) (BLOCK / size.rawValue());
+        for (int blocks = 0; FrameGCOptions.FrameBlocks.getValue() && chunks > 1 && blocks < most && poolSize(young).get().rawValue() < wanted; blocks++) {
+            Pointer block = memory().allocateBlock(Word.unsigned(BLOCK), young);
+            if (block.isNull()) {
+                return;
+            }
+            for (int i = chunks - 1; i >= 0; i--) {
+                AlignedHeader chunk = (AlignedHeader) block.add(size.multiply(i));
+                AlignedHeapChunk.initialize(chunk, size);
+                FrameMark.noteFree(chunk);
+                pushUnusedAlignedChunk(chunk, young);
+            }
+        }
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    private static boolean isYoung(AlignedHeader chunk) {
+        return FrameBarrier.youngAddress == 0 || FrameBarrier.isInYoungRange(HeapChunk.asPointer(chunk));
+    }
+
+    private static void cleanAlignedChunk(AlignedHeader alignedChunk) {
+        assert VMOperation.isGCInProgress();
+        AlignedHeapChunk.reset(alignedChunk);
+        if (HeapParameters.getZapConsumedHeapChunks()) {
+            zap(alignedChunk, HeapParameters.getConsumedHeapChunkZapWord());
+        }
+    }
+
+    /**
+     * Push a chunk to the global linked list of unused chunks.
+     * <p>
+     * This method is <em>not</em> atomic. It only runs when the VMThreads.THREAD_MUTEX is held (or
+     * the virtual machine is single-threaded). However it must not be allowed to compete with pops
+     * from the global free-list, because it might cause them an ABA problem. Pushing is only used
+     * during garbage collection, so making popping uninterruptible prevents simultaneous pushing
+     * and popping.
+     *
+     * Note the asymmetry with {@link #popUnusedAlignedChunk()}, which does not use a global free
+     * list.
+     */
+    private void pushUnusedAlignedChunk(AlignedHeader chunk, boolean young) {
+        assert VMOperation.isGCInProgress();
+        VMThreads.guaranteeOwnsThreadMutex("Should hold the lock when pushing to the global list.");
+
+        HeapChunk.setNext(chunk, pool(young).get());
+        pool(young).set(chunk);
+        poolSize(young).addAndGet(Word.unsigned(1));
+    }
+
+    /**
+     * Pop a chunk from the global linked list of unused chunks. Returns {@code null} if the list is
+     * empty.
+     * <p>
+     * This method uses compareAndSet to protect itself from races with competing pop operations,
+     * but it is <em>not</em> safe with respect to competing pushes. Since pushes can happen during
+     * garbage collections, I avoid the ABA problem by making the kernel of this method
+     * uninterruptible so it can not be interrupted by a safepoint.
+     */
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    private AlignedHeader popUnusedAlignedChunk(boolean young) {
+        AlignedHeader result = popUnusedAlignedChunkUninterruptibly(pool(young));
+        if (result.isNull()) {
+            return Word.nullPointer();
+        } else {
+            poolSize(young).subtractAndGet(Word.unsigned(1));
+            return result;
+        }
+    }
+
+    @Uninterruptible(reason = "Must not be interrupted by competing pushes.")
+    private static AlignedHeader popUnusedAlignedChunkUninterruptibly(UninterruptibleUtils.AtomicPointer<AlignedHeader> pool) {
+        while (true) {
+            AlignedHeader result = pool.get();
+            if (result.isNull()) {
+                return Word.nullPointer();
+            } else {
+                AlignedHeader next = HeapChunk.getNext(result);
+                if (pool.compareAndSet(result, next)) {
+                    HeapChunk.setNext(result, Word.nullPointer());
+                    return result;
+                }
+            }
+        }
+    }
+
+    private void freeUnusedAlignedChunksAtSafepoint(boolean young, long keep) {
+        assert VMOperation.isGCInProgress();
+        long count = Math.min(poolSize(young).get().rawValue() - keep, MAX_CHUNKS_TO_FREE);
+        if (count <= 0) {
+            return;
+        }
+        AlignedHeader chunk = pool(young).get();
+        long released = 0;
+        while (chunk.isNonNull() && released < count) {
+            AlignedHeader next = HeapChunk.getNext(chunk);
+            giveBack(chunk);
+            chunk = next;
+            released++;
+        }
+        pool(young).set(chunk);
+        poolSize(young).subtractAndGet(Word.unsigned(released));
+    }
+
+    /** Acquire an UnalignedHeapChunk from the operating system. */
+    @SuppressWarnings("static-method")
+    @Uninterruptible(reason = CALLED_FROM_UNINTERRUPTIBLE_CODE, mayBeInlined = true)
+    UnalignedHeader produceUnalignedChunk(UnsignedWord objectSize) {
+        UnsignedWord chunkSize = UnalignedHeapChunk.getChunkSizeForObject(objectSize);
+
+        UnalignedHeader result = (UnalignedHeader) FrameLargeCache.take(chunkSize);
+        if (result.isNull()) {
+            result = (UnalignedHeader) memory().allocateUnalignedChunk(FrameLargeCache.sizeToMap(chunkSize));
+        }
+        UnalignedHeapChunk.initialize(result, chunkSize, objectSize);
+        assert objectSize.belowOrEqual(HeapChunk.availableObjectMemory(result)) : "UnalignedHeapChunk insufficient for requested object";
+
+        /* Avoid zapping if unaligned chunks are pre-zeroed. */
+        if (!ChunkBasedCommittedMemoryProvider.get().areUnalignedChunksZeroed() && HeapParameters.getZapProducedHeapChunks()) {
+            zap(result, HeapParameters.getProducedHeapChunkZapWord());
+        }
+        return result;
+    }
+
+    @Uninterruptible(reason = CALLED_FROM_UNINTERRUPTIBLE_CODE, mayBeInlined = true)
+    public static boolean areUnalignedChunksZeroed() {
+        return ChunkBasedCommittedMemoryProvider.get().areUnalignedChunksZeroed();
+    }
+
+    /**
+     * Releases a list of UnalignedHeapChunks back to the operating system. They are never recycled
+     * to a free list.
+     */
+    static void consumeUnalignedChunks(UnalignedHeader firstChunk) {
+        assert VMOperation.isGCInProgress();
+        for (UnalignedHeader chunk = firstChunk; chunk.isNonNull();) {
+            UnalignedHeader next = HeapChunk.getNext(chunk);
+            FrameMark.noteFree(chunk);
+            if (!FrameMark.returnLater(chunk, false)) {
+                freeUnalignedChunk(chunk);
+            }
+            chunk = next;
+        }
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    private static void zap(Header<?> chunk, WordBase value) {
+        Pointer start = HeapChunk.getTopPointer(chunk);
+        Pointer limit = HeapChunk.getEndPointer(chunk);
+        for (Pointer p = start; p.belowThan(limit); p = p.add(FrameAccess.wordSize())) {
+            p.writeWord(0, value);
+        }
+    }
+
+    void logFreeChunks(Log log) {
+        HeapChunkLogging.logChunks(log, unusedAlignedChunks.get(), "F", false);
+        HeapChunkLogging.logChunks(log, unusedOldChunks.get(), "F", false);
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    void tearDown() {
+        freeAlignedChunkList(unusedAlignedChunks.get());
+        freeAlignedChunkList(unusedOldChunks.get());
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    static void freeAlignedChunkList(AlignedHeader first) {
+        for (AlignedHeader chunk = first; chunk.isNonNull();) {
+            AlignedHeader next = HeapChunk.getNext(chunk);
+            freeAlignedChunk(chunk);
+            chunk = next;
+        }
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    static void freeUnalignedChunkList(UnalignedHeader first) {
+        for (UnalignedHeader chunk = first; chunk.isNonNull();) {
+            UnalignedHeader next = HeapChunk.getNext(chunk);
+            freeUnalignedChunk(chunk);
+            chunk = next;
+        }
+    }
+
+    /** To the operating system, which takes its time: the marker thread does it when it can. */
+    private static void giveBack(AlignedHeader chunk) {
+        FrameMark.noteFree(chunk);
+        if (!FrameMark.returnLater(chunk, true)) {
+            freeAlignedChunk(chunk);
+        }
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    private static void freeAlignedChunk(AlignedHeader chunk) {
+        FrameMark.noteFree(chunk);
+        ChunkBasedCommittedMemoryProvider.get().freeAlignedChunk(chunk, HeapParameters.getAlignedHeapChunkSize(), HeapParameters.getAlignedHeapChunkAlignment());
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    private static void freeUnalignedChunk(UnalignedHeader chunk) {
+        FrameMark.noteFree(chunk);
+        ChunkBasedCommittedMemoryProvider.get().freeUnalignedChunk(chunk, unalignedChunkSize(chunk));
+    }
+
+    @Uninterruptible(reason = "Called from uninterruptible code.", mayBeInlined = true)
+    private static UnsignedWord unalignedChunkSize(UnalignedHeader chunk) {
+        return HeapChunk.getEndOffset(chunk);
+    }
+}

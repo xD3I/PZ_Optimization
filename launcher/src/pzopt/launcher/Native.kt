@@ -503,6 +503,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             val g = graal!!
             val base0 = if (r.graal == null) 0.25 else 0.0
             fun part(p: Double) = base0 + (1 - base0) * p
+            val gc = collector(version(g))
             fun bin(n: String) = File(g, "bin/$n" + if (os == "windows") ".exe" else "").path
 
             // the builder itself
@@ -546,7 +547,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             b.step(4, "compiling", if (mods.isEmpty()) part(0.02) else part(0.18), part(0.98))
             val made = File(work, "image").apply { mkdirs() }
             val args = File(work, "image.args")
-            args.writeText(options(work, made, size).joinToString("\n") { quote(it) } + "\n")
+            args.writeText(options(work, made, size, gc).joinToString("\n") { quote(it) } + "\n")
             val env = mapOf("MALLOC_ARENA_MAX" to "2", "TMPDIR" to File(work, "tmp").path, "TMP" to File(work, "tmp").path, "TEMP" to File(work, "tmp").path)
             val cmd = if (os != "windows") listOf(File(g, "bin/native-image").path, "@${args.path}") else {
                 // the C++ tools' environment first; idle priority, which what it starts inherits
@@ -554,16 +555,25 @@ class Native(private val wts: Worktrees, private val os: String, private val own
                 bat.writeText("@echo off\r\nchcp 65001 >nul\r\ncall \"${vcvars()!!.path}\" >nul\r\nstart \"\" /low /b /wait cmd /c \"\"${File(g, "bin/native-image.cmd")}\" @\"${args.path}\"\"\r\nexit /b %errorlevel%\r\n")
                 listOf("cmd.exe", "/c", bat.path)
             }
-            b.run(cmd, work, work, env) { l -> Regex("^\\[(\\d)/8] ").find(l)?.let { m -> m.groupValues[1].toInt().let { b.at(PHASES[it].first, PHASES[it].second) } } }
+            val exe = File(made, exe(w).name)
+            for (go in 1..2) {
+                b.run(cmd, work, work, env) { l -> Regex("^\\[(\\d)/8] ").find(l)?.let { m -> m.groupValues[1].toInt().let { b.at(PHASES[it].first, PHASES[it].second) } } }
+                if (!exe.isFile) throw IOException("no program came out (all of it is in build.log)")
+                // the builder leaves a kind of VarHandle unresolved now and then: such an image plays a third slower (ImageCheck)
+                b.at(1.0, "looking it over")
+                val hits = ImageCheck.hits(exe)
+                b.out.appendText("look at the image: ${if (hits == null) "not possible for this system" else if (hits.isEmpty()) "good" else "slow VarHandles of ${hits.entries.joinToString { "${it.key} (${it.value})" }}"}\n")
+                if (hits.isNullOrEmpty()) break
+                if (go == 2) { log("${w.name}: the native image came out slower than it could be, twice; converting it again may help", Tone.BAD); break }
+                exe.delete(); b.step(4, "compiling once more, the first one came out slow", if (mods.isEmpty()) part(0.02) else part(0.18), part(0.98))
+            }
 
             b.step(5, "putting it in place", part(0.98), 1.0)
-            val exe = File(made, exe(w).name)
-            if (!exe.isFile) throw IOException("no program came out (all of it is in build.log)")
             exe.setExecutable(true)
             for (f in made.listFiles()!!) if (f.isDirectory || f.extension in setOf("txt", "h", "pdb", "json")) { if (f.isDirectory) wts.removeTree(f.toPath(), null) else f.delete() }   // the builder's reports
             val branch = Properties().apply { File(work, "branch.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) } }
             val q = Properties()
-            q["made"] = LocalDateTime.now().withNano(0).toString(); q["gc"] = if (g1) "G1" else "serial"; q["graalvm"] = version(g)
+            q["made"] = LocalDateTime.now().withNano(0).toString(); q["gc"] = gc; q["graalvm"] = version(g)
             q["mods"] = mods.joinToString("|") { it.name }; q["left-out"] = r.mods.out.joinToString("|") { it.name }
             for ((k, v) in branch) q["branch.$k"] = v
             for ((k, v) in was) q["from.$k"] = v
@@ -600,8 +610,20 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         return a
     }
 
-    /** G1 exists only in images for Linux. PZOPT_NATIVE_GC=serial there: to try what the other systems get. */
-    private val g1 get() = os == "linux" && pc.env("PZOPT_NATIVE_GC") != "serial"
+    /**
+     * The image's garbage collector. "frame" is the project's own (native/gc, made from GraalVM's GPL serial one): it collects with several
+     * threads and cleans up old objects beside the game, on every system, but it fits one GraalVM only. G1 exists only in images for Linux.
+     * The serial one is what is left. PZOPT_NATIVE_GC=frame|G1|serial: to try another.
+     */
+    internal fun collector(graalvm: String): String {
+        val fits = graalvm.substringBefore('+') == FRAME_FOR
+        return when (pc.env("PZOPT_NATIVE_GC")) {
+            "serial" -> "serial"
+            "G1" -> if (os == "linux") "G1" else "serial"
+            "frame" -> if (fits) "frame" else throw IOException("the frame collector is for GraalVM $FRAME_FOR, not $graalvm")
+            else -> if (fits) "frame" else if (os == "linux") "G1" else "serial"
+        }
+    }
 
     /** The builder's memory: [heap] MB for its objects, and [limit] bytes for all of it, where the system can hold it to that. */
     class Size(val heap: Int, val limit: Long) {
@@ -621,17 +643,17 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     private fun need(mods: Boolean) = least(mods) * 1_048_576L + BESIDE
 
     /** What native-image is told. */
-    internal fun options(work: File, made: File, size: Size = size(false)): List<String> = buildList {
+    internal fun options(work: File, made: File, size: Size = size(false), gc: String = collector(FRAME_FOR)): List<String> = buildList {
         val linux = os == "linux"
         add("-J-Xmx${size.heap}m"); add("-J-XX:+UseCompactObjectHeaders")
         if (size.small) for (o in listOf("-XX:-UseParallelGC", "-XX:+UseSerialGC", "-Xmn400m")) add("-J$o")
         add("-J-XX:GCTimeLimit=80"); add("-J-XX:GCHeapFreeLimit=5")
-        for (o in listOf("--add-opens=jdk.graal.compiler/jdk.graal.compiler.code", "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.hosted", "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.hosted.code")) add("-J$o=ALL-UNNAMED")
+        for (o in listOf("--add-opens=java.base/java.lang.invoke", "--add-opens=jdk.graal.compiler/jdk.graal.compiler.code", "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.hosted", "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.hosted.code")) add("-J$o=ALL-UNNAMED")
         add("--no-fallback"); add("-cp"); add(File(work, "app.jar").path + File.pathSeparator + File(work, "slim").path)
         add("-H:+UnlockExperimentalVMOptions")
         // the two that made the build need 9 GB instead of 5: a static initialiser it tried to run itself, with loops written out to
         // millions of steps before it gave up, and a source line kept for every machine instruction (Slim.java lets go of them)
-        add("-H:SimulateClassInitializerMaxLoopIterations=100"); add("--features=pzni.slim.Slim")
+        add("-H:SimulateClassInitializerMaxLoopIterations=100"); add("--features=pzni.slim.Slim,pzfix.VarForms")
         add("-H:ConfigurationFileDirectories=" + listOf("generated", "recorded").joinToString(",") { File(work, "meta/$it").path })
         add("-H:TempDirectory=" + File(work, "tmp").path)
         add("--enable-native-access=ALL-UNNAMED"); add("--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED")
@@ -645,7 +667,17 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             crt(File(work, "crt"))?.let { add("-H:NativeLinkerOption=-B${it.path}/") }
         }
         if (os == "windows") for (o in listOf("/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup", "/STACK:8388608")) add("-H:NativeLinkerOption=$o")    // no console window
-        if (g1) add("--gc=G1") else { add("--gc=serial"); add("-H:InitialCollectionPolicy=BySpaceAndTime") }      // the policy SERIAL's options are for
+        when (gc) {
+            "G1" -> add("--gc=G1")
+            "frame" -> {
+                add("--configurations-path"); add(File(work, "src/gc").path); add("--macro:frame-gc")
+                if (linux && pc.arch == "x64") {        // as measured (2026-12-28): the inner loop of a pause in C, smaller cards, objects fetched ahead
+                    add("-J-Dpzgc.card=256"); add("-J-Dpzgc.c=true"); add("-H:CLibraryPath=" + File(work, "src/gc/linux-x64").path)
+                    add("-H:FrameFetchLoops=2"); add("-H:FrameFetchDepth=2"); add("-H:+FrameClassTable")
+                }
+            }
+            else -> { add("--gc=serial"); add("-H:InitialCollectionPolicy=BySpaceAndTime") }      // the policy SERIAL's options are for
+        }
         if (File(work, "src/profile.iprof.gz").isFile) {
             val f = File(work, "game.iprof")
             f.writeBytes(java.util.zip.GZIPInputStream(File(work, "src/profile.iprof.gz").inputStream()).use { it.readBytes() })
@@ -704,7 +736,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             g1 && o.startsWith("-XX:") && o.drop(4).trimStart('+', '-').substringBefore('=') in G1 -> a += if (o == "-XX:MaxTenuringThreshold=0") "-XX:MaxTenuringThreshold=1" else o
         }
         if (!g1) {
-            a += SERIAL
+            if (p.getProperty("gc") != "frame") a += SERIAL else a += frame(Runtime.getRuntime().availableProcessors())
             // the long stop comes when the heap is full: as much of it as the PC has to spare
             val least = pc.memory().first.let { if (it > 24_000_000_000L) 6144 else if (it > 12_000_000_000L) 4096 else 3072 }
             val i = a.indexOfLast { it.startsWith("-Xmx") }
@@ -721,6 +753,14 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         a += "-Dpzni.about=made ${p.getProperty("made")} with GraalVM ${p.getProperty("graalvm")}, ${p.getProperty("gc")}"
         a += "-Dpzni.zombiebuddy=policy=allow-all,config_dir=${zombieBuddy(w).path}"
         return a
+    }
+
+    /** The frame collector's options, as measured on Linux and macOS (2026-12-28). With processors to spare its threads wait awake for the next pause; on a small PC they sleep. */
+    internal fun frame(processors: Int): List<String> = buildList {
+        addAll(listOf("-XX:FrameReserveChunks=64", "-XX:+FrameRootTable", "-XX:+FrameParallelStacks", "-XX:FrameHoleBatch=8"))
+        if (os == "linux" && pc.arch == "x64") addAll(listOf("-XX:+FrameInC", "-XX:FrameCFetch=3"))
+        if (processors >= 12 && os == "linux") add("-XX:FrameGCThreads=16")
+        if (processors >= if (os == "macos") 8 else 12) addAll(listOf("-XX:-FrameNaps", "-XX:FrameWakeSpin=1000"))
     }
 
     private fun mb(size: String): Long {
@@ -779,6 +819,8 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         private val PHASES = listOf(0.0 to "starting", 0.015 to "reading what the game can reach", 0.33 to "preparing", 0.35 to "parsing methods", 0.45 to "inlining methods",
             0.46 to "compiling methods", 0.91 to "laying out", 0.97 to "writing the program", 1.0 to "")
         private val CPU = listOf("AES" to "aes", "CLMUL" to "pclmulqdq", "ADX" to "adx", "ERMS" to "erms", "AMD_3DNOW_PREFETCH" to "3dnowprefetch")
+        /** The GraalVM native/gc is compiled for: it uses the builder's inner classes. */
+        const val FRAME_FOR = "25.0.3"
         private val G1 = setOf("MaxGCPauseMillis", "MaxTenuringThreshold", "G1UseAdaptiveIHOP", "InitiatingHeapOccupancyPercent", "G1MixedGCCountTarget", "G1HeapWastePercent", "AlwaysPreTouch")
         /**
          * For images with the serial collector, measured on Linux (2026-12-26, bench route at full speed): as native-image sets it, it stopped
