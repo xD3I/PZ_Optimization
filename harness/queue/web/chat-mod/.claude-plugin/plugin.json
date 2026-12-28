@@ -1,0 +1,1 @@
+{ "name": "phone-chat", "version": "0.1.0", "description": "Messages from the queue page on the phone enter this session (harness/queue/web.sh chat on|off)", "author": { "name": "PZ_Optimization" } }

@@ -55,6 +55,7 @@ public final class MovingObjectUpdateScheduler {
          pzopt.Log.info("sim levels (zombies a frame, 1/16 1/8 1/4 1/2 full): " + this.pzoptLevelCount[0] / 600 + " " + this.pzoptLevelCount[1] / 600 + " " + this.pzoptLevelCount[2] / 600 + " " + this.pzoptLevelCount[3] / 600 + " " + this.pzoptLevelCount[4] / 600); // pzopt
          java.util.Arrays.fill(this.pzoptLevelCount, 0); // pzopt
       } // pzopt
+      pzopt.Calm.frame(this.frameCounter); // pzopt: calmZombies, the rows that wake are full zombies from here on
       pzopt.SeparateBatch.clear(); // pzopt: separateParallel, anything a previous frame left uncollected
       this.pzoptSeparateBatch = pzopt.SeparateBatch.enabled();
       if (pzopt.LoopAb.on(pzopt.LoopAb.I_K23)) { // pzopt: loops=K23, PZArrayUtil.forEach(E[]) written out: a direct clear per level (a final array, never empty)

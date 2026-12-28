@@ -302,15 +302,18 @@ public final class MultiTextureFBO2 {
          }
 
          max = Math.max(max, IsoPlayer.numPlayers - 1);
+         pzopt.CloudLayer.endOfWorld(); // pzopt: cloudFlatten, before anything else is queued
+         pzopt.FinishPass.stamp(); // pzopt: devFinishAlternate
          boolean pzoptWorld = pzopt.WorldPass.take(); // pzopt: did our world pass draw this frame? Not under a mod's own renderer (Project Viewpoint): no jobs for a world that is not there
          if (pzoptWorld) pzopt.CapsuleShadow.queueAtlasFlush(); // pzopt: sunShadowMeshes, the frame's sun draws of the casters into their atlas tiles, after the world pass
          if (pzoptWorld) pzopt.DynRes.queueDevLoad(); // pzopt: dynRes dev rig (devDynResLoad), synthetic per-pixel GPU work in the world image
          if (pzoptWorld) pzopt.Upscaler.queueResolve(); // pzopt: upscaler, the low-res world image is resolved to the screen size on the render thread before the quads below
          if (pzoptWorld) pzopt.Hdr.queueWorldStats(); // pzopt: HDR output, the world's average luminance for the composite's expansion
-         pzopt.GpuSections.begin(pzopt.HueKeep.section(pzopt.Darkness.section("screen"))); // pzopt: GPU section (the full-size screen-shader composite; devDarkAlternate splits it by the grade's state, devBrightHueAlternate by brightHue)
+         pzopt.GpuSections.begin(pzopt.FinishPass.section(pzopt.HueKeep.section(pzopt.Darkness.section("screen")))); // pzopt: GPU section (the full-size screen-shader composite; devDarkAlternate splits it by the grade's state, devBrightHueAlternate by brightHue)
          if (pzoptWorld) pzopt.GodRays.screenBegin(); // pzopt: god rays, dev timing of the composite (devGodRaysTiming); godRaysLateDraw, the light volumes over the finished world
 
          for (int playerIndex = 0; playerIndex <= max; playerIndex++) {
+            if (pzoptWorld && IsoPlayer.players[playerIndex] != null) pzopt.FinishPass.queueScreen(playerIndex, max == 0); // pzopt: screenLean, the next StartShader binds our program in the plain case
             if (SceneShaderStore.weatherShader != null && DebugOptions.instance.fboRenderChunk.useWeatherShader.getValue()) {
                IndieGL.StartShader(SceneShaderStore.weatherShader, playerIndex);
             }
@@ -344,9 +347,11 @@ public final class MultiTextureFBO2 {
 
          if (pzoptWorld) pzopt.Hdr.queueGainAlpha(); // pzopt: HDR output on 8-bit back buffers (macOS EDR bridge): the world gain into alpha
          if (pzoptWorld) pzopt.GodRays.screenEnd(); // pzopt: god rays, dev timing
-         pzopt.GpuSections.end(pzopt.HueKeep.section(pzopt.Darkness.section("screen"))); // pzopt: GPU section
+         pzopt.GpuSections.end(pzopt.FinishPass.section(pzopt.HueKeep.section(pzopt.Darkness.section("screen")))); // pzopt: GPU section
          if (pzoptWorld) pzopt.Upscaler.queueCompositeFlush(); // pzopt: upscaler, dlssFlushAfterComposite
+         pzopt.GpuSections.begin("cursor"); // pzopt: GPU section
          IsoPlayer.forEachPlayer(MultiTextureFBO2::renderCursor);
+         pzopt.GpuSections.end("cursor"); // pzopt: GPU section
       }
    }
 

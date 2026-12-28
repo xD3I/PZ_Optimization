@@ -18,78 +18,104 @@ Enhancements off unless a row says otherwise.
 
 ## Desktop: the daily re-measure
 
-Each day's release is re-run on the same five routes ([the dashboard's "fps by day" chart](https://pzo.diegov.dev)).
-Ryzen 7 9800X3D, RTX 4090, 32 GB, CachyOS, NVIDIA OpenGL, 5120x2160, Build 42.21, max zoom (the shootout at zoom 1).
-Optimized: release `a0cc7a4a` (2026-10-15); stock: Build 42.21 on 2026-10-02 (the shootout 2026-10-04, Louisville
-2026-10-15). Means of two runs a side.
+Ryzen 7 9800X3D, RTX 4090, 32 GB, CachyOS, NVIDIA OpenGL, 5120x2160, Build 42.23.0, max zoom (the shootout at zoom 1),
+release `36d8518f` (2026-12-24) against stock, measured on 2026-12-25 and 26. The same routes are re-run for new releases
+([the dashboard's "fps by day" chart](https://pzo.diegov.dev)). "Every optimization on" adds the experimental ones and a
+60 Hz simulation with smoothed motion.
 
 | Route | Side | fps | p99 / p99.9 | 1 % low | GPU / game thread / render thread |
 |---|---|---|---|---|---|
-| 120 km/h highway drive (1,200 tiles east) | stock | 107 | 21.5 / 24.7 ms | 51 | 92 / 58 / 75 % |
-| | optimized | **663** (6.2x) | 3.3 / 6.3 ms | 301 | 97 / 70 / 57 % |
-| The same drive in a thunderstorm with heavy fog | stock | 53 | 58.8 / 80.4 ms | 13 | 80 / 90 / 74 % |
-| | optimized | **504** (9.5x) | 4.4 / 8.0 ms | 219 | 96 / 85 / 51 % |
-| Rosewood walk with the view spinning 90°/s, thunderstorm + heavy fog | stock | 31 | 95.6 / 146.2 ms | 9 | 53 / 94 / 58 % |
-| | optimized | **293** (9.3x) | 9.0 / 17.2 ms | 105 | 82 / 95 / 47 % |
-| Horde shootout on the Riverside pier (Jev fires on a horde of 150, 60 s) | stock | 144 | 15.3 / 23.6 ms | 62 | 55 / 99 / 24 % |
-| | optimized | **333** (2.3x) | 6.4 / 9.1 ms | 155 | 92 / 83 / 19 % |
-| Downtown Louisville, population max (~2,000 zombies), spinning walk | stock | 44 | 55.1 / 77.0 ms | 15 | 31 / 97 / 28 % |
-| | optimized | **133** (3.0x) | 16.9 / 26.2 ms | 56 | 40 / 96 / 30 % |
-| | every optimization, experimental ones too | **222** (5.0x) | 11.4 / 15.9 ms | 87 | 58 / 94 / 39 % |
+| 120 km/h highway drive (1,200 tiles east) | stock | 146 | 16.7 / 26.4 ms | 60 | 83 / 75 / 73 % |
+| | optimized | **714** (4.9x) | 3.2 / 5.8 ms | 316 | 95 / 64 / 23 % |
+| | every optimization on | **817** (5.6x) | 3.2 / 6.2 ms | 311 | 93 / 49 / 29 % |
+| The same drive in a thunderstorm with heavy fog | stock | 55 | 79.2 / 108 ms | 13 | 71 / 97 / 65 % |
+| | optimized | **494** (9.0x) | 5.4 / 10.7 ms | 185 | 96 / 86 / 75 % |
+| | every optimization on | **543** (9.9x) | 5.8 / 9.2 ms | 173 | 94 / 77 / 76 % |
+| Rosewood walk with the view spinning 90°/s, thunderstorm + heavy fog | stock | 30 | 110.5 / 165 ms | 10 | 49 / 96 / 51 % |
+| | optimized | **251** (8.3x) | 10.3 / 17.4 ms | 98 | 92 / 92 / 88 % |
+| | every optimization on | **264** (8.7x) | 10.6 / 15.8 ms | 94 | 90 / 84 / 80 % |
+| Horde shootout on the Riverside pier (a horde of 150) | stock | 156 | 15.4 / 41.0 ms | 66 | 57 / 99 / 31 % |
+| | optimized | **339** (2.2x) | 6.1 / 9.7 ms | 166 | 91 / 81 / 25 % |
+| | every optimization on | **365** (2.3x) | 4.8 / 9.5 ms | 210 | 98 / 49 / 24 % |
+| Downtown Louisville, population max (~2,600 zombies), spinning walk | stock | 35 | 93.5 / 380 ms | 11 | 35 / 98 / 26 % |
+| | optimized | **224** (6.4x) | 14.5 / 33.2 ms | 70 | 58 / 97 / 39 % |
+| | every optimization on | **407** (11.6x) | 12.1 / 21.2 ms | 84 | 91 / 85 / 51 % |
 
-Stock is bound by its game thread on the horde routes (97-99 % of a core with the GPU half idle) and by the GPU on the
-drives at 5K. Optimized, the drives and the shootout use the GPU to the full (92-97 %); the spinning walk and Louisville
-are still game-thread bound (95-96 %), Louisville with the GPU 40 % busy: the zombie simulation is the remaining wall
-there, which the experimental keys (`entityUpdateParallel`, zombie LOD, `postupdateParallel`, `tileRecordParallel` ...,
-[Settings](settings.md)) move further.
+Stock is held back by its game thread on every route but the clear drive (96-99 % of a core, with the GPU at 35-71 %).
+Optimized, the drives and the shootout use the GPU almost to the full (91-96 %); at the defaults Louisville is still bound
+by the game thread (97 %, GPU 58 %), and with every optimization on it uses the GPU too (91 %).
 
-Runs: `daily-stock4221-1/2`, `dstorm-stock4221-1/2`, `dspin-stock4221-1/2` (2026-10-02 20:40-20:51),
-`dhorde-stock4221-5/6` (2026-10-04 17:43-17:47), `lourace-stock1-20261015-215851`; `daily-1015-*`, `dstorm-1015-*`,
-`dspin-1015-*`, `dhorde-1015-*`, `dlou-1015-*` (2026-10-16 00:50-01:22), `lourace-opt1-20261015-220030`. The stock
-Louisville and shootout runs of 2026-10-02 were measured beside an editor using ~1.8 cores and are excluded.
+Both sides run with this machine's own display options: lighting 10 times a second, the interface 120 times a second and
+texture compression on (the game ships with 15, 60 and off).
+
+Runs: `daily-*`, `dstorm-*`, `dspin-*` and `dlou-*` with `stock4223`, `1224` or `all1224` and the numbers 31 to 34
+(2026-12-26), `horde-stock4223-11..14`, `horde-1224-11..14`, `horde-all1224-2..4`; means of two to four runs a side. Left
+out: runs beside more than 2.5 cores of other work on the spinning walk and in Louisville, and two fights that ended at the
+time limit instead of with the horde dead. The shootouts had up to 3.7 cores of other work beside them on both sides.
 
 ## Louisville horde on four devices
 
-The same Louisville route on every test machine, uncapped, Enhancements off, stock against every optimization on (the
-experimental ones included), 2026-10-15; means of two runs a side (desktop: one race each). The p99 here is the frame at
-99 % of the route's sorted frame list (`harness/slowframes/goal.py`).
+The same Louisville route on every test machine, uncapped, Enhancements off, Build 42.23.0, release `36d8518f`, 2026-12-25
+and 26; stock against every optimization on (the experimental ones included), on the Dell against the defaults, which are faster
+there, and against a test build. 2,000 to 2,800 zombies loaded; means of two runs a side, four of the test build.
 
 | Device | Stock | Optimized | Faster |
 |---|---|---|---|
-| Desktop, 5120x2160 (Ryzen 7 9800X3D, RTX 4090) | 44 fps · p99 67 ms | **222 fps** · p99 11.5 ms | 5.0x |
-| Ayaneo Flip, 1080p (Ryzen AI 9 HX 370, Radeon 890M) | 32 fps · p99 70 ms | **82 fps** · p99 22 ms | 2.6x |
-| MacBook Pro 14 (M1 Pro, 1512x982) | 29 fps · p99 117 ms | **56 fps** · p99 40 ms | 1.9x |
-| Dell laptop, 1080p (Core i5-6300HQ, GTX 960M) | 9 fps · p99 282 ms | **19 fps** · p99 106 ms | 2.1x |
+| Desktop, 5120x2160 (Ryzen 7 9800X3D, RTX 4090) | 35 fps · p99 93.5 ms | **407 fps** · p99 12.1 ms | 11.6x |
+| Ayaneo Flip at 15 W, 1080p (Ryzen AI 9 HX 370, Radeon 890M) | 23 fps · p99 104 ms | **122 fps** · p99 23.3 ms | 5.3x |
+| MacBook Pro 14 (M1 Pro, 1920x1200) | 28 fps · p99 114 ms | **79 fps** · p99 34.3 ms | 2.8x |
+| Dell laptop, 1080p (Core i5-6300HQ, GTX 960M), the defaults | 6.7 fps · p99 798 ms | **18 fps** · p99 108 ms | 2.7x |
+| The same Dell, test build: native image + new lighting engine, not released yet | 6.7 fps · p99 798 ms | **26 fps** · p99 97.4 ms | 3.9x |
+
+The test build is the default settings compiled ahead of time with GraalVM (the launcher's beta can make such a native image)
+with the game's lighting library rewritten in Java, which no release has yet. Runs `dell-jlou-r1-img-java`,
+`dell-jlou-ij2..4`, 2026-12-26. The picture shows this row for the Dell.
 
 ![Louisville horde on four devices](../workshop/images/88-new-louisville-devices.png)
 
 ## Handheld and MacBook
 
-The daily routes on the laptops, Build 42.21, uncapped, max zoom, release `5f72895` (2026-10-02) against stock (the
-same day); means of two runs a side.
+The daily routes on the laptops, Build 42.23.0, uncapped, max zoom, release `36d8518f` (2026-12-24) against stock, both
+measured on 2026-12-25; means of two runs a side, three where two were more than 5 % apart.
 
-**Ayaneo Flip** (Ryzen AI 9 HX 370, Radeon 890M, 1920x1080, Linux, Mesa):
+**Ayaneo Flip at three power limits** (Ryzen AI 9 HX 370, Radeon 890M, 1920x1080, Linux, Mesa). The whole chip, CPU and
+GPU together, is held to the limit on every side, and every run drew exactly that much:
 
-| Route | Stock | Optimized | Faster | GPU / game thread, stock → optimized |
+| Route | Limit | Stock | Optimized, the defaults | Every optimization on |
 |---|---|---|---|---|
-| 120 km/h drive | 164 fps · p99 18.6 ms | **311 fps** · p99 7.3 ms | 1.9x | 56 → 88 / 97 → 84 % |
-| 120 km/h drive, thunderstorm + heavy fog | 66 fps · p99 35.3 ms | **193 fps** · p99 10.9 ms | 2.9x | 53 → 85 / 98 → 94 % |
-| Spinning walk, thunderstorm + heavy fog | 47 fps · p99 50.2 ms | **115 fps** · p99 19.8 ms | 2.5x | 51 → 66 / 97 → 97 % |
-| Louisville horde | 31 fps · p99 63.0 ms | **53 fps** · p99 34.2 ms | 1.7x | 24 → 36 / 98 → 98 % |
+| 120 km/h drive | 20 W | 136 fps · p99 22.2 ms | **311 fps** · 8.2 ms (2.3x) | 369 fps · 7.9 ms |
+| | 15 W | 113 fps · 27.8 ms | **250 fps** · 10.7 ms (2.2x) | 288 fps · 9.2 ms |
+| | 10 W | 80 fps · 40.4 ms | **134 fps** · 19.6 ms (1.7x) | 141 fps · 22.3 ms |
+| 120 km/h drive, thunderstorm + heavy fog | 20 W | 50 fps · 54.8 ms | **186 fps** · 12.3 ms (3.7x) | 219 fps · 11.4 ms |
+| | 15 W | 43 fps · 61.7 ms | **133 fps** · 14.7 ms (3.1x) | 143 fps · 15.2 ms |
+| | 10 W | 31 fps · 84.5 ms | **65 fps** · 35.0 ms (2.1x) | 71 fps · 33.2 ms |
+| Spinning walk, thunderstorm + heavy fog | 20 W | 34 fps · 74.3 ms | **121 fps** · 20.1 ms (3.5x) | 147 fps · 19.6 ms |
+| | 15 W | 28 fps · 91.3 ms | **96 fps** · 24.9 ms (3.4x) | 103 fps · 25.7 ms |
+| | 10 W | 19 fps · 158 ms | **42 fps** · 49.6 ms (2.2x) | 44 fps · 56.4 ms (39 to 49) |
+| Louisville horde | 20 W | 25 fps · 86.0 ms | **89 fps** · 22.7 ms (3.6x) | 166 fps · 18.8 ms |
+| | 15 W | 23 fps · 104 ms | **77 fps** · 24.7 ms (3.3x) | 122 fps · 23.3 ms |
+| | 10 W | 20 fps · 126 ms | **56 fps** · 41.0 ms (2.8x) | 68 fps · 36.3 ms |
 
-On battery-sized power the Flip also does more per joule: the thunderstorm preset at a 120 fps cap goes 34 → 78 fps at
-618 → 315 mJ a frame (runs `flip-flipw120-storm-stock` / `-eff`, 2026-10-06, defaults + efficient cores).
+At 10 W the defaults are ahead of stock at 20 W on three of the four routes and level with it on the clear drive. "Every
+optimization on" adds the experimental ones and a 60 Hz simulation with smoothed motion; at 10 W only Louisville gains
+clearly from it. Runs `flip-*-2N` (20 W), `-1N` / `-3N` (15 W) and `-4N` (10 W). Numbers published before 2026-12-25 were
+measured at another power level. Both sides run with the device's own display options, which are the game's except for texture
+compression, on here.
 
 **MacBook Pro 14** (M1 Pro, 1920x1200, macOS 27; stock on Apple's OpenGL 2.1, optimized on OpenGL 4.1 core):
 
-| Route | Stock | Optimized | Faster | GPU / game thread, stock → optimized |
-|---|---|---|---|---|
-| 120 km/h drive | 117 fps · p99 18.3 ms | **141 fps** · p99 17.7 ms | 1.2x | 71 → 76 / 69 → 65 % |
-| 120 km/h drive, thunderstorm + heavy fog | 66 fps · p99 53.8 ms | **113 fps** · p99 20.5 ms | 1.7x | 69 → 78 / 90 → 67 % |
-| Spinning walk, thunderstorm + heavy fog | 48 fps · p99 65.1 ms | **113 fps** · p99 22.6 ms | 2.4x | 67 → 77 / 93 → 84 % |
-| Louisville horde | 29 fps · p99 97.2 ms | **40 fps** · p99 63.9 ms | 1.4x | 39 → 41 / 95 → 92 % |
+| Route | Stock | Optimized, the defaults | Every optimization on |
+|---|---|---|---|
+| 120 km/h drive | 125 fps · p99 18.5 ms | **184 fps** · 13.4 ms (1.5x) | 196 fps · 11.3 ms |
+| 120 km/h drive, thunderstorm + heavy fog | 62 fps · 63.8 ms | **126 fps** · 16.6 ms (2.0x) | 138 fps · 16.2 ms |
+| Spinning walk, thunderstorm + heavy fog | 42 fps · 90.0 ms | **86 fps** · 26.6 ms (2.0x) | 91 fps · 25.1 ms |
+| Louisville horde | 28 fps · 114 ms | **63 fps** · 43.7 ms (2.2x) | 79 fps · 34.3 ms |
 
-The Mac drive is neither at a cap nor saturated (GPU 76 %, game thread 65 %): a finding, not a result. Since the
+"Every optimization on" leaves out `reflexSleep` on the Mac.
+
+On the first three routes the optimized game is neither at a cap nor saturated on the Mac (drive: GPU 75 %, game thread
+64 %, render thread 55 %): a finding, not a result. The spinning walk is slower than in the October measurement (86
+against 113 fps, Build 42.21); the cause is not known. Other programs used 1.3 to 2.2 cores on both sides. Since the
 2026-10-16 release the Mac's worker threads run at the "user-initiated" quality of service (`workerQosMac`), which
 measured 35 → 55 fps in a loaded scene. With OpenGL 4.1 every Enhancement runs on the Mac too: a walk round a pond with
 lighting, shadows, ambient occlusion, reflections and god rays on runs at 115 fps against stock's 113 without them
@@ -116,10 +142,30 @@ render thread 93-95 % busy), so the same build is slower on Windows on the same 
 
 ## Old 4-core laptop: a locked 60
 
+The daily routes on the Dell, uncapped, Build 42.23.0, release `36d8518f`, 2026-12-25; stock with the display options the
+game ships with; means of two runs. The preset is the one below with the render distance it has since 2026-12-25 (11 chunks):
+
+| Route | Stock | Optimized, the defaults | Low-end hardware preset |
+|---|---|---|---|
+| 120 km/h drive | 26 fps · p99 140 ms | 36 fps · 58.8 ms (1.4x) | **50 fps** · 39.3 ms (1.9x) |
+| 120 km/h drive, thunderstorm + heavy fog | 18 fps · 207 ms | 31 fps · 61.5 ms (1.7x) | **42 fps** · 44.2 ms (2.3x) |
+| Spinning walk, thunderstorm + heavy fog | 9.9 fps · 306 ms | 22 fps · 98.3 ms (2.2x) | **29 fps** · 69.0 ms (3.0x) |
+| Louisville horde | 6.7 fps · 798 ms | 18 fps · 108 ms (2.7x) | **30 fps** · 77.6 ms (4.5x) |
+
+The preset also loads a smaller area, so its Louisville has about 740 zombies against 2,700 for stock and 2,100 for the
+defaults: its 30 fps there are not the same scene.
+
+"Every optimization on" is not for this machine: it was slower than the defaults on the drives and in Louisville (29, 25
+and 13 fps, with a wide spread) and level on the spinning walk; the cause is not known.
+
 Dell laptop (Core i5-6300HQ 4 cores / 4 threads, GTX 960M, 8 GB, 1920x1080 at 60 Hz, Linux), vsync on, 60 fps cap,
 the home page's **Low-end hardware** preset (2026-10-07,
 [`findings-low-end-mode-2026-10-07.md`](../findings-low-end-mode-2026-10-07.md)). "Repeats" = the share of display
 refreshes that showed the previous frame again (0 % = a locked 60).
+
+The table is from the preset as it was then, with a render distance of 9 chunks. Since 2026-12-25 it uses 11, because a
+car stays under 90 km/h with 9: the walk is the same (59.4 fps, about 1 % repeats), the 60 km/h drive 54 fps with about
+10 % repeats.
 
 | Scene | Stock | Low-end hardware | + best look at 60 (5 Visuals) |
 |---|---|---|---|
@@ -129,21 +175,26 @@ refreshes that showed the previous frame again (0 % = a locked 60).
 | 60 km/h drive, full path | 36.8 % (38 fps, p99 73 ms) | **6.3-6.8 %** (56 fps, p99 32 ms) | 6.7-8.3 % |
 | 120 km/h drive | | 5.6 % | 6.7 % |
 
-Machine load in the locked walk: CPU 59 %, GPU 34 %, game thread 55 % of a core. Render distance 9 (`chunkGridWidth`) is
+Machine load in the locked walk: CPU 59 %, GPU 34 %, game thread 55 % of a core. Render distance (`chunkGridWidth`) is
 the one lever on four cores: the native lighting thread, every chunk bake and every arriving chunk scale with the grid's
-area. Louisville (2,000 zombies) is out of reach for a 4-core i5 (9 → 19 fps above). With dynamic resolution held to
+area. Louisville (2,000 zombies) is out of reach for a 4-core i5 (6.7 → 18 fps above). With dynamic resolution held to
 60 fps the 120 km/h highway drive goes 29 → 42 fps, p99 93 → 50 ms (runs `dell-delllow-*`, 2026-10-06).
 
 ## Boot and load
 
-Desktop (Crucial T705 NVMe), launch to the world on screen with Continue pressed as soon as the menu answers, caches
-warm, means of two runs per side without capture (runs `boot-stock-20261006-205652` / `boot-opt-20261006-205745`):
+Desktop (Crucial T705 NVMe), Build 42.23.0, release `36d8518f` at its defaults, 2026-12-25; Continue pressed as soon as the
+menu answers, a save already in this version's format, caches warm, means of three starts a side. Stock is the untouched
+game, nothing of ours installed. Both sides are timed from outside by the same clock:
 
 | Phase | Stock | Optimized |
 |---|---|---|
-| Launch to main menu | 7.4 s | 5.3 s |
-| Continue to world ready | 10.3 s | 2.5 s |
-| Launch to walking | 17.6 s | **7.8 s** |
+| Launch to main menu | 14.5 s | 7.7 s |
+| Continue to world loaded | 16.7 s | 2.2 s |
+| Both together | 31.1 s | **9.9 s** |
+
+About 5.5 s of stock's way to the menu are the logo screens, which the optimized game skips. 9.5 s of its load are one step,
+the animal definitions. Stock is slower here than in the October table (7.4 s and 10.3 s, Build 42.21): that menu time was
+measured without the logo screens, and why the load grew is not known. Runs `boot-truestock-1..3`, `boot-1224-23`.
 
 The first boot after installing is slower: the animation-clip and texture-pack caches under `Zomboid/pzopt/` are written
 then and read on every boot after. Chunk latency (ask to ready) on the 100 s drive went from 166 ms to 9 ms at the

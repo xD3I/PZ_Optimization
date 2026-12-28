@@ -234,6 +234,7 @@ public final class WorldSoundManager {
 
             float animalHearingMultiplier = !s.stresshumans && !s.stressAnimals ? 1.0F : 3.0F;
             float zombieHearingMultiplier = this.getHearingMultiplier(hearing);
+            if (pzopt.Calm.ON && s.stressZombies && !s.sourceIsZombie) pzopt.Calm.sound(x, y, radius * zombieHearingMultiplier); // pzopt: calmZombies
             float radiusMultiplier = PZMath.max(animalHearingMultiplier, zombieHearingMultiplier);
             int radiusMax = (int)PZMath.ceil(radius * radiusMultiplier);
             int chunkMinX = (x - radiusMax) / 8;

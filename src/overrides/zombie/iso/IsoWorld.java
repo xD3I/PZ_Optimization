@@ -2678,11 +2678,12 @@ public final class IsoWorld {
    } // pzopt: loops=L14
 
    public void sceneCullZombies() {
+      long pzoptCullT = pzopt.ZombTiming.begin(); // pzopt: devGtAlternate section timer
       this.zombieWithModel.clear();
       this.zombieWithoutModel.clear();
       if (pzopt.EntCull.TRACK) pzopt.EntCull.cullBegin(); // pzopt: mc-entcull (zombieUnseenMin's marks, devEntCullCensus)
 
-      java.util.List<IsoZombie> pzoptZombies = this.currentCell.getZombieList(); // pzopt: loops=L14
+      java.util.List<IsoZombie> pzoptZombies = pzopt.Calm.cullList(this.currentCell.getZombieList()); // pzopt: loops=L14; calmZombies, the full zombies only
       boolean pzoptOne = pzopt.LoopAb.on(pzopt.LoopAb.I_L14) && IsoPlayer.numPlayers == 1; // pzopt: loops=L14, one player: the screen's size and the player read once
       IsoPlayer pzoptPlayer = pzoptOne ? IsoPlayer.players[0] : null; // pzopt: loops=L14
       float pzoptW = pzoptOne ? Core.getInstance().getOffscreenWidth(0) + 100 : 0.0F; // pzopt: loops=L14
@@ -2728,6 +2729,7 @@ public final class IsoWorld {
          if (pzopt.EntCull.TRACK) pzopt.EntCull.culled(z, withModel); // pzopt: mc-entcull, a zombie inside the screen rectangle and out of sight is marked
       }
       if (pzopt.EntCull.TRACK) pzopt.EntCull.loopEnd(); // pzopt: devEntCullTiming (mc-entcull), the per-zombie loop ends
+      pzopt.ZombTiming.end(pzopt.ZombTiming.X2, pzoptCullT); // pzopt
 
       if (pzopt.Overrides.enabled() && pzopt.Config.ZOMBIE_CULL_SORT_FAST) {
          this.pzoptSortZombiesByScore(); // pzopt: one score per zombie and a primitive sort, the same order as the stable sort below
@@ -2851,8 +2853,9 @@ public final class IsoWorld {
       this.animalWithModel.clear();
       this.animalWithoutModel.clear();
 
-      boolean pzoptKinds = pzopt.ObjectKinds.of(this.currentCell.getObjectList()); // pzopt: loops=L3, the animals only, in the set's order
-      java.util.Iterator<IsoMovingObject> pzoptIt = pzoptKinds ? null : this.currentCell.getObjectList().iterator(); // pzopt: loops=L3
+      java.util.ArrayList<IsoAnimal> pzoptCalmAnimals = pzopt.Calm.animals(); // pzopt: calmZombies, the set is not copied for its few animals
+      boolean pzoptKinds = pzoptCalmAnimals == null && pzopt.ObjectKinds.of(this.currentCell.getObjectList()); // pzopt: loops=L3, the animals only, in the set's order
+      java.util.Iterator<? extends IsoMovingObject> pzoptIt = pzoptKinds ? null : pzoptCalmAnimals != null ? pzoptCalmAnimals.iterator() : this.currentCell.getObjectList().iterator(); // pzopt: loops=L3
       for (int pzoptI = 0; pzoptKinds ? pzoptI < pzopt.ObjectKinds.animalCount : pzoptIt.hasNext(); pzoptI++) { // pzopt: loops=L3
          IsoMovingObject mo = pzoptKinds ? pzopt.ObjectKinds.animals[pzoptI] : pzoptIt.next(); // pzopt: loops=L3
          if (mo instanceof IsoAnimal animal) {

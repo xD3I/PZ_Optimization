@@ -44,12 +44,12 @@ runs the same installer as Method B for you and starts the game.
 
 | System | Download |
 |---|---|
-| Windows 10 / 11 | [PZ-Optimization-Launcher.exe](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher.exe) |
-| Linux (x64) | [PZ-Optimization-Launcher-Linux](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher-Linux) |
-| Mac with Apple silicon | [PZ-Optimization-Launcher-Mac.zip](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher-Mac.zip) |
-| Mac with an Intel processor | [PZ-Optimization-Launcher-Mac-Intel.zip](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.1/PZ-Optimization-Launcher-Mac-Intel.zip) |
+| Windows 10 / 11 | [PZ-Optimization-Launcher.exe](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.5/PZ-Optimization-Launcher.exe) |
+| Linux (x64) | [PZ-Optimization-Launcher-Linux](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.5/PZ-Optimization-Launcher-Linux) |
+| Mac with Apple silicon | [PZ-Optimization-Launcher-Mac.zip](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.5/PZ-Optimization-Launcher-Mac.zip) |
+| Mac with an Intel processor | [PZ-Optimization-Launcher-Mac-Intel.zip](https://github.com/xD3I/PZ_Optimization/releases/download/launcher-v0.1.0-beta.5/PZ-Optimization-Launcher-Mac-Intel.zip) |
 
-**It is a first test version** (0.1.0 beta 1): tested on Linux and on a Mac with Apple silicon; on Windows it has only run
+**It is a test version** (0.1.0 beta 5): tested on Linux and on a Mac with Apple silicon; on Windows it has only run
 in Wine, never on a real PC, and it has never run on an Intel Mac. If it does not work for you, use Method B and tell us
 (REPORT ISSUE in the launcher, or [Discord](https://discord.gg/wD7T4a53e7)).
 
@@ -76,6 +76,30 @@ checks the installed files, UNINSTALL removes them. All of these wait until the 
 
 ![The launcher's VERSIONS page: the game found, every release, whether it fits, INSTALL](../media/launcher-versions.png)
 
+### For a slow PC: a native image
+
+The launcher can compile the game, with PZ Optimization and its Java mods, into one program that needs no Java. **It is for slow
+PCs with few cores; a fast PC gains nothing.** On a laptop with 4 cores (Linux) the game ran about twice as fast in short tests,
+and an earlier version was 28 % faster after five minutes.
+
+![Making a native image: WORKTREES, NEW FROM THIS, CREATE, USE, CONVERT, PLAY (animated)](../media/launcher-native-image.avif)
+
+<sub><i>A real conversion, filmed on Linux on a fast PC; the wait is shown 43 times faster.</i></sub>
+
+1. **WORKTREES > NEW FROM THIS > CREATE**: a copy of your game. Your main game stays as it is.
+2. **USE** on the new row: PLAY now starts this copy.
+3. **CONVERT…** in its row "Native image". The launcher checks your PC and says what is missing; then press **CONVERT**.
+   It takes 3 to 20 minutes.
+4. **PLAY** starts the image. The switch in the row "Native image" goes back to Java at any time.
+
+- **Memory**: about 6 GB must be free, so close other programs on a PC with 8 GB; about 7.5 GB with Java mods such as Viewpoint.
+- **Also needed**: a C compiler (gcc on Linux, Apple's command line tools on a Mac, the Visual Studio Build Tools on Windows,
+  about 4 GB; [on a Steam Deck](#c-tools-on-a-steam-deck)). GraalVM (0.4 GB) is downloaded from Oracle the first time.
+- After an update of the game, of PZ Optimization or of a Java mod, press CONVERT again; until then Java starts the game.
+- **Known problem**: on the laptop we tested, the game stopped once for 1 to 3 seconds shortly after the start of each run.
+- **Windows: never tried yet.** Mac with Apple silicon: tried on one, as fast as Java there. Not possible on a Mac with an Intel
+  processor. Back up saves you care about first.
+
 The launcher updates itself from GitHub. To remove it, delete the file and its folder: `%LOCALAPPDATA%\pzopt-launcher`
 (Windows), `~/.local/share/pzopt-launcher` (Linux), `~/Library/Application Support/pzopt-launcher` (Mac). The game, your
 saves and PZ Optimization itself stay.
@@ -92,6 +116,23 @@ saves and PZ Optimization itself stay.
 > Copy, do not move, and keep the old folder until your worlds load. To switch: Steam > right-click Project Zomboid >
 > Properties > Compatibility, untick "Force the use of a specific Steam Play compatibility tool", let Steam download the
 > Linux version, start it once and quit, copy the saves, then run the installer.
+
+#### C tools on a Steam Deck
+
+SteamOS comes without a compiler and without the C header files, also those of the packages it has. So `gcc` alone, or `base-devel`,
+is not enough (`fatal error: zlib.h`). In Desktop Mode, in Konsole (set a password with `passwd` first if you never did):
+
+```bash
+sudo steamos-readonly disable
+sudo pacman-key --init
+sudo pacman-key --populate archlinux holo
+sudo pacman -Sy gcc glibc linux-api-headers zlib
+sudo steamos-readonly enable
+```
+
+Then open CONVERT… again. This changes the system partition (about 230 MB), and the next SteamOS update removes it again: an image you
+already made should keep working, for a new one repeat the commands. Checked with the system files of SteamOS 3.9.8 on a PC; nobody has reported a whole
+conversion on a Deck yet.
 
 ## Method B: installer script from the GitHub release
 

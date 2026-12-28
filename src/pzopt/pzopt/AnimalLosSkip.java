@@ -74,7 +74,31 @@ public final class AnimalLosSkip {
       zn = 0;
       players.clear();
       float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
-      for (IsoMovingObject o : cell.getObjectList()) {
+      Iterable<IsoMovingObject> walk = cell.getObjectList();
+      if (Calm.view) { // calmZombies: their places from the rows, the walk over the others
+         Calm.sync();
+         int rows = Calm.rows();
+         if (rows > zx.length) {
+            int m = Integer.highestOneBit(rows) << 1;
+            zx = new float[m];
+            zy = new float[m];
+            zz = new float[m];
+            sx = new float[m];
+            sy = new float[m];
+            sz = new float[m];
+            cellOf = new int[m];
+         }
+         Calm.places(zx, zy, zz, null, 0);
+         zn = rows;
+         for (int i = 0; i < rows; i++) {
+            minX = Math.min(minX, zx[i]);
+            minY = Math.min(minY, zy[i]);
+            maxX = Math.max(maxX, zx[i]);
+            maxY = Math.max(maxY, zy[i]);
+         }
+         walk = Calm.snapshot();
+      }
+      for (IsoMovingObject o : walk) {
          if (o instanceof IsoZombie z) {
             if (zn == zx.length) {
                int m = zn * 2;

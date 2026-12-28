@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>PZ queue</title>
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="/app.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="/icon-180.png">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="preload" href="/font.woff2" as="font" type="font/woff2" crossorigin>
+<style>/*css*/</style>
+</head>
+<body>
+<nav id="tabs-sessions" class="tabs" aria-label="Sessions"></nav>
+<nav id="tabs-queue" class="tabs" aria-label="Machines"></nav>
+<main>
+<section id="sessions"></section>
+<section id="queue"></section>
+<section id="detail" hidden></section>
+</main>
+<form id="say" hidden>
+<p id="note" role="status" hidden></p>
+<p id="cannot"></p>
+<div id="pics" hidden></div>
+<button type="button" id="add" aria-label="Attach pictures"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5h17v15h-17z"/><path d="m3.5 16 5-5 4 4 2.5-2.5 5.5 5"/><path d="M15.5 8.2h.1" stroke-width="2.6" stroke-linecap="square"/></svg></button>
+<input id="file" type="file" accept="image/*" multiple hidden>
+<textarea id="text" rows="1" aria-label="Message to this session" autocapitalize="sentences"></textarea>
+<button type="submit" id="send" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+</form>
+<nav id="bar" aria-label="Pages">
+<a href="#sessions" data-page="sessions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5h17v12H11l-4.5 4v-4h-3z"/><path d="M7.5 8.8h9M7.5 12.2h5.5"/></svg><b id="badge" hidden></b><span>Sessions</span></a>
+<a href="#queue" data-page="queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="full" d="M3.5 4.5h17v5h-17z"/><path d="M3.5 14h17M3.5 19h17"/></svg><span>Queue</span></a>
+</nav>
+<dialog id="view" aria-label="Picture"><div></div><button type="button" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></dialog>
+<p id="link" role="status" hidden></p>
+<noscript>This page needs JavaScript.</noscript>
+<script type="application/json" id="state"><!--state--></script>
+<script>/*js*/</script>
+</body>
+</html>

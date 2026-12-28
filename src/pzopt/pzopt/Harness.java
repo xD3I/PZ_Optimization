@@ -459,6 +459,7 @@ public final class Harness {
                 }
                 p.getCheats().set(zombie.characters.CheatType.GOD_MODE, true); // 42.23: setGodMod(b, forced) is gone, the cheat set directly as the forced call did
                 p.getCheats().set(zombie.characters.CheatType.INVISIBLE, true); // 42.23: setInvisible(b, forced) is gone, the cheat set directly (no role check) as the forced call did
+                hideDebugConsole();
                 // god mode keeps the health, not the hat: a horde bump can still knock the glasses off and blur the
                 // screen for the rest of the run (Louisville, 2026-09-22); worn items get a zero chance to fall
                 Log.info("harness: " + Scene.pinWornItems(p) + " worn items pinned; " + Scene.visionState(p));
@@ -1036,6 +1037,9 @@ public final class Harness {
                      } catch (Exception e) {
                         Log.warn("harness: burst screenshot failed: " + e);
                      }
+                     if (Config.DEV_GT_ALTERNATE > 0) {
+                        Log.info("harness: burst shot " + burstTaken + " epoch_ms=" + System.currentTimeMillis() + " tile recording on=" + GtAb.on(GtAb.TILE_RECORD) + " its new keys on=" + GtAb.on(GtAb.TILE_X3D));
+                     }
                      burstTaken++;
                      if (burstTaken == shotBurst) {
                         Log.info("harness: " + shotBurst + " burst screenshots written (Screenshots/pzopt-burst-NN.png)");
@@ -1193,6 +1197,7 @@ public final class Harness {
           float zoom = core.getZoom(playerIndex);
           w.write("mode=" + HarnessFlags.get("mode") + "\nroute=" + HarnessFlags.get("route", DEFAULT_ROUTE) + "\nspeed=" + speed + "\nstart=" + (int)startX + "," + (int)startY
                 + "\nroute_status=" + (rejected ? "rejected" : routeStatus)
+                + "\nplayer_health=" + (IsoPlayer.players[0] == null ? "-" : Float.toString(IsoPlayer.players[0].getBodyDamage().getOverallBodyHealth())) // 100 on a stock character, 1000 at the start of a run on harness/tough-save.py's copy
                 + "\nroute_reason=" + (routeReason.isEmpty() ? HarnessFlags.get("reject_reason", "") : routeReason)
                  + "\nvehicle=" + (vehicle == null ? "none" : vehicle.getScriptName()) + "\nvehicle_spawned=" + vehicleSpawned
                 + "\nmovement_source=" + (driving ? "vehicle-controller" : "teleport-control")
@@ -1217,7 +1222,9 @@ public final class Harness {
                 + "\nragdoll_heap=" + RagdollHeap.stats()
                 + "\nzombie_batches=" + AnimBatch.describe() + " | " + ZombieLate.describe() + " | " + ActionEval.describe() + " | " + AnimParallel.describe() + " | " + LightingBatch.describe() + " | " + FrameBatch.describe() + " | " + UpdateBatch.describe() + " | " + LuaGate.describe() + " | " + PostupdateBatch.describe() + " | " + ReuseSpread.describe() + " | " + VehicleNear.describe() + " | " + SeparateMask.describe() + " | " + RagdollGate.describe() + " | " + BodyModelCache.describe() + " | " + UpdateBatch.describeStream() // pzopt: entityUpdateParallel, its batch, Lua-suppression and deferral counters; luaWorkerGate
                 + "\ngt_offload=" + GtOffload.describe()
+                + "\ncondition_direct=" + VarOps.report()
                 + "\nent_cull=" + EntCull.describe()
+                + "\npath_reach=" + PathReach.describe()
                 + "\nds_check=" + Ds.describe()
                 + "\nbr_check=" + Br.describe()
                 + "\ngovernor=" + Governor.describe() + "\nfire_lamps=added " + FireLamps.added + " (burning characters' lamps, share " + Config.FIRE_LAMP_SHARE + ")"
@@ -2726,7 +2733,7 @@ public final class Harness {
             StringBuilder z = new StringBuilder("harness: zoom step " + zoomSteps + " retain: returned=" + (ZoomRetain.returned - zoomTraceReturned)
                   + " rebakes=" + (ZoomRetain.rebakes - zoomTraceRebakes) + " creations=" + (ZoomRetain.creations - zoomTraceCreations)
                   + " urgent=" + (ZoomRetain.urgent - zoomTraceUrgent) + " flood frames=" + (ZoomRetain.floodFrames - zoomTraceFlood) + " placeholders=" + (ZoomRetain.placeholders - zoomTracePlaceholders)
-                  + " late prepared (total)=" + ZoomRetain.latePrepared + " late flag fixes (total)=" + ZoomRetain.lateFlagFixes + " urgent flags:");
+                  + " first prepared (total)=" + ZoomRetain.firstPrepared + " late prepared (total)=" + ZoomRetain.latePrepared + " late flag fixes (total)=" + ZoomRetain.lateFlagFixes + " urgent flags:");
             for (int b = 0; b < 16; b++) {
                if (ZoomRetain.urgentFlags[b] != zoomTraceUrgentFlags[b]) z.append(' ').append(1L << b).append('=').append(ZoomRetain.urgentFlags[b] - zoomTraceUrgentFlags[b]);
             }
@@ -3026,5 +3033,21 @@ public final class Harness {
       Stats.flush();
       state = DONE;
       requestQuit();
+   }
+
+   /**
+    * -Ddebug=true (god mode needs it since 42.23) also builds the game's debug console, which measures and paginates its whole
+    * text again for every console line even while hidden: 2-6 ms of game thread per line, 38 % of the frames over 4.17 ms of a
+    * 120 km/h drive (ra-attr2, 2026-12-26). No player has it, so a measured run takes it out of the UI.
+    */
+   private static void hideDebugConsole() {
+      if (!zombie.core.Core.debug) {
+         return;
+      }
+      zombie.ui.UIDebugConsole c = zombie.ui.UIManager.getDebugConsole();
+      if (c != null && zombie.ui.UIManager.getUI().remove(c)) {
+         se.krka.kahlua.stdlib.BaseLib.setPrintCallback(null);
+         Log.info("harness: debug console taken out of the UI (it re-paginates its text per console line)");
+      }
    }
 }

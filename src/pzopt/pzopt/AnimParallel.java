@@ -55,7 +55,7 @@ public final class AnimParallel {
    private AnimParallel() {
    }
 
-   private static final boolean ENABLED = Config.ANIMATOR_PARALLEL && Config.ACTION_EVAL_PARALLEL && Config.effectiveWorkers() > 1;
+   private static final boolean ENABLED = Config.ANIMATOR_PARALLEL && Config.ACTION_EVAL_PARALLEL && Config.frameWorkersOn();
    private static volatile boolean failed;
 
    private static IsoZombie[] work = new IsoZombie[1024];

@@ -338,6 +338,18 @@ public final class ChunkAo {
    private static final float[] STAGED_SUN = new float[4]; // the sun the newest staged term was computed with (world xyz, strength)
    private static final java.util.HashSet<Integer> VISIBLE = new java.util.HashSet<>();
 
+   /** Game thread (BakeSame): the texture holds its light term (or needs none). */
+   static boolean has(int index) {
+      Info i = INFOS.get(index);
+      return i != null && i.has;
+   }
+
+   /** dev (BakeSame's check): what is known of a texture's term. */
+   static String describe(int index) {
+      Info i = INFOS.get(index);
+      return i == null ? "no ao" : "ao has=" + i.has + " bare=" + i.bare + " pending=" + i.pending + " staged=" + i.staged + " sunStale=" + i.sunStale + " in-bake compute " + (frames - i.bakeComputeFrame) + " frames ago";
+   }
+
    private static long keyOf(IsoChunk c, int minLevel, FBORenderChunk rc) {
       return (((long)c.wx * 73856093L) ^ ((long)c.wy * 19349663L) ^ ((long)minLevel * 83492791L)) * 31L + rc.w * 7919L + rc.h;
    }
@@ -589,6 +601,9 @@ public final class ChunkAo {
             job.kind = Job.COMPUTE;
             job.fresh = info.bare; // a bare texture's colour holds no AO: the ratio starts from none
             job.stage = Config.SUN_STEP_SYNC && info.sunStale && !info.bare;
+            if (!job.stage) {
+               BakeSame.relit(info.rc.index); // bakeSkipSame: the texture's colour takes the new term as a ratio
+            }
             if (job.stage) {
                System.arraycopy(SunShadow.cWorld, 0, STAGED_SUN, 0, 3);
                STAGED_SUN[3] = SunShadow.cDir[3];
@@ -679,6 +694,7 @@ public final class ChunkAo {
             job.applyIdx = java.util.Arrays.copyOf(job.applyIdx, job.applyN * 2);
             job.applyKey = java.util.Arrays.copyOf(job.applyKey, job.applyN * 2);
          }
+         BakeSame.relit(info.rc.index); // bakeSkipSame
          job.applyIdx[job.applyN] = info.rc.index;
          job.applyKey[job.applyN] = info.key;
          job.applyN++;
@@ -1114,6 +1130,16 @@ public final class ChunkAo {
     */
    static float stepFade(int depthTex, long[] out) {
       return GL.stepFade(depthTex, out);
+   }
+
+   /** Render thread (KeepFx): the term before the sun step that eases in now for this chunk texture (by its depth texture), 0 none. */
+   static int fadeTerm(int depthTex) {
+      return GL.fadeTerm(depthTex);
+   }
+
+   /** Render thread (KeepFx): the share of the newest sun step still to come (0: it is done). */
+   static float fadeRest() {
+      return Config.SUN_STEP_FADE_MS > 0 && GL.fadeNewest != 0L ? GL.rest(GL.fadeNewest, System.nanoTime()) : 0F;
    }
 
    /** Render thread (CloudShadow, per composite draw): the kept term of a chunk texture by its depth texture, -1 bare open ground, -2 none. */
@@ -2756,6 +2782,7 @@ public final class ChunkAo {
          boolean hadOld = e.valid && e.key == job.key && !job.fresh;
          boolean stage = job.stage && hadOld && !inBake; // (a first term has nothing on screen to keep in step with)
          if (!stage) {
+            KeepPicture.touch(job.index); // keepPicture: its colour changes outside a bake
             this.dropStage(e);
             this.releaseFade(e); // its kept term changes now: the fade's old / new would not hold
          }
@@ -3288,6 +3315,7 @@ public final class ChunkAo {
             if (e == null || !e.staged || e.stageTex == 0 || !e.valid || e.stageKey != job.applyKey[k] || e.key != job.applyKey[k] || e.sFbo <= 0) {
                continue;
             }
+            KeepPicture.touch(job.applyIdx[k]); // keepPicture
             int aw = e.aw, ah = e.ah;
             j.n = e.sDepthTex > 0 ? 1 : 0;
             j.srcTex[0] = e.sDepthTex;
@@ -3362,7 +3390,21 @@ public final class ChunkAo {
       private final java.util.ArrayList<long[]> fadePool = new java.util.ArrayList<>(); // free {tex, fbo, w, h, handle}
       /** The share of an entry's step change still to come at this time (1 at its apply, 0 done). */
       private static float remaining(Entry e, long now) {
-         float t = (now - e.fadeT0) / (1.0e6F * Math.max(1, Config.SUN_STEP_FADE_MS));
+         return rest(e.fadeT0, now);
+      }
+
+      private long fadeNewest; // when the newest sun step began to ease in
+
+      int fadeTerm(int depthTex) {
+         if (this.fading.isEmpty()) {
+            return 0;
+         }
+         Entry e = this.byColour.get(depthTex);
+         return e != null && e.fadeTex != 0 && e.valid && e.colorTex == depthTex && e.fadeT0 == this.fadeNewest ? e.fadeTex : 0;
+      }
+
+      private static float rest(long t0, long now) {
+         float t = (now - t0) / (1.0e6F * Math.max(1, Config.SUN_STEP_FADE_MS));
          if (t >= 1F) {
             return 0F;
          }
@@ -3417,6 +3459,7 @@ public final class ChunkAo {
             GL11.glColorMask(true, true, true, true);
          }
          e.fadeT0 = now;
+         this.fadeNewest = now;
          if (Config.BAKE_NO_SYNC ? FADE_RESIDENT.add(e.fadeHandle) : !org.lwjgl.opengl.ARBBindlessTexture.glIsTextureHandleResidentARB(e.fadeHandle)) {
             org.lwjgl.opengl.ARBBindlessTexture.glMakeTextureHandleResidentARB(e.fadeHandle); // bakeNoSync: residency from our own record, not a driver query
          }
@@ -3493,7 +3536,10 @@ public final class ChunkAo {
             if (e != null) {
                e.valid = false; // its colour holds no AO now
             }
-            this.bareByColour.put(job.colorTex, job.bareOutdoors ? 1 : 0);
+            Integer was = this.bareByColour.put(job.colorTex, job.bareOutdoors ? 1 : 0);
+            if (e != null || was == null || was != (job.bareOutdoors ? 1 : 0)) {
+               KeepPicture.touch(job.index); // keepEffects: its share of direct sun
+            }
          }
       }
 

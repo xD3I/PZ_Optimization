@@ -748,7 +748,8 @@ public final class Updater {
       } catch (Throwable e) {
          Throwable c = e instanceof java.util.concurrent.CompletionException && e.getCause() != null ? e.getCause() : e;
          state = State.ERROR;
-         message = "update failed: " + c.getMessage();
+         message = "update failed: " + c.getMessage() + (c instanceof java.nio.file.FileSystemException
+               ? ". Another program holds this file. Close the game and run the installer (install.ps1 / install.sh), or update again." : "");
          Log.warn("update failed: " + c);
       } finally {
          installing = false;
@@ -776,10 +777,13 @@ public final class Updater {
       if (!p.changed.isEmpty()) {
          AotCache.onInstallChanging(dir); // the loose files change: launcher back to them, jar and cache dropped
       }
-      Map<String, String> installed = UpdateDelta.apply(p.names, p.changed, dir, previousFiles(dir), previousHashes(dir), pool());
-      writeManifest(dir, rev, installed);
-      AotCache.onInstallChanged(dir);
-      return installed;
+      try {
+         Map<String, String> installed = UpdateDelta.apply(p.names, p.changed, dir, previousFiles(dir), previousHashes(dir), pool());
+         writeManifest(dir, rev, installed);
+         return installed;
+      } finally {
+         AotCache.onInstallChanged(dir); // after a failure too: without the agent's argument the next start is the stock game (issue #162)
+      }
    }
 
    /** The whole path for a zip on disk (tests, the bench): compare, extract what changed, apply. */

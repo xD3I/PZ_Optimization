@@ -367,6 +367,7 @@ public final class ReliefAux {
          }
          e.index = b.index[i];
          e.lastDrawn = frame;
+         KeepPicture.touch(b.index[i]); // keepPicture: its colour or relief codes change outside a bake
          int term = b.kind[i] == K_ENCODE ? -2 : ChunkAo.cloudTerm(depth); // the direct-sun share: kept term, -1 bare open ground, -2 none
          switch (b.kind[i]) {
             case K_ENCODE:

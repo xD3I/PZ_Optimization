@@ -41,6 +41,16 @@ public final class ZombieVocalsManager {
       this.slots = (ZombieVocalsManager.Slot[])PZArrayUtil.newInstance(ZombieVocalsManager.Slot.class, 20, ZombieVocalsManager.Slot::new);
    }
 
+   private long pzoptCalmRound; // pzopt: calmZombies, the round whose calm zombies were added
+
+   /** pzopt: calmZombies, once a round: the calm zombies that could be among the voices played. */
+   public void pzoptCalmRound() { // pzopt
+      if (this.pzoptCalmRound != this.pzoptRound) { // pzopt
+         this.pzoptCalmRound = this.pzoptRound; // pzopt
+         pzopt.Calm.vocals(this, this.slots.length); // pzopt
+      } // pzopt
+   } // pzopt
+
    private long pzoptRound = 1L; // pzopt: dsVocals, one a clear of the added set (the manager is a singleton)
 
    /** pzopt: dsVocals. {@code added.contains(chr)}, and the zombie is in afterwards. */
@@ -249,6 +259,7 @@ public final class ZombieVocalsManager {
 
          this.character = chr;
          this.playing = true;
+         pzopt.Calm.touch(chr); // pzopt: calmZombies, a zombie with a voice is a full one
          if (this.character.vocalEvent == 0L) {
             String soundName = chr.getVoiceSoundName();
             if (!chr.getFMODParameters().parameterList.contains(chr.parameterZombieState)) {

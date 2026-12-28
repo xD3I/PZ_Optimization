@@ -257,6 +257,8 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    public byte pzoptLadderDrop; // pzopt: zombieLadder, the tiers below full the controller gives this zombie (set in the cull pass)
    public long pzoptLadderStamp; // pzopt: zombieLadder, the cull pass (ZombieLadder.cullStamp) that set pzoptLadderDrop
    public long pzoptLadderSeen; // pzopt: gtw-ladder, the last cull pass that had this zombie on a player's screen
+   public int pzoptCalmHold, pzoptCalmNow = -1, pzoptCalmSound; // pzopt: calmZombies, the scheduler's frames: no row before it / updated at the full tier on it / no wake by a sound before it
+   public boolean pzoptCalmBeat; // pzopt: calmZombies, a group tick passed while it was a row
    public long pzoptEcUnseen; // pzopt: mc-entcull (pzopt.EntCull), the cull pass that found this zombie inside the screen rectangle and out of sight
    public byte pzoptEcTier; // pzopt: devEntCullCensus, the update tier the scheduler filed it under at pzoptEcTierFrame
    public long pzoptEcTierFrame; // pzopt: devEntCullCensus
@@ -1186,6 +1188,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    } // pzopt
 
    public void setVehicle4TestCollision(BaseVehicle vehicle) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       this.vehicle4testCollision = vehicle;
    }
 
@@ -1313,6 +1316,13 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
          this.registerAIState("grappled", GenericDefaultState.instance());
       }
    }
+
+   public boolean pzoptVarOps; // pzopt: conditionDirect (x3d anim), the variable slots are the ones registered below and in IsoGameCharacter
+   public boolean pzoptVarDirect; // pzopt: conditionDirect, set by the thread evaluating this zombie's transitions while it does
+
+   public boolean pzoptFakeDead() { // pzopt: conditionDirect
+      return this.fakeDead; // pzopt
+   } // pzopt
 
    private void registerVariableCallbacks() {
       this.setVariable("bClient", () -> GameClient.client && this.isRemoteZombie(), owner -> "Is this multiplayer Zed a remote Zombie.");
@@ -1604,6 +1614,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
          this::setAttackOutcome,
          owner -> "The outcome of an attack. One of: <br />  start, <br />  interrupted, <br />  fail, <br />  success"
       );
+      this.pzoptVarOps = true; // pzopt: conditionDirect
    }
 
    protected void OnAnimEvent_IsAlmostUp(IsoGameCharacter owner) {
@@ -1923,6 +1934,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    }
 
    public float Hit(HandWeapon weapon, IsoGameCharacter wielder, float damageSplit, boolean bIgnoreDamage, float modDelta, boolean bRemote) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       pzopt.ActionEval.settle(this, pzopt.ActionEval.S_HIT); // pzopt: f8-streamfix, a hit lands after the evaluation stock ran in this zombie's loop slot
       if ((Core.tutorial || Core.debug) && this.immortalTutorialZombie) {
          return 0.0F;
@@ -2645,6 +2657,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    }
 
    public void setReanimatedForGrappleOnly(boolean val) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       this.reanimatedForGrappleOnly = val;
    }
 
@@ -2672,6 +2685,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    }
 
    public void addAggro(IsoMovingObject other, float damage) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       try {
          if (this.aggroList[0] == null) {
             this.aggroList[0] = new IsoZombie.Aggro(other, damage);
@@ -3678,6 +3692,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    }
 
    public void spotted(IsoMovingObject other, boolean bForced) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       if (SandboxOptions.instance.lore.spottedLogic.getValue()) {
          this.spottedNew(other, bForced);
       } else {
@@ -4997,6 +5012,27 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       } // pzopt
    } // pzopt
 
+   /** pzopt: calmZombies (pzopt.Calm), any thread, reads only: something about this zombie needs the full simulation. */
+   public boolean pzoptCalmBusy() { // pzopt
+      return this.bonusSpotTime > 0.0F || this.soundReactDelay > 0.0F || this.vocalEvent != 0L || this.eatBodyTarget != null || this.bodyToEat != null // pzopt
+         || this.vehicle4testCollision != null || this.getThumpTarget() != null || this.isDead() || this.isOnFire() || this.ghost || this.isFakeDead() || this.isRagdoll() // pzopt
+         || this.isFalling() || this.isKnockedDown() || this.isBeingGrappled() || this.isReanimatedForGrappleOnly() || this.getReanimatedPlayer() != null // pzopt
+         || this.isSeatedInVehicle() || this.getHitReaction() != null && !this.getHitReaction().isEmpty() || this.isBumped() || this.isStaggerBack() // pzopt
+         || this.getMinimumSimulationLevel() != zombie.UpdateSchedulerSimulationLevel.SIXTEENTH; // pzopt
+   } // pzopt
+
+   /** pzopt: calmZombies, game thread: a full zombie again; its timers get the time (GameTime.getMultiplier units) no update of it covers. */
+   public void pzoptCalmOut(float passed, boolean groupTick) { // pzopt
+      float thirty = passed / 1.6F; // pzopt: getThirtyFPSMultiplier
+      this.setStateEventDelayTimer(this.getStateEventDelayTimer() - thirty); // pzopt: the wait before the next walk
+      this.timeSinceSeenFlesh += passed; // pzopt
+      this.timeSinceRespondToSound += thirty; // pzopt
+      this.soundAttractTimeout = Math.max(0.0F, this.soundAttractTimeout - thirty); // pzopt
+      this.allowRepathDelay = Math.max(0.0F, this.allowRepathDelay - passed); // pzopt
+      this.checkForCorpseTimer -= thirty; // pzopt
+      this.pzoptCalmBeat = groupTick; // pzopt: ZombieGroupManager.update takes the tick it missed
+   } // pzopt
+
    public void updateVocalProperties() {
       if (!GameServer.server) {
          boolean bListenerInRange = SoundManager.instance.isListenerInRange(this.getX(), this.getY(), 70.0F);
@@ -5442,6 +5478,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    }
 
    public void setFakeDead(boolean bFakeDead) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       if (this.getSquare() != null && this.getSquare().HasStairs()) {
          this.fakeDead = false;
       } else {
@@ -5640,6 +5677,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    }
 
    public void hitConsequences(HandWeapon weapon, IsoGameCharacter wielder, boolean bIgnoreDamage, float damage, boolean bRemote) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       if (!this.isOnlyJawStab() || this.isCloseKilled()) {
          super.hitConsequences(weapon, wielder, bIgnoreDamage || GameClient.client && this.isRemoteZombie(), damage, bRemote);
          pzopt.LiquidBleeding.struck(this, bIgnoreDamage ? 0.0F : damage); // pzopt: liquidBleeding, a zombie whose health another machine keeps
@@ -6696,6 +6734,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
 
    public void setTarget(IsoMovingObject t) {
       if (this.target != t) {
+         pzopt.Calm.touch(this); // pzopt: calmZombies
          this.target = t;
          NetworkZombieAI networkAi = this.getNetworkCharacterAI();
          networkAi.extraUpdate();
@@ -6825,6 +6864,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
    }
 
    public void setStaggerBack(boolean bStaggerBack) {
+      pzopt.Calm.touch(this); // pzopt: calmZombies
       this.staggerBack = bStaggerBack;
    }
 

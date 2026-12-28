@@ -146,7 +146,8 @@ public final class SimInterp {
       changed(t, o.getX(), o.getY(), o.getZ(), lastStepNs);
    }
 
-   private static final IdentityHashMap<IsoMovingObject, Track> TRACKS = new IdentityHashMap<>();
+   private static IdentityHashMap<IsoMovingObject, Track> TRACKS = new IdentityHashMap<>();
+   private static int tracksPeak; // the most tracks this map has held: its table never shrinks and every frame walks it
    private static final ArrayList<Saved> SHOWN = new ArrayList<>();
    private static final ArrayList<Saved> POOL = new ArrayList<>();
    private static long stamp;
@@ -201,55 +202,26 @@ public final class SimInterp {
       stamp++;
       prevStepNs = lastStepNs;
       lastStepNs = stepNs;
-      for (IsoMovingObject o : IsoWorld.instance.currentCell.getObjectList()) {
-         if (!(o instanceof IsoGameCharacter) && !(o instanceof BaseVehicle)) {
-            continue;
+      if (Calm.view) { // calmZombies: nobody sees a calm zombie, no track; once it wakes it is an object new in the last step
+         Calm.sync();
+         IsoMovingObject[] act = Calm.act;
+         for (int i = 0, k = Calm.actN; i < k; i++) {
+            record(act[i], stepNs, grid);
          }
-         Track t = TRACKS.get(o);
-         if (o instanceof IsoGameCharacter) {
-            float x = o.getX(), y = o.getY(), z = o.getZ();
-            if (t == null) {
-               t = new Track();
-               TRACKS.put(o, t);
-               t.px = t.cx = x;
-               t.py = t.cy = y;
-               t.pz = t.cz = z;
-               t.pNs = 0L;
-               t.cNs = stepNs;
-               t.changeStamp = stamp;
-               t.off = late;
-            } else if (x != t.cx || y != t.cy || z != t.cz) {
-               t.off = o instanceof IsoZombie && grid ? follow(t.off, (long)late) : late; // the player moves with the camera
-               changed(t, x, y, z, stepNs);
-            }
-            t.stamp = stamp;
-            continue;
+      } else {
+         for (IsoMovingObject o : IsoWorld.instance.currentCell.getObjectList()) {
+            record(o, stepNs, grid);
          }
-         if (t == null) {
-            t = new Track();
-            TRACKS.put(o, t);
-            t.prevStamp = -1L;
-         } else {
-            t.px = t.cx;
-            t.py = t.cy;
-            t.pz = t.cz;
-            t.prot.set(t.crot);
-            t.porg.set(t.corg);
-            t.prevStamp = t.stamp;
-         }
-         t.cx = o.getX();
-         t.cy = o.getY();
-         t.cz = o.getZ();
-         if (o instanceof BaseVehicle v) {
-            t.corg.set(v.jniTransform.origin);
-            v.jniTransform.getRotation(t.crot);
-         }
-         t.stamp = stamp;
       }
+      tracksPeak = Math.max(tracksPeak, TRACKS.size());
       for (Iterator<Map.Entry<IsoMovingObject, Track>> it = TRACKS.entrySet().iterator(); it.hasNext();) {
          if (it.next().getValue().stamp != stamp) {
             it.remove(); // gone from the cell
          }
+      }
+      if (Calm.view && tracksPeak > 256 && TRACKS.size() < tracksPeak / 4) {
+         TRACKS = new IdentityHashMap<>(TRACKS);
+         tracksPeak = TRACKS.size();
       }
       PlayerCamera cam = IsoCamera.cameras[0];
       if (cam != null) {
@@ -258,8 +230,86 @@ public final class SimInterp {
          camPrevStamp = camStamp;
          camCX = cam.offX;
          camCY = cam.offY;
+         panPX = panCX;
+         panPY = panCY;
+         panCX = cam.rightClickX;
+         panCY = cam.rightClickY;
+         follows = false;
+         IsoPlayer p = IsoPlayer.players[0];
+         if (p != null && SimCap.extra()) { // is the step's camera the one PlayerCamera.center gives?
+            float z = IsoCamera.frameState.calculateCameraZ(p);
+            float ex = IsoUtils.XToScreen(p.getX(), p.getY(), z, 0) - IsoCamera.getOffscreenWidth(0) / 2.0F + IsoCamera.playerOffsetX;
+            float ey = IsoUtils.YToScreen(p.getX(), p.getY(), z, 0) - IsoCamera.getOffscreenHeight(0) / 2.0F - p.getOffsetY() * 1.5F + IsoCamera.playerOffsetY;
+            follows = p.getVehicle() != null || Math.abs(ex - cam.offX) < 16F && Math.abs(ey - cam.offY) < 16F;
+         }
          camStamp = stamp;
       }
+   }
+
+   private static float panPX, panPY, panCX, panCY;
+   private static boolean follows;
+
+   /** extraFrames: the last step left the camera on the player (a rig, a mod or a cut scene may hold it elsewhere). */
+   static boolean cameraFollows() {
+      return follows && camStamp == stamp && recorded;
+   }
+
+   /** extraFrames: the camera's pan (aiming, looking ahead while driving) between the last two steps, like the player. */
+   static void pan(PlayerCamera cam) {
+      if (lastAlpha >= 0f && camPrevStamp == stamp - 1L && cam.rightClickX == panCX && cam.rightClickY == panCY) {
+         float dx = panCX - panPX, dy = panCY - panPY;
+         if (dx * dx + dy * dy <= CAM_JUMP * CAM_JUMP) {
+            cam.rightClickX = panPX + dx * lastAlpha;
+            cam.rightClickY = panPY + dy * lastAlpha;
+         }
+      }
+   }
+
+   /** One object's state at the end of the step. */
+   private static void record(IsoMovingObject o, long stepNs, boolean grid) {
+      if (!(o instanceof IsoGameCharacter) && !(o instanceof BaseVehicle)) {
+         return;
+      }
+      Track t = TRACKS.get(o);
+      if (o instanceof IsoGameCharacter) {
+         float x = o.getX(), y = o.getY(), z = o.getZ();
+         if (t == null) {
+            t = new Track();
+            TRACKS.put(o, t);
+            t.px = t.cx = x;
+            t.py = t.cy = y;
+            t.pz = t.cz = z;
+            t.pNs = 0L;
+            t.cNs = stepNs;
+            t.changeStamp = stamp;
+            t.off = late;
+         } else if (x != t.cx || y != t.cy || z != t.cz) {
+            t.off = o instanceof IsoZombie && grid ? follow(t.off, (long)late) : late; // the player moves with the camera
+            changed(t, x, y, z, stepNs);
+         }
+         t.stamp = stamp;
+         return;
+      }
+      if (t == null) {
+         t = new Track();
+         TRACKS.put(o, t);
+         t.prevStamp = -1L;
+      } else {
+         t.px = t.cx;
+         t.py = t.cy;
+         t.pz = t.cz;
+         t.prot.set(t.crot);
+         t.porg.set(t.corg);
+         t.prevStamp = t.stamp;
+      }
+      t.cx = o.getX();
+      t.cy = o.getY();
+      t.cz = o.getZ();
+      if (o instanceof BaseVehicle v) {
+         t.corg.set(v.jniTransform.origin);
+         v.jniTransform.getRotation(t.crot);
+      }
+      t.stamp = stamp;
    }
 
    /** A character the simulation moved at {@code ns}: its last two positions and their times. */
@@ -300,6 +350,7 @@ public final class SimInterp {
       }
       float a = alpha(frameStartNs - (long)late, prevStepNs, lastStepNs, SimCap.intervalNs());
       lastAlpha = a;
+      boolean carried = SimCap.extra() && VehicleSmooth.enabled() && VehicleSmooth.MODE != VehicleSmooth.OFF;
       try {
          for (Map.Entry<IsoMovingObject, Track> e : TRACKS.entrySet()) {
             Track t = e.getValue();
@@ -325,6 +376,9 @@ public final class SimInterp {
                continue;
             }
             if (o instanceof BaseVehicle v) {
+               if (carried) {
+                  continue; // extraFrames: VehicleSmooth draws the cars at the frame's own time
+               }
                if (!vehicleHandle() || (t.corg.equals(t.porg) && t.crot.equals(t.prot))) {
                   continue; // a parked car stays as it is
                }
@@ -370,7 +424,7 @@ public final class SimInterp {
             }
          }
          PlayerCamera cam = IsoCamera.cameras[0];
-         if (cam != null && camStamp == stamp && camPrevStamp == stamp - 1L && IsoPlayer.numPlayers <= 1 && cam.offX == camCX && cam.offY == camCY) {
+         if (cam != null && !carried && camStamp == stamp && camPrevStamp == stamp - 1L && IsoPlayer.numPlayers <= 1 && cam.offX == camCX && cam.offY == camCY) {
             float dx = camCX - camPX, dy = camCY - camPY;
             if (dx * dx + dy * dy <= CAM_JUMP * CAM_JUMP) {
                camSavedX = cam.offX;

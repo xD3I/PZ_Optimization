@@ -123,6 +123,8 @@ public final class Hdr {
       float glintRough = 0.8F; // sub-pixel wave slopes of the sun glitter, x the Cox-Munk width of the wind (more = more, fainter-lobed facets)
       float glintLobe = 1200F; // how exactly a glitter facet must mirror the sun (specular exponent: the sun disk + the facet's curvature)
       float glintTwinkle = 3F; // glitter facet lifetimes a second (wave phases)
+      float flashPin; // dev, for a [sweep]: a lightning strike of this strength held (0 = the game's)
+      float before; // dev, for a [sweep]: 1 = the passes as released on 2026-12-27 (e2d49d06): the game's screen program, clouds blended into the world, maps and bloom by day too; 2 = the ground not kept as well; 3 = only the ground not kept
       float glintSheen = 0.1F; // the dense glitter seen as a whole (the facet lobe's average on the resolved wave normal)
 
       Tune copy() {
@@ -162,6 +164,8 @@ public final class Hdr {
          t.glintLobe = glintLobe;
          t.glintTwinkle = glintTwinkle;
          t.glintSheen = glintSheen;
+         t.before = before;
+         t.flashPin = flashPin;
          t.sunMax = sunMax;
          t.carGlass = carGlass;
          t.carPaint = carPaint;
@@ -206,6 +210,8 @@ public final class Hdr {
             case "glintLobe" -> glintLobe = v;
             case "glintTwinkle" -> glintTwinkle = v;
             case "glintSheen" -> glintSheen = v;
+            case "before" -> before = v;
+            case "flashPin" -> flashPin = v;
             case "sunMax" -> sunMax = v;
             case "carGlass" -> carGlass = v;
             case "carPaint" -> carPaint = v;
@@ -482,6 +488,7 @@ public final class Hdr {
       if (!REQUESTED || code == null || fileName == null || CoreGl.legacyMac()) {
          return code; // macOS on the legacy 2.1 context (GLSL 1.20): alpha-gain path, the composite stays stock
       }
+      forgetPrograms();
       String f = fileName.replace('\\', '/');
       // the glint patches go in whatever hdrGlintPct says at launch: the slider applies live (0 = the glint-only pass skips)
       if (f.endsWith("/water.frag") || f.endsWith("/water_hq.frag")) {
@@ -760,12 +767,20 @@ public final class Hdr {
          "uniform sampler2D pzHdrWorldTex; // the world texture (render size): what the surface became after later draws",
          "uniform vec4 pzHdrWR; // the world rect in the world texture's UV",
          "uniform vec4 pzHdrGl; // x glint valid, y glint strength",
+         "uniform vec4 pzHdrCl; // x the clouds are laid over the world by this pass (FinishPass): the world texture lacks them",
+         "uniform vec4 pzHdrClU; // window px -> cloud tile: scale, offset",
+         "uniform sampler2D pzHdrClouds;",
          "vec3 pzHdrGlintAt(vec2 windowPx) {",
          "  if (pzHdrGl.x < 0.5) return vec3(0.0);",
          "  vec2 wuv = pzHdrWR.xy + (windowPx - pzHdrE.xy) / pzHdrE.zw * pzHdrWR.zw;",
          "  vec4 e = texture2D(pzHdrGlintTex, wuv);",
          "  if (e.r + e.g + e.b < 0.004) return vec3(0.0);",
-         "  float now = dot(texture2D(pzHdrWorldTex, wuv).rgb, vec3(0.2126, 0.7152, 0.0722));",
+         "  vec3 nowc = texture2D(pzHdrWorldTex, wuv).rgb;",
+         "  if (pzHdrCl.x > 0.5) {",
+         "    vec4 k = texture(pzHdrClouds, windowPx * pzHdrClU.xy + pzHdrClU.zw);",
+         "    nowc = nowc * (1.0 - k.a) + k.rgb;",
+         "  }",
+         "  float now = dot(nowc, vec3(0.2126, 0.7152, 0.0722));",
          "  // a = the pixel's luminance when the glint-only pass drew (after the water / puddles blended in); anything drawn over it",
          "  // since (the visibility shade, trees, rain, a zombie) changed the colour: no glint there",
          "  float vis = e.a < 0.002 ? 1.0 : 1.0 - smoothstep(0.03, 0.10, abs(now - e.a));",
@@ -776,6 +791,7 @@ public final class Hdr {
          "  if (pzHdrA.x < 0.5) return c;",
          "  float g = pzHdrD.x;",
          "  vec3 lin = pow(clamp(c, 0.0, 1.0), vec3(g));",
+         "  // debug views {",
          "  if (pzHdrF.w > 4.5) {",
          "    vec2 wuv = pzHdrWR.xy + (gl_FragCoord.xy - pzHdrE.xy) / pzHdrE.zw * pzHdrWR.zw;",
          "    vec4 e = texture2D(pzHdrGlintTex, wuv);",
@@ -796,6 +812,7 @@ public final class Hdr {
          "    if (pzHdrF.w > 1.5) { vec2 sq = floor(luv * 256.0); float k = mod(sq.x + sq.y, 2.0); return mix(c, vec3(k, 1.0 - k, 0.0), 0.35); }",
          "    return mix(c, vec3(1.0, 0.0, 0.0), pzHdrLightExcess(gl_FragCoord.xy) * 0.8);",
          "  }",
+         "  // } debug views",
          "  lin *= pzHdrGain(lin, pzHdrNight(gl_FragCoord.xy)) * pzHdrLightGain(gl_FragCoord.xy);",
          "  if (pzHdrS.y > 0.5 && pzHdrS.x > 0.0) {",
          "    vec3 sp = vec3(gl_FragCoord.xy, 1.0);",
@@ -827,57 +844,138 @@ public final class Hdr {
          "}",
          "");
 
+   /** {@link #WORLD_GLSL}'s functions without its main and the debug views, for FinishPass's screen program ({@link #lean}). */
+   static String expansion() {
+      String s = WORLD_GLSL.substring(0, WORLD_GLSL.lastIndexOf("void main() {"));
+      int a = s.indexOf("  // debug views {"), b = s.indexOf("  // } debug views");
+      return (s.substring(0, a) + s.substring(b)).replace("texture2D(", "texture(");
+   }
+
+   /** Where HDR is presented through an 8-bit back buffer with the gain in its alpha ({@link #alphaGain}); asked for there, the speed settings below step aside as they did before 2026-12-27, HDR screen or not. */
+   private static final boolean GAIN_PLATFORM = HdrMac.MAC || HdrWin.WINDOWS;
+
+   /** Any thread: may FinishPass draw the screen pass with programs of its own? Not where the gain goes into the back buffer's alpha, nor for a debug view. */
+   static boolean lean() {
+      return !REQUESTED || !GAIN_PLATFORM && tune.debugView < 0.5F && !before();
+   }
+
+   private static boolean before() {
+      return tune.before == 1F || tune.before == 2F;
+   }
+
+   /** Game thread: may the ground be kept ({@link KeepPicture})? The expansion only reads the finished world; the alpha-gain platforms were not tried. */
+   static boolean keeps() {
+      return !REQUESTED || !GAIN_PLATFORM && tune.before < 2F;
+   }
+
    private static int worldProgram;
-   private static int uA, uB, uC, uD, uE, uStats, uBloom, uL0, uL1, uF, uLight;
+
+   /** A program's uniforms (render thread): asked once, not by name every frame. Forgotten whenever a program is made, for GL gives a deleted one's number away again. */
+   private static final class Locs {
+      final int a, b, c, d, e, f, g, h, s, l0, l1, light, aux, stats, bloom, gl, wr, glintTex, worldTex, cl, clU, clouds, w;
+
+      Locs(int p) {
+         this.a = GL20.glGetUniformLocation(p, "pzHdrA");
+         this.b = GL20.glGetUniformLocation(p, "pzHdrB");
+         this.c = GL20.glGetUniformLocation(p, "pzHdrC");
+         this.d = GL20.glGetUniformLocation(p, "pzHdrD");
+         this.e = GL20.glGetUniformLocation(p, "pzHdrE");
+         this.f = GL20.glGetUniformLocation(p, "pzHdrF");
+         this.g = GL20.glGetUniformLocation(p, "pzHdrG");
+         this.h = GL20.glGetUniformLocation(p, "pzHdrH");
+         this.s = GL20.glGetUniformLocation(p, "pzHdrS");
+         this.l0 = GL20.glGetUniformLocation(p, "pzHdrL0");
+         this.l1 = GL20.glGetUniformLocation(p, "pzHdrL1");
+         this.light = GL20.glGetUniformLocation(p, "pzHdrLight");
+         this.aux = GL20.glGetUniformLocation(p, "pzHdrAux");
+         this.stats = GL20.glGetUniformLocation(p, "pzHdrStats");
+         this.bloom = GL20.glGetUniformLocation(p, "pzHdrBloom");
+         this.gl = GL20.glGetUniformLocation(p, "pzHdrGl");
+         this.wr = GL20.glGetUniformLocation(p, "pzHdrWR");
+         this.glintTex = GL20.glGetUniformLocation(p, "pzHdrGlintTex");
+         this.worldTex = GL20.glGetUniformLocation(p, "pzHdrWorldTex");
+         this.cl = GL20.glGetUniformLocation(p, "pzHdrCl");
+         this.clU = GL20.glGetUniformLocation(p, "pzHdrClU");
+         this.clouds = GL20.glGetUniformLocation(p, "pzHdrClouds");
+         this.w = GL20.glGetUniformLocation(p, "pzHdrW");
+      }
+   }
+
+   private static final java.util.HashMap<Integer, Locs> LOCS = new java.util.HashMap<>();
+   private static volatile boolean forget;
+
+   private static Locs locs(int program) {
+      if (forget) {
+         forget = false;
+         LOCS.clear();
+      }
+      Locs l = LOCS.get(program);
+      if (l == null) {
+         LOCS.put(program, l = new Locs(program));
+      }
+      return l;
+   }
+
+   /** Any thread: a program was made or deleted. */
+   static void forgetPrograms() {
+      forget = true;
+   }
+
+   private static Boolean dsa;
+
+   /** Render thread: a texture on a unit without a question to the driver where it has GL 4.5; the active unit stays. */
+   static void bindUnit(int unit, int texture) {
+      if (dsa == null) {
+         dsa = !CoreGl.active && org.lwjgl.opengl.GL.getCapabilities().OpenGL45;
+      }
+      if (dsa) {
+         org.lwjgl.opengl.GL45.glBindTextureUnit(unit, texture);
+      } else {
+         int prevActive = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+         GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+         GL13.glActiveTexture(prevActive);
+      }
+      Texture.lastTextureID = -1;
+   }
+
    static final int STATS_UNIT = 7, BLOOM_UNIT = 6, LIGHT_UNIT = 5;
    /** The world rect (UV of the world texture) the stats / bloom passes read this frame; the composite maps vUV through it. */
    private static final float[] worldRectUv = {0F, 0F, 1F, 1F};
 
    /** Render thread, WeatherShader.startRenderThread() (the composite program is bound): this frame's expansion uniforms. */
-   public static void worldUniforms() {
-      if (!REQUESTED) {
-         return;
-      }
-      int prog = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
-      if (prog == 0) {
+   public static void worldUniforms(int prog) {
+      if (!REQUESTED || prog == 0) {
          return;
       }
       if (prog != worldProgram) {
          worldProgram = prog;
-         uA = GL20.glGetUniformLocation(prog, "pzHdrA");
-         uB = GL20.glGetUniformLocation(prog, "pzHdrB");
-         uC = GL20.glGetUniformLocation(prog, "pzHdrC");
-         uD = GL20.glGetUniformLocation(prog, "pzHdrD");
-         uE = GL20.glGetUniformLocation(prog, "pzHdrE");
-         uStats = GL20.glGetUniformLocation(prog, "pzHdrStats");
-         uBloom = GL20.glGetUniformLocation(prog, "pzHdrBloom");
-         uL0 = GL20.glGetUniformLocation(prog, "pzHdrL0");
-         uL1 = GL20.glGetUniformLocation(prog, "pzHdrL1");
-         uF = GL20.glGetUniformLocation(prog, "pzHdrF");
-         uLight = GL20.glGetUniformLocation(prog, "pzHdrLight");
-         Log.info("hdr: composite program " + prog + " pzHdrA at " + uA);
+         Log.info("hdr: composite program " + prog + " pzHdrA at " + GL20.glGetUniformLocation(prog, "pzHdrA"));
          Shaders.stockSamplerUnits(prog, "hdr"); // our sampler2Ds listed before DIFFUSE by the driver would move it off unit 0
       }
-      if (uA < 0) {
+      compositeUniforms(prog, FinishPass.gradedClouds());
+   }
+
+   /** Render thread, a screen program with the expansion in it is bound: this frame's values. {@code clouds}: what it lays over the world itself, or null. */
+   static void compositeUniforms(int prog, CloudLayer.Frame clouds) {
+      Locs u = locs(prog);
+      if (u.a < 0) {
          return;
       }
-      setGainUniforms(uA, uB, uC, uD);
-      setLightUniforms(uL0, uL1, uF, uLight);
-      setWindowRect(uE);
+      setGainUniforms(u);
+      setLightUniforms(u);
+      setWindowRect(u.e);
       boolean glint = HdrGlint.bindForComposite();
       // setLightUniforms has already rebound the shared aux map for this floor.
       boolean aux = HdrLight.ready && HdrExposure.matchesFloor(HdrLight.mapZ);
-      GL20.glUniform4f(GL20.glGetUniformLocation(prog, "pzHdrS"), (tune.sunMax - 1F) * HdrGlint.sunStrength, aux ? 1F : 0F, 0F, 0F);
-      GL20.glUniform4f(GL20.glGetUniformLocation(prog, "pzHdrGl"), glint ? 1F : 0F, 1F, 0F, 0F);
-      GL20.glUniform4f(GL20.glGetUniformLocation(prog, "pzHdrWR"), worldRectUv[0], worldRectUv[1], worldRectUv[2], worldRectUv[3]);
-      GL20.glUniform1i(GL20.glGetUniformLocation(prog, "pzHdrGlintTex"), HdrGlint.GLINT_UNIT);
-      GL20.glUniform1i(GL20.glGetUniformLocation(prog, "pzHdrWorldTex"), HdrGlint.WORLD_UNIT);
-      if (uStats >= 0) {
-         GL20.glUniform1i(uStats, STATS_UNIT);
-      }
-      if (uBloom >= 0) {
-         GL20.glUniform1i(uBloom, BLOOM_UNIT);
-      }
+      GL20.glUniform4f(u.s, (tune.sunMax - 1F) * HdrGlint.sunStrength, aux ? 1F : 0F, 0F, 0F);
+      GL20.glUniform4f(u.gl, glint ? 1F : 0F, 1F, 0F, 0F);
+      GL20.glUniform4f(u.wr, worldRectUv[0], worldRectUv[1], worldRectUv[2], worldRectUv[3]);
+      GL20.glUniform1i(u.glintTex, HdrGlint.GLINT_UNIT);
+      GL20.glUniform1i(u.worldTex, HdrGlint.WORLD_UNIT);
+      GL20.glUniform1i(u.stats, STATS_UNIT);
+      GL20.glUniform1i(u.bloom, BLOOM_UNIT);
+      cloudUniforms(u, glint ? clouds : null);
       if (Config.DEV_HDR_FRAME_LOG) {
          frameLog(aux, glint);
       }
@@ -917,15 +1015,11 @@ public final class Hdr {
     * rect and the world rect in world-framebuffer px (pzHdrW) so its gl_FragCoord maps to window px.
     */
    static void surfaceLightUniforms(int prog) {
-      int[] l = new int[5];
-      String[] n = {"pzHdrL0", "pzHdrL1", "pzHdrF", "pzHdrLight", "pzHdrE"};
-      for (int i = 0; i < n.length; i++) {
-         l[i] = GL20.glGetUniformLocation(prog, n[i]);
-      }
-      setLightUniforms(l[0], l[1], l[2], l[3]);
-      setWindowRect(l[4]);
+      Locs u = locs(prog);
+      setLightUniforms(u);
+      setWindowRect(u.e);
       int[] rect = RenderScale.active() ? RenderScale.scaledRect(0) : new int[] {0, 0, Core.width, Core.height};
-      GL20.glUniform4f(GL20.glGetUniformLocation(prog, "pzHdrW"), rect[0], rect[1], rect[2], rect[3]);
+      GL20.glUniform4f(u.w, rect[0], rect[1], rect[2], rect[3]);
    }
 
    /** The player's screen rect in window px, origin bottom-left (gl_FragCoord space of the composite). */
@@ -940,32 +1034,49 @@ public final class Hdr {
       return 1F - Math.max(0F, Math.min(1F, (HdrGlint.daylight - 0.15F) / 0.35F));
    }
 
-   private static void setLightUniforms(int l0, int l1, int f, int sampler) {
-      int prog = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
-      float nightCap = nightCap();
-      int auxSampler = GL20.glGetUniformLocation(prog, "pzHdrAux");
-      boolean aux = auxSampler >= 0 && HdrLight.bindAux();
-      GL20.glUniform1i(auxSampler, HdrLight.AUX_UNIT);
-      GL20.glUniform4f(GL20.glGetUniformLocation(prog, "pzHdrH"), tune.lightTint, nightCap,
-            aux ? HdrLight.mapWidthUV : 0F, aux ? HdrLight.mapHeightUV : 0F);
-      float levelPx = 96F * Core.tileScale / Math.max(0.1F, Core.getInstance().getZoom(0)); // one floor level on screen
-      GL20.glUniform4f(GL20.glGetUniformLocation(prog, "pzHdrG"), tune.lightMax, tune.itmDay, 1F + (tune.flashMax - 1F) * flash, levelPx * tune.lightReach);
-      float[] m = HdrLight.mapping;
-      GL20.glUniform3f(l0, m[0], m[1], m[2]);
-      GL20.glUniform3f(l1, m[3], m[4], m[5]);
-      GL20.glUniform4f(f, tune.light, tune.lightCurve, tune.light > 0F && HdrLight.bind() ? 1F : 0F, tune.debugView);
-      GL20.glUniform1i(sampler, LIGHT_UNIT);
+   /** Render thread: does the light map hold a lamp-lit square? None: the light gain is 1 everywhere, whatever the map's place. */
+   private static boolean lampLit() {
+      return tune.light > 0F && (HdrLight.mapExcess > 0 || before());
    }
 
-   private static void setGainUniforms(int a, int b, int c, int d) {
+   /** Render thread, the program is bound. By day (the night key capped at 0, no lamp over daylight) the shaders are told not to read the maps: their gains are exactly 1. */
+   private static void setLightUniforms(Locs u) {
+      float nightCap = nightCap();
+      boolean aux = u.aux >= 0 && HdrLight.bindAux();
+      boolean night = aux && (nightCap > 0F || before());
+      GL20.glUniform1i(u.aux, HdrLight.AUX_UNIT);
+      GL20.glUniform4f(u.h, tune.lightTint, nightCap, night ? HdrLight.mapWidthUV : 0F, night ? HdrLight.mapHeightUV : 0F);
+      float levelPx = 96F * Core.tileScale / Math.max(0.1F, Core.getInstance().getZoom(0)); // one floor level on screen
+      GL20.glUniform4f(u.g, tune.lightMax, tune.itmDay, 1F + (tune.flashMax - 1F) * flash, levelPx * tune.lightReach);
+      float[] m = HdrLight.mapping;
+      GL20.glUniform3f(u.l0, m[0], m[1], m[2]);
+      GL20.glUniform3f(u.l1, m[3], m[4], m[5]);
+      GL20.glUniform4f(u.f, tune.light, tune.lightCurve, (lampLit() || tune.debugView > 0F) && tune.light > 0F && HdrLight.bind() ? 1F : 0F, tune.debugView);
+      GL20.glUniform1i(u.light, LIGHT_UNIT);
+   }
+
+   /** The clouds the screen pass takes, for what reads the world texture: window px -> the tile, the tile on its unit. */
+   private static void cloudUniforms(Locs u, CloudLayer.Frame f) {
+      boolean on = f != null && f.ready() && u.cl >= 0;
+      GL20.glUniform1i(u.clouds, FinishPass.CLOUD_UNIT_HDR);
+      if (on) {
+         float[] v = f.uv; // clip space -> the tile
+         float w = Core.width, h = Core.height;
+         GL20.glUniform4f(u.clU, v[0] * 2F / w, v[1] * 2F / h, v[2] - v[0], v[3] - v[1]);
+         bindUnit(FinishPass.CLOUD_UNIT_HDR, CloudLayer.tileTexture());
+      }
+      GL20.glUniform4f(u.cl, on ? 1F : 0F, 0F, 0F, 0F);
+   }
+
+   private static void setGainUniforms(Locs u) {
       Tune t = tune;
       float ui = uiNits(t);
       float paper = ui * t.paperPct / 100F;
       float peak = peakNits(t);
-      GL20.glUniform4f(a, active && !alphaGain ? 1F : 0F, paper / ui, Math.max(1F, peak / paper), t.itm);
-      GL20.glUniform4f(b, t.thresholdDay, t.thresholdNight, t.curve, t.chroma);
-      GL20.glUniform4f(c, t.saturation, t.blackLift / Math.max(paper, 1F), t.nightLo, t.nightHi);
-      GL20.glUniform4f(d, t.gamma, statsTex != 0 ? 1F : 0F, t.bloom, bloomReady && t.bloom > 0F ? 1F : 0F);
+      GL20.glUniform4f(u.a, active && !alphaGain ? 1F : 0F, paper / ui, Math.max(1F, peak / paper), t.itm);
+      GL20.glUniform4f(u.b, t.thresholdDay, t.thresholdNight, t.curve, t.chroma);
+      GL20.glUniform4f(u.c, t.saturation, t.blackLift / Math.max(paper, 1F), t.nightLo, t.nightHi);
+      GL20.glUniform4f(u.d, t.gamma, statsTex != 0 ? 1F : 0F, t.bloom, bloomReady && t.bloom > 0F ? 1F : 0F);
    }
 
    // macOS EDR has no nits: 1.0 is the screen's SDR white at its current brightness, so hdrUiNits / hdrPeakNits do not apply
@@ -985,7 +1096,7 @@ public final class Hdr {
    private static final int[] bloomTex = new int[BLOOM_LEVELS], bloomFbo = new int[BLOOM_LEVELS], bloomW = new int[BLOOM_LEVELS], bloomH = new int[BLOOM_LEVELS];
    private static int brightProgram, downProgram, upProgram;
    private static boolean brightHue, gainHue; // the programs carry brightHue's step (pzopt.HueKeep); a change makes them anew
-   private static int[] brightU; // src, rect, stats, A, B, C, D
+   private static int[] brightU; // src, rect
    private static boolean bloomReady;
 
    /** Game thread, MultiTextureFBO2.render() before the composite quads: queue the world passes. */
@@ -993,7 +1104,7 @@ public final class Hdr {
    private static volatile float flash;
 
    public static void queueWorldStats() {
-      flash = active ? HdrFlash.now() : 0F;
+      flash = !active ? 0F : tune.flashPin > 0F ? tune.flashPin : HdrFlash.now();
       if (active) {
          HdrGlint.updateDaylight();
       }
@@ -1018,26 +1129,44 @@ public final class Hdr {
          traceZoom = Core.getInstance().getZoom(0);
       }
       if (active) {
-         SpriteRenderer.instance.drawGeneric(STATS);
+         World w = WORLDS[nextWorld++ & (WORLDS.length - 1)];
+         w.clouds = CloudLayer.foldable();
+         SpriteRenderer.instance.drawGeneric(w);
       }
    }
 
-   private static final TextureDraw.GenericDrawer STATS = new TextureDraw.GenericDrawer() {
+   private static final World[] WORLDS = new World[8]; // more than the frames in flight
+   private static int nextWorld;
+
+   static {
+      for (int i = 0; i < WORLDS.length; i++) {
+         WORLDS[i] = new World();
+      }
+   }
+
+   private static final class World extends TextureDraw.GenericDrawer {
+      CloudLayer.Frame clouds;
+
       @Override
       public void render() {
          try {
-            worldPasses();
+            worldPasses(this.clouds);
          } catch (Throwable t) {
             Log.warn("hdr: world passes failed: " + t);
             statsTex = 0;
             bloomReady = false;
          }
       }
-   };
+   }
+
+   /** Render thread: can the bright pass find anything? By day, without lightning, every gain it looks at is exactly 1 and the bloom black. */
+   private static boolean blooms() {
+      return before() || nightCap() > 0F || flash > 0F || lampLit() || tune.itmDay != 0F || tune.debugView > 0F;
+   }
 
    private static final int[] SAVED_VIEWPORT = new int[4];
 
-   private static void worldPasses() {
+   private static void worldPasses(CloudLayer.Frame clouds) {
       worldPassRuns++;
       if (CoreGl.legacyMac()) {
          return; // the stats / bloom passes need GL 3+ (texture storage, VAOs, GLSL 330); not on the macOS legacy 2.1 context
@@ -1067,6 +1196,11 @@ public final class Hdr {
       worldRectUv[1] = rect[1] / th;
       worldRectUv[2] = rect[2] / tw;
       worldRectUv[3] = rect[3] / th;
+      boolean bloom = tune.bloom > 0F && blooms();
+      if (!bloom && Config.DEV_HDR_TRACE_MS <= 0) {
+         bloomReady = false;
+         return;
+      }
       GL11.glGetIntegerv(GL11.GL_VIEWPORT, SAVED_VIEWPORT);
       int prevFbo = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
       int prevProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
@@ -1099,9 +1233,9 @@ public final class Hdr {
       }
 
       // 2. bloom from what the expansion adds above SDR
-      if (tune.bloom > 0F) {
+      if (bloom) {
          GpuSections.markNow("hdr.bloom", false);
-         bloomReady = bloom(tex.getID(), rect[2], rect[3]);
+         bloomReady = bloom(tex.getID(), rect[2], rect[3], clouds);
          GpuSections.markNow("hdr.bloom", true);
       } else {
          bloomReady = false;
@@ -1169,9 +1303,10 @@ public final class Hdr {
    }
 
    /** Bright pass into level 0 (half the world rect), 13-tap downsample to 1/64, tent upsample added back up. */
-   private static boolean bloom(int worldTex, int rw, int rh) {
+   private static boolean bloom(int worldTex, int rw, int rh, CloudLayer.Frame clouds) {
       if (brightProgram != 0 && brightHue != HueKeep.wanted()) {
          GL20.glDeleteProgram(brightProgram);
+         forgetPrograms();
          brightProgram = 0;
       }
       if (brightProgram == 0) {
@@ -1185,7 +1320,7 @@ public final class Hdr {
             tune.bloom = 0F;
             return false;
          }
-         String[] names = {"src", "rect", "pzHdrStats", "pzHdrA", "pzHdrB", "pzHdrC", "pzHdrD", "pzHdrL0", "pzHdrL1", "pzHdrF", "pzHdrLight", "pzHdrE"};
+         String[] names = {"src", "rect"};
          brightU = new int[names.length];
          for (int i = 0; i < names.length; i++) {
             brightU[i] = GL20.glGetUniformLocation(brightProgram, names[i]);
@@ -1217,10 +1352,11 @@ public final class Hdr {
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, worldTex);
       GL20.glUniform1i(brightU[0], 0);
       GL20.glUniform4f(brightU[1], worldRectUv[0], worldRectUv[1], worldRectUv[2], worldRectUv[3]);
-      GL20.glUniform1i(brightU[2], STATS_UNIT);
-      setGainUniforms(brightU[3], brightU[4], brightU[5], brightU[6]);
-      setLightUniforms(brightU[7], brightU[8], brightU[9], brightU[10]);
-      setWindowRect(brightU[11]);
+      Locs u = locs(brightProgram);
+      setGainUniforms(u);
+      setLightUniforms(u);
+      setWindowRect(u.e);
+      cloudUniforms(u, clouds);
       GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
       // down
       GL20.glUseProgram(downProgram);
@@ -1284,10 +1420,18 @@ public final class Hdr {
          "uniform vec4 rect;",
          "uniform vec4 pzHdrE; // the screen rect in window px: the bright pass's uv -> gl_FragCoord of the composite",
          GAIN_GLSL,
+         "uniform vec4 pzHdrCl; // the clouds the screen pass lays over the world (WORLD_GLSL)",
+         "uniform vec4 pzHdrClU;",
+         "uniform sampler2D pzHdrClouds;",
          "in vec2 uv;",
          "out vec4 o;",
          "void main() {",
-         "  vec3 c = clamp(texture(src, rect.xy + uv * rect.zw).rgb, 0.0, 1.0);",
+         "  vec3 c = texture(src, rect.xy + uv * rect.zw).rgb;",
+         "  if (pzHdrCl.x > 0.5) {",
+         "    vec4 k = texture(pzHdrClouds, (pzHdrE.xy + uv * pzHdrE.zw) * pzHdrClU.xy + pzHdrClU.zw);",
+         "    c = c * (1.0 - k.a) + k.rgb;",
+         "  }",
+         "  c = clamp(c, 0.0, 1.0);",
          "  float i = dot(c, vec3(0.3, 0.59, 0.11));",
          "  c = (mix(c, vec3(i), 0.1) - 0.4) * 1.2 + 0.4;",
          "  vec3 lin = pow(clamp(c, 0.0, 1.0), vec3(pzHdrD.x));",
@@ -1328,7 +1472,7 @@ public final class Hdr {
    // ---- alpha-gain mode: the world gain into the back buffer's alpha, after the composite ----
 
    private static int gainProgram;
-   private static int[] gainU; // src, rect, pzHdrStats, A, B, C, D, L0, L1, F, Light, log2Max
+   private static int[] gainU; // src, rect, log2Max
 
    /** Game thread, MultiTextureFBO2.render() after the composite quads (before the UI). */
    public static void queueGainAlpha() {
@@ -1356,6 +1500,7 @@ public final class Hdr {
       }
       if (gainProgram != 0 && gainHue != HueKeep.wanted()) {
          GL20.glDeleteProgram(gainProgram);
+         forgetPrograms();
          gainProgram = 0;
       }
       if (gainProgram == 0) {
@@ -1364,7 +1509,7 @@ public final class Hdr {
          if (gainProgram == 0) {
             throw new IllegalStateException("gain shader failed");
          }
-         String[] names = {"src", "rect", "pzHdrStats", "pzHdrA", "pzHdrB", "pzHdrC", "pzHdrD", "pzHdrL0", "pzHdrL1", "pzHdrF", "pzHdrLight", "log2Max"};
+         String[] names = {"src", "rect", "log2Max"};
          gainU = new int[names.length];
          for (int i = 0; i < names.length; i++) {
             gainU[i] = GL20.glGetUniformLocation(gainProgram, names[i]);
@@ -1392,10 +1537,10 @@ public final class Hdr {
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, tex.getID());
       GL20.glUniform1i(gainU[0], 0);
       GL20.glUniform4f(gainU[1], worldRectUv[0], worldRectUv[1], worldRectUv[2], worldRectUv[3]);
-      GL20.glUniform1i(gainU[2], STATS_UNIT);
-      setGainUniforms(gainU[3], gainU[4], gainU[5], gainU[6]);
-      setLightUniforms(gainU[7], gainU[8], gainU[9], gainU[10]);
-      GL20.glUniform1f(gainU[11], (float)(Math.log(GAIN_MAX) / Math.log(2)));
+      Locs u = locs(gainProgram);
+      setGainUniforms(u);
+      setLightUniforms(u);
+      GL20.glUniform1f(gainU[2], (float)(Math.log(GAIN_MAX) / Math.log(2)));
       GL11.glBegin(GL11.GL_QUADS); // a legacy quad: the macOS context is OpenGL 2.1 (GLSL 1.20, no gl_VertexID)
       GL11.glTexCoord2f(0F, 0F);
       GL11.glVertex2f(-1F, -1F);
@@ -1529,7 +1674,7 @@ public final class Hdr {
       int err2 = GL11.glGetError();
       GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, prevRead);
       Log.info(String.format("hdr diag %s frame %d: display %dx%d glfw fb %dx%d drawFbo %d err0 0x%x back(center)=%s err1 0x%x copy(center)=%s err2 0x%x stats=%d prog=%d uA=%d",
-            when, frames, w, h, fw[0], fh[0], draw, err0, back, err1, copy, err2, statsTex, worldProgram, uA));
+            when, frames, w, h, fw[0], fh[0], draw, err0, back, err1, copy, err2, statsTex, worldProgram, worldProgram == 0 ? -1 : locs(worldProgram).a));
    }
 
    private static void encode() {
@@ -1784,7 +1929,7 @@ public final class Hdr {
          if (sweepName != null && SWEEP.containsKey(sweepName)) {
             tune = SWEEP.get(sweepName);
          }
-         dumpWait = 3; // let the world composite of the new parameters reach the screen
+         dumpWait = SWEEP.isEmpty() ? 3 : 30; // (a sweep may turn the kept picture on and off:) let the world composite of the new parameters reach the screen
          return;
       }
       if (--dumpWait > 0) {

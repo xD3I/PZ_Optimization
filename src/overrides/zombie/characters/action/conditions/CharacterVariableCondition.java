@@ -485,7 +485,24 @@ public final class CharacterVariableCondition implements IActionCondition {
       // value (the stock parser only applies the sign to decimals with a fraction), so both come straight from the typed
       // getter with the same result. Float and string slots keep the print-and-parse path: the parser's own digit
       // arithmetic is not Float.parseFloat, and a string may parse to a number or a boolean.
+      private int pzoptOp = -1; // pzopt: conditionDirect (x3d anim), the variable's number in pzopt.VarOps, 0 = none, -1 = not looked up
+
       public Object pzoptGetValue(IAnimationVariableSource owner) {
+         if (pzopt.VarOps.ENABLED && this.pzoptOp != 0 && owner instanceof zombie.characters.IsoZombie pzoptZ && pzoptZ.pzoptVarDirect) { // pzopt: conditionDirect
+            int op = this.pzoptOp; // pzopt
+            if (op < 0) { // pzopt
+               String name = this.variableReference.getName(); // pzopt
+               op = this.pzoptOp = this.variableReference.getSubVariableSourceName() == null && name != null ? pzopt.VarOps.op(name) : 0; // pzopt
+            } // pzopt
+            if (op != 0) { // pzopt
+               boolean value = pzopt.VarOps.read(pzoptZ, op); // pzopt
+               if (pzopt.VarOps.CHECK) { // pzopt: devConditionDirectCheck
+                  IAnimationVariableSlot slot = this.pzoptResolve(owner); // pzopt
+                  return pzopt.VarOps.check(slot == null ? null : pzoptReadSlot(slot), value, op); // pzopt
+               } // pzopt
+               return value ? Boolean.TRUE : Boolean.FALSE; // pzopt
+            } // pzopt
+         } // pzopt
          pzopt.EvalMemo.M pzoptMemo = pzopt.EvalMemo.current(); // pzopt: actionEvalChange (mc-entity), the table of the worker-side evaluation this thread runs
          if (pzoptMemo != null) { // pzopt
             return this.pzoptMemoValue(owner, pzoptMemo); // pzopt

@@ -1036,18 +1036,18 @@ public class IsoPlayer extends IsoLivingCharacter implements IAnimalVisual, IHum
    // pzopt: sleepCheckMemo. GameTime.getMultiplier() asks this on the way into every character update (and the zombies
    // ask for the multiplier several times each), so the whole player array was walked tens of thousands of times a
    // frame on the Louisville horde — 0.7 % of the game thread for an answer that cannot change inside one frame.
-   private static int pzoptAsleepFrame;
-   private static boolean pzoptAsleep;
+   private static long pzoptAsleepMemo = Long.MIN_VALUE; // pzopt: frame * 2 + answer in one word: the frame workers ask too, and two fields could pair this frame with the last answer
 
    public static boolean allPlayersAsleep() {
       if (pzopt.Config.SLEEP_CHECK_MEMO && pzopt.Overrides.enabled()) {
-         if (pzoptAsleepFrame == pzopt.FrameTick.frame()) {
-            return pzoptAsleep;
-         }
+         long frame = pzopt.FrameTick.frame(); // pzopt
+         long memo = pzoptAsleepMemo; // pzopt
+         if (memo >> 1 == frame) { // pzopt
+            return (memo & 1L) != 0L; // pzopt
+         } // pzopt
 
          boolean asleep = pzoptAllPlayersAsleep();
-         pzoptAsleepFrame = pzopt.FrameTick.frame();
-         pzoptAsleep = asleep;
+         pzoptAsleepMemo = frame << 1 | (asleep ? 1L : 0L); // pzopt
          return asleep;
       }
 

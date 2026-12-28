@@ -349,6 +349,29 @@ public final class GroundState {
    private static final boolean[] slotListed = new boolean[SLOTS * SLOTS];
    private static int nPending;
 
+   private static final int[] slotVersion = new int[SLOTS * SLOTS]; // counts up with every change of what a bake of the slot's chunk reads of the map
+   private static final long[] slotVersionFrame = new long[SLOTS * SLOTS];
+
+   /** bakeSkipSame: which state of the map chunk (cx, cy)'s bake reads now (a chunk's look reads its neighbours' map a little across the border). */
+   static long version(int cx, int cy) {
+      int s = slot(cx, cy);
+      return !activeNow ? -2L : slotKey[s] != key(cx, cy) ? -1L : slotVersion[s];
+   }
+
+   /** Something of chunk (cx, cy)'s map changes this frame. */
+   private static void touched(int cx, int cy) {
+      int m = slot(cx, cy);
+      if (slotVersionFrame[m] == frame + 1) {
+         return;
+      }
+      slotVersionFrame[m] = frame + 1;
+      for (int dy = -1; dy <= 1; dy++) {
+         for (int dx = -1; dx <= 1; dx++) {
+            slotVersion[slot(cx + dx, cy + dy)]++;
+         }
+      }
+   }
+
    /** Slot s changed: pending for its listeners / re-bake. */
    private static void pend(int s) {
       slotPending[s] = true;
@@ -768,6 +791,7 @@ public final class GroundState {
                clears++;
             }
             slotKey[s] = k;
+            touched(cx, cy);
             slotLive[s] = false;
             slotModified[s] = false;
             slotPending[s] = false;
@@ -1142,6 +1166,7 @@ public final class GroundState {
                   int s = slot(cx, cy);
                   slotLive[s] = true;
                   slotModified[s] = true;
+                  touched(cx, cy);
                   slotSnowed[s] |= mat == GroundTiles.SURF_SNOW;
                   if ((hidden >> mat & 1) == 0) {
                      pend(s);
@@ -1235,6 +1260,7 @@ public final class GroundState {
       int ox = wcx * CS, oy = wcy * CS;
       int dtBits = Float.floatToRawIntBits(dt);
       int s = slot(cx, cy);
+      touched(cx, cy);
       // (a chunk's snow is only known once it is drawn, FBORenderSnow's grid: until then a road under snow reads as bare, and the
       // prints that came with the save were cleared off it. Not drawn yet and snow about: they age as prints in snow. 2026-12-23)
       boolean snowUnknown = frameSnow && !slotBaked[s] && slotSnowed[s];
@@ -2193,6 +2219,7 @@ public final class GroundState {
          f.loadData[f.nLoad] = b;
          f.loadSlot[f.nLoad++] = s;
          slotLive[s] = true;
+         touched(cx, cy);
          slotModified[s] = false;
          slotSnowed[s] = true;
          pend(s);

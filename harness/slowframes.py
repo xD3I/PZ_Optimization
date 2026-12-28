@@ -21,8 +21,10 @@ Sources: pzopt-pacing.out (frames), asprof.jfr (run.sh --asprof event=cpu,interv
 section timers, shown with --detail), pzopt-bakes.out (bakes in the step), gc.log and <run>/jvm.log.
 Several runs: one census table, one column per run.
 """
-import argparse, collections, datetime, re, subprocess, sys
+import argparse, bisect, collections, datetime, operator, re, subprocess, sys
 from pathlib import Path
+
+import runio
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -78,6 +80,20 @@ def matches(c, m, pc, pm):
     return c.startswith(pc) and (pm is None or pm == m)
 
 
+_frames = {}
+
+
+def frame(f):
+    """What the tables say about one 'Class.method': (its phase, (its label,) or None, a container?, its short name when it is
+    the game's, frameStep?). Few distinct frames make up the tens of thousands of distinct stacks."""
+    c, m = split(f)
+    r = _frames[f] = (next((pl for pc, pm, pl in PHASES if pl is not None and matches(c, m, pc, pm)), None),
+                      next(((ll,) for lc, lm, ll in LABELS if matches(c, m, lc, lm)), None),
+                      any(matches(c, m, cc, cm) for cc, cm in CONTAINERS), short(c, m) if is_game(c) else None,
+                      c == "zombie.GameWindow" and m == "frameStep")
+    return r
+
+
 _cls_cache = {}
 
 
@@ -86,41 +102,25 @@ def classify(stack):
     r = _cls_cache.get(stack)
     if r:
         return r
-    fr = [split(f) for f in stack.split(";")]
+    fr = [_frames.get(f) or frame(f) for f in stack.split(";")]
+    hot = next((x[3] for x in reversed(fr) if x[3]), "?")
+    start = next((i + 1 for i, x in enumerate(fr) if x[4]), None)  # the frames under GameWindow.frameStep
     phase = label = child = None
-    in_frame = False
-    for i, (c, m) in enumerate(fr):
-        if not in_frame:
-            if c == "zombie.GameWindow" and m == "frameStep":
-                in_frame = True
-            continue
-        if phase is None:
-            for pc, pm, pl in PHASES:
-                if matches(c, m, pc, pm):
-                    phase = pl
-                    break
-        for lc, lm, ll in LABELS:
-            if matches(c, m, lc, lm):
-                label = ll
-                break
-        for cc, cm in CONTAINERS:
-            if matches(c, m, cc, cm):
-                child = None
-                for c2, m2 in fr[i + 1:]:
-                    if is_game(c2):
-                        child = short(c2, m2)
-                        break
-                label = None
-                break
-    hot = "?"
-    for c, m in reversed(fr):
-        if is_game(c):
-            hot = short(c, m)
-            break
-    if not in_frame:
+    if start is None:
         phase = "outside frame"
-    elif phase is None:
-        phase = "frame other"
+    else:
+        phase = next((x[0] for x in fr[start:] if x[0] is not None), "frame other")
+        # from the leaf: the last label, unless a container comes first; that one counts as the first game frame under it
+        for i in range(len(fr) - 1, start - 1, -1):
+            x = fr[i]
+            if x[2]:
+                child = next((y[3] for y in fr[i + 1:] if y[3]), None)
+                break
+            if x[1]:
+                label = x[1][0]
+                break
+        if label is not None:  # a container further up still gave the child, but the label goes first
+            child = None
     sub = label or child or phase
     r = (phase + "/" + sub, hot)
     _cls_cache[stack] = r
@@ -252,7 +252,13 @@ def load_gtab(run):
     if not p.exists():
         return None, []
     hdr, rows = [], []
-    for l in p.read_text().splitlines():
+    t = runio.table(p, least=7)
+    cols = [t.ints(i) for i in range(t.ncol)] if t is not None and t.rows and not t.ragged else [None]
+    lines = p.read_text().splitlines()
+    if all(c is not None for c in cols):
+        rows = list(zip(*cols))
+        lines = [l for _, l in t.notes()]
+    for l in lines:
         if l.startswith("#"):
             m = re.search(r"ns per section: (.*?)  \(", l)
             if m:
@@ -352,7 +358,6 @@ def analyse(run):
             ext.append((int(d_["epoch_ms"]) * 1_000_000, float(d_["cpu_pct"]) * ncpu / 100 - float(d_["game_cpu_pct"]) / 100))
     except (OSError, KeyError, ValueError, IndexError):
         pass
-    import bisect
     ext_t = [e_[0] for e_ in ext]
     for f in frames:
         j_ = bisect.bisect_left(ext_t, f["e"])
@@ -563,12 +568,16 @@ def analyse(run):
             for t in (c for c in chunks if A <= c <= B):
                 if not rows_ or t - rows_[-1] > 300_000_000:
                     rows_.append(t)
-            near = [f for f in frames if any(0 <= f["s"] - r <= 500_000_000 for r in rows_)]
+            near = []  # the last burst before the frame is the nearest
+            for f in frames:
+                i_ = bisect.bisect_right(rows_, f["s"])
+                if i_ and f["s"] - rows_[i_ - 1] <= 500_000_000:
+                    near.append(f)
+            nearid = set(map(id, near))
             print(f"   chunk arrivals: {len(chunks)} chunks in {len(rows_)} bursts; frames within 0.5 s after a burst: {len(near)} "
                   f"({100 * sum(1 for f in near if f['step'] > a.budget) / max(1, len(near)):.0f} % slow) vs the rest "
-                  f"({100 * sum(1 for f in frames if f not in near and f['step'] > a.budget) / max(1, n - len(near)):.0f} % slow)")
+                  f"({100 * sum(1 for f in frames if id(f) not in nearid and f['step'] > a.budget) / max(1, n - len(near)):.0f} % slow)")
             if a.near and near:
-                nearid = set(id(f) for f in near)
                 rest = [f for f in frames if id(f) not in nearid]
                 ms = lambda fs: sum(f["step"] for f in fs) / max(1, len(fs))
                 cn_, cr_ = collections.Counter(), collections.Counter()
@@ -626,14 +635,16 @@ def analyse(run):
             def shares(fs):
                 st = [f["step"] for f in fs]
                 m = sum(st) / len(st)
-                var = sum((x - m) ** 2 for x in st) / len(st) or 1.0
+                dm = [x - m for x in st]
+                var = sum([x ** 2 for x in dm]) / len(st) or 1.0
+                gt = [f["gtab"] for f in fs]
                 out = []
                 for n_, i_ in gcol.items():
                     if n_ in COUNTS or n_ in CONTAINER_SECTIONS:
                         continue
-                    col = [f["gtab"][6 + i_] / 1e6 for f in fs]
+                    col = [g[6 + i_] / 1e6 for g in gt]
                     mc = sum(col) / len(col)
-                    out.append((sum((a_ - mc) * (b_ - m) for a_, b_ in zip(col, st)) / len(st) / var, n_))
+                    out.append((sum(map(operator.mul, [a_ - mc for a_ in col], dm)) / len(st) / var, n_))
                 return sorted(out, reverse=True)
             print("   share of the step's variance (cov / var): all frames " + ", ".join(f"{n_} {100 * v_:.0f}%" for v_, n_ in shares(gs)[:8]))
             low = [f for f in gs if f["step"] <= 30]

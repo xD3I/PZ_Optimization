@@ -108,7 +108,7 @@ local SECTIONS = {
                   chunks = "Each new chunk texture also bakes its trees, so an arrival costs more; on a 4-core laptop at 120 km/h that was more than drawing them (see Trees: bake only below this chunk rate).",
               } },
             { key = "windSpriteSway", label = "Wind sprite effects: sway the baked plants",
-              tip = "With the game's own Wind sprite effects display option on, grass, bushes and trees stay in the chunk textures and bend in the wind through Foliage sway, instead of the option drawing every plant one by one every frame. In a forest at max zoom on a laptop the wind then costs almost nothing (133 fps with the stock option, 369 with this, 372 without wind). Nothing changes while the game option is off; on macOS the option keeps its stock drawing. Off = the stock option's per-frame drawing.",
+              tip = "What the game's own \"Wind sprite effects\" display option does. On (default): that option only turns on Foliage sway. Grass, bushes and trees stay in the chunk textures and bend there, instead of the game drawing every plant one by one every frame. In a forest at max zoom on a laptop the wind then costs almost nothing (133 fps with the stock drawing, 369 with this, 372 without wind). Nothing changes while the game's option is off, or when Foliage sway is on anyway. Off: the game's option draws every plant every frame, as in the stock game. On a Mac that stock drawing also stays when \"macOS: OpenGL 4.1\" is off (it is on by default).",
               why = {
                   cpu = "The stock option takes every plant out of the bake and the game thread prepares each one per frame, sheared, with a lighting query per tree; kept baked, that walk is gone.",
                   render = "The option's path is one draw call and its uniforms per plant sprite every frame; with the plants baked the render thread issues the chunk composite instead.",
@@ -303,6 +303,11 @@ local SECTIONS = {
               why = {
                   cpu = "Re-bakes past the budget wait a few frames instead of piling onto one; lower holds more stale images, higher allows longer frames.",
               } },
+            { key = "bakeSkipSame", label = "Chunk pictures: skip a redraw that changes nothing",
+              tip = "A chunk picture is drawn again whenever the light, the view of one of its squares, a tree or a cutaway beside it changes. Many of those redraws put the very same tiles in the same places: with per-pixel light about seven in ten. On: the list of draws is compared with the one the picture was last drawn from, and when nothing differs the graphics card is not asked to draw it. A picture whose objects, items, blood or bodies changed is always drawn.",
+              why = {
+                  gpu = "About three in four of the redraws asked for by light alone change nothing. With every Enhancement but HDR on and the ground kept, the 120 km/h drive at 5K went from 607 to 671 fps (RTX 4090).",
+              } },
             { key = "rebakeMaxFrames", label = "Chunk texture re-bakes: longest hold (frames)",
               choices = { "1", "2", "3", "4", "6" },
               tip = "A held re-bake (a redraw) lands after at most this many frames. Used only while One prioritized bake budget per frame is off." },
@@ -413,6 +418,26 @@ local SECTIONS = {
               tip = "With the fast vision-cone shadows on (needs OpenGL 4.3): the soft-edge sums are made by one compute pass into a small texture that also lists the 32-pixel tiles holding any shadow, and the darkening pass draws only those tiles instead of the whole screen. The shadows go into their own depth-only coverage texture of the exact size. Same picture.",
               why = {
                   gpu = "The full-screen blend becomes a blend over the shadowed tiles: on the drive the vision cone falls to about 0.11 ms of GPU time a frame, from 0.36 ms stock. With all three on, the 120 km/h drive at 5K runs at 698 fps instead of 586 (RTX 4090).",
+              } },
+            { key = "visConeMemory", label = "Remembered places from the same tiles",
+              tip = "With places out of sight shown grey (Enhancements) the vision cone was drawn the game's way: every wall's shadow in full, one over the other, and a pass over the whole screen. On: they use the same cheap shadows and only the screen tiles that hold any. The picture is the same. Needs the two settings above, a graphics card with OpenGL 4.3 and one player.",
+              why = {
+                  gpu = "The shadows are laid down once instead of on top of each other, and only shaded tiles are gone over.",
+              } },
+            { key = "cloudFlatten", label = "Cloud shadows as one layer",
+              tip = "The dark patches that drift over the ground are 16 big cloud pictures the game blends over the whole screen one after another, in clear weather too. They are now put together once in a small picture, 120 times a second at most, and the last screen pass darkens the world with it while it copies it to the screen. Under a roof, and while something has an outline, the clouds keep a blend of their own. Same picture up to a rounding step.",
+              why = {
+                  gpu = "On the 120 km/h drive at 5K the clouds went from 80 to 8 microseconds of GPU time a frame (RTX 4090).",
+              } },
+            { key = "screenLean", label = "Lean last screen pass",
+              tip = "The game copies the finished world to the screen with a shader that computes a film grain from 3D noise for every pixel, too faint to see (less than half a colour step), and reads four pixels where one filtered read gives the same mix. The plain case now has a shader of its own with the same colours and a cheap grain of the same strength. Search mode, night vision, drunkenness, blur, upscaling, colour grading, god rays and a mod's own screen shader keep the full one, and HDR does on macOS and Windows (on Linux it has a program of the same kind).",
+              why = {
+                  gpu = "On the 120 km/h drive at 5K the pass went from 105 to 62 microseconds of GPU time a frame, the clouds included (RTX 4090).",
+              } },
+            { key = "screenLeanGraded", label = "Lean last screen pass with colour grading",
+              tip = "With colour grading on (Enhancements) the last screen pass still read four pixels for each one and the clouds kept a blend of their own over the whole screen. On: one filtered read, and the clouds are applied on the way, as in the two settings above. Same picture up to a rounding step. Upscaling, search mode, night vision, drunkenness and blur keep the full pass, and HDR does on macOS and Windows.",
+              why = {
+                  gpu = "The clouds' own blend over the whole screen goes (about 0.05 ms a frame at 5K on an RTX 4090), and three of four reads of the last pass.",
               } },
             { key = "cutawayFast", label = "Replay cutaway masks",
               tip = "When walls are cut away around you, the game tests every square of every chunk level on screen to find the squares that hide others. A chunk level that has not changed now replays the mask it stored last time. Same picture.",
@@ -1027,6 +1052,11 @@ local SECTIONS = {
                   cpu = "The batch finishes sooner, so the game thread waits less at its join: 0.59 to 0.46 ms a frame.",
                   cores = "The workers no longer queue at the one locked generator (about 7 % of the batch's samples): the batch's worker CPU 4.95 to 3.81 ms a frame in the Louisville horde.",
               } },
+            { key = "randWorkerAhead", label = "Zombie dice rolls: streams made ahead",
+              tip = "Making one random stream takes about 10 ms, and each core made its own at the first zombie that needed one: up to eight long frames in the first seconds of a game. With this on, a background thread makes them while the world loads. The same odds for every roll. On by default.",
+              why = {
+                  cpu = "The game thread no longer waits for a core that is making its stream.",
+              } },
             { key = "emitterDefer", label = "Entity updates: sound ticks after the batch",
               tip = "With entity updates on other cores, a zombie's per-frame sound work (FMOD parameters, position, tick) is queued instead of run on the worker, and the game thread runs the queue right after the batch in the stock order - same frame, before anything renders. The workers no longer wait for each other at the sound locks." },
             { key = "entityUpdateSafeStates", label = "Entity updates: calm zombies only",
@@ -1155,6 +1185,12 @@ local SECTIONS = {
                   cpu = "The tile pass on the game thread went from 0.80 to 0.33 ms a frame in the Louisville horde.",
                   cores = "Each chunk level's tiles are recorded on a frame worker while the game thread goes on.",
               } },
+            { key = "tileRecordVisuals", label = "See-through tiles: also with mirrors, per-pixel light and sway",
+              tip = "The setting above used to switch itself off while mirrors, per-pixel lighting or foliage sway were on. This keeps it working with them: what only the game's main thread may draw is still drawn there, in its place. Same picture. No effect while all three are off.",
+              why = {
+                  cpu = "With mirrors, per-pixel lighting or foliage sway on, the game thread drew every see-through tile itself; it now draws only those a worker may not.",
+                  cores = "Each chunk level's tiles are recorded on a frame worker while the game thread goes on.",
+              } },
             { key = "animalLosSnapshot", label = "Animals look at one list of zombies and players a frame", live = true,
               tip = "Every animal's sight check walked the cell's whole object list. With this on the zombies and players are copied once a frame into a short list that every animal looks through. The zombies' positions are those of the frame's first animal update, so an animal can see a zombie where it stood a few objects earlier in the same frame. Applies at once; no restart needed.",
               why = {
@@ -1187,6 +1223,14 @@ local SECTIONS = {
               tip = "How often an off-screen zombie updates. On 42.23 a zombie at every 16th frame covers about half the ground it covers at full rate (stock's own culled zombies too); every 4th saves about as much and keeps their pace. Never below the zombie's own minimum rate. Applies at once; no restart needed." },
             { key = "zombieGroupTick", label = "Idle zombies keep their group moves when updated less often", live = true,
               tip = "The game moves idle zombies as groups (gather round a leader, spread out) on one frame a second. A zombie updated every Nth frame mostly missed that frame, so it took its group step once every N seconds instead of every second; this is a stock 42.23 bug that the zombies the game itself slows down have too. With this on such a zombie takes the group step if it fell in the frames its update covers. Pair it with the setting above. Applies at once; no restart needed." },
+            { key = "pathAnswerMs", label = "Zombies wait less for a path",
+              choices = { "0", "10", "25", "40" }, note = { ["0"] = "off: stock, two paths a round", ["25"] = "measured" },
+              tip = "Zombies in big hordes set off sooner: the path finder searches for as long as the search time under it allows, 20 rounds a second, instead of stopping after two paths. The game finds at most 40 paths a second, so when hundreds of zombies hear a noise most of them wait seconds before they set off. Measured in the Louisville horde with gunfire: the average wait fell from about 3 seconds to 0.12. This changes how the game plays: big hordes react sooner. Applies at the next launch.",
+              why = {
+                  cores = "The path finder's own thread does the waiting searches at once instead of pausing between them: 25 % of a core instead of 15 in the Louisville horde.",
+              } },
+            { key = "extraFrames", label = "Draw extra frames between game steps", live = true,
+              tip = "For frame rates above 240: the game's world (zombies, vehicles, Lua ticks) is updated 240 times a second, and every frame beyond that is drawn from the last two updates, with the car, the people and the camera at their place for that moment. The game plays as it does locked at 240 fps. Turning keys and clicks act at the next update. On foot the picture is about 6 ms later, in a car about 2. No effect at or below 240 fps, while paused, in split screen or multiplayer. A fixed simulation interval set below is used instead of 240. Applies at once; no restart needed." },
             { key = "simRateHz", label = "Fixed simulation interval", live = true,
               choices = { "0", "30", "60", "120" }, note = { ["0"] = "off: stock, one step every frame", ["30"] = "33 ms (30 steps a second)", ["60"] = "17 ms (60 steps a second, measured)", ["120"] = "8 ms (120 steps a second)" },
               tip = "On, the game simulates the world (zombies, vehicles, physics, Lua ticks) at a fixed interval (the Interval under it) instead of every frame, once a frame at most, while every frame still draws, updates the UI and sound and presents. Each step is the one a stock game locked at that frame rate takes, so the game plays as it does there; Lua tick events fire per step. Single player only; inert while paused and when the frame rate is at or below the cap. Without the smooth-motion setting the picture moves at the step rate. Applies at once; no restart needed.",
@@ -1493,6 +1537,8 @@ local SECTIONS = {
               tip = "Driving fast at night, the car flashes between dark and fully lit about ten times a second: the game updates its light only that often, and from about 60 km/h the car drives into its own headlight beam before the next update. On: a moving car takes its light from where it stood at the last update and eases into each change; slow and parked cars keep the game's light. Applies on the next launch." },
             { key = "cameraScreenPixels", label = "Zoomed in: camera in screen pixels",
               tip = "Zoomed in closer than 100 %, stock moves the world in whole pixels of the zoomed image: 2 screen pixels at 50 %. On: in whole screen pixels, so the scroll is twice as fine at 50 % and every tile still lands exactly on a pixel. No change at 100 % and out." },
+            { key = "cameraWholePixels", label = "Camera on whole screen pixels at every zoom",
+              tip = "Stock slides the ground through the pixel grid by fractions of a pixel. On: the camera, the ground and everything standing on it move in whole screen pixels, so a still wall keeps exactly the same pixels while you drive past; the car or the player at the centre is up to half a pixel off its place instead. Included in keeping the finished ground." },
             { key = "frameClockSmooth", label = "Game time on the display's refresh grid",
               tip = "Each frame simulates the time the previous one took; with vsync or a frame cap the frames reach the screen on a fixed grid, so a frame that started half a millisecond late moves the world by that much more than the screen shows. On: frames close to the grid step exactly one (or two...) refresh periods and the difference to the real clock is fed back slowly, so game time never drifts." },
             { key = "physicsStepHz", label = "Vehicle physics steps per second",
@@ -1624,6 +1670,13 @@ local SECTIONS = {
               why = {
                   cores = "LWJGL's timer slept in 1 ms steps and then spun the last millisecond of every wait on a core; the lighting thread now stays asleep until its next update.",
               } },
+            { key = "lightEngine", label = "Light engine",
+              choices = { "native", "java", "check" },
+              note = { native = "stock: the game's own lighting library", java = "PZ Optimization's engine, recomputes only what changed (experimental)", check = "for testing: both run and every value is compared, slower" },
+              tip = "Which code computes the light on every square: the game's lighting library, or a Java engine written to give the same values. The library recomputes the whole loaded map in every update, also when nothing changed. Experimental, off by default. Applies on the next launch.",
+              why = {
+                  cores = "120 km/h drive, lighting thread: 0.03 instead of 0.25 of a core on a 16-core desktop, 0.10 instead of 0.83 on the Ayaneo Flip, 0.16 instead of 0.70 on a 4-core Dell, where the same drive went from 25 to 29 fps; no change in fps on the other two.",
+              } },
         },
     },
     {
@@ -1736,13 +1789,13 @@ local SECTIONS = {
         entries = {
             { key = "chunkGridWidth", label = "Render distance (chunk grid width)",
               choices = { "0", "auto", "7", "9", "11", "13", "15", "19", "21", "23", "25", "27", "31" },
-              note = { ["0"] = "vanilla", ["auto"] = "fill the screen at the widest zoom", ["7"] = "56 tiles", ["9"] = "72 tiles",
+              note = { ["0"] = "vanilla", ["auto"] = "fill the screen at the widest zoom", ["7"] = "56 tiles", ["9"] = "72 tiles, cars stay under 90 km/h",
                        ["11"] = "88 tiles", ["13"] = "104 tiles", ["15"] = "120 tiles", ["19"] = "152 tiles, vanilla at 1080p and above",
                        ["21"] = "168 tiles, fills 4K", ["23"] = "184 tiles", ["25"] = "200 tiles, fills 5120x2160", ["27"] = "216 tiles",
                        ["31"] = "248 tiles" },
               tip = "How many chunks (8 tiles each) per side are loaded, simulated, lit and drawn around you. Vanilla picks it from the screen size but stops at 19 (152 tiles), sized for 1080p: on a 4K or ultrawide screen the world ends before the screen corners at the widest zooms. Auto picks the smallest grid that fills your screen at the widest zoom, never less than vanilla (21 at 3840x2160, 25 at 5120x2160, vanilla at 1080p). Smaller than vanilla helps CPU-limited setups (4 cores, heavy mod lists, NPC mods), with the world ending nearer the screen edge. Larger simulates zombies, vehicles and sounds further out and moves every resource below the other way. Only the grid size changes; zombie AI, streaming and culling are untouched.",
               why = {
-                  cpu = "Chunk bakes, arriving chunks and the world's update scale with the grid's area; on 4-core machines it is the one lever (the low-end preset uses 9).",
+                  cpu = "Chunk bakes, arriving chunks and the world's update scale with the grid's area; on 4-core machines it is the one lever (the low-end presets use 11).",
                   cores = "The native lighting thread lights every loaded chunk: at 13 it used 44 % of a core instead of 70 %.",
                   gpu = "Fewer chunk levels to bake into textures and draw.",
                   vram = "Each loaded chunk level keeps its baked texture in GPU memory; fewer chunks, fewer textures.",
@@ -1915,6 +1968,12 @@ local SECTIONS = {
               why = {
                   cores = "The 1.1 s parse runs on a boot thread.",
                   load = "Creating the player in the world load fell from 0.35 to 0.05 s: Continue to world 5.11 to 4.54 s on the desktop.",
+              } },
+            { key = "animalPreload", label = "Animal animations read ahead",
+              tip = "The first animal of each kind made the game read its animation and action files in the middle of driving or walking. On, a background thread reads them all while the world loads. Same animals, same behaviour. Applies on the next launch.",
+              why = {
+                  cpu = "No 15-37 ms frame when the first animal of a kind appears (Louisville route, desktop).",
+                  cores = "About 0.7 s of reading on one background thread, once a session.",
               } },
             { key = "bootPump", label = "Decode textures during boot",
               tip = "A thread drives the game's file loading during boot, so texture pages and animations decode before the main menu instead of only once the menu starts drawing frames.",
@@ -2125,14 +2184,69 @@ local SECTIONS = {
               why = {
                   gpu = "On the 120 km/h drive at 5K: 590 to 610 fps (+3-4 %), p99 3.3 to 2.9 ms; spinning in Rosewood about 9 % less frame time (RTX 4090). No change measured on the Radeon 890M laptop, which is held back by the game thread.",
               } },
+            { key = "keepPicture", label = "Chunk pictures: keep the finished ground from frame to frame",
+              tip = "The game lays all chunk pictures over the whole screen again every frame. On: the result is kept on the graphics card; when the camera moves it is only scrolled, and just the new edge and the chunk pictures that changed are drawn again. The camera then stands on whole screen pixels at every zoom, so the ground moves in steps of one pixel. One player only; while the zoom moves, with upscaling, with HDR on macOS and Windows, and with the visual Enhancements the chunk-picture batches step aside for, every frame is drawn in full as before. Needs the setting above on (also on macOS, where that setting does nothing by itself). When the driver reports an error, every frame is drawn in full for the rest of the session.",
+              why = {
+                  gpu = "120 km/h drive: RTX 4090 at 5K 834 to 1,152 fps, Radeon 890M laptop held to 15 W 257 to 442 fps (its slowest 1 % from 11.4 to 8.5 ms), MacBook Pro M1 Pro 182 to 234 fps (slowest frames unchanged). No gain on a GTX 960M laptop, where the processor is the limit.",
+                  vram = "The kept picture takes 8 bytes a screen pixel and reaches 64 pixels past the screen: 96 MB at 5K, 22 MB at 1920x1200.",
+              } },
+            { key = "keepEffects", label = "Chunk pictures: keep the light and shadows of the Enhancements too",
+              tip = "The visual Enhancements (per-pixel light, sun shadows, ambient occlusion, swaying plants, sprite filter, cloud shadows, god rays) work out their light for every layer of every chunk picture again each frame. On: the finished ground is kept with that light in it, and only the places where the light or the ground changed are worked out again; cloud shadows, the haze and the sway, which move all the time, are laid over it once a screen pixel. A frame with upscaling, voxel lighting, reflections of water in sight or two players is drawn in full as before. Needs the setting above; does nothing on macOS and on NVIDIA cards before the GTX 900 desktop series.",
+              why = {
+                  gpu = "120 km/h drive at 5K, every Enhancement but HDR on: 350 to 607 fps, 671 with the redraws that change nothing skipped too; a town at the same speed 322 to 445 with both (RTX 4090).",
+                  vram = "6 more bytes a screen pixel: 66 MB at 5K.",
+              } },
+            { key = "keepHold", label = "Chunk pictures: sway, cloud shadows and haze 120 times a second",
+              tip = "With the setting above, the last step over the kept ground moves the grass and plants in the wind and lays the cloud shadows and the haze over it, for every pixel of the screen. On: that happens 120 times a second, and the frames in between show the last one moved along with the camera; what the camera uncovers and every place where the ground changed are worked out at once. It switches itself off while there are fewer than two frames to each. No effect at or below 120 fps.",
+              why = {
+                  gpu = "120 km/h drive at 5K, every Enhancement but voxel lighting and HDR on: 612 to 659 fps (RTX 4090).",
+                  vram = "8 more bytes a screen pixel: 88 MB at 5K.",
+              } },
+            { key = "plantHold", label = "3D trees and plants: gone through 60 times a second",
+              tip = "With the Enhancements' 3D trees, bushes and crops the game goes through every plant in view each frame: its light, its fading, how the wind holds it. On: that happens 60 times a second, and the frames in between draw the same list again from where the camera is then; the wind's gusts and the trembling leaves still move every frame. One player only; no effect at or below 60 fps.",
+              why = {
+                  cpu = "At max zoom in the woods a thousand trees and more are in view.",
+                  render = "The list of plants is sorted and handed to the graphics card once for all the frames that show it.",
+              } },
+            { key = "plantLayer", label = "3D trees and plants: drawn 60 times a second",
+              tip = "With the setting above, the frames between two of those 60 moments show the same trees and plants again, only from where the camera is now. On: they are drawn once into a picture of their own a little larger than the screen, and those frames move that picture with the camera instead of drawing every leaf again. See-through trees near you are still drawn every frame. The trembling of the leaves then moves 60 times a second too. Switches itself off when the frame rate is low, so that it never costs more than it saves. Needs OpenGL 4.5 and one player.",
+              why = {
+                  gpu = "Drawing the woods along the highway takes about 0.35 ms of a frame at 5K (RTX 4090); showing their picture takes a fraction of that: 559 to 659 fps on the 120 km/h drive with every Enhancement but voxel lighting and HDR on.",
+                  vram = "The picture: about 90 MB at 5K.",
+              } },
+            { key = "swayOneTarget", label = "Swaying plants: fewer target switches while ground is drawn",
+              tip = "With swaying plants a piece of ground is drawn into two pictures at once: the colours, and how each plant moves. The second picture was taken away and put back round every small thing the mod draws in between (blood spots, leaves on the ground). On: it stays, and only what must not write into it is kept from doing so. The picture is the same.",
+              why = {
+                  gpu = "Each switch makes the graphics card finish what it had put together.",
+              } },
             { key = "ringSharedIndex", label = "Sprite buffers: one shared index buffer",
               tip = "The sprite ring buffer draws every quad through one index buffer made once, instead of writing six indices a quad every frame. Same picture." },
+            { key = "glViewportMemo", label = "Graphics driver: do not ask it for the view's size",
+              tip = "With per-pixel light, cloud shadows or reflections on, the game asked the graphics driver where the picture lies on the screen before every chunk picture. The answer is now kept until something changes it. Same picture. No change of the frame rate measured on the desktop, which is held back by the game thread." },
             { key = "glNoError", label = "Graphics driver: skip its error checks",
               tip = "The game's OpenGL context is made without error checking (KHR_no_error, as Sodium does in Minecraft); when the driver refuses, the normal context is used. A real OpenGL error then goes unreported. No gain measured on NVIDIA, where the checks cost nothing at the game's call rate." },
             { key = "programCache", label = "Graphics driver: keep linked shader programs on disk",
               tip = "Every linked shader program is saved as the driver's binary and loaded from it at the next boot instead of compiled and linked again (Iris's cache in Minecraft). Emptied when PZ Optimization or the driver changes. No gain on NVIDIA, whose own shader cache already does this; not measured on Mesa or the laptops." },
             { key = "shaderParallelCompile", label = "Graphics driver: compile shaders on all its threads",
               tip = "Asks the driver (KHR_parallel_shader_compile) for its most compiler threads and hands it every part of a program before asking for the result. No gain on NVIDIA; not measured elsewhere." },
+            { key = "chunkShrink", label = "Zoomed out: keep the ground pictures at half size",
+              tip = "From zoom 2 on the screen only reads the smaller copies inside every chunk picture; the full-size part is memory nobody looks at. With this on a finished picture keeps only those copies. The colours are the same as before; along the edges of trees, fences and wires single pixels change (0.4 % of the picture visibly, against 8 % with the smaller chunk pictures below). Zooming in, the pictures on screen are drawn at full size again, a few a frame. Off by itself while a feature that reads the chunk pictures texel by texel is on, and on macOS.",
+              why = {
+                  gpu = "The picture of the world is put together from a quarter of the data.",
+                  vram = "About 2.7 GB less video memory at the widest zoom in 5120x2160 (3.6 GB driving through a town).",
+              } },
+            { key = "chunkShrinkDepth", label = "Zoomed out: depth of the half-size pictures",
+              choices = { "half", "full" }, note = { ["half"] = "one of each four values (default)", ["full"] = "all of it" },
+              tip = "The depth decides what hides what. At half size one of four neighbouring values is kept, so the edge of something standing in front can sit half a pixel off; at full size nothing changes at all, but it only saves memory: no gain in speed." },
+            { key = "chunkShrinkPerFrame", label = "Zoomed out: new half-size pictures a frame",
+              choices = { "1", "2", "4", "8" }, note = { ["4"] = "default" },
+              tip = "How many new small pictures are made a frame after zooming out (about half a millisecond each)." },
+            { key = "chunkShrinkGrowPerFrame", label = "Zooming in: pictures waiting for full size at once",
+              choices = { "2", "3", "4", "8" }, note = { ["3"] = "default" },
+              tip = "Zooming in under 2, the pictures on screen are drawn at full size again, nearest first, this many in line at a time. More costs more in each of those frames and was not sharp any sooner." },
+            { key = "chunkShrinkPool", label = "Zoomed out: unused picture sets kept",
+              choices = { "8", "24", "48" }, note = { ["24"] = "default" },
+              tip = "Unused picture sets of each size kept for the next bake; the rest are freed." },
             { key = "farLod", label = "Far zoom: smaller chunk pictures",
               tip = "Zoomed out past the zoom below, chunk pictures bake at half the side: a quarter of the pixels to fill, build mipmaps for and keep, still at least one texel a screen pixel. The ground looks slightly grainier at the widest zoom (about 8 % of the pixels change visibly). Off by itself while a feature that reads the chunk pictures texel by texel is on.",
               why = {
@@ -2190,6 +2304,13 @@ local SECTIONS = {
               tip = "A stand-in's colour is scaled by the light now over the light when it was copied, so a daytime copy does not glow at night." },
             { key = "lodBeyond", label = "Stand-ins: beyond the loaded area",
               tip = "Chunks in view outside the loaded area (far zoomed out) are drawn from the stand-ins on disk: what you saw there last. Nothing there moves or updates (C2ME's view distance without ticking in Minecraft)." },
+            { key = "rebakeSettleMs", label = "New chunks: touch-ups wait and land together",
+              choices = { "0", "30", "60", "100" }, note = { ["0"] = "off: touched up at once", ["60"] = "measured" },
+              tip = "A chunk that just came into view is drawn at once, then drawn again for its light, its seams and the trees of each neighbour that arrives after it: about four times in all. With this on, those touch-ups wait until the neighbours are there and are drawn together, a few at a time and not in a frame that is already long. Changed objects (doors, cut trees, corpses) and strong light changes are drawn at once as before; small light changes also wait.",
+              why = {
+                  cpu = "Fewer bakes to prepare, and not in the frames that take new chunks in.",
+                  gpu = "Three times fewer frames with eight or more bakes on a 120 km/h drive, and 14 % fewer bakes in all.",
+              } },
             { key = "bakeAheadMs", label = "Bake order: from where you will be",
               choices = { "0", "250", "500", "750", "1000" }, note = { ["0"] = "off: nearest where you stand first", ["750"] = "measured" },
               tip = "The bake order's \"nearest first\" is measured from where you (or your car) will be in this many milliseconds at the current speed, so the chunks ahead bake before those behind. The town drive showed no gain: no bake was waiting." },
@@ -2259,7 +2380,7 @@ local SECTIONS = {
         title = "Memory: shared data and fewer allocations",
         entries = {
             { key = "ferriteKeyframeShare", label = "Memory: animation keyframes shared",
-              tip = "Animation clips share their identical keyframe positions, rotations and scales within a file instead of keeping a copy each (FerriteCore's idea in Minecraft). The clips never change after loading.",
+              tip = "Animation clips share their identical keyframe positions, rotations and scales within a file instead of keeping a copy each (FerriteCore's idea in Minecraft). The clips never change after loading. Clips read from the animation clip cache always do this; the option adds the ones imported on the first start after an update.",
               why = {
                   ram = "116.5 MB less Java memory in use.",
               } },
@@ -2290,6 +2411,14 @@ local SECTIONS = {
               tip = "Single player, with the decision rules on the worker threads: a zombie's rule evaluation reads each variable once, and after an evaluation that changed nothing the next one in the same state is skipped while the values its failing conditions read stay the same. The same decisions (the double check found 0 differences)." },
             { key = "boneMathFast", label = "Bone matrices copied in one go",
               tip = "The worker-side skin palette writes each bone matrix into a scratch array and copies them in one bulk write instead of sixteen buffer writes a matrix. Bit for bit the same." },
+            { key = "conditionDirect", label = "Zombie decisions: ask the zombie directly",
+              tip = "The rules that pick a zombie's next action (is it on the floor, is it dead, was it hit) ask the zombie itself instead of going through a helper object per question. The same answers." },
+            { key = "frameWorkersFewCores", label = "Zombies on other cores: with 4 cores too",
+              tip = "With 4 processor threads or fewer, and in the low-end presets, the zombies' work (movement, decisions, animation) stayed on the game's main thread while the worker threads waited. This lets the worker threads take it there too. No effect with more than 4 processor threads and the default settings.",
+              why = {
+                  cpu = "The zombies' updates, decisions and animation leave the game thread. On a laptop with 4 processor threads the Louisville horde ran 7 % faster in one series of runs and 20 % in another (18 frames a second to 19 and 22).",
+                  cores = "The frame workers, idle on such processors before, take that work.",
+              } },
             { key = "unseenNoDraw", label = "Zombies out of sight: left out of the draw loop",
               tip = "A zombie on screen whose draw does nothing (fully faded out because no player sees it) is left out of the per-object draw loop. Same picture (0 differences in 56 million checked zombies), about 0.1 ms a frame in the horde. Off by itself while reflections or sun shadows are on: they draw every character on screen." },
             { key = "zombieCameraCull", label = "Zombies hidden by buildings: not drawn",
@@ -2357,6 +2486,11 @@ local SECTIONS = {
               why = {
                   vram = "A quit to the menu frees what that world's chunk pictures kept: 280-380 MB each time, by calculation.",
               } },
+            { key = "lightTablesTrim", label = "Light tables: give back the empty memory (Linux)",
+              tip = "The game's lighting library reserves about 1 GB when a world loads: room for 64 floors over the whole loaded map, twice, for each player. Most of it stays empty. With this on the empty part goes back to the system right after it was reserved, and comes back by itself where light is stored. Same light, same picture. Linux only; no effect on Windows and macOS.",
+              why = {
+                  ram = "120 km/h drive through Rosewood, whole game: about 0.9 GB less on a desktop (5.0 instead of 5.9 GB). On a laptop with AMD graphics 0.6 to 0.9 GB less in three of four comparisons, 0.1 GB in the other. Same frame rate within the spread of the runs.",
+              } },
             { key = "unseenNoBones", label = "Zombies out of sight: no bone math",
               tip = "Single player: a zombie that keeps its 3D model while no player sees it takes the animation update without the bone math; the first reader after it (its draw when it comes into sight) poses it as its animation stands. Few zombies qualify (15-17 a frame in the horde)." },
             { key = "zombieUnseenMin", label = "Zombies out of sight update less often",
@@ -2364,6 +2498,8 @@ local SECTIONS = {
             { key = "zombieUnseenTier", label = "Zombies out of sight update less often: how often",
               choices = { "0", "1", "2", "3" }, note = { ["0"] = "every 16th frame", ["1"] = "every 8th frame", ["2"] = "every 4th frame (default)", ["3"] = "every 2nd frame" },
               tip = "How often a zombie out of sight updates; never below the zombie's own minimum rate." },
+            { key = "calmZombies", label = "Zombies nobody sees rest until something happens",
+              tip = "Changes behaviour, single player, one player: a zombie you cannot see, that has no target and only stands or wanders, is taken out of the work the game does for every zombie on every frame. A standing one thinks about once a second, a walking one every 16th frame (every 16th simulation step with the fixed simulation interval). It is a full zombie again on the next frame when you could see it, when it hears a sound, when you or a moving car come near, or when something hits it. It stays in the world for mods all the time; a mod that acts on every zombie update is called less often for such zombies." },
         },
     },
     -- the three code passes (merge-all, 2026-12-18): containers (ds*, pzopt.Ds), loops (pzopt.LoopAb) and conditions (the Java
@@ -3465,7 +3601,7 @@ local ENHANCEMENT_SECTIONS = {
         title = "Foliage sway (grass, bushes and trees in the wind)", clip = "sway",
         entries = {
             { key = "foliageSway", label = "Foliage sway",
-              tip = "Grass, bushes and trees bend and sway in the wind: they lean with it, gusts roll across fields and tree crowns, each plant swings at its own pace (grass quick, trees slow) and leaves flutter. The plants stay in the game's cached chunk pictures; their pixels are moved by the wind as the pictures go on screen. The game's own \"Wind sprite effects\" option (off by default) does this by drawing every plant every frame instead. Windows, Linux and macOS (on a Mac with \"macOS: OpenGL 4.1\" on, the default).",
+              tip = "Grass, bushes and trees bend and sway in the wind: they lean with it, gusts roll across fields and tree crowns, each plant swings at its own pace (grass quick, trees slow) and leaves flutter. The plants stay in the game's cached chunk pictures; their pixels are moved by the wind as the pictures go on screen. You do not need the game's own \"Wind sprite effects\" option as well: in the stock game it draws every plant again every frame and tilts its picture, which is much slower. With this mod it only turns on this same sway, so having both on looks and costs the same as one of them (\"Wind sprite effects: sway the baked plants\" changes that). Rendered grass needs this or the game's option to move; real trees, bushes and the other real plants move in the wind without either. Windows, Linux and macOS (on a Mac with \"macOS: OpenGL 4.1\" on, the default).",
               why = {
                   gpu = "The chunk composite moves each plant pixel by the wind as it draws: +19..21 us a frame on the desktop at 5K (1.7 % uncapped), where the game's own wind option costs +348 us.",
                   vram = "Each chunk picture keeps a plant attribute texture: 104 MB at zoom 1, 272 MB zoomed out; those not drawn for 3 s are freed while streaming (142-180 MB).",
@@ -4339,6 +4475,10 @@ local EFFECTS = {
     visConeFast = { gpu = -1 },
     visConeCull = { gpu = -1, cores = 1 },
     visConeTiles = { gpu = -1 },
+    visConeMemory = { gpu = -1 },
+    cloudFlatten = { gpu = -1 },
+    screenLean = { gpu = -1 },
+    screenLeanGraded = { gpu = -1 },
     enabled = { cpu = -3, render = -3, gpu = -1, cores = 2, ram = 1, disk = 1, load = -3, chunks = -2 },
     -- chunk textures
     treesInChunkTexture = { cpu = -3, render = -1, gpu = -2, chunks = 1 },
@@ -4414,17 +4554,28 @@ local EFFECTS = {
     physicsDefer = {},
     animalLosFast = { cpu = -1 },
     tileRecordParallel = { cpu = -1, cores = 1 },
+    tileRecordVisuals = { cpu = -1, cores = 1 },
+    frameWorkersFewCores = { cpu = -1, cores = 1 },
     animalLosSnapshot = { cpu = -1 },
     batchJoinWake = { cpu = -1 },
     waitTimerSlackNs = { cpu = -1 },
     luaSilentCombined = { cpu = -1 },
     zombieOffscreenMin = { cpu = -2, cores = -1 },
     simRateHz = { cpu = -3, cores = -1, gpu = 1 },
+    pathAnswerMs = { cores = 1 },
     simSlice = {}, -- evens the frames out; no resource is used less
     -- the Minecraft-mod techniques pass (2026-12-05): only the measured ones move a row
     compositeCull = { gpu = -1, vram = 1 },
     compositeMdi = { gpu = -1 },
+    keepPicture = { gpu = -2, vram = 1 },
+    keepEffects = { gpu = -3, vram = 1 },
+    keepHold = { gpu = -2, vram = 1 },
+    bakeSkipSame = { gpu = -2 },
+    plantHold = { cpu = -2, render = -1 },
+    plantLayer = { gpu = -2, vram = 1 },
+    swayOneTarget = { gpu = -1 },
     farLod = { gpu = -1, vram = -2 },
+    chunkShrink = { gpu = -1, vram = -2 },
     lodImpostors = { vram = 1, disk = 1 },
     visSplashBatch = { cpu = -1, render = -1 },
     ferriteKeyframeShare = { ram = -1 },
@@ -4480,6 +4631,8 @@ local EFFECTS = {
     luaZombieBatchApi = {},
     luaCollideDedupe = {},
     randPerWorker = { cpu = -1, cores = -1 },
+    randWorkerAhead = { cpu = -1 },
+    rebakeSettleMs = { cpu = -1, gpu = -1 },
     lazyPose = { cpu = -1 },
     animatorPipeline = { cpu = -1, cores = 1 },
     animBatchAsync = { cpu = -1, cores = 1 },
@@ -4520,6 +4673,8 @@ local EFFECTS = {
     bootSpecsAsync = { load = -1 },
     bootParseAsync = { load = -1 },
     worldExitClean = { vram = -1 },
+    lightTablesTrim = { ram = -2 },
+    lightEngine = { cores = -1 },
     renderLastFast = { cpu = -1 },
     actionSnapshotFilter = { cpu = -2 },
     emitterParamSkip = { cpu = -1 },
@@ -4761,6 +4916,7 @@ local EFFECTS = {
     driveLookSmooth = {},
     vehicleLightHold = {},
     cameraScreenPixels = {},
+    cameraWholePixels = {},
     frameClockSmooth = {},
     driveCameraLate = {},
     physicsStepHz = { cpu = 1 },
@@ -4895,6 +5051,7 @@ local EFFECTS = {
     -- boot
     fmodAsync = { cores = 1, load = -2 },
     preloadAnimSets = { cores = 1, load = -2 },
+    animalPreload = { cpu = -1, cores = 1 },
     bootPump = { cores = 2, ram = 1, load = -2 },
     bootFileThreads = { cores = 2, load = -1 },
     earlyModels = { load = -1 },
@@ -5392,11 +5549,11 @@ end
 -- core on four cores), trees baked into chunk textures only while walking, and on the Display page lighting
 -- updates 10/s and the UI redrawn 30/s. The stock Display-page combos go by GameOption name -> combo index
 -- (MainOptions.lua lists): lightingFPS {5, 10, 15, 20, 25, 30, 45, 60}, UIRenderFPS {120, 60, 30, 25, 20, 15, 10}.
--- The locked-60 pass (2026-10-07, same laptop, docs/findings-low-end-mode-2026-10-07.md) added a 9-chunk render distance:
+-- The locked-60 pass (2026-10-07, same laptop, docs/findings-low-end-mode-2026-10-07.md) added a small render distance (9 chunks
+-- until 2026-12-25; 11 since: with 9 a car stays under 90 km/h on any machine, pzopt.UserOptions.lowEndGrid converts saved sets):
 -- the native lighting thread, the chunk bakes and every chunk hand-off scale with the grid's area, and they were what
--- broke 60 on four cores (a 9-chunk grid is what vanilla itself picks for a ~960x540 window and still covers a 1080p
--- screen at the widest zoom).
-local LOW_END_VALUES = { workers = "1", loadWorkers = "2", treeBakeMaxChunksPerSec = "24", chunkGridWidth = "9" }
+-- broke 60 on four cores (11 chunks still cover a 1080p screen at the widest zoom).
+local LOW_END_VALUES = { workers = "1", loadWorkers = "2", treeBakeMaxChunksPerSec = "24", chunkGridWidth = "11" }
 -- Plus texture compression (2026-09-23, same laptop: with uncompressed textures the 4 GB card was full, 4034 MiB, the
 -- driver spilled into system RAM and the machine swapped 34k pages in a 40 s walk; compressed, 2372 MiB and 1.2k swap-ins,
 -- 51 -> 54 fps, frames over 50 ms 34 -> 22 a minute, worst frame 292 -> 120 ms). Tick boxes go by name -> true / false.
@@ -5422,14 +5579,14 @@ end
 local PROFILES = {
     {
         button = "Low-end hardware (4 cores or less)",
-        tip = "A locked 60 fps on a 4-core CPU with an old GPU (Core i5-6300HQ / GTX 960M, 1920x1080, 2026-10-07): turns the "
-           .. "master switch on, a render distance of 9 chunks (what the game itself picks for a small window: the native "
+        tip = "60 fps walking on a 4-core CPU with an old GPU (Core i5-6300HQ / GTX 960M, 1920x1080, 2026-12-25): turns the "
+           .. "master switch on, a render distance of 11 chunks (the native "
            .. "lighting thread, the chunk bakes and every arriving chunk's setup grow with it, and they were what broke 60 on "
            .. "four cores), no chunk worker pool (its threads took the game thread's core), trees baked only while walking, and "
            .. "on the Display page vsync on with the frame limit at 60, lighting updates 10/s, the UI redrawn 30 times a second "
            .. "and texture compression (keeps a 4 GB card from spilling into system memory). Everything else goes back to the "
-           .. "build's default. Walking through town 1.3 % of the screen's refreshes repeat a frame (stock 29.9 %), a 60 km/h "
-           .. "drive 6.3-6.8 % (stock 36.8 %). Zombies, cars and sounds are simulated 36 tiles around you instead of 76. "
+           .. "build's default. Walking through town about 1 % of the screen's refreshes repeat a frame (stock 29.9 %), a 60 km/h "
+           .. "drive about 10 % (54 fps; stock 36.8 %, 38 fps). Zombies, cars and sounds are simulated 44 tiles around you instead of 76. "
            .. "See docs/findings-low-end-mode-2026-10-07.md.",
         values = LOW_END_VALUES,
         stock = LOW_END_STOCK,
@@ -5439,8 +5596,8 @@ local PROFILES = {
         button = "Low-end hardware + best look at 60",
         tip = "The Low-end hardware set above plus the Visuals that cost nothing on that laptop, measured one by one walking "
            .. "and driving at the locked 60, then together: sharp sprite filtering, colour grading, god rays, remembered places "
-           .. "tinted, and mirrors and windows that reflect (town walk: 2.1 % of the screen's refreshes repeat a frame, 1.3 % "
-           .. "without them). Every other Visuals setting goes back to off: ambient occlusion doubled the missed frames while "
+           .. "tinted, and mirrors and windows that reflect (town walk, measured with 9 chunks: 2.1 % of the screen's refreshes repeat a frame, "
+           .. "1.3 % without them). Every other Visuals setting goes back to off: ambient occlusion doubled the missed frames while "
            .. "driving (it is baked into every arriving chunk), water reflections cost the render thread while driving, sun "
            .. "shadows, per-pixel light and zombie outlines cost the lock while walking. Mirrors apply on the next launch. "
            .. "See docs/findings-low-end-mode-2026-10-07.md.",
@@ -5959,11 +6116,14 @@ local ALL_SKIP = {
     -- Windows by design; mod-drawn UI follows the mod compatibility choice
     driveTreeCutaway = true, macGlTimerQueries = true, windowsInChunkTexture = true, hotsaveStaged = true,
     losLightPrefetch = true, vsyncAdaptive = true, macPresent = true, limiterSleep = true, uiRetainedMods = true,
-    -- the fixed simulation interval changes how the game plays (steps at 60 a second): the player's own choice (2026-12-06)
-    simRateHz = true,
+    -- (simRateHz was here: "All optimizations" turns the 60 steps a second on since 2026-12-27, the maintainer)
+    -- with the kept picture (keepPicture) it saves nothing: 600 against 612 fps on the highway drive (2026-12-27)
+    lodImpostors = true,
+    -- zombies set off sooner than in the stock game: the player's own choice (2026-12-25)
+    pathAnswerMs = true,
     -- the Minecraft-mod pass (2026-12-06): these change the picture or the error reporting, or measured worse
     visItemMinPx = true, visTreeCull = true, glNoError = true, handoffBudgetPct = true,
-    -- the vid-* pass (2026-12-14): the governor turns on the fixed interval (a gameplay change, like simRateHz); dry-weather
+    -- the vid-* pass (2026-12-14): the governor turns settings on and off by itself while you play; dry-weather
     -- decal bakes measured no gain; shared fire lights measured slower in a burning horde
     governor = true, floorDecalsDry = true, fireLampShare = true,
 }
@@ -6023,7 +6183,7 @@ function API.presets()
             local n = recommendedOptimizations() + allOn(2, true)
             return n .. (n == 1 and " setting" or " settings") .. " changed."
         end },
-        { title = "All optimizations", tip = "Every optimization on, the experimental ones too; enhancements at their defaults.", apply = function()
+        { title = "All optimizations", tip = "Every optimization on, the experimental ones too; enhancements at their defaults. In single player the world is then simulated 60 times a second with smooth motion between the steps: people, cars and the camera are shown about 11 ms later, and the game plays as it does locked at 60 fps.", apply = function()
             -- the Enhancements master, its category switches and its settings back to the default (maintainer, 2026-10-24)
             local n = allOn(1, false) + API.resetKeys({ API.MASTERS[2].key }) + API.resetKeys(API.catMasters(2))
                 + API.resetKeys(API.pageKeys(2))

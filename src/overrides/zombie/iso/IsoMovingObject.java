@@ -478,7 +478,10 @@ implements Mover {
         return this.thumpTarget;
     }
 
+    public int pzoptCalmAt; // pzopt: calmZombies (pzopt.Calm), 0 = in no list of it, i + 1 = act[i], -(r + 1) = row r
+
     public void setThumpTarget(Thumpable thumpTarget) {
+        if (this.pzoptCalmAt < 0) pzopt.Calm.touch((zombie.characters.IsoGameCharacter)this); // pzopt: calmZombies
         this.thumpTarget = thumpTarget;
     }
 

@@ -179,6 +179,8 @@ function Remove-AgentArg {
   }
 }
 function Add-AgentArg {
+  # left by an in-game update before 2026-12-27 that Windows refused (issue #162)
+  Remove-Item -LiteralPath (Join-Path $Dir 'pzopt\agent\pzopt-agent.jar.pzopt-new') -Force -ErrorAction SilentlyContinue
   if (-not (Test-Path -LiteralPath (Join-Path $Dir 'pzopt\agent\pzopt-agent.jar'))) { return }
   $j = Get-Content -LiteralPath $Json -Raw | ConvertFrom-Json
   if (@($j.vmArgs) -notcontains $AgentArg) {
@@ -448,14 +450,6 @@ if ($Uninstall) {
 
 Wait-GameClosed
 if (-not $Rev) { Fail "could not read the game revision from $Jar" }
-if ((Test-Path $Manifest) -or (Test-Path (Join-Path $Dir 'pzopt-files.txt'))) {
-  $oldRev = 'unknown'
-  if (Test-Path $Manifest) { $m = Get-Content $Manifest | Select-String '^# revision=(\S+)' | Select-Object -First 1; if ($m) { $oldRev = $m.Matches[0].Groups[1].Value } }
-  Write-Host "replacing the installed build (for game revision $oldRev; this game is $Rev)"
-  [void](Remove-Install)
-}
-
-Reset-Aot
 # the launcher must search "." before the jar or loose classes never load
 $cp = @((Get-Content $Json -Raw | ConvertFrom-Json).classpath)
 if (($cp.IndexOf('.') -lt 0) -or ($cp.IndexOf('projectzomboid.jar') -lt 0) -or ($cp.IndexOf('.') -gt $cp.IndexOf('projectzomboid.jar'))) {
@@ -483,28 +477,52 @@ if ($From) {
   if ($gh) { & gh auth status 2>$null | Out-Null; $ghOk = ($LASTEXITCODE -eq 0) }
   $h = @{ Accept = 'application/vnd.github+json' }
   if ($env:GITHUB_TOKEN) { $h.Authorization = "Bearer $env:GITHUB_TOKEN" }
-  # the release is found by its asset, never by the tag: tags are b<version>-<date>-<time>-<commit> and hold no revision
-  if ($ghOk) {
-    # -join: one JSON text, so ConvertFrom-Json yields the releases themselves on Windows PowerShell 5.1 too
-    $rels = (& gh api "repos/$RepoSlug/releases?per_page=50") -join "`n" | ConvertFrom-Json
-  } else {
-    $rels = Invoke-RestMethod -UseBasicParsing -Headers $h "https://api.github.com/repos/$RepoSlug/releases?per_page=50"
+  # A release's files have fixed addresses. Only the list behind them is limited (GitHub answers 60 requests an hour from one
+  # connection), so it is asked only when the newest release has nothing for this game.
+  $have = $false
+  if (-not $ghOk) {
+    $from1 = if ($Tag) { "download/$Tag" } else { 'latest/download' }
+    Write-Host ("downloading $pattern" + $(if ($Tag) { " from release $Tag" }))
+    try {
+      Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$RepoSlug/releases/$from1/$pattern" -OutFile (Join-Path $tmp $pattern)
+      $have = $true
+    } catch {
+      $code = 0
+      if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+      if ($code -ne 404) { Fail "could not download $pattern from GitHub: $($_.Exception.Message)`nNothing was changed; run the installer again." }
+      if ($Tag) { Fail "release $Tag has no $pattern (your game revision is $Rev)" }
+    }
   }
-  $asset = $null
-  # the list's order is by the tagged commit's date, not by publish date
-  foreach ($r in ($rels | Sort-Object -Property published_at -Descending)) {
-    if ($Tag -and $r.tag_name -ne $Tag) { continue }
-    $a = $r.assets | Where-Object { $_.name -eq $pattern } | Select-Object -First 1
-    if ($a) { $asset = $a; $Tag = $r.tag_name; break }
-  }
-  if (-not $asset) { Fail "no release has $pattern (your game revision $Rev is a build these classes were not built for)" }
-  Write-Host "downloading $pattern from release $Tag"
-  if ($ghOk) {
-    & gh release download $Tag -R $RepoSlug -p $pattern -D $tmp
-    if ($LASTEXITCODE -ne 0) { Fail 'gh release download failed' }
-  } else {
-    $h.Accept = 'application/octet-stream'
-    Invoke-WebRequest -UseBasicParsing -Headers $h -Uri $asset.url -OutFile (Join-Path $tmp $pattern)
+  if (-not $have) {
+    # the release is found by its asset, never by the tag: tags are b<version>-<date>-<time>-<commit> and hold no revision
+    # The list is read page by page until a release has a zip for this game: an older game's newest is far down (286 in December 2026).
+    $asset = $null
+    for ($page = 1; -not $asset -and $page -le 20; $page++) {
+      $what = if ($Tag) { "releases/tags/$Tag" } else { "releases?per_page=100&page=$page" }
+      if ($ghOk) {
+        # -join: one JSON text, so ConvertFrom-Json yields the releases themselves on Windows PowerShell 5.1 too
+        $rels = (& gh api "repos/$RepoSlug/$what") -join "`n" | ConvertFrom-Json
+      } else {
+        $rels = Invoke-RestMethod -UseBasicParsing -Headers $h "https://api.github.com/repos/$RepoSlug/$what"
+      }
+      if (-not $rels) { break }
+      # the list's order is by the tagged commit's date, not by publish date
+      foreach ($r in ($rels | Sort-Object -Property published_at -Descending)) {
+        $a = $r.assets | Where-Object { $_.name -eq $pattern } | Select-Object -First 1
+        if ($a) { $asset = $a; $found = $r.tag_name; break }
+      }
+      if ($Tag) { break }
+    }
+    if (-not $asset) { Fail "no release has $pattern (your game revision $Rev is a build these classes were not built for)" }
+    $Tag = $found
+    Write-Host "downloading $pattern from release $Tag"
+    if ($ghOk) {
+      & gh release download $Tag -R $RepoSlug -p $pattern -D $tmp
+      if ($LASTEXITCODE -ne 0) { Fail 'gh release download failed' }
+    } else {
+      $h.Accept = 'application/octet-stream'
+      Invoke-WebRequest -UseBasicParsing -Headers $h -Uri $asset.url -OutFile (Join-Path $tmp $pattern)
+    }
   }
   $Zip = Join-Path $tmp $pattern
 }
@@ -524,6 +542,15 @@ if ($From) {
 }
 $zipRev = ([regex]::Match($bi, '(?m)^revision=(\S+)')).Groups[1].Value
 if ($zipRev -ne $Rev) { Fail "$Source was built for game revision $zipRev but this game is $Rev; the classes would disable themselves. Get the build for $Rev" }
+# Only now, with the new files here and made for this game: a release that has none, or a download that fails, leaves the
+# installed build as it is.
+if ((Test-Path $Manifest) -or (Test-Path (Join-Path $Dir 'pzopt-files.txt'))) {
+  $oldRev = 'unknown'
+  if (Test-Path $Manifest) { $m = Get-Content $Manifest | Select-String '^# revision=(\S+)' | Select-Object -First 1; if ($m) { $oldRev = $m.Matches[0].Groups[1].Value } }
+  Write-Host "replacing the installed build (for game revision $oldRev; this game is $Rev)"
+  [void](Remove-Install)
+}
+Reset-Aot
 # No manifest is left at this point, so a release file already in the folder is either the remains of an install that
 # stopped before writing one (the game keeps its own classes in the jar), replaced (refusing left no way out: -Uninstall
 # found nothing to remove, and the game crashed on an override whose pzopt classes were missing), or another Java mod's

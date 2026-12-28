@@ -277,7 +277,14 @@ public final class Sway {
    private static boolean floorOn;
 
    public static boolean floorBegin() {
-      if (!frameOn || floorOn) {
+      if (!frameOn) {
+         return false;
+      }
+      DrawRecorder r = DrawRecorder.current(); // a floor a frame worker records: its own flag (floorOn is the game thread's, which bakes floors and walls meanwhile)
+      if (r != null) {
+         return !r.swayFloor && (r.swayFloor = true);
+      }
+      if (floorOn) {
          return false;
       }
       floorOn = true;
@@ -285,7 +292,52 @@ public final class Sway {
    }
 
    public static void floorEnd() {
-      floorOn = false;
+      DrawRecorder r = DrawRecorder.current();
+      if (r != null) {
+         r.swayFloor = false;
+      } else {
+         floorOn = false;
+      }
+   }
+
+   /**
+    * A recorded start of a patched program is moving into the frame's list (tileRecordBatchSim's splice, game thread):
+    * its sway uniform as {@link #startShader} would have set it at this place of the stream. The recorder left the kind
+    * only: which uniform is needed depends on the starts before it.
+    */
+   static void splicedStart(TextureDraw texd, int program, boolean floor) {
+      ShaderUniformSetter a;
+      Integer l1 = OBJ_LOC.get(program); // (the recorder looked it up)
+      if (floor) {
+         CLEAN.remove(program);
+         a = ShaderUniformSetter.uniform4f(l1, 0F, 0F, 0F, 0F);
+         floorDraws++;
+      } else if (CLEAN.contains(program)) {
+         return;
+      } else {
+         CLEAN.add(program);
+         a = ShaderUniformSetter.uniform4f(l1, 0F, 0F, 0F, 2F);
+         rigidDraws++;
+      }
+      if (texd.drawer instanceof ShaderUniformSetter tail) {
+         while (tail.pzoptNext() != null) {
+            tail = tail.pzoptNext();
+         }
+         tail.setNext(a);
+      } else {
+         texd.drawer = a;
+      }
+   }
+
+   /** devDrawListCheck: which programs say "rigid", kept across a stock pass that is rolled back. */
+   static Object cleanSnapshot() {
+      return new java.util.ArrayList<>(CLEAN);
+   }
+
+   @SuppressWarnings("unchecked")
+   static void cleanRestore(Object o) {
+      CLEAN.clear();
+      CLEAN.addAll((java.util.List<Integer>)o);
    }
 
    public static void end() {
@@ -294,7 +346,14 @@ public final class Sway {
    }
 
    /** Render thread: the bound program's sway uniform back to "rigid" (after a plant's draws). */
-   private static final TextureDraw.GenericDrawer RESET = new TextureDraw.GenericDrawer() {
+   static final TextureDraw.GenericDrawer RESET = new Reset();
+
+   private static final class Reset extends TextureDraw.GenericDrawer implements OneTarget {
+      @Override
+      public boolean draws() {
+         return false;
+      }
+
       @Override
       public void render() {
          int prog = Ssr.boundProgram();
@@ -309,7 +368,8 @@ public final class Sway {
             GL20.glUniform4f(l, 0F, 0F, 0F, 2F);
          }
       }
-   };
+   }
+
    private static final HashMap<Integer, Integer> RESET_LOC = new HashMap<>();
 
    public static float phaseOf(int x, int y, int k) {
@@ -327,6 +387,11 @@ public final class Sway {
 
    /** Game thread: programs whose sway uniform says "rigid" (a plant's draw dirties it; the next rigid draw sets it once). */
    private static final java.util.HashSet<Integer> CLEAN = new java.util.HashSet<>();
+
+   /** Game thread (BakeSame): no program is known to hold the rigid value: the next rigid start sets it again. */
+   static void forgetRigid() {
+      CLEAN.clear();
+   }
 
    private static int objLoc(Shader shader, java.util.Map<Integer, Integer> map, String name) {
       int id = shader.getID();
@@ -363,7 +428,20 @@ public final class Sway {
       if (!frameOn) {
          return uniforms;
       }
-      if (DrawRecorder.onRecordingThread()) {
+      DrawRecorder rec = DrawRecorder.current();
+      if (rec != null && rec.batchSim) {
+         // spliced start by start: the recorder says what the draw is (TextureDraw.d, unused by a start), the splice gives
+         // the uniform in stream order (splicedStart). Until 2026-12-27 a recorded floor got the rigid uniform of below
+         Shader shader = Shader.ShaderMap.get(program);
+         boolean patched = shader != null && isPatchedShader(shader) && objLoc(shader, OBJ_LOC, "pzSwObj") >= 0 && objLoc(shader, OBJ2_LOC, "pzSwObj2") >= 0;
+         boolean floor = rec.swayFloor && Config.SWAY_FLOOR_EXACT;
+         texd.d = !patched ? 0 : floor ? 2 : 1;
+         if (patched && floor && GrassReal.CARPET_SWAY) {
+            texd.c = TAG;
+         }
+         return uniforms;
+      }
+      if (rec != null) {
          // tileRecordVisuals: a per-frame tile recorded on a frame worker. Nothing bakes there, so the object's start is the
          // rigid one; written every time (the "already rigid" shortcut tracks the program's state in stream order, which
          // the parallel recording does not have) and without the game thread's lookup cache
@@ -822,6 +900,7 @@ public final class Sway {
       float muA, muB, mvA, mvB, uvX, uvY;
       int wx, wy; // its chunk (the lawn's trails)
       boolean ground; // the texture holds level 0
+      float edgeL, edgeR; // the largest amplitude (0..1) of a tree near the texture's left / right edge (swaySeamPad)
    }
 
    /** Render thread: the texture-space mapping of render chunk {@code rc}'s texture (its chunk, levels and zoom regime). */
@@ -946,6 +1025,7 @@ public final class Sway {
       if (a != null && clear) {
          a.pendingClear = true;
          a.any = false;
+         a.edgeL = a.edgeR = 0F;
          java.util.Arrays.fill(a.mask, (byte)0);
          a.maskDirty = true;
       }
@@ -1094,8 +1174,33 @@ public final class Sway {
 
    private static boolean auxWrite;
 
+   /**
+    * A drawer of ours inside a bake that leaves the draw buffers as they are (swayOneTarget): it draws nothing, or into the first one alone (its end
+    * puts the colour masks back with {@link #afterColorMask}). A bush's reset and each run of blood spots switched the draw buffers off and the next
+    * sprite on again, and at every switch the driver checks the framebuffer anew.
+    */
+   public interface OneTarget {
+      /** Whether it draws at all (else not even the mask is touched). */
+      default boolean draws() {
+         return true;
+      }
+   }
+
+   static long targetSwitches, targetsKept; // glDrawBuffers of the bakes; drawers that needed none
+
+   private static boolean oneTarget() { // dev: phases of N ms with and without, for a comparison inside a drive
+      return Config.SWAY_ONE_TARGET && (Config.DEV_SWAY_TARGETS_MS <= 0 || (System.nanoTime() / 1_000_000L / Config.DEV_SWAY_TARGETS_MS & 1L) == 0L);
+   }
+
    /** Render thread, TextureDraw.run while both draw buffers are on: ops that bind a program of their own turn it off. */
    public static void beforeOp(TextureDraw texd) {
+      if (texd.type == TextureDraw.Type.DrawModel && texd.drawer instanceof OneTarget o && oneTarget()) {
+         if (o.draws()) {
+            auxOff();
+         }
+         targetsKept++;
+         return;
+      }
       switch (texd.type) {
          case DrawModel:
          case DrawSkyBox:
@@ -1112,6 +1217,7 @@ public final class Sway {
             GL30.glColorMaski(1, true, true, true, true);
             mrt = false;
             auxWrite = false;
+            targetSwitches++;
             break;
          case ShaderUpdate:
             onProgram(texd.a, null);
@@ -1489,7 +1595,7 @@ public final class Sway {
 
    static Frame renderFrame;
    static int frameSerial;
-   private static final String[] UNIFORMS = {"pzSwOn", "pzSwAux", "pzSwMap", "pzSwWind", "pzSwPh", "pzSwGust", "pzSwPx", "pzSwGustTex", "pzSwMask", "pzSwPrevW", "pzSwPrevPh", "pzSwMvK", "pzSwPush", "pzSwPushN", "pzSwMvImg", "pzSwEpoch", "pzSwMvTile", "pzSwWave", "pzSwWaveP", "pzSwLawnOn", "pzSwTrail", "pzSwTr"};
+   private static final String[] UNIFORMS = {"pzSwOn", "pzSwAux", "pzSwMap", "pzSwWind", "pzSwPh", "pzSwGust", "pzSwPx", "pzSwGustTex", "pzSwMask", "pzSwPrevW", "pzSwPrevPh", "pzSwMvK", "pzSwPush", "pzSwPushN", "pzSwMvImg", "pzSwEpoch", "pzSwMvTile", "pzSwWave", "pzSwWaveP", "pzSwLawnOn", "pzSwTrail", "pzSwTr", "pzSwPad"};
    private static final HashMap<Integer, int[]> LOCATIONS = new HashMap<>();
    private static final HashMap<Integer, Integer> APPLIED = new HashMap<>();
    private static final HashMap<Integer, Integer> LAST_TEX = new HashMap<>();
@@ -1520,6 +1626,9 @@ public final class Sway {
 
    /** Render thread, ChunkRenderShader.startRenderThread: this frame's wind and this chunk texture's sway attributes. */
    public static void chunkDraw(Shader shader, TextureDraw texd) {
+      if (KeepFx.still) {
+         return; // keepEffects: the plants stand still in the kept picture (remap and twinOrSelf leave the program without sway)
+      }
       if (!compositePatched || Config.DEV_SWAY_VARIANT_STOCK && (Config.DEV_SWAY_SKIP & 16) == 0) {
          return;
       }
@@ -1662,10 +1771,54 @@ public final class Sway {
          if (l[21] >= 0) {
             trailUniform(l[21], a);
          }
+         if (l[22] >= 0) {
+            // the quad reaches past an edge a tree stands at by the furthest that tree can lean over it now
+            GL20.glUniform4f(l[22], pad(a.edgeL * f.amp, f.dirX < 0F, f.lean, f.osc, f.flutter), pad(a.edgeR * f.amp, f.dirX > 0F, f.lean, f.osc, f.flutter),
+               a.uvX, 1F / Math.max(0.05F, f.zoom));
+         }
          compositeSwayDraws++;
       } else {
          GL20.glUniform4f(l[0], 0F, 0F, 0F, 1F);
+         if (l[22] >= 0) {
+            GL20.glUniform4f(l[22], 0F, 0F, 0F, 1F);
+         }
       }
+   }
+
+   /**
+    * How far (logical px) a tree of amplitude {@code amp} at a chunk texture's side edge can lean past it: the shader's
+    * displacement (pzSwDk) at its largest towards that side. {@code down}: that side is downwind. 0: no tree there.
+    */
+   static float pad(float amp, boolean down, float lean, float osc, float flutter) {
+      if (!SEAM_PAD || amp <= 0F) {
+         return 0F;
+      }
+      float swing = down ? lean + osc : Math.max(0F, Math.max(osc * 0.45F - lean * 0.3F, osc - lean)); // the gust at 1, or at 0 / 1
+      return (float)Math.ceil(amp * AMP_MAX_PX * (swing + 1.3F * flutter)) + 1F;
+   }
+
+   /** The sway programs draw past the chunk texture's side edges (swaySeamPad): not in the look before 2026-12-27. */
+   private static final boolean SEAM_PAD = !Config.DEV_SWAY_SEAM_OLD;
+
+   /**
+    * The chunk composite's vertex shader for the sway programs. Two chunk textures that touch without overlapping (side by
+    * side on screen) share a tree across their edge. Where it sways from one over into the other, the pixel's texel is in the
+    * first texture and the pixel in the second one's quad: nobody drew it, a slit as wide as the sway (black, or what stands
+    * behind the tree). So the quad reaches past an edge a tree stands at (pzSwPad: px left / right, uv a px, 1 / zoom) and
+    * the fragment shader draws there the tree texels that lean out, and what this texture has behind where they left a gap.
+    */
+   static String patchVertex(String code) {
+      if (!SEAM_PAD || code == null || code.contains("pzSwPad") || !code.contains("ModelViewProjection") || !code.contains("texCoord")) {
+         return code;
+      }
+      int main = code.indexOf("void main"), end = code.lastIndexOf('}');
+      if (main < 0 || end < main) {
+         return code;
+      }
+      return code.substring(0, main) + "uniform vec4 pzSwPad;\n" + code.substring(main, end)
+         + "   float pzSwSide = texCoord.x < 0.5 ? -pzSwPad.x : pzSwPad.y;\n"
+         + "   texCoord.x += pzSwSide * pzSwPad.z;\n"
+         + "   gl_Position.x += ModelViewProjection[0][0] * pzSwSide * pzSwPad.w;\n" + code.substring(end);
    }
 
    // ------------------------------------------------------------------------------------------------ shaders
@@ -1687,7 +1840,7 @@ public final class Sway {
     * the StartShader), so a chunk draw still binds one program and runs one start, as in stock.
     */
    public static int remap(int program, TextureDraw texd) {
-      if (program == 0 || stockCompositeFrag == null) {
+      if (program == 0 || stockCompositeFrag == null || KeepFx.still) {
          return program;
       }
       zombie.viewCone.ChunkRenderShader stock = zombie.core.SceneShaderStore.chunkRenderShader;
@@ -1773,7 +1926,8 @@ public final class Sway {
          return code;
       }
       if (base.equals("pzopt_swChunk.vert")) {
-         return pendingTwinVert != null ? pendingTwinVert : stockCompositeVert != null ? stockCompositeVert : code;
+         return pendingTwinVert != null ? patchVertex(pendingTwinVert) : stockCompositeVert == null ? code
+            : Config.DEV_SWAY_VARIANT_STOCK ? stockCompositeVert : patchVertex(stockCompositeVert);
       }
       if (!base.endsWith(".frag")) {
          return code;
@@ -1781,7 +1935,7 @@ public final class Sway {
       String name = base.substring(0, base.length() - 5);
       try {
          if (name.equals("pzopt_swChunk") && pendingTwinFrag != null) {
-            String p = patchComposite(pendingTwinFrag, false); // a twin of pixelLight's / the sprite filter's composite
+            String p = patchComposite(pendingTwinFrag, false, padded(pendingTwinVert)); // a twin of pixelLight's / the sprite filter's composite
             if (p == null) {
                Log.warn("foliage sway: a composite twin could not be patched");
                return FAILED_SOURCE; // (never the placeholder: its empty main draws black)
@@ -1795,7 +1949,7 @@ public final class Sway {
             if (Config.DEV_SWAY_VARIANT_STOCK && stockCompositeFrag != null) {
                return stockCompositeFrag; // dev: the variant is a plain copy of the game's program (the switch's own cost)
             }
-            String p = stockCompositeFrag == null ? null : patchComposite(stockCompositeFrag, false);
+            String p = stockCompositeFrag == null ? null : patchComposite(stockCompositeFrag, false, padded(stockCompositeVert));
             if (p == null || !compiles(p)) {
                Log.warn("foliage sway: the composite variant does not compile (" + lastLog + ")");
                return FAILED_SOURCE; // (never the placeholder: its empty main draws black)
@@ -1923,7 +2077,7 @@ public final class Sway {
     * twin (each start sets every pass's uniforms: +74 us of render thread a frame with the full set).
     */
    public static Shader twinOrSelf(Shader want, TextureDraw texd) {
-      if (want == null || !compositePatched || texd == null || texd.tex1 == null || TWIN_BASE.containsKey(want.getID())) {
+      if (want == null || KeepFx.still || !compositePatched || texd == null || texd.tex1 == null || TWIN_BASE.containsKey(want.getID())) {
          return want;
       }
       Frame f = renderFrame;
@@ -2126,6 +2280,204 @@ public final class Sway {
       return lod + "(pzSwGustTex, (wp * pzSwGust.z + (" + drift + ") + 0.5) / 32.0, 0.0).r";
    }
 
+   // ---- keepEffects (pzopt.KeepFx): the plants sway in the pass over the kept picture
+
+   /** Render thread: plants sway in this frame's composite. */
+   static boolean keepOn() {
+      Frame f = renderFrame;
+      return compositePatched && f != null && f.on;
+   }
+
+   /** Render thread: the sway attributes of a chunk texture by its depth texture, 0 when no plant stands in it. */
+   static int keepPlants(int depthTex) {
+      Aux a = BY_DEPTH.get(depthTex);
+      if (a == null) {
+         return 0;
+      }
+      a.lastDrawNs = System.nanoTime();
+      return a.any ? a.tex : 0;
+   }
+
+   /** GLSL 4.50: {@code vec2 pzSwKeepD(vec2 rg, vec2 wp)}, the displacement (logical px, x right, y down) of the plant texel with attribute rg: patchComposite's own functions. */
+   static String keepGlsl() {
+      StringBuilder b = new StringBuilder();
+      java.util.function.Consumer<String> L = x -> b.append(x).append('\n');
+      L.accept("uniform sampler2D pzSwGustTex;");
+      L.accept("uniform vec4 pzSwWind, pzSwPh, pzSwGust, pzSwWave;");
+      L.accept("vec3 pzSwDec(vec2 rg) { float q = floor(rg.r * 255.0 + 0.5); float w = floor(q / 4.0); return vec3(w / 63.0, q - 4.0 * w, floor(floor(rg.g * 255.0 + 0.5) / 16.0) / 16.0); }");
+      L.accept("float pzSwWv(vec2 wp, vec3 W) {");
+      L.accept("   if (W.x == 0.0) return 0.0;");
+      L.accept("   float x = wp.x * pzSwWind.z;");
+      L.accept("   float ph = x * 0.78539816 - W.y + 0.9 * sin(wp.y * 0.12271846 + W.z) + 0.45 * sin(wp.y * 0.29452431 - x * 0.09817477);");
+      L.accept("   float w = 0.5 + 0.5 * sin(ph);");
+      L.accept("   return (w * w * w - pzSwWave.w) * W.x;");
+      L.accept("}");
+      if (Config.SWAY_PUSH) {
+         L.accept("uniform vec4 pzSwPush[" + MAX_PUSH + "];");
+         L.accept("uniform float pzSwPushN;");
+         L.accept("float pzSwPushX(vec2 wp) {");
+         L.accept("   float x = 0.0;");
+         L.accept("   for (int i = 0; i < " + MAX_PUSH + "; i++) {");
+         L.accept("      if (float(i) >= pzSwPushN) break;");
+         L.accept("      vec4 P = pzSwPush[i];");
+         L.accept("      vec2 d = wp - P.xy; d -= " + GUST_PERIOD_SQ + " * floor(d / " + GUST_PERIOD_SQ + " + 0.5);");
+         L.accept("      float fv = d.y > 0.0 ? max(0.0, 1.0 - d.y / P.z) : clamp(1.0 + (d.y + 3.0) / P.z, 0.0, 1.0);");
+         L.accept("      float t = d.x / (1.5 * P.z);");
+         L.accept("      float fu = max(0.0, 1.0 - t * t);");
+         L.accept("      x += 2.5 * t * fu * fu * fv * P.w;");
+         L.accept("   }");
+         L.accept("   return x;");
+         L.accept("}");
+      }
+      L.accept("vec2 pzSwKeepD(vec2 rg, vec2 wp) {");
+      L.accept("   vec3 a = pzSwDec(rg);");
+      L.accept("   float g = " + gustExpr((Config.DEV_SWAY_SKIP & 4) != 0, "textureLod", "pzSwGust.xy") + ";");
+      L.accept("   float amp = a.x * " + AMP_MAX_PX + " * pzSwWind.x;");
+      L.accept("   float ph = (a.y < 0.5 ? pzSwPh.x : (a.y < 1.5 ? pzSwPh.y : (a.y < 2.5 ? pzSwPh.z : pzSwPh.w))) + a.z * 6.2831853;");
+      L.accept("   float x = amp * pzSwWind.z * (pzSwWind.y * (0.3 + 0.7 * g) + pzSwWind.w * (0.45 + 0.55 * g) * sin(ph + g * 2.5));");
+      L.accept("   if (a.y > 0.5) x += amp * pzSwGust.w * (0.3 + g) * sin(ph * 2.7 + a.z * 11.0 + dot(wp, vec2(1.7, 0.9)));");
+      L.accept("   else x += a.x * pzSwWv(wp, pzSwWave.xyz);");
+      L.accept("   vec2 d = vec2(x, 0.08 * abs(x));");
+      if (Config.SWAY_PUSH) {
+         L.accept("   if (pzSwPushN > 0.5) { float px = a.x * " + AMP_MAX_PX + " * 0.9 * pzSwPushX(wp); d += vec2(px, 0.1 * abs(px)); }");
+      }
+      L.accept("   return d;");
+      L.accept("}");
+      if (LAWN_FORWARD) {
+         keepLawnGlsl(L);
+      }
+      return b.toString();
+   }
+
+   /**
+    * {@code void pzSwKeepLawn(vec2 rg, vec2 wp, float zoomed)}: rendered grass in the kept picture, what patchComposite's pzSwLawn does to the picture. With one step
+    * ({@code swayIterations} 1, the default) the composite moves a lawn pixel by its own displacement as any plant's (pzSwD), and takes from the search the
+    * colour it mixes in: {@code pzSwKfr}, the share, and {@code pzSwKt2}, where from (window px off, x right, y down). The search goes over KeepFx's
+    * {@code vec2 plantAt(vec2 px)}, the attribute that far away. {@code pzSwFlat} is how far the lawn lies down here. The trail map is asked by the
+    * world's half squares, each with its own key.
+    */
+   private static void keepLawnGlsl(java.util.function.Consumer<String> L) {
+      L.accept("uniform float pzSwLawnOn;");
+      L.accept("uniform sampler2D pzSwTrail;");
+      L.accept("uniform vec4 pzSwTr;   // now (s; < 0 none), 1 / trail recovery, 1 / regrow");
+      L.accept("uniform vec2 pzSwAbs;  // (x, y) of the world - (v + u, v - u) / 2");
+      L.accept("float pzSwFlat = 0.0;");
+      L.accept("vec2 plantAt(vec2 px);");
+      L.accept("float pzSwKfr = 0.0; vec2 pzSwKt2;");
+      L.accept("vec4 pzSwTrAt(vec2 h) {");
+      L.accept("   vec2 b = h - 0.5, i = floor(b), f = b - i; vec4 r = vec4(0.0);");
+      L.accept("   for (int k = 0; k < 4; k++) {");
+      L.accept("      vec2 o = vec2(k == 1 || k == 3 ? 1.0 : 0.0, k >= 2 ? 1.0 : 0.0), t = i + o, n = mod(floor(t / 256.0), 256.0);");
+      L.accept("      vec4 m = textureLod(pzSwTrail, (t + 0.5) / 256.0, 0.0);");
+      L.accept("      float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y), c = 1.0;");
+      L.accept("      if (m.z == n.x + 256.0 * n.y) {");
+      L.accept("         float a = pzSwTr.x - m.x, ca = pzSwTr.x - m.y;");
+      L.accept("         if (pzSwTr.y > 0.0 && a >= 0.0) { float q = clamp(1.0 - a * pzSwTr.y, 0.0, 1.0); q *= sqrt(q) * w; r.xyz += vec3(cos(m.w), sin(m.w), 1.0) * q; }");
+      L.accept("         if (pzSwTr.z > 0.0 && ca >= 0.0) c = mix(0.2, 1.0, clamp(ca * pzSwTr.z, 0.0, 1.0));");
+      L.accept("      }");
+      L.accept("      r.w += w * c;");
+      L.accept("   }");
+      L.accept("   return r;");
+      L.accept("}");
+      float gain = Config.DEV_SWAY_LAWN_GAIN_PCT / 100F, hw = 0.9F, ts = Core.tileScale;
+      L.accept("void pzSwKeepLawn(vec2 rg, vec2 wp, float zoomed) {");
+      // the composite looks from texel to texel, a logical pixel each: so does this at 1:1 and closer (up window px a step); zoomed out the picture has one plant a
+      // window pixel: a window pixel a step, z of them a logical one
+      L.accept("   float z = min(zoomed, 1.0), up = max(zoomed, 1.0);");
+      L.accept("   vec3 a0 = pzSwDec(rg);");
+      L.accept("   float g = " + gustExpr((Config.DEV_SWAY_SKIP & 4) != 0, "textureLod", "pzSwGust.xy") + ";");
+      L.accept("   float A = " + AMP_MAX_PX + " * pzSwWind.x * pzSwWind.z;");
+      L.accept("   float c1 = (A * pzSwWind.y * (0.3 + 0.7 * g) + pzSwWv(wp, pzSwWave.xyz)" + (Config.SWAY_PUSH ? " + (pzSwPushN > 0.5 ? " + AMP_MAX_PX + " * 0.9 * pzSwPushX(wp) : 0.0)" : "") + ") * z * " + gain + ";");
+      L.accept("   float c2 = A * pzSwWind.w * (0.45 + 0.55 * g) * z * " + gain + ", pg = pzSwPh.x + g * 2.5;");
+      L.accept("   if (pzSwTr.x >= 0.0) {");
+      L.accept("      vec4 tr = pzSwTrAt(vec2(wp.y + wp.x, wp.y - wp.x) + 2.0 * pzSwAbs);");
+      L.accept("      if (tr.z > 0.02 || tr.w < 0.98) {");
+      L.accept("         pzSwFlat = min(tr.z, 1.0);");
+      L.accept("         vec2 K = vec2((tr.x - tr.y) * " + 32F * ts + ", (tr.x + tr.y) * " + 16F * ts + ") * z * " + 0.92F * hw + ";");
+      L.accept("         K *= tr.w; K.y += z * " + 2F * hw * 16F * ts + " * (1.0 - (1.0 - 0.7 * pzSwFlat) * tr.w);");
+      L.accept("         K.x += (1.0 - pzSwFlat) * tr.w * c1; float o2 = (1.0 - pzSwFlat) * tr.w * c2;");
+      L.accept("         float kl = max(length(K), 0.001); vec2 e = K / kl; o2 *= e.x;");
+      L.accept("         float b2 = a0.x * kl <= 0.5 ? -1.0 : a0.x;");
+      L.accept("         bool bare = a0.x < 1.5 / 63.0 && a0.z > 0.9; if (bare) b2 = -1.0;");
+      L.accept("         for (float d = min(floor(kl * 0.5 + 0.5), 24.0); d > 0.0; d -= 1.0) {");
+      L.accept("            vec2 q = e * d;");
+      L.accept("            vec3 a = pzSwDec(plantAt(q * up));");
+      L.accept("            if (a.x <= 0.0 || a.y > 0.5) continue;");
+      L.accept("            bool ba = a.x < 1.5 / 63.0 && a.z > 0.9;");
+      L.accept("            float x = a.x * (kl + o2 * sin(pg + a.z * 6.2831853));");
+      L.accept("            if (!ba && abs(x - d) <= 0.5) { float xl = x / z, n = floor(xl); pzSwKfr = " + LAWN_FR.replace("X", "(xl - n)") + "; pzSwKt2 = e * (n + 1.0) * zoomed; return; }");
+      L.accept("            if (a.x < b2) { b2 = a.x; bare = ba; }");
+      L.accept("         }");
+      L.accept("         if (bare) pzSwFlat = 0.0;");
+      L.accept("         return;");
+      L.accept("      }");
+      L.accept("   }");
+      L.accept("   float e = abs(c2), hi = c1 + e, lo = c1 - e;");
+      L.accept("   float s = hi + lo >= 0.0 ? 1.0 : -1.0;");
+      L.accept("   float far = min(floor(max(s * hi, s * lo) * " + LAWN_WMAX + " + 0.5), " + FWD_STEPS + ".0), near = -min(floor(max(-s * hi, -s * lo) * " + LAWN_WMAX + " + 0.5), 3.0);");
+      L.accept("   float own = a0.x * (c1 + c2 * sin(pg + a0.z * 6.2831853));");
+      L.accept("   bool stays = abs(own) <= 0.5; float low = stays ? -1.0 : a0.x;");
+      L.accept("   for (float d = far; d >= near; d -= 1.0) {");
+      L.accept("      if (d == 0.0) { if (stays) break; continue; }");
+      L.accept("      vec2 q = vec2(s * d, 0.08 * abs(d));");
+      L.accept("      vec3 a = pzSwDec(plantAt(q * up));");
+      L.accept("      if (a.x <= 0.0 || a.y > 0.5) continue;");
+      L.accept("      float x = s * a.x * (c1 + c2 * sin(pg + a.z * 6.2831853));");
+      L.accept("      if (abs(x - d) <= 0.5) { float xl = x / z, n = floor(xl); pzSwKfr = " + LAWN_FR.replace("X", "(xl - n)") + "; pzSwKt2 = vec2(s * (n + 1.0) * zoomed, q.y * up); return; }");
+      L.accept("      if (a.x < low) { low = a.x; stays = false; }");
+      L.accept("   }");
+      L.accept("   if (stays && a0.x > 1.5 / 63.0) { float xl = abs(own) / z, n = floor(xl); pzSwKfr = " + LAWN_FR.replace("X", "(xl - n)") + "; pzSwKt2 = vec2(sign(own) * (n + 1.0) * zoomed, 0.0); }");
+      L.accept("}");
+   }
+
+   private static int[] keepAt;
+
+   /** Render thread: this frame's wind on the bound program; {@code world}: its window px -> (u, v) uniform; the gust field on texture unit {@code unit}. */
+   static boolean keepUniforms(int prog, int world, int unit, int w, int h) {
+      Frame f = renderFrame;
+      if (!gustTexture()) {
+         return false;
+      }
+      if (keepAt == null) {
+         String[] n = {"pzSwWind", "pzSwPh", "pzSwGust", "pzSwWave", "pzSwPush", "pzSwPushN", "pzSwLawnOn", "pzSwTr", "pzSwAbs"};
+         keepAt = new int[n.length];
+         for (int i = 0; i < n.length; i++) {
+            keepAt[i] = GL20.glGetUniformLocation(prog, n[i]);
+         }
+      }
+      int[] l = keepAt;
+      GL20.glUniform4f(l[0], f.amp, f.lean, f.dirX, f.osc);
+      GL20.glUniform4f(l[1], f.ph[0], f.ph[1], f.ph[2], f.ph[3]);
+      GL20.glUniform4f(l[2], f.gustU, f.gustV, f.gustFreq, f.flutter);
+      GL20.glUniform4f(l[3], f.waveX, f.wavePh, f.waveDr, f.waveZm);
+      if (l[4] >= 0) {
+         PUSH_BUF.clear();
+         PUSH_BUF.put(f.push, 0, MAX_PUSH * 4).flip();
+         GL20.glUniform4fv(l[4], PUSH_BUF);
+         GL20.glUniform1f(l[5], f.nPush);
+      }
+      VP[0] = 0F;
+      VP[1] = 0F;
+      VP[2] = w;
+      VP[3] = h;
+      f.view.mapping(VP, MAP);
+      GL20.glUniform4f(world, MAP[0], MAP[1] + Math.floorMod(f.view.ox - f.view.oy, (int)GUST_PERIOD_SQ), MAP[2], MAP[3] + Math.floorMod(f.view.ox + f.view.oy, (int)GUST_PERIOD_SQ));
+      org.lwjgl.opengl.GL45.glBindTextureUnit(unit, gustTex);
+      if (l[6] >= 0) {
+         GL20.glUniform1f(l[6], GrassReal.CARPET_SWAY ? 1F : 0F);
+      }
+      if (l[7] >= 0) {
+         boolean trails = GrassReal.CARPET_SWAY && GrassTrails.ready() && !GrassTrails.CHUNKS.isEmpty() && (GrassTrails.trailK > 0F || GrassTrails.cutK > 0F);
+         GL20.glUniform4f(l[7], trails ? GrassTrails.now : -1F, GrassTrails.trailK, GrassTrails.cutK, 0F);
+         if (trails) {
+            org.lwjgl.opengl.GL45.glBindTextureUnit(unit + 1, GrassTrails.tex);
+            float mu = Math.floorMod(f.view.ox - f.view.oy, (int)GUST_PERIOD_SQ), mv = Math.floorMod(f.view.ox + f.view.oy, (int)GUST_PERIOD_SQ);
+            GL20.glUniform2f(l[8], Math.floorMod(f.view.ox, 32768) - (mv + mu) / 2F, Math.floorMod(f.view.oy, 32768) - (mv - mu) / 2F);
+         }
+      }
+      return true;
+   }
+
    /** The sway programs write their own motion vectors (DLSS on at compile time; swayMotionVectors). */
    /** swayMvImage: the plant fragments store their motion in an image (no second render target in the composite). */
    static boolean mvImage() {
@@ -2179,6 +2531,16 @@ public final class Sway {
    }
 
    static String patchComposite(String code, boolean inPlace) {
+      return patchComposite(code, inPlace, SEAM_PAD && !inPlace);
+   }
+
+   /** Does the quad of a composite with this vertex shader reach past the texture's edges (patchVertex took it)? */
+   private static boolean padded(String vert) {
+      return SEAM_PAD && vert != null && patchVertex(vert).contains("pzSwPad");
+   }
+
+   /** {@code pad}: the program's vertex shader is patchVertex's: without the wider quad nobody would draw what the edges leave to the neighbour. */
+   static String patchComposite(String code, boolean inPlace, boolean pad) {
       boolean bl = bindless(inPlace);
       if (bl) {
          // GLSL 4.00+ for bindless samplers: the stock 1.20 composite as 4.20 compatibility (varying, texture2D, gl_FragColor stay)
@@ -2221,7 +2583,7 @@ public final class Sway {
             // pixelLight's twin (swayLightUndisplaced): only the colour and the depth come from the moved texel; its light
             // taps keep the pixel's own texel (light is smooth), so they need not wait for the sway lookup
             ? c.replaceAll("\\b(texture2D|texture)\\(\\s*(DIFFUSE|DEPTH)\\s*,\\s*texCoord\\b", "$1($2, pzSwT")
-            : c.replaceAll("\\btexCoord\\b", "pzSwT")).replace("@@PZSW_DECL@@", decl + "\nvec2 pzSwT;\n" + (LAWN_FORWARD ? "vec2 pzSwT2 = vec2(0.0);\nfloat pzSwFr = 0.0; float pzSwFlat = 0.0;\n" : "") + "vec2 pzSwMv = vec2(0.0);\nfloat pzSwLod;\n" + (Config.SWAY_TWIN_ALL
+            : c.replaceAll("\\btexCoord\\b", "pzSwT")).replace("@@PZSW_DECL@@", decl + "\nvec2 pzSwT;\n" + (pad ? "float pzSwBack = 0.0;\n" : "") + (LAWN_FORWARD ? "vec2 pzSwT2 = vec2(0.0);\nfloat pzSwFr = 0.0; float pzSwFlat = 0.0;\n" : "") + "vec2 pzSwMv = vec2(0.0);\nfloat pzSwLod;\n" + (Config.SWAY_TWIN_ALL
             // (swayTwinAll: a texture without attributes keeps the implicit level; a uniform branch, derivatives stay valid)
             ? "uniform vec4 pzSwOn;\nvec4 pzSwFetch(sampler2D s, vec2 uv) { if (pzSwOn.x < 0.5) return " + (glslVersion(code) >= 130 ? "texture" : "texture2D") + "(s, uv); return " + tex0 + "(s, uv, pzSwLod); }"
             : Config.SWAY_PREFETCH
@@ -2438,6 +2800,40 @@ public final class Sway {
       // the chunk quad is affine: its mip level is one number per draw (set with the texture), no derivatives per fragment
       L.accept("   pzSwLod = pzSwOn.w;");
       boolean prefetch = Config.SWAY_PREFETCH && !Config.SWAY_TWIN_ALL;
+      if (pad) {
+         // past the texture's side edge (patchVertex): a tree's texel that leans out here. The tree is the one at the
+         // edge on this row, or a little further in (a gap in the crown)
+         L.accept("   if (texCoord.x < 0.0 || texCoord.x >= 1.0) {"); // (1.0: a pixel centre right on the edge is the neighbour's, whose tree texel is here)
+         L.accept("      float sd = texCoord.x < 0.0 ? 1.0 : -1.0;");
+         L.accept("      vec2 e = vec2(texCoord.x < 0.0 ? 0.25 * pzSwOn.y : 1.0 - 0.25 * pzSwOn.y, texCoord.y);");
+         L.accept("      vec2 wp = vec2(pzSwMap.x * texCoord.x + pzSwMap.y, pzSwMap.z * texCoord.y + pzSwMap.w);");
+         L.accept("      float g = " + gustExpr(noGust, lod, "pzSwGust.xy") + ";");
+         L.accept("      vec2 fill = vec2(-1.0);");
+         L.accept("      for (int k = 0; k < 3; k++) {");
+         L.accept("         vec3 a = pzSwDec(" + lod + "(pzSwAux, e + vec2(sd * 7.0 * float(k) * pzSwOn.y, 0.0), 0.0).rg);");
+         L.accept("         if (a.x <= 0.0 || a.y < 2.5) continue;");
+         L.accept("         vec2 d = pzSwD(a, g, wp), s = texCoord - pzSwUv(d);");
+         L.accept("         if (s.x <= 0.0 || s.x >= 1.0 || s.y <= 0.0 || s.y >= 1.0) continue;");
+         L.accept("         vec2 rs = " + lod + "(pzSwAux, s, 0.0).rg; vec3 am = pzSwDec(rs);");
+         L.accept("         float ds = floor(" + lod + "(DEPTH, s, 0.0).r * 65535.0 + 0.5), gs = floor(rs.g * 255.0 + 0.5);");
+         L.accept("         if (ds > 65534.5) continue;"); // nothing there
+         L.accept("         bool pl = am.x > 0.0 && am.y > 2.5 && ds - 2.0 * floor(ds * 0.5) > 0.5" + (check ? " && abs((ds - 16.0 * floor(ds / 16.0)) - (gs - 16.0 * floor(gs / 16.0))) < 0.5" : "") + ";");
+         L.accept("         if (!pl) { if (fill.x < 0.0) fill = s; continue; }");
+         L.accept("         if (abs(pzSwD(am, g, wp).x - d.x) > 1.0) continue;");
+         L.accept("         pzSwT = s;" + (prefetch ? " pzSwMoved = true;" : ""));
+         if (view) L.accept("         pzSwTint = vec4(1.0, 1.0, 0.0, 0.8);");
+         if (mv) L.accept(motion(noGust, lod));
+         if (mvImg) L.accept(motionStore());
+         L.accept("         return;");
+         L.accept("      }");
+         // the tree has swung away from this pixel: what this texture has behind it, as inside the texture. Behind everything
+         // the neighbour draws here itself (0.8 squares back): it only fills the gap the neighbour's tree left
+         L.accept("      if (fill.x < 0.0) discard;");
+         L.accept("      pzSwT = fill; pzSwBack = 2.0e-3;" + (prefetch ? " pzSwMoved = true;" : ""));
+         if (view) L.accept("      pzSwTint = vec4(0.0, 1.0, 1.0, 0.8);");
+         L.accept("      return;");
+         L.accept("   }");
+      }
       if (prefetch) {
          L.accept("   pzSwC0 = " + lod + "(DIFFUSE, texCoord, pzSwLod);");
          L.accept("   pzSwZ0 = " + tex + "(DEPTH, texCoord);");
@@ -2482,6 +2878,11 @@ public final class Sway {
          if (prefetch) L.accept("      pzSwMoved = true;");
          if (mv) L.accept("      vec3 am = a1.x > 0.0 ? a1 : a0;");
       }
+      if (pad) {
+         // the tree's texel is past this texture's side edge: the neighbour that holds it draws it here (its quad reaches over),
+         // or what it has there where the tree has swung away
+         L.accept("      if (a0.y > 2.5 && (pzSwT.x < 0.0 || pzSwT.x >= 1.0)) discard;");
+      }
       if (Config.SWAY_OCCLUDER_CHECK) {
          // the moved texel is nearer than this plant texel and not a plant itself (flag bit and its attribute's depth bits):
          // a wall corner, a door frame, a window in front of the plant. The plant behind it is not in the texture there, and
@@ -2499,18 +2900,10 @@ public final class Sway {
          L.accept("      }");
       }
       if (mv && (Config.DEV_SWAY_SKIP & 32) == 0) { // (dev 32: the output written as zero, no motion math: export cost alone)
-         // where this texel was a frame ago, relative to where it is now, in render px (y up): DLSS's motion
-         L.accept("      float gp = " + gustExpr(noGust, lod, "pzSwPrevW.zw") + ";");
-         L.accept("      vec2 dl = pzSwDk(am, gp, wp, pzSwPrevW.xy, pzSwPrevPh, pzSwWv(wp, pzSwWaveP.xyz)) - pzSwD(am, g, wp);");
-         if (LAWN_TRAILS) L.accept("      dl *= 1.0 - pzSwFlat;");
-         L.accept("      pzSwMv = vec2(dl.x, -dl.y) * pzSwMvK.x * pzSwMvK.y / " + MV_RANGE + ";");
+         L.accept(motion(noGust, lod));
       }
       if (mvImg) {
-         // only plant fragments write (the render target wrote every fragment of the draw: ~35 us at 5K)
-         L.accept("      uint e = uint(pzSwEpoch);");
-         L.accept("      uvec2 mq = uvec2(clamp(floor(pzSwMv * " + (MV_RANGE * 256F) + " + 0.5), -1024.0, 1023.0) + 1024.0);");
-         L.accept("      imageStore(pzSwMvImg, ivec2(gl_FragCoord.xy), uvec4((e << 22u) | (mq.x << 11u) | mq.y));");
-         L.accept("      imageStore(pzSwMvTile, ivec2(gl_FragCoord.xy) >> 4, uvec4(e));");
+         L.accept(motionStore());
       }
       // devSwayView=3 / 4: yes / no colours (small values drown in the lit, graded picture). 3: red the wind's push at weight 1 is over 4 px,
       // green this pixel shows a texel over 1 px away, blue over 3 px away. 4: the texel's weight over 3 / 63, 9 / 63, 20 / 63
@@ -2560,6 +2953,9 @@ public final class Sway {
       if (Config.SWAY_PREFETCH && !Config.SWAY_TWIN_ALL) {
          c = c.replaceAll("\\b(texture2D|texture)\\(\\s*DEPTH\\s*,\\s*pzSwT(\\.st)?\\s*\\)", "pzSwDepthFetch(DEPTH, pzSwT)");
       }
+      if (pad) {
+         c = c.replaceAll("gl_FragDepth\\s*=\\s*([^;]+);", "gl_FragDepth = ($1) + pzSwBack;");
+      }
       c = c.replace("dFdx(pzSwT", "dFdx(texCoord").replace("dFdy(pzSwT", "dFdy(texCoord").replace("fwidth(pzSwT", "fwidth(texCoord");
       if (glslVersion(c) < 130) {
          int eol = c.indexOf('\n', c.indexOf("#version"));
@@ -2599,6 +2995,23 @@ public final class Sway {
       mvOutTail = false;
       mvOutFragData = false;
       return c.substring(0, brace + 1) + call + c.substring(brace + 1);
+   }
+
+   /** GLSL: DLSS's motion of the plant texel shown here (attribute {@code am}, gust {@code g}, world point {@code wp} in scope). */
+   private static String motion(boolean noGust, String lod) {
+      // where this texel was a frame ago, relative to where it is now, in render px (y up)
+      return "      { float gp = " + gustExpr(noGust, lod, "pzSwPrevW.zw") + ";\n"
+         + "      vec2 dl = pzSwDk(am, gp, wp, pzSwPrevW.xy, pzSwPrevPh, pzSwWv(wp, pzSwWaveP.xyz)) - pzSwD(am, g, wp);\n"
+         + (LAWN_TRAILS ? "      dl *= 1.0 - pzSwFlat;\n" : "")
+         + "      pzSwMv = vec2(dl.x, -dl.y) * pzSwMvK.x * pzSwMvK.y / " + MV_RANGE + "; }";
+   }
+
+   /** GLSL: that motion into the image: only plant fragments write (the render target wrote every fragment of the draw: ~35 us at 5K). */
+   private static String motionStore() {
+      return "      { uint e = uint(pzSwEpoch);\n"
+         + "      uvec2 mq = uvec2(clamp(floor(pzSwMv * " + (MV_RANGE * 256F) + " + 0.5), -1024.0, 1023.0) + 1024.0);\n"
+         + "      imageStore(pzSwMvImg, ivec2(gl_FragCoord.xy), uvec4((e << 22u) | (mq.x << 11u) | mq.y));\n"
+         + "      imageStore(pzSwMvTile, ivec2(gl_FragCoord.xy) >> 4, uvec4(e)); }";
    }
 
    /** The blend between two texels, steeper than linear (a linear one took 10 % of the lawn's contrast). */
@@ -2727,6 +3140,13 @@ public final class Sway {
             float r = amp * AMP_MAX_PX * strengthNow() * 1.3F + 2F;
             mark(curAux.mask, curAux.mw, curAux.mh, cur.w, cur.highRes, Math.min(x0, x1) - r, Math.min(y0, y1) - r, Math.max(x0, x1) + r, Math.max(y0, y1) + r);
             curAux.maskDirty = true;
+            float left = cur.highRes ? cur.w / 4F : 0F, right = left + (cur.highRes ? cur.w / 2F : cur.w); // the texture's logical columns
+            if (Math.min(x0, x1) < left + r) {
+               curAux.edgeL = Math.max(curAux.edgeL, amp);
+            }
+            if (Math.max(x0, x1) > right - r) {
+               curAux.edgeR = Math.max(curAux.edgeR, amp);
+            }
          }
          // two triangles: (x0,y0) (x1,y0) (x1,y1) / (x0,y0) (x1,y1) (x0,y1)
          vtx(b, x0, y0, u0, t0, dT, v, i, fT, amp, ph);

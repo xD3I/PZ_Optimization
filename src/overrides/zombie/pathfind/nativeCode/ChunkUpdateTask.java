@@ -110,6 +110,12 @@ class ChunkUpdateTask implements IPathfindTask {
    @Override
    public void execute() {
       PathfindNative.updateChunk(this.loadId, this.wx, this.wy, this.bb);
+      if (pzopt.PathReach.RECORD) pzopt.PathReach.trace(1, this.bb, this.loadId, this.wx, this.wy); // pzopt: devPathReach
+      if (pzopt.PathReach.FED) { // pzopt: pathReach, the sets get what the library gets
+         long pzoptT0 = pzopt.PathReach.TIMED ? System.nanoTime() : 0L; // pzopt: devPathReach
+         pzopt.PathReach.world.chunk(this.loadId, this.wx, this.wy, this.bb); // pzopt: pathReach
+         if (pzopt.PathReach.TIMED) pzopt.PathReach.fed(System.nanoTime() - pzoptT0); // pzopt: devPathReach
+      } // pzopt: pathReach
    }
 
    static ChunkUpdateTask alloc() {

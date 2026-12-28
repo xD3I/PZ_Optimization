@@ -308,7 +308,7 @@ public final class GrassRaster {
 
       @Override
       public String declarations() {
-         return "vec2 grClassRG(ivec2 sq) { return texelFetch(pzgClassTex, ivec2(sq.x & 511, sq.y & 511), 0).rg; }\n#define GR_ATTR_MIN " + (Config.DEV_GRASS_ATTR_PCT / 100F) + "\n#define GR_FWD " + (Sway.LAWN_FORWARD ? 1 : 0) + "\n#define GR_EDGES " + (Config.GRASS_REAL_EDGES ? 1 : 0) + "\n" + GrassReal.FIELD + GrassReal.EDGE + """
+         return "vec2 grClassRG(ivec2 sq) { return texelFetch(pzgClassTex, ivec2(sq.x & 511, sq.y & 511), 0).rg; }\n#define GR_ATTR_MIN " + (Config.DEV_GRASS_ATTR_PCT / 100F) + "\n#define GR_FWD " + (Sway.LAWN_FORWARD ? 1 : 0) + "\n#define GR_EDGES " + (Config.GRASS_REAL_EDGES ? 1 : 0) + "\n" + GrassReal.ART + GrassReal.FIELD + GrassReal.EDGE + """
             uniform vec4 grBakeDev; // x: dev view (1 = the coverage alone)
             uniform sampler2D grRastA, grRastB, grRastQA, grRastQB;
             uniform vec4 grRast; // x, y: the scratch's origin in this bake's pixels, z, w: its size (0: no blades drawn for this bake)
@@ -343,7 +343,7 @@ public final class GrassRaster {
             #else
                   if (t.a <= 0.0) return t;
                   vec3 pc = t.rgb / t.a;
-                  if (PZG_PIECE == 1 && pc.g > pc.b * 1.08 && pc.g > pc.r * 0.85) return vec4(0.0);
+                  if (PZG_PIECE == 1 && grArt(pc)) return vec4(0.0);
                   return t * (1.0 - g) * (1.0 - eb.a);
             #endif
                }
@@ -355,7 +355,7 @@ public final class GrassRaster {
             #elif defined(PZG_OBJECT)
                bool grass = false;
             #else
-               bool grass = art.g > art.b * 1.08 && art.g > art.r * 0.85 && art.g - art.b > 0.05; // (grass has colour: dark wood and rust are neutral)
+               bool grass = grArt(art) && art.g - art.b > 0.05; // (grass has colour: dark wood and rust are neutral)
             #endif
                int tone = mat == 1 ? (pzgToneAt(pzgSq) & 3) : 1;
                if (tone > 2) tone = 1;

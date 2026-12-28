@@ -27,6 +27,9 @@ public final class TranslucentOrder {
       int nItems, nOutlines, nObjects;
       IsoGridSquare[] sorted = new IsoGridSquare[16];
       int nSorted;
+      // plantHold: the squares of the sorted order with something else than plants to draw, for the lists as they were at this bake
+      IsoGridSquare[] rest;
+      int nRest, restGen, restItems, restOutlines, restObjects;
    }
 
    public static long reused, rebuilt;
@@ -75,6 +78,66 @@ public final class TranslucentOrder {
       reused++;
       if (Config.DEV_TL_ORDER_CHECK) {
          check(items, outlines, objects, out);
+      }
+      return true;
+   }
+
+   /**
+    * plantHold: a frame that shows the last walk's plants again goes only through the squares with something else on them. Which those are hangs on what the
+    * bake decided for each object (its layer), so it holds until the chunk is baked again; the lists only grow between two bakes. False: not known yet.
+    */
+   public static boolean rest(IsoChunk c, int playerIndex, int level, List<IsoGridSquare> items, List<IsoGridSquare> outlines, List<IsoGridSquare> objects,
+         ArrayList<IsoGridSquare> out) {
+      Entry e = entry(c, playerIndex, level, false);
+      if (e == null || e.rest == null || e.restGen != c.pzoptTlGen || e.restItems != items.size() || e.restOutlines != outlines.size() || e.restObjects != objects.size()) {
+         return false;
+      }
+      out.clear();
+      for (int i = 0; i < e.nRest; i++) {
+         out.add(e.rest[i]);
+      }
+      return true;
+   }
+
+   /** plantHold: works that out from the whole order (which stays in {@code sorted}: this frame goes through all of it, the plants on it draw nothing). */
+   public static void keepRest(IsoChunk c, int playerIndex, int level, List<IsoGridSquare> items, List<IsoGridSquare> outlines, List<IsoGridSquare> objects,
+         ArrayList<IsoGridSquare> sorted) {
+      Entry e = entry(c, playerIndex, level, true);
+      if (e == null || e.rest != null && e.restGen == c.pzoptTlGen && e.restItems == items.size() && e.restOutlines == outlines.size() && e.restObjects == objects.size()) {
+         return;
+      }
+      int n = 0;
+      IsoGridSquare[] r = new IsoGridSquare[8];
+      for (int i = 0; i < sorted.size(); i++) {
+         IsoGridSquare sq = sorted.get(i);
+         if (!onlyPlants(sq, playerIndex)) {
+            if (n == r.length) {
+               r = java.util.Arrays.copyOf(r, n * 2);
+            }
+            r[n++] = sq;
+         }
+      }
+      e.rest = r;
+      e.nRest = n;
+      e.restGen = c.pzoptTlGen;
+      e.restItems = items.size();
+      e.restOutlines = outlines.size();
+      e.restObjects = objects.size();
+   }
+
+   private static boolean onlyPlants(IsoGridSquare sq, int playerIndex) {
+      if (sq == null || !sq.getWorldObjects().isEmpty()) {
+         return false;
+      }
+      List<zombie.iso.IsoObject> on = sq.getObjects();
+      for (int i = 0, n = on.size(); i < n; i++) {
+         zombie.iso.IsoObject o = on.get(i);
+         zombie.iso.fboRenderChunk.ObjectRenderInfo info = o.getRenderInfo(playerIndex);
+         if (info.cutawayOutline || info.layer == zombie.iso.fboRenderChunk.ObjectRenderLayer.TranslucentSE
+            || info.layer == zombie.iso.fboRenderChunk.ObjectRenderLayer.Translucent && !RealTrees.onlyModel(o)
+            || !(o instanceof zombie.iso.objects.IsoTree) && o.sprite != null && o.sprite.pzoptRoofKnown() && o.sprite.getRoofProperties() != null) { // (a roof tile may change its layer as it is drawn)
+            return false;
+         }
       }
       return true;
    }

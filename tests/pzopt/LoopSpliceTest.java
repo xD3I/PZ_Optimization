@@ -182,7 +182,7 @@ public class LoopSpliceTest {
                for (Op op : ops) {
                   boolean start = op.kind == DrawRecorder.K_VDSTART;
                   id++;
-                  if (start && TileBatch.spliceStart(st, op.arg)) {
+                  if (start && TileBatch.spliceStart(st, op.arg, 0)) {
                      out.add("merged " + id);
                      continue;
                   }
@@ -197,7 +197,7 @@ public class LoopSpliceTest {
                   st.sprite[n] = e;
                   st.numSprites = n + 1;
                   if (start) {
-                     TileBatch.spliceStarted(st, op.arg, n);
+                     TileBatch.spliceStarted(st, op.arg, 0, n);
                   } else if (!op.own) {
                      TileBatch.spliceMoved(st, n, op.kind, op.arg);
                   }

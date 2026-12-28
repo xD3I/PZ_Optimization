@@ -995,6 +995,7 @@ public final class Core {
                SpriteRenderer.instance.glBuffer(3, 0);
                IndieGL.glDoEndFrame();
                SpriteRenderer.instance.stopOffscreenUI();
+               pzopt.GpuSections.end("ui.draw"); // pzopt: GPU section
                IndieGL.glDoStartFrame(width, height, 1.0F, -1);
                this.uiRenderAccumulator = this.uiRenderAccumulator % (30.0F / this.getOptionUIRenderFPS());
                if (FPSGraph.instance != null) {
@@ -1007,7 +1008,9 @@ public final class Core {
 
          if (UIManager.useUiFbo && UIManager.uiTextureContentsValid) {
             SpriteRenderer.instance.setDoAdditive(true);
+            pzopt.GpuSections.begin("ui.quad"); // pzopt: GPU section (the interface buffer over the screen, every frame)
             SpriteRenderer.instance.renderi((Texture)UIManager.uiFbo.getTexture(), 0, height, width, -height, 1.0F, 1.0F, 1.0F, 1.0F, null);
+            pzopt.GpuSections.end("ui.quad"); // pzopt: GPU section
             SpriteRenderer.instance.setDoAdditive(false);
          } else if (UIManager.useUiFbo) {
             UIManager.renderFadeOverlay();
@@ -1953,7 +1956,9 @@ public final class Core {
          boolean playerTripping = false;
          Texture.bindCount = 0;
          SpriteRenderer.instance.glClearDepth(0.0F);
+         pzopt.GpuSections.begin("clear.screen"); // pzopt: GPU section
          IndieGL.glClear(18176);
+         pzopt.GpuSections.end("clear.screen"); // pzopt: GPU section
          if (DebugOptions.instance.terrain.renderTiles.highContrastBg.getValue()) {
             SpriteRenderer.instance.glClearColor(255, 0, 255, 255);
             SpriteRenderer.instance.glClear(16384);
@@ -1999,7 +2004,9 @@ public final class Core {
 
          IndieGL.glDepthMask(true);
          IndieGL.glDoStartFrame(this.getScreenWidth(), this.getScreenHeight(), this.getZoom(nPlayer), nPlayer);
+         pzopt.GpuSections.begin("clear.world"); // pzopt: GPU section
          IndieGL.glClear(17664);
+         pzopt.GpuSections.end("clear.world"); // pzopt: GPU section
          if (DebugOptions.instance.terrain.renderTiles.highContrastBg.getValue()) {
             SpriteRenderer.instance.glClearColor(255, 0, 255, 255);
             SpriteRenderer.instance.glClear(16384);
@@ -2421,6 +2428,7 @@ public final class Core {
          }
 
          if (this.uiRenderThisFrame) {
+            pzopt.GpuSections.begin("ui.draw"); // pzopt: GPU section (the interface into its own buffer, at the UI frame rate)
             SpriteRenderer.instance.startOffscreenUI();
             SpriteRenderer.instance.glBuffer(2, 0);
          } else {

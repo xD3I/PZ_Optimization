@@ -292,7 +292,7 @@ Modes:
   console `harness: drive t=` line with `s= target= hdg_err= offset= obstacles= brake= chunk_ahead= gain= impacts=`.
   `drive_check.py <run> [--against <run>...]` = the drive's card (limits in code: completed, cross-track, off street,
   impacts, unplanned speed dips (the speed falling 10 km/h in 0.5 s unasked; accelerating out of a corner is not one), obstacle stops, held back under the plan without braking or gaining; line / speed profile vs reference drives) and Jev's
-  verdict valid / left_the_line / crashed / stalled / slow; `judge.py` (so every queue result) runs it on any run
+  verdict valid / left_the_line / crashed / stalled / slow; `judge.py` and `queue/check.py` (so every queue result) run it on any run
   with `pzopt-drive.out` and a failed drive makes the run `invalid`. `drive-path.py` builds paths from the map's
   `streets.xml` (`route --from X,Y --via "KY-60>North Main St>Jacks Lane"`, or `plan --from X,Y --describe "..."`:
   every street-graph route from there, Jev picks the one the words describe). Bench `drive-120-south` (Rosewood:
@@ -414,7 +414,7 @@ ssh wrappers. State is machine-global under `~/.local/state/pzopt-queue/` (`PZQ_
 checkout whose `queue.sh` submitted it (its `run.sh`, `build/classes`, `harness/runs/`).
 
 ```
-# every submit (Jev orders the queue from it): --name "<ListAgents name>" (once per session) --intent "..." --progress "..."
+# every submit (the queue is ordered by it): --name "<ListAgents name>" (once per session) --intent "..." --progress "..."
 # every run also: --resource <r1,r2> [--bench <name>|auto]   ·   harness/queue.sh suggest --intent "..." [--resource ...] | resources
 harness/queue.sh submit run      [--machine desktop|flip|dell|mac] [--install opt|stock|keep|<repo>]
                                  [--goal "<what the change should do>"] [--against <run|baseline.json>]...
@@ -424,39 +424,60 @@ harness/queue.sh submit workshop [--wait] --notes "<change notes>" -- --tag b<ve
 harness/queue.sh submit cmd      [--install ...] [--wait] --label <name> -- <showcase-record.sh ...>   # desktop only
 harness/queue.sh submit build    [--on auto|mac|flip|desktop] [--tests all|none|"<Test> ..."] [--wait] --label <name>   # build.sh + test.sh of this checkout
 harness/queue.sh submit media    [--out <file>]... [--wait] --label <name> -- <encode-av1-hdr.sh | stitch-*.sh | ffmpeg ...>   # desktop only
-harness/queue.sh session [--name N] [--intent T] [--progress T]   # this session's context for Jev
+harness/queue.sh session [--name N] [--intent T] [--progress T]   # this session's context for the job order
 harness/queue.sh list | machines | next [machine] | bind <machine> | unbind | watch [--exit-on disconnect|job|overrun|any] | events [N]
 harness/queue.sh status | wait | result | log [-f] | cancel <id|label>   # a running laptop job: stops its game and run.sh there first (2026-09-23)
 harness/queue.sh start [machine...] | stop [--now]   # monitor + workers (transient user units pzq-monitor, pzq-<m>)
 harness/queue.sh pause <m> [reason] | resume <m>     # hold one machine (2026-10-02): its worker stays up but starts no job and no idle reinstall; a submit cannot undo it
 ```
 
+**Native client** (2026-12-27, `harness/queue/pzq.cpp`): `list`, `machines`, `next`, `session`, `resources`, `suggest`, `status`, `result`, `events`,
+`submit run|mp|cmd|media` and the worker's choice of the next job are one C++ program that prints and writes exactly what the scripts do; `queue.sh` hands over
+to it in its first lines. It declines whatever is unusual (a wrong argument, an unknown job, a damaged record) before it writes anything and the script does it, so error
+texts and `submit build|workshop` exist once, in the script. Built per checkout into `build/native-tools/pzq` by `harness/queue/native.sh`, in the background at the
+first command; until then, without a compiler, on macOS or with `PZOPT_NO_NATIVE=1` the scripts do everything.
+- **`order.py`, `list.py` and the mirrored functions of `queue.sh` live twice.** After a change to one of them the program is not built any more (`native.sh --check` says
+  so) and the scripts decide alone. To get it back: the same change in `pzq.cpp`, `native.sh --sum` into its `mirrors:` line, `tests/native/parity.py queue`
+  (`--queue-dir <snapshot>` adds real records; never the live folder).
+- `queue.sh` is read by the running workers: replace it by a rename only (git does), never edit it in place in the main checkout.
+
+**On a phone** (2026-12-27): `harness/queue/web.sh up|down|status|url|newkey|log|chat on|chat off`, a web page of the queue and the Claude sessions for the
+same network (`harness/queue/web/`: plain HTML / CSS / JS, `server.js` on Bun; user unit `pzq-web`, port 8788). `url` prints the address with its key as a
+QR code. It reads the job folders itself, nothing while no page is open; after a change to the files run `web.sh up` again. A finished job shows
+what it measured (`perf.js`: analyze.py's lines, or `<name>: complete fps N  1% low N  p50 N  p99 N ...` printed by a command), the frame time along the
+route from `pzopt-overlay.out`, and the runs on the same route (the queue's `sig=`). `chat on` installs the mod `web/chat-mod` for the user: a message
+typed on the page is a file in `~/.local/state/pzopt-chat/<session>/` that the session's own mod submits (busy: after the current step; an open
+question: as its answer; other dialogs still need the desktop). Sessions opened before it need `/reload-plugins` once. Pictures (`pics.js`): attached ones are made
+smaller on the phone, kept in the session's folder there (`pics/`) and named in the message for the session to open with Read; the page shows the pictures
+in the transcript and picture files a reply names.
+
 **Machines** (`harness/queue/machines.conf`: desktop = local; flip, dell, mac = ssh host, key, checkout,
 `PZ_ROOT`, `run_args`, display-env source, inhibit / steam_shutdown flags, installer, `runner=`). One worker
-unit per machine runs that machine's jobs; **Jev is the only sorter** (2026-09-22 evening, replacing the media /
-first-of-batch / shortest-first tiers): whenever a worker is free, `harness/queue-jev.py rank` hands Jev (TypeSafe)
-every pending job of the machine with the facts: the job's `--intent`, the session's `--progress` and name
-(`--name`, once per session: its ListAgents name), the session's age (first timestamp of its Claude Code transcript),
-how long the job and the session have waited in all, the size estimate and its source, the job's place in its
-session's batch, what is running. One choice question; its probabilities are the whole order: the pick runs,
-the order is the plan (`machines/<m>/plan`, `next [machine]` with an ETA per job; `submit` prints the new job's
-place and ETA). The policy (fairness between sessions, short jobs first when equal, wrap-up / media / release
-work unblocked, no starvation past ~30 min, a session's batch kept in order) is text in `queue-jev.py`, not code.
+unit per machine runs that machine's jobs. **Order: rules in code + Laya** (maintainer, 2026-12-26): whenever a
+worker is free, `harness/queue/order.py rank` orders the machine's pending jobs; the pick runs, the order is the plan (`machines/<m>/plan`,
+`next [machine]` with an ETA per job and who chose; `submit` prints the new job's place and ETA).
+- The rules decide where something is clear, read from the job's `--intent` and the session's `--progress`: waited over 45 min; urgent (phrases such as "release of
+  master", "waits for this", "hotfix", not the bare word "release"; "not urgent" switches it off); a session's last step ("last check", "7/7") or a media job.
+  Say it there when others wait for a job.
+- Otherwise Laya decides: a small open model (convaiinnovations/laya-typed-decisions, Apache-2.0) fine-tuned on 9,000 made-up queues from the real job texts.
+  `harness/queue/laya.sh up|down|status`, user unit `pzopt-laya.service`: a rootless container without internet on CPUs 6,7,14,15, 2 GB, ~1 s a question; weights, data
+  and training in `~/pzopt-wt/laya-queue` (not in the repo). Its question must keep the wording of the training data.
+- The rules alone while a desktop job runs (Laya computes there), when Laya is down, or with `rules` in `~/.config/pzopt/queue-order`. The queue never waits for a model.
+- Measured on 300 fresh made-up queues: oldest first 171 right, rules 209, rules + Laya 257 (the answers come from a formula close to the rules); on 250 real past picks
+  120 / 128 / 132 the same.
 One exception in code (2026-10-25): a session the maintainer gave priority (`touch $PZQ_DIR/sessions/<sid>/priority`,
 or a job whose intent starts with `MAINTAINER PRIORITY`) takes turns with everyone else: one priority job, then one of
-Jev's pick of the others, and so on (whoever did not start the machine's last job goes next; priority jobs in submission
+the first of the others, and so on (whoever did not start the machine's last job goes next; priority jobs in submission
 order). `next` says `N maintainer-priority job(s) take turns with the others`. Remove the file when that work is done.
-Jev unreachable: pending jobs show `blocked: waiting for Jev` and the worker retries every 30 s
-(`PZQ_JEV_FALLBACK=fifo` takes the oldest instead); `$PZQ_DIR/jev.log`. `submit` refuses a job without
+`submit` refuses a job without
 `--intent` / `--progress` (and `--name` on a session's first submit); `queue.sh session [--progress "..."]`
 updates the session's context between submits. A `run` must name the resources it tests (`--resource`, vocabulary in
 `harness/queue/benches.json`, `queue.sh resources`); the same file is the **bench catalog** (spin, spin-uncapped, bench-100,
 walk-hitch, drive-120, drive-60, storm, fog, storm-fog, night-torch, louisville, helicopter, alarm-storm, zoom-cycle,
-flicker, shot, load; each with the resources it tests, what it exercises and its run.sh args). `queue-jev.py suggest` =
-Jev's pick from the catalog for an intent + resources (and `fits=` of a session's own args, `matches_suggestion=` in
-code); `submit run --bench <name>|auto` expands the entry's args before the session's; a run with its own args gets the
-suggestion printed and stored (`suggested= fits= matches=` in the job file), never overridden; Jev's ranking sees
-`resources_tested` / `bench` too. `queue.sh suggest --intent ... [--resource ...] [-- args]` asks without submitting. The size is estimated at submit time: `--size <secs>`, else the median `ran` of the
+flicker, shot, load; each with the resources it tests, what it exercises and its run.sh args). `order.py suggest` picks the entry
+whose scene words are in the intent, then the best cover of the resources; `submit run --bench <name>|auto` expands the entry's args before the session's; a run with its
+own args gets the standard bench printed when it differs (`suggested= matches=` in the job file), never overridden. `queue.sh suggest --intent ... [--resource ...]
+[-- args]` asks without submitting. The size is estimated at submit time: `--size <secs>`, else the median `ran` of the
 finished jobs with the same signature (kind + arguments minus `--label` / `--prop` / `--option` / `--env`),
 else a default from the arguments (run: 40 s + route / quit-after seconds; mp 240; workshop 20; cmd 60;
 media 120). **Job start** = a desktop notification (label, session name, estimate, intent). **Overrun**: a job
@@ -468,7 +489,7 @@ over an existing manifest, so a laptop's second `--install opt` job used to die 
 a generated wrapper (`<job>/remote-job.sh`) exports the desktop session's display env from plasmashell's
 environ, unlocks + inhibits sleep (Dell), shuts Steam down (Dell), runs `harness/run.sh <args> <run_args>`
 (`run-mac.sh` on the Mac) in the ssh foreground → the run dir is rsync'd back to
-`harness/runs/<m>-<label>-<ts>/` (`machine=` added to `run.opts`) and analysed + judged on the desktop.
+`harness/runs/<m>-<label>-<ts>/` (`machine=` added to `run.opts`) and analysed + checked on the desktop.
 
 **Session affinity**: the session id is `$CLAUDE_CODE_SESSION_ID` (every tool shell has it; `PZQ_SESSION`
 overrides). The first `submit` (or `bind <m>`) records `sessions/<sid>/machine`; every later submit goes there,
@@ -486,7 +507,8 @@ first, the desktop only when no laptop is connected or it would be done 10 min e
   bindless textures outside the desktop). Exit 1 = build failed, 3 = tests failed.
 - `cancel` ends the remote build; a lost connection ends it too and the job runs once more.
 - New machine: the JDK in `~/.local/share/pzopt-jdk/current`, then `builder=true` and `build_secs=` in `machines.conf`.
-- A worker started from a checkout older than this does not know the kind: `submit build` refuses such a machine (`queue.sh start` from master after its worker ended).
+- A worker started from a checkout older than this does not know the kind: `submit build` refuses such a machine. `harness/queue.sh restart <m>` in the main
+  checkout (master up to date) swaps it between two jobs; `stop`, even without `--now`, cuts the laptops' ssh and with it their running jobs.
 - A queue in another `PZQ_DIR` has its own systemd unit names, so its `stop` cannot end the real workers.
 
 **Constant connection + notifications**: `pzq-monitor` keeps an ssh master per remote machine
@@ -511,14 +533,12 @@ removing anything).
 
 **result.txt** (`--wait` prints it, exit = the job's):
 - `run`: exit code, `run_dir`, `route complete` count, resolution / OpenGL lines, `zoom=` & scene lines from
-  `pzopt-bench.out`, `run.opts` facts (machine), `analyze.py` output, console errors, then **Jev**: `judge.py`
-  over the card with `--goal` (default: a valid stand-alone measurement + the objective's headroom question;
-  the route-completion, crash and machine facts are appended to the goal text because the card cannot carry
-  them) and every `--against` run / baseline json → `verdict=achieved|partial|no_change|regressed|invalid
-  confidence= goal_met= tail_regressed= setup_matches_goal= headroom_finding=` and `<run>/judge.json`;
-  `--parity-against <run>` adds `parity-judge.py` over the two recordings → `parity=<kind> confidence=
-  parity_maintained= look_needed=` and `<run>/parity-judge.json`. `list` shows the verdict per job.
-- `mp`: the `harness/mp/run.sh` summary, `window.py <run>:27` and the same `judge.py` verdict; the dedicated
+  `pzopt-bench.out`, `run.opts` facts (machine), `analyze.py` output, console errors, then `harness/queue/check.py`, all in code:
+  `verdict=valid|invalid|none tail_regressed=yes|no|- headroom_finding= reason=` (invalid = no completed route, a crash, missing logs, a path drive outside
+  `drive_check.py`'s limits) with a `vs <run>` line of what moved beyond noise per `--against` run / baseline json. `--goal` is printed with it: whether it was
+  reached is the reader's decision (`harness/judge.py` still asks Jev, by hand). `--parity-against <run>` adds the picture measurements of the two recordings, `--record-audio game`
+  the sound faults. `list` shows the verdict per job.
+- `mp`: the `harness/mp/run.sh` summary, `window.py <run>:27` and the same check; the dedicated
   server is stopped after the job unless the next pending desktop job is also `mp`.
 - `workshop`: `scripts/workshop.sh` staging → `scripts/workshop-upload.py --notes` (Steamworks API through the
   game's `libsteam_api.so` and the running Steam client, no game, a few seconds; its `steam:` / `item` / progress /
@@ -754,7 +774,7 @@ drive=... drag=... wetfrom=S long=PCT`.
 | `zombieshare.py <run>... [--source auto\|asprof\|stacks] [--detail N] [--leaves N]` | `asprof.jfr` (MainThread, route window, jfrconv collapsed, cached in the run dir) or `pzopt-stacks.out` | the share of the game thread doing zombie work, wherever the profiler files it: every stack bucketed by its outermost entity frame (IsoZombie / IsoPlayer / IsoAnimal / BaseVehicle) or zombie container (update batch, separation batch, postupdate batches, ZombieGroup, vocals, sceneCullZombies, characters draw, population); `ZOMBIE SHARE (listed)` = update + postupdate + groups + render, plus the adjacent population / classify; ms per frame from pzopt-overlay.out; top frames per bucket and hottest leaves (2026-10-13) |
 | `gtabsec.py <run>... [--all] [--skip S] [--sections a,b] [--group 1\|2]` | `pzopt-gtab.out` of a `devGtAlternate` run | the within-run A/B from the per-frame rows alone, at any period (230 ms on the spinning routes, where gtab.py's 150 ms switch margin leaves no frames): per phase frames, wall / game-thread CPU / process CPU ms, every timed section, on - off, and a paired estimate (each on-run of frames against its neighbouring off-runs); `--group 2` splits by the second alternation group (`devGtAlternate2` + `devGtAlternateKeys2`: two keys, two periods, one run; the phase column is on1 + 2 * on2) (2026-10-13) |
 | (zombie redesign columns, 2026-10-13) | pzopt-gtab.out of any devGtAlternate run | `pzopt.ZombTiming` appends `z_sep z_collect z_dispatch z_inline z_join z_drain z_flight_cpu z_flight_wall z_flight_n z_preclaimed z_gt_tasks z_apply1 z_apply3 z_vocals z_x0..x3 z_hoist ...` after GtAb's sections (gtabsec.py reads them by name); `--prop devGtAlternateKeys=zombNoop` turns the timers on with both halves alike. The zombie keys of that pass (`pzopt.ZombAb`: separateEdgeCache, postupdateFuse, postupdateClean, entityUpdateStream, ...) alternate by name in either group |
-| `horde-fight.sh [--tree <checkout>] <label> [run.sh args]` | - | the built-in benchmark's horde fight as a queued run (2026-12-17, maintainer: the proper shooting bench): flags read from `BenchSuite.java`, zombies attack, the player kites (`tactics=kite`); env `MACHINE=flip`, `INSTALL`, `INTENT`, `PROGRESS`, `RESOURCE`; `--print` shows the arguments. Use it instead of `horde-shoot` |
+| `horde-fight.sh [--tree <checkout>] <label> [run.sh args]` | - | the built-in benchmark's horde fight as a queued run (2026-12-17, maintainer: the proper shooting bench): flags read from `BenchSuite.java`, zombies attack, the player kites (`tactics=kite`); env `MACHINE=flip`, `INSTALL`, `INTENT`, `PROGRESS`, `RESOURCE`; `--print` shows the arguments. Use it instead of `horde-shoot` Since 2026-12-26 it fires only with a line of sight (`los=false` = the old trigger), walks to a view of a hidden zombie, and brings one that nobody can see into the open after `los_out_s` (12); rig `los_rig=x,y/x,y`; `horde_los` / `horde_brought_out` in `pzopt-bench.out` |
 | `ragdoll-rig.sh <label> [run.sh args]`, `ragdoll-sbs.sh`, `ragdoll-horde-sbs.sh` | `harness: ragdoll rig: shot` lines, recording.mp4 | the same 24 zombies shot on fixed parts at fixed times (flag `ragdoll_rig=4`, `ragdoll_rig_weapon`, `ragdoll_rig_gap_ms`) and the stacked / side-by-side videos (`docs/findings-ragdoll-muscles-2026-12-17.md`) |
 | `ragdoll-car.sh <label> [args]` | the car through ten groups of standing zombies (`pzopt.RunOverRig`, flag `run_over=x,gap,groups`, needs `avoid_zombies=false`), recorded | the game's ragdolls against `ragdollJoints` / `ragdollMuscles` after a vehicle hit; `KMH=` sets the speed, `harness: run over: hit` lines carry time, speed and state |
 | `ragdoll-explosion.sh <label> [args]` | a pipe bomb in a crowd of 50, four times (`pzopt.ExplosionRig`, flag `explosion=zombies,rounds`), recorded | ragdolls in a blast; same crowd every run (fixed seed), `harness: explosion: blast` lines; `maxActiveRagdolls=60` so the whole crowd can fall as ragdolls |
@@ -893,7 +913,7 @@ with the variables filled in: the test after editing `dashboards.py` (0 errors e
   `runs` row with analyze.py's route-window summary + chunk latency + Jev's verdict. Each sample has `t` (wall clock), `rel_s` (seconds since route start) and `rt` (route time = 2000-01-01 UTC +
   rel_s: the x axis of the Run / Compare dashboards, 00:00:00 = route start).
 - **Follower**: imports every run dir under `harness/runs/` of this checkout and all its git worktrees ~20 s after its
-  files go quiet (re-imports when `judge.json` etc. change), laptop runs once the queue rsyncs them back; and tails
+  files go quiet (re-imports when `judge.json` etc. change; a change inside an old run dir that adds no file is seen within 5 min, `RunIndex`), laptop runs once the queue rsyncs them back; and tails
   `~/Zomboid/pzopt-overlay.out`, `pzopt-frames.out`, `pzopt-gamethread.out`, `pzopt-stacks.out`, `pzopt-input.out`, `pzopt-power.out` plus the
   running run's `sysmon.csv` into the `live_*` tables (desktop only, pruned after 6 h; unreferenced stack definitions hourly). Runs named with a timestamp before `harness/grafana/since` are skipped
   by the follower and `--all`; `ingest.py <run>` imports any run on purpose. `journalctl --user -u pzopt-grafana-follow`.

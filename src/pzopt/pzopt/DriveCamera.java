@@ -35,6 +35,31 @@ public final class DriveCamera {
    static final boolean SCREEN_PIXELS = Config.CAMERA_SCREEN_PIXELS;
 
    /**
+    * {@code cameraWholePixels} (2026-12-26, for {@link KeepPicture}): the camera stands on whole screen pixels at every zoom, and the
+    * model camera on the same ones. Stock draws the chunk textures at the camera's exact place (fixJigglyModels moves them by the
+    * fraction the truncated offset lost), so the ground slides through the pixel grid; with the key it moves in whole pixels, and what
+    * follows the camera (the player, the car driven) is up to half a screen pixel off its place.
+    */
+   public static final boolean WHOLE = (Config.CAMERA_WHOLE_PIXELS || Config.KEEP_PICTURE && Config.COMPOSITE_MDI && !CoreGl.legacyMac()) && Overrides.enabled();
+
+   public static float whole(float v, float zoom) {
+      return zoom > 0.01F ? (float)(Math.rint((double)v / zoom) * zoom) : v;
+   }
+
+   private static float maxLeft, maxBefore;
+   private static int leftN;
+
+   /** Game thread, counters: how far the model camera and the ground are still apart, and were before the correction, in screen pixels. */
+   public static void leftover(float x, float y, float bx, float by) {
+      maxLeft = Math.max(maxLeft, Math.max(Math.abs(x), Math.abs(y)));
+      maxBefore = Math.max(maxBefore, Math.max(Math.abs(bx), Math.abs(by)));
+      if (Config.INSTRUMENT && ++leftN % 8192 == 0) {
+         Log.info("cameraWholePixels: model camera and ground at most " + maxLeft + " px apart in 8192 frames (rounding corrected: " + maxBefore + ")");
+         maxLeft = maxBefore = 0F;
+      }
+   }
+
+   /**
     * The camera offset the world is drawn at (PlayerCamera.getOffX/Y and friends): stock truncates it to whole offscreen
     * pixels, which zoomed in (zoom &lt; 1: one offscreen pixel is 1 / zoom screen pixels) moves the world in steps of 2 screen
     * pixels at zoom 0.5. With cameraScreenPixels it is truncated to whole screen pixels instead (multiples of the zoom in
@@ -42,6 +67,9 @@ public final class DriveCamera {
     * textures still land on whole pixels. Zoom 1 and out: stock.
     */
    public static float snap(float v, int playerIndex) {
+      if (WHOLE) {
+         return whole(v, zombie.core.Core.getInstance().getZoom(playerIndex));
+      }
       if (!SCREEN_PIXELS || !Overrides.enabled()) {
          return (float)(int)v;
       }
@@ -54,7 +82,7 @@ public final class DriveCamera {
 
    /** PlayerCamera.XToIso / YToIso: stock truncates the screen point; a fractional camera needs it whole. */
    public static float isoScreen(float v) {
-      return (LOOK_SMOOTH || SCREEN_PIXELS) && Overrides.enabled() ? v : (float)(int)v;
+      return (LOOK_SMOOTH || SCREEN_PIXELS || WHOLE) && Overrides.enabled() ? v : (float)(int)v;
    }
 
    /** Whole pixels (stock) or the value as is. */

@@ -41,7 +41,7 @@
 - **Carport roofs.** The per-frame roof toggle of a detached carport with zombies around is
   debounced, not understood; `--prop devCutawayLog=true` logs every decision.
 - **Four-core machines.** The recalc pool, the native lighting thread and the collector compete with the game thread
-  for four cores; use one of the home page's **Low-end hardware** presets (render distance 9, one recalc worker), which
+  for four cores; use one of the home page's **Low-end hardware** presets (render distance 11, one recalc worker), which
   hold a locked 60 walking on a 2015 i5 laptop ([benchmarks](benchmarks.md#old-4-core-laptop-a-locked-60)). A
   2,000-zombie horde stays out of reach there.
 - **Security.** Build 42.20.4 removed Lua `loadstring` and restricted the file types Lua may
@@ -70,7 +70,7 @@ its remaining cost is broad: chunk texture bakes ~20 %, the world update ~23 % (
 update and animation the largest part, and everything in the Louisville horde), the Lua UI
 ~13 %, chunk streaming hand-off. No single hot spot is left worth a class override; what
 moves the needle now is structural. Chunk-streamer latency is done (4 to 5 ms median).
-Dates are not promised. Since then the zombie simulation moved onto the frame workers (Louisville 44 → 222 fps with
+Dates are not promised. Since then the zombie simulation moved onto the frame workers (Louisville 35 → 407 fps with
 every optimization, [benchmarks](benchmarks.md)); what is left in a horde is the update itself on the game thread.
 
 Open plans, each with its measured gate: [`plan-drive-game-thread.md`](../plan-drive-game-thread.md) (late frames while

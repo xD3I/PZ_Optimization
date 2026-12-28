@@ -234,7 +234,7 @@ public final class FBORenderChunkManager {
       }
       this.chunkFullMap.add(c);
       this.chunks.put(rc.index, rc);
-      if (isNew) {
+      if (isNew || rc.tex == null) { // pzopt: chunkShrink, a stored one whose textures were given back
          rc.preInit();
       }
       return rc;
@@ -248,6 +248,7 @@ public final class FBORenderChunkManager {
       if (this.renderThreadCurrent == null) {
          return;
       }
+      if (pzopt.FarLod.ON) pzopt.FarLod.endRenderThread(this.renderThreadCurrent); else // pzopt: farLod / chunkShrink, the mipmaps of the texture that was drawn into
       this.renderThreadCurrent.endRenderThread();
       this.renderThreadCurrent = null;
    }
@@ -257,6 +258,7 @@ public final class FBORenderChunkManager {
       if (this.renderThreadCurrent == null) {
          return;
       }
+      if (pzopt.FarLod.SHRINK) pzopt.FarLod.beginRenderThread(this.renderThreadCurrent, bClear); else // pzopt: chunkShrink, the shared full-size target
       this.renderThreadCurrent.beginRenderThread(bClear);
    }
 

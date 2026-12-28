@@ -49,7 +49,7 @@ public class PathfindNative {
    private final java.util.function.Consumer<BaseVehicle> pzoptVehicleTick = this::pzoptVehicleTick; // pzopt: loops=J19, one object for every call
    private final pzopt.SetArray<BaseVehicle> pzoptVehicles = new pzopt.SetArray<>(); // pzopt: loops=K21, game thread only (updateMain)
    private int testZ;
-   private final ByteBuffer requestBb = ByteBuffer.allocateDirect(47);
+   final ByteBuffer requestBb = ByteBuffer.allocateDirect(47); // pzopt: devPathReach=record reads it on the path thread
    private final PathFindRequest request = new PathFindRequest();
    private final TestRequest finder = new TestRequest();
    private boolean testRequestAdded;
@@ -92,6 +92,7 @@ public class PathfindNative {
 
    public void init(IsoMetaGrid metaGrid) {
       initWorld(metaGrid.getMinX(), metaGrid.getMinY(), metaGrid.getWidth(), metaGrid.getHeight(), GameServer.server);
+      if (pzopt.PathReach.FED || pzopt.PathReach.TIMED) pzopt.PathReach.newWorld(metaGrid.getMinX(), metaGrid.getMinY(), metaGrid.getWidth(), metaGrid.getHeight()); // pzopt: pathReach
       PathfindNativeThread.instance = new PathfindNativeThread();
       ByteBuffer bb = PathfindNativeThread.instance.pathBb;
       PathfindNativeThread.instance.pathBb.order(ByteOrder.BIG_ENDIAN);
@@ -316,6 +317,7 @@ public class PathfindNative {
       }
 
       state.init(vehicle);
+      if (pzopt.PathReach.FED) pzopt.PathReach.world.vehicleOn(vehicle.getZ()); // pzopt: pathReach
       VehicleAddTask task = VehicleAddTask.alloc().init(vehicle);
       PathfindNativeThread.instance.vehicleTaskQueue.add(task);
       PathfindNativeThread.instance.wake();
@@ -335,6 +337,7 @@ public class PathfindNative {
    }
 
    public void updateVehicle(BaseVehicle vehicle) {
+      if (pzopt.PathReach.FED) pzopt.PathReach.world.vehicleOn(vehicle.getZ()); // pzopt: pathReach
       VehicleUpdateTask task = VehicleUpdateTask.alloc().init(vehicle);
       PathfindNativeThread.instance.vehicleTaskQueue.add(task);
       PathfindNativeThread.instance.wake();
@@ -347,6 +350,7 @@ public class PathfindNative {
       this.cancelRequest(mover);
       PathFindRequest request = PathFindRequest.alloc().init(pathfinder, mover, startX, startY, startZ, targetX, targetY, targetZ, avoidFarmingPlants);
       PathfindNativeThread.instance.requestMap.put(mover, request);
+      if (pzopt.PathReach.TIMED) pzopt.PathReach.asked(request); // pzopt: devPathReach
       PathRequestTask task = PathRequestTask.alloc().init(request);
       PathfindNativeThread.instance.requestTaskQueue.add(task);
       PathfindNativeThread.instance.wake();
@@ -402,6 +406,7 @@ public class PathfindNative {
             PathfindNativeThread.instance.requestMap.remove(request1.mover);
          }
 
+         if (pzopt.PathReach.TIMED) pzopt.PathReach.answered(request1, request1.cancel); // pzopt: devPathReach
          if (!request1.cancel) {
             if (request1.path.isEmpty()) {
                request1.finder.Failed(request1.mover);

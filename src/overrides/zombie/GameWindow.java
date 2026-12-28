@@ -904,6 +904,7 @@ public final class GameWindow {
       }
 
       pzopt.TileDefPreload.start(); // pzopt: tile sprites for the first world load build on a thread while the menu loads
+      pzopt.JitGovernor.onBoot(); // pzopt: jitMode, C2 never takes IsoWorld.LoadTileDefinitions (70-100 s of a core)
       pzopt.AotCache.start(); // pzopt: aotCache, the next launch's launcher form (record / use), decided on a daemon thread
 
       DebugType.General.debugln("LOADED UP A TOTAL OF " + Texture.totalTextureID + " TEXTURES");

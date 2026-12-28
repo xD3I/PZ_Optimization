@@ -548,7 +548,7 @@ public final class FBORenderCutaways {
                boolean pzoptIsHidden = orphanStructures.isPlayerInRange(playerIndex, FBORenderCutaways.PlayerInRange.True);
                if (pzoptWantHide == pzoptIsHidden) {
                   orphanStructures.pzoptPendingFrames[playerIndex] = 0;
-               } else if (++orphanStructures.pzoptPendingFrames[playerIndex] < pzoptDebounce) {
+               } else if ((orphanStructures.pzoptPendingFrames[playerIndex] += pzopt.SimCap.skipStep() ? 0 : 1) < pzoptDebounce) { // pzopt: counted in steps of the game, a frame drawn between two of them (extraFrames, simRateHz) asks the same world again
                   pzoptRoofFlipsHeld++;
                   continue; // not stable yet: keep the current state
                }

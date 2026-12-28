@@ -1325,7 +1325,7 @@ public final class CombatManager {
    public void applyDamage(BodyPart bodyPart, float damageAmount) {
       IsoGameCharacter isoGameCharacter = bodyPart.getParentChar();
       if (isoGameCharacter != null && !isoGameCharacter.isInvulnerable()) {
-         bodyPart.ReduceHealth(damageAmount);
+         pzopt.ToughHealth.reduce(bodyPart, damageAmount); // pzopt: a part saved above 100 keeps its health (harness/tough-save.py)
       }
    }
 

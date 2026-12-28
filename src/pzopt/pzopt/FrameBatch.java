@@ -52,6 +52,11 @@ public final class FrameBatch {
    private static final int ALT = Config.FRAME_THREADS_ALT > 0 ? Math.max(1, Math.min(Config.FRAME_THREADS_ALT, Config.CPUS - 1)) : 0;
    private static final int SPAWN = Math.max(THREADS, ALT);
 
+   /** The most workers this pool starts (randWorkerAhead builds a generator for each). */
+   static int workers() {
+      return SPAWN;
+   }
+
    private static int batchLimit() {
       return ALT > 0 && ZombAb.on(ZombAb.THREADS_ALT) ? ALT : THREADS;
    }

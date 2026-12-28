@@ -4,6 +4,7 @@
     scripts/discord-announce.py --tag b42.21-20261003-2207-8d97af98            # post it
     scripts/discord-announce.py --tag <tag> --dry-run                           # print the payload only
     scripts/discord-announce.py --tag <tag> --headline "Zombies attack cars again"
+    scripts/discord-announce.py --tag <tag> --attach a.avif --attach b.avif     # clips under the post, as they are
     scripts/discord-announce.py --seed-cards                                    # mark the page's current New! cards as posted
     scripts/discord-announce.py --tag <tag> --no-workshop --extra "..."         # GitHub-only install line (Workshop item unavailable), an extra paragraph
 
@@ -152,7 +153,7 @@ def multipart(payload, files):
     parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n'
              .encode() + json.dumps(payload).encode() + b"\r\n"]
     for k, (name, data) in enumerate(files):
-        ctype = {"mp4": "video/mp4", "gif": "image/gif", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg"}.get(
+        ctype = {"mp4": "video/mp4", "gif": "image/gif", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "avif": "image/avif"}.get(
             name.rsplit(".", 1)[-1].lower(), "application/octet-stream")
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="files[{k}]"; filename="{name}"\r\n'
                      f"Content-Type: {ctype}\r\n\r\n".encode() + data + b"\r\n")
@@ -207,6 +208,8 @@ def main():
     ap.add_argument("--seed-cards", action="store_true")
     ap.add_argument("--no-workshop", action="store_true", help="no Workshop link (the item is unavailable): install from GitHub only")
     ap.add_argument("--extra", help="a paragraph after the release notes (a 42.22 note, a known issue)")
+    ap.add_argument("--attach", action="append", default=[], metavar="FILE",
+                    help="a clip or picture under the post, as it is (Discord plays animated AVIF); repeat for more")
     a = ap.parse_args()
 
     cards = page_cards(a.description) if Path(a.description).is_file() else []
@@ -250,13 +253,16 @@ def main():
     }]
 
     seen = sent_cards()
+    clips = [(Path(f).name, Path(f).read_bytes()) for f in a.attach]
+    if sum(len(d) for _, d in clips) > LIMIT:
+        ap.error(f"--attach: {sum(len(d) for _, d in clips)} bytes, one post holds {LIMIT}")
     new = [] if a.no_cards else [c for c in cards if a.force_cards or not all(u in seen for u in c[1])]
     files = []
     if picture:
         files.append((picture[1].rsplit("/", 1)[-1], image_bytes(picture[1])))
         embeds[0]["image"] = {"url": f"attachment://{files[0][0]}"}
     if new:
-        for title, done in card_files(new[:9], LIMIT):
+        for title, done in card_files(new[:9], LIMIT - sum(len(d) for _, d in clips)):
             files.extend(done)
             # one embed per card with its first still image as the picture; a card video (Discord embeds cannot hold
             # one) and further images show as attachments under the post
@@ -265,6 +271,7 @@ def main():
             if still:
                 card["image"] = {"url": f"attachment://{still}"}
             embeds.append(card)
+    files.extend(clips)
     payload = {
         "username": "PZ_Optimization",
         "content": f"**New release: {headline}**",
@@ -278,7 +285,7 @@ def main():
             d = Path(tempfile.mkdtemp(prefix="pzopt-discord-cards-"))
             for n, data in files:
                 (d / n).write_bytes(data)
-            print(f"New! card attachments ({sum(len(x) for _, x in files)} bytes) written to {d}: "
+            print(f"attachments ({sum(len(x) for _, x in files)} bytes) written to {d}: "
                   + ", ".join(f"{n} {len(x)}" for n, x in files))
         else:
             print("no New! card to attach" + (" (--no-cards)" if a.no_cards else ""))

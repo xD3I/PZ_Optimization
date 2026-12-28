@@ -209,3 +209,20 @@ The built-in "horde" scenario carries `ambulance=Base.VanAmbulance siren=1` too.
   6431,5193, beside the pier spot on the west.
 - h80-p51..p53 with the van and the siren sounding: **PASS** 48.7 / 44.6 / 45.6 s, 0 hits, 1.03-1.11 rounds a kill.
 - Built-in benchmark `horde:3` (`bench-amb`): 34.4 / 36.5 / 39.7 s, 150 killed, 0 hits every pass.
+
+## Line of sight before a shot (2026-12-26)
+
+The maintainer: the character never checks for a line of sight before shooting. In two of the 42.23 number runs the last
+zombie thumped a door round a corner, 5 tiles off, and 440-500 rounds went into the wall until the 90 s cap.
+
+- The trigger is held unless the game's own test lets a round through (`LosUtil.lineClear`, not Blocked and not through a
+  closed door; the test `CombatManager` makes before it takes a gun's target). Kept for 150 ms a zombie. The target choice
+  puts any zombie in sight before one behind a wall, and the aim stays on the old target while the new one is hidden.
+- A target nobody can hit from here (20 or fewer left, none in the open near): the player walks to the nearest square with a
+  view of it, round walls and bushes (`pzopt.SightPath`, a breadth-first search without game classes, `SightPathTest`).
+- A zombie no reachable square sees is put into the open after `los_out_s` (12 s; 0 never), counted as `horde_brought_out`.
+- Flags `los=false` (the old trigger), `los_out_s=S`, rig `los_rig=x,y/x,y` (horde zombie i stands on spot i until it is
+  dead). Route end: `horde_los`, `horde_brought_out`.
+- Rig fights, a zombie held behind a wall: fix on = dead at 17.9 s, 1 of 16 rounds at nothing in sight; off = the 90 s cap,
+  186 of 198. Real fights on the desktop, same build: on 367 / 330 / 340 fps, off 340 / 332; stock side with the fix 149 /
+  157. All ended with the horde dead and none met a hidden zombie, so earlier fights that ended that way stay comparable.

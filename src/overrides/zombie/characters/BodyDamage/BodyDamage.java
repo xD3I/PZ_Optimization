@@ -1047,7 +1047,7 @@ public final class BodyDamage {
    }
 
    public void AddDamage(BodyPartType bodyPart, float val) {
-      this.getBodyParts().get(BodyPartType.ToIndex(bodyPart)).AddDamage(val);
+      pzopt.ToughHealth.reduce(this.getBodyParts().get(BodyPartType.ToIndex(bodyPart)), val); // pzopt: a part saved above 100 keeps its health (harness/tough-save.py)
    }
 
    public void AddGeneralHealth(float val) {
@@ -1079,13 +1079,13 @@ public final class BodyDamage {
          float healthPerPart = val / BodyPartType.ToIndex(BodyPartType.MAX);
 
          for (int i = 0; i < BodyPartType.ToIndex(BodyPartType.MAX); i++) {
-            this.getBodyParts().get(i).ReduceHealth(healthPerPart / BodyPartType.getDamageModifyer(i));
+            pzopt.ToughHealth.reduce(this.getBodyParts().get(i), healthPerPart / BodyPartType.getDamageModifyer(i)); // pzopt: a part saved above 100 keeps its health (harness/tough-save.py)
          }
       }
    }
 
    public void AddDamage(int bodyPartIndex, float val) {
-      this.getBodyParts().get(bodyPartIndex).AddDamage(val);
+      pzopt.ToughHealth.reduce(this.getBodyParts().get(bodyPartIndex), val); // pzopt: a part saved above 100 keeps its health (harness/tough-save.py)
    }
 
    public void splatBloodFloorBig() {

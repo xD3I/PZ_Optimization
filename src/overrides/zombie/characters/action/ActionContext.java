@@ -87,6 +87,8 @@ public final class ActionContext {
       long pzoptEntT = pzopt.EntTiming.begin(); // pzopt: devEntCensus (mc-entity)
       pzopt.EvalMemo.M pzoptMemo = pzopt.EvalMemo.begin(this.pzoptSnapshot); // pzopt: actionEvalChange (mc-entity), null while off
       pzopt.ActionEval.enterSnapshot(this.pzoptSnapshot);
+      zombie.characters.IsoZombie pzoptDirectZ = pzopt.VarOps.ENABLED && this.owner instanceof zombie.characters.IsoZombie pzoptOwnerZ ? pzoptOwnerZ : null; // pzopt: conditionDirect (x3d anim)
+      if (pzoptDirectZ != null) { pzoptDirectZ.pzoptVarDirect = pzopt.VarOps.begin(pzoptDirectZ, this.hasStateVariables()); } // pzopt
       try {
          if (pzoptMemo == null || pzopt.EvalMemo.MODE < 2 || !this.pzoptChgUnchanged(pzoptMemo)) { // pzopt: actionEvalChange mode 2, an unchanged read set skips the transitions
             this.nextActionStateContainer.evaluateCurrentState(this);
@@ -99,6 +101,7 @@ public final class ActionContext {
          this.pzoptChgState = null; // pzopt: actionEvalChange, nothing kept from an abandoned evaluation
          return;
       } finally {
+         if (pzoptDirectZ != null) { pzoptDirectZ.pzoptVarDirect = false; } // pzopt: conditionDirect
          pzopt.EvalMemo.end(pzoptMemo); // pzopt
          pzopt.EntTiming.end(pzopt.EntTiming.EVAL_NS, pzoptEntT, pzopt.EntTiming.EVAL_N, 1L); // pzopt
          pzopt.ActionEval.exitSnapshot();

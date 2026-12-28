@@ -324,6 +324,11 @@ public final class SpriteFilter {
             && Config.BAKE_MIP_LEVELS > 0 && supported() && zombie.debug.DebugOptions.instance.fboRenderChunk.mipMaps.getValue() ? tex : null;
    }
 
+   /** Game thread (BakeSame): the bake was taken back, the texture keeps the levels it has. */
+   public static void bakeSkipped() {
+      bakeTex = null;
+   }
+
    /** Game thread, after endRenderChunkLevel: the texture is finished once the manager has let go of it. */
    public static void bakeEnd() {
       zombie.core.textures.Texture t = bakeTex;
@@ -542,6 +547,11 @@ public final class SpriteFilter {
       return null;
    }
 
+   /** Render thread (KeepFx): this frame's composite magnifies its textures linearly. */
+   static boolean linear() {
+      return compositeMag == GL11.GL_LINEAR;
+   }
+
    /**
     * Render thread, TextureDraw's StartShader: the program to start instead of {@code program} (the chunk composite's
     * variant for this frame's zoom, else {@code program}). Every program start also ends the composite's filter window.
@@ -632,6 +642,11 @@ public final class SpriteFilter {
          }
       }
       return null;
+   }
+
+   /** Render thread (KeepFx): the chunk textures are not sampled as the game does this frame. */
+   static boolean composites() {
+      return remapProgram != 0 || compositeMag != 0;
    }
 
    /** Render thread, the end of ChunkRenderShader.startRenderThread (its DEPTH texture is bound): the chunk quad's bind follows. */

@@ -1,6 +1,6 @@
 # Benchmark harness
 
-[Back to the README](../../README.md) · [Linux](#linux) · [Run queue](#run-queue) · [Jev's verdicts](#verdicts-by-jev) ·
+[Back to the README](../../README.md) · [Linux](#linux) · [Run queue](#run-queue) · [Checks and verdicts](#checks-and-verdicts) ·
 [Windows](#windows) · [Live dashboard](#live-dashboard) · [Repository layout](#repository-layout)
 
 One hands-off game run: reset a bench save from a template, auto-continue into it, run a
@@ -43,15 +43,19 @@ launches need the launch options set to `<repo>/harness/steam-launch.sh %command
 ## Run queue
 
 `harness/queue.sh`: the game folder, the display and the Steam client are one
-shared resource per machine, so runs are submitted to a FIFO instead of launched by hand: one
+shared resource per machine, so runs are submitted to a queue instead of launched by hand: one
 worker per machine (`desktop`, and the laptops `flip`, `dell`, `mac` over a monitored ssh
 connection, `harness/queue/machines.conf`) waits for a game, a `run.sh` or an encode started
 outside the queue and for the desktop to be unlocked, installs the build the job asks for
 (`--install opt|stock`), runs it, syncs a laptop's run folder back to
 `harness/runs/<machine>-<label>-<ts>/` and analyses it here. Media jobs (encodes, stitches, GIF
-renders) share the desktop FIFO, so an encode never overlaps a measurement. `watch` and `events`
+renders) share the desktop queue, so an encode never overlaps a measurement. `watch` and `events`
 report a laptop dropping off or a job ending; every job ends in a `result.txt` with the exit code,
 route completion, resolution and OpenGL lines, `analyze.py`'s card, console errors and a verdict.
+
+The order (`harness/queue/order.py`) is rules in code where something is clear: a job that waited over 45 minutes, one others wait
+for, a session's last step. Otherwise a small local model decides, Laya, fine-tuned on the queue's own job texts
+(`harness/queue/laya.sh`, processor only); without it the rules order everything.
 
 ```sh
 harness/queue.sh submit run --goal "spin: p99 under 8 ms with the GPU saturated" \
@@ -62,21 +66,16 @@ harness/queue.sh submit media --wait --label sbs -- harness/stitch-sbs.sh ...   
 harness/queue.sh list | status | wait | result | log -f | cancel <id|label> | machines | events
 ```
 
-## Verdicts by Jev
+## Checks and verdicts
 
-The arithmetic is code, the judgement is a TypeSafe (Jev) classifier, so a
-script can gate on it. `harness/judge.py <run> --goal "..." --against <run|baseline.json>` builds
-the run's frame-tail / utilization card and its deltas against each reference with `compare.py`'s
-per-metric noise floors (a delta is real past twice the floor); Jev answers typed questions over
-that card and the goal text — `verdict=achieved|partial|no_change|regressed|invalid`, `goal_met`,
-`tail_regressed`, `setup_matches_goal`, `headroom_finding` (the objective's "below the cap and
-nothing saturated") — into `<run>/judge.json`, exit 0 only for `achieved`. `harness/parity-judge.py
-<A> <B>` does the same for visual parity between two recordings (transient px/frame, black
-squares, luma pops, per screen cell with the HUD corners named): `parity=parity|hud_only|flicker|
-black_tiles|lighting_pops|...` and whether a person should look. `harness/ui-drive.py` drives the
-game's own menus the same way (screenshot → OCR → Jev picks the control). Jev never sees pixels or raw logs, only the numbers the
-scripts computed. The key comes from `$TYPESAFE_API_KEY` or `~/.config/pzopt/typesafe.key`; without
-one the queue still runs and the result carries the card without a verdict.
+Every finished run goes through `harness/queue/check.py`, all in code: `verdict=valid|invalid|none` (no completed route, a crash, missing
+logs or an unclean path drive make it invalid), what moved against each `--against` run beyond `compare.py`'s per-metric noise floors (a
+delta is real past twice the floor), `tail_regressed` and `headroom_finding` (the objective's "below the cap and nothing saturated").
+`--parity-against` adds measurements of the two recordings (transient px/frame, black squares, luma pops), `--record-audio game` the
+sound faults. Whether the goal was reached is for the reader.
+
+By hand, `harness/judge.py`, `harness/parity-judge.py` and `harness/ui-drive.py` also put such numbers to a hosted classifier (TypeSafe's Jev,
+key in `$TYPESAFE_API_KEY` or `~/.config/pzopt/typesafe.key`); the queue does not use it.
 
 ## Windows
 
@@ -107,7 +106,7 @@ run-vs-run comparisons, the daily re-measure of every release, and the game bein
 | `src/lua/` | The PZ OPTIMIZATION screen, its settings and the frame-cap options Lua, installed under `media/lua/client/pzopt/` |
 | `install.sh`, `install.ps1` | Standalone installers (Linux, Windows); attached to every release and shipped in the Workshop item |
 | `scripts/` | `build.sh`, `pzopt.sh`, `release.sh` (release zip + GitHub release), `workshop.sh` (Workshop staging), `test.sh`, `accept.sh`, `regen-overrides.sh`, `decompile.sh`, `pz-env.sh` |
-| `harness/` | `run.sh` (Linux) and `run-win.ps1` (Windows), `queue.sh` (the per-machine run queue, `queue/machines.conf`), analysis and stitch scripts, `flamegraph.py`, the Jev judges (`judge.py`, `parity-judge.py`, `ui-drive.py`, `typesafe_client.py`), `parity-gate.sh`, the `pzopt-harness` Lua mod, bench save template, `baseline/` captures |
+| `harness/` | `run.sh` (Linux) and `run-win.ps1` (Windows), `queue.sh` (the per-machine run queue, `queue/machines.conf`), analysis and stitch scripts, `flamegraph.py`, the judges (`judge.py`, `parity-judge.py`, `ui-drive.py`, `typesafe_client.py`), `parity-gate.sh`, the `pzopt-harness` Lua mod, bench save template, `baseline/` captures |
 | `config/` | MangoHud profiles, the tuned G1 launcher JSON |
 | `tools/` | Standalone Java probes (JFR sample dump, GLFW swap probe, static audit) |
 | `tests/` | JVM-only unit tests (`scripts/test.sh`) |

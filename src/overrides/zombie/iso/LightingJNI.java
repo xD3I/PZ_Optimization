@@ -675,7 +675,7 @@ public final class LightingJNI {
 
       cone *= player.getWornItemsVisionMultiplier();
       cone = PZMath.clamp(cone, 18.0F, 360.0F);
-      if (!PZMath.equal(visionConeLerp, cone, 0.033F)) {
+      if (!PZMath.equal(visionConeLerp, cone, 0.033F) && !pzopt.SimCap.skipStep()) { // pzopt: simRateHz, the cone eases in frames with a step and holds between them
          visionConeLerp = PZMath.lerp(visionConeLerp, cone, 0.033F);
       }
 
@@ -1095,6 +1095,7 @@ public final class LightingJNI {
                // beam at 120 km/h, 2026-09-21) // pzopt
                zombie.iso.fboRenderChunk.FBORenderCell.pzoptFlushPendingLighting(playerIndex); // pzopt
                stateBeginUpdate(playerIndex, cm.getWorldXMin(), cm.getWorldYMin(), IsoChunkMap.chunkGridWidth, IsoChunkMap.chunkGridWidth); // pzopt
+               pzopt.LightPages.begun(playerIndex, IsoChunkMap.chunkGridWidth); // pzopt: lightTablesTrim, a state created just now gives its empty pages back
 
                try { // pzopt
                   updatePlayer(playerIndex); // pzopt
@@ -1299,6 +1300,7 @@ public final class LightingJNI {
                // beam at 120 km/h, 2026-09-21) // pzopt
                zombie.iso.fboRenderChunk.FBORenderCell.pzoptFlushPendingLighting(playerIndex); // pzopt
                stateBeginUpdate(playerIndex, cm.getWorldXMin(), cm.getWorldYMin(), IsoChunkMap.chunkGridWidth, IsoChunkMap.chunkGridWidth); // pzopt
+               pzopt.LightPages.begun(playerIndex, IsoChunkMap.chunkGridWidth); // pzopt: lightTablesTrim, a state created just now gives its empty pages back
 
                try { // pzopt
                   updatePlayer(playerIndex); // pzopt
@@ -1505,6 +1507,7 @@ public final class LightingJNI {
                // beam at 120 km/h, 2026-09-21)
                zombie.iso.fboRenderChunk.FBORenderCell.pzoptFlushPendingLighting(playerIndex);
                stateBeginUpdate(playerIndex, cm.getWorldXMin(), cm.getWorldYMin(), IsoChunkMap.chunkGridWidth, IsoChunkMap.chunkGridWidth);
+               pzopt.LightPages.begun(playerIndex, IsoChunkMap.chunkGridWidth); // pzopt: lightTablesTrim, a state created just now gives its empty pages back
 
                try {
                   updatePlayer(playerIndex);
@@ -1662,145 +1665,255 @@ public final class LightingJNI {
       IsoRoomLight.nextId = 1;
    }
 
-   public static native void configure(float var0);
+   public static void configure(float var0) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) configure(var0, 0); else pzopt.LightEngine.configure(var0); // pzopt
+   } // pzopt
+   public static native void configure(float var0, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void scrollLeft(int var0);
+   public static void scrollLeft(int var0) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) scrollLeft(var0, 0); else pzopt.LightEngine.scrollLeft(var0); // pzopt
+   } // pzopt
+   public static native void scrollLeft(int var0, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void scrollRight(int var0);
+   public static void scrollRight(int var0) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) scrollRight(var0, 0); else pzopt.LightEngine.scrollRight(var0); // pzopt
+   } // pzopt
+   public static native void scrollRight(int var0, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void scrollUp(int var0);
+   public static void scrollUp(int var0) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) scrollUp(var0, 0); else pzopt.LightEngine.scrollUp(var0); // pzopt
+   } // pzopt
+   public static native void scrollUp(int var0, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void scrollDown(int var0);
+   public static void scrollDown(int var0) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) scrollDown(var0, 0); else pzopt.LightEngine.scrollDown(var0); // pzopt
+   } // pzopt
+   public static native void scrollDown(int var0, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void stateBeginUpdate(int var0, int var1, int var2, int var3, int var4);
+   public static void stateBeginUpdate(int var0, int var1, int var2, int var3, int var4) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) stateBeginUpdate(var0, var1, var2, var3, var4, 0); else pzopt.LightEngine.stateBeginUpdate(var0, var1, var2, var3, var4); // pzopt
+   } // pzopt
+   public static native void stateBeginUpdate(int var0, int var1, int var2, int var3, int var4, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void stateEndFrame(
-      float var0, float var1, float var2, float var3, float var4, float var5, float var6, boolean var7, float var8, int var9
-   );
+   public static void stateEndFrame(float var0, float var1, float var2, float var3, float var4, float var5, float var6, boolean var7, float var8, int var9) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) stateEndFrame(var0, var1, var2, var3, var4, var5, var6, var7, var8, var9, 0); else pzopt.LightEngine.stateEndFrame(var0, var1, var2, var3, var4, var5, var6, var7, var8, var9); // pzopt
+   } // pzopt
+   public static native void stateEndFrame(float var0, float var1, float var2, float var3, float var4, float var5, float var6, boolean var7, float var8, int var9, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void stateEndUpdate();
+   public static void stateEndUpdate() { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) stateEndUpdate(0); else pzopt.LightEngine.stateEndUpdate(); // pzopt
+   } // pzopt
+   public static native void stateEndUpdate(int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native int stateUpdateCounter(int var0);
+   public static int stateUpdateCounter(int var0) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? stateUpdateCounter(var0, 0) : pzopt.LightEngine.stateUpdateCounter(var0); // pzopt
+   } // pzopt
+   public static native int stateUpdateCounter(int var0, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void teleport(int var0, int var1, int var2);
+   public static void teleport(int var0, int var1, int var2) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) teleport(var0, var1, var2, 0); else pzopt.LightEngine.teleport(var0, var1, var2); // pzopt
+   } // pzopt
+   public static native void teleport(int var0, int var1, int var2, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void DoLightingUpdateNew(long var0, boolean var2);
+   public static void DoLightingUpdateNew(long var0, boolean var2) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) DoLightingUpdateNew(var0, var2, 0); else pzopt.LightEngine.DoLightingUpdateNew(var0, var2); // pzopt
+   } // pzopt
+   public static native void DoLightingUpdateNew(long var0, boolean var2, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native boolean WaitingForMain();
+   public static boolean WaitingForMain() { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? WaitingForMain(0) : pzopt.LightEngine.WaitingForMain(); // pzopt
+   } // pzopt
+   public static native boolean WaitingForMain(int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void playerSet(
-      float var0, float var1, float var2, float var3, float var4, boolean var5, boolean var6, boolean var7, boolean var8, float var9, float var10, float var11
-   );
+   public static void playerSet(float var0, float var1, float var2, float var3, float var4, boolean var5, boolean var6, boolean var7, boolean var8, float var9, float var10, float var11) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) playerSet(var0, var1, var2, var3, var4, var5, var6, var7, var8, var9, var10, var11, 0); else pzopt.LightEngine.playerSet(var0, var1, var2, var3, var4, var5, var6, var7, var8, var9, var10, var11); // pzopt
+   } // pzopt
+   public static native void playerSet(float var0, float var1, float var2, float var3, float var4, boolean var5, boolean var6, boolean var7, boolean var8, float var9, float var10, float var11, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native boolean chunkLightingDone(int var0, int var1);
+   public static boolean chunkLightingDone(int var0, int var1) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? chunkLightingDone(var0, var1, 0) : pzopt.LightEngine.chunkLightingDone(var0, var1); // pzopt
+   } // pzopt
+   public static native boolean chunkLightingDone(int var0, int var1, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native boolean getChunkDirty(int var0, int var1, int var2, int var3);
+   public static boolean getChunkDirty(int var0, int var1, int var2, int var3) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getChunkDirty(var0, var1, var2, var3, 0) : pzopt.LightEngine.getChunkDirty(var0, var1, var2, var3); // pzopt
+   } // pzopt
+   public static native boolean getChunkDirty(int var0, int var1, int var2, int var3, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void chunkBeginUpdate(int var0, int var1, int var2, int var3);
+   public static void chunkBeginUpdate(int var0, int var1, int var2, int var3) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) chunkBeginUpdate(var0, var1, var2, var3, 0); else pzopt.LightEngine.chunkBeginUpdate(var0, var1, var2, var3); // pzopt
+   } // pzopt
+   public static native void chunkBeginUpdate(int var0, int var1, int var2, int var3, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void chunkEndUpdate();
+   public static void chunkEndUpdate() { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) chunkEndUpdate(0); else pzopt.LightEngine.chunkEndUpdate(); // pzopt
+   } // pzopt
+   public static native void chunkEndUpdate(int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void chunkLevelBeginUpdate(int var0);
+   public static void chunkLevelBeginUpdate(int var0) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) chunkLevelBeginUpdate(var0, 0); else pzopt.LightEngine.chunkLevelBeginUpdate(var0); // pzopt
+   } // pzopt
+   public static native void chunkLevelBeginUpdate(int var0, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void chunkLevelEndUpdate();
+   public static void chunkLevelEndUpdate() { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) chunkLevelEndUpdate(0); else pzopt.LightEngine.chunkLevelEndUpdate(); // pzopt
+   } // pzopt
+   public static native void chunkLevelEndUpdate(int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void squareSetNull(int var0, int var1, int var2);
+   public static void squareSetNull(int var0, int var1, int var2) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) squareSetNull(var0, var1, var2, 0); else pzopt.LightEngine.squareSetNull(var0, var1, var2); // pzopt
+   } // pzopt
+   public static native void squareSetNull(int var0, int var1, int var2, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void squareBeginUpdate(int var0, int var1, int var2);
+   public static void squareBeginUpdate(int var0, int var1, int var2) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) squareBeginUpdate(var0, var1, var2, 0); else pzopt.LightEngine.squareBeginUpdate(var0, var1, var2); // pzopt
+   } // pzopt
+   public static native void squareBeginUpdate(int var0, int var1, int var2, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void squareSet(int var0, boolean var1, boolean var2, boolean var3, int var4, long var5, long var7, int var9, boolean var10);
+   public static void squareSet(int var0, boolean var1, boolean var2, boolean var3, int var4, long var5, long var7, int var9, boolean var10) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) squareSet(var0, var1, var2, var3, var4, var5, var7, var9, var10, 0); else pzopt.LightEngine.squareSet(var0, var1, var2, var3, var4, var5, var7, var9, var10); // pzopt
+   } // pzopt
+   public static native void squareSet(int var0, boolean var1, boolean var2, boolean var3, int var4, long var5, long var7, int var9, boolean var10, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void squareSetLightTransmission(
-      float var0,
-      float var1,
-      float var2,
-      float var3,
-      float var4,
-      float var5,
-      float var6,
-      float var7,
-      float var8,
-      float var9,
-      float var10,
-      float var11,
-      float var12,
-      float var13,
-      float var14,
-      float var15,
-      float var16,
-      float var17,
-      float var18,
-      float var19
-   );
+   public static void squareSetLightTransmission(float var0, float var1, float var2, float var3, float var4, float var5, float var6, float var7, float var8, float var9, float var10, float var11, float var12, float var13, float var14, float var15, float var16, float var17, float var18, float var19) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) squareSetLightTransmission(var0, var1, var2, var3, var4, var5, var6, var7, var8, var9, var10, var11, var12, var13, var14, var15, var16, var17, var18, var19, 0); else pzopt.LightEngine.squareSetLightTransmission(var0, var1, var2, var3, var4, var5, var6, var7, var8, var9, var10, var11, var12, var13, var14, var15, var16, var17, var18, var19); // pzopt
+   } // pzopt
+   public static native void squareSetLightTransmission(float var0, float var1, float var2, float var3, float var4, float var5, float var6, float var7, float var8, float var9, float var10, float var11, float var12, float var13, float var14, float var15, float var16, float var17, float var18, float var19, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void squareAddCurtain(int var0, boolean var1);
+   public static void squareAddCurtain(int var0, boolean var1) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) squareAddCurtain(var0, var1, 0); else pzopt.LightEngine.squareAddCurtain(var0, var1); // pzopt
+   } // pzopt
+   public static native void squareAddCurtain(int var0, boolean var1, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void squareAddDoor(boolean var0, boolean var1, boolean var2);
+   public static void squareAddDoor(boolean var0, boolean var1, boolean var2) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) squareAddDoor(var0, var1, var2, 0); else pzopt.LightEngine.squareAddDoor(var0, var1, var2); // pzopt
+   } // pzopt
+   public static native void squareAddDoor(boolean var0, boolean var1, boolean var2, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void squareAddThumpable(boolean var0, boolean var1, boolean var2, boolean var3);
+   public static void squareAddThumpable(boolean var0, boolean var1, boolean var2, boolean var3) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) squareAddThumpable(var0, var1, var2, var3, 0); else pzopt.LightEngine.squareAddThumpable(var0, var1, var2, var3); // pzopt
+   } // pzopt
+   public static native void squareAddThumpable(boolean var0, boolean var1, boolean var2, boolean var3, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void squareAddWindow(boolean var0, boolean var1, boolean var2);
+   public static void squareAddWindow(boolean var0, boolean var1, boolean var2) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) squareAddWindow(var0, var1, var2, 0); else pzopt.LightEngine.squareAddWindow(var0, var1, var2); // pzopt
+   } // pzopt
+   public static native void squareAddWindow(boolean var0, boolean var1, boolean var2, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void squareEndUpdate();
+   public static void squareEndUpdate() { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) squareEndUpdate(0); else pzopt.LightEngine.squareEndUpdate(); // pzopt
+   } // pzopt
+   public static native void squareEndUpdate(int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native int getVertLight(int var0, int var1, int var2, int var3, int var4);
+   public static int getVertLight(int var0, int var1, int var2, int var3, int var4) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getVertLight(var0, var1, var2, var3, var4, 0) : pzopt.LightEngine.getVertLight(var0, var1, var2, var3, var4); // pzopt
+   } // pzopt
+   public static native int getVertLight(int var0, int var1, int var2, int var3, int var4, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native float getLightInfo(int var0, int var1, int var2, int var3, int var4);
+   public static float getLightInfo(int var0, int var1, int var2, int var3, int var4) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getLightInfo(var0, var1, var2, var3, var4, 0) : pzopt.LightEngine.getLightInfo(var0, var1, var2, var3, var4); // pzopt
+   } // pzopt
+   public static native float getLightInfo(int var0, int var1, int var2, int var3, int var4, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native float getDarkMulti(int var0, int var1, int var2, int var3);
+   public static float getDarkMulti(int var0, int var1, int var2, int var3) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getDarkMulti(var0, var1, var2, var3, 0) : pzopt.LightEngine.getDarkMulti(var0, var1, var2, var3); // pzopt
+   } // pzopt
+   public static native float getDarkMulti(int var0, int var1, int var2, int var3, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native float getTargetDarkMulti(int var0, int var1, int var2, int var3);
+   public static float getTargetDarkMulti(int var0, int var1, int var2, int var3) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getTargetDarkMulti(var0, var1, var2, var3, 0) : pzopt.LightEngine.getTargetDarkMulti(var0, var1, var2, var3); // pzopt
+   } // pzopt
+   public static native float getTargetDarkMulti(int var0, int var1, int var2, int var3, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native boolean getSeen(int var0, int var1, int var2, int var3);
+   public static boolean getSeen(int var0, int var1, int var2, int var3) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getSeen(var0, var1, var2, var3, 0) : pzopt.LightEngine.getSeen(var0, var1, var2, var3); // pzopt
+   } // pzopt
+   public static native boolean getSeen(int var0, int var1, int var2, int var3, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native boolean getCanSee(int var0, int var1, int var2, int var3);
+   public static boolean getCanSee(int var0, int var1, int var2, int var3) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getCanSee(var0, var1, var2, var3, 0) : pzopt.LightEngine.getCanSee(var0, var1, var2, var3); // pzopt
+   } // pzopt
+   public static native boolean getCanSee(int var0, int var1, int var2, int var3, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native boolean getCouldSee(int var0, int var1, int var2, int var3);
+   public static boolean getCouldSee(int var0, int var1, int var2, int var3) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getCouldSee(var0, var1, var2, var3, 0) : pzopt.LightEngine.getCouldSee(var0, var1, var2, var3); // pzopt
+   } // pzopt
+   public static native boolean getCouldSee(int var0, int var1, int var2, int var3, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native boolean getSquareLighting(int var0, int var1, int var2, int var3, int[] var4);
+   public static boolean getSquareLighting(int var0, int var1, int var2, int var3, int[] var4) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getSquareLighting(var0, var1, var2, var3, var4, 0) : pzopt.LightEngine.getSquareLighting(var0, var1, var2, var3, var4); // pzopt
+   } // pzopt
+   public static native boolean getSquareLighting(int var0, int var1, int var2, int var3, int[] var4, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native boolean getSquareDirty(int var0, int var1, int var2, int var3);
+   public static boolean getSquareDirty(int var0, int var1, int var2, int var3) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getSquareDirty(var0, var1, var2, var3, 0) : pzopt.LightEngine.getSquareDirty(var0, var1, var2, var3); // pzopt
+   } // pzopt
+   public static native boolean getSquareDirty(int var0, int var1, int var2, int var3, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void addLight(int var0, int var1, int var2, int var3, int var4, float var5, float var6, float var7, int var8, boolean var9);
+   public static void addLight(int var0, int var1, int var2, int var3, int var4, float var5, float var6, float var7, int var8, boolean var9) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) addLight(var0, var1, var2, var3, var4, var5, var6, var7, var8, var9, 0); else pzopt.LightEngine.addLight(var0, var1, var2, var3, var4, var5, var6, var7, var8, var9); // pzopt
+   } // pzopt
+   public static native void addLight(int var0, int var1, int var2, int var3, int var4, float var5, float var6, float var7, int var8, boolean var9, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void addTempLight(int var0, int var1, int var2, int var3, int var4, float var5, float var6, float var7, int var8);
+   public static void addTempLight(int var0, int var1, int var2, int var3, int var4, float var5, float var6, float var7, int var8) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) addTempLight(var0, var1, var2, var3, var4, var5, var6, var7, var8, 0); else pzopt.LightEngine.addTempLight(var0, var1, var2, var3, var4, var5, var6, var7, var8); // pzopt
+   } // pzopt
+   public static native void addTempLight(int var0, int var1, int var2, int var3, int var4, float var5, float var6, float var7, int var8, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void removeLight(int var0);
+   public static void removeLight(int var0) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) removeLight(var0, 0); else pzopt.LightEngine.removeLight(var0); // pzopt
+   } // pzopt
+   public static native void removeLight(int var0, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void setLightActive(int var0, boolean var1);
+   public static void setLightActive(int var0, boolean var1) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) setLightActive(var0, var1, 0); else pzopt.LightEngine.setLightActive(var0, var1); // pzopt
+   } // pzopt
+   public static native void setLightActive(int var0, boolean var1, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void setLightColor(int var0, float var1, float var2, float var3);
+   public static void setLightColor(int var0, float var1, float var2, float var3) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) setLightColor(var0, var1, var2, var3, 0); else pzopt.LightEngine.setLightColor(var0, var1, var2, var3); // pzopt
+   } // pzopt
+   public static native void setLightColor(int var0, float var1, float var2, float var3, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void addRoomLight(int var0, long var1, long var3, int var5, int var6, int var7, int var8, int var9, boolean var10);
+   public static void addRoomLight(int var0, long var1, long var3, int var5, int var6, int var7, int var8, int var9, boolean var10) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) addRoomLight(var0, var1, var3, var5, var6, var7, var8, var9, var10, 0); else pzopt.LightEngine.addRoomLight(var0, var1, var3, var5, var6, var7, var8, var9, var10); // pzopt
+   } // pzopt
+   public static native void addRoomLight(int var0, long var1, long var3, int var5, int var6, int var7, int var8, int var9, boolean var10, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void removeRoomLight(int var0);
+   public static void removeRoomLight(int var0) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) removeRoomLight(var0, 0); else pzopt.LightEngine.removeRoomLight(var0); // pzopt
+   } // pzopt
+   public static native void removeRoomLight(int var0, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void setRoomLightActive(int var0, boolean var1);
+   public static void setRoomLightActive(int var0, boolean var1) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) setRoomLightActive(var0, var1, 0); else pzopt.LightEngine.setRoomLightActive(var0, var1); // pzopt
+   } // pzopt
+   public static native void setRoomLightActive(int var0, boolean var1, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void updateTorch(
-      int var0,
-      float var1,
-      float var2,
-      float var3,
-      float var4,
-      float var5,
-      float var6,
-      float var7,
-      float var8,
-      float var9,
-      float var10,
-      boolean var11,
-      float var12,
-      int var13
-   );
+   public static void updateTorch(int var0, float var1, float var2, float var3, float var4, float var5, float var6, float var7, float var8, float var9, float var10, boolean var11, float var12, int var13) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) updateTorch(var0, var1, var2, var3, var4, var5, var6, var7, var8, var9, var10, var11, var12, var13, 0); else pzopt.LightEngine.updateTorch(var0, var1, var2, var3, var4, var5, var6, var7, var8, var9, var10, var11, var12, var13); // pzopt
+   } // pzopt
+   public static native void updateTorch(int var0, float var1, float var2, float var3, float var4, float var5, float var6, float var7, float var8, float var9, float var10, boolean var11, float var12, int var13, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void removeTorch(int var0);
+   public static void removeTorch(int var0) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) removeTorch(var0, 0); else pzopt.LightEngine.removeTorch(var0); // pzopt
+   } // pzopt
+   public static native void removeTorch(int var0, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native int getVisibleRoomCount(int var0);
+   public static int getVisibleRoomCount(int var0) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getVisibleRoomCount(var0, 0) : pzopt.LightEngine.getVisibleRoomCount(var0); // pzopt
+   } // pzopt
+   public static native int getVisibleRoomCount(int var0, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native int getVisibleRooms(int var0, long[] var1);
+   public static int getVisibleRooms(int var0, long[] var1) { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      return pzopt.LightEngine.STOCK ? getVisibleRooms(var0, var1, 0) : pzopt.LightEngine.getVisibleRooms(var0, var1); // pzopt
+   } // pzopt
+   public static native int getVisibleRooms(int var0, long[] var1, int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
-   public static native void destroy();
+   public static void destroy() { // pzopt: lightEngine, the native unless pzopt.LightEngine takes the calls
+      if (pzopt.LightEngine.STOCK) destroy(0); else pzopt.LightEngine.destroy(); // pzopt
+   } // pzopt
+   public static native void destroy(int pzopt); // pzopt: the library function (bound by its short name; the last argument is not read)
 
    private static void updateVisibleRooms() {
       for (int playerIndex = 0; playerIndex < IsoPlayer.numPlayers; playerIndex++) {
@@ -1991,7 +2104,7 @@ public final class LightingJNI {
       }
 
       public int lightverts(int i) {
-         return this.pzoptWhite ? -1 : this.cacheVertLight[i]; // pzopt: pixelLight, white while the chunk bakes
+         return this.pzoptWhite || this.pzoptBake && pzopt.Config.PPL_UNSEEN_AMBIENT && (this.cacheVertLight[i] & 0xFFFFFF) != 0 ? -1 : this.cacheVertLight[i]; // pzopt: pixelLight, white while the chunk bakes; on a never seen square white at the corners the native lights, black at the others (the composite brings the light itself: with the corner's own it came twice, dark squares in one-tile steps)
       }
 
       // pzopt: pixelLight. The corner colours as lit, whatever the bake state (pzopt.PixelLight packs them into its lattice).
@@ -2025,7 +2138,7 @@ public final class LightingJNI {
       // pzopt: pixelLight. The light info object IsoGridSquare caches by reference turns white for the bake.
       public void pzoptWhiten() { // pzopt
          this.pzoptBake = true; // pzopt
-         if (!this.pzoptWhite && !(pzopt.Config.PPL_UNSEEN_AMBIENT && (this.vis & 7) == 0)) { // pzopt: pplUnseenAmbient, a never seen square keeps its own (black) light
+         if (!this.pzoptWhite && !(pzopt.Config.PPL_UNSEEN_AMBIENT && (this.vis & 7) == 0 && this.lightInfo.r + this.lightInfo.g + this.lightInfo.b == 0.0F)) { // pzopt: pplUnseenAmbient, a never seen square keeps its own (black) light; one the native lights (its fade, a moment before it counts as seen) is white like the seen
             this.pzoptReal.set(this.lightInfo); // pzopt
             this.lightInfo.set(1.0F, 1.0F, 1.0F, this.lightInfo.a); // pzopt
             this.pzoptWhite = true; // pzopt
@@ -2540,6 +2653,11 @@ public final class LightingJNI {
                               && pzopt.PixelLight.visRebake(this.square, pzoptWasVis, this.vis)) { // pzopt: pplVisRebakeFilter, only a square whose bake reads the bits
                               boolean pzoptFirstSight = pzopt.Config.PPL_UNSEEN_AMBIENT && (pzoptWasVis & 7) == 0 && (this.vis & 7) != 0; // pzopt: pplUnseenAmbient, it baked black until now
                               this.pzoptInvalidate(pzoptDefer, renderLevels, pzoptFirstSight ? 32L | pzopt.BakeScheduler.DIRTY_FIRST_SIGHT : 32L); // pzopt
+                           } else if (pzopt.Config.PPL_UNSEEN_AMBIENT && ((pzoptWasVis | this.vis) & 7) == 0 && !DebugOptions.instance.fboRenderChunk.nolighting.getValue() // pzopt: a never seen square bakes which of its corners the native lights: a corner lit or gone dark since
+                              && (pzopt.PixelLight.lit(wasVertLight1, wasVertLight2, wasVertLight3, wasVertLight4) != pzopt.PixelLight.lit(isVertLight1, isVertLight2, isVertLight3, isVertLight4) // pzopt
+                                 || pzopt.PixelLight.lit(wasVertLight5, wasVertLight6, wasVertLight7, wasVertLight8) != pzopt.PixelLight.lit(isVertLight5, isVertLight6, isVertLight7, isVertLight8) // pzopt
+                                 || wasLightInfoR + wasLightInfoG + wasLightInfoB == 0 != (isLightInfoR + isLightInfoG + isLightInfoB == 0))) { // pzopt
+                              this.pzoptInvalidate(pzoptDefer, renderLevels, 32L | pzopt.BakeScheduler.DIRTY_FIRST_SIGHT); // pzopt
                            } // pzopt
                         } else // pzopt
                         if (isDarkMulti == wasDarkMulti

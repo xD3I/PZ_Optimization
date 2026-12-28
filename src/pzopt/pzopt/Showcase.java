@@ -1053,6 +1053,7 @@ public final class Showcase {
          if (z == lastTarget) cost *= 0.5F;
          Long aside = skipUntil.get(z);
          if (aside != null && nowNs < aside) cost += 15F; // set aside: the gun got no round at it
+         if (HordeTactics.on && HordeTactics.knownBlocked(z, nowNs)) cost += 40F; // behind a wall: any zombie in sight first
          Long shot = aimedFire ? shotAt.get(z) : null;
          if (shot != null && nowNs - shot < 400_000_000L) cost += 20F; // a round went at it: see whether it goes down first
          if (cost < bestTargetD) {
@@ -1080,6 +1081,7 @@ public final class Showcase {
             if (z == lastTarget) cost *= 0.5F;
             Long aside = skipUntil.get(z);
             if (aside != null && nowNs < aside) cost += 15F;
+            if (HordeTactics.knownBlocked(z, nowNs)) cost += 40F;
             Long shot = aimedFire ? shotAt.get(z) : null;
             if (shot != null && nowNs - shot < 400_000_000L) cost += 20F;
             if (cost < bestTargetD) {
@@ -1087,6 +1089,12 @@ public final class Showcase {
                target = z;
             }
          }
+      }
+      if (HordeTactics.on && hordeSpawned) HordeTactics.losRig(zombies);
+      if (HordeTactics.on && hordeSpawned && !HordeTactics.sightTarget(p, target, nowNs) && lastTarget != null && lastTarget != target && !lastTarget.isDead()
+            && lastTarget.getCurrentSquare() != null && (zombies.contains(lastTarget) || others.contains(lastTarget)) && HordeTactics.inSight(p, lastTarget, nowNs)) {
+         target = lastTarget; // the new one is behind a wall: the aim stays where it was (the choice above leaves it out from the next frame on)
+         HordeTactics.sightTarget(p, target, nowNs);
       }
       lastTarget = target;
       float tNow = (nowNs - startNs) / 1e9F;
@@ -1921,7 +1929,7 @@ public final class Showcase {
                IsoZombie z = i < zombies.size() ? zombies.get(i) : others.get(i - zombies.size());
                int zp = bc.getTargetedBodyPart(z.getID());
                if (zp != HEAD_NONE) anyHit = true;
-               if (zp == HEAD_PART) headHit = z;
+               if (zp == HEAD_PART && HordeTactics.inSight(p, z, nowNs)) headHit = z;
             }
             anyHit |= part != HEAD_NONE;
          }
@@ -1966,6 +1974,10 @@ public final class Showcase {
          at = tgt;
          atPart = part;
       } else {
+         return;
+      }
+      if (!HordeTactics.inSight(p, at, nowNs)) { // a wall between: the game would not take it as a target either
+         HordeTactics.losHeldFrames++;
          return;
       }
       fireDown = true;

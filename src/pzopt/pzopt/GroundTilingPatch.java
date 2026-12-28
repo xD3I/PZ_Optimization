@@ -64,6 +64,11 @@ public final class GroundTilingPatch implements GroundBake.FloorPatch {
 
    static final String[] MODES = {"stock", "hex", "hpb", "bomb", "voronoi", "two", "lap", "ident", "grid", "lookup", "pass"}; // ident (dev): the exemplar at offset 0; grid (dev): the stock texel with the exemplar's square edges (red) and the geometry's (blue)
    private static volatile float[] params = new float[0]; // the frame's uniform values (game thread -> render thread)
+
+   /** The frame's uniform values (GroundBake.bakeKey). */
+   static float[] frameValues() {
+      return params;
+   }
    private static String lastSig = "";
    private static float seasonDry = -1F;
    private static int seasonHour = -1;

@@ -238,7 +238,7 @@ Each has its own findings document with every run, the techniques that did not h
   `treeCutawayReach` and `driveTreeCutaway=false` brought the drive back to the 42.20 level.
 - **Louisville 120** (2026-10-05/06, [`findings-louisville-120-2026-10-05.md`](../findings-louisville-120-2026-10-05.md) and
   the three after it): entity updates, zombie post-update and the translucent tile pass recorded on the frame workers,
-  zombie simulation level of detail by distance; most are experimental (off by default) and give the 222 fps in the
+  zombie simulation level of detail by distance; most are experimental (off by default) and give the 407 fps in the
   [benchmarks](benchmarks.md#louisville-horde-on-four-devices).
 - **Garbage collector and heap** (2026-10-05, [`findings-gc-heap-2026-10-05.md`](../findings-gc-heap-2026-10-05.md)):
   the launcher's 3 GB runs 95 % full in a horde; `gcHeap=auto` writes 4 GB (8 GB from 30 mods) on G1.

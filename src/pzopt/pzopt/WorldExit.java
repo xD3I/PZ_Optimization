@@ -13,6 +13,7 @@ public final class WorldExit {
    public static void run() {
       exits++;
       ObjectKinds.clear(); // loops=L3
+      Calm.clear(); // calmZombies
       BoneMaps.clear(); // pzopt: loops=L16, L31
       PassIndex.clear(); // loops=L1, L23
       ItemsByType.clear(); // pzopt: loops=B1097
@@ -25,6 +26,8 @@ public final class WorldExit {
       long[] ao = ChunkAo.census();
       step("chunk ao", ChunkAo::worldExit);
       step("bake mips", BakeMips::worldExit);
+      step("far lod", FarLod::worldExit);
+      step("bake same", BakeSame::worldExit);
       step("animator", AnimParallel::worldExit);
       Log.info("world exit " + exits + ": dropped chunk ao terms " + ao[0] + " (kept textures " + ao[1] + ", resident " + ao[2] + ")");
    }

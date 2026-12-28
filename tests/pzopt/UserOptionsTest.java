@@ -33,6 +33,24 @@ public class UserOptionsTest {
       Check.check(UserOptions.renamed(was).isEmpty(), "no number: the default");
       Check.check(Config.knows("liquidBloodPct") && "100".equals(Config.defaultValue("liquidBloodPct")) && !Config.knows("liquidAmountPct"), "liquidBloodPct's default");
 
+      // the low-end presets' render distance of 9 becomes 11, once, and only where the preset's own four values are saved
+      File low = new File(dir, "low.ini");
+      Properties preset = new Properties();
+      for (String kv : new String[] {"chunkGridWidth=9", "workers=1", "loadWorkers=2", "treeBakeMaxChunksPerSec=24", "colorGrading=true"}) {
+         preset.setProperty(kv.substring(0, kv.indexOf('=')), kv.substring(kv.indexOf('=') + 1));
+      }
+      UserOptions.write(low, preset);
+      Properties conv = UserOptions.boot(low);
+      Check.check("11".equals(conv.getProperty("chunkGridWidth")) && "true".equals(conv.getProperty("colorGrading")), "preset converted: " + conv);
+      Check.check("11".equals(UserOptions.read(low).getProperty("chunkGridWidth")), "and saved at once");
+      conv.setProperty("chunkGridWidth", "9"); // picked by hand afterwards
+      UserOptions.write(low, conv);
+      Check.check("9".equals(UserOptions.boot(low).getProperty("chunkGridWidth")), "a 9 chosen later stays");
+      preset.setProperty("workers", "2");
+      Check.check(!UserOptions.lowEndGrid(preset) && "9".equals(preset.getProperty("chunkGridWidth")), "a 9 outside the preset stays: " + preset);
+      Check.check(!new File(dir, "none.ini").exists() && UserOptions.boot(new File(dir, "none.ini")).getProperty("chunkGridWidth") == null
+            && !new File(dir, "none.ini").exists(), "no file: nothing converted, nothing written");
+
       // registry: every documented key is known, with its default recorded
       Check.check(Config.knows("enabled") && "true".equals(Config.defaultValue("enabled")) && Config.ENABLED, "master switch enabled by default");
       Check.check(Config.knows("bakeBudget") && "8".equals(Config.defaultValue("bakeBudget")), "bakeBudget default 8");

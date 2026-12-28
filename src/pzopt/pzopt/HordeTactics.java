@@ -104,6 +104,19 @@ final class HordeTactics {
       fewZombies = Integer.parseInt(HarnessFlags.get("few_zombies", "10").trim());
       closeInAt = Float.parseFloat(HarnessFlags.get("close_in_tiles", "12").trim());
       blindTiles = Float.parseFloat(HarnessFlags.get("blind_tiles", "12").trim());
+      losOn = Boolean.parseBoolean(HarnessFlags.get("los", "true").trim());
+      sight.clear();
+      targetBlocked = false;
+      losTests = losBlockedTargets = losHeldFrames = sightWalks = broughtOut = 0;
+      viewPath = null;
+      viewFor = null;
+      noViewSinceNs = 0L;
+      losOutS = Float.parseFloat(HarnessFlags.get("los_out_s", "12").trim());
+      losRigZ = new IsoZombie[0];
+      String rig = HarnessFlags.get("los_rig", "").trim();
+      String[] spots = rig.isEmpty() ? new String[0] : rig.split("/");
+      losRig = new float[spots.length][];
+      for (int i = 0; i < spots.length; i++) losRig[i] = new float[] {Float.parseFloat(spots[i].split(",")[0]), Float.parseFloat(spots[i].split(",")[1])};
       roomWeight = Float.parseFloat(HarnessFlags.get("room_weight", "6").trim());
       releaseTiles = Float.parseFloat(HarnessFlags.get("horde_release_tiles", "15").trim());
       closeInLeft = Integer.parseInt(HarnessFlags.get("close_in_left", "20").trim());
@@ -785,6 +798,54 @@ final class HordeTactics {
       }
    }
 
+   // ---- line of sight (the maintainer, 2026-12-26: "the character never checks for los before shooting") ----
+   /** los=false: the trigger as before 2026-12-26 (rounds at zombies behind a wall). */
+   static boolean losOn = true;
+   static int losTests, losBlockedTargets, losHeldFrames;
+   private static final long SIGHT_NS = 150_000_000L;
+   /** {time of the test, 1 = in sight} a zombie; a test costs a walk over the squares between, so it is kept for 150 ms. */
+   private static final Map<IsoZombie, long[]> sight = new IdentityHashMap<>();
+   private static boolean targetBlocked;
+
+   /**
+    * Can a round reach {@code z}: the test the game itself makes before it takes someone as a gun's target
+    * (CombatManager: LosUtil.lineClear Blocked or ClearThroughClosedDoor = no target).
+    */
+   static boolean inSight(IsoPlayer p, IsoZombie z, long nowNs) {
+      if (!on || !losOn || z == null) return true;
+      long[] s = sight.get(z);
+      if (s != null && nowNs - s[0] < SIGHT_NS) return s[1] == 1L;
+      boolean clear = sightLine(p.getX(), p.getY(), p.getZ(), z.getX(), z.getY(), z.getZ());
+      losTests++;
+      if (!clear && (s == null || s[1] == 1L)) losBlockedTargets++;
+      if (sight.size() > 600) sight.clear();
+      sight.put(z, new long[] {nowNs, clear ? 1L : 0L});
+      return clear;
+   }
+
+   private static boolean sightLine(float ax, float ay, float az, float bx, float by, float bz) {
+      zombie.iso.LosUtil.TestResults r = zombie.iso.LosUtil.lineClear(IsoWorld.instance.getCell(), (int)Math.floor(ax), (int)Math.floor(ay), (int)Math.floor(az),
+            (int)Math.floor(bx), (int)Math.floor(by), (int)Math.floor(bz), false);
+      return shotPasses(r);
+   }
+
+   static boolean shotPasses(zombie.iso.LosUtil.TestResults r) {
+      return r != zombie.iso.LosUtil.TestResults.Blocked && r != zombie.iso.LosUtil.TestResults.ClearThroughClosedDoor;
+   }
+
+   /** The last test found {@code z} behind something (no new test: the target choice asks this of every zombie every frame). */
+   static boolean knownBlocked(IsoZombie z, long nowNs) {
+      if (!losOn) return false;
+      long[] s = sight.get(z);
+      return s != null && s[1] == 0L && nowNs - s[0] < 2L * SIGHT_NS;
+   }
+
+   /** The frame's target; keeps whether it is out of sight for the close-in and the walk back. */
+   static boolean sightTarget(IsoPlayer p, IsoZombie z, long nowNs) {
+      targetBlocked = z != null && !inSight(p, z, nowNs);
+      return !targetBlocked;
+   }
+
    static boolean hiddenAt(IsoZombie z) {
       return hiddenRounds > 0 && blindStreak >= hiddenRounds && blindZ != null && (z == blindZ || Math.hypot(z.getX() - blindX, z.getY() - blindY) < 2F);
    }
@@ -925,7 +986,7 @@ final class HordeTactics {
    static void backpedal(IsoPlayer p, long nowNs) {
       // straggling: a margin of one tile, else the walk back undid every close-in on one down on the ground (h80-p2: closing in
       // 21-33, one each 1.1 s at 6.0 tiles for 14 s)
-      boolean want = on && backpedalOn && !devStand && nearest < shootEff() + (straggling() ? Math.min(1F, backpedalMargin) : backpedalMargin);
+      boolean want = on && backpedalOn && !devStand && !targetBlocked && nearest < shootEff() + (straggling() ? Math.min(1F, backpedalMargin) : backpedalMargin);
       if (!want) {
          backpedalEnd(nowNs);
          return;
@@ -986,6 +1047,9 @@ final class HordeTactics {
       float d = (float)Math.hypot(tgt.getX() - p.getX(), tgt.getY() - p.getY());
       // hidden: rounds in a row went with the reticle on no body (h80-p20, 2026-10-22: the last two thumped a building's
       // side wall out of sight 7.6 tiles off and 80 rounds went into the wall for 40 s): walk on until it is in sight
+      if (targetBlocked) return sightWalk(p, nowNs, tgt, t, d); // by the game's own test no round reaches it from here
+      noViewSinceNs = 0L;
+      viewPath = null;
       boolean hidden = hiddenAt(tgt);
       boolean far = d > closeInAt || tgt.isOnFloor() && d > floorClose || hidden && d > 2.5F;
       // a target outside the arena (behind the field's fence, thumping it): the walk goes to the arena's point nearest to
@@ -1074,6 +1138,156 @@ final class HordeTactics {
          p.setForceRun(true);
       }
       return true;
+   }
+
+   private static final SightPath sightPath = new SightPath();
+   private static ArrayList<int[]> viewPath;
+   private static int viewAt;
+   private static IsoZombie viewFor;
+   private static float viewX, viewY;
+   private static long viewNs, noViewSinceNs;
+   static int sightWalks, broughtOut;
+   /** No square to see the target from for this long: it is brought out into the open (los_out_s, 12; 0 never). */
+   static float losOutS = 12F;
+
+   /**
+    * The target is behind a wall: walk (run) to the nearest square it can be shot from, round the building and its bushes
+    * (SightPath). 2026-12-26: the last zombie thumped a door 5 tiles off round the corner; the walk toward it was refused
+    * (it counted as near, and a row of bushes stood in the way) and 440-500 rounds went into the wall until the cap. A zombie
+    * shut in where no reachable square sees it is moved out into the open after los_out_s, counted (horde_brought_out), or
+    * the fight would never end. True while walking.
+    */
+   private static boolean sightWalk(IsoPlayer p, long nowNs, IsoZombie tgt, float t, float d) {
+      if (hordeLeft > closeInLeft || nearestSeen(p, nowNs) < shootEff()) { // the horde still comes, or one in the open is near: that fight first
+         closing = false;
+         return false;
+      }
+      int z = (int)Math.floor(p.getZ() + 0.01F);
+      boolean moved = viewFor != tgt || Math.hypot(tgt.getX() - viewX, tgt.getY() - viewY) > 1F;
+      if (moved || nowNs - viewNs > (viewPath == null ? 1_000_000_000L : 3_000_000_000L) || viewPath != null && viewAt >= viewPath.size()) {
+         if (viewFor != tgt) noViewSinceNs = 0L;
+         viewFor = tgt;
+         viewX = tgt.getX();
+         viewY = tgt.getY();
+         viewNs = nowNs;
+         viewAt = 0;
+         viewPath = sightPath.find((int)Math.floor(p.getX()), (int)Math.floor(p.getY()), 28, ground(tgt, z));
+         if (viewPath != null) {
+            sightWalks++;
+            int[] to = viewPath.get(viewPath.size() - 1);
+            Log.info(String.format(Locale.ROOT, "harness: horde: sight walk %d at +%.1f s: no line of sight from %.1f,%.1f to a zombie %.1f tiles off at %.1f,%.1f; %d squares to %d,%d", sightWalks, t,
+                  p.getX(), p.getY(), d, tgt.getX(), tgt.getY(), viewPath.size(), to[0], to[1]));
+         }
+      }
+      if (viewPath == null) {
+         closing = false;
+         if (noViewSinceNs == 0L) noViewSinceNs = nowNs;
+         if (losOutS > 0F && nowNs - noViewSinceNs > (long)(losOutS * 1e9F)) bringOut(p, tgt, nowNs, t);
+         return false;
+      }
+      noViewSinceNs = 0L;
+      while (viewAt < viewPath.size() - 1 && Math.hypot(viewPath.get(viewAt)[0] + 0.5F - p.getX(), viewPath.get(viewAt)[1] + 0.5F - p.getY()) < 0.6F) viewAt++;
+      int[] to = viewPath.get(viewAt);
+      float ux = to[0] + 0.5F - p.getX(), uy = to[1] + 0.5F - p.getY(), gd = (float)Math.hypot(ux, uy);
+      if (gd < 0.15F) {
+         viewAt = viewPath.size(); // there, and still no line: a new search
+         closing = false;
+         return false;
+      }
+      if (!wantMove) {
+         refNs = nowNs;
+         refX = p.getX();
+         refY = p.getY();
+         kiteSinceNs = nowNs;
+      }
+      closing = true;
+      wantMove = true;
+      trackStuck(p, nowNs);
+      Showcase.moveKeys(ux / gd, uy / gd);
+      if (viewPath.size() - viewAt > 2) { // the last two squares walked: a run overshoots them
+         Showcase.holdKey("Run");
+         p.setForceRun(true);
+      }
+      return true;
+   }
+
+   private static SightPath.Ground ground(IsoZombie tgt, int z) {
+      final float bx = tgt.getX(), by = tgt.getY(), bz = tgt.getZ();
+      return new SightPath.Ground() {
+         @Override
+         public boolean stand(int x, int y) {
+            return walkable(x + 0.5F, y + 0.5F, z);
+         }
+
+         @Override
+         public boolean open(int x0, int y0, int x1, int y1) {
+            zombie.iso.IsoCell cell = IsoWorld.instance.getCell();
+            IsoGridSquare a = cell.getGridSquare(x0, y0, z), b = cell.getGridSquare(x1, y1, z);
+            return a != null && b != null && !a.isBlockedTo(b);
+         }
+
+         @Override
+         public boolean view(int x, int y) {
+            double r = Math.hypot(x + 0.5F - bx, y + 0.5F - by);
+            return r >= 2.5D && r <= Math.min(closeInAt, blindTiles) - 0.5F && sightLine(x + 0.5F, y + 0.5F, z, bx, by, bz);
+         }
+      };
+   }
+
+   /** The last resort for a zombie shut in: put on the walkable square in sight 6-9 tiles from the player. */
+   private static void bringOut(IsoPlayer p, IsoZombie tgt, long nowNs, float t) {
+      noViewSinceNs = 0L;
+      for (int[] s : sightPath.reached) {
+         double r = Math.hypot(s[0] + 0.5F - p.getX(), s[1] + 0.5F - p.getY());
+         if (r < 6D || r > 9D || !sightLine(p.getX(), p.getY(), p.getZ(), s[0] + 0.5F, s[1] + 0.5F, p.getZ())) continue;
+         Log.info(String.format(Locale.ROOT, "harness: horde: brought out %d at +%.1f s: the zombie at %.1f,%.1f can be seen from nowhere the player gets to; put at %d,%d", ++broughtOut, t,
+               tgt.getX(), tgt.getY(), s[0], s[1]));
+         place(tgt, s[0] + 0.5F, s[1] + 0.5F);
+         sight.remove(tgt);
+         tgt.setTarget(p);
+         tgt.pathToCharacter(p);
+         aimAt(tgt, p);
+         return;
+      }
+   }
+
+   private static void place(IsoZombie z, float x, float y) {
+      z.teleportTo(x, y); // the square's corner
+      z.setX(x);
+      z.setY(y);
+      z.setLastX(x);
+      z.setLastY(y);
+   }
+
+   /** Rig: los_rig=x,y/x,y: horde zombie i stands on spot i until it is dead (a zombie behind a wall, every run). */
+   private static float[][] losRig = new float[0][];
+   private static IsoZombie[] losRigZ = new IsoZombie[0];
+
+   static void losRig(ArrayList<IsoZombie> horde) {
+      if (losRig.length == 0 || broughtOut > 0) return;
+      if (losRigZ.length == 0) {
+         if (horde.isEmpty()) return;
+         losRigZ = new IsoZombie[losRig.length];
+         for (int i = 0; i < losRig.length && i < horde.size(); i++) losRigZ[i] = horde.get(i);
+         Log.info("harness: horde: los_rig holds " + Math.min(losRig.length, horde.size()) + " zombies on their spots");
+      }
+      for (int i = 0; i < losRigZ.length; i++) {
+         IsoZombie z = losRigZ[i];
+         if (z != null && !z.isDead() && Math.hypot(z.getX() - losRig[i][0], z.getY() - losRig[i][1]) > 0.3F) place(z, losRig[i][0], losRig[i][1]);
+      }
+   }
+
+   /** The nearest standing horde zombie a round can reach (within 10 tiles; asked only while the target is out of sight). */
+   private static float nearestSeen(IsoPlayer p, long nowNs) {
+      float best = 99F;
+      ArrayList<IsoZombie> list = IsoWorld.instance.getCell().getZombieList();
+      for (int i = 0; i < list.size(); i++) {
+         IsoZombie z = list.get(i);
+         if (z == null || z.isDead() || z.isOnFloor() || z.getCurrentSquare() == null) continue;
+         float d = (float)Math.hypot(z.getX() - p.getX(), z.getY() - p.getY());
+         if (d < 10F && d < best && inSight(p, z, nowNs)) best = d;
+      }
+      return best;
    }
 
    /** Not moving this frame (shooting, standing): the stuck clock rests. */
@@ -1365,6 +1579,8 @@ final class HordeTactics {
       m.put("horde_instincts", Integer.toString(instincts));
       m.put("horde_close_ins", Integer.toString(closeIns));
       m.put("horde_hidden_walks", Integer.toString(hiddenWalks));
+      m.put("horde_los", losOn ? String.format(Locale.ROOT, "tests %d, zombies found out of sight %d, frames the trigger was held for it %d, walks to a view %d", losTests, losBlockedTargets, losHeldFrames, sightWalks) : "off");
+      m.put("horde_brought_out", Integer.toString(broughtOut));
       m.put("horde_kites", Integer.toString(kites));
       m.put("horde_kite_s", String.format(Locale.ROOT, "%.1f", kiteSecs));
       m.put("horde_backpedals", Integer.toString(backpedals));

@@ -142,6 +142,7 @@ public final class DrawRecorder {
    // tileRecordBatchSim (f8-render1): a translucent unit records every tile start raw too and is spliced through TileBatch's
    // merge / fold replay like a bake unit (moveBake), so the stream is the stock one with tileVertexDepth's merged starts
    public boolean batchSim;
+   boolean swayFloor; // Sway.floorBegin on this recorder's thread: a floor object is being drawn
    // tileRecordWeather (f8-render1): a recorder of the weather mask loop sees WeatherFxMask.isRenderingMask() true and keeps
    // its own SpriteRenderer.glBlendfuncEnabled (the loop flips it around each blend set; the game thread's draws read the static)
    public boolean weatherMask;
@@ -163,6 +164,7 @@ public final class DrawRecorder {
 
    // events, in stream order: the entry index they apply at, their kind and arguments
    static final byte EV_COND = 1, EV_DEFER = 2, EV_FLUSH = 3, EV_KNOWN = 4, EV_TAKE_Z = 5, EV_TAKE_CD = 6, EV_DEPTH_LEFT = 7, EV_KNOWN_CHECK = 8;
+   static final byte EV_GUESS = 9, EV_CAPTURE = 10; // tileRecordDecals: entries that hold only for the light they were drawn with; tileRecordMirrors: an object's quads for the mirrors
    private byte[] evKind = new byte[64];
    private int[] evPos = new int[64];
    private int[] evEnd = new int[64]; // EV_KNOWN: the slot; EV_DEFER: the deferred kind
@@ -208,6 +210,9 @@ public final class DrawRecorder {
       this.nextChunkDepth = 0.0F;
       this.zTouched = false;
       this.cdTouched = false;
+      this.guess = null;
+      this.captureObj = null;
+      this.swayFloor = false;
       this.unitEntry = this.state.numSprites;
       this.unitEvent = this.events;
       this.units++;
@@ -324,6 +329,16 @@ public final class DrawRecorder {
    static final byte K_PLAIN = 0, K_VDSTART = 1, K_VDDRAW = 2, K_MASK = 3, K_FUNC = 4;
    // loops=L7: a fixed-function state entry other than the depth mask / function; a program end. loops=L8: a tile start that owns no drawer
    static final byte K_STATE = 5, K_END = 6, K_VDSTART_CLEAN = 7;
+   static final byte K_SWAYSTART = 8; // a program start other than a merged tile start that needs its sway uniform at the splice (Sway.splicedStart)
+   private static final int A_SWAY = 1 << 30, A_FLOOR = 1 << 29, A_PROGRAM = A_FLOOR - 1; // a start's argument: the program, whether it is a patched one, whether it draws a floor
+
+   /** The argument of a recorded start: its program and what the sway needs to know of it. */
+   private int startArg(TextureDraw e) {
+      if (!this.batchSim || !Sway.frameOn || e.a <= 0 || e.d == 0) {
+         return e.a;
+      }
+      return e.a | A_SWAY | (e.d == 2 ? A_FLOOR : 0);
+   }
    private byte[] kind = new byte[16384];
    private int[] kindArg = new int[16384];
 
@@ -343,9 +358,12 @@ public final class DrawRecorder {
          TextureDraw.Type t = e.type;
          byte kd = K_PLAIN;
          if (t == TextureDraw.Type.StartShader) {
+            int arg = this.startArg(e);
+            this.kindArg[k] = arg;
             if (e.pzoptVDStart) {
                kd = K_VDSTART;
-               this.kindArg[k] = e.a;
+            } else if ((arg & A_SWAY) != 0) {
+               kd = K_SWAYSTART;
             }
          } else if (t == TextureDraw.Type.glDraw) {
             if (e.pzoptVD) {
@@ -378,7 +396,11 @@ public final class DrawRecorder {
             } else {
                kd = e.a == 0 ? K_END : K_PLAIN;
             }
-            args[k] = e.a;
+            int arg = this.startArg(e);
+            if (kd == K_PLAIN && (arg & A_SWAY) != 0) {
+               kd = K_SWAYSTART;
+            }
+            args[k] = arg;
          } else {
             kd = TileBatch.KIND_OF[t.ordinal()];
             if (kd == K_MASK || kd == K_FUNC) {
@@ -417,11 +439,11 @@ public final class DrawRecorder {
          TextureDraw e = src[k];
          byte kd = kinds[k];
          boolean start = kd == K_VDSTART || kd == K_VDSTART_CLEAN;
-         boolean posted = (start || kd == K_PLAIN) && cursor < postN && post.get(cursor) == e;
+         boolean posted = (start || kd == K_PLAIN || kd == K_SWAYSTART) && cursor < postN && post.get(cursor) == e;
          if (posted) {
             cursor++;
          }
-         if (start && TileBatch.spliceStart(real, args[k])) {
+         if (start && TileBatch.spliceStart(real, args[k] & A_PROGRAM, (args[k] & A_FLOOR) != 0 ? 1 : 0)) {
             if (kd == K_VDSTART) {
                e.drawer = null;
                e.future = null;
@@ -447,8 +469,11 @@ public final class DrawRecorder {
          if (posted) {
             real.postRender.add(e);
          }
+         if ((start || kd == K_SWAYSTART) && (args[k] & A_SWAY) != 0) {
+            Sway.splicedStart(e, args[k] & A_PROGRAM, (args[k] & A_FLOOR) != 0);
+         }
          if (start) {
-            TileBatch.spliceStarted(real, args[k], n);
+            TileBatch.spliceStarted(real, args[k] & A_PROGRAM, (args[k] & A_FLOOR) != 0 ? 1 : 0, n);
          } else {
             TileBatch.spliceMoved(real, n, kd, args[k]);
          }
@@ -470,7 +495,8 @@ public final class DrawRecorder {
          if (LoopAb.L8 && kd == K_VDSTART_CLEAN) { // (an alternating run's off half)
             kd = K_VDSTART;
          }
-         if (kd == K_VDSTART && TileBatch.spliceStart(real, this.kindArg[k])) {
+         int arg = this.kindArg[k];
+         if (kd == K_VDSTART && TileBatch.spliceStart(real, arg & A_PROGRAM, (arg & A_FLOOR) != 0 ? 1 : 0)) {
             if (this.postCursor < rec.postRender.size() && rec.postRender.get(this.postCursor) == src) {
                this.postCursor++; // stock never recorded this start: nothing to run after the frame
             }
@@ -496,8 +522,11 @@ public final class DrawRecorder {
             this.postCursor++;
          }
          if (tiles) {
+            if ((kd == K_VDSTART || kd == K_SWAYSTART) && (arg & A_SWAY) != 0) {
+               Sway.splicedStart(src, arg & A_PROGRAM, (arg & A_FLOOR) != 0);
+            }
             if (kd == K_VDSTART) {
-               TileBatch.spliceStarted(real, this.kindArg[k], n);
+               TileBatch.spliceStarted(real, arg & A_PROGRAM, (arg & A_FLOOR) != 0 ? 1 : 0, n);
             } else {
                TileBatch.spliceMoved(real, n, kd, this.kindArg[k]);
             }
@@ -521,6 +550,7 @@ public final class DrawRecorder {
          this.evB[ev] = null;
       }
       this.events = 0;
+      this.guessUsed = 0;
       java.util.Arrays.fill(this.valuesUsed, 0, this.valueKinds, 0);
       this.state.numSprites = 0;
       this.state.postRender.clear(); // queued on the frame's copies by move()
@@ -635,6 +665,93 @@ public final class DrawRecorder {
       this.defers++;
    }
 
+   // ---- tileRecordDecals: an object drawn with a copy of its square's light; right as long as the square still has that light at the splice ----
+
+   static final class Guess {
+      zombie.iso.IsoGridSquare sq; // whose light
+      final zombie.core.textures.ColorInfo light = new zombie.core.textures.ColorInfo();
+      boolean floor; // drawn FBORenderCell.renderFloor's way: with the square's corner lights
+      final int[] vert = new int[4];
+      Boolean outline;
+   }
+
+   private final ArrayList<Guess> guessPool = new ArrayList<>();
+   private int guessUsed;
+   Guess guess; // the object being drawn now
+   private int guessEv;
+   boolean wantGuess, wantCapture; // TileRecord.deferReason's answer for the object asked last
+   private zombie.iso.IsoObject captureObj; // tileRecordMirrors: the object being drawn now
+   private int captureFrom;
+   public static long guessKept, guessRedone, captures; // game thread
+
+   void beginGuess(zombie.iso.IsoObject o, zombie.iso.IsoGridSquare sq, zombie.core.textures.ColorInfo live, boolean floor) {
+      // as at a deferral: the game thread may have to draw the object itself here, so the segment's values go to its cache and the next sets are conditional
+      this.knownToEvents();
+      this.depthLeft();
+      if (this.guessUsed == this.guessPool.size()) {
+         this.guessPool.add(new Guess());
+      }
+      Guess g = this.guessPool.get(this.guessUsed++);
+      g.sq = sq;
+      g.floor = floor;
+      if (floor) {
+         int p = zombie.iso.IsoCamera.frameState.playerIndex;
+         for (int c = 0; c < 4; c++) {
+            g.vert[c] = sq.getVertLight(c, p);
+         }
+      } else {
+         g.light.set(live);
+      }
+      g.outline = this.windowFrameOutline ? Boolean.TRUE : Boolean.FALSE;
+      this.guessEv = this.event(EV_GUESS);
+      this.evA[this.guessEv] = o;
+      this.evB[this.guessEv] = g;
+      this.guess = g;
+   }
+
+   void beginCapture(zombie.iso.IsoObject o) {
+      this.captureObj = o;
+      this.captureFrom = this.state.numSprites;
+   }
+
+   /** The object begun last is drawn. */
+   void endObject() {
+      if (this.captureObj != null) {
+         int ev = this.event(EV_CAPTURE);
+         this.evEnd[ev] = this.captureFrom;
+         this.evA[ev] = this.captureObj;
+         this.captureObj = null;
+      }
+      if (this.guess != null) {
+         this.knownToEvents();
+         this.depthLeft();
+         this.evEnd[this.guessEv] = this.events; // the first event after the object
+         this.guess = null;
+      }
+   }
+
+   private static boolean sameLight(Guess g) {
+      int p = zombie.iso.IsoCamera.frameState.playerIndex;
+      if (g.floor) {
+         return g.sq.getVertLight(0, p) == g.vert[0] && g.sq.getVertLight(1, p) == g.vert[1] && g.sq.getVertLight(2, p) == g.vert[2] && g.sq.getVertLight(3, p) == g.vert[3];
+      }
+      zombie.core.textures.ColorInfo now = g.sq.getLightInfo(p);
+      return now != null && now.r == g.light.r && now.g == g.light.g && now.b == g.light.b && now.a == g.light.a;
+   }
+
+   /** Splice: entries [from, to) are not used (their object is drawn again, the stock way). */
+   private void skip(int from, int to) {
+      ArrayList<TextureDraw> post = this.state.postRender;
+      for (int k = from; k < to; k++) {
+         TextureDraw e = this.state.sprite[k];
+         if (this.postCursor < post.size() && post.get(this.postCursor) == e) {
+            this.postCursor++;
+         }
+         e.drawer = null;
+         e.future = null;
+      }
+   }
+
    /** A non-tree object is about to draw: stock flushes the pending trees here, the first time in a segment. */
    void flushPoint() {
       if (!this.nonTreeSinceDefer) {
@@ -702,6 +819,35 @@ public final class DrawRecorder {
                }
                carryZ = TextureDraw.nextZ;
                carryCd = TextureDraw.nextChunkDepth;
+               break;
+            case EV_GUESS: {
+               Guess g = (Guess)this.evB[ev];
+               if (sameLight(g)) {
+                  guessKept++;
+                  break;
+               }
+               guessRedone++;
+               int end = this.evEnd[ev];
+               int endPos = end < evTo ? this.evPos[end] : entryTo;
+               this.skip(pos, endPos);
+               zombie.iso.IsoObject o = (zombie.iso.IsoObject)this.evA[ev];
+               o.setAlphaAndTarget(zombie.iso.IsoCamera.frameState.playerIndex, 1.0F); // TileRecord.guessable: what the object had before the recorded draw
+               TextureDraw.nextZ = carryZ;
+               TextureDraw.nextChunkDepth = carryCd;
+               int d0 = real.numSprites;
+               deferred.run(TileRecord.DEFER_OBJECT, o, g.outline);
+               if (Config.DEV_DRAW_LIST_CHECK > 0) {
+                  markDeferred(d0, real.numSprites, o);
+               }
+               carryZ = TextureDraw.nextZ;
+               carryCd = TextureDraw.nextChunkDepth;
+               i = endPos;
+               ev = end - 1;
+               break;
+            }
+            case EV_CAPTURE:
+               captures++;
+               Mirrors.captureRecorded((zombie.iso.IsoObject)this.evA[ev], this.state.sprite, this.evEnd[ev], pos);
                break;
             case EV_TAKE_Z:
                this.state.sprite[pos].z = carryZ; // still the recorder's entry: move() copies it below
@@ -820,7 +966,7 @@ public final class DrawRecorder {
          int n = real.numSprites;
          TextureDraw src = rec.sprite[k];
          boolean vdStart = tiles && src.type == TextureDraw.Type.StartShader && src.pzoptVDStart;
-         if (vdStart && TileBatch.spliceStart(real, src.a)) {
+         if (vdStart && TileBatch.spliceStart(real, src.a, Sway.startKey())) {
             if (this.postCursor < rec.postRender.size() && rec.postRender.get(this.postCursor) == src) {
                this.postCursor++; // stock never recorded this start: nothing to run after the frame
             }
@@ -861,7 +1007,7 @@ public final class DrawRecorder {
          src.future = null;
          if (tiles) {
             if (vdStart) {
-               TileBatch.spliceStarted(real, src.a);
+               TileBatch.spliceStarted(real, src.a, Sway.startKey());
             } else if (real.sprite[n].type == TextureDraw.Type.glDraw && real.sprite[n].pzoptVD) {
                TileBatch.spliceDraw(real, n);
             }

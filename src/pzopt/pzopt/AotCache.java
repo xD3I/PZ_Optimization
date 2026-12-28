@@ -404,11 +404,11 @@ public final class AotCache {
       return found;
    }
 
-   /** pzopt.Updater, after the new files are in: the argument back when this release loads through the agent. */
+   /** pzopt.Updater, after the new files are in or an update failed: the argument back when this release loads through the agent. */
    public static void onInstallChanged(Path game) {
       try {
          Path json = game.resolve("ProjectZomboid64.json");
-         if (!Files.isRegularFile(game.resolve("pzopt/agent/pzopt-agent.jar")) || !Files.isRegularFile(json)) {
+         if (!agentUsable(game.resolve("pzopt/agent/pzopt-agent.jar")) || !Files.isRegularFile(json)) {
             return;
          }
          JSONObject j = new JSONObject(Files.readString(json, StandardCharsets.UTF_8));
@@ -424,6 +424,22 @@ public final class AotCache {
          save(game, j);
       } catch (Throwable t) {
          Log.warn("agent: launcher argument after the update: " + t);
+      }
+   }
+
+   /** A whole jar with an agent in it: with the argument and a broken jar the JVM would not start at all. */
+   static boolean agentUsable(Path jar) {
+      if (!Files.isRegularFile(jar)) {
+         return false;
+      }
+      try (java.util.jar.JarFile j = new java.util.jar.JarFile(jar.toFile())) {
+         String c = j.getManifest().getMainAttributes().getValue("Premain-Class");
+         try (var in = j.getInputStream(j.getEntry(c.replace('.', '/') + ".class"))) {
+            return in.readAllBytes().length > 0;
+         }
+      } catch (Exception e) {
+         Log.warn("agent: " + jar + " cannot be read (" + e + "); the launcher starts without it");
+         return false;
       }
    }
 

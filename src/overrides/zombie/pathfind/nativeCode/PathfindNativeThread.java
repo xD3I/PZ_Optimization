@@ -68,6 +68,8 @@ public class PathfindNativeThread extends Thread {
 
       for (IPathfindTask task = this.chunkTaskQueue.poll(); task != null; task = this.chunkTaskQueue.poll()) {
          task.execute();
+         if (pzopt.PathReach.RECORD && task instanceof ChunkRemoveTask pzoptGone) pzopt.PathReach.trace(2, null, pzoptGone.wx, pzoptGone.wy); // pzopt: devPathReach
+         if (pzopt.PathReach.FED && task instanceof ChunkRemoveTask pzoptGone) pzopt.PathReach.world.remove(pzoptGone.wx, pzoptGone.wy); // pzopt: pathReach
          this.taskReturnQueue.add(task);
          if (task instanceof ChunkUpdateTask) {
             if (--update <= 0) {
@@ -82,6 +84,11 @@ public class PathfindNativeThread extends Thread {
       }
 
       for (IPathfindTask task = this.vehicleTaskQueue.poll(); task != null; task = this.vehicleTaskQueue.poll()) {
+         if (pzopt.PathReach.RECORD) { // pzopt: devPathReach
+            if (task instanceof VehicleAddTask pzoptAdd) pzopt.PathReach.trace(4, pzoptAdd.bb); // pzopt: devPathReach
+            if (task instanceof VehicleUpdateTask pzoptMove) pzopt.PathReach.trace(5, pzoptMove.bb); // pzopt: devPathReach
+            if (task instanceof VehicleRemoveTask pzoptGone) pzopt.PathReach.trace(6, null, pzoptGone.vehicleId); // pzopt: devPathReach
+         } // pzopt: devPathReach
          task.execute();
          this.taskReturnQueue.add(task);
       }
@@ -92,7 +99,9 @@ public class PathfindNativeThread extends Thread {
       }
 
       PathfindNative.update();
+      if (pzopt.PathReach.RECORD) pzopt.PathReach.trace(7, null); // pzopt: devPathReach
       int requestsPerUpdate = 2;
+      long pzoptUntil = pzopt.Config.PATH_ANSWER_MS > 0 ? System.nanoTime() + pzopt.Config.PATH_ANSWER_MS * 1000000L : 0L; // pzopt: pathAnswerMs
 
       while (!this.requests.isEmpty()) {
          PathFindRequest request = this.requests.removeFirst();
@@ -110,7 +119,7 @@ public class PathfindNativeThread extends Thread {
             }
 
             this.requestToMain.add(request);
-            if (--requestsPerUpdate == 0) {
+            if (--requestsPerUpdate <= 0 && (pzoptUntil == 0L || System.nanoTime() - pzoptUntil >= 0L)) { // pzopt: pathAnswerMs, two at least, then for as long as the time lasts
                break;
             }
          }
@@ -147,9 +156,21 @@ public class PathfindNativeThread extends Thread {
       }
    }
 
+   /** pzopt: pathReach, no search for a goal that no staircase or slope leads to: the library would visit every loaded region first and then answer 0. */
+   private int pzoptSearch(PathFindRequest request) { // pzopt: pathReach
+      boolean no = pzopt.PathReach.noWay(request.startX, request.startY, request.startZ, request.targetX, request.targetY, request.targetZ); // pzopt: pathReach
+      if (no && !pzopt.PathReach.CHECK && !request.doNotRelease) return 0; // pzopt: pathReach, doNotRelease = the debug path to the mouse, which draws the search
+      if (!pzopt.PathReach.TIMED) return PathfindNative.instance.findPath(request, this.pathBb, request.doNotRelease); // pzopt: pathReach
+      long t0 = System.nanoTime(); // pzopt: devPathReach
+      int result = PathfindNative.instance.findPath(request, this.pathBb, request.doNotRelease); // pzopt: devPathReach
+      pzopt.PathReach.searched(request.startX, request.startY, request.startZ, request.targetX, request.targetY, request.targetZ, result, System.nanoTime() - t0, no); // pzopt: devPathReach
+      if (pzopt.PathReach.RECORD) pzopt.PathReach.traceSearch(request, PathfindNative.instance.requestBb, result, System.nanoTime() - t0, this.requests.playerQ.size() + this.requests.aggroZombieQ.size() + this.requests.otherQ.size()); // pzopt: devPathReach
+      return result; // pzopt: devPathReach
+   } // pzopt: pathReach
+
    private void findPath(PathFindRequest request) {
       this.pathBb.clear();
-      int result = PathfindNative.instance.findPath(request, this.pathBb, request.doNotRelease);
+      int result = pzopt.PathReach.FED || pzopt.PathReach.TIMED ? this.pzoptSearch(request) : PathfindNative.instance.findPath(request, this.pathBb, request.doNotRelease); // pzopt: pathReach
       int count = 0;
       if (result == 1) {
          count = this.pathBb.getShort();

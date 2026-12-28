@@ -602,6 +602,7 @@ public final class SpriteRenderer {
 
    public void FBORenderChunkStart(int index, boolean bClear) {
       if (bClear && pzopt.CamCull.ON) pzopt.CamCull.bakeStart(index); // pzopt: zombieCameraCull, a clearing bake makes the texture's depth grid stale
+      if (pzopt.BakeSame.ON) pzopt.BakeSame.drawnInto(index, bClear); // pzopt: bakeSkipSame, what the texture held is gone from here on
       this.states.getPopulatingActiveState().FBORenderChunkStart(index, bClear);
    }
 
@@ -775,6 +776,7 @@ public final class SpriteRenderer {
          }
 
          waitTime = System.nanoTime() - startTime;
+         if (pzopt.DrawCensus.ON) pzopt.DrawCensus.frame(this.states.getPopulating()); // pzopt: devDrawCensus
          this.states.movePopulatingToReady();
          this.notifyRenderStateQueue();
       }

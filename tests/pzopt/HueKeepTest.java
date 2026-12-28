@@ -141,6 +141,7 @@ public class HueKeepTest {
       Check.check(kept != null && kept.replace(HueKeep.LINE, "").equals(stock), "screen.frag takes the line and nothing else changes");
       String fused = HueKeep.fusedPatch(Grade.GLSL);
       Check.check(!fused.equals(Grade.GLSL), "the grade's fused path takes the line");
+      Check.check(FinishPass.graded(fused, true).contains("c = pzGodRays(c, vUV.st, DIFFUSE);") && FinishPass.graded(fused, true).contains("? pzLeanWorld() :"), "screenLeanGraded: the fused path reads the world once, the god rays after the clouds");
       Path vert = shaders.resolve("screen.vert"), math = shaders.resolve("util/math.glsl");
 
       List<float[]> colours = new ArrayList<>();
@@ -158,7 +159,7 @@ public class HueKeepTest {
       float worst = 0F;
       for (int m = 0; m < (Files.exists(mesa) ? 2 : 1); m++) {
          String[][] programs = {
-            {"stock", stock}, {"kept", kept}, {"kept + grade", Grade.append(kept, fused)},
+            {"stock", stock}, {"kept", kept}, {"kept + grade", Grade.append(kept, fused)}, {"kept + lean grade", Grade.append(kept, FinishPass.graded(fused, false))},
             {"kept + hdr", kept.replace("void main()", "void pzStockMain()") + Hdr.WORLD_GLSL},
             {"kept + grade + hdr", Grade.append(kept, fused).replace("void main()", "void pzStockMain()") + Hdr.WORLD_GLSL}};
          for (String[] p : programs) {

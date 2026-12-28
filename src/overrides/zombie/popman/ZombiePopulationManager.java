@@ -326,6 +326,13 @@ public final class ZombiePopulationManager {
       }
    }
 
+   /** pzopt: harness flag population_x, the native multipliers past the sandbox option's limit of 4. */
+   public static void pzoptPopulation(float x) { // pzopt
+      n_configFloat("PopulationMultiplier", x); // pzopt
+      n_configFloat("PopulationStartMultiplier", x); // pzopt
+      n_configFloat("PopulationPeakMultiplier", x); // pzopt
+   } // pzopt
+
    public void onConfigReloaded() {
       ZombieConfig cfg = SandboxOptions.instance.zombieConfig;
       n_configFloat("PopulationMultiplier", (float)cfg.populationMultiplier.getValue());

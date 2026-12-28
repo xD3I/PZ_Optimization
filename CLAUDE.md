@@ -42,9 +42,9 @@ saturated" is itself a finding. Chunk-latency wins are done; do not spend more o
   SendMessage) before reinstalling or starting a batch. See `.claude/skills/bench-run`.
   **Preferred since 2026-09-21: submit through the run queue** (`harness/queue.sh submit run|mp|workshop|cmd|build
   [--machine desktop|flip|dell|mac] ... -- <args>`, `harness/CLAUDE.md` "Run queue"): one worker per machine
-  runs its jobs in the order Jev picks (2026-09-22 evening: every submit carries `--intent`, `--progress`, and `--name` once per session; a run also `--resource` and optionally `--bench <name>|auto` from `harness/queue/benches.json`, Jev suggests the bench for the intent; Jev weighs them with waits, session age and the size estimate; `next` shows the plan; job start = desktop notification; a job past its estimate sends an `overrun:` event), waits for a game or run.sh outside the queue, routes laptop jobs over a monitored ssh
+  runs its jobs in the order of `harness/queue/order.py` (rules in code, else Laya, a small local model fine-tuned for it, 2026-12-26: every submit carries `--intent`, `--progress`, and `--name` once per session; a run also `--resource` and optionally `--bench <name>|auto` from `harness/queue/benches.json`, `suggest` names the bench for an intent; say in the intent when others wait for the job; `next` shows the plan; job start = desktop notification; a job past its estimate sends an `overrun:` event), waits for a game or run.sh outside the queue, routes laptop jobs over a monitored ssh
   connection, keeps a session on the machine it first used, notifies sessions (`watch`, `events`) when a
-  machine drops or a job ends, and writes each job's `result.txt` with Jev's verdict; `--wait` blocks on it.
+  machine drops or a job ends, and writes each job's `result.txt` with the measurements and `verdict=valid|invalid`; `--wait` blocks on it.
   No pgrep dance, no peer messages, no hand-rolled ssh wrappers for a run.
 - **Runs go without Steam** (maintainer, 2026-09-24, repeated 2026-10-07): every run launches with
   `--launcher direct` unless it needs Steam (a Proton run, a Steam-overlay / Steam-input check). Since 2026-10-07
@@ -174,12 +174,12 @@ update) re-run `scripts/decompile.sh` and `scripts/regen-overrides.sh`.
 
 | Skill | Use when |
 |---|---|
-| `run-queue` | scheduling any run (bench / drive / preset / mp / Workshop upload / showcase) on the desktop or a laptop, and every media encode / stitch (never beside a run), through `harness/queue.sh`; reading its result, reacting to machine events |
+| `run-queue` | scheduling any run (bench / drive / preset / mp / Workshop upload / showcase) on the desktop or a laptop, every build + unit tests (`submit build`, on the Mac or the flip), and every media encode / stitch (never beside a run), through `harness/queue.sh`; reading its result, reacting to machine events |
 | `jev-walk` | Jev walks the player through a building on the collision-free game walk (`pzopt.Nav`, `explore=mirror director=jev`): test rooms (`mirror_corners`), captures, `navjudge.py` |
 | `bench-run` | the run.sh arguments of a measurement run (bench / drive / parity / verify); launch them through `run-queue` |
 | `showcase-drive` | recording the stock-vs-optimized drive videos and the quad stitch |
 | `workshop-comparison` | the Workshop page's stock-vs-enhanced comparison animations (630x630 AVIF template, Features section): runs, stitch, window choice, publishing |
-| `build-install` | compiling the overrides and installing them into the game dir |
+| `build-install` | compiling the overrides and running the tests (`submit build`), and installing them into the game dir |
 | `release-windows` | building the Windows zip and publishing it as a GitHub release asset |
 | `analyze-run` | reading a finished run: analyze, compare, waits, loadtime, dashboard |
 | `cold-storage` | freeing disk space: runs and videos to the GCP bucket compressed (gzip text, no raw dumps / profiler backups, high-bitrate videos re-encoded), re-indexing, the cloud DB's size, the bucket's cost |
@@ -460,7 +460,7 @@ no chart, maintainer 2026-10-18) and,
   the test job. Native-Wayland optimized runs segfault at exit (not VRR code, open).
 - Sound engine pass (2026-09-24, `docs/findings-sound-2026-09-24.md`): rig `pzopt.SoundProbe` (`house_alarm`, `car_alarm`,
   `gunshots`, census `pzopt-sound.out`), bench `sound-storm-horde`, `run.sh --record-audio game` (the game's own PipeWire
-  stream), `harness/soundprof.py` / `audio.py` / `audio-judge.py` (Jev: cutoffs, gaps, dropouts, clicks, clipping; in every
+  stream), `harness/soundprof.py` / `audio.py` / `audio-judge.py` (cutoffs, gaps, dropouts, clicks, clipping; the measurements in every
   queue result of a `--record-audio game` run). The game mixes 5.1 at 32 kHz on every device (hardcoded in
   `libfmodintegration64`), so on stereo output the OS downmix clipped under gunfire (6,000-19,000 samples in 25 s, stock);
   `audioLimiter` (FMOD's limiter at the master's head, stereo fold ahead of it on stereo devices, -2 dBFS) -> 0. Sound

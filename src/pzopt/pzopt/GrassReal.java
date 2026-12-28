@@ -615,6 +615,20 @@ public final class GrassReal {
          + FIELD + CAL_MAIN;
    }
 
+   /**
+    * Grass by its colour, for the pieces lying on a floor (their program does not know the sprite): green well over blue and not
+    * far under red. The game's grass art has green / blue 2.4 to 3.2, sand 1.31, the cream paving of blends_street_01_16..31 and
+    * 48..63 1.18: at the first limit, 1.08, both counted as grass, so cream paving had grass triangles along its edges and sand
+    * edges were left out (Discord, 2026-12-24).
+    */
+   static final float ART_GB = 1.5F, ART_GR = 0.85F;
+   static final String ART = "bool grArt(vec3 c) { return c.g > c.b * " + ART_GB + " && c.g > c.r * " + ART_GR + "; }\n";
+
+   /** {@link #ART} for the tests. */
+   static boolean grassArt(float r, float g, float b) {
+      return g > b * ART_GB && g > r * ART_GR;
+   }
+
    // ------------------------------------------------------------------------------------------------ the carpet (bake)
 
    static final GroundBake.FloorPatch CARPET = new GroundBake.FloorPatch() {
@@ -640,7 +654,7 @@ public final class GrassReal {
 
       @Override
       public String declarations() {
-         return "vec2 grClassRG(ivec2 sq) { return texelFetch(pzgClassTex, ivec2(sq.x & 511, sq.y & 511), 0).rg; }\n" + FIELD + """
+         return "vec2 grClassRG(ivec2 sq) { return texelFetch(pzgClassTex, ivec2(sq.x & 511, sq.y & 511), 0).rg; }\n" + ART + FIELD + """
             uniform vec4 grBakeDev; // x: dev view (1 = the carpet's coverage alone)
             vec4 grCarpetTexel(vec4 t) {
                if (t.a <= 0.0) return t;
@@ -649,7 +663,7 @@ public final class GrassReal {
             #if PZG_PIECE == 0
                bool grass = mat == 1;
             #else
-               bool grass = art.g > art.b * 1.08 && art.g > art.r * 0.85 && art.g - art.b > 0.05; // (as GrassRaster)
+               bool grass = grArt(art) && art.g - art.b > 0.05; // (as GrassRaster)
             #endif
                int tone = mat == 1 ? (pzgToneAt(pzgSq) & 3) : 1;
                if (tone > 2) tone = 1;

@@ -53,13 +53,16 @@ public final class ZombieGroupManager {
         this.tickCount += GameTime.getInstance().getThirtyFPSMultiplier();
         if (this.tickCount >= 30.0f) {
             this.tickCount = 0.0f;
+            pzopt.Calm.groupTick(); // pzopt: calmZombies
             pzopt.ZombieLadder.groupTick(); // pzopt: zombieGroupTick, the frame of this once-a-second tick
         }
         if (pzopt.Config.INSTRUMENT || pzopt.Config.DEV_ZOMBIE_GROUP_CENSUS) { // pzopt: f9-burst census (one run in 17 spent ~16 % of its game thread in ZombieGroup.update)
             pzopt.ZombieGroupCensus.sample(this.groups, this.freeGroups.size()); // pzopt
         } // pzopt
+        long pzoptT = pzopt.ZombTiming.begin(); // pzopt: devGtAlternate section timer
         synchronized (this.groups) { // pzopt: entityUpdateParallel — the game thread's sweep compacts the same list the workers read; uncontended outside a batch window
         for (int i = 0; i < this.groups.size(); ++i) {
+            if (!pzopt.Calm.groupDue(i)) continue; // pzopt: calmZombies, each group every 8th frame
             ZombieGroup group = this.groups.get(i);
             group.update();
             if (!group.isEmpty()) continue;
@@ -67,6 +70,7 @@ public final class ZombieGroupManager {
             this.groups.remove(i--);
         }
         } // pzopt: entityUpdateParallel
+        pzopt.ZombTiming.end(pzopt.ZombTiming.X3, pzoptT); // pzopt
         if (pzopt.Config.INSTRUMENT || pzopt.Config.DEV_ZOMBIE_GROUP_CENSUS) { // pzopt: f9-burst census, the sweep's time
             pzopt.ZombieGroupCensus.swept(); // pzopt
         } // pzopt
@@ -128,7 +132,7 @@ public final class ZombieGroupManager {
             }
             return;
         }
-        if (this.tickCount != 0.0f && !pzopt.ZombieLadder.groupCatchUp(zombie)) { // pzopt: zombieGroupTick, a zombie updated every m frames also takes a tick that fell in the frames this update covers
+        if (this.tickCount != 0.0f && !pzopt.Calm.beat(zombie) && !pzopt.ZombieLadder.groupCatchUp(zombie)) { // pzopt: zombieGroupTick, a zombie updated every m frames also takes a tick that fell in the frames this update covers
             return;
         }
         pzopt.ZombieLadder.groupPassed(zombie); // pzopt: zombieGroupTick / devLadderCensus

@@ -659,7 +659,17 @@ public final class IsoCell {
 
    private void ProcessObjects(Iterator<IsoMovingObject> it) {
       MovingObjectUpdateScheduler.instance.update();
-      boolean pzoptKinds = pzopt.ObjectKinds.of(this.objectList); // pzopt: loops=L3, the animals in the set's order
+      ArrayList<IsoAnimal> pzoptCalmAnimals = pzopt.Calm.animals(); // pzopt: calmZombies, the set is not copied for its few animals
+      if (pzoptCalmAnimals != null) { // pzopt
+         for (int i = 0; i < pzoptCalmAnimals.size(); i++) { // pzopt
+            IsoAnimal animal = pzoptCalmAnimals.get(i); // pzopt
+            if (!animal.isOnHook()) { // pzopt
+               animal.updateVocalProperties(); // pzopt
+               animal.updateLoopingSounds(); // pzopt
+            } // pzopt
+         } // pzopt
+      } // pzopt
+      boolean pzoptKinds = pzoptCalmAnimals == null && pzopt.ObjectKinds.of(this.objectList); // pzopt: loops=L3, the animals in the set's order
       if (pzoptKinds) { // pzopt: loops=L3
          for (int i = 0, n = pzopt.ObjectKinds.animalCount; i < n; i++) { // pzopt: loops=L3
             IsoAnimal animal = pzopt.ObjectKinds.animals[i]; // pzopt: loops=L3
@@ -669,7 +679,7 @@ public final class IsoCell {
             } // pzopt: loops=L3
          } // pzopt: loops=L3
       } // pzopt: loops=L3
-      if (!pzoptKinds) // pzopt: loops=L3
+      if (!pzoptKinds && pzoptCalmAnimals == null) // pzopt: loops=L3
       for (IsoMovingObject obj : this.objectList) {
          if (obj instanceof IsoAnimal animal && !animal.isOnHook()) {
             animal.updateVocalProperties();
@@ -683,6 +693,24 @@ public final class IsoCell {
    }
 
    private void updateZombieVocals() {
+      long pzoptT = pzopt.ZombTiming.begin(); // pzopt: devGtAlternate section timer
+      try { // pzopt
+         ArrayList<IsoZombie> pzoptFull = pzopt.Calm.zombies(); // pzopt: calmZombies, the full zombies; the calm ones near enough once a round
+         if (pzoptFull != null) { // pzopt
+            for (int n = 0; n < pzoptFull.size(); n++) { // pzopt
+               IsoZombie zombie = pzoptFull.get(n); // pzopt
+               if (pzopt.Calm.here(zombie)) zombie.updateVocalProperties(); // pzopt
+            } // pzopt
+            zombie.characters.ZombieVocalsManager.instance.pzoptCalmRound(); // pzopt
+            return; // pzopt
+         } // pzopt
+         this.pzoptUpdateZombieVocals(); // pzopt
+      } finally { // pzopt
+         pzopt.ZombTiming.end(pzopt.ZombTiming.VOCALS, pzoptT); // pzopt
+      } // pzopt
+   } // pzopt
+
+   private void pzoptUpdateZombieVocals() { // pzopt: the stock body of updateZombieVocals
       for (int n = 0; n < this.zombieList.size(); n++) {
          IsoZombie zombie = this.zombieList.get(n);
          zombie.updateVocalProperties();

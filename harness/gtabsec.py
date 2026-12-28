@@ -15,6 +15,8 @@ import argparse
 import os
 import statistics
 
+import runio
+
 
 def route_window(run):
     p = os.path.join(run, "pzopt-bench.out")
@@ -41,8 +43,11 @@ def main():
             continue
         names = []
         rows = []
+        t = runio.table(path, least=6)  # whole numbers in every row, all rows of one length: read natively
+        cols = [t.ints(i) for i in range(t.ncol)] if t is not None and t.rows and not t.ragged else [None]
+        fast = all(c is not None for c in cols)
         with open(path) as fh:
-            for line in fh:
+            for line in [text for _, text in t.notes()] if fast else fh:
                 if line.startswith("#"):
                     if "per section:" in line:
                         tail = line.split("per section:", 1)[1]
@@ -53,6 +58,8 @@ def main():
                 if len(parts) < 6:
                     continue
                 rows.append([int(x) for x in parts])
+        if fast:
+            rows = list(zip(*cols))
         if not rows:
             print(run, ": empty")
             continue
@@ -65,15 +72,15 @@ def main():
         idx = {n: 6 + i for i, n in enumerate(names)}
         ph = {0: [], 1: []}
         bit = a.group - 1
-        for r in rows:
-            r[1] = (r[1] >> bit) & 1
-            ph[r[1]].append(r)
+        phase = [(r[1] >> bit) & 1 for r in rows]
+        for r, p in zip(rows, phase):
+            ph[p].append(r)
         print(f"== {os.path.basename(run.rstrip('/'))}: {len(rows)} frames in the window (on {len(ph[1])}, off {len(ph[0])})")
         if not ph[0] or not ph[1]:
             continue
 
         def mean(rs, col, scale=1e6):
-            return statistics.fmean(r[col] for r in rs) / scale
+            return statistics.fmean([r[col] for r in rs]) / scale
 
         print(f"   {'':24s} {'on':>9s} {'off':>9s} {'on-off':>9s}")
         for label, col in (("wall ms", 4), ("game thread cpu ms", 2), ("process cpu ms", 3)):
@@ -91,11 +98,11 @@ def main():
             print(f"   {n:24s} {on:9.3f} {off:9.3f} {on - off:+9.3f}")
         # paired: runs of consecutive same-phase frames
         segs = []
-        for r in rows:
-            if segs and segs[-1][0] == r[1]:
+        for r, p in zip(rows, phase):
+            if segs and segs[-1][0] == p:
                 segs[-1][1].append(r)
             else:
-                segs.append((r[1], [r]))
+                segs.append((p, [r]))
         diffs_wall, diffs_gt = [], []
         for i, (p, rs) in enumerate(segs):
             if p != 1 or i == 0 or i == len(segs) - 1:

@@ -29,6 +29,33 @@ public final class ShaderUniformSetter extends GenericDrawer {
       return this.next; // pzopt
    } // pzopt
 
+   /** pzopt: bakeSkipSame, this setter alone (not its chain): its type, location and whole numbers. */
+   public long pzoptKey() { // pzopt
+      long h = (this.type == null ? -1L : this.type.ordinal()) << 32 | this.location & 0xFFFFFFFFL; // pzopt
+      switch (this.type) { // pzopt
+         case Uniform4i: h = h * 1000003L + this.i4; // pzopt
+         case Uniform3i: h = h * 1000003L + this.i3; // pzopt
+         case Uniform2i: h = h * 1000003L + this.i2; // pzopt
+         case Uniform1i: h = h * 1000003L + this.i1; // pzopt
+         default: return h; // pzopt
+      } // pzopt
+   } // pzopt
+
+   /** pzopt: how many floats this setter's type sets. */
+   public int pzoptFloats() { // pzopt
+      switch (this.type) { // pzopt
+         case Uniform1f: return 1; // pzopt
+         case Uniform2f: return 2; // pzopt
+         case Uniform3f: return 3; // pzopt
+         case Uniform4f: return 4; // pzopt
+         default: return 0; // pzopt
+      } // pzopt
+   } // pzopt
+
+   public float pzoptFloat(int k) { // pzopt
+      return k == 0 ? this.f1 : k == 1 ? this.f2 : k == 2 ? this.f3 : this.f4; // pzopt
+   } // pzopt
+
    /** pzopt: tileRecordParallel's draw-list check, whether two chains set the same uniforms to the same values. */
    public boolean pzoptSameChain(ShaderUniformSetter o) { // pzopt
       ShaderUniformSetter a = this; // pzopt

@@ -8,6 +8,7 @@ version", which is what they are in the build being made (release.sh builds befo
 src/lua/client/pzopt/pzopt_optimizations_dates.lua (a global table key -> "YYYY-MM-DD"). build.sh runs it; without
 git or the history (a zip or a shallow copy) the committed file is left as it is.
 """
+import hashlib
 import re
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = "src/pzopt/pzopt/Config.java"
 OUT = ROOT / "src/lua/client/pzopt/pzopt_optimizations_dates.lua"
+KEPT = ROOT / "build/incr/option-dates"
 DECL = re.compile(r'\b(?:bool|integer|string|aoStrength)\(\s*"(\w+)"')
 
 
@@ -27,9 +29,18 @@ def main():
     try:
         if git("rev-parse", "--is-shallow-repository").strip() == "true":
             raise RuntimeError("shallow clone")
+        head = git("rev-parse", "HEAD")
+        tags = git("for-each-ref", "--sort=creatordate", "--format=%(creatordate:short) %(refname:short) %(objectname)",
+                   "refs/tags/win-*", "refs/tags/b4[0-9].*")
+        # nothing it depends on changed since the last time: the file is what it would write
+        state = hashlib.sha256("\n".join([head, tags, (ROOT / CONFIG).read_text(), Path(__file__).read_text()]).encode()).hexdigest()
+        if "-v" not in sys.argv and OUT.exists() and KEPT.exists():
+            was, text, line = (KEPT.read_text() + "\n\n").split("\n")[:3]
+            if was == state and text == hashlib.sha256(OUT.read_bytes()).hexdigest():
+                print(line)
+                return
         log = git("log", "--reverse", "--format=@@%H", "-U0", "-p", "--", CONFIG)
-        tags = git("for-each-ref", "--sort=creatordate", "--format=%(creatordate:short) %(refname:short)",
-                   "refs/tags/win-*", "refs/tags/b4[0-9].*").split("\n")
+        tags = tags.split("\n")
     except (OSError, subprocess.CalledProcessError, RuntimeError) as e:
         print("option-dates: no git history (%s), %s left as it is" % (e, OUT.relative_to(ROOT)))
         return
@@ -49,7 +60,7 @@ def main():
             break
         if not row:
             continue
-        date, tag = row.split(" ", 1)
+        date, tag = row.split(" ")[:2]
         held = set(git("rev-list", tag).split())
         for c in pending & held:
             released[c] = date
@@ -67,8 +78,10 @@ def main():
     text = "\n".join(lines)
     if not OUT.exists() or OUT.read_text() != text:
         OUT.write_text(text)
-    print("option-dates: %d keys, %d released, %d new -> %s"
-          % (len(current), len(dates), len(current) - len(dates), OUT.relative_to(ROOT)))
+    line = "option-dates: %d keys, %d released, %d new -> %s" % (len(current), len(dates), len(current) - len(dates), OUT.relative_to(ROOT))
+    print(line)
+    if KEPT.parent.is_dir():
+        KEPT.write_text("%s\n%s\n%s\n" % (state, hashlib.sha256(OUT.read_bytes()).hexdigest(), line))
     if "-v" in sys.argv:
         print("  new: " + " ".join(sorted(current - set(dates), key=str.lower)))
 

@@ -178,6 +178,12 @@ public final class GroundTracks {
 
    /** The light, the weather and the sky of the frame for the patch's uniforms (game thread writes, render thread reads). */
    private static volatile float[] patchUniforms = new float[11];
+
+   /** The frame's uniform values (GroundBake.bakeKey). */
+   static float[] frameValues() {
+      return patchUniforms;
+   }
+
    private static final Bake PATCH_LIGHT = new Bake(); // (game thread scratch for light())
 
    /** The look in the floor tile program (the patch variant): the same factor, multiplied into every natural floor piece. */

@@ -492,6 +492,8 @@ public final class VisibilityPolygon2 {
          IsoPlayer player = IsoPlayer.players[playerIndex];
          boolean pzoptCull = pzopt.VisCone.cullShadows(); // pzopt: visConeCull, this frame's mode
          if (this.isDirty(player) || this.pzoptCulled != pzoptCull) { // pzopt: visConeCull, a polygon made the other way is made again (devVisConeAlternate)
+            if (pzoptCull && this.pzoptFromStep(player)) return; // pzopt: extraFrames, the walls of the last step's polygon from where the frame draws the player
+            pzoptStepWalls = false; // pzopt: extraFrames
             this.pzoptCulled = pzoptCull; // pzopt
             this.pzoptCollect = pzoptCull; // pzopt: the wall shadows are collected, culled, then emitted
             this.pzoptQuads.clear(); // pzopt
@@ -596,6 +598,73 @@ public final class VisibilityPolygon2 {
          for (int i = 0; i < n; i++) { // pzopt
             if (keep[i]) this.addLineShadow(q.getQuick(i * 4), q.getQuick(i * 4 + 1), q.getQuick(i * 4 + 2), q.getQuick(i * 4 + 3)); // pzopt
          } // pzopt
+         if (pzopt.ExtraFrame.checking) pzopt.ExtraFrame.compareWalls(q, n, keep, pzoptWalls, this.px, this.py); // pzopt: devExtraCheck
+         if (pzopt.ExtraFrame.keepsStepState()) { // pzopt: extraFrames, what the frames up to the next step start from
+            TFloatArrayList w = pzoptWalls; // pzopt
+            w.resetQuick(); // pzopt
+            for (int i = 0; i < n; i++) { // pzopt
+               if (keep[i]) for (int k = i * 4; k < i * 4 + 4; k++) w.add(q.getQuick(k)); // pzopt
+            } // pzopt
+            pzoptStep = this; // pzopt
+            pzoptStepX = this.px; // pzopt
+            pzoptStepY = this.py; // pzopt
+            pzoptStepRadius = radius; // pzopt
+            pzoptStepCounter = this.dirtyObstacleCounter; // pzopt
+            pzoptStepCone = this.visionCone; // pzopt
+            pzoptStepLook = IsoPlayer.players[0].getLookAngleRadians(); // pzopt
+            pzoptStepWalls = true; // pzopt
+         } // pzopt
+      } // pzopt
+
+      // pzopt: extraFrames, the walls the last step's polygon casts shadows from (the thread that computes polygons writes and reads them; one player)
+      private static final TFloatArrayList pzoptWalls = new TFloatArrayList(); // pzopt
+      private static VisibilityPolygon2.Drawer pzoptStep; // pzopt
+      private static boolean pzoptStepWalls; // pzopt
+      private static float pzoptStepX, pzoptStepY, pzoptStepCone, pzoptStepLook; // pzopt
+      private static int pzoptStepRadius, pzoptStepCounter; // pzopt
+
+      /**
+       * pzopt: extraFrames. A frame without a step: nothing but the drawn place of the player has moved, by under a step's way. The
+       * shadows of the walls that counted in the step's polygon are cast from there; the chunks are not walked again.
+       */
+      private boolean pzoptFromStep(IsoPlayer player) { // pzopt
+         if (!pzoptStepWalls || !pzopt.ExtraFrame.now() || IsoPlayer.numPlayers != 1) return false; // pzopt
+         float x = IsoCamera.frameState.camCharacterX, y = IsoCamera.frameState.camCharacterY; // pzopt
+         float cone = LightingJNI.calculateVisionCone(player); // pzopt
+         VisibilityPolygon2.Drawer s = pzoptStep; // pzopt
+         if (Math.abs(x - pzoptStepX) > 0.5F || Math.abs(y - pzoptStepY) > 0.5F || Math.abs(cone - pzoptStepCone) > 0.01F // pzopt
+            || pzoptStepLook != player.getLookAngleRadians() || pzoptStepCounter != VisibilityPolygon2.instance.dirtyObstacleCounter // pzopt
+            || s.pz != PZMath.fastfloor(IsoCamera.frameState.camCharacterZ) || s.zoom != IsoCamera.frameState.zoom) return false; // pzopt
+         if (pzopt.ExtraFrame.checkWalls()) return false; // pzopt: devExtraCheck, this frame walks the chunks and compares (pzoptEmitCulled)
+         this.pzoptCulled = true; // pzopt
+         this.pzoptCollect = false; // pzopt
+         this.insideTree = false; // pzopt
+         this.dirtyObstacleCounter = pzoptStepCounter; // pzopt
+         this.shadowVerts.clear(); // pzopt
+         this.px = x; // pzopt
+         this.py = y; // pzopt
+         this.pz = s.pz; // pzopt
+         this.zoom = s.zoom; // pzopt
+         this.visionCone = cone; // pzopt
+         if (this != s) { // pzopt
+            this.lookAngleRadians = s.lookAngleRadians; // pzopt
+            this.lookVector.set(s.lookVector); // pzopt
+         } // pzopt
+         this.polygonData.update(this.playerIndex); // pzopt
+         radius = pzoptStepRadius; // pzopt
+         this.addViewShadow(); // pzopt
+         TFloatArrayList w = pzoptWalls; // pzopt
+         for (int i = 0, n = w.size(); i < n; i += 4) { // pzopt
+            this.addLineShadow(w.getQuick(i), w.getQuick(i + 1), w.getQuick(i + 2), w.getQuick(i + 3)); // pzopt
+         } // pzopt
+         float acos = (float)Math.acos(-this.visionCone); // pzopt
+         this.dirX1 = (float)Math.cos(this.lookAngleRadians - acos); // pzopt
+         this.dirY1 = (float)Math.sin(this.lookAngleRadians - acos); // pzopt
+         this.dirX2 = (float)Math.cos(this.lookAngleRadians + acos); // pzopt
+         this.dirY2 = (float)Math.sin(this.lookAngleRadians + acos); // pzopt
+         this.clipperPolygonsDirty = true; // pzopt
+         pzopt.ExtraFrame.polygonsFromStep++; // pzopt
+         return true; // pzopt
       } // pzopt
 
       void calculateVisibilityPolygonOld(int playerIndex) {
@@ -1752,8 +1821,8 @@ public final class VisibilityPolygon2 {
 
             try {
                TextureFBO osBuffer = Core.getInstance().getOffscreenBuffer(this.playerIndex);
-               int osWidth = osBuffer == null ? Core.width : osBuffer.getWidth();
-               int osHeight = osBuffer == null ? Core.height : osBuffer.getHeight();
+               int osWidth = osBuffer == null ? Core.width : pzopt.ExactFbo.visionSize(osBuffer.getWidth()); // pzopt: exactFramebuffers, the cone's depth texture is still rounded up
+               int osHeight = osBuffer == null ? Core.height : pzopt.ExactFbo.visionSize(osBuffer.getHeight()); // pzopt: exactFramebuffers
                int divW = IsoPlayer.numPlayers > 1 ? 2 : 1;
                int divH = IsoPlayer.numPlayers > 2 ? 2 : 1;
                int offscreenWidth = osWidth / divW;

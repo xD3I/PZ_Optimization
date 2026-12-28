@@ -30,9 +30,9 @@ public final class SimCap {
       return Config.SIM_RATE_HZ > 0 || CYCLE.length > 0;
    }
 
-   /** The per-frame log is written (pzopt-simcap.out): while the cap is configured, or with its dev keys. */
+   /** The per-frame log is written (pzopt-simcap.out): in measured runs while the cap is configured, or with its dev keys. */
    public static boolean log() {
-      return configured() || Config.DEV_SIM_CAP_LOG || Config.DEV_SIM_MOTION_LOG;
+      return configured() && Config.INSTRUMENT || Config.DEV_SIM_CAP_LOG || Config.DEV_SIM_MOTION_LOG;
    }
 
    /**
@@ -142,7 +142,7 @@ public final class SimCap {
    public static void frameStart() {
       // simRateHz live (2026-12-06): this is the switch-over point. A rate set while the game runs is taken here, a new rate
       // starts from a step (PACER.reset below); a rate set to 0 makes this frame (and every one after it) step as stock, the
-      // values of a step in progress given back first (exitStep), the frozen generator / vision cone dropped (frameEnd).
+      // values of a step in progress given back first (exitStep), the frozen generator dropped (frameEnd).
       boolean log = log();
       if (!configured() && !log && !active && !inStep) {
          idle = true; // every frame steps as stock without passing here: lastStepNs / STEP_FPS go stale
@@ -165,6 +165,7 @@ public final class SimCap {
       int hz = configured() ? rateAt(ms, cycleT0, CYCLE, Config.SIM_RATE_HZ, Config.DEV_SIM_RATE_CYCLE_MS) : 0;
       boolean on = hz > 0 && Overrides.enabled() && !zombie.network.GameClient.client && !zombie.network.GameServer.server
          && zombie.GameWindow.isIngameState() && !zombie.GameTime.isGamePaused() && SimCapAb.on()
+         && (!Config.EXTRA_FRAMES || zombie.characters.IsoPlayer.numPlayers <= 1) // extraFrames places one player's camera only: split screen steps every frame
          && (FrameCap.uncappedNow() || FrameCap.lockNow() > hz); // a limiter at or below the cap: every frame steps (exactly inert)
       if (on && hz != hzNow) {
          PACER.reset(); // a new rate starts from a step
@@ -211,6 +212,7 @@ public final class SimCap {
             stepMult = (float)(60.0 / hz);
             stepAvgFps = hz;
          }
+         simAtNs = simAtNext(simAtNs, now, (long)(stepMult / 60.0 * 1.0E9), hz > 0 ? 1_000_000_000L / hz : 0L);
          steps++;
       }
       frames++;
@@ -218,7 +220,7 @@ public final class SimCap {
          lastInfoMs = ms;
          Log.info("sim cap: rate " + hzNow + " Hz (configured " + Config.SIM_RATE_HZ + (CYCLE.length > 0 ? ", cycle " + Config.DEV_SIM_RATE_CYCLE : "") + "), " + steps + " steps in "
             + frames + " frames so far, lockFps " + zombie.core.PerformanceSettings.getLockFPS() + ", generator restored before " + freezeRestores + " steps"
-            + (Config.SIM_SLICE ? "; " + SimSlice.describe() : ""));
+            + (Config.SIM_SLICE ? "; " + SimSlice.describe() : "") + (Config.EXTRA_FRAMES ? "; " + ExtraFrame.describe() : ""));
       }
    }
 
@@ -258,6 +260,40 @@ public final class SimCap {
       return gridNs;
    }
 
+   private static long simAtNs; // extraFrames: when the time the world has reached is drawn
+
+   /**
+    * extraFrames: the drawing clock goes on by exactly what a step moved the world (a late step takes its measured gap, not
+    * 1/hz s), so what is drawn between steps never runs backwards; it follows the real times slowly, as gridNext. Pure.
+    */
+   static long simAtNext(long simAtNs, long nowNs, long simulatedNs, long intervalNs) {
+      long next = simAtNs + simulatedNs;
+      long off = nowNs - next;
+      if (simAtNs == 0L || intervalNs <= 0L || Math.abs(off) > intervalNs) {
+         return nowNs;
+      }
+      return next + off / 16L;
+   }
+
+   /** The last step's place on that clock: taken when the step moves the physics (a spread step may do so in a later frame). */
+   static long simAtNs() {
+      return simAtNs;
+   }
+
+   /** extraFrames: how long after such a place this frame is (ns), at most one and a half intervals. */
+   static long sinceNs(long atNs) {
+      long iv = intervalNs();
+      if (iv <= 0L || atNs == 0L) {
+         return 0L;
+      }
+      return Math.max(-iv / 4L, Math.min(iv * 3L / 2L, frameStartNs - atNs));
+   }
+
+   /** extraFrames acts on this frame: the cap is on and drawing goes on between its steps. */
+   static boolean extra() {
+      return active && Config.EXTRA_FRAMES;
+   }
+
    private static boolean cullNow; // the step ended in this frame: the scene cull that belongs to it runs in this frame's draw
 
    /** The step is complete (in its own frame, or in a later one with simSlice). */
@@ -291,7 +327,6 @@ public final class SimCap {
          zombie.iso.sprite.IsoSprite.alphaStep = 0.075F * zombie.GameTime.getInstance().getThirtyFPSMultiplier();
       }
       SimInterp.beforeRender(t);
-      SimInterp.logFrame(t);
    }
 
    /** GameWindow.frameStep, right after renderInternal: the simulation's values back. */
@@ -359,7 +394,7 @@ public final class SimCap {
          SimSlice.flush(); // the cap went off with zombies held
       }
       if (active && step) {
-         freezeRestore(); // what frames without a step wrote into the simulation's generator / vision cone, undone
+         freezeRestore(); // what frames without a step wrote into the simulation's generator, undone
          if (!zombie.GameTime.isGamePaused()) {
             SimSlice.flush(); // simSlice: the last step's zombies the frames between did not reach, with that step's values
             SimSlice.beginStep(stepMult, stepAvgFps, hzNow, true);
@@ -426,14 +461,15 @@ public final class SimCap {
    // ---- the simulation's state per-frame code writes, frozen across frames without a step ----
    // The leak detector (devSimLeakCheck) found two: per-frame code (the sound tick, item and animation set-up of the draw)
    // draws from the game's shared generator, and the vision cone's lerp (LightingJNI.calculateVisionCone, a fixed step per
-   // call) runs on every frame. A 60 fps player runs that code once per step, so under the cap the state after a step frame is
-   // kept and put back before the next step: the simulation's sequence of rolls and its vision cone advance per step.
-   private static java.lang.reflect.Field caCells, caIndex, randId, coneLerp;
+   // call) runs on every frame. A 60 fps player runs that code once per step, so under the cap the generator's state after a
+   // step frame is kept and put back before the next step, and the cone eases in frames with a step only (calculateVisionCone
+   // asks skipStep). The cone was kept and put back here too until 2026-12-27: with a step spread over two frames its easing
+   // was undone every time, so it never arrived and its edge jumped between frames by how often the frame had asked.
+   private static java.lang.reflect.Field caCells, caIndex, randId;
    private static Object ca;
    private static boolean frozen, freezeBroken;
    private static int[] savedCells;
    private static int savedIndex, savedId;
-   private static float savedCone;
    static long freezeRestores;
 
    private static boolean freezeFields() {
@@ -469,8 +505,6 @@ public final class SimCap {
          caCells.setAccessible(true);
          caIndex = org.uncommons.maths.random.CellularAutomatonRNG.class.getDeclaredField("currentCellIndex");
          caIndex.setAccessible(true);
-         coneLerp = zombie.iso.LightingJNI.class.getDeclaredField("visionConeLerp");
-         coneLerp.setAccessible(true);
          ca = r;
          return true;
       } catch (ReflectiveOperationException | RuntimeException e) {
@@ -494,7 +528,6 @@ public final class SimCap {
             savedIndex = caIndex.getInt(ca);
          }
          savedId = randId.getInt(zombie.core.random.RandStandard.INSTANCE);
-         savedCone = coneLerp.getFloat(null);
          frozen = true;
       } catch (ReflectiveOperationException | RuntimeException e) {
          Log.warn("sim cap: leak freeze off: " + e);
@@ -516,7 +549,6 @@ public final class SimCap {
             freezeRestores++;
          }
          randId.setInt(zombie.core.random.RandStandard.INSTANCE, savedId);
-         coneLerp.setFloat(null, savedCone);
       } catch (ReflectiveOperationException | RuntimeException e) {
          Log.warn("sim cap: leak freeze off: " + e);
          freezeBroken = true;

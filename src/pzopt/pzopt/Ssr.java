@@ -950,7 +950,7 @@ public final class Ssr {
          Timing.beginComposite(f.view.on);
       }
       try {
-         int fbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+         int fbo = GlQuery.worldFbo(); // glViewportMemo; the driver's answer when off
          if (fbo != cachedFbo) {
             cachedFbo = fbo;
             cachedColor = attachment(fbo, GL30.GL_COLOR_ATTACHMENT0);
@@ -1066,6 +1066,12 @@ public final class Ssr {
     * program per frame, from the viewport as drawn.
     */
    /** The scatter switch of a chunk texture's draws: 1 water within reach, 0.5 only puddles (half resolution), 0 none. */
+   /** Render thread (KeepFx): some chunk texture of this composite writes reflections. */
+   static boolean scatters() {
+      Frame f = renderFrame;
+      return scatterPatched && f != null && f.view.on && active() && !f.nearWater.isEmpty();
+   }
+
    private static float switchOf(Frame f, Object tex) {
       Boolean b = f.nearWater.get(tex);
       return b == null ? 0F : b ? 1F : 0.5F;
@@ -1123,6 +1129,10 @@ public final class Ssr {
    private static void viewport() {
       if (viewportSerial != serial) {
          viewportSerial = serial;
+         if (GlQuery.ON) {
+            GlQuery.viewport(VP); // glViewportMemo
+            return;
+         }
          GL11.glGetIntegerv(GL11.GL_VIEWPORT, VPI);
          VP[0] = VPI[0];
          VP[1] = VPI[1];

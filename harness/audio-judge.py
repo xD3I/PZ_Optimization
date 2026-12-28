@@ -267,7 +267,7 @@ def main():
     ap.add_argument("--against")
     ap.add_argument("--context", default="")
     ap.add_argument("--json")
-    ap.add_argument("--no-jev", action="store_true")
+    ap.add_argument("--no-jev", "--measure-only", action="store_true")
     a = ap.parse_args()
     m = measure(a.run)
     state = {"context": a.context or "Project Zomboid run recorded with the game's own audio stream; the scene flags say what plays "

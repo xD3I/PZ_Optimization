@@ -65,7 +65,7 @@ public final class GlModern {
    private static final int K = Math.max(1, Math.min(16, Config.DEV_MDI_K)); // textures a multi-draw call (units 0..K-1 colour, K..2K-1 depth)
    /** devMdiCycle's variant names (index = VARIANTS index); "off" is the stock composite. */
    static final String[] VARIANT_NAMES = {"k16", "k16i", "k1", "k1ns", "fs120", "flat", "color", "nofd", "k16d", "k2", "k4", "k8", "kall", "k16m", "mesh", "meshg", "meshflat", "k16mnd", "k16mnc", "k16mnfd", "bboxm", "k16f", "k16fdq", "k16mdq", "k16mcz", "k16cz", "k16mzp"};
-   private static final int REC_FLOATS = 12; // vec4 rect (x0, y0, x2, y2), vec4 uv (u start, v start, u end, v end), vec4 (chunkDepth, 0, 0, 0)
+   static final int REC_FLOATS = 12; // vec4 rect (x0, y0, x2, y2), vec4 uv (u start, v start, u end, v end), vec4 (chunkDepth, 0, 0, 0)
    private static final int MAX_RECS = 4096;
    // record buffer slots, one a frame round robin, written through a persistent coherent mapping: 8 slots against the
    // at most 4 frames in flight that persistentVboFrameSync (persistentVboSlots 4) allows, so no fence of our own.
@@ -253,8 +253,9 @@ public final class GlModern {
 
    /** Game thread: the composite goes through the multi-draw path this frame. */
    public static boolean mdiNow() {
-      return (Config.COMPOSITE_MDI || Config.COMPOSITE_MESH || Config.COMPOSITE_MASKED || ALT_MDI || CYCLE_ON) && !broken && Overrides.enabled() && available() && stockComposite()
-         && (CYCLE_ON ? cycleVariant() >= 0 : !ALT_MDI || phaseOn());
+      return (Config.COMPOSITE_MDI || Config.COMPOSITE_MESH || Config.COMPOSITE_MASKED || ALT_MDI || CYCLE_ON) && !broken && Overrides.enabled() && available() && (stockComposite() || KeepFx.now())
+         && (CYCLE_ON ? cycleVariant() >= 0 : !ALT_MDI || phaseOn())
+         || KeepPicture.recordsNow() && Overrides.enabled() && stockComposite();
    }
 
    /** Game thread: DSA for the vision cone this frame (the render thread follows the marker {@link #frameMarker} queues). */
@@ -360,7 +361,13 @@ public final class GlModern {
    // ---- compositeMdi: game thread ----
    private static final ArrayList<Batch> batchPool = new ArrayList<>();
 
-   private static final class Batch extends TextureDraw.GenericDrawer {
+   static final class Batch extends TextureDraw.GenericDrawer {
+      // keepPicture: may the kept picture draw this frame, and the camera it was recorded with
+      boolean keep;
+      boolean fx; // keepEffects: enhancements patch the chunk programs
+      float zoom;
+      double camX, camY;
+      int chunkSum, screenW, screenH, mode;
       float[] recs = new float[64 * REC_FLOATS];
       Texture[] color = new Texture[64];
       Texture[] depth = new Texture[64];
@@ -408,7 +415,14 @@ public final class GlModern {
 
       @Override
       public void render() {
-         drawBatch(this);
+         KeepPicture.kept = this.keep && KeepPicture.draw(this);
+         if (!KeepPicture.kept) {
+            if (this.fx) {
+               KeepFx.full(this);
+            } else {
+               KeepPicture.full(this);
+            }
+         }
       }
 
       @Override
@@ -453,6 +467,8 @@ public final class GlModern {
          return;
       }
       b.variant = CYCLE_ON ? Math.max(0, cycleVariant()) : DEFAULT_VARIANT;
+      b.fx = !stockComposite();
+      KeepPicture.attach(b);
       SpriteRenderer.instance.drawGeneric(b);
       mdiFrames++;
       mdiRecs += b.n;
@@ -469,7 +485,7 @@ public final class GlModern {
    private static final int[] samplers = new int[4];
    private static FloatBuffer recMap;
    private static IntBuffer texIds, samplerIds;
-   private static final Matrix4f MVP = new Matrix4f();
+   static final Matrix4f MVP = new Matrix4f();
    private static final Matrix4f MV = new Matrix4f();
    private static final FloatBuffer MAT = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer();
    private static boolean failed;
@@ -865,9 +881,8 @@ public final class GlModern {
       }
    }
 
-   private static void drawBatch(Batch b) {
-      int n = Math.min(b.n, MAX_RECS);
-      // textures not created yet (deferred creation) are made by a bind, as the stock draw would
+   /** Render thread: textures not created yet (deferred creation) are made by a bind, as the stock draw would. */
+   static void create(Batch b, int n) {
       for (int i = 0; i < n; i++) {
          if (b.color[i].getID() <= 0) {
             b.color[i].bind();
@@ -876,6 +891,41 @@ public final class GlModern {
             b.depth[i].bind();
          }
       }
+   }
+
+   /** keepEffects, render thread: the batch's textures and the samplers exist. */
+   static boolean prepare(Batch b) {
+      create(b, b.n);
+      return initShared(b.color[0]);
+   }
+
+   static int sampler(int filter) {
+      return samplers[filter];
+   }
+
+   /**
+    * Render thread: the recorded GL state again, and the alpha test as it really was: the frame's start sets GREATER 0 behind the recorder's back
+    * (Core.DoStartFrameStuff), which may still hold the ALWAYS a UI or cell drawing asked for; with that, invisible sprite pixels write depth.
+    */
+   static void restoreState() {
+      GLStateRenderThread.restore();
+      GL11.glAlphaFunc(GL11.GL_GREATER, 0F);
+   }
+
+   /** Render thread: MVP = the stock draw's ModelViewProjection (VertexBufferObject.setModelViewProjection). */
+   static void matrix() {
+      Core core = Core.getInstance();
+      if (core.modelViewMatrixStack.isEmpty()) {
+         MVP.identity();
+      } else {
+         MV.set(core.modelViewMatrixStack.peek());
+         MVP.set(core.projectionMatrixStack.peek()).mul(MV);
+      }
+   }
+
+   static void drawBatch(Batch b) {
+      int n = Math.min(b.n, MAX_RECS);
+      create(b, n);
       Variant v = VARIANTS[b.variant];
       if (v.mesh != 0 && !CompositeMesh.ready()) { // no covers yet (or they failed): the full quads
          v = VARIANTS[0];
@@ -909,14 +959,7 @@ public final class GlModern {
             + "; records " + n);
       }
       long t = System.nanoTime();
-      // the stock draw's ModelViewProjection (VertexBufferObject.setModelViewProjection)
-      Core core = Core.getInstance();
-      if (core.modelViewMatrixStack.isEmpty()) {
-         MVP.identity();
-      } else {
-         MV.set(core.modelViewMatrixStack.peek());
-         MVP.set(core.projectionMatrixStack.peek()).mul(MV);
-      }
+      matrix();
       MVP.get(MAT);
       int maskAtlas = v.mask ? Cull.mdiMaskAtlas() : 0;
       if (v.mask) { // devMdiMask: this frame's mask origins (read here: pzopt.Cull marks a texture's mask on the render thread)
@@ -985,7 +1028,7 @@ public final class GlModern {
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
       ShaderHelper.forgetCurrentlyBound();
       ShaderHelper.glUseProgramObjectARB(0);
-      GLStateRenderThread.restore();
+      restoreState();
       Texture.lastTextureID = 0;
       SpriteRenderer.ringBuffer.restoreVbos = true;
       SpriteRenderer.ringBuffer.restoreBoundTextures = true;

@@ -1,0 +1,1 @@
+{ "name": "pzq-phone", "owner": { "name": "PZ_Optimization" }, "plugins": [ { "name": "phone-chat", "source": "./chat-mod", "description": "Messages from the queue page on the phone enter this session (harness/queue/web.sh chat on|off)" } ] }

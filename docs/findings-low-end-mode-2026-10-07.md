@@ -94,7 +94,7 @@ laptop, once).
 
 ## The modes (Options > PZ Optimization, home page presets)
 
-- **Low-end hardware (4 cores or less)**: master switch on, `chunkGridWidth=9`, `workers=1`, `loadWorkers=2`,
+- **Low-end hardware (4 cores or less)**: master switch on, `chunkGridWidth=11` (9 until 2026-12-25, see below), `workers=1`, `loadWorkers=2`,
   `treeBakeMaxChunksPerSec=24`; Display: vsync on, frame limit 60, lighting 10/s, UI 30/s, texture compression.
 - **Low-end hardware + best look at 60**: the same plus sharp sprite filtering, colour grading, god rays, memory tint,
   mirrors and windows (the Visuals master switch on, every other Visuals setting back to off).
@@ -102,7 +102,37 @@ laptop, once).
   laptop the GPU is not the wall).
 Profiles can now set Visuals keys (`enhancements` table) and pick stock combos by label (`stockLabels`).
 
-## Final validation
+## 2026-12-25: 11 chunks instead of 9
+
+With `chunkGridWidth=9` a car never gets past 82-88 km/h, on any machine. The 120 km/h drive (1,200 tiles) of release `36d8518f`:
+
+| render distance | car speed | route | fps, p99 (uncapped) |
+|---|---|---|---|
+| Dell, defaults (19) | 122 km/h | 38.8 s | 36, 57 ms |
+| Dell, preset with 9 (two runs) | **84 km/h** | 53.7 / 53.9 s | 62 / 60, 36 ms |
+| Dell, preset with 9 and `workers=2` | 84 km/h | 53.7 s | 62, 36 ms |
+| Dell, preset with 11 | 120 km/h | 39.0 s | 51, 39 ms |
+| Dell, preset with 13 | 121 km/h | 38.8 s | 47, 41 ms |
+| MacBook Pro, defaults | 121 km/h | | |
+| MacBook Pro, defaults with 9 | **85 km/h** | 53.0 s | 213, 10 ms |
+
+Chunks were ready within 0.2 s of being asked for in the 9-chunk run, so late loading is not the reason. The game brakes a car itself
+while one of the next two chunks ahead is missing (`CarController` / `BaseVehicle.isInvalidChunkAhead`); that it is this brake that
+holds the car at 84 has not been traced. The presets save 11 since then, and `pzopt.UserOptions.lowEndGrid` turns a saved 9 into 11 once,
+where the file holds the preset's four values. The 120 km/h drives with 9 in the tables of this document were therefore driven slower than
+the others (their speed was not checked at the time); the 60 km/h drives are below the limit.
+
+The modes' own settings (vsync, 60 cap), release `36d8518f`, runs `dell-{walk150,drive60}-lowcap1224-{9,11,12}`; walk after 60 s, drive after
+30 s. These runs have no `present.txt`, so repeats are 1 - fps / 60.02 (with vsync on; the same sum gives October's walk 1.4 % and drive 6.7 %):
+
+| scene | 9 chunks (one run) | 11 chunks (two runs) |
+|---|---|---|
+| town walk, 150 s | 59.6 fps, 0.7 %, p99 24.7 ms | 59.3 / 59.4 fps, 1.2 / 1.0 %, p99 25.3 / 25.1 ms |
+| 60 km/h drive, full path | 56.6 fps, 5.7 %, p99 29.5 ms | 54.3 / 53.9 fps, 9.5 / 10.2 %, p99 34.3 / 35.5 ms |
+
+Walking costs nothing measurable; the 60 km/h drive repeats about 4 points more. The five Visuals were not measured again with 11 chunks.
+
+## Final validation (with 9 chunks)
 
 Vsync on, 60 cap, the modes' exact settings pinned. rep% = display refreshes that repeated a frame (0 = locked); walks
 scored over their last 90 s, the others after 30 s. Runs `dell-le-F-*`, `dell-le-FL*-*`, `dell-le-Sv-*`.

@@ -86,6 +86,7 @@ public final class PlayerCamera {
    public void center() {
       float offX = this.offX;
       float offY = this.offY;
+      if (pzopt.DriveCamera.WHOLE) this.deferedX = this.deferedY = 0.0F; // pzopt: cameraWholePixels, the last snap's share out before the new centre
       IsoGameCharacter isoGameCharacter = IsoCamera.getCameraCharacter();
       if (isoGameCharacter != null) {
          float chrZ = IsoCamera.frameState.calculateCameraZ(isoGameCharacter);
@@ -100,7 +101,21 @@ public final class PlayerCamera {
 
       this.offX = this.tOffX = offX;
       this.offY = this.tOffY = offY;
+      if (pzopt.DriveCamera.WHOLE) this.pzoptWholePixels(); // pzopt: cameraWholePixels
    }
+
+   /** pzopt: cameraWholePixels, the camera moved to the nearest whole screen pixel; deferedX / Y (added to the character by every model camera and by center()) carry the same step, so models move with the ground. */
+   private void pzoptWholePixels() { // pzopt
+      float z = Core.getInstance().getZoom(this.playerIndex); // pzopt
+      float dx = pzopt.DriveCamera.whole(this.offX + this.rightClickX, z) - (this.offX + this.rightClickX); // pzopt
+      float dy = pzopt.DriveCamera.whole(this.offY + this.rightClickY, z) - (this.offY + this.rightClickY); // pzopt
+      this.offX += dx; // pzopt
+      this.offY += dy; // pzopt
+      this.tOffX = this.offX; // pzopt
+      this.tOffY = this.offY; // pzopt
+      this.deferedX += (dx + 2.0F * dy) / 128.0F; // pzopt
+      this.deferedY += (dx - 2.0F * dy) / -128.0F; // pzopt
+   } // pzopt
 
    public void update() {
       this.center();
@@ -262,6 +277,7 @@ public final class PlayerCamera {
          this.returnToCenter(1.0F / (16.0F * mult));
       }
 
+      if (pzopt.DriveCamera.WHOLE) this.pzoptWholePixels(); // pzopt: cameraWholePixels, the look-ahead moved
       this.zoom = Core.getInstance().getZoom(this.playerIndex);
    }
 
@@ -382,6 +398,7 @@ public final class PlayerCamera {
       this.offscreenWidth = IsoCamera.getOffscreenWidth(this.playerIndex);
       this.offscreenHeight = IsoCamera.getOffscreenHeight(this.playerIndex);
       this.zoom = Core.getInstance().getZoom(this.playerIndex);
+      if (pzopt.DriveCamera.WHOLE) this.pzoptWholePixels(); // pzopt: cameraWholePixels, the zoom moved since the camera's update
       float rcx = cam.rightClickX;
       float rcy = cam.rightClickY;
       float tox = cam.getTOffX();
@@ -436,6 +453,14 @@ public final class PlayerCamera {
          float jy = this.fixJigglyModelsY * this.zoom;
          this.fixJigglyModelsSquareX = (jx + 2.0F * jy) / 128.0F;
          this.fixJigglyModelsSquareY = (jx - 2.0F * jy) / -128.0F;
+         if (pzopt.DriveCamera.WHOLE) { // pzopt: cameraWholePixels, the ground stays on its whole pixel; the model camera takes the rounding that is left between the two
+            this.deferedX += this.fixJigglyModelsSquareX; // pzopt
+            this.deferedY += this.fixJigglyModelsSquareY; // pzopt
+            this.calculateModelViewProjection(ox, oy, oz); // pzopt
+            Vector3f v = this.worldToUI(wx * 8, wy * 8, chrZ, s_tempVector3f_1); // pzopt
+            pzopt.DriveCamera.leftover(v.x - x1, IsoCamera.getScreenHeight(this.playerIndex) - v.y - y1, this.fixJigglyModelsX, this.fixJigglyModelsY); // pzopt
+            this.fixJigglyModelsX = this.fixJigglyModelsY = this.fixJigglyModelsSquareX = this.fixJigglyModelsSquareY = 0.0F; // pzopt
+         } // pzopt
       }
    }
 

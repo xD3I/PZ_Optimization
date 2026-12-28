@@ -646,6 +646,28 @@ public final class PixelLight {
       }
    }
 
+   private static final float[] KEEP_VIEW = new float[5];
+
+   /** keepEffects, render thread: this frame's zoom, camera (render px), tile scale and screen height. */
+   static float[] keepView() {
+      KEEP_VIEW[0] = GL.zoom;
+      KEEP_VIEW[1] = GL.offX;
+      KEEP_VIEW[2] = GL.offY;
+      KEEP_VIEW[3] = GL.ts;
+      KEEP_VIEW[4] = GL.screenH;
+      return KEEP_VIEW;
+   }
+
+   /** keepEffects, render thread: the light of squares the player has never seen. */
+   static float keepAmbient() {
+      return GL.ambient;
+   }
+
+   /** keepEffects, render thread: a number that changes when the lamps and torches that light this chunk texture do (0: none). */
+   static int keepLight(zombie.core.textures.Texture depth) {
+      return ACTIVE && Gl.wantOn && !failed && GL.lights > 0 ? GL.keepLight(depth) : 0;
+   }
+
    private static boolean shaderIsDevStock(zombie.viewCone.ChunkRenderShader s) {
       return s == stockShader;
    }
@@ -1133,9 +1155,10 @@ public final class PixelLight {
             continue;
          }
          x.lite = ring;
+         x.emptyDark = false;
          boolean air = pack(x, f, c, z, playerIndex, blk);
          x.lite = false;
-         slotAir[idx] = air;
+         slotAir[idx] = air || x.emptyDark;
          slotLite[idx] = ring;
          if (z == c.maxLevel + 1) {
             x.lastAbove = blk;
@@ -1240,6 +1263,42 @@ public final class PixelLight {
       return f.blocks++;
    }
 
+   private static final boolean AIR_EMPTY = Config.PPL_AIR_FILL && !Config.DEV_PPL_AIR_EMPTY_OLD;
+
+   /** The fog of war's share of a square's light (1 in sight, 0 never seen). */
+   private static float dark(IsoGridSquare sq, int playerIndex) {
+      return sq.lighting[playerIndex] instanceof LightingJNI.JNILighting jl ? jl.darkMulti() : 0.0F;
+   }
+
+   /**
+    * Whose light the empty square {@code sq} (no objects, above the ground) shows: its own, or that of the outdoor square
+    * below it when the player sees that one better. Goes down through empty squares to the first with something in it.
+    */
+   private static IsoGridSquare airLender(IsoChunk c, IsoGridSquare sq, int x, int y, int playerIndex) {
+      IsoGridSquare best = sq;
+      float bestDark = dark(sq, playerIndex);
+      for (int zz = Math.min(sq.z - 1, c.maxLevel); zz >= Math.max(0, c.minLevel) && bestDark < 1.0F; zz--) {
+         IsoGridSquare b = c.getGridSquare(x, y, zz);
+         if (b == null) {
+            continue;
+         }
+         float d = airLends(bestDark, dark(b, playerIndex), b.isOutside());
+         if (d > bestDark) {
+            best = b;
+            bestDark = d;
+         }
+         if (!b.getObjects().isEmpty()) {
+            break;
+         }
+      }
+      return best;
+   }
+
+   /** The fog of war an empty square ends up with: the one below lends only outdoors and only when it is seen better. */
+   static float airLends(float own, float below, boolean belowOutside) {
+      return belowOutside && below > own ? below : own;
+   }
+
    /**
     * One chunk level: two 16x16 RGBA8 corner blocks (bottom, top; corner c of square (x, y) at texel (2x + (c == 1 || c == 2),
     * 2y + (c >= 2))) and an 8x8 info block (rgb: the square's own light, the native's sample at its centre; a: which of the
@@ -1272,8 +1331,20 @@ public final class PixelLight {
                above = sq != null;
                air |= above;
             }
+            if (z > 0 && sq != null && AIR_EMPTY && sq.getObjects().isEmpty()) {
+               // a square with nothing in it (the game makes a rim of them round every upper floor) is air as well: out of
+               // sight it is black over ground in plain view, and the half of a tree crown that reaches over it was drawn black
+               IsoGridSquare lend = airLender(c, sq, x, y, playerIndex);
+               px.emptyDark |= dark(sq, playerIndex) < 1.0F; // (may borrow later, when the ground comes into view)
+               if (lend != sq) {
+                  sq = lend;
+                  above = true;
+                  air = true;
+               }
+            }
             int v0 = 0, v1 = 0, v2 = 0, v3 = 0, t0 = 0, t1 = 0, t2 = 0, t3 = 0;
             int info = 0, conn = 0, tvis = 255, visible = 0, fog = 127;
+            boolean own = false; // the native lights the square or one of its corners
             float fade = -1.0F; // pplTorchFade: the torch's visibility between 0 and 1 here (-1: all or nothing, tvis)
             if (sq != null && sq.lighting[playerIndex] instanceof LightingJNI.JNILighting jl) {
                visible = (jl.pzoptVis() & 7) != 0 ? 1 : 0; // pplSeenEdge: seen (explored), in sight, or in line of sight; 0: never seen (blacked out)
@@ -1399,6 +1470,16 @@ public final class PixelLight {
                      px.ambG = Math.min(px.ambG, li.g);
                      px.ambB = Math.min(px.ambB, li.b);
                   }
+                  own = (info & 0xFFFFFF) != 0 || lit(v0, v1, v2, v3) != 0;
+                  if (Config.PPL_UNSEEN_BLEND && visible == 0 && lit(v0, v1, v2, v3) != 0) {
+                     // a never seen square the native lights at some of its corners: the light between them, as stock draws its
+                     // floor from the corners (the texture has which corners, pplUnseenW). Its own light at the middle, dimmer or
+                     // none, drew the edge of the explored ground in steps of a square. A torch is not for this lattice
+                     info = litMean(v0, v1, v2, v3);
+                     if (torchNear(px, sq.x + 0.5F, sq.y + 0.5F, z)) {
+                        info = atMost(info, er, eg, eb);
+                     }
+                  }
                   int wx = sq.x, wy = sq.y;
                   // E, S, W, N, SE, SW, NW, NE: shared corners equal (a ring chunk, off screen, lends only its light: every
                   // neighbour counts as connected, no lookups; it packs in full once it comes on screen)
@@ -1442,10 +1523,12 @@ public final class PixelLight {
             if (Config.PPL_UNSEEN_BLEND && visible == 0 && sq != null && !above && hasForceAmbient(sq)) {
                forceAmb = 32;
             }
+            // the native lights the square or a corner of it (seen, or fading in the moment before it counts as seen): bit 6 of g, for pplUnseenW
+            int lit = visible != 0 || own ? 64 : 0;
             // pplTorchFade: a square cross-fading the torch is not simple, its visibility between 64 (hidden) and 192 (visible)
             int simple = fade >= 0.0F ? 64 + Math.round(fade * 128.0F) : conn != 255 || wallEdge != 0 ? (tvis == 255 ? 192 : 64) : tvis == 255 ? 255 : 0;
             if (sq != null && !above) { // (no square: no pixels; above the top: the level below's)
-               allSat &= (info & 0xFF) >= 252 && (info >> 8 & 0xFF) >= 252 && (info >> 16 & 0xFF) >= 252;
+               allSat &= visible != 0 && (info & 0xFF) >= 252 && (info >> 8 & 0xFF) >= 252 && (info >> 16 & 0xFF) >= 252;
                if (px.torchFilter ? allHidden && tvis != 0 : true) { // pplTorchNearChunk: once a square decided it, the rest are not asked (the test has no side effects)
                   allHidden &= tvis == 0 || !torchNear(px, sq.x + 0.5F, sq.y + 0.5F, z); // no torch there: none to hide
                }
@@ -1471,7 +1554,7 @@ public final class PixelLight {
             int outdoor = (sq != null && sq.isOutside() ? 128 : 0) | (visible != 0 ? (sq.isOutside() ? 127 : 64) : 0);
             // pplNormalSpanWide: bits 2 / 3 of g, the square has a wall on its west / north edge (the wide-span normal's test)
             int wallAt = Config.PPL_NORMAL_SPAN_WIDE > 0 && sq != null && !above ? (ChunkAo.edgeW(sq) ? 4 : 0) | (ChunkAo.edgeN(sq) ? 8 : 0) : 0;
-            b.putInt(base + 256 + cell8, conn | (tvis & 0x80 | wallEdge | wallAt | cutEdge | forceAmb) << 8 | (grad & 0x80 | fog) << 16 | outdoor << 24); // connectivity bits, torch visibility (bit 7) + wall edges W / N (bits 0, 1; walls 2, 3; not drawn 4; ForceAmbient unseen 5), vertical gradient (bit 7) + darkMulti x 127 (bits 0-6), outdoors + visible
+            b.putInt(base + 256 + cell8, conn | (tvis & 0x80 | wallEdge | wallAt | cutEdge | forceAmb | lit) << 8 | (grad & 0x80 | fog) << 16 | outdoor << 24); // connectivity bits, torch visibility (bit 7) + wall edges W / N (bits 0, 1; walls 2, 3; not drawn 4; ForceAmbient unseen 5, lit 6), vertical gradient (bit 7) + darkMulti x 127 (bits 0-6), outdoors + visible
             b.putInt(base + 512 + cell8, grad == 0 ? 0x808080 : wallDelta(v0, v1, v2, v3, t0, t1, t2, t3)); // top corners' mean - bottom corners' mean, 0.5 = none
          }
       }
@@ -1752,6 +1835,7 @@ public final class PixelLight {
    private static final class PackCtx {
       IsoChunk chunk;
       boolean lite;
+      boolean emptyDark; // the level just packed has empty squares out of sight (airLender): it follows the ground's light like a borrowed one
       int lastAbove = -1;
       long simple, hidden, slow, copied, full;
       float ambR, ambG, ambB;
@@ -1982,6 +2066,24 @@ public final class PixelLight {
       int lx = x - c.wx * 8, ly = y - c.wy * 8;
       IsoGridSquare sq = lx >= 0 && lx < 8 && ly >= 0 && ly < 8 ? c.getGridSquare(lx, ly, z) : cell.getGridSquare(x, y, z); // inside the chunk: no cell lookup
       return sq != null && sq.lighting[playerIndex] instanceof LightingJNI.JNILighting jl ? jl.pzoptVert(i) : NO_SQUARE;
+   }
+
+   /** Which of four corner colours are not black, one bit each. */
+   public static int lit(int v0, int v1, int v2, int v3) {
+      return ((v0 & 0xFFFFFF) != 0 ? 1 : 0) | ((v1 & 0xFFFFFF) != 0 ? 2 : 0) | ((v2 & 0xFFFFFF) != 0 ? 4 : 0) | ((v3 & 0xFFFFFF) != 0 ? 8 : 0);
+   }
+
+   private static int atMost(int c, float r, float g, float b) {
+      return Math.min(c & 0xFF, (int)(r * 255.0F + 0.5F)) | Math.min(c >> 8 & 0xFF, (int)(g * 255.0F + 0.5F)) << 8 | Math.min(c >> 16 & 0xFF, (int)(b * 255.0F + 0.5F)) << 16;
+   }
+
+   /** The mean of the corner colours that are not black (rgb). */
+   public static int litMean(int v0, int v1, int v2, int v3) {
+      int n = Math.max(1, Integer.bitCount(lit(v0, v1, v2, v3))), out = 0;
+      for (int sh = 0; sh < 24; sh += 8) {
+         out |= ((v0 >> sh & 0xFF) + (v1 >> sh & 0xFF) + (v2 >> sh & 0xFF) + (v3 >> sh & 0xFF) + n / 2) / n << sh;
+      }
+      return out;
    }
 
    /** pplUnseenBlend: the square holds a sprite stock draws with the ambient whatever its light (roofs). */
@@ -2324,6 +2426,42 @@ public final class PixelLight {
       private final float[] lbody = new float[MAX_LIGHTS * 4];
       private final pzopt.ds.IntSlots<int[]> selState = new pzopt.ds.IntSlots<>(Ds.F_OWN, Ds.S_OWN_PPL); // program -> {pplSel location, value sent}
 
+      private final int[] lightHash = new int[MAX_LIGHTS];
+      private int lightHashSerial = -1;
+
+      /** PixelLight.keepLight: the lights in this texture's list, each by its place in the world and what it sends out. */
+      int keepLight(zombie.core.textures.Texture depth) {
+         int bits = this.lightBits(depth);
+         if (bits == 0 || this.variantFor(bits) == baseShader) {
+            return 0; // (no light in reach, or one that only makes wet ground glint)
+         }
+         if (this.lightHashSerial != serial) {
+            this.lightHashSerial = serial;
+            for (int i = 0; i < this.lights; i++) {
+               int o = i * 4, h = Float.floatToIntBits(this.la[o] + this.ox);
+               h = h * 31 + Float.floatToIntBits(this.la[o + 1] + this.oy);
+               h = h * 31 + Float.floatToIntBits(this.lh[i]);
+               h = h * 31 + Float.floatToIntBits(this.wet);
+               for (int k = 0; k < 4; k++) {
+                  h = h * 31 + (k > 1 ? Float.floatToIntBits(this.la[o + k]) : 0);
+                  h = h * 31 + Float.floatToIntBits(this.lb[o + k]);
+                  h = h * 31 + Float.floatToIntBits(this.lc[o + k]);
+                  h = h * 31 + (this.lbody[o + 3] > 0F ? Float.floatToIntBits(this.lbody[o + k] + (k == 0 ? this.ox : k == 1 ? this.oy : 0)) : 0);
+               }
+               this.lightHash[i] = h;
+            }
+         }
+         int sum = 1;
+         for (int b = bits & ((1 << this.lights) - 1); b != 0; b &= b - 1) {
+            int i = Integer.numberOfTrailingZeros(b);
+            sum = sum * 31 + this.lightHash[i];
+            if (i == this.shadowLight && this.maskValid) { // the torch's shadows: a new map when anything in it moved; the screen's mask (no map) follows the picture, every frame
+               sum = sum * 31 + (TorchShadowMap.ENABLED ? (int)TorchShadowMap.builds * 2 + (this.smCapped ? 1 : 0) : serial);
+            }
+         }
+         return sum == 0 ? 1 : sum;
+      }
+
       /** Per chunk draw on the full program: its light list (a uniform, sent only when it changes). */
       void selectLights(int program, int bits) {
          int[] st = this.selState.get(program);
@@ -2480,6 +2618,11 @@ public final class PixelLight {
          GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
          GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
          ByteBuffer b = f.buf();
+         if (Config.KEEP_EFFECTS) {
+            for (int i = 0; i < f.blocks; i++) {
+               KeepFx.block(f.bx[i], f.by[i], f.bl[i], f.bcx[i], f.bcy[i], f.bz[i], b, i * BLOCK_BYTES); // keepEffects: the squares whose light changed
+            }
+         }
          int[] targets = {this.info, this.vis, this.lattice};
          for (int t = 0; t < 3 && (costMask & 32) == 0; t++) { // dev: devPplCostAt bit 32 skips the uploads (stale light, cost probe)
             GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, targets[t]);
@@ -2593,7 +2736,7 @@ public final class PixelLight {
 
       /** window px -> (x - y, x + y - 6z) and depth -> x + y + 2z relative to the origin square: mapA = (kA, cA, kB, cB), mapC.xy = (kC, cC) */
       private void mapping(float[] out) {
-         GL11.glGetFloatv(GL11.GL_VIEWPORT, this.viewportF);
+         GlQuery.viewport(this.viewportF); // glViewportMemo; the driver's answer when off
          double vx = this.viewportF[0], vy = this.viewportF[1], vwF = this.viewportF[2], vhF = this.viewportF[3];
          double sxPerPx = this.screenW / vwF, syPerPx = this.screenH / vhF;
          double a32 = 32.0 * this.ts, a16 = 16.0 * this.ts;
@@ -3484,13 +3627,15 @@ public final class PixelLight {
       // where a light reaches it (the door light on the porch's curb, 2026-10-31). A ForceAmbient square (a roof, bit 5 of g)
       // keeps the ambient
       "#ifdef PPL_UNSEEN_BLEND",
-      "float pplSeenAt(ivec2 s, int lvl) { return pplVisible(texelFetch(pplConn, ivec3(s & pplOrg.z, lvl), 0).a) ? 1.0 : 0.0; }",
+      "float pplSeenAt(ivec2 s, int lvl) { return (int(texelFetch(pplConn, ivec3(s & pplOrg.z, lvl), 0).g * 255.0 + 0.5) & 64) != 0 ? 1.0 : 0.0; }",
       "float pplUnseenW(vec4 cu, ivec2 s, int lvl, vec2 f) {",
       "   if ((int(cu.g * 255.0 + 0.5) & 32) != 0) return 0.0;",
       "   float nw = pplSeenAt(s + ivec2(-1, -1), lvl), n = pplSeenAt(s + ivec2(0, -1), lvl), ne = pplSeenAt(s + ivec2(1, -1), lvl);",
       "   float w = pplSeenAt(s + ivec2(-1, 0), lvl), e = pplSeenAt(s + ivec2(1, 0), lvl);",
       "   float sw = pplSeenAt(s + ivec2(-1, 1), lvl), so = pplSeenAt(s + ivec2(0, 1), lvl), se = pplSeenAt(s + ivec2(1, 1), lvl);",
       "   float c00 = max(max(nw, n), w), c10 = max(max(n, ne), e), c11 = max(max(e, se), so), c01 = max(max(so, sw), w);",
+      // (1 all over a square with a lit corner: its texture fades to the dark corners itself, and the ambient in its place drew
+      // a bright point at every corner the native lights faintly; it runs out over the next square, which bakes black)
       "   return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);",
       "}",
       "#else",
@@ -4320,7 +4465,7 @@ public final class PixelLight {
    /** The same without the dynamic lights (chunk textures no light reaches): 32 registers, full occupancy on the 890M (64 with). */
    private static final String CHUNK_BASE_FRAG = "#version 420\n#define PPL_BASE\n" + CHUNK_FRAG_BODY;
    /** A plain pass-through for the base variant's program (position through ModelViewProjection, texture coordinate, colour). */
-   private static final String CHUNK_BASE_VERT = String.join("\n",
+   static final String CHUNK_BASE_VERT = String.join("\n",
       "#version 330",
       "layout (location = 0) in vec2 vPos;",
       "layout (location = 1) in vec2 vUV;",

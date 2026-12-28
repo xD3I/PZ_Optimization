@@ -49,6 +49,15 @@ public final class SchedulerClassify {
          levels = new UpdateSchedulerSimulationLevel[count + 1024];
       }
       n = 0;
+      if (Calm.view) { // calmZombies: the objects that are not calm
+         for (int i = 0; i < Calm.actN; i++) {
+            IsoMovingObject o = Calm.act[i];
+            if (o.getCurrentSquare() == null) {
+               o.setCurrentSquareFromPosition();
+            }
+            objs[n++] = o;
+         }
+      } else
       for (IsoMovingObject o : set) {
          if (o.getCurrentSquare() == null) {
             o.setCurrentSquareFromPosition();
@@ -114,7 +123,7 @@ public final class SchedulerClassify {
    // IsoZombie answers its minimum simulation level from the ecsLookupFast field; the task also makes the reads of the bucket add (the object's id modulo the level's
    // frame mod, player / vehicle), so the game thread's fill loop in the set's order touches only arrays and the buckets'
    // lists (bucket.pzoptAddAt), and the separation queue and the counters follow from the same flags.
-   private static final int F_ZOMBIE = 1, F_DUE = 2, F_NO_SQUARE = 4, F_WORKER = 8, F_IN_PLACE = 16;
+   private static final int F_ZOMBIE = 1, F_DUE = 2, F_NO_SQUARE = 4, F_WORKER = 8, F_IN_PLACE = 16, F_CALM = 32;
    private static byte[] fl = new byte[4096];
    private static short[] bucketIndex = new short[4096]; // getID() % frameMod (frameMod <= 16)
    private static volatile int streamN;
@@ -135,7 +144,7 @@ public final class SchedulerClassify {
    }
 
    private static boolean fillEnabled() {
-      return Config.SCHEDULER_FILL_PARALLEL && !fillFailed && ZombAb.on(ZombAb.SCHED_FILL) && Config.effectiveWorkers() > 1
+      return Config.SCHEDULER_FILL_PARALLEL && !fillFailed && ZombAb.on(ZombAb.SCHED_FILL) && Config.frameWorkersOn()
             && !FrameBatch.hasPending() && !UpdateBatch.hasPendingBatch() && !FrameBatch.gameThreadInTask();
    }
 
@@ -151,7 +160,10 @@ public final class SchedulerClassify {
       fps = averageFps;
       fillFrameCounter = s.getFrameCounter();
       int k = 0;
-      if (ObjectKinds.of(set)) { // loops=L3: the set's order as an array
+      if (Calm.view) { // calmZombies: the objects that are not calm
+         k = Calm.actN;
+         System.arraycopy(Calm.act, 0, objs, 0, k);
+      } else if (ObjectKinds.of(set)) { // loops=L3: the set's order as an array
          k = ObjectKinds.n;
          System.arraycopy(ObjectKinds.all, 0, objs, 0, k);
       } else {
@@ -194,11 +206,16 @@ public final class SchedulerClassify {
          }
       }
       updatedThisFrame = 0;
+      if (Calm.view) Calm.beginFrameZombies();
       for (int i = 0; i < n; i++) { // the stock loop's adds in the set's order, from the task's reads: no object is touched here
          int f = fl[i];
          s.pzoptAddTail(objs[i], levels[i], bucketIndex[i], (f & F_IN_PLACE) != 0, (f & F_ZOMBIE) != 0, (f & F_DUE) != 0);
          if ((f & F_DUE) != 0) {
             updatedThisFrame++;
+         }
+         if (Calm.view && (f & F_ZOMBIE) != 0) {
+            if ((f & F_CALM) != 0) Calm.enter((zombie.characters.IsoZombie)objs[i]); // calmZombies: not updated this frame, a row from here on
+            else Calm.frameZombie((zombie.characters.IsoZombie)objs[i]);
          }
       }
       if (Config.DEV_SCHED_FILL_CHECK) {
@@ -235,7 +252,21 @@ public final class SchedulerClassify {
          }
          UpdateSchedulerSimulationLevel sim = scheduler.pzoptClassify(o, fps);
          if (sim != null) {
-            fl[i] = (byte)(flagsOf(o, sim, i) | F_WORKER);
+            zombie.characters.IsoZombie z = (Calm.view || Calm.CENSUS) && o instanceof zombie.characters.IsoZombie zz ? zz : null;
+            int calm = 0;
+            if (z != null) { // calmZombies
+               if (z.pzoptCalmNow == (int)fillFrameCounter) {
+                  sim = UpdateSchedulerSimulationLevel.FULL; // something reached it, it answers on this frame
+               } else if (Calm.eligible(z) && Calm.view) {
+                  if (z.getID() % 16 != (int)(fillFrameCounter % 16L)) {
+                     sim = UpdateSchedulerSimulationLevel.SIXTEENTH; // its own minimum: not updated this frame, a row from here on
+                     calm = F_CALM;
+                  } else if (z.getCurrentSimulationLevel() == UpdateSchedulerSimulationLevel.SIXTEENTH) {
+                     sim = UpdateSchedulerSimulationLevel.SIXTEENTH; // its update, for the sixteen frames since the last one; after an update of a faster tier the frame's own
+                  }
+               }
+            }
+            fl[i] = (byte)(flagsOf(o, sim, i) | F_WORKER | calm);
             levels[i] = sim;
          }
       }
