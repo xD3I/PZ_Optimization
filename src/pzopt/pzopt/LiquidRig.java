@@ -117,16 +117,16 @@ final class LiquidRig {
    }
 
    /** The nearest shut door or whole window in a north wall with a room (three rows of floor) before it. */
-   private static boolean findFitting(IsoPlayer p, boolean window) {
+   private static boolean findFitting(IsoPlayer p, boolean window, boolean outside) {
       int cx = p.getXi(), cy = p.getYi(), z = p.getZi();
       double best = 1e9;
       for (int y = cy - 45; y <= cy + 45; y++) {
          for (int x = cx - 45; x <= cx + 45; x++) {
             IsoGridSquare s = sq(x, y, z);
-            zombie.iso.IsoObject o = s == null || s.has(IsoFlagType.exterior) ? null : s.getDoorOrWindow(true);
+            zombie.iso.IsoObject o = s == null || s.has(IsoFlagType.exterior) != outside ? null : s.getDoorOrWindow(true);
             boolean ok = window ? o instanceof zombie.iso.objects.IsoWindow w && !w.isSmashed() && !w.isOpen() && w.getSprite().depthTexture != null && w.HasCurtains() == null : o instanceof zombie.iso.objects.IsoDoor;
             for (int j = window ? 1 : 0; ok && j < 3; j++) {
-               ok = clear(x, y + j, z, false) && (j == 0 || !sq(x, y + j, z).has(IsoFlagType.collideN) && sq(x, y + j, z).getDoorOrWindow(true) == null);
+               ok = clear(x, y + j, z, outside) && (j == 0 || !sq(x, y + j, z).has(IsoFlagType.collideN) && sq(x, y + j, z).getDoorOrWindow(true) == null);
             }
             double d = Math.hypot(x - cx, y - cy);
             if (ok && d < best) {
@@ -334,10 +334,10 @@ final class LiquidRig {
       if (where.equals("fence")) {
          return putFences(p);
       }
-      if (where.equals("door") || where.equals("window")) {
-         return findFitting(p, where.equals("window"));
+      if (where.equals("door") || where.equals("window") || where.equals("windowout")) { // windowout: the window from the street, in the rain
+         return findFitting(p, !where.equals("door"), where.equals("windowout"));
       }
-      if (where.equals("car")) { // (car_rig=N parks them first) the wounds fly at the nearest car's side
+      if (where.equals("car") || where.equals("windshield")) { // (car_rig=N parks them first) the wounds fly at the nearest car's side
          double near = 1e9;
          for (zombie.vehicles.BaseVehicle v : p.getCell().getVehicles()) {
             double d = Math.hypot(v.getX() - p.getX(), v.getY() - p.getY());
@@ -622,7 +622,7 @@ final class LiquidRig {
       if (startNs == 0L || p == null || !active()) {
          return;
       }
-      if (!set && "car".equals(HarnessFlags.get("liquid_where", "")) && p.getCell().getVehicles().isEmpty() && nowNs < startNs + 6_000_000_000L) {
+      if (!set && java.util.Set.of("car", "windshield").contains(HarnessFlags.get("liquid_where", "")) && p.getCell().getVehicles().isEmpty() && nowNs < startNs + 6_000_000_000L) {
          return;
       }
       if (!set) {
@@ -699,6 +699,16 @@ final class LiquidRig {
       Log.info("harness: liquid: blow " + n + " players " + IsoPlayer.numPlayers + " epoch_ms=" + System.currentTimeMillis());
       if (fences != null) {
          fenceBlow(cell, n);
+         return;
+      }
+      if (HarnessFlags.get("liquid_where", "").trim().equals("windshield")) { // (car_rig=N) from over the bonnet at the windscreen of every car
+         for (zombie.vehicles.BaseVehicle v : cell.getVehicles()) {
+            org.joml.Vector3f f = v.getForwardVector(new org.joml.Vector3f());
+            float side = (n % 3 - 1) * 0.45F, px = v.getX() + f.x * 1.7F - f.z * side, py = v.getY() + f.z * 1.7F + f.x * side;
+            if (Math.hypot(px - x, py - y) < 14.0 && sq((int)Math.floor(px), (int)Math.floor(py), wz) != null) {
+               gore(cell, px, py, 0.62F, -f.x * 1.6F, -f.z * 1.6F, 3);
+            }
+         }
          return;
       }
       String one = HarnessFlags.get("liquid_blow", "").trim(); // vx,vy,pieces[,times]: that many times the same blow as the game throws it for a weapon (a bat or katana: about 1.6,0,3), nothing else

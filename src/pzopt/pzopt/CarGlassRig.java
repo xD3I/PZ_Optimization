@@ -221,7 +221,7 @@ final class CarGlassRig {
             Log.warn("harness: car rig: could not place " + script + " at " + x + "," + y);
             continue;
          }
-         float angle = (float)(i * Math.PI / 4.0);
+         float angle = (float)(i * Math.PI / 4.0 + Math.toRadians(Float.parseFloat(HarnessFlags.get("car_rig_face", "0")))); // car_rig_face=135 with three cars: their windscreens towards the camera
          v.savedRot.setAngleAxis(angle, 0F, 1F, 0F);
          v.jniTransform.setRotation(v.savedRot);
          v.repair();
