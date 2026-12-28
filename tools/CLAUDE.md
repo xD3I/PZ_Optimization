@@ -12,6 +12,7 @@ Standalone Java programs, compiled ad hoc (not part of `scripts/build.sh`).
 | `ShaderRegs.java` | compiles a vertex + fragment shader pair in a hidden GLFW window (compile only) and prints the fragment program's register use from NVIDIA's program binary (`TEMP R0..Rn` of its assembly): `java -cp "<game>/*" tools/ShaderRegs.java <vert> <frag>... [--dump dir]`; pairs with `devSwayDumpDir` (foliage sway's twins) |
 | `StaticAudit.java` | static-state audit of the recalc classes (`docs/recalc-static-audit.md`) |
 | `build/` | `PzBuild.java`: the Java part of `scripts/build.sh` and `test.sh` in one JVM, with the incremental compile (its rule is in the head of the file); `check.sh history <range>` / `check.sh edits <count> [seed]` + `IncrCheck.java`: every incremental result against a full javac's, over git history and made-up edits. Run it after a change of the rule. |
+| `patch/` | the release as patches: our methods and members only, put on the game's own classes at load; and `Move`, which carries them to a new game build (`patch/CLAUDE.md`) |
 | `native/` | asm and C++ behind the slow Python tools (2026-12-20), see below |
 
 ## tools/native/ (2026-12-20, run analysis 2026-12-27)

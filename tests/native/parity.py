@@ -117,7 +117,7 @@ def audit(a):
                 got.append(ln)
         check(f"audit {d}", "\n".join(out) + "\n", "\n".join(got))
     # the verdicts too: skipped methods, allow file, messages, exit code (the overrides move to pzopt/overrides/ in a signed build)
-    ours = ROOT / "build/classes/pzopt/overrides"
+    ours = ROOT / "build/dev/pzopt/overrides"
     ours = ours if ours.is_dir() else ROOT / "build/classes"
     if (ROOT / "build/stock").is_dir() and ours.is_dir():
         runs = []

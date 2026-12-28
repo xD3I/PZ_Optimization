@@ -22,7 +22,7 @@ public class ItemParamSwitchTest {
    private static final String ENTRY = "zombie/scripting/objects/Item.class";
 
    public static void main(String[] args) throws Exception {
-      Path ours = Path.of(System.getProperty("pzopt.repo"), "build/classes/pzopt/overrides", ENTRY);
+      Path ours = Path.of(System.getProperty("pzopt.repo"), "build/dev/pzopt/overrides", ENTRY);
       if (!Files.exists(ours)) ours = Path.of(System.getProperty("pzopt.repo"), "build/classes", ENTRY);
       byte[] jar = null;
       for (String p : System.getProperty("java.class.path").split(java.io.File.pathSeparator)) {

@@ -1,5 +1,6 @@
 package pzoptagent;
 
+import java.io.IOException;
 import java.lang.classfile.Attribute;
 import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassElement;
@@ -69,7 +70,15 @@ final class Branches {
    record Form(int id, String kind, MethodModel code) {
    }
 
+   private Patches patches; // create(): the launcher's native image gets our patches through the same three calls
+   private java.util.zip.ZipFile jar;
+
    Branches(String spec, Path donors, Path overrides) throws Exception {
+      this(spec, donors, overrides, Map.of());
+   }
+
+   /** [patched]: the classes of pzopt.patch that have forms, and which. */
+   private Branches(String spec, Path donors, Path overrides, Map<String, String> patched) throws Exception {
       int i = spec.indexOf(':');
       this.mode = i < 0 ? spec.trim() : spec.substring(0, i).trim();
       if (!Set.of("switch", "solo", "check", "count", "keep").contains(this.mode)) {
@@ -83,7 +92,17 @@ final class Branches {
          }
       }
       scan(donors);
-      scan(overrides);
+      if (overrides != null) {
+         scan(overrides);
+      }
+      patched.forEach((name, ids) -> {
+         for (String s : ids.split(",")) {
+            if (want(Integer.parseInt(s))) {
+               this.ids.add(Integer.parseInt(s));
+               this.classes.add(name);
+            }
+         }
+      });
       int n = 0;
       for (int id : this.ids) {
          this.bit.put(id, n++);
@@ -94,7 +113,7 @@ final class Branches {
     * From -Dpzopt.branch (the dev modes, as before), else from the menu's {@code branches} setting (Settings: "checked" = solo forms of
     * the checked ideas, off under enabled=false or catZombiesEnabled=false); null = off.
     */
-   static Branches create(Path base) {
+   static Branches forms(Path base, Patches patches) {
       String spec = System.getProperty("pzopt.branch", "");
       if (spec.isBlank()) {
          try {
@@ -110,7 +129,7 @@ final class Branches {
          }
       }
       try {
-         Branches b = new Branches(spec, base.resolve("branches"), base.resolve("overrides"));
+         Branches b = new Branches(spec, base.resolve("branches"), null, patches.branches());
          StringBuilder s = new StringBuilder();
          for (int id : b.ids) {
             s.append(s.length() == 0 ? "" : ",").append(id);
@@ -121,6 +140,33 @@ final class Branches {
          return b;
       } catch (Throwable t) {
          Agent.log("branch forms: off, " + t);
+         return null;
+      }
+   }
+
+   /**
+    * For the launcher's native images (its BranchBake: create, classes, apply; launchers from 0.1.0-beta.2 on, so these three must stay as they
+    * are): every class our agent would change while the game loads, the patches and then the forms. An image is made once and kept, so
+    * anything that does not fit ends the build here with the reason instead of leaving a mixture.
+    */
+   static Branches create(Path base) {
+      try {
+         Patches patches = Patches.load(base);
+         java.util.zip.ZipFile jar = new java.util.zip.ZipFile(base.resolveSibling("projectzomboid.jar").toFile());
+         List<String> bad = patches.check(jar);
+         if (!bad.isEmpty()) {
+            throw new IllegalStateException(bad.size() + " files are not the ones it was built for, first " + bad.get(0) + ": install PZ Optimization again");
+         }
+         Branches b = forms(base, patches);
+         if (b == null) {
+            b = new Branches("solo:-1", base.resolve("branches"), null); // no form
+         }
+         b.patches = patches;
+         b.jar = jar;
+         return b;
+      } catch (Throwable t) {
+         System.out.println("PZ Optimization cannot be put into this image: " + t);
+         System.exit(3);
          return null;
       }
    }
@@ -176,12 +222,36 @@ final class Branches {
       return this.classes.contains(name);
    }
 
+   Patches patches() {
+      return this.patches;
+   }
+
    Set<String> classes() {
-      return this.classes;
+      if (this.patches == null) {
+         return this.classes;
+      }
+      Set<String> all = new TreeSet<>(this.patches.names());
+      all.addAll(this.classes);
+      return all;
    }
 
    /** {@code bytes}: what the class would be without this pass (our override or the jar's class). */
    byte[] apply(ClassLoader loader, String name, byte[] bytes) {
+      if (this.patches != null && this.patches.has(name)) {
+         try {
+            java.util.zip.ZipEntry z = this.jar.getEntry(name + ".class"); // not [bytes]: a file an older release left in overrides/ may be in it
+            byte[] ours = this.patches.bytes(name, z == null ? null : this.jar.getInputStream(z).readAllBytes());
+            byte[] form = this.classes.contains(name) ? formed(loader, name, ours) : null;
+            return form != null ? form : ours;
+         } catch (IOException e) {
+            System.out.println("PZ Optimization cannot be put into this image: " + name + ": " + e);
+            System.exit(3);
+         }
+      }
+      return formed(loader, name, bytes);
+   }
+
+   private byte[] formed(ClassLoader loader, String name, byte[] bytes) {
       try {
          return form(loader, name, bytes);
       } catch (Throwable t) {
@@ -389,20 +459,20 @@ final class Branches {
    }
 
    /**
-    * Offline: java -cp agent-classes:game.jar:build/classes pzoptagent.Branches BUILD_CLASSES/pzopt GAME_JAR [OUT_DIR]
+    * Offline: java -cp agent-classes:game.jar:build/classes pzoptagent.Branches BUILD_CLASSES/pzopt GAME_JAR MERGED_CLASSES [OUT_DIR]
     * Builds every form of every class, verifies it, and prints one line a method: idea, class, method, kind, checked how, bytes of the game's body, the new one, the switched one.
     * 325 = the largest callee C2 inlines at a hot call, 8000 = the largest method it compiles.
     */
    public static void main(String[] a) throws Exception {
-      Path base = Path.of(a[0]);
+      Path base = Path.of(a[0]), overrides = Path.of(a[2]);
       int bad = 0;
       TreeMap<String, String> rows = new TreeMap<>();
       try (java.util.jar.JarFile jar = new java.util.jar.JarFile(a[1])) {
          Map<String, Map<String, Integer>> size = new HashMap<>();
          for (String mode : List.of("switch", "solo", "check", "count", "keep")) {
-            Branches b = new Branches(mode, base.resolve("branches"), base.resolve("overrides"));
+            Branches b = new Branches(mode, base.resolve("branches"), overrides);
             for (String c : new TreeSet<>(b.classes)) {
-               Path o = base.resolve("overrides").resolve(c + ".class");
+               Path o = overrides.resolve(c + ".class");
                byte[] in;
                if (Files.isRegularFile(o)) {
                   in = Files.readAllBytes(o);
@@ -422,8 +492,8 @@ final class Branches {
                   bad++;
                   continue;
                }
-               if (a.length > 2) {
-                  Path w = Path.of(a[2]).resolve(mode).resolve(c + ".class");
+               if (a.length > 3) {
+                  Path w = Path.of(a[3]).resolve(mode).resolve(c + ".class");
                   Files.createDirectories(w.getParent());
                   Files.write(w, out);
                }

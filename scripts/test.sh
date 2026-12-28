@@ -29,9 +29,9 @@ done
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || { echo "test.sh: --jobs takes a number from 1 on" >&2; exit 2; }
 [[ -d "$REPO/build/classes" ]] || { echo "run scripts/build.sh first" >&2; exit 1; }
 rm -rf "$OUT"; mkdir -p "$OUT"
-# a signed game jar (build.sh): our classes of the game's packages are under pzopt/overrides, the agent supplies them at run time.
-# That folder stays after the jar on the run's class path: the bytecode tests find the files through it, while the JVM takes each
-# class from the signed jar first (a class loaded from it would be refused).
+# a signed game jar (build.sh): the agent supplies our classes of the game's packages at run time, from pzopt/pzopt.patch and the jar,
+# as in the game. The classes as compiled are in build/dev/pzopt/overrides, for compiling against and for the bytecode tests; it stays
+# after the jar on the run's class path: the JVM takes each class from the signed jar first (a class loaded from it would be refused).
 AGENT="$REPO/build/classes/pzopt/agent/pzopt-agent.jar"
 JVM_AGENT=(); [[ -f "$AGENT" ]] && JVM_AGENT=("-javaagent:$AGENT")
 # Only the tests that changed, or that a change of build/classes can reach, are compiled again (tools/build/PzBuild.java)
@@ -86,7 +86,7 @@ start() { # <test>, in the background
   # the game runs with -XX:-OmitStackTraceInFastThrow (launcher JSON): exception messages stay in hot code (LuaJitDiffTest)
   java ${JVM_AGENT[@]+"${JVM_AGENT[@]}"} -XX:-OmitStackTraceInFastThrow --add-exports=java.base/jdk.internal.misc=ALL-UNNAMED \
     -Djava.io.tmpdir="$d/tmp" -Duser.language=en -Duser.country=US -Dpzopt.dev=true -Dpzopt.shaders="$PZ_DIR/media/shaders" -Dpzopt.repo="$REPO" -Dpzopt.userOptionsFile="$d/no-user-options.ini" \
-    -cp "$OUT:$REPO/build/classes:$JAR:$REPO/build/classes/pzopt/overrides" "$1" > "$d/log" 2>&1 < /dev/null &
+    -cp "$OUT:$REPO/build/classes:$JAR:$REPO/build/dev/pzopt/overrides:$REPO/build/dev" "$1" > "$d/log" 2>&1 < /dev/null &
   NAME[$!]="$1"; BEGAN[$!]=$EPOCHREALTIME
 }
 finish() { # waits for one test and prints it

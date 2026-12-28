@@ -78,7 +78,7 @@ import javax.tools.StandardLocation;
 
 /**
  * The Java part of scripts/build.sh and scripts/test.sh in one JVM (2026-12-27): javac, the stock classes out of the game jar, the
- * signature check (javap), the agent, the condition forms. build.sh started ~750 JVMs and ~720 unzips for the same.
+ * signature check (javap), the load patches, the agent, the condition forms. build.sh started ~750 JVMs and ~720 unzips for the same.
  *
  *   PzBuild build --repo DIR --jar FILE --release N --overrides FILE [--full]     into build/classes, build/stock, build/agent
  *   PzBuild tests --repo DIR --jar FILE [--full]                                  into build/tests
@@ -849,14 +849,15 @@ public class PzBuild {
         time("main compiled");
         OUT.println("compiled " + mc.how);
 
-        // A signed jar: the classes of the game's packages leave the class path root for pzopt/overrides (build.sh says why)
-        Path game = signed[0] ? out.resolve("pzopt/overrides") : out;
+        // A signed jar: the classes of the game's packages leave the class path root; what ships is what we changed in them (build.sh says why)
+        deleteTree(build.resolve("dev"));
+        Path game = signed[0] ? build.resolve("dev/pzopt/overrides") : out;
         Map<String, byte[]> ours = new TreeMap<>(), theirs = new TreeMap<>();
         main.classes.forEach((n, b) -> (n.startsWith("pzopt/") ? ours : theirs).put(n, b));
         writeClasses(out, ours);
         writeClasses(game, theirs);
         time("classes written");
-        if (signed[0]) OUT.println("projectzomboid.jar is signed: the overrides load through the agent");
+        if (signed[0]) OUT.println("projectzomboid.jar is signed: our changes load through the agent");
         StringBuilder info = new StringBuilder();
         if (revision[0] == null) throw new Fail("could not read zombie.GitVersion.REVISION from jar");
         info.append("signed=").append(signed[0]).append("\nrevision=").append(revision[0]).append("\njar.sha256=").append(get(jarSha)).append("\nclasses=").append(main.classes.size()).append('\n');
@@ -873,6 +874,7 @@ public class PzBuild {
         FutureTask<Void> sig = go("signatures checked", () -> { signatures(get(jarSha), overrides, stock, main.classes, game); return null; });
         if (report[0]) integrity(overrides, main.classes);
         if (signed[0]) {
+            patches(build, out, theirs, get(jarSha), revision[0], debug);
             Pack ap = get(agent);
             Path aout = build.resolve("agent/classes");
             deleteTree(build.resolve("agent"));
@@ -898,6 +900,58 @@ public class PzBuild {
             }
         }
         get(sig);
+    }
+
+    /**
+     * What ships of our edited game classes (docs/plan-load-patches.md): pzopt/pzopt.patch and, under pzopt/overrides, the classes that are ours alone.
+     * tools/patch puts our edited methods and new members into the jar's own classes (Make: verified and linked), proves that every method of
+     * the outcome is the jar's or ours (Same) and that nothing differs without a mark (Silent), and writes the difference (Pack). build/merged
+     * holds the classes as they run, build/dev/pzopt/overrides those of the compiler.
+     */
+    void patches(Path build, Path out, Map<String, byte[]> theirs, String jarSha, String revision, List<String> options) throws Exception {
+        Path dev = build.resolve("dev/pzopt/overrides"), merged = build.resolve("merged"), kept = build.resolve("incr/patch"), allow = this.repo.resolve("scripts/bytecode-audit.allow");
+        Path over = this.repo.resolve("src/overrides");
+        Compile tc = compile("patch", null, options, sources("tools/patch"), Map.of());
+        Pack tool = tc.run();
+        StringBuilder k = new StringBuilder(jarSha + revision + Runtime.version() + digest(tool.classes) + digest(theirs) + sha(Files.readAllBytes(allow)));
+        sources("src/overrides").forEach((n, b) -> k.append(n).append(sha(b)));      // the marks
+        String key = sha(utf(k.toString()));
+        byte[] text = kept("patches", key);
+        if (text == null || !Files.isRegularFile(kept.resolve("pzopt.patch")) || !Files.isDirectory(merged)) {
+            deleteTree(merged);
+            deleteTree(kept);
+            Files.createDirectories(kept);
+            String jar = this.jar.toString(), m = merged.toString(), d = dev.toString();
+            StringBuilder said = new StringBuilder();
+            said.append(patch(tool, "Make", "see the lines above (tools/patch/CLAUDE.md)", jar, d, over.toString(), out.toString(), m));
+            said.append(patch(tool, "Same", "the methods above are neither the jar's nor ours", jar, d, m));
+            String silent = patch(tool, "Silent", "an edit without its pzopt mark, or a switch table numbered another way", jar, d, m, allow.toString());
+            Files.writeString(build.resolve("patch-silent.txt"), silent);
+            said.append(patch(tool, "Pack", "not written", jar, m, revision, kept.toString()));
+            String carried = patch(tool, "Carried", "not counted", jar, m);
+            Files.writeString(build.resolve("patch-carried.txt"), carried);
+            said.append(carried.lines().skip(1).limit(1).findFirst().orElse("")).append('\n');
+            text = utf(said.toString());
+            keep("patches", key, text);
+        }
+        try (Stream<Path> w = Files.walk(kept)) {
+            for (Path p : (Iterable<Path>) w.filter(Files::isRegularFile)::iterator) write(out.resolve("pzopt").resolve(kept.relativize(p).toString()), Files.readAllBytes(p));
+        }
+        new String(text, StandardCharsets.UTF_8).lines().filter(l -> !l.startsWith("note ")).forEach(l -> OUT.println("load patches: " + l));
+        time("load patches");
+    }
+
+    String patch(Pack tool, String step, String wrong, String... args) throws Exception {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        int rc = runMain("pzpatch." + step, tool.classes, List.of(), new PrintStream(o, true, StandardCharsets.UTF_8), args);
+        String text = o.toString(StandardCharsets.UTF_8);
+        if (rc != 0) {
+            List<String> l = text.lines().filter(x -> !x.startsWith("note ")).toList();
+            l.subList(Math.max(0, l.size() - 60), l.size()).forEach(System.err::println);
+            throw new Fail("LOAD PATCHES FAILED: " + step + ": " + wrong);
+        }
+        time("patches: " + step);
+        return text;
     }
 
     static String digest(Map<String, byte[]> classes) {
@@ -943,6 +997,8 @@ public class PzBuild {
         Path dir = out.resolve("pzopt/branches"), list = build.resolve("branch-forms.tsv");
         StringBuilder k = new StringBuilder(jarSha + Runtime.version() + digest(agent.classes) + digest(forms.classes));
         main.classes.forEach((n, b) -> k.append(n).append(supers(b)).append(contains(b, "pzoptBr") ? sha(b) : ""));
+        Path merged = build.resolve("merged");
+        readTree(merged, ".class").forEach((n, b) -> { if (contains(b, "pzoptBr")) k.append(n).append(sha(b)); });
         String key = sha(utf(k.toString()));
         byte[] text = kept("branch-forms", key);
         TreeMap<String, byte[]> used = new TreeMap<>(forms.classes);
@@ -950,8 +1006,8 @@ public class PzBuild {
         if (text == null) {
             writeClasses(dir, forms.classes);
             ByteArrayOutputStream o = new ByteArrayOutputStream();
-            int rc = runMain("pzoptagent.Branches", agent.classes, List.of(build.resolve("agent/classes"), out, out.resolve("pzopt/overrides"), this.jar), new PrintStream(o, true, StandardCharsets.UTF_8),
-                out.resolve("pzopt").toString(), this.jar.toString());
+            int rc = runMain("pzoptagent.Branches", agent.classes, List.of(build.resolve("agent/classes"), out, merged, this.jar), new PrintStream(o, true, StandardCharsets.UTF_8),
+                out.resolve("pzopt").toString(), this.jar.toString(), merged.toString());
             text = o.toByteArray();
             Files.write(list, text);
             if (rc != 0) {
@@ -984,7 +1040,10 @@ public class PzBuild {
             @Override protected Class<?> findClass(String n) throws ClassNotFoundException {
                 byte[] b = own.get(n.replace('.', '/'));
                 if (b == null) return super.findClass(n);
-                ClassFile cf = ClassFile.of();
+                ClassFile cf = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(java.lang.classfile.ClassHierarchyResolver.ofResourceParsing((java.util.function.Function<ClassDesc, InputStream>) d -> {
+                    byte[] o = d.isClassOrInterface() ? own.get(d.descriptorString().substring(1, d.descriptorString().length() - 1)) : null;
+                    return o == null ? null : new ByteArrayInputStream(o);
+                }).orElse(java.lang.classfile.ClassHierarchyResolver.defaultResolver())));
                 byte[] c = cf.transformClass(cf.parse(b), ClassTransform.transformingMethodBodies((cb, e) -> {
                     if (e instanceof InvokeInstruction i && i.owner().asSymbol().equals(system) && i.name().equalsString("exit")) cb.invokestatic(here, "exit", MethodTypeDesc.ofDescriptor("(I)V"));
                     else cb.with(e);
@@ -1098,8 +1157,9 @@ public class PzBuild {
     void tests() throws Exception {
         Path classes = this.repo.resolve("build/classes"), out = this.repo.resolve("build/tests");
         FutureTask<String> jarSha = go("jar hashed", () -> sha(Files.readAllBytes(this.jar)));
-        TreeMap<String, byte[]> outside = new TreeMap<>();     // as the class path build/classes:build/classes/pzopt/overrides:jar
-        Path over = classes.resolve("pzopt/overrides");
+        TreeMap<String, byte[]> outside = new TreeMap<>();     // as the class path build/classes:build/dev/pzopt/overrides:jar:agent
+        Path agent = this.repo.resolve("build/agent/classes"), over = this.repo.resolve("build/dev/pzopt/overrides");
+        if (Files.isDirectory(agent)) outside.putAll(readTree(agent, ".class"));
         if (Files.isDirectory(over)) outside.putAll(readTree(over, ".class"));
         readTree(classes, ".class").forEach((n, b) -> { if (!n.startsWith("pzopt/overrides/") && !n.startsWith("pzopt/branches/")) outside.put(n, b); });
         Compile c = compile("tests", get(jarSha), List.of("--release", "25", "-nowarn"), sources("tests"), outside);

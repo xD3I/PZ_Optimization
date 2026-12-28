@@ -112,7 +112,7 @@ public class DsRewriteTest {
       for (String p : System.getProperty("java.class.path").split(java.io.File.pathSeparator)) {
          if (p.endsWith("projectzomboid.jar")) jar = Path.of(p);
       }
-      Path overrides = Path.of(System.getProperty("pzopt.repo"), "build/classes/pzopt");
+      Path overrides = Path.of(System.getProperty("pzopt.repo"), "build/dev/pzopt/overrides"), helpers = Path.of(System.getProperty("pzopt.repo"), "build/classes/pzopt");
       String[][] sets = {{"stack", "vector", "linkedlist", "hashtable", "clq", "cld", "chm", "hashmap", "hashset", "arraylist", "scan"},
          {"stack:trace", "vector:trace", "hashmap:indexed", "arraylist:indexed"}, {"arraylist:gap", "hashmap:trace"},
          {"hashmap:filter"}, {"hashmap:stored"}, {"hashmap:stockfilter"}, {"hashmap:ref", "hashset:walk"}, {"hashmap:refshared"}, {"hashmap:reftyped"}, {"hashmap:refobj"}};
@@ -150,10 +150,11 @@ public class DsRewriteTest {
             }
          }
          int game = seen;
-         try (Stream<Path> w = Files.walk(overrides)) {
+         for (Path root : new Path[]{overrides, helpers}) try (Stream<Path> w = Files.walk(root)) {
             for (Path p : (Iterable<Path>)w.filter(q -> q.toString().endsWith(".class"))::iterator) {
-               String n = overrides.relativize(p).toString().replace('\\', '/');
-               n = n.startsWith("overrides/") ? n.substring(10) : "pzopt/" + n;
+               String n = root.relativize(p).toString().replace('\\', '/');
+               if (root == helpers && n.startsWith("overrides/")) continue; // in dev/ too
+               n = root == overrides ? n : "pzopt/" + n;
                one(n.substring(0, n.length() - 6), Files.readAllBytes(p));
             }
          }

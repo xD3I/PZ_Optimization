@@ -1150,6 +1150,18 @@ local function padTick()
     end
 end
 
+-- The Continue asks "Mods are missing. ... Load anyways?" for a --mod that is not for this game version (Viewpoint 0.1.6 on 42.23,
+-- 2026-12-28) or not there: nobody answers in a run, the flip stood at the menu. 5 s of that question end the run.
+local continuedMs, askedMs = nil, nil
+local function askedTick()
+    if not (MainScreen.instance and MainScreen.instance.checkSavefileModal) then askedMs = nil; return end
+    askedMs = askedMs or getTimestampMs()
+    if getTimestampMs() - askedMs < 5000 then return end
+    continuedMs = nil
+    print("[pzopt-harness] ERROR: the game asks before it loads the save (a mod of this run is missing or not for this game version); quitting")
+    PzoptHarnessQuit()
+end
+
 -- OnFETick is the only per-frame event the main menu fires (OnTickEvenPaused is in-world only,
 -- which is why earlier versions of this file never pressed Continue by themselves)
 local function onFETick()
@@ -1174,6 +1186,7 @@ local function onFETick()
         return
     end
     if pad then padTick() end
+    if continuedMs then askedTick() end
     if pending then
         local ms = MainScreen.instance
         -- MainScreen ignores menu actions while its own start-up delay runs; wait for that, nothing more
@@ -1198,6 +1211,7 @@ local function onFETick()
             print("[pzopt-harness] no latest save to continue")
             return
         end
+        continuedMs = getTimestampMs()
         print("[pzopt-harness] continuing latest save " .. tostring(MainScreen.latestSaveWorld) .. " (" .. tostring(MainScreen.latestSaveGameMode) .. ")")
         -- 42.23.0-RC3 refuses the Continue when a mod function is on the Lua stack: harness/game-lua/pzopt_harness_continue.lua,
         -- which the run scripts put among the game's own Lua files, picks this up on its next menu tick

@@ -517,6 +517,9 @@ the candidates, and the 500-cap-vs-240-cap comparison is the first thing to run.
   all releases before bb78212f (2026-12-25), and from those to any later one; all releases from bb78212f to bb7f01e1 have the same jar. An installed build updates with
   its own old updater, so a release that changes `src/agent` must come after one that has this fix.
 
+- **2026-12-28, the patch build** (`docs/plan-load-patches.md`, branch `load-patches`, not released): its own steps in `docs/windows-test-patches.md`, the update path of
+  issue #162 included.
+
 Everything still unverified or broken on Windows, in one place: one Windows session can work down this list. The older
 notes it collects stay where they are (each item links its source). Nothing here runs on the Linux machines, the Dell
 included; player console.txt files are the only Windows evidence so far.

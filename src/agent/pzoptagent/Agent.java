@@ -10,13 +10,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import java.util.stream.Stream;
 
 /**
  * Loads the overrides on a game whose projectzomboid.jar is signed (Build 42.22.1 on, 2026-11-04,
@@ -26,13 +24,16 @@ import java.util.stream.Stream;
  *
  * It does not touch zombie.core.IntegrityReport: the game's report shows this agent (agents=1) and our files (classpath=N).
  *
- * The files: pzopt/overrides/ holds our classes of the game's packages (build.sh; not a class path root, so a launcher
- * JSON without the -javaagent argument starts the plain stock game). pzopt/agent/pzopt-agent.jar is this class. The jar
- * sits next to pzopt/build-info.properties; a jar of another revision gets no override at all: stock game, no crash.
+ * The files (Patches): pzopt/pzopt.patch holds what we changed in the game's classes, pzopt/overrides/ our own classes of the game's
+ * packages (not a class path root, so a launcher JSON without the -javaagent argument starts the plain stock game).
+ * pzopt/agent/pzopt-agent.jar is this class. A jar of another revision, or with one class that is not the one we built for, gets no patch
+ * at all: stock game, no crash.
  *
  * premain must never throw: the JVM would not start, and the player would have no game.
  */
 public final class Agent {
+   static volatile int failed; // classes left as the jar has them because of an error (PatchesTest)
+
    private Agent() {
    }
 
@@ -66,36 +67,27 @@ public final class Agent {
    private static void install(Instrumentation inst) throws Exception {
       // <game>/pzopt/agent/pzopt-agent.jar
       Path base = Path.of(Agent.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toAbsolutePath().getParent().getParent();
-      Path overrides = base.resolve("overrides");
       Path jarPath = gameJar();
       if (jarPath == null) {
          log("no projectzomboid.jar on the class path; not active");
          return;
       }
       String revision = builtRevision(base.resolve("build-info.properties"));
-      Set<String> jarClasses = new HashSet<>();
+      Patches patches = Patches.load(base);
       try (JarFile jar = new JarFile(jarPath.toFile(), false)) {
          JarEntry version = jar.getJarEntry("zombie/GitVersion.class");
-         if (version == null || revision.isEmpty() || !contains(jar, version, revision)) {
-            log("the overrides were built for revision " + revision + ", which is not this game's; the game runs stock");
+         if (version == null || revision.isEmpty() || !revision.equals(patches.revision) || !contains(jar, version, revision)) {
+            log("PZ Optimization was built for revision " + revision + ", which is not this game's; the game runs stock");
             return;
          }
-         jar.stream().forEach(e -> jarClasses.add(e.getName()));
-      }
-      Set<String> ours = new HashSet<>();
-      List<String> modOnly = new ArrayList<>();
-      try (Stream<Path> files = Files.walk(overrides)) {
-         for (Path f : (Iterable<Path>)files::iterator) {
-            String rel = overrides.relativize(f).toString().replace('\\', '/');
-            if (rel.endsWith(".class")) {
-               String internal = rel.substring(0, rel.length() - 6);
-               ours.add(internal);
-               if (!jarClasses.contains(rel)) {
-                  modOnly.add(internal);
-               }
-            }
+         List<String> bad = patches.check(jar);
+         if (!bad.isEmpty()) {
+            log(bad.size() + " files are not the ones PZ Optimization was built for (" + String.join(", ", bad.subList(0, Math.min(4, bad.size())))
+               + "): the game runs stock. Fix: install PZ Optimization again; if that does not help, verify the game's files in Steam.");
+            return;
          }
       }
+      Set<String> ours = patches.names();
       ClassLoader system = ClassLoader.getSystemClassLoader();
       // Another Java agent whose premain ran first may have loaded game classes we replace (ZombieBuddy 2.3.4 loads
       // KahluaThread, LuaCaller and KahluaConverterManager in its premain). Ours add fields and methods, so they cannot be
@@ -109,33 +101,30 @@ public final class Agent {
             + " (ZombieBuddy's -javaagent / -agentlib:zbNative) in ProjectZomboid64.json or the launch options; the installer does that.");
          return;
       }
-      Branches branches = Branches.create(base); // dev: -Dpzopt.branch (the conditions pass), null otherwise
+      Branches branches = Branches.forms(base, patches); // the conditions pass, null when it is off
       inst.addTransformer(new ClassFileTransformer() {
          @Override
          public byte[] transform(ClassLoader loader, String name, Class<?> redefined, ProtectionDomain domain, byte[] stock) {
-            if (loader == system && name != null && branches != null && branches.has(name)) {
-               try {
-                  byte[] plain = ours.contains(name) ? Files.readAllBytes(overrides.resolve(name + ".class")) : stock;
-                  byte[] out = branches.apply(loader, name, plain);
-                  return out != null ? out : ours.contains(name) ? plain : null;
-               } catch (IOException e) {
-                  log("could not read the override of " + name + ", using the jar's class: " + e);
-                  return null;
-               }
+            if (loader != system || name == null) {
+               return null;
             }
-            if (loader != system || name == null || !ours.contains(name)) {
+            boolean mine = patches.patches(name), form = branches != null && branches.has(name);
+            if (!mine && !form) {
                return null;
             }
             try {
-               return Files.readAllBytes(overrides.resolve(name + ".class"));
-            } catch (IOException e) {
-               log("could not read the override of " + name + ", using the jar's class: " + e);
+               byte[] plain = mine ? patched(patches, name, stock, jarPath) : stock;
+               byte[] out = form ? branches.apply(loader, name, plain) : null;
+               return out != null ? out : mine ? plain : null;
+            } catch (Throwable e) {
+               failed++;
+               log("could not patch " + name + ", using the jar's class: " + e);
                return null;
             }
          }
       });
       Rewrite.install(inst); // dev: -Dpzopt.dsRewrite, after the overrides' transformer so that it sees their bytes too
-      int defined = defineModOnly(modOnly, ours, overrides, system);
+      int defined = defineModOnly(patches, system);
       log("active for revision " + revision + ": " + ours.size() + " classes (" + defined + " new in game packages)");
    }
 
@@ -144,7 +133,9 @@ public final class Agent {
     * so they are defined now, beside a class of their package. They get that class's protection domain, the only one the
     * package accepts. A superclass among them comes first: what fails is tried again after the others.
     */
-   private static int defineModOnly(List<String> modOnly, Set<String> ours, Path overrides, ClassLoader system) throws IOException {
+   private static int defineModOnly(Patches patches, ClassLoader system) throws IOException {
+      List<String> modOnly = patches.added();
+      Set<String> ours = patches.names();
       int defined = 0;
       List<String> pending = modOnly;
       Throwable last = null;
@@ -155,7 +146,7 @@ public final class Agent {
                int dollar = name.indexOf('$');
                String outer = dollar < 0 ? anchor(name, ours, modOnly) : name.substring(0, dollar);
                Class<?> anchor = Class.forName(outer.replace('/', '.'), false, system);
-               MethodHandles.privateLookupIn(anchor, MethodHandles.lookup()).defineClass(Files.readAllBytes(overrides.resolve(name + ".class")));
+               MethodHandles.privateLookupIn(anchor, MethodHandles.lookup()).defineClass(patches.bytes(name, null));
                defined++;
             } catch (ReflectiveOperationException | LinkageError e) {
                next.add(name);
@@ -169,6 +160,17 @@ public final class Agent {
          pending = next;
       }
       return defined;
+   }
+
+   /** Another agent that ran before ours may have changed the class: then its change is left out, as it always was, and ours goes on the jar's bytes. */
+   private static byte[] patched(Patches patches, String name, byte[] stock, Path jarPath) throws IOException {
+      if (!patches.fits(name, stock)) {
+         try (JarFile jar = new JarFile(jarPath.toFile(), false); InputStream in = jar.getInputStream(jar.getJarEntry(name + ".class"))) {
+            stock = in.readAllBytes();
+         }
+         log(name + " was changed by another Java agent before PZ Optimization's; that change is left out");
+      }
+      return patches.bytes(name, stock);
    }
 
    /** Classes we replace that the system loader already holds (loaded before our transformer existed). */

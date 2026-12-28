@@ -352,8 +352,9 @@ lane natives; lane lua; lane media; lane methods
 # The classes: src/overrides, src/shims, src/pzopt and src/vendor (third-party pure-Java libraries: javif, the menu clips' AV1 / AVIF
 # decoder, MPL-2.0: src/vendor/javif), checked against the jar's: every class file it has for an override exists in ours, every member
 # other game classes can link against too, the integrity report still starts. On a signed jar (42.22.1 on) unsigned classes in its
-# packages stop the game before main, so ours are under pzopt/overrides/ and src/agent's Java agent supplies them when the jar's classes
-# load, together with the conditions pass (2026-12-17, src/branches: new methods for game classes we do not replace, of which only the
+# packages stop the game before main, so src/agent's Java agent supplies ours when the jar's classes load. What ships is not our compiled
+# copies of the game's classes but what we changed in them (2026-12-27, docs/plan-load-patches.md): pzopt/pzopt.patch, made by tools/patch;
+# pzopt/overrides/ holds only the classes that are ours alone. As compiled: build/dev/pzopt/overrides; as they run: build/merged. The agent does that together with the conditions pass (2026-12-17, src/branches: new methods for game classes we do not replace, of which only the
 # pzoptBr members are ever used: the agent puts them into the jar's own class when -Dpzopt.branch asks for it).
 echo "compiling src/ against $JAR (--release $RELEASE)"
 printf '%s\n' "${OVERRIDES[@]}" > "$INCR/overrides.txt"
