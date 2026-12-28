@@ -124,7 +124,7 @@ final class LiquidRig {
          for (int x = cx - 45; x <= cx + 45; x++) {
             IsoGridSquare s = sq(x, y, z);
             zombie.iso.IsoObject o = s == null || s.has(IsoFlagType.exterior) != outside ? null : s.getDoorOrWindow(true);
-            boolean ok = window ? o instanceof zombie.iso.objects.IsoWindow w && !w.isSmashed() && !w.isOpen() && w.getSprite().depthTexture != null && w.HasCurtains() == null : o instanceof zombie.iso.objects.IsoDoor;
+            boolean ok = window ? o instanceof zombie.iso.objects.IsoWindow w && !w.isSmashed() && !w.isOpen() && w.getSprite().depthTexture != null && (!outside || String.valueOf(w.getSprite().getName()).startsWith("fixtures_windows")) && w.HasCurtains() == null : o instanceof zombie.iso.objects.IsoDoor;
             for (int j = window ? 1 : 0; ok && j < 3; j++) {
                ok = clear(x, y + j, z, outside) && (j == 0 || !sq(x, y + j, z).has(IsoFlagType.collideN) && sq(x, y + j, z).getDoorOrWindow(true) == null);
             }
@@ -712,9 +712,9 @@ final class LiquidRig {
       if (HarnessFlags.get("liquid_where", "").trim().equals("windshield")) { // (car_rig=N) from over the bonnet at the windscreen of every car
          for (zombie.vehicles.BaseVehicle v : cell.getVehicles()) {
             org.joml.Vector3f f = v.getForwardVector(new org.joml.Vector3f());
-            float side = (n % 3 - 1) * 0.45F, px = v.getX() + f.x * 1.7F - f.z * side, py = v.getY() + f.z * 1.7F + f.x * side;
+            float side = (n % 3 - 1) * 0.45F, px = v.getX() + f.x * 1.15F - f.z * side, py = v.getY() + f.z * 1.15F + f.x * side;
             if (Math.hypot(px - x, py - y) < 14.0 && sq((int)Math.floor(px), (int)Math.floor(py), wz) != null) {
-               gore(cell, px, py, 0.62F, -f.x * 1.6F, -f.z * 1.6F, 3);
+               gore(cell, px, py, 0.6F, -f.x * 1.3F, -f.z * 1.3F, 4);
             }
          }
          return;
