@@ -2000,6 +2000,7 @@ public final class Liquid {
          q.spacing = spacing();
          q.reach = Config.LIQUID_DISTANCE_PCT / 100F;
          q.dt = Math.min(dt, 0.05F);
+         q.whole = dt;
          q.time = time;
          q.frame = frameIndex;
          q.anchorX = anchorX;

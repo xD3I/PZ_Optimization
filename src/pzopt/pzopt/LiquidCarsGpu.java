@@ -170,7 +170,7 @@ public final class LiquidCarsGpu {
    }
 
    /** The film on the cars: within LiquidGpu.film, before the floor's own (what drips off a car lands there). */
-   static void step(LiquidGpu.Params q, float dt, int depB, int depW) {
+   static void step(LiquidGpu.Params q, float dt, float washed, int depB, int depW) {
       if (n == 0) {
          return;
       }
@@ -192,7 +192,7 @@ public final class LiquidCarsGpu {
       LiquidGpu.common(q, dt);
       LiquidGpu.filmUniforms(q);
       LiquidGpu.u4("uFilm", 0.045F / Math.max(0.2F, q.viscosity * 10F), 0.30F, 1.1F, q.dryS);
-      LiquidGpu.u4("uFilm2", q.rain, q.setS, 0F, 0F);
+      LiquidGpu.u4("uFilm2", q.rain, q.setS, washed, 0F);
       LiquidGpu.i1("uPane", panes ? 1 : 0);
       if (panes) {
          LiquidGlassCars.wash();

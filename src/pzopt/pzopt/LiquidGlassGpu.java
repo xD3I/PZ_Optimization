@@ -102,7 +102,7 @@ final class LiquidGlassGpu {
       }
       LiquidGpu.use(LiquidGpu.compute("glassWash", LiquidGlassGlsl.HOUSE_WASH));
       LiquidGpu.filmUniforms(q);
-      LiquidGpu.u1("uDt", Math.min(washDt, 0.2F));
+      LiquidGpu.u1("uDt", Math.min(washDt, 0.4F));
       washDt = 0F;
       GL20.glUniform4iv(LiquidGpu.loc("uHp"), HOUSE);
       GL20.glUniform4iv(LiquidGpu.loc("uHt"), AT);
@@ -160,7 +160,7 @@ final class LiquidGlassGpu {
          GL42.glMemoryBarrier(WET);
       }
       final float h = 1F / 60F;
-      acc = Math.min(acc + f.dt, 2.2F * h);
+      acc = Math.min(acc + f.dt, 6.2F * h); // (down to 10 frames a second the drops keep their pace)
       int n = (int)(acc / h);
       acc -= n * h;
       if (n > 0 && f.nStep > 0) {

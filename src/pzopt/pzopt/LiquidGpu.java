@@ -53,6 +53,7 @@ final class LiquidGpu {
       int particles = 32768, pages = 1024;
       float spacing = 0.013F;
       float dt;        // seconds of this frame (already bounded)
+      float whole;     // what it really took: what the rain washes goes by the clock
       double time;
       int frame;
       int anchorX, anchorY;
@@ -647,9 +648,10 @@ final class LiquidGpu {
       }
       if (q.filmLive && (q.filmStep || relist > 0) || q.live || LiquidCarsGpu.busy()) {
          filmAcc = Math.min(filmAcc + q.dt, 1F / 30F);
+         washed = Math.min(washed + Math.max(q.dt, q.whole), 0.4F);
          if (q.live && n > 0 || filmAcc >= step * 0.999F || !SLOW) { // (between two steps nothing lands: the film can wait too)
             film(q, filmAcc);
-            filmAcc = 0F;
+            filmAcc = washed = 0F;
             p("film step");
          }
       }
@@ -858,6 +860,8 @@ final class LiquidGpu {
       bind(15, bPL);
    }
 
+   private static float washed; // since the last film step, by the clock
+
    private static void film(Params q, float dt) {
       filmN++;
       relist--;
@@ -887,9 +891,9 @@ final class LiquidGpu {
          bindParticles();
          p("seep");
       }
-      LiquidCarsGpu.step(q, dt, depB, depW);
+      LiquidCarsGpu.step(q, dt, washed, depB, depW);
       LiquidPlantsGpu.step(q, dt, filmN);
-      LiquidGlassGpu.washHouses(q, dt, filmA);
+      LiquidGlassGpu.washHouses(q, washed, filmA);
       GL42.glMemoryBarrier(GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
       use(compute("list", LiquidFilmGlsl.LIST));
       filmUniforms(q);

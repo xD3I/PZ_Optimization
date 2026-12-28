@@ -11758,6 +11758,7 @@ On by default, acting only with `liquidRain=full` (houses) and with `liquidCars`
   rained-on side is washed: blood on the inside of a window stays.
 - A moving car: the air along a pane is the wind less the car's own speed, so at 90 km/h the runs go up the windscreen, slanted by a storm's crosswind; the air that meets the windscreen parts to either
   side (`PN[5].y`), and rain driven into a pane faster than 4 m/s scours the blood between the runs too (0.008 a second for each m/s more).
+- Slow frames: the drops take up to six steps of 1/60 s a frame and the washing goes by the clock (`Params.whole`), so both keep their pace down to 10 fps (before, the Dell showed them in slow motion).
 - A raked windscreen squeezes several texels into a pixel along one way only: `glassWater` is looked up at 1 to 4 places along that way and averaged (single drops sparkled).
 - Falling drops and splashes outside, behind a room's wall of windows, are not drawn over the solid lower third or the head of that wall (`behind` in `LiquidRainGlsl.DROP`).
 - Cost on the flip (run `lgb-cost`, three cars in a storm, switched within the run): 72 us GPU a frame in the later window (`liquidGlassSim` 58, `liquidGlassDraw` 14), 201 us in the first one, about 20 us on
