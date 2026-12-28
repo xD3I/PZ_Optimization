@@ -11667,7 +11667,7 @@ packed), `LiquidBodySave`. None of the game's own save files change: a save open
   (`Liquid.hold` / `holdWall`) are not drawn, so they are no longer an offer by themselves.
 - `IsoGridSquare.removeBlood`: with `onlyWall` false it also wipes the liquid (`Liquid.clean`): the floor of the 3 x 3 squares the stock
   method clears, and the walls, furniture, doors and windows of the square. Not with `onlyWall`: the game calls it so for a smashed window.
-- `IsoObject.cleanWallBlood` (a wall painted or papered; the game does not call it for plaster): the liquid on the square's walls, doors,
+- `IsoObject.cleanWallBlood` (a wall painted or papered; plastered too with `liquidPlaster`, on by default and only with `liquidBlood`: `pzopt_plaster.lua` wraps `ISPlasterAction.perform` and calls the new `IsoObject.pzoptPlastered`, since the game's own plastering leaves the blood): the liquid on the square's walls, doors,
   windows and fences goes too, the floor and the furniture keep theirs.
 - What counts as blood to be seen (2026-12-28, `LiquidPage.seen`): one texel of 0.06 mm, not half a millilitre in all: small stains were
   drawn and could not be cleaned. And it is known within about 1.5 s: `LiquidKeep` used to read a new page only once nothing moved on it

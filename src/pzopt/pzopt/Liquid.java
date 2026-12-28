@@ -433,6 +433,11 @@ public final class Liquid {
    private static LiquidKeep keep; // null: the film goes after a while and the game's splats come back
    private static boolean groundBack;
 
+   /** liquidPlaster: plastering a wall takes its blood off, as painting does. */
+   public static boolean plasterCleans() {
+      return Config.LIQUID_PLASTER && Config.LIQUID_BLOOD && Overrides.enabled();
+   }
+
    /** liquidPersist. In multiplayer the world is the server's: there the liquid is gone after a while, as without it. */
    private static boolean persists() {
       return Config.LIQUID_PERSIST && Overrides.enabled() && !LiquidGpu.failed && !HdrMac.MAC && !zombie.network.GameClient.client && !zombie.network.GameServer.server;

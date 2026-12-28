@@ -24,7 +24,7 @@ import zombie.iso.sprite.IsoSpriteManager;
  * {@code blood} (blows at each of them), {@code drops} (a few small drops on the wall 7 | 0), {@code see} (what lies on the GPU, face by
  * face, against what the game offers), {@code menu:x:y} (the game's own way: the menu of the wall there, Clean Stains, the cursor,
  * ISCleanBlood), {@code all} (the same without the menu, at once, wherever something is offered), {@code wall:x:y} (IsoObject.cleanWallBlood),
- * {@code paint:x:y} (ISPaintAction), {@code door} (opened or shut), {@code away}, {@code back}, {@code stay}. Lines {@code harness: clean: ... epoch_ms=}.
+ * {@code paint:x:y} (ISPaintAction), {@code plaster:x:y} (ISPlasterAction), {@code door} (opened or shut), {@code away}, {@code back}, {@code stay}. Lines {@code harness: clean: ... epoch_ms=}.
  */
 final class LiquidCleanRig {
    private LiquidCleanRig() {
@@ -207,6 +207,7 @@ final class LiquidCleanRig {
          }
          case "wall" -> wall(s).cleanWallBlood();
          case "paint" -> lua("local p, o = ...; if not o or not o:getProperties() then print('harness: clean: nothing to paint') return end; o:getProperties():set('PaintingType', 'wall'); ISTimedActionQueue.add(ISPaintAction:new(p, o, nil, 'PaintYellow'))", p, wall(s));
+         case "plaster" -> lua("local p, o = ...; if not o or not o.pzoptPlastered then print('harness: clean: nothing to plaster') return end; local a = ISPlasterAction:new(p, o, nil); a.isValid = function() return true end; a.complete = function() return true end; ISTimedActionQueue.add(a)", p, wall(s)); // (the look of the wall stays: only a player's own wall frame has a plastered one)
          case "door" -> ((IsoDoor)sq(3, 0).getDoorOrWindow(true)).ToggleDoorSilent();
          case "away" -> p.teleportTo(x0 - 120F, y0 + 3F, z0);
          case "back" -> p.teleportTo(x0 + 4.5F, y0 + 3.5F, z0);
