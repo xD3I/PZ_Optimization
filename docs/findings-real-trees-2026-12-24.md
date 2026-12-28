@@ -211,3 +211,14 @@ painted solid: a trunk is only about seven cells wide, so what holds back which 
 
 `harness/realtrees/`: `sprites.py`, `bushes.py` (measure the game's pictures), `grow.mjs` (ProcThreeTree offline), `pack.py`, `packbush.py`, `packcrop.py`, `packplants.py`, `packgarden.py`, `packvines.py`, `packfarm.py` (fit and pack), `garden.py` (a test garden), `glview.py` / `compare.py` (models beside pictures without the game, with the
 Java shader's text), `look.sh`, `cost.sh` (`KEY=realBushes` for the bushes), `parts.sh`, `shots.py`. `blood.sh` (blood thrown at a plant), `wetcost.sh` (what the liquid on them costs). Dev key `devRealTrees` 1-6, 100.
+
+## Folded boughs in winter (2026-12-28)
+
+Discord, 24 to 28 December (sweetcitrone, amirmiked12, jiopaba): white boughs lying out over the ground and folding back, in winter and autumn. It was the river birch of 5.9 m (size 5), and the fault was in the shipped file, not in the drawing.
+
+- **Cause.** `grow.mjs` widens the wood band by band until the bare tree is as wide as the game's picture. A bough that leans towards the camera is seen in another band than the one it is widened in, so the fit never arrived and ran to its stop: 5 times under the crown, next to bands at 0.3. The factor also started abruptly at 0.6 of the crown's lower edge, and the outline limited the wood only above that edge.
+- **How bad.** Wood reached 0.62 of the birch's height from its stem (the picture: 0.20). The same in small on eight other trees: river birch 6, hawthorn 1 and 5, redbud 1, dogwood 2, silverbell 3 and 7, holly 4. Milder elbows and loops on nearly all broadleaved trees: 6.3 % of the wood's length turned by more than 60 degrees from one ring to the next, 0 % as grown.
+- **Fix.** One factor, evened out over the height and held within 1.8, faded in under the crown; the outline limits the wood at every height, as a cone under the crown. Now 0.5 % (the rest is mostly one 1.3 m maple), the birch reaches 0.20. Same number of vertices and triangles.
+- **Also.** In the 22 largest trees one leaf had rank 0 and passed the test "rank above the season's share" on a bare tree: a black spot, if a bare tree is drawn together with one in leaf. Ranks start at 16 now.
+- **Tools.** `GROW_LOG=1` prints the factors and the share of bent wood of every tree. The pipeline gives the shipped file byte for byte, so a change in it can be compared directly.
+- **Not changed.** Bushes (checked: none reaches out like this), hemlock, holly and pine boughs (laid out by `pack.py`). Small broadleaved trees still have fewer twigs than the pictures.

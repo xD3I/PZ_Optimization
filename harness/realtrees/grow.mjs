@@ -60,6 +60,7 @@ function thin(g, budget, lod) {
   return out
 }
 
+const EVEN = +(process.env.EVEN ?? 3), MOST = +(process.env.MOST ?? 1.8)
 const TWIG = H => 0.0075 + 0.0011 * H   // no branch is thinner than this (squares): about what the game's artists drew
 function parts(sp, stage, H, stout = 1) {
   const n = S[sp].stems?.[stage] ?? 1, woods = [[], [], []], leaves = []
@@ -69,9 +70,9 @@ function parts(sp, stage, H, stout = 1) {
     const put = (x, y, z) => { const X = x * s, Y = z * s, Z = y * s; return [X + Math.cos(a) * (foot + tilt * Z), Y + Math.sin(a) * (foot + tilt * Z), Z] }  // (three: y up; here z up, handedness turned: x, z -> x, y)
     const dir = (x, y, z) => { const v = [x + Math.cos(a) * tilt * y, z + Math.sin(a) * tilt * y, y], l = Math.hypot(...v) || 1; return v.map(q => q / l) }
     WOOD[stage].forEach((budget, lod) => {
-      const g = tree.children[0].geometry, p = g.attributes.position, q = g.attributes.normal, u = g.attributes.uv, v = [], t = []
+      const g = tree.children[0].geometry, p = g.attributes.position, q = g.attributes.normal, u = g.attributes.uv, v = [], t = [], rings = []
       for (const b of thin(g, budget / n, lod)) {
-        const o = v.length
+        const o = v.length; rings.push([o, b.w, b.h])
         for (let r = 0; r <= b.h; r++) for (let c = 0; c <= b.w; c++) {
           const i = b.start + Math.round(r * b.rows / b.h) * (b.cols + 1) + Math.round(c * b.cols / b.w)
           const N = dir(q.getX(i), q.getY(i), q.getZ(i)), P0 = put(p.getX(i), p.getY(i), p.getZ(i)), more = Math.max(0, TWIG(H) * [1, 1.35, 1.9][lod] * (1 - 0.45 * r / b.h) - b.r * s)
@@ -79,7 +80,7 @@ function parts(sp, stage, H, stout = 1) {
         }
         for (let r = 0; r < b.h; r++) for (let c = 0; c < b.w; c++) { const i = o + r * (b.w + 1) + c, j = i + b.w + 1; t.push([i, j, i + 1], [i + 1, j, j + 1]) }
       }
-      woods[lod].push({ v, t })
+      woods[lod].push({ v, t, rings })
     })
     const g = tree.children[1].geometry, p = g.attributes.position, st = g.userData.bladeStride ?? (p.count / tree.stats.leaves)
     const stride = Number.isInteger(st) ? st : 6, cols = 3, rows = stride / cols
@@ -128,14 +129,26 @@ function fit(sp, stage) {
   // the bare picture's outline for the wood: what the leaves' fit leaves too narrow is widened
   const bare = M[`${sp}/${stage}/0`].bands24, g = new Array(N).fill(1), wideW = z => { const b = clamp(z / H * N - 0.5, 0, N - 1.001), i = Math.floor(b); return lerp(g[i], g[i + 1], b - i) }
   const low = BUSH ? Math.min(1, M[`${sp}/${stage}/0`].top / t.top) : 1   // (a bush's bare twigs end below its summer crown)
-  const warpW = p => { const q0 = warp(p), q = [q0[0], q0[1], q0[2] * low], r = Math.hypot(q[0], q[1]), k = q[2] < base * 0.6 ? 1 : lerp(1, wideW(q[2]), smooth(core * 0.6, core * 2, r)); q[0] *= k; q[1] *= k; return q }
+  const warpW = p => { const q0 = warp(p), q = [q0[0], q0[1], q0[2] * low], r = Math.hypot(q[0], q[1]), k = lerp(1, wideW(q[2]), smooth(core * 0.6, core * 2, r) * smooth(base * 0.4, base * 1.1, q[2])); q[0] *= k; q[1] *= k; return q }
   for (let it = 0; it < 10 && !S[sp].cone; it++) {
     const half = new Array(N).fill(0).map(() => [])
     for (const w of P.woods[0]) for (const p of w.v) { const m = warpW(p), b = Math.floor((m[2] * PZ - (m[0] + m[1]) * 32) / t.top * N); if (b >= 0 && b < N) half[b].push(Math.abs(m[0] - m[1]) * 64) }
     for (let b = 0; b < N; b++) { const a = half[b].sort((x, y) => x - y), want = (bare[b][0] + bare[b][1]) / 2; if (a.length < 12 || want < 4) continue; g[b] = clamp(g[b] * lerp(1, want / Math.max(1, a[Math.floor(a.length * 0.97)]), 0.6), 0.3, 5) }
     for (let b = 1; b < N - 1; b++) g[b] = g[b] * 0.7 + (g[b - 1] + g[b + 1]) * 0.15
   }
-  const wood = P.woods.map(ws => { const v = [], ix = []; for (const w of ws) { const o = v.length; for (const p of w.v) { const q = warpW(p), rr = Math.hypot(q[0], q[1]), zb = clamp(q[2] / H * N - 0.5, 0, N - 1.001), ib = Math.floor(zb), lim = Math.max(core, lerp(t.bands[ib][0] + t.bands[ib][1], t.bands[ib + 1][0] + t.bands[ib + 1][1], zb - ib) / 2 / PX * 1.14), kk = q[2] > base && rr > lim * 0.8 ? (lim * 0.8 + lim * 0.2 * (1 - Math.exp(-(rr - lim * 0.8) / (lim * 0.2)))) / rr : 1; q[0] *= kk; q[1] *= kk; v.push([q[0], q[1], q[2], p[3], p[4], p[5], p[6], p[7]]) } for (const k of w.t) ix.push(k[0] + o, k[1] + o, k[2] + o) } return { v, ix } })
+  // the wood's own width factor: what the two fits came to, evened out over the height and held near 1. Used as they came they jump from band to band (0.2 to 5) and fold the boughs
+  const raw = f.map((x, i) => S[sp].cone ? x : x * g[i]), even = raw.map((_, i) => { let a = 0, n = 0; for (let j = 0; j < N; j++) { const w = Math.exp(-((i - j) ** 2) / (2 * EVEN * EVEN)); a += w * Math.log(clamp(raw[j], 1 / MOST, MOST)); n += w } return Math.exp(a / n) })
+  const wideE = z => { const b = clamp(z / H * N - 0.5, 0, N - 1.001), i = Math.floor(b); return lerp(even[i], even[i + 1], b - i) }
+  const warpE = p => { if (S[sp].cone || BUSH) return warpW(p); const z = warpZ(p[2]), r = Math.hypot(p[0], p[1]), k = lerp(1, wideE(z), smooth(core * 0.6, core * 3, r) * smooth(base * 0.4, base * 1.1, z)); return [p[0] * k, p[1] * k, z] }
+  // no wood beyond the outline, at any height: under the crown the limit narrows towards the foot (without it the fit above ran away there: boughs folded out over the ground, River Birch 5, 2026-12-28)
+  const edge = z => { const b = clamp(z / H * N - 0.5, 0, N - 1.001), i = Math.floor(b), at = j => Math.max(t.bands[j][0] + t.bands[j][1], bare[j][0] + bare[j][1]); return Math.max(core, lerp(at(i), at(i + 1), b - i) / 2 / PX * 1.14) }
+  const limit = z => z >= base + 0.1 * H ? edge(z) : z >= base ? Math.max(edge(z), lerp(Math.max(edge(base), edge(base + 0.1 * H)), edge(base + 0.1 * H), (z - base) / (0.1 * H))) : lerp(core * 2, Math.max(core * 2, edge(base), edge(base + 0.1 * H)), z / base)
+  const keep = p => { const q = warpE(p), r = Math.hypot(q[0], q[1]), lim = limit(q[2]), k = r > lim * 0.8 ? (lim * 0.8 + lim * 0.2 * (1 - Math.exp(-(r - lim * 0.8) / (lim * 0.2)))) / r : 1; return [q[0] * k, q[1] * k, q[2]] }
+  if (process.env.GROW_LOG) console.log(sp, stage, 'base', (base / H).toFixed(2), 'f', f.map(x => x.toFixed(1)).join(' '), '| g', g.map(x => x.toFixed(1)).join(' '), '| edge', g.map((_, i) => (edge((i + .5) / N * H) / H).toFixed(2)).join(' '))
+  const wood = P.woods.map(ws => { const v = [], ix = []; for (const w of ws) { const o = v.length; for (const p of w.v) v.push([...keep(p), p[3], p[4], p[5], p[6], p[7]]); for (const k of w.t) ix.push(k[0] + o, k[1] + o, k[2] + o) } return { v, ix } })
+  if (process.env.GROW_LOG) { // how much of the wood's length turns by more than 60 degrees from one ring to the next: as grown, fitted; its reach against the outline's
+    const bend = fn => { let bad = 0, all = 0; for (const w of P.woods[0]) for (const [o, cw, h] of w.rings) { const c = []; for (let r = 0; r <= h; r++) { const m = [0, 0, 0]; for (let k = 0; k < cw; k++) fn(w.v[o + r * (cw + 1) + k]).forEach((x, i) => m[i] += x / cw); c.push(m) } let last = null; for (let r = 0; r < h; r++) { const d = c[r + 1].map((x, i) => x - c[r][i]), l = Math.hypot(...d); all += l; if (last && l > 1e-6 && (d[0] * last[0] + d[1] * last[1] + d[2] * last[2]) / l < 0.5) bad += l; if (l > 1e-6) last = d.map(x => x / l) } } return (100 * bad / all).toFixed(1) }
+    console.log(`BEND ${sp} ${stage} grown ${bend(p => p.slice(0, 3))} fitted-before ${bend(warpW)} fitted ${bend(keep)}`) }
   const leaves = P.leaves.map(l => { const a = warp(l.root), d = [l.tip[0] - l.root[0], l.tip[1] - l.root[1], l.tip[2] - l.root[2]]; return { root: a, dir: d, side: l.side, w: l.w } })
   return { H, outline: t.bands.map(b => (b[0] + b[1]) / 2 / PX), bottom: t.bottom / PZ, top: t.crownTop / PZ, wood, leaves, thick, fitted: R.at(-1), want: [t.bottom, t.crownTop] }
 }

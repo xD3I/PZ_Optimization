@@ -35,6 +35,9 @@ public class RealTreesTest {
             Check.check(share >= 0F && share <= 1F && (farm ? s > 3 || share == 0.8F - 0.2F * s || Math.abs(share - 0.8F + 0.2F * s) < 1e-6F : crop ? share == 1F : bush ? s != 0 || share == 0F : m.species < 3 ? share == 1F : s > 1 || share == 0F), who + ": season " + s + " share " + share);
          }
          int last = Integer.MAX_VALUE;
+         if (kind == RealTrees.TREES) {
+            wood(m, vx, ix, who);
+         }
          for (int l = 0; l < 3; l++) {
             int first = m.lod[l * 4], n = m.lod[l * 4 + 1] + m.lod[l * 4 + 2], base = m.lod[l * 4 + 3], wood = m.lod[l * 4 + 1];
             Check.check(n % 3 == 0 && first + n <= ni && wood > 0 != crop && n > wood, who + ": level " + l);
@@ -49,6 +52,21 @@ public class RealTreesTest {
       }
       RealTrees.free(p);
       return p.count + " models, " + nv + " vertices, " + ni / 3 + " triangles";
+   }
+
+   /** No bough far outside the tree, none folded out over the ground (river birch 5 as first shipped: 0.62 of its height, 2026-12-28); no leaf of rank 0, a bare tree would show it. */
+   private static void wood(RealTrees.Model m, java.nio.ByteBuffer vx, java.nio.ByteBuffer ix, String who) {
+      for (int l = 0; l < 3; l++) {
+         for (int k = 0; k < m.lod[l * 4 + 1] + m.lod[l * 4 + 2]; k++) {
+            int v = (m.lod[l * 4 + 3] + ix.getInt((m.lod[l * 4] + k) * 4)) * 20;
+            if (k >= m.lod[l * 4 + 1]) {
+               Check.check(vx.getShort(v + 6) > 0, who + ": a leaf of rank 0");
+               continue;
+            }
+            float x = vx.getShort(v) / 32767F * m.size, y = vx.getShort(v + 2) / 32767F * m.size, z = vx.getShort(v + 4) / 32767F * m.size, r = (float)Math.sqrt(x * x + y * y) / m.height;
+            Check.check(r < 0.36F && (z > 0.3F * m.height || r < 0.28F), who + ": wood " + r + " of its height from the stem, at " + z / m.height);
+         }
+      }
    }
 
    private static void names() {

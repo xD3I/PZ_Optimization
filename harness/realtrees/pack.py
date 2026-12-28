@@ -206,7 +206,7 @@ def leafverts(m, lod, scale):
     for k, (u, t) in enumerate([(-.5, 0), (.5, 0), (-.5, 1), (.5, 1)]):
         v = a[k::4]; v["p"][:, :3] = np.clip((root + q["d"] * (L * t)[:, None] + q["sd"] * (w * u)[:, None]) / m["size"] * 32767, -32767, 32767); v["p"][:, 3] = q["rank"] * 32767
         v["n"][:, :3] = q["nor"] * 127; v["n"][:, 3] = 127 * t; v["u"] = [int((u + .5) * 2048), int(t * 2048)]; v["a"][:, 0] = np.clip(q["sky"] * 255 * (1 if t else m["dark"]), 0, 255); v["a"][:, 1] = q["phase"] * 255; v["a"][:, 2] = np.where(q["flower"], 255, 2) if "flower" in q else 2; v["a"][:, 3] = np.clip(L / 2 * 255, 0, 255)
-    a["p"] = np.clip(np.round(a["p"] / 16.) * 16, -32752, 32752);   # (32768 would wrap round to below 0: wood)
+    a["p"] = np.clip(np.round(a["p"] / 16.) * 16, -32752, 32752); a["p"][:, 3] = np.maximum(a["p"][:, 3], 16);   # (32768 would wrap round to below 0: wood; a leaf of rank 0 would show on a bare tree, black)
     a["n"] = np.clip(np.round(a["n"] / 6.) * 6, -126, 126); a["a"][:, :2] = np.clip(np.round(a["a"][:, :2] / 12.) * 12, 0, 252)   # (coarse steps: a third off the file)
     b = np.arange(n) * 4; return a, np.stack([b, b + 1, b + 2, b + 2, b + 1, b + 3], 1).ravel().astype("<u4")
 

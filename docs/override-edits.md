@@ -11859,6 +11859,7 @@ A tree out of sight (black), and the faint rest of one in the see-through round 
   indicator picture. `WeaponHitEffects` swings the stem away from the blow. New field `pzoptReal` (how it bends, which model; found again when the pooled object gets another square or sprite).
 
 Snow is `IsoObject.isUseSnowSprite()`, asked every frame: the game keeps the tree's sprite and swaps the snowy picture in as it draws.
+Folded boughs (2026-12-28, Discord: "glitched trees"): the fit of the bare wood to the picture's outline ran away (width factors 0.2 to 5 from one height band to the next, no limit under the crown), so boughs folded out over the ground, worst on the 5.9 m river birch. `harness/realtrees/grow.mjs` evens the factor out and limits the wood at every height; `trees.bin` packed again, no code changed; `RealTreesTest` holds the limits.
 `realCrops` (2026-12-24): the fields' wheat, corn and soybeans (`vegetation_farm_01`), by the same hooks as `realBushes` below (`RealTrees.hasBush` / `isBush` / `bush` answer for both); no line of an override of its own.
 `realPlants` (ferns and wild flowers: `d_generic_1`, `d_plants_1`) and `realGarden` (hedges, clipped bushes, flowerbeds: `vegetation_ornamental_01`), 2026-12-24: the same hooks, no line of an override of their own.
 `TileRecord.deferReason` answers "may be recorded" for every plant that is a model for certain (`RealTrees.recordable`): wild flowers count as floor decals, and every decal on a square
