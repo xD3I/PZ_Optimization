@@ -93,7 +93,7 @@ Steam Workshop's folder, so the zip goes there and nothing has to be published.
 powershell -ExecutionPolicy Bypass -File "$T\install.ps1" -Dir $PZ -Tag b42.23.0-20261227-2330-e6abea48
 Test-Path "$PZ\pzopt\pzopt.patch"                                                   # False
 # the test build where the updater looks
-$W = "$PZ\..\..\workshop\content\108600\3805285544\mods\PZ_Optimization\42\pzopt-classes"
+$W = (Resolve-Path "$PZ\..\..").Path + "\workshop\content\108600\3805285544\mods\PZ_Optimization\42\pzopt-classes"
 Test-Path $W                                                                        # must be False; if True, stop: a real Workshop copy is there
 Expand-Archive -Path $Zip -DestinationPath $W
 ```
@@ -135,6 +135,11 @@ After an uninstall `ProjectZomboid64.json` should say the same as `ProjectZomboi
 
 Bring back `C:\pzopt-test` with these copied in: `console.txt`, `pzopt\agent.log`, `pzopt\boot-repair.log` (from `%USERPROFILE%\Zomboid`), and from the game folder
 `ProjectZomboid64.json` and any `hs_err_pid*.log`. If the game closes at once with an empty console, first check the Steam launch option of step 2.
+
+## The build
+
+`pzopt-bda9fe80f6-classes.zip`: commit `2abd99bb` of the branch `load-patches`, 60,497,373 bytes, 2,032 manifest entries, no native libraries, sha256
+`260bb9245aa5d98bb61eda971148b724389563e7018458dc262e14122efcbee8` (PowerShell prints it in capitals). Built 2026-12-28, 273 unit tests, 0 failed.
 
 ## Results
 
