@@ -141,6 +141,7 @@ implements Mover {
     public double[] pzoptGmWheels; // pzopt: ground movers
     public float pzoptGmMarkX, pzoptGmMarkY; // pzopt: ground movers
     public int pzoptGmRun; // pzopt: ground movers
+    public volatile pzopt.SnowBodies.Body pzoptSnow; // pzopt: groundTracksBodies, it lies in the snow (pzopt.SnowBodies)
     public int pzoptCarry; // pzopt: liquidTracks, its place in pzopt.LiquidTracks (0: none)
 
     /** pzopt: postupdateParallel, the fields a postupdate writes, saved. */

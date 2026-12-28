@@ -7,8 +7,9 @@ uniform vec4 uGo; // goX, goY, tile scale, the floor level
 out vec2 vP;     // world squares relative to the chunk's corner
 void main() {
    int c = gl_VertexID;
-   vec2 p = vec2((c == 1 || c == 3) ? 8.0 : 0.0, (c >= 2) ? 8.0 : 0.0);
    float ts = uGo.z;
+   float o = 2.0 / (32.0 * ts); // two texels over the chunk's edge: its floor sprites reach there, and the state runs on into the neighbour's
+   vec2 p = vec2((c == 1 || c == 3) ? 8.0 + o : -o, (c >= 2) ? 8.0 + o : -o);
    float sx = (p.x - p.y) * (32.0 * ts);
    float sy = (p.x + p.y) * (16.0 * ts) - uGo.w * (96.0 * ts);
    gl_Position = uMVP * vec4(sx + uGo.x, sy + uGo.y, 0.0, 1.0);

@@ -67,7 +67,9 @@ import zombie.iso.IsoWorld;
  *   <li>kind 0 wheel line: a = (x0, y0, x1, y1), b = (half width, depth, berm height, slip), c = (wear, berm width, tread, 0);</li>
  *   <li>kind 1 ellipse (foot, hoof, body): a = (x, y, heading x, heading y), b = (half length, half width, depth, berm),
  *       c = (wear, berm width, heel-toe 0..1, 1);</li>
- *   <li>kind 2 drag line: as kind 0 (shallow, wide, high wear), c.w = 2. Other kinds are the rules' own.</li>
+ *   <li>kind 2 drag line: as kind 0 (shallow, wide, high wear), c.w = 2;</li>
+ *   <li>kind 3 a limb in the snow ({@link #capsule}, the tracks' rules only): a = (x0, y0, x1, y1), b = (radius 0, height 0, give, berm),
+ *       c = (radius 1, height 1, 0, 3). Other kinds are the rules' own.</li>
  * </ul>
  * Positions are world squares on the game thread, made relative to the frame's origin (the window's first square) when
  * binned, so the GPU works in small floats.
@@ -1006,6 +1008,20 @@ public final class GroundState {
          Math.max(y0, y1) + m);
    }
 
+   /**
+    * A limb of a body in the snow (pzopt.SnowBodies; the tracks' rules, snow squares only): the underside of the capsule from (x0, y0, z0) radius r0 to
+    * (x1, y1, z1) radius r1 (z in squares over the floor), carved out of snow that gives way {@code give} squares; {@code berm} the rim's height before the rules' share.
+    */
+   static boolean capsule(double x0, double y0, float z0, float r0, double x1, double y1, float z1, float r1, float give, float berm) {
+      double m = Math.max(r0, r1) * 1.1 + 0.16;
+      return prim(x0, y0, x1, y1, r0, z0, give, berm, r1, z1, 0F, 3F, true, Math.min(x0, x1) - m, Math.min(y0, y1) - m, Math.max(x0, x1) + m, Math.max(y0, y1) + m);
+   }
+
+   /** Primitives that still fit before the next turn, a quarter kept for the feet and wheels. */
+   static int room() {
+      return MAX_PRIMS * 3 / 4 - nP;
+   }
+
    /** GroundMovers' events as primitives (the numbers of the tracks branch). */
    private static void sources() {
       float[] ev = GroundMovers.EV;
@@ -1046,7 +1062,7 @@ public final class GroundState {
                }
                break;
             case GroundMovers.BODY:
-               if (src.bodies) {
+               if (src.bodies && !(SnowBodies.wanted && surfaceAt(ev[o], ev[o + 1]) == GroundTiles.SURF_SNOW)) { // (in snow the body's own shape: SnowBodies)
                   float size = ev[o + 4];
                   ellipse(ev[o], ev[o + 1], ev[o + 2], ev[o + 3], 0.85F * size, 0.28F * size, 0.035F, 0.01F, 1F, 0F);
                }
@@ -1069,6 +1085,11 @@ public final class GroundState {
          return false;
       }
       return surfaces(cx, cy, frameNowMs)[(sx & 7) + (sy & 7) * CS] == GroundTiles.SURF_NONE;
+   }
+
+   private static int surfaceAt(float x, float y) {
+      int sx = (int)Math.floor(x), sy = (int)Math.floor(y);
+      return inWindow(sx >> 3, sy >> 3) ? surfaces(sx >> 3, sy >> 3, frameNowMs)[(sx & 7) + (sy & 7) * CS] : GroundTiles.SURF_NONE;
    }
 
    private static float[] walkerState = new float[0];
