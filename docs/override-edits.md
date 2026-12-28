@@ -12244,3 +12244,16 @@ updates a zombie that never had a 3D model at its distance's tier, at high frame
 - Uniform places are asked once a program (`Hdr.locs`, forgotten when `Shaders.program` or the game's loader makes one), textures bound without asking the driver for the active unit where it has GL 4.5.
 - macOS and Windows (gain in the back buffer's alpha): with HDR asked for all of these step aside as before.
 - Dev: `before=1|2|3` in an `hdrTune` file's `[sweep]` set: the passes as they were / and the ground not kept / only the ground not kept, dumped with the new picture in one held view.
+
+
+## No start-up cache in a release that loads through the agent (2026-12-28, `aotCache`): no override touched
+
+Better Car Physics' Workshop page tells players on 42.22+ to delete `META-INF/PROJECTZ.SF` and `.EC` from `projectzomboid.jar`, because the signed jar refuses its loose classes. `AotCache.wanted()`
+asked only whether the jar is signed, so on such a PC the cache, off for everybody since 42.22.1, came back: first launch builds `pzopt/aot/pzopt.jar`, second records, third starts from the cache. A JVM that starts
+from a cache holds the jar's stock classes before the agent's `premain`; the agent finds them loaded, takes that for another Java agent and steps aside. The game is stock from then on, and nothing of ours runs that
+could put the launcher back. Discord report 1587115852006690948; reproduced with the game's Zulu 25.0.5.1 on an unsigned copy of the jar (loose and recording launch: overrides active; launch from the cache: "already loaded 11 of the game classes").
+
+- `AotCache.agentInstall`: with `pzopt/agent/pzopt-agent.jar` installed the cache is never wanted, whatever the jar's signature says; a launcher still in the recording form goes back at the next boot.
+- `install.ps1` / `install.sh` refused a launcher in the cache form ("does not list "." before projectzomboid.jar") before they came to the code that resets it. They accept it now and put it back.
+- A PC that is stuck already needs the new installer once (or an uninstall, then an install).
+- Such a player's Better Car Physics does nothing beside us: we replace `BaseVehicle` and `CarController` too, and the agent's copy wins.

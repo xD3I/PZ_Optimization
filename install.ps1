@@ -451,7 +451,8 @@ if ($Uninstall) {
 Wait-GameClosed
 if (-not $Rev) { Fail "could not read the game revision from $Jar" }
 # the launcher must search "." before the jar or loose classes never load
-$cp = @((Get-Content $Json -Raw | ConvertFrom-Json).classpath)
+# (pzopt's own start-up cache form, which has its jar in that place, goes back to the loose form in Reset-Aot below)
+$cp = @((Get-Content $Json -Raw | ConvertFrom-Json).classpath | ForEach-Object { if ($_ -eq 'pzopt/aot/pzopt.jar') { '.' } else { $_ } })
 if (($cp.IndexOf('.') -lt 0) -or ($cp.IndexOf('projectzomboid.jar') -lt 0) -or ($cp.IndexOf('.') -gt $cp.IndexOf('projectzomboid.jar'))) {
   Fail "$Json does not list `".`" before projectzomboid.jar on the classpath; loose classes would never load (found: $($cp -join ', '))"
 }

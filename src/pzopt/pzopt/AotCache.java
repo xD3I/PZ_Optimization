@@ -129,8 +129,18 @@ public final class AotCache {
 
    private static boolean wanted() {
       // a signed game jar: the cache form's pzopt.jar first on the class path would stop the game before main, as loose classes do
-      return Config.AOT_CACHE && Overrides.enabled() && zombie.GitVersion.class.getSigners() == null
+      return Config.AOT_CACHE && Overrides.enabled() && zombie.GitVersion.class.getSigners() == null && !agentInstall(Updater.gameDir())
             && (HarnessFlags.get("mode") == null || Config.DEV_AOT_CACHE_HARNESS);
+   }
+
+   /**
+    * This release loads its classes through the agent (built for a signed jar). Never with the cache, also when the player's jar is
+    * unsigned: Better Car Physics' page tells players to delete the signature from projectzomboid.jar. A JVM that starts from a cache
+    * holds the jar's stock classes before any agent runs, so the agent finds them loaded and steps aside: a stock game, in which
+    * nothing of ours runs that could undo the launcher (Discord report, 2026-12-28).
+    */
+   static boolean agentInstall(Path game) {
+      return Files.isRegularFile(game.resolve("pzopt/agent/pzopt-agent.jar"));
    }
 
    static void step() throws Exception {
