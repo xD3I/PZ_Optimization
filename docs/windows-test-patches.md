@@ -53,7 +53,8 @@ Test-Path "$PZ\pzopt\pzopt.patch"                                               
 
 ## 3. First start
 
-Start from Steam and wait for the main menu. PZ OPTIMIZATION must be in the menu. Quit, then:
+Start from Steam and wait for the main menu. PZ OPTIMIZATION must be in the menu. If the menu offers an update, leave it alone: it is a normal release
+and would replace the test build. Quit, then:
 
 ```powershell
 Get-Content "$env:USERPROFILE\Zomboid\pzopt\agent.log" -Tail 5
@@ -98,7 +99,10 @@ Test-Path $W                                                                    
 Expand-Archive -Path $Zip -DestinationPath $W
 ```
 
-Start the game: the main menu must offer the update. Press it, let it finish, and restart when it asks. Then quit and check:
+**Disconnect the network** (unplug it, or airplane mode) before the start: with it, a release published after this zip was built would be offered instead of the test build.
+If Steam does not start the game offline, connect again, start, and look at the `update available` lines of `console.txt` for which build was offered.
+
+Start the game: the main menu must offer the update. Press it, let it finish, and restart when it asks. Then quit, connect again and check:
 
 ```powershell
 Test-Path "$PZ\pzopt\pzopt.patch"                                                   # True: the update brought the patch build
@@ -109,7 +113,7 @@ Copy-Item $c "$T\console-update.txt"
 Remove-Item -Recurse $W                                                             # always: a plain install.ps1 would use this copy
 ```
 
-If a newer release than e6abea48 is out by then, use its tag in the first command, and expect the menu to offer the newer of the two.
+The first command names e6abea48 on purpose, also when a newer release is out: its agent file differs from the test build's, which is what the fix is about.
 
 ## 6. Extra: Host
 
