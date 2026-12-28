@@ -400,8 +400,11 @@ if [[ -n "$resume_from" ]]; then
   TEMPLATE="$(cd "$resume_from/save" && pwd)"
 fi
 echo "bench save: $BENCH_SAVE (template ${resume_from:+the exit save of }$(basename "${resume_from:-$TEMPLATE}"))"
-rm -rf "$ZOMBOID/Saves/$BENCH_SAVE"
-cp -r "$TEMPLATE" "$ZOMBOID/Saves/$BENCH_SAVE"
+if [[ -n "$resume_from" ]]; then   # a kept exit save is used once
+  rm -rf "$ZOMBOID/Saves/$BENCH_SAVE"; cp -r "$TEMPLATE" "$ZOMBOID/Saves/$BENCH_SAVE"
+else   # the save of the last run with the files it changed put back (2026-12-28)
+  python3 "$REPO/harness/bench-save.py" "$TEMPLATE" "$ZOMBOID/Saves/$BENCH_SAVE"
+fi
 if [[ -n "$resume_shot" ]]; then
   [[ -f "$resume_shot/pzopt-resume.jpg" && -f "$resume_shot/pzopt-resume.properties" ]] || { echo "--resume-shot: no pzopt-resume.jpg/.properties in $resume_shot" >&2; exit 2; }
   cp "$resume_shot"/pzopt-resume.jpg "$resume_shot"/pzopt-resume.properties "$ZOMBOID/Saves/$BENCH_SAVE/"
@@ -490,9 +493,12 @@ restore() {
   local m; for m in "${copied_mods[@]}"; do [[ -f "$ZOMBOID/mods/$m/.pzopt-run-copy" ]] && rm -rf -- "$ZOMBOID/mods/$m"; done
 }
 # a backup left by a run that never got to restore (machine dropped mid-run): the backup is the player's file and this
-# run would overwrite it with the modified one; refuse until someone has looked
+# run would overwrite it with the modified one, so it goes back first, as recover_props does (until 2026-12-28 the run refused, and every
+# later job of that machine failed until somebody moved the file). What was in place stays beside it for a player who changed something since.
 if [[ -f "$ZOMBOID/options.ini.pzopt-orig" ]]; then
-  echo "stale $ZOMBOID/options.ini.pzopt-orig from an unrestored run: restore it by hand first" >&2; exit 1
+  [[ -f "$ZOMBOID/options.ini" ]] && mv -f "$ZOMBOID/options.ini" "$ZOMBOID/options.ini.pzopt-unrestored"
+  mv -f "$ZOMBOID/options.ini.pzopt-orig" "$ZOMBOID/options.ini"
+  echo "previous run died before cleanup: restored the player's options.ini (the other one: options.ini.pzopt-unrestored)"
 fi
 trap 'restore' EXIT
 printf '%s\r\n%s\r\n' "$(basename "$BENCH_SAVE")" "$(dirname "$BENCH_SAVE")" > "$ZOMBOID/latestSave.ini"
@@ -947,11 +953,15 @@ PYC
     echo "start-up watchdog: no console.txt after 120 s, killing pid $game_pid" >&2; kill "$game_pid" 2>/dev/null; sleep 5; kill -9 "$game_pid" 2>/dev/null ) &
   watchdog_pid=$!
   # the Proton process tree is replaced a few times during startup; only treat
-  # the game as gone after several consecutive checks find nothing
-  gone=0
-  while (( gone < 5 )); do
-    if pgrep -f "$GAME_PATTERN" >/dev/null; then gone=0; else gone=$((gone+1)); fi
-    sleep 2
+  # the game as gone after several consecutive checks find nothing. A direct native launch is one process: two checks
+  # half a second apart are enough (2026-12-28: the five checks cost every run ~9 s after the game had quit).
+  gone=0; gone_checks=5; gone_step=2
+  if [[ "$launcher" == direct && "$LAYOUT" == native ]]; then gone_checks=2; gone_step=0.5; fi
+  while (( gone < gone_checks )); do
+    if kill -0 "$game_pid" 2>/dev/null; then gone=0; sleep 1; continue; fi
+    new_pid=$(pgrep -f "$GAME_PATTERN" | head -1 || true)
+    if [[ -n "$new_pid" ]]; then game_pid="$new_pid"; gone=0; else gone=$((gone+1)); fi
+    sleep "$gone_step"
   done
   end=$(date +%s)
   kill "$watchdog_pid" 2>/dev/null || true; wait "$watchdog_pid" 2>/dev/null || true
@@ -963,7 +973,7 @@ PYC
   [[ -n "$vrrprobe_pid" ]] && { kill "$vrrprobe_pid" 2>/dev/null || true; wait "$vrrprobe_pid" 2>/dev/null || true; }
   [[ -n "$schedmon_pid" ]] && { kill "$schedmon_pid" 2>/dev/null || true; wait "$schedmon_pid" 2>/dev/null || true; }
   if [[ -n "$rec_pid" ]]; then kill -INT "$rec_pid" 2>/dev/null; wait "$rec_pid" 2>/dev/null || true; echo "recording: $out/recording.mp4 ($(du -h "$out/recording.mp4" 2>/dev/null | cut -f1))"; fi
-  sleep 2
+  sleep "$gone_step"
   crashed=0
   for h in "$PZ_DIR"/hs_err_pid*.log "$ZOMBOID"/hs_err_pid*.log; do
     [[ -f "$h" && "$(stat -c %Y "$h")" -ge "$launch_epoch" ]] || continue

@@ -118,11 +118,12 @@ case "${1:-}" in
 esac
 
 # --- run ---------------------------------------------------------------------------------------
-label=""; mode="drive"; quit_after=""; timeout=900; extra_flags=(); props=(); game_options=(); vmargs=(); envs=(); game_args=(); dashboard=0
+label=""; mode="drive"; mode_set=0; preset=""; quit_after=""; timeout=900; extra_flags=(); props=(); game_options=(); vmargs=(); envs=(); game_args=(); dashboard=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --label) label="$2"; shift 2 ;;
-    --mode) mode="$2"; shift 2 ;;
+    --mode) mode="$2"; mode_set=1; shift 2 ;;
+    --preset) preset="$2"; shift 2 ;;          # the scene presets of run.sh, the same flags
     --quit-after) quit_after="$2"; shift 2 ;;
     --timeout) timeout="$2"; shift 2 ;;        # hard limit: the JVM is killed after this many seconds
     --flag) extra_flags+=("$2"); shift 2 ;;    # extra key=value for pzopt-harness.txt
@@ -133,13 +134,35 @@ while [[ $# -gt 0 ]]; do
     --game-arg) game_args+=("$2"); shift 2 ;;  # argument to the game's main (e.g. -cachedir=<dir>: console.txt is read from there)
     --dashboard) dashboard=1; shift ;;         # keep the PZDashboard mod (default: dropped from the bench save)
     --template) TEMPLATE="$ZOMBOID/Saves/$2"; shift 2 ;;  # rebuild the bench save from this save under Saves/ (e.g. Sandbox/pzopt-template-pond, a copy of a desktop save) instead of the bench template
-    *) die "unknown option: $1" ;;
+    # run.sh options that say what a Mac run is anyway: taken, so that the same arguments work on every machine
+    --route-seconds) shift 2 ;;                # the game's own marks end the route here
+    --launcher) [[ "$2" != steam ]] || die "--launcher steam: a Mac run always starts the game directly"; shift 2 ;;
+    --no-dashboard) shift ;;
+    --no-mangohud) shift ;;
+    *) die "unknown option: $1 (this script knows only some of run.sh's options)" ;;
   esac
 done
 [[ -n "$label" ]] || die "--label is required"
+if [[ -n "$preset" ]]; then   # as in run.sh: later duplicates win
+  case "$preset" in
+    night-torch) pf=(time_of_day=1 torch=on) ;;
+    night-dark)  pf=(time_of_day=1 torch=off) ;;
+    storm)       pf=(weather=storm) ;;
+    fog)         pf=(fog=heavy) ;;
+    storm-fog)   pf=(weather=storm fog=heavy) ;;
+    louisville)  pf=(start=12450,1280 population=max settle=20 route=S:150 speed=6) ;;
+    helicopter)  pf=(helicopter=true) ;;
+    *) die "unknown preset: $preset (night-torch|night-dark|storm|fog|storm-fog|louisville|helicopter)" ;;
+  esac
+  extra_flags=(route=S:450 turn=90 zoom=max "${pf[@]}" ${extra_flags[@]+"${extra_flags[@]}"})
+  [[ $mode_set -eq 1 ]] || mode=bench
+fi
 [[ -f "$ZOMBOID/options.ini" ]] || die "$ZOMBOID/options.ini not found (start the game once so ~/Zomboid exists)"
-# a backup left by a run that never got to restore is the player's file: refuse rather than overwrite it
-[[ -f "$ZOMBOID/options.ini.pzopt-orig" ]] && die "stale $ZOMBOID/options.ini.pzopt-orig from an unrestored run: restore it by hand first"
+# a backup left by a run that never got to restore is the player's file: it goes back before this run takes its own
+if [[ -f "$ZOMBOID/options.ini.pzopt-orig" ]]; then
+  mv -f "$ZOMBOID/options.ini" "$ZOMBOID/options.ini.pzopt-unrestored"; mv -f "$ZOMBOID/options.ini.pzopt-orig" "$ZOMBOID/options.ini"
+  echo "previous run died before cleanup: restored the player's options.ini (the other one: options.ini.pzopt-unrestored)"
+fi
 [[ -d "$TEMPLATE" ]] || die "bench save template missing: $TEMPLATE (unpack harness/bench-save/pzopt-bench-template.tar.zst into $ZOMBOID/Saves/Sandbox/)"
 JAVA=$(java_bin)
 
@@ -180,7 +203,9 @@ mods_edit "$ZOMBOID/mods/default.txt" enable "$MOD_ID"
 (( dashboard )) || mods_edit "$ZOMBOID/mods/default.txt" disable "$DASH_ID"
 
 # 2. bench save, byte-identical every run
-rm -rf "$ZOMBOID/Saves/$BENCH_SAVE"; cp -R "$TEMPLATE" "$ZOMBOID/Saves/$BENCH_SAVE"
+if [[ -f "$HERE/bench-save.py" ]]; then   # the last run's save with the files it changed put back (2026-12-28; deleting and copying 71,744 files took 22 s)
+  python3 "$HERE/bench-save.py" "$TEMPLATE" "$ZOMBOID/Saves/$BENCH_SAVE"
+else rm -rf "$ZOMBOID/Saves/$BENCH_SAVE"; cp -cR "$TEMPLATE" "$ZOMBOID/Saves/$BENCH_SAVE"; fi
 mods_edit "$ZOMBOID/Saves/$BENCH_SAVE/mods.txt" enable "$MOD_ID"
 (( dashboard )) || mods_edit "$ZOMBOID/Saves/$BENCH_SAVE/mods.txt" disable "$DASH_ID"
 
