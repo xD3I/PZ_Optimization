@@ -59,6 +59,8 @@ saturated" is itself a finding. Chunk-latency wins are done; do not spend more o
   works in zsh and bash); or under `bash -c '...'` when you need bash itself (`mapfile`, `${PIPESTATUS[@]}`). Quote a
   value with `;`, spaces or globs as one word: `--flag "rifle_parts=Base.RedDot;Base.AmmoStraps"`. A failed job's
   `output.log` ends in `unknown arg:`; check the first job of a scripted batch has `launched` before trusting the rest.
+  **A glob that matches nothing aborts the whole line** (`no matches found`, 650 failed commands in the week to 2026-12-28): quote
+  `'--include=*.java'`, put `setopt nonomatch;` in front of a line whose glob may match nothing (`(N)` is switched off in this shell; the desktop's `~/.zshenv` sets it since 2026-12-28), and take a job's folder from `harness/queue.sh rundir <id|label>`.
 - **Run etiquette.** The maintainer is usually at the machine. Say a run is about to start before
   launching, one run at a time, never long batches. Never edit `harness/run.sh` while a run is in
   progress (bash reads it incrementally; a mid-edit launch died and its EXIT trap corrupted

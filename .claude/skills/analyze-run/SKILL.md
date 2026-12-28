@@ -10,7 +10,8 @@ utilization (cpu_pct, gpu_pct from sysmon) over the route window. Idle hardware 
 is a finding.
 
 ```bash
-python3 harness/analyze.py harness/runs/<run>/                       # one run
+run=$(harness/queue.sh rundir <id|label>)                             # the folder; a glob without a match aborts the whole line in zsh
+python3 harness/analyze.py "$run"                                     # one run
 python3 harness/compare.py harness/runs/<run>/                       # vs the newest *stock-1/*stock-2 pair (baselines archived 2026-09-24)
 harness/grafana/stack.sh status                                      # Grafana http://127.0.0.1:3000: dashboards PZ runs / run / compare / live
 python3 harness/waits.py harness/runs/<run>/                          # needs --jfr + wait thresholds

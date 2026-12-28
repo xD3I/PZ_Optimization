@@ -7,19 +7,20 @@ description: Launch a hands-off Project Zomboid measurement run (bench, drive, p
 
 ## 0. Use the queue (preferred, 2026-09-21; the `run-queue` skill has the full workflow)
 
-Your change has to be built first: `harness/queue.sh submit build --label <name> --wait ...` (on a laptop; `run-queue` skill, section 3), then
-`submit run --install opt`. Every submit also needs `--intent`, `--progress` (`--name` once per session), a run `--resource`; left out below.
+Your change has to be built first (`submit build ... --wait`, `run-queue` skill, section 3), then `--install opt` ships it. The queue's own options stand before
+`--`, the run.sh arguments of this skill after it. Complete forms (every submit needs `--intent` and `--progress`, the first one of a session `--name`, a run `--resource`):
 ```bash
-harness/queue.sh submit run --wait -- --label <name> --mode bench --flag zoom=max --prop instrument=true --no-dashboard
-harness/queue.sh submit run -- --label <name> --preset storm --prop instrument=true --no-dashboard   # then: harness/queue.sh wait <name>
-harness/queue.sh submit run --goal "puddleVbo halves storm frame time" --against storm-stock-1 --parity-against storm-stock-1 \
+harness/queue.sh submit run --name "<session name>" --intent "<why>" --progress "1/4 runs" --resource gpu --install opt --wait \
+    -- --label <name> --preset storm --prop instrument=true --prop uncappedFps=true --prop vrr=off --option vsync=false --no-mangohud --no-dashboard
+harness/queue.sh submit run --intent "<why>" --progress "2/4 runs" --resource gpu --install stock \
+    -- --label <name>-stock --preset storm --option frameRate=244 --option uncappedFPS=false --no-mangohud --no-dashboard     # desktop only
+harness/queue.sh submit run --goal "puddleVbo halves storm frame time" --against <run> --parity-against <recorded run> --intent "..." --progress "..." --resource gpu \
     -- --label <name> --preset storm --record --prop instrument=true --no-dashboard          # what moved + picture measurements in the result
-harness/queue.sh submit run --install stock -- --label <name>-stock ...   # uninstall first, reinstalled when the queue drains
-harness/queue.sh submit mp -- <label> [stock]                             # the multiplayer drive against the stock server
-harness/queue.sh submit run --machine flip -- --label <name> --mode bench ...   # a laptop: first submit binds this session to it
-harness/queue.sh list; harness/queue.sh machines                          # who is ahead, what is blocking, which laptop is connected
-harness/queue.sh watch --exit-on any                                      # background Bash: woken when a job finishes or a machine drops
+run=$(harness/queue.sh rundir <name>); python3 harness/analyze.py "$run"                      # the finished run
 ```
+Options in an array, never in a string (zsh): `A=(--preset storm --no-dashboard); ... -- --label x "${A[@]}"`. The Mac's runner knows fewer options
+(`run-queue` skill, "The Mac takes fewer arguments"). Several runs of one kind: submit the first, see it launch, then the others.
+
 A session always runs on the machine it first submitted to (`--rebind` to move); laptop jobs are rsync'd
 out, run there through the machine's conf entry (`harness/queue/machines.conf`) and collected back as
 `harness/runs/<machine>-<label>-*`. A disconnected laptop's jobs wait and the session is told the moment
@@ -96,9 +97,10 @@ at 8002,11204; an overlap is rejected at route start). Validate with `harness/dr
 ## 4. Validate before trusting
 
 ```bash
-python3 harness/analyze.py harness/runs/<label>-*/
-grep -E 'route complete|Desktop resolution|OpenGL version' harness/runs/<label>-*/console.txt
-grep zoom= harness/runs/<label>-*/pzopt-bench.out
+run=$(harness/queue.sh rundir <label>)     # an unmatched <label>-* glob aborts the whole zsh line
+python3 harness/analyze.py "$run"
+grep -E 'route complete|Desktop resolution|OpenGL version' "$run/console.txt"
+grep zoom= "$run/pzopt-bench.out"
 ```
 Valid = mangohud, sysmon and thread lines present, `route complete`, zoom 2.5 on bench,
 resolution/renderer match the baseline. On drive runs look at `recording.mp4` frames (ffmpeg

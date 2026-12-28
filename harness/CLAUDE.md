@@ -414,6 +414,14 @@ session is bound to, and writes a result file per job, so sessions never pgrep, 
 ssh wrappers. State is machine-global under `~/.local/state/pzopt-queue/` (`PZQ_DIR`); a job runs from the
 checkout whose `queue.sh` submitted it (its `run.sh`, `build/classes`, `harness/runs/`).
 
+Since 2026-12-28 `submit` refuses what the machine would refuse later: an option the run script there does not know (`check_run_args` reads the options out of
+`run.sh` / `run-mac.sh`: keep each on one line of the `case`, ending in `shift ;;` or `shift 2 ;;`), several options in one word (zsh), `--install opt` without a
+build. The native client only notices and hands over to the script; after an edit: `native.sh --sum` into `pzq.cpp`, then `tests/native/parity.py queue`.
+
+**The bench save** (`bench-save.py`, used by both run scripts): the copy stays in place between runs and only the files a run touched (~850 of 71,747) are put back
+from the template, found by size, times and inode against a manifest in `~/Zomboid/pzopt-bench-saves/`. Not hard links: the game writes into the files, so the template would
+change too. Before a run: Mac 16.8 -> 2.0 s, Dell 7.0 -> 1.9, flip 5.0 -> 1.0, desktop 2 -> 0.5. `--full` copies everything, `--verify` compares every byte.
+
 ```
 # every submit (the queue is ordered by it): --name "<ListAgents name>" (once per session) --intent "..." --progress "..."
 # every run also: --resource <r1,r2> [--bench <name>|auto]   ·   harness/queue.sh suggest --intent "..." [--resource ...] | resources
