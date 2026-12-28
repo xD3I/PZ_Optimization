@@ -384,7 +384,7 @@ public final class SnowBodies {
             if (Math.min(c[o + 2] - c[o + 3], c[o + 6] - c[o + 7]) >= give) {
                continue; // it does not reach the snow
             }
-            if (GroundState.capsule(c[o], c[o + 1], c[o + 2], c[o + 3], c[o + 4], c[o + 5], c[o + 6], c[o + 7], give, 0.055F)) {
+            if (GroundState.capsule(c[o], c[o + 1], c[o + 2], c[o + 3], c[o + 4], c[o + 5], c[o + 6], c[o + 7], give, 0.045F)) {
                sent++;
             }
          }

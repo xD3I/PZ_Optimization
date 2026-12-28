@@ -113,11 +113,11 @@ void gtLimb(GtPrim q, vec2 p, out float depth, out float berm) {
    float side = give - max(z, 0.0); // the snow beside its widest line
    depth = x < r ? give - max(z - sqrt(max(r * r - x * x, 0.0)), 0.0) : 0.0;
    if (x >= r && side > 0.0) {
-      depth = side * (1.0 - smoothstep(0.0, 0.055, x - r));
+      depth = side * (1.0 - smoothstep(0.0, 0.1, x - r));
    }
    depth = max(depth, 0.0) * (0.93 + 0.14 * gtNoise(p * 9.0));
-   float b = (x - r - 0.02) / 0.13;
-   berm = b > 0.0 && b < 1.0 ? q.b.w * sin(3.14159 * sqrt(b)) * smoothstep(0.0, 0.05, give - max(z - r, 0.0)) * (0.6 + 0.8 * gtNoise(p * 8.0)) : 0.0;
+   float b = (x - r - 0.05) / 0.15;
+   berm = b > 0.0 && b < 1.0 ? q.b.w * sin(3.14159 * sqrt(b)) * smoothstep(0.0, 0.05, give - max(z - r, 0.0)) * smoothstep(0.3, 0.8, gtNoise(p * 3.1 + 7.0)) * (0.6 + 0.8 * gtNoise(p * 8.0)) : 0.0; // (in heaps, not a ring)
 }
 
 // Apply this frame's primitives to one texel. s: the state; returns the new state. Cuts first (min over every primitive),

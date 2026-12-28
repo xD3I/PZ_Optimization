@@ -1013,7 +1013,7 @@ public final class GroundState {
     * (x1, y1, z1) radius r1 (z in squares over the floor), carved out of snow that gives way {@code give} squares; {@code berm} the rim's height before the rules' share.
     */
    static boolean capsule(double x0, double y0, float z0, float r0, double x1, double y1, float z1, float r1, float give, float berm) {
-      double m = Math.max(r0, r1) * 1.1 + 0.16;
+      double m = Math.max(r0, r1) * 1.1 + 0.22;
       return prim(x0, y0, x1, y1, r0, z0, give, berm, r1, z1, 0F, 3F, true, Math.min(x0, x1) - m, Math.min(y0, y1) - m, Math.max(x0, x1) + m, Math.max(y0, y1) + m);
    }
 

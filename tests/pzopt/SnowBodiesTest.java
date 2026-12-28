@@ -78,10 +78,10 @@ public class SnowBodiesTest {
          Check.check(open > -0.015F && between > -0.015F && Math.abs(far) < 0.004F, "the snow between the limbs stands" + t + all);
          Check.check(Math.abs(h(a, X - 0.04F, Y) - h(a, X + 0.04F, Y)) < 0.04F, "whole over the chunk border" + t);
          float rim = 0F;
-         for (float d = 0.15F; d < 0.6F; d += 0.03F) {
-            rim = Math.max(rim, h(a, X + 0.72F + d * 0.5F, Y));
+         for (int i = 0; i < a.length; i += 4) {
+            rim = Math.max(rim, ((a[i] & 255) - 192) / 510F);
          }
-         Check.check(rim > 0.003F && rim < 0.08F, "a low rim outside the head: " + rim + t);
+         Check.check(rim > 0.003F && rim < 0.06F, "a low rim here and there: " + rim + t);
          float worst = 0F;
          for (int i = 0; i < a.length; i += 4) {
             worst = Math.max(worst, Math.abs((a[i] & 255) - (b[i] & 255)));
