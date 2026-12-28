@@ -59,7 +59,7 @@ public final class HdrMac {
    private static Linker linker;
    private static MemorySegment msgSendAddr;
    private static MethodHandle getClass, selRegister, poolPush, poolPop, ioSurfaceCreate, cglTexImageIOSurface, cglGetCurrentContext,
-         mtlCreateDevice, cgColorSpaceCreateWithName;
+         mtlCreateDevice, cgColorSpaceCreateWithName, caMediaTime;
    private static final Map<String, MemorySegment> SELS = new HashMap<>();
    private static final Map<FunctionDescriptor, MethodHandle> SENDS = new HashMap<>();
    private static MemorySegment nsWindow, view, device, queue, layer, scaler, screen;
@@ -71,6 +71,12 @@ public final class HdrMac {
    private static int backTex, backFbo, backW, backH, encodeProgram;
    private static int uSrc, uSize, uP0, uP1;
    private static long headroomCheckedMs;
+   private static boolean displaySync = true; // CAMetalLayer's own default
+   private static final RefreshPace pace = new RefreshPace();
+   private static final int KEEP = 8; // pictures followed to the glass: more than the layer has drawables
+   private static final MemorySegment[] shownDrawables = new MemorySegment[KEEP];
+   private static final long[] shownFrames = new long[KEEP], pacingFrames = new long[KEEP];
+   private static final double[] gpuDone = new double[KEEP * 2];
 
    /** Hdr: the EDR path applies (macOS, HDR asked for). */
    static boolean wanted() {
@@ -113,6 +119,7 @@ public final class HdrMac {
    }
 
    private static void presentFrame(Arena a) throws Throwable {
+      long t0 = Config.DEV_HDR_MAC_TIMING ? System.nanoTime() : 0L;
       int k = (int)(frame % SURFACES);
       frame++;
       MemorySegment old = commandBuffers[k];
@@ -120,13 +127,36 @@ public final class HdrMac {
          if (sendJ(old, "status") < 4L) {
             sendV(old, "waitUntilCompleted"); // Metal's copy of this surface three frames ago must be done
          }
+         gpuDone[(int)((frame - 1 - SURFACES) % gpuDone.length)] = sendD(old, "GPUEndTime");
          sendV(old, "release");
          commandBuffers[k] = null;
       }
+      long t1 = Config.DEV_HDR_MAC_TIMING ? System.nanoTime() : 0L;
       encode(k);
       Hdr.alphaGainFrame(backFbo, fbos[k], width, height, Math.min(headroom, Hdr.GAIN_MAX)); // tune file, frame dumps
       GL11.glFlush(); // the GL -> Metal hand-off on one device
+      // vsync on: the layer's own wait holds three drawables until their pictures were shown, 75 of 120 refreshes a second; so the layer does not
+      // wait and RefreshPace holds the rate. The window server still changes pictures on a refresh only; a path past it (it could tear) is noticed
+      // by its short way to the glass and gets the layer's wait back
+      boolean vsync = org.lwjglx.opengl.Display.isVSyncEnabledPzopt();
+      double now = vsync ? (double)caMediaTime.invokeExact() : 0.0;
+      boolean paced = vsync && pace.pacing(now);
+      boolean sync = vsync && !paced;
+      if (sync != displaySync) { // a layer waits for the display unless told not to
+         displaySync = sync;
+         sendZ(layer, "setDisplaySyncEnabled:", sync);
+         Log.info("hdr mac: the layer " + (sync ? "waits for the display (vsync on, " + pace.state() + ")" : "does not wait for the display (vsync "
+               + (vsync ? String.format(Locale.ROOT, "on: frames paced to %.1f Hz)", 1.0 / pace.period()) : "off)")));
+      }
+      long th = Config.DEV_HDR_MAC_TIMING ? System.nanoTime() : 0L;
+      if (paced) {
+         hold(); // before the copy, not after it: the time a picture is handed over is then even, however long its frame took
+      }
+      long t2 = Config.DEV_HDR_MAC_TIMING ? System.nanoTime() : 0L;
       MemorySegment drawable = sendP(layer, "nextDrawable");
+      if (Config.DEV_HDR_MAC_TIMING) {
+         timing(t0, t1, th, t2, System.nanoTime());
+      }
       if (drawable.address() == 0L) {
          return;
       }
@@ -151,6 +181,131 @@ public final class HdrMac {
       sendV(cb, "commit");
       sendP(cb, "retain");
       commandBuffers[k] = cb;
+      if (vsync) {
+         followToGlass(drawable, now);
+      } else {
+         forgetGlass();
+      }
+   }
+
+   /** vsync on: tells RefreshPace when the picture of eight frames ago reached the glass, and keeps this frame's drawable to ask later. */
+   private static void followToGlass(MemorySegment drawable, double now) throws Throwable {
+      long f = frame - 1;
+      int s = (int)(f % KEEP);
+      MemorySegment was = shownDrawables[s];
+      if (was != null) {
+         if (!displaySync && f - shownFrames[s] == KEEP) {
+            double at = sendD(was, "presentedTime"), done = gpuDone[(int)(shownFrames[s] % gpuDone.length)];
+            if (at > 0.0 && done > 0.0) {
+               pace.shown(at, done);
+               if (Config.DEV_HDR_MAC_TIMING) {
+                  glass(at, done);
+                  Pacing.onGlass(pacingFrames[s], (long)((at - now) * 1e9) + System.nanoTime());
+               }
+            } else {
+               pace.missed(now);
+               unseen++;
+            }
+         }
+         sendV(was, "release");
+      }
+      sendP(drawable, "retain");
+      shownDrawables[s] = drawable;
+      shownFrames[s] = f;
+      pacingFrames[s] = Config.DEV_HDR_MAC_TIMING ? Pacing.currentFrame() : 0L;
+   }
+
+   private static void forgetGlass() throws Throwable {
+      for (int i = 0; i < KEEP; i++) {
+         if (shownDrawables[i] != null) {
+            sendV(shownDrawables[i], "release");
+            shownDrawables[i] = null;
+         }
+      }
+   }
+
+   /** vsync on: waits for this frame's slot; the GPU draws the frame meanwhile. */
+   private static void hold() throws Throwable {
+      long left = (long)(pace.pause((double)caMediaTime.invokeExact()) * 1e9);
+      long until = System.nanoTime() + left;
+      while ((left = until - System.nanoTime()) > 0L) {
+         if (left > 200_000L) {
+            java.util.concurrent.locks.LockSupport.parkNanos(left - 100_000L);
+         } else {
+            Thread.onSpinWait();
+         }
+      }
+   }
+
+   private static double lastGlass;
+   private static int unseen, oneRefresh, moreRefreshes, offGrid;
+   private static double wayToGlass;
+
+   private static void glass(double at, double done) {
+      double steps = (at - lastGlass) / pace.period();
+      lastGlass = at;
+      wayToGlass += at - done;
+      if (steps < 0.0 || steps > 60.0) {
+         return;
+      }
+      if (Math.abs(steps - Math.rint(steps)) > 0.1) {
+         offGrid++;
+      } else if (steps < 1.5) {
+         oneRefresh++;
+      } else {
+         moreRefreshes++;
+      }
+   }
+
+   /**
+    * Render thread, before the game reads GL_FRONT (Core.TakeFullScreenshot): nothing is swapped under the Metal layer, so the front buffer
+    * would be black; it gets the last frame's SDR picture. (Until 2026-12-28 every frame was copied there, and each copy waited for the GPU.)
+    */
+   public static void toFront() {
+      if (!MAC || !ready || failed || backFbo == 0 || !Hdr.active) {
+         return;
+      }
+      int prevRead = GL11.glGetInteger(EXTFramebufferBlit.GL_READ_FRAMEBUFFER_BINDING_EXT);
+      int prevDraw = GL11.glGetInteger(EXTFramebufferBlit.GL_DRAW_FRAMEBUFFER_BINDING_EXT);
+      boolean scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
+      GL11.glDisable(GL11.GL_SCISSOR_TEST);
+      EXTFramebufferObject.glBindFramebufferEXT(EXTFramebufferBlit.GL_READ_FRAMEBUFFER_EXT, backFbo);
+      EXTFramebufferObject.glBindFramebufferEXT(EXTFramebufferBlit.GL_DRAW_FRAMEBUFFER_EXT, 0);
+      int prevDrawBuffer = GL11.glGetInteger(GL11.GL_DRAW_BUFFER);
+      GL11.glDrawBuffer(GL11.GL_FRONT);
+      EXTFramebufferBlit.glBlitFramebufferEXT(0, 0, backW, backH, 0, 0, backW, backH, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+      GL11.glDrawBuffer(prevDrawBuffer);
+      EXTFramebufferObject.glBindFramebufferEXT(EXTFramebufferBlit.GL_READ_FRAMEBUFFER_EXT, prevRead);
+      EXTFramebufferObject.glBindFramebufferEXT(EXTFramebufferBlit.GL_DRAW_FRAMEBUFFER_EXT, prevDraw);
+      if (scissor) {
+         GL11.glEnable(GL11.GL_SCISSOR_TEST);
+      }
+   }
+
+   private static final long[] spent = new long[7];
+   private static long lastEnd;
+
+   private static void timing(long t0, long t1, long th, long t2, long t3) {
+      spent[0] += t1 - t0;
+      spent[1] += th - t1;
+      spent[6] += t2 - th;
+      spent[2] += t3 - t2;
+      spent[3] += lastEnd == 0L ? 0L : t3 - lastEnd;
+      spent[4]++;
+      spent[5] += t3 - t2 > 1_000_000L ? 1 : 0;
+      lastEnd = t3;
+      if (spent[4] == 600) {
+         Log.info(String.format(Locale.ROOT, "hdr mac: a frame %.2f ms: wait for the surface %.2f, encode %.2f, held for the slot %.2f, wait for a drawable %.2f (over 1 ms in %d of 600)",
+               spent[3] / 600e6, spent[0] / 600e6, spent[1] / 600e6, spent[6] / 600e6, spent[2] / 600e6, spent[5]));
+         int seen = oneRefresh + moreRefreshes + offGrid;
+         if (seen > 0) {
+            Log.info(String.format(Locale.ROOT, "hdr mac: on the glass after 1 refresh %d, after more %d, between refreshes %d, never %d; %.1f ms from the GPU to the glass, deadline %.1f (from %s)",
+                  oneRefresh, moreRefreshes, offGrid, unseen, wayToGlass * 1e3 / seen, pace.deadline() * 1e3, pace.ways()));
+         }
+         oneRefresh = moreRefreshes = offGrid = unseen = 0;
+         wayToGlass = 0.0;
+         java.util.Arrays.fill(spent, 0L);
+      }
    }
 
    /** GL: back buffer -> copy -> IOSurface k, upright for Metal, gamma 2.2 decoded, times the alpha-carried gain. */
@@ -195,15 +350,8 @@ public final class HdrMac {
       }
       EXTFramebufferObject.glBindFramebufferEXT(EXTFramebufferBlit.GL_READ_FRAMEBUFFER_EXT, 0);
       EXTFramebufferObject.glBindFramebufferEXT(EXTFramebufferBlit.GL_DRAW_FRAMEBUFFER_EXT, backFbo);
+      GL11.glReadBuffer(GL11.GL_BACK); // Core.TakeFullScreenshot leaves it at GL_FRONT: the picture stood still from the first screenshot on
       EXTFramebufferBlit.glBlitFramebufferEXT(0, 0, width, height, 0, 0, width, height, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
-      // the SDR frame into GL's front buffer too: nothing is swapped any more, and the game's screenshots (Core.
-      // TakeFullScreenshot) read GL_FRONT, which would stay black under the Metal layer
-      EXTFramebufferObject.glBindFramebufferEXT(EXTFramebufferBlit.GL_READ_FRAMEBUFFER_EXT, backFbo);
-      EXTFramebufferObject.glBindFramebufferEXT(EXTFramebufferBlit.GL_DRAW_FRAMEBUFFER_EXT, 0);
-      int prevDrawBuffer = GL11.glGetInteger(GL11.GL_DRAW_BUFFER);
-      GL11.glDrawBuffer(GL11.GL_FRONT);
-      EXTFramebufferBlit.glBlitFramebufferEXT(0, 0, width, height, 0, 0, width, height, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
-      GL11.glDrawBuffer(prevDrawBuffer);
       EXTFramebufferObject.glBindFramebufferEXT(EXTFramebufferBlit.GL_DRAW_FRAMEBUFFER_EXT, fbos[k]);
       GL11.glViewport(0, 0, width, height);
       GL20.glUseProgram(encodeProgram);
@@ -304,6 +452,9 @@ public final class HdrMac {
    }
 
    private static void init(long glfwWindow) throws Throwable {
+      if (Config.DEV_HDR_WINDOW_FAIL) {
+         throw new IllegalStateException("devHdrWindowFail");
+      }
       loadObjc();
       Arena g = Arena.global();
       SymbolLookup objc = SymbolLookup.libraryLookup("/usr/lib/libobjc.A.dylib", g);
@@ -311,12 +462,13 @@ public final class HdrMac {
       SymbolLookup ios = SymbolLookup.libraryLookup("/System/Library/Frameworks/IOSurface.framework/IOSurface", g);
       SymbolLookup ogl = SymbolLookup.libraryLookup("/System/Library/Frameworks/OpenGL.framework/OpenGL", g);
       SymbolLookup cg = SymbolLookup.libraryLookup("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", g);
-      SymbolLookup.libraryLookup("/System/Library/Frameworks/QuartzCore.framework/QuartzCore", g);
       SymbolLookup.libraryLookup("/System/Library/Frameworks/MetalPerformanceShaders.framework/MetalPerformanceShaders", g);
       ioSurfaceCreate = linker.downcallHandle(ios.find("IOSurfaceCreate").orElseThrow(), FunctionDescriptor.of(P, P));
       cglTexImageIOSurface = linker.downcallHandle(ogl.find("CGLTexImageIOSurface2D").orElseThrow(), FunctionDescriptor.of(I, P, I, I, I, I, I, I, P, I));
       cglGetCurrentContext = linker.downcallHandle(ogl.find("CGLGetCurrentContext").orElseThrow(), FunctionDescriptor.of(P));
       mtlCreateDevice = linker.downcallHandle(metal.find("MTLCreateSystemDefaultDevice").orElseThrow(), FunctionDescriptor.of(P));
+      SymbolLookup qc = SymbolLookup.libraryLookup("/System/Library/Frameworks/QuartzCore.framework/QuartzCore", g);
+      caMediaTime = linker.downcallHandle(qc.find("CACurrentMediaTime").orElseThrow(), FunctionDescriptor.of(D));
       cgColorSpaceCreateWithName = linker.downcallHandle(cg.find("CGColorSpaceCreateWithName").orElseThrow(), FunctionDescriptor.of(P, P));
       MemorySegment extendedLinearSrgb = cg.find("kCGColorSpaceExtendedLinearSRGB").orElseThrow().reinterpret(8).get(P, 0);
 
@@ -352,6 +504,11 @@ public final class HdrMac {
          if (screen.address() == 0L) {
             screen = sendP(cls("NSScreen"), "mainScreen");
          }
+         // 120 Hz on a ProMotion panel, whatever it shows now; before macOS 12 there is no such call (sent anyway it ends the program): the layer waits then
+         double refresh = responds(screen, "minimumRefreshInterval") ? sendD(screen, "minimumRefreshInterval") : 0.0;
+         if (Math.abs(refresh - pace.period()) > 1e-5) {
+            pace.reset(refresh);
+         }
          double was = headroom;
          headroom = sendD(screen, "maximumExtendedDynamicRangeColorComponentValue");
          potentialHeadroom = sendD(screen, "maximumPotentialExtendedDynamicRangeColorComponentValue");
@@ -367,6 +524,8 @@ public final class HdrMac {
    }
 
    private static void resize(int w, int h, Arena a) throws Throwable {
+      forgetGlass();
+      pace.reset(pace.period()); // full screen, borderless and a window may take different ways to the glass
       for (int i = 0; i < SURFACES; i++) {
          if (commandBuffers[i] != null) {
             sendV(commandBuffers[i], "waitUntilCompleted");
@@ -482,6 +641,10 @@ public final class HdrMac {
 
    private static long sendJ(MemorySegment obj, String selector) throws Throwable {
       return (long)handle(FunctionDescriptor.of(J, P, P)).invokeExact(obj, sel(selector));
+   }
+
+   private static boolean responds(MemorySegment obj, String selector) throws Throwable {
+      return (boolean)handle(FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, P, P, P)).invokeExact(obj, sel("respondsToSelector:"), sel(selector));
    }
 
    private static double sendD(MemorySegment obj, String selector) throws Throwable {

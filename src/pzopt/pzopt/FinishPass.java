@@ -133,6 +133,11 @@ public final class FinishPass {
       return !Grade.enabled() && !GodRays.wanted() && !HueKeep.on && plain(player);
    }
 
+   /** Game thread, after the screen pass was queued: did it leave alpha 1? The game's program does (and what we append to it), and ours; a mod's may not. */
+   static boolean opaque() {
+      return zombie.core.SceneShaderStore.weatherShader != null && zombie.debug.DebugOptions.instance.fboRenderChunk.useWeatherShader.getValue() && stockShader();
+   }
+
    private static boolean plain(int player) {
       if (!Config.SCREEN_LEAN || !Overrides.enabled() || leanBroken || CoreGl.legacyMac() || !side() || !Hdr.lean() || RenderScale.active() || zombie.core.SceneShaderStore.weatherShader == null
          || !zombie.debug.DebugOptions.instance.fboRenderChunk.useWeatherShader.getValue() || !stockShader()) {
@@ -181,7 +186,7 @@ public final class FinishPass {
       s.oneTap = Core.getInstance().getScreenFilter() == GL11.GL_NEAREST && s.sizeW == world.getWidthHW() && s.sizeH == world.getHeightHW();
       s.frame = IsoCamera.frameState.frameCount;
       s.graded = graded;
-      s.hdr = Hdr.active;
+      s.hdr = Hdr.expands();
       if (graded && !s.oneTap) {
          return;
       }

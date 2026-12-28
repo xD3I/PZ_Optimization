@@ -801,6 +801,7 @@ public final class Core {
 
    public void TakeScreenshot(int x, int y, int width, int height, int readBuffer) {
       GL11.glPixelStorei(3333, 1);
+      if (readBuffer == 1028) pzopt.HdrMac.toFront(); // pzopt: HDR output on macOS never swaps: the front buffer gets the last frame
       GL11.glReadBuffer(readBuffer);
       NativeImage image = NativeImage.allocate(width, height);
 
@@ -862,6 +863,7 @@ public final class Core {
 
       RenderThread.invokeOnRenderContext(filename, lFilename -> {
          GL11.glPixelStorei(3333, 1);
+         pzopt.HdrMac.toFront(); // pzopt: HDR output on macOS never swaps: the front buffer gets the last frame
          GL11.glReadBuffer(1028);
          int width = Display.getDisplayMode().getWidth();
          int height = Display.getDisplayMode().getHeight();

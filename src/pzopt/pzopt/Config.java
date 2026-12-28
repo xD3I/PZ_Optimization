@@ -2149,11 +2149,11 @@ public final class Config {
    public static final boolean VIS_CONE_MEMORY = bool("visConeMemory", false);
    /** The game's 16 cloud pictures blended once into a small tile and laid over the world in one layer (pzopt.CloudLayer; the same picture within a rounding step). */
    public static final boolean CLOUD_FLATTEN = bool("cloudFlatten", true);
-   /** The plain screen pass without screen.frag's 3D noise; grain of the same strength from a hash; with HDR output on Linux a program of its own with the expansion behind it (pzopt.FinishPass). */
+   /** The plain screen pass without screen.frag's 3D noise; grain of the same strength from a hash; with HDR output on Linux a program of its own with the expansion behind it, on macOS this one (the gain follows in the alpha) (pzopt.FinishPass). */
    public static final boolean SCREEN_LEAN = bool("screenLean", true);
    /** With screenLean and cloudFlatten: the graded screen pass (colorGrading, with the god rays and brightHue) reads the world once and takes the clouds as well (pzopt.FinishPass). */
    public static final boolean SCREEN_LEAN_GRADED = bool("screenLeanGraded", false);
-   /** The ground and buildings kept as a finished picture from frame to frame: the camera's step scrolls it, only the new strip and the chunk textures that changed are drawn again (pzopt.KeepPicture; the camera then moves as with cameraWholePixels). Also under HDR output on Linux; macOS and Windows with HDR asked for draw every frame in full. */
+   /** The ground and buildings kept as a finished picture from frame to frame: the camera's step scrolls it, only the new strip and the chunk textures that changed are drawn again (pzopt.KeepPicture; the camera then moves as with cameraWholePixels). Also under HDR output on Linux and macOS (a Windows test run with HDR asked for draws every frame in full). */
    public static final boolean KEEP_PICTURE = bool("keepPicture", false);
    /** keepPicture with the visual enhancements on: their light and shadows stay in the kept picture, what moves (cloud shadows, haze, sway) is laid over it once a pixel (pzopt.KeepFx). */
    public static final boolean KEEP_EFFECTS = bool("keepEffects", false);
@@ -3167,6 +3167,7 @@ public final class Config {
    public static volatile int HDR_PEAK_NITS; // brightest highlight in cd/m², 0 = the panel's peak
    public static volatile int HDR_ITM_PCT; // highlight expansion strength (0 = the SDR picture in an HDR container)
    public static volatile int HDR_BLOOM_PCT; // bloom from the expanded highlights, % strength (0 = off)
+   public static final boolean DEV_HDR_MAC_TIMING = bool("devHdrMacTiming", false); // dev: where HdrMac.present spends the render thread's time, a console line every 600 frames
    public static final int DEV_HDR_TRACE_MS = integer("devHdrTraceMs", 0); // dev: every N ms a console line with the player's facing, the world's average light, the night key and the light-map stats
    public static volatile int HDR_LIGHT_PCT; // light-map gain: lit squares (lamps, torches, fire) brightened by their light over the ambient, % strength
    public static volatile int HDR_GLINT_PCT; // sun glints and sky reflections on water and puddles, lamp glints at night, % strength (0 = off)

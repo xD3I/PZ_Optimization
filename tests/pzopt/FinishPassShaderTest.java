@@ -28,6 +28,7 @@ public class FinishPassShaderTest {
       }
       String[][] p = {{"screen", FinishPass.SCREEN_VERT, FinishPass.screenFrag(false)}, {"screen1", FinishPass.SCREEN_VERT, FinishPass.screenFrag(true)},
          {"screenhdr", FinishPass.SCREEN_VERT, FinishPass.screenFragHdr(false)}, {"screenhdr1", FinishPass.SCREEN_VERT, FinishPass.screenFragHdr(true)}, {"hdrbright", Hdr.FULLSCREEN_VERT, Hdr.BRIGHT_FRAG},
+         {"hdrgain", Hdr.QUAD120_VERT, Hdr.GAIN_ALPHA_FRAG}, {"hdrgainhue", Hdr.QUAD120_VERT, HueKeep.hdr(Hdr.GAIN_ALPHA_FRAG)},
          {"cloudtile", CloudLayer.TILE_VERT, CloudLayer.TILE_FRAG}, {"cloudblend", CloudLayer.BLEND_VERT, CloudLayer.BLEND_FRAG}};
       for (String[] q : p) {
          run(check, q[0], Files.writeString(Path.of("/tmp/pzfinish_" + q[0] + ".vert"), q[1]).toString(), Files.writeString(Path.of("/tmp/pzfinish_" + q[0] + ".frag"), q[2]).toString());

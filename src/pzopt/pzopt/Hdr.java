@@ -851,21 +851,23 @@ public final class Hdr {
       return (s.substring(0, a) + s.substring(b)).replace("texture2D(", "texture(");
    }
 
-   /** Where HDR is presented through an 8-bit back buffer with the gain in its alpha ({@link #alphaGain}); asked for there, the speed settings below step aside as they did before 2026-12-27, HDR screen or not. */
-   private static final boolean GAIN_PLATFORM = HdrMac.MAC || HdrWin.WINDOWS;
-
-   /** Any thread: may FinishPass draw the screen pass with programs of its own? Not where the gain goes into the back buffer's alpha, nor for a debug view. */
+   /** Any thread: may FinishPass draw the screen pass with programs of its own? Not for a debug view, nor on Windows, where HDR was never run (HdrWin). */
    static boolean lean() {
-      return !REQUESTED || !GAIN_PLATFORM && tune.debugView < 0.5F && !before();
+      return !REQUESTED || !HdrWin.WINDOWS && tune.debugView < 0.5F && !before();
+   }
+
+   /** The screen pass expands the world itself; false where it stays SDR and the gain follows in the back buffer's alpha ({@link #queueGainAlpha}), and without HDR. */
+   static boolean expands() {
+      return active && !alphaGain;
    }
 
    private static boolean before() {
       return tune.before == 1F || tune.before == 2F;
    }
 
-   /** Game thread: may the ground be kept ({@link KeepPicture})? The expansion only reads the finished world; the alpha-gain platforms were not tried. */
+   /** Game thread: may the ground be kept ({@link KeepPicture})? The expansion only reads the finished world. Not on Windows, as {@link #lean}. */
    static boolean keeps() {
-      return !REQUESTED || !GAIN_PLATFORM && tune.before < 2F;
+      return !REQUESTED || !HdrWin.WINDOWS && tune.before < 2F;
    }
 
    private static int worldProgram;
@@ -1159,15 +1161,18 @@ public final class Hdr {
       }
    }
 
-   /** Render thread: can the bright pass find anything? By day, without lightning, every gain it looks at is exactly 1 and the bloom black. */
-   private static boolean blooms() {
+   /** Render thread: is there a gain above 1 anywhere? By day, without lightning and lamps, every one is exactly 1 (and the bloom black). */
+   private static boolean gains() {
       return before() || nightCap() > 0F || flash > 0F || lampLit() || tune.itmDay != 0F || tune.debugView > 0F;
    }
 
    private static final int[] SAVED_VIEWPORT = new int[4];
 
+   private static CloudLayer.Frame worldClouds; // render thread: this frame's clouds, for the gain pass after the composite
+
    private static void worldPasses(CloudLayer.Frame clouds) {
       worldPassRuns++;
+      worldClouds = clouds;
       if (CoreGl.legacyMac()) {
          return; // the stats / bloom passes need GL 3+ (texture storage, VAOs, GLSL 330); not on the macOS legacy 2.1 context
       }
@@ -1196,7 +1201,7 @@ public final class Hdr {
       worldRectUv[1] = rect[1] / th;
       worldRectUv[2] = rect[2] / tw;
       worldRectUv[3] = rect[3] / th;
-      boolean bloom = tune.bloom > 0F && blooms();
+      boolean bloom = tune.bloom > 0F && gains() && (!alphaGain || before()); // (with the gain in the alpha no shader reads the bloom)
       if (!bloom && Config.DEV_HDR_TRACE_MS <= 0) {
          bloomReady = false;
          return;
@@ -1477,21 +1482,31 @@ public final class Hdr {
    /** Game thread, MultiTextureFBO2.render() after the composite quads (before the UI). */
    public static void queueGainAlpha() {
       if (active && alphaGain) {
-         SpriteRenderer.instance.drawGeneric(GAIN_ALPHA);
+         SpriteRenderer.instance.drawGeneric(FinishPass.opaque() ? GAIN_ALPHA_OPAQUE : GAIN_ALPHA);
       }
    }
 
-   private static final TextureDraw.GenericDrawer GAIN_ALPHA = new TextureDraw.GenericDrawer() {
+   private static final GainAlpha GAIN_ALPHA = new GainAlpha(false), GAIN_ALPHA_OPAQUE = new GainAlpha(true);
+
+   private static final class GainAlpha extends TextureDraw.GenericDrawer {
+      private final boolean opaque; // the screen pass left alpha 1, which is gain 1
+
+      private GainAlpha(boolean opaque) {
+         this.opaque = opaque;
+      }
+
       @Override
       public void render() {
          try {
-            gainAlphaPass();
+            if (!this.opaque || gains()) {
+               gainAlphaPass();
+            }
          } catch (Throwable t) {
             Log.warn("hdr: gain pass failed, HDR off: " + t);
             active = false;
          }
       }
-   };
+   }
 
    private static void gainAlphaPass() {
       TextureFBO world = Core.getInstance().getOffscreenBuffer();
@@ -1540,6 +1555,7 @@ public final class Hdr {
       Locs u = locs(gainProgram);
       setGainUniforms(u);
       setLightUniforms(u);
+      cloudUniforms(u, worldClouds);
       GL20.glUniform1f(gainU[2], (float)(Math.log(GAIN_MAX) / Math.log(2)));
       GL11.glBegin(GL11.GL_QUADS); // a legacy quad: the macOS context is OpenGL 2.1 (GLSL 1.20, no gl_VertexID)
       GL11.glTexCoord2f(0F, 0F);
@@ -1589,9 +1605,17 @@ public final class Hdr {
          "uniform vec4 rect;",
          "uniform float log2Max;",
          GAIN_GLSL,
+         "uniform vec4 pzHdrCl; // the clouds the screen pass laid over the world (WORLD_GLSL)",
+         "uniform vec4 pzHdrClU;",
+         "uniform sampler2D pzHdrClouds;",
          "varying vec2 uv;",
          "void main() {",
-         "  vec3 c = clamp(texture2D(src, rect.xy + uv * rect.zw).rgb, 0.0, 1.0);",
+         "  vec3 c = texture2D(src, rect.xy + uv * rect.zw).rgb;",
+         "  if (pzHdrCl.x > 0.5) {",
+         "    vec4 k = texture2D(pzHdrClouds, gl_FragCoord.xy * pzHdrClU.xy + pzHdrClU.zw);",
+         "    c = c * (1.0 - k.a) + k.rgb;",
+         "  }",
+         "  c = clamp(c, 0.0, 1.0);",
          "  float i = dot(c, vec3(0.3, 0.59, 0.11));",
          "  c = (mix(c, vec3(i), 0.1) - 0.4) * 1.2 + 0.4;",
          "  vec3 lin = pow(clamp(c, 0.0, 1.0), vec3(pzHdrD.x));",

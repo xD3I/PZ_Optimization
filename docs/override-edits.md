@@ -12242,7 +12242,7 @@ updates a zombie that never had a 3D model at its distance's tier, at high frame
 - By day, without lightning and without a lamp-lit square in the light map, every gain the bloom's bright pass looks at is exactly 1: no bloom passes, no read of the light maps (`Hdr.blooms`, `lampLit`).
 - `HdrLight`: at most one map every 8 ms (the worker filled a core at any frame rate); by day the local reference is full daylight, so its median over 9 x 9 squares is not worked out.
 - Uniform places are asked once a program (`Hdr.locs`, forgotten when `Shaders.program` or the game's loader makes one), textures bound without asking the driver for the active unit where it has GL 4.5.
-- macOS and Windows (gain in the back buffer's alpha): with HDR asked for all of these step aside as before.
+- Windows (HDR there only as a test run, `hdrUntestedPlatforms`): with HDR asked for all of these step aside as before. macOS: section "macOS HDR with the kept ground" below.
 - Dev: `before=1|2|3` in an `hdrTune` file's `[sweep]` set: the passes as they were / and the ground not kept / only the ground not kept, dumped with the new picture in one held view.
 
 ### The freeze 600 s after the start on NVIDIA (`textureKeepAlive`, 2026-12-28, on by default, period `textureKeepAliveSec` 120)
@@ -12254,3 +12254,17 @@ compute dispatch, one pixel of every depth buffer per round; only on NVIDIA, a r
 - `RenderThread.lockStepRenderStep`: `TextureKeepAlive.afterSwap()` after the swap.
 - Same build, 5120x2160, mod on Java: off 853 ms (2.3 GB moved), textures only 134 / 143 ms (0.46 GB), with the depth buffers 27 ms (nothing). At 900 s 13 ms. Cost 3-8 ms of the
   render thread per 120 s round of ~9,400 textures. One or two runs each; Windows not measured. Dev: `devGpuCensusSec=N` lists what else lies in graphics memory.
+
+## macOS HDR with the kept ground and the lean screen pass (2026-12-28, no key): Core
+
+- `Core.TakeScreenshot` (GL_FRONT only) and `Core.TakeFullScreenshot` call `pzopt.HdrMac.toFront()` before they read the front buffer. Under the Metal layer nothing is swapped, so
+  `HdrMac` copied every frame into GL_FRONT for the screenshots. Each copy waited for the GPU (5-6 ms a frame on the M1 Pro); now only a screenshot asks for it.
+- `HdrMac.encode` sets the read buffer back to GL_BACK: `TakeFullScreenshot` leaves it at GL_FRONT, and with HDR on the picture stood still from the first screenshot on (released builds too).
+- `HdrMac` hands the game's vsync option to the layer (`displaySyncEnabled`). The layer's default is to wait for the display, so with vsync off HDR still ran at the display's pace.
+- With vsync on the layer does not wait either: its wait holds three drawables for 41 ms each (75 fps at 1920x1200 on a 120 Hz panel). `pzopt.RefreshPace` hands each picture over on a slot of the refresh
+  instead, and gives the layer its wait back where a picture could tear (a way to the glass under 3/4 of a refresh) or the panel shows fewer pictures than it says.
+- The gates `Hdr.lean` / `Hdr.keeps` are open on macOS, HDR active or only asked for. The screen pass there is the plain lean program (`Hdr.expands` is false: the picture stays SDR, the gain goes into the alpha after it).
+- The gain pass reads the world texture, which has no clouds in it when the screen pass applies them: it blends them in itself (`pzHdrCl`, as the bloom's bright pass).
+- By day, without lightning and lamps (`Hdr.gains`), every gain is exactly 1 and so is the alpha the screen pass leaves (`FinishPass.opaque`: the known `screen.frag` or ours): the gain pass is skipped.
+- The bloom is not worked out where the gain goes into the alpha: no shader reads it there.
+- Dev: `devHdrMacTiming` logs where the present spends the render thread's time and, with vsync on, when the pictures reach the glass.
