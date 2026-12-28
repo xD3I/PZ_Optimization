@@ -72,7 +72,10 @@ public class AotCacheTest {
       Check.check(AotCache.removeAgentArg(game), "an uninstall takes the agent argument out");
       Check.check(!Files.readString(game.resolve("ProjectZomboid64.json")).contains(AotCache.OPT_AGENT), "the agent argument is gone");
       Check.check(!AotCache.removeAgentArg(game), "nothing left to take out");
+      // the cache holds the jar's stock classes before the agent runs: never both, whatever the player did to the jar's signature
+      Check.check(AotCache.agentInstall(game), "a release that loads through the agent never records a cache");
       Files.delete(agentJar);
+      Check.check(!AotCache.agentInstall(game), "a release of loose classes may");
       Files.delete(agentJar.getParent());
       AotCache.writeLauncher(game, "-XX:AOTCacheOutput=" + AotCache.CACHE);
       JSONObject j = read(game);

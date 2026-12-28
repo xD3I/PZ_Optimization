@@ -97,6 +97,11 @@ python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))["vmArgs"]; sys.exit(
 check '[[ $? -eq 0 ]]' "the agent argument comes first, the player's arguments stay"
 run --from "$R"; rc=$?
 check '[[ $rc -eq 0 && "$(agents)" == 1 ]]' "a reinstall keeps one agent argument: $(cat "$T/out")"
+# a launcher left in the start-up cache form (an unsigned game jar until 2026-12-28): the reinstall is the way out, so it must not refuse
+python3 -c 'import json,sys; p=sys.argv[1]; j=json.load(open(p)); j["classpath"]=["pzopt/aot/pzopt.jar","projectzomboid.jar"]; j["vmArgs"]+=["-XX:AOTCache=pzopt/aot/pzopt.aot","-Xlog:aot=info:file=pzopt/aot/aot.log::filecount=0"]; json.dump(j,open(p,"w"))' "$G/ProjectZomboid64.json"
+mkdir -p "$G/pzopt/aot"; printf 'jar' > "$G/pzopt/aot/pzopt.jar"
+run --from "$R"; rc=$?
+check '[[ $rc -eq 0 && "$(agents)" == 1 && ! -e "$G/pzopt/aot" ]] && ! grep -q aot "$G/ProjectZomboid64.json" && tr -d "[:space:]" < "$G/ProjectZomboid64.json" | grep -q "\"classpath\":\[\".\",\"projectzomboid.jar\""' "a reinstall takes the launcher out of the cache form: $(cat "$T/out")"
 run --uninstall; rc=$?
 check '[[ $rc -eq 0 && "$(agents)" == 0 && ! -e "$G/pzopt" ]]' "the uninstall removes the argument and the agent: $(cat "$T/out")"
 mkdir -p "$G/pzopt/agent"; printf 'agent jar' > "$G/pzopt/agent/pzopt-agent.jar"

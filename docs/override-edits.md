@@ -12321,3 +12321,15 @@ picture are the tracks' own. Bare ground keeps the oval.
 - Not an override: the tracks' bake (`gt_bake.glsl`) covers two texels past the chunk's edge. The floor sprites reach there, and a deep print showed the row of untouched pixels along the border (footprints were too shallow for it).
 - `GroundTracks.snowDepth` reads the snow the game draws (`IsoCell.getSnowTarget`) and no longer the climate's number: the same in a game, and right in a test scene that pins the snow.
 - Rig: `snow_bodies=N` (`pzopt.SnowBodiesRig`, harness/CLAUDE.md). Dev: the variant `nobodies` in a `devGroundCycle` leaves them out. Test: `SnowBodiesTest` stamps a lying body through the shipped compute source on the driver and on Mesa and reads the print back.
+
+## No start-up cache in a release that loads through the agent (2026-12-28, `aotCache`): no override touched
+
+Better Car Physics' Workshop page tells players on 42.22+ to delete `META-INF/PROJECTZ.SF` and `.EC` from `projectzomboid.jar`, because the signed jar refuses its loose classes. `AotCache.wanted()`
+asked only whether the jar is signed, so on such a PC the cache, off for everybody since 42.22.1, came back: first launch builds `pzopt/aot/pzopt.jar`, second records, third starts from the cache. A JVM that starts
+from a cache holds the jar's stock classes before the agent's `premain`; the agent finds them loaded, takes that for another Java agent and steps aside. The game is stock from then on, and nothing of ours runs that
+could put the launcher back. Discord report 1587115852006690948; reproduced with the game's Zulu 25.0.5.1 on an unsigned copy of the jar (loose and recording launch: overrides active; launch from the cache: "already loaded 11 of the game classes").
+
+- `AotCache.agentInstall`: with `pzopt/agent/pzopt-agent.jar` installed the cache is never wanted, whatever the jar's signature says; a launcher still in the recording form goes back at the next boot.
+- `install.ps1` / `install.sh` refused a launcher in the cache form ("does not list "." before projectzomboid.jar") before they came to the code that resets it. They accept it now and put it back.
+- A PC that is stuck already needs the new installer once (or an uninstall, then an install).
+- Such a player's Better Car Physics does nothing beside us: we replace `BaseVehicle` and `CarController` too, and the agent's copy wins.

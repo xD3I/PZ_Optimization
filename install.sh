@@ -442,16 +442,17 @@ if windows_copy && [[ $proton -eq 0 ]]; then refuse_proton; fi
 wait_game_closed
 [[ -n "$REV" ]] || die "could not read the game revision from $JAR"
 # the launcher must search "." before the jar or loose classes never load
+# (pzopt's own start-up cache form, which has its jar in that place, goes back to the loose form in reset_aot below)
 if [[ ! -f "$JSON" && -x "$MAC_LAUNCHER" ]]; then
   : # macOS: JavaAppLauncher builds -Djava.class.path=<Contents/Java>/ and appends the jars after it (verified 42.20.4)
 elif command -v python3 >/dev/null; then
   python3 - "$JSON" <<'EOF' || die "$JSON does not list \".\" before projectzomboid.jar on the classpath; loose classes would never load"
 import json,sys
-cp=json.load(open(sys.argv[1])).get("classpath",[])
+cp=["." if e=="pzopt/aot/pzopt.jar" else e for e in json.load(open(sys.argv[1])).get("classpath",[])]
 sys.exit(0 if "." in cp and "projectzomboid.jar" in cp and cp.index(".") < cp.index("projectzomboid.jar") else 1)
 EOF
 else
-  tr -d '\n ' < "$JSON" | grep -q '"classpath":\[".","projectzomboid.jar"' || die "$JSON classpath does not put \".\" before projectzomboid.jar"
+  tr -d '\n ' < "$JSON" | grep -qE '"classpath":\["(\.|pzopt/aot/pzopt\.jar)","projectzomboid.jar"' || die "$JSON classpath does not put \".\" before projectzomboid.jar"
 fi
 
 # ${BASH_SOURCE[0]:-}: empty when the script comes through a pipe (curl ... | bash)
