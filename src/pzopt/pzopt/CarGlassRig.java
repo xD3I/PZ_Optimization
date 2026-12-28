@@ -166,6 +166,12 @@ final class CarGlassRig {
     * car_rig_heading=D: it is held at that heading (180: the windscreen towards the camera).
     */
    private static void spin(long nowNs) {
+      String face = HarnessFlags.get("car_rig_face", ""); // car_rig_face=D: car i stands at D + 40 i degrees (180: the windscreen towards the camera), held there for 4 s: the physics has its own heading at first
+      if (!face.isEmpty() && nowNs - atNs < 4_000_000_000L) {
+         for (int i = 0; i < RING.size(); i++) {
+            RING.get(i).setAngles(0F, Float.parseFloat(face) + 40F * i, 0F);
+         }
+      }
       float d = Float.parseFloat(HarnessFlags.get("car_rig_spin", "0"));
       String heading = HarnessFlags.get("car_rig_heading", "");
       if (seated != null && !heading.isEmpty()) {
@@ -225,10 +231,6 @@ final class CarGlassRig {
          v.savedRot.setAngleAxis(angle, 0F, 1F, 0F);
          v.jniTransform.setRotation(v.savedRot);
          v.repair();
-         String face = HarnessFlags.get("car_rig_face", ""); // car_rig_face=D: car i stands at D + 40 i degrees (180: the windscreen towards the camera)
-         if (!face.isEmpty()) {
-            v.setAngles(0F, Float.parseFloat(face) + 40F * i, 0F);
-         }
          RING.add(v);
          if (first == null) {
             first = v;
