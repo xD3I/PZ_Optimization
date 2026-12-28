@@ -78,6 +78,33 @@ final class LiquidRig {
       }
    }
 
+   private static long driveNs;
+   private static int driven;
+   private static final String[] DRIVE = HarnessFlags.get("liquid_drive", "").trim().split("[, ]+");
+
+   /** {@code liquid_drive=S,S,...} (with --mode drive): so many seconds after the player sits in it (about 5 before the car sets off) blood flies at the windscreen of the car. */
+   private static void drive(IsoPlayer p, long nowNs) {
+      if (p == null || driven >= DRIVE.length || DRIVE[0].isEmpty() || p.getVehicle() == null) {
+         return;
+      }
+      if (driveNs == 0L) {
+         driveNs = nowNs;
+      }
+      if ((nowNs - driveNs) / 1e9 < Double.parseDouble(DRIVE[driven])) {
+         return;
+      }
+      zombie.vehicles.BaseVehicle v = p.getVehicle();
+      org.joml.Vector3f f = v.getForwardVector(new org.joml.Vector3f());
+      float ms = Math.abs(v.getCurrentSpeedKmHour()) / 3.6F, ahead = 1.15F + ms * 0.1F, side = (driven % 3 - 1) * 0.35F; // (the car runs into it a tenth of a second later)
+      float x = v.getX() + f.x * ahead - f.z * side, y = v.getY() + f.z * ahead + f.x * side;
+      wz = (int)Math.floor(v.getZ());
+      if (sq((int)Math.floor(x), (int)Math.floor(y), wz) != null) {
+         gore(p.getCell(), x, y, ms > 3F ? 0.42F : 0.6F, -f.x * 1.3F, -f.z * 1.3F, 4);
+      }
+      Log.info(String.format(Locale.ROOT, "harness: liquid: blow %d at the driven car's windscreen, %.0f km/h, epoch_ms=%d", driven, ms * 3.6F, System.currentTimeMillis()));
+      driven++;
+   }
+
    static void routeStart(IsoPlayer p, long nowNs) {
       String at = HarnessFlags.get("liquid_pour", "").trim();
       if (!at.isEmpty()) {
@@ -95,6 +122,10 @@ final class LiquidRig {
       }
       if (LiquidWashRig.active()) {
          LiquidWashRig.start(nowNs);
+         return;
+      }
+      if (LiquidCleanRig.active()) {
+         LiquidCleanRig.start(nowNs);
          return;
       }
       if (LiquidBleedRig.active()) {
@@ -117,16 +148,16 @@ final class LiquidRig {
    }
 
    /** The nearest shut door or whole window in a north wall with a room (three rows of floor) before it. */
-   private static boolean findFitting(IsoPlayer p, boolean window) {
+   private static boolean findFitting(IsoPlayer p, boolean window, boolean outside) {
       int cx = p.getXi(), cy = p.getYi(), z = p.getZi();
       double best = 1e9;
       for (int y = cy - 45; y <= cy + 45; y++) {
          for (int x = cx - 45; x <= cx + 45; x++) {
             IsoGridSquare s = sq(x, y, z);
-            zombie.iso.IsoObject o = s == null || s.has(IsoFlagType.exterior) ? null : s.getDoorOrWindow(true);
-            boolean ok = window ? o instanceof zombie.iso.objects.IsoWindow w && !w.isSmashed() && !w.isOpen() && w.getSprite().depthTexture != null && w.HasCurtains() == null : o instanceof zombie.iso.objects.IsoDoor;
+            zombie.iso.IsoObject o = s == null || s.has(IsoFlagType.exterior) != outside ? null : s.getDoorOrWindow(true);
+            boolean ok = window ? o instanceof zombie.iso.objects.IsoWindow w && !w.isSmashed() && !w.isOpen() && w.getSprite().depthTexture != null && (!outside || String.valueOf(w.getSprite().getName()).startsWith("fixtures_windows")) && (outside || w.HasCurtains() == null) : o instanceof zombie.iso.objects.IsoDoor;
             for (int j = window ? 1 : 0; ok && j < 3; j++) {
-               ok = clear(x, y + j, z, false) && (j == 0 || !sq(x, y + j, z).has(IsoFlagType.collideN) && sq(x, y + j, z).getDoorOrWindow(true) == null);
+               ok = clear(x, y + j, z, outside) && (j == 0 || !sq(x, y + j, z).has(IsoFlagType.collideN) && sq(x, y + j, z).getDoorOrWindow(true) == null);
             }
             double d = Math.hypot(x - cx, y - cy);
             if (ok && d < best) {
@@ -140,6 +171,14 @@ final class LiquidRig {
       }
       AT = window ? new double[] {0.5, 3.0, 6.5, 8.0} : new double[] {0.5, 2.5, 5.5, 7.0, 10.5};
       Log.info("harness: liquid: " + (window ? "window " : "door ") + (target == null ? "none" : target.getSprite().getName() + " at " + (wx + 2) + "," + wy + "," + wz));
+      for (int y = wy - 2; target != null && y <= wy + 6; y++) { // what the map says of the squares round it: r a room, e outdoors, o outdoors with a floor above
+         StringBuilder row = new StringBuilder("harness: liquid: squares y " + y + " from x " + (wx - 6) + ": ");
+         for (int x = wx - 6; x <= wx + 8; x++) {
+            IsoGridSquare s = sq(x, y, wz), up = sq(x, y, wz + 1);
+            row.append(s == null ? '.' : !s.has(IsoFlagType.exterior) ? s.getRoom() == null ? 'i' : 'r' : up != null && up.TreatAsSolidFloor() ? 'o' : 'e');
+         }
+         Log.info(row.toString());
+      }
       return target != null;
    }
 
@@ -334,10 +373,10 @@ final class LiquidRig {
       if (where.equals("fence")) {
          return putFences(p);
       }
-      if (where.equals("door") || where.equals("window")) {
-         return findFitting(p, where.equals("window"));
+      if (where.equals("door") || where.equals("window") || where.equals("windowout")) { // windowout: the window from the street, in the rain
+         return findFitting(p, !where.equals("door"), where.equals("windowout"));
       }
-      if (where.equals("car")) { // (car_rig=N parks them first) the wounds fly at the nearest car's side
+      if (where.equals("car") || where.equals("windshield")) { // (car_rig=N parks them first) the wounds fly at the nearest car's side
          double near = 1e9;
          for (zombie.vehicles.BaseVehicle v : p.getCell().getVehicles()) {
             double d = Math.hypot(v.getX() - p.getX(), v.getY() - p.getY());
@@ -609,10 +648,15 @@ final class LiquidRig {
    static void tick(IsoPlayer p, long nowNs) {
       crowd(p, nowNs);
       pour(nowNs);
+      drive(p, nowNs);
       LiquidTracksRig.tick(p, nowNs); // liquid_tracks=
       LiquidWatersRig.tick(p, nowNs); // liquid_rig=waters
       if (LiquidWashRig.active()) {
          LiquidWashRig.tick(p, nowNs);
+         return;
+      }
+      if (LiquidCleanRig.active()) {
+         LiquidCleanRig.tick(p, nowNs);
          return;
       }
       if (LiquidBleedRig.active()) {
@@ -622,7 +666,7 @@ final class LiquidRig {
       if (startNs == 0L || p == null || !active()) {
          return;
       }
-      if (!set && "car".equals(HarnessFlags.get("liquid_where", "")) && p.getCell().getVehicles().isEmpty() && nowNs < startNs + 6_000_000_000L) {
+      if (!set && java.util.Set.of("car", "windshield").contains(HarnessFlags.get("liquid_where", "")) && p.getCell().getVehicles().isEmpty() && nowNs < startNs + 6_000_000_000L) {
          return;
       }
       if (!set) {
@@ -701,6 +745,16 @@ final class LiquidRig {
          fenceBlow(cell, n);
          return;
       }
+      if (HarnessFlags.get("liquid_where", "").trim().equals("windshield")) { // (car_rig=N) from over the bonnet at the windscreen of every car
+         for (zombie.vehicles.BaseVehicle v : cell.getVehicles()) {
+            org.joml.Vector3f f = v.getForwardVector(new org.joml.Vector3f());
+            float side = (n % 3 - 1) * 0.45F, px = v.getX() + f.x * 1.15F - f.z * side, py = v.getY() + f.z * 1.15F + f.x * side;
+            if (Math.hypot(px - x, py - y) < 14.0 && sq((int)Math.floor(px), (int)Math.floor(py), wz) != null) {
+               gore(cell, px, py, 0.6F, -f.x * 1.3F, -f.z * 1.3F, 4);
+            }
+         }
+         return;
+      }
       String one = HarnessFlags.get("liquid_blow", "").trim(); // vx,vy,pieces[,times]: that many times the same blow as the game throws it for a weapon (a bat or katana: about 1.6,0,3), nothing else
       if (!one.isEmpty()) {
          String[] a = one.split(",");
@@ -759,7 +813,7 @@ final class LiquidRig {
          }
          return;
       }
-      if (target instanceof zombie.iso.objects.IsoWindow w) {
+      if (target instanceof zombie.iso.objects.IsoWindow w && !"windowout".equals(HarnessFlags.get("liquid_where", ""))) { // (from the street it stays shut: the rain washes it)
          float e = wx + 2.5F;
          switch (n) {
             case 0 -> gore(cell, e - 0.15F, wy + 1.5F, 0.5F, 0.1F, -1.6F, 4);

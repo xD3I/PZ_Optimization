@@ -14,6 +14,7 @@ import java.util.zip.Inflater;
 final class LiquidPage {
    static final int T = 64, TEXELS = T * T, SHORTS = TEXELS * 4;
    static final float MOST = 9F; // mm of stain: the most the film's step leaves
+   static final float SEEN = 0.06F; // mm on a texel: from here on it is to be seen (LiquidDrawGlsl.FILM_F fades a stain out from 0.12 to 0.03)
    private static final int DRY = 0, WET = 1;
 
    final int x, y, level, face;
@@ -23,6 +24,7 @@ final class LiquidPage {
    double rain;  // mm that had fallen by then (LiquidStore.rain)
    double laid;  // the world's age when blood last came onto it
    float ml;     // blood and stain on it
+   private float most = -1F; // of them on one texel, mm; -1: not looked for yet (it came from a save)
 
    // where it is now (LiquidKeep, game thread)
    static final int AWAY = 0, COMING = 1, THERE = 2;
@@ -44,6 +46,11 @@ final class LiquidPage {
       return key(this.x, this.y, this.level, this.face);
    }
 
+   /** The ml of a mm on one texel. */
+   static double ml(int face) {
+      return 1000.0 / TEXELS * (face == 1 || face == 2 ? 2.4494898 : face >= 3 ? 3.3 : 1.0);
+   }
+
    boolean wet() {
       return this.data != null && this.data.length > 0 && this.data[0] == WET;
    }
@@ -56,6 +63,7 @@ final class LiquidPage {
       long keep = 0L;
       boolean wet = false;
       double sum = 0.0;
+      this.most = 0F;
       for (int b = 0; b < 64; b++) {
          if ((blocks >>> b & 1L) == 0L) {
             continue;
@@ -71,13 +79,14 @@ final class LiquidPage {
             any |= h > 0F || bl > 0F || st > 2e-4F;
             wet |= h > 0.01F || st > 0F && h <= 0F && Float.float16ToFloat(t[o + 3]) > 0.2F; // (on snow: it still creeps)
             sum += bl + st;
+            this.most = Math.max(this.most, bl + st);
          }
          if (any) {
             keep |= 1L << b;
          }
       }
       this.m = keep;
-      this.ml = (float)(sum * 1000.0 / TEXELS * (this.face == 1 || this.face == 2 ? 2.4494898 : this.face >= 3 ? 3.3 : 1.0));
+      this.ml = (float)(sum * ml(this.face));
       if (keep == 0L || this.ml < 0.02F) { // (clean water that ran off a roof is not kept)
          this.data = null;
          return false;
@@ -113,6 +122,20 @@ final class LiquidPage {
       }
       this.data = out.toByteArray();
       return true;
+   }
+
+   /** Is any of it to be seen? A small drop is, and so is one of a wall full of them; what the rain left of a washed one is not. */
+   boolean seen() {
+      if (this.most < 0F) {
+         short[] t = new short[SHORTS];
+         this.most = 0F;
+         if (this.decode(t, 0.0, 0.0, 1F, 1F)) {
+            for (int i = 0; i < SHORTS; i += 4) {
+               this.most = Math.max(this.most, Float.float16ToFloat(t[i + 1]) + Float.float16ToFloat(t[i + 2]));
+            }
+         }
+      }
+      return this.most >= SEEN;
    }
 
    static int quantum(float stain) {

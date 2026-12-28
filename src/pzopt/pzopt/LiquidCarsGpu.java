@@ -27,6 +27,7 @@ public final class LiquidCarsGpu {
 
    private static final int SLOTS = LiquidCarsGlsl.SLOTS, VEC = LiquidCarsGlsl.VEC, W = LiquidCarsGlsl.W, H = LiquidCarsGlsl.H;
    static volatile boolean failed;
+   static volatile long frameNo; // counted as the cars' data arrives
    private static int shape, filmA, filmB, carB, carW, blocks, fbo, depth;
    private static final int[] CLEARED = new int[SLOTS];
    private static final float[][] LIT = new float[SLOTS][3], WASH = new float[SLOTS][4];
@@ -51,6 +52,7 @@ public final class LiquidCarsGpu {
       @Override
       public void render() {
          cur = this.f;
+         frameNo++;
          for (int i = 0; i < this.f.n && filmA != 0; i++) {
             LiquidCars.Shot s = this.f.shots[i];
             if (s.slot >= 0) {
@@ -168,7 +170,7 @@ public final class LiquidCarsGpu {
    }
 
    /** The film on the cars: within LiquidGpu.film, before the floor's own (what drips off a car lands there). */
-   static void step(LiquidGpu.Params q, float dt, int depB, int depW) {
+   static void step(LiquidGpu.Params q, float dt, float washed, int depB, int depW) {
       if (n == 0) {
          return;
       }
@@ -178,6 +180,8 @@ public final class LiquidCarsGpu {
       LiquidGpu.use(LiquidGpu.compute("carList", LiquidCarsGlsl.LIST));
       LiquidGpu.filmUniforms(q);
       uniforms();
+      boolean panes = LiquidGlassCars.collect(LIST, n);
+      LiquidGpu.i1("uPane", panes ? 1 : 0);
       LiquidGpu.i1("uPass", 0);
       GL43.glDispatchCompute(1, 1, 1);
       GL42.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT);
@@ -188,7 +192,13 @@ public final class LiquidCarsGpu {
       LiquidGpu.common(q, dt);
       LiquidGpu.filmUniforms(q);
       LiquidGpu.u4("uFilm", 0.045F / Math.max(0.2F, q.viscosity * 10F), 0.30F, 1.1F, q.dryS);
-      LiquidGpu.u4("uFilm2", q.rain, q.setS, 0F, 0F);
+      LiquidGpu.u4("uFilm2", q.rain, q.setS, washed, 0F);
+      LiquidGpu.i1("uPane", panes ? 1 : 0);
+      if (panes) {
+         LiquidGlassCars.wash();
+         LiquidGlassGpu.textures(true);
+         GL42.glBindImageTexture(5, LiquidGlassGpu.stain, 0, false, 0, GL15.GL_WRITE_ONLY, GL30.GL_R16F);
+      }
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
       GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, filmA);
       GL42.glBindImageTexture(0, filmB, 0, true, 0, GL15.GL_WRITE_ONLY, GL30.GL_RGBA16F);
@@ -207,6 +217,10 @@ public final class LiquidCarsGpu {
       GL15.glBindBuffer(GL43.GL_DISPATCH_INDIRECT_BUFFER, 0);
       GL42.glMemoryBarrier(GL42.GL_TEXTURE_FETCH_BARRIER_BIT | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
       GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0);
+      if (panes) {
+         LiquidGlassGpu.textures(false);
+         GL42.glBindImageTexture(5, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+      }
       for (int i = 0; i < 5; i++) {
          GL42.glBindImageTexture(i, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
       }
@@ -288,6 +302,13 @@ public final class LiquidCarsGpu {
             if (g == null || g.getID() == 0 || GL20.glGetUniformLocation(g.getID(), "uMode") < 0) {
                Log.warn("liquid: no program for a wet car: " + key + (g == null || g.getID() == 0 ? "" : ": " + GL20.glGetProgramInfoLog(g.getID(), 2048)));
                g = null;
+            } else { // (ShaderProgram.onCompileSuccess numbers a program's plain 2D samplers anew, all but the first)
+               for (int i = 0; i < 2; i++) {
+                  int l = GL20.glGetUniformLocation(g.getID(), i == 0 ? "carWindows" : "glMap");
+                  if (l >= 0) {
+                     org.lwjgl.opengl.GL41.glProgramUniform1i(g.getID(), l, i == 0 ? 12 : 9);
+                  }
+               }
             }
          } catch (Throwable t) {
             Log.warn("liquid: the program for a wet car, " + key + ": " + t);
@@ -357,6 +378,12 @@ public final class LiquidCarsGpu {
       } else {
          CarGlass.meshToG(s.car.v.getScript(), vmi, M);
       }
+   }
+
+   /** This car's glass has liquidGlass' water on it. */
+   static boolean glassed(BaseVehicle v) {
+      LiquidCars.Frame f = cur;
+      return f != null && LiquidGlass.cars() && LiquidGlassCars.has(f.by.get(v));
    }
 
    static void lab(LiquidCars.Shot s) {
@@ -502,9 +529,17 @@ public final class LiquidCarsGpu {
 
    /** The program's data for this car, and the blending; false: nothing to be seen on it. */
    public static boolean look(Shader wet, ModelSlotRenderData slot, VehicleModelInstance vmi, float r, float g, float b) {
-      CarGlass.GlassMap gm = Config.CAR_GLASS && CarGlass.active() ? CarGlass.glassMap(vmi) : null;
+      boolean glass = LiquidGlass.cars(), own = Config.CAR_GLASS && CarGlass.active();
+      CarGlass.GlassMap gm = own || glass ? CarGlass.glassMap(vmi) : null;
+      windowsOnly = gm != null && !own;
+      if (glass && gm != null && shot.car.glass == null && vmi.model != null) {
+         matrix(shot, vmi);
+         shot.car.glass = LiquidGlassCars.of(vmi, vmi.model.mesh, shot.car.v.getScriptName(), M);
+      }
       return look(wet.getID(), vmi, slot.effectLights, gm == null ? 0 : gm.tex, slot.alpha, r, g, b);
    }
+
+   private static boolean windowsOnly; // the window map is there for liquidGlass alone: without its water the body's drops go over the windows as before
 
    static boolean look(int wet, VehicleModelInstance vmi, ModelInstance.EffectLight[] lights, int windows, float alpha, float r, float g, float b) {
       LiquidCars.Shot s = shot;
@@ -520,7 +555,9 @@ public final class LiquidCarsGpu {
       meshMatrix();
       one(s);
       LiquidGpu.i1("uMode", Config.DEV_LIQUID_VIEW == 9 && shaped(s) ? 3 : film ? 2 : 0);
-      LiquidGpu.u4("uWet", s.soak, s.rain, (float)(f.time % 1000.0), windows != 0 ? 1F : 0F);
+      LiquidGpu.u4("uWet", s.soak, s.rain, (float)(f.time % 1000.0), windows == 0 ? 0F : windowsOnly ? 2F : 1F);
+      LiquidGlassCars.uniforms(s, vmi, windows != 0);
+      s.car.drawn = frameNo;
       LiquidGpu.u4("uRun", s.back, s.run, 0F, 5F);
       LiquidGpu.u4("uLit", r, g, b, alpha);
       LiquidGpu.sky(f.sun, f.sky);
@@ -581,6 +618,7 @@ public final class LiquidCarsGpu {
          GL13.glActiveTexture(GL13.GL_TEXTURE10);
          GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0);
       }
+      LiquidGlassGpu.textures(false);
       GL13.glActiveTexture(GL13.GL_TEXTURE12);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
       GL13.glActiveTexture(GL13.GL_TEXTURE0);

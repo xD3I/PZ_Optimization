@@ -706,6 +706,7 @@ public final class Scene {
          }
       }
       Season.tick(); // season=winter: the snow on the ground stays pinned
+      weatherAt();
       if (hideUi) {
          // what the hide-UI key does (ISUIHandler.setVisibleAllUI): every visible element hidden (the clock, the car's
          // dashboard: Lua UI the Java switch alone leaves on), then the switch; every tick (entering a car shows the dashboard)
@@ -753,11 +754,12 @@ public final class Scene {
       HairRig.tick(p, nowNs); // hair_rig=m:Messy,...: one look after the other, the game's hair and realHair's (2026-12-22)
       LimbRig.tick(p, nowNs); // limb_rig=1,2,4,axe,away: rows of zombies killed on their limbs (ragdollLimbs, 2026-12-17)
       RagdollPileRig.tick(p, nowNs); // ragdoll_pile=N: zombies shot on one spot one after another (ragdollPile, 2026-12-17)
+      SnowBodiesRig.tick(p, nowNs); // snow_bodies=N: bodies fall round the player and are taken away (groundTracksBodies, 2026-12-28)
       RagdollDragRig.tick(p, nowNs); // ragdoll_drag=head-back,...: corpses picked up, dragged along a path and laid down (ragdollDrag, 2026-12-17)
       crowdTick(p, nowNs); // crowd=N: a crowd around the player (the capsule shadow rig)
       animalsTick(p, nowNs); // animals=N[:type]: animals around the player (the animal line-of-sight rig; mixed kinds: the detailed shadow rig)
       LoopRigs.tick(p, nowNs); // loop pass rigs: sneak=1, mechanics=1, car_doors=1, sink=1, unexplored=1, animals_noflee=true
-      if (zombiesOff && !LiquidBleedRig.begun()) { // (liquid_rig=bleed brings its own)
+      if (zombiesOff && !LiquidBleedRig.begun() && !SnowBodiesRig.active()) { // (liquid_rig=bleed brings its own)
          removeZombies();
       }
       if (soundRadius > 0) {
@@ -1281,6 +1283,27 @@ public final class Scene {
          timeOfDay = hour;
          GameTime.getInstance().setLastTimeOfDay(hour);
          GameTime.getInstance().setTimeOfDay(hour);
+      }
+   }
+
+   private static String weatherSteps; // weather_at= still to come
+   private static long weatherStart;
+
+   /** {@code weather_at=S:clear,T:storm}: another weather S seconds after the first tick of the scene. */
+   private static void weatherAt() {
+      if (weatherSteps == null) {
+         weatherSteps = HarnessFlags.get("weather_at", "").trim();
+         weatherStart = System.nanoTime();
+      }
+      while (!weatherSteps.isEmpty()) {
+         int comma = weatherSteps.indexOf(','), colon = weatherSteps.indexOf(':');
+         if (colon < 0 || (System.nanoTime() - weatherStart) / 1e9 < Double.parseDouble(weatherSteps.substring(0, colon).trim())) {
+            return;
+         }
+         String w = comma < 0 ? weatherSteps.substring(colon + 1) : weatherSteps.substring(colon + 1, comma);
+         weatherSteps = comma < 0 ? "" : weatherSteps.substring(comma + 1);
+         weather(w.trim(), -1F);
+         Log.info("harness: weather_at: " + w + ", epoch_ms=" + System.currentTimeMillis());
       }
    }
 

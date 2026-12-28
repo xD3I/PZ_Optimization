@@ -300,6 +300,9 @@ public final class TileRecord {
          rec.wantCapture = false;
          rec.wantGuess = false;
       }
+      if (LiquidGlass.capturable(o)) {
+         return 12; // liquidGlass takes a window's quad as it draws (game-thread state)
+      }
       if (Config.MIRRORS && Mirrors.capturable(o)) {
          if (rec == null || !mirrorsOn || !rec.batchSim) {
             return 12; // mirrors capture a window / mirror / reflective prop's quad as it draws (game-thread state)

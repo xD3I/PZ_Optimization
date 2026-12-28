@@ -522,6 +522,9 @@ public final class GroundMovers {
          return;
       }
       float x = c.getX(), y = c.getY();
+      if (SnowBodies.wanted && c.pzoptSnow == null && !up && SnowBodies.lies(c)) {
+         SnowBodies.down(c); // groundTracksBodies: it lies in the snow
+      }
       if (c.isDead()) {
          if (!c.pzoptGmDead) {
             c.pzoptGmDead = true;
@@ -575,7 +578,7 @@ public final class GroundMovers {
             c.pzoptCarry = crawl || c instanceof IsoZombie z && z.isReanimatedForGrappleOnly() ? LiquidTracks.drag(c.pzoptCarry, px - ux * stride, py - uy * stride, px, py, c.getZ(), size)
                : LiquidTracks.walk(c.pzoptCarry, who == ANIMAL, px - ux * stride, py - uy * stride, px, py, c.getZ(), ux, uy, c.pzoptGmFoot != 0 ? 1F : -1F, size, Math.max(1, Math.round(more)));
          }
-         if (up) {
+         if (up || c.pzoptSnow != null) { // (a body that slides or is dragged through the snow makes no steps)
             c.pzoptGmFoot ^= 1;
             continue;
          }

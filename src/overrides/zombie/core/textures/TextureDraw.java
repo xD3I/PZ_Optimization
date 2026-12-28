@@ -2046,6 +2046,7 @@ public final class TextureDraw {
       if (pzopt.Mirrors.capturingNow && !pzopt.DrawRecorder.onRecordingThread()) { // pzopt: mirrors, a window / mirror tile drawing: its quad and texture (the game thread's; a recorder's draws never)
          pzopt.Mirrors.captured(texd); // pzopt
       } // pzopt
+      if (pzopt.LiquidGlass.capturing && !pzopt.DrawRecorder.onRecordingThread()) pzopt.LiquidGlass.caught(texd); // pzopt: liquidGlass, a window's quad
       pzoptTakeDepth(texd); // pzopt: tileRecordParallel, a recording thread's depth comes from its own scratch
       pzopt.TileBatch.stamp(texd); // pzopt: tileVertexDepth, a tile drawn under the merged tile-depth start carries its depth pair
       return texd;

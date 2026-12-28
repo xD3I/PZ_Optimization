@@ -1958,6 +1958,7 @@ public final class AnimationPlayer extends PooledObject {
             pzopt.RagdollLedger.created(this, ragdollController); // pzopt: ragdollQuitSweep, ledger of controllers in the Bullet world
             if (this.getIsoGameCharacter() != null) {
                this.getIsoGameCharacter().onRagdollSimulationStarted();
+               if (pzopt.SnowBodies.wanted) { pzopt.SnowBodies.down(this.getIsoGameCharacter()); } // pzopt: groundTracksBodies, its shape in the snow
             }
 
             this.ragdollController = ragdollController;

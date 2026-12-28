@@ -1489,6 +1489,9 @@ public final class CarGlass {
       if (rain > 0F && (vsq == null || !vsq.isOutside())) {
          rain = 0F;
       }
+      if (LiquidCarsGpu.glassed(v)) {
+         rain = 0F; // liquidGlass: its water is on the windows
+      }
       put(C_RAIN, Math.min(1F, rain), 0F, Math.min(1F, Math.abs(v.getCurrentSpeedKmHour()) / 80F), 0F);
       CabinData cd = cabinData(script);
       // the occupants: the game's models through the impostor tile (seat 3: no proxy), the torso box / head ball (2), none (1)
@@ -2079,6 +2082,7 @@ public final class CarGlass {
     * map under any of its corners, edge midpoints or centre is glass.
     */
    private static final java.util.HashMap<Long, int[]> WINDOW_TRIS = new java.util.HashMap<>(); // key -> {ebo, count}
+   static final java.util.IdentityHashMap<int[], float[]> WINDOW_CORNERS = new java.util.IdentityHashMap<>(); // windowTriangles' result -> x, y, z, u, v a corner
    private static java.lang.reflect.Field fHandle, fFormat, fElements, fStride, fEbo, fNum, fVbo;
    static long windowMeshes, windowTris, windowAll;
 
@@ -2121,7 +2125,13 @@ public final class CarGlass {
          Object format = fFormat.get(mesh.vb);
          Object[] elements = (Object[])fElements.get(format);
          int stride = fStride.getInt(format);
-         int uvOffset = -1;
+         int uvOffset = -1, posOffset = 0;
+         for (Object el : elements) {
+            zombie.core.skinnedmodel.model.VertexBufferObject.VertexElement e = (zombie.core.skinnedmodel.model.VertexBufferObject.VertexElement)el;
+            if (e.type == zombie.core.skinnedmodel.model.VertexBufferObject.VertexType.VertexArray) {
+               posOffset = e.byteOffset;
+            }
+         }
          for (Object el : elements) {
             zombie.core.skinnedmodel.model.VertexBufferObject.VertexElement e = (zombie.core.skinnedmodel.model.VertexBufferObject.VertexElement)el;
             if (e.type == zombie.core.skinnedmodel.model.VertexBufferObject.VertexType.TextureCoordArray) {
@@ -2160,7 +2170,8 @@ public final class CarGlass {
          byte[] cls = map.cls;
          int tw = map.w, th = map.h;
          java.nio.IntBuffer out = BufferUtils.createIntBuffer(num);
-         int kept = 0;
+         int kept = 0, nc = 0;
+         float[] corners = new float[num * 5]; // liquidGlass (LiquidGlassCars)
          float[][] wq = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.5F, 0.5F, 0}, {0, 0.5F, 0.5F}, {0.5F, 0, 0.5F}, {0.3333F, 0.3333F, 0.3334F}};
          for (int t = 0; t < num; t += 3) {
             int a = idx.get(t), b = idx.get(t + 1), c = idx.get(t + 2);
@@ -2180,6 +2191,13 @@ public final class CarGlass {
             }
             if (win) {
                out.put(a).put(b).put(c);
+               for (int i : new int[] {a, b, c}) {
+                  for (int k = 0; k < 3; k++) {
+                     corners[nc++] = vb.getFloat(i * stride + posOffset + k * 4);
+                  }
+                  corners[nc++] = vb.getFloat(i * stride + uvOffset);
+                  corners[nc++] = vb.getFloat(i * stride + uvOffset + 4);
+               }
                kept += 3;
             }
          }
@@ -2191,6 +2209,7 @@ public final class CarGlass {
             org.lwjgl.opengl.GL15.glBufferData(org.lwjgl.opengl.GL15.GL_ELEMENT_ARRAY_BUFFER, out, org.lwjgl.opengl.GL15.GL_STATIC_DRAW);
             org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL15.GL_ELEMENT_ARRAY_BUFFER, 0);
             res = new int[] {buf, kept};
+            WINDOW_CORNERS.put(res, java.util.Arrays.copyOf(corners, nc));
          }
          zombie.core.SpriteRenderer.ringBuffer.restoreVbos = true;
          WINDOW_TRIS.put(key, res);

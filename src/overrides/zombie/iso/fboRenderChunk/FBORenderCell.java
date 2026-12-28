@@ -2409,6 +2409,7 @@ public final class FBORenderCell {
       if (pzopt.LoopAb.B53) pzopt.TranslucentIndex.end(); // pzopt: loops=B53
       FBORenderShadows.getInstance().endRender();
       pzopt.Mirrors.afterLevels(); // pzopt: mirrors, mirrorsCompositeOnce: every level's panes in one composite
+      pzopt.Liquid.queueGlass(playerIndex); // pzopt: liquidGlass, the rain on the windows that were drawn
       pzopt.RealTrees.end(playerIndex); // pzopt: realTrees, the see-through parts of the trees over all that stands behind them
       pzopt.Liquid.queueParticles(playerIndex); // pzopt: liquidBlood, what is in the air
       pzopt.GlassShatter.draw(playerIndex); // pzopt: glassShatter, the flying pieces of the windows that broke
@@ -7497,6 +7498,7 @@ public final class FBORenderCell {
       if (pzopt.LightTrace.CHECK && pzopt.LightTrace.on) pzopt.LightTrace.object(object); // pzopt: devDrawListCheck, the square of each stock re-run draw (devDrawListTrace: the light this draw reads)
       if (pzopt.Config.INSTRUMENT && (pzoptTlFrames & 15) == 0 && !pzopt.DrawRecorder.recording) pzoptCountTranslucent(object); // pzopt: dev counter, one frame in 16 (it was 1.7 % of a harness run's game thread); not while units record (its tileset map is not thread-safe)
       boolean pzoptMirror = !pzopt.DrawRecorder.onRecordingThread() && pzopt.Mirrors.beginCapture(object); // pzopt: mirrors, a window / mirror tile: its quad is captured as it draws (on the game thread: a recorder defers those objects)
+      boolean pzoptPane = !pzopt.DrawRecorder.onRecordingThread() && pzopt.LiquidGlass.begin(object); // pzopt: liquidGlass, a window or a glass door: where its glass is on the screen
       boolean pzoptDepth = pzopt.Props.writesDepth(object.getSprite()); // pzopt: an opaque reflective prop drawn per frame writes its depth as its baked self did
       if (pzoptDepth) IndieGL.glDepthMask(true); // pzopt
       boolean pzoptX = pzopt.ExtractCheck.ON && pzopt.ExtractCheck.objBegin(object); // pzopt: devExtractCheck, this object's entries
@@ -7505,6 +7507,7 @@ public final class FBORenderCell {
       } finally { // pzopt
          if (pzoptX) pzopt.ExtractCheck.objEnd(); // pzopt
          if (pzoptMirror) pzopt.Mirrors.endCapture(); // pzopt
+         if (pzoptPane) pzopt.LiquidGlass.end(); // pzopt
          if (pzoptDepth) IndieGL.glDepthMask(false); // pzopt
          if (pzopt.DrawRecorder.recording) pzopt.TileRecord.endObject(); // pzopt: tileRecordMirrors / tileRecordDecals
       } // pzopt

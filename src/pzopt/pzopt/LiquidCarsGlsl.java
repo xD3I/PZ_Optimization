@@ -113,17 +113,17 @@ final class LiquidCarsGlsl {
 
    static final String LIST = "#version 430\n" + CARS + BLOCKS + """
       layout(local_size_x = 64) in;
-      uniform ivec4 uPages; uniform int uPass; uniform vec2 uWash;
+      uniform ivec4 uPages; uniform int uPass, uPane; uniform vec2 uWash;
       void main() {
          uint i = gl_GlobalInvocationID.x; if (uPass == 0) { if (i == 0u) { CB[0] = 0u; CB[1] = CB[2] = 1u; } return; }
          int s = int(gl_WorkGroupID.y); uint n = uint(CAR_BW * (CAR_H / 8)); if (i >= n) return;
          uint b = uint(carLayer(s)) * n + i, now = uint(uPages.z); bool occ = CB[CB_OCC + b] != 0u, wash = any(lessThan(uSh[s * 9 + 8], vec4(0.999)));
          // where something moves: every step; what has settled: each 16th (it dries, the rain takes it), or when it is washed or the car speeds up
-         if (now - CB[CB_ACT + b] < 12u && now >= 12u || occ && (((now + i) & 15u) == 0u || wash || uSh[s * 9 + 6].w > 0.5 && ((now + i) & 3u) == 0u)) CB[CB_LIST + atomicAdd(CB[0], 1u)] = uint(s) << 16 | i;
+         if (now - CB[CB_ACT + b] < 12u && now >= 12u || occ && (((now + i) & (uPane != 0 ? 3u : 15u)) == 0u || wash || uSh[s * 9 + 6].w > 0.5 && ((now + i) & 3u) == 0u)) CB[CB_LIST + atomicAdd(CB[0], 1u)] = uint(s) << 16 | i;
       }
       """;
 
-   static final String STEP = LiquidGlsl.COMMON + LiquidFilmGlsl.PAGES + LiquidFilmGlsl.ALLOC + BLOCKS + """
+   static final String STEP = LiquidGlsl.COMMON + LiquidFilmGlsl.PAGES + LiquidFilmGlsl.ALLOC + BLOCKS + LiquidGlassGlsl.CAR_WASH + """
       layout(local_size_x = 8, local_size_y = 8) in;
       layout(binding = 0) uniform sampler2DArray film;
       layout(rgba16f, binding = 0) writeonly uniform image2DArray filmOut;
@@ -133,6 +133,7 @@ final class LiquidCarsGlsl {
       layout(r32ui, binding = 4) uniform uimage2D depW;
       uniform vec4 uFilm;   // blood mobility, water mobility, pinned depth (mm), seconds to dry
       uniform vec4 uFilm2;  // rain (mm/s), seconds to set, -, -
+      uniform int uPane;    // a car has panes with water on them
       int car, chart, layer; ivec4 rect; float S;
       float h21(ivec2 p) { return float(hashu(uint(p.x) * 73856093u ^ uint(p.y) * 19349663u) >> 8) / 16777216.0; }
       float vnoise(vec2 p) { ivec2 i = ivec2(floor(p)); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + ivec2(1, 0)), f.x), mix(h21(i + ivec2(0, 1)), h21(i + ivec2(1, 1)), f.x), f.y); }
@@ -187,13 +188,16 @@ final class LiquidCarsGlsl {
             }
             float h0 = max(s.x + dh, 0.0), b0 = clamp(s.y + db, 0.0, h0), h = h0 + addB + addW, bl = b0 + addB, st = s.z, gel = h > 1e-3 ? s.w * h0 / max(h, 1e-3) : s.w;
             bool sky = uSh[car * 9 + 7].w > 0.5; float dd = ((uint(uPages.z) + uint(b)) & 15u) == 0u ? 16.0 * dt : 0.0, rain = sky ? uFilm2.x * mix(0.35, 1.0, clamp(n.y, 0.0, 1.0)) : 0.0;
+            // a window with water of its own (LiquidGlass): that takes the blood along where it runs, not the film's rain; driven into it at speed it scours the rest too
+            vec3 pw; bool pane = uPane != 0 && bl + st > 0.0 && paneAt(car, n, chartPos(car, chart, vec2(t) + 0.5, m.x), S, pw);
+            if (pane) { if (((uint(uPages.z) + uint(b)) & 3u) == 0u) { float k = exp(-4.0 * uFilm2.z * (16.0 * pw.x + 1.6 * pw.y + 0.05 * pw.z + (sky ? 0.02 : 0.0) + (rain > 0.0 ? 0.008 * max(0.0, -dot(uSh[car * 9 + 7].xyz, n) - 4.0) : 0.0))); h *= k; bl *= k; st *= k; if (bl + st < 2e-3) h = bl = st = 0.0; } }
             // rain: LiquidFilmGlsl's, a wall's share on the sides
-            if (rain > 0.0 && bl + st < 2e-3) { h = 0.0; bl = 0.0; st = 0.0; gel = 0.0; }
+            else if (rain > 0.0 && bl + st < 2e-3) { h = 0.0; bl = 0.0; st = 0.0; gel = 0.0; }
             else if (rain > 0.0 && dd > 0.0) { h += rain * dd * (0.5 + h21(t + ivec2(uPages.z * 131, uPages.z * 71))); float up = st * min(1.0, rain * 0.06 * dd); st -= up; bl += up; gel = max(0.0, gel - dd * 0.05); float o = min(h, (0.25 + h * 0.22) * rain * dd), g = bl * o / max(h, 1e-3) * 0.6; bl -= g; h -= o; }
             vec4 wa = uSh[car * 9 + 8]; if (any(lessThan(wa, vec4(0.999)))) { float z = chartPos(car, chart, vec2(t), m.x).z, k = chart == 1 ? wa.z : chart == 2 ? wa.w : chart == 3 ? wa.x : chart == 4 ? wa.y : z > 0.5 * (uSh[car * 9 + 3].w + uSh[car * 9 + 4].y) ? wa.x : wa.y; h *= k; bl *= k; st *= k; if (k < 0.01) st = 0.0; }
             float dry = rain > 0.0 ? 0.0 : min(h, (h + 0.35) / uFilm.w * dd * (1.0 + 0.06 * length(uSh[car * 9 + 7].xyz))), cv = h > 1e-4 ? clamp(bl / h, 0.0, 1.0) : 0.0; h -= dry; bl = max(0.0, bl - dry * cv); st = min(st + dry * cv, 6.0);
             if (h > 0.01) gel = min(1.0, gel + dd / uFilm2.y * (0.4 + 0.6 * smoothstep(1.5, 0.2, h))); else { st = min(st + bl, 6.0); bl = 0.0; h = 0.0; gel = 0.0; }
-            float di = h21(t + ivec2(uPages.z * 97, uPages.z * 57)); left_ = vec4(half_(h, di), half_(min(bl, h), di), half_(st, di), gel);
+            float di = h21(t + ivec2(uPages.z * 97, uPages.z * 57)); left_ = vec4(half_(h, di), half_(min(bl, h), di), half_(st, di), gel); if (gpAt.x >= 0) paneStain(left_.y + left_.z);
             if (moved > 2e-4 || addB + addW > 0.0) CB[CB_ACT + uint(blockOf(layer, t))] = uint(uPages.z);
          }
          imageStore(filmOut, at, left_); if (max(left_.x, left_.z) > 0.0) atomicOr(sOcc, 1u);
@@ -236,7 +240,7 @@ final class LiquidCarsGlsl {
       uniform vec4 uLp[5], uLc[5];
       layout(location = 0, index = 0) out vec4 oC;
       layout(location = 0, index = 1) out vec4 oT;
-      """ + LiquidDrawGlsl.SHADE + """
+      """ + LiquidDrawGlsl.SHADE + LiquidGlassGlsl.CAR + """
       float h1(vec2 p) { return bh(ivec2(floor(p))); }
       vec4 filmAt(ivec2 t, ivec4 r, int la) { return texelFetch(carFilm, ivec3(clamp(t, r.xy, r.xy + r.zw - 1), la), 0); }
       bool held(ivec2 t, int la) { t = clamp(t, ivec2(0), ivec2(CAR_W - 1, CAR_H - 1)); return CB[CB_OCC + blockOf(la, t)] != 0u; }
@@ -269,7 +273,8 @@ final class LiquidCarsGlsl {
          vec3 lit = uLit.rgb; for (int i = 0; i < 5; i++) if (uLp[i].w > 0.0) lit += uLc[i].rgb * clamp(1.0 - distance(g, uLp[i].xyz) / uLp[i].w, 0.0, 1.0) * 0.6; lit = min(lit, vec3(1.0));
          float sky = uSh[7].w; vec3 col = vec3(0.0), keep = vec3(1.0);
          if (uWet.x > 0.01) {
-            float win = uWet.w > 0.5 ? step(0.5 / 255.0, texture(carWindows, texCoords).r) : 0.0, wet = uWet.x * (1.0 - win);
+            float cls = uWet.w > 0.5 ? texture(carWindows, texCoords).r * 255.0 : 0.0, win = uWet.w > 1.5 && uGlI.x < 0.5 ? 0.0 : step(0.5, cls), wet = uWet.x * (1.0 - win);
+            if (win > 0.5) { vec3 q = normalize(cross(dFdx(g), dFdy(g))); q *= sign(dot(q, n) + 1e-6); glassOn(cls, q, n, g, lit, sky, col, keep); }
             if (wet > 0.01) {
                float px = length(fwidth(g)); vec3 fn = normalize(cross(dFdx(g), dFdy(g))); fn *= sign(dot(fn, n) + 1e-6);  // the face itself: the smoothed normals of a roof can lean like a side's
                bool up = fn.y > 0.55, side = abs(fn.x) > abs(fn.z); vec2 p = up ? vec2(g.x, -g.z) : side ? vec2(g.z, -g.y) : vec2(g.x, -g.y); p += 3.7;
@@ -286,7 +291,7 @@ final class LiquidCarsGlsl {
          }
          if (uMode == 2) {
             vec4 s = vec4(0.0); vec3 sl = vec3(0.0); for (int k = 0; k < 5; k++) if (dot(n, chartN(k)) > 0.2) { vec2 q; s += film(k, g, q); sl += chartA(k) * q.x + chartB(k) * q.y; }
-            if (s.x + s.z >= 0.012) {
+            s.xyz *= 1.0 - glClean; if (s.x + s.z >= 0.012) {
                sl *= uSh[4].z * 0.001 * uRun.w; sl -= n * dot(sl, n); vec3 W = normalize(carBack(0, normalize(n - sl)));
                float wet = smoothstep(0.02, 0.14, s.x), co = clamp(s.y / max(s.x, 1e-3), 0.0, 1.0), cut = smoothstep(0.05, 0.26, s.x); s.y = s.y * cut + 0.22 * cut * co; wet *= cut; s.z *= smoothstep(0.03, 0.12, s.z);
                vec3 Tl = bloodT(s.y * 0.9), Ts = exp(-s.z * vec3(1.3, 4.0, 4.6)), cL = vec3(0.150, 0.006, 0.006) * (0.45 + 0.6 * exp(-s.y * 0.6)), cS = vec3(0.105, 0.018, 0.012), kp = Tl * Ts * mix(1.0, 0.86, wet);

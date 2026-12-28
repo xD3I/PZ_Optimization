@@ -1337,6 +1337,11 @@ public final class CapsuleShadow {
       }
       return kept + 1;
    }
+   /** pzopt.SnowBodies (game thread): the same capsules of an animal as its shadow's, {@code caps} 7 floats each; 0 without a skeleton. */
+   static int animalShape(AnimationPlayer ap, float size, float cx, float cy, float cz, float[] caps) {
+      return boneCapsule(ap, size, cx, cy, cz, caps) ? skeletonCapsules(ap, size, cx, cy, cz, caps) : 0;
+   }
+
    private static int[] allBones = new int[0];
    private static float[] boneScratch = new float[0];
 

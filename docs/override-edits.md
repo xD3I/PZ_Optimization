@@ -11661,11 +11661,20 @@ packed), `LiquidBodySave`. None of the game's own save files change: a save open
 - `GameWindow.save`: after the game's own files, `Liquid.save(true)` reads what changed off the GPU (it waits for it) and writes the store.
 - `ChunkSaveWorker.HotsaveAncilliarySystems`: `Liquid.save(false)`, what the store has at that moment (nothing is read back, the files are
   written on the store's thread).
-- `IsoGridSquare.haveBlood`, `haveBloodWall`, `haveBloodFloor`: also true where the liquid's blood lies, so the clean-up entry of the
-  menu appears for it (after the stock test of the blood decals option).
+- `IsoGridSquare.haveBlood`, `haveBloodWall`, `haveBloodFloor`: also true where the liquid's blood is to be seen on the square's floor,
+  walls, furniture, doors, windows or fences, so the clean-up entry of the menu appears for it (since 2026-12-28 before the stock test of
+  the blood decals option: the liquid is drawn with the splats switched off too). The game's own splats that the liquid stands for
+  (`Liquid.hold` / `holdWall`) are not drawn, so they are no longer an offer by themselves.
 - `IsoGridSquare.removeBlood`: with `onlyWall` false it also wipes the liquid (`Liquid.clean`): the floor of the 3 x 3 squares the stock
   method clears, and the walls, furniture, doors and windows of the square. Not with `onlyWall`: the game calls it so for a smashed window.
-- `IsoObject.cleanWallBlood` (a wall painted or plastered): the liquid on the square's walls goes too.
+- `IsoObject.cleanWallBlood` (a wall painted or papered; plastered too with `liquidPlaster`, on by default and only with `liquidBlood`: `pzopt_plaster.lua` wraps `ISPlasterAction.perform` and calls the new `IsoObject.pzoptPlastered`, since the game's own plastering leaves the blood): the liquid on the square's walls, doors,
+  windows and fences goes too, the floor and the furniture keep theirs.
+- What counts as blood to be seen (2026-12-28, `LiquidPage.seen`): one texel of 0.06 mm, not half a millilitre in all: small stains were
+  drawn and could not be cleaned. And it is known within about 1.5 s: `LiquidKeep` used to read a new page only once nothing moved on it
+  for 40 steps, which blood running down a wall does not do for a minute or more; until then the wall was not offered at all. Such a page
+  is read once while it runs, and again when it has come to rest.
+- Without a store (multiplayer, `liquidPersist` off) `pzopt.LiquidLook` asks the GPU once a second, while the film moves, which faces have
+  blood, and a cleaned face is dropped there. In multiplayer every client near does it when the server's `RemoveBlood` packet comes.
 - `IsoDeadBody.pzoptOutfit()`: reads the private `persistentOutfitId`, by which a corpse of a save is found again.
 - The splats held back by `Liquid.hold` / `holdWall` are known by their `worldAge` (the game saves it exactly) and stay held as long as
   the liquid there does; they are drawn while their chunk is more than about 28 squares away.
@@ -11729,6 +11738,32 @@ Off by default, live; with `liquidBlood` or `liquidRain`. `pzopt.LiquidCars` (ga
   counts everything: washing the vehicle lowers it and the film with it; rain lowers our share; a car that loses its film shows the game's blood again.
 - `BaseVehicle.hitCharacter`: a liquid wound at whoever is hit, towards the car (`LiquidCars.rammed`).
 - `tests/pzopt/LiquidCarsTest` (the maps), `LiquidLinkTest` (the programs, NVIDIA and Mesa). Dev view `devLiquidView=9`: the maps and how far they miss the body.
+
+### Rain on glass (2026-12-25): `liquidGlass`
+
+On by default, acting only with `liquidRain=full` (houses) and with `liquidCars` too (vehicles); live. `pzopt.LiquidGlass` (game thread), `LiquidGlassGpu` (render thread), `LiquidGlassGlsl` (shaders),
+`LiquidGlassCars` (a vehicle's panes).
+- Every pane in view has a tile of 128 x 256 texels in one texture (72 tiles): the height of the water that sits on it, the wet way behind a run, where there is glass; a second one holds the
+  running drops, up to 32 a pane, moved by a compute pass 60 times a second. A drop runs once it is bigger than what its place can hold, is slowed by dirt, follows wet ways, takes up what it
+  meets, leaves a wet line and beads, crosses a glazing bar, gathers at the sill and falls. Nothing is scrolled or repeated.
+- `FBORenderCell.renderTranslucent(IsoObject)`: `LiquidGlass.begin` / `end` round a window's or a closed glass door's own drawing, the last `TextureDraw.Create` hands it the quads (as for `mirrors`). The glass is the
+  sprite's see-through texels, less what a drawn-back curtain on the camera's side covers. A door baked into the chunk texture is not caught: its panes stay dry. No tile for an open, smashed or removed window, one barricaded or curtained on the camera's side. `TileRecord` leaves these objects to the game thread.
+- `FBORenderCell`, after the last level: `Liquid.queueGlass`, one instanced draw of all panes, tested against the depth buffer at the plane of the wall.
+- How much rain: the pane's outer square (`isOutside`, no `haveRoof`, no floor above it) and the wind of `pzopt.Air` against it (30 % at least in the lee, 62 % in still air). Snow: none.
+- Vehicles: four panes (windscreen, rear, each side) in the chassis frame from `CarGlass`' window triangles and glass map, which are now also made without `carGlass`; pulled by the car's weight, its
+  acceleration and the air along the pane. Drawn by the wet body's own program (`LiquidCarsGlsl.BODY_F`), so no game program changed; `carGlass` leaves its procedural drops out on such a car.
+  `LiquidCarsGpu.programFor` puts the program's `sampler2D` units back: `ShaderProgram.onCompileSuccess` numbers all but the first anew, whatever `layout(binding=)` says.
+- Blood on the glass (2026-12-28): it stays in the film that already holds it (the vehicle's film, the film pages of a house wall). Each step the film writes how much lies on a pane into a third
+  texture (`stain`), the running drops take some along and are drawn red by what they carry, and the film loses it under their tracks (`CAR_WASH`, `HOUSE_WASH`, `LiquidGlassGpu.washHouses`). Only the
+  rained-on side is washed: blood on the inside of a window stays.
+- A moving car: the air along a pane is the wind less the car's own speed, so at 90 km/h the runs go up the windscreen, slanted by a storm's crosswind; the air that meets the windscreen parts to either
+  side (`PN[5].y`), and rain driven into a pane faster than 4 m/s scours the blood between the runs too (0.008 a second for each m/s more).
+- Slow frames: the drops take up to six steps of 1/60 s a frame and the washing goes by the clock (`Params.whole`), so both keep their pace down to 10 fps (before, the Dell showed them in slow motion).
+- A raked windscreen squeezes several texels into a pixel along one way only: `glassWater` is looked up at 1 to 4 places along that way and averaged (single drops sparkled).
+- Falling drops and splashes outside, behind a room's wall of windows, are not drawn over the solid lower third or the head of that wall (`behind` in `LiquidRainGlsl.DROP`).
+- Cost on the flip (run `lgb-cost`, three cars in a storm, switched within the run): 72 us GPU a frame in the later window (`liquidGlassSim` 58, `liquidGlassDraw` 14), 201 us in the first one, about 20 us on
+  the render thread. The GPU clock rose during the run, so only neighbouring windows compare.
+- `tests/pzopt/LiquidLinkTest`; offline `liquid-lab.sh <out> scene=glass|car hard=0..1`; dev view `devLiquidView=12` (height, wet way, glass).
 
 ### Wounds and corpses that bleed (2026-12-24): `liquidBleeding`
 
@@ -12268,3 +12303,21 @@ compute dispatch, one pixel of every depth buffer per round; only on NVIDIA, a r
 - By day, without lightning and lamps (`Hdr.gains`), every gain is exactly 1 and so is the alpha the screen pass leaves (`FinishPass.opaque`: the known `screen.frag` or ours): the gain pass is skipped.
 - The bloom is not worked out where the gain goes into the alpha: no shader reads it there.
 - Dev: `devHdrMacTiming` logs where the present spends the render thread's time and, with vsync on, when the pictures reach the glass.
+
+## Bodies leave their shape in the snow (2026-12-28, `groundTracksBodies` with `groundTracks`): AnimationPlayer, IsoMovingObject, IsoDeadBody, DeadBodyAtlas
+
+`groundTracksBodies` pressed one flat oval where somebody died, at the place and facing he stood in. On snow it is the body itself now (`pzopt.SnowBodies`): 15 tapered capsules
+between a human's bones (limbs that are off left out), an animal's from its own skeleton (`CapsuleShadow.animalShape`), each one primitive of kind 3 in the tracks' map
+(`gt_rules.glsl`: the capsule's underside carved out of snow that gives way by a share of its depth, an uneven edge, a low rim). Saving, filling, melting, chunk borders and the
+picture are the tracks' own. Bare ground keeps the oval.
+
+- `AnimationPlayer.initRagdollController`: one line after the ragdoll has started names the character to `SnowBodies.down`. Everybody else who lies is named by the ground movers' worker, which visits all characters anyway.
+- `IsoMovingObject.pzoptSnow`: the tracker's record of a character that is down (null for everybody else); while it is set the movers leave no footprints for it, a dragged or sliding body leaves a trough (the game carries the trailing limbs of a dragged corpse 8-12 cm above the floor: `SnowBodies.settle` lowers the pose until the lowest one lies on it).
+- `IsoDeadBody` constructor: after the bones were copied, the last pose is pressed and the character let go. A corpse whose pose is not known then (it died unseen, or stands) waits until
+  `DeadBodyAtlas.RenderJob.renderMain` draws its picture (one line behind the model's draw): that pose is pressed. Corpses made from corpses (world generation, dropped from the inventory) press nothing.
+- All four lines are behind the static `SnowBodies.wanted` or a list that is empty then: false without snow, without the tracks or with the key off.
+- Work: at most 12 bodies a turn, 30 turns a second; a body that moved less than 0.03 squares is not pressed and is looked at less and less often (up to once a second). A fast one is pressed up to four times along its way.
+  Many deaths at once: a last pose that finds the turn's queue three quarters full is pressed in one of the next turns.
+- Not an override: the tracks' bake (`gt_bake.glsl`) covers two texels past the chunk's edge. The floor sprites reach there, and a deep print showed the row of untouched pixels along the border (footprints were too shallow for it).
+- `GroundTracks.snowDepth` reads the snow the game draws (`IsoCell.getSnowTarget`) and no longer the climate's number: the same in a game, and right in a test scene that pins the snow.
+- Rig: `snow_bodies=N` (`pzopt.SnowBodiesRig`, harness/CLAUDE.md). Dev: the variant `nobodies` in a `devGroundCycle` leaves them out. Test: `SnowBodiesTest` stamps a lying body through the shipped compute source on the driver and on Mesa and reads the print back.
