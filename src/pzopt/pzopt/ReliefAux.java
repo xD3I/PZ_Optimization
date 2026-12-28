@@ -48,6 +48,29 @@ public final class ReliefAux {
    }
 
    static boolean wanted() {
+      return reliefWanted() || edges();
+   }
+
+   /**
+    * pplEdgeNormal (2026-12-28): voxel lighting lights every pixel by its texel's facing, and where two flat faces meet (a room's
+    * corner, a sprite's outline, a door frame, the seam of two wall tiles) the depth changes as fast on one side as on the other:
+    * the DEPTH16 rounding decided the facing anew on every second row, dotted lines along those edges (Discord). The encode pass
+    * decides it once a bake by the neighbours' votes (ENCODE_FRAG), so the codes are kept without relief too.
+    */
+   static boolean edges() {
+      return Config.PPL_EDGE_NORMAL && Config.PPL_TEXEL_POS && VoxelLight.ACTIVE && "texel".equals(Config.VOXEL_LIGHT_NORMAL) && !CoreGl.legacyMac() && Overrides.enabled();
+   }
+
+   /** Trees are drawn into a finished texture this frame (treeAppend): its codes are made again after them. */
+   public static void appended(FBORenderChunk rc) {
+      if (rc != null && !reliefWanted() && edges()) {
+         state(rc).marked = true;
+         INVALID.add(rc);
+      }
+   }
+
+   /** Relief itself (not only the edges' facing). */
+   static boolean reliefWanted() {
       return Config.RELIEF && Config.RELIEF_AUX && !CoreGl.legacyMac() && Overrides.enabled() && (Relief.on() || Relief.sunWanted() || sunBake());
    }
 
@@ -220,6 +243,9 @@ public final class ReliefAux {
          }
       } else {
          int budget = Math.max(1, Config.RELIEF_AUX_BUDGET);
+         if (!reliefWanted()) {
+            budget = Math.min(budget, 2); // the edges' planes alone: a texture shows with the old facing until its turn, hard to see; eight in one frame were 9 ms on the Radeon 890M
+         }
          for (int i = 0; i < shown.size() && budget > 0; i++) {
             FBORenderChunk rc = shown.get(i);
             if (rc == null || rc.tex == null || rc.depth == null || !rc.isInit) {
@@ -491,6 +517,7 @@ public final class ReliefAux {
       commonUniforms(ENCODE);
       GL20.glUniform1i(ENCODE.u("C"), 0);
       GL20.glUniform1i(ENCODE.u("D"), 1);
+      GL20.glUniform2f(ENCODE.u("E"), Config.PPL_EDGE_NORMAL ? 1F : 0F, reliefWanted() ? 1F : 0F);
       bind(1, depth);
       bind(0, colour);
       GL11.glDrawArrays(GL11.GL_TRIANGLE_FAN, 0, 4);
@@ -619,7 +646,7 @@ public final class ReliefAux {
          }
          ENTRIES.put(key, e);
          bytes += (long)w * h;
-         if (Config.RELIEF_HORIZON) {
+         if (Config.RELIEF_HORIZON && Config.RELIEF) {
             e.hTex = texture(w, h, GL11.GL_RGBA4, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE);
             e.hFbo = framebuffer(e.hTex);
             bytes += 2L * w * h;
@@ -813,22 +840,56 @@ public final class ReliefAux {
       "out vec4 o;",
       "vec3 pos(float a, float b, float c) { float z = (c - b) * 0.125; float s = c - 2.0 * z; return vec3((s + a) * 0.5, (s - a) * 0.5, z * 2.4494897); }",
       "float blk(vec2 corner, vec2 is) { return dot(textureGather(C, corner * is, 1), vec4(0.25)); }",
+      "uniform vec2 E;", // x 1: a texel off a flat face gets its plane by votes (pplEdgeNormal), y 0: the planes only, no relief
+      // The plane most of the 24 texels around (every second one, 4 away at most) lie on with this one: each of the three planes
+      // foretells their depth. Half a vote for two of them side by side that lie near it (40 DEPTH16 steps) and slope like the
+      // plane: the one-texel end strip of a wall tile, whose own column fits both walls, goes with the wall beside it (it shows
+      // through the next chunk's texture on every second row). A tie goes to the same wall on every row. 0: none (leaves, round things)
+      "float vote(ivec2 ti, float d0, ivec2 mx) {",
+      "   vec3 du = vec3(0.0, -4.0 / 3.0, 4.0 / 3.0) * (P.x / P.z), dv = vec3(1.0, -1.0 / 3.0, -1.0 / 3.0) * (P.y / P.z);",
+      "   vec3 n = vec3(1.0, 2.0, 0.0);",
+      "   for (int y = -4; y <= 4; y += 2) {",
+      "      vec3 was = vec3(0.0);",
+      "      float dw = 0.0;",
+      "      for (int x = -4; x <= 4; x += 2) {",
+      "         ivec2 t = ti + ivec2(x, y);",
+      "         float d = any(lessThan(t, ivec2(0))) || any(greaterThan(t, mx)) ? 1.0 : texelFetch(D, t, 0).r;",
+      "         vec3 near = vec3(0.0);",
+      "         if (d < 1.0) {",
+      "            vec3 e = abs(vec3(d - d0) - du * float(x) - dv * float(y)) * 65535.0;",
+      "            near = vec3(lessThan(e, vec3(40.0)));",
+      "            if (x != 0 || y != 0) n += vec3(lessThan(e, vec3(1.6)));",
+      "            n += 0.5 * near * was * vec3(lessThan(abs(vec3(d - dw) - 2.0 * du) * 65535.0, vec3(1.6)));",
+      "         }",
+      "         was = near;",
+      "         dw = d;",
+      "      }",
+      "   }",
+      "   float m = max(n.x, max(n.y, n.z));",
+      "   return m < 6.0 ? 0.0 : (n.x == m ? 0.0 : n.y == m ? 81.0 : 162.0) + 41.0;", // the plane with a flat relief (4, 4)
+      "}",
       "void main() {",
       "   ivec2 ti = ivec2(gl_FragCoord.xy);",
       "   ivec2 sz = textureSize(D, 0), mx = sz - 1;",
       "   o = vec4(0.0);",
-      "   if (texelFetch(C, ti, 0).a < 0.5) return;",
-      "   const int K = 2;",
       "   float d0 = texelFetch(D, ti, 0).r;",
+      "   if (d0 >= 1.0 || E.x < 0.5 && texelFetch(C, ti, 0).a < 0.5) return;",
+      "   const int K = 2;",
       "   float xp = texelFetch(D, min(ti + ivec2(K, 0), mx), 0).r, xm = texelFetch(D, max(ti - ivec2(K, 0), ivec2(0)), 0).r;",
       "   float yp = texelFetch(D, min(ti + ivec2(0, K), mx), 0).r, ym = texelFetch(D, max(ti - ivec2(0, K), ivec2(0)), 0).r;",
-      "   bool planar = d0 < 1.0 && xp < 1.0 && xm < 1.0 && abs(xp + xm - 2.0 * d0) < 4.0 / 65535.0 + 0.25 * abs(xp - xm)",
+      "   bool planar = xp < 1.0 && xm < 1.0 && abs(xp + xm - 2.0 * d0) < 4.0 / 65535.0 + 0.25 * abs(xp - xm)",
       "      && yp < 1.0 && ym < 1.0 && abs(yp + ym - 2.0 * d0) < 4.0 / 65535.0 + 0.25 * abs(yp - ym);",
-      "   if (!planar) return;",
-      "   vec3 n = cross(pos(float(2 * K) * P.x, 0.0, P.z * (xp - xm)), pos(0.0, float(2 * K) * P.y, P.z * (yp - ym)));",
-      "   n *= (dot(n, vec3(3.0, 3.0, 2.4494897)) < 0.0 ? -1.0 : 1.0) / max(length(n), 1e-12);",
-      "   int cls = n.z > Q.x ? 0 : n.x > Q.x ? 1 : n.y > Q.x ? 2 : -1;",
-      "   if (cls < 0) return;", // furniture, slopes: no relief
+      "   int cls = -1;",
+      "   if (planar) {",
+      "      vec3 n = cross(pos(float(2 * K) * P.x, 0.0, P.z * (xp - xm)), pos(0.0, float(2 * K) * P.y, P.z * (yp - ym)));",
+      "      n *= (dot(n, vec3(3.0, 3.0, 2.4494897)) < 0.0 ? -1.0 : 1.0) / max(length(n), 1e-12);",
+      "      cls = n.z > Q.x ? 0 : n.x > Q.x ? 1 : n.y > Q.x ? 2 : -1;",
+      "   }",
+      "   if (cls < 0) {", // furniture, slopes, edges: no relief
+      "      if (E.x > 0.5) o = vec4(vote(ti, d0, mx) / 255.0);",
+      "      return;",
+      "   }",
+      "   if (E.y < 0.5 || texelFetch(C, ti, 0).a < 0.5) { if (E.x > 0.5) o = vec4(float(cls * 81 + 41) / 255.0); return; }",
       "   vec2 is = 1.0 / vec2(sz), c = vec2(ti);",
       "   float tl = blk(c, is), tr = blk(c + vec2(1.0, 0.0), is), bl = blk(c + vec2(0.0, 1.0), is), br = blk(c + vec2(1.0, 1.0), is);",
       "   vec2 g = vec2(0.5 * (tr + br - tl - bl), 0.5 * (bl + br - tl - tr));",

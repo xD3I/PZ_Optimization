@@ -61,7 +61,14 @@ public final class PuddleVbo {
       float jx;
       float jy;
       float jdepth; // the camera jiggle's share of the depth (PuddleCache.jiggleDepth), added by the earlyZ shader
+      float holeX, holeY, holeS; // liquidGround: the simulated water's corner, screen pixels a square (0: no hole)
       final ArrayList<Item> items = new ArrayList<>();
+
+      void hole(boolean on) {
+         this.holeX = Liquid.waterX();
+         this.holeY = Liquid.waterY();
+         this.holeS = on ? 32.0F * Core.tileScale : 0.0F;
+      }
 
       @Override
       public void render() {
@@ -191,6 +198,9 @@ public final class PuddleVbo {
          mvp.set(projection).mul(modelView).translate(f.jx, f.jy, 0.0F);
          program.setValue("ModelViewProjection", mvp);
          program.setValue("pzoptDepthShift", f.jdepth); // the jiggle's depth (pzopt_puddles_common.vert; absent in stock's programs)
+         if (f.holeS > 0.0F) {
+            program.setVector3("pzoptHole", f.holeX, f.holeY, f.holeS);
+         }
 
          // the state of IsoPuddles.renderSome
          GL15.glBindBuffer(34963, ebo);
@@ -251,6 +261,9 @@ public final class PuddleVbo {
          SpriteRenderer.ringBuffer.restoreVbos = true;
          Core.getInstance().projectionMatrixStack.pop();
          Core.getInstance().modelViewMatrixStack.pop();
+         if (f.holeS > 0.0F) {
+            program.setVector3("pzoptHole", 0.0F, 0.0F, 0.0F);
+         }
          program.setValue("pzoptDepthShift", 0.0F); // the CPU paths share the program and pack the jiggle into the vertices
          ShaderHelper.glUseProgramObjectARB(0);
          GL11.glPopAttrib();

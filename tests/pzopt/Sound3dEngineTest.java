@@ -95,11 +95,58 @@ public class Sound3dEngineTest {
       Check.check(engine.voice(untold) == null, "ended and nobody said so");
       Check.check(engine.voice(alarm) != null, "the alarm goes on");
       Check.check(engine.report().contains("fmod errors none"), engine.report());
+      ambience();
       core.guard(studio, false);
       FmodRig.update(5);
       under = FmodCore.updates();
       FmodRig.update(20);
       Check.check(FmodCore.updates() == under, "and no longer");
+   }
+
+   /** The world's ambience (rain, wind, birds): the game keeps it at the player's x, y on level 0, on whatever level the player is. */
+   private static void ambience() throws Throwable {
+      SoundHouse.house(SoundMap.WALL_LIGHT, SoundMap.DOORWAY); // ground floor, upstairs, its roof is level 2
+      for (int y = 20; y < 26; y++) {
+         for (int x = 20; x < 30; x++) {
+            SoundHouse.set('f', x, y, -1, SoundMap.FLOOR_HARD); // a basement under the ground floor
+            if (x == 20) SoundHouse.set('w', x, y, -1, SoundMap.WALL_BRICK);
+            if (x == 29) SoundHouse.set('w', x + 1, y, -1, SoundMap.WALL_BRICK);
+            if (y == 20) SoundHouse.set('n', x, y, -1, SoundMap.WALL_BRICK);
+            if (y == 25) SoundHouse.set('n', x, y + 1, -1, SoundMap.WALL_BRICK);
+         }
+         for (int x = 30; x < 33; x++) {
+            SoundHouse.set('f', x, y, 1, SoundMap.FLOOR_WOOD); // a balcony on level 1 with a roof
+            SoundHouse.set('f', x, y, 2, SoundMap.FLOOR_WOOD);
+         }
+      }
+      engine.forget();
+      for (SoundMap.Cells[] row : SoundHouse.world) {
+         for (SoundMap.Cells c : row) {
+            engine.chunks.add(c);
+         }
+      }
+      engine.ambience = FMODManager.instance.getEventDescription("event:/World/Ambiance").address;
+      long rain = event("event:/World/Ambiance");
+      SoundEngine.Voice v = engine.starting(rain, 40.5F, 23.5F, 0, 0.4F);
+      javafmod.FMOD_Studio_StartEvent(rain);
+      // the place, whether it is a room to the game, the ambience's loss and distance there; upstairs as on the ground floor, a basement hears it through its ceiling
+      Object[][] places = {{"street", 40.5F, 0, false, 0F, 0F}, {"ground floor room", 22.5F, 0, true, 0F, 0F}, {"room upstairs", 22.5F, 1, true, 0F, 0F}, {"roof", 22.5F, 2, false, 0F, 0F},
+            {"covered balcony", 31.5F, 1, false, 0F, 0F}, {"porch below it", 31.5F, 0, false, 0F, 0F}, {"basement", 22.5F, -1, true, 11F, 3F}, {"roof again", 22.5F, 2, false, 0F, 0F}, {"room upstairs again", 22.5F, 1, true, 0F, 0F}};
+      for (Object[] p : places) {
+         float x = (Float) p[1], z = (Integer) p[2];
+         engine.roomless = !(Boolean) p[3];
+         engine.listen(new float[]{x, 23.5F, z});
+         FmodRig.listener(x, 23.5F, z);
+         v.x = x;
+         steps(60);
+         String now = engine.place(), told = engine.tell(rain);
+         System.out.println("  " + p[0] + ": " + now);
+         Check.check(told.startsWith(String.format(java.util.Locale.ROOT, "loss %s, %.1f squares, up 0, round 0.00, moved by ", (Float) p[4] == 0 ? "0.0 0.0 0.0" : "5.0 11.0 25.0", (Float) p[5])), p[0] + ": " + now);
+         boolean roof = ((String) p[0]).startsWith("roof");
+         Check.check(!roof || now.contains("under the sky") && told.endsWith("reverb 0"), p[0] + ": " + now);
+         Check.check(!roof || FmodRig.position(rain).equals(x + " 23.5 " + z * 3), "at the ear: " + FmodRig.position(rain));
+      }
+      Check.check(engine.report().contains("fmod errors none"), engine.report());
    }
 
    private static long event(String path) {

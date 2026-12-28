@@ -4,6 +4,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import zombie.core.properties.PropertyContainer;
+import zombie.iso.SpriteDetails.IsoFlagType;
 
 /** The filter maths and small rules of sound3d: the shipped ear filters (time and level between the ears, symmetry, front against behind), the lift, the kinds of walls. */
 public class Sound3dTest {
@@ -24,6 +26,17 @@ public class Sound3dTest {
       Check.check(SoundMapScan.edge(4, wall, -1, -1) == SoundMap.DOORWAY && SoundMapScan.edge(4, wall, -1, SoundMap.DOOR_METAL) == SoundMap.DOOR_METAL, "door frame");
       Check.check(SoundMapScan.edge(2, wall, -1, -1) == SoundMap.WINDOW_OPEN && SoundMapScan.edge(2, wall, SoundMap.GLASS, -1) == SoundMap.GLASS, "window frame");
       Check.check(SoundMapScan.material("MetalBars", wall) == SoundMap.OPEN && SoundMapScan.material("Brick", 0) == wall && SoundMapScan.material(null, 6) == 6, "materials");
+      // the parapet of a roof lets sound over, a full wall does not, and inside a room nothing changes
+      PropertyContainer corner = new PropertyContainer();
+      corner.set(IsoFlagType.WallNW);
+      Check.check(SoundMapScan.frame(corner, true, false) == 1 && SoundMapScan.frame(corner, false, false) == 1, "a full corner");
+      corner.set(IsoFlagType.HoppableN);
+      Check.check(SoundMapScan.frame(corner, true, false) == 0 && SoundMapScan.frame(corner, false, false) == 1, "low to the north only");
+      Check.check(SoundMapScan.frame(corner, true, true) == 1, "a low wall in a room");
+      PropertyContainer fence = new PropertyContainer();
+      fence.set(IsoFlagType.WallW);
+      fence.set(IsoFlagType.TallHoppableW);
+      Check.check(SoundMapScan.frame(fence, false, false) == 1 && SoundMapScan.frame(fence, true, false) == 0, "a log wall is a wall");
       for (int k = 0; k < SoundMap.KINDS; k++) {
          Check.check(SoundMap.LOW[k] <= SoundMap.MID[k] && SoundMap.MID[k] <= SoundMap.HIGH[k], "a wall takes the high notes first: " + k);
       }

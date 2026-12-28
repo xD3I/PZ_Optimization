@@ -132,6 +132,40 @@ public class SoundPathsTest {
       f = new SoundSpace.Finder(m, p);
       SoundSpace hall = f.at(20, 20, 0);
       Check.check(hall.squares == 900 && hall.decay > 1.3F && hall.delay > a.delay, "a hall two storeys high: " + hall.decay + " s, " + hall.delay + " ms");
+      // a roof and a porch in front of the house, their edge read as a wall (as the parapet was until 2026-12-28) and as nothing (SoundMapScan.frame)
+      SoundSpace[] porch = new SoundSpace[2];
+      float[][] echo = new float[2][];
+      for (int i = 0; i < 2; i++) {
+         int edge = i == 0 ? W : SoundMap.OPEN;
+         house(W, SoundMap.DOORWAY);
+         for (int x = 20; x < 30; x++) {
+            set('n', x, 20, 2, edge);
+            set('n', x, 26, 2, edge);
+         }
+         for (int y = 20; y < 26; y++) {
+            set('w', 20, y, 2, edge);
+            set('w', 30, y, 2, edge);
+            set('w', 33, y, 0, edge);
+            for (int x = 30; x < 33; x++) {
+               set('f', x, y, 0, SoundMap.FLOOR_WOOD);
+               set('f', x, y, 1, SoundMap.FLOOR_WOOD);
+               if (y == 20) set('n', x, 20, 0, edge);
+               if (y == 25) set('n', x, 26, 0, edge);
+            }
+         }
+         SoundMap h = map(25.5F, 23.5F, 2.5F);
+         SoundSpace.Finder g = new SoundSpace.Finder(h, new SoundPaths(h));
+         g.listen(25.5F, 23.5F, 2.53F);
+         Check.check(g.at(25, 23, 2).outdoors, "a roof is under the sky");
+         echo[i] = new float[]{g.outside().decay, g.outside().level};
+         porch[i] = g.at(31, 23, 0);
+         System.out.printf("  edge %s: roof %.2f s %.1f dB, porch of %d squares %.2f s %.1f dB%n", i == 0 ? "a wall" : "low", echo[i][0], echo[i][1], porch[i].squares, porch[i].decay, porch[i].level);
+      }
+      Check.check(echo[1][0] < 0.6F && echo[1][1] < echo[0][1] - 5, "a roof without walls hardly answers");
+      Check.check(!porch[1].outdoors && porch[1].squares == 18 && porch[1].decay < porch[0].decay, "a porch keeps its roof");
+      m = map(22.5F, 24.5F, 0.5F);
+      p = new SoundPaths(m);
+      f = new SoundSpace.Finder(m, p);
       // a street between walls answers, a field hardly
       f.listen(100.5F, 24.5F, 0.5F);
       float field = f.outside().level;

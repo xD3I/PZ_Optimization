@@ -32,6 +32,7 @@ public final class Sound3D {
    private static Thread worker;
    private static long coreGroup;
    private static long[] watched; // the descriptions of WATCHED
+   private static long ambience; // of the rain, wind and birds the player is always in the middle of (AmbientStreamManager keeps it at the player's x, y on level 0)
    /** What started while the engine was still opening (a world's first second: fridges, clocks, generators): place and lift by event. */
    private static final java.util.concurrent.ConcurrentHashMap<Long, float[]> early = new java.util.concurrent.ConcurrentHashMap<>();
    private static volatile long lastTick;
@@ -142,7 +143,8 @@ public final class Sound3D {
       }
       lastTick = t0;
       if (worker == null) {
-         watched = watched();
+         watched = describe(WATCHED);
+         ambience = describe("WorldAmbiance")[0];
          coreGroup = fmod.javafmod.FMOD_System_GetMasterChannelGroup();
          worker = new Thread(Sound3D::run, "pzopt-sound3d");
          worker.setDaemon(true);
@@ -154,9 +156,15 @@ public final class Sound3D {
          return;
       }
       int players = 0;
+      boolean roomless = false;
       for (int i = 0; i < IsoPlayer.numPlayers; i++) {
-         players += IsoPlayer.players[i] != null && !IsoPlayer.players[i].isDead() ? 1 : 0;
+         IsoPlayer p = IsoPlayer.players[i];
+         if (p != null && !p.isDead()) {
+            players++;
+            roomless |= p.getCurrentSquare() != null && !p.getCurrentSquare().isInARoom();
+         }
       }
+      e.roomless = roomless;
       float[] at = new float[Math.max(1, players) * 3];
       put(at, 0, player);
       for (int i = 0, n = 3; i < IsoPlayer.numPlayers && n < at.length; i++) {
@@ -183,10 +191,10 @@ public final class Sound3D {
    }
 
    /** On the game thread: asking the game for a sound it does not know makes one. */
-   private static long[] watched() {
-      long[] d = new long[WATCHED.length];
+   private static long[] describe(String... names) {
+      long[] d = new long[names.length];
       for (int i = 0; i < d.length; i++) {
-         zombie.audio.GameSound s = zombie.GameSounds.getSound(WATCHED[i]);
+         zombie.audio.GameSound s = zombie.GameSounds.getSound(names[i]);
          zombie.audio.GameSoundClip clip = s == null || s.clips.isEmpty() ? null : s.clips.get(0);
          d[i] = clip == null || clip.eventDescription == null ? 0L : clip.eventDescription.address;
       }
@@ -339,7 +347,7 @@ public final class Sound3D {
             busy += t;
             worst = Math.max(worst, t);
             if (t0 >= report && rounds > 0) {
-               if (LOG) Log.info(String.format(java.util.Locale.ROOT, "sound3d: %s; worker %.1f %% of a core, worst %.2f ms; game thread %.3f ms a tick, worst %.2f", e.report(),
+               if (LOG) Log.info(String.format(java.util.Locale.ROOT, "sound3d: %s; %s; worker %.1f %% of a core, worst %.2f ms; game thread %.3f ms a tick, worst %.2f", e.report(), e.place(),
                      100.0 * busy / (t0 - began), worst / 1e6, ticks == 0 ? 0 : scanNs / 1e6 / ticks, worstScan / 1e6));
                began = t0;
                busy = worst = rounds = 0;
@@ -420,6 +428,7 @@ public final class Sound3D {
          throw new IllegalStateException("FMOD did not make the channel group of bus:/InGame/Sfx");
       }
       SoundEngine e = new SoundEngine(core, ears, parent, Config.SOUND3D_WALLS, Config.SOUND3D_WALLS_PCT / 100.0F, Config.SOUND3D_REVERB ? Config.SOUND3D_REVERB_PCT / 100.0F : 0);
+      e.ambience = ambience;
       mute(true);
       Log.info("sound3d: on, " + (phones ? "headphones (" + file + ", " + ears.taps + " taps, " + ears.groups + " buses)" : IsoPlayer.numPlayers > 1 ? "split screen: no ear filters" : "speakers: no ear filters")
             + ", walls " + (Config.SOUND3D_WALLS ? Config.SOUND3D_WALLS_PCT + " %" : "the game's") + ", reverb " + (Config.SOUND3D_REVERB ? Config.SOUND3D_REVERB_PCT + " %, " + muted + " stock reverb buses muted" : "the game's"));

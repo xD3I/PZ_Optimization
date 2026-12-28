@@ -39,7 +39,13 @@ public class VoxelLightShaderTest {
          {"base-screen", "#define PPL_BASE\n#define PPL_VOXEL\n#define VXL_SCREEN_N\n"},
          {"base-none", "#define PPL_BASE\n#define PPL_VOXEL\n"},
          {"full-novoxel", ""},
+         {"full-texel-edge", "#define PPL_VOXEL\n#define VXL_TEXEL_N\n#define PPL_EDGE_AUX\n"}, // pplEdgeNormal without relief
+         {"base-texel-edge", "#define PPL_BASE\n#define PPL_VOXEL\n#define VXL_TEXEL_N\n#define PPL_EDGE_AUX\n"},
       };
+      Path ev = dir.resolve("encode.vert"), ef = dir.resolve("encode.frag"); // the pass that decides the planes (pzopt.ReliefAux)
+      Files.writeString(ev, ReliefAux.VERT);
+      Files.writeString(ef, ReliefAux.ENCODE_FRAG);
+      bad += run(check.toString(), ev.toString(), ef.toString());
       for (String[] f : frags) {
          Path p = dir.resolve("chunk-" + f[0] + ".frag");
          Files.writeString(p, "#version 420\n" + f[1] + tint + body);

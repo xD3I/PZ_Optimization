@@ -261,6 +261,30 @@ public final class PuddleCache {
    }
 
    /**
+    * liquidGround: the simulated water covers 64 x 64 squares round the player and fades out over the last four; the game's own puddles
+    * lie on the ground beyond, faded in over the same four (pzoptHole in the pzopt_puddles_* programs). Street level only, as the water.
+    */
+   public static void beyond(int playerIndex, ArrayList<IsoChunk> onScreenChunks) {
+      if (PuddleVbo.enabled() && Config.PUDDLE_EARLY_Z) {
+         frame++;
+         hole = true;
+         try {
+            renderVbo(IsoPuddles.getInstance(), playerIndex, onScreenChunks, 0);
+         } finally {
+            hole = false;
+         }
+      }
+   }
+
+   private static boolean hole;
+
+   /** Whether all of a chunk lies under the simulated water, where that is at its full strength. */
+   static boolean covered(int wx, int wy, int waterX, int waterY) {
+      int x = wx * 8 - waterX, y = wy * 8 - waterY;
+      return x >= 4 && y >= 4 && x + 8 <= 60 && y + 8 <= 60;
+   }
+
+   /**
     * puddleVbo: same batch bookkeeping as {@link #render}, but nothing is copied per frame. A batch is packed with
     * the stock code when it is (re)built, its jiggle normalised to zero, and uploaded to its own GL buffer; later
     * frames only re-upload it when its lights changed (LightingJNI hook), the camera crossed a chunk edge (one depth
@@ -284,11 +308,12 @@ public final class PuddleCache {
             continue;
          }
          PuddleVbo.Frame f = PuddleVbo.begin(playerIndex, z, jx, jy, shaderShift ? jd : 0.0F);
+         f.hole(hole);
 
          ArrayList<IsoChunk> chunks = PassIndex.at(PassIndex.PUDDLES, z, playerIndex, onScreenChunks); // loops=L1
          for (int i = 0; i < chunks.size(); i++) {
             IsoChunk chunk = chunks.get(i);
-            if (z < chunk.minLevel || z > chunk.maxLevel) {
+            if (z < chunk.minLevel || z > chunk.maxLevel || hole && covered(chunk.wx, chunk.wy, Liquid.waterX(), Liquid.waterY())) {
                continue;
             }
             FBORenderLevels renderLevels = chunk.getRenderLevels(playerIndex);

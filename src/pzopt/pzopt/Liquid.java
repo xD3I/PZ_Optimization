@@ -1574,7 +1574,8 @@ public final class Liquid {
       boolean reset, tops, holes, fits;
       String tag = "";
       LiquidGlassGpu.Frame glass;
-      final Step glassSim = new Step(this, 7), glassDraw = new Step(this, 8);
+      final Step glassSim = new Step(this, 7), glassDraw = new Step(this, 8), eavesDraw = new Step(this, 9);
+      RoofDrips.Frame eaves;
 
       Frame() {
          this.q = new LiquidGpu.Params();
@@ -1669,6 +1670,15 @@ public final class Liquid {
       return Config.LIQUID_GROUND && groundShown;
    }
 
+   /** Where the simulated water lies (the least x and y of WIN squares), for the game's puddles that go on beyond it (PuddleCache.beyond). */
+   static int waterX() {
+      return winX;
+   }
+
+   static int waterY() {
+      return winY;
+   }
+
    /** The wind for all of it (pzopt.Air: the hair hangs in the same one). */
    private static void wind(LiquidGpu.Params q) {
       q.windX = Air.windX;
@@ -1677,6 +1687,55 @@ public final class Liquid {
       System.arraycopy(Air.gust, 0, q.gust, 0, 4);
       q.windGone = (float)Air.windGone;
    }
+
+   /**
+    * Where drops may land and be seen: the picture's own rectangle in u = x - y, v = x + y (a square of the world is a diamond on the screen and left
+    * its corners dry), wider by what falls slanting, lower by what is still in the air over the lower edge. Whole steps of 4: a change moves every drop.
+    */
+   private static void rainField(LiquidGpu.Params q, int playerIndex, float zoom) {
+      q.rainField[2] = 0F;
+      if (q.rainDrops <= 0) {
+         return;
+      }
+      float ku = 32F * Core.tileScale, kv = 16F * Core.tileScale, f = 0.8F * Math.min(1F, 9F / Math.max(1F, (float)Math.hypot(q.windX, q.windY))) * 1.65F * (q.rainTop / 8.5F);
+      float wu = (q.windX - q.windY) * f, wv = (q.windX + q.windY) * f, au = anchorX - anchorY, av = anchorX + anchorY;
+      float u0 = IsoCamera.frameState.offX / ku - au, v0 = IsoCamera.frameState.offY / kv - av + 6F * winZ;
+      float u1 = u0 + IsoCamera.getScreenWidth(playerIndex) * zoom / ku, v1 = v0 + IsoCamera.getScreenHeight(playerIndex) * zoom / kv + 6F * 3.4F;
+      u0 += Math.min(0F, wu) - 1F;
+      v0 += Math.min(0F, wv) - 1F;
+      u1 += Math.max(0F, wu) + 1F;
+      v1 += Math.max(0F, wv) + 1F;
+      q.rainField[0] = u0;
+      q.rainField[1] = v0;
+      q.rainField[2] = (float)Math.ceil((u1 - u0) / 4F) * 4F;
+      q.rainField[3] = (float)Math.ceil((v1 - v0) / 4F) * 4F;
+      q.rainDrops = (int)(q.rainDrops * Math.max(1F, q.rainField[2] * q.rainField[3] * 0.5F / (4F * q.rainHalf * q.rainHalf))); // (as dense as before)
+      if (Config.INSTRUMENT && framesLive % 600 == 0) {
+         Log.info(String.format(Locale.ROOT, "liquid: rain field %.1f %.1f %.0f x %.0f, old half %.1f, wind %.1f %.1f, player %.1f %.1f, drops %d, far light %.2f", u0, v0, q.rainField[2], q.rainField[3], q.rainHalf, q.windX, q.windY, q.rainX, q.rainY, q.rainDrops, q.far[0]));
+      }
+      // the light out there: the mean of the open squares along the map's rim
+      int n = 0, r = 0, g = 0, b = 0;
+      for (int i = 2; i < WIN - 2; i++) {
+         for (int side = 0; side < 4; side++) {
+            int k = index(winX + (side == 0 ? 2 : side == 1 ? WIN - 3 : i), winY + (side == 2 ? 2 : side == 3 ? WIN - 3 : i), winZ), c = light[k];
+            if (c < 0 && (world[k] & 64) != 0) {
+               n++;
+               r += c & 255;
+               g += c >> 8 & 255;
+               b += c >> 16 & 255;
+            }
+         }
+      }
+      if (n > 0) {
+         FAR[0] = r / 255F / n;
+         FAR[1] = g / 255F / n;
+         FAR[2] = b / 255F / n;
+         FAR[3] = 1F;
+      }
+      System.arraycopy(FAR, 0, q.far, 0, 4);
+   }
+
+   private static final float[] FAR = new float[4];
 
    private static long[] poolBits = new long[0];
    private static int[] poolLevel = new int[0];
@@ -1865,6 +1924,9 @@ public final class Liquid {
                   if (!room(x, y, l) || room(x, y, l + 1)) {
                      continue; // not the top room under a roof
                   }
+                  if (Config.ROOF_DRIPS && RoofDrips.sloped(cell.getGridSquare(x, y, l + 1))) {
+                     continue; // roofDrips has its water
+                  }
                   if (!room(x, y + 1, l)) {
                      eaves.add(new int[] {x, y, l, 0});
                   }
@@ -1947,18 +2009,18 @@ public final class Liquid {
       }
       LiquidBody.update(c, rainNow());
       LiquidCars.frame(c, rainNow());
-      boolean drips = rainOn() && (LiquidGlass.frame(c, rainNow(), glassDt()) | LiquidCars.drips()), bleeds = LiquidBleeding.busy(c);
+      boolean drips = rainOn() && (LiquidGlass.frame(c, rainNow(), glassDt()) | LiquidCars.drips()), bleeds = LiquidBleeding.busy(c), eave = rainOn() && RoofDrips.frame(c, rainNow(), glassDt());
       float ran = keep == null || lastNs == 0L || zombie.GameTime.isGamePaused() ? 0F : Math.min(0.1F, (System.nanoTime() - lastNs) * 1e-9F) * Math.min(4F, Math.max(0F, zombie.GameTime.getInstance().getTrueMultiplier()));
       synchronized (source) {
          keepFrame(ran);
       }
       tracks();
-      if (!on() && !raining && !wet && !drips) {
+      if (!on() && !raining && !wet && !drips && !eave) {
          lastNs = keep == null ? lastNs : System.nanoTime();
          walls();
          return;
       }
-      if (idle() && !raining && !wet && !drips && !bleeds && !LiquidCars.busy() && LiquidGpu.errands.isEmpty()) {
+      if (idle() && !raining && !wet && !drips && !eave && !bleeds && !LiquidCars.busy() && LiquidGpu.errands.isEmpty()) {
          lastNs = keep == null ? lastNs : System.nanoTime();
          walls();
          ended();
@@ -1981,7 +2043,7 @@ public final class Liquid {
             f = FRAMES[frameIndex & 7] = new Frame();
          }
          frameIndex++;
-         if (raining || wet || drips || filmFor <= 0F && liveFor <= 0F && dripFor <= 0F || Math.abs(IsoCamera.frameState.camCharacterX - anchorX) > 32F || Math.abs(IsoCamera.frameState.camCharacterY - anchorY) > 32F) { // (gone far, or come back, while it was still wet)
+         if (raining || wet || drips || eave || filmFor <= 0F && liveFor <= 0F && dripFor <= 0F || Math.abs(IsoCamera.frameState.camCharacterX - anchorX) > 32F || Math.abs(IsoCamera.frameState.camCharacterY - anchorY) > 32F) { // (gone far, or come back, while it was still wet)
             anchor(IsoCamera.frameState.camCharacterX, IsoCamera.frameState.camCharacterY, IsoCamera.frameState.camCharacterZ);
          }
          window(playerIndex, dt);
@@ -2064,6 +2126,7 @@ public final class Liquid {
          q.rainTop = (winZ + 3.4F) * LEVEL;
          wind(q);
          q.rainHalf = Math.min(64F, q.rainHalf + 0.3F * (float)Math.hypot(q.windX, q.windY)); // (what lands beside the picture crosses it slanting)
+         rainField(q, playerIndex, zoom);
          q.snowfall = cm != null && cm.getPrecipitationIsSnow() ? rain * 0.03F * Config.LIQUID_WASH_PCT / 100F : 0F; // (a stain is covered in about a minute of heavy snow)
          q.filmStep = filmFor > 0F || q.rain + q.snowfall > 0F;
          q.ground = groundOn() && groundLevel(cm) > 1F && cell.getSnowTarget() <= 0;
@@ -2162,9 +2225,15 @@ public final class Liquid {
    }
 
    /** After the windows of every level: the rain on them (liquidGlass). */
-   public static void queueGlass(int playerIndex) {
-      if (playerIndex == 0 && cur != null && cur.glass != null && cur.glass.n > 0) {
+   public static void queueGlass(int playerIndex, java.util.ArrayList<zombie.iso.IsoChunk> chunks) {
+      if (playerIndex == 0 && cur != null && cur.glass != null) {
+         LiquidGlass.roofs(playerIndex, chunks, anchorX, anchorY);
+      }
+      if (playerIndex == 0 && cur != null && cur.glass != null && cur.glass.n + cur.glass.nRoof > 0) {
          SpriteRenderer.instance.drawGeneric(cur.glassDraw);
+      }
+      if (playerIndex == 0 && cur != null && (cur.eaves = RoofDrips.collect(playerIndex, chunks, anchorX, anchorY, winZ, cur.q.windX, cur.q.windY)) != null) {
+         SpriteRenderer.instance.drawGeneric(cur.eavesDraw);
       }
    }
 
@@ -2186,7 +2255,7 @@ public final class Liquid {
 
    public static String stats() {
       return String.format(Locale.ROOT, "liquid: %d wounds, %d bleeds, %d particles emitted, %d splats held, %d frames, game thread %.1f us a frame, %d solver steps%s", wounds, bleeds, source.emittedTotal,
-         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (LiquidTracks.marks == 0 ? "" : "\nliquid: tracks: " + LiquidTracks.stats()) + (Config.LIQUID_GLASS ? "\nliquid: " + LiquidGlass.stats() : "") + (Config.LIQUID_CARS ? "\nliquid: " + LiquidCars.describe() : "") + (Config.LIQUID_BLEEDING ? "\nliquid: " + LiquidBleeding.describe() : "") + (Config.LIQUID_WATERS ? "\nliquid: " + LiquidWaters.describe() : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
+         heldSplats, framesLive, gameFrames == 0 ? 0.0 : gameNs / 1e3 / gameFrames, LiquidGpu.steps, LiquidGpu.failed ? " (failed)" : "") + (LiquidTracks.marks == 0 ? "" : "\nliquid: tracks: " + LiquidTracks.stats()) + (Config.LIQUID_GLASS ? "\nliquid: " + LiquidGlass.stats() : "") + (Config.ROOF_DRIPS ? "\nliquid: " + RoofDrips.stats() : "") + (Config.LIQUID_CARS ? "\nliquid: " + LiquidCars.describe() : "") + (Config.LIQUID_BLEEDING ? "\nliquid: " + LiquidBleeding.describe() : "") + (Config.LIQUID_WATERS ? "\nliquid: " + LiquidWaters.describe() : "") + (keep == null ? "" : "\nliquid: kept: " + keep.describe());
    }
 
    // ------------------------------------------------------------------------------------------------- the render thread
@@ -2235,9 +2304,9 @@ public final class Liquid {
                LiquidGpu.endPasses();
                GpuSections.markNow("liquidSim" + f.tag, true);
             } else if (what == 7) {
-               GpuSections.markNow("liquidGlassSim" + f.tag, false);
+               GpuSections.markNow("liquidGlassSim" + f.tag + f.glass.tag, false);
                LiquidGlassGpu.sim(f.glass);
-               GpuSections.markNow("liquidGlassSim" + f.tag, true);
+               GpuSections.markNow("liquidGlassSim" + f.tag + f.glass.tag, true);
             } else {
                // (no glGet a frame on the render thread: NVIDIA's threaded driver syncs on it)
                long key = ((long)Core.getInstance().getOffscreenWidth(0) << 32 | Core.getInstance().getOffscreenHeight(0)) * 31L + Float.floatToIntBits(RenderScale.scaleX()) * 7L
@@ -2278,9 +2347,14 @@ public final class Liquid {
                   LiquidGpu.endPasses();
                   GpuSections.markNow("liquidDoors" + f.tag, true);
                } else if (what == 8) {
-                  GpuSections.markNow("liquidGlassDraw" + f.tag, false);
+                  GpuSections.markNow("liquidGlassDraw" + f.tag + f.glass.tag, false);
                   LiquidGlassGpu.draw(q, f.glass.tiles, f.glass.iso, f.glass.n, Config.LIQUID_RAIN >= 2, f.glass.fade, Config.DEV_LIQUID_VIEW == 12 ? 1 : 0);
-                  GpuSections.markNow("liquidGlassDraw" + f.tag, true);
+                  LiquidGlassGpu.drawRoofs(q, f.glass, Config.DEV_LIQUID_VIEW == 12 ? 1 : 0);
+                  GpuSections.markNow("liquidGlassDraw" + f.tag + f.glass.tag, true);
+               } else if (what == 9) {
+                  GpuSections.markNow("roofDrips" + f.tag, false);
+                  RoofDrips.draw(q, f.eaves);
+                  GpuSections.markNow("roofDrips" + f.tag, true);
                } else if (what == 4) {
                   GpuSections.markNow("liquidGround" + f.tag, false);
                   LiquidGpu.drawGround(q);

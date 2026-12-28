@@ -10,7 +10,7 @@ import zombie.iso.objects.IsoThumpable;
 import zombie.iso.objects.IsoWindow;
 
 /**
- * Reads one chunk's walls, doors, windows, floors and roofs into {@link SoundMap}'s kinds. Game thread only. Furniture, fences one can climb, bars, trees and
+ * Reads one chunk's walls, doors, windows, floors and roofs into {@link SoundMap}'s kinds. Game thread only. Furniture, fences and low walls one can climb, bars, trees and
  * cars let everything through.
  */
 final class SoundMapScan {
@@ -43,6 +43,7 @@ final class SoundMapScan {
    private static void square(IsoGridSquare sq, SoundMap.Cells c, int at, int z) {
       int n = 0, w = 0; // 1 wall, 2 window frame, 4 door frame
       int matN = 0, matW = 0, paneN = -1, paneW = -1, leafN = -1, leafW = -1;
+      boolean room = sq.getRoom() != null;
       var objects = sq.getObjects();
       for (int k = 0, size = objects.size(); k < size; k++) {
          IsoObject o = objects.get(k);
@@ -69,8 +70,7 @@ final class SoundMapScan {
          if (p == null) {
             continue;
          }
-         int en = (p.has(IsoFlagType.WallN) || p.has(IsoFlagType.WallNW) ? 1 : 0) | (p.has(IsoFlagType.WindowN) ? 2 : 0) | (p.has(IsoFlagType.DoorWallN) ? 4 : 0);
-         int ew = (p.has(IsoFlagType.WallW) || p.has(IsoFlagType.WallNW) ? 1 : 0) | (p.has(IsoFlagType.WindowW) ? 2 : 0) | (p.has(IsoFlagType.DoorWallW) ? 4 : 0);
+         int en = frame(p, true, room), ew = frame(p, false, room);
          if ((en | ew) != 0) {
             int m = material(p.get("Material"), z < 0 ? SoundMap.WALL_BRICK : SoundMap.WALL_LIGHT);
             if (m != 0) {
@@ -86,6 +86,18 @@ final class SoundMapScan {
       }
       c.north[at] = (byte) edge(n, matN, paneN, leafN);
       c.west[at] = (byte) edge(w, matW, paneW, leafW);
+   }
+
+   /**
+    * What a tile stands for in a square's north (or west) edge: 1 wall, 2 window frame, 4 door frame. A wall one can climb over (a roof's parapet, the low
+    * wall of a balcony or a porch) is none where no room is: sound goes over it, as in the game's own FMODAmbientWallLevelData.
+    */
+   static int frame(PropertyContainer p, boolean north, boolean room) {
+      boolean wall = p.has(north ? IsoFlagType.WallN : IsoFlagType.WallW) || p.has(IsoFlagType.WallNW);
+      if (wall && !room && p.has(north ? IsoFlagType.HoppableN : IsoFlagType.HoppableW)) {
+         wall = false;
+      }
+      return (wall ? 1 : 0) | (p.has(north ? IsoFlagType.WindowN : IsoFlagType.WindowW) ? 2 : 0) | (p.has(north ? IsoFlagType.DoorWallN : IsoFlagType.DoorWallW) ? 4 : 0);
    }
 
    static int edge(int frame, int wall, int pane, int leaf) {

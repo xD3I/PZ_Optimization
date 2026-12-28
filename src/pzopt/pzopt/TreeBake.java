@@ -178,7 +178,7 @@ public final class TreeBake {
     * stripes with sunShadows). Those textures re-bake instead, as with treeAppend off.
     */
    public static boolean appendAllowed() {
-      return !ChunkAo.enabled() && !ReliefAux.wanted();
+      return !ChunkAo.enabled() && !ReliefAux.reliefWanted();
    }
 
    /** Depth step between neighbouring trees of one iso row ({@link #rowStagger}): ~6.5 DEPTH16 steps, a seventh of a square. */

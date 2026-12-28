@@ -32,6 +32,7 @@ final class SoundEngine {
       boolean watched; // not from an emitter: its place is read from FMOD
       // the worker's from here on
       private int kind; // 0 unknown, 1 3D, 2 left alone
+      private boolean around; // the world's ambience: no place of its own
       private boolean attached, solved, quiet;
       private long group, pan, up, eq, send;
       private long first;
@@ -72,6 +73,10 @@ final class SoundEngine {
    final ConcurrentLinkedQueue<SoundMap.Cells> chunks = new ConcurrentLinkedQueue<>();
    private final ArrayList<Voice> pending = new ArrayList<>(), stale = new ArrayList<>();
    private final java.util.HashMap<Long, Integer> kinds = new java.util.HashMap<>();
+   /** The description of the event World/Ambiance: rain, wind, birds, all in one, the listener is always in the middle of it. */
+   volatile long ambience;
+   /** A player here is in no room (a street, a roof, a balcony, a porch): the ambience is as loud there as on the street, and its echo is the one around them. */
+   volatile boolean roomless;
    private volatile float[] listener; // x, y, z (storeys) of every player on this machine
    private float lx, ly, lz;
    private boolean off; // the game's own rules have their turn
@@ -178,6 +183,7 @@ final class SoundEngine {
                }
             }
             v.kind = k;
+            v.around = d != 0L && d == this.ambience;
          }
          if (v.kind == 2 || this.listener != null && this.rounds > 0 && this.attach(v, now)) {
             this.pending.remove(i);
@@ -351,7 +357,20 @@ final class SoundEngine {
          v.y = this.read[1];
          v.z = this.read[2] / 3;
       }
-      float x = beside(v.x, this.lx), y = beside(v.y, this.ly), z = v.z, dx = x - this.lx, dy = y - this.ly, dz = (z - this.lz) * 3, true3 = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (v.around && this.roomless) { // the game keeps it on level 0: from a roof the way there would go through the floors, into the rooms' reverb
+         Arrays.fill(v.way.loss, 0);
+         v.way.round = v.round = 0;
+         for (int b = 0; b < 3; b++) {
+            v.loss[b] -= v.loss[b] * k;
+         }
+         v.offX -= v.offX * k;
+         v.offY -= v.offY * k;
+         v.offZ = this.listener.length > 3 ? 0 : (this.lz - v.z) * 3;
+         v.height -= v.height * k;
+         v.distance = 0;
+         return;
+      }
+      float x = beside(v.x, this.lx), y = beside(v.y, this.ly), z = this.storey(v), dx = x - this.lx, dy = y - this.ly, dz = (z - this.lz) * 3, true3 = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
       float h = z - (float) Math.floor(z + 0.01F) < 0.02F ? z + v.lift : z;
       boolean sky = dz > 40, phones = this.ears != null && this.ears.on(), split = this.listener.length > 3;
       SoundPaths.Way w = v.way;
@@ -401,11 +420,17 @@ final class SoundEngine {
       } else {
          v.distance = true3;
       }
+      oz += (z - v.z) * 3;
       v.round = w.round;
       v.offX += (ox - v.offX) * k;
       v.offY += (oy - v.offY) * k;
       v.offZ = phones ? oz : v.offZ + (oz - v.offZ) * k; // the height is gone at once, the ear stage has it
       v.height += (up - v.height) * k;
+   }
+
+   /** The storey a sound is heard from: its own; the world's ambience, which the game keeps on level 0, from the one of a listener in a room upstairs. */
+   private float storey(Voice v) {
+      return v.around && this.lz > 0.5F ? Math.max(v.z, (float) Math.floor(this.lz + 0.01F)) : v.z;
    }
 
    /** A sound right on a square's edge (a door, a window) belongs to both sides: it is heard from the listener's. */
@@ -495,7 +520,11 @@ final class SoundEngine {
       if (this.reverbShare <= 0) {
          return -1;
       }
-      SoundSpace s = this.rooms.at((int) Math.floor(v.x), (int) Math.floor(v.y), (int) Math.floor(v.z + 0.01F));
+      if (v.around && this.roomless) {
+         return this.own;
+      }
+      float z = this.storey(v);
+      SoundSpace s = this.rooms.at((int) Math.floor(v.x), (int) Math.floor(v.y), (int) Math.floor(z + 0.01F));
       if (s == null || s.outdoors) {
          return OUTSIDE;
       }
@@ -507,7 +536,7 @@ final class SoundEngine {
       this.wish = s;
       this.wishX = v.x;
       this.wishY = v.y;
-      this.wishZ = v.z;
+      this.wishZ = z;
       return this.own;
    }
 
@@ -756,6 +785,25 @@ final class SoundEngine {
       }
       return String.format(java.util.Locale.ROOT, "%d events (%d 3D, %d with units, %d equalised, %d lifted, %d behind something, %d round a corner), %d floods of %d squares, attached after %.0f ms mean of %d, reverbs%s, fmod errors %s",
             this.voices.size(), three, with, eq, up, this.muffled, this.aroundCorners, this.paths.floods, this.paths.settled, this.attachMs / Math.max(1, this.attaches), this.attaches, s.isEmpty() ? " off" : s, this.f.errors());
+   }
+
+   /** The listener's surroundings and what is made of the world's ambience (rain, wind, birds), for the log. */
+   String place() {
+      SoundSpace o = this.rooms.outside(), s = this.reverbShare <= 0 ? null : this.rooms.at((int) Math.floor(this.lx), (int) Math.floor(this.ly), (int) Math.floor(this.lz + 0.01F));
+      String t = String.format(java.util.Locale.ROOT, "listener %.1f,%.1f,%.1f %s", this.lx, this.ly, this.lz, s == null ? "nowhere" : s.outdoors ? String.format(java.util.Locale.ROOT, "under the sky, echo %.2f s %.1f dB", o.decay, o.level)
+            : String.format(java.util.Locale.ROOT, "in a room of %d squares, %.2f s %.1f dB", s.squares, s.decay, s.level));
+      for (int i = 1; this.reverbShare > 0 && i < REVERBS; i++) {
+         Reverb r = this.reverbs[i];
+         if (r.used && r.space != null) {
+            t += String.format(java.util.Locale.ROOT, ", reverb %d at %.1f,%.1f,%.0f of %d squares", i, r.ax, r.ay, r.az, r.space.squares);
+         }
+      }
+      for (Voice v : this.voices.values()) {
+         if (v.around) {
+            t += ", world ambience: " + this.tell(v.inst);
+         }
+      }
+      return t;
    }
 
    /** What a test asks of one event. */

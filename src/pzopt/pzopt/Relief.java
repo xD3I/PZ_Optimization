@@ -179,7 +179,8 @@ public final class Relief {
       "bool rlfCode(ivec2 ti, float fade, out vec3 nr) {",
       "   rlfS = 0.0; rlfN0 = vec3(0.0, 0.0, 1.0); nr = rlfN0; rlfTi = ti;",
       "   float v = texelFetch(pzRlfAuxTex, ti, 0).r * 255.0;",
-      "   if (v < 0.5 || fade <= 0.0) return false;",
+      "   if (v < 0.5) return false;",
+      "   if (fade <= 0.0) { rlfN0 = rlfPlane(rlfClass(v)); nr = rlfN0; return true; }", // minified: the plane alone (pplEdgeNormal's too)
       "   nr = rlfDecode(v, rlfClass(v), fade);",
       "   return true;",
       "}",
@@ -316,7 +317,7 @@ public final class Relief {
     * texture's relief code on its unit (or none) and the key light (set when they change).
     */
    public static void chunkDraw(zombie.core.textures.TextureDraw texd) {
-      if (!sunPatched && !on()) {
+      if (!sunPatched && !on() && !ReliefAux.edges()) {
          return;
       }
       boolean off = renderDevOff; // devReliefAlternate: this frame draws without relief (the same programs, no code bound, no key light)
@@ -493,6 +494,6 @@ public final class Relief {
 
    /** Conditions pass, B359: chunkDraw has work (its own tests, asked once a frame by {@link BrHooks}). */
    static boolean brChunk() {
-      return sunPatched || on();
+      return sunPatched || on() || ReliefAux.edges();
    }
 }

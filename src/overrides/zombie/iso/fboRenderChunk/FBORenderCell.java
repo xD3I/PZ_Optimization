@@ -2409,7 +2409,7 @@ public final class FBORenderCell {
       if (pzopt.LoopAb.B53) pzopt.TranslucentIndex.end(); // pzopt: loops=B53
       FBORenderShadows.getInstance().endRender();
       pzopt.Mirrors.afterLevels(); // pzopt: mirrors, mirrorsCompositeOnce: every level's panes in one composite
-      pzopt.Liquid.queueGlass(playerIndex); // pzopt: liquidGlass, the rain on the windows that were drawn
+      pzopt.Liquid.queueGlass(playerIndex, this.perPlayerData[playerIndex].onScreenChunks); // pzopt: liquidGlass, the rain on the windows that were drawn
       pzopt.RealTrees.end(playerIndex); // pzopt: realTrees, the see-through parts of the trees over all that stands behind them
       pzopt.Liquid.queueParticles(playerIndex); // pzopt: liquidBlood, what is in the air
       pzopt.GlassShatter.draw(playerIndex); // pzopt: glassShatter, the flying pieces of the windows that broke
@@ -5149,6 +5149,7 @@ public final class FBORenderCell {
       }
       drawer.expectTexture(rcE.tex);
       this.pzoptTreeAppends.add(new Object[] {rcE, e, drawer, pzoptHeldE});
+      pzopt.ReliefAux.appended(rcE); // pzopt: pplEdgeNormal, the planes of that texture's texels are read again after the trees
       pzopt.TreeBake.appendsQueued++;
       return true;
    }
@@ -10051,7 +10052,7 @@ public final class FBORenderCell {
    }
 
    private void renderPuddles(int playerIndex) {
-      if (pzopt.Liquid.replacesPuddles()) { return; } // pzopt: liquidGround, the simulated water in their place
+      if (pzopt.Liquid.replacesPuddles()) { if (IsoPuddles.getInstance().shouldRenderPuddles()) pzopt.PuddleCache.beyond(playerIndex, this.perPlayerData[playerIndex].onScreenChunks); return; } // pzopt: liquidGround, the simulated water in their place, the game's puddles beyond it
       if (IsoPuddles.getInstance().shouldRenderPuddles()) {
          if (!FBORenderSnow.getInstance().isSnowAnywhere()) {
             pzopt.Ripples.gather(playerIndex); // pzopt: puddle ripples, the frame's rings ahead of the puddle draws

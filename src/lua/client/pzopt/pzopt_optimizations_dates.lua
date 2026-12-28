@@ -481,6 +481,7 @@ PzoptOptionDates = {
     devHandoffLog = "2026-10-15",
     devHandoffRecalcCheck = "2026-10-15",
     devHdrFrameLog = "2026-10-02",
+    devHdrMacTiming = "2026-12-28",
     devHdrTraceMs = "2026-09-25",
     devHdrWindowFail = "2026-10-18",
     devHeapCensus = "2026-12-14",

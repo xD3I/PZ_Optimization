@@ -180,12 +180,20 @@ lane_media() {
     cp "$sh/puddles_common.vert.h" "$osh/pzopt_puddles_common.vert.h"
     cp "$sh/puddles_common.frag.h" "$osh/pzopt_puddles_common.frag.h"
     # pzoptDepthShift: the camera jiggle's share of the depth for puddleVbo batches packed without it (PuddleVbo; 0 otherwise)
-    sed -e 's/^\(\s*\)vDepth = aFragDepth;/\1vDepth = aFragDepth + pzoptDepthShift;\n\1gl_Position.z = (vDepth * 2.0 - 1.0) * gl_Position.w; \/\/ pzopt: depth from the vertex (puddleEarlyZ, drawn with GL_DEPTH_CLAMP)/' \
+    # pzoptHole: where the simulated water lies (liquidGround): its corner, screen pixels a square; pzoptAt: the place from that corner,
+    # z = 1 while there is such water: then only real puddles lie beyond it, not the brown film the game draws over all wet ground (pzoptDeep)
+    sed -e 's/^\(\s*\)vertColour = color;/\1vertColour = color;\n\1vec2 pzoptUv = vec2(vertex.x, vertex.y * 2.0) \/ max(pzoptHole.z, 1.0);\n\1pzoptAt = pzoptHole.z > 0.0 ? vec3(vec2(pzoptUv.x + pzoptUv.y, pzoptUv.y - pzoptUv.x) * 0.5 - pzoptHole.xy, 1.0) : vec3(-1.0, -1.0, 0.0);/' \
+        -e 's/^out float vDepth;/out float vDepth;\nout vec3 pzoptAt;\nuniform vec3 pzoptHole;/' \
+        -e 's/^\(\s*\)vDepth = aFragDepth;/\1vDepth = aFragDepth + pzoptDepthShift;\n\1gl_Position.z = (vDepth * 2.0 - 1.0) * gl_Position.w; \/\/ pzopt: depth from the vertex (puddleEarlyZ, drawn with GL_DEPTH_CLAMP)/' \
         -e 's/^uniform mat4 ModelViewProjection;/uniform mat4 ModelViewProjection;\nuniform float pzoptDepthShift;/' \
       "$sh/puddles_common.vert.glsl" > "$osh/pzopt_puddles_common.vert.glsl"
-    grep -v 'gl_FragDepth = vDepth;' "$sh/puddles_common.frag.glsl" > "$osh/pzopt_puddles_common.frag.glsl"
+    grep -v 'gl_FragDepth = vDepth;' "$sh/puddles_common.frag.glsl" \
+      | sed -e 's/^varying float vDepth;/varying float vDepth;\nvarying vec3 pzoptAt;\nfloat pzoptDeep = 1.0;\nfloat pzoptBeyond() { vec2 r = min(pzoptAt.xy, vec2(64.0) - pzoptAt.xy); return (1.0 - smoothstep(0.0, 4.0, min(r.x, r.y))) * mix(1.0, pzoptDeep, pzoptAt.z); }/' \
+        -e 's/^\(\s*\)float alphaPuddlesDark = .*/&\n\1pzoptDeep = smoothstep(puddlesDark, puddlesAmbient, levelf*levelp);/' \
+        -e 's/gl_FragColor = fragCol;/gl_FragColor = vec4(fragCol.rgb, fragCol.a * pzoptBeyond());/' > "$osh/pzopt_puddles_common.frag.glsl"
     grep -q 'gl_Position.z = (vDepth' "$osh/pzopt_puddles_common.vert.glsl" && grep -q '^uniform float pzoptDepthShift;' "$osh/pzopt_puddles_common.vert.glsl" \
       && ! grep -q 'gl_FragDepth' "$osh/pzopt_puddles_common.frag.glsl" \
+      && grep -q 'pzoptAt = pzoptHole' "$osh/pzopt_puddles_common.vert.glsl" && [[ $(grep -c 'pzoptBeyond()' "$osh/pzopt_puddles_common.frag.glsl") == 4 && $(grep -c 'pzoptDeep = smoothstep' "$osh/pzopt_puddles_common.frag.glsl") == 3 ]] \
       || { echo "puddles_common shader units changed shape; puddleEarlyZ shaders not generated" >&2; exit 1; }
   else
     echo "puddle shaders not found next to the jar; the puddleEarlyZ shaders are not generated" >&2

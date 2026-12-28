@@ -44,6 +44,7 @@ public final class LiquidGlass {
       int x, y, z;
       byte[] mask;
       final float[] at = new float[PANE * 4];
+      RoofGlass.Face roof;     // it lies in a roof
    }
 
    private static final IdentityHashMap<Object, Pane> HOUSE = new IdentityHashMap<>();
@@ -63,6 +64,28 @@ public final class LiquidGlass {
 
    static boolean on() {
       return Config.LIQUID_GLASS && Config.LIQUID_RAIN >= 3 && !LiquidGlassGpu.failed && Liquid.rainOn();
+   }
+
+   private static final String ROOF = "roof";
+
+   /** The water of a face of roof glass (pzopt.RoofGlass). */
+   static Pane roof(RoofGlass.Face f, int variant, Texture t) {
+      Pane p = new Pane();
+      p.of = ROOF;
+      p.roof = f;
+      p.side = variant;
+      p.tex = t;
+      return p;
+   }
+
+   /** It is in the picture. */
+   static void roofSeen(Pane p) {
+      if (p.seen != frameNo) {
+         p.seen = frameNo;
+         if (p.tile < 0) {
+            WAIT.add(p);
+         }
+      }
    }
 
    static boolean cars() {
@@ -98,6 +121,8 @@ public final class LiquidGlass {
    private static void reset() {
       HOUSE.clear();
       WAIT.clear();
+      roofTiles = 0;
+      RoofGlass.reset();
       java.util.Arrays.fill(TILE, null);
       soaked = -1F;
       cell = null;
@@ -107,15 +132,20 @@ public final class LiquidGlass {
 
    private static void free(Pane p) {
       if (p.tile >= 0) {
+         roofTiles -= p.roof != null ? 1 : 0;
          TILE[p.tile] = null;
          p.tile = -1;
       }
-      if (p.of instanceof LiquidCars.Car car) {
+      if (p.roof != null) {
+         p.roof.pool.pane[p.side] = null;
+      } else if (p.of instanceof LiquidCars.Car car) {
          car.panes[p.side] = null;
       } else {
          HOUSE.remove(p.of);
       }
    }
+
+   static int roofTiles; // tiles that roofs have
 
    private static boolean give(Pane p) {
       int t = -1;
@@ -130,6 +160,15 @@ public final class LiquidGlass {
             t = i;
          }
       }
+      if (t < 0 && p.roof != null) { // (one tile serves a whole roof: it goes before a window's, up to 32 of them)
+         int last = -1;
+         for (int i = 0; i < TILES; i++) {
+            if (TILE[i].roof == null && !(TILE[i].of instanceof LiquidCars.Car)) {
+               last = i;
+            }
+         }
+         t = roofTiles < TILES * 4 / 9 ? last : -1;
+      }
       if (t < 0) {
          return false;
       }
@@ -137,6 +176,7 @@ public final class LiquidGlass {
          free(TILE[t]);
       }
       TILE[t] = p;
+      roofTiles += p.roof != null ? 1 : 0;
       p.tile = t;
       p.warm = 12;
       return true;
@@ -167,7 +207,8 @@ public final class LiquidGlass {
          f = FRAMES[(int)(frameNo & 7)] = new LiquidGlassGpu.Frame();
       }
       f.fresh.clear();
-      f.nStep = f.nWarm = f.n = f.nHouse = 0;
+      f.nStep = f.nWarm = f.n = f.nHouse = f.nRoof = 0;
+      f.tag = RoofGlass.alternate(frameNo);
       f.dt = dt;
       float fall = rain > 0.01F ? 0.25F + 0.75F * rain : 0F;
       if (LiquidCars.now != null && Config.LIQUID_CARS) {
@@ -176,7 +217,7 @@ public final class LiquidGlass {
          }
       }
       for (Pane p : WAIT) {
-         if (p.tile < 0 && p.seen >= frameNo - 2 && HOUSE.get(p.of) == p) {
+         if (p.tile < 0 && p.seen >= frameNo - 2 && (p.roof != null || HOUSE.get(p.of) == p)) {
             look(p, fall);
             if (p.rain > 0.02F || soaked * p.share > 0.08F) {
                p.wet = soaked * Math.min(1F, 0.35F + p.share);
@@ -184,6 +225,7 @@ public final class LiquidGlass {
                   LiquidGlassGpu.Fresh n = new LiquidGlassGpu.Fresh();
                   n.tile = p.tile;
                   n.of = p.tex;
+                  n.roof = p.roof;
                   System.arraycopy(p.iso, 0, n.iso, 0, 4);
                   System.arraycopy(p.uv, 0, n.uv, 0, 4);
                   cover(p, n);
@@ -198,7 +240,7 @@ public final class LiquidGlass {
          if (p == null) {
             continue;
          }
-         boolean house = !(p.of instanceof LiquidCars.Car);
+         boolean roof = p.roof != null, house = !(p.of instanceof LiquidCars.Car);
          if (house) {
             look(p, fall);
          }
@@ -208,7 +250,19 @@ public final class LiquidGlass {
             continue;
          }
          float[] a = p.at;
-         if (house) {
+         if (roof) {
+            RoofGlass.Face q = p.roof;
+            a[0] = q.w;
+            a[1] = q.len;
+            a[2] = LiquidGlassGlsl.TW / q.w;
+            a[3] = LiquidGlassGlsl.TH / q.len;
+            a[4] = 0F;
+            a[5] = Math.max(0.28F, 1.6F * q.s * LEVEL / q.stretch); // (what its weight pulls along the slope; flat glass is laid with a little fall)
+            a[7] = (p.tile * 131 + p.side * 977) & 4095;
+            a[8] = 0F; // (nothing is seen falling off its lower end)
+            a[11] = 2F;
+            a[15] = 2F;
+         } else if (house) {
             a[0] = 1F;
             a[1] = LEVEL;
             a[2] = LiquidGlassGlsl.TW;
@@ -232,7 +286,7 @@ public final class LiquidGlass {
          a[6] = p.rain;
          a[10] = p.wet;
          System.arraycopy(a, 0, f.pane, i * PANE * 4, PANE * 4);
-         if (p.seen >= frameNo - 3) {
+         if (p.seen >= frameNo - 3 && (!roof || RoofGlass.on())) {
             f.step[f.nStep++] = i;
             if (house && p.front && p.of instanceof IsoWindow) {
                int o = f.nHouse++ * 4;
@@ -256,8 +310,8 @@ public final class LiquidGlass {
       if (Config.INSTRUMENT && frames % 2000 == 0) {
          StringBuilder o = new StringBuilder(stats());
          for (Pane p : TILE) {
-            if (p != null && (p.of instanceof LiquidCars.Car || p.tile < 6) && o.length() < 1200) {
-               o.append(String.format(java.util.Locale.ROOT, " | %s tile %d rain %.2f wet %.2f pull %.2f %.2f air %.1f light %.2f", p.of instanceof LiquidCars.Car ? "car" : "house", p.tile, p.at[6], p.at[10], p.at[4], p.at[5], p.at[11], p.light));
+            if (p != null && o.length() < 6000) {
+               o.append(String.format(java.util.Locale.ROOT, " | %s tile %d at %d,%d,%d %s front %b seen %d drape %s rain %.2f wet %.2f pull %.2f %.2f air %.1f light %.2f", p.roof != null ? "roof" : p.of instanceof LiquidCars.Car ? "car" : "house", p.tile, p.x, p.y, p.z, p.north ? "N" : "W", p.front, frameNo - p.seen, p.drape == null || p.drape.getSprite() == null ? "-" : p.drape.getSprite().getName(), p.at[6], p.at[10], p.at[4], p.at[5], p.at[11], p.light));
             }
          }
          Log.info(o.toString());
@@ -285,6 +339,11 @@ public final class LiquidGlass {
 
    /** What of the rain reaches a house's pane: which side of it is outdoors, how the wind stands. */
    private static void look(Pane p, float fall) {
+      if (p.roof != null) {
+         p.share = p.rain = 1F;
+         p.rain = fall * 1.1F;
+         return;
+      }
       if (time - p.looked > 1.5) {
          p.looked = time;
          IsoGridSquare s = cell.getGridSquare(p.x, p.y, p.z), o = s == null ? null : s.getAdjacentSquare(p.north ? IsoDirections.N : IsoDirections.W);
@@ -482,6 +541,13 @@ public final class LiquidGlass {
       p.light = Math.max(p.r, Math.max(p.g, p.b));
    }
 
+   /** Where the panes were drawn: the roofs' glass too, then what is to be drawn is known. */
+   static void roofs(int playerIndex, ArrayList<zombie.iso.IsoChunk> chunks, int anchorX, int anchorY) {
+      if (cur != null && cell != null) {
+         RoofGlass.collect(cur, playerIndex, chunks, cell, time, anchorX, anchorY, soaked, frameOn && soaked > 0.05F);
+      }
+   }
+
    public static void end() {
       Pane p = cap;
       LiquidGlassGpu.Frame f = cur;
@@ -500,6 +566,6 @@ public final class LiquidGlass {
    }
 
    public static String stats() {
-      return String.format(java.util.Locale.ROOT, "rain on glass: %d frames, %.1f panes, game thread %.2f us a frame, %s", frames, frames == 0 ? 0.0 : (double)panes / frames, frames == 0 ? 0.0 : ns / 1e3 / frames, LiquidGlassGpu.describe());
+      return String.format(java.util.Locale.ROOT, "rain on glass: %d frames, %.1f panes, game thread %.2f us a frame, %s", frames, frames == 0 ? 0.0 : (double)panes / frames, frames == 0 ? 0.0 : ns / 1e3 / frames, LiquidGlassGpu.describe()) + "; " + RoofGlass.stats();
    }
 }

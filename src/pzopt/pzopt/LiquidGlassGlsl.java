@@ -146,8 +146,12 @@ final class LiquidGlassGlsl {
 
    static final String MASK = "#version 430\nlayout(local_size_x = 8, local_size_y = 8) in;\n" + PANES + STATE + BEADS + """
       layout(rgba16f, binding = 0) uniform image2D map; layout(r32ui, binding = 1) uniform uimage2D heads; layout(r16f, binding = 2) writeonly uniform image2D stain;
-      layout(binding = 0) uniform sampler2D sprite; uniform int uTile, uCar; uniform vec4 uIso, uTex;  // the picture's rectangle: u = x - y, v = x + y - 6 levels, from the pane's corner | in its texture
-      float alpha(vec2 q) { if (uCar == 1) return any(lessThan(q, vec2(0.0))) || any(greaterThan(q, PN[uTile * PANE].xy)) ? 0.0 : textureLod(sprite, q / PN[uTile * PANE].xy, 0.0).r; float k = PN[uTile * PANE + 3].w, up = (2.4494898 - q.y) / 2.4494898; vec2 w = k < 0.5 ? vec2(q.x, q.x) : vec2(-q.x, q.x); vec2 i = vec2(w.x, w.y - 6.0 * up), f = (i - uIso.xy) / (uIso.zw - uIso.xy);
+      layout(binding = 0) uniform sampler2D sprite; uniform int uTile, uCar; uniform vec4 uFace, uFace2, uDown; uniform vec4 uIso, uTex;  // the picture's rectangle: u = x - y, v = x + y - 6 levels, from the pane's corner | in its texture
+      // uCar 3: glass in a roof. Its plane (levels a square along x, y, at the corner; length a square) | the other one's, -1 the lower counts, 1 the higher | downhill, the tile's corner
+      float alphaRoof(vec2 q) {
+         vec2 p = uDown.zw + vec2(-uDown.y, uDown.x) * q.x + uDown.xy * (q.y / uFace.w); float z = dot(uFace.xy, p) + uFace.z, o = dot(uFace2.xy, p) + uFace2.z; if (uFace2.w * (z - o) < 0.0) return 0.0;
+         vec2 i = vec2(p.x - p.y, p.x + p.y - 6.0 * z), f = (i - uIso.xy) / (uIso.zw - uIso.xy); return any(lessThan(f, vec2(0.0))) || any(greaterThan(f, vec2(1.0))) ? 0.0 : textureLod(sprite, mix(uTex.xy, uTex.zw, f), 0.0).a; }
+      float alpha(vec2 q) { if (uCar == 3) return alphaRoof(q); if (uCar == 1) return any(lessThan(q, vec2(0.0))) || any(greaterThan(q, PN[uTile * PANE].xy)) ? 0.0 : textureLod(sprite, q / PN[uTile * PANE].xy, 0.0).r; float k = PN[uTile * PANE + 3].w, up = (2.4494898 - q.y) / 2.4494898; vec2 w = k < 0.5 ? vec2(q.x, q.x) : vec2(-q.x, q.x); vec2 i = vec2(w.x, w.y - 6.0 * up), f = (i - uIso.xy) / (uIso.zw - uIso.xy);
          return any(lessThan(f, vec2(0.0))) || any(greaterThan(f, vec2(1.0))) ? 0.0 : textureLod(sprite, mix(uTex.xy, uTex.zw, f), 0.0).a; }
       void main() {
          ivec2 t = ivec2(gl_GlobalInvocationID.xy); vec4 A = PN[uTile * PANE], B = PN[uTile * PANE + 1], C = PN[uTile * PANE + 2]; vec2 q = (vec2(t) + 0.5) / A.zw; float g = alpha(q), e = 0.018;
@@ -200,13 +204,36 @@ final class LiquidGlassGlsl {
       }
       """;
 
-   static final String DRAW_F = "#version 430\n" + LiquidDrawGlsl.VIEW + LiquidDrawGlsl.SHADE + PANES + LOOK + """
+   static final String DRAW_F = "#version 430\n" + LiquidDrawGlsl.VIEW + LiquidDrawGlsl.SHADE + PANES + LOOK + LiquidDrawGlsl.BEFORE + """
       flat in ivec2 vOrg; flat in vec4 vDens; flat in vec3 vLit; flat in vec3 vIn; flat in float vSky; flat in float vK; flat in int vKind; in vec2 vQ; uniform vec4 uGl;  // relief, how strong, dev, -
       layout(location = 0, index = 0) out vec4 oC; layout(location = 0, index = 1) out vec4 oT;
       void main() {
          vec2 x = vQ * vDens.zw; ivec2 b = ivec2(floor(x)); if (any(lessThan(b, ivec2(0))) || any(greaterThanEqual(b, ivec2(TW, TH)))) discard; float g = texture(glMap, (vec2(vOrg) + clamp(x, vec2(0.5), vec2(TW, TH) - 0.5)) / vec2(textureSize(glMap, 0))).z; if (g < 0.05) discard;
-         vec2 sl; float way, red, h = glassWater(x, vOrg, length(dFdx(x)), sl, way, red); if (h < 0.02) discard;
+         vec2 sl; float way, red, h = glassWater(x, vOrg, length(dFdx(x)), sl, way, red); if (h < 0.02 || covered()) discard;
          vec2 s = sl * vDens.zw * 0.001 * uGl.x; vec3 n = normalize(vKind == 0 ? vec3(-s.x, 1.0, s.y) : vec3(1.0, -s.x, s.y)), col, keep; glassLook(h * 1.35, way * 1.35, red, s.x * 1.3, s.y * 1.3, n, vLit * 1.4, vIn, vSky, col, keep);
+         float k = g * uGl.y * vK; if (uGl.z > 0.5) { col = vec3(h * 0.12, way, g * 0.3); keep = vec3(0.0); k = 1.0; }
+         oC = vec4(col * k, 0.0); oT = vec4(mix(vec3(1.0), keep, k), 1.0);
+      }
+      """;
+
+   /** The same on the glass of a roof: along its slope, one tile of water for many squares. */
+   static final String ROOF_V = "#version 430\n" + LiquidDrawGlsl.VIEW + LiquidDrawGlsl.LIGHT + PANES + """
+      layout(std430, binding = 10) readonly buffer B10 { vec4 RF[]; };  // three a square: the pane's corner, tile | downhill, how far down a length of it goes, level | light, strength
+      flat out ivec2 vOrg; flat out vec4 vDens; flat out vec3 vLit; flat out vec3 vIn; flat out float vK; flat out vec3 vR; flat out vec3 vD; out vec2 vQ;
+      void main() {
+         vec4 a = RF[gl_InstanceID * 3], b = RF[gl_InstanceID * 3 + 1], c = RF[gl_InstanceID * 3 + 2]; int t = int(a.w); vOrg = tileOrg(t); vDens = PN[t * PANE]; vQ = vec2(gl_VertexID & 1, gl_VertexID >> 1) * vDens.xy;
+         vR = vec3(-b.y, b.x, 0.0); vD = vec3(b.xy * sqrt(max(0.0, 1.0 - b.z * b.z)), -b.z); vec3 p = a.xyz + vR * vQ.x + vD * vQ.y, m = a.xyz + vR * vDens.x * 0.5 + vD * vDens.y * 0.5;
+         vec4 l = lightAt(m.xy, int(b.w) - 1); vLit = c.rgb; vIn = l.a > 0.0 ? l.rgb : vec3(0.0); vK = c.w; gl_Position = clip(toPx(p), toDepth(p, 0.3));  // (the pane's own depth is in the picture, in steps)
+      }
+      """;
+
+   static final String ROOF_F = "#version 430\n" + LiquidDrawGlsl.VIEW + LiquidDrawGlsl.SHADE + PANES + LOOK + LiquidDrawGlsl.BEFORE + """
+      flat in ivec2 vOrg; flat in vec4 vDens; flat in vec3 vLit; flat in vec3 vIn; flat in float vK; flat in vec3 vR; flat in vec3 vD; in vec2 vQ; uniform vec4 uGl;
+      layout(location = 0, index = 0) out vec4 oC; layout(location = 0, index = 1) out vec4 oT;
+      void main() {
+         vec2 x = vQ * vDens.zw; float g = texture(glMap, (vec2(vOrg) + clamp(x, vec2(0.5), vec2(TW, TH) - 0.5)) / vec2(textureSize(glMap, 0))).z; if (g < 0.05) discard;
+         vec2 sl; float way, red, h = glassWater(x, vOrg, length(dFdx(x)), sl, way, red); if (h < 0.02 || covered()) discard;
+         vec2 s = sl * vDens.zw * 0.001 * uGl.x; vec3 n = normalize(cross(vD, vR) * sign(cross(vD, vR).z) - vR * s.x - vD * s.y), col, keep; glassLook(h * 1.35, way * 1.35, 0.0, s.x * 1.3, s.y * 1.3, n, vLit * 1.4, vIn, 1.0, col, keep);
          float k = g * uGl.y * vK; if (uGl.z > 0.5) { col = vec3(h * 0.12, way, g * 0.3); keep = vec3(0.0); k = 1.0; }
          oC = vec4(col * k, 0.0); oT = vec4(mix(vec3(1.0), keep, k), 1.0);
       }

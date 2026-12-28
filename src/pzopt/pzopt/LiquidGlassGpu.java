@@ -25,6 +25,7 @@ final class LiquidGlassGpu {
       zombie.core.textures.Texture cover; // a curtain that hangs before it
       final float[] coverIso = new float[4], coverUv = new float[4];
       final float[] iso = new float[4], uv = new float[4];
+      RoofGlass.Face roof;             // a roof's glass: where it is comes from its plane
    }
 
    static final class Frame {
@@ -41,6 +42,9 @@ final class LiquidGlassGpu {
       int n;
       final int[] house = new int[TILES * 4], at = new int[TILES * 4]; // the panes the rain can wash blood off
       int nHouse;
+      final float[] roof = new float[RoofGlass.MAX * RoofGlass.INST]; // the squares of roof glass: corner, tile | downhill, fall, level | light, strength
+      int nRoof;
+      String tag = "";
    }
 
    static int map, heads, stain; // stain: the blood that lies on the panes themselves
@@ -68,6 +72,7 @@ final class LiquidGlassGpu {
       LiquidGpu.compute("glassMask", LiquidGlassGlsl.MASK);
       LiquidGpu.compute("glassWash", LiquidGlassGlsl.HOUSE_WASH);
       LiquidGpu.draw("glass", LiquidGlassGlsl.DRAW_V, LiquidGlassGlsl.DRAW_F);
+      LiquidGpu.draw("glassRoof", LiquidGlassGlsl.ROOF_V, LiquidGlassGlsl.ROOF_F);
       LiquidGpu.draw("glassDrips", LiquidGlassGlsl.DRIP_V, LiquidRainGlsl.CROWN_F);
    }
 
@@ -139,7 +144,24 @@ final class LiquidGlassGpu {
          GL13.glActiveTexture(GL13.GL_TEXTURE0);
          for (Fresh n : f.fresh) {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, n.mask != null ? mask(n.mask) : n.of != null ? n.of.getID() : n.tex);
-            LiquidGpu.i1("uCar", n.mask != null ? 1 : 0);
+            LiquidGpu.i1("uCar", n.mask != null ? 1 : n.roof != null ? 3 : 0);
+            if (n.roof != null) {
+               RoofGlass.Face q = n.roof, o = q.other;
+               n.iso[0] = n.of.getOffsetX();
+               n.iso[1] = n.of.getOffsetY();
+               n.iso[2] = n.of.getOffsetX() + n.of.getWidth();
+               n.iso[3] = n.of.getOffsetY() + n.of.getHeight();
+               for (int i = 0; i < 4; i++) { // the picture's rectangle in its frame: 128 x 256, the square's north corner at 64, 192
+                  n.iso[i] = (i & 1) == 0 ? n.iso[i] / n.of.getWidthOrig() * 2F - 1F : n.iso[i] / n.of.getHeightOrig() * 8F - 6F;
+               }
+               n.uv[0] = n.of.getXStart();
+               n.uv[1] = n.of.getYStart();
+               n.uv[2] = n.of.getXEnd();
+               n.uv[3] = n.of.getYEnd();
+               LiquidGpu.u4("uFace", q.a, q.b, q.c, q.stretch);
+               LiquidGpu.u4("uDown", q.gx, q.gy, q.ox, q.oy);
+               LiquidGpu.u4("uFace2", o == null ? 0F : o.a, o == null ? 0F : o.b, o == null ? 0F : o.c, o == null ? 0F : q.low ? -1F : 1F);
+            }
             LiquidGpu.i1("uTile", n.tile);
             LiquidGpu.u4("uIso", n.iso[0], n.iso[1], n.iso[2], n.iso[3]);
             LiquidGpu.u4("uTex", n.uv[0], n.uv[1], n.uv[2], n.uv[3]);
@@ -246,6 +268,7 @@ final class LiquidGlassGpu {
       LiquidGpu.view(q);
       GL20.glUniform4fv(LiquidGpu.loc("uIso"), iso);
       LiquidGpu.u4("uGl", 1F, fade, dev, 0F);
+      LiquidGpu.ask(q);
       textures(true);
       GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, n);
       textures(false);
@@ -253,10 +276,41 @@ final class LiquidGlassGpu {
          LiquidGpu.use(LiquidGpu.draw("glassDrips", LiquidGlassGlsl.DRIP_V, LiquidRainGlsl.CROWN_F));
          LiquidGpu.view(q);
          LiquidGpu.u4("uRainS", 0.0075F, 1F, 0F, 0F);
+         LiquidGpu.ask(q);
          GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, n * MOVERS);
       }
       LiquidGpu.done();
       drawn += n;
+   }
+
+   private static final java.nio.FloatBuffer RF = org.lwjgl.BufferUtils.createFloatBuffer(RoofGlass.MAX * RoofGlass.INST);
+   private static int bR;
+
+   /** The water on the glass of roofs: every square of it with the tile it shares. */
+   static void drawRoofs(LiquidGpu.Params q, Frame f, int dev) {
+      if (failed || map == 0 || f.nRoof == 0) {
+         return;
+      }
+      if (bR == 0) {
+         bR = LiquidGpu.buffer(16L);
+      }
+      LiquidGpu.state();
+      LiquidGpu.bind(4, LiquidGpu.lights());
+      LiquidGpu.bind(8, bP);
+      RF.clear();
+      RF.put(f.roof, 0, f.nRoof * RoofGlass.INST).flip();
+      GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, bR);
+      GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, RF, GL15.GL_STREAM_DRAW);
+      LiquidGpu.bind(10, bR);
+      LiquidGpu.use(LiquidGpu.draw("glassRoof", LiquidGlassGlsl.ROOF_V, LiquidGlassGlsl.ROOF_F));
+      LiquidGpu.view(q);
+      LiquidGpu.u4("uGl", 1F, f.fade, dev, 0F);
+      LiquidGpu.ask(q);
+      textures(true);
+      GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, f.nRoof);
+      textures(false);
+      LiquidGpu.done();
+      drawn += f.nRoof;
    }
 
    static void textures(boolean on) {

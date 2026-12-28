@@ -2538,6 +2538,11 @@ public final class Config {
    public static final boolean DEV_LIQUID_PASSES = bool("devLiquidPasses", false); // dev: a GPU section (gpuSections=true) for each pass of the liquid, named by the pass before it
    public static volatile int LIQUID_AMOUNT_PCT, LIQUID_DISTANCE_PCT, LIQUID_WIND_PCT, LIQUID_SPACING_MM, LIQUID_DRY_S, LIQUID_WASH_PCT, LIQUID_SURFACE_SCALE;
    public static volatile int LIQUID_RAIN; // liquidRain=off|drops|splash|full: rain that falls in the world (pzopt.LiquidRainGlsl), crowns where it lands, runoff from the roofs
+   public static volatile boolean ROOF_DRIPS; // roofDrips: with liquidRain, sloped roofs drip from their lower edge in the rain and for a while after (pzopt.RoofDrips)
+   public static volatile String LIQUID_DEPTH; // liquidDepth: auto | on | off, rain, its splashes and the rain on glass ask the scene's depth in their shaders (auto: AMD on Windows)
+   public static volatile boolean DEV_LIQUID_NO_DEPTH_TEST; // dev: the same passes without the hardware's depth test
+   public static volatile boolean LIQUID_GLASS_ROOFS; // liquidGlassRoofs: with liquidGlass also on the glass of roofs, skylights (pzopt.RoofGlass)
+   public static volatile int DEV_GLASS_ROOF_ALTERNATE; // dev: every N frames without it, GPU sections liquidGlassSim / liquidGlassDraw .on / .off
    public static volatile boolean LIQUID_GLASS; // liquidGlass: with liquidRain=full the rain runs down windows and glass doors, with liquidCars down a vehicle's windows (pzopt.LiquidGlass)
    public static volatile boolean LIQUID_STREAMS; // liquidStreams: with liquidGround, streets fall to their kerbs and to the south, the water and the blood on them run to the drains (pzopt.LiquidStreets)
    public static volatile boolean LIQUID_GROUND; // liquidGround: puddles are a shallow-water simulation (pzopt.LiquidGroundGlsl)
@@ -2802,6 +2807,7 @@ public final class Config {
    public static final boolean PPL_JIGGLE = bool("pplJiggle", true); // pixelLight: the point a pixel is lit at takes the camera's jiggle fix into account (the game moves every chunk texture by fixJigglyModels on screen and in depth; without it the point lay up to a tenth of a square off, and a surface at a square's edge took its light from the square beside it every other frame while walking: the goods on the Fossoil shelves against the unlit garage wall went black and back, 2026-09-29)
    public static final int PPL_NORMAL_SPAN = Math.max(1, Math.min(4, integer("pplNormalSpan", 2))); // pplTexelPos: the texel normal's neighbours this many texels away (1: DEPTH16 rounding flipped the snapped plane texel by texel)
    public static final int PPL_NORMAL_SPAN_WIDE = Math.max(0, Math.min(8, integer("pplNormalSpanWide", 4))); // pplTexelPos: a texel normal that did not snap to a floor / wall plane tries neighbours this many texels away and keeps that one when it snaps (DEPTH16 rounding left a dark dot lattice on walls, Discord 2026-10-04); 0 = off
+   public static final boolean PPL_EDGE_NORMAL = bool("pplEdgeNormal", true); // voxel lighting (and relief): the plane each chunk texture texel lies on, decided once after the bake by the votes of the texels around it and read in one fetch (pzopt.ReliefAux, a byte a texel, reliefAuxBudgetMb); false: from two neighbours per frame, where two flat faces meet a tie that the DEPTH16 rounding decided anew on every second row: dotted lines round doors, frames, furniture and along wall seams (Discord 2026-12-28)
    public static final boolean PPL_SMOOTH = bool("pplSmooth", true); // pixelLight: smoothstep weights between square centres (C1 light, no Mach bands; still one texture fetch)
    public static final String DEV_PPL_COST_AT = string("devPplCostAt", ""); // dev: t:mask,... seconds after the world is up: parts of the per-pixel shader off (1 lights, 2 edge path, 4 normals, 8 all but the position, 16 all, 32 the texture uploads, 64 the light via its uniform, 128 all the frame's GL work, 256 the stock chunk program, 512 the light-free variant everywhere, 1024 no pass in pass mode, 8192 two identical light-free programs alternating per draw), the composite timer names the mask
    public static final String DEV_PPL_ALTERNATE = string("devPplAlternate", ""); // dev: start,periodSec,maskA,maskB: from start the cost mask flips between A and B every period (256 = the unpatched stock chunk program on the same unlit bakes), the composite timer sums each mask apart: same-scene, drift-cancelling A/B
@@ -3510,6 +3516,11 @@ public final class Config {
       LIQUID_WATERS = bool("liquidWaters", false);
       LIQUID_STREAMS = bool("liquidStreams", true);
       LIQUID_GLASS = bool("liquidGlass", true);
+      ROOF_DRIPS = bool("roofDrips", true);
+      LIQUID_DEPTH = string("liquidDepth", "auto");
+      DEV_LIQUID_NO_DEPTH_TEST = bool("devLiquidNoDepthTest", false);
+      LIQUID_GLASS_ROOFS = bool("liquidGlassRoofs", true);
+      DEV_GLASS_ROOF_ALTERNATE = integer("devGlassRoofAlternate", 0);
       LIQUID_RAIN_DROPS = Math.max(200, Math.min(60000, integer("liquidRainDrops", 9000)));
       LIQUID_RAIN_CROWN = Math.max(2, Math.min(12, integer("liquidRainCrown", 5)));
       DEV_LIQUID_VIEW = integer("devLiquidView", 0);

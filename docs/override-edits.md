@@ -12333,3 +12333,55 @@ could put the launcher back. Discord report 1587115852006690948; reproduced with
 - `install.ps1` / `install.sh` refused a launcher in the cache form ("does not list "." before projectzomboid.jar") before they came to the code that resets it. They accept it now and put it back.
 - A PC that is stuck already needs the new installer once (or an uninstall, then an install).
 - Such a player's Better Car Physics does nothing beside us: we replace `BaseVehicle` and `CarController` too, and the agent's copy wins.
+
+## Dotted lines along edges with voxel lighting (2026-12-28, `pplEdgeNormal`): FBORenderCell
+
+Discord (oll_ie, 2026-12-28): dotted pixels round doors, frames, furniture and along wall seams, with `voxelLight` on. Voxel lighting lights every pixel by the plane its texel lies on, and
+`pplLazyNormal` worked that plane out per pixel from two neighbours, per axis the one with the smaller depth change. Where a wall facing +x meets one facing +y the depth changes as fast on one side as on the
+other (+-2 DEPTH16 steps a texel): the rounding decided, another way on every second row. Shown by `voxelLightNormal=none` (no dots) and a dump of the depth at the reporter's kind of room.
+
+- `ReliefAux.ENCODE_FRAG` decides the plane once after a texture's bake: a flat texel as before, any other by the votes of the 24 texels around it (which of the three planes foretells their depth, half a vote for two
+  side by side that slope like the plane). Leaves and round things get no vote and keep the old rule. The code texture is relief's (a byte a texel, plane x 81 + the slopes), so relief needs nothing more; without relief it
+  is kept for the planes alone (`ReliefAux.edges()`: voxel lighting with the texel normal), two textures a frame at most, inside `reliefAuxBudgetMb`.
+- `pplLazyNormal` reads one texel of it instead of five of the depth (`PPL_EDGE_AUX`). `Relief.chunkDraw` / `brChunk` bind it without relief too.
+- `FBORenderCell.pzoptQueueTreeAppend`: one line, a finished texture that gets a neighbour's trees is encoded again. `TreeBake.appendAllowed` asks for relief itself, not for the planes.
+- Doing the same per pixel in the composite cost +0.33 ms at 5120x2160 (1.29 to 1.62 ms) and still left dotted columns in room corners.
+- Zoomed out past `reliefMaxZoom` (1.75) no codes are held: the old rule there.
+- Measured (Rosewood living room, the reporter's settings, composite GPU median): RTX 4090 1.27 ms on, 1.28 off; Radeon 890M 2.70 on, 3.01 off. Memory 77 MB at 5120x2160 and zoom 0.75, 114 at zoom 1, 25 at 1920x1080.
+- Left: a few single specks at a wall seam on a chunk border. The grain on lamp-lit walls is relief's own and not touched.
+- Rig: `harness/edgedots.sh <label> <progress> [run.sh args]`. Test: `VoxelLightShaderTest` links the composite with `PPL_EDGE_AUX` and the encode pass.
+
+## Liquid rain fills the picture's corners (2026-12-28, no key): FBORenderCell, IsoPuddles' shaders
+
+Maintainer: the liquid rain is missing in the corners of the screen. The drops were scattered over a square of the world round the player, a diamond on the screen: 21-24 % of the ground in the picture stayed dry at zoom 1.
+
+- `Liquid.rainField`: the drops land in the picture's own rectangle (`uField`, u = x - y, v = x + y), wider by what falls slanting, as dense as before (`liquidRainDrops` is the number for the old square). The field is fixed in the
+  world and repeats, so it does not move with the camera; its size changes in steps of 4.
+- The map of floors, roofs and lights reaches 60 squares round the player: what lands beyond is open ground in the mean light of the map's rim.
+- Cost on the desktop at 5120x2160: 42 to 58 us at zoom 1, 42 to 52 us at 2.5.
+- `liquidGround` covers 64 x 64 squares and left the ground beyond dry. `FBORenderCell.renderPuddles`: with the simulated water shown the game's own puddles are drawn beyond it (`PuddleCache.beyond`, street level only), faded in over the
+  four squares over which the water fades out (`pzoptHole` in the generated `pzopt_puddles_*` shaders). Needs `puddleVbo` and `puddleEarlyZ` (both default); without them the ground beyond stays dry.
+  Only real puddles are drawn there (`pzoptDeep`): the brown film the game lays over all wet ground made a grey patch round the player when zoomed out, because the simulated water has no such film.
+- Rig: `harness/raincorners/run.sh`, `map.py` (the share of pixels that move, middle and corners).
+
+## Rain on glass roofs, dripping roofs, rain that showed through roofs (2026-12-28, `liquidGlassRoofs`, `roofDrips`, `liquidDepth`): FBORenderCell
+
+Discord (ismaello, thread 1587135762787336304, RX 6600, Windows): rain on windows shows through a tiled roof and through furniture; and skylights stay dry.
+
+- `liquidDepth=auto|on|off` (auto: AMD on Windows): with the hardware's depth test switched off for our rain passes (`devLiquidNoDepthTest`) the picture is the reporter's, so their driver seems not to hold it; the reason is unknown and nobody here
+  has such a machine. The shaders of rain, splashes, window rain, roof glass and roof drips compare with the scene's depth themselves then (`LiquidDrawGlsl.BEFORE`, `LiquidGpu.ask`; a copy of the depth through `AmdSafe.fresh`).
+  Not covered: drips off vehicles, blood in the air. Cost on the Radeon 890M: about +31 us for rain, +16 us for glass.
+- `liquidGlassRoofs` (`pzopt.RoofGlass`): the glass of roofs is in ordinary roof tiles, baked into the chunk textures. A table of their planes (from the game's depth maps, `harness/glassroof/planes.py`) says which way it slopes; the water is the
+  windows' simulation in one tile a kind of face, drawn on every square of it. 45 rare tiles (hips, valleys, some eaves) are left out.
+- `roofDrips` (`pzopt.RoofDrips`): the lower edge of each sloped roof tile (`harness/glassroof/eaves.py`), an eave where no roof goes on below. Drops are worked out from the time alone in the vertex shader. A rain pipe (`industry_02_260`-`263`) within
+  12 squares on the same edge: a gutter, 30 % of the water. `Liquid.runoff` leaves sloped roofs to it. South and east edges only, those that face the picture.
+- `FBORenderCell`: `Liquid.queueGlass` gets the chunks in the picture.
+- Rig: `harness/glassroof/run.sh`, `batch.sh`, `cost.py`; in-run A/B `devGlassRoofAlternate`.
+
+## 3D sound: rain on roofs and upstairs (2026-12-28, `sound3d`): no override touched
+
+Discord (ismaello): 3D sound treats rooftops as indoors. The game keeps rain, wind and birds (`WorldAmbiance`) at the player's x, y on level 0; `SoundEngine` took the place literally and brought it up through the floors.
+
+- A player in no room: the ambience is undamped, at the player's height, with the echo around them. A room upstairs: heard from the player's own storey, as on the ground floor (the game's own indoor damping stays). A basement hears it through its ceiling.
+- `SoundMapScan`: low walls one can climb over (parapets, balconies, porches) let sound over, unless their own square is in a room.
+- Louisville roof in the rain: -30.7 before, -21.5 dB now, the game without 3D sound about -21.4.

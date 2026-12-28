@@ -18,6 +18,15 @@ final class LiquidDrawGlsl {
       vec4 clip(vec2 px, float d) { return vec4((px - uVp.xy) / uVp.zw * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); }
       """;
 
+   /**
+    * liquidDepth: whether the scene stands before this fragment, asked in the shader (LiquidGpu.ask): where the hardware's depth test does not hold
+    * (AMD on Windows, 2026-12-28) the rain showed through roofs and furniture. Depth in the units of x + y + 2 levels.
+    */
+   static final String BEFORE = """
+      layout(binding = 12) uniform sampler2D uScene; uniform float uAsk;
+      bool covered() { return uAsk != 0.0 && (texelFetch(uScene, ivec2(gl_FragCoord.xy), 0).r - gl_FragCoord.z) * uAsk > 0.02; }
+      """;
+
    static final String LIGHT = """
       layout(std430, binding = 4) readonly buffer B4 { uint LG[]; };  // a square's light, rgb + shown
       uniform ivec4 uAnchor;

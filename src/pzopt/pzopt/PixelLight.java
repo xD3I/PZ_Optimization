@@ -4259,6 +4259,9 @@ public final class PixelLight {
       "#endif",
       LIGHT_GLSL,
       Relief.GLSL,
+      "#if defined(PPL_EDGE_AUX) && !defined(PPL_RELIEF)",
+      Relief.UNIFORMS,
+      "#endif",
       "#ifdef PPL_TEXEL_N",
       // pplTexelPos: the torch's facing term takes its normal from the chunk-texture texel the pixel shows, not from screen
       // derivatives: those moved with the camera's sub-pixel offset (a continuous window position with a nearest texel's
@@ -4276,6 +4279,12 @@ public final class PixelLight {
       "   if (pzRlfK.w > 0.5) {",
       "      vec3 nc;",
       "      if (rlfCode(ti, smoothstep(0.3, 0.9, min(abs(pplWpt.x), abs(pplWpt.y))), nc)) return nc;",
+      "   }",
+      "#elif defined(PPL_EDGE_AUX)",
+      // pplEdgeNormal without relief: the plane this texel lies on (ReliefAux's code), decided once after the bake
+      "   if (pzRlfK.w > 0.5) {",
+      "      float ev = texelFetch(pzRlfAuxTex, ti, 0).r * 255.0;",
+      "      if (ev > 0.5) return ev < 81.5 ? vec3(0.0, 0.0, 1.0) : ev < 162.5 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);",
       "   }",
       "#endif",
       "   vec2 fc = gl_FragCoord.xy + (floor(pplTt) + 0.5 - pplTt) * pplWpt;",
@@ -4459,7 +4468,7 @@ public final class PixelLight {
 
    /** The game's chunkShader.frag (DIFFUSE x vertex colour, depth = chunkDepth + the texture's depth) with the light multiplied in. */
    private static final String TINT = (Config.DEV_PPL_TINT ? "#define PPL_TINT\n" : "") + (Config.PPL_TEXEL_POS ? "#define PPL_TEXEL\n#define PPL_NSPAN " + Config.PPL_NORMAL_SPAN + "\n#define PPL_NSPAN_WIDE " + Config.PPL_NORMAL_SPAN_WIDE + "\n" : "")
-      + (Config.PPL_TEXEL_HEIGHT ? "#define PPL_TEXEL_Z\n" + (Config.PPL_FLOOR_SNAP ? "#define PPL_FLOOR_SNAP\n" : "") : "") + (Config.PPL_SEEN_EDGE ? "#define PPL_SEEN_EDGE\n" : "") + (Config.PPL_UNSEEN_AMBIENT ? "#define PPL_UNSEEN_AMBIENT\n" + (Config.PPL_UNSEEN_BLEND ? "#define PPL_UNSEEN_BLEND\n" : "") : "") + (Config.PPL_WALL_EDGE ? "#define PPL_WALL_EDGE\n" : "") + (Config.TORCH_SOURCE_SELF_SHADOW ? "#define PPL_SELF_SHADOW\n" : "") + Relief.defines() // the defines every chunk program gets
+      + (Config.PPL_TEXEL_HEIGHT ? "#define PPL_TEXEL_Z\n" + (Config.PPL_FLOOR_SNAP ? "#define PPL_FLOOR_SNAP\n" : "") : "") + (ReliefAux.edges() ? "#define PPL_EDGE_AUX\n" : "") + (Config.PPL_SEEN_EDGE ? "#define PPL_SEEN_EDGE\n" : "") + (Config.PPL_UNSEEN_AMBIENT ? "#define PPL_UNSEEN_AMBIENT\n" + (Config.PPL_UNSEEN_BLEND ? "#define PPL_UNSEEN_BLEND\n" : "") : "") + (Config.PPL_WALL_EDGE ? "#define PPL_WALL_EDGE\n" : "") + (Config.TORCH_SOURCE_SELF_SHADOW ? "#define PPL_SELF_SHADOW\n" : "") + Relief.defines() // the defines every chunk program gets
       + (VoxelLight.ACTIVE ? "#define PPL_VOXEL\n" + (Config.VOXEL_LIGHT_FOG_OF_WAR ? "#define VXL_FOG\n" : "") + ("texel".equals(Config.VOXEL_LIGHT_NORMAL) && Config.PPL_TEXEL_POS ? "#define VXL_TEXEL_N\n" + ("cache".equals(Config.VOXEL_LIGHT_APPLY) && Config.VOXEL_LIGHT_CACHE_MATCH ? "#define VXL_MATCH\n" : "") : "screen".equals(Config.VOXEL_LIGHT_NORMAL) || "texel".equals(Config.VOXEL_LIGHT_NORMAL) ? "#define VXL_SCREEN_N\n" : "") : "");
    private static final String CHUNK_FRAG = "#version 420\n" + (Config.DEV_PPL_VIEW != 0 ? "#define PPL_DEV\n" : "") + TINT + CHUNK_FRAG_BODY; // dev views compiled in only when asked: they keep values alive to the end (registers)
    /** The same without the dynamic lights (chunk textures no light reaches): 32 registers, full occupancy on the 890M (64 with). */

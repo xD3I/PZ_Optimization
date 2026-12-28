@@ -347,6 +347,7 @@ PzoptSettingsLayout = {
     -- names the leaf and says what it picks ({ label, tip }; without one: "Mode" and the values' notes); false keeps the
     -- value on the setting's row (no leaf). A choice with one value besides off is a plain switch.
     leaves = {
+        liquidDepth = { label = "Check", tip = "Auto: on for AMD cards on Windows, off everywhere else." },
         liquidRain = { label = "Shows", tip = "The falling drops alone, with the splashes they throw up, or with the water running down walls and furniture too." },
         presentPacing = { label = "Timed by", tip = "What each frame's hold is timed against: the GPU's completion, the CPU's end of the frame, or both." },
         vrr = { label = "Mode", tip = "Follow what the display reports, or always act as if it runs variable refresh." },
@@ -423,7 +424,7 @@ PzoptSettingsLayout = {
         "gpuPstate", "gcHeap", "luaGcNoop", "audioLimiter", "modProfile", "updateCheck", "zombieOffscreenMin", "simRateHz", "simInterp",
         "upscaler", "upscalerQuality", "dynRes", "dynResFps", "spriteFilter", "hdrAuto", "hdr", "pixelLight", "voxelLight", "torchSource",
         "sunShadows", "sunShadowStrengthPct", "entityShadows", "moonShadows", "cloudShadows", "ambientOcclusion", "godRays", "godRaysStrengthPct",
-        "reflections", "reflectionPuddles", "reflectionsFlow", "ripples", "ripplesStrengthPct", "ripplesRain", "ripplesWake", "mirrors", "mirrorsWindows", "mirrorsWallMirrors", "mirrorsProps", "carGlass", "carOccupant", "glassShatter", "bloodWet", "liquidBlood", "liquidRain", "liquidGlass", "liquidGround", "liquidWaters", "liquidBodies", "liquidCars", "liquidTracks", "liquidBleeding", "darknessFloorPct",
+        "reflections", "reflectionPuddles", "reflectionsFlow", "ripples", "ripplesStrengthPct", "ripplesRain", "ripplesWake", "mirrors", "mirrorsWindows", "mirrorsWallMirrors", "mirrorsProps", "carGlass", "carOccupant", "glassShatter", "bloodWet", "liquidBlood", "liquidRain", "liquidGlass", "liquidGlassRoofs", "roofDrips", "liquidGround", "liquidWaters", "liquidBodies", "liquidCars", "liquidTracks", "liquidBleeding", "darknessFloorPct",
         "memoryTint", "colorGrading", "brightHue", "realTrees", "realBushes", "realCrops", "realPlants", "realGarden", "realVines", "foliageSway", "foliageSwayPct", "relief", "realHair", "realHairPhysics", "realHairMods", "occludedZombieOutlines",
         "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "groundTracksFeetPct", "groundTracksVehiclesPct", "groundTracksDays", "grassReal", "sound3d", "sound3dOutput",
         "overlaySampling", "overlay", "overlayFpsOnly", "overlayStats", "overlayGraph", "overlayMods", "overlayModsFunctions", "overlayModsFlame", "overlayRecordSeconds", "overlayCorner", "overlayFont", "overlayFpsColor", "consoleLog" },

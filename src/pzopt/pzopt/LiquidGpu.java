@@ -90,6 +90,7 @@ final class LiquidGpu {
       int nPushes;
       final java.util.ArrayList<Skin> skins = new java.util.ArrayList<>(); // furniture seen for the first time
       float rainX, rainY, rainHalf, rainTop;
+      final float[] rainField = new float[4], far = new float[4]; // where the drops land (LiquidRainGlsl.DROP uField; z 0: the square of rainHalf), the light beyond the map
       double airTime = -1.0; // pzopt.Air's clock, for the eddies (none: this one's own)
       float windX, windY, windGone; // the wind at head height (squares a second); how far it has blown so far (along x - y)
       final float[] gust = new float[4]; // the gust field's drift (cells) and its speed (cells a second)
@@ -1282,7 +1283,33 @@ final class LiquidGpu {
       GL30.glBindVertexArray(vao);
    }
 
+   /** The program just used may ask the scene's depth itself (LiquidDrawGlsl.BEFORE): liquidDepth, auto = AMD on Windows. */
+   static void ask(Params q) {
+      int t = 0;
+      if (AmdSafe.on(Config.LIQUID_DEPTH)) {
+         int fbo = zombie.core.textures.TextureFBO.lastID;
+         t = asked != 0 ? asked : (asked = AmdSafe.fresh(fbo, FogPass.sceneDepthTexture(fbo))); // (one copy a pass)
+         if (t != 0) {
+            GL13.glActiveTexture(GL13.GL_TEXTURE12);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, t);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+         }
+      }
+      u1("uAsk", t == 0 ? 0F : q.map[4]);
+      if (Config.DEV_LIQUID_NO_DEPTH_TEST) {
+         GL11.glDisable(GL11.GL_DEPTH_TEST);
+      }
+   }
+
+   private static int asked;
+
    static void done() {
+      if (asked != 0) {
+         asked = 0;
+         GL13.glActiveTexture(GL13.GL_TEXTURE12);
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+         GL13.glActiveTexture(GL13.GL_TEXTURE0);
+      }
       GL30.glBindVertexArray(0);
       GL20.glUseProgram(0);
       for (int i = 0; i < 16; i++) {
@@ -1584,6 +1611,8 @@ final class LiquidGpu {
    private static void rainUniforms(Params q) {
       view(q);
       u4("uRain", q.rainX, q.rainY, q.rainHalf, q.rainTop);
+      u4("uField", q.rainField[0], q.rainField[1], q.rainField[2], q.rainField[3]);
+      u4("uFar", q.far[0], q.far[1], q.far[2], q.far[3]);
       float f = 0.8F * Math.min(1F, 9F / Math.max(1F, (float)Math.hypot(q.windX, q.windY))); // (a storm's rain: 40 degrees)
       u4("uFall", q.windX * f, q.windY * f, 8.5F, (float)(q.time % 4096.0));
       wind(q);
@@ -1591,6 +1620,7 @@ final class LiquidGpu {
       i1("uOpen", q.open ? 1 : 0);
       i1("uPlants", q.plants ? 1 : 0);
       u4("uOrg", q.orgX, q.orgY, 0F, 1F / 45F);
+      ask(q);
    }
 
    private static int bTM, bTL, tileStamp; // the 16 x 16 tiles of the target a drop touches (their stamp), the list of them behind its two indirect commands
