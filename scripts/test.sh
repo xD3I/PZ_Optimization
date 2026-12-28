@@ -2,7 +2,10 @@
 # Unit tests for the pzopt classes that do not need the game running.
 # Compiles tests/ against build/classes and the game jar, then runs each *Test main in its own JVM.
 #
-#   scripts/test.sh [--jobs N] [<test>...]     every test, or the named ones (SkyTest or pzopt.SkyTest)
+#   scripts/test.sh [--full] [--jobs N] [<test>...]     every test, or the named ones (SkyTest or pzopt.SkyTest)
+#
+# --full (or PZOPT_TEST_FULL=1): every random round of the tests that compare two pieces of code on random input (tests/pzopt/
+# Rounds.java). Without it they run the first part of the same rounds. scripts/release.sh always runs them in full.
 #
 # N tests run at once (default: half the CPU threads, at most 8; PZOPT_TEST_JOBS sets it too; --jobs 1 = one after the other).
 # A test's output is printed in one piece when it ends. A test whose source has a line `// test.sh: alone (<why>)` runs by
@@ -17,11 +20,13 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$REPO/build/tests"
 (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 501 )) || { echo "test.sh needs bash 5.1 or newer (macOS: brew install bash)" >&2; exit 1; }
 CPUS=$(getconf _NPROCESSORS_ONLN)
+FULL="${PZOPT_TEST_FULL:-0}"
 JOBS="${PZOPT_TEST_JOBS:-$(( CPUS / 2 > 8 ? 8 : CPUS / 2 > 1 ? CPUS / 2 : 1 ))}"
 only=()
 while (( $# )); do
   case "$1" in
     --jobs) JOBS="${2:-}"; shift 2 ;;
+    --full) FULL=1; shift ;;
     -*) echo "test.sh: unknown option $1" >&2; exit 2 ;;
     *) only+=("$1"); shift ;;
   esac
@@ -80,12 +85,18 @@ trap 'kill ${!NAME[@]} 2>/dev/null || true; rm -rf "$WORK"' EXIT
 trap 'exit 130' INT TERM
 failed=()
 
+# Several tests at once share the processor, and the JIT's last stage took 25 to 45 % of its time, most of it for code that ran a few thousand times:
+# ten times the calls before that stage costs a test alone nothing (measured 2026-12-28). A release (--full) and the tests that
+# measure time run as the game does.
+LIGHT=(-XX:+UseSerialGC -XX:Tier4InvocationThreshold=50000 -XX:Tier4MinInvocationThreshold=6000 -XX:Tier4CompileThreshold=150000 -XX:Tier4BackEdgeThreshold=400000)
+[[ "$FULL" != 1 ]] || LIGHT=()
+
 start() { # <test>, in the background
   local d="$WORK/$1"
   mkdir -p "$d/tmp"
   # the game runs with -XX:-OmitStackTraceInFastThrow (launcher JSON): exception messages stay in hot code (LuaJitDiffTest)
-  java ${JVM_AGENT[@]+"${JVM_AGENT[@]}"} -XX:-OmitStackTraceInFastThrow --add-exports=java.base/jdk.internal.misc=ALL-UNNAMED \
-    -Djava.io.tmpdir="$d/tmp" -Duser.language=en -Duser.country=US -Dpzopt.dev=true -Dpzopt.shaders="$PZ_DIR/media/shaders" -Dpzopt.repo="$REPO" -Dpzopt.userOptionsFile="$d/no-user-options.ini" \
+  java ${JVM_AGENT[@]+"${JVM_AGENT[@]}"} ${LIGHT[@]+"${LIGHT[@]}"} -XX:-OmitStackTraceInFastThrow --add-exports=java.base/jdk.internal.misc=ALL-UNNAMED \
+    -Djava.io.tmpdir="$d/tmp" -Duser.language=en -Duser.country=US -Dpzopt.dev=true -Dpzopt.testFull=$( [[ "$FULL" == 1 ]] && echo true || echo false ) -Dpzopt.shaders="$PZ_DIR/media/shaders" -Dpzopt.repo="$REPO" -Dpzopt.userOptionsFile="$d/no-user-options.ini" \
     -cp "$OUT:$REPO/build/classes:$JAR:$REPO/build/classes/pzopt/overrides" "$1" > "$d/log" 2>&1 < /dev/null &
   NAME[$!]="$1"; BEGAN[$!]=$EPOCHREALTIME
 }
@@ -118,7 +129,8 @@ if (( ${#alone[@]} )) && command -v taskset >/dev/null; then
     /sys/devices/system/cpu/cpu[0-9]*/cpufreq/cpuinfo_max_freq 2>/dev/null || true)
   [[ -z "$fast" ]] || taskset -cp "$fast" $$ >/dev/null 2>&1 || true
 fi
+LIGHT=()
 run 1 ${alone[@]+"${alone[@]}"}
 (( ${#only[@]} )) || cp "$OUT/times.tsv" "$TIMES"
-echo "test.sh: ${#tests[@]} tests in $SECONDS s ($JOBS at once, ${#alone[@]} alone), ${#failed[@]} failed"
+echo "test.sh: ${#tests[@]} tests in $SECONDS s ($( [[ "$FULL" == 1 ]] && echo "all rounds, " )$JOBS at once, ${#alone[@]} alone), ${#failed[@]} failed"
 if (( ${#failed[@]} )); then printf 'FAILED: %s\n' "${failed[@]}" >&2; exit 1; fi

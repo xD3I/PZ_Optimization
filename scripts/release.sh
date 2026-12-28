@@ -91,7 +91,7 @@ fi
 # library, Windows cannot use the .so, and the Workshop uploader bans the extension. PZOPT_DLSS=1 overrides.
 export PZOPT_DLSS="${PZOPT_DLSS:-0}"
 PZOPT_BUILD_FULL=1 scripts/build.sh   # a release never leans on kept results
-scripts/test.sh
+scripts/test.sh --full
 
 rm -f build/pzopt-files.txt build/classes/pzopt-files.txt
 # no `zip` binary on this machine; Python's zipfile writes the same archive

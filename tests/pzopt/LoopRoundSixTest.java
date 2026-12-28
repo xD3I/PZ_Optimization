@@ -129,7 +129,7 @@ public class LoopRoundSixTest {
          ByteBuffer a = ByteBuffer.allocate(2048), b = ByteBuffer.allocate(2048);
          g.PutToByteBuffer(a);
          ((BooleanGrid)grid.get(masks[1])).PutToByteBuffer(b);
-         Check.check(Arrays.equals(a.array(), b.array()), "alpha " + xs + "," + ys + " " + xe + "," + ye + " of " + hw + "x" + hh);
+         if (!(Arrays.equals(a.array(), b.array()))) Check.check(false, "alpha " + xs + "," + ys + " " + xe + "," + ye + " of " + hw + "x" + hh);
          Check.check(full.get(masks[0]).equals(full.get(masks[1])), "full");
          if (xs < 0 || ys < 0 || xe > hw || ye > hh) {
             partial++;
@@ -170,7 +170,7 @@ public class LoopRoundSixTest {
             got[half] = b.getRandomRoom(area, noKids);
             next[half] = RandStandard.INSTANCE.Next(1000000);
          }
-         Check.check(got[0] == got[1] && next[0] == next[1], "room for area " + area + (noKids ? " without children" : ""));
+         if (!(got[0] == got[1] && next[0] == next[1])) Check.check(false, "room for area " + area + (noKids ? " without children" : ""));
          kids += got[0].isKidsRoom() ? 1 : 0;
          none += got[0].area < area ? 1 : 0;
       }
@@ -210,7 +210,7 @@ public class LoopRoundSixTest {
          double[] game = new ZombieVoronoi(seed, points, type, scale, 0.5).evaluateCellNoise(wx, wy);
          ours(true);
          double[] quick = new ZombieVoronoi(seed, points, type, scale, 0.5).evaluateCellNoise(wx, wy);
-         Check.check(Arrays.equals(game, quick), "noise, scale " + scale + " " + type);
+         if (!(Arrays.equals(game, quick))) Check.check(false, "noise, scale " + scale + " " + type);
       }
    }
 
@@ -253,7 +253,7 @@ public class LoopRoundSixTest {
             m[i] = s == null ? null : new String(s);
          }
          int expect = game(m, floor), got = (Integer)plan.invoke(null, m, floor);
-         Check.check(expect == got, "plan for " + Arrays.toString(m) + " on " + floor + ": " + expect + " / " + got);
+         if (!(expect == got)) Check.check(false, "plan for " + Arrays.toString(m) + " on " + floor + ": " + expect + " / " + got);
          some += got != 0 ? 1 : 0;
       }
       Check.check(some > 10000, "plans");
@@ -304,7 +304,7 @@ public class LoopRoundSixTest {
                }
             }
          }
-         Check.check(seen.get(0).equals(seen.get(1)), "levels " + min + ".." + max + " " + seen);
+         if (!(seen.get(0).equals(seen.get(1)))) Check.check(false, "levels " + min + ".." + max + " " + seen);
       }
    }
 }

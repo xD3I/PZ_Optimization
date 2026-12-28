@@ -3,6 +3,8 @@ package pzopt;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * pzopt.SpriteFilter: the fetch patch finds the one DIFFUSE fetch of every program it patches (the game's chunkShader,
@@ -17,6 +19,7 @@ public class SpriteFilterTest {
       boolean glslang = onPath("glslangValidator");
       Path tmp = Files.createTempDirectory("pzsf");
       int compiled = 0;
+      List<String> variants = new ArrayList<>();
       for (String name : programs) {
          String src = Files.readString(shaders.resolve(name));
          for (int regime = 1; regime <= 3; regime++) {
@@ -30,17 +33,25 @@ public class SpriteFilterTest {
                      Check.check(!p.contains("texture2D(DIFFUSE, texCoord.st, 0.0)"), name + ": no stock fetch left");
                      Check.check(p.startsWith("#version 150 compatibility") || p.startsWith("#version 330"), name + ": a GLSL version with textureSize");
                      if (glslang) {
-                        Path f = tmp.resolve("v.frag");
+                        Path f = tmp.resolve(name.replace(".frag", "") + "-regime" + regime + "-min" + min + "-skip" + skip + "-kernel" + kernel + ".frag");
                         Files.writeString(f, p);
-                        Process pr = new ProcessBuilder("glslangValidator", "-S", "frag", f.toString()).redirectErrorStream(true).start();
-                        String out = new String(pr.getInputStream().readAllBytes());
-                        Check.check(pr.waitFor() == 0, name + " regime " + regime + " min " + min + " skip " + skip + " kernel " + kernel + " compiles:\n" + out);
-                        compiled++;
+                        variants.add(f.toString());
                      }
                   }
                }
             }
          }
+      }
+      if (glslang) { // all of them in one process: a process each was nearly all of this test's time
+         List<String> cmd = new ArrayList<>(List.of("glslangValidator", "-S", "frag"));
+         cmd.addAll(variants);
+         Process all = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+         String log = new String(all.getInputStream().readAllBytes());
+         Check.check(all.waitFor() == 0, "every variant compiles:\n" + log.lines().filter(l -> l.startsWith("ERROR")).limit(20).collect(java.util.stream.Collectors.joining("\n")));
+         for (String f : variants) {
+            Check.check(log.contains(f), f + " was compiled");
+         }
+         compiled = variants.size();
       }
       if (glslang) { // the sharp level-1 mipmap program
          for (String[] u : new String[][] {{"frag", SpriteMips.FRAG}, {"frag", SpriteMips.FRAG.replace("#version 330", "#version 330\n#define LINEAR_LIGHT")}, {"vert", SpriteMips.VERT}}) {

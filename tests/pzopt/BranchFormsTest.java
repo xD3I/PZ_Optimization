@@ -29,7 +29,14 @@ public final class BranchFormsTest {
          Child.run(args[0]);
          return;
       }
-      Map<String, String> stock = child(""), solo = child("solo"), switched = child("switch"), check = child("check");
+      // two processes beside each other, not four: other tests run too
+      var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+      List<java.util.concurrent.Future<Map<String, String>>> forms = new ArrayList<>();
+      for (String mode : new String[] {"", "solo", "switch", "check"}) {
+         forms.add(pool.submit(() -> child(mode)));
+      }
+      pool.shutdown();
+      Map<String, String> stock = forms.get(0).get(), solo = forms.get(1).get(), switched = forms.get(2).get(), check = forms.get(3).get();
       Check.check(stock.size() >= 20, "the sections ran: " + stock);
       for (Map.Entry<String, String> e : stock.entrySet()) {
          Check.check(e.getValue().equals(solo.get(e.getKey())), "solo " + e.getKey() + ": stock " + e.getValue() + ", ours " + solo.get(e.getKey()));
@@ -48,7 +55,7 @@ public final class BranchFormsTest {
       List<String> cmd = new ArrayList<>(List.of(System.getProperty("java.home") + "/bin/java", "-javaagent:" + System.getProperty("pzopt.repo") + "/build/classes/pzopt/agent/pzopt-agent.jar",
          "-XX:-OmitStackTraceInFastThrow", "-Xmx2g", "--enable-native-access=ALL-UNNAMED", "-Dpzopt.dev=true",
          "-Dpzopt.dsFast=false", "-Dpzopt.loops=none")); // the forms against the jar's bodies: the other passes (on by default) stay out
-      for (String p : new String[] {"pzopt.repo", "pzopt.userOptionsFile"}) {
+      for (String p : new String[] {"pzopt.repo", "pzopt.userOptionsFile", "pzopt.testFull"}) {
          if (System.getProperty(p) != null) {
             cmd.add("-D" + p + "=" + System.getProperty(p));
          }

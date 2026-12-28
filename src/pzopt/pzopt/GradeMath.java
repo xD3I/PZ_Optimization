@@ -484,14 +484,17 @@ public final class GradeMath {
    /** Trilinear lookup of a packed fused table at a stock-desaturated pixel (tests). */
    public static void lookupFused(int[] packed, float r, float g, float b, float[] out) {
       int n = NF;
-      float[] t = new float[packed.length * 3];
+      float fr = Math.max(0F, Math.min(1F, r)) * (n - 1), fg = Math.max(0F, Math.min(1F, g)) * (n - 1), fb = Math.max(0F, Math.min(1F, b)) * (n - 1);
+      int r0 = Math.min(n - 2, (int)fr), g0 = Math.min(n - 2, (int)fg), b0 = Math.min(n - 2, (int)fb);
+      float[] t = new float[24]; // the eight entries round the colour (2026-12-28: the whole table was unpacked for every colour)
       float span = FUSED_HI - FUSED_LO;
-      for (int i = 0; i < packed.length; i++) {
-         t[i * 3] = (packed[i] & 1023) / 1023F * span + FUSED_LO;
-         t[i * 3 + 1] = (packed[i] >> 10 & 1023) / 1023F * span + FUSED_LO;
-         t[i * 3 + 2] = (packed[i] >> 20 & 1023) / 1023F * span + FUSED_LO;
+      for (int i = 0; i < 8; i++) {
+         int v = packed[((b0 + (i >> 2)) * n + g0 + (i >> 1 & 1)) * n + r0 + (i & 1)];
+         t[i * 3] = (v & 1023) / 1023F * span + FUSED_LO;
+         t[i * 3 + 1] = (v >> 10 & 1023) / 1023F * span + FUSED_LO;
+         t[i * 3 + 2] = (v >> 20 & 1023) / 1023F * span + FUSED_LO;
       }
-      trilinear(t, n, Math.max(0F, Math.min(1F, r)) * (n - 1), Math.max(0F, Math.min(1F, g)) * (n - 1), Math.max(0F, Math.min(1F, b)) * (n - 1), out);
+      trilinear(t, 2, fr - r0, fg - g0, fb - b0, out);
    }
 
    /** Trilinear lookup of a baked table (the shader's fetch, for tests and offline checks). */

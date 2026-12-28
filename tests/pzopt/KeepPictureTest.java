@@ -22,7 +22,7 @@ public class KeepPictureTest {
          }
          int max = 1 + r.nextInt(12);
          KeepPicture.limit(1, max);
-         Check.check(KeepPicture.rectN[1] <= max, "at most " + max + ": " + KeepPicture.rectN[1]);
+         if (!(KeepPicture.rectN[1] <= max)) Check.check(false, "at most " + max + ": " + KeepPicture.rectN[1]);
          boolean[] got = new boolean[n * n];
          for (int i = 0; i < KeepPicture.rectN[1]; i++) {
             int[] q = KeepPicture.rects[1];
@@ -35,8 +35,8 @@ public class KeepPictureTest {
       for (float zoom : new float[] {0.5F, 0.75F, 1F, 1.25F, 1.75F, 2.5F}) { // a place far out on the map keeps its whole step
          for (int i = 0; i < 1000; i++) {
             float v = (r.nextFloat() - 0.3F) * 900000F, w = DriveCamera.whole(v, zoom);
-            Check.check(Math.abs(w - v) <= zoom * 0.5F + 0.07F && Math.abs(w / (double)zoom - Math.rint(w / (double)zoom)) < 0.02, "whole " + v + " " + zoom + " " + w);
-            Check.check(DriveCamera.whole(w, zoom) == w, "stays " + w);
+            if (!(Math.abs(w - v) <= zoom * 0.5F + 0.07F && Math.abs(w / (double)zoom - Math.rint(w / (double)zoom)) < 0.02)) Check.check(false, "whole " + v + " " + zoom + " " + w);
+            if (!(DriveCamera.whole(w, zoom) == w)) Check.check(false, "stays " + w);
          }
       }
       int w = 50, h = 34;
@@ -76,7 +76,7 @@ public class KeepPictureTest {
             }
             for (int y = v[1]; y < v[3]; y++) {
                for (int x = v[0]; x < v[2]; x++) {
-                  Check.check(tex[Math.floorMod(y + KeepPicture.scrollY, ph) * pw + Math.floorMod(x + KeepPicture.scrollX, pw)] == place(x + camX, y + camY), "guard " + g + " step " + step + " at " + x + "," + y);
+                  if (!(tex[Math.floorMod(y + KeepPicture.scrollY, ph) * pw + Math.floorMod(x + KeepPicture.scrollX, pw)] == place(x + camX, y + camY))) Check.check(false, "guard " + g + " step " + step + " at " + x + "," + y);
                }
             }
          }
@@ -95,7 +95,7 @@ public class KeepPictureTest {
          Process pr = new ProcessBuilder(cmd).redirectErrorStream(true).start();
          String out = new String(pr.getInputStream().readAllBytes());
          pr.waitFor();
-         Check.check(out.contains("link ok"), q[0] + " links with the driver:\n" + out);
+         if (!(out.contains("link ok"))) Check.check(false, q[0] + " links with the driver:\n" + out);
          Path mesa = Path.of("/usr/share/glvnd/egl_vendor.d/50_mesa.json");
          if (Files.exists(mesa) && !q[0].startsWith("fx")) { // the AMD handheld's compiler
             ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
@@ -104,7 +104,7 @@ public class KeepPictureTest {
             Process pm = pb.start();
             String om = new String(pm.getInputStream().readAllBytes());
             pm.waitFor();
-            Check.check(om.contains("link ok"), q[0] + " links with Mesa (llvmpipe):\n" + om);
+            if (!(om.contains("link ok"))) Check.check(false, q[0] + " links with Mesa (llvmpipe):\n" + om);
          }
       }
       Check.check(KeepHold.near(5 - 5110, 5120) == 15 && KeepHold.near(5110 - 5, 5120) == -15 && KeepHold.near(0, 5120) == 0, "keepHold: the scroll's short way round");
@@ -139,7 +139,7 @@ public class KeepPictureTest {
          t[0] += 10_000_000L;
          float share = r.nextFloat() < whole ? 1F : low + r.nextFloat() * (high - low) * 0.7F;
          if (KeepPicture.worth(share, t[0]) != KeepPicture.aside) {
-            Check.check(t[0] - last[0] >= KeepPicture.STAY_NS, "a change of side after " + (t[0] - last[0]) / 1_000_000L + " ms");
+            if (!(t[0] - last[0] >= KeepPicture.STAY_NS)) Check.check(false, "a change of side after " + (t[0] - last[0]) / 1_000_000L + " ms");
             last[0] = t[0];
             KeepPicture.aside(!KeepPicture.aside, t[0]);
          }
@@ -234,7 +234,7 @@ public class KeepPictureTest {
                      int[] q = KeepPicture.rects[pass];
                      for (int py = q[k * 4 + 1]; py < q[k * 4 + 3]; py++) {
                         for (int px = q[k * 4]; px < q[k * 4 + 2]; px++) {
-                           Check.check(seen[py * w + px], "effects: a place left out, step " + step);
+                           if (!(seen[py * w + px])) Check.check(false, "effects: a place left out, step " + step);
                         }
                      }
                   }
@@ -265,7 +265,7 @@ public class KeepPictureTest {
             for (int py = 0; py < h && step - spoiled >= KeepPicture.refresh * (fx ? 2 : 1); py++) { // healed once the band has been round
                for (int px = 0; px < w; px++) {
                   if (pic[Math.floorMod(py + KeepPicture.scrollY, ph) * pw + Math.floorMod(px + KeepPicture.scrollX, pw)] != stack(n, index, px, py)) {
-                     Check.check(false, "walk: guard " + g + " round " + round + " step " + step + " window " + px + "," + py);
+                     if (!(false)) Check.check(false, "walk: guard " + g + " round " + round + " step " + step + " window " + px + "," + py);
                   }
                }
             }

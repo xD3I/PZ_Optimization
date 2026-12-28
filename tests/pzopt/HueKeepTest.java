@@ -97,7 +97,7 @@ public class HueKeepTest {
       GradeMath.Prepared p = new GradeMath.Prepared(look);
       float err = 0F;
       float[] o = new float[3], ref = new float[3];
-      for (int i = 0; i < 1500; i++) { // lookupFused unpacks the whole table every time
+      for (int i = 0; i < 1500; i++) {
          float[] c = {(rnd.nextInt(128) + 128) / 255F, (rnd.nextInt(128) + 128) / 255F, (rnd.nextInt(128) + 128) / 255F};
          GradeMath.lookupFused(t, c[0], c[1], c[2], o);
          if (keep) { // as fusedPatch does

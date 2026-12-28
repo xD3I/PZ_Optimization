@@ -9,6 +9,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -16,7 +17,7 @@ import java.util.stream.Stream;
 
 /** The load-time rewriter (pzoptagent.Rewrite, dev) over every game class and every override, each drop-in in turn: the JDK's verifier takes each result. */
 public class DsRewriteTest {
-   static int seen, changed, bad, broken;
+   static int seen, changed, bad, broken, round;
    static Method transform;
    static Object rewriter;
    static final ClassFile CF = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(ClassHierarchyResolver.ofResourceParsing(ClassLoader.getSystemClassLoader())));
@@ -31,6 +32,9 @@ public class DsRewriteTest {
          return;
       }
       changed++;
+      if (!pzopt.Rounds.FULL && Math.floorMod(name.hashCode() + round, 3) != 0) {
+         return; // rewritten, but verified in a third of the sets; a release verifies every one
+      }
       var errors = CF.verify(out);
       if (!errors.isEmpty()) {
          if (!CF.verify(bytes).isEmpty()) { // the class as it came does not pass this verifier either
@@ -127,7 +131,19 @@ public class DsRewriteTest {
          }
       }
       maps(c, k);
+      Map<String, byte[]> game = new LinkedHashMap<>(); // the jar once, not once a set
+      try (JarFile j = new JarFile(jar.toFile(), false)) {
+         for (Enumeration<JarEntry> e = j.entries(); e.hasMoreElements();) {
+            JarEntry x = e.nextElement();
+            if (x.getName().endsWith(".class")) {
+               try (InputStream in = j.getInputStream(x)) {
+                  game.put(x.getName().substring(0, x.getName().length() - 6), in.readAllBytes());
+               }
+            }
+         }
+      }
       for (String[] set : sets) {
+         round++;
          rewriter = k.newInstance();
          seen = changed = broken = 0;
          for (String t : set) {
@@ -139,17 +155,10 @@ public class DsRewriteTest {
                ((Map<String, String>)types.get(rewriter)).put(p[0], p[1]);
             }
          }
-         try (JarFile j = new JarFile(jar.toFile())) {
-            for (Enumeration<JarEntry> e = j.entries(); e.hasMoreElements();) {
-               JarEntry x = e.nextElement();
-               if (x.getName().endsWith(".class")) {
-                  try (InputStream in = j.getInputStream(x)) {
-                     one(x.getName().substring(0, x.getName().length() - 6), in.readAllBytes());
-                  }
-               }
-            }
+         for (Map.Entry<String, byte[]> x : game.entrySet()) {
+            one(x.getKey(), x.getValue());
          }
-         int game = seen;
+         int jarClasses = seen;
          try (Stream<Path> w = Files.walk(overrides)) {
             for (Path p : (Iterable<Path>)w.filter(q -> q.toString().endsWith(".class"))::iterator) {
                String n = overrides.relativize(p).toString().replace('\\', '/');
@@ -160,7 +169,7 @@ public class DsRewriteTest {
          Map<String, Integer> n = (Map<String, Integer>)counts.get(rewriter);
          int errors = n.entrySet().stream().filter(e -> e.getKey().startsWith("errors")).mapToInt(Map.Entry::getValue).sum();
          bad += errors;
-         System.out.println("DsRewriteTest " + String.join(",", set) + ": " + game + " jar classes + " + (seen - game) + " of ours, " + changed + " changed, "
+         System.out.println("DsRewriteTest " + String.join(",", set) + ": " + jarClasses + " jar classes + " + (seen - jarClasses) + " of ours, " + changed + " changed, "
             + broken + " not verifiable before either, errors " + errors + ", " + n);
          if (changed == 0) {
             throw new AssertionError("nothing was rewritten");

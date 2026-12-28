@@ -92,9 +92,9 @@ public class FlatHashTest {
    }
 
    public static void main(String[] x) {
-      for (int i = 0; i < 250; i++) { maps(new Random(i), i); sets(new Random(i), i); }
+      for (int i = 0, n = pzopt.Rounds.of(250, 100); i < n; i++) { maps(new Random(i), i); sets(new Random(i), i); }
       for (kind = 0; kind < 9; kind++) {
-         for (int i = 0; i < 1000; i++) maps(new Random(1000 + i), i);
+         for (int i = 0, n = pzopt.Rounds.of(1000, 120); i < n; i++) maps(new Random(1000 + i), i);
          System.out.println(new String[]{"FlatHashMap", "FlatFilterMap", "FlatStoredHashMap", "FlatNoHashMap", "FilterHashMap", "FlatRefHashMap", "FlatRefSharedHashMap", "FlatRefTypedHashMap", "FlatRefObjHashMap"}[kind] + " OK");
       }
       System.out.println("FlatHashTest: " + checks + " checks OK");

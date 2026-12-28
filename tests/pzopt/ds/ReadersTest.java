@@ -24,7 +24,7 @@ public class ReadersTest {
       for (int i = 0; i < 400; i++) m.get(ks[i % n]); int d = 2 + r.nextInt(3); m.values().removeIf(v -> (Integer)v % d == 0); h.values().removeIf(v -> (Integer)v % d == 0); return new Object[]{m, h, ks};
    }
    public static void main(String[] a) throws Exception {
-      run("FlatHashMap", r -> maps(new FlatHashMap<>(), new HashMap<>(), r), 20000); run("FlatFilterMap", r -> maps(new FlatFilterMap<>(), new HashMap<>(), r), 20000); run("FilterHashMap", r -> maps(new FilterHashMap<>(), new HashMap<>(), r), 20000); run("IndexedHashMap", r -> maps(new IndexedHashMap<>(), new HashMap<>(), r), 20000);
-      run("IndexedArrayList", r -> { int n = 30 + r.nextInt(100); Object[] ks = new Object[n]; List<Object> l = new IndexedArrayList<>(), h = new ArrayList<>(); for (int i = 0; i < n; i++) { ks[i] = new Object(); l.add(ks[i]); h.add(ks[i]); } for (int i = 0; i < 60; i++) l.contains(ks[i % n]); for (int i = 0; i < n / 4; i++) { l.remove(i); h.remove(i); } return new Object[]{l, h, ks}; }, 20000);
+      run("FlatHashMap", r -> maps(new FlatHashMap<>(), new HashMap<>(), r), pzopt.Rounds.of(20000, 4000)); run("FlatFilterMap", r -> maps(new FlatFilterMap<>(), new HashMap<>(), r), pzopt.Rounds.of(20000, 4000)); run("FilterHashMap", r -> maps(new FilterHashMap<>(), new HashMap<>(), r), pzopt.Rounds.of(20000, 4000)); run("IndexedHashMap", r -> maps(new IndexedHashMap<>(), new HashMap<>(), r), pzopt.Rounds.of(20000, 4000));
+      run("IndexedArrayList", r -> { int n = 30 + r.nextInt(100); Object[] ks = new Object[n]; List<Object> l = new IndexedArrayList<>(), h = new ArrayList<>(); for (int i = 0; i < n; i++) { ks[i] = new Object(); l.add(ks[i]); h.add(ks[i]); } for (int i = 0; i < 60; i++) l.contains(ks[i % n]); for (int i = 0; i < n / 4; i++) { l.remove(i); h.remove(i); } return new Object[]{l, h, ks}; }, pzopt.Rounds.of(20000, 4000));
    }
 }
