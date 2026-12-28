@@ -188,9 +188,9 @@ final class LiquidCarsGlsl {
             }
             float h0 = max(s.x + dh, 0.0), b0 = clamp(s.y + db, 0.0, h0), h = h0 + addB + addW, bl = b0 + addB, st = s.z, gel = h > 1e-3 ? s.w * h0 / max(h, 1e-3) : s.w;
             bool sky = uSh[car * 9 + 7].w > 0.5; float dd = ((uint(uPages.z) + uint(b)) & 15u) == 0u ? 16.0 * dt : 0.0, rain = sky ? uFilm2.x * mix(0.35, 1.0, clamp(n.y, 0.0, 1.0)) : 0.0;
-            // a window with water of its own (LiquidGlass): that takes the blood along where it runs, not the film's rain
+            // a window with water of its own (LiquidGlass): that takes the blood along where it runs, not the film's rain; driven into it at speed it scours the rest too
             vec3 pw; bool pane = uPane != 0 && bl + st > 0.0 && paneAt(car, n, chartPos(car, chart, vec2(t) + 0.5, m.x), S, pw);
-            if (pane) { if (((uint(uPages.z) + uint(b)) & 3u) == 0u) { float k = exp(-4.0 * dt * (16.0 * pw.x + 1.6 * pw.y + 0.05 * pw.z + (sky ? 0.02 : 0.0))); h *= k; bl *= k; st *= k; if (bl + st < 2e-3) h = bl = st = 0.0; } }
+            if (pane) { if (((uint(uPages.z) + uint(b)) & 3u) == 0u) { float k = exp(-4.0 * dt * (16.0 * pw.x + 1.6 * pw.y + 0.05 * pw.z + (sky ? 0.02 : 0.0) + (rain > 0.0 ? 0.008 * max(0.0, -dot(uSh[car * 9 + 7].xyz, n) - 4.0) : 0.0))); h *= k; bl *= k; st *= k; if (bl + st < 2e-3) h = bl = st = 0.0; } }
             // rain: LiquidFilmGlsl's, a wall's share on the sides
             else if (rain > 0.0 && bl + st < 2e-3) { h = 0.0; bl = 0.0; st = 0.0; gel = 0.0; }
             else if (rain > 0.0 && dd > 0.0) { h += rain * dd * (0.5 + h21(t + ivec2(uPages.z * 131, uPages.z * 71))); float up = st * min(1.0, rain * 0.06 * dd); st -= up; bl += up; gel = max(0.0, gel - dd * 0.05); float o = min(h, (0.25 + h * 0.22) * rain * dd), g = bl * o / max(h, 1e-3) * 0.6; bl -= g; h -= o; }

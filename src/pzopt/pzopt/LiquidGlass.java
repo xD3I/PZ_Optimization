@@ -356,6 +356,7 @@ public final class LiquidGlass {
       a[11] = v;
       a[15] = 2F;
       float into = -(ax * d.n[0] + ay * d.n[1] + az * d.n[2]);
+      a[21] = k < 2 ? 1.6F * drag * 0.45F * Math.max(0F, into) : 0F; // (the air that meets a windscreen goes off to either side)
       p.rain = s.rain > 0.01F ? fall * Math.max(0.25F, Math.min(1.5F, 0.60F + 0.5F * Math.max(0F, d.n[1]) + (into < 0F ? 0.02F : 0.07F) * into)) : 0F;
    }
 

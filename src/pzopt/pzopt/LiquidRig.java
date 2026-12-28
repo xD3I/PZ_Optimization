@@ -78,6 +78,33 @@ final class LiquidRig {
       }
    }
 
+   private static long driveNs;
+   private static int driven;
+   private static final String[] DRIVE = HarnessFlags.get("liquid_drive", "").trim().split("[, ]+");
+
+   /** {@code liquid_drive=S,S,...} (with --mode drive): so many seconds after the player sits in it (about 5 before the car sets off) blood flies at the windscreen of the car. */
+   private static void drive(IsoPlayer p, long nowNs) {
+      if (p == null || driven >= DRIVE.length || DRIVE[0].isEmpty() || p.getVehicle() == null) {
+         return;
+      }
+      if (driveNs == 0L) {
+         driveNs = nowNs;
+      }
+      if ((nowNs - driveNs) / 1e9 < Double.parseDouble(DRIVE[driven])) {
+         return;
+      }
+      zombie.vehicles.BaseVehicle v = p.getVehicle();
+      org.joml.Vector3f f = v.getForwardVector(new org.joml.Vector3f());
+      float ms = Math.abs(v.getCurrentSpeedKmHour()) / 3.6F, ahead = 1.15F + ms * 0.1F, side = (driven % 3 - 1) * 0.35F; // (the car runs into it a tenth of a second later)
+      float x = v.getX() + f.x * ahead - f.z * side, y = v.getY() + f.z * ahead + f.x * side;
+      wz = (int)Math.floor(v.getZ());
+      if (sq((int)Math.floor(x), (int)Math.floor(y), wz) != null) {
+         gore(p.getCell(), x, y, ms > 3F ? 0.42F : 0.6F, -f.x * 1.3F, -f.z * 1.3F, 4);
+      }
+      Log.info(String.format(Locale.ROOT, "harness: liquid: blow %d at the driven car's windscreen, %.0f km/h, epoch_ms=%d", driven, ms * 3.6F, System.currentTimeMillis()));
+      driven++;
+   }
+
    static void routeStart(IsoPlayer p, long nowNs) {
       String at = HarnessFlags.get("liquid_pour", "").trim();
       if (!at.isEmpty()) {
@@ -621,6 +648,7 @@ final class LiquidRig {
    static void tick(IsoPlayer p, long nowNs) {
       crowd(p, nowNs);
       pour(nowNs);
+      drive(p, nowNs);
       LiquidTracksRig.tick(p, nowNs); // liquid_tracks=
       LiquidWatersRig.tick(p, nowNs); // liquid_rig=waters
       if (LiquidWashRig.active()) {

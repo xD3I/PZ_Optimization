@@ -73,7 +73,8 @@ final class LiquidGlassGlsl {
          int k0 = tile * MOVERS, me = int(gl_LocalInvocationID.x), i = (k0 + me) * MVN; float dt = uT.x;
          if (uT.z < 0.5) { vec4 o = MV[i + 2]; if (o.z > 0.0) stamp(o.xy, MV[i + 1].xy, o.z, false, 0.0); MV[i + 2] = vec4(MV[i].xy, MV[i].w > 0.5 && MV[i].w < 2.5 ? MV[i].z : 0.0, MV[i].w); return; }
          uint s = hashu(uint(int(uT.y)) * 7919u + uint(k0 + me) * 104729u + uint(int(B.w)));
-         vec4 a = MV[i], b = MV[i + 1]; float rc = uD.x, pull = length(B.xy), rain = B.z * (1.0 - C.y); vec2 down = pull > 1e-4 ? B.xy / pull : vec2(0.0, 1.0), side = vec2(-down.y, down.x);
+         vec4 a = MV[i], b = MV[i + 1]; float rc = uD.x; B.x += PN[tile * PANE + 5].y * (a.w > 0.5 ? a.x / size.x * 2.0 - 1.0 : 0.0);  // (a windscreen parts the air: outwards on either half)
+         float pull = length(B.xy), rain = B.z * (1.0 - C.y); vec2 down = pull > 1e-4 ? B.xy / pull : vec2(0.0, 1.0), side = vec2(-down.y, down.x);
          // the rain on this share of the pane: beads
          float hits = rain * size.x * size.y * 130.0 * dt / float(MOVERS); int nh = int(hits) + (rnd(s) < fract(hits) ? 1 : 0);
          for (int j = 0; j < min(nh, 3); j++) { vec2 p = vec2(rnd(s), rnd(s)) * size; float r = 0.0045 + 0.0085 * pow(rnd(s), 3.0); if (at(p).z > 0.5) swap_(p, max(r, 0.8 / dm), 0.0, r * CAP * 1000.0 * min(1.0, r * dm / 0.8), 0.0); }
