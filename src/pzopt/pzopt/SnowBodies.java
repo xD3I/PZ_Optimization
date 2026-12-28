@@ -77,7 +77,25 @@ public final class SnowBodies {
 
    /** The movers' worker: is this one of ours to look at? */
    static boolean lies(IsoGameCharacter c) {
-      return c.isOnFloor() && !c.isCrawling();
+      return (c.isOnFloor() || c.isDead()) && !c.isCrawling() || dragged(c); // (dead: still falling, so that the print is there when it lands)
+   }
+
+   /** A corpse somebody drags along: the game makes it a zombie for as long. */
+   private static boolean dragged(IsoGameCharacter c) {
+      return c instanceof zombie.characters.IsoZombie z && z.isReanimatedForGrappleOnly();
+   }
+
+   /** The game carries what trails behind a dragged corpse a hand above the floor: the pose lowered until its lowest limb lies on the ground. */
+   static void settle(float[] caps, int n) {
+      float low = 9F;
+      for (int i = 0; i < n * CAP; i += 4) {
+         low = Math.min(low, caps[i + 2] - caps[i + 3]);
+      }
+      if (low > 0F && low < 0.35F) {
+         for (int i = 0; i < n * CAP; i += 4) {
+            caps[i + 2] -= low;
+         }
+      }
    }
 
    private static boolean ragdoll(IsoGameCharacter c) {
@@ -127,10 +145,10 @@ public final class SnowBodies {
          if (b.getSquare() == null) {
             WAITING.remove(i);
          } else if (Math.abs(b.getX() - x) < 0.01F && Math.abs(b.getY() - y) < 0.01F) {
-            WAITING.remove(i);
             try {
                int n = b.isAnimal() ? animal(ap, b.getAnimalSize(), b.getX(), b.getY(), b.getZ(), NOW) : human(ap, b.getX(), b.getY(), b.getZ(), NOW);
                if (n > 0) {
+                  WAITING.remove(i);
                   corpsesDrawn++;
                   last(null, n);
                }
@@ -230,11 +248,11 @@ public final class SnowBodies {
    private static boolean visit(Body b, long nowNs) {
       visits++;
       IsoGameCharacter c = b.chr;
-      boolean rag = ragdoll(c);
-      if (c.getCurrentSquare() == null || c.getVehicle() != null || c.isCrawling() && !rag) {
+      boolean rag = ragdoll(c), pulled = dragged(c);
+      if (c.getCurrentSquare() == null || c.getVehicle() != null || c.isCrawling() && !rag && !pulled) {
          return false;
       }
-      if (rag || c.isOnFloor() || c.isDead()) {
+      if (rag || pulled || c.isOnFloor() || c.isDead()) {
          b.downNs = nowNs;
       } else if (nowNs - b.downNs > GONE_NS) {
          return false;
@@ -243,8 +261,11 @@ public final class SnowBodies {
       int n = z < -0.3F || z > 0.9F ? 0 : pose(c, c.hasAnimationPlayer() ? c.getAnimationPlayer() : null, c.getX(), c.getY(), z, NOW);
       if (n == 0) {
          b.n = 0;
-         b.nextNs = nowNs + 300_000_000L;
+         b.nextNs = nowNs + 80_000_000L;
          return true;
+      }
+      if (pulled) {
+         settle(NOW, n);
       }
       float moved = n == b.n ? moved(b.caps, NOW, n) : 9F;
       if (moved < REST) { // (a body at rest: the simulation's and the idle clip's last millimetres)
@@ -293,10 +314,16 @@ public final class SnowBodies {
          }
          INDICES.put(sd, idx);
       }
-      if (!ShadowPrep.capsulePoints(ap, idx, POINTS)) {
+      if (!ShadowPrep.capsulePoints(ap, idx, POINTS) || !posed(POINTS)) {
          return 0;
       }
       return shape(POINTS, ap.pzoptCut instanceof LimbCut.State s ? s.mask : 0, x, y, z * LEVEL, out);
+   }
+
+   /** The bones have a pose: a model just made has them all in one point (hips and head in the same place). */
+   static boolean posed(float[] p) {
+      float x = p[9] - p[0], y = p[10] - p[1], z = p[11] - p[2];
+      return x * x + y * y + z * z > 0.04F;
    }
 
    /** The capsules of a human pose: {@code p} the bones' places from the character's (x, y in squares, z in squares of height), {@code cut} the limbs that are off. */
@@ -329,6 +356,13 @@ public final class SnowBodies {
 
    private static int animal(AnimationPlayer ap, float size, float x, float y, float z, float[] out) {
       int n = Math.min(MAX_CAPS, CapsuleShadow.animalShape(ap, size, x, y, z * LEVEL, ANIMAL));
+      float far = 0F;
+      for (int i = 0; i < n * 7; i++) {
+         far = i % 7 == 6 ? far : Math.max(far, Math.abs(ANIMAL[i] - ANIMAL[i % 7 % 3]));
+      }
+      if (far < 0.05F) {
+         return 0; // (not posed yet)
+      }
       for (int i = 0; i < n; i++) {
          int o = i * CAP, a = i * 7;
          System.arraycopy(ANIMAL, a, out, o, 3);

@@ -12253,7 +12253,7 @@ between a human's bones (limbs that are off left out), an animal's from its own 
 picture are the tracks' own. Bare ground keeps the oval.
 
 - `AnimationPlayer.initRagdollController`: one line after the ragdoll has started names the character to `SnowBodies.down`. Everybody else who lies is named by the ground movers' worker, which visits all characters anyway.
-- `IsoMovingObject.pzoptSnow`: the tracker's record of a character that is down (null for everybody else); while it is set the movers leave no footprints for it, a dragged or sliding body leaves a trough.
+- `IsoMovingObject.pzoptSnow`: the tracker's record of a character that is down (null for everybody else); while it is set the movers leave no footprints for it, a dragged or sliding body leaves a trough (the game carries the trailing limbs of a dragged corpse 8-12 cm above the floor: `SnowBodies.settle` lowers the pose until the lowest one lies on it).
 - `IsoDeadBody` constructor: after the bones were copied, the last pose is pressed and the character let go. A corpse whose pose is not known then (it died unseen, or stands) waits until
   `DeadBodyAtlas.RenderJob.renderMain` draws its picture (one line behind the model's draw): that pose is pressed. Corpses made from corpses (world generation, dropped from the inventory) press nothing.
 - All four lines are behind the static `SnowBodies.wanted` or a list that is empty then: false without snow, without the tracks or with the key off.

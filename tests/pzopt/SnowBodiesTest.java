@@ -33,6 +33,15 @@ public class SnowBodiesTest {
       SnowBodies.shape(lying(0.8F), 0, X, Y, 0F, cut);
       Check.check(!SnowBodies.lying(cut, false), "a body in the air does not lie");
       Check.check(Math.abs(SnowBodies.moved(caps, cut, n) - 0.8F) < 1e-3F, "moved " + SnowBodies.moved(caps, cut, n));
+      Check.check(SnowBodies.posed(lying(0F)) && !SnowBodies.posed(new float[54]), "bones all in one point are no pose");
+      SnowBodies.shape(lying(0.15F), 0, X, Y, 0F, cut);
+      SnowBodies.settle(cut, n);
+      float low = 9F;
+      for (int i = 0; i < n * SnowBodies.CAP; i += 4) {
+         low = Math.min(low, cut[i + 2] - cut[i + 3]);
+      }
+      Check.check(Math.abs(low) < 1e-4F, "a dragged body's lowest limb is on the ground: " + low);
+      SnowBodies.shape(lying(0.8F), 0, X, Y, 0F, cut);
       for (float d = 0.06F; d <= 0.3F; d += 0.02F) {
          Check.check(SnowBodies.sink(d) > 0.3F * d && SnowBodies.sink(d) < 0.8F * d, "the snow gives " + SnowBodies.sink(d) + " of " + d);
       }
