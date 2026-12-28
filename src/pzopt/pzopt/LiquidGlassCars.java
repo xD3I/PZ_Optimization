@@ -204,29 +204,51 @@ final class LiquidGlassCars {
    private static final float[] DATA = new float[4 * 3 * 4];
    private static final int[] AT = {9, 13, 2, 6, 10, 14}; // (CarGlass: where the game keeps a window's flags)
 
-   /** Into the wet car's program: the tiles of its panes. */
-   static void uniforms(LiquidCars.Shot s, VehicleModelInstance vmi, boolean windows) {
+   /** A car's four panes as the programs want them, twelve vectors from `at` on; false: none has a tile. */
+   private static boolean panes(LiquidCars.Shot s, float[] to, int at) {
       LiquidGlassCars.Info info = s.info;
       boolean any = false;
-      if (windows && info != null && LiquidGlassGpu.map != 0 && !LiquidGlassGpu.failed) {
-         for (int k = 0; k < 4; k++) {
-            Side d = info.side[k];
-            int o = k * 12, t = s.glass[k];
-            DATA[o + 8] = -1F;
-            if (d == null || t < 0) {
-               continue;
-            }
-            any = true;
-            System.arraycopy(d.u, 0, DATA, o, 3);
-            DATA[o + 3] = d.u0;
-            System.arraycopy(d.v, 0, DATA, o + 4, 3);
-            DATA[o + 7] = d.v0;
-            DATA[o + 8] = t % LiquidGlassGlsl.COLS * TW;
-            DATA[o + 9] = t / LiquidGlassGlsl.COLS * TH;
-            DATA[o + 10] = TW / d.lenV;
-            DATA[o + 11] = TH / d.lenU;
+      for (int k = 0; k < 4; k++) {
+         Side d = info == null ? null : info.side[k];
+         int o = at + k * 12, t = s.glass[k];
+         to[o + 8] = -1F;
+         if (d == null || t < 0) {
+            continue;
          }
+         any = true;
+         System.arraycopy(d.u, 0, to, o, 3);
+         to[o + 3] = d.u0;
+         System.arraycopy(d.v, 0, to, o + 4, 3);
+         to[o + 7] = d.v0;
+         to[o + 8] = t % LiquidGlassGlsl.COLS * TW;
+         to[o + 9] = t / LiquidGlassGlsl.COLS * TH;
+         to[o + 10] = TW / d.lenV;
+         to[o + 11] = TH / d.lenU;
       }
+      return any;
+   }
+
+   private static final float[] ALL = new float[LiquidCarsGlsl.SLOTS * 4 * 3 * 4];
+
+   /** The panes of the cars in a film's step, for LiquidGlassGlsl.CAR_WASH; false: no water on any. */
+   static boolean collect(LiquidCars.Shot[] list, int n) {
+      if (LiquidGlassGpu.map == 0 || LiquidGlassGpu.failed) {
+         return false;
+      }
+      boolean any = false;
+      for (int i = 0; i < n; i++) {
+         any |= panes(list[i], ALL, i * 48);
+      }
+      return any;
+   }
+
+   static void wash() {
+      GL20.glUniform4fv(LiquidGpu.loc("uGp"), ALL);
+   }
+
+   /** Into the wet car's program: the tiles of its panes. */
+   static void uniforms(LiquidCars.Shot s, VehicleModelInstance vmi, boolean windows) {
+      boolean any = windows && s.info != null && LiquidGlassGpu.map != 0 && !LiquidGlassGpu.failed && panes(s, DATA, 0);
       int gone = 0;
       for (int k = 0; vmi != null && k < 6; k++) {
          float[] m = vmi.textureUninstall1;

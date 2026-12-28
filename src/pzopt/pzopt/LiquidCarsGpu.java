@@ -180,6 +180,8 @@ public final class LiquidCarsGpu {
       LiquidGpu.use(LiquidGpu.compute("carList", LiquidCarsGlsl.LIST));
       LiquidGpu.filmUniforms(q);
       uniforms();
+      boolean panes = LiquidGlassCars.collect(LIST, n);
+      LiquidGpu.i1("uPane", panes ? 1 : 0);
       LiquidGpu.i1("uPass", 0);
       GL43.glDispatchCompute(1, 1, 1);
       GL42.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT);
@@ -191,6 +193,12 @@ public final class LiquidCarsGpu {
       LiquidGpu.filmUniforms(q);
       LiquidGpu.u4("uFilm", 0.045F / Math.max(0.2F, q.viscosity * 10F), 0.30F, 1.1F, q.dryS);
       LiquidGpu.u4("uFilm2", q.rain, q.setS, 0F, 0F);
+      LiquidGpu.i1("uPane", panes ? 1 : 0);
+      if (panes) {
+         LiquidGlassCars.wash();
+         LiquidGlassGpu.textures(true);
+         GL42.glBindImageTexture(5, LiquidGlassGpu.stain, 0, false, 0, GL15.GL_WRITE_ONLY, GL30.GL_R16F);
+      }
       GL13.glActiveTexture(GL13.GL_TEXTURE0);
       GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, filmA);
       GL42.glBindImageTexture(0, filmB, 0, true, 0, GL15.GL_WRITE_ONLY, GL30.GL_RGBA16F);
@@ -209,6 +217,10 @@ public final class LiquidCarsGpu {
       GL15.glBindBuffer(GL43.GL_DISPATCH_INDIRECT_BUFFER, 0);
       GL42.glMemoryBarrier(GL42.GL_TEXTURE_FETCH_BARRIER_BIT | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
       GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0);
+      if (panes) {
+         LiquidGlassGpu.textures(false);
+         GL42.glBindImageTexture(5, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+      }
       for (int i = 0; i < 5; i++) {
          GL42.glBindImageTexture(i, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
       }

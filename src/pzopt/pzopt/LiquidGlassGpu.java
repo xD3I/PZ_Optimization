@@ -41,7 +41,7 @@ final class LiquidGlassGpu {
       int n;
    }
 
-   static int map, heads;
+   static int map, heads, stain; // stain: the blood that lies on the panes themselves
    private static int bP, bM, bL, number;
    private static float acc, age;
    static long steps, stepped, drawn;
@@ -52,8 +52,9 @@ final class LiquidGlassGpu {
       }
       map = LiquidGpu.tex2(GL30.GL_RGBA16F, LiquidGlassGlsl.COLS * TW, LiquidGlassGlsl.ROWS * TH);
       heads = LiquidGpu.tex2(GL30.GL_R32UI, LiquidGlassGlsl.COLS * TW, LiquidGlassGlsl.ROWS * TH);
+      stain = LiquidGpu.tex2(GL30.GL_R16F, LiquidGlassGlsl.COLS * TW, LiquidGlassGlsl.ROWS * TH);
       bP = LiquidGpu.buffer(TILES * PANE * 16L);
-      bM = LiquidGpu.buffer(TILES * MOVERS * 3L * 16L);
+      bM = LiquidGpu.buffer(TILES * MOVERS * (long)LiquidGlassGlsl.MV * 16L);
       bL = LiquidGpu.buffer(TILES * 4L);
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
       return true;
@@ -81,6 +82,7 @@ final class LiquidGlassGpu {
    private static void images() {
       GL42.glBindImageTexture(0, map, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_RGBA16F);
       GL42.glBindImageTexture(1, heads, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R32UI);
+      GL42.glBindImageTexture(2, stain, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_R16F);
    }
 
    private static final int WET = GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT;
@@ -153,6 +155,7 @@ final class LiquidGlassGpu {
       GL42.glMemoryBarrier(WET | GL42.GL_TEXTURE_FETCH_BARRIER_BIT);
       GL42.glBindImageTexture(0, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
       GL42.glBindImageTexture(1, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+      GL42.glBindImageTexture(2, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
       for (int i = 8; i < 11; i++) {
          LiquidGpu.bind(i, 0);
       }
