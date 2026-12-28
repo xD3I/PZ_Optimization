@@ -140,6 +140,14 @@ final class LiquidRig {
       }
       AT = window ? new double[] {0.5, 3.0, 6.5, 8.0} : new double[] {0.5, 2.5, 5.5, 7.0, 10.5};
       Log.info("harness: liquid: " + (window ? "window " : "door ") + (target == null ? "none" : target.getSprite().getName() + " at " + (wx + 2) + "," + wy + "," + wz));
+      for (int y = wy - 2; target != null && y <= wy + 6; y++) { // what the map says of the squares round it: r a room, e outdoors, o outdoors with a floor above
+         StringBuilder row = new StringBuilder("harness: liquid: squares y " + y + " from x " + (wx - 6) + ": ");
+         for (int x = wx - 6; x <= wx + 8; x++) {
+            IsoGridSquare s = sq(x, y, wz), up = sq(x, y, wz + 1);
+            row.append(s == null ? '.' : !s.has(IsoFlagType.exterior) ? s.getRoom() == null ? 'i' : 'r' : up != null && up.TreatAsSolidFloor() ? 'o' : 'e');
+         }
+         Log.info(row.toString());
+      }
       return target != null;
    }
 
