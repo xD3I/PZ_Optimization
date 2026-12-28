@@ -39,6 +39,8 @@ final class LiquidGlassGpu {
       final int[] tiles = new int[TILES]; // those to draw, with each picture's rectangle: filled while the windows draw
       final float[] iso = new float[TILES * 4];
       int n;
+      final int[] house = new int[TILES * 4], at = new int[TILES * 4]; // the panes the rain can wash blood off
+      int nHouse;
    }
 
    static int map, heads, stain; // stain: the blood that lies on the panes themselves
@@ -64,6 +66,7 @@ final class LiquidGlassGpu {
       LiquidGpu.compute("glassStep", LiquidGlassGlsl.STEP);
       LiquidGpu.compute("glassAge", LiquidGlassGlsl.AGE);
       LiquidGpu.compute("glassMask", LiquidGlassGlsl.MASK);
+      LiquidGpu.compute("glassWash", LiquidGlassGlsl.HOUSE_WASH);
       LiquidGpu.draw("glass", LiquidGlassGlsl.DRAW_V, LiquidGlassGlsl.DRAW_F);
       LiquidGpu.draw("glassDrips", LiquidGlassGlsl.DRIP_V, LiquidRainGlsl.CROWN_F);
    }
@@ -87,8 +90,37 @@ final class LiquidGlassGpu {
 
    private static final int WET = GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT;
 
+   private static final int[] HOUSE = new int[TILES * 4], AT = new int[TILES * 4];
+   private static int nHouse;
+   private static float washDt;
+
+   /** Within LiquidGpu.film, the pages bound: the running drops take the blood off the windows of houses (the panes as the last frame left them). */
+   static void washHouses(LiquidGpu.Params q, float dt, int filmA) {
+      washDt += dt;
+      if (nHouse == 0 || map == 0 || failed || washDt < 0.06F) {
+         return;
+      }
+      LiquidGpu.use(LiquidGpu.compute("glassWash", LiquidGlassGlsl.HOUSE_WASH));
+      LiquidGpu.filmUniforms(q);
+      LiquidGpu.u1("uDt", Math.min(washDt, 0.2F));
+      washDt = 0F;
+      GL20.glUniform4iv(LiquidGpu.loc("uHp"), HOUSE);
+      GL20.glUniform4iv(LiquidGpu.loc("uHt"), AT);
+      textures(true);
+      GL42.glBindImageTexture(0, filmA, 0, false, 0, GL15.GL_READ_WRITE, GL30.GL_RGBA16F);
+      GL42.glBindImageTexture(5, stain, 0, false, 0, GL15.GL_WRITE_ONLY, GL30.GL_R16F);
+      GL43.glDispatchCompute(8, 16, nHouse);
+      GL42.glMemoryBarrier(WET | GL42.GL_TEXTURE_FETCH_BARRIER_BIT);
+      textures(false);
+      GL42.glBindImageTexture(0, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+      GL42.glBindImageTexture(5, 0, 0, false, 0, GL15.GL_READ_ONLY, GL30.GL_RGBA16F);
+   }
+
    /** At the frame's start, before anything is drawn. */
    static void sim(Frame f) {
+      nHouse = f.nHouse;
+      System.arraycopy(f.house, 0, HOUSE, 0, nHouse * 4);
+      System.arraycopy(f.at, 0, AT, 0, nHouse * 4);
       if (failed || !init()) {
          return;
       }

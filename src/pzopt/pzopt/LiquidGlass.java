@@ -167,7 +167,7 @@ public final class LiquidGlass {
          f = FRAMES[(int)(frameNo & 7)] = new LiquidGlassGpu.Frame();
       }
       f.fresh.clear();
-      f.nStep = f.nWarm = f.n = 0;
+      f.nStep = f.nWarm = f.n = f.nHouse = 0;
       f.dt = dt;
       float fall = rain > 0.01F ? 0.25F + 0.75F * rain : 0F;
       if (LiquidCars.now != null && Config.LIQUID_CARS) {
@@ -234,6 +234,15 @@ public final class LiquidGlass {
          System.arraycopy(a, 0, f.pane, i * PANE * 4, PANE * 4);
          if (p.seen >= frameNo - 3) {
             f.step[f.nStep++] = i;
+            if (house && p.front && p.of instanceof IsoWindow) {
+               int o = f.nHouse++ * 4;
+               f.house[o] = p.x;
+               f.house[o + 1] = p.y;
+               f.house[o + 2] = p.z;
+               f.house[o + 3] = p.north ? 0 : 1;
+               f.at[o] = i % LiquidGlassGlsl.COLS * LiquidGlassGlsl.TW;
+               f.at[o + 1] = i / LiquidGlassGlsl.COLS * LiquidGlassGlsl.TH;
+            }
             panes++;
             if (p.warm > 0) {
                p.warm--;

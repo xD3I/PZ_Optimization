@@ -242,6 +242,27 @@ final class LiquidGlassGlsl {
       void paneStain(float mm) { ivec2 a = max(gpAt - gpR, ivec2(0)), b = min(gpAt + gpR, ivec2(TW, TH) - 1); for (int y = a.y; y <= b.y; y++) for (int x = a.x; x <= b.x; x++) imageStore(glStain, gpOrg + ivec2(x, y), vec4(mm)); }
       """;
 
+   /** The same for the windows of houses: their blood lies on the two pages of the window's picture (LiquidFilmGlsl's faces 5 and 6, 64 texels a tile's width). */
+   static final String HOUSE_WASH = "#version 430\nlayout(local_size_x = 8, local_size_y = 8) in;\n#define TW " + TW + "\n#define TH " + TH + "\n" + LiquidFilmGlsl.PAGES + """
+      layout(rgba16f, binding = 0) uniform image2D filmA; layout(r16f, binding = 5) writeonly uniform image2D glStain;
+      layout(binding = 9) uniform sampler2D glMap; layout(binding = 11) uniform usampler2D glHeads;
+      uniform ivec4 uHp[72]; uniform ivec4 uHt[72]; uniform float uDt;  // square, level, 1: on a west edge | its tile's corner, 1: rain falls on it
+      void main() {
+         ivec4 H = uHp[gl_WorkGroupID.z], O = uHt[gl_WorkGroupID.z]; ivec2 k = ivec2(gl_GlobalInvocationID.xy); int face = k.y >= T ? 5 : 6;
+         vec2 i = (vec2(k) + 0.5) / vec2(32.0, 16.0) - vec2(1.0, 6.0); float a = H.w == 0 ? i.x : -i.x, up = (a - i.y) / 6.0; if (a < 0.0 || a >= 1.0 || up <= 0.0 || up >= 1.0) return;
+         ivec2 x = ivec2(vec2(a, 1.0 - up) * vec2(TW, TH)); if (texelFetch(glMap, O.xy + x, 0).z < 0.5) return;
+         uint p = findPage(H.xy, H.z, face); vec4 s = vec4(0.0);
+         if (p < SHUT && PG[p].fresh == 0u) {
+            ivec2 at = pageOrg(p) + ivec2(k.x, k.y & (T - 1)); s = imageLoad(filmA, at);
+            if (s.y + s.z > 0.0) {
+               vec3 w = vec3(0.0); for (int j = 0; j < 4; j++) { ivec2 q = O.xy + clamp(x + ivec2(j & 1, j >> 1) * 2 - 1, ivec2(0), ivec2(TW, TH) - 1); vec4 m = texelFetch(glMap, q, 0); w += vec3(texelFetch(glHeads, q, 0).r > 0u ? 0.25 : 0.0, m.y * 0.25, min(m.x, 2.0) * 0.125); }
+               float f = exp(-uDt * (16.0 * w.x + 1.6 * w.y + 0.05 * w.z)); if (f < 0.9995) { s.xyz *= f; if (s.y + s.z < 2e-3) s = vec4(0.0); imageStore(filmA, at, s); PG[p].chg = uint(uPages.z); }
+            }
+         }
+         for (int j = -2; j <= 2; j++) for (int n = -1; n <= 2; n++) { ivec2 q = x + ivec2(n, j); if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, ivec2(TW, TH)))) imageStore(glStain, O.xy + q, vec4(s.y + s.z)); }
+      }
+      """;
+
    /** In the wet car's program (LiquidCarsGlsl.BODY_F): the water on the window at this place of the body; k: 0 none. */
    static final String CAR = "#define TW " + TW + "\n#define TH " + TH + "\n" + LOOK + """
       uniform vec4 uGlI, uGl[12];  // there are panes, the windows taken out (bits), dev | a pane: along it, its start | down it, its start | its tile's corner, texels a metre down and along

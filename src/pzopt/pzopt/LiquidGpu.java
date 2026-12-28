@@ -889,6 +889,7 @@ final class LiquidGpu {
       }
       LiquidCarsGpu.step(q, dt, depB, depW);
       LiquidPlantsGpu.step(q, dt, filmN);
+      LiquidGlassGpu.washHouses(q, dt, filmA);
       GL42.glMemoryBarrier(GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL43.GL_SHADER_STORAGE_BARRIER_BIT);
       use(compute("list", LiquidFilmGlsl.LIST));
       filmUniforms(q);
