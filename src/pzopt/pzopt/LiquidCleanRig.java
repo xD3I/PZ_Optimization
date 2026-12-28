@@ -88,7 +88,7 @@ final class LiquidCleanRig {
          return true;
       }
       if (!p.getCharacterActions().isEmpty() || p.getPath2() != null) {
-         if (!step.equals("all") || nowNs - since < 3_000_000_000L) {
+         if (!step.equals("all") || nowNs - since < 6_000_000_000L) {
             return false;
          }
          Log.warn("harness: clean: square " + squares.get(todo - 1) % W + "," + squares.get(todo - 1) / W + " takes too long: " + p.getCharacterActions() + " " + p.getPath2());
@@ -129,11 +129,20 @@ final class LiquidCleanRig {
             if (offered(sq(x, y))) {
                since = nowNs;
                p.teleportTo(x0 + Math.max(x, 1) + 0.5F, y0 + Math.max(y, 1) + 0.6F, z0);
-               lua("local p, s = ...; if p and s and ISWorldObjectContextMenu.canCleanBlood(p, s) then ISWorldObjectContextMenu.doCleanBlood(p, s) end", p, sq(x, y));
+               lua("""
+                  local p, s = ...
+                  if p and s and ISWorldObjectContextMenu.canCleanBlood(p, s) then ISWorldObjectContextMenu.doCleanBlood(p, s) end
+                  local q = ISTimedActionQueue.getTimedActionQueue(p)
+                  for _, a in ipairs(q and q.queue or {}) do -- the same action, over sooner
+                     if a.Type == "ISCleanBlood" then
+                        a.maxTime = 5
+                        if a.action then a.action:setTime(5) end
+                     end
+                  end
+                  """, p, sq(x, y));
                return false;
             }
          }
-         p.setTimedActionInstantCheat(false);
       }
       return true;
    }
@@ -190,7 +199,6 @@ final class LiquidCleanRig {
                """, p, o);
          }
          case "all" -> {
-            p.setTimedActionInstantCheat(true);
             squares.clear();
             todo = 0;
             for (int i = 0; i < W * H; i++) {
