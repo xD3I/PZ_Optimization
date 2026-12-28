@@ -40,6 +40,18 @@ final class LiquidRainGlsl {
          }
          return false;
       }
+      // outside, behind the solid lower third of a room's wall: a wall of windows is one see-through picture with no depth of its own,
+      // and what falls behind it would be drawn over its panel. The look goes from p towards the camera: 3 squares a level up.
+      bool behind(vec3 p) {
+         float z = p.z / LEVEL - uRainS.z; if (z < -0.05) return false;
+         vec2 e = 1.0 - fract(p.xy); ivec2 c = ivec2(floor(p.xy));
+         for (int k = 0; k < 3; k++) {
+            bool w = e.x < e.y; float d = w ? e.x : e.y; if (z + d / 3.0 > 0.34) return false;
+            if (w) { c.x++; e.x += 1.0; } else { c.y++; e.y += 1.0; }
+            uint s = cell(c, int(uRainS.z)); if ((s & 65u) == 1u && (s & (w ? 4u : 2u)) != 0u && (s & (w ? 16u : 8u)) == 0u) return true;
+         }
+         return false;
+      }
       """ + LiquidPlantsGlsl.CANOPY + """
       uniform int uPlants;
       // drop i now: where it will land, seconds until then (negative: since), its seed
@@ -59,7 +71,7 @@ final class LiquidRainGlsl {
          vec3 h; float left; uint s; int what, lev; drop_(uint(gl_InstanceID), h, left, s, what, lev); vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
          gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vQ = vec2(0.0); vA = vec4(0.0); vL = vec3(0.0);
          if (left <= 0.0) return;
-         vec3 v = vec3(uFall.xy * gustAt(uAnchor.xy, h.xy, left), -uFall.z), p = h - v * left, b = p - v * uOrg.w; if (p.z > uRain.w || indoors(p)) return;
+         vec3 v = vec3(uFall.xy * gustAt(uAnchor.xy, h.xy, left), -uFall.z), p = h - v * left, b = p - v * uOrg.w; if (p.z > uRain.w || indoors(p) || behind(p)) return;
          vec4 li = lightAt(h.xy, what == 0 ? int(uRainS.z) : lev); if (li.a < 0.1) return;
          float k = 1.4142136 / abs(uMapA.x), r = uRainS.x * (0.6 + 0.9 * rnd(s)) * k, fade = 1.0; if (r < 0.62) { fade = r / 0.62; r = 0.62; }
          vec2 a = toPx(p), e = toPx(b), d = a - e; float len = length(d); vec2 dir = d / max(len, 1e-3), nor = vec2(-dir.y, dir.x), hs = vec2(len * 0.5 + r + 1.0, r + 1.0);
@@ -84,7 +96,7 @@ final class LiquidRainGlsl {
       void main() {
          uint per = uint(uRainS.w), id = uint(gl_InstanceID); vec3 h; float left; uint s; int what, lev; vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
          gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vQ = vec2(0.0); vA = vec4(0.0); vL = vec3(0.0);
-         drop_(id / per, h, left, s, what, lev); float t = -left; if (t < 0.0 || t > 0.34 || what == 0 && lev > int(uRainS.z) + 1 || indoors(h)) return;
+         drop_(id / per, h, left, s, what, lev); float t = -left; if (t < 0.0 || t > 0.34 || what == 0 && lev > int(uRainS.z) + 1 || indoors(h) || behind(h)) return;
          uint k = id % per; vec4 li = lightAt(h.xy, what == 0 ? int(uRainS.z) : lev); if (li.a < 0.1) return; vL = li.rgb; float px = 1.4142136 / abs(uMapA.x);
          s = hashu(s + k * 31u); if (what == 3 && (k == 0u || k > 3u)) return;  // (leaves throw up little)
          if (k == 0u) {  // the ring on the ground

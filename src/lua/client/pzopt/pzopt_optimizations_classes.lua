@@ -1225,6 +1225,7 @@ PzoptOptionClasses = {
     liquidGlass = { "pzopt.Liquid", "pzopt.LiquidGlass", "pzopt.LiquidGpu" },
     liquidGround = { "pzopt.Liquid", "pzopt.LiquidGpu", "pzopt.LiquidRig", "pzopt.LiquidRivers", "pzopt.LiquidWatersRig" },
     liquidPersist = { "pzopt.Liquid", "pzopt.LiquidGpu" },
+    liquidPlaster = { "pzopt.Liquid" },
     liquidRain = { "pzopt.Liquid", "pzopt.LiquidBody", "pzopt.LiquidCars", "pzopt.LiquidCarsGpu", "pzopt.LiquidGlass", "pzopt.LiquidGpu", "pzopt.LiquidRig", "pzopt.LiquidWatersRig" },
     liquidRainCrown = { "pzopt.Liquid" },
     liquidRainDrops = { "pzopt.Liquid" },

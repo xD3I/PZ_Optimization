@@ -1240,7 +1240,6 @@ PzoptOptionDates = {
     liquidFilm = "2026-12-22",
     liquidGround = "2026-12-22",
     liquidPersist = "2026-12-23",
-    liquidPlaster = "2026-12-28",
     liquidRain = "2026-12-22",
     liquidRainCrown = "2026-12-22",
     liquidRainDrops = "2026-12-22",

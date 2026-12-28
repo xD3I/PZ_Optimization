@@ -128,7 +128,7 @@ final class LiquidRig {
          for (int x = cx - 45; x <= cx + 45; x++) {
             IsoGridSquare s = sq(x, y, z);
             zombie.iso.IsoObject o = s == null || s.has(IsoFlagType.exterior) != outside ? null : s.getDoorOrWindow(true);
-            boolean ok = window ? o instanceof zombie.iso.objects.IsoWindow w && !w.isSmashed() && !w.isOpen() && w.getSprite().depthTexture != null && (!outside || String.valueOf(w.getSprite().getName()).startsWith("fixtures_windows")) && w.HasCurtains() == null : o instanceof zombie.iso.objects.IsoDoor;
+            boolean ok = window ? o instanceof zombie.iso.objects.IsoWindow w && !w.isSmashed() && !w.isOpen() && w.getSprite().depthTexture != null && (!outside || String.valueOf(w.getSprite().getName()).startsWith("fixtures_windows")) && (outside || w.HasCurtains() == null) : o instanceof zombie.iso.objects.IsoDoor;
             for (int j = window ? 1 : 0; ok && j < 3; j++) {
                ok = clear(x, y + j, z, outside) && (j == 0 || !sq(x, y + j, z).has(IsoFlagType.collideN) && sq(x, y + j, z).getDoorOrWindow(true) == null);
             }
