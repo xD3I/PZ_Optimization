@@ -139,6 +139,7 @@ job_id() { basename "$1" | cut -d- -f1; }
 
 find_job() { # by id (0012, 12) or label (newest match)
   local key="$1" d
+  [[ "$key" =~ ^[0-9]+-[^/]+$ && -d "$JOBS/$key" ]] && { echo "$JOBS/$key"; return 0; }   # the folder's own name, 23548-tt-first
   if [[ "$key" =~ ^[0-9]+$ ]]; then d=$(ls -d "$JOBS"/$(printf '%04d' "$((10#$key))")-* 2>/dev/null | head -1)
   else d=$(ls -dt "$JOBS"/*-"$key" 2>/dev/null | head -1); fi
   [[ -n "$d" ]] || die "no job $key (harness/queue.sh list)"
@@ -369,11 +370,52 @@ restart_cmd() { # <machine>...: its worker again, on this checkout's code; betwe
   done
 }
 
+run_options() { # <run script>: its options, one a line, followed by a space when the option takes a value
+  sed -nE '/^while \[\[ \$# -gt 0/,/^done/{s/^ +(--[a-z0-9-]+)\) .*shift 2.*/\1 /p;s/^ +(--[a-z0-9-]+)\) .*shift ;;.*/\1/p;s/^ +--[a-z0-9-]+\).*/?/p;}' "$1"
+}
+check_run_args() { # <run script> <arguments>: what that script would refuse is refused here, not after the wait and the install (27 jobs in 4 days)
+  local script="$1" known a; shift
+  known=$'\n'"$(run_options "$REPO/$script")"$'\n'
+  [[ "$known" != *$'\n?\n'* ]] || return 0   # a branch's own option, written over several lines: that script decides
+  while (( $# )); do
+    a="$1"; shift
+    if [[ -n "$a" && "$known" == *$'\n'"$a "$'\n'* ]]; then
+      (( $# )) || die "$a needs a value"
+      shift
+    elif [[ -z "$a" || "$known" != *$'\n'"$a"$'\n'* ]]; then
+      [[ "$a" != --*\ * ]] || die "one argument holds several words: '$a'. zsh does not split an unquoted variable: use an array, F=(--flag a=1 --flag b=2) and \"\${F[@]}\", or write the options out"
+      die "$script does not know '$a'; it takes: $(tr -s ' \n' ' ' <<<"$known")"
+    fi
+  done
+}
+check_opt() { # --install opt ships this checkout's build/classes: it has to be there
+  [[ ! -f "$REPO/build/classes/pzopt/build-info.properties" ]] || return 0
+  local d
+  for d in $(with_status 'pending|running'); do
+    [[ "$(jget "$d" kind)" == build && "$(jget "$d" cwd)" == "$REPO" ]] || continue
+    echo "  note:   this checkout has no build yet; job $(job_id "$d") ($(jget "$d" label)) makes it, and this run fails if it starts before that one is done"; return 0
+  done
+  die "--install opt, but $REPO has no build (build/classes/pzopt/build-info.properties is missing): 'harness/queue.sh submit build --label <name> --tests none --wait ...' first, or --install keep for what is installed"
+}
+
 sanitize() { printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_'; }
+
+submit_help() { cat <<'EOF'
+harness/queue.sh submit <kind> --name "<session, once>" --intent "<why, what it decides>" --progress "<n/m, where the task stands>" [options] -- <arguments>
+  run       --resource <r1,r2>  [--bench <name>|auto] [--machine desktop|flip|dell|mac] [--rebind] [--install opt|stock|keep] [--goal "..."]
+            [--against <run>] [--parity-against <run>] [--size <secs>] [--wait]   -- --label <name> <harness/run.sh arguments>
+  build     --label <name>  [--tests all|none|"<Test> ..."] [--on auto|mac|flip|desktop] [--wait]                (nothing after --)
+  cmd       --label <name>  [--size <secs>] [--wait]   -- <command>                 desktop only, starts in the checkout of this queue.sh
+  media     --label <name>  [--out <file>] [--wait]    -- <encode command>          desktop only
+  mp        [--wait]                                   -- <label> [stock]           desktop only
+  workshop  --notes "..." [--wait]                     -- --tag <release tag>       desktop only
+EOF
+}
 
 submit() {
   local kind="${1:-}"; shift || true
-  [[ "$kind" =~ ^(run|mp|workshop|cmd|media|build)$ ]] || die "submit run|mp|workshop|cmd|media|build [options] -- <arguments>"
+  [[ "$kind" != --help && "$kind" != -h && "${1:-}" != --help && "${1:-}" != -h ]] || { submit_help; return 0; }
+  [[ "$kind" =~ ^(run|mp|workshop|cmd|media|build)$ ]] || { submit_help >&2; die "submit needs a kind first: run, build, cmd, media, mp or workshop${kind:+, not '$kind'}"; }
   local install=keep wait=0 start=1 notes="" label="" goal="" against=() parity_against="" cap="" machine="" rebind=0 outs=() size=""
   local sname="${PZQ_SESSION_NAME:-}" intent="" progress="" resource="" bench="" sugg="" on=auto tests=all
   while [[ $# -gt 0 ]]; do
@@ -399,7 +441,9 @@ submit() {
       --resource) resource="$2"; shift 2 ;;
       --bench) bench="$2"; shift 2 ;;
       --) shift; break ;;
-      *) die "unknown submit option $1 (the job's own arguments go after --)" ;;
+      --est|--estimate|--time) die "$1: the expected duration is --size <seconds>" ;;
+      --session) die "--session: put PZQ_SESSION=<id> in front of the command (a session of its own for each machine)" ;;
+      *) die "unknown submit option $1 (the job's own arguments go after --; 'harness/queue.sh submit --help' lists the queue's)" ;;
     esac
   done
   local argv=("$@") i sid bound
@@ -430,13 +474,12 @@ submit() {
     else
       machine="${bound:-desktop}"
     fi
-    if [[ "$bound" != "$machine" ]]; then mkdir -p "$Q/sessions/$sid"; echo "$machine" > "$Q/sessions/$sid/machine"; echo "session $sid bound to $machine"; fi
   fi
   case "$kind" in
     run)
       [[ -n "$resource" ]] || die "a run must name the resources it tests: --resource <r1,r2> (one of: $(order_py resources | awk '{print $1}' | tr '\n' ' '))"
       local rbad; rbad=$(tr ',' '\n' <<<"$resource" | while read -r r; do [[ -z "$r" ]] || order_py resources | awk '{print $1}' | grep -qx "$r" || echo "$r"; done)
-      [[ -z "$rbad" ]] || die "unknown resource(s): $(echo $rbad) (harness/queue.sh resources)"
+      [[ -z "$rbad" ]] || die "unknown resource(s): $(echo $rbad); one or more of: $(order_py resources | awk '{print $1}' | tr '\n' ' ')(processor load: game-thread, render-thread, other-cores)"
       if [[ -n "$bench" ]]; then   # the catalog's arguments first, the session's after them (later options win in run.sh)
         local bname="$bench" bargs
         if [[ "$bench" == auto ]]; then
@@ -460,7 +503,9 @@ submit() {
       if [[ "$(mcfg "$machine" os linux)" != mac ]] && ! printf '%s\n' "${argv[@]}" | grep -qx -- --launcher; then
         argv+=(--launcher direct); echo "no --launcher given: the run goes without Steam (--launcher direct)"
       fi
-      [[ -x "$REPO/harness/run.sh" ]] || die "no harness/run.sh in $REPO" ;;
+      [[ -x "$REPO/harness/run.sh" ]] || die "no harness/run.sh in $REPO"
+      check_run_args "harness/$([[ "$(mcfg "$machine" os linux)" == mac ]] && echo run-mac.sh || echo run.sh)" "${argv[@]}"
+      [[ "$install" != opt ]] || check_opt ;;
     mp)
       label="${argv[0]:-}"; [[ -n "$label" ]] || die "mp needs <label> [stock] after --"
       [[ -x "$REPO/harness/mp/run.sh" ]] || die "no harness/mp/run.sh in $REPO" ;;
@@ -495,6 +540,8 @@ submit() {
   if ! is_local "$machine"; then
     [[ "$install" =~ ^(opt|keep)$ ]] || die "--install $install is not available on $machine (opt = rsync build/classes + install there, keep)"
   fi
+  # bound once the job is accepted: a refused submit moves nothing
+  if [[ "$kind" == run && "$bound" != "$machine" ]]; then mkdir -p "$Q/sessions/$sid"; echo "$machine" > "$Q/sessions/$sid/machine"; echo "session $sid bound to $machine"; fi
   label=$(sanitize "$label")
   local id dir
   id=$(next_id); dir="$JOBS/$id-$label"; mkdir -p "$dir"
@@ -620,7 +667,7 @@ machines_cmd() {
 }
 
 status_cmd() {
-  local d; d=$(find_job "$1")
+  local d; d=$(find_job "$1") || exit 2
   echo "job $(job_id "$d"): $(status_of "$d")"; cat "$d/job"
   [[ -f "$d/blocked" ]] && echo "blocked=$(cat "$d/blocked")"
   [[ -f "$d/pid" ]] && echo "pid=$(cat "$d/pid")"
@@ -631,7 +678,7 @@ status_cmd() {
 
 wait_job() {
   local d="$1" st m
-  [[ -d "$d" ]] || d=$(find_job "$d"); m=$(jget "$d" machine)
+  [[ -d "$d" ]] || d=$(find_job "$d") || exit 2; m=$(jget "$d" machine)
   while :; do
     st=$(status_of "$d")
     case "$st" in done|failed|cancelled) break ;; esac
@@ -643,11 +690,11 @@ wait_job() {
 }
 
 cancel() {
-  local d; d=$(find_job "$1")
+  local d; d=$(find_job "$1") || exit 2
   case "$(status_of "$d")" in
     pending) set_status "$d" cancelled; echo "cancelled=$(ts)" >> "$d/job"; rm -rf "$d/blocked" "$d/src"; notify_session "$(jget "$d" session)" "job $(job_id "$d") $(jget "$d" label) cancelled"; echo "job $(job_id "$d") cancelled" ;;
     running)
-      local pid; pid=$(cat "$d/pid" 2>/dev/null || true)
+      local pid i; for i in $(seq 40); do pid=$(cat "$d/pid" 2>/dev/null || true); [[ -z "$pid" && "$(status_of "$d")" == running ]] || break; sleep 0.5; done   # it is being started
       [[ -n "$pid" ]] || die "job $(job_id "$d") is running but has no pid yet (blocked in preflight?); try again"
       touch "$d/cancel"
       local m; m=$(jget "$d" machine)
@@ -883,6 +930,7 @@ remote_job() { # sync -> wrapper -> run in the ssh foreground -> collect; sets R
   else
     mrsync "$m" "$cwd/harness/run-mac.sh" "$host:$repo/harness/run-mac.sh" >> "$d/output.log" 2>&1 || { echo "[$(ts)] rsync run-mac.sh failed ($m disconnected?)" >> "$d/output.log"; return 70; }
     mrsync "$m" "$cwd/harness/mod/" "$host:$repo/harness/mod/" >> "$d/output.log" 2>&1
+    [[ -f "$cwd/harness/bench-save.py" ]] && mrsync "$m" "$cwd/harness/bench-save.py" "$host:$repo/harness/bench-save.py" >> "$d/output.log" 2>&1   # run-mac.sh's bench save
     mrsync "$m" "$cwd/harness/macpower.py" "$host:$repo/harness/macpower.py" >> "$d/output.log" 2>&1   # run-mac.sh's P/E + power sampler
   fi
   if [[ "$install" == opt ]]; then
@@ -1222,7 +1270,7 @@ case "${1:-}" in
   submit-tail) shift; submit_tail "$@" ;;   # used by pzq
   list|ls) list ;;
   machines) machines_cmd ;;
-  next) next_cmd "${2:-desktop}" ;;
+  next) [[ "${2:-}" != --machine ]] || shift; next_cmd "${2:-desktop}" ;;
   session) shift; session_cmd "$@" ;;
   resources) order_py resources ;;
   suggest) shift; suggest_cmd "$@" ;;
@@ -1232,10 +1280,10 @@ case "${1:-}" in
   build-local) build_local "$2"; exit $? ;;
   watch) shift; watch_cmd "$@" ;;
   events) events_cmd "${2:-}" ;;
-  status) [[ -n "${2:-}" ]] || die "status <id|label>"; status_cmd "$2" ;;
+  status) if [[ -n "${2:-}" ]]; then status_cmd "$2"; else session_cmd; echo "one job: harness/queue.sh status <id|label>; every job: list; the order on a machine: next <machine>"; fi ;;
   wait) [[ -n "${2:-}" ]] || die "wait <id|label>"; wait_job "$2" ;;
-  result) [[ -n "${2:-}" ]] || die "result <id|label>"; d=$(find_job "$2"); cat "$d/result.txt" 2>/dev/null || echo "job $(job_id "$d") is $(status_of "$d"); no result yet" ;;
-  log) [[ -n "${2:-}" ]] || die "log <id|label> [-f]"; d=$(find_job "$2"); if [[ "${3:-}" == -f ]]; then tail -f "$d/output.log"; else cat "$d/output.log"; fi ;;
+  result) [[ -n "${2:-}" ]] || die "result <id|label>"; d=$(find_job "$2") || exit 2; cat "$d/result.txt" 2>/dev/null || echo "job $(job_id "$d") is $(status_of "$d"); no result yet" ;;
+  log) [[ -n "${2:-}" ]] || die "log <id|label> [-f]"; d=$(find_job "$2") || exit 2; if [[ "${3:-}" == -f ]]; then tail -f "$d/output.log"; else cat "$d/output.log"; fi ;;
   cancel) [[ -n "${2:-}" ]] || die "cancel <id|label>"; cancel "$2" ;;
   start) shift; start_cmd "$@" ;;
   restart) shift; restart_cmd "$@" ;;
@@ -1245,6 +1293,9 @@ case "${1:-}" in
   resume) [[ -n "${2:-}" ]] && is_machine "$2" || die "resume <machine>"; rm -f "$Q/pause-$2"; echo "$2 resumed" ;;
   worker) shift; worker "$@" ;;
   monitor) monitor ;;
-  dir) echo "$Q" ;;
-  *) sed -n '2,/^set -uo pipefail/{/^set -uo/!p}' "$0"; exit 2 ;;
+  dir) if [[ -n "${2:-}" ]]; then find_job "$2"; else echo "$Q"; fi ;;
+  rundir) [[ -n "${2:-}" ]] || die "rundir <id|label>"; d=$(find_job "$2") || exit 2; r=$(sed -n 's/^run_dir=//p' "$d/result.txt" 2>/dev/null | head -1)
+    [[ -n "$r" ]] || die "job $(job_id "$d") is $(status_of "$d") and has no run folder"; [[ "$r" == /* ]] || r="$(jget "$d" cwd)/$r"; echo "$r" ;;
+  help|-h|--help) sed -n '2,/^set -uo pipefail/{/^set -uo/!p}' "$0" ;;
+  *) [[ -z "${1:-}" ]] || echo "queue: unknown command $1" >&2; sed -n '2,/^set -uo pipefail/{/^set -uo/!p}' "$0"; exit 2 ;;
 esac

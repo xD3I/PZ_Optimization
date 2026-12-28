@@ -7,7 +7,7 @@
 //   pzq <path of queue.sh> rank --q <dir> --machine <m> for the worker: exit 97 = declined, order.py decides
 // native.sh builds it and puts the size and time of the files it depends on into PZQ_DEPS: when one of them changed, it declines everything.
 // After a change to a rule in order.py, list.py or queue.sh: the same change here, `tests/native/parity.py queue`, then the new sum below.
-// mirrors: a293a10aaf137919
+// mirrors: 42a429c2eef61c06
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -725,6 +725,7 @@ static bool collate_less(const string &a, const string &b) { int r = strcoll(a.c
 static string find_job(const string &key) {   // by id or label (newest), as queue.sh's find_job; the folder as `ls` prints it
     string jobs = Q + "/jobs/";
     if (key.find('/') != string::npos) decline("job key");
+    if (size_t k = key.find_first_not_of("0123456789"); k && k != string::npos && key[k] == '-' && k + 1 < key.size() && is_dir(jobs + key)) return jobs + key;
     vector<string> hits;
     if (digits(key)) {
         if (key.size() > 9) decline("job key");
@@ -1409,6 +1410,33 @@ static string next_id() {
 
 static vector<string> tail_args;   // the end of a submit that is the script's: start a worker, wait
 
+static bool known_run_args(const string &path, const vector<string> &argv) {   // check_run_args of queue.sh; it words the refusal
+    std::map<string, bool> known;   // option -> takes a value
+    auto t = raw(path);
+    if (!t) return false;
+    bool on = false;
+    for (size_t i = 0; i < t->size();) {
+        size_t e = std::min(t->find('\n', i), t->size());
+        const string l = t->substr(i, e - i);
+        i = e + 1;
+        if (starts(l, "while [[ $# -gt 0")) { on = true; continue; }
+        if (!on) continue;
+        if (starts(l, "done")) { on = false; continue; }
+        size_t b = l.find_first_not_of(' '), c = l.find(')');
+        if (!b || b == string::npos || c == string::npos || l.compare(b, 2, "--")) continue;
+        const string k = l.substr(b, c - b);
+        if (k.size() < 3 || k.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-") != string::npos ) continue;
+        if (l.find("shift 2", c + 1) != string::npos) known[k] = true;
+        else if (l.find("shift ;;", c + 1) != string::npos) known[k] = false;
+        else return true;   // written over several lines: that script decides
+    }
+    for (size_t i = 0; i < argv.size(); i++) {
+        auto k = known.find(argv[i]);
+        if (k == known.end() || (k->second && ++i >= argv.size())) return false;
+    }
+    return true;
+}
+
 static void submit(const vector<string> &a) {
     const string kind = a.empty() ? "" : a[0];
     if (kind != "run" && kind != "mp" && kind != "cmd" && kind != "media") decline("submit " + kind);
@@ -1441,7 +1469,6 @@ static void submit(const vector<string> &a) {
         if (!conf.has(machine)) decline("machine " + machine);
         bind = bound != machine;
     }
-    if (bind) out += "session " + sid + " bound to " + machine + "\n";
     auto joined = [](const vector<string> &v) { string s; for (size_t i = 0; i < v.size(); i++) s += (i ? " " : "") + v[i]; return s; };
     std::optional<Suggestion> sugg;
     if (kind == "run") {
@@ -1481,6 +1508,8 @@ static void submit(const vector<string> &a) {
             out += "no --launcher given: the run goes without Steam (--launcher direct)\n";
         }
         if (!is_exec(repo + "/harness/run.sh")) decline("no run.sh");
+        if (!known_run_args(repo + (conf.get(machine, "os", "linux") == "mac" ? "/harness/run-mac.sh" : "/harness/run.sh"), argv)) decline("run arguments");
+        if (install == "opt" && !is_file(repo + "/build/classes/pzopt/build-info.properties")) decline("no build");
     } else if (kind == "mp") {
         label = argv.empty() ? "" : argv[0];
         if (label.empty() || !is_exec(repo + "/harness/mp/run.sh")) decline("mp");
@@ -1496,6 +1525,7 @@ static void submit(const vector<string> &a) {
     if (install != "opt" && install != "stock" && install != "keep" && !is_exec(install + "/scripts/pzopt.sh")) decline("--install");
     bool local = conf.local(machine);
     if (!local && install != "opt" && install != "keep") decline("--install");
+    if (bind) out += "session " + sid + " bound to " + machine + "\n";
     label = clean(label);
     const string cwd = absolute(repo), sig = job_sig(kind, argv);
     string size = o["--size"], from = "arg";
