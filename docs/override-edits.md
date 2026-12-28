@@ -12269,3 +12269,21 @@ updates a zombie that never had a 3D model at its distance's tier, at high frame
 - Uniform places are asked once a program (`Hdr.locs`, forgotten when `Shaders.program` or the game's loader makes one), textures bound without asking the driver for the active unit where it has GL 4.5.
 - macOS and Windows (gain in the back buffer's alpha): with HDR asked for all of these step aside as before.
 - Dev: `before=1|2|3` in an `hdrTune` file's `[sweep]` set: the passes as they were / and the ground not kept / only the ground not kept, dumped with the new picture in one held view.
+
+## Bodies leave their shape in the snow (2026-12-28, `groundTracksBodies` with `groundTracks`): AnimationPlayer, IsoMovingObject, IsoDeadBody, DeadBodyAtlas
+
+`groundTracksBodies` pressed one flat oval where somebody died, at the place and facing he stood in. On snow it is the body itself now (`pzopt.SnowBodies`): 15 tapered capsules
+between a human's bones (limbs that are off left out), an animal's from its own skeleton (`CapsuleShadow.animalShape`), each one primitive of kind 3 in the tracks' map
+(`gt_rules.glsl`: the capsule's underside carved out of snow that gives way by a share of its depth, an uneven edge, a low rim). Saving, filling, melting, chunk borders and the
+picture are the tracks' own. Bare ground keeps the oval.
+
+- `AnimationPlayer.initRagdollController`: one line after the ragdoll has started names the character to `SnowBodies.down`. Everybody else who lies is named by the ground movers' worker, which visits all characters anyway.
+- `IsoMovingObject.pzoptSnow`: the tracker's record of a character that is down (null for everybody else); while it is set the movers leave no footprints for it, a dragged or sliding body leaves a trough (the game carries the trailing limbs of a dragged corpse 8-12 cm above the floor: `SnowBodies.settle` lowers the pose until the lowest one lies on it).
+- `IsoDeadBody` constructor: after the bones were copied, the last pose is pressed and the character let go. A corpse whose pose is not known then (it died unseen, or stands) waits until
+  `DeadBodyAtlas.RenderJob.renderMain` draws its picture (one line behind the model's draw): that pose is pressed. Corpses made from corpses (world generation, dropped from the inventory) press nothing.
+- All four lines are behind the static `SnowBodies.wanted` or a list that is empty then: false without snow, without the tracks or with the key off.
+- Work: at most 12 bodies a turn, 30 turns a second; a body that moved less than 0.03 squares is not pressed and is looked at less and less often (up to once a second). A fast one is pressed up to four times along its way.
+  Many deaths at once: a last pose that finds the turn's queue three quarters full is pressed in one of the next turns.
+- Not an override: the tracks' bake (`gt_bake.glsl`) covers two texels past the chunk's edge. The floor sprites reach there, and a deep print showed the row of untouched pixels along the border (footprints were too shallow for it).
+- `GroundTracks.snowDepth` reads the snow the game draws (`IsoCell.getSnowTarget`) and no longer the climate's number: the same in a game, and right in a test scene that pins the snow.
+- Rig: `snow_bodies=N` (`pzopt.SnowBodiesRig`, harness/CLAUDE.md). Dev: the variant `nobodies` in a `devGroundCycle` leaves them out. Test: `SnowBodiesTest` stamps a lying body through the shipped compute source on the driver and on Mesa and reads the print back.

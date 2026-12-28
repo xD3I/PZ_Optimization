@@ -1512,6 +1512,7 @@ public final class DeadBodyAtlas {
       public boolean renderMain() {
          if (this.animatedModel.isReadyToRender()) {
             this.animatedModel.renderMain();
+            pzopt.SnowBodies.picture(this.body.x, this.body.y, this.animatedModel.getAnimationPlayer()); // pzopt: groundTracksBodies, a corpse whose pose was not known
             this.animPlayerAngle = this.animatedModel.getAnimationPlayer().getRenderedAngle();
             boolean bRagdoll = this.useRagdollPose();
             this.animatedModel.calculateShadowParams(this.entry.shadowParams, bRagdoll);

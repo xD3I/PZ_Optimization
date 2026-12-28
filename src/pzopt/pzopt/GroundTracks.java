@@ -63,7 +63,7 @@ public final class GroundTracks {
    public static String stats() {
       return "ground tracks: " + (on() ? "on" : "off") + " frames=" + frames + " bakeDraws=" + bakeDraws + " grassObjects=" + GroundBake.overlayObjects + " lightSteps=" + lightSteps + " rebakeMs=" + Math.max(Config.GROUND_TRACKS_REBAKE_MS, rebakeMsNow) + " (max " + rebakeStretchMax + ")"
          + " realtime=" + (realtime() ? "on" : "off") + " rtFrames=" + rtFrames + " rtChunks=" + rtChunks + " rtHalfSquares=" + rtHalves + " mirrorCopies=" + mirrorCopies + " " + GroundState.freshStats()
-         + " game_us/frame=" + (frames == 0 ? 0 : gameNs / 1000L / frames) + (failed ? " (failed)" : "") + " | " + GroundState.stats();
+         + " game_us/frame=" + (frames == 0 ? 0 : gameNs / 1000L / frames) + (failed ? " (failed)" : "") + " | " + SnowBodies.stats() + " | " + GroundState.stats();
    }
 
    // ------------------------------------------------------------------------------------------------ the rules (GroundState)
@@ -315,6 +315,7 @@ public final class GroundTracks {
    /** Ground.frameStart's feature hook (before the movers and GroundState): the rules, the sources, the wetness. */
    public static void frameStart(int playerIndex) {
       if (!Config.GROUND_TRACKS) {
+         SnowBodies.frameStart(false, 0L);
          if (rulesSet) {
             rulesSet = false;
             GroundState.setRules(null);
@@ -322,7 +323,11 @@ public final class GroundTracks {
          return;
       }
       long fc = IsoCamera.frameState.frameCount;
-      if (fc == lastFrameCount || !on()) {
+      if (!on()) {
+         SnowBodies.frameStart(false, 0L);
+         return;
+      }
+      if (fc == lastFrameCount) {
          return; // once a frame (split screen renders the cell once a player)
       }
       lastFrameCount = fc;
@@ -346,6 +351,7 @@ public final class GroundTracks {
       src.feet = Config.GROUND_TRACKS_FEET;
       src.bodies = Config.GROUND_TRACKS_BODIES;
       src.strengthPct = Config.GROUND_TRACKS_STRENGTH_PCT;
+      SnowBodies.frameStart(true, t0); // groundTracksBodies: who lies in the snow
       if (GroundStrength.update()) {
          rebakeLive("tracks strength", false); // (the shares are in the look: what lies there follows)
       }
@@ -588,9 +594,10 @@ public final class GroundTracks {
       bakeDraws++;
    }
 
-   private static float snowDepth() {
-      ClimateManager cm = ClimateManager.getInstance();
-      return cm == null ? 0.15F : 0.06F + 0.24F * clamp01(cm.getSnowFracNow());
+   /** The snow cover (squares), from the amount of snow the game draws (the climate's; a pinned one in a test scene). */
+   static float snowDepth() {
+      zombie.iso.IsoWorld w = zombie.iso.IsoWorld.instance;
+      return w == null || w.currentCell == null ? 0.15F : 0.06F + 0.24F * clamp01(w.currentCell.getSnowTarget() / 100F);
    }
 
    /** The key light now: the sun (pzopt.Sky), the moon at night by its phase, and its direct share of the floor's light. */

@@ -362,6 +362,7 @@ public final class IsoDeadBody
          }
       }
 
+      if (pzopt.SnowBodies.wanted) { pzopt.SnowBodies.corpse(this, died, wasCorpseAlready); } // pzopt: groundTracksBodies, its shape in the snow
       if (died instanceof IsoZombie) {
          this.persistentOutfitId = died.getPersistentOutfitID();
          if (!wasCorpseAlready && !GameServer.server) {
