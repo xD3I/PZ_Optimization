@@ -420,6 +420,7 @@ public final class Liquid {
       held.clear();
       resetGpu = true;
       LiquidGpu.errands.clear();
+      look = new LiquidLook(false);
       if (keep != null) {
          keep.store.close();
       }
@@ -431,6 +432,11 @@ public final class Liquid {
 
    private static LiquidKeep keep; // null: the film goes after a while and the game's splats come back
    private static boolean groundBack;
+
+   /** liquidPlaster: plastering a wall takes its blood off, as painting does. */
+   public static boolean plasterCleans() {
+      return Config.LIQUID_PLASTER && Config.LIQUID_BLOOD && Overrides.enabled();
+   }
 
    /** liquidPersist. In multiplayer the world is the server's: there the liquid is gone after a while, as without it. */
    private static boolean persists() {
@@ -590,28 +596,62 @@ public final class Liquid {
       }
    }
 
-   private static final int FLOOR = 1, SIDES = 0x1FE; // the film's faces, a bit each
+   private static final int FLOOR = 1, SIDES = 0x1FE, THINGS = 8 | 16; // the film's faces, a bit each
+   private static LiquidLook look = new LiquidLook(false); // without a store (multiplayer, liquidPersist off): where the blood is
 
    /** IsoGridSquare.removeBlood: somebody cleaned here, the floor of the squares round it (as the game's splats) and what stands on this one; onlyWall: IsoObject.cleanWallBlood. */
    public static void clean(IsoGridSquare s, boolean onlyWall) {
-      LiquidKeep k = s == null || Thread.currentThread() != zombie.GameWindow.gameThread ? null : keep();
-      if (k == null) {
+      if (s == null || Thread.currentThread() != zombie.GameWindow.gameThread) {
+         return;
+      }
+      LiquidKeep k = keep();
+      if (k == null && !looks()) {
          return;
       }
       synchronized (source) {
-         k.wipe(s.x, s.y, s.z, onlyWall ? 6 : FLOOR | SIDES);
+         wipe(k, s.x, s.y, s.z, onlyWall ? SIDES & ~THINGS : FLOOR | SIDES);
          for (int i = 0; i < 9 && !onlyWall; i++) {
             if (i != 4) {
-               k.wipe(s.x + i % 3 - 1, s.y + i / 3 - 1, s.z, FLOOR);
+               wipe(k, s.x + i % 3 - 1, s.y + i / 3 - 1, s.z, FLOOR);
+               unseen(cell.getGridSquare(s.x + i % 3 - 1, s.y + i / 3 - 1, s.z));
             }
          }
       }
    }
 
+   /** The game's splats on the walls beside a cleaned square that the liquid stands for and has nothing of there: nobody sees them to clean them, and from afar they would be back. */
+   private static void unseen(IsoGridSquare s) {
+      if (s == null || zombie.network.GameClient.client || blood(s, 2)) { // (in multiplayer they are the server's)
+         return;
+      }
+      for (int i = 0; i < s.getObjects().size(); i++) {
+         if (s.getObjects().get(i).wallBloodSplats != null) {
+            s.getObjects().get(i).wallBloodSplats.removeIf(Liquid::holds);
+         }
+      }
+   }
+
+   private static void wipe(LiquidKeep k, int x, int y, int level, int faces) {
+      if (k != null) {
+         k.wipe(x, y, level, faces);
+      } else {
+         look.wipe(x, y, level, faces);
+      }
+   }
+
+   /** Nothing is kept, and there is a film. */
+   private static boolean looks() {
+      return keep == null && on() && filmFor > 0F && IsoWorld.instance != null && IsoWorld.instance.currentCell == cell;
+   }
+
    /** IsoGridSquare.haveBlood...: is there any of the liquid's to be cleaned? 1 the floor, 2 walls and what stands there, 3 either. */
    public static boolean blood(IsoGridSquare s, int where) {
-      LiquidKeep k = s == null || Thread.currentThread() != zombie.GameWindow.gameThread ? null : keep();
-      return k != null && on() && k.blood(s.x, s.y, s.z, ((where & 1) != 0 ? FLOOR : 0) | ((where & 2) != 0 ? SIDES : 0), 0.5F);
+      if (s == null || Thread.currentThread() != zombie.GameWindow.gameThread || !on()) {
+         return false;
+      }
+      LiquidKeep k = keep();
+      int faces = (((where & 1) != 0 ? FLOOR : 0) | ((where & 2) != 0 ? SIDES : 0)) & LiquidKeep.faces(WORLD.word(s.x, s.y, s.z), WORLD.fit(s.x, s.y, s.z));
+      return k != null ? k.seen(s.x, s.y, s.z, faces) : looks() && look.seen(s.x, s.y, s.z, faces);
    }
 
    private static boolean resetGpu;
@@ -619,6 +659,17 @@ public final class Liquid {
 
    static String rainState() {
       return "rain " + streamRain + ", level " + groundLevel(null);
+   }
+
+   /** The rig (liquid_rig=clean): one small drop at the north wall. h: metres over the floor. */
+   static void speck(float x, float y, float z, float h) {
+      synchronized (source) {
+         anchor(x, y, z);
+         source.jet(LiquidSource.BLOOD, false, spacing(), x - anchorX, y - anchorY, (float)Math.floor(z) * LEVEL + h, 0F, -3F, 0F, 0.002F, 0.02F, 0F, 1F, 0.03F, 0.0025F, 60F);
+         liveFor = Math.max(liveFor, 3F);
+         filmFor = filmSeconds();
+         touch(x, y, z);
+      }
    }
 
    /** The rig (liquid_pour): about so many litres of blood poured out at a place on the ground, in three seconds. */
@@ -755,6 +806,16 @@ public final class Liquid {
       }
    }
 
+   /** Any of these the game draws itself? */
+   public static boolean drawn(java.util.List<IsoWallBloodSplat> splats) {
+      for (int i = 0; i < splats.size(); i++) {
+         if (!holds(splats.get(i))) {
+            return true;
+         }
+      }
+      return false;
+   }
+
    /** The bakes: leave this splat (of a floor, of a wall) out. */
    public static boolean holds(Object b) {
       if (!holding) {
@@ -771,6 +832,7 @@ public final class Liquid {
    private static void ended() {
       if (holding && keep == null) {
          release(true);
+         look = new LiquidLook(false);
          resetGpu = true;
       }
    }
@@ -1923,6 +1985,9 @@ public final class Liquid {
             anchor(IsoCamera.frameState.camCharacterX, IsoCamera.frameState.camCharacterY, IsoCamera.frameState.camCharacterZ);
          }
          window(playerIndex, dt);
+         if (keep == null && filmFor > 0F && on()) {
+            look.frame(time);
+         }
          walls();
          fittings(playerIndex);
          if (raining && Config.LIQUID_RAIN >= 3) {

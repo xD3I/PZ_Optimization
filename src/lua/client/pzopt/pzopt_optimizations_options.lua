@@ -3392,6 +3392,8 @@ local ENHANCEMENT_SECTIONS = {
               why = {
                   disk = "A few kB for each square metre with blood, in the save's folder.",
               } },
+            { key = "liquidPlaster", label = "Liquid blood: plastering cleans the wall",
+              tip = "Plastering a wall takes the blood off it, as painting it does. The game's own plastering leaves the blood on the wall. On with Liquid blood; off: as in the game." },
             { key = "liquidTracks", label = "Bloody footprints and tyre tracks",
               tip = "Whoever steps in liquid blood that is still wet carries it on: soles, animals' feet and tyres leave prints behind them, strong at first and fainter with every step and turn of the wheel, on roads, floors and carpets too. A body dragged through blood leaves a smear. A pool gives a long trail, a drop hardly any; dry blood none. The prints dry, are washed off by rain and stay in the world like all liquid blood. With Liquid blood.",
               why = {
@@ -4802,6 +4804,7 @@ local EFFECTS = {
     liquidDrySeconds = {},
     liquidWashPct = {},
     liquidPersist = { disk = 1 },
+    liquidPlaster = {},
     liquidBodies = { render = 1, gpu = 1 },
     liquidCars = { render = 1, gpu = 1, vram = 1 },
     liquidTracks = { cpu = 1, gpu = 1 },

@@ -5336,6 +5336,8 @@ public class IsoObject extends GameEntity implements Serializable, ILuaIsoObject
       pzopt.Liquid.clean(this.square, true); // pzopt: liquidPersist, the wall is painted or plastered over
    }
 
+   public void pzoptPlastered() { if (this.square != null && pzopt.Liquid.plasterCleans()) { this.cleanWallBlood(); } } // pzopt: liquidPlaster, from pzopt_plaster.lua when a wall was plastered
+
    public ObjectRenderEffects getWindRenderEffects() {
       return this.windRenderEffects;
    }

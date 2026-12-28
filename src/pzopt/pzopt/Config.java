@@ -2525,6 +2525,7 @@ public final class Config {
    public static volatile boolean LIQUID_BODIES; // liquidBodies: people, zombies and animals get wet in the rain, keep the blood that hits them and drip (pzopt.LiquidBody)
    public static volatile boolean LIQUID_BLOOD; // wounds bleed a simulated liquid (pzopt.Liquid): looks only, live
    public static volatile boolean LIQUID_PERSIST; // liquidPersist: the liquid's blood stays where it dried, goes into the save and comes back with it (pzopt.LiquidKeep); from the next world on
+   public static volatile boolean LIQUID_PLASTER; // liquidPlaster: with liquidBlood, plastering a wall takes the blood off it as painting does (the game's own plastering leaves it)
    public static volatile boolean LIQUID_TRACKS; // liquidTracks: soles, tyres and dragged bodies carry the liquid's blood on and print it on the floor (pzopt.LiquidTracks)
    public static volatile int LIQUID_TRACKS_PCT; // liquidTracksPct: how long such a trail gets
    public static volatile int LIQUID_SOLVER; // liquidSolver=drops|sph|pbf|mpm|flip: how the liquid in the air moves
@@ -3470,6 +3471,7 @@ public final class Config {
       GROUND_SCATTER_DENSITY_PCT = Math.max(0, Math.min(400, integer("groundScatterDensityPct", 100)));
       LIQUID_BLOOD = bool("liquidBlood", false);
       LIQUID_PERSIST = bool("liquidPersist", true);
+      LIQUID_PLASTER = bool("liquidPlaster", true);
       LIQUID_BODIES = bool("liquidBodies", false);
       LIQUID_CARS = bool("liquidCars", false);
       LIQUID_TRACKS = bool("liquidTracks", false);

@@ -5621,21 +5621,21 @@ public final class IsoGridSquare {
    }
 
    public boolean haveBlood() {
+      if (pzopt.Liquid.blood(this, 3)) { return true; } // pzopt: liquidPersist, the liquid's blood can be cleaned too, with the splats switched off as well
       if (Core.getInstance().getOptionBloodDecals() == 0) {
          return false;
       }
 
-      if (pzopt.Liquid.blood(this, 3)) { return true; } // pzopt: liquidPersist, the liquid's blood can be cleaned too
-
       for (int i = 0; i < this.getObjects().size(); i++) {
          IsoObject obj = this.getObjects().get(i);
-         if (obj.wallBloodSplats != null && !obj.wallBloodSplats.isEmpty()) {
+         if (obj.wallBloodSplats != null && pzopt.Liquid.drawn(obj.wallBloodSplats)) { // pzopt: liquidBlood, not the splats the liquid stands for: they are not to be seen
             return true;
          }
       }
 
       for (int i = 0; i < this.getChunk().floorBloodSplats.size(); i++) {
          IsoFloorBloodSplat splat = (IsoFloorBloodSplat)this.getChunk().floorBloodSplats.get(i);
+         if (pzopt.Liquid.holds(splat)) { continue; } // pzopt: liquidBlood, the liquid stands for it
          float splatX = splat.x + this.getChunk().wx * 8;
          float splatY = splat.y + this.getChunk().wy * 8;
          if (PZMath.fastfloor(splatX) - 1 <= this.x
@@ -5650,15 +5650,14 @@ public final class IsoGridSquare {
    }
 
    public boolean haveBloodWall() {
+      if (pzopt.Liquid.blood(this, 2)) { return true; } // pzopt: liquidPersist, the liquid's blood can be cleaned too, with the splats switched off as well
       if (Core.getInstance().getOptionBloodDecals() == 0) {
          return false;
       }
 
-      if (pzopt.Liquid.blood(this, 2)) { return true; } // pzopt: liquidPersist, the liquid's blood can be cleaned too
-
       for (int i = 0; i < this.getObjects().size(); i++) {
          IsoObject obj = this.getObjects().get(i);
-         if (obj.wallBloodSplats != null && !obj.wallBloodSplats.isEmpty()) {
+         if (obj.wallBloodSplats != null && pzopt.Liquid.drawn(obj.wallBloodSplats)) { // pzopt: liquidBlood, not the splats the liquid stands for: they are not to be seen
             return true;
          }
       }
@@ -5667,14 +5666,14 @@ public final class IsoGridSquare {
    }
 
    public boolean haveBloodFloor() {
+      if (pzopt.Liquid.blood(this, 1)) { return true; } // pzopt: liquidPersist, the liquid's blood can be cleaned too, with the splats switched off as well
       if (Core.getInstance().getOptionBloodDecals() == 0) {
          return false;
       }
 
-      if (pzopt.Liquid.blood(this, 1)) { return true; } // pzopt: liquidPersist, the liquid's blood can be cleaned too
-
       for (int i = 0; i < this.getChunk().floorBloodSplats.size(); i++) {
          IsoFloorBloodSplat splat = (IsoFloorBloodSplat)this.getChunk().floorBloodSplats.get(i);
+         if (pzopt.Liquid.holds(splat)) { continue; } // pzopt: liquidBlood, the liquid stands for it
          float splatX = splat.x + this.getChunk().wx * 8;
          float splatY = splat.y + this.getChunk().wy * 8;
          if ((int)splatX - 1 <= this.x && (int)splatX + 1 >= this.x && (int)splatY - 1 <= this.y && (int)splatY + 1 >= this.y) {

@@ -36,6 +36,7 @@ final class LiquidKeep implements LiquidGpu.Keeper {
    private static final int REACH = 24, MORE = 4; // squares to a chunk's middle: near; no longer near
    private static final int FULL = 880;           // pages on the GPU: from here on less is near
    private static final double EVERY = 0.5, WET_EVERY = 8.0;
+   private static final double RUNS = 1.0; // seconds: blood that still runs is known here by then: it may be cleaned before it has come to rest
 
    private static final class Table {
       int[] pages;
@@ -318,9 +319,13 @@ final class LiquidKeep implements LiquidGpu.Keeper {
       return false;
    }
 
+   private final java.util.HashMap<Long, Double> runs = new java.util.HashMap<>();  // pages in the last table that are not known here yet: since when
    private final java.util.HashMap<Long, Double> water = new java.util.HashMap<>(); // pages read that had only clean water on them, and when
 
    private void arrivals() {
+      if (this.runs.size() > 2048) {
+         this.runs.clear();
+      }
       if (this.water.size() > 1500) {
          this.water.values().removeIf(w -> this.now - w > WET_EVERY);
       }
@@ -432,11 +437,15 @@ final class LiquidKeep implements LiquidGpu.Keeper {
             }
             continue;
          }
+         if (p != null) {
+            this.runs.remove(key);
+         }
          if (p == null || p.chg != chg) {
             // (the rain changes every page it falls on all the time: those only now and then, and clean water is not asked for again at once)
             boolean rest = dry > 40 && t.film - chg > 40;
             Double clean = p == null && !this.water.isEmpty() ? this.water.get(key) : null;
-            boolean now = all || full || far || still > 40 && (p == null ? clean == null || this.now - clean > WET_EVERY : rest || this.now - p.takenAt > WET_EVERY);
+            boolean now = all || full || far || still > 40 && (p == null ? clean == null || this.now - clean > WET_EVERY : rest || this.now - p.takenAt > WET_EVERY)
+               || still <= 40 && clean == null && (p == null ? this.now - this.runs.computeIfAbsent(key, q -> this.now) >= RUNS : !p.seen() && this.now - p.takenAt > 2.0 * RUNS);
             if (now && takes < take.length) {
                take[takes++] = i;
                if (all && takes == take.length) {
@@ -543,6 +552,26 @@ final class LiquidKeep implements LiquidGpu.Keeper {
          this.wipes.add(w);
          this.drop(x, y, level, f, -1);
       }
+   }
+
+   /** Blood to be seen on one of these faces, a bit each? */
+   boolean seen(int x, int y, int level, int faces) {
+      LiquidStore.Chunk c = this.store.need(x >> 3, y >> 3).chunks.get(LiquidStore.key(x >> 3, y >> 3));
+      for (int f = 0; c != null && f < 9; f++) {
+         LiquidPage p = (faces >> f & 1) == 0 ? null : c.pages.get(LiquidPage.key(x, y, level, f));
+         if (p != null && p.seen()) {
+            return true;
+         }
+      }
+      return false;
+   }
+
+   /** Which faces a square has now, a bit each, by the map's words of it (LiquidGlsl.COMMON): blood on a wall that is gone, or on the side of a door that stands the other way, is not drawn. */
+   static int faces(int word, int fit) {
+      if ((word & 128) == 0) {
+         return 0x1FF; // the map does not know it
+      }
+      return word & 1 | ((word & (2 | 8)) != 0 ? 2 : 0) | ((word & (4 | 16)) != 0 ? 4 : 0) | ((word >> 16 & 1023) != 0 ? 8 | 16 : 0) | ((fit & 1023) == 0 ? 0 : (fit & 2048) != 0 ? 128 | 256 : 32 | 64);
    }
 
    /** Blood on one of these faces (ml or more of it)? */
