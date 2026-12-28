@@ -785,3 +785,32 @@ rcas is one small sharpen pass at the DLSS output's size (the stock-fog scene ~3
 realCrops|The plants are drawn every frame instead of once into the ground's pictures.	作物需要逐帧绘制，无法像原版那样一次画入地面缓存。
 realGarden|The plants are drawn every frame instead of once into the ground's pictures.	树篱与花坛需要逐帧绘制，无法像原版那样一次画入地面缓存。
 realPlants|The plants are drawn every frame instead of once into the ground's pictures.	蕨类和野花需要逐帧绘制，无法像原版那样一次画入地面缓存。
+120 km/h drive, lighting thread: 0.03 instead of 0.25 of a core on a 16-core desktop, 0.10 instead of 0.83 on the Ayaneo Flip, 0.16 instead of 0.70 on a 4-core Dell, where the same drive went from 25 to 29 fps; no change in fps on the other two.	以 120 公里/小时行驶时，改用 Java 引擎后，光照线程的单核占用率在 16 核台式机上从 25% 降至 3%，在 Ayaneo Flip 上从 83% 降至 10%，在四核戴尔笔记本上从 70% 降至 16%。只有四核笔记本的帧率明显提高，从每秒 25 帧升至 29 帧。
+Fewer bakes to prepare, and not in the frames that take new chunks in.	减少准备烘焙的次数，并避开接收新区块的帧。
+Three times fewer frames with eight or more bakes on a 120 km/h drive, and 14 % fewer bakes in all.	以时速 120 公里行驶时，每帧烘焙至少 8 次的情况减少约三分之二，烘焙总次数减少 14%。
+About three in four of the redraws asked for by light alone change nothing. With every Enhancement but HDR on and the ground kept, the 120 km/h drive at 5K went from 607 to 671 fps (RTX 4090).	仅由光照触发的重绘约有四分之三没有变化。RTX 4090 在 5K、时速 120 公里下复用地面并开启除 HDR 外的所有增强效果时，帧率从每秒 607 帧升至 671 帧。
+With mirrors, per-pixel lighting or foliage sway on, the game thread drew every see-through tile itself; it now draws only those a worker may not.	开启上述效果后，游戏线程从绘制所有半透明图块改为只绘制工作线程无法处理的部分。
+tileRecordVisuals|Each chunk level's tiles are recorded on a frame worker while the game thread goes on.	各区块楼层的图块由帧工作线程记录，游戏线程可以同时处理其他任务。
+120 km/h drive: RTX 4090 at 5K 834 to 1,152 fps, Radeon 890M laptop held to 15 W 257 to 442 fps (its slowest 1 % from 11.4 to 8.5 ms), MacBook Pro M1 Pro 182 to 234 fps (slowest frames unchanged). No gain on a GTX 960M laptop, where the processor is the limit.	时速 120 公里时，5K 下的 RTX 4090 从每秒 834 帧升至 1152 帧。限功耗 15 瓦的 Radeon 890M 笔记本从 257 帧升至 442 帧，最慢 1% 的帧耗时从 11.4 降至 8.5 毫秒。MacBook Pro M1 Pro 从 182 帧升至 234 帧，最慢帧耗时不变。GTX 960M 笔记本受处理器限制，没有提升。
+The kept picture takes 8 bytes a screen pixel and reaches 64 pixels past the screen: 96 MB at 5K, 22 MB at 1920x1200.	每个屏幕像素占 8 字节，画面向屏幕外多保留 64 像素。5K 下约占 96 MB，1920×1200 下约占 22 MB。
+120 km/h drive at 5K, every Enhancement but HDR on: 350 to 607 fps, 671 with the redraws that change nothing skipped too; a town at the same speed 322 to 445 with both (RTX 4090).	RTX 4090 在 5K、时速 120 公里下开启除 HDR 外的全部增强效果时，帧率从每秒 350 帧升至 607 帧。再跳过无变化的重绘可达 671 帧。两项同时开启时，城镇同速行驶从 322 帧升至 445 帧。
+6 more bytes a screen pixel: 66 MB at 5K.	每个屏幕像素额外占 6 字节，5K 下约增加 66 MB。
+120 km/h drive at 5K, every Enhancement but voxel lighting and HDR on: 612 to 659 fps (RTX 4090).	RTX 4090 在 5K、时速 120 公里下开启除体素光照和 HDR 外的全部增强效果时，帧率从每秒 612 帧升至 659 帧。
+8 more bytes a screen pixel: 88 MB at 5K.	每个屏幕像素额外占 8 字节，5K 下约增加 88 MB。
+The picture of the world is put together from a quarter of the data.	合成画面时只需读取原先四分之一的数据。
+About 2.7 GB less video memory at the widest zoom in 5120x2160 (3.6 GB driving through a town).	在 5120×2160 分辨率下将镜头拉到最远，可节省约 2.7 GB 显存，在城镇中驾车时约节省 3.6 GB。
+At max zoom in the woods a thousand trees and more are in view.	在森林中将镜头拉到最远，视野内可能有上千棵树。
+The list of plants is sorted and handed to the graphics card once for all the frames that show it.	显示同一批植被的多帧只需给列表排序并提交给显卡一次。
+Drawing the woods along the highway takes about 0.35 ms of a frame at 5K (RTX 4090); showing their picture takes a fraction of that: 559 to 659 fps on the 120 km/h drive with every Enhancement but voxel lighting and HDR on.	RTX 4090 在 5K 下绘制公路沿线的树林约需每帧 0.35 毫秒，复用图层只需其中一小部分。时速 120 公里且开启除体素光照和 HDR 外的全部增强效果时，帧率从每秒 559 帧升至 659 帧。
+The picture: about 90 MB at 5K.	植被图层在 5K 下约占 90 MB。
+Each switch makes the graphics card finish what it had put together.	每次切换渲染目标都会迫使显卡先完成已合并的绘制任务。
+The shadows are laid down once instead of on top of each other, and only shaded tiles are gone over.	阴影只绘制一次，省去重叠绘制，且只处理有阴影的图块。
+On the 120 km/h drive at 5K the clouds went from 80 to 8 microseconds of GPU time a frame (RTX 4090).	RTX 4090 在 5K、时速 120 公里下，云影的 GPU 耗时从每帧 80 微秒降至 8 微秒。
+On the 120 km/h drive at 5K the pass went from 105 to 62 microseconds of GPU time a frame, the clouds included (RTX 4090).	RTX 4090 在 5K、时速 120 公里下，含云影的最终合成 GPU 耗时从每帧 105 微秒降至 62 微秒。
+The clouds' own blend over the whole screen goes (about 0.05 ms a frame at 5K on an RTX 4090), and three of four reads of the last pass.	省去云影的单独全屏混合及四次采样中的三次。RTX 4090 在 5K 下单独混合云影约需每帧 0.05 毫秒。
+The zombies' updates, decisions and animation leave the game thread. On a laptop with 4 processor threads the Louisville horde ran 7 % faster in one series of runs and 20 % in another (18 frames a second to 19 and 22).	将僵尸更新、决策和动画分给工作线程。在四线程笔记本的两组路易斯维尔尸群测试中，帧率分别提高约 7% 和 20%，从每秒 18 帧升至 19 帧和 22 帧。
+The frame workers, idle on such processors before, take that work.	这些处理器上原本空闲的帧工作线程会接手部分任务。
+The game thread no longer waits for a core that is making its stream.	游戏线程无需再等待其他核心创建随机数流。
+No 15-37 ms frame when the first animal of a kind appears (Louisville route, desktop).	在台式机的路易斯维尔路线测试中，消除了首次遇到某种动物时耗时 15 至 37 毫秒的长帧。
+About 0.7 s of reading on one background thread, once a session.	每次游戏只需一个后台线程读取一次，约耗时 0.7 秒。
+Clear saving in game-thread time, small saving in render-thread time.	明显减少游戏线程耗时，略微减少渲染线程耗时。

@@ -127,6 +127,27 @@ fun main() {
     check("a release of the launcher is not one for a game", rs.size == 3)
     check("a release with several zips fits each of its games", rs[0].fits("aaaaaaaaaa") && rs[0].fits("bbbbbbbbbb") && !rs[0].fits("cccccccccc") && !rs[0].fits("dddddddddd") && !rs[0].fits(null))
     check("one zip, or none listed: its own game only", rs.drop(1).all { it.fits("aaaaaaaaaa") && !it.fits("bbbbbbbbbb") } && rs[0].notes == "Notes.")
+
+    // --- the list from GitHub: 60 requests an hour, three pages
+    run {
+        val all = (0 until 250).map { release("b42-$it-c$it", 27 - it / 15, if (it < 200) "bbbbbbbbbb" else "aaaaaaaaaa") }
+        var list = all; var asked = 0; var refuseFrom = 99
+        fun pages(m: Model, again: Boolean = false) { asked = 0; m.readReleases(again) { p -> asked++
+            if (p >= refuseFrom) Triple(403, """{"message":"API rate limit exceeded"}""", 12L)
+            else Triple(200, list.drop((p - 1) * 100).take(100).joinToString(",", "[", "]"), null) } }
+        fun fresh() = Model(game, true, File(tmp, "rel/launcher.properties")) {}
+        val file = File(tmp, "rel/releases.json"); file.parentFile.deleteRecursively()
+        refuseFrom = 1; fresh().let { pages(it); check("refused with nothing known: said (${it.latestState})", it.releases.isEmpty() && "60 requests" in it.latestState && "12 min" in it.latestState && !file.exists()) }
+        refuseFrom = 3; fresh().let { pages(it); check("refused half way: what was read is listed, and not kept as the whole list", it.releases.size == 200 && it.latestState != "ok" && !file.exists()) }
+        refuseFrom = 99; fresh().let { pages(it); check("the whole list, back to the first release", asked == 3 && it.releases.size == 250 && it.latestState == "ok" && it.releases.count { r -> r.fits("aaaaaaaaaa") } == 50) }
+        list = listOf(release("b42-new-cnew", 28, "aaaaaaaaaa")) + all
+        fresh().let { pages(it); check("the next start asks once and has them all", asked == 1 && it.releases.size == 251 && it.latest!!.commit == "cnew" && it.releases.last().notes == "Notes." && it.latestState == "ok") }
+        refuseFrom = 1; fresh().let { pages(it); check("refused with a list known: the known one", it.releases.size == 251 && "60 requests" in it.latestState) }
+        fresh().let { it.readReleases(false) { throw java.io.IOException("no network") }; check("no network: the known one", it.releases.size == 251 && it.latestState == "offline") }
+        refuseFrom = 99; list = all.drop(1); fresh().let { pages(it, true); check("CHECK AGAIN reads it all: a withdrawn release is gone", asked == 3 && it.releases.size == 249) }
+        file.writeText("{broken"); fresh().let { pages(it); check("a broken file is read anew", asked == 3 && it.releases.size == 249) }
+    }
+
     if (net) {
         val n = Model(game, false, File(tmp, "net.properties")) {}.apply { testGames = emptyList(); start() }
         wait { n.latestState !in setOf("checking") }

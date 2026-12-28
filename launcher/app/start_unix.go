@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"runtime"
@@ -14,6 +15,10 @@ const java = "java"
 // start becomes the launcher: one process, whatever watches it.
 func start(program string, args []string) error {
 	return syscall.Exec(program, append([]string{program}, args...), os.Environ())
+}
+
+func makeShortcut(exe, name, worktree string) (string, error) {
+	return "", errors.New("only Windows shortcuts are made here")
 }
 
 // alert shows a message for somebody who started this without a terminal.

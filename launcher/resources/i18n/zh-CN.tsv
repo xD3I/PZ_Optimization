@@ -151,7 +151,11 @@ release installer	正式版安装程序
 dev build, scripts/pzopt.sh	开发版，scripts/pzopt.sh
 no release found	未找到发布版本
 GitHub: {0} releases, the latest {1}	GitHub 上共有 {0} 个版本，最新版为 {1}
-release check failed: {0}	检查更新失败，{0}
+release check: {0}	检查版本时遇到问题，{0}
+; the list may lack releases	，版本列表可能不完整
+GitHub answers 60 requests an hour from one connection and they are used up	当前网络每小时可向 GitHub 发送 60 次请求，额度已用完
+, again in {0} min	，{0} 分钟后可重试
+GitHub answered with error {0}	GitHub 返回错误代码 {0}
 quit the game first: it would write its own settings over these	请先退出游戏，以免游戏覆盖这里的设置
 dry run: would save\s	模拟操作，拟保存
 the game's {0}={1}	游戏设置 {0}={1}
@@ -330,9 +334,9 @@ FOR GAME	游戏版本
 NOTES	更新说明
 INSTALLED	已安装
 made for {0}, this game is {1}	适用于 {0}，当前游戏为 {1}
-↑ {0} newer	↑ 更新的 {0} 个版本
+↑ {0} above	↑ 上方还有 {0} 项
 {0} of {1} fit this game	共 {1} 个版本，{0} 个兼容
-↓ {0} older	↓ 更早的 {0} 个版本
+↓ {0} below	↓ 下方还有 {0} 项
 NOTES · {0}	更新说明 · {0}
 ON GITHUB	查看 GitHub
 … the rest on GitHub	…其余内容请在 GitHub 查看
@@ -702,6 +706,16 @@ installer|no release for game revision {0} (your game is a build these classes w
 installer|downloading {0} from release {1}	正在从版本 {1} 下载 {0}
 installer|gh release download failed	使用 GitHub CLI 下载发布包失败
 installer|need curl (or the gh CLI) to download; or pass --zip	下载需要 curl 或 GitHub CLI，也可用 --zip 指定本地压缩包
+installer|downloading pzopt-{0}-classes.zip	正在下载 pzopt-{0}-classes.zip
+installer|release {0} has no {1} (your game revision is {2})	版本 {0} 中没有 {1}，当前游戏修订号为 {2}。
+installer|could not download {0} from GitHub: {1}	无法从 GitHub 下载 {0}，错误详情为 {1}
+installer|could not download {0} from GitHub:	无法从 GitHub 下载 {0}。
+installer|Nothing was changed; run the installer again.	未做任何更改，请重新运行安装程序。
+installer|could not download {0} from GitHub (answer none); nothing was changed, run the installer again	无法从 GitHub 下载 {0}，未收到响应。未做任何更改，请重新运行安装程序。
+installer|could not download {0} from GitHub (answer , cut short); nothing was changed, run the installer again	从 GitHub 下载 {0} 时连接中断。未做任何更改，请重新运行安装程序。
+installer|could not download {0} from GitHub (answer {1}, cut short); nothing was changed, run the installer again	从 GitHub 下载 {0} 时连接中断，响应码为 {1}。未做任何更改，请重新运行安装程序。
+installer|could not download {0} from GitHub (answer {1}); nothing was changed, run the installer again	无法从 GitHub 下载 {0}，响应码为 {1}。未做任何更改，请重新运行安装程序。
+installer|could not list releases of {0} (GitHub answers 60 requests an hour from one connection; the installed build is as it was)	无法获取 {0} 的发布版本列表。GitHub 对同一网络连接每小时最多响应 60 次请求，已安装的版本保持不变。
 installer|could not list releases of {0}	无法获取 {0} 的发布版本列表
 installer|zip not found: {0}	找不到压缩包 {0}
 installer|{0} is not a PZ_Optimization release zip	无法将 {0} 识别为 PZ_Optimization 发布包
@@ -731,3 +745,174 @@ installer|Without it the game runs stock. Before you uninstall PZ Optimization, 
 installer|with the line still there and the files gone, the game does not start.	如果文件已移除但仍保留这条命令，游戏将无法启动。
 installer|macOS: clear Project Zomboid's Launch Options in Steam (the JAVA_TOOL_OPTIONS line), or the game does not start.	macOS 用户请在 Steam 中清除《僵尸毁灭工程》启动选项中的 JAVA_TOOL_OPTIONS 命令，否则游戏将无法启动。
 installer|this is the Windows version of Project Zomboid, which Steam runs through Proton:	这是通过 Steam 的 Proton 运行的 Windows 版《僵尸毁灭工程》，安装程序需要 Linux 版。
+The server keeps this character.	该角色保存在服务器上。
+No character yet.	尚未创建角色。
+ (dead)	（已死亡）
+reading…	正在读取…
+Shortcuts	快捷方式
+on the desktop	桌面
+in Steam	Steam 库
+in Steam (restart Steam)	Steam 库（需重启 Steam）
+Its game, mods, settings, shortcuts and save backups are deleted	将删除此副本的游戏、模组、设置、快捷方式和存档备份
+played {0}	上次游玩于 {0}
+native image,\s	原生镜像，
+The native image of {0} ended while it started. Start it from the launcher once: it offers Java instead	“{0}”的原生镜像在启动时退出。请从启动器重试，届时可改用 Java 启动。
+only the packed launcher can make them	请使用打包好的独立启动器创建快捷方式
+the desktop shortcut of {0}	“{0}”的桌面快捷方式
+{0} is on the desktop: {1}	已为“{0}”创建桌面快捷方式，位置为 {1}
+took {0} off the desktop	已移除“{0}”的桌面快捷方式
+{0} in Steam	Steam 库中的“{0}”
+{0} is in Steam's library	已将“{0}”添加到 Steam 库
+took {0} out of Steam's library	已从 Steam 库移除“{0}”
+: quit Steam and start it again to see it	，重启 Steam 后即可看到更改
+could not remove the desktop shortcut of {0}: {1}	无法移除“{0}”的桌面快捷方式，{1}
+could not take {0} out of Steam: {1}	无法从 Steam 库移除“{0}”，{1}
+the copy the shortcuts start stays as it is: {0}	快捷方式使用的启动器副本未更新，{0}
+this desktop has no folder for icons	当前桌面没有用于存放图标的目录
+Windows did not make it	Windows 未能创建快捷方式
+Steam was not found	找不到 Steam
+Steam from Flatpak cannot start programs outside of it	Flatpak 版 Steam 无法启动外部程序
+nobody has logged in to Steam yet	请先登录一次 Steam
+Steam's list of games is written in a way this launcher does not know; it stays as it is	启动器无法识别 Steam 游戏列表的格式，已保留原文件
+{0} starts {1}	“{0}”将使用{1}启动
+dry run: would convert {0}	模拟操作，拟将“{0}”转换为原生镜像
+dry run: would delete the native image of {0}	模拟操作，拟删除“{0}”的原生镜像
+There is no game worktree in {0} any more. This shortcut can be deleted.	{0} 中已没有游戏副本，可删除该快捷方式。
+{0} is starting or running already.	“{0}”正在启动或已在运行。
+Not started, since its save could not be backed up first: {0}	启动前无法备份存档，已取消启动。{0}
+as its native image	原生镜像
+with Java	 Java\s
+dry run: would start {0} {1}	模拟操作，拟使用{1}启动“{0}”
+dry run: would put {0} {1}	模拟操作，拟在{1}中添加“{0}”的快捷方式
+dry run: would take {0} off {1}	模拟操作，拟移除{1}中“{0}”的快捷方式
+image	原生镜像
+image-mods	编入 Java 模组
+brings its own way to change the game's classes	自带修改游戏类的工具
+changes the game's classes while it runs	会在游戏运行时修改游戏类
+makes or loads classes while the game runs	会在游戏运行时创建或加载类
+its jar cannot be read	无法读取 JAR 文件
+the game was updated	游戏已更新
+PZ Optimization was removed	已移除 PZ Optimization
+PZ Optimization was installed	已安装 PZ Optimization
+PZ Optimization was updated	PZ Optimization 已更新
+a setting of PZ Optimization that is built in changed	编入镜像的 PZ Optimization 设置有变动
+this launcher makes images another way now	启动器生成镜像的方式已变更
+the Java mod {0} is off	已停用 Java 模组 {0}
+the Java mod {0} is new	新增 Java 模组 {0}
+the Java mod {0} was updated	Java 模组 {0} 已更新
+{0}: the native image is deleted, its game starts with Java	已删除“{0}”的原生镜像，今后将用 Java 启动
+cannot delete the native image: {0}	无法删除原生镜像，{0}
+Oracle has no GraalVM 25 for {0} on {1}	Oracle 未提供适用于 {1} 上 {0} 系统的 GraalVM 25
+only Build 42 can be converted	仅支持转换 Build 42
+{0} in this PC, the conversion needs 8 GB	本机内存为 {0}，转换至少需要 8 GB
+{0} free, {1} needed: close the game, the browser and other programs	可用内存 {0}，需要 {1}。请关闭游戏、浏览器和其他程序
+. Without its Java mods {0} do	。若不编入 Java 模组，只需 {0}
+{0},\s	共 {0}，
+the conversion uses up to {0} of it	转换最多占用 {0}
+. Close other programs, it is slower the less is free	。可用内存越少，转换越慢。建议关闭其他程序。
+{0} free, {1} needed while converting, 0.4 GB after	可用 {0}，转换时需要 {1}，完成后占用 0.4 GB
+{0} free for GraalVM in {1}, {2} needed	{1} 可用 {0}，安装 GraalVM 需要 {2}
+{0}. The mods' code runs in it while converting	{0}。转换时，模组代码将在沙盒中运行
+Oracle GraalVM {0} in {1}	已在 {1} 找到 Oracle GraalVM {0}
+will be downloaded from Oracle: {0}, under Oracle's licence (free to use)	将从 Oracle 下载（{0}），可按 Oracle 许可协议免费使用
+none here	未找到 GraalVM
+quit it first	请先退出游戏
+too old: it has no AVX2	处理器过旧，不支持 AVX2
+install the Visual Studio Build Tools with "Desktop development with C++" (about 4 GB)	请安装 Visual Studio 生成工具并勾选“使用 C++ 的桌面开发”（约 4 GB）
+found, but they make no program: {0}. In the Visual Studio Installer tick "Desktop development with C++" with a Windows SDK	已找到工具，但编译失败（{0}）。请在 Visual Studio 安装程序中勾选“使用 C++ 的桌面开发”和 Windows SDK
+Visual Studio's, in {0}	Visual Studio 工具目录为 {0}
+install Apple's: open Terminal, type xcode-select --install	请在终端中运行 xcode-select --install，安装 Apple 命令行工具
+Apple's do not work: {0}	Apple 命令行工具无法使用，{0}
+Apple's command line tools	Apple 命令行工具
+ ({0})	（{0}）
+gcc, zlib and libstdc++	gcc、zlib 和 libstdc++
+SteamOS comes without them, GET IT shows how. All four are needed: gcc glibc linux-api-headers zlib	SteamOS 未预装这些工具。点击“获取”查看安装方法。以下四个包缺一不可：gcc glibc linux-api-headers zlib
+install gcc and g++, the C library's and zlib's development files	请安装 gcc、g++ 以及 C 标准库和 zlib 的开发文件
+Oracle's server answered {0} for {1}	下载 {1} 时，Oracle 服务器返回状态码 {0}
+{0} of {1} MB	已下载 {0} / {1} MB
+the GraalVM download is not the file Oracle published (wrong checksum)	下载的 GraalVM 校验值与 Oracle 发布的文件不符
+the GraalVM archive holds something else	GraalVM 压缩包内容与预期不符
+the archive leads out of its folder	压缩包中的路径指向解压目录之外
+the launcher's jar lacks native/{0}	启动器 JAR 中缺少 native/{0}
+step {0} of 5: {1}	第 {0}/5 步，{1}
+, {0}	，{0}
+not enough memory: close other programs and try again	内存不足，请关闭其他程序后重试
+the disk is full	磁盘空间已满
+the C tools could not put the program together	C 工具链无法完成程序链接
+ (all of it is in build.log)	（详见 build.log）
+{0} is not converted	未能转换“{0}”
+looking at this PC	正在检查本机环境
+{0} classes	已处理 {0} 个类
+no program came out (all of it is in build.log)	未生成可执行文件（详见 build.log）
+{0} is a native image now, made in {1}: PLAY starts it, Java stays one switch away	“{0}”的原生镜像已生成，耗时 {1}。点击“开始游戏”即可使用镜像，随时可切回 Java
+{0}: its native image is gone, starting with Java	找不到“{0}”的原生镜像，正改用 Java 启动
+: {0}	，{0}
+the native image of {0} ended while it started ({1}). Java still works: see WORKTREES	“{0}”的原生镜像在启动时退出（{1}）。仍可用 Java 启动，详见“游戏副本”页
+no native image in {0}	{0} 中没有原生镜像
+an Intel processor	英特尔处理器
+System	系统
+Processor	处理器
+Disk	磁盘
+Memory	内存
+C++ tools	C++ 工具链
+C tools	C 工具链
+CONVERTING	正在转换
+install them: {0}	请运行以下命令安装：{0}
+ (+{0} more)	（另有 {0} 项变动）
+{0}: {1}{2}, so its native image is out of date. Starting with Java; convert again in WORKTREES	“{0}”的原生镜像已过期，原因是{1}{2}。正改用 Java 启动，可在“游戏副本”页重新转换
+the game and PZ Optimization	准备游戏和 PZ Optimization
+what the game looks up by name	收集游戏按名称查找的内容
+the Java mods	处理 Java 模组
+compiling	正在编译
+putting it in place	正在安装镜像
+starting	正在启动
+reading what the game can reach	正在分析游戏可访问的代码
+preparing	正在准备
+parsing methods	正在解析方法
+inlining methods	正在内联方法
+compiling methods	正在编译方法
+laying out	正在分配布局
+writing the program	正在写入程序
+Native image	原生镜像
+for worktrees: NEW FROM THIS makes one of the main game, convert that	仅限游戏副本。请先点击“以此新建”创建主游戏的副本，再转换该副本
+CONVERT…	转换…
+Java starts it. An image can help a slow PC	当前用 Java 启动。低配电脑可尝试转换为原生镜像
+out of date: {0}. Java starts it	镜像已过期（{0}），将用 Java 启动
+it ended while it started ({0})	镜像在启动时退出（{0}）
+PLAY starts the image	点击“开始游戏”将使用原生镜像
+ of {0}	（生成于 {0}）
+off: Java starts it	已关闭，将用 Java 启动
+DETAILS…	详情…
+cannot look at this PC: {0}	无法检查本机环境，{0}
+Compiles this worktree's game, with PZ Optimization and its Java mods, into one program ahead of time, on this PC.\s	在本机将游戏副本、PZ Optimization 和 Java 模组提前编译成一个可执行程序。
+The game with Java stays as it is, and you can switch back at any time.	原有 Java 版保持不变，随时可以切回。
+It is for slow PCs with few cores: on a laptop with 4 cores the game ran about twice as fast in the first minutes and 28 % faster after five (Linux).\s	适合核心较少的低配电脑。实测一台四核 Linux 笔记本在刚开始的几分钟里，游戏运行速度约为原来的两倍，五分钟后仍快 28%。
+On a fast PC it is no faster, and with many mods it was slower.	高配电脑上未见提速，启用大量模组时反而更慢。
+EXPERIMENTAL: tried on one Mac only. What PZ Optimization reads from picture files stays off in it (clips in the menu, reflections on props).\s	实验性功能，仅在一台 Mac 上测试过。PZ Optimization 中需要读取图片文件的功能将保持关闭，包括菜单视频和物件反射。
+EXPERIMENTAL: not tested on {0} yet.\s	实验性功能，尚未在 {0} 上测试。
+The image ended while the game started: {0}. Its output is in start.log. START WITH JAVA works as before.	原生镜像在启动游戏时退出（{0}）。输出已写入 start.log，仍可点击“用 Java 启动”。
+Built without them: in the image they do nothing. Lua mods work as they are.	不编入 Java 模组，它们在镜像中不会生效。Lua 模组照常运行。
+None is switched on. Lua mods work as they are.	未启用 Java 模组。Lua 模组照常运行。
+Left out: {0}, it {1}.	未编入 {0}，因为{1}。
+NATIVE IMAGE	原生镜像
+THIS PC	本机环境
+looking…	正在检查…
+GET IT	获取
+READ	查看
+JAVA MODS	Java 模组
+LEAVE OUT	不编入
+BUILD IN	编入镜像
+Last time it did not work: {0}	上次转换失败，{0}
+Takes 20 to 40 minutes with this little free memory. Close other programs and do not play meanwhile.	可用内存较少，预计需要 20 至 40 分钟。请关闭其他程序，转换期间不要启动游戏。
+Takes 5 to 15 minutes at low priority; do not play meanwhile.	将以低优先级转换，预计需要 5 至 15 分钟。转换期间请勿启动游戏。
+The image is out of date: {0}.	镜像已过期（{0}）。
+SHOW LOGS	查看日志
+DELETE IMAGE	删除镜像
+START WITH JAVA	用 Java 启动
+CONVERT	转换
+CONVERT AGAIN	重新转换
+Images for this system clean up their memory with the game stopped: in tests on Linux 20 to 70 ms once or twice a second, and about one second every few minutes.	此系统的镜像会暂停游戏以回收内存。Linux 实测每秒暂停一到两次，每次 20 至 70 毫秒，每隔几分钟还会暂停约一秒。
+Built in: {0}. Lua mods work as they are.	将编入 {0}。Lua 模组照常运行。
+Made {0}, {1}{2}. It fits.	镜像生成于 {0}，大小 {1}{2}。与当前副本匹配。
+, without Java mods	，未编入 Java 模组
+, with {0}	，已编入 {0}

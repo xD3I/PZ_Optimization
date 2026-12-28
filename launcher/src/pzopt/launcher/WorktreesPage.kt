@@ -13,10 +13,12 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
     private val wts get() = model.worktrees
 
     /** A dialog is open: it takes the pointer. */
-    val open: Boolean get() = creating || doomed != null
+    val open: Boolean get() = creating || doomed != null || image.open
 
     private var sel: String? = null     // the selected row: a worktree's folder, null = the main game
     private var scroll = 0
+
+    private val image = NativePage(ui, model, s, this)
 
     // --- the tab -----------------------------------------------------------------------------------------------
 
@@ -53,7 +55,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         t.draw(s.fCap, tr("MODS ON"), cMods, y - 11f, Theme.caption)
         t.draw(s.fCap, tr("SAVES"), cSaves, y - 11f, Theme.caption)
         t.draw(s.fCap, tr("PLAYED"), cPlayed, y - 11f, Theme.caption)
-        val detailH = 210f
+        val detailH = DETAIL
         val rowH = 52f
         val fit = ((h - 36f - detailH - 40f - y) / rowH).toInt().coerceAtLeast(1)
         val maxScroll = maxOf(0, envs.size - fit)
@@ -137,8 +139,10 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
             if (v != wt.workshopShared) model.shareWorkshop(wt, v)
             y += 25f
         }
-        if (wt != null) sandboxRow(wt, x, lx, y, w)
-        y = top + 210f - 42f
+        if (wt != null) { sandboxRow(wt, x, lx, y, w); y += 25f }
+        image.row(wt, x, lx, y, w); y += 25f
+        if (wt != null) shortcutRow(wt, x, lx, y, w)
+        y = top + DETAIL - 42f
         val gap = 8f; val bw = (w - 4 * gap) / 5f
         if (s.button("wtShow", x, y, bw, 38f, tr("SHOW FOLDER"))) (wt?.dir ?: e.game)?.let { model.reveal(it) }
         if (s.button("wtFrom", x + bw + gap, y, bw, 38f, tr("NEW FROM THIS"), enabled = wts.job == null && e.game != null)) openNew(e)
@@ -175,12 +179,33 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         item("x11", tr("X11 (reads other apps)"), wt.x11)
     }
 
+    /** What starts this worktree without the launcher's window: an icon on the desktop, an entry in Steam's library. */
+    private fun shortcutRow(wt: Worktree, x: Float, lx: Float, y: Float, w: Float) {
+        t.draw(s.fDesc, tr("Shortcuts"), x, y, Theme.dim)
+        val sc = model.shortcuts
+        sc.problem?.let { t.draw(s.fDesc, it, lx, y, Theme.grey); return }
+        val st = sc.state(wt)
+        var sx = lx
+        fun item(id: String, label: String, on: Boolean, can: Boolean, change: (Boolean) -> Unit) {
+            val v = s.switch("wtCut$id", sx, y - 15f, on, enabled = can && !sc.busy)
+            sx += Screen.TOGGLE + 10f
+            sx += t.draw(s.fDesc, t.fit(s.fDesc, label, x + w - sx), sx, y, if (on) Theme.white else Theme.grey) + 26f
+            if (v != on) change(v)
+        }
+        item("Desk", tr("on the desktop"), st.desktop, true) { model.shortcut(wt, false, it) }
+        item("Steam", if (st.noSteam != null) st.noSteam else if (st.waits) tr("in Steam (restart Steam)") else tr("in Steam"), st.steam, st.noSteam == null) { model.shortcut(wt, true, it) }
+    }
+
     // --- the dialogs -------------------------------------------------------------------------------------------
 
     fun dialogs(w: Float, h: Float) {
         if (creating) newDialog(w, h)
         doomed?.let { deleteDialog(it, w, h) }
+        if (!creating && doomed == null) image.dialog(w, h)
     }
+
+    /** Test runs: the dialog of the worktree in use. */
+    internal fun showImage() { model.worktree?.let { image.show(it) } }
 
     internal fun sheet(w: Float, h: Float, pw: Float, ph: Float, open: Float): Pair<Float, Float> {
         g.rect(0f, 0f, w, h, Col(0f, 0f, 0f, 0.66f * open))
@@ -207,7 +232,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         val saves = model.saves(wt.zomboid)
         val running = wts.running(wt)
         val text = if (running) tr("Its game is running: quit it first.") else
-            tr("Its game, mods, settings and save backups are deleted") + (when (saves.size) {
+            tr("Its game, mods, settings, shortcuts and save backups are deleted") + (when (saves.size) {
                 0 -> tr("; it holds no save.")
                 1 -> tr(", with its save {0}.", saveDisplayName(saves[0]))
                 else -> tr(", with its {0} saves: {1}{2}.", saves.size, saves.take(3).joinToString(", ", transform = ::saveDisplayName), if (saves.size > 3) "…" else "")
@@ -233,6 +258,7 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
     private var srcScroll = 0
     private var mods = ModChoice.ACTIVE
     private var saves: List<File> = emptyList()
+    private var infos: Map<File, Model.SaveInfo> = emptyMap()
     private val picked = LinkedHashSet<String>()
     private var saveScroll = 0
     private var settings = true
@@ -261,7 +287,8 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         if (!nameTouched) name = wts.suggestName(model.gameVersion(s0.game).second, model.mainGame)
         picked.removeAll { wts.saveProblem(File(it), s0.game) != null }
         if (before != s0.zomboid || picked.isEmpty() || !creating) {
-            saves = model.saves(s0.zomboid)
+            infos = model.saves(s0.zomboid).associateWith(model::saveInfo)
+            saves = infos.values.sortedByDescending { it.lastPlayed }.map { it.dir }
             picked.clear()
             saves.firstOrNull { wts.saveWorld(it) > 0 && wts.saveProblem(it, s0.game) == null }?.let { picked += it.path }   // the last one played it can load
             saveScroll = 0
@@ -274,9 +301,9 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         val pad = 36f
         val pw = minOf(940f, w - 2 * 72f)
         val srcRows = minOf(3, sources.size)
-        val rowS = 36f; val rowV = 32f
+        val rowS = 36f; val rowV = 64f
         val fixed = pad + 44f + 24f + 60f + (11f + srcRows * rowS + 24f + 30f) + (11f + 12f + 34f + 24f + 30f) + (11f + 32f) + (11f + 46f + 20f) + 42f + pad
-        val vRows = ((h - 40f - fixed) / rowV).toInt().coerceIn(2, 6)
+        val vRows = ((h - 40f - fixed) / rowV).toInt().coerceIn(2, 5)
         val ph = fixed + vRows * rowV
         val (px, py) = sheet(w, h, pw, ph, open)
         val x = px + pad
@@ -364,11 +391,19 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
             val (hov, click) = ui.interact("wtSave${sv.path}", x, ry, cw, rowV, no == null)
             if (hov > 0.01f) g.rect(x, ry, cw, rowV, Theme.raised.a(hov))
             if (no == null) tick(x + 2f, cy, on, hov)
-            t.draw(s.fLog, t.fit(s.fLog, saveDisplayName(sv), 400f), x + 30f, cy + s.fLog.cap / 2f,
-                if (no != null) Theme.dim.mix(Theme.rule, 0.5f) else if (on) Theme.white else Theme.grey.mix(Theme.white, hov))
-            t.draw(s.fDesc, t.fit(s.fDesc, saveModeLabel(sv.parentFile.name), 140f), x + 450f, cy + s.fDesc.cap / 2f, Theme.dim)
-            t.draw(s.fDesc, s.ago(sv.lastModified()), x + 600f, cy + s.fDesc.cap / 2f, Theme.dim)
-            t.right(s.fDesc, no ?: wts.size(listOf(sv))?.let { Model.mb(it) } ?: "…", x + cw, cy + s.fDesc.cap / 2f, Theme.dim)
+            val i = infos.getValue(sv)
+            val faint = Theme.dim.mix(Theme.rule, 0.5f)
+            val ts = rowV - 12f
+            if (!s.thumbs.draw(i.thumb, x + 30f, ry + 6f, ts, ts, Theme.white.a(if (no != null) 0.35f else 0.9f))) g.ring(x + 30f, ry + 6f, ts, ts, Theme.rowLine, 0f, 1f)
+            val sx = x + 30f + ts + 16f
+            val end = no ?: wts.size(listOf(sv))?.let { Model.mb(it) } ?: "…"
+            t.right(s.fDesc, end, x + cw, ry + 20f, Theme.dim)
+            t.draw(s.fLog, t.fit(s.fLog, i.name, x + cw - sx - t.width(s.fDesc, end) - 20f), sx, ry + 20f,
+                if (no != null) faint else if (on) Theme.white else Theme.grey.mix(Theme.white, hov))
+            val c = s.cards.of(i, source.game)
+            t.draw(s.fDesc, t.fit(s.fDesc, c?.who ?: tr("reading…"), x + cw - sx), sx, ry + 37f, if (no != null || c == null) faint else Theme.grey)
+            t.draw(s.fDesc, t.fit(s.fDesc, listOfNotNull(i.modeLabel, tr("played {0}", s.ago(i.lastPlayed)), c?.date, if (i.mods > 0) tr("{0} mod{1}", i.mods, plural(i.mods)) else null).joinToString(" · "), x + cw - sx),
+                sx, ry + 53f, if (no != null) faint else Theme.dim)
             if (click) { if (on) picked -= sv.path else picked += sv.path }
             g.rect(x, ry + rowV - 1f, cw, 1f, Theme.rowLine)
         }
@@ -470,4 +505,6 @@ class WorktreesPage(private val ui: Ui, private val model: Model, private val s:
         g.ring(xr - tw, yb - 28f, tw, 26f, Theme.rule, 0f, 1f)
         t.draw(s.fDesc, text, xr - tw + 12f, yb - 15f + s.fDesc.cap / 2f, Theme.white)
     }
+
+    private companion object { const val DETAIL = 261f }
 }

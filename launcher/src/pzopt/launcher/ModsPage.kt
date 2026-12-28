@@ -31,8 +31,8 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
         // the game, and which of its lists the switches change
         val lists = if (src == null) emptyList() else model.modLists()
         list = list.coerceIn(0, maxOf(0, lists.size - 1))
-        val x0 = s.nav.draw("mods", left, top, h - 36f, s.nav.games() + (if (lists.isEmpty()) emptyList() else listOf(Nav.Item("lists", tr("MODS ON FOR")))) +
-            lists.mapIndexed { i, l -> Nav.Item("list$i", l.save?.name ?: tr("New games"), on = i == list, end = l.save?.modeLabel?.takeIf { it.length <= 9 }) { list = i; scroll = 0 } })
+        val x0 = s.nav.draw("mods", left, top, h - 36f, s.nav.games() + (if (lists.isEmpty()) emptyList() else listOf(Nav.Item("lists", tr("SAVES")))) +
+            lists.mapIndexed { i, l -> Nav.Item("list$i", l.save?.name ?: tr("New games"), on = i == list, save = l.save) { list = i; scroll = 0 } })
         val w = x1 - x0
         var y = s.head(x0, top, w, t.fit(s.fCap, tr("MODS OF {0}", model.worktree?.name ?: tr("the main game")), w - 200f))
         if (src == null) { t.draw(s.fLine, tr("No game folder: choose one in VERSIONS."), x0, y + 30f, Theme.dim); return }
@@ -60,6 +60,10 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
             else -> tr("To join a server its mods must be here, on or off. ADD MODS takes its list.")
         }
         y = cy + 40f
+        target.save?.let { sv ->
+            val c = s.cards.of(sv, model.gameDir)
+            t.draw(s.fDesc, t.fit(s.fDesc, listOfNotNull(c?.who ?: tr("reading…"), c?.date).joinToString(" · "), w), x0, y, Theme.grey); y += 17f
+        }
         for (l in s.wrap(s.fDesc, about, w) + s.wrap(s.fDesc, servers, w)) { t.draw(s.fDesc, l, x0, y, Theme.dim); y += 17f }
         y += 7f
         if (job != null) y = wt.progress(job, x0, y + 4f, w)

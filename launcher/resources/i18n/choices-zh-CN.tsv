@@ -532,3 +532,14 @@ your desktop's white (what the desktop reports)	桌面白点亮度（由桌面�
 your frame cap (default)	使用你的帧率上限（默认）
 your frame rate cap	你的帧率上限
 your screen's peak (what the desktop reports)	显示器峰值亮度（由桌面报告）
+lightEngine|native	原版引擎
+lightEngine|stock: the game's own lighting library	使用游戏自带的光照库
+lightEngine|java	Java 引擎
+lightEngine|PZ Optimization's engine, recomputes only what changed (experimental)	仅重算有变化的部分，实验性功能
+lightEngine|check	对比测试
+lightEngine|for testing: both run and every value is compared, slower	同时运行两种引擎，逐项比较光照值。运行较慢，仅供测试。
+chunkShrinkDepth|half	半分辨率
+chunkShrinkDepth|one of each four values (default)	每四个深度值保留一个（默认）
+chunkShrinkDepth|full	完整分辨率
+chunkShrinkDepth|all of it	保留全部深度值
+rebakeSettleMs|off: touched up at once	关闭，立即重绘

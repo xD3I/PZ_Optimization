@@ -1082,7 +1082,7 @@ When	时机
 Where	适用范围
 Which cores the game's threads run on (hybrid CPUs)	游戏线程使用哪些 CPU 核心（大小核处理器）
 Which cores the game's threads run on (hybrid CPUs): Placement	游戏线程使用哪些 CPU 核心（大小核处理器） · 位置
-Wind sprite effects: sway the baked plants	风力精灵效果：让已烘焙植被随风摇曳
+Wind sprite effects: sway the baked plants	风动效果：让已烘焙植被随风摇曳
 Window focus from events, not asked every frame	通过窗口事件判断焦点
 Windows	窗口
 Windows that answer in the frame you click.	让窗口在点击的当帧响应。
@@ -1208,3 +1208,36 @@ Search time per round (ms)	每轮寻路时间（毫秒）
 The Low-end hardware set above plus the Visuals that cost nothing on that laptop, measured one by one walking and driving at the locked 60, then together: sharp sprite filtering, colour grading, god rays, remembered places tinted, and mirrors and windows that reflect (town walk, measured with 9 chunks: 2.1 % of the screen's refreshes repeat a frame, 1.3 % without them).	在 11 个区块宽的低配硬件预设上开启锐利精灵过滤、色彩分级、丁达尔光束、记忆区域着色及镜窗反射。作者用旧版 9 个区块的网格在城镇步行测试，开启这些效果后重复显示上一帧的比例从 1.3% 升至 2.1%。其他画面增强均关闭。镜面反射在下次启动时生效。
 Zombies wait less for a path	缩短僵尸寻路等待时间
 Zombies wait less for a path: Search time per round (ms)	缩短僵尸寻路等待时间 · 每轮寻路时间（毫秒）
+Light engine	光照引擎
+Draw extra frames between game steps	在模拟步之间补帧
+Camera on whole screen pixels at every zoom	所有缩放级别下镜头按整像素移动
+New chunks: touch-ups wait and land together	新区块：合并延后重绘
+rebakeSettleMs|Wait (ms)	合并重绘等待时间（毫秒）
+rebakeSettleMs|New chunks: touch-ups wait and land together: Wait (ms)	新区块：合并延后重绘：合并重绘等待时间（毫秒）
+Chunk pictures: skip a redraw that changes nothing	区块图像：跳过无变化的重绘
+Graphics driver: do not ask it for the view's size	缓存显卡驱动的视口尺寸
+See-through tiles: also with mirrors, per-pixel light and sway	镜面、逐像素光照和植被摇曳下并行记录半透明图块
+Chunk pictures: keep the finished ground from frame to frame	区块图像：跨帧复用地面画面
+Chunk pictures: keep the light and shadows of the Enhancements too	区块图像：复用增强效果的光影
+Chunk pictures: sway, cloud shadows and haze 120 times a second	区块图像：每秒更新 120 次摇曳、云影和薄雾
+Zoomed out: keep the ground pictures at half size	远景：仅保留半尺寸地面图像
+Zoomed out: depth of the half-size pictures	远景：半尺寸图像的深度精度
+Zoomed out: new half-size pictures a frame	远景：每帧生成的半尺寸图像数
+Zooming in: pictures waiting for full size at once	拉近镜头：同时排队恢复的图像数
+Zoomed out: unused picture sets kept	远景：保留的空闲图像组数
+3D trees and plants: gone through 60 times a second	3D 植被：每秒更新 60 次绘制列表
+3D trees and plants: drawn 60 times a second	3D 植被：每秒绘制 60 次
+Swaying plants: fewer target switches while ground is drawn	植被摇曳：减少渲染目标切换
+Remembered places from the same tiles	记忆区域复用视野阴影图块
+Cloud shadows as one layer	将云阴影合并为一层
+Lean last screen pass	精简最终画面合成
+Lean last screen pass with colour grading	调色时精简最终画面合成
+Zombie decisions: ask the zombie directly	僵尸决策：直接读取状态
+Zombies on other cores: with 4 cores too	四线程及低配预设也并行处理僵尸
+Zombie dice rolls: streams made ahead	提前生成僵尸随机数流
+Zombies nobody sees rest until something happens	视线外闲置僵尸休眠
+Animal animations read ahead	预加载动物动画
+Clouds and the last pass	云影与最终画面合成
+preset.extraFrames|Every optimization on, the experimental ones too; enhancements at their defaults.	含实验项，增强恢复默认。单人启用僵尸休眠，每秒模拟 60 步，画面约延迟 11 毫秒。寻路加速需另开。
+preset.calmZombies|Every optimization on, the experimental ones too; enhancements at their defaults.	含实验项，增强恢复默认。单人启用视线外闲置僵尸休眠。寻路加速需另开。
+Every optimization on, the experimental ones too; enhancements at their defaults. In single player the world is then simulated 60 times a second with smooth motion between the steps: people, cars and the camera are shown about 11 ms later, and the game plays as it does locked at 60 fps.	启用各类性能优化，包括实验性项目，视听增强恢复默认值。单人游戏中会启用视线外闲置僵尸休眠，世界每秒模拟 60 步，步间移动保持平滑。人物、车辆和镜头约延迟 11 毫秒，操作体验相当于锁定 60 帧。“缩短僵尸寻路等待时间”仍需单独开启。

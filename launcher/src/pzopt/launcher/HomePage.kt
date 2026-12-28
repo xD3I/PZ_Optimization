@@ -56,8 +56,7 @@ class HomePage(private val ui: Ui, private val model: Model, private val s: Scre
         if (s.secondary("homeSaves", x1, y - s.fCap.cap / 2f, tr("ALL SAVES"))) s.show(Screen.SAVES)
         val l = loaded?.takeIf { it.key == asked }
         val mode = listOfNotNull(save.modeLabel, save.name, if (save.mods > 0) tr("{0} mod{1}", save.mods, if (save.mods == 1) "" else "s") else null,
-            l?.clock?.let { if (Language.chinese) "%d年%d月%d日 %02d:%02d".format(it.year, it.month, it.day, it.hour, it.minute)
-                else "%d %s %d, %02d:%02d".format(it.day, MONTHS[it.month - 1], it.year, it.hour, it.minute) }).joinToString(" · ")
+            l?.clock?.let(::date)).joinToString(" · ")
         if (l == null) { t.draw(s.fDesc, t.fit(s.fDesc, mode, w), x0, y + 84f, Theme.dim); return }
         val c = l.who
         if (c == null) {
@@ -69,7 +68,7 @@ class HomePage(private val ui: Ui, private val model: Model, private val s: Scre
         }
         title(c.name, c.dead, x0, y + 56f, w)
         val full = c.unread == null
-        val story = if (!full) c.unread!! else listOfNotNull(l.job.takeIf { it.isNotEmpty() }, tr("{0} survived", lived(c.hours)), tr("{0} zombie{1} killed", "%,d".format(java.util.Locale.ENGLISH, c.kills), if (c.kills == 1) "" else "s")).joinToString(" · ")
+        val story = if (!full) c.unread!! else story(l.job, c)
         val font = if (t.width(s.fLine, story) <= w) s.fLine else s.fDesc
         t.draw(font, t.fit(font, story, w), x0, y + 82f, Theme.white)
         t.draw(s.fDesc, t.fit(s.fDesc, mode, w), x0, y + 102f, Theme.dim)
@@ -127,12 +126,6 @@ class HomePage(private val ui: Ui, private val model: Model, private val s: Scre
         val f = if (t.width(s.fBig, name) <= room) s.fBig else s.fMid
         t.draw(f, t.fit(f, name, room), x, y, if (dead) Theme.grey else Theme.white)
         if (dead) t.right(s.fBig, tr("DEAD"), x + w, y, Theme.white)
-    }
-
-    private fun lived(hours: Double): String {
-        val d = (hours / 24).toInt(); val h = hours.toInt() % 24
-        fun n(k: Int, one: String) = if (Language.chinese) "$k ${tr(one)}" else "$k $one${if (k == 1) "" else "s"}"
-        return if (d == 0) n(h, "hour") else if (h == 0 || d >= 10) n(d, "day") else "${n(d, "day")} ${n(h, "hour")}"
     }
 
     // --- the map ----------------------------------------------------------------------------------------------------
@@ -292,10 +285,32 @@ class HomePage(private val ui: Ui, private val model: Model, private val s: Scre
         runCatching { GameMap.read(game, c.x, c.y) }.getOrNull()?.let { l.map = it; l.where = it.where(c.x, c.y) }
     }
 
-    private companion object {
-        const val ROW = 20f
-        const val ROWS = 6
-        val ZOOMS = floatArrayOf(0.12f, 0.2f, 0.35f, 0.6f, 1f, 1.7f, 3f)
+    internal companion object {
+        /** "Nurse · 12 days survived · 340 zombies killed". */
+        fun story(job: String, c: SaveFile.Character) = listOfNotNull(job.takeIf { it.isNotEmpty() }, tr("{0} survived", lived(c.hours)),
+            tr("{0} zombie{1} killed", "%,d".format(java.util.Locale.ENGLISH, c.kills), if (c.kills == 1) "" else "s")).joinToString(" · ")
+
+        fun lived(hours: Double): String {
+            val d = (hours / 24).toInt(); val h = hours.toInt() % 24
+            fun n(k: Int, one: String) = if (Language.chinese) "$k ${tr(one)}" else "$k $one${if (k == 1) "" else "s"}"
+            return if (d == 0) n(h, "hour") else if (h == 0 || d >= 10) n(d, "day") else "${n(d, "day")} ${n(h, "hour")}"
+        }
+
+        /** The game's own date. */
+        fun date(c: SaveFile.Clock) = if (Language.chinese) "%d年%d月%d日 %02d:%02d".format(c.year, c.month, c.day, c.hour, c.minute)
+            else "%d %s %d, %02d:%02d".format(c.day, MONTHS[c.month - 1], c.year, c.hour, c.minute)
+
+        /** The character's job as [game] calls it. */
+        fun job(c: SaveFile.Character, game: File, model: Model, save: File): String {
+            if (c.job.isEmpty()) return ""
+            val key = Words.ids(game, "character_professions.txt")[c.job]
+            if (key != null) return Words.read(game, "UI")[key] ?: Words.plain(c.job)
+            return TraitNames.resolve(model, save, c.job, emptyList())[c.job] ?: Words.plain(c.job)
+        }
+
+        private const val ROW = 20f
+        private const val ROWS = 6
+        private val ZOOMS = floatArrayOf(0.12f, 0.2f, 0.35f, 0.6f, 1f, 1.7f, 3f)
         val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
         /** PerkFactory: the skills whose text has another name than their id. */
         val SKILL_TEXT = mapOf("PlantScavenging" to "Foraging", "Lightfoot" to "Lightfooted", "Sneak" to "Sneaking")

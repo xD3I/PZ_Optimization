@@ -139,10 +139,21 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     -o) out="$2"; shift 2 ;;
     *)
-      if [[ "$1" == *"/releases/latest"* ]]; then
-        echo '{"tag_name":"v-latest","assets":[]}'
+      if [[ "$1" == *"/releases/download/v-old/pzopt-4a0e9546ec-classes.zip" ]]; then      # a release's file at its fixed address
+        cp "$MOCK_ZIP" "$out"; printf 200; exit 0
+      elif [[ "$1" == *"/releases/download/v-cut/"* ]]; then      # the connection is lost on the way
+        head -c 200 "$MOCK_ZIP" > "$out"; printf 200; exit 18
+      elif [[ "$1" == *"/releases/download/"* || "$1" == *"/releases/latest/download/"* ]]; then
+        echo "Not Found" > "$out"; printf 404; exit 0
+      elif [[ -n "${MOCK_LIMIT:-}" && "$1" == *"api.github.com"* ]]; then      # the list: refused
+        exit 22
+      elif [[ "$1" == *"/releases?per_page=100&page=1" ]]; then      # full of newer games' releases
+        python3 -c '
+import json
+print(json.dumps([{"tag_name": f"n{i}", "published_at": "2026-12-01T00:00:00Z", "assets": [{"name": "pzopt-ffffffffff-classes.zip", "url": "http://x"}]} for i in range(100)]))
+'
         exit 0
-      elif [[ "$1" == *"/releases?per_page=50"* ]]; then
+      elif [[ "$1" == *"/releases?per_page=100&page=2" ]]; then
         python3 -c '
 import json
 assets = [{"name": "pzopt-4a0e9546ec-classes.zip", "url": "mock://asset"}]
@@ -167,6 +178,20 @@ rm -rf "$W" "$G/zombie"
 MOCK_ZIP="$ZIP" PATH="$BIN:$PATH" run; rc=$?
 check '[[ $rc -eq 0 ]]' "download and install with >128KB releases JSON succeeds: $(cat "$T/out")"
 check '[[ -f "$G/zombie/iso/IsoChunkMap.class" ]]' "mock release classes installed"
+check 'grep -q "from release v5$" "$T/out"' "an older game's newest release is found on the list's second page: $(cat "$T/out")"
+MOCK_ZIP="$ZIP" PATH="$BIN:$PATH" run --tag v-old; rc=$?
+check '[[ $rc -eq 0 ]] && grep -q "from release v-old$" "$T/out"' "a release is installed by its tag, whatever its place in the list: $(cat "$T/out")"
+had=$(agents); MOCK_ZIP="$ZIP" PATH="$BIN:$PATH" run --tag v-none; rc=$?
+check '[[ $rc -ne 0 ]] && grep -q "release v-none has no pzopt-4a0e9546ec-classes.zip" "$T/out"' "a tag that does not exist is said: $(cat "$T/out")"
+check '[[ -f "$G/pzopt-installed.txt" && -f "$G/zombie/iso/IsoChunkMap.class" && "$(agents)" == "$had" ]]' "an install that finds no release leaves the installed build as it is"
+MOCK_ZIP="$ZIP" PATH="$BIN:$PATH" run --tag v-cut; rc=$?
+check '[[ $rc -ne 0 && -f "$G/zombie/iso/IsoChunkMap.class" ]] && grep -q "could not download" "$T/out"' "a download cut short is not installed: $(cat "$T/out")"
+MOCK_LIMIT=1 MOCK_ZIP="$ZIP" PATH="$BIN:$PATH" run; rc=$?
+check '[[ $rc -ne 0 && -f "$G/zombie/iso/IsoChunkMap.class" ]] && grep -q "60 requests" "$T/out"' "the list refused by GitHub is said: $(cat "$T/out")"
+MOCK_LIMIT=1 MOCK_ZIP="$ZIP" PATH="$BIN:$PATH" run --tag v-old; rc=$?
+check '[[ $rc -eq 0 ]]' "a release by its tag needs no list: $(cat "$T/out")"
+printf 'not a zip' > "$T/broken.zip"; run --zip "$T/broken.zip"; rc=$?
+check '[[ $rc -ne 0 && -f "$G/zombie/iso/IsoChunkMap.class" ]]' "a broken download leaves the installed build as it is: $(cat "$T/out")"
 
 # 7. the Windows version of the game under Proton (2026-12-17, a Linux player's game that no longer started): refused with
 # nothing changed, also with an earlier install in it; --status and --uninstall still work; --proton installs anyway; the

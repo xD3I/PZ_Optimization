@@ -13,7 +13,7 @@ version=$(cat "$here/VERSION")
 rm -rf "$rel" "$work"; mkdir -p "$rel" "$work"
 [[ -d $cache/jdk ]] || { mkdir "$cache/jdk.part"; tar xzf "$cache"/OpenJDK25U-jdk_x64_linux_*.tar.gz -C "$cache/jdk.part" --strip-components 1; mv "$cache/jdk.part" "$cache/jdk"; }
 [[ -d $cache/rcodesign ]] || { mkdir "$cache/rcodesign.part"; tar xzf "$cache"/apple-codesign-*.tar.gz -C "$cache/rcodesign.part" --strip-components 1; mv "$cache/rcodesign.part" "$cache/rcodesign"; }
-MODULES=java.base,java.desktop,java.net.http,jdk.unsupported
+MODULES=java.base,java.desktop,java.net.http,jdk.unsupported,jdk.management
 
 one() {  # <name> <jmods archive> <LWJGL's name of the system> <GOOS> <GOARCH>
   local name=$1 jmods="$cache/jmods-$1" p="$work/$1" src="$work/$1-src"

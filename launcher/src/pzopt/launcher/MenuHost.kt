@@ -57,7 +57,7 @@ object MenuHost {
                     else -> lua.call(f[0], f.drop(1).map { it.toDoubleOrNull()?.takeIf { _ -> f[0] in NUMBERED && it === f[1] } ?: it })?.let { out["result"] = it }
                 }
                 lua.taken()
-                if (Language.chinese) MenuText.translate(f[0], out)
+                if (Language.chinese) MenuText.translate(f[0], out, registry.keys)
             } catch (t: Throwable) {
                 out["error"] = why(t)
             }

@@ -55,3 +55,31 @@ Wet and dripping bodies	湿身 身体湿润 淋雨 湿衣服 血液附着 武器
 Wet blood	湿血迹 湿血 湿润血液
 Wounds and corpses bleed	持续流血 持续出血 尸体流血 伤口流血 尸体出血 伤口出血 流血效果 滴血 僵尸流血 血泊 尸体血池 伤口滴血
 Zombies wait less for a path	僵尸寻路 寻路时间 尸群寻路 寻路加速 僵尸找路 僵尸反应 尸群反应 寻路延迟 寻路等待 路径搜索 路径规划 每轮寻路时间 寻路耗时
+Wind sprite effects: sway the baked plants	风动效果 风力精灵效果 风吹精灵效果 原版风效 风效优化 植被风效
+Light engine	Java光照 Java照明 光照引擎 照明引擎 光照计算 光照线程 原版光照 光照对比 光照测试 双引擎校验 原生引擎 Java引擎
+Draw extra frames between game steps	补帧 额外帧 插帧 帧插值 模拟补帧 高帧率 240帧 帧生成
+Camera on whole screen pixels at every zoom	整像素镜头 像素对齐 镜头抖动 相机像素 整数像素
+New chunks: touch-ups wait and land together	区块重绘 延迟烘焙 重烘焙等待 新区块等待 合并重绘 区块补绘
+Chunk pictures: skip a redraw that changes nothing	跳过重绘 跳过重复烘焙 相同区块 无变化重绘 减少重绘
+Graphics driver: do not ask it for the view's size	视口缓存 视口大小 视口尺寸 驱动查询 OpenGL视口
+See-through tiles: also with mirrors, per-pixel light and sway	半透明图块兼容 镜面并行 玻璃并行 植被并行 半透明地块
+Chunk pictures: keep the finished ground from frame to frame	地面复用 地面缓存 地面画面 跨帧复用 保留地面 区块缓存 缓存地面
+Chunk pictures: keep the light and shadows of the Enhancements too	光影复用 复用光照 缓存光影 增强光影 地面光影
+Chunk pictures: sway, cloud shadows and haze 120 times a second	120帧风效 云影更新 薄雾更新 风效复用 摇曳频率
+Zoomed out: keep the ground pictures at half size	半尺寸地面 远景显存 区块缩小 半分辨率地面 半尺寸区块 缩放显存
+Zoomed out: depth of the half-size pictures	深度精度 深度分辨率 半尺寸深度 远景遮挡
+Zoomed out: new half-size pictures a frame	每帧缩小 缩图数量 远景生成速度
+Zooming in: pictures waiting for full size at once	恢复原图 拉近镜头 放大队列 近景恢复
+Zoomed out: unused picture sets kept	空闲图像 图像池 远景缓存 区块图像池
+3D trees and plants: gone through 60 times a second	植被列表 植被更新 树木更新 3D植被更新 植被60帧
+3D trees and plants: drawn 60 times a second	植被图层 树木图层 植被绘制 3D植被绘制 树木60帧
+Swaying plants: fewer target switches while ground is drawn	摇曳渲染目标 风效切换 植被渲染目标 运动贴图
+Remembered places from the same tiles	记忆区域阴影 视野记忆 视锥缓存 视野阴影 记忆区域优化
+Cloud shadows as one layer	云影合并 单层云影 云阴影合并 云层优化
+Lean last screen pass	精简合成 最终合成 最后一道渲染 屏幕着色器 胶片颗粒
+Lean last screen pass with colour grading	调色合成 调色优化 色彩分级 最终调色
+Zombie decisions: ask the zombie directly	僵尸判断 僵尸决策 状态查询 行为判断
+Zombies on other cores: with 4 cores too	四核僵尸 四线程僵尸 低配僵尸 尸群多核 僵尸并行 多线程僵尸
+Zombie dice rolls: streams made ahead	随机数预生成 僵尸随机数 开局卡顿 随机数流
+Zombies nobody sees rest until something happens	僵尸休眠 尸群休眠 视野外僵尸 闲置僵尸 僵尸休息 僵尸待机 离屏休眠
+Animal animations read ahead	动物预加载 动物动画 动物卡顿 动画预读 动物预读

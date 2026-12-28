@@ -20,6 +20,7 @@ import kotlin.system.exitProcess
  * --screenshot <png> (render offscreen to a PNG and quit), --size WxH, --scale S, --mouse x,y (screenshot hover),
  * --click x,y (screenshot: click there at frame 100; repeat it for more clicks, 12 frames apart),
  * --type text (screenshot: typed after the clicks), --state <file> (the launcher's own settings, e.g. the worktree in use),
+ * --play <worktree folder> (no window: starts its game and ends with it; what a shortcut runs, see Shortcuts),
  * --smoke N (hidden window, the real event loop for N seconds).
  */
 fun main(argv: Array<String>) {
@@ -29,11 +30,14 @@ fun main(argv: Array<String>) {
         val os = System.getProperty("os.name").lowercase()
         val f = File(Model.ownFolder(if (os.contains("win")) "windows" else if (os.contains("mac")) "macos" else "linux"), "crash.log")
         runCatching { f.parentFile.mkdirs(); f.writeText("$os ${System.getProperty("os.arch")}, Java ${System.getProperty("java.version")}\n${t.stackTraceToString()}") }
-        if ("--screenshot" !in argv && "--smoke" !in argv) runCatching {
-            org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_messageBox("PZ Optimization", tr("The launcher cannot start: {0}\nDetails: {1}", t.message ?: t.javaClass.simpleName, f.path).replace(Regex("[\"'`$]"), " "), "ok", "error", 1)
-        }
+        if ("--screenshot" !in argv && "--smoke" !in argv) say(tr("The launcher cannot start: {0}\nDetails: {1}", t.message ?: t.javaClass.simpleName, f.path))
         exitProcess(1)
     }
+}
+
+/** A message of its own window. */
+private fun say(text: String) {
+    runCatching { org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_messageBox("PZ Optimization", text.replace(Regex("[\"'`$]"), " "), "ok", "error", 1) }
 }
 
 private fun launcher(argv: Array<String>) {
@@ -53,6 +57,8 @@ private fun launcher(argv: Array<String>) {
     var drag: Pair<Float, Float>? = null
     var alone = false
     var smoke = 0.0
+    var live = 0
+    var play: File? = null
     var i = 0
     while (i < argv.size) {
         when (argv[i]) {
@@ -70,10 +76,22 @@ private fun launcher(argv: Array<String>) {
             "--keys" -> keys = argv[++i].split(',')    // up, down, left, right, enter, one after another after the clicks
             "--drag" -> argv[++i].split(',').let { drag = it[0].toFloat() to it[1].toFloat() }   // the last click is held and moved here
             "--no-games" -> alone = true               // as if no game runs (tests: a scratch game and home folder)
+            "--live" -> live = argv[++i].toInt()       // with --screenshot: the clicks really act, and the picture is taken after so many seconds
+            "--play" -> play = File(argv[++i].let { System.getenv("PZOPT_LAUNCHER_PLAY") ?: it })     // app/main.go
             "--smoke" -> smoke = argv[++i].toDouble()   // hidden window, real loop, quit after N s
             else -> { System.err.println(tr("unknown arg: {0}", argv[i])); exitProcess(2) }
         }
         i++
+    }
+
+    if (play != null) {
+        val model = Model(null, true, state) {}
+        model.worktrees.readOnly = true
+        model.testBackups = backups
+        val why = model.playAndWait(play) ?: exitProcess(0)
+        System.err.println(why)
+        say(why)
+        exitProcess(1)
     }
 
     if (Language.chinese && SystemGlyphs.face == null) {
@@ -106,7 +124,7 @@ private fun launcher(argv: Array<String>) {
     GL.createCapabilities()
     model.gpu = "${glGetString(GL_RENDERER)} / OpenGL ${glGetString(GL_VERSION)}"
     glfwGetVideoMode(glfwGetPrimaryMonitor())?.let { model.display = "${it.width()}x${it.height()} @ ${it.refreshRate()} Hz" }
-    if (shot != null) model.linksDry = true
+    if (shot != null && live == 0) model.linksDry = true
     model.clipboard = if (shot != null) { s -> println("clipboard:\n$s") } else { s -> glfwSetClipboardString(win, s) }
 
     if (shot == null) model.pasted = { glfwGetClipboardString(win) ?: "" }
@@ -161,6 +179,7 @@ private fun launcher(argv: Array<String>) {
         repeat(lastClick + 50 + 6 * keys.size) { f ->
             for ((k, c) in clicks.withIndex()) {
                 val at = 100 + 12 * k
+                if (f == at && live > 0) Thread.sleep(2000)          // what the page before it looks up is there
                 if (f == at) { ui.mx = c.first; ui.my = c.second; ui.pressed = true; ui.down = true }
                 if (f == at + 2) if (drag != null && k == clicks.size - 1) { ui.mx = drag!!.first; ui.my = drag!!.second } else { ui.released = true; ui.down = false }
             }
@@ -170,10 +189,11 @@ private fun launcher(argv: Array<String>) {
             }
             if (f == lastClick + 6) ui.typed.append(type)
             if (f == lastClick + 10) while (model.verifying) Thread.sleep(20)   // let a clicked Verify finish
-            if (f > 90) while (model.menu.busy || screen.home.busy) Thread.sleep(5)
+            if (f > 90) while (model.menu.busy || screen.busy) Thread.sleep(5)
             render(fbW, fbH, scale, time, 1f / 60f); time += 1f / 60f
             if (f % 5 == 0) Thread.sleep(25)          // what workers read (mods, sizes) arrives
         }
+        repeat(live * 20) { render(fbW, fbH, scale, time, 0.05f); time += 0.05f; Thread.sleep(50) }
         val px = MemoryUtil.memAlloc(fbW * fbH * 4)
         glReadPixels(0, 0, fbW, fbH, GL_RGBA, GL_UNSIGNED_BYTE, px)
         val img = BufferedImage(fbW, fbH, BufferedImage.TYPE_INT_RGB)

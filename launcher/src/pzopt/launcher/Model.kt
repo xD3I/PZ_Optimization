@@ -57,6 +57,22 @@ fun saveDisplayName(dir: File): String {
     return "$server:$port" + if (crash.isEmpty()) "" else tr(" (crash copy)")
 }
 
+/** Localize the displayed message only. The original codes stay available to the model. */
+internal fun releaseStateLabel(state: String): String {
+    if (!Language.chinese) return state
+    val limit = "GitHub answers 60 requests an hour from one connection and they are used up"
+    if (state == limit) return tr(limit)
+    if (state.startsWith("$limit, again in ") && state.endsWith(" min")) {
+        state.removePrefix("$limit, again in ").removeSuffix(" min").toLongOrNull()?.let {
+            return tr(limit) + tr(", again in {0} min", it)
+        }
+    }
+    if (state.startsWith("GitHub answered with error ")) {
+        state.substringAfterLast(' ').toIntOrNull()?.let { return tr("GitHub answered with error {0}", it) }
+    }
+    return tr(state)
+}
+
 class LogLine(val time: String, val text: String, val tone: Tone)
 
 /** QUIET: for the log in HELP only, not for the foot of the window. */
@@ -115,6 +131,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             else { log(tr("the worktree in use is gone: {0}; back to the main game", home(path)), Tone.BAD); worktrees.currentPath = null }
         }
         readGame()
+        if (!worktrees.readOnly) Thread({ shortcuts.refresh() }, "shortcuts").apply { isDaemon = true }.start()
         if (os == "linux") Thread({ sandboxProblem = Sandbox.problem(); wake() }, "sandbox-check").apply { isDaemon = true }.start()
         if (!offline && checkUpdates) {
             Thread({ checkRelease() }, "release-check").apply { isDaemon = true }.start()
@@ -137,7 +154,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     fun refreshReleases() {
         if (linksDry || latestState == "checking") return
         latestState = "checking"
-        Thread({ checkRelease() }, "release-check").apply { isDaemon = true }.start()
+        Thread({ checkRelease(true) }, "release-check").apply { isDaemon = true }.start()
     }
 
     private fun readGame() {
@@ -177,7 +194,9 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     /** The worktree in use; null = the main game. */
     var worktree: Worktree? = null
         private set
-    val worktrees = Worktrees(os, mainZomboid, stateFile ?: File(ownFolder(os), "launcher.properties"), ::steamLibraries, ::log, wake)
+    val worktrees = Worktrees(os, mainZomboid, stateFile ?: File(ownFolder(os), "launcher.properties"), ::steamLibraries, ::log, wake).also { w ->
+        w.buildOf = { classBytes(it, "zombie/core/Core.class")?.let(::buildFromCore) }
+    }
 
     val mods = Mods(worktrees, os, ::log, wake)
 
@@ -211,6 +230,22 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         worktrees.set(w, key, on)
         if (worktree?.dir == w.dir) worktrees.read(w.dir)?.let { worktree = it }
         if (key == "sandbox" && !on) log(tr("{0} starts without a sandbox: its mods and servers can reach your files", w.name), Tone.BAD)
+    }
+
+    /** Which of [w]'s two games PLAY starts: its native image (true) or Java. */
+    fun useImage(w: Worktree, on: Boolean) {
+        val mode = if (on) tr("as its native image") else tr("with Java")
+        if (linksDry) return log(tr("dry run: would start {0} {1}", w.name, mode))
+        setWorktree(w, "image", on)
+        worktrees.native.died.remove(w.dir.path)
+        log(tr("{0} starts {1}", w.name, mode))
+    }
+
+    fun convert(w: Worktree) { if (linksDry) log(tr("dry run: would convert {0}", w.name)) else worktrees.native.convert(w) }
+    fun deleteImage(w: Worktree) {
+        if (linksDry) return log(tr("dry run: would delete the native image of {0}", w.name))
+        worktrees.native.delete(w)
+        if (worktree?.dir == w.dir) worktrees.read(w.dir)?.let { worktree = it }
     }
 
     /** Does Steam show [w]'s game the subscribed mods too (true), or does it only have its own copies? */
@@ -314,7 +349,16 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         if (linksDry) return log(tr("dry run: would delete {0}", home(w.dir)))
         if (worktrees.running(w)) return log(tr("quit the game of {0} first", w.name), Tone.BAD)
         if (w.dir == worktree?.dir) use(null)
-        worktrees.delete(w)
+        worktrees.delete(w) { shortcuts.forget(w) }
+    }
+
+    /** An icon on the desktop, or an entry in Steam's library, that starts [w]. */
+    fun shortcut(w: Worktree, steam: Boolean, on: Boolean) {
+        if (linksDry) {
+            val place = if (steam) tr("in Steam") else tr("on the desktop")
+            return log(if (on) tr("dry run: would put {0} {1}", w.name, place) else tr("dry run: would take {0} off {1}", w.name, place))
+        }
+        if (steam) shortcuts.steam(w, on) else shortcuts.desktop(w, on)
     }
 
     /** What a new worktree can be made from: the main game, every worktree, downloaded depots, chosen folders. */
@@ -418,10 +462,14 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         }.getOrNull()
     }
 
-    private fun steamLibraries(): List<File> {
+    private fun steamRoots(): List<File> {
         val h = System.getProperty("user.home")
-        val roots = (listOf("$h/.local/share/Steam", "$h/.steam/steam", "$h/.var/app/com.valvesoftware.Steam/.local/share/Steam", "C:/Program Files (x86)/Steam",
+        return (listOf("$h/.local/share/Steam", "$h/.steam/steam", "$h/.var/app/com.valvesoftware.Steam/.local/share/Steam", "C:/Program Files (x86)/Steam",
             "$h/Library/Application Support/Steam") + listOfNotNull(windowsSteam)).map(::File)
+    }
+
+    private fun steamLibraries(): List<File> {
+        val roots = steamRoots()
         val libs = LinkedHashSet<File>(roots.filter { it.isDirectory })
         for (r in roots) {
             val vdf = File(r, "steamapps/libraryfolders.vdf")
@@ -447,6 +495,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     // --- PZ Optimization in the game in use -----------------------------------------------------------------------
 
     val self = SelfUpdate(os, ::log, wake)
+    val shortcuts = Shortcuts(worktrees, os, (stateFile ?: File(ownFolder(os), "x")).absoluteFile.parentFile, self.exe, self.version, ::steamRoots, ::log, wake)
     /** Closes the window. */
     var quit: () -> Unit = {}
     val installer = Installer(os, ownFolder(os), ::log, wake)
@@ -548,9 +597,12 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
     // --- GitHub ---------------------------------------------------------------------------------------------
 
     /** GitHub's release list, newest first. */
-    fun parseReleases(json: String): List<Release> {
-        @Suppress("UNCHECKED_CAST")
-        val list = (Json.parse(json) as? List<Map<String, Any?>>).orEmpty()
+    fun parseReleases(json: String): List<Release> = releasesOf(releaseMaps(json))
+
+    @Suppress("UNCHECKED_CAST")
+    private fun releaseMaps(json: String) = (Json.parse(json) as? List<Map<String, Any?>>).orEmpty()
+
+    private fun releasesOf(list: List<Map<String, Any?>>): List<Release> {
         return list.filter { it["draft"] != true }.mapNotNull { r ->
             val tag = r["tag_name"] as? String ?: return@mapNotNull null
             val text = (r["body"] as? String ?: "").replace("\r", "")
@@ -567,26 +619,71 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         }.sortedByDescending { it.published }
     }
 
-    private fun checkRelease() {
+    /**
+     * The releases GitHub named before. GitHub answers 60 requests an hour from one connection and the whole list is three of them:
+     * with this file a start asks for the newest page only, and the list is there without a connection too.
+     */
+    private val releaseFile = File((stateFile ?: File(ownFolder(os), "x")).absoluteFile.parentFile, "releases.json")
+
+    private fun keepReleases(list: Collection<Map<String, Any?>>, whole: Long) {
+        fun q(v: Any?) = "\"" + v.toString().map { c -> if (c == '"' || c == '\\' || c < ' ') "\\u%04x".format(c.code) else c.toString() }.joinToString("") + "\""
+        val text = list.joinToString(",\n", "{\"whole\":\"$whole\",\"releases\":[", "]}") { r ->
+            listOf("tag_name", "published_at", "body", "html_url").filter { r[it] != null }.joinToString(",", "{", "") { q(it) + ":" + q(r[it]) } +
+                ",\"assets\":[" + (r["assets"] as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.get("name") }.joinToString(",") { "{\"name\":${q(it)}}" } + "]}"
+        }
+        runCatching {
+            releaseFile.parentFile.mkdirs()
+            val part = File(releaseFile.path + ".part")
+            part.writeText(text)
+            java.nio.file.Files.move(part.toPath(), releaseFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    /** Reads page after page through [ask] (a page's status, text and minutes until GitHub answers again); [all]: also what is known already. */
+    internal fun readReleases(all: Boolean, ask: (Int) -> Triple<Int, String, Long?>) {
+        val seen = LinkedHashMap<String, Map<String, Any?>>()
+        val kept = runCatching { Json.parse(releaseFile.readText()) as Map<*, *> }.getOrNull()
+        @Suppress("UNCHECKED_CAST")
+        val known = (kept?.get("releases") as? List<Map<String, Any?>>).orEmpty().filter { it["tag_name"] is String }
+        val whole = (kept?.get("whole") as? String)?.toLongOrNull() ?: 0L
+        fun show(l: Collection<Map<String, Any?>>) { releases = releasesOf(l.toList()); wake() }
+        if (known.isNotEmpty()) show(known)
+        val now = System.currentTimeMillis()
+        val trust = !all && now - whole in 0..7 * 86_400_000L     // a release withdrawn from GitHub leaves the list within a week
+        fun merged() = (seen.values + known).distinctBy { it["tag_name"] }
+        var state = "ok"
         try {
-            val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6)).build()
-            val req = HttpRequest.newBuilder(URI("https://api.github.com/repos/xD3I/PZ_Optimization/releases?per_page=60"))
+            for (page in 1..20) {
+                val (status, body, minutes) = ask(page)
+                if (status != 200) {
+                    state = if (status == 403 || status == 429) "GitHub answers 60 requests an hour from one connection and they are used up" + (minutes?.let { ", again in $it min" } ?: "") else "GitHub answered with error $status"
+                    break
+                }
+                val list = releaseMaps(body)
+                for (r in list) (r["tag_name"] as? String)?.let { if (r["draft"] != true) seen[it] = r }
+                if (list.size < 100) { keepReleases(seen.values, now); show(seen.values); break }        // the whole list
+                if (trust && known.any { it["tag_name"] in seen }) { keepReleases(merged(), whole); show(merged()); break }
+                show(merged())     // the newest show at once
+            }
+        } catch (t: Exception) { state = "offline" }
+        if (releases.isEmpty() && state == "ok") state = "no release found"
+        latestState = state
+        if (state == "ok") log(tr("GitHub: {0} releases, the latest {1}", releases.size, latest!!.tag), Tone.QUIET)
+        else log(tr("release check: {0}", releaseStateLabel(state)) + if (releases.isEmpty()) "" else tr("; the list may lack releases"), Tone.BAD)
+        wake()
+    }
+
+    private fun checkRelease(all: Boolean = false) {
+        val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(6)).build()
+        readReleases(all) { page ->
+            val req = HttpRequest.newBuilder(URI("https://api.github.com/repos/xD3I/PZ_Optimization/releases?per_page=100&page=$page"))
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "pzopt-launcher")
-                .timeout(Duration.ofSeconds(8)).build()
-            val body = client.send(req, HttpResponse.BodyHandlers.ofString()).body()
-            releases = parseReleases(body)
-            if (releases.isEmpty()) {
-                latestState = "no release found"
-            } else {
-                latestState = "ok"
-                log(tr("GitHub: {0} releases, the latest {1}", releases.size, latest!!.tag), Tone.QUIET)
-            }
-        } catch (t: Throwable) {
-            latestState = "offline"
-            log(tr("release check failed: {0}", t.javaClass.simpleName), Tone.BAD)
+                .timeout(Duration.ofSeconds(20)).build()
+            val r = client.send(req, HttpResponse.BodyHandlers.ofString())
+            Triple(r.statusCode(), r.body(), r.headers().firstValue("x-ratelimit-reset").orElse(null)?.toLongOrNull()
+                ?.let { maxOf(1L, (it - System.currentTimeMillis() / 1000 + 59) / 60) })
         }
-        wake()
     }
 
     // --- settings ---------------------------------------------------------------------------------------------
@@ -784,14 +881,17 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         val now = System.currentTimeMillis()
         saveCache?.let { if (now - saveCacheAt < 5000) return it }
         saveCacheAt = now
-        return saves().map { d ->
-            val mode = d.parentFile.name
-            val name = saveDisplayName(d)
-            val nMods = runCatching { File(d, "mods.txt").takeIf(Sandbox::plainFile)!!.readLines().count { Regex("^\\s*mod\\s*=").containsMatchIn(it) } }.getOrDefault(0)
-            // the newest file inside: the folder's own time changes only when entries come and go
-            val last = maxOf(d.lastModified(), File(d, "map_t.bin").lastModified(), File(d, "players.db").lastModified())
-            SaveInfo(d, mode, name, last, File(d, "thumb.png").takeIf(Sandbox::plainFile), nMods)
-        }.sortedByDescending { it.lastPlayed }.also { saveCache = it }
+        return saves().map(::saveInfo).sortedByDescending { it.lastPlayed }.also { saveCache = it }
+    }
+
+    /** What the folder of a save says, of whichever game it is. */
+    fun saveInfo(d: File): SaveInfo {
+        val mode = d.parentFile.name
+        val name = saveDisplayName(d)
+        val nMods = runCatching { File(d, "mods.txt").takeIf(Sandbox::plainFile)!!.readLines().count { Regex("^\\s*mod\\s*=").containsMatchIn(it) } }.getOrDefault(0)
+        // the newest file inside: the folder's own time is when entries came and went, in a copy when it was made
+        val last = maxOf(File(d, "map_t.bin").lastModified(), File(d, "players.db").lastModified()).takeIf { it > 0 } ?: d.lastModified()
+        return SaveInfo(d, mode, name, last, File(d, "thumb.png").takeIf(Sandbox::plainFile), nMods)
     }
 
     private fun backupDir(s: SaveInfo) = File(backupRoot, "${s.mode}/${s.dir.name}")
@@ -1007,14 +1107,52 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             installer.job != null -> return log(tr("wait: {0}", installer.job), Tone.BAD)
         }
         if (linksDry) return log(tr("dry run: would start {0}", worktree?.name ?: home(dir)))
-        val s = if (backUpFirst) saveInfos().firstOrNull() else null
-        if (s == null || (backups(s).firstOrNull()?.file?.lastModified() ?: 0L) >= s.lastPlayed) return start(dir)
+        val s = toBackUp() ?: return start(dir)
         backUp(s) { start(dir) }       // without the backup the game does not start: the log says why
+    }
+
+    /** The save the game's CONTINUE loads, else the one played last. */
+    internal fun nextSave(): SaveInfo? {
+        val says = runCatching { File(zomboidDir, "latestSave.ini").readLines().map { it.trim() } }.getOrDefault(emptyList())
+        return saveInfos().let { all -> all.firstOrNull { it.dir.name == says.getOrNull(0) && it.mode == says.getOrNull(1) } ?: all.firstOrNull() }
+    }
+
+    /** [nextSave], when a backup of it is wanted before playing and it changed since its last one. */
+    private fun toBackUp(): SaveInfo? = (if (backUpFirst) nextSave() else null)
+        ?.takeIf { s -> (backups(s).firstOrNull()?.file?.lastModified() ?: 0L) < s.lastPlayed }
+
+    /**
+     * A shortcut was started (Shortcuts): PLAY for the worktree in [dir], in a launcher without a window. Returns when its game has
+     * ended, since Steam counts the time, or why it did not start. It changes none of the launcher's settings.
+     */
+    fun playAndWait(dir: File): String? {
+        val w = worktrees.read(dir)?.takeIf { it.game != null } ?: return tr("There is no game worktree in {0} any more. This shortcut can be deleted.", home(dir))
+        java.nio.channels.FileChannel.open(File(w.dir, ".playing").toPath(), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.WRITE).use { return playLocked(w, it) }
+    }
+
+    private fun playLocked(w: Worktree, lock: java.nio.channels.FileChannel): String? {
+        // a second press while the first still backs up, or plays
+        if (lock.tryLock() == null || worktrees.running(w)) return tr("{0} is starting or running already.", w.name)
+        enter(w)
+        toBackUp()?.let { s ->
+            var done = false
+            backUp(s) { done = true }
+            while (zipping != null) Thread.sleep(50)
+            if (!done) return tr("Not started, since its save could not be backed up first: {0}", synchronized(logLock) { lines.lastOrNull { it.tone == Tone.BAD }?.text })
+        }
+        worktrees.startNow(w, steam)?.let { return it }
+        val until = System.currentTimeMillis() + 60_000
+        while (os == "macos" && worktrees.processes(w).isEmpty() && System.currentTimeMillis() < until) Thread.sleep(500)   // `open` does not wait for it
+        while (true) {
+            var p = worktrees.processes(w).firstOrNull()
+            if (p == null) { Thread.sleep(2000); p = worktrees.processes(w).firstOrNull() }     // "Restart game" starts the next one itself
+            (p ?: return null).onExit().join()
+        }
     }
 
     private fun start(dir: File) {
         val s = steam
-        worktree?.let { return worktrees.play(it, s, onStarted) }
+        worktree?.let { w -> return worktrees.play(worktrees.read(w.dir) ?: w, s, started = onStarted) }
         starting = true
         Thread({
             try {

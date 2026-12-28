@@ -61,6 +61,15 @@ func run() error {
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = real
 	}
+	if len(os.Args) == 4 && os.Args[1] == "--make-shortcut" { // Shortcuts.kt, on Windows
+		at, err := makeShortcut(exe, os.Args[2], os.Args[3])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(at)
+		return nil
+	}
 	own, err := ownFolder()
 	if err != nil {
 		return err
@@ -80,6 +89,13 @@ func run() error {
 	args := []string{"-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "--enable-native-access=ALL-UNNAMED", "-Dpzopt.launcher.exe=" + exe}
 	if runtime.GOOS == "darwin" {
 		args = append(args, "-XstartOnFirstThread") // GLFW needs the main thread on macOS
+	}
+	if runtime.GOOS == "windows" { // Java gets its arguments in the PC's code page: other letters in a path come as "?"
+		os.Setenv("PZOPT_LAUNCHER_EXE", exe)
+		os.Unsetenv("PZOPT_LAUNCHER_PLAY")
+		if len(os.Args) == 3 && os.Args[1] == "--play" {
+			os.Setenv("PZOPT_LAUNCHER_PLAY", os.Args[2])
+		}
 	}
 	args = append(args, "-cp", filepath.Join(app, "lib", "*"), "pzopt.launcher.MainKt")
 	return start(filepath.Join(app, "runtime", "bin", java), append(args, os.Args[1:]...))

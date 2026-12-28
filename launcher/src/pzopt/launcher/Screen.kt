@@ -13,7 +13,8 @@ import kotlin.math.pow
 class Screen(private val ui: Ui, private val model: Model) {
     private val g = ui.g
     private val t = ui.t
-    private val thumbs = Thumbs(g)
+    internal val thumbs = Thumbs(g)
+    internal val cards = SaveCards(model)
     private val worktrees = WorktreesPage(ui, model, this)
     private val mods = ModsPage(ui, model, this, worktrees)
     internal val nav = Nav(ui, model, this)
@@ -55,6 +56,8 @@ class Screen(private val ui: Ui, private val model: Model) {
         Tab(tr("MOD CONFIGURATION"), tr("MOD CONFIG"), tr("Mod configuration")),
     )
     private var tab = 0
+    /** Something is still being read (screenshots wait for it). */
+    internal val busy get() = home.busy || cards.busy
     internal fun show(i: Int) { tab = i }
     internal fun newWorktree() { if (model.worktrees.job == null) worktrees.openNew(null) }
 
@@ -256,8 +259,8 @@ class Screen(private val ui: Ui, private val model: Model) {
 
         // what is installed in the folder in use, and whether it fits the game
         y += 22f
-        val rels = model.releases
         val rev = model.revision
+        val rels = model.releases.sortedByDescending { it.fits(rev) }       // this game's first, each part newest first
         val inst = model.installedCommit
         val instRel = inst?.let { c -> rels.firstOrNull { it.commit.startsWith(c.take(7)) || c.startsWith(it.commit) } }
         val fitting = rels.filter { it.fits(rev) }
@@ -282,7 +285,7 @@ class Screen(private val ui: Ui, private val model: Model) {
             model.installer.job != null -> tr("{0}: {1}", model.installer.job.orEmpty(), model.installer.line)
             model.latestState == "checking" -> tr("Reading the releases on GitHub…")
             model.otherGame -> tr("PZ Optimization is for Build 42: Build {0} plays without it.", model.build)
-            rels.isEmpty() -> tr("No release list: {0}.", tr(model.latestState))
+            rels.isEmpty() -> tr("No release list: {0}.", releaseStateLabel(model.latestState))
             newest == null && instFits -> tr("No release is built for this game ({0}, revision {1}) yet; the newest is for ", model.build ?: "?", rev ?: "?") +
                 tr("{0}. The installed build fits: keep it.", rels.first().build ?: rels.first().revision)
             newest == null -> tr("No release is built for this game ({0}, revision {1}) yet; the newest is for ", model.build ?: "?", rev ?: "?") +
@@ -364,10 +367,10 @@ class Screen(private val ui: Ui, private val model: Model) {
             }
             g.rect(x0, ry + rowH - 1f, w, 1f, Theme.rowLine)
         }
-        if (relScroll > 0) t.right(fDesc, tr("↑ {0} newer", relScroll), x1, y - 24f, Theme.dim)
+        if (relScroll > 0) t.right(fDesc, tr("↑ {0} above", relScroll), x1, y - 24f, Theme.dim)
         val below = rels.size - relScroll - fit
         t.draw(fDesc, tr("{0} of {1} fit this game", fitting.size, rels.size), x0, y + fit * rowH + 16f, Theme.dim)
-        if (below > 0) t.right(fDesc, tr("↓ {0} older", below), x1, y + fit * rowH + 16f, Theme.dim)
+        if (below > 0) t.right(fDesc, tr("↓ {0} below", below), x1, y + fit * rowH + 16f, Theme.dim)
 
         // NOTES of the selected release
         val r = rels.firstOrNull { it.tag == relSel } ?: return
@@ -467,11 +470,11 @@ class Screen(private val ui: Ui, private val model: Model) {
             if (!gone && button("backup${s.dir.path}", x1 - actW, cy - 14f, actW, 28f, label, prog, fCap) && !busy) model.backUp(s)
             g.rect(x0, ry + rowH - 1f, w, 1f, Theme.rowLine)
         }
-        if (saveScroll > 0) t.right(fDesc, tr("↑ {0} newer", saveScroll), x1, y - 24f, Theme.dim)
+        if (saveScroll > 0) t.right(fDesc, tr("↑ {0} above", saveScroll), x1, y - 24f, Theme.dim)
         val tableEnd = y + minOf(fit, saves.size) * rowH
         if (saves.isNotEmpty()) t.draw(fDesc, tr("{0} save{1}", saves.size, if (saves.size == 1) "" else "s"), x0, tableEnd + 16f, Theme.dim)
         val below = saves.size - saveScroll - fit
-        if (below > 0) t.right(fDesc, tr("↓ {0} older", below), x1, tableEnd + 16f, Theme.dim)
+        if (below > 0) t.right(fDesc, tr("↓ {0} below", below), x1, tableEnd + 16f, Theme.dim)
 
         // the selected save: its picture and its backups
         val s = saves.firstOrNull { it.dir.path == saveSel } ?: return

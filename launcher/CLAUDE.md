@@ -10,7 +10,7 @@ no game to run and is not bound to a game's version. See "Distribution".
 | `Gfx.kt` | one batched draw a frame: SDF rounded rects, hairline rings, glows, glyph quads (GLSL 1.50) |
 | `Fonts.kt` | stb_truetype atlas (rebuilt per monitor scale), text measure / draw, rotated text for the stripe |
 | `Ui.kt` | the README / Workshop card palette (monochrome: white = ours, grey = stock; `harness/efficiency-anim.py`), immediate-mode input and eased per-widget animation |
-| `Screen.kt` | the layout in the card template, three zones: the black strip (`PZ_Optimization` reading top to bottom; GitHub / Discord / Workshop icon links at its foot with tooltips), the main section (breadcrumbs and the tab row on top: HOME, VERSIONS, WORKTREES, MODS, SAVES, MOD CONFIGURATION, Ctrl+Tab steps; HOME = the save played last, see "Home"; the play sidebar holds the activity log with a secondary REPORT ISSUE button on its head line that opens the report dialog (two steps to try first with a "still happens" tick each, the files to attach with OPEN / SHOW: `pzopt/options.ini`, `mods/default.txt`, the newest save with < > to pick another and ZIP A COPY into `Zomboid/pzopt/reports/`, `console.txt`; a Markdown template for GitHub or Discord with the ticks, versions, mods and system filled in, COPY to the clipboard; OPEN DISCORD and the prefilled GitHub form); VERSIONS: the game folders found (Steam's `libraryfolders.vdf`, CHOOSE FOLDER… = tinyfd's folder picker, USE switches), what is installed (commit from the game folder's `pzopt/build-info.properties`) and whether it fits, then every GitHub release newest first with its date, the game build / revision it was made for (the release body names one, its `pzopt-<revision>-classes.zip` files say every one it fits: `Release.fits`), fits or not, its first note sentence and an INSTALL column (a button on every release to switch versions; INSTALLED on the one in place; dim with a "made for X, this game is Y" tooltip and refused for another game revision, since BootRepair would remove it), the wheel scrolls, a clicked row's full notes below with ON GITHUB; SAVES: backup settings (back up before playing, keep N per save, the folder: `Zomboid/pzopt/backups/<mode>/<save>/<yyyyMMdd-HHmmss>.zip` or CHOOSE FOLDER…), every save last played first with its monochrome thumbnail, mode, size, mods, backup count and a BACK UP button, the selected save's picture and backups with RESTORE / SHOW / DELETE, a warning while a game process runs), the play sidebar on the right (Steam / Direct, the launcher's own options; PLAY at its foot with the Steam mark when launching through Steam); square, hairline rules |
+| `Screen.kt` | the layout in the card template, three zones: the black strip (`PZ_Optimization` reading top to bottom; GitHub / Discord / Workshop icon links at its foot with tooltips), the main section (breadcrumbs and the tab row on top: HOME, VERSIONS, WORKTREES, MODS, SAVES, MOD CONFIGURATION, Ctrl+Tab steps; HOME = the save played last, see "Home"; the play sidebar holds the activity log with a secondary REPORT ISSUE button on its head line that opens the report dialog (two steps to try first with a "still happens" tick each, the files to attach with OPEN / SHOW: `pzopt/options.ini`, `mods/default.txt`, the newest save with < > to pick another and ZIP A COPY into `Zomboid/pzopt/reports/`, `console.txt`; a Markdown template for GitHub or Discord with the ticks, versions, mods and system filled in, COPY to the clipboard; OPEN DISCORD and the prefilled GitHub form); VERSIONS: the game folders found (Steam's `libraryfolders.vdf`, CHOOSE FOLDER… = tinyfd's folder picker, USE switches), what is installed (commit from the game folder's `pzopt/build-info.properties`) and whether it fits, then every GitHub release, those that fit the game first, newest first, with its date, the game build / revision it was made for (the release body names one, its `pzopt-<revision>-classes.zip` files say every one it fits: `Release.fits`), fits or not, its first note sentence and an INSTALL column (a button on every release to switch versions; INSTALLED on the one in place; dim with a "made for X, this game is Y" tooltip and refused for another game revision, since BootRepair would remove it), the wheel scrolls, a clicked row's full notes below with ON GITHUB; SAVES: backup settings (back up before playing, keep N per save, the folder: `Zomboid/pzopt/backups/<mode>/<save>/<yyyyMMdd-HHmmss>.zip` or CHOOSE FOLDER…), every save last played first with its monochrome thumbnail, mode, size, mods, backup count and a BACK UP button, the selected save's picture and backups with RESTORE / SHOW / DELETE, a warning while a game process runs), the play sidebar on the right (Steam / Direct, the launcher's own options; PLAY at its foot with the Steam mark when launching through Steam); square, hairline rules |
 | `ConfigPage.kt` | the MOD CONFIGURATION tab: draws the rows of the game's own PZ OPTIMIZATION screen; knows kinds of rows, no setting |
 | `Menu.kt` | asks the installed screen for them, on a worker: see "Mod configuration" |
 | `MenuHost.kt`, `menu.lua` | the process that runs the installed screen's Lua, and the stand-ins it runs with |
@@ -23,14 +23,19 @@ no game to run and is not bound to a game's version. See "Distribution".
 | `Installer.kt` | runs the project's own `install.sh` / `install.ps1` (in the jar) on the game in use: install a tag, uninstall |
 | `Worktrees.kt` | game worktrees, the engine (no drawing): see "Game worktrees" |
 | `Sandbox.kt` | the bubblewrap command a worktree's game runs in (Linux, Direct): see "The sandbox" |
+| `Native.kt` | a worktree as a GraalVM native image, the engine (no drawing): see "Native images" |
+| `NativePage.kt` | its row in the WORKTREES detail and the NATIVE IMAGE dialog |
+| `resources/native/` | the image builder's own Java sources, compiled on the player's PC by the GraalVM there; a recorded list of names; the optimization profile |
 | `Store.kt` | the files worktrees share, once per content (pnpm / bun style): see "The store" |
 | `WorktreesPage.kt` | the WORKTREES tab, the NEW WORKTREE and DELETE dialogs |
+| `Shortcuts.kt` | a worktree on the desktop and in Steam's library: see "Shortcuts"; `Vdf`: Steam's binary list |
+| `SaveCards.kt` | who is played in a save and its date, read on a worker for the rows in view (NEW WORKTREE dialog, `Nav`'s saves) |
 | `Mods.kt` | the mods of a game folder, the engine (no drawing): see "Mods" |
 | `ModsPage.kt` | the MODS tab and the ADD MODS dialog |
 | `Icons.kt` | SVG path parser (M L H V C S Q T A Z, packed arc flags) + headless Java2D rasteriser: the marks go into the glyph atlas under the fonts |
 | `Json.kt` | a small JSON reader for the GitHub API |
 | `Thumbs.kt` | save thumbnails (`thumb.png`) as luminance in 16 slots of 256 px at the glyph atlas' foot (rows 3840+), drawn through the glyph path; re-uploaded after an atlas rebuild (`Gfx.atlasGen`) |
-| `Model.kt` | game folder (switchable), revision (`zombie/GitVersion.class`) and build (`new GameVersion(42, N)` in `Core.class`) read as data, `pzopt-installed.txt`, the GitHub release list (60 newest), the actions, links (xdg-open / open / rundll32) and issue reports: the repo's issue forms with `platform`, `game-version`, `pzopt-version` and `system` (CPU, GL renderer + driver, RAM, OS, display mode; no paths, no user name) prefilled |
+| `Model.kt` | game folder (switchable), revision (`zombie/GitVersion.class`) and build (`new GameVersion(42, N)` in `Core.class`) read as data, `pzopt-installed.txt`, the GitHub release list (all of it, in pages of 100; kept in `releases.json` beside `launcher.properties`, so a start asks GitHub for the newest page only: it answers 60 requests an hour from one connection; read whole again after a week or with CHECK AGAIN), the actions, links (xdg-open / open / rundll32) and issue reports: the repo's issue forms with `platform`, `game-version`, `pzopt-version` and `system` (CPU, GL renderer + driver, RAM, OS, display mode; no paths, no user name) prefilled |
 | `resources/icons/` | GitHub, Discord, Steam marks (Simple Icons, CC0; `SOURCE.txt`), the dropdown chevron |
 | `resources/fonts/` | Martian Mono semi-wide regular (`~/.local/share/fonts/specimens/MartianMono-sWdRg.ttf`, the cards' only face) + its OFL |
 
@@ -109,6 +114,8 @@ out, unless the worktree was made with "Steam Workshop"); `-nosteam` with Direct
   updates on Linux), so a shared file keeps its old content.
 - Mods "Active" = `mods/default.txt` + the ticked saves' `mods.txt` + everything they `require=`. `reset-mods-*.txt` is copied
   too: without it the game empties `default.txt` at its first start.
+- A benchmark run (`harness/run.sh`) borrows the main game. A worktree made meanwhile leaves out the harness mod, its flag file and `pzopt_harness_continue.lua`, and takes the
+  player's files that the run keeps as `*.pzopt-orig` (`Bench`): the first one made here started the Louisville bench in the player's save copy at each PLAY (2026-12-26).
 - Built in `.creating-<name>` and renamed when complete. Delete asks first, refuses while that game runs, and never follows links.
 
 **Build 41 (checked on 41.78, 2026-12-10).** It has no `projectzomboid.jar` (classes lie loose: `Model.isGame` / `classBytes`), runs
@@ -120,7 +127,7 @@ into the game's `media/` by hand are copied as they are. Free-space checks on ZF
 
 ## Mods (2026-12-23)
 
-The MODS tab works on the game in use (the main game or a worktree). "MODS ON FOR" in the sidebar picks the list: new games (`mods/default.txt`) or one save
+The MODS tab works on the game in use (the main game or a worktree). "SAVES" in the sidebar picks the list: new games (`mods/default.txt`) or one save
 (its `mods.txt`); a game the player Hosts has its own list in its server settings, set in the game. Switching a mod on switches on what it
 `require=`s, switching one off also those that need it. The main game's mods come from Steam, so there only the switches work.
 
@@ -133,6 +140,21 @@ The MODS tab works on the game in use (the main game or a worktree). "MODS ON FO
   downloads (`-modfolders mods`), so for Steam servers with Workshop mods switch "Workshop" on in its detail (WORKTREES); with Direct copy them in.
 - Host: the game starts the server itself with the worktree's `-cachedir` but without `-modfolders`; with Steam that server takes Steam's version of
   a mod while the client takes the copy. With Direct both take the copy.
+
+### Shortcuts (2026-12-26)
+
+The "Shortcuts" row of a worktree's detail: OFF | ON "on the desktop" and OFF | ON "in Steam". Both start `<own folder>/play/<copy of the launcher> --play "<worktree>"`;
+the copy is there because the player may move the download, and a newer launcher replaces it at its start (`Shortcuts.refresh`; never by an older one).
+
+- `--play` (`Model.playAndWait`) is PLAY without a window: backup, sandbox, native image or Java as set for the worktree. It waits until the game ends (Steam then counts the
+  time; ~70 MB), shows a message box when it cannot start, changes no launcher setting, and a second press while the game runs is refused (`<worktree>/.playing`).
+- Linux: a `.desktop` file (the Exec line is escaped twice; GNOME also wants `metadata::trusted`). Windows: the .exe itself makes the `.lnk` (`--make-shortcut <name> <dir>`,
+  `app/start_windows.go`). macOS: a small .app around a script. The path is kept as `shortcut=` in `worktree.properties`; deleting the worktree removes both shortcuts.
+- Windows hands Java its arguments in the PC's code page, so letters outside it arrive as "?": the stub passes the paths as `PZOPT_LAUNCHER_EXE` / `PZOPT_LAUNCHER_PLAY`.
+- Steam: `userdata/<account used last>/config/shortcuts.vdf`, read by Steam only when it starts ("restart Steam" in the row until then). A file that would not come back byte for
+  byte is refused; the one before is kept as `shortcuts.vdf.pzopt-backup`. The game's own pictures are copied to `grid/`. Steam from Flatpak cannot start it: the row says so.
+- Tests: `ShortcutsTest`. Checked 2026-12-26 with a stand-in game: the packed Linux file, the Mac (M1, `open` on the .app), Wine 11 (the .lnk, also with a Cyrillic path).
+  **Not tested: a real Steam reading the list, a real Windows.** Under Wine, link its user folders out of the real home first: it writes to `~/Desktop` and `~/.local/share`.
 
 ### The store (2026-12-17)
 
@@ -199,6 +221,55 @@ Tests: `launcher/test.sh` (with a hostile stand-in game in the real sandbox; aft
 42.23-RC3, started to the menu with and without Steam (queue job 16870; 41.78: 16873, 42.21 beside it: 16871), wrote only inside the worktree except the agent's
 `~/Zomboid/pzopt/agent.log` (`src/agent/pzoptagent/Agent.java`: the default folder, unless the launch has `-cachedir=`). Windows starts are untested.
 The in-game updater finds no Workshop copy beside a worktree's game, so a worktree keeps its PZ Optimization version.
+
+### Native images (2026-12-26)
+
+An isolated worktree can be converted: its game, PZ Optimization and its Java mods become one program (`<worktree>/native/ProjectZomboid64[.exe]`), compiled
+ahead of time by Oracle GraalVM 25.0.3 on the player's PC. The Java game stays as it is; `image=on|off` in `worktree.properties` says which one PLAY starts.
+It is for slow PCs with few cores (the numbers in the dialog are measured: `docs` of the 2026-12-26 native image study); never offer it as a general speed-up.
+
+- **Steps** (`Native.build`, all in `<worktree>/.native-work`, output in `<worktree>/native-logs/build.log`): GraalVM (found, or Oracle's archive with the sha256
+  in `DOWNLOADS`, unpacked into the launcher's own data folder) → `Base`: the game's jar + our overrides + the agent's branch forms → `Bake`: ZombieBuddy
+  itself applies every patch in a throwaway Java, the changed classes are written down → `Finish`: one jar, with stand-ins for what makes classes at run time
+  (`image-zb/`) → `Meta`: everything the image must find by name, worked out from the classes and native libraries for the system → `native-image`.
+- **Nothing is traced on the player's PC.** `Meta` reads: what Lua gets, JNI (native methods, and class names that stand as text in the .so / .dll), XML-bound classes, the
+  foreign calls (`Ffm`), a mod's reflection by its strings. `recorded.json.gz` adds names one run on Linux asked for. A gap shows as
+  `Missing...RegistrationError` in `launch.log` (the image runs with `-XX:MissingRegistrationReportingMode=Warn`): fix the rule in `Meta`, not a list.
+- **A mod's library must not come along whole.** Registering all constructors of a mod's jar pulled 3,800 Vulkan classes and ByteBuddy in and filled the 7.5 GB heap
+  (the build then only collects until `GCTimeLimit` or `Slim` stops it). Only a mod that makes objects by reflection gets constructors.
+- **Memory** (`Native.size`): the builder's heap is what is free less 1.9 GB (1.4 for the builder beside its heap, 0.5 for the desktop), at least 3.8 GB (5.3 with Java mods), at most
+  7.5, or 10 on PCs with more than 24 GB of which 16 are free. Below 6 GB: serial collector, 400 MB for new objects, at most 4 threads. The image is the same (-O3, profile, G1). On Linux in
+  a systemd scope of heap + 1.4 GB without swap, first in line for the OOM killer, idle priority; elsewhere only the heap is bounded.
+  An 8 GB laptop (i5-6300HQ, 4 cores, 6.4 GB available) converted a game without Java mods in 17:40 with 4.2 GB of heap, 5.5 GB in all.
+- **What the builder's memory was** (full collections forced every few seconds, GraalVM 25.0.3): 1.6 GB in use for most of the build, but 4.8 to 6.0 at the end of the analysis and 4.4 while writing the image. Two causes,
+  both off for every PC now (3.4 GB at the worst moment, `LEAST` comes from that):
+  - it runs static initialisers itself to have their results in the image, and wrote loops out to 2,000 steps each, nested, before giving up on them: `SimulateClassInitializerMaxLoopIterations=100`
+    (it cannot be switched off: the build fails);
+  - with a profile it keeps a source line for every machine instruction until the end (1.3 GB), which only debug information reads, and refuses `-H:-TrackNodeSourcePosition`. `resources/native/slim/Slim.java`,
+    a `Feature` in the builder, empties a method's list once it is compiled. It uses the builder's inner classes by name: with another GraalVM it may print `pzni.slim: off`, and the build needs the 1.3 GB again.
+    `Slim` also ends a build that spends 85 % of two minutes cleaning up a full heap (the serial collector has no such limit itself).
+  About half of the analysis goes into fields registered for reflection (30,000, the builder walks all unsafe accesses again for each): time, not memory, and Lua may read any of them.
+- Viewpoint + ZombieBuddy: 4.8 GB in use at the worst moment, so 7.2 GB free; an 8 GB PC converts only without its Java mods (LEAVE OUT).
+- **The crash at the end on Wayland** (Dell, Intel + NVIDIA, 7 of 7 runs, one with an image from before the memory work): the game's `Display.destroy` frees its GLFW error callback and then closes the
+  window; where closing reports an EGL error, GLFW calls what was freed. `Base.callbacks` unhooks it first, in the image only. The Java game makes the same call after the free and survived
+  every time so far; the same line belongs into the mod's `Display`. To look at such an end: `SegfaultHandler` in `launch.log` (the harness and the queue call that run fine).
+- **Open**: on the same laptop, on Wayland, every image run stands still once for 1.2 to 2.8 s about 1.5 s after the bench route starts; a thread of the graphics driver works meanwhile. Not with Java, not
+  on X11, not on the desktop, and the same with images from before the memory work. X11 is no way out: 42 fps there against 72.
+- PZ Optimization's settings that are compiled in or cannot work are listed in `resources/native/settings.txt` (no setting is named in the Kotlin, `MenuTest`).
+- **Out of date** (`fingerprint` / `changes`): the game's jar, PZ Optimization's files, the settings that are compiled in, each Java mod's jar, the builder's sources.
+  An image out of date is never started; PLAY says why and starts Java.
+- **Collector**: G1 exists only in images for Linux, the others get Serial with `SERIAL`'s options and the policy `BySpaceAndTime` (measured on Linux with
+  `PZOPT_NATIVE_GC=serial`, bench route at full speed): as native-image sets it, a full collection of 1.2 s in 35 s and 262 ms in between (522 fps), with a smaller young size four of 0.8 s;
+  with 64 MB of new objects and 98 % of the time in small collections 20-70 ms once or twice a second (755 fps, G1 750-780), and 1.1 s when the heap is full
+  (after 100 s with 3 GB: so at least 4 GB, 6 on PCs with more than 24, 3 on PCs with 8 to 12). No setting shortens that long one: the serial collector walks every live object.
+- **macOS**: native-image has no AWT there, so `ImageIO` throws: `CutawayMask`, `Props`, `Mirrors`' masks, `GifTextures`, `GroundTileArt`, `ResumeShot` do without.
+  Built and played on one M1 Pro with 16 GB (8 minutes, 6.4 GB, 170 MB). Oracle has no GraalVM 25.0.3 for Intel Macs.
+- **`profile.iprof.gz`** (`launcher/profile.py` makes it from GraalVM's own recordings): without it the image was a third slower. Class and method names, call and
+  branch counts; no code. After big changes to the overrides record again.
+- The mods' code runs while converting (`Bake`): on Linux in the worktree's sandbox without network. On Windows and macOS as freely as in the game.
+- Off in an image: the updater inside the game, the Lua compiler (`luaJit`, `luaJavaFast`), `aotCache`, everything that needs an agent.
+- To try things: `PZOPT_KEEP_NATIVE_WORK=1`, `PZOPT_NATIVE_GC=serial`, `PZOPT_NATIVE_HEAP=<MB>`, `PZOPT_NATIVE_OPTIONS` (for native-image), `PZOPT_NATIVE_ARGUMENTS` (for the image);
+  `test/Rig.kt` `native | convert | image | play`; `--screenshot <file> --live <s> --click x,y …` works the real pages without a window (without `--live` it is a dry run). The Windows paths are tested with made-up folders only (`test/NativeTest.kt`); nobody has made an image on Windows yet. An 8 GB Windows PC gets the same small build, with nothing but the heap to bound it (page file instead of compressed swap): not tried.
 
 ## Mod configuration (2026-12-23)
 

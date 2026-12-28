@@ -96,6 +96,29 @@ fun main() {
     val w2 = engine()
     check("another launcher finds them", w2.all(game).size == 3)
 
+    // made while a benchmark run borrows the main game: nothing of the run comes along
+    run {
+        val was = File(z, "mods/default.txt").readText(); val wasSave = File(one, "mods.txt").readText()
+        put("home/Zomboid/mods/default.txt", "mods\r\n{\r\n    mod = pzopt-harness,\r\n    mod = cars,\r\n}\r\n"); put("home/Zomboid/Saves/Sandbox/one/mods.txt", "mods\n{\n    mod = \\pzopt-harness,\n    mod = local,\n}\n")
+        mod("home/Zomboid/mods/pzopt-harness/42", "pzopt-harness"); mod("home/Zomboid/mods/Borrowed/42", "borrowed"); put("home/Zomboid/mods/Borrowed/.pzopt-run-copy")
+        put("home/Zomboid/Lua/pzopt-harness.txt", "route=S:150\n"); put("$g/media/lua/client/pzopt_harness_continue.lua"); put("$g/pzopt.properties", "uncappedFps=true\n")
+        put("$g/ProjectZomboid64.json", "run"); put("$g/ProjectZomboid64.json.pzopt-orig", "player"); put("home/Zomboid/options.ini.pzopt-orig", "player")
+        val b = w.make(NewWorktree("bench", src, ModChoice.ALL, listOf(one), true, false), Job("CREATING", "b"))
+        val all = b.walkTopDown().filter { it.isFile }.map { it.relativeTo(b).path }.toList()
+        check("no benchmark comes along: " + all.filter { "harness" in it || "Borrowed" in it || "pzopt-orig" in it }, all.none { "harness" in it || "Borrowed" in it || "pzopt-orig" in it })
+        check("not in its lists", File(b, "Zomboid/mods/default.txt").readText() == "mods\r\n{\r\n    mod = cars,\r\n}\r\n" && File(b, "Zomboid/Saves/Sandbox/one/mods.txt").readText() == "mods\n{\n    mod = local,\n}\n")
+        check("the player's settings, not the run's", File(b, "game/ProjectZomboid64.json").readText() == "player" && File(b, "Zomboid/options.ini").readText() == "player" && !File(b, "game/pzopt.properties").exists())
+        put("$g/pzopt.properties.pzopt-orig", "mine")
+        val c = w.make(NewWorktree("bench2", src, ModChoice.ACTIVE, emptyList(), true, false), Job("CREATING", "c"))
+        check("a kept pzopt.properties of the player's comes back", File(c, "game/pzopt.properties").readText() == "mine")
+        check("the main game keeps all of it", File(z, "Lua/pzopt-harness.txt").isFile && "pzopt-harness" in File(one, "mods.txt").readText() && File(game, "pzopt.properties").readText().startsWith("uncapped"))
+        for (f in listOf("home/Zomboid/mods/pzopt-harness", "home/Zomboid/mods/Borrowed", "home/Zomboid/Lua/pzopt-harness.txt", "home/Zomboid/options.ini.pzopt-orig", "$g/media/lua/client/pzopt_harness_continue.lua",
+            "$g/pzopt.properties", "$g/pzopt.properties.pzopt-orig", "$g/ProjectZomboid64.json", "$g/ProjectZomboid64.json.pzopt-orig")) File(tmp, f).deleteRecursively()
+        File(z, "mods/default.txt").writeText(was); File(one, "mods.txt").writeText(wasSave)
+        for (x in listOf(b, c)) w.removeTree(x.toPath(), null)
+        w.refresh()
+    }
+
     // the store: one file per content, across versions and worktrees
     val trees = File(tmp, "trees")
     fun blobs() = File(trees, ".store/files").walkTopDown().filter { it.isFile }.toList()

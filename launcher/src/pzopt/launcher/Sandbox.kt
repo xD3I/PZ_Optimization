@@ -88,6 +88,7 @@ object Sandbox {
         val list = File(mods, "default.txt")
         if (!list.exists()) list.createNewFile()
         ro(game)
+        exe.parentFile.takeIf { it != game }?.let(::ro)          // a native image, beside the game
         rw(w.zomboid)
         ro(mods)
         rw(list)   // the mods switched on: the game writes it in place
@@ -95,8 +96,18 @@ object Sandbox {
         env.keys.retainAll { k -> k in KEEP || KEEP_PREFIX.any { k.startsWith(it) } }
         env["HOME"] = home
         env["PATH"] = "$game/jre64/bin:/usr/local/bin:/usr/bin:/bin" + (if (File("/run/current-system/sw/bin").isDirectory) ":/run/current-system/sw/bin" else "")
+        // a native image reads no JAVA_TOOL_OPTIONS
+        val own = if (exe.parentFile == game) emptyList() else env.remove("JAVA_TOOL_OPTIONS").orEmpty().split(' ').filter { it.startsWith("-D") }
         a += listOf("--chdir", game.path, "--", "/bin/sh", "-c", INIT, "game", libraries, preload, exe.path)
-        return a + args
+        return a + own + args
+    }
+
+    /** [cmd], run in [dir] without network or home folder: it sees [read] and the system, and writes only [write] (see Native: the builder runs mods' code). */
+    fun tool(cmd: List<String>, dir: File, read: List<File>, write: File): List<String> {
+        val a = ArrayList(listOf(bwrap!!.path) + isolation() + "--die-with-parent" + "--unshare-net" + system(false) + listOf("--tmpfs", System.getProperty("user.home")))
+        for (f in read.filter { it.exists() }.distinct()) a += listOf("--ro-bind", f.path, f.path)
+        a += listOf("--bind", write.path, write.path, "--chdir", dir.path, "--")
+        return a + cmd
     }
 
     /** Own users, processes, shared memory and host name; no way to make another user namespace inside; no terminal. */

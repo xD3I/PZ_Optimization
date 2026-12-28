@@ -68,6 +68,16 @@ internal object MenuText {
         tips.lookup(p, key) ?: labels.lookup(p, key) ?: p.lines().joinToString("\n") { line(it, key) }
     }
 
+    // The menu shortens built-in preset descriptions to their first sentence. When several
+    // builds share it, take the first matching catalogue variant for the installed setting keys.
+    private val presetNotes by lazy { labels.filterKeys { it.startsWith("preset.") && '|' in it } }
+    private fun presetNote(s: String, settings: Set<String>): String {
+        for ((key, translation) in presetNotes) {
+            if (key.substringAfter('|') == s && key.substringBefore('|').removePrefix("preset.") in settings) return translation
+        }
+        return caption(s)
+    }
+
     private val count = Regex("(\\d+) settings?")
     private val changedCount = Regex("(\\d+)(?: settings?)?\\s+\\((\\d+) changed\\)")
     private val found = Regex("(.+), (\\d+) match(?:es)?")
@@ -133,7 +143,7 @@ internal object MenuText {
 
     /** The wire fields not named here are passed through byte for byte, including user-entered text. */
     @Suppress("UNCHECKED_CAST")
-    fun translate(command: String, out: Fields) {
+    fun translate(command: String, out: Fields, settings: Set<String> = emptySet()) {
         out.edit("ask", ::message)
         out.edit("message", ::message)
         (out["entry"] as? Fields)?.edit("title") { label(it) }
@@ -147,7 +157,7 @@ internal object MenuText {
                 rows(data["entries"]) { entry ->
                     if (entry["head"] == "Saved on this PC") personal = true
                     entry.edit("head") { label(it) }
-                    entry.edit("note") { caption(it) }
+                    entry.edit("note") { if (personal) caption(it) else presetNote(it, settings) }
                     if (!personal || entry["pick"] != true) entry.edit("label") { label(it) }
                     else if (entry["danger"] == true) entry.edit("label") { tr("Delete \"{0}\"", it.removePrefix("Delete \"").removeSuffix("\"")) }
                 }
