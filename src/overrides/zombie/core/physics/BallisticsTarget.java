@@ -238,6 +238,7 @@ public class BallisticsTarget extends PooledObject {
 
    public void setCombatDamageDataProcessed(boolean processed) {
       if (!processed) { // pzopt: ragdollForce, CombatManager has just filled in one bullet or pellet
+         pzopt.RagdollRun.hit(this.isoGameCharacter); // pzopt: ragdollMomentum, the speed it is hit at
          pzopt.RagdollForce.hit(this, this.pzoptHits, this.combatDamageDataProcessed); // pzopt:
       } // pzopt:
       this.combatDamageDataProcessed = processed;

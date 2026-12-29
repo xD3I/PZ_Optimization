@@ -25,7 +25,7 @@ import zombie.vehicles.BaseVehicle;
 
 /**
  * {@code ragdollLimbs}: a blow that is too much for one part tears it off a dead zombie. The library lets go of the part's joint (Bullet.detachConstraint, which the
- * game never calls) and it flies on as the body it already was. The game's own bones stay as if nothing had happened: the corpse, its saved pose, its shadow and
+ * game never calls) and it flies on as the body it already was. {@code ragdollHalves}: the waist is one of those joints. The game's own bones stay as if nothing had happened: the corpse, its saved pose, its shadow and
  * everything else that reads them need no change. Where the limb really is, is kept beside them ({@link LimbCut.State#at}) and only the drawing knows ({@link
  * LimbDraw}). When the body becomes a corpse the limb stays on the ground as a thing of its own ({@link LimbGround}). Single player only, as the game's ragdolls.
  * Game thread only, {@link #ask} and {@link #wantsFall} excepted.
@@ -134,7 +134,7 @@ public final class RagdollLimbs {
       LimbCut.State s = (LimbCut.State)player.pzoptCut;
       float scale = Config.RAGDOLL_FORCE_PCT / 100F, ax = d.target.getX() - d.attacker.getX(), ay = d.target.getY() - d.attacker.getY(), az = d.target.getZ() - d.attacker.getZ();
       float far = (float)Math.sqrt(ax * ax + ay * ay + az * az), l = Math.max(1.0E-3F, far);
-      int off = LimbCut.torn(h.push, s == null ? 0 : s.mask, pct(z) * scale, LimbCut.lump(far));
+      int off = LimbCut.torn(h.push, s == null ? 0 : s.mask, pct(z) * scale, LimbCut.lump(far), Config.RAGDOLL_HALVES);
       if (Config.DEV_RAGDOLL_SOLID) {
          StringBuilder line = new StringBuilder(String.format(java.util.Locale.ROOT, "ragdollLimbs: shell far=%.2f hits=%d aimed=%d torn=%d parts=%d id=%d forces", far, h.count, d.bodyPart.ordinal(), off, Integer.bitCount(off), rc.getID()));
          for (int i = 0; i < LimbCut.PARTS; i++) {
@@ -159,7 +159,11 @@ public final class RagdollLimbs {
          PUSHED[q + 2] = ay / l * f;
       }
       float flat = Math.max(1.0E-3F, (float)Math.hypot(ax, ay));
-      for (int p = LimbCut.FIRST; p < LimbCut.PARTS; p++) {
+      if ((off >> LimbCut.WAIST & 1) != 0) {
+         float v = 1.4F + RANDOM.nextFloat() * 0.9F;
+         halves(rc, ax / flat * v, 1.1F + RANDOM.nextFloat() * 0.6F, ay / flat * v, PUSHED);
+      }
+      for (int p = LimbCut.HEAD; p < LimbCut.PARTS; p++) {
          if ((off >> p & 1) != 0) {
             boolean own = h.push[p * 3] != 0F || h.push[p * 3 + 2] != 0F; // the one that was hit flies on, the one beside it goes its own way
             float v = own ? 4F + RANDOM.nextFloat() * 2F : 2.5F + RANDOM.nextFloat() * 1.5F, a = (RANDOM.nextFloat() - 0.5F) * (own ? 0.4F : 1.6F);
@@ -198,7 +202,7 @@ public final class RagdollLimbs {
          LUCK[p] = 0.35F + RANDOM.nextFloat() * 1.45F;
       }
       LimbCut.State s = (LimbCut.State)player.pzoptCut;
-      int off = LimbCut.blown(FORCE, LUCK, s == null ? 0 : s.mask, pct(z));
+      int off = LimbCut.blown(FORCE, LUCK, s == null ? 0 : s.mask, pct(z), Config.RAGDOLL_HALVES);
       if (Config.DEV_RAGDOLL_SOLID) {
          Log.info(String.format(java.util.Locale.ROOT, "ragdollLimbs: blast power=%.0f far=%.2f torn=%d parts=%d id=%d", power, far, off, Integer.bitCount(off), rc.getID()));
       }
@@ -267,7 +271,7 @@ public final class RagdollLimbs {
       LimbCut.State s = (LimbCut.State)player.pzoptCut;
       int best = 0;
       float least = Float.MAX_VALUE;
-      for (int p = LimbCut.FIRST; p < LimbCut.PARTS; p++) {
+      for (int p = LimbCut.HEAD; p < LimbCut.PARTS; p++) {
          if (!LimbCut.may(s == null ? 0 : s.mask, p)) {
             continue;
          }
@@ -283,6 +287,10 @@ public final class RagdollLimbs {
 
    /** Speed {@code vx, vy, vz} m/s for a part that has come off (y up) and what hangs on it, less the push it is getting anyway. */
    private static void shove(RagdollController rc, int part, float vx, float vy, float vz, float jx, float jy, float jz) {
+      if (part == LimbCut.WAIST) {
+         halves(rc, vx, vy, vz, null);
+         return;
+      }
       int id = rc.getID(), child = LimbCut.sibling(part) > part ? LimbCut.sibling(part) : 0;
       float m = RagdollSolid.MASS[part] / 0.0143F;
       float[] r = new float[3];
@@ -299,6 +307,35 @@ public final class RagdollLimbs {
       if (child != 0) {
          m = RagdollSolid.MASS[child] / 0.0143F;
          RagdollTension.push(id, child, vx * m, vy * m, vz * m, 0F, 0F, 0F);
+      }
+   }
+
+   /**
+    * The body in two ({@code ragdollHalves}): the upper half goes over backwards at {@code vx, vy, vz} m/s, head first, and the knees of the legs give (without the
+    * weight on them they would stand for a second). {@code pushed}: what the parts are getting anyway in this update, 3 floats each, taken back; the legs keep a third.
+    */
+   private static void halves(RagdollController rc, float vx, float vy, float vz, float[] pushed) {
+      int id = rc.getID();
+      Bullet.simulateRagdollWithRigidBodyOutput(id, SKELETON, BODIES); // before the pushes: reading cuts speeds down
+      if (RagdollTension.finite(BODIES)) {
+         java.util.Arrays.fill(SCRATCH, 0F);
+         RagdollBlow.knees(BODIES, 0F, SCRATCH);
+         for (int p : new int[] {0, 3, 4, 5, 6}) {
+            RagdollTension.push(id, p, SCRATCH[p * 3], SCRATCH[p * 3 + 1], SCRATCH[p * 3 + 2], 0F, 0F, 0F);
+         }
+      }
+      for (int p = 0; p < LimbCut.PARTS; p++) {
+         boolean upper = p == LimbCut.WAIST || (LimbCut.UPPER >> p & 1) != 0;
+         float m = RagdollSolid.MASS[p] / 0.0143F, lean = p == LimbCut.HEAD ? 1.7F : p == LimbCut.WAIST ? 0.9F : 1.2F, back = pushed == null ? 0F : upper ? 1F : 0.67F;
+         float x = upper ? vx * m * lean : 0F, y = upper ? vy * m : 0F, z = upper ? vz * m * lean : 0F;
+         if (back > 0F) {
+            x -= pushed[p * 3] * back;
+            y -= pushed[p * 3 + 1] * back;
+            z -= pushed[p * 3 + 2] * back;
+         }
+         if (x != 0F || y != 0F || z != 0F) {
+            RagdollTension.push(id, p, x, y, z, 0F, 0F, 0F);
+         }
       }
    }
 
@@ -357,7 +394,7 @@ public final class RagdollLimbs {
       return off;
    }
 
-   private static final BloodBodyPartType[][] BLOODY = {null, null, {BloodBodyPartType.Head, BloodBodyPartType.Neck, BloodBodyPartType.Torso_Upper, BloodBodyPartType.Back},
+   private static final BloodBodyPartType[][] BLOODY = {null, {BloodBodyPartType.Torso_Lower, BloodBodyPartType.Torso_Upper, BloodBodyPartType.Back, BloodBodyPartType.Groin}, {BloodBodyPartType.Head, BloodBodyPartType.Neck, BloodBodyPartType.Torso_Upper, BloodBodyPartType.Back},
          {BloodBodyPartType.UpperLeg_L, BloodBodyPartType.Groin}, {BloodBodyPartType.UpperLeg_L, BloodBodyPartType.LowerLeg_L}, {BloodBodyPartType.UpperLeg_R, BloodBodyPartType.Groin},
          {BloodBodyPartType.UpperLeg_R, BloodBodyPartType.LowerLeg_R}, {BloodBodyPartType.UpperArm_L, BloodBodyPartType.Torso_Upper}, {BloodBodyPartType.UpperArm_L, BloodBodyPartType.ForeArm_L},
          {BloodBodyPartType.UpperArm_R, BloodBodyPartType.Torso_Upper}, {BloodBodyPartType.UpperArm_R, BloodBodyPartType.ForeArm_R}};
@@ -378,8 +415,8 @@ public final class RagdollLimbs {
                v.setBlood(b, Math.max(v.getBlood(b), 0.85F));
             }
          }
-         float h = p == LimbCut.HEAD ? 0.55F : p > 6 ? 0.45F : p == 3 || p == 5 ? 0.3F : 0.15F;
-         for (int i = 0, n = clean ? 3 : Integer.bitCount(parts) > 1 ? 4 : 6; i < n && bits < 48; i++, bits++) {
+         float h = p == LimbCut.HEAD ? 0.55F : p > 6 ? 0.45F : p == LimbCut.WAIST ? 0.38F : p == 3 || p == 5 ? 0.3F : 0.15F;
+         for (int i = 0, n = clean ? 3 : p == LimbCut.WAIST ? 12 : Integer.bitCount(parts) > 1 ? 4 : 6; i < n && bits < 48; i++, bits++) {
             new IsoZombieGiblets(i % 3 == 0 ? IsoZombieGiblets.GibletType.B : IsoZombieGiblets.GibletType.A, z.getCell(), z.getX(), z.getY(), z.getZ() + h, (RANDOM.nextFloat() - 0.5F) * 0.7F, (RANDOM.nextFloat() - 0.5F) * 0.7F);
          }
       }

@@ -225,6 +225,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       this.pzoptSeparateApply();
    }
 
+   public pzopt.RagdollRun.Speed pzoptSpeed; // pzopt: ragdollMomentum, how fast it moves over the map
    public pzopt.RagdollMelee.Blow pzoptBlow; // pzopt: ragdollMelee, the blow its ragdoll starts from
    private int pzoptSepFrame; // no initialiser: FrameTick starts at 1, so 0 always means "not computed"
    private float pzoptSepDx;
@@ -4134,6 +4135,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
 
       try {
          this.updateInternal();
+         pzopt.RagdollRun.updated(this); // pzopt: ragdollMomentum, its speed for the ragdoll it may become
          pzopt.Ripples.zombieUpdated(this); // pzopt: puddle ripples, the stride check while the zombie is hot in cache
       } catch (Throwable var5) {
          if (var1 != null) {
@@ -5854,6 +5856,7 @@ public final class IsoZombie extends IsoGameCharacter implements IHumanVisual {
       pzopt.ZombieLate.touch(this, pzopt.ZombieLate.R_REUSE); // pzopt: f8-streamfix, a held zombie (left the world in the bucket loop) is applied before it is reset
       pzopt.ActionEval.settle(this, pzopt.ActionEval.S_REUSE); // pzopt: f8-streamfix, its evaluation task (if one is out) finishes before the reset (setGroup cleared the container it evaluates)
       this.pzoptBleed = null; // pzopt: liquidBleeding, a zombie made anew is unhurt
+      this.pzoptSpeed = null; // pzopt: ragdollMomentum, a reused zombie starts somewhere else
       this.pzoptLuaZ = null; // pzopt: luaZombieHz, a reused zombie is a new zombie to the mod Lua schedule (its first update runs every handler)
       this.setCrawler(false);
       this.initializeStates();

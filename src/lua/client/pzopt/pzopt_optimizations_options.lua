@@ -3176,6 +3176,14 @@ local ENHANCEMENT_SECTIONS = {
             { key = "ragdollForcePct", label = "Ragdolls: force of the shot (%)",
               choices = { "50", "100", "150", "200", "300" }, note = { ["100"] = "default" },
               tip = "How hard shots push falling bodies, for every weapon alike, so the difference between a pistol and a shotgun stays. Only with the setting above (pushed by the force of the shot)." },
+            { key = "ragdollMomentum", label = "Ragdolls: running zombies fall forward",
+              tip = "In the game every ragdoll starts at rest: a sprinter you shoot stops in mid-stride and drops where it stands, or backwards. On: the body goes on with the speed the zombie ran at, its feet held back by the ground, so a sprinter pitches forward onto its face and slides on for a tile or two, towards you if it was coming at you. A pistol shot does not stop it, a shotgun up close does. Walking zombies go on by a little. With Ragdolls from melee blows and shoves, a blow that fells a running zombie does the same. Only how the fall looks: damage and who goes down are the game's. Off (default). Single player only, like every ragdoll. Applies at once.",
+              why = {
+                  cpu = "Remembers each zombie's speed: a few additions a zombie and frame.",
+              } },
+            { key = "ragdollMomentumPct", label = "Ragdolls: how much of the run goes on (%)",
+              choices = { "50", "75", "100", "125", "150" }, note = { ["100"] = "default" },
+              tip = "100: exactly the speed the zombie ran at. Lower: it drops closer to where it was hit. Higher: it is thrown farther than it ran. Only with the setting above (running zombies fall forward)." },
         },
     },
     {
@@ -3211,6 +3219,11 @@ local ENHANCEMENT_SECTIONS = {
             { key = "ragdollLimbsPct", label = "Ragdolls: how much a limb takes (%)",
               choices = { "60", "80", "100", "130", "170" }, note = { ["100"] = "default" },
               tip = "Lower: limbs come off more easily and from farther away. Higher: only the strongest blows do it. Only with the setting above (limbs come off)." },
+            { key = "ragdollHalves", label = "Ragdolls: shotguns cut bodies in half",
+              tip = "A shotgun fired into the chest or belly of a zombie from one or two tiles away, or an explosion right at its feet, cuts it in two at the waist when it dies: the upper half, with head and arms, goes over backwards and lies where it lands, the legs give way and stay as the corpse. The corpse is still the one you loot, drag and burn, and it holds everything the zombie wore. How much it takes follows the setting above (how much a limb takes). Pistols and rifles never do it. Damage and kills are the game's. Off (default): only limbs and heads come off. Only with Ragdolls: limbs come off. Single player only, like every ragdoll. Applies at once.",
+              why = {
+                  render = "As for a limb: the body's models are drawn once more while the upper half flies; afterwards it is one picture, like a corpse.",
+              } },
         },
     },
     {
@@ -4826,6 +4839,9 @@ local EFFECTS = {
     glassShatterMax = { gpu = 1 },
     ragdollLimbs = { cpu = 1, render = 1 },
     ragdollLimbsPct = {},
+    ragdollHalves = { render = 1 },
+    ragdollMomentum = {},
+    ragdollMomentumPct = {},
     ragdollPile = { cpu = 1 },
     liquidBlood = { cpu = 1, gpu = 1, vram = 1 },
     liquidBloodPct = { gpu = 1 },

@@ -22,7 +22,8 @@ import zombie.iso.IsoWorld;
  * forearm, with as many pellets on them as the game gives at that distance ({@link #pellets}). {@code axe} / {@code pistol} = a row of six, a critical hit with
  * {@code limb_rig_axe} (Base.Axe) / one 9 mm each. {@code bomb} = a pipe bomb in a group of twenty, 0.7 to 4.5 squares away from it. {@code away} = the player 300
  * squares off and back, so the place is saved and loaded, with the bodies and limbs of the round before. The bodies stay {@code limb_rig_rest_s} (6) after the last
- * one. {@code aim} = real shots: the player holds the sights on a calf, a thigh, the place between the legs, an arm, the belly and the head of one zombie at a time,
+ * one. {@code <metres>:waist} = the chest and the belly (ragdollHalves). {@code run:pistol} / {@code run:gun} / {@code run:axe} = six sprinters come at the player, each is
+ * shot in the chest or struck {@code limb_rig_near} (4) squares away (ragdollMomentum). {@code aim} = real shots: the player holds the sights on a calf, a thigh, the place between the legs, an arm, the belly and the head of one zombie at a time,
  * {@code limb_rig_far} (1,2,3,4,6) squares away, and pulls the trigger once; the log's {@code ragdollLimbs: shell} lines say how many pellets met which part. Every shot is an event of its own in the log ({@code round=}), the bomb too.
  */
 final class LimbRig {
@@ -31,7 +32,9 @@ final class LimbRig {
    private static final RagdollBodyPart[] LEG = {RagdollBodyPart.BODYPART_LEFT_UPPER_LEG, RagdollBodyPart.BODYPART_RIGHT_LOWER_LEG};
    private static final RagdollBodyPart[] ARM = {RagdollBodyPart.BODYPART_LEFT_UPPER_ARM, RagdollBodyPart.BODYPART_HEAD, RagdollBodyPart.BODYPART_RIGHT_LOWER_ARM};
    private static final float[] RINGS = {0.7F, 0.8F, 1F, 1.2F, 1.2F, 1.4F, 1.5F, 1.7F, 1.8F, 2F, 2F, 2.2F, 2.4F, 2.6F, 2.8F, 3F, 3.3F, 3.6F, 4F, 4.5F};
+   private static final RagdollBodyPart[] WAIST = {RagdollBodyPart.BODYPART_SPINE, RagdollBodyPart.BODYPART_PELVIS}, CHEST = {RagdollBodyPart.BODYPART_SPINE};
    private static RagdollBodyPart[] parts = ROW;
+   private static boolean running;
    private static int event;
    private static String[] rounds; // null = flags not read yet
    private static int round, shot, kills, stage;
@@ -67,7 +70,7 @@ final class LimbRig {
             p.setForwardDirection(-0.7071F, -0.7071F);
          }
          for (int i = shot; i < line.size(); i++) {
-            if (!line.get(i).isDead()) {
+            if (!running && !line.get(i).isDead()) {
                line.get(i).setForwardDirection(0.7071F, 0.7071F);
             }
          }
@@ -119,6 +122,8 @@ final class LimbRig {
             bomb(p);
             shot = line.size();
             nextNs = nowNs + restNs;
+         } else if (running && shot < line.size()) {
+            meet(p, nowNs, what.substring(4));
          } else if (shot < line.size()) {
             kill(p, line.get(shot), parts[shot % parts.length], what);
             shot++;
@@ -267,10 +272,54 @@ final class LimbRig {
       }
    }
 
+   private static long giveUpNs;
+
+   /** The next sprinter that has come near enough is shot or struck. */
+   private static void meet(IsoPlayer p, long nowNs, String with) throws ReflectiveOperationException {
+      float near = Float.parseFloat(HarnessFlags.get("limb_rig_near", "4"));
+      if (giveUpNs == 0L) {
+         giveUpNs = nowNs + 15_000_000_000L;
+      }
+      IsoZombie next = null;
+      for (int i = shot; i < line.size(); i++) {
+         IsoZombie z = line.get(i);
+         if (Math.hypot(z.getX() - p.getX(), z.getY() - p.getY()) < near || nowNs > giveUpNs) {
+            next = z;
+            line.set(i, line.get(shot));
+            line.set(shot, z);
+            break;
+         }
+      }
+      if (next != null) {
+         kill(p, next, CHEST[0], with);
+         shot++;
+         nextNs = nowNs + (shot < line.size() ? 200_000_000L : restNs);
+         giveUpNs = shot < line.size() ? giveUpNs : 0L;
+      }
+   }
+
+   private static void sprinters(IsoPlayer p) {
+      for (int i = 0; i < 6; i++) { // one after the other, side by side
+         float d = 13F + 2.5F * i, side = (i % 3 - 1) * 1.6F;
+         spawn(x0 - 0.7071F * d - 0.7071F * side, y0 - 0.7071F * d + 0.7071F * side);
+      }
+      for (IsoZombie z : line) {
+         z.setUseless(false);
+         z.doZombieSpeed(1);
+         z.setTarget(p);
+         z.pathToCharacter(p);
+      }
+   }
+
    private static void spawn(String what) {
+      running = what.startsWith("run:");
+      if (running) {
+         sprinters(IsoPlayer.getInstance());
+         return;
+      }
       int colon = what.indexOf(':');
       boolean bomb = what.equals("bomb");
-      parts = colon < 0 ? ROW : what.endsWith("arm") ? ARM : LEG;
+      parts = colon < 0 ? ROW : what.endsWith("arm") ? ARM : what.endsWith("waist") ? WAIST : LEG;
       for (int i = 0, n = bomb ? RINGS.length : parts.length; i < n; i++) {
          float x = px - 3.5F + i, y = py + 1.5F - i;
          if (bomb) {

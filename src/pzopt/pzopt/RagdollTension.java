@@ -396,6 +396,7 @@ public final class RagdollTension {
       if (solid()) {
          clear(rc);
       }
+      l.hit |= RagdollRun.start(rc); // as a hit: no read before the next step
    }
 
    /** Moves a ragdoll that starts with a part past a wall beside it back to the side its character stands on. */

@@ -6,6 +6,7 @@ public final class LimbCutTest {
 
    public static void main(String[] args) {
       strength();
+      waist();
       matrices();
       shapes();
       if (failures > 0) {
@@ -34,7 +35,7 @@ public final class LimbCutTest {
             force[p] = LimbCut.blast(70F, far, height[p] - 0.2F);
             luck[p] = 0.35F + r.nextFloat() * 1.45F;
          }
-         int off = LimbCut.blown(force, luck, 0, 80F + r.nextFloat() * 45F);
+         int off = LimbCut.blown(force, luck, 0, 80F + r.nextFloat() * 45F, false);
          check("never both parts of a limb", (off >> 1 & off & 0b01010101000) == 0);
          n += Integer.bitCount(off);
       }
@@ -43,25 +44,25 @@ public final class LimbCutTest {
 
    private static void strength() {
       float at1 = LimbCut.lump(1F), at4 = LimbCut.lump(4F), at8 = LimbCut.lump(8F);
-      for (int p = LimbCut.FIRST; p < LimbCut.PARTS; p++) {
+      for (int p = LimbCut.HEAD; p < LimbCut.PARTS; p++) {
          boolean leg = p > 2 && p < 7;
          int both = 1 << p | (leg ? 1 << LimbCut.beside(p) : 0);
          for (float pct : new float[] {80F, 100F, 125F}) {
-            check("a shell at 1 m, part " + p + " at " + pct, LimbCut.torn(shell(p, 9), 0, pct, at1) == both);
+            check("a shell at 1 m, part " + p + " at " + pct, LimbCut.torn(shell(p, 9), 0, pct, at1, false) == both);
             for (String a : new String[] {"base:bullets_9mm", "base:bullets_45"}) { // the game's side asks for shells only
                RagdollForce.Hits h = new RagdollForce.Hits();
                h.add(p, 1F, 0F, 0F, RagdollForce.momentum(a, 0F, false) * RagdollForce.SCALE);
-               check("a pistol never takes part " + p + " " + a, LimbCut.torn(h.push, 0, pct, 1F) == 0);
+               check("a pistol never takes part " + p + " " + a, LimbCut.torn(h.push, 0, pct, 1F, false) == 0);
             }
          }
-         check("a few pellets far away do not take part " + p, LimbCut.torn(shell(p, 4), 0, 100F, at8) == 0);
-         check("at 4 m one at most, part " + p, Integer.bitCount(LimbCut.torn(shell(p, 9), 0, 80F, at4)) <= 1);
-         check("at 8 m none for most, part " + p, LimbCut.torn(shell(p, 9), 0, 100F, at8) == 0 || p == 4 || p == 6 || p == 8 || p == 10);
+         check("a few pellets far away do not take part " + p, LimbCut.torn(shell(p, 4), 0, 100F, at8, false) == 0);
+         check("at 4 m one at most, part " + p, Integer.bitCount(LimbCut.torn(shell(p, 9), 0, 80F, at4, false)) <= 1);
+         check("at 8 m none for most, part " + p, LimbCut.torn(shell(p, 9), 0, 100F, at8, false) == 0 || p == 4 || p == 6 || p == 8 || p == 10);
       }
-      check("nothing off the trunk", LimbCut.torn(shell(0, 9), 0, 100F, at1) == 0 && LimbCut.torn(shell(1, 9), 0, 100F, at1) == 0);
-      check("not twice, but the other leg", LimbCut.torn(shell(7, 9), 1 << 7, 100F, at1) == 0 && LimbCut.torn(shell(3, 9), 1 << 5, 100F, at1) == 1 << 3);
-      check("one cut a limb", LimbCut.torn(shell(8, 9), 1 << 7, 100F, at1) == 0 && !LimbCut.may(1 << 4, 3) && LimbCut.may(1 << 4, 5));
-      check("the other calf is gone: nothing left for the thigh over it", LimbCut.torn(shell(3, 9), 1 << 6, 100F, at1) == 1 << 3);
+      check("nothing off the trunk", LimbCut.torn(shell(0, 9), 0, 100F, at1, false) == 0 && LimbCut.torn(shell(1, 9), 0, 100F, at1, false) == 0);
+      check("not twice, but the other leg", LimbCut.torn(shell(7, 9), 1 << 7, 100F, at1, false) == 0 && LimbCut.torn(shell(3, 9), 1 << 5, 100F, at1, false) == 1 << 3);
+      check("one cut a limb", LimbCut.torn(shell(8, 9), 1 << 7, 100F, at1, false) == 0 && !LimbCut.may(1 << 4, 3) && LimbCut.may(1 << 4, 5));
+      check("the other calf is gone: nothing left for the thigh over it", LimbCut.torn(shell(3, 9), 1 << 6, 100F, at1, false) == 1 << 3);
       check("siblings", LimbCut.sibling(3) == 4 && LimbCut.sibling(4) == 3 && LimbCut.sibling(9) == 10 && LimbCut.sibling(2) == 0);
       check("beside", LimbCut.beside(3) == 5 && LimbCut.beside(5) == 3 && LimbCut.beside(4) == 6 && LimbCut.beside(6) == 4 && LimbCut.beside(2) == 0 && LimbCut.beside(7) == 0);
       float[] last = new float[3];
@@ -72,6 +73,42 @@ public final class LimbCutTest {
       System.out.println("pipe bomb, parts off at 0.8 / 2 / 4 squares: " + java.util.Arrays.toString(last));
       check("a pipe bomb leaves a torso, takes some, takes none", last[0] > 4.3F && last[1] > 0.4F && last[1] < 2.5F && last[2] == 0F);
       check("a car at 40, 80 and 110 km/h", LimbCut.car(40F, 100F) == 0 && LimbCut.car(80F, 100F) == 1 && LimbCut.car(110F, 100F) == 2 && LimbCut.car(130F, 100F) == 3);
+   }
+
+   /** ragdollHalves: a whole shell into the trunk from close up, and nothing less. */
+   private static void waist() {
+      for (int p = 0; p < 2; p++) {
+         for (float pct : new float[] {80F, 100F, 125F}) {
+            check("a shell at 1 m into part " + p + " cuts the body in half at " + pct, LimbCut.torn(shell(p, 9), 0, pct, LimbCut.lump(1F), true) == 1 << LimbCut.WAIST);
+            check("not from 3 m on, part " + p + " at " + pct, LimbCut.torn(shell(p, 9), 0, pct, LimbCut.lump(3F), true) == 0);
+         }
+         RagdollForce.Hits h = new RagdollForce.Hits();
+         h.add(p, 1F, 0F, 0F, RagdollForce.momentum("base:bullets_45", 0F, false) * RagdollForce.SCALE);
+         check("a pistol never does", LimbCut.torn(h.push, 0, 80F, 1F, true) == 0);
+      }
+      check("a shell into a leg takes the legs, not the waist", LimbCut.torn(shell(3, 9), 0, 100F, LimbCut.lump(1F), true) == (1 << 3 | 1 << 5));
+      check("the upper half comes off whole", !LimbCut.may(1 << 7, LimbCut.WAIST) && !LimbCut.may(1 << LimbCut.HEAD, LimbCut.WAIST) && LimbCut.may(1 << 4, LimbCut.WAIST));
+      check("and stays whole, the legs may still go", !LimbCut.may(2, LimbCut.HEAD) && !LimbCut.may(2, 10) && LimbCut.may(2, 3) && LimbCut.may(2, 6) && !LimbCut.may(2, LimbCut.WAIST));
+      float[] force = new float[LimbCut.PARTS], luck = new float[LimbCut.PARTS];
+      java.util.Random r = new java.util.Random(3);
+      int[] n = new int[2];
+      for (int i = 0; i < 4000; i++) {
+         for (int k = 0; k < 2; k++) {
+            for (int p = 0; p < LimbCut.PARTS; p++) {
+               force[p] = LimbCut.blast(70F, k == 0 ? 0.6F : 1.5F, 0.8F);
+               luck[p] = 0.35F + r.nextFloat() * 1.45F;
+            }
+            int off = LimbCut.blown(force, luck, 0, 100F, true);
+            n[k] += off >> LimbCut.WAIST & 1;
+            check("a half keeps its arms and head", (off >> LimbCut.WAIST & 1) == 0 || (off & LimbCut.UPPER) == 0);
+         }
+      }
+      System.out.println("pipe bomb, bodies cut in half of 4000 at 0.6 / 1.5 squares: " + n[0] + " / " + n[1]);
+      check("a bomb at its feet halves some", n[0] > 400 && n[0] < 2800 && n[1] == 0);
+      LimbCut.Shape s = new LimbCut.Shape(LimbCut.WAIST, new float[] {0F, 1F, 0F}, new float[] {0F, 1.3F, 0F}, 0.5F); // arms out to the sides, as modelled
+      float[] hand = at(s.capBody[1], 0.45F, 1.28F, 0F), belly = at(s.capBody[0], 0.09F, 1.02F, 0F), stump = at(s.below, 0.45F, 1.28F, 0F);
+      check("no hands round the waist", Math.abs(hand[0]) < 0.06F && Math.abs(stump[0]) < 0.02F && Math.abs(belly[0]) > 0.05F);
+      check("the wound lies flat on the cut", Math.abs(hand[1] - 1F) < 0.01F && Math.abs(belly[1] - 1F) < 0.01F);
    }
 
    private static float[] turn(float ax, float ay, float az, float a, float x, float y, float z) {

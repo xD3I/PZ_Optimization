@@ -2972,6 +2972,9 @@ public final class Config {
    public static volatile boolean RAGDOLL_DRAG; // pzopt.RagdollDrag: the corpse a player drags hangs from their hands as a ragdoll (fitted joints, muscle tone) instead of playing the drag clip; the grapple, its states and places stay the game's (live)
    public static volatile boolean RAGDOLL_LIMBS; // pzopt.RagdollLimbs: a blow too strong for one part tears it off a dead zombie's ragdoll (shotgun close up, explosions, fast cars, heavy blades); body, corpse and the limb on the ground are drawn apart out of the game's own models (live)
    public static volatile int RAGDOLL_LIMBS_PCT = 100; // how much a limb takes before it comes off, % of LimbCut.STRENGTH; lower = more often (live)
+   public static volatile boolean RAGDOLL_HALVES; // with ragdollLimbs: a whole shotgun shell into the chest or belly up close, or a blast at its feet, cuts a zombie in two at the waist (the library's pelvis-spine joint let go) (live)
+   public static volatile boolean RAGDOLL_MOMENTUM; // pzopt.RagdollRun: a zombie's ragdoll goes on with the speed the zombie ran at, so a sprinter falls forward; the game starts every ragdoll at rest (live)
+   public static volatile int RAGDOLL_MOMENTUM_PCT = 100; // ragdollMomentum: how much of that speed, % (live)
    public static volatile boolean RAGDOLL_PILE; // pzopt.RagdollPile: ragdolls land on other ragdolls and on corpses instead of falling through them, and lie there as corpses (the library keeps them apart from each other by its collision groups) (live)
    public static volatile boolean CAR_OCCUPANT_REALTIME; // car glass, carOccupant=impostor: the people inside are drawn again every frame (their pose, light and the car's turn as they are now; under simRateHz every simulation step) instead of when the pose moves, carOccupantMinHz..carOccupantHz times a second (live)
    public static volatile boolean OCCLUDED_OUTLINE_IGNORE_PLANTS; // occluded outlines: grass and bushes in front of a zombie (nothing solid) do not outline its legs (live)
@@ -3411,6 +3414,9 @@ public final class Config {
       RAGDOLL_DRAG = bool("ragdollDrag", false);
       RAGDOLL_LIMBS = bool("ragdollLimbs", false);
       RAGDOLL_LIMBS_PCT = Math.max(40, Math.min(250, integer("ragdollLimbsPct", 100)));
+      RAGDOLL_HALVES = bool("ragdollHalves", false);
+      RAGDOLL_MOMENTUM = bool("ragdollMomentum", false);
+      RAGDOLL_MOMENTUM_PCT = Math.max(25, Math.min(200, integer("ragdollMomentumPct", 100)));
       RAGDOLL_PILE = bool("ragdollPile", false);
       CAR_OCCUPANT_REALTIME = bool("carOccupantRealtime", false);
       OCCLUDED_OUTLINE_IGNORE_PLANTS = bool("occludedOutlineIgnorePlants", true);
@@ -3836,7 +3842,7 @@ public final class Config {
       String[][] groups = {
          // the switch of each feature on the Enhancements tab; the rest of each section only tunes it
          {"enhancementsEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false",
-            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "liquidTracks", "false", "liquidBleeding", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
+            "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "liquidTracks", "false", "liquidBleeding", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "ragdollHalves", "false", "ragdollMomentum", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
             "memoryTint", "false", "colorGrading", "false", "brightHue", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
             "torchSource", "false", "mirrors", "false", "voxelLight", "false", "realHair", "false", "realTrees", "false", "realBushes", "false", "realCrops", "false", "realPlants", "false", "realGarden", "false", "realVines", "false",
             "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false",
@@ -3850,7 +3856,7 @@ public final class Config {
          {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "brightHue", "false", "foliageSway", "false", "relief", "false",
             "occludedZombieOutlines", "false", "realTrees", "false", "realBushes", "false", "realCrops", "false", "realPlants", "false", "realGarden", "false", "realVines", "false"},
          {"catCharacterEnabled", "realHair", "false"},
-         {"catRagdollEnabled", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "physicsOriginNear", "false", "hitBrakingFix", "false"},
+         {"catRagdollEnabled", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "ragdollHalves", "false", "ragdollMomentum", "false", "physicsOriginNear", "false", "hitBrakingFix", "false"},
          {"catGroundEnabled", "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false"},
          {"catSoundEnabled", "sound3d", "false"},
          // The Performance categories: each key at its stock value (the tab's "off = stock" / "0 = stock" entries). Left

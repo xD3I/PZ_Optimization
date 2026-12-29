@@ -339,7 +339,7 @@ public final class LimbDraw {
 
    static {
       var b = zombie.characterTextures.BloodBodyPartType.class;
-      String[][] on = {null, null, {"Head", "Neck"}, {"UpperLeg_L", "LowerLeg_L", "Foot_L", "Groin"}, {"LowerLeg_L", "Foot_L"}, {"UpperLeg_R", "LowerLeg_R", "Foot_R", "Groin"},
+      String[][] on = {null, {"Head", "Neck", "Torso_Upper", "Torso_Lower", "Back", "UpperArm_L", "ForeArm_L", "Hand_L", "UpperArm_R", "ForeArm_R", "Hand_R"}, {"Head", "Neck"}, {"UpperLeg_L", "LowerLeg_L", "Foot_L", "Groin"}, {"LowerLeg_L", "Foot_L"}, {"UpperLeg_R", "LowerLeg_R", "Foot_R", "Groin"},
             {"LowerLeg_R", "Foot_R"}, {"UpperArm_L", "ForeArm_L", "Hand_L"}, {"ForeArm_L", "Hand_L"}, {"UpperArm_R", "ForeArm_R", "Hand_R"}, {"ForeArm_R", "Hand_R"}};
       for (int p = LimbCut.FIRST; p < LimbCut.PARTS; p++) {
          ON[p] = new zombie.characterTextures.BloodBodyPartType[on[p].length];
@@ -351,7 +351,7 @@ public final class LimbDraw {
 
    /**
     * Whether a model can have anything on limb {@code part}: a worn item by the body parts its blood covers (a hat is not drawn again with a leg), hair and beards
-    * only with the head. Items that say nothing (mods) are drawn with every limb; static ones go by the bone they hang on ({@link #attach}).
+    * only with the head or the upper half. Items that say nothing (mods) are drawn with every limb; static ones go by the bone they hang on ({@link #attach}).
     */
    static boolean covers(ModelInstance m, int part) {
       if (m.model == null || m.model.isStatic) {
@@ -361,7 +361,7 @@ public final class LimbDraw {
       var item = v == null ? null : v.getScriptItem();
       if (item == null) {
          String name = m.model.name == null ? "" : m.model.name.toLowerCase(java.util.Locale.ROOT);
-         return part == LimbCut.HEAD || !(name.contains("hair") || name.contains("beard"));
+         return part == LimbCut.HEAD || part == LimbCut.WAIST || !(name.contains("hair") || name.contains("beard"));
       }
       Integer bits = COVERS.get(item);
       if (bits == null) {

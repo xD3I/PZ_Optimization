@@ -11294,6 +11294,23 @@ Several cuts in one frame share the giblets (48 a frame) and the noise (one a fr
 
 Stored in saves: the number `pzoptCut` in the mod data of the zombie and its corpse, the text `pzoptLimbs` in the mod data of a square with a limb on it. Both
 are plain mod data: a game without the mod loads and ignores them.
+
+### Bodies cut in half and the run a ragdoll keeps: IsoZombie, BallisticsTarget (`ragdollHalves`, `ragdollMomentum`, `ragdollMomentumPct`, 2026-12-29)
+
+Off by default, live. `ragdollHalves` needs `ragdollLimbs` and adds no override edit: the waist is one more part (1) of `pzopt.LimbCut`.
+
+- The library lets go of its pelvis-spine joint like any other. Its skeleton then follows by itself: Spine1, neck, head and arms go with the spine's body, the pelvis, `Bip01_Spine` and the thighs (which hang on
+  `Bip01_Spine` in this skeleton) stay together (`tools/ragdollrig/Half`). So the cut is at `Bip01_Spine1`; the legs stay the ragdoll, the character and the corpse, the upper half is the limb.
+- The upper half comes off only with its head and arms on, and loses neither afterwards; legs may go before or after.
+- A whole shell into spine or pelvis (their pushes added) against a strength of 330: up to about 2.5 m at 100 %. A pipe bomb: only within about 0.9 squares, about every third body.
+- `BallisticsTarget.setCombatDamageDataProcessed` and `RagdollMelee.struck`: the speed the zombie had when it was hit is kept for its ragdoll (`pzopt.RagdollRun.hit`).
+- `IsoZombie`: field `pzoptSpeed`, followed at the end of `update` (smoothed over 0.12 s, a jump over the map counts as none), cleared in `resetForReuse`.
+- `RagdollTension.afterUpdate`: the bodies have just entered the world; `pzopt.RagdollMomentum` gives every part the zombie's speed, calves 0.73 of it, the head 1.15, the sum exact.
+  The game hands over the bones' motion within the character only: 0.00 m/s out of every sprint clip (`tools/ragdollrig/Run`).
+- With `ragdollMelee` a zombie running faster than 2.2 m/s falls at the blow: the game's fall clip would stop it dead first.
+- Offline, a 9 mm from the front at 5 m/s, 24 bodies: on its face 24 (game 0), 2.3 m on (game 0.7 m back). A shell from the front still turns most of them over backwards.
+- Rig: `limb_rig=1:waist,2:waist,run:pistol,run:gun,run:axe` (`harness/ragdoll-limbs.sh`). `tools/ragdollrig/RigWorld` reads version 2 of the clip cache now.
+
 ### pzopt.RagdollPile, pzopt.RagdollHeap (`ragdollPile`, 2026-12-17)
 
 No override edit: hooked from `RagdollTension` (`beforeStep`, `beforeUpdate`, `afterPostUpdate`, `released`), off by default, live. The library

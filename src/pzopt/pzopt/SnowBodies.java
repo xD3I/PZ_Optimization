@@ -335,6 +335,9 @@ public final class SnowBodies {
          if (part != 0 && (cut >> part & 1) != 0 || (part == 4 || part == 6 || part == 8 || part == 10) && (cut >> part - 1 & 1) != 0) {
             continue; // ragdollLimbs: a calf goes with its thigh, a forearm with its upper arm
          }
+         if ((cut >> LimbCut.WAIST & 1) != 0 && (part == 0 ? s != 3 : part == LimbCut.HEAD || part > 6)) {
+            continue; // ragdollHalves: only the hips and legs are left
+         }
          int a = (int)g[0] * 3, b = (int)g[1] * 3;
          for (int k = 0; k < 3; k++) {
             float at = k == 0 ? x : k == 1 ? y : z;

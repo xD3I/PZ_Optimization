@@ -49,7 +49,7 @@ public final class CapsuleShadow {
       "Bip01_R_Calf", "Bip01_R_Foot", "Bip01_L_UpperArm", "Bip01_L_Forearm", "Bip01_L_Hand", "Bip01_R_UpperArm", "Bip01_R_Forearm", "Bip01_R_Hand"};
    public static final int POINTS = 15;
    /** ragdollLimbs: the end points past this one, up to that one, go with the part that is off. */
-   private static final int[] CUT_FROM = {0, 0, 1, 3, 4, 6, 7, 9, 10, 12, 13}, CUT_TO = {0, 0, 2, 5, 5, 8, 8, 11, 11, 14, 14};
+   private static final int[] CUT_FROM = {0, 0, 1, 3, 4, 6, 7, 9, 10, 12, 13}, CUT_TO = {0, 2, 2, 5, 5, 8, 8, 11, 11, 14, 14};
    /** Capsules as pairs of BONES indices; the head runs from the neck through the head bone and 60 % beyond it. */
    private static final int[] SEG_A = {0, 1, 3, 4, 6, 7, 9, 10, 12, 13};
    private static final int[] SEG_B = {1, 2, 4, 5, 7, 8, 10, 11, 13, 14};
@@ -138,6 +138,9 @@ public final class CapsuleShadow {
             for (int k = CUT_FROM[p] + 1; s.off(p) && k <= CUT_TO[p]; k++) {
                System.arraycopy(out, CUT_FROM[p] * 3, out, k * 3, 3);
             }
+         }
+         for (int k = 9; s.off(LimbCut.WAIST) && k < 15; k++) { // the upper half: the arms too
+            System.arraycopy(out, 0, out, k * 3, 3);
          }
       }
       return all;

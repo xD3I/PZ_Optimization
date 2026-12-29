@@ -45,31 +45,41 @@ final class RigWorld {
    static Map<String, Clip> clips(String... names) throws IOException {
       Set<String> want = new HashSet<>(Arrays.asList(names));
       Map<String, Clip> out = new TreeMap<>();
-      for (File f : new File(System.getProperty("user.home"), "Zomboid/pzopt/anims").listFiles()) {
-         DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(f), 65536));
-         try (in) {
-            if (in.readInt() != 0x505A4143 || in.readInt() != 1) continue;
-            int n = in.readInt();
-            for (int c = 0; c < n; c++) {
-               String key = in.readUTF();
-               if (c == 0 && !want.contains(key)) break;
-               String name = in.readUTF();
-               float dur = in.readFloat();
-               in.readBoolean(); in.readBoolean();
-               int nk = in.readInt();
-               Map<String, List<Key>> m = new HashMap<>();
-               for (int i = 0; i < nk; i++) {
-                  in.readInt();
-                  String bone = in.readUTF();
-                  float t = in.readFloat();
-                  float[] p = new float[7];
-                  for (int j = 0; j < 7; j++) p[j] = in.readFloat();
-                  in.readFloat(); in.readFloat(); in.readFloat();
-                  m.computeIfAbsent(bone, x -> new ArrayList<>()).add(new Key(t, p));
-               }
-               out.put(key, new Clip(name, dur, m));
+      for (File f : new File(System.getProperty("user.home"), "Zomboid/pzopt/anims").listFiles()) { // pzopt.AnimClipFormat, version 2
+         if (!f.getName().endsWith(".bin")) continue;
+         ByteBuffer in = ByteBuffer.wrap(Files.readAllBytes(f.toPath()));
+         if (in.remaining() < 12 || in.getInt() != 0x505A4143 || in.getInt() != 2) continue;
+         int len = in.getInt();
+         DataInputStream h = new DataInputStream(new ByteArrayInputStream(in.array(), 12, len));
+         int n = h.readInt(), total = 0;
+         String[] key = new String[n], name = new String[n];
+         float[] dur = new float[n];
+         int[] keys = new int[n];
+         boolean any = false;
+         for (int c = 0; c < n; c++) {
+            key[c] = h.readUTF();
+            name[c] = h.readUTF();
+            dur[c] = h.readFloat();
+            h.readBoolean(); h.readBoolean();
+            total += keys[c] = h.readInt();
+            any |= want.contains(key[c]);
+         }
+         if (!any) continue;
+         String[] bones = new String[h.readInt()];
+         for (int i = 0; i < bones.length; i++) bones[i] = h.readUTF();
+         int nv = h.readInt(), nq = h.readInt(), v = 12 + len, q = v + nv * 12, t = q + nq * 16, k = t + total * 4;
+         in.order(ByteOrder.LITTLE_ENDIAN);
+         for (int c = 0; c < n; c++) {
+            Map<String, List<Key>> m = new HashMap<>();
+            for (int i = 0; i < keys[c]; i++, t += 4, k += 16) {
+               float[] p = new float[7];
+               int pv = v + in.getInt(k + 4) * 12, pq = q + in.getInt(k + 8) * 16;
+               for (int j = 0; j < 3; j++) p[j] = in.getFloat(pv + j * 4);
+               for (int j = 0; j < 4; j++) p[3 + j] = in.getFloat(pq + j * 4);
+               m.computeIfAbsent(bones[in.getInt(k) & 0xFFFF], x -> new ArrayList<>()).add(new Key(in.getFloat(t), p));
             }
-         } catch (EOFException e) { }
+            if (want.contains(key[c])) out.put(key[c], new Clip(name[c], dur[c], m));
+         }
       }
       return out;
    }

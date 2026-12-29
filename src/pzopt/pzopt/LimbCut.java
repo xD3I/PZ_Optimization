@@ -11,17 +11,23 @@ public final class LimbCut {
    private LimbCut() {
    }
 
-   /** RagdollBodyPart: 2 head, 3 / 5 thighs, 4 / 6 calves, 7 / 9 upper arms, 8 / 10 forearms; the joint a part hangs on is RagdollJoint part - 1. */
-   public static final int PARTS = 11, FIRST = 2;
+   /**
+    * RagdollBodyPart: 1 everything above the waist (ragdollHalves), 2 head, 3 / 5 thighs, 4 / 6 calves, 7 / 9 upper arms, 8 / 10 forearms; the joint a part hangs on
+    * is RagdollJoint part - 1. The waist is cut between Bip01_Spine, which the thighs hang on in the game's skeleton, and Bip01_Spine1 (tools/ragdollrig/Half).
+    */
+   public static final int PARTS = 11, FIRST = 1;
+   static final int WAIST = 1;
+   /** The parts that go with the upper half. */
+   static final int UPPER = 1 << 2 | 1 << 7 | 1 << 8 | 1 << 9 | 1 << 10;
    static final int HEAD = 2;
    /** The first bone of the limb, the bone the stump goes with, the bone its axis points to (null: away from the stump's bone). */
-   static final String[] BONE = {null, null, "Bip01_Head", "Bip01_L_Thigh", "Bip01_L_Calf", "Bip01_R_Thigh", "Bip01_R_Calf", "Bip01_L_UpperArm", "Bip01_L_Forearm", "Bip01_R_UpperArm", "Bip01_R_Forearm"};
-   static final String[] STUMP = {null, null, "Bip01_Neck", "Bip01_Pelvis", "Bip01_L_Thigh", "Bip01_Pelvis", "Bip01_R_Thigh", "Bip01_L_Clavicle", "Bip01_L_UpperArm", "Bip01_R_Clavicle", "Bip01_R_UpperArm"};
-   static final String[] NEXT = {null, null, null, "Bip01_L_Calf", "Bip01_L_Foot", "Bip01_R_Calf", "Bip01_R_Foot", "Bip01_L_Forearm", "Bip01_L_Hand", "Bip01_R_Forearm", "Bip01_R_Hand"};
+   static final String[] BONE = {null, "Bip01_Spine1", "Bip01_Head", "Bip01_L_Thigh", "Bip01_L_Calf", "Bip01_R_Thigh", "Bip01_R_Calf", "Bip01_L_UpperArm", "Bip01_L_Forearm", "Bip01_R_UpperArm", "Bip01_R_Forearm"};
+   static final String[] STUMP = {null, "Bip01_Spine", "Bip01_Neck", "Bip01_Pelvis", "Bip01_L_Thigh", "Bip01_Pelvis", "Bip01_R_Thigh", "Bip01_L_Clavicle", "Bip01_L_UpperArm", "Bip01_R_Clavicle", "Bip01_R_UpperArm"};
+   static final String[] NEXT = {null, "Bip01_Neck", null, "Bip01_L_Calf", "Bip01_L_Foot", "Bip01_R_Calf", "Bip01_R_Foot", "Bip01_L_Forearm", "Bip01_L_Hand", "Bip01_R_Forearm", "Bip01_R_Hand"};
    /** How much of the limb's first bone stays on the body. */
    static final float[] STAY = {0F, 0F, 0F, 0.22F, 0F, 0.22F, 0F, 0.18F, 0F, 0.18F, 0F};
    /** How wide the flesh is, of the limb's widest. */
-   static final float[] CAP = {0F, 0F, 0.45F, 0.62F, 0.66F, 0.62F, 0.66F, 0.78F, 0.85F, 0.78F, 0.85F};
+   static final float[] CAP = {0F, 0.72F, 0.45F, 0.62F, 0.66F, 0.62F, 0.66F, 0.78F, 0.85F, 0.78F, 0.85F};
 
    /** What an instance of a body's model is drawn as: kind + part. 0 = as the state says. */
    public static final int LIMB = 16, CAP_BODY = 32, CAP_LIMB = 48, BONE_BODY = 64, BONE_LIMB = 80;
@@ -31,11 +37,11 @@ public final class LimbCut {
     * of one shell. By the girth of what has to tear.
     */
    /** How wide the limb's own flesh stays when it is pressed into the stump: a head or a calf is wider than the neck or knee it sat on. */
-   static final float[] PRESS = {0F, 0F, 0.45F, 0.8F, 0.7F, 0.8F, 0.7F, 0.95F, 0.95F, 0.95F, 0.95F};
+   static final float[] PRESS = {0F, 0.8F, 0.45F, 0.8F, 0.7F, 0.8F, 0.7F, 0.95F, 0.95F, 0.95F, 0.95F};
    /** The flesh on the limb: how wide, and how far inside its end (mesh units, a man is 1 tall): where the limb has its full width. */
-   static final float[] LID = {0F, 0F, 0.6F, 0.66F, 0.62F, 0.66F, 0.62F, 0.86F, 0.92F, 0.86F, 0.92F};
-   static final float[] INSIDE = {0F, 0F, 0.008F, 0.05F, 0.042F, 0.05F, 0.042F, 0.016F, 0.008F, 0.016F, 0.008F};
-   static final float[] STRENGTH = {0F, 0F, 150F, 175F, 155F, 175F, 155F, 160F, 135F, 160F, 135F};
+   static final float[] LID = {0F, 0.74F, 0.6F, 0.66F, 0.62F, 0.66F, 0.62F, 0.86F, 0.92F, 0.86F, 0.92F};
+   static final float[] INSIDE = {0F, 0.02F, 0.008F, 0.05F, 0.042F, 0.05F, 0.042F, 0.016F, 0.008F, 0.016F, 0.008F};
+   static final float[] STRENGTH = {0F, 330F, 150F, 175F, 155F, 175F, 155F, 160F, 135F, 160F, 135F};
 
    /** What one body has lost. Written by the game thread. */
    public static final class State {
@@ -69,6 +75,11 @@ public final class LimbCut {
       }
    }
 
+   /** What the parts below a cut are drawn together to round its axis: arms stretched out to the sides must not show round a waist. */
+   private static float under(int part) {
+      return part == WAIST ? 0.12F : 0.35F;
+   }
+
    /** The other part of the same limb: only one cut a limb. */
    static int sibling(int part) {
       return part < 3 ? 0 : (part & 1) == 1 ? part + 1 : part - 1;
@@ -76,6 +87,9 @@ public final class LimbCut {
 
    static boolean may(int mask, int part) {
       int s = sibling(part);
+      if (part == WAIST ? (mask & UPPER) != 0 : (UPPER >> part & 1) != 0 && (mask >> WAIST & 1) != 0) { // the upper half comes off whole, and stays whole
+         return false;
+      }
       return part >= FIRST && part < PARTS && (mask >> part & 1) == 0 && (s == 0 || (mask >> s & 1) == 0);
    }
 
@@ -96,13 +110,14 @@ public final class LimbCut {
    /**
     * The parts (a bit each) that the pushes (three floats a part) tear off. {@code pct}: how much a limb takes, 100 = {@link #STRENGTH}; {@code times}: what the
     * pushes count for ({@link #lump}). All the pellets of a shell that meet one body meet the same part (the game takes the part the sights are on for each of
-    * them), so what one leg does not need goes on to the other.
+    * them), so what one leg does not need goes on to the other. {@code waist}: a whole shell into the belly or the chest up close cuts the body in half.
     */
-   static int torn(float[] push, int mask, float pct, float times) {
+   static int torn(float[] push, int mask, float pct, float times, boolean waist) {
       float[] f = new float[PARTS];
       for (int p = FIRST; p < PARTS; p++) {
          f[p] = (float)Math.sqrt(push[p * 3] * push[p * 3] + push[p * 3 + 1] * push[p * 3 + 1] + push[p * 3 + 2] * push[p * 3 + 2]) * times;
       }
+      f[WAIST] = waist ? f[WAIST] + times * (float)Math.sqrt(push[0] * push[0] + push[1] * push[1] + push[2] * push[2]) : 0F;
       int off = 0;
       while (true) {
          int best = 0;
@@ -128,18 +143,18 @@ public final class LimbCut {
    }
 
    /** What a blast has to be at a part to take it: 1 = a pipe bomb (the game's explosion power 70) one square away. */
-   static final float[] BLAST = {0F, 0F, 0.68F, 0.68F, 0.46F, 0.68F, 0.46F, 0.58F, 0.41F, 0.58F, 0.41F};
+   static final float[] BLAST = {0F, 2.2F, 0.68F, 0.68F, 0.46F, 0.68F, 0.46F, 0.58F, 0.41F, 0.58F, 0.41F};
 
    /** The blast at a part {@code flat} squares away over the ground and {@code up} m above or below it; a standing body is hit all over, so the height counts for less. */
    static float blast(float power, float flat, float up) {
       return Math.min(2F, Math.max(0F, power) / 70F) / (float)Math.pow(Math.max(0.3F, flat * flat + 0.4F * up * up), 0.7);
    }
 
-   /** The parts a blast takes, {@code force} and {@code luck} (0.35 to 1.8) for each of them. A whole leg or arm before the half of one. */
-   static int blown(float[] force, float[] luck, int mask, float pct) {
+   /** The parts a blast takes, {@code force} and {@code luck} (0.35 to 1.8) for each of them. The {@code waist} first, then a whole leg or arm before the half of one. */
+   static int blown(float[] force, float[] luck, int mask, float pct, boolean waist) {
       int off = 0;
       for (int p = FIRST; p < PARTS; p++) { // a thigh comes before its calf
-         if (may(mask | off, p) && force[p] * luck[p] * 100F / pct >= BLAST[p]) {
+         if ((p != WAIST || waist) && may(mask | off, p) && force[p] * luck[p] * 100F / pct >= BLAST[p]) {
             off |= 1 << p;
          }
       }
@@ -260,17 +275,17 @@ public final class LimbCut {
          float cut = STAY[part] * l, thin = 0.006F / Math.max(0.05F, end), stick = (part == HEAD ? 0.008F : 0.028F) / Math.max(0.05F, end); // a small head on the neck would be a small head
          this.first = squash(joint, n, PRESS[part], STAY[part], 0F);
          this.below = squash(joint, n, 0.02F, 0F, cut - 0.004F); // to a point: a shoe or a glove would show round the wound
-         this.capBody = pair(joint, n, CAP[part], thin, cut + 0.001F);
-         this.capLimb = pair(joint, n, LID[part], -thin, INSIDE[part]);
-         this.boneBody = pair(joint, n, part == HEAD ? 0.16F : 0.2F, stick, cut + 0.002F);
-         this.boneLimb = pair(joint, n, part == HEAD ? 0.16F : 0.2F, -stick, INSIDE[part] - 0.002F);
+         this.capBody = pair(part, joint, n, CAP[part], thin, cut + 0.001F);
+         this.capLimb = pair(part, joint, n, LID[part], -thin, INSIDE[part]);
+         this.boneBody = pair(part, joint, n, part == HEAD || part == WAIST ? 0.16F : 0.2F, stick, cut + 0.002F);
+         this.boneLimb = pair(part, joint, n, part == HEAD || part == WAIST ? 0.16F : 0.2F, -stick, INSIDE[part] - 0.002F);
          this.restBody = squash(joint, n, 1.0E-3F, 1.0E-3F, cut + 0.001F);
          this.restLimb = squash(joint, n, 1.0E-3F, 1.0E-3F, INSIDE[part] + 0.002F);
          this.rest = squash(joint, n, 1.0E-3F, 1.0E-3F, INSIDE[part] + 0.05F); // into the limb: its end is a funnel, not a cone in front of the flesh
       }
 
-      private static float[][] pair(float[] j, float[] n, float wide, float along, float shift) {
-         return new float[][] {squash(j, n, wide, along, shift), squash(j, n, wide * 0.35F, along, shift)};
+      private static float[][] pair(int part, float[] j, float[] n, float wide, float along, float shift) {
+         return new float[][] {squash(j, n, wide, along, shift), squash(j, n, wide * under(part), along, shift)};
       }
    }
 }

@@ -128,6 +128,7 @@ public final class RagdollMelee {
       hit = frame == swingFrame && wielder == swinger ? hit + 1 : 0; // a swing strikes all its zombies in one frame, the nearest first
       swingFrame = frame;
       swinger = wielder;
+      RagdollRun.hit(z);
       String reaction = z.getHitReaction() == null ? "" : z.getHitReaction();
       RagdollController rc = z.getRagdollController();
       if (rc != null) {
@@ -152,7 +153,7 @@ public final class RagdollMelee {
       falls++;
       kills += dead ? 1 : 0;
       // ragdollMeleeAtBlow: the ragdoll from the blow on, the shove's push and the stumble too (the first ragdollMelee, before the hand-over)
-      float h = Config.RAGDOLL_MELEE_AT_BLOW || RagdollTension.onFlight(z) || z.usePhysicHitReaction() ? Float.NaN : headHeight(z); // on stairs, or a limb torn off (ragdollLimbs): the game's ragdoll branch at once
+      float h = Config.RAGDOLL_MELEE_AT_BLOW || RagdollRun.fast(z) || RagdollTension.onFlight(z) || z.usePhysicHitReaction() ? Float.NaN : headHeight(z); // on stairs, at a run (ragdollMomentum), or a limb torn off (ragdollLimbs): the game's ragdoll branch at once
       if (h > 0.8F) { // the game's own fall clip plays first, tick hands it over
          b.held = true;
          b.head0 = h;
@@ -237,6 +238,7 @@ public final class RagdollMelee {
     * (the zombie lies, gets up, another hit's state, or the game made it a ragdoll itself) keeps its zombie, the blow is dropped.
     */
    public static void tick() {
+      RagdollRun.tick();
       if (HELD.isEmpty()) {
          return;
       }
