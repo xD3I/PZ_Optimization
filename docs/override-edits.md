@@ -11302,7 +11302,7 @@ Off by default, live. `ragdollHalves` needs `ragdollLimbs` and adds no override 
 - The library lets go of its pelvis-spine joint like any other. Its skeleton then follows by itself: Spine1, neck, head and arms go with the spine's body, the pelvis, `Bip01_Spine` and the thighs (which hang on
   `Bip01_Spine` in this skeleton) stay together (`tools/ragdollrig/Half`). So the cut is at `Bip01_Spine1`; the legs stay the ragdoll, the character and the corpse, the upper half is the limb.
 - The upper half comes off only with its head and arms on, and loses neither afterwards; legs may go before or after.
-- A whole shell into spine or pelvis (their pushes added) against a strength of 340: up to about 2.5 m at 100 %. A pipe bomb: only within about 0.9 squares, about one body in six.
+- A whole shell into spine or pelvis (their pushes added) against a strength of 360: up to about 2.5 m at 100 %. A pipe bomb: only within about 0.9 squares, about one body in six.
 - `BallisticsTarget.setCombatDamageDataProcessed` and `RagdollMelee.struck`: the speed the zombie had when it was hit is kept for its ragdoll (`pzopt.RagdollRun.hit`).
 - `IsoZombie`: field `pzoptSpeed`, followed at the end of `update` (smoothed over 0.12 s, a jump over the map counts as none), cleared in `resetForReuse`.
 - `RagdollTension.afterUpdate`: the bodies have just entered the world; `pzopt.RagdollMomentum` gives every part the zombie's speed, calves 0.73 of it, the head 1.15, the sum exact.
