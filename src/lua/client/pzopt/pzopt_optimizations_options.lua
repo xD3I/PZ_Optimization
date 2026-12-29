@@ -3177,10 +3177,7 @@ local ENHANCEMENT_SECTIONS = {
               choices = { "50", "100", "150", "200", "300" }, note = { ["100"] = "default" },
               tip = "How hard shots push falling bodies, for every weapon alike, so the difference between a pistol and a shotgun stays. Only with the setting above (pushed by the force of the shot)." },
             { key = "ragdollMomentum", label = "Ragdolls: running zombies fall forward",
-              tip = "In the game every ragdoll starts at rest: a sprinter you shoot stops in mid-stride and drops where it stands, or backwards. On: the body goes on with the speed the zombie ran at, its feet held back by the ground, so a sprinter pitches forward onto its face and slides on for a tile or two, towards you if it was coming at you. A pistol shot does not stop it, a shotgun up close does. Walking zombies go on by a little. With Ragdolls from melee blows and shoves, a blow that fells a running zombie does the same. Only how the fall looks: damage and who goes down are the game's. Off (default). Single player only, like every ragdoll. Applies at once.",
-              why = {
-                  cpu = "Remembers each zombie's speed: a few additions a zombie and frame.",
-              } },
+              tip = "In the game every ragdoll starts at rest: a sprinter you shoot stops in mid-stride and drops where it stands, or backwards. On: the body goes on with the speed the zombie ran at, its feet held back by the ground, so a sprinter pitches forward onto its face and slides on for a tile or two, towards you if it was coming at you. A pistol shot does not stop it, a shotgun up close does. Walking zombies go on by a little. With Ragdolls from melee blows and shoves, a blow that fells a running zombie does the same. Only how the fall looks: damage and who goes down are the game's. Off (default). Single player only, like every ragdoll. Applies at once." },
             { key = "ragdollMomentumPct", label = "Ragdolls: how much of the run goes on (%)",
               choices = { "50", "75", "100", "125", "150" }, note = { ["100"] = "default" },
               tip = "100: exactly the speed the zombie ran at. Lower: it drops closer to where it was hit. Higher: it is thrown farther than it ran. Only with the setting above (running zombies fall forward)." },
