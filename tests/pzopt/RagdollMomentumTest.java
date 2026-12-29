@@ -24,18 +24,26 @@ public final class RagdollMomentumTest {
       check("half of it", Math.abs(j[3] - whole / 2F) < 0.01F);
       check("standing: nothing", !RagdollMomentum.run(0.1F, 0.1F, 100F, j) && !RagdollMomentum.run(0F, 0F, 100F, j));
       check("put somewhere else, or nonsense: nothing", !RagdollMomentum.run(40F, 0F, 100F, j) && !RagdollMomentum.run(Float.NaN, 0F, 100F, j));
-      float[] shot = new float[33];
-      shot[3] = -147F;
-      shot[5] = 30F;
-      RagdollMomentum.against(shot, 3.6F, 0F, 300F);
-      check("a pistol at 300 % counts as at 100 against the run, whole across it", Math.abs(shot[3] + 49F) < 0.1F && shot[5] == 30F);
-      shot[3] = 147F;
-      RagdollMomentum.against(shot, 3.6F, 0F, 300F);
-      check("from behind it counts whole", shot[3] == 147F);
-      shot[3] = -147F;
-      RagdollMomentum.against(shot, 0.5F, 0F, 300F);
-      RagdollMomentum.against(shot, 3.6F, 0F, 100F);
-      check("a standing one, or 100 %: as it is", shot[3] == -147F);
+      for (float pct : new float[] {100F, 300F}) {
+         float[] shot = new float[33];
+         shot[3] = -49F * pct / 100F;
+         shot[5] = 30F;
+         RagdollMomentum.against(shot, 3.6F, 0F, pct);
+         float x = 0F, z = 0F;
+         for (int p = 0; p < RagdollSolid.PARTS; p++) {
+            x += shot[p * 3];
+            z += shot[p * 3 + 2];
+         }
+         check("a pistol at " + pct + " % takes as much off the run as at 100, all of what goes across it", Math.abs(x + 49F) < 0.1F && Math.abs(z - 30F) < 0.01F);
+         check("most of it off the whole body: the legs too", shot[4 * 3] < 0F && shot[2 * 3] < 0F && shot[3] < shot[2 * 3]);
+         java.util.Arrays.fill(shot, 0F);
+         shot[3] = 147F;
+         RagdollMomentum.against(shot, 3.6F, 0F, pct);
+         check("from behind it counts whole, where it hit", shot[3] == 147F && shot[0] == 0F);
+         shot[3] = -147F;
+         RagdollMomentum.against(shot, 0.5F, 0F, pct);
+         check("into one that stands: as it is", shot[3] == -147F && shot[0] == 0F);
+      }
       if (failures > 0) {
          System.err.println(failures + " failure(s)");
          System.exit(1);

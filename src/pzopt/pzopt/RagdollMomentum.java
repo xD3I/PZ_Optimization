@@ -44,22 +44,37 @@ public final class RagdollMomentum {
       return true;
    }
 
+   /** Of what a shot takes off the run, how much it takes off every part alike and not off the part it met. */
+   public static float together = 0.8F;
+
    /**
-    * A shot's {@code push} (3 floats a part) into a body that runs at {@code vx, vz}: what goes against the run counts at most as at 100 % of ragdollForcePct. A pistol
-    * takes 0.7 m/s off a sprinter's 3.6 and it falls on; at 300 % it would take 2.1 and turn it over backwards (21 of 24), as only a shotgun should.
+    * A shot's {@code push} (3 floats a part) into a body that runs at {@code vx, vz}. What goes against the run counts at most as at 100 % of ragdollForcePct: a pistol
+    * takes 0.7 m/s off a sprinter's 3.6 and it falls on; at 300 % it would take 2.1 and turn it over backwards (21 of 24), as only a shotgun should. And most of what
+    * it takes off the run goes off the whole body: with the chest stopped and the legs running on, a shell turned sprinters heels over head.
     */
-   static void against(float[] push, float vx, float vz, float forcePct) {
+   public static void against(float[] push, float vx, float vz, float forcePct) {
       float v = (float)Math.hypot(vx, vz);
-      if (!(v > 1F) || !(forcePct > 100F)) {
+      if (!(v > 1F)) {
          return;
       }
-      float x = vx / v, z = vz / v, less = 1F - 100F / forcePct;
-      for (int p = 0; p < push.length; p += 3) {
-         float along = push[p] * x + push[p + 2] * z;
+      float x = vx / v, z = vz / v, less = forcePct > 100F ? 1F - 100F / forcePct : 0F, all = 0F, mass = 0F;
+      for (int p = 0; p < RagdollSolid.PARTS; p++) {
+         mass += RagdollSolid.MASS[p];
+         float along = push[p * 3] * x + push[p * 3 + 2] * z;
          if (along < 0F) {
-            push[p] -= along * less * x;
-            push[p + 2] -= along * less * z;
+            push[p * 3] -= along * less * x;
+            push[p * 3 + 2] -= along * less * z;
+            all -= along * (1F - less);
          }
+      }
+      float even = Math.min(all, mass * v / RagdollSolid.SPEED_PER_IMPULSE) * together;
+      if (!(even > 0F)) {
+         return;
+      }
+      for (int p = 0; p < RagdollSolid.PARTS; p++) {
+         float along = push[p * 3] * x + push[p * 3 + 2] * z, back = (along < 0F ? -along * even / all : 0F) - even * RagdollSolid.MASS[p] / mass;
+         push[p * 3] += back * x;
+         push[p * 3 + 2] += back * z;
       }
    }
 }

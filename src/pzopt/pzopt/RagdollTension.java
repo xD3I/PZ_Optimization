@@ -343,11 +343,12 @@ public final class RagdollTension {
       l.hit = true;
       l.shot = true;
       RagdollForce.Hits hits = force ? t.pzoptHits() : null;
+      boolean runs = false;
       boolean summed = hits != null && hits.count > 0 && d.handWeapon.getAmmoType() != null;
       if (summed) {
          float dx = d.target.getX() - x, dy = d.target.getY() - y, dz = d.target.getZ() - z, n = (float)Math.sqrt(dx * dx + dy * dy + dz * dz);
          if (n > 1.0E-4F) {
-            RagdollRun.against(rc, hits);
+            runs = RagdollRun.against(rc, hits);
             RagdollForce.instead(hits, d.bodyPart.ordinal(), dx / n * impulse, up, dy / n * impulse, SPIN, SPREAD);
             for (int p = 0; p < RagdollMuscles.PARTS; p++) {
                push(rc.getID(), p, SPREAD[p * 3], SPREAD[p * 3 + 1], SPREAD[p * 3 + 2], 0F, 0F, 0F);
@@ -356,7 +357,7 @@ public final class RagdollTension {
          if (Config.DEV_RAGDOLL_SOLID) {
             Log.info("ragdollForce: " + d.handWeapon.getAmmoType() + " hits=" + hits.count + " force=" + Math.round(hits.total) + " game=" + impulse + " part=" + d.bodyPart + " id=" + rc.getID());
          }
-         impulse = hits.total;
+         impulse = runs ? Math.min(50F, hits.total) : hits.total;
          hits.clear();
       } else if (solid) {
          float dx = d.target.getX() - x, dy = d.target.getY() - y, dz = d.target.getZ() - z, n = (float)Math.sqrt(dx * dx + dy * dy + dz * dz);

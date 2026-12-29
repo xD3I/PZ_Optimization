@@ -115,12 +115,14 @@ public final class RagdollRun {
       return true;
    }
 
-   /** RagdollTension, the hits its ragdoll is about to take: the ones of the shot that felled it. */
-   static void against(RagdollController rc, RagdollForce.Hits h) {
+   /** RagdollTension, the hits its ragdoll is about to take: the ones of the shot that felled it. True: it runs, and its limbs are not thrown about more than by a rifle round. */
+   static boolean against(RagdollController rc, RagdollForce.Hits h) {
       if (on() && rc.getGameCharacterObject() instanceof IsoZombie z && z.pzoptSpeed instanceof Speed s && s.fell >= 0.0 && clock - s.fell < 0.3) {
          float share = Config.RAGDOLL_MOMENTUM_PCT / 100F;
          RagdollMomentum.against(h.push, s.hitX * share, s.hitY * share, Config.RAGDOLL_FORCE_PCT);
+         return s.hitX * s.hitX + s.hitY * s.hitY > FAST * FAST;
       }
+      return false;
    }
 
    static String stats() {
