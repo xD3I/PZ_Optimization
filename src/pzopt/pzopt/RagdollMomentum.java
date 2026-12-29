@@ -63,6 +63,7 @@ public final class RagdollMomentum {
          float along = push[p * 3] * x + push[p * 3 + 2] * z;
          if (along < 0F) {
             push[p * 3] -= along * less * x;
+            push[p * 3 + 1] *= 1F - less; // the lift every shot gives (RagdollForce.Hits.add): a body that is only stopped hopped half a metre
             push[p * 3 + 2] -= along * less * z;
             all -= along * (1F - less);
          }

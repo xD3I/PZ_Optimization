@@ -11309,7 +11309,7 @@ Off by default, live. `ragdollHalves` needs `ragdollLimbs` and adds no override 
   The game hands over the bones' motion within the character only: 0.00 m/s out of every sprint clip (`tools/ragdollrig/Run`).
 - With `ragdollMelee` a zombie running faster than 2.2 m/s falls at the blow: the game's fall clip would stop it dead first.
 - A sprinter reaches 3.6 m/s in the game. Offline at that speed, a 9 mm from the front, 24 bodies: 24 on their face, 1.6 m on. A shell stops them: 0.4 m/s are left.
-- `ragdollForcePct` above 100 is not counted against the run (`RagdollMomentum.against`): at 300 % the same 9 mm turned 21 of 24 over backwards. Four fifths of what a shot takes off the run it takes off every part alike, and the limbs' kick is at most a rifle
+- `ragdollForcePct` above 100 is not counted against the run (`RagdollMomentum.against`), nor for the lift such a shot gives: at 300 % the same 9 mm turned 21 of 24 over backwards. Four fifths of what a shot takes off the run it takes off every part alike, and the limbs' kick is at most a rifle
   round's: with only the chest stopped, a shell at 4 m turned sprinters heels over head onto their heads (run halves-on4).
 - `DeadBodyAtlas.pzoptLimb` takes the liquid blood on the body the limb came off (`LiquidBody.now`), so a limb or upper half keeps it when it comes to lie. It is not saved with the limb.
 - Rig: `limb_rig=1:waist,2:waist,run:pistol,run:gun,run:axe` (`harness/ragdoll-limbs.sh`). `tools/ragdollrig/RigWorld` reads version 2 of the clip cache now.

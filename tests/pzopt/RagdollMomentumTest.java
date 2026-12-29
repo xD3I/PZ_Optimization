@@ -27,6 +27,7 @@ public final class RagdollMomentumTest {
       for (float pct : new float[] {100F, 300F}) {
          float[] shot = new float[33];
          shot[3] = -49F * pct / 100F;
+         shot[4] = 17F * pct / 100F;
          shot[5] = 30F;
          RagdollMomentum.against(shot, 3.6F, 0F, pct);
          float x = 0F, z = 0F;
@@ -35,6 +36,7 @@ public final class RagdollMomentumTest {
             z += shot[p * 3 + 2];
          }
          check("a pistol at " + pct + " % takes as much off the run as at 100, all of what goes across it", Math.abs(x + 49F) < 0.1F && Math.abs(z - 30F) < 0.01F);
+         check("nor is it lifted more", Math.abs(shot[4] - 17F) < 0.1F);
          check("most of it off the whole body: the legs too", shot[4 * 3] < 0F && shot[2 * 3] < 0F && shot[3] < shot[2 * 3]);
          java.util.Arrays.fill(shot, 0F);
          shot[3] = 147F;
