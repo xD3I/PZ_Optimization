@@ -282,7 +282,7 @@ It is for slow PCs with few cores (the numbers in the dialog are measured: `docs
 ### Images for an Android phone (2026-12-28)
 
 The NATIVE IMAGE dialog's second target, ANDROID PHONE: the same steps make `<worktree>/phone/zomdroid-<name>.zip`, which the player copies to the phone and imports in Zomdroid
-(instance settings > Native image). The format is agreed with Zomdroid (`image.json` format 1, `lib/`, `files/`): `Native.finishPhone` and `Phone.pack` write it. PC image and package of a
+(Optimization > Native image). The format is agreed with Zomdroid (`image.json` format 1, `lib/`, `files/`): `Native.finishPhone` and `Phone.pack` write it. PC image and package of a
 worktree are independent (`native/`, `phone/`); the log is `native-logs/build-phone.log`. Java mods are never in it.
 
 - **No NDK, no C compiler, no emulator on the player's PC.** native-image writes one object file and stops (`-H:+ExitAfterRelocatableImageWrite`); what it would ask a C compiler and a phone, the

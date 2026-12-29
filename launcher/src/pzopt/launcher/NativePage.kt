@@ -83,8 +83,8 @@ class NativePage(private val ui: Ui, private val model: Model, private val s: Sc
         val about = s.wrap(s.fDesc, if (phone) "Compiles this worktree's game, with PZ Optimization, for an Android phone with Zomdroid. Everything goes into one file; nothing changes on this PC. " +
             "EXPERIMENTAL." else "Compiles this worktree's game, with PZ Optimization and its Java mods, into one program ahead of time, on this PC. " +
             "The game with Java stays as it is, and you can switch back at any time.", cw)
-        val worth = s.wrap(s.fDesc, if (phone) "Copy the file to the phone, with a cable or over your home network. In Zomdroid open the settings of an instance with the same game version, " +
-            "tap \"Import…\" under \"Native image\" and pick the file. It holds the game's code: keep it to yourself." else "It is for slow PCs with few cores: on a laptop with 4 cores the game ran about twice as fast in the first minutes and 28 % faster after five (Linux). " +
+        val worth = s.wrap(s.fDesc, if (phone) "Copy the file to the phone, with a cable or over your home network. In Zomdroid open \"Optimization\", choose an instance with the same game version, " +
+            "tap \"Import…\" under \"Native image\" and pick the file. Zomdroid 1.6.0 cannot do that yet: it needs a newer version. The file holds the game's code: keep it to yourself." else "It is for slow PCs with few cores: on a laptop with 4 cores the game ran about twice as fast in the first minutes and 28 % faster after five (Linux). " +
             "On a fast PC it is no faster, and with many mods it was slower.", cw)
         val warn = if (linux || phone) emptyList() else s.wrap(s.fDesc, (if (model.os == "macos") "EXPERIMENTAL: tried on one Mac only. What PZ Optimization reads from picture files stays off in it (clips in the menu, reflections on props). "
             else "EXPERIMENTAL: not tested on $system yet. ") + PAUSES, cw)
