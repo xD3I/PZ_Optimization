@@ -63,14 +63,29 @@ public class CoopMaster {
    }
 
    public void launchServer(String serverName, String username, int memory) throws IOException {
-      this.launchServer(serverName, username, memory, false);
+      this.pzoptStart(serverName, username, memory, false); // pzopt: see there
    }
 
    public void softreset(String serverName, String username, int memory) throws IOException {
-      this.launchServer(serverName, username, memory, true);
+      this.pzoptStart(serverName, username, memory, true); // pzopt: see there
    }
 
+   // pzopt: a mod that replaces launchServer with its own start leaves our agent out (DeadWorks Vehicle Framework): past it then
+   private void pzoptStart(String serverName, String username, int memory, boolean softreset) throws IOException { // pzopt
+      pzopt.CoopAgent.beforeStart(serverName); // pzopt
+      if (pzopt.CoopAgent.modAgent() != null) { // pzopt
+         this.pzoptLaunchServer(serverName, username, memory, softreset); // pzopt
+      } else { // pzopt
+         this.launchServer(serverName, username, memory, softreset); // pzopt
+      } // pzopt
+      pzopt.CoopAgent.afterStart(); // pzopt
+   } // pzopt
+
    private void launchServer(String serverName, String username, int memory, boolean softreset) throws IOException {
+      this.pzoptLaunchServer(serverName, username, memory, softreset); // pzopt: the body is below, for pzoptStart too
+   } // pzopt
+
+   private void pzoptLaunchServer(String serverName, String username, int memory, boolean softreset) throws IOException { // pzopt: stock launchServer
       String javaPath = Paths.get(System.getProperty("java.home"), "bin", "java").toAbsolutePath().toString();
       if (SteamUtils.isSteamModeEnabled()) {
          username = "admin";

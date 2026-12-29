@@ -21,21 +21,92 @@ import java.util.List;
  * {@code JAVA_TOOL_OPTIONS} (the macOS launch option): the server inherits the environment and gets it that way. The
  * server's {@code java} sits in {@code jre64/bin}, so Windows finds the agent's libraries without pzopt-launch.cmd.
  * {@code -Dpzopt.coopServerAgent=false} keeps the server stock.
+ *
+ * <p>2026-12-29 (Discord, dre_pos, the same kick again): the mod DeadWorks Vehicle Framework replaces
+ * {@code launchServer} through ZombieBuddy (its advice skips the method) and starts the server itself, with
+ * ZombieBuddy's agent and without ours. Its start differs from the game's in that one argument, so for the servers it
+ * wants we go past its replacement and start the server with both: ours first (ZombieBuddy's agent loads classes we
+ * replace, see {@code pzoptagent.Agent}), then the argument the mod itself would have used. Another mod that takes the
+ * start over leaves a warning in the console: nothing else tells why the join is refused.
  */
 public final class CoopAgent {
    private CoopAgent() {
    }
 
-   public static void addAgent(List<String> command) {
+   private static final String DEADWORKS = "deadworks.vehicles.Launcher";
+
+   private static String modAgent; // the agent argument of a mod whose own server start we stand in for
+   private static boolean asked; // addAgent ran for the start in progress
+
+   /** Before the hosted server starts: does a mod want to start it itself? */
+   public static void beforeStart(String serverName) {
+      asked = false;
+      modAgent = null;
       try {
-         if (!Boolean.parseBoolean(System.getProperty("pzopt.coopServerAgent", "true"))) {
-            return;
+         if (enabled() && ownAgent() != null) {
+            modAgent = modAgent(DEADWORKS, CoopAgent.class.getClassLoader(), serverName);
          }
-         String arg = agentArgument(ManagementFactory.getRuntimeMXBean().getInputArguments(), System.getenv("JAVA_TOOL_OPTIONS"),
-               System.getProperty("user.dir"));
+      } catch (Throwable t) {
+         Log.warn("hosted server: could not ask DeadWorks Vehicle Framework for its agent, it starts the server itself: " + t);
+      }
+   }
+
+   public static String modAgent() {
+      return modAgent;
+   }
+
+   public static void afterStart() {
+      if (!asked && enabled() && ownAgent() != null) {
+         Log.warn("hosted server: a mod started it in its own way, without PZ Optimization. Joining it will probably fail with"
+               + " \"File doesn't exist on the client\"; switch that mod off for this server");
+      }
+      modAgent = null;
+   }
+
+   /**
+    * What {@code launcher} (a mod's class, only there when the mod is loaded) would start the server {@code serverName}
+    * with: null when the mod is not loaded or leaves this server to the game.
+    */
+   static String modAgent(String launcher, ClassLoader loader, String serverName) throws ReflectiveOperationException {
+      Class<?> c;
+      try {
+         c = Class.forName(launcher, true, loader);
+      } catch (ClassNotFoundException e) {
+         return null;
+      }
+      if (!(Boolean)c.getMethod("configured", String.class).invoke(null, serverName)) {
+         return null;
+      }
+      return (String)c.getMethod("agentOption").invoke(null);
+   }
+
+   private static boolean enabled() {
+      return Boolean.parseBoolean(System.getProperty("pzopt.coopServerAgent", "true"));
+   }
+
+   private static String ownAgent() {
+      return agentArgument(ManagementFactory.getRuntimeMXBean().getInputArguments(), System.getenv("JAVA_TOOL_OPTIONS"),
+            System.getProperty("user.dir"));
+   }
+
+   /** The agents right after the java executable, ours before the mod's: the JVM starts them in this order. */
+   static void addAgents(List<String> command, String own, String mod) {
+      if (mod != null) {
+         command.add(1, mod);
+      }
+      if (own != null) {
+         command.add(1, own);
+      }
+   }
+
+   public static void addAgent(List<String> command) {
+      asked = true;
+      try {
+         String arg = enabled() ? ownAgent() : null;
          if (arg != null && !command.isEmpty()) {
-            command.add(1, arg);
-            Log.info("hosted server: started with the PZ Optimization agent (" + arg + ")");
+            addAgents(command, arg, modAgent);
+            Log.info("hosted server: started with the PZ Optimization agent (" + arg + ")"
+                  + (modAgent != null ? " and, for DeadWorks Vehicle Framework, " + modAgent : ""));
          }
       } catch (Throwable t) {
          Log.warn("hosted server: could not add the PZ Optimization agent, the server runs stock: " + t);

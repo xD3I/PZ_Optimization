@@ -9163,6 +9163,15 @@ Check on the flip (dedicated server from the game folder, throwaway user folder)
 folders moved away. So the server and every client agree, vanilla clients included. Test: `tests/pzopt/CoopAgentTest`.
 Clicking Host in the menu was not run here.
 
+2026-12-29 (Discord, dre_pos): the same kick with the Workshop mod DeadWorks Vehicle Framework (3825724093). Through
+ZombieBuddy it replaces the private `launchServer` (its advice skips the method) for every server whose ini lists the mod, and
+starts the server with ZombieBuddy's agent only. The body of `launchServer` therefore moved, unchanged, into
+`pzoptLaunchServer`; `launchServer` calls it, and the two public methods go through `pzoptStart`. For a server that mod wants,
+`pzoptStart` calls the body directly and `CoopAgent` adds our agent first, then the argument the mod's own `Launcher` gives.
+Any other server start goes through `launchServer` as before, so other mods' patches still apply. When a mod starts the
+server without ever reaching the body, the console gets a warning. Build42ConsoleFixes and RenderDistanceServer patch
+`getGarbageCollector` only and need nothing.
+
 ## GL 4.5 pass: multi-draw chunk composite and DSA vision cone (2026-11-17, `pzopt.GlModern`)
 
 Two measured keys, both off by default and both off on macOS (GL 4.1): `GlModern.available()` needs GL 4.5, multi-bind
