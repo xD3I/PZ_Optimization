@@ -103,5 +103,8 @@ for t in "${@:-all}"; do
     [[ $t == all || $t == "$n" ]] && one "$n" "$j" "$l" "$o" "$a"
   done
 done
+# the sources of the GPL parts in native/android, published beside the executables
+src="$out/android/pzopt-launcher-android-sources.tar.gz"
+if [[ -f $src ]]; then cp "$src" "$rel/"; else echo "pack: run launcher/android/build.sh first and publish its $(basename "$src") with this release" >&2; fi
 rm -rf "$work"
 echo "launcher $version"

@@ -3,6 +3,10 @@ PZ Optimization launcher: https://github.com/xD3I/PZ_Optimization (launcher/). I
 Java: Eclipse Temurin 25.0.5.1+2, GNU GPL version 2 with the Classpath Exception; licences in runtime/legal, source: https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2
 FrameGC, the garbage collector for native images (in the jar, native/gc): made from GraalVM Community's serial collector, Copyright (c) Oracle and/or its affiliates,
   GNU GPL version 2 with the Classpath Exception; licence in native/gc/LICENSE, source: https://github.com/xD3I/PZ_Optimization/tree/launcher-v0.1.0-beta.6/launcher/collector
+For native images of the game for Android phones (in the jar, native/android; what is what: PROVENANCE.txt there, licences: licenses/ there):
+  the C part of OpenJDK 25.0.3's class library and GraalVM Community 25.0.3's support code for images, compiled for Android, Copyright (c) Oracle and/or its affiliates,
+  GNU GPL version 2 with the Classpath Exception, source: pzopt-launcher-android-sources.tar.gz beside this launcher's release;
+  LWJGL 3.4.1 (below), stb and libffi 3.5.2 (MIT, Copyright (c) 1996-2025 Anthony Green, Red Hat, Inc and others), compiled for Android
 Kotlin standard library: Apache License 2.0, https://github.com/JetBrains/kotlin/blob/master/license/LICENSE.txt
 Martian Mono: SIL Open Font License 1.1 (in the jar). GitHub, Discord and Steam marks: Simple Icons, CC0
 

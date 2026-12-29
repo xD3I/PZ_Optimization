@@ -1,0 +1,9 @@
+# PZ Optimization's names an image for a phone has to do with (the launcher itself names none)
+# a class and a text in it: without this the mod draws a black world with the OpenGL of phones
+phone-needs pzopt/CoreGl.class legacyGl
+# looks for a way to repair the game's folder on a PC
+phone-off bootRepair
+# the game's lighting library would run through the x86 emulator: the one in Java
+phone-set lightEngine=java
+# pictures left out of the package: the clips of the settings menu, 27 MB
+phone-leave media/ui/pzopt/compare/

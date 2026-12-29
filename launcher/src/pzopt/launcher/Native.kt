@@ -27,6 +27,11 @@ import java.util.zip.ZipFile
  *     <launcher's folder>/graalvm/   the GraalVM it downloaded, if none was there
  *
  * The builder is Java source in the launcher's jar (resources/native), compiled by that GraalVM and run in steps of its own.
+ *
+ * The same steps make an image for Zomdroid on an Android phone (see Phone): it is not started here, it becomes a package to copy over.
+ *
+ *     <worktree>/phone/           <name>.zip and phone.properties: what it was made from; native-logs/build-phone.log
+ *     <launcher's folder>/android-linker/   the parts of Google's NDK it needs
  */
 class Native(private val wts: Worktrees, private val os: String, private val own: File, private val build: (File) -> String?, private val log: (String, Tone) -> Unit, private val wake: () -> Unit) {
 
@@ -90,6 +95,8 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     private val builds = ConcurrentHashMap<String, String>()
     private fun buildOf(game: File): String? = builds.computeIfAbsent("${game.path}@${Model.marker(game).lastModified()}") { runCatching { build(game) }.getOrNull().orEmpty() }.ifEmpty { null }
 
+    private fun revision(game: File): String = runCatching { Regex("[0-9a-f]{10}").find(String(Model.classBytes(game, "zombie/GitVersion.class")!!, Charsets.ISO_8859_1))?.value }.getOrNull().orEmpty()
+
     private val hashes = ConcurrentHashMap<String, String>()
     private fun sha(f: File): String = if (!f.isFile) "none" else hashes.computeIfAbsent("${f.path}@${f.length()}@${f.lastModified()}") {
         val md = MessageDigest.getInstance("SHA-256")
@@ -114,10 +121,11 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     }.getOrNull() ?: ""
 
     /** What decides whether an image still fits: a name the player understands -> what it is now. */
-    fun fingerprint(w: Worktree): Map<String, String> {
+    fun fingerprint(w: Worktree, phone: Boolean = false): Map<String, String> {
         val game = w.game ?: return emptyMap()
         val out = linkedMapOf("game" to sha(Model.marker(game)), "pzopt" to pzopt(game), "settings" to built(w), "builder" to builder)
-        if (w.imageMods) for (m in javaMods(w).let { listOfNotNull(it.loader) + it.mods }) out["mod.${m.id}"] = sha(m.jar)
+        if (phone) out["builder"] = phoneBuilder
+        else if (w.imageMods) for (m in javaMods(w).let { listOfNotNull(it.loader) + it.mods }) out["mod.${m.id}"] = sha(m.jar)
         return out
     }
 
@@ -168,7 +176,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         return k?.image
     }
 
-    fun forget(w: Worktree) { known.remove(w.dir.path) }
+    fun forget(w: Worktree) { known.remove(w.dir.path); knownPhone.remove(w.dir.path) }
 
     /** Removes the image; Java is what starts from then on. */
     fun delete(w: Worktree) {
@@ -176,6 +184,42 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         wts.set(w, "image", false)
         runCatching { if (dir(w).exists()) wts.removeTree(dir(w).toPath(), null) }
             .onSuccess { log("${w.name}: the native image is deleted, its game starts with Java", Tone.GOOD) }.onFailure { log("cannot delete the native image: ${it.message}", Tone.BAD) }
+        forget(w)
+        wake()
+    }
+
+    // --- the package for a phone ---------------------------------------------------------------------------------
+
+    fun phoneDir(w: Worktree) = File(w.dir, "phone")
+
+    /** [stale]: what changed since; empty = it fits this worktree. */
+    class Package(val file: File, val name: String, val made: LocalDateTime?, val size: Long, val stale: List<String>)
+
+    /** Reads files: not for the thread that draws (see [phone]). */
+    fun lookPhone(w: Worktree): Package? {
+        val p = File(phoneDir(w), Phone.PROPS).takeIf { it.isFile }?.let { f -> runCatching { Properties().apply { f.inputStream().use { load(it) } } }.getOrNull() } ?: return null
+        val zip = File(phoneDir(w), p.getProperty("file", "").substringAfterLast('/')).takeIf { it.isFile } ?: return null
+        val was = p.stringPropertyNames().filter { it.startsWith("from.") }.associate { it.removePrefix("from.") to p.getProperty(it) }
+        return Package(zip, p.getProperty("name", ""), runCatching { LocalDateTime.parse(p.getProperty("made")) }.getOrNull(), zip.length(), changes(was, fingerprint(w, true)))
+    }
+
+    private class KnownPhone(val at: Long, val made: Package?)
+    private val knownPhone = ConcurrentHashMap<String, KnownPhone>()
+
+    /** [w]'s package as last looked at, as [image]. */
+    fun phone(w: Worktree): Package? {
+        val k = knownPhone[w.dir.path]
+        if ((k == null || System.currentTimeMillis() - k.at > 5000) && asking.add("phone " + w.dir.path)) worker("phone-look") {
+            runCatching { lookPhone(w) }.onSuccess { knownPhone[w.dir.path] = KnownPhone(System.currentTimeMillis(), it) }
+            asking.remove("phone " + w.dir.path)
+            wake()
+        }
+        return k?.made
+    }
+
+    fun deletePhone(w: Worktree) {
+        runCatching { if (phoneDir(w).exists()) wts.removeTree(phoneDir(w).toPath(), null) }
+            .onSuccess { log("${w.name}: the package for the phone is deleted here; what is on the phone stays", Tone.GOOD) }.onFailure { log("cannot delete the package: ${it.message}", Tone.BAD) }
         forget(w)
         wake()
     }
@@ -216,28 +260,35 @@ class Native(private val wts: Worktrees, private val os: String, private val own
 
     var pc = Pc(os)
 
-    /** Looks at the PC for [w] (runs a compiler once: on a worker). */
-    fun ready(w: Worktree): Ready {
+    /** Looks at the PC for [w] (runs a compiler once: on a worker). [phone]: for an image for a phone, not for this PC. */
+    fun ready(w: Worktree, phone: Boolean = false): Ready {
         val c = ArrayList<Check>()
-        val mods = if (w.imageMods) javaMods(w) else JavaMods(null, emptyList())
+        val mods = if (w.imageMods && !phone) javaMods(w) else JavaMods(null, emptyList())
         val mac = os == "macos"
         val dl = DOWNLOADS["$os-${pc.arch}"]
         val system = when { os == "linux" -> "Linux"; mac -> "macOS"; else -> "Windows" }
         if (dl == null) c += Check("System", false, "Oracle has no GraalVM 25 for $system on ${if (pc.arch == "x64") "an Intel processor" else pc.arch}")
-        cpu()?.let { c += Check("Processor", false, it) }
-        if (w.game == null || !File(w.game, "projectzomboid.jar").isFile) c += Check("Game", false, "only Build 42 can be converted")
+        if (!phone) cpu()?.let { c += Check("Processor", false, it) }
+        val b42 = w.game?.let { File(it, "projectzomboid.jar").isFile } == true
+        if (!b42) c += Check("Game", false, "only Build 42 can be converted")
+        if (phone) {
+            Phone.problem(os, pc.arch)?.let { c += Check("System", false, it) }
+            if (b42) c += forPhone(w.game!!)
+        }
         val (all, free) = pc.memory()
         c += when {
             all in 1 until MIN_MEMORY -> Check("Memory", false, "${gb(all)} in this PC, the conversion needs 8 GB")
             free != null && free < need(mods.fit.isNotEmpty()) -> Check("Memory", false, "${gb(free)} free, ${gb(need(mods.fit.isNotEmpty()))} needed: close the game, the browser and other programs" + if (mods.fit.isNotEmpty() && all < need(true) + 1_500_000_000L) ". Without its Java mods ${gb(need(false))} do" else "")
             else -> size(mods.fit.isNotEmpty()).let { Check("Memory", true, (if (all > 0) "${gb(all)}, " else "") + "the conversion uses up to ${gb(it.limit)} of it" + if (it.small) ". Close other programs, it is slower the less is free" else "") }
         }
-        val graal = graalvm()
+        val graal = graalvm(if (phone) FRAME_FOR else null)
         val disk = pc.free(w.dir)
         val needs = WORK_DISK + if (graal == null && wts.sameDisk(own, w.dir)) GRAAL_DISK else 0L
-        c += Check("Disk", disk >= needs, "${gb(disk)} free, ${gb(needs)} needed while converting, 0.4 GB after")
+        c += Check("Disk", disk >= needs, "${gb(disk)} free, ${gb(needs)} needed while converting, ${if (phone) "0.1" else "0.4"} GB after")
         if (graal == null && !wts.sameDisk(own, w.dir) && pc.free(own) < GRAAL_DISK) c += Check("Disk", false, "${gb(pc.free(own))} free for GraalVM in ${Model.home(own)}, ${gb(GRAAL_DISK)} needed")
-        c += toolchain()
+        if (!phone) c += toolchain()
+        else c += if (Phone.hasLinker(own)) Check("Linker", true, "Google's, in ${Model.home(Phone.linker(own))}")
+            else Check("Linker", null, "will be downloaded: ${Phone.DOWNLOAD / 1_000_000} MB of Google's Android NDK, under its terms", Phone.LICENCE)
         if (os == "linux" && w.sandbox) Sandbox.problem()?.let { c += Check("Sandbox", false, "$it. The mods' code runs in it while converting") }
         c += when {
             graal != null -> Check("GraalVM", true, "Oracle GraalVM ${version(graal)} in ${Model.home(graal)}")
@@ -246,6 +297,15 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         }
         if (wts.running(w)) c += Check("Game", false, "quit it first")
         return Ready(c, graal, dl, mods, size(mods.fit.isNotEmpty()).small)
+    }
+
+    /** Does [game] hold what a phone needs? An older PZ Optimization draws a black world there; one is not needed. */
+    private fun forPhone(game: File): List<Check> = buildList {
+        if (File(game, "natives/android/arm64-v8a").listFiles().orEmpty().none { it.name.endsWith(".so") }) add(Check("Game", false, "this version of the game brings no libraries for Android"))
+        val (path, name) = settings("phone-needs").first().split(' ')
+        add(if (!File(game, "pzopt").isDirectory) Check("Mod", null, "PZ Optimization is not in this worktree: the game as it is becomes the image")
+            else if (!Phone.knows(game, path, name)) Check("Mod", false, "this PZ Optimization is too old for a phone, the world would be black there: update it in this worktree first")
+            else Check("Mod", true, "this PZ Optimization knows the OpenGL of phones"))
     }
 
     private fun gb(b: Long) = "%.1f GB".format(java.util.Locale.ENGLISH, b / 1e9)
@@ -329,7 +389,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         release(g).let { it["GRAALVM_VERSION"] != null && it["JAVA_VERSION"].orEmpty().startsWith("25") && it["IMPLEMENTOR"].orEmpty().startsWith("Oracle") }
 
     /** One on this PC: the launcher's own, the one the environment names, or where systems put Javas. */
-    fun graalvm(): File? {
+    fun graalvm(exactly: String? = null): File? {
         val user = System.getProperty("user.home")
         val places = listOf(File(own, "graalvm")) + when (os) {
             "windows" -> listOf(File(pc.env("ProgramFiles") ?: "C:\\Program Files", "Java"))
@@ -337,7 +397,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             else -> listOf(File("/usr/lib/jvm"), File("/opt"), File(user, ".sdkman/candidates/java"))
         }
         return (listOfNotNull(pc.env("GRAALVM_HOME"), pc.env("JAVA_HOME")).map(::File) + places.flatMap { d -> (d.listFiles() ?: emptyArray()).filter { it.isDirectory && !it.name.startsWith(".") }.sortedDescending() })
-            .map(::home).firstOrNull(::fits)
+            .map(::home).firstOrNull { fits(it) && (exactly == null || version(it).substringBefore('+') == exactly) }
     }
 
     /** Downloads Oracle's archive, checks it against the sum this launcher was built with, unpacks it into the launcher's folder. */
@@ -385,10 +445,13 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     // --- converting --------------------------------------------------------------------------------------------
 
     /** The builder's sources, and one name for them all: another launcher makes other images. */
-    private val sources: List<String> by lazy { text("index.txt").lines().filter { it.isNotBlank() } }
+    private val sources: List<String> by lazy { text("index.txt").lines().filter { it.isNotBlank() && !it.startsWith(ANDROID) } }
+    /** What only an image for a phone needs beside them. */
+    private val phoneSources: List<String> by lazy { text("index.txt").lines().filter { it.startsWith(ANDROID) } }
+    private val phoneBuilder: String by lazy { sha(builder + phoneSources.joinToString("\n") { it + " " + Phone.sha(bytes(it)) }) }
     val builder: String by lazy { sha("$VERSION\n" + sources.joinToString("\n") { it + " " + sha(String(bytes(it), Charsets.ISO_8859_1)) }) }
     /** The names of settings.txt: [kind] built = compiled in, off = not possible in an image. */
-    private fun settings(kind: String) = String(bytes("settings.txt")).lines().filter { it.startsWith("$kind ") }.map { it.substringAfter(' ').trim() }
+    private fun settings(kind: String) = String(bytes(if (kind.startsWith("phone-")) "${ANDROID}settings.txt" else "settings.txt")).lines().filter { it.startsWith("$kind ") }.map { it.substringAfter(' ').trim() }
     private fun bytes(name: String) = (Native::class.java.getResourceAsStream("/native/$name") ?: throw IOException("the launcher's jar lacks native/$name")).use { it.readBytes() }
     private fun text(name: String) = String(bytes(name))
 
@@ -401,6 +464,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         private var said = ""
         init { j.total = 1000; out.parentFile.mkdirs(); out.writeText("") }
 
+        fun say(line: String) = out.appendText(line + "\n")
         fun step(n: Int, what: String, from: Double, to: Double) {
             this.step = "step $n of 5: $what"; this.from = from; this.to = to; said = ""
             out.appendText("\n=== ${time()} $step\n")
@@ -461,66 +525,77 @@ class Native(private val wts: Worktrees, private val os: String, private val own
                 "not enough memory: close other programs and try again"
             "No space left on device" in text || "not enough space on the disk" in text -> "the disk is full"
             "unresolved external symbol" in text || "undefined reference" in text || "ld returned" in text || "LINK : fatal" in text -> "the C tools could not put the program together"
+            "lld: error" in text -> "the parts of the program do not fit together: " + last.first { "lld: error" in it }.substringAfter("error: ").take(120)
             else -> last.lastOrNull { it.startsWith("Error:") || it.startsWith("Fatal error") || "Exception" in it && !it.trimStart().startsWith("at ") || ": error:" in it }?.trim()?.take(200) ?: "exit $exit"
-        } + " (all of it is in build.log)"
+        } + " (all of it is in the log)"
     }
 
     /** Converts [w]: checks again, downloads GraalVM when there is none, builds, and switches the image on. The image that was there stays until the new one is done. */
-    fun convert(w: Worktree) {
-        val j = Job("CONVERTING", w.name)
+    fun convert(w: Worktree, phone: Boolean = false) {
+        val j = Job(if (phone) "CONVERTING FOR THE PHONE" else "CONVERTING", w.name)
+        val fails = if (phone) failedPhone else failed
         wts.work(j, "${w.name} is not converted") {
-            try { build(w, j) } catch (t: Throwable) { failed[w.dir.path] = if (t is CancellationException) "" else t.message ?: "$t"; throw t } finally { forget(w) }
+            fails.remove(w.dir.path)
+            try { build(w, j, phone) } catch (t: Throwable) { fails[w.dir.path] = if (t is CancellationException) "" else t.message ?: "$t"; throw t } finally { forget(w) }
         }
     }
 
     /** The last conversion's failure; "" = cancelled, null = none. */
     val failed = ConcurrentHashMap<String, String>()
+    val failedPhone = ConcurrentHashMap<String, String>()
 
-    private fun build(w: Worktree, j: Job) {
-        failed.remove(w.dir.path)
+    private fun build(w: Worktree, j: Job, phone: Boolean) {
         val game = w.game ?: throw IOException("no game in ${Model.home(w.copyRoot)}")
         val work = File(w.dir, ".native-work")
         if (work.exists()) wts.removeTree(work.toPath(), null)
         j.stage = "looking at this PC"; wake()
-        val r = ready(w)
+        val r = ready(w, phone)
         r.checks.firstOrNull { it.ok == false }?.let { throw IOException("${it.name}: ${it.text}") }
-        val was = fingerprint(w)
+        val was = fingerprint(w, phone)
         val mods = r.mods.fit
         File(work, "tmp").mkdirs()
         val size = size(mods.isNotEmpty())
         val scope = scope(size)
         var graal: File? = r.graal
-        val b = Build(j, File(logs(w), "build.log")) { cmd, dir ->
-            val inner = if (os == "linux" && w.sandbox) Sandbox.tool(cmd, dir, listOfNotNull(game, graal) + (if (w.game != null) listOf(File(w.zomboid, "mods"), File(w.zomboid, "pzopt")) else emptyList()) + mods.map { it.jar.parentFile }, work) else cmd
+        val b = Build(j, File(logs(w), if (phone) "build-phone.log" else "build.log")) { cmd, dir ->
+            val inner = if (os == "linux" && w.sandbox) Sandbox.tool(cmd, dir, listOfNotNull(game, graal, Phone.linker(own).takeIf { phone && it.isDirectory }) + (if (w.game != null) listOf(File(w.zomboid, "mods"), File(w.zomboid, "pzopt")) else emptyList()) + mods.map { it.jar.parentFile }, work) else cmd
             scope + inner
         }
         b.work = work
         try {
-            b.out.appendText("PZ Optimization launcher, native image of a worktree, ${LocalDateTime.now().withNano(0)}\nsystem $os ${pc.arch} ${System.getProperty("os.version")}, ${pc.memory()}\n" +
+            b.out.appendText("PZ Optimization launcher, native image of a worktree${if (phone) " for an Android phone" else ""}, ${LocalDateTime.now().withNano(0)}\nsystem $os ${pc.arch} ${System.getProperty("os.version")}, ${pc.memory()}\n" +
                 r.checks.joinToString("") { "${if (it.ok == false) "NO " else "ok "} ${it.name}: ${it.text}\n" } + "Java mods in: ${mods.joinToString { it.id }}; left out: ${r.mods.out.joinToString { "${it.id} (${it.problem})" }}\nbuilder: ${size.heap} MB heap, ${size.limit / 1_000_000} MB in all\n")
+            val linker = phone && !Phone.hasLinker(own)
             b.step(1, "GraalVM", 0.0, if (graal == null) 0.25 else 0.0)
             if (graal == null) graal = fetch(r.download!!, j, b)
             val g = graal!!
-            val base0 = if (r.graal == null) 0.25 else 0.0
+            val base1 = if (r.graal == null) 0.25 else 0.0
+            val base0 = if (linker) base1 + 0.02 else base1
+            if (linker) {
+                b.step(1, "Google's linker for Android", base1, base0)
+                Phone.fetch(own, cancelled = { j.cancelled }) { b.at(it.toDouble() / Phone.DOWNLOAD, "${it / 1_000_000} of ${Phone.DOWNLOAD / 1_000_000} MB") }
+            }
             fun part(p: Double) = base0 + (1 - base0) * p
             val gc = collector(version(g))
             fun bin(n: String) = File(g, "bin/$n" + if (os == "windows") ".exe" else "").path
 
             // the builder itself
             b.step(2, "the game and PZ Optimization", part(0.0), part(0.01))
-            for (s in sources) File(work, "src/$s").let { f -> f.parentFile.mkdirs(); f.writeBytes(bytes(s)) }
+            val parts = File(work, "src/$ANDROID")
+            for (s in sources + if (phone) phoneSources else emptyList()) File(work, "src/$s").let { f -> f.parentFile.mkdirs(); f.writeBytes(bytes(s)) }
             fun src(d: String) = File(work, "src/$d").walkTopDown().filter { it.extension == "java" }.map { it.path }.sorted().toList()
             val out = File(work, "bin").apply { mkdirs() }
             val agent = File(game, "pzopt/agent/pzopt-agent.jar")
             val hasPzopt = File(game, "pzopt/overrides").isDirectory && agent.isFile
-            b.run(listOf(bin("javac"), "-proc:none", "-nowarn", "-d", out.path) + (if (hasPzopt) listOf("-cp", agent.path) else emptyList()) + src("build").filter { hasPzopt || "pzoptagent" !in it }, work, work)
-            b.run(listOf(bin("javac"), "-proc:none", "-nowarn", "-d", File(work, "slim").path) + src("slim"), work, work)
+            b.run(listOf(bin("javac"), "-proc:none", "-nowarn", "-d", out.path) + (if (hasPzopt) listOf("-cp", agent.path) else emptyList()) + (src("build") + if (phone) src("${ANDROID}build") else emptyList()).filter { hasPzopt || "pzoptagent" !in it }, work, work)
+            b.run(listOf(bin("javac"), "-proc:none", "-nowarn", "-d", File(work, "slim").path) + src("slim") + (if (phone) src("${ANDROID}slim") else emptyList()), work, work)
             val spec = File(work, "spec.properties")
             val p = Properties()
             p["game"] = game.path; p["work"] = work.path; p["os"] = os; p["pzopt"] = "$hasPzopt"
             for ((n, m) in mods.withIndex()) { p["mod.$n.id"] = m.id; p["mod.$n.pkg"] = m.pkg; p["mod.$n.jar"] = m.jar.path }
-            spec.outputStream().use { p.store(it, null) }
             val sep = File.pathSeparator
+            if (phone) { p["graalvm"] = g.path; p["lwjgl"] = Phone.LWJGL }
+            spec.outputStream().use { p.store(it, null) }
             fun java(cp: List<String>, main: String, vararg opts: String) = listOf(bin("java"), "-Xmx3g", "-XX:+UseSerialGC", "-Djava.io.tmpdir=${File(work, "tmp")}", "-Djava.awt.headless=true", "-Duser.home=$work", *opts, "-cp", cp.joinToString(sep), "pzni.build.$main", spec.path)
             b.run(java(listOf(out.path) + (if (hasPzopt) listOf(agent.path, File(game, "pzopt/overrides").path) else emptyList()) + File(game, "projectzomboid.jar").path, "Base", "-Dpzopt.userOptionsFile=${File(w.zomboid, "pzopt/options.ini")}"), game, work)
 
@@ -538,8 +613,13 @@ class Native(private val wts: Worktrees, private val os: String, private val own
                 b.run(java(listOf(aj.path, base) + jars, "Bake", "-javaagent:${aj.path}", "--enable-native-access=ALL-UNNAMED", "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"), work, work) { if ("Transformed: " in it) b.at(++n / 260.0, "$n classes") }
             }
             val shim = File(work, "shim").apply { mkdirs() }
-            b.run(listOf(bin("javac"), "-proc:none", "-nowarn", "-cp", (listOf(base) + jars).joinToString(sep), "-d", shim.path) + src("image") + (if (mods.isNotEmpty()) src("image-zb") else emptyList()), work, work)
+            b.run(listOf(bin("javac"), "-proc:none", "-nowarn", "-cp", (listOf(base) + jars).joinToString(sep), "-d", shim.path) + src("image") + (if (phone) src("${ANDROID}image") else emptyList()) + (if (mods.isNotEmpty()) src("image-zb") else emptyList()), work, work)
             b.run(java(listOf(out.path, base) + jars, "Finish"), work, work)
+            if (phone) {
+                b.run(java(listOf(out.path, File(work, "app.jar").path), "Phone"), work, work)
+                p["game"] = File(work, "libs").path                          // Meta reads the libraries' texts: the phone's
+                spec.outputStream().use { p.store(it, null) }
+            }
             b.run(java(listOf(out.path, File(work, "app.jar").path), "Meta"), work, work)
             File(work, "meta/recorded").mkdirs()
             File(work, "meta/recorded/reachability-metadata.json").writeBytes(java.util.zip.GZIPInputStream(File(work, "src/recorded.json.gz").inputStream()).use { it.readBytes() })
@@ -547,7 +627,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             b.step(4, "compiling", if (mods.isEmpty()) part(0.02) else part(0.18), part(0.98))
             val made = File(work, "image").apply { mkdirs() }
             val args = File(work, "image.args")
-            args.writeText(options(work, made, size, gc).joinToString("\n") { quote(it) } + "\n")
+            args.writeText(options(work, made, size, gc, phone).joinToString("\n") { quote(it) } + "\n")
             val env = mapOf("MALLOC_ARENA_MAX" to "2", "TMPDIR" to File(work, "tmp").path, "TMP" to File(work, "tmp").path, "TEMP" to File(work, "tmp").path)
             val cmd = if (os != "windows") listOf(File(g, "bin/native-image").path, "@${args.path}") else {
                 // the C++ tools' environment first; idle priority, which what it starts inherits
@@ -555,6 +635,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
                 bat.writeText("@echo off\r\nchcp 65001 >nul\r\ncall \"${vcvars()!!.path}\" >nul\r\nstart \"\" /low /b /wait cmd /c \"\"${File(g, "bin/native-image.cmd")}\" @\"${args.path}\"\"\r\nexit /b %errorlevel%\r\n")
                 listOf("cmd.exe", "/c", bat.path)
             }
+            if (phone) return finishPhone(w, game, work, parts, cmd, env, gc, version(g), was, b, ::part)
             val exe = File(made, exe(w).name)
             for (go in 1..2) {
                 b.run(cmd, work, work, env) { l -> Regex("^\\[(\\d)/8] ").find(l)?.let { m -> m.groupValues[1].toInt().let { b.at(PHASES[it].first, PHASES[it].second) } } }
@@ -591,6 +672,48 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         } finally {
             if (pc.env("PZOPT_KEEP_NATIVE_WORK") == null) runCatching { wts.removeTree(work.toPath(), null) }
         }
+    }
+
+    /** The end of the way for a phone: native-image writes an object file, the linker makes the library of it, and the package is put together. */
+    private fun finishPhone(w: Worktree, game: File, work: File, parts: File, cmd: List<String>, env: Map<String, String>, gc: String, graalvm: String, was: Map<String, String>, b: Build, part: (Double) -> Double) {
+        fun props(f: File) = Properties().apply { f.takeIf { it.isFile }?.inputStream()?.use { load(it) } }
+        b.run(cmd, work, work, env) { l -> Regex("^\\[(\\d)/8] ").find(l)?.let { m -> m.groupValues[1].toInt().let { b.at(PHASES[it].first, PHASES[it].second) } } }
+        val svm = File(work, "tmp").listFiles().orEmpty().firstOrNull { File(it, "libpzgame.o").isFile } ?: throw IOException("no program came out (all of it is in build-phone.log)")
+        b.at(1.0, "linking")
+        val lib = File(work, "phone/lib").apply { mkdirs() }
+        val so = File(lib, "libpzgame.so")
+        b.run(Phone.link(own, parts, svm, so), work, work)
+        File(svm, "libpzgame.o").delete()
+        val stubs = File(Phone.linker(own), "sysroot").walkTopDown().filter { it.extension == "so" }.toList()
+        Phone.look(so, stubs)?.let { throw IOException("the image is not usable: $it") }
+        File(parts, "lib").listFiles().orEmpty().forEach { it.copyTo(File(lib, it.name), true) }
+
+        b.step(5, "packing", part(0.98), 1.0)
+        val build = props(File(game, "pzopt/build-info.properties"))
+        val version = props(File(work, "phone.properties")).getProperty("version")
+        val commit = build.getProperty("commit")?.removeSuffix("-dirty")?.take(8)
+        val name = version + when { !File(game, "pzopt").isDirectory -> ""; commit == null -> " + PZ Optimization"; else -> " + PZ Optimization $commit" }
+        val branch = props(File(work, "branch.properties")).let { q -> q.stringPropertyNames().associateWith { q.getProperty(it) } }
+        val files = LinkedHashMap<String, File>()
+        for (f in lib.listFiles().orEmpty().sortedBy { it.name != "libpzgame.so" }) files["lib/${f.name}"] = f
+        for (p in Phone.files(game, settings("phone-leave"))) files["files/$p"] = File(game, p)
+        val head = linkedMapOf<String, Any?>("format" to 1, "type" to "zomdroid-native-image", "name" to name, "madeBy" to "PZ Optimization Launcher ${SelfUpdate.VERSION_HERE}", "madeAt" to Phone.now(),
+            "game" to linkedMapOf("version" to version, "revision" to revision(game), "jarSha256" to sha(File(game, "projectzomboid.jar"))),
+            "abi" to "arm64-v8a", "minSdk" to Phone.API, "library" to "lib/libpzgame.so", "mainClass" to "pzni/Start",
+            "vmArgs" to Phone.arguments(gc, (settings("off") + settings("phone-off")).map { "-Dpzopt.$it=false" } + settings("phone-set").map { "-Dpzopt.$it" }, branch, "made ${LocalDateTime.now().withNano(0)} with GraalVM $graalvm, $gc"),
+            "minHeapMb" to 2048, "heapMb" to 3072)
+        val made = File(work, "package").apply { mkdirs() }
+        val file = "zomdroid-" + name.lowercase().replace(Regex("[^a-z0-9.]+"), "-") + ".zip"
+        Phone.pack(File(made, file), head, files, { b.j.cancelled }) { b.at(it, "") }
+        val q = Properties()
+        q["made"] = LocalDateTime.now().withNano(0).toString(); q["gc"] = gc; q["graalvm"] = graalvm; q["file"] = file; q["name"] = name
+        for ((k, v) in was) q["from.$k"] = v
+        File(made, Phone.PROPS).outputStream().use { q.store(it, "PZ Optimization launcher: what this package was made from") }
+        if (phoneDir(w).exists()) wts.removeTree(phoneDir(w).toPath(), null)
+        wts.rename(made, phoneDir(w))
+        b.at(1.0, "")
+        b.say("\n${files.size} files, ${File(phoneDir(w), file).length() / 1_000_000} MB: phone/$file\ndone in ${b.time()}")
+        log("${w.name}: the package for the phone is ready, made in ${b.time()}. SHOW it in WORKTREES, copy it to the phone and import it in Zomdroid", Tone.GOOD)
     }
 
     private fun quote(s: String) = if (s.any { it.isWhitespace() || it == '"' || it == '\\' }) "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" else s
@@ -643,24 +766,25 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     private fun need(mods: Boolean) = least(mods) * 1_048_576L + BESIDE
 
     /** What native-image is told. */
-    internal fun options(work: File, made: File, size: Size = size(false), gc: String = collector(FRAME_FOR)): List<String> = buildList {
-        val linux = os == "linux"
+    internal fun options(work: File, made: File, size: Size = size(false), gc: String = collector(FRAME_FOR), phone: Boolean = false): List<String> = buildList {
+        val linux = os == "linux" && !phone
         add("-J-Xmx${size.heap}m"); add("-J-XX:+UseCompactObjectHeaders")
         if (size.small) for (o in listOf("-XX:-UseParallelGC", "-XX:+UseSerialGC", "-Xmn400m")) add("-J$o")
         add("-J-XX:GCTimeLimit=80"); add("-J-XX:GCHeapFreeLimit=5")
-        for (o in listOf("--add-opens=java.base/java.lang.invoke", "--add-opens=jdk.graal.compiler/jdk.graal.compiler.code", "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.hosted", "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.hosted.code")) add("-J$o=ALL-UNNAMED")
+        for (o in listOf("--add-opens=java.base/java.lang.invoke", "--add-opens=jdk.graal.compiler/jdk.graal.compiler.code", "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.hosted", "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.hosted.code") + if (phone) listOf("--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.hosted.c") else emptyList()) add("-J$o=ALL-UNNAMED")
         add("--no-fallback"); add("-cp"); add(File(work, "app.jar").path + File.pathSeparator + File(work, "slim").path)
         add("-H:+UnlockExperimentalVMOptions")
         // the two that made the build need 9 GB instead of 5: a static initialiser it tried to run itself, with loops written out to
         // millions of steps before it gave up, and a source line kept for every machine instruction (Slim.java lets go of them)
-        add("-H:SimulateClassInitializerMaxLoopIterations=100"); add("--features=pzni.slim.Slim,pzfix.VarForms")
-        add("-H:ConfigurationFileDirectories=" + listOf("generated", "recorded").joinToString(",") { File(work, "meta/$it").path })
+        add("-H:SimulateClassInitializerMaxLoopIterations=100"); add("--features=pzni.slim.Slim,pzfix.VarForms" + if (phone) ",pzni.slim.Android" else "")
+        add("-H:ConfigurationFileDirectories=" + (listOf("generated", "recorded") + if (phone) listOf("phone") else emptyList()).joinToString(",") { File(work, "meta/$it").path })
         add("-H:TempDirectory=" + File(work, "tmp").path)
         add("--enable-native-access=ALL-UNNAMED"); add("--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED")
         add("--initialize-at-build-time=org.xml.sax.helpers.DefaultHandler,org.xml.sax.helpers.LocatorImpl")
         add("-H:+AddAllCharsets"); add("--enable-url-protocols=http,https,jar"); add("-H:+ReportExceptionStackTraces")
         add("-O3")
-        if (pc.arch == "x64") add("-march=x86-64-v3")            // "native" and v4 compute some of the game's floats differently
+        if (phone) addAll(Phone.options(work, File(work, "src/$ANDROID")))
+        else if (pc.arch == "x64") add("-march=x86-64-v3")            // "native" and v4 compute some of the game's floats differently
         if (linux) {
             val have = flags().orEmpty()
             CPU.filter { it.second in have }.takeIf { it.isNotEmpty() }?.let { add("-H:CPUFeatures=" + it.joinToString(",") { f -> f.first }) }
@@ -685,7 +809,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         }
         pc.env("PZOPT_NATIVE_OPTIONS")?.let { addAll(it.split(' ')) }            // for trying things out
         add("--parallelism=${Runtime.getRuntime().availableProcessors().coerceIn(2, if (size.small) 4 else 8)}")
-        add("-o"); add(File(made, "ProjectZomboid64").path)
+        add("-o"); add(File(made, if (phone) "libpzgame" else "ProjectZomboid64").path)
         add("pzni.Start")
     }
 
@@ -794,6 +918,8 @@ class Native(private val wts: Worktrees, private val os: String, private val own
 
     companion object {
         const val PROPS = "native.properties"
+        /** The folder of the jar's native/ only an image for a phone needs. */
+        private const val ANDROID = "android/"
         /** Raise it when [options] or the steps change what an image is: images made before are out of date then. */
         private const val VERSION = 1
         const val ZOMBIEBUDDY = "me.zed_0xff.zombie_buddy"

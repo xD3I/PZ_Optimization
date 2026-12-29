@@ -1,0 +1,18 @@
+What an image for an Android phone needs beside the builder, made by launcher/android/build.sh with Google's NDK r28c (clang, Android 11 / API 30, 16 KB pages):
+
+static/lib{java,nio,net,extnet,zip,management,management_ext}.a
+  The C part of Java's class library, OpenJDK 25.0.3: https://github.com/openjdk/jdk25u, 2fce64f0ecc22355298b9ab9c1ba9477a2f1ec86 (tag jdk-25.0.3-ga), unchanged.
+  GNU GPL version 2 with the Classpath Exception: licenses/openjdk-graalvm.txt. Copyright (c) Oracle and/or its affiliates.
+static/liblibchelper.a, static/libjvm.a
+  GraalVM Community's support code for images: https://github.com/oracle/graal, dbf49c84828af03fa88021e71d4ebcf37a78356d (tag graal-25.0.3),
+  substratevm/src/com.oracle.svm.native.{libchelper,jvm.posix}, unchanged; and launcher/android/src/shim.c. The same licence.
+lib/liblwjgl.so, liblwjgl_opengl.so, liblwjgl_stb.so
+  LWJGL 3.4.1: https://github.com/LWJGL/lwjgl3, b800ccffab14396fc529ddb6c931b7c5c5226763, unchanged, BSD: licenses/lwjgl.txt; stb inside (public domain or MIT);
+  libffi 3.5.2 inside liblwjgl.so: https://github.com/libffi/libffi/releases/tag/v3.5.2 (MIT): licenses/libffi.txt.
+lib/libawt.so
+  This project's (launcher/android/src/awt.c): the empty start functions Java's picture classes look for.
+cap/
+  The sizes and constants of Android's C structures, as GraalVM's builder asked for them (launcher/android/cap.sh). Numbers and names only.
+
+The sources of the GPL parts belong into every launcher release that carries these files: build/launcher/android/pzopt-launcher-android-sources.tar.gz, which build.sh writes.
+Nothing here comes from Oracle GraalVM; it, and Google's linker, are downloaded from Oracle and Google by the player.

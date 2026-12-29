@@ -26,6 +26,8 @@ no game to run and is not bound to a game's version. See "Distribution".
 | `Native.kt` | a worktree as a GraalVM native image, the engine (no drawing): see "Native images" |
 | `NativePage.kt` | its row in the WORKTREES detail and the NATIVE IMAGE dialog |
 | `resources/native/` | the image builder's own Java sources, compiled on the player's PC by the GraalVM there; a recorded list of names; the optimization profile |
+| `Phone.kt` | what an image for an Android phone has beside one for a PC: linker, options, the package for Zomdroid: see "Images for an Android phone" |
+| `android/` | makes the arm64 parts in `resources/native/android` from source (by hand, not part of a build) |
 | `Store.kt` | the files worktrees share, once per content (pnpm / bun style): see "The store" |
 | `WorktreesPage.kt` | the WORKTREES tab, the NEW WORKTREE and DELETE dialogs |
 | `Shortcuts.kt` | a worktree on the desktop and in Steam's library: see "Shortcuts"; `Vdf`: Steam's binary list |
@@ -276,6 +278,35 @@ It is for slow PCs with few cores (the numbers in the dialog are measured: `docs
 - Off in an image: the updater inside the game, the Lua compiler (`luaJit`, `luaJavaFast`), `aotCache`, everything that needs an agent.
 - To try things: `PZOPT_KEEP_NATIVE_WORK=1`, `PZOPT_NATIVE_GC=serial`, `PZOPT_NATIVE_HEAP=<MB>`, `PZOPT_NATIVE_OPTIONS` (for native-image), `PZOPT_NATIVE_ARGUMENTS` (for the image);
   `test/Rig.kt` `native | convert | image | play`; `--screenshot <file> --live <s> --click x,y …` works the real pages without a window (without `--live` it is a dry run). The Windows paths are tested with made-up folders only (`test/NativeTest.kt`); nobody has made an image on Windows yet. An 8 GB Windows PC gets the same small build, with nothing but the heap to bound it (page file instead of compressed swap): not tried.
+
+### Images for an Android phone (2026-12-28)
+
+The NATIVE IMAGE dialog's second target, ANDROID PHONE: the same steps make `<worktree>/phone/zomdroid-<name>.zip`, which the player copies to the phone and imports in Zomdroid
+(instance settings > Native image). The format is agreed with Zomdroid (`image.json` format 1, `lib/`, `files/`): `Native.finishPhone` and `Phone.pack` write it. PC image and package of a
+worktree are independent (`native/`, `phone/`); the log is `native-logs/build-phone.log`. Java mods are never in it.
+
+- **No NDK, no C compiler, no emulator on the player's PC.** native-image writes one object file and stops (`-H:+ExitAfterRelocatableImageWrite`); what it would ask a C compiler and a phone, the
+  sizes of Android's C structures, comes from the jar (`-H:+UseCAPCache`, `native/android/cap`); Google's `lld` links it (`Phone.link`). lld and Android's stub libraries are ten files taken
+  out of Google's NDK archive with HTTP ranges (`Phone.PARTS`: offset, sizes, sha256), 25 MB instead of 722, kept in `<launcher's folder>/android-linker` (64 MB, half of it on a disk that compresses).
+- **In the jar** (`resources/native/android`, 2.2 MB, 0.6 MB of the download): the static C libraries of OpenJDK and GraalVM (GPL + Classpath Exception), LWJGL 3.4.1's three libraries, an empty `libawt.so`.
+  Made by `launcher/android/build.sh` (`build.sh cap` for the answers too), commits pinned there, origin and licences in `PROVENANCE.txt` and `licenses/`. **A launcher release that carries them has to
+  publish `build/launcher/android/pzopt-launcher-android-sources.tar.gz` beside it.** After a new `FRAME_FOR` run `build.sh cap` with that GraalVM. SQLite's library comes out of the player's own game jar.
+- **Exactly GraalVM `FRAME_FOR`** (the libraries and answers belong to it); any other one here is ignored and that one downloaded.
+- **Two classes of the builder are changed** on the player's PC (never shipped) and given to it with `--patch-module`: names of Android's C libraries, and callback code readable too, not only executable
+  (`Phone.foreign` in `resources/native/android/build`). `pzni.slim.Android` takes a folder that does not exist out of the builder's list: without it the build ends after the analysis.
+- **What Zomdroid changes in the game's classes at run time is changed at build time** (`resources/native/android/build/pzni/build/Phone.java`, its hooks `image/pzni/Phone.java`): no list of the PC's parts, the old
+  picture for the menu's video, FMOD loaded by Zomdroid, OpenGL 3.3 reported as absent (the game's 2.1 drawing, as Zomdroid has it on every renderer), one text per shader, two old field names for the network library, the keyboard's file, the controller's A on Build 42.22. The log lists
+  them; `NOT CHANGED` there means that the game looks different now. Its performance patches are not carried over.
+- **Refused** (dialog, before anything is downloaded): a PZ Optimization that draws a black world with phones' OpenGL, found by a name in its class (`phone-needs` in `android/settings.txt`), not by its version; a
+  game without `natives/android`. The builder refuses another LWJGL than 3.4.1.
+- **Linux on x86-64 only.** native-image takes `java.base`, so its file system classes, from the Java it runs on, and writes the object format of that system: on Windows and macOS the image would hold Windows' or
+  macOS' file code. The choice is hidden there, one line says why. WSL might do on Windows; not tried.
+- The finished library is looked at (`Phone.look`): ARM, 16 KB pages, `JNI_CreateJavaVM`, nothing asked for that Android's libraries lack.
+- By hand: `test/Rig.kt` `native-phone | convert-phone <worktree>`.Measured on the desktop with 4 of its 16 threads (game 42.23, 2026-12-28): 6:24 with the launcher's own choice
+  (7.5 GB heap, peak 7.35 GB), 8:13 with 3.8 GB (peak 5.05 GB, the least the launcher gives it). Library 188 MB, package 103 MB, 217 MB on the phone. It asks for the same 221 functions of Android and exports the same start functions as the image made by hand.
+  native-image writes its list of exports only when it calls the linker itself, so `Phone.link` writes its own.
+- Open: compiled for every ARM processor (`-march=compatibility`; what phones since 2018 can do more is not used); `java.base` holds a few x86 numbers for file flags (`O_NOFOLLOW` and the like), without harm so
+  far; `ImageCheck` reads x86-64 only.
 
 ## Mod configuration (2026-12-23)
 

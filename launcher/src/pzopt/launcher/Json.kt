@@ -1,8 +1,19 @@
 package pzopt.launcher
 
-/** A small JSON reader for the GitHub API's answers: objects → Map, arrays → List, numbers → Double. */
+/** A small JSON reader for the GitHub API's answers: objects → Map, arrays → List, numbers → Double. And back to text. */
 object Json {
     fun parse(s: String): Any? = Reader(s).run { val v = value(); ws(); v }
+
+    fun text(v: Any?): String = when (v) {
+        is Map<*, *> -> v.entries.joinToString(",", "{", "}") { text("${it.key}") + ":" + text(it.value) }
+        is Iterable<*> -> v.joinToString(",\n", "[", "]") { text(it) }
+        is String -> buildString {
+            append('"')
+            for (c in v) when { c == '"' || c == '\\' -> append('\\').append(c); c < ' ' -> append("\\u%04x".format(c.code)); else -> append(c) }
+            append('"')
+        }
+        else -> "$v"
+    }
 
     private class Reader(val s: String) {
         var i = 0

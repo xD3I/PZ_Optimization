@@ -19,7 +19,7 @@ import java.util.zip.ZipInputStream
 class SelfUpdate(private val os: String, private val log: (String, Tone) -> Unit, private val wake: () -> Unit) {
     class Offer(val version: String, val url: String, val sha256: String?)
 
-    val version: String = SelfUpdate::class.java.getResource("/version.txt")?.readText()?.trim() ?: "0"
+    val version: String = VERSION_HERE
     /** The executable this was started from; null = not from one (a developer's build). */
     val exe: File? = (System.getenv("PZOPT_LAUNCHER_EXE") ?: System.getProperty("pzopt.launcher.exe"))?.let(::File)?.takeIf { it.isFile }
     @Volatile var offer: Offer? = null
@@ -77,6 +77,7 @@ class SelfUpdate(private val os: String, private val log: (String, Tone) -> Unit
         private val APP = listOf("MacOS/PZ Optimization", "Info.plist", "Resources/icon.icns", "_CodeSignature/CodeResources")
         private const val MOST = 256 shl 20
         private const val FROM = "https://github.com/xD3I/PZ_Optimization/releases/download/$TAG"
+        val VERSION_HERE: String = SelfUpdate::class.java.getResource("/version.txt")?.readText()?.trim() ?: "0"
         private val VERSION = Regex("(\\d{1,6})\\.(\\d{1,6})\\.(\\d{1,6})(?:-beta\\.(\\d{1,6}))?")
 
         /** The file pack.sh makes for this system. */

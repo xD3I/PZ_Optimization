@@ -202,7 +202,8 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         log("${w.name} starts ${if (on) "as its native image" else "with Java"}")
     }
 
-    fun convert(w: Worktree) { if (linksDry) log("dry run: would convert ${w.name}") else worktrees.native.convert(w) }
+    fun convert(w: Worktree, phone: Boolean = false) { if (linksDry) log("dry run: would convert ${w.name}${if (phone) " for a phone" else ""}") else worktrees.native.convert(w, phone) }
+    fun deletePhone(w: Worktree) { if (linksDry) log("dry run: would delete the phone's package of ${w.name}") else worktrees.native.deletePhone(w) }
     fun deleteImage(w: Worktree) {
         if (linksDry) return log("dry run: would delete the native image of ${w.name}")
         worktrees.native.delete(w)

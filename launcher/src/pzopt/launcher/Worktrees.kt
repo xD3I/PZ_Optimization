@@ -31,6 +31,7 @@ import java.util.concurrent.atomic.AtomicReference
  *     <root>/<name>/backups/, reports/     the launcher's zips of its saves, where its game cannot reach them
  *     <root>/<name>/cache/                 the sandboxed game's ~/.cache
  *     <root>/<name>/native/, native-logs/  its native image, if it was converted (see Native); not part of a copy of it
+ *     <root>/<name>/phone/                 the package for an Android phone, if one was made (see Phone); not part of a copy either
  *     <root>/.store/                       the files worktrees share (see Store), where the disk cannot clone
  *
  * The game runs from game/ with `-cachedir=<...>/Zomboid`, which moves everything it reads and writes under ~/Zomboid, and

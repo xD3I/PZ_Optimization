@@ -1,6 +1,6 @@
 package pzopt.launcher
 
-/** A worktree's native image in the WORKTREES tab: its row in the detail, and the dialog that makes, checks and removes it (see Native). */
+/** A worktree's native images in the WORKTREES tab: the row in the detail, and the dialog that makes, checks and removes the one for this PC and the one for an Android phone (see Native, Phone). */
 class NativePage(private val ui: Ui, private val model: Model, private val s: Screen, private val page: WorktreesPage) {
     private val g = ui.g
     private val t = ui.t
@@ -20,7 +20,7 @@ class NativePage(private val ui: Ui, private val model: Model, private val s: Sc
         val i = native.image(wt)
         val died = native.died[wt.dir.path]
         if (i == null) {
-            say("Java starts it. An image can help a slow PC", lx, at)
+            say(if (native.phone(wt) != null) "Java starts it here. The package for the phone is ready" else if (Phone.problem(model.os, native.pc.arch) == null) "Java starts it. An image can help a slow PC, or be for an Android phone" else "Java starts it. An image can help a slow PC", lx, at)
             if (s.secondary("wtNative", end, y - 4f, "CONVERT…")) show(wt)
             return
         }
@@ -39,20 +39,25 @@ class NativePage(private val ui: Ui, private val model: Model, private val s: Sc
     private var ready: Native.Ready? = null
     private var looking = false
     private var lookedFor: Any? = null
+    /** The dialog is about the image for a phone, not the one for this PC. */
+    private var phone = false
 
-    internal fun show(wt: Worktree) {
+    internal fun show(wt: Worktree, phone: Boolean = false) {
         shown = wt
+        this.phone = phone
         ready = null; lookedFor = null
         ui.set("native.open", 0f)
     }
 
-    /** The PC is looked at on a worker, again when the choice of mods changes. */
+    private fun key(wt: Worktree) = Triple(wt.dir.path, wt.imageMods, phone)
+
+    /** The PC is looked at on a worker, again when the choice of mods or of the target changes. */
     private fun look(wt: Worktree) {
-        val key = wt.dir.path to wt.imageMods
+        val key = key(wt); val phone = phone
         if (lookedFor == key || looking) return
         lookedFor = key; looking = true
         Thread({
-            try { ready = native.ready(wt) } catch (e: Throwable) { model.log("cannot look at this PC: ${e.message}", Tone.BAD) } finally { looking = false; model.wake() }
+            try { ready = native.ready(wt, phone) } catch (e: Throwable) { model.log("cannot look at this PC: ${e.message}", Tone.BAD) } finally { looking = false; model.wake() }
         }, "native-ready").apply { isDaemon = true }.start()
     }
 
@@ -60,37 +65,45 @@ class NativePage(private val ui: Ui, private val model: Model, private val s: Sc
         // an image that ended at its start: the player pressed PLAY, so the answer comes to them
         model.worktree?.let { if (shown == null && native.died[it.dir.path] != null && told.add(it.dir.path + native.died[it.dir.path])) show(it) }
         val wt = shown?.let { o -> model.worktreeList().firstOrNull { it.dir == o.dir } } ?: run { shown = null; return }
+        val can = Phone.problem(model.os, native.pc.arch) == null
+        if (!can) phone = false
         look(wt)
         ui.inPopup = true
         val open = ui.ease("native.open", 1f, 16f)
         val pad = 36f; val rowH = 24f; val lineH = 18f
         val pw = minOf(860f, w - 2 * 72f)
         val cw = pw - 2 * pad
-        val r = ready
-        val i = native.image(wt)
-        val died = native.died[wt.dir.path]
+        val r = ready?.takeIf { lookedFor == key(wt) && !looking }
+        val i = if (phone) null else native.image(wt)
+        val pack = if (phone) native.phone(wt) else null
+        val died = if (phone) null else native.died[wt.dir.path]
         val linux = model.os == "linux"
         val system = if (model.os == "windows") "Windows" else "macOS"
 
-        val about = s.wrap(s.fDesc, "Compiles this worktree's game, with PZ Optimization and its Java mods, into one program ahead of time, on this PC. " +
+        val about = s.wrap(s.fDesc, if (phone) "Compiles this worktree's game, with PZ Optimization, for an Android phone with Zomdroid. Everything goes into one file; nothing changes on this PC. " +
+            "EXPERIMENTAL." else "Compiles this worktree's game, with PZ Optimization and its Java mods, into one program ahead of time, on this PC. " +
             "The game with Java stays as it is, and you can switch back at any time.", cw)
-        val worth = s.wrap(s.fDesc, "It is for slow PCs with few cores: on a laptop with 4 cores the game ran about twice as fast in the first minutes and 28 % faster after five (Linux). " +
+        val worth = s.wrap(s.fDesc, if (phone) "Copy the file to the phone, with a cable or over your home network. In Zomdroid open the settings of an instance with the same game version, " +
+            "tap \"Import…\" under \"Native image\" and pick the file. It holds the game's code: keep it to yourself." else "It is for slow PCs with few cores: on a laptop with 4 cores the game ran about twice as fast in the first minutes and 28 % faster after five (Linux). " +
             "On a fast PC it is no faster, and with many mods it was slower.", cw)
-        val warn = if (linux) emptyList() else s.wrap(s.fDesc, (if (model.os == "macos") "EXPERIMENTAL: tried on one Mac only. What PZ Optimization reads from picture files stays off in it (clips in the menu, reflections on props). "
+        val warn = if (linux || phone) emptyList() else s.wrap(s.fDesc, (if (model.os == "macos") "EXPERIMENTAL: tried on one Mac only. What PZ Optimization reads from picture files stays off in it (clips in the menu, reflections on props). "
             else "EXPERIMENTAL: not tested on $system yet. ") + PAUSES, cw)
         val dead = if (died == null) emptyList() else s.wrap(s.fDesc, "The image ended while the game started: $died. Its output is in start.log. START WITH JAVA works as before.", cw).take(4)
         val checks = r?.checks.orEmpty()
         val texts = checks.map { c -> s.wrap(s.fDesc, c.text, cw - 150f - 20f - if (c.link != null) 70f else 0f).take(2) }
         val checkH = if (r == null) rowH else texts.sumOf { (it.size * 17f + 9f).toDouble() }.toFloat()
         val modLines = when {
+            phone -> listOf("Not in the image for a phone, and Zomdroid loads none beside it. Lua mods work as they are.")
             !wt.imageMods -> listOf("Built without them: in the image they do nothing. Lua mods work as they are.")
             r == null -> listOf("reading the mods…")
             r.mods.loader == null -> listOf("None is switched on. Lua mods work as they are.")
             else -> s.wrap(s.fDesc, "Built in: ${r.mods.fit.joinToString(", ") { it.name }}. Lua mods work as they are.", cw).take(3) +
                 r.mods.out.take(4).flatMap { s.wrap(s.fDesc, "Left out: ${it.name}, it ${it.problem}.", cw).take(2) }
         }
-        val hasMods = r?.mods?.loader != null || !wt.imageMods
-        val ph = pad + 44f + 24f + (dead.size * lineH + if (dead.isEmpty()) 0f else 12f) + (about.size + worth.size + warn.size) * lineH + 12f + (if (warn.isEmpty()) 0f else 8f) + 22f +
+        val hasMods = !phone && (r?.mods?.loader != null || !wt.imageMods)
+        val targetH = if (can) 44f else 0f
+        val only = if (can) emptyList() else s.wrap(s.fDesc, "An image for an Android phone (Zomdroid) can be made on a Linux PC only.", cw)
+        val ph = pad + 44f + 24f + targetH + (if (can) 0f else only.size * lineH + 6f) + (dead.size * lineH + if (dead.isEmpty()) 0f else 12f) + (about.size + worth.size + warn.size) * lineH + 12f + (if (warn.isEmpty()) 0f else 8f) + 22f +
             11f + 10f + checkH + 26f + 11f + 10f + modLines.size * lineH + (if (hasMods) 40f else 0f) + 34f + 42f + 26f + pad
         val (px, py) = page.sheet(w, h, pw, ph, open)
         val x = px + pad
@@ -100,11 +113,17 @@ class NativePage(private val ui: Ui, private val model: Model, private val s: Sc
         var close = s.secondary("nativeClose", x + cw, y - 15f, "CLOSE  ESC")
         t.right(s.fDesc, t.fit(s.fDesc, wt.name, cw - closeW), x + cw, y + 14f, Theme.dim)
         y += 14f + 26f
+        if (can) {
+            val v = s.choice("nativeTarget", x, y - 12f, 320f, 28f, listOf("THIS PC", "ANDROID PHONE"), if (phone) 1 else 0, enabled = native.died[wt.dir.path] == null)
+            phone = v == 1
+            y += targetH
+        }
         fun lines(l: List<String>, c: Col) { for (a in l) { t.draw(s.fDesc, a, x, y, c); y += lineH } }
         if (dead.isNotEmpty()) { lines(dead, Theme.white); y += 12f }
         lines(about, Theme.grey); y += 6f
         lines(worth, Theme.grey); y += 6f
         if (warn.isNotEmpty()) { lines(warn, Theme.white); y += 8f }
+        if (only.isNotEmpty()) { lines(only, Theme.dim); y += 6f }
         y += 14f
 
         y = s.head(x, y, cw, "THIS PC") + 10f
@@ -130,28 +149,34 @@ class NativePage(private val ui: Ui, private val model: Model, private val s: Sc
 
         val busy = wts.job != null
         val fy = py + ph - pad - 42f
+        val failed = (if (phone) native.failedPhone else native.failed)[wt.dir.path].orEmpty()
         val state = when {
-            native.failed[wt.dir.path].orEmpty().isNotEmpty() -> "Last time it did not work: ${native.failed[wt.dir.path]}"
+            failed.isNotEmpty() -> "Last time it did not work: $failed"
             busy -> "wait: ${wts.job?.verb?.lowercase()} ${wts.job?.name}"
+            pack != null && pack.stale.isNotEmpty() -> "The file is out of date: ${pack.stale.joinToString(", ")}."
+            pack != null -> "${pack.name}, made ${pack.made?.let { s.day(it) } ?: ""}, ${Model.mb(pack.size)}. SHOW FILE opens its folder."
             i == null && r?.little == true -> "Takes 20 to 40 minutes with this little free memory. Close other programs and do not play meanwhile."
             i == null -> "Takes 5 to 15 minutes at low priority; do not play meanwhile."
             i.stale.isNotEmpty() -> "The image is out of date: ${i.stale.joinToString(", ")}."
             else -> "Made ${i.made?.let { s.day(it) } ?: ""}, ${Model.mb(i.size)}" + (if (i.mods.isEmpty()) ", without Java mods" else ", with ${i.mods.joinToString(", ")}") + ". It fits."
         }
-        t.draw(s.fDesc, t.fit(s.fDesc, state, cw), x, fy - 16f, if (native.failed[wt.dir.path].orEmpty().isNotEmpty()) Theme.white else Theme.dim)
+        t.draw(s.fDesc, t.fit(s.fDesc, state, cw), x, fy - 16f, if (failed.isNotEmpty()) Theme.white else Theme.dim)
         val gap = 10f; val bw = (cw - 3 * gap) / 4f
         if (s.button("nativeLogs", x, fy, bw, 42f, "SHOW LOGS", enabled = native.logs(wt).isDirectory)) model.reveal(native.logs(wt))
-        if (s.confirm("nativeDelete", x + bw + gap, fy, bw, 42f, "DELETE IMAGE", s.fButton, enabled = i != null && !busy)) model.deleteImage(wt)
-        if (s.button("nativeJava", x + 2 * (bw + gap), fy, bw, 42f, "START WITH JAVA", primary = died != null, enabled = !busy && !wts.running(wt))) {
+        if (phone) { if (s.confirm("nativeDelete", x + bw + gap, fy, bw, 42f, "DELETE FILE", s.fButton, enabled = pack != null && !busy)) model.deletePhone(wt) }
+        else if (s.confirm("nativeDelete", x + bw + gap, fy, bw, 42f, "DELETE IMAGE", s.fButton, enabled = i != null && !busy)) model.deleteImage(wt)
+        if (phone) { if (s.button("nativeShow", x + 2 * (bw + gap), fy, bw, 42f, "SHOW FILE", primary = pack?.stale?.isEmpty() == true, enabled = pack != null)) model.reveal(pack!!.file) }
+        else if (s.button("nativeJava", x + 2 * (bw + gap), fy, bw, 42f, "START WITH JAVA", primary = died != null, enabled = !busy && !wts.running(wt))) {
             native.died.remove(wt.dir.path)
             if (wt.image) model.useImage(wt, false)
             if (wt.dir != model.worktree?.dir) model.use(wt)
             model.play()
             close = true
         }
-        val ok = r?.ok == true && !busy && lookedFor == wt.dir.path to wt.imageMods && !looking
-        if (s.button("nativeGo", x + 3 * (bw + gap), fy, bw, 42f, if (i == null) "CONVERT" else "CONVERT AGAIN", primary = ok && died == null && (i == null || i.stale.isNotEmpty()), enabled = ok)) {
-            model.convert(wt); close = true
+        val ok = r?.ok == true && !busy
+        val fits = if (phone) pack?.stale?.isEmpty() else i?.stale?.isEmpty()          // null: there is none
+        if (s.button("nativeGo", x + 3 * (bw + gap), fy, bw, 42f, if (fits == null) "CONVERT" else "CONVERT AGAIN", primary = ok && died == null && fits != true, enabled = ok)) {
+            model.convert(wt, phone); close = true
         }
         val inside = ui.hit(px, py, pw, ph)
         if (ui.escape || (ui.pressed && !inside)) { close = true; ui.pressed = false }
