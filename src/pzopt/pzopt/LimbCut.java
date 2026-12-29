@@ -41,7 +41,7 @@ public final class LimbCut {
    /** The flesh on the limb: how wide, and how far inside its end (mesh units, a man is 1 tall): where the limb has its full width. */
    static final float[] LID = {0F, 0.74F, 0.6F, 0.66F, 0.62F, 0.66F, 0.62F, 0.86F, 0.92F, 0.86F, 0.92F};
    static final float[] INSIDE = {0F, 0.02F, 0.008F, 0.05F, 0.042F, 0.05F, 0.042F, 0.016F, 0.008F, 0.016F, 0.008F};
-   static final float[] STRENGTH = {0F, 330F, 150F, 175F, 155F, 175F, 155F, 160F, 135F, 160F, 135F};
+   static final float[] STRENGTH = {0F, 340F, 150F, 175F, 155F, 175F, 155F, 160F, 135F, 160F, 135F};
 
    /** What one body has lost. Written by the game thread. */
    public static final class State {
