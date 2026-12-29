@@ -87,12 +87,17 @@ public final class RagdollLimbs {
       if (s != null && s.wish != 0) {
          int p = s.wish;
          s.wish = 0;
-         if (tear(rc, z, player, 1 << p, true) != 0) {
+         if (tear(rc, z, player, 1 << p, !s.wishCrush) != 0) {
             blades++;
             float a = s.wishAngle;
-            shove(rc, p, (float)Math.cos(a) * 2.5F, 2.2F, (float)Math.sin(a) * 2.5F, 0F, 0F, 0F);
-            float m = RagdollSolid.MASS[1] / 0.0143F * 2.2F, back = s.wishBack; // the blow itself: without it the body sinks on its knees and stays there
-            RagdollTension.push(rc.getID(), 1, (float)Math.cos(back) * m, 0F, (float)Math.sin(back) * m, 0F, 0.1F, 0F);
+            if (p == LimbCut.WAIST) { // a blade: the upper half slides off to the side of the swing; a sledgehammer takes it along
+               float v = s.wishCrush ? 2.1F : 1.3F, to = s.wishCrush ? s.wishBack : a;
+               shove(rc, p, (float)Math.cos(to) * v, s.wishCrush ? 1.2F : 0.8F, (float)Math.sin(to) * v, 0F, 0F, 0F);
+            } else {
+               shove(rc, p, (float)Math.cos(a) * 2.5F, 2.2F, (float)Math.sin(a) * 2.5F, 0F, 0F, 0F);
+               float m = RagdollSolid.MASS[1] / 0.0143F * 2.2F, back = s.wishBack; // the blow itself: without it the body sinks on its knees and stays there
+               RagdollTension.push(rc.getID(), 1, (float)Math.cos(back) * m, 0F, (float)Math.sin(back) * m, 0F, 0.1F, 0F);
+            }
          }
       }
       if (s != null && s.later != 0 && !busy()) { // a blast's parts held back from a full frame
@@ -416,7 +421,7 @@ public final class RagdollLimbs {
             }
          }
          float h = p == LimbCut.HEAD ? 0.55F : p > 6 ? 0.45F : p == LimbCut.WAIST ? 0.38F : p == 3 || p == 5 ? 0.3F : 0.15F;
-         for (int i = 0, n = clean ? 3 : p == LimbCut.WAIST ? 12 : Integer.bitCount(parts) > 1 ? 4 : 6; i < n && bits < 48; i++, bits++) {
+         for (int i = 0, n = clean ? p == LimbCut.WAIST ? 6 : 3 : p == LimbCut.WAIST ? 12 : Integer.bitCount(parts) > 1 ? 4 : 6; i < n && bits < 48; i++, bits++) {
             new IsoZombieGiblets(i % 3 == 0 ? IsoZombieGiblets.GibletType.B : IsoZombieGiblets.GibletType.A, z.getCell(), z.getX(), z.getY(), z.getZ() + h, (RANDOM.nextFloat() - 0.5F) * 0.7F, (RANDOM.nextFloat() - 0.5F) * 0.7F);
          }
       }
@@ -550,9 +555,16 @@ public final class RagdollLimbs {
       }
    }
 
-   /** IsoZombie.hitConsequences, the blow is dealt: a heavy blade that kills with a critical hit takes a head or an arm. */
+   /** IsoZombie.hitConsequences, the blow is dealt: a heavy blade that kills with a critical hit takes a head or an arm; ragdollHalves: it, a pickaxe or a sledgehammer may go through the waist. */
    public static void hit(IsoZombie z, HandWeapon w, IsoGameCharacter by) {
-      if (!on() || w == null || by == null || w.isRanged() || !z.isDead() || !by.isCriticalHit() || !heavyBlade(w, pct(z)) || !z.hasAnimationPlayer() || !z.canRagdoll()) {
+      if (!on() || w == null || by == null || w.isRanged() || !z.isDead() || !by.isCriticalHit() || !z.hasAnimationPlayer() || !z.canRagdoll()) {
+         return;
+      }
+      boolean edge = w.isOfWeaponCategory(WeaponCategory.AXE) || w.isOfWeaponCategory(WeaponCategory.LONG_BLADE), pick = w.hasTag(zombie.scripting.objects.ItemTag.PICK_AXE);
+      int kind = edge ? LimbCut.EDGE : w.isOfWeaponCategory(WeaponCategory.BLUNT) ? LimbCut.BLUNT : LimbCut.NONE;
+      float half = Config.RAGDOLL_HALVES && !z.isOnFloor() ? LimbCut.halves(kind, w.getMaxDamage(), w.getWeight(), w.isTwoHandWeapon(), pct(z)) : 0F; // one on the ground is struck from above
+      boolean through = half > 0F && RANDOM.nextFloat() < half;
+      if (!through && !heavyBlade(w, pct(z))) {
          return;
       }
       AnimationPlayer player = z.getAnimationPlayer();
@@ -562,7 +574,8 @@ public final class RagdollLimbs {
       LimbCut.State s = state(player);
       int h = (z.getPersistentOutfitID() * 0x9E3779B9) >>> 30, p = h < 2 ? LimbCut.HEAD : h == 2 ? 7 : 9;
       if (s.mask == 0) {
-         s.wish = p;
+         s.wish = through ? LimbCut.WAIST : p;
+         s.wishCrush = through && (pick || kind == LimbCut.BLUNT);
          s.wishBack = (float)Math.atan2(z.getY() - by.getY(), z.getX() - by.getX());
          s.wishAngle = s.wishBack + (h % 2 == 0 ? 0.9F : -0.9F);
       }

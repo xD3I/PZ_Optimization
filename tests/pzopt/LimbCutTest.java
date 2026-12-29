@@ -86,6 +86,14 @@ public final class LimbCutTest {
          h.add(p, 1F, 0F, 0F, RagdollForce.momentum("base:bullets_45", 0F, false) * RagdollForce.SCALE);
          check("a pistol never does", LimbCut.torn(h.push, 0, 80F, 1F, true) == 0);
       }
+      float[] chance = {LimbCut.halves(LimbCut.EDGE, 8F, 2F, true, 100F), LimbCut.halves(LimbCut.EDGE, 3F, 2F, true, 100F), LimbCut.halves(LimbCut.BLUNT, 3F, 6F, true, 100F),
+            LimbCut.halves(LimbCut.EDGE, 3F, 2F, false, 100F), LimbCut.halves(LimbCut.EDGE, 2.2F, 3F, true, 100F)};
+      System.out.println("through the waist: katana, sword, sledgehammer, machete, pickaxe " + java.util.Arrays.toString(chance));
+      for (int i = 0; i < chance.length; i++) {
+         check("each may, the stronger the more often: " + i, chance[i] >= 0.2F && chance[i] <= 0.65F && (i == 0 || chance[i] < chance[i - 1]));
+      }
+      check("an axe, a short sword, a hand axe do not", LimbCut.halves(LimbCut.EDGE, 2F, 3F, true, 100F) == 0F && LimbCut.halves(LimbCut.EDGE, 2F, 1.5F, false, 100F) == 0F && LimbCut.halves(LimbCut.EDGE, 1.5F, 1.5F, false, 80F) == 0F);
+      check("nor a baseball bat, a dumb bell, a spear, a knife", LimbCut.halves(LimbCut.BLUNT, 1.1F, 2F, true, 80F) == 0F && LimbCut.halves(LimbCut.BLUNT, 1F, 5F, false, 80F) == 0F && LimbCut.halves(LimbCut.NONE, 1.7F, 3F, true, 80F) == 0F);
       check("a shell into a leg takes the legs, not the waist", LimbCut.torn(shell(3, 9), 0, 100F, LimbCut.lump(1F), true) == (1 << 3 | 1 << 5));
       check("the upper half comes off whole", !LimbCut.may(1 << 7, LimbCut.WAIST) && !LimbCut.may(1 << LimbCut.HEAD, LimbCut.WAIST) && LimbCut.may(1 << 4, LimbCut.WAIST));
       check("and stays whole, the legs may still go", !LimbCut.may(2, LimbCut.HEAD) && !LimbCut.may(2, 10) && LimbCut.may(2, 3) && LimbCut.may(2, 6) && !LimbCut.may(2, LimbCut.WAIST));

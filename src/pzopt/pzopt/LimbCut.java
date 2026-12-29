@@ -55,6 +55,8 @@ public final class LimbCut {
       float[] headTo, headFrom, headAt;
       /** A blade is about to take this part, towards this angle on the map. */
       volatile int wish;
+      /** It does not cut but smash its way through: a sledgehammer, a pickaxe. */
+      boolean wishCrush;
       /** A blast's parts that wait for a frame with time left (many bodies at once), and the speed each flies off with (x y z a part). */
       int later;
       final float[] laterFly = new float[PARTS * 3];
@@ -78,6 +80,21 @@ public final class LimbCut {
    /** What the parts below a cut are drawn together to round its axis: arms stretched out to the sides must not show round a waist. */
    private static float under(int part) {
       return part == WAIST ? 0.12F : 0.35F;
+   }
+
+   static final int NONE = 0, EDGE = 1, BLUNT = 2;
+
+   /**
+    * ragdollHalves: how likely a killing critical blow with a hand weapon goes through the waist, by the game's own numbers of it (so other mods' weapons too): its
+    * greatest damage and both hands on it. At 100 %: a katana 0.65; a sword, a wood axe 0.52; a sledgehammer 0.31; a machete 0.25; a pickaxe 0.24; an axe, a short
+    * sword never. Something blunt has to be as heavy as a sledgehammer, and loses a fifth. {@code pct}: how much this body takes (ragdollLimbsPct and its build).
+    */
+   static float halves(int kind, float damage, float weight, boolean bothHands, float pct) {
+      if (kind == NONE || kind == BLUNT && (damage < 2.5F || weight < 4F || !bothHands)) {
+         return 0F;
+      }
+      float power = damage * (kind == BLUNT ? 0.8F : bothHands ? 1F : 0.75F) * 100F / pct;
+      return power < 2.1F ? 0F : Math.min(0.65F, 0.2F + (power - 2.1F) * 0.35F);
    }
 
    /** The other part of the same limb: only one cut a limb. */

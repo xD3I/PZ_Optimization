@@ -22,7 +22,7 @@ import zombie.iso.IsoWorld;
  * forearm, with as many pellets on them as the game gives at that distance ({@link #pellets}). {@code axe} / {@code pistol} = a row of six, a critical hit with
  * {@code limb_rig_axe} (Base.Axe) / one 9 mm each. {@code bomb} = a pipe bomb in a group of twenty, 0.7 to 4.5 squares away from it. {@code away} = the player 300
  * squares off and back, so the place is saved and loaded, with the bodies and limbs of the round before. The bodies stay {@code limb_rig_rest_s} (6) after the last
- * one. {@code <metres>:waist} = the chest and the belly (ragdollHalves). {@code run:pistol} / {@code run:gun} / {@code run:axe} = six sprinters come at the player, each is
+ * one. {@code cut:Katana} = {@code axe} with that weapon. {@code <metres>:waist} = the chest and the belly (ragdollHalves). {@code run:pistol} / {@code run:gun} / {@code run:axe} = six sprinters come at the player, each is
  * shot in the chest or struck {@code limb_rig_near} (4) squares away (ragdollMomentum). {@code aim} = real shots: the player holds the sights on a calf, a thigh, the place between the legs, an arm, the belly and the head of one zombie at a time,
  * {@code limb_rig_far} (1,2,3,4,6) squares away, and pulls the trigger once; the log's {@code ragdollLimbs: shell} lines say how many pellets met which part. Every shot is an event of its own in the log ({@code round=}), the bomb too.
  */
@@ -41,7 +41,7 @@ final class LimbRig {
    private static long nextNs, gapNs, restNs;
    private static int px, py, pz;
    private static float x0, y0;
-   private static HandWeapon gun, axe, pistol;
+   private static HandWeapon gun, axe, pistol, blade;
    private static Method hit;
    private static final ArrayList<IsoZombie> line = new ArrayList<>();
 
@@ -317,7 +317,8 @@ final class LimbRig {
          sprinters(IsoPlayer.getInstance());
          return;
       }
-      int colon = what.indexOf(':');
+      blade = what.startsWith("cut:") ? weapon(IsoPlayer.getInstance(), "Base." + what.substring(4)) : axe;
+      int colon = blade != axe ? -1 : what.indexOf(':');
       boolean bomb = what.equals("bomb");
       parts = colon < 0 ? ROW : what.endsWith("arm") ? ARM : what.endsWith("waist") ? WAIST : LEG;
       for (int i = 0, n = bomb ? RINGS.length : parts.length; i < n; i++) {
@@ -380,10 +381,11 @@ final class LimbRig {
 
    private static void kill(IsoPlayer p, IsoZombie z, RagdollBodyPart part, String what) throws ReflectiveOperationException {
       boolean can = z.canRagdoll();
-      if (what.equals("axe")) {
-         hold(p, axe);
+      if (what.equals("axe") || what.startsWith("cut:")) {
+         HandWeapon w = what.equals("axe") ? axe : blade;
+         hold(p, w);
          p.setCriticalHit(true);
-         z.Hit(axe, p, 10F, false, 1F, false);
+         z.Hit(w, p, 10F, false, 1F, false);
          p.setCriticalHit(false);
       } else {
          boolean small = what.equals("pistol");

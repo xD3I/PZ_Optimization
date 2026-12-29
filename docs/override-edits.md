@@ -11303,6 +11303,9 @@ Off by default, live. `ragdollHalves` needs `ragdollLimbs` and adds no override 
   `Bip01_Spine` in this skeleton) stay together (`tools/ragdollrig/Half`). So the cut is at `Bip01_Spine1`; the legs stay the ragdoll, the character and the corpse, the upper half is the limb.
 - The upper half comes off only with its head and arms on, and loses neither afterwards; legs may go before or after.
 - A whole shell into spine or pelvis (their pushes added) against a strength of 360: up to about 2.5 m at 100 %. A pipe bomb: only within about 0.9 squares, about one body in six.
+- A killing critical blow on a standing zombie: by the weapon's own greatest damage, both hands or one, and `ragdollLimbsPct` (`LimbCut.halves`; at 100 %: katana 65 %, sword and wood axe 52, sledgehammer
+  31, machete 25, pickaxe 24, axe and short sword 0). Axes and long blades; blunt weapons from 4 kg and 2.5 damage in both hands. Otherwise the blow takes a head or an arm as before (blunt ones nothing).
+  A pickaxe or something blunt makes the mess and the push of a shot, a blade a clean cut. Rig: `limb_rig=cut:Katana`.
 - `BallisticsTarget.setCombatDamageDataProcessed` and `RagdollMelee.struck`: the speed the zombie had when it was hit is kept for its ragdoll (`pzopt.RagdollRun.hit`).
 - `IsoZombie`: field `pzoptSpeed`, followed at the end of `update` (smoothed over 0.12 s, a jump over the map counts as none), cleared in `resetForReuse`.
 - `RagdollTension.afterUpdate`: the bodies have just entered the world; `pzopt.RagdollMomentum` gives every part the zombie's speed, calves 0.73 of it, the head 1.15, the sum exact.
