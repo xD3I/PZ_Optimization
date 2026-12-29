@@ -62,7 +62,9 @@ class ModsPage(private val ui: Ui, private val model: Model, private val s: Scre
         y = cy + 40f
         target.save?.let { sv ->
             val c = s.cards.of(sv, model.gameDir)
-            t.draw(s.fDesc, t.fit(s.fDesc, listOfNotNull(c?.who ?: "reading…", c?.date).joinToString(" · "), w), x0, y, Theme.grey); y += 17f
+            t.draw(s.fDesc, t.fit(s.fDesc, listOfNotNull(c?.who ?: "reading…", c?.date).joinToString(" · "), w - 200f), x0, y, Theme.grey)
+            if (on.isNotEmpty() && s.secondary("modUse", x1, y - s.fDesc.cap / 2f, "USE FOR NEW GAMES")) model.useList(target)
+            y += 17f
         }
         for (l in s.wrap(s.fDesc, about, w) + s.wrap(s.fDesc, servers, w)) { t.draw(s.fDesc, l, x0, y, Theme.dim); y += 17f }
         y += 7f

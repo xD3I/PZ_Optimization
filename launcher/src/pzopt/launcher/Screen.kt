@@ -233,11 +233,9 @@ class Screen(private val ui: Ui, private val model: Model) {
         val instFont = if (w > 600f) fLine else fLog
         ix += t.draw(instFont, instLead + "  ", ix, y, Theme.grey)
         t.draw(instFont, instWord, ix, y, if (instFits) Theme.white else Theme.caption)
-        val option = model.steamOptionMac()
-        if (option != null && secondary("macOption", x1, y - fCap.cap / 2f, "COPY STEAM LAUNCH OPTION")) {
-            model.clipboard(option)
-            model.log("launch option copied: paste it in Steam > Properties > Launch options", Tone.GOOD)
-        } else if (option == null && model.latestState !in setOf("ok", "checking") && secondary("relAgain", x1, y - fCap.cap / 2f, "CHECK AGAIN")) model.refreshReleases()
+        val option = model.steamOption()
+        if (option != null && secondary("macOption", x1, y - fCap.cap / 2f, "COPY STEAM LAUNCH OPTION")) model.copySteamOption()
+        else if (option == null && model.latestState !in setOf("ok", "checking") && secondary("relAgain", x1, y - fCap.cap / 2f, "CHECK AGAIN")) model.refreshReleases()
         y += 22f
         val newest = fitting.firstOrNull()
         val hint = when {
@@ -598,6 +596,7 @@ class Screen(private val ui: Ui, private val model: Model) {
             model.worktree?.workshopShared == false && steam -> "friends, servers without Workshop mods"
             model.worktree != null && steam -> "playtime, friends and servers"
             model.worktree != null -> "single player, non-Steam servers"
+            steam && model.steamOptionMissing() -> "friends, Workshop mods"      // started from here: Steam's overlay is not in it
             steam -> "overlay, friends, Workshop mods"
             else -> "no Steam, so no Workshop mods"
         }, x, y, Theme.dim)
@@ -613,7 +612,8 @@ class Screen(private val ui: Ui, private val model: Model) {
 
         val ph = 96f
         val py = h - pad - ph
-        activity(x, y + 40f, w, py - (if (model.worktree != null) 96f else 50f))
+        val option = steam && model.steamOptionMissing()
+        activity(x, y + 40f, w, py - (if (model.worktree != null || option) 96f else 50f))
         val status = when {
             model.state == "nogame" -> "game not found"
             model.zipping != null && model.zipPurpose == "backup" -> "backing up the save first"
@@ -625,6 +625,10 @@ class Screen(private val ui: Ui, private val model: Model) {
             }
         }
         t.draw(fCap, status, x, py - 18f, Theme.caption)
+        if (option) {
+            t.draw(fDesc, t.fit(fDesc, "From Steam's library it needs a launch option", w), x, py - 64f, Theme.white)
+            if (secondary("sideOption", x + w, py - 42f - fDesc.cap / 2f, "COPY LAUNCH OPTION")) model.copySteamOption()
+        }
         model.worktree?.let { wt ->
             val safe = model.worktrees.sandboxed(wt, steam)
             t.draw(fDesc, t.fit(fDesc, if (safe && model.sandboxProblem != null) "the sandbox does not work here: see WORKTREES"
