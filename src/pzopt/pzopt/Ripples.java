@@ -57,7 +57,7 @@ public final class Ripples {
    static final int TILE_PX = 128, TILES_X = 128, TILES_Y = 64; // the tile grid (px of the offscreen view)
    static final int PER_TILE = 8; // ring indices a tile: two RGBA8 texels
    static final int TILE_UNIT = 18, LUT_UNIT = 19, FIELD_UNIT = 20; // free in the puddle program (stock 0-3; Ssr 13-15, HDR 3-8, clouds 16)
-   static volatile boolean failed = CoreGl.legacyMac();
+   static volatile boolean failed = CoreGl.legacyGl();
 
    // ring model (squares, seconds): the life; the alu mode's closed form of the iWave footstep (fitted, RING_FN)
    static final float LIFE = 1.8F;

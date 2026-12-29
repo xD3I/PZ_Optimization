@@ -111,7 +111,7 @@ public final class RealTrees {
 
       /** Game thread, once a frame: the setting; true when it switched. */
       boolean turn(boolean setting) {
-         boolean want = setting && Overrides.enabled() && !this.failed && !broken && !CoreGl.legacyMac();
+         boolean want = setting && Overrides.enabled() && !this.failed && !broken && !CoreGl.legacyGl();
          if (want && !this.ready) {
             load(this);
          }

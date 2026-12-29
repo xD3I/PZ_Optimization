@@ -46,12 +46,12 @@ public final class CloudShadow {
 
    /** Is the composite able to draw them (patched at launch, no failure)? */
    static boolean supported() {
-      return patched && !failed && !CoreGl.legacyMac();
+      return patched && !failed && !CoreGl.legacyGl();
    }
 
    /** Do the chunk textures need the direct-sun share (bare marks included)? Game thread. */
    static boolean wanted() {
-      return Config.SUN_SHADOWS && Config.CLOUD_SHADOWS && Overrides.enabled() && !CoreGl.legacyMac() && !failed;
+      return Config.SUN_SHADOWS && Config.CLOUD_SHADOWS && Overrides.enabled() && !CoreGl.legacyGl() && !failed;
    }
 
    /** Cloud shadows shade the scene this frame (the strength of the key light above zero). */
@@ -1084,7 +1084,7 @@ public final class CloudShadow {
     * main. Only when sun shadows and cloud shadows are on at launch (else the game keeps its own programs untouched).
     */
    public static String patchShader(String fileName, String code) {
-      if (fileName == null || code == null || CoreGl.legacyMac() || !Overrides.enabled() || !Config.CLOUD_SHADOWS || !Config.SUN_SHADOWS) {
+      if (fileName == null || code == null || CoreGl.legacyGl() || !Overrides.enabled() || !Config.CLOUD_SHADOWS || !Config.SUN_SHADOWS) {
          return code;
       }
       String f = fileName.replace('\\', '/');

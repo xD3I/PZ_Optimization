@@ -87,7 +87,7 @@ public final class VisCone {
    }
 
    private static boolean usable() {
-      return !broken && !CoreGl.legacyMac() && zombie.characters.IsoPlayer.numPlayers == 1 && (!memory() || MEMORY && !tilesBroken);
+      return !broken && !CoreGl.legacyGl() && zombie.characters.IsoPlayer.numPlayers == 1 && (!memory() || MEMORY && !tilesBroken);
    }
 
    // visConeMemory: the remembered places (Darkness.memoryPass) from the coverage target, the compute pass's sums and its tiles

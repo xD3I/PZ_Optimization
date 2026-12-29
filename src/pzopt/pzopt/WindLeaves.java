@@ -49,7 +49,7 @@ public final class WindLeaves {
    private static boolean failed;
 
    static boolean on() {
-      return Config.GROUND_COVER_WIND && GroundCover.on() && !failed && !CoreGl.legacyMac();
+      return Config.GROUND_COVER_WIND && GroundCover.on() && !failed && !CoreGl.legacyGl();
    }
 
    private static float rnd() {

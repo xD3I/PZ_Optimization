@@ -42,7 +42,7 @@ public final class BloodWet {
    private BloodWet() {
    }
 
-   private static volatile boolean failed = CoreGl.legacyMac();
+   private static volatile boolean failed = CoreGl.legacyGl();
    static final int TEXELS = 4, MAX = 4096;
 
    public static long frames, splats, drawsMain, drawsGlint, maxSplats;

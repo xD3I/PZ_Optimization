@@ -42,7 +42,7 @@ public final class Relief {
 
    /** reliefSunMode=composite: the sun / moon relief as a post-main of every chunk composite program (+86 us at 5K on the 4090: every fragment fetches its code), needs the cloud shadows' direct-sun share; the default bakes it (ReliefAux). */
    static boolean sunWanted() {
-      return Config.RELIEF && Config.RELIEF_SUN_PCT > 0 && "composite".equals(Config.RELIEF_SUN_MODE) && Config.SUN_SHADOWS && Config.CLOUD_SHADOWS && !CoreGl.legacyMac() && Overrides.enabled();
+      return Config.RELIEF && Config.RELIEF_SUN_PCT > 0 && "composite".equals(Config.RELIEF_SUN_MODE) && Config.SUN_SHADOWS && Config.CLOUD_SHADOWS && !CoreGl.legacyGl() && Overrides.enabled();
    }
 
    private static volatile boolean shareWanted;

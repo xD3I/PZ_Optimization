@@ -41,7 +41,7 @@ public final class CloudLayer {
    public static boolean layered;
 
    public static boolean on() {
-      return Config.CLOUD_FLATTEN && Overrides.enabled() && !layered && !broken && !CoreGl.legacyMac() && FinishPass.side();
+      return Config.CLOUD_FLATTEN && Overrides.enabled() && !layered && !broken && !CoreGl.legacyGl() && FinishPass.side();
    }
 
    /** One frame's clouds: filled on the game thread, drawn on the render thread. */

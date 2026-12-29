@@ -139,7 +139,7 @@ public final class FinishPass {
    }
 
    private static boolean plain(int player) {
-      if (!Config.SCREEN_LEAN || !Overrides.enabled() || leanBroken || CoreGl.legacyMac() || !side() || !Hdr.lean() || RenderScale.active() || zombie.core.SceneShaderStore.weatherShader == null
+      if (!Config.SCREEN_LEAN || !Overrides.enabled() || leanBroken || CoreGl.legacyGl() || !side() || !Hdr.lean() || RenderScale.active() || zombie.core.SceneShaderStore.weatherShader == null
          || !zombie.debug.DebugOptions.instance.fboRenderChunk.useWeatherShader.getValue() || !stockShader()) {
          return false;
       }

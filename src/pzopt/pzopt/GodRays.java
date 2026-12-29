@@ -92,7 +92,7 @@ public final class GodRays {
    private static volatile String why = "";
 
    public static boolean wanted() {
-      return Config.GOD_RAYS && Overrides.enabled() && !CoreGl.legacyMac() && !failed;
+      return Config.GOD_RAYS && Overrides.enabled() && !CoreGl.legacyGl() && !failed;
    }
 
    // ------------------------------------------------------------------------------------------------ the key light
@@ -1632,7 +1632,7 @@ public final class GodRays {
    private static float heldCu = -1F;
 
    private static void queueInner(int playerIndex) {
-      if (!wanted() && (EntityShadow.wantsOccupancy() || VoxelLight.wantsOccupancy() || OccMesh.wanted() && Overrides.enabled() && !CoreGl.legacyMac())) {
+      if (!wanted() && (EntityShadow.wantsOccupancy() || VoxelLight.wantsOccupancy() || OccMesh.wanted() && Overrides.enabled() && !CoreGl.legacyGl())) {
          occupancyOnly(playerIndex);
          return;
       }
@@ -2681,7 +2681,7 @@ public final class GodRays {
          if (occTex != 0) {
             return true;
          }
-         if (failed || CoreGl.legacyMac()) {
+         if (failed || CoreGl.legacyGl()) {
             return false;
          }
          occTex = GL11.glGenTextures();
@@ -4939,7 +4939,7 @@ public final class GodRays {
     * What the composite does not draw (characters, vehicles, water) has no haze: in clear air a few percent.
     */
    public static String patchChunk(String fileName, String code) {
-      if (fileName == null || code == null || CoreGl.legacyMac() || !Overrides.enabled() || !"chunk".equals(Config.GOD_RAYS_HAZE_COMPOSITE)) {
+      if (fileName == null || code == null || CoreGl.legacyGl() || !Overrides.enabled() || !"chunk".equals(Config.GOD_RAYS_HAZE_COMPOSITE)) {
          return code;
       }
       String f = fileName.replace('\\', '/');
@@ -5164,7 +5164,7 @@ public final class GodRays {
    }
 
    public static String patchShader(String fileName, String code) {
-      if (fileName == null || code == null || CoreGl.legacyMac() || !Overrides.enabled()) {
+      if (fileName == null || code == null || CoreGl.legacyGl() || !Overrides.enabled()) {
          return code;
       }
       String f = fileName.replace('\\', '/');

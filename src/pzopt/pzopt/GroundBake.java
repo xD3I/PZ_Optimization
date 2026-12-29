@@ -280,7 +280,7 @@ public final class GroundBake {
    private static boolean shownSignature;
 
    static boolean supported() {
-      return Overrides.enabled() && !CoreGl.legacyMac();
+      return Overrides.enabled() && !CoreGl.legacyGl();
    }
 
    /** Game thread, Ground.frameStart: which patches and passes run this frame; a change re-bakes the ground on screen. */

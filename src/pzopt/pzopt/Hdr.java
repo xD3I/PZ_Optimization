@@ -485,7 +485,7 @@ public final class Hdr {
 
    /** Game shaders pass through here before compilation; the world composite gets the HDR expansion appended. */
    public static String patchShader(String fileName, String code) {
-      if (!REQUESTED || code == null || fileName == null || CoreGl.legacyMac()) {
+      if (!REQUESTED || code == null || fileName == null || CoreGl.legacyGl()) {
          return code; // macOS on the legacy 2.1 context (GLSL 1.20): alpha-gain path, the composite stays stock
       }
       forgetPrograms();
@@ -1173,7 +1173,7 @@ public final class Hdr {
    private static void worldPasses(CloudLayer.Frame clouds) {
       worldPassRuns++;
       worldClouds = clouds;
-      if (CoreGl.legacyMac()) {
+      if (CoreGl.legacyGl()) {
          return; // the stats / bloom passes need GL 3+ (texture storage, VAOs, GLSL 330); not on the macOS legacy 2.1 context
       }
       TextureFBO world = Core.getInstance().getOffscreenBuffer();

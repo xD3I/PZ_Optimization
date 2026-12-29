@@ -92,7 +92,7 @@ public final class RealHair {
 
    /** Game thread, PopTemplateManager.addHeadHairItem: the style of a hair / beard model (its cards, or its own mesh to be moved), or null. */
    public static Style style(String model) {
-      if (!BOOT || model == null) {
+      if (!BOOT || CoreGl.legacyGl() || model == null) {
          return null;
       }
       if (styles == null) {

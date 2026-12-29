@@ -55,14 +55,14 @@ public final class CarGlass {
    private static long patchedFrag, patchedVert, draws, frames, lodSkipped;
 
    public static boolean active() {
-      return Config.CAR_GLASS && Overrides.enabled() && !CoreGl.legacyMac() && !failed; // macOS: the 4.1 core context (macGlCore), not Apple's 2.1 one
+      return Config.CAR_GLASS && Overrides.enabled() && !CoreGl.legacyGl() && !failed; // macOS: the 4.1 core context (macGlCore), not Apple's 2.1 one
    }
 
    // ------------------------------------------------------------------------------------------------ shaders
 
    /** ShaderUnit hook (innermost: the HDR glint patch reads the same final line afterwards). */
    public static String patchShader(String fileName, String code) {
-      if (fileName == null || code == null || CoreGl.legacyMac() || !noCompileCheck && (!Overrides.enabled() || !Config.CAR_GLASS)) {
+      if (fileName == null || code == null || CoreGl.legacyGl() || !noCompileCheck && (!Overrides.enabled() || !Config.CAR_GLASS)) {
          return code;
       }
       String f = fileName.replace('\\', '/');

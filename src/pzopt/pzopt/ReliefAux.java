@@ -58,7 +58,7 @@ public final class ReliefAux {
     * decides it once a bake by the neighbours' votes (ENCODE_FRAG), so the codes are kept without relief too.
     */
    static boolean edges() {
-      return Config.PPL_EDGE_NORMAL && Config.PPL_TEXEL_POS && VoxelLight.ACTIVE && "texel".equals(Config.VOXEL_LIGHT_NORMAL) && !CoreGl.legacyMac() && Overrides.enabled();
+      return Config.PPL_EDGE_NORMAL && Config.PPL_TEXEL_POS && VoxelLight.ACTIVE && "texel".equals(Config.VOXEL_LIGHT_NORMAL) && !CoreGl.legacyGl() && Overrides.enabled();
    }
 
    /** Trees are drawn into a finished texture this frame (treeAppend): its codes are made again after them. */
@@ -71,12 +71,12 @@ public final class ReliefAux {
 
    /** Relief itself (not only the edges' facing). */
    static boolean reliefWanted() {
-      return Config.RELIEF && Config.RELIEF_AUX && !CoreGl.legacyMac() && Overrides.enabled() && (Relief.on() || Relief.sunWanted() || sunBake());
+      return Config.RELIEF && Config.RELIEF_AUX && !CoreGl.legacyGl() && Overrides.enabled() && (Relief.on() || Relief.sunWanted() || sunBake());
    }
 
    /** The sun / moon relief is baked into the chunk textures (needs the AO pass's kept term for the direct-sun share). */
    static boolean sunBake() {
-      return Config.RELIEF && Config.RELIEF_AUX && "bake".equals(Config.RELIEF_SUN_MODE) && Config.RELIEF_SUN_PCT > 0 && Config.SUN_SHADOWS && !CoreGl.legacyMac()
+      return Config.RELIEF && Config.RELIEF_AUX && "bake".equals(Config.RELIEF_SUN_MODE) && Config.RELIEF_SUN_PCT > 0 && Config.SUN_SHADOWS && !CoreGl.legacyGl()
          && Overrides.enabled() && ChunkAo.enabled();
    }
 

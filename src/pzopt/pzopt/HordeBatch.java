@@ -1293,7 +1293,7 @@ public final class HordeBatch {
       initTried = true;
       try {
          GLCapabilities caps = GL.getCapabilities();
-         if (!caps.OpenGL43 || Core.getInstance().getUseOpenGL21() || CoreGl.legacyMac() || CoreGl.active) {
+         if (!caps.OpenGL43 || Core.getInstance().getUseOpenGL21() || CoreGl.legacyGl() || CoreGl.active) {
             Log.info("horde batch: needs GL 4.3 storage buffers; the stock model draws stay");
             failed = true;
             return false;

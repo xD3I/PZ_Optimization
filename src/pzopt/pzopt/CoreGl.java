@@ -71,16 +71,31 @@ public final class CoreGl {
    private static boolean fellBack;
 
    /**
-    * macOS on Apple's legacy 2.1 context (GLSL 1.20, no GL 3 entry points): the GL 3+ features stay off. Before the window
-    * exists this assumes the core context it asked for; after a failed core window it is true again.
+    * The game runs its old shader path (Core.getUseOpenGL21: every shader rewritten to GLSL 1.20), so the GL 3+ features and
+    * all our shader changes stay off. macOS on Apple's legacy 2.1 context; before the window exists this assumes the core
+    * context it asked for, after a failed core window it is true again. Elsewhere: LWJGL does not report OpenGL 3.3, known
+    * once the context exists (Android's Zomdroid on every renderer, whose graphics libraries lack the GPU timer calls of
+    * GL 3.3; old Mesa drivers). There texture() and layout() do not compile, the game dropped the tile shaders that held
+    * our code, and the world stayed black (2026-12-28).
     */
-   public static boolean legacyMac() {
-      return HdrMac.MAC && (!REQUESTED || fellBack);
+   public static boolean legacyGl() {
+      if (HdrMac.MAC) {
+         return !REQUESTED || fellBack;
+      }
+      if (!contextKnown && EARLY.size() < 32) {
+         EARLY.add(StackWalker.getInstance().walk(s -> s.skip(1).findFirst().map(x -> x.getClassName().replace("pzopt.", "")).orElse("?")));
+      }
+      return oldShaders;
    }
 
-   /** GL timer queries for the overlay's GPU load and present pacing (macGlTimerQueries on the core context). */
+   private static volatile boolean contextKnown;
+   private static volatile boolean oldShaders;
+   /** Who asked before the context existed (they were told no). */
+   private static final java.util.Set<String> EARLY = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+   /** GL timer queries for the overlay's GPU load and present pacing (macGlTimerQueries on the core context; never in Zomdroid, pzopt.Phone). */
    public static boolean timerQueries() {
-      return !active || Config.MAC_GL_TIMER_QUERIES;
+      return !Phone.ZOMDROID && (!active || Config.MAC_GL_TIMER_QUERIES);
    }
 
    /** Display.create, before glfwCreateWindow: ask for 4.1 core. */
@@ -112,6 +127,14 @@ public final class CoreGl {
 
    /** Display.create, right after GL.createCapabilities(): install the shim table when the context is core. */
    public static GLCapabilities capabilities(GLCapabilities stock) {
+      if (!HdrMac.MAC) {
+         oldShaders = !stock.OpenGL33;
+         contextKnown = true;
+         if (oldShaders) {
+            Log.warn("OpenGL 3.3 is not complete here (" + GL11C.glGetString(GL11C.GL_VERSION) + "): the game uses its old GLSL 1.20 shaders, so PZ Optimization's graphics features and shader changes stay off"
+               + (EARLY.isEmpty() ? "" : "; asked before the window: " + new java.util.TreeSet<>(EARLY)));
+         }
+      }
       if (!hinted) {
          return stock;
       }

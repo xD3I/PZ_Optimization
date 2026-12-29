@@ -58,7 +58,7 @@ public final class VoxelLight {
    private VoxelLight() {
    }
 
-   public static volatile boolean ACTIVE = Config.VOXEL_LIGHT && PixelLight.ACTIVE && Overrides.enabled() && !CoreGl.legacyMac();
+   public static volatile boolean ACTIVE = Config.VOXEL_LIGHT && PixelLight.ACTIVE && Overrides.enabled() && !CoreGl.legacyGl();
    private static volatile boolean failed;
    private static volatile String why = "";
 

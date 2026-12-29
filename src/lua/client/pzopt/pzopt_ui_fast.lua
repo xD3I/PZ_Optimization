@@ -19,6 +19,7 @@ local VANILLA_PANE_RENDERDETAILS = ISInventoryPane and ISInventoryPane.renderdet
 local VANILLA_PAGE_SETVISIBLE = ISInventoryPage and ISInventoryPage.setVisible
 
 local function enabled()
+    if getPerformance().getPzoptOption == nil then return false end -- the Java side did not load (pzopt_not_loaded.lua says so)
     local ok, v = pcall(function() return getPerformance():getPzoptOption("uiLuaFast") end)
     return ok and v == "true"
 end

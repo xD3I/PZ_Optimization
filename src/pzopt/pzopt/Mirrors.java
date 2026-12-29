@@ -82,7 +82,7 @@ public final class Mirrors {
    private static long frames;
 
    public static boolean active() {
-      return Config.MIRRORS && !failed && Overrides.enabled() && !CoreGl.legacyMac();
+      return Config.MIRRORS && !failed && Overrides.enabled() && !CoreGl.legacyGl();
    }
 
    private static final String[] CYCLE = Config.DEV_MIRRORS_CYCLE.isBlank() ? new String[0] : Config.DEV_MIRRORS_CYCLE.split(",");

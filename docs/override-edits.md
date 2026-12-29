@@ -12386,3 +12386,18 @@ Discord (ismaello): 3D sound treats rooftops as indoors. The game keeps rain, wi
 - A player in no room: the ambience is undamped, at the player's height, with the echo around them. A room upstairs: heard from the player's own storey, as on the ground floor (the game's own indoor damping stays). A basement hears it through its ceiling.
 - `SoundMapScan`: low walls one can climb over (parapets, balconies, porches) let sound over, unless their own square is in a room.
 - Louisville roof in the rain: -30.7 before, -21.5 dB now, the game without 3D sound about -21.4.
+
+## The game's old shader mode on every platform (2026-12-28, Android's Zomdroid): zombie.core.opengl.ShaderUnit
+
+`Core.getUseOpenGL21()` is true when LWJGL does not report OpenGL 3.3, and `ShaderUnit.processShaderSyntax` then rewrites every shader to GLSL 1.20. In Zomdroid (Android) that is so on Zink too: its library lacks
+`glQueryCounter` and `glGetQueryObjecti64v / ui64v`. Our shader changes use `texture()` and `layout()`, which 1.20 does not have: the patched tile depth shader did not compile, `SceneShaderStore` set it to null, and
+`IsoSprite.startTileDepthShader` threw a NullPointerException for every floor tile. World black, `devSwayNoPatch=true` (which Zomdroid's installer writes) did not help. Stock draws there.
+
+- `CoreGl.legacyMac()` is now `legacyGl()`: on macOS as before, elsewhere true once the context exists and LWJGL lacks OpenGL 3.3. All features that asked it stay off there; whoever asks before the window exists is told no and is named in the log line.
+- `ShaderUnit`: in that mode the source goes to the driver without any of our changes (the one `// pzopt:` line of the patch chain).
+- `RealHair`, `LiquidBody`, `LiquidWaters` ask it too (they only asked for macOS).
+- `GenGpu` (`genNoiseGpu`, in the preset All optimizations) asks it since 2026-12-29: Zomdroid's driver has the 4.4 calls but not the 3.3 timers, and LWJGL ends the process at `glGetQueryObjecti64` (Java: signal 6 without a word; image: "No context is current or a function that is not available"). The CPU path stays.
+- Lua: `PzoptLogInfo` and `uiLuaFast` no longer throw when the Java side did not load.
+- `pzopt.Phone` (Zomdroid sets `zomdroid.renderer`; false on a PC): no GPU timer queries (`CoreGl.timerQueries`, overlay, pacing, input lag) and no `reflexSleep`. Zomdroid's Turnip waits for the GPU when asked whether a timer is ready: 96 against 120 fps on the Rosewood drive with a graphics library that has the calls (Zomdroid 1.6.0's own does not). `reflexSleep` grew to 16-29 ms a frame there: its cap is 0.8 of the frame interval, and the interval contains the sleep (drive, All optimizations, Java: 21 against 50 fps). The PC's controller is unchanged.
+- Still there: `visBlurReduce` does not compile in that mode and falls back to the game's blur by itself.
+- Our agent steps aside in Zomdroid ("another Java agent started before"), and Zomdroid's installer copies the zip without starting it: the Java part of a normal release does not run there. Tested with `pzopt/overrides` laid over the unpacked game classes.

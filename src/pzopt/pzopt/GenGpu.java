@@ -348,7 +348,7 @@ public final class GenGpu {
       }
       tried = true;
       try {
-         if (!org.lwjgl.opengl.GL.getCapabilities().OpenGL44) {
+         if (!org.lwjgl.opengl.GL.getCapabilities().OpenGL44 || CoreGl.legacyGl()) { // a driver can have the 4.4 calls without the 3.3 timers (Zomdroid): glGetQueryObjecti64 ends the game there
             error = "no GL 4.4";
             return false;
          }

@@ -57,7 +57,7 @@ public final class Ssr {
 
    /** Could the reflections run at all (the shaders were patched at launch; not on the macOS legacy 2.1 context)? */
    static boolean supported() {
-      return !CoreGl.legacyMac() && !failed && patched > 0;
+      return !CoreGl.legacyGl() && !failed && patched > 0;
    }
 
    public static boolean active() {
@@ -75,7 +75,7 @@ public final class Ssr {
    public static String patchShader(String fileName, String code) {
       // only when the reflections are on at launch: with them off the game keeps its own programs, not patched ones with
       // the lookups switched off (those measured a few us dearer: registers)
-      if (fileName == null || code == null || CoreGl.legacyMac() || !Overrides.enabled() || !Config.SSR || Config.DEV_SSR_NO_PATCH) {
+      if (fileName == null || code == null || CoreGl.legacyGl() || !Overrides.enabled() || !Config.SSR || Config.DEV_SSR_NO_PATCH) {
          return code;
       }
       String f = fileName.replace('\\', '/');

@@ -37,7 +37,7 @@ final class PlantLayer {
     * @param align how far from a whole pixel the camera may stand from where the picture was drawn
     */
    static boolean use(long walk, float offX, float offY, float zoom, float screenW, float screenH) {
-      if (broken || !Config.PLANT_LAYER || !Config.PLANT_HOLD || !Overrides.enabled() || CoreGl.legacyMac() || CoreGl.active || zoom <= 0F || screenW != (int)screenW || screenH != (int)screenH || RenderScale.active()) {
+      if (broken || !Config.PLANT_LAYER || !Config.PLANT_HOLD || !Overrides.enabled() || CoreGl.legacyGl() || CoreGl.active || zoom <= 0F || screenW != (int)screenW || screenH != (int)screenH || RenderScale.active()) {
          return false;
       }
       if (walk != seen) {

@@ -281,7 +281,7 @@ public final class LiquidBody {
    static long heldDrips, heldPatches;
 
    static boolean on() {
-      return Config.LIQUID_BODIES && (Config.LIQUID_BLOOD || Config.LIQUID_RAIN > 0) && Overrides.enabled() && !HdrMac.MAC && !zombie.network.GameServer.server;
+      return Config.LIQUID_BODIES && (Config.LIQUID_BLOOD || Config.LIQUID_RAIN > 0) && Overrides.enabled() && !HdrMac.MAC && !CoreGl.legacyGl() && !zombie.network.GameServer.server;
    }
 
    // ------------------------------------------------------------------------------------------------------- game thread

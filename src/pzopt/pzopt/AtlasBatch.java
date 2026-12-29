@@ -99,7 +99,7 @@ public final class AtlasBatch {
          return false;
       }
       initTried = true;
-      if (!GL.getCapabilities().OpenGL44 || Core.getInstance().getUseOpenGL21() || CoreGl.legacyMac() || CoreGl.active) {
+      if (!GL.getCapabilities().OpenGL44 || Core.getInstance().getUseOpenGL21() || CoreGl.legacyGl() || CoreGl.active) {
          failed = true;
          Log.info("atlas batch: needs GL 4.4 (persistent buffers); the stock atlas draws stay");
          return false;

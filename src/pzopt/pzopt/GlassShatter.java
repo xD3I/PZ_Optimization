@@ -1220,7 +1220,7 @@ public final class GlassShatter {
             return ready;
          }
          try {
-            if (CoreGl.legacyMac()) {
+            if (CoreGl.legacyGl()) {
                throw new IllegalStateException("needs OpenGL 3.3");
             }
             program = Shaders.program("glass shatter", VERT, FRAG);

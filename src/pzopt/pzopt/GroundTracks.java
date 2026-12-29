@@ -57,7 +57,7 @@ public final class GroundTracks {
 
    /** The key after the ground masters and the dev alternation's off half (Ground.on). */
    public static boolean on() {
-      return Ground.on(Ground.K_TRACKS) && Overrides.enabled() && !failed && !CoreGl.legacyMac();
+      return Ground.on(Ground.K_TRACKS) && Overrides.enabled() && !failed && !CoreGl.legacyGl();
    }
 
    public static String stats() {

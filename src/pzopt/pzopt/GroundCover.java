@@ -63,7 +63,7 @@ public final class GroundCover {
    private GroundCover() {
    }
 
-   private static volatile boolean failed = CoreGl.legacyMac();
+   private static volatile boolean failed = CoreGl.legacyGl();
    public static long bakes, bakesSkipped, builds, instancesDrawn, rebakesIssued, buildNs, hoodNs, cornersNs, buildMinNs = Long.MAX_VALUE, buildLateNs, buildLate;
 
    public static boolean on() {

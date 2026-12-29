@@ -42,7 +42,7 @@ public final class GrassReal {
 
    /** On this frame (the key after the master switches and the ground alternation) and the palette is ready. */
    public static boolean on() {
-      return Ground.on(Ground.K_REAL) && Overrides.enabled() && !CoreGl.legacyMac();
+      return Ground.on(Ground.K_REAL) && Overrides.enabled() && !CoreGl.legacyGl();
    }
 
    private static boolean lastOn;

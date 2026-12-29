@@ -30,7 +30,7 @@ public final class TileBatch {
    // Not on macOS's GL 2.1 context: the patched shaders' `layout(location = 4)` input does not exist in GLSL 1.20. On the
    // 4.1 core context (macGlCore, CoreGlsl / CoreGl) it is on since 2026-10-09: picture pairs no different from run-to-run
    // noise, 0 failed programs, drives +6 % (docs/findings-frame-spikes-2026-10-09.md section 10).
-   public static final boolean ON = Config.TILE_VERTEX_DEPTH && Overrides.enabled() && !CoreGl.legacyMac();
+   public static final boolean ON = Config.TILE_VERTEX_DEPTH && Overrides.enabled() && !CoreGl.legacyGl();
 
    // ------------------------------------------------------------------------------------------------ shaders
 

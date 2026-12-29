@@ -40,7 +40,7 @@ final class RipplesGpu {
    static final float SIM_HZ = RipplesModel.HZ, SIM_HOLD = 2.0F;
    static final int MAX_STEPS = 4, MAX_IMPULSES = 256;
 
-   private static volatile boolean supported = !CoreGl.legacyMac();
+   private static volatile boolean supported = !CoreGl.legacyGl();
    static long fieldDispatches, simSteps, simTileSteps, simClears, maxActive;
 
    static boolean supported() {

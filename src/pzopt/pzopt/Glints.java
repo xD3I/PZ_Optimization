@@ -65,7 +65,7 @@ public final class Glints {
    static final float METRIC_Z = 2.4494897F; // squares of height per level (sqrt 6: the view vector's 30 degrees)
    static final int K_FROST = 0, K_SNOW = 1, K_WET = 2;
 
-   private static volatile boolean failed = CoreGl.legacyMac();
+   private static volatile boolean failed = CoreGl.legacyGl();
    public static long frames, framesQueued, instances, maxInstances, maskRebuilds, draws, lightFrames, sunFrames, pointSquares, sunSquares;
 
    public static boolean on() {

@@ -26,7 +26,7 @@ import org.lwjgl.opengl.GL33;
  */
 public final class LowLatency {
    public static final int GPU_MAX_FRAMES = Overrides.enabled() ? Config.GPU_MAX_FRAMES : 0;
-   public static final boolean REFLEX = Config.REFLEX_SLEEP && Overrides.enabled();
+   public static final boolean REFLEX = Config.REFLEX_SLEEP && Overrides.enabled() && !Phone.ZOMDROID;
    private static final long TARGET_NS = Config.REFLEX_QUEUE_US * 1000L;
    private static final long MAX_SLEEP_NS = 30_000_000L;
    private static final int RING = 16;

@@ -428,7 +428,7 @@ public final class InputLag {
       }
       try {
          if (gpuState == 0) {
-            if (!GL.getCapabilities().OpenGL33 && !GL.getCapabilities().GL_ARB_timer_query) {
+            if (!GL.getCapabilities().OpenGL33 && !GL.getCapabilities().GL_ARB_timer_query || Phone.ZOMDROID) {
                gpuState = -1;
                return;
             }

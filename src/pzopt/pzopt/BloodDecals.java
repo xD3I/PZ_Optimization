@@ -64,7 +64,7 @@ public final class BloodDecals {
    public static final boolean ON = !"off".equals(MODE) && Overrides.enabled();
    public static final boolean GPU_WANTED = ON && "gpu".equals(MODE);
    public static final boolean APPEND = Config.BLOOD_APPEND && Overrides.enabled();
-   private static volatile boolean gpuFailed = CoreGl.legacyMac();
+   private static volatile boolean gpuFailed = CoreGl.legacyGl();
 
    public static final int TYPES = IsoFloorBloodSplat.FLOOR_BLOOD_TYPES.length;
    static final int FLOATS = 8; // two RGBA32F texels a splat

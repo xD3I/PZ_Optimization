@@ -999,7 +999,7 @@ public final class EntityShadow {
 
    /** ShaderUnit: the model programs' sources with the per-pixel shade (launch; dormant while off). */
    public static String patchShader(String fileName, String code) {
-      if (fileName == null || code == null || !noCompileCheck && (!Config.ENTITY_SHADOWS || !Overrides.enabled() || CoreGl.legacyMac() || CoreGl.active || !gl43Available())) {
+      if (fileName == null || code == null || !noCompileCheck && (!Config.ENTITY_SHADOWS || !Overrides.enabled() || CoreGl.legacyGl() || CoreGl.active || !gl43Available())) {
          return code; // (the probe volume needs compute: without GL 4.3, macOS's 4.1 core context included, the programs stay stock and the one value a body applies)
       }
       String f = fileName.replace('\\', '/');

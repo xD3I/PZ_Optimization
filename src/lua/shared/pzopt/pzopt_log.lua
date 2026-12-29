@@ -3,6 +3,7 @@
 -- failures keep their plain print. Without the PerformanceSettings override (loose Lua alone) it prints.
 -- Shared, so it loads before the client files that call it.
 function PzoptLogInfo(msg)
+    if getPerformance().getPzoptOption == nil then print(msg) return end -- the Java side did not load: no error counted for it
     local ok, level = pcall(function() return getPerformance():getPzoptOption("consoleLog") end)
     if ok and level ~= nil and level ~= "" and level ~= "all" then return end
     print(msg)

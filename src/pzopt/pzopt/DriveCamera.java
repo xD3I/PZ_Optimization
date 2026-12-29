@@ -40,7 +40,7 @@ public final class DriveCamera {
     * fraction the truncated offset lost), so the ground slides through the pixel grid; with the key it moves in whole pixels, and what
     * follows the camera (the player, the car driven) is up to half a screen pixel off its place.
     */
-   public static final boolean WHOLE = (Config.CAMERA_WHOLE_PIXELS || Config.KEEP_PICTURE && Config.COMPOSITE_MDI && !CoreGl.legacyMac()) && Overrides.enabled();
+   public static final boolean WHOLE = (Config.CAMERA_WHOLE_PIXELS || Config.KEEP_PICTURE && Config.COMPOSITE_MDI && !CoreGl.legacyGl()) && Overrides.enabled();
 
    public static float whole(float v, float zoom) {
       return zoom > 0.01F ? (float)(Math.rint((double)v / zoom) * zoom) : v;

@@ -33,7 +33,7 @@ public final class LiquidWaters {
    private static boolean broken; // the game's shader is not what it was
 
    static boolean on() {
-      return Config.LIQUID_WATERS && Overrides.enabled() && !broken && !LiquidGpu.failed && !HdrMac.MAC && !zombie.network.GameServer.server && zombie.characters.IsoPlayer.numPlayers < 2;
+      return Config.LIQUID_WATERS && Overrides.enabled() && !broken && !LiquidGpu.failed && !HdrMac.MAC && !CoreGl.legacyGl() && !zombie.network.GameServer.server && zombie.characters.IsoPlayer.numPlayers < 2;
    }
 
    // -------------------------------------------------------------------------------------------- the squares (game thread)
