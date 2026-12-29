@@ -22,7 +22,7 @@ import zombie.iso.IsoWorld;
  * forearm, with as many pellets on them as the game gives at that distance ({@link #pellets}). {@code axe} / {@code pistol} = a row of six, a critical hit with
  * {@code limb_rig_axe} (Base.Axe) / one 9 mm each. {@code bomb} = a pipe bomb in a group of twenty, 0.7 to 4.5 squares away from it. {@code away} = the player 300
  * squares off and back, so the place is saved and loaded, with the bodies and limbs of the round before. The bodies stay {@code limb_rig_rest_s} (6) after the last
- * one. {@code cut:Katana} = {@code axe} with that weapon. {@code <metres>:waist} = the chest and the belly (ragdollHalves). {@code run:pistol} / {@code run:gun} / {@code run:axe} = six sprinters come at the player, each is
+ * one. {@code cut:Katana} = {@code axe} with that weapon. {@code loot} = the halved bodies lying there are looted one by one. {@code <metres>:waist} = the chest and the belly (ragdollHalves). {@code run:pistol} / {@code run:gun} / {@code run:axe} = six sprinters come at the player, each is
  * shot in the chest or struck {@code limb_rig_near} (4) squares away (ragdollMomentum). {@code aim} = real shots: the player holds the sights on a calf, a thigh, the place between the legs, an arm, the belly and the head of one zombie at a time,
  * {@code limb_rig_far} (1,2,3,4,6) squares away, and pulls the trigger once; the log's {@code ragdollLimbs: shell} lines say how many pellets met which part. Every shot is an event of its own in the log ({@code round=}), the bomb too.
  */
@@ -105,6 +105,14 @@ final class LimbRig {
             }
             return;
          }
+         if (what.equals("loot")) {
+            if (loot(p, nowNs)) {
+               stage = 0;
+               round++;
+               nextNs = nowNs + 2_000_000_000L;
+            }
+            return;
+         }
          if (what.equals("aim")) {
             if (aim(p, nowNs)) {
                stage = 0;
@@ -143,6 +151,48 @@ final class LimbRig {
    private static final String[] CALLED = {"calf", "thigh", "legs", "arm", "belly", "head"};
    private static IsoZombie aimed;
    private static final zombie.iso.Vector3 bone = new zombie.iso.Vector3();
+
+   private static final ArrayList<zombie.iso.objects.IsoDeadBody> bodies = new ArrayList<>();
+
+   /** The player goes to every corpse without its upper half and takes everything off it with the game's own Loot all (pzopt_harness_loot.lua answers). */
+   private static boolean loot(IsoPlayer p, long nowNs) {
+      if (stage < 20) {
+         bodies.clear();
+         for (int y = (int)y0 - 9; y <= (int)y0 + 9; y++) {
+            for (int x = (int)x0 - 9; x <= (int)x0 + 9; x++) {
+               var g = IsoWorld.instance.currentCell.getGridSquare(x, y, pz);
+               for (int i = 0; g != null && i < g.getStaticMovingObjects().size(); i++) {
+                  if (g.getStaticMovingObjects().get(i) instanceof zombie.iso.objects.IsoDeadBody b && (RagdollLimbs.mask(b) & 1 << LimbCut.WAIST) != 0) {
+                     bodies.add(b);
+                  }
+               }
+            }
+         }
+         Log.info("harness: limb rig: loot: " + bodies.size() + " halved bodies");
+         stage = 20;
+      } else if (stage == 21) { // it stands there and the loot window has seen the body
+         LuaManager.env.rawset("PzoptLootBody", bodies.get(0));
+         stage = 22;
+         return false;
+      } else if (stage == 22) {
+         if (LuaManager.env.rawget("PzoptLootBody") != null) {
+            return false; // still at it
+         }
+         var b = bodies.remove(0);
+         Log.info("harness: limb rig: looted: left=" + (b.getContainer() == null ? -1 : b.getContainer().getItems().size()) + " worn=" + b.getWornItems().size() + " cut=" + Integer.toBinaryString(RagdollLimbs.mask(b))
+               + " there=" + (b.getSquare() != null && b.getSquare().getStaticMovingObjects().contains(b)));
+         stage = 20;
+      }
+      if (bodies.isEmpty()) {
+         move(p, x0, y0);
+         return true;
+      }
+      var b = bodies.get(0);
+      move(p, b.getX() + 0.8F, b.getY() + 0.8F);
+      stage = 21;
+      nextNs = nowNs + 1_500_000_000L;
+      return false;
+   }
 
    /** The game's mouse on the bone, the right button held (zombie.input.Mouse override, as Showcase). */
    private static void sights(IsoPlayer p) {
