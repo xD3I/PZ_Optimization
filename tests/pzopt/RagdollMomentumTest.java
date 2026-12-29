@@ -24,6 +24,18 @@ public final class RagdollMomentumTest {
       check("half of it", Math.abs(j[3] - whole / 2F) < 0.01F);
       check("standing: nothing", !RagdollMomentum.run(0.1F, 0.1F, 100F, j) && !RagdollMomentum.run(0F, 0F, 100F, j));
       check("put somewhere else, or nonsense: nothing", !RagdollMomentum.run(40F, 0F, 100F, j) && !RagdollMomentum.run(Float.NaN, 0F, 100F, j));
+      float[] shot = new float[33];
+      shot[3] = -147F;
+      shot[5] = 30F;
+      RagdollMomentum.against(shot, 3.6F, 0F, 300F);
+      check("a pistol at 300 % counts as at 100 against the run, whole across it", Math.abs(shot[3] + 49F) < 0.1F && shot[5] == 30F);
+      shot[3] = 147F;
+      RagdollMomentum.against(shot, 3.6F, 0F, 300F);
+      check("from behind it counts whole", shot[3] == 147F);
+      shot[3] = -147F;
+      RagdollMomentum.against(shot, 0.5F, 0F, 300F);
+      RagdollMomentum.against(shot, 3.6F, 0F, 100F);
+      check("a standing one, or 100 %: as it is", shot[3] == -147F);
       if (failures > 0) {
          System.err.println(failures + " failure(s)");
          System.exit(1);

@@ -347,6 +347,7 @@ public final class RagdollTension {
       if (summed) {
          float dx = d.target.getX() - x, dy = d.target.getY() - y, dz = d.target.getZ() - z, n = (float)Math.sqrt(dx * dx + dy * dy + dz * dz);
          if (n > 1.0E-4F) {
+            RagdollRun.against(rc, hits);
             RagdollForce.instead(hits, d.bodyPart.ordinal(), dx / n * impulse, up, dy / n * impulse, SPIN, SPREAD);
             for (int p = 0; p < RagdollMuscles.PARTS; p++) {
                push(rc.getID(), p, SPREAD[p * 3], SPREAD[p * 3 + 1], SPREAD[p * 3 + 2], 0F, 0F, 0F);

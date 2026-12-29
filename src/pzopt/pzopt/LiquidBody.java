@@ -951,6 +951,17 @@ public final class LiquidBody {
       }
    }
 
+   /** ragdollLimbs: what is on the body a limb comes to lie beside of, for the limb's own picture; a patch lies on its bone, so each keeps its own. */
+   static float[] now(IsoGameCharacter c) {
+      State s = !on() ? null : c.pzoptLiquid instanceof State q ? q : null;
+      if (s == null) {
+         return null;
+      }
+      s.publish();
+      float[] o = s.shown;
+      return o == null ? null : o.clone();
+   }
+
    public static int id(zombie.iso.objects.IsoDeadBody b) {
       return b.pzoptLiquid instanceof Corpse d ? d.id : 0;
    }

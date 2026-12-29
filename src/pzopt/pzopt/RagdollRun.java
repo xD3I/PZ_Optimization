@@ -23,7 +23,7 @@ public final class RagdollRun {
    /** One zombie's; only its own update writes it (a frame worker's too), a hit reads it on the game thread. */
    public static final class Speed {
       float x, y, vx, vy, hitX, hitY;
-      double at = -1.0, hit = -1.0;
+      double at = -1.0, hit = -1.0, fell = -1.0;
    }
 
    private static volatile double clock; // s of game time
@@ -95,6 +95,9 @@ public final class RagdollRun {
       boolean hit = s.hit >= 0.0 && clock - s.hit < KEEP_S;
       float vx = hit ? s.hitX : s.vx, vy = hit ? s.hitY : s.vy;
       s.hit = -1.0;
+      s.hitX = vx;
+      s.hitY = vy;
+      s.fell = clock;
       s.vx = s.vy = 0F;
       if (!RagdollMomentum.run(vx, vy, Config.RAGDOLL_MOMENTUM_PCT, OUT)) {
          slow++;
@@ -110,6 +113,14 @@ public final class RagdollRun {
          Log.info(String.format(Locale.ROOT, "ragdollMomentum: falls on at %.2f m/s (%.2f,%.2f) id=%d", v, vx, vy, rc.getID()));
       }
       return true;
+   }
+
+   /** RagdollTension, the hits its ragdoll is about to take: the ones of the shot that felled it. */
+   static void against(RagdollController rc, RagdollForce.Hits h) {
+      if (on() && rc.getGameCharacterObject() instanceof IsoZombie z && z.pzoptSpeed instanceof Speed s && s.fell >= 0.0 && clock - s.fell < 0.3) {
+         float share = Config.RAGDOLL_MOMENTUM_PCT / 100F;
+         RagdollMomentum.against(h.push, s.hitX * share, s.hitY * share, Config.RAGDOLL_FORCE_PCT);
+      }
    }
 
    static String stats() {

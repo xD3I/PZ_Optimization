@@ -153,7 +153,7 @@ public final class DeadBodyAtlas {
    private static long pzoptLimbs; // pzopt
 
    /** pzopt: ragdollLimbs, the picture of a limb that lies on its own (pzopt.LimbGround). */
-   public DeadBodyAtlas.BodyTexture pzoptLimb(String id, IHumanVisual look, int part, java.util.Map<String, float[]> bones, float angle, float x, float y, IsoGridSquare square) { // pzopt
+   public DeadBodyAtlas.BodyTexture pzoptLimb(String id, IHumanVisual look, int part, java.util.Map<String, float[]> bones, float angle, float x, float y, IsoGridSquare square, float[] wet) { // pzopt
       String key = id == null ? "LIMB_" + pzoptLimbs++ : "LIMB_" + id; // pzopt: a limb that comes back with its area has its picture still
       if (this.entryMap.get(key) != null) { return this.entryMap.get(key); } // pzopt
       this.bodyParams.init(look, IsoDirections.fromAngle(angle), "zombie", "onground", 0.0F); // pzopt
@@ -166,6 +166,7 @@ public final class DeadBodyAtlas {
       this.bodyParams.outside = square.isOutside(); // pzopt
       this.bodyParams.room = square.getRoom() != null; // pzopt
       this.bodyParams.pzoptLone = part; // pzopt
+      this.bodyParams.pzoptLiquidAt = wet; // pzopt: liquidBodies, the blood on it
       this.bodyParams.pzoptBones = bones; // pzopt
       DeadBodyAtlas.AtlasEntry entry = new DeadBodyAtlas.AtlasEntry(); // pzopt
       entry.key = key; // pzopt

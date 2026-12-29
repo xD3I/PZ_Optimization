@@ -12,7 +12,7 @@ public class Run {
       float[] M = Throw.mass(), b = new float[77], o = new float[33], s = new float[33], tuned = RagdollMomentum.share;
       var clips = RigWorld.clips("Zombie_Sprint", "Zombie_Sprint02", "Zombie_Sprint03", "Zombie_Sprint05");
       int id = 5;
-      for (float v : new float[] {1F, 2.5F, 5F}) for (int mode = 0; mode < (a.length > 0 ? 6 : 3); mode++) for (float push : new float[] {0, 49, 227}) {
+      for (float v : new float[] {1F, 2.5F, 3.6F, 5F}) for (int mode = a.length > 0 ? 0 : 2; mode < (a.length > 0 ? 6 : 3); mode++) for (float push : new float[] {0, 49, 147, 227, 681}) {
          float h = mode < 2 ? 0F : mode == 2 ? 1F : (mode - 2) * .25F; // 3..5: a quarter, half, three quarters of the way
          RagdollMomentum.share = new float[11];
          for (int p = 0; p < 11; p++) RagdollMomentum.share[p] = 1 + (tuned[p] - 1) * h;
@@ -49,7 +49,7 @@ public class Run {
             n++;
             Bullet.removeRagdoll(id++);
          }
-         System.out.printf("run %.0f m/s %-10s hit %3.0f | centre 1st step %5.2f, 0.05 s %5.2f, 0.2 s %5.2f m/s | goes %5.2f m, down after %.2f s | on its face %2d, back %2d, side %2d of %d%n", v, new String[] {"game", "all alike", "feet held", "a quarter", "half", "3 quarters"}[mode], push,
+         System.out.printf("run %.1f m/s %-10s hit %3.0f | centre 1st step %5.2f, 0.05 s %5.2f, 0.2 s %5.2f m/s | goes %5.2f m, down after %.2f s | on its face %2d, back %2d, side %2d of %d%n", v, new String[] {"game", "all alike", "feet held", "a quarter", "half", "3 quarters"}[mode], push,
                v0 / n, v5 / n, v20 / n, far / n, low / n, face, back, n - face - back, n);
       }
    }

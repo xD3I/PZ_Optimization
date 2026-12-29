@@ -90,6 +90,7 @@ public final class LimbGround {
       int part;
       float x, y, angle, hours;
       Look look;
+      float[] wet; // liquidBodies: the blood and rain on it; not saved, as its look is
       final Map<String, float[]> bones = new HashMap<>();
       IsoGridSquare square;
       String text;
@@ -125,6 +126,7 @@ public final class LimbGround {
       Limb l = new Limb();
       l.part = part;
       l.look = s.look;
+      l.wet = LiquidBody.now(c);
       l.angle = player.getRenderedAngle();
       l.hours = (float)GameTime.getInstance().getWorldAgeHours();
       LimbDraw.where(player, s, part, l.bones);
@@ -371,7 +373,7 @@ public final class LimbGround {
       Limb l = ALL.get(i);
       int player = IsoCamera.frameState.playerIndex;
       if (l.picture == null) {
-         l.picture = DeadBodyAtlas.instance.pzoptLimb(l.text == null ? null : l.text.length() + "_" + l.text.hashCode() + "_" + l.square.getX() + "_" + l.square.getY(), l.look, l.part, l.bones, l.angle - (float)(Math.PI / 2), l.x, l.y, l.square);
+         l.picture = DeadBodyAtlas.instance.pzoptLimb(l.text == null ? null : l.text.length() + "_" + l.text.hashCode() + "_" + l.square.getX() + "_" + l.square.getY(), l.look, l.part, l.bones, l.angle - (float)(Math.PI / 2), l.x, l.y, l.square, l.wet);
          DeadBodyAtlas.instance.render(); // the angle: the animation player adds the quarter turn again
       }
       float z = l.square.getZ(), zoom = IsoCamera.frameState.zoom;
