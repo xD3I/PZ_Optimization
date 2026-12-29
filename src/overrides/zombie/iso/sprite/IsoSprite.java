@@ -1023,8 +1023,9 @@ public final class IsoSprite {
             pzoptTdm().setSpriteScale(this.def.scaleX, this.def.scaleY); // pzopt: tileRecordParallel, a recording thread uses its own scratch
             Consumer<TextureDraw> mod0 = (Consumer<TextureDraw>)(seamFix2 == null ? pzoptTdm() : pzoptTsm()); // pzopt: tileRecordParallel, a recording thread uses its own scratch
             Consumer<TextureDraw> mod = texdModifier != null && seamFix2 == null ? pzoptAndThen().set(mod0, texdModifier) : mod0; // pzopt: tileRecordParallel, a recording thread uses its own scratch
+            boolean pzoptFront = FBORenderCell.pzoptTranslucentOnly() && pzopt.LiquidFront.writes(obj, this); // pzopt: liquidFront, the liquid rain is drawn after this tile and has to stay behind it
             if (FBORenderCell.pzoptTranslucentOnly()) { // pzopt: tileRecordParallel, a recording thread sees the translucent pass's render mode
-               IndieGL.glDepthMask(false);
+               IndieGL.glDepthMask(pzoptFront); // pzopt: liquidFront, false as stock
                IndieGL.enableDepthTest();
             }
 
@@ -1035,6 +1036,7 @@ public final class IsoSprite {
             } // pzopt
 
             this.performRenderFrame(inst, obj, dir, (int)frame, spritePos.x, spritePos.y, spritePos.z, mod);
+            if (pzoptFront) IndieGL.glDepthMask(false); // pzopt: liquidFront
          } else {
             if (!(obj instanceof IsoTree tree && tree.useTreeShader)) {
                IndieGL.StartShader(0);

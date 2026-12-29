@@ -2539,7 +2539,8 @@ public final class Config {
    public static volatile int LIQUID_AMOUNT_PCT, LIQUID_DISTANCE_PCT, LIQUID_WIND_PCT, LIQUID_SPACING_MM, LIQUID_DRY_S, LIQUID_WASH_PCT, LIQUID_SURFACE_SCALE;
    public static volatile int LIQUID_RAIN; // liquidRain=off|drops|splash|full: rain that falls in the world (pzopt.LiquidRainGlsl), crowns where it lands, runoff from the roofs
    public static volatile boolean ROOF_DRIPS; // roofDrips: with liquidRain, sloped roofs drip from their lower edge in the rain and for a while after (pzopt.RoofDrips)
-   public static volatile String LIQUID_DEPTH; // liquidDepth: auto | on | off, rain, its splashes and the rain on glass ask the scene's depth in their shaders (auto: AMD on Windows)
+   public static volatile boolean LIQUID_FRONT; // liquidFront: closed curtains and wall cabinets keep the liquid rain behind them, the water on a window is drawn at its window's place
+   public static volatile String LIQUID_DEPTH; // liquidDepth: auto | on | off, rain, its splashes and the rain on glass ask the scene's depth in their shaders (off by default since 2026-12-29: the cause was the draw order, LiquidFront; auto: AMD on Windows)
    public static volatile boolean DEV_LIQUID_NO_DEPTH_TEST; // dev: the same passes without the hardware's depth test
    public static volatile boolean LIQUID_GLASS_ROOFS; // liquidGlassRoofs: with liquidGlass also on the glass of roofs, skylights (pzopt.RoofGlass)
    public static volatile int DEV_GLASS_ROOF_ALTERNATE; // dev: every N frames without it, GPU sections liquidGlassSim / liquidGlassDraw .on / .off
@@ -3517,7 +3518,8 @@ public final class Config {
       LIQUID_STREAMS = bool("liquidStreams", true);
       LIQUID_GLASS = bool("liquidGlass", true);
       ROOF_DRIPS = bool("roofDrips", true);
-      LIQUID_DEPTH = string("liquidDepth", "auto");
+      LIQUID_FRONT = bool("liquidFront", true);
+      LIQUID_DEPTH = string("liquidDepth", "off");
       DEV_LIQUID_NO_DEPTH_TEST = bool("devLiquidNoDepthTest", false);
       LIQUID_GLASS_ROOFS = bool("liquidGlassRoofs", true);
       DEV_GLASS_ROOF_ALTERNATE = integer("devGlassRoofAlternate", 0);

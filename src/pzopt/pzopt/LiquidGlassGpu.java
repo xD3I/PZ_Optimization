@@ -39,7 +39,7 @@ final class LiquidGlassGpu {
       float dry = 0.05F, fade = 1F;
       final int[] tiles = new int[TILES]; // those to draw, with each picture's rectangle: filled while the windows draw
       final float[] iso = new float[TILES * 4];
-      int n;
+      int n, placed;                      // the first `placed` of them are drawn at their windows' places (LiquidFront)
       final int[] house = new int[TILES * 4], at = new int[TILES * 4]; // the panes the rain can wash blood off
       int nHouse;
       final float[] roof = new float[RoofGlass.MAX * RoofGlass.INST]; // the squares of roof glass: corner, tile | downhill, fall, level | light, strength
@@ -79,9 +79,11 @@ final class LiquidGlassGpu {
    private static final java.nio.FloatBuffer PF = org.lwjgl.BufferUtils.createFloatBuffer(TILES * PANE * 4);
    private static final java.nio.IntBuffer PI = org.lwjgl.BufferUtils.createIntBuffer(TILES);
 
-   private static void list(int[] a, int n) {
+   private static final float[] ISO1 = new float[4];
+
+   private static void list(int[] a, int from, int n) {
       PI.clear();
-      PI.put(a, 0, n).flip();
+      PI.put(a, from, n).flip();
       GL15.glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, bL);
       GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, PI, GL15.GL_STREAM_DRAW); // (a new one each time: nothing waits for the last)
       LiquidGpu.bind(10, bL);
@@ -186,7 +188,7 @@ final class LiquidGlassGpu {
       int n = (int)(acc / h);
       acc -= n * h;
       if (n > 0 && f.nStep > 0) {
-         list(f.step, f.nStep);
+         list(f.step, 0, f.nStep);
          for (int i = 0; i < n; i++) {
             step(f, f.nStep, h, false);
          }
@@ -201,7 +203,7 @@ final class LiquidGlassGpu {
          }
       }
       if (f.nWarm > 0 && f.dt > 0F) {
-         list(f.warm, f.nWarm);
+         list(f.warm, 0, f.nWarm);
          for (int i = 0; i < Math.max(1, Math.min(8, 40 / f.nWarm)); i++) {
             step(f, f.nWarm, h, true);
          }
@@ -255,19 +257,24 @@ final class LiquidGlassGpu {
    }
 
    /** The water on the panes of houses, within LiquidGpu.state's blending: the tiles in list with each picture's rectangle. */
-   static void draw(LiquidGpu.Params q, int[] tiles, float[] iso, int n, boolean drips, float fade, int dev) {
-      if (failed || map == 0 || n == 0) {
+   static void draw(LiquidGpu.Params q, Frame f, int from, int n, boolean drips, int dev) {
+      if (failed || map == 0 || n <= 0) {
          return;
+      }
+      float[] iso = f.iso;
+      if (from > 0 || n == 1) {
+         iso = n == 1 ? ISO1 : new float[n * 4];
+         System.arraycopy(f.iso, from * 4, iso, 0, n * 4);
       }
       LiquidGpu.state();
       LiquidGpu.bind(4, LiquidGpu.lights());
       LiquidGpu.bind(8, bP);
       LiquidGpu.bind(9, bM);
-      list(tiles, n);
+      list(f.tiles, from, n);
       LiquidGpu.use(LiquidGpu.draw("glass", LiquidGlassGlsl.DRAW_V, LiquidGlassGlsl.DRAW_F));
       LiquidGpu.view(q);
       GL20.glUniform4fv(LiquidGpu.loc("uIso"), iso);
-      LiquidGpu.u4("uGl", 1F, fade, dev, 0F);
+      LiquidGpu.u4("uGl", 1F, f.fade, dev, 0F);
       LiquidGpu.ask(q);
       textures(true);
       GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, n);

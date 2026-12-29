@@ -3477,8 +3477,8 @@ local ENHANCEMENT_SECTIONS = {
                   gpu = "Each falling drop is drawn once a frame: 0.02 ms with 540 edges in the picture (RTX 4090).",
               } },
             { key = "liquidDepth", label = "Liquid rain: check what is in front in the shader",
-              choices = { "auto", "on", "off" }, note = { ["auto"] = "default: on for AMD cards on Windows" },
-              tip = "For rain that shows through roofs, walls or furniture. The rain, its splashes, the water on glass and the dripping roofs then look up themselves what stands before them, and no longer leave it to the graphics card's own test alone.",
+              choices = { "auto", "on", "off" }, note = { ["off"] = "default", ["auto"] = "on for AMD cards on Windows" },
+              tip = "For rain that still shows through roofs, walls or furniture. The rain, its splashes, the water on glass and the dripping roofs then look up themselves what stands before them, and no longer leave it to the graphics card's own test alone.",
               why = {
                   gpu = "One more look at the picture's depth for every pixel of rain: 0.05 ms on a Radeon laptop, and on AMD cards on Windows a copy of the depth.",
               } },

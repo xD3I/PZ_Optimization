@@ -207,7 +207,7 @@ public final class LiquidGlass {
          f = FRAMES[(int)(frameNo & 7)] = new LiquidGlassGpu.Frame();
       }
       f.fresh.clear();
-      f.nStep = f.nWarm = f.n = f.nHouse = f.nRoof = 0;
+      f.nStep = f.nWarm = f.n = f.placed = f.nHouse = f.nRoof = 0;
       f.tag = RoofGlass.alternate(frameNo);
       f.dt = dt;
       float fall = rain > 0.01F ? 0.25F + 0.75F * rain : 0F;
@@ -561,7 +561,11 @@ public final class LiquidGlass {
          WAIT.add(p);
       } else if (f != null && f.n < TILES) {
          f.tiles[f.n] = p.tile;
-         System.arraycopy(p.iso, 0, f.iso, f.n++ * 4, 4);
+         System.arraycopy(p.iso, 0, f.iso, f.n * 4, 4);
+         if (f.placed == f.n && LiquidFront.inPlace() && Liquid.glassAt(f.n)) {
+            f.placed++;
+         }
+         f.n++;
       }
    }
 

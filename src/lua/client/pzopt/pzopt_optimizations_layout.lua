@@ -347,7 +347,7 @@ PzoptSettingsLayout = {
     -- names the leaf and says what it picks ({ label, tip }; without one: "Mode" and the values' notes); false keeps the
     -- value on the setting's row (no leaf). A choice with one value besides off is a plain switch.
     leaves = {
-        liquidDepth = { label = "Check", tip = "Auto: on for AMD cards on Windows, off everywhere else." },
+        liquidDepth = { label = "Check", tip = "Off is the default. Auto: on for AMD cards on Windows, off everywhere else." },
         liquidRain = { label = "Shows", tip = "The falling drops alone, with the splashes they throw up, or with the water running down walls and furniture too." },
         presentPacing = { label = "Timed by", tip = "What each frame's hold is timed against: the GPU's completion, the CPU's end of the frame, or both." },
         vrr = { label = "Mode", tip = "Follow what the display reports, or always act as if it runs variable refresh." },

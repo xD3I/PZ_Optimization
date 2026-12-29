@@ -1296,12 +1296,19 @@ final class LiquidGpu {
          }
       }
       u1("uAsk", t == 0 ? 0F : q.map[4]);
+      int says = !AmdSafe.on(Config.LIQUID_DEPTH) ? 0 : t == 0 ? 1 : 2;
+      if (says != askSays) {
+         askSays = says; // (a player's log has to tell whether the check ran: it switched itself off without a word)
+         Log.info("liquid: what stands before the rain is " + (says == 0 ? "left to the depth test (liquidDepth " + Config.LIQUID_DEPTH + ")"
+            : says == 1 ? "left to the depth test: framebuffer " + zombie.core.textures.TextureFBO.lastID + " has no depth texture"
+            : "looked up in the shaders (framebuffer " + zombie.core.textures.TextureFBO.lastID + ", depth " + t + ", scale " + q.map[4] + ")"));
+      }
       if (Config.DEV_LIQUID_NO_DEPTH_TEST) {
          GL11.glDisable(GL11.GL_DEPTH_TEST);
       }
    }
 
-   private static int asked;
+   private static int asked, askSays = -1;
 
    static void done() {
       if (asked != 0) {

@@ -2015,6 +2015,7 @@ public final class Liquid {
          keepFrame(ran);
       }
       tracks();
+      LiquidFront.frame(raining || drips || eave);
       if (!on() && !raining && !wet && !drips && !eave) {
          lastNs = keep == null ? lastNs : System.nanoTime();
          walls();
@@ -2224,12 +2225,23 @@ public final class Liquid {
       return lastNs == 0L || zombie.GameTime.isGamePaused() ? 0F : Math.min(0.1F, (System.nanoTime() - lastNs) * 1e-9F) * Math.min(4F, Math.max(0F, zombie.GameTime.getInstance().getTrueMultiplier()));
    }
 
+   private static final int GLASS_AT = 100;
+
+   /** LiquidGlass.end: the water on the frame's i-th pane is drawn here and now, before what is drawn after its window (LiquidFront). */
+   static boolean glassAt(int i) {
+      if (cur == null || cur.glass == null) {
+         return false;
+      }
+      SpriteRenderer.instance.drawGeneric(new Step(cur, GLASS_AT + i));
+      return true;
+   }
+
    /** After the windows of every level: the rain on them (liquidGlass). */
    public static void queueGlass(int playerIndex, java.util.ArrayList<zombie.iso.IsoChunk> chunks) {
       if (playerIndex == 0 && cur != null && cur.glass != null) {
          LiquidGlass.roofs(playerIndex, chunks, anchorX, anchorY);
       }
-      if (playerIndex == 0 && cur != null && cur.glass != null && cur.glass.n + cur.glass.nRoof > 0) {
+      if (playerIndex == 0 && cur != null && cur.glass != null && cur.glass.n - cur.glass.placed + cur.glass.nRoof > 0) {
          SpriteRenderer.instance.drawGeneric(cur.glassDraw);
       }
       if (playerIndex == 0 && cur != null && (cur.eaves = RoofDrips.collect(playerIndex, chunks, anchorX, anchorY, winZ, cur.q.windX, cur.q.windY)) != null) {
@@ -2348,8 +2360,12 @@ public final class Liquid {
                   GpuSections.markNow("liquidDoors" + f.tag, true);
                } else if (what == 8) {
                   GpuSections.markNow("liquidGlassDraw" + f.tag + f.glass.tag, false);
-                  LiquidGlassGpu.draw(q, f.glass.tiles, f.glass.iso, f.glass.n, Config.LIQUID_RAIN >= 2, f.glass.fade, Config.DEV_LIQUID_VIEW == 12 ? 1 : 0);
+                  LiquidGlassGpu.draw(q, f.glass, f.glass.placed, f.glass.n - f.glass.placed, Config.LIQUID_RAIN >= 2, Config.DEV_LIQUID_VIEW == 12 ? 1 : 0);
                   LiquidGlassGpu.drawRoofs(q, f.glass, Config.DEV_LIQUID_VIEW == 12 ? 1 : 0);
+                  GpuSections.markNow("liquidGlassDraw" + f.tag + f.glass.tag, true);
+               } else if (what >= GLASS_AT) {
+                  GpuSections.markNow("liquidGlassDraw" + f.tag + f.glass.tag, false);
+                  LiquidGlassGpu.draw(q, f.glass, what - GLASS_AT, 1, Config.LIQUID_RAIN >= 2, Config.DEV_LIQUID_VIEW == 12 ? 1 : 0);
                   GpuSections.markNow("liquidGlassDraw" + f.tag + f.glass.tag, true);
                } else if (what == 9) {
                   GpuSections.markNow("roofDrips" + f.tag, false);

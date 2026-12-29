@@ -12381,6 +12381,7 @@ Discord (ismaello, thread 1587135762787336304, RX 6600, Windows): rain on window
 - `liquidDepth=auto|on|off` (auto: AMD on Windows): with the hardware's depth test switched off for our rain passes (`devLiquidNoDepthTest`) the picture is the reporter's, so their driver seems not to hold it; the reason is unknown and nobody here
   has such a machine. The shaders of rain, splashes, window rain, roof glass and roof drips compare with the scene's depth themselves then (`LiquidDrawGlsl.BEFORE`, `LiquidGpu.ask`; a copy of the depth through `AmdSafe.fresh`).
   Not covered: drips off vehicles, blood in the air. Cost on the Radeon 890M: about +31 us for rain, +16 us for glass.
+  **2026-12-29: that guess was wrong, `liquidDepth` is off by default now; the cause is the draw order, see the next section.**
 - `liquidGlassRoofs` (`pzopt.RoofGlass`): the glass of roofs is in ordinary roof tiles, baked into the chunk textures. A table of their planes (from the game's depth maps, `harness/glassroof/planes.py`) says which way it slopes; the water is the
   windows' simulation in one tile a kind of face, drawn on every square of it. 45 rare tiles (hips, valleys, some eaves) are left out.
 - `roofDrips` (`pzopt.RoofDrips`): the lower edge of each sloped roof tile (`harness/glassroof/eaves.py`), an eave where no roof goes on below. Drops are worked out from the time alone in the vertex shader. A rain pipe (`industry_02_260`-`263`) within
@@ -12410,3 +12411,16 @@ Discord (ismaello): 3D sound treats rooftops as indoors. The game keeps rain, wi
 - `pzopt.Phone` (Zomdroid sets `zomdroid.renderer`; false on a PC): no GPU timer queries (`CoreGl.timerQueries`, overlay, pacing, input lag) and no `reflexSleep`. Zomdroid's Turnip waits for the GPU when asked whether a timer is ready: 96 against 120 fps on the Rosewood drive with a graphics library that has the calls (Zomdroid 1.6.0's own does not). `reflexSleep` grew to 16-29 ms a frame there: its cap is 0.8 of the frame interval, and the interval contains the sleep (drive, All optimizations, Java: 21 against 50 fps). The PC's controller is unchanged.
 - Still there: `visBlurReduce` does not compile in that mode and falls back to the game's blur by itself.
 - Our agent steps aside in Zomdroid ("another Java agent started before"), and Zomdroid's installer copies the zip without starting it: the Java part of a normal release does not run there. Tested with `pzopt/overrides` laid over the unpacked game classes.
+
+## Rain over wall cabinets, roofs and closed curtains (2026-12-29, `liquidFront`, default on): IsoSprite
+
+Discord (ismaello, thread 1587135762787336304): the water on a window shows over the wall cabinet or the roof before it, and rain shows through closed curtains. Reproduced on the flip with the reporter's
+`translucentTilesInChunkTexture=false`; the same with the default settings in fog (`FogTiles`), and closed curtains always. Not the graphics card (the 2026-12-28 guess).
+
+- Cause: a Translucent tile drawn per frame is drawn in order without writing its depth (stock, IsoSprite switches the depth mask off itself). The liquid rain is drawn after all of them, so no depth test could know them.
+- `IsoSprite.renderCurrentAnim...`, the branch with a depth map: the depth mask is `pzopt.LiquidFront.writes(obj, this)` where stock says false, and false again after the draw. True only while liquid rain falls or panes are wet, for a closed
+  curtainN / curtainW, the 89 OpaquePixelsOnly tiles (80 wall cabinets) and the Translucent tiles the default settings bake with their depth (roofs, signs; not windows, doors, glass, mirrors, lights, floor decals, pieces of
+  multi-square grids), at full alpha. In fog only inside rooms (the fog is tested against the depth); a splash behind an outdoor roof tile can still show there.
+- `LiquidRainGlsl.indoors`: a drop blown through a room close behind its wall is left out by its own square too (the steps along the look are 0.75 squares).
+- `pzopt.LiquidGlass.end` / `Liquid.glassAt`: with the Translucent tiles drawn per frame the water of a pane is its own draw right after its window, in the pass's back-to-front order; what comes later (roofs, signs, cabinets) covers it. With
+  the tiles baked all panes are drawn at once after the pass, as before.

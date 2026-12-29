@@ -37,7 +37,9 @@ final class LiquidRainGlsl {
       uniform int uOpen;
       bool indoors(vec3 p) {
          if (uOpen == 0) return false;
-         float z = p.z / LEVEL;
+         float z = p.z / LEVEL, own_ = z - uRainS.z;
+         // the wind carries what lands outside through the room, close behind its wall: nearer to the wall than the steps below see
+         if (own_ > -0.05 && own_ < 1.0 && (cell(ivec2(floor(p.xy)), int(uRainS.z)) & 536870912u) != 0u) return true;
          for (int k = 0; k <= 4; k++) {
             float h = uRainS.z + 1.0 - 0.25 * float(k); vec2 q = p.xy - 3.0 * (z - h);
             if (h <= z && all(lessThan(abs(q - uRain.xy), vec2(29.0))) && (cell(ivec2(floor(q)), int(uRainS.z)) & 536870912u) != 0u) return true;
