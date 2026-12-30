@@ -21,7 +21,10 @@ local function tick()
     local page = getPlayerData(0).lootInventory
     if not job then
         job = { start = now, items = {} }
-        player:setUnlimitedCarry(true)
+        if PzoptLootTaken then -- what the last body wore: the game takes only what fits
+            for _, item in ipairs(PzoptLootTaken) do player:getInventory():Remove(item) end
+        end
+        PzoptLootTaken = job.items
         page:setVisible(true); page:setPinned(); page.isCollapsed = false; page:clearMaxDrawHeight()
         page:refreshBackpacks()
         local found = nil
@@ -45,7 +48,7 @@ local function tick()
     for _, item in ipairs(job.items) do
         if item:getContainer() == player:getInventory() then got = got + 1 else table.insert(lost, item) end
     end
-    done((got == #job.items and "OK" or "FAIL") .. " took " .. got .. " of " .. #job.items .. " in " .. (now - job.start) .. " ms, not taken: " .. names(lost))
+    done((got == #job.items and "OK" or "FAIL") .. " took " .. got .. " of " .. #job.items .. " in " .. (now - job.start) .. " ms, carrying " .. string.format("%.1f of %d", player:getInventory():getCapacityWeight(), player:getInventory():getCapacity()) .. ", not taken: " .. names(lost))
 end
 
 Events.OnTick.Add(function()
