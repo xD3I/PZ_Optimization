@@ -2506,6 +2506,9 @@ public final class Config {
    public static volatile int GROUND_MACRO_PCT; // natural ground: large-scale colour drift and dry patches over tens of squares, strength %; 0 = off
    public static volatile boolean GROUND_HEIGHT_BLEND; // natural ground: grass grows over the dirt edge (height-blended transitions instead of the even alpha fade)
    public static volatile boolean GROUND_HEIGHT_BLEND_SOFT; // height blend: the art's height read smoothed (mip 2) and a wider ramp: the grass / dirt line is a graded edge instead of a per-texel dither, which zoomed in (4 px a texel at zoom 0.25) drew a saw-toothed border (2026-10-31, art-edges); off = the 2026-10-24 per-texel line
+   public static volatile boolean GROUND_NORMALS; // groundNormals (pzopt.GroundNormals; with relief): asphalt and concrete take their relief from a made map (cracks, dips, slab joints) instead of their flat art
+   public static volatile int GROUND_NORMALS_PCT; // ... the depth of its relief and occlusion, %
+   public static volatile int GROUND_CRACKS_PCT; // ... how much of the ground has cracks, %: 200 all of it, 100 half
    public static volatile boolean GROUND_SCATTER; // seasonal ground cover baked into the floor pass: leaves, flowers, litter, frost
    public static volatile int GROUND_SCATTER_DENSITY_PCT; // ground cover: how much of it, %
    public static volatile boolean REAL_TREES; // realTrees: the trees as 3D models that sway by the liquid blood's, the rain's and the hair's wind (pzopt.RealTrees)
@@ -3490,6 +3493,9 @@ public final class Config {
       GROUND_MACRO_PCT = Math.max(0, Math.min(200, integer("groundMacroPct", 0)));
       GROUND_HEIGHT_BLEND = bool("groundHeightBlend", false);
       GROUND_HEIGHT_BLEND_SOFT = bool("groundHeightBlendSoft", true);
+      GROUND_NORMALS = bool("groundNormals", false);
+      GROUND_NORMALS_PCT = Math.max(0, Math.min(200, integer("groundNormalsPct", 100)));
+      GROUND_CRACKS_PCT = Math.max(0, Math.min(200, integer("groundCracksPct", 100)));
       GROUND_SCATTER = bool("groundScatter", false);
       GROUND_SCATTER_DENSITY_PCT = Math.max(0, Math.min(400, integer("groundScatterDensityPct", 100)));
       LIQUID_BLOOD = bool("liquidBlood", false);
@@ -3855,7 +3861,7 @@ public final class Config {
             "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "liquidTracks", "false", "liquidBleeding", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "ragdollHalves", "false", "ragdollMomentum", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
             "memoryTint", "false", "colorGrading", "false", "brightHue", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
             "torchSource", "false", "mirrors", "false", "voxelLight", "false", "realHair", "false", "realTrees", "false", "realBushes", "false", "realCrops", "false", "realPlants", "false", "realGarden", "false", "realVines", "false", "plantLight", "false", "plantAo", "false",
-            "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false",
+            "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false", "groundNormals", "false",
             "sound3d", "false"},
          // everything that makes the overlay measure or show (Overlay.configure; harness runs still measure)
          {"profilerEnabled", "overlaySampling", "false", "overlay", "false", "overlayLog", "false"},
@@ -3867,7 +3873,7 @@ public final class Config {
             "occludedZombieOutlines", "false", "realTrees", "false", "realBushes", "false", "realCrops", "false", "realPlants", "false", "realGarden", "false", "realVines", "false", "plantLight", "false", "plantAo", "false"},
          {"catCharacterEnabled", "realHair", "false"},
          {"catRagdollEnabled", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "ragdollHalves", "false", "ragdollMomentum", "false", "physicsOriginNear", "false", "hitBrakingFix", "false"},
-         {"catGroundEnabled", "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false"},
+         {"catGroundEnabled", "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false", "groundNormals", "false"},
          {"catSoundEnabled", "sound3d", "false"},
          // The Performance categories: each key at its stock value (the tab's "off = stock" / "0 = stock" entries). Left
          // out: tuning numbers of a gated switch (inert once it is off), the worker pools shared across categories

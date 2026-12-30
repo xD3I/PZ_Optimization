@@ -3677,6 +3677,23 @@ local ENHANCEMENT_SECTIONS = {
         },
     },
     {
+        title = "Ground and grass: streets",
+        entries = {
+            { key = "groundNormals", label = "Streets and sidewalks with depth",
+              tip = "Streets get a real surface: stones in worn tar, pits, dips and cracks on asphalt; chips, cracks and patches worn down to the stones on concrete; pebbles on tan sidewalks and gravel. The hollows between the stones lie in their own soft shade, and the light catches the edges: a low sun, the moon, a torch or headlights bring them out. Needs Relief (Atmosphere and detail). The sun and the moon also need Sun shadows; torches, headlights and lamps need Per-pixel lighting. Pavers and flagstones keep the joints the game paints. Applies at once.",
+              why = {
+                  gpu = "Only when a chunk picture with a street in it is baked: a few more lookups and one small extra pass. Nothing per frame.",
+                  vram = "One map of 32 MB for all streets.",
+              } },
+            { key = "groundNormalsPct", label = "Streets and sidewalks: depth (%)",
+              choices = { "50", "75", "100", "150", "200" }, note = { ["100"] = "default" },
+              tip = "How deep the stones, pits and cracks are, and how dark the shade in them." },
+            { key = "groundCracksPct", label = "Streets and sidewalks: cracks (%)",
+              choices = { "0", "50", "100", "150", "200" }, note = { ["0"] = "none", ["100"] = "default", ["200"] = "cracked all over" },
+              tip = "How many cracks and crazed patches there are. The stones, pits and dips stay at every amount." },
+        },
+    },
+    {
         title = "Ground and grass: cover by season, glints",
         entries = {
             { key = "groundScatter", label = "Ground cover by season",
@@ -4902,6 +4919,9 @@ local EFFECTS = {
     groundHexTiling = {},
     groundMacroPct = {},
     groundHeightBlend = {},
+    groundNormals = { gpu = 1, vram = 1 },
+    groundNormalsPct = {},
+    groundCracksPct = {},
     groundScatter = {},
     groundScatterDensityPct = {},
     glints = { gpu = 1 },

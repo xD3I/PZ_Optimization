@@ -55,6 +55,8 @@ public final class GroundTiles {
     * cover that keeps off the road. Upstreamed from ground cover's own name rules (2026-10-24).
     */
    public static final int F_ROAD = 1 << 14, F_WALK = 1 << 15;
+   /** What a paved floor is made of, in the tone's bits (2026-12-29, pzopt.GroundNormals): 0 other (pavers, flagstones: joints of their own). */
+   public static final int ASPHALT = 1, CONCRETE = 2, PEBBLES = 3;
    private static final int KNOWN = 1 << 30; // the cache's "looked up" bit
    // the sprite's surface by its FloorMaterial / FootstepMaterial property, memoised beside the code (bits 20-22, bit 23 known):
    // a city's built floors all take that path, two property lookups a square (gtr-lou3: 375 chunk surface reads, 3.5 us/frame)
@@ -64,7 +66,7 @@ public final class GroundTiles {
       return code & 15;
    }
 
-   /** The tone / variant within the material (grass: 0 light, 1 medium, 2 dark; else 0). */
+   /** The tone / variant within the material (grass: 0 light, 1 medium, 2 dark; paved: {@link #ASPHALT}, {@link #CONCRETE}; else 0). */
    public static int tone(int code) {
       return (code >> 4) & 15;
    }
@@ -162,7 +164,8 @@ public final class GroundTiles {
             }
             return 0;
          case "blends_street_01":
-            return idx == 48 || idx == 53 || idx == 54 || idx == 55 ? GRAVEL | F_BASE : idx >= 64 && idx < 80 ? F_WALK : F_ROAD;
+            return idx == 48 || idx == 53 || idx == 54 || idx == 55 ? GRAVEL | F_BASE : (idx >= 64 && idx < 80 ? F_WALK : F_ROAD)
+               | (idx >= 96 && idx < 112 ? CONCRETE : idx >= 0 && idx < 16 || idx >= 32 && idx < 48 || idx >= 64 && idx < 96 ? ASPHALT : idx >= 16 && idx < 64 ? PEBBLES : 0) << 4;
          case "blends_grassoverlays_01":
             return GRASS_OVERLAY | F_OVERLAY;
          case "e_newgrass_1":
@@ -177,6 +180,9 @@ public final class GroundTiles {
          default:
             if (sheet.startsWith("vegetation_farm") || sheet.startsWith("farming_")) {
                return F_EXCLUDED | F_FARM;
+            }
+            if (sheet.equals("floors_exterior_street_01") && idx >= 0 && idx < 26 && idx != 18) {
+               return F_WALK | (idx < 16 ? CONCRETE : ASPHALT) << 4; // (18 is a black square)
             }
             if (sheet.startsWith("floors_exterior_street") || sheet.startsWith("floors_exterior_tilesandstone") || sheet.contains("sidewalk")
                || sheet.startsWith("street_trafficlines")) {
@@ -201,7 +207,7 @@ public final class GroundTiles {
       }
       int code = of(floor.sprite);
       if ((code & 15) == NONE) {
-         return code & (F_EXCLUDED | F_ROAD | F_WALK);
+         return code & (F_EXCLUDED | F_ROAD | F_WALK | 0xF0);
       }
       java.util.ArrayList<IsoSpriteInstance> att = floor.getAttachedAnimSprite();
       if (att != null) {

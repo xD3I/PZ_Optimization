@@ -789,6 +789,7 @@ public final class GroundBake {
       }
       Variant v = current;
       h.accept(v == null ? 0L : (long)System.identityHashCode(v) << 32 | v.state);
+      h.accept(GroundNormals.key());
       h.accept(GroundState.version(c.wx, c.wy));
       float[] u = GrassReal.fieldUniforms;
       h.accept((GrassRaster.PATCH_ON ? 1L : 0L) | (GrassReal.CARPET_SWAY ? 2L : 0L) | (long)GrassReal.Palette.tex << 32 | (long)GroundTileArt.artTex << 2);
@@ -821,6 +822,20 @@ public final class GroundBake {
                return true; // (a road's grass pieces root blades too)
             }
             if ((cls & 128) == 0 && (m == 1 || m == 2 || m == 3 || m == 4 || m == 8 || m == 9)) {
+               return true;
+            }
+         }
+      }
+      return false;
+   }
+
+   /** Game thread: any asphalt, concrete or pebble square (GroundTiles.ASPHALT .., GRAVEL) in the chunk from (x0, y0), border included (GroundNormals). */
+   static boolean anySurface(int x0, int y0) {
+      for (int y = -1; y < 9; y++) {
+         int row = Math.floorMod(y0 + y, CLASS_N) * CLASS_N;
+         for (int x = -1; x < 9; x++) {
+            int t = CLASS_SHADOW[(row + Math.floorMod(x0 + x, CLASS_N)) * 4 + 1];
+            if ((t & 192) != 0 && (t & 15) != 0 || (CLASS_SHADOW[(row + Math.floorMod(x0 + x, CLASS_N)) * 4] & 15) == GroundTiles.GRAVEL) {
                return true;
             }
          }

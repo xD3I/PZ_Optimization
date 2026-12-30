@@ -158,6 +158,7 @@ public final class Pacing {
       TorchSource.frameStart(); // devTorchSourceCycle: this frame's variant
       VisBlink.frame(); // devVisBlinkTrace: the last frame's visibility blinks
       LuaZombie.frameStart(); // luaZombieHz: this frame's OnZombieUpdate plan and rates (pzopt-luazombie.out row of the last)
+      GroundNormals.early(); // groundNormals: its map is made while the menu and the loading screen are up
       AnimalPreload.drain(); // animalPreload (tail pass): preloaded action groups into the game's map
       stepStartNs = nowNs;
       capIntervalNs = intervalNs;

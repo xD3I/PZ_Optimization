@@ -23,9 +23,9 @@ public final class Ground {
    }
 
    public static final long K_HEX = ZombAb.GROUND_HEX, K_MACRO = ZombAb.GROUND_MACRO, K_HEIGHT = ZombAb.GROUND_HEIGHT, K_SCATTER = ZombAb.GROUND_SCATTER,
-      K_GLINTS = ZombAb.GROUND_GLINTS, K_TRACKS = ZombAb.GROUND_TRACKS, K_REAL = ZombAb.GROUND_REAL;
-   static final String[] KEY_NAMES = {"groundHexTiling", "groundMacroPct", "groundHeightBlend", "groundScatter", "glints", "groundTracks", "grassReal"};
-   static final long[] KEY_BITS = {K_HEX, K_MACRO, K_HEIGHT, K_SCATTER, K_GLINTS, K_TRACKS, K_REAL};
+      K_GLINTS = ZombAb.GROUND_GLINTS, K_TRACKS = ZombAb.GROUND_TRACKS, K_REAL = ZombAb.GROUND_REAL, K_NORMALS = ZombAb.GROUND_NORMALS;
+   static final String[] KEY_NAMES = {"groundHexTiling", "groundMacroPct", "groundHeightBlend", "groundScatter", "glints", "groundTracks", "grassReal", "groundNormals"};
+   static final long[] KEY_BITS = {K_HEX, K_MACRO, K_HEIGHT, K_SCATTER, K_GLINTS, K_TRACKS, K_REAL, K_NORMALS};
 
    private static final long ALT_MASK = altMask(Config.DEV_GROUND_ALTERNATE_KEYS);
    private static final String[] CYCLE = Config.DEV_GROUND_CYCLE.isEmpty() ? null : Config.DEV_GROUND_CYCLE.split(",");
@@ -114,6 +114,9 @@ public final class Ground {
       }
       if (Config.GRASS_REAL) {
          m |= K_REAL;
+      }
+      if (GroundNormals.wanted()) {
+         m |= K_NORMALS;
       }
       return m;
    }
@@ -219,6 +222,7 @@ public final class Ground {
             FRAME_HOOKS.remove(h);
          }
       }
+      GroundNormals.frame();
       GroundBake.frameStart(playerIndex);
       if (playerIndex == 0) {
          GroundMovers.frameStart();

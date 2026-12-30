@@ -197,6 +197,7 @@ PzoptSettingsLayout = {
             { id = "ground", master = "catGroundEnabled", title = "Ground and grass", blurb = "Ground without the tile grid, seasonal ground cover and glints, tracks that stay, grass with blades.",
               subs = {
                 { title = "Ground without the grid", sections = { "Ground and grass: tiling" } },
+                { title = "Streets", sections = { "Ground and grass: streets" } },
                 { title = "Ground cover and glints", sections = { "Ground and grass: cover" } },
                 { title = "Tracks", sections = { "Ground and grass: tracks" } },
                 { title = "Grass blades", sections = { "Ground and grass: blades" } },
@@ -426,7 +427,7 @@ PzoptSettingsLayout = {
         "sunShadows", "sunShadowStrengthPct", "entityShadows", "moonShadows", "cloudShadows", "ambientOcclusion", "godRays", "godRaysStrengthPct",
         "reflections", "reflectionPuddles", "reflectionsFlow", "ripples", "ripplesStrengthPct", "ripplesRain", "ripplesWake", "mirrors", "mirrorsWindows", "mirrorsWallMirrors", "mirrorsProps", "carGlass", "carOccupant", "glassShatter", "bloodWet", "liquidBlood", "liquidRain", "liquidGlass", "liquidGlassRoofs", "roofDrips", "liquidGround", "liquidWaters", "liquidBodies", "liquidCars", "liquidTracks", "liquidBleeding", "darknessFloorPct",
         "memoryTint", "colorGrading", "brightHue", "realTrees", "realBushes", "realCrops", "realPlants", "realGarden", "realVines", "plantLight", "plantAo", "foliageSway", "foliageSwayPct", "relief", "realHair", "realHairPhysics", "realHairMods", "occludedZombieOutlines",
-        "groundHexTiling", "groundMacroPct", "groundScatter", "glints", "groundTracks", "groundTracksFeetPct", "groundTracksVehiclesPct", "groundTracksDays", "grassReal", "sound3d", "sound3dOutput",
+        "groundHexTiling", "groundMacroPct", "groundNormals", "groundScatter", "glints", "groundTracks", "groundTracksFeetPct", "groundTracksVehiclesPct", "groundTracksDays", "grassReal", "sound3d", "sound3dOutput",
         "overlaySampling", "overlay", "overlayFpsOnly", "overlayStats", "overlayGraph", "overlayMods", "overlayModsFunctions", "overlayModsFlame", "overlayRecordSeconds", "overlayCorner", "overlayFont", "overlayFpsColor", "consoleLog" },
 
     -- tuning numbers and thread counts (Everything view); names matching expertPatterns count too, on the Performance pages

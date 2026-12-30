@@ -42,7 +42,7 @@ public final class ReliefAux {
    // haze 29; units 2 and 3 are bound only by passes outside the composite (the AO kernel, ours), which bind before use
    // (13 was the cloud field's: with a cloud up, each read the other's texture)
    static final int AUX_UNIT = 2, HORIZON_UNIT = 3;
-   private static final int K_ENCODE = 0, K_BAKE = 1, K_STEP = 2;
+   private static final int K_ENCODE = 0, K_BAKE = 1, K_STEP = 2, K_SHADE = 3;
 
    private ReliefAux() {
    }
@@ -149,6 +149,7 @@ public final class ReliefAux {
       }
       if (zombie.core.Core.getInstance().getZoom(0) >= Config.RELIEF_MAX_ZOOM) {
          s.known = false; // zoomed out past the relief (its detail under half a pixel): none, and no code held for it
+         shade(rc);
          return;
       }
       if (sunBake()) {
@@ -169,8 +170,21 @@ public final class ReliefAux {
          baked++;
          return;
       }
+      shade(rc);
       s.marked = true;
       INVALID.add(rc);
+   }
+
+   /** groundNormals: the light the streets keep, into the colour inside the bake, where no sun relief is baked with it. */
+   private static void shade(FBORenderChunk rc) {
+      float[] ground = GroundNormals.of(rc);
+      if (ground != null) {
+         Batch b = new Batch();
+         b.add(K_SHADE, rc, 0, null);
+         GpuSections.begin("relief.bake");
+         SpriteRenderer.instance.drawGeneric(b);
+         GpuSections.end("relief.bake");
+      }
    }
 
    private static final ArrayList<FBORenderChunk> INVALID = new ArrayList<>();
@@ -321,6 +335,7 @@ public final class ReliefAux {
       int[] kind = new int[8], mips = new int[8], index = new int[8];
       FBORenderChunk[] rc = new FBORenderChunk[8];
       float[] light = new float[32];
+      float[][] ground = new float[8][]; // GroundNormals.of: a texture with streets in it, else null
 
       void add(int k, FBORenderChunk r, int m, float[] l) {
          if (this.n == this.kind.length) {
@@ -330,11 +345,13 @@ public final class ReliefAux {
             this.index = java.util.Arrays.copyOf(this.index, n2);
             this.rc = java.util.Arrays.copyOf(this.rc, n2);
             this.light = java.util.Arrays.copyOf(this.light, n2 * 4);
+            this.ground = java.util.Arrays.copyOf(this.ground, n2);
          }
          this.kind[this.n] = k;
          this.rc[this.n] = r;
          this.index[this.n] = r.index;
          this.mips[this.n] = m;
+         this.ground[this.n] = k == K_STEP ? null : GroundNormals.of(r);
          if (l != null) {
             System.arraycopy(l, 0, this.light, this.n * 4, 4);
          }
@@ -387,6 +404,19 @@ public final class ReliefAux {
          if (colour <= 0 || depth <= 0) {
             continue;
          }
+         if (b.kind[i] == K_SHADE) {
+            if (b.ground[i] != null && groundPrograms()) {
+               if (mipFbo == 0) {
+                  mipFbo = GL30.glGenFramebuffers();
+               }
+               GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, mipFbo);
+               GL20.glDrawBuffers(GL30.GL_COLOR_ATTACHMENT0);
+               GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, colour, 0);
+               cavity(mipFbo, rc.w, rc.h, colour, depth, b.ground[i]);
+               GL30.glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, 0, 0);
+            }
+            continue;
+         }
          Entry e = entry(depth, colour, rc.w, rc.h);
          if (e == null) {
             continue;
@@ -397,13 +427,16 @@ public final class ReliefAux {
          int term = b.kind[i] == K_ENCODE ? -2 : ChunkAo.cloudTerm(depth); // the direct-sun share: kept term, -1 bare open ground, -2 none
          switch (b.kind[i]) {
             case K_ENCODE:
-               encode(e, colour, depth);
+               encode(e, colour, depth, b.ground[i]);
                encoded++;
                break;
             case K_BAKE:
                Timing.stamp(0);
-               encode(e, colour, depth);
+               encode(e, colour, depth, b.ground[i]);
                encoded++;
+               if (b.ground[i] != null && groundProgram) {
+                  cavity(e.comboFbo, e.w, e.h, colour, depth, b.ground[i]);
+               }
                Timing.stamp(1);
                // the factor for this light into the colour (before the bake's mipmap build) and G in one pass; no share known
                // yet (a deferred AO compute): the factor 1, the next light step brings it
@@ -508,16 +541,23 @@ public final class ReliefAux {
    }
 
    /** The code of every texel into the entry's code texture. */
-   private static void encode(Entry e, int colour, int depth) {
+   private static void encode(Entry e, int colour, int depth, float[] ground) {
       GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, e.codeFbo);
       GL11.glViewport(0, 0, e.w, e.h);
       GL11.glDisable(GL11.GL_BLEND);
       GL11.glColorMask(true, true, true, true);
-      ENCODE.use();
-      commonUniforms(ENCODE);
-      GL20.glUniform1i(ENCODE.u("C"), 0);
-      GL20.glUniform1i(ENCODE.u("D"), 1);
-      GL20.glUniform2f(ENCODE.u("E"), Config.PPL_EDGE_NORMAL ? 1F : 0F, reliefWanted() ? 1F : 0F);
+      Program p = ENCODE;
+      if (ground != null && groundPrograms() && GroundNormals.bind(3)) {
+         p = ENCODE_GROUND; // streets in it: their slopes from the made map
+      }
+      p.use();
+      if (p == ENCODE_GROUND) {
+         GroundNormals.uniforms(p::u, ground, 3);
+      }
+      commonUniforms(p);
+      GL20.glUniform1i(p.u("C"), 0);
+      GL20.glUniform1i(p.u("D"), 1);
+      GL20.glUniform2f(p.u("E"), Config.PPL_EDGE_NORMAL ? 1F : 0F, reliefWanted() ? 1F : 0F);
       bind(1, depth);
       bind(0, colour);
       GL11.glDrawArrays(GL11.GL_TRIANGLE_FAN, 0, 4);
@@ -532,6 +572,49 @@ public final class ReliefAux {
          bind(0, e.codeTex);
          GL11.glDrawArrays(GL11.GL_TRIANGLE_FAN, 0, 4);
       }
+   }
+
+   // groundNormals: built the first time a chunk texture with streets bakes with the key on
+   private static final Program ENCODE_GROUND = new Program("encode, streets"), CAVITY = new Program("cavity, streets");
+   private static boolean groundProgram, groundTried;
+
+   private static boolean groundPrograms() {
+      if (!groundTried) {
+         groundTried = true;
+         groundProgram = ENCODE_GROUND.build(encodeGround()) && CAVITY.build(GroundNormals.CAVITY_FRAG);
+         Log.info("ground normals: " + (groundProgram ? "programs ready" : "a program failed, streets keep the relief of their art"));
+      }
+      return groundProgram;
+   }
+
+   /** The encode pass with the streets' map (GroundNormals). */
+   static String encodeGround() {
+      return ENCODE_FRAG.replace("#version 420", "#version 420\n#define GROUND_MAP 1").replace("//GROUND_GLSL", GroundNormals.GLSL);
+   }
+
+   /** The light the streets' hollows keep, into the colour (a bake only: once, before the mipmap build and the relight). */
+   private static void cavity(int fbo, int w, int h, int colour, int depth, float[] ground) {
+      if (fbo == 0 || !GroundNormals.bind(3)) {
+         return;
+      }
+      GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
+      GL11.glViewport(0, 0, w, h);
+      CAVITY.use();
+      GroundNormals.uniforms(CAVITY::u, ground, 3);
+      GL20.glUniform1i(CAVITY.u("C"), 0);
+      GL20.glUniform1i(CAVITY.u("D"), 1);
+      bind(1, depth);
+      bind(0, colour);
+      GL30.glEnablei(GL11.GL_BLEND, 0);
+      org.lwjgl.opengl.GL40.glBlendFunci(0, GL11.GL_DST_COLOR, GL11.GL_SRC_COLOR); // 2 src dst, as the relight
+      GL30.glColorMaski(0, true, true, true, false);
+      GL30.glColorMaski(1, false, false, false, false);
+      textureBarrier(); // each texel reads its own colour before it is darkened
+      GL11.glDrawArrays(GL11.GL_TRIANGLE_FAN, 0, 4);
+      GL30.glDisablei(GL11.GL_BLEND, 0);
+      GL30.glColorMaski(0, true, true, true, true);
+      GL30.glColorMaski(1, true, true, true, true);
+      GroundNormals.unbind(3);
    }
 
    static final float HORIZON_TAN_MAX = 2F; // the RGBA4 horizons store tan(elevation) / this
@@ -840,6 +923,7 @@ public final class ReliefAux {
       "out vec4 o;",
       "vec3 pos(float a, float b, float c) { float z = (c - b) * 0.125; float s = c - 2.0 * z; return vec3((s + a) * 0.5, (s - a) * 0.5, z * 2.4494897); }",
       "float blk(vec2 corner, vec2 is) { return dot(textureGather(C, corner * is, 1), vec4(0.25)); }",
+      "//GROUND_GLSL",
       "uniform vec2 E;", // x 1: a texel off a flat face gets its plane by votes (pplEdgeNormal), y 0: the planes only, no relief
       // The plane most of the 24 texels around (every second one, 4 away at most) lie on with this one: each of the three planes
       // foretells their depth. Half a vote for two of them side by side that lie near it (40 DEPTH16 steps) and slope like the
@@ -893,6 +977,12 @@ public final class ReliefAux {
       "   vec2 is = 1.0 / vec2(sz), c = vec2(ti);",
       "   float tl = blk(c, is), tr = blk(c + vec2(1.0, 0.0), is), bl = blk(c + vec2(0.0, 1.0), is), br = blk(c + vec2(1.0, 1.0), is);",
       "   vec2 g = vec2(0.5 * (tr + br - tl - bl), 0.5 * (bl + br - tl - tr));",
+      "#ifdef GROUND_MAP",
+      "   vec3 gs;",
+      "   if (cls == 0 && groundAt(gl_FragCoord.xy, d0, texelFetch(C, ti, 0).rgb, gs))",
+      // the art's grain gives way, what is painted (a crack, a line's edge) stays; the map's slope along the texel's two steps
+      "      g = g * mix(0.3, 1.0, smoothstep(0.04, 0.12, length(g))) + vec2(0.5 * P.x * (gs.x - gs.y), 0.5 * P.y * (gs.x + gs.y)) / max(Q.y, 1e-4);",
+      "#endif",
       "   g *= P.w / (P.w + length(g));", // the soft limit (edges between sprites are not cliffs)
       "   vec2 t = sign(g) * sqrt(clamp(abs(g) / P.w, 0.0, 1.0));", // square-root scale, -1..1
       "   ivec2 k = ivec2(round(t * 4.0)) + 4;",

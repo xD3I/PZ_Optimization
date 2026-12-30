@@ -12,7 +12,7 @@ public final class ZombAb {
 
    private static final String[] NAMES = {"zombNoop", "separateAsync", "postupdateMoveStream", "entityUpdateStream", "separateEdgeCache",
       "postupdateNoopSkip", "postupdateFuse", "luaSilentSkip", "frameThreadsAlt", "entityUpdateAlerted", "postupdateClean", "postupdateEligibleOnWorker", "postupdateVehicleOnWorker", "zombieLateApply", "zombieDrawLate", "randPerWorker", "animalLosSkip", "entityUpdateAnimalsInline", "coreFrameCpus", "playerLosParallel", "schedulerFillParallel", "playerLosFast", "workerQosMac", "joinSpinPark", "groundHexTiling", "groundMacroPct", "groundHeightBlend", "groundScatter", "glints",
-      "groundTracks", "-", "luaJit", "luaJitNew", "grassReal", "calmZombies"};
+      "groundTracks", "-", "luaJit", "luaJitNew", "grassReal", "calmZombies", "groundNormals"};
 
    public static final long NOOP = 1L; // zombNoop: no code reads it (an alternation of it turns the timers on, both halves alike)
    public static final long SEP_ASYNC = 1L << 1; // separateAsync
@@ -42,6 +42,7 @@ public final class ZombAb {
    public static final long LUA_JIT = 1L << 31; // luaJit (Lua VM pass 2026-10-25): the "off" half interprets every Lua function (compiled code is kept, not entered), calls Java the stock way (luaJavaFast) and matches strings with the stock matcher and pool (luaPatternFast, luaStringFast)
    public static final long LUA_JIT_NEW = 1L << 32; // luaJitNew (Lua VM pass 2026-10-26): the "off" half leaves out the Lua VM keys under test (LuaJit.newOn: luaJitNilCache, luaJitSlot2, luaPatternNoPool, luaJitSelfJava's fast part), everything else as configured
    public static final long CALM = 1L << 34; // calmZombies (x3d-row 2026-12-26): the "off" half has no rows (a switch moves every zombie: periods of a second and more)
+   public static final long GROUND_NORMALS = 1L << 35; // groundNormals (2026-12-29)
    public static final long CORE_FRAME = 1L << 18; // coreFrameCpus (f8-flip): the "on" half puts the frame workers on coreFrameCpus, the "off" half on the background class
 
    /** GtAb.parse: a name of this pass shares GtAb bit 40 (timers on); 0 for any other name. */
