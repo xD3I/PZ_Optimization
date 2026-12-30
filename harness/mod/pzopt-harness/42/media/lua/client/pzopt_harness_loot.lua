@@ -9,6 +9,11 @@ local function names(list)
 end
 
 local function done(text)
+    if job then -- as it was: the game saves the window's state in the player's own layout.ini
+        local page = getPlayerData(0).lootInventory
+        if not job.pin then page:collapse() end
+        page:setVisible(job.visible)
+    end
     print("[pzopt-loot] " .. text)
     job = nil
     PzoptLootBody = nil
@@ -20,7 +25,7 @@ local function tick()
     local player, now = getPlayer(), getTimestampMs()
     local page = getPlayerData(0).lootInventory
     if not job then
-        job = { start = now, items = {} }
+        job = { start = now, items = {}, pin = page.pin == true, visible = page:getIsVisible() }
         if PzoptLootTaken then -- what the last body wore: the game takes only what fits
             for _, item in ipairs(PzoptLootTaken) do player:getInventory():Remove(item) end
         end
