@@ -11306,6 +11306,8 @@ Off by default, live. `ragdollHalves` needs `ragdollLimbs` and adds no override 
 - A killing critical blow on a standing zombie: by the weapon's own greatest damage, both hands or one, and `ragdollLimbsPct` (`LimbCut.halves`; at 100 %: katana 65 %, sword and wood axe 52, sledgehammer
   31, machete 25, pickaxe 24, axe and short sword 0). Axes and long blades; blunt weapons from 4 kg and 2.5 damage in both hands. Otherwise the blow takes a head or an arm as before (blunt ones nothing).
   A pickaxe or something blunt makes the mess and the push of a shot, a blade a clean cut. Rig: `limb_rig=cut:Katana`.
+- The corpse is the lower half: everything the zombie wore and carried is looted there, before and after save and load (rig round `loot`, the game's own Loot all: 34 of 34 items on five halved
+  bodies, 2026-12-30), and it is dragged from either end (`ragdoll_drag_cut=2`). The upper half lying apart has no container. Clip: `docs/media/ragdoll-halves.avif` (`harness/ragdoll-halves-card.py`).
 - `BallisticsTarget.setCombatDamageDataProcessed` and `RagdollMelee.struck`: the speed the zombie had when it was hit is kept for its ragdoll (`pzopt.RagdollRun.hit`).
 - `IsoZombie`: field `pzoptSpeed`, followed at the end of `update` (smoothed over 0.12 s, a jump over the map counts as none), cleared in `resetForReuse`.
 - `RagdollTension.afterUpdate`: the bodies have just entered the world; `pzopt.RagdollMomentum` gives every part the zombie's speed, calves 0.73 of it, the head 1.15, the sum exact.
