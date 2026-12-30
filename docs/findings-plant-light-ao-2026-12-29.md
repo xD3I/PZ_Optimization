@@ -55,10 +55,14 @@ vehicle light, cut off at 1. pixelLight takes the torch out and puts it back per
 | Never seen squares near any torch were cut down to the ambient, lamp light included, wherever the torch pointed | only in its beam, and not below the lamps |
 | An upper storey over headlit ground went black (the floor corners' light in the wall's gradient) | `wallFloor` |
 | A torch or headlights took places in the shader's 16 lights from the farthest lamps | lamps 16 places, torches and vehicles 8 more |
+| The native lists at most 5 lights a square, behind walls and hedges too: a few cars' headlights pushed the street lamp off, and a never seen square in the torch's beam was cut down to the ambient (native 248 / 765 all along, ours 382 -> 195) | with a full list the lamps come from the game's own lamp list (`lampsNow`) |
+| Those 8 places went in list order: with several cars their headlights took them all and the player's flashlight, already taken out of the squares, was not drawn | carried lights first |
 
 Pixels darker with the light on (15 h: 2.8 % before, up to 190 / 255): 0.000 % for torch 15 h / 20 h / 23 h, lantern 15 h, torch indoors 15 h / 23 h, headlights 15 h / 23 h
 with and without torch, voxel lighting. A window may go dark by headlight: the player sees through it into the room, as in the stock game.
-Exception, open: many cars with headlights on beside lit lamps (8 parked cars) still take lamp light off a house wall (39 -> 36 mean) and a hedge (29 -> 16).
+Eight parked cars' headlights beside lit lamps, 23 h, darker pixels per run: before the last two rows 0.368, 0.156, 0.042, 0.031, 0.007, 0.001, 0, 0 %; after them 0.054, 0.047, 0.001, 0, 0, 0 %.
+What is left there: the window above, and a strip of some 300-500 pixels of bush beside the house wall in two runs of six, cause not found. The rig's cars differ from run to run (the game
+swaps the model), so compare the light on and off within one run, never two runs. Log: `devAmbientTrace` "drop trace" (a square packed darker than before, the native's light beside ours).
 Packing costs the same (19.0 against 18.6 us a frame, walking by a torch among lamps). Not tested: Mac, Windows, split screen, storms, moving cars.
 
 ## Cost

@@ -1090,3 +1090,8 @@ dashboard too) until billing is re-linked by hand. Budget costs lag by hours. Te
 `jre-wrapper.sh` (2026-10-15, issue #11): a run on another JRE without touching the shared `jre64`: `GAME_WRAPPER=$PWD/harness/jre-wrapper.sh PZOPT_JRE=<jre dir> harness/run.sh --launcher direct ...` (as a queue `cmd` job; the env never reaches a `submit run`). The native launcher takes the first `java` on PATH; check `java.version=` in console.txt. Findings `docs/findings-java27-shenandoah-2026-10-15.md`.
 
 `native-threads.sh <out> [start-after] [window]`: run beside `run.sh`; snapshots every native thread's CPU (driver workers, MangoHud, JIT) and the GL-related environment of the live game process. `pzopt-threads.out` only sees Java threads.
+
+Does a light darken anything (2026-12-30): `python3 harness/lightadds.py RUN [--png OUT]` judges a still, captured run with `--flag torch_toggle=S` or `--flag headlights_toggle=S` (with `car_rig=N` every
+rig car's lights): percent of pixels darker with the light on, PNG = off, on, difference (red = darker). Rule: a light switched on makes nothing darker. The torch on from the start and one late toggle
+(`torch_toggle=12`) shows what an off phase repairs. The rig's car models change from run to run even with `car_rig_models`: compare within a run, and take several. `--prop devAmbientTrace=true` logs
+the light lists and every square packed darker than before ("drop trace").

@@ -12450,3 +12450,9 @@ Discord (ismaello, thread 1587135762787336304): the water on a window shows over
 - `LiquidRainGlsl.indoors`: a drop blown through a room close behind its wall is left out by its own square too (the steps along the look are 0.75 squares).
 - `pzopt.LiquidGlass.end` / `Liquid.glassAt`: with the Translucent tiles drawn per frame the water of a pane is its own draw right after its window, in the pass's back-to-front order; what comes later (roofs, signs, cabinets) covers it. With
   the tiles baked all panes are drawn at once after the pass, as before.
+
+## The light under a torch (2026-12-30, `pplClipBase`): LightingJNI
+
+- `JNILighting.pzoptBaseMem` holds the square's share of the light its ambient and lamps give (`pzopt.UnderTorch.share`), no longer that light itself, and `reset()` sets it to -1: a reused square object
+  kept another place's light, and with a flashlight on by day the grass under a torch shadow went black. The rest is in `pzopt.PixelLight` / `pzopt.UnderTorch`
+  (`docs/findings-plant-light-ao-2026-12-29.md`, "The light under a torch").

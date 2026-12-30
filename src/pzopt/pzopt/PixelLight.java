@@ -893,8 +893,13 @@ public final class PixelLight {
       int count = 0;
       ArrayList<IsoGameCharacter.TorchInfo> torches = LightingJNI.pzoptTorches();
       TorchSource.refresh(torches); // torchSource: this frame's lens
-      for (int i = 0; i < torches.size() && count < MAX_LIGHTS - MAX_LAMPS; i++) {
-         IsoGameCharacter.TorchInfo t = torches.get(i);
+      // carried lights first: their light is taken out of the squares and drawn from here, a vehicle's stays in them (here for
+      // its wet glints and voxel lighting). In list order a few cars' headlights took every place and the flashlight went out
+      for (int i = 0, all = torches.size(); i < 2 * all && count < MAX_LIGHTS - MAX_LAMPS; i++) {
+         IsoGameCharacter.TorchInfo t = torches.get(i < all ? i : i - all);
+         if (t.id >= 4096 == i < all) {
+            continue;
+         }
          float tx = TorchSource.x(t), ty = TorchSource.y(t); // torchSource: the drawn item's lens (else the native's position)
          if (t.id == 0 || Math.abs(tx - cx) > view + t.dist || Math.abs(ty - cy) > view + t.dist) {
             continue;
@@ -1406,7 +1411,7 @@ public final class PixelLight {
                   // the sum: measured per square, 2026-10-04); whether it added anything is judged against that one, else a
                   // square a headlight lit counted as "torch listed but not added" and the torch went off in the car's beam
                   float amax = Config.PPL_TORCH_VEHICLE_MIX ? Math.max(tmax, Math.max(hr, Math.max(hg, hb))) : tmax;
-                  if (FrameLog.ON && jl.resultLightCount() >= 6) { // devPplFrameLog: the native's light list is full (6): a torch can drop off it
+                  if (FrameLog.ON && jl.resultLightCount() >= LIST_FULL) { // devPplFrameLog: the native's light list is full (5): a torch can drop off it
                      FrameLog.capped.incrementAndGet();
                      if (tmax <= 0.0F && torchNear(px, sq.x + 0.5F, sq.y + 0.5F, z)) {
                         FrameLog.cappedNoTorch.incrementAndGet();
@@ -1633,7 +1638,7 @@ public final class PixelLight {
       zombie.core.textures.ColorInfo li = jl.pzoptInfo();
       int nat = (int)(li.r * 255.0F) + (int)(li.g * 255.0F) + (int)(li.b * 255.0F), own = (info & 0xFF) + (info >> 8 & 0xFF) + (info >> 16 & 0xFF);
       int[] was = dropPrev.put(probeKey(sq.x, sq.y, z), new int[] {nat, own, jl.resultLightCount(), jl.pzoptVis()});
-      if (was == null || own >= was[1] - 24) {
+      if (was == null || own >= was[1] - 5) {
          return;
       }
       StringBuilder sb = new StringBuilder(String.format(java.util.Locale.ROOT, "drop trace: %d,%d,%d out %b native %d -> %d ours %d -> %d lights %d -> %d vis %d -> %d dark %.2f wall %06x tvis %d ms %d |", sq.x, sq.y, z,
@@ -1856,9 +1861,49 @@ public final class PixelLight {
       }
    }
 
+   private static final int LIST_FULL = 5; // the native lists at most this many lights a square (counted, 2026-12-30)
+   private static final int LAMP = 7; // x, y, z, reach, r, g, b
+   private static volatile float[] lampsNow = new float[0]; // the burning lamps, for the packs (workers too): never changed once published
+
+   /**
+    * The game's own lamp list: a square's native list holds five lights, and a few cars' headlights push the street lamp
+    * that lights it off (they are listed behind walls and hedges too). Our estimate then lost the lamp and drew the square dark.
+    */
+   private static void lampsCommit() {
+      IsoCell cell = IsoWorld.instance.currentCell;
+      if (cell == null) {
+         return;
+      }
+      java.util.Stack<IsoLightSource> list = cell.getLamppostPositions();
+      int n = 0;
+      for (int i = 0; i < list.size(); i++) {
+         IsoLightSource l = list.get(i);
+         if (l != null && l.active && l.radius > 0) n++;
+      }
+      float[] out = new float[n * LAMP];
+      int k = 0;
+      for (int i = 0; i < list.size() && k < out.length; i++) {
+         IsoLightSource l = list.get(i);
+         if (l != null && l.active && l.radius > 0) {
+            out[k] = l.x;
+            out[k + 1] = l.y;
+            out[k + 2] = l.z;
+            out[k + 3] = Math.min(l.radius, 20); // as LightingJNI hands it to the native, the colour too
+            out[k + 4] = Math.min(1.0F, Math.max(0.0F, l.r * 2.0F));
+            out[k + 5] = Math.min(1.0F, Math.max(0.0F, l.g * 2.0F));
+            out[k + 6] = Math.min(1.0F, Math.max(0.0F, l.b * 2.0F));
+            k += LAMP;
+         }
+      }
+      lampsNow = out;
+   }
+
    private static void ambientCommit0() {
       ambFrames++;
       ambientRaw();
+      if (ambFrames % 8 == 1) {
+         lampsCommit();
+      }
       for (int cls = 0; cls < 2; cls++) {
          // voxelLightAmbientStrict: outdoors only the squares in sight under the open ambient alone count (table 2). Every
          // explored square did before, those out of sight with the darkness floor's light too: from inside a room at night
@@ -1960,6 +2005,21 @@ public final class PixelLight {
                UnderTorch.lamp(this.guess, rl.r, rl.g, rl.b, d, rl.radius);
             }
          }
+         if (jl.resultLightCount() >= LIST_FULL) { // a lamp may have been pushed off the list
+            float[] all = lampsNow;
+            for (int k = 0; k < all.length; k += LAMP) {
+               float dx = all[k] - sq.x, dy = all[k + 1] - sq.y;
+               if (all[k + 2] != z || Math.abs(dx) >= all[k + 3] || Math.abs(dy) >= all[k + 3]) {
+                  continue;
+               }
+               IsoGridSquare at = dx == 0.0F && dy == 0.0F ? sq : IsoWorld.instance.currentCell.getGridSquare((int)all[k], (int)all[k + 1], z);
+               if (at != null && at.isOutside() == outside && at.getRoom() == sq.getRoom()) {
+                  float d = (float)Math.sqrt(dx * dx + dy * dy);
+                  UnderTorch.lamp(this.model, all[k + 4], all[k + 5], all[k + 6], d, all[k + 3]);
+                  UnderTorch.lamp(this.guess, all[k + 4], all[k + 5], all[k + 6], d, all[k + 3]);
+               }
+            }
+         }
       }
 
       /** Every lamp listed for a square, wherever it stands, at its brightest there. */
@@ -1969,6 +2029,15 @@ public final class PixelLight {
             if ((rl.flags & 2) == 0 && rl.z == z && rl.radius > 0) {
                float dx = rl.x - sq.x, dy = rl.y - sq.y;
                UnderTorch.lamp(rgb, rl.r, rl.g, rl.b, (float)Math.sqrt(dx * dx + dy * dy), rl.radius);
+            }
+         }
+         if (jl.resultLightCount() >= LIST_FULL) {
+            float[] all = lampsNow;
+            for (int k = 0; k < all.length; k += LAMP) {
+               float dx = all[k] - sq.x, dy = all[k + 1] - sq.y;
+               if (all[k + 2] == z && Math.abs(dx) < all[k + 3] && Math.abs(dy) < all[k + 3]) {
+                  UnderTorch.lamp(rgb, all[k + 4], all[k + 5], all[k + 6], (float)Math.sqrt(dx * dx + dy * dy), all[k + 3]);
+               }
             }
          }
       }
