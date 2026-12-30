@@ -113,6 +113,16 @@ public final class LimbCutTest {
       }
       System.out.println("pipe bomb, bodies cut in half of 4000 at 0.6 / 1.5 squares: " + n[0] + " / " + n[1]);
       check("a bomb at its feet halves some", n[0] > 400 && n[0] < 2800 && n[1] == 0);
+      int[] real = new int[3]; // as in the game (2026-12-30): a pipe bomb of 90, the chest 1.05 m above it
+      for (int i = 0; i < 12000; i++) {
+         float f = LimbCut.blast(90F, new float[] {0.75F, 1.1F, 2F}[i % 3], 1.05F);
+         java.util.Arrays.fill(force, 0F);
+         force[LimbCut.WAIST] = f;
+         luck[LimbCut.WAIST] = 0.35F + r.nextFloat() * 1.45F;
+         real[i % 3] += LimbCut.blown(force, luck, 0, 100F, true) >> LimbCut.WAIST & 1;
+      }
+      System.out.println("pipe bomb of 90, halved of 4000 at 0.75 / 1.1 / 2 squares: " + java.util.Arrays.toString(real));
+      check("within a square often, two squares off never", real[0] > 1200 && real[0] < 2800 && real[1] > 200 && real[1] < real[0] && real[2] == 0);
       LimbCut.Shape s = new LimbCut.Shape(LimbCut.WAIST, new float[] {0F, 1F, 0F}, new float[] {0F, 1.3F, 0F}, 0.5F); // arms out to the sides, as modelled
       float[] hand = at(s.capBody[1], 0.45F, 1.28F, 0F), belly = at(s.capBody[0], 0.09F, 1.02F, 0F), stump = at(s.below, 0.45F, 1.28F, 0F);
       check("no hands round the waist", Math.abs(hand[0]) < 0.06F && Math.abs(stump[0]) < 0.02F && Math.abs(belly[0]) > 0.05F);

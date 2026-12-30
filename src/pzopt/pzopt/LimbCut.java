@@ -160,7 +160,7 @@ public final class LimbCut {
    }
 
    /** What a blast has to be at a part to take it: 1 = a pipe bomb (the game's explosion power 70) one square away. */
-   static final float[] BLAST = {0F, 2.2F, 0.68F, 0.68F, 0.46F, 0.68F, 0.46F, 0.58F, 0.41F, 0.58F, 0.41F};
+   static final float[] BLAST = {0F, 1.3F, 0.68F, 0.68F, 0.46F, 0.68F, 0.46F, 0.58F, 0.41F, 0.58F, 0.41F};
 
    /** The blast at a part {@code flat} squares away over the ground and {@code up} m above or below it; a standing body is hit all over, so the height counts for less. */
    static float blast(float power, float flat, float up) {
