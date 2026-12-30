@@ -12,6 +12,7 @@
 #   harness/queue.sh submit run      [--machine desktop|flip|dell|mac] [--install opt|stock|keep|<repo>]
 #                                    [--goal "<what the change should do>"] [--against <run|baseline.json>]...
 #                                    [--parity-against <recorded run>] [--cap 240] [--size <secs>] [--wait] -- <harness/run.sh args>
+#                                    [--power <preset>|<sustained>/<slow>/<fast>|stock]   # the laptop's APU power cap for this run (flip; queue/power.sh)
 #   harness/queue.sh submit mp       [--goal ...] [--against ...] [--wait] -- <label> [stock]   # desktop only
 #   harness/queue.sh submit workshop [--wait] --notes "<change notes>" -- --tag b<version>-<yyyymmdd>-<hhmm>-<commit> | --zip <zip>   # desktop only
 #   harness/queue.sh submit cmd      [--install ...] [--wait] --label <name> -- <command>          # desktop only
@@ -34,6 +35,7 @@
 #   harness/queue.sh status|wait|result|log [-f]|cancel <id|label>
 #   harness/queue.sh start [machine...] | stop [--now] | worker --machine <m> | monitor
 #   harness/queue.sh pause <machine> [reason] | resume <machine>   hold one machine's worker (no job, no idle reinstall)
+#   harness/queue.sh power <machine> [<cap>]   the APU power cap there (the widget's values): show it, or change it now
 #   harness/queue.sh restart <machine>...   its worker on this checkout's code, after the current job (run it in the main checkout)
 #
 # Session affinity: the session id is $PZQ_SESSION, else $CLAUDE_CODE_SESSION_ID (every Claude Code tool
@@ -124,6 +126,7 @@ OVERRUN_REPEAT_MIN=300                     # an overrunning job re-notifies ever
 
 die() { echo "queue: $*" >&2; exit 2; }
 . "$REPO/harness/queue/build.sh"
+. "$REPO/harness/queue/power.sh"
 ts() { date '+%Y-%m-%d %H:%M:%S'; }
 say() { echo "[queue $(date '+%H:%M:%S')] $*"; }
 
@@ -403,7 +406,7 @@ sanitize() { printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_'; }
 submit_help() { cat <<'EOF'
 harness/queue.sh submit <kind> --name "<session, once>" --intent "<why, what it decides>" --progress "<n/m, where the task stands>" [options] -- <arguments>
   run       --resource <r1,r2>  [--bench <name>|auto] [--machine desktop|flip|dell|mac] [--rebind] [--install opt|stock|keep] [--goal "..."]
-            [--against <run>] [--parity-against <run>] [--size <secs>] [--wait]   -- --label <name> <harness/run.sh arguments>
+            [--against <run>] [--parity-against <run>] [--size <secs>] [--power 15|15/15/20|stock] [--wait]   -- --label <name> <harness/run.sh arguments>
   build     --label <name>  [--tests all|none|"<Test> ..."] [--on auto|mac|flip|desktop] [--wait]                (nothing after --)
   cmd       --label <name>  [--size <secs>] [--wait]   -- <command>                 desktop only, starts in the checkout of this queue.sh
   media     --label <name>  [--out <file>] [--wait]    -- <encode command>          desktop only
@@ -417,7 +420,7 @@ submit() {
   [[ "$kind" != --help && "$kind" != -h && "${1:-}" != --help && "${1:-}" != -h ]] || { submit_help; return 0; }
   [[ "$kind" =~ ^(run|mp|workshop|cmd|media|build)$ ]] || { submit_help >&2; die "submit needs a kind first: run, build, cmd, media, mp or workshop${kind:+, not '$kind'}"; }
   local install=keep wait=0 start=1 notes="" label="" goal="" against=() parity_against="" cap="" machine="" rebind=0 outs=() size=""
-  local sname="${PZQ_SESSION_NAME:-}" intent="" progress="" resource="" bench="" sugg="" on=auto tests=all
+  local sname="${PZQ_SESSION_NAME:-}" intent="" progress="" resource="" bench="" sugg="" on=auto tests=all power=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --name) sname="$2"; shift 2 ;;
@@ -432,6 +435,7 @@ submit() {
       --against) against+=("$2"); shift 2 ;;
       --parity-against) parity_against="$2"; shift 2 ;;
       --cap) cap="$2"; shift 2 ;;
+      --power) power="$2"; shift 2 ;;
       --size) size="$2"; [[ "$size" =~ ^[0-9]+$ && "$size" -gt 0 ]] || die "--size takes the expected duration in seconds"; shift 2 ;;
       --wait) wait=1; shift ;;
       --no-start) start=0; shift ;;
@@ -540,6 +544,11 @@ submit() {
   if ! is_local "$machine"; then
     [[ "$install" =~ ^(opt|keep)$ ]] || die "--install $install is not available on $machine (opt = rsync build/classes + install there, keep)"
   fi
+  if [[ -n "$power" ]]; then
+    [[ "$kind" == run ]] || die "--power applies to a run"
+    power=$(power_value "$machine" "$power") || exit 2
+    power_ready "$machine" || die "the worker of $machine was started from an older checkout and would ignore --power; run 'harness/queue.sh restart $machine' in the main checkout, on an up-to-date master (waits for the current job)"
+  fi
   # bound once the job is accepted: a refused submit moves nothing
   if [[ "$kind" == run && "$bound" != "$machine" ]]; then mkdir -p "$Q/sessions/$sid"; echo "$machine" > "$Q/sessions/$sid/machine"; echo "session $sid bound to $machine"; fi
   label=$(sanitize "$label")
@@ -558,6 +567,7 @@ submit() {
     echo "parity_against=$parity_against"; echo "cap=$cap"; echo "outs=${outs[*]:-}"; echo "args=$(oneline "${argv[*]}")"
     echo "resource=$resource"; echo "bench=$bench"
     [[ "$kind" == build ]] && { echo "tests=$tests"; echo "on=$on"; }
+    [[ -n "$power" ]] && echo "power=$power"
     [[ -n "$sugg" ]] && echo "suggested=$(sed -n 's/^bench=//p' <<<"$sugg") matches=$(sed -n 's/^matches_suggestion=//p' <<<"$sugg")"
     echo "sig=$(job_sig "$dir")"
     if [[ -n "$size" ]]; then echo "size=$size"; echo "size_from=arg"; fi
@@ -902,6 +912,7 @@ remote_wrapper() { # <job> <machine> <install> <argv...> -> $job/remote-job.sh (
              echo fi ;;
         esac
       fi
+      if [[ -n "$(jget "$d" power)" ]]; then power_script "$m"; printf 'pw_job %q\n' "$(power_raw "$(jget "$d" power)")"; fi
       echo "$(mcfg "$m" runner harness/run.sh) $q$(mcfg "$m" run_args)"
       echo 'rc=$?'
       [[ "$(mcfg "$m" inhibit)" == true ]] && echo "pkill -f '[p]zq-inhibit.py' 2>/dev/null"
@@ -979,6 +990,7 @@ remote_job() { # sync -> wrapper -> run in the ssh foreground -> collect; sets R
   mkdir -p "$local_dir"
   mrsync "$m" "$host:$remote_dir/" "$local_dir/" >> "$d/output.log" 2>&1 || { echo "[$(ts)] rsync of the run dir failed" >> "$d/output.log"; return 70; }
   echo "machine=$m" >> "$local_dir/run.opts"
+  [[ -z "$(jget "$d" power)" ]] || echo "power_cap=$(jget "$d" power)" >> "$local_dir/run.opts"
   REMOTE_RUN_DIR="$local_dir"
   return $rc
 }
@@ -1020,6 +1032,8 @@ result_header() {
   echo "cwd=$(jget "$d" cwd)"; echo "args=$(jget "$d" args)"
   echo "started=$(cat "$d/started") finished=$(ts) took=$(cat "$d/took") s"
   echo "output=$d/output.log"
+  [[ -z "$(jget "$d" power)" ]] || { echo "power=$(jget "$d" power) (sustained/slow/fast W)"; grep -a '^queue: power cap' "$d/output.log"; }
+  return 0
 }
 
 result_run() { # <job> <rc> <cwd> <run dir or empty>
@@ -1242,6 +1256,7 @@ worker() { # --machine <m>
   trap "rm -f '$pidfile'" EXIT
   trap 'say "worker $m ($$) terminated"; exit 143' TERM INT
   echo "$$ build" > "$Q/worker-$m.kinds"   # which extra job kinds this worker's code knows (build_ready)
+  echo "$$" > "$Q/worker-$m.power"          # and that it sets a job's power= (power_ready)
   say "worker $m ($$) up, queue dir $Q"
   local d rc
   while :; do
@@ -1307,6 +1322,7 @@ case "${1:-}" in
   cancel) [[ -n "${2:-}" ]] || die "cancel <id|label>"; cancel "$2" ;;
   start) shift; start_cmd "$@" ;;
   restart) shift; restart_cmd "$@" ;;
+  power) shift; power_cmd "$@" ;;
   stop) stop_cmd "${2:-}" ;;
   pause) [[ -n "${2:-}" ]] && is_machine "$2" || die "pause <machine> [reason]"
     echo "$(date '+%F %T') ${3:-paused by $USER}" > "$Q/pause-$2"; echo "$2 paused: its worker starts no job until 'harness/queue.sh resume $2' (a running job finishes)" ;;

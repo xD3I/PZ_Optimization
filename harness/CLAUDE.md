@@ -427,7 +427,8 @@ change too. Before a run: Mac 16.8 -> 2.0 s, Dell 7.0 -> 1.9, flip 5.0 -> 1.0, d
 # every run also: --resource <r1,r2> [--bench <name>|auto]   ·   harness/queue.sh suggest --intent "..." [--resource ...] | resources
 harness/queue.sh submit run      [--machine desktop|flip|dell|mac] [--install opt|stock|keep|<repo>]
                                  [--goal "<what the change should do>"] [--against <run|baseline.json>]...
-                                 [--parity-against <recorded run>] [--cap N] [--wait] -- <harness/run.sh args>
+                                 [--parity-against <recorded run>] [--cap N] [--power <cap>] [--wait] -- <harness/run.sh args>
+harness/queue.sh power <machine> [<cap>]             # the laptop's APU power cap: show it, or change it now
 harness/queue.sh submit mp       [--goal ...] [--against ...] [--wait] -- <label> [stock]   # desktop only
 harness/queue.sh submit workshop [--wait] --notes "<change notes>" -- --tag b<version>-<yyyymmdd>-<hhmm>-<commit>   # desktop only
 harness/queue.sh submit cmd      [--install ...] [--wait] --label <name> -- <showcase-record.sh ...>   # desktop only
@@ -439,6 +440,13 @@ harness/queue.sh status | wait | result | log [-f] | cancel <id|label>   # a run
 harness/queue.sh start [machine...] | stop [--now]   # monitor + workers (transient user units pzq-monitor, pzq-<m>)
 harness/queue.sh pause <m> [reason] | resume <m>     # hold one machine (2026-10-02): its worker stays up but starts no job and no idle reinstall; a submit cannot undo it
 ```
+
+**Power cap** (2026-12-30, `harness/queue/power.sh`, the flip): `submit run --machine flip --power <cap>` sets the APU limits right before the run and puts the ones
+from before back afterwards (also after a crash, a cancel or a lost connection; not when somebody moved the widget's slider meanwhile, which `result.txt` then says). `<cap>` =
+a button of the flip's Quick Settings widget (`8 10 12 15 20`, `power_presets=` in `machines.conf`), its sliders as sustained/slow/fast W (`15/15/20`), or `stock` (28/45/55).
+Without `--power` a run takes whatever the widget is at. Recorded as `power=` in `result.txt`, `power_cap=` in `run.opts`. A cap that cannot be set fails the job before
+its run. `queue.sh power flip 15` changes it until somebody changes it again (refused while a job runs there). Over ssh this needs the flip's polkit rule
+`/etc/polkit-1/rules.d/50-powercap.rules` to allow `powercap set|stock` to ssh sessions (source: `~/powercap-widget/root/` on the flip).
 
 **Native client** (2026-12-27, `harness/queue/pzq.cpp`): `list`, `machines`, `next`, `session`, `resources`, `suggest`, `status`, `result`, `events`,
 `submit run|mp|cmd|media` and the worker's choice of the next job are one C++ program that prints and writes exactly what the scripts do; `queue.sh` hands over

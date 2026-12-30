@@ -79,7 +79,7 @@ harness/queue.sh submit workshop --intent "..." --progress "..." --notes "Releas
 - `--install`: `opt` = this checkout's `build/classes`, `keep` (default) = whatever is installed there, `stock` or `<checkout>` = desktop only. The classes come
   from **the checkout whose `queue.sh` you call**; so do the scripts, and a `cmd` starts in it: give absolute paths, a file in your own folder is not found.
 - `--size <secs>`: the expected duration. Give it for every `cmd` and for a run that does more than its route; too small only sends `overrun:` events.
-- Others: `--goal "..."`, `--against <run|baseline.json>` (repeatable; what moved), `--parity-against <recorded run>`, `--cap N`, `--wait`, `--rebind`,
+- Others: `--goal "..."`, `--against <run|baseline.json>` (repeatable; what moved), `--parity-against <recorded run>`, `--cap N`, `--power 15|15/15/20|stock` (the flip's APU power cap for this run, put back after it), `--wait`, `--rebind`,
   `--out <file>` (media, repeatable, when the command does not name the output).
 - Benches: `harness/queue.sh suggest --intent "..." --resource gpu` names one, `--bench auto` takes it, the list is `harness/queue/benches.json`.
 - Uncapped is the rule for every run (`bench-run` skill has the arguments, stock runs too). No Steam: `--launcher direct` is added by itself for a `run`;

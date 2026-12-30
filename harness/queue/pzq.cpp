@@ -7,7 +7,7 @@
 //   pzq <path of queue.sh> rank --q <dir> --machine <m> for the worker: exit 97 = declined, order.py decides
 // native.sh builds it and puts the size and time of the files it depends on into PZQ_DEPS: when one of them changed, it declines everything.
 // After a change to a rule in order.py, list.py or queue.sh: the same change here, `tests/native/parity.py queue`, then the new sum below.
-// mirrors: 42a429c2eef61c06
+// mirrors: 0131fda012049894
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <fcntl.h>
