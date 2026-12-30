@@ -57,7 +57,7 @@ internal object Phone {
     val DOWNLOAD = PARTS.sumOf { it.packed.toLong() }
 
     /** Why no image for a phone can be made on this system, or null. The builder puts the file code of the system it runs on into the image. */
-    fun problem(os: String, arch: String): String? = if (os == "linux" && arch == "x64") null else "images for a phone can be made on a Linux PC only"
+    fun problem(os: String, arch: String): String? = if (os == "linux" && arch == "x64") null else tr("images for a phone can be made on a Linux PC only")
 
     fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
     fun sha(b: ByteArray) = hex(MessageDigest.getInstance("SHA-256").digest(b))
@@ -77,7 +77,7 @@ internal object Phone {
             if (to.length() == p.size.toLong()) { sum += p.packed; at(sum); continue }
             val r = client.send(HttpRequest.newBuilder(URI(url)).header("User-Agent", "pzopt-launcher").header("Range", "bytes=${p.at}-${p.at + p.packed - 1}").build(), HttpResponse.BodyHandlers.ofInputStream())
             r.body().use { s ->
-                if (r.statusCode() != 206) throw IOException("Google's server answered ${r.statusCode()} for a part of its linker")
+                if (r.statusCode() != 206) throw IOException(tr("Google's server answered {0} for a part of its linker", r.statusCode()))
                 val packed = ByteArrayOutputStream(p.packed); val buf = ByteArray(1 shl 18)
                 while (packed.size() <= p.packed) {
                     if (cancelled()) throw CancellationException()
@@ -85,7 +85,7 @@ internal object Phone {
                     packed.write(buf, 0, n); at(sum + packed.size())
                 }
                 val out = inflate(packed.toByteArray(), p.size)
-                if (out == null || sha(out) != p.sha256) throw IOException("the linker's download is not the file Google published (wrong checksum: ${p.path})")
+                if (out == null || sha(out) != p.sha256) throw IOException(tr("the linker's download is not the file Google published (wrong checksum: {0})", p.path))
                 to.parentFile.mkdirs()
                 val part = File(to.path + ".part")
                 part.writeBytes(out)
@@ -134,13 +134,13 @@ internal object Phone {
         val known = stubs.flatMap { Elf(it).defined }.toSet()
         val missing = e.undefined - known
         when {
-            e.machine != 183 -> "it is not for ARM"
-            e.align.any { it < 16384 } -> "its parts lie closer than 16 KB"
-            "JNI_CreateJavaVM" !in e.defined -> "it cannot be started: JNI_CreateJavaVM is not in it"
-            missing.isNotEmpty() -> "Android has no ${missing.sorted().take(5).joinToString()}"
+            e.machine != 183 -> tr("it is not for ARM")
+            e.align.any { it < 16384 } -> tr("its parts lie closer than 16 KB")
+            "JNI_CreateJavaVM" !in e.defined -> tr("it cannot be started: JNI_CreateJavaVM is not in it")
+            missing.isNotEmpty() -> tr("Android has no {0}", missing.sorted().take(5).joinToString())
             else -> null
         }
-    } catch (t: Exception) { "it cannot be read (${t.message})" }
+    } catch (t: Exception) { tr("it cannot be read ({0})", t.message) }
 
     /** The names a 64-bit library gives and asks for. */
     class Elf(f: File) {
@@ -152,7 +152,7 @@ internal object Phone {
         init {
             java.io.RandomAccessFile(f, "r").use { r ->
                 val head = at(r, 0, 64)
-                if (head.getInt(0) != 0x464c457f || head.get(4).toInt() != 2) throw IOException("no 64-bit library")
+                if (head.getInt(0) != 0x464c457f || head.get(4).toInt() != 2) throw IOException(tr("no 64-bit library"))
                 machine = head.getShort(18).toInt()
                 val ph = at(r, head.getLong(32), head.getShort(56) * 56)
                 for (i in 0 until head.getShort(56)) if (ph.getInt(i * 56) == 1) align += ph.getLong(i * 56 + 48)
@@ -170,7 +170,7 @@ internal object Phone {
             }
         }
         private fun at(r: java.io.RandomAccessFile, o: Long, n: Int): java.nio.ByteBuffer {
-            if (n < 0 || o < 0 || o + n > r.length()) throw IOException("cut off")
+            if (n < 0 || o < 0 || o + n > r.length()) throw IOException(tr("cut off"))
             r.seek(o); return java.nio.ByteBuffer.wrap(ByteArray(n).also { r.readFully(it) }).order(java.nio.ByteOrder.LITTLE_ENDIAN)
         }
     }

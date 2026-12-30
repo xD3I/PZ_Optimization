@@ -31,7 +31,7 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         val foot = h - 36f
         absent()?.let { (line, more) ->
             val x0 = s.nav.draw("config", left, top, foot, s.nav.games())
-            val y = s.head(x0, top, x1 - x0, "MOD CONFIGURATION OF ${of()}")
+            val y = s.head(x0, top, x1 - x0, tr("MOD CONFIGURATION OF {0}", of()))
             for ((k, l) in s.wrap(s.fLine, line, x1 - x0).withIndex()) t.draw(s.fLine, l, x0, y + 34f + k * 22f, Theme.white)
             for ((k, l) in s.wrap(s.fDesc, more, x1 - x0).withIndex()) t.draw(s.fDesc, l, x0, y + 84f + k * 18f, Theme.dim)
             return
@@ -45,17 +45,17 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         val tabs = menu.tabs
         if (tabs.isEmpty()) {
             val x0 = s.nav.draw("config", left, top, foot, s.nav.games())
-            t.draw(s.fLine, "Reading the game's PZ OPTIMIZATION screen…", x0, top + 20f, Theme.dim)
+            t.draw(s.fLine, tr("Reading the game's PZ OPTIMIZATION screen…"), x0, top + 20f, Theme.dim)
             return
         }
         if (tabs.none { it.id == tab }) tab = tabs[0].id
         menu.page?.let { if (tabs.any { t -> t.id == it.id }) outlines[it.id] = it }
         if (!open && !ui.modal) typing()
-        val x0 = s.nav.draw("config", left, top, foot, s.nav.games() + contents(tabs)) { x, y, w -> field(x, y, w, 32f, query, "SEARCH") }
+        val x0 = s.nav.draw("config", left, top, foot, s.nav.games() + contents(tabs)) { x, y, w -> field(x, y, w, 32f, query, tr("SEARCH")) }
         val at = tabs.first { it.id == tab }
 
         val w = x1 - x0
-        var y = s.head(x0, top, w, t.fit(s.fCap, "${if (query.isNotBlank()) "SEARCH" else at.label} · ${of()}", w - 20f))
+        var y = s.head(x0, top, w, t.fit(s.fCap, "${if (query.isNotBlank()) tr("SEARCH") else at.label} · ${of()}", w - 20f))
         y = bar(x0, y + 14f, w)
         menu.open(if (query.isNotBlank()) "search" else sub ?: tab, query.takeIf { it.isNotBlank() } ?: "")
         y += 22f
@@ -69,13 +69,13 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
     }
 
     /** Whose settings these are. */
-    private fun of() = (model.worktree?.name ?: "Main game").uppercase()
+    private fun of() = (model.worktree?.name ?: tr("Main game")).uppercase()
 
     private fun absent(): Pair<String, String>? = when (model.state) {
-        "nogame" -> "No game folder." to "Choose it in VERSIONS."
-        "other" -> "Build ${model.build} has no PZ Optimization." to "It is made for Build 42."
-        "missing" -> "PZ Optimization is not in this game." to "INSTALL on the HOME tab, or a release of your choice in VERSIONS. This page then shows that version's own settings."
-        else -> menu.problem?.let { "The PZ OPTIMIZATION screen of this game cannot be shown here." to "$it. Change the settings in the game, or install the newest release in VERSIONS." }
+        "nogame" -> tr("No game folder.") to tr("Choose it in VERSIONS.")
+        "other" -> tr("Build {0} has no PZ Optimization.", model.build) to tr("It is made for Build 42.")
+        "missing" -> tr("PZ Optimization is not in this game.") to tr("INSTALL on the HOME tab, or a release of your choice in VERSIONS. This page then shows that version's own settings.")
+        else -> menu.problem?.let { tr("The PZ OPTIMIZATION screen of this game cannot be shown here.") to tr("{0}. Change the settings in the game, or install the newest release in VERSIONS.", it) }
     }
 
     // --- head: the preset box --------------------------------------------------------------------
@@ -86,18 +86,18 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         val bw = 78f; val gap = 8f
         val fx = x0
         val fw = w - 3 * (bw + gap)
-        if (dropField("cfgpreset", fx, y, fw, hh, menu.presetName ?: "Your own settings", true, label = if (fw > 230f) "PRESET" else null)) {
+        if (dropField("cfgpreset", fx, y, fw, hh, menu.presetName ?: tr("Your own settings"), true, label = if (fw > 230f) tr("PRESET") else null)) {
             drop = Drop(fx, y, w, hh, menu.presets.map { p -> Item(p.head, p.label ?: "", p.note, p.current, p.danger, if (p.pick) ({ menu.pick(p) }) else null) })
         }
         var x = fx + fw + gap
-        if (s.button("cfgsave", x, y, bw, hh, "SAVE…", font = s.fCap)) menu.save()
+        if (s.button("cfgsave", x, y, bw, hh, tr("SAVE…"), font = s.fCap)) menu.save()
         x += bw + gap
-        if (s.button("cfgexport", x, y, bw, hh, "EXPORT", font = s.fCap)) menu.export()
+        if (s.button("cfgexport", x, y, bw, hh, tr("EXPORT"), font = s.fCap)) menu.export()
         x += bw + gap
-        if (s.button("cfgimport", x, y, bw, hh, "IMPORT", font = s.fCap)) {
+        if (s.button("cfgimport", x, y, bw, hh, tr("IMPORT"), font = s.fCap)) {
             val text = model.pasted()
-            if (text.lines().none { '=' in it }) { note = "Nothing to import: copy exported settings first, here or on another PC."; noteAt = time }
-            else { question = Question("Import the settings in the clipboard? What they do not name goes back to the default.") { yes -> if (yes) menu.import(text) }; ui.set("cfgask.open", 0f) }
+            if (text.lines().none { '=' in it }) { note = tr("Nothing to import: copy exported settings first, here or on another PC."); noteAt = time }
+            else { question = Question(tr("Import the settings in the clipboard? What they do not name goes back to the default.")) { yes -> if (yes) menu.import(text) }; ui.set("cfgask.open", 0f) }
         }
         return y + hh
     }
@@ -109,23 +109,23 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         var right = 0f
         fun link(id: String, label: String) = s.secondary(id, x0 + w - right, y - s.fDesc.cap / 2f, label).also { right += t.width(s.fCap, label) + 24f }
         when {
-            query.isNotBlank() -> if (link("cfgclear", "CLEAR  ESC") || (ui.escape && !open)) query = ""
-            sub != null -> if (link("cfgback", "BACK TO ${at.label}")) { sub = null }
-            at.id == "bench" -> { val dir = File(model.zomboidDir, "pzopt/benchmark"); if (dir.isDirectory && link("cfgbench", "OPEN RESULTS")) model.openFile(dir) }
-            at.id == "update" -> if (link("cfgversions", "VERSIONS")) s.show(1)
+            query.isNotBlank() -> if (link("cfgclear", tr("CLEAR  ESC")) || (ui.escape && !open)) query = ""
+            sub != null -> if (link("cfgback", tr("BACK TO {0}", at.label))) { sub = null }
+            at.id == "bench" -> { val dir = File(model.zomboidDir, "pzopt/benchmark"); if (dir.isDirectory && link("cfgbench", tr("OPEN RESULTS"))) model.openFile(dir) }
+            at.id == "update" -> if (link("cfgversions", tr("VERSIONS"))) s.show(1)
             else -> {
                 val groups = page?.takeIf { it.id == tab }?.rows?.filter { it.kind == "group" }.orEmpty()
-                if (groups.isNotEmpty()) { val all = groups.none { it.open }; if (link("cfgfold", if (all) "UNFOLD ALL" else "FOLD ALL")) { menu.foldAll(!all); scrolls.remove(tab) } }
+                if (groups.isNotEmpty()) { val all = groups.none { it.open }; if (link("cfgfold", if (all) tr("UNFOLD ALL") else tr("FOLD ALL"))) { menu.foldAll(!all); scrolls.remove(tab) } }
             }
         }
         val fresh = note?.takeIf { time - noteAt < 8f }
         if (fresh != null) ui.animating = true
         val moving = drag?.means?.takeIf { it.isNotEmpty() }
-        val text = moving ?: fresh ?: problem?.let { "The game is running. Quit it first: it would write its own settings over these." } ?: when {
+        val text = moving ?: fresh ?: problem?.let { tr("The game is running. Quit it first: it would write its own settings over these.") } ?: when {
             query.isNotBlank() -> ""
             sub != null -> page?.takeIf { it.id == sub }?.head ?: ""
-            at.id == "bench" -> "Runs restart the game for every pass: start one there, under ${at.label}."
-            else -> at.note ?: if (page?.rows?.any { it.id.startsWith("problems/") } == true) "Click one for the settings that help." else ""
+            at.id == "bench" -> tr("Runs restart the game for every pass: start one there, under {0}.", at.label)
+            else -> at.note ?: if (page?.rows?.any { it.id.startsWith("problems/") } == true) tr("Click one for the settings that help.") else ""
         }
         t.draw(s.fDesc, t.fit(s.fDesc, text, w - right - 10f), x0, y, if (moving != null || fresh != null || problem != null) Theme.white else Theme.dim)
         return y + 16f
@@ -137,10 +137,10 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
 
     /** The sidebar under the games: the screen's tabs; of the one shown its categories and the parts of the category at the top of the list. */
     private fun contents(tabs: List<Menu.Tab>): List<Nav.Item> {
-        val out = arrayListOf(Nav.Item("find", "SETTINGS"))
+        val out = arrayListOf(Nav.Item("find", tr("SETTINGS")))
         val searching = query.isNotBlank()
         if (searching) {
-            out += Nav.Item("search", "Results", on = true) { scrolls.remove("search") }
+            out += Nav.Item("search", tr("Results"), on = true) { scrolls.remove("search") }
             val rows = menu.page?.takeIf { it.id == "search" }?.rows.orEmpty()
             for ((i, r) in rows.withIndex()) if (r.kind == "cat") out += Nav.Item("hit$i", r.label, 1) { scrolls["search"] = i }
         }
@@ -307,7 +307,7 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         val order = if (r.choices.isEmpty()) null else scale(r)
         when {
             r.switch -> {
-                rx -= cell("OFF") + cell("ON")
+                rx -= cell(tr("OFF")) + cell(tr("ON"))
                 if (segments("$id.on", right, cy, OFF_ON, if (r.on) 1 else 0, lit, !r.pinned) != (if (r.on) 1 else 0)) { menu.select(r); menu.act(r, "toggle") }
             }
             order != null -> { rx -= VALUE + SLIDER; slider("$id.v", right, cy, r, order, lit) }
@@ -339,7 +339,7 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         (r.count ?: r.value?.takeIf { rx > right - 20f })?.let { rx -= t.width(s.fDesc, it); t.draw(s.fDesc, it, rx, cy + s.fDesc.cap / 2f, if (r.changed) Theme.white else Theme.dim); rx -= 16f }
         var link = false
         if (r.link != null && (lit || r.link.startsWith("Go"))) {
-            val label = if (r.link.startsWith("Go")) r.link.uppercase() else "RESET"
+            val label = if (r.link.startsWith("Go")) tr(r.link).uppercase() else tr("RESET")
             if (s.secondary("$id.link", rx, cy, label)) { menu.act(r, "link"); link = true }
             link = link || ui.hit(rx - t.width(s.fCap, label) - 10f, y, t.width(s.fCap, label) + 14f, ROW)
             rx -= t.width(s.fCap, label) + 20f
@@ -381,10 +381,10 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         val r = page.rows.firstOrNull { it.id == c.id }
         var right = 0f
         fun link(id: String, label: String) = s.secondary(id, x + w - right, top - s.fCap.cap / 2f, label).also { right += t.width(s.fCap, label) + 28f }
-        if (r != null && c.reset && link("cfgreset", "DEFAULT")) menu.act(r, "reset")
-        if (r != null && page.id == "search" && c.key != null && link("cfgopen", "OPEN ITS PAGE")) menu.act(r, "open")
+        if (r != null && c.reset && link("cfgreset", tr("DEFAULT"))) menu.act(r, "reset")
+        if (r != null && page.id == "search" && c.key != null && link("cfgopen", tr("OPEN ITS PAGE"))) menu.act(r, "open")
         val room = w - right - t.width(s.fCap, c.title) - 30f       // what does not fit beside the title is left out
-        val since = c.released?.let { if (it.firstOrNull()?.isDigit() == true) "since $it" else it }
+        val since = c.released?.let { if (it.firstOrNull()?.isDigit() == true) tr("since {0}", it) else it }
         val from = listOf(listOfNotNull(c.key, since), listOfNotNull(c.key)).map { it.joinToString("  ·  ") }.firstOrNull { t.width(s.fDesc, it) <= room } ?: ""
         val fw = if (from.isEmpty()) 0f else t.width(s.fDesc, from) + 20f
         var y = s.head(x, top, w, t.fit(s.fCap, c.title, w - right - fw - 10f))
@@ -397,7 +397,7 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         fun put(text: String, col: Col, font: Font = s.fDesc) { for (p in text.split('\n')) if (p.isBlank()) lines += Line("", font, col) else s.wrap(font, p, w - 16f).forEach { lines += Line(it, font, col) } }
         put(c.text, Theme.grey)
         c.summary?.let { put("", Theme.dim); put(it, Theme.white) }
-        for (q in c.why) { put("", Theme.dim); put("${q.axis}: ${q.word}", Theme.caption); put(q.text, Theme.grey) }
+        for (q in c.why) { put("", Theme.dim); put(tr("{0}: {1}", q.axis, q.word), Theme.caption); put(q.text, Theme.grey) }
         c.java?.let { put("", Theme.dim); put(it, Theme.dim) }
         val fit = ((top + h - y) / 17f).toInt().coerceAtLeast(1)
         val most = maxOf(0, lines.size - fit)
@@ -426,10 +426,10 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
 
     private fun colour(r: Menu.Row, x: Float, y: Float): Float {
         t.draw(s.fLog, "#${r.colour}", x, y + 15f + s.fLog.cap / 2f, Theme.white)
-        if (s.button("cfgcolour", x + 90f, y + 2f, 110f, 26f, "CHANGE…", font = s.fCap, enabled = !r.pinned)) {
-            naming = Naming("The colour as six digits, two each for red, green and blue: FF0000 is red.", r.colour!!) { v ->
+        if (s.button("cfgcolour", x + 90f, y + 2f, 110f, 26f, tr("CHANGE…"), font = s.fCap, enabled = !r.pinned)) {
+            naming = Naming(tr("The colour as six digits, two each for red, green and blue: FF0000 is red."), r.colour!!) { v ->
                 val hex = v.trim().removePrefix("#").uppercase()
-                if (Regex("[0-9A-F]{6}").matches(hex)) menu.act(r, "colour", hex) else { note = "\"$v\" is not a colour like FFC740: nothing was changed."; noteAt = time }
+                if (Regex("[0-9A-F]{6}").matches(hex)) menu.act(r, "colour", hex) else { note = tr("\"{0}\" is not a colour like FFC740: nothing was changed.", v); noteAt = time }
             }
             ui.set("cfgask.open", 0f)
         }
@@ -450,12 +450,12 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
     fun dialogs(w: Float, h: Float) {
         drop?.let { dropList(it, h) }
         question?.let { q ->
-            ask(w, h, "ARE YOU SURE?", q.text, "YES", 0f, {}) { yes -> question = null; q.then(yes) }
+            ask(w, h, tr("ARE YOU SURE?"), q.text, tr("YES"), 0f, {}) { yes -> question = null; q.then(yes) }
         }
         naming?.let { n ->
             if (ui.typed.isNotEmpty()) n.text = (n.text + ui.typed).take(60)
             if (ui.backspace > 0) n.text = n.text.dropLast(ui.backspace)
-            ask(w, h, "SETTINGS", n.title, "OK", 60f, { (x, y, cw) -> field(x, y, cw, 40f, n.text, "", true) }) { yes -> naming = null; if (yes) n.then(n.text) }
+            ask(w, h, tr("SETTINGS"), n.title, tr("OK"), 60f, { (x, y, cw) -> field(x, y, cw, 40f, n.text, "", true) }) { yes -> naming = null; if (yes) n.then(n.text) }
         }
     }
 
@@ -475,7 +475,7 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         body(Triple(x, y, cw))
         val by = py + ph - pad - 42f
         val bw = (cw - 12f) / 2f
-        val no = s.button("cfgno", x, by, bw, 42f, "CANCEL")
+        val no = s.button("cfgno", x, by, bw, 42f, tr("CANCEL"))
         val yes = s.button("cfgyes", x + bw + 12f, by, bw, 42f, ok, primary = true) || ui.enter
         val out = ui.pressed && !ui.hit(px, py, pw, ph)
         if (out) ui.pressed = false
@@ -519,8 +519,8 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
             }
             y += rh
         }
-        if (d.first > 0) t.right(s.fDesc, "↑ more", d.x + d.w - 14f, top + 16f, Theme.dim)
-        if (last < d.items.size) t.right(s.fDesc, "↓ more", d.x + d.w - 14f, top + room - 6f, Theme.dim)
+        if (d.first > 0) t.right(s.fDesc, tr("↑ more"), d.x + d.w - 14f, top + 16f, Theme.dim)
+        if (last < d.items.size) t.right(s.fDesc, tr("↓ more"), d.x + d.w - 14f, top + room - 6f, Theme.dim)
         if (ui.escape || (ui.pressed && !ui.hit(d.x, top, d.w, room))) { drop = null; ui.pressed = false }
         ui.inPopup = false
     }
@@ -562,7 +562,7 @@ class ConfigPage(private val ui: Ui, private val model: Model, private val s: Sc
         const val CTL = 28f         // a control's height
         const val SLIDER = 170f
         const val VALUE = 62f       // the number beside a slider
-        val OFF_ON = listOf("OFF", "ON")
+        val OFF_ON = listOf(tr("OFF"), tr("ON"))
         val CHOSEN = Theme.raisedHi.mix(Theme.rule, 0.45f)
         val AMOUNT = Regex("([+-]?\\d+(?:\\.\\d+)?)\\s?\\D{0,4}")
     }

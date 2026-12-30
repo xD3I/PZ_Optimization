@@ -28,7 +28,7 @@ class Shortcuts(private val wts: Worktrees, private val os: String, own: File, p
     private val icon = File(dir, "icon.png")
 
     /** Why this launcher cannot make any; null = it can. */
-    val problem: String? get() = if (exe == null) "only the packed launcher can make them" else null
+    val problem: String? get() = if (exe == null) tr("only the packed launcher can make them") else null
     @Volatile var busy = false
         private set
 
@@ -55,21 +55,21 @@ class Shortcuts(private val wts: Worktrees, private val os: String, own: File, p
 
     // --- changes: on a worker, one at a time -------------------------------------------------------------------
 
-    fun desktop(w: Worktree, on: Boolean) = work("the desktop shortcut of ${w.name}") {
-        if (on) { val f = make(w); log("${w.name} is on the desktop: ${Model.home(f)}", Tone.GOOD) }
-        else { drop(w); log("took ${w.name} off the desktop", Tone.PLAIN) }
+    fun desktop(w: Worktree, on: Boolean) = work(tr("the desktop shortcut of {0}", w.name)) {
+        if (on) { val f = make(w); log(tr("{0} is on the desktop: {1}", w.name, Model.home(f)), Tone.GOOD) }
+        else { drop(w); log(tr("took {0} off the desktop", w.name), Tone.PLAIN) }
     }
 
-    fun steam(w: Worktree, on: Boolean) = work("${w.name} in Steam") {
+    fun steam(w: Worktree, on: Boolean) = work(tr("{0} in Steam", w.name)) {
         if (on) addToSteam(w) else dropFromSteam(w)
-        log((if (on) "${w.name} is in Steam's library" else "took ${w.name} out of Steam's library") +
-            if (steamStarted() != null) ": quit Steam and start it again to see it" else "", if (on) Tone.GOOD else Tone.PLAIN)
+        log((if (on) tr("{0} is in Steam's library", w.name) else tr("took {0} out of Steam's library", w.name)) +
+            if (steamStarted() != null) tr(": quit Steam and start it again to see it") else "", if (on) Tone.GOOD else Tone.PLAIN)
     }
 
     /** The worktree is deleted: so are its shortcuts. */
     fun forget(w: Worktree) {
-        runCatching { drop(w) }.onFailure { log("could not remove the desktop shortcut of ${w.name}: ${it.message}", Tone.BAD) }
-        runCatching { dropFromSteam(w) }.onFailure { if (steamHas(w)) log("could not take ${w.name} out of Steam: ${it.message}", Tone.BAD) }
+        runCatching { drop(w) }.onFailure { log(tr("could not remove the desktop shortcut of {0}: {1}", w.name, it.message), Tone.BAD) }
+        runCatching { dropFromSteam(w) }.onFailure { if (steamHas(w)) log(tr("could not take {0} out of Steam: {1}", w.name, it.message), Tone.BAD) }
         synchronized(states) { states.clear() }
     }
 
@@ -92,7 +92,7 @@ class Shortcuts(private val wts: Worktrees, private val os: String, own: File, p
     /** This launcher takes the place of an older copy, if there are shortcuts at all. */
     fun refresh() {
         if (exe == null || !program.isFile) return
-        runCatching { place() }.onFailure { log("the copy the shortcuts start stays as it is: ${it.message}", Tone.QUIET) }     // Windows: a game started from one runs
+        runCatching { place() }.onFailure { log(tr("the copy the shortcuts start stays as it is: {0}", it.message), Tone.QUIET) }     // Windows: a game started from one runs
     }
 
     private fun place(): File {
@@ -158,7 +158,7 @@ class Shortcuts(private val wts: Worktrees, private val os: String, own: File, p
             Regex("^\\s*XDG_DESKTOP_DIR=\"(.*)\"", RegexOption.MULTILINE).find(f.readText())?.groupValues?.get(1)?.replace("\$HOME", home.path)?.let(::File)
         }.getOrNull()
         val d = said ?: File(home, "Desktop")
-        if (d.absoluteFile.normalize() == home.absoluteFile.normalize()) throw IOException("this desktop has no folder for icons")
+        if (d.absoluteFile.normalize() == home.absoluteFile.normalize()) throw IOException(tr("this desktop has no folder for icons"))
         d.mkdirs()
         return d
     }
@@ -169,7 +169,7 @@ class Shortcuts(private val wts: Worktrees, private val os: String, own: File, p
         r.outputStream.close()
         val out = r.inputStream.readBytes().decodeToString().trim()
         val err = r.errorStream.readBytes().decodeToString().trim()
-        if (r.waitFor() != 0 || !File(out).isFile) throw IOException(err.ifEmpty { "Windows did not make it" })
+        if (r.waitFor() != 0 || !File(out).isFile) throw IOException(err.ifEmpty { tr("Windows did not make it") })
         return File(out)
     }
 
@@ -215,13 +215,13 @@ class Shortcuts(private val wts: Worktrees, private val os: String, own: File, p
     internal fun steamList(): File {
         val roots = steamRoots().filter { File(it, "userdata").isDirectory }
         val root = roots.firstOrNull { FLATPAK !in it.path } ?: throw IOException(
-            if (roots.isEmpty()) "Steam was not found" else "Steam from Flatpak cannot start programs outside of it")
+            if (roots.isEmpty()) tr("Steam was not found") else tr("Steam from Flatpak cannot start programs outside of it"))
         val id = runCatching {
             Regex("\"(\\d{17})\"\\s*\\{([^}]*)\\}").findAll(File(root, "config/loginusers.vdf").readText()).maxByOrNull { m ->
                 fun value(k: String) = Regex("\"$k\"\\s+\"(\\d+)\"", RegexOption.IGNORE_CASE).find(m.groupValues[2])?.groupValues?.get(1)?.toLong() ?: 0L
                 value("MostRecent") * (1L shl 40) + value("Timestamp")
             }?.groupValues?.get(1)?.toLong()?.minus(FIRST_ID)
-        }.getOrNull() ?: throw IOException("nobody has logged in to Steam yet")
+        }.getOrNull() ?: throw IOException(tr("nobody has logged in to Steam yet"))
         return File(root, "userdata/$id/config/shortcuts.vdf")
     }
 
@@ -231,7 +231,7 @@ class Shortcuts(private val wts: Worktrees, private val os: String, own: File, p
         val b = f.readBytes()
         val top = try { Vdf.parse(b) } catch (e: RuntimeException) { null }
         if (top == null || top.size != 1 || !top[0].key.equals("shortcuts", true) || top[0].type != 0 || !Vdf.bytes(top).contentEquals(b))
-            throw IOException("Steam's list of games is written in a way this launcher does not know; it stays as it is")
+            throw IOException(tr("Steam's list of games is written in a way this launcher does not know; it stays as it is"))
         return top[0].nodes
     }
 

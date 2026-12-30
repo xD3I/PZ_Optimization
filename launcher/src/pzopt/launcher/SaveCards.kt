@@ -18,7 +18,7 @@ class SaveCards(private val model: Model) {
 
     /** Null until it is read. [game]: whose words name the job. */
     fun of(i: Model.SaveInfo, game: File?): Card? {
-        val key = "${i.dir.path}|${i.lastPlayed}"
+        val key = "${i.dir.path}|${i.lastPlayed}|${game?.path}|${File(i.dir, "mods.txt").lastModified()}"
         if (asked.add(key)) {
             reading.incrementAndGet()
             reader.execute { try { cards[key] = read(i, game) } finally { reading.decrementAndGet(); model.wake() } }
@@ -28,12 +28,12 @@ class SaveCards(private val model: Model) {
 
     private fun read(i: Model.SaveInfo, game: File?): Card {
         val date = SaveFile.clock(i.dir)?.let(HomePage::date)
-        if (i.mode == "Multiplayer") return Card("The server keeps this character.", date)
-        val c = try { if (File(i.dir, "players.db").exists()) SaveFile.character(i.dir) else null } catch (e: Exception) { return Card("The character of this save cannot be read.", date) }
-            ?: return Card("No character yet.", date)
-        val name = c.name + if (c.dead) " (dead)" else ""
+        if (i.mode == "Multiplayer") return Card(tr("The server keeps this character."), date)
+        val c = try { if (File(i.dir, "players.db").exists()) SaveFile.character(i.dir) else null } catch (e: Exception) { return Card(tr("The character of this save cannot be read."), date) }
+            ?: return Card(tr("No character yet."), date)
+        val name = c.name + if (c.dead) tr(" (dead)") else ""
         if (c.unread != null) return Card(name, date, name)
-        val job = if (game == null) "" else runCatching { HomePage.job(c, game) }.getOrDefault("")
+        val job = if (game == null) "" else runCatching { HomePage.job(c, game, model, i.dir) }.getOrDefault("")
         return Card("$name · ${HomePage.story(job, c)}", date, name, HomePage.lived(c.hours).split(' ').take(2).joinToString(" "))
     }
 }

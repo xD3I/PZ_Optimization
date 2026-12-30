@@ -25,12 +25,12 @@ class Installer(private val os: String, private val own: File, private val log: 
         else listOf("bash", script.path, "--dir", dir.path) +
             (if (uninstall) listOf("--uninstall") else emptyList()) + (tag?.let { listOf("--tag", it) } ?: emptyList())
 
-    fun install(dir: File, tag: String, name: String, done: () -> Unit) = run("installing $name", "$name is installed", dir, tag, false, done)
+    fun install(dir: File, tag: String, name: String, done: () -> Unit) = run(tr("installing {0}", name), tr("{0} is installed", name), dir, tag, false, done)
 
-    fun uninstall(dir: File, done: () -> Unit) = run("removing PZ Optimization", "PZ Optimization is removed: this is the stock game again", dir, null, true, done)
+    fun uninstall(dir: File, done: () -> Unit) = run(tr("removing PZ Optimization"), tr("PZ Optimization is removed: this is the stock game again"), dir, null, true, done)
 
     private fun run(what: String, well: String, dir: File, tag: String?, uninstall: Boolean, done: () -> Unit) {
-        if (job != null) return log("wait: $job", Tone.BAD)
+        if (job != null) return log(tr("wait: {0}", job), Tone.BAD)
         job = what
         line = ""
         Thread({
@@ -42,13 +42,18 @@ class Installer(private val os: String, private val own: File, private val log: 
                 p.outputStream.close()                       // nobody answers a question here
                 var why = ""
                 p.inputStream.bufferedReader().forEachLine { l ->
-                    if (l.isNotBlank()) { line = l.trim(); if (line.startsWith("error:")) why = line.removePrefix("error:").trim(); wake() }
+                    if (l.isBlank()) return@forEachLine
+                    val raw = l.trim()
+                    // Parse the script's original error marker, independent of the display language.
+                    if (raw.startsWith("error:")) why = raw.removePrefix("error:").trim()
+                    line = InstallerText.display(raw)
+                    wake()
                 }
                 val code = p.waitFor()
                 if (code == 0) log(well, Tone.GOOD)
-                else log("$what did not work: ${why.ifEmpty { line.ifEmpty { "exit $code" } }}", Tone.BAD)
+                else log(tr("{0} did not work: {1}", what, InstallerText.display(why).ifEmpty { line.ifEmpty { tr("exit {0}", code) } }), Tone.BAD)
             } catch (t: Throwable) {
-                log("$what did not work: ${t.message}", Tone.BAD)
+                log(tr("{0} did not work: {1}", what, t.message), Tone.BAD)
             } finally {
                 job = null
                 done()
@@ -62,7 +67,7 @@ class Installer(private val os: String, private val own: File, private val log: 
         val out = File(own, "installer/$name")
         out.parentFile.mkdirs()
         val part = File(out.path + ".part")
-        (Installer::class.java.getResourceAsStream("/installer/$name") ?: error("the launcher's jar lacks $name")).use { Files.copy(it, part.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+        (Installer::class.java.getResourceAsStream("/installer/$name") ?: error(tr("the launcher's jar lacks {0}", name))).use { Files.copy(it, part.toPath(), StandardCopyOption.REPLACE_EXISTING) }
         Files.move(part.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING)
         return out
     }

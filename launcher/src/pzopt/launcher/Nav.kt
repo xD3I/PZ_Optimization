@@ -19,12 +19,12 @@ class Nav(private val ui: Ui, private val model: Model, private val s: Screen) {
     /** The games to choose from. */
     fun games(): List<Item> {
         val here = model.worktree?.dir?.path
-        val out = arrayListOf(Item("games", "GAME"))
+        val out = arrayListOf(Item("games", tr("GAME")))
         for (e in model.envInfos()) {
             val path = e.worktree?.dir?.path
             out += Item("game$path", e.name, on = path == here, end = e.build, dim = e.game == null) { if (path != here) model.use(e.worktree) }
         }
-        out += Item("game+", "New worktree…", dim = true) { s.show(Screen.WORKTREES); s.newWorktree() }
+        out += Item("game+", tr("New worktree…"), dim = true) { s.show(Screen.WORKTREES); s.newWorktree() }
         return out
     }
 
@@ -95,7 +95,7 @@ class Nav(private val ui: Ui, private val model: Model, private val s: Screen) {
         val card = s.cards.of(sv, model.gameDir)
         val tx = x0 + 10f + ts + 8f
         fun line(k: Int, text: String, col: Col) = t.draw(s.fDesc, t.fit(s.fDesc, text, x0 + w - 4f - tx), tx, y + 37f + k * 15f, col)
-        val lines = listOf(if (card == null) "reading…" else card.name.ifEmpty { sv.mode }, card?.lived.orEmpty(), s.ago(sv.lastPlayed)).filter { it.isNotEmpty() }
+        val lines = listOf(if (card == null) tr("reading…") else card.name.ifEmpty { sv.modeLabel }, card?.lived.orEmpty(), s.ago(sv.lastPlayed)).filter { it.isNotEmpty() }
         for ((k, l) in lines.withIndex()) line(k, l, if (k == 0) Theme.grey else Theme.dim)
     }
 

@@ -152,7 +152,7 @@ class Menu(private val model: Model, private val wake: () -> Unit) {
             try { if (afresh) problem = null; if (problem == null) what() }
             catch (t: Throwable) {
                 problem = t.message ?: t.javaClass.simpleName
-                model.log("the PZ OPTIMIZATION screen of this game cannot be read: $problem", Tone.BAD)
+                model.log(tr("the PZ OPTIMIZATION screen of this game cannot be read: {0}", problem), Tone.BAD)
                 stop()
             } finally {
                 waiting.decrementAndGet()
@@ -173,7 +173,7 @@ class Menu(private val model: Model, private val wake: () -> Unit) {
         val pins = runCatching { Regex("\"(-Dpzopt\\.[\\w.]+=[^\"]*)\"").findAll(File(game, "ProjectZomboid64.json").readText()).map { it.groupValues[1] }.toList() }.getOrDefault(emptyList())
             .filter { !it.startsWith("-Dpzopt.userOptionsFile") }
         val pb = ProcessBuilder(listOf(java, "-Xmx256m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-Djava.awt.headless=true", "-Duser.home=${dir.path}") + pins +
-            listOf("-Dpzopt.userOptionsFile=${File(dir, "options.ini").path}", "-cp", cp, "pzopt.launcher.MenuHost", game.path))
+            listOf("-Dpzopt.launcher.lang=${Language.tag}", "-Dpzopt.userOptionsFile=${File(dir, "options.ini").path}", "-cp", cp, "pzopt.launcher.MenuHost", game.path))
         pb.environment().keys.removeAll(setOf("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"))
         val log = File(dir, "log.txt")
         val p = pb.directory(game).redirectError(log).start()
@@ -193,7 +193,7 @@ class Menu(private val model: Model, private val wake: () -> Unit) {
     }
 
     private fun request(vararg fields: String): Any? {
-        val w = to ?: error("it is not running")
+        val w = to ?: error(tr("it is not running"))
         w.write(fields.joinToString("\t", transform = MenuHost::escape) + "\n")
         w.flush()
         val m = answer(10_000)
@@ -216,7 +216,7 @@ class Menu(private val model: Model, private val wake: () -> Unit) {
     private fun answer(ms: Long): Map<String, Any?> {
         deadline = System.currentTimeMillis() + ms
         val line = try { from!!.readLine() } finally { deadline = Long.MAX_VALUE }
-        val m = Json.parse(line ?: error("it ended or did not answer")) as Map<String, Any?>
+        val m = Json.parse(line ?: error(tr("it ended or did not answer"))) as Map<String, Any?>
         (m["error"] as? String)?.let { error(it) }
         return m
     }

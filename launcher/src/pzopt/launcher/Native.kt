@@ -81,15 +81,15 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         runCatching {
             ZipFile(jar).use { z ->
                 for (e in z.entries()) {
-                    if (e.name.startsWith("net/bytebuddy/")) return@runCatching "brings its own way to change the game's classes"
+                    if (e.name.startsWith("net/bytebuddy/")) return@runCatching tr("brings its own way to change the game's classes")
                     if (!e.name.endsWith(".class")) continue
                     val text = String(z.getInputStream(e).readBytes(), Charsets.ISO_8859_1)
-                    if ("java/lang/instrument/" in text) return@runCatching "changes the game's classes while it runs"
-                    if (listOf("defineClass", "defineHiddenClass", "defineAnonymousClass", "java/net/URLClassLoader").any { it in text }) return@runCatching "makes or loads classes while the game runs"
+                    if ("java/lang/instrument/" in text) return@runCatching tr("changes the game's classes while it runs")
+                    if (listOf("defineClass", "defineHiddenClass", "defineAnonymousClass", "java/net/URLClassLoader").any { it in text }) return@runCatching tr("makes or loads classes while the game runs")
                 }
                 ""
             }
-        }.getOrElse { "its jar cannot be read" }
+        }.getOrElse { tr("its jar cannot be read") }
     }.ifEmpty { null }
 
     private val builds = ConcurrentHashMap<String, String>()
@@ -132,13 +132,13 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     /** What changed since [was] was written, in words. */
     fun changes(was: Map<String, String>, now: Map<String, String>): List<String> = (was.keys + now.keys).distinct().filter { was[it] != now[it] }.map { k ->
         when {
-            k == "game" -> "the game was updated"
-            k == "pzopt" -> if (now[k] == "none") "PZ Optimization was removed" else if (was[k] == "none") "PZ Optimization was installed" else "PZ Optimization was updated"
-            k == "settings" -> "a setting of PZ Optimization that is built in changed"
-            !k.startsWith("mod.") -> "this launcher makes images another way now"
-            now[k] == null -> "the Java mod ${k.removePrefix("mod.")} is off"
-            was[k] == null -> "the Java mod ${k.removePrefix("mod.")} is new"
-            else -> "the Java mod ${k.removePrefix("mod.")} was updated"
+            k == "game" -> tr("the game was updated")
+            k == "pzopt" -> if (now[k] == "none") tr("PZ Optimization was removed") else if (was[k] == "none") tr("PZ Optimization was installed") else tr("PZ Optimization was updated")
+            k == "settings" -> tr("a setting of PZ Optimization that is built in changed")
+            !k.startsWith("mod.") -> tr("this launcher makes images another way now")
+            now[k] == null -> tr("the Java mod {0} is off", k.removePrefix("mod."))
+            was[k] == null -> tr("the Java mod {0} is new", k.removePrefix("mod."))
+            else -> tr("the Java mod {0} was updated", k.removePrefix("mod."))
         }
     }.distinct()
 
@@ -180,10 +180,10 @@ class Native(private val wts: Worktrees, private val os: String, private val own
 
     /** Removes the image; Java is what starts from then on. */
     fun delete(w: Worktree) {
-        if (wts.running(w)) return log("quit the game of ${w.name} first", Tone.BAD)
+        if (wts.running(w)) return log(tr("quit the game of {0} first", w.name), Tone.BAD)
         wts.set(w, "image", false)
         runCatching { if (dir(w).exists()) wts.removeTree(dir(w).toPath(), null) }
-            .onSuccess { log("${w.name}: the native image is deleted, its game starts with Java", Tone.GOOD) }.onFailure { log("cannot delete the native image: ${it.message}", Tone.BAD) }
+            .onSuccess { log(tr("{0}: the native image is deleted, its game starts with Java", w.name), Tone.GOOD) }.onFailure { log(tr("cannot delete the native image: {0}", it.message), Tone.BAD) }
         forget(w)
         wake()
     }
@@ -219,7 +219,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
 
     fun deletePhone(w: Worktree) {
         runCatching { if (phoneDir(w).exists()) wts.removeTree(phoneDir(w).toPath(), null) }
-            .onSuccess { log("${w.name}: the package for the phone is deleted here; what is on the phone stays", Tone.GOOD) }.onFailure { log("cannot delete the package: ${it.message}", Tone.BAD) }
+            .onSuccess { log(tr("{0}: the package for the phone is deleted here; what is on the phone stays", w.name), Tone.GOOD) }.onFailure { log(tr("cannot delete the package: {0}", it.message), Tone.BAD) }
         forget(w)
         wake()
     }
@@ -243,7 +243,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             val p = ProcessBuilder(cmd).directory(dir).redirectErrorStream(true).start()
             p.outputStream.close()
             val out = p.inputStream.readBytes().decodeToString()
-            if (p.waitFor(90, TimeUnit.SECONDS)) p.exitValue() to out else { p.destroyForcibly(); -1 to "no answer" }
+            if (p.waitFor(90, TimeUnit.SECONDS)) p.exitValue() to out else { p.destroyForcibly(); -1 to tr("no answer") }
         } catch (t: Throwable) { -1 to (t.message ?: "$t") }
         open fun read(path: String): String? = runCatching { File(path).readText() }.getOrNull()
         /** Bytes of memory: all of it, and what is free for a new program (null: not known). */
@@ -267,45 +267,45 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         val mac = os == "macos"
         val dl = DOWNLOADS["$os-${pc.arch}"]
         val system = when { os == "linux" -> "Linux"; mac -> "macOS"; else -> "Windows" }
-        if (dl == null) c += Check("System", false, "Oracle has no GraalVM 25 for $system on ${if (pc.arch == "x64") "an Intel processor" else pc.arch}")
+        if (dl == null) c += Check("System", false, tr("Oracle has no GraalVM 25 for {0} on {1}", system, if (pc.arch == "x64") tr("an Intel processor") else pc.arch))
         if (!phone) cpu()?.let { c += Check("Processor", false, it) }
         val b42 = w.game?.let { File(it, "projectzomboid.jar").isFile } == true
-        if (!b42) c += Check("Game", false, "only Build 42 can be converted")
+        if (!b42) c += Check("Game", false, tr("only Build 42 can be converted"))
         if (phone) {
             Phone.problem(os, pc.arch)?.let { c += Check("System", false, it) }
             if (b42) c += forPhone(w.game!!)
         }
         val (all, free) = pc.memory()
         c += when {
-            all in 1 until MIN_MEMORY -> Check("Memory", false, "${gb(all)} in this PC, the conversion needs 8 GB")
-            free != null && free < need(mods.fit.isNotEmpty()) -> Check("Memory", false, "${gb(free)} free, ${gb(need(mods.fit.isNotEmpty()))} needed: close the game, the browser and other programs" + if (mods.fit.isNotEmpty() && all < need(true) + 1_500_000_000L) ". Without its Java mods ${gb(need(false))} do" else "")
-            else -> size(mods.fit.isNotEmpty()).let { Check("Memory", true, (if (all > 0) "${gb(all)}, " else "") + "the conversion uses up to ${gb(it.limit)} of it" + if (it.small) ". Close other programs, it is slower the less is free" else "") }
+            all in 1 until MIN_MEMORY -> Check("Memory", false, tr("{0} in this PC, the conversion needs 8 GB", gb(all)))
+            free != null && free < need(mods.fit.isNotEmpty()) -> Check("Memory", false, tr("{0} free, {1} needed: close the game, the browser and other programs", gb(free), gb(need(mods.fit.isNotEmpty()))) + if (mods.fit.isNotEmpty() && all < need(true) + 1_500_000_000L) tr(". Without its Java mods {0} do", gb(need(false))) else "")
+            else -> size(mods.fit.isNotEmpty()).let { Check("Memory", true, (if (all > 0) tr("{0}, ", gb(all)) else "") + tr("the conversion uses up to {0} of it", gb(it.limit)) + if (it.small) tr(". Close other programs, it is slower the less is free") else "") }
         }
         val graal = graalvm(if (phone) FRAME_FOR else null)
         val disk = pc.free(w.dir)
         val needs = WORK_DISK + if (graal == null && wts.sameDisk(own, w.dir)) GRAAL_DISK else 0L
-        c += Check("Disk", disk >= needs, "${gb(disk)} free, ${gb(needs)} needed while converting, ${if (phone) "0.1" else "0.4"} GB after")
-        if (graal == null && !wts.sameDisk(own, w.dir) && pc.free(own) < GRAAL_DISK) c += Check("Disk", false, "${gb(pc.free(own))} free for GraalVM in ${Model.home(own)}, ${gb(GRAAL_DISK)} needed")
+        c += Check("Disk", disk >= needs, tr("{0} free, {1} needed while converting, {2} GB after", gb(disk), gb(needs), if (phone) "0.1" else "0.4"))
+        if (graal == null && !wts.sameDisk(own, w.dir) && pc.free(own) < GRAAL_DISK) c += Check("Disk", false, tr("{0} free for GraalVM in {1}, {2} needed", gb(pc.free(own)), Model.home(own), gb(GRAAL_DISK)))
         if (!phone) c += toolchain()
-        else c += if (Phone.hasLinker(own)) Check("Linker", true, "Google's, in ${Model.home(Phone.linker(own))}")
-            else Check("Linker", null, "will be downloaded: ${Phone.DOWNLOAD / 1_000_000} MB of Google's Android NDK, under its terms", Phone.LICENCE)
-        if (os == "linux" && w.sandbox) Sandbox.problem()?.let { c += Check("Sandbox", false, "$it. The mods' code runs in it while converting") }
+        else c += if (Phone.hasLinker(own)) Check("Linker", true, tr("Google's, in {0}", Model.home(Phone.linker(own))))
+            else Check("Linker", null, tr("will be downloaded: {0} MB of Google's Android NDK, under its terms", Phone.DOWNLOAD / 1_000_000), Phone.LICENCE)
+        if (os == "linux" && w.sandbox) Sandbox.problem()?.let { c += Check("Sandbox", false, tr("{0}. The mods' code runs in it while converting", it)) }
         c += when {
-            graal != null -> Check("GraalVM", true, "Oracle GraalVM ${version(graal)} in ${Model.home(graal)}")
-            dl != null -> Check("GraalVM", null, "will be downloaded from Oracle: ${gb(dl.size)}, under Oracle's licence (free to use)", LICENCE)
-            else -> Check("GraalVM", false, "none here")
+            graal != null -> Check("GraalVM", true, tr("Oracle GraalVM {0} in {1}", version(graal), Model.home(graal)))
+            dl != null -> Check("GraalVM", null, tr("will be downloaded from Oracle: {0}, under Oracle's licence (free to use)", gb(dl.size)), LICENCE)
+            else -> Check("GraalVM", false, tr("none here"))
         }
-        if (wts.running(w)) c += Check("Game", false, "quit it first")
+        if (wts.running(w)) c += Check("Game", false, tr("quit it first"))
         return Ready(c, graal, dl, mods, size(mods.fit.isNotEmpty()).small)
     }
 
     /** Does [game] hold what a phone needs? An older PZ Optimization draws a black world there; one is not needed. */
     private fun forPhone(game: File): List<Check> = buildList {
-        if (File(game, "natives/android/arm64-v8a").listFiles().orEmpty().none { it.name.endsWith(".so") }) add(Check("Game", false, "this version of the game brings no libraries for Android"))
+        if (File(game, "natives/android/arm64-v8a").listFiles().orEmpty().none { it.name.endsWith(".so") }) add(Check("Game", false, tr("this version of the game brings no libraries for Android")))
         val (path, name) = settings("phone-needs").first().split(' ')
-        add(if (!File(game, "pzopt").isDirectory) Check("Mod", null, "PZ Optimization is not in this worktree: the game as it is becomes the image")
-            else if (!Phone.knows(game, path, name)) Check("Mod", false, "this PZ Optimization is too old for a phone, the world would be black there: update it in this worktree first")
-            else Check("Mod", true, "this PZ Optimization knows the OpenGL of phones"))
+        add(if (!File(game, "pzopt").isDirectory) Check("Mod", null, tr("PZ Optimization is not in this worktree: the game as it is becomes the image"))
+            else if (!Phone.knows(game, path, name)) Check("Mod", false, tr("this PZ Optimization is too old for a phone, the world would be black there: update it in this worktree first"))
+            else Check("Mod", true, tr("this PZ Optimization knows the OpenGL of phones")))
     }
 
     private fun gb(b: Long) = "%.1f GB".format(java.util.Locale.ENGLISH, b / 1e9)
@@ -314,7 +314,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     private fun cpu(): String? {
         if (os != "linux") return null            // Windows: an image says so itself when it starts
         val flags = flags() ?: return null
-        return if (listOf("avx2", "bmi1", "bmi2", "fma", "f16c", "movbe").all { it in flags }) null else "too old: it has no AVX2"
+        return if (listOf("avx2", "bmi1", "bmi2", "fma", "f16c", "movbe").all { it in flags }) null else tr("too old: it has no AVX2")
     }
     private fun flags(): Set<String>? = pc.read("/proc/cpuinfo")?.lineSequence()?.firstOrNull { it.startsWith("flags") }?.substringAfter(':')?.trim()?.split(' ')?.toSet()
 
@@ -322,13 +322,13 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     fun toolchain(): Check = when (os) {
         "windows" -> {
             val vc = vcvars()
-            if (vc == null) Check("C++ tools", false, "install the Visual Studio Build Tools with \"Desktop development with C++\" (about 4 GB)", BUILD_TOOLS)
-            else tryCompile(vc)?.let { Check("C++ tools", false, "found, but they make no program: $it. In the Visual Studio Installer tick \"Desktop development with C++\" with a Windows SDK", BUILD_TOOLS) }
-                ?: Check("C++ tools", true, "Visual Studio's, in ${vc.path.substringBefore("\\VC\\")}")
+            if (vc == null) Check("C++ tools", false, tr("install the Visual Studio Build Tools with \"Desktop development with C++\" (about 4 GB)"), BUILD_TOOLS)
+            else tryCompile(vc)?.let { Check("C++ tools", false, tr("found, but they make no program: {0}. In the Visual Studio Installer tick \"Desktop development with C++\" with a Windows SDK", it), BUILD_TOOLS) }
+                ?: Check("C++ tools", true, tr("Visual Studio's, in {0}", vc.path.substringBefore("\\VC\\")))
         }
-        "macos" -> if (pc.run(listOf("xcode-select", "-p")).first != 0) Check("C tools", false, "install Apple's: open Terminal, type xcode-select --install")
-            else tryCompile(null)?.let { Check("C tools", false, "Apple's do not work: $it") } ?: Check("C tools", true, "Apple's command line tools")
-        else -> tryCompile(null)?.let { Check("C tools", false, install() + if (it == "gcc is missing") "" else " ($it)", if (steamOs()) STEAMOS_TOOLS else null) } ?: Check("C tools", true, "gcc, zlib and libstdc++")
+        "macos" -> if (pc.run(listOf("xcode-select", "-p")).first != 0) Check("C tools", false, tr("install Apple's: open Terminal, type xcode-select --install"))
+            else tryCompile(null)?.let { Check("C tools", false, tr("Apple's do not work: {0}", it)) } ?: Check("C tools", true, tr("Apple's command line tools"))
+        else -> tryCompile(null)?.let { Check("C tools", false, install() + if (it == tr("gcc is missing")) "" else tr(" ({0})", it), if (steamOs()) STEAMOS_TOOLS else null) } ?: Check("C tools", true, tr("gcc, zlib and libstdc++"))
     }
 
     /** The Linux here and those it is made from, with spaces around: " steamos arch ". */
@@ -341,12 +341,12 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     private fun install(): String {
         val like = like()
         return when {
-            " steamos " in like -> "SteamOS comes without them, GET IT shows how. All four are needed: gcc glibc linux-api-headers zlib"   // its image has no /usr/include: gcc alone does not bring it back
-            " debian " in like || " ubuntu " in like -> "install them: sudo apt install build-essential zlib1g-dev"
-            " fedora " in like || " rhel " in like -> "install them: sudo dnf install gcc-c++ glibc-devel zlib-devel"
-            " arch " in like -> "install them: sudo pacman -S base-devel"
-            " suse " in like || " opensuse " in like -> "install them: sudo zypper install gcc-c++ glibc-devel zlib-devel"
-            else -> "install gcc and g++, the C library's and zlib's development files"
+            " steamos " in like -> tr("SteamOS comes without them, GET IT shows how. All four are needed: gcc glibc linux-api-headers zlib")   // its image has no /usr/include: gcc alone does not bring it back
+            " debian " in like || " ubuntu " in like -> tr("install them: {0}", "sudo apt install build-essential zlib1g-dev")
+            " fedora " in like || " rhel " in like -> tr("install them: {0}", "sudo dnf install gcc-c++ glibc-devel zlib-devel")
+            " arch " in like -> tr("install them: {0}", "sudo pacman -S base-devel")
+            " suse " in like || " opensuse " in like -> tr("install them: {0}", "sudo zypper install gcc-c++ glibc-devel zlib-devel")
+            else -> tr("install gcc and g++, the C library's and zlib's development files")
         }
     }
 
@@ -370,8 +370,8 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             } else pc.run(listOf(if (os == "macos") "cc" else "gcc", "t.c", "-o", "t", "-lz") + (if (os == "linux") listOf("-lstdc++") else emptyList()), d)
             return when {
                 exit == 0 -> null
-                exit == -1 && os == "linux" -> "gcc is missing"
-                else -> out.trim().lines().firstOrNull { "error" in it.lowercase() }?.trim()?.take(120) ?: "exit $exit"
+                exit == -1 && os == "linux" -> tr("gcc is missing")
+                else -> out.trim().lines().firstOrNull { "error" in it.lowercase() }?.trim()?.take(120) ?: tr("exit {0}", exit)
             }
         } finally { d.deleteRecursively() }
     }
@@ -409,25 +409,25 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             val md = MessageDigest.getInstance("SHA-256")
             val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).followRedirects(HttpClient.Redirect.NORMAL).build()
             val r = client.send(HttpRequest.newBuilder(URI(d.url)).header("User-Agent", "pzopt-launcher").build(), HttpResponse.BodyHandlers.ofInputStream())
-            if (r.statusCode() != 200) throw IOException("Oracle's server answered ${r.statusCode()} for ${d.file}")
+            if (r.statusCode() != 200) throw IOException(tr("Oracle's server answered {0} for {1}", r.statusCode(), d.file))
             r.body().use { s -> part.outputStream().use { o ->
                 val buf = ByteArray(1 shl 20); var sum = 0L
                 while (true) {
                     if (j.cancelled) throw CancellationException()
                     val n = s.read(buf); if (n < 0) break
                     o.write(buf, 0, n); md.update(buf, 0, n); sum += n
-                    b.at(sum.toDouble() / d.size, "${sum / 1_000_000} of ${d.size / 1_000_000} MB")
+                    b.at(sum.toDouble() / d.size, tr("{0} of {1} MB", sum / 1_000_000, d.size / 1_000_000))
                 }
             } }
-            if (hex(md.digest()) != d.sha256) throw IOException("the GraalVM download is not the file Oracle published (wrong checksum)")
+            if (hex(md.digest()) != d.sha256) throw IOException(tr("the GraalVM download is not the file Oracle published (wrong checksum)"))
             if (tmp.exists()) wts.removeTree(tmp.toPath(), null)
             tmp.mkdirs()
             if (d.file.endsWith(".zip")) unzip(part, tmp) else b.run(listOf("tar", "-xzf", part.path, "-C", tmp.path), tmp, null)
-            val root = tmp.listFiles()?.singleOrNull { it.isDirectory } ?: throw IOException("the GraalVM archive holds something else")
+            val root = tmp.listFiles()?.singleOrNull { it.isDirectory } ?: throw IOException(tr("the GraalVM archive holds something else"))
             val to = File(dir, root.name)
             if (to.exists()) wts.removeTree(to.toPath(), null)
             wts.rename(root, to)
-            return home(to).also { if (!fits(it)) throw IOException("the GraalVM archive holds something else") }
+            return home(to).also { if (!fits(it)) throw IOException(tr("the GraalVM archive holds something else")) }
         } finally {
             part.delete()
             runCatching { if (tmp.exists()) wts.removeTree(tmp.toPath(), null) }
@@ -437,7 +437,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     private fun unzip(zip: File, to: File) = ZipFile(zip).use { z ->
         for (e in z.entries()) {
             val f = to.toPath().resolve(e.name).normalize()
-            if (!f.startsWith(to.toPath())) throw IOException("the archive leads out of its folder")
+            if (!f.startsWith(to.toPath())) throw IOException(tr("the archive leads out of its folder"))
             if (e.isDirectory) Files.createDirectories(f) else { Files.createDirectories(f.parent); z.getInputStream(e).use { Files.copy(it, f, StandardCopyOption.REPLACE_EXISTING) } }
         }
     }
@@ -452,7 +452,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     val builder: String by lazy { sha("$VERSION\n" + sources.joinToString("\n") { it + " " + sha(String(bytes(it), Charsets.ISO_8859_1)) }) }
     /** The names of settings.txt: [kind] built = compiled in, off = not possible in an image. */
     private fun settings(kind: String) = String(bytes(if (kind.startsWith("phone-")) "${ANDROID}settings.txt" else "settings.txt")).lines().filter { it.startsWith("$kind ") }.map { it.substringAfter(' ').trim() }
-    private fun bytes(name: String) = (Native::class.java.getResourceAsStream("/native/$name") ?: throw IOException("the launcher's jar lacks native/$name")).use { it.readBytes() }
+    private fun bytes(name: String) = (Native::class.java.getResourceAsStream("/native/$name") ?: throw IOException(tr("the launcher's jar lacks native/{0}", name))).use { it.readBytes() }
     private fun text(name: String) = String(bytes(name))
 
     /** A step's place in the bar, and the processes that run for it. */
@@ -466,8 +466,8 @@ class Native(private val wts: Worktrees, private val os: String, private val own
 
         fun say(line: String) = out.appendText(line + "\n")
         fun step(n: Int, what: String, from: Double, to: Double) {
-            this.step = "step $n of 5: $what"; this.from = from; this.to = to; said = ""
-            out.appendText("\n=== ${time()} $step\n")
+            this.step = tr("step {0} of 5: {1}", n, tr(what)); this.from = from; this.to = to; said = ""
+            out.appendText("\n=== ${time()} step $n of 5: $what\n")
             at(0.0, "")
         }
         fun time() = ((System.currentTimeMillis() - began) / 1000).let { "%d:%02d".format(it / 60, it % 60) }
@@ -476,7 +476,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             j.done.set(((from + (to - from) * part.coerceIn(0.0, 1.0)) * 1000).toLong())
             tell()
         }
-        private fun tell() { j.stage = step + (if (said.isEmpty()) "" else ", $said") + " · ${time()}"; wake() }
+        private fun tell() { j.stage = step + (if (said.isEmpty()) "" else tr(", {0}", said)) + " · ${time()}"; wake() }
 
         /** Runs [cmd] with its output in build.log; [line] sees each line. Throws with a reason when it fails, stops it when cancelled. */
         fun run(cmd: List<String>, dir: File, inside: File?, env: Map<String, String> = emptyMap(), line: (String) -> Unit = {}) {
@@ -522,19 +522,19 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         val text = last.joinToString("\n")
         return when {
             exit == 137 || exit == 143 || exit == 9 || "OutOfMemoryError" in text || "killed by" in text && "memory" in text || "There is insufficient memory" in text ->
-                "not enough memory: close other programs and try again"
-            "No space left on device" in text || "not enough space on the disk" in text -> "the disk is full"
-            "unresolved external symbol" in text || "undefined reference" in text || "ld returned" in text || "LINK : fatal" in text -> "the C tools could not put the program together"
-            "lld: error" in text -> "the parts of the program do not fit together: " + last.first { "lld: error" in it }.substringAfter("error: ").take(120)
-            else -> last.lastOrNull { it.startsWith("Error:") || it.startsWith("Fatal error") || "Exception" in it && !it.trimStart().startsWith("at ") || ": error:" in it }?.trim()?.take(200) ?: "exit $exit"
-        } + " (all of it is in the log)"
+                tr("not enough memory: close other programs and try again")
+            "No space left on device" in text || "not enough space on the disk" in text -> tr("the disk is full")
+            "unresolved external symbol" in text || "undefined reference" in text || "ld returned" in text || "LINK : fatal" in text -> tr("the C tools could not put the program together")
+            "lld: error" in text -> tr("the parts of the program do not fit together: ") + last.first { "lld: error" in it }.substringAfter("error: ").take(120)
+            else -> last.lastOrNull { it.startsWith("Error:") || it.startsWith("Fatal error") || "Exception" in it && !it.trimStart().startsWith("at ") || ": error:" in it }?.trim()?.take(200) ?: tr("exit {0}", exit)
+        } + tr(" (all of it is in the log)")
     }
 
     /** Converts [w]: checks again, downloads GraalVM when there is none, builds, and switches the image on. The image that was there stays until the new one is done. */
     fun convert(w: Worktree, phone: Boolean = false) {
         val j = Job(if (phone) "CONVERTING FOR THE PHONE" else "CONVERTING", w.name)
         val fails = if (phone) failedPhone else failed
-        wts.work(j, "${w.name} is not converted") {
+        wts.work(j, tr("{0} is not converted", w.name)) {
             fails.remove(w.dir.path)
             try { build(w, j, phone) } catch (t: Throwable) { fails[w.dir.path] = if (t is CancellationException) "" else t.message ?: "$t"; throw t } finally { forget(w) }
         }
@@ -545,12 +545,12 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     val failedPhone = ConcurrentHashMap<String, String>()
 
     private fun build(w: Worktree, j: Job, phone: Boolean) {
-        val game = w.game ?: throw IOException("no game in ${Model.home(w.copyRoot)}")
+        val game = w.game ?: throw IOException(tr("no game in {0}", Model.home(w.copyRoot)))
         val work = File(w.dir, ".native-work")
         if (work.exists()) wts.removeTree(work.toPath(), null)
-        j.stage = "looking at this PC"; wake()
+        j.stage = tr("looking at this PC"); wake()
         val r = ready(w, phone)
-        r.checks.firstOrNull { it.ok == false }?.let { throw IOException("${it.name}: ${it.text}") }
+        r.checks.firstOrNull { it.ok == false }?.let { throw IOException(tr("{0}: {1}", tr(it.name), it.text)) }
         val was = fingerprint(w, phone)
         val mods = r.mods.fit
         File(work, "tmp").mkdirs()
@@ -573,7 +573,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             val base0 = if (linker) base1 + 0.02 else base1
             if (linker) {
                 b.step(1, "Google's linker for Android", base1, base0)
-                Phone.fetch(own, cancelled = { j.cancelled }) { b.at(it.toDouble() / Phone.DOWNLOAD, "${it / 1_000_000} of ${Phone.DOWNLOAD / 1_000_000} MB") }
+                Phone.fetch(own, cancelled = { j.cancelled }) { b.at(it.toDouble() / Phone.DOWNLOAD, tr("{0} of {1} MB", it / 1_000_000, Phone.DOWNLOAD / 1_000_000)) }
             }
             fun part(p: Double) = base0 + (1 - base0) * p
             val gc = collector(version(g))
@@ -610,7 +610,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
                     for (f in out.walkTopDown().filter { it.isFile }) { z.putNextEntry(java.util.zip.ZipEntry(f.relativeTo(out).path.replace('\\', '/'))); z.write(f.readBytes()); z.closeEntry() }
                 }
                 var n = 0
-                b.run(java(listOf(aj.path, base) + jars, "Bake", "-javaagent:${aj.path}", "--enable-native-access=ALL-UNNAMED", "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"), work, work) { if ("Transformed: " in it) b.at(++n / 260.0, "$n classes") }
+                b.run(java(listOf(aj.path, base) + jars, "Bake", "-javaagent:${aj.path}", "--enable-native-access=ALL-UNNAMED", "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"), work, work) { if ("Transformed: " in it) b.at(++n / 260.0, tr("{0} classes", n)) }
             }
             val shim = File(work, "shim").apply { mkdirs() }
             b.run(listOf(bin("javac"), "-proc:none", "-nowarn", "-cp", (listOf(base) + jars).joinToString(sep), "-d", shim.path) + src("image") + (if (phone) src("${ANDROID}image") else emptyList()) + (if (mods.isNotEmpty()) src("image-zb") else emptyList()), work, work)
@@ -638,14 +638,14 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             if (phone) return finishPhone(w, game, work, parts, cmd, env, gc, version(g), was, b, ::part)
             val exe = File(made, exe(w).name)
             for (go in 1..2) {
-                b.run(cmd, work, work, env) { l -> Regex("^\\[(\\d)/8] ").find(l)?.let { m -> m.groupValues[1].toInt().let { b.at(PHASES[it].first, PHASES[it].second) } } }
-                if (!exe.isFile) throw IOException("no program came out (all of it is in build.log)")
+                b.run(cmd, work, work, env) { l -> Regex("^\\[(\\d)/8] ").find(l)?.let { m -> m.groupValues[1].toInt().let { b.at(PHASES[it].first, tr(PHASES[it].second)) } } }
+                if (!exe.isFile) throw IOException(tr("no program came out (all of it is in build.log)"))
                 // the builder leaves a kind of VarHandle unresolved now and then: such an image plays a third slower (ImageCheck)
-                b.at(1.0, "looking it over")
+                b.at(1.0, tr("looking it over"))
                 val hits = ImageCheck.hits(exe)
                 b.out.appendText("look at the image: ${if (hits == null) "not possible for this system" else if (hits.isEmpty()) "good" else "slow VarHandles of ${hits.entries.joinToString { "${it.key} (${it.value})" }}"}\n")
                 if (hits.isNullOrEmpty()) break
-                if (go == 2) { log("${w.name}: the native image came out slower than it could be, twice; converting it again may help", Tone.BAD); break }
+                if (go == 2) { log(tr("{0}: the native image came out slower than it could be, twice; converting it again may help", w.name), Tone.BAD); break }
                 exe.delete(); b.step(4, "compiling once more, the first one came out slow", if (mods.isEmpty()) part(0.02) else part(0.18), part(0.98))
             }
 
@@ -665,7 +665,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
             b.at(1.0, "")
             b.out.appendText("\ndone in ${b.time()}\n")
             died.remove(w.dir.path)
-            log("${w.name} is a native image now, made in ${b.time()}: PLAY starts it, Java stays one switch away", Tone.GOOD)
+            log(tr("{0} is a native image now, made in {1}: PLAY starts it, Java stays one switch away", w.name, b.time()), Tone.GOOD)
         } catch (t: Throwable) {
             runCatching { b.out.appendText("\n${if (t is CancellationException) "cancelled" else "failed: ${t.message}"} after ${b.time()}\n") }
             throw t
@@ -678,14 +678,14 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     private fun finishPhone(w: Worktree, game: File, work: File, parts: File, cmd: List<String>, env: Map<String, String>, gc: String, graalvm: String, was: Map<String, String>, b: Build, part: (Double) -> Double) {
         fun props(f: File) = Properties().apply { f.takeIf { it.isFile }?.inputStream()?.use { load(it) } }
         b.run(cmd, work, work, env) { l -> Regex("^\\[(\\d)/8] ").find(l)?.let { m -> m.groupValues[1].toInt().let { b.at(PHASES[it].first, PHASES[it].second) } } }
-        val svm = File(work, "tmp").listFiles().orEmpty().firstOrNull { File(it, "libpzgame.o").isFile } ?: throw IOException("no program came out (all of it is in build-phone.log)")
-        b.at(1.0, "linking")
+        val svm = File(work, "tmp").listFiles().orEmpty().firstOrNull { File(it, "libpzgame.o").isFile } ?: throw IOException(tr("no program came out (all of it is in build-phone.log)"))
+        b.at(1.0, tr("linking"))
         val lib = File(work, "phone/lib").apply { mkdirs() }
         val so = File(lib, "libpzgame.so")
         b.run(Phone.link(own, parts, svm, so), work, work)
         File(svm, "libpzgame.o").delete()
         val stubs = File(Phone.linker(own), "sysroot").walkTopDown().filter { it.extension == "so" }.toList()
-        Phone.look(so, stubs)?.let { throw IOException("the image is not usable: $it") }
+        Phone.look(so, stubs)?.let { throw IOException(tr("the image is not usable: {0}", it)) }
         File(parts, "lib").listFiles().orEmpty().forEach { it.copyTo(File(lib, it.name), true) }
 
         b.step(5, "packing", part(0.98), 1.0)
@@ -713,7 +713,7 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         wts.rename(made, phoneDir(w))
         b.at(1.0, "")
         b.say("\n${files.size} files, ${File(phoneDir(w), file).length() / 1_000_000} MB: phone/$file\ndone in ${b.time()}")
-        log("${w.name}: the package for the phone is ready, made in ${b.time()}. SHOW it in WORKTREES, copy it to the phone and import it in Zomdroid", Tone.GOOD)
+        log(tr("{0}: the package for the phone is ready, made in {1}. SHOW it in WORKTREES, copy it to the phone and import it in Zomdroid", w.name, b.time()), Tone.GOOD)
     }
 
     private fun quote(s: String) = if (s.any { it.isWhitespace() || it == '"' || it == '\\' }) "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" else s
@@ -832,9 +832,10 @@ class Native(private val wts: Worktrees, private val os: String, private val own
     fun plays(w: Worktree): Boolean {
         if (!w.image) return false
         val i = look(w)
-        if (i == null) { log("${w.name}: its native image is gone, starting with Java", Tone.BAD); return false }
+        if (i == null) { log(tr("{0}: its native image is gone, starting with Java", w.name), Tone.BAD); return false }
         if (i.stale.isEmpty()) return true
-        log("${w.name}: ${i.stale[0]}${if (i.stale.size > 1) " (+${i.stale.size - 1} more)" else ""}, so its native image is out of date. Starting with Java; convert again in WORKTREES", Tone.BAD)
+        log(tr("{0}: {1}{2}, so its native image is out of date. Starting with Java; convert again in WORKTREES", w.name, i.stale[0],
+            if (i.stale.size > 1) tr(" (+{0} more)", i.stale.size - 1) else ""), Tone.BAD)
         return false
     }
 
@@ -844,14 +845,14 @@ class Native(private val wts: Worktrees, private val os: String, private val own
         runCatching { at.parentFile.mkdirs(); if (exit != null) Files.copy(w.launchLog.toPath(), at.toPath(), StandardCopyOption.REPLACE_EXISTING) }
         if (exit == null || exit == 0) return
         val said = runCatching { at.useLines { l -> l.lastOrNull { "Exception" in it && !it.trimStart().startsWith("at ") || it.startsWith("Fatal") || "Error:" in it || "CPU" in it && "feature" in it } } }.getOrNull()?.trim()?.take(160)
-        died[w.dir.path] = "exit $exit" + if (said == null) "" else ": $said"
-        log("the native image of ${w.name} ended while it started (${died[w.dir.path]}). Java still works: see WORKTREES", Tone.BAD)
+        died[w.dir.path] = tr("exit {0}", exit) + if (said == null) "" else tr(": {0}", said)
+        log(tr("the native image of {0} ended while it started ({1}). Java still works: see WORKTREES", w.name, died[w.dir.path]), Tone.BAD)
         wake()
     }
 
     /** The image's own options, for what Java gets in the game's starter file. */
     fun arguments(w: Worktree): List<String> {
-        val p = props(w) ?: throw IOException("no native image in ${Model.home(dir(w))}")
+        val p = props(w) ?: throw IOException(tr("no native image in {0}", Model.home(dir(w))))
         val g1 = p.getProperty("gc") == "G1"
         val a = ArrayList<String>()
         for (o in vmArgs(w.game!!)) when {

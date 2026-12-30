@@ -39,6 +39,7 @@ class Face(resource: String) {
 
 /** One face at one logical pixel size; its glyphs live in the shared [Atlas]. */
 class Font(val face: Face, val size: Float) {
+    internal var fallback: SystemGlyphs? = null
     internal val ranges = ArrayList<Pair<IntRange, STBTTPackedchar.Buffer>>()
     private val unitScale = stbtt_ScaleForPixelHeight(face.info, size)
     val cap: Float get() = face.capHeight * unitScale
@@ -47,6 +48,7 @@ class Font(val face: Face, val size: Float) {
 
     internal fun glyph(cp: Int): STBTTPackedchar? {
         for ((r, buf) in ranges) if (cp in r) return buf[cp - r.first]
+        if (cp > 255) fallback?.glyph(this, cp)?.let { return it }
         return if (cp != '?'.code) glyph('?'.code) else null
     }
 }
@@ -63,11 +65,12 @@ class Atlas(private val gfx: Gfx, private val fonts: List<Font>, private val ico
     private val charRanges = listOf(32..255, 0x2010..0x2027, 0x2190..0x2193, 0x2212..0x2212)
 
     fun ensure(scale: Float) {
-        if (scale == builtScale) return
+        if (scale == builtScale && fonts.firstOrNull()?.fallback?.full != true) return
         builtScale = scale
         val bitmap = MemoryUtil.memCalloc(w * h)
         val pc = STBTTPackContext.malloc()
         check(stbtt_PackBegin(pc, bitmap, w, fontRows, w, 2, MemoryUtil.NULL)) { "stbtt_PackBegin" }
+        var bottom = 0
         for (f in fonts) {
             f.ranges.forEach { it.second.free() }
             f.ranges.clear()
@@ -77,11 +80,14 @@ class Atlas(private val gfx: Gfx, private val fonts: List<Font>, private val ico
             for (r in charRanges) {
                 val buf = STBTTPackedchar.malloc(r.last - r.first + 1)
                 stbtt_PackFontRange(pc, f.face.data, 0, px, r.first, buf)
+                for (i in 0 until buf.capacity()) bottom = maxOf(bottom, buf[i].y1().toInt() and 0xffff)
                 f.ranges += r to buf
             }
         }
         stbtt_PackEnd(pc)
         pc.free()
+        val fallback = SystemGlyphs(gfx, bottom + 2, fontRows)
+        fonts.forEach { it.fallback = fallback }
         // Icons: rasterised at the physical size they are drawn at, shelf-packed under the glyphs.
         var ix = 2; var iy = fontRows + 2; var shelf = 0
         for (ic in icons) {
