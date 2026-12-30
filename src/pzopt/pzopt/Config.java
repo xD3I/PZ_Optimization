@@ -2514,6 +2514,11 @@ public final class Config {
    public static volatile boolean REAL_PLANTS; // realPlants: the ferns and the wild flowers as 3D models, by the same rules (pzopt.RealTrees)
    public static volatile boolean REAL_CROPS; // realCrops: the fields' wheat, corn and soybeans as 3D models, by the same rules (pzopt.RealTrees)
    public static volatile boolean REAL_BUSHES; // realBushes: the bushes as 3D models, by the same rules (pzopt.RealTrees)
+   public static volatile boolean PLANT_LIGHT; // plantLight: the 3D plants in the world's light: pixelLight's light and torches at each leaf, voxelLight, sunShadows and clouds, relief (pzopt.PlantLight); nothing without those
+   public static volatile boolean PLANT_AO; // plantAo: with ambientOcclusion, the 3D plants shade the ground and walls they stand by, and are shaded by them (pzopt.PlantAo)
+   public static volatile int DEV_PLANT_LIGHT_VIEW; // dev: one part of the plants' light alone: 1 normal, 2 key, 3 open sky, 4 the sun's share here, 5 the light that comes, 6 all of the shading, 7 the colour without it, 8 the sun's strength, 9 how dense the crown is / 5
+   public static volatile int DEV_PLANT_AO_VIEW; // dev: 1 the plants' occlusion alone, 2 the same with the plants tinted
+   public static volatile int DEV_PLANT_AO_ALTERNATE; // dev: plantAo off and on every N ms
    public static volatile int DEV_REAL_TREES; // dev: what a part of realTrees costs, that part left out: 1 the leaves, 2 the trees out of sight (black), 3 the see-through passes, 4 every pixel (the vertices stay), 5 all but the lightest level; 6 no outlines, the models everywhere; 100: the plants are no part of the liquid (pzopt.LiquidPlants)
    public static final boolean REAL_HAIR_BOOT = bool("realHair", false); // as it was at launch: the model programs carry the hair branch (pzopt.RealHair.patchShader)
    public static volatile boolean REAL_HAIR; // realHair: hair and beards drawn as strips of strands made from the game's own hair models instead of a smooth helmet (pzopt.RealHair)
@@ -3502,6 +3507,11 @@ public final class Config {
       REAL_GARDEN = bool("realGarden", false);
       REAL_VINES = bool("realVines", false);
       REAL_BUSHES = bool("realBushes", false);
+      PLANT_LIGHT = bool("plantLight", true);
+      PLANT_AO = bool("plantAo", true);
+      DEV_PLANT_LIGHT_VIEW = integer("devPlantLightView", 0);
+      DEV_PLANT_AO_VIEW = integer("devPlantAoView", 0);
+      DEV_PLANT_AO_ALTERNATE = integer("devPlantAoAlternate", 0);
       DEV_REAL_TREES = integer("devRealTrees", 0);
       REAL_HAIR = bool("realHair", false);
       REAL_HAIR_NEAR_PCT = integer("realHairNearPct", 60);
@@ -3844,7 +3854,7 @@ public final class Config {
          {"enhancementsEnabled", "upscaler", "off", "dynRes", "false", "spriteFilter", "stock", "hdr", "false", "hdrAuto", "false",
             "ambientOcclusion", "false", "sunShadows", "false", "reflections", "false", "ripples", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "liquidTracks", "false", "liquidBleeding", "false", "occludedZombieOutlines", "false", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "ragdollHalves", "false", "ragdollMomentum", "false", "physicsOriginNear", "false", "hitBrakingFix", "false", "darknessFloorPct", "0",
             "memoryTint", "false", "colorGrading", "false", "brightHue", "false", "pixelLight", "false", "godRays", "false", "foliageSway", "false", "relief", "false", "carGlass", "false",
-            "torchSource", "false", "mirrors", "false", "voxelLight", "false", "realHair", "false", "realTrees", "false", "realBushes", "false", "realCrops", "false", "realPlants", "false", "realGarden", "false", "realVines", "false",
+            "torchSource", "false", "mirrors", "false", "voxelLight", "false", "realHair", "false", "realTrees", "false", "realBushes", "false", "realCrops", "false", "realPlants", "false", "realGarden", "false", "realVines", "false", "plantLight", "false", "plantAo", "false",
             "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false",
             "sound3d", "false"},
          // everything that makes the overlay measure or show (Overlay.configure; harness runs still measure)
@@ -3854,7 +3864,7 @@ public final class Config {
          {"catLightEnabled", "pixelLight", "false", "torchSource", "false", "sunShadows", "false", "ambientOcclusion", "false", "godRays", "false", "voxelLight", "false"},
          {"catReflEnabled", "reflections", "false", "ripples", "false", "mirrors", "false", "carGlass", "false", "bloodWet", "false", "glassShatter", "false", "liquidBlood", "false", "liquidRain", "off", "liquidGround", "false", "liquidWaters", "false", "liquidBodies", "false", "liquidCars", "false", "liquidTracks", "false", "liquidBleeding", "false"},
          {"catAtmosEnabled", "darknessFloorPct", "0", "memoryTint", "false", "colorGrading", "false", "brightHue", "false", "foliageSway", "false", "relief", "false",
-            "occludedZombieOutlines", "false", "realTrees", "false", "realBushes", "false", "realCrops", "false", "realPlants", "false", "realGarden", "false", "realVines", "false"},
+            "occludedZombieOutlines", "false", "realTrees", "false", "realBushes", "false", "realCrops", "false", "realPlants", "false", "realGarden", "false", "realVines", "false", "plantLight", "false", "plantAo", "false"},
          {"catCharacterEnabled", "realHair", "false"},
          {"catRagdollEnabled", "ragdollJoints", "false", "ragdollMuscles", "false", "ragdollSolid", "false", "ragdollSettle", "false", "ragdollForce", "false", "ragdollStairs", "false", "ragdollMelee", "false", "ragdollDrag", "false", "ragdollPile", "false", "ragdollLimbs", "false", "ragdollHalves", "false", "ragdollMomentum", "false", "physicsOriginNear", "false", "hitBrakingFix", "false"},
          {"catGroundEnabled", "groundHexTiling", "false", "groundMacroPct", "0", "groundHeightBlend", "false", "groundScatter", "false", "glints", "false", "groundTracks", "false", "grassReal", "false"},

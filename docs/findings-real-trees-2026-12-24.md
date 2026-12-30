@@ -78,7 +78,8 @@ Setting `realBushes` (same section, off by default, applies at once): the game's
 Setting `realCrops` (same section, off by default, applies at once): the fields' wheat, dead corn and dead soybeans (`vegetation_farm_01` 0-5, 32-39, 40-47), 22 models, 1 MB. The map has 1.94 million corn plants,
 1.39 million soybeans and 59,000 wheat; the big fields have one on **every** square: about 3,000 in view at zoom 1 on the desktop, 11,000 at 2.5. Hay and straw keep their pictures.
 
-- ProcThreeTree has these crops only as three crossed pictures, so `packcrop.py` makes them: solid stalks, blades, ears and leaves fitted to the pictures' height, cover and two colours.
+- The first version (2026-12-24) was made by `packcrop.py` alone, because ProcThreeTree's crops looked like three crossed pictures; that is only its default detail. Since 2026-12-29 they are its own Bread Wheat, Maize and
+  Soybean, grown with `detail: 'closeup'`: see "The crops, regrown" below. The costs here are the first version's; the triangle counts are about the same.
 - First test with bush models standing in (corn field 8064,14064): +1.27 ms desktop, +2.7 at zoom 2.5, about +6 on the flip. Part by part (`rf-parts-*`): on the flip 6.2 of 6.9 ms were pixels, mostly of the cut-out
   leaf pictures; a third to a half was plants out of the player's sight; at zoom 2.5 the game thread was the limit.
 - So: no pictures and no `discard` (a program of its own, `CROP_FRAGMENT`), and a black plant whose nine squares behind it hold only black plants is left out (`RealTrees.hidden`): half to two thirds of a field.
@@ -131,7 +132,7 @@ Checked at 589,9450 in summer and snow (`rv-sum3`, `rv-win3`), and from inside a
 
 ## The crops of the player's plots
 
-Under `realCrops`: all 55 kinds in every stage, 397 models, 4 MB, by `packfarm.py`. Too many to build by hand, so each is traced from its picture:
+Under `realCrops`: all 55 kinds in every stage, 397 models, 4 MB, by `packfarm.py`. The first version (2026-12-24, replaced on 2026-12-29, next section) traced each from its picture:
 
 - The mounds are ridges as wide as the picture's. What grows on them is taken apart into patches of one colour (leaf, fruit, flower head: a small folded leaf each) and thin lines (stalks, blades: strips). Stakes come from the
   empty bed's picture. The colours are the vertices' own (the unused texture coordinates, 7 bits each).
@@ -222,3 +223,57 @@ Discord, 24 to 28 December (sweetcitrone, amirmiked12, jiopaba): white boughs ly
 - **Also.** In the 22 largest trees one leaf had rank 0 and passed the test "rank above the season's share" on a bare tree: a black spot, if a bare tree is drawn together with one in leaf. Ranks start at 16 now.
 - **Tools.** `GROW_LOG=1` prints the factors and the share of bent wood of every tree. The pipeline gives the shipped file byte for byte, so a change in it can be compared directly.
 - **Not changed.** Bushes (checked: none reaches out like this), hemlock, holly and pine boughs (laid out by `pack.py`). Small broadleaved trees still have fewer twigs than the pictures.
+
+## The crops, regrown (2026-12-29)
+
+The traced crops were loose, angled patches close up: a cabbage was confetti, a corn leaf a smear. All 397 plot models and the 22 field models are now plants grown by ProcThreeTree 2.33.0, the tool of the trees and bushes.
+The two files keep their format, so the game's side has no change.
+
+- **`detail: 'closeup'` gives real geometry.** By default its crops are three crossed pictures; close up every leaf, stalk, grain and petal is a grid of its own. `growcrop.mjs` writes them out (39 species and fruit, young and full grown, four seeds each).
+- **Corn** (`cropkinds.ARCH`). Pressed to the picture's width like the others, its long leaves stood as slabs along the stalk. They are made smaller as they are instead, keep their arch, and the plant is turned so that the plane its
+  leaves stand in faces the viewer, as in the picture. Its tassel: a spike with side twigs on a stalk down to the plant (it hung in the air).
+- **Blood and rain** land on the new models as on the old ones: seen in the game on tomatoes, corn plots and the corn field (`harness/realtrees/blood.sh`), wet and dark in rain.
+- **Few triangles.** `cropplants.py`: a leaf becomes 2-10 triangles along its own midrib, a stalk one strip facing the camera (plots never turn), small leaflets and grains are gathered into larger ones. Narrow blades are never gathered: several
+  made one was a broad leaf, so zoomed out a corn plant keeps fewer blades instead.
+- **`cropkinds.py` says which species each crop is.** Its own where that looks like the game's picture, else the nearest: the game's wheat, barley and rye plots are drawn like maize; lavender and sage have basil's leaves.
+- **A plot is fitted to its picture** (`packfarm.py`): where the plants stand comes from the early stages' pictures (`croprows.py`; nine kinds needed a hand-given place), then height, width and leaf width by a coarse search for the least
+  difference, then the colours: the picture's darkest pixels go to the model's darkest corners. Flowers and fruit stand where the picture has them, the fruit in the shape of ProcThreeTree's. Green fruit has the leaves'
+  colour, so its places are given by hand (`GREEN`).
+- Vine crops' leaves lie flat and were thin lines from the game's side: `FACE` turns them towards the viewer, as the pictures draw them.
+- The peas' trellis was wrong before too (a rail swapped with a post where they cross); it is given by hand now.
+- Health works as before: one model, a tint per state, leaves that go with each state. Stalks stay; flowers and fruit go where the state's picture has nothing of their colour left.
+
+To make them again: `node growcrop.mjs UPSTREAM GROWN LIST.json` (the list: `python cropkinds.py`), `packfarm.py PNG OUT GROWN` (8 minutes), `packcrop.py PNG OUT GROWN`.
+Weakest likeness: zucchini (small leaves), rosemary and thyme (leaves too broad for needles), young pumpkins and melons (upright stalks, the pictures' vines curl).
+
+**In game** (`crops-road`, every kind's ripest stage in all four states). `place_tile` cannot show a dead plot by itself: the game's farming code takes a placed crop over, rolls its health and changes the picture
+(`MOFarming.lua`), so a plot placed as dead turns up as dying. The state was set by row in a throwaway build for the check.
+
+Triangles, mean of the three levels: a plot 731 / 301 / 146 (traced ones 655 / 243 / 121), a field plant 710 / 293 / 81 (722 / 357 / 62).
+
+| `realCrops`, zoom 1, day, three on / off pairs (2026-12-30) | Difference | Noise (median / max) |
+|---|---|---|
+| Desktop, corn field, 1,424 drawn | +0.16, +0.16, +0.16 ms (1291 -> 1067 fps) | 0.001 / 0.002 |
+| Desktop, corn field, zoom 2.5, 4,415 drawn | +0.13, +0.13, +0.14 ms | 0.004 / 0.041 |
+| Desktop, 340 plots, 188,000 triangles | +0.04, +0.04, +0.04 ms (1090 -> 1041 fps) | 0.003 / 0.012 |
+| Flip, corn field | +0.70, +0.63, +0.55 ms | 0.06 / 0.29 |
+| Flip, 340 plots | +0.25, +0.53, +0.56 ms | 0.18 / 0.69 |
+| Mac, corn field | +0.55, +0.59, +0.76 ms | 0.15 / 0.17 |
+| Mac, corn field, the traced models on the same day | +0.57, +0.62, +0.55 ms | 0.09 / 0.15 |
+| Mac, 340 plots | +0.42, +0.43, +0.38 ms | 0.14 / 0.32 |
+
+So they cost what the traced ones did. The Mac's corn field was +0.3 ms on 2026-12-24 and is about +0.6 now with either set of models: not from the crops, not looked into.
+
+### In the light of `plantLight` and `plantAo`
+
+Checked together with the plant light work of `~/pzopt-wt/foliage-light` (not in git yet when this was written; build and 276 tests pass with both). It works on the regrown crops as they are: shading at the foot and
+between the rows, sun shadows, a light and a dark side, a torch's light and shadows; seen at 16 h, 18 h and at night with a torch. What it needs from a model is the normals and the openness. The plots' openness is 1
+everywhere, as before: their dark corners are in the colours taken from the pictures, openness on top would darken them twice.
+
+| Corn field, desktop, zoom 1, day, three on / off pairs | Difference | Noise (median / max) |
+|---|---|---|
+| `plantAo` | +0.04, +0.09, +0.09 ms (845 -> 786 fps) | 0.010 / 0.088 |
+| `plantLight` | +0.05, +0.10, +0.09 ms (847 -> 786 fps) | 0.011 / 0.091 |
+| `plantLight`, night, torch with `pplShadows`, standing still | +0.02, -0.06, +0.04 ms | 0.043 / 0.206: nothing measurable |
+
+Not measured: walking with the torch, where its shadow map is made again all the time; the laptops.

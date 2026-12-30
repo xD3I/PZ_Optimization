@@ -11901,6 +11901,7 @@ whose light was not read yet went back to the game thread (88 of 90 million obje
 
 `realCrops` also covers the crops of the player's plots (`vegetation_farming_*`, `vegetation_gardening_*`; `RealTrees.farmNumber` / `farm`), by the same hooks. A plot's health is its sprite's sheet
 (`unhealthy_`, `dying_`, `dead_`): the model's season. Trampled plots keep the picture.
+The models were traced from the pictures at first and are ProcThreeTree's since 2026-12-30 (`harness/realtrees/growcrop.mjs`, `packfarm.py`, `packcrop.py`); only `farm.bin` and `crops.bin` changed, no code.
 
 `realVines` (2026-12-24, `f_wallvines_1`): a vine is an attached sprite of a wall, baked with it.
 

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Real crops: the fields' plants (vegetation_farm_01: wheat 0-5, dead corn 32-39, dead soybeans 40-47) as solid stalks, blades and ears, made here (ProcThreeTree has them as three crossed pictures only)
-and fitted to the game's pictures: height, how much they cover, two colours. A field has a plant on every square: no cut-out pictures, few pixels, three levels.
+"""Real crops: the fields' plants (vegetation_farm_01: wheat 0-5, dead corn 32-39, dead soybeans 40-47) as solid stalks, blades and ears: ProcThreeTree's grown plants (growcrop.mjs: Bread Wheat, Maize, Soybean, detail 'closeup')
+reduced to few triangles (cropplants.py) and fitted to the game's pictures: height, how much they cover, two colours. A field has a plant on every square: no cut-out pictures, few pixels, three levels.
 
-usage: packcrop.py PNGDIR OUTDIR [number ...]   writes OUTDIR/crops.bin and OUTDIR/compare.png
+usage: packcrop.py PNGDIR OUTDIR GROWNDIR [number ...]   writes OUTDIR/crops.bin and OUTDIR/compare.png
 Vertices as pack.py's; aAux: brightness, phase, 0 the stalks' colour .. 1 the blades' and ears', the blade's length / 2. A model's bark = the stalks' colour, season 3 = the blades'.
 """
 import os, sys
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pack as K, glview as G
+import pack as K, glview as G, cropplants as P_
 NAMES = list(range(6)) + list(range(32, 48)); PZ = 78.38
 un = lambda v: v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
 
@@ -30,59 +30,51 @@ class Mesh:
         s.ribbon(pts, w, cam, sky, tone, phase, np.broadcast_to(hold, len(pts)), .3)
         if lod == 0: s.ribbon(pts, w, [.7, .7, 0], sky, tone, phase, np.broadcast_to(hold, len(pts)), .3)
 
-def arch(root, a, ln, rise, fall, k):
-    """a blade's middle line: out and up of the stalk, over, and down"""
-    t = np.linspace(0, 1, k); o = np.array([np.cos(a), np.sin(a), 0]); return root + np.outer(t * ln * (1 - .18 * t * fall), o) + np.outer(ln * (rise * t - (rise + fall) * t ** 2 * .9), [0, 0, 1])
+RAW, CUT, DIR = {}, {}, [""]
+def plant(m, key, seed, lod, budget, W, root, h, r, yaw, rng, hi=1., keep=("leaf", "stem", "seed"), stems=.3, **more):
+    """one of ProcThreeTree's plants: h high, r wide, turned; hi: how high its tip stands among all, for the light"""
+    import packfarm as F_   # (packfarm imports this file)
+    k = f"{key}_{seed}"; q = RAW.get(k) or RAW.setdefault(k, P_.load(f"{DIR[0]}/{k}.bin")); H0 = P_.height(q); c = (k, lod, budget, keep, stems)
+    if c not in CUT: CUT[c] = P_.reduce(q, budget, lod, np.random.default_rng(seed), keep, scale=h / H0, stems=stems, **more)
+    R0 = max(np.percentile(np.abs(np.concatenate([p[1].reshape(-1, 3) for p in q])[:, :2]).max(1), 95), .02); S = np.array([r / R0, r / R0, h / H0]); ca, sa = np.cos(yaw), np.sin(yaw); turn = lambda v: np.stack([v[..., 0] * ca - v[..., 1] * sa, v[..., 0] * sa + v[..., 1] * ca, v[..., 2]], -1); ph0 = rng.random()
+    for p in CUT[c]:
+        Q = p.P * S; N = un(p.N / S); ph = rng.random()
+        if p.role == "leaf": ax = un(Q[int(np.argmax(p.t))] - Q[0]); d = Q - Q[0]; al = np.outer(d @ ax, ax); Q = Q[0] + al * W ** .3 + (d - al) * W
+        elif p.role == "stem": n = len(Q) // 2; mid = (Q[:n] + Q[n:]) / 2; sd = (Q[n:] - Q[:n]) / 2 * min(W, 1.8) ** .7; Q = np.concatenate([mid - sd, mid + sd])
+        else: mid = Q.mean(0); Q = mid + (Q - mid) * W ** .4
+        Q = turn(Q) if p.role == "leaf" else F_.spin(Q, ca, sa); N = turn(N) if p.role == "leaf" else N; N = un(np.where((N @ np.array([.35, .35, .87]))[:, None] < 0, -N, N) + [0, 0, .5]); Q[:, 2] = np.maximum(Q[:, 2], 0); z = np.clip(Q[:, 2] / h, 0, 1) * hi
+        tone = dict(stem=.05 + .45 * z, leaf=np.clip(.15 + .55 * z + .35 * p.t + .3 * (ph - .5), 0, 1), seed=np.ones(len(Q)))[p.role]; sky = np.clip(dict(stem=.3 + .6 * z, leaf=.34 + .56 * z + .12 * p.t + .22 * (ph - .5), seed=.8 + .2 * p.t)[p.role], .1, 1)
+        s_ = np.clip(z * (.45 if p.role == "stem" else .5) + (.4 * p.t if p.role == "leaf" else 0), 0, 1); b = len(m.p); m.p += [*(Q + [*root, 0])]; m.n += [(*q_, h_) for q_, h_ in zip(N, s_)]; m.a += [*zip(sky, np.full(len(Q), ph0), tone, np.full(len(Q), min(np.linalg.norm(np.ptp(Q, 0)), 1.9) / 2))]; m.i += [b + int(i) for i in p.T]
 
 def wheat(v, lod, W, H, rng):
-    m = Mesh(); n = [120, 96, 150, 140, 100, 124][v]; k = [n, n * 55 // 100, n // 5][lod]; w = .0125 * W * [1, 1.4, 2.6][lod]; q = [4, 3, 2][lod]
-    P = rng.uniform(-.47, .47, (n, 2)); hs = rng.uniform(.52, .97, n); hs[:3] = 1; lean = rng.normal(0, .10, (n, 2)); ph = rng.random(n); bow = rng.random(n); L = rng.random((n, 4))
-    for i in range(k):
-        h = H * hs[i]; t = np.linspace(0, 1, q); pts = np.stack([P[i, 0] + lean[i, 0] * t ** 2, P[i, 1] + lean[i, 1] * t ** 2, h * .84 * t], 1); tone = .5 + .5 * bow[i]; m.stalk(pts, np.full(q, w), .30 + .66 * t * tone, .1 + .9 * t * tone, ph[i], 1, t ** 2 * .5)
-        e = pts[-1]; d = un(np.array([lean[i, 0] * 2.5 + .10 * (bow[i] - .5), lean[i, 1] * 2.5, 1. - .5 * (bow[i] > .7)])); ln = .19 * (h / 1.25) ** .5; ew = .030 * W ** .5 * [1, 1.25, 2.][lod]; E = np.stack([e, e + d * ln * .4, e + d * ln]) if lod < 2 else np.stack([e, e + d * ln])
-        for sd in ([1, -1, 0],): m.ribbon(E, [ew * .6, ew, 0] if lod < 2 else [ew, 0], sd, 1., 1., ph[i], [.5, .6, .8] if lod < 2 else [.5, .8], .5)
-        if lod < 2 and L[i, 0] < .4: a = L[i, 1] * 6.28; z = h * (.15 + .4 * L[i, 2]); m.ribbon(arch(np.array([P[i, 0], P[i, 1], z]), a, .20 + .16 * L[i, 3], 1.1, .5, 3 + (lod == 0)), np.array([1, .8, .5, 0] if lod == 0 else [1, .8, 0]) * .022 * W * (1 + .4 * lod), [-np.sin(a), np.cos(a), 0], .42 + .4 * z / H, .35 + .4 * z / H, ph[i])
-    if lod < 2:   # the undergrowth: short dark blades
-        for i in range([50, 16][lod]): x, y = rng.uniform(-.48, .48, 2); a = rng.random() * 6.28; h = H * rng.uniform(.18, .38); m.ribbon([[x, y, 0], [x + .06 * np.cos(a), y + .06 * np.sin(a), h]], [.028 * W * (1 + .7 * lod), 0], [1, -1, 0], [.26, .5], [0, .35], rng.random())
+    """tufts, as it is sown: nine to a square"""
+    m = Mesh(); n = [9, 8, 9, 9, 8, 9][v]; spot = np.array([[i % 3 - 1, i // 3 - 1] for i in rng.permutation(9)[:n]]) * .31 + rng.uniform(-.07, .07, (n, 2)); hs = np.r_[1., rng.uniform(.82, .97, n - 1)]; yaw = rng.random(n) * 6.28; sd = rng.permutation(9) % 4 + 1
+    for i in range(n): plant(m, "breadwheat-natural", sd[i], lod, [160, 56, 10][lod], W, spot[i], H * hs[i], .24, yaw[i], rng, hs[i], ears=21, most=[14, 4, 1][lod])
     return m
 
 TALL = {32: (2, 5), 33: (1, 6), 34: (0, 6), 35: (2, 7), 36: (1, 6), 37: (0, 7), 38: (0, 6), 39: (1, 6)}   # corn: whole stalks, broken ones
 def corn(v, lod, W, H, rng):
-    m = Mesh(); a_, b_ = TALL[v]; n = a_ + b_; ph = rng.random(n); sp = rng.permutation(9)[:n] if n <= 9 else rng.integers(0, 9, n); seg = [6, 4, 2][lod]
+    m = Mesh(); a_, b_ = TALL[v]; n = a_ + b_; sp = rng.permutation(9)[:n] if n <= 9 else rng.integers(0, 9, n)
     for i in range(n):
-        x, y = (np.array([sp[i] % 3, sp[i] // 3]) - 1) * .29 + rng.uniform(-.09, .09, 2); x, y = (x * .6, y * .6) if i < max(1, a_) else (x, y); h = H * (1. if i == 0 else rng.uniform(.84, .97) if i < max(1, a_) else rng.uniform(.34, .66)); lean = rng.normal(0, .07, 2) * h; t = np.linspace(0, 1, seg); wob = rng.normal(0, .012, (6, 2))[:seg] * (t[:, None] > 0)
-        pts = np.stack([x + lean[0] * t ** 2 + wob[:, 0], y + lean[1] * t ** 2 + wob[:, 1], h * t], 1); m.stalk(pts, .030 * W ** .5 * (1 - .5 * t) * (1 + .12 * np.sin(t * 25)) * [1, 1.15, 1.5][lod], .55 + .4 * t, .75 * np.clip(t * h / H * 1.5 - .45, 0, 1), ph[i], lod)
-        nl = int(round((8 if i < max(1, a_) else 4) * [1, .9, .6][lod])); R = rng.random((9, 6))
-        for j in range(nl):
-            u = .30 + .68 * (j + R[j, 0] * .6) / nl; f = u * (seg - 1); g = int(min(f, seg - 2)); root = pts[g] + (pts[g + 1] - pts[g]) * (f - g); a = [2.36, -.78][j % 2] * 1. + (R[j, 1] - .5) * 2.2; ln = (.22 + .22 * R[j, 2]) * (1.15 if u > .8 else 1); fall = .45 + .9 * R[j, 3]; hi = root[2] / H; k = [6, 5, 3][lod]; tt = np.linspace(0, 1, k)
-            m.ribbon(arch(root, a, ln, .9 + .9 * R[j, 4], fall, k), .046 * W * np.sin(np.pi * np.clip(tt * .8 + .2, 0, 1)) ** .7 * (tt < 1) * [1, 1.1, 1.4][lod], [-np.sin(a), np.cos(a), .25], np.clip(.62 + .5 * hi + .1 * tt, 0, 1), np.clip(.15 + .8 * hi + .35 * tt, 0, 1), ph[i])
+        x, y = (np.array([sp[i] % 3, sp[i] // 3]) - 1) * .29 + rng.uniform(-.09, .09, 2); tall = i < max(1, a_); x, y = (x * .6, y * .6) if tall else (x, y); h = H * (1. if i == 0 else rng.uniform(.84, .97) if tall else rng.uniform(.34, .66)); yaw, seed = rng.random() * 6.28, int(rng.integers(1, 5))
+        plant(m, "maize-dry" if tall else "maize-young", seed, lod, ([150, 84, 24] if tall else [70, 36, 10])[lod], W, (x, y), h, .30 if tall else .22, yaw, rng, h / H, ("leaf", "stem"), stems=.2, long=.3, most=12 if tall else 7)
     for j in range([20, 11, 5][lod]):   # what lies on the ground
         x, y = rng.uniform(-.36, .36, 2); a = rng.random() * 6.28; c = rng.uniform(-2.8, 2.8); t = np.linspace(0, 1, [5, 4, 3][lod]); ln = rng.uniform(.26, .55); d = a + c * (t - .5); pts = np.stack([x + (t - .5) * ln * np.cos(d), y + (t - .5) * ln * np.sin(d), .02 + .05 * np.sin(t * 3.14)], 1)
-        m.ribbon(pts, .040 * W * np.sin(np.pi * (t * .86 + .07)) * [1, 1.2, 1.6][lod], [-np.sin(a), np.cos(a), 0], .52, .0, rng.random(), 0 * t)
+        m.ribbon(pts, .046 * max(W, 1.1) * np.sin(np.pi * (t * .86 + .07)) * [1, 1.2, 1.6][lod], [-np.sin(a), np.cos(a), 0], .52, .0, rng.random(), 0 * t)
     return m
 
 SOY = {40: 3, 41: 4, 42: 2, 43: 3, 44: 4, 45: 2, 46: 3, 47: 1}
 def soy(v, lod, W, H, rng):
-    m = Mesh(); n = SOY[v]; seg = [5, 4, 2][lod]; a0 = rng.random() * 6.28
-    def leaf(at, a, ln, ph, hi):
-        o = np.array([np.cos(a), np.sin(a), 0]); f = rng.uniform(.1, .7); t = np.array([0, .5, 1]) if lod < 2 else np.array([0, 1]); pts = at + np.outer(t * ln, o) + np.outer(ln * (.25 * t - (f + .3) * t ** 2), [0, 0, 1]); w = ln * .46 * W
-        if lod < 2: m.ribbon(pts, [w * .35, w, 0], [-np.sin(a), np.cos(a), .3], .7 + .3 * hi, [.6, .8, 1.], ph)
-        else: m.ribbon(pts, [w * .9, 0], [-np.sin(a), np.cos(a), .3], .7 + .3 * hi, .8, ph)
+    m = Mesh(); n = SOY[v]; a0 = rng.random() * 6.28
     for i in range(n):
-        r = 0 if n == 1 else rng.uniform(.18, .34); x, y = r * np.cos(a0 + 6.28 * i / n), r * np.sin(a0 + 6.28 * i / n); h = H * (1 if i == 0 else rng.uniform(.6, .88)); t = np.linspace(0, 1, seg); lean = rng.normal(0, .08, 2) * h; wob = rng.normal(0, .02, (5, 2))[:seg] * (t[:, None] > 0); ph = rng.random()
-        pts = np.stack([x + lean[0] * t + wob[:, 0], y + lean[1] * t + wob[:, 1], h * t], 1); m.stalk(pts, .024 * (1 - .6 * t) * [1, 1.2, 1.7][lod], .5 + .3 * t, .1 + .3 * t, ph, lod); nb = 9
-        for j in range(nb):
-            u = .28 + .70 * (j + .5) / nb; f = u * (seg - 1); g = int(min(f, seg - 2)); at = pts[g] + (pts[g + 1] - pts[g]) * (f - g); a = j * 2.4 + i + rng.normal(0, .3); ln = .20 * (1.15 - .6 * u) * h ** .5; e = at + ln * np.array([np.cos(a), np.sin(a), .55]); hi = e[2] / H; k = rng.random()
-            if lod < 2: m.stalk([at, e], [.014, .010], .62, .3, ph, 1)
-            for q in range([3, 2, 1][lod]): leaf(e - (e - at) * .22 * q, a + [0, 1.5, -1.5][q] + rng.normal(0, .2), .125 * rng.uniform(.8, 1.15) * [1, 1.15, 1.9][lod], k, hi)
-    for j in range([5, 3, 1][lod]): leaf(np.array([*rng.uniform(-.36, .36, 2), .02]), rng.random() * 6.28, .11, 0, .1)
+        r = 0 if n == 1 else rng.uniform(.18, .34); h = H * (1 if i == 0 else rng.uniform(.6, .88)); plant(m, "soybean-dry", int(rng.integers(1, 5)), lod, [200, 90, 34][lod], W, (r * np.cos(a0 + 6.28 * i / n), r * np.sin(a0 + 6.28 * i / n)), h, .26, rng.random() * 6.28, rng, h / H, ("leaf", "stem"), stems=.45, most=[15, 11, 7][lod])
     return m
 
 def finish(m, size):
     a = np.zeros(len(m.p), K.VT); P, N, A = map(np.array, (m.p, m.n, m.a)); a["p"][:, :3] = np.clip(np.round(P / size * 32767), -32767, 32767); a["p"][:, 3] = 0; N = N.copy(); N[:, 3] = np.clip(N[:, 3], 0, 1); a["n"] = np.clip(np.round(N * 127), -127, 127); a["a"] = np.clip(np.round(A * 255), 0, 255); return a, np.array(m.i, "<u4")
 
 def main():
-    png, out = sys.argv[1:3]; only = [int(x) for x in sys.argv[3:]] or NAMES; V = G.View(4, crop=True); models, rows = {}, []; solid = lambda a: a[a[..., 3] > 150][:, :3]
+    png, out, DIR[0] = sys.argv[1:4]; only = [int(x) for x in sys.argv[4:]] or NAMES; V = G.View(4, crop=True); models, rows = {}, []; solid = lambda a: a[a[..., 3] > 150][:, :3]
     for v in only:
         pic = np.asarray(Image.open(f"{png}/vegetation_farm_01_{v}.png").convert("RGBA")).astype(float); al = pic[..., 3] > 100; top = int(np.argmax(al.any(1))); want = al.sum(); make = wheat if v < 6 else corn if v < 40 else soy; H = (224 - top) / PZ
         def mesh(lod, W, H): return make(v, lod, W, H, np.random.default_rng(700 + v * 13))

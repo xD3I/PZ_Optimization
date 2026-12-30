@@ -217,19 +217,42 @@ public class RealTreesTest {
          return;
       }
       Path v = Files.createTempFile("trees", ".vert"), f = Files.createTempFile("trees", ".frag");
-      for (int i = 0; i < 6; i++) {
-         Files.writeString(v, i < 2 ? RealTrees.vertexSource() : i > 3 ? RealTrees.cropVertexSource() : "#version 330\n" + RealTreesGlsl.OUTLINE_VERTEX);
-         Files.writeString(f, i < 2 ? RealTrees.fragmentSource() : i > 3 ? RealTrees.cropFragmentSource() : "#version 330\n" + RealTreesGlsl.OUTLINE_FRAGMENT);
-         ProcessBuilder pb = new ProcessBuilder(check.toString(), v.toString(), f.toString());
-         if (i % 2 == 1) {
-            if (!Files.exists(mesa)) {
-               continue;
+      java.util.List<String[]> all = new java.util.ArrayList<>();
+      all.add(new String[] {"outline", "#version 330\n" + RealTreesGlsl.OUTLINE_VERTEX, "#version 330\n" + RealTreesGlsl.OUTLINE_FRAGMENT});
+      all.add(new String[] {"shadows", RealTrees.shadeSource(false, true), RealTrees.shadeSource(false, false)});
+      all.add(new String[] {"crops' shadows", RealTrees.shadeSource(true, true), RealTrees.shadeSource(true, false)});
+      all.add(new String[] {"torch", RealTrees.torchSource(false, true), RealTrees.torchSource(false, false)});
+      all.add(new String[] {"crops' torch", RealTrees.torchSource(true, true), RealTrees.torchSource(true, false)});
+      for (String ao : new String[] {PlantAo.KEEP, PlantAo.SIGN, PlantAo.AO, PlantAo.BLUR, PlantAo.APPLY}) {
+         all.add(new String[] {"plantAo", PlantAo.VERT, ao});
+      }
+      // plantLight: without, and with every mixture of what the plants take their light from
+      for (int k = -1; k < 6; k++) {
+         String h = k < 0 ? PlantLight.PLAIN : PlantLight.head(k > 1, k > 3, (k & 1) != 0);
+         RealTrees.head = h;
+         for (int b = 0; b < 2; b++) {
+            String who = h.replace("\n", " ") + (b == 1 ? "blood" : "");
+            String[] t = {RealTrees.vertexSource(), RealTrees.fragmentSource(), RealTrees.cropVertexSource(), RealTrees.cropFragmentSource()};
+            for (int i = 0; b == 1 && i < 4; i++) {
+               t[i] = RealTrees.withBlood(t[i]);
             }
-            pb.environment().put("__EGL_VENDOR_LIBRARY_FILENAMES", mesa.toString());
-            pb.environment().put("LIBGL_ALWAYS_SOFTWARE", "1");
+            all.add(new String[] {"trees " + who, t[0], t[1]});
+            all.add(new String[] {"crops " + who, t[2], t[3]});
          }
-         String out = RipplesLinkTest.run(pb);
-         Check.check(out.contains("link ok"), (i % 2 == 0 ? "the driver:\n" : "Mesa:\n") + out);
+      }
+      RealTrees.head = PlantLight.PLAIN;
+      for (String[] p : all) {
+         Files.writeString(v, p[1]);
+         Files.writeString(f, p[2]);
+         for (int i = 0; i < (Files.exists(mesa) ? 2 : 1); i++) {
+            ProcessBuilder pb = new ProcessBuilder(check.toString(), v.toString(), f.toString());
+            if (i == 1) {
+               pb.environment().put("__EGL_VENDOR_LIBRARY_FILENAMES", mesa.toString());
+               pb.environment().put("LIBGL_ALWAYS_SOFTWARE", "1");
+            }
+            String out = RipplesLinkTest.run(pb);
+            Check.check(out.contains("link ok"), p[0] + (i == 0 ? ", the driver:\n" : ", Mesa:\n") + out);
+         }
       }
       Files.delete(v);
       Files.delete(f);

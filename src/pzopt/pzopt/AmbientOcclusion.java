@@ -135,6 +135,10 @@ public final class AmbientOcclusion {
 
    private static final Gl GL = new Gl();
 
+   static int sceneDepthTexture(int fbo) {
+      return Gl.sceneDepthTexture(fbo);
+   }
+
    private static void fail(String why) {
       if (!failed) {
          failed = true;
@@ -386,7 +390,7 @@ public final class AmbientOcclusion {
       }
 
       /** The scene framebuffer's depth attachment when it is a 2D texture (FogPass.sceneDepthAsTexture), else 0. */
-      private static int sceneDepthTexture(int fbo) {
+      static int sceneDepthTexture(int fbo) {
          if (fbo == 0) {
             return 0;
          }

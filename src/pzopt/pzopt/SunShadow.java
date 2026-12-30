@@ -403,7 +403,19 @@ public final class SunShadow {
       return String.format(java.util.Locale.ROOT, "march %.3f sun %.2f,%.2f,%.2f%s", v, world[0], world[1], world[2], why);
    }
 
+   /**
+    * plantLight: how much of the sun reaches a point {@code up} squares over level z at (x, y), past walls, roofs, trees and the far field. What stands on the
+    * point's own square is left out: it is the plant that asks.
+    */
+   static float open(float x, float y, int z, float up) {
+      return march(x, y, z, up, (int)Math.floor(x), (int)Math.floor(y), null);
+   }
+
    private static float march(float x, float y, int z, StringBuilder why) {
+      return march(x, y, z, 1.0F, Integer.MIN_VALUE, Integer.MIN_VALUE, why); // chest height
+   }
+
+   private static float march(float x, float y, int z, float up, int ownX, int ownY, StringBuilder why) {
       zombie.iso.IsoCell cell = zombie.iso.IsoWorld.instance.currentCell;
       float lx = world[0], ly = world[1], lz = world[2];
       if (cell == null || lz <= 0.02F) {
@@ -411,7 +423,7 @@ public final class SunShadow {
       }
       float h = Math.max(0.2F, (float)Math.sqrt(lx * lx + ly * ly));
       float step = 0.34F / h; // a third of a square across the ground per step
-      float pz0 = z * LEVEL + 1.0F; // chest height
+      float pz0 = z * LEVEL + up;
       float vis = 1F;
       int lastX = Integer.MIN_VALUE, lastY = Integer.MIN_VALUE, lastL = Integer.MIN_VALUE;
       for (int i = 1; i <= 40; i++) {
@@ -467,6 +479,9 @@ public final class SunShadow {
          }
          if (wall) {
             return 0F;
+         }
+         if (sx == ownX && sy == ownY) {
+            continue;
          }
          if ((sq.has(zombie.iso.SpriteDetails.IsoFlagType.solid) || sq.has(zombie.iso.SpriteDetails.IsoFlagType.solidtrans)) && above < 0.5F * LEVEL) {
             vis *= 0.25F;

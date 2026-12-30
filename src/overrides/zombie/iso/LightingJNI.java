@@ -2089,8 +2089,8 @@ public final class LightingJNI {
       // stealth, to-hit and every other gameplay reader of lightInfo see the stock light); pzoptFloored: the floor lifted it.
       private final ColorInfo pzoptNative = new ColorInfo(); // pzopt
       private boolean pzoptFloored; // pzopt
-      // pzopt: pixelLight (pplClipBase). The square's light without a handheld torch on it, last packed (rgb, -1 unknown):
-      // where the torch saturates the native's light the base under it is otherwise unknown (a street lamp's light was lost)
+      // pzopt: pixelLight (pplClipBase). The square's light without a torch on it as a share of what the ambient and the lamps
+      // give (pzopt.UnderTorch.share, -1 unknown): where the torch saturates the native's light the base under it is otherwise lost
       public int pzoptBaseMem = -1; // pzopt
       public JNILighting(int playerIndex, IsoGridSquare square) {
          this.playerIndex = playerIndex;
@@ -2336,6 +2336,7 @@ public final class LightingJNI {
          this.lightsCount = 0;
          this.lightInfo.set(0.0F, 0.0F, 0.0F, 1.0F);
          this.pzoptDarkRaw = null; // pzopt: darkness floor, a reused square starts from the native's values
+         this.pzoptBaseMem = -1; // pzopt: pplClipBase, not the light of the place it was used for before
       }
 
       private void update() {

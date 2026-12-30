@@ -436,6 +436,7 @@ public final class TorchShadowMap {
    private static final int[] fboB = new int[2], um = new int[7], ub = new int[2];
    static boolean failed;
    private static boolean builtLast; // the map holds the last frame's casters (render thread)
+   private static long builtPlants; // RealTrees.torchKey of the map
    private static long builtSerial; // the collect the map was built (or kept) for
    static long builds, drawnCells, buildNs;
    private static int logCountdown = 600;
@@ -446,7 +447,8 @@ public final class TorchShadowMap {
          builtLast = false;
          return false;
       }
-      if (c.reuse && builtLast && builtSerial == c.serial - 1) {
+      long plants = PARAM == 0 && !MOMENTS ? RealTrees.torchKey() : 0L; // (3D plants felled, grown, come into view)
+      if (c.reuse && builtLast && builtSerial == c.serial - 1 && plants == builtPlants) {
          reuses++;
          builtSerial = c.serial;
          logStats();
@@ -554,6 +556,10 @@ public final class TorchShadowMap {
             }
             if (cs || !TorchMeshCasters.hybrid(c)) { // (hybrid on the GS / VS cells, a dev bit: the texels alone, nothing skipped)
                TorchMeshCasters.draw(c, cubeWiden); // pplShadowCasters=mesh | both | hybrid
+            }
+            if (PARAM == 0 && !MOMENTS) {
+               builtPlants = plants;
+               RealTrees.torchCasters(c); // plantLight: the 3D plants, which are in no chunk texture
             }
             if (MOMENTS) {
                // a separable 5-tap Gaussian over the moments (what makes them filterable: one bilinear tap reads a soft edge)

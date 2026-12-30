@@ -61,7 +61,7 @@ public final class RealTrees {
    static final int TURNS = 6;
    static final int CROP_MODELS = 22, CROP = 1000; // the fields' plants; what is added to the number of a vegetation_farm_01 sprite
    private static final float BUSH_FOOT = 0.11F; // squares: the pictures' bushes stand 7 px in front of the middle of theirs
-   private static final int VERTEX = 20, FLOATS = 20; // bytes a vertex, floats an instance
+   private static final int VERTEX = 20, FLOATS = 24; // bytes a vertex, floats an instance
    // harness/realtrees/glview.py TONE: the models' colours are fitted under this light
    private static final float[] KEY = {-0.45F, 0.25F, 0.86F, 0.6F}, TONE = {0.5F, 0.85F, 0.5F, 0.45F};
 
@@ -270,6 +270,8 @@ public final class RealTrees {
       synchronized (FREE) {
          b = FREE.isEmpty() ? new Batch() : FREE.remove(FREE.size() - 1);
       }
+      PLANT_SUN = PlantLight.on() && !PlantLight.failed && SunShadow.enabled();
+      sunLeft = 120;
       b.set(playerIndex);
       b.serial = ++batches;
       current = b;
@@ -489,6 +491,9 @@ public final class RealTrees {
       f[17] = s.snow ? 1F : 0F;
       f[18] = highlight == null ? 0F : 0.5F;
       f[19] = s.shake;
+      if (!black) {
+         s.light(f, m, t.square, 0.35F * m.season[season * 4 + 3]);
+      }
       if (highlight != null) {
          b.flat[0] = highlight.r;
          b.flat[1] = highlight.g;
@@ -602,6 +607,9 @@ public final class RealTrees {
       i.liquid(b, s, m, 1F, q.x, q.y, q.z, black);
       f[17] = s.snow ? m.kind == GARDEN || m.kind == PLANTS && s.look / 6 >= PLANTS.first + FLOWERS ? 2F : 1F : 0F;
       f[19] = s.shake;
+      if (!black) {
+         s.light(f, m, q, m.kind == BUSH ? 1.4F / Math.max(m.reach, 0.3F) * m.season[season * 4 + 3] : 0F); // (a bush is small and as dark inside as a crown; what is solid shows its dark side by itself)
+      }
       if (highlight != null) {
          f[18] = 0.5F;
          b.flat[0] = highlight.r;
@@ -885,6 +893,7 @@ public final class RealTrees {
          System.arraycopy(m.season, SUMMER * 4, f, 12, 4);
          f[16] = p.wet();
          i.liquid(b, p, m, 1F, q.x, q.y, q.z, false);
+         p.light(f, m, q, 0F);
          b.add(i);
       }
    }
@@ -1102,6 +1111,9 @@ public final class RealTrees {
       return l;
    }
 
+   private static volatile boolean PLANT_SUN; // plantLight and sunShadows, this frame
+   private static int sunLeft; // how many plants may look for the sun again this frame
+
    private static final class State {
       IsoSprite sprite, leaves, flowers;
       long in; // the last batch it went into
@@ -1133,6 +1145,37 @@ public final class RealTrees {
          this.place(q);
       }
 
+      private final float[] sun = {-1F, 1F, 1F}; // plantLight: how much of the sun reaches its foot, its middle and its top
+      private long sunStep;
+
+      /** plantLight: the row's last four, from where the sun stands and what stands before it. {@code crown}: how much of a crown's leaves it has (0: nothing that shades itself). */
+      void light(float[] f, Model m, IsoGridSquare q, float crown) {
+         float k = SunShadow.dir[3];
+         f[20] = f[21] = f[22] = 1F;
+         if (!PLANT_SUN || k <= 0F || q == null || !q.isOutside()) {
+            f[23] = -1F; // (it throws no shadow either)
+            return;
+         }
+         long step = SunShadow.stepSerial();
+         if (sun[0] < 0F || sunStep != step && sunLeft > 0) { // (the sun moved: some each frame)
+            sunLeft--;
+            sunStep = step;
+            float cx = q.x + 0.5F, cy = q.y + 0.5F;
+            if (m.height > 0.6F) { // (its top may stand in the sun over what shades its foot)
+               sun[0] = SunShadow.open(cx, cy, q.z, Math.min(0.5F, 0.2F * m.height));
+               sun[1] = SunShadow.open(cx, cy, q.z, 0.5F * m.height);
+               sun[2] = SunShadow.open(cx, cy, q.z, 0.92F * m.height);
+            } else {
+               sun[0] = sun[1] = sun[2] = SunShadow.open(cx, cy, q.z, 0.3F);
+            }
+         }
+         float cloud = CloudShadow.transmittanceAt(q.x + 0.5F, q.y + 0.5F, q.z);
+         for (int i = 0; i < 3; i++) {
+            f[20 + i] = 1F - k * (1F - sun[i] * cloud);
+         }
+         f[23] = crown;
+      }
+
       /** Rain on it: where the liquid's falls, only on what stands in the open. */
       float wet() {
          return liquidRain && !open ? 0F : wet;
@@ -1146,6 +1189,7 @@ public final class RealTrees {
             turn = Math.floorMod(h ^ h >>> 13, TURNS);
             at = sheltered = -100.0;
             bx = by = vx = vy = shake = 0F;
+            sun[0] = -1F;
             effect = null;
          }
       }
@@ -1462,20 +1506,22 @@ public final class RealTrees {
    private static int cropProgram;
    private static final int[] u = new int[UNIFORMS.length], cu = new int[UNIFORMS.length]; // (the crops' program has its own places)
 
+   static String head = PlantLight.PLAIN; // plantLight: which light the programs are made for
+
    static String vertexSource() {
-      return "#version 330\n" + RealTreesGlsl.WIND + RealTreesGlsl.VERTEX;
+      return head + RealTreesGlsl.WIND + RealTreesGlsl.VERTEX;
    }
 
    static String cropVertexSource() {
-      return "#version 330\n#define CROP\n" + RealTreesGlsl.WIND + RealTreesGlsl.VERTEX;
+      return head + "#define CROP\n" + RealTreesGlsl.WIND + RealTreesGlsl.VERTEX;
    }
 
    static String cropFragmentSource() {
-      return "#version 330\n" + RealTreesGlsl.CROP_FRAGMENT;
+      return head + RealTreesGlsl.CROP_FRAGMENT;
    }
 
    static String fragmentSource() {
-      return "#version 330\n" + RealTreesGlsl.FRAGMENT;
+      return head + RealTreesGlsl.FRAGMENT;
    }
 
    // the same two with the blood on what they draw
@@ -1484,7 +1530,7 @@ public final class RealTrees {
    private static final int[] bu = new int[UNIFORMS.length], bcu = new int[UNIFORMS.length];
 
    static String withBlood(String vertexOrFragment) {
-      return vertexOrFragment.replaceFirst("#version 330\n", "#version 330\n#define BLOOD\n");
+      return vertexOrFragment.replaceFirst("(#version \\d+\n)", "$1#define BLOOD\n");
    }
 
    private static int program(boolean crop, boolean blood) {
@@ -1521,21 +1567,262 @@ public final class RealTrees {
       return true;
    }
 
-   /** What trees and bushes share: the programs, the outlines, the rows' buffers, the gusts. */
-   private static void shared() {
-      int made = AmbientOcclusion.link(vertexSource(), fragmentSource());
-      if (made == 0) {
-         throw new IllegalStateException("the shader did not compile");
+   private static int madeProgram;
+   private static final int[] shade = new int[2]; // the plants laid down as shadows: with pictures, without (the crops)
+   private static final int[][] SU = new int[2][UNIFORMS.length], SHADE_AT = new int[2][3];
+
+   static String shadeSource(boolean crop, boolean vertex) {
+      return PlantLight.PLAIN + "#define SHADOW\n" + (crop ? "#define CROP\n" : "") + (vertex ? RealTreesGlsl.WIND + RealTreesGlsl.VERTEX : RealTreesGlsl.SHADOW_FRAGMENT);
+   }
+
+   private static boolean shadePrograms() {
+      if (shade[0] != 0 || !PlantAo.shades()) {
+         return shade[0] > 0;
+      }
+      for (int c = 1; c >= 0; c--) {
+         int p = AmbientOcclusion.link(shadeSource(c == 1, true), shadeSource(c == 1, false));
+         if (p == 0) {
+            shade[0] = -1;
+            Log.warn("real trees: no shadows of low plants: the shader did not compile");
+            return false;
+         }
+         for (int i = 0; i < UNIFORMS.length; i++) {
+            SU[c][i] = GL20.glGetUniformLocation(p, UNIFORMS[i]);
+         }
+         SHADE_AT[c][0] = GL20.glGetUniformLocation(p, "uSun");
+         SHADE_AT[c][1] = GL20.glGetUniformLocation(p, "Before");
+         SHADE_AT[c][2] = GL20.glGetUniformLocation(p, "units");
+         shade[c] = p;
+      }
+      return true;
+   }
+
+   /** The two programs for {@link #head} (those with the blood follow at their next use). */
+   private static boolean programs() {
+      int made = AmbientOcclusion.link(vertexSource(), fragmentSource()), crop = made == 0 ? 0 : AmbientOcclusion.link(cropVertexSource(), cropFragmentSource());
+      if (crop == 0) {
+         return false;
       }
       for (int i = 0; i < u.length; i++) {
          u[i] = GL20.glGetUniformLocation(made, UNIFORMS[i]);
+         cu[i] = GL20.glGetUniformLocation(crop, UNIFORMS[i]);
       }
-      cropProgram = AmbientOcclusion.link(cropVertexSource(), cropFragmentSource());
-      if (cropProgram == 0) {
-         throw new IllegalStateException("the crops' shader did not compile");
+      cropProgram = crop;
+      madeProgram = made;
+      bloodProgram = bloodCropProgram = 0; // (the old ones stay with the driver: a setting was changed)
+      return true;
+   }
+
+   // plantLight: what stood in the last frame, for the torch's shadow map (it is made before this frame's plants are here)
+   private static final ArrayList<float[]> CAST_ROWS = new ArrayList<>();
+   private static final ArrayList<int[]> CAST_DRAWS = new ArrayList<>();
+   private static final float[] CAST_AIR = new float[5];
+   private static int castOx, castOy, castBuffer;
+   private static final int[] torch = new int[2]; // the programs: with pictures, without (the crops)
+   private static final int[][] TU = new int[2][UNIFORMS.length], TORCH_AT = new int[2][3];
+   private static ByteBuffer castData;
+
+   private static void casters(Batch b) {
+      CAST_ROWS.clear();
+      CAST_ROWS.addAll(b.rows);
+      CAST_DRAWS.clear();
+      CAST_DRAWS.addAll(b.draws);
+      castOx = b.ox;
+      castOy = b.oy;
+      CAST_AIR[0] = b.gust[0];
+      CAST_AIR[1] = b.gust[1];
+      CAST_AIR[2] = b.windX;
+      CAST_AIR[3] = b.windY;
+      CAST_AIR[4] = b.clock;
+      long key = 1L; // (whatever order they are drawn in)
+      for (int[] d : CAST_DRAWS) {
+         if (casts(d)) {
+            for (int i = d[2]; i < d[2] + d[3]; i++) {
+               float[] r = CAST_ROWS.get(i);
+               long h = (Math.round((r[0] + b.ox) * 16.0) * 73856093L ^ Math.round((r[1] + b.oy) * 16.0) * 19349663L ^ Math.round(r[2] * 16.0) * 83492791L) + d[1] / 12;
+               h = (h ^ h >>> 29) * 0x9E3779B97F4A7C15L;
+               key += h ^ h >>> 32;
+            }
+         }
       }
-      for (int i = 0; i < cu.length; i++) {
-         cu[i] = GL20.glGetUniformLocation(cropProgram, UNIFORMS[i]);
+      castKey = key;
+   }
+
+   private static long castKey;
+
+   /** Every plant once, see-through or not: a tree keeps its shadow while the player is behind it. */
+   private static boolean casts(int[] d) {
+      return d[1] >= 0 && (d[0] == Batch.SOLID || d[0] == Batch.OUTSIDE || d[0] == Batch.VEIL || d[0] == Batch.OUTSIDE_VEIL);
+   }
+
+   /** Render thread: which plants the torch's shadow map would show now; another number: a kept map is out of date. */
+   static long torchKey() {
+      return broken || program == 0 || !PlantLight.on() || PlantLight.failed || torch[0] < 0 || PlantLight.night() <= 0F ? 0L : castKey; // (by day a torch lights nothing worth a shadow)
+   }
+
+   static String torchSource(boolean crop, boolean vertex) {
+      return PlantLight.PLAIN + "#define TORCH\n" + (crop ? "#define CROP\n" : "") + (vertex ? RealTreesGlsl.WIND + RealTreesGlsl.VERTEX : RealTreesGlsl.TORCH_FRAGMENT);
+   }
+
+   private static boolean torchPrograms() {
+      if (torch[0] != 0) {
+         return torch[0] > 0;
+      }
+      for (int c = 1; c >= 0; c--) {
+         int p = AmbientOcclusion.link(torchSource(c == 1, true), torchSource(c == 1, false));
+         if (p == 0) {
+            torch[0] = -1;
+            Log.warn("real trees: no torch shadows of the plants: the shader did not compile");
+            return false;
+         }
+         for (int i = 0; i < UNIFORMS.length; i++) {
+            TU[c][i] = GL20.glGetUniformLocation(p, UNIFORMS[i]);
+         }
+         TORCH_AT[c][0] = GL20.glGetUniformLocation(p, "uLight");
+         TORCH_AT[c][1] = GL20.glGetUniformLocation(p, "size");
+         TORCH_AT[c][2] = GL20.glGetUniformLocation(p, "uCone");
+         torch[c] = p;
+      }
+      castBuffer = GL15.glGenBuffers();
+      return true;
+   }
+
+   /** Render thread, inside TorchShadowMap.build (its target, viewport and depth state): the plants in the beam and its reach, never in their finest level. */
+   static void torchCasters(TorchShadowMap.Casters c) {
+      if (broken || program == 0 || CAST_DRAWS.isEmpty() || !PlantLight.on() || PlantLight.failed || PlantLight.night() <= 0F || !torchPrograms()) {
+         return;
+      }
+      float dx = castOx - PixelLight.lightX(), dy = castOy - PixelLight.lightY();
+      if (castData == null || castData.capacity() < CAST_ROWS.size() * FLOATS * 16) {
+         castData = org.lwjgl.BufferUtils.createByteBuffer(Math.max(256, CAST_ROWS.size() * 3 / 2) * FLOATS * 16); // (up to four copies of a plant)
+      }
+      castData.clear();
+      ArrayList<int[]> all = new ArrayList<>(); // {how near its nearest leaf is, group, leaves, row, quarter}
+      for (int[] d : CAST_DRAWS) {
+         if (!casts(d)) {
+            continue;
+         }
+         Model m = MODELS[d[1] / 12];
+         if (m == null || m.kind == VINES) { // (flat on their wall, which casts)
+            continue;
+         }
+         for (int i = d[2]; i < d[2] + d[3]; i++) {
+            float[] r = CAST_ROWS.get(i);
+            float x = r[0] + dx - c.lx, y = r[1] + dy - c.ly, z = r[2] - c.lz, far = (float)Math.sqrt(x * x + y * y);
+            if (far > c.range + m.reach || z > 1F || z + m.height < -2.5F || c.coneSin != 0F && x * c.coneX + y * c.coneY < far * c.coneCos - m.reach - 1F) {
+               continue;
+            }
+            int group = d[1] / 12 * 12 + (far > CAST_NEAR ? 2 : Math.max(1, d[1] / 4 % 3)) * 4 + d[1] % 4;
+            // a crown over one of the map's folds (above the torch) goes into the quarters on both sides
+            float wide = z + m.height > 0F ? m.reach * 1.2F : 0F;
+            for (int q = 0; q < 4; q++) {
+               if (q == (x < 0F ? 1 : 0) + (y < 0F ? 2 : 0) || x * ((q & 1) == 0 ? 1F : -1F) > -wide && y * ((q & 2) == 0 ? 1F : -1F) > -wide) {
+                  all.add(new int[] {Math.round((far - m.reach) * 64F), group, d[4], i, q});
+               }
+            }
+         }
+      }
+      all.sort((g, h) -> g[0] != h[0] ? Integer.compare(g[0], h[0]) : Integer.compare(g[1], h[1])); // nearest first: what it hides is not drawn
+      ArrayList<int[]> runs = new ArrayList<>(); // {group, first row, rows, leaves}
+      int n = all.size();
+      for (int i = 0; i < n; i++) {
+         int[] g = all.get(i), last = runs.isEmpty() ? null : runs.get(runs.size() - 1);
+         float[] r = CAST_ROWS.get(g[3]);
+         Kind of = MODELS[g[1] / 12].kind;
+         float share = of == TREES || of == BUSH ? 0.5F : 1F; // (their leaves lie many deep: half of them hold back nearly all the light)
+         for (int v = 0; v < FLOATS; v++) {
+            castData.putFloat(v == 20 ? ((g[4] & 1) == 0 ? 1F : -1F) : v == 21 ? ((g[4] & 2) == 0 ? 1F : -1F) : v == 22 ? share : r[v]);
+         }
+         if (last != null && last[0] == g[1] && last[3] == g[2]) {
+            last[2]++;
+         } else {
+            runs.add(new int[] {g[1], i, 1, g[2]});
+         }
+      }
+      if (n == 0) {
+         return;
+      }
+      castData.flip();
+      GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, castBuffer);
+      GL15.glBufferData(GL15.GL_ARRAY_BUFFER, castData, GL15.GL_STREAM_DRAW);
+      for (int k = 0; k < 2; k++) {
+         int[] u = TU[k];
+         GL20.glUseProgram(torch[k]);
+         GL20.glUniform1i(u[0], 1);
+         GL20.glUniform1i(u[8], 0);
+         GL20.glUniform2i(u[1], castOx, castOy);
+         GL20.glUniform4f(u[2], CAST_AIR[0], CAST_AIR[1], 0F, 0F);
+         GL20.glUniform4f(u[3], CAST_AIR[2], CAST_AIR[3], 0F, CAST_AIR[4]);
+         GL20.glUniform4f(u[11], TONE[0], TONE[1], TONE[2], TONE[3]);
+         GL20.glUniform4f(TORCH_AT[k][0], c.lx - dx, c.ly - dy, c.lz, 1F / c.range);
+         GL20.glUniform1f(TORCH_AT[k][1], TorchShadowMap.texW);
+         boolean beam = c.coneSin != 0F && c.coneCos > 0F; // (wider than a half turn, or a lantern: all of it)
+         GL20.glUniform4f(TORCH_AT[k][2], c.coneX, c.coneY, beam ? c.coneCos : 0F, beam ? c.coneSin : 0F);
+      }
+      GL13.glActiveTexture(GL13.GL_TEXTURE1);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, gustTex);
+      GL13.glActiveTexture(GL13.GL_TEXTURE0);
+      GL33.glBindSampler(0, 0);
+      GL33.glBindSampler(1, 0);
+      GL11.glEnable(GL30.GL_CLIP_DISTANCE0);
+      GL11.glEnable(GL30.GL_CLIP_DISTANCE0 + 1);
+      Kind kind = null;
+      for (int[] r : runs) {
+         Model m = MODELS[r[0] / 12];
+         int k = m.kind.art == null ? 1 : 0;
+         if (m.kind != kind) {
+            kind = m.kind;
+            GL20.glUseProgram(torch[k]);
+            GL30.glBindVertexArray(kind.vao);
+            GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, kind.artTex);
+         }
+         Batch.model(r[0], TU[k]);
+         Batch.pointers(r[1]);
+         Batch.mesh(r[0], r[3] != 0, r[2]);
+      }
+      GL11.glDisable(GL30.GL_CLIP_DISTANCE0);
+      GL11.glDisable(GL30.GL_CLIP_DISTANCE0 + 1);
+      GL30.glBindVertexArray(0);
+      GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0);
+      GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+      GL13.glActiveTexture(GL13.GL_TEXTURE1);
+      GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+      GL13.glActiveTexture(GL13.GL_TEXTURE0);
+      torchPlants += n;
+      torchMaps++;
+   }
+
+   private static final float CAST_NEAR = 1.5F; // squares: the nearer ones in their middle level, the others in the coarsest
+   private static long torchPlants, torchMaps;
+
+   /** Render thread: a setting changed which light there is. */
+   private static void relight() {
+      String now = PlantLight.head();
+      if (now.equals(head)) {
+         return;
+      }
+      String was = head;
+      head = now;
+      if (programs()) {
+         program = madeProgram;
+      } else {
+         Log.warn("real trees: the shaders with the world's light did not compile; the plants keep the light of their square");
+         PlantLight.failed = true;
+         head = was;
+      }
+   }
+
+   /** What trees and bushes share: the programs, the outlines, the rows' buffers, the gusts. */
+   private static void shared() {
+      head = PlantLight.head();
+      if (!programs() && !PlantLight.PLAIN.equals(head)) {
+         Log.warn("real trees: the shaders with the world's light did not compile; the plants keep the light of their square");
+         PlantLight.failed = true;
+         head = PlantLight.PLAIN;
+         programs();
+      }
+      if (madeProgram == 0) {
+         throw new IllegalStateException("the shader did not compile");
       }
       outlineProgram = AmbientOcclusion.link("#version 330\n" + RealTreesGlsl.OUTLINE_VERTEX, "#version 330\n" + RealTreesGlsl.OUTLINE_FRAGMENT);
       if (outlineProgram == 0) {
@@ -1577,7 +1864,7 @@ public final class RealTrees {
       GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
       GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
       GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
-      program = made;
+      program = madeProgram;
    }
 
    private static void upload(Kind kind, Pack p) {
@@ -1600,7 +1887,7 @@ public final class RealTrees {
          GL20.glVertexAttribPointer(1, 4, GL11.GL_BYTE, true, VERTEX, 8L);
          GL20.glVertexAttribPointer(2, 2, GL11.GL_SHORT, false, VERTEX, 12L);
          GL20.glVertexAttribPointer(3, 4, GL11.GL_UNSIGNED_BYTE, true, VERTEX, 16L);
-         for (int i = 0; i < 9; i++) {
+         for (int i = 0; i < 10; i++) {
             GL20.glEnableVertexAttribArray(i);
             if (i > 3) {
                GL33.glVertexAttribDivisor(i, 1);
@@ -1784,11 +2071,22 @@ public final class RealTrees {
             return;
          }
          try {
+            relight();
             if (!faded && !this.built) {
                this.build();
                this.built = Config.PLANT_HOLD; // (plantHold: its rows stay as they are for the frames that show them again)
             }
-            this.draw(faded);
+            if (faded) {
+               this.draw(true);
+            } else {
+               PlantAo.before();
+               if (shadePrograms() && PlantAo.beginShades()) {
+                  this.shades();
+                  PlantAo.endShades();
+               }
+               this.draw(false);
+               PlantAo.after(90.50967F / this.zoom, this.offX / this.zoom, this.offY / this.zoom, this.screenW);
+            }
          } catch (Throwable e) {
             broken = true;
             Log.warn("real trees and bushes: " + e + "; off for the rest of the session");
@@ -1898,6 +2196,9 @@ public final class RealTrees {
          GL15.glBufferData(GL15.GL_ARRAY_BUFFER, data, GL15.GL_STREAM_DRAW);
          GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
          MemoryUtil.memFree(data);
+         if (TorchShadowMap.ENABLED && PlantLight.on()) {
+            casters(this);
+         }
          drawnTrees += this.items.size();
       }
 
@@ -2006,6 +2307,9 @@ public final class RealTrees {
             GL20.glUniform4f(u[5], sx, -sy, cx, cy);
             GL20.glUniform4f(u[6], this.d0, dxy, dz, 0F);
             this.light(u);
+            if (!PlantLight.PLAIN.equals(head)) {
+               PlantLight.uniforms(program(k == 0 || k == 3, k > 1), this.ox, this.oy, this.zoom / 90.50967F);
+            }
             GL20.glUniform3f(u[12], this.flat[0], this.flat[1], this.flat[2]);
          }
          this.textures();
@@ -2105,6 +2409,60 @@ public final class RealTrees {
          SpriteRenderer.ringBuffer.restoreBoundTextures = true;
       }
 
+      /** plantLight: the low plants' shadows on the ground (a tree's is in the ground's pictures). */
+      private void shades() {
+         float sx = 128F / (this.zoom * this.screenW), sy = 128F / (this.zoom * this.screenH);
+         float cx = (float)(((this.ox - this.oy) * 64.0 - this.offX) * 2.0 / (this.zoom * this.screenW) - 1.0), cy = (float)(1.0 - ((this.ox + this.oy) * 32.0 - this.offY) * 2.0 / (this.zoom * this.screenH));
+         float dxy = -(float)PixelLight.DEPTH_PER_XY, dz = -0.8164966F * (float)PixelLight.DEPTH_PER_XY;
+         float[] sun = SunShadow.world;
+         float k = 1F / Math.max(sun[2], 0.05F), l = (float)Math.hypot(sun[0], sun[1]) * k;
+         k *= Math.min(1F, 2.5F / Math.max(l, 0.01F)); // (a low sun's end two and a half times as long as the plant is high)
+         for (int c = 0; c < 2; c++) {
+            int[] u = SU[c];
+            GL20.glUseProgram(shade[c]);
+            GL20.glUniform1i(u[0], 1);
+            GL20.glUniform2i(u[1], this.ox, this.oy);
+            GL20.glUniform4f(u[2], this.gust[0], this.gust[1], 0F, 0F);
+            GL20.glUniform4f(u[3], this.windX, this.windY, 0F, this.clock);
+            GL20.glUniform4f(u[5], sx, -sy, cx, cy);
+            GL20.glUniform4f(u[6], this.d0, dxy, dz, 0F);
+            this.light(u);
+            GL20.glUniform4f(SHADE_AT[c][0], sun[0] * k, sun[1] * k, 0F, SunShadow.dir[3]);
+            GL20.glUniform1i(SHADE_AT[c][1], 2);
+            GL20.glUniform1f(SHADE_AT[c][2], AmbientOcclusion.UNITS_PER_DEPTH);
+         }
+         GL13.glActiveTexture(GL13.GL_TEXTURE1);
+         GL11.glBindTexture(GL11.GL_TEXTURE_2D, gustTex);
+         GL13.glActiveTexture(GL13.GL_TEXTURE0);
+         GL33.glBindSampler(0, 0);
+         GL33.glBindSampler(1, 0);
+         Kind kind = null;
+         int bound = -1;
+         for (int[] d : this.draws) {
+            Model m = d[1] < 0 ? null : MODELS[d[1] / 12];
+            if (d[0] != SOLID || m == null || m.kind == TREES || m.kind == VINES) {
+               continue;
+            }
+            int group = d[1] / 12 * 12 + Math.max(1, d[1] / 4 % 3) * 4 + d[1] % 4; // (never its finest)
+            if (group != bound) {
+               bound = group;
+               int c = m.kind.art == null ? 1 : 0;
+               if (m.kind != kind) {
+                  kind = m.kind;
+                  GL20.glUseProgram(shade[c]);
+                  GL30.glBindVertexArray(kind.vao);
+                  GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, this.buffer);
+                  GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, kind.artTex);
+               }
+               this.model(group, SU[c]);
+            }
+            this.pointers(d[2]);
+            this.mesh(group, d[4] != 0, d[3]);
+         }
+         GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, 0);
+         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+      }
+
       private void light(int[] u) {
          float l = (float)Math.sqrt(KEY[0] * KEY[0] + KEY[1] * KEY[1] + KEY[2] * KEY[2]);
          GL20.glUniform1i(u[8], 0);
@@ -2153,7 +2511,7 @@ public final class RealTrees {
          GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, k.artTex); // (unit 0 is the active one)
       }
 
-      private void model(int group, int[] u) {
+      private static void model(int group, int[] u) {
          Model m = MODELS[group / 12];
          if (m.kind.art == null) {
             int[] cu = u;
@@ -2186,13 +2544,13 @@ public final class RealTrees {
          }
       }
 
-      private void pointers(int first) {
-         for (int i = 0; i < 5; i++) {
+      private static void pointers(int first) {
+         for (int i = 0; i < 6; i++) {
             GL20.glVertexAttribPointer(4 + i, 4, GL11.GL_FLOAT, false, FLOATS * 4, (first * FLOATS + i * 4) * 4L);
          }
       }
 
-      private void mesh(int group, boolean leaves, int count) {
+      private static void mesh(int group, boolean leaves, int count) {
          Model m = MODELS[group / 12];
          int l = group / 4 % 3 * 4, k = m.lod[l + 1] + (leaves ? m.lod[l + 2] : 0);
          GL32.glDrawElementsInstancedBaseVertex(GL11.GL_TRIANGLES, k, GL11.GL_UNSIGNED_INT, m.lod[l] * 4L, count, m.lod[l + 3]);
@@ -2252,6 +2610,9 @@ public final class RealTrees {
          GL20.glUniform4f(u[6], 0.5F, 0F, 0F, 0F);
          GL20.glUniform3f(u[12], 1F, 1F, 1F);
          this.light(u);
+         if (!PlantLight.PLAIN.equals(head)) {
+            PlantLight.none(program);
+         }
          this.textures();
          return back;
       }
@@ -2277,7 +2638,7 @@ public final class RealTrees {
          Model m = MODELS[look / 6];
          float[] row = new float[FLOATS];
          row[3] = outline % TURNS * (6.2831855F / TURNS);
-         row[4] = row[5] = row[6] = row[7] = row[18] = 1F;
+         row[4] = row[5] = row[6] = row[7] = row[18] = row[20] = row[21] = row[22] = 1F;
          System.arraycopy(m.season, season * 4, row, 12, 4);
          GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, instances[(ring + 2) % RING]);
          GL15.glBufferData(GL15.GL_ARRAY_BUFFER, row, GL15.GL_STREAM_DRAW);
@@ -2303,7 +2664,7 @@ public final class RealTrees {
 
    static String stats() {
       long f = Math.max(1L, frames);
-      return "real_trees=" + (broken ? "BROKEN" : word(TREES) + ", " + word(BUSH) + ", " + word(CROPS) + ", " + word(PLANTS) + ", " + word(GARDEN) + ", " + word(VINES) + ", " + word(FARM)) + ", frames " + frames + ", a frame " + drawnTrees / f + " plants, " + drawnTriangles / f + " triangles, see-through ones " + faded / f + " (whole crowns " + cleared / f + ")" + ", outlines " + outlinesDrawn / f + " (made " + outlinesMade + "), pushes " + pushes + ", bushes held aside " + brushed;
+      return PlantAo.stats() + ", plant_light=" + (PlantLight.failed ? "FAILED" : PlantLight.PLAIN.equals(head) ? "off" : head.replace("\n", " ").replace("#define ", "")) + ", torch_plants=" + torchPlants / Math.max(1L, torchMaps) + " in " + torchMaps + " maps, real_trees=" + (broken ? "BROKEN" : word(TREES) + ", " + word(BUSH) + ", " + word(CROPS) + ", " + word(PLANTS) + ", " + word(GARDEN) + ", " + word(VINES) + ", " + word(FARM)) + ", frames " + frames + ", a frame " + drawnTrees / f + " plants, " + drawnTriangles / f + " triangles, see-through ones " + faded / f + " (whole crowns " + cleared / f + ")" + ", outlines " + outlinesDrawn / f + " (made " + outlinesMade + "), pushes " + pushes + ", bushes held aside " + brushed;
    }
 
    private static String word(Kind k) {

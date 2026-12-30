@@ -179,6 +179,7 @@ public final class Scene {
    private static long lastTorchLogNs;
    private static long torchToggleNs; // torch_toggle=S: the torch switches off / on every S seconds (0 = never)
    private static long lastToggleNs;
+   private static int carLightsWaits;
    private static long carLightsToggleNs; // headlights_toggle=S (with exit_car=true): the left car's headlights off / on every S seconds
    private static long lastCarLightsNs;
    /** headlights_toggle: why a car's lights may stay dark (the battery, the light parts as the game's updateLights reads them). */
@@ -780,7 +781,7 @@ public final class Scene {
          }
       }
       if (carLightsToggleNs > 0 && leftCar == null && p.getVehicle() == null) {
-         float best = 64F; // no seated car recorded (the save had the player out already): the nearest car within 8 squares
+         float best = CarGlassRig.active() ? 144F : 64F; // no seated car recorded (the save had the player out already): the nearest car within 8 squares
          for (zombie.vehicles.BaseVehicle v : zombie.iso.IsoWorld.instance.currentCell.getVehicles()) {
             float dx = v.getX() - p.getX(), dy = v.getY() - p.getY();
             if (dx * dx + dy * dy < best && v.hasHeadlights()) {
@@ -790,7 +791,7 @@ public final class Scene {
          }
          if (leftCar != null) {
             Log.info("harness: headlights_toggle: nearest car " + leftCar.getScriptName() + " at " + (int)leftCar.getX() + "," + (int)leftCar.getY() + ", headlights " + leftCar.getHeadlightsOn() + carLights(leftCar));
-         } else {
+         } else if (!CarGlassRig.active() || (carLightsWaits += 1) > 1200) { // (car_rig=N parks its cars a few seconds in)
             carLightsToggleNs = 0;
             Log.info("harness: headlights_toggle: no car with headlights within 8 squares");
          }
@@ -801,6 +802,14 @@ public final class Scene {
          } else if (nowNs - lastCarLightsNs >= carLightsToggleNs) {
             lastCarLightsNs = nowNs;
             leftCar.setHeadlightsOn(!leftCar.getHeadlightsOn());
+            for (zombie.vehicles.BaseVehicle v : zombie.iso.IsoWorld.instance.currentCell.getVehicles()) { // (car_rig=N: every car of the ring)
+               if (CarGlassRig.active() && v != leftCar && v.hasHeadlights() && Math.abs(v.getX() - p.getX()) + Math.abs(v.getY() - p.getY()) < 20F) {
+                  v.setHeadlightsOn(leftCar.getHeadlightsOn());
+               }
+               for (int k = 0; CarGlassRig.active() && k < v.getLightCount(); k++) { // (a parked car nobody has started does not update its parts)
+                  v.getLightByIndex(k).setLightActive(v.getHeadlightsOn());
+               }
+            }
             Log.info("harness: car lights toggled " + (leftCar.getHeadlightsOn() ? "on" : "off") + " epoch_ms=" + System.currentTimeMillis() + carLights(leftCar));
          }
       }

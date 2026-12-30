@@ -167,6 +167,7 @@ public final class PixelLight {
    private static IsoChunk[] slotChunk;
    private static int[] slotLevel; // per slot and level & (LEVELS - 1): the level uploaded there
    private static boolean[] slotAir; // per slot and level & (LEVELS - 1): some squares of that level took their column's light from below (pplAirFill)
+   private static int[] slotClip; // per slot and level & (LEVELS - 1): the ambient (+ 1 << 24) a level with squares under a full torch was packed with, 0 none
    private static boolean[] slotLite; // per slot and level & (LEVELS - 1): packed lite (a ring chunk: no connectivity), repacked in full once on screen
    private static boolean[] slotAirPending; // per slot: a light change waits for the next refresh of the borrowed levels
    private static long[] slotAirFrame; // per slot: the frame its borrowed levels were last refreshed (pplAirFill carries a light change up at most every AIR_REFRESH_FRAMES)
@@ -256,6 +257,7 @@ public final class PixelLight {
          slotAirFrame = new long[slots];
          slotAirPending = new boolean[slots];
          slotLite = new boolean[slots * LEVELS];
+         slotClip = new int[slots * LEVELS];
          java.util.Arrays.fill(slotLevel, Integer.MIN_VALUE);
          Log.info("pixel light: " + n + "x" + n + " squares x " + LEVELS + " levels, 3 x " + n * n * LEVELS * 4 / 1048576 + " MB, chunk grid " + IsoChunkMap.chunkGridWidth
             + ", mode " + (compositeMode() ? "composite" : "pass"));
@@ -828,7 +830,7 @@ public final class PixelLight {
       return and | own & 2;
    }
 
-   static final int MAX_LIGHTS = 16;
+   static final int MAX_LAMPS = 16, MAX_LIGHTS = 24; // lamps have places of their own: a torch or a car's headlights took one from the farthest lamp, whose light went out (2026-12-30)
    private static long shadowFrames; // frames whose composite had the player's torch to shadow (pplShadows)
    private static int mergedTorches; // devPplFrameLog: torches merged into another at the same spot this frame
    private static long easeGlobalEvents; // pplEaseMs: LightDirt's global light events as of the last frame
@@ -891,7 +893,7 @@ public final class PixelLight {
       int count = 0;
       ArrayList<IsoGameCharacter.TorchInfo> torches = LightingJNI.pzoptTorches();
       TorchSource.refresh(torches); // torchSource: this frame's lens
-      for (int i = 0; i < torches.size() && count < MAX_LIGHTS; i++) {
+      for (int i = 0; i < torches.size() && count < MAX_LIGHTS - MAX_LAMPS; i++) {
          IsoGameCharacter.TorchInfo t = torches.get(i);
          float tx = TorchSource.x(t), ty = TorchSource.y(t); // torchSource: the drawn item's lens (else the native's position)
          if (t.id == 0 || Math.abs(tx - cx) > view + t.dist || Math.abs(ty - cy) > view + t.dist) {
@@ -959,7 +961,8 @@ public final class PixelLight {
          candD[nc] = dx * dx + dy * dy;
          candL[nc++] = l;
       }
-      while (count < MAX_LIGHTS && nc > 0) { // nearest first (a handful: selection, not a sort)
+      int lampsEnd = count + MAX_LAMPS;
+      while (count < lampsEnd && nc > 0) { // nearest first (a handful: selection, not a sort)
          int best = 0;
          for (int i = 1; i < nc; i++) {
             if (candD[i] < candD[best]) {
@@ -1092,6 +1095,11 @@ public final class PixelLight {
       return f;
    }
 
+   /** pplClipBase: a level packed with this ambient (slotClip) has squares a torch lights to the full, which look the same to the native while the day fades. */
+   private static boolean clipStale(int packed) {
+      return ambOut >= 0 && ((packed >> 25 & 1) != 0 || !ambNear(packed & 0xFFFFFF, ambOut, 3));
+   }
+
    /** pplAirFill: the levels from..to of chunk {@code c} that borrow corners from below (or lie above its top) repack. */
    private static void markAirDirty(IsoChunk c, int slot, int from, int to) {
       for (int za = from; za <= to; za++) {
@@ -1137,7 +1145,7 @@ public final class PixelLight {
          int li = z + 32;
          int idx = slot * LEVELS + (z & (LEVELS - 1));
          boolean dirty = li >= 0 && li < 64 && c.pzoptPplDirty[li] != 0;
-         if (slotLevel[idx] == z && !dirty && !(slotLite[idx] && !ring)) {
+         if (slotLevel[idx] == z && !dirty && !(slotLite[idx] && !ring) && !(slotClip[idx] != 0 && clipStale(slotClip[idx]))) {
             continue;
          }
          int blk = allocBlock(f, atomic);
@@ -1156,10 +1164,12 @@ public final class PixelLight {
          }
          x.lite = ring;
          x.emptyDark = false;
+         x.clipped = false;
          boolean air = pack(x, f, c, z, playerIndex, blk);
          x.lite = false;
          slotAir[idx] = air || x.emptyDark;
          slotLite[idx] = ring;
+         slotClip[idx] = x.clipped && Config.PPL_CLIP_BASE ? 1 << 24 | (ambOut < 0 ? 1 << 25 : ambOut & 0xFFFFFF) : 0;
          if (z == c.maxLevel + 1) {
             x.lastAbove = blk;
          }
@@ -1358,6 +1368,11 @@ public final class PixelLight {
                   v2 = t2 = jl.pzoptVert(6);
                   v3 = t3 = jl.pzoptVert(7);
                   info = meanAbgr(v0, v1, v2, v3);
+                  if (Config.DEV_AMBIENT_TRACE && z == 1 && jl.pzoptInfo().r > 0.5F && baseTraces.incrementAndGet() % 11 == 1) {
+                     Log.info(String.format(java.util.Locale.ROOT, "air trace: %d,%d,%d from z %d light %.3f %.3f %.3f floor corners %06x %06x %06x %06x top %06x %06x %06x %06x lights %d vis %d", sq.x, sq.y, z, sq.z,
+                        jl.pzoptInfo().r, jl.pzoptInfo().g, jl.pzoptInfo().b, jl.pzoptVert(0) & 0xFFFFFF, jl.pzoptVert(1) & 0xFFFFFF, jl.pzoptVert(2) & 0xFFFFFF, jl.pzoptVert(3) & 0xFFFFFF,
+                        v0 & 0xFFFFFF, v1 & 0xFFFFFF, v2 & 0xFFFFFF, v3 & 0xFFFFFF, jl.resultLightCount(), jl.pzoptVis()));
+                  }
                   conn = 255;
                } else {
                   v0 = jl.pzoptVert(0);
@@ -1420,6 +1435,16 @@ public final class PixelLight {
                      tr = tg = tb = 0.0F;
                      tvis = 0;
                   }
+                  if (Config.PPL_CLIP_BASE && hr + hg + hb == 0.0F && Math.max(tr, Math.max(tg, tb)) > 0.04F) {
+                     px.model(jl, sq, z, sq.isOutside());
+                     px.light[0] = li.r; px.light[1] = li.g; px.light[2] = li.b;
+                     px.torchAdd[0] = tr; px.torchAdd[1] = tg; px.torchAdd[2] = tb;
+                     if (!UnderTorch.added(px.light, px.torchAdd, jl.pzoptBaseMem >= 0 ? px.model : px.guess, jl.pzoptBaseMem, sq.isOutside() && ambOut >= 0)) {
+                        tr = tg = tb = 0.0F; // listed behind a wall, on a square a lamp lights: not in its light
+                        tvis = 0;
+                        fade = -1.0F;
+                     }
+                  }
                   // a clamped channel hides the light under the torch; all three take the ambient estimate then (one channel
                   // alone turned the base blue or teal where a warm torch clips red and green first: a ring at the torch's
                   // reach under a bright storm ambient)
@@ -1444,19 +1469,40 @@ public final class PixelLight {
                   float br = clipped ? Math.min(li.r, er) : Math.min(1.0F, Math.max(0.0F, li.r - sr) + ar);
                   float bg = clipped ? Math.min(li.g, eg) : Math.min(1.0F, Math.max(0.0F, li.g - sg) + ag);
                   float bb = clipped ? Math.min(li.b, eb) : Math.min(1.0F, Math.max(0.0F, li.b - sb) + ab);
-                  if (clipped && Config.PPL_CLIP_BASE) {
-                     // pplClipBase: under the clamp the base is at least light - torch (the sum reached 1), and was what the
-                     // square had without the torch (remembered); the night ambient estimate alone dropped a street lamp's
-                     // light wherever the torch saturated it: a black wedge round the player under the lamp (Discord 2026-10-04)
-                     int mem = jl.pzoptBaseMem;
-                     float mr = mem >= 0 ? (mem & 0xFF) / 255.0F : er, mg = mem >= 0 ? (mem >> 8 & 0xFF) / 255.0F : eg, mb = mem >= 0 ? (mem >> 16 & 0xFF) / 255.0F : eb;
-                     br = Math.max(Math.min(1.0F, Math.max(0.0F, li.r - sr) + ar), Math.min(li.r, mr));
-                     bg = Math.max(Math.min(1.0F, Math.max(0.0F, li.g - sg) + ag), Math.min(li.g, mg));
-                     bb = Math.max(Math.min(1.0F, Math.max(0.0F, li.b - sb) + ab), Math.min(li.b, mb));
+                  if (Config.PPL_CLIP_BASE) {
+                     // pplClipBase: under the clamp the base is worked out from the ambient and the lamps (UnderTorch). It was at
+                     // least light - torch, or the light the square was last packed with without a torch: black from before the
+                     // world was lit, or another hour's, so a flashlight by day drew black shadows on sunlit grass (2026-12-29)
+                     boolean learn = !hadTorch && hr + hg + hb == 0.0F && canSee && jl.darkMulti() >= 0.999F && li.r + li.g + li.b > 0.0F;
+                     if (clipped || learn) {
+                        px.model(jl, sq, z, outside);
+                        if (learn) {
+                           jl.pzoptBaseMem = UnderTorch.share(li.r, li.g, li.b, px.model);
+                        } else {
+                           px.light[0] = li.r; px.light[1] = li.g; px.light[2] = li.b;
+                           px.torchAdd[0] = sr; px.torchAdd[1] = sg; px.torchAdd[2] = sb;
+                           px.outshone[0] = ar; px.outshone[1] = ag; px.outshone[2] = ab;
+                           UnderTorch.base(px.base, px.light, px.torchAdd, px.outshone, px.model, px.guess, px.floor, jl.pzoptBaseMem);
+                           br = px.base[0];
+                           bg = px.base[1];
+                           bb = px.base[2];
+                        }
+                     }
                   }
-                  if (Config.PPL_CLIP_BASE && !hadTorch) {
-                     jl.pzoptBaseMem = Math.min(255, (int)(li.r * 255.0F + 0.5F)) | Math.min(255, (int)(li.g * 255.0F + 0.5F)) << 8
-                           | Math.min(255, (int)(li.b * 255.0F + 0.5F)) << 16;
+                  px.clipped |= clipped;
+                  if (Config.DEV_AMBIENT_TRACE && jl.resultLightCount() > 0 && baseTraces.incrementAndGet() % 23 == 1) {
+                     StringBuilder lb = new StringBuilder(String.format(java.util.Locale.ROOT, "light list: %d,%d,%d out %b vis %d dark %.2f light %.3f %.3f %.3f est %s |", sq.x, sq.y, z, outside, jl.pzoptVis(), jl.darkMulti(), li.r, li.g, li.b,
+                        est < 0 ? "none" : (est & 0xFF) + "/" + (est >> 8 & 0xFF) + "/" + (est >> 16 & 0xFF)));
+                     for (int k = 0; k < jl.resultLightCount(); k++) {
+                        zombie.iso.IsoGridSquare.ResultLight rl = jl.getResultLight(k);
+                        lb.append(String.format(java.util.Locale.ROOT, " id %d flags %d at %d,%d,%d r %d: %.3f %.3f %.3f;", rl.id, rl.flags, rl.x, rl.y, rl.z, rl.radius, rl.r, rl.g, rl.b));
+                     }
+                     Log.info(lb.toString());
+                  }
+                  if (Config.DEV_AMBIENT_TRACE && hadTorch && z == 0 && baseTraces.incrementAndGet() % 5 == 1) {
+                     Log.info(String.format(java.util.Locale.ROOT, "base trace: %d,%d out %b seen %b light %.3f %.3f %.3f torch %.3f %.3f %.3f vehicle %.2f clipped %b est %s mem %s base %.3f %.3f %.3f", sq.x, sq.y, outside, canSee,
+                        li.r, li.g, li.b, sr, sg, sb, hr, clipped, est < 0 ? "none" : (est & 0xFF) + "/" + (est >> 8 & 0xFF) + "/" + (est >> 16 & 0xFF),
+                        jl.pzoptBaseMem < 0 ? "none" : (jl.pzoptBaseMem & 1023) / 256.0F + "/" + (jl.pzoptBaseMem >> 10 & 1023) / 256.0F + "/" + (jl.pzoptBaseMem >> 20 & 1023) / 256.0F, br, bg, bb));
                   }
                   info = Math.min(255, (int)(br * 255.0F + 0.5F)) | Math.min(255, (int)(bg * 255.0F + 0.5F)) << 8 | Math.min(255, (int)(bb * 255.0F + 0.5F)) << 16;
                   if ((jl.pzoptVis() & 1) != 0 && tr + tg + tb == 0.0F && li.r + li.g + li.b > 0.0F) {
@@ -1476,8 +1522,10 @@ public final class PixelLight {
                      // floor from the corners (the texture has which corners, pplUnseenW). Its own light at the middle, dimmer or
                      // none, drew the edge of the explored ground in steps of a square. A torch is not for this lattice
                      info = litMean(v0, v1, v2, v3);
-                     if (torchNear(px, sq.x + 0.5F, sq.y + 0.5F, z)) {
-                        info = atMost(info, er, eg, eb);
+                     if (torchBeam(px, sq.x + 0.5F, sq.y + 0.5F, z)) { // (near was enough: a torch pointing elsewhere put a street lamp's light out, 2026-12-30)
+                        px.guess[0] = er; px.guess[1] = eg; px.guess[2] = eb;
+                        px.lamps(px.guess, jl, sq, z);
+                        info = atMost(info, px.guess[0], px.guess[1], px.guess[2]);
                      }
                   }
                   int wx = sq.x, wy = sq.y;
@@ -1549,13 +1597,16 @@ public final class PixelLight {
                   LOG_PACKED.put(probeKey(sq.x, sq.y, z), new long[] {info & 0xFFFFFF | (long)simple << 24, frames, blk, Math.floorMod(c.wx * 8, f.n), Math.floorMod(c.wy * 8, f.n)});
                }
             }
+            if (Config.DEV_AMBIENT_TRACE && sq != null && !above) {
+               dropTrace(sq, playerIndex, z, info, grad == 0 ? 0x808080 : wallDelta(v0, v1, v2, v3, t0, t1, t2, t3), tvis);
+            }
             b.putInt(base + cell8, info & 0xFFFFFF | simple << 24); // base light; a: a simple square (the shader's one-fetch path)
             // a: outdoors (>= 128: wet in rain) and, in bit 6, visible to the player (pplSeenEdge): 0 / 64 indoors, 128 / 255 outdoors
             int outdoor = (sq != null && sq.isOutside() ? 128 : 0) | (visible != 0 ? (sq.isOutside() ? 127 : 64) : 0);
             // pplNormalSpanWide: bits 2 / 3 of g, the square has a wall on its west / north edge (the wide-span normal's test)
             int wallAt = Config.PPL_NORMAL_SPAN_WIDE > 0 && sq != null && !above ? (ChunkAo.edgeW(sq) ? 4 : 0) | (ChunkAo.edgeN(sq) ? 8 : 0) : 0;
             b.putInt(base + 256 + cell8, conn | (tvis & 0x80 | wallEdge | wallAt | cutEdge | forceAmb | lit) << 8 | (grad & 0x80 | fog) << 16 | outdoor << 24); // connectivity bits, torch visibility (bit 7) + wall edges W / N (bits 0, 1; walls 2, 3; not drawn 4; ForceAmbient unseen 5, lit 6), vertical gradient (bit 7) + darkMulti x 127 (bits 0-6), outdoors + visible
-            b.putInt(base + 512 + cell8, grad == 0 ? 0x808080 : wallDelta(v0, v1, v2, v3, t0, t1, t2, t3)); // top corners' mean - bottom corners' mean, 0.5 = none
+            b.putInt(base + 512 + cell8, grad == 0 ? 0x808080 : wallFloor(wallDelta(v0, v1, v2, v3, t0, t1, t2, t3), info, meanAbgr(t0, t1, t2, t3))); // top corners' mean - bottom corners' mean, 0.5 = none
          }
       }
       if (z + 32 >= 0 && z + 32 < 64) {
@@ -1571,6 +1622,28 @@ public final class PixelLight {
    }
 
    // ---- dev (devPplProbe): which values change and come back from frame to frame ----
+
+   /** devAmbientTrace: squares packed darker than the time before, the native's light beside ours (a light switched on must darken nothing). */
+   private static final java.util.concurrent.ConcurrentHashMap<Long, int[]> dropPrev = new java.util.concurrent.ConcurrentHashMap<>();
+
+   private static void dropTrace(zombie.iso.IsoGridSquare sq, int playerIndex, int z, int info, int wall, int tvis) {
+      if (!(sq.lighting[playerIndex] instanceof LightingJNI.JNILighting jl)) {
+         return;
+      }
+      zombie.core.textures.ColorInfo li = jl.pzoptInfo();
+      int nat = (int)(li.r * 255.0F) + (int)(li.g * 255.0F) + (int)(li.b * 255.0F), own = (info & 0xFF) + (info >> 8 & 0xFF) + (info >> 16 & 0xFF);
+      int[] was = dropPrev.put(probeKey(sq.x, sq.y, z), new int[] {nat, own, jl.resultLightCount(), jl.pzoptVis()});
+      if (was == null || own >= was[1] - 24) {
+         return;
+      }
+      StringBuilder sb = new StringBuilder(String.format(java.util.Locale.ROOT, "drop trace: %d,%d,%d out %b native %d -> %d ours %d -> %d lights %d -> %d vis %d -> %d dark %.2f wall %06x tvis %d ms %d |", sq.x, sq.y, z,
+         sq.isOutside(), was[0], nat, was[1], own, was[2], jl.resultLightCount(), was[3], jl.pzoptVis(), jl.darkMulti(), wall, tvis, System.currentTimeMillis()));
+      for (int k = 0; k < jl.resultLightCount(); k++) {
+         zombie.iso.IsoGridSquare.ResultLight rl = jl.getResultLight(k);
+         sb.append(String.format(java.util.Locale.ROOT, " %d f%d %d,%d r%d %.2f %.2f %.2f;", rl.id, rl.flags, rl.x, rl.y, rl.radius, rl.r, rl.g, rl.b));
+      }
+      Log.info(sb.toString());
+   }
 
    private static final HashMap<Long, long[]> probePrev = new HashMap<>(); // square -> {corners, info, vis, packed} at t-2 and t-1
    private static final HashMap<Long, Long> probePacked = new HashMap<>(); // this frame's packed squares (pack())
@@ -1646,6 +1719,7 @@ public final class PixelLight {
    private static float ambR = 1.0F, ambG = 1.0F, ambB = 1.0F;
    // the ambient outdoors / indoors: the most common light among the seen squares without torch light packed in a frame
    // (outdoors without a lamp every square has exactly the ambient), kept until a frame has enough samples; -1 unknown
+   private static final java.util.concurrent.atomic.AtomicInteger baseTraces = new java.util.concurrent.atomic.AtomicInteger(); // (devAmbientTrace)
    private static int ambOut = -1, ambIn = -1;
    private static final int[] ambKeys = new int[3 * 64], ambCounts = new int[3 * 64], ambTotal = new int[3]; // 0 outdoors, 1 indoors, 2 outdoors under the open ambient alone (voxelLightAmbientStrict)
 
@@ -1658,6 +1732,11 @@ public final class PixelLight {
    private static float ambKR = 1.0F, ambKG = 1.0F, ambKB = 1.0F;
    private static final long AMB_STALE_FRAMES = 120;
    private static final float[] AMB_MODEL = new float[3];
+
+   /** The same as last seen on a square (-1 unknown). */
+   static int ambientSeen() { // (-1 unknown)
+      return ambOut;
+   }
 
    /** The outdoor ambient as the native gives it (rgb packed, -1 unknown): voxel lighting's sky light. */
    static int ambientOutdoor() {
@@ -1767,8 +1846,19 @@ public final class PixelLight {
       ambientCommit0();
    }
 
+   private static final float[] ambRaw = {1.0F, 1.0F, 1.0F}; // UnderTorch's model: the game's ambient of the last frame, never quite 0
+
+   private static void ambientRaw() {
+      if (ambientModel()) {
+         for (int i = 0; i < 3; i++) {
+            ambRaw[i] = Math.max(0.03F, Math.min(1.0F, AMB_MODEL[i]));
+         }
+      }
+   }
+
    private static void ambientCommit0() {
       ambFrames++;
+      ambientRaw();
       for (int cls = 0; cls < 2; cls++) {
          // voxelLightAmbientStrict: outdoors only the squares in sight under the open ambient alone count (table 2). Every
          // explored square did before, those out of sight with the darkness floor's light too: from inside a room at night
@@ -1840,6 +1930,48 @@ public final class PixelLight {
       long simple, hidden, slow, copied, full;
       float ambR, ambG, ambB;
       final boolean shared;
+      boolean clipped; // the level just packed has squares a torch lights to the full: their base follows the ambient (slotClip)
+      final float[] model = new float[3], guess = new float[3], floor = new float[3], light = new float[3], torchAdd = new float[3], outshone = new float[3], base = new float[3]; // UnderTorch
+
+      /**
+       * The light of a square by the game's own ambient and the lamps the native lists there: those of its own room, outdoors
+       * those outdoors. The ambient as sent to the native, not as estimated from seen squares: that one is unknown for a player
+       * who started indoors; the share a square keeps (UnderTorch.share) holds the factor between the two.
+       */
+      void model(LightingJNI.JNILighting jl, IsoGridSquare sq, int z, boolean outside) {
+         int in = outside ? ambOut : ambIn;
+         for (int i = 0; i < 3; i++) {
+            this.model[i] = ambRaw[i];
+            this.guess[i] = in >= 0 ? (in >> 8 * i & 0xFF) / 255.0F : ambRaw[i];
+            this.floor[i] = outside ? this.guess[i] : 0.0F;
+         }
+         for (int k = 0; k < jl.resultLightCount(); k++) {
+            zombie.iso.IsoGridSquare.ResultLight rl = jl.getResultLight(k);
+            if ((rl.flags & 2) != 0 || rl.z != z || rl.radius <= 0) {
+               continue; // torches and vehicle lights
+            }
+            float dx = rl.x - sq.x, dy = rl.y - sq.y, d = (float)Math.sqrt(dx * dx + dy * dy);
+            if (d >= rl.radius) {
+               continue;
+            }
+            IsoGridSquare at = dx == 0.0F && dy == 0.0F ? sq : IsoWorld.instance.currentCell.getGridSquare(rl.x, rl.y, z);
+            if (at != null && at.isOutside() == outside && at.getRoom() == sq.getRoom()) {
+               UnderTorch.lamp(this.model, rl.r, rl.g, rl.b, d, rl.radius);
+               UnderTorch.lamp(this.guess, rl.r, rl.g, rl.b, d, rl.radius);
+            }
+         }
+      }
+
+      /** Every lamp listed for a square, wherever it stands, at its brightest there. */
+      void lamps(float[] rgb, LightingJNI.JNILighting jl, IsoGridSquare sq, int z) {
+         for (int k = 0; k < jl.resultLightCount(); k++) {
+            zombie.iso.IsoGridSquare.ResultLight rl = jl.getResultLight(k);
+            if ((rl.flags & 2) == 0 && rl.z == z && rl.radius > 0) {
+               float dx = rl.x - sq.x, dy = rl.y - sq.y;
+               UnderTorch.lamp(rgb, rl.r, rl.g, rl.b, (float)Math.sqrt(dx * dx + dy * dy), rl.radius);
+            }
+         }
+      }
       final int[] aKeys = new int[3 * 64], aCounts = new int[3 * 64], aTotal = new int[3];
       int[] torch = new int[16];
       int torches;
@@ -2057,6 +2189,26 @@ public final class PixelLight {
       return false;
    }
 
+   /** torchNear, and the torch points there (a square and a half to spare). */
+   private static boolean torchBeam(PackCtx p, float x, float y, int z) {
+      if (!torchNear(p, x, y, z)) {
+         return false;
+      }
+      ArrayList<IsoGameCharacter.TorchInfo> torches = LightingJNI.pzoptTorches();
+      int count = p.torchFilter ? p.torches : torches.size();
+      for (int j = 0; j < count; j++) {
+         IsoGameCharacter.TorchInfo t = torches.get(p.torchFilter ? p.torch[j] : j);
+         if (t.id == 0 || t.id >= 4096) {
+            continue;
+         }
+         float dx = x - t.x, dy = y - t.y, len = (float)Math.sqrt(t.angleX * t.angleX + t.angleY * t.angleY);
+         if (!t.cone || len < 1e-4F || (dx * t.angleX + dy * t.angleY) / len + 1.5F >= t.dot * (float)Math.sqrt(dx * dx + dy * dy)) {
+            return true;
+         }
+      }
+      return false;
+   }
+
    /** No square there (a lit corner always has alpha 255; -1 would be a white corner). */
    private static final int NO_SQUARE = 0x00FFFFFF;
 
@@ -2096,6 +2248,20 @@ public final class PixelLight {
          }
       }
       return false;
+   }
+
+   /**
+    * A wall's delta kept from taking it below its own top corners: it goes on top of the square's light, and where the
+    * bottom corners hold a light the square does not (headlights on the ground under an upper storey, a torch taken out of
+    * the light) the difference alone turned the wall black (2026-12-30).
+    */
+   static int wallFloor(int delta, int info, int top) {
+      int out = 0;
+      for (int sh = 0; sh < 24; sh += 8) {
+         int least = Math.min(0, (top >> sh & 0xFF) - (info >> sh & 0xFF)); // 1 / 255
+         out |= Math.max(delta >> sh & 0xFF, 128 + Math.floorDiv(least, 2)) << sh;
+      }
+      return out;
    }
 
    /** Per channel 128 + (top mean - bottom mean) / 2 of the corner colours: a wall's light from its foot to its top. */
@@ -2249,6 +2415,20 @@ public final class PixelLight {
    // ------------------------------------------------------------------------------------------------ render thread
 
    private static final Gl GL = new Gl();
+
+   /** Render thread: the square this frame's light is relative to. */
+   static int lightX() {
+      return GL.ox;
+   }
+
+   static int lightY() {
+      return GL.oy;
+   }
+
+   /** plantLight, render thread: this frame's light for a program of PlantLight's (its places in PlantLight.NAMES' order). */
+   static void plants(int program, int[] l, int ox, int oy) {
+      GL.plants(program, l, ox, oy);
+   }
    static final int LATTICE_UNIT = 12; // the texture unit the lattice stays bound to for the chunk composite
    static final int INFO_UNIT = 11; // and the per-square light
    static final int VIS_UNIT = 10; // and the per-square torch visibility
@@ -2871,6 +3051,50 @@ public final class PixelLight {
 
       private final FloatBuffer lbuf = BufferUtils.createFloatBuffer(MAX_LIGHTS * 4);
 
+      /** plantLight: the squares' light, the carried lights and the torch's shadow map (setChunkUniforms' values, the same units). */
+      private long plantLog; // (dev)
+
+      void plants(int program, int[] l, int ox, int oy) {
+         GL20.glUniform1i(l[9], INFO_UNIT);
+         GL20.glUniform1i(l[10], VIS_UNIT);
+         GL20.glUniform1i(l[11], MASK_UNIT);
+         boolean on = ACTIVE && wantOn && !failed && this.info != 0 && this.n > 0;
+         GL20.glUniform3f(l[2], ox - this.ox, oy - this.oy, on ? this.n : 0.0F);
+         if (VoxelLight.ACTIVE) {
+            VoxelLight.Gl.uniforms(program, this.ox, this.oy);
+         }
+         if (!on) {
+            return;
+         }
+         GL20.glUniform4i(l[4], Math.floorMod(this.ox, this.n), Math.floorMod(this.oy, this.n), this.n - 1, LEVELS - 1);
+         this.lightUniforms(l[6], l[7], l[5], l[8], -1);
+         if (Config.DEV_PLANT_LIGHT_VIEW > 0 && System.currentTimeMillis() - plantLog > 3000L) {
+            plantLog = System.currentTimeMillis();
+            StringBuilder b = new StringBuilder("plant light: from " + this.ox + "," + this.oy + ", day " + zombie.iso.weather.ClimateManager.getInstance().getDayLightStrength() + ", lights " + this.lights);
+            for (int i = 0; i < this.lights; i++) {
+               b.append(String.format(java.util.Locale.ROOT, " | at %.1f,%.1f,%.2f reach %.1f beam %.2f strength %.2f colour %.2f %.2f %.2f kind %.2f", this.la[i * 4], this.la[i * 4 + 1], this.la[i * 4 + 2], this.la[i * 4 + 3],
+                  this.lb[i * 4 + 2], this.lb[i * 4 + 3], this.lc[i * 4], this.lc[i * 4 + 1], this.lc[i * 4 + 2], this.lc[i * 4 + 3]));
+            }
+            Log.info(b.toString());
+         }
+         boolean map = TorchShadowMap.ENABLED && this.maskValid && !shadowFailed && this.shadowLight >= 0;
+         GL20.glUniform1i(l[3], map ? this.shadowLight : -1);
+         if (map) {
+            boolean planar = TorchShadowMap.PARAM == 3;
+            GL20.glUniform4f(l[12], this.smL[0], this.smL[1], this.smL[2], this.smL[3]);
+            GL20.glUniform4f(l[13], planar ? TorchShadowMap.texW * this.smL[3] * 0.5F : TorchShadowMap.texelsPerRadian, 0.004F, Config.PPL_SHADOW_BIAS_PCT / 100.0F, Config.PPL_SHADOW_LENS_PCT / 100.0F);
+            GL20.glUniform4f(l[14], TorchShadowMap.filter(costMask), TorchShadowMap.texW, TorchShadowMap.texH, planar ? this.smL[2] - this.smZ0 : TorchShadowMap.cubeWiden);
+            GL20.glUniform4f(l[15], this.smCapped ? 8.0F : 1e6F, 0.0F, 0.0F, 0.0F);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + MASK_UNIT);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, TorchShadowMap.readTexture(costMask));
+         }
+         GL13.glActiveTexture(GL13.GL_TEXTURE0 + VIS_UNIT);
+         GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, this.vis);
+         GL13.glActiveTexture(GL13.GL_TEXTURE0 + INFO_UNIT);
+         GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, this.info);
+         GL13.glActiveTexture(GL13.GL_TEXTURE0);
+      }
+
       private boolean hasTorch() {
          for (int i = 0; i < this.lights; i++) {
             if (this.lc[i * 4 + 3] == 1.0F) {
@@ -3482,10 +3706,10 @@ public final class PixelLight {
       "uniform vec4 pplMapC;", // x + y + 2z = pplMapC.x * depth + pplMapC.y; z: lattice squares per side; w: dev view
       "uniform ivec4 pplOrg;", // origin square in the lattice (x, y), squares - 1, levels - 1
       "const float PPL_LEVEL = 2.4494897;", // squares per level of height
-      "uniform vec4 pplLa[16];", // dynamic lights: x, y (relative to the origin square), z, reach
-      "uniform vec4 pplLb[16];", // direction x, y, cone cos (-2: a point light), strength
+      "uniform vec4 pplLa[" + MAX_LIGHTS + "];", // dynamic lights: x, y (relative to the origin square), z, reach
+      "uniform vec4 pplLb[" + MAX_LIGHTS + "];", // direction x, y, cone cos (-2: a point light), strength
       "#ifdef PPL_SELF_SHADOW",
-      "uniform vec4 pplLbody[16];", // torchSourceSelfShadow: a carried light's carrier, x, y, radius, 1 (0: none)
+      "uniform vec4 pplLbody[" + MAX_LIGHTS + "];", // torchSourceSelfShadow: a carried light's carrier, x, y, radius, 1 (0: none)
       // the carrier's body between a carried lamp and the point (a lantern at the side leaves the other side in its shadow):
       // a soft disc of the body's radius on the ground plane (a lamp ~0.08 squares across); only for points the ray reaches
       // past the body's near side
@@ -3569,7 +3793,7 @@ public final class PixelLight {
       "   if (nn.y > 0.94) return vec3(0.0, 1.0, 0.0);",
       "   return nn;",
       "}",
-      "uniform vec4 pplLc[16];", // colour, kind (1: a torch, added to the base; 0: a point light, the brightest per channel)
+      "uniform vec4 pplLc[" + MAX_LIGHTS + "];", // colour, kind (1: a torch, added to the base; 0: a point light, the brightest per channel)
       // a torch's intensity (PixelLight.torchModel, fitted to the native's per-square torch entries)
       // (fitted on flip dumps, 2026-09-25: a handheld torch 1.76 x strength, falloff^1.15, cosine ramp from the cone's + 0.025
       // to 0.95, mean error 0.04; a vehicle light (focused) 1.57 x strength, falloff^1.57, ramp from the cone's - 0.28 to 1.0,
