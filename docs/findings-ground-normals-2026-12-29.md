@@ -49,8 +49,16 @@ Mac without a texture barrier: no artefact seen. 120 km/h drive, frame mean, two
 Flip (15 W, power-saver), final build, five on / off pairs (`flip-gn2-flip-dr-*`): mean of the runs off 4.44 ms, on 4.74 ms (off 4.2-4.6, on 4.6-4.9); fps off 225.7, on 211.1 (-6.5 %);
 p99 off 17.9-20.1, on 19.1-21.6 ms. The encode + kept-light pass goes from 172 to 291 us a bake; the composite 91 -> 100 us a frame.
 
+Headlights (desktop, 01:00, 20 km/h, `gnf-car2-{off,on}`): stones and cracks show in the beam; the console has the same 21 error lines with the key off.
+
+## The clip
+
+`docs/media/street-depth.avif`: evening walk, flashlight, headlights, each filmed twice (`gnf-{walk,torch,car2}-{off,on}`, `devCapture` crop 1:1) and wiped off / on by
+`harness/ground/promo.py`, which pairs the pictures by route start and lines up the ground of the walk (about 1 px left over). Both sides have Relief, Sun shadows and
+Per-pixel lighting on, so the captions say SETTING OFF / SETTING ON, not STOCK / ENHANCED.
+
 ## Open
 
 - Not run on Windows.
 - Without `pixelLight` the colour mask reads lit colours: a strongly coloured lamp fades the map round it (not looked at).
-- Headlights not filmed (the torch reads the same code). The drive was measured at zoom 1, not zoomed out (the shade pass there is newer). Country gravel not looked at. Dirt has no layer yet; wet streets do not use the slopes.
+- The drive was measured at zoom 1, not zoomed out (the shade pass there is newer). Country gravel not looked at. Dirt has no layer yet; wet streets do not use the slopes.
