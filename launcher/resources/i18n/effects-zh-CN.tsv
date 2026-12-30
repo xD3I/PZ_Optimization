@@ -814,3 +814,22 @@ The game thread no longer waits for a core that is making its stream.	游戏线�
 No 15-37 ms frame when the first animal of a kind appears (Louisville route, desktop).	在台式机的路易斯维尔路线测试中，消除了首次遇到某种动物时耗时 15 至 37 毫秒的长帧。
 About 0.7 s of reading on one background thread, once a session.	每次游戏只需一个后台线程读取一次，约耗时 0.7 秒。
 Clear saving in game-thread time, small saving in render-thread time.	明显减少游戏线程耗时，略微减少渲染线程耗时。
+RTX 4090, Linux: the longest frame around 10 minutes after the start 853 to 27 ms. The reading costs 3-8 ms of the render thread in two minutes, spread over many frames.	在 Linux 的 RTX 4090 上，启动约 10 分钟时的最长帧耗时从 853 毫秒降至 27 毫秒。每两分钟读取纹理共占用渲染线程 3 至 8 毫秒，分摊到多帧。
+The pictures stay on the graphics card: 2.3 GB more in use after 10 minutes than without it on the desktop at 5120x2160.	纹理留在显存中。台式机以 5120×2160 运行 10 分钟后，开启此项比关闭时多占约 2.3 GB 显存。
+What stays on the graphics card is not copied to main memory: up to 2.3 GB less there after 10 minutes on the desktop.	留在显存中的纹理无需复制到内存。台式机运行 10 分钟后，内存占用最多减少 2.3 GB。
+One more look at the picture's depth for every pixel of rain: 0.05 ms on a Radeon laptop, and on AMD cards on Windows a copy of the depth.	每个雨水像素额外读取一次深度。在搭载 Radeon 显卡的笔记本上耗时 0.05 毫秒。Windows 上的 AMD 显卡还会复制一次深度数据。
+The water on each pane in the picture, 60 steps a second, only while it rains or a pane is wet.	仅在下雨或玻璃尚未干透时，按每秒 60 步模拟画面内各块玻璃上的水。
+72 panes of 128 x 256: about 28 MB, made with the first wet pane.	第一块玻璃淋湿时分配约 28 MB 显存，供 72 块玻璃使用，每块分辨率为 128×256。
+The water on the glass in the picture: 0.01 ms at a house with skylights, 0.03 ms at a glass hall (RTX 4090), only while it rains or the glass is wet.	仅在下雨或玻璃还湿时计算。RTX 4090 在有天窗的房屋旁每帧耗时 0.01 毫秒，在玻璃大厅旁为 0.03 毫秒。
+The roof edges in the picture are listed every fourth frame: 0.02 ms a frame with 540 edges.	每四帧统计一次画面内的屋檐。可见 540 段屋檐时，平均每帧耗时 0.02 毫秒。
+Each falling drop is drawn once a frame: 0.02 ms with 540 edges in the picture (RTX 4090).	每帧绘制每滴落下的水。可见 540 段屋檐时，RTX 4090 每帧耗时 0.02 毫秒。
+When the sun moves on, a few plants each frame look again for what stands between them and the sun.	太阳移动时，每帧会有少量植株重新检查与太阳之间的遮挡物。
+The light is worked out for every corner of a leaf instead of once per plant: in a wood 0.07 to 0.18 ms a frame on an RTX 4090 at 5K, about 0.8 ms on a laptop with built-in graphics, up to 2.5 ms there when walking with a torch that casts shadows.	从每株计算一次改为按叶片顶点计算。在树林中，RTX 4090 在 5K 下每帧耗时 0.07 至 0.18 毫秒，笔记本集显约 0.8 毫秒，手持开启阴影的手电筒行走时集显最高约 2.5 毫秒。
+Five more passes over the picture a frame, four of them at the size set by Ambient occlusion: detail. In a wood 0.01 to 0.04 ms a frame on an RTX 4090 at 5K, about 0.6 ms of the graphics card's time on a laptop with built-in graphics.	每帧额外处理画面五次，其中四次采用“环境光遮蔽：细节”指定的分辨率。在树林中，RTX 4090 在 5K 下每帧耗时 0.01 至 0.04 毫秒，笔记本集显约 0.6 毫秒。
+The plants are drawn every frame instead of once into the ground's pictures.	作物需要逐帧绘制，无法像原版那样一次画入地面缓存。
+A plant has about 700 triangles on average, fewer zoomed out. In the middle of a big corn field that was +0.16 ms a frame on an RTX 4090 at 5K, and about +0.6 ms on a laptop's built-in graphics and on a MacBook; in a garden of 340 plots +0.04, +0.5 and +0.4 ms.	每株作物平均约 700 个三角形，拉远后更少。大片玉米地中，RTX 4090（5K）、笔记本集显和 MacBook 每帧分别增加 0.16、约 0.6 和约 0.6 毫秒。在 340 块种植地的菜园中，分别增加 0.04、0.5 和 0.4 毫秒。
+As for a limb: the body's models are drawn once more while the upper half flies; afterwards it is one picture, like a corpse.	与肢体脱落相同，上半身飞出期间额外绘制一次身体模型，落地后与尸体一样改用一张图像。
+Only when a chunk picture with a street in it is baked: a few more lookups and one small extra pass. On a laptop with built-in AMD graphics a fast drive through town ran about 6 % slower; on an RTX 4090 and a MacBook the difference was within 3 %.	仅在烘焙含道路的区块图像时增加少量采样和一次小范围处理。高速驶过城镇时，AMD 集显笔记本的帧率约降 6%，RTX 4090 和 MacBook 的差异在 3% 以内。
+One map of 32 MB for all streets.	所有道路共用一张 32 MB 的贴图。
+A body is looked at while it moves, at most 12 of them 30 times a second; one that lies still costs nothing to speak of, and without snow nothing is looked at.	只检查移动中的身体，每秒检查 30 次，每次最多 12 具。静止时开销极低，没有积雪时不检查。
+Small saving in render-thread time and RAM; costs a little more VRAM.	略微减少渲染线程耗时和内存占用，显存占用略有增加。

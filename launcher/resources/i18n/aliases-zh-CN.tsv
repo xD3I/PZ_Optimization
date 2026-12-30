@@ -83,3 +83,17 @@ Zombies on other cores: with 4 cores too	四核僵尸 四线程僵尸 低配僵�
 Zombie dice rolls: streams made ahead	随机数预生成 僵尸随机数 开局卡顿 随机数流
 Zombies nobody sees rest until something happens	僵尸休眠 尸群休眠 视野外僵尸 闲置僵尸 僵尸休息 僵尸待机 离屏休眠
 Animal animations read ahead	动物预加载 动物动画 动物卡顿 动画预读 动物预读
+No freeze after 10 minutes (NVIDIA)	N卡卡顿 英伟达 十分钟卡顿 10分钟卡顿 纹理保活 显存回收
+Liquid blood: plastering cleans the wall	抹灰清血 刷墙 清理血迹 石膏
+Liquid rain: check what is in front in the shader	雨水遮挡 雨滴穿墙 室内下雨 深度检测 雨水穿模 AMD显卡
+Rain on windows	窗户雨滴 玻璃雨水 挡风玻璃 车窗雨滴 窗户雨水
+Rain on glass roofs	天窗雨滴 玻璃顶 屋顶雨水 天窗流水
+Dripping roofs	屋顶滴水 屋檐雨滴 斜屋顶 落水管
+3D plants: lit like the ground they stand on	植物光照 植被受光 树木阴影 植被光照 树叶光照
+3D plants: ambient occlusion	植物遮蔽 植物AO 植被AO 环境遮蔽 接触阴影
+Ragdolls: running zombies fall forward	向前扑倒 跑尸惯性 奔跑惯性 跑尸前扑 冲刺僵尸
+Ragdolls: how much of the run goes on (%)	惯性强度 跑尸速度 倒地滑行距离
+Ragdolls: bodies cut in half	腰斩 尸体两截 上半身 霰弹枪 断腰
+Streets and sidewalks with depth	立体路面 道路凹凸 路面细节 街道纹理 沥青 碎石路
+Streets and sidewalks: depth (%)	路面深度 道路立体感 凹凸强度
+Streets and sidewalks: cracks (%)	路面裂缝 道路裂纹 龟裂密度

@@ -916,3 +916,64 @@ Built in: {0}. Lua mods work as they are.	将编入 {0}。Lua 模组照常运行
 Made {0}, {1}{2}. It fits.	镜像生成于 {0}，大小 {1}{2}。与当前副本匹配。
 , without Java mods	，未编入 Java 模组
 , with {0}	，已编入 {0}
+COPY LAUNCH OPTION	复制启动选项
+friends, Workshop mods	好友、创意工坊模组
+From Steam's library it needs a launch option	从 Steam 库启动需设置启动选项
+USE FOR NEW GAMES	用于新游戏
+starting Steam first	正在先启动 Steam
+Steam is not running, or nobody is logged in	Steam 未运行或尚未登录
+started the main game with Steam	已通过 Steam 启动主游戏
+launch option copied: paste it in Steam > Project Zomboid > Properties > Launch options	启动选项已复制。请粘贴到 Steam → 僵尸毁灭工程 → 属性 → 启动选项
+PLAY works now. To start the game from Steam's own library it needs a launch option: COPY STEAM LAUNCH OPTION in VERSIONS	现在可点击“开始游戏”。若要从 Steam 库启动，请到“版本”页复制 Steam 启动选项。
+asked Steam to start the game. If it closes at once: its launch options start another program first, and PZ Optimization's own is missing (VERSIONS copies it)	已请求 Steam 启动游戏。若立即退出，可能是启动选项先运行了其他程序，缺少 PZO 的启动选项。可到“版本”页复制。
+Steam has not started the game in 90 seconds. If it closed at once, start it with DIRECT and send a report	Steam 在 90 秒内未能启动游戏。若游戏立即退出，请用“直接启动”并发送报告。
+Java starts it here. The package for the phone is ready	本机使用 Java 启动。手机安装包已就绪
+Java starts it. An image can help a slow PC, or be for an Android phone	使用 Java 启动。可构建镜像为低配电脑提速，或供安卓手机使用
+Compiles this worktree's game, with PZ Optimization, for an Android phone with Zomdroid. Everything goes into one file; nothing changes on this PC.\s	将此游戏副本的游戏和 PZO 编译成一个文件，供安装了 Zomdroid 的安卓手机使用。本机游戏保持原样。
+EXPERIMENTAL.	实验性功能。
+Copy the file to the phone, with a cable or over your home network. In Zomdroid open "Optimization", choose an instance with the same game version,\s	通过数据线或局域网将文件复制到手机。在 Zomdroid 打开“Optimization”，选择游戏版本相同的实例，
+tap "Import…" under "Native image" and pick the file. Zomdroid 1.6.0 cannot do that yet: it needs a newer version. The file holds the game's code: keep it to yourself.	点击“Native image”下的“Import…”并选择文件。需要比 Zomdroid 1.6.0 更新的版本。文件包含游戏代码，请勿分享。
+Not in the image for a phone, and Zomdroid loads none beside it. Lua mods work as they are.	手机镜像不包含 Java 模组，Zomdroid 也不会另行加载。Lua 模组照常运行。
+An image for an Android phone (Zomdroid) can be made on a Linux PC only.	仅能在 Linux 电脑上构建安卓手机镜像（Zomdroid）。
+ANDROID PHONE	安卓手机
+DELETE FILE	删除文件
+SHOW FILE	显示文件
+images for a phone can be made on a Linux PC only	仅能在 Linux 电脑上构建手机镜像
+this PZ Optimization is too old for a phone, the world would be black there: update it in this worktree first	当前 PZO 版本过旧，手机上会黑屏。请先在此游戏副本更新 PZO
+this PZ Optimization knows the OpenGL of phones	此版 PZO 支持手机 OpenGL
+Linker	链接器
+Mod	模组
+looking it over	正在检查
+linking	正在链接
+no program came out (all of it is in build-phone.log)	未生成程序，详情见 build-phone.log
+it is not for ARM	架构不是 ARM
+its parts lie closer than 16 KB	段对齐小于 16 KB
+it cannot be started: JNI_CreateJavaVM is not in it	无法启动，缺少 JNI_CreateJavaVM
+no 64-bit library	缺少 64 位库
+cut off	文件不完整
+{0} has no mods on its list	{0} 的模组列表为空
+the {0} mods of {1} are on for new games	新游戏将启用存档 {1} 的 {0} 个模组
+cannot check the mod lists: {0}	无法检查模组列表：{0}
+the game without Steam had dropped the Workshop mods from {0}: put back	已恢复未使用 Steam 启动时从 {0} 移除的创意工坊模组
+The file is out of date: {0}.	文件已过期：{0}。
+{0}, made {1}, {2}. SHOW FILE opens its folder.	{0}，生成于 {1}，{2}。点击“显示文件”打开所在文件夹。
+{0} free, {1} needed while converting, {2} GB after	可用 {0}，转换时需要 {1}，完成后占用 {2} GB
+Google's, in {0}	Google 链接器位于 {0}
+will be downloaded: {0} MB of Google's Android NDK, under its terms	将按 Google 的条款下载 Android NDK 组件（{0} MB）
+{0}: the package for the phone is deleted here; what is on the phone stays	{0}：已删除本机的手机安装包，手机上的文件不受影响
+cannot delete the package: {0}	无法删除安装包：{0}
+{0}: the package for the phone is ready, made in {1}. SHOW it in WORKTREES, copy it to the phone and import it in Zomdroid	{0}：手机安装包已就绪，用时 {1}。请在游戏副本显示文件，复制到手机后用 Zomdroid 导入。
+CONVERTING FOR THE PHONE	正在为手机转换
+Google's linker for Android	Google 安卓链接器
+packing	正在打包
+this version of the game brings no libraries for Android	此版本游戏未附带安卓运行库
+PZ Optimization is not in this worktree: the game as it is becomes the image	此游戏副本未安装 PZO，将按现状构建镜像
+{0}: the native image came out slower than it could be, twice; converting it again may help	{0}：连续两次构建的原生镜像速度偏慢，可尝试重新转换
+the image is not usable: {0}	镜像不可用：{0}
+Android has no {0}	安卓缺少以下符号：{0}
+it cannot be read ({0})	无法读取（{0}）
+Google's server answered {0} for a part of its linker	下载链接器分段时，Google 服务器返回 {0}
+the linker's download is not the file Google published (wrong checksum: {0})	下载的链接器与 Google 发布的文件不一致（校验失败：{0}）
+\s(all of it is in the log)	（详见日志）
+the parts of the program do not fit together:\s	程序组件无法链接：
+gcc is missing	缺少 gcc

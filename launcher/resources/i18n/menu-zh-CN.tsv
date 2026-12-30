@@ -1241,3 +1241,21 @@ Clouds and the last pass	云影与最终画面合成
 preset.extraFrames|Every optimization on, the experimental ones too; enhancements at their defaults.	含实验项，增强恢复默认。单人启用僵尸休眠，每秒模拟 60 步，画面约延迟 11 毫秒。寻路加速需另开。
 preset.calmZombies|Every optimization on, the experimental ones too; enhancements at their defaults.	含实验项，增强恢复默认。单人启用视线外闲置僵尸休眠。寻路加速需另开。
 Every optimization on, the experimental ones too; enhancements at their defaults. In single player the world is then simulated 60 times a second with smooth motion between the steps: people, cars and the camera are shown about 11 ms later, and the game plays as it does locked at 60 fps.	启用各类性能优化，包括实验性项目，视听增强恢复默认值。单人游戏中会启用视线外闲置僵尸休眠，世界每秒模拟 60 步，步间移动保持平滑。人物、车辆和镜头约延迟 11 毫秒，操作体验相当于锁定 60 帧。“缩短僵尸寻路等待时间”仍需单独开启。
+No freeze after 10 minutes (NVIDIA)	避免启动十分钟后卡顿（NVIDIA）
+Liquid blood: plastering cleans the wall	液态血液：抹灰清除墙面血迹
+Liquid rain: check what is in front in the shader	动态雨水：着色器遮挡检查
+liquidDepth|Check	遮挡检查
+liquidDepth|Liquid rain: check what is in front in the shader: Check	动态雨水：着色器遮挡检查：遮挡检查
+Liquid rain: drops in the heaviest rain	动态雨水：暴雨时的雨滴数量
+Rain on windows	窗户与车窗雨滴
+Rain on glass roofs	玻璃屋顶雨水
+Dripping roofs	屋檐滴水
+3D plants: lit like the ground they stand on	3D 植物：光照与阴影
+3D plants: ambient occlusion	3D 植物：环境光遮蔽
+Ragdolls: running zombies fall forward	布娃娃：奔跑僵尸向前扑倒
+Ragdolls: how much of the run goes on (%)	布娃娃：奔跑速度保留比例（%）
+Ragdolls: bodies cut in half	布娃娃：僵尸腰斩
+Streets	街道
+Streets and sidewalks with depth	街道与人行道立体纹理
+Streets and sidewalks: depth (%)	街道与人行道：凹凸深度（%）
+Streets and sidewalks: cracks (%)	街道与人行道：裂缝密度（%）

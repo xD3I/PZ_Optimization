@@ -1,0 +1,3 @@
+/* Copyright (c) 2026 the PZ Optimization project. GNU General Public License version 2 with the Classpath Exception: see LICENSE. */ public class Hello { static Object[] keep=new Object[1<<16]; public static void main(String[] a){ long n=a.length>0?Long.parseLong(a[0]):20_000_000L; long t=System.nanoTime(); java.util.SplittableRandom r=new java.util.SplittableRandom(1); long s=0;
+ for(long i=0;i<n;i++){ Object[] o=new Object[4]; o[0]=keep[r.nextInt(keep.length)]; if((i&63)==0){ if(o[0] instanceof Object[] q) q[0]=null; keep[r.nextInt(keep.length)]=o;} s+=o.length; }
+ System.out.println("done "+s+" in "+(System.nanoTime()-t)/1000000+" ms, used "+((Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory())>>20)+" MB"); } }

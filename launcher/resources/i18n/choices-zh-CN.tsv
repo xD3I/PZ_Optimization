@@ -543,3 +543,5 @@ chunkShrinkDepth|one of each four values (default)	每四个深度值保留一�
 chunkShrinkDepth|full	完整分辨率
 chunkShrinkDepth|all of it	保留全部深度值
 rebakeSettleMs|off: touched up at once	关闭，立即重绘
+liquidDepth|on for AMD cards on Windows	仅在 Windows 上使用 AMD 显卡时开启
+groundCracksPct|cracked all over	遍布裂缝

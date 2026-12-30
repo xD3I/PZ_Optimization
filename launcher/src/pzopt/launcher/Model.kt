@@ -131,7 +131,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             else { log(tr("the worktree in use is gone: {0}; back to the main game", home(path)), Tone.BAD); worktrees.currentPath = null }
         }
         readGame()
-        if (!worktrees.readOnly) Thread({ shortcuts.refresh() }, "shortcuts").apply { isDaemon = true }.start()
+        if (!worktrees.readOnly) Thread({ shortcuts.refresh(); if (!linksDry) mendLists() }, "shortcuts").apply { isDaemon = true }.start()
         if (os == "linux") Thread({ sandboxProblem = Sandbox.problem(); wake() }, "sandbox-check").apply { isDaemon = true }.start()
         if (!offline && checkUpdates) {
             Thread({ checkRelease() }, "release-check").apply { isDaemon = true }.start()
@@ -241,7 +241,8 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         log(tr("{0} starts {1}", w.name, mode))
     }
 
-    fun convert(w: Worktree) { if (linksDry) log(tr("dry run: would convert {0}", w.name)) else worktrees.native.convert(w) }
+    fun convert(w: Worktree, phone: Boolean = false) { if (linksDry) log("dry run: would convert ${w.name}${if (phone) " for a phone" else ""}") else worktrees.native.convert(w, phone) }
+    fun deletePhone(w: Worktree) { if (linksDry) log("dry run: would delete the phone's package of ${w.name}") else worktrees.native.deletePhone(w) }
     fun deleteImage(w: Worktree) {
         if (linksDry) return log(tr("dry run: would delete the native image of {0}", w.name))
         worktrees.native.delete(w)
@@ -287,6 +288,22 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             if (on) m.incompatible.filter { i -> c.ids.any { it.equals(i, true) } }.takeIf { it.isNotEmpty() }?.let { log(tr("{0} says it does not work with {1}", m.name, it.joinToString(", ")), Tone.BAD) }
         } catch (t: Throwable) {
             log(tr("cannot write {0}: {1}", home(list.file), t.message), Tone.BAD)
+        }
+    }
+
+    /** Makes a save's mods the ones of the menu and of new games. */
+    fun useList(from: ModList) {
+        modsBusy()?.let { return log(it, Tone.BAD) }
+        val ids = mods.read(from.file)
+        if (ids.isEmpty()) return log(tr("{0} has no mods on its list", from.save?.name), Tone.BAD)
+        if (linksDry) return log("dry run: would write ${ids.size} mods to ${home(modsFile)}")
+        try {
+            modsFile.parentFile.mkdirs()
+            mods.write(modsFile, ids)
+            envsAt = 0
+            log(tr("the {0} mods of {1} are on for new games", ids.size, from.save?.name), Tone.GOOD)
+        } catch (t: Throwable) {
+            log(tr("cannot write {0}: {1}", home(modsFile), t.message), Tone.BAD)
         }
     }
 
@@ -520,7 +537,10 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         val dir = gameDir!!
         if (linksDry) return log(tr("dry run: would install {0} into {1}", r.tag, home(dir)))
         menu.close()
-        installer.install(dir, r.tag, r.commit) { stale = true }
+        installer.install(dir, r.tag, r.commit) {
+            stale = true
+            if (steamOption() != null) log(tr("PLAY works now. To start the game from Steam's own library it needs a launch option: COPY STEAM LAUNCH OPTION in VERSIONS"))
+        }
     }
 
     fun uninstall() {
@@ -538,6 +558,43 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
      */
     fun steamOptionMac(): String? = gameDir?.takeIf { os == "macos" && worktree == null }?.let { File(it, "pzopt/agent/pzopt-agent.jar") }?.takeIf { it.isFile }
         ?.let { "JAVA_TOOL_OPTIONS=\"-javaagent:'${it.path}'\" %command%" }
+
+    /** Windows: the launch options Steam has for the game (it writes them down with a delay); "" = none, null = not found out. */
+    private fun launchOptions(): String? {
+        val now = System.currentTimeMillis()
+        if (now - optionsAt > 2000) {
+            optionsAt = now
+            options = runCatching { SteamStart.options(File(shortcuts.steamList().parentFile, "localconfig.vdf"), Worktrees.APPID) }.getOrNull()
+        }
+        return options
+    }
+    private var optionsAt = 0L
+    private var options: String? = null
+
+    /** Windows: Steam's own start of the main game would end at once, for want of the launch option (see SteamStart). */
+    fun steamOptionMissing(): Boolean = agentNeedsOption() && !SteamStart.complete(launchOptions().orEmpty())
+
+    private fun agentNeedsOption(): Boolean {
+        val dir = gameDir?.takeIf { os == "windows" && worktree == null } ?: return false
+        val json = File(dir, "ProjectZomboid64.json")
+        val stamp = json.lastModified()
+        if (agentJson != json.path || agentStamp != stamp) {
+            agentHere = runCatching { "pzopt-agent.jar" in json.readText() }.getOrDefault(false) && File(dir, "pzopt-launch.cmd").isFile
+            agentJson = json.path; agentStamp = stamp
+        }
+        return agentHere
+    }
+    private var agentJson: String? = null
+    private var agentStamp = 0L
+    private var agentHere = false
+
+    /** What the player has to put into Steam's launch options to start the game from Steam's own library, or null. */
+    fun steamOption(): String? = steamOptionMac() ?: gameDir?.takeIf { steamOptionMissing() }?.let(SteamStart::line)
+
+    fun copySteamOption() {
+        clipboard(steamOption() ?: return)
+        log(tr("launch option copied: paste it in Steam > Project Zomboid > Properties > Launch options"), Tone.GOOD)
+    }
 
     /** The game in use is Build 41: PZ Optimization is made for Build 42. */
     val otherGame: Boolean get() = build?.startsWith("41.") == true
@@ -1107,6 +1164,7 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
             installer.job != null -> return log(tr("wait: {0}", installer.job), Tone.BAD)
         }
         if (linksDry) return log(tr("dry run: would start {0}", worktree?.name ?: home(dir)))
+        mendLists()
         val s = toBackUp() ?: return start(dir)
         backUp(s) { start(dir) }       // without the backup the game does not start: the log says why
     }
@@ -1150,21 +1208,65 @@ class Model(gameDir: File?, private val offline: Boolean, stateFile: File? = nul
         }
     }
 
+    private val guard = ListGuard(File((stateFile ?: File(ownFolder(os), "x")).absoluteFile.parentFile, "mod-lists"), mods)
+
+    /** After a start without Steam: the Workshop mods the game dropped from the lists go back in. */
+    private fun mendLists() {
+        if (mainRunning()) return
+        try {
+            val local = File(mainZomboid, "mods").listFiles().orEmpty().filter { it.isDirectory }.mapNotNullTo(HashSet()) { worktrees.modFolder(it, null, null)?.id?.lowercase() }
+            val n = guard.mend(File(mainZomboid, "console.txt"), local)
+            if (n > 0) { saveCache = null; log(tr("the game without Steam had dropped the Workshop mods from {0}: put back", if (Language.chinese) "${n} 个模组列表" else if (n == 1) "a mod list" else "$n mod lists"), Tone.GOOD) }
+        } catch (t: Throwable) {
+            log(tr("cannot check the mod lists: {0}", t.message), Tone.BAD)
+        }
+    }
+
+    /** Tests: is Steam there, and logged in? */
+    internal var steamReady: () -> Boolean = SteamStart::ready
+
+    /** Windows, without the launch option: the game with Steam, started here. Null when Steam has to do it, or is not there. */
+    private fun startWithSteam(dir: File): Process? {
+        val args = SteamStart.arguments(launchOptions().orEmpty())
+        if (args == null) {
+            openUrl("steam://rungameid/${Worktrees.APPID}")
+            log(tr("asked Steam to start the game. If it closes at once: its launch options start another program first, and PZ Optimization's own is missing (VERSIONS copies it)"), Tone.BAD)
+            return null
+        }
+        if (!steamReady()) {
+            log(tr("starting Steam first"))
+            openUrl("steam://open/games")
+            val until = System.currentTimeMillis() + 120_000
+            while (!steamReady()) { if (System.currentTimeMillis() > until) throw java.io.IOException(tr("Steam is not running, or nobody is logged in")); Thread.sleep(1000) }
+            Thread.sleep(3000)
+        }
+        val pb = worktrees.starter(dir, args, File(ownFolder(os), "launch.log").apply { parentFile.mkdirs() })
+        pb.environment()["SteamAppId"] = Worktrees.APPID     // Steam's API reads the app id from here
+        pb.environment()["SteamGameId"] = Worktrees.APPID
+        return pb.start().also { log(tr("started the main game with Steam")) }
+    }
+
     private fun start(dir: File) {
         val s = steam
         worktree?.let { w -> return worktrees.play(worktrees.read(w.dir) ?: w, s, started = onStarted) }
         starting = true
         Thread({
             try {
-                if (s) { openUrl("steam://rungameid/108600"); log(tr("asked Steam to start the game")) }
+                val own = s && steamOptionMissing()
+                var p: Process? = null
+                if (own) p = startWithSteam(dir)
+                else if (s) { openUrl("steam://rungameid/108600"); log(tr("asked Steam to start the game")) }
                 else {
-                    worktrees.starter(dir, listOf("-nosteam"), File(ownFolder(os), "launch.log").apply { parentFile.mkdirs() }).start()
+                    guard.remember(modLists().map { it.file })
+                    p = worktrees.starter(dir, listOf("-nosteam"), File(ownFolder(os), "launch.log").apply { parentFile.mkdirs() }).start()
                     log(tr("started the main game without Steam"))
+                    p.onExit().thenRun { Thread.sleep(2000); mendLists(); wake() }      // a closed launcher does it at its next start
                 }
                 val until = System.currentTimeMillis() + 90_000    // Steam may update it or ask something first
-                while (System.currentTimeMillis() < until && !mainRunning()) Thread.sleep(500)
+                while (System.currentTimeMillis() < until && !mainRunning() && p?.isAlive != false) Thread.sleep(500)
                 if (mainRunning()) { Thread.sleep(3000); if (mainRunning()) onStarted() else log(tr("the game ended at once: see console.txt in HELP"), Tone.BAD) }
-                else if (!s) log(tr("the game did not start: see {0}", home(File(ownFolder(os), "launch.log"))), Tone.BAD)
+                else if (p != null) log(tr("the game did not start: see {0}", home(File(ownFolder(os), "launch.log"))), Tone.BAD)
+                else log(tr("Steam has not started the game in 90 seconds. If it closed at once, start it with DIRECT and send a report"), Tone.BAD)
             } catch (t: Throwable) {
                 log(tr("cannot start the game: {0}", t.message), Tone.BAD)
             } finally {

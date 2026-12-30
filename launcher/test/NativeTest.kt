@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.system.exitProcess
 
@@ -174,7 +175,8 @@ fun main() {
         little.filter { !it.startsWith("-J") && !it.startsWith("--parallelism") } == o.filter { !it.startsWith("-J") && !it.startsWith("--parallelism") })
     pc.mem = 32_000_000_000L to 20_000_000_000L
     check("a PC with 32 GB gives it more", "-J-Xmx10000m" in lin.native.options(File(tmp, "w"), File(tmp, "w/image")))
-    check("Linux: G1, a fixed heap, this processor's extras", "--gc=G1" in o && "-J-Xmx7500m" in o && "-H:CPUFeatures=AES,CLMUL,ERMS,AMD_3DNOW_PREFETCH" in o && o.last() == "pzni.Start")
+    check("Linux: the frame collector, G1 on request, a fixed heap, this processor's extras", "--macro:frame-gc" in o && "-J-Dpzgc.c=true" in o && o.none { it.startsWith("--gc=") } &&
+        lin.native.options(File(tmp, "w"), File(tmp, "w/image"), gc = "G1").let { "--gc=G1" in it && "--macro:frame-gc" !in it } && "-J-Xmx7500m" in o && "-H:CPUFeatures=AES,CLMUL,ERMS,AMD_3DNOW_PREFETCH" in o && o.last() == "pzni.Start")
 
     // --- GraalVM that is there
     fun graal(at: String, version: String, by: String, edition: Boolean = true, bin: String = "native-image") {
@@ -184,6 +186,86 @@ fun main() {
     for (n in listOf("ce", "old", "plain")) { pc.env["GRAALVM_HOME"] = "$tmp/jdk/$n"; check("not GraalVM $n", lin.native.graalvm() == null) }
     pc.env["GRAALVM_HOME"] = "$tmp/jdk/right"
     check("Oracle's for Java 25 is used", lin.native.graalvm() == File(tmp, "jdk/right") && lin.native.ready(one()).checks.single { it.name == "GraalVM" }.ok == true)
+
+    // --- for an Android phone
+    val pp = Fake("linux"); pp.answer = { -1 to "No such file" }; lin.native.pc = pp                   // no gcc, no NDK, an unknown processor
+    lin.set(one(), "image-mods", true)
+    r = lin.native.ready(one(), true)
+    check("phone: a game without Android's libraries and an old PZ Optimization are refused: ${says(r, "Game")}; ${says(r, "Mod")}", "Android" in says(r, "Game") && "update it" in says(r, "Mod") && r.mods.fit.isEmpty())
+    put("trees/one/game/natives/android/arm64-v8a/libRakNet64.so"); put("trees/one/game/pzopt/CoreGl.class", "x legacyGl x")
+    r = lin.native.ready(one(), true)
+    check("phone: no C tools asked for, Google's linker named with its terms: ${r.checks.map { it.name to it.ok }}", r.ok && r.checks.none { it.name == "C tools" || it.name == "Processor" } && r.checks.single { it.name == "Linker" }.let { it.ok == null && "24 MB" in it.text && it.link == Phone.LICENCE })
+    pp.env["GRAALVM_HOME"] = "$tmp/jdk/right"
+    check("phone: another GraalVM than ${Native.FRAME_FOR} is not used", lin.native.graalvm() != null && lin.native.ready(one(), true).graal == null)
+    check("phone: on Windows and a Mac it says Linux only", listOf("windows" to "x64", "macos" to "aarch64", "linux" to "aarch64").all { (s, a) -> "Linux PC only" in Phone.problem(s, a)!! } && Phone.problem("linux", "x64") == null)
+    val po = lin.native.options(File(tmp, "w"), File(tmp, "w/image"), phone = true)
+    check("phone: Android's options, nothing of this processor", "--shared" in po && "--libc=bionic" in po && "-H:+ExitAfterRelocatableImageWrite" in po && "-H:+UseCAPCache" in po && "--macro:frame-gc" in po && po.last() == "pzni.Start" &&
+        po.none { "march" in it || "CPUFeatures" in it || "pzgc.c" in it || "NativeLinkerOption" in it || "linux-x64" in it } && po.single { it.startsWith("-H:ConfigurationFileDirectories=") }.endsWith("w/meta/phone"))
+    check("a PC's image has none of them", lin.native.options(File(tmp, "w"), File(tmp, "w/image")).none { "bionic" in it || "ANDROID" in it || it == "--shared" })
+    val pa = Phone.arguments("frame", listOf("-Dx=false"), mapOf("b" to "2", "a" to "1"), "about it")
+    check("phone: the collector's options, nothing the host sets itself", "-XX:+FrameRootTable" in pa && "-Da=1" in pa && pa.last() == "-Dpzni.about=about it" && pa.none { it.startsWith("-Xmx") || "user.home" in it || "library.path" in it || "FrameInC" in it } &&
+        "-XX:MaxNewSize=64m" in Phone.arguments("serial", emptyList(), emptyMap(), "").also { l -> check("phone: serial without the frame collector's", l.none { "Frame" in it }) })
+    val pf = lin.native.fingerprint(one(), true)
+    check("phone: mods do not make it out of date, the phone's own parts do", pf.keys.none { it.startsWith("mod.") } && pf["builder"] != lin.native.fingerprint(one())["builder"])
+
+    // its files, and the package
+    val g1 = File(tmp, "trees/one/game")
+    for (f in listOf("media/shaders/pzopt_a.vert", "media/ui/pzopt/compare/clip.gif", "media/lua/client/pzopt/a \u00e4.lua", "media/evil.so", "pzopt/overrides/A.class")) put("trees/one/game/$f")
+    put("trees/one/game/pzopt-installed.txt", "# by install.sh\n" + listOf("media/shaders/pzopt_a.vert", "media/ui/pzopt/compare/clip.gif", "media/lua/client/pzopt/a \u00e4.lua", "media/evil.so", "media/../../secret", "media/gone.txt", "pzopt/overrides/A.class").joinToString("") { "$it 00ff\n" })
+    val loose = Phone.files(g1, listOf("media/ui/pzopt/compare/"))
+    check("phone: the mod's pictures, shaders and Lua, no classes, no library, no clips: $loose", loose == listOf("media/lua/client/pzopt/a \u00e4.lua", "media/shaders/pzopt_a.vert"))
+    val zip = File(tmp, "out/p.zip"); val big = put("big.bin", "0123456789".repeat(300_000))
+    Phone.pack(zip, linkedMapOf("format" to 1, "name" to "a \"b\" \\ c", "vmArgs" to listOf("-Dx=\t1")), linkedMapOf("lib/big.so" to big) + loose.associate { "files/$it" to File(g1, it) })
+    ZipFile(zip).use { zf ->
+        val names = zf.entries().toList().map { it.name }
+        val js = Json.parse(zf.getInputStream(zf.getEntry("image.json")).readBytes().decodeToString()) as Map<*, *>
+        val e = (js["entries"] as List<*>).map { it as Map<*, *> }
+        check("package: image.json first, everything else in it with size and sum", names.first() == "image.json" && names.drop(1) == e.map { it["path"] } && e.all { x -> val b = zf.getInputStream(zf.getEntry(x["path"] as String)).readBytes(); b.size.toDouble() == x["size"] && Phone.sha(b) == x["sha256"] })
+        check("package: texts come back as they were", js["name"] == "a \"b\" \\ c" && js["vmArgs"] == listOf("-Dx=\t1") && js["format"] == 1.0)
+    }
+    var gone = false
+    val zipWas = zip.readBytes()
+    try { Phone.pack(zip, emptyMap(), mapOf("lib/big.so" to big), { true }) } catch (_: java.util.concurrent.CancellationException) { gone = true }
+    check("package: cancelled, the old one stays and nothing half is left", gone && zip.readBytes().contentEquals(zipWas) && zip.parentFile.list()!!.toList() == listOf("p.zip"))
+
+    // the linker's parts out of an archive on a server
+    val text = "a part of the archive ".repeat(2000).toByteArray()
+    val packed = java.io.ByteArrayOutputStream().also { o -> java.util.zip.DeflaterOutputStream(o, java.util.zip.Deflater(9, true)).use { it.write(text) } }.toByteArray()
+    val archive = ByteArray(777) { 7 } + packed + ByteArray(99) { 9 }
+    var asked = 0
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+        createContext("/ndk.zip") { x -> asked++
+            val (f, t0) = x.requestHeaders.getFirst("Range").removePrefix("bytes=").split('-').map { it.toInt() }
+            x.sendResponseHeaders(206, (t0 - f + 1).toLong()); x.responseBody.use { it.write(archive, f, t0 - f + 1) } }
+        createContext("/whole.zip") { x -> x.sendResponseHeaders(200, archive.size.toLong()); x.responseBody.use { it.write(archive) } }
+        start()
+    }
+    val at = "http://127.0.0.1:${server.address.port}"
+    val part = Phone.Part("bin/lld", 777, packed.size, text.size, Phone.sha(text)); val home2 = File(tmp, "own2")
+    Phone.fetch(home2, "$at/ndk.zip", listOf(part), { false }) {}
+    Phone.fetch(home2, "$at/ndk.zip", listOf(part), { false }) {}
+    check("linker: one part taken out of the archive, once, and made executable", asked == 1 && File(home2, "android-linker/bin/lld").let { it.readBytes().contentEquals(text) && it.canExecute() })
+    fun fails(url: String, p: Phone.Part) = runCatching { Phone.fetch(File(tmp, "own3"), url, listOf(p), { false }) {} }.exceptionOrNull()?.message.orEmpty()
+    check("linker: something else there is refused", "checksum" in fails("$at/ndk.zip", Phone.Part("x", 777, packed.size, text.size, "00")) && "checksum" in fails("$at/ndk.zip", Phone.Part("x", 700, packed.size, text.size, Phone.sha(text))) && "answered 200" in fails("$at/whole.zip", part) && !File(tmp, "own3/android-linker/x").exists())
+    server.stop(0)
+    check("linker: ${Phone.PARTS.size} parts, ${Phone.DOWNLOAD / 1_000_000} MB, a sum for each", Phone.PARTS.all { it.sha256.length == 64 && it.packed < it.size } && Phone.DOWNLOAD < 30_000_000)
+
+    // the libraries that come with the launcher
+    val libs = listOf("liblwjgl.so", "liblwjgl_opengl.so", "liblwjgl_stb.so", "libawt.so").map { n -> File(tmp, "libs/$n").apply { parentFile.mkdirs(); writeBytes(Native::class.java.getResourceAsStream("/native/android/lib/$n")!!.readBytes()) } }
+    val elfs = libs.map { Phone.Elf(it) }
+    check("the shipped libraries: ARM, 16 KB pages, only Android's own asked for (${elfs.flatMap { it.needed }.distinct()})", elfs.all { e -> e.machine == 183 && e.align.all { it >= 16384 } && e.needed.all { it in setOf("libc.so", "libm.so", "libdl.so", "liblog.so") } } && "Java_org_lwjgl_system_JNI_callV__J" in elfs[0].defined)
+    check("a library that is no image is refused: ${Phone.look(libs[3], emptyList())}", "JNI_CreateJavaVM" in Phone.look(libs[3], emptyList())!! && Phone.look(big, emptyList()) != null)
+
+    // a package that is there
+    val made1 = lin.native.fingerprint(one(), true)
+    put("trees/one/phone/zomdroid-x.zip", "zip")
+    java.util.Properties().apply { setProperty("file", "zomdroid-x.zip"); setProperty("name", "x"); setProperty("made", "2026-12-28T10:00:00"); for ((k, v) in made1) setProperty("from.$k", v); File(tmp, "trees/one/phone/${Phone.PROPS}").outputStream().use { store(it, null) } }
+    check("a package that fits", lin.native.lookPhone(one())!!.let { it.stale.isEmpty() && it.file.name == "zomdroid-x.zip" })
+    put("trees/one/game/pzopt/build-info.properties", "commit=ddd")
+    check("out of date after an update: ${lin.native.lookPhone(one())!!.stale}", lin.native.lookPhone(one())!!.stale == listOf("PZ Optimization was updated"))
+    lin.native.deletePhone(one())
+    check("deleted", lin.native.lookPhone(one()) == null && !File(tmp, "trees/one/phone").exists())
+    check("the linker's errors in words", "C tools" !in lin.native.why(1, listOf("lld: error: undefined symbol: foo")))
 
     // --- Windows, with what vswhere and the compiler would say
     val win = trees("windows")
@@ -209,7 +291,14 @@ fun main() {
     graal("home/x/graalvm-jdk-25", "25.0.3", "Oracle Corporation", bin = "native-image.cmd"); wp.env["JAVA_HOME"] = "$tmp/home/x/graalvm-jdk-25"
     check("or takes the one JAVA_HOME names", win.native.ready(one(win)).graal != null)
     check("Windows on ARM: no GraalVM", !win.native.also { it.pc = Fake("windows", "aarch64") }.ready(one(win)).ok); win.native.pc = wp
-    val wo = win.native.options(File(tmp, "w"), File(tmp, "w/image"))
+    check("the frame collector with the GraalVM it is for, else G1 on Linux and serial on Windows", win.native.collector("25.0.3") == "frame" && win.native.collector("25.0.3+9.1") == "frame" && win.native.collector("25.0.4") == "serial" && lin.native.collector("25.0.3") == "frame" && lin.native.collector("25.0.4") == "G1")
+    check("it is told where", win.native.options(File(tmp, "w"), File(tmp, "w/image")).let { it[it.indexOf("--configurations-path") + 1].replace('\\', '/').endsWith("w/src/gc") && Native::class.java.getResource("/native/gc/macros/frame-gc/native-image.properties") != null && "--macro:frame-gc" in it })
+    check("Linux: the frame collector with its C part and small cards", lin.native.options(File(tmp, "w"), File(tmp, "w/image"), gc = "frame").let { "--macro:frame-gc" in it && "-J-Dpzgc.c=true" in it && "-J-Dpzgc.card=256" in it && it.any { a -> a.startsWith("-H:CLibraryPath=") && a.replace('\\', '/').endsWith("src/gc/linux-x64") } && it.none { a -> a.startsWith("--gc=") } })
+    check("its threads wait awake only with processors to spare", "-XX:-FrameNaps" in lin.native.frame(16) && lin.native.frame(8).none { "Naps" in it || "WakeSpin" in it || "GCThreads" in it })
+    check("the VarHandle tables are filled first", lin.native.options(File(tmp, "w"), File(tmp, "w/image")).let { "--features=pzni.slim.Slim,pzfix.VarForms" in it && "-J--add-opens=java.base/java.lang.invoke=ALL-UNNAMED" in it })
+    check("a file that is no image: not checked", ImageCheck.hits(File(tmp, "home")) == null && ImageCheck.hits(File("/bin/true")) == null)
+    System.getenv("PZOPT_IMAGES")?.split(':')?.forEach { println("  look at $it: ${ImageCheck.hits(File(it))}") }      // real images, by hand
+    val wo = win.native.options(File(tmp, "w"), File(tmp, "w/image"), gc = "serial")
     check("Windows: serial, no console window, no Linux linker words", "--gc=serial" in wo && "-H:InitialCollectionPolicy=BySpaceAndTime" in wo && "-H:NativeLinkerOption=/SUBSYSTEM:WINDOWS" in wo && wo.none { "-B" in it || "CPUFeatures" in it || "G1" in it })
     image(win)
     check("the image is an .exe", win.native.exe(one(win)).path.endsWith("native/ProjectZomboid64.exe"))
@@ -234,7 +323,8 @@ fun main() {
     check("an Intel Mac: ${mac.native.also { it.pc = Fake("macos") }.ready(mw).checks.first { it.ok == false }.text}", !mac.native.ready(mw).ok)
     mac.native.pc = mp
     check("its Java options come from the app", mac.native.vmArgs(mw.game!!) == listOf("-Xmx3072m", "-Djava.library.path=${mw.copyRoot}/Project Zomboid.app/Contents/Java", "-XstartOnFirstThread"))
-    check("Mac: serial, no x86", mac.native.options(File(tmp, "w"), File(tmp, "w/image")).let { "--gc=serial" in it && it.none { a -> "march" in a || "/SUBSYSTEM" in a } })
+    check("Mac: the frame collector, no x86", mac.native.options(File(tmp, "w"), File(tmp, "w/image")).let { "--macro:frame-gc" in it && it.none { a -> a.startsWith("--gc=") } && it.none { a -> "march" in a || "/SUBSYSTEM" in a } })
+    check("Mac: without the C part, which is not in its images", mac.native.frame(8).let { "-XX:-FrameNaps" in it && it.none { a -> "FrameInC" in a || "GCThreads" in a } })
 
     // --- a failure in words
     check("killed for memory", "not enough memory" in lin.native.why(137, listOf("[2/8] Performing analysis")))

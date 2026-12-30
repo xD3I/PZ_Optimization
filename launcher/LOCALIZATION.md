@@ -8,13 +8,13 @@ The regular typeface still draws the Latin text. Chinese glyphs are rasterised o
 
 For a character's traits and profession, the launcher checks the game's own names first. For unknown IDs it looks for character definitions and Simplified Chinese UI text in the mods enabled for that save. It reads plain text on the Home worker and does not run mod scripts. An included list covers 40 Lifestyle traits when local translations are unavailable. Other unresolved IDs keep their usual display names. The save stays untouched.
 
-In **Mod configuration**, type or paste a Chinese phrase such as `血脚印`, a mixture such as `GPU 草地`, an English name or a setting key. With PZO `951b5822`, try `僵尸休眠`, `补帧`, `地面复用`, `半尺寸深度`, `整像素镜头` or `realCrops 农作物`. Results come from the installed menu’s search index. Its page-level switches are still on their respective tabs. Setting keys, stored values and names entered by the player stay unchanged.
+In **Mod configuration**, type or paste a Chinese phrase such as `血脚印`, a mixture such as `GPU 草地`, an English name or a setting key. With PZO `9aab4d30`, try `屋檐滴水`, `跑尸惯性`, `植物光照`, `立体路面`, `纹理保活` or `realCrops 农作物`. Results come from the installed menu’s search index. Its page-level switches are still on their respective tabs. Setting keys, stored values and names entered by the player stay unchanged.
 
 **Worktrees** displays translated desktop and Steam shortcut controls and native image conversion prompts. The conversion remains experimental. **Home** and **Saves** share the same translated character and survival details.
 
 **Mods** uses the selected build's Simplified Chinese name and description. Missing fields fall back to the mod's `common` folder and then to `mod.info`. Searches also match the original name and ID. **Saves** shows translated mode names while keeping directory and backup names intact. **Report issue** previews the template in Chinese and can show the original. Copying the template and opening the GitHub form keep the English fields for maintainers.
 
-**Versions** includes Chinese summaries for 281 releases through `951b5822` in the December 28, 2026 snapshot. The launcher reads multiple pages and lists builds for your game first. A saved list remains available when GitHub is unreachable or the hourly request limit has been reached. The warning shows the retry time when GitHub provides it. Select **英文原文** to read the original notes. A new release or a change to published notes makes the launcher show the original text until a matching summary is added.
+**Versions** includes Chinese summaries for 292 releases through `9aab4d30` in the December 30, 2026 snapshot. The launcher reads multiple pages and lists builds for your game first. A saved list remains available when GitHub is unreachable or the hourly request limit has been reached. The warning shows the retry time when GitHub provides it. Select **英文原文** to read the original notes. A new release or a change to published notes makes the launcher show the original text until a matching summary is added.
 
 ## Maintaining the catalogues
 
