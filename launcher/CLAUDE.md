@@ -264,13 +264,16 @@ It is for slow PCs with few cores (the numbers in the dialog are measured: `docs
 - PZ Optimization's settings that are compiled in or cannot work are listed in `resources/native/settings.txt` (no setting is named in the Kotlin, `MenuTest`).
 - **Out of date** (`fingerprint` / `changes`): the game's jar, PZ Optimization's files, the settings that are compiled in, each Java mod's jar, the builder's sources.
   An image out of date is never started; PLAY says why and starts Java.
-- **Collector** (since 2026-12-28): the project's own, `resources/native/gc` (`Native.collector`; source and licence: `PROVENANCE.txt` there), on all three systems when GraalVM is `FRAME_FOR`; Windows not measured.
+- **Collector** (since 2026-12-28): the project's own, `resources/native/gc` (`Native.collector`; source and licence: `PROVENANCE.txt` there), on all three systems when GraalVM is `FRAME_FOR`; on Windows it plays (2026-12-31), not measured against Serial.
   Otherwise G1 on Linux and Serial elsewhere; `PZOPT_NATIVE_GC=frame|G1|serial` chooses. Desktop against G1: fps +4 %, 1 % low +13 %, typical pause -71 %. Dell (4 cores, 2 runs each): drive 105 / 99 fps,
   longest frame 43 / 97 ms; Louisville level (17.7 / 17.9 fps, 1 % low 3.6 / 3.9). M1 Pro: longest frame 59 ms against 0.9-1.0 s with Serial. What follows is about those two fallbacks:
 - G1 exists only in images for Linux, the others get Serial with `SERIAL`'s options and the policy `BySpaceAndTime` (measured on Linux with
   `PZOPT_NATIVE_GC=serial`, bench route at full speed): as native-image sets it, a full collection of 1.2 s in 35 s and 262 ms in between (522 fps), with a smaller young size four of 0.8 s;
   with 64 MB of new objects and 98 % of the time in small collections 20-70 ms once or twice a second (755 fps, G1 750-780), and 1.1 s when the heap is full
   (after 100 s with 3 GB: so at least 4 GB, 6 on PCs with more than 24, 3 on PCs with 8 to 12). No setting shortens that long one: the serial collector walks every live object.
+- **Windows, pictures**: `awt.dll` asks Java for other names than Linux' library (`Toolkit.getDefaultToolkit` first; without it `ImageIO` is dead: no cutaway masks, no resume screenshot). `recorded-windows.json`, one entry a line, holds what GraalVM's
+  tracing agent saw there for the picture calls the mod makes; `Meta` adds it for Windows. A new kind of picture call may need more.
+- **Windows, renaming**: a folder with a mapped file in it cannot be renamed, and Java unmaps only when it collects. Beta 8's `ImageCheck` mapped the new image just before its folder was renamed, so every conversion failed at the last step ("cannot rename image to native").
 - **macOS**: native-image has no AWT there, so `ImageIO` throws: `CutawayMask`, `Props`, `Mirrors`' masks, `GifTextures`, `GroundTileArt`, `ResumeShot` do without.
   Built and played on one M1 Pro with 16 GB (8 minutes, 6.4 GB, 170 MB). Oracle has no GraalVM 25.0.3 for Intel Macs.
 - **`profile.iprof.gz`** (`launcher/profile.py` makes it from GraalVM's own recordings): without it the image was a third slower. Class and method names, call and
@@ -278,7 +281,7 @@ It is for slow PCs with few cores (the numbers in the dialog are measured: `docs
 - The mods' code runs while converting (`Bake`): on Linux in the worktree's sandbox without network. On Windows and macOS as freely as in the game.
 - Off in an image: the updater inside the game, the Lua compiler (`luaJit`, `luaJavaFast`), `aotCache`, everything that needs an agent.
 - To try things: `PZOPT_KEEP_NATIVE_WORK=1`, `PZOPT_NATIVE_GC=serial`, `PZOPT_NATIVE_HEAP=<MB>`, `PZOPT_NATIVE_OPTIONS` (for native-image), `PZOPT_NATIVE_ARGUMENTS` (for the image);
-  `test/Rig.kt` `native | convert | image | play`; `--screenshot <file> --live <s> --click x,y …` works the real pages without a window (without `--live` it is a dry run). The Windows paths are tested with made-up folders only (`test/NativeTest.kt`); nobody has made an image on Windows yet. An 8 GB Windows PC gets the same small build, with nothing but the heap to bound it (page file instead of compressed swap): not tried.
+  `test/Rig.kt` `native | convert | image | play`; `--screenshot <file> --live <s> --click x,y …` works the real pages without a window (without `--live` it is a dry run). First image on a real Windows 2026-12-31 (Windows 11, 16 threads, 33 GB, RTX, Visual Studio Build Tools 2022, no Java mods): 2:52, 201 MB, played the 25 s bench route uncapped at 638-660 fps (Java with ZGC and 3 GB: 560 / 609). `test/NativeTest.kt` and `WorktreesTest.kt` stop early there: they make symbolic links and start shell scripts. An 8 GB Windows PC gets the same small build, with nothing but the heap to bound it (page file instead of compressed swap): not tried.
 
 ### Images for an Android phone (2026-12-28)
 

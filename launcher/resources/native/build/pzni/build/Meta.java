@@ -48,6 +48,8 @@ public final class Meta {
       xml();
       library();
       system(os);
+      // Java's pictures (ImageIO, Java2D): Windows' awt.dll asks for other names than Linux' library, where recorded.json.gz comes from
+      if (os.equals("windows")) for (String l : Files.readAllLines(work.resolve("src/recorded-windows.json"))) if (!l.isBlank()) { count.merge("pictures", 1, Integer::sum); refl.add(l); }
       if (!mods.isEmpty()) mods(modClasses, Files.readAllLines(work.resolve("exposed.txt")), Files.readAllLines(work.resolve("resources.txt")));
       Ffm f = new Ffm();
       f.scan(models.entrySet().stream().filter(e -> !e.getKey().startsWith("org/lwjgl/") && uses(e.getValue(), "java/lang/foreign/")).map(Map.Entry::getValue).toList());

@@ -297,6 +297,10 @@ fun main() {
     check("its threads wait awake only with processors to spare", "-XX:-FrameNaps" in lin.native.frame(16) && lin.native.frame(8).none { "Naps" in it || "WakeSpin" in it || "GCThreads" in it })
     check("the VarHandle tables are filled first", lin.native.options(File(tmp, "w"), File(tmp, "w/image")).let { "--features=pzni.slim.Slim,pzfix.VarForms" in it && "-J--add-opens=java.base/java.lang.invoke=ALL-UNNAMED" in it })
     check("a file that is no image: not checked", ImageCheck.hits(File(tmp, "home")) == null && ImageCheck.hits(File("/bin/true")) == null)
+    // Windows renames no folder while a file in it is mapped: the look must leave none (the image's folder is renamed right after it)
+    File(tmp, "looked").let { d -> d.mkdirs(); File(d, "ProjectZomboid64.exe").writeBytes(ByteArray(4096).also { it[0] = 'M'.code.toByte(); it[1] = 'Z'.code.toByte() })
+        check("a Windows image is not checked, and its folder can be renamed after", ImageCheck.hits(File(d, "ProjectZomboid64.exe")) == null && d.renameTo(File(tmp, "looked-moved"))) }
+    check("the Windows names for pictures are in the builder's sources", "recorded-windows.json" in Native::class.java.getResource("/native/index.txt")!!.readText().lines())
     System.getenv("PZOPT_IMAGES")?.split(':')?.forEach { println("  look at $it: ${ImageCheck.hits(File(it))}") }      // real images, by hand
     val wo = win.native.options(File(tmp, "w"), File(tmp, "w/image"), gc = "serial")
     check("Windows: serial, no console window, no Linux linker words", "--gc=serial" in wo && "-H:InitialCollectionPolicy=BySpaceAndTime" in wo && "-H:NativeLinkerOption=/SUBSYSTEM:WINDOWS" in wo && wo.none { "-B" in it || "CPUFeatures" in it || "G1" in it })

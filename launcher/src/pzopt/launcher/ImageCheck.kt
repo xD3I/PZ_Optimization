@@ -47,7 +47,9 @@ object ImageCheck {
     }
 
     private fun look(f: RandomAccessFile): Map<String, Int>? {
-        val h = f.channel.map(FileChannel.MapMode.READ_ONLY, 0, 64).order(ByteOrder.LITTLE_ENDIAN)
+        // read, not mapped: Windows renames no folder with a mapped file in it, and a mapping stays until Java collects it (the image's folder is renamed next)
+        if (f.length() < 64) return null
+        val h = ByteBuffer.wrap(ByteArray(64).also(f::readFully)).order(ByteOrder.LITTLE_ENDIAN)
         if (h.getInt(0) != 0x464c457f || h.getShort(18).toInt() != 62) return null
         val n = h.getShort(60).toInt()
         val t = f.channel.map(FileChannel.MapMode.READ_ONLY, h.getLong(40), 64L * n).order(ByteOrder.LITTLE_ENDIAN)
