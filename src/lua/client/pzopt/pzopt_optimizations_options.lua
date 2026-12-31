@@ -2018,6 +2018,11 @@ local SECTIONS = {
     {
         title = "Boot: parsers",
         entries = {
+            { key = "fileListFast", label = "Fast file list",
+              tip = "At every start the game lists its files and those of your mods, and asks the system for each one up to three times whether it is a folder. The folder's listing already says so; the list stays the same. On by default on Windows only.",
+              why = {
+                  load = "Windows: 144,000 questions for the 49,300 entries of the game's media folder, 2.8 s of every start; about 0.1 s from the listings.",
+              } },
             { key = "scriptParserFast", label = "Linear script parser",
               tip = "Script comments are stripped in one pass and tokens parse without copying the rest of the file each time; identical output.",
               why = {
@@ -5139,6 +5144,7 @@ local EFFECTS = {
     luaPrecompile = { cores = 2, load = -2 },
     animClipCache = { cores = -2, disk = 2, load = -2 },
     packIndex = { disk = 1, load = -2 },
+    fileListFast = { load = -2 },
     scriptParserFast = { ram = -1, load = -2 },
     itemParamSwitch = { load = -1 },
     -- world load

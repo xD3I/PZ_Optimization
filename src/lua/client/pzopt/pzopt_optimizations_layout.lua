@@ -118,7 +118,7 @@ PzoptSettingsLayout = {
                 { title = "Loading screen", keys = { "noLoadingScreen", "resumeShot", "centerFirstLoad", "resumeShotDetail", "noLoadFade",
                     "noIntroWait", "noClickToStart" } },
                 { title = "Boot", keys = { "aotCache", "aotNoIndy", "fmodAsync", "preloadAnimSets", "animalPreload", "bootPump", "bootFileThreads", "earlyModels",
-                    "luaPrecompile", "animClipCache", "packIndex", "scriptParserFast", "itemParamSwitch", "earlyTilePacks", "bootSpecsAsync", "bootParseAsync" } },
+                    "luaPrecompile", "animClipCache", "packIndex", "fileListFast", "scriptParserFast", "itemParamSwitch", "earlyTilePacks", "bootSpecsAsync", "bootParseAsync" } },
                 { title = "Files and textures", keys = { "texCompress", "fileThreads", "fileInflight", "textureBufferMb", "parallelDepthMaps",
                     "loaderCpuFixes", "shaderCache", "shaderWarmup", "mipmapArrays", "tileDefPreload", "skipIdChecks", "voronoiFast" } },
               } },

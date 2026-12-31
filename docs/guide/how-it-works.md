@@ -160,7 +160,9 @@ prototype from that cache, keyed by name and contents. **Animation clip cache**
 per boot; the clips are written under `Zomboid/pzopt/anims/` and read from there (2.9
 thread-seconds). **Texture pack index** (`packIndex`): version-0 packs were scanned byte by
 byte (526 MB) at every boot to find page boundaries; the offsets are kept in
-`Zomboid/pzopt/packs/*.idx`. **Linear script parser** (`scriptParserFast`):
+`Zomboid/pzopt/packs/*.idx`. **Fast file list** (`fileListFast`, Windows): the game asked the system
+up to three times for each of its 49,300 files and folders whether it is a folder (2.8 s); a folder's
+listing already says so. **Linear script parser** (`scriptParserFast`):
 `ScriptParser.stripComments` was quadratic (1.56 s), now a single pass with the same output
 (unit-tested). **Item parameter switch** (`itemParamSwitch`): `Item.DoParam` tested each
 parameter against a chain of 361 `equalsIgnoreCase` calls (0.9 s), now a `switch`. **Logo

@@ -1338,6 +1338,7 @@ public final class GameWindow {
       ZomboidFileSystem.instance.resetDefaultModsForNewRelease("42_00");
       ZomboidFileSystem.instance.loadMods("default");
       ZomboidFileSystem.instance.loadModPackFiles();
+      pzopt.FileList.dump(); // pzopt: devFileListDump
       pzopt.LuaPrecompiler.start(); // pzopt: mods are known now; every Lua file compiles on a pool while boot continues
       if (Core.getInstance().isDefaultOptions() && SteamUtils.isSteamModeEnabled() && SteamUtils.isRunningOnSteamDeck()) {
          Core.getInstance().setOptionFontSize(2);

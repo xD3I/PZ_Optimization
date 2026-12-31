@@ -341,6 +341,7 @@ The table below is a selection of the main keys; the build has about 1,000. Full
 | `luaPrecompile` | `true` | compile all Lua on a pool at boot |
 | `preloadAnimSets` | `true` | parse animation sets at boot |
 | `animClipCache` / `packIndex` | `true` / `true` | cache imported animation clips and texture-pack page offsets under `Zomboid/pzopt/` |
+| `fileListFast` | `true` on Windows | file or folder from each folder's listing instead of a question per file |
 | `scriptParserFast` / `itemParamSwitch` | `true` / `true` | linear script parser; `Item.DoParam` switch dispatch |
 | **World load** | | |
 | `fileThreads` / `fileInflight` | `max(4, cores/2)` / `4x` | async file system width and queue depth |

@@ -12456,3 +12456,13 @@ Discord (ismaello, thread 1587135762787336304): the water on a window shows over
 - `JNILighting.pzoptBaseMem` holds the square's share of the light its ambient and lamps give (`pzopt.UnderTorch.share`), no longer that light itself, and `reset()` sets it to -1: a reused square object
   kept another place's light, and with a flashlight on by day the grass under a torch shadow went black. The rest is in `pzopt.PixelLight` / `pzopt.UnderTorch`
   (`docs/findings-plant-light-ao-2026-12-29.md`, "The light under a torch").
+
+## The file list without a question per file (2026-12-31, `fileListFast`): ZomboidFileSystem (new override), GameWindow
+
+`docs/findings-windows-file-list-2026-12-31.md`. On by default on Windows only.
+
+- `searchFolders`: the entries come from `pzopt.FileList.list` and know whether they are folders; null (switched off, cannot be listed) runs the stock loop. Each path added to the load list is reported to
+  the field `pzoptFiles`, which remembers the ordinary files.
+- `init`, `loadMod` (both of its loops): the relative name of an ordinary file is cut from its path; null asks `getRelativeFile` as before. `init` skips the folder question for them.
+- `walkGameAndModFilesInternal`: the visitors get the same kind of entries, so `resolveAllFiles` / `resolveAllDirectories` (the Lua precompiler among their callers) ask nothing either.
+- `GameWindow`, before the Lua precompiler starts: `FileList.dump` (`devFileListDump`), nothing without it.
